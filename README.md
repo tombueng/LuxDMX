@@ -213,6 +213,8 @@ solder a few small parts. If you just want to try it tonight, skip to the
 > [<img src="hardware-carrier/production/render/iso.png" width="480" alt="LuxDMX carrier board with ESP32-S3, RS-485, W5500 and OLED modules">](hardware-carrier/README.md)
 >
 > **→ Gerbers, BOM with LCSC numbers, assembly guide and the current math: [`hardware-carrier/`](hardware-carrier/README.md)**
+>
+> **→ Build video, the board part by part (8:44): [youtu.be/dn5Ip6QjQmA](https://youtu.be/dn5Ip6QjQmA)**
 
 ### Carrier: what plugs in
 

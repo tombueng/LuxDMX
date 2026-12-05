@@ -8,6 +8,11 @@ The board is built and runs on the bench; most firmware testing happens on it.
 
 ![Assembled board](production/render/iso.png)
 
+**Build video:** the whole board part by part, what each part does and what you lose without it,
+and how to power it (8:44).
+
+[<img src="https://img.youtube.com/vi/dn5Ip6QjQmA/maxresdefault.jpg" width="480" alt="LuxDMX carrier, part by part (YouTube)">](https://youtu.be/dn5Ip6QjQmA)
+
 | | |
 |---|---|
 | Board | 100 x 80 mm, 2 layers, 1 oz copper, no mounting holes |

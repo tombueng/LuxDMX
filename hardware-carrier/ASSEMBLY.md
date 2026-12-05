@@ -3,6 +3,8 @@
 How many of the 55 positions you actually solder depends on what you are building.
 Almost nothing here is mandatory.
 
+There's a video that goes through the same thing part by part: [youtu.be/dn5Ip6QjQmA](https://youtu.be/dn5Ip6QjQmA) (8:44).
+
 ## Answer these first
 
 1. Where does power come from: **USB**, **external 5 V**, or **12/24 V via buck**?
