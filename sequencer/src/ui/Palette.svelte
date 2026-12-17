@@ -5,6 +5,7 @@
   import Icon from './Icon.svelte';
   import { app } from '../app.svelte';
   import { ui } from './ui.svelte';
+  import { saidRecorded } from './recorded';
   import { ALL_TEMPLATES as TEMPLATES } from '../content/ringMatrix';
   import { KIND_LABEL } from '../model/library';
   import { colorsFromPicture, fogTimer, setThemUp } from './actions';
@@ -32,6 +33,7 @@
   const items = $derived.by((): Item[] => {
     const s = app.show, out: Item[] = [];
     const cmd = (label: string, icon: string, run: () => unknown, keys?: string, find?: string) => out.push({ label, hint: '', icon, run, keys, find });
+    cmd('These are my lights: a show from what I have…', 'plus', () => (ui.modal = 'myLights'), undefined, 'new show start wizard rig quick how many');
     cmd('Add fixtures…', 'plus', () => (ui.modal = 'addFixtures'), undefined, 'add lights light lamps par patch new');
     cmd('Add an effect…', 'effect', () => (ui.modal = 'effects'));
     cmd('Shows: open, new, templates…', 'folder', () => (ui.modal = 'shows'));
@@ -43,7 +45,7 @@
     cmd('Print a cue sheet', 'printer', () => app.printCueSheet(), undefined, 'paper pdf');
     cmd('Cue sheet as CSV', 'download', () => app.exportCsv(), undefined, 'export spreadsheet excel');
     cmd('Save for QLC+ (.qxw)', 'download', () => app.exportQxw(), undefined, 'export qlcplus workspace');
-    cmd('Record a cue', 'record', () => ui.toast(app.record() ? 'Recorded' : 'Nothing to record'));
+    cmd('Record a cue', 'record', () => saidRecorded(app.record(), 'Recorded', 'Nothing to record'));
     cmd('Clear the programmer', 'close', () => app.clearProgrammer());
     // (every view by its name, not just Live and back)
     for (const [v, label, icon] of [['program', 'Program', 'program'], ['live', 'Live', 'live'], ['timeline', 'Timeline', 'music']] as const)

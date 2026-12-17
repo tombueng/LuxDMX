@@ -59,7 +59,7 @@
   <div class="intro" style={at} role="status" aria-live="polite" aria-label="Intro">
     {#key i}<p class="line">{LINES[i].text}</p>{/key}
     <div class="foot">
-      <button class="own" onclick={myOwnShow}>Start my own show</button>
+      <button class="own" onclick={() => myOwnShow()}>Start my own show</button>
       <label>When the app opens: <select value={start} onchange={choose} aria-label="When the app opens">
         <option value="mine">my show (this demo until I have one)</option><option value="demo">always this demo</option><option value="empty">an empty show</option><option value="last">what was open last</option>
       </select></label>

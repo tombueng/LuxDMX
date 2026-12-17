@@ -1996,7 +1996,7 @@ class App {
   // My fixtures: types from outside the built-in set are kept in the browser for other shows.
   myTypes = $state.raw<FixtureType[]>([]);
   async refreshMyTypes() { try { this.myTypes = await listMyTypes(); } catch { this.myTypes = []; } }
-  private remember(t: FixtureType) { if (t.source !== 'generic') saveMyType(t).then(() => this.refreshMyTypes()).catch(() => {}); }
+  remember(t: FixtureType) { if (t.source !== 'generic') saveMyType(t).then(() => this.refreshMyTypes()).catch(() => {}); }
   async forgetMyType(id: string) { await deleteMyType(id); await this.refreshMyTypes(); }
   // `cellMaps`: per mode, where each old cell went (a run of cells taken out of the editor moves the
   // ones after it down): the looks of its lights follow, so a recorded rim stays on the rim.

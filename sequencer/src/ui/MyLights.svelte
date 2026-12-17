@@ -1,0 +1,204 @@
+<script lang="ts">
+  // "These are my lights": how many PARs, heads and bars, how big the stage, and there's a show to
+  // play: the lights placed and addressed, groups, looks, effects, a Live page. At the end the
+  // addresses to set on the real ones, and the way on (try the looks, set up the heads).
+  import Modal from './Modal.svelte';
+  import Icon from './Icon.svelte';
+  import { app } from '../app.svelte';
+  import { ui } from './ui.svelte';
+  import { GENERIC, kindOf, modeOf, typeLabel, type FixtureKind } from '../model/library';
+  import { fetchType, loadCatalog, search, type Entry } from '../library/catalog';
+  import type { FixtureType } from '../model/types';
+  import { patchOf, SIZES, SPOT_LABEL, across, type Have, type Spot } from '../content/myRig';
+  import { startMyRig } from './myRigStart';
+  import { setThemUp } from './actions';
+
+  let { onclose }: { onclose: () => void } = $props();
+
+  const gen = (id: string) => GENERIC.find((g) => g.id === id)!;
+  interface Row { key: string; icon: string; what: string; hint: string; name: string; kinds: FixtureKind[]; types: string[]; spots: Spot[]; max: number;
+    count: number; typeId: string; own?: FixtureType; mode: string; spot: Spot; start: number | null; more: boolean }
+  const row = (r: Pick<Row, 'key' | 'icon' | 'what' | 'hint' | 'name' | 'kinds' | 'types' | 'spots' | 'max' | 'count'>): Row => ({ ...r, typeId: r.types[0], mode: '', spot: r.spots[0], start: null, more: false });
+  let rows = $state<Row[]>([
+    row({ key: 'par', icon: 'fixture', what: 'LED PARs', hint: 'Round colour lights, the usual start', name: 'PAR', kinds: ['par'], count: 4, max: 24, spots: ['front', 'back', 'both', 'floor', 'floorfront'],
+      types: ['gen-drgbsms', 'gen-rgb', 'gen-drgb', 'gen-rgbw', 'gen-drgbw', 'gen-drgbws', 'gen-drgbwsms', 'gen-drgbwauvs'] }),
+    row({ key: 'head', icon: 'mover', what: 'Moving heads', hint: 'They turn and tilt', name: 'Head', kinds: ['mover'], count: 0, max: 16, spots: ['back', 'front', 'floor', 'floorfront'],
+      types: ['gen-mover8', 'gen-mover16', 'gen-wash', 'gen-spotgobo', 'gen-roll'] }),
+    row({ key: 'bar', icon: 'bar', what: 'LED bars', hint: 'A row of LEDs you control one by one', name: 'Bar', kinds: ['bar'], count: 0, max: 12, spots: ['floor', 'floorfront', 'back', 'front'],
+      types: ['gen-bar8', 'gen-bar12', 'gen-bar16', 'gen-bar24'] }),
+    row({ key: 'strobe', icon: 'bolt', what: 'Strobes', hint: 'Flash only. For their own button, never in a look', name: 'Strobe', kinds: ['strobe'], count: 0, max: 4, spots: ['back', 'front'], types: ['gen-strobe'] }),
+    row({ key: 'fog', icon: 'fog', what: 'Fog or haze', hint: 'Makes the beams show', name: 'Fog', kinds: ['fog'], count: 0, max: 2, spots: ['floor', 'floorfront'], types: ['gen-fog', 'gen-hazer', 'gen-haze1'] }),
+  ]);
+  let sizeId = $state('medium');
+  let size = $state({ ...SIZES[1].size });
+  function pickSize(id: string) { const s = SIZES.find((x) => x.id === id)!; sizeId = id; size = { ...s.size }; }
+  let name = $state('My show');
+
+  const typeOf = (r: Row) => r.own ?? gen(r.typeId);
+  const chans = (r: Row) => modeOf(typeOf(r), r.mode)?.channels.length ?? 0;
+  const haves = $derived<Have[]>(rows.filter((r) => r.count > 0).map((r) => ({ type: typeOf(r), mode: r.mode, count: r.count, name: r.name, spot: r.spot, ...(r.start ? { start: r.start } : {}) })));
+  const rowsIn = $derived(rows.filter((r) => r.count > 0));
+  const patch = $derived(patchOf(haves));
+  const total = $derived(patch.lights.length);
+  const lamps = $derived(rows.some((r) => r.count > 0 && r.key !== 'fog' && r.key !== 'strobe'));
+  function step(r: Row, d: number) { r.count = Math.max(0, Math.min(r.max, (r.count || 0) + d)); }
+
+  // the exact model, from the fixture libraries (a head's channels are its maker's own)
+  let finding = $state<string | null>(null), query = $state(''), found = $state<Entry[]>([]), findErr = $state(''), busy = $state(false);
+  let all: Entry[] | null = null;
+  async function find() {
+    findErr = '';
+    try { all ??= await loadCatalog(); found = query.trim().length > 1 ? search(all, query, 8) : []; if (query.trim().length > 1 && !found.length) findErr = 'None by that name. Take the one with the same number of channels.'; }
+    catch { findErr = 'The fixture library didn\'t load. Take the one with the same number of channels.'; }
+  }
+  async function take(r: Row, e: Entry) {
+    busy = true; findErr = '';
+    try {
+      const t = await fetchType(e);
+      const k = kindOf(modeOf(t, ''));
+      if (!r.kinds.includes(k) && !t.modes.some((m) => r.kinds.includes(kindOf(m)))) { findErr = `${t.model} isn't one of ${r.what.toLowerCase()}. Add it later with Add in Program.`; return; }
+      r.own = t; r.mode = (t.modes.find((m) => r.kinds.includes(kindOf(m))) ?? t.modes[0]).name;
+      finding = null; query = ''; found = [];
+    } catch { findErr = `${e.name} couldn't be fetched. Are you online?`; } finally { busy = false; }
+  }
+
+  // the little picture: seen from the audience, the back on top
+  const dots = $derived.by(() => {
+    const at = { back: 0.16, floor: 0.36, floorfront: 0.66, front: 0.86 };
+    const line: Record<keyof typeof at, { r: Row; n: number }[]> = { back: [], floor: [], floorfront: [], front: [] };
+    for (const r of rowsIn) if (r.spot === 'both') { const n = Math.ceil(r.count / 2); line.front.push({ r, n }); if (r.count > n) line.back.push({ r, n: r.count - n }); } else line[r.spot].push({ r, n: r.count });
+    return (Object.keys(at) as (keyof typeof at)[]).flatMap((l) => { const xs = across(line[l].map((x) => x.n)); return line[l].flatMap((x, k) => xs[k].map((v, i) => ({ id: `${l}${x.r.key}${i}`, x: v, y: at[l], key: x.r.key }))); });
+  });
+  const COLOR: Record<string, string> = { par: 'var(--orange)', head: 'var(--cyan)', bar: 'var(--violet)', strobe: '#fff', fog: 'var(--muted)' };
+
+  let made = $state<{ looks: number; lights: typeof patch.lights; heads: string[]; lamps: string[] } | null>(null), working = $state(false), err = $state('');
+  async function make() {
+    if (working || !total) return;
+    working = true; err = '';
+    try {
+      const lights = patch.lights, looks = await startMyRig(haves, size, name);
+      const ids = app.show.fixtures.map((f) => f.id);
+      made = { looks, lights, heads: ids.filter((i) => app.caps(i).position), lamps: ids.filter((i) => app.kinds[i] !== 'fog' && app.kinds[i] !== 'sfx') };
+      ui.stage3d = true;
+    } catch (e) { err = (e as Error).message; } finally { working = false; }
+  }
+  const manyUnis = $derived(new Set((made?.lights ?? patch.lights).map((l) => l.universe)).size > 1);
+  function tryLooks() { onclose(); app.view = 'live'; }
+  function program() { onclose(); app.view = 'program'; }
+  async function copy() {
+    const text = made!.lights.map((l) => `${l.name}\t${manyUnis ? `universe ${l.universe}\t` : ''}address ${l.address}\t${l.channels} channels`).join('\n');
+    try { await navigator.clipboard.writeText(text); ui.toast('The addresses are copied'); } catch { ui.toast('Copying isn\'t allowed here: select the list and copy it'); }
+  }
+</script>
+
+<Modal title={made ? 'Your show is ready' : 'These are my lights'} {onclose} wide>
+  {#if made}
+    <div class="done">
+      <p class="big">{made.lights.length} light{made.lights.length === 1 ? '' : 's'} in their places{made.looks ? `, ${made.looks} looks to play` : ''}. Change anything you like, nothing here is fixed.</p>
+      <div class="row go">
+        <button class="primary" onclick={tryLooks} data-autofocus><Icon name="play" />{made.looks ? 'Try the looks' : 'To the Live page'}</button>
+        {#if made.heads.length}<button onclick={() => { const h = made!.lamps; program(); setThemUp(h); }}><Icon name="mover" />Set up the heads</button>{/if}
+        <button onclick={program}>Go on in Program</button>
+      </div>
+      <h3>Set these addresses on your lights</h3>
+      <p class="faint">On the light's own display, or its little switches. It also has to be in the mode with that many channels.</p>
+      <div class="scroll"><table>
+        <thead><tr><th>Light</th>{#if manyUnis}<th>Universe</th>{/if}<th>Address</th><th>Channels</th></tr></thead>
+        <tbody>{#each made.lights as l (l.name + l.address + l.universe)}<tr><td>{l.name}</td>{#if manyUnis}<td>{l.universe}</td>{/if}<td><b>{l.address}</b></td><td>{l.channels}</td></tr>{/each}</tbody>
+      </table></div>
+      <button class="ghost" onclick={copy}>Copy the list</button>
+    </div>
+  {:else}
+    <div class="two">
+      <section class="kinds" aria-label="What you have">
+        {#each rows as r (r.key)}
+          <div class="kind" class:off={!r.count} role="group" aria-label={r.what}>
+            <span class="ic" style:color={COLOR[r.key]}><Icon name={r.icon} size={20} /></span>
+            <div class="wh"><b>{r.what}</b><span class="faint">{r.hint}</span></div>
+            <div class="step">
+              <button onclick={() => step(r, -1)} disabled={!r.count} aria-label="One less: {r.what}">−</button>
+              <input type="number" min="0" max={r.max} value={r.count} aria-label="How many {r.what}" data-autofocus={r.key === 'par' ? '' : undefined}
+                onchange={(e) => { const i = e.target as HTMLInputElement; r.count = Math.max(0, Math.min(r.max, Math.round(i.valueAsNumber) || 0)); i.value = String(r.count); }} />
+              <button onclick={() => step(r, 1)} disabled={r.count >= r.max} aria-label="One more: {r.what}">+</button>
+            </div>
+            {#if r.count}
+              <div class="det">
+                {#if r.own}
+                  <span class="own"><b>{typeLabel(r.own)}</b>
+                    {#if r.own.modes.length > 1}<select bind:value={r.mode} aria-label="Mode of the {r.what}">{#each r.own.modes as m (m.name)}<option value={m.name}>{m.name} ({m.channels.length} ch)</option>{/each}</select>{:else}<span class="faint">{chans(r)} channels</span>{/if}
+                    <button class="ghost link" onclick={() => { r.own = undefined; r.mode = ''; }}>another</button></span>
+                {:else}
+                  <label>Channels <select bind:value={r.typeId} aria-label="Channels of the {r.what}">{#each r.types as id (id)}<option value={id}>{modeOf(gen(id), '')?.channels.length} · {gen(id).model.replace(/ ?\(\d+ ch[^)]*\)/, '')}</option>{/each}</select></label>
+                  <button class="ghost link" onclick={() => { finding = finding === r.key ? null : r.key; query = ''; found = []; findErr = ''; }} aria-expanded={finding === r.key}>Find my model</button>
+                {/if}
+                {#if r.spots.length > 1}<label>Where <select bind:value={r.spot} aria-label="Where the {r.what} are">{#each r.spots as s (s)}<option value={s}>{SPOT_LABEL[s]}</option>{/each}</select></label>{/if}
+                <label>From address <input type="number" min="1" max="512" placeholder={String(patch.lights.find((l) => haves[l.have]?.name === r.name)?.address ?? 1)} value={r.start ?? ''} aria-label="First address of the {r.what}"
+                  onchange={(e) => { const v = (e.target as HTMLInputElement).valueAsNumber; r.start = v >= 1 && v <= 512 ? Math.round(v) : null; (e.target as HTMLInputElement).value = r.start ? String(r.start) : ''; }} /></label>
+              </div>
+              {#if finding === r.key}
+                <div class="find">
+                  <input type="search" bind:value={query} oninput={find} placeholder="Maker and model, as on the light" aria-label="Find the model of the {r.what}" />
+                  {#each found as e (e.source + e.key)}<button class="hit" disabled={busy} onclick={() => take(r, e)}><b>{e.name}</b> <span class="faint">{e.manufacturer}</span></button>{/each}
+                  {#if findErr}<p class="faint" role="status">{findErr}</p>{/if}
+                </div>
+              {/if}
+            {/if}
+          </div>
+        {/each}
+        <p class="faint">The number of channels is on the light's display or in its manual. Can't find out? Leave it: it's changed later in a second, and the looks stay.</p>
+      </section>
+
+      <section class="stage" aria-label="The stage">
+        <div class="seg" role="radiogroup" aria-label="How big is the stage">
+          {#each SIZES as s (s.id)}<button role="radio" aria-checked={sizeId === s.id} class:on={sizeId === s.id} onclick={() => pickSize(s.id)}><b>{s.name}</b><span>{s.said}</span></button>{/each}
+        </div>
+        <div class="m">
+          <label>Wide <input type="number" min="2" max="40" step="0.5" bind:value={size.w} aria-label="Stage width in metres" /> m</label>
+          <label>deep <input type="number" min="1.5" max="25" step="0.5" bind:value={size.d} aria-label="Stage depth in metres" /> m</label>
+          <label>lights hang at <input type="number" min="2.5" max="15" step="0.1" bind:value={size.trussY} aria-label="Height of the lights in metres" /> m</label>
+        </div>
+        <svg viewBox="0 0 100 62" role="img" aria-label="{total} lights on the stage, seen from above">
+          <rect x="4" y="5" width="92" height="46" rx="2" fill="var(--panel2)" stroke="var(--line2)" stroke-width=".5" />
+          <line x1="4" x2="96" y1="12.4" y2="12.4" stroke="var(--line2)" stroke-width="1.2" /><line x1="4" x2="96" y1="44.6" y2="44.6" stroke="var(--line2)" stroke-width="1.2" />
+          {#each dots as d (d.id)}<circle cx={4 + d.x * 92} cy={5 + d.y * 46} r={d.key === 'bar' ? 1.5 : 2} fill={COLOR[d.key]} />{/each}
+          <text x="50" y="59" text-anchor="middle" font-size="4" fill="var(--muted)">the audience</text>
+        </svg>
+        <label class="nm">Name <input type="text" maxlength="60" bind:value={name} aria-label="Name of the show" /></label>
+      </section>
+    </div>
+    {#if patch.clash}<p class="warn" role="alert">{patch.clash}. Give one of the two another address.</p>{/if}
+    {#if err}<p class="warn" role="alert">{err}</p>{/if}
+    <div class="row foot">
+      <span class="faint">{total ? `${total} light${total === 1 ? '' : 's'}, ${patch.lights.reduce((n, l) => n + l.channels, 0)} channels${manyUnis ? ' on two universes or more' : ''}` : 'Say how many you have'}</span>
+      <button class="ghost" onclick={() => (ui.modal = 'addFixtures')}>One by one from the library instead</button>
+      <button class="primary" disabled={!total || !lamps || working || !!patch.clash} onclick={make}>{working ? 'Making it…' : 'Make my show'}</button>
+    </div>
+  {/if}
+</Modal>
+
+<style>
+  p { margin: 0; } h3 { margin: .6rem 0 0; font-size: 1rem; } .faint { font-size: .84rem; }
+  .two { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 1rem 1.2rem; align-items: start; }
+  .kinds { display: flex; flex-direction: column; gap: .5rem; }
+  .kind { display: grid; grid-template-columns: auto 1fr auto; gap: .4rem .7rem; align-items: center; border: 1px solid var(--line2); border-radius: var(--radius); padding: .5rem .7rem; background: var(--panel2); }
+  .kind.off { background: none; border-style: dashed; }
+  .ic { display: grid; place-items: center; width: 2rem; height: 2rem; }
+  .wh { display: flex; flex-direction: column; min-width: 0; }
+  .step { display: flex; align-items: center; gap: .25rem; }
+  .step button { width: 2.5rem; height: 2.5rem; font-size: 1.2rem; padding: 0; } .step input { width: 3.2rem; height: 2.5rem; text-align: center; font-size: 1.05rem; }
+  .det, .find { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: .4rem .9rem; align-items: center; font-size: .86rem; }
+  .det label { display: flex; gap: .35rem; align-items: center; min-width: 0; } .det select { max-width: 15rem; min-width: 0; } .det input { width: 5rem; }
+  .own { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
+  .find { flex-direction: column; align-items: stretch; gap: .25rem; } .hit { text-align: left; }
+  .stage { display: flex; flex-direction: column; gap: .6rem; }
+  .seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: .3rem; } .seg button { display: flex; flex-direction: column; align-items: flex-start; gap: .1rem; padding: .45rem .55rem; text-align: left; }
+  .seg span { font-size: .74rem; color: var(--muted); line-height: 1.25; } .seg .on { border-color: var(--orange); box-shadow: inset 0 0 0 1px var(--orange); }
+  .m { display: flex; flex-wrap: wrap; gap: .35rem .8rem; font-size: .86rem; } .m input { width: 4.3rem; }
+  svg { width: 100%; display: block; } .nm { display: flex; gap: .5rem; align-items: center; font-size: .9rem; } .nm input { flex: 1; min-width: 0; }
+  .foot { justify-content: flex-end; align-items: center; gap: .6rem; margin-top: .9rem; flex-wrap: wrap; } .foot .faint { margin-right: auto; }
+  .warn { color: var(--orange); margin-top: .6rem; font-size: .9rem; }
+  .link { padding: 0 .2rem; text-decoration: underline; border: 0; background: none; min-height: 0; }
+  .done { display: flex; flex-direction: column; gap: .6rem; align-items: flex-start; } .big { font-size: 1.05rem; } .go { gap: .5rem; flex-wrap: wrap; }
+  .scroll { max-height: 40vh; overflow: auto; width: 100%; } table { border-collapse: collapse; font-variant-numeric: tabular-nums; } th, td { text-align: left; padding: .25rem 1.4rem .25rem 0; border-bottom: 1px solid var(--line); } th { font-weight: 500; color: var(--muted); font-size: .82rem; }
+  @media (max-width: 760px) { .two { grid-template-columns: 1fr; } .det select { max-width: 60vw; } }
+</style>

@@ -17,6 +17,7 @@
   import ColorWheel from './ColorWheel.svelte';
   import { app } from '../app.svelte';
   import { ui, asPercent } from './ui.svelte';
+  import { saidRecorded } from './recorded';
   import type { ChannelAttr, Color, NumAttr, Values } from '../model/types';
   import { EFFECT_MAP } from '../engine/effects';
   import { slotsOf } from '../engine/render';
@@ -186,7 +187,7 @@
     if (dp) app.nudge('pan', dp);
     if (dt) app.nudge('tilt', dt);
   }
-  function record() { ui.toast(app.record() ? 'Recorded as a new cue' : 'Nothing to record yet'); }
+  function record() { saidRecorded(app.record(), 'Recorded as a new cue', 'Nothing to record yet'); }
 </script>
 
 <div class="panel prog" data-marks="hide">

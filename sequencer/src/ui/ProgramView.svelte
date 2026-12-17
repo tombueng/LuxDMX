@@ -15,6 +15,7 @@
   import CueDeck from './CueDeck.svelte';
   import { app } from '../app.svelte';
   import { dialogOpen, tablist, typesText, ui } from './ui.svelte';
+  import { saidRecorded } from './recorded';
   import { setContext } from 'svelte';
 
   // App.svelte keeps this view while another is shown. Hidden, it rests: the plan and the DMX line
@@ -83,7 +84,7 @@
     else if (e.key.toLowerCase() === 'f' && app.selected.length) { e.preventDefault(); app.set({ intensity: 1 }); }
     else if (e.key.toLowerCase() === 'r' && !e.shiftKey) { e.preventDefault(); record(); }
   }
-  function record() { ui.toast(app.record() ? 'Recorded' : 'Nothing to record: select lights and change something first'); }
+  function record() { saidRecorded(app.record()); }
 </script>
 
 <svelte:window bind:innerWidth={width} onkeydown={keys} />

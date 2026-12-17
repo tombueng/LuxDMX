@@ -14,13 +14,22 @@ wheels), you just don't have to learn a pro console to use them.
 big demo show on the 3D stage, and the first time a short intro runs over it like subtitles, under 20 seconds: that it's a demo show
 rendered live from the DMX it sends, so a show can be built and polished without the rig, and
 where your own lights, your box and the show-night buttons are. It never covers anything and goes
-by itself (× ends it sooner). **Start my own show** in it opens an empty stage with Add fixtures (so
-does **Add** in a demo you haven't changed, after asking). Beside it, and in **Shows**, **When the app
+by itself (× ends it sooner). **Start my own show** in it opens an empty stage with **These are my lights**
+(**Add** in a demo you haven't changed asks first, then opens an empty stage with Add fixtures). Beside it, and in **Shows**, **When the app
 opens** picks **my show** (the default: yours, the demo until there is one), **always the demo**, **an
 empty show**, or **what was open last**. A reload always opens what was open, a show
 locked for the night or kept on stage never gets another one, and a demo you didn't change is
 replaced by the next visit's rather than piling up (one you changed stays in your shows).
 **Play the demo with its intro** in Shows shows it again.
+
+**The quick way: These are my lights** (the empty stage's **Tell it what I have**, the welcome, or
+Ctrl+K). Say how many LED PARs, moving heads, LED bars, strobes and fog machines you have, how many
+channels each has (or **Find my model** in the libraries), where they are, and how big the stage is.
+**Make my show** puts them in their places, gives them addresses one after another (or from the
+**From address** you type; lights that would share a channel are said), and makes a group and two
+effects per kind and eight looks. Strobes stay out of the looks, they get a button of their own on
+Live. At the end it lists the address to set on each light, and goes on to **Try the looks** on
+Live or **Set up the heads**. What was open stays under Shows, and everything can be changed later.
 
 1. **Connect your LuxDMX.** Top right, `+`, type the box's address (what you'd type to open its
    web page), **Add LuxDMX** (it connects at once: **Connect** on its pill does it again later) and **Allow** in the popup. The popup has to stay open: it's the
@@ -106,6 +115,10 @@ replaced by the next visit's rather than piling up (one you changed stays in you
    a fade. Or let it start you off: an empty cue list offers **starter looks for my rig** (warm
    and cool washes, sunset and ocean gradients across the stage, two-colour splits, a party look
    with a rainbow), made from what your lights can do; one Undo takes them away again.
+   A look in a list of moods sets the lights it has and leaves the rest as they are, so it can look
+   different after different ones. Record says when that's the case (**Dark in it** switches the
+   others off in this look), its button on Live says "4 of 12 lights", and a right-click on the cue
+   has **The 8 lights it leaves as they are: dark** for later.
 5. **Effects**: select lights, Effects, Add, pick one. It runs right away; Record puts it into the
    cue. Select some lights and the effects running on them light up green in the list ("on 2
    selected"), so you see what's moving them.

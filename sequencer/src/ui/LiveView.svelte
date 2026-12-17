@@ -18,6 +18,7 @@
   import { fogTimer as makeFogTimer } from './actions';
   import { app, newId } from '../app.svelte';
   import { dialogOpen, isShortcut, spaceIsGo, tablist, typesText, ui } from './ui.svelte';
+  import { saidRecorded } from './recorded';
   import type { Widget } from '../model/types';
   import { enableMidi, midiReady, midiSupported, onMidiInputs } from '../input/midi';
   import { SONG_NAME } from './widgetFace';
@@ -486,7 +487,7 @@
       <Icon name="edit" size={16} />
       {#if app.onlyTapped}<span><b>{progHeld} light{progHeld > 1 ? 's keep' : ' keeps'}</b> what you tapped here, whatever look you play. Tap it again, or Clear, to let go.</span>
       {:else}<span><b>{progHeld} light{progHeld > 1 ? 's' : ''}</b> you changed in Program {progHeld > 1 ? 'override' : 'overrides'} the show here. Not recorded yet.</span>{/if}
-      {#if !app.locked}<button onclick={() => { const l = app.liveList; ui.toast(app.record(l?.id) ? `Recorded into ${l?.name ?? app.list?.name ?? 'the cue list'}` : 'Nothing to record'); }}>Record</button>{/if}
+      {#if !app.locked}<button onclick={() => { const l = app.liveList; saidRecorded(app.record(l?.id), `Recorded into ${l?.name ?? app.list?.name ?? 'the cue list'}`, 'Nothing to record'); }}>Record</button>{/if}
       <button onclick={() => clearProgrammer('The show has its lights back')}>Clear</button>
     </div>
   {/if}

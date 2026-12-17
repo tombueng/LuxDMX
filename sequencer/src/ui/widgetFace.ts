@@ -2,6 +2,7 @@
 // it's on, its fader value. Worked out in one place, so the live page and a phone used as a remote
 // (which only ever gets these, never the show) draw the same tile.
 import type { Preset, Widget } from '../model/types';
+import { partials } from './partialLooks';
 import { cueMarkOf, listMarkOf } from './risk';
 import { clockOf, songIndex, songName, songsOf } from '../model/timeline';
 import { partAfter, partsOf } from '../timeline/gig';
@@ -133,7 +134,11 @@ export function widgetFace(app: App, w: Widget, manyLists = false, now = perform
     const at = st?.running ? list?.cues[st.index]?.name : undefined;
     sub = `${act}${at ? `${act ? ' · ' : ''}${at}` : ''}`;
     if (st?.running) bar = st.progress ?? 0;
-  } else if (w.type === 'cue') sub = manyLists ? list?.name ?? '' : '';
+  } else if (w.type === 'cue') {
+    // (a look that leaves lights as they are looks different after different ones: how many it has)
+    const part = cue && list ? partials(app, list.id).get(cue.id) : undefined;
+    sub = manyLists ? list?.name ?? '' : part ? `${part.has} of ${part.has + part.left.length} lights` : '';
+  }
   else if (w.type === 'effect') sub = w.action === 'flash' ? 'FLASH' : '';
   else if (w.type === 'group') sub = `${w.strobe ? 'STROBE' : 'FLASH'} · ${grp?.fixtures.length ?? 0} light${grp?.fixtures.length === 1 ? '' : 's'}`;
   else if (w.type === 'preset') sub = preGroup?.name ?? 'all lights';

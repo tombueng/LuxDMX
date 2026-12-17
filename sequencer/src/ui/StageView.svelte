@@ -491,6 +491,7 @@
       <div class="empty" class:compact class:low={ui.stage3d}>
         <span>Nothing on stage yet.</span>
         <button class="primary" onclick={() => (ui.modal = 'addFixtures')}><Icon name="plus" />Add lights</button>
+        <button onclick={() => (ui.modal = 'myLights')}>Tell it what I have</button>
         <button class="ghost tplbtn" onclick={() => (ui.modal = 'welcome')}>or start from a template</button>
       </div>
     {/if}
