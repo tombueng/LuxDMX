@@ -10,12 +10,14 @@ wheels), you just don't have to learn a pro console to use them.
 
 ## Getting started
 
-**When the app opens** (a visit, not a reload) it plays the big demo show on the 3D stage, and the
-first time a short intro runs over it like subtitles, under 20 seconds: that it's a demo show
+**When the app opens** (a visit, not a reload) it opens your show. Until you have one it plays the
+big demo show on the 3D stage, and the first time a short intro runs over it like subtitles, under 20 seconds: that it's a demo show
 rendered live from the DMX it sends, so a show can be built and polished without the rig, and
 where your own lights, your box and the show-night buttons are. It never covers anything and goes
-by itself (× ends it sooner). Beside it, and in **Shows**, **When the app opens** picks the demo
-(the default), **an empty show**, or **the last show**. A reload always opens what was open, a show
+by itself (× ends it sooner). **Start my own show** in it opens an empty stage with Add fixtures (so
+does **Add** in a demo you haven't changed, after asking). Beside it, and in **Shows**, **When the app
+opens** picks **my show** (the default: yours, the demo until there is one), **always the demo**, **an
+empty show**, or **what was open last**. A reload always opens what was open, a show
 locked for the night or kept on stage never gets another one, and a demo you didn't change is
 replaced by the next visit's rather than piling up (one you changed stays in your shows).
 **Play the demo with its intro** in Shows shows it again.
@@ -481,7 +483,8 @@ Three more demos come with their own room on the 3D stage:
     machines are safe. Short forms: clr, rec, upd, bo, hl, ll (lowlight), q (cue), del, oops (undo),
     ff (full), t and > (thru). More than full (`@ 150`) is full and says so. On the keypad **Full**
     ends the command, as on a desk (1 Thru 3 Full, no Enter). Desk words work too: `store` (record), `fade` (time), `go to cue 5`,
-    `fixture 5` or `chan 5` (just 5); `all` while stepping is the stepped selection again. Typing anywhere on the console goes to the command line, ↑ brings back the last
+    `fixture 5` or `chan 5` (just 5); `all` while stepping is the stepped selection again. A preset goes by its name, for the lights said or the ones selected: `1 thru 4 red`,
+    `group 2 @ 50 warm white`, `blue`. What didn't work stays to be read, and the next thing typed replaces it. Typing anywhere on the console goes to the command line, ↑ brings back the last
     one; the keypad keeps a phone's own keyboard down (⌫ rubs out the last digit or word, Esc empties
     the line).
   - **Next / Prev** step through the selection one light at a time; with Highlight on each one
@@ -1234,9 +1237,11 @@ Three more demos come with their own room on the 3D stage:
   it), which one is the **Dimmer** and which opens the **Shutter** (left where the light is on and
   steady), so it lights while you steer it onto marks; one channel may reset the light or turn its
   lamp off, put that slider back to 0 then; how far each goes (540° and 270° unless the manual says
-  otherwise; six marks, one at least 40 cm higher or lower, measure it later), and save it for this light or for all of its type. It's
+  otherwise; lining it up on four marks measures it later), and save it for this light or for all of its type. It's
   a head from then on (Aim, 3D, presets), and **Save and line it up on marks** goes straight on to the
   marks in Set up lights.
+- **Several at once** go in even rows, numbered left to right, and become a group with their name
+  (**Make them a group** in Add fixtures), so one tap selects them.
 - **Big rigs**: past a dozen lights the fixture list gets a filter (name, type, group, or an
   address: "25" finds whatever sits on channel 25). Add fixtures works from the keyboard: it opens
   in its search box, Enter takes the first one found, Enter again goes on to How many; Down goes
@@ -1247,7 +1252,9 @@ Three more demos come with their own room on the 3D stage:
 - **Fixtures** are your lights. **Groups** are named sets of them ("Front", "Movers"); effects run
   along a group's order.
 - **Presets** are named looks (a colour, a position). A cue remembers the preset, not the value,
-  so changing "Warm white" once changes every cue that uses it.
+  so changing "Warm white" once changes every cue that uses it (right-click one: **Change colour…**
+  for its colour on the wheel, or **Update from the selected lights**). Recording or updating a light
+  whose colour you didn't touch keeps the preset it shows.
 - The **programmer** holds what you're changing right now. It sits on top of everything until you
   Record it into a cue or Clear it.
 - A **cue** is a look plus timing. It only contains the lights you changed, so lights it doesn't

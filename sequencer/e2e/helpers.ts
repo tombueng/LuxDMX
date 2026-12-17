@@ -153,6 +153,9 @@ export async function patch(page: Page, typeId: string, count = 4, universe = 0,
   await dlg.getByLabel('How many').fill(String(count));
   await dlg.getByLabel('Universe').fill(String(universe));
   if (name) await dlg.getByLabel('Name', { exact: true }).fill(name);
+  // (no group of them: the specs make the groups they talk about; first-steps.spec.ts has this one)
+  const grouped = dlg.getByLabel('Make them a group');
+  if (count > 1 && await grouped.isVisible()) await grouped.uncheck();
   await dlg.getByRole('button', { name: /^Add \d+ × / }).click();
   await expect(dlg).toBeHidden();
 }

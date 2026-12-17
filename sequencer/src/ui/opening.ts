@@ -1,5 +1,6 @@
 // What the app opens on (GUIDE, "When the app opens"). A visit starts with the big demo show
-// playing and a short intro over it, unless the person chose an empty show or their last one. A
+// playing and a short intro over it, until there's a show of the person's own: then with that one
+// (or with what they chose: always the demo, an empty show, whatever was open last). A
 // reload opens what was open, and a show night (locked, or kept on stage) never gets another show.
 import { app } from '../app.svelte';
 import { ui } from './ui.svelte';
@@ -13,6 +14,12 @@ export async function opening() {
   const how = START_WITH.get();
   if (how === 'last') return;
   if (how === 'empty') { if (!app.isBlank()) await app.newShow(); return; }
+  if (how === 'mine') {
+    // (the one open last when it's theirs, else the one they worked on last; the demo nobody changed isn't)
+    if (app.showId !== DEMO_SHOW.get() && !app.isBlank()) return;
+    const mine = app.shows.filter((s) => s.id !== DEMO_SHOW.get() && s.id !== app.showId && s.fixtures > 0).sort((a, b) => b.modified.localeCompare(a.modified))[0];
+    if (mine) { await app.openShow(mine.id); return; }
+  }
   await playDemo(!INTRO_SEEN.get());
 }
 
@@ -24,4 +31,19 @@ export async function playDemo(intro: boolean) {
   if (was && was !== app.showId && app.shows.some((s) => s.id === was)) await app.deleteShow(was);
   DEMO_SHOW.set(app.showId);
   if (intro) ui.intro = true;
+}
+
+// A show of one's own, from nothing: an empty stage with the Add dialog open (the intro's button, and
+// Add in the demo nobody changed: the first PARs went in among its 233 lights)
+export async function myOwnShow() {
+  ui.intro = false;
+  await app.newShow();
+  app.view = 'program';
+  ui.stage3d = false;                     // (a few lights are easier to see from above)
+  ui.modal = 'addFixtures';
+}
+export const inDemo = () => !!app.show.fixtures.length && DEMO_SHOW.get() === app.showId && !app.canUndo;
+export async function addLights() {
+  if (inDemo() && await ui.confirm('This is the demo show', 'Your own lights want a show of their own, with an empty stage. The demo stays under Shows. (No: they go in among the demo\'s lights.)', 'Start my own show', false)) return myOwnShow();
+  ui.modal = 'addFixtures';
 }

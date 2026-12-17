@@ -38,6 +38,8 @@
     const r = app.runCommand(t);
     said = r.said; bad = !r.ok;
     if (r.ok) { history.unshift(t); history.splice(30); cmd = ''; back = -1; }
+    // (it didn't work: it stays to be read and put right, and the next thing typed replaces it)
+    else setTimeout(() => { if (cmd.trim() === t) line?.select(); });
   }
   function lineKey(e: KeyboardEvent) {
     if (e.key === 'Enter') { e.preventDefault(); run(); }
@@ -52,7 +54,7 @@
   // (from the keypad on a touch screen the phone's own keyboard stays down: the keypad is the keyboard)
   let padTyping = $state(false);
   // (Full ends the command, as on a desk: "1 thru 4 Full" is done, no Enter after it)
-  const press = (k: string) => { padTyping = true; cmd = /^[0-9.]$/.test(k) ? cmd + k : `${cmd.trimEnd()} ${k} `; line?.focus(); if (k === 'full') run(); };
+  const press = (k: string) => { padTyping = true; if (bad && line && line.selectionStart === 0 && line.selectionEnd === cmd.length) cmd = ''; cmd = /^[0-9.]$/.test(k) ? cmd + k : `${cmd.trimEnd()} ${k} `; line?.focus(); if (k === 'full') run(); };
   // typing anywhere on the console (not in a field) goes to the command line; Space is GO
   // (a fader or an encoder keeps only its own keys: arrows, Page Up/Down, Home/End, Enter)
   const OWN = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown', 'Home', 'End', 'Enter']);

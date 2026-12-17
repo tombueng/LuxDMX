@@ -106,3 +106,24 @@ export function dropCellKeys(cells: Record<string, CellValues>, keys: (keyof Cel
   }
   return out;
 }
+// Recorded values that show just what a preset gives there keep the link to it, so a preset changed
+// later changes this cue too (only a cue's level was updated: its blue stayed a fixed blue and no
+// longer followed the Blue preset). `from`: what the light's values came from, the newest first; an
+// attribute is linked only when the first of them that has it is a link and shows that same value.
+// `shown`: what such values come to for this light.
+export function keepLinks(v: Values, from: Values[], shown: (v: Values) => Resolved): Values {
+  const near = (a: unknown, b: unknown): boolean => typeof a === 'number' && typeof b === 'number' ? Math.abs(a - b) < 0.002
+    : !!a && !!b && typeof a === 'object' && typeof b === 'object' && (['r', 'g', 'b'] as const).every((k) => near((a as Color)[k], (b as Color)[k]));
+  type Bag = Record<string, unknown>;
+  const link = (to: Bag, bags: Bag[]) => {
+    for (const [k, val] of Object.entries(to)) {
+      if (k === 'cells' || k === 'raw' || (val && typeof val === 'object' && 'preset' in val)) continue;
+      const was = bags.find((b) => b[k] !== undefined)?.[k];
+      if (!was || typeof was !== 'object' || !('preset' in was)) continue;
+      if (near((shown({ [k]: was } as Values) as Bag)[k], val)) to[k] = { ...was };
+    }
+  };
+  link(v as Bag, from as Bag[]);
+  for (const [i, c] of Object.entries(v.cells ?? {})) link(c as Bag, from.map((x) => (x.cells?.[i] ?? {}) as Bag));
+  return v;
+}

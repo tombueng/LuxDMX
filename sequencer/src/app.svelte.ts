@@ -32,7 +32,7 @@ import { MidiIn } from './app/midi.svelte';
 import { describeChange } from './model/diff';
 import { cueNum, cueNumber, freezeNumbers, numbersFor, renumber } from './model/cuenum';
 import { rawCellMap, rawCells, rawType, rawTypes } from './model/raw';
-import { BEAM_ATTRS, dropCellKeys, groupFlash, refsIn, splitCell, stripResolved, toHsv, trimCells, withProgrammer } from './model/values';
+import { BEAM_ATTRS, dropCellKeys, groupFlash, keepLinks, refsIn, splitCell, stripResolved, toHsv, trimCells, withProgrammer } from './model/values';
 import { current, passed, validEntry, whenSaid, type ScheduleEntry } from './model/schedule';
 import { guessPlace, type Place } from './model/sun';
 import { actionText } from './model/actions';
@@ -2089,6 +2089,7 @@ class App {
       // Store references the programmer used (presets), plain values for everything else. (no
       // look yet, straight after a change: the programmer's own values)
       values[id] = s && !onlyChanges ? withProgrammer(stripResolved(s, this.caps(id)), this.programmer[id]) : JSON.parse(JSON.stringify(this.programmer[id]));
+      if (s && !onlyChanges) this.relink(id, values[id]);
       trimCells(values[id], this.caps(id).cells);          // (never a cell the light doesn't have)
       rawCells(values[id]);
     }
@@ -2102,7 +2103,7 @@ class App {
       const lifts = !!e && paramsOf(e.kind, e.params).lightUp && EFFECT_MAP.get(e.kind)?.category !== 'intensity';
       for (const fid of e ? (e.group ? this.show.groups.find((g) => g.id === e.group)?.fixtures ?? [] : e.fixtures ?? []) : [])
         if (!values[fid] && this.look[fid]) {
-          values[fid] = stripResolved(this.look[fid], this.caps(fid));
+          values[fid] = this.relink(fid, stripResolved(this.look[fid], this.caps(fid)));
           if (lifts && (this.engine.lastHeld.get(fid) ?? 0) < 0.5) values[fid].intensity = Math.round((this.stage[fid]?.intensity ?? 0) * 1000) / 1000;
         }
     }
@@ -2304,6 +2305,15 @@ class App {
     // (what played them goes too, and is said: the Live buttons for them stayed as "(missing)")
     return this.prune();
   }
+  // A look taken from the stage, with its preset links (model/values.ts keepLinks): from `first`,
+  // then the cues played so far in every list that runs, the newest start first.
+  private relink(fid: string, v: Values, first: Values[] = []): Values {
+    const from = [...first], runs = this.show.cueLists.map((l) => ({ l, st: this.engine.status(l.id) })).filter((x) => x.st.running && !x.st.releasing).sort((a, b) => b.st.stamp - a.st.stamp);
+    for (const { l, st } of runs) for (let i = Math.min(st.index, l.cues.length - 1); i >= 0; i--) { const c = l.cues[i].values[fid]; if (c) from.push(c); }
+    if (!from.length) return v;
+    const presets = new Map(this.show.presets.map((p) => [p.id, p]));
+    return keepLinks(v, from, (x) => resolveValues(x, fid, presets));
+  }
   // Re-record a cue: the programmer's fixtures, with their current look, replace what the cue had
   // for them. Everything else in the cue stays.
   // `listId`: the cue's list (default: the one open in Program)
@@ -2320,6 +2330,7 @@ class App {
       const old = c.values[fid] ?? {}, foggy = Object.fromEntries((['fog', 'haze'] as const).filter((k) => old[k] !== undefined).map((k) => [k, old[k]]));
       // (only changes: the programmer's values merged into what the cue had, the rest of it stays)
       const nv = this.show.settings.recordChanges ? withProgrammer(JSON.parse(JSON.stringify(old)), this.programmer[fid]) : withProgrammer({ ...stripResolved(s, this.caps(fid)), ...foggy }, this.programmer[fid]);
+      this.relink(fid, nv, [old]);
       trimCells(nv, this.caps(fid).cells);
       c.values[fid] = rawCells(nv);                  // (its cells outside the proxies, see rawCells)
     }
@@ -2476,6 +2487,17 @@ class App {
     this.fillPreset(p, ids);
     this.show.presets.push(p);
     return p;
+  }
+  // A colour preset's colour by itself, from the wheel: every cue with it follows. (its white goes
+  // with the old colour, and a light's own version of it)
+  recolorPreset(id: string, c: Color) {
+    const p = this.show.presets.find((x) => x.id === id);
+    if (!p || p.kind !== 'color') return;
+    p.values.color = { ...c };
+    for (const k of ['white', 'amber', 'uv'] as const) if (p.values[k] !== undefined) p.values[k] = 0;
+    delete p.perFixture;
+    this.engine.refresh();                     // (the cue on stage shows it right away)
+    this.markDirty(0);
   }
   updatePreset(id: string) {
     this.checkpoint();

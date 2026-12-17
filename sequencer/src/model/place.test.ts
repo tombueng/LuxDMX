@@ -41,10 +41,10 @@ describe('where new lights go on the plan', () => {
     }
     return placed.sort((a, b) => a.x - b.x || a.y - b.y).map((p) => ({ x: Math.round(p.x * 1000) / 1000, y: Math.round(p.y * 1000) / 1000 }));
   }
-  it('lands them where it always did, on stages full and empty', () => {
+  it('where no rows fit, lands them where it always did', () => {
     let seed = 7;
     const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-    for (const [n, count] of [[0, 20], [5, 14], [30, 25], [80, 40], [150, 13]]) {
+    for (const [n, count] of [[80, 40], [150, 13], [150, 60]]) {
       const there = Array.from({ length: n }, () => ({ x: rnd(), y: rnd() }));
       expect(placeNew(there, count)).toEqual(before(there, count));
     }
@@ -56,5 +56,14 @@ describe('where new lights go on the plan', () => {
     expect(performance.now() - t).toBeLessThan(1500);
     // and thousands of lights don't throw (Math.min over a spread of 100k distances did)
     expect(placeNew(Array.from({ length: 3000 }, (_, i) => ({ x: (i % 60) / 60, y: Math.floor(i / 60) / 50 })), 10)).toHaveLength(10);
+  });
+  it('more than one row takes: even rows, numbered left to right, a chase runs across', () => {
+    const got = placeNew([], 16);
+    expect(new Set(got.map((p) => p.y)).size).toBe(2);
+    for (const row of [got.slice(0, 8), got.slice(8)]) { expect(new Set(row.map((p) => p.y)).size).toBe(1); expect([...row].sort((a, b) => a.x - b.x)).toEqual(row); }
+    for (const n of [13, 24, 40, 73]) { const a = placeNew([], n); expect(a.length).toBe(n); for (const p of a) for (const q of a) if (p !== q) expect(Math.hypot((p.x - q.x) * 1.6, p.y - q.y)).toBeGreaterThan(ROOM * 0.95); }
+    // round one that's there already
+    const there = [{ x: 0.5, y: 0.5 }];
+    for (const p of placeNew(there, 16)) expect(Math.hypot((p.x - 0.5) * 1.6, p.y - 0.5)).toBeGreaterThanOrEqual(ROOM);
   });
 });

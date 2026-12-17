@@ -19,6 +19,18 @@ export function placeNew(there: Spot[], count: number): Spot[] {
   const tight = 1.6 / (count + 1) < ROOM;
   const row = tight ? undefined : ROWS.find((y) => room(y) >= ROOM);
   if (row !== undefined) return xs.map((x) => ({ x, y: row }));
+  // more than one row takes: several, numbered left to right and row by row, so a chase runs across
+  // the stage (they went to the freest spots one by one: a clump, and its chase ran up and down)
+  if (tight) {
+    const perRow = Math.floor(1.6 / ROOM) - 1, n = Math.ceil(count / perRow), step = n > 1 ? Math.min(0.15, 0.84 / (n - 1)) : 0;
+    if (n > 1 && step >= ROOM) for (const mid of [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8]) {
+      const ys = Array.from({ length: n }, (_, r) => mid + (r - (n - 1) / 2) * step);
+      if (ys[0] < 0.07 || ys[n - 1] > 0.93) continue;
+      // (as even as can be: 16 are two rows of 8, 14 in three rows are 5, 5 and 4)
+      const spots = ys.flatMap((y, r) => { const k = Math.floor(count / n) + (r < count % n ? 1 : 0); return Array.from({ length: k }, (_, i) => ({ x: (i + 1) / (k + 1), y })); });
+      if (spots.every((p) => there.every((f) => gap(f, p) >= ROOM))) return spots.map((p) => ({ x: Math.round(p.x * 1000) / 1000, y: Math.round(p.y * 1000) / 1000 }));
+    }
+  }
   // each on the freest spot: the most room around it, the middle and the front a little first.
   // Every spot of the grid keeps its distance to the nearest light, brought down as each new one
   // lands (200 lights added to 175 took 12 s comparing every spot with every light, each time).

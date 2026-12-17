@@ -507,10 +507,12 @@
   .three { position: absolute; inset: 0; z-index: 3; display: flex; }
   .loading { margin: auto; }
   .head { margin-bottom: .35rem; flex-wrap: wrap; }
+  /* (never wider than the panel: with many groups All, None and Invert ended up under the Programmer) */
+  .head .toolbar { min-width: 0; max-width: 100%; }
   .tset { display: inline-flex; align-items: center; gap: .25rem; flex: none; }
   .grp { padding: .12rem .5rem; font-size: .8rem; border-radius: 999px; flex: none; }
   /* (a small basis: it takes the row's free room and scrolls in it, instead of wrapping the tools) */
-  .grps { display: flex; gap: .25rem; align-items: center; overflow-x: auto; min-width: 8rem; flex: 1 1 12rem; scrollbar-width: thin; padding-bottom: 1px; }
+  .grps { display: flex; gap: .25rem; align-items: center; overflow-x: auto; min-width: 5rem; flex: 1 1 8rem; scrollbar-width: thin; padding-bottom: 1px; }
   .area { position: relative; flex: 1; min-height: 0; }
   /* (a phone pinches: the button took a toolbar row of its own) */
   @media (max-width: 760px) { .zoomin { display: none; } }

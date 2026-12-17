@@ -133,8 +133,9 @@ export const PANEL_SIZES = kept<Record<string, number>>('luxdmx.seq.panels', 1, 
 export const LIVE_VIEW = kept<{ stage?: boolean; tile?: number }>('luxdmx.seq.liveview', 1, {}, {}, isObj);
 export const CONSOLE_STAGE = kept<boolean | null>('luxdmx.seq.console.stage', 1, null, { 1: (o) => (o === null ? null : boolFromText(o)) }, (v) => v === null || isBool(v));
 export const WELCOMED = kept<string>('luxdmx.seq.welcomed', 1, '', {}, isStr);
-// what the app opens on (a visit, not a reload): the demo show playing, an empty show, or the last one
-export const START_WITH = kept<'demo' | 'empty' | 'last'>('luxdmx.seq.startwith', 1, 'demo', {}, oneOf('demo', 'empty', 'last'));
+// what the app opens on (a visit, not a reload): the person's own show, and the demo until there is
+// one ('mine'), always the demo show playing, an empty show, or whatever was open last
+export const START_WITH = kept<'mine' | 'demo' | 'empty' | 'last'>('luxdmx.seq.startwith', 1, 'mine', {}, oneOf('mine', 'demo', 'empty', 'last'));
 // the demo show it opened on, while nobody has changed it (it goes when the next one comes)
 export const DEMO_SHOW = kept<string>('luxdmx.seq.demoshow', 1, '', {}, isStr);
 // the short intro over the demo, seen

@@ -5,11 +5,13 @@
   import Icon from './Icon.svelte';
   import Hint from './Hint.svelte';
   import Help from './Help.svelte';
+  import Modal from './Modal.svelte';
+  import ColorWheel from './ColorWheel.svelte';
   import PresetTile from './PresetTile.svelte';
   import { colorsFromPicture } from './actions';
   import { app } from '../app.svelte';
   import { ui } from './ui.svelte';
-  import type { PresetKind } from '../model/types';
+  import type { Color, PresetKind } from '../model/types';
 
   const KINDS: { kind: PresetKind; label: string; hint: string }[] = [
     { kind: 'color', label: 'Colours', hint: 'For anything that does colour.' },
@@ -17,6 +19,15 @@
     { kind: 'intensity', label: 'Intensity', hint: '' },
     { kind: 'beam', label: 'Beam', hint: 'Strobe, zoom and the like, for fixtures that have them.' },
   ];
+  // a colour preset's own colour, on the wheel
+  let colouring = $state<{ id: string; name: string; touched: boolean } | null>(null);
+  const colPreset = $derived(colouring ? app.show.presets.find((p) => p.id === colouring!.id) : undefined);
+  const recolour = (c: Color) => { if (!colouring) return; if (!colouring.touched) { app.checkpoint(); colouring.touched = true; } app.recolorPreset(colouring.id, c); };
+  function coloured() {
+    const n = colouring?.name.trim();
+    if (colPreset && n && n !== colPreset.name) { if (!colouring!.touched) app.checkpoint(); colPreset.name = n; app.markDirty(0); }
+    colouring = null;
+  }
   let renaming = $state<string | null>(null);
   let drag = $state<string | null>(null);
   let dropOn = $state<string | null>(null);
@@ -46,6 +57,7 @@
         app.updatePreset(id);
         ui.toast(uses ? `Updated. ${uses} cue${uses > 1 ? 's' : ''} using it changed too.` : 'Updated');
       } },
+      ...(p.kind === 'color' ? [{ label: 'Change colour…', icon: 'palette' as const, run: () => (colouring = { id, name: p.name, touched: false }) }] : []),
       { label: 'Rename', icon: 'edit', run: () => (renaming = id) },
       { label: 'Duplicate', icon: 'duplicate', run: () => app.duplicatePreset(id) },
       { sep: true },
@@ -67,7 +79,7 @@
       <p>Right-click a preset to update it from the selected lights, rename or delete it. Drag to reorder, or drag one onto a light on the stage.</p>
     </Help>
   </div>
-  <Hint>Select lights, then click a preset. Drag one onto a light. Right-click to update one from what's on stage.</Hint>
+  <Hint>Select lights, then click a preset. Drag one onto a light. Right-click to change its colour, or to update it from what's on stage.</Hint>
   {#if !app.show.presets.length}
     <div class="empty">
       <Icon name="palette" size={30} />
@@ -102,6 +114,18 @@
       <Icon name="plus" />Add missing standard presets</button>
   {/if}
 </div>
+
+{#if colouring && colPreset}
+  {@const uses = app.presetUses.get(colouring.id) ?? 0}
+  <Modal title="Change the colour of {colPreset.name}" onclose={coloured}>
+    <p class="muted">{uses ? `Used in ${uses} cue${uses > 1 ? 's: they change' : ': it changes'} with it.` : 'No cue uses it yet.'}</p>
+    <ColorWheel value={typeof colPreset.values.color === 'object' && 'r' in colPreset.values.color ? colPreset.values.color : undefined} onpick={recolour} />
+    <form class="row" onsubmit={(e) => { e.preventDefault(); coloured(); }}>
+      <label class="grow">Name <input bind:value={colouring.name} maxlength="60" /></label>
+      <button class="primary">Done</button>
+    </form>
+  </Modal>
+{/if}
 
 <style>
   .pp { display: flex; flex-direction: column; gap: .5rem; height: 100%; min-height: 0; overflow: auto; }

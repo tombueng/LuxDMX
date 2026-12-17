@@ -12,13 +12,27 @@ type Said = { ok: boolean; said: string };
 
 export function runCommand(app: App, text: string): Said {
   const c = parseCommand(text);
-  if (c.error) return { ok: false, said: c.error };
+  // ("1 thru 4 red", "group 2 @ 50 warm white", "red" for what's selected: a preset by its name)
+  if (c.error) return byPreset(app, text) ?? { ok: false, said: c.error };
   if (c.action) { const r = commandAction(app, c); if (r) return r; }
   const said: string[] = [], gaps: number[] = [], tail: string[] = [];
   if (c.steps) { const r = commandPick(app, c, said, gaps, tail); if (r) return r; }
   if (c.level) { const r = commandLevel(app, c, said, tail); if (r) return r; }
   if (gaps.length && gaps.length <= 3) said.push(`(no ${gaps.join(', ')})`);
   return { ok: true, said: [...said, ...tail].join(' ') };
+}
+
+// The longest preset name the text ends in, put on the lights said before it (or the selection)
+function byPreset(app: App, text: string): Said | undefined {
+  const t = text.trim().toLowerCase().replace(/\s+/g, ' ');
+  const p = app.show.presets.filter((x) => { const n = x.name.trim().toLowerCase(); return n && (t === n || t.endsWith(` ${n}`)); }).sort((a, b) => b.name.length - a.name.length)[0];
+  if (!p) return;
+  const rest = t.slice(0, t.length - p.name.trim().length).trim();
+  if (rest) { const c = parseCommand(rest); if (c.error || c.action) return; const r = runCommand(app, rest); if (!r.ok) return r; }
+  if (!app.selected.length) return { ok: false, said: `${p.name} for which lights? 1 thru 4 ${p.name.toLowerCase()}` };
+  app.applyPreset(p.id);
+  const n = app.selected.length;
+  return { ok: true, said: `${n} light${n > 1 ? 's' : ''}: ${p.name}` };
 }
 
 // A command that does something (GO, record, clear...): what it said, or undefined to go on

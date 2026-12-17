@@ -64,7 +64,7 @@
   </div>
 
   <label class="opens">When the app opens: <select value={start} onchange={(e) => { start = (e.currentTarget as HTMLSelectElement).value as typeof start; START_WITH.set(start); }} aria-label="When the app opens">
-    <option value="demo">the demo show</option><option value="empty">an empty show</option><option value="last">the last show</option>
+    <option value="mine">my show (the demo until I have one)</option><option value="demo">always the demo show</option><option value="empty">an empty show</option><option value="last">what was open last</option>
   </select> <button class="ghost link" onclick={() => { onclose(); void playDemo(true); }}>Play the demo with its intro</button></label>
 
   <h2>In this browser</h2>
