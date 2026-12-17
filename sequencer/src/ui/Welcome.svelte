@@ -96,7 +96,7 @@
   let showFile = $state<HTMLInputElement>();
   async function open(f: File) {
     if (!await leaveStage()) return;
-    try { await app.importShow(f); ui.toast(`Opened "${app.show.meta.name}"`); onclose(); } catch (x) { ui.toast((x as Error).message, 6000); }
+    try { await app.importShow(f); app.sayOpened(); onclose(); } catch (x) { ui.toast((x as Error).message, 6000); }
   }
 
   const narrow = typeof window !== 'undefined' && window.innerWidth <= 760;

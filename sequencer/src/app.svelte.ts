@@ -472,7 +472,7 @@ class App {
       const playing = !this.quiet;
       void (async () => {
         if (playing && !(await ui.confirm(`Open "${f.name}"?`, 'The show playing now stops (it stays in Shows).', 'Open it', false))) return;
-        this.importShow(f).then(() => ui.toast(`Opened "${this.show.meta.name}" (the show you had is still in Shows)`, 5000), (x) => ui.toast((x as Error).message, 6000));
+        this.importShow(f).then(() => this.sayOpened(' (the show you had is still in Shows)'), (x) => ui.toast((x as Error).message, 6000));
       })();
     });
     // Two tabs on the same show would overwrite each other's saves: say so.
@@ -3236,8 +3236,20 @@ class App {
     const taken = new Set(this.shows.map((m) => m.name));
     if (taken.has(s.meta.name)) { let k = 2; while (taken.has(`${s.meta.name} (${k})`)) k++; s.meta.name = `${s.meta.name} (${k})`; }
     await this.startShow(s);          // a show of its own in the browser, next to the one that was open
+    // (with no song on it the Timeline is empty: its looks are on Live)
+    if (this.view === 'timeline' && !s.timeline?.items.length) this.view = s.cueLists.some((l) => l.cues.length) ? 'live' : 'program';
     this.sayRepaired(notes);
+    this.repaired = notes.length > 0;
     return undefined;
+  }
+  private repaired = false;                 // (what was put right in the file is said: nothing over it)
+  // A show file opened: on another laptop its box was one more grey dot at the top, and nothing lit
+  sayOpened(more = '') {
+    if (this.repaired) { this.repaired = false; return; }
+    const off = this.bridges.filter((b) => b.state === 'closed');
+    const said = `Opened "${this.show.meta.name}"${more}`;
+    if (!off.length || this.bridges.some((b) => b.state === 'ready')) ui.toast(said, 5000);
+    else ui.toast(`${said}. The lights don't get it yet: ${off.length > 1 ? `its ${off.length} boxes aren't` : `its box (${off[0].host}) isn't`} connected`, 12000, { label: 'Connect', run: () => off[0].open() });
   }
   newShow() { return this.startShow(freshShow()); }
   // A play or a list of looks: settled when a show comes in (older files: guessed once, from notes
@@ -3405,6 +3417,7 @@ class App {
   }
 
   private replaceShow(s: Show) {
+    ui.intro = false;                                              // (the demo's: it went on talking over a show of one's own)
     this.leaveUnseen();
     this.thread.showChanged();
     // another show starts safe (said, when they were armed: a confetti cue later mustn't surprise)

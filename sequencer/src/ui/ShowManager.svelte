@@ -40,7 +40,7 @@
       if (r) {
         const skipped = Object.entries(r.skipped).map(([k, n]) => `${n} ${k}`).join(', ');
         ui.toast(`QLC+ workspace: ${r.fixtures} fixtures (${r.fromLibrary} from the library${r.unknown.length ? `, ${r.unknown.length} as raw channels` : ''}), ${r.scenes} scenes, ${r.lists} chasers, ${r.effects} EFX${skipped ? `. Not imported: ${skipped}` : ''}`, 9000);
-      }
+      } else app.sayOpened();
     } catch (e) { err = (e as Error).message; }
   }
   function startRename(id: string, n: string) { renaming = id; name = n; }
