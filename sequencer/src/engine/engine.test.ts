@@ -54,8 +54,15 @@ describe('render', () => {
   it('a shutter channel opens, and strobes inside its strobe range', () => {
     const m: FixtureMode = { name: 'm', channels: [{ name: 'Shutter', attr: 'shutter', ranges: [
       { from: 0, to: 7, label: 'Closed', kind: 'closed' }, { from: 8, to: 15, label: 'Open', kind: 'open' }, { from: 16, to: 131, label: 'Strobe', kind: 'strobe' }] }] };
-    expect(render(m, { strobe: 0 })).toEqual([12]);
-    expect(render(m, { strobe: 0.5 })).toEqual([74]);
+    expect(render(m, { intensity: 1, strobe: 0 })).toEqual([12]);
+    expect(render(m, { intensity: 1, strobe: 0.5 })).toEqual([74]);
+    // no dimmer: at 0 the shutter is what makes it dark, strobe or not
+    expect(render(m, { intensity: 0, strobe: 0.5 })).toEqual([4]);
+    expect(render(m, {})).toEqual([4]);
+    // (with one, the shutter stays open and the dimmer does it)
+    expect(render({ name: 'd', channels: [...m.channels, { name: 'Dimmer', attr: 'intensity' }] }, { intensity: 0 })).toEqual([12, 0]);
+    // (a fog machine's isn't a light's)
+    expect(render({ name: 'f', channels: [...m.channels, { name: 'Fog', attr: 'fog' }] }, {})[0]).toBe(12);
   });
   it('gobo picks a slot by position in the list', () => {
     const m: FixtureMode = { name: 'm', channels: [{ name: 'Gobo', attr: 'gobo', ranges: [

@@ -6,7 +6,7 @@
   import Icon from './Icon.svelte';
   import { app } from '../app.svelte';
   import { ui } from './ui.svelte';
-  import { GENERIC, kindOf, modeOf, typeLabel, type FixtureKind } from '../model/library';
+  import { bestMode, GENERIC, kindOf, modeOf, typeLabel, type FixtureKind } from '../model/library';
   import type { Entry } from '../library/catalog';
   import type { FixtureType } from '../model/types';
   import { patchOf, SIZES, SPOT_LABEL, across, type Have, type Spot } from '../content/myRig';
@@ -78,7 +78,7 @@
   const could = (key: string, e: Entry) => !e.categories?.length || (ONLY[key] ? e.categories.some((c) => ONLY[key].includes(c)) : !e.categories.some((c) => ['Moving Head', 'Smoke', 'Hazer'].includes(c)));
   function take(r: Row, t: FixtureType): string | void {
     if (!r.kinds.includes(kindOf(modeOf(t, ''))) && !t.modes.some((m) => r.kinds.includes(kindOf(m)))) return `${t.model} isn't one of ${r.what.toLowerCase()}. Add it later with Add in Program.`;
-    r.own = t; r.mode = (t.modes.find((m) => r.kinds.includes(kindOf(m))) ?? t.modes[0]).name;
+    r.own = t; r.mode = bestMode(t, (m) => r.kinds.includes(kindOf(m))).name;
   }
 
   // the little picture: seen from the audience, the back on top
@@ -120,11 +120,12 @@
         {#if made.heads.length}<button onclick={() => { const h = made!.lamps; program(); setThemUp(h); }}><Icon name="mover" />Set up the heads</button>{/if}
         <button onclick={program}>Go on in Program</button>
       </div>
+      {#if !app.bridges.length}<p class="box"><Icon name="warn" /><span>The lights get nothing yet: no LuxDMX box is connected.</span> <button onclick={() => { program(); ui.askBox++; }}><Icon name="link" />Connect your box</button></p>{/if}
       <h3>Set these addresses on your lights</h3>
-      <p class="faint">On the light's own display, or its little switches. It also has to be in the mode with that many channels.</p>
+      <p class="faint">On the light's own display, or its little switches. It also has to be in the mode named here, or the one with that many channels.</p>
       <div class="scroll"><table>
         <thead><tr><th>Light</th>{#if manyUnis}<th>Universe</th>{/if}<th>Address</th><th>Channels</th></tr></thead>
-        <tbody>{#each made.lights as l (l.name + l.address + l.universe)}<tr><td>{l.name}</td>{#if manyUnis}<td>{l.universe}</td>{/if}<td><b>{l.address}</b></td><td>{l.channels}</td></tr>{/each}</tbody>
+        <tbody>{#each made.lights as l (l.name + l.address + l.universe)}<tr><td>{l.name}</td>{#if manyUnis}<td>{l.universe}</td>{/if}<td><b>{l.address}</b></td><td>{l.channels}{#if l.mode} <span class="faint">{l.mode}</span>{/if}</td></tr>{/each}</tbody>
       </table></div>
       <div class="row"><button onclick={() => { program(); ui.modal = 'patchCheck'; }} title="One light at a time at full, with its address and switches: did the right one come on?"><Icon name="sun" />Check them one by one</button>
         <button class="ghost" onclick={() => { if (!app.printPatch()) ui.toast('The browser blocked the new tab: allow popups for this page'); }} title="Addresses and little switches on paper, to take along"><Icon name="printer" />Print</button>

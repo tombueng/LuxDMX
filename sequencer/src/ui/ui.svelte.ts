@@ -18,6 +18,7 @@ import { HINTS, STAGE_3D, ZOOM } from '../store/kept';
 class Ui {
   menu = $state<{ x: number; y: number; items: MenuItem[] } | null>(null);
   modal = $state<ModalName | null>(null);   // the one big dialog that's open
+  askBox = $state(0);                         // counts up: the boxes' add form opens (ui/Devices.svelte)
   welcomeDemos = false;
   intro = $state(false);                      // the short intro over the demo show (ui/Intro.svelte)
   welcomeNew = false;                         // the welcome opened for a new show (Shows, New show…): Empty stage makes one

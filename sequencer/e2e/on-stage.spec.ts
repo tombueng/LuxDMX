@@ -1,7 +1,7 @@
 // What mustn't go wrong while the lights are playing: another show asks first, a finger that slides
 // keeps the Blinder, the keyboard works on after Auto GO, Release stays released, and Ctrl+Z never
 // takes the box away.
-import { test, expect, openConnected, patch, channels, selectAll, full, swatch, record, startTemplate, boxReady, cues, jumpTo } from './helpers';
+import { test, expect, fresh, openConnected, patch, channels, selectAll, full, swatch, record, startTemplate, boxReady, cues, jumpTo } from './helpers';
 
 const strip = '.live .strip';
 
@@ -202,4 +202,39 @@ test('handing over: the sheet says what plays, what is next, the keys and the bo
   await page.getByRole('dialog', { name: 'Lock with a PIN' }).getByRole('button', { name: 'Lock', exact: true }).click();
   expect(await page.evaluate(() => (window as any).__luxdmx.locked)).toBe(true);
   expect(await channels(0, 3)).toEqual([255, 0, 0]);
+  // the first key on the sheet works at once
+  await expect(page.locator('.live .lockbtn')).not.toBeFocused();
+  await page.keyboard.press('Space');
+  await expect.poll(() => channels(0, 3), { timeout: 10_000 }).toEqual([0, 255, 0]);
+});
+
+test('a head with a shutter and no dimmer goes dark: nothing playing, Blackout, and Blackout while blind', async ({ page }) => {
+  await openConnected(page);
+  await page.evaluate(() => {
+    const a = (window as any).__luxdmx, id = a.addType({ id: 'short-head', manufacturer: 'X', model: 'Short head', source: 'custom', modes: [{ name: '3 ch', channels: [{ name: 'Pan', attr: 'pan' }, { name: 'Tilt', attr: 'tilt' },
+      { name: 'Shutter', attr: 'shutter', ranges: [{ from: 0, to: 9, label: 'Closed', kind: 'closed' }, { from: 10, to: 19, label: 'Open', kind: 'open' }] }] }] });
+    a.show.fixtures.push({ id: 'h', name: 'H', typeId: typeof id === 'string' ? id : 'short-head', mode: '3 ch', universe: 0, address: 1, x: 0.5, y: 0.5 }); a.markDirty(0);
+  });
+  const shutter = async () => (await channels(0, 3))[2];
+  await selectAll(page); await full(page);
+  await expect.poll(shutter).toBe(15);
+  await page.evaluate(() => (window as any).__luxdmx.clearProgrammer()); await expect.poll(shutter).toBe(5);   // (nothing plays)
+  await selectAll(page); await full(page); await expect.poll(shutter).toBe(15);
+  const bo = page.locator('.top').getByRole('button', { name: 'Blackout' });
+  await bo.click(); await expect.poll(shutter).toBe(5);
+  await bo.click(); await expect.poll(shutter).toBe(15);
+  await page.evaluate(() => (window as any).__luxdmx.goBlind());
+  await bo.click(); await expect.poll(shutter).toBe(5);
+});
+
+test('on stage with a look and no box at all: the red bar says so and opens the form for one', async ({ page }) => {
+  await fresh(page);
+  await patch(page, 'gen-rgb', 1, 0, 'P');
+  await selectAll(page); await full(page); await record(page);
+  const bar = page.getByRole('alert').filter({ hasText: 'no LuxDMX box is connected' });
+  await expect(bar).toHaveCount(0);                                           // (blind: nothing to warn about)
+  await page.evaluate(() => (window as any).__luxdmx.setOutput('live'));
+  await expect(bar).toBeVisible();
+  await bar.getByRole('button', { name: 'Connect your box' }).click();
+  await expect(page.locator('.top input').last()).toBeVisible();
 });

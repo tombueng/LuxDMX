@@ -11,7 +11,7 @@
 //     the grand master and blackout
 import { isHeld, enableValue, isGated, isMachine, MACHINE_PROGRAMS, MAX_ON, KINETIC_CTL, kineticOff } from '../model/safety';
 import { FOGGY, type Cue, type CueAction, type CueList, type Effect, type FixtureMode, type Preset, type Resolved, type Show, type Values, type Fixture } from '../model/types';
-import { headCellsOf, capsOf, isLooks, modeOf, typeMap } from '../model/library';
+import { byShutter, headCellsOf, shutAt, capsOf, isLooks, modeOf, typeMap } from '../model/library';
 import { isWide, placesOfLight, spansOf } from '../model/pixelLayout';
 import { ListPlayer, rampAt, type PlayerStatus, type Ramp } from './player';
 import { lerpResolved, resolveValues, spreadCells, stripCells } from './resolve';
@@ -779,6 +779,8 @@ export class Engine {
       if (s.raw && gm < 1) {
         const m = modes.get(f.id), raw: Record<string, number> = {};
         for (const [ch, v] of Object.entries(s.raw)) raw[ch] = LIGHT.has(m?.channels[+ch]?.attr ?? '') ? Math.round(v * gm) : v;
+        // (no dimmer, its shutter set by hand or by an imported scene: Blackout closes it all the same)
+        if (gm <= 0.002 && m && byShutter(m)) m.channels.forEach((c, i) => { if (shutAt(c) !== undefined) delete raw[i]; });
         s.raw = raw;
       }
     }

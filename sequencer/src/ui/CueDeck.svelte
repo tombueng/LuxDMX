@@ -10,7 +10,7 @@
   import NumField from './NumField.svelte';
   import Help from './Help.svelte';
   import CueInspector from './CueInspector.svelte';
-  import { saveUnseen } from './unseen';
+  import { editUnseen, saveUnseen } from './unseen';
   import { app } from '../app.svelte';
   import { dialogOpen, focusSelect, spaceIsGo, ui, listKeys, menuKey, asPercent } from './ui.svelte';
   import { partials } from './partialLooks';
@@ -88,7 +88,7 @@
     const out = list ? new Set(app.cueSel.flatMap((c) => partials(app, list!.id).get(c)?.left ?? [])).size : 0;
     ui.openMenu(e, [
       { label: 'Go to this cue', icon: 'play', keys: 'Enter', run: () => app.jump(list!.id, i) },
-      { label: 'Edit off stage', icon: 'edit', run: () => app.editUnseen(list!.id, id) },
+      { label: 'Edit off stage', icon: 'edit', run: () => editUnseen(list!.id, id) },
       { label: 'Update with my changes', icon: 'update', run: () => update(list!.cues[i]) },
       { label: 'Rename', icon: 'edit', keys: 'F2', run: () => (renaming = id) },
       { sep: true },
@@ -208,7 +208,7 @@
     <button class="upd" class:elsewhere={updateElsewhere} onclick={() => update()} disabled={!updateTarget}
             title={!updateTarget ? 'Play or select a cue first' : updateElsewhere ? `Put your changes into "${updateTarget.name}" (selected). The stage shows "${liveCue!.name}"` : `Put your changes into "${updateTarget.name}"`}>
       <Icon name="update" />Update{#if updateTarget}<span class="faint tgt">"{updateTarget.name}"</span>{/if}</button>
-    <button class="ghost" class:on={!!app.unseen} onclick={() => app.editUnseen(list!.id, updateTarget!.id)} disabled={!list || !updateTarget || !!app.unseen} aria-label="Edit off stage"
+    <button class="ghost" class:on={!!app.unseen} onclick={() => editUnseen(list!.id, updateTarget!.id)} disabled={!list || !updateTarget || !!app.unseen} aria-label="Edit off stage"
             title={updateTarget ? `Change "${updateTarget.name}" while the stage goes on as it is` : 'Select a cue first'}><Icon name="edit" />Edit off stage</button>
     <span class="sep"></span>
     <div class="toolbar">

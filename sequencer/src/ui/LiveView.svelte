@@ -128,7 +128,12 @@
   // the lock is for the whole show (every page), so another page tab can't be a way out
   // Locking is one tap. With a PIN set (Lock with a PIN…, so staff can't hold their way out)
   // unlocking asks for it.
-  async function pinLock() { if (await app.pinLock()) selW = null; }
+  async function pinLock() {
+    if (!(await app.pinLock())) return;
+    selW = null;
+    // (the focus came back to the padlock from the question: Space there is the padlock's, not GO)
+    setTimeout(() => { const el = document.activeElement as HTMLElement | null; if (el?.closest?.('.lockbtn')) el.blur(); }, 60);
+  }
   // `keys`: locked from the keyboard (the focus stays on the padlock; after a click Space is GO again)
   function lockMenu(e: MouseEvent) {
     const keys = e.detail === 0;

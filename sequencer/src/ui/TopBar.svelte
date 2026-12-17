@@ -139,7 +139,7 @@
   {#if !app.locked}
   <label class="gm" title="Grand master: scales every light">
     <span class="lab">Master</span>
-    <input type="range" min="0" max="1" step="0.01" bind:value={app.grandMaster} use:asPercent={app.grandMaster} aria-label="Grand master" />
+    <input type="range" min="0" max="1" step="0.01" bind:value={app.grandMaster} onpointerdown={() => app.keepMoment()} use:asPercent={app.grandMaster} aria-label="Grand master" />
     <b>{Math.round(app.grandMaster * 100)}%</b>
   </label>
   <!-- a group's master pulled down (the console's group faders): said here, wherever you are, so

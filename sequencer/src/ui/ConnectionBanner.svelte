@@ -6,6 +6,7 @@
   // (picked up after a restart, or the show is locked for the service) and something plays.
   import Icon from './Icon.svelte';
   import { app } from '../app.svelte';
+  import { ui } from './ui.svelte';
   import type { Bridge } from '../output/bridge';
 
   // (when: app.alarmed. Locked for the service: from the start, the timetable may play into nothing
@@ -18,6 +19,8 @@
   let waved = $state('');
   const unservedKey = $derived(unserved.join());
   const unservedText = $derived(unserved.length > 6 ? `${unserved.slice(0, 6).join(', ')} and ${unserved.length - 6} more` : unserved.join(', '));
+  // On stage, something plays, and there's no box at all: a first show looked as if it went out
+  const noBox = $derived((void app.bridgeRev, app.output === 'live' && !app.bridges.length && !app.quiet && Object.values(app.status).some((s) => s?.running)));
   const since = (t: number) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   // (two boxes left with the same name: which one, by its address too)
   const nameOf = (b: Bridge) => !b.name ? b.host : app.bridges.some((x) => x !== b && x.name === b.name) ? `${b.name} (${b.host})` : b.name;
@@ -46,6 +49,13 @@
   $effect(() => { if (!back.length) return; const t = setTimeout(() => (now = Date.now()), Math.max(200, BACK_MS - (Date.now() - Math.max(...back.map((b) => b.backAt))) + 50)); return () => clearTimeout(t); });
 </script>
 
+{#if noBox}
+  <div class="lost" role="alert">
+    <Icon name="warn" />
+    <span><b>The lights aren't getting this</b>: no LuxDMX box is connected.</span>
+    {#if !app.locked}<button class="primary" onclick={() => ui.askBox++}>Connect your box</button>{/if}
+  </div>
+{/if}
 {#each lost as b (b.host)}
   <div class="lost" role="alert">
     <Icon name="warn" />

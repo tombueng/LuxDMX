@@ -6,7 +6,7 @@
   import DipSwitch from './DipSwitch.svelte';
   import ModelFinder from './ModelFinder.svelte';
   import { app } from '../app.svelte';
-  import { modeOf, typeLabel } from '../model/library';
+  import { bestMode, modeOf, typeLabel } from '../model/library';
   import { sharesChannels } from '../model/pixelLayout';
   import type { FixtureType } from '../model/types';
   import { setThemUp } from './actions';
@@ -21,7 +21,7 @@
   const types = $derived([...app.types.values()].sort((a, b) => Number(a.source === 'generic') - Number(b.source === 'generic')));
   const t = $derived(found?.id === typeId ? found : app.types.get(typeId));
   const m = $derived(t && modeOf(t, mode)), n = $derived(m?.channels.length ?? 1);
-  function pickType(v: string) { typeId = v; mode = (found?.id === v ? found : app.types.get(v))?.modes[0]?.name ?? ''; typed = null; }
+  function pickType(v: string) { typeId = v; const x = found?.id === v ? found : app.types.get(v); mode = x ? bestMode(x).name : ''; typed = null; }
   function take(x: FixtureType) { found = x; pickType(x.id); }
   // the same address when it fits there; or the next free one
   const runsInto = (a: number) => (f ? app.show.fixtures.filter((x) => x.id !== id && sharesChannels({ ...f, address: a }, m, x, app.modeOf(x.id))) : []);

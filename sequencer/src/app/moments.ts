@@ -28,6 +28,8 @@ export class Moments {
 }
 // (which lists and looks, not the order of their starting. The looks played before it count: they left lights on)
 const key = (m: Moment) => JSON.stringify([m.lists.map((l) => `${l.list}/${l.history.join()}/${l.cue}`).sort(), [...m.fx].sort(), m.programmer, Math.round(m.gm * 100), m.autoGo, m.blackout]);
+// the same but for the master
+export const sameBut = (a: Moment, b: Moment) => key({ ...a, gm: 1 }) === key({ ...b, gm: 1 });
 const same = (a: Moment | undefined, b: Moment) => !!a && key(a) === key(b);
 
 // what it was, in a few words

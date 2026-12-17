@@ -11,6 +11,7 @@ class Selection {
   attrs = $derived.by(() => {
     const a = new Set<ChannelAttr>();
     for (const f of this.fixtures) for (const c of app.modeOf(f.id)?.channels ?? []) a.add(c.attr);
+    if (this.fixtures.some((f) => app.caps(f.id).intensity)) a.add('intensity');    // (a shutter in place of a dimmer too)
     return a;
   });
   has = (...k: ChannelAttr[]) => k.some((x) => this.attrs.has(x));

@@ -5,6 +5,7 @@
   import Icon from './Icon.svelte';
   import { app } from '../app.svelte';
   import { ui } from './ui.svelte';
+  import { editUnseen } from './unseen';
   import { leaveStage } from './leave';
   import { songIndex, songName, songsOf } from '../model/timeline';
   import { saidRecorded } from './recorded';
@@ -49,7 +50,7 @@
     cmd('Save for QLC+ (.qxw)', 'download', () => app.exportQxw(), undefined, 'export qlcplus workspace');
     cmd('Record a cue', 'record', () => saidRecorded(app.record(), 'Recorded', 'Nothing to record'));
     { const l = s.cueLists.find((x) => x.id === app.currentList), c = l?.cues.find((x) => x.id === app.cueSel[app.cueSel.length - 1]);
-      if (l && c && !app.unseen) cmd(`Edit "${c.name}" off stage`, 'edit', () => app.editUnseen(l.id, c.id), undefined, 'change look blind preview without showing it'); }
+      if (l && c && !app.unseen) cmd(`Edit "${c.name}" off stage`, 'edit', () => editUnseen(l.id, c.id), undefined, 'change look blind preview without showing it'); }
     cmd('Clear the programmer', 'close', () => app.clearProgrammer());
     // (every view by its name, not just Live and back)
     for (const [v, label, icon] of [['program', 'Program', 'program'], ['live', 'Live', 'live'], ['timeline', 'Timeline', 'music']] as const)

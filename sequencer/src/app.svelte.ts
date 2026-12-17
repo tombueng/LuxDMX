@@ -16,7 +16,7 @@ import { ledOfLight, ledShown, unservedPixels } from './app/leds';
 import { CELL_ATTRS, CELL_MOVES, type CellMove, type CellValues, type Channel, type Color, type NumAttr, type Cue, type CueList, type Effect, type Fixture, type Group, type FixtureType, type Page, type Preset, type PresetRef, type PresetKind, type Resolved, type Show, type Values, type Widget } from './model/types';
 import { EFFECT_MAP, hsv, paramsOf } from './engine/effects';
 import { pictureOf } from './engine/custom';
-import { momentSaid, Moments, type Moment } from './app/moments';
+import { momentSaid, Moments, sameBut, type Moment } from './app/moments';
 import { autoNext } from './model/autoGo';
 import { openUnseen, type Unseen } from './app/unseen';
 import { cueRisk, isGated, isHeld, isKinetic, isMachine, listRisk } from './model/safety';
@@ -26,7 +26,7 @@ import { buskingPage, isMachineList } from './content/busking';
 import { fromQxw, type QxwReport } from './import/qxw';
 import { toQxw } from './export/qxw';
 import { cueSheetCsv, cueSheetHtml } from './export/cuesheet';
-import { handoverHtml, KEYS, looksOf, type Handover } from './export/handover';
+import { handoverHtml, keysFor, looksOf, type Handover } from './export/handover';
 import { patchSheetHtml } from './export/patchsheet';
 import { pictureColors } from './content/pictureColors';
 import { aimsOf, starterLooks } from './content/looks';
@@ -65,7 +65,7 @@ import { LINK, LinkOutput } from './output/link';
 import { RemoteHost } from './remote/host.svelte';
 import { TimelinePlayer } from './timeline/player.svelte';
 import type { BurstAttr, TimelineAction } from './model/timeline';
-import { curvesAt, firstLook, levelsAt, pickSong, songIndex, songName, songsOf, stateAt, burstSecs, burstsAt, isLightBurst } from './model/timeline';
+import { curvesAt, firstLook, keepSongUp, levelsAt, pickSong, songIndex, songName, songsOf, stateAt, burstSecs, burstsAt, isLightBurst } from './model/timeline';
 
 
 // per mode name: old cell -> new cell (null: gone); cells not in it stay where they are
@@ -1326,7 +1326,10 @@ class App {
     // look took the box away, the lights stood still and nothing said so); one removed comes back,
     // not connected. A step with nothing else in it isn't one: on to the next.
     const boxes = this.show.outputs.devices, stay = [...boxes, ...back.outputs.devices.filter((d) => !boxes.some((x) => x.host === d.host))];
-    const hw = JSON.stringify(stay) !== JSON.stringify(back.outputs.devices);
+    // (and while a song plays it stays the one that's up: a step that changed another one brought
+    // that one up, its music and its lights in the middle of this one)
+    const song = this.timeline.playing && keepSongUp(this.show, back);
+    const hw = JSON.stringify(stay) !== JSON.stringify(back.outputs.devices) || song;
     if (hw) {
       back.outputs.devices = JSON.parse(JSON.stringify(stay));
       if (JSON.stringify(back) === this.lastSnap) {
@@ -2615,6 +2618,32 @@ class App {
   // The standard Stage and Audience positions, worked out for each head from where it hangs: one pan
   // and tilt for every rig pointed them past the band. (Only while nobody changed the preset: then
   // it's theirs.)
+  // Where every head's Stage and Audience aim is now. A head set up anew (it hangs the other way
+  // round, it's lined up) keeps its looks: `reaim` gives each value that was one of these aims the
+  // new one, in the looks too; what was set by hand stays.
+  aimsNow(): Record<string, { pan: number; tilt: number }[]> {
+    const at = aimsOf(this.show), out: Record<string, { pan: number; tilt: number }[]> = {};
+    for (const f of this.show.fixtures) { const a = at(f.id); if (a) out[f.id] = [a.stage, a.crowd].map((x) => x ?? { pan: -1, tilt: -1 }); }
+    return out;
+  }
+  reaim(seen: Record<string, { pan: number; tilt: number }[]>[]): number {
+    const now = this.aimsNow(), near = (a: unknown, b: number) => typeof a === 'number' && Math.abs(a - b) < 0.0015;
+    let n = 0;
+    for (const l of this.show.cueLists) for (const c of l.cues) for (const id in now) {
+      const v = c.values[id];
+      if (!v) continue;
+      for (const old of seen) {
+        const k = old[id]?.findIndex((a) => near(v.pan, a.pan) && near(v.tilt, a.tilt)) ?? -1;
+        if (k < 0) continue;
+        const a = now[id][k];
+        if (a.pan >= 0 && (v.pan !== a.pan || v.tilt !== a.tilt)) { v.pan = a.pan; v.tilt = a.tilt; n++; }
+        break;
+      }
+    }
+    this.aimStandard();
+    if (n) this.engine.refresh();
+    return n;
+  }
   private aimStandard() { const ids = this.show.fixtures.map((f) => f.id); for (const p of this.show.presets) this.aimPreset(p, ids); }
   private aimPreset(p: Preset, ids: string[]) {
     const k = p.id === 'pp-stage' ? 'stage' : p.id === 'pp-audience' ? 'crowd' : undefined;
@@ -3082,11 +3111,21 @@ class App {
       gm: this.gmFade ? this.gmFade.to : this.grandMaster, autoGo: this.autoGo, blackout: this.blackout };
   }
   // before a press that changes the stage (the song's clock plays its looks: not while it runs)
-  keepMoment() { if (this.timeline.playing) return; this.moments.push(this.moment()); this.canPutBack = true; }
+  private pressed: Moment | null = null;       // (how it was right after that press)
+  keepMoment() {
+    if (this.timeline.playing) return;
+    this.moments.push(this.moment()); this.canPutBack = true;
+    queueMicrotask(() => { this.pressed = this.moment(); });
+  }
   putBack() {
-    const now = this.moment(), m = this.moments.pop(now);
+    if (this.timeline.playing) { ui.toast('While a song plays, its looks come by its clock: pause it first', 3000); return; }
+    const now = this.moment(), p = this.pressed;
+    // (only the master moved since the last press: that comes back, the look stays)
+    if (p && Math.abs(p.gm - now.gm) > 0.005 && sameBut(p, now)) { this.toMoment({ ...now, gm: p.gm }); ui.toast(`The master is back at ${Math.round(p.gm * 100)} %`, 3000); return; }
+    const m = this.moments.pop(now);
     if (!m) { this.canPutBack = false; ui.toast('Nothing to put back: this is how it was', 2500); return; }
     this.toMoment(m);
+    this.pressed = this.moment();
     ui.toast(`Back as it was: ${momentSaid(this.show, m)}`, 5000, { label: 'No, the other way', run: () => { this.moments.push(this.moment()); this.toMoment(now); } });
   }
   private firesMachines(e: Effect) { return ((e.group ? this.show.groups.find((g) => g.id === e.group)?.fixtures : e.fixtures) ?? []).some((f) => this.isMachineFx(f)); }
@@ -3261,7 +3300,7 @@ class App {
     const keyOf = (cue: string) => this.livePage?.widgets.find((w) => w.type === 'cue' && w.cue === cue)?.key;
     const name = (i: number) => (l && l.cues[i] ? `${cueNumber(l, i)}. ${l.cues[i].name}` : '');
     const next = !l ? -1 : this.autoGo > 0 ? autoNext(l, at) : at + 1 < l.cues.length ? at + 1 : l.end === 'loop' ? 0 : -1;
-    return { now: s?.running && s.at >= 0 ? name(s.at) : '', next: name(next), list: l?.name, keys: KEYS, looks: looksOf(this.show, l?.id, keyOf), pin: !!this.show.settings.lockPin, autoGo: this.autoGo,
+    return { now: s?.running && s.at >= 0 ? name(s.at) : '', next: name(next), list: l?.name, keys: keysFor(this.livePage), songs: songsOf(this.show).map((t, i) => ({ name: songName(t, i), secs: t.duration, up: i === songIndex(this.show) })), looks: looksOf(this.show, l?.id, keyOf), pin: !!this.show.settings.lockPin, autoGo: this.autoGo,
       boxes: this.bridges.map((b) => ({ name: b.name ? `${b.name} (${b.host})` : b.host, ok: b.state === 'ready' })) };
   }
   printHandover() {
@@ -3499,7 +3538,7 @@ class App {
   }
 
   private replaceShow(s: Show) {
-    this.moments.clear(); this.canPutBack = false;
+    this.moments.clear(); this.canPutBack = false; this.pressed = null;
     ui.intro = false;                                              // (the demo's: it went on talking over a show of one's own)
     this.leaveUnseen();
     this.thread.showChanged();

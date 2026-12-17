@@ -1,14 +1,24 @@
 // The handover on paper: for whoever stands in at the desk. What plays now, what comes next, the few
 // keys that matter, the looks with their keys, which box the lights hang on, how the lock opens.
 import { cueNumber } from '../model/cuenum';
-import type { Show } from '../model/types';
+import type { Page, Show } from '../model/types';
 import { printedAt } from './patchsheet';
 
-export interface Handover { now: string; next: string; list?: string; keys: [string, string][]; looks: { key: string; name: string; note: string }[]; boxes: { name: string; ok: boolean }[]; pin: boolean; autoGo: number }
+export interface Handover { now: string; next: string; list?: string; keys: [string, string][]; looks: { key: string; name: string; note: string }[]; boxes: { name: string; ok: boolean }[]; songs: { name: string; secs: number; up: boolean }[]; pin: boolean; autoGo: number }
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 // the keys that matter, the same ones the dialog shows
-export const KEYS: [string, string][] = [['Space', 'GO: the next look'], ['B', 'Blackout, and B again to come back'], ['Backspace', 'A wrong press: back to how it was']];
+// (a locked page blacks out only with its button held; a page of just the looks has no GO)
+export function keysFor(page: Page | undefined): [string, string][] {
+  const out: [string, string][] = page?.go === false ? [] : [['Space', 'GO: the next look']];
+  for (const [d, said] of [['play', 'Play or pause the song'], ['next', 'The next song'], ['part', 'The next part of the song']] as const) {
+    const w = page?.widgets.find((x) => x.type === 'song' && x.do === d);
+    if (w?.key) out.push([w.key, said]);
+  }
+  out.push(['B', 'Blackout, and B again to come back. On a locked page: hold the Blackout button']);
+  if (page?.go !== false) out.push(['Backspace', 'A wrong press: back to how it was (not while a song plays)']);
+  return out;
+}
 
 // the looks of a list, with the keys their buttons have on the page
 export function looksOf(show: Show, listId: string | undefined, keyOf: (cue: string) => string | undefined): Handover['looks'] {
@@ -31,6 +41,7 @@ export function handoverHtml(show: Show, h: Handover): string {
 <h1>${esc(show.meta.name)}</h1><div class="sub">Handover, ${printedAt(show)}</div>
 <p class="big">On now: <b>${esc(h.now || 'nothing')}</b></p><p class="big">Next: <b>${esc(h.next || 'end of the list')}</b></p>
 ${h.autoGo ? `<p>Auto GO is on: it goes on by itself every ${h.autoGo} bar${h.autoGo > 1 ? 's' : ''}.</p>` : ''}
+${h.songs.length ? `<h2>The songs</h2><table>${h.songs.map((s, i) => `<tr><td>${i + 1}.</td><td>${s.up ? `<b>${esc(s.name)}</b> (up now)` : esc(s.name)}</td><td>${Math.floor(s.secs / 60)}:${String(Math.round(s.secs % 60)).padStart(2, '0')}</td></tr>`).join('')}</table>` : ''}
 <h2>The keys</h2><table>${h.keys.map(([k, v]) => `<tr><td><kbd>${esc(k)}</kbd></td><td>${esc(v)}</td></tr>`).join('')}</table>
 <p>${h.pin ? 'The page is locked with a PIN. Hold the padlock for a second and type it: ______________' : 'Is the page locked? Hold the padlock for a second.'}</p>
 ${h.looks.length ? `<h2>The looks${h.list ? ` of ${esc(h.list)}` : ''}</h2><table>${h.looks.map((l) => `<tr>${keyed ? `<td>${l.key ? `<kbd>${esc(l.key.toUpperCase())}</kbd>` : ''}</td>` : ''}<td>${esc(l.name)}</td>${noted ? `<td>${esc(l.note)}</td>` : ''}</tr>`).join('')}</table>` : ''}

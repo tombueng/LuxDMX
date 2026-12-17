@@ -33,7 +33,10 @@
   const r2 = (v: number) => Math.round(v * 100) / 100 + 0;
   const num = (e: Event) => (e.target as HTMLInputElement).valueAsNumber;
   const HOME: PanTilt = { pan: 0.5, tilt: 0.5 };
-  const changed = () => { app.markDirty(0); };
+  // (the looks aim by where a head hangs and how it turns: they follow it. Every aim seen while
+  // this is open counts as the old one: an undo in here brings one back)
+  const aims = [untrack(() => app.aimsNow())];
+  const changed = () => { const now = app.aimsNow(), last = JSON.stringify(aims[aims.length - 1]); if (JSON.stringify(now) !== last) { app.reaim(aims); aims.push(now); if (aims.length > 60) aims.splice(1, 1); } app.markDirty(0); };
 
   // (opened again for the same lights or some of them: where it was left)
   const was = untrack(() => { const w = ui.setUpWas; return w && w.show === app.showId && ids.every((x) => w.ids.includes(x)) ? w : null; });

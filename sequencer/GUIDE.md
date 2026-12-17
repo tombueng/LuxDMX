@@ -30,7 +30,8 @@ channels each has (or **Find my model** in the libraries), where they are, and h
 effects per kind and ten looks. Strobes stay out of the looks, they get a button of their own on
 Live. At the end it lists the address to set on each light (**Print** has the little switches too),
 **Check them one by one** lights each in turn so you see whether it's the right one, and it goes on to
-**Try the looks** on Live or **Set up the heads**. What was open stays under Shows, and everything can be changed
+**Try the looks** on Live or **Set up the heads**. With no box yet, **Connect your box** is there too.
+What was open stays under Shows, and everything can be changed
 later. It remembers your answers: for one PAR more, open it again and make the show anew.
 
 1. **Connect your LuxDMX.** Top right, `+`, type the box's address (what you'd type to open its
@@ -476,16 +477,20 @@ Three more demos come with their own room on the 3D stage:
   minutes, with its own button. A burst is at most 60 s, the pause at least 15 s and as long as
   the burst, and a new timer waits for you to switch it on.
 - **Blackout** puts a pink frame round the whole screen while it's on, so it's never missed. In
-  Live it's the button on the GO bar (and B on the keyboard).
+  Live it's the button on the GO bar (and B on the keyboard). A light without a dimmer (a small
+  moving head in its short mode) goes dark by closing its shutter. It can't fade, so if it has a
+  mode with a dimmer, take that one.
 - **A wrong press** on Live: **Backspace**, or the curved arrow next to Back, brings the stage back
   to how it was before it, over half a second: the looks, the effects, what you tapped by hand, the
-  master, Auto GO and Blackout. Press it again to go back further (the last twelve). It never
+  master, Auto GO and Blackout. If you only moved the master since, just the
+  master goes back. Press it again to go back further (the last twelve). It never
   changes the show (that's Ctrl+Z), and flames, confetti and sparks never fire from it. Fog you
   held, the tempo and the list levels stay as they are, and while a song plays it's off: the song's
   clock has the lights.
 - **Somebody else takes over**: **Hand over to somebody else…** (the padlock's menu on Live, or
-  Ctrl+K) says what plays, what comes next and the keys that matter. From there you lock the page,
-  print it as a sheet with all the looks, or save the show for their laptop.
+  Ctrl+K) says what plays, what comes next, the songs of the set and the keys that work on that
+  page. From there you lock the page, print it as a sheet with all the looks, or save the show
+  (with its songs, when it has any) for their laptop.
 - **Lock it for the service** (the padlock on a live page: a tap asks with a PIN or without): only playing is left, no Program, no
   editing, no tempo, no page menu, no rig (RDM). Unlocking takes holding the padlock for a second, so a stray tap
   can't do it. The show keeps only a hash of the PIN, so the show file doesn't give it away (it
@@ -1288,6 +1293,9 @@ Three more demos come with their own room on the 3D stage:
      slider until it looks right. With a zoom at both ends. For all lights of the type.
   6. **Try together**: click anywhere on the stage and all of them go there; follow a spot round,
      all parallel, circle, side to side, up and down. One is off? Tap it, and it's back at the marks.
+- **The looks follow.** Where the looks aim at the stage or the audience the way the app set it,
+  they're aimed again as soon as you change how a head hangs, turns or lines up. A position you set
+  by hand in a look stays as it is.
 - **Put right later**: what was measured is kept with the show. A head bumped in the afternoon: **Start
   Head 3 again** and two or three marks. Moved a light in the show by hand since? It asks whether the
   real one moved too. **Make position presets of the marks** makes one preset per mark with every
