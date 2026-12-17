@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { lightSong, looksFor, movesOf, partsIn } from './lightSong';
+import { litChanged, litWayOf } from './litIds';
 import { emptyShow } from '../model/format';
 import type { Cue, Show } from '../model/types';
 import type { Timeline } from '../model/timeline';
@@ -46,5 +47,25 @@ describe('light this song for me', () => {
       l.items.forEach((x, i) => { expect(x.at).toBeGreaterThanOrEqual(i ? l.items[i - 1].at : 0); expect(x.at).toBeLessThan(t.duration); });
     }
     expect(lightSong(song, 'l', looks.slice(0, 1), []).items).toHaveLength(2);
+  });
+  it('a blinder look is no quiet one, and one with two of the lights waits for a hand', () => {
+    const t = show();
+    t.cueLists[0].cues.push({ ...cue('blind', 1), values: { a: { intensity: 1, color: { r: 1, g: 1, b: 1 } } } });
+    expect(looksFor(t, t.cueLists[0], 4).map((c) => c.id)).not.toContain('blind');
+    t.cueLists[0].cues = t.cueLists[0].cues.filter((c) => c.id === 'low' || c.id === 'blind');         // (nothing else to take: it's the big one)
+    expect(looksFor(t, t.cueLists[0], 4).map((c) => c.id)).toEqual(['low', 'blind']);
+  });
+  it('hard on the chorus, soft on the break; in a set it ends on a quiet look, not in the dark', () => {
+    const l = lightSong(song, 'l', looks, [], 0, true), fadeAt = (t: number) => (l.items.find((i) => i.at === t)!.do as { fade?: number }).fade;
+    expect([fadeAt(48), fadeAt(128)]).toEqual([0, undefined]);
+    expect(l.items.some((i) => i.do.do === 'release')).toBe(false);
+    expect(at(l, l.items.at(-1)!.at)).toBe('low');
+  });
+  it('knows what a hand changed since: moved, stretched, gone', () => {
+    const items = lightSong(song, 'l', looks, movesOf(s), 2).items;
+    expect([litWayOf(items), litChanged(items)]).toEqual([2, 0]);
+    expect(litChanged(items.map((i, k) => (k === 1 ? { ...i, at: i.at + 1 } : i)))).toBe(1);
+    expect(litChanged(items.slice(1))).toBe(1);
+    expect(litWayOf([])).toBeUndefined();
   });
 });

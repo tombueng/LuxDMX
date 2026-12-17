@@ -1278,6 +1278,8 @@ class App {
       else if (recLive && l) this.engine.stop(l.id);
       if (rec.fx.length) { this.engine.giveBackEffects(rec.fx); this.liveFx = this.engine.liveEffects(); }
     }
+    // (a look on stage whose cue the step changed: the stage follows, as it did when it was changed)
+    this.engine.refresh();
     this.syncBridges();
     this.persist(this.lastSnap);
     this.saveUndo();
@@ -1323,6 +1325,7 @@ class App {
       if (need) nextUni += need;
     }
     numberFixtures(this.show.fixtures);
+    this.aimStandard();
     return '';
   }
   // New lights do in every look what `like` does there: its values in every cue (not its raw
@@ -2074,14 +2077,20 @@ class App {
   // effects the cue took over): Undo puts those back as well, so after Ctrl+Z the stage and the
   // cards say the same thing (it said the cue before was LIVE while the new one's look stayed up)
   private recUndo: { snap: string; list: string; cue: string; prog: Record<string, Values>; was: string; fx: string[] } | null = null;
+  // The effects running by hand: not the ones the song on the Timeline has running where it is (they
+  // are the song's; a look changed on the way through it took them in and ran them ever after)
+  private handEffects(): string[] {
+    const tl = this.show.timeline, songs = tl?.items.length && (this.timeline.playing || this.parked) ? new Set(stateAt(tl.items, this.timeline.position).fx) : undefined;
+    return this.engine.liveEffects().filter((id) => !songs?.has(id));
+  }
   record(into?: string, opt: { num?: number; fade?: number; name?: string } = {}): boolean {
     this.checkpoint();
     const before = this.lastSnap;
     // (the show is that very text right now: the thread has it, no need to make it again for the
     // next command. On a big rig it's a tenth of a second each time, and Record made it four times)
     this.thread.showJsonIs(before, true);
-    const ids = Object.keys(this.programmer);
-    if (!ids.length && !this.engine.liveEffects().length) return false;
+    const ids = Object.keys(this.programmer), byHand = this.handEffects();
+    if (!ids.length && !byHand.length) return false;
     const list = (into ? this.show.cueLists.find((l) => l.id === into) : undefined) ?? this.list ?? this.newList('Main');
     const values: Record<string, Values> = {};
     // ("Only changes", as desks record: just what the programmer holds, so in a play what earlier
@@ -2099,7 +2108,7 @@ class App {
     }
     // A cue that runs effects keeps the look of their lights too, so it looks the same whatever
     // played before it.
-    if (!onlyChanges) for (const eid of this.engine.liveEffects()) {
+    if (!onlyChanges) for (const eid of byHand) {
       const e = this.show.effects.find((x) => x.id === eid);
       // (a colour or move effect that switches its lights on: one only it switched on keeps the
       // level it showed. Its look's 0 was stored and held it dark when the cue played: a rainbow
@@ -2113,11 +2122,11 @@ class App {
     }
     const st = this.engine.status(list.id);
     // (by what was set by hand: the effects' own lights are said by the effects' names)
-    const named = this.suggestName(Object.fromEntries(ids.map((id) => [id, values[id]])), this.engine.liveEffects());   // (before the cue takes the effects over)
+    const named = this.suggestName(Object.fromEntries(ids.map((id) => [id, values[id]])), byHand);
     const was = st.running && !st.releasing ? st.cue : '', prog = $state.snapshot(this.programmer) as Record<string, Values>;
     // Effects running by hand go into the cue too, and the cue takes them over. (Before the
     // show changes: a command takes the changed show to the output thread with it.)
-    const fx = this.engine.takeLiveEffects();
+    const fx = this.engine.takeLiveEffects(byHand);
     // In a list that's playing, the new cue goes right after the one on stage (a cue between 20 and
     // 21 at the tech, a fix mid-show): GO carries on with what was next. Otherwise at the end.
     // (only in a play: in a list of moods a new look goes at the end, the keys of the others stay)
@@ -2125,7 +2134,7 @@ class App {
     if (opt.num !== undefined) { freezeNumbers(list); const k = list.cues.findIndex((_, i) => cueNum(list, i) > opt.num!); at = k < 0 ? list.cues.length : k; }
     const cue: Cue = { id: newId('c'), name: '', values, fade: opt.fade ?? 2, advance: { mode: 'manual' } };
     if (fx.length) cue.effects = fx;
-    this.liveFx = [];
+    this.liveFx = this.engine.liveEffects();
     if (opt.num !== undefined) cue.num = opt.num; else numbersFor(list, at, [cue]);   // 20.5 when it goes between 20 and 21
     list.cues.splice(at, 0, cue);
     cue.name = opt.name || named || `Cue ${cueNumber(list, at)}`;
@@ -2329,7 +2338,7 @@ class App {
     this.checkpoint();
     const c = this.show.cueLists.find((l) => l.id === listId)?.cues.find((x) => x.id === id);
     const ids = Object.keys(this.programmer);
-    const fx = this.engine.liveEffects();
+    const fx = this.handEffects();
     if (!c || (!ids.length && !fx.length)) return false;
     for (const fid of ids) {
       const s = this.look[fid];
@@ -2342,7 +2351,7 @@ class App {
       trimCells(nv, this.caps(fid).cells);
       c.values[fid] = rawCells(nv);                  // (its cells outside the proxies, see rawCells)
     }
-    if (fx.length) { c.effects = [...new Set([...(c.effects ?? []), ...this.engine.takeLiveEffects()])]; this.liveFx = []; }
+    if (fx.length) { c.effects = [...new Set([...(c.effects ?? []), ...this.engine.takeLiveEffects(fx)])]; this.liveFx = this.engine.liveEffects(); }
     this.programmer = {};
     this.engine.programmer = {};
     this.engine.refresh();                     // if it's on stage, it shows the update right away
@@ -2479,12 +2488,26 @@ class App {
   applyPreset(id: string, to = this.selected) {
     const p = this.show.presets.find((x) => x.id === id);
     if (!p || !to.length) return false;
+    this.aimPreset(p, to);
     const keys = new Set([...Object.keys(p.values), ...Object.values(p.perFixture ?? {}).flatMap((v) => Object.keys(v))]);
     const v: Values = {};
     for (const k of keys) if (k !== 'raw' && k !== 'cells') (v as Record<string, unknown>)[k] = { preset: id };
     this.putValues(to, v);
     if (p.kind === 'color') this.lightUpIfDark(to);
     return true;
+  }
+  // The standard Stage and Audience positions, worked out for each head from where it hangs: one pan
+  // and tilt for every rig pointed them past the band. (Only while nobody changed the preset: then
+  // it's theirs.)
+  private aimStandard() { const ids = this.show.fixtures.map((f) => f.id); for (const p of this.show.presets) this.aimPreset(p, ids); }
+  private aimPreset(p: Preset, ids: string[]) {
+    const k = p.id === 'pp-stage' ? 'stage' : p.id === 'pp-audience' ? 'crowd' : undefined;
+    if (!k || !p.auto) return;
+    const aims = aimsOf(this.show);
+    for (const id of ids) {
+      const a = aims(id)?.[k], was = p.perFixture?.[id];
+      if (a && (was?.pan !== a.pan || was?.tilt !== a.tilt)) p.perFixture = { ...p.perFixture, [id]: a };
+    }
   }
   // What a preset sets, and the lights of a group (or of the rig) that can do it
   private presetKeys(p: Preset) { return [...new Set([...Object.keys(p.values), ...Object.values(p.perFixture ?? {}).flatMap((v) => Object.keys(v))])].filter((k) => k !== 'raw' && k !== 'cells') as (keyof Values)[]; }
@@ -2500,7 +2523,9 @@ class App {
   tapPreset(id: string, group?: string) {
     const p = this.show.presets.find((x) => x.id === id);
     if (!p) return;
-    const ids = this.presetLights(p, group), keys = this.presetKeys(p);
+    const ids = this.presetLights(p, group);
+    this.aimPreset(p, ids);
+    const keys = this.presetKeys(p);
     if (!ids.length) { ui.toast(`${p.name}: none of these lights can do that`, 3000); return; }
     const on = this.presetIsOn(id, group);
     for (const f of ids) {

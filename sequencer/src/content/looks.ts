@@ -30,6 +30,10 @@ const LOOKS: Look[] = [
   { name: 'Red and blue', mood: (_, __, k) => ({ color: k % 2 ? C.blue : C.red, intensity: 1, preset: k % 2 ? 'Blue' : 'Red' }) },
   { name: 'Purple haze', mood: (_, u) => ({ color: lerp(C.purple, C.deepBlue, Math.abs(u - 0.5) * 2), intensity: 0.7 }) },
   { name: 'Forest', mood: (_, __, k) => ({ color: k % 3 === 1 ? C.amber : C.green, intensity: 0.75 }) },
+  // (two with room in them: every other light, and a low one; all the others light every lamp, so a
+  // verse looked as full as its chorus)
+  { name: 'Every other', mood: (_, __, k) => (k % 2 ? { intensity: 0, color: C.amber } : { color: C.amber, intensity: 0.8 }) },
+  { name: 'Low blue', mood: () => ({ color: C.blue, intensity: 0.25 }) },
   // (a colour of its own under the rainbow: with the effect stopped it kept the last look's)
   { name: 'Party', mood: (_, __, k) => ({ color: k % 2 ? C.cyan : C.magenta, intensity: 1 }), fx: 'rainbow', tilt: 0.75, crowd: true },
 ];

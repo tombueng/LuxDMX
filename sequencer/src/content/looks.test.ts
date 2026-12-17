@@ -17,7 +17,7 @@ describe('starter looks', () => {
   const cue = (name: string) => list.cues.find((c) => c.name === name)!;
 
   it('makes the moods, the fog machine stays out of them', () => {
-    expect(list.cues.map((c) => c.name)).toEqual(['Warm wash', 'Cool wash', 'Sunset', 'Ocean', 'Red and blue', 'Purple haze', 'Forest', 'Party']);
+    expect(list.cues.map((c) => c.name)).toEqual(['Warm wash', 'Cool wash', 'Sunset', 'Ocean', 'Red and blue', 'Purple haze', 'Forest', 'Every other', 'Low blue', 'Party']);
     expect(Object.keys(cue('Warm wash').values).sort()).toEqual(['d1', 'p1', 'p2']);
   });
   it('a gradient runs left to right on the stage, whatever the patch order', () => {

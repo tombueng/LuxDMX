@@ -314,10 +314,47 @@
     it.do.level = Math.round(Math.max(0, Math.min(1, it.do.level + d)) * 100) / 100;
     app.markDirty(0);
   }
+  // a cue here: its look worked on in Program, with the song standing where the cue comes
+  function changeLook(it: TimelineItem) {
+    if (it.do.do !== 'goto') return;
+    const { list, cue } = it.do;
+    // (the fade done: at the cue's own moment the stage still shows the look before)
+    if (P.playing) P.toggle();
+    jump(Math.min(it.at + (it.do.fade ?? ownFade(it)) + 0.05, (stays.get(it.id) ?? Infinity) - 0.05));
+    app.currentList = list; app.cueSel = [cue]; app.view = 'program';
+    const c = app.show.cueLists.find((l) => l.id === list)?.cues.find((x) => x.id === cue);
+    ui.toast(`"${c?.name ?? 'The look'}" is on stage: select lights, change them, then Update. It changes wherever the song plays it`, 9000, { label: 'Back to the song', run: () => (app.view = 'timeline') });
+  }
+  // how long it fades in here: the look's own time, or one for this spot (0: at once, on the drop)
+  const FADES = [0, 0.2, 0.4, 0.8, 1.5, 2, 3, 5, 8, 12];
+  const ownFade = (it: TimelineItem) => { const a = it.do; return a.do === 'goto' ? app.show.cueLists.find((l) => l.id === a.list)?.cues.find((c) => c.id === a.cue)?.fade ?? 0 : 0; };
+  const fadeSaid = (it: TimelineItem) => { const f = it.do.do === 'goto' ? it.do.fade : undefined; return f === undefined ? `${ownFade(it)} s` : f ? `${f} s here` : 'at once'; };
+  function setFade(it: TimelineItem, d: number) {
+    if (it.do.do !== 'goto') return;
+    app.checkpoint();
+    const now = it.do.fade ?? ownFade(it);
+    if (!d) delete it.do.fade;
+    else it.do.fade = d > 0 ? FADES.find((f) => f > now + 1e-6) ?? FADES[FADES.length - 1] : [...FADES].reverse().find((f) => f < now - 1e-6) ?? 0;
+    app.markDirty(0);
+  }
+  // until when each look stays: to the list's next one (drawn under the cues: between two of them it
+  // looked as if nothing was on)
+  const stays = $derived.by(() => {
+    const out = new Map<string, number>(), next = new Map<string, number>(), its = tl?.items ?? [];
+    for (const i of [...its].sort((a, b) => b.at - a.at)) {
+      if (i.do.do === 'off') { for (const l of lists) next.set(l.id, i.at); continue; }
+      if (i.do.do !== 'goto' && i.do.do !== 'release') continue;
+      if (i.do.do === 'goto') out.set(i.id, next.get(i.do.list) ?? shownTo);
+      next.set(i.do.list, i.at);
+    }
+    return out;
+  });
   function itemMenu(e: MouseEvent, it: Placed) {
     e.preventDefault(); sel = it.id;
     ui.openMenu(e, [
       { label: `Go to ${clockOf(it.at)}`, icon: 'play', run: () => jump(it.at) },
+      ...(!isCrowd(it) && it.do.do === 'goto' ? [{ label: 'Change this look', icon: 'edit', run: () => changeLook(it as TimelineItem) },
+        { stepper: { value: () => fadeSaid(it as TimelineItem), minus: () => setFade(it as TimelineItem, -1), plus: () => setFade(it as TimelineItem, 1), reset: () => setFade(it as TimelineItem, 0) }, label: 'Fades in' }] : []),
       ...(isCrowd(it) ? [{ stepper: { value: () => `${Math.round(it.do.level * 100)} %`, minus: () => crowdLevel(it, -0.25), plus: () => crowdLevel(it, 0.25),
         minusOff: () => it.do.level <= 0, plusOff: () => it.do.level >= 1 }, label: 'How loud' }] : []),
       { label: 'Duplicate at the playhead', icon: 'duplicate', run: () => (isCrowd(it) ? placeCrowd(structuredClone($state.snapshot(it.do)) as CrowdAction, sn(P.position), it.len ?? 0)
@@ -584,7 +621,7 @@
     </div>
     {#if songLen > 0}
       {@const way = litWay()}
-      <button class="lightit" class:primary={!tl?.items.length} disabled={!!finding} onclick={() => lightIt(sections, way === undefined ? 0 : way + 1)}
+      <button class="lightit" class:primary={!tl?.items.length} disabled={!!finding} onclick={() => lightIt(sections, way === undefined ? undefined : way + 1)}
         title="Your looks on the song's parts: quiet ones on the intro and the breaks, big ones on the choruses. Machines and smoke are left to you"><Icon name="effect" />{way === undefined ? 'Light this song for me' : 'Light it another way'}</button>
     {/if}
     <div class="around" title="Time for the show before the song starts (an intro, the walk-on) and after it ends (the cheer, the house lights)">
@@ -659,8 +696,11 @@
               {#each built ? (ln.id === 'crowd' ? crowd : items.filter((i) => i.lane === ln.id)) : [] as it (it.id)}
                 {@const mark = markOf(it)}
                 {@const label = labelOf(it)}
-                <button class="it" class:bar={it.len !== undefined} class:sel={sel === it.id} style="left:{x(it.at)}px;{it.len !== undefined ? `width:${Math.max(10, it.len * scale)}px` : `max-width:min(18rem, ${Math.max(28, Math.max(width, x(shownTo)) - x(it.at) - 2)}px)`}"
+                {@const till = stays.get(it.id)}
+                {#if till !== undefined}<span class="stays" style="left:{x(it.at)}px;width:{Math.max(0, x(till) - x(it.at) - 2)}px" aria-hidden="true"></span>{/if}
+                <button class="it" class:bar={it.len !== undefined} class:sel={sel === it.id} style="left:{x(it.at)}px;{it.len !== undefined ? `width:${Math.max(10, it.len * scale)}px` : `max-width:min(18rem, ${Math.max(till !== undefined && till < shownTo ? 14 : 28, (till !== undefined && till < shownTo ? x(till) : Math.max(width, x(shownTo))) - x(it.at) - 2)}px)`}"
                   onpointerdown={(e) => itemDown(e, it)} onpointermove={itemMove} onpointerup={itemUp} oncontextmenu={(e) => itemMenu(e, it)} onkeydown={(e) => itemKey(e, it.id)}
+                  ondblclick={() => { if (!isCrowd(it) && it.do.do === 'goto') changeLook(it); }}
                   aria-label="{label} at {clockOf(it.at)}{mark ? `, ${MARK_SHORT[mark]}` : ''}"
                   title="{label} at {clockOf(it.at)}{mark ? ` (${MARK_SHORT[mark]})` : ''}: drag (or the arrow keys) to move{it.len !== undefined ? ', its end (or Alt+arrows) for its length' : ''}, right-click for more">
                   {#if mark === 'hazard'}<span class="mark hazard" aria-hidden="true"><Icon name="warn" size={12} /></span>{:else if mark === 'once'}<span class="mark once" aria-hidden="true">1×</span>{:else if mark === 'winch'}<span class="mark winch" aria-hidden="true">⇅</span>{/if}
@@ -697,6 +737,7 @@
 {#if picking}<TimelineSongPicker songs={songsDl} onclose={closePicker} onpicked={() => { picking = false; pps = 0; }} />{/if}
 
 <style>
+  .stays { position: absolute; top: 50%; height: 4px; margin-top: -2px; border-radius: 2px; background: var(--c); opacity: .35; pointer-events: none; }
   .lightit { width: 100%; }
   .tlv { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(200px, 250px) minmax(0, 1fr); gap: .55rem; padding: .55rem; }
   .pal { overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: .55rem; display: flex; flex-direction: column; gap: .35rem; }

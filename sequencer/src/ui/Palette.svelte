@@ -5,6 +5,7 @@
   import Icon from './Icon.svelte';
   import { app } from '../app.svelte';
   import { ui } from './ui.svelte';
+  import { songIndex, songName, songsOf } from '../model/timeline';
   import { saidRecorded } from './recorded';
   import { ALL_TEMPLATES as TEMPLATES } from '../content/ringMatrix';
   import { KIND_LABEL } from '../model/library';
@@ -55,6 +56,7 @@
     cmd(app.blackout ? 'Blackout off' : 'Blackout on', 'moon', () => (app.blackout = !app.blackout));
     cmd('Release everything', 'stop', () => app.releaseAll(), undefined, 'release all stop lists fade off');
     cmd('Stop all effects', 'stop', () => app.stopAllEffects(), undefined, 'stop effects chase rainbow off');
+    { const set = songsOf(s); if (set.length > 1) set.forEach((t, i) => cmd(`Song ${i + 1}: ${songName(t, i)}${i === songIndex(s) ? ' (up now)' : ''}`, 'music', () => app.pickSong(i), undefined, 'song set list previous next pick')); }
     cmd('Timetable: looks by the clock…', 'clock', () => (ui.modal = 'schedule'), undefined, 'schedule clock time timer opening hours every day evening 21:00 automatic');
     cmd('Phone as a remote…', 'phone', () => (ui.modal = 'remote'), undefined, 'mobile smartphone tablet qr code play from the crowd');
     out.push({ label: 'Make a fog timer…', hint: '', find: 'fog every few minutes automatic repeat loop haze', icon: 'fog', run: () => fogTimer() });

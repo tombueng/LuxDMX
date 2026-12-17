@@ -27,7 +27,7 @@ Ctrl+K). Say how many LED PARs, moving heads, LED bars, strobes and fog machines
 channels each has (or **Find my model** in the libraries), where they are, and how big the stage is.
 **Make my show** puts them in their places, gives them addresses one after another (or from the
 **From address** you type; lights that would share a channel or not fit are said), and makes a group and two
-effects per kind and eight looks. Strobes stay out of the looks, they get a button of their own on
+effects per kind and ten looks. Strobes stay out of the looks, they get a button of their own on
 Live. At the end it lists the address to set on each light, and goes on to **Try the looks** on
 Live or **Set up the heads**. What was open stays under Shows, and everything can be changed
 later. It remembers your answers: for one PAR more, open it again and make the show anew.
@@ -120,7 +120,8 @@ later. It remembers your answers: for one PAR more, open it again and make the s
    A look in a list of moods sets the lights it has and leaves the rest as they are, so it can look
    different after different ones. Record says when that's the case (**Dark in it** switches the
    others off in this look, at once when it's on stage), its button on Live says "4 of 12 lights", and a right-click on the cue
-   has **The 8 lights it leaves as they are: dark** for later.
+   has **The 8 lights it leaves as they are: dark** for later. The other way round as well: a look that
+   brings new lights offers to have them **dark in those** recorded before.
 5. **Effects**: select lights, Effects, Add, pick one. It runs right away; Record puts it into the
    cue. Select some lights and the effects running on them light up green in the list ("on 2
    selected"), so you see what's moving them.
@@ -800,7 +801,13 @@ Three more demos come with their own room on the 3D stage:
   and the biggest on the last, with the heads moving on the choruses. No looks yet: it makes the
   starter looks first. **Light it another way** tries another mix. Looks with smoke, flames or other
   machines are left out, and what you placed on the other tracks (fog, blackouts, the crowd) stays.
-  Everything it places is an ordinary cue to drag, change or delete.
+  Choruses and drops come on at once, quiet parts fade; looks with only a few of the lights are
+  left out while there are enough whole ones. In a set the song ends on a quiet look, a single song
+  in the dark. Everything it places is an ordinary cue to drag, change or delete, and it asks before
+  it replaces anything you changed.
+  Right-click a cue on the song: **Fades in** sets its fade for this spot only, **Change this look**
+  (or a double-click) opens it in Program with the song standing there: change the lights, Update.
+  The line behind the cues shows how long each look stays.
   What's placed drags along the beat grid and onto the song's parts (Alt: free), or moves with the
   arrow keys once it has the focus (a beat, Shift a bar); an effect bar's end (or Alt+arrows) makes it longer,
   right-click or Del removes. The **wheel zooms** round the pointer (Shift+wheel scrolls sideways).
@@ -861,7 +868,8 @@ Three more demos come with their own room on the 3D stage:
   last look stays). On Live the generated page starts with the band's buttons: **Play** (and
   Pause; it says the song and where it is), **Next song** (it names the one after) and **Next
   part**, with the keys `,` `.` and `-`, and MIDI Learn like any button (a foot pedal); Edit, Add,
-  "Songs" puts them on a page of your own. Next song is not another show: the song is stopped at
+  "Songs" puts them on a page of your own. The chip at the top (**2/5** and the song's name) opens the
+  whole set to pick any song, an earlier one too; so does Ctrl+K, "song". Next song is not another show: the song is stopped at
   its start and its first look comes up, while haze, the other lists, Blind or On stage and Arm
   stay as they are and nothing goes dark (a nervous double tap skips one song, not two). Play
   from the start begins a beat before the song's first downbeat, so pressed on the drummer's

@@ -77,3 +77,40 @@ describe('Record and Undo make the show into text once or twice, not four times'
     expect(JSON.stringify(app.show)).toBe(app.lastSnap);
   });
 });
+
+describe('the stage and the song around a changed look', () => {
+  const start = async () => {
+    const { app } = await freshApp();
+    const { emptyShow } = await import('./model/format');
+    app.replaceShow(emptyShow());
+    app.addFixtures('gen-rgb', '', 2, 0, 'Par');
+    app.selectAll(); app.set({ intensity: 1, color: { r: 1, g: 0, b: 0 } }); app.frame?.(); app.record(undefined, { name: 'Red' });
+    return app;
+  };
+  it('Undo of an Update is on the stage, not only in the cue', async () => {
+    const app = await start(), id = app.show.cueLists[0].cues[0].id, f = app.show.fixtures[0].id;
+    const spy = vi.spyOn(app.engine, 'refresh');
+    app.selectAll(); app.set({ color: { r: 0, g: 0, b: 1 } });
+    app.updateCue(id);
+    expect((app.show.cueLists[0].cues[0].values[f].color as { b: number }).b).toBe(1);
+    spy.mockClear();
+    app.undo();
+    expect((app.show.cueLists[0].cues[0].values[f].color as { b: number }).b).toBe(0);
+    expect(spy).toHaveBeenCalled();
+  });
+  it('Update and Record on the way through a song leave the song its effect', async () => {
+    const app = await start(), c = app.show.cueLists[0].cues[0];
+    app.show.effects.push({ id: 'mv', name: 'Circle', kind: 'circle', fixtures: [app.show.fixtures[0].id], params: {} });
+    const t = app.timeline.ensure(); t.duration = 60;
+    t.items.push({ id: 'b', at: 0, lane: 'fx', len: 30, do: { do: 'effect', effect: 'mv', on: true } });
+    app.timeline.seek(5);
+    expect(app.engine.liveEffects()).toEqual(['mv']);
+    app.selectAll(); app.set({ color: { r: 0, g: 1, b: 0 } });
+    expect(app.updateCue(c.id)).toBe(true);
+    expect(app.show.cueLists[0].cues[0].effects ?? []).toEqual([]);
+    expect(app.engine.liveEffects()).toEqual(['mv']);
+    app.selectAll(); app.set({ intensity: 0.5 });
+    app.record();
+    expect(app.show.cueLists[0].cues.at(-1)!.effects ?? []).toEqual([]);
+  });
+});

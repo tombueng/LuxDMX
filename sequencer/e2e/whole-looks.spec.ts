@@ -45,3 +45,18 @@ test('Record says the name it gave; "Name it" opens it in the list, with the usu
   await field.press('Enter');
   expect(await page.evaluate(() => (window as any).__luxdmx.list.cues.map((c: any) => c.name))).toEqual(['Chorus']);
 });
+
+test('a look that brings new lights: the ones before leave them on, one tap has them dark there', async ({ page }) => {
+  await openConnected(page);
+  await patch(page, 'gen-rgb', 4, 0, 'Par');
+  await page.evaluate(async () => {
+    const a = (window as any).__luxdmx, w = () => new Promise((r) => setTimeout(r, 200)), ids = a.show.fixtures.map((f: any) => f.id);
+    for (const b of [0.2, 1]) { a.selected = ids.slice(0, 3); a.set({ intensity: 1, color: { r: 0, g: 0, b } }); await w(); a.record(); await w(); }
+    a.selected = ids; a.set({ intensity: 1 }); await w();
+  });
+  await page.getByRole('button', { name: 'Record', exact: true }).first().click();
+  const toast = page.locator('.toast', { hasText: 'Par 4 is new in this list: the other 2 looks leave it on' });
+  await toast.getByRole('button', { name: 'Dark in those' }).click();
+  await page.evaluate(() => { const a = (window as any).__luxdmx; a.jump(a.list.id, 0); });
+  await expect.poll(() => page.evaluate(() => { const a = (window as any).__luxdmx; return a.show.fixtures.map((f: any) => Math.round(a.look[f.id]?.intensity ?? 0)); }), { timeout: 10000 }).toEqual([1, 1, 1, 0]);
+});

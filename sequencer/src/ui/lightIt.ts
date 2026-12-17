@@ -4,13 +4,15 @@
 import { app } from '../app.svelte';
 import { ui } from './ui.svelte';
 import { machines } from './risk';
+import { isLit, litChanged, litWayOf } from '../content/litIds';
+import { songIndex, songsOf } from '../model/timeline';
 import type { TimelineSection } from '../model/timeline';
 
-const MINE = /^ls(\d+)-/;
 // made by it, and still there (the button then offers another way)
-export const litWay = (): number | undefined => { const m = app.show.timeline?.items.map((i) => MINE.exec(i.id)).find(Boolean); return m ? Number(m[1]) : undefined; };
+export const litWay = (): number | undefined => litWayOf(app.show.timeline?.items ?? []);
 
-export async function lightIt(sections: TimelineSection[] | undefined, way = 0): Promise<void> {
+export async function lightIt(sections: TimelineSection[] | undefined, way = songIndex(app.show)): Promise<void> {
+  // (each song of a set starts on a mix of its own, or they'd all be the same show)
   const T = app.show.timeline, showId = app.showId;
   if (!T || !(T.duration > 0)) { ui.toast('Load a song first: yours, or a demo song'); return; }
   if (!app.show.fixtures.length) { ui.toast('No lights yet: add them first', 6000, { label: 'These are my lights', run: () => (ui.modal = 'myLights') }); return; }
@@ -21,13 +23,14 @@ export async function lightIt(sections: TimelineSection[] | undefined, way = 0):
   const best = () => { const own = usable(app.list); if (own.length > 1) return { list: app.list!, looks: own }; return app.show.cueLists.map((list) => ({ list, looks: usable(list) })).sort((a, b) => b.looks.length - a.looks.length)[0]; };
   let b = best(), made = 0;
   // what's on its tracks from a hand: asked, the rest (fog, flames, blackouts, the crowd) stays anyway
-  const theirs = T.items.filter((i) => !MINE.test(i.id) && (i.lane === 'fx' || i.lane.startsWith('list:')));
-  if (theirs.length && !await ui.confirm('Light this song for me', `${theirs.length} cue${theirs.length === 1 ? ' or effect is' : 's and effects are'} placed on this song already. They'd go, and it starts afresh. Undo brings them back.`, 'Start afresh', false)) return;
+  const theirs = T.items.filter((i) => !isLit(i.id) && (i.lane === 'fx' || i.lane.startsWith('list:'))).length, changed = litChanged(T.items);
+  const what = [theirs ? `${theirs} cue${theirs === 1 ? ' or effect is' : 's and effects are'} placed on this song already` : '', changed ? `${changed} of the ones it placed ${changed === 1 ? 'was' : 'were'} moved, stretched or removed by hand` : ''].filter(Boolean).join(', and ');
+  if (what && !await ui.confirm('Light this song for me', `${what[0].toUpperCase()}${what.slice(1)}. ${theirs + changed === 1 ? 'That' : 'All that'} would go, and it starts afresh. Undo brings it back.`, 'Start afresh', false)) return;
   if (app.showId !== showId || app.show.timeline !== T) return;
   if (!b || b.looks.length < 2) { made = app.makeStarterLooks(); b = best(); }
   if (!b || b.looks.length < 1) { ui.toast('No looks it could use: record a few first (it leaves out the ones with smoke or machines)', 7000); return; }
   app.checkpoint();
-  const t = app.timeline.ensure(), lit = lightSong({ ...t, sections: sections?.length ? sections : t.sections }, b.list.id, b.looks, movesOf(app.show), way);
+  const t = app.timeline.ensure(), lit = lightSong({ ...t, sections: sections?.length ? sections : t.sections }, b.list.id, b.looks, movesOf(app.show), way, songsOf(app.show).length > 1);
   t.items = [...t.items.filter((i) => i.lane !== 'fx' && !i.lane.startsWith('list:')), ...lit.items].sort((x, y) => x.at - y.at);
   app.markDirty(0);
   ui.toast(`${made ? `Made ${made} looks, and ` : ''}${lit.looks} look${lit.looks === 1 ? '' : 's'} of "${b.list.name}" on ${lit.found ? `the song's ${lit.parts} parts` : 'the song, changing every 16 bars (no parts known: P adds them)'}. Space plays it, drag anything you like`, 12000,

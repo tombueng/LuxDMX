@@ -174,3 +174,16 @@ test('the set list and the song buttons pass axe', async ({ page }) => {
   await expect(page.locator('.live [data-widget="song-play"]')).toBeVisible();
   await audit(page, 'live with the song buttons');
 });
+
+test('the set on Live: which song is up, and back to an earlier one from its chip', async ({ page }) => {
+  await gig(page);
+  await page.locator('.top .modes').getByRole('tab', { name: 'Live' }).click();
+  const chip = page.locator('.live .chip.set');
+  await expect(chip).toContainText('1/2');
+  await page.evaluate(() => (window as any).__luxdmx.nextSong());
+  await expect(chip).toContainText('2/2 Going To Hell');
+  await chip.click();
+  await page.getByRole('menuitem', { name: /^1\. Whiskey/ }).click();
+  await expect(chip).toContainText('1/2');
+  await expect(page.locator('.live [data-widget="song-play"]')).toContainText('Whiskey');
+});

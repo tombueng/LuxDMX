@@ -14,6 +14,10 @@ export async function startMyRig(haves: Have[], size: Partial<StageSize>, name: 
   s.settings.stageMoves = true;
   myRig(s, haves, size, newId);
   addStandardPresets(s);
+  for (const [id, k] of [['pp-stage', 'stage'], ['pp-audience', 'crowd']] as const) {
+    const p = s.presets.find((x) => x.id === id), at = aimsOf(s);
+    if (p) for (const f of s.fixtures) { const a = at(f.id)?.[k]; if (a) p.perFixture = { ...p.perFixture, [f.id]: a }; }
+  }
   const types = typeMap(s), byId = new Map(s.fixtures.map((f) => [f.id, f])), aim = aimsOf(s);
   const { list, effects } = starterLooks(s, (id) => {
     const f = byId.get(id)!, m = modeOf(types.get(f.typeId), f.mode), c = capsOf(m), k = kindOf(m);
