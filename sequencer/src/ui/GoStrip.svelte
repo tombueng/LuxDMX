@@ -5,6 +5,8 @@
   import Icon from './Icon.svelte';
   import { app } from '../app.svelte';
   import { ui } from './ui.svelte';
+  import AutoLooks from './AutoLooks.svelte';
+  import { autoCount, autoNext } from '../model/autoGo';
   import { isFogTimer } from '../model/library';
   import { isMachineList } from '../content/busking';
 
@@ -20,12 +22,15 @@
   const now = $derived(st?.running ? list?.cues[st.at] : undefined);
   const next = $derived.by(() => {
     if (!list?.cues.length) return undefined;
+    // (Auto GO on: what it plays next, which may be further on)
+    if (app.autoGo > 0) { const i = autoNext(list, st?.running && !st.releasing ? st.index : -1); return i >= 0 ? list.cues[i] : undefined; }
     if (!st?.running) return list.cues[0];
     const i = st.index + 1 < list.cues.length ? st.index + 1 : list.end === 'loop' ? 0 : -1;
     return i >= 0 ? list.cues[i] : undefined;
   });
   // Picked with the mouse or a finger: the keyboard goes back to the page (the look keys, Space and B
   // were dead until something else was clicked). With the arrow keys it stays in the field.
+  let picking = $state(false);
   let byHand = false;
   const picked = () => { byHand = true; };
   const letGo = (e: Event) => { if (byHand) (e.target as HTMLElement).blur(); byHand = false; };
@@ -61,6 +66,7 @@
       <select value={String(app.autoGo)} onpointerdown={picked} onchange={(e) => { app.autoGo = +(e.target as HTMLSelectElement).value; letGo(e); }} aria-label="Auto GO">
         <option value="0">off</option>{#each [1, 2, 4, 8, 16, 32] as b (b)}<option value={String(b)}>every {b} bar{b > 1 ? 's' : ''}</option>{/each}
       </select>
+      {#if app.autoGo > 0 && !app.locked && list.cues.length > 1}<button class="ghost which" onclick={() => (picking = true)} aria-label="Which looks it plays: {autoCount(list)} of {list.cues.length}" title="Which looks it goes through">{autoCount(list) === list.cues.length ? 'all' : `${autoCount(list)} of ${list.cues.length}`}</button>{/if}
     </label>
     {/if}
     <!-- (a phone: the page's own Tap is two screens down, and the tempo is what Auto GO and the chases go by) -->
@@ -77,6 +83,8 @@
     {@render bo()}
   </div>
 {/if}
+
+{#if picking}<AutoLooks onclose={() => (picking = false)} />{/if}
 
 <!-- Blackout. On a page locked for the service it takes holding a moment to switch on (a stray tap
      behind the bar mustn't take the room dark); off is always one tap. -->
@@ -116,6 +124,7 @@
   .bo { font-weight: 650; padding: .4rem 1rem; }
   .auto { display: inline-flex; align-items: center; gap: .35rem; font-size: .8rem; color: var(--muted); border: 1px solid var(--line); border-radius: var(--radius-s); padding: 0 .3rem 0 .5rem; }
   .auto.on { border-color: var(--green); color: var(--green); }
+  .which { padding: .1rem .4rem; min-height: 0; align-self: stretch; text-decoration: underline; color: inherit; }
   .auto select { border: 0; background: none; padding: .2rem; }
   .bo.on { background: var(--pink); border-color: var(--pink); color: #1a0010; }
   /* Phones: GO, Back and Blackout on the first row, what's on and the rest on the second. */

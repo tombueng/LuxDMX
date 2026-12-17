@@ -464,6 +464,8 @@ Three more demos come with their own room on the 3D stage:
   beat, and starts over at the end. With "follow the music" on, the looks change with the song's phrases. A party on autopilot.
   A GO by hand in between doesn't get stepped over half a second later: the next automatic one
   waits for the bar after.
+  The small *all* beside it opens the looks it goes through: tick them, or take *The calm ones* for
+  dinner and *The big ones* for the party. GO by hand still plays every look.
   **Release** switches it off too, and the message offers the way back to the look that was on.
   On a phone **Tap** is right beside it, with the tempo on it: tap along with the song.
 - **Highlight** (the sun in the programmer): the selected lights go full white so you can see which

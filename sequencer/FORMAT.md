@@ -356,6 +356,7 @@ whose cues advance on their own, a theatre show is a list you step through with 
 - `num` (optional) is the cue's number as in a script (`20.5`). A list without numbers is numbered by
   position; once a cue went in between two others every cue carries its own, and readers should
   show `num` when present, the position (1, 2, 3) otherwise.
+- `auto: false` (optional): Auto GO leaves this cue out. GO by hand, waits and follows play it as usual.
 - `effects` lists effect ids that run while the cue is on stage. They fade in with the cue's fade,
   and fade out with the fade of the next cue that doesn't list them (or with the release).
 - `advance` says what happens after the cue:

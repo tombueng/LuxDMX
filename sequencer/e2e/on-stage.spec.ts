@@ -129,3 +129,28 @@ test('a light breaks: another one in its place gets a free address and plays the
   await page.keyboard.press('Control+z');
   await expect.poll(() => channels(0, 9)).toEqual([255, 0, 0, 255, 0, 0, 255, 0, 0]);
 });
+
+test('Auto GO goes only through the looks ticked for it; GO by hand plays them all', async ({ page }) => {
+  await openConnected(page);
+  await patch(page, 'gen-rgb', 1, 0, 'P');
+  for (const c of ['Red', 'Green', 'Blue']) { await selectAll(page); await full(page); await swatch(page, c); await record(page); }
+  await page.evaluate(() => { const a = (window as any).__luxdmx; for (const l of a.show.cueLists) for (const c of l.cues) c.fade = 0; a.show.settings.bpm = 240; });
+  await jumpTo(page, 0);
+  await page.getByRole('tab', { name: 'Live' }).click();
+  const s = page.locator(strip);
+  await s.getByLabel('Auto GO', { exact: true }).selectOption('32');
+  await s.getByRole('button', { name: 'Which looks it plays: 3 of 3' }).click();
+  const d = page.getByRole('dialog', { name: 'Looks for Auto GO' });
+  await d.getByRole('checkbox').nth(1).uncheck();
+  await d.getByRole('button', { name: 'Done' }).click();
+  await expect(s.getByRole('button', { name: 'Which looks it plays: 2 of 3' })).toBeVisible();
+  // a bar is a second here: what goes out in six of them
+  await s.getByLabel('Auto GO', { exact: true }).selectOption('1');
+  const seen = new Set<string>();
+  for (let i = 0; i < 30; i++) { seen.add((await channels(0, 3)).join()); await page.waitForTimeout(200); }
+  expect([...seen].sort()).toEqual(['0,0,255', '255,0,0']);
+  await s.getByLabel('Auto GO', { exact: true }).selectOption('0');
+  await page.evaluate(() => { const a = (window as any).__luxdmx; a.jump(a.liveList.id, 0); });
+  await s.getByRole('button', { name: /^GO/ }).click();
+  await expect.poll(() => channels(0, 3)).toEqual([0, 255, 0]);
+});

@@ -16,6 +16,7 @@ import { ledOfLight, ledShown, unservedPixels } from './app/leds';
 import { CELL_ATTRS, CELL_MOVES, type CellMove, type CellValues, type Channel, type Color, type NumAttr, type Cue, type CueList, type Effect, type Fixture, type Group, type FixtureType, type Page, type Preset, type PresetRef, type PresetKind, type Resolved, type Show, type Values, type Widget } from './model/types';
 import { EFFECT_MAP, hsv, paramsOf } from './engine/effects';
 import { pictureOf } from './engine/custom';
+import { autoNext } from './model/autoGo';
 import { openUnseen, type Unseen } from './app/unseen';
 import { cueRisk, isGated, isHeld, isKinetic, isMachine, listRisk } from './model/safety';
 import { machines, plainFrom } from './ui/risk';
@@ -1211,7 +1212,8 @@ class App {
       // (not right after a GO by hand: the next one waits for the bar after, staying on the beat)
       if (this.autoBar >= 0 && bar !== this.autoBar && l && l.cues.length > 1 && this.engine.beatCount >= this.autoSkip) {      // one look has nowhere to go
         const st = this.engine.status(l.id);
-        if (st.running && st.index >= l.cues.length - 1) this.engine.jumpTo(l.id, 0); else this.engine.go(l.id);
+        const i = autoNext(l, st.running && !st.releasing ? st.index : -1);
+        if (i === st.index + 1) this.engine.go(l.id); else if (i >= 0) this.engine.jumpTo(l.id, i);
       }
       this.autoBar = bar;
     } else this.autoBar = -1;
