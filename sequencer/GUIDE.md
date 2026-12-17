@@ -1343,7 +1343,8 @@ in red: save the show as a file then. To move a show to another computer or keep
 documented JSON format, see [FORMAT.md](FORMAT.md). **Send to another device** (Shows, or the More
 menu on a tablet or phone) hands the file to the share sheet (Nearby Share, AirDrop, mail) where
 there is one, and downloads it where there isn't. On the other side, "Open a show file", or just
-drop the file on the app's window. Copy and paste works between shows too (cues find their
+drop the file on the app's window. It opens on its
+looks, and when its box isn't connected yet it says so, with Connect right there. Copy and paste works between shows too (cues find their
 lights by name).
 
 A show file only names its songs: their audio stays in the browser that loaded them (Save as file
