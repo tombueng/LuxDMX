@@ -8,7 +8,8 @@
   import Icon from './Icon.svelte';
   import FixturePreview from './FixturePreview.svelte';
   import FixtureEditor from './FixtureEditor.svelte';
-  import { app } from '../app.svelte';
+  import { app, newId } from '../app.svelte';
+  import { nextGroupNumber } from '../model/groupnum';
   import { spansOf } from '../model/pixelLayout';
   import PixelShapeMaker from './PixelShapeMaker.svelte';
   import { GENERIC, KIND_LABEL, caps, kindOf, modeOf, typeLabel } from '../model/library';
@@ -242,6 +243,8 @@
   // or lights on another universe, the hall's bars next to the church's PARs: offered, not chosen)
   let likePick = $state<string | null>(null);
   const like = $derived(likePick ?? (likes[0] && likes[0].s >= 2 && likes[0].f.universe === universe ? likes[0].f.id : ''));
+  // (a group of them, for one tap later: not when they join the groups of the light they're like)
+  let grouped = $state(true);
   function add() {
     err = '';
     const my = app.myTypes.find((t) => t.id === typeId);
@@ -255,6 +258,10 @@
       app.selected = app.show.fixtures.slice(before).map((f) => f.id);
       const src = like ? app.show.fixtures.find((f) => f.id === like) : undefined;
       const cues = src ? app.playAlong(app.selected, src.id) : 0;
+      if (grouped && n > 1 && !cues) {
+        const called = name.trim() || 'Fixture', g = app.show.groups.find((x) => x.name === called);
+        if (g) g.fixtures = [...g.fixtures, ...app.selected]; else app.show.groups.push({ id: newId('g'), name: called, fixtures: [...app.selected], num: nextGroupNumber(app.show.groups) });
+      }
       const addedLamps = app.selected.filter((x) => app.kinds[x] !== 'fog' && app.kinds[x] !== 'sfx');
       ui.toast(cues ? `Added ${n} × ${name}. In your ${cues} look${cues === 1 ? '' : 's'} they do what ${src!.name} does (Ctrl+Z takes it back)` : `Added ${n} × ${name}`, 8000, addedLamps.length ? { label: n > 1 ? 'Set them up' : 'Set it up', run: () => setThemUp(addedLamps) } : undefined);
       onclose();
@@ -415,6 +422,7 @@
           </select></label>
         <p class="faint small">{like ? 'They get its part in every look, its groups and effects.' : 'Your looks leave them dark until you set them.'}</p>
       {/if}
+      {#if count > 1 && !like}<label class="gr"><input type="checkbox" bind:checked={grouped} /> Make them a group</label>{/if}
       {#if err}<p class="err">{err}</p>{/if}
       <!-- (a long name ends in … inside the button, the whole of it on hover) -->
       <button class="primary big" onclick={add} title="Add {count} × {name}" disabled={!type}><Icon name="plus" /><span class="what">Add {count} × {name}</span></button>
@@ -464,6 +472,7 @@
   .side { display: flex; flex-direction: column; gap: .45rem; position: sticky; top: 0; align-self: start; }
   .side h2 { margin: .1rem 0 0; font-size: 1rem; }
   .bigpv { aspect-ratio: 16 / 10; border-radius: var(--radius); overflow: hidden; border: 1px solid var(--line2); background: #07090d; }
+  .side label.gr { flex-direction: row; align-items: center; gap: .4rem; }
   .side label { display: flex; flex-direction: column; gap: .15rem; color: var(--muted); font-size: .85rem; }
   .big { padding: .6rem; max-width: 100%; min-width: 0; font-size: .95rem; }
   .big .what { overflow: hidden; text-overflow: ellipsis; min-width: 0; }

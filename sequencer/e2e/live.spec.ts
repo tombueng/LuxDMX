@@ -577,7 +577,9 @@ test('a flash and a fog control say their levels in numbers; deleting a page sho
   const tabs = live.locator('.pages [role=tab]');
   const n0 = await tabs.count();
   await live.getByRole('button', { name: 'New page' }).click();
+  await page.getByRole('menuitem', { name: 'Empty page' }).click();
   await live.getByRole('button', { name: 'New page' }).click();
+  await page.getByRole('menuitem', { name: 'Empty page' }).click();
   await expect(tabs).toHaveCount(n0 + 2);
   const names = await tabs.allTextContents();
   await tabs.nth(n0).click();

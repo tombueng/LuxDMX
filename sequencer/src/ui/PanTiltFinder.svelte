@@ -108,7 +108,7 @@
     <div class="row">
       <label>Pan goes <input type="number" min="10" max="1080" bind:value={panDeg} style="width:5em" aria-label="Pan range in degrees" />°</label>
       <label>Tilt goes <input type="number" min="10" max="1080" bind:value={tiltDeg} style="width:5em" aria-label="Tilt range in degrees" />°</label>
-      <span class="faint small">from 0 to 255, as the manual says (most heads 540° and 270°). Not sure? Lining it up on six marks, one at least 40 cm higher or lower than the rest, measures it.</span>
+      <span class="faint small">from 0 to 255, as the manual says (most heads 540° and 270°). Not sure? Lining it up on four marks measures it.</span>
     </div>
     <div class="row foot">
       {#if !ok}<span class="faint small">{pan < 0 && tilt < 0 ? 'Which one is pan, which one tilt?' : 'Pan and tilt go 10° to 1080°.'}</span>{/if}

@@ -1,7 +1,7 @@
 // What a live control shows: its name, colour, symbol, the small line under the name, whether
 // it's on, its fader value. Worked out in one place, so the live page and a phone used as a remote
 // (which only ever gets these, never the show) draw the same tile.
-import type { Widget } from '../model/types';
+import type { Preset, Widget } from '../model/types';
 import { cueMarkOf, listMarkOf } from './risk';
 import { clockOf, songIndex, songName, songsOf } from '../model/timeline';
 import { partAfter, partsOf } from '../timeline/gig';
@@ -85,6 +85,14 @@ function songFace(app: App, w: Widget & { type: 'song' }): Face {
   return face;
 }
 
+// a colour preset's button has its colour (its white in it; black would be no button at all)
+function presetHex(p: Preset | undefined): string {
+  const c = p?.values.color, w = typeof p?.values.white === 'number' ? p.values.white : 0;
+  if (p?.kind !== 'color') return p?.kind === 'position' ? '#6aa2ff' : '#f5d76e';
+  const rgb = c && typeof c === 'object' && 'r' in c ? [c.r, c.g, c.b] : [0, 0, 0];
+  return `#${rgb.map((v) => Math.round(255 * Math.max(0.12, Math.min(1, v + w))).toString(16).padStart(2, '0')).join('')}`;
+}
+
 // `manyLists`: the page has cue buttons from more than one list (they say which). `now`: ms, for the fog countdown.
 export function widgetFace(app: App, w: Widget, manyLists = false, now = performance.now()): Face {
   if (w.type === 'song') return songFace(app, w);
@@ -92,26 +100,29 @@ export function widgetFace(app: App, w: Widget, manyLists = false, now = perform
   const st = list ? app.status[list.id] : undefined;
   const grp = w.type === 'group' ? app.show.groups.find((g) => g.id === w.group) : w.type === 'fader' && w.target === 'group' ? app.show.groups.find((g) => g.id === w.ref) : undefined;
   const fx = w.type === 'effect' ? app.show.effects.find((e) => e.id === w.effect) : w.type === 'fader' && w.target === 'effect' ? app.show.effects.find((e) => e.id === w.ref) : undefined;
+  const pre = w.type === 'preset' ? app.show.presets.find((p) => p.id === w.preset) : undefined, preGroup = w.type === 'preset' && w.group ? app.show.groups.find((g) => g.id === w.group) : undefined;
   const cueIndex = w.type === 'cue' && list ? list.cues.findIndex((c) => c.id === w.cue) : -1;
   const cue = cueIndex >= 0 ? list!.cues[cueIndex] : undefined;
   // (an effect whose lights are all gone, the pixel bars deleted, counts as gone too: it lights nothing)
   const noLights = !!fx && !(fx.group ? app.show.groups.find((g) => g.id === fx.group)?.fixtures.length : fx.fixtures?.length);
   const missing = ((w.type === 'list' || w.type === 'cue' || w.type === 'cuelist') && !list) || (w.type === 'cue' && !cue) || (w.type === 'effect' && (!fx || noLights)) || (w.type === 'group' && !grp)
+    || (w.type === 'preset' && (!pre || (!!w.group && !preGroup)))
     || (w.type === 'fader' && (w.target === 'list' || w.target === 'effect') && !list && !fx) || (w.type === 'fader' && w.target === 'group' && !grp);
   // held things (flash a group, blinder, drop) are on while something holds them: a finger, a MIDI pad or a phone
   const on = w.type === 'list' && w.action === 'select' ? app.liveList?.id === w.list
     : w.type === 'list' ? (w.action === 'toggle' || w.action === 'flash' || w.action === 'solo' || w.action === 'go') && !!st?.running && !st.releasing
     : w.type === 'cue' ? !!st?.running && st.index === cueIndex
+    : w.type === 'preset' ? app.presetIsOn(w.preset, w.group)
     : w.type === 'effect' ? (app.fx[w.effect] ?? 0) > 0
     : w.type === 'fog' || w.type === 'group' || (w.type === 'special' && (w.do === 'blinder' || w.do === 'drop')) ? !!app.fogUntil[w.id]
     : w.type === 'special' && w.do === 'blackout' ? app.blackout
     : w.type === 'special' && w.do === 'fadeOut' ? app.fadedOut
     : false;
-  const label = w.label || (w.type === 'group' ? grp?.name : w.type === 'list' ? list?.name : w.type === 'cue' ? cue?.name : w.type === 'effect' ? fx?.name
+  const label = w.label || (w.type === 'group' ? grp?.name : w.type === 'preset' ? pre?.name : w.type === 'list' ? list?.name : w.type === 'cue' ? cue?.name : w.type === 'effect' ? fx?.name
     : w.type === 'fader' ? (w.target === 'grand' ? 'Grand master' : w.target === 'bpm' ? 'Tempo' : w.target === 'group' ? grp?.name : list?.name ?? fx?.name)
     : w.type === 'special' ? SPECIAL_NAME[w.do] : w.type === 'cuelist' ? list?.name : '') || (w.type === 'label' ? '' : '(missing)');
-  const glyph = w.type === 'list' ? GLYPH_LIST[w.action] : w.type === 'group' ? 'bolt' : w.type === 'fog' ? 'fog' : w.type === 'special' ? GLYPH_SPECIAL[w.do] : undefined;
-  const color = w.color ?? list?.color ?? (w.type === 'effect' ? '#ffaa1c' : w.type === 'fog' ? '#8a94a3' : w.type === 'group' ? '#36d6e7'
+  const glyph = w.type === 'list' ? GLYPH_LIST[w.action] : w.type === 'group' ? 'bolt' : w.type === 'fog' ? 'fog' : w.type === 'preset' ? (pre?.kind === 'color' ? 'palette' : pre?.kind === 'position' ? 'position' : 'sun') : w.type === 'special' ? GLYPH_SPECIAL[w.do] : undefined;
+  const color = w.color ?? list?.color ?? (w.type === 'effect' ? '#ffaa1c' : w.type === 'fog' ? '#8a94a3' : w.type === 'group' ? '#36d6e7' : w.type === 'preset' ? presetHex(pre)
     : w.type === 'special' && w.do === 'blackout' ? '#f33abc' : w.type === 'special' && w.do === 'fadeOut' ? '#9a6bff' : w.type === 'special' && (w.do === 'blinder' || w.do === 'drop') ? '#f5f7fa' : '#45d85c');
   const left = w.type === 'fog' && app.fogUntil[w.id] ? Math.max(0, (app.fogUntil[w.id] - now) / 1000) : 0;
 
@@ -125,6 +136,7 @@ export function widgetFace(app: App, w: Widget, manyLists = false, now = perform
   } else if (w.type === 'cue') sub = manyLists ? list?.name ?? '' : '';
   else if (w.type === 'effect') sub = w.action === 'flash' ? 'FLASH' : '';
   else if (w.type === 'group') sub = `${w.strobe ? 'STROBE' : 'FLASH'} · ${grp?.fixtures.length ?? 0} light${grp?.fixtures.length === 1 ? '' : 's'}`;
+  else if (w.type === 'preset') sub = preGroup?.name ?? 'all lights';
   else if (w.type === 'fog') { sub = on ? `${left.toFixed(1)} s left` : `hold · max ${w.max} s`; if (on) bar = left / w.max; }
   else if (w.type === 'special' && w.do === 'fadeOut') {
     const f = app.gmFade, g = app.grandMaster;     // the bar follows the master (it moves every frame of a fade)

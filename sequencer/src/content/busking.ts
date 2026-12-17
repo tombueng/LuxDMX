@@ -132,3 +132,21 @@ export function looksPage(show: Show, id: string): Page {
   }
   return { id, name: 'Looks', widgets: w, go: false };   // tapped, not stepped (no GO into "All off")
 }
+
+// A page to play by hand: for each group its colours, its positions and its effects, its level in
+// front. Tapped over whatever look is on; tapped again they let go. `can`: what a light can do.
+export function mixPage(show: Show, id: string, can: (fixture: string) => { color: boolean; position: boolean; lamp: boolean }): Page {
+  const w: Widget[] = [], colours = show.presets.filter((p) => p.kind === 'color').slice(0, 10), positions = show.presets.filter((p) => p.kind === 'position').slice(0, 8);
+  const row = (key: string, name: string, group: string | undefined, ids: string[]) => {
+    const lamps = ids.map(can).filter((c) => c.lamp);
+    const cs = lamps.some((c) => c.color) ? colours : [], ps = lamps.some((c) => c.position) ? positions : [], fx = group ? show.effects.filter((e) => e.group === group).slice(0, 6) : [];
+    if (!cs.length && !ps.length && !fx.length) return;
+    w.push({ id: `${id}-${key}-h`, type: 'label', label: name });
+    if (group) w.push({ id: `${id}-${key}-l`, type: 'fader', target: 'group', ref: group });
+    for (const p of [...cs, ...ps]) w.push({ id: `${id}-${key}-${p.id}`, type: 'preset', preset: p.id, ...(group ? { group } : {}) });
+    for (const e of fx) w.push({ id: `${id}-${key}-${e.id}`, type: 'effect', effect: e.id, action: 'toggle' });
+  };
+  for (const g of show.groups.filter((g) => !g.cells?.length).slice(0, 12)) row(g.id, g.name, g.id, g.fixtures);
+  if (!w.length) row('all', 'All lights', undefined, show.fixtures.map((f) => f.id));
+  return { id, name: 'By hand', widgets: w };
+}

@@ -7,13 +7,13 @@
   import { app } from '../app.svelte';
   import { ui } from './ui.svelte';
   import { DEMO_SHOW, INTRO_SEEN, START_WITH } from '../store/kept';
-  import { opening } from './opening';
+  import { myOwnShow, opening } from './opening';
 
   // what it says (about 70 words), and the button each line is about
   const LINES: { text: string; at?: string }[] = [
     { text: 'This is a demo show, played live in your browser: every beam and every colour is rendered from the DMX it sends.' },
     { text: 'So you can build and polish a show without the rig, then play it on the real lights.' },
-    { text: 'Your own lights: Program, then Add lights.', at: '.top .modes [aria-label="Program"]' },
+    { text: 'Your own lights: Start my own show, here or with Add in Program.', at: '.top .modes [aria-label="Program"]' },
     { text: 'Your hardware: a LuxDMX box, or any Art-Net or sACN node through LuxDMX Link, connects here.', at: '.top button.boxes, .top button[aria-label="Add a LuxDMX"]' },
     { text: 'Space pauses the show. Live has the buttons for the night.', at: '.top .modes [aria-label="Live"]' },
   ];
@@ -59,8 +59,9 @@
   <div class="intro" style={at} role="status" aria-live="polite" aria-label="Intro">
     {#key i}<p class="line">{LINES[i].text}</p>{/key}
     <div class="foot">
+      <button class="own" onclick={myOwnShow}>Start my own show</button>
       <label>When the app opens: <select value={start} onchange={choose} aria-label="When the app opens">
-        <option value="demo">this demo</option><option value="empty">an empty show</option><option value="last">my last show</option>
+        <option value="mine">my show (this demo until I have one)</option><option value="demo">always this demo</option><option value="empty">an empty show</option><option value="last">what was open last</option>
       </select></label>
       <button class="ghost x" onclick={() => (ui.intro = false)} aria-label="End the intro" title="End the intro">×</button>
     </div>
@@ -74,6 +75,7 @@
   .line { margin: 0; font-size: 1.12rem; line-height: 1.4; color: #f2f4f7; text-shadow: 0 1px 2px #000; animation: in .35s ease-out; }
   .foot { display: flex; justify-content: center; align-items: center; gap: .6rem; margin-top: .35rem; font-size: .76rem; color: var(--muted); pointer-events: auto; }
   .foot select { font-size: .76rem; padding: .1rem .3rem; }
+  .own { padding: .15rem .6rem; font-size: .84rem; border-color: var(--orange); }
   .x { padding: 0 .4rem; font-size: 1rem; line-height: 1; }
   .ring { position: fixed; z-index: 59; border: 2px solid var(--orange); border-radius: 10px; pointer-events: none; animation: pulse 1.2s ease-in-out infinite; }
   @keyframes in { from { opacity: 0; transform: translateY(4px); } }

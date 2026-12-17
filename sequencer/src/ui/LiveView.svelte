@@ -1,7 +1,7 @@
 <script lang="ts">
   import { LIVE_VIEW } from '../store/kept';
   import { pinMatches } from '../model/pin';
-  import { looksPage } from '../content/busking';
+  import { looksPage, mixPage } from '../content/busking';
   import { whatsNew } from '../content/whatsNew';
   import { newWidget, nothingFor, songWidgets, type NewKind } from '../content/newWidget';
   import { clearProgrammer } from './clear.svelte';
@@ -165,6 +165,7 @@
       { label: 'Cue list button (GO, toggle, flash…)', icon: 'play', run: () => add('list') },
       { label: 'Scene button (one cue)', icon: 'record', run: () => add('cue') },
       { label: 'Effect button', icon: 'effect', run: () => add('effect') },
+      { label: 'Colour or position of a group', icon: 'palette', run: () => add('preset') },
       { label: 'Flash a group', icon: 'bolt', run: () => add('group') },
       { label: 'Fader', icon: 'sun', run: () => add('fader') },
       { label: 'Fog (hold, with a maximum)', icon: 'fog', run: () => add('fog') },
@@ -235,6 +236,17 @@
     app.markDirty(0);
     ui.toast('A page with just the looks. Lock it (the padlock) before you hand the tablet over.', 5000);
   }
+  // colours, positions and effects per group, to play by hand over the looks
+  function byHand() {
+    app.ownPages();
+    const p = mixPage(app.show, newId('pg'), (f) => { const c = app.caps(f), k = app.kinds[f]; return { color: c.color, position: c.position, lamp: k !== 'fog' && k !== 'sfx' }; });
+    if (!p.widgets.length) { ui.toast('Nothing for it yet: add lights, and presets for them, in Program'); return; }
+    app.checkpoint();
+    app.show.pages.push(p);
+    app.page = p.id;
+    app.markDirty(0);
+    ui.toast('A page to play by hand: what you tap stays over the looks until you tap it again', 5000);
+  }
   $effect(() => { const f = () => looksOnly(); window.addEventListener('luxdmx-looks-page', f); return () => window.removeEventListener('luxdmx-looks-page', f); });
   function newPage() {
     const p = { id: newId('pg'), name: `Page ${app.ownPages().length + 1}`, widgets: [] };
@@ -242,6 +254,7 @@
     app.page = p.id;
     app.editPage = true;
   }
+  const newPageMenu = (e: MouseEvent) => ui.openMenu(e, [{ label: 'Empty page', icon: 'plus', run: newPage }, { label: 'Colours and positions by group', icon: 'palette', run: byHand }, { label: 'Just the looks (for staff)', icon: 'plus', run: looksOnly }]);
   function movePage(id: string, by: number) {
     app.checkpoint();
     const own = app.ownPages(), i = own.findIndex((x) => x.id === id), j = i + by;
@@ -388,7 +401,7 @@
       { label: app.remote.on ? `Phone as a remote (${app.remote.phones} connected)` : 'Phone as a remote…', icon: 'phone', run: () => (ui.modal = 'remote') },
       { label: 'Timetable (looks by the clock)…', icon: 'clock', run: () => (ui.modal = 'schedule') },
       ...(app.show.timeline ? [{ label: app.timeline.soundHere ? 'No sound here (the band plays live)' : 'Sound here again', icon: 'music', run: soundHere }] : []),
-      ...(!app.locked ? [{ label: 'New page with just the looks (for staff)', icon: 'plus', run: looksOnly },
+      ...(!app.locked ? [{ label: 'New page: colours and positions by group', icon: 'palette', run: byHand }, { label: 'New page with just the looks (for staff)', icon: 'plus', run: looksOnly },
         { label: app.show.settings.lockPin ? 'Lock with the PIN…' : 'Lock with a PIN…', icon: 'lock', run: pinLock }] : []),
       { label: 'Full screen', icon: 'live', run: full },
       { label: 'How live pages work', icon: 'help', run: () => (ui.modal = 'guide') },
@@ -418,8 +431,8 @@
           {#if p.locked}<Icon name="lock" size={12} />{/if}{p.name}</button>
       {/each}
     </div>
-    {#if !app.locked}<button class="ghost" onclick={newPage} title="New page (right-click: one with just the looks)" aria-label="New page"
-      oncontextmenu={(e) => { e.preventDefault(); ui.openMenu(e, [{ label: 'Empty page', icon: 'plus', run: newPage }, { label: 'Just the looks (for staff)', icon: 'plus', run: looksOnly }]); }}><Icon name="plus" /></button>{/if}
+    {#if !app.locked}<button class="ghost" onclick={newPageMenu} title="New page" aria-haspopup="menu" aria-label="New page"
+      oncontextmenu={(e) => { e.preventDefault(); newPageMenu(e); }}><Icon name="plus" /></button>{/if}
     <!-- (editing with nothing picked: what to do, here in the bar's free room: above the controls it
          pushed them all down as Edit was pressed, floating over them it covered some; on a phone,
          where the bar has no room, above the controls) -->
@@ -471,7 +484,8 @@
   {#if progHeld > 0}
     <div class="held" role="status">
       <Icon name="edit" size={16} />
-      <span><b>{progHeld} light{progHeld > 1 ? 's' : ''}</b> you changed in Program {progHeld > 1 ? 'override' : 'overrides'} the show here. Not recorded yet.</span>
+      {#if app.onlyTapped}<span><b>{progHeld} light{progHeld > 1 ? 's keep' : ' keeps'}</b> what you tapped here, whatever look you play. Tap it again, or Clear, to let go.</span>
+      {:else}<span><b>{progHeld} light{progHeld > 1 ? 's' : ''}</b> you changed in Program {progHeld > 1 ? 'override' : 'overrides'} the show here. Not recorded yet.</span>{/if}
       {#if !app.locked}<button onclick={() => { const l = app.liveList; ui.toast(app.record(l?.id) ? `Recorded into ${l?.name ?? app.list?.name ?? 'the cue list'}` : 'Nothing to record'); }}>Record</button>{/if}
       <button onclick={() => clearProgrammer('The show has its lights back')}>Clear</button>
     </div>
@@ -493,7 +507,7 @@
       {/if}
       {#each built ? (page?.widgets ?? []) : [] as w (w.id)}
         <!-- svelte-ignore a11y_no_noninteractive_element_interactions (Alt+arrows come from the control inside it) -->
-        <div class="cell" class:wide={w.size === 2} class:full={w.type === 'label' || w.type === 'cuelist'} class:drop={dropAt === w.id} class:dragging={drag === w.id} role="listitem" data-w={w.id}
+        <div class="cell" class:wide={w.size === 2} class:full={w.type === 'label' || w.type === 'cuelist'} class:song={w.type === 'song'} class:drop={dropAt === w.id} class:dragging={drag === w.id} role="listitem" data-w={w.id}
              draggable={app.editPage} ondragstart={() => (drag = w.id)} ondragover={(e) => { if (drag) { e.preventDefault(); dropAt = w.id; } }}
              ondrop={(e) => drop(e, w.id)} ondragend={() => { drag = null; dropAt = null; }}
              onkeydown={(e) => { if (app.editPage && e.altKey && /^Arrow/.test(e.key)) { e.preventDefault(); moveBy(w.id, e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : (e.key === 'ArrowUp' ? -1 : 1) * gridCols()); } }}>
@@ -546,6 +560,11 @@
   .cell { display: grid; position: relative; }
   .cell.wide { grid-column: span 2; }
   .cell.full { grid-column: 1 / -1; }
+  /* (a phone: the song's three buttons in one row, so the looks come up on the first screen) */
+  @media (max-width: 560px) {
+    .grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+    .cell { grid-column: span 3; } .cell.wide { grid-column: span 6; } .cell.song, .cell.song.wide { grid-column: span 2; }
+  }
   .cell.drop { box-shadow: -4px 0 0 var(--accent); border-radius: 12px; }
   .cell.dragging { opacity: .5; }
   /* a finger's handle in Edit (the tile itself still taps to change it) */

@@ -33,7 +33,7 @@ test('a first visit: the demo plays with its intro over the stage, the intro poi
   await expect(intro(page)).toBeHidden({ timeout: 40000 });
   const seen = await page.evaluate(() => (window as any).__introSeen);
   expect(seen.lines[0]).toContain('a demo show, played live in your browser');
-  expect(seen.lines).toContain('Your own lights: Program, then Add lights.');
+  expect(seen.lines).toContain('Your own lights: Start my own show, here or with Add in Program.');
   expect(seen.lines.length).toBe(5);
   expect(seen.rings).toBeGreaterThan(0);
   expect(seen.over).toBe(0);                     // (never lower than the stage's picture)

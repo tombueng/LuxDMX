@@ -12,6 +12,7 @@
   import { RISK_HINT, RISK_LABEL, riskOf, RISK_SHORT } from '../model/safety';
   import { levelOf, lookColor } from '../engine/cuelook';
   import { ui, listKeys, navKeys, gripDrag, menuKey } from './ui.svelte';
+  import { addLights } from './opening';
   import { fixtureActions, fixtureMenu, setThemUp } from './actions';
   import { whileShown } from './shown.svelte';
   import type { FixtureType } from '../model/types';
@@ -139,7 +140,7 @@
       <p><b>Fixtures</b> are your lights. Add them from the generic types (most cheap PARs fit one), the library of 2400+ fixtures, a GDTF / QLC+ file, or make your own type, even by trying the channels on the real fixture.</p>
       <p>Click to select, Shift for a range, Ctrl for single ones. Drag to reorder: the order is the order effects run in. Right-click for more.</p>
     </Help>
-    <button class="primary" onclick={() => (ui.modal = 'addFixtures')}><Icon name="plus" />Add</button>
+    <button class="primary" onclick={addLights}><Icon name="plus" />Add</button>
   </div>
   {#if app.show.fixtures.length && !short}<Hint>Your lights: select them here or on the stage, then set them in the programmer.</Hint>{/if}
 
