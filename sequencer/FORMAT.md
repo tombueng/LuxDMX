@@ -198,8 +198,13 @@ the deck, by its kind, under its 2D place):
   straight along its base's up; pan 50 % tilts it towards its front.
 - `panDeg`, `tiltDeg`: this light's own pan and tilt range in degrees (1 to 1080), for a type that
   doesn't say or says wrong. Optional.
-- `beamDeg`: this light's own beam angle, `[narrowest, widest]` in degrees (0.5 to 180), over its
-  type's `physical.beamDeg`. Optional.
+- `beamDeg`: this light's own beam angle in degrees (0.5 to 180), `[at zoom 0 %, at zoom 100 %]`, over
+  its type's `physical.beamDeg`. Usually the narrow one first; the wide one first means its zoom
+  channel closes the beam as it goes up. Optional.
+- `bright`: how bright pictures draw it, matched to the real light: `{ "full", "half" }`, `full` a
+  factor at full (0.05 to 4; 1, as drawn, when left out), `half` how bright it looks at 50 % next to
+  full (0.02 to 0.98; 0.5, straight, when left out; in between `level ^ (ln half / ln 0.5) * full`).
+  Never changes the DMX. Optional, each part too.
 - `dims`: this light's own size, `{ w, h, d }` in metres as in a type's `physical.dims`, over its
   type's (a strip cut to the length of the bar, a bigger PAR). Optional; a value that can't be right
   is left out with a note.
@@ -218,6 +223,14 @@ the deck, by its kind, under its 2D place):
   from what its type says. Only the model follows it (the 3D stage, Aim, the mounting picture: the
   range counts backwards); the DMX is the same. `invertPan` / `invertTilt` turn what goes out
   round instead, and the model with it. Optional, default `false`.
+- `lined`: a moving head lined up with the real stage: `{ "base": { "p", "rot" }, "at": { "p", "rot" },
+  "seen": { "fl": { "pan": 0.41, "tilt": 0.63 } }, "sure": true }`. `seen` has, by the id of a mark in
+  `settings.marks`, what its pan and tilt motors got (0 to 1 on the wire, after invert and swap) with
+  its beam on that mark; `base` is where the show had it before, `at` where the marks put it (its `p3`
+  and `rot` unless it was moved since), `sure` that its place was measured with a tape, `rev` that its
+  pan was already reversed, `range` its ranges before and after the marks measured them. The light's `p3`, `rot`, offsets and `panReversed` are worked out from it
+  (`src/model/lineUp.ts`) and are what players use; this is kept so one mark can be put right later.
+  Optional; without a readable `base` or any mark it's left out.
 - `uid`: the real light this fixture is, its RDM UID (`"MMMM:DDDDDDDD"`, the maker's ESTA id and
   the light's own number, hex). Set when the fixture was patched from the rig or matched to a light
   found with RDM; the rig check follows the light by it wherever its address goes. Optional.
@@ -384,11 +397,17 @@ the next look comes up).
 ## The timetable
 
 `settings.marks` (optional): marks on the real stage (bits of tape) that moving heads are steered
-onto to work out where they really hang (Focus and calibrate):
+onto to work out where they really hang (Set up lights):
 `[{ "id": "fl", "name": "Front left", "p": { "x": -3.6, "y": 1.2, "z": 2.5 } }]`, in metres in the 3D
 stage's frame (x to the audience's right, y up from the floor, z towards the audience). Without it
 the app suggests a rectangle on the deck and its middle. A mark that can't be read is left out with
 a note.
+
+`settings.stageMoves` (optional, default `false`): `true` makes pan and tilt effects go by the stage. An
+effect's pan is then that part of 540° (its tilt of 270°) for every head whatever its own range, pan
+turns them all the same way round seen from above, and tilt plus goes up (towards the audience for a
+beam straight down or up). `invertPan` / `invertTilt` still mirror a head. Without it an effect moves
+each head by a part of its own range, whichever way that goes. Cues and presets are the same either way.
 
 `settings.schedule` (optional) runs actions by the clock while the app is open:
 
@@ -470,7 +489,7 @@ are cut to 60 on load, an empty one is dropped.
 - `bpm` and `offset` (seconds before the first beat) draw the grid things snap to.
 - An item's `do` is a cue action (see above), `{ "do": "effect", "effect", "on" }` (with `len`: it
   runs that long; with `curves`, `[{ "knob": "speed", "pts": [[0, 4], [0.5, 16], [1, 4]] }]`, its
-  knobs change along the bar while the song plays: each point is where along the bar (0 its start,
+  knobs change along the bar: each point is where along the bar (0 its start,
   1 its end) and the knob's value there, straight lines between them, the first and last values
   before and after; knobs `speed`, `size`, `spread`, `width`, `low`, `high`, `contrast`; a curve
   with fewer than two good points is left out), or `{ "do": "burst", "attr", "seconds" }`: the effect machines with that channel
@@ -479,12 +498,14 @@ are cut to 60 on load, an empty one is dropped.
   (`list:<id>`, `fx`, `special`).
 - `levels` (optional): a list's level over the song, `{ "<list id>": [[12, 1], [40, 0.3]] }`: each
   point is a time on the song's clock (seconds) and a level (0..1), straight lines between them, the
-  first and last levels before and after (one point: that level all song long). While the song
-  plays it scales the list's master; paused, the master alone. A reader keeps the points that are
+  first and last levels before and after (one point: that level all song long). It scales
+  the list's master. A reader keeps the points that are
   two numbers, the level brought inside 0..1, in time order, one per time, and only for lists the
   show has.
-- A reader that plays the show from a point puts each list on the latest cue placed before it,
-  runs the effects whose bars cover it, and keeps the blackout as the items before it left it.
+- A reader that plays the show from a point puts the stage where it would be had it been played to
+  there: each list on the latest cue placed before it and as far into its fade, the effects whose bars
+  cover it at their step, the blackout as the items before it left it, a strobe or a blinder that's
+  still going on. It never fires a machine from it.
 - `name` (optional, up to 80 characters): what the song is called in the set list. Without one
   the app shows its file's name (or "Demo beat", or "Song 2").
 - `lead` and `tail` (optional, seconds, 0 to 600 each; none when left out): time for the show

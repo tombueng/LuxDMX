@@ -63,8 +63,8 @@
     rig = new Rig(); scene.add(rig.group);
     controls = new OrbitControls(camera, canvas!);
     controls.enableDamping = true; controls.dampingFactor = 0.1; controls.minDistance = 0.5; controls.maxDistance = 40; controls.zoomToCursor = true;
-    frameIt();
-    ro = new ResizeObserver(resize); ro.observe(host!); resize();
+    resize(); frameIt();
+    ro = new ResizeObserver(resize); ro.observe(host!);
     raf = requestAnimationFrame(frame);
     if (import.meta.env.DEV) (window as unknown as { __setup3d: unknown }).__setup3d = {
       // where a light's beam goes now (world directions: the same as on the 3D stage)
@@ -103,6 +103,8 @@
     if (!f || !controls) return;
     const piv = pivotOf(f.p, f.rot), at = new THREE.Vector3(piv.x, piv.y, piv.z);
     untrack(() => {
+      // (a long way, from the truss to the floor: looked at afresh, else the camera ended up under the stage)
+      if (lastAt && (Math.abs(lastAt.y - at.y) > 1.5 || lastAt.distanceToSquared(at) > 16)) return frameIt();
       if (lastAt && lastAt.distanceToSquared(at) > 1e-6) { const d = at.clone().sub(lastAt); camera.position.add(d); controls.target.add(d); controls.update(); }
       lastAt = at;
     });
@@ -136,8 +138,12 @@
   export function frameIt(from: 'front' | 'side' | 'top' = 'front') {
     const f = shifted.find((l) => l.id === focus) ?? shifted[0];
     if (!f || !controls) return;
-    const piv = pivotOf(f.p, f.rot), at = new THREE.Vector3(piv.x, piv.y * 0.6, piv.z), span = Math.max(1, ...shifted.map((l) => Math.abs(l.p.x - f.p.x)));
-    const dist = Math.max(4.5, piv.y * 1.2, span * 1.6);
+    const piv = pivotOf(f.p, f.rot), xs = shifted.map((l) => l.p.x), zs = shifted.map((l) => l.p.z), top = Math.max(1.8, ...shifted.map((l) => l.p.y + 0.5));
+    // (all of them in the picture, from the floor up to what they hang on, with room for the beams)
+    const x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs), k = Math.tan((camera.fov / 2) * Math.PI / 180);
+    const at = new THREE.Vector3((x0 + x1) / 2, top * 0.48, (z0 + z1) / 2);
+    const wide = (from === 'side' ? z1 - z0 : x1 - x0) / 2 + 1.3, tall = from === 'top' ? (z1 - z0) / 2 + 1.5 : top / 2 + 0.4;
+    const dist = Math.max(4.5, tall / k, wide / (k * Math.max(0.3, camera.aspect))) + (from === 'side' ? x1 - x0 : z1 - z0) / 2 + 0.5;
     const dir = from === 'side' ? new THREE.Vector3(-1, 0.25, 0.15) : from === 'top' ? new THREE.Vector3(0.02, 1, 0.12) : new THREE.Vector3(0.45, 0.22, 1);
     controls.target.copy(at); camera.position.copy(at).addScaledVector(dir.normalize(), dist); controls.update();
     lastAt = new THREE.Vector3(piv.x, piv.y, piv.z);

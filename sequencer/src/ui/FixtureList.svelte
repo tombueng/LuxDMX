@@ -12,11 +12,12 @@
   import { RISK_HINT, RISK_LABEL, riskOf, RISK_SHORT } from '../model/safety';
   import { levelOf, lookColor } from '../engine/cuelook';
   import { ui, listKeys, navKeys, gripDrag, menuKey } from './ui.svelte';
-  import { fixtureActions, fixtureMenu } from './actions';
+  import { fixtureActions, fixtureMenu, setThemUp } from './actions';
   import { whileShown } from './shown.svelte';
   import type { FixtureType } from '../model/types';
 
   let editType = $state<FixtureType | null>(null);
+  let editAt = $state<{ universe: number; address: number } | undefined>();
   let anchor = $state<string | null>(null);       // last clicked, for Shift ranges
   let drag = $state<string[] | null>(null);
   let dropAt = $state<{ index: number; after: boolean } | null>(null);
@@ -82,7 +83,7 @@
   function menu(e: MouseEvent, id: string) {
     const t = app.types.get(app.show.fixtures.find((x) => x.id === id)!.typeId);
     const items = fixtureMenu(id, [
-      { label: t?.source === 'user' ? 'Edit fixture type…' : 'Change the channel layout (a copy)…', icon: 'wizard', run: () => (editType = t ?? null) },
+      { label: t?.source === 'user' ? 'Edit fixture type…' : 'Change the channel layout (a copy)…', icon: 'wizard', run: () => { const f = app.show.fixtures.find((x) => x.id === id); editAt = f ? { universe: f.universe, address: f.address } : undefined; editType = t ?? null; } },
     ]);
     items.splice(items.length - 2, 0, { label: 'Move up', icon: 'up', keys: 'Alt+↑', run: () => moveBy(-1) }, { label: 'Move down', icon: 'down', keys: 'Alt+↓', run: () => moveBy(1) });
     ui.openMenu(e, items);
@@ -146,6 +147,7 @@
   {#if app.show.fixtures.length}
     <div class="toolbar selbar" class:none={!app.selected.length}>
       {#if app.selected.length}<span class="muted">{app.selected.length} selected</span>{/if}<span class="grow"></span>
+      <button class="ghost" title={app.selected.length ? 'Set up the selected lights: which one is it, how it hangs, marks, beam size' : 'Set up all the lights: which one is which, how they hang, marks, beam size'} aria-label="Set up lights" onclick={() => setThemUp(app.selected.length ? app.selected : app.show.fixtures.map((f) => f.id))}><Icon name="wizard" /></button>
       <button class="ghost" title="Copy (Ctrl+C)" aria-label="Copy fixtures" onclick={copy} disabled={!app.selected.length}><Icon name="copy" /></button>
       <button class="ghost" title="Cut (Ctrl+X)" aria-label="Cut fixtures" onclick={cut} disabled={!app.selected.length}><Icon name="cut" /></button>
       <button class="ghost" title="Paste (Ctrl+V)" aria-label="Paste fixtures" onclick={paste}><Icon name="paste" /></button>
@@ -227,7 +229,7 @@
   {/if}
 </div>
 
-{#if editType}<FixtureEditor type={editType} onclose={() => (editType = null)} onsaved={retype} />{/if}
+{#if editType}<FixtureEditor type={editType} at={editAt} onclose={() => (editType = null)} onsaved={retype} />{/if}
 
 <style>
   .fl { display: flex; flex-direction: column; gap: .4rem; min-height: 0; height: 100%; }

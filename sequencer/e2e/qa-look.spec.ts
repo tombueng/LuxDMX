@@ -499,7 +499,7 @@ test('Find anything knows calibrate, aim and channels; "All channels" opens the 
   await openConnected(page);
   await patch(page, 'gen-mover8', 2, 0, 'Head');
   const find = page.getByRole('dialog', { name: 'Find anything' });
-  for (const [q, want] of [['calibrate', /Focus and calibrate/], ['aim', /Aim the heads/], ['channels', /All channels/]] as const) {
+  for (const [q, want] of [['calibrate', /Line the .*heads up on marks/], ['aim', /Aim the heads/], ['channels', /All channels/]] as const) {
     await page.locator('body').press('Control+k');
     await find.getByRole('combobox').fill(q);
     await expect(find.getByRole('option', { name: want }).first()).toBeVisible();

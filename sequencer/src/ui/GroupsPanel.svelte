@@ -1,5 +1,6 @@
 <script lang="ts">
   // Groups: named, ordered sets of fixtures. One click selects them; effects run along their order.
+  import { mountThem } from './actions';
   import Icon from './Icon.svelte';
   import Help from './Help.svelte';
   import { freezeGroupNumbers, groupNumbers, nextGroupNumber } from '../model/groupnum';
@@ -44,6 +45,7 @@
       { label: 'Select', icon: 'check', run: () => app.selectGroup(id) },
       { label: 'Add to selection', icon: 'plus', run: () => app.selectGroup(id, true) },
       { label: 'Set to the selected lights', icon: 'update', disabled: !app.selected.length, run: () => { g.fixtures = app.show.fixtures.map((f) => f.id).filter((x) => app.selected.includes(x)); } },
+      { label: 'Place and turn the group…', icon: 'position', disabled: !g.fixtures.length, run: () => { app.selectGroup(id); if (app.selected[0]) mountThem(app.selected[0]); } },
       { label: 'Rename', icon: 'edit', run: () => (renaming = id) },
       { sep: true },
       { label: 'Delete group', icon: 'trash', danger: true, run: () => del(id) },

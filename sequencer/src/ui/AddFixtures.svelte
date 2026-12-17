@@ -16,6 +16,7 @@
   import { ATTR_LABEL } from './attrs';
   import { importFixtureFile } from '../import/file';
   import { ui } from './ui.svelte';
+  import { setThemUp } from './actions';
   import type { FixtureType } from '../model/types';
   import type { FixtureKind } from '../model/library';
 
@@ -254,7 +255,8 @@
       app.selected = app.show.fixtures.slice(before).map((f) => f.id);
       const src = like ? app.show.fixtures.find((f) => f.id === like) : undefined;
       const cues = src ? app.playAlong(app.selected, src.id) : 0;
-      ui.toast(cues ? `Added ${n} × ${name}. In your ${cues} look${cues === 1 ? '' : 's'} they do what ${src!.name} does (Ctrl+Z takes it back)` : `Added ${n} × ${name}`, 5000);
+      const addedLamps = app.selected.filter((x) => app.kinds[x] !== 'fog' && app.kinds[x] !== 'sfx');
+      ui.toast(cues ? `Added ${n} × ${name}. In your ${cues} look${cues === 1 ? '' : 's'} they do what ${src!.name} does (Ctrl+Z takes it back)` : `Added ${n} × ${name}`, 8000, addedLamps.length ? { label: n > 1 ? 'Set them up' : 'Set it up', run: () => setThemUp(addedLamps) } : undefined);
       onclose();
       // (the keyboard goes on in the fixture list, the new lights selected there: Ctrl+A, the
       // arrows; the button that opened this may be gone, "Add your first lights")

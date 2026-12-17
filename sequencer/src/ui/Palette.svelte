@@ -7,7 +7,7 @@
   import { ui } from './ui.svelte';
   import { ALL_TEMPLATES as TEMPLATES } from '../content/ringMatrix';
   import { KIND_LABEL } from '../model/library';
-  import { colorsFromPicture, fogTimer } from './actions';
+  import { colorsFromPicture, fogTimer, setThemUp } from './actions';
 
   let { onclose }: { onclose: () => void } = $props();
   // `find`: extra words it's found by, not shown
@@ -66,8 +66,10 @@
     }, undefined, 'group groups make new set');
     // (things that were only on a menu somewhere: "calibrate", "aim", "channels" found nothing)
     const heads = app.selected.filter((x) => app.kinds[x] === 'mover'), movers = app.show.fixtures.filter((f) => app.kinds[f.id] === 'mover').map((f) => f.id);
-    if (movers.length) cmd(heads.length ? `Focus and calibrate the ${heads.length > 1 ? `${heads.length} heads` : 'head'}…` : 'Focus and calibrate the moving heads…', 'position',
-      () => (ui.focusCal = heads.length ? heads : movers), undefined, 'calibrate focus marks pan tilt offset hung where it points aim');
+    const lamps = (app.selected.length ? app.selected : app.show.fixtures.map((f) => f.id)).filter((x) => app.kinds[x] !== 'fog' && app.kinds[x] !== 'sfx');
+    if (lamps.length) cmd(app.selected.length ? `Set up the ${lamps.length > 1 ? `${lamps.length} selected lights` : 'selected light'}…` : 'Set up the lights…', 'wizard', () => setThemUp(lamps), undefined, 'set up setup commission check address blink hang mount beam angle size');
+    if (movers.length) cmd(heads.length > 1 ? `Line the ${heads.length} heads up on marks…` : heads.length ? 'Line the head up on marks…' : 'Line the moving heads up on marks…', 'position',
+      () => setThemUp(heads.length ? heads : movers, 'marks'), undefined, 'calibrate focus marks pan tilt offset hung where it points aim sync together');
     if (movers.length) cmd('Aim the heads at a spot (3D stage, Aim)', 'position', () => { app.view = 'program'; if (!heads.length) app.selected = movers; ui.stage3d = true; ui.toast('Aim (on the 3D stage\'s toolbar), then click where they should point', 5000); }, undefined, 'aim point target follow spot position');
     if (s.fixtures.length) cmd('All channels of the selected lights', 'grid', () => { app.view = 'program'; if (!app.selected.length) app.selectAll(); ui.progJump = 'pg-all'; }, undefined, 'channels raw dmx values every channel all');
     if (s.fixtures.length) cmd('Make starter looks for this rig (warm, cool, sunset, party...)', 'palette', () => { const n = app.makeStarterLooks(); if (n) { app.view = 'program'; app.toastUndo(`${n} starter looks for your rig`); } });

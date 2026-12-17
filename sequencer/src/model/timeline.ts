@@ -149,6 +149,23 @@ export function stateAt(items: TimelineItem[], t: number) {
   return { cues, fx: [...fx].filter(([, on]) => on).map(([id]) => id), blackout };
 }
 
+// how long a moment lasts (a show file may leave the seconds out or say nonsense: never over 30 s)
+export const burstSecs = (s: number) => (Number.isFinite(s) ? Math.max(0.2, Math.min(30, s)) : 1);
+// The moments going on at time t, and how long each still has: of each kind the latest one placed
+// (a new one takes over from the one before, as it does when it's played)
+export function burstsAt(items: TimelineItem[], t: number): { attr: BurstAttr; left: number }[] {
+  const on = new Map<BurstAttr, { at: number; left: number }>();
+  for (const i of items) {
+    if (i.do.do !== 'burst' || i.at > t) continue;
+    const had = on.get(i.do.attr);
+    if (!had || i.at >= had.at) on.set(i.do.attr, { at: i.at, left: i.at + burstSecs(i.do.seconds) - t });
+  }
+  return [...on].filter(([, b]) => b.left > 1e-9).map(([attr, b]) => ({ attr, left: b.left }));
+}
+// the moments that are only light: they may come on from a jump; the others (fog, flames, confetti)
+// never do on the real stage, a jump shows them in the pictures only
+export const isLightBurst = (a: BurstAttr) => a === 'strobe' || a === 'blinder';
+
 // Snap a time to the beat grid (div beats per step: 1 a beat, 4 a bar, 0.5 an eighth); never below
 // `min` (the start of the time before the song).
 export function snap(t: number, bpm: number | undefined, div = 1, offset = 0, min = 0) {

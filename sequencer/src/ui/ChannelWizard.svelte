@@ -1,15 +1,18 @@
 <script lang="ts">
   // Find out what a fixture's channels do by trying them on the real thing. Cheap fixtures ship
-  // with wrong channel tables, so testing beats typing a PDF in.
+  // with wrong channel tables, so testing beats typing a PDF in. With channels already there (a usual
+  // layout to start from, the manual's table) it goes through them: right, or what it is instead.
   import { untrack } from 'svelte';
   import Modal from './Modal.svelte';
   import { app } from '../app.svelte';
+  import RangeWalk from './RangeWalk.svelte';
   import { ATTR_GROUPS } from './attrs';
+  import { expectWords, neverTried, restValues, tryAt, WALKED } from '../model/typeCheck';
   import { cellBlock, nextCell } from '../model/cellBlock';
   import type { Channel, ChannelAttr } from '../model/types';
 
-  let { onclose, onfinish, count: initialCount = 8, universe: u0 = 0, address: a0 = 1 }:
-    { onclose: () => void; onfinish: (channels: Channel[]) => void; count?: number; universe?: number; address?: number } = $props();
+  let { onclose, onfinish, count: initialCount = 8, universe: u0 = 0, address: a0 = 1, guess = [] }:
+    { onclose: () => void; onfinish: (channels: Channel[]) => void; count?: number; universe?: number; address?: number; guess?: Channel[] } = $props();
 
   // Starting values only; the user edits them in the setup step.
   let universe = $state(untrack(() => u0)), address = $state(untrack(() => a0)), count = $state(untrack(() => initialCount));
@@ -22,12 +25,30 @@
 
   $effect(() => {
     if (step < 0) { app.testOverlay = null; return; }
-    const v = Array.from({ length: count }, (_, i) => (i === step ? level : hold[i] ?? 0));
+    const g = guess[step];
+    const rest = guess.length || walk ? restValues(Array.from({ length: count }, (_, i) => (i === step && walk ? walk : found[i] ?? guess[i])), step) : undefined;
+    const v = Array.from({ length: count }, (_, i) => (i === step ? (g && neverTried(g.attr) ? 0 : level) : rest ? rest[i] : hold[i] ?? 0));
     app.testOverlay = { universe, address, values: v };
   });
   $effect(() => () => { app.testOverlay = null; });   // closing the wizard lets go of the fixture
 
-  function start() { found = []; hold = {}; step = 0; level = 255; }
+  // the channel's own values being found (a gobo wheel, a colour wheel, a shutter)
+  let walk = $state<Channel | null>(null);
+  const start = () => { found = []; hold = {}; walk = null; step = 0; level = tryAt(guess[0]); };
+  // it is what it was taken for
+  function right() {
+    const g = $state.snapshot(guess[step]) as Channel;
+    if (g.attr === 'shutter' && !g.ranges?.length) g.default = level;
+    keep(g);
+  }
+  function keep(ch: Channel) {
+    found = [...found.slice(0, step), ch];
+    if (WALKED.has(ch.attr) && !ch.fine) { walk = ch; level = ch.ranges?.length ? level : 0; return; }
+    next();
+  }
+  function walked() { if (walk) found = [...found.slice(0, step), $state.snapshot(walk) as Channel]; walk = null; next(); }
+  // (the ones not tried stay as they were)
+  function restRight() { onfinish([...found, ...($state.snapshot(guess.slice(step, count)) as Channel[])]); onclose(); }
   function pick(attr: ChannelAttr | 'nothing') {
     const ch: Channel = { name: `Channel ${step + 1}`, attr: attr === 'nothing' ? 'raw' : attr };
     if (attr === 'nothing') ch.name = `Channel ${step + 1} (unused)`;
@@ -40,12 +61,11 @@
     if (ch.attr === 'pan' || ch.attr === 'tilt') { ch.default = 128; hold = { ...hold, [step]: 128 }; }
     const named = (ATTR_GROUPS.flatMap((g) => g.attrs).find(([a]) => a === ch.attr)?.[1] ?? 'Channel').split(' (')[0];
     if (attr !== 'nothing') ch.name = named;
-    found = [...found.slice(0, step), ch];
-    next();
+    keep(ch);
   }
   function next() {
     if (step + 1 >= count) { onfinish(found); onclose(); return; }
-    step += 1; level = 255;
+    step += 1; level = tryAt(guess[step]);
   }
   // A pixel head: once one LED's channels are found, the rest are the same again. `blockFrom`: the
   // channel (1-based) the found cell starts at, by default where the last run of colours began.
@@ -69,7 +89,7 @@
     onfinish([...before, ...cellBlock(block, repeatCells, nextCell(before)), ...rest]);
     onclose();
   }
-  function back() { if (step > 0) { step -= 1; level = 255; found = found.slice(0, step); const h = { ...hold }; delete h[step]; hold = h; } }
+  function back() { if (walk) { walk = null; found = found.slice(0, step); level = tryAt(guess[step]); return; } if (step > 0) { step -= 1; level = tryAt(guess[step]); found = found.slice(0, step); const h = { ...hold }; delete h[step]; hold = h; } }
 </script>
 
 <Modal title="Find the channels" {onclose}>
@@ -80,6 +100,7 @@
       <label>Start address <input type="number" min="1" max="512" bind:value={address} style="width:5em" /></label>
       <label>Channels <input type="number" min="1" max="512" value={count} oninput={(e) => { const v = Math.floor(+(e.target as HTMLInputElement).value); if (v >= 1) count = Math.min(512, v); }} style="width:4.5em" /></label>
     </div>
+    {#if guess.length}<p>It goes through the {guess.length} channels you have: each is tried with the light on, you say whether it's right or what it is instead.</p>{/if}
     <p class="muted">The number of channels is in the manual, or on the fixture's display (e.g. "8CH"). The output goes to the boxes connected at the top.</p>
     <p class="warn">Not for fog machines, flames, sparks, CO2, confetti or winches: each channel goes to full while you try it (a winch's height channel would run it all the way down and up). Their channel tables come from the manual.</p>
     {#if app.output !== 'live'}
@@ -91,10 +112,24 @@
     <div class="row top">
       <b>Channel {step + 1} of {count}</b> <span class="muted">(DMX {address + step})</span>
       <span style="flex:1"></span>
-      <button onclick={back} disabled={step === 0}>◀ Back</button>
+      <button onclick={back} disabled={step === 0 && !walk}>◀ Back</button>
     </div>
-    <label class="lvl">Value <input type="range" min="0" max="255" bind:value={level} aria-label="Test value" /> <b>{level}</b></label>
+    <label class="lvl">Value <input type="range" min="0" max="255" bind:value={level} disabled={!!guess[step] && neverTried(guess[step].attr)} aria-label="Test value" /> <b>{level}</b></label>
+    {#if walk}
+      <p><b>{walk.name}</b>: its values. The cues and the programmer pick them by name, the 3D stage shows them.</p>
+      <RangeWalk bind:ch={walk} bind:level />
+      <div class="row"><span style="flex:1"></span><button class="primary" onclick={walked}>{step + 1 < count ? 'Next channel' : 'Done'}</button></div>
+    {:else}
+    {#if guess[step]}
+      <div class="guess" role="status">
+        <p>This should be <b>{guess[step].name}</b>. {expectWords(guess[step])}</p>
+        <div class="row"><button class="primary" onclick={right}>That's right</button>
+          <button onclick={restRight} title="Stop trying: this one and the ones after it stay as they are">The rest is right, done</button></div>
+      </div>
+      <p class="muted">Something else happens? Say what:</p>
+    {:else}
     <p class="muted">Move the slider and watch the fixture. What does it do? (For a shutter: leave the slider where the light is on and steady, that's what it will rest at.)</p>
+    {/if}
     <!-- (not the machines: the wizard isn't for them, their channels come from the manual) -->
     {#each ATTR_GROUPS.filter((g) => g.label !== 'Machines') as g (g.label)}
       <div class="grp"><span class="muted">{g.label}</span>
@@ -103,7 +138,7 @@
     {/each}
     <div class="grp"><button onclick={() => pick('nothing')}>Nothing happens</button></div>
     {#if found.length}<p class="muted">So far: {found.map((c) => c.name).join(', ')}</p>{/if}
-    {#if found.length && step < count - 1}
+    {#if found.length && step < count - 1 && !guess[step]}
       {#if !repeating}
         <button class="ghost" onclick={askRepeat} title="A pixel head or bar: the same few channels for every LED, ring or lamp">The rest are more of the same (cells)…</button>
       {:else}
@@ -115,6 +150,7 @@
         </div>
       {/if}
     {/if}
+    {/if}
   {/if}
 </Modal>
 
@@ -122,6 +158,7 @@
   label { color: var(--muted); font-size: .9rem; }
   .warn { color: var(--orange); font-size: .9rem; }
   .blindnote { color: #9fc0ff; font-size: .9rem; display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+  .guess { border: 1px solid var(--line2); border-radius: var(--radius); padding: .5rem .7rem; margin: .4rem 0; } .guess p { margin: 0 0 .4rem; }
   .top { margin-bottom: .5rem; }
   .lvl { display: flex; align-items: center; gap: .6rem; } .lvl input { flex: 1; accent-color: var(--orange); }
   .grp { display: flex; flex-wrap: wrap; gap: .3rem; align-items: center; margin: .35rem 0; }

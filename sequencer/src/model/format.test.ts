@@ -395,6 +395,14 @@ describe('a beam angle in a file', () => {
     expect(back.fixtures.map((f: any) => f.beamDeg)).toEqual([[12, 12], undefined]);
     expect(notes.join(' ')).toMatch(/beam angle/);
   });
+  // a light's own, matched to the real one: a zoom that closes as it goes up stays that way round,
+  // its brightness kept, a wrong one gone
+  it('a light\'s own beam keeps its order, its brightness is kept and checked', () => {
+    const s: any = emptyShow('Matched'), g = { name: 'F', typeId: 'gen-wash', mode: 'default', universe: 0, x: 0, y: 0 };
+    s.fixtures.push({ ...g, id: 'x1', address: 400, beamDeg: [41.1, 7.2], bright: { full: 2.5, half: 0.3 } }, { ...g, id: 'x2', address: 420, bright: { full: 99, half: 'dark' } });
+    const back: any = parseShow(serializeShow(parseShow(JSON.stringify(s)))), f = (id: string) => back.fixtures.find((x: any) => x.id === id);
+    expect(f('x1').beamDeg).toEqual([41.1, 7.2]); expect(f('x1').bright).toEqual({ full: 2.5, half: 0.3 }); expect(f('x2').bright).toBeUndefined();
+  });
 });
 
 // A list's master from the timeline or the timetable, with a word for its level: full, as a cue
@@ -417,5 +425,22 @@ describe('a master level the timeline or the timetable sets', () => {
     s.timeline = { duration: 60, items: [{ id: 't', at: 2, lane: 'list:L', do: { do: 'master', list: 'L', level: 1.5 } }, { id: 'u', at: 3, lane: 'list:L', do: { do: 'master', list: 'L', level: 0.4 } }] };
     const back = parseShow(JSON.stringify(s)) as any;
     expect(back.timeline.items.map((i: any) => i.do.level)).toEqual([1, 0.4]);
+  });
+});
+
+describe('lined up on marks', () => {
+  const light = (lined: unknown) => ({ id: 'a', name: 'A', typeId: 'gen-mover8', mode: 'm', universe: 0, address: 1, x: 0.5, y: 0.5, lined });
+  const hung = { p: { x: 0, y: 5, z: -2 }, rot: { yaw: 0, pitch: 0, roll: 180 } };
+  it('kept through saving and opening; what cannot be read is left out, the light stays', () => {
+    const open = (lined: unknown) => { const s: any = emptyShow('t'); s.fixtures = [light(lined)]; return parseShow(serializeShow(parseShow(JSON.stringify(s)))).fixtures[0]; };
+    const good = { base: hung, at: hung, seen: { fl: { pan: 0.4, tilt: 0.6 } }, sure: true };
+    expect(open(good).lined).toEqual(good);
+    expect(open({ ...good, seen: { fl: { pan: 0.4, tilt: 0.6 }, x: { pan: 7, tilt: 'a' } } }).lined?.seen).toEqual({ fl: { pan: 0.4, tilt: 0.6 } });
+    for (const bad of ['x', { seen: good.seen }, { ...good, base: { p: {} } }, { ...good, seen: {} }, { ...good, seen: 3 }]) { const f = open(bad); expect(f.id).toBe('a'); expect(f.lined).toBeUndefined(); }
+  });
+  it('effects by the stage: only a yes or no; not set in a show from before', () => {
+    const s: any = emptyShow('t'); expect(parseShow(JSON.stringify(s)).settings.stageMoves).toBeUndefined();
+    s.settings.stageMoves = true; expect(parseShow(JSON.stringify(s)).settings.stageMoves).toBe(true);
+    s.settings.stageMoves = 'sure'; expect(parseShow(JSON.stringify(s)).settings.stageMoves).toBeUndefined();
   });
 });

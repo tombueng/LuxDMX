@@ -75,7 +75,7 @@
     fx: { label: "the effects' knobs", tip: "The effects' knobs over time: speed, size and the rest, as lines and curves under the bars" },
     special: { label: "the moments' lengths", tip: 'How long each moment lasts: drag the end of its bar' },
   };
-  const openerOf = (ln: { id: string; name: string }) => OPENER[ln.id] ?? { label: `the level of ${ln.name}`, tip: `The level of ${ln.name} over the song: put points on the line to bring it down and up (it scales the list's fader while the song plays)` };
+  const openerOf = (ln: { id: string; name: string }) => OPENER[ln.id] ?? { label: `the level of ${ln.name}`, tip: `The level of ${ln.name} over the song: put points on the line to bring it down and up (it scales the list's fader)` };
   const lanes = $derived([...lists.map((l) => ({ id: `list:${l.id}`, name: l.name, color: l.color ?? '#45d85c' })),
     { id: 'fx', name: 'Effects', color: '#ffaa1c' }, { id: 'crowd', name: 'Crowd', color: '#7fc8ff' }, { id: 'special', name: 'Moments', color: '#f33abc' }]);
 
@@ -325,9 +325,10 @@
       { label: 'Remove', icon: 'trash', danger: true, keys: 'Del', run: () => remove(it.id) },
     ]);
   }
-  // ---- going through the song is a scrub: the stage shows the looks at that point (cues, effects
-  // on or off, blackout) and NOTHING fires: no confetti, flames, sparks, CO2, fog, strobe or blinder
-  // hits. Playing before, it plays on from where it's let go (what's placed right there doesn't fire).
+  // ---- going through the song is a scrub: the stage is the show at that point, the same from
+  // before and from after (cues as far into their fades, effects at their step, a strobe or a blinder
+  // that's going on). No machine fires: confetti, flames, sparks, CO2 and fog show in the pictures
+  // only. Playing before, it plays on from where it's let go (what's placed right there doesn't fire).
   let scrubT = 0;
   function scrubTo(t: number) { scrubT = inSpan(t); P.scrub(scrubT); }
   function scrubEnd() { P.scrubEnd(scrubT); }

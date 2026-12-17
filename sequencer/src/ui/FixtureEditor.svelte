@@ -8,9 +8,12 @@
   import { ATTR_GROUPS, ATTR_LABEL } from './attrs';
   import { CELL_PATTERNS, cellBlock, cellRuns, layoutProblem, nextCell, patternChannels, repeatRows, shapeFrom } from '../model/cellBlock';
   import { layoutCells, layoutWords } from '../model/pixelLayout';
+  import { startFrom, STARTS, startTypes } from '../model/typeCheck';
+  import { typeLabel } from '../model/library';
   import type { Channel, FixtureType } from '../model/types';
 
-  let { type, onclose, onsaved }: { type?: FixtureType; onclose: () => void; onsaved: (id: string, cellMaps?: CellMaps) => void } = $props();
+  // `at`: where a light of this type is patched (the wizard tries it there)
+  let { type, at, onclose, onsaved }: { type?: FixtureType; at?: { universe: number; address: number }; onclose: () => void; onsaved: (id: string, cellMaps?: CellMaps) => void } = $props();
   // where each cell of a mode went (runs taken out move the later ones down): the looks follow
   const moved = new WeakMap<object, Map<number, number | null>>();
 
@@ -31,6 +34,29 @@
   let wizard = $state(false);
   let err = $state('');
 
+  // ---- a usual layout to start from: its channels in place of the mode's (what was there: one click back)
+  let before = $state<{ mi: number; channels: Channel[] } | null>(null);
+  function startWith(id: string) {
+    const s = startFrom(id);
+    if (!s) return;
+    before = mode.channels.length ? { mi, channels: $state.snapshot(mode.channels) as Channel[] } : null;
+    mode.channels = s.channels; delete mode.layout;
+    if (/^(Mode \d+|\d+ ch)$/.test(mode.name)) mode.name = `${s.channels.length} ch`;
+    if (s.physical) t.physical = { ...s.physical, ...t.physical };
+    openRanges = null; openRuns = new Set();
+  }
+  const startName = (s: FixtureType) => (/\bch\b/.test(typeLabel(s)) ? typeLabel(s) : `${typeLabel(s)} (${s.modes[0].channels.length} ch)`);
+  // ---- the light itself: how far it turns, how wide its beam is (from the data sheet)
+  const moves = $derived(t.modes.some((m) => m.channels.some((c) => c.attr === 'pan' || c.attr === 'tilt')));
+  function setDeg(k: 'panDeg' | 'tiltDeg', v: number) { const p = { ...t.physical }; if (v >= 1 && v <= 1080) p[k] = Math.round(v); else delete p[k]; t.physical = p; }
+  function setBeam(i: 0 | 1, v: number) {
+    const p = { ...t.physical }, b: (number | undefined)[] = [p.beamDeg?.[0], p.beamDeg?.[1]];
+    b[i] = v >= 0.5 && v <= 180 ? v : undefined;
+    const lo = b[0] ?? b[1], hi = b[1] ?? b[0];
+    if (lo === undefined || hi === undefined) delete p.beamDeg; else p.beamDeg = [Math.min(lo, hi), Math.max(lo, hi)];
+    t.physical = p;
+  }
+  const num = (e: Event) => (e.target as HTMLInputElement).valueAsNumber;
   // a channel still called "Channel 3" takes the name of what it does ("Red")
   function named(c: Channel) { if (/^Channel \d+$/.test(c.name) && c.attr !== 'raw') c.name = (ATTR_LABEL[c.attr] ?? c.name).split(' (')[0]; }
   function addChannel() { mode.channels.push({ name: `Channel ${mode.channels.length + 1}`, attr: 'raw' }); }
@@ -122,7 +148,7 @@
 </script>
 
 {#if wizard}
-  <ChannelWizard onclose={() => (wizard = false)} count={mode.channels.length || 8}
+  <ChannelWizard onclose={() => (wizard = false)} count={mode.channels.length || 8} guess={$state.snapshot(mode.channels) as Channel[]} universe={at?.universe ?? 0} address={at?.address ?? 1}
                  onfinish={(chs) => { mode.channels = chs; }} />
 {:else}
   <Modal title={t.source === 'user' && type?.source === 'user' ? 'Edit fixture type' : type ? 'Adjust a copy' : 'New fixture type'} {onclose} wide>
@@ -136,7 +162,9 @@
     </div>
     <div class="row">
       <label>Mode name <input bind:value={mode.name} style="width:10em" aria-label="Mode name" /></label>
-      <button onclick={() => (wizard = true)} title="Try each channel on the real fixture and say what it does">Find the channels on the fixture…</button>
+      <button onclick={() => (wizard = true)} title="Try each channel on the real fixture and say what it does">{mode.channels.length ? 'Check them on the fixture…' : 'Find the channels on the fixture…'}</button>
+      {@render starts()}
+      {#if before?.mi === mi}<button class="ghost" onclick={() => { mode.channels = before!.channels; before = null; }}>Put my channels back</button>{/if}
       {#if t.modes.length > 1}<button class="x" onclick={() => { t.modes.splice(mi, 1); mi = 0; }}>Delete mode</button>{/if}
     </div>
 
@@ -218,12 +246,23 @@
     {/if}
     {#if !mode.channels.length}
       <div class="start">
-        <p><b>No channels yet.</b> Two ways to get them:</p>
+        <p><b>No channels yet.</b> Three ways to get them:</p>
         <ol>
+          <li><b>Start from a usual layout</b> with the same number of channels ("Start from" above), then check it on the fixture: each channel is tried, you say it's right or what it is instead.</li>
           <li><b>Find them on the fixture</b>: patch it, then the app turns each channel up in turn and you say what the light did. No manual needed.</li>
           <li><b>From the manual</b>: add a channel per row of its DMX table and pick what each does. A pixel head's LEDs (the same few channels again and again) come in one go with <b>+ Cells</b>.</li>
         </ol>
         <button class="primary" onclick={() => (wizard = true)}>Find the channels on the fixture…</button>
+      </div>
+    {/if}
+    {#if mode.channels.length}
+      <div class="row phys" role="group" aria-label="The light itself">
+        {#if moves}
+          <label title="How far it pans from 0 to 255, from the data sheet">Pan ° <input type="number" min="1" max="1080" value={t.physical?.panDeg ?? ''} placeholder="540" aria-label="Pan range" onchange={(e) => setDeg('panDeg', num(e))} /></label>
+          <label title="How far it tilts from 0 to 255">Tilt ° <input type="number" min="1" max="1080" value={t.physical?.tiltDeg ?? ''} placeholder="270" aria-label="Tilt range" onchange={(e) => setDeg('tiltDeg', num(e))} /></label>
+        {/if}
+        <label title="The beam's opening angle, narrowest and widest (the same twice without a zoom)">Beam ° <input type="number" min="0.5" max="180" step="0.5" value={t.physical?.beamDeg?.[0] ?? ''} placeholder="?" aria-label="Beam, narrowest" onchange={(e) => setBeam(0, num(e))} /> to <input type="number" min="0.5" max="180" step="0.5" value={t.physical?.beamDeg?.[1] ?? ''} placeholder="?" aria-label="Beam, widest" onchange={(e) => setBeam(1, num(e))} /></label>
+        <span class="faint">From the data sheet, for the 3D stage. Not there? A patched light's Mounting tab measures the beam and checks which way it turns.</span>
       </div>
     {/if}
     <div class="row foot">
@@ -238,7 +277,15 @@
   </Modal>
 {/if}
 
+{#snippet starts()}
+  <select aria-label="Start from a usual layout" value="" onchange={(e) => { const el = e.target as HTMLSelectElement; startWith(el.value); el.value = ''; }}>
+    <option value="">Start from…</option>
+    {#each STARTS as g (g.label)}<optgroup label={g.label}>{#each startTypes(g.ids) as s (s.id)}<option value={s.id}>{startName(s)}</option>{/each}</optgroup>{/each}
+  </select>
+{/snippet}
+
 <style>
+  .phys { font-size: .88rem; gap: .4rem 1rem; flex-wrap: wrap; } .phys input { width: 4.6em; }
   label { color: var(--muted); font-size: .9rem; display: inline-flex; gap: .4rem; align-items: center; }
   .modes { margin: .6rem 0 .3rem; } .modes .cur { border-color: var(--green); }
   table { width: 100%; border-collapse: collapse; margin: .5rem 0; font-size: .9rem; }

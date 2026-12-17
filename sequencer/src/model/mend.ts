@@ -1,6 +1,7 @@
 // Mending what a show file holds (format.ts reads it, upgrades it, then hands it here): anything
 // missing filled in without touching what's there, what can't be used mended or left out, and
 // notes in plain words on what was. Also for a cue pasted from the clipboard (mendPastedCue).
+import { cleanBright } from './beamMatch';
 import { isPinHash, pinHash } from './pin';
 import { MAX_NUM } from './numbers';
 import { validEntry } from './schedule';
@@ -151,6 +152,7 @@ function mendSettings(st: Obj, note: Note) {
   if (vm && !(typeof vm.name === 'string' && typeof vm.store === 'string' && ['scale', 'x', 'y', 'z', 'yaw'].every((k) => Number.isFinite((vm as unknown as Record<string, number>)[k])))) delete st.stage3d!.model;
   if (st.scheduleOff !== undefined && typeof st.scheduleOff !== 'boolean') delete st.scheduleOff;
   if (st.schedulePause !== undefined && !Number.isFinite(st.schedulePause)) delete st.schedulePause;
+  if (st.stageMoves !== undefined && typeof st.stageMoves !== 'boolean') delete st.stageMoves;
   // the stage's marks: each with a name and a place, or left out
   if (st.marks !== undefined) {
     const ok = (m: any) => m && typeof m.id === 'string' && typeof m.name === 'string' && m.p && ['x', 'y', 'z'].every((k) => Number.isFinite(m.p[k]));
@@ -304,7 +306,8 @@ function mendFixture(f: Obj, note: Note): boolean {
   for (const k of ['invertPan', 'invertTilt', 'swapPanTilt', 'panReversed', 'tiltReversed']) if (f[k] !== undefined && typeof f[k] !== 'boolean') delete f[k];
   // its own pan / tilt range (degrees): a number a head can have, or gone (the type's, or 540 / 270)
   for (const k of ['panDeg', 'tiltDeg']) if (f[k] !== undefined && !(typeof f[k] === 'number' && f[k] >= 1 && f[k] <= 1080)) { note(`${where}: ${k} ${shown(f[k])} can't be right, left out`); delete f[k]; }
-  if (f.beamDeg !== undefined) { const b = beamDegOf(f.beamDeg); if (b) f.beamDeg = b; else { note(`${where}: beam angle ${shown(f.beamDeg)} can't be right, left out`); delete f.beamDeg; } }
+  if (f.beamDeg !== undefined) { const b = beamDegOf(f.beamDeg, true); if (b) f.beamDeg = b; else { note(`${where}: beam angle ${shown(f.beamDeg)} can't be right, left out`); delete f.beamDeg; } }
+  if (f.bright !== undefined) { const b = cleanBright(f.bright); if (b) f.bright = b; else delete f.bright; }
   if (f.dims !== undefined) { const d = dimsOf(f.dims); if (d) f.dims = d; else { note(`${where}: size ${shown(f.dims)} can't be right, left out`); delete f.dims; } }
   // (a winch's soft limits: two parts of its travel, the top one first; anything else isn't kept, and
   // the winch has its whole travel)
@@ -318,6 +321,8 @@ function mendFixture(f: Obj, note: Note): boolean {
   if (f.p3 !== undefined && !ok(f.p3, ['x', 'y', 'z'])) delete f.p3;
   if (f.rot !== undefined && !ok(f.rot, ['yaw', 'pitch', 'roll'])) delete f.rot;
   for (const k of ['panOffset', 'tiltOffset'] as const) if (f[k] !== undefined && !Number.isFinite(f[k])) delete f[k];
+  // lined up on the marks: what was measured, or none of it
+  if (f.lined !== undefined) { const l = linedOf(f.lined); if (l) f.lined = l; else delete f.lined; }
   // its own ring or matrix layout: well-formed or gone (whether it fits the type's pixels is
   // checked where it's used: one that doesn't is ignored, the type's counts)
   if (f.layout !== undefined) { const l = cleanLayout(f.layout); if (l) f.layout = l; else { delete f.layout; note(`${where}: its own LED layout can't be used, it has its type's`); } }
@@ -328,6 +333,18 @@ function mendFixture(f: Obj, note: Note): boolean {
   return true;
 }
 
+// a head's marks (model/lineUp.ts): the place it started from and what its motors got on each mark
+function linedOf(x: unknown): Obj | undefined {
+  const hung = (h: unknown) => { const o = h as Obj; return isObj(h) && ['x', 'y', 'z'].every((k) => Number.isFinite((o.p as Record<string, number>)?.[k])) && ['yaw', 'pitch', 'roll'].every((k) => Number.isFinite((o.rot as Record<string, number>)?.[k])); };
+  if (!isObj(x) || !hung(x.base) || !isObj(x.seen)) return undefined;
+  const two = (v: unknown) => Array.isArray(v) && v.length === 2 && v.every((n) => Number.isFinite(n) && n >= 0 && n <= 1080);
+  const seen: Record<string, { pan: number; tilt: number }> = {}, part = (v: unknown): v is number => typeof v === 'number' && v >= 0 && v <= 1;
+  for (const [id, v] of Object.entries(x.seen)) if (isObj(v) && part(v.pan) && part(v.tilt)) seen[id] = { pan: v.pan, tilt: v.tilt };
+  if (!Object.keys(seen).length) return undefined;
+  return { base: x.base, ...(hung(x.at) ? { at: x.at } : {}), seen, ...(x.sure === true ? { sure: true } : {}), ...(x.rev === true ? { rev: true } : {}),
+    ...(isObj(x.range) && two(x.range.was) && two(x.range.now) ? { range: x.range } : {}) };
+}
+
 // a light's size: w, h, d in metres, each from 2 cm to 100 m (one that isn't: left out); none: no size
 function dimsOf(x: unknown): { w?: number; h?: number; d?: number } | undefined {
   if (!isObj(x)) return undefined;
@@ -336,9 +353,10 @@ function dimsOf(x: unknown): { w?: number; h?: number; d?: number } | undefined 
   return Object.keys(out).length ? out : undefined;
 }
 // a beam's opening angle, narrowest and widest: two numbers from half a degree to 180, the narrow one first
-function beamDegOf(x: unknown): [number, number] | undefined {
+// (`asIs`: a light's own, at zoom 0 % and 100 %: the order says which way its zoom runs)
+function beamDegOf(x: unknown, asIs = false): [number, number] | undefined {
   if (!Array.isArray(x) || x.length !== 2 || !x.every((v) => typeof v === 'number' && v >= 0.5 && v <= 180)) return undefined;
-  return [Math.min(x[0], x[1]), Math.max(x[0], x[1])];
+  return asIs ? [x[0], x[1]] : [Math.min(x[0], x[1]), Math.max(x[0], x[1])];
 }
 // Values (a cue's, a preset's): levels in 0..1, colours with r, g, b in 0..1, raw channels 0..255,
 // or a preset reference. What isn't is left out (the light keeps what it had). Counts the changes.
@@ -395,6 +413,7 @@ function mendPreset(p: Obj, note: Note) {
   if (typeof p.kind !== 'string') p.kind = 'color';
   if (!isObj(p.values)) { p.values = {}; bad.n++; } else mendValues(p.values, bad);
   if (p.perFixture !== undefined) p.perFixture = mendByFixture(p.perFixture, bad);
+  if (p.mark !== undefined && typeof p.mark !== 'string') delete p.mark;
   if (bad.n) note(`Preset "${p.name}": ${plural(bad.n, 'value', 'values')} that couldn't be used left out or brought into range`);
 }
 

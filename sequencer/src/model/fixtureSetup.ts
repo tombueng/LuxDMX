@@ -255,5 +255,7 @@ export function rigFixtureOf(f: Fixture, m: FixtureMode | undefined, k: FixtureK
   return {
     id: f.id, name: f.name, kind: k, look, cells: Math.max(1, c.cells), sfx, fog: c.fog, hazer: c.fog && has('haze') && !has('fog'),
     p: stood && !f.p3 ? stood.p : at.p, rot: stood && !f.rot ? stood.rot : at.rot, optics: opticsOf(f, t), shape, size: shape && shapeSize(shape),
+    // (its beam and how bright it is, as the 3D stage has them: what's measured and matched shows here)
+    beam: f.beamDeg ?? t?.physical?.beamDeg, ...(f.bright ? { bright: f.bright } : {}),
   };
 }
