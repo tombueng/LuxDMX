@@ -5,6 +5,8 @@
   import Icon from './Icon.svelte';
   import { app } from '../app.svelte';
   import { ui } from './ui.svelte';
+  import { songIndex, songName, songsOf } from '../model/timeline';
+  import { saidRecorded } from './recorded';
   import { ALL_TEMPLATES as TEMPLATES } from '../content/ringMatrix';
   import { KIND_LABEL } from '../model/library';
   import { colorsFromPicture, fogTimer, setThemUp } from './actions';
@@ -32,6 +34,7 @@
   const items = $derived.by((): Item[] => {
     const s = app.show, out: Item[] = [];
     const cmd = (label: string, icon: string, run: () => unknown, keys?: string, find?: string) => out.push({ label, hint: '', icon, run, keys, find });
+    cmd('These are my lights: a show from what I have…', 'plus', () => (ui.modal = 'myLights'), undefined, 'new show start wizard rig quick how many');
     cmd('Add fixtures…', 'plus', () => (ui.modal = 'addFixtures'), undefined, 'add lights light lamps par patch new');
     cmd('Add an effect…', 'effect', () => (ui.modal = 'effects'));
     cmd('Shows: open, new, templates…', 'folder', () => (ui.modal = 'shows'));
@@ -43,7 +46,7 @@
     cmd('Print a cue sheet', 'printer', () => app.printCueSheet(), undefined, 'paper pdf');
     cmd('Cue sheet as CSV', 'download', () => app.exportCsv(), undefined, 'export spreadsheet excel');
     cmd('Save for QLC+ (.qxw)', 'download', () => app.exportQxw(), undefined, 'export qlcplus workspace');
-    cmd('Record a cue', 'record', () => ui.toast(app.record() ? 'Recorded' : 'Nothing to record'));
+    cmd('Record a cue', 'record', () => saidRecorded(app.record(), 'Recorded', 'Nothing to record'));
     cmd('Clear the programmer', 'close', () => app.clearProgrammer());
     // (every view by its name, not just Live and back)
     for (const [v, label, icon] of [['program', 'Program', 'program'], ['live', 'Live', 'live'], ['timeline', 'Timeline', 'music']] as const)
@@ -53,6 +56,7 @@
     cmd(app.blackout ? 'Blackout off' : 'Blackout on', 'moon', () => (app.blackout = !app.blackout));
     cmd('Release everything', 'stop', () => app.releaseAll(), undefined, 'release all stop lists fade off');
     cmd('Stop all effects', 'stop', () => app.stopAllEffects(), undefined, 'stop effects chase rainbow off');
+    { const set = songsOf(s); if (set.length > 1) set.forEach((t, i) => cmd(`Song ${i + 1}: ${songName(t, i)}${i === songIndex(s) ? ' (up now)' : ''}`, 'music', () => app.pickSong(i), undefined, 'song set list previous next pick')); }
     cmd('Timetable: looks by the clock…', 'clock', () => (ui.modal = 'schedule'), undefined, 'schedule clock time timer opening hours every day evening 21:00 automatic');
     cmd('Phone as a remote…', 'phone', () => (ui.modal = 'remote'), undefined, 'mobile smartphone tablet qr code play from the crowd');
     out.push({ label: 'Make a fog timer…', hint: '', find: 'fog every few minutes automatic repeat loop haze', icon: 'fog', run: () => fogTimer() });

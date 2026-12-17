@@ -14,13 +14,23 @@ wheels), you just don't have to learn a pro console to use them.
 big demo show on the 3D stage, and the first time a short intro runs over it like subtitles, under 20 seconds: that it's a demo show
 rendered live from the DMX it sends, so a show can be built and polished without the rig, and
 where your own lights, your box and the show-night buttons are. It never covers anything and goes
-by itself (× ends it sooner). **Start my own show** in it opens an empty stage with Add fixtures (so
-does **Add** in a demo you haven't changed, after asking). Beside it, and in **Shows**, **When the app
+by itself (× ends it sooner). **Start my own show** in it opens an empty stage with **These are my lights**
+(**Add** in a demo you haven't changed asks first, then opens an empty stage with Add fixtures). Beside it, and in **Shows**, **When the app
 opens** picks **my show** (the default: yours, the demo until there is one), **always the demo**, **an
 empty show**, or **what was open last**. A reload always opens what was open, a show
 locked for the night or kept on stage never gets another one, and a demo you didn't change is
 replaced by the next visit's rather than piling up (one you changed stays in your shows).
 **Play the demo with its intro** in Shows shows it again.
+
+**The quick way: These are my lights** (the empty stage's **Tell it what I have**, the welcome, or
+Ctrl+K). Say how many LED PARs, moving heads, LED bars, strobes and fog machines you have, how many
+channels each has (or **Find my model** in the libraries), where they are, and how big the stage is.
+**Make my show** puts them in their places, gives them addresses one after another (or from the
+**From address** you type; lights that would share a channel or not fit are said), and makes a group and two
+effects per kind and ten looks. Strobes stay out of the looks, they get a button of their own on
+Live. At the end it lists the address to set on each light, and goes on to **Try the looks** on
+Live or **Set up the heads**. What was open stays under Shows, and everything can be changed
+later. It remembers your answers: for one PAR more, open it again and make the show anew.
 
 1. **Connect your LuxDMX.** Top right, `+`, type the box's address (what you'd type to open its
    web page), **Add LuxDMX** (it connects at once: **Connect** on its pill does it again later) and **Allow** in the popup. The popup has to stay open: it's the
@@ -102,17 +112,26 @@ replaced by the next visit's rather than piling up (one you changed stays in you
    read back from the DMX the way a visualizer reads it; its × lets go of it again. With
    nothing selected it offers your groups (one click selects one) and shows what's playing, each
    with a way to stop it.
-4. **Record** a cue. Set the next look, Record again. **GO** (or Space) steps through them with
+4. **Record** a cue. It's named after what's in it; **Name it** in the message (or F2) gives it one
+   of your own, with Intro, Verse, Chorus and the like to pick from. Set the next look, Record again. **GO** (or Space) steps through them with
    a fade. Or let it start you off: an empty cue list offers **starter looks for my rig** (warm
    and cool washes, sunset and ocean gradients across the stage, two-colour splits, a party look
    with a rainbow), made from what your lights can do; one Undo takes them away again.
+   A look in a list of moods sets the lights it has and leaves the rest as they are, so it can look
+   different after different ones. Record says when that's the case (**Dark in it** switches the
+   others off in this look, at once when it's on stage), its button on Live says "4 of 12 lights", and a right-click on the cue
+   has **The 8 lights it leaves as they are: dark** for later. The other way round as well: a look that
+   brings new lights offers to have them **dark in those** recorded before.
 5. **Effects**: select lights, Effects, Add, pick one. It runs right away; Record puts it into the
    cue. Select some lights and the effects running on them light up green in the list ("on 2
    selected"), so you see what's moving them.
 6. **Live** (top bar) is for playing: a page of buttons built from your show. Edit it to make it
    your own. More pages with +; right-click a page's tab to rename it, duplicate it or move it left
-   or right. Got a MIDI controller (pads, faders)? In Edit, select a button and press Learn, then
-   touch the pad (Chrome and Edge; Firefox and Safari have no Web MIDI).
+   or right. Got a MIDI controller (pads, faders)? Press **MIDI** on the
+   bar, then **Learn this page**: it goes through the page button by button and you touch the pad or
+   move the fader for each (Skip, Back, one Undo for all of it). **Light the pads** shows on the
+   controller what's on. A single one: Edit, select the button, Learn, touch the pad. (Chrome and
+   Edge; Firefox and Safari have no Web MIDI.)
 
 Press `?` for every keyboard shortcut and `Ctrl+K` to find anything. No lights connected yet?
 With **the last show** chosen, the app opens with a **welcome** in front of everything (the plan
@@ -777,6 +796,18 @@ Three more demos come with their own room on the 3D stage:
   fog, a strobe or blinder hit, blackout; the machines only those your rig has) onto the tracks, or tap it to put it at the playhead (tap several in a row: they go a bar apart).
   **Snap** (in the transport) says what a drag lands on: the beat, the bar, or nothing. Besides the
   machines the moments have **Blackout**, **Blackout off** and **Everything off**.
+  **Light this song for me** (under the song) places your own looks on the song's parts: quiet ones
+  on the intro, the breaks and the end, middle ones on the verses, the same big one on every chorus
+  and the biggest on the last, with the heads moving on the choruses. No looks yet: it makes the
+  starter looks first. **Light it another way** tries another mix. Looks with smoke, flames or other
+  machines are left out, and what you placed on the other tracks (fog, blackouts, the crowd) stays.
+  Choruses and drops come on at once, quiet parts fade; looks with only a few of the lights are
+  left out while there are enough whole ones. In a set the song ends on a quiet look, a single song
+  in the dark. Everything it places is an ordinary cue to drag, change or delete, and it asks before
+  it replaces anything you changed.
+  Right-click a cue on the song: **Fades in** sets its fade for this spot only, **Change this look**
+  (or a double-click) opens it in Program with the song standing there: change the lights, Update.
+  The line behind the cues shows how long each look stays.
   What's placed drags along the beat grid and onto the song's parts (Alt: free), or moves with the
   arrow keys once it has the focus (a beat, Shift a bar); an effect bar's end (or Alt+arrows) makes it longer,
   right-click or Del removes. The **wheel zooms** round the pointer (Shift+wheel scrolls sideways).
@@ -837,7 +868,8 @@ Three more demos come with their own room on the 3D stage:
   last look stays). On Live the generated page starts with the band's buttons: **Play** (and
   Pause; it says the song and where it is), **Next song** (it names the one after) and **Next
   part**, with the keys `,` `.` and `-`, and MIDI Learn like any button (a foot pedal); Edit, Add,
-  "Songs" puts them on a page of your own. Next song is not another show: the song is stopped at
+  "Songs" puts them on a page of your own. The chip at the top (**2/5** and the song's name) opens the
+  whole set to pick any song, an earlier one too; so does Ctrl+K, "song". Next song is not another show: the song is stopped at
   its start and its first look comes up, while haze, the other lists, Blind or On stage and Arm
   stay as they are and nothing goes dark (a nervous double tap skips one song, not two). Play
   from the start begins a beat before the song's first downbeat, so pressed on the drummer's

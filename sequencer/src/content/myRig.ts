@@ -1,0 +1,119 @@
+// "These are my lights": what someone has (four PARs, two heads, a bar) made into a show: each light
+// where such a light usually is on a stage of that size, addressed one after another, a group and a
+// couple of effects per kind. The looks come from content/looks.ts, the Live page builds itself.
+import type { Effect, Fixture, FixtureType, Group, Show } from '../model/types';
+import { caps, kindOf, modeOf } from '../model/library';
+import { numberFixtures } from '../model/numbers';
+import { aimRot, customRoom, groundAt, nearestTruss, stageSize, TRUSS_HANG, worldToPlan, type StageSize } from '../stage3d/geometry';
+
+// where they are: on the truss (or stands) at the front or the back, or standing on the floor
+export type Spot = 'front' | 'back' | 'both' | 'floor' | 'floorfront';
+export const SPOT_LABEL: Record<Spot, string> = { front: 'Up at the front', back: 'Up at the back', both: 'Half front, half back', floor: 'On the floor, at the back', floorfront: 'On the floor, at the front' };
+export interface Have { type: FixtureType; mode?: string; count: number; name: string; spot: Spot; start?: number }
+
+export interface SizeChoice { id: string; name: string; said: string; size: Required<StageSize> }
+export const SIZES: SizeChoice[] = [
+  { id: 'small', name: 'Small', said: 'a corner of a pub, a living room', size: { w: 4, d: 3, riser: false, trussY: 2.5, trusses: 2 } },
+  { id: 'medium', name: 'Medium', said: 'a club, a school hall', size: { w: 6, d: 4, riser: true, trussY: 3.5, trusses: 2 } },
+  { id: 'big', name: 'Big', said: 'a town hall, an open air', size: { w: 10, d: 6, riser: true, trussY: 5, trusses: 2 } },
+];
+
+export interface Patched { name: string; universe: number; address: number; last: number; channels: number; have: number }
+// The addresses: one after another from 1, each kind from its own start when one is given. Lights
+// that don't fit go on to the next universe. `clash`: why they can't go there (two on the
+// same channels, or past the end of a universe from the address given).
+export function patchOf(haves: Have[]): { lights: Patched[]; clash: string } {
+  let clash = '';
+  const lights: Patched[] = [], used = new Map<number, number>();      // (universe: its next free address)
+  haves.forEach((h, k) => {
+    const n = modeOf(h.type, h.mode ?? '')?.channels.length ?? 1;
+    let u = 0, at = h.start;
+    // (they don't slip on to another universe by themselves: someone with one DMX line never found them)
+    if (at !== undefined && at + n * h.count - 1 > 512) {
+      const last = 513 - n * h.count;
+      clash ||= last >= 1 ? `${h.count === 1 ? `${h.name} doesn't` : `${h.count} × ${h.name} don't`} fit from address ${at}: the last that works is ${last}` : `${h.count} × ${h.name} need more than one universe: leave their first address empty`;
+      at = undefined;
+    }
+    const own = at !== undefined;
+    for (let i = 0; i < h.count; i++) {
+      if (at === undefined) { while ((used.get(u) ?? 1) + n - 1 > 512) u++; at = used.get(u) ?? 1; }
+      lights.push({ name: h.count > 1 ? `${h.name} ${i + 1}` : h.name, universe: u, address: at, last: at + n - 1, channels: n, have: k });
+      used.set(u, Math.max(used.get(u) ?? 1, at + n));
+      at = own ? at + n : undefined;
+    }
+  });
+  for (let i = 0; i < lights.length && !clash; i++) for (let j = i + 1; j < lights.length; j++) {
+    const a = lights[i], b = lights[j];
+    if (a.universe === b.universe && a.address <= b.last && b.address <= a.last) { clash = `${a.name} and ${b.name} share channel ${Math.max(a.address, b.address)}`; break; }
+  }
+  return { lights, clash };
+}
+
+// Where each stands across: on one line (a truss, the floor's edge) all lights evenly, the kinds
+// mixed in so each is as symmetric as it can be. 0 left .. 1 right, in the order given.
+export function across(kinds: number[]): number[][] {
+  const all = kinds.flatMap((n, k) => Array.from({ length: n }, (_, i) => ({ k, i, want: (i + 0.5) / n })));
+  // (the same place wanted: on the left half the earlier kind is outside, on the right half too)
+  all.sort((a, b) => a.want - b.want || (a.want < 0.5 ? a.k - b.k : b.k - a.k));
+  const out = kinds.map((n) => new Array<number>(n));
+  all.forEach((x, slot) => { out[x.k][x.i] = all.length === 1 ? 0.5 : 0.08 + (0.84 * slot) / (all.length - 1); });
+  return out;
+}
+
+const EFFECTS: Partial<Record<ReturnType<typeof kindOf>, [string, string, Record<string, unknown>][]>> = {
+  mover: [['circle', 'circle', { size: 0.25, speed: 4 }], ['sweep', 'pan', { size: 0.3, speed: 8 }]],
+  par: [['chase', 'chase', { speed: 1, low: 0.15 }], ['rainbow', 'rainbow', { speed: 8 }]],
+  bar: [['wave', 'wave', { low: 0.2, speed: 4 }], ['rainbow', 'rainbow', { speed: 8 }]],
+};
+
+// Into an empty show. The caller adds the presets and the looks (they need the app).
+export function myRig(show: Show, haves: Have[], size: Partial<StageSize>, newId: (prefix: string) => string): void {
+  const room = customRoom(size), z = room.truss, back = z[0]?.z ?? -room.D / 2, front = z[z.length - 1]?.z ?? room.D / 2;
+  show.settings.stage3d = { ...show.settings.stage3d, room: 'custom', size: stageSize(size) };
+  const { lights } = patchOf(haves);
+  const fx: Fixture[] = lights.map((p) => {
+    const h = haves[p.have];
+    return { id: newId('f'), name: p.name, typeId: h.type.id, mode: modeOf(h.type, h.mode ?? '')?.name ?? '', universe: p.universe, address: p.address, x: 0.5, y: 0.5 };
+  });
+  const of = haves.map((_, k) => fx.filter((_, i) => lights[i].have === k));
+  // each line's lights (half and half: the first half at the front)
+  const lines: Record<'front' | 'back' | 'floor' | 'floorfront', Fixture[][]> = { front: [], back: [], floor: [], floorfront: [] };
+  of.forEach((l, k) => {
+    const s = haves[k].spot;
+    if (s === 'both') { const n = Math.ceil(l.length / 2); lines.front.push(l.slice(0, n)); lines.back.push(l.slice(n)); } else lines[s].push(l);
+  });
+  const at = { front, back, floor: -room.D / 2 + room.zc + 0.7, floorfront: room.D / 2 + room.zc - 0.3 };
+  for (const line of Object.keys(lines) as (keyof typeof lines)[]) {
+    const xs = across(lines[line].map((l) => l.length));
+    lines[line].forEach((l, k) => l.forEach((f, i) => {
+      f.x = Math.round(xs[k][i] * 1000) / 1000;
+      f.y = Math.round(worldToPlan(0, at[line], room).y * 1000) / 1000;
+      const kind = kindOf(modeOf(show.fixtureTypes.find((t) => t.id === f.typeId) ?? haves[lights[fx.indexOf(f)].have].type, f.mode));
+      // (heads and PARs hang unless told: on the floor they stand, and look up)
+      if (line.startsWith('floor') && (kind === 'mover' || kind === 'par' || kind === 'strobe')) {
+        const x = (f.x - 0.5) * room.W;
+        f.p3 = { x, y: groundAt(x, at[line], room), z: at[line] };
+        // (from the front edge up at who stands on the stage, from behind it up and out past them)
+        f.rot = kind === 'mover' ? { yaw: 0, pitch: 0, roll: 0 } : line === 'floorfront' ? { yaw: 180, pitch: 55, roll: 0 } : { yaw: 0, pitch: 25, roll: 0 };
+      }
+      // (a bar stands by itself: up there it hangs, shining down on the stage)
+      if (!line.startsWith('floor') && kind === 'bar') {
+        const x = (f.x - 0.5) * room.W, p = { x, y: nearestTruss(at[line], room).y - TRUSS_HANG, z: at[line] };
+        f.p3 = p; f.rot = aimRot(p, { x, y: groundAt(x, room.zc, room), z: room.zc + (line === 'front' ? -0.3 : 0.6) });
+      }
+    }));
+  }
+  show.fixtures.push(...fx);
+  numberFixtures(show.fixtures);
+  of.forEach((l, k) => {
+    if (l.length < 2) return;
+    const g: Group = { id: newId('g'), name: haves[k].name, fixtures: l.map((f) => f.id), num: show.groups.length + 1 };
+    show.groups.push(g);
+    const m = modeOf(haves[k].type, haves[k].mode ?? ''), c = caps(m);
+    for (const [name, kind, params] of EFFECTS[kindOf(m)] ?? []) {
+      if (kind === 'rainbow' && !c.color) continue;
+      const e: Effect = { id: newId('e'), name: `${g.name} ${name}`, kind, group: g.id, params: { ...params } };
+      show.effects.push(e);
+    }
+  });
+}

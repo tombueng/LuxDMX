@@ -176,6 +176,11 @@
         <span class="sub">Your own lights, or a template to change: lights placed, looks and cues ready. <b>Lights only</b> gives the rig with nothing programmed.</span>
       </div>
       <div class="tiles">
+        <div class="tile" role="group" aria-label="These are my lights" style:--hue="var(--orange)">
+          <div class="th"><span class="ic"><Icon name="fixture" size={22} /></span><b>These are my lights</b></div>
+          <p class="blurb">Say how many PARs, heads and bars you have and how big the stage is. You get them placed and addressed, with groups, looks and a Live page to play.</p>
+          <div class="acts"><button class="primary" onclick={() => (ui.modal = 'myLights')}>Tell it what I have</button></div>
+        </div>
         <div class="tile plain" style:--hue="var(--muted)">
           <div class="th"><span class="ic"><Icon name="plus" size={22} /></span><b>Empty stage</b></div>
           <p class="blurb">Nothing patched. Add your lights from the library ({narrow ? 'the Lights tab below' : tablet ? 'Fixtures, on the right' : 'on the left'}), then pick colours and record cues.</p>

@@ -49,6 +49,7 @@ export function describeChange(before: Show, after: Show): string {
     if (before.meta.name !== after.meta.name) out.push(`show renamed to “${after.meta.name}”`);
     else if (JSON.stringify(before.settings.stage) !== JSON.stringify(after.settings.stage)) out.push('stage picture');
     else if (before.settings.bpm !== after.settings.bpm) out.push(`tempo ${after.settings.bpm} BPM`);
+    else if (JSON.stringify(before.timeline?.items) !== JSON.stringify(after.timeline?.items)) out.push(`what's on the song (${after.timeline?.items.length ?? 0} things, before ${before.timeline?.items.length ?? 0})`);
     else if (JSON.stringify(before.outputs) !== JSON.stringify(after.outputs)) out.push('boxes');
   }
   return out.slice(0, 2).join(', ') || 'a change';

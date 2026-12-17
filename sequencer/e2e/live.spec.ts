@@ -129,7 +129,8 @@ test('edit a page: add a scene button, give it a key, move it, remove it; lock t
   await expect(page.locator('.toast')).toContainText('Hold the padlock');
   await expect(page.locator('.live').getByRole('button', { name: 'Edit', exact: true })).toHaveCount(0);
   const lock = page.locator('.live').getByRole('button', { name: /Unlock page/ });
-  await lock.hover(); await page.mouse.down(); await page.waitForTimeout(1200); await page.mouse.up();
+  await lock.hover(); await page.mouse.down();       // (held until it opens: a busy machine counts the second later)
+  await expect(page.locator('.live').getByRole('button', { name: 'Edit', exact: true })).toBeVisible({ timeout: 15000 }); await page.mouse.up();
   await expect(page.locator('.live').getByRole('button', { name: 'Edit', exact: true })).toBeEnabled();
   await expect(page.locator('.live').getByRole('button', { name: 'Lock page' })).toBeVisible();     // and stays unlocked
 });

@@ -12,6 +12,8 @@
   import CueInspector from './CueInspector.svelte';
   import { app } from '../app.svelte';
   import { dialogOpen, focusSelect, spaceIsGo, ui, listKeys, menuKey, asPercent } from './ui.svelte';
+  import { partials } from './partialLooks';
+  import { othersDark, saidRecorded } from './recorded';
   import { layoutKey, lookSvg, svgImage } from './thumb';
   import type { Advance, Cue, CueList } from '../model/types';
   import { whileShown } from './shown.svelte';
@@ -38,6 +40,11 @@
   });
   let settings = $state(false);
   let renaming = $state<string | null>(null);
+  // (from what Record says: Name it)
+  $effect(() => { const id = ui.renameCue; if (id) { ui.renameCue = null; renaming = id; } });
+  // what looks are called most: typed or picked, the ones this list has already left out
+  const NAMES = ['Intro', 'Verse', 'Chorus', 'Bridge', 'Solo', 'Break', 'Drop', 'Build', 'Outro', 'Ballad', 'Walk-in', 'Between songs', 'Talking', 'Applause', 'Finale', 'Encore'];
+  const nameIdeas = $derived(renaming ? NAMES.filter((n) => !list?.cues.some((c) => c.id !== renaming && c.name === n)) : []);
   const fxNames = (ids: string[]) => ids.map((id) => app.show.effects.find((e) => e.id === id)?.name ?? '?').join(', ');
   let drag = $state<string[] | null>(null);
   let dropAt = $state<{ index: number; after: boolean } | null>(null);
@@ -47,8 +54,7 @@
     : a.mode === 'follow' ? (a.time ? `Next cue ${a.time} s after the fade` : 'The next cue follows by itself when the fade is done') : `Next cue after ${a.beats} beats`;
 
   function record() {
-    if (!app.record()) ui.toast('Nothing to record: select lights and change something first');
-    else ui.toast('Recorded');
+    saidRecorded(app.record());
   }
   // The selection follows playback (the app moves it on GO, Back, a jump), unless you picked a
   // card yourself. Update goes into the selected card (the last one picked of several): after a
@@ -77,6 +83,7 @@
   function menu(e: MouseEvent, id: string, i: number) {
     if (!app.cueSel.includes(id)) app.selectCue(id, 'only');
     const others = app.show.cueLists.filter((l) => l.id !== list?.id);
+    const out = list ? new Set(app.cueSel.flatMap((c) => partials(app, list!.id).get(c)?.left ?? [])).size : 0;
     ui.openMenu(e, [
       { label: 'Go to this cue', icon: 'play', keys: 'Enter', run: () => app.jump(list!.id, i) },
       { label: 'Update with my changes', icon: 'update', run: () => update(list!.cues[i]) },
@@ -86,6 +93,7 @@
       { label: 'Cut', icon: 'cut', keys: 'Ctrl+X', run: cut },
       { label: 'Paste after', icon: 'paste', keys: 'Ctrl+V', run: paste },
       { label: 'Duplicate', icon: 'duplicate', keys: 'Ctrl+D', run: dup },
+      ...(out ? [{ label: out === 1 ? 'The light it leaves as it is: dark' : `The ${out} lights it leaves as they are: dark`, icon: 'moon', run: () => app.toastUndo(`${othersDark(list!, app.cueSel)} more lights are dark in it now`) }] : []),
       { label: 'Move earlier', icon: 'left', keys: 'Alt+←', disabled: i === 0, run: () => app.moveCues(app.cueSel, Math.max(0, i - 1)) },
       { label: 'Move later', icon: 'right', keys: 'Alt+→', disabled: i === list!.cues.length - 1, run: () => app.moveCues(app.cueSel, i + 2) },
       ...others.map((l) => ({ label: `Move to "${l.name}"`, icon: 'folder', run: () => app.moveCuesToList(app.cueSel, l.id) })),
@@ -274,7 +282,8 @@
               <span class="num">{cueNumber(list, i)}</span>
               {#if renaming === c.id}
                 <!-- svelte-ignore a11y_autofocus -->
-                <input class="rn" value={c.name} use:focusSelect aria-label="Cue name" onclick={(e) => e.stopPropagation()}
+                <datalist id="cue-names">{#each nameIdeas as n (n)}<option value={n}></option>{/each}</datalist>
+                <input class="rn" value={c.name} list="cue-names" use:focusSelect aria-label="Cue name" onclick={(e) => e.stopPropagation()}
                        onkeydown={(e) => { e.stopPropagation(); if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') renaming = null; if (e.key === 'Enter' || e.key === 'Escape') queueMicrotask(() => cardsEl?.focus({ preventScroll: true })); }}
                        onblur={(e) => { const v = (e.target as HTMLInputElement).value.trim(); if (renaming === c.id && v) { c.name = v; app.markDirty(0); } renaming = null; }} />
               {:else}

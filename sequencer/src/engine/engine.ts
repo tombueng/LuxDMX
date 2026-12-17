@@ -304,7 +304,7 @@ export class Engine {
   // Effects that are only on while a button is held.
   heldEffects(): string[] { return [...this.fxFlash]; }
   // Hand the running effects over (to a cue that was just recorded): gone from here without a fade.
-  takeLiveEffects(): string[] { const ids = this.liveEffects(); for (const id of ids) this.liveFx.delete(id); return ids; }
+  takeLiveEffects(ids = this.liveEffects()): string[] { for (const id of ids) this.liveFx.delete(id); return ids; }
   // (Undo of a Record: the effects the cue took over run by hand again, at full, no fade in)
   giveBackEffects(ids: string[]) { for (const id of ids) this.liveFx.set(id, { from: 1, to: 1, start: this.now(), dur: 0 }); }
   stopAllEffects() { for (const id of this.liveFx.keys()) this.stopEffect(id); }
@@ -514,7 +514,7 @@ export class Engine {
       case 'master': this.setMaster(a.list, a.level); break;
       case 'goto': {
         const i = a.list === from ? -1 : this.list(a.list)?.cues.findIndex((c) => c.id === a.cue) ?? -1;
-        if (i >= 0) this.jumpTo(a.list, i);
+        if (i >= 0) this.jumpTo(a.list, i, a.fade);
         break;
       }
       case 'blackout': this.blackout = a.on; break;

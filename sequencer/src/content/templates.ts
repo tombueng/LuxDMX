@@ -401,6 +401,8 @@ export const TEMPLATES: Template[] = [
       b.cue(ml, 'Wind down', [...dark, [pars, on(0.4, C.amber)], [bars, on(0.4, C.orange)], [movers, on(0.2, C.amber, head(0.5, 0.5))],
         [washes, on(0.3, C.orange, head(0.5, 0.5, { zoom: 1 }))], [ups, on(0.4, C.amber)], [battens, on(0.6)]], { fade: 6, effects: [sinelon, fade], actions: fire(m.bubbles) });
       // (in the club, the DJ demo's room: a DJ at the decks, every light where a club has it)
+      // (a strobe lit by one look went on flashing through the next: dark in every look without it)
+      for (const c of ml.cues) for (const id of [...strobe, ...sideStrobes]) c.values[id] ??= { intensity: 0 };
       const done = b.done();
       placeIn(done, 'club');
       return done;

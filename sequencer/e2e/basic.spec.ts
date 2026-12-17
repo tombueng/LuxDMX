@@ -41,7 +41,7 @@ test('starter looks for my own rig: moods in the empty list, a gradient across t
   await openConnected(page);
   await patch(page, 'gen-rgb', 3, 0, 'PAR');
   await page.locator('.deck').getByRole('button', { name: /starter looks for my rig/ }).click();
-  await expect(cues(page)).toHaveCount(8);
+  await expect(cues(page)).toHaveCount(10);
   await expect(cues(page).nth(2)).toContainText('Sunset');
   await cues(page).nth(2).dblclick();                                    // go to Sunset
   // left PAR orange-ish (more green than the right one), right PAR magenta-ish (more blue)

@@ -6,7 +6,7 @@
   import { app } from '../app.svelte';
   import { ui } from './ui.svelte';
   import Icon from './Icon.svelte';
-  import { clockOf } from '../model/timeline';
+  import { clockOf, songIndex, songName, songsOf } from '../model/timeline';
   import { actionRisk, isGated } from '../model/safety';
   import { machines } from './risk';
   import { inWords, nextUp } from '../model/schedule';
@@ -48,6 +48,15 @@
     const next = machineMoments.find((m) => m.at > songAt);
     return next && next.at - songAt <= 90 ? next : undefined;
   });
+  const songs = $derived(app.plain ? songsOf(app.plain) : []), cur = $derived(app.plain ? songIndex(app.plain) : 0);
+  function setMenu(e: MouseEvent) {
+    ui.openMenu(e, [{ heading: 'The set: its first look comes on, Play starts it' },
+      ...songs.map((s, i) => ({ label: `${i + 1}. ${songName(s, i)}${i === cur ? ' (up now)' : ''}`, icon: i === cur ? 'check' : 'music', run: async () => {
+        if (app.timeline.playing && !(await ui.confirm('Another song?', `"${songName(songs[cur], cur)}" is playing. It stops, and "${songName(s, i)}" is up.`, 'Stop it', false))) return;
+        app.pickSong(i);
+        ui.toast(`Up: ${songName(s, i)}. Its first look is on; Play starts it.`, 3000);
+      } }))]);
+  }
   // (fog machines on: read while the view is shown)
   const hazing = $derived(shown ? app.hazing : untrack(() => app.hazing));
   const hazeOnly = $derived(hazing.every((id) => app.modeOf(id)?.channels.some((c) => c.attr === 'haze')));   // hazers: say haze
@@ -76,6 +85,10 @@
   <button class="chip nextup song" class:on={app.timeline.playing} onclick={() => app.timeline.toggle()} aria-label={app.timeline.playing ? 'Pause the timeline' : 'Play the timeline'}
     title="The timeline: {app.timeline.playing ? 'pause' : 'play'} the song and what's on it">
     <Icon name={app.timeline.playing ? 'stop' : 'play'} size={14} />{clockOf(songAt, false)}{#if !narrow}<span class="faint">&nbsp;/ {clockOf(app.timeline.duration, false)}</span>{/if}</button>
+{/if}
+{#if songs.length > 1}
+  <!-- the set: which song is up, and any other one a tap away (Next song only goes forward) -->
+  <button class="chip nextup set" onclick={setMenu} aria-haspopup="menu" title="The set list: pick the song that's up"><Icon name="note" size={14} />{cur + 1}/{songs.length}{#if !narrow}&nbsp;{songName(songs[cur], cur)}{/if}</button>
 {/if}
 {#if app.show.timeline}
   <!-- the band plays live: no sound out of this device (the song's clock runs on) -->

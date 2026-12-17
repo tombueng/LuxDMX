@@ -19,6 +19,7 @@
   import RemoteDialog from './RemoteDialog.svelte';
   import ScheduleDialog from './ScheduleDialog.svelte';
   import Welcome from './Welcome.svelte';
+  import MyLights from './MyLights.svelte';
   import Gallery from './Gallery.svelte';
   import RigCheck from './RigCheck.svelte';
   import { app } from '../app.svelte';
@@ -46,6 +47,7 @@
 <svelte:window onkeydown={key} />
 
 {#if ui.modal === 'welcome'}<Welcome onclose={close} />
+{:else if ui.modal === 'myLights'}<MyLights onclose={close} />
 {:else if ui.modal === 'shows'}<ShowManager onclose={close} />
 {:else if ui.modal === 'addFixtures'}<AddFixtures onclose={close} />
 {:else if ui.modal === 'gallery'}<Gallery onclose={close} />

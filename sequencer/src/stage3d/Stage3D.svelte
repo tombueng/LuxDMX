@@ -161,11 +161,13 @@
   // the camera views (where each one is depends on the room: geometry.ts ROOMS)
   const VIEWS: Record<ViewKey, string> = { front: 'Front', foh: 'FOH', side: 'Side', top: 'Top', band: 'From the stage' };
   let camSaved = 0;
+  // (which room it was in: a new show's stage isn't looked at from the spot of the last one's)
+  const camRoom = () => `${app.show.settings.stage3d?.room ?? 'hall'}:${room.walls.x}:${room.walls.z1}:${room.D}`;
   function keepCam() {
     const now = performance.now();
     if (now - camSaved < 250) return;
     camSaved = now;
-    CAM_3D.set({ p: camera.position.toArray().map((v) => +v.toFixed(3)), t: controls.target.toArray().map((v) => +v.toFixed(3)), cam: camMode, pick: camPick });
+    CAM_3D.set({ p: camera.position.toArray().map((v) => +v.toFixed(3)), t: controls.target.toArray().map((v) => +v.toFixed(3)), cam: camMode, pick: camPick, room: camRoom() });
   }
   function view(k: ViewKey) {
     const v = room.views[k]; camMode = null; lensBack();
@@ -532,8 +534,8 @@
   // the camera where it was in this tab (a reload, back from 2D, or as the last view left it): not
   // back at the front
   function restoreCam() {
-    const cam = CAM_3D.get() as { p?: number[]; t?: number[]; tour?: boolean; cam?: unknown; pick?: unknown } | null;
-    if (cam && cam.p?.length === 3 && cam.t?.length === 3 && [...cam.p, ...cam.t].every(Number.isFinite)) {
+    const cam = CAM_3D.get() as { p?: number[]; t?: number[]; tour?: boolean; cam?: unknown; pick?: unknown; room?: string } | null;
+    if (cam && (!cam.room || cam.room === camRoom()) && cam.p?.length === 3 && cam.t?.length === 3 && [...cam.p, ...cam.t].every(Number.isFinite)) {
       camera.position.set(cam.p[0], cam.p[1], cam.p[2]); controls.target.set(cam.t[0], cam.t[1], cam.t[2]); controls.update();
       // (and the camera move that was running, and the one picked)
       camMode = isCamMode(cam.cam) ? cam.cam : cam.tour ? 'tour' : null;

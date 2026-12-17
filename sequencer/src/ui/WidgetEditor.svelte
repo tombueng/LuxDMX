@@ -38,7 +38,7 @@
   async function learn() {
     try { await enableMidi(); } catch (e) { ui.toast((e as Error).message); return; }
     learning = true;
-    learnMidi((m) => { learning = false; w.midi = { kind: m.kind, ch: m.ch, num: m.num }; });
+    learnMidi((m) => { learning = false; app.checkpoint(); const lost = app.midiIn.bindWidget(page, w, m); if (lost) ui.toast(`It was on ${lost}: that one doesn't answer it any more`, 5000); });
   }
   $effect(() => () => learnMidi(null));      // stop listening when the editor closes
   const KIND: Record<string, string> = { list: 'Cue list button', cue: 'Look', effect: 'Effect button', fader: 'Fader', group: 'Flash', preset: 'Colour or position', fog: 'Fog', special: 'Button', label: 'Heading', cuelist: 'Cue list', song: 'Song button' };

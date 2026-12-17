@@ -3,7 +3,7 @@
 // keeps its identity (the screen redraws only what changed: on the festival undo froze the page
 // most of a second), the show ends exactly as the step was, and the next change after an undo is
 // one step, not a phantom one (the show's text after the undo is what the next save compares with).
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { freshApp } from './app.harness';
 
 describe('undo on a big rig', () => {
@@ -52,5 +52,65 @@ describe('what books a save', () => {
     top.querySelector('#nm')!.dispatchEvent(new Event('input', { bubbles: true }));
     expect(pending()).toBe(true);
     top.remove();
+  });
+});
+
+// On a rig of 200 lights the show as text takes a tenth of a second, so it's made as seldom as can be
+describe('Record and Undo make the show into text once or twice, not four times', () => {
+  it('counted', async () => {
+    const { app } = await freshApp();
+    const { buildDemo } = await import('./content/demo');
+    app.replaceShow(buildDemo());
+    app.checkpoint();
+    app.programmer = { [app.show.fixtures[0]?.id ?? 'x']: { intensity: 1 } };
+    app.checkpoint();
+    const real = JSON.stringify;
+    let n = 0;
+    const spy = vi.spyOn(JSON, 'stringify').mockImplementation(((v: unknown, ...r: []) => { if (v === app.show) n++; return real(v, ...r); }) as typeof JSON.stringify);
+    expect(app.record()).toBe(true);
+    const rec = n; n = 0;
+    app.undo();
+    const un = n;
+    spy.mockRestore();
+    expect(rec).toBeLessThanOrEqual(2);
+    expect(un).toBeLessThanOrEqual(1);
+    expect(JSON.stringify(app.show)).toBe(app.lastSnap);
+  });
+});
+
+describe('the stage and the song around a changed look', () => {
+  const start = async () => {
+    const { app } = await freshApp();
+    const { emptyShow } = await import('./model/format');
+    app.replaceShow(emptyShow());
+    app.addFixtures('gen-rgb', '', 2, 0, 'Par');
+    app.selectAll(); app.set({ intensity: 1, color: { r: 1, g: 0, b: 0 } }); app.frame?.(); app.record(undefined, { name: 'Red' });
+    return app;
+  };
+  it('Undo of an Update is on the stage, not only in the cue', async () => {
+    const app = await start(), id = app.show.cueLists[0].cues[0].id, f = app.show.fixtures[0].id;
+    const spy = vi.spyOn(app.engine, 'refresh');
+    app.selectAll(); app.set({ color: { r: 0, g: 0, b: 1 } });
+    app.updateCue(id);
+    expect((app.show.cueLists[0].cues[0].values[f].color as { b: number }).b).toBe(1);
+    spy.mockClear();
+    app.undo();
+    expect((app.show.cueLists[0].cues[0].values[f].color as { b: number }).b).toBe(0);
+    expect(spy).toHaveBeenCalled();
+  });
+  it('Update and Record on the way through a song leave the song its effect', async () => {
+    const app = await start(), c = app.show.cueLists[0].cues[0];
+    app.show.effects.push({ id: 'mv', name: 'Circle', kind: 'circle', fixtures: [app.show.fixtures[0].id], params: {} });
+    const t = app.timeline.ensure(); t.duration = 60;
+    t.items.push({ id: 'b', at: 0, lane: 'fx', len: 30, do: { do: 'effect', effect: 'mv', on: true } });
+    app.timeline.seek(5);
+    expect(app.engine.liveEffects()).toEqual(['mv']);
+    app.selectAll(); app.set({ color: { r: 0, g: 1, b: 0 } });
+    expect(app.updateCue(c.id)).toBe(true);
+    expect(app.show.cueLists[0].cues[0].effects ?? []).toEqual([]);
+    expect(app.engine.liveEffects()).toEqual(['mv']);
+    app.selectAll(); app.set({ intensity: 0.5 });
+    app.record();
+    expect(app.show.cueLists[0].cues.at(-1)!.effects ?? []).toEqual([]);
   });
 });

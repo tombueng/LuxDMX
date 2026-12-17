@@ -238,7 +238,9 @@ export type Advance =
 export type CueAction =
   | { do: 'start' | 'stop' | 'release' | 'go'; list: string }
   | { do: 'master'; list: string; level: number }
-  | { do: 'goto'; list: string; cue: string }      // play that cue of the list (house lights up, whatever they were on)
+  // play that cue of the list (house lights up, whatever they were on); `fade`: seconds it fades in
+  // here instead of the cue's own (on the Timeline: a hard change on the drop)
+  | { do: 'goto'; list: string; cue: string; fade?: number }
   | { do: 'blackout'; on: boolean }
   | { do: 'off' };                                 // everything off: every list fades out, effects stop (not a blackout: the next look comes up)
 

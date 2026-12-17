@@ -64,6 +64,22 @@ export class MidiIn {
     else this.at.set(to, m.value);
   }
   private letGo(to: string) { const v = this.held.get(to); this.held.delete(to); if (v !== undefined) this.app.consoleFader(to, v); }
+  // A live page's button or fader learns a control: one control, one job, so whatever else had it
+  // on this page or on the console lets go of it (the console would take it first, and the button
+  // never heard it). Returns what lost it, to say so.
+  bindWidget(pageId: string, w: Widget, m: MidiBinding): string | undefined {
+    const at = { ...m, value: 0 };
+    let lost: string | undefined;
+    for (const o of this.app.show.pages.find((p) => p.id === pageId)?.widgets ?? []) if (o.id !== w.id && sameBinding(o.midi, at)) { delete o.midi; lost = o.label || 'another button here'; }
+    const con = this.app.show.settings.consoleMidi ?? [];
+    if (con.some((b) => sameBinding(b.midi, at))) {
+      const keep = con.filter((b) => !sameBinding(b.midi, at));
+      if (keep.length) this.app.show.settings.consoleMidi = keep; else delete this.app.show.settings.consoleMidi;
+      lost ??= 'a console fader';
+    }
+    w.midi = { kind: m.kind, ch: m.ch, num: m.num };
+    return lost;
+  }
   // a console fader learns a control (one control, one fader: either one's old pairing goes)
   bind(to: string, midi: MidiBinding) {
     this.app.checkpoint();

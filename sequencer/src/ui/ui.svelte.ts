@@ -12,7 +12,7 @@ export interface MenuItem {
   run?: () => unknown;
 }
 
-export type ModalName = 'welcome' | 'shows' | 'addFixtures' | 'gallery' | 'effects' | 'shortcuts' | 'palette' | 'guide' | 'monitor' | 'fogTimer' | 'patchCheck' | 'remote' | 'schedule' | 'rig';
+export type ModalName = 'welcome' | 'myLights' | 'shows' | 'addFixtures' | 'gallery' | 'effects' | 'shortcuts' | 'palette' | 'guide' | 'monitor' | 'fogTimer' | 'patchCheck' | 'remote' | 'schedule' | 'rig';
 import { HINTS, STAGE_3D, ZOOM } from '../store/kept';
 
 class Ui {
@@ -37,6 +37,7 @@ class Ui {
   // a finger has no Shift: with this on, a tap on a light or a group adds it to the selection (or
   // takes it out), as Shift or Ctrl does with a mouse
   addSel = $state(false);
+  renameCue = $state<string | null>(null);    // a cue whose name field should open in the cue list
   adding = (e: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean }) => e.shiftKey || e.ctrlKey || e.metaKey || this.addSel;                      // a part of the programmer to go to ('pg-all': every channel), from Find anything
   panTiltFind = $state<string | null>(null);  // a light whose pan and tilt channels are being found
   fxSel = $state<string[]>([]);              // selected effects (Effects panel)

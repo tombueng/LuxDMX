@@ -131,6 +131,8 @@ export const HINTS = kept('luxdmx.seq.hints', 1, true, { 1: onUnless('0') }, isB
 export const ZOOM = kept('luxdmx.seq.zoom', 1, 1, { 1: clamp(0.7, 1.6, 1) }, isNum);
 export const PANEL_SIZES = kept<Record<string, number>>('luxdmx.seq.panels', 1, {}, {}, isObj);
 export const LIVE_VIEW = kept<{ stage?: boolean; tile?: number }>('luxdmx.seq.liveview', 1, {}, {}, isObj);
+// a MIDI controller's pads light up with what's on (off until asked for: it sends notes back)
+export const PAD_LIGHTS = kept('luxdmx.seq.padLights', 1, false, {}, isBool);
 export const CONSOLE_STAGE = kept<boolean | null>('luxdmx.seq.console.stage', 1, null, { 1: (o) => (o === null ? null : boolFromText(o)) }, (v) => v === null || isBool(v));
 export const WELCOMED = kept<string>('luxdmx.seq.welcomed', 1, '', {}, isStr);
 // what the app opens on (a visit, not a reload): the person's own show, and the demo until there is
@@ -145,6 +147,8 @@ export const OPENED = kept('luxdmx.seq.opened', 1, false, {}, isBool, 'session')
 export const WELCOME_DEMOS_HIDDEN = kept('luxdmx.seq.welcomeDemos', 1, false, { 1: (o) => o === 'hidden' }, isBool);
 export const WELCOME_SONGS = kept<Record<string, string>>('luxdmx.seq.demoSongs', 1, {}, {}, isObj);
 export const QUALITY = kept<0 | 1 | 2>('luxdmx.seq.quality', 1, 2, { 1: (o) => (Number(o) === 0 || Number(o) === 1 ? Number(o) : 2) }, oneOf(0, 1, 2));
+// (These are my lights: the last answers, so closing it or wanting one PAR more isn't starting over)
+export const MY_LIGHTS = kept<Record<string, unknown> | null>('luxdmx.seq.myLights', 1, null, {}, (v) => v === null || isObj(v));
 // sound
 export const VOLUME = kept('luxdmx.seq.volume', 1, 0.8, { 1: clamp(0, 1, 0.8) }, isNum);
 export const SOUND_HERE = kept('luxdmx.seq.sound', 1, true, { 1: onUnless('off') }, isBool);

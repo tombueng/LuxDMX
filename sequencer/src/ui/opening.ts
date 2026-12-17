@@ -33,17 +33,17 @@ export async function playDemo(intro: boolean) {
   if (intro) ui.intro = true;
 }
 
-// A show of one's own, from nothing: an empty stage with the Add dialog open (the intro's button, and
-// Add in the demo nobody changed: the first PARs went in among its 233 lights)
-export async function myOwnShow() {
+// A show of one's own, from nothing: an empty stage and These are my lights (the intro's button), or
+// the Add dialog (Add in the demo nobody changed: the first PARs went in among its 233 lights)
+export async function myOwnShow(how: 'myLights' | 'addFixtures' = 'myLights') {
   ui.intro = false;
   await app.newShow();
   app.view = 'program';
   ui.stage3d = false;                     // (a few lights are easier to see from above)
-  ui.modal = 'addFixtures';
+  ui.modal = how;
 }
 export const inDemo = () => !!app.show.fixtures.length && DEMO_SHOW.get() === app.showId && !app.canUndo;
 export async function addLights() {
-  if (inDemo() && await ui.confirm('This is the demo show', 'Your own lights want a show of their own, with an empty stage. The demo stays under Shows. (No: they go in among the demo\'s lights.)', 'Start my own show', false)) return myOwnShow();
+  if (inDemo() && await ui.confirm('This is the demo show', 'Your own lights want a show of their own, with an empty stage. The demo stays under Shows. (No: they go in among the demo\'s lights.)', 'Start my own show', false)) return myOwnShow('addFixtures');
   ui.modal = 'addFixtures';
 }
