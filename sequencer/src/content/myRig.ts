@@ -4,7 +4,7 @@
 import type { Effect, Fixture, FixtureType, Group, Show } from '../model/types';
 import { caps, kindOf, modeOf } from '../model/library';
 import { numberFixtures } from '../model/numbers';
-import { customRoom, groundAt, stageSize, worldToPlan, type StageSize } from '../stage3d/geometry';
+import { aimRot, customRoom, groundAt, nearestTruss, stageSize, TRUSS_HANG, worldToPlan, type StageSize } from '../stage3d/geometry';
 
 // where they are: on the truss (or stands) at the front or the back, or standing on the floor
 export type Spot = 'front' | 'back' | 'both' | 'floor' | 'floorfront';
@@ -20,21 +20,28 @@ export const SIZES: SizeChoice[] = [
 
 export interface Patched { name: string; universe: number; address: number; last: number; channels: number; have: number }
 // The addresses: one after another from 1, each kind from its own start when one is given. Lights
-// that don't fit go on to the next universe. `clash`: pairs of kinds on the same channels.
+// that don't fit go on to the next universe. `clash`: why they can't go there (two on the
+// same channels, or past the end of a universe from the address given).
 export function patchOf(haves: Have[]): { lights: Patched[]; clash: string } {
+  let clash = '';
   const lights: Patched[] = [], used = new Map<number, number>();      // (universe: its next free address)
   haves.forEach((h, k) => {
     const n = modeOf(h.type, h.mode ?? '')?.channels.length ?? 1;
     let u = 0, at = h.start;
+    // (they don't slip on to another universe by themselves: someone with one DMX line never found them)
+    if (at !== undefined && at + n * h.count - 1 > 512) {
+      const last = 513 - n * h.count;
+      clash ||= last >= 1 ? `${h.count === 1 ? `${h.name} doesn't` : `${h.count} × ${h.name} don't`} fit from address ${at}: the last that works is ${last}` : `${h.count} × ${h.name} need more than one universe: leave their first address empty`;
+      at = undefined;
+    }
+    const own = at !== undefined;
     for (let i = 0; i < h.count; i++) {
       if (at === undefined) { while ((used.get(u) ?? 1) + n - 1 > 512) u++; at = used.get(u) ?? 1; }
-      else if (at + n - 1 > 512) { u++; at = 1; }
       lights.push({ name: h.count > 1 ? `${h.name} ${i + 1}` : h.name, universe: u, address: at, last: at + n - 1, channels: n, have: k });
       used.set(u, Math.max(used.get(u) ?? 1, at + n));
-      at = h.start === undefined ? undefined : at + n;
+      at = own ? at + n : undefined;
     }
   });
-  let clash = '';
   for (let i = 0; i < lights.length && !clash; i++) for (let j = i + 1; j < lights.length; j++) {
     const a = lights[i], b = lights[j];
     if (a.universe === b.universe && a.address <= b.last && b.address <= a.last) { clash = `${a.name} and ${b.name} share channel ${Math.max(a.address, b.address)}`; break; }
@@ -86,7 +93,13 @@ export function myRig(show: Show, haves: Have[], size: Partial<StageSize>, newId
       if (line.startsWith('floor') && (kind === 'mover' || kind === 'par' || kind === 'strobe')) {
         const x = (f.x - 0.5) * room.W;
         f.p3 = { x, y: groundAt(x, at[line], room), z: at[line] };
-        f.rot = kind === 'mover' ? { yaw: 0, pitch: 0, roll: 0 } : { yaw: line === 'floorfront' ? 180 : 0, pitch: 25, roll: 0 };
+        // (from the front edge up at who stands on the stage, from behind it up and out past them)
+        f.rot = kind === 'mover' ? { yaw: 0, pitch: 0, roll: 0 } : line === 'floorfront' ? { yaw: 180, pitch: 55, roll: 0 } : { yaw: 0, pitch: 25, roll: 0 };
+      }
+      // (a bar stands by itself: up there it hangs, shining down on the stage)
+      if (!line.startsWith('floor') && kind === 'bar') {
+        const x = (f.x - 0.5) * room.W, p = { x, y: nearestTruss(at[line], room).y - TRUSS_HANG, z: at[line] };
+        f.p3 = p; f.rot = aimRot(p, { x, y: groundAt(x, room.zc, room), z: room.zc + (line === 'front' ? -0.3 : 0.6) });
       }
     }));
   }

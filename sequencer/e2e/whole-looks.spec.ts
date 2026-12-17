@@ -26,6 +26,7 @@ test('a look with two of four lights: Record says it, the tile says 2 of 4, "Dar
   await page.locator(`.cards [data-id="${(await second()).id}"]`).click({ button: 'right' });
   await page.getByRole('menuitem', { name: 'The 2 lights it leaves as they are: dark' }).click();
   expect((await second()).n).toBe(4);
+  await expect.poll(lit, { timeout: 10000 }).toBe(2);                   // (it's on stage: at once)
   await page.evaluate(() => { const a = (window as any).__luxdmx; a.jump(a.list.id, 0); a.jump(a.list.id, 1); });
   await expect.poll(lit, { timeout: 10000 }).toBe(2);
 });

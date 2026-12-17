@@ -145,6 +145,8 @@ export const OPENED = kept('luxdmx.seq.opened', 1, false, {}, isBool, 'session')
 export const WELCOME_DEMOS_HIDDEN = kept('luxdmx.seq.welcomeDemos', 1, false, { 1: (o) => o === 'hidden' }, isBool);
 export const WELCOME_SONGS = kept<Record<string, string>>('luxdmx.seq.demoSongs', 1, {}, {}, isObj);
 export const QUALITY = kept<0 | 1 | 2>('luxdmx.seq.quality', 1, 2, { 1: (o) => (Number(o) === 0 || Number(o) === 1 ? Number(o) : 2) }, oneOf(0, 1, 2));
+// (These are my lights: the last answers, so closing it or wanting one PAR more isn't starting over)
+export const MY_LIGHTS = kept<Record<string, unknown> | null>('luxdmx.seq.myLights', 1, null, {}, (v) => v === null || isObj(v));
 // sound
 export const VOLUME = kept('luxdmx.seq.volume', 1, 0.8, { 1: clamp(0, 1, 0.8) }, isNum);
 export const SOUND_HERE = kept('luxdmx.seq.sound', 1, true, { 1: onUnless('off') }, isBool);

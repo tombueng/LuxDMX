@@ -15,7 +15,8 @@ export function othersDark(list: CueList, cueIds: string[]): number {
   let n = 0;
   app.checkpoint();
   for (const c of list.cues) if (cueIds.includes(c.id)) for (const id of p.get(c.id)?.left ?? []) { c.values[id] = { intensity: 0 }; n++; }
-  if (n) app.markDirty(0);
+  // (on stage now: they go dark with it, not the next time)
+  if (n) { app.engine.refresh(list.id); app.markDirty(0); }
   return n;
 }
 

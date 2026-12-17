@@ -12,13 +12,16 @@
   import { patchOf, SIZES, SPOT_LABEL, across, type Have, type Spot } from '../content/myRig';
   import { startMyRig } from './myRigStart';
   import { setThemUp } from './actions';
+  import { MY_LIGHTS } from '../store/kept';
+  import { DECK, stageSize } from '../stage3d/geometry';
+  import { untrack } from 'svelte';
 
   let { onclose }: { onclose: () => void } = $props();
 
   const gen = (id: string) => GENERIC.find((g) => g.id === id)!;
   interface Row { key: string; icon: string; what: string; hint: string; name: string; kinds: FixtureKind[]; types: string[]; spots: Spot[]; max: number;
-    count: number; typeId: string; own?: FixtureType; mode: string; spot: Spot; start: number | null; more: boolean }
-  const row = (r: Pick<Row, 'key' | 'icon' | 'what' | 'hint' | 'name' | 'kinds' | 'types' | 'spots' | 'max' | 'count'>): Row => ({ ...r, typeId: r.types[0], mode: '', spot: r.spots[0], start: null, more: false });
+    count: number; typeId: string; own?: FixtureType; mode: string; spot: Spot; start: number | null }
+  const row = (r: Pick<Row, 'key' | 'icon' | 'what' | 'hint' | 'name' | 'kinds' | 'types' | 'spots' | 'max' | 'count'>): Row => ({ ...r, typeId: r.types[0], mode: '', spot: r.spots[0], start: null });
   let rows = $state<Row[]>([
     row({ key: 'par', icon: 'fixture', what: 'LED PARs', hint: 'Round colour lights, the usual start', name: 'PAR', kinds: ['par'], count: 4, max: 24, spots: ['front', 'back', 'both', 'floor', 'floorfront'],
       types: ['gen-drgbsms', 'gen-rgb', 'gen-drgb', 'gen-rgbw', 'gen-drgbw', 'gen-drgbws', 'gen-drgbwsms', 'gen-drgbwauvs'] }),
@@ -33,6 +36,28 @@
   let size = $state({ ...SIZES[1].size });
   function pickSize(id: string) { const s = SIZES.find((x) => x.id === id)!; sizeId = id; size = { ...s.size }; }
   let name = $state('My show');
+  // the last answers back (this browser), kept as they're given
+  type Kept = { rows: Partial<Row>[]; sizeId: string; size: typeof size; name: string };
+  const last = MY_LIGHTS.get() as Kept | null;
+  if (last && Array.isArray(last.rows)) {
+    for (const r of rows) { const l = last.rows.find((x) => x.key === r.key); if (l) Object.assign(r, { count: Math.max(0, Math.min(r.max, Number(l.count) || 0)), typeId: r.types.includes(l.typeId!) ? l.typeId : r.typeId, own: l.own?.modes?.length ? l.own : undefined, mode: l.own ? l.mode ?? '' : '', spot: r.spots.includes(l.spot!) ? l.spot : r.spot, start: l.start ?? null }); }
+    size = stageSize(last.size); sizeId = last.sizeId ?? ''; name = last.name || 'My show';
+  }
+  $effect(() => {
+    const v = { rows: rows.map((r) => ({ key: r.key, count: r.count, typeId: r.typeId, own: r.own, mode: r.mode, spot: r.spot, start: r.start })), sizeId, size, name };
+    const plain = JSON.parse(JSON.stringify(v));
+    untrack(() => MY_LIGHTS.set(plain));
+  });
+  // a size typed: kept to what a stage can be, said in the field; none of the three any more
+  function typed(k: 'w' | 'd' | 'trussY', e: Event) {
+    const i = e.target as HTMLInputElement, v = i.valueAsNumber;
+    if (Number.isFinite(v)) size = stageSize({ ...size, [k]: v });
+    i.value = String(size[k]);
+    fits();
+  }
+  const fits = () => { sizeId = SIZES.find((s) => (['w', 'd', 'trussY', 'riser'] as const).every((k) => s.size[k] === size[k]))?.id ?? ''; };
+  // how high they hang over who stands on it
+  const over = $derived(Math.round((size.trussY - (size.riser ? DECK : 0)) * 10) / 10);
 
   const typeOf = (r: Row) => r.own ?? gen(r.typeId);
   const chans = (r: Row) => modeOf(typeOf(r), r.mode)?.channels.length ?? 0;
@@ -40,15 +65,21 @@
   const rowsIn = $derived(rows.filter((r) => r.count > 0));
   const patch = $derived(patchOf(haves));
   const total = $derived(patch.lights.length);
+  const channels = $derived(patch.lights.reduce((n, l) => n + l.channels, 0));
   const lamps = $derived(rows.some((r) => r.count > 0 && r.key !== 'fog' && r.key !== 'strobe'));
   function step(r: Row, d: number) { r.count = Math.max(0, Math.min(r.max, (r.count || 0) + d)); }
 
   // the exact model, from the fixture libraries (a head's channels are its maker's own)
   let finding = $state<string | null>(null), query = $state(''), found = $state<Entry[]>([]), findErr = $state(''), busy = $state(false);
   let all: Entry[] | null = null;
+  // (only what can be one: a PAR isn't offered for a head. QLC+'s say nothing about their kind)
+  const ONLY: Record<string, string[]> = { head: ['Moving Head', 'Scanner'], strobe: ['Strobe'], fog: ['Smoke', 'Hazer'] };
+  const could = (key: string, e: Entry) => !e.categories?.length || (ONLY[key] ? e.categories.some((c) => ONLY[key].includes(c)) : !e.categories.some((c) => ['Moving Head', 'Smoke', 'Hazer'].includes(c)));
+  const says = (e: Entry) => { const n = [...new Set(e.modes?.map((m) => m[1]) ?? [])].sort((a, b) => a - b); return n.length ? `${n.join(', ')} channels` : ''; };
+  const focus = (el: HTMLElement) => { el.focus(); };
   async function find() {
     findErr = '';
-    try { all ??= await loadCatalog(); found = query.trim().length > 1 ? search(all, query, 8) : []; if (query.trim().length > 1 && !found.length) findErr = 'None by that name. Take the one with the same number of channels.'; }
+    try { all ??= await loadCatalog(); found = query.trim().length > 1 ? search(all.filter((e) => could(finding!, e)), query, 8) : []; if (query.trim().length > 1 && !found.length) findErr = 'None by that name. Take the one with the same number of channels.'; }
     catch { findErr = 'The fixture library didn\'t load. Take the one with the same number of channels.'; }
   }
   async function take(r: Row, e: Entry) {
@@ -69,6 +100,7 @@
     for (const r of rowsIn) if (r.spot === 'both') { const n = Math.ceil(r.count / 2); line.front.push({ r, n }); if (r.count > n) line.back.push({ r, n: r.count - n }); } else line[r.spot].push({ r, n: r.count });
     return (Object.keys(at) as (keyof typeof at)[]).flatMap((l) => { const xs = across(line[l].map((x) => x.n)); return line[l].flatMap((x, k) => xs[k].map((v, i) => ({ id: `${l}${x.r.key}${i}`, x: v, y: at[l], key: x.r.key }))); });
   });
+  const H = $derived(Math.max(24, Math.min(70, (92 * size.d) / size.w)));
   const COLOR: Record<string, string> = { par: 'var(--orange)', head: 'var(--cyan)', bar: 'var(--violet)', strobe: '#fff', fog: 'var(--muted)' };
 
   let made = $state<{ looks: number; lights: typeof patch.lights; heads: string[]; lamps: string[] } | null>(null), working = $state(false), err = $state('');
@@ -91,10 +123,10 @@
   }
 </script>
 
-<Modal title={made ? 'Your show is ready' : 'These are my lights'} {onclose} wide>
+<Modal title={made ? 'Your show is ready' : 'These are my lights'} {onclose} wide top>
   {#if made}
     <div class="done">
-      <p class="big">{made.lights.length} light{made.lights.length === 1 ? '' : 's'} in their places{made.looks ? `, ${made.looks} looks to play` : ''}. Change anything you like, nothing here is fixed.</p>
+      <p class="big">{made.lights.length} light{made.lights.length === 1 ? '' : 's'} in their places{made.looks ? `, ${made.looks} looks to play` : ''}. Change anything you like, nothing here is fixed. More of them, or fewer? These are my lights remembers what you said.</p>
       <div class="row go">
         <button class="primary" onclick={tryLooks} data-autofocus><Icon name="play" />{made.looks ? 'Try the looks' : 'To the Live page'}</button>
         {#if made.heads.length}<button onclick={() => { const h = made!.lamps; program(); setThemUp(h); }}><Icon name="mover" />Set up the heads</button>{/if}
@@ -136,9 +168,10 @@
                   onchange={(e) => { const v = (e.target as HTMLInputElement).valueAsNumber; r.start = v >= 1 && v <= 512 ? Math.round(v) : null; (e.target as HTMLInputElement).value = r.start ? String(r.start) : ''; }} /></label>
               </div>
               {#if finding === r.key}
-                <div class="find">
-                  <input type="search" bind:value={query} oninput={find} placeholder="Maker and model, as on the light" aria-label="Find the model of the {r.what}" />
-                  {#each found as e (e.source + e.key)}<button class="hit" disabled={busy} onclick={() => take(r, e)}><b>{e.name}</b> <span class="faint">{e.manufacturer}</span></button>{/each}
+                <!-- svelte-ignore a11y_no_static_element_interactions -->
+                <div class="find" onkeydown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); finding = null; } }}>
+                  <input type="search" use:focus bind:value={query} oninput={find} placeholder="Maker and model, as on the light" aria-label="Find the model of the {r.what}" />
+                  {#each found as e (e.source + e.key)}<button class="hit" disabled={busy} onclick={() => take(r, e)}><b>{e.name}</b> <span class="faint">{e.manufacturer}{says(e) ? ` · ${says(e)}` : ''}</span></button>{/each}
                   {#if findErr}<p class="faint" role="status">{findErr}</p>{/if}
                 </div>
               {/if}
@@ -153,23 +186,25 @@
           {#each SIZES as s (s.id)}<button role="radio" aria-checked={sizeId === s.id} class:on={sizeId === s.id} onclick={() => pickSize(s.id)}><b>{s.name}</b><span>{s.said}</span></button>{/each}
         </div>
         <div class="m">
-          <label>Wide <input type="number" min="2" max="40" step="0.5" bind:value={size.w} aria-label="Stage width in metres" /> m</label>
-          <label>deep <input type="number" min="1.5" max="25" step="0.5" bind:value={size.d} aria-label="Stage depth in metres" /> m</label>
-          <label>lights hang at <input type="number" min="2.5" max="15" step="0.1" bind:value={size.trussY} aria-label="Height of the lights in metres" /> m</label>
+          <label>Wide <input type="number" min="2" max="40" step="0.5" value={size.w} onchange={(e) => typed('w', e)} aria-label="Stage width in metres" /> m</label>
+          <label>deep <input type="number" min="1.5" max="25" step="0.5" value={size.d} onchange={(e) => typed('d', e)} aria-label="Stage depth in metres" /> m</label>
+          <label>lights hang at <input type="number" min="2.5" max="15" step="0.1" value={size.trussY} onchange={(e) => typed('trussY', e)} aria-label="Height of the lights in metres" /> m over the floor</label>
+          <label><input type="checkbox" checked={size.riser} onchange={(e) => { size.riser = (e.target as HTMLInputElement).checked; fits(); }} /> The stage is raised ({DECK} m)</label>
         </div>
-        <svg viewBox="0 0 100 62" role="img" aria-label="{total} lights on the stage, seen from above">
-          <rect x="4" y="5" width="92" height="46" rx="2" fill="var(--panel2)" stroke="var(--line2)" stroke-width=".5" />
-          <line x1="4" x2="96" y1="12.4" y2="12.4" stroke="var(--line2)" stroke-width="1.2" /><line x1="4" x2="96" y1="44.6" y2="44.6" stroke="var(--line2)" stroke-width="1.2" />
-          {#each dots as d (d.id)}<circle cx={4 + d.x * 92} cy={5 + d.y * 46} r={d.key === 'bar' ? 1.5 : 2} fill={COLOR[d.key]} />{/each}
-          <text x="50" y="59" text-anchor="middle" font-size="4" fill="var(--muted)">the audience</text>
+ {#if over < 2}<p class="warn">That's only {over} m over the stage: people would bump into them.</p>{/if}
+        <svg viewBox="0 0 100 {H + 16}" role="img" aria-label="{total} lights on the stage, seen from above">
+          <rect x="4" y="5" width="92" height={H} rx="2" fill="var(--panel2)" stroke="var(--line2)" stroke-width=".5" />
+          <line x1="4" x2="96" y1={5 + H * 0.16} y2={5 + H * 0.16} stroke="var(--line2)" stroke-width="1.2" /><line x1="4" x2="96" y1={5 + H * 0.86} y2={5 + H * 0.86} stroke="var(--line2)" stroke-width="1.2" />
+          {#each dots as d (d.id)}<circle cx={4 + d.x * 92} cy={5 + d.y * H} r={d.key === 'bar' ? 1.5 : 2} fill={COLOR[d.key]} />{/each}
+          <text x="50" y={H + 13} text-anchor="middle" font-size="4" fill="var(--muted)">the audience</text>
         </svg>
         <label class="nm">Name <input type="text" maxlength="60" bind:value={name} aria-label="Name of the show" /></label>
       </section>
     </div>
-    {#if patch.clash}<p class="warn" role="alert">{patch.clash}. Give one of the two another address.</p>{/if}
+    {#if patch.clash}<p class="warn" role="alert">{patch.clash}{patch.clash.includes('share') ? '. Give one of the two another address.' : '.'}</p>{/if}
     {#if err}<p class="warn" role="alert">{err}</p>{/if}
     <div class="row foot">
-      <span class="faint">{total ? `${total} light${total === 1 ? '' : 's'}, ${patch.lights.reduce((n, l) => n + l.channels, 0)} channels${manyUnis ? ' on two universes or more' : ''}` : 'Say how many you have'}</span>
+      <span class="faint">{total && !lamps ? 'One PAR, head or bar at least: the looks are made of them' : total ? `${total} light${total === 1 ? '' : 's'}, ${channels} channel${channels === 1 ? '' : 's'}${manyUnis ? ' on two universes or more' : ''}` : 'Say how many you have'}</span>
       <button class="ghost" onclick={() => (ui.modal = 'addFixtures')}>One by one from the library instead</button>
       <button class="primary" disabled={!total || !lamps || working || !!patch.clash} onclick={make}>{working ? 'Making it…' : 'Make my show'}</button>
     </div>
@@ -191,7 +226,7 @@
   .own { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
   .find { flex-direction: column; align-items: stretch; gap: .25rem; } .hit { text-align: left; }
   .stage { display: flex; flex-direction: column; gap: .6rem; }
-  .seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: .3rem; } .seg button { display: flex; flex-direction: column; align-items: flex-start; gap: .1rem; padding: .45rem .55rem; text-align: left; }
+  .seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: .3rem; } .seg button { white-space: normal; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: .1rem; padding: .45rem .55rem; text-align: left; }
   .seg span { font-size: .74rem; color: var(--muted); line-height: 1.25; } .seg .on { border-color: var(--orange); box-shadow: inset 0 0 0 1px var(--orange); }
   .m { display: flex; flex-wrap: wrap; gap: .35rem .8rem; font-size: .86rem; } .m input { width: 4.3rem; }
   svg { width: 100%; display: block; } .nm { display: flex; gap: .5rem; align-items: center; font-size: .9rem; } .nm input { flex: 1; min-width: 0; }
@@ -200,5 +235,6 @@
   .link { padding: 0 .2rem; text-decoration: underline; border: 0; background: none; min-height: 0; }
   .done { display: flex; flex-direction: column; gap: .6rem; align-items: flex-start; } .big { font-size: 1.05rem; } .go { gap: .5rem; flex-wrap: wrap; }
   .scroll { max-height: 40vh; overflow: auto; width: 100%; } table { border-collapse: collapse; font-variant-numeric: tabular-nums; } th, td { text-align: left; padding: .25rem 1.4rem .25rem 0; border-bottom: 1px solid var(--line); } th { font-weight: 500; color: var(--muted); font-size: .82rem; }
-  @media (max-width: 760px) { .two { grid-template-columns: 1fr; } .det select { max-width: 60vw; } }
+  .seg .on span { color: var(--text); } .det button, .go button { white-space: normal; }
+  @media (max-width: 760px) { .two { grid-template-columns: minmax(0, 1fr); } .det select { max-width: 60vw; } }
 </style>

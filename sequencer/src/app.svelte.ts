@@ -25,7 +25,7 @@ import { toQxw } from './export/qxw';
 import { cueSheetCsv, cueSheetHtml } from './export/cuesheet';
 import { patchSheetHtml } from './export/patchsheet';
 import { pictureColors } from './content/pictureColors';
-import { starterLooks } from './content/looks';
+import { aimsOf, starterLooks } from './content/looks';
 import { findQlc } from './library/catalog';
 import { onMidi, onMidiInputs } from './input/midi';
 import { MidiIn } from './app/midi.svelte';
@@ -2377,7 +2377,8 @@ class App {
   makeStarterLooks(): number {
     // (not strobes, not the machines: a strobe at 85 % in "Warm wash" could flash at the room;
     // they're for their own buttons)
-    const caps = (id: string) => { const c = this.caps(id), k = this.kinds[id]; return { color: c.color, position: c.position, cct: c.cct, light: !c.fog && k !== 'strobe' && k !== 'sfx' && !this.isMachineFx(id) && (c.intensity || c.color || c.white || c.cct) }; };
+    const aims = aimsOf(this.show);
+    const caps = (id: string) => { const c = this.caps(id), k = this.kinds[id]; return { color: c.color, position: c.position, cct: c.cct, aim: aims(id), light: !c.fog && k !== 'strobe' && k !== 'sfx' && !this.isMachineFx(id) && (c.intensity || c.color || c.white || c.cct) }; };
     if (!this.show.fixtures.some((f) => caps(f.id).light)) return 0;
     this.checkpoint();
     const { list, effects } = starterLooks($state.snapshot(this.show) as Show, caps, newId);

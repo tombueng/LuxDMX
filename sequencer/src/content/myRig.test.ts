@@ -18,6 +18,8 @@ describe('these are my lights', () => {
     expect(bars[7]).toMatchObject({ universe: 1, address: 1 });
     expect(patchOf([have('gen-rgb', 2, 'PAR', 'front', 1), have('gen-rgb', 2, 'Back', 'back', 5)]).clash).toBe('PAR 2 and Back 1 share channel 5');
     expect(patchOf([have('gen-rgb', 2, 'PAR', 'front')]).clash).toBe('');
+    expect(patchOf([have('gen-drgbsms', 4, 'PAR', 'front', 510)]).clash).toBe("4 × PAR don't fit from address 510: the last that works is 485");
+    expect(patchOf([have('gen-drgbsms', 4, 'PAR', 'front', 485)]).clash).toBe('');
   });
   it('lights on one truss never share a place, and each kind is symmetric', () => {
     for (const kinds of [[4, 2], [2, 2], [4, 4], [6, 2, 2]]) {
@@ -41,6 +43,9 @@ describe('these are my lights', () => {
       expect(head.p3!.y).toBe(size.riser ? 1.2 : 0);
       expect(Math.abs(head.p3!.x)).toBeLessThanOrEqual(size.w / 2);
       expect(s.settings.stage3d?.room).toBe('custom');
+      const up = emptyShow();
+      myRig(up, [have('gen-bar16', 2, 'Bar', 'front')], size, id);
+      for (const f of up.fixtures) { expect(f.p3!.y).toBeCloseTo(size.trussY - 0.35, 5); expect(f.rot!.pitch).toBeGreaterThan(90); }   // (hung, shining down)
     }
   });
 });

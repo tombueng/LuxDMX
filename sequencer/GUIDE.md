@@ -26,10 +26,11 @@ replaced by the next visit's rather than piling up (one you changed stays in you
 Ctrl+K). Say how many LED PARs, moving heads, LED bars, strobes and fog machines you have, how many
 channels each has (or **Find my model** in the libraries), where they are, and how big the stage is.
 **Make my show** puts them in their places, gives them addresses one after another (or from the
-**From address** you type; lights that would share a channel are said), and makes a group and two
+**From address** you type; lights that would share a channel or not fit are said), and makes a group and two
 effects per kind and eight looks. Strobes stay out of the looks, they get a button of their own on
 Live. At the end it lists the address to set on each light, and goes on to **Try the looks** on
-Live or **Set up the heads**. What was open stays under Shows, and everything can be changed later.
+Live or **Set up the heads**. What was open stays under Shows, and everything can be changed
+later. It remembers your answers: for one PAR more, open it again and make the show anew.
 
 1. **Connect your LuxDMX.** Top right, `+`, type the box's address (what you'd type to open its
    web page), **Add LuxDMX** (it connects at once: **Connect** on its pill does it again later) and **Allow** in the popup. The popup has to stay open: it's the
@@ -117,7 +118,7 @@ Live or **Set up the heads**. What was open stays under Shows, and everything ca
    with a rainbow), made from what your lights can do; one Undo takes them away again.
    A look in a list of moods sets the lights it has and leaves the rest as they are, so it can look
    different after different ones. Record says when that's the case (**Dark in it** switches the
-   others off in this look), its button on Live says "4 of 12 lights", and a right-click on the cue
+   others off in this look, at once when it's on stage), its button on Live says "4 of 12 lights", and a right-click on the cue
    has **The 8 lights it leaves as they are: dark** for later.
 5. **Effects**: select lights, Effects, Add, pick one. It runs right away; Record puts it into the
    cue. Select some lights and the effects running on them light up green in the list ("on 2

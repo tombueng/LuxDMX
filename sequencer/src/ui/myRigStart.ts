@@ -3,6 +3,8 @@
 import { app, newId } from '../app.svelte';
 import { emptyShow } from '../model/format';
 import { addStandardPresets } from '../content/presets';
+import { aimsOf, starterLooks } from '../content/looks';
+import { caps as capsOf, kindOf, modeOf, typeMap } from '../model/library';
 import { myRig, type Have } from '../content/myRig';
 import type { StageSize } from '../stage3d/geometry';
 
@@ -12,7 +14,13 @@ export async function startMyRig(haves: Have[], size: Partial<StageSize>, name: 
   s.settings.stageMoves = true;
   myRig(s, haves, size, newId);
   addStandardPresets(s);
+  const types = typeMap(s), byId = new Map(s.fixtures.map((f) => [f.id, f])), aim = aimsOf(s);
+  const { list, effects } = starterLooks(s, (id) => {
+    const f = byId.get(id)!, m = modeOf(types.get(f.typeId), f.mode), c = capsOf(m), k = kindOf(m);
+    return { color: c.color, position: c.position, cct: c.cct, aim: aim(id), light: k !== 'fog' && k !== 'strobe' && k !== 'sfx' && (c.intensity || c.color || c.white || c.cct) };
+  }, newId, 'Looks');
+  s.cueLists.push(list); s.effects.push(...effects);
   await app.startShow(s);
   for (const t of s.fixtureTypes) app.remember(t);
-  return app.makeStarterLooks();
+  return list.cues.length;
 }

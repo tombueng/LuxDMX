@@ -58,12 +58,27 @@ test('a head by its maker and model: its own channels; then Set up the heads', a
   await expect(page.getByRole('dialog', { name: /Set up/ })).toBeVisible();
 });
 
-test('on a phone all of it fits across', async ({ page }) => {
+test('it fits across on a phone and a laptop, "+" stays put, odd numbers are said, the answers are remembered', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 780 });
   await page.goto('/');
   await page.evaluate(async () => { const { ui } = await import('/src/ui/ui.svelte.ts' as string); ui.modal = 'myLights'; });
   const d = page.getByRole('dialog', { name: 'These are my lights' });
   await d.getByRole('button', { name: 'One more: Moving heads' }).click();
-  const wide = await d.evaluate((el) => [...el.querySelectorAll('*')].filter((x) => x.getBoundingClientRect().right > innerWidth + 1).length);
-  expect(wide).toBe(0);
+  // (nothing scrolls sideways: a "+" off the screen was found by a click that scrolled to it)
+  const wide = () => d.evaluate((el) => [...el.querySelectorAll('*'), el].filter((x) => x.scrollWidth > x.clientWidth + 1 && getComputedStyle(x).overflowX !== 'visible' && x.tagName !== 'INPUT').length);
+  expect(await wide()).toBe(0);
+  await page.setViewportSize({ width: 1366, height: 768 });
+  expect(await wide()).toBe(0);
+  // "+" stays under the mouse while its details open; closed and opened again the answers are there
+  const plus = (await d.getByRole('button', { name: 'One more: LED bars' }).boundingBox())!;
+  for (let i = 0; i < 2; i++) { await page.mouse.click(plus.x + 10, plus.y + 10); await page.waitForTimeout(150); }
+  await expect(d.getByLabel('How many LED bars')).toHaveValue('2');
+  await d.getByLabel('First address of the LED PARs').fill('510'); await d.getByLabel('First address of the LED PARs').blur();
+  await expect(d.getByRole('alert')).toContainText('the last that works is 485');
+  await d.getByLabel('First address of the LED PARs').fill(''); await d.getByLabel('First address of the LED PARs').blur();
+  await d.getByLabel('Stage width in metres').fill('500'); await d.getByLabel('Stage width in metres').blur();
+  await expect(d.getByLabel('Stage width in metres')).toHaveValue('40');
+  await page.keyboard.press('Escape'); await expect(d).toBeHidden();
+  await page.evaluate(async () => { const { ui } = await import('/src/ui/ui.svelte.ts' as string); ui.modal = 'myLights'; });
+  await expect(d.getByLabel('How many LED bars')).toHaveValue('2'); await expect(d.getByLabel('Stage width in metres')).toHaveValue('40');
 });
