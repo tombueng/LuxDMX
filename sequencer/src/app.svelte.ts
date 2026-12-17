@@ -1252,6 +1252,7 @@ class App {
     // (the show's text is the step's, unless the lock changed it or a field came back in another
     // place: making it again from the live show is most of the undo's time on a big rig)
     this.lastSnap = lockedNow || lockedBack || note.moved ? JSON.stringify(this.show) : prev;
+    this.thread.showJsonIs(this.lastSnap, true);          // (that's the show: not made into text again)
     this.rev++;
     this.canUndo = this.undoStack.length > 0; this.canRedo = this.redoStack.length > 0;
     // a selection can't point at things that are gone now
@@ -2076,6 +2077,9 @@ class App {
   record(into?: string, opt: { num?: number; fade?: number; name?: string } = {}): boolean {
     this.checkpoint();
     const before = this.lastSnap;
+    // (the show is that very text right now: the thread has it, no need to make it again for the
+    // next command. On a big rig it's a tenth of a second each time, and Record made it four times)
+    this.thread.showJsonIs(before, true);
     const ids = Object.keys(this.programmer);
     if (!ids.length && !this.engine.liveEffects().length) return false;
     const list = (into ? this.show.cueLists.find((l) => l.id === into) : undefined) ?? this.list ?? this.newList('Main');
@@ -2107,18 +2111,19 @@ class App {
           if (lifts && (this.engine.lastHeld.get(fid) ?? 0) < 0.5) values[fid].intensity = Math.round((this.stage[fid]?.intensity ?? 0) * 1000) / 1000;
         }
     }
-    // In a list that's playing, the new cue goes right after the one on stage (a cue between 20 and
-    // 21 at the tech, a fix mid-show): GO carries on with what was next. Otherwise at the end.
-    // (only in a play: in a list of moods a new look goes at the end, the keys of the others stay)
     const st = this.engine.status(list.id);
-    let at = isPlay(list) && st.running && st.index >= 0 && st.index < list.cues.length - 1 ? st.index + 1 : list.cues.length;
-    if (opt.num !== undefined) { freezeNumbers(list); const k = list.cues.findIndex((_, i) => cueNum(list, i) > opt.num!); at = k < 0 ? list.cues.length : k; }
     // (by what was set by hand: the effects' own lights are said by the effects' names)
     const named = this.suggestName(Object.fromEntries(ids.map((id) => [id, values[id]])), this.engine.liveEffects());   // (before the cue takes the effects over)
     const was = st.running && !st.releasing ? st.cue : '', prog = $state.snapshot(this.programmer) as Record<string, Values>;
-    const cue: Cue = { id: newId('c'), name: '', values, fade: opt.fade ?? 2, advance: { mode: 'manual' } };
-    // Effects running by hand go into the cue too, and the cue takes them over.
+    // Effects running by hand go into the cue too, and the cue takes them over. (Before the
+    // show changes: a command takes the changed show to the output thread with it.)
     const fx = this.engine.takeLiveEffects();
+    // In a list that's playing, the new cue goes right after the one on stage (a cue between 20 and
+    // 21 at the tech, a fix mid-show): GO carries on with what was next. Otherwise at the end.
+    // (only in a play: in a list of moods a new look goes at the end, the keys of the others stay)
+    let at = isPlay(list) && st.running && st.index >= 0 && st.index < list.cues.length - 1 ? st.index + 1 : list.cues.length;
+    if (opt.num !== undefined) { freezeNumbers(list); const k = list.cues.findIndex((_, i) => cueNum(list, i) > opt.num!); at = k < 0 ? list.cues.length : k; }
+    const cue: Cue = { id: newId('c'), name: '', values, fade: opt.fade ?? 2, advance: { mode: 'manual' } };
     if (fx.length) cue.effects = fx;
     this.liveFx = [];
     if (opt.num !== undefined) cue.num = opt.num; else numbersFor(list, at, [cue]);   // 20.5 when it goes between 20 and 21
@@ -2146,11 +2151,14 @@ class App {
     // stage, but the cue list owns it now.
     this.engine.programmer = {};
     this.programmer = {};
+    // (saved now, its picture right away: the jump needs the show on the output thread anyway, and
+    // so its text is made once)
+    this.thread.showChanged();
+    this.checkpoint(true);
     // a list that was playing shows the new cue as it plays (its look is what's on stage); one that
     // wasn't takes just this cue's own values: nothing changes on stage either way
     this.engine.jumpTo(list.id, at, 0, true, !st.running);
     this.cueSel = [cue.id];                    // its settings are the ones on the right now
-    this.markDirty(30);                        // its picture right away
     return true;
   }
   // A name from what's in a cue: the presets it uses most, the effects it runs, the machines it

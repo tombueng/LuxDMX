@@ -3,7 +3,7 @@
 // keeps its identity (the screen redraws only what changed: on the festival undo froze the page
 // most of a second), the show ends exactly as the step was, and the next change after an undo is
 // one step, not a phantom one (the show's text after the undo is what the next save compares with).
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { freshApp } from './app.harness';
 
 describe('undo on a big rig', () => {
@@ -52,5 +52,28 @@ describe('what books a save', () => {
     top.querySelector('#nm')!.dispatchEvent(new Event('input', { bubbles: true }));
     expect(pending()).toBe(true);
     top.remove();
+  });
+});
+
+// On a rig of 200 lights the show as text takes a tenth of a second, so it's made as seldom as can be
+describe('Record and Undo make the show into text once or twice, not four times', () => {
+  it('counted', async () => {
+    const { app } = await freshApp();
+    const { buildDemo } = await import('./content/demo');
+    app.replaceShow(buildDemo());
+    app.checkpoint();
+    app.programmer = { [app.show.fixtures[0]?.id ?? 'x']: { intensity: 1 } };
+    app.checkpoint();
+    const real = JSON.stringify;
+    let n = 0;
+    const spy = vi.spyOn(JSON, 'stringify').mockImplementation(((v: unknown, ...r: []) => { if (v === app.show) n++; return real(v, ...r); }) as typeof JSON.stringify);
+    expect(app.record()).toBe(true);
+    const rec = n; n = 0;
+    app.undo();
+    const un = n;
+    spy.mockRestore();
+    expect(rec).toBeLessThanOrEqual(2);
+    expect(un).toBeLessThanOrEqual(1);
+    expect(JSON.stringify(app.show)).toBe(app.lastSnap);
   });
 });
