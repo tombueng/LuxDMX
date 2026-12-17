@@ -243,3 +243,11 @@ describe('where a light let go of in 3D comes to rest', () => {
     expect(r.p.y + reach.above).toBeCloseTo(t.y - 0.08, 6);
   });
 });
+
+it('the little picture has the beam and the brightness the light was matched to', async () => {
+  const { rigFixtureOf } = await import('./fixtureSetup'), { GENERIC } = await import('./library'), { ROOMS } = await import('../stage3d/geometry');
+  const t = GENERIC.find((x) => x.id === 'gen-wash')!, f: any = { id: 'f', name: 'F', typeId: t.id, mode: '', universe: 0, address: 1, x: 0.5, y: 0.5 };
+  expect(rigFixtureOf(f, t.modes[0], 'mover', t, ROOMS.hall).beam).toEqual(t.physical!.beamDeg);
+  const r = rigFixtureOf({ ...f, beamDeg: [41, 7], bright: { full: 2 } }, t.modes[0], 'mover', t, ROOMS.hall);
+  expect([r.beam, r.bright]).toEqual([[41, 7], { full: 2 }]);
+});

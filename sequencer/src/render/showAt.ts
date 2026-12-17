@@ -4,7 +4,7 @@
 // (the lists playing, the effects on, the masters), then the timeline's state at the start point,
 // as Play does: from the top, lists the song has no cue for yet keep what they have.
 import { Engine } from '../engine/engine';
-import { due, stateAt, type BurstAttr, type Timeline, type TimelineAction, type TimelineItem } from '../model/timeline';
+import { burstSecs, burstsAt, due, type BurstAttr, type Timeline, type TimelineAction } from '../model/timeline';
 import type { Resolved, Show, Values } from '../model/types';
 
 export interface ShowAtHost {
@@ -36,7 +36,12 @@ export class ShowAt {
     e.sound = 1;                                                    // (sound effects at full, as when nothing's listening)
     for (const l of start.lists) if (host.show.cueLists.some((x) => x.id === l.id)) e.jumpQuiet(l.id, l.index, 0, false);
     for (const id of start.fx) if (host.show.effects.some((x) => x.id === id)) e.startEffect(id);
-    if (tl) this.putState(stateAt(tl.items, from), tl.items, top);
+    if (tl) {
+      const bpm = tl.bpm ?? host.show.settings.bpm;
+      e.bpm = bpm;
+      e.locate(from, { items: tl.items, soft: top, beat: (from - (tl.offset ?? 0)) * bpm / 60 });
+      for (const b of burstsAt(tl.items, from)) this.hold(b.attr, b.left);
+    }
     // (a moment placed right at the start happens too)
     this.last = from - 1e-3;
   }
@@ -63,28 +68,12 @@ export class ShowAt {
   }
   // what a timeline item does (the app's doTimeline, on this engine)
   private act(a: TimelineAction) {
-    if (a.do === 'effect') { if (a.on) this.engine.startEffect(a.effect); else this.engine.stopEffect(a.effect); return; }
-    if (a.do === 'burst') {
-      const values = this.host.burstValues(a.attr);
-      if (!Object.keys(values).length) return;
-      const secs = Number.isFinite(a.seconds) ? Math.max(0.2, Math.min(30, a.seconds)) : 1;
-      this.holds.set(`tl:${a.attr}`, { until: this.t + secs, values });
-      return;
-    }
+    if (a.do === 'effect') { if (a.on) this.engine.startEffect(a.effect, 0); else this.engine.stopEffect(a.effect, 0.1); return; }
+    if (a.do === 'burst') { this.hold(a.attr, burstSecs(a.seconds)); return; }
     this.engine.act(a);
   }
-  // the timeline's state at a point (the app's putTimelineState, on this engine)
-  private putState(st: ReturnType<typeof stateAt>, items: TimelineItem[], soft: boolean) {
-    const show = this.host.show, e = this.engine;
-    const lists = new Set(items.filter((i) => i.lane.startsWith('list:')).map((i) => i.lane.slice(5)));
-    for (const id of lists) {
-      const a = st.cues.get(id)?.do, l = show.cueLists.find((x) => x.id === id);
-      const i = a?.do === 'goto' ? l?.cues.findIndex((c) => c.id === a.cue) ?? -1 : -1;
-      if (i >= 0) e.jumpQuiet(id, i, 0, false); else if (e.isOn(id) && !soft) e.release(id);
-    }
-    for (const id of new Set(items.flatMap((i) => (i.do.do === 'effect' ? [i.do.effect] : [])))) {
-      if (st.fx.includes(id)) e.startEffect(id); else e.stopEffect(id, 0);
-    }
-    if (items.some((i) => i.do.do === 'blackout') && (!soft || !st.blackout)) e.blackout = st.blackout;
+  private hold(attr: BurstAttr, secs: number) {
+    const values = this.host.burstValues(attr);
+    if (Object.keys(values).length) this.holds.set(`tl:${attr}`, { until: this.t + secs, values });
   }
 }

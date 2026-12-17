@@ -13,6 +13,7 @@
 //   low, high  the intensity range
 //   lightUp    a colour or move effect also turns its lights on (at its level)
 //   level      the effect's own fader
+import { turnMove, type StageMove } from './stageMoves';
 import type { Resolved } from '../model/types';
 import { spreadCells } from './resolve';
 import { shapeH, shapeW, type Places } from '../model/pixelLayout';
@@ -251,7 +252,7 @@ export interface Target { fixture: string; cell?: number; barPan?: boolean }
 // `held`: how firmly something else sets each light's level (0..1, see the engine); `base`: the
 // level the lists and the programmer gave it, before any effect.
 export function applyFx(stage: Record<string, Resolved>, targets: Target[], outs: FxOut[], def: EffectDef, p: EffectParams, f: number, cellsOf: (id: string) => number,
-  held?: Map<string, number>, base?: Map<string, number>) {
+  held?: Map<string, number>, base?: Map<string, number>, turn?: Map<string, StageMove>) {
   if (f <= 0) return;
   // (a plain loop, the mixing a function of its own: closures made per element were most of the time,
   // 1900 elements a frame on the festival demo)
@@ -262,7 +263,13 @@ export function applyFx(stage: Record<string, Resolved>, targets: Target[], outs
     // a light with cells of its own (an effect on its pixels, or cells a cue or the programmer set):
     // a look per cell from here on, and an effect on the whole light reaches every cell
     if (!s.cells && (t.cell !== undefined || s.cellVals || s.cellLvl)) { const n = cellsOf(t.fixture); if (n > 0) s.cells = spreadCells(s, n); }
-    if (t.cell === undefined) {
+    const st = t.cell === undefined && (o.pan !== undefined || o.tilt !== undefined) ? turn?.get(t.fixture) : undefined;
+    if (st) {
+      // by the stage: the same way and as far for every head (stageMoves.ts)
+      const d = turnMove(st, s.pan ?? 0.5, s.tilt ?? 0.5, (o.pan ?? 0) * f, (o.tilt ?? 0) * f);
+      if (d.pan) s.pan = clamp01((s.pan ?? 0.5) + d.pan);
+      if (d.tilt) s.tilt = clamp01((s.tilt ?? 0.5) + d.tilt);
+    } else if (t.cell === undefined) {
       if (o.pan !== undefined) s.pan = clamp01((s.pan ?? 0.5) + o.pan * f);
       if (o.tilt !== undefined) s.tilt = clamp01((s.tilt ?? 0.5) + o.tilt * f);
     } else if ((o.pan !== undefined || o.tilt !== undefined) && s.cells?.[t.cell]) {

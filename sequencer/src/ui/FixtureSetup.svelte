@@ -15,6 +15,8 @@
     aimHead, copySetup, DIR_LABEL, dirOf, frontOf, frontsFor, marksOf, mirrorRot, motors, mountOf, mountRot, MOUNTS, offsetsFor, opticsOf, otherSide,
     placeFor, placeOf, pointOf, pointRot, POINTS, rigFixtureOf, upOf, withFront, type Dir, type Mark, type MountId, type PanTilt, type PlaceRule, type PointId,
   } from '../model/fixtureSetup';
+  import FixtureSetupBeam from './FixtureSetupBeam.svelte';
+  import FixtureSetupGroup from './FixtureSetupGroup.svelte';
   import type { Fixture, Resolved, Values } from '../model/types';
 
   let { id }: { id: string } = $props();
@@ -48,7 +50,9 @@
     for (const g of app.show.groups) if (g.fixtures.includes(f.id) && g.fixtures.length > 1) s.push({ key: `g:${g.id}`, label: `Group ${g.name} (${g.fixtures.length})`, ids: [...g.fixtures] });
     return s;
   });
-  let scope = $state('one');
+  // (opened for several lights, from their menu or the 3D stage: for all of them)
+  let scope = $state(untrack(() => (ui.mountAll && app.selected.length > 1 && app.selected.includes(id) ? 'sel' : 'one')));
+  onDestroy(() => (ui.mountAll = false));
   const ids = $derived((scopes.find((s) => s.key === scope) ?? scopes[0])?.ids.filter((x) => fx(x)) ?? [id]);
   // the others take this light's mount only if they're the same sort of thing (a head's mount isn't a PAR's)
   const peers = $derived(ids.filter((x) => sortOf(app.kinds[x] ?? 'other') === sortOf(kind)));
@@ -143,14 +147,25 @@
       if (!g) continue;
       const type = app.types.get(g.typeId)?.physical?.beamDeg;
       const cur: (number | undefined)[] = [g.beamDeg?.[0] ?? type?.[0], g.beamDeg?.[1] ?? type?.[1]];
-      // (a number: that end; an empty field: that end back to its type's)
+      // (a number: that end; an empty field: that end back to its type's; a zoom that runs the other
+      // way round has its wide end first, and keeps it)
+      const turned = !!g.beamDeg && g.beamDeg[0] > g.beamDeg[1];
+      if (turned) cur.reverse();
       cur[i] = ok ? Math.round(v * 2) / 2 : type?.[i];
       const a = cur[0] ?? cur[1], b = cur[1] ?? cur[0];
-      if (a === undefined || b === undefined || (type && Math.min(a, b) === type[0] && Math.max(a, b) === type[1])) delete g.beamDeg;
-      else g.beamDeg = [Math.min(a, b), Math.max(a, b)];
+      if (a === undefined || b === undefined || (!turned && type && Math.min(a, b) === type[0] && Math.max(a, b) === type[1])) delete g.beamDeg;
+      else g.beamDeg = turned ? [Math.max(a, b), Math.min(a, b)] : [Math.min(a, b), Math.max(a, b)];
     }
     app.markDirty(0);
   }
+  // measured, or matched by eye (FixtureSetupBeam): for the lights in the set that are the same type
+  const alike = $derived(peers.filter((x) => fx(x)?.typeId === f?.typeId));
+  function giveAll(k: 'beamDeg' | 'bright', v: Fixture['beamDeg'] | Fixture['bright']) {
+    app.checkpoint();
+    for (const x of alike) { const g = fx(x); if (g) { if (v) Object.assign(g, { [k]: JSON.parse(JSON.stringify(v)) }); else delete g[k]; } }
+    app.markDirty(0);
+  }
+  const beamOf = (g: Fixture): [number, number] | undefined => g.beamDeg ?? app.types.get(g.typeId)?.physical?.beamDeg;
   function setOffsets(o: { panOffset?: number; tiltOffset?: number }) {
     if (!f) return;
     app.checkpoint();
@@ -164,19 +179,24 @@
   const HOME: PanTilt = { pan: 0.5, tilt: 0.5 };
   let test = $state<Record<string, PanTilt>>({});
   let beam = $state(true);
+  // (for measuring and matching: how bright, where the zoom is, and a second light to compare with)
+  let lvl = $state(1), zoomAt = $state<number | null>(null), other = $state(''), otherLvl = $state(1);
+  const hasZoom = (x: string) => !!app.modeOf(x)?.channels.some((c) => c.attr === 'zoom');
+  const lvlOf = (x: string) => (beam ? (x === other ? otherLvl : lvl) : 0);
   let real = $state(false);
   const now = (x: string) => test[x] ?? HOME;
-  const testable = $derived(ids.filter((x) => { const c = app.caps(x); return !c.fog && !c.sfx; }));
-  const heads = $derived(testable.filter((x) => app.kinds[x] === 'mover'));
+  const shownIds = $derived(other && other !== id && fx(other) ? [...ids.filter((x) => x !== other), other] : ids);
+  const testable = $derived(shownIds.filter((x) => { const c = app.caps(x); return !c.fog && !c.sfx; }));
+  const heads = $derived(testable.filter((x) => app.kinds[x] === 'mover' && ids.includes(x)));
   function move(to: Partial<PanTilt>) { const n = { ...test }; for (const x of heads) n[x] = { ...now(x), ...to }; test = n; beam = true; }
   // the lights as the picture shows them (the motors' pan and tilt: swapped when the light says so)
-  const lights = $derived(ids.map((x) => fx(x)).filter((g): g is Fixture => !!g).map((g) => rigFixtureOf(g, app.modeOf(g.id), app.kinds[g.id] ?? 'other', app.types.get(g.typeId), room)));
+  const lights = $derived(shownIds.map((x) => fx(x)).filter((g): g is Fixture => !!g).map((g) => rigFixtureOf(g, app.modeOf(g.id), app.kinds[g.id] ?? 'other', app.types.get(g.typeId), room)));
   const values = $derived.by(() => {
     const v: Record<string, Resolved> = {};
     for (const x of testable) {
       const g = fx(x);
       if (!g) continue;
-      v[x] = { intensity: beam ? 1 : 0, color: { r: 1, g: 1, b: 1 }, ...(app.kinds[x] === 'mover' ? motors(g, now(x)) : {}) };
+      v[x] = { intensity: lvlOf(x), color: { r: 1, g: 1, b: 1 }, ...(zoomAt !== null && x !== other && hasZoom(x) ? { zoom: zoomAt } : {}), ...(app.kinds[x] === 'mover' ? motors(g, now(x)) : {}) };
     }
     return v;
   });
@@ -195,8 +215,9 @@
     if (!real) { untrack(() => letGo()); return; }
     const want = testable.map((x) => {
       const c = app.caps(x), v: Values = {};
-      if (app.kinds[x] === 'mover') Object.assign(v, now(x));
-      if (c.intensity || c.color || c.white) v.intensity = beam ? 1 : 0;
+      if (app.kinds[x] === 'mover' && x !== other) Object.assign(v, now(x));   // (the one to compare with stays where it points)
+      if (c.intensity || c.color || c.white) v.intensity = lvlOf(x);
+      if (zoomAt !== null && x !== other && hasZoom(x)) v.zoom = zoomAt;
       if (c.color && beam) v.color = { r: 1, g: 1, b: 1 };
       return [x, v] as const;
     });
@@ -209,6 +230,37 @@
     });
   });
   onDestroy(() => letGo());
+
+  // ---- which way it turns: the head swings a little and back, the picture too; what the real one does
+  // instead says what to tick (for every head in the set)
+  let axis = $state<'' | 'pan' | 'tilt' | 'ok'>('');
+  $effect(() => {
+    const a = axis;
+    if (a !== 'pan' && a !== 'tilt') return;
+    let out = true;
+    const go = () => untrack(() => { move({ ...HOME, ...(a === 'tilt' ? { tilt: out ? 0.6 : 0.5 } : { pan: out ? 0.6 : 0.5, tilt: 0.6 }) }); out = !out; });
+    go();
+    const h = setInterval(go, 1800);
+    return () => clearInterval(h);
+  });
+  function checkAxes() { axis = 'pan'; real = true; }
+  function axisSaid(what: 'same' | 'other' | 'swapped') {
+    if (!f || (axis !== 'pan' && axis !== 'tilt')) return;
+    if (what === 'same') { axis = axis === 'pan' ? 'tilt' : 'ok'; if (axis === 'ok') move(HOME); return; }
+    if (what === 'swapped') {
+      // its channel table has the two the wrong way round (a swap in its patch would turn the picture
+      // along with the real one): put right for every light of its type
+      const chs = app.modeOf(id)?.channels;
+      if (!chs) return;
+      const to = { pan: 'tilt', tilt: 'pan', panRotation: 'tiltRotation', tiltRotation: 'panRotation' } as unknown as Record<string, 'pan'>;
+      app.toastUndo(app.changeChannels(id, ($state.snapshot(chs) as typeof chs).map((c) => (to[c.attr] ? { ...c, attr: to[c.attr], name: c.name.replace(/\b(pan|tilt)\b/i, (w) => (/pan/i.test(w) ? 'Tilt' : 'Pan')) } : c)), false));
+      axis = 'pan';
+      return;
+    }
+    // (the motor that moved: the other one when pan and tilt are swapped)
+    const pan = (axis === 'pan') !== !!f.swapPanTilt, k = pan ? 'panReversed' : 'tiltReversed';
+    setFlag(k, !f[k]);
+  }
 
   // ---- pointing it at a mark: aimed by the model, put right by hand on the real light, then the
   // offsets that make the model agree
@@ -293,6 +345,8 @@
       {#if others.length}<p class="faint small">What you change here goes to all {peers.length} (each keeps its own place). The offsets are {f.name}'s own.</p>{/if}
     {/if}
 
+    {#if peers.length > 1}<FixtureSetupGroup ids={peers} {room} {marks} />{/if}
+
     <section aria-labelledby="mnt-h">
       <h3 id="mnt-h">{machine ? 'How it stands' : mover ? 'How it is mounted' : 'Where it points'}</h3>
       {#if mover}
@@ -342,12 +396,13 @@
       <section aria-labelledby="beam-h">
         <h3 id="beam-h">Its beam</h3>
         <div class="angles">
-          <label title="The beam's opening angle at its narrowest (zoomed in), from the data sheet: the 3D stage draws it so">Narrowest °<input type="number" min="0.5" max="180" step="0.5" aria-label="Beam angle, narrowest" value={f.beamDeg?.[0] ?? ''}
-            placeholder={tb ? `${tb[0]} (its type)` : 'a guess'} onfocus={pickAll} onchange={(e) => { setBeam(0, num(e)); shown(e, f.beamDeg?.[0]); }} /></label>
-          <label title="At its widest (zoomed out); the same as the narrowest for a light without a zoom">Widest °<input type="number" min="0.5" max="180" step="0.5" aria-label="Beam angle, widest" value={f.beamDeg?.[1] ?? ''}
-            placeholder={tb ? `${tb[1]} (its type)` : 'a guess'} onfocus={pickAll} onchange={(e) => { setBeam(1, num(e)); shown(e, f.beamDeg?.[1]); }} /></label>
+          <label title="The beam's opening angle at its narrowest (zoomed in), from the data sheet: the 3D stage draws it so">Narrowest °<input type="number" min="0.5" max="180" step="0.5" aria-label="Beam angle, narrowest" value={f.beamDeg ? Math.min(...f.beamDeg) : ''}
+            placeholder={tb ? `${tb[0]} (its type)` : 'a guess'} onfocus={pickAll} onchange={(e) => { setBeam(0, num(e)); shown(e, f.beamDeg && Math.min(...f.beamDeg)); }} /></label>
+          <label title="At its widest (zoomed out); the same as the narrowest for a light without a zoom">Widest °<input type="number" min="0.5" max="180" step="0.5" aria-label="Beam angle, widest" value={f.beamDeg ? Math.max(...f.beamDeg) : ''}
+            placeholder={tb ? `${tb[1]} (its type)` : 'a guess'} onfocus={pickAll} onchange={(e) => { setBeam(1, num(e)); shown(e, f.beamDeg && Math.max(...f.beamDeg)); }} /></label>
         </div>
         <p class="faint small">{tb ? "From its type's fixture file; set your own if the real one differs." : "Its type doesn't say: the 3D stage guesses from what kind of light it is. The data sheet has it (beam angle, often with a zoom range)."}</p>
+        {#if testable.includes(id)}<FixtureSetupBeam {f} deg={beamOf(f)} hasZoom={hasZoom(id)} n={alike.length} others={app.show.fixtures.filter((g) => g.id !== id && app.caps(g.id).intensity && !app.caps(g.id).fog && !app.caps(g.id).sfx)} bind:lvl bind:zoomAt bind:other bind:otherLvl bind:real bind:on={beam} ongive={giveAll} />{/if}
       </section>
     {/if}
     <!-- its size on the 3D stage: a strip's or a bar's length, a matrix's width, a bigger or smaller light -->
@@ -385,13 +440,22 @@
         {:else if real}
           <p class="faint small" role="status">The lights in the set do it too. Closing this (or switching it off) gives them back what they had.</p>
         {/if}
-        {#if heads.length}<p class="faint small">Watch the real head: it should do what the picture does. Turns the other way: first check how it's mounted (hung, standing, its front); if that's right, tick "Pan turns the other way round" (or tilt) below, so the picture follows the real one. Tilts when it should pan: swap.</p>{/if}
+        {#if heads.length}<p class="faint small">Watch the real head: it should do what the picture does. Doesn't it: first check how it's mounted (hung, standing, its front), then "Check which way it turns" below puts the picture right.</p>{/if}
       </section>
     {/if}
 
     {#if mover}
       <section aria-labelledby="pt-h">
         <h3 id="pt-h">Pan and tilt</h3>
+        {#if axis === 'pan' || axis === 'tilt'}
+          <div class="ask" role="group" aria-label="Which way it turns">
+            <p class="small"><b>{axis === 'pan' ? 'It pans' : 'It tilts'}</b> a little and back, again and again. Watch which way the beam goes first, here in the picture and on the real one{heads.length > 1 ? 's' : ''}. The real one…</p>
+            <div class="seg wrap"><button class="primary" onclick={() => axisSaid('same')}>does the same</button><button onclick={() => axisSaid('other')}>goes the other way</button>
+              <button onclick={() => axisSaid('swapped')}>{axis === 'pan' ? 'tilts instead' : 'pans instead'}</button><button class="ghost" onclick={() => { axis = ''; move(HOME); }}>Stop</button></div>
+          </div>
+        {:else}
+          <div class="line"><button onclick={checkAxes}>Check which way it turns…</button>{#if axis === 'ok'}<span class="small" role="status">Checked: the picture turns like the real one.</span>{:else}<span class="faint small">On the real light, two questions. Set how it's mounted first.</span>{/if}</div>
+        {/if}
         <div class="flags">
           <label class="ck"><input type="checkbox" checked={!!f.invertPan} onchange={(e) => setFlag('invertPan', (e.target as HTMLInputElement).checked)} /> Invert pan</label>
           <label class="ck"><input type="checkbox" checked={!!f.invertTilt} onchange={(e) => setFlag('invertTilt', (e.target as HTMLInputElement).checked)} /> Invert tilt</label>
@@ -417,7 +481,7 @@
       <section aria-labelledby="mk-h">
         <h3 id="mk-h">Point {f.name} at a mark</h3>
         <p class="faint small">Pick a mark (a bit of tape on the real stage), the head goes where the picture thinks it is; nudge it until the real beam is on the mark, then say so. That fixes its offsets.
-          Not sure where it hangs? <button class="ghost link" onclick={() => { ui.focusCal = [...peers]; ui.patch = null; }}>Focus and calibrate with four marks</button> works out its place and turn too.</p>
+          Not sure where it hangs? <button class="ghost link" onclick={() => { ui.setUpStep = 'marks'; ui.setUp = [...peers]; ui.patch = null; }}>Line it up on two or three marks</button>: that works out its place and turn too.</p>
         <div class="seg wrap" role="group" aria-label="Marks">
           {#each marks as m (m.id)}<button aria-pressed={markOn === m.id} class:on={markOn === m.id} title={m.where} onclick={() => aimMark(m)}>{m.label}</button>{/each}
         </div>
@@ -467,6 +531,7 @@
   .angles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; }
   .angles label { display: flex; flex-direction: column; gap: .2rem; color: var(--muted); font-size: .8rem; min-width: 0; }
   .angles input { width: 100%; min-width: 0; color: var(--text); }
+  .ask { border: 1px solid var(--line2); border-radius: var(--radius); padding: .5rem .6rem; display: flex; flex-direction: column; gap: .4rem; }
   .flags { display: flex; flex-wrap: wrap; gap: .3rem 1rem; }
   .ck { display: flex; align-items: center; gap: .4rem; color: var(--text); font-size: .88rem; }
   .inl { display: flex; align-items: center; gap: .4rem; color: var(--muted); font-size: .85rem; flex-wrap: wrap; }

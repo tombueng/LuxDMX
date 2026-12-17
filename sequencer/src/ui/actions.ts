@@ -43,6 +43,14 @@ export const fixtureActions = {
   },
 };
 
+// Set up lights (ui/SetUpLights.svelte), on a step of it when one is said
+export function setThemUp(ids: string[], step: typeof ui.setUpStep = null) {
+  if (!ids.some((x) => app.kinds[x] && app.kinds[x] !== 'fog' && app.kinds[x] !== 'sfx')) { ui.toast('Nothing to set up here: smoke and the machines only need their address'); return; }
+  ui.setUpStep = step; ui.setUp = [...ids];
+}
+// How they're mounted, for the whole selection when it's more than one (the patch dialog's Mounting tab)
+export function mountThem(id: string) { ui.mountAll = app.selected.length > 1; ui.patchTab = 'mounting'; ui.patch = id; }
+
 // The menu for a fixture (right-click in the list or on the stage). `extra` goes on top.
 export function fixtureMenu(id: string, extra: MenuItem[] = []): MenuItem[] {
   if (!app.selected.includes(id)) app.select(id, false);
@@ -55,11 +63,11 @@ export function fixtureMenu(id: string, extra: MenuItem[] = []): MenuItem[] {
       : { label: 'Name, address, mode…', icon: 'edit', keys: 'Enter', run: () => { ui.patchTab = 'patch'; ui.patch = id; } },
     // (the 3D stage opens, the camera flies to them)
     { label: app.selected.length > 1 ? `Show the ${app.selected.length} selected in 3D` : 'Show it in 3D', icon: 'eye', run: () => { ui.stage3d = true; ui.focus3d = Date.now(); } },
+    // (does it light up, how it hangs, steered onto marks, its beam, all together)
+    ...((() => { const n = app.selected.filter((x) => app.kinds[x] !== 'fog' && app.kinds[x] !== 'sfx' && !app.caps(x).fog).length; return n && !fog ? [{ label: n > 1 ? `Set up the ${n} lights…` : 'Set it up…', icon: 'wizard', run: () => setThemUp(app.selected) } as MenuItem] : []; })()),
+    ...((() => { const heads = app.selected.filter((x) => app.kinds[x] === 'mover'); return heads.length && app.kinds[id] === 'mover' ? [{ label: 'Line up on marks…', icon: 'position', run: () => setThemUp(heads, 'marks') } as MenuItem] : []; })()),
     // (how it hangs and points, in 3D with just these lights: for the selection too)
-    ...(app.kinds[id] === 'mover' || app.kinds[id] === 'par' || app.kinds[id] === 'strobe' ? [{ label: app.selected.length > 1 ? `Mounting of the ${app.selected.length} selected…` : 'Mounting…', icon: 'position', run: () => { ui.patchTab = 'mounting'; ui.patch = id; } } as MenuItem] : []),
-    // (the moving heads in the selection: steered onto marks, where they really hang worked out)
-    ...(app.kinds[id] === 'mover' ? [{ label: (() => { const n = app.selected.filter((x) => app.kinds[x] === 'mover').length; return n > 1 ? `Focus and calibrate the ${n} heads…` : 'Focus and calibrate…'; })(), icon: 'position',
-      run: () => (ui.focusCal = app.selected.filter((x) => app.kinds[x] === 'mover')) } as MenuItem] : []),
+    ...(app.selected.length > 1 || app.kinds[id] === 'mover' || app.kinds[id] === 'par' || app.kinds[id] === 'strobe' ? [{ label: app.selected.length > 1 ? `Mounting of the ${app.selected.length} selected…` : 'Mounting…', icon: 'position', run: () => mountThem(id) } as MenuItem] : []),
     // (a light that may move but whose profile doesn't say how: channels nobody named)
     // (a plain profile: most of its channels unnamed; not a fog machine or a PAR with a macro channel)
     ...((() => { const c = app.caps(id), chs = app.modeOf(id)?.channels ?? [], raw = chs.filter((x) => x.attr === 'raw').length;

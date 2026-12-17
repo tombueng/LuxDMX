@@ -166,7 +166,12 @@ export interface Fixture {
   // (model/fixtureSetup.ts, the light's setup)
   panDeg?: number;
   tiltDeg?: number;
-  beamDeg?: [number, number];   // this light's own beam angle, narrowest and widest (over its type's)
+  // this light's own beam angle, at zoom 0 % and at 100 % (over its type's; the wide one first: its zoom
+  // channel closes the beam as it goes up)
+  beamDeg?: [number, number];
+  // how bright the pictures draw it, matched to the real one: at full (1: as drawn, 0.05 to 4) and at
+  // 50 % (0.5: straight). Nothing changes on the wire.
+  bright?: { full?: number; half?: number };
   dims?: Dims;                  // this light's own size in metres (over its type's): a strip's length, a bigger PAR
   // a winch's soft limits: how high and how low it may go, as parts of its travel (0 the top, 1 the
   // bottom): whatever a cue says, the winch is sent within them
@@ -179,6 +184,11 @@ export interface Fixture {
   // 3D stage follow the real one; what goes out on the wire stays the same (invert changes that)
   panReversed?: boolean;
   tiltReversed?: boolean;
+  // Lined up with the real stage (model/lineUp.ts): the marks it was steered onto, with what its pan
+  // and tilt motors got then (0..1 on the wire). `base`: where the show had it before, `at`: where
+  // that put it, `rev`: its pan was the other way round before; `sure`: its place was measured.
+  lined?: { base: Hung; at?: Hung; seen: Record<string, { pan: number; tilt: number }>; sure?: boolean; rev?: boolean;
+    range?: { was: [number, number]; now: [number, number] } };   // (its pan and tilt ranges before the marks measured them, 0: the type's, and as measured)
   // the real light this fixture is (its RDM UID, "MMMM:DDDDDDDD"): set when it was patched from the
   // rig or matched to it, so the app knows it wherever its address goes (rdm/match.ts)
   uid?: string;
@@ -189,6 +199,8 @@ export interface Fixture {
   // and current model); unset: what the box's pixel port says, or a port as it comes
   led?: { gamma?: number; bright?: number; maxMa?: number; maPerCh?: number; idleMa?: number };
 }
+
+export interface Hung { p: { x: number; y: number; z: number }; rot: { yaw: number; pitch: number; roll: number } }
 
 // A mark on the real stage (a bit of tape): its place in metres, x to the audience's right, y up,
 // z towards the audience (stage3d/geometry.ts).
@@ -211,6 +223,7 @@ export interface Preset {
   kind: PresetKind;
   values: Values;                         // for every fixture (matched by attribute)
   perFixture?: Record<string, Values>;    // overrides, e.g. each mover's own pan/tilt
+  mark?: string;                          // a position preset on a mark (settings.marks): kept right when its heads are lined up again
   auto?: boolean;
 }
 
@@ -327,9 +340,11 @@ export interface Show {
   // stage3d.model: your own venue for the 3D stage (a .glb kept in the browser: store is its key);
   // stage3d.room: the built-in room ('pub': a small club or pub; unset: the big stage in a hall)
   // bandName: the band's name on the 3D stage's banners and screens (unset: the band's picture)
+  // stageMoves: pan and tilt effects go by the stage: every head turns the same way, however it hangs
+  // (engine/stageMoves.ts); unset: by the motors, a percentage of each head's own range
   // marks: tape on the real stage, where they are (metres, the 3D stage's frame): heads are steered
   // onto them to work out where they really hang (model/calibrate.ts), and to point at
-  settings: { bpm: number; marks?: StageMark[]; stage?: { image?: string; opacity?: number }; stage3d?: { model?: VenueModel; hideVenue?: boolean; room?: 'hall' | 'pub' | 'club' | 'party' | 'truss' | 'custom' | 'cinema' | 'bar' | 'theatre' | 'church' | 'ballroom'; size?: { w: number; d: number; riser?: boolean; trussY?: number; trusses?: number }; act?: 'band' | 'none' }; bandName?: string; schedule?: ScheduleEntry[]; scheduleOff?: boolean; schedulePause?: number; place?: Place; lockPin?: string; lockPage?: string; consoleMidi?: ConsoleMidi[]; recordChanges?: boolean };
+  settings: { bpm: number; marks?: StageMark[]; stageMoves?: boolean; stage?: { image?: string; opacity?: number }; stage3d?: { model?: VenueModel; hideVenue?: boolean; room?: 'hall' | 'pub' | 'club' | 'party' | 'truss' | 'custom' | 'cinema' | 'bar' | 'theatre' | 'church' | 'ballroom'; size?: { w: number; d: number; riser?: boolean; trussY?: number; trusses?: number }; act?: 'band' | 'none' }; bandName?: string; schedule?: ScheduleEntry[]; scheduleOff?: boolean; schedulePause?: number; place?: Place; lockPin?: string; lockPage?: string; consoleMidi?: ConsoleMidi[]; recordChanges?: boolean };
   timeline?: Timeline;              // a song with cues, effects and moments on it (model/timeline.ts): the one that's up
   setlist?: SetList;                // the other songs of the set, before and after it, in order (model/timeline.ts)
   extensions: Record<string, unknown>;

@@ -41,7 +41,15 @@ function zeroCells(r: Resolved) {
   }));
 }
 const t01 = (now: number, at: number, dur: number) => (dur <= 0 ? (now >= at ? 1 : 0) : Math.max(0, Math.min(1, (now - at) / dur)));
-const same = (a: Resolved, b: Resolved) => JSON.stringify(a) === JSON.stringify(b);
+// (compared as they are: as text it cost a fifth of a jump in a big show)
+function same(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (typeof a !== 'object' || typeof b !== 'object' || !a || !b) return false;
+  const x = a as Record<string, unknown>, y = b as Record<string, unknown>;
+  for (const k in x) if (x[k] !== y[k] && !same(x[k], y[k])) return false;
+  for (const k in y) if (y[k] !== undefined && x[k] === undefined) return false;
+  return true;
+}
 export const rampAt = (r: Ramp, now: number) => (r.dur <= 0 || now >= r.start + r.dur ? r.to : now <= r.start ? r.from : r.from + (r.to - r.from) * (now - r.start) / r.dur);
 
 export interface PlayerStatus {
@@ -61,6 +69,7 @@ export class ListPlayer {
   // from one GO to the next, so a GO costs one cue, not every cue before it (a pixel play of rainbows).
   cacheTracks = false;
   private trackCache: { list: CueList; presets: unknown; ids: string[]; at: number; base: Record<string, Resolved> } | null = null;
+  forgetTracks() { this.cacheTracks = false; this.trackCache = null; }
   // the look of cue i played from the top (trackedLook), from the cache when it can be
   private tracked(list: CueList, i: number, presets: Map<string, Preset>, key: unknown): Record<string, Resolved> {
     if (!this.cacheTracks || key === undefined) return trackedLook(list, i, presets);
@@ -225,10 +234,10 @@ export class ListPlayer {
         zeroCells(to);
         out = true;
       } else if (c) {
-        to = { ...to };
-        for (const k of LEVELS) if (to[k] === undefined && lv(c, k) > 0.002) to[k] = 0;
+        let mine = false;                          // (copied only when something's added: untouched lights stay the same object)
+        for (const k of LEVELS) if (to[k] === undefined && lv(c, k) > 0.002) { if (!mine) { to = { ...to } as Resolved; mine = true; } to[k] = 0; }
       }
-      if (c && old && !old.out && !fading && same(old.to, to)) { tracks[id] = old; continue; }   // its own fade carries on
+      if (c && old && !old.out && !fading && (old.to === to || same(old.to, to))) { tracks[id] = old; continue; }   // its own fade carries on
       let from: Resolved;
       // fading out, the colour and position on stage are a blend with what's underneath: a light
       // the tapped look names fades on from that blend (no pop to the list's own colour first)
@@ -286,10 +295,12 @@ export class ListPlayer {
   }
   // A cue that started `ago` seconds before now (a reload picking the show up: its wait or follow
   // carries on where it was instead of starting over).
-  since(ago: number) {
-    if (!this.running || ago <= 0) return;
-    this.cueAt -= ago;
-    for (const tr of Object.values(this.tracks)) tr.at -= ago;
+  since(ago: number) { if (ago > 0) this.shift(-ago); }
+  // everything it has under way, that much later
+  shift(by: number) {
+    if (!this.running) return;
+    this.cueAt += by;
+    for (const tr of Object.values(this.tracks)) tr.at += by;
   }
   startedAt() { return this.cueAt; }
 
@@ -349,6 +360,38 @@ export class ListPlayer {
     this.index = -1; this.cueId = ''; this.tracks = {}; this.fxFrom = []; this.fxTo = []; this.keptFx = []; this.played = [];
   }
 
+  // When the cue on stage moves on by itself (Infinity: it waits for a GO)
+  private dueOf(cue: Cue, bpm: number): number {
+    const a = cue.advance;
+    let due = Infinity;
+    // Never faster than 20 steps a second, whatever the numbers say (a 0 typed by accident must not
+    // turn a loop into a 40 Hz strobe).
+    if (a.mode === 'wait') due = this.cueAt + Math.max(0.05, a.time);
+    else if (a.mode === 'follow') due = this.cueAt + (cue.delay ?? 0) + longestFade(cue) + Math.max(0, a.time);
+    else if (a.mode === 'beats') due = this.cueAt + Math.max(0.25, a.beats) * 60 / Math.max(1, bpm);
+    return Math.max(due, this.cueAt + 0.05);
+  }
+  // When update() next has something to do: an auto-advance, a release that's over (Infinity: nothing)
+  nextDue(list: CueList, bpm: number): number {
+    if (!this.running) return Infinity;
+    if (this.releasing) return this.weight.start + this.weight.dur;
+    const cue = list.cues[this.index];
+    return this.flashing || this.held || !cue ? Infinity : this.dueOf(cue, bpm);
+  }
+  // One time round a list that loops by itself, in seconds (0: it doesn't, or its cues do more than
+  // light: their actions have to happen each time)
+  loopTime(list: CueList, bpm: number): number {
+    if (!this.running || this.releasing || this.held || list.end !== 'loop' || !list.cues.length) return 0;
+    const was = this.cueAt;
+    let sum = 0;
+    this.cueAt = 0;
+    for (const c of list.cues) sum += c.actions?.length ? Infinity : this.dueOf(c, bpm);
+    this.cueAt = was;
+    return Number.isFinite(sum) ? sum : 0;
+  }
+  // The effects the cue on stage runs, or is still fading out of, and since when the cue's own run
+  fxOn(now: number) { return { ids: [...this.effects(now)].filter(([, v]) => v > 0).map(([id]) => id).concat(this.running ? this.fxTo : []), since: this.cueAt + this.delay }; }
+
   // Keeps auto-advance and releases moving. Returns the cue index to jump to, or -1.
   update(list: CueList, now: number, bpm: number): number {
     if (!this.running) return -1;
@@ -356,15 +399,7 @@ export class ListPlayer {
     if (this.releasing || this.flashing || this.held) return -1;
     const cue = list.cues[this.index];
     if (!cue) return -1;
-    const a = cue.advance;
-    const fadeEnd = this.cueAt + (cue.delay ?? 0) + longestFade(cue);
-    let due = Infinity;
-    // Never faster than 20 steps a second, whatever the numbers say (a 0 typed by accident must not
-    // turn a loop into a 40 Hz strobe).
-    if (a.mode === 'wait') due = this.cueAt + Math.max(0.05, a.time);
-    else if (a.mode === 'follow') due = fadeEnd + Math.max(0, a.time);
-    else if (a.mode === 'beats') due = this.cueAt + Math.max(0.25, a.beats) * 60 / Math.max(1, bpm);
-    due = Math.max(due, this.cueAt + 0.05);
+    const due = this.dueOf(cue, bpm);
     if (now < due) return -1;
     const next = this.nextIndex(list);
     if (next >= 0) { this.dueAt = due; return next; }

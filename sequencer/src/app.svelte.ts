@@ -60,8 +60,8 @@ import { Bridge, listen } from './output/bridge';
 import { LINK, LinkOutput } from './output/link';
 import { RemoteHost } from './remote/host.svelte';
 import { TimelinePlayer } from './timeline/player.svelte';
-import type { BurstAttr, TimelineAction, TimelineItem } from './model/timeline';
-import { curvesAt, firstLook, levelsAt, pickSong, songIndex, songName, songsOf, stateAt } from './model/timeline';
+import type { BurstAttr, TimelineAction } from './model/timeline';
+import { curvesAt, firstLook, levelsAt, pickSong, songIndex, songName, songsOf, stateAt, burstSecs, burstsAt, isLightBurst } from './model/timeline';
 
 
 // per mode name: old cell -> new cell (null: gone); cells not in it stay where they are
@@ -89,6 +89,7 @@ const pingAfter = (() => {
 const BLIND_TOAST = 'Connected. You are blind';
 const NO_OVER: Record<string, Record<string, number>> = {};
 const NO_LEVELS: Record<string, number> = {};
+const NO_GHOST: Record<string, Values> = {};
 // where the winches were last sent armed (held there over a reload): { "fixture:hoist": { v: byte,
 // at: ms } }, anything else isn't kept
 function keptHeld(): Record<string, { v: number; at: number }> {
@@ -132,10 +133,11 @@ function loadShow(): Show {
       CURRENT_SHOW.remove();
     }
   }
-  const s = emptyShow();
-  addStandardPresets(s);
-  return s;
+  return freshShow();
 }
+// A new show: the standard presets, and effects that move every head the same way (shows from before
+// keep moving theirs as they were made)
+function freshShow() { const s = emptyShow(); addStandardPresets(s); s.settings.stageMoves = true; return s; }
 const storedId = () => (loadError ? null : CURRENT_SHOW.get() || null);
 
 class App {
@@ -250,6 +252,9 @@ class App {
   canUndo = $state(false);
   // The channel wizard drives one fixture's channels directly while you identify them. Applied on
   // top of the rendered output, never stored in the show.
+  // what Set up lights has its lights do (ui/SetUpLights.svelte): over cues, effects and the programmer,
+  // under the masters, Blackout and Blind; never recorded, gone when it closes
+  settingUp = $state.raw<Record<string, Values> | null>(null);
   testOverlay = $state.raw<{ universe: number; address: number; values: number[] } | null>(null);
   canRedo = $state(false);
 
@@ -983,7 +988,7 @@ class App {
   // Deleting the open show switches to a new one without saving the deleted one again.
   async deleteShow(id: string) {
     await dbDelete(id);
-    if (id === this.showId) { const s = emptyShow(); addStandardPresets(s); await this.startShow(s, false); }
+    if (id === this.showId) { await this.startShow(freshShow(), false); }
     await this.refreshShows();
   }
   modeOf(fixtureId: string) { return this.modes.get(fixtureId); }
@@ -1079,13 +1084,18 @@ class App {
     // (where they are is seen, the one being focused stands out), as desks do
     if (this.highlight && this.stepAll && this.lowlight > 0)
       for (const id of this.stepAll) if (!this.selected.includes(id) && !live[id]) live[id] = { intensity: this.lowlight, color: { r: 1, g: 1, b: 1 }, strobe: 0 };
+    if (this.settingUp) for (const [id, v] of Object.entries(this.settingUp)) live[id] = { ...live[id], ...v };
     this.engine.live = live;
     this.engine.overlay = this.testOverlay;      // (the channel wizard: under the machines' gate)
     // the timeline's curves: its effect bars' knobs where the song is (only while it plays; the same
     // object while nothing changes, so the output thread isn't told again)
     const song = this.show.timeline;
-    this.engine.fxOver = this.timeline.playing && song?.items.some((i) => i.curves) ? curvesAt(song.items, this.timeline.position) : NO_OVER;
-    this.engine.levelOver = this.timeline.playing && song?.levels ? levelsAt(song.levels, this.timeline.position) : NO_LEVELS;
+    const inSong = this.timeline.playing || !!this.parked;
+    this.engine.fxOver = inSong && song?.items.some((i) => i.curves) ? curvesAt(song.items, this.timeline.position) : NO_OVER;
+    let levels = inSong && song?.levels ? levelsAt(song.levels, this.timeline.position) : NO_LEVELS;
+    if (!this.timeline.playing && this.parked && levels !== NO_LEVELS) levels = Object.fromEntries(Object.entries(levels).filter(([id]) => this.parked!.stamps.get(id) === this.engine.status(id).stamp));
+    this.engine.levelOver = levels;
+    this.engine.ghost = this.ghostValues();
     // the output thread gets what changed (its own engine works out the frames that go out)
     // (blind with nothing frozen, a tab that started blind: the thread sends nothing either)
     const blindOut = this.output === 'live' ? null : this.blindFrames();
@@ -1112,7 +1122,7 @@ class App {
     // anything plays after a fresh start: the box keeps holding the look it had (a tablet switched
     // off and on again mustn't black out the bar it was lighting).
     if (this.quiet && ([...this.engine.players.values()].some((p) => p.running) || Object.keys(this.programmer).length || this.engine.liveEffects().length
-      || Object.keys(this.live).length || this.testOverlay || this.highlight || this.blackout || this.grandMaster < 1)) this.quiet = false;
+      || Object.keys(this.live).length || this.testOverlay || this.settingUp || this.highlight || this.blackout || this.grandMaster < 1)) this.quiet = false;
     if (!this.quiet && this.outLockFor !== this.showId) void this.takeOutput();
     // live: this frame; blind: the look that was out when it went blind, nothing new
     const out = this.output === 'live' ? frames : this.blindFrames();
@@ -1202,7 +1212,15 @@ class App {
     // (steps from another version of the show format, before an update: not brought back)
     if (u?.id === this.showId && u.top === this.lastSnap.length && u.fv === FORMAT_VERSION && Array.isArray(u.steps)) { this.undoStack = u.steps; this.canUndo = u.steps.length > 0; }
   }
-  undo() { this.checkpoint(); this.step(this.undoStack, this.redoStack, 'Undone'); }
+  // (`undoFloor`: a dialog that counts as one place to be in: Undo inside it goes back to where it
+  // opened, not further, or it took the lights away that were being set up)
+  undoFloor: string | null = null;
+  holdUndoHere() { this.checkpoint(); this.undoFloor = this.lastSnap; }
+  undo() {
+    this.checkpoint();
+    if (this.undoFloor !== null && this.lastSnap === this.undoFloor) return ui.toast('That was everything changed in here. Close it to go back further', 3000);
+    this.step(this.undoStack, this.redoStack, 'Undone');
+  }
   // "Done. [Undo]": the Undo undoes this, and only while nothing else has changed since.
   toastUndo(text: string) {
     this.checkpoint();
@@ -3027,7 +3045,7 @@ class App {
     this.sayRepaired(notes);
     return undefined;
   }
-  newShow() { const s = emptyShow(); addStandardPresets(s); return this.startShow(s); }
+  newShow() { return this.startShow(freshShow()); }
   // A play or a list of looks: settled when a show comes in (older files: guessed once, from notes
   // and follow-ons), so a note typed later doesn't turn looks into a play.
   // (what a show gets as it opens: its lists' play flag, its lights' numbers)
@@ -3046,24 +3064,53 @@ class App {
     this.engine.act(a);
     if (a.do === 'blackout') this.blackout = a.on;
   }
-  // the stage as the timeline has it at a point (a jump, or playing from the middle): each list
-  // it drives on its latest cue (or out), its effects on or off, the blackout. `soft` (a song played
-  // from its top): a list without a cue yet keeps what it has, and a blackout is only ended, so the
-  // look that's up stays up until the song's first cue comes.
-  putTimelineState(st: ReturnType<typeof stateAt>, items: TimelineItem[], soft = false) {
-    const lists = new Set(items.filter((i) => i.lane.startsWith('list:')).map((i) => i.lane.slice(5)));
-    for (const id of lists) {
-      const it = st.cues.get(id), a = it?.do, l = this.show.cueLists.find((x) => x.id === id);
-      const i = a?.do === 'goto' ? l?.cues.findIndex((c) => c.id === a.cue) ?? -1 : -1;
-      // (a jump: the list's machines stay quiet until it really moves on)
-      if (i >= 0) this.engine.jumpQuiet(id, i, 0, false); else if (this.engine.isOn(id) && !soft) this.engine.release(id);
-    }
-    for (const id of new Set(items.flatMap((i) => (i.do.do === 'effect' ? [i.do.effect] : [])))) {
-      if (st.fx.includes(id)) this.engine.startEffect(id); else this.engine.stopEffect(id, 0);
-    }
+  // The stage as the timeline has it at a point: the same whichever way the playhead came there (a
+  // jump, a drag back or forth, playing from the middle). Each list on its cue, as far into its fade
+  // and its follow-ons as it would be; each effect at its step; the blackout; and the moment going on
+  // there: a strobe or a blinder on the lights, a flame, confetti or fog in the pictures only (a
+  // jump never fires a machine). `soft` (a song played from its top): a list without a cue yet keeps
+  // what it has, and a blackout is only ended, so the look that's up stays up until the song's first
+  // cue comes.
+  // `playing`: the song goes on from there at once (else it stands there).
+  putTimelineState(t: number, soft = false, playing = false) {
+    const tl = this.show.timeline;
+    if (!tl?.items.length) return;
+    const bpm = tl.bpm;
+    // (listening to the music: the beat is the room's, not the file's)
+    const beat = this.music.on && this.music.confidence >= 0.5 ? undefined : (t - (tl.offset ?? 0)) * (bpm !== undefined && this.songBpm(bpm) ? bpm : this.show.settings.bpm) / 60;
+    if (beat !== undefined) this.engine.bpm = bpm !== undefined && this.songBpm(bpm) ? bpm : this.show.settings.bpm;
+    this.engine.locate(t, { soft, beat });
     this.liveFx = this.engine.liveEffects();
-    if (items.some((i) => i.do.do === 'blackout') && (!soft || !st.blackout)) this.blackout = st.blackout;
+    if (this.engine.blackout !== this.bo) this.blackout = this.engine.blackout;
+    for (const id of [...this.holds.keys()]) if (id.startsWith('tl:')) this.fogOff(id);
+    this.ghosts = [];
+    for (const { attr, left } of burstsAt(tl.items, t)) {
+      if (isLightBurst(attr)) this.hold(attr, playing ? left : GROUP_FLASH_MAX); else this.ghosts = [...this.ghosts, { values: this.burstValues(attr), until: performance.now() + left * 1000 }];
+    }
+    this.parkLevels();
   }
+  private songBpm(b: number) { return Number.isFinite(b) && b >= 20 && b <= 300; }
+  // The machines' moments the playhead was put into, for the pictures. While it stands there they
+  // stay on (a flame burns on in the 3D view until the playhead moves), like the effects do.
+  private ghosts: { values: Record<string, Values>; until: number }[] = [];
+  private ghostValues(): Record<string, Values> {
+    if (!this.ghosts.length) return NO_GHOST;
+    const now = performance.now();
+    if (this.timeline.playing) this.ghosts = this.ghosts.filter((g) => g.until > now);
+    const out: Record<string, Values> = {};
+    for (const g of this.ghosts) for (const [id, v] of Object.entries(g.values)) out[id] = { ...out[id], ...v };
+    return out;
+  }
+  // The levels and knobs the song has where it's stopped stay (the stage is the song's there, not a
+  // step brighter for being paused), each list's until it's moved by hand.
+  private parked: { at: number; stamps: Map<string, number> } | null = null;
+  // Paused: the same, and a strobe or blinder that was going on goes on (never longer than a held flash)
+  timelinePaused() {
+    this.parkLevels();
+    for (const id of this.holds.keys()) if (id === 'tl:strobe' || id === 'tl:blinder') this.fogUntil = { ...this.fogUntil, [id]: performance.now() + GROUP_FLASH_MAX * 1000 };
+  }
+  parkLevels() { this.parked = { at: this.timeline.position, stamps: new Map(this.show.cueLists.map((l) => [l.id, this.engine.status(l.id).stamp])) }; }
+  timelineOver() { this.parked = null; this.ghosts = []; for (const id of ['tl:strobe', 'tl:blinder']) if (this.holds.has(id)) this.fogOff(id); }
 
   // ---- the set list (model/timeline.ts): the songs of a gig in one show. Going to another song is
   // not another show: the patch, the cues, haze, the lists running, Blind or On stage and whether the
@@ -3131,13 +3178,12 @@ class App {
   }
   // A moment of the effect machines (or every light) for so many seconds: confetti, flames, sparks,
   // CO2, bubbles, fog, a strobe or a blinder hit. Gone by itself (never longer than 30 s).
-  burst(attr: BurstAttr, seconds: number) {
+  burst(attr: BurstAttr, seconds: number) { this.hold(attr, burstSecs(seconds)); }
+  private hold(attr: BurstAttr, secs: number) {
     const values = this.burstValues(attr);
     if (!Object.keys(values).length) return;
     const id = `tl:${attr}`;
     this.holdOn(id, values);
-    // (a show file may leave the seconds out or say nonsense: a moment, never longer than 30 s)
-    const secs = Number.isFinite(seconds) ? Math.max(0.2, Math.min(30, seconds)) : 1;
     this.fogUntil = { ...this.fogUntil, [id]: performance.now() + secs * 1000 };
   }
 

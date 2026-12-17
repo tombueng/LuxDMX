@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { BAR_DEPTH, BAR_FACE, FIXED_SIZE, barLength, isFixedLook } from './lightSize';
 import { shapeH, shapeW, type Places } from '../model/pixelLayout';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { brightAt, type Bright } from '../model/beamMatch';
 import type { Resolved } from '../model/types';
 import { cellLookAt } from '../engine/resolve';
 import { wholeLook } from '../engine/cuelook';
@@ -41,6 +42,7 @@ export interface RigFixture { id: string; name: string; kind: FixtureKind; look:
   axes?: { panRot?: Ranges | null; tiltRot?: Ranges | null; rollDeg?: number; rollRot?: Ranges | null };
   // its beam's opening angle, narrowest and widest (its data, or its own); none: a guess for its kind
   beam?: [number, number];
+  bright?: Bright;   // how bright it is next to the others (matched to the real one; model/beamMatch.ts)
   heads?: number;    // a moving bar's heads (its cells that tilt on their own)
   headCells?: number[];   // which cells they are (in order along the bar)
   headPan?: boolean;      // its heads pan each on their own too
@@ -587,15 +589,16 @@ export class Rig {
         this.poolGobo.setXYZW(np, gobo[0], gobo[1], gobo[2], gobo[3]); this.poolFx.setXYZW(np, gobo[4], gobo[5], soft, wall && cos < 0.7 ? 1 : 0); np++;
       }
     };
+    let gain: Bright | undefined;   // (the light's being drawn)
     const lightOf = (v: Resolved | undefined, strobeT: number) => {
       const c = v?.color, w = typeof v?.white === 'number' ? v.white : 0;
       col.setRGB(Math.min(1, (c ? c.r : 1) + w * 0.85), Math.min(1, (c ? c.g : 1) + w * 0.85), Math.min(1, (c ? c.b : 1) + w * 0.8));
       let level = typeof v?.intensity === 'number' ? v.intensity : 0;
       const s = typeof v?.strobe === 'number' ? v.strobe : 0;
       if (s > 0.02 && Math.floor(strobeT * (2 + 10 * s) * 2) % 2 === 1) level = 0;
-      return level;
+      return gain ? brightAt(gain, level) : level;
     };
-    const lensCol = (level: number, isSel: boolean) => (level > 0.01 ? C2.copy(col).multiplyScalar(0.6 + level * 1.4) : isSel ? sel : off);
+    const lensCol = (level: number, isSel: boolean) => (level > 0.01 ? C2.copy(col).multiplyScalar(0.6 + Math.min(1.6, level) * 1.4) : isSel ? sel : off);
     // What a pixel light gives the room (the washes, the crowd light, the fog, the mirror-ball dots):
     // its cells' colours, each by how bright it is. (It was whatever colour the cell loop left
     // behind: a red chase on a bar lit the room in the last cell's blue.)
@@ -610,6 +613,7 @@ export class Rig {
     let headKey = this.list.length;
     for (let fi = 0; fi < this.list.length; fi++) {
       const f = this.list[fi], v = stage[f.id];
+      gain = f.bright;
       pos.set(f.p.x, f.p.y, f.p.z);
       q.setFromEuler(E.set(f.rot.pitch * RAD, f.rot.yaw * RAD, f.rot.roll * RAD, 'YXZ'));
       const s1 = f.scale ?? 1, sy = f.scaleY ?? s1, sz = f.scaleZ ?? s1, base = BASE.compose(pos, q, sc.set(s1, sy, sz));

@@ -55,7 +55,16 @@ replaced by the next visit's rather than piling up (one you changed stays in you
    many, where, and Add. Most cheap PARs are one of the generic types: the channel table in the
    manual ("CH1 dimmer, CH2 red...") says which. Anything
    else: open a GDTF / QLC+ / OFL file, or make your own type, even by trying
-   the channels on the real fixture with the channel wizard. A pixel head or bar (a bee eye, a
+   the channels on the real fixture with the channel wizard. **Make my own…** has the usual layouts
+   under **Start from…** (dimmer, RGB, RGBW, 7 and 8 channel PARs, moving heads, a wash, a gobo
+   spot): take the one with the same number of channels, then **Check them on the fixture…**. It goes
+   through them one by one with the light on (dimmer up, shutter open, white, a colour on its own)
+   and says what should happen: **That's right**, or pick what it is instead; **The rest is right,
+   done** stops early. A gobo wheel, a colour wheel and a shutter open into their values: move the
+   slider, press **A new one starts at…** each time something else comes, and say what it is (a
+   gobo by its picture, a colour, open, closed or strobe), or fill in so many slots of so many
+   values. Machines, smoke and winches get nothing from it. Under the table: how far it pans and
+   tilts and its beam angle, from the data sheet. A pixel head or bar (a bee eye, a
    37-LED wash, a 4-lite blinder) is a few head channels and then the same few channels for every
    LED: in your own type **+ Cells…** adds them in one go (red, green, blue, white per LED, or rows
    of your table as the first LED, times 61), with the shape when it has one (rings of 1, 6, 12, 18
@@ -260,9 +269,10 @@ Three more demos come with their own room on the 3D stage:
   blackout on signal loss sends its height to 0 as well: fine while its motion enable is on that
   output too (that goes to 0 and the winch stops), but a winch without one needs its own
   controller's hold on DMX loss.
-- **Nothing fires by itself.** Jumping about or scrubbing the timeline, Next part and Next song never fire a moment (on
-  stage the real lights and heads do follow a drag of the playhead; the first drag says so, and
-  Blind is the way to look around without them); Play
+- **No machine fires by itself.** Jumping about or scrubbing the timeline, Next part and Next song never fire one: confetti,
+  flames, sparks, CO2, bubbles and fog show in the pictures only (a strobe or a blinder does come on when the playhead is put into it). On
+  stage the real lights and heads follow a drag of the playhead; the first drag says so, and
+  Blind is the way to look around without them. Play
   right after a jump starts just after where it landed (from the very start, what's on 0:00
   happens); a list the timeline jumped onto keeps its machines quiet through its own follow-ons
   until GO. A list the timetable plays never fires machines (nobody may be there). GO and Auto GO
@@ -764,20 +774,24 @@ Three more demos come with their own room on the 3D stage:
   The **Effects** track opens (its ▸): a row for each knob its effects have (speed, size, spread...)
   with a line over every bar at that knob's value. Drag the line up or down to change the effect's
   own value; double-click it (or Alt+click) for a point there, and the knob follows a **curve**
-  along that bar while the song plays: drag the points, double-click one to take it away. A cue
+  along that bar: drag the points, double-click one to take it away. A cue
   list's track opens too, into its **level** over the song: a dashed line at full until you click in
   the row, which puts a point there (one point: that level all song long; more: straight lines
   between them, snapped to the beat, Alt: free). Drag the points, double-click one to take it away.
   From the keyboard: Enter on the row puts a point at the playhead; on a point the up and down arrows
   change its level (5 %, Shift 1 %), left and right move it a beat (Shift a bar), Delete removes it.
-  While the song plays it scales the list's fader (the fader still pulls it down; paused, the fader
-  alone). The **Moments** track opens into **how long** each moment lasts, a bar from it on: drag its
+  It scales the list's fader (the fader still pulls it down), playing or stopped at a place in the song, until you move the
+  list by hand. The **Moments** track opens into **how long** each moment lasts, a bar from it on: drag its
   end, or the arrow keys on it (half a second, Shift a tenth; 30 s at most). Play runs
   the show on the song's clock, in Live and on the 3D stage
   too (Live has a play/pause chip with the time at the top). Going through the song is safe: grab
   the green playhead anywhere along its height (or drag on the ruler, click a part, Home, End, the
-  arrows) and the stage shows the looks at that point (cues, effects, blackout) while nothing fires.
-  Moments only fire while playing forward; confetti, flames, sparks and CO2 only with the machines
+  arrows) and the stage is the show at that point. It's the same whichever way you come from: a cue
+  is as far into its fade as it would be, an effect is at its step, a strobe or a blinder that's going
+  on there is on. The stage holds still only as far as the song does: standing there, effects and a
+  chase run on, and a strobe goes on (30 s at most); move the playhead and it's exact again.
+  Machines don't fire from it: a flame or the fog the playhead stands in shows in the 2D and 3D
+  pictures, not on the real stage. They only fire while playing forward; confetti, flames, sparks and CO2 only with the machines
   armed (the chip in the transport says which; a strobe, blinder, fog or bubble hit fires on Safe
   too); flames, CO2 and sparks carry a hazard mark on the tracks, confetti a 1×.
   Let go while it was playing and it plays on from there. Space plays and pauses; the volume stays with this browser. A reload
@@ -872,7 +886,7 @@ Three more demos come with their own room on the 3D stage:
   Several lights at once: the gizmo moves them all, or turns each in its place by the same amount;
   the panel at the bottom sets X, height, Z, turn, tip and roll for the whole selection ("mixed"
   means they differ; − and + move each one a step; a tap on its name folds it away, and it stays
-  folded in this browser), Spread puts them evenly between the outer two,
+  folded in this browser), Spread puts them evenly between the outer two, **Place and turn…** opens their Mounting tab for all of them (rows, arcs, circles, a truss, fanned out),
   and Aim turns fixed lights (PARs, blinders, strobes) to face the spot too. A light clicked here
   is selected in the fixture list too (it scrolls to it). Moving heads turn at a real head's speed
   (about two seconds for a full pan, speeding up and braking), so a fast effect looks like a real
@@ -1138,9 +1152,10 @@ Three more demos come with their own room on the 3D stage:
   on and off, on the picture and, with **On the real lights too**, on the real ones (through the
   programmer, so Blind, Blackout and the machine safety apply as always; machines get nothing;
   switching it off or closing gives the lights back what they had). Watch the real head do what
-  the picture does: tilting when it should pan means **Swap pan and tilt**. Turning the other way:
-  first check how it's mounted; if
-  that's right, its type has the direction the other way round from this light: **Pan turns the
+  the picture does, or let it ask: **Check which way it turns…** swings the pan, then the tilt, a
+  little and back, and you say whether the real one does the same, goes the other way (the picture
+  is turned round) or tilts instead (its type has pan and tilt mixed up: that's put right for every
+  light of the type). Set how it's mounted first. By hand: its type can have the direction the other way round from this light: **Pan turns the
   other way round** (or tilt) puts the picture, Aim and the 3D stage right and changes nothing on
   the wire. **Invert pan** / **Invert tilt** turn what a cue sends round instead (the real head and
   the picture both follow): for heads that should mirror each other. **Pan range** and **Tilt range** for a light whose type
@@ -1148,34 +1163,69 @@ Three more demos come with their own room on the 3D stage:
   or a front corner (it says how far from the middle and the edge, to put a bit of tape there), the
   head goes where the model thinks the mark is, nudge it (1°, 5° or 0.2° steps) until the real beam
   is on the mark, then **It's on the mark** works out its pan and tilt offsets: Aim and the 3D stage
-  agree with the room from then on. **Set up** picks more lights at once (the selected ones, all
+  agree with the room from then on.
+  **Its beam**: **Measure it…** works the angle out from a tape measure: how far it is from the lens
+  to a wall, how wide the circle there is, with a zoom at 0 % and at 100 % (a zoom that closes as it
+  goes up is kept that way round). **Match how bright it is…**: pick a light everything is compared
+  to, put both on a white wall, dim the brighter one until they look the same, **They look the
+  same**; the 3D stage then draws this one as much brighter or darker. **At full** and **At 50 %**
+  set it by eye against the picture (a lamp that stays dark for long has less at 50 %). Both are for
+  all the lights of the same type in the set, and for the pictures only: the DMX stays.
+  **Set up** picks more lights at once (the selected ones, all
   of its type, a group): mount, invert, swap and range go to all of them, each in its own place,
   mirrored for the ones on the other side of the middle (on its side on the left becomes on its
   side on the right); **Make the other 3 like Head 1** copies one light's setup to the rest (its
   offsets only when asked: every head is a little different). One Undo per change.
-- **Focus and calibrate** (a moving head's menu, for all the heads selected; or the link under
-  "Point it at a mark"): so ten heads really meet on one spot, the way the big consoles do it.
-  Tape a few marks on the real stage; the app suggests a rectangle on the deck and its middle, and
-  each mark's place can be typed in (metres across from the middle, back from the front edge, up
-  from the floor; a small plan shows them). Pick a mark, and for each head: steer it with the
-  arrows (or ◀ ▶ ▲ ▼, in 0.2°, 1° or 5° steps, or its Pan % and Tilt %) until the real beam is on
-  the tape, then **Head 3 is on Front left**; the next head that isn't on it yet comes up. **On the
-  real heads** sends it out (through the programmer, so Blind applies), **Only the one I'm steering
-  is lit** keeps the others dark so you know which beam is which; a gobo with a cross or a narrow
-  zoom helps. Once a head has been on three marks (four for its tilt offset too), **Work it out**
-  says where it really hangs (metres left or right, up, from the front edge), how it's turned, its
-  offsets and how well it fits: "fits all its marks within 2 cm", or which mark is off (steered
-  wrongly, or the tape isn't where the table says). If its pan turns the other way round from
-  what its type says it says so, and Use it ticks "Pan turns the other way round" for it (a tilt
-  the other way round is the same to the beams as a pan offset of 180°, so it comes out as that); if it
-  points as if it hung quite differently (turned over), it says that too. With every mark at one
-  height, a head's mirror image on the other side of them fits just as well; it then takes the
-  likelier one (not reversed, above the floor) and says so: give one mark another height (a box
-  on the stage) and steer it there to settle it. With **six marks or more**, one of them at least 40 cm higher or lower than the others, a head whose pan or
-  tilt goes further (or less far) than its manual or profile says is measured too: "Its pan goes
-  630° and its tilt 250°, not the 540° and 270° its profile says", and Use it keeps that for the
-  light (with fewer that don't meet, or all at one height, it says what would measure it). Its invert settings are
-  never changed.
+- **A whole group at once**: **Place and turn the group…** in a group's menu, **Mounting of the 8
+  selected…** in a light's, **Place and turn…** on the 3D stage. The box at the top puts them **in a
+  row**, **an arc**, **a circle** or **a column**, on a truss of the room, the stage or the floor, or
+  at a height, with the width, the middle and the depth in metres, in the order they are in now or
+  the fixture list's. Then their direction: all at a mark (fixed lights point there, heads turn
+  their front to it), **Fan out** by so many degrees from the middle one to the outer ones (minus:
+  inwards), **All parallel**. **Mirrored pairs** makes the heads on the right pan the other way, so
+  one pan value opens and closes the pair. How they hang, the angles, the beam and the rest below go
+  to all of them too.
+- **Set up lights** (the message after Add fixtures, **Set up the 4 lights…** in a light's menu, or
+  Ctrl+K "set up"): from "it's patched" to "they all do the same", in six short steps. Open any of
+  them at any time, in any order, and come back later. **On the real lights** lets the real ones do
+  what the picture does; cues and effects leave them alone meanwhile, Blind, Blackout and the masters
+  still apply (it says so when one of them keeps the lights dark). Closing gives them back. Undo
+  in here goes back to where it was opened, not further.
+  1. **Light up**: one light blinks, the others are dark. Is it the right one? If not, it says what
+     to look at: the address as DIP switches, the mode, the cable.
+  2. **How they hang**: all at once, some of them (the first half on one truss, the second on the
+     other) or one by one, in a row on a truss, roughly. Tick **measured with
+     a tape** when the places are exact: then the marks have less to find out.
+  3. **Which way they turn**: the heads nod to one side. Tap the ones that don't do it like the
+     picture, a quarter turn a tap (their front faces another way). Then they swing sideways: tap
+     the ones that go the other way.
+  4. **Point at marks**: put a few crosses of tape on the stage (the stage's corners do as well).
+     Push the lit circle onto a cross: drag it on the picture, use the arrows or the arrow keys (5 cm,
+     20 cm or 1 m a step, Shift five times that; as seen from the audience or from the stage), or type
+     pan and tilt. **It's on Front left**, and the next head comes up. Nothing to press afterwards:
+     every mark is used at once. It says how far off each head may still be ("± 10 cm") and which
+     mark helps most next. What to expect: one mark finds the
+     direction, two bring it to a circle's width, with four it usually hits any spot within 10 cm.
+     The ± is on the careful side: it counts what the show can't know yet. Heads on the same truss learn from
+     the ones done before, so do the first one well.
+     A head that pans the other way or hangs quite differently from what the show says is found
+     from three or four marks, and so is one that goes further than its type says (630° instead of
+     540°, usual with a generic type): until four marks have settled that it says so in the ±. Something doesn't fit: it names the mark, steer it
+     there again or put its place right under **Where the marks are…** (type it, or drag it on the
+     picture); every head that was on it is worked out again.
+  5. **Beam size**, so the pictures show circles as big as the real ones: push one edge of the circle
+     onto a cross, then the other edge (no tape measure), or type how wide the circle is, or move a
+     slider until it looks right. With a zoom at both ends. For all lights of the type.
+  6. **Try together**: click anywhere on the stage and all of them go there; follow a spot round,
+     all parallel, circle, side to side, up and down. One is off? Tap it, and it's back at the marks.
+- **Put right later**: what was measured is kept with the show. A head bumped in the afternoon: **Start
+  Head 3 again** and two or three marks. Moved a light in the show by hand since? It asks whether the
+  real one moved too. **Make position presets of the marks** makes one preset per mark with every
+  head's own pan and tilt; cues that use them follow whenever a head is lined up again.
+- **Effects move every head the same way** (step 6; on in new shows): left is left and up is up for
+  every head, however it hangs, whichever way its front is and however far it turns, so a circle is
+  the same circle for all of them. Off (as in shows made before), an effect turns each head by a part
+  of its own range. Inverted heads stay mirrored either way.
 - **Find pan and tilt** (in the menu of a light whose profile names nothing that moves it, a plain
   profile from RDM with "Channel 1" to "Channel 12"; and on the patch dialog's Channels tab of any
   light that doesn't move, "Does it move?", for a file that got it wrong): every channel with a
@@ -1185,12 +1235,8 @@ Three more demos come with their own room on the 3D stage:
   steady), so it lights while you steer it onto marks; one channel may reset the light or turn its
   lamp off, put that slider back to 0 then; how far each goes (540° and 270° unless the manual says
   otherwise; six marks, one at least 40 cm higher or lower, measure it later), and save it for this light or for all of its type. It's
-  a head from then on (Aim, 3D, presets), and **Save and focus on marks** goes straight on to Focus
-  and calibrate. **Use it** puts that into the show (one Undo): from then on Aim, the 3D stage and every
-  position worked out from a place point it where the real one goes. **Keep the marks as position
-  presets** makes one position preset per mark with each head's own pan and tilt (focus palettes):
-  at the next venue, steer them again and keep them again, and every cue using them follows. What
-  was steered stays while the app is open, also when the dialog is closed.
+  a head from then on (Aim, 3D, presets), and **Save and line it up on marks** goes straight on to the
+  marks in Set up lights.
 - **Big rigs**: past a dozen lights the fixture list gets a filter (name, type, group, or an
   address: "25" finds whatever sits on channel 25). Add fixtures works from the keyboard: it opens
   in its search box, Enter takes the first one found, Enter again goes on to How many; Down goes

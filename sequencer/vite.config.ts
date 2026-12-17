@@ -49,5 +49,6 @@ export default defineConfig({
   server: { watch: { ignored: ['**/dist/**', '**/dist-*/**', '**/test-results/**', '**/playwright-report/**'] } },
   // app-level tests load the real app (Svelte runes) in happy-dom: Svelte's browser build
   ...(process.env.VITEST ? { resolve: { conditions: ['browser'] } } : {}),
-  test: { include: ['src/**/*.test.ts'], server: { deps: { inline: [/svelte/] } } },
+  // (an app-level test's first import is the whole app: seconds on a busy machine)
+  test: { testTimeout: 30000, include: ['src/**/*.test.ts'], server: { deps: { inline: [/svelte/] } } },
 });

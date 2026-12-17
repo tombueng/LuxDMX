@@ -397,9 +397,12 @@ test('the Effects track opened: a row per knob; the line drags the effect\'s own
   await page.evaluate((t) => { const p = (window as any).__luxdmx.timeline; p.seek(t); void p.play(); }, it.at + it.len * curve.pts[1][0]);
   await expect.poll(() => page.evaluate((e) => (window as any).__luxdmx.engine.fxOver[e]?.speed ?? 0, fxId), { timeout: 8000 }).toBeGreaterThan(8);
   await page.evaluate(() => (window as any).__luxdmx.timeline.pause());
-  await expect.poll(() => page.evaluate((e) => (window as any).__luxdmx.engine.fxOver[e], fxId)).toBeUndefined();
+  // (paused, the stage stays the song's there: the curve's value too; past the bar it's the effect's own)
+  await page.waitForTimeout(200);
+  expect(await page.evaluate((e) => (window as any).__luxdmx.engine.fxOver[e]?.speed ?? 0, fxId)).toBeGreaterThan(8);
   // a double-click on a point takes it away; down to one, the curve goes (the playhead off it first)
   await page.evaluate((t) => (window as any).__luxdmx.timeline.seek(t), it.at + it.len + 2);
+  await expect.poll(() => page.evaluate((e) => (window as any).__luxdmx.engine.fxOver[e], fxId)).toBeUndefined();
   await row('speed').locator('circle.pt').nth(1).dblclick();
   await expect.poll(() => page.evaluate(() => (window as any).__luxdmx.show.timeline.items[0].curves?.[0]?.pts.length)).toBe(2);
   await row('speed').locator('circle.pt').nth(0).dblclick();
@@ -455,18 +458,19 @@ test('a list\'s track opened: its level over the song, a point put and moved dim
   await page.mouse.move(pt!.x + pt!.width / 2, r!.y + r!.height * 0.9, { steps: 4 }); await page.mouse.up();
   await expect.poll(async () => (await pts())[0][1]).toBeLessThan(0.15);
   const level = (await pts())[0][1];
-  // paused nothing changes; playing, the list is at that level: the stage and the wire dimmer
-  expect(await page.evaluate((l) => (window as any).__luxdmx.engine.levelOver[l], list)).toBeUndefined();
+  // the stage is the song's where the playhead is, stopped or playing: the list at that level there,
+  // the stage and the wire dimmer
   await page.locator('.transport').getByRole('button', { name: 'Play' }).click();
   await expect.poll(() => page.evaluate((l) => (window as any).__luxdmx.engine.levelOver[l], list)).toBeCloseTo(level, 2);
   await expect.poll(lit).toBeLessThan(full * 0.5);
   await expect.poll(wire).toBeLessThan(wireFull);
   await page.locator('.transport').getByRole('button', { name: 'Pause' }).click();
-  await expect.poll(() => page.evaluate((l) => (window as any).__luxdmx.engine.levelOver[l], list)).toBeUndefined();
-  await expect.poll(lit).toBeGreaterThan(full * 0.9);
-  // a double-click on the point takes it away: the dashed line at full again
+  await page.waitForTimeout(200);
+  expect(await page.evaluate((l) => (window as any).__luxdmx.engine.levelOver[l], list)).toBeCloseTo(level, 2);
+  // a double-click on the point takes it away: the dashed line at full again, and the list with it
   await row.locator('circle.pt').dblclick();
   await expect.poll(pts).toBeUndefined();
+  await expect.poll(lit).toBeGreaterThan(full * 0.9);
   await expect(row.locator('line.own')).toHaveCount(1);
   // the keyboard: Enter on the row puts a point at the playhead (at full: there were none), the
   // arrows change it (5 %, Shift 1 %; a beat along), Delete takes it away
@@ -523,4 +527,27 @@ test('a list\'s track opened: its level over the song, a point put and moved dim
   // a show file keeps it
   const saved = await page.evaluate(async () => { const f = await import('/src/model/format.ts'); return f.parseShow(JSON.stringify((window as any).__luxdmx.show)).timeline!.items.find((i: any) => i.do.do === 'burst')!.do; });
   expect((saved as any).seconds).toBeCloseTo(dragged - 0.5, 5);
+});
+
+// The playhead is a place in the show: dragged there from before or from after, the stage is the same.
+test('a strobe or a blinder comes on when the playhead is put into it, from either side; a cue is as far into its fade', async ({ page }) => {
+  await bar(page);
+  await page.locator('.top .modes').getByRole('tab', { name: 'Timeline' }).click();
+  await page.evaluate(() => {
+    const a = (window as any).__luxdmx, l = a.show.cueLists[0], T = a.timeline.ensure();
+    const id = a.show.fixtures[0].id;
+    l.play = true;
+    for (const [k, v] of [[0, 0], [1, 1]]) { l.cues[k].fade = 4; l.cues[k].advance = { mode: 'manual' }; l.cues[k].values = { [id]: { intensity: v } }; l.cues[k].effects = []; }
+    T.items = [0, 1].map((k) => ({ id: `c${k}`, at: 1 + k * 10, lane: `list:${l.id}`, do: { do: 'goto', list: l.id, cue: l.cues[k].id } }));
+    T.items.push({ id: 'bl', at: 30, lane: 'special', do: { do: 'burst', attr: 'blinder', seconds: 4 } });
+    a.markDirty(0);
+  });
+  const seen = (t: number) => page.evaluate(async (t) => { const a = (window as any).__luxdmx; a.timeline.scrubStart(); a.timeline.scrub(t); a.timeline.scrubEnd(t); await new Promise((r) => setTimeout(r, 60)); return a.stageNow[a.show.fixtures[0].id].intensity; }, t);
+  for (const from of [0, 60]) {
+    await seen(from); expect(await seen(13)).toBeCloseTo(0.5, 1);     // half way into the 4 s fade
+    await seen(from); expect(await seen(12)).toBeCloseTo(0.25, 1);
+    await seen(from); await page.evaluate(() => (window as any).__luxdmx.timeline.seek(2)); expect(await seen(32)).toBe(1);
+  }
+  // (every light it has, not just the first)
+  expect(await page.evaluate(() => { const a = (window as any).__luxdmx; return a.show.fixtures.filter((f: any) => a.caps(f.id).intensity && !(a.stageNow[f.id]?.intensity > 0.99)).map((f: any) => `${f.name} ${a.kinds[f.id]} ${JSON.stringify(a.stageNow[f.id])}`); })).toEqual([]);
 });

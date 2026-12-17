@@ -26,18 +26,19 @@ class Ui {
   monitorUni = 0;                            // the universe the DMX monitor opens on
   fogFor: string[] | undefined;              // the machines a fog timer starts with (all when unset)
   patch = $state<string | null>(null);       // the fixture whose patch dialog is open
+  mountAll = false;      // its Mounting tab opens for the whole selection
   patchTab = $state<'patch' | 'channels' | 'leds' | 'mounting'>('patch');   // the tab it opens on
   patchMany = $state<string[] | null>(null); // ...or the lights patched together
-  focusCal = $state<string[] | null>(null);  // the heads in Focus and calibrate
+  setUp = $state<string[] | null>(null);     // the lights in Set up lights (ui/SetUpLights.svelte)
+  // (where it was left and which lights lit up: it opens there again)
+  setUpWas: { show: string; ids: string[]; step: 'light' | 'hang' | 'turn' | 'marks' | 'beam' | 'together'; lit: Record<string, boolean>; done: Record<string, boolean> } | null = null;
+  setUpStep: 'light' | 'hang' | 'turn' | 'marks' | 'beam' | 'together' | null = null;   // the step it opens on
   progJump = $state('');
   // a finger has no Shift: with this on, a tap on a light or a group adds it to the selection (or
   // takes it out), as Shift or Ctrl does with a mouse
   addSel = $state(false);
   adding = (e: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean }) => e.shiftKey || e.ctrlKey || e.metaKey || this.addSel;                      // a part of the programmer to go to ('pg-all': every channel), from Find anything
   panTiltFind = $state<string | null>(null);  // a light whose pan and tilt channels are being found
-  // what Focus and calibrate has seen this session: per head, per mark, the pan and tilt (a cue's)
-  // that put the real beam on it (kept when the dialog closes, gone with a reload)
-  calSeen = $state<Record<string, Record<string, { pan: number; tilt: number }>>>({});
   fxSel = $state<string[]>([]);              // selected effects (Effects panel)
   // The thick frame round the selected lights in 3D: shown while the pointer (or the keyboard) is
   // where lights are picked (the stage, the fixture list, groups, the cell picker), faded while it's

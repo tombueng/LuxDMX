@@ -10,12 +10,14 @@
 //   - then the effects (from cues, or started by hand), then the live layer (fog buttons), then
 //     the grand master and blackout
 import { isHeld, enableValue, isGated, isMachine, MACHINE_PROGRAMS, MAX_ON, KINETIC_CTL, kineticOff } from '../model/safety';
-import { FOGGY, type CueAction, type CueList, type Effect, type FixtureMode, type Preset, type Resolved, type Show, type Values, type Fixture } from '../model/types';
-import { headCellsOf, capsOf, modeOf, typeMap } from '../model/library';
+import { FOGGY, type Cue, type CueAction, type CueList, type Effect, type FixtureMode, type Preset, type Resolved, type Show, type Values, type Fixture } from '../model/types';
+import { headCellsOf, capsOf, isLooks, modeOf, typeMap } from '../model/library';
 import { isWide, placesOfLight, spansOf } from '../model/pixelLayout';
 import { ListPlayer, rampAt, type PlayerStatus, type Ramp } from './player';
 import { lerpResolved, resolveValues, spreadCells, stripCells } from './resolve';
+import { due as dueItems, type TimelineItem } from '../model/timeline';
 import { DARK, fitLook, renderFixture, level } from './render';
+import { stageMoveOf, type StageMove } from './stageMoves';
 import { EFFECT_MAP, applyFx, hash, paramsOf, runEffect, type EffectDef, type EffectParams, type Target } from './effects';
 
 // fog, haze and the effect machines (FOGGY): highest wins across lists, like a level (a haze list
@@ -135,6 +137,9 @@ export class Engine {
   blackout = false;
   bpm = 120;
   live: Record<string, Values> = {};          // fog buttons and the like: on top, never recorded
+  // What only the pictures show: a moment of the machines the playhead was put on (a flame in the 3D
+  // view, never on the wire: frames don't have it)
+  ghost: Record<string, Values> = {};
   // The machines that fire once or are dangerous (confetti, flames, sparks, CO2: model/safety.ts)
   // send 0 until a person arms them; the stage (the look) still has them, for the 2D and 3D view.
   armed = false;
@@ -171,7 +176,10 @@ export class Engine {
   private last = -1;
   private beatsSetAt = -1;     // (when a song last set the beat clock: the next frame counts on from there)
 
-  constructor(private getShow: () => Show, readonly now: () => number = () => performance.now() / 1000) {}
+  // (its clock: the page's, or a moment of the song while locate() goes through it)
+  private playAt: number | null = null;
+  readonly now: () => number;
+  constructor(private getShow: () => Show, clock: () => number = () => performance.now() / 1000) { this.now = () => this.playAt ?? clock(); }
 
   // ---- playback control (all by cue list id)
   go(id: string) {
@@ -309,6 +317,189 @@ export class Engine {
   }
   private liveWeight(id: string) { const r = this.liveFx.get(id); return r ? rampAt(r, this.now()) : 0; }
 
+  // ---- a place in the song
+  // The stage exactly as it would be at `t` had the song been played to there: the timeline's lists,
+  // effects and blackout worked out from the top each time, every cue, follow-on and effect at its
+  // own moment, so fades are as far along and effects at the same step whichever way the playhead
+  // came from. From there the clock runs on (the song plays on, or it's stopped there and a chase
+  // keeps chasing). Lists and effects the timeline doesn't touch stay as they are. What it puts on
+  // is quiet (`jumped`): nothing here fires a machine.
+  // `soft` (played from the top): a list without a cue yet keeps what it has, a blackout is only
+  // ended. `beat`: the song's beat at `t` (none: the beat clock is somebody else's).
+  locate(t: number, o: { soft?: boolean; beat?: number; items?: TimelineItem[] } = {}) {
+    const show = this.getShow(), items = o.items ?? show.timeline?.items ?? [];
+    if (!items.length || !Number.isFinite(t)) return;
+    const real = this.now(), base = real - t;
+    const { lists, masters, blackout } = this.drivenBy(items);
+    const fx = new Set(items.flatMap((i) => (i.do.do === 'effect' ? [i.do.effect] : [])));
+    const ev = this.lately(dueItems(items.filter((i) => i.do.do !== 'burst'), -Infinity, t));
+    // the beat clock on the song's; effects that run anyway (by hand) stay at the step they're at
+    const beat = o.beat ?? this.beats;
+    if (o.beat !== undefined) {
+      for (const s of this.fxSince.values()) s.beats = Math.round(s.beats + beat - this.beats);
+      this.beats = beat; this.beatsSetAt = real;
+    }
+    const secs = this.seconds + (this.last < 0 ? 0 : Math.max(0, real - this.last));
+    for (const id of lists) {
+      const p = this.players.get(id);
+      if (!p || (o.soft && !ev.some((i) => 'list' in i.do && i.do.list === id))) continue;
+      p.stop(); p.lastIndex = -1;
+    }
+    for (const id of masters) if (this.players.has(id)) this.players.get(id)!.master = 1;
+    for (const id of fx) { this.liveFx.delete(id); this.fxFlash.delete(id); }
+    const boWas = this.blackout;
+    if (blackout) this.blackout = false;
+    const since = new Map<string, number>(), stageWas = this.lastStage;
+    const driven = () => [...lists].flatMap((id) => { const p = this.players.get(id), l = this.list(id); return p?.running && l ? [{ p, l }] : []; });
+    // which effects run at this moment, and since when (one that stopped in between starts afresh)
+    const note = () => {
+      const now = this.now(), on = new Map<string, number>();
+      for (const id of fx) { const r = this.liveFx.get(id); if (r && (r.to > 0 || rampAt(r, now) > 0)) on.set(id, r.start); }
+      for (const { p } of driven()) { const f = p.fxOn(now); for (const id of f.ids) if (!on.has(id)) on.set(id, f.since); }
+      for (const id of [...since.keys()]) if (!on.has(id)) since.delete(id);
+      for (const [id, at] of on) if (!since.has(id)) since.set(id, at);
+    };
+    const step = (at: number, f: () => void, cue = true) => { this.playAt = at; note(); if (cue) this.lastStage = this.roughStage(driven().map((x) => x.p), at); f(); note(); };
+    // the lists' own follow-ons (and the ends of releases) up to a moment
+    const runTo = (until: number) => {
+      for (let n = 0; n < 5000; n++) {
+        let first: { p: ListPlayer; l: CueList; at: number } | undefined;
+        for (const { p, l } of driven()) { const at = p.nextDue(l, this.bpm); if (at <= until && (!first || at < first.at)) first = { p, l, at }; }
+        if (!first) return;
+        const { p, l, at } = first;
+        // (a chase that went round a hundred times by then: the last rounds say it all)
+        const round = p.loopTime(l, this.bpm), skip = round > 0 ? Math.floor((until - at) / round) - 2 : 0;
+        if (skip > 0) { p.shift(skip * round); continue; }
+        step(at, () => { const next = p.update(l, at, this.bpm); if (next >= 0) this.jumpTo(p.id, next); });
+      }
+    };
+    this.replaying = { lists, fx };
+    // (nothing is edited meanwhile: each list's look is built up cue by cue, not from the top at each)
+    for (const id of lists) this.player(id).cacheTracks = true;
+    try {
+      for (const i of ev) {
+        const at = Math.min(real, base + i.at);
+        runTo(at);
+        step(at, () => {
+          const a = i.do;
+          if (a.do === 'effect') { if (a.on) this.startEffect(a.effect, 0); else this.stopEffect(a.effect, 0.1); } else if (a.do !== 'burst') this.act(a);
+        }, i.do.do !== 'effect');
+      }
+      runTo(real);
+      this.playAt = real; note();
+    } finally {
+      this.playAt = null; this.replaying = null; this.lastStage = stageWas;
+      if (!this.cacheTracks) for (const id of lists) { const p = this.players.get(id); if (p) p.forgetTracks(); }
+    }
+    if (blackout && o.soft && this.blackout) this.blackout = boWas;
+    for (const id of lists) if (this.players.get(id)?.running) this.jumped.add(id);
+    for (const id of [...this.fxSince.keys()]) if (fx.has(id)) this.fxSince.delete(id);
+    // (their clocks, as tick() would have started them: from the whole beat they came on in)
+    for (const [id, at] of since) this.fxSince.set(id, { beats: Math.floor(beat - (real - at) * this.bpm / 60 + 1e-3), seconds: secs - (real - at) });
+    this.strobeFrom = base;
+  }
+  // What still matters of what was placed, so a long song is there at once: of a list that only goes
+  // from cue to cue, the last few (what a cue fades from, and what that came from). In a play a cue
+  // is what the list adds up to there; in a list of looks an older look still counts where nothing
+  // later set what it set. A list that does more (a cue that starts others, a GO or a release in
+  // between) is gone through from the top.
+  private lately(ev: TimelineItem[]): TimelineItem[] {
+    const lightsOf = this.fxLights(), KEEP = 4, skip = new Set<TimelineItem>(), by = new Map<string, TimelineItem[]>(), odd = new Set<string>();
+    for (const i of ev) {
+      const a = i.do;
+      if (a.do === 'off') return ev;
+      if ('list' in a) { if (a.do !== 'goto') odd.add(a.list); else { const x = by.get(a.list); if (x) x.push(i); else by.set(a.list, [i]); } }
+    }
+    for (const [id, its] of by) {
+      const l = this.list(id);
+      if (!l || odd.has(id) || its.length <= KEEP || l.cues.some((c) => c.actions?.length)) continue;
+      const cues = new Map(l.cues.map((c) => [c.id, c])), looks = isLooks(l), seen = new Set<string>();
+      // what later cues set: by light, its attributes, and by cell. (As nested sets, looked up and
+      // given up at the first thing missing: as text keys this was half of every jump in a big show.)
+      const set = new Map<string, { own: Set<string>; cells: Map<string, Set<string>> }>();
+      const at = (f: string) => { let r = set.get(f); if (!r) set.set(f, (r = { own: new Set(), cells: new Map() })); return r; };
+      const add = (c: Cue) => {
+        for (const f in c.values) {
+          const r = at(f), v = c.values[f];
+          for (const k in v) {
+            if (k !== 'cells' || !v.cells) { r.own.add(k); continue; }
+            for (const n in v.cells) { let x = r.cells.get(n); if (!x) r.cells.set(n, (x = new Set())); for (const z in v.cells[n as never] as object) x.add(z); }
+          }
+        }
+        // (its effects' lights by name too: an effect runs on while nothing names its lights)
+        for (const e of c.effects ?? []) for (const f of lightsOf(e)) at(f);
+      };
+      const covered = (c: Cue) => {
+        for (const e of c.effects ?? []) for (const f of lightsOf(e)) if (!set.has(f)) return false;
+        for (const f in c.values) {
+          const r = set.get(f), v = c.values[f];
+          if (!r) return false;
+          for (const k in v) {
+            if (k !== 'cells' || !v.cells) { if (!r.own.has(k)) return false; continue; }
+            for (const n in v.cells) { const x = r.cells.get(n); for (const z in v.cells[n as never] as object) if (!x?.has(z)) return false; }
+          }
+        }
+        return true;
+      };
+      const cueAt = (k: number) => { const a = its[k].do; return a.do === 'goto' ? cues.get(a.cue) : undefined; };
+      const gone = its.map(() => false);
+      for (let k = its.length - 1; k >= 0; k--) {
+        const c = cueAt(k);
+        gone[k] = !c || (its.length - k > KEEP && (!looks || seen.has(c.id) || (covered(c) && !!seen.add(c.id))));
+        if (c && !gone[k] && looks && !seen.has(c.id)) { seen.add(c.id); add(c); }
+      }
+      // (effects run on from cue to cue, their step counts from where they came on: the cues one of
+      // them carried on through stay, and a cue that ended one before it came on again)
+      const shares = (j: number, k: number) => !!cueAt(k)?.effects?.some((e) => cueAt(j)?.effects?.includes(e));
+      for (let k = its.length - 2; k >= 0; k--) {
+        if (!gone[k] || gone[k + 1]) continue;
+        let j = k - 1;
+        while (j >= 0 && gone[j]) j--;
+        if (shares(k, k + 1) || (j >= 0 && shares(j, k + 1))) gone[k] = false;
+      }
+      its.forEach((i, k) => { if (gone[k]) skip.add(i); });
+    }
+    return skip.size ? ev.filter((i) => !skip.has(i)) : ev;
+  }
+  private replaying: { lists: Set<string>; fx: Set<string> } | null = null;
+  private strobeFrom = 0;         // what a strobing flash blinks from (the song's start, once it was placed)
+  // What the timeline plays: its lists and the ones their cues' actions start in turn, the ones whose
+  // level an action sets, and whether it has a blackout
+  private drivenBy(items: TimelineItem[]) {
+    const lists = new Set<string>(), masters = new Set<string>(), seen = new Set<string>(), all = new Map(this.getShow().cueLists.map((l) => [l.id, l]));
+    let blackout = false;
+    const add = (a: CueAction) => {
+      if (a.do === 'blackout') blackout = true;
+      if (!('list' in a) || !all.has(a.list)) return;
+      if (a.do === 'master') { masters.add(a.list); return; }
+      lists.add(a.list);
+      if (seen.has(a.list)) return;
+      seen.add(a.list);
+      for (const c of all.get(a.list)!.cues) for (const x of c.actions ?? []) add(x);
+    };
+    for (const i of items) if (i.do.do !== 'effect' && i.do.do !== 'burst') add(i.do);
+    return { lists, masters, blackout };
+  }
+  // What these lists have on stage, for a light the next cue takes over (locate: whole frames would
+  // take too long)
+  private roughStage(ps: ListPlayer[], now: number): Record<string, Resolved> {
+    const looks = ps.sort((a, b) => a.stamp - b.stamp).map((p) => ({ look: p.look(now), w: p.weightAt(now) })).filter((x) => x.w > 0);
+    const out: Record<string, Resolved> = {};
+    for (const f of this.getShow().fixtures) {
+      let r: Resolved | undefined, own = false;
+      for (const { look, w } of looks) {
+        const v = look[f.id];
+        if (!v) continue;
+        if (!r && w >= 1) { r = v; continue; }
+        const i = Math.max(r?.intensity ?? 0, (v.intensity ?? 0) * w);
+        if (own) Object.assign(r!, v); else { r = { ...r, ...v }; own = true; }
+        r!.intensity = i;
+      }
+      out[f.id] = r ?? DARK;
+    }
+    return out;
+  }
+
   // a cue action (also run by the timetable: `from` '' is nobody's list)
   // A jump that's quiet from the start (the timeline, the timetable, a catch-up): one command, so no
   // frame can go out between the jump and its quiet (an armed flame mustn't fire from scrubbing)
@@ -327,7 +518,13 @@ export class Engine {
         break;
       }
       case 'blackout': this.blackout = a.on; break;
-      case 'off': for (const l of this.getShow().cueLists) if (l.id !== from) this.release(l.id); this.stopAllEffects(); break;
+      // (going through the song: only what the timeline plays)
+      case 'off': {
+        const r = this.replaying;
+        for (const l of this.getShow().cueLists) if (l.id !== from && (!r || r.lists.has(l.id))) this.release(l.id);
+        if (r) { for (const id of r.fx) this.stopEffect(id); } else this.stopAllEffects();
+        break;
+      }
     }
   }
 
@@ -406,7 +603,7 @@ export class Engine {
     // down still owns its lights, dimmer (Release hands them over). And who was asked for a colour
     // at all (white fixtures map only those).
     const held = new Map<string, number>(), colored = new Set<string>();
-    const smoke: Record<string, Partial<Record<(typeof SMOKE)[number], number>>> = {};
+    const smoke: Record<string, Partial<Record<(typeof SMOKE)[number], number>>> = {}, unsent: typeof smoke = {};
     // Lights some list sets single cells of: each cell's level is its brightest list's (a list that
     // doesn't name cells lights them all at its level), by weight and master like the light's own.
     // `rec`: the same without them (what Record stores). `plain`: the lists that don't name cells.
@@ -443,7 +640,7 @@ export class Engine {
         const { intensity: _i, fog, haze, confetti, bubbles, flame, sparks, co2, ...ltp } = v;
         // (most lights have none of these: one check, not seven)
         if (fog !== undefined || haze !== undefined || confetti !== undefined || bubbles !== undefined || flame !== undefined || sparks !== undefined || co2 !== undefined)
-          for (const k of SMOKE) if (v[k] !== undefined && !(quiet && isGated(k))) { const m = (smoke[fid] ??= {}); m[k] = Math.max(m[k] ?? 0, v[k]! * w * master); }
+          for (const k of SMOKE) if (v[k] !== undefined) { const m = ((quiet && isGated(k) ? unsent : smoke)[fid] ??= {}); m[k] = Math.max(m[k] ?? 0, v[k]! * w * master); }
         // (quiet: a machine's channel set by number in "All channels" stays quiet too)
         if (quiet && ltp.raw) ltp.raw = withoutChannels(ltp.raw, gatedChannels(modes.get(fid)));
         // (and a winch: a jump never moves one, it stays where it is until the list is played on)
@@ -522,6 +719,8 @@ export class Engine {
       // (fog or a machine put to a value here wins over a raw number on its channel too: "stop the
       // fog" and the page closing mean it)
       if (s.raw && SMOKE.some((k) => r[k] !== undefined)) s.raw = withoutChannels(s.raw, smokeChannels(modes.get(fid), r));
+      // (a head being set up: where it's steered wins over a number typed on its pan or tilt channel)
+      if (s.raw && (r.pan !== undefined || r.tilt !== undefined)) s.raw = withoutChannels(s.raw, (modes.get(fid)?.channels ?? []).flatMap((c, i) => ((c.attr === 'pan' && r.pan !== undefined) || (c.attr === 'tilt' && r.tilt !== undefined) ? [{ i }] : [])));
       // (a light with cells of its own: the live values reach every cell, then single cells on top)
       if ((lc || r.intensity !== undefined || r.color) && !s.cells && (s.cellVals || s.cellLvl || lc)) {
         const n = capsOf(modes.get(fid)).cells;
@@ -538,7 +737,7 @@ export class Engine {
       const rate = typeof r.strobe === 'number' ? r.strobe : 0;
       if (rate > 0.02 && !capsOf(modes.get(fid)).strobe) {
         const hz = 2 + 10 * rate;
-        if (Math.floor(now * hz * 2) % 2 === 1) { s.intensity = 0; if (s.cells) for (const c of s.cells) c.intensity = 0; if (s.cellLvl) s.cellLvl = new Float64Array(s.cellLvl.length); }
+        if (Math.floor((now - this.strobeFrom) * hz * 2 + 1e-6) % 2 === 1) { s.intensity = 0; if (s.cells) for (const c of s.cells) c.intensity = 0; if (s.cellLvl) s.cellLvl = new Float64Array(s.cellLvl.length); }
       }
     }
     // Masters last, on everything that makes light: intensity, pixel cells, and raw channel
@@ -620,6 +819,10 @@ export class Engine {
       if (m) this.hold(f, m, frames, stage[f.id], kin);
     }
     this.keepOrphans(show, modes, frames, kin);
+    // the frames are made: what the pictures show on top (a list's machines kept quiet by a jump, a
+    // moment the playhead stands on)
+    for (const [fid, m] of Object.entries(unsent)) for (const k of SMOKE) if (m[k] !== undefined) stage[fid][k] = Math.max(stage[fid][k] ?? 0, m[k]!);
+    for (const [fid, v] of Object.entries(this.ghost)) if (stage[fid]) mergeInto(stage[fid], resolveValues(v, fid, presets));
     return { frames, stage, look };
   }
 
@@ -755,7 +958,13 @@ export class Engine {
       const m = modes.get(t.fixture)!, n = t.cell === undefined ? 1 : capsOf(m).cells;
       return { u: n > 1 ? t.cell! / (n - 1) : 0.5, row: rowOf.get(t.fixture)!, rows: rowOf.size, at: t.cell === undefined ? undefined : placesOfLight(lightOf.get(t.fixture) ?? {}, m), cell: t.cell };
     });
-    const setup = { key, modes, p, targets, where };
+    let turn: Map<string, StageMove> | undefined;
+    if (def.category === 'move' && show.settings.stageMoves) {
+      turn = new Map();
+      const types = typeMap(show);
+      for (const id of rowOf.keys()) { const l = lightOf.get(id); if (l) turn.set(id, stageMoveOf(l, types.get(l.typeId))); }
+    }
+    const setup = { key, modes, p, targets, where, turn };
     if (this.cacheTracks) this.fxSetups.set(e, setup);
     return setup;
   }
@@ -796,7 +1005,7 @@ export class Engine {
     }
     run.sort((a, b) => FX_ORDER[a.def.category] - FX_ORDER[b.def.category]);
     const base = run.some((r) => r.p.lightUp) ? new Map(Object.entries(stage).map(([id, s]) => [id, s.intensity ?? 0])) : undefined;
-    for (const { e, def, p, f, setup: { targets, where } } of run) {
+    for (const { e, def, p, f, setup: { targets, where, turn } } of run) {
       let since = this.fxSince.get(e.id);
       // Tempo effects count from the last whole beat, so their steps land on the beat (and on the
       // music's kicks when the beat clock follows a microphone).
@@ -806,7 +1015,7 @@ export class Engine {
       // one effect that can't run (a formula, a picture, a value from a file) stops itself, never
       // the frame: everything else goes on going out (the app says which one, from `broken`)
       try {
-        applyFx(stage, targets, runEffect(def, p, targets.length, total, seedOf(e.id), where, clock), def, p, f * p.level, (id) => capsOf(modes.get(id)!).cells, held, base);
+        applyFx(stage, targets, runEffect(def, p, targets.length, total, seedOf(e.id), where, clock), def, p, f * p.level, (id) => capsOf(modes.get(id)!).cells, held, base, def.category === 'move' ? turn : undefined);
       } catch (err) {
         if (!this.broken.has(e.id)) this.broken.set(e.id, (err as Error)?.message ?? String(err));
         continue;
@@ -820,7 +1029,7 @@ export class Engine {
 }
 
 interface FxSetup {
-  key: string; modes: Map<string, FixtureMode | undefined>; p: EffectParams; targets: Target[];
+  key: string; modes: Map<string, FixtureMode | undefined>; p: EffectParams; targets: Target[]; turn?: Map<string, StageMove>;
   where: { u: number; row: number; rows: number; at: ReturnType<typeof placesOfLight> | undefined; cell: number | undefined }[];
 }
 

@@ -5,7 +5,7 @@
 // clock runs from the start of the time before the song (`start`, below 0) to the end of the time
 // after it (`end`); the song itself plays from 0 to its `duration`.
 import type { Show } from '../model/types';
-import { due, spanOf, stateAt, type Timeline, type TimelineAction, type TimelineItem } from '../model/timeline';
+import { due, spanOf, type Timeline, type TimelineAction, type TimelineItem } from '../model/timeline';
 import { CrowdSound } from '../audio/crowd';
 import { DEMO_BPM, DEMO_SECONDS, demoPeaks, playDemo } from './beat';
 import { beatAfter, partAfter, partsOf, startOf, type Part } from './gig';
@@ -18,8 +18,11 @@ export interface TimelineHost {
   checkpoint(): void;
   markDirty(delay?: number): void;
   doTimeline(a: TimelineAction, catchUp: boolean): void;
-  // soft: lists without a cue there keep what they have (playing from the top: never a dark moment)
-  putTimelineState(s: ReturnType<typeof stateAt>, items: TimelineItem[], soft?: boolean): void;
+  // the stage as it is at t. soft: lists without a cue there keep what they have (playing from the
+  // top: never a dark moment); playing: the song goes on from there at once
+  putTimelineState(t: number, soft?: boolean, playing?: boolean): void;
+  timelinePaused?(): void;            // stopped in the middle: the stage stays the song's there
+  timelineOver?(): void;              // at its end, or put back to its start: nothing of it goes on
   songEnded?(): void;                 // the song played to its end by itself
 }
 
@@ -239,7 +242,7 @@ export class TimelinePlayer {
     }
     // starting somewhere in the middle: the stage as it would be there; and a moment placed right
     // where it starts happens too (the next tick takes (last, now])
-    if (top) this.putState(span.from < 0 ? from : 0, true); else this.putState(from);
+    if (top) this.putState(span.from < 0 ? from : 0, true, true); else this.putState(from, false, true);
     this.countTo = top?.clicks.length ? top.downbeat : -Infinity;
     this.countN = top?.clicks.length ?? 0;
     this.last = top ? Math.min(from, 0) - 1e-3 : fresh ? from - 1e-3 : from;
@@ -253,15 +256,16 @@ export class TimelinePlayer {
     this.position = Math.max(this.start, Math.min(this.end, this.now()));
     this.stopSound?.(); this.stopSound = undefined;
     this.playing = false;
+    this.app.timelinePaused?.();
   }
   // another song is up: stopped at its very start, nothing waiting (and no part of the last one looping)
-  reset() { this.pause(); this.position = this.start; this.clock = this.position; this.landed = Number.NaN; this.missing = ''; this.top = true; this.loop = null; }
+  reset() { this.pause(); this.position = this.start; this.clock = this.position; this.landed = Number.NaN; this.missing = ''; this.top = true; this.loop = null; this.app.timelineOver?.(); }
   // A part of the song played over and over while it's worked on (Loop this part): at its end, back
   // to its start, as a jump (the stage as it is there, no moment fires on the way back). Only when
   // playing reaches its end: a jump past it plays on from there. Not kept with the show.
   loop = $state<{ name: string; from: number; to: number } | null>(null);
   // (a show opened, another song file: Play starts from the top)
-  stop() { this.pause(); this.top = true; }
+  stop() { this.pause(); this.top = true; this.app.timelineOver?.(); }
   // after a reload: where the song was (and going on if it was playing). Without a click on the
   // page the browser may keep it silent: the first touch brings the sound in where it is.
   resumeAt(pos: number, playing: boolean) {
@@ -276,8 +280,10 @@ export class TimelinePlayer {
     });
   }
   toggle() { if (this.playing) this.pause(); else void this.play(); }
-  // A jump (a click on the ruler, Home, End, the arrows): the stage as it would be there (cues,
-  // effects, blackout), never a moment: no confetti, flames, sparks, CO2 or fog burst from jumping.
+  // A jump (a click on the ruler, Home, End, the arrows): the stage as it would be there, the same
+  // from either side: cues as far into their fades, effects at their step, blackout, a strobe or a
+  // blinder that's going on. No confetti, flames, sparks, CO2 or fog burst fires from jumping (the
+  // pictures show it).
   seek(t: number) {
     const was = this.playing;
     if (was) this.pause();
@@ -293,9 +299,22 @@ export class TimelinePlayer {
   private scrubWas = false;
   scrubbing = $state(false);
   scrubStart() { this.scrubWas = this.playing || !!this.starting; this.pause(); this.scrubbing = true; this.top = false; }
-  scrub(t: number) { this.position = Math.max(this.start, Math.min(this.end, t)); this.putState(this.position); }
+  // (a big show takes a moment to work a place out: then once a frame, the latest, not at every
+  // step of the mouse)
+  scrub(t: number) {
+    this.position = Math.max(this.start, Math.min(this.end, t));
+    if (this.putMs > 4 && performance.now() - this.putAt < 25 + this.putMs) { this.putDue = true; return; }
+    this.putNow();
+  }
+  private putAt = -1e9; private putMs = 0; private putDue = false;
+  private putNow() {
+    const t0 = performance.now();
+    this.putDue = false;
+    this.putState(this.position);
+    this.putAt = performance.now(); this.putMs = this.putAt - t0;
+  }
   scrubEnd(t: number) {
-    this.scrub(t); this.scrubbing = false;
+    this.position = Math.max(this.start, Math.min(this.end, t)); this.putNow(); this.scrubbing = false;
     if (this.scrubWas && this.position < this.end - 0.05) void this.play(false);
     else this.landed = this.position;
     this.scrubWas = false;
@@ -304,6 +323,7 @@ export class TimelinePlayer {
 
   // every app tick: what's due since the last one
   tick() {
+    if (this.putDue) this.putNow();
     if (!this.playing) return;
     const tl = this.tl;
     if (!tl) { this.pause(); return; }
@@ -334,6 +354,7 @@ export class TimelinePlayer {
       // the show is over: effect bars that would run on past it stop with it
       for (const i of due(tl.items, t, Number.POSITIVE_INFINITY)) if (i.do.do === 'effect' && !i.do.on) this.app.doTimeline(i.do, false);
       this.pause(); this.position = span.to;
+      this.app.timelineOver?.();
       this.app.songEnded?.();
     }
   }
@@ -351,12 +372,8 @@ export class TimelinePlayer {
     else this.seek(to.at);
     return to;
   }
-  // the stage as the timeline says it is at t (lists on their latest cue, its effects, blackout)
-  private putState(t: number, soft = false) {
-    const tl = this.tl;
-    if (!tl?.items.length) return;
-    this.app.putTimelineState(stateAt(tl.items, t), tl.items, soft);
-  }
+  // the stage as the timeline says it is at t (its lists, effects, moments, blackout)
+  private putState(t: number, soft = false, playing = false) { if (this.tl?.items.length) this.app.putTimelineState(t, soft, playing); }
 }
 
 // A count-in: a short click on each beat at these times (the first of each bar higher)

@@ -88,6 +88,7 @@ export function rigFixtureFull(f: Fixture, m: Mode, k: FixtureKind, t: FixtureTy
     anim: look === 'spot' && has('animation') ? { rot: chOf(m, 'animationRotation')?.ranges } : undefined,
     // its beam's opening angle: its own, else its type's data (else the 3D stage guesses by its kind)
     beam: f.beamDeg ?? t?.physical?.beamDeg,
+    ...(f.bright ? { bright: f.bright } : {}),
     ...(c.heads > 1 && m ? { heads: c.heads, headCells: headCellsOf(m), headPan: c.cellMoves.includes('pan'), barPan: m.channels.some((ch) => ch.attr === 'pan' && ch.cell === undefined) } : {}),
     // a winch: its travel and speed from its type (a guess without), its soft limits
     ...(has('hoist') ? { winch: { travel: t?.physical?.travel ?? 4, speed: t?.physical?.hoistSpeed ?? 0.4, ...(f.hoistLimits ? { limits: f.hoistLimits } : {}) } } : {}),

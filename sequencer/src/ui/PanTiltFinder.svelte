@@ -74,7 +74,7 @@
   function calibrate(only: boolean) {
     const ids = only ? [id] : same.map((x) => x.id);
     save(only);
-    ui.focusCal = ids;
+    ui.setUpStep = 'marks'; ui.setUp = ids;
   }
   const ROLES: [Role, string, string][] = [['pan', 'Pan', 'turns it left and right'], ['tilt', 'Tilt', 'tilts it up and down'], ['dim', 'Dimmer', 'makes it brighter'], ['open', 'Shutter', 'opens its shutter at the value it is at now (leave the slider where the light is on and steady)']];
   const fineChoices = $derived(m ? m.channels.map((c, i) => ({ i, label: `${i + 1}: ${c.name}` })) : []);
@@ -108,7 +108,7 @@
     <div class="row">
       <label>Pan goes <input type="number" min="10" max="1080" bind:value={panDeg} style="width:5em" aria-label="Pan range in degrees" />°</label>
       <label>Tilt goes <input type="number" min="10" max="1080" bind:value={tiltDeg} style="width:5em" aria-label="Tilt range in degrees" />°</label>
-      <span class="faint small">from 0 to 255, as the manual says (most heads 540° and 270°). Not sure? Focus and calibrate with six marks, one at least 40 cm higher or lower than the rest, measures it.</span>
+      <span class="faint small">from 0 to 255, as the manual says (most heads 540° and 270°). Not sure? Lining it up on six marks, one at least 40 cm higher or lower than the rest, measures it.</span>
     </div>
     <div class="row foot">
       {#if !ok}<span class="faint small">{pan < 0 && tilt < 0 ? 'Which one is pan, which one tilt?' : 'Pan and tilt go 10° to 1080°.'}</span>{/if}
@@ -116,7 +116,7 @@
       <button onclick={onclose}>Cancel</button>
       <button onclick={() => save(true)} disabled={!ok}>For {f.name} only</button>
       {#if same.length > 1}<button onclick={() => save(false)} disabled={!ok}>For all {same.length} lights like it</button>{/if}
-      <button class="primary" onclick={() => calibrate(same.length < 2)} disabled={!ok || pan < 0 || tilt < 0} title={pan < 0 || tilt < 0 ? 'Focus and calibrate needs pan and tilt' : ''}>{same.length > 1 ? `Save for all ${same.length}` : 'Save'} and focus on marks…</button>
+      <button class="primary" onclick={() => calibrate(same.length < 2)} disabled={!ok || pan < 0 || tilt < 0} title={pan < 0 || tilt < 0 ? 'Lining it up needs pan and tilt' : ''}>{same.length > 1 ? `Save for all ${same.length}` : 'Save'} and line it up on marks…</button>
     </div>
   {/if}
 </Modal>

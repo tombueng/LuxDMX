@@ -41,9 +41,11 @@ play the show from big buttons, your phone or a song's timeline. No install, no 
 - **RDM rig check.** Finds the lights on the cable, compares them with your patch and fixes
   addresses and modes.
 - **Set up at the venue.** Try every channel of a light, change what a channel does, turn and mirror
-  a LED panel until its test picture looks right. Steer the moving heads onto four bits of tape
-  and it works out where they really hang, so they all meet on one spot (six marks at two heights
-  also measure how far pan and tilt really go). A light with a plain profile gets its pan and tilt
+  a LED panel until its test picture looks right. **Set up
+  lights** walks you through it: which light is blinking, how they hang, which way they turn, then
+  push the beams onto two or three crosses of tape and it works out where the heads really are, so
+  they all meet on one spot and effects move them all the same way. One got bumped? Two marks and
+  it's right again, and the cues follow. A light with a plain profile gets its pan and tilt
   found by trying its channels.
 - **Templates** for a band, a DJ night, theatre, church, cinema and bar. QLC+ workspaces in and out.
 - **The DMX runs in its own thread**, so a busy page never makes the lights stutter. Works offline
