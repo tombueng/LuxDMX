@@ -43,6 +43,7 @@
     <button class="go" onclick={() => app.go(list.id)} disabled={!list.cues.length} title="Next cue in {list.name} (Space)">
       <span class="gol">GO <Icon name="play" size={20} /></span><span class="gon">{list.name}</span></button>
     <button class="back" onclick={() => app.back(list.id)} disabled={!st?.running || st.index <= 0} title="Previous cue" aria-label="Back"><Icon name="back" size={18} /></button>
+    {#if !app.locked || app.canPutBack}<button class="before" onclick={() => app.putBack()} disabled={!app.canPutBack || app.timeline.playing} title="A wrong press? The stage back to how it was before it (Backspace)" aria-label="As it was before"><Icon name="undo" size={18} /></button>{/if}
     {/if}
     <div class="info">
       <div class="lst">
@@ -91,8 +92,8 @@
 {#snippet bo()}
   <button class="bo" class:on={app.blackout} aria-pressed={app.blackout} class:arming={boArm > 0} style="--hold:{BO_HOLD}ms" title={app.locked ? 'Hold to black out, tap to come back' : 'Blackout (B)'}
     onclick={() => { if (boFired) { boFired = false; return; }       // (the click that ends a hold that fired, or a key handled below)
-      if (!app.locked || app.blackout) app.blackout = !app.blackout; else ui.toast('Hold Blackout a moment to black out', 2500); }}
-    onpointerdown={() => { boFired = false; if (app.locked && !app.blackout) { boArm = setTimeout(() => { boArm = 0; boFired = true; app.blackout = true; }, BO_HOLD) as unknown as number; } }}
+      if (!app.locked || app.blackout) { app.keepMoment(); app.blackout = !app.blackout; } else ui.toast('Hold Blackout a moment to black out', 2500); }}
+    onpointerdown={() => { boFired = false; if (app.locked && !app.blackout) { boArm = setTimeout(() => { boArm = 0; boFired = true; app.keepMoment(); app.blackout = true; }, BO_HOLD) as unknown as number; } }}
     onpointerup={boStop} onpointerleave={boStop} onpointercancel={boStop}
     onkeydown={(e) => {
       if (!app.locked || (e.key !== 'Enter' && e.key !== ' ')) return;
@@ -111,7 +112,7 @@
   .gol { display: inline-flex; align-items: center; gap: .35rem; }
   .gon { font-size: .76rem; font-weight: 600; letter-spacing: 0; opacity: .75; max-width: 9rem; overflow: hidden; text-overflow: ellipsis; }
   .go:hover:not(:disabled) { background: #5be070; }
-  .back { padding: .4rem .8rem; }
+  .back, .before { padding: .4rem .8rem; }
   /* (one width whatever the cues are called: Release and Auto GO after it stay where the hand is, a
      long name is cut short with …, the whole name in its tooltip) */
   .info { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto auto; column-gap: .8rem; align-items: center; min-width: 0; position: relative; padding-bottom: .3rem; flex: 0 1 auto; width: clamp(16rem, 30vw, 26rem); }

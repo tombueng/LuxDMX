@@ -139,6 +139,7 @@
       // (a locked page still has the machines and Blackout on it: for staff, a page of just the looks)
       { sep: true },
       { label: 'First, a page with just the looks (for staff)', icon: 'plus', run: looksOnly },
+      { label: 'Hand over to somebody else…', icon: 'printer', run: () => (ui.modal = 'handover') },
     ]);
   }
   async function setLocked(on: boolean, keys = false) {
@@ -400,8 +401,10 @@
     if (!w && e.key.toLowerCase() === 'b' && !e.repeat) {
       e.preventDefault();
       if (app.locked && !app.blackout) { ui.toast('Locked for the show: hold the Blackout button to black out', 3000); return; }
-      app.blackout = !app.blackout; return;
+      app.keepMoment(); app.blackout = !app.blackout; return;
     }
+    // (a wrong press: the stage as it was before it)
+    if (!w && e.key === 'Backspace' && page?.go !== false) { e.preventDefault(); if (!e.repeat) app.putBack(); return; }
     if (!w || e.repeat) return;
     e.preventDefault();
     held.set(e.code, $state.snapshot(w) as Widget);   // by key position (Shift can't change it on the way up); a copy, so an edit meanwhile still lets go
@@ -427,6 +430,7 @@
       { label: 'Timetable (looks by the clock)…', icon: 'clock', run: () => (ui.modal = 'schedule') },
       ...(app.show.timeline ? [{ label: app.timeline.soundHere ? 'No sound here (the band plays live)' : 'Sound here again', icon: 'music', run: soundHere }] : []),
       ...(!app.locked ? [{ label: 'New page: colours and positions by group', icon: 'palette', run: byHand }, { label: 'New page with just the looks (for staff)', icon: 'plus', run: looksOnly },
+        { label: 'Hand over to somebody else…', icon: 'printer', run: () => (ui.modal = 'handover') },
         { label: app.show.settings.lockPin ? 'Lock with the PIN…' : 'Lock with a PIN…', icon: 'lock', run: pinLock }] : []),
       { label: 'Full screen', icon: 'live', run: full },
       { label: 'How live pages work', icon: 'help', run: () => (ui.modal = 'guide') },

@@ -211,6 +211,16 @@ export class Engine {
       try { for (const a of cue.actions) this.act(a, id); } finally { this.depth--; }
     }
   }
+  // The list as it was: on this cue, with the looks played before it (`history`, cue ids, it last).
+  // Nothing it does as it starts happens again, and no machine fires from it.
+  restore(id: string, i: number, fade: number, history: string[], exact = false) {
+    const l = this.list(id), cue = l?.cues[i];
+    if (!l || !cue) return;
+    const before = history.filter((c) => c !== cue.id).map((c) => l.cues.find((x) => x.id === c)).filter((c) => !!c);
+    this.wake(id);
+    this.player(id).jump(l, i, this.now(), this.presetMap(), ++this.seq, fade, this.lastStage, exact, this.fxLights(), this.getShow().presets, false, !exact && isLooks(l) ? [...before, cue] : undefined);
+    this.jumped.add(id);
+  }
   // Start a list: from its first cue, or (restart: resume) where it was when it stopped.
   start(id: string) {
     const p = this.player(id), l = this.list(id);
@@ -229,7 +239,7 @@ export class Engine {
     for (const [lid, p] of this.players) { const l = this.list(lid); if (l && (!id || id === lid)) p.refresh(l, presets, fxLights); }
   }
   toggle(id: string) { if (this.isOn(id)) this.release(id); else this.start(id); }
-  release(id: string) { const l = this.list(id); if (l) this.player(id).release(l, this.now()); }
+  release(id: string, fade?: number) { const l = this.list(id); if (l) this.player(id).release(l, this.now(), fade); }
   stop(id: string) { this.player(id).stop(); }
   releaseAll() { for (const id of this.players.keys()) this.release(id); }
   // Flash: on at full while held, no fades, gone on release. Only for a list that isn't running.

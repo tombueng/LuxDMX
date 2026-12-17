@@ -18,6 +18,7 @@
   import PanTiltFinder from './PanTiltFinder.svelte';
   import PatchMany from './PatchMany.svelte';
   import RemoteDialog from './RemoteDialog.svelte';
+  import HandOver from './HandOver.svelte';
   import ScheduleDialog from './ScheduleDialog.svelte';
   import Welcome from './Welcome.svelte';
   import MyLights from './MyLights.svelte';
@@ -60,6 +61,7 @@
 {:else if ui.modal === 'fogTimer'}<FogTimer onclose={close} />
 {:else if ui.modal === 'patchCheck'}<PatchCheck onclose={close} />
 {:else if ui.modal === 'remote'}<RemoteDialog onclose={close} />
+{:else if ui.modal === 'handover'}<HandOver onclose={close} />
 {:else if ui.modal === 'schedule'}<ScheduleDialog onclose={close} />
 <!-- (not on a page locked for the service: scanning and patching from the rig change the show) -->
 {:else if ui.modal === 'rig' && !app.locked}<RigCheck onclose={close} />{/if}

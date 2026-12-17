@@ -83,6 +83,7 @@
     cmd('Undo', 'undo', () => app.undo(), 'Ctrl+Z');
     cmd('Redo', 'redo', () => app.redo(), 'Ctrl+Shift+Z');
     cmd('DMX output: every channel, live (monitor)', 'grid', () => (ui.modal = 'monitor'));
+    cmd('Hand over to somebody else: what plays, the keys, lock it, print it', 'printer', () => (ui.modal = 'handover'), undefined, 'handover stand-in operator replacement card sheet');
     cmd('Print the patch: addresses and DIP switches', 'printer', () => app.printPatch(), undefined, 'dip setup sheet paper');
     cmd('MIDI controller: use pads and faders (learn them in Live, Edit)', 'live', () => { app.view = 'live'; ui.toast('In Live: MIDI (top) switches it on; Edit, pick a button, Learn, then touch the pad', 6000); });
     cmd('Colours from a picture', 'image', () => colorsFromPicture(), undefined, 'poster photo album cover image palette flyer');

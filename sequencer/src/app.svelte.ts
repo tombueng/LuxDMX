@@ -16,6 +16,7 @@ import { ledOfLight, ledShown, unservedPixels } from './app/leds';
 import { CELL_ATTRS, CELL_MOVES, type CellMove, type CellValues, type Channel, type Color, type NumAttr, type Cue, type CueList, type Effect, type Fixture, type Group, type FixtureType, type Page, type Preset, type PresetRef, type PresetKind, type Resolved, type Show, type Values, type Widget } from './model/types';
 import { EFFECT_MAP, hsv, paramsOf } from './engine/effects';
 import { pictureOf } from './engine/custom';
+import { momentSaid, Moments, type Moment } from './app/moments';
 import { autoNext } from './model/autoGo';
 import { openUnseen, type Unseen } from './app/unseen';
 import { cueRisk, isGated, isHeld, isKinetic, isMachine, listRisk } from './model/safety';
@@ -25,6 +26,7 @@ import { buskingPage, isMachineList } from './content/busking';
 import { fromQxw, type QxwReport } from './import/qxw';
 import { toQxw } from './export/qxw';
 import { cueSheetCsv, cueSheetHtml } from './export/cuesheet';
+import { handoverHtml, KEYS, looksOf, type Handover } from './export/handover';
 import { patchSheetHtml } from './export/patchsheet';
 import { pictureColors } from './content/pictureColors';
 import { aimsOf, starterLooks } from './content/looks';
@@ -484,7 +486,7 @@ class App {
         // the file fixes a few fields the live show doesn't have yet)
         if (e.data?.saved === this.showId && e.data.tab !== this.tabId) {
           this.otherTabs.add(e.data.tab);
-          this.otherTab = true; this.otherSaves++;
+          this.otherTab = true; this.otherSaves++; this.keeping = null;
           this.otherNewer = e.data.sum !== textSum(serializeShow(JSON.parse(this.lastSnap), false));
         }
         // a tab starting cold asks whether this show is playing somewhere already
@@ -927,6 +929,8 @@ class App {
     const text = serializeShow(JSON.parse(json), false);
     const local = this.setLocal(text);
     const seen = this.otherSaves;
+    if (this.otherNewer) this.keeping ??= this.keepOther();
+    if (this.keeping) await this.keeping;
     try {
       await writeShow(this.metaOf(), text);
       if (n === this.writes) { this.saved = true; this.saveFailed = false; this.savedAt = Date.now(); }    // an older write finishing late doesn't count
@@ -944,6 +948,22 @@ class App {
         ui.toast("This browser isn't keeping the show (its storage is full or blocked). Save it as a file: Shows, Save as file.", 12000);
       }
     }
+  }
+  // The other tab saved this show after this one, and now this one saves over it: what was done there
+  // stays, as a show of its own in Shows (one copy, the newest: it was just gone).
+  private keeping: Promise<void> | null = null;
+  private otherCopy: { show: string; id: string } | null = null;
+  private async keepOther() {
+    const of = this.showId;
+    try {
+      const text = await readShow(of);
+      if (!text) return;
+      const s = parseShow(text), first = this.otherCopy?.show !== of;
+      if (first) this.otherCopy = { show: of, id: newId('s') };
+      s.meta.name = `${s.meta.name || 'Untitled'} (from the other tab)`;
+      await writeShow(this.metaOf(s, this.otherCopy!.id), serializeShow(s));
+      if (first) ui.toast(`This show was changed in another tab too. Yours is saved now, the other one is kept in Shows: "${s.meta.name}".`, 12000, { label: 'Open Shows', run: () => { ui.modal = 'shows'; } });
+    } catch { /* no store: the save itself says it */ }
   }
   saveFailed = $state(false);
   savedAt = 0;                      // when this show was last saved (the save stamps a copy, the show on screen keeps its old meta)
@@ -1972,7 +1992,7 @@ class App {
       if (c && this.hazeStopped.some((id) => [c.values[id]?.fog, c.values[id]?.haze].some((v) => typeof v === 'number' && v > 0))) { this.letHazeGo(); return; }
     }
   }
-  clearProgrammer() { this.programmer = {}; }
+  clearProgrammer() { if (!this.unseen?.shown) this.keepMoment(); this.programmer = {}; }
   // Picking a colour for lights that are off would show nothing: switch them on too (picked cells:
   // the ones of them that are dark, unless the light's own level is set here; every cell picked is
   // the whole light).
@@ -2536,9 +2556,9 @@ class App {
     this.markDirty(0);
     return true;
   }
-  toggleEffect(id: string) { this.panelEngine.toggleEffect(id); this.liveFx = this.panelEngine.liveEffects(); }
+  toggleEffect(id: string) { if (!this.unseen?.shown) this.keepMoment(); this.panelEngine.toggleEffect(id); this.liveFx = this.panelEngine.liveEffects(); }
   flashEffect(id: string, down: boolean) { this.engine.flashEffect(id, down); }
-  stopAllEffects() { this.engine.stopAllEffects(); this.liveFx = []; }
+  stopAllEffects() { if (this.engine.liveEffects().length) this.keepMoment(); this.engine.stopAllEffects(); this.liveFx = []; }
   removeEffects(ids: string[]) {
     this.checkpoint();
     for (const id of ids) { this.engine.stopEffect(id, 0); this.unseen?.engine.stopEffect(id, 0); }
@@ -2624,6 +2644,7 @@ class App {
     const keys = this.presetKeys(p);
     if (!ids.length) { ui.toast(`${p.name}: none of these lights can do that`, 3000); return; }
     const on = this.presetIsOn(id, group);
+    this.keepMoment();
     for (const f of ids) {
       const v: Values = { ...this.programmer[f] };
       // (one of its kind before goes whole: Warm white's white with it)
@@ -2851,9 +2872,10 @@ class App {
         if (w.action === 'select') { this.chooseLiveList(w.list); return; }
         if (w.action === 'go') this.go(w.list);                       // (the double-press guard: tiles, pads, phones)
         else if (w.action === 'back') this.back(w.list);
-        else if (w.action === 'toggle') { if (!this.engine.isOn(w.list)) this.played(w.list); this.engine.toggle(w.list); }   // (switching one off isn't a look going up)
-        else if (w.action === 'release') this.engine.release(w.list);
+        else if (w.action === 'toggle') { this.keepMoment(); if (!this.engine.isOn(w.list)) this.played(w.list); this.engine.toggle(w.list); }   // (switching one off isn't a look going up)
+        else if (w.action === 'release') { this.keepMoment(); this.engine.release(w.list); }
         else if (w.action === 'solo') {
+          this.keepMoment();
           this.played(w.list);
           for (const l of this.show.cueLists) if (l.id !== w.list && (l.priority ?? 'normal') !== 'high' && this.engine.isOn(l.id)) this.engine.release(l.id);
           this.engine.start(w.list);
@@ -2869,6 +2891,7 @@ class App {
         // (but it does what any look tap does: ends a blackout, brings a faded-out master back)
         if (i < 0) return;
         if (st.running && !st.releasing && st.at === i) { if (this.blackout || this.fadedOut) this.played(); return; }
+        this.keepMoment();
         this.played(w.list);
         this.engine.jumpTo(w.list, i);
         return;
@@ -2919,7 +2942,7 @@ class App {
           return;
         }
         if (!down) return;
-        if (w.do === 'blackout') this.blackout = !this.blackout;
+        if (w.do === 'blackout') { this.keepMoment(); this.blackout = !this.blackout; }
         else if (w.do === 'fadeOut') this.fadeOut(w.seconds ?? 5);
         else if (w.do === 'releaseAll') this.onStage(() => { this.releaseAll(); if (this.onlyTapped) this.programmer = {}; });   // (the colours tapped on Live too)
         else if (w.do === 'tap') this.tap();
@@ -3024,6 +3047,7 @@ class App {
     const now = performance.now();
     if (id === this.lastGo.id && now - this.lastGo.at < GO_GUARD_MS) return;
     this.lastGo = { id, at: now };
+    this.keepMoment();
     this.played(id);
     this.followSel = true;
     // (a list fading out on its last cue: GO brings it back from the top, it doesn't just finish going)
@@ -3045,9 +3069,49 @@ class App {
     if (list && this.hazeStopAt) this.hazeStopAt[list] = '\u0000';
     if (this.fadedOut && !(this.gmFade && this.gmFade.to !== 0)) this.fadeOut(2);
   }
-  back(id = this.currentList) { this.played(id); this.followSel = true; this.engine.back(id); }
-  jump(id: string, i: number) { this.played(id); this.followSel = true; this.engine.jumpTo(id, i); }
+  back(id = this.currentList) { this.keepMoment(); this.played(id); this.followSel = true; this.engine.back(id); }
+  jump(id: string, i: number) { this.keepMoment(); this.played(id); this.followSel = true; this.engine.jumpTo(id, i); }
+  // ---- how it was before the last press (app/moments.ts)
+  private moments = new Moments();
+  canPutBack = $state(false);
+  private moment(): Moment {
+    const held = new Set(this.engine.heldEffects()), u = this.unseen;
+    const lists = this.show.cueLists.map((l) => ({ l, s: this.engine.status(l.id) })).filter(({ s }) => s.running && !s.releasing && !s.flashing && s.cue)
+      .sort((a, b) => a.s.stamp - b.s.stamp).map(({ l, s }) => ({ list: l.id, cue: s.cue, exact: this.engine.exactNow(l.id), history: this.engine.history(l.id) }));
+    return { lists, fx: this.engine.liveEffects().filter((id) => !held.has(id)), programmer: JSON.parse(JSON.stringify(u?.shown ? u.aside : $state.snapshot(this.programmer))),
+      gm: this.gmFade ? this.gmFade.to : this.grandMaster, autoGo: this.autoGo, blackout: this.blackout };
+  }
+  // before a press that changes the stage (the song's clock plays its looks: not while it runs)
+  keepMoment() { if (this.timeline.playing) return; this.moments.push(this.moment()); this.canPutBack = true; }
+  putBack() {
+    const now = this.moment(), m = this.moments.pop(now);
+    if (!m) { this.canPutBack = false; ui.toast('Nothing to put back: this is how it was', 2500); return; }
+    this.toMoment(m);
+    ui.toast(`Back as it was: ${momentSaid(this.show, m)}`, 5000, { label: 'No, the other way', run: () => { this.moments.push(this.moment()); this.toMoment(now); } });
+  }
+  private firesMachines(e: Effect) { return ((e.group ? this.show.groups.find((g) => g.id === e.group)?.fixtures : e.fixtures) ?? []).some((f) => this.isMachineFx(f)); }
+  private toMoment(m: Moment, fade = 0.5) {
+    const want = new Map(m.lists.map((l) => [l.list, l]));
+    this.followSel = true;
+    for (const l of this.show.cueLists) { const s = this.engine.status(l.id); if (s.running && !s.releasing && !s.flashing && !want.has(l.id)) this.engine.release(l.id, fade); }
+    for (const { list, cue, exact, history } of m.lists) {
+      const s = this.engine.status(list), i = this.show.cueLists.find((l) => l.id === list)?.cues.findIndex((c) => c.id === cue) ?? -1;
+      // (what the cue does as it starts, other lists and blackout, is in the moment already; a machine never fires from this)
+      if (i >= 0 && !(s.running && !s.releasing && s.cue === cue && this.engine.history(list).join() === history.join())) this.engine.restore(list, i, fade, history, exact);
+    }
+    const on = new Set(this.engine.liveEffects());
+    for (const id of on) if (!m.fx.includes(id)) this.engine.stopEffect(id, fade);
+    // (an effect of flames or confetti doesn't start again from this)
+    for (const id of m.fx) if (!on.has(id) && this.show.effects.some((e) => e.id === id && !this.firesMachines(e))) this.engine.startEffect(id, fade);
+    this.onStage(() => { this.programmer = JSON.parse(JSON.stringify(m.programmer)); });
+    this.blackout = m.blackout;
+    this.autoGo = m.autoGo;
+    if (m.autoGo > 0) this.autoSkip = this.engine.beatCount + 2 * m.autoGo;
+    const g = this.gmFade ? this.gmFade.to : this.grandMaster;
+    if (Math.abs(g - m.gm) > 0.005) { this.fadedOut = m.gm < 0.01; this.gmFade = { from: this.grandMaster, to: m.gm, start: performance.now(), dur: fade * 1000, last: this.grandMaster }; }
+  }
   release(id = this.currentList) {
+    this.keepMoment();
     const was = this.engine.status(id), list = this.show.cueLists.find((l) => l.id === id), cue = was.running && !was.releasing ? list?.cues[was.at] : undefined;
     // (Auto GO would have the lights back up a bar or two later, by itself)
     const auto = this.autoGo > 0 && id === this.liveList?.id;
@@ -3066,6 +3130,7 @@ class App {
   }
   // Fade everything out over `seconds` (the end of a song), or back in if it's out or on its way.
   fadeOut(seconds = 5) {
+    if (!this.fadedOut) this.keepMoment();
     const now = performance.now(), dur = Math.max(0.1, Math.min(60, seconds)) * 1000;
     // out or back is decided by the master itself (a hand on it in between counts), or by where a
     // running fade is going; the level to come back to is only taken when nothing is fading
@@ -3085,6 +3150,7 @@ class App {
     if (t >= 1) this.gmFade = null;
   }
   releaseAll() {
+    this.keepMoment();
     this.engine.releaseAll(); this.onStage(() => { this.programmer = {}; this.stopAllEffects(); }); this.highlight = false;
     this.autoGo = 0;                  // or it starts the list again on the next bar
     this.releaseHolds();
@@ -3186,6 +3252,22 @@ class App {
     const w = window.open('', '_blank');
     if (!w) return false;
     w.document.write(cueSheetHtml(this.forPaper(), only));
+    w.document.close();
+    return true;
+  }
+  // For whoever takes over: what's on, what's next, the keys, the looks (ui/HandOver.svelte)
+  handover(): Handover {
+    const l = this.liveList, s = l ? this.engine.status(l.id) : undefined, at = s?.running ? s.index : -1;
+    const keyOf = (cue: string) => this.livePage?.widgets.find((w) => w.type === 'cue' && w.cue === cue)?.key;
+    const name = (i: number) => (l && l.cues[i] ? `${cueNumber(l, i)}. ${l.cues[i].name}` : '');
+    const next = !l ? -1 : this.autoGo > 0 ? autoNext(l, at) : at + 1 < l.cues.length ? at + 1 : l.end === 'loop' ? 0 : -1;
+    return { now: s?.running && s.at >= 0 ? name(s.at) : '', next: name(next), list: l?.name, keys: KEYS, looks: looksOf(this.show, l?.id, keyOf), pin: !!this.show.settings.lockPin, autoGo: this.autoGo,
+      boxes: this.bridges.map((b) => ({ name: b.name ? `${b.name} (${b.host})` : b.host, ok: b.state === 'ready' })) };
+  }
+  printHandover() {
+    const w = window.open('', '_blank');
+    if (!w) return false;
+    w.document.write(handoverHtml(this.forPaper(), this.handover()));
     w.document.close();
     return true;
   }
@@ -3417,6 +3499,7 @@ class App {
   }
 
   private replaceShow(s: Show) {
+    this.moments.clear(); this.canPutBack = false;
     ui.intro = false;                                              // (the demo's: it went on talking over a show of one's own)
     this.leaveUnseen();
     this.thread.showChanged();

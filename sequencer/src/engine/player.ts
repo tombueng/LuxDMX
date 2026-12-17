@@ -198,8 +198,10 @@ export class ListPlayer {
   // (`presetsKey`: what the presets came from, for the tracked-look cache; none: no cache)
   // `asPlay`: the cue's look as the list builds it from the top, also in a list of looks (Back: one
   // step back is the look the card shows, not that look's lights on top of what's on now)
+  // `after`: in a list of looks, the looks that were played up to this one (it last): exactly what they
+  // made together, and what came since goes out (the stage put back as it was)
   jump(list: CueList, i: number, now: number, presets: Map<string, Preset>, stamp: number, fadeOverride?: number, stage?: Record<string, Resolved>, exact = false,
-    fxLights?: (effect: string) => string[], presetsKey?: unknown, asPlay = false): Cue | undefined {
+    fxLights?: (effect: string) => string[], presetsKey?: unknown, asPlay = false, after?: Cue[]): Cue | undefined {
     const cue = list.cues[i];
     if (!cue) return undefined;
     // a list fading out (released): what's visible is its look times its fading weight; a look
@@ -213,8 +215,8 @@ export class ListPlayer {
       if (x.cellVals) x.cellVals = Object.fromEntries(Object.entries(x.cellVals).map(([ci, c]) => { const y = { ...c }; for (const a of CELL_ATTRS) if (y[a] !== undefined) y[a] = (y[a] as number) * w; return [ci, y]; }));
       cur[id] = x;
     }
-    const own = !exact && !asPlay && isLooks(list);
-    const target = exact || own ? ownLook(cue, presets) : this.tracked(list, i, presets, presetsKey);
+    const own = !exact && !asPlay && !after && isLooks(list);
+    const target = after ? after.reduce((t, c) => { for (const [id, v] of Object.entries(ownLook(c, presets))) t[id] = t[id] ? overlay(t[id], v) : v; return t; }, {} as Record<string, Resolved>) : exact || own ? ownLook(cue, presets) : this.tracked(list, i, presets, presetsKey);
     const fade = fadeOverride ?? cue.fade, fadeOut = fadeOverride ?? cue.fadeOut ?? cue.fade;
     const times = fadeOverride === undefined && cue.times && Object.keys(cue.times).length ? cue.times : undefined;
     const at = now + (fadeOverride !== undefined ? 0 : (cue.delay ?? 0));
@@ -273,12 +275,13 @@ export class ListPlayer {
     }
     this.tracks = tracks;
     this.exact = exact;
-    this.own = own;
+    this.own = own || !!after;
     if (!this.running || this.releasing) this.played = [];
     this.played = [...this.played.filter((x) => x !== cue.id), cue.id].slice(-200);
     const own_ = cue.effects ?? [];
     this.keptFx = own && this.running && !this.releasing && fxLights
       ? this.fxTo.filter((e) => !own_.includes(e) && fxLights(e).every((f) => !(f in cue.values))) : [];
+    if (after) { this.played = after.map((c) => c.id); this.keptFx = after.slice(0, -1).reduce((on, c, k) => [...(c.effects ?? []), ...on].filter((e, n, a) => a.indexOf(e) === n && !own_.includes(e) && !!fxLights?.(e).every((f) => !after.slice(k + 1).some((x) => f in x.values))), [] as string[]); }
     this.fxFrom = this.running && !this.releasing ? this.fxTo : [];
     this.fxTo = [...own_, ...this.keptFx];
     this.cueAt = now;
@@ -353,9 +356,8 @@ export class ListPlayer {
     return list.end === 'loop' && list.cues.length ? 0 : -1;
   }
 
-  release(list: CueList, now: number) {
+  release(list: CueList, now: number, dur = list.releaseTime ?? 2) {
     if (!this.running) return;
-    const dur = list.releaseTime ?? 2;
     this.weight = { from: this.weightAt(now), to: 0, start: now, dur };
     this.releasing = true;
   }

@@ -154,3 +154,52 @@ test('Auto GO goes only through the looks ticked for it; GO by hand plays them a
   await s.getByRole('button', { name: /^GO/ }).click();
   await expect.poll(() => channels(0, 3)).toEqual([0, 255, 0]);
 });
+
+test('a wrong press on Live: Backspace brings the stage back as it was, for a look, Release and Blackout', async ({ page }) => {
+  await openConnected(page);
+  await patch(page, 'gen-rgb', 1, 0, 'P');
+  for (const c of ['Red', 'Green', 'Blue']) { await selectAll(page); await full(page); await swatch(page, c); await record(page); }
+  await page.evaluate(() => { const a = (window as any).__luxdmx; for (const l of a.show.cueLists) for (const c of l.cues) c.fade = 0; });
+  await jumpTo(page, 0);
+  await page.getByRole('tab', { name: 'Live' }).click();
+  await expect.poll(() => channels(0, 3)).toEqual([255, 0, 0]);
+  const cuesBefore = await page.evaluate(() => JSON.stringify((window as any).__luxdmx.show.cueLists));
+  await page.locator('.live .grid').getByRole('button', { name: /3\b.*|Blue/ }).last().click();
+  await expect.poll(() => channels(0, 3)).not.toEqual([255, 0, 0]);
+  await page.keyboard.press('Backspace');
+  await expect.poll(() => channels(0, 3)).toEqual([255, 0, 0]);
+  const s = page.locator(strip);
+  await s.getByRole('button', { name: 'Release', exact: true }).click();
+  await expect.poll(() => channels(0, 3)).toEqual([0, 0, 0]);
+  await s.getByRole('button', { name: 'As it was before' }).click();
+  await expect.poll(() => channels(0, 3)).toEqual([255, 0, 0]);
+  await page.keyboard.press('b');
+  await expect.poll(() => channels(0, 3)).toEqual([0, 0, 0]);
+  await page.keyboard.press('Backspace');
+  await expect.poll(() => channels(0, 3)).toEqual([255, 0, 0]);
+  expect(await page.evaluate(() => JSON.stringify((window as any).__luxdmx.show.cueLists))).toBe(cuesBefore);
+});
+
+test('handing over: the sheet says what plays, what is next, the keys and the box; it prints, and locks the page', async ({ page }) => {
+  await openConnected(page);
+  await patch(page, 'gen-rgb', 1, 0, 'P');
+  for (const c of ['Red', 'Green']) { await selectAll(page); await full(page); await swatch(page, c); await record(page); }
+  await page.evaluate(() => { const l = (window as any).__luxdmx.show.cueLists[0]; l.cues[0].name = 'Dinner'; l.cues[1].name = 'First dance'; });
+  await jumpTo(page, 0);
+  await expect.poll(() => channels(0, 3), { timeout: 10_000 }).toEqual([255, 0, 0]);   // (faded in)
+  await page.getByRole('tab', { name: 'Live' }).click();
+  await page.locator('.live .lockbtn').click();
+  await page.getByRole('menuitem', { name: /Hand over/ }).click();
+  const d = page.getByRole('dialog', { name: 'Hand over to somebody else' });
+  await expect(d.getByLabel('What plays')).toContainText(/On now\s*1\. Dinner/);
+  await expect(d.getByLabel('What plays')).toContainText(/Next\s*2\. First dance/);
+  await expect(d).toContainText('connected');
+  const [sheet] = await Promise.all([page.waitForEvent('popup'), d.getByRole('button', { name: 'Print this sheet' }).click()]);
+  await expect(sheet.locator('body')).toContainText('First dance');
+  await expect(sheet.locator('body')).toContainText('Backspace');
+  await sheet.close();
+  await d.getByRole('button', { name: 'Lock the page' }).click();
+  await page.getByRole('dialog', { name: 'Lock with a PIN' }).getByRole('button', { name: 'Lock', exact: true }).click();
+  expect(await page.evaluate(() => (window as any).__luxdmx.locked)).toBe(true);
+  expect(await channels(0, 3)).toEqual([255, 0, 0]);
+});

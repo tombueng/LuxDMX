@@ -477,6 +477,15 @@ Three more demos come with their own room on the 3D stage:
   the burst, and a new timer waits for you to switch it on.
 - **Blackout** puts a pink frame round the whole screen while it's on, so it's never missed. In
   Live it's the button on the GO bar (and B on the keyboard).
+- **A wrong press** on Live: **Backspace**, or the curved arrow next to Back, brings the stage back
+  to how it was before it, over half a second: the looks, the effects, what you tapped by hand, the
+  master, Auto GO and Blackout. Press it again to go back further (the last twelve). It never
+  changes the show (that's Ctrl+Z), and flames, confetti and sparks never fire from it. Fog you
+  held, the tempo and the list levels stay as they are, and while a song plays it's off: the song's
+  clock has the lights.
+- **Somebody else takes over**: **Hand over to somebody else…** (the padlock's menu on Live, or
+  Ctrl+K) says what plays, what comes next and the keys that matter. From there you lock the page,
+  print it as a sheet with all the looks, or save the show for their laptop.
 - **Lock it for the service** (the padlock on a live page: a tap asks with a PIN or without): only playing is left, no Program, no
   editing, no tempo, no page menu, no rig (RDM). Unlocking takes holding the padlock for a second, so a stray tap
   can't do it. The show keeps only a hash of the PIN, so the show file doesn't give it away (it
@@ -1356,7 +1365,8 @@ songs play there straight away, nothing to find again.
 **The same show in two tabs** (a bookmark opened twice): the last tab to save wins. The top bar
 says **open in another tab**, and in the tab whose copy is out of date, **changed in another tab**:
 a tap there takes the other tab's version (what you changed in this one since is dropped). A change
-made there instead saves over the other tab's work, so take it, or close one of the two.
+made there instead saves over the other tab's work. That version isn't lost then: it's kept in
+Shows as "(from the other tab)", only the newest one. Better still, close one of the two.
 
 **Coming from QLC+?** Open your `.qxw` in the show manager. Fixtures come over with their QLC+
 definitions (dimmer packs become single dimmers), fixture groups become groups, scenes become cues,
