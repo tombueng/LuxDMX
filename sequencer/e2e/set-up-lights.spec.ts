@@ -266,6 +266,14 @@ test('on a phone the picture stays in view while the circle is pushed, and every
   await dlg.getByRole('button', { name: "It's on Front left" }).scrollIntoViewIfNeeded();
   const b = (await dlg.getByRole('img', { name: /The stage from above/ }).boundingBox())!;
   expect(b.y).toBeGreaterThan(20); expect(b.y + b.height).toBeLessThan(400);
+  // on its side: picture and steering pad next to each other, all of the pad to be seen
+  await page.setViewportSize({ width: 740, height: 360 });
+  const pad = dlg.getByRole('group', { name: 'Push the circle' });
+  await pad.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  const body = (await dlg.locator('.body').boundingBox())!, p = (await pad.boundingBox())!, pic = (await dlg.getByRole('img', { name: /The stage from above/ }).boundingBox())!;
+  expect(p.y).toBeGreaterThanOrEqual(body.y); expect(p.y + p.height).toBeLessThanOrEqual(body.y + body.height);
+  expect(p.x).toBeGreaterThanOrEqual(pic.x + pic.width); expect(pic.y).toBeGreaterThanOrEqual(body.y - 1);
+  await page.setViewportSize({ width: 375, height: 740 });
   await dlg.getByRole('button', { name: /^Next/ }).click();
   expect(await dlg.locator('.body').evaluate((el) => el.scrollTop)).toBe(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
