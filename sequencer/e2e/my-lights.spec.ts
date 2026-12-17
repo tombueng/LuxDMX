@@ -28,11 +28,7 @@ test('four PARs, two heads and fog: a show with addresses, groups and looks; a l
   await expect(done).toBeVisible();
   await expect(done.getByRole('row', { name: /Head 2/ })).toContainText('109');
   expect(await show(page)).toMatchObject({ lights: [['PAR 1', 0, 1], ['PAR 2', 0, 8], ['PAR 3', 0, 15], ['PAR 4', 0, 22], ['Head 1', 0, 101], ['Head 2', 0, 109], ['Fog', 0, 117]], groups: ['PAR', 'Head'], looks: 10, room: 4, name: 'Friday' });
-  // the real ones checked against that list, one at a time; then open again as it was
-  await done.getByRole('button', { name: 'Check them one by one' }).click();
-  await expect(page.getByRole('dialog', { name: 'Check the patch' }).locator('h3')).toHaveText('PAR 1');
-  await page.keyboard.press('Escape');
-  await page.getByRole('tab', { name: 'Live' }).click();
+  await done.getByRole('button', { name: 'Try the looks' }).click();
   expect((await show(page)).view).toBe('live');
   await page.getByRole('button', { name: /Warm wash/ }).first().click();
   const lit = () => page.evaluate(() => { const a = (window as any).__luxdmx; return a.show.fixtures.filter((f: any) => (a.look[f.id]?.intensity ?? 0) > 0.5).map((f: any) => f.name); });
@@ -85,4 +81,8 @@ test('it fits across on a phone and a laptop, "+" stays put, odd numbers are sai
   await page.keyboard.press('Escape'); await expect(d).toBeHidden();
   await page.evaluate(async () => { const { ui } = await import('/src/ui/ui.svelte.ts' as string); ui.modal = 'myLights'; });
   await expect(d.getByLabel('How many LED bars')).toHaveValue('2'); await expect(d.getByLabel('Stage width in metres')).toHaveValue('40');
+  // the show made: the addresses, and from there the real lights one by one
+  await d.getByRole('button', { name: 'Make my show' }).click();
+  await page.getByRole('dialog', { name: 'Your show is ready' }).getByRole('button', { name: 'Check them one by one' }).click();
+  await expect(page.getByRole('dialog', { name: 'Check the patch' }).locator('h3')).toHaveText('PAR 1');
 });
