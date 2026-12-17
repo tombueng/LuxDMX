@@ -31,6 +31,7 @@ class Ui {
   patchMany = $state<string[] | null>(null); // ...or the lights patched together
   setUp = $state<string[] | null>(null);     // the lights in Set up lights (ui/SetUpLights.svelte)
   // (where it was left and which lights lit up: it opens there again)
+  patchSeen = $state.raw<{ show: string; seen: Record<string, 'right' | 'nothing'> } | null>(null);   // what Check the patch was told came on (PatchCheck.svelte)
   setUpWas: { show: string; ids: string[]; step: 'light' | 'hang' | 'turn' | 'marks' | 'beam' | 'together'; lit: Record<string, boolean>; done: Record<string, boolean> } | null = null;
   setUpStep: 'light' | 'hang' | 'turn' | 'marks' | 'beam' | 'together' | null = null;   // the step it opens on
   progJump = $state('');

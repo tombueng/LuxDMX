@@ -138,7 +138,9 @@
         <thead><tr><th>Light</th>{#if manyUnis}<th>Universe</th>{/if}<th>Address</th><th>Channels</th></tr></thead>
         <tbody>{#each made.lights as l (l.name + l.address + l.universe)}<tr><td>{l.name}</td>{#if manyUnis}<td>{l.universe}</td>{/if}<td><b>{l.address}</b></td><td>{l.channels}</td></tr>{/each}</tbody>
       </table></div>
-      <button class="ghost" onclick={copy}>Copy the list</button>
+      <div class="row"><button onclick={() => { program(); ui.modal = 'patchCheck'; }} title="One light at a time at full, with its address and switches: did the right one come on?"><Icon name="sun" />Check them one by one</button>
+        <button class="ghost" onclick={() => { if (!app.printPatch()) ui.toast('The browser blocked the new tab: allow popups for this page'); }} title="Addresses and little switches on paper, to take along"><Icon name="printer" />Print</button>
+        <button class="ghost" onclick={copy}>Copy the list</button></div>
     </div>
   {:else}
     <div class="two">

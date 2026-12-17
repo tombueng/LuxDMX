@@ -28,8 +28,9 @@ channels each has (or **Find my model** in the libraries), where they are, and h
 **Make my show** puts them in their places, gives them addresses one after another (or from the
 **From address** you type; lights that would share a channel or not fit are said), and makes a group and two
 effects per kind and ten looks. Strobes stay out of the looks, they get a button of their own on
-Live. At the end it lists the address to set on each light, and goes on to **Try the looks** on
-Live or **Set up the heads**. What was open stays under Shows, and everything can be changed
+Live. At the end it lists the address to set on each light (**Print** has the little switches too),
+**Check them one by one** lights each in turn so you see whether it's the right one, and it goes on to
+**Try the looks** on Live or **Set up the heads**. What was open stays under Shows, and everything can be changed
 later. It remembers your answers: for one PAR more, open it again and make the show anew.
 
 1. **Connect your LuxDMX.** Top right, `+`, type the box's address (what you'd type to open its
@@ -726,6 +727,9 @@ Three more demos come with their own room on the 3D stage:
   step, Home and End jump to the first and last, a light clicked on the stage or in the list is the one checked,
   Auto walks the rig by itself; if a different light comes on, fix the address right there
   (type it, or click the switches the way they're set on the fixture).
+  Say what came on: **This one** ticks it off and goes on, **Another one** lets the two change
+  addresses in the show (so nobody climbs up to set them again), **Nothing** says where to look
+  first and keeps the light on the list of those still dark. Close it and go on later.
 - **The rig with RDM** (**Rig** next to the boxes at the top, or Ctrl+K "rdm"): lights that speak
   RDM say who they are, where they listen and how they're doing. **Scan the rig** asks every
   connected box (each LuxDMX box with its own RDM controller, through its bridge page; any Art-Net
