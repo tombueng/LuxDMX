@@ -17,6 +17,7 @@
   import StageView from './StageView.svelte';
   import { app, newId } from '../app.svelte';
   import { ui, dialogOpen, asPercent, spaceIsGo } from './ui.svelte';
+  import { lightIt, litWay } from './lightIt';
   import { cueNumber } from '../model/cuenum';
   import { isFogTimer } from '../model/library';
   import { isMachineList } from '../content/busking';
@@ -581,6 +582,11 @@
       {#if finding}<p class="dl" role="status"><progress aria-label="Finding the tempo of {finding}"></progress><span>Finding the tempo and parts…</span></p>{/if}
       {#if P.missing}<p class="err">"{P.missing}" isn't in this browser: {#if missingSong}<button class="ghost again" onclick={() => songsDl.take(missingSong)}>download it again</button>{:else}load the file again.{/if}</p>{/if}
     </div>
+    {#if songLen > 0}
+      {@const way = litWay()}
+      <button class="lightit" class:primary={!tl?.items.length} disabled={!!finding} onclick={() => lightIt(sections, way === undefined ? 0 : way + 1)}
+        title="Your looks on the song's parts: quiet ones on the intro and the breaks, big ones on the choruses. Machines and smoke are left to you"><Icon name="effect" />{way === undefined ? 'Light this song for me' : 'Light it another way'}</button>
+    {/if}
     <div class="around" title="Time for the show before the song starts (an intro, the walk-on) and after it ends (the cheer, the house lights)">
       <label>Before the song <input type="number" min="0" max={AROUND_MAX} step="1" value={tl?.lead ?? 0} aria-label="Seconds before the song"
         onchange={(e) => { const el = e.target as HTMLInputElement; el.value = String(setAround('lead', el.valueAsNumber)); }} /> s</label>
@@ -691,6 +697,7 @@
 {#if picking}<TimelineSongPicker songs={songsDl} onclose={closePicker} onpicked={() => { picking = false; pps = 0; }} />{/if}
 
 <style>
+  .lightit { width: 100%; }
   .tlv { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(200px, 250px) minmax(0, 1fr); gap: .55rem; padding: .55rem; }
   .pal { overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: .55rem; display: flex; flex-direction: column; gap: .35rem; }
   .song { display: flex; gap: .35rem; flex-wrap: wrap; }

@@ -791,6 +791,12 @@ Three more demos come with their own room on the 3D stage:
   fog, a strobe or blinder hit, blackout; the machines only those your rig has) onto the tracks, or tap it to put it at the playhead (tap several in a row: they go a bar apart).
   **Snap** (in the transport) says what a drag lands on: the beat, the bar, or nothing. Besides the
   machines the moments have **Blackout**, **Blackout off** and **Everything off**.
+  **Light this song for me** (under the song) places your own looks on the song's parts: quiet ones
+  on the intro, the breaks and the end, middle ones on the verses, the same big one on every chorus
+  and the biggest on the last, with the heads moving on the choruses. No looks yet: it makes the
+  starter looks first. **Light it another way** tries another mix. Looks with smoke, flames or other
+  machines are left out, and what you placed on the other tracks (fog, blackouts, the crowd) stays.
+  Everything it places is an ordinary cue to drag, change or delete.
   What's placed drags along the beat grid and onto the song's parts (Alt: free), or moves with the
   arrow keys once it has the focus (a beat, Shift a bar); an effect bar's end (or Alt+arrows) makes it longer,
   right-click or Del removes. The **wheel zooms** round the pointer (Shift+wheel scrolls sideways).
