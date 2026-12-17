@@ -35,7 +35,7 @@ test('learn a pad and a knob, then play with them', async ({ page }) => {
   await send(page, [0xb1, 7, 127]);
   await expect(ed).toContainText('CC 7 · ch 2');
   await page.locator('.live').getByRole('button', { name: 'Done', exact: true }).click();
-  await expect(page.locator('.live .chip', { hasText: 'Fake pad' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'MIDI · Fake pad' })).toBeVisible();
 
   // play: the pad starts the scene (house lights full at 1-4), the knob halves everything
   await send(page, [0x90, 36, 100]);
@@ -147,4 +147,45 @@ test('the console faders learn MIDI controls, and they work in every view', asyn
   await page.getByRole('tab', { name: 'Console' }).click();
   await con.getByRole('button', { name: 'MIDI for PAR 1' }).click();
   await expect(con.getByRole('button', { name: 'MIDI for PAR 1' })).toHaveText('Learn');
+});
+
+test('the page learned in one go: pad after pad, a knob turned on and on only counts once; the pads light up', async ({ page }) => {
+  await page.addInitScript(() => {
+    (window as any).__midiSent = [];
+    const out = (name: string) => ({ name, state: 'connected', send: (b: number[]) => (window as any).__midiSent.push([name, ...b]) });
+    const req = (navigator as any).requestMIDIAccess;
+    (navigator as any).requestMIDIAccess = async () => Object.assign(await req(), { outputs: new Map([['o1', out('Fake pad')], ['o2', out('Some synth')]]) });
+  });
+  await openConnected(page);
+  await page.locator('.top .show').click();
+  await startTemplate(page, 'Cinema');
+  await page.locator('.top .modes').getByRole('tab', { name: 'Live' }).click();
+  await page.locator('.live').getByRole('button', { name: /^MIDI/ }).click();
+  await page.getByRole('menuitem', { name: /Learn this page/ }).click();
+  const walk = page.getByRole('region', { name: 'Learn the page' });
+  await expect(walk).toContainText('1 of ');
+  const ws = await page.evaluate(() => { const a = (window as any).__luxdmx; return a.pages[0].widgets.filter((w: any) => w.type !== 'label' && w.type !== 'cuelist').map((w: any) => [w.id, w.type]); });
+  await walk.getByRole('checkbox', { name: 'Light the pads' }).check();
+  for (const [i, [id, type]] of ws.entries()) {
+    await expect(walk).toContainText(`${i + 1} of ${ws.length}`);
+    await expect(page.locator(`.live .grid [data-widget="${id}"]`)).toHaveClass(/selected/);
+    if (type === 'fader') {
+      await send(page, [0x90, 99, 100]);                     // a pad: not for a fader
+      await expect(walk).toContainText('wants a fader or a knob');
+      for (const v of [10, 11, 12]) await send(page, [0xb0, 20 + i, v]);
+    } else { await send(page, [0x90, 20 + i, 100]); await send(page, [0x80, 20 + i, 0]); await send(page, [0x90, 20 + i, 100]); }
+  }
+  await expect(walk).toHaveCount(0);
+  await expect(page.locator('.toast')).toContainText(`${ws.length} of ${ws.length} on Fake pad now`);
+  const nums = await page.evaluate(() => (window as any).__luxdmx.show.pages[0].widgets.filter((w: any) => w.midi).map((w: any) => w.midi.num));
+  expect(nums).toEqual(ws.map((_: unknown, i: number) => 20 + i));
+  // a scene played: its pad lights up, only on the controller
+  const cue = ws.findIndex(([id]: string[]) => id === 'cue-l1c1');
+  await page.evaluate(() => { (window as any).__midiSent.length = 0; });
+  await send(page, [0x90, 20 + cue, 100]); await send(page, [0x80, 20 + cue, 0]);
+  await expect.poll(() => page.evaluate(() => (window as any).__midiSent)).toContainEqual(['Fake pad', 0x90, 20 + cue, 127]);
+  expect(await page.evaluate(() => (window as any).__midiSent.filter((b: any) => b[0] !== 'Fake pad').length)).toBe(0);
+  // one Undo takes all of it back
+  await page.evaluate(() => (window as any).__luxdmx.undo());
+  expect(await page.evaluate(() => (window as any).__luxdmx.pages[0].widgets.filter((w: any) => w.midi).length)).toBe(0);
 });

@@ -20,7 +20,10 @@
   import { dialogOpen, isShortcut, spaceIsGo, tablist, typesText, ui } from './ui.svelte';
   import { saidRecorded } from './recorded';
   import type { Widget } from '../model/types';
-  import { enableMidi, midiReady, midiSupported, onMidiInputs } from '../input/midi';
+  import { PAD_LIGHTS } from '../store/kept';
+  import { padLights } from './padLights';
+  import MidiWalk from './MidiWalk.svelte';
+  import { enableMidi, midiCanLight, midiReady, midiSupported, onMidiInputs } from '../input/midi';
   import { SONG_NAME } from './widgetFace';
   import { setContext, untrack } from 'svelte';
 
@@ -95,7 +98,27 @@
     navigator.permissions?.query({ name: 'midi' as PermissionName }).then((r) => { if (r.state === 'granted') midi(); }).catch(() => {});
   });
   async function midi() {
-    try { await enableMidi(); midiOn = true; } catch (e) { ui.toast((e as Error).message); }
+    try { await enableMidi(); midiOn = true; return true; } catch (e) { ui.toast((e as Error).message); return false; }
+  }
+  // the whole page learned in one go (MidiWalk.svelte): the control it's waiting for lit up
+  let walking = $state<string | null>(null), walkAt = $state<string | null>(null);
+  $effect(() => { if (walking && (page?.id !== walking || app.locked || !shown)) { walking = null; walkAt = null; } });
+  async function learnPage() {
+    if (!await midi() || !page) return;
+    if (page.locked) { ui.toast('This page is locked. Unlock it first (padlock).'); return; }
+    app.ownPages();
+    app.editPage = false; selW = null;
+    walking = page.id;
+  }
+  const midiItems = () => [
+    { heading: midiNames.length ? midiNames.join(', ') : 'No controller plugged in yet' },
+    { label: 'Learn this page: touch a pad for each button…', icon: 'live', run: learnPage },
+    ...(midiCanLight() ? [{ label: PAD_LIGHTS.get() ? "Don't light the pads" : 'Light the pads of what\'s on', icon: 'star', run: () => padLights(!PAD_LIGHTS.get()) }] : []),
+    ...(page?.widgets.some((w) => w.midi) ? [{ label: 'Forget this page\'s MIDI', icon: 'close', run: () => { app.checkpoint(); for (const w of page!.widgets) delete w.midi; app.markDirty(0); ui.toast('No pad or fader plays this page now', 5000, { label: 'Undo', run: () => app.undo() }); } }] : []),
+  ];
+  async function midiMenu(e: MouseEvent) {
+    const at = { clientX: e.clientX, clientY: e.clientY };
+    if (midiOn || await midi()) ui.openMenu(at, midiItems());
   }
 
   // Lock and unlock (the unlock needs a hold).
@@ -397,7 +420,7 @@
   const touchy = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
   function pageExtras(e: MouseEvent) {
     ui.openMenu(e, [
-      ...(midiSupported() ? [{ label: midiOn ? `MIDI: ${midiNames[0] ?? 'nothing plugged in'}` : 'Use a MIDI controller', icon: 'live', disabled: midiOn, run: midi }] : []),
+      ...(midiSupported() && !app.locked ? [{ label: 'MIDI controller: learn this page…', icon: 'live', run: learnPage }] : []),
       { label: showStage ? 'Hide the stage' : 'Show the stage', icon: 'eye', run: () => (showStage = !showStage) },
       { label: app.remote.on ? `Phone as a remote (${app.remote.phones} connected)` : 'Phone as a remote…', icon: 'phone', run: () => (ui.modal = 'remote') },
       { label: 'Timetable (looks by the clock)…', icon: 'clock', run: () => (ui.modal = 'schedule') },
@@ -451,8 +474,7 @@
       <p>Songs on the Timeline (a set list): Play, Next song and Next part come first (keys <b>,</b> <b>.</b> <b>-</b>, or a MIDI pedal). Next song never darkens the stage; Sound here switches the song off on this device when the band plays live.</p>
     </Help>
     {#if midiSupported() && !app.locked}
-      {#if midiOn}<span class="chip" class:green={midiNames.length > 0} title={midiNames.join(', ') || 'No MIDI controller plugged in'}>MIDI · {midiNames.length ? midiNames[0] : 'nothing plugged in'}</span>
-      {:else}<button class="ghost" onclick={midi} title="Use a MIDI controller (pads, faders) with this page">MIDI</button>{/if}
+      <button class="ghost midi" class:green={midiNames.length > 0} onclick={midiMenu} aria-haspopup="menu" title={midiOn ? midiNames.join(', ') || 'No MIDI controller plugged in' : 'Use a MIDI controller (pads, faders) with this page'}>MIDI{midiOn ? ` · ${midiNames[0] ?? 'nothing plugged in'}` : ''}</button>
     {/if}
     <button class="ghost" class:on={app.remote.on} onclick={() => (ui.modal = 'remote')} title="Play this show from a phone" aria-label="Phone as a remote"><Icon name="phone" /><span>{app.remote.on ? `Phone · ${app.remote.phones}` : 'Phone'}</span></button>
     {#if touchy}<button class="ghost" onclick={pageExtras} aria-label="More for this page" title="More: lock with a PIN, a page of just the looks, the timetable"><Icon name="more" /></button>{/if}
@@ -480,6 +502,7 @@
     {#if !app.locked}<button class="editbtn" class:on={app.editPage} onclick={edit}><Icon name="edit" />{app.editPage ? 'Done' : 'Edit'}</button>{/if}
   </div>
 
+  {#if walking}<MidiWalk page={walking} names={midiNames} bind:at={walkAt} onclose={() => { walking = null; walkAt = null; }} />{/if}
   {#if built}<GoStrip />{/if}
   <!-- Changes made in Program that weren't recorded sit on top of everything: say so, one tap clears. -->
   {#if progHeld > 0}
@@ -512,7 +535,7 @@
              draggable={app.editPage} ondragstart={() => (drag = w.id)} ondragover={(e) => { if (drag) { e.preventDefault(); dropAt = w.id; } }}
              ondrop={(e) => drop(e, w.id)} ondragend={() => { drag = null; dropAt = null; }}
              onkeydown={(e) => { if (app.editPage && e.altKey && /^Arrow/.test(e.key)) { e.preventDefault(); moveBy(w.id, e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : (e.key === 'ArrowUp' ? -1 : 1) * gridCols()); } }}>
-          <WidgetTile {w} {manyLists} editing={app.editPage} selected={selW === w.id} onselect={(e) => pick(w.id, e)} onmenu={(e) => tileMenu(e, w)} />
+          <WidgetTile {w} {manyLists} editing={app.editPage} selected={(walking ? walkAt : selW) === w.id} onselect={(e) => pick(w.id, e)} onmenu={(e) => tileMenu(e, w)} />
           {#if app.editPage}<span class="grip" onpointerdown={(e) => gridGrip(e, w.id)} aria-hidden="true" title="Drag to move"><Icon name="grip" size={14} /></span>{/if}
         </div>
       {/each}

@@ -40,6 +40,11 @@
   });
   let settings = $state(false);
   let renaming = $state<string | null>(null);
+  // (from what Record says: Name it)
+  $effect(() => { const id = ui.renameCue; if (id) { ui.renameCue = null; renaming = id; } });
+  // what looks are called most: typed or picked, the ones this list has already left out
+  const NAMES = ['Intro', 'Verse', 'Chorus', 'Bridge', 'Solo', 'Break', 'Drop', 'Build', 'Outro', 'Ballad', 'Walk-in', 'Between songs', 'Talking', 'Applause', 'Finale', 'Encore'];
+  const nameIdeas = $derived(renaming ? NAMES.filter((n) => !list?.cues.some((c) => c.id !== renaming && c.name === n)) : []);
   const fxNames = (ids: string[]) => ids.map((id) => app.show.effects.find((e) => e.id === id)?.name ?? '?').join(', ');
   let drag = $state<string[] | null>(null);
   let dropAt = $state<{ index: number; after: boolean } | null>(null);
@@ -277,7 +282,8 @@
               <span class="num">{cueNumber(list, i)}</span>
               {#if renaming === c.id}
                 <!-- svelte-ignore a11y_autofocus -->
-                <input class="rn" value={c.name} use:focusSelect aria-label="Cue name" onclick={(e) => e.stopPropagation()}
+                <datalist id="cue-names">{#each nameIdeas as n (n)}<option value={n}></option>{/each}</datalist>
+                <input class="rn" value={c.name} list="cue-names" use:focusSelect aria-label="Cue name" onclick={(e) => e.stopPropagation()}
                        onkeydown={(e) => { e.stopPropagation(); if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') renaming = null; if (e.key === 'Enter' || e.key === 'Escape') queueMicrotask(() => cardsEl?.focus({ preventScroll: true })); }}
                        onblur={(e) => { const v = (e.target as HTMLInputElement).value.trim(); if (renaming === c.id && v) { c.name = v; app.markDirty(0); } renaming = null; }} />
               {:else}

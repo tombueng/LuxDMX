@@ -131,6 +131,8 @@ export const HINTS = kept('luxdmx.seq.hints', 1, true, { 1: onUnless('0') }, isB
 export const ZOOM = kept('luxdmx.seq.zoom', 1, 1, { 1: clamp(0.7, 1.6, 1) }, isNum);
 export const PANEL_SIZES = kept<Record<string, number>>('luxdmx.seq.panels', 1, {}, {}, isObj);
 export const LIVE_VIEW = kept<{ stage?: boolean; tile?: number }>('luxdmx.seq.liveview', 1, {}, {}, isObj);
+// a MIDI controller's pads light up with what's on (off until asked for: it sends notes back)
+export const PAD_LIGHTS = kept('luxdmx.seq.padLights', 1, false, {}, isBool);
 export const CONSOLE_STAGE = kept<boolean | null>('luxdmx.seq.console.stage', 1, null, { 1: (o) => (o === null ? null : boolFromText(o)) }, (v) => v === null || isBool(v));
 export const WELCOMED = kept<string>('luxdmx.seq.welcomed', 1, '', {}, isStr);
 // what the app opens on (a visit, not a reload): the person's own show, and the demo until there is

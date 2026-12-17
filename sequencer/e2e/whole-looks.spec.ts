@@ -30,3 +30,18 @@ test('a look with two of four lights: Record says it, the tile says 2 of 4, "Dar
   await page.evaluate(() => { const a = (window as any).__luxdmx; a.jump(a.list.id, 0); a.jump(a.list.id, 1); });
   await expect.poll(lit, { timeout: 10000 }).toBe(2);
 });
+
+test('Record says the name it gave; "Name it" opens it in the list, with the usual names to pick from', async ({ page }) => {
+  await openConnected(page);
+  await patch(page, 'gen-rgb', 2, 0, 'Par');
+  await page.evaluate(() => { const a = (window as any).__luxdmx; a.selected = a.show.fixtures.map((f: any) => f.id); a.set({ intensity: 1 }); });
+  await page.locator('.deck').getByRole('button', { name: /^Record/ }).first().click();
+  const toast = page.locator('.toast').filter({ hasText: 'Recorded: "' });
+  await toast.getByRole('button', { name: 'Name it' }).click();
+  const field = page.getByRole('combobox', { name: 'Cue name' });
+  await expect(field).toBeFocused();
+  expect(await page.locator('#cue-names option').count()).toBeGreaterThan(10);
+  await field.fill('Chorus');
+  await field.press('Enter');
+  expect(await page.evaluate(() => (window as any).__luxdmx.list.cues.map((c: any) => c.name))).toEqual(['Chorus']);
+});

@@ -25,7 +25,12 @@ export function othersDark(list: CueList, cueIds: string[]): number {
 export function saidRecorded(ok: boolean, said = 'Recorded', nothing = 'Nothing to record: select lights and change something first') {
   if (!ok) { ui.toast(nothing); return; }
   const id = app.cueSel[app.cueSel.length - 1], list = app.show.cueLists.find((l) => l.cues.some((c) => c.id === id)), p = list && now(list).get(id);
-  if (!p) { ui.toast(said); return; }
+  // (its name is made from what's in it: say it, and a tap or F2 gives it one of your own)
+  if (!p) {
+    const c = list?.cues.find((x) => x.id === id);
+    ui.toast(c && !app.recordedAside ? `${said}: "${c.name}"` : said, 5000, c && app.view === 'program' ? { label: 'Name it', run: () => { ui.renameCue = c.id; } } : undefined);
+    return;
+  }
   ui.toast(`${said}. ${p.has} light${p.has === 1 ? ' is' : 's are'} in it, the other ${p.left.length} stay as they are when you play it`, 9000,
     { label: 'Dark in it', run: () => { const k = othersDark(list!, [id]); if (k) app.toastUndo(`The other ${k === 1 ? 'light is' : `${k} are`} dark in it now`); } });
 }

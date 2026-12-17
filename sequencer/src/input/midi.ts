@@ -53,9 +53,19 @@ export function parseMidi(d: Uint8Array | null): MidiMsg | null {
 function handle(d: Uint8Array | null) {
   const m = parseMidi(d);
   if (!m) return;
+  for (const f of seen) f(m);
   if (learn && (m.kind === 'cc' || m.value > 0)) { const l = learn; learn = null; l(m); return; }
   listener?.(m);
 }
+// everything that comes in, for whoever only looks
+const seen = new Set<Listener>();
+export function onMidiSeen(f: Listener) { seen.add(f); return () => seen.delete(f); }
+// To the controller: its lit pads. Only to an output that goes with a plugged-in input (the same
+// device's), so a synth or a drum machine on the same computer doesn't play the pads as notes.
+export function sendMidi(bytes: number[]) {
+  access?.outputs?.forEach((o) => { if (o.state !== 'disconnected' && inputs.includes(o.name ?? '')) try { o.send(bytes); } catch { /* just unplugged */ } });
+}
+export const midiCanLight = () => { let yes = false; access?.outputs?.forEach((o) => { yes ||= o.state !== 'disconnected' && inputs.includes(o.name ?? ''); }); return yes; };
 export function onMidi(f: Listener | null) { listener = f; }
 // The next note or control that arrives goes to f instead of the pages.
 export function learnMidi(f: ((m: MidiMsg) => void) | null) { learn = f; }

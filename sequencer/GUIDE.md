@@ -112,7 +112,8 @@ later. It remembers your answers: for one PAR more, open it again and make the s
    read back from the DMX the way a visualizer reads it; its × lets go of it again. With
    nothing selected it offers your groups (one click selects one) and shows what's playing, each
    with a way to stop it.
-4. **Record** a cue. Set the next look, Record again. **GO** (or Space) steps through them with
+4. **Record** a cue. It's named after what's in it; **Name it** in the message (or F2) gives it one
+   of your own, with Intro, Verse, Chorus and the like to pick from. Set the next look, Record again. **GO** (or Space) steps through them with
    a fade. Or let it start you off: an empty cue list offers **starter looks for my rig** (warm
    and cool washes, sunset and ocean gradients across the stage, two-colour splits, a party look
    with a rainbow), made from what your lights can do; one Undo takes them away again.
@@ -125,8 +126,11 @@ later. It remembers your answers: for one PAR more, open it again and make the s
    selected"), so you see what's moving them.
 6. **Live** (top bar) is for playing: a page of buttons built from your show. Edit it to make it
    your own. More pages with +; right-click a page's tab to rename it, duplicate it or move it left
-   or right. Got a MIDI controller (pads, faders)? In Edit, select a button and press Learn, then
-   touch the pad (Chrome and Edge; Firefox and Safari have no Web MIDI).
+   or right. Got a MIDI controller (pads, faders)? Press **MIDI** on the
+   bar, then **Learn this page**: it goes through the page button by button and you touch the pad or
+   move the fader for each (Skip, Back, one Undo for all of it). **Light the pads** shows on the
+   controller what's on. A single one: Edit, select the button, Learn, touch the pad. (Chrome and
+   Edge; Firefox and Safari have no Web MIDI.)
 
 Press `?` for every keyboard shortcut and `Ctrl+K` to find anything. No lights connected yet?
 With **the last show** chosen, the app opens with a **welcome** in front of everything (the plan
