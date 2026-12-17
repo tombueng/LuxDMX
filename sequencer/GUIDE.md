@@ -465,6 +465,7 @@ Three more demos come with their own room on the 3D stage:
   A GO by hand in between doesn't get stepped over half a second later: the next automatic one
   waits for the bar after.
   **Release** switches it off too, and the message offers the way back to the look that was on.
+  On a phone **Tap** is right beside it, with the tempo on it: tap along with the song.
 - **Highlight** (the sun in the programmer): the selected lights go full white so you can see which
   one is which in the room (with cells picked: just those cells, the rest of their light dark). Not
   recorded.

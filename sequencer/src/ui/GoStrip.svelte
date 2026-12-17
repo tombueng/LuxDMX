@@ -63,6 +63,8 @@
       </select>
     </label>
     {/if}
+    <!-- (a phone: the page's own Tap is two screens down, and the tempo is what Auto GO and the chases go by) -->
+    {#if !app.locked && stepping}<button class="tap" onpointerdown={(e) => { e.preventDefault(); app.tap(); }} onclick={(e) => { if (!e.detail) app.tap(); }} aria-label="Tap the tempo, now {Math.round(app.bpm)} BPM">Tap <b>{Math.round(app.bpm)}</b></button>{/if}
     <span class="grow"></span>
     {@render bo()}
   </div>
@@ -110,6 +112,7 @@
   .now b { font-size: 1.02rem; }
   .bar { grid-column: 1 / -1; height: 3px; background: var(--line); border-radius: 2px; overflow: hidden; }
   .bar span { display: block; height: 100%; background: var(--green); }
+  .tap { display: none; touch-action: manipulation; font-variant-numeric: tabular-nums; }
   .bo { font-weight: 650; padding: .4rem 1rem; }
   .auto { display: inline-flex; align-items: center; gap: .35rem; font-size: .8rem; color: var(--muted); border: 1px solid var(--line); border-radius: var(--radius-s); padding: 0 .3rem 0 .5rem; }
   .auto.on { border-color: var(--green); color: var(--green); }
@@ -124,7 +127,7 @@
     /* (Next on a line of its own: what comes on the next GO is what a phone at the show needs most) */
     .nxt { grid-column: 1 / -1; }
     .grow { display: none; }
-    .auto { order: 6; }
+    .auto { order: 6; } .tap { order: 7; display: inline-flex; flex: 1; justify-content: center; }
   }
   .standby { grid-column: 2; color: var(--orange); font-size: .95rem; line-height: 1.25; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; }
   .auto-next { font-size: .75rem; color: var(--cyan); border: 1px solid currentColor; border-radius: 999px; padding: 0 .4rem; margin-left: .2rem; }

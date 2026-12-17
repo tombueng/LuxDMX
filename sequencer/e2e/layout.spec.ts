@@ -22,6 +22,26 @@ test.describe('phone', () => {
     expect(r!.x + r!.width).toBeLessThanOrEqual(360);
     expect(await page.locator('.pop.list').evaluate((el) => { const b = el.getBoundingClientRect(); return document.elementFromPoint(b.left + b.width / 2, b.bottom - 8)?.closest('.pop.list') === el; })).toBe(true);
   });
+
+  test('Live: the tempo is tapped next to Auto GO, on the first screen; the Timeline\'s chips take a finger', async ({ page }) => {
+    await page.goto('/');
+    await startTemplate(page, 'Bar');
+    await page.evaluate(() => { (window as any).__luxdmx.view = 'live'; });
+    const strip = page.locator('.live .strip'), tap = strip.getByRole('button', { name: /^Tap the tempo/ });
+    await expect(tap).toBeVisible();
+    const b = (await tap.boundingBox())!, s = (await strip.boundingBox())!, auto = (await strip.locator('.auto').boundingBox())!;
+    expect(b.y + b.height).toBeLessThanOrEqual(760);
+    expect(b.x + b.width).toBeLessThanOrEqual(s.x + s.width);
+    expect(Math.abs(b.y - auto.y)).toBeLessThan(4);                          // (beside it, no row of its own)
+    for (let i = 0; i < 4; i++) { await tap.tap(); await page.waitForTimeout(430); }
+    const bpm = await page.evaluate(() => (window as any).__luxdmx.show.settings.bpm);
+    expect(bpm).toBeGreaterThan(90); expect(bpm).toBeLessThan(142);
+    await expect(tap).toContainText(String(bpm));
+    await page.evaluate(() => { (window as any).__luxdmx.view = 'timeline'; });
+    const chip = page.locator('.chip.cr').first();
+    await chip.waitFor({ state: 'attached' });
+    expect(await chip.evaluate((el) => parseFloat(getComputedStyle(el).minHeight))).toBeGreaterThanOrEqual(36);
+  });
 });
 
 test.describe('tablet with touch', () => {
