@@ -103,3 +103,29 @@ test('Edit off stage: a look changed while another plays; the lights stay until 
   await jumpTo(page, 1);
   await expect.poll(() => channels(0, 3)).toEqual([0, 255, 0]);
 });
+
+test('a light breaks: another one in its place gets a free address and plays the look, the others stay where they are', async ({ page }) => {
+  await openConnected(page);
+  await patch(page, 'gen-rgb', 3, 0, 'P');                                  // (at 1, 4 and 7)
+  await selectAll(page); await full(page); await swatch(page, 'Red'); await record(page);
+  await expect.poll(() => channels(0, 9)).toEqual([255, 0, 0, 255, 0, 0, 255, 0, 0]);
+  await page.locator('.side .row', { hasText: 'P 2' }).or(page.locator('.side [data-id]', { hasText: 'P 2' })).first().click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'P 2 broken? Another light in its place…' }).click();
+  const d = page.getByRole('dialog', { name: /^Another light for/ });
+  await expect(d).toContainText('The same address as before');
+  await d.getByLabel('The new light', { exact: true }).selectOption('gen-drgb');             // dimmer, red, green, blue
+  await expect(d.getByLabel('Address of the new light')).toHaveValue('10');
+  await expect(d).toContainText('at 4 it would run into P 3');
+  await d.getByRole('button', { name: 'Put it in its place' }).click();
+  await expect(d).toContainText('address 10');
+  await expect.poll(() => channels(0, 13)).toEqual([255, 0, 0, 0, 0, 0, 255, 0, 0, 255, 255, 0, 0]);
+  await d.getByRole('button', { name: 'Does it light up? Full white' }).click();
+  await expect.poll(() => channels(0, 13)).toEqual([255, 0, 0, 0, 0, 0, 255, 0, 0, 255, 255, 255, 255]);
+  await d.getByRole('button', { name: 'Done' }).click();
+  await expect.poll(() => channels(0, 13)).toEqual([255, 0, 0, 0, 0, 0, 255, 0, 0, 255, 255, 0, 0]);
+  expect(await page.evaluate(() => (window as any).__luxdmx.show.fixtures.map((f: any) => [f.name, f.address]))).toEqual([['P 1', 1], ['P 2', 10], ['P 3', 7]]);
+  // one step to undo
+  await page.locator('.side .tabs').getByRole('tab', { name: 'Fixtures' }).click();
+  await page.keyboard.press('Control+z');
+  await expect.poll(() => channels(0, 9)).toEqual([255, 0, 0, 255, 0, 0, 255, 0, 0]);
+});

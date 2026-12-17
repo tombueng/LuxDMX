@@ -28,6 +28,7 @@ class Ui {
   patch = $state<string | null>(null);       // the fixture whose patch dialog is open
   mountAll = false;      // its Mounting tab opens for the whole selection
   patchTab = $state<'patch' | 'channels' | 'leds' | 'mounting'>('patch');   // the tab it opens on
+  replace = $state<string | null>(null);     // a light another one takes the place of (ui/ReplaceLight.svelte)
   patchMany = $state<string[] | null>(null); // ...or the lights patched together
   setUp = $state<string[] | null>(null);     // the lights in Set up lights (ui/SetUpLights.svelte)
   // (where it was left and which lights lit up: it opens there again)

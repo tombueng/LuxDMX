@@ -7,9 +7,10 @@
   import { app } from '../app.svelte';
   import { ui } from './ui.svelte';
   import { GENERIC, kindOf, modeOf, typeLabel, type FixtureKind } from '../model/library';
-  import { fetchType, loadCatalog, search, type Entry } from '../library/catalog';
+  import type { Entry } from '../library/catalog';
   import type { FixtureType } from '../model/types';
   import { patchOf, SIZES, SPOT_LABEL, across, type Have, type Spot } from '../content/myRig';
+  import ModelFinder from './ModelFinder.svelte';
   import { leaveStage } from './leave';
   import { startMyRig } from './myRigStart';
   import { setThemUp } from './actions';
@@ -71,27 +72,13 @@
   function step(r: Row, d: number) { r.count = Math.max(0, Math.min(r.max, (r.count || 0) + d)); }
 
   // the exact model, from the fixture libraries (a head's channels are its maker's own)
-  let finding = $state<string | null>(null), query = $state(''), found = $state<Entry[]>([]), findErr = $state(''), busy = $state(false);
-  let all: Entry[] | null = null;
+  let finding = $state<string | null>(null);
   // (only what can be one: a PAR isn't offered for a head. QLC+'s say nothing about their kind)
   const ONLY: Record<string, string[]> = { head: ['Moving Head', 'Scanner'], strobe: ['Strobe'], fog: ['Smoke', 'Hazer'] };
   const could = (key: string, e: Entry) => !e.categories?.length || (ONLY[key] ? e.categories.some((c) => ONLY[key].includes(c)) : !e.categories.some((c) => ['Moving Head', 'Smoke', 'Hazer'].includes(c)));
-  const says = (e: Entry) => { const n = [...new Set(e.modes?.map((m) => m[1]) ?? [])].sort((a, b) => a - b); return n.length ? `${n.join(', ')} channels` : ''; };
-  const focus = (el: HTMLElement) => { el.focus(); };
-  async function find() {
-    findErr = '';
-    try { all ??= await loadCatalog(); found = query.trim().length > 1 ? search(all.filter((e) => could(finding!, e)), query, 8) : []; if (query.trim().length > 1 && !found.length) findErr = 'None by that name. Take the one with the same number of channels.'; }
-    catch { findErr = 'The fixture library didn\'t load. Take the one with the same number of channels.'; }
-  }
-  async function take(r: Row, e: Entry) {
-    busy = true; findErr = '';
-    try {
-      const t = await fetchType(e);
-      const k = kindOf(modeOf(t, ''));
-      if (!r.kinds.includes(k) && !t.modes.some((m) => r.kinds.includes(kindOf(m)))) { findErr = `${t.model} isn't one of ${r.what.toLowerCase()}. Add it later with Add in Program.`; return; }
-      r.own = t; r.mode = (t.modes.find((m) => r.kinds.includes(kindOf(m))) ?? t.modes[0]).name;
-      finding = null; query = ''; found = [];
-    } catch { findErr = `${e.name} couldn't be fetched. Are you online?`; } finally { busy = false; }
+  function take(r: Row, t: FixtureType): string | void {
+    if (!r.kinds.includes(kindOf(modeOf(t, ''))) && !t.modes.some((m) => r.kinds.includes(kindOf(m)))) return `${t.model} isn't one of ${r.what.toLowerCase()}. Add it later with Add in Program.`;
+    r.own = t; r.mode = (t.modes.find((m) => r.kinds.includes(kindOf(m))) ?? t.modes[0]).name;
   }
 
   // the little picture: seen from the audience, the back on top
@@ -164,19 +151,14 @@
                     <button class="ghost link" onclick={() => { r.own = undefined; r.mode = ''; }}>another</button></span>
                 {:else}
                   <label>Channels <select bind:value={r.typeId} aria-label="Channels of the {r.what}">{#each r.types as id (id)}<option value={id}>{modeOf(gen(id), '')?.channels.length} · {gen(id).model.replace(/ ?\(\d+ ch[^)]*\)/, '')}</option>{/each}</select></label>
-                  <button class="ghost link" onclick={() => { finding = finding === r.key ? null : r.key; query = ''; found = []; findErr = ''; }} aria-expanded={finding === r.key}>Find my model</button>
+                  <button class="ghost link" onclick={() => { finding = finding === r.key ? null : r.key; }} aria-expanded={finding === r.key}>Find my model</button>
                 {/if}
                 {#if r.spots.length > 1}<label>Where <select bind:value={r.spot} aria-label="Where the {r.what} are">{#each r.spots as s (s)}<option value={s}>{SPOT_LABEL[s]}</option>{/each}</select></label>{/if}
                 <label>From address <input type="number" min="1" max="512" placeholder={String(patch.lights.find((l) => haves[l.have]?.name === r.name)?.address ?? 1)} value={r.start ?? ''} aria-label="First address of the {r.what}"
                   onchange={(e) => { const v = (e.target as HTMLInputElement).valueAsNumber; r.start = v >= 1 && v <= 512 ? Math.round(v) : null; (e.target as HTMLInputElement).value = r.start ? String(r.start) : ''; }} /></label>
               </div>
               {#if finding === r.key}
-                <!-- svelte-ignore a11y_no_static_element_interactions -->
-                <div class="find" onkeydown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); finding = null; } }}>
-                  <input type="search" use:focus bind:value={query} oninput={find} placeholder="Maker and model, as on the light" aria-label="Find the model of the {r.what}" />
-                  {#each found as e (e.source + e.key)}<button class="hit" disabled={busy} onclick={() => take(r, e)}><b>{e.name}</b> <span class="faint">{e.manufacturer}{says(e) ? ` · ${says(e)}` : ''}</span></button>{/each}
-                  {#if findErr}<p class="faint" role="status">{findErr}</p>{/if}
-                </div>
+                <ModelFinder label="Find the model of the {r.what}" could={(e) => could(r.key, e)} take={(t) => take(r, t)} onclose={() => (finding = null)} instead="Take the one with the same number of channels." />
               {/if}
             {/if}
           </div>
@@ -224,10 +206,9 @@
   .wh { display: flex; flex-direction: column; min-width: 0; }
   .step { display: flex; align-items: center; gap: .25rem; }
   .step button { width: 2.5rem; height: 2.5rem; font-size: 1.2rem; padding: 0; } .step input { width: 3.2rem; height: 2.5rem; text-align: center; font-size: 1.05rem; }
-  .det, .find { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: .4rem .9rem; align-items: center; font-size: .86rem; }
+  .det { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: .4rem .9rem; align-items: center; font-size: .86rem; }
   .det label { display: flex; gap: .35rem; align-items: center; min-width: 0; } .det select { max-width: 15rem; min-width: 0; } .det input { width: 5rem; }
   .own { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
-  .find { flex-direction: column; align-items: stretch; gap: .25rem; } .hit { text-align: left; }
   .stage { display: flex; flex-direction: column; gap: .6rem; }
   .seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: .3rem; } .seg button { white-space: normal; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: .1rem; padding: .45rem .55rem; text-align: left; }
   .seg span { font-size: .74rem; color: var(--muted); line-height: 1.25; } .seg .on { border-color: var(--orange); box-shadow: inset 0 0 0 1px var(--orange); }

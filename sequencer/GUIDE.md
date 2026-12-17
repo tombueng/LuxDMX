@@ -450,6 +450,10 @@ Three more demos come with their own room on the 3D stage:
 - **A set list**: one cue list per song. In Live, a cue list button set to "Make GO play it" (or
   the list menu on the GO bar) picks the song Space plays. Give a list a tempo (list settings,
   Tempo) and picking the song sets the show to it, so the chases are right from the first beat.
+- **A light broke**: right-click it, *Broken? Another light in its place…* Pick the new one (or find its
+  model), and the app says which address and mode to set on it. It keeps the name, the place and its
+  part in every look, and no other light changes its address. Then try whether it lights up, and for a
+  moving head line it up on marks.
 - **Edit off stage** (Program, next to Update, or right-click a cue): change a look while another one
   plays. Program shows the look you're changing, the lights go on with what's on stage, also when you
   go to Live and press GO. *Save it* stores it (the look on stage itself changes then, at once),

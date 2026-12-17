@@ -12,6 +12,7 @@
   import Monitor from './Monitor.svelte';
   import FogTimer from './FogTimer.svelte';
   import PatchCheck from './PatchCheck.svelte';
+  import ReplaceLight from './ReplaceLight.svelte';
   import FixturePatch from './FixturePatch.svelte';
   import SetUpLights from './SetUpLights.svelte';
   import PanTiltFinder from './PanTiltFinder.svelte';
@@ -65,5 +66,6 @@
 {#if ui.patch}<FixturePatch id={ui.patch} onclose={() => { ui.patch = null; ui.patchTab = 'patch'; }} />{/if}
 {#if ui.setUp}<SetUpLights ids={ui.setUp} onclose={() => (ui.setUp = null)} />{/if}
 {#if ui.panTiltFind}<PanTiltFinder id={ui.panTiltFind} onclose={() => (ui.panTiltFind = null)} />{/if}
+{#if ui.replace}<ReplaceLight id={ui.replace} onclose={() => (ui.replace = null)} />{/if}
 {#if ui.patchMany}<PatchMany ids={ui.patchMany} onclose={() => (ui.patchMany = null)} />{/if}
 {#if ui.question}{#key ui.question}<Question />{/key}{/if}

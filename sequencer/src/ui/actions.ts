@@ -61,6 +61,7 @@ export function fixtureMenu(id: string, extra: MenuItem[] = []): MenuItem[] {
     app.selected.length > 1
       ? { label: `Patch the ${app.selected.length} selected…`, icon: 'edit', keys: 'Enter', run: () => (ui.patchMany = [...app.selected]) }
       : { label: 'Name, address, mode…', icon: 'edit', keys: 'Enter', run: () => { ui.patchTab = 'patch'; ui.patch = id; } },
+    { label: app.selected.length > 1 ? `${f.name} broken? Another light in its place…` : 'Broken? Another light in its place…', icon: 'update', run: () => (ui.replace = id) },
     // (the 3D stage opens, the camera flies to them)
     { label: app.selected.length > 1 ? `Show the ${app.selected.length} selected in 3D` : 'Show it in 3D', icon: 'eye', run: () => { ui.stage3d = true; ui.focus3d = Date.now(); } },
     // (does it light up, how it hangs, steered onto marks, its beam, all together)

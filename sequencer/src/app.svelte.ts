@@ -1469,11 +1469,17 @@ class App {
   // channel values go, they were for the old channel layout. A white the new type shows another
   // way comes over: a colour temperature becomes that white as a colour on an RGB PAR (and a
   // whitish colour a temperature on a white-only light), so the looks still light it the same.
-  changeType(id: string, typeId: string) {
+  changeType(id: string, typeId: string, mode = '') {
     const f = this.show.fixtures.find((x) => x.id === id), t = this.types.get(typeId);
     if (!f || !t) return;
     this.checkpoint();
-    f.typeId = t.id; f.mode = t.modes[0]?.name ?? '';
+    this.retype(f, t, mode);
+    this.engine.refresh();
+    this.markDirty(0);
+  }
+  private retype(f: Fixture, t: FixtureType, mode: string) {
+    const id = f.id;
+    f.typeId = t.id; f.mode = modeOf(t, mode)?.name ?? t.modes[0]?.name ?? '';
     const c = capsOf(modeOf(t, f.mode));
     // (cells the new type has too stay: a ring of 24 for another ring of 24)
     const fit = (v: Values | undefined) => { if (!v) return; const cells = v.cells; this.fitValues(v, c); if (cells && c.cells > 1) { const kept = Object.fromEntries(Object.entries(cells).filter(([k]) => +k < c.cells)); if (Object.keys(kept).length) v.cells = rawCellMap(kept); } };
@@ -1481,6 +1487,16 @@ class App {
     for (const p of this.show.presets) fit(p.perFixture?.[id]);
     fit(this.programmer[id]);
     if (this.cellSel[id]) this.cellSel = {};                 // (its picked cells were the old type's)
+  }
+  // Another light in this one's place (ui/ReplaceLight.svelte): its type, mode and address, one step to
+  // undo; no other light changes. The same model: only the address, its values stay whole.
+  replaceLight(id: string, t: FixtureType, mode: string, address: number) {
+    const f = this.show.fixtures.find((x) => x.id === id);
+    if (!f) return;
+    this.checkpoint();
+    f.address = address;
+    const typeId = t.source === 'generic' ? t.id : this.addType(t);
+    if (f.typeId !== typeId || f.mode !== mode) this.retype(f, this.types.get(typeId) ?? t, mode);
     this.engine.refresh();
     this.markDirty(0);
   }
