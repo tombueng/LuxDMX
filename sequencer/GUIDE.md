@@ -450,6 +450,10 @@ Three more demos come with their own room on the 3D stage:
 - **A set list**: one cue list per song. In Live, a cue list button set to "Make GO play it" (or
   the list menu on the GO bar) picks the song Space plays. Give a list a tempo (list settings,
   Tempo) and picking the song sets the show to it, so the chases are right from the first beat.
+- **Edit off stage** (Program, next to Update, or right-click a cue): change a look while another one
+  plays. Program shows the look you're changing, the lights go on with what's on stage, also when you
+  go to Live and press GO. *Save it* stores it (the look on stage itself changes then, at once),
+  *Leave* keeps it as it was. Record waits until you're done.
 - **Another show while this one lights the stage**: it asks. *Open it blind* keeps the lights as they
   are until you send the new show to the stage, *On stage* goes dark until you play something.
 - **Auto GO** (Live, next to GO): steps through the list on its own every 1 to 32 bars, on the

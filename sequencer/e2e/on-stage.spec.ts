@@ -1,7 +1,7 @@
 // What mustn't go wrong while the lights are playing: another show asks first, a finger that slides
 // keeps the Blinder, the keyboard works on after Auto GO, Release stays released, and Ctrl+Z never
 // takes the box away.
-import { test, expect, openConnected, patch, channels, selectAll, full, swatch, record, startTemplate, boxReady } from './helpers';
+import { test, expect, openConnected, patch, channels, selectAll, full, swatch, record, startTemplate, boxReady, cues, jumpTo } from './helpers';
 
 const strip = '.live .strip';
 
@@ -72,4 +72,34 @@ test('Auto GO picked: the look keys, Space and B go on working; Release stays re
   await auto.click(); await auto.selectOption('32'); await auto.focus();
   await page.keyboard.press('b');                                            // (even with the list focused)
   await expect.poll(() => channels(0, 3)).toEqual([0, 0, 0]);
+});
+
+test('Edit off stage: a look changed while another plays; the lights stay until it is saved, and then too', async ({ page }) => {
+  await openConnected(page);
+  await patch(page, 'gen-rgb', 1, 0, 'P');
+  await selectAll(page); await full(page); await swatch(page, 'Red'); await record(page);
+  await selectAll(page); await swatch(page, 'Blue'); await record(page);
+  await page.evaluate(() => { for (const l of (window as any).__luxdmx.show.cueLists) for (const c of l.cues) c.fade = 0; });
+  await jumpTo(page, 0);
+  await expect.poll(() => channels(0, 3)).toEqual([255, 0, 0]);
+  await cues(page).nth(1).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Edit off stage' }).click();
+  const bar = page.getByRole('region', { name: 'Editing off stage' });
+  await expect(bar).toContainText('the lights don\'t: they go on with');
+  await selectAll(page); await swatch(page, 'Green');
+  const seen = () => page.evaluate(() => { const a = (window as any).__luxdmx, c = a.stageNow[a.show.fixtures[0].id].color; return [c.r, c.g, c.b].map(Math.round); });
+  await expect.poll(seen).toEqual([0, 1, 0]);
+  await page.waitForTimeout(400);
+  expect(await channels(0, 3)).toEqual([255, 0, 0]);
+  // left, and back again by the message
+  await bar.getByRole('button', { name: 'Leave' }).click();
+  await expect(bar).toBeHidden(); await expect.poll(seen).toEqual([1, 0, 0]);
+  await page.getByRole('button', { name: 'Go on editing' }).click();
+  await expect.poll(seen).toEqual([0, 1, 0]);
+  await bar.getByRole('button', { name: 'Save it' }).click();
+  await expect(bar).toBeHidden();
+  await page.waitForTimeout(400);
+  expect(await channels(0, 3)).toEqual([255, 0, 0]);
+  await jumpTo(page, 1);
+  await expect.poll(() => channels(0, 3)).toEqual([0, 255, 0]);
 });
