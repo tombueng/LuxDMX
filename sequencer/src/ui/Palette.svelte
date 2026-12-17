@@ -5,6 +5,7 @@
   import Icon from './Icon.svelte';
   import { app } from '../app.svelte';
   import { ui } from './ui.svelte';
+  import { leaveStage } from './leave';
   import { songIndex, songName, songsOf } from '../model/timeline';
   import { saidRecorded } from './recorded';
   import { ALL_TEMPLATES as TEMPLATES } from '../content/ringMatrix';
@@ -104,7 +105,7 @@
     for (const e of s.effects) out.push({ label: e.name, hint: `Effect · ${app.liveFx.includes(e.id) ? 'stop' : 'start'}`, icon: 'effect', run: () => app.toggleEffect(e.id) });
     for (const l of s.cueLists) l.cues.forEach((c, i) => out.push({ label: `${cueNumber(l, i)}. ${c.name}`, hint: `Cue in ${l.name} · go`, icon: 'play',
       run: () => { app.currentList = l.id; app.jump(l.id, i); } }));
-    for (const t of TEMPLATES) out.push({ label: `New show: ${t.name}`, hint: 'Template', icon: t.icon, run: () => app.startShow(t.build()) });
+    for (const t of TEMPLATES) out.push({ label: `New show: ${t.name}`, hint: 'Template', icon: t.icon, run: async () => { if (await leaveStage()) await app.startShow(t.build()); } });
     return out;
   });
   // Every word of the query has to appear; earlier and word-start matches rank higher.

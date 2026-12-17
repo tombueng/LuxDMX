@@ -260,7 +260,7 @@
       <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
       <div class="cards" tabindex="0" role="listbox" aria-label="Cues" aria-multiselectable="true" onkeydown={arrows} bind:this={cardsEl}>
         {#each list.cues as c, i (c.id)}
-          {@const cur = st?.running && st.index === i}
+          {@const cur = st?.running && st.at === i}
           {@const sel = app.cueSel.includes(c.id)}
           {@const next = !!st?.running && st.index + 1 === i}
           {@const n = Object.keys(c.values).length}

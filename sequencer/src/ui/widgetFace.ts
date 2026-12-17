@@ -112,7 +112,7 @@ export function widgetFace(app: App, w: Widget, manyLists = false, now = perform
   // held things (flash a group, blinder, drop) are on while something holds them: a finger, a MIDI pad or a phone
   const on = w.type === 'list' && w.action === 'select' ? app.liveList?.id === w.list
     : w.type === 'list' ? (w.action === 'toggle' || w.action === 'flash' || w.action === 'solo' || w.action === 'go') && !!st?.running && !st.releasing
-    : w.type === 'cue' ? !!st?.running && st.index === cueIndex
+    : w.type === 'cue' ? !!st?.running && st.at === cueIndex
     : w.type === 'preset' ? app.presetIsOn(w.preset, w.group)
     : w.type === 'effect' ? (app.fx[w.effect] ?? 0) > 0
     : w.type === 'fog' || w.type === 'group' || (w.type === 'special' && (w.do === 'blinder' || w.do === 'drop')) ? !!app.fogUntil[w.id]
@@ -131,7 +131,7 @@ export function widgetFace(app: App, w: Widget, manyLists = false, now = perform
   if (w.type === 'list') {
     // what it does (an on/off is plain from the tile's glow), and the cue it's on
     const act = w.action === 'toggle' || label.toUpperCase() === ACTION[w.action] ? '' : ACTION[w.action];
-    const at = st?.running ? list?.cues[st.index]?.name : undefined;
+    const at = st?.running ? list?.cues[st.at]?.name : undefined;
     sub = `${act}${at ? `${act ? ' · ' : ''}${at}` : ''}`;
     if (st?.running) bar = st.progress ?? 0;
   } else if (w.type === 'cue') {

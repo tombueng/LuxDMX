@@ -275,7 +275,7 @@ export class Engine {
   // the cue on stage was jumped to with only its own values (a cue recorded into a list that wasn't playing)
   exactNow(id: string) { return !!this.players.get(id)?.exactNow; }
   status(id: string): PlayerStatus {
-    return this.players.get(id)?.status(this.now()) ?? { running: false, index: -1, progress: 0, releasing: false, weight: 0, master: 1, flashing: false, stamp: 0, cue: '' };
+    return this.players.get(id)?.status(this.now()) ?? { running: false, index: -1, at: -1, progress: 0, releasing: false, weight: 0, master: 1, flashing: false, stamp: 0, cue: '' };
   }
 
   // Forget a list's state (deleted, or a new show).

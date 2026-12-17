@@ -2,7 +2,7 @@
 // lay it out on a busking console. Looks of the first list as big buttons, the effect machines
 // (confetti, flames...) as one-tap shots, every other list as a toggle, effects as toggles, fog with
 // a hard maximum, then the masters.
-import type { CueList, Page, Show, Widget } from '../model/types';
+import type { CueList, Page, Preset, Show, Widget } from '../model/types';
 import { caps, isFogTimer, isLooks, isPlay, modeOf, typeMap } from '../model/library';
 import { songsOf } from '../model/timeline';
 import { isMachine } from '../model/safety';
@@ -133,10 +133,18 @@ export function looksPage(show: Show, id: string): Page {
   return { id, name: 'Looks', widgets: w, go: false };   // tapped, not stepped (no GO into "All off")
 }
 
+// Twelve colours at most, the whites among them: the first ten had no white, warm white or pink
+// (dinner, and the first dance). Of the rest the neighbours go first (orange beside amber, deep blue).
+function whitesToo(all: Preset[]): Preset[] {
+  const spare = ['pc-cool-white', 'pc-deep-blue', 'pc-orange', 'pc-yellow'], out = [...all];
+  for (const id of spare) if (out.length > 12) { const i = out.findIndex((p) => p.id === id && p.auto); if (i >= 0) out.splice(i, 1); }
+  return out.slice(0, 12);
+}
+
 // A page to play by hand: for each group its colours, its positions and its effects, its level in
 // front. Tapped over whatever look is on; tapped again they let go. `can`: what a light can do.
 export function mixPage(show: Show, id: string, can: (fixture: string) => { color: boolean; position: boolean; lamp: boolean }): Page {
-  const w: Widget[] = [], colours = show.presets.filter((p) => p.kind === 'color').slice(0, 10), positions = show.presets.filter((p) => p.kind === 'position').slice(0, 8);
+  const w: Widget[] = [], colours = whitesToo(show.presets.filter((p) => p.kind === 'color')), positions = show.presets.filter((p) => p.kind === 'position').slice(0, 8);
   const row = (key: string, name: string, group: string | undefined, ids: string[]) => {
     const lamps = ids.map(can).filter((c) => c.lamp);
     const cs = lamps.some((c) => c.color) ? colours : [], ps = lamps.some((c) => c.position) ? positions : [], fx = group ? show.effects.filter((e) => e.group === group).slice(0, 6) : [];

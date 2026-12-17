@@ -42,9 +42,10 @@
     if (fading) onfader?.(Math.max(0, Math.min(1, fading.v + (fading.y - e.clientY) / Math.max(40, fading.h))));
   }
   function faderUp() { if (arming) clearTimeout(arming.t); arming = null; fading = null; grabbed = false; }
-  // Once grabbed, the finger's moves are the fader's, not the page's.
+  // Once grabbed, the finger's moves are the fader's, not the page's; and a held Blinder stays held
+  // when the finger slides (the page took it for a scroll and let go).
   function holdScroll(node: HTMLElement) {
-    const stop = (e: TouchEvent) => { if (grabbed && e.cancelable) e.preventDefault(); };
+    const stop = (e: TouchEvent) => { if ((grabbed || (pressed && face.holds)) && e.cancelable) e.preventDefault(); };
     node.addEventListener('touchmove', stop, { passive: false });
     return { destroy: () => node.removeEventListener('touchmove', stop) };
   }
@@ -139,7 +140,7 @@
 {:else}
   <button class="tile {face.type}" class:on={face.on} class:safe={face.safe} class:pressed class:editing class:selected class:missing={face.missing || face.inert} class:inert={face.inert} class:wide={face.wide}
           style="--c:{face.color}" aria-pressed={face.on} aria-disabled={face.inert || undefined} data-widget={face.id}
-          onpointerdown={down} onpointermove={settleMove} onpointerup={(e) => { settleUp(); tapUp(e); up(); }} onpointercancel={() => { tap = null; if (settle) { clearTimeout(settle.t); settle = null; } up(); }} onlostpointercapture={up}
+          use:holdScroll onpointerdown={down} onpointermove={settleMove} onpointerup={(e) => { settleUp(); tapUp(e); up(); }} onpointercancel={() => { tap = null; if (settle) { clearTimeout(settle.t); settle = null; } up(); }} onlostpointercapture={up}
           onkeydown={(e) => key(e, true)} onkeyup={(e) => key(e, false)} data-no-longpress={!editing || undefined}
           onclick={(e) => { if (editing) onselect?.(e); }} oncontextmenu={(e) => { e.preventDefault(); if (editing || lastPointer === 'mouse') onmenu?.(e); }}
           onpointerenter={(e) => (lastPointer = e.pointerType)}>

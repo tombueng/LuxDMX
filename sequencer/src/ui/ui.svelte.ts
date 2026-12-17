@@ -70,7 +70,7 @@ class Ui {
   // digits: the number pad and big digits, shown (setting a PIN: a typo mustn't lock you out); hint: a line under the field
   // (`check`: what's wrong with what's typed, said in the dialog, which waits for it to be right: it
   // used to close and say so in a toast, the typing lost)
-  question = $state<{ title: string; body?: string; label?: string; value?: string; ok: string; danger?: boolean; pin?: boolean; digits?: boolean; empty?: boolean; hint?: string; check?: (v: string) => string; done: (v: string | null) => void } | null>(null);
+  question = $state<{ title: string; body?: string; label?: string; value?: string; ok: string; danger?: boolean; pin?: boolean; digits?: boolean; empty?: boolean; hint?: string; check?: (v: string) => string; other?: string; done: (v: string | null) => void } | null>(null);
   toastText = $state('');
   toastAction = $state<{ label: string; run: () => unknown } | null>(null);
   // The one-line hints at the top of the panels: on until someone hides them (remembered).
@@ -99,6 +99,12 @@ class Ui {
   confirm(title: string, body: string, ok = 'Delete', danger = true): Promise<boolean> {
     this.question?.done(null);
     return new Promise((done) => (this.question = { title, body, ok, danger, done: (v) => done(v !== null) }));
+  }
+
+  // Two ways on, or neither: 'ok', 'other' or null.
+  choose(title: string, body: string, ok: string, other: string): Promise<'ok' | 'other' | null> {
+    this.question?.done(null);
+    return new Promise((done) => (this.question = { title, body, ok, other, done: (v) => done(v === null ? null : v === 'other' ? 'other' : 'ok') }));
   }
 
   constructor() {

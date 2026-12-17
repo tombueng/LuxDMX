@@ -12,6 +12,7 @@
   // (a name it needs: OK waits for one instead of closing on an empty field and making nothing)
   const blank = $derived(!!q.label && q.value !== undefined && !q.empty && !value.trim());
   const problem = $derived(q.check?.(value.trim()) ?? '');
+  function other() { const { done } = q; ui.question = null; done('other'); }
   function finish(ok: boolean) {
     if (ok && (blank || problem)) return;
     const { done, label, value: asked, empty } = q;      // read before the dialog goes away
@@ -33,6 +34,7 @@
     {/if}
     <div class="row end">
       <button type="button" onclick={() => finish(false)}>Cancel</button>
+      {#if q.other}<button type="button" onclick={other}>{q.other}</button>{/if}
       <!-- svelte-ignore a11y_autofocus -->
       <button type="submit" class={q.danger ? 'danger solid' : 'primary'} autofocus={!q.label} onkeydown={held} disabled={blank || !!problem} title={blank ? `Type a ${q.label!.toLowerCase()} first` : problem || undefined}>{q.ok}</button>
     </div>

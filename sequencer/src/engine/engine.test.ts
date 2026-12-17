@@ -501,6 +501,24 @@ describe('deleting the cue on stage', () => {
   });
 });
 
+describe('the cue on stage deleted, then something else edited', () => {
+  it('the stage keeps its look through any refresh, no other cue counts as on stage, and the delete undone finds it again', () => {
+    const r = rig([fx('a', 'gen-rgb', 1)], [list('L', [cue({ a: { intensity: 1, color: { r: 0, g: 1, b: 1 } } }), cue({ a: { intensity: 1, color: { r: 1, g: 0, b: 0 } } }), cue({ a: { intensity: 1, color: { r: 0, g: 0, b: 1 } } })])]);
+    const l = r.show.cueLists[0];
+    r.e.jumpTo(l.id, 1); out(r, 0); expect(out(r, 1, 3)).toEqual([255, 0, 0]);
+    const [gone] = l.cues.splice(1, 1);
+    expect(out(r, 1.1, 3)).toEqual([255, 0, 0]);
+    r.e.refresh();                                                          // (Update of another cue, a preset, an undo)
+    expect(out(r, 1.2, 3)).toEqual([255, 0, 0]);
+    expect(r.e.status(l.id)).toMatchObject({ running: true, index: 0, at: -1, cue: '' });
+    l.cues.splice(1, 0, gone); r.e.refresh();                               // undone
+    expect(out(r, 1.3, 3)).toEqual([255, 0, 0]);
+    expect(r.e.status(l.id)).toMatchObject({ index: 1, at: 1, cue: gone.id });
+    l.cues.splice(1, 1); out(r, 1.4);
+    r.e.go(l.id); out(r, 1.5); expect(out(r, 3, 3)).toEqual([0, 0, 255]);   // GO: what took its place
+  });
+});
+
 // ------------------------------------------------------------------ round 10 review
 describe('fades of lists that set colour or position, not the level', () => {
   it('a colour layer over another list\'s light fades its colour (the light is lit on stage, not dark)', () => {

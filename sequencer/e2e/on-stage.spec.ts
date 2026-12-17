@@ -1,0 +1,75 @@
+// What mustn't go wrong while the lights are playing: another show asks first, a finger that slides
+// keeps the Blinder, the keyboard works on after Auto GO, Release stays released, and Ctrl+Z never
+// takes the box away.
+import { test, expect, openConnected, patch, channels, selectAll, full, swatch, record, startTemplate, boxReady } from './helpers';
+
+const strip = '.live .strip';
+
+test('another show while this one lights the stage: asked; blind, the lights stay as they are; Cancel changes nothing', async ({ page }) => {
+  test.setTimeout(120_000);
+  await openConnected(page);
+  await patch(page, 'gen-rgb', 2, 0, 'P');
+  await selectAll(page); await full(page); await swatch(page, 'Red'); await record(page);
+  await expect.poll(() => channels(0, 3)).toEqual([255, 0, 0]);
+  const name = () => page.evaluate(() => (window as any).__luxdmx.show.meta.name), was = await name();
+  const ask = page.getByRole('dialog', { name: 'This show is on stage' });
+  await startTemplate(page, 'Bar', false);
+  await expect(ask).toBeVisible();
+  await ask.getByRole('button', { name: 'Cancel' }).click();
+  expect(await name()).toBe(was);
+  await page.getByRole('button', { name: 'Start Bar' }).click();
+  await ask.getByRole('button', { name: 'Open it blind' }).click();
+  await expect.poll(name).toBe('Bar');
+  await page.waitForTimeout(600);
+  expect(await channels(0, 3)).toEqual([255, 0, 0]);
+  expect(await page.evaluate(() => (window as any).__luxdmx.output)).toBe('blind');
+});
+
+test('Ctrl+Z after adding the box and playing: the box stays connected and goes on getting the show', async ({ page }) => {
+  await openConnected(page);
+  await page.keyboard.press('Control+z'); await page.keyboard.press('Control+z');
+  await expect(boxReady(page)).toBeVisible();
+  expect(await page.evaluate(() => (window as any).__luxdmx.bridges.map((b: any) => b.state))).toEqual(['ready']);
+});
+
+test.describe('with a finger', () => {
+  test.use({ viewport: { width: 1024, height: 768 }, hasTouch: true });
+  test('the Blinder stays on while the finger slides; it goes off as the finger lifts', async ({ page }) => {
+    await openConnected(page);
+    await patch(page, 'gen-dimmer', 2, 0, 'D');
+    await page.getByRole('tab', { name: 'Live' }).click();
+    const tile = page.locator('.live [data-widget="blinder"] .tile, .live .tile[data-widget="blinder"]').first();
+    await tile.scrollIntoViewIfNeeded();
+    const b = (await tile.boundingBox())!, x = b.x + b.width / 2, y = b.y + b.height / 2;
+    const cdp = await page.context().newCDPSession(page);
+    const touch = (type: string, px?: number, py?: number) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: px === undefined ? [] : [{ x: px, y: py }] } as never);
+    await touch('touchStart', x, y);
+    await expect.poll(() => channels(0, 2)).toEqual([255, 255]);
+    for (let i = 1; i <= 8; i++) { await touch('touchMove', x + i * 2, y - i * 5); await page.waitForTimeout(30); }
+    await page.waitForTimeout(400);
+    expect(await channels(0, 2)).toEqual([255, 255]);
+    await touch('touchEnd');
+    await expect.poll(() => channels(0, 2)).toEqual([0, 0]);
+  });
+});
+
+test('Auto GO picked: the look keys, Space and B go on working; Release stays released and has a way back', async ({ page }) => {
+  await openConnected(page);
+  await patch(page, 'gen-rgb', 1, 0, 'P');
+  await selectAll(page); await full(page); await swatch(page, 'Red'); await record(page);
+  await selectAll(page); await swatch(page, 'Blue'); await record(page);
+  await page.evaluate(() => { const a = (window as any).__luxdmx; for (const l of a.show.cueLists) { l.releaseTime = 0.2; for (const c of l.cues) c.fade = 0; } a.show.settings.bpm = 240; });
+  await page.getByRole('tab', { name: 'Live' }).click();
+  const auto = page.locator(strip).getByLabel('Auto GO', { exact: true });
+  await auto.click(); await auto.selectOption('1');
+  await expect(auto).not.toBeFocused();
+  await page.locator(strip).getByRole('button', { name: 'Release' }).click();
+  await expect(auto).toHaveValue('0');
+  await page.waitForTimeout(2500);                                           // (two bars and more)
+  expect(await channels(0, 3)).toEqual([0, 0, 0]);
+  await page.getByRole('button', { name: /^Back to / }).click();
+  await expect.poll(async () => (await channels(0, 3)).some((v) => v === 255)).toBe(true);
+  await auto.click(); await auto.selectOption('32'); await auto.focus();
+  await page.keyboard.press('b');                                            // (even with the list focused)
+  await expect.poll(() => channels(0, 3)).toEqual([0, 0, 0]);
+});

@@ -70,13 +70,20 @@ export async function welcome(page: Page) {
   await expect(w).toBeVisible();
   return w;
 }
+// Another show while this one lights the stage is asked about: here it goes on, on stage
+async function goOn(page: Page, w: Locator) {
+  const q = page.getByRole('dialog', { name: 'This show is on stage' });
+  await expect.poll(async () => (await q.isVisible()) || !(await w.isVisible())).toBe(true);
+  if (await q.isVisible()) await q.getByRole('button', { name: 'On stage' }).click();
+  await expect(w).toBeHidden();
+}
 // A new show from a template: Shows' New show… (when Shows is open) and the welcome's tile
-export async function startTemplate(page: Page, name: string) {
+export async function startTemplate(page: Page, name: string, goingOn = true) {
   const shows = page.getByRole('dialog', { name: 'Shows' }), w = welcomeDialog(page);
   if (!(await shows.isVisible()) && !(await w.isVisible())) await page.locator('.top .show').click();
   if (await shows.isVisible()) await shows.getByRole('button', { name: 'New show…' }).click();
   await w.getByRole('button', { name: `Start ${name}`, exact: true }).click();
-  await expect(w).toBeHidden();
+  if (goingOn) await goOn(page, w);
 }
 // A new empty show (Shows, New show…, Empty stage): Shows opened when it isn't
 export async function newBlankShow(page: Page) {
@@ -85,7 +92,7 @@ export async function newBlankShow(page: Page) {
   await shows.getByRole('button', { name: 'New show…' }).click();
   const w = welcomeDialog(page);
   await w.getByRole('button', { name: 'Start with an empty stage' }).click();
-  await expect(w).toBeHidden();
+  await goOn(page, w);
 }
 // A demo show from the welcome (its tile): on the demo beat unless a song is named (a real one
 // would come down from the internet)

@@ -450,10 +450,13 @@ Three more demos come with their own room on the 3D stage:
 - **A set list**: one cue list per song. In Live, a cue list button set to "Make GO play it" (or
   the list menu on the GO bar) picks the song Space plays. Give a list a tempo (list settings,
   Tempo) and picking the song sets the show to it, so the chases are right from the first beat.
+- **Another show while this one lights the stage**: it asks. *Open it blind* keeps the lights as they
+  are until you send the new show to the stage, *On stage* goes dark until you play something.
 - **Auto GO** (Live, next to GO): steps through the list on its own every 1 to 32 bars, on the
   beat, and starts over at the end. With "follow the music" on, the looks change with the song's phrases. A party on autopilot.
   A GO by hand in between doesn't get stepped over half a second later: the next automatic one
   waits for the bar after.
+  **Release** switches it off too, and the message offers the way back to the look that was on.
 - **Highlight** (the sun in the programmer): the selected lights go full white so you can see which
   one is which in the room (with cells picked: just those cells, the rest of their light dark). Not
   recorded.
@@ -763,7 +766,8 @@ Three more demos come with their own room on the 3D stage:
   a reload of that tab within a minute; a copy of the tab starts dark, and opening the app fresh
   puts back what was playing only within 3 hours (see "When the lights stop getting anything").
 - **Undo says what it undid** ("Undone: light “Par 3” removed"), and the last steps survive a
-  reload of the tab. Ctrl+Z works in a number field, a slider or a checkbox too (a light's
+  reload of the tab. The boxes aren't part of it: undo never takes one away.
+  Ctrl+Z works in a number field, a slider or a checkbox too (a light's
   height, a fade time): the change is undone, the light goes back. Only while you're still typing
   a number does Ctrl+Z undo your typing.
 - **Timeline** (top, next to Program and Live): a song and what happens on it. Load an mp3/wav/ogg

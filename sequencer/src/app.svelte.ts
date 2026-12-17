@@ -1237,6 +1237,19 @@ class App {
     to.push(this.lastSnap);
     const now = this.plain;                  // the version being left, for saying what changed
     const back = JSON.parse(prev) as Show;
+    // The boxes are hardware, not part of the show's history: one added since stays (Ctrl+Z after a
+    // look took the box away, the lights stood still and nothing said so); one removed comes back,
+    // not connected. A step with nothing else in it isn't one: on to the next.
+    const boxes = this.show.outputs.devices, stay = [...boxes, ...back.outputs.devices.filter((d) => !boxes.some((x) => x.host === d.host))];
+    const hw = JSON.stringify(stay) !== JSON.stringify(back.outputs.devices);
+    if (hw) {
+      back.outputs.devices = JSON.parse(JSON.stringify(stay));
+      if (JSON.stringify(back) === this.lastSnap) {
+        to.pop(); this.canUndo = this.undoStack.length > 0; this.canRedo = this.redoStack.length > 0;
+        if (from.length) this.step(from, to, verb); else ui.toast(verb === 'Undone' ? 'Nothing left to undo' : 'Nothing left to redo', 2000);
+        return;
+      }
+    }
     const rec = verb === 'Undone' && this.recUndo?.snap === prev ? this.recUndo : null;
     const lockedNow = this.show.pages.some((p) => p.locked), lockPage = this.show.settings.lockPage;
     const recLive = !!rec && this.engine.status(rec.list).cue === rec.cue;     // (not moved on since)
@@ -1251,7 +1264,7 @@ class App {
     if (lockedNow && lockPage) this.show.settings.lockPage = lockPage; else delete this.show.settings.lockPage;
     // (the show's text is the step's, unless the lock changed it or a field came back in another
     // place: making it again from the live show is most of the undo's time on a big rig)
-    this.lastSnap = lockedNow || lockedBack || note.moved ? JSON.stringify(this.show) : prev;
+    this.lastSnap = lockedNow || lockedBack || note.moved || hw ? JSON.stringify(this.show) : prev;
     this.thread.showJsonIs(this.lastSnap, true);          // (that's the show: not made into text again)
     this.rev++;
     this.canUndo = this.undoStack.length > 0; this.canRedo = this.redoStack.length > 0;
@@ -1676,7 +1689,7 @@ class App {
   // (the cue on stage in the list Live plays, or in `in`)
   updateOnStage(inList?: CueList): { ok: boolean; said: string } {
     const l = inList ?? this.liveList, st = l ? this.engine.status(l.id) : undefined;
-    const cue = l && st?.running ? l.cues[st.index] : undefined;
+    const cue = l && st?.running ? l.cues[st.at] : undefined;
     if (!l || !cue) return { ok: false, said: l && inList ? `${l.name} isn't playing: GO it first, or update cue 5 in it` : 'No cue on stage to update: GO first' };
     return this.updateCue(cue.id, l.id) ? { ok: true, said: `Updated ${cue.name} in ${l.name}` } : { ok: false, said: 'Nothing changed to update' };
   }
@@ -2772,7 +2785,7 @@ class App {
         // the look that's already on (or fading in): a second tap leaves it alone, no restart, no jump
         // (but it does what any look tap does: ends a blackout, brings a faded-out master back)
         if (i < 0) return;
-        if (st.running && !st.releasing && st.index === i) { if (this.blackout || this.fadedOut) this.played(); return; }
+        if (st.running && !st.releasing && st.at === i) { if (this.blackout || this.fadedOut) this.played(); return; }
         this.played(w.list);
         this.engine.jumpTo(w.list, i);
         return;
@@ -2952,12 +2965,21 @@ class App {
   back(id = this.currentList) { this.played(id); this.followSel = true; this.engine.back(id); }
   jump(id: string, i: number) { this.played(id); this.followSel = true; this.engine.jumpTo(id, i); }
   release(id = this.currentList) {
+    const was = this.engine.status(id), list = this.show.cueLists.find((l) => l.id === id), cue = was.running && !was.releasing ? list?.cues[was.at] : undefined;
+    // (Auto GO would have the lights back up a bar or two later, by itself)
+    const auto = this.autoGo > 0 && id === this.liveList?.id;
+    if (auto) this.autoGo = 0;
     this.engine.release(id);
     // effects started on their own (on Live, by the timeline) aren't the list's and go on lighting
     // what they run on: said, with the way to stop them
     const on = this.engine.liveEffects().map((e) => this.show.effects.find((x) => x.id === e)?.name).filter(Boolean);
     if (on.length) ui.toast(`${on.join(', ')} ${on.length > 1 ? 'keep' : 'keeps'} running: ${on.length > 1 ? 'they were' : 'it was'} started on ${this.timeline.playing || this.show.timeline ? 'the timeline or Live' : 'Live'}, not by this list`, 6000,
       { label: on.length > 1 ? 'Stop them' : 'Stop it', run: () => this.stopAllEffects() });
+    // (pressed by mistake: the way back while the lights are still going out, and for a moment after)
+    else if (cue) ui.toast(`${list!.name} let go: its lights fade out.${auto ? ' Auto GO is off.' : ''}`, 5000, { label: `Back to ${cue.name}`, run: () => {
+      const i = this.show.cueLists.find((l) => l.id === id)?.cues.findIndex((c) => c.id === cue.id) ?? -1;
+      if (i >= 0) { this.played(id); this.engine.jumpTo(id, i, 0.5); }
+    } });
   }
   // Fade everything out over `seconds` (the end of a song), or back in if it's out or on its way.
   fadeOut(seconds = 5) {
@@ -3003,7 +3025,7 @@ class App {
     if (this.tapTimes.length >= 2) {
       const d = (this.tapTimes[this.tapTimes.length - 1] - this.tapTimes[0]) / (this.tapTimes.length - 1);
       this.show.settings.bpm = Math.round(Math.max(20, Math.min(300, 60 / d)));
-      this.markDirty();
+      this.markDirty(3000);                  // (a run of taps is one undo step, not one each)
       // (and where the beat falls: on the tap, as with the microphone; it set only the speed, the
       // chases' steps landed anywhere between the taps)
       this.engine.alignBeat();

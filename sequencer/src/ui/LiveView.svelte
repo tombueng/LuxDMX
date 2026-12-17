@@ -385,7 +385,8 @@
   // Keyboard: a widget's key presses it (held keys hold flash and fog), Space is GO.
   function keydown(e: KeyboardEvent) {
     if (app.view !== 'live' || app.editPage || dialogOpen() || isShortcut(e)) return;
-    if (typesText(e.target)) return;                  // (a fader, e.g. the master, takes no keys: the page's work there)
+    // (B takes the room dark from a list that has the focus too: it's the one key that always works)
+    if (typesText(e.target) && !((e.target as HTMLElement).tagName === 'SELECT' && e.key.toLowerCase() === 'b' && !e.repeat)) return;   // (a fader, e.g. the master, takes no keys: the page's work there)
     if (e.key === 'Enter' && (e.target as HTMLElement).closest?.('.tile')) return;   // Enter presses the focused button
     if (e.code === 'Space') {
       if (!spaceIsGo(e)) { if (e.repeat) e.preventDefault(); return; }

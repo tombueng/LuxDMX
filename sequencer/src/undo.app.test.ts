@@ -114,3 +114,39 @@ describe('the stage and the song around a changed look', () => {
     expect(app.show.cueLists[0].cues.at(-1)!.effects ?? []).toEqual([]);
   });
 });
+
+describe('on stage', () => {
+  it('undo never takes a box away: one added stays (and isn\'t a step of its own), one removed comes back', async () => {
+    const { app } = await freshApp();
+    const { buildDemo } = await import('./content/demo');
+    app.replaceShow(buildDemo()); app.checkpoint();
+    const hosts = () => app.bridges.map((b: { host: string }) => b.host), name = app.show.fixtures[0].name;
+    app.checkpoint(); app.show.fixtures[0].name = 'X'; app.checkpoint();
+    app.addDevice('10.0.0.9'); app.checkpoint();
+    const b = app.bridges.find((x: { host: string }) => x.host === '10.0.0.9');
+    app.undo();                                                             // (the rename, not the box)
+    expect(app.show.fixtures[0].name).toBe(name); expect(app.bridges).toContain(b);
+    expect(JSON.stringify(app.show)).toBe(app.lastSnap);
+    app.redo();
+    expect(app.show.fixtures[0].name).toBe('X'); expect(app.bridges).toContain(b);
+    app.removeDevice('10.0.0.9'); app.checkpoint(); expect(hosts()).not.toContain('10.0.0.9');
+    app.undo(); expect(hosts()).toContain('10.0.0.9');
+  }, 60000);
+  it('Release switches Auto GO off and offers the way back; a run of taps is one step', async () => {
+    const { app } = await freshApp(), { ui } = await import('./ui/ui.svelte');
+    const { buildDemo } = await import('./content/demo');
+    app.replaceShow(buildDemo()); app.checkpoint();
+    const l = app.liveList;
+    app.jump(l.id, 2); app.autoGo = 2;
+    app.release(l.id);
+    expect(app.autoGo).toBe(0); expect(app.engine.status(l.id).releasing).toBe(true);
+    expect(ui.toastAction?.label).toBe(`Back to ${l.cues[2].name}`); ui.toastAction!.run(); expect(app.engine.status(l.id)).toMatchObject({ releasing: false, at: 2 });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    try {
+      const depth = app.undoStack.length;
+      for (let i = 0; i < 8; i++) { app.tap(); vi.advanceTimersByTime(700 + (i % 3) * 30); }
+      vi.advanceTimersByTime(5000);
+      expect(app.undoStack.length).toBe(depth + 1);
+    } finally { vi.useRealTimers(); }
+  }, 60000);
+});

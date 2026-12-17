@@ -10,6 +10,7 @@
   import { fetchType, loadCatalog, search, type Entry } from '../library/catalog';
   import type { FixtureType } from '../model/types';
   import { patchOf, SIZES, SPOT_LABEL, across, type Have, type Spot } from '../content/myRig';
+  import { leaveStage } from './leave';
   import { startMyRig } from './myRigStart';
   import { setThemUp } from './actions';
   import { MY_LIGHTS } from '../store/kept';
@@ -105,7 +106,7 @@
 
   let made = $state<{ looks: number; lights: typeof patch.lights; heads: string[]; lamps: string[] } | null>(null), working = $state(false), err = $state('');
   async function make() {
-    if (working || !total) return;
+    if (working || !total || !await leaveStage()) return;
     working = true; err = '';
     try {
       const lights = patch.lights, looks = await startMyRig(haves, size, name);

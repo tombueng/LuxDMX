@@ -9,6 +9,7 @@
   import { ui, focusSelect } from './ui.svelte';
   import { START_WITH } from '../store/kept';
   import { playDemo } from './opening';
+  import { leaveStage } from './leave';
 
   let { onclose }: { onclose: () => void } = $props();
   let renaming = $state<string | null>(null);
@@ -26,13 +27,13 @@
     if (s < 86400) return `${Math.round(s / 3600)} h ago`;
     return new Date(iso).toLocaleDateString();
   };
-  async function open(id: string) { if (id !== app.showId) await app.openShow(id); onclose(); }
+  async function open(id: string) { if (id !== app.showId) { if (!await leaveStage()) return; await app.openShow(id); } onclose(); }
   // a new show: the start dialog (empty, a template, a demo, a file): one place to start a show from
   function fresh() { ui.welcomeNew = true; ui.modal = 'welcome'; }
   async function load() {
     const f = fileInput.files?.[0];
     fileInput.value = '';
-    if (!f) return;
+    if (!f || !await leaveStage()) return;
     try {
       const r = await app.importShow(f);
       onclose();

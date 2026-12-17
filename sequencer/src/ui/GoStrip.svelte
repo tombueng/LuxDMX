@@ -17,13 +17,18 @@
   const lists = $derived(app.show.cueLists.filter((l) => !isFogTimer(l) && !isMachineList(l, app.isMachineFx)));
   const list = $derived(app.liveList);
   const st = $derived(list ? app.status[list.id] : undefined);
-  const now = $derived(st?.running ? list?.cues[st.index] : undefined);
+  const now = $derived(st?.running ? list?.cues[st.at] : undefined);
   const next = $derived.by(() => {
     if (!list?.cues.length) return undefined;
     if (!st?.running) return list.cues[0];
     const i = st.index + 1 < list.cues.length ? st.index + 1 : list.end === 'loop' ? 0 : -1;
     return i >= 0 ? list.cues[i] : undefined;
   });
+  // Picked with the mouse or a finger: the keyboard goes back to the page (the look keys, Space and B
+  // were dead until something else was clicked). With the arrow keys it stays in the field.
+  let byHand = false;
+  const picked = () => { byHand = true; };
+  const letGo = (e: Event) => { if (byHand) (e.target as HTMLElement).blur(); byHand = false; };
 </script>
 
 {#if list}
@@ -37,7 +42,7 @@
     <div class="info">
       <div class="lst">
         {#if lists.length > 1}
-          <select value={list.id} onchange={(e) => app.chooseLiveList((e.target as HTMLSelectElement).value)} aria-label="Cue list for GO">
+          <select value={list.id} onpointerdown={picked} onchange={(e) => { app.chooseLiveList((e.target as HTMLSelectElement).value); letGo(e); }} aria-label="Cue list for GO">
             {#each lists as l (l.id)}<option value={l.id}>{l.name}</option>{/each}
           </select>
         {:else}<span class="muted">{list.name}</span>{/if}
@@ -53,7 +58,7 @@
     {#if stepping && (!app.locked || app.autoGo > 0)}
     <label class="auto" class:on={app.autoGo > 0} title="GO by itself every few bars, on the beat (with ♪ follow the music, on the music's beat)">
       <span>Auto GO</span>
-      <select value={String(app.autoGo)} onchange={(e) => (app.autoGo = +(e.target as HTMLSelectElement).value)} aria-label="Auto GO">
+      <select value={String(app.autoGo)} onpointerdown={picked} onchange={(e) => { app.autoGo = +(e.target as HTMLSelectElement).value; letGo(e); }} aria-label="Auto GO">
         <option value="0">off</option>{#each [1, 2, 4, 8, 16, 32] as b (b)}<option value={String(b)}>every {b} bar{b > 1 ? 's' : ''}</option>{/each}
       </select>
     </label>
