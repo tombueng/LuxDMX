@@ -24,6 +24,8 @@ test('your own stage at its size: the room is built for it, heads hang on its tr
     await v.getByLabel(label).press('Tab');
   }
   await expect.poll(async () => (await venue(page))?.key, { timeout: 20000 }).toBe('custom:6:4:1:4.5:1');
+  // (a band stands on it: their kick drum's there)
+  expect((await venue(page))?.band.surfaces.map((x: { what: string }) => x.what)).toEqual(['kick drum']);
   const r = await venue(page);
   expect(r.deck).toEqual({ x: 3, z0: -2, z1: 2 });
   expect(r.truss).toEqual([{ z: 0, y: 4.5 }]);

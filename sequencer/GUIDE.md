@@ -1043,7 +1043,8 @@ Three more demos come with their own room on the 3D stage:
   installed where such a room has it, and the camera moves film them as they are. **Your stage**: your real stage at its size,
   width and depth in metres, on a riser (1.2 m) or on the floor, 0 to 4 trusses across it on
   towers and how high their underside is. The room, its crowd and the camera views and moves are
-  built for it; your lights hang on its trusses and the plan is that stage (a quarter across the
+  built for it, and a band plays on it: all five from about 8 x 5 m, without the keys or the drums on a
+  smaller one, a singer and a guitar in a corner of a pub. Your lights hang on its trusses and the plan is that stage (a quarter across the
   plan is a quarter of its width), so **Measure** gives real distances. It's kept with the show.
   The plan (2D) shows the stage's width and depth on its edges, with a tick a metre (a longer one
   every 5): the hall's 14 x 9 m, the pub's, or your own stage's.
