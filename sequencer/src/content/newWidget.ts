@@ -14,6 +14,7 @@ export function newWidget(show: Show, kind: NewKind, o: { list?: CueList; fog: s
     case 'effect': return fx ? { ...base, type: 'effect', effect: fx.id, action: 'toggle' } : undefined;
     case 'fader': return { ...base, type: 'fader', target: 'grand' };
     case 'group': return show.groups[0] ? { ...base, type: 'group', group: show.groups[0].id, level: 1 } : undefined;
+    case 'preset': { const p = show.presets.find((x) => x.kind === 'color') ?? show.presets[0]; return p ? { ...base, type: 'preset', preset: p.id, ...(show.groups[0] ? { group: show.groups[0].id } : {}) } : undefined; }
     case 'fog': return { ...base, type: 'fog', fixtures: o.fog, level: 1, burst: 3, max: 10, label: 'Fog' };
     case 'special': return { ...base, type: 'special', do: 'blackout' };      // (no label: it follows what it does)
     case 'cuelist': return l ? { ...base, type: 'cuelist', list: l.id } : undefined;
@@ -26,4 +27,4 @@ export const songWidgets = (id: () => string): Widget[] =>
   [{ id: id(), type: 'song', do: 'play', size: 2 }, { id: id(), type: 'song', do: 'next', size: 2 }, { id: id(), type: 'song', do: 'part' }];
 
 // what to say when there's nothing for it yet
-export const nothingFor = (kind: NewKind) => (kind === 'effect' ? 'Make an effect first (Program, Effects)' : kind === 'group' ? 'Make a group first (Program, Groups)' : 'Record some cues first');
+export const nothingFor = (kind: NewKind) => (kind === 'effect' ? 'Make an effect first (Program, Effects)' : kind === 'preset' ? 'Make a preset first (Program, Presets)' : kind === 'group' ? 'Make a group first (Program, Groups)' : 'Record some cues first');

@@ -823,6 +823,7 @@ presses a button, a control moves a fader). By `type`:
 | `fader` | `target`, `ref` | `grand` master, `bpm`, `list` level, `effect` level or `group` level (`ref` is its id) |
 | `fog` | `fixtures`, `level`, `burst`, `max` | fog while held, switched off after `max` seconds even if still held |
 | `group` | `group`, `level`, `strobe`, `white` | flash a group while held (optionally strobing; `white`: full white, a blinder) |
+| `preset` | `preset`, `group` | a preset (a colour, a position...) on that group, or without `group` on every light that can do it, over what plays until it's pressed again; another of the same kind on the same lights replaces it |
 | `cuelist` | `list` | the whole list as rows (number, name, fade, what follows, note), the cue on stage lit; holding a row jumps to it |
 | `song` | `do` | the set list: `play` (play or pause the song that's up), `next` (the next song up, stopped at its start, its first look on), `part` (on the next beat, a jump to the next part of the song). A `do` that isn't one of these: left out |
 | `special` | `do`, `seconds` | `blackout`, `releaseAll`, `tap`, `stopEffects`, `blinder` (every light full white while held), `drop` (the blinder, strobes going and a fog burst, while held), `fadeOut` (the grand master to 0 over `seconds`, default 5, and back on the next press) |

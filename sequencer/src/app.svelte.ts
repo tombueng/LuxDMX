@@ -13,7 +13,7 @@ import { emptyShow, mendPastedCue, parseShow, serializeShow, FormatError, FORMAT
 import { capsOf, headCellsOf, isFogTimer, isLooks, isPlay, kindOf, modeOf, typeMap, type FixtureKind } from './model/library';
 import { isWide, layoutOfLight, placesOfLight, spansOf } from './model/pixelLayout';
 import { ledOfLight, ledShown, unservedPixels } from './app/leds';
-import { CELL_ATTRS, CELL_MOVES, type CellMove, type CellValues, type Channel, type Color, type NumAttr, type Cue, type CueList, type Effect, type Fixture, type Group, type FixtureType, type Page, type Preset, type PresetKind, type Resolved, type Show, type Values, type Widget } from './model/types';
+import { CELL_ATTRS, CELL_MOVES, type CellMove, type CellValues, type Channel, type Color, type NumAttr, type Cue, type CueList, type Effect, type Fixture, type Group, type FixtureType, type Page, type Preset, type PresetRef, type PresetKind, type Resolved, type Show, type Values, type Widget } from './model/types';
 import { EFFECT_MAP, hsv, paramsOf } from './engine/effects';
 import { pictureOf } from './engine/custom';
 import { cueRisk, isGated, isHeld, isKinetic, isMachine, listRisk } from './model/safety';
@@ -2477,6 +2477,33 @@ class App {
     if (p.kind === 'color') this.lightUpIfDark(to);
     return true;
   }
+  // What a preset sets, and the lights of a group (or of the rig) that can do it
+  private presetKeys(p: Preset) { return [...new Set([...Object.keys(p.values), ...Object.values(p.perFixture ?? {}).flatMap((v) => Object.keys(v))])].filter((k) => k !== 'raw' && k !== 'cells') as (keyof Values)[]; }
+  private presetLights(p: Preset, group?: string): string[] {
+    const ids = group ? this.show.groups.find((g) => g.id === group)?.fixtures ?? [] : this.show.fixtures.map((f) => f.id);
+    return ids.filter((id) => { const k = this.kinds[id], c = this.caps(id); return k !== 'fog' && k !== 'sfx' && (p.kind === 'color' ? c.color || c.white || c.cct : p.kind === 'position' ? c.position : p.kind === 'intensity' ? c.intensity : true); });
+  }
+  presetIsOn(id: string, group?: string): boolean {
+    const p = this.show.presets.find((x) => x.id === id), ids = p ? this.presetLights(p, group) : [];
+    const keys = p ? this.presetKeys(p) : [];
+    return ids.length > 0 && keys.length > 0 && ids.every((f) => keys.every((k) => (this.programmer[f]?.[k] as PresetRef | undefined)?.preset === id));
+  }
+  tapPreset(id: string, group?: string) {
+    const p = this.show.presets.find((x) => x.id === id);
+    if (!p) return;
+    const ids = this.presetLights(p, group), keys = this.presetKeys(p);
+    if (!ids.length) { ui.toast(`${p.name}: none of these lights can do that`, 3000); return; }
+    const on = this.presetIsOn(id, group);
+    for (const f of ids) {
+      const v: Values = { ...this.programmer[f] };
+      // (one of its kind before goes whole: Warm white's white with it)
+      for (const k of Object.keys(v) as (keyof Values)[]) { const was = (v[k] as PresetRef | undefined)?.preset; if (was && this.show.presets.find((x) => x.id === was)?.kind === p.kind) delete v[k]; }
+      if (!on) for (const k of keys) (v as Record<string, unknown>)[k] = { preset: id };
+      if (Object.keys(v).length) this.programmer[f] = v; else delete this.programmer[f];
+    }
+  }
+  // everything set by hand now came from such buttons (the Live bar says it in those words)
+  get onlyTapped() { const all = Object.values(this.programmer); return all.length > 0 && all.every((v) => Object.values(v).every((x) => !!x && typeof x === 'object' && 'preset' in x)); }
   // A preset from what the selected lights show now: one value for all, and per fixture where
   // they differ (each head's own position).
   presetFromSelection(kind: PresetKind, name: string): Preset | undefined {
@@ -2563,6 +2590,7 @@ class App {
     // an Undo brought the preset back but not their colour)
     for (const [fid, prog] of Object.entries(this.programmer)) { plainOf(fid, prog as Record<string, unknown>); for (const cv of Object.values(prog.cells ?? {})) plainOf(fid, cv as Record<string, unknown>); }
     this.show.presets = this.show.presets.filter((p) => !ids.includes(p.id));
+    this.prune();                              // (its buttons on Live)
   }
   movePreset(id: string, before: string | null) {
     this.checkpoint();
@@ -2731,6 +2759,11 @@ class App {
         } else this.fogOff(w.id);
         return;
       }
+      case 'preset':
+        // a colour or a position over what's playing, until it's tapped again (or Clear): the looks
+        // go on underneath. Another one for the same lights takes its place.
+        if (down) this.tapPreset(w.preset, w.group);
+        return;
       case 'song':
         // the set list on stage: Play / pause, Next song, Next part (a tap, a key, a pedal)
         if (!down) return;
@@ -2758,7 +2791,7 @@ class App {
         if (!down) return;
         if (w.do === 'blackout') this.blackout = !this.blackout;
         else if (w.do === 'fadeOut') this.fadeOut(w.seconds ?? 5);
-        else if (w.do === 'releaseAll') this.releaseAll();
+        else if (w.do === 'releaseAll') { this.releaseAll(); if (this.onlyTapped) this.programmer = {}; }   // (the colours tapped on Live too)
         else if (w.do === 'tap') this.tap();
         else if (w.do === 'stopEffects') {
           // everything stops moving: the ones started by hand, and the ones the cues on stage run

@@ -197,8 +197,8 @@
     "widget": {
       "type": "object", "required": ["id", "type"],
       "properties": {
-        "id": { "type": "string" }, "type": { "enum": ["list", "cue", "effect", "fader", "fog", "group", "special", "label", "cuelist", "song"] }, "action": { "enum": ["go", "back", "toggle", "flash", "release", "solo", "select"] },
-        "label": { "type": "string" }, "color": { "type": "string" }, "size": { "enum": [1, 2] }, "key": { "type": "string", "maxLength": 1 },
+        "id": { "type": "string" }, "type": { "enum": ["list", "cue", "effect", "fader", "fog", "group", "special", "label", "cuelist", "song", "preset"] }, "action": { "enum": ["go", "back", "toggle", "flash", "release", "solo", "select"] },
+        "preset": { "type": "string" }, "group": { "type": "string" }, "label": { "type": "string" }, "color": { "type": "string" }, "size": { "enum": [1, 2] }, "key": { "type": "string", "maxLength": 1 },
         "midi": { "type": "object", "required": ["kind", "ch", "num"], "properties": { "kind": { "enum": ["note", "cc"] }, "ch": { "type": "integer", "minimum": 1, "maximum": 16 }, "num": { "type": "integer", "minimum": 0, "maximum": 127 } } }
       },
       "if": { "properties": { "type": { "const": "song" } } }, "then": { "required": ["do"], "properties": { "do": { "enum": ["play", "next", "part"] } } }

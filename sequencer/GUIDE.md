@@ -376,7 +376,13 @@ Three more demos come with their own room on the 3D stage:
   this device's location" or type it in. A party tonight in the room the window show lights?
   Right-click the next-up chip (or Pause in the timetable): skip tonight (until 06:00), pause for
   3 hours, or switch the timetable off; what comes meanwhile is skipped, not played late.
-- **For staff**: a page with just the looks in one go (right-click the + next to the pages, Ctrl+K
+- **By hand**: the + next to the pages, **Colours and positions by group**, makes a page with a row
+  for each group: its level, its colours, its positions, its effects. Tap one and it stays over
+  whatever look you play, until you tap it again; another colour for the same lights takes its
+  place. A bar says how many lights keep what you tapped, **Clear** (or Release all) lets go of
+  them all. Single ones go on any page: **Edit, Add, Colour or position of a group**, with a key or
+  a MIDI pad like every button.
+- **For staff**: a page with just the looks in one go (the + next to the pages, Ctrl+K
   "staff", or the padlock's menu). It has no GO, no Next and no Auto GO: what's on, big, and
   Blackout. Lock it with the padlock (a tap asks: with a PIN or without; the digits show while you
   set a PIN, so a typo can't lock you out). Locked, only that page shows (also after a restart), the master

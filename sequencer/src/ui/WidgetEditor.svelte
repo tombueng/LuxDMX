@@ -41,7 +41,7 @@
     learnMidi((m) => { learning = false; w.midi = { kind: m.kind, ch: m.ch, num: m.num }; });
   }
   $effect(() => () => learnMidi(null));      // stop listening when the editor closes
-  const KIND: Record<string, string> = { list: 'Cue list button', cue: 'Look', effect: 'Effect button', fader: 'Fader', group: 'Flash', fog: 'Fog', special: 'Button', label: 'Heading', cuelist: 'Cue list', song: 'Song button' };
+  const KIND: Record<string, string> = { list: 'Cue list button', cue: 'Look', effect: 'Effect button', fader: 'Fader', group: 'Flash', preset: 'Colour or position', fog: 'Fog', special: 'Button', label: 'Heading', cuelist: 'Cue list', song: 'Song button' };
   // Escape closes it (not while typing a name: there it only leaves the field)
   function esc(e: KeyboardEvent) { if (e.key === 'Escape' && !(e.target as HTMLElement).closest('input, textarea, select') && !document.querySelector('[aria-modal="true"]')) { e.preventDefault(); onclose(); } }
 </script>
@@ -88,6 +88,15 @@
     <label>Level <span class="rng"><input type="range" min="0" max="1" step="0.05" bind:value={w.level} aria-label="Flash level" /><output>{Math.round((w.level ?? 1) * 100)}%</output></span></label>
     <label>Strobe while held <span class="rng"><input type="range" min="0" max="1" step="0.05" value={w.strobe ?? 0} oninput={(e) => (w.strobe = +(e.target as HTMLInputElement).value || undefined)} aria-label="Strobe" /><output>{w.strobe ? `${Math.round(w.strobe * 100)}%` : 'off'}</output></span></label>
     <label class="ck"><input type="checkbox" checked={!!w.white} onchange={(e) => { w.white = (e.target as HTMLInputElement).checked || undefined; }} /> White while held (a blinder), whatever colour they had</label>
+  {:else if w.type === 'preset'}
+    <label>Preset <select bind:value={w.preset} aria-label="Preset">
+      {#each [['color', 'Colours'], ['position', 'Positions'], ['beam', 'Beam'], ['intensity', 'Intensity']] as [k, t] (k)}
+        {@const some = app.show.presets.filter((p) => p.kind === k)}
+        {#if some.length}<optgroup label={t}>{#each some as p (p.id)}<option value={p.id}>{p.name}</option>{/each}</optgroup>{/if}
+      {/each}</select></label>
+    <label>On <select value={w.group ?? ''} onchange={(e) => { const g = (e.target as HTMLSelectElement).value; if (g) w.group = g; else delete w.group; }} aria-label="On which lights">
+      <option value="">every light that can</option>{#each app.show.groups as g (g.id)}<option value={g.id}>{g.name}</option>{/each}</select></label>
+    <p class="faint">Stays over whatever look is playing until it's tapped again. Another one for the same lights takes its place.</p>
   {:else if w.type === 'song'}
     <!-- the set list (Timeline): a name that was only the old action's goes with it -->
     <label>Does <select value={w.do} aria-label="Song action" onchange={(e) => { if (w.label === SONG_NAME[w.do]) w.label = undefined; w.do = (e.target as HTMLSelectElement).value as typeof w.do; }}>

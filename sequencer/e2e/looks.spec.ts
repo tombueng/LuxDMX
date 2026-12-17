@@ -35,6 +35,7 @@ test('locked, only the locked page shows, its masters are greyed and stay put; t
   await page.locator('.top .modes').getByRole('tab', { name: 'Live' }).click();
   // a second page, then lock on the first (Main, with its masters)
   await page.locator('.live').getByRole('button', { name: 'New page' }).click();
+  await page.getByRole('menuitem', { name: 'Empty page' }).click();
   await page.locator('.live').getByRole('button', { name: /Done/ }).click();
   await page.locator('.live .pages').getByRole('tab').first().click();
   await expect(page.locator('.live .pages').getByRole('tab')).toHaveCount(2);
@@ -66,6 +67,7 @@ test('locking with a click hands Space back to GO; unlocking stays on the page t
   await page.locator('.live').getByRole('button', { name: /Unlock page/ }).focus();
   await page.keyboard.down(' '); await page.waitForTimeout(1200); await page.keyboard.up(' ');
   await page.locator('.live').getByRole('button', { name: 'New page' }).click();
+  await page.getByRole('menuitem', { name: 'Empty page' }).click();
   await page.locator('.live').getByRole('button', { name: /Done/ }).click();
   const second = await page.evaluate(() => (window as any).__luxdmx.page);
   await lockPage(page);
