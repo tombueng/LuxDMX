@@ -886,7 +886,7 @@ Three more demos come with their own room on the 3D stage:
   Several lights at once: the gizmo moves them all, or turns each in its place by the same amount;
   the panel at the bottom sets X, height, Z, turn, tip and roll for the whole selection ("mixed"
   means they differ; − and + move each one a step; a tap on its name folds it away, and it stays
-  folded in this browser), Spread puts them evenly between the outer two, **Place and turn…** opens their Mounting tab for all of them (rows, arcs, circles, a truss, fanned out),
+  folded in this browser), Spread puts them evenly between the outer two, **Place…** opens their Mounting tab for all of them (rows, arcs, circles, a truss, fanned out),
   and Aim turns fixed lights (PARs, blinders, strobes) to face the spot too. A light clicked here
   is selected in the fixture list too (it scrolls to it). Moving heads turn at a real head's speed
   (about two seconds for a full pan, speeding up and braking), so a fast effect looks like a real
@@ -1177,7 +1177,7 @@ Three more demos come with their own room on the 3D stage:
   side on the right); **Make the other 3 like Head 1** copies one light's setup to the rest (its
   offsets only when asked: every head is a little different). One Undo per change.
 - **A whole group at once**: **Place and turn the group…** in a group's menu, **Mounting of the 8
-  selected…** in a light's, **Place and turn…** on the 3D stage. The box at the top puts them **in a
+  selected…** in a light's, **Place…** on the 3D stage. The box at the top puts them **in a
   row**, **an arc**, **a circle** or **a column**, on a truss of the room, the stage or the floor, or
   at a height, with the width, the middle and the depth in metres, in the order they are in now or
   the fixture list's. Then their direction: all at a mark (fixed lights point there, heads turn

@@ -1646,7 +1646,7 @@
           <button class="ghost" onclick={() => mount('deck')} title="Standing on the deck">On the deck</button>
           <button class="ghost" onclick={() => mount('floor')} title="On the floor in front of the stage">In front</button>
           {#if selFx.length > 2}<button class="ghost" onclick={spread} title="Evenly between the outermost two">Spread</button>{/if}
-          <button class="ghost" onclick={() => mountThem(app.selected[0])} title="In a row, an arc, a circle, on a truss; all pointed the same way, at a mark or fanned out; pan, tilt, beam and brightness">Place and turn…</button>
+          <button class="ghost" onclick={() => mountThem(app.selected[0])} title="Place and turn them: in a row, an arc, a circle, on a truss; all pointed the same way, at a mark or fanned out; pan, tilt, beam and brightness">Place…</button>
           <button class="ghost" onclick={resetPlace} title="Back to where the plan puts them">Reset</button>
         {/if}
       </div>
