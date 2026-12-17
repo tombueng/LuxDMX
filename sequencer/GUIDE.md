@@ -327,7 +327,7 @@ Three more demos come with their own room on the 3D stage:
 - **Sound effects**: "Sound pulse" makes lights pulse with the bass, "VU meter" fills a pixel bar
   (or a row of PARs) with the loudness. Both listen through ♪ (without it they just sit at full).
   The DJ / Party template has both, and a "Bass" look that uses them.
-- **Big moments**: the generated live page has a **Blinder** (every light full white while held)
+- **Big moments**: the generated live page has a **Blinder** (every light full white while held; **All white** where a group of your lights is called Blinder)
   and a **Drop** (white, strobes going and a fog burst of at most 10 s while held; no strobes in
   the rig: every light strobes). Put either on a MIDI pad. A group flash can be white too (its
   button settings). A light without a strobe channel (a pixel strip, a cheap PAR) still strobes
