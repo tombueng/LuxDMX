@@ -723,7 +723,7 @@ class App {
     const held = new Set(this.engine.heldEffects());
     const state = JSON.stringify({ id: this.showId, lists, fx: this.engine.liveEffects().filter((id) => !held.has(id)), gm: this.grandMaster, ...(Object.values(this.groupMasters).some((v) => v < 1) ? { gms: this.groupMasters } : {}), bo: this.blackout,
       view: this.view, autoGo: this.autoGo, music: this.music.on, goList: this.goList, quiet: this.quiet, hz: this.hazeStopAt ? this.hazeStopped : undefined,
-      live: this.output === 'live' ? 1 : undefined });
+      live: this.output === 'live' ? 1 : undefined, ...this.handMade() });
     if (state === this.pbSaved && now - this.pbStamped < (this.timeline.playing ? 1000 : 5000)) return;
     this.pbSaved = state; this.pbStamped = now;
     // `at`: a reload comes back within seconds; a tab restored the next morning must not
@@ -737,6 +737,26 @@ class App {
     if (!this.quiet) LAST_PLAYED.of(this.showId).set(JSON.parse(saved));
   }
   private pbStamped = 0;
+  // What a hand set and nobody recorded: the colours on stage, and a look being changed off stage.
+  // A reload lost them (the stage went back to the cues, the edit was gone).
+  private handMade(): { prog?: Record<string, Values>; un?: { list: string; cue: string; values: Record<string, Values>; fx: string[] } } {
+    const u = this.unseen, stage = u ? (u.shown ? u.aside : this.programmer) : this.programmer, edit = u ? (u.shown ? this.programmer : u.aside) : undefined;
+    const out: ReturnType<App['handMade']> = {};
+    if (Object.keys(stage).length) out.prog = $state.snapshot(stage) as Record<string, Values>;
+    if (u) out.un = { list: u.list, cue: u.cue, values: $state.snapshot(edit) as Record<string, Values>, fx: u.engine.liveEffects() };
+    return out;
+  }
+  private takeHandMade(p: ReturnType<App['handMade']>, cold: boolean): string {
+    const fx = new Set(this.show.fixtures.map((f) => f.id)), mine = (v?: Record<string, Values>) => Object.fromEntries(Object.entries(v ?? {}).filter(([id]) => fx.has(id)));
+    if (p.prog) this.onStage(() => { this.programmer = mine(p.prog); });
+    // (the edit only on a reload of this tab: the next morning it isn't somebody's work in hand)
+    const u = p.un, l = u && this.show.cueLists.find((x) => x.id === u.list), c = l?.cues.find((x) => x.id === u!.cue);
+    if (cold || !u || !c || this.show.pages.some((x) => x.locked)) return '';
+    this.editUnseen(u.list, u.cue);
+    this.programmer = mine(u.values);
+    for (const id of u.fx) if (this.show.effects.some((e) => e.id === id)) this.toggleEffect(id);
+    return `Still changing "${c.name}" off stage, as before the reload`;
+  }
   private started = false;          // the saved state was read (ticks before that mustn't overwrite it)
   quiet = true;                     // fresh start, nothing played yet: nothing goes out (see tick)
   coldStart = $state(false);        // picked up what was playing after a cold start: the lights are expected to be on
@@ -830,6 +850,7 @@ class App {
     // remembers the microphone permission; if it asks again, the toast says so)
     // (a show locked for the service opens in Live whatever this tab was on)
     if (p.view) this.view = this.show.pages.some((x) => x.locked) ? 'live' : p.view;
+    const editing = this.takeHandMade(p as ReturnType<App['handMade']>, cold);
     if (p.goList && this.show.cueLists.some((l) => l.id === p!.goList)) this.goList = p.goList;     // the song Auto GO and GO play
     if (p.autoGo) this.autoGo = p.autoGo;
     if (p.music && !cold) this.followMusic(true).catch(() => ui.toast('Following the music needs the microphone again: tap ♪ at the top', 6000));
@@ -844,8 +865,8 @@ class App {
       const at = cold ? new Date(p.at ?? Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
       // (a cold start has no box connected yet: says so, the red bar has the button)
       const unsent = cold && !this.bridges.some((b) => b.state === 'ready') ? '. Connect the box to send it' : '';
-      queueMicrotask(() => ui.toast(cold ? `Back on as it was at ${at}${say}${unsent}` : `Picked up where it was${say}`, 6000));
-    }
+      queueMicrotask(() => ui.toast(cold ? `Back on as it was at ${at}${say}${unsent}` : `Picked up where it was${say}${editing ? `. ${editing}` : ''}`, 6000));
+    } else if (editing) queueMicrotask(() => ui.toast(editing, 5000));
   }
 
   // ---- the timetable (model/schedule.ts), looked at every few seconds while the app is open.

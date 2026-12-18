@@ -458,7 +458,9 @@ Three more demos come with their own room on the 3D stage:
 - **Edit off stage** (Program, next to Update, or right-click a cue): change a look while another one
   plays. Program shows the look you're changing, the lights go on with what's on stage, also when you
   go to Live and press GO. *Save it* stores it (the look on stage itself changes then, at once),
-  *Leave* keeps it as it was. Record waits until you're done.
+  *Leave* keeps it as it was. Record waits until you're done. A reload of the page keeps what you
+  were changing, and so does starting on another look (the message has *Go on editing*). Colours
+  you set by hand on stage and didn't record come back after a reload too.
 - **Another show while this one lights the stage**: it asks. *Open it blind* keeps the lights as they
   are until you send the new show to the stage, *On stage* goes dark until you play something.
 - **Auto GO** (Live, next to GO): steps through the list on its own every 1 to 32 bars, on the

@@ -61,4 +61,19 @@ describe('a look changed off stage', () => {
     app.editUnseen(list, 'blue'); app.cueSel = ['blue']; app.deleteCues(); app.frame();
     expect(app.unseen).toBe(null);
   }, 60000);
+  it('a reload keeps the look being changed and the colours set by hand on stage', async () => {
+    const { app, id, list, out, seen } = await withLooks();
+    app.selected = [id]; app.set({ color: { r: 1, g: 1, b: 0 } });
+    app.editUnseen(list, 'blue'); app.set({ color: { r: 0, g: 1, b: 0 } });
+    expect(seen()).toBe('0,1,0'); expect(out()).toBe('1,1,0');
+    const kept = JSON.parse(JSON.stringify((app as any).handMade()));
+    app.leaveUnseen(); app.programmer = {};
+    (app as any).applyPlayback({ id: app.showId, lists: [[list, 0, 1]], fx: [], gm: 1, bo: false, view: 'program', ...kept }, false);
+    expect(app.unseen?.cue).toBe('blue');
+    expect(seen()).toBe('0,1,0'); expect(out()).toBe('1,1,0');
+    // a cold start (the next morning): the colours on stage, not somebody's edit
+    app.leaveUnseen(); app.programmer = {};
+    (app as any).applyPlayback({ id: app.showId, lists: [[list, 0, 1]], fx: [], gm: 1, bo: false, ...kept }, true);
+    expect(app.unseen).toBe(null); expect(out()).toBe('1,1,0');
+  }, 60000);
 });

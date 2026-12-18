@@ -91,6 +91,13 @@ test('Edit off stage: a look changed while another plays; the lights stay until 
   await expect.poll(seen).toEqual([0, 1, 0]);
   await page.waitForTimeout(400);
   expect(await channels(0, 3)).toEqual([255, 0, 0]);
+  // a reload in the middle of it: the edit is still there, the stage still plays the other look
+  await page.waitForTimeout(600);                                            // (kept every 400 ms)
+  await page.reload();
+  await expect(bar).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText(/Still changing .* off stage/)).toBeVisible();
+  await expect.poll(seen).toEqual([0, 1, 0]);
+  expect(await channels(0, 3)).toEqual([255, 0, 0]);
   // left, and back again by the message
   await bar.getByRole('button', { name: 'Leave' }).click();
   await expect(bar).toBeHidden(); await expect.poll(seen).toEqual([1, 0, 0]);
