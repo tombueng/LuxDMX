@@ -230,6 +230,34 @@ test('the channel wizard drives the real channels one by one', async ({ page }) 
   await expect.poll(async () => (await channels(0, 12)).slice(9, 12)).toEqual([0, 0, 0]);       // wizard closed: overlay gone
 });
 
+// An address typed and Esc pressed: the dialog closes with the light as it was (it kept the new
+// address, two lights on one channel, and a Svelte warning came with it)
+test('an address typed, then Esc: nothing changed, no lights on one channel', async ({ page }) => {
+  await openConnected(page);
+  await openAdd(page);
+  await addDialog(page).locator('[data-type="gen-drgb"]').click();
+  await patchSelected(page, 2);
+  const before = await page.evaluate(() => (window as any).__luxdmx.show.fixtures.map((f: any) => f.address));
+  await page.locator('.fl li[data-fixture="PAR 2"]').dblclick();
+  const dlg = page.getByRole('dialog', { name: 'Patch: PAR 2' });
+  await dlg.getByLabel('Fixture address').fill('3');
+  await dlg.getByLabel('Fixture address').press('Escape');
+  await expect(dlg).toBeHidden();
+  expect(await page.evaluate(() => (window as any).__luxdmx.show.fixtures.map((f: any) => f.address))).toEqual(before);
+  await expect(page.locator('li.clash')).toHaveCount(0);
+});
+
+// The first three lights of a show with no room picked go on the small pub stage (in the big hall
+// they were dots); more lights added later don't change the room
+test('a first few lights get the small stage, not the big hall', async ({ page }) => {
+  await openConnected(page);
+  expect(await page.evaluate(() => (window as any).__luxdmx.show.settings.stage3d?.room ?? null)).toBeNull();
+  await openAdd(page);
+  await addDialog(page).locator('[data-type="gen-drgb"]').click();
+  await patchSelected(page, 3);
+  expect(await page.evaluate(() => (window as any).__luxdmx.show.settings.stage3d?.room)).toBe('pub');
+});
+
 test('re-patch a fixture, and overlapping addresses are flagged', async ({ page }) => {
   await openConnected(page);
   await openAdd(page);
@@ -279,6 +307,21 @@ test('the library search finds the built-in generic types too ("generic moving h
   await dlg.locator('.builtin [data-type="gen-mover8"]').click();
   await expect(dlg.locator('[data-type="gen-mover8"]')).toHaveClass(/\bcur\b/);
   await expect(dlg.getByRole('button', { name: /^Add 2 × Head/ })).toBeVisible();
+});
+
+// A search shows other lights than the one picked before: the big button doesn't add that one (it
+// said "Add 4 × PAR" under the lasers found); a pick, and it adds that
+test('a search with other lights than the one picked: nothing to add until one of them is picked', async ({ page }) => {
+  await openConnected(page);
+  await openAdd(page);
+  const dlg = addDialog(page);
+  await expect(dlg.getByRole('button', { name: /^Add \d+ ×/ })).toBeEnabled();
+  await dlg.getByLabel('Search fixtures').fill('generic moving head');
+  await expect(dlg.getByRole('button', { name: 'Pick one of them first' })).toBeDisabled();
+  await dlg.locator('.builtin [data-type="gen-mover8"]').click();
+  await expect(dlg.getByRole('button', { name: /^Add \d+ × Head/ })).toBeEnabled();
+  await dlg.getByLabel('Search fixtures').fill('');
+  await expect(dlg.getByRole('button', { name: /^Add \d+ × Head/ })).toBeEnabled();
 });
 
 test('several lights patched in one go: a universe for all, addresses one after the other, names numbered (one undo)', async ({ page }) => {

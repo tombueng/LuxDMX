@@ -56,7 +56,9 @@ later. It remembers your answers: for one PAR more, open it again and make the s
 2. **Add your lights** (Fixtures, Add). The dialog opens in its search box: type a maker, a model
    or what it is ("cameo flat", "robin spot", "moving head", "gobo") and the tiles follow as you
    type, the built-in types first (nothing to download), then the 2400+ of the Open Fixture
-   Library and QLC+. Every tile plays its light on the 3D stage's own models: a spot sweeps, runs
+   Library and QLC+ (the big button says **Pick one of them first** until you pick one of the lights
+   found, so it never adds what was picked before the search). The first few lights of a show with
+   no room picked go on the small pub stage, where you can see them. Every tile plays its light on the 3D stage's own models: a spot sweeps, runs
    its gobos turning and puts its prism in, a wash breathes its zoom through the colours, a PAR runs
    the colours, a bar chases along its pixels (**What the 3D stage draws** shows them all, big,
    machines included: the ⋯ menu at the top, the 3D stage's ⋯, or Ctrl+K "gallery"). A library tile plays a built-in one of its kind

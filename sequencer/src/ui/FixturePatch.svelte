@@ -35,6 +35,8 @@
   let tab = $state<'patch' | 'channels' | 'leds' | 'mounting'>(ui.patchTab);
   // gone while open (undone, deleted elsewhere): the dialog closes, and a redo doesn't bring it back
   $effect(() => { if (!f) onclose(); });
+  // (Esc in one of the number boxes: what was typed goes, and the dialog closes with the light as it
+  // was; it closed keeping a new address that put two lights on one channel)
   // its number: one no other light has (said, not swapped)
   let numSaid = $state('');
   function setNum(v: number, el: HTMLInputElement) {
@@ -75,12 +77,12 @@
     {#if tab === 'patch'}
     <div class="fp">
       <label class="wide">Name <input bind:value={f.name} aria-label="Fixture name" /></label>
-      <label title="Its number: the console and typed commands go by it (5 @ full). It stays when other lights come and go.">Fixture number <span class="addr"><input type="number" min="1" max={MAX_NUM} value={f.num ?? ''} aria-label="Fixture number"
+      <label title="Its number: the console and typed commands go by it (5 @ full). It stays when other lights come and go.">Fixture number <span class="addr"><input type="number" min="1" max={MAX_NUM} value={f.num ?? ''} aria-label="Fixture number" onkeydown={(e) => { if (e.key === 'Escape') (e.target as HTMLInputElement).value = String(f.num ?? ''); }}
         onchange={(e) => { const el = e.target as HTMLInputElement; setNum(Number.isFinite(el.valueAsNumber) ? el.valueAsNumber : NaN, el); }} />
         {#if numSaid}<span class="err" role="status">{numSaid}</span>{/if}</span></label>
-      <label>Universe <input type="number" min="0" max="32767" value={f.universe} aria-label="Fixture universe"
+      <label>Universe <input type="number" min="0" max="32767" value={f.universe} aria-label="Fixture universe" onkeydown={(e) => { if (e.key === 'Escape') (e.target as HTMLInputElement).value = String(f.universe); }}
         onchange={(e) => { const v = (e.target as HTMLInputElement).valueAsNumber; if (Number.isFinite(v)) { app.checkpoint(); f.universe = Math.max(0, Math.min(32767, Math.round(v))); app.markDirty(0); } }} /></label>
-      <label>Address <span class="addr"><input type="number" min="1" max="512" value={f.address} aria-label="Fixture address"
+      <label>Address <span class="addr"><input type="number" min="1" max="512" value={f.address} aria-label="Fixture address" onkeydown={(e) => { if (e.key === 'Escape') (e.target as HTMLInputElement).value = String(f.address); }}
         onchange={(e) => { const v = (e.target as HTMLInputElement).valueAsNumber; if (Number.isFinite(v)) setAddress(Math.round(v)); }} />
         <span class="faint">{wide ? `${wide.length} universes` : n > 1 ? `uses ${f.address} to ${f.address + n - 1}` : 'one channel'}</span></span></label>
       {#if wide}
