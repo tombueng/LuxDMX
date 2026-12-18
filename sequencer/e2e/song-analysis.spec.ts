@@ -171,3 +171,29 @@ test('a found tempo with its tenth (155.8): the timeline\'s BPM field shows it w
   await expect.poll(() => top.inputValue()).toBe('155.8');
   await page.evaluate(() => (window as any).__luxdmx.timeline.pause());
 });
+
+// A whole set picked at once: in the order of their names, the first on the song that's up, each
+// other one a new song of the set with what was found in it; one button lights them all, and the
+// first is up again after.
+test('several files at once: songs of the set in the order of their names, then lit all at once', async ({ page }) => {
+  test.setTimeout(120_000);
+  await bar(page);
+  await page.locator('.tlv .song input[type=file]').setInputFiles([
+    { name: '02 Loud one.wav', mimeType: 'audio/wav', buffer: band() },
+    { name: '10 Encore.wav', mimeType: 'audio/wav', buffer: noise(12) },
+    { name: '01 Opener.wav', mimeType: 'audio/wav', buffer: noise(10) },
+  ]);
+  const toast = page.getByText(/3 songs in the set, in the order of their names/);
+  await expect(toast).toBeVisible({ timeout: 60_000 });
+  const set = () => page.evaluate(() => { const a = (window as any).__luxdmx, s = a.show; const all = [...(s.setlist?.before ?? []), s.timeline, ...(s.setlist?.after ?? [])];
+    return { up: s.timeline.audio?.name, all: all.map((t: any) => ({ name: t.audio?.name, bpm: t.bpm, parts: t.sections?.length ?? 0, lit: t.items.length })) }; });
+  const got = await set();
+  expect(got.up).toBe('01 Opener.wav');
+  expect(got.all.map((t) => t.name).slice(-3)).toEqual(['01 Opener.wav', '02 Loud one.wav', '10 Encore.wav']);
+  const loud = got.all.find((t) => t.name === '02 Loud one.wav')!;
+  expect(Math.abs(loud.bpm - 128)).toBeLessThan(1); expect(loud.parts).toBeGreaterThan(2);
+  await page.getByRole('button', { name: 'Light them all' }).click();
+  await expect.poll(async () => (await set()).all.slice(-3).map((t) => t.lit > 0), { timeout: 30_000 }).toEqual([true, true, true]);
+  expect((await set()).up).toBe('01 Opener.wav');
+  await expect(page.locator('.tlv .setlist .pick')).toHaveCount(3);
+});
