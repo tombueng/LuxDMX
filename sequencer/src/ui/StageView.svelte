@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { showOff } from './showOff';
   // The stage as you'd see it: every fixture where it hangs, drawn as what it is, in its live colour.
   // Moving heads throw a beam (pan turns it, tilt makes it longer), pixel bars show their cells,
   // fog puffs, a strobe flashes. Select by clicking, Shift/Ctrl-clicking or dragging a box; drag a
@@ -347,6 +348,8 @@
       <button class="ghost" class:on={!ui.stage3d} aria-pressed={!ui.stage3d} onclick={() => (ui.stage3d = false)}>2D</button>
       <button class="ghost" class:on={ui.stage3d} aria-pressed={ui.stage3d} onclick={() => (ui.stage3d = true)} title="The stage in 3D: beams, truss, the band; move, turn and aim lights">3D</button>
     </div>
+    <!-- (a few lights and nothing on them yet: a show on them at once, to show somebody) -->
+    {#if app.show.fixtures.length && !app.timeline.playing && !app.show.timeline?.items.length}<button class="ghost showoff" onclick={() => void showOff()} title="A little show on your lights right now: looks on the demo beat, in 3D. Undo takes it back">Show it off</button>{/if}
     <!-- (blind with a box connected: what's here isn't what the lights do) -->
     {#if blindChip && app.output === 'blind' && app.bridges.length}<span class="chip blind" title="Blind: you see it here, the lights don't get it. Blind (top right) sends it to the stage.">Blind: only here</span>{/if}
     <Help>

@@ -1,6 +1,6 @@
 // Light this song for me: the show's looks on the song's parts, another way of it, what a hand placed kept or asked about.
 import type { Page } from '@playwright/test';
-import { test, expect, openConnected, patch } from './helpers';
+import { test, expect, openConnected, patch, channels } from './helpers';
 
 const items = (page: Page) => page.evaluate(() => { const a = (window as any).__luxdmx; return a.show.timeline.items.map((i: any) => [Math.round(i.at * 10) / 10, i.lane.split(':')[0], i.do.do, i.do.cue && a.show.cueLists.flatMap((l: any) => l.cues).find((c: any) => c.id === i.do.cue)?.name]); });
 
@@ -54,4 +54,18 @@ test('four PARs and the demo beat: looks are made and placed, they play; another
   await expect.poll(red).toBeCloseTo(0.33, 2);
   await page.evaluate(() => (window as any).__luxdmx.undo());
   await expect.poll(red).toBeCloseTo(was, 2);
+});
+
+// A few lights and a friend on the sofa: Show it off puts looks on the demo beat, shows the 3D stage
+// and plays; the lights change on the wire with it; one undo takes the looks away again.
+test('Show it off: a show on whatever is patched, playing at once on the demo beat', async ({ page }) => {
+  test.setTimeout(90_000);
+  await openConnected(page);
+  await patch(page, 'gen-rgb', 3, 0, 'P');
+  await page.locator('.stage-wrap').getByRole('button', { name: 'Show it off' }).click();
+  await expect.poll(() => page.evaluate(() => (window as any).__luxdmx.timeline.playing), { timeout: 20_000 }).toBe(true);
+  const st = await page.evaluate(() => { const a = (window as any).__luxdmx, w = window as any; return { demo: !!a.show.timeline.demo, items: a.show.timeline.items.length, d3: w.__ui.stage3d }; });
+  expect(st.demo).toBe(true); expect(st.items).toBeGreaterThan(3); expect(st.d3).toBe(true);
+  await expect.poll(async () => (await channels(0, 9)).some((v) => v > 0), { timeout: 15_000 }).toBe(true);
+  await expect(page.locator('.stage-wrap').getByRole('button', { name: 'Show it off' })).toHaveCount(0);
 });

@@ -12,6 +12,7 @@
   import { ALL_TEMPLATES as TEMPLATES } from '../content/ringMatrix';
   import { KIND_LABEL } from '../model/library';
   import { colorsFromPicture, fogTimer, setThemUp } from './actions';
+  import { showOff } from './showOff';
 
   let { onclose }: { onclose: () => void } = $props();
   // `find`: extra words it's found by, not shown
@@ -39,6 +40,7 @@
     cmd('These are my lights: a show from what I have…', 'plus', () => (ui.modal = 'myLights'), undefined, 'new show start wizard rig quick how many');
     cmd('Add fixtures…', 'plus', () => (ui.modal = 'addFixtures'), undefined, 'add lights light lamps par patch new');
     cmd('Add an effect…', 'effect', () => (ui.modal = 'effects'));
+    if (app.show.fixtures.length) cmd('Show it off: a little show on my lights now', 'play', () => void showOff(), undefined, 'demo friend impress try effects party wow');
     cmd('Shows: open, new, templates…', 'folder', () => (ui.modal = 'shows'));
     // (the welcome has the demo with its music to pick, and the song's progress as it comes down)
     cmd('The big demo show (3D, timeline, 233 lights)…', 'play', () => { ui.welcomeDemos = true; ui.modal = 'welcome'; }, undefined, 'demo presentation festival example welcome start');

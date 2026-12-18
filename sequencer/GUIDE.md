@@ -110,6 +110,10 @@ later. It remembers your answers: for one PAR more, open it again and make the s
    added to a show that already has looks can **play along like one that's there** ("In the
    looks: like PAR 3" in the Add dialog, suggested for a light of the same type or kind): they get
    its part in every look, its groups and its effects. Otherwise they stay dark until you set them.
+   **Show it off** (in the stage's header while nothing is placed on the song yet, or Ctrl+K): a
+   little show on whatever is patched, right now. It makes looks if there are none, places them on
+   the demo beat's parts (your own song if one is loaded), switches to 3D and plays. Undo takes the
+   looks off the song again, Pause stops it.
 3. **Select lights and set them** (on the stage Shift or Ctrl adds to the selection, lights on one spot of the plan (shelves above each other) come one after the other as you click again, in the fixture list Shift picks a range and Ctrl adds one; on a touch screen, **+ Add** on the stage adds) in the programmer on the right: intensity, colour (presets or
    the wheel), position for moving heads, and every other channel under "All channels". The
    number next to a slider takes a typed value too (click it: 37 %, a channel at 127). A channel
