@@ -1281,7 +1281,8 @@ Three more demos come with their own room on the 3D stage:
      every mark is used at once. It says how far off each head may still be ("± 10 cm") and which
      mark helps most next. What to expect: one mark finds the
      direction, two bring it to a circle's width, with four it usually hits any spot within 10 cm.
-     The ± is on the careful side: it counts what the show can't know yet. Heads on the same truss learn from
+     The ± is on the careful side: it counts what the show can't know yet, and a hand's width on the floor
+     for each mark (on a small stage under a low truss that's more than it sounds). Heads on the same truss learn from
      the ones done before, so do the first one well.
      A head that pans the other way or hangs quite differently from what the show says is found
      from three or four marks, and so is one that goes further than its type says (630° instead of

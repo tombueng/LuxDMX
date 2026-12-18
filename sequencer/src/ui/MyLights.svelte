@@ -117,7 +117,7 @@
       <p class="big">{made.lights.length} light{made.lights.length === 1 ? '' : 's'} in their places{made.looks ? `, ${made.looks} looks to play` : ''}. Change anything you like, nothing here is fixed. More of them, or fewer? These are my lights remembers what you said.</p>
       <div class="row go">
         <button class="primary" onclick={tryLooks} data-autofocus><Icon name="play" />{made.looks ? 'Try the looks' : 'To the Live page'}</button>
-        {#if made.heads.length}<button onclick={() => { const h = made!.lamps; program(); setThemUp(h); }}><Icon name="mover" />Set up the heads</button>{/if}
+        {#if made.heads.length}<button onclick={() => { const h = made!.heads; program(); setThemUp(h); }}><Icon name="mover" />Set up the heads</button>{/if}
         <button onclick={program}>Go on in Program</button>
       </div>
       {#if !app.bridges.length}<p class="box"><Icon name="warn" /><span>The lights get nothing yet: no LuxDMX box is connected.</span> <button onclick={() => { program(); ui.askBox++; }}><Icon name="link" />Connect your box</button></p>{/if}

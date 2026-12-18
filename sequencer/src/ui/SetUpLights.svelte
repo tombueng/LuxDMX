@@ -121,6 +121,11 @@
   // (Undo in here goes back to where it opened, not further)
   onMount(() => { ui.untoast(''); app.holdUndoHere(); });
   onDestroy(() => { app.settingUp = null; app.undoFloor = null; stopPlay(); ui.setUpWas = { show: app.showId, ids: [...ids], step, lit: $state.snapshot(lit), done: $state.snapshot(done) }; ui.setUpStep = null; });
+  // (blind nothing would blink: asked right here, and No leaves it as it was)
+  async function blinkIt() {
+    if (app.output === 'blind' && app.bridges.some((b) => b.state === 'ready') && !(await app.askOnStage())) return;
+    real = true; toPanel();
+  }
   // (one of them blinks: that's the one asked about)
   $effect(() => { if (step !== 'light') return; const h = setInterval(() => (blink = !blink), 700); return () => { clearInterval(h); blink = true; }; });
 
@@ -419,7 +424,7 @@
         {#if step === 'light' && cur}
           <h3>Is {cur.name} blinking?</h3>
           <p class="faint">{real ? 'White, on and off, the others dark.' : 'One after the other blinks, the others stay dark: so you know which is which, and that each has the right address.'}</p>
-          {#if !real}<div class="row"><button class="primary" onclick={() => { real = true; toPanel(); }}>Blink it on the stage</button><button class="ghost" onclick={next}>Skip: the lights aren't here</button></div>
+          {#if !real}<div class="row"><button class="primary" onclick={blinkIt}>Blink it on the stage</button><button class="ghost" onclick={next}>Skip: the lights aren't here</button></div>
           {:else}<div class="row">
             <button class="primary" onclick={works}>Yes{lights.length > 1 && lights.some((f) => f.id !== cur!.id && !lit[f.id]) ? ', next one' : ''}</button>
             <button class:on={trouble === 'dark'} onclick={() => (trouble = 'dark')}>No, it's dark</button>

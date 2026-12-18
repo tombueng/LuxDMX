@@ -1,7 +1,7 @@
 // Heads lined up from few marks: how good one, two, three and four of them make it, what earlier
 // heads teach, and that what was measured can be put right later.
 import { describe, expect, it } from 'vitest';
-import { aimAt, beamDir, pivotOf, roomOf, type Optics, type Rot, type V3 } from '../stage3d/geometry';
+import { aimAt, beamDir, pivotOf, roomFor, roomOf, type Optics, type Rot, type V3 } from '../stage3d/geometry';
 import { calMarks, opticsOf, placeOf } from './fixtureSetup';
 import { beamNow, edgeAngle, fromHere, fromWire, guessOf, makeMarkPresets, marksSeen, movedSince, poolOf, refreshMarkPresets, seeMark, sendTo, standingOf, toWire, unseeMark, type Rig } from './lineUp';
 import type { Fixture, Preset } from './types';
@@ -120,6 +120,24 @@ it('other ranges than the type has: not called good until they are found', () =>
   process.stderr.write(`ranges median ${mid.map((x) => x.toFixed(2))} p90 ${p90.map((x) => x.toFixed(2))} lied ${lied.length}: ${lied.slice(0, 5).join('; ')}\n`);
   expect(lied).toEqual([]);
   expect(p90[4]).toBeLessThan(0.4);
+});
+
+// A small stage with a low truss, steered by hand to within 5 cm of the tape: nine of ten heads are
+// within what it says, all over the stage (it counted the hand's error in degrees only, and said
+// 5 cm where it was up to 12)
+it('what it says holds on a small stage too', () => {
+  let seed = 5; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647) * 2 - 1;
+  const small = roomFor({ room: 'custom', size: { w: 6, d: 4, trussY: 3 } }), ms = calMarks(small), within = [0, 0, 0, 0, 0], N = 60;
+  for (let k = 0; k < N; k++) {
+    const f = head(`k${k}`, 0.5 + rnd() * 0.45), r: Rig = { ...rigOf([f], ms), room: small }, s = placeOf(f, 'mover', small);
+    const t: Truth = { p: { x: s.p.x + rnd() * 0.5, y: s.p.y + rnd() * 0.4, z: s.p.z + rnd() * 0.4 }, rot: { yaw: 0, pitch: rnd() * 3, roll: 180 + rnd() * 3 }, panOffset: rnd() * 180, tiltOffset: rnd() * 5 };
+    for (const n of [0, 1, 2, 3, 4]) {
+      const next = standingOf(f, r).next ?? 'c', m = ms.find((x) => x.id === next)!, a = rnd() * Math.PI, e = 0.05 * Math.sqrt(Math.abs(rnd()));
+      seeMark(f, r, m.id, steer(f, t, { x: m.p.x + Math.cos(a) * e, y: m.p.y, z: m.p.z + Math.sin(a) * e }));
+      if (Math.max(...ms.map((x) => missed(f, r, t, x.p))) <= standingOf(f, r).off) within[n]++;
+    }
+  }
+  for (const n of [1, 2, 3, 4]) expect(within[n] / N, `${n + 1} marks: ${within}`).toBeGreaterThanOrEqual(0.88);
 });
 
 describe('put right later', () => {

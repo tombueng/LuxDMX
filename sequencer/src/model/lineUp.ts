@@ -42,8 +42,9 @@ export interface Known { place: number; height: number; turn: number; pan: numbe
 export const ROUGH: Known = { place: 0.6, height: 0.4, turn: 3, pan: 120, tilt: 5, way: 4, range: 0.01 };
 export const ANY_RANGE = 0.07;
 export const MEASURED: Known = { ...ROUGH, place: 0.08, height: 0.08 };
-// steering a beam onto a piece of tape by eye (degrees)
-const EYE = 0.4;
+// steering a beam onto a piece of tape by eye: in degrees from afar, and never better than a hand's
+// width on the floor (m): on a small stage under a low truss that's a degree and more
+const EYE = 0.4, HAND = 0.05;
 
 export interface Lined extends Pose {
   errs: number[];                 // how far off each mark it still is (m)
@@ -69,11 +70,10 @@ const FREE = [true, true, true, true, true, true, true, false, false], RANGES = 
 const TURNED = { yaw: 0, pitch: 180, roll: 0 };
 // what it costs: how far the beams miss the marks, and how far it is from what's known
 function costOf(start: Pose, r0: number[][], o: Optics, seen: Sighting[], known: Known, rev: [boolean, boolean], place = true) {
-  const eye = EYE * RAD;
   return (q: number[]): number[] => {
     const pose = poseOf(q, r0, [false, false], rev), out: number[] = [];
     for (const s of seen) {
-      const { from, dir } = beamOf(pose, o, s), to = sub3(s.mark, from), l = Math.hypot(to.x, to.y, to.z) || 1;
+      const { from, dir } = beamOf(pose, o, s), to = sub3(s.mark, from), l = Math.hypot(to.x, to.y, to.z) || 1, eye = Math.max(EYE * RAD, HAND / l);
       out.push((dir.x - to.x / l) / eye, (dir.y - to.y / l) / eye, (dir.z - to.z / l) / eye);
     }
     if (place) out.push((q[0] - start.p.x) / known.place, (q[1] - start.p.y) / known.height, (q[2] - start.p.z) / known.place,
@@ -281,7 +281,7 @@ export function standingOf(f: Fixture, r: Rig): Standing {
   if (!q) return { n: 0, off: Infinity, level: 'none' };
   const worst = Math.max(...q.errs), bad = worst > 0.2 ? seen[q.errs.indexOf(worst)].id : undefined;
   const spreads = r.marks.map((m) => ({ id: m.id, s: q.spread(m.p) })).filter((x) => Number.isFinite(x.s));
-  const off = Math.max(0.02, worst, ...spreads.map((x) => x.s)), left = spreads.filter((x) => !seen.some((y) => y.id === x.id)).sort((a, b) => b.s - a.s);
+  const off = Math.max(HAND, worst, ...spreads.map((x) => x.s)), left = spreads.filter((x) => !seen.some((y) => y.id === x.id)).sort((a, b) => b.s - a.s);
   return { n: seen.length, off, level: off <= GOOD && (!q.far || seen.length > 4) ? 'good' : 'rough', ...(bad ? { bad } : {}), ...(left[0] ? { next: left[0].id } : {}), ...(q.odd ? { odd: true } : {}) };
 }
 
