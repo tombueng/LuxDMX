@@ -49,10 +49,12 @@
   }
   function setAddress(a: number) { if (f && a >= 1 && a <= 512) { app.checkpoint(); f.address = a; app.markDirty(0); } }
   function setMode(name: string) { if (f && name !== f.mode) { app.checkpoint(); f.mode = name; app.markDirty(0); } }
-  function moveAfter() {
+  async function moveAfter() {
     // (taken first: once they've moved nothing is shared, and makeRoom is gone)
     const moves = makeRoom?.moves ?? [];
     if (!moves.length) return;
+    // (while they light the stage, every one of them would go wrong until it's set anew by hand)
+    if (moves.length > 1 && app.output === 'live' && !await ui.confirm(`Give ${moves.length} lights new addresses?`, `Each of them has to be set to its new address by hand, and does the wrong thing until then. Moving just ${f?.name} leaves the others alone.`, `Move ${moves.length} lights`, false)) return;
     app.checkpoint();
     for (const mv of moves) { const g = app.show.fixtures.find((x) => x.id === mv.id); if (g) g.address = mv.to; }
     app.markDirty(0);
@@ -90,7 +92,7 @@
       {#if overlap.length}
         <p class="err wide" role="status">Shares channels with {overlap.join(', ')}.
           {#if free > 0}<button class="ghost link" onclick={() => setAddress(free)}>Move it to {free}, the next free one</button>{/if}
-          {#if makeRoom?.moves.length && !makeRoom.stuck}<button class="ghost link" onclick={moveAfter}>Move the {makeRoom.moves.length === 1 ? 'light' : `${makeRoom.moves.length} lights`} after it up instead</button>{/if}</p>
+          {#if makeRoom?.moves.length && !makeRoom.stuck}<button class="ghost link small" onclick={moveAfter}>or move the {makeRoom.moves.length === 1 ? 'light' : `${makeRoom.moves.length} lights`} after it up</button>{/if}</p>
       {/if}
       <div class="wide dipwrap"><span class="faint">DIP switches (click one to flip it)</span>
         <DipSwitch address={f.address} onchange={setAddress} /></div>
@@ -98,6 +100,7 @@
       <label class="wide">Type <select value={f.typeId} aria-label="Fixture type" onchange={(e) => app.changeType(f.id, (e.target as HTMLSelectElement).value)}>
         {#each typeChoices as x (x.id)}<option value={x.id}>{typeName(x)}</option>{/each}
       </select></label>
+      <p class="wide faint small">Another light came in its place? <button class="ghost link" onclick={() => { const me = f.id; onclose(); ui.replace = me; }}>Swap it, step by step</button></p>
       {#if t && t.modes.length > 1}
         <label class="wide">Mode <select value={f.mode} aria-label="Fixture mode" onchange={(e) => setMode((e.target as HTMLSelectElement).value)}>{#each t.modes as m (m.name)}<option value={m.name}>{m.name} ({m.channels.length} ch)</option>{/each}</select></label>
         <p class="wide faint small">The light must be in the same mode (its menu, DIP switches or RDM). <button class="ghost link" onclick={() => (tab = 'channels')}>Its channels, and what another mode changes</button></p>

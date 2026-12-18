@@ -271,7 +271,7 @@ test("a mode's channels, and what another mode does to the lights after it", asy
   await expect(dlg.locator('.modes li')).toContainText('3 channels fewer: it uses 1 to 8, 9 to 11 come free');
   await dlg.getByRole('tab', { name: 'Patch' }).click();
   await expect(dlg.locator('.err')).toContainText('Shares channels with Spot 2');
-  await dlg.getByRole('button', { name: 'Move the light after it up instead' }).click();
+  await dlg.getByRole('button', { name: 'or move the light after it up' }).click();
   await expect.poll(async () => (await fixture(page, 'Spot 2')).address).toBe(12);
   await expect(dlg.locator('.err')).toHaveCount(0);
   await dlg.getByRole('button', { name: 'Done' }).click();

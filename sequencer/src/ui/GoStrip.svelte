@@ -5,6 +5,8 @@
   import Icon from './Icon.svelte';
   import { app } from '../app.svelte';
   import { ui } from './ui.svelte';
+  import AutoLooks from './AutoLooks.svelte';
+  import { autoCount, autoNext } from '../model/autoGo';
   import { isFogTimer } from '../model/library';
   import { isMachineList } from '../content/busking';
 
@@ -17,13 +19,21 @@
   const lists = $derived(app.show.cueLists.filter((l) => !isFogTimer(l) && !isMachineList(l, app.isMachineFx)));
   const list = $derived(app.liveList);
   const st = $derived(list ? app.status[list.id] : undefined);
-  const now = $derived(st?.running ? list?.cues[st.index] : undefined);
+  const now = $derived(st?.running ? list?.cues[st.at] : undefined);
   const next = $derived.by(() => {
     if (!list?.cues.length) return undefined;
+    // (Auto GO on: what it plays next, which may be further on)
+    if (app.autoGo > 0) { const i = autoNext(list, st?.running && !st.releasing ? st.index : -1); return i >= 0 ? list.cues[i] : undefined; }
     if (!st?.running) return list.cues[0];
     const i = st.index + 1 < list.cues.length ? st.index + 1 : list.end === 'loop' ? 0 : -1;
     return i >= 0 ? list.cues[i] : undefined;
   });
+  // Picked with the mouse or a finger: the keyboard goes back to the page (the look keys, Space and B
+  // were dead until something else was clicked). With the arrow keys it stays in the field.
+  let picking = $state(false);
+  let byHand = false;
+  const picked = () => { byHand = true; };
+  const letGo = (e: Event) => { if (byHand) (e.target as HTMLElement).blur(); byHand = false; };
 </script>
 
 {#if list}
@@ -33,11 +43,12 @@
     <button class="go" onclick={() => app.go(list.id)} disabled={!list.cues.length} title="Next cue in {list.name} (Space)">
       <span class="gol">GO <Icon name="play" size={20} /></span><span class="gon">{list.name}</span></button>
     <button class="back" onclick={() => app.back(list.id)} disabled={!st?.running || st.index <= 0} title="Previous cue" aria-label="Back"><Icon name="back" size={18} /></button>
+    {#if !app.locked || app.canPutBack}<button class="before" onclick={() => app.putBack()} disabled={!app.canPutBack || app.timeline.playing} title="A wrong press? The stage back to how it was before it (Backspace)" aria-label="As it was before"><Icon name="undo" size={18} /></button>{/if}
     {/if}
     <div class="info">
       <div class="lst">
         {#if lists.length > 1}
-          <select value={list.id} onchange={(e) => app.chooseLiveList((e.target as HTMLSelectElement).value)} aria-label="Cue list for GO">
+          <select value={list.id} onpointerdown={picked} onchange={(e) => { app.chooseLiveList((e.target as HTMLSelectElement).value); letGo(e); }} aria-label="Cue list for GO">
             {#each lists as l (l.id)}<option value={l.id}>{l.name}</option>{/each}
           </select>
         {:else}<span class="muted">{list.name}</span>{/if}
@@ -53,11 +64,14 @@
     {#if stepping && (!app.locked || app.autoGo > 0)}
     <label class="auto" class:on={app.autoGo > 0} title="GO by itself every few bars, on the beat (with ♪ follow the music, on the music's beat)">
       <span>Auto GO</span>
-      <select value={String(app.autoGo)} onchange={(e) => (app.autoGo = +(e.target as HTMLSelectElement).value)} aria-label="Auto GO">
+      <select value={String(app.autoGo)} onpointerdown={picked} onchange={(e) => { app.autoGo = +(e.target as HTMLSelectElement).value; letGo(e); }} aria-label="Auto GO">
         <option value="0">off</option>{#each [1, 2, 4, 8, 16, 32] as b (b)}<option value={String(b)}>every {b} bar{b > 1 ? 's' : ''}</option>{/each}
       </select>
+      {#if app.autoGo > 0 && !app.locked && list.cues.length > 1}<button class="ghost which" onclick={() => (picking = true)} aria-label="Which looks it plays: {autoCount(list)} of {list.cues.length}" title="Which looks it goes through">{autoCount(list) === list.cues.length ? 'all' : `${autoCount(list)} of ${list.cues.length}`}</button>{/if}
     </label>
     {/if}
+    <!-- (a phone: the page's own Tap is two screens down, and the tempo is what Auto GO and the chases go by) -->
+    {#if !app.locked && stepping}<button class="tap" onpointerdown={(e) => { e.preventDefault(); app.tap(); }} onclick={(e) => { if (!e.detail) app.tap(); }} aria-label="Tap the tempo, now {Math.round(app.bpm)} BPM">Tap <b>{Math.round(app.bpm)}</b></button>{/if}
     <span class="grow"></span>
     {@render bo()}
   </div>
@@ -71,13 +85,15 @@
   </div>
 {/if}
 
+{#if picking}<AutoLooks onclose={() => (picking = false)} />{/if}
+
 <!-- Blackout. On a page locked for the service it takes holding a moment to switch on (a stray tap
      behind the bar mustn't take the room dark); off is always one tap. -->
 {#snippet bo()}
   <button class="bo" class:on={app.blackout} aria-pressed={app.blackout} class:arming={boArm > 0} style="--hold:{BO_HOLD}ms" title={app.locked ? 'Hold to black out, tap to come back' : 'Blackout (B)'}
     onclick={() => { if (boFired) { boFired = false; return; }       // (the click that ends a hold that fired, or a key handled below)
-      if (!app.locked || app.blackout) app.blackout = !app.blackout; else ui.toast('Hold Blackout a moment to black out', 2500); }}
-    onpointerdown={() => { boFired = false; if (app.locked && !app.blackout) { boArm = setTimeout(() => { boArm = 0; boFired = true; app.blackout = true; }, BO_HOLD) as unknown as number; } }}
+      if (!app.locked || app.blackout) { app.keepMoment(); app.blackout = !app.blackout; } else ui.toast('Hold Blackout a moment to black out', 2500); }}
+    onpointerdown={() => { boFired = false; if (app.locked && !app.blackout) { boArm = setTimeout(() => { boArm = 0; boFired = true; app.keepMoment(); app.blackout = true; }, BO_HOLD) as unknown as number; } }}
     onpointerup={boStop} onpointerleave={boStop} onpointercancel={boStop}
     onkeydown={(e) => {
       if (!app.locked || (e.key !== 'Enter' && e.key !== ' ')) return;
@@ -96,7 +112,7 @@
   .gol { display: inline-flex; align-items: center; gap: .35rem; }
   .gon { font-size: .76rem; font-weight: 600; letter-spacing: 0; opacity: .75; max-width: 9rem; overflow: hidden; text-overflow: ellipsis; }
   .go:hover:not(:disabled) { background: #5be070; }
-  .back { padding: .4rem .8rem; }
+  .back, .before { padding: .4rem .8rem; }
   /* (one width whatever the cues are called: Release and Auto GO after it stay where the hand is, a
      long name is cut short with …, the whole name in its tooltip) */
   .info { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto auto; column-gap: .8rem; align-items: center; min-width: 0; position: relative; padding-bottom: .3rem; flex: 0 1 auto; width: clamp(16rem, 30vw, 26rem); }
@@ -105,9 +121,11 @@
   .now b { font-size: 1.02rem; }
   .bar { grid-column: 1 / -1; height: 3px; background: var(--line); border-radius: 2px; overflow: hidden; }
   .bar span { display: block; height: 100%; background: var(--green); }
+  .tap { display: none; touch-action: manipulation; font-variant-numeric: tabular-nums; }
   .bo { font-weight: 650; padding: .4rem 1rem; }
   .auto { display: inline-flex; align-items: center; gap: .35rem; font-size: .8rem; color: var(--muted); border: 1px solid var(--line); border-radius: var(--radius-s); padding: 0 .3rem 0 .5rem; }
   .auto.on { border-color: var(--green); color: var(--green); }
+  .which { padding: .1rem .4rem; min-height: 0; align-self: stretch; text-decoration: underline; color: inherit; }
   .auto select { border: 0; background: none; padding: .2rem; }
   .bo.on { background: var(--pink); border-color: var(--pink); color: #1a0010; }
   /* Phones: GO, Back and Blackout on the first row, what's on and the rest on the second. */
@@ -119,7 +137,7 @@
     /* (Next on a line of its own: what comes on the next GO is what a phone at the show needs most) */
     .nxt { grid-column: 1 / -1; }
     .grow { display: none; }
-    .auto { order: 6; }
+    .auto { order: 6; } .tap { order: 7; display: inline-flex; flex: 1; justify-content: center; }
   }
   .standby { grid-column: 2; color: var(--orange); font-size: .95rem; line-height: 1.25; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; }
   .auto-next { font-size: .75rem; color: var(--cyan); border: 1px solid currentColor; border-radius: 999px; padding: 0 .4rem; margin-left: .2rem; }

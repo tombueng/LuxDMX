@@ -226,7 +226,7 @@
           {@const st = status()[l.id]}
           <div class="pl" style="--c:{l.color ?? 'var(--green)'}">
             <span class="dot"></span>
-            <span class="nm"><b>{l.name}</b> <span class="faint">{l.cues[st.index]?.name ?? ''}</span></span>
+            <span class="nm"><b>{l.name}</b> <span class="faint">{l.cues[st.at]?.name ?? ''}</span></span>
             <input type="range" min="0" max="1" step="0.01" value={st.master} use:asPercent={st.master} oninput={(e) => app.setMaster(l.id, +(e.target as HTMLInputElement).value)} aria-label="{l.name} level" title="Level {Math.round(st.master * 100)}%" />
             <button class="sm" onclick={() => app.release(l.id)} title="Fade {l.name} out">Release</button>
           </div>

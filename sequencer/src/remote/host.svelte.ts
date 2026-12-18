@@ -333,7 +333,7 @@ export class RemoteHost {
   private goState() {
     const l = this.app.liveList, st = l ? this.app.status[l.id] : undefined;
     if (!l) return null;
-    const now = st?.running ? l.cues[st.index] : undefined;
+    const now = st?.running ? l.cues[st.at] : undefined;
     const ni = !l.cues.length ? -1 : !st?.running ? 0 : st.index + 1 < l.cues.length ? st.index + 1 : l.end === 'loop' ? 0 : -1;
     const next = ni >= 0 ? l.cues[ni] : undefined;
     return {

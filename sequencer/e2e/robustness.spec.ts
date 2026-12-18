@@ -407,6 +407,27 @@ test('two tabs on one show: the out-of-date one says "changed in another tab" an
   await expect(page.locator('.top').getByText('open in another tab')).toHaveCount(0, { timeout: 5000 });
 });
 
+// Going on in the tab that's behind saves over the other one: what was done there is kept in Shows.
+test('two tabs on one show: saving over the other tab keeps its version as a show of its own', async ({ page, context }) => {
+  await fresh(page);
+  await patch(page, 'gen-dimmer', 2, 0, 'D');
+  await page.waitForTimeout(800);
+  const b = await context.newPage();
+  await b.goto('/');
+  await expect(fixturesOnStage(b)).toHaveCount(2);
+  await patch(b, 'gen-dimmer', 3, 0, 'From B');
+  await expect(page.locator('.top').getByRole('button', { name: 'changed in another tab' })).toBeVisible({ timeout: 5000 });
+  await patch(page, 'gen-dimmer', 1, 0, 'From A');
+  await expect(page.getByText(/the other one is kept in Shows/)).toBeVisible({ timeout: 5000 });
+  const shows = () => page.evaluate(() => (window as any).__luxdmx.shows.filter((s: any) => / \(from the other tab\)$/.test(s.name)).map((s: any) => s.fixtures));
+  await expect.poll(shows).toEqual([5]);
+  expect(await fixturesOnStage(page).count()).toBe(3);                        // (this tab's own show is as it was)
+  await patch(page, 'gen-dimmer', 1, 0, 'More A');
+  await page.waitForTimeout(1000);
+  expect(await shows()).toEqual([5]);                                         // (one copy, not one a save)
+  await b.close();
+});
+
 // The browser keeps nothing (its storage full, or blocked): said in red, with the way out, not a
 // "saving…" that never ends while the work is lost on the next reload.
 test('a browser that keeps nothing says "not saved" and how to keep the show, and "saved" once it keeps it again', async ({ page }) => {

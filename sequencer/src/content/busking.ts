@@ -2,7 +2,7 @@
 // lay it out on a busking console. Looks of the first list as big buttons, the effect machines
 // (confetti, flames...) as one-tap shots, every other list as a toggle, effects as toggles, fog with
 // a hard maximum, then the masters.
-import type { CueList, Page, Show, Widget } from '../model/types';
+import type { CueList, Page, Preset, Show, Widget } from '../model/types';
 import { caps, isFogTimer, isLooks, isPlay, modeOf, typeMap } from '../model/library';
 import { songsOf } from '../model/timeline';
 import { isMachine } from '../model/safety';
@@ -100,7 +100,7 @@ export function buskingPage(show: Show, go = '') {
     const hazers = fog.every((id) => modeOf(types.get(show.fixtures.find((f) => f.id === id)!.typeId), show.fixtures.find((f) => f.id === id)!.mode)?.channels.some((c) => c.attr === 'haze'));
     if (fog.length) w.push({ id: 'fog', type: 'fog', fixtures: fog, level: 1, burst: 3, max: 10, label: hazers ? 'Haze' : 'Fog', key: 'v' });
     // the DJ's big moments: everything white, and white + strobe + fog, while held
-    if (!play && show.fixtures.length > 1) w.push({ id: 'blinder', type: 'special', do: 'blinder', label: 'Blinder' });
+    if (!play && show.fixtures.length > 1) w.push({ id: 'blinder', type: 'special', do: 'blinder', label: show.groups.some((g) => /blind/i.test(g.name)) ? 'All white' : 'Blinder' });   // (a Blinder group has a button by that name right there)
     // (every light can strobe now: one with no strobe channel blinks its level)
     if (!play && show.fixtures.length > 1) w.push({ id: 'drop', type: 'special', do: 'drop', label: 'Drop' });
     timers.forEach((l) => w.push({ id: `tog-${l.id}`, type: 'list', list: l.id, action: 'toggle' }));
@@ -133,10 +133,18 @@ export function looksPage(show: Show, id: string): Page {
   return { id, name: 'Looks', widgets: w, go: false };   // tapped, not stepped (no GO into "All off")
 }
 
+// Twelve colours at most, the whites among them: the first ten had no white, warm white or pink
+// (dinner, and the first dance). Of the rest the neighbours go first (orange beside amber, deep blue).
+function whitesToo(all: Preset[]): Preset[] {
+  const spare = ['pc-cool-white', 'pc-deep-blue', 'pc-orange', 'pc-yellow'], out = [...all];
+  for (const id of spare) if (out.length > 12) { const i = out.findIndex((p) => p.id === id && p.auto); if (i >= 0) out.splice(i, 1); }
+  return out.slice(0, 12);
+}
+
 // A page to play by hand: for each group its colours, its positions and its effects, its level in
 // front. Tapped over whatever look is on; tapped again they let go. `can`: what a light can do.
 export function mixPage(show: Show, id: string, can: (fixture: string) => { color: boolean; position: boolean; lamp: boolean }): Page {
-  const w: Widget[] = [], colours = show.presets.filter((p) => p.kind === 'color').slice(0, 10), positions = show.presets.filter((p) => p.kind === 'position').slice(0, 8);
+  const w: Widget[] = [], colours = whitesToo(show.presets.filter((p) => p.kind === 'color')), positions = show.presets.filter((p) => p.kind === 'position').slice(0, 8);
   const row = (key: string, name: string, group: string | undefined, ids: string[]) => {
     const lamps = ids.map(can).filter((c) => c.lamp);
     const cs = lamps.some((c) => c.color) ? colours : [], ps = lamps.some((c) => c.position) ? positions : [], fx = group ? show.effects.filter((e) => e.group === group).slice(0, 6) : [];

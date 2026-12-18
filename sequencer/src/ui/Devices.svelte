@@ -13,6 +13,9 @@
   // while the rig is watched: how many lights to look at (not answering, a problem, a status message)
   const rigAlert = $derived(rig.watching ? rig.goneList.length + rig.check.issues || '' : '');
   let open = $state(false);
+  // (asked for from elsewhere: the red bar, My lights)
+  let asked = untrack(() => ui.askBox);
+  $effect(() => { if (ui.askBox === asked) return; asked = ui.askBox; setTimeout(() => { if (compact && !list) toggleList(); open = true; }, 0); });
   const label: Record<string, string> = {
     closed: 'not connected', opening: 'opening…', asking: 'allow it in the popup', ready: 'connected',
     denied: 'denied', blocked: 'popup blocked', silent: 'no answer', reconnecting: 'reconnecting…',

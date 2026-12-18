@@ -198,7 +198,7 @@
   // a list that fires machines (flames, sparks, CO2, confetti): marked, and said when it's safe
   const riskOf = (l: (typeof app.show.cueLists)[number]) => listRiskOf(app.show, l, app.showRev);
   function cuesOf(l: (typeof app.show.cueLists)[number], e: MouseEvent) {
-    const on = st(l.id)?.running ? st(l.id)!.index : -1;
+    const on = st(l.id)?.running ? st(l.id)!.at : -1;
     ui.openMenu(e, [{ heading: `${l.name}: go to a cue` },
       ...l.cues.map((c, i) => ({ label: `${i === on ? '▶ ' : ''}${cueNumber(l, i)}  ${c.name}`, run: () => playing(l, () => app.jump(l.id, i)) })),
       ...(l.cues.length ? [] : [{ label: 'No cues yet', disabled: true, run: () => {} }])]);
@@ -377,7 +377,7 @@
           <Fader label="{l.name} fader" height={vh <= 820 ? 76 : 130} dblFull={false} value={s?.running ? s.master : 0} onset={(v) => (v > 0.03 && !s?.running ? playing(l, () => app.playbackFader(l.id, v)) : app.playbackFader(l.id, v))} />
           <!-- (its cues, numbered: one tapped goes there, as the cue list window on a desk) -->
           <button class="name ghost" onclick={(e) => cuesOf(l, e)} title="{l.name}: its cues (pick one to go to it)" aria-label="Cues of {l.name}">{l.name}</button>
-          <span class="cue faint" title="On stage">{s?.running ? (l.cues[s.index]?.name ?? '') : ''}</span>
+          <span class="cue faint" title="On stage">{s?.running ? (l.cues[s.at]?.name ?? '') : ''}</span>
           <!-- (what GO plays next, to see on a touch screen too) -->
           <span class="cue next faint" title="Next on GO">{nextCue ? `▸ ${nextCue.name}` : ''}</span>
           <button class="go" onclick={() => playing(l, () => app.go(l.id))} aria-label="GO {l.name}" title={nextCue ? `GO: ${nextCue.name}` : 'GO'}>GO</button>

@@ -128,7 +128,12 @@
   // the lock is for the whole show (every page), so another page tab can't be a way out
   // Locking is one tap. With a PIN set (Lock with a PIN…, so staff can't hold their way out)
   // unlocking asks for it.
-  async function pinLock() { if (await app.pinLock()) selW = null; }
+  async function pinLock() {
+    if (!(await app.pinLock())) return;
+    selW = null;
+    // (the focus came back to the padlock from the question: Space there is the padlock's, not GO)
+    setTimeout(() => { const el = document.activeElement as HTMLElement | null; if (el?.closest?.('.lockbtn')) el.blur(); }, 60);
+  }
   // `keys`: locked from the keyboard (the focus stays on the padlock; after a click Space is GO again)
   function lockMenu(e: MouseEvent) {
     const keys = e.detail === 0;
@@ -139,6 +144,7 @@
       // (a locked page still has the machines and Blackout on it: for staff, a page of just the looks)
       { sep: true },
       { label: 'First, a page with just the looks (for staff)', icon: 'plus', run: looksOnly },
+      { label: 'Hand over to somebody else…', icon: 'printer', run: () => (ui.modal = 'handover') },
     ]);
   }
   async function setLocked(on: boolean, keys = false) {
@@ -385,7 +391,8 @@
   // Keyboard: a widget's key presses it (held keys hold flash and fog), Space is GO.
   function keydown(e: KeyboardEvent) {
     if (app.view !== 'live' || app.editPage || dialogOpen() || isShortcut(e)) return;
-    if (typesText(e.target)) return;                  // (a fader, e.g. the master, takes no keys: the page's work there)
+    // (B takes the room dark from a list that has the focus too: it's the one key that always works)
+    if (typesText(e.target) && !((e.target as HTMLElement).tagName === 'SELECT' && e.key.toLowerCase() === 'b' && !e.repeat)) return;   // (a fader, e.g. the master, takes no keys: the page's work there)
     if (e.key === 'Enter' && (e.target as HTMLElement).closest?.('.tile')) return;   // Enter presses the focused button
     if (e.code === 'Space') {
       if (!spaceIsGo(e)) { if (e.repeat) e.preventDefault(); return; }
@@ -399,8 +406,10 @@
     if (!w && e.key.toLowerCase() === 'b' && !e.repeat) {
       e.preventDefault();
       if (app.locked && !app.blackout) { ui.toast('Locked for the show: hold the Blackout button to black out', 3000); return; }
-      app.blackout = !app.blackout; return;
+      app.keepMoment(); app.blackout = !app.blackout; return;
     }
+    // (a wrong press: the stage as it was before it)
+    if (!w && e.key === 'Backspace' && page?.go !== false) { e.preventDefault(); if (!e.repeat) app.putBack(); return; }
     if (!w || e.repeat) return;
     e.preventDefault();
     held.set(e.code, $state.snapshot(w) as Widget);   // by key position (Shift can't change it on the way up); a copy, so an edit meanwhile still lets go
@@ -426,6 +435,7 @@
       { label: 'Timetable (looks by the clock)…', icon: 'clock', run: () => (ui.modal = 'schedule') },
       ...(app.show.timeline ? [{ label: app.timeline.soundHere ? 'No sound here (the band plays live)' : 'Sound here again', icon: 'music', run: soundHere }] : []),
       ...(!app.locked ? [{ label: 'New page: colours and positions by group', icon: 'palette', run: byHand }, { label: 'New page with just the looks (for staff)', icon: 'plus', run: looksOnly },
+        { label: 'Hand over to somebody else…', icon: 'printer', run: () => (ui.modal = 'handover') },
         { label: app.show.settings.lockPin ? 'Lock with the PIN…' : 'Lock with a PIN…', icon: 'lock', run: pinLock }] : []),
       { label: 'Full screen', icon: 'live', run: full },
       { label: 'How live pages work', icon: 'help', run: () => (ui.modal = 'guide') },

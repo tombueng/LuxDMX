@@ -2,6 +2,7 @@
 // playing and a short intro over it, until there's a show of the person's own: then with that one
 // (or with what they chose: always the demo, an empty show, whatever was open last). A
 // reload opens what was open, and a show night (locked, or kept on stage) never gets another show.
+import { leaveStage } from './leave';
 import { app } from '../app.svelte';
 import { ui } from './ui.svelte';
 import { DEMO_SHOW, INTRO_SEEN, OPENED, OUTPUT_LOCKED_LIVE, START_WITH } from '../store/kept';
@@ -36,6 +37,7 @@ export async function playDemo(intro: boolean) {
 // A show of one's own, from nothing: an empty stage and These are my lights (the intro's button), or
 // the Add dialog (Add in the demo nobody changed: the first PARs went in among its 233 lights)
 export async function myOwnShow(how: 'myLights' | 'addFixtures' = 'myLights') {
+  if (!await leaveStage()) return;
   ui.intro = false;
   await app.newShow();
   app.view = 'program';

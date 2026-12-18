@@ -27,7 +27,7 @@
   import TimelineLevel from './TimelineLevel.svelte';
   import { CURVE_KNOBS } from '../model/timeline';
   import { LIVE_KNOBS } from '../engine/knobs';
-  import { AROUND_MAX, CHEER_MAX, clockOf, snap, songIndex, songName, songsOf, spanOf, type CrowdAction, type CrowdItem, type TimelineAction, type TimelineItem, type TimelineSection } from '../model/timeline';
+  import { addSong, removeSong, AROUND_MAX, CHEER_MAX, clockOf, snap, songIndex, songName, songsOf, spanOf, type CrowdAction, type CrowdItem, type TimelineAction, type TimelineItem, type TimelineSection } from '../model/timeline';
   import { sectionStarts } from '../timeline/beat';
   import { CATALOG } from '../timeline/catalog';
   import { progressSaid } from '../timeline/songPicker';
@@ -417,27 +417,67 @@
   // at once, and what's found in the sound comes on (its own undo step) a moment later. The same file
   // loaded again for a song this browser didn't have keeps what the song has.
   let finding = $state('');                 // the song whose tempo is being found
-  async function loadSong(f: File) {
+  async function loadSong(f: File, say = true): Promise<boolean> {
     const again = !!P.missing && tl?.audio?.name === f.name, forShow = app.showId;
     let buf: AudioBuffer;
-    try { buf = await P.loadFile(f, app.showId, !again); } catch { ui.toast("That file doesn't play here (an mp3, wav, ogg or m4a does)", 4000); return; }
+    try { buf = await P.loadFile(f, app.showId, !again); } catch { ui.toast(`"${f.name}" doesn't play here (an mp3, wav, ogg or m4a does)`, 4000); return false; }
     pps = 0;
     const t = app.show.timeline, store = t?.audio?.store;
-    if (!t || again) { ui.toast(`"${f.name}" is the song now (${clockOf(P.duration, false)})`); return; }
+    if (!t || again) { if (say) ui.toast(`"${f.name}" is the song now (${clockOf(P.duration, false)})`); return true; }
     finding = f.name;
     let a: SongAnalysis | null = null;
     try { a = await analyzeAudio(buf); } catch { /* said below */ }
     if (finding === f.name) finding = '';
     // (still this song: not another file, another show or an undo meanwhile)
     const now = app.show.timeline;
-    if (app.showId !== forShow || !now || now.audio?.store !== store) return;
-    if (!a) { ui.toast(`"${f.name}" is the song now. Its tempo couldn't be worked out here: type it (BPM) or tap it.`, 7000); return; }
+    if (app.showId !== forShow || !now || now.audio?.store !== store) return true;
+    if (!a) { if (say) ui.toast(`"${f.name}" is the song now. Its tempo couldn't be worked out here: type it (BPM) or tap it.`, 7000); return true; }
     app.checkpoint();
     // (a tempo or parts set by hand meanwhile stay)
     if (a.bpm && now.bpm === undefined) { now.bpm = a.bpm; now.offset = a.offset; }
     if (a.sections.length && !now.sections?.length) now.sections = a.sections.map((x) => ({ ...x }));
     app.markDirty(0);
-    ui.toast(foundText(a), a.doubt ? 9000 : 6000);
+    if (say) ui.toast(foundText(a), a.doubt ? 9000 : 6000);
+    return true;
+  }
+  // Several files picked at once (a whole set): the first is this song's, each other one a new song
+  // at the end of the set, in the order they came; then the first one is up again, and one button
+  // lights them all.
+  let many = $state('');                    // "2 of 5" while they come in
+  async function loadMany(files: File[]) {
+    if (files.length < 2) { if (files[0]) void loadSong(files[0]); return; }
+    // (in the order of their names: a set numbered 01, 02, … comes in as numbered)
+    files = [...files].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+    const forShow = app.showId, first = Math.max(0, songIndex(app.show)), made: number[] = [];
+    songsDl.stop();
+    for (const [k, f] of files.entries()) {
+      if (app.showId !== forShow) break;
+      many = `${k + 1} of ${files.length}`;
+      if (k) {
+        app.checkpoint();
+        addSong(app.show, { duration: 240, bpm: app.show.settings.bpm, items: [] });
+        app.pickSong(songsOf(app.show).length - 1);
+        pps = 0; sel = null;
+      }
+      const ok = await loadSong(f, false);
+      if (ok) made.push(Math.max(0, songIndex(app.show)));
+      else if (k) { removeSong(app.show, songIndex(app.show)); app.markDirty(0); }
+    }
+    many = '';
+    if (app.showId !== forShow) return;
+    app.pickSong(first); pps = 0; sel = null;
+    const doubt = made.filter((i) => !(songsOf(app.show)[i]?.sections?.length)).length;
+    ui.toast(`${made.length} song${made.length === 1 ? '' : 's'} in the set, in the order of their names${doubt ? ` (${doubt} without parts found: check their tempo)` : ''}. Nothing is lit on them yet.`, 9000,
+      { label: 'Light them all', run: () => void lightAll(made) });
+  }
+  async function lightAll(which: number[]) {
+    const back = Math.max(0, songIndex(app.show)), forShow = app.showId;
+    for (const i of which) {
+      if (app.showId !== forShow || !songsOf(app.show)[i]) break;
+      app.pickSong(i);
+      await lightIt(undefined, i);
+    }
+    if (app.showId === forShow) { app.pickSong(back); pps = 0; sel = null; }
   }
   // what was found, in a few words
   function foundText(a: SongAnalysis) {
@@ -448,9 +488,17 @@
       return `About ${bpm} BPM, ${first}. Not sure (${why}), so no parts: check the tempo (BPM or Tap) and add parts with P.`;
     }
     const n = a.sections.length;
-    return `${bpm} BPM, ${first}, ${n ? `${n} part${n === 1 ? '' : 's'} found: check them on the ruler` : 'no parts found: P adds one at the playhead'}.`;
+    return `${bpm} BPM, ${first}, ${n ? `${n} part${n === 1 ? '' : 's'} found: check them on the ruler` : 'no parts found: P adds one at the playhead'}.${bpm >= 130 ? ' Feels half as fast? ½ beside BPM.' : ''}`;
   }
 
+  // ½ and ×2 beside BPM: the beat stays where it was (the first downbeat too), only every other one
+  // counts, or one more in between
+  function tempoTimes(k: number) {
+    const t = app.timeline.ensure(), v = Math.round((t.bpm ?? app.show.settings.bpm) * k * 10) / 10;
+    if (!(v >= 40 && v <= 240)) { ui.toast(`${v} BPM is out of reach (40 to 240)`); return; }
+    app.checkpoint(); t.bpm = v; app.markDirty(0);
+    ui.toast(`${v} BPM now`, 2500);
+  }
   // ---- the song's parts by hand: P (or Add a part) starts one at the bar line nearest the playhead,
   // named after the one before it ("Chorus 2"); on the ruler a double-click renames one, a right-click
   // removes it
@@ -614,7 +662,7 @@
     <div class="song">
       <button onclick={() => fileIn?.click()}><Icon name="music" />{tl?.audio ? 'Another song…' : 'Load a song…'}</button>
       <button class="ghost" class:on={(tl?.demo && !tl.audio) || !!tl?.audio?.catalog} onclick={() => (picking = true)} title="Real songs with vocals (free to use), or the demo beat">Demo songs…</button>
-      <input type="file" accept="audio/*" hidden bind:this={fileIn} onchange={(e) => { const f = (e.target as HTMLInputElement).files?.[0]; (e.target as HTMLInputElement).value = ''; if (f) void loadSong(f); }} />
+      <input type="file" accept="audio/*" multiple hidden bind:this={fileIn} onchange={(e) => { const fs = [...((e.target as HTMLInputElement).files ?? [])]; (e.target as HTMLInputElement).value = ''; void loadMany(fs); }} />{#if many}<span class="faint small" role="status">Loading song {many}…</span>{/if}
       {#if dl}<p class="dl" role="status"><progress max={dl.total || undefined} value={dl.total ? dl.got : undefined} aria-label="Downloading {dl.title}"></progress><span>{dl.title} {progressSaid(dl)}</span><button class="ghost" onclick={() => songsDl.cancel()}>Cancel</button></p>{/if}
       {#if finding}<p class="dl" role="status"><progress aria-label="Finding the tempo of {finding}"></progress><span>Finding the tempo and parts…</span></p>{/if}
       {#if P.missing}<p class="err">"{P.missing}" isn't in this browser: {#if missingSong}<button class="ghost again" onclick={() => songsDl.take(missingSong)}>download it again</button>{:else}load the file again.{/if}</p>{/if}
@@ -642,6 +690,8 @@
       <!-- (a found tempo has its tenth: shown whole, as the top bar shows it while the song plays) -->
       <label class="bpm">BPM <input type="number" min="40" max="240" step="0.1" value={Math.round((tl?.bpm ?? app.show.settings.bpm) * 10) / 10} aria-label="Timeline BPM"
         onchange={(e) => { const v = (e.target as HTMLInputElement).valueAsNumber; if (v >= 40 && v <= 240) { app.timeline.ensure().bpm = v; app.markDirty(0); } }} /></label>
+      <!-- (a found tempo can be twice or half the felt one: a slow song with fast hi-hats; one tap puts it right) -->
+      <span class="octave"><button class="ghost" onclick={() => tempoTimes(0.5)} aria-label="Half the tempo" title="Half the tempo: the song feels half as fast as this">½</button><button class="ghost" onclick={() => tempoTimes(2)} aria-label="Twice the tempo" title="Twice the tempo">×2</button></span>
       <span class="vol"><button class="ghost snd" class:off={!P.soundHere} aria-pressed={P.soundHere} onclick={() => P.setSoundHere(!P.soundHere)} aria-label="Sound here"
         title={P.soundHere ? "The song plays out of this device. Click for no sound here (a band playing live): the song's clock runs on" : 'No sound here: the song runs silently (a video of the 3D stage still gets it). Click for sound here'}><Icon name="music" size={14} /></button><input
         type="range" min="0" max="1" step="0.05" value={P.volume} use:asPercent={P.volume} oninput={(e) => P.setVolume(+(e.target as HTMLInputElement).value)} aria-label="Volume" title="How loud the song is (this browser)" /></span>
@@ -768,6 +818,7 @@
   .play { min-width: 6.5rem; }
   .clock { font-variant-numeric: tabular-nums; font-weight: 700; font-size: 1.05rem; }
   .bpm input { width: 5.4em; }
+  .octave { display: inline-flex; } .octave button { padding: .15rem .4rem; min-width: 0; }
   .vol { display: inline-flex; align-items: center; gap: .3rem; } .vol input { width: 6rem; }
   .name { max-width: 14rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .grow { flex: 1; }

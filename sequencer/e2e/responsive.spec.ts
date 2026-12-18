@@ -8,6 +8,23 @@ test.beforeEach(async () => { await resetFake(); });
 
 test.describe('phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  // (a message while a dialog is open: at the top, the dialog's own buttons at its bottom stay free)
+  test('a message with a dialog open sits at the top, clear of the dialog\'s buttons', async ({ page }) => {
+    await openConnected(page);
+    await page.getByRole('navigation', { name: 'Program panes' }).getByRole('button', { name: 'Lights' }).click();
+    await page.locator('.fl').getByRole('button', { name: 'Add', exact: true }).click();
+    const dlg = page.getByRole('dialog', { name: 'Add fixtures' });
+    await expect(dlg).toBeVisible();
+    await page.evaluate(() => (window as any).__ui.toast('A message that would sit over the buttons', 8000));
+    const toast = page.locator('.toast');
+    await expect(toast).toBeVisible();
+    const t = (await toast.boundingBox())!;
+    expect(t.y).toBeLessThan(80);
+    for (const b of await dlg.getByRole('button').all()) {
+      const r = await b.boundingBox(); if (!r || r.y < 200) continue;
+      expect(r.y > t.y + t.height || r.y + r.height < t.y, 'a button under the message').toBe(true);
+    }
+  });
   test('one pane at a time: add lights, set them, record, GO, all from the bottom bar', async ({ page }) => {
     await openConnected(page);
     expect(await noSideScroll(page)).toBe(true);

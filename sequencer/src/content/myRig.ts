@@ -18,7 +18,7 @@ export const SIZES: SizeChoice[] = [
   { id: 'big', name: 'Big', said: 'a town hall, an open air', size: { w: 10, d: 6, riser: true, trussY: 5, trusses: 2 } },
 ];
 
-export interface Patched { name: string; universe: number; address: number; last: number; channels: number; have: number }
+export interface Patched { name: string; universe: number; address: number; last: number; channels: number; mode?: string; have: number }
 // The addresses: one after another from 1, each kind from its own start when one is given. Lights
 // that don't fit go on to the next universe. `clash`: why they can't go there (two on the
 // same channels, or past the end of a universe from the address given).
@@ -37,7 +37,7 @@ export function patchOf(haves: Have[]): { lights: Patched[]; clash: string } {
     const own = at !== undefined;
     for (let i = 0; i < h.count; i++) {
       if (at === undefined) { while ((used.get(u) ?? 1) + n - 1 > 512) u++; at = used.get(u) ?? 1; }
-      lights.push({ name: h.count > 1 ? `${h.name} ${i + 1}` : h.name, universe: u, address: at, last: at + n - 1, channels: n, have: k });
+      lights.push({ name: h.count > 1 ? `${h.name} ${i + 1}` : h.name, universe: u, address: at, last: at + n - 1, channels: n, ...(h.type.source !== 'generic' && h.mode ? { mode: h.mode } : {}), have: k });
       used.set(u, Math.max(used.get(u) ?? 1, at + n));
       at = own ? at + n : undefined;
     }

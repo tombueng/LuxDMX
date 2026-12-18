@@ -188,7 +188,7 @@ test('4K rendered for real; and there is a codec for 8K', async ({ page }) => {
   await patch(page, 'gen-mover8', 2, 0, 'Head');
   await selectAll(page); await full(page);
   const k8 = await page.evaluate(async () => {
-    const mb = await import('/node_modules/.vite/deps/mediabunny.js' as string);
+    const mb = await import('/@id/mediabunny' as string);
     return mb.getFirstEncodableVideoCodec(['avc', 'hevc', 'av1', 'vp9'], { width: 7680, height: 4320, bitrate: 139e6, frameRate: 30 });
   });
   expect(['avc', 'hevc', 'av1', 'vp9']).toContain(k8);

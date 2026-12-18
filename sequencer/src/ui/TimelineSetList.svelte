@@ -15,7 +15,11 @@
   const songs = $derived(songsOf(app.show));
   const cur = $derived(songIndex(app.show));
   // picking one: stopped at its start, its first look on the stage (never dark, see app.pickSong)
-  function pickSong(i: number) { if (i === cur) return; onstop(); app.pickSong(i); onswitch(); }
+  async function pickSong(i: number) {
+    if (i === cur) return;
+    // (looking for another one while one plays: it stopped the music and the lights in the middle of it)
+    if (app.timeline.playing && !(await ui.confirm('Another song?', `"${songName(songs[cur], cur)}" is playing. It stops, and "${songName(songs[i], i)}" is up.`, 'Stop it', false))) return;
+    onstop(); app.pickSong(i); onswitch(); }
   function newSong() {
     onstop();
     app.checkpoint();

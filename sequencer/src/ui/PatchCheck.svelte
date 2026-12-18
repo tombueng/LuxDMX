@@ -1,12 +1,15 @@
 <script lang="ts">
   // Walk through the rig at the venue: one light at a time goes full white (Highlight), with its
   // name, address and DIP switches on screen, so a wrong address shows at once ("that's not
-  // PAR 3 lighting up"). Arrows or the buttons step, Auto steps by itself.
+  // PAR 3 lighting up"). Arrows or the buttons step, Auto steps by itself. What was seen is ticked
+  // off: the right one, another one (the two change addresses in the show, nobody climbs a ladder),
+  // or nothing (what to look at, in the order it's worth looking).
   import Modal from './Modal.svelte';
   import Icon from './Icon.svelte';
   import DipSwitch from './DipSwitch.svelte';
   import { app } from '../app.svelte';
   import { typeLabel } from '../model/library';
+  import { ui } from './ui.svelte';
   import { untrack } from 'svelte';
 
   let { onclose }: { onclose: () => void } = $props();
@@ -23,6 +26,8 @@
   const n = $derived(f ? app.modeOf(f.id)?.channels.length ?? 1 : 1);
   // The address can be fixed right here (what the DIP switches say if the wrong light came on).
   const overlap = $derived(f ? app.show.fixtures.filter((x) => x.id !== f.id && x.universe === f.universe && x.address <= f.address + n - 1 && f.address <= x.address + (app.modeOf(x.id)?.channels.length ?? 1) - 1).map((x) => x.name) : []);
+
+  const reached = $derived(!!f && app.bridges.some((b) => b.state === 'ready' && b.reaches(f.universe)));
 
   $effect(() => { if (f) { app.selected = [f.id]; app.highlight = true; } });
   // the dialog sits in a corner, the stage stays usable: a light clicked there becomes the one
@@ -61,6 +66,35 @@
     if (!f || !Number.isInteger(v) || v < 1 || v > 512) { if (f) el.value = String(f.address); return; }
     if (v !== f.address) { app.checkpoint(); f.address = v; app.markDirty(0); }
   }
+  // ---- what came on: kept while the app is open, so a walk can be gone on with
+  type Seen = 'right' | 'nothing';
+  const seen = $derived(ui.patchSeen?.show === app.showId ? ui.patchSeen.seen : {});
+  const mark = (id: string, v: Seen | undefined) => { const n: Record<string, Seen> = { ...seen }; if (v) n[id] = v; else delete n[id]; ui.patchSeen = { show: app.showId, seen: n }; };
+  // (fog machines aren't lit here: nothing to say about them)
+  const walk = $derived(order.filter((x) => !app.caps(x.id).fog && app.kinds[x.id] !== 'sfx'));
+  const ok = $derived(walk.filter((x) => seen[x.id] === 'right').length), dark = $derived(walk.filter((x) => seen[x.id] === 'nothing'));
+  let other = $state(false);                     // "another one came on": which one?
+  $effect(() => { void curId; untrack(() => { other = false; }); });
+  function right() { if (!f) return; mark(f.id, 'right'); onward(); }
+  // on to the next one nobody has looked at yet; after the last of them it stays here
+  function onward() {
+    auto = false;
+    const at = walk.findIndex((x) => x.id === curId), rest = [...walk.slice(at + 1), ...walk.slice(0, at)].find((x) => !seen[x.id]);
+    if (rest) curId = rest.id;
+  }
+  // The light that came on listens where this one should: the two change places in the patch, so each
+  // name is the light that really stands there. Only for two of a kind (the same mode), or the
+  // addresses wouldn't fit. The one just seen is right then, the other one is still to be looked at.
+  const alike = $derived(f ? walk.filter((x) => x.id !== f.id && x.typeId === f.typeId && (x.mode ?? '') === (f.mode ?? '')) : []);
+  function swap(id: string) {
+    const x = app.show.fixtures.find((y) => y.id === id), me = f;
+    if (!x || !me) return;
+    app.checkpoint();
+    [x.universe, x.address, me.universe, me.address] = [me.universe, me.address, x.universe, x.address];
+    app.markDirty(0);
+    mark(x.id, 'right'); mark(me.id, undefined); other = false;
+    ui.toast(`${x.name} and ${me.name} have changed addresses. Now ${me.name} again`, 5000);
+  }
   let nextBtn = $state<HTMLButtonElement>();
   $effect(() => { if (nextBtn) queueMicrotask(() => nextBtn?.focus()); });      // not the address field
 </script>
@@ -84,8 +118,39 @@
                  onchange={setAddress} onkeydown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />{#if n > 1}<span class="faint">uses {f.address} to {f.address + n - 1}</span>{/if}</span>
         <DipSwitch address={f.address} onchange={(a) => { app.checkpoint(); f.address = a; app.markDirty(0); }} />
         {#if overlap.length}<span class="err">Shares channels with {overlap.join(', ')}</span>{/if}
+        {#if seen[f.id]}<span class="was" class:bad={seen[f.id] === 'nothing'}><Icon name={seen[f.id] === 'right' ? 'check' : 'close'} size={14} />{seen[f.id] === 'right' ? 'came on' : 'nothing came on'}</span>{/if}
         {#if app.caps(f.id).fog}<span class="faint">A fog or haze machine isn't switched on here (it would fill the room): check it with the Fog button on the live page.</span>{/if}
       </div>
+      {#if walk.some((x) => x.id === f.id)}
+        <div class="row saw" role="group" aria-label="What came on?">
+          <span class="q">What came on?</span>
+          <button onclick={right}><Icon name="check" />This one</button>
+          <button class:on={other} aria-expanded={other} onclick={() => (other = !other)} disabled={walk.length < 2}>Another one</button>
+          <button onclick={() => { other = false; mark(f!.id, 'nothing'); }}>Nothing</button>
+        </div>
+        {#if other}
+          <div class="help">
+            {#if alike.length}
+              <p>Which one is it, as the plan has them? The two change addresses in the show, the lights stay as they're set.</p>
+              <div class="row">{#each alike as x (x.id)}<button class="sm" onclick={() => swap(x.id)}>{x.name}</button>{/each}</div>
+            {:else}
+              <p>None of the others is the same kind in the same mode, so they can't change addresses. Set this light to address {f.address}, or type the address it has above.</p>
+            {/if}
+            <p class="faint">If several came on together, they're set to the same address: give each its own.</p>
+          </div>
+        {:else if seen[f.id] === 'nothing'}
+          <ol class="help" aria-label="What to look at">
+            {#if !reached}<li><b>No box plays universe {f.universe}.</b> Connect one at the top, or look which universe it sends.</li>{/if}
+            <li>Is it on, and does its display show DMX (not Auto, Sound or Slave)?</li>
+            <li>Its address is {f.address}{n > 1 ? `, in the mode with ${n} channels` : ''}. In another mode it listens to other channels.</li>
+            <li>The cable: DMX out of the box or the light before, into its DMX <i>in</i>. If the lights behind it are dark too, it's the cable before it.</li>
+          </ol>
+        {/if}
+      {/if}
+      {#if ok + dark.length}
+        <p class="sum" role="status">{ok === walk.length ? `All ${ok} came on as they should.` : `${ok} of ${walk.length} came on.`}{#if dark.length}{' '}Nothing yet: {#each dark as x, k (x.id)}{k ? ', ' : ''}<button class="link" onclick={() => { auto = false; curId = x.id; }}>{x.name}</button>{/each}.{/if}
+          <button class="link" onclick={() => { ui.patchSeen = null; }}>Start over</button></p>
+      {/if}
       <label class="ck"><input type="checkbox" bind:checked={solo} /> The other lights dark</label>
       <div class="row nav">
         <button onclick={() => step(-1)} aria-label="Previous light"><Icon name="left" />Back</button>
@@ -108,5 +173,14 @@
   .addr { font-size: 1rem; display: inline-flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
   .addr input { width: 4.6em; font-size: 1.15rem; font-weight: 700; text-align: center; }
   .ck { display: flex; align-items: center; gap: .4rem; justify-content: center; color: var(--muted); }
+  .saw { justify-content: center; gap: .4rem; flex-wrap: wrap; }
+  .q { width: 100%; text-align: center; color: var(--muted); }
+  .help { margin: 0; padding: .6rem .8rem; border: 1px solid var(--line); border-radius: var(--radius); display: flex; flex-direction: column; gap: .4rem; }
+  ol.help { display: block; padding-left: 1.8rem; } ol.help li + li { margin-top: .35rem; }
+  .help p, .sum { margin: 0; }
+  .help .row { flex-wrap: wrap; gap: .3rem; max-height: 8rem; overflow-y: auto; }
+  .sum { text-align: center; color: var(--muted); }
+  .link { background: none; border: 0; padding: 0 .1rem; color: var(--cyan); text-decoration: underline; min-height: 0; }
+  .was { display: inline-flex; align-items: center; gap: .25rem; font-size: .8rem; color: var(--green); } .was.bad { color: var(--orange); }
   .nav { justify-content: center; gap: .5rem; }
 </style>

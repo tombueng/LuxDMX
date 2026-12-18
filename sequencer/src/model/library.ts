@@ -197,6 +197,13 @@ for (const t of GENERIC) if (BEAMS[t.id]) t.physical = { ...t.physical, beamDeg:
 // A cue list that only switches fog or haze (a fog timer): it lives with the fog, not with the songs.
 // A play: a list run cue by cue, with standby notes or cues that follow on by themselves (not a set
 // of moods to pick from). The list can say so itself (its settings), else it's guessed.
+// The mode to begin with: one with a dimmer when there is one (a maker's shortest mode often has
+// none: no fades, only on and off)
+export function bestMode(t: FixtureType, fits: (m: FixtureMode) => boolean = () => true): FixtureMode {
+  const ms = t.modes.filter(fits);
+  return ms.find((m) => m.channels.some((c) => c.attr === 'intensity')) ?? ms[0] ?? t.modes[0];
+}
+
 export function isPlay(l: { play?: boolean; cues: { note?: string; advance: { mode: string } }[] }): boolean {
   return l.play ?? l.cues.some((c) => !!c.note || c.advance.mode === 'follow');
 }
@@ -228,11 +235,23 @@ export function modeOf(t: FixtureType | undefined, name: string): FixtureMode | 
 
 export const typeLabel = (t: FixtureType) => (t.manufacturer === 'Generic' ? t.model : `${t.manufacturer} ${t.model}`);
 
+// A light without a dimmer goes dark with its shutter (a small moving head's short mode: pan, tilt,
+// colour wheel, shutter): it stayed lit with nothing playing, and in Blackout. Not fog or machines.
+const NOT_LIGHT: ChannelAttr[] = ['intensity', 'fog', 'haze', 'confetti', 'bubbles', 'flame', 'sparks', 'co2'];
+export const byShutter = (m: FixtureMode) => !m.channels.some((c) => NOT_LIGHT.includes(c.attr)) && m.channels.some((c) => shutAt(c) !== undefined);
+// where a shutter is closed (no such range: 0, where nothing says it's open or flashes there)
+export function shutAt(c: Channel): number | undefined {
+  if (c.attr !== 'shutter' || c.fine) return undefined;
+  const r = c.ranges?.find((x) => x.kind === 'closed');
+  if (r) return Math.round((r.from + r.to) / 2);
+  return c.ranges?.length && !c.ranges.some((x) => (x.kind === 'open' || x.kind === 'strobe') && x.from <= 0) ? 0 : undefined;
+}
+
 // What a fixture can do, for showing the right controls.
 export function caps(m: FixtureMode | undefined) {
   const has = (...a: ChannelAttr[]) => !!m?.channels.some((c) => a.includes(c.attr));
   return {
-    intensity: has('intensity'),
+    intensity: has('intensity') || (!!m && byShutter(m)),
     color: has('red', 'green', 'blue', 'cyan', 'magenta', 'yellow', 'colorWheel'),
     white: has('white'),
     amber: has('amber'),

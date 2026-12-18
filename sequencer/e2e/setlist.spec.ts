@@ -187,3 +187,22 @@ test('the set on Live: which song is up, and back to an earlier one from its chi
   await expect(chip).toContainText('1/2');
   await expect(page.locator('.live [data-widget="song-play"]')).toContainText('Whiskey');
 });
+
+test('a song plays: a tap on another one in the set list asks first; Ctrl+Z never changes which song is up', async ({ page }) => {
+  await gig(page);
+  const a = () => page.evaluate(() => { const x = (window as any).__luxdmx; return { up: x.show.setlist?.before.length ?? 0, playing: x.timeline.playing }; });
+  // the last thing changed is on song 2, then song 1 plays
+  await page.evaluate(() => { const x = (window as any).__luxdmx; x.pickSong(1); x.checkpoint(); x.show.timeline.name = 'Renamed'; x.markDirty(0); x.checkpoint(); x.pickSong(0); x.timeline.setSoundHere?.(false); return x.timeline.play(); });
+  await expect.poll(a).toEqual({ up: 0, playing: true });
+  const set = page.getByRole('region', { name: 'Set list' });
+  await set.locator('.pick').nth(1).click();
+  const ask = page.getByRole('dialog', { name: 'Another song?' });
+  await ask.getByRole('button', { name: 'Cancel' }).click();
+  expect(await a()).toEqual({ up: 0, playing: true });
+  await page.evaluate(() => (window as any).__luxdmx.undo());
+  expect(await a()).toEqual({ up: 0, playing: true });
+  expect(await page.evaluate(() => (window as any).__luxdmx.show.setlist.after[0].name)).not.toBe('Renamed');
+  await set.locator('.pick').nth(1).click();
+  await ask.getByRole('button', { name: 'Stop it' }).click();
+  await expect.poll(a).toEqual({ up: 1, playing: false });
+});

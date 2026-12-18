@@ -8,7 +8,8 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { aimHand, ARM, GRIP, Person, SHOULDER, twoBone, type HandShape } from './people';
-import { buildVenue, KIT, PEDAL, type Venue } from './venue';
+import { KIT, PEDAL } from './band';
+import { buildVenue, type Venue } from './venue';
 
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 // Play a moment. (Time steps back each call: the band takes the beat as given, not carried on at the

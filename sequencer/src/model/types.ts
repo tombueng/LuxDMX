@@ -258,6 +258,7 @@ export interface Cue {
   effects?: string[];               // effect ids running while this cue is on
   actions?: CueAction[];
   note?: string;
+  auto?: false;                     // Auto GO leaves it out (model/autoGo.ts)
   num?: number;                     // its number (20.5); none: its place in the list (see model/cuenum.ts)
 }
 

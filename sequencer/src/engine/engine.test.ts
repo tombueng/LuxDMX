@@ -54,8 +54,15 @@ describe('render', () => {
   it('a shutter channel opens, and strobes inside its strobe range', () => {
     const m: FixtureMode = { name: 'm', channels: [{ name: 'Shutter', attr: 'shutter', ranges: [
       { from: 0, to: 7, label: 'Closed', kind: 'closed' }, { from: 8, to: 15, label: 'Open', kind: 'open' }, { from: 16, to: 131, label: 'Strobe', kind: 'strobe' }] }] };
-    expect(render(m, { strobe: 0 })).toEqual([12]);
-    expect(render(m, { strobe: 0.5 })).toEqual([74]);
+    expect(render(m, { intensity: 1, strobe: 0 })).toEqual([12]);
+    expect(render(m, { intensity: 1, strobe: 0.5 })).toEqual([74]);
+    // no dimmer: at 0 the shutter is what makes it dark, strobe or not
+    expect(render(m, { intensity: 0, strobe: 0.5 })).toEqual([4]);
+    expect(render(m, {})).toEqual([4]);
+    // (with one, the shutter stays open and the dimmer does it)
+    expect(render({ name: 'd', channels: [...m.channels, { name: 'Dimmer', attr: 'intensity' }] }, { intensity: 0 })).toEqual([12, 0]);
+    // (a fog machine's isn't a light's)
+    expect(render({ name: 'f', channels: [...m.channels, { name: 'Fog', attr: 'fog' }] }, {})[0]).toBe(12);
   });
   it('gobo picks a slot by position in the list', () => {
     const m: FixtureMode = { name: 'm', channels: [{ name: 'Gobo', attr: 'gobo', ranges: [
@@ -498,6 +505,24 @@ describe('deleting the cue on stage', () => {
     const f = e.tick().frames.get(0)!;
     expect(e.fxWeights.get('rb') ?? 0).toBe(0);
     expect([...f.slice(0, 3)]).toEqual([255, 0, 0]);
+  });
+});
+
+describe('the cue on stage deleted, then something else edited', () => {
+  it('the stage keeps its look through any refresh, no other cue counts as on stage, and the delete undone finds it again', () => {
+    const r = rig([fx('a', 'gen-rgb', 1)], [list('L', [cue({ a: { intensity: 1, color: { r: 0, g: 1, b: 1 } } }), cue({ a: { intensity: 1, color: { r: 1, g: 0, b: 0 } } }), cue({ a: { intensity: 1, color: { r: 0, g: 0, b: 1 } } })])]);
+    const l = r.show.cueLists[0];
+    r.e.jumpTo(l.id, 1); out(r, 0); expect(out(r, 1, 3)).toEqual([255, 0, 0]);
+    const [gone] = l.cues.splice(1, 1);
+    expect(out(r, 1.1, 3)).toEqual([255, 0, 0]);
+    r.e.refresh();                                                          // (Update of another cue, a preset, an undo)
+    expect(out(r, 1.2, 3)).toEqual([255, 0, 0]);
+    expect(r.e.status(l.id)).toMatchObject({ running: true, index: 0, at: -1, cue: '' });
+    l.cues.splice(1, 0, gone); r.e.refresh();                               // undone
+    expect(out(r, 1.3, 3)).toEqual([255, 0, 0]);
+    expect(r.e.status(l.id)).toMatchObject({ index: 1, at: 1, cue: gone.id });
+    l.cues.splice(1, 1); out(r, 1.4);
+    r.e.go(l.id); out(r, 1.5); expect(out(r, 3, 3)).toEqual([0, 0, 255]);   // GO: what took its place
   });
 });
 

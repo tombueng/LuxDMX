@@ -13,7 +13,7 @@
   const HOLD_MS = 600;
   const list = $derived(app.show.cueLists.find((l) => l.id === w.list));
   const st = $derived(list ? app.status[list.id] : undefined);
-  const live = $derived(st?.running ? st.index : -1);
+  const live = $derived(st?.running ? st.at : -1);
   const next = $derived(!list?.cues.length ? -1 : live < 0 ? 0 : live + 1 < list.cues.length ? live + 1 : list.end === 'loop' ? 0 : -1);
   const then = (a: Advance) => a.mode === 'follow' ? (a.time ? `then ${a.time} s` : 'follows') : a.mode === 'wait' ? `auto ${a.time} s` : a.mode === 'beats' ? `${a.beats} beats` : '';
 

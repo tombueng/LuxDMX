@@ -224,6 +224,38 @@ test('the patch on paper, and the DIP switches for an address', async ({ page })
   await expect(dlg.getByLabel('Fixture address')).toHaveValue('27');
 });
 
+test('check the patch: the right one ticked off, another one swaps the two addresses, nothing says where to look', async ({ page }) => {
+  await openConnected(page);
+  await patch(page, 'gen-dimmer', 3, 0, 'D');
+  await patch(page, 'gen-fog', 1, 0, 'Fog');
+  await page.locator('.fl').getByRole('button', { name: 'Check the patch' }).click();
+  const dlg = page.getByRole('dialog', { name: 'Check the patch' }), addr = () => page.evaluate(() => Object.fromEntries((window as any).__luxdmx.show.fixtures.map((f: any) => [f.name, f.address])));
+  await dlg.getByRole('button', { name: 'This one' }).click();
+  await expect(dlg.locator('h3')).toHaveText('D 2');
+  await expect(dlg.getByRole('status')).toContainText('1 of 3 came on.');
+  // D 3 came on instead: they change addresses, the wire lights what's called D 2 now
+  await expect.poll(() => channels(0, 3)).toEqual([0, 255, 0]);
+  await dlg.getByRole('button', { name: 'Another one' }).click();
+  await dlg.getByRole('button', { name: 'D 3', exact: true }).click();
+  expect(await addr()).toMatchObject({ 'D 1': 1, 'D 2': 3, 'D 3': 2 });
+  await expect(dlg.locator('h3')).toHaveText('D 2');
+  await expect.poll(() => channels(0, 3)).toEqual([0, 0, 255]);
+  // nothing: what to look at, and it's on the list of those still dark
+  await dlg.getByRole('button', { name: 'Nothing', exact: true }).click();
+  await expect(dlg.getByRole('list', { name: 'What to look at' })).toContainText('Its address is 3');
+  await expect(dlg.getByRole('status')).toContainText('2 of 3 came on. Nothing yet: D 2');
+  // closed and opened again: gone on with; then it does come on
+  await page.keyboard.press('Escape');
+  await page.locator('.fl').getByRole('button', { name: 'Check the patch' }).click();
+  await dlg.getByRole('status').getByRole('button', { name: 'D 2' }).click();
+  await dlg.getByRole('button', { name: 'This one' }).click();
+  await expect(dlg.getByRole('status')).toContainText('All 3 came on as they should.');
+  // one undo: the addresses as they were
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Control+z');
+  expect(await addr()).toMatchObject({ 'D 2': 2, 'D 3': 3 });
+});
+
 test('check the patch: one light at a time at full, then everything as it was', async ({ page }) => {
   await openConnected(page);
   await patch(page, 'gen-dimmer', 3, 0, 'D');

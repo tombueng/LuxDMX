@@ -267,6 +267,17 @@ export function arrange(s: WithSet, songs: Timeline[], cur: number) {
   s.timeline = songs[i];
 }
 export const pickSong = (s: WithSet, i: number) => arrange(s, songsOf(s), i);
+// The song that's up in `now` stays up in `to`, another version of the show: the same song there,
+// else the one in its place when the set is as long. True: it had to be changed.
+export function keepSongUp(now: WithSet, to: WithSet): boolean {
+  const a = songsOf(now), b = songsOf(to), cur = songIndex(now), mine = JSON.stringify(a[cur]);
+  if (cur < 0 || !b.length) return false;
+  let k = a.length === b.length && JSON.stringify(b[cur]) === mine ? cur : b.findIndex((t) => JSON.stringify(t) === mine);
+  if (k < 0 && a.length === b.length) k = cur;
+  if (k < 0 || k === songIndex(to)) return false;
+  arrange(to, b, k);
+  return true;
+}
 // a song into the set at `at` (the end when left out); the one that's up stays up
 export function addSong(s: WithSet, t: Timeline, at?: number) {
   const songs = songsOf(s), cur = songIndex(s), k = Math.max(0, Math.min(songs.length, at ?? songs.length));

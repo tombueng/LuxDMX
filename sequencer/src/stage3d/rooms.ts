@@ -18,6 +18,8 @@ import { buildBallroom, buildBar, buildChurch, buildCinema, buildTheatre } from 
 import { ballMotion, BALL_SPIN, mirrorBall } from './mirrorBall';
 import type { Ball } from './mirrorBall';
 import type { Person } from './people';
+import { buildBand } from './band';
+import { bandOn } from './sceneSizes';
 
 // What the 3D stage needs of any room (the hall's and the pub's venue has more: the band).
 export interface Stage {
@@ -35,6 +37,7 @@ export interface Stage {
   // (`still`: the 3D view at its lowest quality: the painted picture only painted again for a new name)
   screens?: { mat: THREE.MeshBasicMaterial; painted: THREE.Texture; still?: boolean };
   // the DJ (for the tests): the person, how far the left hand is up, the booth (the person's parent)
+  band?: Person[];        // the band, where one plays (for the tests)
   dj?: { p: Person; raised: () => number; booth: THREE.Object3D };
   // its mirror balls (turning: the scene spins them), for what they throw round the room
   mirrorBalls?: Ball[];
@@ -145,6 +148,7 @@ export function buildRoom(id: DemoRoom, o: { crowd?: number; band?: string; cust
   let booth: ReturnType<typeof djBooth> | undefined, boothName = '', boothShows = '';
   let djPlay: ((b: number, e: number) => void) | undefined;
   let sceneAnim: ((t: number) => void) | undefined;        // a scene's own moving parts (the bar's mirror ball)
+  let band: ReturnType<typeof buildBand> | undefined;       // (on your own stage)
   const balls: Ball[] = [];
   const DEFAULT = id === 'club' ? 'CLUB NIGHT' : 'HOUSE PARTY';
 
@@ -208,6 +212,8 @@ export function buildRoom(id: DemoRoom, o: { crowd?: number; band?: string; cust
     }
     frame(group, M, r);
     for (const sx of [-1, 1]) { const pa = paStack(M); pa.rotation.y = -sx * 0.25; group.add(at(pa, sx * (r.deck.x > 0 ? r.deck.x + 1.2 : r.W / 2 + 1.2), 0, r.D / 2 - 0.2)); }
+    // the band, as many of them as the stage holds (none where nobody plays, or on a tiny one)
+    if (o.act !== 'none' && r.W >= 2.5 && r.D >= 2.5) band = buildBand(group, M, bandOn(r.W, r.D), r.deck.x > 0 ? DECK : 0);
   } else {
     shell(group, M, r, { wall: house(new THREE.MeshBasicMaterial({ map: hallWall(), color: 0xa4a4a8 })), su: 6.4, sv: 3.2, floor: std({ map: concrete(), roughness: 0.85 }), ceiling: house(new THREE.MeshBasicMaterial({ map: roofDeck(), color: 0x9a9aa0 })) });
     frame(group, M, r);
@@ -261,6 +267,7 @@ export function buildRoom(id: DemoRoom, o: { crowd?: number; band?: string; cust
   if (crowd) group.add(crowd.group);
 
   const clock = beatClock();
+  const playBand = (b: number, e: number, t: number) => { for (const m of band?.band ?? []) m.play(b, e, t); };
   let shown = 0, rest: number | null = null;
   function animate(t: number, beat: number, energy: number, col: THREE.Color, music = true) {
     if (crowd) {
@@ -271,22 +278,24 @@ export function buildRoom(id: DemoRoom, o: { crowd?: number; band?: string; cust
     // (a mirror ball turns on its own motor, music or not)
     sceneAnim?.(t);
     // no music: the DJ stops where the last beat was, hands still, and waits
-    if (!music) { rest ??= Math.floor(beat); djPlay?.(rest, 0); return; }
+    if (!music) { rest ??= Math.floor(band ? beat / 4 : beat) * (band ? 4 : 1); djPlay?.(rest, 0); playBand(rest, 0, t); return; }
     rest = null;
-    djPlay?.(clock(t, beat), crowd ? crowd.excitement() : Math.min(1, energy));
+    const b = clock(t, beat), e = crowd ? crowd.excitement() : Math.min(1, energy);
+    djPlay?.(b, e); playBand(b, e, t);
   }
   // what never moves is baked; the DJ and the crowd move
   const white = new THREE.Color(1, 1, 1);
   const live = movingMeshes(group, (k) => animate(k * 1.37, k ? 2.3 + k * 3.9 : 0, k ? 0.85 : 0, white));
-  const keep = new Set<THREE.Object3D>(dj ? [dj.p.group] : []);
+  const keep = new Set<THREE.Object3D>([...(dj ? [dj.p.group] : []), ...(band?.alive ?? [])]);
   const inKept = (x: THREE.Object3D) => { for (let p: THREE.Object3D | null = x; p; p = p.parent) if (keep.has(p)) return true; return false; };
   const baked = bake(group, (x) => live.has(x) || inKept(x) || (!!crowd && x === crowd.group));
   // (what moves keeps its matrix live, and so does everything it hangs from: the mirror ball and the
   // dancers turn a group above their meshes. Frozen, they turned on paper and stood still on screen.)
   const moving = new Set<THREE.Object3D>();
+  const alive = new Set<THREE.Object3D>(band ? [...band.alive, ...band.band.map((b) => b.p.group)] : []);
   for (const m of live) for (let x: THREE.Object3D | null = m; x && x !== group; x = x.parent) moving.add(x);
   const freeze = (x: THREE.Object3D) => {
-    if (dj && x === dj.p.group) return;
+    if ((dj && x === dj.p.group) || alive.has(x)) return;
     if (!moving.has(x)) { x.updateMatrix(); x.matrixAutoUpdate = false; }
     x.children.forEach(freeze);
   };
@@ -295,13 +304,14 @@ export function buildRoom(id: DemoRoom, o: { crowd?: number; band?: string; cust
 
   function setBand(n?: string) {
     const name = (n ?? '').trim();
-    if (!booth || name === boothName) return;
+    if (name === boothName || (!booth && !band)) return;
     boothName = name; boothShows = name.toUpperCase() || DEFAULT;
-    booth.set(boothShows);
+    booth?.set(boothShows);
+    for (const p of band?.printed ?? []) p.set(name.toUpperCase());
   }
   setBand(o.band);
   return {
-    group, room: id, crowdCount: crowd?.count ?? 0, animate, setBand, baked, crowd, dj, mirrorBalls: balls,
-    bandInfo: () => ({ name: boothName, surfaces: booth ? [{ what: 'booth', shows: boothShows, uuid: booth.t.uuid, version: booth.t.version }] : [] }),
+    group, room: id, crowdCount: crowd?.count ?? 0, animate, setBand, baked, crowd, dj, band: band?.band.map((b) => b.p), mirrorBalls: balls,
+    bandInfo: () => ({ name: boothName, surfaces: booth ? [{ what: 'booth', shows: boothShows, uuid: booth.t.uuid, version: booth.t.version }] : (band?.printed ?? []).map((p) => ({ what: p.what, shows: p.shows(), uuid: p.t.uuid, version: p.t.version })) }),
   };
 }

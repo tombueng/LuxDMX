@@ -11,7 +11,7 @@
 //     the grand master and blackout
 import { isHeld, enableValue, isGated, isMachine, MACHINE_PROGRAMS, MAX_ON, KINETIC_CTL, kineticOff } from '../model/safety';
 import { FOGGY, type Cue, type CueAction, type CueList, type Effect, type FixtureMode, type Preset, type Resolved, type Show, type Values, type Fixture } from '../model/types';
-import { headCellsOf, capsOf, isLooks, modeOf, typeMap } from '../model/library';
+import { byShutter, headCellsOf, shutAt, capsOf, isLooks, modeOf, typeMap } from '../model/library';
 import { isWide, placesOfLight, spansOf } from '../model/pixelLayout';
 import { ListPlayer, rampAt, type PlayerStatus, type Ramp } from './player';
 import { lerpResolved, resolveValues, spreadCells, stripCells } from './resolve';
@@ -211,6 +211,16 @@ export class Engine {
       try { for (const a of cue.actions) this.act(a, id); } finally { this.depth--; }
     }
   }
+  // The list as it was: on this cue, with the looks played before it (`history`, cue ids, it last).
+  // Nothing it does as it starts happens again, and no machine fires from it.
+  restore(id: string, i: number, fade: number, history: string[], exact = false) {
+    const l = this.list(id), cue = l?.cues[i];
+    if (!l || !cue) return;
+    const before = history.filter((c) => c !== cue.id).map((c) => l.cues.find((x) => x.id === c)).filter((c) => !!c);
+    this.wake(id);
+    this.player(id).jump(l, i, this.now(), this.presetMap(), ++this.seq, fade, this.lastStage, exact, this.fxLights(), this.getShow().presets, false, !exact && isLooks(l) ? [...before, cue] : undefined);
+    this.jumped.add(id);
+  }
   // Start a list: from its first cue, or (restart: resume) where it was when it stopped.
   start(id: string) {
     const p = this.player(id), l = this.list(id);
@@ -229,7 +239,7 @@ export class Engine {
     for (const [lid, p] of this.players) { const l = this.list(lid); if (l && (!id || id === lid)) p.refresh(l, presets, fxLights); }
   }
   toggle(id: string) { if (this.isOn(id)) this.release(id); else this.start(id); }
-  release(id: string) { const l = this.list(id); if (l) this.player(id).release(l, this.now()); }
+  release(id: string, fade?: number) { const l = this.list(id); if (l) this.player(id).release(l, this.now(), fade); }
   stop(id: string) { this.player(id).stop(); }
   releaseAll() { for (const id of this.players.keys()) this.release(id); }
   // Flash: on at full while held, no fades, gone on release. Only for a list that isn't running.
@@ -275,7 +285,7 @@ export class Engine {
   // the cue on stage was jumped to with only its own values (a cue recorded into a list that wasn't playing)
   exactNow(id: string) { return !!this.players.get(id)?.exactNow; }
   status(id: string): PlayerStatus {
-    return this.players.get(id)?.status(this.now()) ?? { running: false, index: -1, progress: 0, releasing: false, weight: 0, master: 1, flashing: false, stamp: 0, cue: '' };
+    return this.players.get(id)?.status(this.now()) ?? { running: false, index: -1, at: -1, progress: 0, releasing: false, weight: 0, master: 1, flashing: false, stamp: 0, cue: '' };
   }
 
   // Forget a list's state (deleted, or a new show).
@@ -769,6 +779,8 @@ export class Engine {
       if (s.raw && gm < 1) {
         const m = modes.get(f.id), raw: Record<string, number> = {};
         for (const [ch, v] of Object.entries(s.raw)) raw[ch] = LIGHT.has(m?.channels[+ch]?.attr ?? '') ? Math.round(v * gm) : v;
+        // (no dimmer, its shutter set by hand or by an imported scene: Blackout closes it all the same)
+        if (gm <= 0.002 && m && byShutter(m)) m.channels.forEach((c, i) => { if (shutAt(c) !== undefined) delete raw[i]; });
         s.raw = raw;
       }
     }

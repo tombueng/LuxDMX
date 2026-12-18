@@ -27,14 +27,15 @@
     if (!drag) return;
     const p = at(e), dx = p.x - drag.x, dz = p.z - drag.z;
     if (!drag.moved && Math.hypot(dx, dz) < u) return;
-    if (drag.id) { if (onmove) { drag.moved = true; onmove(drag.id, p.x, p.z, false); } }
+    // (marks that don't move here: the circle often stands on one, the drag is the circle's)
+    if (drag.id && onmove) { drag.moved = true; onmove(drag.id, p.x, p.z, false); }
     else if (onpush) { drag.moved = true; onpush(dx, dz); drag.x = p.x; drag.z = p.z; }
   }
   function up(e: PointerEvent) {
     const d = drag; drag = null;
     if (!d) return;
     const p = at(e);
-    if (d.id) { if (d.moved) onmove?.(d.id, p.x, p.z, true); else onmark?.(d.id); }
+    if (d.id) { if (d.moved) { if (onmove) onmove(d.id, p.x, p.z, true); } else onmark?.(d.id); }
     else if (!d.moved) onspot?.(p.x, p.z);
   }
 </script>

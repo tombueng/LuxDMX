@@ -10,6 +10,7 @@
   import NumField from './NumField.svelte';
   import Help from './Help.svelte';
   import CueInspector from './CueInspector.svelte';
+  import { editUnseen, saveUnseen } from './unseen';
   import { app } from '../app.svelte';
   import { dialogOpen, focusSelect, spaceIsGo, ui, listKeys, menuKey, asPercent } from './ui.svelte';
   import { partials } from './partialLooks';
@@ -62,10 +63,11 @@
   // shows something else. The live cue by id: while cues are added or removed the index can be a
   // tick behind, the id never is.
   const liveCue = $derived(list && st?.running ? list.cues.find((c) => c.id === st.cue) : undefined);
-  const updateTarget = $derived(list ? list.cues.find((c) => c.id === app.cueSel[app.cueSel.length - 1]) ?? liveCue : undefined);
-  const updateElsewhere = $derived(!!updateTarget && !!liveCue && updateTarget.id !== liveCue.id);
+  const updateTarget = $derived(app.unseenCue ?? (list ? list.cues.find((c) => c.id === app.cueSel[app.cueSel.length - 1]) ?? liveCue : undefined));
+  const updateElsewhere = $derived(!app.unseen && !!updateTarget && !!liveCue && updateTarget.id !== liveCue.id);
   function update(on?: Cue) {
     const c = on ?? updateTarget;
+    if (c && c === app.unseenCue) return saveUnseen();
     if (!c) return ui.toast('Play or select the cue to update first');
     ui.toast(app.updateCue(c.id) ? `"${c.name}" updated with your changes` : 'Nothing to update: change some lights first');
   }
@@ -86,6 +88,7 @@
     const out = list ? new Set(app.cueSel.flatMap((c) => partials(app, list!.id).get(c)?.left ?? [])).size : 0;
     ui.openMenu(e, [
       { label: 'Go to this cue', icon: 'play', keys: 'Enter', run: () => app.jump(list!.id, i) },
+      { label: 'Edit off stage', icon: 'edit', run: () => editUnseen(list!.id, id) },
       { label: 'Update with my changes', icon: 'update', run: () => update(list!.cues[i]) },
       { label: 'Rename', icon: 'edit', keys: 'F2', run: () => (renaming = id) },
       { sep: true },
@@ -187,6 +190,7 @@
       <p>A <b>cue</b> is a look: how your lights are set at one moment, plus how long it takes to fade in. A <b>cue list</b> plays them in order: press <b>GO</b> (or Space) for the next one, or let them run on their own (a chase).</p>
       <p>Set some lights, press <b>Record</b>: only the lights you changed go into the cue, everything else is left alone. That's what lets several lists run at once, e.g. house lights and a fog timer next to the show.</p>
       <p><b>Update</b> puts your changes into the selected cue (after a GO, that's the one on stage); the button says which, and turns orange when the stage is showing a different cue.</p>
+      <p><b>Edit off stage</b> opens the selected cue here only: the lights go on with what they play until you save it.</p>
       <p>Cards: drag to reorder, Ctrl+C / X / V / D to copy, cut, paste, duplicate, Del to delete, right-click (or the Menu key) for more. Double-click a picture to go to that cue, a name to rename it.</p>
     </Help>
     {#each app.show.cueLists as l (l.id)}
@@ -204,6 +208,8 @@
     <button class="upd" class:elsewhere={updateElsewhere} onclick={() => update()} disabled={!updateTarget}
             title={!updateTarget ? 'Play or select a cue first' : updateElsewhere ? `Put your changes into "${updateTarget.name}" (selected). The stage shows "${liveCue!.name}"` : `Put your changes into "${updateTarget.name}"`}>
       <Icon name="update" />Update{#if updateTarget}<span class="faint tgt">"{updateTarget.name}"</span>{/if}</button>
+    <button class="ghost" class:on={!!app.unseen} onclick={() => editUnseen(list!.id, updateTarget!.id)} disabled={!list || !updateTarget || !!app.unseen} aria-label="Edit off stage"
+            title={updateTarget ? `Change "${updateTarget.name}" while the stage goes on as it is` : 'Select a cue first'}><Icon name="edit" />Edit off stage</button>
     <span class="sep"></span>
     <div class="toolbar">
       <button class="ghost" onclick={copy} disabled={!app.cueSel.length} title="Copy (Ctrl+C)" aria-label="Copy cues"><Icon name="copy" /></button>
@@ -260,7 +266,7 @@
       <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
       <div class="cards" tabindex="0" role="listbox" aria-label="Cues" aria-multiselectable="true" onkeydown={arrows} bind:this={cardsEl}>
         {#each list.cues as c, i (c.id)}
-          {@const cur = st?.running && st.index === i}
+          {@const cur = st?.running && st.at === i}
           {@const sel = app.cueSel.includes(c.id)}
           {@const next = !!st?.running && st.index + 1 === i}
           {@const n = Object.keys(c.values).length}

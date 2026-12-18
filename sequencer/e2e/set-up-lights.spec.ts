@@ -362,3 +362,22 @@ test('a light whose profile has no pan and tilt (plain channels): find them, the
   // the try values were let go: home (128) on pan and tilt, from the light's own defaults
   await expect.poll(async () => { const c = await channels(0, 3); return [c[0], c[2]]; }).toEqual([128, 128]);
 });
+
+test('a head set up the other way round: the looks aimed by the app follow it, one aimed by hand stays', async ({ page }) => {
+  await openConnected(page);
+  await patch(page, 'gen-mover16', 1, 0, 'Head');
+  await page.evaluate(() => {
+    const a = (window as any).__luxdmx, id = a.show.fixtures[0].id, l = a.newList('Looks'), at = a.aimsNow()[id][1];
+    const cue = (n: string, v: object) => ({ id: n, name: n, values: { [id]: { intensity: 1, ...v } }, fade: 0, advance: { mode: 'manual' } });
+    l.cues.push(cue('ours', at), cue('theirs', { pan: 0.111, tilt: 0.222 })); a.checkpoint();
+  });
+  const now = () => page.evaluate(() => { const a = (window as any).__luxdmx, id = a.show.fixtures[0].id, c = a.show.cueLists.at(-1).cues; const p = (v: any) => [v.pan, v.tilt]; return { ours: p(c[0].values[id]), aim: p(a.aimsNow()[id][1]), theirs: p(c[1].values[id]) }; });
+  const before = await now();
+  await open(page, 'Head', 'Set it up…');
+  const dlg = page.getByRole('dialog', { name: 'Set up Head' });
+  await dlg.getByRole('tab', { name: 'Which way they turn' }).click();
+  await dlg.getByRole('group', { name: 'Turn one by a quarter' }).getByRole('button').click();
+  await expect.poll(async () => (await now()).ours).not.toEqual(before.ours);
+  const after = await now();
+  expect(after.ours).toEqual(after.aim); expect(after.theirs).toEqual([0.111, 0.222]);
+});

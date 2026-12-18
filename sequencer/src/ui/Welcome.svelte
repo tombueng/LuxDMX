@@ -14,6 +14,7 @@
   import Modal from './Modal.svelte';
   import Icon from './Icon.svelte';
   import { app } from '../app.svelte';
+  import { leaveStage } from './leave';
   import { ui } from './ui.svelte';
   import { ALL_TEMPLATES as TEMPLATES } from '../content/ringMatrix';
   import { sizeSaid } from '../content/sizes';
@@ -52,7 +53,7 @@
   // first start or Get started, it only closes: the box connected stays)
   const forNew = ui.welcomeNew;
   ui.welcomeNew = false;
-  async function empty() { if (forNew) await app.newShow(); onclose(); }
+  async function empty() { if (forNew) { if (!await leaveStage()) return; await app.newShow(); } onclose(); }
   function fold() { demosHidden = !demosHidden; WELCOME_DEMOS_HIDDEN.set(demosHidden); }
 
   // each demo's music: a song of the catalog, or 'beat' (the demo beat, made here); its own song
@@ -66,7 +67,7 @@
   let dl = $state<{ id: string; got: number; total: number; ctl: AbortController } | null>(null);
   const pct = progressSaid;
   async function play(d: Demo) {
-    if (dl) return;
+    if (dl || !await leaveStage()) return;
     const ctl = new AbortController(), song = d.song ? songOf(d) : 'beat';
     dl = { id: d.id, got: 0, total: 0, ctl };
     try {
@@ -75,6 +76,7 @@
     if (dl?.ctl === ctl) dl = null;
   }
   async function rig(name: string, build: () => Show, in3d: boolean) {
+    if (!await leaveStage()) return;
     const s = lightsOnly(build());
     await app.startShow(s);
     if (in3d) ui.stage3d = true;
@@ -86,14 +88,15 @@
     const full = m.demoById(d.id);
     if (full) await rig(d.name, () => full.build(), true);
   }
-  function template(t: Template) { void app.startShow(t.build()); onclose(); }
+  async function template(t: Template) { if (!await leaveStage()) return; void app.startShow(t.build()); onclose(); }
 
   function close() { dl?.ctl.abort(); dl = null; onclose(); }
   onDestroy(() => { dl?.ctl.abort(); });
 
   let showFile = $state<HTMLInputElement>();
   async function open(f: File) {
-    try { await app.importShow(f); ui.toast(`Opened "${app.show.meta.name}"`); onclose(); } catch (x) { ui.toast((x as Error).message, 6000); }
+    if (!await leaveStage()) return;
+    try { await app.importShow(f); app.sayOpened(); onclose(); } catch (x) { ui.toast((x as Error).message, 6000); }
   }
 
   const narrow = typeof window !== 'undefined' && window.innerWidth <= 760;

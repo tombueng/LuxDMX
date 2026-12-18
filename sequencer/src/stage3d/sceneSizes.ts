@@ -72,7 +72,26 @@ export const BALLROOM = {
 // deck; the riser [x, z, width, depth]; the players' cables run past `cableZ` to `cableEnd`.
 // (venue.ts builds them there; director.ts's crews film the people there)
 type XZ = [number, number];
-export const LAYOUT: Record<'hall' | 'pub', { riser: [number, number, number, number]; kit: XZ; mic: XZ; guitar: XZ; bass: XZ; keys: XZ; cableZ: number; cableEnd: XZ }> = {
+export interface BandLayout { riser: [number, number, number, number]; kit: XZ; mic: XZ; guitar: XZ; bass: XZ; keys: XZ; cableZ: number; cableEnd: XZ; without?: ('drums' | 'guitar' | 'bass' | 'keys')[] }
+export const LAYOUT: Record<'hall' | 'pub', BandLayout> = {
   hall: { riser: [0, -2.6, 3.4, 2.6], kit: [0, -2.4], mic: [0, 2.0], guitar: [-3.6, 1.2], bass: [3.6, 1.2], keys: [-4.6, -1.6], cableZ: -1.4, cableEnd: [0.8, -1.9] },
   pub: { riser: [0, -0.35, 2.8, 2.2], kit: [0, -0.15], mic: [0, 2.7], guitar: [-2.5, 2.1], bass: [2.5, 2.1], keys: [-3.15, -0.8], cableZ: 0.9, cableEnd: [1.7, -0.6] },
 };
+
+// The band on a stage of your own, `w` by `d` metres round its middle: the drums at the back, the
+// singer in front with room for the wedge, the guitar and the bass either side of them, the keys
+// behind the guitar. Who has no room stays at home: on a 4 x 3 m corner it's the singer and a guitar.
+export function bandOn(w: number, d: number): BandLayout {
+  const half = w / 2, back = -d / 2, front = d / 2, without: NonNullable<BandLayout['without']> = [];
+  const drums = w >= 4.5 && d >= 3.9, riserZ = back + 1.2, mic = Math.min(front - 1.75, drums ? riserZ + 3.6 : back + 2.6);
+  // (the two beside the singer: their amps 1.6 m behind them and 0.6 m further out, all on the stage)
+  const x = Math.min(half - 1.05, drums ? 3.2 : 2.2), z = Math.max(back + 1.95, mic - 0.6);
+  if (!drums) without.push('drums');
+  if (x < 0.9) without.push('guitar');
+  if (w < 5.5) without.push('bass');
+  // (the keys between the riser and the guitar's amp, behind the guitar)
+  const keysX = 2.25, keysZ = Math.max(back + 0.8, Math.min(riserZ, z - 1.85));
+  if (!drums || x < 2.7 || d < 5) without.push('keys');
+  return { riser: [0, riserZ, 2.8, 2.2], kit: [0, riserZ + 0.2], mic: [0, mic], guitar: [-x, z], bass: [x, z], keys: [-keysX, keysZ],
+    cableZ: drums ? riserZ + 1.3 : back + 0.5, cableEnd: [drums ? 1.65 : 0.3, drums ? riserZ + 0.5 : back + 0.35], ...(without.length ? { without } : {}) };
+}

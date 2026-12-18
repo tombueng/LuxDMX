@@ -54,7 +54,8 @@ export const rampAt = (r: Ramp, now: number) => (r.dur <= 0 || now >= r.start + 
 
 export interface PlayerStatus {
   running: boolean;
-  index: number;          // cue on stage (or fading in), -1 none
+  index: number;          // where the list is: the cue on stage (or fading in), -1 none
+  at: number;             // the cue on stage, -1 also when it was deleted (its look stays, GO goes on from `index`)
   progress: number;       // 0..1 of the current cue's fade
   releasing: boolean;
   weight: number;
@@ -91,6 +92,7 @@ export class ListPlayer {
   running = false;
   index = -1;             // where the live cue is in the list (looked up by id: the list can change)
   cueId = '';
+  private gone = false;       // the cue on stage was deleted: `index` is the one before its place
   lastIndex = -1;         // where it was when it stopped (restart: resume)
   stamp = 0;              // order of the last action, for "latest takes precedence"
   master = 1;
@@ -152,7 +154,7 @@ export class ListPlayer {
   // How much of this list's colour, position and so on shows over what's underneath (times its weight).
   blend(fid: string, now: number) { const tr = this.tracks[fid]; return tr?.blend === undefined ? 1 : tr.blend * (1 - t01(now, tr.at, tr.fadeOut)); }
   status(now: number): PlayerStatus {
-    return { running: this.running, index: this.index, progress: this.progress(now), releasing: this.releasing, weight: this.weightAt(now), master: this.master, flashing: this.flashing, stamp: this.stamp, cue: this.running ? this.cueId : '' };
+    return { running: this.running, index: this.index, at: this.gone ? -1 : this.index, progress: this.progress(now), releasing: this.releasing, weight: this.weightAt(now), master: this.master, flashing: this.flashing, stamp: this.stamp, cue: this.running && !this.gone ? this.cueId : '' };
   }
 
   private fadeT(now: number, dur: number) {
@@ -162,13 +164,16 @@ export class ListPlayer {
 
   // ---- moving through the list
   // Find the live cue again after the list changed (cues moved, added, deleted). A deleted live
-  // cue leaves the list where it was: the next GO plays what's now in its place.
+  // cue leaves the list where it was: the next GO plays what's now in its place. Its id is kept, so it's
+  // found again when the delete is undone; until then no other cue counts as the one on stage (the
+  // next edit anywhere painted the one before it over the stage, hard).
   sync(list: CueList) {
     if (!this.running) return;
     const i = list.cues.findIndex((c) => c.id === this.cueId);
-    if (i >= 0) this.index = i;
+    if (i >= 0) { this.index = i; this.gone = false; }
+    else if (this.gone) this.index = Math.min(this.index, list.cues.length - 1);
     else if (this.index >= 0) {
-      this.index = Math.min(this.index, list.cues.length) - 1; this.cueId = list.cues[this.index]?.id ?? '';
+      this.index = Math.min(this.index, list.cues.length) - 1; this.gone = true;
       // the look stays (no jump), but effects that only the deleted cue ran stop with it (ones kept
       // from the looks before carry on, as they did)
       const keep = [...(list.cues[this.index]?.effects ?? []), ...this.keptFx];
@@ -193,8 +198,10 @@ export class ListPlayer {
   // (`presetsKey`: what the presets came from, for the tracked-look cache; none: no cache)
   // `asPlay`: the cue's look as the list builds it from the top, also in a list of looks (Back: one
   // step back is the look the card shows, not that look's lights on top of what's on now)
+  // `after`: in a list of looks, the looks that were played up to this one (it last): exactly what they
+  // made together, and what came since goes out (the stage put back as it was)
   jump(list: CueList, i: number, now: number, presets: Map<string, Preset>, stamp: number, fadeOverride?: number, stage?: Record<string, Resolved>, exact = false,
-    fxLights?: (effect: string) => string[], presetsKey?: unknown, asPlay = false): Cue | undefined {
+    fxLights?: (effect: string) => string[], presetsKey?: unknown, asPlay = false, after?: Cue[]): Cue | undefined {
     const cue = list.cues[i];
     if (!cue) return undefined;
     // a list fading out (released): what's visible is its look times its fading weight; a look
@@ -208,8 +215,8 @@ export class ListPlayer {
       if (x.cellVals) x.cellVals = Object.fromEntries(Object.entries(x.cellVals).map(([ci, c]) => { const y = { ...c }; for (const a of CELL_ATTRS) if (y[a] !== undefined) y[a] = (y[a] as number) * w; return [ci, y]; }));
       cur[id] = x;
     }
-    const own = !exact && !asPlay && isLooks(list);
-    const target = exact || own ? ownLook(cue, presets) : this.tracked(list, i, presets, presetsKey);
+    const own = !exact && !asPlay && !after && isLooks(list);
+    const target = after ? after.reduce((t, c) => { for (const [id, v] of Object.entries(ownLook(c, presets))) t[id] = t[id] ? overlay(t[id], v) : v; return t; }, {} as Record<string, Resolved>) : exact || own ? ownLook(cue, presets) : this.tracked(list, i, presets, presetsKey);
     const fade = fadeOverride ?? cue.fade, fadeOut = fadeOverride ?? cue.fadeOut ?? cue.fade;
     const times = fadeOverride === undefined && cue.times && Object.keys(cue.times).length ? cue.times : undefined;
     const at = now + (fadeOverride !== undefined ? 0 : (cue.delay ?? 0));
@@ -268,12 +275,13 @@ export class ListPlayer {
     }
     this.tracks = tracks;
     this.exact = exact;
-    this.own = own;
+    this.own = own || !!after;
     if (!this.running || this.releasing) this.played = [];
     this.played = [...this.played.filter((x) => x !== cue.id), cue.id].slice(-200);
     const own_ = cue.effects ?? [];
     this.keptFx = own && this.running && !this.releasing && fxLights
       ? this.fxTo.filter((e) => !own_.includes(e) && fxLights(e).every((f) => !(f in cue.values))) : [];
+    if (after) { this.played = after.map((c) => c.id); this.keptFx = after.slice(0, -1).reduce((on, c, k) => [...(c.effects ?? []), ...on].filter((e, n, a) => a.indexOf(e) === n && !own_.includes(e) && !!fxLights?.(e).every((f) => !after.slice(k + 1).some((x) => f in x.values))), [] as string[]); }
     this.fxFrom = this.running && !this.releasing ? this.fxTo : [];
     this.fxTo = [...own_, ...this.keptFx];
     this.cueAt = now;
@@ -282,7 +290,7 @@ export class ListPlayer {
     this.times = times;
     this.delay = at - now;
     this.index = i;
-    this.cueId = cue.id;
+    this.cueId = cue.id; this.gone = false;
     this.lastIndex = i;
     this.stamp = stamp;
     this.held = false;
@@ -348,16 +356,15 @@ export class ListPlayer {
     return list.end === 'loop' && list.cues.length ? 0 : -1;
   }
 
-  release(list: CueList, now: number) {
+  release(list: CueList, now: number, dur = list.releaseTime ?? 2) {
     if (!this.running) return;
-    const dur = list.releaseTime ?? 2;
     this.weight = { from: this.weightAt(now), to: 0, start: now, dur };
     this.releasing = true;
   }
 
   stop() {
     this.running = false; this.releasing = false; this.flashing = false;
-    this.index = -1; this.cueId = ''; this.tracks = {}; this.fxFrom = []; this.fxTo = []; this.keptFx = []; this.played = [];
+    this.index = -1; this.cueId = ''; this.gone = false; this.tracks = {}; this.fxFrom = []; this.fxTo = []; this.keptFx = []; this.played = [];
   }
 
   // When the cue on stage moves on by itself (Infinity: it waits for a GO)

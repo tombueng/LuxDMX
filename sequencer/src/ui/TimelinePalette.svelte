@@ -73,4 +73,6 @@
   .chip .t { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
   .chip.fx { border-color: #ffaa1c66; } .chip.mo { border-color: #f33abc66; } .chip.cr { border-color: #7fc8ff66; }
   .chip.risky { color: var(--orange); display: inline-flex; align-items: center; gap: .2rem; }
+  /* (a finger: they were 22 px high) */
+  @media (pointer: coarse) { .chips { gap: .4rem; } .chip { min-height: 40px; padding: .3rem .8rem; font-size: .88rem; } }
 </style>

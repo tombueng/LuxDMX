@@ -32,11 +32,14 @@
     if (viaKeys) items()[0]?.focus();
   });
   // Messages go where they cover nothing you'd press: on the stage's floor just under its
-  // toolbar (or the top of the Live buttons), and on a phone just above the bottom bar.
+  // toolbar (or the top of the Live buttons), and on a phone just above the bottom bar (at the top
+  // while a dialog is open).
   let toastAt = $state('');
   $effect(() => {
     if (!ui.toastText) return;
     if (window.innerWidth <= 760) {
+      // (a dialog open: its buttons are at the bottom, so the message goes to the top)
+      if (ui.modal || document.querySelector('[role=dialog][aria-modal=true]')) { toastAt = 'top:calc(8px + env(safe-area-inset-top));bottom:auto'; return; }
       const bar = document.querySelector('.prog .actionbar, .prog .bottom');
       toastAt = `top:auto;bottom:${bar ? window.innerHeight - bar.getBoundingClientRect().top + 8 : 12}px`;
       return;

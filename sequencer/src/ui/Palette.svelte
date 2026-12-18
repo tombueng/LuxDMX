@@ -5,6 +5,8 @@
   import Icon from './Icon.svelte';
   import { app } from '../app.svelte';
   import { ui } from './ui.svelte';
+  import { editUnseen } from './unseen';
+  import { leaveStage } from './leave';
   import { songIndex, songName, songsOf } from '../model/timeline';
   import { saidRecorded } from './recorded';
   import { ALL_TEMPLATES as TEMPLATES } from '../content/ringMatrix';
@@ -47,6 +49,8 @@
     cmd('Cue sheet as CSV', 'download', () => app.exportCsv(), undefined, 'export spreadsheet excel');
     cmd('Save for QLC+ (.qxw)', 'download', () => app.exportQxw(), undefined, 'export qlcplus workspace');
     cmd('Record a cue', 'record', () => saidRecorded(app.record(), 'Recorded', 'Nothing to record'));
+    { const l = s.cueLists.find((x) => x.id === app.currentList), c = l?.cues.find((x) => x.id === app.cueSel[app.cueSel.length - 1]);
+      if (l && c && !app.unseen) cmd(`Edit "${c.name}" off stage`, 'edit', () => editUnseen(l.id, c.id), undefined, 'change look blind preview without showing it'); }
     cmd('Clear the programmer', 'close', () => app.clearProgrammer());
     // (every view by its name, not just Live and back)
     for (const [v, label, icon] of [['program', 'Program', 'program'], ['live', 'Live', 'live'], ['timeline', 'Timeline', 'music']] as const)
@@ -80,6 +84,7 @@
     cmd('Undo', 'undo', () => app.undo(), 'Ctrl+Z');
     cmd('Redo', 'redo', () => app.redo(), 'Ctrl+Shift+Z');
     cmd('DMX output: every channel, live (monitor)', 'grid', () => (ui.modal = 'monitor'));
+    cmd('Hand over to somebody else: what plays, the keys, lock it, print it', 'printer', () => (ui.modal = 'handover'), undefined, 'handover stand-in operator replacement card sheet');
     cmd('Print the patch: addresses and DIP switches', 'printer', () => app.printPatch(), undefined, 'dip setup sheet paper');
     cmd('MIDI controller: use pads and faders (learn them in Live, Edit)', 'live', () => { app.view = 'live'; ui.toast('In Live: MIDI (top) switches it on; Edit, pick a button, Learn, then touch the pad', 6000); });
     cmd('Colours from a picture', 'image', () => colorsFromPicture(), undefined, 'poster photo album cover image palette flyer');
@@ -104,7 +109,7 @@
     for (const e of s.effects) out.push({ label: e.name, hint: `Effect · ${app.liveFx.includes(e.id) ? 'stop' : 'start'}`, icon: 'effect', run: () => app.toggleEffect(e.id) });
     for (const l of s.cueLists) l.cues.forEach((c, i) => out.push({ label: `${cueNumber(l, i)}. ${c.name}`, hint: `Cue in ${l.name} · go`, icon: 'play',
       run: () => { app.currentList = l.id; app.jump(l.id, i); } }));
-    for (const t of TEMPLATES) out.push({ label: `New show: ${t.name}`, hint: 'Template', icon: t.icon, run: () => app.startShow(t.build()) });
+    for (const t of TEMPLATES) out.push({ label: `New show: ${t.name}`, hint: 'Template', icon: t.icon, run: async () => { if (await leaveStage()) await app.startShow(t.build()); } });
     return out;
   });
   // Every word of the query has to appear; earlier and word-start matches rank higher.

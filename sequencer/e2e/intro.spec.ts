@@ -80,3 +80,30 @@ test('the next visit opens what was chosen: the last show, or an empty one; the 
   await expect(page.getByRole('dialog', { name: "Let's get some light on stage" })).toHaveCount(0);
   await ctx.close();
 });
+
+test('a show file on a fresh laptop: the intro ends, its looks are there on Live, and its box is said with Connect', async ({ page }) => {
+  test.setTimeout(240_000);
+  await asVisitor(page);
+  await page.goto('/');
+  await expect(intro(page)).toBeVisible({ timeout: 60000 });
+  const json = await page.evaluate(async () => {
+    const { TEMPLATES } = await import('/src/content/templates.ts' as string);
+    const s = TEMPLATES.find((t: any) => t.name === 'Bar').build();
+    s.meta.name = 'From the laptop'; s.outputs.devices = [{ host: '10.0.0.77' }];
+    return JSON.stringify(s);
+  });
+  await page.evaluate((text) => {
+    const dt = new DataTransfer();
+    dt.items.add(new File([text], 'from-the-laptop.luxdmx.json', { type: 'application/json' }));
+    document.querySelector('main')!.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
+  }, json);
+  // (the demo is playing: asked first)
+  const q = page.getByRole('dialog', { name: /^Open "/ });
+  await q.or(page.locator('.toast', { hasText: 'Opened' })).first().waitFor();
+  if (await q.isVisible()) await q.getByRole('button', { name: 'Open it' }).click();
+  await expect(page.locator('.toast')).toContainText('its box (10.0.0.77) isn\'t connected', { timeout: 30000 });
+  await expect(page.getByRole('button', { name: 'Connect', exact: true }).first()).toBeVisible();
+  await expect(intro(page)).toBeHidden();
+  await expect(page.getByRole('tab', { name: 'Live' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('.live .tile').first()).toBeVisible();
+});

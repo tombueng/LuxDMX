@@ -81,4 +81,8 @@ test('it fits across on a phone and a laptop, "+" stays put, odd numbers are sai
   await page.keyboard.press('Escape'); await expect(d).toBeHidden();
   await page.evaluate(async () => { const { ui } = await import('/src/ui/ui.svelte.ts' as string); ui.modal = 'myLights'; });
   await expect(d.getByLabel('How many LED bars')).toHaveValue('2'); await expect(d.getByLabel('Stage width in metres')).toHaveValue('40');
+  // the show made: the addresses, and from there the real lights one by one
+  await d.getByRole('button', { name: 'Make my show' }).click();
+  await page.getByRole('dialog', { name: 'Your show is ready' }).getByRole('button', { name: 'Check them one by one' }).click();
+  await expect(page.getByRole('dialog', { name: 'Check the patch' }).locator('h3')).toHaveText('PAR 1');
 });

@@ -33,7 +33,10 @@
   const r2 = (v: number) => Math.round(v * 100) / 100 + 0;
   const num = (e: Event) => (e.target as HTMLInputElement).valueAsNumber;
   const HOME: PanTilt = { pan: 0.5, tilt: 0.5 };
-  const changed = () => { app.markDirty(0); };
+  // (the looks aim by where a head hangs and how it turns: they follow it. Every aim seen while
+  // this is open counts as the old one: an undo in here brings one back)
+  const aims = [untrack(() => app.aimsNow())];
+  const changed = () => { const now = app.aimsNow(), last = JSON.stringify(aims[aims.length - 1]); if (JSON.stringify(now) !== last) { app.reaim(aims); aims.push(now); if (aims.length > 60) aims.splice(1, 1); } app.markDirty(0); };
 
   // (opened again for the same lights or some of them: where it was left)
   const was = untrack(() => { const w = ui.setUpWas; return w && w.show === app.showId && ids.every((x) => w.ids.includes(x)) ? w : null; });
@@ -118,6 +121,11 @@
   // (Undo in here goes back to where it opened, not further)
   onMount(() => { ui.untoast(''); app.holdUndoHere(); });
   onDestroy(() => { app.settingUp = null; app.undoFloor = null; stopPlay(); ui.setUpWas = { show: app.showId, ids: [...ids], step, lit: $state.snapshot(lit), done: $state.snapshot(done) }; ui.setUpStep = null; });
+  // (blind nothing would blink: asked right here, and No leaves it as it was)
+  async function blinkIt() {
+    if (app.output === 'blind' && app.bridges.some((b) => b.state === 'ready') && !(await app.askOnStage())) return;
+    real = true; toPanel();
+  }
   // (one of them blinks: that's the one asked about)
   $effect(() => { if (step !== 'light') return; const h = setInterval(() => (blink = !blink), 700); return () => { clearInterval(h); blink = true; }; });
 
@@ -416,7 +424,7 @@
         {#if step === 'light' && cur}
           <h3>Is {cur.name} blinking?</h3>
           <p class="faint">{real ? 'White, on and off, the others dark.' : 'One after the other blinks, the others stay dark: so you know which is which, and that each has the right address.'}</p>
-          {#if !real}<div class="row"><button class="primary" onclick={() => { real = true; toPanel(); }}>Blink it on the stage</button><button class="ghost" onclick={next}>Skip: the lights aren't here</button></div>
+          {#if !real}<div class="row"><button class="primary" onclick={blinkIt}>Blink it on the stage</button><button class="ghost" onclick={next}>Skip: the lights aren't here</button></div>
           {:else}<div class="row">
             <button class="primary" onclick={works}>Yes{lights.length > 1 && lights.some((f) => f.id !== cur!.id && !lit[f.id]) ? ', next one' : ''}</button>
             <button class:on={trouble === 'dark'} onclick={() => (trouble = 'dark')}>No, it's dark</button>

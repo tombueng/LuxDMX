@@ -2,6 +2,7 @@
 //
 // The show talks in colours and positions; this is the only place that knows about emitters,
 // colour wheels, fine channels and shutter ranges.
+import { byShutter, shutAt } from '../model/library';
 import { isHeld } from '../model/safety';
 import type { Channel, ChannelRange, Color, Fixture, FixtureMode, Resolved } from '../model/types';
 import { topLevel } from './resolve';
@@ -99,6 +100,7 @@ interface Plan {
   fixed: boolean[];   // per channel: the fine byte of a wheel or a shutter (sits at its default)
   barPan: boolean; barTilt: boolean;   // a moving bar that pans / tilts as a whole besides its heads
   open: (ChannelRange | undefined)[];      // shutter ranges
+  shut: (number | undefined)[];            // a light with no dimmer at all: its shutter's closed value
   strobe: (ChannelRange | undefined)[];
   slots: (ChannelRange[] | undefined)[];   // gobo slots
   hasCells: boolean;                        // channels that belong to cells (a pixel light)
@@ -125,6 +127,7 @@ function planOf(m: FixtureMode): Plan {
     barPan: ch.some((c) => c.attr === 'pan' && c.cell === undefined) && ch.some((c) => c.attr === 'pan' && c.cell !== undefined),
     barTilt: ch.some((c) => c.attr === 'tilt' && c.cell === undefined) && ch.some((c) => c.attr === 'tilt' && c.cell !== undefined),
     open: ch.map((c) => (c.attr === 'shutter' ? c.ranges?.find((r) => r.kind === 'open') : undefined)),
+    shut: ch.map((c) => (byShutter(m) ? shutAt(c) : undefined)),
     strobe: ch.map((c) => (c.attr === 'shutter' ? c.ranges?.find((r) => r.kind === 'strobe') : undefined)),
     slots: ch.map((c) => (SLOTTED.has(c.attr) ? slotsOf(c) : undefined)),
     hasCells: ch.some((c) => c.cell !== undefined),
@@ -243,7 +246,8 @@ export function renderFixture(f: Fixture, m: FixtureMode, v: Resolved, out: Uint
       case 'strobe': d = strobe > 0 ? level(c, hi, strobe) : (c.default ?? 0); break;   // 0 = the channel's 'no strobe' value
       case 'shutter': {
         const open = P.open[i], st = P.strobe[i];
-        if (strobe > 0 && st) d = Math.round(st.from + (st.to - st.from) * clamp01(strobe));
+        if (P.shut[i] !== undefined && (P.hasCells ? topLevel(v) : own) <= 0.002) d = P.shut[i];
+        else if (strobe > 0 && st) d = Math.round(st.from + (st.to - st.from) * clamp01(strobe));
         else if (open) d = mid(open);
         break;
       }
@@ -352,7 +356,7 @@ export function rawLook(f: Fixture, m: FixtureMode, v: Resolved, bytes: ArrayLik
         const r = i >= 0 ? rangeOf(i) : undefined;
         if (r?.kind === 'strobe') set('strobe', Math.max(0.05, (b(i) - r.from) / Math.max(1, r.to - r.from)));
         else if (r?.kind === 'closed') set('intensity', 0);
-        else if (r?.kind === 'open') set('strobe', 0);
+        else if (r?.kind === 'open') { set('strobe', 0); if (byShutter(m)) set('intensity', 1); }
         break;
       }
       case 'gobo': case 'gobo2': case 'effectMacro': case 'colorMacro': {

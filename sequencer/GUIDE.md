@@ -28,8 +28,10 @@ channels each has (or **Find my model** in the libraries), where they are, and h
 **Make my show** puts them in their places, gives them addresses one after another (or from the
 **From address** you type; lights that would share a channel or not fit are said), and makes a group and two
 effects per kind and ten looks. Strobes stay out of the looks, they get a button of their own on
-Live. At the end it lists the address to set on each light, and goes on to **Try the looks** on
-Live or **Set up the heads**. What was open stays under Shows, and everything can be changed
+Live. At the end it lists the address to set on each light (**Print** has the little switches too),
+**Check them one by one** lights each in turn so you see whether it's the right one, and it goes on to
+**Try the looks** on Live or **Set up the heads**. With no box yet, **Connect your box** is there too.
+What was open stays under Shows, and everything can be changed
 later. It remembers your answers: for one PAR more, open it again and make the show anew.
 
 1. **Connect your LuxDMX.** Top right, `+`, type the box's address (what you'd type to open its
@@ -326,7 +328,7 @@ Three more demos come with their own room on the 3D stage:
 - **Sound effects**: "Sound pulse" makes lights pulse with the bass, "VU meter" fills a pixel bar
   (or a row of PARs) with the loudness. Both listen through ♪ (without it they just sit at full).
   The DJ / Party template has both, and a "Bass" look that uses them.
-- **Big moments**: the generated live page has a **Blinder** (every light full white while held)
+- **Big moments**: the generated live page has a **Blinder** (every light full white while held; **All white** where a group of your lights is called Blinder)
   and a **Drop** (white, strobes going and a fog burst of at most 10 s while held; no strobes in
   the rig: every light strobes). Put either on a MIDI pad. A group flash can be white too (its
   button settings). A light without a strobe channel (a pixel strip, a cheap PAR) still strobes
@@ -449,10 +451,26 @@ Three more demos come with their own room on the 3D stage:
 - **A set list**: one cue list per song. In Live, a cue list button set to "Make GO play it" (or
   the list menu on the GO bar) picks the song Space plays. Give a list a tempo (list settings,
   Tempo) and picking the song sets the show to it, so the chases are right from the first beat.
+- **A light broke**: right-click it, *Broken? Another light in its place…* Pick the new one (or find its
+  model), and the app says which address and mode to set on it. It keeps the name, the place and its
+  part in every look, and no other light changes its address. Then try whether it lights up, and for a
+  moving head line it up on marks.
+- **Edit off stage** (Program, next to Update, or right-click a cue): change a look while another one
+  plays. Program shows the look you're changing, the lights go on with what's on stage, also when you
+  go to Live and press GO. *Save it* stores it (the look on stage itself changes then, at once),
+  *Leave* keeps it as it was. Record waits until you're done. A reload of the page keeps what you
+  were changing, and so does starting on another look (the message has *Go on editing*). Colours
+  you set by hand on stage and didn't record come back after a reload too.
+- **Another show while this one lights the stage**: it asks. *Open it blind* keeps the lights as they
+  are until you send the new show to the stage, *On stage* goes dark until you play something.
 - **Auto GO** (Live, next to GO): steps through the list on its own every 1 to 32 bars, on the
   beat, and starts over at the end. With "follow the music" on, the looks change with the song's phrases. A party on autopilot.
   A GO by hand in between doesn't get stepped over half a second later: the next automatic one
   waits for the bar after.
+  The small *all* beside it opens the looks it goes through: tick them, or take *The calm ones* for
+  dinner and *The big ones* for the party. GO by hand still plays every look.
+  **Release** switches it off too, and the message offers the way back to the look that was on.
+  On a phone **Tap** is right beside it, with the tempo on it: tap along with the song.
 - **Highlight** (the sun in the programmer): the selected lights go full white so you can see which
   one is which in the room (with cells picked: just those cells, the rest of their light dark). Not
   recorded.
@@ -461,7 +479,20 @@ Three more demos come with their own room on the 3D stage:
   minutes, with its own button. A burst is at most 60 s, the pause at least 15 s and as long as
   the burst, and a new timer waits for you to switch it on.
 - **Blackout** puts a pink frame round the whole screen while it's on, so it's never missed. In
-  Live it's the button on the GO bar (and B on the keyboard).
+  Live it's the button on the GO bar (and B on the keyboard). A light without a dimmer (a small
+  moving head in its short mode) goes dark by closing its shutter. It can't fade, so if it has a
+  mode with a dimmer, take that one.
+- **A wrong press** on Live: **Backspace**, or the curved arrow next to Back, brings the stage back
+  to how it was before it, over half a second: the looks, the effects, what you tapped by hand, the
+  master, Auto GO and Blackout. If you only moved the master since, just the
+  master goes back. Press it again to go back further (the last twelve). It never
+  changes the show (that's Ctrl+Z), and flames, confetti and sparks never fire from it. Fog you
+  held, the tempo and the list levels stay as they are, and while a song plays it's off: the song's
+  clock has the lights.
+- **Somebody else takes over**: **Hand over to somebody else…** (the padlock's menu on Live, or
+  Ctrl+K) says what plays, what comes next, the songs of the set and the keys that work on that
+  page. From there you lock the page, print it as a sheet with all the looks, or save the show
+  (with its songs, when it has any) for their laptop.
 - **Lock it for the service** (the padlock on a live page: a tap asks with a PIN or without): only playing is left, no Program, no
   editing, no tempo, no page menu, no rig (RDM). Unlocking takes holding the padlock for a second, so a stray tap
   can't do it. The show keeps only a hash of the PIN, so the show file doesn't give it away (it
@@ -726,6 +757,9 @@ Three more demos come with their own room on the 3D stage:
   step, Home and End jump to the first and last, a light clicked on the stage or in the list is the one checked,
   Auto walks the rig by itself; if a different light comes on, fix the address right there
   (type it, or click the switches the way they're set on the fixture).
+  Say what came on: **This one** ticks it off and goes on, **Another one** lets the two change
+  addresses in the show (so nobody climbs up to set them again), **Nothing** says where to look
+  first and keeps the light on the list of those still dark. Close it and go on later.
 - **The rig with RDM** (**Rig** next to the boxes at the top, or Ctrl+K "rdm"): lights that speak
   RDM say who they are, where they listen and how they're doing. **Scan the rig** asks every
   connected box (each LuxDMX box with its own RDM controller, through its bridge page; any Art-Net
@@ -759,7 +793,8 @@ Three more demos come with their own room on the 3D stage:
   a reload of that tab within a minute; a copy of the tab starts dark, and opening the app fresh
   puts back what was playing only within 3 hours (see "When the lights stop getting anything").
 - **Undo says what it undid** ("Undone: light “Par 3” removed"), and the last steps survive a
-  reload of the tab. Ctrl+Z works in a number field, a slider or a checkbox too (a light's
+  reload of the tab. The boxes aren't part of it: undo never takes one away.
+  Ctrl+Z works in a number field, a slider or a checkbox too (a light's
   height, a fade time): the change is undone, the light goes back. Only while you're still typing
   a number does Ctrl+Z undo your typing.
 - **Timeline** (top, next to Program and Live): a song and what happens on it. Load an mp3/wav/ogg
@@ -779,7 +814,9 @@ Three more demos come with their own room on the 3D stage:
   and parts never stay on a new file. When it isn't sure (no steady beat, a band playing without a
   click, maybe twice as fast) it says so and leaves the parts to you; Undo takes off what was found.
   On the demo songs it gets the tempo of 37 of 39 (200 BPM punk comes out at half, and says it's
-  unsure), the first downbeat of most and about two thirds of the parts to within a bar. **P** (or
+  unsure), the first downbeat of most and about two thirds of the parts to within a bar. A slow
+  song with fast hi-hats can come out twice as fast: **½** beside BPM halves it in one tap (**×2**
+  doubles it), the first downbeat stays. **P** (or
   **Part** in the transport, or a right-click on the ruler) starts a part at the bar line nearest
   the playhead, named after the one before it ("Chorus 2"); double-click a part on the ruler to
   rename it, right-click it to move it to the playhead or remove it. **Loop this part** (in that
@@ -863,7 +900,10 @@ Three more demos come with their own room on the 3D stage:
   each with its own file or demo song, tempo, parts and cues. The lights, cues, effects and live
   pages are shared, so a patch fix is made once. **Add a song** puts a new one at the end; a click
   on a song shows it; double-click renames it, right-click (or ⋯) moves it earlier or later or
-  removes it (Alt+↑/↓ move the focused one). **Count-in**: none (the drummer counts) or a bar of
+  removes it (Alt+↑/↓ move the focused one). Pick several files at once in **Load a song…** and
+  they become the set in the order of their names (number them 01, 02, …): the first goes on the
+  song that's up, each other one is a new song with its tempo and parts found, and **Light them all**
+  puts looks on every one of them. **Count-in**: none (the drummer counts) or a bar of
   clicks from this device. **Between songs**: a look a song that ends by itself goes to (else its
   last look stays). On Live the generated page starts with the band's buttons: **Play** (and
   Pause; it says the song and where it is), **Next song** (it names the one after) and **Next
@@ -1043,7 +1083,8 @@ Three more demos come with their own room on the 3D stage:
   installed where such a room has it, and the camera moves film them as they are. **Your stage**: your real stage at its size,
   width and depth in metres, on a riser (1.2 m) or on the floor, 0 to 4 trusses across it on
   towers and how high their underside is. The room, its crowd and the camera views and moves are
-  built for it; your lights hang on its trusses and the plan is that stage (a quarter across the
+  built for it, and a band plays on it: all five from about 8 x 5 m, without the keys or the drums on a
+  smaller one, a singer and a guitar in a corner of a pub. Your lights hang on its trusses and the plan is that stage (a quarter across the
   plan is a quarter of its width), so **Measure** gives real distances. It's kept with the show.
   The plan (2D) shows the stage's width and depth on its edges, with a tick a metre (a longer one
   every 5): the hall's 14 x 9 m, the pub's, or your own stage's.
@@ -1247,7 +1288,8 @@ Three more demos come with their own room on the 3D stage:
      every mark is used at once. It says how far off each head may still be ("± 10 cm") and which
      mark helps most next. What to expect: one mark finds the
      direction, two bring it to a circle's width, with four it usually hits any spot within 10 cm.
-     The ± is on the careful side: it counts what the show can't know yet. Heads on the same truss learn from
+     The ± is on the careful side: it counts what the show can't know yet, and a hand's width on the floor
+     for each mark (on a small stage under a low truss that's more than it sounds). Heads on the same truss learn from
      the ones done before, so do the first one well.
      A head that pans the other way or hangs quite differently from what the show says is found
      from three or four marks, and so is one that goes further than its type says (630° instead of
@@ -1259,6 +1301,9 @@ Three more demos come with their own room on the 3D stage:
      slider until it looks right. With a zoom at both ends. For all lights of the type.
   6. **Try together**: click anywhere on the stage and all of them go there; follow a spot round,
      all parallel, circle, side to side, up and down. One is off? Tap it, and it's back at the marks.
+- **The looks follow.** Where the looks aim at the stage or the audience the way the app set it,
+  they're aimed again as soon as you change how a head hangs, turns or lines up. A position you set
+  by hand in a look stays as it is.
 - **Put right later**: what was measured is kept with the show. A head bumped in the afternoon: **Start
   Head 3 again** and two or three marks. Moved a light in the show by hand since? It asks whether the
   real one moved too. **Make position presets of the marks** makes one preset per mark with every
@@ -1323,7 +1368,8 @@ in red: save the show as a file then. To move a show to another computer or keep
 documented JSON format, see [FORMAT.md](FORMAT.md). **Send to another device** (Shows, or the More
 menu on a tablet or phone) hands the file to the share sheet (Nearby Share, AirDrop, mail) where
 there is one, and downloads it where there isn't. On the other side, "Open a show file", or just
-drop the file on the app's window. Copy and paste works between shows too (cues find their
+drop the file on the app's window. It opens on its
+looks, and when its box isn't connected yet it says so, with Connect right there. Copy and paste works between shows too (cues find their
 lights by name).
 
 A show file only names its songs: their audio stays in the browser that loaded them (Save as file
@@ -1335,7 +1381,8 @@ songs play there straight away, nothing to find again.
 **The same show in two tabs** (a bookmark opened twice): the last tab to save wins. The top bar
 says **open in another tab**, and in the tab whose copy is out of date, **changed in another tab**:
 a tap there takes the other tab's version (what you changed in this one since is dropped). A change
-made there instead saves over the other tab's work, so take it, or close one of the two.
+made there instead saves over the other tab's work. That version isn't lost then: it's kept in
+Shows as "(from the other tab)", only the newest one. Better still, close one of the two.
 
 **Coming from QLC+?** Open your `.qxw` in the show manager. Fixtures come over with their QLC+
 definitions (dimmer packs become single dimmers), fixture groups become groups, scenes become cues,

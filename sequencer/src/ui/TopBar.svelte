@@ -123,8 +123,8 @@
   </button>
 
   <!-- (the other tab's save is newer: a tap takes its version; a change here would save over it) -->
-  {#if app.otherNewer}<button class="chip orange warn other" onclick={takeOther} title="Another tab saved this show after this one. A change here saves over what was done there; a tap here takes that version.">changed in another tab</button>
-  {:else if app.otherTab}<span class="chip orange warn" title="Another tab has this show open too. The last one to save wins: close one of them.">open in another tab</span>{/if}
+  {#if app.otherNewer}<button class="chip orange warn other" onclick={takeOther} title="Another tab saved this show after this one. A tap here takes that version. Going on here saves over it, and the other one is kept in Shows.">changed in another tab</button>
+  {:else if app.otherTab}<span class="chip orange warn" title="Another tab has this show open too. The last one to save wins (the other one is kept in Shows): close one of them.">open in another tab</span>{/if}
   <div class="modes" role="tablist" aria-label="Mode" use:tablist>
     <button role="tab" aria-label="Program" aria-selected={app.view === 'program'} class:cur={app.view === 'program'} onclick={() => (app.view = 'program')}><Icon name="program" /><span class="lbl">Program</span></button>
     <button role="tab" aria-label="Live" aria-selected={app.view === 'live'} class:cur={app.view === 'live'} onclick={() => (app.view = 'live')}><Icon name="live" /><span class="lbl">Live</span></button>
@@ -139,7 +139,7 @@
   {#if !app.locked}
   <label class="gm" title="Grand master: scales every light">
     <span class="lab">Master</span>
-    <input type="range" min="0" max="1" step="0.01" bind:value={app.grandMaster} use:asPercent={app.grandMaster} aria-label="Grand master" />
+    <input type="range" min="0" max="1" step="0.01" bind:value={app.grandMaster} onpointerdown={() => app.keepMoment()} use:asPercent={app.grandMaster} aria-label="Grand master" />
     <b>{Math.round(app.grandMaster * 100)}%</b>
   </label>
   <!-- a group's master pulled down (the console's group faders): said here, wherever you are, so
