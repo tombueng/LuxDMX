@@ -488,9 +488,17 @@
       return `About ${bpm} BPM, ${first}. Not sure (${why}), so no parts: check the tempo (BPM or Tap) and add parts with P.`;
     }
     const n = a.sections.length;
-    return `${bpm} BPM, ${first}, ${n ? `${n} part${n === 1 ? '' : 's'} found: check them on the ruler` : 'no parts found: P adds one at the playhead'}.`;
+    return `${bpm} BPM, ${first}, ${n ? `${n} part${n === 1 ? '' : 's'} found: check them on the ruler` : 'no parts found: P adds one at the playhead'}.${bpm >= 130 ? ' Feels half as fast? ½ beside BPM.' : ''}`;
   }
 
+  // ½ and ×2 beside BPM: the beat stays where it was (the first downbeat too), only every other one
+  // counts, or one more in between
+  function tempoTimes(k: number) {
+    const t = app.timeline.ensure(), v = Math.round((t.bpm ?? app.show.settings.bpm) * k * 10) / 10;
+    if (!(v >= 40 && v <= 240)) { ui.toast(`${v} BPM is out of reach (40 to 240)`); return; }
+    app.checkpoint(); t.bpm = v; app.markDirty(0);
+    ui.toast(`${v} BPM now`, 2500);
+  }
   // ---- the song's parts by hand: P (or Add a part) starts one at the bar line nearest the playhead,
   // named after the one before it ("Chorus 2"); on the ruler a double-click renames one, a right-click
   // removes it
@@ -682,6 +690,8 @@
       <!-- (a found tempo has its tenth: shown whole, as the top bar shows it while the song plays) -->
       <label class="bpm">BPM <input type="number" min="40" max="240" step="0.1" value={Math.round((tl?.bpm ?? app.show.settings.bpm) * 10) / 10} aria-label="Timeline BPM"
         onchange={(e) => { const v = (e.target as HTMLInputElement).valueAsNumber; if (v >= 40 && v <= 240) { app.timeline.ensure().bpm = v; app.markDirty(0); } }} /></label>
+      <!-- (a found tempo can be twice or half the felt one: a slow song with fast hi-hats; one tap puts it right) -->
+      <span class="octave"><button class="ghost" onclick={() => tempoTimes(0.5)} aria-label="Half the tempo" title="Half the tempo: the song feels half as fast as this">½</button><button class="ghost" onclick={() => tempoTimes(2)} aria-label="Twice the tempo" title="Twice the tempo">×2</button></span>
       <span class="vol"><button class="ghost snd" class:off={!P.soundHere} aria-pressed={P.soundHere} onclick={() => P.setSoundHere(!P.soundHere)} aria-label="Sound here"
         title={P.soundHere ? "The song plays out of this device. Click for no sound here (a band playing live): the song's clock runs on" : 'No sound here: the song runs silently (a video of the 3D stage still gets it). Click for sound here'}><Icon name="music" size={14} /></button><input
         type="range" min="0" max="1" step="0.05" value={P.volume} use:asPercent={P.volume} oninput={(e) => P.setVolume(+(e.target as HTMLInputElement).value)} aria-label="Volume" title="How loud the song is (this browser)" /></span>
@@ -808,6 +818,7 @@
   .play { min-width: 6.5rem; }
   .clock { font-variant-numeric: tabular-nums; font-weight: 700; font-size: 1.05rem; }
   .bpm input { width: 5.4em; }
+  .octave { display: inline-flex; } .octave button { padding: .15rem .4rem; min-width: 0; }
   .vol { display: inline-flex; align-items: center; gap: .3rem; } .vol input { width: 6rem; }
   .name { max-width: 14rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .grow { flex: 1; }

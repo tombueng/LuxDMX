@@ -197,3 +197,19 @@ test('several files at once: songs of the set in the order of their names, then 
   expect((await set()).up).toBe('01 Opener.wav');
   await expect(page.locator('.tlv .setlist .pick')).toHaveCount(3);
 });
+
+// A slow song with fast hi-hats is easily found twice as fast: ½ beside BPM halves it in one tap,
+// ×2 doubles it, each its own undo step, the first downbeat stays.
+test('½ and ×2 beside BPM put a tempo found twice or half as fast right in one tap', async ({ page }) => {
+  await bar(page);
+  await page.locator('.tlv .song input[type=file]').setInputFiles({ name: 'Band.wav', mimeType: 'audio/wav', buffer: band() });
+  await expect.poll(() => page.evaluate(() => (window as any).__luxdmx.show.timeline?.sections?.length ?? 0), { timeout: 30_000 }).toBeGreaterThan(2);
+  const was = await tl(page);
+  await page.getByRole('button', { name: 'Half the tempo' }).click();
+  await expect(page.getByLabel('Timeline BPM')).toHaveValue(String(Math.round(was.bpm * 5) / 10));
+  expect((await tl(page)).offset).toBe(was.offset);
+  await page.getByRole('button', { name: 'Twice the tempo' }).click();
+  expect(Math.abs((await tl(page)).bpm - was.bpm)).toBeLessThan(0.11);
+  await page.keyboard.press('Control+z');
+  expect(Math.abs((await tl(page)).bpm - was.bpm / 2)).toBeLessThan(0.11);
+});

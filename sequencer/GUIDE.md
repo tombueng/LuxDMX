@@ -814,7 +814,9 @@ Three more demos come with their own room on the 3D stage:
   and parts never stay on a new file. When it isn't sure (no steady beat, a band playing without a
   click, maybe twice as fast) it says so and leaves the parts to you; Undo takes off what was found.
   On the demo songs it gets the tempo of 37 of 39 (200 BPM punk comes out at half, and says it's
-  unsure), the first downbeat of most and about two thirds of the parts to within a bar. **P** (or
+  unsure), the first downbeat of most and about two thirds of the parts to within a bar. A slow
+  song with fast hi-hats can come out twice as fast: **½** beside BPM halves it in one tap (**×2**
+  doubles it), the first downbeat stays. **P** (or
   **Part** in the transport, or a right-click on the ruler) starts a part at the bar line nearest
   the playhead, named after the one before it ("Chorus 2"); double-click a part on the ruler to
   rename it, right-click it to move it to the playhead or remove it. **Loop this part** (in that
