@@ -312,7 +312,8 @@ Three more demos come with their own room on the 3D stage:
   the page as before). A page that closes stops the thread first and sends its safe look last
   (fog and machines off), so nothing from the thread can come after it. In a browser without
   workers the page sends itself, the frame going out before anything is drawn. With the thread the
-  page being slow can't make the output late, so the 3D stage keeps the quality you chose, and while
+  page being slow can't make the output late (unless the whole computer is overloaded: the thread
+  and the box's little window need some of it too), so the 3D stage keeps the quality you chose, and while
   the page is busy only the panels and the plan give way (updated every second or third frame, the
   plan without its blur and moving bits);
   the 3D stage reads every frame's values itself, so moving heads move as smoothly as it draws.
@@ -423,7 +424,10 @@ Three more demos come with their own room on the 3D stage:
   Once the box is back the bar turns green for 15 seconds, so a link that keeps dropping doesn't
   push the page up and down each time. Connected but **slow** (venue Wi-Fi: the lights get a look
   every second or so, a chase looks frozen) is said too, in orange, with how much gets through: a
-  cable, or the box nearer the router, helps. The DMX output's universe dots are green only while a
+  cable, or the box nearer the router, helps. When it's this computer that can't keep up (a 3D stage
+  on a laptop without much of a graphics card takes everything, the box's little window with it), it
+  says **This computer is too busy** instead, with **Show the stage in 2D** and **Draw it simpler**.
+  The DMX output's universe dots are green only while a
   connected box plays that universe (orange: there's a look, but nothing goes out). After a restart, the
   same bar asks for the one tap that connects the box again while the show is locked or picked
   up. A tablet switched off and on again (within 3 hours, and only if no other tab is playing the

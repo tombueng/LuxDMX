@@ -12,7 +12,9 @@
   const threaded = $derived(app.thread.running);
   const out = $derived(threaded ? app.thread.stats : { rate: load.rate, worst: load.worst, late: load.late });
   // the output's state in a word: on time, a few late frames, or struggling
-  const ok = $derived(out.late === 0 ? 'ok' : out.late <= 3 ? 'some' : 'late');
+  // (not in the first seconds: the page warming up made "⚠ late" the first thing on an empty stage)
+  const born = performance.now();
+  const ok = $derived(out.late === 0 || performance.now() - born < 8000 ? 'ok' : out.late <= 3 ? 'some' : 'late');
   const sending = $derived(app.bridges.length > 0);
 </script>
 

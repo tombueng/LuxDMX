@@ -597,6 +597,30 @@ test('a slow or stalled box is said; a box back stays in the same place, green; 
   await expect(page.locator('.dmx .u', { hasText: 'U0' })).toHaveAttribute('title', /sending/);
 });
 
+// Slow because this computer is busy (a 3D stage on a laptop without much of a graphics card), not
+// the Wi-Fi: the bar says so and offers 2D and a simpler drawing, instead of blaming the network.
+test('a slow box while this page is the busy one: says the computer is busy, offers 2D and a simpler drawing', async ({ page }) => {
+  test.setTimeout(90_000);
+  await openConnected(page);
+  await patch(page, 'gen-dimmer', 4, 0, 'D');
+  await page.evaluate(() => { const a = (window as any).__luxdmx; a.addEffect('chase', { fixtures: a.show.fixtures.map((f: any) => f.id) }); (window as any).__ui.stage3d = true; });
+  const ws = (b: object) => fetch(`http://${FAKE}/ws/test`, { method: 'POST', body: JSON.stringify(b) });
+  await ws({ ackDelay: 1000 });
+  // the page itself busy: 150 ms of work every 160 ms
+  await page.evaluate(() => { (window as any).__busy = setInterval(() => { const t = performance.now(); while (performance.now() - t < 150) { /* busy */ } }, 160); });
+  const bar = page.locator('.lost.slow');
+  await expect(bar).toContainText('This computer is too busy', { timeout: 15000 });
+  await expect(bar).not.toContainText('Wi-Fi');
+  // (pressed without waiting for the page to sit still: it's the busy one here)
+  await bar.getByRole('button', { name: 'Draw it simpler' }).dispatchEvent('click');
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('luxdmx.seq.quality')!).data)).toBe(0);
+  await bar.getByRole('button', { name: 'Show the stage in 2D' }).dispatchEvent('click');
+  expect(await page.evaluate(() => (window as any).__ui.stage3d)).toBe(false);
+  await page.evaluate(() => clearInterval((window as any).__busy));
+  await ws({ ackDelay: 0 });
+  await expect(bar).toHaveCount(0, { timeout: 12000 });
+});
+
 // Two boxes, one off the network: the bar says which universes get nothing (not "the lights": the
 // other box's are fine), and which box, by its address too when both have the same name.
 test('two boxes, one gone: the bar names its universes and the box by its address', async ({ page }) => {
