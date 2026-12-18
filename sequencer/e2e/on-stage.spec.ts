@@ -1,7 +1,7 @@
 // What mustn't go wrong while the lights are playing: another show asks first, a finger that slides
 // keeps the Blinder, the keyboard works on after Auto GO, Release stays released, and Ctrl+Z never
 // takes the box away.
-import { test, expect, fresh, openConnected, patch, channels, selectAll, full, swatch, record, startTemplate, boxReady, cues, jumpTo } from './helpers';
+import { test, expect, fresh, openConnected, patch, channels, selectAll, full, swatch, record, startTemplate, boxReady, cues, jumpTo, newList } from './helpers';
 
 const strip = '.live .strip';
 
@@ -244,4 +244,36 @@ test('on stage with a look and no box at all: the red bar says so and opens the 
   await expect(bar).toBeVisible();
   await bar.getByRole('button', { name: 'Connect your box' }).click();
   await expect(page.locator('.top input').last()).toBeVisible();
+});
+
+// Show night at the school: the mood list made for the room is first, the play beside it runs as a
+// play. Space plays the play, not the moods over its cue 2; the handover sheet names what GO plays
+// and every other list that's on.
+test('a list run as a play is what GO and Space play; the handover names every list that plays', async ({ page }) => {
+  await openConnected(page);
+  await patch(page, 'gen-rgb', 1, 0, 'P');
+  for (const c of ['Red', 'Blue']) { await selectAll(page); await full(page); await swatch(page, c); await record(page); }
+  await page.evaluate(() => { const l = (window as any).__luxdmx.show.cueLists[0]; l.name = 'Looks'; for (const c of l.cues) c.fade = 0; });
+  await newList(page);
+  for (const c of ['Green', 'White', 'Yellow']) { await selectAll(page); await full(page); await swatch(page, c); await record(page); }
+  await page.locator('.deck').getByRole('button', { name: 'List settings' }).click();
+  await page.getByLabel('Run as a play').check();
+  await expect(page.getByText(/GO and Space play "List 2" now/)).toBeVisible();
+  await page.evaluate(() => { const a = (window as any).__luxdmx, l = a.show.cueLists[1]; l.name = 'Play'; for (const c of l.cues) c.fade = 0; });
+  await jumpTo(page, 1);
+  await expect.poll(() => channels(0, 3)).toEqual([255, 255, 255]);
+  // and a mood from the first list still on underneath: the handover says so
+  await page.evaluate(() => { const a = (window as any).__luxdmx; a.engine.jumpTo(a.show.cueLists[0].id, 0); });
+  await page.getByRole('tab', { name: 'Live' }).click();
+  await expect(page.locator('.live').getByRole('button', { name: /^GO/ }).first()).toContainText('Play');
+  await page.locator('.live .lockbtn').click();
+  await page.getByRole('menuitem', { name: /Hand over/ }).click();
+  const d = page.getByRole('dialog', { name: 'Hand over to somebody else' });
+  await expect(d).toContainText('Space and GO play Play');
+  await expect(d.getByLabel('What plays')).toContainText(/On now\s*2\. /);
+  await expect(d).toContainText('Also playing: Looks: 1.');
+  await d.getByRole('button', { name: 'Done' }).click();
+  await page.locator('body').click({ position: { x: 5, y: 300 } });
+  await page.keyboard.press('Space');
+  await expect.poll(() => page.evaluate(() => { const a = (window as any).__luxdmx; return a.engine.status(a.show.cueLists[1].id).at; })).toBe(2);
 });

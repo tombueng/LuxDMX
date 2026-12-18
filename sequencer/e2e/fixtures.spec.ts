@@ -43,7 +43,11 @@ async function patchSelected(page: Page, count: number, universe = 0, mode?: str
   await expect(dlg).toBeHidden();
 }
 
-test.beforeEach(async ({ page }) => { await resetFake(); await offlineLibraries(page); });
+test.beforeEach(async ({ page }) => {
+  await resetFake(); await offlineLibraries(page);
+  // (these read the raw values on the wire: full brightness; the gentle start has its own test)
+  await page.addInitScript(() => localStorage.setItem('luxdmx.seq.gentletry', JSON.stringify({ v: 1, data: false })));
+});
 
 test('a pro spot from the Open Fixture Library: CMY red, shutter open, 16-bit dimmer', async ({ page }) => {
   await openConnected(page);

@@ -73,7 +73,9 @@ later. It remembers your answers: for one PAR more, open it again and make the s
    under **Start from…** (dimmer, RGB, RGBW, 7 and 8 channel PARs, moving heads, a wash, a gobo
    spot): take the one with the same number of channels, then **Check them on the fixture…**. It goes
    through them one by one with the light on (dimmer up, shutter open, white, a colour on its own)
-   and says what should happen: **That's right**, or pick what it is instead; **The rest is right,
+   and says what should happen (gently at first: what makes light at 40 % and a strobe slow, so an
+   unknown light doesn't blind anybody; tick **Full brightness** for the slider's value as it is, it's
+   kept for next time): **That's right**, or pick what it is instead; **The rest is right,
    done** stops early. A gobo wheel, a colour wheel and a shutter open into their values: move the
    slider, press **A new one starts at…** each time something else comes, and say what it is (a
    gobo by its picture, a colour, open, closed or strobe), or fill in so many slots of so many
@@ -349,7 +351,8 @@ Three more demos come with their own room on the 3D stage:
   taken over), *low* gives way to everything; **Release time** (how long Release fades it out);
   **Tempo** (picking the list in Live sets the show to it); **Run as a play**; its **Colour** on
   the tabs and the timeline. The loop button next to GO is At the end's "start over", one tap.
-- **A play** (the Theatre template, or "Run as a play" in a list's settings): a GO from any button,
+- **A play** (the Theatre template, or "Run as a play" in a list's settings, which also makes it the
+  list GO and Space play on Live; with no list picked for GO a play comes before a list of looks): a GO from any button,
   key, pad or phone is protected against a nervous double press (a second one within 0.3 s on the
   same list is ignored), "back to cue 9" shows cue 9 exactly as it plays from the top, and a
   GO during a fade never leaves a light stuck halfway. Record while a list is playing puts the new
@@ -490,7 +493,8 @@ Three more demos come with their own room on the 3D stage:
   held, the tempo and the list levels stay as they are, and while a song plays it's off: the song's
   clock has the lights.
 - **Somebody else takes over**: **Hand over to somebody else…** (the padlock's menu on Live, or
-  Ctrl+K) says what plays, what comes next, the songs of the set and the keys that work on that
+  Ctrl+K) says which list Space and GO play, what plays, what comes next, every other list that's
+  on too (GO doesn't step through those), the songs of the set and the keys that work on that
   page. From there you lock the page, print it as a sheet with all the looks, or save the show
   (with its songs, when it has any) for their laptop.
 - **Lock it for the service** (the padlock on a live page: a tap asks with a PIN or without): only playing is left, no Program, no

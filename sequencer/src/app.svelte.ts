@@ -658,7 +658,9 @@ class App {
       const ls = show.cueLists;
       // (not a fog timer or the machine shots: GO, Space and Auto GO never step through those)
       const steps = (l: CueList) => !isFogTimer(l) && !isMachineList(l, this.isMachineFx);
-      return ls.find((l) => l.id === go && steps(l)) ?? ls.find(steps);
+      // (none chosen: a list that runs as a play before the looks made for the room; the volunteer
+      // pressed Space on show night and got the mood list over cue 5 of the play)
+      return ls.find((l) => l.id === go && steps(l)) ?? ls.find((l) => isPlay(l) && steps(l)) ?? ls.find(steps);
     });
     this.liveListOf = { show, rev, go, list };
     return list;
@@ -3321,7 +3323,10 @@ class App {
     const keyOf = (cue: string) => this.livePage?.widgets.find((w) => w.type === 'cue' && w.cue === cue)?.key;
     const name = (i: number) => (l && l.cues[i] ? `${cueNumber(l, i)}. ${l.cues[i].name}` : '');
     const next = !l ? -1 : this.autoGo > 0 ? autoNext(l, at) : at + 1 < l.cues.length ? at + 1 : l.end === 'loop' ? 0 : -1;
-    return { now: s?.running && s.at >= 0 ? name(s.at) : '', next: name(next), list: l?.name, keys: keysFor(this.livePage), songs: songsOf(this.show).map((t, i) => ({ name: songName(t, i), secs: t.duration, up: i === songIndex(this.show) })), looks: looksOf(this.show, l?.id, keyOf), pin: !!this.show.settings.lockPin, autoGo: this.autoGo,
+    // (every other list that plays, so nobody is told "nothing" while the play is on cue 5)
+    const also = this.show.cueLists.filter((x) => x.id !== l?.id && !isFogTimer(x) && !isMachineList(x, this.isMachineFx)).flatMap((x) => {
+      const st = this.engine.status(x.id); return st?.running && st.at >= 0 && x.cues[st.at] ? [`${x.name}: ${cueNumber(x, st.at)}. ${x.cues[st.at].name}`] : []; });
+    return { now: s?.running && s.at >= 0 ? name(s.at) : '', next: name(next), list: l?.name, also, keys: keysFor(this.livePage), songs: songsOf(this.show).map((t, i) => ({ name: songName(t, i), secs: t.duration, up: i === songIndex(this.show) })), looks: looksOf(this.show, l?.id, keyOf), pin: !!this.show.settings.lockPin, autoGo: this.autoGo,
       boxes: this.bridges.map((b) => ({ name: b.name ? `${b.name} (${b.host})` : b.host, ok: b.state === 'ready' })) };
   }
   printHandover() {
