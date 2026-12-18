@@ -166,7 +166,7 @@
     {:else}<NumField value={app.show.settings.bpm} min={20} max={300} required label="BPM" width="4.2em" onset={(v) => { if (v !== undefined) { app.show.settings.bpm = Math.round(v); app.markDirty(); } }} />{/if}<span class="lab">BPM</span>
     <!-- (while the song or the microphone sets the tempo, Tap did nothing you could see and quietly
          changed the show's own tempo for later) -->
-    <button onclick={() => app.tap()} disabled={app.bpm !== app.show.settings.bpm} title={app.bpm !== app.show.settings.bpm ? 'The song playing (or the music) sets the tempo now' : 'Tap along to the music to set the tempo'}>Tap</button>
+    <button onpointerdown={(e) => app.tap(e.timeStamp / 1000)} onclick={(e) => { if (!e.detail) app.tap(); }} disabled={app.bpm !== app.show.settings.bpm} title={app.bpm !== app.show.settings.bpm ? 'The song playing (or the music) sets the tempo now' : 'Tap along to the music to set the tempo'}>Tap</button>
   </span>
   <div class="toolbar">
     <button class="ghost" onclick={() => app.undo()} disabled={!app.canUndo} title="Undo (Ctrl+Z)" aria-label="Undo"><Icon name="undo" /></button>

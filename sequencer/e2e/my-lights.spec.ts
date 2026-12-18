@@ -86,3 +86,22 @@ test('it fits across on a phone and a laptop, "+" stays put, odd numbers are sai
   await page.getByRole('dialog', { name: 'Your show is ready' }).getByRole('button', { name: 'Check them one by one' }).click();
   await expect(page.getByRole('dialog', { name: 'Check the patch' }).locator('h3')).toHaveText('PAR 1');
 });
+
+// A number typed into one row, then + on the row under it at once: the click counts (it was lost,
+// the row grew on leaving the box and the + moved away), and one strobe gets its own button on Live.
+test('typed, then + on the next row: both count; one strobe gets its own flash button on Live', async ({ page }) => {
+  test.setTimeout(120_000);
+  await openConnected(page);
+  await page.locator('.stage-wrap').getByRole('button', { name: 'Tell it what I have' }).click();
+  const d = page.getByRole('dialog', { name: 'These are my lights' });
+  await d.getByLabel('How many Moving heads').fill('2');
+  await d.getByRole('button', { name: 'One more: Strobes' }).click();
+  await expect(d.getByLabel('How many Moving heads')).toHaveValue('2');
+  await expect(d.getByLabel('How many Strobes')).toHaveValue('1');
+  await d.getByRole('button', { name: 'Make my show' }).click();
+  const done = page.getByRole('dialog', { name: 'Your show is ready' });
+  await done.getByRole('button', { name: 'Try the looks' }).click();
+  await expect(page.locator('.live')).toBeVisible();
+  const w = await page.evaluate(() => { const a = (window as any).__luxdmx, p = a.livePage; return p.widgets.filter((x: any) => x.type === 'group').map((x: any) => [a.show.groups.find((g: any) => g.id === x.group)?.name, x.strobe ?? 0]); });
+  expect(w).toContainEqual(['Strobe', 0.8]);
+});

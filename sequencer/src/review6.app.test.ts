@@ -27,3 +27,16 @@ describe('a light nobody knows', () => {
     expect(gentle([255, 255, 255, 178, 255, 255], chs, 5, true)).toEqual([255, 255, 255, 178, 255, 255]);
   });
 });
+
+describe('Tap', () => {
+  it('one tap handled late or early leaves the tempo where it is; a pause starts afresh', async () => {
+    const { app } = await freshApp();
+    let t = 100; const at = [0, 0.474, 3.475, 3.949, 4.807, 5.277, 5.748, 6.219];   // (one 3 s late, one 860 ms)
+    for (const x of at) app.tap(t + x);
+    expect(app.show.settings.bpm).toBeGreaterThanOrEqual(126); expect(app.show.settings.bpm).toBeLessThanOrEqual(129);
+    t = 200; for (let i = 0; i < 8; i++) app.tap(t + i * 0.46875 + (i === 4 ? 0.39 : 0));
+    expect(app.show.settings.bpm).toBe(128);
+    t = 300; for (let i = 0; i < 4; i++) app.tap(t + i * 0.6);
+    expect(app.show.settings.bpm).toBe(100);
+  });
+});

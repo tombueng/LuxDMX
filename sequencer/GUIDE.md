@@ -473,7 +473,9 @@ Three more demos come with their own room on the 3D stage:
   The small *all* beside it opens the looks it goes through: tick them, or take *The calm ones* for
   dinner and *The big ones* for the party. GO by hand still plays every look.
   **Release** switches it off too, and the message offers the way back to the look that was on.
-  On a phone **Tap** is right beside it, with the tempo on it: tap along with the song.
+  On a phone **Tap** is right beside it, with the tempo on it: tap along with the song. Tap goes by
+  the middle gap of your last taps, so one tap the page was slow to take (or one you missed) doesn't
+  throw the tempo; a pause of two seconds starts a new count.
 - **Highlight** (the sun in the programmer): the selected lights go full white so you can see which
   one is which in the room (with cells picked: just those cells, the rest of their light dark). Not
   recorded.

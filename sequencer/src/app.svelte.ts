@@ -3230,11 +3230,16 @@ class App {
   setMaster(id: string, v: number) { this.engine.setMaster(id, v); }
 
   tapTimes: number[] = [];
-  tap() {
-    const now = performance.now() / 1000;
-    this.tapTimes = [...this.tapTimes.filter((t) => now - t < 3), now].slice(-6);
+  // `at`: when the finger came down (the event's own time, in s): a page busy drawing the 3D stage
+  // handled one tap 3 s late, and the average of the gaps made 128 into 40. The middle gap of the
+  // last few counts, gaps far off it are left out; a pause of 2 s starts a new run.
+  tap(at = performance.now() / 1000) {
+    const now = at, last = this.tapTimes[this.tapTimes.length - 1];
+    if (last !== undefined && (now - last > 2 || now < last)) this.tapTimes = [];
+    this.tapTimes = [...this.tapTimes, now].slice(-8);
     if (this.tapTimes.length >= 2) {
-      const d = (this.tapTimes[this.tapTimes.length - 1] - this.tapTimes[0]) / (this.tapTimes.length - 1);
+      const gaps = this.tapTimes.slice(1).map((t, i) => t - this.tapTimes[i]), mid = [...gaps].sort((a, b) => a - b)[Math.floor((gaps.length - 1) / 2)];
+      const good = gaps.filter((g) => g > mid / 1.5 && g < mid * 1.5), d = good.reduce((a, b) => a + b, 0) / good.length;
       this.show.settings.bpm = Math.round(Math.max(20, Math.min(300, 60 / d)));
       this.markDirty(3000);                  // (a run of taps is one undo step, not one each)
       // (and where the beat falls: on the tap, as with the microphone; it set only the speed, the
