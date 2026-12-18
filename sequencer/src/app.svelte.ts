@@ -46,7 +46,7 @@ import { listShows, readShow, writeShow, deleteShow as dbDelete, listMyTypes, sa
 import { ui } from './ui/ui.svelte';
 import { copyClip, readClip } from './store/clipboard';
 import { bundle, isZip, storedOf, unbundle } from './store/bundle';
-import { CURRENT_SHOW, HELD, LAST_PLAYED, OUTPUT_LOCKED_LIVE, OUTPUT_TAB, PLAYING_TAB, SCHEDULE_LOOKED, UNDO_TAB, WAS_ARMED } from './store/kept';
+import { CURRENT_SHOW, HELD, LIVING_ROOM, LAST_PLAYED, OUTPUT_LOCKED_LIVE, OUTPUT_TAB, PLAYING_TAB, SCHEDULE_LOOKED, UNDO_TAB, WAS_ARMED } from './store/kept';
 import { getModel, getSong, putModel, putSong } from './store/audio';
 import { moveCueRefs, prune, prunedText } from './model/prune';
 import { stageSvg } from './ui/thumb';
@@ -55,7 +55,7 @@ import { cellLookAt, resolveValues } from './engine/resolve';
 import { numberFixtures } from './model/numbers';
 import { runCommand } from './app/command';
 import { untrack } from 'svelte';
-import { Engine, LIGHT } from './engine/engine';
+import { Engine, GENTLE_LEVEL, LIGHT } from './engine/engine';
 import { load } from './perf/load.svelte';
 import { atmosAndMachines, machinesSafe, zeroedFrames } from './output/safe';
 import { OutputThread } from './output/host.svelte';
@@ -292,6 +292,9 @@ class App {
   private listener = new MusicListener(() => this.engine.alignBeat(), (s) => { this.music = { ...s, on: this.listener.running }; });
   editPage = $state(false);
   grandMaster = $state(1);
+  // Living room: every light at half at most, strobes slow (kept in this browser; a badge says so)
+  livingRoom = $state(LIVING_ROOM.get());
+  setLivingRoom(on: boolean) { this.livingRoom = on; LIVING_ROOM.set(on); this.engine.gentle = on ? GENTLE_LEVEL : 0; this.thread.inputsNow(this.engine); }
   groupMasters = $state<Record<string, number>>({});   // the console's group faders (a master per group, 1: full)
   // Fade out (a live button): the grand master ramps to 0, and back to where it was on the next
   // press. Moving the master by hand meanwhile ends the fade. `last`: what the fade itself set.
@@ -1151,6 +1154,7 @@ class App {
     this.engine.programmer = un ? un.aside : this.progSnap;
     this.stepFade();
     this.engine.grandMaster = this.grandMaster;
+    this.engine.gentle = this.livingRoom ? GENTLE_LEVEL : 0;
     this.engine.groupMasters = this.groupMasters;
     this.listener.poll();
     // Loudness for the sound effects: quick up, slower down (like a meter). Not listening: they sit

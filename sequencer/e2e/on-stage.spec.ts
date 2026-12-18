@@ -277,3 +277,21 @@ test('a list run as a play is what GO and Space play; the handover names every l
   await page.keyboard.press('Space');
   await expect.poll(() => page.evaluate(() => { const a = (window as any).__luxdmx; return a.engine.status(a.show.cueLists[1].id).at; })).toBe(2);
 });
+
+// Trying lights out at home: Living room (Ctrl+K) puts every light at half at most, a badge at the
+// top says so, and a click on it lifts it.
+test('living room: lights at half at most with a badge that lifts it', async ({ page }) => {
+  await openConnected(page);
+  await patch(page, 'gen-dimmer', 1, 0, 'D');
+  await selectAll(page); await full(page);
+  await expect.poll(() => channels(0, 1)).toEqual([255]);
+  await page.locator('body').press('Control+k');
+  await page.getByRole('dialog', { name: 'Find anything' }).getByRole('combobox').fill('living room');
+  await page.keyboard.press('Enter');
+  const badge = page.getByRole('button', { name: /Living room: half/ });
+  await expect(badge).toBeVisible();
+  await expect.poll(() => channels(0, 1)).toEqual([128]);
+  await badge.click();
+  await expect(badge).toHaveCount(0);
+  await expect.poll(() => channels(0, 1)).toEqual([255]);
+});

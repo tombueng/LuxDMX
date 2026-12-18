@@ -40,3 +40,22 @@ describe('Tap', () => {
     expect(app.show.settings.bpm).toBe(100);
   });
 });
+
+describe('living room', () => {
+  it('every light at half at most and a strobe slow, until it is lifted; kept in this browser', async () => {
+    const { app } = await freshApp();
+    app.addFixtures('gen-drgbws', '', 1, 0, 'P');
+    const id = app.show.fixtures[0].id;
+    const out = () => { app.frame(); return [...app.engine.tick().frames.get(0)!.slice(0, 6)]; };
+    app.selected = [id]; app.set({ intensity: 1, strobe: 1 });
+    const full = out();
+    expect(full[0]).toBe(255);
+    app.setLivingRoom(true);
+    const half = out();
+    expect(half[0]).toBeLessThanOrEqual(128);
+    expect(half[5]).toBeLessThan(full[5]);
+    expect(localStorage.getItem('luxdmx.seq.livingroom')).toContain('true');
+    app.setLivingRoom(false);
+    expect(out()[0]).toBe(255);
+  });
+});

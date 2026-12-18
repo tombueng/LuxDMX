@@ -446,6 +446,10 @@ Three more demos come with their own room on the 3D stage:
   window stays lit; closing the page sends the fog machines to 0 first, so a fog burst can't get
   stuck on. A power cut can't do that: keep fog off unattended shows, or set that output to
   blackout on signal loss in the box's settings.
+- **Living room** (the ⋯ menu at the top, or Ctrl+K "living room"): for trying lights out at home,
+  every light goes to half at most and strobes only flicker slowly, whatever a look or effect asks.
+  An orange badge next to the master says so while it's on; a click on it lifts it. This browser
+  remembers it.
 - **Fade out** (on the generated live page, next to the masters): the end of a song, everything to
   black over 5 seconds; press again and it comes back, and so does the next look you play. Moving
   the grand master by hand takes over.

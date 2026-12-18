@@ -107,6 +107,7 @@ function gatedChannels(m: FixtureMode | undefined): { i: number; max: number; of
   return g;
 }
 
+export const GENTLE_LEVEL = 0.5, GENTLE_STROBE = 0.25;
 export class Engine {
   readonly players = new Map<string, ListPlayer>();
   programmer: Record<string, Values> = {};
@@ -116,6 +117,8 @@ export class Engine {
   // lists' levels as the timeline has them right now (a list's id: 0..1), times their masters
   levelOver: Record<string, number> = {};
   grandMaster = 1;
+  // Living room (trying lights out at home): every light at most this (0: off) and strobes slow
+  gentle = 0;
   // keep each list's tracked look from one GO to the next: only where the show is a new copy after
   // every edit (the output thread), so an edit can never leave an old look in it
   cacheTracks = false;
@@ -752,7 +755,7 @@ export class Engine {
     }
     // Masters last, on everything that makes light: intensity, pixel cells, and raw channel
     // values on dimmer and emitter channels (set in "All channels").
-    const gm0 = this.blackout ? 0 : this.grandMaster;
+    const gm0 = this.blackout ? 0 : this.gentle > 0 ? Math.min(this.grandMaster, this.gentle) : this.grandMaster;
     // (a group of cells, "Rim": its master scales just those cells of its lights)
     let byGroup: Map<string, number> | undefined, byCell: Map<string, Map<number, number>> | undefined;
     for (const [gid, v] of Object.entries(this.groupMasters)) {
@@ -762,6 +765,8 @@ export class Engine {
       if (g.cells?.length) for (const id of g.fixtures) { const m = ((byCell ??= new Map()).get(id) ?? new Map<number, number>()); for (const k of g.cells) m.set(k, (m.get(k) ?? 1) * k0); byCell.set(id, m); }
       else for (const id of g.fixtures) (byGroup ??= new Map()).set(id, (byGroup.get(id) ?? 1) * k0);
     }
+    // (living room: a strobe at most a slow flicker, whatever the look asks)
+    if (this.gentle > 0) for (const f of show.fixtures) { const s = stage[f.id]; if (s?.strobe) s.strobe = Math.min(s.strobe, GENTLE_STROBE); }
     for (const f of show.fixtures) {
       const s = stage[f.id], gm = gm0 * (byGroup?.get(f.id) ?? 1);
       const cm = byCell?.get(f.id);

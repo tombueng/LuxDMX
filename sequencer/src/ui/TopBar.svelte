@@ -76,6 +76,7 @@
       // (on a tablet or a phone the console's tab doesn't fit the bar: here, near the top)
       ...(tablet && !app.locked ? [{ label: 'Console (like a lighting desk)', icon: 'sliders', run: () => (app.view = 'console') }] : []),
       { heading: 'The rig' },
+      { label: app.livingRoom ? 'Living room off: full brightness' : 'Living room: half brightness, slow strobes', icon: 'sun', run: () => app.setLivingRoom(!app.livingRoom) },
       { label: 'DMX output (every channel, live)', icon: 'grid', run: () => (ui.modal = 'monitor') },
       { label: 'Check the patch (one light at a time)', icon: 'sun', disabled: !app.show.fixtures.length, run: () => (ui.modal = 'patchCheck') },
       { label: app.remote.on ? `Phone as a remote (${app.remote.phones} connected)` : 'Phone as a remote…', icon: 'phone', run: () => (ui.modal = 'remote') },
@@ -142,6 +143,7 @@
     <input type="range" min="0" max="1" step="0.01" bind:value={app.grandMaster} onpointerdown={() => app.keepMoment()} use:asPercent={app.grandMaster} aria-label="Grand master" />
     <b>{Math.round(app.grandMaster * 100)}%</b>
   </label>
+  {#if app.livingRoom}<button class="chip living" onclick={() => app.setLivingRoom(false)} title="Living room: every light at half at most, strobes slow. Click to lift it">Living room: half, slow strobe ×</button>{/if}
   <!-- a group's master pulled down (the console's group faders): said here, wherever you are, so
        lights that stay dim aren't a mystery -->
   {#if groupsDown.length}
@@ -314,4 +316,5 @@
     .top.witharm .modes .lbl { display: none; }
     .show { max-width: 28vw; padding-inline: .3rem; min-width: 2.2rem; }
   }
+  .chip.living { border: 1px solid var(--orange); color: var(--orange); background: none; border-radius: 999px; padding: .1rem .55rem; font-size: .8rem; white-space: nowrap; }
 </style>

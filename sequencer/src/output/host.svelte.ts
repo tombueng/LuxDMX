@@ -116,7 +116,7 @@ export class OutputThread {
   // the moment it's pressed).
   inputsNow(engine: Engine) {
     const v: Partial<Inputs> = {};
-    for (const k of ['grandMaster', 'blackout', 'armed'] as const) if (engine[k] !== this.prev[k]) { (v as Record<string, unknown>)[k] = engine[k]; this.prev[k] = engine[k]; }
+    for (const k of ['grandMaster', 'gentle', 'blackout', 'armed'] as const) if (engine[k] !== this.prev[k]) { (v as Record<string, unknown>)[k] = engine[k]; this.prev[k] = engine[k]; }
     if (Object.keys(v).length) this.post({ t: 'inputs', v });
   }
 
@@ -125,7 +125,7 @@ export class OutputThread {
     if (!this.w) return;
     const t = performance.now();
     const v: Partial<Inputs> = {};
-    for (const k of ['grandMaster', 'blackout', 'bpm', 'sound', 'armed'] as const) if (engine[k] !== this.prev[k]) { (v as Record<string, unknown>)[k] = engine[k]; this.prev[k] = engine[k]; }
+    for (const k of ['grandMaster', 'gentle', 'blackout', 'bpm', 'sound', 'armed'] as const) if (engine[k] !== this.prev[k]) { (v as Record<string, unknown>)[k] = engine[k]; this.prev[k] = engine[k]; }
     for (const k of ['programmer', 'live', 'fxOver', 'levelOver', 'overlay', 'groupMasters', 'heldSeed'] as const) {
       // (these are only ever replaced whole: the same object, nothing to compare. The live layer and
       // the curves' knobs and levels are made anew every frame: compared as text)
