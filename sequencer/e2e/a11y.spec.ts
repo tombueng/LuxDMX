@@ -347,3 +347,22 @@ test('the newest screens: the welcome\'s tiles with their music pickers, folded 
   await expect(page.locator('.s3').getByRole('group', { name: 'Room' })).toBeVisible();
   await audit(page, 'venue panel');
 });
+
+// Focus that fell to the page in Live (a button went away) and then Tab: it goes on in Live, it
+// doesn't stick on the page (the hidden Program pane behind it took the Tab before)
+test('keyboard: Tab from the page itself goes on in Live, Timeline and Console', async ({ page }) => {
+  await openConnected(page);
+  await patch(page, 'gen-rgb', 2, 0, 'P');
+  for (const [v, sel] of [['live', '.live'], ['timeline', '.pane:not([hidden])'], ['console', '.pane:not([hidden])']] as const) {
+    await page.evaluate((v) => { (window as any).__luxdmx.view = v; }, v);
+    await page.locator('main.view .pane:not([hidden]) button:visible').first().focus();
+    await page.evaluate(() => (document.activeElement as HTMLElement)?.blur());
+    expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
+    const where: boolean[] = [];
+    for (let i = 0; i < 4; i++) {
+      await page.keyboard.press('Tab');
+      where.push(await page.evaluate((sel) => { const a = document.activeElement; return !!a && a !== document.body && !a.closest('[inert]') && (!!a.closest(sel) || !!a.closest('.top')); }, sel));
+    }
+    expect(where, v).toEqual([true, true, true, true]);
+  }
+});

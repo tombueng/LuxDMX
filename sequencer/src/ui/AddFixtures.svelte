@@ -79,7 +79,7 @@
   let libType = $state.raw<FixtureType | null>(null);     // the library one picked (in the show once added)
   let chosen = $state.raw<Entry | null>(null);
   let loading = $state.raw<Entry | null>(null);
-  let pickNo = 0;
+  let pickNo = 0, countWhenIn = false;
   async function choose(e: Entry) {
     const no = ++pickNo;
     libErr = ''; err = ''; loading = e; chosen = e;
@@ -89,6 +89,7 @@
       fetched = { ...fetched, [ek(e)]: t };
       libType = t;
       pick(t.id, t);
+      if (countWhenIn) { countWhenIn = false; toCount(); }
     } catch (x) { if (no === pickNo) libErr = (x as Error).message + ' (needs an internet connection the first time)'; }
     if (no === pickNo) loading = null;
   }
@@ -128,7 +129,8 @@
   // the built-in ones a search finds ("generic moving head", "gobo", "strobe"): by their name, what
   // they are and their channels, at the start of a word ("robe" isn't a strobe)
   const builtIn = $derived.by(() => {
-    const words = query.toLowerCase().replace(/\bgeneric\b/g, '').split(/\s+/).filter((w) => w.length > 1);
+    // (split like the text it's matched with: "6-in-1" is 6, in, 1, and a digit alone counts)
+    const words = query.toLowerCase().replace(/\bgeneric\b/g, '').replace(/[^a-z0-9]+/g, ' ').split(/\s+/).filter((w) => w.length > 1 || /\d/.test(w));
     if (!words.length) return [];
     return [...allTypes, ...mine].filter((t) => {
       const m = modeOf(t, ''), k = kindOf(m);
@@ -219,12 +221,16 @@
     if (e.key === 'ArrowDown') { e.preventDefault(); document.querySelector<HTMLElement>('[role=dialog] .tcard')?.focus(); return; }
     if (e.key !== 'Enter') return;
     e.preventDefault();
+    // (the first tile you see: the built-in ones come first, a library hit only when none fits; it
+    // took the library's, a hazer from a maker instead of the Hazer shown first)
     const b = builtIn[0], r = results[0];
     if (b && b.id === typeId) return toCount();
-    if (r && chosen && (chosen === r || chosen === r.alt || chosen.key === r.key) && libType && !loading) return toCount();
-    if (b && !r) return pick(b.id);
+    if (r && chosen && (chosen === r || chosen === r.alt || chosen.key === r.key)) {
+      if (!loading && libType) return toCount();
+      countWhenIn = true; return;                                      // (still coming down: How many once it's in)
+    }
+    if (b) return pick(b.id);
     if (r) return void choose(r);
-    if (b) pick(b.id);
   }
   // In the looks: new lights can do what one that's there does (a template's looks with your own
   // lights). Offered when there are looks; a light of the same type first, then of the same kind.
@@ -249,7 +255,11 @@
   const like = $derived(likePick ?? (likes[0] && likes[0].s >= 2 && likes[0].f.universe === universe ? likes[0].f.id : ''));
   // (a group of them, for one tap later: not when they join the groups of the light they're like)
   let grouped = $state(true);
-  function add() {
+  // On channels another light has: the button says so ("Add anyway") and only a click on it adds;
+  // Enter in a field points at the note instead (a doubled dimmer is fine, an accident isn't)
+  let nudge = $state(0);
+  function add(anyway = false) {
+    if (overlaps.length && !anyway) { nudge++; return; }
     err = '';
     const my = app.myTypes.find((t) => t.id === typeId);
     let id = typeId;
@@ -395,7 +405,7 @@
       {/if}
       <label>How many <input type="number" min="1" max="96" bind:value={count} aria-label="How many" /></label>
       <label>Name <input bind:value={name} aria-label="Name" /></label>
-      <label title="The universe number set on your LuxDMX output (most setups only use 0)">Universe <input type="number" min="0" max="32767" bind:value={universe} aria-label="Universe" /></label>
+      <label title="The universe number of your LuxDMX output, counted from 0 as Art-Net does. sACN counts from 1: this is sACN universe {(universe || 0) + 1}">Universe <input type="number" min="0" max="32767" bind:value={universe} aria-label="Universe" /> <span class="faint sacn">sACN {(universe || 0) + 1}</span></label>
       {#if width > 512}
         <p class="faint">Too big for one universe, so each runs on over the next ones ({wideSpans} universes, whole pixels on each), from the first free ones at or after universe {universe}. Set your box's pixel port to the same universe.</p>
       {:else}
@@ -410,9 +420,9 @@
       {/if}
       {/if}
       {#if overlaps.length}
-        <p class="err" role="status">These would share channels with {overlaps.length > 4 ? `${overlaps.slice(0, 4).join(', ')} and ${overlaps.length - 4} more` : overlaps.join(', ')}.
+        {#key nudge}<p class="err" class:nudge={nudge > 0} role="status">These would share channels with {overlaps.length > 4 ? `${overlaps.slice(0, 4).join(', ')} and ${overlaps.length - 4} more` : overlaps.join(', ')}.
           {#if nextFree > 0}<button class="ghost link" onclick={() => (address = nextFree)}>Use {nextFree}, the next free one</button>{/if}
-          Or remove those lights first (they may be a template's).</p>
+          Or remove those lights first (they may be a template's).</p>{/key}
       {/if}
       {#if hasLooks}
         <label title="New lights are dark in the looks you have until you set them. Here they can do what one of your lights does in every look.">In the looks
@@ -430,7 +440,7 @@
       {#if err}<p class="err">{err}</p>{/if}
       <!-- (a long name ends in … inside the button, the whole of it on hover) -->
       {#if hidden}<button class="primary big" disabled title="Pick one of the lights found"><Icon name="plus" /><span class="what">Pick one of them first</span></button>
-      {:else}<button class="primary big" onclick={add} title="Add {count} × {name}" disabled={!type}><Icon name="plus" /><span class="what">Add {count} × {name}</span></button>{/if}
+      {:else}<button class="primary big" class:anyway={overlaps.length > 0} onclick={() => add(true)} title={overlaps.length ? `Add ${count} × ${name} on channels other lights have` : `Add ${count} × ${name}`} disabled={!type}><Icon name="plus" /><span class="what">{overlaps.length ? `Add anyway, sharing channels` : `Add ${count} × ${name}`}</span></button>{/if}
     </div>
   </div>
 </Modal>
@@ -492,4 +502,7 @@
   .link { padding: 0; color: var(--accent); text-decoration: underline; font-size: inherit; min-height: 0; min-width: 0; }
   .small { font-size: .78rem; margin: -.25rem 0 0; }
   .err { color: var(--pink); }
+  .anyway { background: var(--pink); border-color: var(--pink); }
+  .nudge { animation: nudge .35s ease-out 2; }
+  @keyframes nudge { 50% { transform: translateX(4px); } }
 </style>

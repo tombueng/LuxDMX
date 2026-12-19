@@ -46,7 +46,7 @@ import { listShows, readShow, writeShow, deleteShow as dbDelete, listMyTypes, sa
 import { ui } from './ui/ui.svelte';
 import { copyClip, readClip } from './store/clipboard';
 import { bundle, isZip, storedOf, unbundle } from './store/bundle';
-import { CURRENT_SHOW, HELD, LIVING_ROOM, LAST_PLAYED, OUTPUT_LOCKED_LIVE, OUTPUT_TAB, PLAYING_TAB, SCHEDULE_LOOKED, UNDO_TAB, WAS_ARMED } from './store/kept';
+import { CURRENT_SHOW, HELD, LEFT_IN_LIVE, LIVING_ROOM, LAST_PLAYED, OUTPUT_LOCKED_LIVE, OUTPUT_TAB, PLAYING_TAB, SCHEDULE_LOOKED, UNDO_TAB, WAS_ARMED } from './store/kept';
 import { getModel, getSong, putModel, putSong } from './store/audio';
 import { moveCueRefs, prune, prunedText } from './model/prune';
 import { stageSvg } from './ui/thumb';
@@ -693,6 +693,7 @@ class App {
           this.replaceShow(s);
           this.setLocal(stored);
           this.loadUndo();
+          this.openWhereLeft();
           this.resumePlayback();
           return;
         }
@@ -708,7 +709,19 @@ class App {
     await this.persist(this.lastSnap);
     if (this.show.pages.some((p) => p.locked)) this.view = 'live';
     this.loadUndo();
+    this.openWhereLeft();
     this.resumePlayback();
+  }
+  // A show last left on Live opens on Live (a reload that picks up the show goes by what it was on)
+  private openWhereLeft() {
+    if (this.view === 'program' && this.show.fixtures.length && LEFT_IN_LIVE.get().includes(this.showId)) this.view = 'live';
+  }
+  // (kept as the view changes: the last 30 shows)
+  noteView() {
+    if (!this.started) return;                                         // (the show isn't read yet)
+    const l = LEFT_IN_LIVE.get(), has = l.includes(this.showId);
+    if (this.view === 'live' && !has) LEFT_IN_LIVE.set([...l, this.showId].slice(-30));
+    else if (this.view !== 'live' && this.view !== 'console' && has) LEFT_IN_LIVE.set(l.filter((x) => x !== this.showId));
   }
 
   // ---- a reload in the middle of a show picks up where it was
@@ -2918,7 +2931,10 @@ class App {
     return this.locked && ((w.type === 'fader' && (w.target === 'grand' || w.target === 'list' || w.target === 'bpm' || w.target === 'effect' || w.target === 'group'))
       || (w.type === 'special' && (w.do === 'fadeOut' || w.do === 'releaseAll' || w.do === 'tap' || w.do === 'blackout')));
   }
+  // counts up at each look or list button pressed by hand (Live's bar about Blind calls on it)
+  handPress = $state(0);
   fireWidget(w: Widget, down: boolean) {
+    if (down && (w.type === 'cue' || (w.type === 'list' && w.action !== 'release' && w.action !== 'select'))) this.handPress++;
     if (this.lockedOut(w)) {
       if (down) ui.toast(w.type === 'special' && w.do === 'blackout' ? 'Locked for the show: hold Blackout at the top' : 'Locked for the show: this one is out of reach until you unlock', 2500);
       return;
@@ -2960,6 +2976,7 @@ class App {
         this.keepMoment();
         this.played(w.list);
         this.engine.jumpTo(w.list, i);
+        this.songTakesOver(w.list);
         return;
       }
       case 'effect':
@@ -3136,6 +3153,19 @@ class App {
     if (this.fadedOut && !(this.gmFade && this.gmFade.to !== 0)) this.fadeOut(2);
   }
   back(id = this.currentList) { this.keepMoment(); this.played(id); this.followSel = true; this.engine.back(id); }
+  // A look pressed by hand while a song plays on the same list: the song's next look there takes it
+  // back by its clock (the show stays the same at every moment). Said, with the way to keep it: the
+  // press was gone two seconds later and nothing said why. (Once in a while, not at every tap.)
+  private songSaidAt = -Infinity;
+  private songTakesOver(list: string) {
+    const T = this.timeline;
+    if (!T.playing || performance.now() - this.songSaidAt < 15000) return;
+    const next = (this.show.timeline?.items ?? []).filter((x) => x.lane === `list:${list}` && x.at > T.position).sort((a, b) => a.at - b.at)[0];
+    if (!next) return;
+    this.songSaidAt = performance.now();
+    const s = Math.max(1, Math.round(next.at - T.position));
+    ui.toast(`The song plays on: its next look on this list comes in ${s} s and takes over. Pause the song to keep this one.`, 6000, { label: 'Pause the song', run: () => T.pause() });
+  }
   jump(id: string, i: number) { this.keepMoment(); this.played(id); this.followSel = true; this.engine.jumpTo(id, i); }
   // ---- how it was before the last press (app/moments.ts)
   private moments = new Moments();

@@ -67,6 +67,8 @@ function levelOf(v: string[]): Level | string {
   if (v.length === 1 && v[0] === 'out') return { abs: 0 };
   if (v.length === 1 && /^\d+$/.test(v[0])) { const n = v[0].length === 1 ? +v[0] * 10 : +v[0]; return n > 100 ? { abs: 1, asked: n } : { abs: n / 100 }; }   // (one digit: tens)
   if (v.length === 2 && (v[0] === '+' || v[0] === '-') && /^\d+$/.test(v[1])) return { rel: (v[0] === '+' ? 1 : -1) * Math.min(100, +v[1]) / 100 };
+  // (three or more decimals is a typo, a patch typed here maybe: 1.201 dimmed the light to 1 %)
+  if (v.length === 3 && isNum(v[0]) && v[1] === '.' && /^\d{3,}$/.test(v[2])) return `"${v.join('')}" isn't a level (two decimals at most: 50.5). Addresses are set in the light's patch`;
   if (v.length === 3 && isNum(v[0]) && v[1] === '.' && isNum(v[2])) return { abs: Math.min(100, +`${v[0]}.${v[2]}`) / 100 };
   return bad;
 }

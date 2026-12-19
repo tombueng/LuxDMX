@@ -235,6 +235,11 @@ Three more demos come with their own room on the 3D stage:
   always reaches the stage. A new tab starts blind (one opened from this one or duplicated too); a reload keeps what it was, and so does a
   tablet switched off and on in the middle of a show (it carries on where it was), or a show locked
   for the service. Going on stage asks once, going blind is one click.
+- **Live says when the lights get nothing.** Blind, or no box connected: an orange bar at the top
+  of Live says which, with the one button that fixes it (**Connect and go on stage**, **Go on
+  stage**, **Connect the box**). A look pressed meanwhile makes it call again, and the first time a
+  message says it only shows on this screen. A show you last left on Live opens on Live next time
+  (this browser), so whoever comes once a month finds the buttons, not the patch.
 - **The machines wait for a person.** Confetti, flames, sparks and CO2 send nothing until someone
   **holds Arm** for a moment, and only while on stage (a red ARMED shows while they can fire, Safe
   while they can't; one click makes them safe again; going blind, another show, a reload or a fresh
@@ -509,7 +514,9 @@ Three more demos come with their own room on the 3D stage:
   master goes back. Press it again to go back further (the last twelve). It never
   changes the show (that's Ctrl+Z), and flames, confetti and sparks never fire from it. Fog you
   held, the tempo and the list levels stay as they are, and while a song plays it's off: the song's
-  clock has the lights.
+  clock has the lights. A look pressed by hand while a song plays goes up, and a message says
+  when the song's next look on that list takes it back (in so many seconds), with **Pause the song**
+  to keep it: the song looks the same at every moment however often you play it.
 - **Somebody else takes over**: **Hand over to somebody else…** (the padlock's menu on Live, or
   Ctrl+K) says which list Space and GO play, what plays, what comes next, every other list that's
   on too (GO doesn't step through those), the songs of the set and the keys that work on that
@@ -562,7 +569,9 @@ Three more demos come with their own room on the 3D stage:
     ff (full), t and > (thru). More than full (`@ 150`) is full and says so. On the keypad **Full**
     ends the command, as on a desk (1 Thru 3 Full, no Enter). Desk words work too: `store` (record), `fade` (time), `go to cue 5`,
     `fixture 5` or `chan 5` (just 5); `all` while stepping is the stepped selection again. A preset goes by its name, for the lights said or the ones selected: `1 thru 4 red`,
-    `group 2 @ 50 warm white`, `blue`. What didn't work stays to be read, and the next thing typed replaces it. Typing anywhere on the console goes to the command line, ↑ brings back the last
+    `group 2 @ 50 warm white`, `blue`; or by its number, as palettes on a desk (it's small in the corner of each preset's
+    tile): `1 thru 4 @ preset 3`, `group 2 pal 3`, `preset 3`. A level with three decimals (`1 at 1.201`) is said as a typo, not
+    taken as 1 %. What didn't work stays to be read, and the next thing typed replaces it. Typing anywhere on the console goes to the command line, ↑ brings back the last
     one; the keypad keeps a phone's own keyboard down (⌫ rubs out the last digit or word, Esc empties
     the line).
   - **Next / Prev** step through the selection one light at a time; with Highlight on each one
@@ -1352,8 +1361,14 @@ Three more demos come with their own room on the 3D stage:
   (**Make them a group** in Add fixtures), so one tap selects them.
 - **Big rigs**: past a dozen lights the fixture list gets a filter (name, type, group, or an
   address: "25" finds whatever sits on channel 25). Add fixtures works from the keyboard: it opens
-  in its search box, Enter takes the first one found, Enter again goes on to How many; Down goes
-  into the tiles, the arrows move between them.
+  in its search box, Enter takes the first tile you see (the built-in ones come first; "6-in-1" finds
+  the 6-in-1 PAR), Enter again goes on to How many, also while a library light is still coming down; Down goes
+  into the tiles, the arrows move between them. Lights that would share channels with others get the
+  red note and a pink **Add anyway, sharing channels** button: Enter in a field doesn't add them, only
+  that button does (a doubled dimmer on purpose is fine). Tab never gets stuck: focus that fell to
+  the page goes on in the view you're in.
+- **Universe numbers**: counted from 0 as Art-Net does (Add fixtures, a light's patch). sACN counts
+  from 1, so next to the field it says the sACN number too: universe 0 here is sACN universe 1.
 
 ## The ideas, in one minute
 

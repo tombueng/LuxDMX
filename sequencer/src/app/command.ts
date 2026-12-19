@@ -11,6 +11,7 @@ type App = typeof theApp;
 type Said = { ok: boolean; said: string };
 
 export function runCommand(app: App, text: string): Said {
+  const n = byPresetNumber(app, text); if (n) return n;
   const c = parseCommand(text);
   // ("1 thru 4 red", "group 2 @ 50 warm white", "red" for what's selected: a preset by its name)
   if (c.error) return byPreset(app, text) ?? { ok: false, said: c.error };
@@ -20,6 +21,21 @@ export function runCommand(app: App, text: string): Said {
   if (c.level) { const r = commandLevel(app, c, said, tail); if (r) return r; }
   if (gaps.length && gaps.length <= 3) said.push(`(no ${gaps.join(', ')})`);
   return { ok: true, said: [...said, ...tail].join(' ') };
+}
+
+// A preset by its number, as palettes on a desk: "1 thru 4 @ preset 3", "group 2 preset 3", "preset 3"
+// for what's selected (the number is on its tile: where it is in the show's presets)
+function byPresetNumber(app: App, text: string): Said | undefined {
+  const m = /^(.*?)\s*(?:@|\bat\b)?\s*\b(?:preset|pre|palette|pal)\s*(\d+)\s*$/i.exec(text.trim());
+  if (!m) return;
+  const p = app.show.presets[+m[2] - 1];
+  if (!p) return { ok: false, said: `there's no preset ${m[2]} (${app.show.presets.length ? `1 to ${app.show.presets.length}, the number is on each tile` : 'no presets yet'})` };
+  const rest = m[1].trim();
+  if (rest) { const c = parseCommand(rest); if (c.error) return { ok: false, said: c.error }; if (c.action || c.level) return; const r = runCommand(app, rest); if (!r.ok) return r; }
+  if (!app.selected.length) return { ok: false, said: `preset ${m[2]} (${p.name}) for which lights? 1 thru 4 @ preset ${m[2]}` };
+  app.applyPreset(p.id);
+  const k = app.selected.length;
+  return { ok: true, said: `${k} light${k > 1 ? 's' : ''}: ${p.name} (preset ${m[2]})` };
 }
 
 // The longest preset name the text ends in, put on the lights said before it (or the selection)

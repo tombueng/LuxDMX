@@ -13,6 +13,7 @@
   import WidgetTile from './WidgetTile.svelte';
   import WidgetEditor from './WidgetEditor.svelte';
   import StageView from './StageView.svelte';
+  import ReadyBar from './ReadyBar.svelte';
   import GoStrip from './GoStrip.svelte';
   import LiveChips from './LiveChips.svelte';
   import { fogTimer as makeFogTimer } from './actions';
@@ -460,6 +461,7 @@
 <svelte:window bind:innerWidth={winW} onkeydown={(e) => { keydown(e); editKeys(e); }} onkeyup={keyup} onblur={() => { for (const w of held.values()) app.fireWidget(w, false); held.clear(); }} />
 
 <div class="live">
+  <ReadyBar />
   <div class="bar row" class:unlocking={unlockAt > 0} style="--hold:{HOLD_MS}ms">
     <div class="pages" role="tablist" aria-label="Pages" use:tablist>
       {#each tabs as p (p.id)}

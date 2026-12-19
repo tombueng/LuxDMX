@@ -474,3 +474,21 @@ test('desk habits: clear twice, all while stepping, GO at the end, undo says wha
   await command(page, 'release all');
   await expect(said(page)).toHaveText('Released everything');
 });
+
+// A console owner's first minute: palettes by number ("@ preset N", the number is on each preset
+// tile), and a level typed with three decimals is said, not taken as 1 %
+test('the command line: a preset by its number from its tile; 1.201 is a typo, not 1 %', async ({ page }) => {
+  await rig(page);
+  const n = await page.evaluate(() => { const a = (window as any).__luxdmx; return a.show.presets.findIndex((p: any) => p.kind === 'color' && /red/i.test(p.name)) + 1; });
+  expect(n).toBeGreaterThan(0);
+  await command(page, `1 thru 2 @ preset ${n}`);
+  await expect(said(page)).toContainText(`(preset ${n})`);
+  await expect.poll(async () => { const c = await channels(0, 8); return [c[1], c[5]]; }).toEqual([255, 255]);
+  await command(page, '3 at 1.201');
+  await expect(said(page)).toContainText("isn't a level");
+  // the number is on the preset's tile
+  await page.getByRole('tab', { name: 'Program' }).click();
+  await page.locator('.side .tabs').getByRole('tab', { name: 'Presets' }).click();
+  const red = await page.evaluate((n) => (window as any).__luxdmx.show.presets[n - 1].name, n);
+  await expect(page.locator(`.tile[data-preset="${red}"] .pnum`).first()).toHaveText(String(n));
+});
