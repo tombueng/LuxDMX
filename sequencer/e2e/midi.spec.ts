@@ -226,3 +226,24 @@ test('the pad is the pad: the stage piano\'s same note, a ghost note and a foot 
   await send(page, [0xc0, 3]);
   await expect(page.locator('.live [data-widget="cue-l1c2"]')).toHaveClass(/\bon\b/);
 });
+
+// A pad learned on the main page still plays it while another page is on screen (a desk's fixed
+// buttons): a pedal for a look doesn't go dead on a Ballads page
+test('a pad learned on one page plays while another page is on screen', async ({ page }) => {
+  await openConnected(page);
+  await page.locator('.top .show').click();
+  await startTemplate(page, 'Cinema');
+  await page.locator('.top .modes').getByRole('tab', { name: 'Live' }).click();
+  await page.locator('.live').getByRole('button', { name: 'Edit', exact: true }).click();
+  const ed = page.getByRole('complementary', { name: 'Control settings' });
+  await page.locator('.live [data-widget="cue-l1c1"]').click();
+  await ed.getByRole('button', { name: 'Learn' }).click();
+  await send(page, [0x90, 36, 100]);
+  await expect(ed).toContainText('Note 36');
+  await page.locator('.live').getByRole('button', { name: 'Done', exact: true }).click();
+  await page.evaluate(() => { const a = (window as any).__luxdmx; a.show.pages.push({ id: 'pg-ballads', name: 'Ballads', widgets: [] }); });
+  await page.locator('.live .pages').getByRole('tab', { name: 'Ballads' }).click();
+  await send(page, [0x90, 36, 100]); await send(page, [0x80, 36, 0]);
+  await expect.poll(() => channels(0, 4), { timeout: 5000 }).toEqual([255, 255, 255, 255]);
+  await expect(page.locator('.toast', { hasText: "isn't on a button" })).toHaveCount(0);
+});

@@ -255,7 +255,7 @@ export const TEMPLATES: Template[] = [
       const aim = (tilt: number, more: Values = {}): Values => ({ pan: 0.5, tilt, ...more });
       const beam = (more: Values = {}): Values => aim(0.62, { zoom: 0, ...more });
       // the lists: the songs and the fog timer as they were, then haze and the machines' shots
-      const songs = b.list('Songs', { play: false });                  // looks to pick (a note is a reminder, not a play)
+      const songs = b.list('Looks', { play: false });                  // looks to pick (not "Songs": that's the set list's word) (a note is a reminder, not a play)
       const fl = b.list('Fog timer', { end: 'loop', color: '#8a94a3' });
       b.haze(hazer);
       const m = b.machines();

@@ -37,6 +37,7 @@ export function mendShow(s: any, notes: string[], d: Show): Show {
   for (const g of s.groups) {
     g.fixtures = strings(g.fixtures);
     // (its console number: whole, from 1, its own; else it counts by its place)
+    if (g.max !== undefined && !(typeof g.max === 'number' && g.max >= 0 && g.max < 1)) { if (!(g.max === 1)) note(`Group ${String(g.name)}: its limit "${String(g.max)}" isn't a level, left out`); delete g.max; }
     if (g.num !== undefined) {
       if (!(Number.isInteger(g.num) && g.num >= 1 && g.num <= MAX_NUM) || groupNums.has(g.num)) { note(`Group ${String(g.name)}: its number "${String(g.num)}" ${groupNums.has(g.num) ? 'is another group\'s' : "isn't one"}, it counts by its place`); delete g.num; }
       else groupNums.add(g.num);
@@ -162,6 +163,7 @@ function mendSettings(st: Obj, note: Note) {
     if (good.length) st.marks = good; else delete st.marks;
   }
   if (st.recordChanges !== undefined && typeof st.recordChanges !== 'boolean') delete st.recordChanges;
+  if (st.strobeMax !== undefined && !(typeof st.strobeMax === 'number' && st.strobeMax >= 0 && st.strobeMax < 1)) delete st.strobeMax;
   // the console's faders on MIDI controls: what they move and which control, each readable
   if (st.consoleMidi !== undefined) {
     const ok = (b: any) => b && typeof b.to === 'string' && /^(grand|(list|group|light):.+)$/s.test(b.to) && b.midi && (b.midi.kind === 'cc' || b.midi.kind === 'note')

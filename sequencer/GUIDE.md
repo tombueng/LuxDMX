@@ -24,7 +24,9 @@ replaced by the next visit's rather than piling up (one you changed stays in you
 
 **The quick way: These are my lights** (the empty stage's **Tell it what I have**, the welcome, or
 Ctrl+K). Say how many LED PARs, moving heads, LED bars, strobes and fog machines you have, how many
-channels each has (or **Find my model** in the libraries), where they are, and how big the stage is.
+channels each has (or **Find my model** in the libraries; **Not sure** if you can't tell: once the show
+is made, **Find out the channels** has the first one show its channels one by one at its address,
+and what you find goes to all of that kind), where they are, and how big the stage is.
 **Make my show** puts them in their places, gives them addresses one after another (or from the
 **From address** you type; lights that would share a channel or not fit are said), and makes a group and two
 effects per kind and ten looks. Strobes stay out of the looks, they get a button of their own on
@@ -148,6 +150,8 @@ later. It remembers your answers: for one PAR more, open it again and make the s
    computer and channel doesn't play the page. A very soft note (velocity under 10: crosstalk, a key
    brushed) is no press. Foot switches that send a program change learn too (a press each time). A
    pad that isn't on a button yet is said once, never for a device nothing was learned from.
+   A pad learned on one page still plays it while another page is on screen, unless that page
+   has its own job for the same pad (a pedal for Next song doesn't go dead on a second page).
 
 Press `?` for every keyboard shortcut and `Ctrl+K` to find anything. No lights connected yet?
 With **the last show** chosen, the app opens with a **welcome** in front of everything (the plan
@@ -464,6 +468,11 @@ Three more demos come with their own room on the 3D stage:
   every light goes to half at most and strobes only flicker slowly, whatever a look or effect asks.
   An orange badge next to the master says so while it's on; a click on it lifts it. This browser
   remembers it.
+- **Limits that hold** (kept in the show, one Undo each): a group's menu has **Never brighter
+  than…**: its lights stay at or under that percentage whatever a look, a flash or a blinder asks
+  (blinders at 60 % in a small pub; the group's row says "max 60 %"). **Strobe limit…** (Ctrl+K
+  "strobe") caps how fast any light strobes, as a share of its fastest, for a photosensitive
+  audience (0 is no strobe at all). Empty or 100 takes a limit away.
 - **Fade out** (on the generated live page, next to the masters): the end of a song, everything to
   black over 5 seconds; press again and it comes back, and so does the next look you play. Moving
   the grand master by hand takes over.
@@ -501,6 +510,7 @@ Three more demos come with their own room on the 3D stage:
   The small *all* beside it opens the looks it goes through: tick them, or take *The calm ones* for
   dinner and *The big ones* for the party. GO by hand still plays every look.
   **Release** switches it off too, and the message offers the way back to the look that was on.
+  The tempo can also be typed in: Ctrl+K "tempo" (or "tap"); on Live the key for Tap is **N**.
   On a phone **Tap** is right beside it, with the tempo on it: tap along with the song. Tap goes by
   the middle gap of your last taps, so one tap the page was slow to take (or one you missed) doesn't
   throw the tempo; a pause of two seconds starts a new count.
@@ -951,7 +961,9 @@ Three more demos come with their own room on the 3D stage:
   song that's up, each other one is a new song with its tempo and parts found, and **Light them all**
   puts looks on every one of them. **Count-in**: none (the drummer counts) or a bar of
   clicks from this device. **Between songs**: a look a song that ends by itself goes to (else its
-  last look stays). On Live the generated page starts with the band's buttons: **Play** (and
+  last look stays). On Live the generated page starts with the band's buttons (with two or more
+  songs, or one that has a file or cues: a band without backing tracks has a set of names too, Next
+  song steps through it and Play on a song with nothing to play says so): **Play** (and
   Pause; it says the song and where it is), **Next song** (it names the one after) and **Next
   part**, with the keys `,` `.` and `-`, and MIDI Learn like any button (a foot pedal); Edit, Add,
   "Songs" puts them on a page of your own. The chip at the top (**2/5** and the song's name) opens the

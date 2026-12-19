@@ -76,7 +76,7 @@ test('Live GO plays the main list, not the list last opened in Program', async (
   await startTemplate(page, 'Band');
   await page.locator('.deck .tab', { hasText: 'Fog timer' }).click();
   await page.locator('.top .modes').getByRole('tab', { name: 'Live' }).click();
-  await expect(page.locator('.strip .go')).toContainText('Songs');
+  await expect(page.locator('.strip .go')).toContainText('Looks');
 });
 
 test('Ctrl+S says it saved; templates are on the empty stage; help stays on screen', async ({ page }) => {

@@ -7,7 +7,7 @@
 import fs from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import type { Page } from '@playwright/test';
-import { openConnected, resetFake, channels, history, test, expect, keptValue } from './helpers';
+import { openConnected, resetFake, channels, history, test, expect, keptValue, startTemplate } from './helpers';
 
 const send = (page: Page, bytes: number[]) => page.evaluate((b) => (window as any).__midiIn.onmidimessage({ data: new Uint8Array(b) }), bytes);
 // (fn runs in the page with the app; it can't use anything from here)
@@ -205,4 +205,35 @@ test('a song plays: a tap on another one in the set list asks first; Ctrl+Z neve
   await set.locator('.pick').nth(1).click();
   await ask.getByRole('button', { name: 'Stop it' }).click();
   await expect.poll(a).toEqual({ up: 1, playing: false });
+});
+
+// A live band without backing tracks: a set of songs that are only names. Live still gets Play and
+// Next song (and their keys); Next picks the next song, Play on an empty one says why nothing plays
+test('a set of songs with no files and no cues: Play and Next song on Live, and their keys say what they do', async ({ page }) => {
+  await openConnected(page);
+  await page.locator('.top .show').click();
+  await startTemplate(page, 'Band');
+  await page.locator('.top .modes').getByRole('tab', { name: 'Timeline' }).click();
+  const set = page.getByRole('region', { name: 'Set list' });
+  const n0 = await set.locator('.pick').count();
+  for (let i = n0; i < 3; i++) await set.getByRole('button', { name: 'Add a song' }).click();
+  await set.locator('.pick').first().click();
+  await page.locator('.top .modes').getByRole('tab', { name: 'Live' }).click();
+  const play = page.locator('.live [data-widget="song-play"]'), next = page.locator('.live [data-widget="song-next"]');
+  await expect(play).toBeVisible();
+  await expect(next).toBeVisible();
+  await page.keyboard.press(',');
+  await expect(page.locator('.toast')).toContainText('has no file and no cues to play');
+  expect(await app(page, (a) => a.timeline.playing)).toBe(false);
+  await page.keyboard.press('.');
+  await expect(page.locator('.toast')).toContainText('Up next:');
+  expect(await app(page, (a) => a.show.setlist.before.length)).toBe(1);
+});
+
+test('the ? sheet lists the set list keys', async ({ page }) => {
+  await openConnected(page);
+  await page.keyboard.press('?');
+  const sheet = page.getByRole('dialog', { name: /Keyboard/ });
+  await expect(sheet).toContainText('Set list (Live)');
+  await expect(sheet).toContainText('Next song: up and ready');
 });

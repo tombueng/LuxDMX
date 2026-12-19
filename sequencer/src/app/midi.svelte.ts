@@ -26,7 +26,7 @@ export class MidiIn {
     if (cm.length && !this.app.locked) for (const b of cm) this.toConsole(b.to, m);
     if (cm.length) return;
     if (m.kind === 'note' && m.value > 0 && m.value < SOFTEST) return;
-    const page0 = this.app.pages.find((p) => p.id === this.app.page) ?? this.app.pages[0];
+    const page0 = this.pageFor(m);
     // a program change (a foot switch): a press and its let-go at once
     if (m.kind === 'pc') { for (const w of page0?.widgets ?? []) if (sameBinding(w.midi, m) && w.type !== 'fader') { this.app.fireWidget(w, true); this.app.fireWidget(w, false); } this.hint(m, page0); return; }
     const down = m.value > 0.5 || (m.kind === 'note' && m.value > 0);
@@ -34,7 +34,7 @@ export class MidiIn {
       for (const w of this.pressed.get(key) ?? []) this.app.fireWidget(w, false);
       this.pressed.delete(key);
     }
-    const page = this.app.pages.find((p) => p.id === this.app.page) ?? this.app.pages[0];
+    const page = page0;
     if (down) this.hint(m, page);
     for (const w of page?.widgets ?? []) {
       if (!sameBinding(w.midi, m)) continue;
@@ -48,6 +48,14 @@ export class MidiIn {
   }
   // a pad nothing listens to: said once (a keyboard solo on the same input nagged every 8 s), and not
   // for a device nothing was learned from (the stage piano isn't a controller)
+  // The page a control plays: the one on screen (or the first), and when nothing there has it, the
+  // first other page that does, as a desk's fixed buttons (a pedal learned for Next song on the main
+  // page went dead on a Ballads page)
+  private pageFor(m: MidiMsg) {
+    const here = this.app.pages.find((p) => p.id === this.app.page) ?? this.app.pages[0];
+    if (here?.widgets.some((w) => sameBinding(w.midi, m))) return here;
+    return this.app.pages.find((p) => p.widgets.some((w) => sameBinding(w.midi, m))) ?? here;
+  }
   private hinted = false;
   private hint(m: MidiMsg, page: { widgets: Widget[] } | undefined) {
     if (this.hinted || (page?.widgets ?? []).some((w) => sameBinding(w.midi, m))) return;

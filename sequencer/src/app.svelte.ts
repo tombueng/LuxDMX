@@ -3560,7 +3560,10 @@ class App {
     const now = performance.now();
     if (now - this.playAt < GO_GUARD_MS) return;      // (a double press is one, like GO)
     this.playAt = now;
-    if (!this.show.timeline) { ui.toast('No song yet: put one on the Timeline', 3000); return; }
+    const tl = this.show.timeline;
+    if (!tl) { ui.toast('No song yet: put one on the Timeline', 3000); return; }
+    // (a song that's only a name in the set: nothing to play, its first look is what it has)
+    if (!tl.items.length && !tl.audio && !tl.demo) { ui.toast(`${songName(tl, songIndex(this.show))} has no file and no cues to play: its look is on, Next song goes on with the set`, 3500); return; }
     this.timeline.toggle();
   }
   // Next part: on the next beat, a jump to the next part of the song (a longer solo, a chorus

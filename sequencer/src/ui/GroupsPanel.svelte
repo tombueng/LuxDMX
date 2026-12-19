@@ -1,6 +1,7 @@
 <script lang="ts">
   // Groups: named, ordered sets of fixtures. One click selects them; effects run along their order.
   import { mountThem } from './actions';
+  import { askGroupMax } from './limits';
   import Icon from './Icon.svelte';
   import Help from './Help.svelte';
   import { freezeGroupNumbers, groupNumbers, nextGroupNumber } from '../model/groupnum';
@@ -47,6 +48,7 @@
       { label: 'Set to the selected lights', icon: 'update', disabled: !app.selected.length, run: () => { g.fixtures = app.show.fixtures.map((f) => f.id).filter((x) => app.selected.includes(x)); } },
       { label: 'Place and turn the group…', icon: 'position', disabled: !g.fixtures.length, run: () => { app.selectGroup(id); if (app.selected[0]) mountThem(app.selected[0]); } },
       { label: 'Rename', icon: 'edit', run: () => (renaming = id) },
+      { label: g.max !== undefined ? `Never brighter than ${Math.round(g.max * 100)} %…` : 'Never brighter than…', icon: 'sliders', run: () => void askGroupMax(id) },
       { sep: true },
       { label: 'Delete group', icon: 'trash', danger: true, run: () => del(id) },
     ]);
@@ -92,7 +94,7 @@
             <button class="main" aria-pressed={allSel} title="Select {g.name} (Shift or Ctrl adds)"
                     onclick={(e) => app.selectGroup(g.id, ui.adding(e))}
                     onkeydown={(e) => { if (e.key === 'F2') { e.preventDefault(); renaming = g.id; } else if (e.key === 'Delete') del(g.id); else if (e.key === 'Escape' && app.selected.length) { e.preventDefault(); app.selectNone(); } }}>
-              <span class="txt"><span class="nm">{g.name}</span><span class="faint" title="Group {nums[i]}: &quot;group {nums[i]}&quot; on the console (it keeps it when you move it)">{nums[i]} · {g.fixtures.length} light{g.fixtures.length === 1 ? '' : 's'}{g.cells?.length ? `, ${g.cells.length} cell${g.cells.length === 1 ? '' : 's'} each` : ''}</span></span>
+              <span class="txt"><span class="nm">{g.name}</span><span class="faint" title="Group {nums[i]}: &quot;group {nums[i]}&quot; on the console (it keeps it when you move it)">{nums[i]}{g.max !== undefined ? ` · max ${Math.round(g.max * 100)} %` : ''} · {g.fixtures.length} light{g.fixtures.length === 1 ? '' : 's'}{g.cells?.length ? `, ${g.cells.length} cell${g.cells.length === 1 ? '' : 's'} each` : ''}</span></span>
               <span class="dots">
                 {#each g.fixtures.slice(0, 12) as id (id)}{@const lc = lookColor(stage()[id])}<span class="d" style="background:{lc.glow > 0.02 ? lc.css : 'var(--line)'}"></span>{/each}
               </span>

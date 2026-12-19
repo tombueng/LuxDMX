@@ -94,7 +94,7 @@ describe('QLC+ workspace export', () => {
     expect(xml).toContain('<Model>Generic RGB</Model>');
     expect(skipped.join()).toContain('Back wave');                       // an intensity effect: no EFX for it
     const back = (await fromQxw(xml, resolve, 'again')).show;
-    const songs = band.cueLists[0], songsBack = back.cueLists.find((l) => l.name === 'Songs')!;
+    const songs = band.cueLists[0], songsBack = back.cueLists.find((l) => l.name === 'Looks')!;
     expect(songsBack.cues).toHaveLength(songs.cues.length);
     expect(songsBack.cues[1].advance).toEqual({ mode: 'manual' });
     // the "Verse" cue sends the same bytes both ways (effects aside: compare without them)

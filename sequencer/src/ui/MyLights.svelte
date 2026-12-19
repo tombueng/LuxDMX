@@ -3,6 +3,7 @@
   // play: the lights placed and addressed, groups, looks, effects, a Live page. At the end the
   // addresses to set on the real ones, and the way on (try the looks, set up the heads).
   import Modal from './Modal.svelte';
+  import FixtureEditor from './FixtureEditor.svelte';
   import Icon from './Icon.svelte';
   import { app } from '../app.svelte';
   import { ui } from './ui.svelte';
@@ -22,7 +23,7 @@
 
   const gen = (id: string) => GENERIC.find((g) => g.id === id)!;
   interface Row { key: string; icon: string; what: string; hint: string; name: string; kinds: FixtureKind[]; types: string[]; spots: Spot[]; max: number;
-    count: number; typeId: string; own?: FixtureType; mode: string; spot: Spot; start: number | null }
+    count: number; typeId: string; own?: FixtureType; mode: string; spot: Spot; start: number | null; unsure?: boolean }
   const row = (r: Pick<Row, 'key' | 'icon' | 'what' | 'hint' | 'name' | 'kinds' | 'types' | 'spots' | 'max' | 'count'>): Row => ({ ...r, typeId: r.types[0], mode: '', spot: r.spots[0], start: null });
   let rows = $state<Row[]>([
     row({ key: 'par', icon: 'fixture', what: 'LED PARs', hint: 'Round colour lights, the usual start', name: 'PAR', kinds: ['par'], count: 4, max: 24, spots: ['front', 'back', 'both', 'floor', 'floorfront'],
@@ -93,14 +94,16 @@
   const H = $derived(Math.max(24, Math.min(70, (92 * size.d) / size.w)));
   const COLOR: Record<string, string> = { par: 'var(--orange)', head: 'var(--cyan)', bar: 'var(--violet)', strobe: '#fff', fog: 'var(--muted)' };
 
-  let made = $state<{ play?: boolean; looks: number; lights: typeof patch.lights; heads: string[]; lamps: string[] } | null>(null), working = $state(false), err = $state('');
+  let made = $state<{ play?: boolean; looks: number; lights: typeof patch.lights; heads: string[]; lamps: string[]; unsure: { what: string; ids: string[] }[] } | null>(null), working = $state(false), err = $state('');
   async function make() {
     if (working || !total || !await leaveStage()) return;
     working = true; err = '';
     try {
+      const unsureRows = rowsIn.filter((r) => r.unsure && !r.own).map((r) => ({ what: r.what, type: typeOf(r).id }));
       const lights = patch.lights, looks = await startMyRig(haves, size, name, forPlay);
       const ids = app.show.fixtures.map((f) => f.id);
-      made = { play: forPlay, looks, lights, heads: ids.filter((i) => app.caps(i).position), lamps: ids.filter((i) => app.kinds[i] !== 'fog' && app.kinds[i] !== 'sfx') };
+      const unsure = unsureRows.map((u) => ({ what: u.what, ids: app.show.fixtures.filter((f) => f.typeId === u.type).map((f) => f.id) })).filter((u) => u.ids.length);
+      made = { play: forPlay, looks, lights, heads: ids.filter((i) => app.caps(i).position), lamps: ids.filter((i) => app.kinds[i] !== 'fog' && app.kinds[i] !== 'sfx'), unsure };
       ui.stage3d = true;
     } catch (e) { err = (e as Error).message; } finally { working = false; }
   }
@@ -110,6 +113,24 @@
   async function copy() {
     const text = made!.lights.map((l) => `${l.name}\t${manyUnis ? `universe ${l.universe}\t` : ''}address ${l.address}\t${l.channels} channels`).join('\n');
     try { await navigator.clipboard.writeText(text); ui.toast('The addresses are copied'); } catch { ui.toast('Copying isn\'t allowed here: select the list and copy it'); }
+  }
+  // "not sure how many channels": the first of them shows its channels one by one (the channel
+  // wizard, at its address), and the layout found goes to all of them
+  let finder = $state<{ what: string; ids: string[]; type: FixtureType; at: { universe: number; address: number } } | null>(null);
+  function findOut(u: { what: string; ids: string[] }) {
+    const f = app.show.fixtures.find((x) => x.id === u.ids[0]), t = f && app.types.get(f.typeId);
+    if (!f || !t) return;
+    finder = { ...u, type: t, at: { universe: f.universe, address: f.address } };
+  }
+  function foundOut(id: string) {
+    const u = finder;
+    if (!u || id === u.type.id) return;
+    const t = app.types.get(id);
+    for (const f of app.show.fixtures) if (u.ids.includes(f.id)) { f.typeId = id; f.mode = t?.modes[0]?.name ?? f.mode; }
+    app.settleCells(u.ids);
+    app.markDirty(0);
+    if (made) made.unsure = made.unsure.filter((x) => x.what !== u.what);
+    ui.toast(`All ${u.ids.length} ${u.what.toLowerCase()} use the channels you found now`, 4000);
   }
   let badStart = $state<string | null>(null);   // (the row whose From address was out of range: said, not just cleared)
 </script>
@@ -125,6 +146,7 @@
         <button onclick={program}>Go on in Program</button>
       </div>
       {#if !app.bridges.length}<p class="box"><Icon name="warn" /><span>The lights get nothing yet: no LuxDMX box is connected.</span> <button onclick={() => { program(); ui.askBox++; }}><Icon name="link" />Connect your box</button></p>{/if}
+      {#each made.unsure as u (u.what)}<p class="box"><Icon name="wizard" /><span>Not sure about the channels of the {u.what.toLowerCase()}? Set the first one to address {app.show.fixtures.find((f) => f.id === u.ids[0])?.address ?? 1}, then it shows you its channels one by one.</span> <button onclick={() => findOut(u)}><Icon name="wizard" />Find out the channels</button></p>{/each}
       <h3>Set these addresses on your lights</h3>
       <p class="faint">On the light's own display, or its little switches. It also has to be in the mode named here, or the one with that many channels.</p>
       <div class="scroll"><table>
@@ -159,6 +181,7 @@
                 {:else}
                   <label>Channels <select bind:value={r.typeId} aria-label="Channels of the {r.what}">{#each r.types as id (id)}<option value={id}>{modeOf(gen(id), '')?.channels.length} · {gen(id).model.replace(/ ?\(\d+ ch[^)]*\)/, '')}</option>{/each}</select></label>
                   <button class="ghost link" onclick={() => { finding = finding === r.key ? null : r.key; }} aria-expanded={finding === r.key}>Find my model</button>
+                  <label class="unsure"><input type="checkbox" bind:checked={r.unsure} aria-label="Not sure how many channels the {r.what} have" /> Not sure</label>
                 {/if}
                 {#if r.spots.length > 1}<label>Where <select bind:value={r.spot} aria-label="Where the {r.what} are">{#each r.spots as s (s)}<option value={s}>{SPOT_LABEL[s]}</option>{/each}</select></label>{/if}
                 <label>From address <input type="number" min="1" max="512" placeholder={String(patch.lights.find((l) => haves[l.have]?.name === r.name)?.address ?? 1)} value={r.start ?? ''} aria-label="First address of the {r.what}"
@@ -171,7 +194,7 @@
             {/if}
           </div>
         {/each}
-        <p class="faint">The number of channels is on the light's display or in its manual. Can't find out? Leave it: it's changed later in a second, and the looks stay.</p>
+        <p class="faint">The number of channels is on the light's display or in its manual. Can't find out? Tick <b>Not sure</b>: once the show is made, the first one shows you its channels one by one and the rest follow.</p>
       </section>
 
       <section class="stage" aria-label="The stage">
@@ -207,6 +230,7 @@
     </div>
   {/if}
 </Modal>
+{#if finder}<FixtureEditor type={finder.type} at={finder.at} startWizard onclose={() => (finder = null)} onsaved={foundOut} />{/if}
 
 <style>
   p { margin: 0; } h3 { margin: .6rem 0 0; font-size: 1rem; } .faint { font-size: .84rem; }
@@ -234,4 +258,5 @@
   .seg .on span { color: var(--text); } .det button, .go button { white-space: normal; }
   @media (max-width: 760px) { .two { grid-template-columns: minmax(0, 1fr); } .det select { max-width: 60vw; } }
   .badaddr { color: var(--pink); font-size: .82rem; }
+  .unsure { font-size: .82rem; display: inline-flex; gap: .25rem; align-items: center; }
 </style>

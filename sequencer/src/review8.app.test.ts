@@ -49,4 +49,28 @@ describe('MIDI from the stage', () => {
     app.midiIn.take({ kind: 'note', ch: 1, num: 41, value: 0.8, dev: 'Pad' });
     expect(ui.toastText).toBe('');
   });
+  it('a pad learned on one page plays there while another page is on screen, unless that page has it', async () => {
+    const { app } = await page();
+    app.show.pages.push({ id: 'Q', name: 'Ballads', widgets: [] } as never);
+    app.page = 'Q';
+    app.midiIn.take({ kind: 'note', ch: 1, num: 36, value: 0.8, dev: 'Pad' });
+    expect(on(app)).toBe(true);
+  });
+});
+
+describe('limits that hold whatever asks', () => {
+  it('a group never brighter than its limit, its other lights untouched; the show\'s strobe limit', async () => {
+    const { app } = await freshApp();
+    app.addFixtures('gen-drgbws', '', 2, 0, 'P');
+    const [a, b] = app.show.fixtures.map((f: any) => f.id);
+    app.show.groups.push({ id: 'gb', name: 'Blinders', fixtures: [a], max: 0.6 } as never);
+    const out = () => { app.frame(); return [...app.engine.tick().frames.get(0)!.slice(0, 12)]; };
+    app.selected = [a, b]; app.set({ intensity: 1, strobe: 1 });
+    const o = out();
+    expect(o[0]).toBe(153);
+    expect(o[6]).toBe(255);
+    const fast = o[11];
+    app.show.settings.strobeMax = 0.2;
+    expect(out()[11]).toBeLessThan(fast);
+  });
 });
