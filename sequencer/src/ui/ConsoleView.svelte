@@ -14,6 +14,7 @@
   import Knob from './Knob.svelte';
   import Help from './Help.svelte';
   import { cueNumber } from '../model/cuenum';
+  import { isPlay } from '../model/library';
   import { groupNumbers } from '../model/groupnum';
   import { bindingLabel, enableMidi, learnMidi, midiSupported, sameBinding } from '../input/midi';
   import Fader from './Fader.svelte';
@@ -95,12 +96,15 @@
     if (learning === to) { learning = null; learnMidi(null); return; }
     if (boundTo(to) && learning === null) { app.midiIn.unbind(to); return; }
     learning = to;
-    learnMidi((m) => {
+    const take = (m: Parameters<Parameters<typeof learnMidi>[0] & {}>[0]) => {
+      // (a program change has no level and no let-go: a fader can't follow it)
+      if (m.kind === 'pc') { ui.toast('That\'s a program change (a foot switch): a fader wants a knob, a fader or a pad', 4000); learnMidi(take); return; }
       learning = null; app.midiIn.bind(to, m);
       // (the console has it first: a live page's button or fader on the same control stops answering it)
       const on = app.show.pages.flatMap((p) => p.widgets.filter((w) => sameBinding(w.midi, m)).map((w) => w.label || p.name));
       ui.toast(`${m.kind === 'note' ? 'Note' : 'Control'} ${m.num} moves it now${on.length ? `. It was on ${on.slice(0, 2).join(', ')} on a live page: that one doesn't answer it any more` : ''}`, on.length ? 7000 : 2200);
-    });
+    };
+    learnMidi(take);
   }
   $effect(() => () => learnMidi(null));
   // (Add: a tap adds to the selection or takes out, as Shift does with a mouse; a finger has no Shift)
@@ -197,6 +201,19 @@
   const st = (id: string) => status[id];
   // a list that fires machines (flames, sparks, CO2, confetti): marked, and said when it's safe
   const riskOf = (l: (typeof app.show.cueLists)[number]) => listRiskOf(app.show, l, app.showRev);
+  // the cue sheet's list: the one picked here, else the one GO plays, else the first
+  let sheetId = $state('');
+  const sheetList = $derived(lists.find((l) => l.id === sheetId) ?? app.liveList ?? lists[0]);
+  function setTime(q: (typeof app.show.cueLists)[number]['cues'][number], k: 'fade' | 'delay', e: Event) {
+    const i = e.target as HTMLInputElement, v = i.valueAsNumber;
+    if (!Number.isFinite(v) || v < 0 || v > 3600) { i.value = String(k === 'fade' ? q.fade : q.delay ?? 0); return; }
+    app.checkpoint();
+    if (k === 'fade') q.fade = Math.round(v * 100) / 100;
+    else if (v > 0) q.delay = Math.round(v * 100) / 100; else delete q.delay;
+    app.markDirty(0);
+  }
+  const thenOf = (a: (typeof app.show.cueLists)[number]['cues'][number]['advance']) =>
+    a.mode === 'wait' ? `on after ${a.time} s` : a.mode === 'follow' ? `follow ${a.time} s` : a.mode === 'beats' ? `after ${a.beats} beats` : 'GO';
   function cuesOf(l: (typeof app.show.cueLists)[number], e: MouseEvent) {
     const on = st(l.id)?.running ? st(l.id)!.at : -1;
     ui.openMenu(e, [{ heading: `${l.name}: go to a cue` },
@@ -390,6 +407,35 @@
       {/each}
       {#if !pshown.length}<p class="faint">No cues yet: select lights (1 thru 4), set them (@ 50), then Record.</p>{/if}
     </div>
+    <!-- the cue sheet, as a desk's cue list window: the list GO plays (or the one picked), its cues
+         with number, name, fade, delay and what comes after; a row's Go goes there, the rest edit in place -->
+    {#if sheetList}
+      {@const sl = sheetList}
+      {@const ss = st(sl.id)}
+      <div class="sheet" aria-label="Cue sheet">
+        <div class="bar"><b>Cue sheet</b>
+          <select value={sl.id} onchange={(e) => (sheetId = (e.target as HTMLSelectElement).value)} aria-label="Cue sheet list">
+            {#each lists as l (l.id)}<option value={l.id}>{l.name}</option>{/each}
+          </select>
+          <span class="faint">{isPlay(sl) ? 'tracking' : 'cue only'}</span>
+        </div>
+        <div class="sheetscroll"><table>
+          <thead><tr><th>Cue</th><th>Name</th><th>Fade</th><th>Delay</th><th>Then</th><th></th></tr></thead>
+          <tbody>
+            {#each sl.cues as q, k (q.id)}
+              <tr class:live={ss?.running && !ss.releasing && ss.at === k} data-cue={cueNumber(sl, k)}>
+                <td class="n">{cueNumber(sl, k)}</td>
+                <td><input class="nm" value={q.name} aria-label="Name of cue {cueNumber(sl, k)}" onchange={(e) => { const v = (e.target as HTMLInputElement).value.trim(); if (v && v !== q.name) { app.checkpoint(); q.name = v.slice(0, 60); app.markDirty(0); } }} /></td>
+                <td><input type="number" min="0" max="3600" step="0.1" value={q.fade} aria-label="Fade of cue {cueNumber(sl, k)}" onchange={(e) => setTime(q, 'fade', e)} /></td>
+                <td><input type="number" min="0" max="3600" step="0.1" value={q.delay ?? 0} aria-label="Delay of cue {cueNumber(sl, k)}" onchange={(e) => setTime(q, 'delay', e)} /></td>
+                <td class="faint">{thenOf(q.advance)}</td>
+                <td><button class="ghost sm" onclick={() => playing(sl, () => app.jump(sl.id, k))} aria-label="Go to cue {cueNumber(sl, k)}">Go</button></td>
+              </tr>
+            {/each}
+          </tbody>
+        </table></div>
+      </div>
+    {/if}
   </section>
 </div>
 
@@ -462,4 +508,16 @@
   .midi { font-size: .66rem; padding: .05rem .2rem; min-height: 0 !important; width: 100%; }
   .midi.bound { color: var(--green); border-color: var(--green); }
   .midi.on { color: var(--orange); border-color: var(--orange); background: #ffaa1c2a; }
+  /* the cue sheet: under the playbacks, its rows compact, the cue on stage marked */
+  .sheet { margin-top: .5rem; border-top: 1px solid var(--line); padding-top: .4rem; }
+  .sheet .bar { display: flex; gap: .5rem; align-items: center; margin-bottom: .3rem; }
+  .sheetscroll { max-height: 260px; overflow: auto; }
+  .sheet table { width: 100%; border-collapse: collapse; font-size: .82rem; }
+  .sheet th { text-align: left; color: var(--muted); font-weight: 500; position: sticky; top: 0; background: var(--panel); }
+  .sheet td { padding: .1rem .3rem; border-top: 1px solid var(--line); }
+  .sheet td.n { font-variant-numeric: tabular-nums; width: 3.5em; }
+  .sheet input[type=number] { width: 4.5em; }
+  .sheet input.nm { width: 100%; min-width: 8em; }
+  .sheet tr.live td { background: #45d85c22; }
+  .sheet tr.live td.n { color: var(--green); font-weight: 650; }
 </style>

@@ -75,6 +75,11 @@ test('it fits across on a phone and a laptop, "+" stays put, odd numbers are sai
   await expect(d.getByLabel('How many LED bars')).toHaveValue('2');
   await d.getByLabel('First address of the LED PARs').fill('510'); await d.getByLabel('First address of the LED PARs').blur();
   await expect(d.getByRole('alert')).toContainText('the last that works is 485');
+  // out of range: cleared, and said why
+  await d.getByLabel('First address of the LED PARs').fill('1000'); await d.getByLabel('First address of the LED PARs').blur();
+  await expect(d.locator('.badaddr')).toHaveText('Addresses go from 1 to 512.');
+  await d.getByLabel('First address of the LED PARs').fill('20'); await d.getByLabel('First address of the LED PARs').blur();
+  await expect(d.locator('.badaddr')).toHaveCount(0);
   await d.getByLabel('First address of the LED PARs').fill(''); await d.getByLabel('First address of the LED PARs').blur();
   await d.getByLabel('Stage width in metres').fill('500'); await d.getByLabel('Stage width in metres').blur();
   await expect(d.getByLabel('Stage width in metres')).toHaveValue('40');

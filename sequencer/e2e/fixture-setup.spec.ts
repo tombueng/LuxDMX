@@ -180,6 +180,8 @@ test('every channel tried on the real light, and what a channel does changed for
     a.addFixtures(t, 'Basic', 2, 0, 'Spot', 1);
   });
   const dlg = await openSetup(page, 'Spot 1', 'Channels');
+  // its addresses in words a beginner reads (it said "1.1 to 11", a decimal to them)
+  await expect(dlg.locator('.sum')).toContainText(/addresses 1 to \d+ \(universe 0\)/);
   // a value on its dimmer (channel 3): on the wire, and the row says it's held
   await dlg.getByLabel('Dimmer DMX value').fill('200');
   await dlg.getByLabel('Dimmer DMX value').press('Tab');

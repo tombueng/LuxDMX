@@ -120,7 +120,7 @@
 
 {#if f && m}
   <div class="chan">
-    <p class="sum"><b>{m.name}</b>: {plural(m.channels.length, 'channel')}, {f.universe}.{f.address}{m.channels.length > 1 && !isWide(m) ? ` to ${f.address + m.channels.length - 1}` : ''}{isWide(m) ? `, over ${new Set(m.channels.map((_, i) => channelAt(f, m, i).universe)).size} universes` : ''}.
+    <p class="sum"><b>{m.name}</b>: {plural(m.channels.length, 'channel')}, {m.channels.length > 1 && !isWide(m) ? `addresses ${f.address} to ${f.address + m.channels.length - 1}` : `address ${f.address}`} (universe {f.universe}){isWide(m) ? `, over ${new Set(m.channels.map((_, i) => channelAt(f, m, i).universe)).size} universes` : ''}.
       <span class="faint">Check it against the DMX table in the light's manual (the light must be set to the same mode). Every slider sends to the real light.</span></p>
 
     <div class="bar">

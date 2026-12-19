@@ -4,7 +4,7 @@
   // instead of select, Learn, touch, for each. One Undo takes all of it back.
   import Icon from './Icon.svelte';
   import { app } from '../app.svelte';
-  import { bindingLabel, learnMidi, midiCanLight, type MidiBinding, type MidiMsg } from '../input/midi';
+  import { bindingLabel, bindingOf, learnMidi, midiCanLight, type MidiBinding, type MidiMsg } from '../input/midi';
   import { PAD_LIGHTS } from '../store/kept';
   import { padLights } from './padLights';
   import { answers, learnable } from './midiWalk';
@@ -31,7 +31,7 @@
     if (!changed) { app.checkpoint(); app.holdUndo = changed = true; }   // (one undo step, however long it takes)
     app.midiIn.bindWidget(page, me, m);
     app.markDirty(0);
-    given.push({ id: me.id, midi: { kind: m.kind, ch: m.ch, num: m.num } });
+    given.push({ id: me.id, midi: bindingOf(m) });
     done++;
     next();
   }

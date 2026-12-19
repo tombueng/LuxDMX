@@ -2039,7 +2039,9 @@ class App {
   // Picking a colour for lights that are off would show nothing: switch them on too (picked cells:
   // the ones of them that are dark, unless the light's own level is set here; every cell picked is
   // the whole light).
-  lightUpIfDark(ids = this.selected) {
+  // (returns how many it lit, to say so; `level`: how bright, full unless asked)
+  lightUpIfDark(ids = this.selected, level = 1): number {
+    let lit = 0;
     for (const id of ids) {
       const c = this.caps(id);
       if (!(c.intensity || c.color || c.white)) continue;
@@ -2047,13 +2049,15 @@ class App {
       if (cs.length && !every) {
         if (this.programmer[id]?.intensity !== undefined) continue;
         const dark = cs.filter((k) => this.programmer[id]?.cells?.[k]?.intensity === undefined && (cellLookAt(l, k, n)?.intensity ?? 0) <= 0);
-        if (dark.length) this.setCells(id, dark, { intensity: 1 });
+        if (dark.length) { this.setCells(id, dark, { intensity: level }); lit++; }
         continue;
       }
       if (this.picking && !every) continue;
       if (this.programmer[id]?.intensity !== undefined || (l?.intensity ?? 0) > 0) continue;
-      this.programmer[id] = { ...this.programmer[id], intensity: 1 };
+      this.programmer[id] = { ...this.programmer[id], intensity: level };
+      lit++;
     }
+    return lit;
   }
   // Spread over the selection, in fixture order: pan around the middle (a fan), or colours.
   fan(amount: number) {

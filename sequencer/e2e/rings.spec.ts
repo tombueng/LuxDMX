@@ -368,7 +368,7 @@ test('a box too old to name its pixel ports only gets its outputs, and the note 
   await page.waitForTimeout(1500);
   expect(Object.keys(await frames()).map(Number).filter((u) => u >= 10)).toEqual([]);
   await expect(page.getByTestId('pixels-unserved')).toContainText('10, 11');
-  await expect(page.getByTestId('pixels-unserved')).toContainText('update the box');
+  await expect(page.getByTestId('pixels-unserved')).toContainText('update it');
   // waved away it stays away, until the list changes
   await page.getByTestId('pixels-unserved').getByRole('button', { name: 'OK' }).click();
   await expect(page.getByTestId('pixels-unserved')).toHaveCount(0);

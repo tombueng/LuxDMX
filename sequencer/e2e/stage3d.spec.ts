@@ -56,6 +56,10 @@ test('Aim: the selected moving heads point at the spot clicked, on the wire', as
   await page.mouse.click(xy.x, xy.y);
   await expect(page.locator('.toast')).toContainText('pointed there');
   await expect.poll(() => channels(0, 2)).not.toEqual(before);
+  // they were dark: said, and on at half on stage (full only while blind)
+  const live = await page.evaluate(() => (window as any).__luxdmx.output === 'live');
+  await expect(page.locator('.toast')).toContainText(`2 of them were dark: on at ${live ? 'half' : 'full'}`);
+  expect(await page.evaluate(() => Object.values((window as any).__luxdmx.programmer).map((v: any) => v.intensity))).toEqual(live ? [0.5, 0.5] : [1, 1]);
   // the beam really goes there: the hook says where each head's beam meets the deck
   const miss = await page.evaluate(() => (window as any).__stage3d.aimError({ x: 3, y: 1.2, z: 1 }));
   expect(miss).toBeLessThan(0.15);

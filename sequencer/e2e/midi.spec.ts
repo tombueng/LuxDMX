@@ -189,3 +189,40 @@ test('the page learned in one go: pad after pad, a knob turned on and on only co
   await page.evaluate(() => (window as any).__luxdmx.undo());
   expect(await page.evaluate(() => (window as any).__luxdmx.pages[0].widgets.filter((w: any) => w.midi).length)).toBe(0);
 });
+
+// A keyboard player with a pad and the stage piano on one computer: a pad learned from the pad
+// doesn't answer the piano's same note; a ghost note (velocity 1) is no press; a foot switch's
+// program change learns and presses
+test('the pad is the pad: the stage piano\'s same note, a ghost note and a foot switch', async ({ page }) => {
+  await page.addInitScript(() => {
+    const pad: any = { name: 'Fake pad', onmidimessage: null }, piano: any = { name: 'Stage piano', onmidimessage: null };
+    (window as any).__midiIn = pad; (window as any).__piano = piano;
+    (navigator as any).requestMIDIAccess = async () => ((window as any).__midiAccess2 ??= { inputs: new Map([['in1', pad], ['in2', piano]]), onstatechange: null });
+  });
+  const piano = (b: number[]) => page.evaluate((b) => (window as any).__piano.onmidimessage({ data: new Uint8Array(b) }), b);
+  await openConnected(page);
+  await page.locator('.top .show').click();
+  await startTemplate(page, 'Cinema');
+  await page.locator('.top .modes').getByRole('tab', { name: 'Live' }).click();
+  await page.locator('.live').getByRole('button', { name: 'Edit', exact: true }).click();
+  const ed = page.getByRole('complementary', { name: 'Control settings' });
+  await page.locator('.live [data-widget="cue-l1c1"]').click();
+  await ed.getByRole('button', { name: 'Learn' }).click();
+  await send(page, [0x90, 36, 100]);
+  await expect(ed).toContainText('Note 36 · ch 1 · Fake pad');
+  // a foot switch on the second scene: program change 3
+  await page.locator('.live [data-widget="cue-l1c2"]').click();
+  await ed.getByRole('button', { name: 'Learn' }).click();
+  await send(page, [0xc0, 3]);
+  await expect(ed).toContainText('Program 3 · ch 1');
+  await page.locator('.live').getByRole('button', { name: 'Done', exact: true }).click();
+  const tile = page.locator('.live [data-widget="cue-l1c1"]');
+  await piano([0x90, 36, 100]); await piano([0x80, 36, 0]);
+  await send(page, [0x90, 36, 1]); await send(page, [0x80, 36, 0]);
+  await page.waitForTimeout(400);
+  await expect(tile).not.toHaveClass(/\bon\b/);
+  await send(page, [0x90, 36, 100]); await send(page, [0x80, 36, 0]);
+  await expect(tile).toHaveClass(/\bon\b/);
+  await send(page, [0xc0, 3]);
+  await expect(page.locator('.live [data-widget="cue-l1c2"]')).toHaveClass(/\bon\b/);
+});

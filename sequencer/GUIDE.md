@@ -144,6 +144,10 @@ later. It remembers your answers: for one PAR more, open it again and make the s
    move the fader for each (Skip, Back, one Undo for all of it). **Light the pads** shows on the
    controller what's on. A single one: Edit, select the button, Learn, touch the pad. (Chrome and
    Edge; Firefox and Safari have no Web MIDI.)
+   A pad remembers the device it was learned from, so a keyboard or stage piano on the same
+   computer and channel doesn't play the page. A very soft note (velocity under 10: crosstalk, a key
+   brushed) is no press. Foot switches that send a program change learn too (a press each time). A
+   pad that isn't on a button yet is said once, never for a device nothing was learned from.
 
 Press `?` for every keyboard shortcut and `Ctrl+K` to find anything. No lights connected yet?
 With **the last show** chosen, the app opens with a **welcome** in front of everything (the plan
@@ -591,6 +595,10 @@ Three more demos come with their own room on the 3D stage:
     a reload. Faders move from where they are, by how far you drag (a finger landing on the track
     doesn't make it jump), with the wheel or the keyboard (arrows, Page Up/Down, Home is 0, End is
     full; a mouse's double-click: full and back, not on a cue list's fader).
+  - **Cue sheet** under the cue lists, as a desk's cue list window: the list GO plays (or the one
+    picked in it), each cue with its number, name, fade, delay and what comes after it (GO, follow,
+    on after so many seconds, beats), and whether the list tracks or is cue only. Name, fade and delay
+    edit in place (one Undo each); **Go** on a row goes to that cue, and the cue on stage is marked green.
   - **Encoders** for what the selection has, a page each: Intensity (and strobe), Position (pan,
     tilt, move speed), Colour (hue and saturation, a white light turned in hue gets full colour;
     white, amber, UV, colour temperature), Beam (zoom, focus, iris, frost, prism, rotations, and the
@@ -795,6 +803,9 @@ Three more demos come with their own room on the 3D stage:
   Say what came on: **This one** ticks it off and goes on, **Another one** lets the two change
   addresses in the show (so nobody climbs up to set them again), **Nothing** says where to look
   first and keeps the light on the list of those still dark. Close it and go on later.
+  A light on a universe no connected box sends says so at the top (it can't come on), and the
+  fixture list marks that universe's chip "no box" in pink. An address outside 1 to 512 is said
+  and the old one kept. The Channels tab names a light's addresses as "addresses 8 to 14 (universe 0)".
 - **The rig with RDM** (**Rig** next to the boxes at the top, or Ctrl+K "rdm"): lights that speak
   RDM say who they are, where they listen and how they're doing. **Scan the rig** asks every
   connected box (each LuxDMX box with its own RDM controller, through its bridge page; any Art-Net
@@ -994,7 +1005,8 @@ Three more demos come with their own room on the 3D stage:
   selection as the plan. **Move** and **Turn** put it where it really hangs (let go near a truss and it hangs on it,
   near the deck and it stands on it); Hang, On the deck and In front mount the whole selection.
   **Aim**: click a spot (the deck, the floor, a wall, the theatre's cyc, the cinema's screen) and the selected moving heads point there (it works out pan and tilt from
-  how each one hangs and its pan/tilt range; Record keeps it). **Calibrate** (one head selected):
+  how each one hangs and its pan/tilt range; Record keeps it). Heads that were dark come on so you
+  see where they point, at half on stage and full while blind, and the note says how many. **Calibrate** (one head selected):
   point the real head at a spot on the stage with the pan/tilt pad, click that spot in 3D, and its
   pan and tilt offsets are set so the 3D stage and Aim agree with the room. A head that points
   the wrong way round: invert pan or tilt in its patch's **Mounting** tab (the offsets, swap and
@@ -1166,7 +1178,9 @@ Three more demos come with their own room on the 3D stage:
   say (at most to the song's end: a short clip with its sound), or **the look as it is** for as many
   seconds, with no sound (without a song on the timeline, only that). It starts from the
   look on stage now (the lists playing, the effects on, the masters), then the song's cues come at
-  their moments; **With what's in the programmer** takes the programmer along too. The sound is the
+  their moments; **With what's in the programmer** takes the programmer along too (when the
+  programmer holds something and it's off, the panel says so, and that the video would be dark if
+  nothing is recorded; **Put it in** ticks it). It starts on 1080p and 10 s. The sound is the
   song's file (or the demo beat) mixed at full, not the speakers. The panel says how long the video
   is and about how big the file gets. While it renders the 3D stage shows the frames being drawn and
   a chip counts the per cent and the time left (at the video's shape, not stretched to the

@@ -122,7 +122,11 @@ export const AMBIENT_3D = kept('luxdmx.seq.ambient2', 1, 0.6, { 1: clamp(0, 1, 0
 export const SPILL_3D = kept('luxdmx.seq.spill', 1, 0.45, { 1: clamp(0, 1, 0.45) }, isNum);
 export const SCREENS_LIVE = kept('luxdmx.seq.screensLive', 1, true, { 1: onUnless('0') }, isBool);
 export const VIDEO_SIZE = kept<string>('luxdmx.seq.video3d', 1, '1080p', {}, isStr);
-export const RENDER_OPTS = kept<Record<string, unknown>>('luxdmx.seq.render3d', 1, {}, {}, isObj);
+// (2: the old 4K, 30 s that every 3D stage stored as it opened goes to the new 1080p, 10 s; a size
+// or length somebody picked stays)
+export const RENDER_OPTS = kept<Record<string, unknown>>('luxdmx.seq.render3d', 2, {}, {
+  2: (o) => (isObj(o) && (o as Record<string, unknown>).size === '4k' && (o as Record<string, unknown>).seconds === 30 ? { ...(o as object), size: '1080p', seconds: 10 } : o),
+}, isObj);
 export const SEL_PANEL_OPEN = kept('luxdmx.seq.sel3d', 1, true, { 1: (o) => o !== 'folded' }, isBool);
 export const CAM_3D = kept<Record<string, unknown> | null>('luxdmx.seq.cam3d', 1, null, {}, (v) => v === null || isObj(v), 'session');
 // the views

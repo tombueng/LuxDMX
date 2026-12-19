@@ -872,8 +872,10 @@
       for (const r of fixed) { const f = app.show.fixtures.find((x) => x.id === r.id); if (f) { f.p3 = { ...r.p }; f.rot = aimRot(r.p, p); } }
       app.markDirty(0);
     }
-    if (movers.length) app.lightUpIfDark(movers.map((f) => f.id));
-    const said = [movers.length ? `${movers.length - missed} moving head${movers.length - missed === 1 ? '' : 's'} pointed there (Record keeps it)` : '', fixed.length ? `${fixed.length} light${fixed.length === 1 ? '' : 's'} turned to face it` : '', missed ? `${missed} can't reach it` : ''].filter(Boolean).join('; ');
+    // (dark heads come on to be seen; on stage at half, not snapping to full in front of whoever is there)
+    const onStage = app.output === 'live';
+    const lit = movers.length ? app.lightUpIfDark(movers.map((f) => f.id), onStage ? 0.5 : 1) : 0;
+    const said = [movers.length ? `${movers.length - missed} moving head${movers.length - missed === 1 ? '' : 's'} pointed there (Record keeps it)` : '', lit ? `${lit} of them were dark: on at ${onStage ? 'half' : 'full'} to see it` : '', fixed.length ? `${fixed.length} light${fixed.length === 1 ? '' : 's'} turned to face it` : '', missed ? `${missed} can't reach it` : ''].filter(Boolean).join('; ');
     ui.toast(said, 4000);
   }
 
@@ -1236,17 +1238,19 @@
   // nothing goes out from it, the box keeps getting what it got. While it runs this stage shows the
   // frames being drawn.
   type ROpts = { size: RenderSize; fps: RenderFps; what: 'song' | 'here' | 'look'; seconds: number; programmer: boolean };
-  const R_DEFAULT: ROpts = { size: '4k', fps: 30, what: 'song', seconds: 30, programmer: false };
+  // (1080p and 10 s: 4K and 30 s took minutes and ~130 MB for a first try)
+  const R_DEFAULT: ROpts = { size: '1080p', fps: 30, what: 'song', seconds: 10, programmer: false };
   let rOpts = $state<ROpts>((() => {
     const v = { ...R_DEFAULT, ...RENDER_OPTS.get() } as ROpts;
     if (!RENDER_ORDER.includes(v.size)) v.size = R_DEFAULT.size;
     if (!RENDER_FPS.includes(v.fps)) v.fps = R_DEFAULT.fps;
     if (!['song', 'here', 'look'].includes(v.what)) v.what = 'song';
-    v.seconds = Math.max(1, Math.min(3600, Math.round(+v.seconds || 30)));
+    v.seconds = Math.max(1, Math.min(3600, Math.round(+v.seconds || 10)));
     return v;
   })());
   $effect(() => { RENDER_OPTS.set({ ...rOpts }); });
   let renderPanel = $state(false);
+  const progHeld = $derived(Object.values(app.programmer).some((v) => v && Object.keys(v).length));
   let rendering = $state<{ k: number; n: number; left?: number; codec: string; label: string; phase: 'sound' | 'frames' | 'saving' } | null>(null);
   let renderStop = false;
   let lastMix: { secs: number; rms: number } | null = null;
@@ -1596,6 +1600,8 @@
           {/if}
         </div>
         <label class="ck"><input type="checkbox" bind:checked={rOpts.programmer} /> With what's in the programmer</label>
+        <!-- (previs is set in the programmer and not recorded yet: without it the video was a dark room) -->
+        {#if !rOpts.programmer && progHeld}<p class="warnnote">What you set and haven't recorded isn't in it: the video shows what the cues play{app.show.cueLists.some((l) => l.cues.length) ? '' : ', and nothing is recorded, so it would be dark'}. <button class="ghost sm" onclick={() => (rOpts.programmer = true)}>Put it in</button></p>{/if}
         <p class="faint note">{clock(renderSecs)} of video, about {megabytes((renderBits(RENDER_SIZES[rOpts.size].w, RENDER_SIZES[rOpts.size].h, rOpts.fps) + 256e3) * renderSecs / 8)} MB.
           Drawn frame by frame: slower than real time at 4K and 8K, but never a dropped frame. Nothing goes out to the lights from it; the show here goes on as it is.</p>
         <button class="load" onclick={() => void renderVideo()} disabled={!renderable}>Render {RENDER_SIZES[rOpts.size].label}</button>
@@ -1774,4 +1780,5 @@
   }
   .aimhint { align-self: center; max-width: 100%; margin: 0; background: #0b0f15d9; border: 1px solid var(--accent); color: var(--accent); border-radius: 999px; padding: .25rem .8rem; font-size: .85rem; text-align: center; }
   .s3:fullscreen { border-radius: 0; }
+  .rpanel .warnnote { margin: .3rem 0; font-size: .82rem; color: var(--accent); }
 </style>
