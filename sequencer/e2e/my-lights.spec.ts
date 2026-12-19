@@ -1,7 +1,7 @@
 // These are my lights: how many of what, and there's a show to play. From the empty stage, with an
 // address of its own and a model from the library; the looks light the stage on Live.
 import type { Page } from '@playwright/test';
-import { test, expect, openConnected } from './helpers';
+import { test, expect, openConnected, selectAll, full, record } from './helpers';
 
 const show = (page: Page) => page.evaluate(() => { const a = (window as any).__luxdmx; return {
   lights: a.show.fixtures.map((f: any) => [f.name, f.universe, f.address]), groups: a.show.groups.map((g: any) => g.name),
@@ -104,4 +104,27 @@ test('typed, then + on the next row: both count; one strobe gets its own flash b
   await expect(page.locator('.live')).toBeVisible();
   const w = await page.evaluate(() => { const a = (window as any).__luxdmx, p = a.livePage; return p.widgets.filter((x: any) => x.type === 'group').map((x: any) => [a.show.groups.find((g: any) => g.id === x.group)?.name, x.strobe ?? 0]); });
   expect(w).toContainEqual(['Strobe', 0.8]);
+});
+
+// A school play: "A play" makes an empty numbered list that GO plays, no rock band on the 3D stage,
+// no Blinder or Drop on Live; the first cue recorded goes into it.
+test('for a play: an empty numbered list GO plays, no band, no Blinder or Drop; Record fills it', async ({ page }) => {
+  test.setTimeout(120_000);
+  await openConnected(page);
+  await page.locator('.stage-wrap').getByRole('button', { name: 'Tell it what I have' }).click();
+  const d = page.getByRole('dialog', { name: 'These are my lights' });
+  await d.getByRole('radio', { name: /A play/ }).click();
+  await d.getByRole('button', { name: 'Make my show' }).click();
+  const done = page.getByRole('dialog', { name: 'Your show is ready' });
+  await expect(done).toContainText('The play');
+  await done.getByRole('button', { name: 'Record the first cue' }).click();
+  const s = await page.evaluate(() => { const a = (window as any).__luxdmx; return { lists: a.show.cueLists.map((l: any) => [l.name, !!l.play, l.cues.length]), act: a.show.settings.stage3d?.act, cur: a.list?.name }; });
+  expect(s.lists[0]).toEqual(['The play', true, 0]);
+  expect(s.act).toBe('none');
+  expect(s.cur).toBe('The play');
+  await selectAll(page); await full(page); await record(page);
+  expect(await page.evaluate(() => (window as any).__luxdmx.show.cueLists[0].cues.length)).toBe(1);
+  await page.getByRole('tab', { name: 'Live' }).click();
+  await expect(page.locator('.live').getByRole('button', { name: /^GO/ }).first()).toContainText('The play');
+  await expect(page.locator('.live').getByRole('button', { name: /^(Blinder|Drop)$/ })).toHaveCount(0);
 });

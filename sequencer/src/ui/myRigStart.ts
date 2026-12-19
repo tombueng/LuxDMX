@@ -8,7 +8,9 @@ import { caps as capsOf, kindOf, modeOf, typeMap } from '../model/library';
 import { myRig, type Have } from '../content/myRig';
 import type { StageSize } from '../stage3d/geometry';
 
-export async function startMyRig(haves: Have[], size: Partial<StageSize>, name: string): Promise<number> {
+// `play`: for a play (a school's, a club's): an empty numbered list that runs as a play is the one GO
+// plays, the looks are there to record from, and the 3D stage has no rock band or crowd
+export async function startMyRig(haves: Have[], size: Partial<StageSize>, name: string, play = false): Promise<number> {
   const s = emptyShow(name.trim() || 'My show');
   for (const h of haves) if (h.type.source !== 'generic' && !s.fixtureTypes.some((t) => t.id === h.type.id)) s.fixtureTypes.push(JSON.parse(JSON.stringify(h.type)));
   s.settings.stageMoves = true;
@@ -24,7 +26,10 @@ export async function startMyRig(haves: Have[], size: Partial<StageSize>, name: 
     return { color: c.color, position: c.position, cct: c.cct, aim: aim(id), light: k !== 'fog' && k !== 'strobe' && k !== 'sfx' && (c.intensity || c.color || c.white || c.cct) };
   }, newId, 'Looks');
   s.cueLists.push(list); s.effects.push(...effects);
+  const P = play ? { id: newId('l'), name: 'The play', cues: [], end: 'stop' as const, play: true } : undefined;
+  if (P) { s.cueLists.unshift(P); s.settings.stage3d = { ...(s.settings.stage3d ?? {}), act: 'none' }; }
   await app.startShow(s);
+  if (P) app.currentList = P.id;
   for (const t of s.fixtureTypes) app.remember(t);
   return list.cues.length;
 }

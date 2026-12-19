@@ -28,7 +28,10 @@ channels each has (or **Find my model** in the libraries), where they are, and h
 **Make my show** puts them in their places, gives them addresses one after another (or from the
 **From address** you type; lights that would share a channel or not fit are said), and makes a group and two
 effects per kind and ten looks. Strobes stay out of the looks, they get a button of their own on
-Live. At the end it lists the address to set on each light (**Print** has the little switches too),
+Live. **What is it for**: *Looks to play* (a band, a party, a DJ) or *A play*: then it also makes an
+empty list "The play" that runs as a play and is what GO plays on Live (Record puts each cue in with
+the next number), leaves the rock band and the crowd off the 3D stage and Blinder and Drop off the
+Live page; the ten looks are there to start your cues from. At the end it lists the address to set on each light (**Print** has the little switches too),
 **Check them one by one** lights each in turn so you see whether it's the right one, and it goes on to
 **Try the looks** on Live or **Set up the heads**. With no box yet, **Connect your box** is there too.
 What was open stays under Shows, and everything can be changed

@@ -45,7 +45,8 @@ export function buskingPage(show: Show, go = '') {
   // the main looks: the first list that isn't a fog timer or a machine's shot (one made before any
   // look mustn't be it)
   const fits = (l: CueList) => !isFogTimer(l) && !isMachineList(l, isM);
-  const main = show.cueLists.find((l) => l.id === go && fits(l)) ?? show.cueLists.find(fits);
+  // (none picked: a list run as a play before the looks made for the room, as GO does: app.liveList)
+  const main = show.cueLists.find((l) => l.id === go && fits(l)) ?? show.cueLists.find((l) => fits(l) && isPlay(l)) ?? show.cueLists.find(fits);
   const machines = show.cueLists.filter((l) => l !== main && isMachineList(l, isM));
   const others = show.cueLists.filter((l) => l !== main && !machines.includes(l));
   // A play (standby notes or follow-ons, or the list says so): the page shows the whole list the
