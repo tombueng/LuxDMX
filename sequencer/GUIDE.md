@@ -365,6 +365,9 @@ Three more demos come with their own room on the 3D stage:
   taken over), *low* gives way to everything; **Release time** (how long Release fades it out);
   **Tempo** (picking the list in Live sets the show to it); **Run as a play**; its **Colour** on
   the tabs and the timeline. The loop button next to GO is At the end's "start over", one tap.
+- **Tracking or cue only**: a list that runs as a play *tracks*, as on a desk: each cue builds on the
+  one before, a light a cue doesn't touch keeps what it had. A list of looks is *cue only*: each cue is
+  the whole look on its own. "Run as a play (tracking)" in a list's settings switches it.
 - **A play** (the Theatre template, or "Run as a play" in a list's settings, which also makes it the
   list GO and Space play on Live; with no list picked for GO a play comes before a list of looks): a GO from any button,
   key, pad or phone is protected against a nervous double press (a second one within 0.3 s on the
