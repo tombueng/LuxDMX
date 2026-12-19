@@ -405,7 +405,7 @@
       {/if}
       <label>How many <input type="number" min="1" max="96" bind:value={count} aria-label="How many" /></label>
       <label>Name <input bind:value={name} aria-label="Name" /></label>
-      <label title="The universe number set on your LuxDMX output (most setups only use 0)">Universe <input type="number" min="0" max="32767" bind:value={universe} aria-label="Universe" /></label>
+      <label title="The universe number of your LuxDMX output, counted from 0 as Art-Net does. sACN counts from 1: this is sACN universe {(universe || 0) + 1}">Universe <input type="number" min="0" max="32767" bind:value={universe} aria-label="Universe" /> <span class="faint sacn">sACN {(universe || 0) + 1}</span></label>
       {#if width > 512}
         <p class="faint">Too big for one universe, so each runs on over the next ones ({wideSpans} universes, whole pixels on each), from the first free ones at or after universe {universe}. Set your box's pixel port to the same universe.</p>
       {:else}

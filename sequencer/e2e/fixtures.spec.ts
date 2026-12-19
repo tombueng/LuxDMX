@@ -323,6 +323,10 @@ test('lights that would share channels are added only by Add anyway, not by Ente
   await dlg.getByLabel('How many').fill('2');
   await dlg.getByLabel('Start address').fill('1');
   await expect(dlg.locator('.err')).toContainText('would share channels with Spot');
+  // (the universe says its sACN number too: sACN counts from 1)
+  await dlg.getByLabel('Universe', { exact: true }).fill('2');
+  await expect(dlg.locator('.sacn')).toHaveText('sACN 3');
+  await dlg.getByLabel('Universe', { exact: true }).fill('0');
   await dlg.getByLabel('Start address').press('Enter');
   await expect(dlg).toBeVisible();
   expect(await page.evaluate(() => (window as any).__luxdmx.show.fixtures.length)).toBe(1);

@@ -81,7 +81,9 @@
         onchange={(e) => { const el = e.target as HTMLInputElement; setNum(Number.isFinite(el.valueAsNumber) ? el.valueAsNumber : NaN, el); }} />
         {#if numSaid}<span class="err" role="status">{numSaid}</span>{/if}</span></label>
       <label>Universe <input type="number" min="0" max="32767" value={f.universe} aria-label="Fixture universe" onkeydown={(e) => { if (e.key === 'Escape') (e.target as HTMLInputElement).value = String(f.universe); }}
-        onchange={(e) => { const v = (e.target as HTMLInputElement).valueAsNumber; if (Number.isFinite(v)) { app.checkpoint(); f.universe = Math.max(0, Math.min(32767, Math.round(v))); app.markDirty(0); } }} /></label>
+        onchange={(e) => { const v = (e.target as HTMLInputElement).valueAsNumber; if (Number.isFinite(v)) { app.checkpoint(); f.universe = Math.max(0, Math.min(32767, Math.round(v))); app.markDirty(0); } }} />
+        <!-- (Art-Net counts from 0, sACN from 1: a console person patching sACN 1 put it on 1 and saw nothing) -->
+        <span class="faint sacn" title="Counted from 0 as Art-Net does; sACN counts from 1">sACN {f.universe + 1}</span></label>
       <label>Address <span class="addr"><input type="number" min="1" max="512" value={f.address} aria-label="Fixture address" onkeydown={(e) => { if (e.key === 'Escape') (e.target as HTMLInputElement).value = String(f.address); }}
         onchange={(e) => { const v = (e.target as HTMLInputElement).valueAsNumber; if (Number.isFinite(v)) setAddress(Math.round(v)); }} />
         <span class="faint">{wide ? `${wide.length} universes` : n > 1 ? `uses ${f.address} to ${f.address + n - 1}` : 'one channel'}</span></span></label>

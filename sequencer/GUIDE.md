@@ -1363,6 +1363,8 @@ Three more demos come with their own room on the 3D stage:
   red note and a pink **Add anyway, sharing channels** button: Enter in a field doesn't add them, only
   that button does (a doubled dimmer on purpose is fine). Tab never gets stuck: focus that fell to
   the page goes on in the view you're in.
+- **Universe numbers**: counted from 0 as Art-Net does (Add fixtures, a light's patch). sACN counts
+  from 1, so next to the field it says the sACN number too: universe 0 here is sACN universe 1.
 
 ## The ideas, in one minute
 

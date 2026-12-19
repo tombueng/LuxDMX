@@ -138,7 +138,7 @@
       <b>{v.name || b.host}</b>
       <span class="st">{v.link && v.state === 'silent' ? (v.access === 'denied' ? 'blocked by the browser' : 'not running') : v.link && v.state === 'ready' ? `connected · ${v.nodes.length} node${v.nodes.length === 1 ? '' : 's'}` : label[v.state]}</span>
       {#if v.link && v.state === 'ready' && !app.locked}
-        <select class="proto" value={v.proto} aria-label="Send as" onchange={(e) => app.setLinkProto((e.target as HTMLSelectElement).value as 'artnet' | 'sacn' | 'both')}>
+        <select class="proto" value={v.proto} aria-label="Send as" title="sACN counts universes from 1: universe 0 here goes out as sACN universe 1" onchange={(e) => app.setLinkProto((e.target as HTMLSelectElement).value as 'artnet' | 'sacn' | 'both')}>
           <option value="artnet">Art-Net</option><option value="sacn">sACN</option><option value="both">both</option></select>
       {/if}
       {#if v.state !== 'ready' && v.state !== 'reconnecting' && !v.alarmed && !v.link}<button class="primary sm" onclick={() => b.open()}>Connect</button>{/if}
