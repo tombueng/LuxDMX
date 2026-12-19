@@ -872,8 +872,10 @@
       for (const r of fixed) { const f = app.show.fixtures.find((x) => x.id === r.id); if (f) { f.p3 = { ...r.p }; f.rot = aimRot(r.p, p); } }
       app.markDirty(0);
     }
-    if (movers.length) app.lightUpIfDark(movers.map((f) => f.id));
-    const said = [movers.length ? `${movers.length - missed} moving head${movers.length - missed === 1 ? '' : 's'} pointed there (Record keeps it)` : '', fixed.length ? `${fixed.length} light${fixed.length === 1 ? '' : 's'} turned to face it` : '', missed ? `${missed} can't reach it` : ''].filter(Boolean).join('; ');
+    // (dark heads come on to be seen; on stage at half, not snapping to full in front of whoever is there)
+    const onStage = app.output === 'live';
+    const lit = movers.length ? app.lightUpIfDark(movers.map((f) => f.id), onStage ? 0.5 : 1) : 0;
+    const said = [movers.length ? `${movers.length - missed} moving head${movers.length - missed === 1 ? '' : 's'} pointed there (Record keeps it)` : '', lit ? `${lit} of them were dark: on at ${onStage ? 'half' : 'full'} to see it` : '', fixed.length ? `${fixed.length} light${fixed.length === 1 ? '' : 's'} turned to face it` : '', missed ? `${missed} can't reach it` : ''].filter(Boolean).join('; ');
     ui.toast(said, 4000);
   }
 
