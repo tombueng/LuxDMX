@@ -167,10 +167,14 @@ if (typeof window !== 'undefined') {
     tabbing = true;
     const at = document.activeElement;
     if ((at && at !== document.body) || !lastZone) return;             // (a page just opened: Tab as usual, from the top)
-    const zone = lastZone.isConnected ? lastZone : document.querySelector('main.view');
-    const all = [...(zone?.querySelectorAll<HTMLElement>(TABBABLE) ?? [])].filter((el) => el.offsetParent !== null);
-    const to = e.shiftKey ? all[all.length - 1] : all[0];
-    if (to) { e.preventDefault(); to.focus(); }
+    // (only what can take the focus: a hidden view's pane is inert but still laid out, and the Program
+    // pane's first tab, behind Live, took the Tab and never the focus: Tab stuck on the page)
+    const can = (el: HTMLElement) => el.offsetParent !== null && !el.closest('[inert], [hidden], [aria-hidden="true"]');
+    const pick = (z: Element | null) => { const all = [...(z?.querySelectorAll<HTMLElement>(TABBABLE) ?? [])].filter(can); return e.shiftKey ? all[all.length - 1] : all[0]; };
+    const zone = lastZone.isConnected && !lastZone.closest('[inert], [hidden]') ? lastZone : null;
+    const to = pick(zone) ?? pick(document.querySelector('main.view'));
+    if (!to) return;                                                   // (nothing: the browser's own Tab)
+    e.preventDefault(); to.focus();
   }, true);
   window.addEventListener('focusin', (e) => { lastZone = (e.target as Element).closest?.(ZONE) ?? lastZone; }, true);
   window.addEventListener('pointerdown', () => { tabbing = false; }, true);
