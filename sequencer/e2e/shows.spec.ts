@@ -99,6 +99,10 @@ test('a template plays on the box, survives a reload, and the manager can rename
   await expect(card(page, 'Matinee')).toHaveCount(1);
   // open the copy: it's a separate show
   await card(page, 'Matinee').locator('.pic').click();
+  // (the reload picked the show up and the box is back: another show asks first, here it goes on on stage)
+  const ask = page.getByRole('dialog', { name: 'This show is on stage' });
+  await expect.poll(async () => (await ask.isVisible()) || (await page.locator('.top .show .name').textContent()) === 'Matinee').toBe(true);
+  if (await ask.isVisible()) await ask.getByRole('button', { name: 'On stage' }).click();
   await expect(page.locator('.top .show .name')).toHaveText('Matinee');
   await expect(fixturesOnStage(page)).toHaveCount(lights);
   await openManager(page);
