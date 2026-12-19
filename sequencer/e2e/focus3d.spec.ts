@@ -75,6 +75,8 @@ test('"Show it in 3D": a view opened later doesn\'t fly off to whatever is picke
 test('Measure on the 3D stage: two points and how far apart; one light: how high it hangs and where its beam lands; Esc clears', async ({ page }) => {
   test.setTimeout(120_000);
   await openConnected(page);
+  // (in the big hall: the second point is clicked where its deck is; a first light alone gets the pub)
+  await page.evaluate(() => { const a = (window as any).__luxdmx; a.show.settings.stage3d = { ...(a.show.settings.stage3d ?? {}), room: 'hall' }; });
   await patch(page, 'gen-mover8', 1, 0, 'Head');
   await page.locator('.stage-wrap').getByRole('button', { name: '3D' }).click();
   await expect.poll(() => page.evaluate(() => !!(window as any).__stage3d?.internals), { timeout: 45000 }).toBe(true);
