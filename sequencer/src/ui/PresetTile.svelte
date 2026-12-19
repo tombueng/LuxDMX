@@ -22,10 +22,13 @@
   const active = $derived(app.usesPreset(preset.id));
   const uses = $derived(app.presetUses.get(id) ?? 0);
   let was = '';                       // the name before a rename
+  // its number, for the command line ("1 thru 4 @ preset 3", as palettes on a desk): where it is in the show
+  const pnum = $derived(app.show.presets.indexOf(preset) + 1);
 </script>
 
 <button class="tile {preset.kind}" class:active class:dropping draggable="true" {onclick} {oncontextmenu} {ondragstart} {ondragover} {ondrop} {ondragend}
-        title="{preset.name}{uses ? ` · used in ${uses} cue${uses > 1 ? 's' : ''}` : ''}" aria-label="Preset {preset.name}" data-preset={preset.name}>
+        title="{pnum}: {preset.name}{uses ? ` · used in ${uses} cue${uses > 1 ? 's' : ''}` : ''}" aria-label="Preset {preset.name}" data-preset={preset.name}>
+  <span class="pnum" aria-hidden="true">{pnum}</span>
   {#if preset.kind === 'color'}
     <span class="sw" style="background:{col ? css(col) : 'conic-gradient(red,yellow,lime,cyan,blue,magenta,red)'}"></span>
   {:else if preset.kind === 'position'}
@@ -66,4 +69,5 @@
   .name { text-align: center; color: var(--text); overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
   input { width: 100%; font-size: .76rem; padding: .05rem; }
   .uses { position: absolute; top: 2px; right: 3px; font-size: .76rem; color: var(--faint); }
+  .pnum { position: absolute; top: 2px; left: 4px; font-size: .62rem; color: var(--muted); pointer-events: none; font-variant-numeric: tabular-nums; }
 </style>

@@ -217,3 +217,24 @@ describe('the console says what it did (round 17 minors)', () => {
     expect(run(app, '1 thru 3 - 3').said).toBe('2 lights (3 taken out)');
   });
 });
+
+describe('a console owner on the command line (review 7)', () => {
+  it('a preset by its number, as palettes on a desk; one there isn\'t is said', async () => {
+    const { app } = await show();
+    app.show.presets.push({ id: 'p1', name: 'Half', kind: 'intensity', values: { intensity: 0.5 } } as never,
+      { id: 'p2', name: 'Low', kind: 'intensity', values: { intensity: 0.2 } } as never);
+    const n = app.show.presets.length;
+    const r = run(app, `1 thru 2 @ preset ${n}`);
+    expect(r.ok).toBe(true); expect(r.said).toContain(`Low (preset ${n})`);
+    expect(app.selected.length).toBe(2);
+    expect(run(app, `preset ${n - 1}`).said).toContain('Half');
+    expect(run(app, `3 pal ${n + 5}`)).toMatchObject({ ok: false });
+    expect(run(app, `3 pal ${n + 5}`).said).toContain(`there's no preset ${n + 5}`);
+  });
+  it('a level with three decimals is a typo, not 1 %', async () => {
+    const { app } = await show();
+    const r = run(app, '1 at 1.201');
+    expect(r.ok).toBe(false); expect(r.said).toContain("isn't a level");
+    expect(app.programmer.a).toBeUndefined();
+  });
+});

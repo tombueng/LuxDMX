@@ -569,7 +569,9 @@ Three more demos come with their own room on the 3D stage:
     ff (full), t and > (thru). More than full (`@ 150`) is full and says so. On the keypad **Full**
     ends the command, as on a desk (1 Thru 3 Full, no Enter). Desk words work too: `store` (record), `fade` (time), `go to cue 5`,
     `fixture 5` or `chan 5` (just 5); `all` while stepping is the stepped selection again. A preset goes by its name, for the lights said or the ones selected: `1 thru 4 red`,
-    `group 2 @ 50 warm white`, `blue`. What didn't work stays to be read, and the next thing typed replaces it. Typing anywhere on the console goes to the command line, ↑ brings back the last
+    `group 2 @ 50 warm white`, `blue`; or by its number, as palettes on a desk (it's small in the corner of each preset's
+    tile): `1 thru 4 @ preset 3`, `group 2 pal 3`, `preset 3`. A level with three decimals (`1 at 1.201`) is said as a typo, not
+    taken as 1 %. What didn't work stays to be read, and the next thing typed replaces it. Typing anywhere on the console goes to the command line, ↑ brings back the last
     one; the keypad keeps a phone's own keyboard down (⌫ rubs out the last digit or word, Esc empties
     the line).
   - **Next / Prev** step through the selection one light at a time; with Highlight on each one
