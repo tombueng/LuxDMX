@@ -26,16 +26,30 @@
   const p = $derived({ ...paramsOf(kind, params), look: true });
   const count = $derived(n || (def?.category === 'move' ? 4 : 8));
 
-  $effect(() => { if (!paused) return clock.use(); });
+  // Only a card on screen moves: the library has dozens, and every one drawing every frame (the off
+  // screen ones too) put the page at 7 frames a second with the music on. One off screen keeps the
+  // picture it had; its first one is drawn all the same.
+  let onScreen = $state(true);
+  $effect(() => {
+    const c = canvas;
+    if (!c || typeof IntersectionObserver === 'undefined') return;
+    const io = new IntersectionObserver((es) => { for (const e of es) onScreen = e.isIntersecting; }, { rootMargin: '80px' });
+    io.observe(c);
+    return () => io.disconnect();
+  });
+  $effect(() => { if (!paused && onScreen) return clock.use(); });
+  let drawn = false;
 
   $effect(() => {
     const t = paused ? 1.3 : clock.t;
+    if (!onScreen && drawn) return;
     const ctx = canvas?.getContext('2d');
     if (!ctx || (!def && !pic)) return;
     const dpr = window.devicePixelRatio || 1;
     if (canvas!.width !== w * dpr) { canvas!.width = w * dpr; canvas!.height = h * dpr; }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
+    drawn = true;
     if (pic) { drawPicture(ctx, pic, t); return; }
     // (an effect that can't run, a broken formula or program from a show someone sent: a dark
     // card, not an error on every tick)

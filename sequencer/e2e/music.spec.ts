@@ -51,3 +51,19 @@ test('a VU meter on a pixel bar moves with the music', async ({ page, context })
   }
   expect(lit.size).toBeGreaterThan(2);
 });
+
+// The effect library with the music on: only the cards on screen move (dozens of them drawing every
+// frame, the off screen ones too, put the page at 7 frames a second and a click never landed)
+test('the effect library stays smooth with the music on', async ({ page, context }) => {
+  await context.grantPermissions(['microphone']);
+  await openConnected(page);
+  await patch(page, 'gen-bar8', 1, 0, 'Bar');
+  await selectAll(page);
+  await page.locator('.top').getByRole('button', { name: 'Follow the music' }).click();
+  await page.locator('.side .tabs').getByRole('tab', { name: 'Effects' }).click();
+  await page.locator('.ep').getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'Add an effect' })).toBeVisible();
+  await page.waitForTimeout(500);
+  const fps = await page.evaluate(() => new Promise<number>((res) => { let n = 0; const t0 = performance.now(); const f = () => { n++; if (performance.now() - t0 < 2000) requestAnimationFrame(f); else res(n / 2); }; requestAnimationFrame(f); }));
+  expect(fps).toBeGreaterThan(25);
+});
