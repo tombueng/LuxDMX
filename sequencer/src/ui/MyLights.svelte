@@ -111,6 +111,7 @@
     const text = made!.lights.map((l) => `${l.name}\t${manyUnis ? `universe ${l.universe}\t` : ''}address ${l.address}\t${l.channels} channels`).join('\n');
     try { await navigator.clipboard.writeText(text); ui.toast('The addresses are copied'); } catch { ui.toast('Copying isn\'t allowed here: select the list and copy it'); }
   }
+  let badStart = $state<string | null>(null);   // (the row whose From address was out of range: said, not just cleared)
 </script>
 
 <Modal title={made ? 'Your show is ready' : 'These are my lights'} {onclose} wide top>
@@ -161,7 +162,8 @@
                 {/if}
                 {#if r.spots.length > 1}<label>Where <select bind:value={r.spot} aria-label="Where the {r.what} are">{#each r.spots as s (s)}<option value={s}>{SPOT_LABEL[s]}</option>{/each}</select></label>{/if}
                 <label>From address <input type="number" min="1" max="512" placeholder={String(patch.lights.find((l) => haves[l.have]?.name === r.name)?.address ?? 1)} value={r.start ?? ''} aria-label="First address of the {r.what}"
-                  onchange={(e) => { const v = (e.target as HTMLInputElement).valueAsNumber; r.start = v >= 1 && v <= 512 ? Math.round(v) : null; (e.target as HTMLInputElement).value = r.start ? String(r.start) : ''; }} /></label>
+                  onchange={(e) => { const el = e.target as HTMLInputElement, v = el.valueAsNumber, typed = el.value !== ''; r.start = v >= 1 && v <= 512 ? Math.round(v) : null; el.value = r.start ? String(r.start) : ''; badStart = typed && !r.start ? r.key : badStart === r.key ? null : badStart; }} /></label>
+                {#if badStart === r.key}<span class="badaddr">Addresses go from 1 to 512.</span>{/if}
               </div>
               {#if finding === r.key}
                 <ModelFinder label="Find the model of the {r.what}" could={(e) => could(r.key, e)} take={(t) => take(r, t)} onclose={() => (finding = null)} instead="Take the one with the same number of channels." />
@@ -231,4 +233,5 @@
   .scroll { max-height: 40vh; overflow: auto; width: 100%; } table { border-collapse: collapse; font-variant-numeric: tabular-nums; } th, td { text-align: left; padding: .25rem 1.4rem .25rem 0; border-bottom: 1px solid var(--line); } th { font-weight: 500; color: var(--muted); font-size: .82rem; }
   .seg .on span { color: var(--text); } .det button, .go button { white-space: normal; }
   @media (max-width: 760px) { .two { grid-template-columns: minmax(0, 1fr); } .det select { max-width: 60vw; } }
+  .badaddr { color: var(--pink); font-size: .82rem; }
 </style>

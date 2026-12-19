@@ -61,9 +61,12 @@
     else if ((e.key === 'Home' || e.key === 'End') && el.tagName !== 'INPUT' && order.length) { e.preventDefault(); auto = false; curId = order[e.key === 'Home' ? 0 : order.length - 1].id; }
   }
   // the address is only taken when typed and confirmed (Enter, or leaving the field)
+  let addrBad = $state(false);
+  $effect(() => { void f?.id; addrBad = false; });
   function setAddress(e: Event) {
     const el = e.target as HTMLInputElement, v = Number(el.value);
-    if (!f || !Number.isInteger(v) || v < 1 || v > 512) { if (f) el.value = String(f.address); return; }
+    if (!f || !Number.isInteger(v) || v < 1 || v > 512) { if (f) { el.value = String(f.address); addrBad = true; } return; }
+    addrBad = false;
     if (v !== f.address) { app.checkpoint(); f.address = v; app.markDirty(0); }
   }
   // ---- what came on: kept while the app is open, so a walk can be gone on with
@@ -109,6 +112,8 @@
         <!-- blind, nothing would light: said, with the way out -->
         <p class="blindnote">You're blind: the lights don't get this. <button onclick={() => void app.askOnStage()}>Send to the stage…</button></p>
       {/if}
+      <!-- (said before the light is looked at: "nothing came on" sent people up a ladder for a cable that was fine) -->
+      {#if !reached && app.bridges.some((b) => b.state === 'ready')}<p class="blindnote nobox">No connected box sends universe {f.universe}: this light can't come on. Give it the universe a box sends (most use 0), or set a box's output to {f.universe}.</p>{/if}
       <div class="big">
         <span class="k">{i + 1} / {order.length}</span>
         <h3>{f.name}</h3>
@@ -116,6 +121,7 @@
         <span class="addr">Universe {f.universe} · address
           <input type="text" inputmode="numeric" value={f.address} aria-label="Address of {f.name}"
                  onchange={setAddress} onkeydown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />{#if n > 1}<span class="faint">uses {f.address} to {f.address + n - 1}</span>{/if}</span>
+        {#if addrBad}<span class="err">Addresses go from 1 to 512: kept {f.address}.</span>{/if}
         <DipSwitch address={f.address} onchange={(a) => { app.checkpoint(); f.address = a; app.markDirty(0); }} />
         {#if overlap.length}<span class="err">Shares channels with {overlap.join(', ')}</span>{/if}
         {#if seen[f.id]}<span class="was" class:bad={seen[f.id] === 'nothing'}><Icon name={seen[f.id] === 'right' ? 'check' : 'close'} size={14} />{seen[f.id] === 'right' ? 'came on' : 'nothing came on'}</span>{/if}

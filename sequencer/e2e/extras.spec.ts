@@ -338,3 +338,24 @@ test('removing machines takes their shot lists with them (and the cue actions th
   const toss = await page.evaluate(() => (window as any).__luxdmx.show.cueLists.find((l: any) => l.name === 'Wedding').cues.find((c: any) => c.name === 'Bouquet toss').actions ?? []);
   expect(toss).toEqual([]);
 });
+
+// A light typed onto a universe no box sends: marked in the list and said first in Check the patch
+// (it was just dark, and "nothing came on" sent people up a ladder); an address out of range is said
+test('a universe no box sends: marked in the list and said in Check the patch; a bad address is said', async ({ page }) => {
+  await openConnected(page);
+  await patch(page, 'gen-dimmer', 1, 0, 'D');
+  await patch(page, 'gen-dimmer', 1, 5, 'Far');
+  await expect(page.locator('.fl .usage .chip.nobox')).toHaveText(/U5: 1\/512 · no box/);
+  await expect(page.locator('.fl .usage .chip.nobox')).toHaveCount(1);
+  await page.locator('.fl').getByRole('button', { name: 'Check the patch' }).click();
+  const dlg = page.getByRole('dialog', { name: 'Check the patch' });
+  await expect(dlg.locator('h3')).toHaveText('D');
+  await expect(dlg.locator('.nobox')).toHaveCount(0);
+  await dlg.getByRole('button', { name: 'This one' }).click();
+  await expect(dlg.locator('h3')).toHaveText('Far');
+  await expect(dlg.locator('.nobox')).toContainText('No connected box sends universe 5');
+  const a = dlg.getByLabel('Address of Far');
+  await a.fill('600'); await a.press('Enter');
+  await expect(dlg.locator('.err')).toContainText('Addresses go from 1 to 512: kept 1.');
+  await expect(a).toHaveValue('1');
+});

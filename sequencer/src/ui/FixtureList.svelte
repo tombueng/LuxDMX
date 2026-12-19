@@ -46,6 +46,13 @@
   // (a big rig's many universes: one line saying how many and which are over-full, the chips on a
   // click, so they never push the lights out of the list)
   const MANY_UNIS = 4;
+  // universes no connected box sends (with a box connected at all): their lights stay dark, said on
+  // the universe's chip and the lights' addresses (a light typed onto universe 5 was dark without a word)
+  const unreached = $derived.by(() => {
+    void app.bridgeRev;
+    const up = app.bridges.filter((b) => b.state === 'ready');
+    return new Set(up.length ? usage.map(([u]) => u).filter((u) => !up.some((b) => b.reaches(u))) : []);
+  });
   const overFull = $derived(usage.filter(([, n]) => n > 512).map(([u]) => u));
   const usedChannels = $derived(usage.reduce((a, [, n]) => a + n, 0));
 
@@ -193,7 +200,7 @@
           <!-- (short on the row, so the light's name keeps its room; the whole of it in the title) -->
           <!-- (armed: striped, safe: plain; the top bar says it in words) -->
           {#if risk !== 'light'}<span class="chip risk {risk}" class:armed={app.sfxArmed && (risk === 'once' || risk === 'hazard')} aria-label="{RISK_LABEL[risk]}{(risk === 'once' || risk === 'hazard') ? (app.sfxArmed ? ', armed' : ', safe') : ''}" title="{RISK_LABEL[risk]}: {RISK_HINT[risk]}{(risk === 'once' || risk === 'hazard') ? (app.sfxArmed ? ' Armed right now.' : ' Safe right now (not armed).') : ''}">{RISK_SHORT[risk]}</span>{/if}
-          <span class="chip addr" title={clash.has(f.id) ? 'Overlaps another fixture!' : `Universe ${f.universe}, DMX ${f.address} to ${f.address + width(f.id) - 1}`}>{#if clash.has(f.id)}<span aria-hidden="true">⚠ </span>{/if}{oneUni ? f.address : `U${f.universe} · ${f.address}`}</span>
+          <span class="chip addr" class:nobox={unreached.has(f.universe)} title={clash.has(f.id) ? 'Overlaps another fixture!' : unreached.has(f.universe) ? `No connected box sends universe ${f.universe}: this light stays dark` : `Universe ${f.universe}, DMX ${f.address} to ${f.address + width(f.id) - 1}`}>{#if clash.has(f.id)}<span aria-hidden="true">⚠ </span>{/if}{oneUni ? f.address : `U${f.universe} · ${f.address}`}</span>
           <span class="lvl" title="Intensity right now"><span style="height:{Math.round(levelOf(l) * 100)}%"></span></span>
         </li>
         {/if}
@@ -202,7 +209,7 @@
     <div class="usage">
       {#if usage.length <= MANY_UNIS}
         {#each usage as [u, n] (u)}
-          <span class="chip" class:orange={n > 512} title="Channels used on universe {u}">U{u}: {n}/512</span>
+          <span class="chip" class:orange={n > 512} class:nobox={unreached.has(u)} title={unreached.has(u) ? `No connected box sends universe ${u}: these lights stay dark. A box's output set to ${u}, or the lights on the universe a box sends` : `Channels used on universe ${u}`}>U{u}: {n}/512{unreached.has(u) ? ' · no box' : ''}</span>
         {/each}
       {:else}
         <details class="many">
@@ -256,4 +263,5 @@
   /* armed: hazard stripes, not only a colour (filled and outlined in two reds read alike red-green blind) */
   .risk.armed { color: #fff; background: repeating-linear-gradient(135deg, #7a1d0c 0 4px, #b4400f 4px 8px); border-color: #ff7a1c; }
   .num { color: var(--muted); font-variant-numeric: tabular-nums; font-size: .8rem; min-width: 1.6em; text-align: right; flex: none; }
+  .chip.nobox { color: var(--pink); border-color: var(--pink); }
 </style>

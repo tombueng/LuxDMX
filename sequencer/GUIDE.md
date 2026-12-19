@@ -803,6 +803,9 @@ Three more demos come with their own room on the 3D stage:
   Say what came on: **This one** ticks it off and goes on, **Another one** lets the two change
   addresses in the show (so nobody climbs up to set them again), **Nothing** says where to look
   first and keeps the light on the list of those still dark. Close it and go on later.
+  A light on a universe no connected box sends says so at the top (it can't come on), and the
+  fixture list marks that universe's chip "no box" in pink. An address outside 1 to 512 is said
+  and the old one kept. The Channels tab names a light's addresses as "addresses 8 to 14 (universe 0)".
 - **The rig with RDM** (**Rig** next to the boxes at the top, or Ctrl+K "rdm"): lights that speak
   RDM say who they are, where they listen and how they're doing. **Scan the rig** asks every
   connected box (each LuxDMX box with its own RDM controller, through its bridge page; any Art-Net
