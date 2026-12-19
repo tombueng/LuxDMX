@@ -46,8 +46,11 @@
   // on a laptop without much of a graphics card took everything, the box's little window with it,
   // and the bar blamed the Wi-Fi). Counted only while a slow bar is up.
   let pageFps = $state(60);
+  // (on whether there's a slow bar at all: the list is made anew at every report of the box's page,
+  // and the count started again each time, never reaching its second)
+  const anySlow = $derived(slow.length > 0);
   $effect(() => {
-    if (!slow.length || typeof requestAnimationFrame === 'undefined') { pageFps = 60; return; }
+    if (!anySlow || typeof requestAnimationFrame === 'undefined') { pageFps = 60; return; }
     let n = 0, from = performance.now(), id = 0;
     const count = (t: number) => { n++; if (t - from >= 1000) { pageFps = Math.round((n * 1000) / (t - from)); n = 0; from = t; } id = requestAnimationFrame(count); };
     id = requestAnimationFrame(count);
