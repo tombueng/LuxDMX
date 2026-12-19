@@ -951,7 +951,9 @@ Three more demos come with their own room on the 3D stage:
   song that's up, each other one is a new song with its tempo and parts found, and **Light them all**
   puts looks on every one of them. **Count-in**: none (the drummer counts) or a bar of
   clicks from this device. **Between songs**: a look a song that ends by itself goes to (else its
-  last look stays). On Live the generated page starts with the band's buttons: **Play** (and
+  last look stays). On Live the generated page starts with the band's buttons (with two or more
+  songs, or one that has a file or cues: a band without backing tracks has a set of names too, Next
+  song steps through it and Play on a song with nothing to play says so): **Play** (and
   Pause; it says the song and where it is), **Next song** (it names the one after) and **Next
   part**, with the keys `,` `.` and `-`, and MIDI Learn like any button (a foot pedal); Edit, Add,
   "Songs" puts them on a page of your own. The chip at the top (**2/5** and the song's name) opens the

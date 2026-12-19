@@ -55,7 +55,8 @@ export function buskingPage(show: Show, go = '') {
   // A song on the timeline (or a set of them): the band's buttons first and big, Play / pause and
   // Next song, then Next part; their keys take none of the others' (a pedal or a MIDI pad is one
   // Learn away)
-  if (songsOf(show).some((t) => t.items.length || t.audio || t.demo)) {
+  // (a band without backing tracks has a set list of names and an order: two songs are a set too)
+  if (songsOf(show).length > 1 || songsOf(show).some((t) => t.items.length || t.audio || t.demo)) {
     w.push({ id: 'h-set', type: 'label', label: 'Set list' });
     w.push({ id: 'song-play', type: 'song', do: 'play', size: 2, key: ',' }, { id: 'song-next', type: 'song', do: 'next', size: 2, key: '.' },
       { id: 'song-part', type: 'song', do: 'part', key: '-' });
