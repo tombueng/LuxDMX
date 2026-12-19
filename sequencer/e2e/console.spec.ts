@@ -507,3 +507,25 @@ test('the command line: copy cue 1 at cue 10, move cue 2 to 9.5; a taken number 
   await command(page, 'copy cue 1 at 10');
   await expect(said(page)).toContainText('already');
 });
+
+// The cue sheet under the playbacks: the list GO plays, number, name, fade, delay, Then; edited in
+// place, a row's Go goes there and that row is marked
+test('the cue sheet: cues with number, name, fade and delay, edited in place; Go on a row goes there', async ({ page }) => {
+  await rig(page);
+  await command(page, '1 @ full'); await command(page, 'record');
+  await command(page, '2 @ full'); await command(page, 'record');
+  const sheet = view(page).locator('.sheet');
+  await expect(sheet.locator('tbody tr')).toHaveCount(2);
+  await expect(sheet).toContainText('cue only');
+  await sheet.getByLabel('Fade of cue 2').fill('4.5');
+  await sheet.getByLabel('Fade of cue 2').press('Tab');
+  await sheet.getByLabel('Delay of cue 2').fill('1');
+  await sheet.getByLabel('Delay of cue 2').press('Tab');
+  await sheet.getByLabel('Name of cue 1').fill('Opening');
+  await sheet.getByLabel('Name of cue 1').press('Enter');
+  const q = await page.evaluate(() => { const a = (window as any).__luxdmx, l = a.liveList ?? a.list; return l.cues.map((c: any) => [c.name, c.fade, c.delay ?? 0]); });
+  expect(q[0][0]).toBe('Opening');
+  expect(q[1].slice(1)).toEqual([4.5, 1]);
+  await sheet.getByRole('button', { name: 'Go to cue 1' }).click();
+  await expect(sheet.locator('tr.live')).toHaveAttribute('data-cue', '1');
+});

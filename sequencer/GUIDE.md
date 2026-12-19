@@ -591,6 +591,10 @@ Three more demos come with their own room on the 3D stage:
     a reload. Faders move from where they are, by how far you drag (a finger landing on the track
     doesn't make it jump), with the wheel or the keyboard (arrows, Page Up/Down, Home is 0, End is
     full; a mouse's double-click: full and back, not on a cue list's fader).
+  - **Cue sheet** under the cue lists, as a desk's cue list window: the list GO plays (or the one
+    picked in it), each cue with its number, name, fade, delay and what comes after it (GO, follow,
+    on after so many seconds, beats), and whether the list tracks or is cue only. Name, fade and delay
+    edit in place (one Undo each); **Go** on a row goes to that cue, and the cue on stage is marked green.
   - **Encoders** for what the selection has, a page each: Intensity (and strobe), Position (pan,
     tilt, move speed), Colour (hue and saturation, a white light turned in hue gets full colour;
     white, amber, UV, colour temperature), Beam (zoom, focus, iris, frost, prism, rotations, and the
