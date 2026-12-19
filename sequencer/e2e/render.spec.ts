@@ -203,3 +203,19 @@ test('4K rendered for real; and there is a codec for 8K', async ({ page }) => {
   const file = await readBack(new Uint8Array(fs.readFileSync((await dl.path())!)));
   expect([file.w, file.h, file.frames]).toEqual([3840, 2160, 25]);
 });
+
+// Previs set in the programmer and nothing recorded: the panel opens on 1080p and 10 s, says the
+// programmer isn't in it and the video would be dark, and Put it in ticks it
+test('render panel: 1080p and 10 s to start; what is only in the programmer is said and put in with one click', async ({ page }) => {
+  await openConnected(page);
+  await patch(page, 'gen-rgb', 2, 0, 'W');
+  await selectAll(page); await full(page);
+  await open3d(page);
+  const p = await panel(page);
+  await expect(p.getByRole('button', { name: '1080p', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(p.getByLabel('Seconds to render')).toHaveValue('10');
+  await expect(p.locator('.warnnote')).toContainText('nothing is recorded, so it would be dark');
+  await p.getByRole('button', { name: 'Put it in' }).click();
+  await expect(p.getByRole('checkbox', { name: /With what's in the programmer/ })).toBeChecked();
+  await expect(p.locator('.warnnote')).toHaveCount(0);
+});

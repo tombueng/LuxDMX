@@ -1177,7 +1177,9 @@ Three more demos come with their own room on the 3D stage:
   say (at most to the song's end: a short clip with its sound), or **the look as it is** for as many
   seconds, with no sound (without a song on the timeline, only that). It starts from the
   look on stage now (the lists playing, the effects on, the masters), then the song's cues come at
-  their moments; **With what's in the programmer** takes the programmer along too. The sound is the
+  their moments; **With what's in the programmer** takes the programmer along too (when the
+  programmer holds something and it's off, the panel says so, and that the video would be dark if
+  nothing is recorded; **Put it in** ticks it). It starts on 1080p and 10 s. The sound is the
   song's file (or the demo beat) mixed at full, not the speakers. The panel says how long the video
   is and about how big the file gets. While it renders the 3D stage shows the frames being drawn and
   a chip counts the per cent and the time left (at the video's shape, not stretched to the
