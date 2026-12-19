@@ -148,6 +148,8 @@ later. It remembers your answers: for one PAR more, open it again and make the s
    computer and channel doesn't play the page. A very soft note (velocity under 10: crosstalk, a key
    brushed) is no press. Foot switches that send a program change learn too (a press each time). A
    pad that isn't on a button yet is said once, never for a device nothing was learned from.
+   A pad learned on one page still plays it while another page is on screen, unless that page
+   has its own job for the same pad (a pedal for Next song doesn't go dead on a second page).
 
 Press `?` for every keyboard shortcut and `Ctrl+K` to find anything. No lights connected yet?
 With **the last show** chosen, the app opens with a **welcome** in front of everything (the plan

@@ -49,4 +49,11 @@ describe('MIDI from the stage', () => {
     app.midiIn.take({ kind: 'note', ch: 1, num: 41, value: 0.8, dev: 'Pad' });
     expect(ui.toastText).toBe('');
   });
+  it('a pad learned on one page plays there while another page is on screen, unless that page has it', async () => {
+    const { app } = await page();
+    app.show.pages.push({ id: 'Q', name: 'Ballads', widgets: [] } as never);
+    app.page = 'Q';
+    app.midiIn.take({ kind: 'note', ch: 1, num: 36, value: 0.8, dev: 'Pad' });
+    expect(on(app)).toBe(true);
+  });
 });
