@@ -359,3 +359,32 @@ test('a universe no box sends: marked in the list and said in Check the patch; a
   await expect(dlg.locator('.err')).toContainText('Addresses go from 1 to 512: kept 1.');
   await expect(a).toHaveValue('1');
 });
+
+// Limits that hold whatever asks: a group "never brighter than" 60 % (blinders in a small pub),
+// set from its menu, on the wire with the look at full; and the show's strobe limit from Ctrl+K
+test('a group never brighter than its limit, on the wire; the strobe limit from Ctrl+K', async ({ page }) => {
+  await openConnected(page);
+  await patch(page, 'gen-dimmer', 2, 0, 'D');
+  await page.evaluate(() => { const a = (window as any).__luxdmx; a.selected = [a.show.fixtures[0].id]; });
+  await page.evaluate(() => (window as any).__luxdmx.groupFromSelection('Blinders'));
+  await tab(page, 'Groups');
+  await page.locator('li[data-group="Blinders"]').getByRole('button', { name: 'More for Blinders' }).click();
+  await page.locator('.ctx').getByRole('menuitem', { name: 'Never brighter than…' }).click();
+  const ask = page.getByRole('dialog', { name: /Blinders: never brighter than/ });
+  await ask.getByLabel('At most (%)').fill('60');
+  await ask.getByRole('button', { name: 'Set the limit' }).click();
+  await expect(page.locator('li[data-group="Blinders"]')).toContainText('max 60 %');
+  await selectAll(page); await full(page);
+  await expect.poll(() => channels(0, 2)).toEqual([153, 255]);
+  // Undo takes the limit away
+  await page.keyboard.press('Control+z');
+  await expect(page.locator('li[data-group="Blinders"]')).not.toContainText('max 60 %');
+  // the strobe limit: found by "strobe", asked, kept in the show
+  await page.keyboard.press('Control+k');
+  await page.keyboard.type('strobe limit');
+  await page.getByRole('dialog', { name: 'Find anything' }).getByRole('option', { name: /^Strobe limit/ }).click();
+  const s = page.getByRole('dialog', { name: 'Strobe at most' });
+  await s.getByLabel('Of the fastest (%)').fill('20');
+  await s.getByRole('button', { name: 'Set the limit' }).click();
+  expect(await page.evaluate(() => (window as any).__luxdmx.show.settings.strobeMax)).toBe(0.2);
+});

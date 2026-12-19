@@ -75,7 +75,7 @@ allows unknown fields everywhere, like readers must).
 | `effects` | Effect[] | chases, rainbows, moves: see Effects |
 | `pages` | Page[] | live control pages: see Pages |
 | `outputs` | object | `devices`: `[{ "host": "192.168.1.50" }]`, the LuxDMX boxes to send to |
-| `settings` | object | `bpm`: tempo for beat-based cues and effects; `stage`: `{ image, opacity }`, a picture (data: URL) drawn under the stage; `marks`: the stage's marks, below |
+| `settings` | object | `bpm`: tempo for beat-based cues and effects; `stage`: `{ image, opacity }`, a picture (data: URL) drawn under the stage; `marks`: the stage's marks, below; `strobeMax`: the fastest strobe any light may do, 0 to 1 of its range (not set: no limit) |
 | `timeline`, `setlist` | object | the song that's up, and the other songs of the set: see The timeline, The set list |
 | `extensions` | object | anything else, under reverse-domain keys |
 
@@ -256,6 +256,8 @@ the group (without `cells` of its own) runs on just them, in this order. `num` (
 number from 1, no two the same) is its number on the console ("group 5"); it stays when the list
 is reordered. A group without one counts by its place, after the numbers that are taken (a show
 from before has none: its groups are 1, 2, 3 in order).
+`max` (optional, 0 to under 1): its lights (or its cells) are never brighter than that, whatever
+a look, a flash or a master asks; not set is no limit.
 
 ## Values
 

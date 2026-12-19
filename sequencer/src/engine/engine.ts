@@ -747,7 +747,7 @@ export class Engine {
       if (lc && s.cells) for (const [k, c] of Object.entries(lc)) { const d = s.cells[+k]; if (d) Object.assign(d, c, c.color ? { color: { ...c.color } } : {}); }
       // a strobing flash on a light with no strobe channel (a pixel strip, a plain PAR): its level
       // blinks instead, 2 to 12 times a second (the frames go out at 40 a second)
-      const rate = typeof r.strobe === 'number' ? r.strobe : 0;
+      const rate = typeof r.strobe === 'number' ? Math.min(r.strobe, show.settings.strobeMax ?? 1) : 0;
       if (rate > 0.02 && !capsOf(modes.get(fid)).strobe) {
         const hz = 2 + 10 * rate;
         if (Math.floor((now - this.strobeFrom) * hz * 2 + 1e-6) % 2 === 1) { s.intensity = 0; if (s.cells) for (const c of s.cells) c.intensity = 0; if (s.cellLvl) s.cellLvl = new Float64Array(s.cellLvl.length); }
@@ -767,6 +767,9 @@ export class Engine {
     }
     // (living room: a strobe at most a slow flicker, whatever the look asks)
     if (this.gentle > 0) for (const f of show.fixtures) { const s = stage[f.id]; if (s?.strobe) s.strobe = Math.min(s.strobe, GENTLE_STROBE); }
+    // (the show's strobe limit, for a photosensitive audience: no light strobes faster, whatever asks)
+    const sMax = show.settings.strobeMax;
+    if (sMax !== undefined && sMax < 1) for (const f of show.fixtures) { const s = stage[f.id]; if (s?.strobe) s.strobe = Math.min(s.strobe, sMax); }
     for (const f of show.fixtures) {
       const s = stage[f.id], gm = gm0 * (byGroup?.get(f.id) ?? 1);
       const cm = byCell?.get(f.id);
@@ -787,6 +790,27 @@ export class Engine {
         // (no dimmer, its shutter set by hand or by an imported scene: Blackout closes it all the same)
         if (gm <= 0.002 && m && byShutter(m)) m.channels.forEach((c, i) => { if (shutAt(c) !== undefined) delete raw[i]; });
         s.raw = raw;
+      }
+    }
+
+    // A group's limit: its lights (or its cells) never brighter than it says, after every master
+    // and flash (one tap on Crowd blinders put 8 lights at full in a small pub)
+    for (const g of show.groups) {
+      if (!(g.max !== undefined && g.max < 1)) continue;
+      const mx = Math.max(0, g.max);
+      for (const id of g.fixtures) {
+        const s = stage[id];
+        if (!s) continue;
+        if (g.cells?.length) {
+          if (s.cells) for (const k of g.cells) { const c = s.cells[k]; if (c && (c.intensity ?? 0) > mx) c.intensity = mx; }
+          else if (s.cellLvl) for (const k of g.cells) if (k < s.cellLvl.length && s.cellLvl[k] > mx) s.cellLvl[k] = mx;
+          else if ((s.intensity ?? 0) > mx) { const n = capsOf(modes.get(id)).cells; if (n > 1) { s.cellLvl = new Float64Array(n).fill(s.intensity ?? 0); for (const k of g.cells) if (k < n) s.cellLvl[k] = mx; } }
+          continue;
+        }
+        if ((s.intensity ?? 0) > mx) s.intensity = mx;
+        if (s.cells) for (const c of s.cells) if ((c.intensity ?? 0) > mx) c.intensity = mx;
+        if (s.cellLvl) for (let k = 0; k < s.cellLvl.length; k++) if (s.cellLvl[k] > mx) s.cellLvl[k] = mx;
+        if (s.raw) { const m = modes.get(id); for (const [ch, v] of Object.entries(s.raw)) if (LIGHT.has(m?.channels[+ch]?.attr ?? '') && v > mx * 255) s.raw[ch] = Math.round(mx * 255); }
       }
     }
 

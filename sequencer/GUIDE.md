@@ -466,6 +466,11 @@ Three more demos come with their own room on the 3D stage:
   every light goes to half at most and strobes only flicker slowly, whatever a look or effect asks.
   An orange badge next to the master says so while it's on; a click on it lifts it. This browser
   remembers it.
+- **Limits that hold** (kept in the show, one Undo each): a group's menu has **Never brighter
+  than…**: its lights stay at or under that percentage whatever a look, a flash or a blinder asks
+  (blinders at 60 % in a small pub; the group's row says "max 60 %"). **Strobe limit…** (Ctrl+K
+  "strobe") caps how fast any light strobes, as a share of its fastest, for a photosensitive
+  audience (0 is no strobe at all). Empty or 100 takes a limit away.
 - **Fade out** (on the generated live page, next to the masters): the end of a song, everything to
   black over 5 seconds; press again and it comes back, and so does the next look you play. Moving
   the grand master by hand takes over.
