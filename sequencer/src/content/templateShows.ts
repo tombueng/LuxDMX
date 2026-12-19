@@ -25,7 +25,7 @@ export interface TemplateShow {
 
 export const TEMPLATE_SHOWS: Record<string, TemplateShow> = {
   Band: {
-    crowd: 'concert', song: 'revolution-now', list: 'Songs', end: 'Blackout',
+    crowd: 'concert', song: 'revolution-now', list: 'Looks', end: 'Blackout',
     sets: {
       intro: [['Intro: thunder']], verse: [['Verse', 'Searchlights'], ['Verse', 'Love song'], ['Acoustic', 'Verse']], build: [['Drum solo', 'Strobe storm'], ['Beam show']],
       chorus: [['Chorus', 'Rock out'], ['Rock out', 'Head bang'], ['Rainbow', 'Chorus']], solo: [['Guitar solo', 'Spirograph']], break: [['Ballad', 'Star field'], ['Love song']],
