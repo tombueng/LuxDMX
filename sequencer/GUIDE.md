@@ -334,7 +334,7 @@ Three more demos come with their own room on the 3D stage:
   pictures give way at once: they update every other frame, then draw simpler (the 3D stage with
   fewer frames a second and no glow, never fewer pixels than the screen has; the plan without its
   blur and moving bits), and come back up after a few calm seconds. The chip in the stage's header shows how hard the page
-  works (a dot: green on time, orange a few late frames, red late; ▾ while the drawing has given
+  works (a dot: green on time, orange a few late frames, red late, and then it says **⚠ late frames**: some DMX frames went out late because the computer was busy; ▾ while the drawing has given
   way); open, it shows the output's frames a second and its longest gap, the graphics card's time
   per 3D frame (where the browser says), and the **drawing quality** slider (Low, Medium, High:
   the most it may draw; High until you pick another, kept in this browser).
