@@ -554,6 +554,7 @@ Three more demos come with their own room on the 3D stage:
   | `cue 5 "Chorus"`, `cue 5 label Chorus` | cue 5's name |
   | `update`, `update cue 5` | the cue on stage; cue 5 |
   | `goto cue 5`, `cue 5 time 3`, `delete cue 5` | by the cue's number, in the list Live plays or in `list 2` |
+  | `copy cue 1 at cue 10`, `move cue 3 to 9.5` | a copy of cue 1 as cue 10; cue 3 renumbered (it moves to where 9.5 goes); a number that's taken is said |
   | `go`, `back`, `release`, `go 2` | the list Live plays, or list 2 (GO on the last cue and Back on the first say so) |
   | `release all`, `off` | everything lets go |
   | `next`, `prev`, `clear`, `undo`, `blackout`, `highlight`, `lowlight` | as the buttons (`clear` with nothing set lets go of the selection, as on MA; `undo` says what it undid: the last change to the show) |

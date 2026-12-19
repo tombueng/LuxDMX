@@ -18,10 +18,11 @@ export interface Command {
   steps?: Step[];
   base?: 'new' | 'current';
   level?: Level;            // on what was said, or on the selection
-  action?: 'clear' | 'record' | 'go' | 'back' | 'release' | 'releaseall' | 'blackout' | 'highlight' | 'lowlight' | 'update' | 'next' | 'prev' | 'goto' | 'delete' | 'time' | 'undo' | 'redo' | 'help' | 'label';
+  action?: 'clear' | 'record' | 'go' | 'back' | 'release' | 'releaseall' | 'blackout' | 'highlight' | 'lowlight' | 'update' | 'next' | 'prev' | 'goto' | 'delete' | 'time' | 'undo' | 'redo' | 'help' | 'label' | 'copy' | 'move';
   list?: number;            // which list (from 1); none: the one Live plays
   cue?: number;             // a cue by its number (goto, record, update, delete, time)
   time?: number;            // a fade in seconds (cue 5 time 3, record cue 5 time 3)
+  to?: number;              // copy cue 1 at cue 10, move cue 3 to cue 9: the new number
   label?: string;           // a cue's name, in quotes (record cue 5 "Verse", cue 5 "Chorus"), or after "label"
   error?: string;
 }
@@ -35,7 +36,7 @@ const WORDS: Record<string, string> = {
   highlight: 'highlight', hl: 'highlight', list: 'list', l: 'list',
   next: 'next', prev: 'prev', previous: 'prev', last: 'prev',
   goto: 'goto', cue: 'cue', q: 'cue', time: 'time', delete: 'delete', del: 'delete',
-  undo: 'undo', oops: 'undo', redo: 'redo', help: 'help', '?': 'help',
+  undo: 'undo', oops: 'undo', redo: 'redo', help: 'help', '?': 'help', copy: 'copy', cp: 'copy', move: 'move', mv: 'move',
   // (desk words from MA and Eos: store is record, fade is time, a fixture or channel number is just
   // the number, "release all" and "off" let go of everything; lowlight as the panel's button)
   store: 'record', sto: 'record', fade: 'time', lowlight: 'lowlight', ll: 'lowlight', off: 'releaseall', releaseall: 'releaseall',
@@ -76,16 +77,21 @@ function levelOf(v: string[]): Level | string {
 // (a word it doesn't know, cut short: 3000 characters ran across the panels; a delay said plainly)
 const unknown = (w: string) => w === 'delay' ? 'a delay is in the cue\'s settings (More timing), not on the command line yet'
   : `"${w.length > 24 ? `${w.slice(0, 24)}…` : w}"? Try 1 thru 4 @ 50, group 2, goto cue 5, go, clear`;
-const ACTS = ['clear', 'record', 'go', 'back', 'release', 'releaseall', 'blackout', 'highlight', 'lowlight', 'update', 'next', 'prev', 'goto', 'delete', 'undo', 'redo', 'help'];
+const ACTS = ['clear', 'record', 'go', 'back', 'release', 'releaseall', 'blackout', 'highlight', 'lowlight', 'update', 'next', 'prev', 'goto', 'delete', 'undo', 'redo', 'help', 'copy', 'move'];
 const PLAIN = ['clear', 'releaseall', 'blackout', 'highlight', 'lowlight', 'next', 'prev', 'undo', 'redo', 'help'];
 function actionOf(t: string[]): Command {
-  let action: string | undefined, list: number | undefined, cue: number | undefined, time: number | undefined, i = 0;
+  let action: string | undefined, list: number | undefined, cue: number | undefined, time: number | undefined, to: number | undefined, i = 0;
   // (a number, "2.5" too)
   const num = () => { if (!isNum(t[i])) return undefined; let s = t[i++]; if (t[i] === '.' && isNum(t[i + 1])) { s += `.${t[i + 1]}`; i += 2; } return +s; };
   while (i < t.length) {
     const w = t[i++];
     if (w === 'list') { const n = num(); if (n === undefined || n < 1 || !Number.isInteger(n)) return { error: 'list takes a number from 1' }; list = n; continue; }
     if (w === 'cue') { const n = num(); if (n === undefined || !(n > 0)) return { error: 'cue takes a number (5, 2.5)' }; cue = n; continue; }
+    // (copy cue 1 at cue 10, move cue 3 to 9: "at" and "to" came in as @ and thru)
+    if ((w === '@' || w === 'thru') && (action === 'copy' || action === 'move') && cue !== undefined && to === undefined) {
+      if (t[i] === 'cue') i++;
+      const n = num(); if (n === undefined || !(n > 0)) return { error: `${action} cue ${cue} to what number? ${action} cue ${cue} at cue 10` }; to = n; continue;
+    }
     if (w === 'time') { const n = num(); if (n === undefined || n > 3600) return { error: 'time takes seconds (3, 0.5)' }; time = n; continue; }
     if (ACTS.includes(w) && !action) {
       action = w;
@@ -93,7 +99,7 @@ function actionOf(t: string[]): Command {
       if (isNum(t[i])) {
         if (['go', 'back', 'release'].includes(w)) { const n = num()!; if (n < 1 || !Number.isInteger(n)) return { error: `"${w}" takes a list number or nothing` }; list = n; }
         // ("goto 5", and as on ETC desks "record 5", "update 5", "delete 5": cue 5)
-        else if (['goto', 'record', 'update', 'delete'].includes(w)) { const n = num()!; if (!(n > 0)) return { error: 'cue takes a number (5, 2.5)' }; cue = n; }
+        else if (['goto', 'record', 'update', 'delete', 'copy', 'move'].includes(w)) { const n = num()!; if (!(n > 0)) return { error: 'cue takes a number (5, 2.5)' }; cue = n; }
         else return { error: `"${w}" takes ${PLAIN.includes(w) ? 'nothing after it' : '"cue" and a number'}` };
       }
       continue;
@@ -108,12 +114,14 @@ function actionOf(t: string[]): Command {
   }
   if (PLAIN.includes(action) && (list !== undefined || cue !== undefined || time !== undefined)) return { error: `"${action}" takes nothing after it` };
   if ((action === 'goto' || action === 'delete') && cue === undefined) return { error: `"${action}" takes a cue: ${action} cue 5` };
+  if ((action === 'copy' || action === 'move') && (cue === undefined || to === undefined)) return { error: `${action} cue 1 at cue 10: which cue, and its new number` };
   if (['go', 'back', 'release'].includes(action) && time !== undefined) return { error: `"${action}" takes a list number or nothing` };
   if (time !== undefined && action !== 'time' && action !== 'record') return { error: `"time" goes with a cue: cue 5 time 3` };
   const c: Command = { action: action as Command['action'] };
   if (list !== undefined) c.list = list;
   if (cue !== undefined) c.cue = cue;
   if (time !== undefined) c.time = time;
+  if (to !== undefined) c.to = to;
   return c;
 }
 
