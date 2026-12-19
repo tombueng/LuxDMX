@@ -1,8 +1,10 @@
 // MIDI controllers (pads, knobs, faders) for the live pages, through Web MIDI (Chrome, Edge,
 // Opera; Firefox asks for an add-on; Safari has none). Every incoming note or control change goes
 // to one listener; "learn" hands the next one to whoever asked.
-export interface MidiMsg { kind: 'note' | 'cc'; ch: number; num: number; value: number }   // value 0..1
-export interface MidiBinding { kind: 'note' | 'cc'; ch: number; num: number }
+// (`pc`: a program change, what many foot switches send: a press with no let-go. `dev`: the input it
+// came from, so a stage piano on the same channel as the pads doesn't play the page)
+export interface MidiMsg { kind: 'note' | 'cc' | 'pc'; ch: number; num: number; value: number; dev?: string }   // value 0..1
+export interface MidiBinding { kind: 'note' | 'cc' | 'pc'; ch: number; num: number; dev?: string }
 
 type Listener = (m: MidiMsg) => void;
 let access: MIDIAccess | null = null;
@@ -37,24 +39,27 @@ function attach() {
   if (!access) return;
   inputs = [];
   // a device that was unplugged can stay in the map for a while, marked disconnected
-  access.inputs.forEach((inp) => { if (inp.state === 'disconnected') return; inp.onmidimessage = (e) => handle(e.data); inputs.push(inp.name ?? 'MIDI input'); });
+  access.inputs.forEach((inp) => { if (inp.state === 'disconnected') return; inp.onmidimessage = (e) => handle(e.data, inp.name ?? undefined); inputs.push(inp.name ?? 'MIDI input'); });
   for (const w of watchers) w(inputs);
 }
 
 // Raw MIDI bytes -> a message. Note on with velocity 0 is a note off (most pads send that).
 export function parseMidi(d: Uint8Array | null): MidiMsg | null {
-  if (!d || d.length < 3) return null;
+  if (!d || d.length < 2) return null;
   const type = d[0] & 0xf0, ch = (d[0] & 0x0f) + 1;
+  if (type === 0xc0) return { kind: 'pc', ch, num: d[1], value: 1 };
+  if (d.length < 3) return null;
   if (type === 0x90) return { kind: 'note', ch, num: d[1], value: d[2] / 127 };
   if (type === 0x80) return { kind: 'note', ch, num: d[1], value: 0 };
   if (type === 0xb0) return { kind: 'cc', ch, num: d[1], value: d[2] / 127 };
   return null;
 }
-function handle(d: Uint8Array | null) {
+function handle(d: Uint8Array | null, dev?: string) {
   const m = parseMidi(d);
   if (!m) return;
+  if (dev) m.dev = dev;
   for (const f of seen) f(m);
-  if (learn && (m.kind === 'cc' || m.value > 0)) { const l = learn; learn = null; l(m); return; }
+  if (learn && (m.kind !== 'note' || m.value > 0)) { const l = learn; learn = null; l(m); return; }
   listener?.(m);
 }
 // everything that comes in, for whoever only looks
@@ -69,5 +74,8 @@ export const midiCanLight = () => { let yes = false; access?.outputs?.forEach((o
 export function onMidi(f: Listener | null) { listener = f; }
 // The next note or control that arrives goes to f instead of the pages.
 export function learnMidi(f: ((m: MidiMsg) => void) | null) { learn = f; }
-export const sameBinding = (b: MidiBinding | undefined, m: MidiMsg) => !!b && b.kind === m.kind && b.ch === m.ch && b.num === m.num;
-export const bindingLabel = (b: MidiBinding) => `${b.kind === 'note' ? 'Note' : 'CC'} ${b.num} · ch ${b.ch}`;
+// (a binding learned from one device answers only that device; one from before devices were kept, any)
+export const sameBinding = (b: MidiBinding | undefined, m: MidiMsg) => !!b && b.kind === m.kind && b.ch === m.ch && b.num === m.num && (!b.dev || !m.dev || b.dev === m.dev);
+export const bindingLabel = (b: MidiBinding) => `${b.kind === 'note' ? 'Note' : b.kind === 'pc' ? 'Program' : 'CC'} ${b.num} · ch ${b.ch}${b.dev ? ` · ${b.dev}` : ''}`;
+// the binding a control learns: kind, channel, number and the device it came from
+export const bindingOf = (m: MidiBinding): MidiBinding => ({ kind: m.kind, ch: m.ch, num: m.num, ...(m.dev ? { dev: m.dev } : {}) });

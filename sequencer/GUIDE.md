@@ -144,6 +144,10 @@ later. It remembers your answers: for one PAR more, open it again and make the s
    move the fader for each (Skip, Back, one Undo for all of it). **Light the pads** shows on the
    controller what's on. A single one: Edit, select the button, Learn, touch the pad. (Chrome and
    Edge; Firefox and Safari have no Web MIDI.)
+   A pad remembers the device it was learned from, so a keyboard or stage piano on the same
+   computer and channel doesn't play the page. A very soft note (velocity under 10: crosstalk, a key
+   brushed) is no press. Foot switches that send a program change learn too (a press each time). A
+   pad that isn't on a button yet is said once, never for a device nothing was learned from.
 
 Press `?` for every keyboard shortcut and `Ctrl+K` to find anything. No lights connected yet?
 With **the last show** chosen, the app opens with a **welcome** in front of everything (the plan

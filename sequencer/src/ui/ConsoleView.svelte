@@ -96,12 +96,15 @@
     if (learning === to) { learning = null; learnMidi(null); return; }
     if (boundTo(to) && learning === null) { app.midiIn.unbind(to); return; }
     learning = to;
-    learnMidi((m) => {
+    const take = (m: Parameters<Parameters<typeof learnMidi>[0] & {}>[0]) => {
+      // (a program change has no level and no let-go: a fader can't follow it)
+      if (m.kind === 'pc') { ui.toast('That\'s a program change (a foot switch): a fader wants a knob, a fader or a pad', 4000); learnMidi(take); return; }
       learning = null; app.midiIn.bind(to, m);
       // (the console has it first: a live page's button or fader on the same control stops answering it)
       const on = app.show.pages.flatMap((p) => p.widgets.filter((w) => sameBinding(w.midi, m)).map((w) => w.label || p.name));
       ui.toast(`${m.kind === 'note' ? 'Note' : 'Control'} ${m.num} moves it now${on.length ? `. It was on ${on.slice(0, 2).join(', ')} on a live page: that one doesn't answer it any more` : ''}`, on.length ? 7000 : 2200);
-    });
+    };
+    learnMidi(take);
   }
   $effect(() => () => learnMidi(null));
   // (Add: a tap adds to the selection or takes out, as Shift does with a mouse; a finger has no Shift)

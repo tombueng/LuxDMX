@@ -168,10 +168,10 @@ function mendSettings(st: Obj, note: Note) {
       && Number.isInteger(b.midi.ch) && b.midi.ch >= 1 && b.midi.ch <= 16 && Number.isInteger(b.midi.num) && b.midi.num >= 0 && b.midi.num <= 127;
     const list = Array.isArray(st.consoleMidi) ? st.consoleMidi : [];
     // (one control moves one fader: of two for the same control or the same fader, the later stays)
-    const good: { to: string; midi: { kind: string; ch: number; num: number } }[] = [];
+    const good: { to: string; midi: { kind: string; ch: number; num: number; dev?: string } }[] = [];
     for (const b of list.filter(ok)) {
-      const m = { kind: b.midi.kind, ch: b.midi.ch, num: b.midi.num };
-      for (let i = good.length - 1; i >= 0; i--) if (good[i].to === b.to || (good[i].midi.kind === m.kind && good[i].midi.ch === m.ch && good[i].midi.num === m.num)) good.splice(i, 1);
+      const m = { kind: b.midi.kind, ch: b.midi.ch, num: b.midi.num, ...(typeof b.midi.dev === 'string' && b.midi.dev ? { dev: b.midi.dev } : {}) };
+      for (let i = good.length - 1; i >= 0; i--) if (good[i].to === b.to || (good[i].midi.kind === m.kind && good[i].midi.ch === m.ch && good[i].midi.num === m.num && (good[i] as { midi: { dev?: string } }).midi.dev === m.dev)) good.splice(i, 1);
       good.push({ to: b.to, midi: m });
     }
     const unread = list.length - list.filter(ok).length;
@@ -507,7 +507,8 @@ function mendPage(pg: Obj, note: Note) {
     for (const k of ['label', 'color', 'key']) if (w[k] !== undefined && typeof w[k] !== 'string') delete w[k];
     if (w.size !== undefined && w.size !== 1 && w.size !== 2) delete w.size;
     const m = w.midi;
-    if (m !== undefined && !(isObj(m) && (m.kind === 'note' || m.kind === 'cc') && Number.isInteger(m.ch) && m.ch >= 1 && m.ch <= 16 && Number.isInteger(m.num) && m.num >= 0 && m.num <= 127)) delete w.midi;
+    if (m !== undefined && isObj(m) && m.dev !== undefined && typeof m.dev !== 'string') delete m.dev;
+    if (m !== undefined && !(isObj(m) && (m.kind === 'note' || m.kind === 'cc' || m.kind === 'pc') && Number.isInteger(m.ch) && m.ch >= 1 && m.ch <= 16 && Number.isInteger(m.num) && m.num >= 0 && m.num <= 127)) delete w.midi;
     if (w.type === 'fog') {
       // a fog button always stops by itself: without a usable maximum it gets one
       if (!(numIn(w.max, 1, 60) >= 1)) { w.max = 10; note(`${ww}: no usable time limit, now 10 s`); }

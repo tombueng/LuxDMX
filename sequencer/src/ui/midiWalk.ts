@@ -11,7 +11,7 @@ export type Answer = { ok: true } | { ok: false; why?: string };
 // is easily hit twice: what's given out already never counts as the next control's answer.
 export function answers(w: Widget, m: MidiMsg, taken: readonly MidiBinding[]): Answer {
   if (taken.some((b) => sameBinding(b, m))) return { ok: false };
-  if (w.type === 'fader' && m.kind === 'note') return { ok: false, why: "That's a pad: this one wants a fader or a knob" };
+  if (w.type === 'fader' && m.kind !== 'cc') return { ok: false, why: "That's a pad: this one wants a fader or a knob" };
   if (w.type !== 'fader' && m.value <= 0.5 && m.kind === 'cc') return { ok: false };
   return { ok: true };
 }

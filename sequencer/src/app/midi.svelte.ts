@@ -1,7 +1,11 @@
 // A MIDI controller: its notes and controls on the live page's buttons and faders (the ones that
 // learned them), and on the console's faders with soft takeover. The app hands its MIDI here.
 import type { app as theApp } from '../app.svelte';
-import { sameBinding, type MidiBinding, type MidiMsg } from '../input/midi';
+import { bindingOf, sameBinding, type MidiBinding, type MidiMsg } from '../input/midi';
+
+// A note this soft isn't a press: pad crosstalk, a key bed brushed, an e-drum bleeding (one at
+// velocity 1 put the blinders on at full)
+export const SOFTEST = 10 / 127;
 import type { Widget } from '../model/types';
 import { ui } from '../ui/ui.svelte';
 
@@ -12,7 +16,6 @@ export class MidiIn {
   // What each MIDI control is holding down right now (by the control, not by the button: a button
   // removed or re-learned while held is still released when the pad comes up).
   private pressed = new Map<string, Widget[]>();
-  private hintAt = -1e9;
   // A MIDI note or control: the controls on the live page on screen (or the first page) that
   // learned it. Faders follow a knob or fader; buttons press on note on (or CC above half).
   take(m: MidiMsg) {
@@ -22,17 +25,17 @@ export class MidiIn {
     const cm = (this.app.show.settings.consoleMidi ?? []).filter((b) => sameBinding(b.midi, m));
     if (cm.length && !this.app.locked) for (const b of cm) this.toConsole(b.to, m);
     if (cm.length) return;
+    if (m.kind === 'note' && m.value > 0 && m.value < SOFTEST) return;
+    const page0 = this.app.pages.find((p) => p.id === this.app.page) ?? this.app.pages[0];
+    // a program change (a foot switch): a press and its let-go at once
+    if (m.kind === 'pc') { for (const w of page0?.widgets ?? []) if (sameBinding(w.midi, m) && w.type !== 'fader') { this.app.fireWidget(w, true); this.app.fireWidget(w, false); } this.hint(m, page0); return; }
     const down = m.value > 0.5 || (m.kind === 'note' && m.value > 0);
     if (!down) {
       for (const w of this.pressed.get(key) ?? []) this.app.fireWidget(w, false);
       this.pressed.delete(key);
     }
     const page = this.app.pages.find((p) => p.id === this.app.page) ?? this.app.pages[0];
-    // a pad nothing listens to: say so once in a while, with how to give it a job
-    if (down && !(page?.widgets ?? []).some((w) => sameBinding(w.midi, m)) && performance.now() - this.hintAt > 8000) {
-      this.hintAt = performance.now();
-      ui.toast(`${m.kind === 'note' ? 'Pad' : 'Control'} ${m.num} isn't on a button of this page yet: Live, Edit, pick a button, Learn, then touch it.`, 5000);
-    }
+    if (down) this.hint(m, page);
     for (const w of page?.widgets ?? []) {
       if (!sameBinding(w.midi, m)) continue;
       if (w.type === 'fader') { this.app.setFader(w, m.value); continue; }
@@ -42,6 +45,16 @@ export class MidiIn {
         this.app.fireWidget(w, true);
       }
     }
+  }
+  // a pad nothing listens to: said once (a keyboard solo on the same input nagged every 8 s), and not
+  // for a device nothing was learned from (the stage piano isn't a controller)
+  private hinted = false;
+  private hint(m: MidiMsg, page: { widgets: Widget[] } | undefined) {
+    if (this.hinted || (page?.widgets ?? []).some((w) => sameBinding(w.midi, m))) return;
+    const any = this.app.show.pages.some((p) => p.widgets.some((w) => w.midi));
+    if (m.dev && any && !this.app.show.pages.some((p) => p.widgets.some((w) => w.midi && (!w.midi.dev || w.midi.dev === m.dev)))) return;
+    this.hinted = true;
+    ui.toast(`${m.kind === 'note' ? 'Pad' : m.kind === 'pc' ? 'Program' : 'Control'} ${m.num} isn't on a button of this page yet: Live, Edit, pick a button, Learn, then touch it.`, 5000);
   }
   // A console fader on a MIDI control. A fader or knob takes over only once it reaches where the
   // fader is (soft takeover: a controller sending its positions when plugged in, or after a bank
@@ -77,7 +90,7 @@ export class MidiIn {
       if (keep.length) this.app.show.settings.consoleMidi = keep; else delete this.app.show.settings.consoleMidi;
       lost ??= 'a console fader';
     }
-    w.midi = { kind: m.kind, ch: m.ch, num: m.num };
+    w.midi = bindingOf(m);
     return lost;
   }
   // a console fader learns a control (one control, one fader: either one's old pairing goes)
@@ -85,7 +98,7 @@ export class MidiIn {
     this.app.checkpoint();
     this.at.set(to, NaN);                  // (learned by moving it: it's where you put it)
     const keep = (this.app.show.settings.consoleMidi ?? []).filter((b) => b.to !== to && !sameBinding(b.midi, { ...midi, value: 0 }));
-    this.app.show.settings.consoleMidi = [...keep, { to, midi: { kind: midi.kind, ch: midi.ch, num: midi.num } }];
+    this.app.show.settings.consoleMidi = [...keep, { to, midi: bindingOf(midi) }];
   }
   unbind(to: string) {
     const was = this.app.show.settings.consoleMidi ?? [];
