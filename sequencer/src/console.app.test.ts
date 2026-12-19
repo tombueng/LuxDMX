@@ -238,3 +238,23 @@ describe('a console owner on the command line (review 7)', () => {
     expect(app.programmer.a).toBeUndefined();
   });
 });
+
+describe('copy and move a cue on the command line', () => {
+  it('copy cue 1 at cue 10 makes a copy with that number; move cue 2 to 5 renumbers it; a taken number is said', async () => {
+    const { app } = await show();
+    run(app, '1 @ full'); run(app, 'record');
+    run(app, '2 @ full'); run(app, 'record');
+    const l = app.liveList ?? app.list, n0 = l.cues.length;
+    const r = run(app, 'copy cue 1 at cue 10');
+    expect(r.ok, r.said).toBe(true);
+    expect(l.cues.length).toBe(n0 + 1);
+    const last = l.cues[l.cues.length - 1];
+    expect(last.num).toBe(10);
+    expect(last.id).not.toBe(l.cues[0].id);
+    expect(last.values).toEqual(l.cues[0].values);
+    expect(run(app, 'move cue 2 to 9.5').ok).toBe(true);
+    expect(l.cues.map((c: any) => c.num).slice(-2)).toEqual([9.5, 10]);
+    expect(run(app, 'copy cue 1 at 10')).toMatchObject({ ok: false });
+    expect(run(app, 'copy cue 1')).toMatchObject({ ok: false });
+  });
+});

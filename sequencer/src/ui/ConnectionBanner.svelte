@@ -107,7 +107,7 @@
 {#if unserved.length && waved !== unservedKey}
   <div class="note" role="status" data-testid="pixels-unserved">
     <Icon name="warn" />
-    <span><b>No box plays universe {unservedText}</b> (lights with cells are on it). Set a box's DMX output or pixel port to it (its settings), or update the box: one on v1.0.293 or older doesn't say what its ports listen to.</span>
+    <span><b>No box plays universe {unservedText}</b>: set a box's DMX output or pixel port to it, in the box's settings. (Lights with cells are on it. A box on v1.0.293 or older doesn't say what its ports listen to: update it.)</span>
     <button class="ghost" onclick={() => (waved = unservedKey)}>OK</button>
   </div>
 {/if}

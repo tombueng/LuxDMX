@@ -492,3 +492,18 @@ test('the command line: a preset by its number from its tile; 1.201 is a typo, n
   const red = await page.evaluate((n) => (window as any).__luxdmx.show.presets[n - 1].name, n);
   await expect(page.locator(`.tile[data-preset="${red}"] .pnum`).first()).toHaveText(String(n));
 });
+
+// A desk's cue moves on the command line: copy cue 1 at cue 10, move cue 2 to 9.5
+test('the command line: copy cue 1 at cue 10, move cue 2 to 9.5; a taken number is said', async ({ page }) => {
+  await rig(page);
+  await command(page, '1 @ full'); await command(page, 'record');
+  await command(page, '2 @ full'); await command(page, 'record');
+  await command(page, 'copy cue 1 at cue 10');
+  await expect(said(page)).toContainText('to cue 10');
+  await command(page, 'move cue 2 to 9.5');
+  await expect(said(page)).toContainText('is cue 9.5 now');
+  const nums = await page.evaluate(() => { const a = (window as any).__luxdmx, l = a.liveList ?? a.list; return l.cues.map((c: any) => c.num); });
+  expect(nums.slice(-3)).toEqual([1, 9.5, 10]);
+  await command(page, 'copy cue 1 at 10');
+  await expect(said(page)).toContainText('already');
+});

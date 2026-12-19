@@ -22,7 +22,7 @@
   <button class="ghost chip {ok}" data-popover-toggle aria-expanded={open} onclick={() => (open = !open)}
           aria-label="Load and drawing quality" title="How hard this page works, and whether the DMX output keeps its time. Click for the drawing quality.">
     <!-- (late output said with a mark, not only the dot's colour: green and orange look alike to someone red-green blind) -->
-    <span class="dot"></span>{load.cpu}%{#if load.lowered}<span class="down" aria-hidden="true">▾</span>{/if}{#if ok !== 'ok'}<span class="lt" title="Some DMX frames went out late">⚠ late</span>{/if}
+    <span class="dot"></span>{load.cpu}%{#if load.lowered}<span class="down" aria-hidden="true">▾</span>{/if}{#if ok !== 'ok'}<span class="lt" title="Some DMX frames went out late (the computer was busy)">⚠ late frames</span>{/if}
   </button>
   {#if open}
     <div class="pop" role="dialog" aria-label="Load and quality" use:dismiss={() => (open = false)}>

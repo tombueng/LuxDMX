@@ -1,3 +1,29 @@
+<script lang="ts" module>
+  // The previews waiting to be built: on screen first, then the rest, as much as fits in a few ms a frame
+  const waiting = new Map<HTMLCanvasElement, () => void>(), seen = new Set<HTMLCanvasElement>();
+  let io: IntersectionObserver | undefined, ticking = false;
+  const BUDGET = 6;
+  function step() {
+    const t0 = performance.now();
+    while (waiting.size && performance.now() - t0 < BUDGET) {
+      const c = [...waiting.keys()].find((x) => seen.has(x)) ?? waiting.keys().next().value!;
+      const go = waiting.get(c)!; waiting.delete(c); io?.unobserve(c);
+      go();
+    }
+    if (waiting.size) requestAnimationFrame(step); else ticking = false;
+  }
+  function later(c: HTMLCanvasElement, go: () => void) {
+    if (typeof IntersectionObserver !== 'undefined') {
+      io ??= new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) seen.add(e.target as HTMLCanvasElement); else seen.delete(e.target as HTMLCanvasElement); });
+      io.observe(c);
+    }
+    waiting.set(c, go);
+    if (!ticking && typeof requestAnimationFrame !== 'undefined') { ticking = true; requestAnimationFrame(step); }
+    else if (typeof requestAnimationFrame === 'undefined') { waiting.delete(c); go(); }
+  }
+  function drop(c: HTMLCanvasElement) { waiting.delete(c); seen.delete(c); io?.unobserve(c); }
+</script>
+
 <script lang="ts">
   // A light's live preview: its micro show on the 3D stage's models (stage3d/preview.ts), drawn
   // while it's on the screen. three.js comes with the first one (it's big); until then, and where
@@ -23,15 +49,20 @@
     if (!c || !t || h) return;
     fit();
     ro = new ResizeObserver(fit); ro.observe(c);
+    // (built one after another, a few milliseconds a frame, the ones on screen first: all of a dialog's
+    // tiles at once held the page for a second on a slow laptop, the letters typed in its search with it)
     void import('../stage3d/preview').then((m) => {
       if (gone || !canvas || !type) return;
-      h = m.preview(canvas, { type, mode, copies, focus, extra, wall });
-      ondoes?.(h.does);
+      later(canvas, () => {
+        if (gone || !canvas || !type || h) return;
+        h = m.preview(canvas, { type, mode, copies, focus, extra, wall });
+        ondoes?.(h.does);
+      });
     }).catch(() => {});
   });
   $effect(() => { const t = type, md = mode, n = copies, f = focus, x = extra, wl = wall; if (h && t) { h.set({ type: t, mode: md, copies: n, focus: f, extra: x, wall: wl }); ondoes?.(h.does); } });
   $effect(() => { h?.hover(hover); });
-  onDestroy(() => { gone = true; ro?.disconnect(); h?.destroy(); });
+  onDestroy(() => { gone = true; if (canvas) drop(canvas); ro?.disconnect(); h?.destroy(); });
 </script>
 
 <canvas class="pv" bind:this={canvas} aria-hidden="true"></canvas>

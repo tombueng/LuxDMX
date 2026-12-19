@@ -352,6 +352,7 @@ test('a box gets what it plays and nothing else; when nothing plays a pixel ligh
   expect(Object.keys(await frames()).map(Number).filter((u) => u >= 20)).toEqual([]);      // not sent at all
   const note = page.getByTestId('pixels-unserved');
   await expect(note).toContainText('No box plays universe 20, 21');
+  await expect(note).toContainText("set a box's DMX output or pixel port to it");
   // patched where the port listens, the note goes
   await page.evaluate(() => { const a = (window as any).__luxdmx; a.show.fixtures[1].universe = 10; a.markDirty(0); });
   await expect(note).toHaveCount(0);

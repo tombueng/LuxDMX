@@ -334,7 +334,7 @@ Three more demos come with their own room on the 3D stage:
   pictures give way at once: they update every other frame, then draw simpler (the 3D stage with
   fewer frames a second and no glow, never fewer pixels than the screen has; the plan without its
   blur and moving bits), and come back up after a few calm seconds. The chip in the stage's header shows how hard the page
-  works (a dot: green on time, orange a few late frames, red late; ▾ while the drawing has given
+  works (a dot: green on time, orange a few late frames, red late, and then it says **⚠ late frames**: some DMX frames went out late because the computer was busy; ▾ while the drawing has given
   way); open, it shows the output's frames a second and its longest gap, the graphics card's time
   per 3D frame (where the browser says), and the **drawing quality** slider (Low, Medium, High:
   the most it may draw; High until you pick another, kept in this browser).
@@ -365,6 +365,9 @@ Three more demos come with their own room on the 3D stage:
   taken over), *low* gives way to everything; **Release time** (how long Release fades it out);
   **Tempo** (picking the list in Live sets the show to it); **Run as a play**; its **Colour** on
   the tabs and the timeline. The loop button next to GO is At the end's "start over", one tap.
+- **Tracking or cue only**: a list that runs as a play *tracks*, as on a desk: each cue builds on the
+  one before, a light a cue doesn't touch keeps what it had. A list of looks is *cue only*: each cue is
+  the whole look on its own. "Run as a play (tracking)" in a list's settings switches it.
 - **A play** (the Theatre template, or "Run as a play" in a list's settings, which also makes it the
   list GO and Space play on Live; with no list picked for GO a play comes before a list of looks): a GO from any button,
   key, pad or phone is protected against a nervous double press (a second one within 0.3 s on the
@@ -554,6 +557,7 @@ Three more demos come with their own room on the 3D stage:
   | `cue 5 "Chorus"`, `cue 5 label Chorus` | cue 5's name |
   | `update`, `update cue 5` | the cue on stage; cue 5 |
   | `goto cue 5`, `cue 5 time 3`, `delete cue 5` | by the cue's number, in the list Live plays or in `list 2` |
+  | `copy cue 1 at cue 10`, `move cue 3 to 9.5` | a copy of cue 1 as cue 10; cue 3 renumbered (it moves to where 9.5 goes); a number that's taken is said |
   | `go`, `back`, `release`, `go 2` | the list Live plays, or list 2 (GO on the last cue and Back on the first say so) |
   | `release all`, `off` | everything lets go |
   | `next`, `prev`, `clear`, `undo`, `blackout`, `highlight`, `lowlight` | as the buttons (`clear` with nothing set lets go of the selection, as on MA; `undo` says what it undid: the last change to the show) |

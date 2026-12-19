@@ -3,7 +3,9 @@
 import type { app as theApp } from '../app.svelte';
 import { parseCommand, type Command } from '../model/command';
 import { cueAt } from '../model/values';
-import { fmtNum, freezeNumbers } from '../model/cuenum';
+import { fmtNum, freezeNumbers, setNumber } from '../model/cuenum';
+// (a new cue's id, as the app makes them: a copy is a cue of its own)
+const newId = (p: string) => `${p}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
 import { groupByNumber } from '../model/groupnum';
 import { byNum, numberFixtures } from '../model/numbers';
 
@@ -88,6 +90,23 @@ function commandAction(app: App, c: Command): Said | undefined {
       if (k < 0) return { ok: false, said: `${list.name} has no cue ${fmtNum(c.cue!)}` };
       app.checkpoint(); list.cues[k].name = c.label!; app.markDirty(0);
       return { ok: true, said: `Cue ${fmtNum(c.cue!)} is "${c.label}" now` };
+    }
+    // copy cue 1 at cue 10 (a copy with its own number), move cue 3 to cue 9 (the same cue, renumbered)
+    case 'copy': case 'move': {
+      if (!list) return needList();
+      const k = cueAt(list, c.cue!);
+      if (k < 0) return { ok: false, said: `${list.name} has no cue ${fmtNum(c.cue!)}` };
+      const q = list.cues[k];
+      if (cueAt(list, c.to!) >= 0) return { ok: false, said: `${list.name} has a cue ${fmtNum(c.to!)} already (${list.cues[cueAt(list, c.to!)].name})` };
+      app.checkpoint();
+      freezeNumbers(list);
+      // (the list's own copy of it: what's pushed into a reactive list isn't the object handed in)
+      let it = q;
+      if (c.action === 'copy') { list.cues.push({ ...JSON.parse(JSON.stringify(q)), id: newId('c') }); it = list.cues[list.cues.length - 1]; }
+      const bad = setNumber(list, it, c.to!);
+      if (bad) { if (c.action === 'copy') list.cues.splice(list.cues.indexOf(it), 1); return { ok: false, said: bad }; }
+      app.markDirty(0);
+      return { ok: true, said: c.action === 'copy' ? `Copied cue ${fmtNum(c.cue!)} ${q.name} to cue ${fmtNum(c.to!)}` : `Cue ${q.name} is cue ${fmtNum(c.to!)} now` };
     }
     case 'goto': case 'delete': case 'time': {
       if (!list) return needList();

@@ -257,6 +257,8 @@ test('a list run as a play is what GO and Space play; the handover names every l
   await newList(page);
   for (const c of ['Green', 'White', 'Yellow']) { await selectAll(page); await full(page); await swatch(page, c); await record(page); }
   await page.locator('.deck').getByRole('button', { name: 'List settings' }).click();
+  // (it says it tracks, the word a console person looks for)
+  await expect(page.locator('label.ck', { has: page.getByLabel('Run as a play') })).toContainText('(tracking)');
   await page.getByLabel('Run as a play').check();
   await expect(page.getByText(/GO and Space play "List 2" now/)).toBeVisible();
   await page.evaluate(() => { const a = (window as any).__luxdmx, l = a.show.cueLists[1]; l.name = 'Play'; for (const c of l.cues) c.fade = 0; });
