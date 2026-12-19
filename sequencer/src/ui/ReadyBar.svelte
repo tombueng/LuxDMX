@@ -19,15 +19,14 @@
     if (noBox) { if (none) ui.askBox++; else for (const b of off) b.open(); }
     if (blind) app.setOutput('live');
   }
-  // a look started while the bar is up: it calls once more (the first time with a message)
-  const running = $derived(Object.entries(app.status).filter(([, s]) => s?.running).map(([id]) => id).join());
-  let was: string | null = null, called = $state(0), told = false;
+  // a look or list button pressed by hand while the bar is up: it calls once more (the first time
+  // with a message). (Presses, not what runs: a show picked up after a restart isn't a press.)
+  let seen = app.handPress, called = $state(0), told = false;
   $effect(() => {
-    const r = running, before = was;
-    was = r;
-    if (before === null || !show || app.timeline.playing) return;      // (what ran as the page opened isn't a press, nor a song or demo playing)
-    const added = r.split(',').some((id) => id && !before.split(',').includes(id));
-    if (!added) return;
+    const n = app.handPress;
+    if (n === seen) return;
+    seen = n;
+    if (!show) return;
     called++;
     if (!told) { told = true; ui.toast(`Only on this screen: the lights get nothing yet (${what[0].toLowerCase() + what.slice(1)})`, 6000, { label, run: go }); }
   });

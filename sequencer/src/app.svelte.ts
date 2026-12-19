@@ -2931,7 +2931,10 @@ class App {
     return this.locked && ((w.type === 'fader' && (w.target === 'grand' || w.target === 'list' || w.target === 'bpm' || w.target === 'effect' || w.target === 'group'))
       || (w.type === 'special' && (w.do === 'fadeOut' || w.do === 'releaseAll' || w.do === 'tap' || w.do === 'blackout')));
   }
+  // counts up at each look or list button pressed by hand (Live's bar about Blind calls on it)
+  handPress = $state(0);
   fireWidget(w: Widget, down: boolean) {
+    if (down && (w.type === 'cue' || (w.type === 'list' && w.action !== 'release' && w.action !== 'select'))) this.handPress++;
     if (this.lockedOut(w)) {
       if (down) ui.toast(w.type === 'special' && w.do === 'blackout' ? 'Locked for the show: hold Blackout at the top' : 'Locked for the show: this one is out of reach until you unlock', 2500);
       return;
