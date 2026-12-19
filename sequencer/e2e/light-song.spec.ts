@@ -64,7 +64,8 @@ test('Show it off: a show on whatever is patched, playing at once on the demo be
   await patch(page, 'gen-rgb', 3, 0, 'P');
   await page.locator('.stage-wrap').getByRole('button', { name: 'Show it off' }).click();
   await expect.poll(() => page.evaluate(() => (window as any).__luxdmx.timeline.playing), { timeout: 20_000 }).toBe(true);
-  const st = await page.evaluate(() => { const a = (window as any).__luxdmx, w = window as any; return { demo: !!a.show.timeline.demo, items: a.show.timeline.items.length, d3: w.__ui.stage3d }; });
+  const st = await page.evaluate(() => { const a = (window as any).__luxdmx, w = window as any; return { demo: !!a.show.timeline.demo, items: a.show.timeline.items.length, d3: w.__ui.stage3d, room: a.show.settings.stage3d?.room }; });
+  expect(st.room).toBe('pub');
   expect(st.demo).toBe(true); expect(st.items).toBeGreaterThan(3); expect(st.d3).toBe(true);
   await expect.poll(async () => (await channels(0, 9)).some((v) => v > 0), { timeout: 15_000 }).toBe(true);
   await expect(page.locator('.stage-wrap').getByRole('button', { name: 'Show it off' })).toHaveCount(0);

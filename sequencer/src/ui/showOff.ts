@@ -18,6 +18,9 @@ export async function showOff(): Promise<void> {
   const parts = T.demo && !T.sections?.length ? sectionStarts().map((x) => ({ name: x.name, at: x.at, energy: x.energy })) : undefined;
   await lightIt(parts);
   if (app.showId !== showId || !app.show.timeline?.items.length) return;
+  // (a few lights with no room picked: the small pub stage, in the big hall they were dots)
+  const s3 = app.show.settings.stage3d;
+  if (app.show.fixtures.length <= 10 && !s3?.room && !s3?.model) app.show.settings.stage3d = { ...(s3 ?? {}), room: 'pub' };
   ui.stage3d = true;
   P.seek(0);
   await P.play();

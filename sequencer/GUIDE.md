@@ -57,8 +57,7 @@ later. It remembers your answers: for one PAR more, open it again and make the s
    or what it is ("cameo flat", "robin spot", "moving head", "gobo") and the tiles follow as you
    type, the built-in types first (nothing to download), then the 2400+ of the Open Fixture
    Library and QLC+ (the big button says **Pick one of them first** until you pick one of the lights
-   found, so it never adds what was picked before the search). The first few lights of a show with
-   no room picked go on the small pub stage, where you can see them. Every tile plays its light on the 3D stage's own models: a spot sweeps, runs
+   found, so it never adds what was picked before the search). Every tile plays its light on the 3D stage's own models: a spot sweeps, runs
    its gobos turning and puts its prism in, a wash breathes its zoom through the colours, a PAR runs
    the colours, a bar chases along its pixels (**What the 3D stage draws** shows them all, big,
    machines included: the ⋯ menu at the top, the 3D stage's ⋯, or Ctrl+K "gallery"). A library tile plays a built-in one of its kind
@@ -112,7 +111,7 @@ later. It remembers your answers: for one PAR more, open it again and make the s
    its part in every look, its groups and its effects. Otherwise they stay dark until you set them.
    **Show it off** (in the stage's header while nothing is placed on the song yet, or Ctrl+K): a
    little show on whatever is patched, right now. It makes looks if there are none, places them on
-   the demo beat's parts (your own song if one is loaded), switches to 3D and plays. Undo takes the
+   the demo beat's parts (your own song if one is loaded), switches to 3D (on the small pub stage when it's a few lights and no room was picked) and plays. Undo takes the
    looks off the song again, Pause stops it.
 3. **Select lights and set them** (on the stage Shift or Ctrl adds to the selection, lights on one spot of the plan (shelves above each other) come one after the other as you click again, in the fixture list Shift picks a range and Ctrl adds one; on a touch screen, **+ Add** on the stage adds) in the programmer on the right: intensity, colour (presets or
    the wheel), position for moving heads, and every other channel under "All channels". The

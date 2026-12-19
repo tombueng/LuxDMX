@@ -247,17 +247,6 @@ test('an address typed, then Esc: nothing changed, no lights on one channel', as
   await expect(page.locator('li.clash')).toHaveCount(0);
 });
 
-// The first three lights of a show with no room picked go on the small pub stage (in the big hall
-// they were dots); more lights added later don't change the room
-test('a first few lights get the small stage, not the big hall', async ({ page }) => {
-  await openConnected(page);
-  expect(await page.evaluate(() => (window as any).__luxdmx.show.settings.stage3d?.room ?? null)).toBeNull();
-  await openAdd(page);
-  await addDialog(page).locator('[data-type="gen-drgb"]').click();
-  await patchSelected(page, 3);
-  expect(await page.evaluate(() => (window as any).__luxdmx.show.settings.stage3d?.room)).toBe('pub');
-});
-
 test('re-patch a fixture, and overlapping addresses are flagged', async ({ page }) => {
   await openConnected(page);
   await openAdd(page);

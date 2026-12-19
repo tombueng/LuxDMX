@@ -258,10 +258,6 @@
     const before = app.show.fixtures.length;
     err = app.addFixtures(id, mode, Math.max(1, Math.min(96, count | 0)), Math.max(0, universe | 0), name.trim() || 'Fixture', address && address > 0 ? address : undefined);
     const n = app.show.fixtures.length - before;
-    // the first few lights of a show with no room picked: the small pub stage, not the big hall where
-    // three lights were dots nobody saw (a room picked later, in 3D, wins)
-    const s3 = app.show.settings.stage3d;
-    if (n && !before && n <= 10 && !s3?.room && !s3?.model) app.show.settings.stage3d = { ...(s3 ?? {}), room: 'pub' };
     if (n) {
       app.selected = app.show.fixtures.slice(before).map((f) => f.id);
       const src = like ? app.show.fixtures.find((f) => f.id === like) : undefined;
