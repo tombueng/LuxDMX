@@ -1199,6 +1199,8 @@ Three more demos come with their own room on the 3D stage:
   own modes to pick, Identify, and Name it. Several selected (Enter, or "Patch the 6 selected…" in the
   menu): a universe for all, addresses one after the other from a start (with a gap if you like),
   names numbered; it says where the run ends and what it would sit on. One Undo takes it back.
+  Lights that share a channel with another one are pink in the fixture list and get a dashed red
+  ring on the stage plan, so you see which two on the stage are really one light on the wire.
 - **A light's channels** (the patch's **Channels** tab): its mode channel by channel, to hold
   next to the DMX table in the manual: number, DMX address, name, what it does, which coarse
   channel a fine (16 bit) one belongs to, the default, the gobo and colour wheel slots. Its other
