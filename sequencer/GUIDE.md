@@ -514,7 +514,9 @@ Three more demos come with their own room on the 3D stage:
   master goes back. Press it again to go back further (the last twelve). It never
   changes the show (that's Ctrl+Z), and flames, confetti and sparks never fire from it. Fog you
   held, the tempo and the list levels stay as they are, and while a song plays it's off: the song's
-  clock has the lights.
+  clock has the lights. A look pressed by hand while a song plays goes up, and a message says
+  when the song's next look on that list takes it back (in so many seconds), with **Pause the song**
+  to keep it: the song looks the same at every moment however often you play it.
 - **Somebody else takes over**: **Hand over to somebody else…** (the padlock's menu on Live, or
   Ctrl+K) says which list Space and GO play, what plays, what comes next, every other list that's
   on too (GO doesn't step through those), the songs of the set and the keys that work on that

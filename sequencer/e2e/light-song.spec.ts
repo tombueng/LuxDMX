@@ -75,3 +75,23 @@ test('Show it off: a show on whatever is patched, playing at once on the demo be
   await expect.poll(async () => (await channels(0, 9)).some((v) => v > 0), { timeout: 15_000 }).toBe(true);
   await expect(page.locator('.stage-wrap').getByRole('button', { name: 'Show it off' })).toHaveCount(0);
 });
+
+// A look pressed by hand while the song plays: it says the song's next look takes it back, and
+// Pause the song keeps it (the show stays the same at every moment of the song)
+test('a look pressed while the song plays says when the song takes over; Pause the song keeps it', async ({ page }) => {
+  test.setTimeout(90_000);
+  await openConnected(page);
+  await patch(page, 'gen-rgb', 3, 0, 'P');
+  await page.locator('.stage-wrap').getByRole('button', { name: 'Show it off' }).click();
+  await expect.poll(() => page.evaluate(() => (window as any).__luxdmx.timeline.playing), { timeout: 20_000 }).toBe(true);
+  await page.locator('.top .modes').getByRole('tab', { name: 'Live' }).click();
+  // a look of the song's list, one it isn't on now
+  const name = await page.evaluate(() => { const a = (window as any).__luxdmx, id = a.show.timeline.items[0].lane.slice(5), l = a.show.cueLists.find((x: any) => x.id === id); return l.cues[l.cues.length - 1].name; });
+  const tile = page.locator('.live .tile').filter({ hasText: name }).first();
+  await expect(tile).toBeVisible();
+  await tile.click();
+  const t = page.locator('.toast').filter({ hasText: 'takes over' });
+  await expect(t).toBeVisible();
+  await t.getByRole('button', { name: 'Pause the song' }).click();
+  await expect.poll(() => page.evaluate(() => (window as any).__luxdmx.timeline.playing)).toBe(false);
+});

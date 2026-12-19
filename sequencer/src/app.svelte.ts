@@ -2973,6 +2973,7 @@ class App {
         this.keepMoment();
         this.played(w.list);
         this.engine.jumpTo(w.list, i);
+        this.songTakesOver(w.list);
         return;
       }
       case 'effect':
@@ -3149,6 +3150,19 @@ class App {
     if (this.fadedOut && !(this.gmFade && this.gmFade.to !== 0)) this.fadeOut(2);
   }
   back(id = this.currentList) { this.keepMoment(); this.played(id); this.followSel = true; this.engine.back(id); }
+  // A look pressed by hand while a song plays on the same list: the song's next look there takes it
+  // back by its clock (the show stays the same at every moment). Said, with the way to keep it: the
+  // press was gone two seconds later and nothing said why. (Once in a while, not at every tap.)
+  private songSaidAt = -Infinity;
+  private songTakesOver(list: string) {
+    const T = this.timeline;
+    if (!T.playing || performance.now() - this.songSaidAt < 15000) return;
+    const next = (this.show.timeline?.items ?? []).filter((x) => x.lane === `list:${list}` && x.at > T.position).sort((a, b) => a.at - b.at)[0];
+    if (!next) return;
+    this.songSaidAt = performance.now();
+    const s = Math.max(1, Math.round(next.at - T.position));
+    ui.toast(`The song plays on: its next look on this list comes in ${s} s and takes over. Pause the song to keep this one.`, 6000, { label: 'Pause the song', run: () => T.pause() });
+  }
   jump(id: string, i: number) { this.keepMoment(); this.played(id); this.followSel = true; this.engine.jumpTo(id, i); }
   // ---- how it was before the last press (app/moments.ts)
   private moments = new Moments();
