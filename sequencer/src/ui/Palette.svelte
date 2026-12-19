@@ -63,6 +63,8 @@
     cmd(app.show.settings.recordChanges ? 'Record whole looks again (each touched light as it looks)' : 'Record only changes (what the programmer holds, as desks do)', 'record', () => { app.checkpoint(); if (app.show.settings.recordChanges) delete app.show.settings.recordChanges; else app.show.settings.recordChanges = true; app.markDirty(0); });
     cmd(app.blackout ? 'Blackout off' : 'Blackout on', 'moon', () => (app.blackout = !app.blackout));
     cmd(app.show.settings.strobeMax !== undefined ? `Strobe limit: ${Math.round(app.show.settings.strobeMax * 100)} % (change)…` : 'Strobe limit…', 'sliders', () => void askStrobeMax(), undefined, 'strobe limit maximum photosensitive epilepsy safe slow flicker cap');
+    // (the tempo typed in; tapping is the Tap button or N on Live)
+    cmd(`Tempo: ${app.show.settings.bpm} BPM (type it in)…`, 'music', () => void setTempo(), undefined, 'tempo bpm speed beat tap clock');
     cmd('Release everything', 'stop', () => app.releaseAll(), undefined, 'release all stop lists fade off');
     cmd('Stop all effects', 'stop', () => app.stopAllEffects(), undefined, 'stop effects chase rainbow off');
     { const set = songsOf(s); if (set.length > 1) set.forEach((t, i) => cmd(`Song ${i + 1}: ${songName(t, i)}${i === songIndex(s) ? ' (up now)' : ''}`, 'music', () => app.pickSong(i), undefined, 'song set list previous next pick')); }
@@ -143,6 +145,13 @@
     else if (e.key === 'Escape') { e.preventDefault(); onclose(); }
     else return;
     queueMicrotask(() => listEl?.querySelector('.cur')?.scrollIntoView({ block: 'nearest' }));
+  }
+  async function setTempo() {
+    const v = await ui.ask('Tempo', String(app.show.settings.bpm), { label: 'BPM', ok: 'Set the tempo', digits: true,
+      body: 'Beats a minute, for the chases and beat-based cues. On Live, the Tap button (or N) sets it from a few taps.',
+      check: (x) => { const n = Number(x); return Number.isFinite(n) && n >= 20 && n <= 300 ? '' : 'From 20 to 300'; } });
+    if (v === null) return;
+    app.checkpoint(); app.show.settings.bpm = Math.round(Number(v)); app.markDirty(0);
   }
 </script>
 

@@ -510,6 +510,7 @@ Three more demos come with their own room on the 3D stage:
   The small *all* beside it opens the looks it goes through: tick them, or take *The calm ones* for
   dinner and *The big ones* for the party. GO by hand still plays every look.
   **Release** switches it off too, and the message offers the way back to the look that was on.
+  The tempo can also be typed in: Ctrl+K "tempo" (or "tap"); on Live the key for Tap is **N**.
   On a phone **Tap** is right beside it, with the tempo on it: tap along with the song. Tap goes by
   the middle gap of your last taps, so one tap the page was slow to take (or one you missed) doesn't
   throw the tempo; a pause of two seconds starts a new count.

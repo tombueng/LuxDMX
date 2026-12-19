@@ -388,3 +388,17 @@ test('a group never brighter than its limit, on the wire; the strobe limit from 
   await s.getByRole('button', { name: 'Set the limit' }).click();
   expect(await page.evaluate(() => (window as any).__luxdmx.show.settings.strobeMax)).toBe(0.2);
 });
+
+// The tempo is found by "tempo" (and "tap") in Ctrl+K and typed in; the ? sheet names the Tap key
+test('tempo from Ctrl+K, typed in; the ? sheet names N for tap', async ({ page }) => {
+  await openConnected(page);
+  await page.keyboard.press('Control+k');
+  await page.keyboard.type('tap');
+  await page.getByRole('dialog', { name: 'Find anything' }).getByRole('option', { name: /^Tempo: \d+ BPM/ }).click();
+  const ask = page.getByRole('dialog', { name: 'Tempo' });
+  await ask.getByLabel('BPM').fill('128');
+  await ask.getByRole('button', { name: 'Set the tempo' }).click();
+  expect(await page.evaluate(() => (window as any).__luxdmx.show.settings.bpm)).toBe(128);
+  await page.keyboard.press('?');
+  await expect(page.getByRole('dialog', { name: /Keyboard/ })).toContainText('Tap the tempo');
+});
