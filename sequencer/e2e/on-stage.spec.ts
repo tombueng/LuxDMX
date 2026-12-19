@@ -295,3 +295,35 @@ test('living room: lights at half at most with a badge that lifts it', async ({ 
   await expect(badge).toHaveCount(0);
   await expect.poll(() => channels(0, 1)).toEqual([255]);
 });
+
+// Once a month in the church hall: the show opens on Live where it was left, a bar says the lights
+// get nothing (Blind, no box) with the one button that fixes it, and a look pressed meanwhile says so.
+test('Live says when the lights get nothing, a look pressed then says so, the next visit opens on Live', async ({ page, context }) => {
+  test.setTimeout(120_000);
+  await fresh(page);
+  await startTemplate(page, 'Bar');
+  await page.locator('.top .modes').getByRole('tab', { name: 'Live' }).click();
+  const bar = page.locator('.live .ready');
+  await expect(bar).toContainText('Blind, and no box connected');
+  await expect(bar.getByRole('button', { name: 'Connect and go on stage' })).toBeVisible();
+  await page.locator('.live .tile').first().click();
+  await expect(page.locator('.toast').filter({ hasText: 'Only on this screen' })).toBeVisible();
+  // a month later: a new visit (a new tab), not a reload
+  await page.waitForTimeout(600);
+  const p2 = await context.newPage();
+  await p2.goto('/');
+  await expect.poll(() => p2.evaluate(() => (window as any).__luxdmx?.view)).toBe('live');
+  await p2.close();
+});
+test('Blind on Live: Go on stage in the bar sends it out and the bar goes', async ({ page }) => {
+  await openConnected(page);
+  await patch(page, 'gen-dimmer', 1, 0, 'D');
+  await page.locator('.top .out').click();
+  await expect(page.locator('.top .out')).toHaveAttribute('aria-pressed', 'false');
+  await page.locator('.top .modes').getByRole('tab', { name: 'Live' }).click();
+  const bar = page.locator('.live .ready');
+  await expect(bar).toContainText('Blind');
+  await bar.getByRole('button', { name: 'Go on stage' }).click();
+  await expect(page.locator('.top .out')).toHaveAttribute('aria-pressed', 'true');
+  await expect(bar).toHaveCount(0);
+});

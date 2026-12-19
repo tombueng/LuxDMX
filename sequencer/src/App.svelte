@@ -57,6 +57,7 @@
   });
   // a new selection (or picked cells): the 3D frame round the lights is back, to show what it is
   $effect(() => { void app.selected; void app.cellSel; untrack(() => { ui.selMarks = true; }); });
+  $effect(() => { void app.view; void app.showId; untrack(() => app.noteView()); });
 </script>
 
 <!-- where the pointer (or the keyboard) is says whether the 3D selection frame shows (ui.marksFrom) -->

@@ -235,6 +235,11 @@ Three more demos come with their own room on the 3D stage:
   always reaches the stage. A new tab starts blind (one opened from this one or duplicated too); a reload keeps what it was, and so does a
   tablet switched off and on in the middle of a show (it carries on where it was), or a show locked
   for the service. Going on stage asks once, going blind is one click.
+- **Live says when the lights get nothing.** Blind, or no box connected: an orange bar at the top
+  of Live says which, with the one button that fixes it (**Connect and go on stage**, **Go on
+  stage**, **Connect the box**). A look pressed meanwhile makes it call again, and the first time a
+  message says it only shows on this screen. A show you last left on Live opens on Live next time
+  (this browser), so whoever comes once a month finds the buttons, not the patch.
 - **The machines wait for a person.** Confetti, flames, sparks and CO2 send nothing until someone
   **holds Arm** for a moment, and only while on stage (a red ARMED shows while they can fire, Safe
   while they can't; one click makes them safe again; going blind, another show, a reload or a fresh
@@ -1352,8 +1357,12 @@ Three more demos come with their own room on the 3D stage:
   (**Make them a group** in Add fixtures), so one tap selects them.
 - **Big rigs**: past a dozen lights the fixture list gets a filter (name, type, group, or an
   address: "25" finds whatever sits on channel 25). Add fixtures works from the keyboard: it opens
-  in its search box, Enter takes the first one found, Enter again goes on to How many; Down goes
-  into the tiles, the arrows move between them.
+  in its search box, Enter takes the first tile you see (the built-in ones come first; "6-in-1" finds
+  the 6-in-1 PAR), Enter again goes on to How many, also while a library light is still coming down; Down goes
+  into the tiles, the arrows move between them. Lights that would share channels with others get the
+  red note and a pink **Add anyway, sharing channels** button: Enter in a field doesn't add them, only
+  that button does (a doubled dimmer on purpose is fine). Tab never gets stuck: focus that fell to
+  the page goes on in the view you're in.
 
 ## The ideas, in one minute
 

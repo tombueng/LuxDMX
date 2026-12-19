@@ -291,6 +291,45 @@ test('the library from the keyboard, with the channels of each mode to compare w
   await expect(mode).toHaveValue(/32-channel/);
 });
 
+// Enter takes the first tile you can see: the built-in one shown first, not a library hit after it
+// ("hazer" gave a maker's hazer, "6-in-1" a 32-channel spot)
+test('Enter in the search takes the built-in tile shown first', async ({ page }) => {
+  test.setTimeout(90_000);
+  await openConnected(page);
+  for (const q of ['hazer', '6-in-1']) {
+    await openAdd(page);
+    const dlg = addDialog(page), box = dlg.getByLabel('Search fixtures');
+    await box.fill(q);
+    await expect(dlg.locator('.builtin .tcard').first()).toBeVisible();
+    const first = await dlg.locator('.builtin .tcard').first().getAttribute('data-type');
+    await box.press('Enter');
+    await box.press('Enter');
+    await expect(dlg.getByLabel('How many')).toBeFocused();
+    await page.keyboard.type('1'); await page.keyboard.press('Enter');
+    await expect(dlg).toBeHidden();
+    const t = await page.evaluate(() => { const f = (window as any).__luxdmx.show.fixtures; return f[f.length - 1].typeId; });
+    expect(t, q).toBe(first);
+    expect(t, q).toMatch(/^gen-/);
+  }
+});
+
+// On channels another light has: Enter in a field doesn't add, the button says "Add anyway" and only it adds
+test('lights that would share channels are added only by Add anyway, not by Enter', async ({ page }) => {
+  await openConnected(page);
+  await patch(page, 'gen-drgb', 1, 0, 'Spot');
+  await openAdd(page);
+  const dlg = addDialog(page);
+  await dlg.locator('[data-type="gen-drgb"]').click();
+  await dlg.getByLabel('How many').fill('2');
+  await dlg.getByLabel('Start address').fill('1');
+  await expect(dlg.locator('.err')).toContainText('would share channels with Spot');
+  await dlg.getByLabel('Start address').press('Enter');
+  await expect(dlg).toBeVisible();
+  expect(await page.evaluate(() => (window as any).__luxdmx.show.fixtures.length)).toBe(1);
+  await dlg.getByRole('button', { name: 'Add anyway, sharing channels' }).click();
+  await expect.poll(() => page.evaluate(() => (window as any).__luxdmx.show.fixtures.length)).toBe(3);
+});
+
 test('the library search finds the built-in generic types too ("generic moving head")', async ({ page }) => {
   await openConnected(page);
   await page.locator('.side .tabs').getByRole('tab', { name: 'Fixtures' }).click();

@@ -46,7 +46,7 @@ import { listShows, readShow, writeShow, deleteShow as dbDelete, listMyTypes, sa
 import { ui } from './ui/ui.svelte';
 import { copyClip, readClip } from './store/clipboard';
 import { bundle, isZip, storedOf, unbundle } from './store/bundle';
-import { CURRENT_SHOW, HELD, LIVING_ROOM, LAST_PLAYED, OUTPUT_LOCKED_LIVE, OUTPUT_TAB, PLAYING_TAB, SCHEDULE_LOOKED, UNDO_TAB, WAS_ARMED } from './store/kept';
+import { CURRENT_SHOW, HELD, LEFT_IN_LIVE, LIVING_ROOM, LAST_PLAYED, OUTPUT_LOCKED_LIVE, OUTPUT_TAB, PLAYING_TAB, SCHEDULE_LOOKED, UNDO_TAB, WAS_ARMED } from './store/kept';
 import { getModel, getSong, putModel, putSong } from './store/audio';
 import { moveCueRefs, prune, prunedText } from './model/prune';
 import { stageSvg } from './ui/thumb';
@@ -693,6 +693,7 @@ class App {
           this.replaceShow(s);
           this.setLocal(stored);
           this.loadUndo();
+          this.openWhereLeft();
           this.resumePlayback();
           return;
         }
@@ -708,7 +709,19 @@ class App {
     await this.persist(this.lastSnap);
     if (this.show.pages.some((p) => p.locked)) this.view = 'live';
     this.loadUndo();
+    this.openWhereLeft();
     this.resumePlayback();
+  }
+  // A show last left on Live opens on Live (a reload that picks up the show goes by what it was on)
+  private openWhereLeft() {
+    if (this.view === 'program' && this.show.fixtures.length && LEFT_IN_LIVE.get().includes(this.showId)) this.view = 'live';
+  }
+  // (kept as the view changes: the last 30 shows)
+  noteView() {
+    if (!this.started) return;                                         // (the show isn't read yet)
+    const l = LEFT_IN_LIVE.get(), has = l.includes(this.showId);
+    if (this.view === 'live' && !has) LEFT_IN_LIVE.set([...l, this.showId].slice(-30));
+    else if (this.view !== 'live' && this.view !== 'console' && has) LEFT_IN_LIVE.set(l.filter((x) => x !== this.showId));
   }
 
   // ---- a reload in the middle of a show picks up where it was
