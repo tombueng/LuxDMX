@@ -260,9 +260,13 @@ test('re-patch a fixture, and overlapping addresses are flagged', async ({ page 
   await expect(dlg.locator('.err')).toContainText('Shares channels with PAR 1');
   // said under the list too, where it stays after the dialog closes (Escape kept the overlap)
   await expect(page.locator('.fl .usage .clashnote')).toContainText('2 overlap');
+  // and on the stage plan: both get a red ring (on the wire they are one light)
+  await expect(page.locator('.stage-wrap g.fx.clash')).toHaveCount(2);
+  await expect(page.locator('.stage-wrap .clashring')).toHaveCount(2);
   await dlg.getByLabel('Fixture address').fill('20');
   await dlg.getByLabel('Fixture address').press('Tab');
   await expect(page.locator('li.clash')).toHaveCount(0);
+  await expect(page.locator('.stage-wrap .clashring')).toHaveCount(0);
   await expect(page.locator('.fl .usage .clashnote')).toHaveCount(0);
   await dlg.getByRole('button', { name: 'Done' }).click();
   await selectAll(page);

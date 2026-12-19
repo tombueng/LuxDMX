@@ -2197,6 +2197,16 @@ class App {
   }
 
   // ---- cue lists
+  // Lights that share a DMX channel with another one (on the wire they are one light): the list and
+  // the plan mark them (each in its own $derived, so a changed address shows at once)
+  clashing(): Set<string> {
+    const used = new Map<string, string>(), bad = new Set<string>();
+    for (const f of this.show.fixtures) {
+      const w = this.modeOf(f.id)?.channels.length ?? 1;
+      for (let c = 0; c < w; c++) { const k = `${f.universe}.${f.address + c}`, o = used.get(k); if (o && o !== f.id) { bad.add(f.id); bad.add(o); } else used.set(k, f.id); }
+    }
+    return bad;
+  }
   get list(): CueList | undefined { return this.show.cueLists.find((l) => l.id === this.currentList); }
   newList(name = `List ${this.show.cueLists.length + 1}`): CueList {
     this.checkpoint();

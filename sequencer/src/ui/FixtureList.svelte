@@ -24,15 +24,7 @@
   let dropAt = $state<{ index: number; after: boolean } | null>(null);
 
   const width = (id: string) => app.modeOf(id)?.channels.length ?? 1;
-  const clash = $derived.by(() => {
-    const used = new Map<string, string>(), bad = new Set<string>();
-    for (const f of app.show.fixtures)
-      for (let c = 0; c < width(f.id); c++) {
-        const k = `${f.universe}.${f.address + c}`, o = used.get(k);
-        if (o && o !== f.id) { bad.add(f.id); bad.add(o); } else used.set(k, f.id);
-      }
-    return bad;
-  });
+  const clash = $derived(app.clashing());
   const groupsOf = $derived(Object.fromEntries(app.show.fixtures.map((f) => [f.id, app.show.groups.filter((g) => g.fixtures.includes(f.id)).map((g) => g.name).join(', ')])));
   // A big rig gets a filter: by name, type, group or address ("17" finds the light at 17).
   let filter = $state('');

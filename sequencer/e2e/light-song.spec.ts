@@ -62,6 +62,11 @@ test('Show it off: a show on whatever is patched, playing at once on the demo be
   test.setTimeout(90_000);
   await openConnected(page);
   await patch(page, 'gen-rgb', 3, 0, 'P');
+  // (it sits in the row with 2D / 3D, one line of words, as tall as they are)
+  const so = (await page.locator('.stage-wrap').getByRole('button', { name: 'Show it off' }).boundingBox())!;
+  const d2 = (await page.locator('.stage-wrap').getByRole('button', { name: '2D', exact: true }).boundingBox())!;
+  expect(Math.abs(so.y + so.height / 2 - (d2.y + d2.height / 2))).toBeLessThan(3);
+  expect(so.height).toBeLessThanOrEqual(d2.height + 4);
   await page.locator('.stage-wrap').getByRole('button', { name: 'Show it off' }).click();
   await expect.poll(() => page.evaluate(() => (window as any).__luxdmx.timeline.playing), { timeout: 20_000 }).toBe(true);
   const st = await page.evaluate(() => { const a = (window as any).__luxdmx, w = window as any; return { demo: !!a.show.timeline.demo, items: a.show.timeline.items.length, d3: w.__ui.stage3d, room: a.show.settings.stage3d?.room }; });

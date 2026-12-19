@@ -338,6 +338,7 @@
     ? bestLabels({ fixtures: app.show.fixtures, selected: app.selected, text: labelText, halfW, size, px, W, H, edge: EDGE, cloth: (id) => machines.has(id) }, lpx)
     : { at: new Map<string, At | null>(), fs: 12 * lpx });
   const labelAt = $derived(placed.at);
+  const clashes = $derived(app.clashing());
 </script>
 
 <div class="panel stage-wrap" data-marks="show">
@@ -349,7 +350,8 @@
       <button class="ghost" class:on={ui.stage3d} aria-pressed={ui.stage3d} onclick={() => (ui.stage3d = true)} title="The stage in 3D: beams, truss, the band; move, turn and aim lights">3D</button>
     </div>
     <!-- (a few lights and nothing on them yet: a show on them at once, to show somebody) -->
-    {#if app.show.fixtures.length && !app.timeline.playing && !app.show.timeline?.items.length}<button class="ghost showoff" onclick={() => void showOff()} title="A little show on your lights right now: looks on the demo beat, in 3D. Undo takes it back">Show it off</button>{/if}
+    <!-- (a few lights, the tinkerer's: a big rig has its own looks and no room in this row; Ctrl+K has it too) -->
+    {#if app.show.fixtures.length && app.show.fixtures.length <= 20 && !app.timeline.playing && !app.show.timeline?.items.length}<button class="ghost showoff" onclick={() => void showOff()} title="A little show on your lights right now: looks on the demo beat, in 3D. Undo takes it back">Show it off</button>{/if}
     <!-- (blind with a box connected: what's here isn't what the lights do) -->
     {#if blindChip && app.output === 'blind' && app.bridges.length}<span class="chip blind" title="Blind: you see it here, the lights don't get it. Blind (top right) sends it to the stage.">Blind: only here</span>{/if}
     <Help>
@@ -467,11 +469,13 @@
         {@const x = f.x * W}
         {@const y = f.y * H}
         <g class="fx" data-name={f.name} role="button" tabindex="-1" aria-label={f.name} aria-pressed={sel}
-           class:dropping={dropFx === f.id} oncontextmenu={(e) => fxMenu(e, f.id)}
+           class:dropping={dropFx === f.id} class:clash={clashes.has(f.id)} oncontextmenu={(e) => fxMenu(e, f.id)}
            ondragover={(e) => { if (isPreset(e)) { e.preventDefault(); dropFx = f.id; } }} ondragleave={() => { if (dropFx === f.id) dropFx = null; }} ondrop={(e) => presetDrop(e, f.id)}
            onpointerdown={(e) => downFixture(e, f.id)} onpointerup={(e) => upFixture(e, f.id)} onpointercancel={endDrag}>
           <StageSymbol {f} {l} {c} {kind} {sel} {x} {y} {size} {px} {blur} {moving} mc={machines.get(f.id)} barW={barHalf.get(f.id)} />
-          <title>{f.num ? `${f.num} ` : ''}{f.name} · {oneUni ? `address ${f.address}` : `universe ${f.universe}, address ${f.address}`}{stacks.has(f.id) ? ` · ${stacks.get(f.id)!.length - 1} more on this spot: click again for the next` : ''}</title>
+          <!-- (on one channel with another light: on the wire they are one, said by a red ring) -->
+          {#if clashes.has(f.id)}<circle class="clashring" cx={x} cy={y} r={size * 0.75} fill="none" stroke-width={px * 2.5} stroke-dasharray="{px * 5} {px * 3}" pointer-events="none" />{/if}
+          <title>{f.num ? `${f.num} ` : ''}{f.name} · {oneUni ? `address ${f.address}` : `universe ${f.universe}, address ${f.address}`}{clashes.has(f.id) ? ' · shares channels with another light' : ''}{stacks.has(f.id) ? ` · ${stacks.get(f.id)!.length - 1} more on this spot: click again for the next` : ''}</title>
         </g>
       {/each}
       <!-- names and addresses on top of every light, beam and glow, with a dark halo -->
@@ -547,4 +551,7 @@
   .snapguide { stroke: var(--cyan); stroke-dasharray: 4 3; opacity: .8; pointer-events: none; }
   svg:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
   .adr .no { fill: var(--orange); }
+  .clashring { stroke: var(--pink); }
+  /* (as tall as 2D / 3D beside it, on one line) */
+  .showoff { padding-block: 0; min-height: 0; height: auto; align-self: center; white-space: nowrap; line-height: inherit; }
 </style>
