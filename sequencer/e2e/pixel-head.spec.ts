@@ -20,7 +20,11 @@ async function patchSelected(page: Page, count: number, universe = 0) {
 const cellsBox = (page: Page) => page.getByRole('region', { name: 'Add cells' });
 const picker = (page: Page) => page.locator('.prog #pg-cells');
 
-test.beforeEach(async () => { await resetFake(); });
+test.beforeEach(async ({ page }) => {
+  await resetFake();
+  // (these read the raw values on the wire: full brightness; the gentle start has its own test)
+  await page.addInitScript(() => localStorage.setItem('luxdmx.seq.gentletry', JSON.stringify({ v: 1, data: false })));
+});
 
 test('a 37-LED bee eye in one go: head channels, then 37 RGBW cells on rings of 1, 6, 12, 18', async ({ page }) => {
   await openConnected(page);

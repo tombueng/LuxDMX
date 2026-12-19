@@ -4,7 +4,7 @@ import { cueNumber } from '../model/cuenum';
 import type { Page, Show } from '../model/types';
 import { printedAt } from './patchsheet';
 
-export interface Handover { now: string; next: string; list?: string; keys: [string, string][]; looks: { key: string; name: string; note: string }[]; boxes: { name: string; ok: boolean }[]; songs: { name: string; secs: number; up: boolean }[]; pin: boolean; autoGo: number }
+export interface Handover { now: string; next: string; list?: string; also?: string[]; keys: [string, string][]; looks: { key: string; name: string; note: string }[]; boxes: { name: string; ok: boolean }[]; songs: { name: string; secs: number; up: boolean }[]; pin: boolean; autoGo: number }
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 // the keys that matter, the same ones the dialog shows
@@ -39,7 +39,8 @@ export function handoverHtml(show: Show, h: Handover): string {
 </style></head><body>
 <button class="print" onclick="print()">Print</button>
 <h1>${esc(show.meta.name)}</h1><div class="sub">Handover, ${printedAt(show)}</div>
-<p class="big">On now: <b>${esc(h.now || 'nothing')}</b></p><p class="big">Next: <b>${esc(h.next || 'end of the list')}</b></p>
+${h.list ? `<p>Space plays <b>${esc(h.list)}</b>.</p>` : ''}<p class="big">On now: <b>${esc(h.now || 'nothing')}</b></p><p class="big">Next: <b>${esc(h.next || 'end of the list')}</b></p>
+${h.also?.length ? `<p>Also playing: ${h.also.map(esc).join(', ')}</p>` : ''}
 ${h.autoGo ? `<p>Auto GO is on: it goes on by itself every ${h.autoGo} bar${h.autoGo > 1 ? 's' : ''}.</p>` : ''}
 ${h.songs.length ? `<h2>The songs</h2><table>${h.songs.map((s, i) => `<tr><td>${i + 1}.</td><td>${s.up ? `<b>${esc(s.name)}</b> (up now)` : esc(s.name)}</td><td>${Math.floor(s.secs / 60)}:${String(Math.round(s.secs % 60)).padStart(2, '0')}</td></tr>`).join('')}</table>` : ''}
 <h2>The keys</h2><table>${h.keys.map(([k, v]) => `<tr><td><kbd>${esc(k)}</kbd></td><td>${esc(v)}</td></tr>`).join('')}</table>

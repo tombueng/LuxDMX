@@ -8,6 +8,7 @@
   import { app } from '../app.svelte';
   import { ui } from './ui.svelte';
   import type { Bridge } from '../output/bridge';
+  import { load } from '../perf/load.svelte';
 
   // (when: app.alarmed. Locked for the service: from the start, the timetable may play into nothing
   // at 09:30; after a restart that picked the show up: once something plays; never in a second tab)
@@ -41,6 +42,23 @@
   // (what it says worked out here, each time the box's page reports: a box keeps its row, and the row
   // its words follow from "hardly answers" to "answers slowly" and back)
   const slow = $derived((void app.bridgeRev, app.output === 'live' ? app.bridges.filter((b) => b.slow).map((b) => ({ b, stalled: b.slow === 'stalled', looks: looksOf(b) })) : []));
+  // Slow, and it's this computer, not the network: the page draws few frames a second (a 3D stage
+  // on a laptop without much of a graphics card took everything, the box's little window with it,
+  // and the bar blamed the Wi-Fi). Counted only while a slow bar is up.
+  let pageFps = $state(60);
+  // (on whether there's a slow bar at all: the list is made anew at every report of the box's page,
+  // and the count started again each time, never reaching its second)
+  const anySlow = $derived(slow.length > 0);
+  $effect(() => {
+    if (!anySlow || typeof requestAnimationFrame === 'undefined') { pageFps = 60; return; }
+    let n = 0, from = performance.now(), id = 0;
+    const count = (t: number) => { n++; if (t - from >= 1000) { pageFps = Math.round((n * 1000) / (t - from)); n = 0; from = t; } id = requestAnimationFrame(count); };
+    id = requestAnimationFrame(count);
+    return () => cancelAnimationFrame(id);
+  });
+  // (said once, it stays until the page is well again: the bar flipping between the two under a finger)
+  let busy = $state(false);
+  $effect(() => { if (pageFps < 20 || load.cpu > 85) busy = true; else if (pageFps > 40 && load.cpu < 60) busy = false; });
   // Back after being lost: the bar stays a while, green, so a link that drops and comes back every
   // few seconds doesn't push the page up and down under the operator's finger each time.
   const BACK_MS = 15000;
@@ -71,7 +89,13 @@
 {#each slow as { b, stalled, looks } (b.host)}
   <div class="lost slow" role="alert">
     <Icon name="warn" />
-    <span><b>{nameOf(b)} {stalled ? 'hardly answers' : 'answers slowly'}</b>: the lights get {stalled ? 'almost nothing' : looks}, the network to it is slow or busy (its Wi-Fi?). A cable, or the box nearer the router, helps.</span>
+    {#if busy}
+      <span><b>This computer is too busy</b>: the lights get {stalled ? 'almost nothing' : looks}. Drawing the stage takes all it has (the page draws {pageFps} frames a second).</span>
+      {#if ui.stage3d}<button class="primary" onclick={() => (ui.stage3d = false)}>Show the stage in 2D</button>{/if}
+      {#if load.quality > 0}<button onclick={() => load.setQuality(0)}>Draw it simpler</button>{/if}
+    {:else}
+      <span><b>{nameOf(b)} {stalled ? 'hardly answers' : 'answers slowly'}</b>: the lights get {stalled ? 'almost nothing' : looks}, the network to it is slow or busy (its Wi-Fi?). A cable, or the box nearer the router, helps.</span>
+    {/if}
   </div>
 {/each}
 {#each back as b (b.host)}

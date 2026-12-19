@@ -20,9 +20,11 @@
 <Modal title="Hand over to somebody else" {onclose}>
   <div class="ho">
     <section class="what" aria-label="What plays">
+      {#if h.list}<p class="faint">Space and GO play <b>{h.list}</b></p>{/if}
       <p><span class="faint">On now</span> <b>{h.now || 'nothing'}</b></p>
       <p><span class="faint">Next</span> <b>{h.next || 'end of the list'}</b></p>
       {#if h.songs.length}<p><span class="faint">The songs</span> {#each h.songs as s, i (i)}{i ? ', ' : ''}{#if s.up}<b>{s.name}</b>{:else}{s.name}{/if}{/each}</p>{/if}
+      {#if h.also?.length}<p class="warn">Also playing: {h.also.join(', ')}. GO doesn't step through {h.also.length === 1 ? 'it' : 'them'}: pick it for GO on Live (the list name on the GO button).</p>{/if}
       {#if h.autoGo}<p class="faint">Auto GO is on: it goes on by itself every {h.autoGo} bar{h.autoGo > 1 ? 's' : ''}.</p>{/if}
     </section>
     <dl>{#each h.keys as [k, v] (k)}<dt><span class="kbd">{k}</span></dt><dd>{v}</dd>{/each}{#if keyed}<dt><span class="kbd">{h.looks.find((l) => l.key)!.key.toUpperCase()} …</span></dt><dd>The looks: the small letter on a button is its key</dd>{/if}</dl>

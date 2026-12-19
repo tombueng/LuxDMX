@@ -7,7 +7,8 @@
   import { app } from '../app.svelte';
   import RangeWalk from './RangeWalk.svelte';
   import { ATTR_GROUPS } from './attrs';
-  import { expectWords, neverTried, restValues, tryAt, WALKED } from '../model/typeCheck';
+  import { expectWords, gentle, neverTried, restValues, tryAt, WALKED } from '../model/typeCheck';
+  import { GENTLE_TRY } from '../store/kept';
   import { cellBlock, nextCell } from '../model/cellBlock';
   import type { Channel, ChannelAttr } from '../model/types';
 
@@ -18,6 +19,9 @@
   let universe = $state(untrack(() => u0)), address = $state(untrack(() => a0)), count = $state(untrack(() => initialCount));
   let step = $state(-1);                 // -1 = setup
   let level = $state(255);
+  // (gently unless said otherwise, kept for next time: see typeCheck.gentle)
+  let full = $state(!GENTLE_TRY.get());
+  $effect(() => { GENTLE_TRY.set(!full); });
   let found = $state<Channel[]>([]);
   // What every channel sends while testing: the one under test at the slider, identified dimmers
   // and shutters at the value that made the light visible, everything else at 0.
@@ -28,7 +32,8 @@
     const g = guess[step];
     const rest = guess.length || walk ? restValues(Array.from({ length: count }, (_, i) => (i === step && walk ? walk : found[i] ?? guess[i])), step) : undefined;
     const v = Array.from({ length: count }, (_, i) => (i === step ? (g && neverTried(g.attr) ? 0 : level) : rest ? rest[i] : hold[i] ?? 0));
-    app.testOverlay = { universe, address, values: v };
+    const as = Array.from({ length: count }, (_, i) => (i === step && walk ? walk : found[i] ?? guess[i]));
+    app.testOverlay = { universe, address, values: gentle(v, as, step, full) };
   });
   $effect(() => () => { app.testOverlay = null; });   // closing the wizard lets go of the fixture
 
@@ -115,6 +120,7 @@
       <button onclick={back} disabled={step === 0 && !walk}>◀ Back</button>
     </div>
     <label class="lvl">Value <input type="range" min="0" max="255" bind:value={level} disabled={!!guess[step] && neverTried(guess[step].attr)} aria-label="Test value" /> <b>{level}</b></label>
+    <label class="gentle" title="Off: what makes light at 40 %, a strobe slow, so an unknown light doesn't blind anybody. On: as the slider says"><input type="checkbox" bind:checked={full} aria-label="Full brightness" /> Full brightness{#if !full} <span class="faint">(gentle now: light at 40 %, strobe slow)</span>{/if}</label>
     {#if walk}
       <p><b>{walk.name}</b>: its values. The cues and the programmer pick them by name, the 3D stage shows them.</p>
       <RangeWalk bind:ch={walk} bind:level />

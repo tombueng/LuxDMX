@@ -1,7 +1,11 @@
 import type { Page } from '@playwright/test';
 import { channels, expect, openConnected, patch, resetFake, selectAll, tab, test } from './helpers';
 
-test.beforeEach(async () => { await resetFake(); });
+test.beforeEach(async ({ page }) => {
+  await resetFake();
+  // (these read the raw values on the wire: full brightness; the gentle start has its own test)
+  await page.addInitScript(() => localStorage.setItem('luxdmx.seq.gentletry', JSON.stringify({ v: 1, data: false })));
+});
 const addDialog = (page: Page) => page.getByRole('dialog', { name: 'Add fixtures' });
 async function openAdd(page: Page) {
   await tab(page, 'Fixtures');
@@ -23,6 +27,27 @@ async function mounting(page: Page, what: RegExp) {
   await page.locator('.ctx').getByRole('menuitem', { name: what }).click();
   return page.getByRole('dialog', { name: /^Patch/ });
 }
+
+// A light nobody knows, in a living room: tried gently at first (what makes light at 40 %, the strobe
+// slow), Full brightness puts the slider's value out as it is, and that's kept for next time
+test('trying an unknown light starts gently: 40 % and a slow strobe, until Full brightness', async ({ page }) => {
+  await page.addInitScript(() => localStorage.removeItem('luxdmx.seq.gentletry'));        // (as on a fresh browser)
+  await openConnected(page);
+  await openAdd(page);
+  await addDialog(page).getByRole('button', { name: 'Make my own…' }).click();
+  const ed = page.getByRole('dialog', { name: 'New fixture type' });
+  await ed.getByLabel('Start from a usual layout').selectOption('gen-drgbws');
+  await ed.getByRole('button', { name: 'Check them on the fixture…' }).click();
+  await page.getByRole('button', { name: 'Start', exact: true }).click();
+  await expect.poll(() => channels(0, 6)).toEqual([102, 102, 102, 102, 102, 0]);
+  for (let i = 0; i < 5; i++) await page.getByRole('button', { name: "That's right" }).click();
+  await expect(page.getByText(/flashes, faster/)).toBeVisible();                   // (the strobe's turn)
+  await page.getByLabel('Test value').fill('255');
+  await expect.poll(() => channels(0, 6)).toEqual([102, 102, 102, 102, 102, 50]);
+  await page.getByLabel('Full brightness').check();
+  await expect.poll(() => channels(0, 6)).toEqual([255, 255, 255, 255, 255, 255]);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('luxdmx.seq.gentletry')!).data)).toBe(false);
+});
 
 test('a type from a usual layout, checked on the light: right, something else, the gobos found one by one', async ({ page }) => {
   await openConnected(page);

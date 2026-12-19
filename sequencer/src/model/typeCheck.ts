@@ -50,6 +50,19 @@ export function restValues(chs: (Channel | undefined)[], i: number): number[] {
     return c.default ?? 0;
   });
 }
+// Gently, for a light nobody knows yet (in a living room, a strobe or a laser among them): what
+// makes light at 40 %, a channel not known yet at 40 % too, a strobe slow. `full`: as it is.
+export const GENTLE = 0.4, GENTLE_STROBE = 50;
+export function gentle(v: number[], chs: (Channel | undefined)[], step: number, full = false): number[] {
+  if (full) return v;
+  return v.map((x, i) => {
+    const a = chs[i]?.attr;
+    if (chs[i]?.fine) return x;
+    if (a === 'strobe') return Math.min(x, GENTLE_STROBE);
+    if (a === 'intensity' || (a && EMITTERS.has(a)) || (!a && i === step)) return Math.round(x * GENTLE);
+    return x;
+  });
+}
 // what to see when it's the one (undefined: nothing much to say)
 export function expectWords(c: Channel): string {
   if (neverTried(c.attr)) return "Not tried from here: nothing is sent to it. Check it with the manual.";

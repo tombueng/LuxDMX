@@ -3,7 +3,7 @@
 // (confetti, flames...) as one-tap shots, every other list as a toggle, effects as toggles, fog with
 // a hard maximum, then the masters.
 import type { CueList, Page, Preset, Show, Widget } from '../model/types';
-import { caps, isFogTimer, isLooks, isPlay, modeOf, typeMap } from '../model/library';
+import { caps, isFogTimer, isLooks, isPlay, kindOf, modeOf, typeMap } from '../model/library';
 import { songsOf } from '../model/timeline';
 import { isMachine } from '../model/safety';
 
@@ -95,7 +95,9 @@ export function buskingPage(show: Show, go = '') {
   if (fog.length || (!play && show.groups.length) || timers.length || (!play && show.fixtures.length > 1)) {
     w.push({ id: 'h-sfx', type: 'label', label: 'Flash and fog' });
     // A flash button per group (a strobe group strobes while held).
-    if (!play) show.groups.forEach((g, i) => w.push({ id: `flash-${g.id}`, type: 'group', group: g.id, level: 1, ...(/strobe/i.test(g.name) ? { strobe: 0.8 } : {}), key: ROW3[i] }));
+    // (by its name, or by what's in it: a group of strobes called "Front" strobes too)
+    const strobes = (g: (typeof show.groups)[number]) => /strobe/i.test(g.name) || (g.fixtures.length > 0 && g.fixtures.every((id) => { const f = show.fixtures.find((x) => x.id === id); return !!f && kindOf(modeOf(types.get(f.typeId), f.mode)) === 'strobe'; }));
+    if (!play) show.groups.forEach((g, i) => w.push({ id: `flash-${g.id}`, type: 'group', group: g.id, level: 1, ...(strobes(g) ? { strobe: 0.8 } : {}), key: ROW3[i] }));
     // a hazer is a hazer: "Haze" when that's all there is
     const hazers = fog.every((id) => modeOf(types.get(show.fixtures.find((f) => f.id === id)!.typeId), show.fixtures.find((f) => f.id === id)!.mode)?.channels.some((c) => c.attr === 'haze'));
     if (fog.length) w.push({ id: 'fog', type: 'fog', fixtures: fog, level: 1, burst: 3, max: 10, label: hazers ? 'Haze' : 'Fog', key: 'v' });

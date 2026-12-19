@@ -137,6 +137,10 @@
     }).slice(0, 8);
   });
 
+  // a search shows other lights than the one picked before it: nothing to add until one of them is
+  // picked (it said "Add 4 × PAR" under 30 lasers, and the big button added PARs)
+  const hidden = $derived(!!query && !builtIn.some((t) => t.id === typeId) && !(libType?.id === typeId && !!chosen && results.some((e) => ek(e) === ek(chosen!) || (!!e.alt && ek(e.alt) === ek(chosen!)))));
+
   // The coloured dots on a type card: what light it makes, and whether it moves.
   const DOT: Record<string, [string, string]> = {
     intensity: ['#d7dde6', 'dimmer'], red: ['#ff3b3b', 'red'], green: ['#3bff5c', 'green'], blue: ['#3b6bff', 'blue'],
@@ -425,7 +429,8 @@
       {#if count > 1 && !like}<label class="gr"><input type="checkbox" bind:checked={grouped} /> Make them a group</label>{/if}
       {#if err}<p class="err">{err}</p>{/if}
       <!-- (a long name ends in … inside the button, the whole of it on hover) -->
-      <button class="primary big" onclick={add} title="Add {count} × {name}" disabled={!type}><Icon name="plus" /><span class="what">Add {count} × {name}</span></button>
+      {#if hidden}<button class="primary big" disabled title="Pick one of the lights found"><Icon name="plus" /><span class="what">Pick one of them first</span></button>
+      {:else}<button class="primary big" onclick={add} title="Add {count} × {name}" disabled={!type}><Icon name="plus" /><span class="what">Add {count} × {name}</span></button>{/if}
     </div>
   </div>
 </Modal>

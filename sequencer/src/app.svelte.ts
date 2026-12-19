@@ -46,7 +46,7 @@ import { listShows, readShow, writeShow, deleteShow as dbDelete, listMyTypes, sa
 import { ui } from './ui/ui.svelte';
 import { copyClip, readClip } from './store/clipboard';
 import { bundle, isZip, storedOf, unbundle } from './store/bundle';
-import { CURRENT_SHOW, HELD, LAST_PLAYED, OUTPUT_LOCKED_LIVE, OUTPUT_TAB, PLAYING_TAB, SCHEDULE_LOOKED, UNDO_TAB, WAS_ARMED } from './store/kept';
+import { CURRENT_SHOW, HELD, LIVING_ROOM, LAST_PLAYED, OUTPUT_LOCKED_LIVE, OUTPUT_TAB, PLAYING_TAB, SCHEDULE_LOOKED, UNDO_TAB, WAS_ARMED } from './store/kept';
 import { getModel, getSong, putModel, putSong } from './store/audio';
 import { moveCueRefs, prune, prunedText } from './model/prune';
 import { stageSvg } from './ui/thumb';
@@ -55,7 +55,7 @@ import { cellLookAt, resolveValues } from './engine/resolve';
 import { numberFixtures } from './model/numbers';
 import { runCommand } from './app/command';
 import { untrack } from 'svelte';
-import { Engine, LIGHT } from './engine/engine';
+import { Engine, GENTLE_LEVEL, LIGHT } from './engine/engine';
 import { load } from './perf/load.svelte';
 import { atmosAndMachines, machinesSafe, zeroedFrames } from './output/safe';
 import { OutputThread } from './output/host.svelte';
@@ -292,6 +292,9 @@ class App {
   private listener = new MusicListener(() => this.engine.alignBeat(), (s) => { this.music = { ...s, on: this.listener.running }; });
   editPage = $state(false);
   grandMaster = $state(1);
+  // Living room: every light at half at most, strobes slow (kept in this browser; a badge says so)
+  livingRoom = $state(LIVING_ROOM.get());
+  setLivingRoom(on: boolean) { this.livingRoom = on; LIVING_ROOM.set(on); this.engine.gentle = on ? GENTLE_LEVEL : 0; this.thread.inputsNow(this.engine); }
   groupMasters = $state<Record<string, number>>({});   // the console's group faders (a master per group, 1: full)
   // Fade out (a live button): the grand master ramps to 0, and back to where it was on the next
   // press. Moving the master by hand meanwhile ends the fade. `last`: what the fade itself set.
@@ -658,7 +661,9 @@ class App {
       const ls = show.cueLists;
       // (not a fog timer or the machine shots: GO, Space and Auto GO never step through those)
       const steps = (l: CueList) => !isFogTimer(l) && !isMachineList(l, this.isMachineFx);
-      return ls.find((l) => l.id === go && steps(l)) ?? ls.find(steps);
+      // (none chosen: a list that runs as a play before the looks made for the room; the volunteer
+      // pressed Space on show night and got the mood list over cue 5 of the play)
+      return ls.find((l) => l.id === go && steps(l)) ?? ls.find((l) => isPlay(l) && steps(l)) ?? ls.find(steps);
     });
     this.liveListOf = { show, rev, go, list };
     return list;
@@ -1149,6 +1154,7 @@ class App {
     this.engine.programmer = un ? un.aside : this.progSnap;
     this.stepFade();
     this.engine.grandMaster = this.grandMaster;
+    this.engine.gentle = this.livingRoom ? GENTLE_LEVEL : 0;
     this.engine.groupMasters = this.groupMasters;
     this.listener.poll();
     // Loudness for the sound effects: quick up, slower down (like a meter). Not listening: they sit
@@ -3228,11 +3234,16 @@ class App {
   setMaster(id: string, v: number) { this.engine.setMaster(id, v); }
 
   tapTimes: number[] = [];
-  tap() {
-    const now = performance.now() / 1000;
-    this.tapTimes = [...this.tapTimes.filter((t) => now - t < 3), now].slice(-6);
+  // `at`: when the finger came down (the event's own time, in s): a page busy drawing the 3D stage
+  // handled one tap 3 s late, and the average of the gaps made 128 into 40. The middle gap of the
+  // last few counts, gaps far off it are left out; a pause of 2 s starts a new run.
+  tap(at = performance.now() / 1000) {
+    const now = at, last = this.tapTimes[this.tapTimes.length - 1];
+    if (last !== undefined && (now - last > 2 || now < last)) this.tapTimes = [];
+    this.tapTimes = [...this.tapTimes, now].slice(-8);
     if (this.tapTimes.length >= 2) {
-      const d = (this.tapTimes[this.tapTimes.length - 1] - this.tapTimes[0]) / (this.tapTimes.length - 1);
+      const gaps = this.tapTimes.slice(1).map((t, i) => t - this.tapTimes[i]), mid = [...gaps].sort((a, b) => a - b)[Math.floor((gaps.length - 1) / 2)];
+      const good = gaps.filter((g) => g > mid / 1.5 && g < mid * 1.5), d = good.reduce((a, b) => a + b, 0) / good.length;
       this.show.settings.bpm = Math.round(Math.max(20, Math.min(300, 60 / d)));
       this.markDirty(3000);                  // (a run of taps is one undo step, not one each)
       // (and where the beat falls: on the tap, as with the microphone; it set only the speed, the
@@ -3321,7 +3332,10 @@ class App {
     const keyOf = (cue: string) => this.livePage?.widgets.find((w) => w.type === 'cue' && w.cue === cue)?.key;
     const name = (i: number) => (l && l.cues[i] ? `${cueNumber(l, i)}. ${l.cues[i].name}` : '');
     const next = !l ? -1 : this.autoGo > 0 ? autoNext(l, at) : at + 1 < l.cues.length ? at + 1 : l.end === 'loop' ? 0 : -1;
-    return { now: s?.running && s.at >= 0 ? name(s.at) : '', next: name(next), list: l?.name, keys: keysFor(this.livePage), songs: songsOf(this.show).map((t, i) => ({ name: songName(t, i), secs: t.duration, up: i === songIndex(this.show) })), looks: looksOf(this.show, l?.id, keyOf), pin: !!this.show.settings.lockPin, autoGo: this.autoGo,
+    // (every other list that plays, so nobody is told "nothing" while the play is on cue 5)
+    const also = this.show.cueLists.filter((x) => x.id !== l?.id && !isFogTimer(x) && !isMachineList(x, this.isMachineFx)).flatMap((x) => {
+      const st = this.engine.status(x.id); return st?.running && st.at >= 0 && x.cues[st.at] ? [`${x.name}: ${cueNumber(x, st.at)}. ${x.cues[st.at].name}`] : []; });
+    return { now: s?.running && s.at >= 0 ? name(s.at) : '', next: name(next), list: l?.name, also, keys: keysFor(this.livePage), songs: songsOf(this.show).map((t, i) => ({ name: songName(t, i), secs: t.duration, up: i === songIndex(this.show) })), looks: looksOf(this.show, l?.id, keyOf), pin: !!this.show.settings.lockPin, autoGo: this.autoGo,
       boxes: this.bridges.map((b) => ({ name: b.name ? `${b.name} (${b.host})` : b.host, ok: b.state === 'ready' })) };
   }
   printHandover() {

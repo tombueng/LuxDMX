@@ -140,7 +140,9 @@
             <div class="wh"><b>{r.what}</b><span class="faint">{r.hint}</span></div>
             <div class="step">
               <button onclick={() => step(r, -1)} disabled={!r.count} aria-label="One less: {r.what}">−</button>
+              <!-- (counted while typing: on leaving it, the row grew and the next row's + moved from under the click) -->
               <input type="number" min="0" max={r.max} value={r.count} aria-label="How many {r.what}" data-autofocus={r.key === 'par' ? '' : undefined}
+                oninput={(e) => { const i = e.target as HTMLInputElement; if (i.value !== '') r.count = Math.max(0, Math.min(r.max, Math.round(i.valueAsNumber) || 0)); }}
                 onchange={(e) => { const i = e.target as HTMLInputElement; r.count = Math.max(0, Math.min(r.max, Math.round(i.valueAsNumber) || 0)); i.value = String(r.count); }} />
               <button onclick={() => step(r, 1)} disabled={r.count >= r.max} aria-label="One more: {r.what}">+</button>
             </div>

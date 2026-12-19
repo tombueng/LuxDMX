@@ -56,7 +56,8 @@ later. It remembers your answers: for one PAR more, open it again and make the s
 2. **Add your lights** (Fixtures, Add). The dialog opens in its search box: type a maker, a model
    or what it is ("cameo flat", "robin spot", "moving head", "gobo") and the tiles follow as you
    type, the built-in types first (nothing to download), then the 2400+ of the Open Fixture
-   Library and QLC+. Every tile plays its light on the 3D stage's own models: a spot sweeps, runs
+   Library and QLC+ (the big button says **Pick one of them first** until you pick one of the lights
+   found, so it never adds what was picked before the search). Every tile plays its light on the 3D stage's own models: a spot sweeps, runs
    its gobos turning and puts its prism in, a wash breathes its zoom through the colours, a PAR runs
    the colours, a bar chases along its pixels (**What the 3D stage draws** shows them all, big,
    machines included: the ⋯ menu at the top, the 3D stage's ⋯, or Ctrl+K "gallery"). A library tile plays a built-in one of its kind
@@ -73,7 +74,9 @@ later. It remembers your answers: for one PAR more, open it again and make the s
    under **Start from…** (dimmer, RGB, RGBW, 7 and 8 channel PARs, moving heads, a wash, a gobo
    spot): take the one with the same number of channels, then **Check them on the fixture…**. It goes
    through them one by one with the light on (dimmer up, shutter open, white, a colour on its own)
-   and says what should happen: **That's right**, or pick what it is instead; **The rest is right,
+   and says what should happen (gently at first: what makes light at 40 % and a strobe slow, so an
+   unknown light doesn't blind anybody; tick **Full brightness** for the slider's value as it is, it's
+   kept for next time): **That's right**, or pick what it is instead; **The rest is right,
    done** stops early. A gobo wheel, a colour wheel and a shutter open into their values: move the
    slider, press **A new one starts at…** each time something else comes, and say what it is (a
    gobo by its picture, a colour, open, closed or strobe), or fill in so many slots of so many
@@ -106,6 +109,10 @@ later. It remembers your answers: for one PAR more, open it again and make the s
    added to a show that already has looks can **play along like one that's there** ("In the
    looks: like PAR 3" in the Add dialog, suggested for a light of the same type or kind): they get
    its part in every look, its groups and its effects. Otherwise they stay dark until you set them.
+   **Show it off** (in the stage's header while nothing is placed on the song yet, or Ctrl+K): a
+   little show on whatever is patched, right now. It makes looks if there are none, places them on
+   the demo beat's parts (your own song if one is loaded), switches to 3D (on the small pub stage when it's a few lights and no room was picked) and plays. Undo takes the
+   looks off the song again, Pause stops it.
 3. **Select lights and set them** (on the stage Shift or Ctrl adds to the selection, lights on one spot of the plan (shelves above each other) come one after the other as you click again, in the fixture list Shift picks a range and Ctrl adds one; on a touch screen, **+ Add** on the stage adds) in the programmer on the right: intensity, colour (presets or
    the wheel), position for moving heads, and every other channel under "All channels". The
    number next to a slider takes a typed value too (click it: 37 %, a channel at 127). A channel
@@ -310,7 +317,8 @@ Three more demos come with their own room on the 3D stage:
   the page as before). A page that closes stops the thread first and sends its safe look last
   (fog and machines off), so nothing from the thread can come after it. In a browser without
   workers the page sends itself, the frame going out before anything is drawn. With the thread the
-  page being slow can't make the output late, so the 3D stage keeps the quality you chose, and while
+  page being slow can't make the output late (unless the whole computer is overloaded: the thread
+  and the box's little window need some of it too), so the 3D stage keeps the quality you chose, and while
   the page is busy only the panels and the plan give way (updated every second or third frame, the
   plan without its blur and moving bits);
   the 3D stage reads every frame's values itself, so moving heads move as smoothly as it draws.
@@ -349,7 +357,8 @@ Three more demos come with their own room on the 3D stage:
   taken over), *low* gives way to everything; **Release time** (how long Release fades it out);
   **Tempo** (picking the list in Live sets the show to it); **Run as a play**; its **Colour** on
   the tabs and the timeline. The loop button next to GO is At the end's "start over", one tap.
-- **A play** (the Theatre template, or "Run as a play" in a list's settings): a GO from any button,
+- **A play** (the Theatre template, or "Run as a play" in a list's settings, which also makes it the
+  list GO and Space play on Live; with no list picked for GO a play comes before a list of looks): a GO from any button,
   key, pad or phone is protected against a nervous double press (a second one within 0.3 s on the
   same list is ignored), "back to cue 9" shows cue 9 exactly as it plays from the top, and a
   GO during a fade never leaves a light stuck halfway. Record while a list is playing puts the new
@@ -420,7 +429,10 @@ Three more demos come with their own room on the 3D stage:
   Once the box is back the bar turns green for 15 seconds, so a link that keeps dropping doesn't
   push the page up and down each time. Connected but **slow** (venue Wi-Fi: the lights get a look
   every second or so, a chase looks frozen) is said too, in orange, with how much gets through: a
-  cable, or the box nearer the router, helps. The DMX output's universe dots are green only while a
+  cable, or the box nearer the router, helps. When it's this computer that can't keep up (a 3D stage
+  on a laptop without much of a graphics card takes everything, the box's little window with it), it
+  says **This computer is too busy** instead, with **Show the stage in 2D** and **Draw it simpler**.
+  The DMX output's universe dots are green only while a
   connected box plays that universe (orange: there's a look, but nothing goes out). After a restart, the
   same bar asks for the one tap that connects the box again while the show is locked or picked
   up. A tablet switched off and on again (within 3 hours, and only if no other tab is playing the
@@ -433,6 +445,10 @@ Three more demos come with their own room on the 3D stage:
   window stays lit; closing the page sends the fog machines to 0 first, so a fog burst can't get
   stuck on. A power cut can't do that: keep fog off unattended shows, or set that output to
   blackout on signal loss in the box's settings.
+- **Living room** (the ⋯ menu at the top, or Ctrl+K "living room"): for trying lights out at home,
+  every light goes to half at most and strobes only flicker slowly, whatever a look or effect asks.
+  An orange badge next to the master says so while it's on; a click on it lifts it. This browser
+  remembers it.
 - **Fade out** (on the generated live page, next to the masters): the end of a song, everything to
   black over 5 seconds; press again and it comes back, and so does the next look you play. Moving
   the grand master by hand takes over.
@@ -470,7 +486,9 @@ Three more demos come with their own room on the 3D stage:
   The small *all* beside it opens the looks it goes through: tick them, or take *The calm ones* for
   dinner and *The big ones* for the party. GO by hand still plays every look.
   **Release** switches it off too, and the message offers the way back to the look that was on.
-  On a phone **Tap** is right beside it, with the tempo on it: tap along with the song.
+  On a phone **Tap** is right beside it, with the tempo on it: tap along with the song. Tap goes by
+  the middle gap of your last taps, so one tap the page was slow to take (or one you missed) doesn't
+  throw the tempo; a pause of two seconds starts a new count.
 - **Highlight** (the sun in the programmer): the selected lights go full white so you can see which
   one is which in the room (with cells picked: just those cells, the rest of their light dark). Not
   recorded.
@@ -490,7 +508,8 @@ Three more demos come with their own room on the 3D stage:
   held, the tempo and the list levels stay as they are, and while a song plays it's off: the song's
   clock has the lights.
 - **Somebody else takes over**: **Hand over to somebody else…** (the padlock's menu on Live, or
-  Ctrl+K) says what plays, what comes next, the songs of the set and the keys that work on that
+  Ctrl+K) says which list Space and GO play, what plays, what comes next, every other list that's
+  on too (GO doesn't step through those), the songs of the set and the keys that work on that
   page. From there you lock the page, print it as a sheet with all the looks, or save the show
   (with its songs, when it has any) for their laptop.
 - **Lock it for the service** (the padlock on a live page: a tap asks with a PIN or without): only playing is left, no Program, no

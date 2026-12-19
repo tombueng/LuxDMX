@@ -243,7 +243,7 @@
         <input type="number" min="20" max="300" placeholder="keep" value={list.bpm ?? ''} style="width:4.5em" aria-label="List tempo"
           onchange={(e) => { const v = (e.target as HTMLInputElement).valueAsNumber; if (Number.isFinite(v) && v >= 20 && v <= 300) list.bpm = Math.round(v); else delete list.bpm; app.markDirty(0); }} /> BPM</label>
       <label class="ck" title="A play: Record goes after the cue on stage, and the live page shows the whole list (hold a cue to jump)">
-        <input type="checkbox" checked={isPlay(list)} onchange={(e) => { list.play = (e.target as HTMLInputElement).checked; app.markDirty(0); }} aria-label="Run as a play" /> Run as a play</label>
+        <input type="checkbox" checked={isPlay(list)} onchange={(e) => { list.play = (e.target as HTMLInputElement).checked; if (list.play) { app.chooseLiveList(list.id); ui.toast(`On Live, GO and Space play "${list.name}" now`, 4000); } app.markDirty(0); }} aria-label="Run as a play" /> Run as a play</label>
       <label>Colour <input type="color" value={list.color ?? '#45d85c'} oninput={(e) => (list.color = (e.target as HTMLInputElement).value)} aria-label="List colour" /></label>
       <button class="ghost danger" onclick={() => { const id = list.id, name = list.name, also = app.removeList(id); app.toastUndo(`Deleted the list "${name}"${also ? ` (and what played it: ${also})` : ''}`); }}><Icon name="trash" />Delete list</button>
     </div>

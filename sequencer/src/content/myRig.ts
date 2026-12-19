@@ -106,7 +106,8 @@ export function myRig(show: Show, haves: Have[], size: Partial<StageSize>, newId
   show.fixtures.push(...fx);
   numberFixtures(show.fixtures);
   of.forEach((l, k) => {
-    if (l.length < 2) return;
+    // (a strobe gets its button on Live by its group: one is enough for that)
+    if (l.length < 2 && !(l.length === 1 && kindOf(modeOf(haves[k].type, haves[k].mode ?? '')) === 'strobe')) return;
     const g: Group = { id: newId('g'), name: haves[k].name, fixtures: l.map((f) => f.id), num: show.groups.length + 1 };
     show.groups.push(g);
     const m = modeOf(haves[k].type, haves[k].mode ?? ''), c = caps(m);
