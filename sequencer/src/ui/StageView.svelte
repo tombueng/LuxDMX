@@ -350,7 +350,8 @@
       <button class="ghost" class:on={ui.stage3d} aria-pressed={ui.stage3d} onclick={() => (ui.stage3d = true)} title="The stage in 3D: beams, truss, the band; move, turn and aim lights">3D</button>
     </div>
     <!-- (a few lights and nothing on them yet: a show on them at once, to show somebody) -->
-    {#if app.show.fixtures.length && !app.timeline.playing && !app.show.timeline?.items.length}<button class="ghost showoff" onclick={() => void showOff()} title="A little show on your lights right now: looks on the demo beat, in 3D. Undo takes it back">Show it off</button>{/if}
+    <!-- (a few lights, the tinkerer's: a big rig has its own looks and no room in this row; Ctrl+K has it too) -->
+    {#if app.show.fixtures.length && app.show.fixtures.length <= 20 && !app.timeline.playing && !app.show.timeline?.items.length}<button class="ghost showoff" onclick={() => void showOff()} title="A little show on your lights right now: looks on the demo beat, in 3D. Undo takes it back">Show it off</button>{/if}
     <!-- (blind with a box connected: what's here isn't what the lights do) -->
     {#if blindChip && app.output === 'blind' && app.bridges.length}<span class="chip blind" title="Blind: you see it here, the lights don't get it. Blind (top right) sends it to the stage.">Blind: only here</span>{/if}
     <Help>
@@ -551,4 +552,6 @@
   svg:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
   .adr .no { fill: var(--orange); }
   .clashring { stroke: var(--pink); }
+  /* (as tall as 2D / 3D beside it, on one line) */
+  .showoff { padding-block: 0; min-height: 0; height: auto; align-self: center; white-space: nowrap; line-height: inherit; }
 </style>
