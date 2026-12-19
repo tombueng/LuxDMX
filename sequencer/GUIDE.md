@@ -24,7 +24,9 @@ replaced by the next visit's rather than piling up (one you changed stays in you
 
 **The quick way: These are my lights** (the empty stage's **Tell it what I have**, the welcome, or
 Ctrl+K). Say how many LED PARs, moving heads, LED bars, strobes and fog machines you have, how many
-channels each has (or **Find my model** in the libraries), where they are, and how big the stage is.
+channels each has (or **Find my model** in the libraries; **Not sure** if you can't tell: once the show
+is made, **Find out the channels** has the first one show its channels one by one at its address,
+and what you find goes to all of that kind), where they are, and how big the stage is.
 **Make my show** puts them in their places, gives them addresses one after another (or from the
 **From address** you type; lights that would share a channel or not fit are said), and makes a group and two
 effects per kind and ten looks. Strobes stay out of the looks, they get a button of their own on

@@ -13,7 +13,7 @@
   import type { Channel, FixtureType } from '../model/types';
 
   // `at`: where a light of this type is patched (the wizard tries it there)
-  let { type, at, onclose, onsaved }: { type?: FixtureType; at?: { universe: number; address: number }; onclose: () => void; onsaved: (id: string, cellMaps?: CellMaps) => void } = $props();
+  let { type, at, onclose, onsaved, startWizard = false }: { type?: FixtureType; at?: { universe: number; address: number }; onclose: () => void; onsaved: (id: string, cellMaps?: CellMaps) => void; startWizard?: boolean } = $props();
   // where each cell of a mode went (runs taken out move the later ones down): the looks follow
   const moved = new WeakMap<object, Map<number, number | null>>();
 
@@ -31,7 +31,7 @@
   let mi = $state(0);
   const mode = $derived(t.modes[mi]);
   let openRanges = $state<number | null>(null);
-  let wizard = $state(false);
+  let wizard = $state(untrack(() => startWizard));   // (straight to the wizard: "I'm not sure how many channels")
   let err = $state('');
 
   // ---- a usual layout to start from: its channels in place of the mode's (what was there: one click back)

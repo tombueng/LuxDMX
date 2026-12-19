@@ -133,3 +133,30 @@ test('for a play: an empty numbered list GO plays, no band, no Blinder or Drop; 
   await expect(page.locator('.live').getByRole('button', { name: /^GO/ }).first()).toContainText('The play');
   await expect(page.locator('.live').getByRole('button', { name: /^(Blinder|Drop)$/ })).toHaveCount(0);
 });
+
+// "Not sure how many channels": ticked, the show is made, then the first PAR shows its channels one
+// by one (the channel wizard at its address) and what's found goes to all four
+test('not sure about the channels: found out on the first PAR, all four follow', async ({ page }) => {
+  test.setTimeout(150_000);
+  await openConnected(page);
+  await page.locator('.stage-wrap').getByRole('button', { name: 'Tell it what I have' }).click();
+  const d = page.getByRole('dialog', { name: 'These are my lights' });
+  await d.getByLabel('Not sure how many channels the LED PARs have').check();
+  await d.getByRole('button', { name: 'Make my show' }).click();
+  const done = page.getByRole('dialog', { name: 'Your show is ready' });
+  await expect(done).toContainText('Not sure about the channels of the led pars?');
+  await done.getByRole('button', { name: 'Find out the channels' }).click();
+  await page.getByRole('button', { name: 'Start', exact: true }).click();
+  await page.getByRole('button', { name: "That's right" }).click();
+  await page.getByRole('button', { name: 'Green', exact: true }).click();
+  await page.getByRole('button', { name: 'Red', exact: true }).click();
+  await page.getByRole('button', { name: "That's right" }).click();
+  await page.getByRole('button', { name: 'The rest is right, done' }).click();
+  const ed = page.getByRole('dialog', { name: 'Adjust a copy' });
+  await expect(ed.getByLabel('Channel 2 function')).toHaveValue('green');
+  await ed.getByRole('button', { name: 'Save type' }).click();
+  await expect(page.locator('.toast')).toContainText('use the channels you found now');
+  const pars = await page.evaluate(() => { const a = (window as any).__luxdmx; return a.show.fixtures.filter((f: any) => f.name.startsWith('PAR')).map((f: any) => a.types.get(f.typeId).modes[0].channels[1].attr); });
+  expect(pars).toEqual(['green', 'green', 'green', 'green']);
+  await expect(done.getByRole('button', { name: 'Find out the channels' })).toHaveCount(0);
+});
