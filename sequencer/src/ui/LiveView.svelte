@@ -52,9 +52,12 @@
   // the stage next to the buttons on a big screen; on a tablet the buttons get the room (the eye shows it)
   // the button size and the stage: remembered on this device (a reload by the cleaner keeps them)
   const saved = LIVE_VIEW.get();
-  let showStage = $state(saved.stage ?? (typeof window === 'undefined' || window.innerWidth > 1100));
+  // (a phone's own: the laptop's "show the stage" put a 3D stage above the buttons on the phone, the
+  // Blinder and Drop a long scroll down; on a phone the stage is hidden unless shown there)
+  const onPhone = typeof window !== 'undefined' && window.innerWidth <= 760;
+  let showStage = $state((onPhone ? saved.stagePhone : saved.stage) ?? (typeof window === 'undefined' || window.innerWidth > 1100));
   let tile = $state(saved.tile ?? 130);
-  $effect(() => { LIVE_VIEW.set({ stage: showStage, tile }); });
+  $effect(() => { LIVE_VIEW.set({ ...LIVE_VIEW.get(), [onPhone ? 'stagePhone' : 'stage']: showStage, tile }); });
   const selected = $derived(page?.widgets.find((w) => w.id === selW));
   const progHeld = $derived(Object.keys(app.programmer).length);
   // Look buttons name their list only when this page has looks from more than one list.

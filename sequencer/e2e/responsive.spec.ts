@@ -8,6 +8,14 @@ test.beforeEach(async () => { await resetFake(); });
 
 test.describe('phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  // (the laptop's "show the stage" isn't the phone's: on a phone Live starts with the buttons)
+  test('Live on a phone starts without the stage, whatever the laptop had', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('luxdmx.seq.liveview', JSON.stringify({ v: 1, data: { stage: true, tile: 130 } })));
+    await openConnected(page);
+    await page.locator('.top .modes').getByRole('tab', { name: 'Live' }).click();
+    await expect(page.locator('.live')).toBeVisible();
+    await expect(page.locator('.live .stagebox')).toHaveCount(0);
+  });
   // (a message while a dialog is open: at the top, the dialog's own buttons at its bottom stay free)
   test('a message with a dialog open sits at the top, clear of the dialog\'s buttons', async ({ page }) => {
     await openConnected(page);
