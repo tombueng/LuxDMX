@@ -10,7 +10,7 @@ import { placeNew } from './model/place';
 import { freezeGroupNumbers, nextGroupNumber } from './model/groupnum';
 import { cleanHost, hostProblem } from './model/host';
 import { emptyShow, mendPastedCue, parseShow, serializeShow, FormatError, FORMAT_VERSION } from './model/format';
-import { capsOf, channelMap, headCellsOf, isFogTimer, isLooks, isPlay, kindOf, lightName, modeOf, typeMap, type FixtureKind } from './model/library';
+import { capsOf, channelMap, withSpans, headCellsOf, isFogTimer, isLooks, isPlay, kindOf, lightName, modeOf, typeMap, type FixtureKind } from './model/library';
 import { isWide, layoutOfLight, placesOfLight, spansOf } from './model/pixelLayout';
 import { ledOfLight, ledShown, unservedPixels } from './app/leds';
 import { CELL_ATTRS, CELL_MOVES, type CellMove, type CellValues, type Channel, type Color, type NumAttr, type Cue, type CueList, type Effect, type Fixture, type Venue, type Group, type FixtureType, type Page, type Preset, type PresetRef, type PresetKind, type Resolved, type Show, type Values, type Widget } from './model/types';
@@ -2270,7 +2270,7 @@ class App {
     this.checkpoint();
     this.remember(t);
     const same = this.show.fixtureTypes.find((x) => x.id === t.id);
-    if (!same) { this.show.fixtureTypes.push(rawType(JSON.parse(JSON.stringify(t)))); return t.id; }
+    if (!same) { this.show.fixtureTypes.push(rawType(withSpans(JSON.parse(JSON.stringify(t))))); return t.id; }
     if (JSON.stringify(same.modes) === JSON.stringify(t.modes)) return same.id;
     let n = 2;
     while (this.show.fixtureTypes.some((x) => x.id === `${t.id}#${n}`)) n++;
@@ -2289,7 +2289,7 @@ class App {
     this.remember(t);
     this.checkpoint();
     const i = this.show.fixtureTypes.findIndex((x) => x.id === t.id);
-    const raw = rawType(JSON.parse(JSON.stringify(t)));
+    const raw = rawType(withSpans(JSON.parse(JSON.stringify(t))));
     if (i >= 0) this.show.fixtureTypes[i] = raw; else this.show.fixtureTypes.push(raw);
     // (its lights stay in their mode when it's renamed, and the channels set by number in their cues go
     // with their channel when channels were added, moved or deleted. A typo fixed in a mode's name put

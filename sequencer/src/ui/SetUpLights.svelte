@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { setUpLook } from './setUpLook';
   // Set up lights: from "it's patched" to "they all do the same", one short step after the other, on
   // the real lights and on the picture. Every step can be opened any time and changed later:
   //   1 does it light up   2 how they hang   3 which way they turn (heads)
@@ -19,7 +20,7 @@
   import { calMarks, DIR_LABEL, dirOf, frontOf, frontsFor, marksOf, mirrorRot, motors, mountOf, mountRot, MOUNTS, opticsOf, otherSide, placeFor, placeOf, pointOf, pointRot, POINTS, rigFixtureOf, upOf, withFront, type Dir, type MountId, type PanTilt, type PlaceRule, type PointId } from '../model/fixtureSetup';
   import { beamNow, fromHere, fromWire, makeMarkPresets, marksSeen, movedSince, poolOf, refreshMarkPresets, seeMark, sendTo, standingOf, unseeMark, workOut, type Rig } from '../model/lineUp';
   import { stageMoveOf, turnMove } from '../engine/stageMoves';
-  import type { Fixture, Resolved, StageMark, Values } from '../model/types';
+  import type { Fixture, Resolved, StageMark } from '../model/types';
 
   let { ids, onclose }: { ids: string[]; onclose: () => void } = $props();
   const kind = (x: string) => app.kinds[x] ?? 'other';
@@ -104,9 +105,7 @@
   $effect(() => {
     if (!real) { app.settingUp = null; return; }
     app.settingUp = Object.fromEntries(lights.map((f) => {
-      const c = app.caps(f.id), v: Values = isHead(f) ? { ...at(f.id) } : {};
-      if (c.intensity || c.color || c.white) { v.intensity = litNow(f.id); v.strobe = 0; }
-      if (c.color) v.color = { r: 1, g: 1, b: 1 };
+      const v = setUpLook(app.caps(f.id), litNow(f.id), isHead(f) ? at(f.id) : {});
       if (zoomAt !== null && step === 'beam' && hasZoom(f.id)) v.zoom = zoomAt;
       return [f.id, v];
     }));

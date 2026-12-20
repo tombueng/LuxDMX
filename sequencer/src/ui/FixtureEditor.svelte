@@ -10,7 +10,7 @@
   import { CELL_PATTERNS, cellBlock, cellRuns, layoutProblem, nextCell, patternChannels, repeatRows, shapeFrom } from '../model/cellBlock';
   import { layoutCells, layoutWords } from '../model/pixelLayout';
   import { startFrom, STARTS, startTypes } from '../model/typeCheck';
-  import { typeLabel } from '../model/library';
+  import { slotColour, spanFromRanges, typeLabel } from '../model/library';
   import type { Channel, FixtureType } from '../model/types';
 
   // `at`: where a light of this type is patched (the wizard tries it there)
@@ -83,7 +83,9 @@
   function addRange(c: Channel) {
     const last = c.ranges?.[c.ranges.length - 1];
     if (!c.ranges) c.ranges = [];
-    c.ranges.push({ from: last ? Math.min(255, last.to + 1) : 0, to: 255, label: 'Range', kind: 'other' });
+    // (on a wheel a range is a slot: a colour wheel's slot gets its colour from its name when it's typed)
+    const wheel = c.attr === 'colorWheel' || c.attr === 'gobo' || c.attr === 'gobo2';
+    c.ranges.push({ from: last ? Math.min(255, last.to + 1) : 0, to: 255, label: wheel ? 'Slot' : 'Range', kind: wheel ? 'slot' : 'other' });
   }
   // ---- cells: a block of channels again for every LED, ring or lamp (a pixel head in one go)
   let cellsOpen = $state(false);
@@ -151,6 +153,8 @@
     const bad = t.modes.map(layoutProblem).find(Boolean);
     if (bad) { err = bad; return; }
     for (const m of t.modes) for (const c of m.channels) if (c.ranges && !c.ranges.length) delete c.ranges;
+    // ("0-127 dimmer, 128-255 strobe": the dimmer uses its part only, so full isn't a strobe)
+    for (const m of t.modes) for (const c of m.channels) { const sp = spanFromRanges(c); if (sp) c.span = sp; }
     // (only the cells that moved or went: per mode, by its name)
     const cellMaps: CellMaps = {};
     for (const m of t.modes) { const mv = moved.get(m); if (mv) { const out: Record<string, number | null> = {}; for (const [o, n] of mv) if (n !== o) out[o] = n; if (Object.keys(out).length) cellMaps[m.name] = out; } }
@@ -227,7 +231,7 @@
               {#each c.ranges ?? [] as r, ri (ri)}
                 <div class="range row">
                   <input type="number" min="0" max="255" bind:value={r.from} style="width:4em" /> – <input type="number" min="0" max="255" bind:value={r.to} style="width:4em" />
-                  <input bind:value={r.label} style="flex:1" />
+                  <input bind:value={r.label} style="flex:1" onchange={() => { if (c.attr === 'colorWheel' && r.kind === 'slot' && !r.color) { const col = slotColour(r.label); if (col) r.color = col; } }} />
                   <select bind:value={r.kind}>
                     <option value="other">other</option><option value="open">shutter open</option><option value="closed">shutter closed</option>
                     <option value="strobe">strobe</option><option value="slot">wheel slot</option>

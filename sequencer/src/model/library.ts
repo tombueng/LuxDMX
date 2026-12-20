@@ -228,6 +228,41 @@ export function typeMap(show: Pick<Show, 'fixtureTypes'>): Map<string, FixtureTy
   return new Map([...GENERIC, ...show.fixtureTypes].map((t) => [t.id, t]));
 }
 
+// A channel that does its job over part of its values only, said by its ranges ("0-127 dimmer,
+// 128-255 strobe" on a cheap PAR): that part, from the range named for the job. Without it full
+// sent 255, a fast strobe, review 15. Undefined: the whole channel (or a span set already).
+const SPAN_WORDS: Partial<Record<string, RegExp>> = {
+  intensity: /dimm|intens|bright|level|master/i, strobe: /strob|flash|puls/i, zoom: /zoom/i, focus: /focus/i,
+  iris: /iris/i, frost: /frost/i, speed: /speed/i, cct: /cct|temp|kelvin|warm|cool/i,
+};
+export function spanFromRanges(c: Channel): [number, number] | undefined {
+  const word = SPAN_WORDS[c.attr];
+  if (c.span || !word || !c.ranges || c.ranges.length < 2) return undefined;
+  const r = c.ranges.find((x) => word.test(x.label) && x.kind !== 'open' && x.kind !== 'closed');
+  return r && (r.from > 0 || r.to < 255) && r.to > r.from ? [r.from, r.to] : undefined;
+}
+// A colour wheel's slot named for a colour ("Red", "dark blue", "CTO"): that colour, so a red cue finds
+// it. Typed in by hand the slots had none, and the wheel never moved for a cue's colour, review 15.
+const SLOT_COLOURS: [RegExp, string][] = [
+  [/\b(uv|black ?light)\b/i, '#6a00ff'], [/\b(cto|warm)\b/i, '#ffbf73'], [/\b(ctb|cool)\b/i, '#d6e6ff'],
+  [/\b(dark|deep) ?blue\b|\bcongo\b/i, '#1a0099'], [/\b(light|pale) ?blue\b/i, '#80c0ff'], [/\b(light|pale) ?green\b|\blime\b/i, '#99ff33'],
+  [/\bred\b/i, '#ff0000'], [/\borange\b/i, '#ff7300'], [/\bamber\b/i, '#ffa61a'], [/\byellow\b/i, '#ffe600'],
+  [/\bgreen\b/i, '#00ff00'], [/\bcyan\b|\bturquoise\b/i, '#00ffff'], [/\bblue\b/i, '#0000ff'], [/\b(purple|violet|lavender)\b/i, '#9900ff'],
+  [/\bmagenta\b/i, '#ff00ff'], [/\bpink\b|\brose\b/i, '#ff4d99'], [/\b(white|open)\b/i, '#ffffff'],
+];
+export function slotColour(label: string): string | undefined { return SLOT_COLOURS.find(([re]) => re.test(label))?.[1]; }
+// A type made by hand, filled in where its ranges say more than its channels: the span of a channel
+// that shares its values, the colours of a wheel's slots named for one (in place; the type back)
+export function withSpans<T extends FixtureType>(t: T): T {
+  for (const m of t.modes ?? []) for (const c of m.channels ?? []) {
+    const sp = spanFromRanges(c); if (sp) c.span = sp;
+    if (c.attr === 'colorWheel' && c.ranges && !c.ranges.some((r) => r.color)) for (const r of c.ranges) {
+      const col = slotColour(r.label);
+      if (col && (r.kind === undefined || r.kind === 'other' || r.kind === 'slot')) { r.kind = 'slot'; r.color = col; }
+    }
+  }
+  return t;
+}
 // Where each channel of one mode is in another of the same light: the same name (and job), else the
 // one channel doing the same job when each mode has just one. Channels with no match aren't in it.
 export function channelMap(from: FixtureMode, to: FixtureMode): Map<number, number> {

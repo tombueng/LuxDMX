@@ -92,7 +92,11 @@ graphics driver, a VM: it drew one frame a second and GO came late); the 3D butt
    slider, press **A new one starts at…** each time something else comes, and say what it is (a
    gobo by its picture, a colour, open, closed or strobe), or fill in so many slots of so many
    values. Machines, smoke and winches get nothing from it. Under the table: how far it pans and
-   tilts and its beam angle, from the data sheet. Editing a type your cues already use is safe:
+   tilts and its beam angle, from the data sheet. Named ranges do more than label: a dimmer channel
+   with "Dimmer 0-127" and "Strobe 128-255" uses its dimmer part only (full is 127, not a fast
+   strobe; the same from a GDTF file), and a colour wheel's slots named for a colour (Red, Dark blue,
+   CTO, UV, Open) get that colour, so a red look turns the wheel to red. On a wheel **+ Range** adds a
+   slot. Editing a type your cues already use is safe:
    a mode you rename keeps its lights, channels you add, move or delete take what the cues set by
    number along with them, and deleting a mode lights are in says so first (they go to the mode most
    like it). A light switched to another mode (Patch or Channels tab) keeps those values on the

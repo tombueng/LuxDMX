@@ -481,3 +481,34 @@ test('editing a type later: a renamed mode keeps its lights, a channel set by nu
   await ask.getByRole('button', { name: 'Cancel' }).click();
   await expect(page.locator('.modal').getByRole('button', { name: /^8-channel/ })).toBeVisible();
 });
+
+// Typed in from a cheap PAR's manual (review 15): "CH1 0-127 dimmer, 128-255 strobe" stays out of the
+// strobe at full, and a colour wheel whose slots are named turns to red for a red look
+test('a manual typed in: a dimmer that strobes at the top stays a dimmer, a named colour wheel follows the colour', async ({ page }) => {
+  await openConnected(page);
+  await openAdd(page);
+  await addDialog(page).getByRole('button', { name: 'Make my own…' }).click();
+  await page.getByLabel('Model').fill('Cheap wheel PAR');
+  for (let i = 0; i < 2; i++) await page.getByRole('button', { name: '+ Channel' }).click();
+  await page.getByLabel('Channel 1 function').selectOption('intensity');
+  await page.getByLabel('Channel 2 function').selectOption('colorWheel');
+  const ranges = async (row: number, list: [number, number, string][]) => {
+    await page.locator('.modal button.rg').nth(row).click();
+    for (let k = 0; k < list.length; k++) {
+      await page.locator('.modal').getByRole('button', { name: 'Range', exact: true }).click();
+      const r = page.locator('.modal .range.row').nth(k), inp = r.locator('input');
+      await inp.nth(0).fill(String(list[k][0])); await inp.nth(1).fill(String(list[k][1])); await inp.nth(2).fill(list[k][2]); await inp.nth(2).blur();
+    }
+    await page.locator('.modal button.rg').nth(row).click();
+  };
+  await ranges(0, [[0, 127, 'Dimmer 0-100 %'], [128, 255, 'Strobe slow to fast']]);
+  await ranges(1, [[0, 15, 'White'], [16, 31, 'Red'], [32, 47, 'Blue']]);
+  await page.getByLabel('Mode name').fill('2 ch');
+  await page.getByRole('button', { name: 'Save type' }).click();
+  await patchSelected(page, 1);
+  await selectAll(page);
+  await full(page);
+  await swatch(page, 'Red');
+  await expect.poll(async () => (await channels(0, 2))[0]).toBe(127);          // the dimmer's top, not a fast strobe
+  await expect.poll(async () => { const w = (await channels(0, 2))[1]; return w >= 16 && w <= 31; }).toBe(true);   // the red slot
+});
