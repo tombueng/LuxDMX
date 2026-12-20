@@ -27,6 +27,9 @@
   function relUp() { if (!play) return; if (relTimer && !relDone) { clearTimeout(relTimer); relTimer = undefined; ui.toast('Release: hold it a moment (a play goes dark)', 2500); } }
   const st = $derived(list ? app.status[list.id] : undefined);
   const now = $derived(st?.running ? list?.cues[st.at] : undefined);
+  // In a play, another list on over it (a kid tapped Looks: every cue after came out at 85 % or more,
+  // and nothing said why): said here, with its own Release. House lights over the play are meant.
+  const over = $derived(play && list ? lists.filter((l) => l.id !== list.id && (l.priority ?? 'normal') !== 'high' && app.status[l.id]?.running && !app.status[l.id]?.releasing) : []);
   // (recorded to the end, then Live: GO at the last cue does nothing; back to cue 1 without Release's blackout)
   const atEnd = $derived(!!list && !!st?.running && list.cues.length > 1 && st.index > 0 && ((list.end === 'stop' && st.index >= list.cues.length - 1) || app.parkedBy === list.id));
   const next = $derived.by(() => {
@@ -67,6 +70,7 @@
       {#if stepping}<div class="nxt" title={next ? `${cueNumber(list, list.cues.indexOf(next))}. ${next.name}` : undefined}><span class="faint">Next</span> {next ? `${cueNumber(list, list.cues.indexOf(next))}. ${next.name}` : 'end of the list'}{#if atEnd}<button class="ghost sm top" onclick={() => { app.jump(list.id, 0); ui.toast(`${list.name} from the top: ${cueNumber(list, 0)}. ${list.cues[0].name}`, 2500); }} title="Programmed to the end? Cue 1 with its fade, no blackout first">From the top</button>{/if}{#if next && now && now.advance.mode !== 'manual'}{' '}<span class="auto-next">goes by itself</span>{/if}</div>{/if}
       <!-- the next cue's note is the standby ("when the lamp goes off"): its own line, readable in a dark booth -->
       {#if next?.note}<div class="standby" title={next.note}>{next.note}</div>{/if}
+      {#each over as l (l.id)}{@const c = l.cues[app.status[l.id]?.at ?? -1]}<div class="over" role="status">Also on over the play: <b>{l.name}</b>{c ? ` (${c.name})` : ''} <button class="ghost sm" onclick={() => app.release(l.id)} aria-label="Let go of {l.name}">Let go</button></div>{/each}
       {#if st?.running}<div class="bar"><span style="width:{(st.progress ?? 0) * 100}%"></span></div>{/if}
     </div>
     {#if !app.locked && stepping}<button onclick={(e) => { if (!play || !e.detail) app.release(list.id); }} onpointerdown={relDown} onpointerup={relUp} onpointerleave={() => { if (play && relTimer && !relDone) { clearTimeout(relTimer); relTimer = undefined; } }} disabled={!st?.running} title={play ? 'Hold to fade the play out' : 'Fade this list out'}>Release</button>{/if}
@@ -162,4 +166,5 @@
   @media (max-width: 560px) { .strip.looks .bo { flex: 1; } }
   .top { margin-left: .4rem; padding: 0 .45rem; }
   .auto .held { font-size: .8em; color: var(--orange, orange); margin-left: .3rem; }
+  .over { grid-column: 1 / -1; color: var(--orange); font-size: .85rem; display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; }
 </style>

@@ -389,6 +389,9 @@ Three more demos come with their own room on the 3D stage:
   does nothing and the GO bar shows *From the top*: cue 1 with its fade, no Release blackout first.
   It's also there when Record put a list that wasn't playing on its new cue (the missed 12.5 put in
   before the dress rehearsal).
+- **Something on over the play**: in a play, when another list is on as well (a look tapped on Live
+  during the show), the GO bar says *Also on over the play: Looks (Warm wash)* with **Let go**: its levels
+  would hold every cue after it brighter. House lights over the play are meant, they aren't said.
 - **A list's settings** (the cog next to GO): its name; **At the end** (stay on the last cue,
   start over, or fade out); **Priority**: normally the list started last wins where two lists set
   the same light, a list set to *high* wins over newer ones (a house-lights list that mustn't be
