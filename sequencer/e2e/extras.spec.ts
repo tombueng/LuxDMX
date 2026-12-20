@@ -1,5 +1,5 @@
 // Small things that make it nicer: the demo, Highlight, group names on fixture rows.
-import { openConnected, resetFake, patch, channels, selectFixtures, tab, test, expect, full, selectAll, selectNone, go, intensity, demo, startTemplate, newBlankShow, swatch, record, cues } from './helpers';
+import { openConnected, resetFake, patch, channels, selectFixtures, tab, test, expect, full, selectAll, selectNone, go, intensity, demo, startTemplate, newBlankShow, swatch, record, cues, history } from './helpers';
 
 test.beforeEach(async () => { await resetFake(); });
 
@@ -394,6 +394,42 @@ test('a group never brighter than its limit, on the wire; the strobe limit from 
   expect(await page.evaluate(() => (window as any).__luxdmx.show.settings.strobeMax)).toBe(0.2);
 });
 
+// The strobe limit holds for a strobe channel set by number in All channels too (review 13: 255 went out)
+test('the strobe limit holds for a strobe channel set in All channels', async ({ page }) => {
+  await openConnected(page);
+  await patch(page, 'gen-strobe', 1, 0, 'S');
+  await page.evaluate(() => { (window as any).__luxdmx.show.settings.strobeMax = 0.2; });
+  await selectAll(page); await full(page);
+  await page.evaluate(() => (window as any).__luxdmx.setRaw(1, 255));          // the rate channel, by number
+  await page.waitForTimeout(400);
+  const [lvl, rate] = await channels(0, 2);
+  expect(lvl).toBe(255);
+  expect(rate).toBeLessThanOrEqual(51);
+});
+
+// ...and for the Strobe effect, which flashes the level (review 14: at limit 0 it still went 8 times a second)
+test('the strobe limit at 0 stops the Strobe effect flashing', async ({ page }) => {
+  await openConnected(page);
+  await patch(page, 'gen-dimmer', 1, 0, 'D');
+  await page.evaluate(() => {
+    const a = (window as any).__luxdmx;
+    a.show.settings.bpm = 120;
+    a.show.effects.push({ id: 'st', name: 'Strobe', kind: 'strobe', fixtures: [a.show.fixtures[0].id], params: { speed: 0.125, tempo: true, level: 1, high: 1, low: 0, width: 0.2 } });
+    a.toggleEffect('st');
+  });
+  // flashes (dark to lit) in the last second the box got
+  const flashes = async () => { const since = Date.now() - 1000; const h = (await history(0, 1)).filter(([t]) => t >= since).map(([, v]) => v > 40); let n = 0; for (let k = 1; k < h.length; k++) if (h[k] && !h[k - 1]) n++; return n; };
+  await expect.poll(flashes, { timeout: 4000 }).toBeGreaterThan(3);      // flashing fast
+  await page.keyboard.press('Control+k');
+  await page.keyboard.type('strobe limit');
+  await page.getByRole('dialog', { name: 'Find anything' }).getByRole('option', { name: /^Strobe limit/ }).click();
+  const s = page.getByRole('dialog', { name: 'Strobe at most' });
+  await s.getByLabel('Of the fastest (%)').fill('0');
+  await s.getByRole('button', { name: 'Set the limit' }).click();
+  await page.waitForTimeout(1500);
+  expect(await flashes()).toBe(0);                                      // held back
+});
+
 // The tempo is found by "tempo" (and "tap") in Ctrl+K and typed in; the ? sheet names the Tap key
 test('tempo from Ctrl+K, typed in; the ? sheet names N for tap', async ({ page }) => {
   await openConnected(page);
@@ -548,4 +584,31 @@ test('a damaged show file: said right away, no question about the stage first', 
   await shows.locator('input[type=file]').setInputFiles(file);
   await expect(shows).toContainText("damaged or not a show file");
   await expect(page.getByRole('dialog', { name: 'This show is on stage' })).toHaveCount(0);
+});
+
+// A venue keeps each light's model: the hall's 16-bit heads, the band's own 8-channel ones back at
+// the club (review 12: the club got the hall's layout and it said "every light on its address")
+test('venues keep the model: back at Club A the heads are 8-channel again', async ({ page }) => {
+  await openConnected(page);
+  await patch(page, 'gen-mover8', 2, 0, 'Head');
+  const where = () => page.evaluate(() => (window as any).__luxdmx.show.fixtures.map((f: any) => [f.typeId, f.address]));
+  const start = await where();
+  expect(start.map((x: any) => x[0])).toEqual(['gen-mover8', 'gen-mover8']);
+  const save = async (name: string, again = false) => {
+    await page.locator('.fl .venue').click();
+    await page.locator('.ctx').getByRole('menuitem', { name: again ? 'Save the patch as another venue…' : 'Save the patch as a venue…' }).click();
+    const d = page.getByRole('dialog', { name: 'Save the patch as a venue' });
+    await d.getByRole('textbox').fill(name);
+    await d.getByRole('button', { name: 'Save the venue' }).click();
+    await expect(page.locator('.fl .venue')).toHaveText(name);
+  };
+  await save('Club A');
+  await page.evaluate(() => { const a = (window as any).__luxdmx; const [h1, h2] = a.show.fixtures; a.changeType(h1.id, 'gen-mover16'); a.changeType(h2.id, 'gen-mover16'); h2.address = h1.address + 11; a.engine.refresh(); });
+  await expect(page.locator('.fl .venue')).toContainText('changed');
+  await save('Hall B', true);
+  await page.locator('.fl .venue').click();
+  await page.locator('.ctx').getByRole('menuitem', { name: 'Club A' }).click();
+  await expect(page.locator('.toast')).toContainText('Club A: every light on its address there');
+  await expect(page.locator('.toast')).not.toContainText('overlap');
+  expect(await where()).toEqual(start);
 });

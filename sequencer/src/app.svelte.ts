@@ -10,7 +10,7 @@ import { placeNew } from './model/place';
 import { freezeGroupNumbers, nextGroupNumber } from './model/groupnum';
 import { cleanHost, hostProblem } from './model/host';
 import { emptyShow, mendPastedCue, parseShow, serializeShow, FormatError, FORMAT_VERSION } from './model/format';
-import { capsOf, headCellsOf, isFogTimer, isLooks, isPlay, kindOf, modeOf, typeMap, type FixtureKind } from './model/library';
+import { capsOf, headCellsOf, isFogTimer, isLooks, isPlay, kindOf, lightName, modeOf, typeMap, type FixtureKind } from './model/library';
 import { isWide, layoutOfLight, placesOfLight, spansOf } from './model/pixelLayout';
 import { ledOfLight, ledShown, unservedPixels } from './app/leds';
 import { CELL_ATTRS, CELL_MOVES, type CellMove, type CellValues, type Channel, type Color, type NumAttr, type Cue, type CueList, type Effect, type Fixture, type Venue, type Group, type FixtureType, type Page, type Preset, type PresetRef, type PresetKind, type Resolved, type Show, type Values, type Widget } from './model/types';
@@ -652,6 +652,7 @@ class App {
   // whatever was opened last in Program (that could be the fog timer).
   // The set list picks the song: GO plays it, and its tempo (when it has one) becomes the show's.
   chooseLiveList(id: string) {
+    if (id !== this.goList) this.autoHeld = false;        // (a new GO list starts without a held look)
     this.goList = id;
     const l = this.show.cueLists.find((x) => x.id === id);
     if (l?.bpm && l.bpm !== this.show.settings.bpm) { this.show.settings.bpm = l.bpm; this.markDirty(0); }
@@ -760,7 +761,7 @@ class App {
       .map(([id, s]) => [id, s!.index, s!.master, Math.round(this.engine.startedAgo(id) * 10) / 10, this.engine.history(id), this.engine.exactNow(id) ? 1 : 0]);
     const held = new Set(this.engine.heldEffects());
     const state = JSON.stringify({ id: this.showId, lists, fx: this.engine.liveEffects().filter((id) => !held.has(id)), gm: this.grandMaster, ...(Object.values(this.groupMasters).some((v) => v < 1) ? { gms: this.groupMasters } : {}), bo: this.blackout,
-      view: this.view, autoGo: this.autoGo, music: this.music.on, goList: this.goList, quiet: this.quiet, hz: this.hazeStopAt ? this.hazeStopped : undefined,
+      view: this.view, autoGo: this.autoGo, ...(this.autoHeld ? { autoHeld: true } : {}), music: this.music.on, goList: this.goList, quiet: this.quiet, hz: this.hazeStopAt ? this.hazeStopped : undefined,
       live: this.output === 'live' ? 1 : undefined, ...this.handMade() });
     if (state === this.pbSaved && now - this.pbStamped < (this.timeline.playing ? 1000 : 5000)) return;
     this.pbSaved = state; this.pbStamped = now;
@@ -803,7 +804,7 @@ class App {
   private resumePlayback() {
     if (this.wasArmed && this.gatedMachines.length) ui.toast('The reload made the machines safe: confetti, flames, sparks and CO2 send nothing, winches stay where they were, until you hold Arm again.', 8000);
     this.wasArmed = false;
-    type Saved = { id: string; lists: [string, number, number, number?, (string | number)[]?, number?][]; fx: string[]; gm: number; gms?: unknown; bo: boolean; at?: number; view?: 'program' | 'live'; autoGo?: number; music?: boolean; goList?: string; quiet?: boolean; hz?: string[]; live?: number };
+    type Saved = { id: string; lists: [string, number, number, number?, (string | number)[]?, number?][]; fx: string[]; gm: number; gms?: unknown; bo: boolean; at?: number; view?: 'program' | 'live'; autoGo?: number; autoHeld?: boolean; music?: boolean; goList?: string; quiet?: boolean; hz?: string[]; live?: number };
     let p = PLAYING_TAB.get() as Saved | null;
     PLAYING_TAB.remove();
     this.started = true;
@@ -853,7 +854,7 @@ class App {
   private coldPending = false;      // a cold start is asking the other tabs (the timetable waits)
   private schedAsking = false;      // the timetable is asking for the output (see runSchedule)
   othersPlay = $state(false);        // another tab plays this show (this one stays quiet)
-  private applyPlayback(p: { id: string; lists: [string, number, number, number?, (string | number)[]?, number?][]; fx: string[]; gm: number; gms?: unknown; bo: boolean; at?: number; view?: 'program' | 'live'; autoGo?: number; music?: boolean; goList?: string; quiet?: boolean; hz?: string[]; live?: number }, cold: boolean) {
+  private applyPlayback(p: { id: string; lists: [string, number, number, number?, (string | number)[]?, number?][]; fx: string[]; gm: number; gms?: unknown; bo: boolean; at?: number; view?: 'program' | 'live'; autoGo?: number; autoHeld?: boolean; music?: boolean; goList?: string; quiet?: boolean; hz?: string[]; live?: number }, cold: boolean) {
     // A cold start of a show that was playing on stage carries on on stage (a bar's tablet switched
     // off and on mustn't leave the chase frozen until someone finds the button); the machines stay
     // safe. A tab that was blind, or wasn't playing anything, starts blind.
@@ -891,6 +892,7 @@ class App {
     const editing = this.takeHandMade(p as ReturnType<App['handMade']>, cold);
     if (p.goList && this.show.cueLists.some((l) => l.id === p!.goList)) this.goList = p.goList;     // the song Auto GO and GO play
     if (p.autoGo) this.autoGo = p.autoGo;
+    if (p.autoGo && p.autoHeld) this.autoHeld = true;          // (the first dance still waits after a reload)
     if (p.music && !cold) this.followMusic(true).catch(() => ui.toast('Following the music needs the microphone again: tap ♪ at the top', 6000));
     // the show goes on, so does its output (a tab that hadn't played anything stays quiet)
     if (!p.quiet) this.quiet = false;
@@ -986,15 +988,18 @@ class App {
     const n = ++this.writes;
     this.saved = false;
     const text = serializeShow(JSON.parse(json), false);
+    // (the show it's of, taken with its text: after the wait below another show may be open, and its
+    // id got the old show's text, review 13)
+    const meta = this.metaOf();
     const local = this.setLocal(text);
     const seen = this.otherSaves;
     if (this.otherNewer) this.keeping ??= this.keepOther();
     if (this.keeping) await this.keeping;
     try {
-      await writeShow(this.metaOf(), text);
+      await writeShow(meta, text);
       if (n === this.writes) { this.saved = true; this.saveFailed = false; this.savedAt = Date.now(); }    // an older write finishing late doesn't count
       if (this.otherSaves === seen) this.otherNewer = false;    // (this one's is the newer now; the other tab hears so)
-      this.channel?.postMessage({ saved: this.showId, tab: this.tabId, sum: textSum(text) });
+      this.channel?.postMessage({ saved: meta.id, tab: this.tabId, sum: textSum(text) });
       this.refreshShows();
     } catch {
       // IndexedDB unavailable (private mode): the localStorage copy still holds the open show. Neither
@@ -1377,6 +1382,16 @@ class App {
     } });
   }
   redo() { this.checkpoint(); this.step(this.redoStack, this.undoStack, 'Redone'); }
+  // Would the next undo (or redo) take cues out of the show? On Live, Ctrl+Z took the last recorded
+  // cues out of a play in the middle of it.
+  stepRemovesCues(redo = false): boolean {
+    const top = (redo ? this.redoStack : this.undoStack).at(-1);
+    if (top === undefined) return false;
+    try {
+      const then = new Set((JSON.parse(top) as Show).cueLists.flatMap((l) => l.cues.map((c) => c.id)));
+      return this.show.cueLists.some((l) => l.cues.some((c) => !then.has(c.id)));
+    } catch { return false; }
+  }
   private step(from: string[], to: string[], verb: 'Undone' | 'Redone') {
     const prev = from.pop();
     if (prev === undefined) return;
@@ -1390,6 +1405,8 @@ class App {
     // (and while a song plays it stays the one that's up: a step that changed another one brought
     // that one up, its music and its lights in the middle of this one)
     const song = this.timeline.playing && keepSongUp(this.show, back);
+    // (and its tempo with it: picking a song sets the show's tempo, in the same step)
+    if (this.timeline.playing && back.settings.bpm !== this.show.settings.bpm && this.show.timeline?.bpm === this.show.settings.bpm) back.settings.bpm = this.show.settings.bpm;
     const hw = JSON.stringify(stay) !== JSON.stringify(back.outputs.devices) || song;
     if (hw) {
       back.outputs.devices = JSON.parse(JSON.stringify(stay));
@@ -1431,7 +1448,8 @@ class App {
     if (this.goList && !lists.some((l) => l.id === this.goList)) this.goList = '';
     if (this.page && !this.pages.some((p) => p.id === this.page)) this.page = '';
     // a Record taken back: its programmer, its list where it was, its effects by hand again
-    if (rec && !this.show.cueLists.some((l) => l.cues.some((c) => c.id === rec.cue))) {
+    // (only from Program: on Live, the Undo button, its programmer froze the stage over every GO after)
+    if (rec && this.view !== 'live' && !this.show.cueLists.some((l) => l.cues.some((c) => c.id === rec.cue))) {
       this.recUndo = null;
       // (what was set since stays: it's newer)
       this.onStage(() => { this.programmer = { ...rec.prog, ...($state.snapshot(this.programmer) as Record<string, Values>) }; });
@@ -1585,7 +1603,7 @@ class App {
     for (const id of ids) {
       const f = this.show.fixtures.find((x) => x.id === id)!;
       f.address = at[id];
-      if (f.typeId !== typeId || f.mode !== mode) this.retype(f, to, mode);
+      if (f.typeId !== typeId || f.mode !== mode) { const was = this.kindNow(f); this.retype(f, to, mode); this.nameForKind(f, was, to); }
     }
     this.engine.refresh();
     this.markDirty(0);
@@ -1596,9 +1614,38 @@ class App {
     this.checkpoint();
     f.address = address;
     const typeId = t.source === 'generic' ? t.id : this.addType(t);
-    if (f.typeId !== typeId || f.mode !== mode) this.retype(f, this.types.get(typeId) ?? t, mode);
+    const to = this.types.get(typeId) ?? t;
+    if (f.typeId !== typeId || f.mode !== mode) { const was = this.kindNow(f); this.retype(f, to, mode); this.nameForKind(f, was, to); }
     this.engine.refresh();
     this.markDirty(0);
+  }
+  // a light's pixel cells and raw channels in every cue and preset (what another model can't take)
+  private unfitting(id: string): Record<string, { raw?: Values['raw']; cells?: Values['cells'] }> {
+    const out: Record<string, { raw?: Values['raw']; cells?: Values['cells'] }> = {};
+    const take = (key: string, v: Values | undefined) => { if (v && (v.raw || v.cells)) out[key] = JSON.parse(JSON.stringify({ raw: v.raw, cells: v.cells })); };
+    for (const l of this.show.cueLists) for (const q of l.cues) take(`c:${q.id}`, q.values[id]);
+    for (const p of this.show.presets) take(`p:${p.id}`, p.perFixture?.[id]);
+    return out;
+  }
+  private restoreKept(id: string, kept: Record<string, { raw?: Values['raw']; cells?: Values['cells'] }>) {
+    const cues = new Map(this.show.cueLists.flatMap((l) => l.cues.map((q) => [q.id, q] as const)));
+    for (const [key, k] of Object.entries(kept)) {
+      const v = key.startsWith('c:') ? cues.get(key.slice(2))?.values[id] : this.show.presets.find((p) => p.id === key.slice(2))?.perFixture?.[id];
+      if (!v) continue;
+      if (k.raw) v.raw = k.raw;
+      if (k.cells) v.cells = k.cells;
+    }
+  }
+  private kindNow(f: Fixture): FixtureKind { return kindOf(modeOf(this.types.get(f.typeId), f.mode)); }
+  // A light that becomes another kind (a PAR replaced by a flame projector) gets that kind's name, so
+  // "Armed: PAR 4 can fire now" doesn't name a PAR. Another PAR for a PAR keeps its name.
+  private nameForKind(f: Fixture, was: FixtureKind, t: FixtureType) {
+    const now = kindOf(modeOf(t, f.mode));
+    if (now === was) return;
+    const base = lightName(t), same = new RegExp(`^${base.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?: (\\d+))?$`);
+    const taken = new Set(this.show.fixtures.filter((x) => x.id !== f.id).map((x) => same.exec(x.name)).filter((m): m is RegExpExecArray => !!m).map((m) => Number(m[1] ?? 1)));
+    let n = 1; while (taken.has(n)) n++;
+    f.name = `${base} ${n}`;
   }
   // Values made for another kind of light, for this one: raw channels go (another layout), and a
   // white comes over the way this one makes it (a colour temperature as that white on an RGB PAR, a
@@ -2271,7 +2318,7 @@ class App {
   saveVenue(name: string, id?: string): string {
     this.checkpoint();
     const patch: Venue['patch'] = {};
-    for (const f of this.show.fixtures) patch[f.id] = { u: f.universe, a: f.address, ...(f.absent ? { absent: true as const } : {}) };
+    for (const f of this.show.fixtures) patch[f.id] = { u: f.universe, a: f.address, t: f.typeId, m: f.mode, ...(f.absent ? { absent: true as const } : {}) };
     if (!this.show.venues) this.show.venues = [];
     const vs = this.show.venues;          // (not ??=: that hands back the plain array, not the state's)
     let v = id ? vs.find((x) => x.id === id) : undefined;
@@ -2291,6 +2338,17 @@ class App {
       // (a light the venue never saw wasn't there: the house PARs added at the town hall aren't at Club Rex)
       if (!p) { unknown++; f.absent = true; continue; }
       f.universe = p.u; f.address = p.a;
+      // (its model there too: back at the club the band's own 8-channel heads got the hall's 11-channel layout)
+      const t = p.t ? this.types.get(p.t) : undefined;
+      if (t && (f.typeId !== t.id || (p.m !== undefined && f.mode !== p.m))) {
+        // (and reversibly: the pixel cells and raw channels the other model can't take are kept with the
+        // venue it had them at, and come back with it; switching there and back wiped them from every cue)
+        const from = this.show.venues?.find((x) => x.id === this.show.venue);
+        if (from && from.id !== v.id && from.patch[f.id]?.t === f.typeId) { const k = this.unfitting(f.id); if (Object.keys(k).length) { if (!from.kept) from.kept = {}; from.kept[f.id] = k; } }
+        this.retype(f, t, p.m ?? '');
+        const back = v.kept?.[f.id];
+        if (back && v.kept) { this.restoreKept(f.id, back); delete v.kept[f.id]; if (!Object.keys(v.kept).length) delete v.kept; }
+      }
       if (p.absent) f.absent = true; else delete f.absent;
     }
     this.show.venue = v.id;
@@ -2302,7 +2360,7 @@ class App {
   venueChanged(id = this.show.venue): boolean {
     const v = this.show.venues?.find((x) => x.id === id);
     if (!v) return false;
-    return this.show.fixtures.some((f) => { const p = v.patch[f.id]; return !p ? !f.absent : p.u !== f.universe || p.a !== f.address || !!p.absent !== !!f.absent; });
+    return this.show.fixtures.some((f) => { const p = v.patch[f.id]; return !p ? !f.absent : p.u !== f.universe || p.a !== f.address || !!p.absent !== !!f.absent || (!!p.t && (p.t !== f.typeId || (p.m !== undefined && p.m !== f.mode))); });
   }
   forgetVenue(id: string) {
     const vs = this.show.venues;
@@ -3212,6 +3270,7 @@ class App {
     else if (k === 'group' && this.show.groups.some((g) => g.id === id)) this.groupMasters = { ...this.groupMasters, [id]: v };
     else if (k === 'light' && this.show.fixtures.some((f) => f.id === id)) this.setLevelOf([id], v);
   }
+  pickupAt = $state<{ id: string; v: number } | null>(null);     // a MIDI fader on the live page not caught up yet
   setFader(w: Widget, v: number) {
     if (w.type !== 'fader' || this.lockedOut(w)) return;
     // (the tempo goes to the output thread as it is, not in the show: only a save then)
@@ -3425,6 +3484,9 @@ class App {
   }
   // Let go of every held button (flash, fog), e.g. when the live page goes away.
   releaseHolds() {
+    // (a hold-to-fire button still being held fires no more: Release all or leaving Live let it go)
+    for (const t of this.holding.values()) if (t !== 'fired') clearTimeout(t);
+    this.holding.clear();
     for (const w of Object.keys(this.fogUntil)) this.fogOff(w);
     // fog stopped from Live ("Fog on · Stop") stays stopped until the next cue, not until you leave Live
     const hazeStop = this.holds.get('haze-stop');
@@ -3464,7 +3526,9 @@ class App {
       this.bridgeRev++;
       if (b?.state === 'ready' && this.output === 'blind' && !this.toldBlind && !this.locked) {
         this.toldBlind = true;
-        ui.toast(`${BLIND_TOAST}: the lights don't follow yet. Press Blind at the top to send what you do to the stage.`, 8000);
+        // (on a phone the button is a dot with no word on it: "Blind" named a button nobody could find)
+        const narrow = typeof window !== 'undefined' && window.innerWidth < 880;
+        ui.toast(`${BLIND_TOAST}: the lights don't follow yet. ${narrow ? 'Tap the dot at the top (Blind)' : 'Press Blind at the top'} to send what you do to the stage.`, 8000);
       }
     };
     // LuxDMX Link on this computer: Art-Net / sACN to any node (output/link.ts)
@@ -3694,7 +3758,11 @@ class App {
     if (i < 0 || i >= songs.length) return;
     const was = this.show.timeline;
     this.timeline.reset();
-    if (i !== songIndex(this.show)) { this.checkpoint(); pickSong(this.show, i); this.markDirty(0); }
+    // its tempo becomes the show's, file or not (a cover band without backing tracks stepped every
+    // song's chase at 120), as picking a cue list with a tempo does; one step with the pick
+    const tempo = () => { const b = this.show.timeline?.bpm; if (b !== undefined && this.songBpm(b) && b !== this.show.settings.bpm) { this.show.settings.bpm = b; return true; } return false; };
+    if (i !== songIndex(this.show)) { this.checkpoint(); pickSong(this.show, i); tempo(); this.markDirty(0); }
+    else if (tempo()) this.markDirty(0);
     const tl = this.show.timeline!;
     for (const [id, it] of firstLook(tl.items)) {
       const a = it.do, l = this.show.cueLists.find((x) => x.id === id), k = a.do === 'goto' ? l?.cues.findIndex((c) => c.id === a.cue) ?? -1 : -1;

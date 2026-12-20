@@ -37,7 +37,9 @@ Live page; the ten looks are there to start your cues from. At the end it lists 
 **Check them one by one** lights each in turn so you see whether it's the right one, and it goes on to
 **Try the looks** on Live or **Set up the heads**. With no box yet, **Connect your box** is there too.
 What was open stays under Shows, and everything can be changed
-later. It remembers your answers: for one PAR more, open it again and make the show anew.
+later. It remembers your answers. Made again it's a new show (the cues stay in the old one, under
+Shows; opened on a show with cues it says so): for one PAR more in a show you've programmed, use
+**Add it to this show** there (Add fixtures) instead.
 It opens the stage in 3D, or in 2D on a computer that draws 3D in software (an old laptop with no
 graphics driver, a VM: it drew one frame a second and GO came late); the 3D button is above the stage.
 
@@ -110,10 +112,12 @@ graphics driver, a VM: it drew one frame a second and GO came late); the 3D butt
    Or skip all that: start from a template (the show's name, top left, **New show…**: the same tiles
    as the welcome; on an empty stage, **or start from a template**). The templates
    (Band, DJ / Party, Theatre, Church, Cinema, Bar, Wedding; and Ring and matrix, for pixel rings, discs and
-   matrices) are well stocked on purpose: 27 to 48 lights
-   each on one universe (PARs, spot and wash heads, pixel bars, strobes, blinders, haze, fog and
-   the effect machines that suit the place), groups, 9 to 28 effects (pixel shows among them) and
-   11 to 17 looks, so there's something to try at once; delete what you don't own. Types you make or
+   matrices) are well stocked on purpose: 35 to 89 lights
+   each (PARs, spot and wash heads, pixel bars, strobes, blinders, haze, fog and
+   the effect machines that suit the place), groups, 9 to 39 effects (pixel shows among them) and
+   15 to 23 looks, so there's something to try at once; delete what you don't own. Most sit on
+   universe 0; the bigger ones put pixel bars and rings on universes of their own (1, 10 and up) and
+   the curtains on 15, so a one-output box lights the main rig and the rest waits for more outputs. Types you make or
    import are kept in the browser under **My fixtures**, so the next show has them too (so are the
    own types of a show file opened here, made on another laptop). Lights
    added to a show that already has looks can **play along like one that's there** ("In the
@@ -150,7 +154,9 @@ graphics driver, a VM: it drew one frame a second and GO came late); the 3D butt
    bar, then **Learn this page**: it goes through the page button by button and you touch the pad or
    move the fader for each (Skip, Back, one Undo for all of it). **Light the pads** shows on the
    controller what's on. A single one: Edit, select the button, Learn, touch the pad. (Chrome and
-   Edge; Firefox and Safari have no Web MIDI.)
+   Edge; Firefox and Safari have no Web MIDI.) A fader on the page picks up like a desk's: it moves
+   only once the hardware reaches where it is on screen (the fader says "MIDI at 2%: move it to 100%"),
+   so touching a fader that sits at the bottom doesn't black out the stage.
    A pad remembers the device it was learned from, so a keyboard or stage piano on the same
    computer and channel doesn't play the page. A very soft note (velocity under 10: crosstalk, a key
    brushed) is no press. Foot switches that send a program change learn too (a press each time). A
@@ -167,15 +173,15 @@ graphics driver, a VM: it drew one frame a second and GO came late); the 3D butt
 
 Press `?` for every keyboard shortcut and `Ctrl+K` to find anything. The first Tab stop is a *Skip to the…* link past the
 top bar, and the cue and fixture lists tell a screen reader which one the arrows picked. No lights connected yet?
-With **the last show** chosen, the app opens with a **welcome** in front of everything (the plan
+With **what was open last** picked under When the app opens, the app opens with a **welcome** in front of everything (the plan
 and the 3D stage alike) while the show has nothing in it. It's two rows of tiles, each saying what it is and what's in it (how
 many lights and cues). The first time the demos come first; once a show of yours has lights, **Start a show** does:
 - **Demo shows**: the festival, a small band, a DJ in a club, a house party and a test truss, finished shows on
   the 3D stage. Each tile has its music (its own song, or any song from the list, or the demo beat)
   and **Play the show**. **Hide the demos** folds the big tiles away for good in this browser
   (handy when you start shows every day): the demos stay as a row of buttons, one click plays one
-  with the song picked for it; **Show the 5 demos** brings the tiles back, and Ctrl+K "demo" or
-  **Demo shows…** in the Shows dialog shows them anyway.
+  with the song picked for it; **Show the 5 demos** brings the tiles back, and Ctrl+K "demo" (The big demo
+  show…) shows them anyway.
 - **Start a show**: an **empty stage**, one of the templates (band, DJ, theatre, church, cinema,
   bar, wedding, rings and matrices), or **a show file** from another computer. The templates play as shows
   too: each has its own song (any other, or the demo beat, picked on its tile) and **Play the
@@ -389,6 +395,9 @@ Three more demos come with their own room on the 3D stage:
   does nothing and the GO bar shows *From the top*: cue 1 with its fade, no Release blackout first.
   It's also there when Record put a list that wasn't playing on its new cue (the missed 12.5 put in
   before the dress rehearsal).
+- **Something on over the play**: in a play, when another list is on as well (a look tapped on Live
+  during the show), the GO bar says *Also on over the play: Looks (Warm wash)* with **Let go**: its levels
+  would hold every cue after it brighter. House lights over the play are meant, they aren't said.
 - **A list's settings** (the cog next to GO): its name; **At the end** (stay on the last cue,
   start over, or fade out); **Priority**: normally the list started last wins where two lists set
   the same light, a list set to *high* wins over newer ones (a house-lights list that mustn't be
@@ -396,8 +405,8 @@ Three more demos come with their own room on the 3D stage:
   **Tempo** (picking the list in Live sets the show to it); **Run as a play**; its **Colour** on
   the tabs and the timeline. The loop button next to GO is At the end's "start over", one tap.
 - **Tracking or cue only**: a list that runs as a play *tracks*, as on a desk: each cue builds on the
-  one before, a light a cue doesn't touch keeps what it had. A list of looks is *cue only*: each cue is
-  the whole look on its own. "Run as a play (tracking)" in a list's settings switches it.
+  one before, a light a cue doesn't touch keeps what it had. A list of looks isn't tracked: each look
+  sets the lights it names and leaves the others as they are (Dark in it switches the others off). "Run as a play (tracking)" in a list's settings switches it.
 - **A play** (the Theatre template, or "Run as a play" in a list's settings, which also makes it the
   list GO and Space play on Live; with no list picked for GO a play comes before a list of looks): a GO from any button,
   key, pad or phone is protected against a nervous double press (a second one within 0.3 s on the
@@ -405,15 +414,16 @@ Three more demos come with their own room on the 3D stage:
   GO during a fade never leaves a light stuck halfway. Record while a list is playing puts the new
   cue right after the one on stage (a cue between 20 and 21 at the tech), and GO carries on with
   what was next. A cue can play a cue of another list ("play cue House full of House lights"), so
-  the house comes up at the interval whatever it was on (Back doesn't run actions). For a play (cues
+  the house comes up at the interval whatever it was on (Back onto that cue does it again, without any machines). For a play (cues
   with standby notes or follow-ons, or the list says so) the generated live page shows the whole cue list the way a play is run: number,
   name, fade, what follows and the standby note, the cue on stage lit and kept in view with the next two under it, the next one
   marked; holding a row jumps there (a tap doesn't): the cue's look and what it switches (the house
-  lights), but no confetti, sparks, flames, CO2 or fog burst from it, armed or not; GO into the cue fires them. No number or letter keys (an a or a q brushed
+  lights), but no confetti, sparks, flames, CO2 or fog burst from it, armed or not, also not from the
+  lists it starts or follows on into, and no winch moves; the next GO plays on as usual. No number or letter keys (an a or a q brushed
   mid-scene started an effect), no Blinder, Drop or Tempo; Release all and Fade out want holding, and
   so does Release on the GO bar (a tap says so); no Auto GO or Tap there. The
   house lights get GO and Back. Any page can have one (Edit, Add, "A whole cue list").
-- **Cue numbers like the script's**: a cue recorded or pasted between 20 and 21 is 20.5, and the In a play, Record goes after the card you
+- **Cue numbers like the script's**: a cue recorded or pasted between 20 and 21 is 20.5. In a play, Record goes after the card you
   picked when that isn't the cue on stage (card 12 picked: 12.5; the play stays where it is), else
   after the cue on stage; the
   numbers stay with their cues from then on (on the cards, the GO bar, the cue sheet, the phone).
@@ -433,7 +443,7 @@ Three more demos come with their own room on the 3D stage:
   Fog and haze still stop with the next look. **Back** is one step back in either kind of list:
   the cue before, as the list builds it from the top, so what only the cue after it switched on
   goes out again (tapping an earlier look still just sets what it names). Back puts what the cue
-  switches where it has it (the Preset brings the house lights up again), and fires no machines. In a play ("Run as a play"; a list with standby notes or follow-ons when it was opened) a
+  switches where it has it (the Preset brings the house lights up again), and fires no machines (nor does what it starts; winches stay put). In a play ("Run as a play"; a list with standby notes or follow-ons when it was opened) a
   cue is what the list adds up to at that point, so Back or a jump to cue 9 shows cue 9 whatever
   came before. So does a chase or sequence that steps by itself, so going round comes back to step
   1's look.
@@ -463,8 +473,9 @@ Three more demos come with their own room on the 3D stage:
   "staff", or the padlock's menu). It has no GO, no Next and no Auto GO: what's on, big, and
   Blackout. Lock it with the padlock (a tap asks: with a PIN or without; the digits show while you
   set a PIN, so a typo can't lock you out). Locked, only that page shows (also after a restart), the master
-  slider, Release, Fade out, Release all, tempo and list levels are out of reach (shown greyed,
-  on phones too), the staff page of looks has no GO to step into "All off", Blackout takes holding a
+  slider, Release, Fade out, Release all, tempo, Tap and every level fader (lists, effects, groups) are out of reach (shown greyed,
+  on phones too), on stage there's no Blind button and the machines can't be armed (an ARMED one can
+  still be made safe), so arm them before you lock, the staff page of looks has no GO to step into "All off", Blackout takes holding a
   moment (off is a tap; held Space or Enter works too), and the phone dialog only shows how many
   phones are on. Holding the padlock asks for the PIN (a wrong one asks again). Forgot it? Open the app's address with
   `#unlock` on the end and confirm: the show unlocks and the PIN is gone. A locked show sent to
@@ -508,7 +519,9 @@ Three more demos come with their own room on the 3D stage:
   than…**: its lights stay at or under that percentage whatever a look, a flash or a blinder asks
   (blinders at 60 % in a small pub; the group's row says "max 60 %"). **Strobe limit…** (Ctrl+K
   "strobe") caps how fast any light strobes, as a share of its fastest, for a photosensitive
-  audience (0 is no strobe at all). Empty or 100 takes a limit away.
+  audience (0 is no strobe at all), also the effects that flash the level (Strobe, Lightning, Block
+  strobe: at 0 they don't run, else they slow down), and a strobe channel set by number in All channels (a shutter's
+  number there is ignored while a limit is set). Empty or 100 takes a limit away.
 - **Fade out** (on the generated live page, next to the masters): the end of a song, everything to
   black over 5 seconds; press again and it comes back, and so does the next look you play. Moving
   the grand master by hand takes over.
@@ -528,7 +541,8 @@ Three more demos come with their own room on the 3D stage:
   the list menu on the GO bar) picks the song Space plays. Give a list a tempo (list settings,
   Tempo) and picking the song sets the show to it, so the chases are right from the first beat.
 - **A light broke**: right-click it, *Broken? Another light in its place…* Pick the new one (or find its
-  model), and the app says which address and mode to set on it. It keeps the name, the place and its
+  model), and the app says which address and mode to set on it. It keeps the name (unless it's
+  another kind of light: a PAR replaced by a flame projector becomes Flame 1), the place and its
   part in every look, and no other light changes its address. Then try whether it lights up, and for a
   moving head line it up on marks.
 - **Many lights for another model at once** (the design was made with generic profiles, the venue has
@@ -540,9 +554,11 @@ Three more demos come with their own room on the 3D stage:
   them, their addresses are free (no clash with the house PARs), and they show dark and faded on the
   plan with a *not here* tag. *Here again* brings them back, one Undo either way.
 - **Venues** (three gigs a weekend, one show): the **Venue** button above the light list. *Save the
-  patch as a venue…* keeps every light's universe and address and which ones aren't there. Change the
+  patch as a venue…* keeps every light's universe, address and model (the house's 16-bit heads at the hall,
+  your own 8-channel ones at the club) and which ones aren't there. Change the
   patch for the next place, save that too. Before the gig, pick the venue there and the lights go on its
-  addresses (one Undo). The button shows the one picked last, with *(changed)* when the patch moved on
+  addresses and models (one Undo; overlapping lights are said). Switching is reversible: the pixel looks
+  and channels a model at another venue can't take are kept and come back with the venue. The button shows the one picked last, with *(changed)* when the patch moved on
   since it was saved; going to another venue then asks whether to save it first. A light added after a
   venue was saved wasn't there, so at that venue it's not here tonight (the toast says how many):
   *Here again* and *Save the patch as … again* take it in. The printed patch and Check the patch leave
@@ -588,6 +604,8 @@ Three more demos come with their own room on the 3D stage:
   clock has the lights. A look pressed by hand while a song plays goes up, and a message says
   when the song's next look on that list takes it back (in so many seconds), with **Pause the song**
   to keep it: the song looks the same at every moment however often you play it.
+  Ctrl+Z on Live doesn't take cues out of the show (three of them took the finale out of a play
+  mid-show): it says to do that in Program. Other steps, a button added to the page say, undo as usual.
 - **Somebody else takes over**: **Hand over to somebody else…** (the padlock's menu on Live, or
   Ctrl+K) says which list Space and GO play, what plays, what comes next, every other list that's
   on too (GO doesn't step through those), the songs of the set and the keys that work on that
@@ -1014,7 +1032,8 @@ Three more demos come with their own room on the 3D stage:
 - **A gig in one show** (Timeline, **Set list**): every song of the night in one show, in order,
   each with its own file or demo song, tempo, parts and cues. The lights, cues, effects and live
   pages are shared, so a patch fix is made once. **Add a song** puts a new one at the end; a click
-  on a song shows it; double-click renames it, right-click (or ⋯) moves it earlier or later or
+  on a song shows it (and its tempo, when it has one, becomes the show's, with or without a file;
+  so does Next song); double-click renames it, right-click (or ⋯) moves it earlier or later or
   removes it (Alt+↑/↓ move the focused one). Pick several files at once in **Load a song…** and
   they become the set in the order of their names (number them 01, 02, …): the first goes on the
   song that's up, each other one is a new song with its tempo and parts found, and **Light them all**
@@ -1395,7 +1414,8 @@ Three more demos come with their own room on the 3D stage:
   one pan value opens and closes the pair. How they hang, the angles, the beam and the rest below go
   to all of them too.
 - **Set up lights** (the message after Add fixtures, **Set up the 4 lights…** in a light's menu, or
-  Ctrl+K "set up"): from "it's patched" to "they all do the same", in six short steps. Open any of
+  Ctrl+K "set up"): from "it's patched" to "they all do the same", in six short steps (three for lights that don't move: Light up, How
+  they hang, Beam size). Open any of
   them at any time, in any order, and come back later. **On the real lights** lets the real ones do
   what the picture does; cues and effects leave them alone meanwhile, Blind, Blackout and the masters
   still apply (it says so when one of them keeps the lights dark). Closing gives them back. Undo
@@ -1472,7 +1492,8 @@ Three more demos come with their own room on the 3D stage:
   for its colour on the wheel, or **Update from the selected lights**). Recording or updating a light
   whose colour you didn't touch keeps the preset it shows.
 - The **programmer** holds what you're changing right now. It sits on top of everything until you
-  Record it into a cue or Clear it.
+  Record it into a cue or Clear it. (A pixel you gave a colour of its own keeps it under a colour effect; the
+  rest of the light goes round with the effect.)
 - A **cue** is a look plus timing. It only contains the lights you changed, so lights it doesn't
   mention keep doing what they were doing. Its timing (on the right when it's selected): a fade,
   and under **More timing** a delay, a fade out for lights getting darker, and times of their own

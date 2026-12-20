@@ -145,7 +145,11 @@ export type Resolved = { [K in NumAttr]?: number } & { color?: Color; raw?: Reco
 
 // Where each light is at one venue: its universe and address, or not there (the same show, another rig).
 // A light that came after the venue was saved isn't in it and stays as it is.
-export interface Venue { id: string; name: string; patch: Record<string, { u: number; a: number; absent?: true }> }
+// (`t`, `m`: the light's type and mode there, the house's 16-bit heads at the hall; older venues have none)
+// (`kept`: what a light's cues and presets had that its model at another venue can't take, its pixel
+// cells and channels by number, by light and then by "c:<cue id>" / "p:<preset id>"; put back when the
+// venue is picked again)
+export interface Venue { id: string; name: string; patch: Record<string, { u: number; a: number; absent?: true; t?: string; m?: string }>; kept?: Record<string, Record<string, { raw?: Values['raw']; cells?: Values['cells'] }>> }
 
 export interface Fixture {
   id: string;

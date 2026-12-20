@@ -277,3 +277,31 @@ test('follow the MIDI clock: the tempo from the DAW while it runs, the show\'s o
   await expect(tap).toContainText(`${own} BPM`, { timeout: 4000 });
   await expect(tap).not.toContainText('clock');
 });
+
+// A live page's fader on a controller without motors picks up like the console's (review 12: the
+// master at 100 % on screen, the hardware fader at the bottom, the first touch put the stage at 2 %)
+test('a live page fader picks up: it waits until the hardware reaches it, and says where it is', async ({ page }) => {
+  await openConnected(page);
+  await page.locator('.top .show').click();
+  await startTemplate(page, 'Cinema');
+  await page.locator('.top .modes').getByRole('tab', { name: 'Live' }).click();
+  await page.locator('.live').getByRole('button', { name: 'Edit', exact: true }).click();
+  const ed = page.getByRole('complementary', { name: 'Control settings' });
+  const gm = page.locator('.live .tile.fader', { hasText: 'Grand master' });
+  await gm.click();
+  await ed.getByRole('button', { name: 'Learn' }).click();
+  await send(page, [0xb1, 7, 51]);                               // (learned with the fader at 40 %)
+  await expect(ed).toContainText('CC 7 · ch 2');
+  await page.locator('.live').getByRole('button', { name: 'Done', exact: true }).click();
+  const master = () => page.evaluate(() => (window as any).__luxdmx.grandMaster);
+  expect(await master()).toBe(1);
+  await send(page, [0xb1, 7, 3]);                                // the fader at the bottom: nothing yet
+  await page.waitForTimeout(200);
+  expect(await master()).toBe(1);
+  await expect(gm).toContainText('MIDI at 2%');
+  await send(page, [0xb1, 7, 126]);                              // up to where it is: it takes over
+  await expect.poll(master).toBeCloseTo(126 / 127, 2);
+  await expect(gm).not.toContainText('MIDI at');
+  await send(page, [0xb1, 7, 64]);
+  await expect.poll(master).toBeCloseTo(64 / 127, 2);
+});

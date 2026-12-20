@@ -116,7 +116,12 @@
   function key(e: KeyboardEvent) {
     const tag = (e.target as HTMLElement).tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || app.locked) return;     // locked: no undo of the show behind the page
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) app.redo(); else app.undo(); }
+    // On Live, Ctrl+Z took the last recorded cue out of the play mid-show and froze the stage on its
+    // look: a step that takes cues out is for Program, a wrong press on Live is Backspace
+    const undoKey = (e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 'z' || e.key.toLowerCase() === 'y');
+    const redo = e.key.toLowerCase() === 'y' || e.shiftKey;
+    if (undoKey && app.view === 'live' && app.stepRemovesCues(redo)) { e.preventDefault(); ui.toast('That would take cues out of the show: do it in Program. A wrong press on Live: Backspace puts the stage back.', 5000); }
+    else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) app.redo(); else app.undo(); }
     else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') { e.preventDefault(); app.redo(); }
     else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
       e.preventDefault();

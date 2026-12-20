@@ -21,7 +21,7 @@
     "cueLists": { "type": "array", "items": { "$ref": "#/$defs/cueList" } },
     "effects": { "type": "array", "items": { "$ref": "#/$defs/effect" } },
     "pages": { "type": "array", "items": { "$ref": "#/$defs/page" } },
-    "venues": { "type": "array", "description": "the rig per venue: where each light is there, or that it isn't", "items": { "type": "object", "required": ["id", "name", "patch"], "properties": { "id": { "type": "string" }, "name": { "type": "string" }, "patch": { "type": "object", "additionalProperties": { "type": "object", "required": ["u", "a"], "properties": { "u": { "type": "integer", "minimum": 0, "maximum": 32767 }, "a": { "type": "integer", "minimum": 1, "maximum": 512 }, "absent": { "const": true } } } } } } },
+    "venues": { "type": "array", "description": "the rig per venue: where each light is there, or that it isn't", "items": { "type": "object", "required": ["id", "name", "patch"], "properties": { "id": { "type": "string" }, "name": { "type": "string" }, "patch": { "type": "object", "additionalProperties": { "type": "object", "required": ["u", "a"], "properties": { "u": { "type": "integer", "minimum": 0, "maximum": 32767 }, "a": { "type": "integer", "minimum": 1, "maximum": 512 }, "absent": { "const": true }, "t": { "type": "string", "description": "the light's fixture type there" }, "m": { "type": "string", "description": "its mode there" } } } }, "kept": { "type": "object", "description": "per light, the pixel cells and raw channels its cues and presets had at this venue that another venue's model can't take: put back when this venue is picked" } } } },
     "venue": { "type": "string", "description": "the venue picked last (its id)" },
     "outputs": {
       "type": "object",
@@ -158,7 +158,7 @@
         { "type": "object", "required": ["do", "list", "level"], "properties": { "do": { "const": "master" }, "list": { "type": "string" }, "level": { "$ref": "#/$defs/level" } } },
         { "type": "object", "required": ["do", "on"], "properties": { "do": { "const": "blackout" }, "on": { "type": "boolean" } } },
         { "type": "object", "required": ["do"], "properties": { "do": { "const": "off" } } },
-        { "type": "object", "required": ["do", "list", "cue"], "properties": { "do": { "const": "goto" }, "list": { "type": "string" }, "cue": { "type": "string" } } }
+        { "type": "object", "required": ["do", "list", "cue"], "properties": { "do": { "const": "goto" }, "list": { "type": "string" }, "cue": { "type": "string" }, "fade": { "type": "number", "minimum": 0, "maximum": 3600, "description": "fades it in that fast instead of the cue's own fade" } } }
       ]
     },
     "cue": {

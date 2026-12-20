@@ -159,6 +159,8 @@ export function widgetFace(app: App, w: Widget, manyLists = false, now = perform
   if (w.type === 'fader') {
     const v = faderValue(app, w);
     face.fader = { v, text: w.target === 'bpm' ? `${app.bpm} BPM` : `${Math.round(v * 100)}%` };
+    // (a MIDI fader not caught up yet: where the hardware is, so you know which way to move it)
+    if (app.pickupAt?.id === w.id) face.sub = `MIDI at ${Math.round(app.pickupAt.v * 100)}%: move it to ${Math.round(v * 100)}% to take over`;
   }
   if (w.type === 'fog' && !on) face.burst = Math.min(w.burst, w.max);
   if (w.type === 'effect' && fx) face.fx = { kind: fx.kind, params: fx.params, bpm: app.bpm };

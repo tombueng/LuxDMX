@@ -289,6 +289,13 @@ export function capsOf(m: FixtureMode | undefined) {
 
 // What kind of thing a fixture is, for its icon and how the stage draws it.
 export type FixtureKind = 'mover' | 'bar' | 'fog' | 'sfx' | 'strobe' | 'par' | 'dimmer' | 'other';
+// The name a light of this type gets when it's added ("PAR", "Head", "Flame"): a library type by its model
+export function lightName(t: FixtureType | undefined): string {
+  const m = modeOf(t, ''), k = kindOf(m), c = caps(m);
+  if (t && t.source !== 'generic') return t.model;
+  return k === 'mover' ? 'Head' : k === 'bar' ? 'Bar' : k === 'fog' ? (m?.channels.some((x) => x.attr === 'haze') ? 'Hazer' : 'Fog') : k === 'sfx' ? typeLabel(t!).split(' ')[0]
+    : k === 'strobe' ? 'Strobe' : k === 'dimmer' ? 'Dimmer' : !c.color && c.cct ? 'White' : 'PAR';
+}
 export function kindOf(m: FixtureMode | undefined): FixtureKind {
   if (!m) return 'other';
   const c = capsOf(m);

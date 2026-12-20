@@ -753,3 +753,38 @@ test('a cue recorded into a list that was not playing: From the top on the GO ba
   await page.locator('.strip').getByRole('button', { name: 'From the top' }).click();
   await expect(page.locator('.strip .now')).toContainText('1.');
 });
+
+// Ctrl+Z on Live took the last recorded cue out of the play mid-show and froze the stage on its look
+// (review 12): on Live a step that takes cues out says where to do it, and changes nothing
+test('Ctrl+Z on Live does not take recorded cues out; it says Backspace is the wrong-press key', async ({ page }) => {
+  await openConnected(page);
+  await patch(page, 'gen-dimmer', 2, 0, 'D');
+  await selectAll(page);
+  await full(page); await record(page);
+  await intensity(page, 0.4); await record(page);
+  await intensity(page, 0.2); await record(page);
+  const count = () => page.evaluate(() => (window as any).__luxdmx.list.cues.length);
+  expect(await count()).toBe(3);
+  await page.locator('.top .modes').getByRole('tab', { name: 'Live' }).click();
+  await page.keyboard.press('Control+z');
+  await expect(page.locator('.toast')).toContainText('Backspace puts the stage back');
+  expect(await count()).toBe(3);
+  expect(await page.evaluate(() => Object.keys((window as any).__luxdmx.programmer).length)).toBe(0);
+});
+
+// A play with another list tapped on over it (a kid tapped Looks): the GO bar says so and lets go of
+// it (review 12: every cue after came out at 85 % and nothing said why)
+test('in a play, another list on over it is said on the GO bar, with Let go', async ({ page }) => {
+  await openConnected(page);
+  await page.locator('.top .show').click();
+  await startTemplate(page, 'Theatre');
+  await page.locator('.top .modes').getByRole('tab', { name: 'Live' }).click();
+  const id = await page.evaluate(() => { const a = (window as any).__luxdmx; return a.livePage.widgets.find((w: any) => w.id.startsWith('tog-'))?.list; });
+  test.skip(!id, 'no list tile on the Theatre page');
+  await page.keyboard.press('Space');
+  await page.locator(`.live [data-widget="tog-${id}"]`).click();
+  const over = page.locator('.strip .over');
+  await expect(over).toContainText('Also on over the play');
+  await over.getByRole('button', { name: /Let go of/ }).click();
+  await expect(over).toHaveCount(0, { timeout: 15000 });
+});

@@ -76,6 +76,11 @@
   .foot { display: flex; justify-content: center; align-items: center; gap: .6rem; margin-top: .35rem; font-size: .76rem; color: var(--muted); pointer-events: auto; }
   .foot select { font-size: .76rem; padding: .1rem .3rem; }
   .own { padding: .15rem .6rem; font-size: .84rem; border-color: var(--orange); }
+  /* (a phone: the row didn't fit, the button was squeezed to a square and its words ran out over the
+     demo; it wraps now, the button a row of its own) */
+  .foot { flex-wrap: wrap; }
+  .own { white-space: nowrap; flex: none; }
+  @media (max-width: 560px) { .own { flex-basis: 100%; min-height: 40px; } .foot label { min-width: 0; } .foot select { max-width: 55vw; } }
   .x { padding: 0 .4rem; font-size: 1rem; line-height: 1; }
   .ring { position: fixed; z-index: 59; border: 2px solid var(--orange); border-radius: 10px; pointer-events: none; animation: pulse 1.2s ease-in-out infinite; }
   @keyframes in { from { opacity: 0; transform: translateY(4px); } }

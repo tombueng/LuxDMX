@@ -1,7 +1,7 @@
 // These are my lights: how many of what, and there's a show to play. From the empty stage, with an
 // address of its own and a model from the library; the looks light the stage on Live.
 import type { Page } from '@playwright/test';
-import { test, expect, openConnected, selectAll, full, record } from './helpers';
+import { test, expect, openConnected, selectAll, full, record, startTemplate, fresh } from './helpers';
 
 const show = (page: Page) => page.evaluate(() => { const a = (window as any).__luxdmx; return {
   lights: a.show.fixtures.map((f: any) => [f.name, f.universe, f.address]), groups: a.show.groups.map((g: any) => g.name),
@@ -159,4 +159,31 @@ test('not sure about the channels: found out on the first PAR, all four follow',
   const pars = await page.evaluate(() => { const a = (window as any).__luxdmx; return a.show.fixtures.filter((f: any) => f.name.startsWith('PAR')).map((f: any) => a.types.get(f.typeId).modes[0].channels[1].attr); });
   expect(pars).toEqual(['green', 'green', 'green', 'green']);
   await expect(done.getByRole('button', { name: 'Find out the channels' })).toHaveCount(0);
+});
+
+// Opened again on a show with cues: it says Make my show is a new show and the cues stay, and offers
+// adding the one light to this show (review 12: the teacher's play looked gone)
+test('opened on a show with cues: says it makes a new show, and Add it to this show is there', async ({ page }) => {
+  await openConnected(page);
+  await page.locator('.top .show').click();
+  await startTemplate(page, 'Theatre');
+  await page.evaluate(() => { (window as any).__ui.modal = 'myLights'; });
+  const d = page.getByRole('dialog', { name: 'These are my lights' });
+  await expect(d.locator('.newshow')).toContainText('starts a new show');
+  await expect(d.locator('.newshow')).toContainText('stay there');
+  await d.getByRole('button', { name: 'Add it to this show' }).click();
+  await expect(page.getByRole('dialog', { name: 'Add fixtures' })).toBeVisible();
+});
+
+// No box yet: Connect your box in the ready dialog goes to the looks (Live) and opens the box list
+// (review 12: it left a first-timer in Program and Try the looks never came back)
+test('no box yet: Connect your box lands on the looks (Live)', async ({ page }) => {
+  await fresh(page);
+  await page.locator('.stage-wrap').getByRole('button', { name: 'Tell it what I have' }).click();
+  const d = page.getByRole('dialog', { name: 'These are my lights' });
+  await d.getByRole('button', { name: 'Make my show' }).click();
+  const done = page.getByRole('dialog', { name: 'Your show is ready' });
+  await done.getByRole('button', { name: 'Connect your box' }).click();
+  await expect(page.locator('.live')).toBeVisible();
+  expect(await page.evaluate(() => (window as any).__luxdmx.view)).toBe('live');
 });

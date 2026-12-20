@@ -88,3 +88,15 @@ describe('a show opened from a file', () => {
     expect(saved).toEqual(['user:strip10']);
   });
 });
+
+describe('a light replaced by another kind', () => {
+  it('gets that kind\'s name: a PAR become a flame projector is Flame 1, not PAR 4; a PAR for a PAR keeps its name', async () => {
+    const { app } = await freshApp();
+    app.show.fixtures.push({ id: 'p4', name: 'PAR 4', typeId: 'gen-rgb', mode: '', universe: 0, address: 10, x: 0.5, y: 0.5 } as never);
+    app.show.fixtures.push({ id: 'p5', name: 'PAR 5', typeId: 'gen-rgb', mode: '', universe: 0, address: 13, x: 0.6, y: 0.5 } as never);
+    app.replaceLight('p4', app.types.get('gen-flame'), '', 10);
+    expect(app.show.fixtures.find((f: { id: string }) => f.id === 'p4').name).toBe('Flame 1');
+    app.replaceLight('p5', app.types.get('gen-rgbw'), '', 13);
+    expect(app.show.fixtures.find((f: { id: string }) => f.id === 'p5').name).toBe('PAR 5');
+  });
+});

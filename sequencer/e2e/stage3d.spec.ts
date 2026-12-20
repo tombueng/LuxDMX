@@ -318,6 +318,8 @@ test('Ctrl+Z in a light\'s Height field undoes the move (the light goes back), C
   expect(await y()).toBe(5);
 });
 
+// a cue played into, as GO does (a jump by hand leaves the winches where they are)
+const playInto = (page: Page, name: string) => page.evaluate((n) => { const a = (window as any).__luxdmx, l = a.show.cueLists.find((x: any) => x.cues.some((c: any) => c.name === n)); a.engine.jumpTo(l.id, l.cues.findIndex((c: any) => c.name === n)); }, name);
 test('the theatre\'s machinery: on its own universe it moves with the show, live too; given to a box, live and safe it holds; in Blind it follows the show again', async ({ page }) => {
   test.setTimeout(150_000);
   await openConnected(page);
@@ -330,7 +332,8 @@ test('the theatre\'s machinery: on its own universe it moves with the show, live
   // live: the template's machinery is on a universe of its own no box plays, nothing goes out to a
   // real motor, so the 3D stage shows the show: the curtain opens, the forest drop flies in
   expect(await page.evaluate(() => (window as any).__luxdmx.output)).toBe('live');
-  await cues(page).filter({ hasText: 'Scene 1' }).first().dblclick();
+  // (played into, not jumped to: a jump by hand leaves the winches where they are)
+  await playInto(page, 'Scene 1');
   // (the motors take their time: the curtain is part way a moment later, open in the end)
   await expect.poll(async () => (await mach())['House curtain'], { timeout: 4000 }).toBeGreaterThan(0.05);
   await expect.poll(async () => { const m = await mach(); return [m['House curtain'], m['Fly 1']]; }, { timeout: 25000 }).toEqual([1, 1]);
@@ -340,14 +343,14 @@ test('the theatre\'s machinery: on its own universe it moves with the show, live
     const end = Math.max(...a.show.fixtures.filter((x: any) => x.universe === 1).map((x: any) => x.address + a.modeOf(x.id).channels.length));
     a.checkpoint(); f.universe = 1; f.address = end; a.checkpoint();
   });
-  await cues(page).filter({ hasText: 'Preset' }).first().dblclick();
+  await playInto(page, 'Preset');
   await page.waitForTimeout(2500);
   expect((await mach())['House curtain']).toBe(1);
   // Blind (working on the show without the room): the 3D stage shows what the show does again
   await page.locator('.top').getByRole('button', { name: 'On stage', exact: true }).click();
   await expect.poll(() => page.evaluate(() => (window as any).__luxdmx.output)).not.toBe('live');
   await expect.poll(async () => (await mach())['House curtain'], { timeout: 25000 }).toBe(0);
-  await cues(page).filter({ hasText: 'Night' }).first().dblclick();
+  await playInto(page, 'Night');
   await expect.poll(async () => { const m = await mach(); return [m['Fly 1'], m['Fly 3']]; }, { timeout: 25000 }).toEqual([0, 1]);
   const pics = await page.evaluate(() => (window as any).__stage3d.machinery().filter((m: any) => m.look === 'flybar').map((m: any) => m.picture));
   expect(pics).toEqual(['forest', 'castle', 'stars', 'city']);

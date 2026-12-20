@@ -135,7 +135,7 @@
     <span class="fill"></span>
     <span class="t">{face.label}</span>
     <b>{face.fader?.text ?? ''}</b>
-    {#if face.inert}<span class="sub">not while locked</span>{:else if touchy && !editing}<span class="sub">{grabbed ? 'drag' : 'hold, then drag'}</span>{/if}
+    {#if face.inert}<span class="sub">not while locked</span>{:else if face.sub}<span class="sub pickup">{face.sub}</span>{:else if touchy && !editing}<span class="sub">{grabbed ? 'drag' : 'hold, then drag'}</span>{/if}
   </div>
 {:else}
   <button class="tile {face.type}" class:on={face.on} class:safe={face.safe} class:pressed class:editing class:selected class:missing={face.missing || face.inert} class:inert={face.inert} class:wide={face.wide}
