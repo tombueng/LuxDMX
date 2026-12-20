@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { isFogTimer } from './model/library';
   import TopBar from './ui/TopBar.svelte';
   import ProgramView from './ui/ProgramView.svelte';
   import LiveView from './ui/LiveView.svelte';
@@ -58,6 +59,18 @@
   // a new selection (or picked cells): the 3D frame round the lights is back, to show what it is
   $effect(() => { void app.selected; void app.cellSel; untrack(() => { ui.selMarks = true; }); });
   $effect(() => { void app.view; void app.showId; untrack(() => app.noteView()); });
+  // The screen kept awake while Live shows or anything runs by itself (Auto GO, the song, the music,
+  // a fog timer): away from Live the party went on and a laptop on battery could sleep mid-party
+  const awake = $derived(app.view === 'live' || app.autoGo > 0 || app.timeline.playing || app.music.on
+    || app.show.cueLists.some((l) => isFogTimer(l) && app.status[l.id]?.running));
+  $effect(() => {
+    if (!awake) return;
+    let lock: WakeLockSentinel | null = null, gone = false;
+    const take = () => { if (!gone && document.visibilityState === 'visible') navigator.wakeLock?.request('screen').then((l) => { if (gone) l.release(); else lock = l; }).catch(() => {}); };
+    take();
+    document.addEventListener('visibilitychange', take);
+    return () => { gone = true; document.removeEventListener('visibilitychange', take); lock?.release().catch(() => {}); };
+  });
 </script>
 
 <!-- where the pointer (or the keyboard) is says whether the 3D selection frame shows (ui.marksFrom) -->

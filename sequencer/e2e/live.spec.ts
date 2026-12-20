@@ -370,7 +370,7 @@ test('Auto GO steps through the looks on the bar', async ({ page }) => {
   await page.locator('.strip').getByLabel('Auto GO').selectOption('0');
 });
 
-test('the screen stays on while Live is open, and lets go after', async ({ page }) => {
+test('the screen stays on while Live is open or Auto GO runs, and lets go after', async ({ page }) => {
   // a stand-in wake lock that counts (headless Chrome has no screen to keep on)
   await page.addInitScript(() => {
     const w = window as unknown as { locks: { taken: number; released: number } };
@@ -381,6 +381,11 @@ test('the screen stays on while Live is open, and lets go after', async ({ page 
   await expect.poll(() => page.evaluate(() => (window as any).locks.taken)).toBe(1);
   await page.locator('.top .modes').getByRole('tab', { name: 'Program' }).click();
   await expect.poll(() => page.evaluate(() => (window as any).locks.released)).toBe(1);
+  // Auto GO on, away from Live: kept on (the party runs on by itself), let go when it's off
+  await page.evaluate(() => { (window as any).__luxdmx.autoGo = 4; });
+  await expect.poll(() => page.evaluate(() => (window as any).locks.taken)).toBe(2);
+  await page.evaluate(() => { (window as any).__luxdmx.autoGo = 0; });
+  await expect.poll(() => page.evaluate(() => (window as any).locks.released)).toBe(2);
 });
 
 test('the GO strip shows the note of the next cue, the standby for the operator', async ({ page }) => {

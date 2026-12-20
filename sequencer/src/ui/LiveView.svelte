@@ -85,14 +85,6 @@
   $effect(() => () => untrack(() => { if (wasShown) letGo(); }));
   // The screen stays on while playing (a tablet that dims mid-song is no fun). The browser drops
   // the lock when the tab is hidden, so it is taken again when the tab comes back.
-  $effect(() => {
-    if (!shown) return;
-    let lock: WakeLockSentinel | null = null, gone = false;
-    const take = () => { if (!gone && document.visibilityState === 'visible') navigator.wakeLock?.request('screen').then((l) => { if (gone) l.release(); else lock = l; }).catch(() => {}); };
-    take();
-    document.addEventListener('visibilitychange', take);
-    return () => { gone = true; document.removeEventListener('visibilitychange', take); lock?.release().catch(() => {}); };
-  });
   // MIDI: switched on by hand once (the browser asks), or quietly when it already may.
   let midiNames = $state<string[]>([]);
   let midiOn = $state(false);
