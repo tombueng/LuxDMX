@@ -612,8 +612,9 @@ Three more demos come with their own room on the 3D stage:
   | `+ 7`, `@ +10` | add to what's selected; up 10 from where each light is |
   | `group 2 @ full`, `all @ out` | a group by its number (shown in the Groups list; it keeps it when you drag the groups into another order), every light |
   | `1.3 thru 1.16 @ full` | cells 3 to 16 of light 1 (a desk's sub-fixtures) |
+  | `5 thru 8 pan 90 tilt -45`, `pan 30` | heads aimed in degrees from the middle, each by its own range (its setup's, its type's, or 540° / 270°); before a level: `5 pan 90 @ full` |
   | `record`, `record cue 5 time 3`, `record cue 5 "Verse"` | a new cue in the list Live plays; cue 5 where it belongs, its fade 3 s; named Verse |
-  | `cue 5 "Chorus"`, `cue 5 label Chorus` | cue 5's name |
+  | `cue 5 "Chorus"`, `cue 5 label Chorus`, `cue 5 name Chorus` | cue 5's name |
   | `update`, `update cue 5` | the cue on stage; cue 5 |
   | `goto cue 5`, `cue 5 time 3`, `delete cue 5` | by the cue's number, in the list Live plays or in `list 2` |
   | `cue 5 delay 2`, `cue 5 time 3 delay 0.5` | seconds the cue waits before its fade starts (`wait` works too); `delay 0` starts it at once again |

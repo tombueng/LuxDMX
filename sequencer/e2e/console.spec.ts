@@ -547,3 +547,19 @@ test('the command line: cue 1 delay 2, cue 1 time 3 delay 0.5, delay 0 again', a
   await command(page, 'record cue 2 delay 1');
   await expect(said(page)).toContainText('after it is recorded');
 });
+
+// Pan and tilt typed in degrees from the middle (the head's own range), and name as another word for label
+test('the command line: 5 pan 90 tilt -45, the head moves; cue 1 name Chorus', async ({ page }) => {
+  await rig(page);
+  await command(page, '5 pan 90 tilt -45 @ full');
+  await expect(said(page)).toContainText('pan 90° tilt -45°');
+  const pt = await page.evaluate(() => { const a = (window as any).__luxdmx, f = a.show.fixtures.find((x: any) => x.num === 5); return a.engine.programmer[f.id]; });
+  expect(pt.pan).toBeCloseTo(0.5 + 90 / 540, 3);
+  expect(pt.tilt).toBeCloseTo(0.5 - 45 / 270, 3);
+  await expect.poll(async () => (await channels(0, 18))[16]).toBe(Math.floor((0.5 + 90 / 540) * 65535) >> 8);
+  await command(page, '1 pan 30');
+  await expect(said(page)).toContainText("None of them can pan or tilt");
+  await command(page, '5 @ full'); await command(page, 'record cue 1');
+  await command(page, 'cue 1 name Chorus');
+  expect(await page.evaluate(() => { const a = (window as any).__luxdmx, l = a.liveList ?? a.list; return l.cues[0].name; })).toBe('Chorus');
+});

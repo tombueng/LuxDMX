@@ -14,6 +14,7 @@ import { capsOf, headCellsOf, isFogTimer, isLooks, isPlay, kindOf, modeOf, typeM
 import { isWide, layoutOfLight, placesOfLight, spansOf } from './model/pixelLayout';
 import { ledOfLight, ledShown, unservedPixels } from './app/leds';
 import { CELL_ATTRS, CELL_MOVES, type CellMove, type CellValues, type Channel, type Color, type NumAttr, type Cue, type CueList, type Effect, type Fixture, type Venue, type Group, type FixtureType, type Page, type Preset, type PresetRef, type PresetKind, type Resolved, type Show, type Values, type Widget } from './model/types';
+import { opticsOf } from './model/fixtureSetup';
 import { EFFECT_MAP, hsv, paramsOf } from './engine/effects';
 import { pictureOf } from './engine/custom';
 import { momentSaid, Moments, sameBut, type Moment } from './app/moments';
@@ -1990,6 +1991,22 @@ class App {
   }
   // cells are picked on some selected light (the others are left alone meanwhile)
   get picking(): boolean { return Object.keys(this.cellSel).length > 0; }
+  // Pan and tilt in degrees from the middle (the console's "pan 30 tilt -45"), each head by its own
+  // range (its setup's, its type's, or 540 / 270); how many could move
+  aimDeg(aim: { pan?: number; tilt?: number }): number {
+    let n = 0;
+    for (const id of this.selected) {
+      const c = this.caps(id), f = this.show.fixtures.find((x) => x.id === id);
+      if (!f || !(c.position)) continue;
+      const o = opticsOf(f, this.types.get(f.typeId));
+      const v: Values = {};
+      if (aim.pan !== undefined) v.pan = Math.min(1, Math.max(0, 0.5 + aim.pan / o.panDeg));
+      if (aim.tilt !== undefined) v.tilt = Math.min(1, Math.max(0, 0.5 + aim.tilt / o.tiltDeg));
+      this.putValues([id], v);
+      n++;
+    }
+    return n;
+  }
   set(partial: Values) {
     this.putValues(this.selected, partial);
     if ([partial.fog, partial.haze].some((v) => typeof v === 'number' && v > 0)) this.letHazeGo();   // fog asked for by hand: a Live "Stop" doesn't sit on it
