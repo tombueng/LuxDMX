@@ -139,6 +139,7 @@ export const PANEL_SIZES = kept<Record<string, number>>('luxdmx.seq.panels', 1, 
 export const LEFT_IN_LIVE = kept<string[]>('luxdmx.seq.leftinlive', 1, [], {}, (v) => Array.isArray(v) && v.every((x) => typeof x === 'string'));
 export const LIVE_VIEW = kept<{ stage?: boolean; stagePhone?: boolean; tile?: number }>('luxdmx.seq.liveview', 1, {}, {}, isObj);
 // a MIDI controller's pads light up with what's on (off until asked for: it sends notes back)
+export const MIC_INPUT = kept('luxdmx.seq.micInput', 1, '', {}, (v): v is string => typeof v === 'string');   // the sound input the music is heard from ('' the browser's own)
 export const MIDI_CLOCK = kept('luxdmx.seq.midiClock', 1, false, {}, isBool);   // the tempo follows a MIDI clock (DAW, drum machine)
 export const PAD_LIGHTS = kept('luxdmx.seq.padLights', 1, false, {}, isBool);
 export const CONSOLE_STAGE = kept<boolean | null>('luxdmx.seq.console.stage', 1, null, { 1: (o) => (o === null ? null : boolFromText(o)) }, (v) => v === null || isBool(v));

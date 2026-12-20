@@ -7,6 +7,8 @@
   import { tablist, ui, asPercent } from './ui.svelte';
   import NumField from './NumField.svelte';
   import { fieldUndo } from './fieldUndo';
+  import { micInputs } from '../input/audio';
+  import { MIC_INPUT } from '../store/kept';
   $effect(() => fieldUndo());
 
   // The dot blinks on every beat the microphone hears.
@@ -25,7 +27,20 @@
       await app.followMusic(!app.music.on);
       if (app.music.on && !app.show.effects.some((e) => e.kind === 'sound' || e.kind === 'vu'))
         ui.toast('Listening: tempo effects and Auto GO follow the beat. Lights that pulse with the bass: Effects, Add, Sound pulse or VU meter.', 7000);
-    } catch (e) { ui.toast(`No microphone: ${(e as Error).message}`, 6000); }
+    } catch (e) { ui.toast(`Can't listen: ${(e as Error).message}`, 7000); }
+  }
+  // Which input the music is heard from (right-click ♪): the mixer's booth out on a USB interface
+  // rather than the laptop's mic. Listening again at once when it's on.
+  async function musicMenu(e: MouseEvent) {
+    e.preventDefault();
+    const at = { clientX: e.clientX, clientY: e.clientY }, ins = await micInputs(), cur = MIC_INPUT.get();
+    const pick = async (id: string) => { MIC_INPUT.set(id); if (app.music.on) { await app.followMusic(false); await music(); } };
+    ui.openMenu(at, [
+      { heading: 'Listen to' },
+      { label: "The computer's own (the browser picks)", icon: cur ? 'music' : 'check', run: () => void pick('') },
+      ...ins.map((d) => ({ label: d.label, icon: d.id === cur ? 'check' : 'music', run: () => void pick(d.id) })),
+      ...(ins.length && ins.every((d) => /^Input \d+$/.test(d.label)) ? [{ heading: 'Their names show once the microphone was allowed (tap ♪)' }] : []),
+    ]);
   }
   // What goes to the stage (app.askOnStage asks first; blind is one click)
   function outputClick() { if (app.output === 'live') app.goBlind(); else void app.askOnStage(); }
@@ -154,7 +169,7 @@
   <!-- in Live the GO bar has it -->
   {#if app.view !== 'live'}<button class="bo" class:on={app.blackout} aria-pressed={app.blackout} onclick={() => (app.blackout = !app.blackout)} title="Blackout: every light off, until you press it again">Blackout</button>{/if}
   {#if !app.locked || app.music.on}
-  <button class="ghost music" class:on={app.music.on} onclick={music} title={app.music.on ? 'Following the music from the microphone. Click to stop.' : 'Follow the music: the microphone finds the beat and sets the tempo (nothing is recorded or sent anywhere)'}
+  <button class="ghost music" class:on={app.music.on} onclick={music} oncontextmenu={musicMenu} title={app.music.on ? 'Following the music from the microphone. Click to stop, right-click for which input.' : 'Follow the music: the microphone finds the beat and sets the tempo (nothing is recorded or sent anywhere). Right-click: which input.'}
           aria-label="Follow the music" aria-pressed={app.music.on}>
     <Icon name="music" />{#if app.music.on}<span class="pulse" class:beat={beatFlash}></span><b>{app.music.confidence >= 0.5 && app.music.bpm ? Math.round(app.music.bpm) : '…'}</b>{/if}
   </button>

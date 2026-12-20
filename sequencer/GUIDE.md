@@ -356,6 +356,9 @@ Three more demos come with their own room on the 3D stage:
 - **Follow the music** (the ♪ in the top bar): the microphone listens for the kick drum and sets
   the tempo, and tempo effects land on the beat. Nothing is recorded or sent anywhere. Works best
   with music that has a clear beat; the BPM field keeps your own tempo for when it's off.
+  **Right-click ♪** picks which input it listens to (the mixer's booth out on a USB interface rather
+  than the laptop's mic), kept on this computer; one that isn't plugged in falls back to the browser's
+  own. When the browser says no to the microphone it says how to allow it again.
 - **Sound effects**: "Sound pulse" makes lights pulse with the bass, "VU meter" fills a pixel bar
   (or a row of PARs) with the loudness. Both listen through ♪ (without it they just sit at full).
   The DJ / Party template has both, and a "Bass" look that uses them.

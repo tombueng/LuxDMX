@@ -3,6 +3,23 @@
 // last second, a minimum gap between beats), which is what works for dance music and most bands.
 // Nothing leaves the computer; the audio isn't recorded.
 
+import { MIC_INPUT } from '../store/kept';
+// The browser's words ("NotAllowedError: Permission denied", "Not supported") said plainly, with what to do
+export function micError(e: unknown): Error {
+  const n = (e as DOMException)?.name;
+  return new Error(n === 'NotAllowedError' || n === 'SecurityError' ? 'the browser said no to the microphone: click the icon left of the address, allow it, then tap ♪ again'
+    : n === 'NotFoundError' || n === 'OverconstrainedError' ? 'none is plugged in (or it is switched off in the computer\'s sound settings)'
+    : n === 'NotReadableError' ? 'another program is using it (a call, the DAW): close that or pick another input'
+    : n === 'NotSupportedError' ? 'this browser can\'t use one here (Chrome and Edge can, on https or this computer)'
+    : (e as Error)?.message || 'it couldn\'t start');
+}
+// The sound inputs there are (names show once the microphone was allowed)
+export async function micInputs(): Promise<{ id: string; label: string }[]> {
+  if (!navigator.mediaDevices?.enumerateDevices) return [];
+  return (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audioinput' && d.deviceId !== 'default' && d.deviceId !== 'communications')
+    .map((d, i) => ({ id: d.deviceId, label: d.label || `Input ${i + 1}` }));
+}
+
 export interface MusicState { bpm: number; confidence: number; level: number; beat: number }
 type BeatFn = (t: number) => void;
 
@@ -76,7 +93,11 @@ export class MusicListener {
   }
   private async open() {
     if (!navigator.mediaDevices?.getUserMedia) throw new Error('This browser can\'t use a microphone here');
-    this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    // (the mixer's booth out on a USB interface rather than the laptop's mic: the input picked, if
+    // it's still there; else the browser's own)
+    const want = MIC_INPUT.get(), plain = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
+    try { this.stream = await navigator.mediaDevices.getUserMedia({ audio: want ? { ...plain, deviceId: { exact: want } } : plain }); }
+    catch (e) { if (!want || (e as DOMException)?.name !== 'OverconstrainedError' && (e as DOMException)?.name !== 'NotFoundError') throw micError(e); try { this.stream = await navigator.mediaDevices.getUserMedia({ audio: plain }); } catch (e2) { throw micError(e2); } }
     const ctx = new AudioContext();
     this.ctx = ctx;
     const src = ctx.createMediaStreamSource(this.stream);
