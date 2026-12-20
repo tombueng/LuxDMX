@@ -187,3 +187,19 @@ test('no box yet: Connect your box lands on the looks (Live)', async ({ page }) 
   await expect(page.locator('.live')).toBeVisible();
   expect(await page.evaluate(() => (window as any).__luxdmx.view)).toBe('live');
 });
+
+// 512 moving heads (the user: "max 16 moving heads? we want 512"): typed in, not cut back to a small
+// cap; every one made, addressed over as many universes as it takes
+test('512 moving heads: typed in and kept, all of them made, no two on the same channels', async ({ page }) => {
+  test.setTimeout(180_000);
+  await fresh(page);
+  await page.locator('.stage-wrap').getByRole('button', { name: 'Tell it what I have' }).click();
+  const d = page.getByRole('dialog', { name: 'These are my lights' });
+  await d.getByLabel('How many Moving heads').fill('512'); await d.getByLabel('How many Moving heads').blur();
+  await expect(d.getByLabel('How many Moving heads')).toHaveValue('512');
+  await d.getByRole('button', { name: 'Make my show' }).click();
+  await expect(page.getByRole('dialog', { name: 'Your show is ready' })).toBeVisible({ timeout: 60_000 });
+  const heads = await page.evaluate(() => (window as any).__luxdmx.show.fixtures.filter((f: any) => /^Head/.test(f.name)).map((f: any) => [f.universe, f.address]));
+  expect(heads).toHaveLength(512);
+  expect(new Set(heads.map(([u, a]: number[]) => `${u}:${a}`)).size).toBe(512);
+});
