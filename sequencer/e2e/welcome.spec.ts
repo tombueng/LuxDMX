@@ -244,9 +244,10 @@ test('the demos fold away and stay folded; every start stays there; Lights only 
   await expect(page.locator('.s3 canvas')).toBeVisible({ timeout: 30000 });
 });
 
-// Back for another show: "Start a show" first, the demos under it (a church volunteer met a rock
-// festival and a club before her own lights); the very first visit leads with the demos
-test('the welcome leads with the demos the first time, with "Start a show" once there are shows with lights', async ({ page }) => {
+// The demos lead, the festival stage first and biggest, every time (the user: "our best show should
+// be the first one sees"; before, a returning visit put "Start a show" on top). Each show's card has
+// a picture of it on its 3D stage.
+test('the welcome leads with the festival stage, every time; each show card has its picture', async ({ page }) => {
   await page.goto('/');
   await page.evaluate(async () => {
     localStorage.clear();
@@ -255,15 +256,25 @@ test('the welcome leads with the demos the first time, with "Start a show" once 
   await page.reload();
   const w = welcomeDialog(page);
   await expect(w).toBeVisible();
-  const firstHeading = () => w.evaluate((d) => [...d.querySelectorAll('section.sec')].sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)[0]?.querySelector('h3')?.textContent);
-  const shows = await page.evaluate(() => (window as any).__luxdmx.shows.filter((x: any) => x.fixtures > 0).length);
-  expect(shows).toBe(0);
-  expect(await firstHeading()).toBe('Demo shows');
+  const firstHeading = (d: Element) => [...d.querySelectorAll('section.sec')].sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)[0]?.querySelector('h3')?.textContent;
+  expect(await w.evaluate(firstHeading)).toBe('Demo shows');
+  // the festival: the first card, the whole row, with its badge and picture
+  const fest = w.getByRole('group', { name: 'Festival stage', exact: true });
+  await expect(fest.locator('.badge')).toHaveText('Our biggest show');
+  const [fw, rowW] = await fest.evaluate((el) => [el.getBoundingClientRect().width, el.parentElement!.getBoundingClientRect().width]);
+  expect(fw).toBeGreaterThan(rowW * 0.95);
+  // every demo and template card shows a picture that loaded
+  for (const name of ['Festival stage', 'DJ in a club', 'House party', 'Band', 'Theatre', 'Wedding']) {
+    const img = w.getByRole('group', { name, exact: true }).locator('.ph img');
+    await img.scrollIntoViewIfNeeded();
+    await expect.poll(() => img.evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth)).toBeGreaterThan(300);
+  }
+  // back for another show: still the demos first
   await w.getByRole('button', { name: 'Start Bar', exact: true }).click();
   await expect.poll(() => page.evaluate(() => (window as any).__luxdmx.shows.filter((x: any) => x.fixtures > 0).length)).toBeGreaterThan(0);
   await page.locator('.top .show').click();
   await page.getByRole('dialog', { name: 'Shows' }).getByRole('button', { name: 'New show…' }).click();
   const w2 = welcomeDialog(page);
   await expect(w2).toBeVisible();
-  expect(await w2.evaluate((d) => [...d.querySelectorAll('section.sec')].sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)[0]?.querySelector('h3')?.textContent)).toBe('Start a show');
+  expect(await w2.evaluate(firstHeading)).toBe('Demo shows');
 });
