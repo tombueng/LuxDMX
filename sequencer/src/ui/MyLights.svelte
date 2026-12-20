@@ -115,6 +115,7 @@
   // who found one more PAR thought "add one" and the play's 25 cues looked gone)
   const cuesHere = $derived(app.show.fixtures.length ? app.show.cueLists.reduce((n, l) => n + l.cues.length, 0) : 0);
   const manyUnis = $derived(new Set((made?.lights ?? patch.lights).map((l) => l.universe)).size > 1);
+  // (Connect your box goes there too: it used to leave a first-timer in Program, the looks out of reach)
   function tryLooks() { onclose(); app.view = 'live'; }
   function program() { onclose(); app.view = 'program'; }
   async function copy() {
@@ -152,7 +153,7 @@
         {#if made.heads.length}<button onclick={() => { const h = made!.heads; program(); setThemUp(h); }}><Icon name="mover" />Set up the heads</button>{/if}
         <button onclick={program}>Go on in Program</button>
       </div>
-      {#if !app.bridges.length}<p class="box"><Icon name="warn" /><span>The lights get nothing yet: no LuxDMX box is connected.</span> <button onclick={() => { program(); ui.askBox++; }}><Icon name="link" />Connect your box</button></p>{/if}
+      {#if !app.bridges.length}<p class="box"><Icon name="warn" /><span>The lights get nothing yet: no LuxDMX box is connected.</span> <button onclick={() => { tryLooks(); ui.askBox++; }}><Icon name="link" />Connect your box</button></p>{/if}
       {#each made.unsure as u (u.what)}<p class="box"><Icon name="wizard" /><span>Not sure about the channels of the {u.what.toLowerCase()}? Set the first one to address {app.show.fixtures.find((f) => f.id === u.ids[0])?.address ?? 1}, then it shows you its channels one by one.</span> <button onclick={() => findOut(u)}><Icon name="wizard" />Find out the channels</button></p>{/each}
       <h3>Set these addresses on your lights</h3>
       <p class="faint">On the light's own display, or its little switches. It also has to be in the mode named here, or the one with that many channels.</p>

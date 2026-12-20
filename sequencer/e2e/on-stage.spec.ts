@@ -329,3 +329,17 @@ test('Blind on Live: Go on stage in the bar sends it out and the bar goes', asyn
   await expect(page.locator('.top .out')).toHaveAttribute('aria-pressed', 'true');
   await expect(bar).toHaveCount(0);
 });
+
+// A PAR replaced by a flame projector is called a flame, so the arm message names the machine
+// (review 12: "Armed: PAR 4 can fire now")
+test('a light replaced by another kind gets its name: P 2 become a flame projector is Flame 1', async ({ page }) => {
+  await openConnected(page);
+  await patch(page, 'gen-rgb', 3, 0, 'P');
+  await page.locator('.side .row', { hasText: 'P 2' }).or(page.locator('.side [data-id]', { hasText: 'P 2' })).first().click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'P 2 broken? Another light in its place…' }).click();
+  const d = page.getByRole('dialog', { name: /^Another light for/ });
+  await d.getByLabel('The new light', { exact: true }).selectOption('gen-flame');
+  await d.getByRole('button', { name: 'Put it in its place' }).click();
+  await d.getByRole('button', { name: 'Done' }).click();
+  expect(await page.evaluate(() => (window as any).__luxdmx.show.fixtures.map((f: any) => f.name))).toEqual(['P 1', 'Flame 1', 'P 3']);
+});

@@ -107,3 +107,19 @@ test('a show file on a fresh laptop: the intro ends, its looks are there on Live
   await expect(page.getByRole('tab', { name: 'Live' })).toHaveAttribute('aria-selected', 'true');
   await expect(page.locator('.live .tile').first()).toBeVisible();
 });
+
+// On a phone the intro's foot wraps: Start my own show is a real button with its words inside it
+// (review 12: squeezed to 38x38, the words spilling out over the demo)
+test.describe('on a phone', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  test('the intro\'s Start my own show fits its words', async ({ page }) => {
+    await asVisitor(page); await offline(page);
+    await page.goto('/');
+    const own = intro(page).getByRole('button', { name: 'Start my own show' });
+    await expect(own).toBeVisible({ timeout: 20000 });
+    const fits = await own.evaluate((b) => ({ box: b.getBoundingClientRect().width, text: b.scrollWidth, vw: window.innerWidth, left: b.getBoundingClientRect().left }));
+    expect(fits.text).toBeLessThanOrEqual(Math.ceil(fits.box) + 1);
+    expect(fits.box).toBeGreaterThan(120);
+    expect(fits.left).toBeGreaterThanOrEqual(0);
+  });
+});

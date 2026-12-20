@@ -12,7 +12,7 @@
   import { nextGroupNumber } from '../model/groupnum';
   import { spansOf } from '../model/pixelLayout';
   import PixelShapeMaker from './PixelShapeMaker.svelte';
-  import { GENERIC, KIND_LABEL, caps, kindOf, modeOf, typeLabel } from '../model/library';
+  import { GENERIC, KIND_LABEL, caps, kindOf, lightName, modeOf, typeLabel } from '../model/library';
   import { fetchType, loadCatalog, POPULAR_MAKERS, search, type Entry } from '../library/catalog';
   import { ATTR_LABEL } from './attrs';
   import { importFixtureFile } from '../import/file';
@@ -205,10 +205,7 @@
     if (!given) { libType = null; chosen = null; }
     const t = given ?? app.types.get(id) ?? app.myTypes.find((x) => x.id === id);
     const k = kindOf(modeOf(t, ''));
-    const c = caps(modeOf(t, ''));
-    const haze = modeOf(t, '')?.channels.some((x) => x.attr === 'haze');
-    name = t && t.source !== 'generic' ? t.model : k === 'mover' ? 'Head' : k === 'bar' ? 'Bar' : k === 'fog' ? (haze ? 'Hazer' : 'Fog') : k === 'sfx' ? typeLabel(t!).split(' ')[0] : k === 'strobe' ? 'Strobe'
-      : k === 'dimmer' ? 'Dimmer' : !c.color && c.cct ? 'White' : 'PAR';
+    name = lightName(t);
     if (given) mode = given.modes[0]?.name ?? '';
     // People own PARs in fours, heads in pairs, and one fog machine.
     count = k === 'fog' || k === 'sfx' || k === 'strobe' ? 1 : k === 'mover' ? 2 : k === 'bar' ? 2 : 4;

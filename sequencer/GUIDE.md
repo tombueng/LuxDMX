@@ -535,7 +535,8 @@ Three more demos come with their own room on the 3D stage:
   the list menu on the GO bar) picks the song Space plays. Give a list a tempo (list settings,
   Tempo) and picking the song sets the show to it, so the chases are right from the first beat.
 - **A light broke**: right-click it, *Broken? Another light in its place…* Pick the new one (or find its
-  model), and the app says which address and mode to set on it. It keeps the name, the place and its
+  model), and the app says which address and mode to set on it. It keeps the name (unless it's
+  another kind of light: a PAR replaced by a flame projector becomes Flame 1), the place and its
   part in every look, and no other light changes its address. Then try whether it lights up, and for a
   moving head line it up on marks.
 - **Many lights for another model at once** (the design was made with generic profiles, the venue has

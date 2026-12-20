@@ -10,7 +10,7 @@ import { placeNew } from './model/place';
 import { freezeGroupNumbers, nextGroupNumber } from './model/groupnum';
 import { cleanHost, hostProblem } from './model/host';
 import { emptyShow, mendPastedCue, parseShow, serializeShow, FormatError, FORMAT_VERSION } from './model/format';
-import { capsOf, headCellsOf, isFogTimer, isLooks, isPlay, kindOf, modeOf, typeMap, type FixtureKind } from './model/library';
+import { capsOf, headCellsOf, isFogTimer, isLooks, isPlay, kindOf, lightName, modeOf, typeMap, type FixtureKind } from './model/library';
 import { isWide, layoutOfLight, placesOfLight, spansOf } from './model/pixelLayout';
 import { ledOfLight, ledShown, unservedPixels } from './app/leds';
 import { CELL_ATTRS, CELL_MOVES, type CellMove, type CellValues, type Channel, type Color, type NumAttr, type Cue, type CueList, type Effect, type Fixture, type Venue, type Group, type FixtureType, type Page, type Preset, type PresetRef, type PresetKind, type Resolved, type Show, type Values, type Widget } from './model/types';
@@ -1598,7 +1598,7 @@ class App {
     for (const id of ids) {
       const f = this.show.fixtures.find((x) => x.id === id)!;
       f.address = at[id];
-      if (f.typeId !== typeId || f.mode !== mode) this.retype(f, to, mode);
+      if (f.typeId !== typeId || f.mode !== mode) { const was = this.kindNow(f); this.retype(f, to, mode); this.nameForKind(f, was, to); }
     }
     this.engine.refresh();
     this.markDirty(0);
@@ -1609,9 +1609,21 @@ class App {
     this.checkpoint();
     f.address = address;
     const typeId = t.source === 'generic' ? t.id : this.addType(t);
-    if (f.typeId !== typeId || f.mode !== mode) this.retype(f, this.types.get(typeId) ?? t, mode);
+    const to = this.types.get(typeId) ?? t;
+    if (f.typeId !== typeId || f.mode !== mode) { const was = this.kindNow(f); this.retype(f, to, mode); this.nameForKind(f, was, to); }
     this.engine.refresh();
     this.markDirty(0);
+  }
+  private kindNow(f: Fixture): FixtureKind { return kindOf(modeOf(this.types.get(f.typeId), f.mode)); }
+  // A light that becomes another kind (a PAR replaced by a flame projector) gets that kind's name, so
+  // "Armed: PAR 4 can fire now" doesn't name a PAR. Another PAR for a PAR keeps its name.
+  private nameForKind(f: Fixture, was: FixtureKind, t: FixtureType) {
+    const now = kindOf(modeOf(t, f.mode));
+    if (now === was) return;
+    const base = lightName(t), same = new RegExp(`^${base.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?: (\\d+))?$`);
+    const taken = new Set(this.show.fixtures.filter((x) => x.id !== f.id).map((x) => same.exec(x.name)).filter((m): m is RegExpExecArray => !!m).map((m) => Number(m[1] ?? 1)));
+    let n = 1; while (taken.has(n)) n++;
+    f.name = `${base} ${n}`;
   }
   // Values made for another kind of light, for this one: raw channels go (another layout), and a
   // white comes over the way this one makes it (a colour temperature as that white on an RGB PAR, a
@@ -3481,7 +3493,9 @@ class App {
       this.bridgeRev++;
       if (b?.state === 'ready' && this.output === 'blind' && !this.toldBlind && !this.locked) {
         this.toldBlind = true;
-        ui.toast(`${BLIND_TOAST}: the lights don't follow yet. Press Blind at the top to send what you do to the stage.`, 8000);
+        // (on a phone the button is a dot with no word on it: "Blind" named a button nobody could find)
+        const narrow = typeof window !== 'undefined' && window.innerWidth < 880;
+        ui.toast(`${BLIND_TOAST}: the lights don't follow yet. ${narrow ? 'Tap the dot at the top (Blind)' : 'Press Blind at the top'} to send what you do to the stage.`, 8000);
       }
     };
     // LuxDMX Link on this computer: Art-Net / sACN to any node (output/link.ts)
