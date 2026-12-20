@@ -1,7 +1,7 @@
 // Live: the busking page built from a show, every kind of control, keys, hold-to-fog with its hard
 // maximum, flash, and editing the page (add, change, move, remove, lock).
 import type { Page } from '@playwright/test';
-import { lockPage, openConnected, resetFake, channels, patch, selectFixtures, selectAll, full, record, test, expect, startTemplate } from './helpers';
+import { lockPage, openConnected, resetFake, channels, patch, selectFixtures, selectAll, full, record, test, expect, startTemplate, intensity } from './helpers';
 
 const tile = (page: Page, id: string) => page.locator(`.live [data-widget="${id}"]`);
 const tileByText = (page: Page, text: string) => page.locator('.live .tile', { hasText: text }).first();
@@ -687,4 +687,25 @@ test('hold to fire: a tap does nothing and says so, held it goes, its key the sa
   await page.mouse.down(); await page.waitForTimeout(600); await page.mouse.up();
   await expect(tile).toHaveClass(/\bon\b/);
   expect(await page.evaluate(() => (window as any).__luxdmx.show.pages.flatMap((p: any) => p.widgets).find((w: any) => w.label === 'Pedal hit').hold)).toBe(true);
+});
+
+// Programmed to the end, then Live: the list sits on its last cue and GO does nothing there. From the
+// top (on the GO bar) goes to cue 1 with its fade, no Release blackout first
+test('recorded to the end: From the top on the GO bar, no blackout first', async ({ page }) => {
+  await openConnected(page);
+  await patch(page, 'gen-dimmer', 2, 0, 'D');
+  await selectAll(page);
+  await full(page); await record(page);
+  await intensity(page, 0.4); await record(page);
+  await intensity(page, 0.2); await record(page);
+  await page.locator('.top .modes').getByRole('tab', { name: 'Live' }).click();
+  const strip = page.locator('.strip');
+  await expect(strip.locator('.nxt')).toContainText('end of the list');
+  await page.waitForTimeout(400);
+  await page.keyboard.press('Space');
+  await expect(page.locator('.toast')).toContainText('From the top');
+  await strip.getByRole('button', { name: 'From the top' }).click();
+  await expect(strip.locator('.now')).toContainText('1.');
+  await expect.poll(async () => (await channels(0, 2))).toEqual([255, 255]);
+  await expect(strip.getByRole('button', { name: 'From the top' })).toHaveCount(0);
 });

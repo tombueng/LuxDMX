@@ -379,6 +379,8 @@ Three more demos come with their own room on the 3D stage:
   running. Change the cue's wait to make a shot longer or shorter. A look can fire them too (a cue
   action "start Confetti", like the templates' finales). Flames, sparks, CO2 and confetti only
   reach the real machines once they're armed; until then the stage shows them and the wire stays at 0.
+- **From the top**: on a list that stays on its last cue (just recorded to the end, say), GO there
+  does nothing and the GO bar shows *From the top*: cue 1 with its fade, no Release blackout first.
 - **A list's settings** (the cog next to GO): its name; **At the end** (stay on the last cue,
   start over, or fade out); **Priority**: normally the list started last wins where two lists set
   the same light, a list set to *high* wins over newer ones (a house-lights list that mustn't be

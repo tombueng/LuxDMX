@@ -3263,7 +3263,7 @@ class App {
     if (st.releasing && l && l.end !== 'loop' && st.index >= l.cues.length - 1) { this.engine.start(id); return; }
     // (at the end of a list that stops there GO does nothing, on purpose: said, it was silent)
     if (st.running && l && l.end === 'stop' && l.cues.length && st.index >= l.cues.length - 1) {
-      ui.toast(`That was the last cue of ${l.name}. Release lets it go, then GO starts it from the top.`, 4500);
+      ui.toast(`That was the last cue of ${l.name}. From the top (on the GO bar) goes to cue 1 with its fade; Release lets it go.`, 4500);
       return;
     }
     this.engine.go(id);

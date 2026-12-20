@@ -27,6 +27,8 @@
   function relUp() { if (!play) return; if (relTimer && !relDone) { clearTimeout(relTimer); relTimer = undefined; ui.toast('Release: hold it a moment (a play goes dark)', 2500); } }
   const st = $derived(list ? app.status[list.id] : undefined);
   const now = $derived(st?.running ? list?.cues[st.at] : undefined);
+  // (recorded to the end, then Live: GO at the last cue does nothing; back to cue 1 without Release's blackout)
+  const atEnd = $derived(!!list && !!st?.running && list.end === 'stop' && list.cues.length > 1 && st.index >= list.cues.length - 1);
   const next = $derived.by(() => {
     if (!list?.cues.length) return undefined;
     // (Auto GO on: what it plays next, which may be further on)
@@ -62,7 +64,7 @@
       </div>
       <!-- (said when it changes: a GO from the keyboard says which cue is up) -->
       <div class="now" role="status" title={now ? `${cueNumber(list, st!.index)}. ${now.name}` : undefined}><span class="faint">Now</span> <b>{now ? `${cueNumber(list, st!.index)}. ${now.name}` : '(nothing)'}</b></div>
-      {#if stepping}<div class="nxt" title={next ? `${cueNumber(list, list.cues.indexOf(next))}. ${next.name}` : undefined}><span class="faint">Next</span> {next ? `${cueNumber(list, list.cues.indexOf(next))}. ${next.name}` : 'end of the list'}{#if next && now && now.advance.mode !== 'manual'}{' '}<span class="auto-next">goes by itself</span>{/if}</div>{/if}
+      {#if stepping}<div class="nxt" title={next ? `${cueNumber(list, list.cues.indexOf(next))}. ${next.name}` : undefined}><span class="faint">Next</span> {next ? `${cueNumber(list, list.cues.indexOf(next))}. ${next.name}` : 'end of the list'}{#if atEnd}<button class="ghost sm top" onclick={() => { app.jump(list.id, 0); ui.toast(`${list.name} from the top: ${cueNumber(list, 0)}. ${list.cues[0].name}`, 2500); }} title="Programmed to the end? Cue 1 with its fade, no blackout first">From the top</button>{/if}{#if next && now && now.advance.mode !== 'manual'}{' '}<span class="auto-next">goes by itself</span>{/if}</div>{/if}
       <!-- the next cue's note is the standby ("when the lamp goes off"): its own line, readable in a dark booth -->
       {#if next?.note}<div class="standby" title={next.note}>{next.note}</div>{/if}
       {#if st?.running}<div class="bar"><span style="width:{(st.progress ?? 0) * 100}%"></span></div>{/if}
@@ -157,4 +159,5 @@
   /* a staff page of looks: what's on, big, and Blackout taking the room the GO had on a phone */
   .strip.looks .now { font-size: 1.15rem; }
   @media (max-width: 560px) { .strip.looks .bo { flex: 1; } }
+  .top { margin-left: .4rem; padding: 0 .45rem; }
 </style>
