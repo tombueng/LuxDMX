@@ -2,13 +2,12 @@
 // laptop with no graphics driver, a VM) drew it at 1 frame a second, the output went to 1 a second
 // with it and GO took a second. A first show then starts in 2D (the 3D button is right there).
 // `luxdmx.seq.gl` ("fast" / "slow") says it outright: for the tests, and for whoever knows better.
+import { GL_SAID } from '../store/kept';
 let known: boolean | undefined;
 export function draws3dFast(): boolean {
   if (known !== undefined) return known;
-  try {
-    const said = localStorage.getItem('luxdmx.seq.gl');
-    if (said === 'fast' || said === 'slow') return (known = said === 'fast');
-  } catch { /* storage blocked */ }
+  const said = GL_SAID.get();
+  if (said) return (known = said === 'fast');
   try {
     const c = document.createElement('canvas');
     const gl = (c.getContext('webgl2') ?? c.getContext('webgl')) as WebGLRenderingContext | null;

@@ -139,6 +139,7 @@ export const PANEL_SIZES = kept<Record<string, number>>('luxdmx.seq.panels', 1, 
 export const LEFT_IN_LIVE = kept<string[]>('luxdmx.seq.leftinlive', 1, [], {}, (v) => Array.isArray(v) && v.every((x) => typeof x === 'string'));
 export const LIVE_VIEW = kept<{ stage?: boolean; stagePhone?: boolean; tile?: number }>('luxdmx.seq.liveview', 1, {}, {}, isObj);
 // a MIDI controller's pads light up with what's on (off until asked for: it sends notes back)
+export const GL_SAID = kept('luxdmx.seq.gl', 1, '', {}, (v): v is '' | 'fast' | 'slow' => v === '' || v === 'fast' || v === 'slow');   // 3D drawn fast or not, said outright (the tests; whoever knows better); '' looks
 export const MIC_INPUT = kept('luxdmx.seq.micInput', 1, '', {}, (v): v is string => typeof v === 'string');   // the sound input the music is heard from ('' the browser's own)
 export const MIDI_CLOCK = kept('luxdmx.seq.midiClock', 1, false, {}, isBool);   // the tempo follows a MIDI clock (DAW, drum machine)
 export const PAD_LIGHTS = kept('luxdmx.seq.padLights', 1, false, {}, isBool);

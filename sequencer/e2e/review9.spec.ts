@@ -143,7 +143,7 @@ test('the same box at a new address: no red alarm, the old address forgotten in 
 // A laptop drawing 3D in software (1 frame a second, GO a second late): a first show starts in 2D
 test('a computer that draws 3D in software: "These are my lights" starts on 2D, a fast one on 3D', async ({ page }) => {
   test.setTimeout(90_000);
-  await page.addInitScript(() => localStorage.setItem('luxdmx.seq.gl', 'slow'));
+  await page.addInitScript(() => localStorage.setItem('luxdmx.seq.gl', JSON.stringify({ v: 1, data: 'slow' })));
   await openConnected(page);
   await page.locator('.stage-wrap').getByRole('button', { name: 'Tell it what I have' }).click();
   const d = page.getByRole('dialog', { name: 'These are my lights' });
