@@ -21,7 +21,10 @@ export function printedAt(show: Show): string {
 
 export function patchSheetHtml(show: Show): string {
   const types = typeMap(show);
-  const unis = [...new Set(show.fixtures.map((f) => f.universe))].sort((a, b) => a - b);
+  // (not here tonight: left out of the tables, named at the end; the venue in the title)
+  const here = show.fixtures.filter((f) => !f.absent), away = show.fixtures.filter((f) => f.absent);
+  const venue = show.venues?.find((v) => v.id === show.venue)?.name;
+  const unis = [...new Set(here.map((f) => f.universe))].sort((a, b) => a - b);
   // Drawn (an SVG, not CSS backgrounds: browsers leave those out when printing), the way the app
   // shows them: 10 switches, the knob up is ON, numbered underneath; 10 is worth 512 (only address
   // 512 uses it, on many fixtures it's a mode switch otherwise).
@@ -34,7 +37,7 @@ export function patchSheetHtml(show: Show): string {
   };
   const chs = (name: string, n: number) => (/\bch\b|channel/i.test(name) ? '' : ` <span class="c">(${n} ch)</span>`);
   const tables = unis.map((u) => {
-    const fs = show.fixtures.filter((f) => f.universe === u).sort((a, b) => a.address - b.address);
+    const fs = here.filter((f) => f.universe === u).sort((a, b) => a.address - b.address);
     return `<h2>Universe ${u}</h2>
     <table><colgroup><col style="width:5.4rem"><col style="width:26%"><col><col style="width:12%"><col style="width:9rem"></colgroup>
     <thead><tr><th>Address</th><th>Fixture</th><th>Type</th><th>Mode</th><th>DIP switches (knob up = ON)</th></tr></thead><tbody>
@@ -64,7 +67,8 @@ export function patchSheetHtml(show: Show): string {
   @media print { .print { display: none; } body { margin: 0; } }
 </style></head><body>
 <button class="print" onclick="print()">Print</button>
-<h1>${esc(show.meta.name)}</h1><div class="sub">Patch, ${printedAt(show)} · ${show.fixtures.length} fixtures</div>
+<h1>${esc(show.meta.name)}</h1><div class="sub">Patch${venue ? ` at ${esc(venue)}` : ''}, ${printedAt(show)} · ${here.length} fixtures${away.length ? ` (${away.length} not here tonight)` : ''}</div>
 ${tables || '<p>No fixtures yet.</p>'}
+${away.length ? `<h2>Not here tonight</h2><p>${away.map((f) => esc(f.name)).join(', ')}</p>` : ''}
 </body></html>`;
 }

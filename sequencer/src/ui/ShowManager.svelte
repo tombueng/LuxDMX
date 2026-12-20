@@ -33,7 +33,12 @@
   async function load() {
     const f = fileInput.files?.[0];
     fileInput.value = '';
-    if (!f || !await leaveStage()) return;
+    if (!f) return;
+    // (a damaged file is said first, before any question about the stage for a file that won't open)
+    if (/\.json$/i.test(f.name) || f.type === 'application/json') {
+      try { JSON.parse(await f.text()); } catch { err = `"${f.name}" can't be opened: it's damaged or not a show file (it isn't readable JSON). The show on stage is untouched.`; return; }
+    }
+    if (!await leaveStage()) return;
     try {
       const r = await app.importShow(f);
       onclose();

@@ -2,7 +2,7 @@
 // when adding fixtures, effects that suit the selection first, no on-state that hides its own text,
 // a plan that stays whole on a phone.
 import type { Page } from '@playwright/test';
-import { FAKE, fresh, openConnected, patch, resetFake, selectAll, tab, test, expect, startTemplate } from './helpers';
+import { FAKE, fresh, openConnected, patch, resetFake, selectAll, tab, test, expect, startTemplate, allLooksOnPage } from './helpers';
 
 test.beforeEach(async () => { await resetFake(); });
 
@@ -704,6 +704,7 @@ test('what the help says is what happens: Back, moments on Safe, Ctrl+K staff fr
   await page.locator('body').press('Control+k');
   await page.getByRole('dialog', { name: 'Find anything' }).getByRole('combobox').fill('staff');
   await page.getByRole('dialog', { name: 'Find anything' }).getByRole('option', { name: /just the looks/ }).click();
+  await allLooksOnPage(page);
   await expect(page.locator('.top .modes').getByRole('tab', { name: 'Live' })).toHaveAttribute('aria-selected', 'true');
   await expect.poll(() => page.evaluate(() => (window as any).__luxdmx.show.pages.length)).toBeGreaterThan(before);
   // the sheet: both Redo keys together

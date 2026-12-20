@@ -1,5 +1,5 @@
 // Small things that make it nicer: the demo, Highlight, group names on fixture rows.
-import { openConnected, resetFake, patch, channels, selectFixtures, tab, test, expect, full, selectAll, selectNone, go, demo, startTemplate, newBlankShow, swatch, record, cues } from './helpers';
+import { openConnected, resetFake, patch, channels, selectFixtures, tab, test, expect, full, selectAll, selectNone, go, intensity, demo, startTemplate, newBlankShow, swatch, record, cues } from './helpers';
 
 test.beforeEach(async () => { await resetFake(); });
 
@@ -423,4 +423,126 @@ test('replace the 4 selected with another model: addresses worked out, one Undo'
   await dlg.getByRole('button', { name: 'Done' }).click();
   await page.keyboard.press('Control+z');
   await expect.poll(now).toEqual([['P 1', 'gen-rgb', 1], ['P 2', 'gen-rgb', 4], ['P 3', 'gen-rgb', 7], ['P 4', 'gen-rgb', 10]]);
+});
+
+// Not here tonight (the DJ's own PARs at a venue with house PARs on their addresses): kept in
+// every look, nothing goes out to them, their addresses free; Here again brings them back
+test('not here tonight: no clash, nothing sent, kept in the looks; here again', async ({ page }) => {
+  await openConnected(page);
+  await patch(page, 'gen-dimmer', 2, 0, 'House');
+  await patch(page, 'gen-dimmer', 2, 0, 'Own');
+  // the venue's patch: the house PARs on the own PARs' addresses
+  await page.evaluate(() => { const a = (window as any).__luxdmx, fx = a.show.fixtures; fx.find((f: any) => f.name === 'House 1').address = fx.find((f: any) => f.name === 'Own 1').address; fx.find((f: any) => f.name === 'House 2').address = fx.find((f: any) => f.name === 'Own 2').address; a.engine.refresh(); });
+  const at = await page.evaluate(() => (window as any).__luxdmx.show.fixtures.find((f: any) => f.name === 'Own 1').address);
+  await expect.poll(() => page.evaluate(() => (window as any).__luxdmx.clashing().size)).toBe(4);
+  await selectFixtures(page, ['House 1', 'House 2']);
+  await intensity(page, 0.3);
+  await selectFixtures(page, ['Own 1', 'Own 2']);
+  await full(page);
+  await expect.poll(async () => (await channels(0, at + 1)).slice(at - 1)).toEqual([255, 255]);   // the own PARs win the channels
+  await page.locator('.fl li[data-fixture="Own 1"]').click({ button: 'right' });
+  await page.locator('.ctx').getByRole('menuitem', { name: 'The 2 selected: not here tonight' }).click();
+  await expect(page.locator('.toast')).toContainText('not here tonight');
+  await expect(page.locator('.fl li[data-fixture="Own 1"] .chip.away')).toBeVisible();
+  expect(await page.evaluate(() => (window as any).__luxdmx.clashing().size)).toBe(0);
+  await expect.poll(async () => (await channels(0, at + 1)).slice(at - 1)).toEqual([77, 77]);     // the house PARs' 30 %, the own get nothing
+  expect(await page.evaluate(() => (window as any).__luxdmx.show.fixtures.filter((f: any) => f.name.startsWith('Own')).length)).toBe(2);
+  // back
+  await page.locator('.fl li[data-fixture="Own 1"]').click({ button: 'right' });
+  await page.locator('.ctx').getByRole('menuitem', { name: 'The 2 selected are here again' }).click();
+  await expect(page.locator('.fl li[data-fixture="Own 1"] .chip.away')).toHaveCount(0);
+  expect(await page.evaluate(() => (window as any).__luxdmx.clashing().size)).toBe(4);
+  await expect.poll(async () => (await channels(0, at + 1)).slice(at - 1)).toEqual([255, 255]);
+});
+
+// Venues: the same show on another rig, saved from the patch, one pick per night
+test('venues: save Club Rex and the town hall, pick one and the lights go on its addresses', async ({ page }) => {
+  await openConnected(page);
+  await patch(page, 'gen-dimmer', 2, 0, 'Own');
+  const addr = () => page.evaluate(() => (window as any).__luxdmx.show.fixtures.map((f: any) => [f.address, !!f.absent]));
+  const start = await addr();
+  const save = async (name: string, again = false) => {
+    await page.locator('.fl .venue').click();
+    await page.locator('.ctx').getByRole('menuitem', { name: again ? 'Save the patch as another venue…' : 'Save the patch as a venue…' }).click();
+    const d = page.getByRole('dialog', { name: 'Save the patch as a venue' });
+    await d.getByRole('textbox').fill(name);
+    await d.getByRole('button', { name: 'Save the venue' }).click();
+    await expect(page.locator('.fl .venue')).toHaveText(name);
+  };
+  await save('Club Rex');
+  // the town hall: Own 1 on 100, Own 2 stays in the van
+  await page.evaluate(() => { const a = (window as any).__luxdmx; a.show.fixtures[0].address = 100; a.engine.refresh(); });
+  await page.locator('.fl li[data-fixture="Own 2"]').click();
+  await page.locator('.fl li[data-fixture="Own 2"]').click({ button: 'right' });
+  await page.locator('.ctx').getByRole('menuitem', { name: 'Not here tonight', exact: true }).click();
+  await save('Town hall', true);
+  const hall = await addr();
+  expect(hall).toEqual([[100, false], [start[1][0], true]]);
+  await page.locator('.fl .venue').click();
+  await page.locator('.ctx').getByRole('menuitem', { name: 'Club Rex' }).click();
+  await expect(page.locator('.toast')).toContainText('Club Rex: every light on its address there');
+  expect(await addr()).toEqual(start);
+  await expect(page.locator('.fl .venue')).toHaveText('Club Rex');
+  await expect(page.locator('.fl li[data-fixture="Own 2"] .chip.away')).toHaveCount(0);
+  await page.locator('.fl .venue').click();
+  await page.locator('.ctx').getByRole('menuitem', { name: 'Town hall' }).click();
+  expect(await addr()).toEqual(hall);
+  await page.keyboard.press('Control+z');
+  expect(await addr()).toEqual(start);
+  // a name that's taken is said
+  await page.locator('.fl .venue').click();
+  await page.locator('.ctx').getByRole('menuitem', { name: 'Save the patch as another venue…' }).click();
+  const d = page.getByRole('dialog', { name: 'Save the patch as a venue' });
+  await d.getByRole('textbox').fill('club rex');
+  await expect(d).toContainText('There is a venue with that name');
+  await page.keyboard.press('Escape');
+  // changed since saved: the button says so, leaving asks
+  await page.evaluate(() => { const a = (window as any).__luxdmx; a.show.fixtures[0].address = 200; a.engine.refresh(); });
+  await expect(page.locator('.fl .venue')).toHaveText('Club Rex (changed)');
+  await page.locator('.fl .venue').click();
+  await page.locator('.ctx').getByRole('menuitem', { name: 'Town hall' }).click();
+  await page.getByRole('dialog', { name: 'Save the changes to Club Rex first?' }).getByRole('button', { name: 'Save Club Rex' }).click();
+  await expect(page.locator('.fl .venue')).toHaveText('Town hall');
+  await page.locator('.fl .venue').click();
+  await page.locator('.ctx').getByRole('menuitem', { name: 'Club Rex' }).click();
+  expect((await addr())[0]).toEqual([200, false]);
+  // a light added at Club Rex isn't at the town hall, and the Add dialog doesn't count lights not here
+  await patch(page, 'gen-dimmer', 1, 0, 'House');
+  await page.locator('.fl .venue').click();
+  await page.locator('.ctx').getByRole('menuitem', { name: 'Town hall' }).click();
+  await page.getByRole('dialog', { name: /Save the changes to Club Rex/ }).getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.locator('.toast')).toContainText("wasn't there: not here tonight");
+  expect((await addr())[2][1]).toBe(true);
+});
+
+// A file where one light has an address that can't be right (600): the light is kept with its part in
+// every look, not here tonight, and the toast says how to fix it
+test('a file with a bad address: the light is kept, not here tonight, its looks with it', async ({ page }) => {
+  await openConnected(page);
+  await patch(page, 'gen-dimmer', 2, 0, 'P');
+  await selectAll(page);
+  await full(page); await record(page);
+  const text = await page.evaluate(() => { const a = (window as any).__luxdmx, s = JSON.parse(JSON.stringify(a.show)); s.fixtures[1].address = 600; return JSON.stringify(s); });
+  const file = test.info().outputPath('bad-address.json');
+  (await import('node:fs')).writeFileSync(file, text);
+  await page.locator('.top .show').click();
+  await page.getByRole('dialog', { name: 'Shows' }).locator('input[type=file]').setInputFiles(file);
+  await page.getByRole('dialog', { name: 'This show is on stage' }).getByRole('button', { name: /blind/i }).click();   // (the programmer has a look up)
+  await expect(page.locator('.toast')).toContainText("It's kept, not here tonight");
+  const fx = await page.evaluate(() => { const a = (window as any).__luxdmx; return a.show.fixtures.map((f: any) => [f.name, !!f.absent, a.show.cueLists.some((l: any) => l.cues.some((c: any) => c.values[f.id]))]); });
+  expect(fx).toEqual([['P 1', false, true], ['P 2', true, true]]);
+});
+
+// A damaged file is said first, before the question about the stage
+test('a damaged show file: said right away, no question about the stage first', async ({ page }) => {
+  await openConnected(page);
+  await patch(page, 'gen-dimmer', 1, 0, 'P');
+  await selectAll(page); await full(page);
+  const file = test.info().outputPath('damaged.json');
+  (await import('node:fs')).writeFileSync(file, '{"format": "luxdmx-show", "fixtures": [');
+  await page.locator('.top .show').click();
+  const shows = page.getByRole('dialog', { name: 'Shows' });
+  await shows.locator('input[type=file]').setInputFiles(file);
+  await expect(shows).toContainText("damaged or not a show file");
+  await expect(page.getByRole('dialog', { name: 'This show is on stage' })).toHaveCount(0);
 });

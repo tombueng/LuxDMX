@@ -24,6 +24,7 @@ export interface Command {
   time?: number;            // a fade in seconds (cue 5 time 3, record cue 5 time 3)
   delay?: number;           // seconds before the fade starts (cue 5 delay 2, cue 5 time 3 delay 1)
   to?: number;              // copy cue 1 at cue 10, move cue 3 to cue 9: the new number
+  aim?: { pan?: number; tilt?: number };   // degrees from the middle (pan 30, tilt -45), on what was said or the selection
   label?: string;           // a cue's name, in quotes (record cue 5 "Verse", cue 5 "Chorus"), or after "label"
   error?: string;
 }
@@ -37,6 +38,7 @@ const WORDS: Record<string, string> = {
   highlight: 'highlight', hl: 'highlight', list: 'list', l: 'list',
   next: 'next', prev: 'prev', previous: 'prev', last: 'prev',
   goto: 'goto', cue: 'cue', q: 'cue', time: 'time', delay: 'delay', wait: 'delay', delete: 'delete', del: 'delete',
+  pan: 'pan', tilt: 'tilt',
   undo: 'undo', oops: 'undo', redo: 'redo', help: 'help', '?': 'help', copy: 'copy', cp: 'copy', move: 'move', mv: 'move',
   // (desk words from MA and Eos: store is record, fade is time, a fixture or channel number is just
   // the number, "release all" and "off" let go of everything; lowlight as the panel's button)
@@ -50,7 +52,7 @@ function tokens(text: string): string[] {
   // ("go to" is goto as on Eos, "to" read as thru; "release all" one word; desk words that only name
   // what the number is, fixture, chan, dropped)
   return text.toLowerCase().replace(/(\d),(\d)/g, '$1.$2').replace(/\bgo\s+to\b/g, 'goto').replace(/\brel(?:ease)?\s+all\b/g, 'releaseall')
-    .replace(/%/g, ' % ').replace(/([@+\-.>])/g, ' $1 ').split(/\s+/).filter(Boolean).map((t) => WORDS[t] ?? t).filter(Boolean);
+    .replace(/°/g, ' ').replace(/%/g, ' % ').replace(/([@+\-.>])/g, ' $1 ').split(/\s+/).filter(Boolean).map((t) => WORDS[t] ?? t).filter(Boolean);
 }
 // (a number a light, a cell, a group or a cue can have: no bigger than 99999, so a typo of twenty
 // digits is said, not counted to)
@@ -131,7 +133,7 @@ function actionOf(t: string[]): Command {
 export function parseCommand(text: string): Command {
   // a cue's name: in quotes ("Verse", “Chorus”), or the rest after "label" (as on Eos); kept as typed
   let label: string | undefined;
-  const q = /["“”„]([^"“”„]*)["“”]?/.exec(text) ?? /\blabel\s+(.+)$/i.exec(text);
+  const q = /["“”„]([^"“”„]*)["“”]?/.exec(text) ?? /\b(?:label|name)\s+(.+)$/i.exec(text);
   if (q) { label = q[1].trim().slice(0, 60); text = text.slice(0, q.index) + text.slice(q.index + q[0].length); }
   const c = parseWords(text);
   if (label === undefined) return c.error ? { error: c.error } : c;
@@ -155,7 +157,7 @@ function parseWords(text: string): Command {
     const last = steps[steps.length - 1];
     if (last && last.sign === sign) f(last.pick); else { const p = empty(); f(p); steps.push({ sign, pick: p }); }
   };
-  while (i < t.length && t[i] !== '@' && t[i] !== 'full' && t[i] !== 'out') {
+  while (i < t.length && t[i] !== '@' && t[i] !== 'full' && t[i] !== 'out' && t[i] !== 'pan' && t[i] !== 'tilt') {
     const w = t[i];
     if (w === '+' || w === '-') { sign = w; i++; continue; }
     if (w === 'all') { put((p) => (p.all = true)); i++; continue; }
@@ -198,6 +200,19 @@ function parseWords(text: string): Command {
   }
   const cmd: Command = {};
   if (steps.length) { cmd.steps = steps; cmd.base = base; }
+  // pan and tilt in degrees from the middle, before a level ("1 thru 4 pan 30 tilt -45 @ full")
+  while (t[i] === 'pan' || t[i] === 'tilt') {
+    const ax = t[i] as 'pan' | 'tilt';
+    i++;
+    let s = 1;
+    if (t[i] === '-' || t[i] === '+') { if (t[i] === '-') s = -1; i++; }
+    if (!isNum(t[i])) return { error: `${ax} takes degrees from the middle: pan 30, tilt -45` };
+    let v = +t[i]; i++;
+    if (t[i] === '.' && /^\d+$/.test(t[i + 1] ?? '')) { v = +`${v}.${t[i + 1]}`; i += 2; }
+    if (v > 720) return { error: `${ax} ${v}°? At most 720 either way` };
+    (cmd.aim ??= {})[ax] = s * v;
+  }
+  if (i < t.length && t[i] !== '@' && t[i] !== 'full' && t[i] !== 'out') return { error: unknown(t[i]) };
   if (t[i] === 'full' || t[i] === 'out') {
     if (t.length > i + 1) return { error: `nothing goes after "${t[i]}"` };
     cmd.level = { abs: t[i] === 'full' ? 1 : 0 };
@@ -208,6 +223,6 @@ function parseWords(text: string): Command {
     if (typeof l === 'string') return { error: l };
     cmd.level = l;
   }
-  if (!cmd.steps && !cmd.level) return { error: 'say which lights (1 thru 4, group 2, 1.3) or a level (@ 50)' };
+  if (!cmd.steps && !cmd.level && !cmd.aim) return { error: 'say which lights (1 thru 4, group 2, 1.3) or a level (@ 50)' };
   return cmd;
 }

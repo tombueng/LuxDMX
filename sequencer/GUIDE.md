@@ -128,7 +128,7 @@ graphics driver, a VM: it drew one frame a second and GO came late); the 3D butt
    read back from the DMX the way a visualizer reads it; its × lets go of it again. With
    nothing selected it offers your groups (one click selects one) and shows what's playing, each
    with a way to stop it.
-4. **Record** a cue. It's named after what's in it; **Name it** in the message (or F2) gives it one
+4. **Record** a cue. It's named after what's in it (all dark is *Off*, whatever position is still set); **Name it** in the message (or F2) gives it one
    of your own, with Intro, Verse, Chorus and the like to pick from. Set the next look, Record again. **GO** (or Space) steps through them with
    a fade. Or let it start you off: an empty cue list offers **starter looks for my rig** (warm
    and cool washes, sunset and ocean gradients across the stage, two-colour splits, a party look
@@ -165,7 +165,7 @@ graphics driver, a VM: it drew one frame a second and GO came late); the 3D butt
 Press `?` for every keyboard shortcut and `Ctrl+K` to find anything. No lights connected yet?
 With **the last show** chosen, the app opens with a **welcome** in front of everything (the plan
 and the 3D stage alike) while the show has nothing in it. It's two rows of tiles, each saying what it is and what's in it (how
-many lights and cues):
+many lights and cues). The first time the demos come first; once a show of yours has lights, **Start a show** does:
 - **Demo shows**: the festival, a small band, a DJ in a club, a house party and a test truss, finished shows on
   the 3D stage. Each tile has its music (its own song, or any song from the list, or the demo beat)
   and **Play the show**. **Hide the demos** folds the big tiles away for good in this browser
@@ -379,6 +379,8 @@ Three more demos come with their own room on the 3D stage:
   running. Change the cue's wait to make a shot longer or shorter. A look can fire them too (a cue
   action "start Confetti", like the templates' finales). Flames, sparks, CO2 and confetti only
   reach the real machines once they're armed; until then the stage shows them and the wire stays at 0.
+- **From the top**: on a list that stays on its last cue (just recorded to the end, say), GO there
+  does nothing and the GO bar shows *From the top*: cue 1 with its fade, no Release blackout first.
 - **A list's settings** (the cog next to GO): its name; **At the end** (stay on the last cue,
   start over, or fade out); **Priority**: normally the list started last wins where two lists set
   the same light, a list set to *high* wins over newer ones (a house-lights list that mustn't be
@@ -457,6 +459,11 @@ Three more demos come with their own room on the 3D stage:
   phones are on. Holding the padlock asks for the PIN (a wrong one asks again). Forgot it? Open the app's address with
   `#unlock` on the end and confirm: the show unlocks and the PIN is gone. A locked show sent to
   another device opens unlocked there.
+  With more than four looks it asks which go on it (the church's own three, not the starters and
+  Party): tick them, and the keys 1, 2, 3… go on those; the others stay in the show. In a play it's
+  *Just GO for the play*: a page named after the play with its GO and its list. A laptop keyboard
+  in reach of kids: the padlock's *Locked, keys do nothing (touch only)* makes the button keys do nothing
+  while locked, only taps play (Space is still GO, Blackout still wants holding).
 - **When the lights stop getting anything** (the box's Wi-Fi drops, someone closes the box's little
   window, or it stops answering) a red bar says so at the top, with Reconnect when a tap can fix it.
   The same box added again at a new address (another venue's router gave it another one) is no
@@ -518,6 +525,18 @@ Three more demos come with their own room on the 3D stage:
   four of a real one): select them, right-click, *Replace the 4 selected with…* One pick for all; each
   keeps its address where the new one fits, or put them in a row from one address. A table shows now and
   new before anything changes, names, places and looks stay, one Undo.
+- **Not here tonight** (the own PARs stay in the van, the venue has house PARs on their addresses):
+  right-click the lights, *Not here tonight*. They stay in every look and effect, nothing goes out to
+  them, their addresses are free (no clash with the house PARs), and they show dark and faded on the
+  plan with a *not here* tag. *Here again* brings them back, one Undo either way.
+- **Venues** (three gigs a weekend, one show): the **Venue** button above the light list. *Save the
+  patch as a venue…* keeps every light's universe and address and which ones aren't there. Change the
+  patch for the next place, save that too. Before the gig, pick the venue there and the lights go on its
+  addresses (one Undo). The button shows the one picked last, with *(changed)* when the patch moved on
+  since it was saved; going to another venue then asks whether to save it first. A light added after a
+  venue was saved wasn't there, so at that venue it's not here tonight (the toast says how many):
+  *Here again* and *Save the patch as … again* take it in. The printed patch and Check the patch leave
+  out the lights that aren't here; the plan tags them *not here*.
 - **Edit off stage** (Program, next to Update, or right-click a cue): change a look while another one
   plays. Program shows the look you're changing, the lights go on with what's on stage, also when you
   go to Live and press GO. *Save it* stores it (the look on stage itself changes then, at once),
@@ -593,8 +612,9 @@ Three more demos come with their own room on the 3D stage:
   | `+ 7`, `@ +10` | add to what's selected; up 10 from where each light is |
   | `group 2 @ full`, `all @ out` | a group by its number (shown in the Groups list; it keeps it when you drag the groups into another order), every light |
   | `1.3 thru 1.16 @ full` | cells 3 to 16 of light 1 (a desk's sub-fixtures) |
+  | `5 thru 8 pan 90 tilt -45`, `pan 30` | heads aimed in degrees from the middle, each by its own range (its setup's, its type's, or 540° / 270°); before a level: `5 pan 90 @ full` |
   | `record`, `record cue 5 time 3`, `record cue 5 "Verse"` | a new cue in the list Live plays; cue 5 where it belongs, its fade 3 s; named Verse |
-  | `cue 5 "Chorus"`, `cue 5 label Chorus` | cue 5's name |
+  | `cue 5 "Chorus"`, `cue 5 label Chorus`, `cue 5 name Chorus` | cue 5's name |
   | `update`, `update cue 5` | the cue on stage; cue 5 |
   | `goto cue 5`, `cue 5 time 3`, `delete cue 5` | by the cue's number, in the list Live plays or in `list 2` |
   | `cue 5 delay 2`, `cue 5 time 3 delay 0.5` | seconds the cue waits before its fade starts (`wait` works too); `delay 0` starts it at once again |

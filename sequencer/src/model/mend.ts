@@ -57,6 +57,15 @@ export function mendShow(s: any, notes: string[], d: Show): Show {
   s.effects = withIds(s.effects, 'Effects', note).filter((e) => mendEffect(e, note));
   s.pages = withIds(s.pages, 'Live pages', note);
   for (const pg of s.pages) mendPage(pg, note);
+  // the venues: each light's universe and address there (a broken entry is left out, said)
+  if (s.venues !== undefined) {
+    const ok = (p: unknown): boolean => !!p && typeof p === 'object' && Number.isInteger((p as Obj).u) && (p as Obj).u >= 0 && (p as Obj).u <= 32767 && Number.isInteger((p as Obj).a) && (p as Obj).a >= 1 && (p as Obj).a <= 512;
+    const vs = Array.isArray(s.venues) ? s.venues.filter((v: Obj) => v && typeof v.id === 'string' && typeof v.name === 'string' && v.patch && typeof v.patch === 'object') : [];
+    if (vs.length !== (Array.isArray(s.venues) ? s.venues.length : 1)) note('A venue that couldn\'t be read was left out');
+    for (const v of vs) for (const [k, p] of Object.entries(v.patch as Obj)) { if (!ok(p)) { delete v.patch[k]; note(`Venue "${v.name}": a light's place there couldn't be read, left out`); } else if ((p as Obj).absent !== undefined && (p as Obj).absent !== true) delete (p as Obj).absent; }
+    if (vs.length) s.venues = vs; else delete s.venues;
+  }
+  if (s.venue !== undefined && !s.venues?.some((v: Obj) => v.id === s.venue)) delete s.venue;
   return s as Show;
 }
 
@@ -148,6 +157,7 @@ function mendSettings(st: Obj, note: Note) {
   // the band's name: words, at most 60 characters, or none (their picture)
   if (st.bandName !== undefined) { if (typeof st.bandName === 'string' && st.bandName.trim()) st.bandName = st.bandName.trim().slice(0, 60); else delete st.bandName; }
   for (const k of ['lockPin', 'lockPage']) if (st[k] !== undefined && typeof st[k] !== 'string') delete st[k];
+  if (st.lockTouch !== undefined && st.lockTouch !== true) delete st.lockTouch;
   // the PIN kept as its hash (model/pin.ts): a show from before that kept the digits gets it now
   if (typeof st.lockPin === 'string') { if (!st.lockPin.trim()) delete st.lockPin; else if (!isPinHash(st.lockPin)) st.lockPin = pinHash(st.lockPin); }
   // a timetable written by hand: the entries that can run (one bad line mustn't stop the clock)
@@ -305,9 +315,11 @@ function mendFixture(f: Obj, note: Note): boolean {
   const where = `Fixture "${f.name}"`;
   if (typeof f.typeId !== 'string') { note(`${where}: no fixture type, left out`); return false; }
   if (f.universe === undefined) { f.universe = 0; note(`${where}: no universe, now 0`); }
+  if (f.absent !== undefined && f.absent !== true) delete f.absent;      // (only true means not here tonight)
   for (const [k, lo, hi] of [['universe', 0, 32767], ['address', 1, 512]] as const) {
     const v = f[k], n = Math.round(numIn(v, -Infinity, Infinity));
-    if (!(n >= lo && n <= hi)) { note(`${where}: ${k} ${shown(v)} can't be right, the fixture is left out`); return false; }
+    // (kept, with its part in every look: on the nearest address it could have, not here tonight until it gets a real one)
+    if (!(n >= lo && n <= hi)) { f[k] = Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : lo; f.absent = true; note(`${where}: ${k} ${shown(v)} can't be right. It's kept, not here tonight: give it its address (Name, address, mode) and right-click, Here again`); continue; }
     if (n !== v) { f[k] = n; note(`${where}: ${k} ${shown(v)} is now ${n}`); }
   }
   if (typeof f.mode !== 'string') f.mode = 'default';

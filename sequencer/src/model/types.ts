@@ -143,6 +143,10 @@ export type Resolved = { [K in NumAttr]?: number } & { color?: Color; raw?: Reco
 
 // ---------------------------------------------------------------- patch
 
+// Where each light is at one venue: its universe and address, or not there (the same show, another rig).
+// A light that came after the venue was saved isn't in it and stays as it is.
+export interface Venue { id: string; name: string; patch: Record<string, { u: number; a: number; absent?: true }> }
+
 export interface Fixture {
   id: string;
   name: string;
@@ -198,6 +202,7 @@ export interface Fixture {
   // how its LEDs really light, set by hand (model/ledCurve.ts: gamma, brightness 0..255, power cap
   // and current model); unset: what the box's pixel port says, or a port as it comes
   led?: { gamma?: number; bright?: number; maxMa?: number; maPerCh?: number; idleMa?: number };
+  absent?: true;                    // not here tonight (another venue's rig): kept in every look, sent nothing, its address free for others
 }
 
 export interface Hung { p: { x: number; y: number; z: number }; rot: { yaw: number; pitch: number; roll: number } }
@@ -335,6 +340,8 @@ export interface Show {
   cueLists: CueList[];
   effects: Effect[];
   pages: Page[];
+  venues?: Venue[];                 // the rig per venue (Club Rex, the town hall): one pick per night
+  venue?: string;                   // the venue picked last
   outputs: { devices: Device[] };
   // stage.image: a data: URL drawn under the stage; schedule: the timetable (model/schedule.ts)
   // lockPin: the PIN that unlocks a show locked for the service, as its hash (model/pin.ts;
@@ -349,7 +356,7 @@ export interface Show {
   // (engine/stageMoves.ts); unset: by the motors, a percentage of each head's own range
   // marks: tape on the real stage, where they are (metres, the 3D stage's frame): heads are steered
   // onto them to work out where they really hang (model/calibrate.ts), and to point at
-  settings: { bpm: number; marks?: StageMark[]; stageMoves?: boolean; stage?: { image?: string; opacity?: number }; stage3d?: { model?: VenueModel; hideVenue?: boolean; room?: 'hall' | 'pub' | 'club' | 'party' | 'truss' | 'custom' | 'cinema' | 'bar' | 'theatre' | 'church' | 'ballroom'; size?: { w: number; d: number; riser?: boolean; trussY?: number; trusses?: number }; act?: 'band' | 'none'; views?: CamView[] }; bandName?: string; schedule?: ScheduleEntry[]; scheduleOff?: boolean; schedulePause?: number; place?: Place; lockPin?: string; lockPage?: string; consoleMidi?: ConsoleMidi[]; recordChanges?: boolean; strobeMax?: number };   // strobeMax: the fastest strobe any light may do (0..1 of its range), for a photosensitive audience
+  settings: { bpm: number; marks?: StageMark[]; stageMoves?: boolean; stage?: { image?: string; opacity?: number }; stage3d?: { model?: VenueModel; hideVenue?: boolean; room?: 'hall' | 'pub' | 'club' | 'party' | 'truss' | 'custom' | 'cinema' | 'bar' | 'theatre' | 'church' | 'ballroom'; size?: { w: number; d: number; riser?: boolean; trussY?: number; trusses?: number }; act?: 'band' | 'none'; views?: CamView[] }; bandName?: string; schedule?: ScheduleEntry[]; scheduleOff?: boolean; schedulePause?: number; place?: Place; lockPin?: string; lockPage?: string; lockTouch?: true; consoleMidi?: ConsoleMidi[]; recordChanges?: boolean; strobeMax?: number };   // strobeMax: the fastest strobe any light may do (0..1 of its range), for a photosensitive audience
   timeline?: Timeline;              // a song with cues, effects and moments on it (model/timeline.ts): the one that's up
   setlist?: SetList;                // the other songs of the set, before and after it, in order (model/timeline.ts)
   extensions: Record<string, unknown>;

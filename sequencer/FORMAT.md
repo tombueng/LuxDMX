@@ -49,7 +49,8 @@ allows unknown fields everywhere, like readers must).
   3600 s, effect `speed` 0.05 to 3600, `blocks` 1 to 512, a fog button's `max` 1 to 60 s, 10 s
   when it has none, a timeline's `duration` at most a day); something that isn't a number where one goes (or is endless, like `1e999`) is
   left out, so its default plays. A fixture whose `universe` or `address` can't be read, or is
-  out of range, is left out (it would light something else).
+  out of range, is kept with `absent: true` on the nearest address it could have (sending it would
+  light something else), with its part in every look, and said so.
 
 ## Conventions
 
@@ -74,6 +75,7 @@ allows unknown fields everywhere, like readers must).
 | `cueLists` | CueList[] | everything that plays |
 | `effects` | Effect[] | chases, rainbows, moves: see Effects |
 | `pages` | Page[] | live control pages: see Pages |
+| `venues`, `venue` | Venue[], string | the rig per venue and the one picked last: see Fixtures, Venues |
 | `outputs` | object | `devices`: `[{ "host": "192.168.1.50" }]`, the LuxDMX boxes to send to |
 | `settings` | object | `bpm`: tempo for beat-based cues and effects; `stage`: `{ image, opacity }`, a picture (data: URL) drawn under the stage; `marks`: the stage's marks, below; a widget's `hold: true`: it fires only when held 400 ms; `stage3d.views`: camera views saved with the show, `{ name, p, t }` with where the camera stands and what it looks at in metres; `strobeMax`: the fastest strobe any light may do, 0 to 1 of its range (not set: no limit) |
 | `timeline`, `setlist` | object | the song that's up, and the other songs of the set: see The timeline, The set list |
@@ -190,6 +192,9 @@ the deck, by its kind, under its 2D place):
 - `p3`: `{ "x", "y", "z" }` in metres, y up; the deck's top is at y 1.2, its middle at x 0, z 0;
   the audience is at +z. `x`, `y` (2D) follow it.
 - `rot`: `{ "yaw", "pitch", "roll" }` in degrees, applied yaw (about up), then pitch, then roll.
+- `absent`: `true` when the light isn't here tonight (another venue's rig). It stays in every look and
+  effect, nothing goes out to it, and its address is free for another light (no clash). Left out otherwise.
+
   Its own up is where a standing moving head's base faces (and a fixed light's beam); front is +z.
   Hanging is `roll: 180`.
 - `panOffset`, `tiltOffset`: degrees, where DMX 50 % really points (calibration). The pan and
@@ -242,6 +247,15 @@ the deck, by its kind, under its 2D place):
 - `layout`: a ring or a matrix wired or hung differently from its type, the same shape as a mode's
   `layout` (below the channel list above). It counts only when it has as many pixels as the type's
   layout; one that doesn't is ignored and the type's is used. Optional, set by the light's LEDs tab.
+
+### Venues
+
+The same show on another rig (Club Rex, the town hall). `venues` is optional:
+`[{ "id", "name", "patch": { "<fixture id>": { "u": 0, "a": 17, "absent": true } } }]`, where `u` and
+`a` are the light's universe and address there and `absent` that it isn't there. Picking a venue writes
+those onto the fixtures (`universe`, `address`, `absent`); a fixture not in the venue's `patch` (added
+later) wasn't there and gets `absent`, an id in it that no fixture has is ignored. `venue` is the id of the venue
+picked last (left out when it names none). A broken entry is left out when the show is read.
 
 ## Groups
 
@@ -570,7 +584,8 @@ PIN, `"h1:"` and 14 hex digits (src/model/pin.ts: cyrb53 of `"luxdmx-pin:"` and 
 file doesn't say the PIN in plain text. Staff-proofing, not security: three to eight digits are
 found by trying them all. A file with the digits themselves (as before) still unlocks with them and
 gets the hash when it's opened. `settings.lockPage`: the live page it was locked
-on, the only one shown while locked. A page's `locked` is the lock itself; a reader that imports a
+on, the only one shown while locked. `settings.lockTouch` (optional, `true`): while locked the
+keyboard's button keys do nothing, only taps (Space for GO and a held Blackout still work). A page's `locked` is the lock itself; a reader that imports a
 file should open it unlocked. A page with `"go": false` (a staff page of looks) shows no GO or Back:
 its looks are tapped, not stepped through.
 

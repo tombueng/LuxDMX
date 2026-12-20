@@ -80,6 +80,29 @@
     anchor = id;
   }
   const { copy, cut, paste, duplicate: dup, remove: del, group } = fixtureActions;
+  // ---- venues: the same show on tonight's rig (one pick), saved from the patch as it is now
+  const curVenue = $derived(app.show.venues?.find((v) => v.id === app.show.venue));
+  const changedV = $derived(!!curVenue && app.venueChanged());
+  const nameTaken = (v: string) => (app.show.venues ?? []).some((x) => x.name.trim().toLowerCase() === v.trim().toLowerCase()) ? 'There is a venue with that name: pick it in the menu and save it again, or use another name' : '';
+  async function venueMenu(e: MouseEvent) {
+    const vs = app.show.venues ?? [];
+    ui.openMenu(e, [
+      ...vs.map((v) => ({ label: `${v.name}${v.id === app.show.venue ? ' (tonight)' : ''}`, icon: v.id === app.show.venue ? 'check' : 'folder', run: async () => {
+        // (patch changes since the venue was saved aren't thrown away without asking)
+        if (curVenue && curVenue.id !== v.id && changedV && await ui.confirm(`Save the changes to ${curVenue.name} first?`, `The patch was changed since ${curVenue.name} was saved. Save it, then go to ${v.name}? (Cancel goes without saving; Undo brings the changes back.)`, `Save ${curVenue.name}`, false)) app.saveVenue(curVenue.name, curVenue.id);
+        const n = app.useVenue(v.id);
+        ui.toast(`${v.name}: every light on its address there${n ? `. ${n} added since ${n > 1 ? 'weren\'t' : 'wasn\'t'} there: not here tonight (right-click, Here again, and save ${v.name} again to take ${n > 1 ? 'them' : 'it'} in)` : ''}`, 7000);
+      } })),
+      ...(curVenue ? [{ label: `Save the patch as ${curVenue.name} again`, icon: 'save', run: () => { app.saveVenue(curVenue!.name, curVenue!.id); ui.toast(`${curVenue!.name} saved: every light's address and who's not there`); } }] : []),
+      { label: vs.length ? 'Save the patch as another venue…' : 'Save the patch as a venue…', icon: 'plus', run: async () => {
+        const name = (await ui.ask('Save the patch as a venue', '', { body: 'Every light\'s universe and address, and which ones aren\'t there (right-click a light: Not here tonight). Pick the venue here before the gig and the lights go on their addresses.', ok: 'Save the venue', check: nameTaken }))?.trim();
+        if (!name) return;
+        app.saveVenue(name);
+        ui.toast(`${name} saved. Change the patch for the next venue, save that too; then one pick per night.`, 6000);
+      } },
+      ...(curVenue ? [{ label: `Forget ${curVenue.name}`, icon: 'trash', run: async () => { if (await ui.confirm(`Forget ${curVenue!.name}?`, 'The lights stay where they are now; only the saved venue goes.')) app.forgetVenue(curVenue!.id); } }] : []),
+    ]);
+  }
   function menu(e: MouseEvent, id: string) {
     const t = app.types.get(app.show.fixtures.find((x) => x.id === id)!.typeId);
     const items = fixtureMenu(id, [
@@ -139,6 +162,7 @@
       <p><b>Fixtures</b> are your lights. Add them from the generic types (most cheap PARs fit one), the library of 2400+ fixtures, a GDTF / QLC+ file, or make your own type, even by trying the channels on the real fixture.</p>
       <p>Click to select, Shift for a range, Ctrl for single ones. Drag to reorder: the order is the order effects run in. Right-click for more.</p>
     </Help>
+    {#if app.show.fixtures.length}<button class="ghost venue" onclick={venueMenu} title="The rig per venue: where each light is at Club Rex, at the town hall, which aren't there. One pick per night." aria-haspopup="menu">{curVenue ? `${curVenue.name}${changedV ? ' (changed)' : ''}` : 'Venue'}</button>{/if}
     <button class="primary" onclick={addLights}><Icon name="plus" />Add</button>
   </div>
   {#if app.show.fixtures.length && !short}<Hint>Your lights: select them here or on the stage, then set them in the programmer.</Hint>{/if}
@@ -177,7 +201,7 @@
         {@const t = app.types.get(f.typeId)}
         {@const risk = riskOf(app.modeOf(f.id)?.channels.map((c) => c.attr) ?? [])}
         <!-- svelte-ignore a11y_click_events_have_key_events (the listbox handles the keys) -->
-        <li class="oitem" class:sel={app.selected.includes(f.id)} class:clash={clash.has(f.id)} role="option" aria-selected={app.selected.includes(f.id)} data-id={f.id}
+        <li class="oitem" class:sel={app.selected.includes(f.id)} class:clash={clash.has(f.id)} class:absent={!!f.absent} role="option" aria-selected={app.selected.includes(f.id)} data-id={f.id}
             class:drop-before={dropAt?.index === i && !dropAt.after} class:drop-after={dropAt?.index === i && dropAt.after}
             draggable="true" ondragstart={(e) => dragStart(e, f.id)} ondragover={(e) => dragOver(e, i)} ondrop={drop}
             ondragend={() => { drag = null; dropAt = null; }}
@@ -200,6 +224,7 @@
           <!-- (short on the row, so the light's name keeps its room; the whole of it in the title) -->
           <!-- (armed: striped, safe: plain; the top bar says it in words) -->
           {#if risk !== 'light'}<span class="chip risk {risk}" class:armed={app.sfxArmed && (risk === 'once' || risk === 'hazard')} aria-label="{RISK_LABEL[risk]}{(risk === 'once' || risk === 'hazard') ? (app.sfxArmed ? ', armed' : ', safe') : ''}" title="{RISK_LABEL[risk]}: {RISK_HINT[risk]}{(risk === 'once' || risk === 'hazard') ? (app.sfxArmed ? ' Armed right now.' : ' Safe right now (not armed).') : ''}">{RISK_SHORT[risk]}</span>{/if}
+          {#if f.absent}<span class="chip away" title="Not here tonight: kept in every look, nothing goes out to it (right-click: Here again)">not here</span>{/if}
           <span class="chip addr" class:nobox={unreached.has(f.universe)} title={clash.has(f.id) ? 'Overlaps another fixture!' : unreached.has(f.universe) ? `No connected box sends universe ${f.universe}: this light stays dark` : `Universe ${f.universe}, DMX ${f.address} to ${f.address + width(f.id) - 1}`}>{#if clash.has(f.id)}<span aria-hidden="true">⚠ </span>{/if}{oneUni ? f.address : `U${f.universe} · ${f.address}`}</span>
           <span class="lvl" title="Intensity right now"><span style="height:{Math.round(levelOf(l) * 100)}%"></span></span>
         </li>
@@ -244,6 +269,7 @@
   .txt .faint { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .addr { font-variant-numeric: tabular-nums; }
   .clash .addr { color: var(--pink); border-color: var(--pink); }
+  .absent { opacity: .55; } .chip.away { border-style: dashed; }
   .clashnote { color: var(--pink); font-weight: 650; }
   .lvl { width: 5px; height: 26px; background: var(--line); border-radius: 3px; display: flex; align-items: flex-end; overflow: hidden; flex: none; }
   .lvl span { width: 100%; background: var(--orange); }

@@ -131,3 +131,16 @@ describe('a cue\'s delay from the command line', () => {
     expect(parseCommand('record cue 5 delay 2').error).toContain('after it is recorded');
   });
 });
+
+describe('pan and tilt in degrees, name as label (review 10)', () => {
+  it('reads pan and tilt from the middle, with a selection and a level', () => {
+    expect(parseCommand('1 thru 4 pan 30 tilt -45 @ full')).toMatchObject({ aim: { pan: 30, tilt: -45 }, level: { abs: 1 } });
+    expect(parseCommand('pan -12.5')).toEqual({ aim: { pan: -12.5 } });
+    expect(parseCommand('tilt 30°')).toEqual({ aim: { tilt: 30 } });
+    expect(parseCommand('pan').error).toMatch(/degrees/);
+    expect(parseCommand('pan 900').error).toMatch(/720/);
+  });
+  it('name is another word for label', () => {
+    expect(parseCommand('cue 5 name Chorus')).toMatchObject({ action: 'label', cue: 5, label: 'Chorus' });
+  });
+});

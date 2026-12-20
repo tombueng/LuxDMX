@@ -124,10 +124,24 @@ export function buskingPage(show: Show, go = '') {
 
 // A page for staff: the looks of the main list and nothing else (no masters, no flashes, no fog, no
 // Release all). Blackout and GO stay in the strip above it; locking it is one tap more.
+// The staff page with only the looks ticked (the church's three, not the ten starters and Party):
+// the number keys again from 1 on what's left, a list's heading only while it has a look under it.
+export function keepLooks(p: Page, keep: ReadonlySet<string>): Page {
+  const out: Widget[] = [];
+  let k = 0, head: Widget | null = null;
+  for (const w of p.widgets) {
+    if (w.type === 'label') { head = w; continue; }
+    if (w.type === 'cue' && !keep.has(w.cue)) continue;
+    if (head) { out.push(head); head = null; }
+    if (w.type === 'cue') { const { key: _k, ...rest } = w; out.push(k < NUM.length ? { ...rest, key: NUM[k] } : rest); k++; }
+    else out.push(w);
+  }
+  return { ...p, widgets: out };
+}
 export function looksPage(show: Show, id: string): Page {
   const w: Widget[] = [];
   const main = show.cueLists.find((l) => !isFogTimer(l) && !isMachineList(l));
-  if (main && isPlay(main)) return { id, name: 'Looks', widgets: [{ id: `${id}-cues`, type: 'cuelist', list: main.id }] };
+  if (main && isPlay(main)) return { id, name: main.name, widgets: [{ id: `${id}-cues`, type: 'cuelist', list: main.id }] };
   // every list of looks (the church's and the hall's), each under its name when there are several;
   // not the fog timers or the machines' shots, not a list over the others (house lights) or a play
   const lists = show.cueLists.filter((l) => !isFogTimer(l) && !fogOnly(l) && !isMachineList(l) && isLooks(l) && (l.priority ?? 'normal') !== 'high' && l.cues.length);

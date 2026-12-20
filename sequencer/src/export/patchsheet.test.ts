@@ -22,4 +22,17 @@ describe('patch sheet', () => {
     expect(html).toMatch(/–6<\/span>.*<span class="c sw">3<\/span>/s);   // address 4 = switch 3 alone (kept on one line)
     expect(html).toContain('aria-label="DIP switches for 4"');
   });
+  it('at a venue: the lights not here left out of the tables, named at the end, the venue in the title', () => {
+    const s = emptyShow('Gig');
+    s.fixtures = [
+      { id: 'a', name: 'Own PAR', typeId: 'gen-dimmer', mode: '', universe: 0, address: 1, x: 0, y: 0, absent: true } as Fixture,
+      { id: 'b', name: 'House PAR', typeId: 'gen-dimmer', mode: '', universe: 0, address: 1, x: 0, y: 0 } as Fixture,
+    ];
+    s.venues = [{ id: 'v', name: 'Club Rex', patch: {} }]; s.venue = 'v';
+    const html = patchSheetHtml(s);
+    expect(html).toContain('Patch at Club Rex');
+    expect(html).toContain('1 fixtures (1 not here tonight)');
+    expect(html.split('<h2>Not here tonight</h2>')[0]).not.toContain('Own PAR');
+    expect(html.split('<h2>Not here tonight</h2>')[1]).toContain('Own PAR');
+  });
 });

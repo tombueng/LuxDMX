@@ -1,7 +1,7 @@
 // A bar's tablet (the bar persona): a lock staff can't get out of without the PIN, Blackout that
 // takes holding, the lights-not-connected bar, and a fresh start that doesn't black out the room.
 import type { Page } from '@playwright/test';
-import { openConnected, resetFake, frames, channels, showBoxes, test, expect, startTemplate } from './helpers';
+import { openConnected, resetFake, frames, channels, showBoxes, test, expect, startTemplate, allLooksOnPage, lockPage } from './helpers';
 
 test.beforeEach(async () => { await resetFake(); });
 
@@ -102,6 +102,7 @@ test('a page with just the looks for staff, in one go: the looks with their keys
   const looks = await page.evaluate(() => (window as any).__luxdmx.show.cueLists[0].cues.length);
   await page.locator('.live').getByRole('button', { name: 'New page' }).click({ button: 'right' });
   await page.getByRole('menuitem', { name: 'Just the looks (for staff)' }).click();
+  await allLooksOnPage(page);
   await expect(page.locator('.toast')).toContainText('just the looks');
   const w = await page.evaluate(() => { const a = (window as any).__luxdmx; return a.show.pages.find((p: any) => p.id === a.page).widgets.map((x: any) => x.type); });
   expect(w).toEqual(Array(looks).fill('cue'));
@@ -129,4 +130,57 @@ test('a second tab doesn\'t start a second copy of the show; with the first one 
   await c.goto('/');
   await expect.poll(() => running(c), { timeout: 5000 }).toBe(true);  // switched on again: what was playing is back
   await expect(c.locator('.toast')).toContainText('Back on as it was');
+});
+
+// The church volunteer's own three, not the ten starters and Party: ticked when the page is made
+test('just the looks: tick which go on the staff page, keys 1, 2, 3 on those', async ({ page }) => {
+  await bar(page);
+  const names = await page.evaluate(() => (window as any).__luxdmx.show.cueLists[0].cues.map((c: any) => c.name));
+  expect(names.length).toBeGreaterThan(4);
+  await page.locator('.live').getByRole('button', { name: 'New page' }).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Just the looks (for staff)' }).click();
+  const d = page.getByRole('dialog', { name: 'Which looks go on the page' });
+  await d.getByRole('button', { name: 'None', exact: true }).click();
+  await expect(d.getByRole('button', { name: /^Make the page with/ })).toBeDisabled();
+  await d.getByLabel(names[2]).check();
+  await d.getByLabel(names[4]).check();
+  await d.getByRole('button', { name: 'Make the page with 2' }).click();
+  const w = await page.evaluate(() => { const a = (window as any).__luxdmx, l = a.show.cueLists[0]; return a.show.pages.find((p: any) => p.id === a.page).widgets.map((x: any) => [l.cues.find((c: any) => c.id === x.cue)?.name, x.key]); });
+  expect(w).toEqual([[names[2], '1'], [names[4], '2']]);
+  expect(await page.evaluate(() => (window as any).__luxdmx.show.cueLists[0].cues.length)).toBe(names.length);   // the others stay in the show
+});
+
+// A laptop keyboard in reach of the kids (or a cleaning cloth): locked "touch only", 1, 2 do nothing,
+// a tap still plays, Space is still GO
+test('locked touch only: the button keys do nothing, a tap still plays', async ({ page }) => {
+  await bar(page);
+  await page.locator('.live').getByRole('button', { name: 'New page' }).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Just the looks (for staff)' }).click();
+  await allLooksOnPage(page);
+  const idx = () => page.evaluate(() => { const a = (window as any).__luxdmx; return a.engine.status(a.show.cueLists[0].id).index; });
+  await page.locator('.live').getByRole('button', { name: 'Lock page' }).click();
+  await page.getByRole('menuitem', { name: /^Locked, keys do nothing/ }).click();
+  expect(await page.evaluate(() => (window as any).__luxdmx.show.settings.lockTouch)).toBe(true);
+  await lockPage(page);
+  const before = await idx();
+  await page.keyboard.press('2');
+  await expect(page.locator('.toast')).toContainText('touch only');
+  expect(await idx()).toBe(before);
+  await page.locator('.live .tile').nth(1).click();
+  await expect.poll(idx).toBe(1);
+});
+
+// A play's staff page is its GO and its list, not looks: named for the play, the menu says so
+test('the staff page for a play: "Just GO for the play", named after the play', async ({ page }) => {
+  await openConnected(page);
+  await page.locator('.top .show').click();
+  await startTemplate(page, 'Theatre');
+  await page.locator('.top .modes').getByRole('tab', { name: 'Live' }).click();
+  await page.locator('.live').getByRole('button', { name: 'New page' }).click({ button: 'right' });
+  await expect(page.getByRole('menuitem', { name: 'Just the looks (for staff)' })).toHaveCount(0);
+  await page.getByRole('menuitem', { name: 'Just GO for the play (for staff)' }).click();
+  await expect(page.locator('.toast')).toContainText('just GO for');
+  const pg = await page.evaluate(() => { const a = (window as any).__luxdmx, p = a.show.pages.find((x: any) => x.id === a.page); return [p.name, p.widgets.map((w: any) => w.type), a.show.cueLists.find((l: any) => l.play)?.name]; });
+  expect(pg[1]).toEqual(['cuelist']);
+  expect(pg[0]).toBe(pg[2]);
 });

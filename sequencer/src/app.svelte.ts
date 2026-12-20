@@ -13,7 +13,8 @@ import { emptyShow, mendPastedCue, parseShow, serializeShow, FormatError, FORMAT
 import { capsOf, headCellsOf, isFogTimer, isLooks, isPlay, kindOf, modeOf, typeMap, type FixtureKind } from './model/library';
 import { isWide, layoutOfLight, placesOfLight, spansOf } from './model/pixelLayout';
 import { ledOfLight, ledShown, unservedPixels } from './app/leds';
-import { CELL_ATTRS, CELL_MOVES, type CellMove, type CellValues, type Channel, type Color, type NumAttr, type Cue, type CueList, type Effect, type Fixture, type Group, type FixtureType, type Page, type Preset, type PresetRef, type PresetKind, type Resolved, type Show, type Values, type Widget } from './model/types';
+import { CELL_ATTRS, CELL_MOVES, type CellMove, type CellValues, type Channel, type Color, type NumAttr, type Cue, type CueList, type Effect, type Fixture, type Venue, type Group, type FixtureType, type Page, type Preset, type PresetRef, type PresetKind, type Resolved, type Show, type Values, type Widget } from './model/types';
+import { opticsOf } from './model/fixtureSetup';
 import { EFFECT_MAP, hsv, paramsOf } from './engine/effects';
 import { pictureOf } from './engine/custom';
 import { momentSaid, Moments, sameBut, type Moment } from './app/moments';
@@ -1526,7 +1527,7 @@ class App {
   nextFree(universe: number, width: number): number {
     if (width > 512) return this.universesFree(universe, Math.ceil(width / 510)) ? 1 : -1;
     let end = 0;
-    for (const f of this.show.fixtures) for (const s of spansOf(f, this.modeOf(f.id))) if (s.universe === universe) end = Math.max(end, s.at + s.count);
+    for (const f of this.show.fixtures) if (!f.absent) for (const s of spansOf(f, this.modeOf(f.id))) if (s.universe === universe) end = Math.max(end, s.at + s.count);
     return end + width <= 512 ? end + 1 : -1;
   }
   // Universes pixel lights are patched on that no connected box says it plays: a pixel port set to
@@ -1990,6 +1991,22 @@ class App {
   }
   // cells are picked on some selected light (the others are left alone meanwhile)
   get picking(): boolean { return Object.keys(this.cellSel).length > 0; }
+  // Pan and tilt in degrees from the middle (the console's "pan 30 tilt -45"), each head by its own
+  // range (its setup's, its type's, or 540 / 270); how many could move
+  aimDeg(aim: { pan?: number; tilt?: number }): number {
+    let n = 0;
+    for (const id of this.selected) {
+      const c = this.caps(id), f = this.show.fixtures.find((x) => x.id === id);
+      if (!f || !(c.position)) continue;
+      const o = opticsOf(f, this.types.get(f.typeId));
+      const v: Values = {};
+      if (aim.pan !== undefined) v.pan = Math.min(1, Math.max(0, 0.5 + aim.pan / o.panDeg));
+      if (aim.tilt !== undefined) v.tilt = Math.min(1, Math.max(0, 0.5 + aim.tilt / o.tiltDeg));
+      this.putValues([id], v);
+      n++;
+    }
+    return n;
+  }
   set(partial: Values) {
     this.putValues(this.selected, partial);
     if ([partial.fog, partial.haze].some((v) => typeof v === 'number' && v > 0)) this.letHazeGo();   // fog asked for by hand: a Live "Stop" doesn't sit on it
@@ -2248,9 +2265,66 @@ class App {
   // ---- cue lists
   // Lights that share a DMX channel with another one (on the wire they are one light): the list and
   // the plan mark them (each in its own $derived, so a changed address shows at once)
+  // ---- venues: the same show on another rig (where each light is, or that it isn't there), one pick
+  saveVenue(name: string, id?: string): string {
+    this.checkpoint();
+    const patch: Venue['patch'] = {};
+    for (const f of this.show.fixtures) patch[f.id] = { u: f.universe, a: f.address, ...(f.absent ? { absent: true as const } : {}) };
+    if (!this.show.venues) this.show.venues = [];
+    const vs = this.show.venues;          // (not ??=: that hands back the plain array, not the state's)
+    let v = id ? vs.find((x) => x.id === id) : undefined;
+    if (v) { v.patch = patch; v.name = name; } else { v = { id: newId('ven'), name, patch }; vs.push(v); }
+    this.show.venue = v.id;
+    this.markDirty(0);
+    return v.id;
+  }
+  // (a light the venue doesn't know, added since, stays as it is: said, so nobody's surprised)
+  useVenue(id: string): number {
+    const v = this.show.venues?.find((x) => x.id === id);
+    if (!v) return 0;
+    this.checkpoint();
+    let unknown = 0;
+    for (const f of this.show.fixtures) {
+      const p = v.patch[f.id];
+      // (a light the venue never saw wasn't there: the house PARs added at the town hall aren't at Club Rex)
+      if (!p) { unknown++; f.absent = true; continue; }
+      f.universe = p.u; f.address = p.a;
+      if (p.absent) f.absent = true; else delete f.absent;
+    }
+    this.show.venue = v.id;
+    this.engine.refresh();
+    this.markDirty(0);
+    return unknown;
+  }
+  // the patch now isn't the venue's as saved (readdressed since, a light added or not here)
+  venueChanged(id = this.show.venue): boolean {
+    const v = this.show.venues?.find((x) => x.id === id);
+    if (!v) return false;
+    return this.show.fixtures.some((f) => { const p = v.patch[f.id]; return !p ? !f.absent : p.u !== f.universe || p.a !== f.address || !!p.absent !== !!f.absent; });
+  }
+  forgetVenue(id: string) {
+    const vs = this.show.venues;
+    if (!vs?.some((x) => x.id === id)) return;
+    this.checkpoint();
+    this.show.venues = vs.filter((x) => x.id !== id);
+    if (!this.show.venues.length) delete this.show.venues;
+    if (this.show.venue === id) delete this.show.venue;
+    this.markDirty(0);
+  }
+  // Not here tonight (the DJ's own PARs at a venue with house PARs) or back again: one Undo. Kept in
+  // every look and effect; nothing goes out to them and their addresses are free.
+  setAbsent(ids: string[], on: boolean) {
+    const fs = this.show.fixtures.filter((f) => ids.includes(f.id) && !!f.absent !== on);
+    if (!fs.length) return;
+    this.checkpoint();
+    for (const f of fs) { if (on) f.absent = true; else delete f.absent; }
+    this.engine.refresh();
+    this.markDirty(0);
+  }
   clashing(): Set<string> {
     const used = new Map<string, string>(), bad = new Set<string>();
     for (const f of this.show.fixtures) {
+      if (f.absent) continue;
       const w = this.modeOf(f.id)?.channels.length ?? 1;
       for (let c = 0; c < w; c++) { const k = `${f.universe}.${f.address + c}`, o = used.get(k); if (o && o !== f.id) { bad.add(f.id); bad.add(o); } else used.set(k, f.id); }
     }
@@ -2397,6 +2471,7 @@ class App {
     const smoke = !making.length ? '' : making.every(hazer) ? 'Haze' : 'Fog';
     const parts = [...count.entries()].sort((a, b) => b[1] - a[1]).slice(0, 2).map(([id]) => this.show.presets.find((p) => p.id === id)?.name).filter(Boolean) as string[];
     const fxNames = effects.map((id) => this.show.effects.find((x) => x.id === id)?.name).filter((n): n is string => !!n);
+    const nPreset = parts.length;
     // Lights set by hand while effects run: the lights first ("Fresnels 60 % + Spots: circles"), not
     // just the effect that happened to be running (a Fresnel look named "Spots: circles")
     if (!parts.length && fxNames.length) {
@@ -2416,6 +2491,8 @@ class App {
     const MACHINE_NAME = { flame: 'Flames', sparks: 'Sparks', co2: 'CO2', confetti: 'Confetti', bubbles: 'Bubbles' } as const;
     for (const [k, name] of Object.entries(MACHINE_NAME)) if (Object.values(values).some((v) => typeof v[k as keyof Values] === 'number' && (v[k as keyof Values] as number) > 0)) parts.push(name);
     if (!parts.length && smoke && !lit) return smoke;            // a haze cue is "Haze", not "Off"
+    // (everything dark: "Off", not the position still in the programmer; a blackout cue read "Fan out" like cue 1)
+    if (off && !lit && !smoke && !fxNames.length && parts.length === nPreset) return 'Off';
     if (!parts.length && off && !lit) return 'Off';
     return parts.join(' + ');
   }
@@ -3206,7 +3283,7 @@ class App {
     if (st.releasing && l && l.end !== 'loop' && st.index >= l.cues.length - 1) { this.engine.start(id); return; }
     // (at the end of a list that stops there GO does nothing, on purpose: said, it was silent)
     if (st.running && l && l.end === 'stop' && l.cues.length && st.index >= l.cues.length - 1) {
-      ui.toast(`That was the last cue of ${l.name}. Release lets it go, then GO starts it from the top.`, 4500);
+      ui.toast(`That was the last cue of ${l.name}. From the top (on the GO bar) goes to cue 1 with its fade; Release lets it go.`, 4500);
       return;
     }
     this.engine.go(id);

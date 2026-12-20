@@ -314,7 +314,8 @@ export function channelAt(f: { universe: number; address: number }, m: FixtureMo
   return { universe: f.universe, at: f.address - 1 + i };
 }
 // Do two lights use a channel in common?
-export function sharesChannels(a: { universe: number; address: number }, ma: FixtureMode | undefined, b: { universe: number; address: number }, mb: FixtureMode | undefined): boolean {
+export function sharesChannels(a: { universe: number; address: number; absent?: true }, ma: FixtureMode | undefined, b: { universe: number; address: number; absent?: true }, mb: FixtureMode | undefined): boolean {
+  if (a.absent || b.absent) return false;          // (a light not here tonight holds no channels)
   const sb = spansOf(b, mb);
   return spansOf(a, ma).some((x) => sb.some((y) => x.universe === y.universe && x.at < y.at + y.count && y.at < x.at + x.count));
 }

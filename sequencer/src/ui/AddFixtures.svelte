@@ -118,7 +118,7 @@
   const overlaps = $derived.by(() => {
     if (!address || address < 1 || width > 512) return [] as string[];
     const a0 = address, a1 = address + count * width - 1;
-    return app.show.fixtures.filter((f) => f.universe === universe && f.address <= a1 && a0 <= f.address + (app.modeOf(f.id)?.channels.length ?? 1) - 1).map((f) => f.name);
+    return app.show.fixtures.filter((f) => !f.absent && f.universe === universe && f.address <= a1 && a0 <= f.address + (app.modeOf(f.id)?.channels.length ?? 1) - 1).map((f) => f.name);
   });
   const allTypes = $derived([...GENERIC.filter((t) => !t.id.startsWith('gen-bar') || t.id === 'gen-bar8' || t.id === 'gen-bar12'), ...app.show.fixtureTypes]);
   // rings and matrices in a row of their own: down in a long list nobody finds them
@@ -229,7 +229,9 @@
       if (!loading && libType) return toCount();
       countWhenIn = true; return;                                      // (still coming down: How many once it's in)
     }
-    if (b) return pick(b.id);
+    // (one Enter, every time: picked and on to How many; the second time round it only picked, and the
+    // count went into the search)
+    if (b) { pick(b.id); return toCount(); }
     if (r) return void choose(r);
   }
   // In the looks: new lights can do what one that's there does (a template's looks with your own

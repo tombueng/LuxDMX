@@ -155,11 +155,11 @@ describe('a show file that used to stop every frame', () => {
     expect([...frames.keys()]).toEqual([0]);
     expect(notes).toEqual(['Fixture "A": universe "0" is now 0', 'Fixture "B": address "2" is now 2']);
   });
-  it('a fixture that can\'t say where it is (address 600, universe "one") is left out, the others play', () => {
+  it('a fixture that can\'t say where it is (address 600, universe "one") is kept, not here tonight, the others play', () => {
     const { show, out, notes } = play(showText({ fixtures: [...FIX, { ...FIX[1], id: 'c', address: 600 }, { ...FIX[1], id: 'd', universe: 'one' }, { ...FIX[1], id: 'e', address: 20.4 }] }));
-    expect(show.fixtures.map((f) => f.id)).toEqual(['a', 'b', 'e']);
-    expect(show.fixtures[2].address).toBe(20);
-    expect(notes.filter((n) => /left out/.test(n)).length).toBe(2);
+    expect(show.fixtures.map((f) => [f.id, !!f.absent])).toEqual([['a', false], ['b', false], ['c', true], ['d', true], ['e', false]]);
+    expect([show.fixtures[2].address, show.fixtures[3].universe, show.fixtures[4].address]).toEqual([512, 0, 20]);
+    expect(notes.filter((n) => /kept, not here tonight/.test(n)).length).toBe(2);
     expect(out[0]).toBe(255);
   });
   it('tempos are 20 to 300 everywhere (0 or less would never end the ruler\'s beat lines)', () => {

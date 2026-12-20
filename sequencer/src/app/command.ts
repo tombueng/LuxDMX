@@ -20,6 +20,13 @@ export function runCommand(app: App, text: string): Said {
   if (c.action) { const r = commandAction(app, c); if (r) return r; }
   const said: string[] = [], gaps: number[] = [], tail: string[] = [];
   if (c.steps) { const r = commandPick(app, c, said, gaps, tail); if (r) return r; }
+  if (c.aim) {
+    if (!app.selected.length) return { ok: false, said: 'Select lights first (1 thru 4, group 2)' };
+    const n = app.aimDeg(c.aim);
+    if (!n) return { ok: false, said: 'None of them can pan or tilt' };
+    said.push([c.aim.pan !== undefined ? `pan ${c.aim.pan}°` : '', c.aim.tilt !== undefined ? `tilt ${c.aim.tilt}°` : ''].filter(Boolean).join(' '));
+    if (n < app.selected.length) tail.push(`(${app.selected.length - n} of them can't move)`);
+  }
   if (c.level) { const r = commandLevel(app, c, said, tail); if (r) return r; }
   if (gaps.length && gaps.length <= 3) said.push(`(no ${gaps.join(', ')})`);
   return { ok: true, said: [...said, ...tail].join(' ') };

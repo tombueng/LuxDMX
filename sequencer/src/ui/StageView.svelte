@@ -469,7 +469,7 @@
         {@const x = f.x * W}
         {@const y = f.y * H}
         <g class="fx" data-name={f.name} role="button" tabindex="-1" aria-label={f.name} aria-pressed={sel}
-           class:dropping={dropFx === f.id} class:clash={clashes.has(f.id)} oncontextmenu={(e) => fxMenu(e, f.id)}
+           class:dropping={dropFx === f.id} class:clash={clashes.has(f.id)} class:absent={!!f.absent} oncontextmenu={(e) => fxMenu(e, f.id)}
            ondragover={(e) => { if (isPreset(e)) { e.preventDefault(); dropFx = f.id; } }} ondragleave={() => { if (dropFx === f.id) dropFx = null; }} ondrop={(e) => presetDrop(e, f.id)}
            onpointerdown={(e) => downFixture(e, f.id)} onpointerup={(e) => upFixture(e, f.id)} onpointercancel={endDrag}>
           <StageSymbol {f} {l} {c} {kind} {sel} {x} {y} {size} {px} {blur} {moving} mc={machines.get(f.id)} barW={barHalf.get(f.id)} />
@@ -483,7 +483,7 @@
         {#each app.show.fixtures as f (f.id)}
           {@const sel = !readonly && app.selected.includes(f.id)}
           {@const at = labels || addrs ? labelAt.get(f.id) : null}
-          {#if at}<text x={at.x} y={at.y} text-anchor={at.anchor} class="lbl" class:sel font-size={placed.fs} data-for={f.name}>{#if labels}{f.name}{/if}{#if addrs}<tspan class="adr" font-size={placed.fs * 0.875}>{labels ? '  ' : ''}{#if f.num}<tspan class="no">#{f.num} </tspan>{/if}{oneUni ? f.address : `${f.universe}.${f.address}`}</tspan>{/if}</text>{/if}
+          {#if at}<text x={at.x} y={at.y} text-anchor={at.anchor} class="lbl" class:sel font-size={placed.fs} data-for={f.name}>{#if labels}{f.name}{/if}{#if addrs}<tspan class="adr" font-size={placed.fs * 0.875}>{labels ? '  ' : ''}{#if f.num}<tspan class="no">#{f.num} </tspan>{/if}{oneUni ? f.address : `${f.universe}.${f.address}`}</tspan>{/if}{#if f.absent}<tspan class="away" font-size={placed.fs * 0.875}>  not here</tspan>{/if}</text>{/if}
         {/each}
       </g>
 
@@ -554,4 +554,7 @@
   .clashring { stroke: var(--pink); }
   /* (as tall as 2D / 3D beside it, on one line) */
   .showoff { padding-block: 0; min-height: 0; height: auto; align-self: center; white-space: nowrap; line-height: inherit; }
+  .absent { opacity: .3; } .absent :global(circle), .absent :global(rect) { stroke-dasharray: 3 2; }
+  .lbl .away { font-style: italic; fill: var(--muted, #999); }
+  @media (pointer: coarse) { .showoff { min-height: 36px; } }
 </style>

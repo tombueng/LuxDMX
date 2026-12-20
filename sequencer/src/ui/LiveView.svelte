@@ -1,7 +1,8 @@
 <script lang="ts">
   import { LIVE_VIEW } from '../store/kept';
   import { pinMatches } from '../model/pin';
-  import { looksPage, mixPage } from '../content/busking';
+  import { keepLooks, looksPage, mixPage } from '../content/busking';
+  import Modal from './Modal.svelte';
   import { whatsNew } from '../content/whatsNew';
   import { newWidget, nothingFor, songWidgets, type NewKind } from '../content/newWidget';
   import { clearProgrammer } from './clear.svelte';
@@ -147,9 +148,11 @@
       { heading: 'Lock for the show: only playing' },
       { label: app.show.settings.lockPin ? 'Lock with the PIN…' : 'Lock with a PIN…', icon: 'lock', run: pinLock },
       { label: 'Lock without a PIN (hold the padlock to unlock)', icon: 'lock', run: () => { delete app.show.settings.lockPin; void setLocked(true, keys); } },
+      // (a laptop keyboard in reach of the kids, or a cleaning cloth on it: 1, 2 switched the looks)
+      { label: app.show.settings.lockTouch ? 'Locked, keys do nothing (touch only) ✓' : 'Locked, keys do nothing (touch only)', icon: 'keyboard', run: () => { if (app.show.settings.lockTouch) delete app.show.settings.lockTouch; else app.show.settings.lockTouch = true; app.markDirty(0); ui.toast(app.show.settings.lockTouch ? 'Locked, the keyboard\'s button keys do nothing: only taps (Space is still GO)' : 'Locked, the keys work again', 4000); } },
       // (a locked page still has the machines and Blackout on it: for staff, a page of just the looks)
       { sep: true },
-      { label: 'First, a page with just the looks (for staff)', icon: 'plus', run: looksOnly },
+      { label: forPlay() ? 'First, a page with just GO for the play (for staff)' : 'First, a page with just the looks (for staff)', icon: 'plus', run: looksOnly },
       { label: 'Hand over to somebody else…', icon: 'printer', run: () => (ui.modal = 'handover') },
     ]);
   }
@@ -262,15 +265,27 @@
     app.toastUndo(`Added to "${p.name}": ${add.slice(0, 4).map(nameOf).join(', ')}${add.length > 4 ? ` and ${add.length - 4} more` : ''}`);
   }
   // a page with just the looks, for staff (one tap instead of deleting everything else)
+  // (which looks: the church volunteer's own three went in after ten starters and Party; ticked here,
+  // not deleted in Program first)
+  let picking = $state<import('../model/types').Page | null>(null), keep = $state<string[]>([]);
+  const pickable = $derived(picking ? picking.widgets.flatMap((w) => w.type === 'cue' ? [{ cue: w.cue, name: app.show.cueLists.find((l) => l.id === w.list)?.cues.find((c) => c.id === w.cue)?.name ?? '' }] : []) : []);
+  // (a play's staff page is its GO and its list, not looks: said so, it was called Looks with none in it)
+  const forPlay = () => looksPage(app.show, 'x').widgets[0]?.type === 'cuelist';
   function looksOnly() {
-    app.ownPages();
     const p = looksPage(app.show, newId('pg'));
     if (!p.widgets.length) { ui.toast('No looks yet: record one in Program first'); return; }
+    const cues = p.widgets.filter((w) => w.type === 'cue');
+    if (cues.length <= 4) { putLooks(p); return; }
+    picking = p; keep = cues.map((w) => (w as { cue: string }).cue);
+  }
+  function putLooks(p: import('../model/types').Page) {
+    picking = null;
+    app.ownPages();
     app.checkpoint();
     app.show.pages.push(p);
     app.page = p.id;
     app.markDirty(0);
-    ui.toast('A page with just the looks. Lock it (the padlock) before you hand the tablet over.', 5000);
+    ui.toast(p.widgets[0]?.type === 'cuelist' ? `A page with just GO for ${p.name}. Lock it (the padlock) before you hand the tablet over.` : 'A page with just the looks. Lock it (the padlock) before you hand the tablet over.', 5000);
   }
   // colours, positions and effects per group, to play by hand over the looks
   function byHand() {
@@ -290,7 +305,7 @@
     app.page = p.id;
     app.editPage = true;
   }
-  const newPageMenu = (e: MouseEvent) => ui.openMenu(e, [{ label: 'Empty page', icon: 'plus', run: newPage }, { label: 'Colours and positions by group', icon: 'palette', run: byHand }, { label: 'Just the looks (for staff)', icon: 'plus', run: looksOnly }]);
+  const newPageMenu = (e: MouseEvent) => ui.openMenu(e, [{ label: 'Empty page', icon: 'plus', run: newPage }, { label: 'Colours and positions by group', icon: 'palette', run: byHand }, { label: forPlay() ? 'Just GO for the play (for staff)' : 'Just the looks (for staff)', icon: 'plus', run: looksOnly }]);
   function movePage(id: string, by: number) {
     app.checkpoint();
     const own = app.ownPages(), i = own.findIndex((x) => x.id === id), j = i + by;
@@ -395,6 +410,7 @@
     grip.addEventListener('pointercancel', cancel);
   }
   // Keyboard: a widget's key presses it (held keys hold flash and fog), Space is GO.
+  let keyToldAt = 0;
   function keydown(e: KeyboardEvent) {
     if (app.view !== 'live' || app.editPage || dialogOpen() || isShortcut(e)) return;
     // (B takes the room dark from a list that has the focus too: it's the one key that always works)
@@ -419,6 +435,7 @@
     if (!w && e.key === 'Backspace' && page?.go !== false) { e.preventDefault(); if (!e.repeat) app.putBack(); return; }
     if (!w || e.repeat) return;
     e.preventDefault();
+    if (app.locked && app.show.settings.lockTouch) { if (!keyToldAt || Date.now() - keyToldAt > 8000) { keyToldAt = Date.now(); ui.toast('Locked, touch only: tap the buttons', 2500); } return; }
     held.set(e.code, $state.snapshot(w) as Widget);   // by key position (Shift can't change it on the way up); a copy, so an edit meanwhile still lets go
     app.fireWidget(w, true);
   }
@@ -461,6 +478,16 @@
   }
 </script>
 
+{#if picking}
+  <Modal title="Which looks go on the page" onclose={() => (picking = null)}>
+    <div class="pickl">
+      <p class="faint">Only these are on the staff page (keys 1, 2, 3… in this order). The others stay in the show.</p>
+      <div class="row"><button class="ghost" onclick={() => (keep = pickable.map((x) => x.cue))}>All</button><button class="ghost" onclick={() => (keep = [])}>None</button></div>
+      <ul>{#each pickable as x (x.cue)}<li><label class="ck"><input type="checkbox" checked={keep.includes(x.cue)} onchange={(e) => { keep = (e.target as HTMLInputElement).checked ? [...keep, x.cue] : keep.filter((c) => c !== x.cue); }} /> {x.name}</label></li>{/each}</ul>
+      <div class="row end"><button onclick={() => (picking = null)}>Cancel</button><button class="primary" disabled={!keep.length} onclick={() => putLooks(keepLooks(picking!, new Set(keep)))}>Make the page with {keep.length}</button></div>
+    </div>
+  </Modal>
+{/if}
 <svelte:window bind:innerWidth={winW} onkeydown={(e) => { keydown(e); editKeys(e); }} onkeyup={keyup} onblur={() => { for (const w of held.values()) app.fireWidget(w, false); held.clear(); }} />
 
 <div class="live">
@@ -643,4 +670,5 @@
   .held span { flex: 1; min-width: 0; }
   /* sized like the buttons next to them */
   /* fingers: the Stop and the next-up chip as big as the buttons next to them */
+  .pickl { display: flex; flex-direction: column; gap: .5rem; width: min(380px, 100%); } .pickl p { margin: 0; } .pickl ul { list-style: none; margin: 0; padding: 0; max-height: 50vh; overflow: auto; display: flex; flex-direction: column; gap: .15rem; } .pickl .ck { display: flex; gap: .4rem; align-items: center; }
 </style>
