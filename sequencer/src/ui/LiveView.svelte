@@ -21,7 +21,7 @@
   import { dialogOpen, isShortcut, spaceIsGo, tablist, typesText, ui } from './ui.svelte';
   import { saidRecorded } from './recorded';
   import type { Widget } from '../model/types';
-  import { PAD_LIGHTS } from '../store/kept';
+  import { MIDI_CLOCK, PAD_LIGHTS } from '../store/kept';
   import { padLights } from './padLights';
   import MidiWalk from './MidiWalk.svelte';
   import { enableMidi, midiCanLight, midiReady, midiSupported, onMidiInputs } from '../input/midi';
@@ -117,6 +117,8 @@
   const midiItems = () => [
     { heading: midiNames.length ? midiNames.join(', ') : 'No controller plugged in yet' },
     { label: 'Learn this page: touch a pad for each button…', icon: 'live', run: learnPage },
+    // (the DAW, a drum machine, the band's sequencer: their tempo, chases on their beats)
+    { label: MIDI_CLOCK.get() ? "Don't follow the MIDI clock" : 'Follow the MIDI clock (tempo from the DAW or drum machine)', icon: 'clock', run: () => { const on = !MIDI_CLOCK.get(); MIDI_CLOCK.set(on); if (!on) app.midiBpm = null; ui.toast(on ? 'Following the MIDI clock: send clock from the DAW or drum machine (it shows as Clock next to GO)' : 'Back to the show\'s own tempo', 3500); } },
     ...(midiCanLight() ? [{ label: PAD_LIGHTS.get() ? "Don't light the pads" : 'Light the pads of what\'s on', icon: 'star', run: () => padLights(!PAD_LIGHTS.get()) }] : []),
     ...(page?.widgets.some((w) => w.midi) ? [{ label: 'Forget this page\'s MIDI', icon: 'close', run: () => { app.checkpoint(); for (const w of page!.widgets) delete w.midi; app.markDirty(0); ui.toast('No pad or fader plays this page now', 5000, { label: 'Undo', run: () => app.undo() }); } }] : []),
   ];

@@ -31,7 +31,8 @@ import { patchSheetHtml } from './export/patchsheet';
 import { pictureColors } from './content/pictureColors';
 import { aimsOf, starterLooks } from './content/looks';
 import { findQlc } from './library/catalog';
-import { onMidi, onMidiInputs } from './input/midi';
+import { onMidi, onMidiClock, onMidiInputs } from './input/midi';
+import { MidiClock } from './input/midiClock';
 import { MidiIn } from './app/midi.svelte';
 import { describeChange } from './model/diff';
 import { cueNum, cueNumber, freezeNumbers, numbersFor, renumber } from './model/cuenum';
@@ -46,7 +47,7 @@ import { listShows, readShow, writeShow, deleteShow as dbDelete, listMyTypes, sa
 import { ui } from './ui/ui.svelte';
 import { copyClip, readClip } from './store/clipboard';
 import { bundle, isZip, storedOf, unbundle } from './store/bundle';
-import { CURRENT_SHOW, HELD, LEFT_IN_LIVE, LIVING_ROOM, LAST_PLAYED, OUTPUT_LOCKED_LIVE, OUTPUT_TAB, PLAYING_TAB, SCHEDULE_LOOKED, UNDO_TAB, WAS_ARMED } from './store/kept';
+import { MIDI_CLOCK, CURRENT_SHOW, HELD, LEFT_IN_LIVE, LIVING_ROOM, LAST_PLAYED, OUTPUT_LOCKED_LIVE, OUTPUT_TAB, PLAYING_TAB, SCHEDULE_LOOKED, UNDO_TAB, WAS_ARMED } from './store/kept';
 import { getModel, getSong, putModel, putSong } from './store/audio';
 import { moveCueRefs, prune, prunedText } from './model/prune';
 import { stageSvg } from './ui/thumb';
@@ -431,6 +432,7 @@ class App {
     this.thread.beforeCommand = () => { if (this.savePending && !this.holdUndo) this.checkpoint(true); };
     this.startClock();
     onMidi((m) => this.midiIn.take(m));
+    onMidiClock((b, at) => this.clockIn(b, at));
     // A controller unplugged while a pad was down: what it held is let go.
     let inputs = 0;
     onMidiInputs((names) => { if (names.length < inputs) this.midiIn.releaseAll(); inputs = names.length; });
@@ -672,7 +674,21 @@ class App {
   private liveListOf: { show: Show; rev: number; go: string; list: CueList | undefined } | null = null;
   // The tempo everything runs at right now.
   // (following the microphone wins; then a song playing on the timeline, at its own tempo)
+  // A MIDI clock (the DAW, a drum machine, the band's sequencer), when followed: its tempo before
+  // anything else, its beats put the beat clock on them. Gone quiet for a second: back to the show's.
+  midiBpm = $state<number | null>(null);
+  private midiClock = new MidiClock();
+  clockIn(b: number, at: number) {
+    if (!MIDI_CLOCK.get()) { if (this.midiBpm !== null) this.midiBpm = null; return; }
+    if (b === 0xfa) { this.midiClock.start(); return; }
+    if (b === 0xfc) { this.midiClock.stop(); return; }
+    if (b !== 0xf8) return;
+    const r = this.midiClock.tick(at);
+    if (r.bpm !== undefined && (this.midiBpm === null || Math.abs(r.bpm - this.midiBpm) >= 0.1)) this.midiBpm = r.bpm;
+    if (r.beat) { this.engine.alignBeat(); this.engine.syncBeats(this.engine.beatCount); }
+  }
   get bpm() {
+    if (this.midiBpm !== null) return this.midiBpm;
     if (this.music.on && this.music.confidence >= 0.5 && this.music.bpm) return Math.round(this.music.bpm);
     const tb = this.show.timeline?.bpm;
     return this.timeline.playing && tb !== undefined && Number.isFinite(tb) && tb >= 20 && tb <= 300 ? tb : this.show.settings.bpm;
@@ -1114,6 +1130,7 @@ class App {
   // went out last goes out again with fog and the machines off (their timers can't run meanwhile),
   // and it says so once.
   private tick() {
+    if (this.midiBpm !== null && this.midiClock.quiet(performance.now())) this.midiBpm = null;
     const t0 = performance.now();
     try { this.frame(); this.failing = false; } catch (e) {
       if (!this.failing) {
@@ -3312,6 +3329,7 @@ class App {
   // handled one tap 3 s late, and the average of the gaps made 128 into 40. The middle gap of the
   // last few counts, gaps far off it are left out; a pause of 2 s starts a new run.
   tap(at = performance.now() / 1000) {
+    if (this.midiBpm !== null) { ui.toast('The tempo comes from the MIDI clock now', 2000); return; }
     const now = at, last = this.tapTimes[this.tapTimes.length - 1];
     if (last !== undefined && (now - last > 2 || now < last)) this.tapTimes = [];
     this.tapTimes = [...this.tapTimes, now].slice(-8);

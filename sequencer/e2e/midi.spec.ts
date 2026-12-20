@@ -247,3 +247,33 @@ test('a pad learned on one page plays while another page is on screen', async ({
   await expect.poll(() => channels(0, 4), { timeout: 5000 }).toEqual([255, 255, 255, 255]);
   await expect(page.locator('.toast', { hasText: "isn't on a button" })).toHaveCount(0);
 });
+
+// The DAW or the drum machine sends MIDI clock (24 a beat): followed, its tempo is the show's while
+// it runs (Clock next to GO), and when it goes quiet the show's own comes back
+test('follow the MIDI clock: the tempo from the DAW while it runs, the show\'s own when it stops', async ({ page }) => {
+  await openConnected(page);
+  await page.locator('.top .show').click();
+  await startTemplate(page, 'Bar');
+  await page.locator('.top .modes').getByRole('tab', { name: 'Live' }).click();
+  const own = await page.evaluate(() => (window as any).__luxdmx.show.settings.bpm);
+  await page.locator('.live').getByRole('button', { name: /^MIDI/ }).click();
+  await page.getByRole('menuitem', { name: /Follow the MIDI clock/ }).click();
+  await expect(page.locator('.toast', { hasText: 'Following the MIDI clock' })).toBeVisible();
+  // a clock at 100 BPM, with exact times (as a device stamps them), Start first
+  await page.evaluate(() => {
+    const inp = (window as any).__midiIn, g = 60000 / 100 / 24, t0 = performance.now(); let i = 0;
+    inp.onmidimessage({ data: new Uint8Array([0xfa]), timeStamp: t0 });
+    (window as any).__ticker = setInterval(() => { while (t0 + i * g <= performance.now()) inp.onmidimessage({ data: new Uint8Array([0xf8]), timeStamp: t0 + i++ * g }); }, 5);
+  });
+  const tap = page.locator('.live').getByRole('button', { name: /^Tap \d+ BPM/ });
+  await expect(tap).toContainText('100 BPM · clock');
+  await expect.poll(() => page.evaluate(() => (window as any).__luxdmx.bpm)).toBe(100);
+  // a tap while the clock runs changes nothing, and says why
+  await tap.click();
+  await expect(page.locator('.toast', { hasText: 'comes from the MIDI clock' })).toBeVisible();
+  // (the show's own tempo isn't touched: nothing to undo, nothing saved)
+  expect(await page.evaluate(() => (window as any).__luxdmx.show.settings.bpm)).toBe(own);
+  await page.evaluate(() => clearInterval((window as any).__ticker));
+  await expect(tap).toContainText(`${own} BPM`, { timeout: 4000 });
+  await expect(tap).not.toContainText('clock');
+});

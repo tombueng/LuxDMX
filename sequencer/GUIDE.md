@@ -150,6 +150,10 @@ later. It remembers your answers: for one PAR more, open it again and make the s
    computer and channel doesn't play the page. A very soft note (velocity under 10: crosstalk, a key
    brushed) is no press. Foot switches that send a program change learn too (a press each time). A
    pad that isn't on a button yet is said once, never for a device nothing was learned from.
+   **Follow the MIDI clock** (in the MIDI menu): a DAW, a drum machine or the band's sequencer sends
+   clock, and its tempo is the show's while it runs (the Tap button says *clock*; a tap does nothing
+   then). Start puts the chases on its beat one. When the clock stops for a second the show's own tempo
+   is back; the show's saved tempo is never changed by it.
    **Hold to fire** (in a button's settings): it goes only when held a moment (400 ms, tile, key or
    pad), so a foot brushing the pedal or a stray tap on the tablet doesn't put the blinders on. A tap
    says to hold it. A foot switch's program change fires at once anyway.

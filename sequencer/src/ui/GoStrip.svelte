@@ -71,7 +71,7 @@
     </label>
     {/if}
     <!-- (a phone: the page's own Tap is two screens down, and the tempo is what Auto GO and the chases go by) -->
-    {#if !app.locked && stepping}<button class="tap" onpointerdown={(e) => { e.preventDefault(); app.tap(e.timeStamp / 1000); }} onclick={(e) => { if (!e.detail) app.tap(); }} aria-label="Tap the tempo, now {Math.round(app.bpm)} BPM">Tap <b>{Math.round(app.bpm)}</b></button>{/if}
+    {#if !app.locked && stepping}<button class="tap" onpointerdown={(e) => { e.preventDefault(); app.tap(e.timeStamp / 1000); }} onclick={(e) => { if (!e.detail) app.tap(); }} aria-label="Tap the tempo, now {Math.round(app.bpm)} BPM{app.midiBpm !== null ? ' from the MIDI clock' : ''}" title={app.midiBpm !== null ? 'The tempo comes from the MIDI clock (a tap does nothing while it runs)' : undefined}>{app.midiBpm !== null ? 'Clock' : 'Tap'} <b>{Math.round(app.bpm)}</b></button>{/if}
     <span class="grow"></span>
     {@render bo()}
   </div>
