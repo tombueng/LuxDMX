@@ -63,7 +63,7 @@ export function fixtureMenu(id: string, extra: MenuItem[] = []): MenuItem[] {
       : { label: 'Name, address, mode…', icon: 'edit', keys: 'Enter', run: () => { ui.patchTab = 'patch'; ui.patch = id; } },
     { label: app.selected.length > 1 ? `${f.name} broken? Another light in its place…` : 'Broken? Another light in its place…', icon: 'update', run: () => (ui.replace = id) },
     // (another venue tonight: the DJ's own PARs stay in every look, get nothing, free their addresses)
-    ...((() => { const sel = app.selected.length ? app.selected : [id], away = sel.filter((x) => app.show.fixtures.find((g) => g.id === x)?.absent).length, n = sel.length;
+    ...((() => { const sel = app.selected.includes(id) ? app.selected : [id], away = sel.filter((x) => app.show.fixtures.find((g) => g.id === x)?.absent).length, n = sel.length;
       return [away === n
         ? { label: n > 1 ? `The ${n} selected are here again` : 'Here again', icon: 'check', run: () => { app.setAbsent(sel, false); ui.toast(n > 1 ? `${n} lights are back: they get their looks again` : `${f.name} is back: it gets its looks again`); } }
         : { label: n > 1 ? `The ${n} selected: not here tonight` : 'Not here tonight', icon: 'eye', run: () => { app.setAbsent(sel, true); ui.toast(`${n > 1 ? `${n} lights` : f.name}: not here tonight. Kept in every look, nothing goes out to ${n > 1 ? 'them' : 'it'}, ${n > 1 ? 'their addresses are' : 'its address is'} free. "Here again" brings ${n > 1 ? 'them' : 'it'} back.`, 7000); } }]; })()),

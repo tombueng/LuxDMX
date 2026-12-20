@@ -13,7 +13,7 @@ import { emptyShow, mendPastedCue, parseShow, serializeShow, FormatError, FORMAT
 import { capsOf, headCellsOf, isFogTimer, isLooks, isPlay, kindOf, modeOf, typeMap, type FixtureKind } from './model/library';
 import { isWide, layoutOfLight, placesOfLight, spansOf } from './model/pixelLayout';
 import { ledOfLight, ledShown, unservedPixels } from './app/leds';
-import { CELL_ATTRS, CELL_MOVES, type CellMove, type CellValues, type Channel, type Color, type NumAttr, type Cue, type CueList, type Effect, type Fixture, type Group, type FixtureType, type Page, type Preset, type PresetRef, type PresetKind, type Resolved, type Show, type Values, type Widget } from './model/types';
+import { CELL_ATTRS, CELL_MOVES, type CellMove, type CellValues, type Channel, type Color, type NumAttr, type Cue, type CueList, type Effect, type Fixture, type Venue, type Group, type FixtureType, type Page, type Preset, type PresetRef, type PresetKind, type Resolved, type Show, type Values, type Widget } from './model/types';
 import { EFFECT_MAP, hsv, paramsOf } from './engine/effects';
 import { pictureOf } from './engine/custom';
 import { momentSaid, Moments, sameBut, type Moment } from './app/moments';
@@ -2248,6 +2248,45 @@ class App {
   // ---- cue lists
   // Lights that share a DMX channel with another one (on the wire they are one light): the list and
   // the plan mark them (each in its own $derived, so a changed address shows at once)
+  // ---- venues: the same show on another rig (where each light is, or that it isn't there), one pick
+  saveVenue(name: string, id?: string): string {
+    this.checkpoint();
+    const patch: Venue['patch'] = {};
+    for (const f of this.show.fixtures) patch[f.id] = { u: f.universe, a: f.address, ...(f.absent ? { absent: true as const } : {}) };
+    if (!this.show.venues) this.show.venues = [];
+    const vs = this.show.venues;          // (not ??=: that hands back the plain array, not the state's)
+    let v = id ? vs.find((x) => x.id === id) : undefined;
+    if (v) { v.patch = patch; v.name = name; } else { v = { id: newId('ven'), name, patch }; vs.push(v); }
+    this.show.venue = v.id;
+    this.markDirty(0);
+    return v.id;
+  }
+  // (a light the venue doesn't know, added since, stays as it is: said, so nobody's surprised)
+  useVenue(id: string): number {
+    const v = this.show.venues?.find((x) => x.id === id);
+    if (!v) return 0;
+    this.checkpoint();
+    let unknown = 0;
+    for (const f of this.show.fixtures) {
+      const p = v.patch[f.id];
+      if (!p) { unknown++; continue; }
+      f.universe = p.u; f.address = p.a;
+      if (p.absent) f.absent = true; else delete f.absent;
+    }
+    this.show.venue = v.id;
+    this.engine.refresh();
+    this.markDirty(0);
+    return unknown;
+  }
+  forgetVenue(id: string) {
+    const vs = this.show.venues;
+    if (!vs?.some((x) => x.id === id)) return;
+    this.checkpoint();
+    this.show.venues = vs.filter((x) => x.id !== id);
+    if (!this.show.venues.length) delete this.show.venues;
+    if (this.show.venue === id) delete this.show.venue;
+    this.markDirty(0);
+  }
   // Not here tonight (the DJ's own PARs at a venue with house PARs) or back again: one Undo. Kept in
   // every look and effect; nothing goes out to them and their addresses are free.
   setAbsent(ids: string[], on: boolean) {

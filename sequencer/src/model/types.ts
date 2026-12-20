@@ -143,6 +143,10 @@ export type Resolved = { [K in NumAttr]?: number } & { color?: Color; raw?: Reco
 
 // ---------------------------------------------------------------- patch
 
+// Where each light is at one venue: its universe and address, or not there (the same show, another rig).
+// A light that came after the venue was saved isn't in it and stays as it is.
+export interface Venue { id: string; name: string; patch: Record<string, { u: number; a: number; absent?: true }> }
+
 export interface Fixture {
   id: string;
   name: string;
@@ -336,6 +340,8 @@ export interface Show {
   cueLists: CueList[];
   effects: Effect[];
   pages: Page[];
+  venues?: Venue[];                 // the rig per venue (Club Rex, the town hall): one pick per night
+  venue?: string;                   // the venue picked last
   outputs: { devices: Device[] };
   // stage.image: a data: URL drawn under the stage; schedule: the timetable (model/schedule.ts)
   // lockPin: the PIN that unlocks a show locked for the service, as its hash (model/pin.ts;

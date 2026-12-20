@@ -57,6 +57,15 @@ export function mendShow(s: any, notes: string[], d: Show): Show {
   s.effects = withIds(s.effects, 'Effects', note).filter((e) => mendEffect(e, note));
   s.pages = withIds(s.pages, 'Live pages', note);
   for (const pg of s.pages) mendPage(pg, note);
+  // the venues: each light's universe and address there (a broken entry is left out, said)
+  if (s.venues !== undefined) {
+    const ok = (p: unknown): boolean => !!p && typeof p === 'object' && Number.isInteger((p as Obj).u) && (p as Obj).u >= 0 && (p as Obj).u <= 32767 && Number.isInteger((p as Obj).a) && (p as Obj).a >= 1 && (p as Obj).a <= 512;
+    const vs = Array.isArray(s.venues) ? s.venues.filter((v: Obj) => v && typeof v.id === 'string' && typeof v.name === 'string' && v.patch && typeof v.patch === 'object') : [];
+    if (vs.length !== (Array.isArray(s.venues) ? s.venues.length : 1)) note('A venue that couldn\'t be read was left out');
+    for (const v of vs) for (const [k, p] of Object.entries(v.patch as Obj)) { if (!ok(p)) { delete v.patch[k]; note(`Venue "${v.name}": a light's place there couldn't be read, left out`); } else if ((p as Obj).absent !== undefined && (p as Obj).absent !== true) delete (p as Obj).absent; }
+    if (vs.length) s.venues = vs; else delete s.venues;
+  }
+  if (s.venue !== undefined && !s.venues?.some((v: Obj) => v.id === s.venue)) delete s.venue;
   return s as Show;
 }
 

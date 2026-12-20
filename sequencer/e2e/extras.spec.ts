@@ -454,3 +454,39 @@ test('not here tonight: no clash, nothing sent, kept in the looks; here again', 
   expect(await page.evaluate(() => (window as any).__luxdmx.clashing().size)).toBe(4);
   await expect.poll(async () => (await channels(0, at + 1)).slice(at - 1)).toEqual([255, 255]);
 });
+
+// Venues: the same show on another rig, saved from the patch, one pick per night
+test('venues: save Club Rex and the town hall, pick one and the lights go on its addresses', async ({ page }) => {
+  await openConnected(page);
+  await patch(page, 'gen-dimmer', 2, 0, 'Own');
+  const addr = () => page.evaluate(() => (window as any).__luxdmx.show.fixtures.map((f: any) => [f.address, !!f.absent]));
+  const start = await addr();
+  const save = async (name: string, again = false) => {
+    await page.locator('.fl .venue').click();
+    await page.locator('.ctx').getByRole('menuitem', { name: again ? 'Save the patch as another venue…' : 'Save the patch as a venue…' }).click();
+    const d = page.getByRole('dialog', { name: 'Save the patch as a venue' });
+    await d.getByRole('textbox').fill(name);
+    await d.getByRole('button', { name: 'Save the venue' }).click();
+    await expect(page.locator('.fl .venue')).toHaveText(name);
+  };
+  await save('Club Rex');
+  // the town hall: Own 1 on 100, Own 2 stays in the van
+  await page.evaluate(() => { const a = (window as any).__luxdmx; a.show.fixtures[0].address = 100; a.engine.refresh(); });
+  await page.locator('.fl li[data-fixture="Own 2"]').click();
+  await page.locator('.fl li[data-fixture="Own 2"]').click({ button: 'right' });
+  await page.locator('.ctx').getByRole('menuitem', { name: 'Not here tonight', exact: true }).click();
+  await save('Town hall', true);
+  const hall = await addr();
+  expect(hall).toEqual([[100, false], [start[1][0], true]]);
+  await page.locator('.fl .venue').click();
+  await page.locator('.ctx').getByRole('menuitem', { name: 'Club Rex' }).click();
+  await expect(page.locator('.toast')).toContainText('Club Rex: every light on its address there');
+  expect(await addr()).toEqual(start);
+  await expect(page.locator('.fl .venue')).toHaveText('Club Rex');
+  await expect(page.locator('.fl li[data-fixture="Own 2"] .chip.away')).toHaveCount(0);
+  await page.locator('.fl .venue').click();
+  await page.locator('.ctx').getByRole('menuitem', { name: 'Town hall' }).click();
+  expect(await addr()).toEqual(hall);
+  await page.keyboard.press('Control+z');
+  expect(await addr()).toEqual(start);
+});

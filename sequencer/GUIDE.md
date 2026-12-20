@@ -523,8 +523,12 @@ Three more demos come with their own room on the 3D stage:
 - **Not here tonight** (the own PARs stay in the van, the venue has house PARs on their addresses):
   right-click the lights, *Not here tonight*. They stay in every look and effect, nothing goes out to
   them, their addresses are free (no clash with the house PARs), and they show dark and faded on the
-  plan with a *not here* tag. *Here again* brings them back, one Undo either way. (Several saved
-  patches per venue, picked per night, aren't there yet.)
+  plan with a *not here* tag. *Here again* brings them back, one Undo either way.
+- **Venues** (three gigs a weekend, one show): the **Venue** button above the light list. *Save the
+  patch as a venue…* keeps every light's universe and address and which ones aren't there. Change the
+  patch for the next place, save that too. Before the gig, pick the venue there and the lights go on its
+  addresses (one Undo). The button shows the one picked last. A light added after a venue was saved
+  isn't in it and stays where it is (the toast says how many); *Save the patch as … again* takes it in.
 - **Edit off stage** (Program, next to Update, or right-click a cue): change a look while another one
   plays. Program shows the look you're changing, the lights go on with what's on stage, also when you
   go to Live and press GO. *Save it* stores it (the look on stage itself changes then, at once),
