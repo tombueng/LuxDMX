@@ -263,3 +263,13 @@ describe('Sound here', () => {
     } finally { delete (globalThis as any).AudioContext; }
   });
 });
+
+describe('a song\'s tempo', () => {
+  it('becomes the show\'s when it is up, file or not', async () => {
+    const { app } = await gig();
+    app.show.setlist.after[0].bpm = 156;
+    app.nextSong();
+    expect(app.show.timeline.name).toBe('Whiskey');
+    expect(app.show.settings.bpm).toBe(156);
+  });
+});

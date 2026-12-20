@@ -1022,7 +1022,8 @@ Three more demos come with their own room on the 3D stage:
 - **A gig in one show** (Timeline, **Set list**): every song of the night in one show, in order,
   each with its own file or demo song, tempo, parts and cues. The lights, cues, effects and live
   pages are shared, so a patch fix is made once. **Add a song** puts a new one at the end; a click
-  on a song shows it; double-click renames it, right-click (or ⋯) moves it earlier or later or
+  on a song shows it (and its tempo, when it has one, becomes the show's, with or without a file;
+  so does Next song); double-click renames it, right-click (or ⋯) moves it earlier or later or
   removes it (Alt+↑/↓ move the focused one). Pick several files at once in **Load a song…** and
   they become the set in the order of their names (number them 01, 02, …): the first goes on the
   song that's up, each other one is a new song with its tempo and parts found, and **Light them all**

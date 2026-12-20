@@ -3710,6 +3710,9 @@ class App {
     this.timeline.reset();
     if (i !== songIndex(this.show)) { this.checkpoint(); pickSong(this.show, i); this.markDirty(0); }
     const tl = this.show.timeline!;
+    // its tempo becomes the show's, file or not (a cover band without backing tracks stepped every
+    // song's chase at 120), as picking a cue list with a tempo does
+    if (tl.bpm !== undefined && this.songBpm(tl.bpm) && tl.bpm !== this.show.settings.bpm) { this.show.settings.bpm = tl.bpm; this.markDirty(0); }
     for (const [id, it] of firstLook(tl.items)) {
       const a = it.do, l = this.show.cueLists.find((x) => x.id === id), k = a.do === 'goto' ? l?.cues.findIndex((c) => c.id === a.cue) ?? -1 : -1;
       if (k < 0) continue;

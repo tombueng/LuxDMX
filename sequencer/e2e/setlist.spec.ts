@@ -237,3 +237,14 @@ test('the ? sheet lists the set list keys', async ({ page }) => {
   await expect(sheet).toContainText('Set list (Live)');
   await expect(sheet).toContainText('Next song: up and ready');
 });
+
+// A song's tempo counts without its file: picking the song sets the show's tempo (review 12: a band
+// without backing tracks had every chase at 120)
+test('picking a song with a tempo sets the show tempo, file or not', async ({ page }) => {
+  await gig(page);
+  await app(page, (a) => { a.show.setlist.after[0].bpm = 156; delete a.show.setlist.after[0].audio; });
+  const set = page.getByRole('region', { name: 'Set list' });
+  await set.locator('.pick').nth(1).click();
+  await expect(set.locator('li.cur .pick')).toContainText('Going To Hell');
+  await expect.poll(() => app(page, (a) => a.show.settings.bpm)).toBe(156);
+});
