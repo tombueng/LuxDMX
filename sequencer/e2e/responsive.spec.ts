@@ -315,3 +315,20 @@ test.describe('a bigger interface (120 %) on a wide screen', () => {
     expect((await page.locator('.top .show .name').boundingBox())!.width).toBeGreaterThan(30);
   });
 });
+
+// A tablet in the teacher's hand: the small buttons review 10 measured (13 to 22 px high) are big
+// enough for a finger now
+test.describe('a tablet', () => {
+  test.use({ viewport: { width: 768, height: 1024 }, hasTouch: true, isMobile: true });
+  test('Show it off and the timeline\'s small buttons are at least 36 px for a finger', async ({ page }) => {
+    await openConnected(page);
+    await patch(page, 'gen-dimmer', 2, 0, 'P');
+    const off = page.locator('.showoff');
+    await expect(off).toBeVisible();
+    expect((await off.boundingBox())!.height).toBeGreaterThanOrEqual(36);
+    await page.locator('.top .modes').getByRole('tab', { name: 'Timeline' }).click();
+    const small = page.locator('.octave button, .nl .open, .vol .snd');
+    await expect(small.first()).toBeVisible();
+    for (const b of await small.all()) if (await b.isVisible()) { const r = (await b.boundingBox())!; expect(Math.min(r.width, r.height), await b.getAttribute('aria-label') ?? '').toBeGreaterThanOrEqual(36); }
+  });
+});

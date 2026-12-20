@@ -888,4 +888,6 @@
     .preview { display: none; }
     .main { grid-template-rows: auto minmax(160px, 1fr) auto; }
   }
+  /* (a tablet: the level openers were 38x13 px, the tempo halves 24 wide, Sound here 20 high) */
+  @media (pointer: coarse) { .nl .open, .octave button, .vol .snd { min-height: 36px; min-width: 36px; } }
 </style>

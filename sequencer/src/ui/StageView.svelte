@@ -556,4 +556,5 @@
   .showoff { padding-block: 0; min-height: 0; height: auto; align-self: center; white-space: nowrap; line-height: inherit; }
   .absent { opacity: .3; } .absent :global(circle), .absent :global(rect) { stroke-dasharray: 3 2; }
   .lbl .away { font-style: italic; fill: var(--muted, #999); }
+  @media (pointer: coarse) { .showoff { min-height: 36px; } }
 </style>

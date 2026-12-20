@@ -132,4 +132,5 @@
   .chip.nextup.shot { color: var(--orange); border-color: color-mix(in srgb, var(--orange) 45%, transparent); }
   .bdot { width: .55rem; height: .55rem; border-radius: 50%; background: #5b6676; box-shadow: inset 0 0 0 1px #0006; }
   @media (pointer: coarse) { .chip.haze, .chip.nextup { min-height: 38px; } .chip.haze { padding-top: 0; padding-bottom: 0; } .chip.haze .stop { min-height: 38px; padding: .2rem .9rem; } }
+  @media (pointer: coarse) { .chip.sound { min-height: 36px; } }
 </style>
