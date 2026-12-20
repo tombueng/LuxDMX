@@ -8,7 +8,7 @@
   import NumField from './NumField.svelte';
   import { fieldUndo } from './fieldUndo';
   import { micInputs } from '../input/audio';
-  import { MIC_INPUT } from '../store/kept';
+  import { MIC_SENS, MIC_INPUT } from '../store/kept';
   $effect(() => fieldUndo());
 
   // The dot blinks on every beat the microphone hears.
@@ -40,6 +40,9 @@
       { label: "The computer's own (the browser picks)", icon: cur ? 'music' : 'check', run: () => void pick('') },
       ...ins.map((d) => ({ label: d.label, icon: d.id === cur ? 'check' : 'music', run: () => void pick(d.id) })),
       ...(ins.length && ins.every((d) => /^Input \d+$/.test(d.label)) ? [{ heading: 'Their names show once the microphone was allowed (tap ♪)' }] : []),
+      // (a quiet room: the soft beats missed; a mic by the PA in a club: every hi-hat a beat)
+      { heading: 'Hears a beat' },
+      ...(['high', 'normal', 'low'] as const).map((s) => ({ label: { high: 'Easily (a quiet input: a laptop mic across the room)', normal: 'Normally', low: 'Only the kick (loud, next to the PA)' }[s], icon: MIC_SENS.get() === s ? 'check' : 'music', run: () => { app.hearsBeat(s); ui.toast(`Hears a beat: ${{ high: 'easily', normal: 'normally', low: 'only the kick' }[s]}`, 2500); } })),
     ]);
   }
   // What goes to the stage (app.askOnStage asks first; blind is one click)

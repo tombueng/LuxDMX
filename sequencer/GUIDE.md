@@ -77,7 +77,9 @@ graphics driver, a VM: it drew one frame a second and GO came late); the 3D butt
    many, where, and Add. Most cheap PARs are one of the generic types: the channel table in the
    manual ("CH1 dimmer, CH2 red...") says which. Anything
    else: open a GDTF / QLC+ / OFL file, or make your own type, even by trying
-   the channels on the real fixture with the channel wizard. **Make my own…** has the usual layouts
+   the channels on the real fixture with the channel wizard (closed early, Escape by habit say, it
+   keeps the channels found so far; **Keep these 4, done** stops on purpose; the type editor asks
+   before Escape or a click beside it throws away changes). **Make my own…** has the usual layouts
    under **Start from…** (dimmer, RGB, RGBW, 7 and 8 channel PARs, moving heads, a wash, a gobo
    spot): take the one with the same number of channels, then **Check them on the fixture…**. It goes
    through them one by one with the light on (dimmer up, shutter open, white, a colour on its own)
@@ -112,7 +114,8 @@ graphics driver, a VM: it drew one frame a second and GO came late); the 3D butt
    each on one universe (PARs, spot and wash heads, pixel bars, strobes, blinders, haze, fog and
    the effect machines that suit the place), groups, 9 to 28 effects (pixel shows among them) and
    11 to 17 looks, so there's something to try at once; delete what you don't own. Types you make or
-   import are kept in the browser under **My fixtures**, so the next show has them too. Lights
+   import are kept in the browser under **My fixtures**, so the next show has them too (so are the
+   own types of a show file opened here, made on another laptop). Lights
    added to a show that already has looks can **play along like one that's there** ("In the
    looks: like PAR 3" in the Add dialog, suggested for a light of the same type or kind): they get
    its part in every look, its groups and its effects. Otherwise they stay dark until you set them.
@@ -162,7 +165,8 @@ graphics driver, a VM: it drew one frame a second and GO came late); the 3D butt
    A pad learned on one page still plays it while another page is on screen, unless that page
    has its own job for the same pad (a pedal for Next song doesn't go dead on a second page).
 
-Press `?` for every keyboard shortcut and `Ctrl+K` to find anything. No lights connected yet?
+Press `?` for every keyboard shortcut and `Ctrl+K` to find anything. The first Tab stop is a *Skip to the…* link past the
+top bar, and the cue and fixture lists tell a screen reader which one the arrows picked. No lights connected yet?
 With **the last show** chosen, the app opens with a **welcome** in front of everything (the plan
 and the 3D stage alike) while the show has nothing in it. It's two rows of tiles, each saying what it is and what's in it (how
 many lights and cues). The first time the demos come first; once a show of yours has lights, **Start a show** does:
@@ -360,7 +364,9 @@ Three more demos come with their own room on the 3D stage:
   with music that has a clear beat; the BPM field keeps your own tempo for when it's off.
   **Right-click ♪** picks which input it listens to (the mixer's booth out on a USB interface rather
   than the laptop's mic), kept on this computer; one that isn't plugged in falls back to the browser's
-  own. When the browser says no to the microphone it says how to allow it again.
+  own. When the browser says no to the microphone it says how to allow it again. The same menu sets
+  how easily it **hears a beat**: *Easily* for a quiet input (a laptop mic across the room), *Normally*,
+  or *Only the kick* (a loud club, the mic next to the PA, where every hi-hat was a beat). Kept too.
 - **Sound effects**: "Sound pulse" makes lights pulse with the bass, "VU meter" fills a pixel bar
   (or a row of PARs) with the loudness. Both listen through ♪ (without it they just sit at full).
   The DJ / Party template has both, and a "Bass" look that uses them.
@@ -381,6 +387,8 @@ Three more demos come with their own room on the 3D stage:
   reach the real machines once they're armed; until then the stage shows them and the wire stays at 0.
 - **From the top**: on a list that stays on its last cue (just recorded to the end, say), GO there
   does nothing and the GO bar shows *From the top*: cue 1 with its fade, no Release blackout first.
+  It's also there when Record put a list that wasn't playing on its new cue (the missed 12.5 put in
+  before the dress rehearsal).
 - **A list's settings** (the cog next to GO): its name; **At the end** (stay on the last cue,
   start over, or fade out); **Priority**: normally the list started last wins where two lists set
   the same light, a list set to *high* wins over newer ones (a house-lights list that mustn't be
@@ -400,7 +408,8 @@ Three more demos come with their own room on the 3D stage:
   the house comes up at the interval whatever it was on (Back doesn't run actions). For a play (cues
   with standby notes or follow-ons, or the list says so) the generated live page shows the whole cue list the way a play is run: number,
   name, fade, what follows and the standby note, the cue on stage lit and kept in view with the next two under it, the next one
-  marked; holding a row jumps there (a tap doesn't). No number or letter keys (an a or a q brushed
+  marked; holding a row jumps there (a tap doesn't): the cue's look and what it switches (the house
+  lights), but no confetti, sparks, flames, CO2 or fog burst from it, armed or not; GO into the cue fires them. No number or letter keys (an a or a q brushed
   mid-scene started an effect), no Blinder, Drop or Tempo; Release all and Fade out want holding, and
   so does Release on the GO bar (a tap says so); no Auto GO or Tap there. The
   house lights get GO and Back. Any page can have one (Edit, Add, "A whole cue list").
@@ -423,7 +432,8 @@ Three more demos come with their own room on the 3D stage:
   the hall lit and the church as outlines ("not in this look", where a dark light means "off").
   Fog and haze still stop with the next look. **Back** is one step back in either kind of list:
   the cue before, as the list builds it from the top, so what only the cue after it switched on
-  goes out again (tapping an earlier look still just sets what it names). In a play ("Run as a play"; a list with standby notes or follow-ons when it was opened) a
+  goes out again (tapping an earlier look still just sets what it names). Back puts what the cue
+  switches where it has it (the Preset brings the house lights up again), and fires no machines. In a play ("Run as a play"; a list with standby notes or follow-ons when it was opened) a
   cue is what the list adds up to at that point, so Back or a jump to cue 9 shows cue 9 whatever
   came before. So does a chase or sequence that steps by itself, so going round comes back to step
   1's look.
@@ -548,7 +558,9 @@ Three more demos come with their own room on the 3D stage:
 - **Auto GO** (Live, next to GO): steps through the list on its own every 1 to 32 bars, on the
   beat, and starts over at the end. With "follow the music" on, the looks change with the song's phrases. A party on autopilot.
   A GO by hand in between doesn't get stepped over half a second later: the next automatic one
-  waits for the bar after.
+  waits for the bar after. A look picked by hand (the first dance) stays: Auto GO *waits* on it
+  (said next to it) until the next GO. The screen stays on while Live shows and while anything runs by
+  itself (Auto GO, the song, the music, a fog timer), in Program too.
   The small *all* beside it opens the looks it goes through: tick them, or take *The calm ones* for
   dinner and *The big ones* for the party. GO by hand still plays every look.
   **Release** switches it off too, and the message offers the way back to the look that was on.
@@ -1235,6 +1247,7 @@ Three more demos come with their own room on the 3D stage:
 - **Render a video (up to 8K)**: **Render** (next to Record) draws the video frame by frame instead
   of recording it as it plays, so it never stutters, whatever the computer: **1080p**, **9:16**
   (1080 x 1920), **4K** (3840 x 2160) or **8K** (7680 x 4320), at 25, 30, 50 or 60 frames a second.
+  With views saved (Your views), **From** picks one: the camera is set there before the first frame.
   It renders **the song from its start**, **the song from the playhead** for as many seconds as you
   say (at most to the song's end: a short clip with its sound), or **the look as it is** for as many
   seconds, with no sound (without a song on the timeline, only that). It starts from the
@@ -1514,9 +1527,9 @@ out. **Save for QLC+** writes a workspace back: fixtures (library ones with thei
 generic ones as QLC+'s generic types), a scene per cue with the exact DMX values, a chaser per cue
 list, moves as EFX.
 
-**Paper and spreadsheets**: a list's tab menu prints that list's cue sheet; the menu (⋯, top right) prints one of every list (cue, fade, the lights at their levels, what
+**Paper and spreadsheets**: a list's tab menu prints that list's cue sheet; the menu (⋯, top right) prints one of every list (cue, fade, the lights at their levels, a winch or curtain at its height, what
 happens next, notes, and a blank Changes column to pencil in at tech; Then and Effects only when a cue
-uses them; "Save as PDF" in the print dialog) or saves it as CSV (written the way this
+uses them; the top line counts the first list's cues, "19 cues in Show (29 in all lists)"; "Save as PDF" in the print dialog) or saves it as CSV (written the way this
 browser writes numbers: in a German one with ';' between the columns and 2,5 for the times, so
 German Excel opens it as it is). **Print the patch**
 gives the setup sheet for the venue: every fixture by universe and address, its mode, and the DIP

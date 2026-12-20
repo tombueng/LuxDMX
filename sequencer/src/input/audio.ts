@@ -3,7 +3,7 @@
 // last second, a minimum gap between beats), which is what works for dance music and most bands.
 // Nothing leaves the computer; the audio isn't recorded.
 
-import { MIC_INPUT } from '../store/kept';
+import { MIC_INPUT, MIC_SENS } from '../store/kept';
 // The browser's words ("NotAllowedError: Permission denied", "Not supported") said plainly, with what to do
 export function micError(e: unknown): Error {
   const n = (e as DOMException)?.name;
@@ -25,6 +25,9 @@ type BeatFn = (t: number) => void;
 
 const SLICE = 0.02;            // seconds between measurements
 const HISTORY = 50;            // slices kept for the average (one second)
+// [margin multiplier, least margin, least loudness]: high hears a quiet input (a laptop mic across a
+// quiet room); low only a kick well over the rest (next to the PA)
+const SENS = { low: [1.15, 1.45, 1e-5], normal: [1, 1.25, 1e-5], high: [1, 1.25, 1e-8] } as const;
 const MIN_GAP = 0.27;          // no two beats closer than this (about 220 BPM)
 
 // Pure part (tested on its own): energies in, beats and tempo out.
@@ -34,6 +37,9 @@ export class BeatDetector {
   private last = -1;
   bpm = 0;
   confidence = 0;
+  // how much louder than usual a beat must be: high hears soft beats (a quiet room, a laptop mic),
+  // low only the kick (a loud club, a mic next to the PA)
+  sensitivity: 'low' | 'normal' | 'high' = 'normal';
 
   // One measurement (mean square of the bass) at time t. Returns true on a beat.
   push(t: number, energy: number): boolean {
@@ -43,8 +49,9 @@ export class BeatDetector {
     h.push(energy);
     if (h.length > HISTORY) h.shift();
     // Louder than usual by a margin that's smaller when the music is steady (more variance, more margin).
-    const c = Math.max(1.25, 1.55 - 0.0025 * variance / Math.max(1e-9, avg * avg));
-    const beat = h.length > 10 && energy > avg * c && energy > 1e-5 && (this.last < 0 || t - this.last >= MIN_GAP);
+    const [mul, floor, least] = SENS[this.sensitivity];
+    const c = Math.max(floor, (1.55 - 0.0025 * variance / Math.max(1e-9, avg * avg)) * mul);
+    const beat = h.length > 10 && energy > avg * c && energy > least && (this.last < 0 || t - this.last >= MIN_GAP);
     if (!beat) return false;
     this.last = t;
     this.beats.push(t);
@@ -109,7 +116,9 @@ export class MusicListener {
     this.buf = new Float32Array(an.fftSize);
     this.an = an;
     this.det = new BeatDetector();
+    this.det.sensitivity = MIC_SENS.get() as BeatDetector['sensitivity'];
   }
+  setSensitivity(s: 'low' | 'normal' | 'high') { MIC_SENS.set(s); this.det.sensitivity = s; }
 
   // One measurement; called by the output clock (40 times a second, also in a background tab).
   poll() {

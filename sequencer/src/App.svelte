@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { isFogTimer } from './model/library';
   import TopBar from './ui/TopBar.svelte';
   import ProgramView from './ui/ProgramView.svelte';
   import LiveView from './ui/LiveView.svelte';
@@ -58,17 +59,37 @@
   // a new selection (or picked cells): the 3D frame round the lights is back, to show what it is
   $effect(() => { void app.selected; void app.cellSel; untrack(() => { ui.selMarks = true; }); });
   $effect(() => { void app.view; void app.showId; untrack(() => app.noteView()); });
+  function skip(e: MouseEvent) {
+    e.preventDefault();
+    const main = document.getElementById('main');
+    const first = [...(main?.querySelectorAll<HTMLElement>('button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), [tabindex="0"]') ?? [])].find((el) => el.offsetParent !== null);
+    (first ?? main)?.focus();
+  }
+  // The screen kept awake while Live shows or anything runs by itself (Auto GO, the song, the music,
+  // a fog timer): away from Live the party went on and a laptop on battery could sleep mid-party
+  const awake = $derived(app.view === 'live' || app.autoGo > 0 || app.timeline.playing || app.music.on
+    || app.show.cueLists.some((l) => isFogTimer(l) && app.status[l.id]?.running));
+  $effect(() => {
+    if (!awake) return;
+    let lock: WakeLockSentinel | null = null, gone = false;
+    const take = () => { if (!gone && document.visibilityState === 'visible') navigator.wakeLock?.request('screen').then((l) => { if (gone) l.release(); else lock = l; }).catch(() => {}); };
+    take();
+    document.addEventListener('visibilitychange', take);
+    return () => { gone = true; document.removeEventListener('visibilitychange', take); lock?.release().catch(() => {}); };
+  });
 </script>
 
 <!-- where the pointer (or the keyboard) is says whether the 3D selection frame shows (ui.marksFrom) -->
 <svelte:document onpointerover={(e) => ui.marksFrom(e.target)} onfocusin={(e) => ui.marksFrom(e.target)} />
 
 <div class="app" class:in-live={app.view === 'live'}>
+  <!-- the first Tab stop: past the top bar's 25 controls to the view itself (Add lights on an empty stage) -->
+  <a class="skip" href="#main" onclick={skip}>Skip to the {app.view === 'program' ? 'stage and cues' : app.view}</a>
   <TopBar />
   <ConnectionBanner />
   <UnseenBar />
   <!-- menus and messages sit in the main region too (they float, but a screen reader finds them) -->
-  <main class="view" tabindex="-1" aria-label={app.view === 'program' ? 'Program' : app.view === 'timeline' ? 'Timeline' : app.view === 'console' ? 'Console' : 'Live'}>
+  <main class="view" id="main" tabindex="-1" aria-label={app.view === 'program' ? 'Program' : app.view === 'timeline' ? 'Timeline' : app.view === 'console' ? 'Console' : 'Live'}>
     {#if open.has('program')}<div class="pane" class:laying={laying === 'program'} hidden={app.view !== 'program'} inert={app.view !== 'program'}><ProgramView /></div>{/if}
     {#if open.has('timeline')}<div class="pane" class:laying={laying === 'timeline'} hidden={app.view !== 'timeline'} inert={app.view !== 'timeline'}><TimelineView /></div>{/if}
     {#if open.has('live')}<div class="pane" class:laying={laying === 'live'} hidden={app.view !== 'live'} inert={app.view !== 'live'}><LiveView /></div>{/if}
@@ -101,4 +122,6 @@
   .bo-frame span { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); background: var(--pink); color: #1a0010; font-weight: 800;
     font-size: .68rem; letter-spacing: .12em; text-transform: uppercase; padding: .1rem .7rem; border-radius: 6px 6px 0 0; }
   .view:focus { outline: none; }
+  .skip { position: absolute; left: .5rem; top: -3rem; z-index: 100; padding: .4rem .7rem; background: var(--panel, #222); border: 1px solid var(--accent, #6af); border-radius: 6px; }
+  .skip:focus { top: .5rem; }
 </style>

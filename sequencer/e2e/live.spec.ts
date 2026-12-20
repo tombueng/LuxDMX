@@ -370,7 +370,7 @@ test('Auto GO steps through the looks on the bar', async ({ page }) => {
   await page.locator('.strip').getByLabel('Auto GO').selectOption('0');
 });
 
-test('the screen stays on while Live is open, and lets go after', async ({ page }) => {
+test('the screen stays on while Live is open or Auto GO runs, and lets go after', async ({ page }) => {
   // a stand-in wake lock that counts (headless Chrome has no screen to keep on)
   await page.addInitScript(() => {
     const w = window as unknown as { locks: { taken: number; released: number } };
@@ -381,6 +381,11 @@ test('the screen stays on while Live is open, and lets go after', async ({ page 
   await expect.poll(() => page.evaluate(() => (window as any).locks.taken)).toBe(1);
   await page.locator('.top .modes').getByRole('tab', { name: 'Program' }).click();
   await expect.poll(() => page.evaluate(() => (window as any).locks.released)).toBe(1);
+  // Auto GO on, away from Live: kept on (the party runs on by itself), let go when it's off
+  await page.evaluate(() => { (window as any).__luxdmx.autoGo = 4; });
+  await expect.poll(() => page.evaluate(() => (window as any).locks.taken)).toBe(2);
+  await page.evaluate(() => { (window as any).__luxdmx.autoGo = 0; });
+  await expect.poll(() => page.evaluate(() => (window as any).locks.released)).toBe(2);
 });
 
 test('the GO strip shows the note of the next cue, the standby for the operator', async ({ page }) => {
@@ -708,4 +713,43 @@ test('recorded to the end: From the top on the GO bar, no blackout first', async
   await expect(strip.locator('.now')).toContainText('1.');
   await expect.poll(async () => (await channels(0, 2))).toEqual([255, 255]);
   await expect(strip.getByRole('button', { name: 'From the top' })).toHaveCount(0);
+});
+
+// The first dance pressed while Auto GO runs: it waits on that look until GO (review 11); and a play
+// parked on a cue by Record offers From the top
+test('Auto GO waits on a look picked by hand until GO', async ({ page }) => {
+  await openConnected(page);
+  await page.locator('.top .show').click();
+  await startTemplate(page, 'Bar');
+  await page.locator('.top .modes').getByRole('tab', { name: 'Live' }).click();
+  const strip = page.locator('.strip');
+  await strip.getByLabel('Auto GO').selectOption('1');
+  await page.waitForTimeout(400);
+  await page.keyboard.press('Space');
+  await page.locator('.live .tile').nth(2).click();
+  await expect(page.locator('.toast')).toContainText('Auto GO waits on this look');
+  await expect(strip.locator('.auto .held')).toHaveText('waits');
+  const at = await page.evaluate(() => { const a = (window as any).__luxdmx; return a.engine.status(a.liveList.id).index; });
+  await page.waitForTimeout(5000);                         // two bars at 128 BPM and more: still there
+  expect(await page.evaluate(() => { const a = (window as any).__luxdmx; return a.engine.status(a.liveList.id).index; })).toBe(at);
+  await page.waitForTimeout(400);
+  await page.keyboard.press('Space');
+  await expect(strip.locator('.auto .held')).toHaveCount(0);
+});
+
+test('a cue recorded into a list that was not playing: From the top on the GO bar', async ({ page }) => {
+  await openConnected(page);
+  await patch(page, 'gen-dimmer', 2, 0, 'D');
+  await selectAll(page);
+  await full(page); await record(page);
+  await intensity(page, 0.4); await record(page);
+  await intensity(page, 0.2); await record(page);
+  await page.evaluate(() => { const a = (window as any).__luxdmx; a.release(a.currentList); });
+  await expect.poll(() => page.evaluate(() => { const a = (window as any).__luxdmx; return a.engine.status(a.currentList).running; }), { timeout: 15000 }).toBe(false);
+  await page.evaluate(() => { const a = (window as any).__luxdmx; a.cueSel = [a.list.cues[0].id]; });
+  await intensity(page, 0.7); await record(page);
+  expect(await page.evaluate(() => (window as any).__luxdmx.parkedBy)).toBeTruthy();
+  await page.locator('.top .modes').getByRole('tab', { name: 'Live' }).click();
+  await page.locator('.strip').getByRole('button', { name: 'From the top' }).click();
+  await expect(page.locator('.strip .now')).toContainText('1.');
 });

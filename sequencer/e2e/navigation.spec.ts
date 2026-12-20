@@ -254,3 +254,16 @@ test('tab rows take the arrows: one Tab stop, Right opens the next tab (Program 
   await expect(side.last()).toHaveAttribute('aria-selected', 'true');
   await expect(side.last()).toBeFocused();
 });
+
+// A borrowed theatre show in Program: the cards with a standby note show the note chip, also when
+// they fire an action and move a winch (review 11)
+test('cue cards keep the note chip on cues with a standby', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await openConnected(page);
+  await page.locator('.top .show').click();
+  await startTemplate(page, 'Theatre');
+  await page.locator('.top .modes').getByRole('tab', { name: 'Program' }).click();
+  const cards = page.locator('.deck .card');
+  await expect(cards.first()).toBeVisible();
+  for (let i = 0; i < 3; i++) await expect(cards.nth(i).locator('.notechip')).toBeVisible();
+});

@@ -13,6 +13,7 @@ import { isHeld, enableValue, isGated, isMachine, MACHINE_PROGRAMS, MAX_ON, KINE
 import { FOGGY, type Cue, type CueAction, type CueList, type Effect, type FixtureMode, type Preset, type Resolved, type Show, type Values, type Fixture } from '../model/types';
 import { byShutter, headCellsOf, shutAt, capsOf, isLooks, modeOf, typeMap } from '../model/library';
 import { isWide, placesOfLight, spansOf } from '../model/pixelLayout';
+const SHOT_KEYS = new Set(['confetti', 'bubbles', 'flame', 'sparks', 'co2', 'fog', 'haze', 'fan']);
 import { ListPlayer, rampAt, type PlayerStatus, type Ramp } from './player';
 import { lerpResolved, resolveValues, spreadCells, stripCells } from './resolve';
 import { due as dueItems, type TimelineItem } from '../model/timeline';
@@ -199,10 +200,13 @@ export class Engine {
     // (without the cue's actions: going back to the preset doesn't bring the house lights up again;
     // the cue as the list builds it from the top, as its card shows it: what only the cue after it
     // switched on goes out, in a list of looks too)
-    if (p.running && p.index > 0) this.jumpTo(id, p.index - 1, undefined, false, false, true);
+    // (the cue's states again, the house lights where it has them; no machine fires going back)
+    if (p.running && p.index > 0) this.jumpTo(id, p.index - 1, undefined, 'safe', false, true);
   }
   // `exact`: only that cue's own values (see ListPlayer.jump)
-  jumpTo(id: string, i: number, fade?: number, actions = true, exact = false, asPlay = false) {
+  // `actions`: true runs the cue's actions; 'safe' (a jump by hand, Back) runs them but leaves the
+  // lists that only fire machines alone (a rehearsal jump to Finale fired its confetti and sparks)
+  jumpTo(id: string, i: number, fade?: number, actions: boolean | 'safe' = true, exact = false, asPlay = false) {
     const l = this.list(id);
     if (!l) return;
     this.jumped.delete(id);
@@ -211,8 +215,18 @@ export class Engine {
     // Actions can start lists whose cues start lists: a few levels deep is a show, more is a loop.
     if (actions && cue?.actions && this.depth < 8) {
       this.depth++;
-      try { for (const a of cue.actions) this.act(a, id); } finally { this.depth--; }
+      if (actions === 'safe') this.safe++;
+      try { for (const a of cue.actions) this.act(a, id); } finally { this.depth--; if (actions === 'safe') this.safe--; }
     }
+  }
+  private safe = 0;
+  // a list that only fires machines or puffs fog (a confetti shot, sparks, a fog burst): not on a jump
+  private shotOnly(id: string): boolean {
+    const l = this.list(id);
+    if (!l?.cues.length) return false;
+    let shot = false;
+    for (const c of l.cues) for (const v of Object.values(c.values)) for (const k in v) { if (!SHOT_KEYS.has(k)) return false; if (k !== 'fan') shot = true; }
+    return shot;
   }
   // The list as it was: on this cue, with the looks played before it (`history`, cue ids, it last).
   // Nothing it does as it starts happens again, and no machine fires from it.
@@ -519,6 +533,7 @@ export class Engine {
   jumpQuiet(id: string, i: number, fade?: number, actions = false) { this.jumpTo(id, i, fade, actions); this.jumped.add(id); }
   actQuiet(a: CueAction) { this.act(a); if (a.do === 'goto' || a.do === 'start' || a.do === 'go') this.jumped.add(a.list); }
   act(a: CueAction, from = '') {
+    if (this.safe > 0 && (a.do === 'start' || a.do === 'go' || a.do === 'goto') && this.shotOnly(a.list)) return;
     switch (a.do) {
       case 'start': if (a.list !== from) this.start(a.list); break;
       case 'go': if (a.list !== from) this.go(a.list); break;

@@ -200,3 +200,45 @@ test('matrices placed as a group stand on the stage on their lower edge, not hal
   await all.getByLabel('On', { exact: true }).selectOption('ground');
   await expect.poll(async () => (await fixtures(page)).every((f: any) => f.p3.y > 1.22 && f.p3.y < 2)).toBe(true);
 });
+
+// A home-made LED bar: four channels found, then Escape by habit. The four are kept in the table, and
+// the editor asks before Escape throws the half-made type away (review 11)
+test('Escape in the wizard keeps what was found; Escape in the editor asks first', async ({ page }) => {
+  await openConnected(page);
+  await openAdd(page);
+  await addDialog(page).getByRole('button', { name: 'Make my own…' }).click();
+  const ed = page.getByRole('dialog', { name: 'New fixture type' });
+  await ed.getByLabel('Model').fill('Strip Bar 10');
+  await ed.getByRole('button', { name: 'Find the channels on the fixture…' }).first().click();
+  const wz = page.getByRole('dialog', { name: 'Find the channels' });
+  await wz.getByRole('button', { name: 'Start', exact: true }).click();
+  for (const a of ['Dimmer', 'Red', 'Green']) await wz.getByRole('button', { name: a, exact: true }).click();
+  await expect(wz.getByRole('button', { name: 'Keep these 3, done' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(wz).toBeHidden();
+  await expect(page.locator('.toast')).toContainText('Kept the 3 channels found so far');
+  await expect(ed.getByLabel('Channel 3 function')).toHaveValue('green');
+  await page.keyboard.press('Escape');
+  const q = page.getByRole('dialog', { name: 'Throw away the changes to Strip Bar 10?' });
+  await expect(q).toBeVisible();
+  await q.getByRole('button', { name: 'Cancel' }).click();
+  await expect(ed).toBeVisible();
+  await expect(ed.getByLabel('Channel 3 function')).toHaveValue('green');
+});
+
+// A show from another laptop with a type made there: after opening it, the type is in My fixtures
+// for the next show too (review 11)
+test('a show opened from a file brings its own types into My fixtures', async ({ page }) => {
+  await openConnected(page);
+  await page.evaluate(async () => {
+    const a = (window as any).__luxdmx;
+    const t = { id: 'user:strip10', source: 'user', manufacturer: 'Me', model: 'Strip Bar 10', modes: [{ name: '3 ch', channels: [{ attr: 'red' }, { attr: 'green' }, { attr: 'blue' }] }] };
+    const s = JSON.parse(JSON.stringify(a.show));
+    s.meta.name = 'From the other laptop'; s.fixtureTypes = [t];
+    s.fixtures = [{ id: 'x', name: 'Bar', typeId: t.id, mode: '3 ch', universe: 0, address: 1, x: 0.5, y: 0.5 }];
+    await a.importShow(new File([JSON.stringify(s)], 'other.luxdmx.json', { type: 'application/json' }));
+    await a.newShow();
+  });
+  await openAdd(page);
+  await expect(addDialog(page).locator('.types.mine')).toContainText('Strip Bar 10');
+});
