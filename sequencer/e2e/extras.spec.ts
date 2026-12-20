@@ -381,7 +381,9 @@ test('a group never brighter than its limit, on the wire; the strobe limit from 
   await expect(page.locator('li[data-group="Blinders"]')).toContainText('max 60 %');
   await selectAll(page); await full(page);
   await expect.poll(() => channels(0, 2)).toEqual([153, 255]);
-  // Undo takes the limit away
+  // Undo: first the programmer's Full (it came after, review 17), then the limit
+  await page.keyboard.press('Control+z');
+  await expect(page.locator('li[data-group="Blinders"]')).toContainText('max 60 %');
   await page.keyboard.press('Control+z');
   await expect(page.locator('li[data-group="Blinders"]')).not.toContainText('max 60 %');
   // the strobe limit: found by "strobe", asked, kept in the show
