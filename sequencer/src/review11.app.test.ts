@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // What review 11 ran into: a rehearsal jump firing confetti, Back leaving the house dark, a first
 // dance gone after a bar, the dress rehearsal starting at the cue just recorded.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { freshApp } from './app.harness';
 
 const manual = { mode: 'manual' };
@@ -70,5 +70,21 @@ describe('Record in a play that is not running', () => {
     expect(app.parkedBy).toBe('P');
     app.jump('P', 0);
     expect(app.parkedBy).toBeNull();
+  });
+});
+
+describe('a show opened from a file', () => {
+  it('brings its own fixture types into My fixtures', async () => {
+    const { app } = await freshApp();
+    const store = await import('./store/shows');
+    const saved: string[] = [];
+    vi.spyOn(store, 'saveMyType').mockImplementation(async (x) => { saved.push(x.id); });
+    const t = { id: 'user:strip10', source: 'user', manufacturer: 'Me', model: 'Strip Bar 10', modes: [{ name: '3 ch', channels: [{ attr: 'red' }, { attr: 'green' }, { attr: 'blue' }] }] };
+    const show = JSON.parse(JSON.stringify(app.show));
+    show.meta.name = 'From the other laptop';
+    show.fixtureTypes = [t];
+    show.fixtures = [{ id: 'x', name: 'Bar', typeId: t.id, mode: '3 ch', universe: 0, address: 1, x: 0.5, y: 0.5 }];
+    await app.importShow(new File([JSON.stringify(show)], 'other.luxdmx.json', { type: 'application/json' }));
+    expect(saved).toEqual(['user:strip10']);
   });
 });

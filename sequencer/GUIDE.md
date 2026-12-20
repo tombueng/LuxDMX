@@ -114,7 +114,8 @@ graphics driver, a VM: it drew one frame a second and GO came late); the 3D butt
    each on one universe (PARs, spot and wash heads, pixel bars, strobes, blinders, haze, fog and
    the effect machines that suit the place), groups, 9 to 28 effects (pixel shows among them) and
    11 to 17 looks, so there's something to try at once; delete what you don't own. Types you make or
-   import are kept in the browser under **My fixtures**, so the next show has them too. Lights
+   import are kept in the browser under **My fixtures**, so the next show has them too (so are the
+   own types of a show file opened here, made on another laptop). Lights
    added to a show that already has looks can **play along like one that's there** ("In the
    looks: like PAR 3" in the Add dialog, suggested for a light of the same type or kind): they get
    its part in every look, its groups and its effects. Otherwise they stay dark until you set them.

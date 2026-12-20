@@ -3595,6 +3595,10 @@ class App {
     const taken = new Set(this.shows.map((m) => m.name));
     if (taken.has(s.meta.name)) { let k = 2; while (taken.has(`${s.meta.name} (${k})`)) k++; s.meta.name = `${s.meta.name} (${k})`; }
     await this.startShow(s);          // a show of its own in the browser, next to the one that was open
+    // its own types (made by hand on another laptop) go into My fixtures here too, for the next show
+    const known = new Set(this.myTypes.map((t) => t.id));
+    const theirs = (s.fixtureTypes ?? []).filter((t) => t.source !== 'generic' && !known.has(t.id));
+    if (theirs.length) { for (const t of theirs) await saveMyType(t).catch(() => {}); await this.refreshMyTypes(); }
     // (with no song on it the Timeline is empty: its looks are on Live)
     if (this.view === 'timeline' && !s.timeline?.items.length) this.view = s.cueLists.some((l) => l.cues.length) ? 'live' : 'program';
     this.sayRepaired(notes);
