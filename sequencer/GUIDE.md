@@ -540,9 +540,10 @@ Three more demos come with their own room on the 3D stage:
   them, their addresses are free (no clash with the house PARs), and they show dark and faded on the
   plan with a *not here* tag. *Here again* brings them back, one Undo either way.
 - **Venues** (three gigs a weekend, one show): the **Venue** button above the light list. *Save the
-  patch as a venue…* keeps every light's universe and address and which ones aren't there. Change the
+  patch as a venue…* keeps every light's universe, address and model (the house's 16-bit heads at the hall,
+  your own 8-channel ones at the club) and which ones aren't there. Change the
   patch for the next place, save that too. Before the gig, pick the venue there and the lights go on its
-  addresses (one Undo). The button shows the one picked last, with *(changed)* when the patch moved on
+  addresses and models (one Undo; overlapping lights are said). The button shows the one picked last, with *(changed)* when the patch moved on
   since it was saved; going to another venue then asks whether to save it first. A light added after a
   venue was saved wasn't there, so at that venue it's not here tonight (the toast says how many):
   *Here again* and *Save the patch as … again* take it in. The printed patch and Check the patch leave

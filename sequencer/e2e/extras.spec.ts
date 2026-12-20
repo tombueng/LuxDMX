@@ -549,3 +549,30 @@ test('a damaged show file: said right away, no question about the stage first', 
   await expect(shows).toContainText("damaged or not a show file");
   await expect(page.getByRole('dialog', { name: 'This show is on stage' })).toHaveCount(0);
 });
+
+// A venue keeps each light's model: the hall's 16-bit heads, the band's own 8-channel ones back at
+// the club (review 12: the club got the hall's layout and it said "every light on its address")
+test('venues keep the model: back at Club A the heads are 8-channel again', async ({ page }) => {
+  await openConnected(page);
+  await patch(page, 'gen-mover8', 2, 0, 'Head');
+  const where = () => page.evaluate(() => (window as any).__luxdmx.show.fixtures.map((f: any) => [f.typeId, f.address]));
+  const start = await where();
+  expect(start.map((x: any) => x[0])).toEqual(['gen-mover8', 'gen-mover8']);
+  const save = async (name: string, again = false) => {
+    await page.locator('.fl .venue').click();
+    await page.locator('.ctx').getByRole('menuitem', { name: again ? 'Save the patch as another venue…' : 'Save the patch as a venue…' }).click();
+    const d = page.getByRole('dialog', { name: 'Save the patch as a venue' });
+    await d.getByRole('textbox').fill(name);
+    await d.getByRole('button', { name: 'Save the venue' }).click();
+    await expect(page.locator('.fl .venue')).toHaveText(name);
+  };
+  await save('Club A');
+  await page.evaluate(() => { const a = (window as any).__luxdmx; const [h1, h2] = a.show.fixtures; a.changeType(h1.id, 'gen-mover16'); a.changeType(h2.id, 'gen-mover16'); h2.address = h1.address + 11; a.engine.refresh(); });
+  await expect(page.locator('.fl .venue')).toContainText('changed');
+  await save('Hall B', true);
+  await page.locator('.fl .venue').click();
+  await page.locator('.ctx').getByRole('menuitem', { name: 'Club A' }).click();
+  await expect(page.locator('.toast')).toContainText('Club A: every light on its address there');
+  await expect(page.locator('.toast')).not.toContainText('overlap');
+  expect(await where()).toEqual(start);
+});

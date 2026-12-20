@@ -2282,7 +2282,7 @@ class App {
   saveVenue(name: string, id?: string): string {
     this.checkpoint();
     const patch: Venue['patch'] = {};
-    for (const f of this.show.fixtures) patch[f.id] = { u: f.universe, a: f.address, ...(f.absent ? { absent: true as const } : {}) };
+    for (const f of this.show.fixtures) patch[f.id] = { u: f.universe, a: f.address, t: f.typeId, m: f.mode, ...(f.absent ? { absent: true as const } : {}) };
     if (!this.show.venues) this.show.venues = [];
     const vs = this.show.venues;          // (not ??=: that hands back the plain array, not the state's)
     let v = id ? vs.find((x) => x.id === id) : undefined;
@@ -2302,6 +2302,9 @@ class App {
       // (a light the venue never saw wasn't there: the house PARs added at the town hall aren't at Club Rex)
       if (!p) { unknown++; f.absent = true; continue; }
       f.universe = p.u; f.address = p.a;
+      // (its model there too: back at the club the band's own 8-channel heads got the hall's 11-channel layout)
+      const t = p.t ? this.types.get(p.t) : undefined;
+      if (t && (f.typeId !== t.id || (p.m !== undefined && f.mode !== p.m))) this.retype(f, t, p.m ?? '');
       if (p.absent) f.absent = true; else delete f.absent;
     }
     this.show.venue = v.id;
@@ -2313,7 +2316,7 @@ class App {
   venueChanged(id = this.show.venue): boolean {
     const v = this.show.venues?.find((x) => x.id === id);
     if (!v) return false;
-    return this.show.fixtures.some((f) => { const p = v.patch[f.id]; return !p ? !f.absent : p.u !== f.universe || p.a !== f.address || !!p.absent !== !!f.absent; });
+    return this.show.fixtures.some((f) => { const p = v.patch[f.id]; return !p ? !f.absent : p.u !== f.universe || p.a !== f.address || !!p.absent !== !!f.absent || (!!p.t && (p.t !== f.typeId || (p.m !== undefined && p.m !== f.mode))); });
   }
   forgetVenue(id: string) {
     const vs = this.show.venues;

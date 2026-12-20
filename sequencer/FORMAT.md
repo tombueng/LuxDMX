@@ -251,9 +251,10 @@ the deck, by its kind, under its 2D place):
 ### Venues
 
 The same show on another rig (Club Rex, the town hall). `venues` is optional:
-`[{ "id", "name", "patch": { "<fixture id>": { "u": 0, "a": 17, "absent": true } } }]`, where `u` and
-`a` are the light's universe and address there and `absent` that it isn't there. Picking a venue writes
-those onto the fixtures (`universe`, `address`, `absent`); a fixture not in the venue's `patch` (added
+`[{ "id", "name", "patch": { "<fixture id>": { "u": 0, "a": 17, "t": "gen-mover8", "m": "", "absent": true } } }]`, where `u` and
+`a` are the light's universe and address there, `t` and `m` its fixture type and mode there (optional: older
+files have none, then the type stays as it is) and `absent` that it isn't there. Picking a venue writes
+those onto the fixtures (`universe`, `address`, `typeId`, `mode`, `absent`; a new type refits the cue values as Replace does); a fixture not in the venue's `patch` (added
 later) wasn't there and gets `absent`, an id in it that no fixture has is ignored. `venue` is the id of the venue
 picked last (left out when it names none). A broken entry is left out when the show is read.
 

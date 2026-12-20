@@ -6,6 +6,21 @@ import { mendShow } from './model/mend';
 import { emptyShow } from './model/format';
 
 describe('venues', () => {
+  it('keeps each light\'s model: back at the club the heads are the 8-channel ones again', async () => {
+    const { app } = await freshApp();
+    app.show.fixtures.push({ id: 'h', name: 'Head 1', typeId: 'gen-mover8', mode: '', universe: 0, address: 29, x: 0.5, y: 0.5 } as never);
+    const club = app.saveVenue('Club A');
+    app.changeType('h', 'gen-mover16');
+    const fx = () => app.show.fixtures.find((f: { id: string }) => f.id === 'h')!;
+    expect(fx().typeId).toBe('gen-mover16');
+    expect(app.venueChanged()).toBe(true);               // (another model is a change)
+    const hall = app.saveVenue('Hall B');
+    app.useVenue(club);
+    expect(fx().typeId).toBe('gen-mover8');
+    app.useVenue(hall);
+    expect(fx().typeId).toBe('gen-mover16');
+    expect(app.venueChanged()).toBe(false);
+  });
   it('saves where each light is and who is not there; picking one puts them back; new lights stay', async () => {
     const { app } = await freshApp();
     app.show.fixtures.push({ id: 'a', name: 'A', typeId: 'gen-dimmer', mode: '', universe: 0, address: 1, x: 0.3, y: 0.5 } as never);
