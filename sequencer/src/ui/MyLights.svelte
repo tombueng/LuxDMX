@@ -27,6 +27,9 @@
     count: number; typeId: string; own?: FixtureType; mode: string; spot: Spot; start: number | null; unsure?: boolean }
   const row = (r: Pick<Row, 'key' | 'icon' | 'what' | 'hint' | 'name' | 'kinds' | 'types' | 'spots' | 'max' | 'count'>): Row => ({ ...r, typeId: r.types[0], mode: '', spot: r.spots[0], start: null });
   let rows = $state<Row[]>([
+    // (a theatre, a school hall: lamps on a dimmer pack, one channel each. First, so a pack set to 1
+    // gets 1 to 12, as packs usually are; they light the front in the looks)
+    row({ key: 'dim', icon: 'dimmer', what: 'Dimmer channels', hint: 'Lamps on a dimmer pack (fresnels, profiles, PCs): one channel each', name: 'Dimmer', kinds: ['dimmer'], count: 0, max: 48, spots: ['front', 'back', 'both'], types: ['gen-dimmer'] }),
     row({ key: 'par', icon: 'fixture', what: 'LED PARs', hint: 'Round colour lights, the usual start', name: 'PAR', kinds: ['par'], count: 4, max: 24, spots: ['front', 'back', 'both', 'floor', 'floorfront'],
       types: ['gen-drgbsms', 'gen-rgb', 'gen-drgb', 'gen-rgbw', 'gen-drgbw', 'gen-drgbws', 'gen-drgbwsms', 'gen-drgbwauvs'] }),
     row({ key: 'head', icon: 'mover', what: 'Moving heads', hint: 'They turn and tilt', name: 'Head', kinds: ['mover'], count: 0, max: 16, spots: ['back', 'front', 'floor', 'floorfront'],
