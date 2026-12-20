@@ -1265,6 +1265,7 @@
   type ROpts = { size: RenderSize; fps: RenderFps; what: 'song' | 'here' | 'look'; seconds: number; programmer: boolean };
   // (1080p and 10 s: 4K and 30 s took minutes and ~130 MB for a first try)
   const R_DEFAULT: ROpts = { size: '1080p', fps: 30, what: 'song', seconds: 10, programmer: false };
+  let rView = $state('');              // a saved view to render from ('' where the camera is now)
   let rOpts = $state<ROpts>((() => {
     const v = { ...R_DEFAULT, ...RENDER_OPTS.get() } as ROpts;
     if (!RENDER_ORDER.includes(v.size)) v.size = R_DEFAULT.size;
@@ -1309,6 +1310,9 @@
     if (rendering || take || !renderer || !canvas || !host) return;
     renderPanel = false;
     if (!renderable) { ui.toast('This browser can\'t render video (no WebCodecs). Chrome, Edge and Safari can.', 7000); return; }
+    // (from a saved view: the camera set there first, no flight in the first frames)
+    const sv = rView ? app.show.settings.stage3d?.views?.find((v) => v.name === rView) : undefined;
+    if (sv) { fly = null; camMode = null; lensBack(); camera.position.set(...sv.p); controls.target.set(...sv.t); controls.update(); }
     const o = $state.snapshot(rOpts) as ROpts, size = RENDER_SIZES[o.size];
     const big = tooBig(size.w, size.h, cardLimits(), size.label);
     if (big) { ui.toast(big, 9000); return; }
@@ -1645,6 +1649,13 @@
         </div>
         <label class="fld"><span>Frames a second</span>
           <select bind:value={rOpts.fps} aria-label="Frames a second">{#each RENDER_FPS as f (f)}<option value={f}>{f}</option>{/each}</select></label>
+        {#if app.show.settings.stage3d?.views?.length}
+          <label class="fld"><span>From</span>
+            <select bind:value={rView} aria-label="Render from">
+              <option value="">where the camera is now</option>
+              {#each app.show.settings.stage3d.views as v (v.name)}<option value={v.name}>the view {v.name}</option>{/each}
+            </select></label>
+        {/if}
         <div class="what" role="radiogroup" aria-label="What to render">
           {#if songThere}
             <label class="ck"><input type="radio" name="rwhat" value="song" bind:group={rOpts.what} /> The song, from its start</label>

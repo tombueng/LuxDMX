@@ -250,3 +250,32 @@ test('Save a picture: a PNG at the chosen size; a view saved with the show, gone
   await s3.getByRole('group', { name: 'Your views' }).getByRole('button', { name: 'Table 12', exact: true }).click();
   await expect.poll(async () => { const c = await page.evaluate(() => (window as any).__stage3d.cam()); return Math.hypot(...c.p.map((v: number, i: number) => v - at.p[i])); }, { timeout: 5000 }).toBeLessThan(0.05);
 });
+
+// A saved view as where a render starts (a venue's camera for the client's video): the camera goes
+// there first, and stays there
+test('render from a saved view: the camera starts there', async ({ page }) => {
+  await page.addInitScript(() => { delete (window as any).showSaveFilePicker; });
+  await openConnected(page);
+  await patch(page, 'gen-rgb', 2, 0, 'W');
+  await selectAll(page); await full(page);
+  await open3d(page);
+  const s3 = page.locator('.s3');
+  await s3.getByRole('button', { name: 'Top', exact: true }).first().click();
+  await page.waitForTimeout(300);
+  const at = await page.evaluate(() => (window as any).__stage3d.cam());
+  await s3.getByRole('button', { name: 'Pick a camera move' }).first().click();
+  await s3.getByRole('group', { name: 'Your views' }).getByRole('button', { name: 'Save this view…' }).click();
+  const ask = page.getByRole('dialog', { name: 'Save this view' });
+  await ask.getByLabel('Name').fill('Table 12');
+  await ask.getByRole('button', { name: 'Save the view' }).click();
+  await s3.getByRole('button', { name: 'Front', exact: true }).first().click();
+  await page.waitForTimeout(300);
+  const p = await panel(page);
+  await p.getByRole('button', { name: '1080p', exact: true }).click();
+  await p.getByLabel('Seconds to render').fill('1');
+  await p.getByRole('radio', { name: /The look as it is/ }).check();
+  await p.getByLabel('Render from').selectOption('Table 12');
+  await Promise.all([page.waitForEvent('download', { timeout: 200_000 }), p.getByRole('button', { name: 'Render 1080p' }).click()]);
+  const c = await page.evaluate(() => (window as any).__stage3d.cam());
+  expect(Math.hypot(...c.p.map((v: number, i: number) => v - at.p[i]))).toBeLessThan(0.05);
+});
