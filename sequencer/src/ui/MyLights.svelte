@@ -2,6 +2,7 @@
   // "These are my lights": how many PARs, heads and bars, how big the stage, and there's a show to
   // play: the lights placed and addressed, groups, looks, effects, a Live page. At the end the
   // addresses to set on the real ones, and the way on (try the looks, set up the heads).
+  import { draws3dFast } from '../perf/gpu';
   import Modal from './Modal.svelte';
   import FixtureEditor from './FixtureEditor.svelte';
   import Icon from './Icon.svelte';
@@ -104,7 +105,7 @@
       const ids = app.show.fixtures.map((f) => f.id);
       const unsure = unsureRows.map((u) => ({ what: u.what, ids: app.show.fixtures.filter((f) => f.typeId === u.type).map((f) => f.id) })).filter((u) => u.ids.length);
       made = { play: forPlay, looks, lights, heads: ids.filter((i) => app.caps(i).position), lamps: ids.filter((i) => app.kinds[i] !== 'fog' && app.kinds[i] !== 'sfx'), unsure };
-      ui.stage3d = true;
+      ui.stage3d = draws3dFast();      // (a computer that draws 3D in software starts in 2D)
     } catch (e) { err = (e as Error).message; } finally { working = false; }
   }
   const manyUnis = $derived(new Set((made?.lights ?? patch.lights).map((l) => l.universe)).size > 1);

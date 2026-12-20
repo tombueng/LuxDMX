@@ -139,3 +139,16 @@ test('the same box at a new address: no red alarm, the old address forgotten in 
     await expect.poll(async () => (await channels(0, 8, host2)).some((v) => v > 0)).toBe(true);
   } finally { try { process.kill(-box2.pid!); } catch { /* gone */ } }
 });
+
+// A laptop drawing 3D in software (1 frame a second, GO a second late): a first show starts in 2D
+test('a computer that draws 3D in software: "These are my lights" starts on 2D, a fast one on 3D', async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.addInitScript(() => localStorage.setItem('luxdmx.seq.gl', 'slow'));
+  await openConnected(page);
+  await page.locator('.stage-wrap').getByRole('button', { name: 'Tell it what I have' }).click();
+  const d = page.getByRole('dialog', { name: 'These are my lights' });
+  await d.getByRole('button', { name: 'Make my show' }).click();
+  await expect(page.getByRole('dialog', { name: 'Your show is ready' })).toBeVisible();
+  expect(await page.evaluate(async () => (await import('/src/ui/ui.svelte.ts')).ui.stage3d)).toBe(false);
+  expect(await page.evaluate(async () => (await import('/src/perf/gpu.ts')).draws3dFast())).toBe(false);
+});

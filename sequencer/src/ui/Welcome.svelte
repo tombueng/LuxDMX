@@ -11,6 +11,7 @@
   // A dialog over everything (the plan and the 3D stage alike). It comes up by itself when the app
   // opens on a show with nothing in it (Modals.svelte), once per show; "Get started" on an empty
   // stage brings it back.
+  import { draws3dFast } from '../perf/gpu';
   import Modal from './Modal.svelte';
   import Icon from './Icon.svelte';
   import { app } from '../app.svelte';
@@ -79,9 +80,9 @@
     if (!await leaveStage()) return;
     const s = lightsOnly(build());
     await app.startShow(s);
-    if (in3d) ui.stage3d = true;
+    if (in3d) ui.stage3d = draws3dFast();   // (in software it drew 1 frame a second: 2D, the 3D button is there)
     onclose();
-    ui.toast(`${name}: ${s.fixtures.length} lights in their places, nothing programmed yet. Select some and pick a colour to start.`, 6000);
+    ui.toast(`${name}: ${s.fixtures.length} lights in their places, nothing programmed yet. Select some and pick a colour to start.${in3d && !ui.stage3d ? ' (In 2D: this computer draws 3D slowly. The 3D button is above the stage.)' : ''}`, 7000);
   }
   async function rigDemo(d: Demo) {
     const m = await import('../content/demos');

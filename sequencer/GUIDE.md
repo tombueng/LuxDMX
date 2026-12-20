@@ -38,6 +38,8 @@ Live page; the ten looks are there to start your cues from. At the end it lists 
 **Try the looks** on Live or **Set up the heads**. With no box yet, **Connect your box** is there too.
 What was open stays under Shows, and everything can be changed
 later. It remembers your answers: for one PAR more, open it again and make the show anew.
+It opens the stage in 3D, or in 2D on a computer that draws 3D in software (an old laptop with no
+graphics driver, a VM: it drew one frame a second and GO came late); the 3D button is above the stage.
 
 1. **Connect your LuxDMX.** Top right, `+`, type the box's address (what you'd type to open its
    web page), **Add LuxDMX** (it connects at once: **Connect** on its pill does it again later) and **Allow** in the popup. The popup has to stay open: it's the
