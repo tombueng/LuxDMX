@@ -45,8 +45,8 @@ allows unknown fields everywhere, like readers must).
   damaged on the way), and nothing in it may stop the lights. The app reads it like this: an
   entry of a list that isn't an object (a `null`), or has no id or the id of
   one before it, is left out; a number written as text (`"0"`) is that number; a number outside
-  its range is brought into it (levels 0 to 1, tempos (`bpm`) 20 to 300, fades and waits 0 to
-  3600 s, effect `speed` 0.05 to 3600, `blocks` 1 to 512, a fog button's `max` 1 to 60 s, 10 s
+  its range is brought into it (levels 0 to 1, tempos (`bpm`) 20 to 300, fades, delays and release
+  times 0 to 3600 s, a `wait` or `follow` time 0 to 86400 s (one that can't be read waits for GO), `beats` 0 to 10000, effect `speed` 0.05 to 3600, `blocks` 1 to 512, a fog button's `max` 1 to 60 s, 10 s
   when it has none, a timeline's `duration` at most a day); something that isn't a number where one goes (or is endless, like `1e999`) is
   left out, so its default plays. A fixture whose `universe` or `address` can't be read, or is
   out of range, is kept with `absent: true` on the nearest address it could have (sending it would
@@ -76,8 +76,8 @@ allows unknown fields everywhere, like readers must).
 | `effects` | Effect[] | chases, rainbows, moves: see Effects |
 | `pages` | Page[] | live control pages: see Pages |
 | `venues`, `venue` | Venue[], string | the rig per venue and the one picked last: see Fixtures, Venues |
-| `outputs` | object | `devices`: `[{ "host": "192.168.1.50" }]`, the LuxDMX boxes to send to |
-| `settings` | object | `bpm`: tempo for beat-based cues and effects; `stage`: `{ image, opacity }`, a picture (data: URL) drawn under the stage; `marks`: the stage's marks, below; a widget's `hold: true`: it fires only when held 400 ms; `stage3d.views`: camera views saved with the show, `{ name, p, t }` with where the camera stands and what it looks at in metres; `strobeMax`: the fastest strobe any light may do, 0 to 1 of its range (not set: no limit) |
+| `outputs` | object | `devices`: `[{ "host": "192.168.1.50" }]`, the LuxDMX boxes to send to; `{ "host": "link", "proto": "sacn" }` is LuxDMX Link on this computer, sending `artnet` (the default), `sacn` or `both` to any node |
+| `settings` | object | `bpm`: tempo for beat-based cues and effects; `stage`: `{ image, opacity }`, a picture (data: URL) drawn under the stage; `marks`: the stage's marks, below; `stage3d.views`: camera views saved with the show, `{ name, p, t }` with where the camera stands and what it looks at in metres; `strobeMax`: the fastest strobe any light may do, 0 to 1 of its range (not set: no limit) |
 | `timeline`, `setlist` | object | the song that's up, and the other songs of the set: see The timeline, The set list |
 | `extensions` | object | anything else, under reverse-domain keys |
 
@@ -133,7 +133,7 @@ allows unknown fields everywhere, like readers must).
 | `colorWheel` | colour wheel; slots are `ranges` with a `color` |
 | `pan`, `tilt` | position; `fine: true` marks the low byte of a 16-bit pair |
 | `strobe` | 0 = no strobe, then slow to fast |
-| `shutter` | `ranges` with `kind` `open`, `closed`, `strobe` |
+| `shutter` | `ranges` with `kind` `open`, `closed`, `strobe` (and on wheels `slot`, or `other`) |
 | `gobo` | gobo wheel; slots are `ranges` |
 | `gobo2` | a second gobo wheel (most profile spots have a static and a rotating one); slots are `ranges` |
 | `goboRotation`, `gobo2Rotation`, `prism`, `prismRotation`, `zoom`, `focus`, `iris`, `frost` | beam (each wheel's rotation, the prism and its turning) |
@@ -337,7 +337,8 @@ The state of one fixture. Every field is optional: a missing field means "not to
 
 `kind` is `color`, `position`, `beam` or `intensity`. `values` apply to every fixture that has the
 attribute; `perFixture` overrides them per fixture (positions usually live there). Presets don't
-reference other presets.
+reference other presets. `mark` (optional): the id of a mark in `settings.marks` this position preset
+points at; it's worked out again when a head is lined up.
 
 ## Cue lists
 
@@ -357,6 +358,7 @@ whose cues advance on their own, a theatre show is a list you step through with 
 }
 ```
 
+- `color` (optional, `#rrggbb`): the list's colour on the tabs, its buttons and the timeline.
 - `end`: `stop` (stay on the last cue), `loop` (back to the first), `release` (fade out).
 - `priority` (`low`, `normal`, `high`), `releaseTime` (seconds, default 2) and `restart` (`first`
   or `resume`) are optional.
@@ -397,7 +399,7 @@ whose cues advance on their own, a theatre show is a list you step through with 
 | `stop` | `list` | stop that list at once |
 | `master` | `list`, `level` | set that list's level (0 to 1) |
 | `blackout` | `on` | blackout on or off |
-| `goto` | `list`, `cue` | play that cue (by id) of that list, whatever it was on (house lights up at the interval) |
+| `goto` | `list`, `cue`, `fade` | play that cue (by id) of that list, whatever it was on (house lights up at the interval); `fade` (optional, seconds) fades it in that fast instead of the cue's own |
 
 How a cue plays depends on the list. In a play (`play: true`; a file without `play` is a play
 when any cue has a `note` or a `follow` advance, decided once when it's opened) and in a list
@@ -414,7 +416,7 @@ them: the next cue that doesn't set them takes them to 0.
 `{ "do": "off" }` is a cue action too: every list fades out and effects stop (not a blackout,
 the next look comes up).
 
-## The timetable
+## Marks and moving heads
 
 `settings.marks` (optional): marks on the real stage (bits of tape) that moving heads are steered
 onto to work out where they really hang (Set up lights):
@@ -428,6 +430,8 @@ effect's pan is then that part of 540° (its tilt of 270°) for every head whate
 turns them all the same way round seen from above, and tilt plus goes up (towards the audience for a
 beam straight down or up). `invertPan` / `invertTilt` still mirror a head. Without it an effect moves
 each head by a part of its own range, whichever way that goes. Cues and presets are the same either way.
+
+## The timetable
 
 `settings.schedule` (optional) runs actions by the clock while the app is open:
 
@@ -603,7 +607,7 @@ look.
 `settings.consoleMidi` (optional): the console's faders on a MIDI controller, a list of
 `{ "to": "list:l1", "midi": { "kind": "cc", "ch": 1, "num": 7 } }`. `to` is `grand` (the grand
 master), `list:<id>` (a cue list's fader), `group:<id>` (a group's master) or `light:<id>` (a
-light's level); `kind` is `cc` or `note`, `ch` 1 to 16, `num` 0 to 127. One control moves one
+light's level); `kind` is `cc`, `note` or `pc` (a program change), `ch` 1 to 16, `num` 0 to 127. One control moves one
 fader. They work in every view, not just on the console.
 
 ## How several cue lists combine (for readers that play shows)
@@ -833,7 +837,7 @@ Live pages are grids of controls for playing the show.
 
 Every widget has `id`, `type` and optional `label`, `color` (`#rrggbb`), `size` (1 or 2 cells
 wide), `key` (one keyboard key that presses it) and `midi` (a MIDI control that presses or moves
-it: `{ "kind": "note" | "cc", "ch": 1..16, "num": 0..127 }`; a note or a control above half
+it: `{ "kind": "note" | "cc" | "pc", "ch": 1..16, "num": 0..127, "dev"?: "…" }`, `pc` a program change (a foot switch, a press each time), `dev` the device it was learned from (others on the same channel don't play it); and `hold` (`true`: it fires only when held 400 ms); a note or a control above half
 presses a button, a control moves a fader). By `type`:
 
 | type | fields | what it does |

@@ -200,8 +200,7 @@ export class Engine {
   back(id: string) {
     const l = this.list(id), p = this.player(id);
     if (l) p.sync(l);
-    // (without the cue's actions: going back to the preset doesn't bring the house lights up again;
-    // the cue as the list builds it from the top, as its card shows it: what only the cue after it
+    // (the cue as the list builds it from the top, as its card shows it: what only the cue after it
     // switched on goes out, in a list of looks too)
     // (the cue's states again, the house lights where it has them; no machine fires going back)
     if (p.running && p.index > 0) this.jumpTo(id, p.index - 1, undefined, 'safe', false, true);

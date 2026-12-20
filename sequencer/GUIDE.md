@@ -112,10 +112,12 @@ graphics driver, a VM: it drew one frame a second and GO came late); the 3D butt
    Or skip all that: start from a template (the show's name, top left, **New show…**: the same tiles
    as the welcome; on an empty stage, **or start from a template**). The templates
    (Band, DJ / Party, Theatre, Church, Cinema, Bar, Wedding; and Ring and matrix, for pixel rings, discs and
-   matrices) are well stocked on purpose: 27 to 48 lights
-   each on one universe (PARs, spot and wash heads, pixel bars, strobes, blinders, haze, fog and
-   the effect machines that suit the place), groups, 9 to 28 effects (pixel shows among them) and
-   11 to 17 looks, so there's something to try at once; delete what you don't own. Types you make or
+   matrices) are well stocked on purpose: 35 to 89 lights
+   each (PARs, spot and wash heads, pixel bars, strobes, blinders, haze, fog and
+   the effect machines that suit the place), groups, 9 to 39 effects (pixel shows among them) and
+   15 to 23 looks, so there's something to try at once; delete what you don't own. Most sit on
+   universe 0; the bigger ones put pixel bars and rings on universes of their own (1, 10 and up) and
+   the curtains on 15, so a one-output box lights the main rig and the rest waits for more outputs. Types you make or
    import are kept in the browser under **My fixtures**, so the next show has them too (so are the
    own types of a show file opened here, made on another laptop). Lights
    added to a show that already has looks can **play along like one that's there** ("In the
@@ -171,15 +173,15 @@ graphics driver, a VM: it drew one frame a second and GO came late); the 3D butt
 
 Press `?` for every keyboard shortcut and `Ctrl+K` to find anything. The first Tab stop is a *Skip to the…* link past the
 top bar, and the cue and fixture lists tell a screen reader which one the arrows picked. No lights connected yet?
-With **the last show** chosen, the app opens with a **welcome** in front of everything (the plan
+With **what was open last** picked under When the app opens, the app opens with a **welcome** in front of everything (the plan
 and the 3D stage alike) while the show has nothing in it. It's two rows of tiles, each saying what it is and what's in it (how
 many lights and cues). The first time the demos come first; once a show of yours has lights, **Start a show** does:
 - **Demo shows**: the festival, a small band, a DJ in a club, a house party and a test truss, finished shows on
   the 3D stage. Each tile has its music (its own song, or any song from the list, or the demo beat)
   and **Play the show**. **Hide the demos** folds the big tiles away for good in this browser
   (handy when you start shows every day): the demos stay as a row of buttons, one click plays one
-  with the song picked for it; **Show the 5 demos** brings the tiles back, and Ctrl+K "demo" or
-  **Demo shows…** in the Shows dialog shows them anyway.
+  with the song picked for it; **Show the 5 demos** brings the tiles back, and Ctrl+K "demo" (The big demo
+  show…) shows them anyway.
 - **Start a show**: an **empty stage**, one of the templates (band, DJ, theatre, church, cinema,
   bar, wedding, rings and matrices), or **a show file** from another computer. The templates play as shows
   too: each has its own song (any other, or the demo beat, picked on its tile) and **Play the
@@ -403,8 +405,8 @@ Three more demos come with their own room on the 3D stage:
   **Tempo** (picking the list in Live sets the show to it); **Run as a play**; its **Colour** on
   the tabs and the timeline. The loop button next to GO is At the end's "start over", one tap.
 - **Tracking or cue only**: a list that runs as a play *tracks*, as on a desk: each cue builds on the
-  one before, a light a cue doesn't touch keeps what it had. A list of looks is *cue only*: each cue is
-  the whole look on its own. "Run as a play (tracking)" in a list's settings switches it.
+  one before, a light a cue doesn't touch keeps what it had. A list of looks isn't tracked: each look
+  sets the lights it names and leaves the others as they are (Dark in it switches the others off). "Run as a play (tracking)" in a list's settings switches it.
 - **A play** (the Theatre template, or "Run as a play" in a list's settings, which also makes it the
   list GO and Space play on Live; with no list picked for GO a play comes before a list of looks): a GO from any button,
   key, pad or phone is protected against a nervous double press (a second one within 0.3 s on the
@@ -412,7 +414,7 @@ Three more demos come with their own room on the 3D stage:
   GO during a fade never leaves a light stuck halfway. Record while a list is playing puts the new
   cue right after the one on stage (a cue between 20 and 21 at the tech), and GO carries on with
   what was next. A cue can play a cue of another list ("play cue House full of House lights"), so
-  the house comes up at the interval whatever it was on (Back doesn't run actions). For a play (cues
+  the house comes up at the interval whatever it was on (Back onto that cue does it again, without any machines). For a play (cues
   with standby notes or follow-ons, or the list says so) the generated live page shows the whole cue list the way a play is run: number,
   name, fade, what follows and the standby note, the cue on stage lit and kept in view with the next two under it, the next one
   marked; holding a row jumps there (a tap doesn't): the cue's look and what it switches (the house
@@ -421,7 +423,7 @@ Three more demos come with their own room on the 3D stage:
   mid-scene started an effect), no Blinder, Drop or Tempo; Release all and Fade out want holding, and
   so does Release on the GO bar (a tap says so); no Auto GO or Tap there. The
   house lights get GO and Back. Any page can have one (Edit, Add, "A whole cue list").
-- **Cue numbers like the script's**: a cue recorded or pasted between 20 and 21 is 20.5, and the In a play, Record goes after the card you
+- **Cue numbers like the script's**: a cue recorded or pasted between 20 and 21 is 20.5. In a play, Record goes after the card you
   picked when that isn't the cue on stage (card 12 picked: 12.5; the play stays where it is), else
   after the cue on stage; the
   numbers stay with their cues from then on (on the cards, the GO bar, the cue sheet, the phone).
@@ -471,8 +473,9 @@ Three more demos come with their own room on the 3D stage:
   "staff", or the padlock's menu). It has no GO, no Next and no Auto GO: what's on, big, and
   Blackout. Lock it with the padlock (a tap asks: with a PIN or without; the digits show while you
   set a PIN, so a typo can't lock you out). Locked, only that page shows (also after a restart), the master
-  slider, Release, Fade out, Release all, tempo and list levels are out of reach (shown greyed,
-  on phones too), the staff page of looks has no GO to step into "All off", Blackout takes holding a
+  slider, Release, Fade out, Release all, tempo, Tap and every level fader (lists, effects, groups) are out of reach (shown greyed,
+  on phones too), on stage there's no Blind button and the machines can't be armed (an ARMED one can
+  still be made safe), so arm them before you lock, the staff page of looks has no GO to step into "All off", Blackout takes holding a
   moment (off is a tap; held Space or Enter works too), and the phone dialog only shows how many
   phones are on. Holding the padlock asks for the PIN (a wrong one asks again). Forgot it? Open the app's address with
   `#unlock` on the end and confirm: the show unlocks and the PIN is gone. A locked show sent to
@@ -516,7 +519,8 @@ Three more demos come with their own room on the 3D stage:
   than…**: its lights stay at or under that percentage whatever a look, a flash or a blinder asks
   (blinders at 60 % in a small pub; the group's row says "max 60 %"). **Strobe limit…** (Ctrl+K
   "strobe") caps how fast any light strobes, as a share of its fastest, for a photosensitive
-  audience (0 is no strobe at all), also a strobe channel set by number in All channels (a shutter's
+  audience (0 is no strobe at all), also the effects that flash the level (Strobe, Lightning, Block
+  strobe: at 0 they don't run, else they slow down), and a strobe channel set by number in All channels (a shutter's
   number there is ignored while a limit is set). Empty or 100 takes a limit away.
 - **Fade out** (on the generated live page, next to the masters): the end of a song, everything to
   black over 5 seconds; press again and it comes back, and so does the next look you play. Moving
@@ -1410,7 +1414,8 @@ Three more demos come with their own room on the 3D stage:
   one pan value opens and closes the pair. How they hang, the angles, the beam and the rest below go
   to all of them too.
 - **Set up lights** (the message after Add fixtures, **Set up the 4 lights…** in a light's menu, or
-  Ctrl+K "set up"): from "it's patched" to "they all do the same", in six short steps. Open any of
+  Ctrl+K "set up"): from "it's patched" to "they all do the same", in six short steps (three for lights that don't move: Light up, How
+  they hang, Beam size). Open any of
   them at any time, in any order, and come back later. **On the real lights** lets the real ones do
   what the picture does; cues and effects leave them alone meanwhile, Blind, Blackout and the masters
   still apply (it says so when one of them keeps the lights dark). Closing gives them back. Undo

@@ -1,5 +1,5 @@
 // Small things that make it nicer: the demo, Highlight, group names on fixture rows.
-import { openConnected, resetFake, patch, channels, selectFixtures, tab, test, expect, full, selectAll, selectNone, go, intensity, demo, startTemplate, newBlankShow, swatch, record, cues } from './helpers';
+import { openConnected, resetFake, patch, channels, selectFixtures, tab, test, expect, full, selectAll, selectNone, go, intensity, demo, startTemplate, newBlankShow, swatch, record, cues, history } from './helpers';
 
 test.beforeEach(async () => { await resetFake(); });
 
@@ -405,6 +405,29 @@ test('the strobe limit holds for a strobe channel set in All channels', async ({
   const [lvl, rate] = await channels(0, 2);
   expect(lvl).toBe(255);
   expect(rate).toBeLessThanOrEqual(51);
+});
+
+// ...and for the Strobe effect, which flashes the level (review 14: at limit 0 it still went 8 times a second)
+test('the strobe limit at 0 stops the Strobe effect flashing', async ({ page }) => {
+  await openConnected(page);
+  await patch(page, 'gen-dimmer', 1, 0, 'D');
+  await page.evaluate(() => {
+    const a = (window as any).__luxdmx;
+    a.show.settings.bpm = 120;
+    a.show.effects.push({ id: 'st', name: 'Strobe', kind: 'strobe', fixtures: [a.show.fixtures[0].id], params: { speed: 0.125, tempo: true, level: 1, high: 1, low: 0, width: 0.2 } });
+    a.toggleEffect('st');
+  });
+  // flashes (dark to lit) in the last second the box got
+  const flashes = async () => { const since = Date.now() - 1000; const h = (await history(0, 1)).filter(([t]) => t >= since).map(([, v]) => v > 40); let n = 0; for (let k = 1; k < h.length; k++) if (h[k] && !h[k - 1]) n++; return n; };
+  await expect.poll(flashes, { timeout: 4000 }).toBeGreaterThan(3);      // flashing fast
+  await page.keyboard.press('Control+k');
+  await page.keyboard.type('strobe limit');
+  await page.getByRole('dialog', { name: 'Find anything' }).getByRole('option', { name: /^Strobe limit/ }).click();
+  const s = page.getByRole('dialog', { name: 'Strobe at most' });
+  await s.getByLabel('Of the fastest (%)').fill('0');
+  await s.getByRole('button', { name: 'Set the limit' }).click();
+  await page.waitForTimeout(1500);
+  expect(await flashes()).toBe(0);                                      // held back
 });
 
 // The tempo is found by "tempo" (and "tap") in Ctrl+K and typed in; the ? sheet names the Tap key

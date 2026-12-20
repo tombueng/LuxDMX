@@ -158,7 +158,7 @@
         { "type": "object", "required": ["do", "list", "level"], "properties": { "do": { "const": "master" }, "list": { "type": "string" }, "level": { "$ref": "#/$defs/level" } } },
         { "type": "object", "required": ["do", "on"], "properties": { "do": { "const": "blackout" }, "on": { "type": "boolean" } } },
         { "type": "object", "required": ["do"], "properties": { "do": { "const": "off" } } },
-        { "type": "object", "required": ["do", "list", "cue"], "properties": { "do": { "const": "goto" }, "list": { "type": "string" }, "cue": { "type": "string" } } }
+        { "type": "object", "required": ["do", "list", "cue"], "properties": { "do": { "const": "goto" }, "list": { "type": "string" }, "cue": { "type": "string" }, "fade": { "type": "number", "minimum": 0, "maximum": 3600, "description": "fades it in that fast instead of the cue's own fade" } } }
       ]
     },
     "cue": {
