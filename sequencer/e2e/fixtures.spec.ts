@@ -569,3 +569,20 @@ test('library search: ADJ finds American DJ, a typo still finds Stairville', asy
   await dlg.getByLabel('Search fixtures').fill('stairvile par 56');
   await expect(dlg.locator('.tcard.lib').filter({ hasText: 'Stairville' }).first()).toBeVisible();
 });
+
+// Review 15: in the wizard, the channel right after a dimmer (or pan, tilt) can be its fine one
+test('the channel wizard: the fine one of the dimmer', async ({ page }) => {
+  await openConnected(page);
+  await openAdd(page);
+  await addDialog(page).getByRole('button', { name: 'Make my own…' }).click();
+  await page.getByRole('button', { name: 'Find the channels on the fixture…' }).first().click();
+  await page.locator('.modal input[type=number]').nth(1).fill('10');
+  await page.locator('.modal input[type=number]').nth(2).fill('3');
+  await page.getByRole('button', { name: 'Start', exact: true }).click();
+  await expect(page.getByRole('button', { name: /^The fine one of/ })).toHaveCount(0);     // nothing before it yet
+  await page.getByRole('button', { name: 'Dimmer', exact: true }).click();
+  await page.getByRole('button', { name: 'The fine one of Dimmer' }).click();
+  await page.getByRole('button', { name: 'Red', exact: true }).click();
+  await expect(page.getByLabel('Channel 2 function')).toHaveValue('intensity');
+  await expect(page.getByLabel('Channel 2 is the fine one')).toBeChecked();
+});

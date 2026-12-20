@@ -72,6 +72,10 @@
     if (attr !== 'nothing') ch.name = named;
     keep(ch);
   }
+  // (right after a pan, a tilt or a dimmer: its fine channel barely moves the light, so "Nothing
+  // happens" was all there was and the type lost its 16-bit smoothness, review 15)
+  const coarse = $derived.by(() => { const p = found[step - 1]; return p && !p.fine && (p.attr === 'pan' || p.attr === 'tilt' || p.attr === 'intensity') ? p : undefined; });
+  function pickFine() { if (!coarse) return; hold = { ...hold, [step]: 0 }; keep({ name: `${coarse.name} fine`, attr: coarse.attr, fine: true }); }
   function next() {
     if (step + 1 >= count) { onfinish(found); onclose(); return; }
     step += 1; level = tryAt(guess[step]);
@@ -146,6 +150,7 @@
         {#each g.attrs as [a, label] (a)}<button onclick={() => pick(a)}>{label}</button>{/each}
       </div>
     {/each}
+    {#if coarse}<div class="grp"><button onclick={pickFine} title="Moves the light only a hair: the fine part of the channel before">The fine one of {coarse.name}</button></div>{/if}
     <div class="grp"><button onclick={() => pick('nothing')}>Nothing happens</button>{#if found.length && !guess.length}<button class="ghost" onclick={close}>Keep these {found.length}, done</button>{/if}</div>
     {#if found.length}<p class="muted">So far: {found.map((c) => c.name).join(', ')}</p>{/if}
     {#if found.length && step < count - 1 && !guess[step]}
