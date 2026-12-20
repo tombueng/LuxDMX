@@ -71,7 +71,7 @@
   import { sectionStarts } from '../timeline/beat';
   import { mountThem } from '../ui/actions';
   import { spanOf, type Timeline } from '../model/timeline';
-  import type { Resolved, Show } from '../model/types';
+  import type { Fixture, Resolved, Show } from '../model/types';
   import { AUDIO_CODECS, ChunkFile, CODEC_NAMES, frameCount, RENDER_FPS, RENDER_ORDER, RENDER_SIZES, renderBits, renderName, timeLeft, tooBig, VIDEO_CODECS, type CardLimits, type RenderFps, type RenderSize } from '../render/offline';
   import { ShowAt } from '../render/showAt';
   import { mixSong } from '../render/audio';
@@ -465,7 +465,7 @@
       const on = (e as unknown as { value: boolean }).value;
       controls.enabled = !on;
       // (one undo step for the whole drag: no saves half-way through it)
-      if (on) { app.checkpoint(); app.holdUndo = true; grab(); } else { app.holdUndo = false; if (gizmo.mode === 'translate') snapAll(); dragStart = null; app.markDirty(0); }
+      if (on) { app.checkpoint(); app.holdUndo = true; grab(); } else { app.holdUndo = false; if (gizmo.mode === 'translate') snapAll(); dragStart = null; app.markDirty(0); app.lightsMoved(movedFrom); movedFrom = []; }
     });
     gizmo.addEventListener('objectChange', () => moved());
     overlay.add(gizmo.getHelper());
@@ -667,7 +667,9 @@
   const rotOf = (q: THREE.Quaternion): Rot => { const e = new THREE.Euler().setFromQuaternion(q, 'YXZ'); return { yaw: Math.round(e.y / RD * 10) / 10, pitch: Math.round(e.x / RD * 10) / 10, roll: Math.round(e.z / RD * 10) / 10 }; };
   const r1 = (v: number) => Math.round(v * 100) / 100 + 0;      // (+ 0: no -0 in the show file)
   let dragStart: { p: THREE.Vector3; q: THREE.Quaternion; items: { id: string; p: V3; q: THREE.Quaternion }[] } | null = null;
+  let movedFrom: Fixture[] = [];   // the lights as they were when the drag began (their beams: app.lightsMoved)
   function grab() {
+    movedFrom = $state.snapshot(app.show.fixtures.filter((f) => app.selected.includes(f.id))) as Fixture[];
     dragStart = { p: proxy.position.clone(), q: proxy.quaternion.clone(), items: fixtures.filter((f) => app.selected.includes(f.id)).map((f) => ({ id: f.id, p: { ...f.p }, q: quatOf(f.rot) })) };
   }
   // the gizmo moved or turned: every light in the selection follows (and its plan position too)

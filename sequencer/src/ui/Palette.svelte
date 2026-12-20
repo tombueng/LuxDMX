@@ -63,6 +63,10 @@
     cmd(app.show.settings.recordChanges ? 'Record whole looks again (each touched light as it looks)' : 'Record only changes (what the programmer holds, as desks do)', 'record', () => { app.checkpoint(); if (app.show.settings.recordChanges) delete app.show.settings.recordChanges; else app.show.settings.recordChanges = true; app.markDirty(0); });
     cmd(app.blackout ? 'Blackout off' : 'Blackout on', 'moon', () => (app.blackout = !app.blackout));
     cmd(app.show.settings.strobeMax !== undefined ? `Strobe limit: ${Math.round(app.show.settings.strobeMax * 100)} % (change)…` : 'Strobe limit…', 'sliders', () => void askStrobeMax(), undefined, 'strobe limit maximum photosensitive epilepsy safe slow flicker cap');
+    // (a head dragged or a truss shifted: its beams stay on their spots, or move with it)
+    cmd(app.show.settings.moveAim === 'with' ? 'Moved heads keep their beams on the same spots (now they move with the light)' : 'Moved heads take their beams with them (now they stay on the same spots)', 'mover',
+      () => { app.checkpoint(); if (app.show.settings.moveAim === 'with') delete app.show.settings.moveAim; else app.show.settings.moveAim = 'with'; app.markDirty(0); ui.toast(app.show.settings.moveAim === 'with' ? 'A head you move takes its beams with it' : 'A head you move keeps its beams on the same spots', 3000); },
+      undefined, 'move drag truss shift aim beam spot keep follow pivot reference point stay');
     cmd(app.show.settings.progFade ? `Programmer fade: ${app.show.settings.progFade} s (change)…` : 'Programmer fade…', 'sliders', () => void askProgFade(), undefined, 'programmer fade time glide clear palette smooth soft change');
     // (the tempo typed in; tapping is the Tap button or N on Live)
     cmd(`Tempo: ${app.show.settings.bpm} BPM (type it in)…`, 'music', () => void setTempo(), undefined, 'tempo bpm speed beat tap clock');

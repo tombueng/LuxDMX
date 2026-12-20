@@ -14,7 +14,9 @@ import { capsOf, channelMap, withSpans, headCellsOf, isFogTimer, isLooks, isPlay
 import { isWide, layoutOfLight, placesOfLight, spansOf } from './model/pixelLayout';
 import { ledOfLight, ledShown, unservedPixels } from './app/leds';
 import { CELL_ATTRS, CELL_MOVES, type CellMove, type CellValues, type Channel, type Color, type NumAttr, type Cue, type CueList, type Effect, type Fixture, type Venue, type Group, type FixtureType, type Page, type Preset, type PresetRef, type PresetKind, type Resolved, type Show, type Values, type Widget } from './model/types';
-import { opticsOf } from './model/fixtureSetup';
+import { calMarks, opticsOf } from './model/fixtureSetup';
+import { keepAims } from './model/keepAim';
+import type { Rig } from './model/lineUp';
 import { EFFECT_MAP, hsv, paramsOf } from './engine/effects';
 import { pictureOf } from './engine/custom';
 import { momentSaid, Moments, sameBut, type Moment } from './app/moments';
@@ -3021,6 +3023,27 @@ class App {
   // Where every head's Stage and Audience aim is now. A head set up anew (it hangs the other way
   // round, it's lined up) keeps its looks: `reaim` gives each value that was one of these aims the
   // new one, in the looks too; what was set by hand stays.
+  // Lights moved by hand (dragged in 3D or on the plan, a truss shifted): their beams stay on the
+  // spots they hit (every pan/tilt worked out again from the new place), unless the show says they
+  // move with the light (settings.moveAim 'with'). `before`: the lights as they were. A toast says
+  // which it was, with the other one a click away (one Undo step either way).
+  lightsMoved(before: Fixture[]) {
+    const moved = before.filter((b) => { const f = this.show.fixtures.find((x) => x.id === b.id); return f && this.kinds[f.id] === 'mover' && JSON.stringify([f.x, f.y, f.p3, f.rot]) !== JSON.stringify([b.x, b.y, b.p3, b.rot]); });
+    if (!moved.length) return;
+    const room = roomFor(this.show.settings.stage3d), marks = this.show.settings.marks?.length ? this.show.settings.marks : calMarks(room);
+    const rig = (fixtures: Fixture[]): Rig => ({ fixtures, typeOf: (id) => this.types.get(id), kindOf: (id) => this.kinds[id] ?? 'other', room, marks });
+    const was = rig(this.show.fixtures.map((f) => moved.find((b) => b.id === f.id) ?? f));
+    const n1 = moved.length === 1 ? 'Its beam' : 'Their beams';
+    const keep = () => { const n = keepAims(this.show, this.programmer, moved, rig(this.show.fixtures), was); if (n) { this.engine.refresh(); this.markDirty(0); } return n; };
+    if (this.show.settings.moveAim === 'with') {
+      ui.toast(`${n1} moved with ${moved.length === 1 ? 'it' : 'them'}`, 6000, { label: 'Keep on the spots', run: () => { this.checkpoint(); keep(); } });
+      return;
+    }
+    // (a step of its own: Undo, or the toast's button, takes the aims back and leaves the move)
+    this.checkpoint();
+    if (!keep()) return;
+    ui.toast(`${n1} ${moved.length === 1 ? 'stays' : 'stay'} on the same spots`, 6000, { label: 'Move with it', run: () => this.undo() });
+  }
   aimsNow(): Record<string, { pan: number; tilt: number }[]> {
     const at = aimsOf(this.show), out: Record<string, { pan: number; tilt: number }[]> = {};
     for (const f of this.show.fixtures) { const a = at(f.id); if (a) out[f.id] = [a.stage, a.crowd].map((x) => x ?? { pan: -1, tilt: -1 }); }
