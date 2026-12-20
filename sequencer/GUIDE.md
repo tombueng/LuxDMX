@@ -131,6 +131,8 @@ graphics driver, a VM: it drew one frame a second and GO came late); the 3D butt
    added to a show that already has looks can **play along like one that's there** ("In the
    looks: like PAR 3" in the Add dialog, suggested for a light of the same type or kind): they get
    its part in every look, its groups and its effects. Otherwise they stay dark until you set them.
+   A light duplicated or pasted gets the same offer in the toast (**Do what PAR 1 does**). A light
+   from the library starts in a mode with a dimmer: set the real light to the same mode in its menu.
    **Show it off** (in the stage's header while nothing is placed on the song yet, or Ctrl+K; never on a locked page): a
    little show on whatever is patched, right now. It makes looks if there are none, places them on
    the demo beat's parts (your own song if one is loaded), switches to 3D (on the small pub stage when it's a few lights and no room was picked) and plays. Undo takes the

@@ -12,7 +12,7 @@
   import { nextGroupNumber } from '../model/groupnum';
   import { spansOf } from '../model/pixelLayout';
   import PixelShapeMaker from './PixelShapeMaker.svelte';
-  import { GENERIC, KIND_LABEL, caps, kindOf, lightName, modeOf, typeLabel } from '../model/library';
+  import { GENERIC, KIND_LABEL, bestMode, caps, kindOf, lightName, modeOf, typeLabel } from '../model/library';
   import { fetchType, loadCatalog, POPULAR_MAKERS, search, type Entry } from '../library/catalog';
   import { ATTR_LABEL } from './attrs';
   import { importFixtureFile } from '../import/file';
@@ -207,7 +207,8 @@
     const t = given ?? app.types.get(id) ?? app.myTypes.find((x) => x.id === id);
     const k = kindOf(modeOf(t, ''));
     name = lightName(t);
-    if (given) mode = given.modes[0]?.name ?? '';
+    // (a mode with a dimmer, as Replace and My lights pick: the first is often the short one, no fades)
+    if (given) mode = bestMode(given).name ?? '';
     // People own PARs in fours, heads in pairs, and one fog machine.
     count = k === 'fog' || k === 'sfx' || k === 'strobe' ? 1 : k === 'mover' ? 2 : k === 'bar' ? 2 : 4;
     // a ring or a matrix: one, called what it is

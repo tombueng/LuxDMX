@@ -1719,8 +1719,22 @@ class App {
   // pixel port has to listen there too).
   pasteNote = '';
   // Paste: new fixtures at the next free addresses from the same universes up, a bit lower on the stage.
+  // (what each light just pasted was a copy of, while that light is still in the show: the toast
+  // offers that they do what it does in the looks; a copy was dark in every one, review 15)
+  pastedFrom: Record<string, string> = {};
+  pasteAlong(): number {
+    const pairs = Object.entries(this.pastedFrom);
+    if (!pairs.length) return 0;
+    this.checkpoint();
+    let cues = 0;
+    for (const [id, like] of pairs) cues = Math.max(cues, this.playAlong([id], like));
+    this.pastedFrom = {};
+    this.markDirty();
+    return cues;
+  }
   async pasteFixtures(): Promise<number> {
     this.checkpoint();
+    this.pastedFrom = {};
     const clip = await readClip('fixtures');
     if (!clip) return 0;
     const typeIds = new Map((clip.types ?? []).map((t) => [t.id, this.addType(t)]));
@@ -1740,6 +1754,7 @@ class App {
       const own = uid && !this.show.fixtures.some((x) => x.uid === uid) ? { uid } : {};
       this.show.fixtures.push({ ...rest, ...own, id, name: this.uniqueName(f.name), num, universe: room.universe, address: room.address, y: Math.min(0.96, f.y + 0.08) });
       added.push(id);
+      if (this.show.fixtures.some((x) => x.id === raw.id)) this.pastedFrom[id] = raw.id;
     }
     numberFixtures(this.show.fixtures);
     this.pasteNote = moved.size ? ` on universe ${[...moved].join(', ')}: no room left on the one it came from` : '';

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // Review 15: overlaps and lights past channel 512, counted where the channels really are.
 import { describe, expect, it } from 'vitest';
-import { freshApp } from './app.harness';
+import { freshApp, smallShow } from './app.harness';
 import { sharesChannels } from './model/pixelLayout';
 
 describe('review 15: patch marks', () => {
@@ -24,5 +24,20 @@ describe('review 15: patch marks', () => {
     app.show.fixtures.push({ id: 'h', name: 'Head', typeId: 'gen-drgbwauvs', mode: '', universe: 0, address: 510, x: 0.5, y: 0.5 });
     app.show.fixtures.push({ id: 'p', name: 'PAR', typeId: 'gen-drgb', mode: '', universe: 0, address: 1, x: 0.5, y: 0.5 });
     expect([...app.pastEnd()]).toEqual(['h']);
+  });
+  it('a duplicated light can do what its original does in every look (it was dark in all of them)', async () => {
+    const { app } = await freshApp();
+    smallShow(app);
+    app.show.cueLists.push({ id: 'L', name: 'Looks', end: 'stop', cues: [{ id: 'c', name: 'A', values: { p1: { intensity: 0.7 } }, fade: 0, advance: { mode: 'manual' } }] });
+    app.selected = ['p1'];
+    await app.copyFixtures();
+    await app.pasteFixtures();
+    const copy = app.show.fixtures.at(-1).id;
+    expect(app.pastedFrom).toEqual({ [copy]: 'p1' });
+    expect(app.show.cueLists.at(-1).cues[0].values[copy]).toBeUndefined();
+    expect(app.pasteAlong()).toBe(app.show.cueLists.flatMap((l: any) => l.cues).filter((q: any) => q.values.p1).length);
+    expect(app.show.cueLists.at(-1).cues[0].values[copy]).toEqual({ intensity: 0.7 });
+    app.undo();
+    expect(app.show.cueLists.at(-1).cues[0].values[copy]).toBeUndefined();     // one Undo takes it back
   });
 });
