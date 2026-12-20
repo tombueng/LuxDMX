@@ -293,7 +293,7 @@ test('the library from the keyboard, with the channels of each mode to compare w
 
 // Enter takes the first tile you can see: the built-in one shown first, not a library hit after it
 // ("hazer" gave a maker's hazer, "6-in-1" a 32-channel spot)
-test('Enter in the search takes the built-in tile shown first', async ({ page }) => {
+test('Enter in the search takes the built-in tile shown first, one Enter on to How many, every time', async ({ page }) => {
   test.setTimeout(90_000);
   await openConnected(page);
   for (const q of ['hazer', '6-in-1']) {
@@ -302,8 +302,7 @@ test('Enter in the search takes the built-in tile shown first', async ({ page })
     await box.fill(q);
     await expect(dlg.locator('.builtin .tcard').first()).toBeVisible();
     const first = await dlg.locator('.builtin .tcard').first().getAttribute('data-type');
-    await box.press('Enter');
-    await box.press('Enter');
+    await box.press('Enter');                                              // one Enter: picked and on to How many
     await expect(dlg.getByLabel('How many')).toBeFocused();
     await page.keyboard.type('1'); await page.keyboard.press('Enter');
     await expect(dlg).toBeHidden();

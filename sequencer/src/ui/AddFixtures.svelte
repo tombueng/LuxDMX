@@ -229,7 +229,9 @@
       if (!loading && libType) return toCount();
       countWhenIn = true; return;                                      // (still coming down: How many once it's in)
     }
-    if (b) return pick(b.id);
+    // (one Enter, every time: picked and on to How many; the second time round it only picked, and the
+    // count went into the search)
+    if (b) { pick(b.id); return toCount(); }
     if (r) return void choose(r);
   }
   // In the looks: new lights can do what one that's there does (a template's looks with your own

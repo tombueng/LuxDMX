@@ -152,7 +152,7 @@
       { label: app.show.settings.lockTouch ? 'Locked, keys do nothing (touch only) ✓' : 'Locked, keys do nothing (touch only)', icon: 'keyboard', run: () => { if (app.show.settings.lockTouch) delete app.show.settings.lockTouch; else app.show.settings.lockTouch = true; app.markDirty(0); ui.toast(app.show.settings.lockTouch ? 'Locked, the keyboard\'s button keys do nothing: only taps (Space is still GO)' : 'Locked, the keys work again', 4000); } },
       // (a locked page still has the machines and Blackout on it: for staff, a page of just the looks)
       { sep: true },
-      { label: 'First, a page with just the looks (for staff)', icon: 'plus', run: looksOnly },
+      { label: forPlay() ? 'First, a page with just GO for the play (for staff)' : 'First, a page with just the looks (for staff)', icon: 'plus', run: looksOnly },
       { label: 'Hand over to somebody else…', icon: 'printer', run: () => (ui.modal = 'handover') },
     ]);
   }
@@ -269,6 +269,8 @@
   // not deleted in Program first)
   let picking = $state<import('../model/types').Page | null>(null), keep = $state<string[]>([]);
   const pickable = $derived(picking ? picking.widgets.flatMap((w) => w.type === 'cue' ? [{ cue: w.cue, name: app.show.cueLists.find((l) => l.id === w.list)?.cues.find((c) => c.id === w.cue)?.name ?? '' }] : []) : []);
+  // (a play's staff page is its GO and its list, not looks: said so, it was called Looks with none in it)
+  const forPlay = () => looksPage(app.show, 'x').widgets[0]?.type === 'cuelist';
   function looksOnly() {
     const p = looksPage(app.show, newId('pg'));
     if (!p.widgets.length) { ui.toast('No looks yet: record one in Program first'); return; }
@@ -283,7 +285,7 @@
     app.show.pages.push(p);
     app.page = p.id;
     app.markDirty(0);
-    ui.toast('A page with just the looks. Lock it (the padlock) before you hand the tablet over.', 5000);
+    ui.toast(p.widgets[0]?.type === 'cuelist' ? `A page with just GO for ${p.name}. Lock it (the padlock) before you hand the tablet over.` : 'A page with just the looks. Lock it (the padlock) before you hand the tablet over.', 5000);
   }
   // colours, positions and effects per group, to play by hand over the looks
   function byHand() {
@@ -303,7 +305,7 @@
     app.page = p.id;
     app.editPage = true;
   }
-  const newPageMenu = (e: MouseEvent) => ui.openMenu(e, [{ label: 'Empty page', icon: 'plus', run: newPage }, { label: 'Colours and positions by group', icon: 'palette', run: byHand }, { label: 'Just the looks (for staff)', icon: 'plus', run: looksOnly }]);
+  const newPageMenu = (e: MouseEvent) => ui.openMenu(e, [{ label: 'Empty page', icon: 'plus', run: newPage }, { label: 'Colours and positions by group', icon: 'palette', run: byHand }, { label: forPlay() ? 'Just GO for the play (for staff)' : 'Just the looks (for staff)', icon: 'plus', run: looksOnly }]);
   function movePage(id: string, by: number) {
     app.checkpoint();
     const own = app.ownPages(), i = own.findIndex((x) => x.id === id), j = i + by;

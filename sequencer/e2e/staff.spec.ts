@@ -169,3 +169,18 @@ test('locked touch only: the button keys do nothing, a tap still plays', async (
   await page.locator('.live .tile').nth(1).click();
   await expect.poll(idx).toBe(1);
 });
+
+// A play's staff page is its GO and its list, not looks: named for the play, the menu says so
+test('the staff page for a play: "Just GO for the play", named after the play', async ({ page }) => {
+  await openConnected(page);
+  await page.locator('.top .show').click();
+  await startTemplate(page, 'Theatre');
+  await page.locator('.top .modes').getByRole('tab', { name: 'Live' }).click();
+  await page.locator('.live').getByRole('button', { name: 'New page' }).click({ button: 'right' });
+  await expect(page.getByRole('menuitem', { name: 'Just the looks (for staff)' })).toHaveCount(0);
+  await page.getByRole('menuitem', { name: 'Just GO for the play (for staff)' }).click();
+  await expect(page.locator('.toast')).toContainText('just GO for');
+  const pg = await page.evaluate(() => { const a = (window as any).__luxdmx, p = a.show.pages.find((x: any) => x.id === a.page); return [p.name, p.widgets.map((w: any) => w.type), a.show.cueLists.find((l: any) => l.play)?.name]; });
+  expect(pg[1]).toEqual(['cuelist']);
+  expect(pg[0]).toBe(pg[2]);
+});

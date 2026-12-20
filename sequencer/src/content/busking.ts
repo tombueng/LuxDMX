@@ -141,7 +141,7 @@ export function keepLooks(p: Page, keep: ReadonlySet<string>): Page {
 export function looksPage(show: Show, id: string): Page {
   const w: Widget[] = [];
   const main = show.cueLists.find((l) => !isFogTimer(l) && !isMachineList(l));
-  if (main && isPlay(main)) return { id, name: 'Looks', widgets: [{ id: `${id}-cues`, type: 'cuelist', list: main.id }] };
+  if (main && isPlay(main)) return { id, name: main.name, widgets: [{ id: `${id}-cues`, type: 'cuelist', list: main.id }] };
   // every list of looks (the church's and the hall's), each under its name when there are several;
   // not the fog timers or the machines' shots, not a list over the others (house lights) or a play
   const lists = show.cueLists.filter((l) => !isFogTimer(l) && !fogOnly(l) && !isMachineList(l) && isLooks(l) && (l.priority ?? 'normal') !== 'high' && l.cues.length);
