@@ -512,3 +512,29 @@ test('a manual typed in: a dimmer that strobes at the top stays a dimmer, a name
   await expect.poll(async () => (await channels(0, 2))[0]).toBe(127);          // the dimmer's top, not a fast strobe
   await expect.poll(async () => { const w = (await channels(0, 2))[1]; return w >= 16 && w <= 31; }).toBe(true);   // the red slot
 });
+
+// Review 15: the universe nearly full, "Add 4" with room for 2 puts the other 2 on the next universe
+// (it said so before, and they went silently missing); a light running past 512 is marked in the list
+test('adding more than fit: the rest go on the next universe; a light past 512 is marked', async ({ page }) => {
+  await openConnected(page);
+  await page.evaluate(() => {
+    const a = (window as any).__luxdmx;
+    a.show.fixtures.push({ id: 'big', name: 'Strip', typeId: 'gen-strip150', mode: '', universe: 0, address: 1, x: 0.5, y: 0.3 });   // 450 ch
+    a.show.fixtures.push({ id: 'h', name: 'Late head', typeId: 'gen-drgbwauvs', mode: '', universe: 0, address: 506, x: 0.5, y: 0.6 }); // 506..513
+    a.checkpoint();
+  });
+  await tab(page, 'Fixtures');
+  await expect(page.locator('.fl .clashnote', { hasText: '1 past 512' })).toBeVisible();
+  await page.evaluate(() => { const a = (window as any).__luxdmx; a.show.fixtures.pop(); a.checkpoint(); });
+  await expect(page.locator('.fl .clashnote', { hasText: 'past 512' })).toHaveCount(0);
+  await openAdd(page);
+  const dlg = addDialog(page);
+  await dlg.locator('[data-type="gen-drgbw"]').click();               // 5 channels; 62 left from 451: 12 fit
+  await dlg.getByLabel('How many').fill('14');
+  await expect(dlg.getByText(/Only 12 fit from 451; the other 2 go on universe 1/)).toBeVisible();
+  await dlg.getByRole('button', { name: /^Add \d+ × / }).click();
+  await expect(dlg).toBeHidden();
+  const where = await page.evaluate(() => (window as any).__luxdmx.show.fixtures.filter((f: any) => f.typeId === 'gen-drgbw').map((f: any) => f.universe));
+  expect(where.filter((u: number) => u === 0).length).toBe(12);
+  expect(where.filter((u: number) => u === 1).length).toBe(2);
+});

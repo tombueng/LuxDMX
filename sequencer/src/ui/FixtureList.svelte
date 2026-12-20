@@ -25,6 +25,7 @@
 
   const width = (id: string) => app.modeOf(id)?.channels.length ?? 1;
   const clash = $derived(app.clashing());
+  const pastEnd = $derived(app.pastEnd());              // (its last channels past 512: cut off on the wire)
   const groupsOf = $derived(Object.fromEntries(app.show.fixtures.map((f) => [f.id, app.show.groups.filter((g) => g.fixtures.includes(f.id)).map((g) => g.name).join(', ')])));
   // A big rig gets a filter: by name, type, group or address ("17" finds the light at 17).
   let filter = $state('');
@@ -202,7 +203,7 @@
         {@const t = app.types.get(f.typeId)}
         {@const risk = riskOf(app.modeOf(f.id)?.channels.map((c) => c.attr) ?? [])}
         <!-- svelte-ignore a11y_click_events_have_key_events (the listbox handles the keys) -->
-        <li class="oitem" class:sel={app.selected.includes(f.id)} class:clash={clash.has(f.id)} class:absent={!!f.absent} role="option" id="fixopt-{f.id}" aria-selected={app.selected.includes(f.id)} data-id={f.id}
+        <li class="oitem" class:sel={app.selected.includes(f.id)} class:clash={clash.has(f.id) || pastEnd.has(f.id)} class:absent={!!f.absent} role="option" id="fixopt-{f.id}" aria-selected={app.selected.includes(f.id)} data-id={f.id}
             class:drop-before={dropAt?.index === i && !dropAt.after} class:drop-after={dropAt?.index === i && dropAt.after}
             draggable="true" ondragstart={(e) => dragStart(e, f.id)} ondragover={(e) => dragOver(e, i)} ondrop={drop}
             ondragend={() => { drag = null; dropAt = null; }}
@@ -226,7 +227,7 @@
           <!-- (armed: striped, safe: plain; the top bar says it in words) -->
           {#if risk !== 'light'}<span class="chip risk {risk}" class:armed={app.sfxArmed && (risk === 'once' || risk === 'hazard')} aria-label="{RISK_LABEL[risk]}{(risk === 'once' || risk === 'hazard') ? (app.sfxArmed ? ', armed' : ', safe') : ''}" title="{RISK_LABEL[risk]}: {RISK_HINT[risk]}{(risk === 'once' || risk === 'hazard') ? (app.sfxArmed ? ' Armed right now.' : ' Safe right now (not armed).') : ''}">{RISK_SHORT[risk]}</span>{/if}
           {#if f.absent}<span class="chip away" title="Not here tonight: kept in every look, nothing goes out to it (right-click: Here again)">not here</span>{/if}
-          <span class="chip addr" class:nobox={unreached.has(f.universe)} title={clash.has(f.id) ? 'Overlaps another fixture!' : unreached.has(f.universe) ? `No connected box sends universe ${f.universe}: this light stays dark` : `Universe ${f.universe}, DMX ${f.address} to ${f.address + width(f.id) - 1}`}>{#if clash.has(f.id)}<span aria-hidden="true">⚠ </span>{/if}{oneUni ? f.address : `U${f.universe} · ${f.address}`}</span>
+          <span class="chip addr" class:nobox={unreached.has(f.universe)} title={clash.has(f.id) ? 'Overlaps another fixture!' : pastEnd.has(f.id) ? `Its last channels run past 512 and never reach the light: move it to an earlier address or the next universe` : unreached.has(f.universe) ? `No connected box sends universe ${f.universe}: this light stays dark` : `Universe ${f.universe}, DMX ${f.address} to ${f.address + width(f.id) - 1}`}>{#if clash.has(f.id) || pastEnd.has(f.id)}<span aria-hidden="true">⚠ </span>{/if}{oneUni ? f.address : `U${f.universe} · ${f.address}`}</span>
           <span class="lvl" title="Intensity right now"><span style="height:{Math.round(levelOf(l) * 100)}%"></span></span>
         </li>
         {/if}
@@ -250,6 +251,7 @@
       <!-- (lights sharing channels: said down here too, with a way to them: in a long list the row's
            mark was out of sight) -->
       {#if clash.size}<button class="ghost sm clashnote" onclick={() => { app.selected = app.show.fixtures.filter((f) => clash.has(f.id)).map((f) => f.id); }} title="Select the lights whose addresses overlap"><span aria-hidden="true">⚠ </span>{clash.size} overlap{clash.size === 1 ? 's' : ''}</button>{/if}
+      {#if pastEnd.size}<button class="ghost sm clashnote" onclick={() => { app.selected = app.show.fixtures.filter((f) => pastEnd.has(f.id)).map((f) => f.id); }} title="Select the lights whose last channels run past 512"><span aria-hidden="true">⚠ </span>{pastEnd.size} past 512</button>{/if}
       <button class="ghost sm check" onclick={() => (ui.modal = 'patchCheck')} title="Light one fixture at a time to check the addresses in the room"><Icon name="sun" size={13} />Check the patch</button>
     </div>
   {/if}

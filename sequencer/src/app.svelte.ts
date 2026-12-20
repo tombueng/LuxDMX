@@ -2447,10 +2447,20 @@ class App {
     const used = new Map<string, string>(), bad = new Set<string>();
     for (const f of this.show.fixtures) {
       if (f.absent) continue;
-      const w = this.modeOf(f.id)?.channels.length ?? 1;
-      for (let c = 0; c < w; c++) { const k = `${f.universe}.${f.address + c}`, o = used.get(k); if (o && o !== f.id) { bad.add(f.id); bad.add(o); } else used.set(k, f.id); }
+      // (where its channels really are: a big matrix goes on over universes with whole pixels on each,
+      // the list marked the wrong lights, review 15)
+      for (const s of spansOf(f, this.modeOf(f.id))) for (let c = 0; c < s.count; c++) {
+        const k = `${s.universe}.${s.at + c}`, o = used.get(k);
+        if (o && o !== f.id) { bad.add(f.id); bad.add(o); } else used.set(k, f.id);
+      }
     }
     return bad;
+  }
+  // Lights whose last channels run past 512 (cut off on the wire): marked like an overlap
+  pastEnd(): Set<string> {
+    const out = new Set<string>();
+    for (const f of this.show.fixtures) if (!f.absent && spansOf(f, this.modeOf(f.id)).some((s) => s.at + s.count > 512)) out.add(f.id);
+    return out;
   }
   get list(): CueList | undefined { return this.show.cueLists.find((l) => l.id === this.currentList); }
   newList(name = `List ${this.show.cueLists.length + 1}`): CueList {
