@@ -111,6 +111,9 @@
       ui.stage3d = draws3dFast();      // (a computer that draws 3D in software starts in 2D)
     } catch (e) { err = (e as Error).message; } finally { working = false; }
   }
+  // Opened on a show that has cues: Make my show is a new show, the cues stay in this one (the teacher
+  // who found one more PAR thought "add one" and the play's 25 cues looked gone)
+  const cuesHere = $derived(app.show.fixtures.length ? app.show.cueLists.reduce((n, l) => n + l.cues.length, 0) : 0);
   const manyUnis = $derived(new Set((made?.lights ?? patch.lights).map((l) => l.universe)).size > 1);
   function tryLooks() { onclose(); app.view = 'live'; }
   function program() { onclose(); app.view = 'program'; }
@@ -227,6 +230,7 @@
     </div>
     {#if patch.clash}<p class="warn" role="alert">{patch.clash}{patch.clash.includes('share') ? '. Give one of the two another address.' : '.'}</p>{/if}
     {#if err}<p class="warn" role="alert">{err}</p>{/if}
+    {#if cuesHere && !made}<p class="newshow" role="note">Make my show starts a <b>new show</b>: the {cuesHere} cue{cuesHere === 1 ? '' : 's'} of "{app.show.meta.name}" stay there (under Shows). Just one light more? <button class="ghost sm" onclick={() => (ui.modal = 'addFixtures')}>Add it to this show</button></p>{/if}
     <div class="row foot">
       <span class="faint">{total && !lamps ? 'One PAR, head or bar at least: the looks are made of them' : total ? `${total} light${total === 1 ? '' : 's'}, ${channels} channel${channels === 1 ? '' : 's'}${manyUnis ? ' on two universes or more' : ''}` : 'Say how many you have'}</span>
       <button class="ghost" onclick={() => (ui.modal = 'addFixtures')}>One by one from the library instead</button>
@@ -263,4 +267,5 @@
   @media (max-width: 760px) { .two { grid-template-columns: minmax(0, 1fr); } .det select { max-width: 60vw; } }
   .badaddr { color: var(--pink); font-size: .82rem; }
   .unsure { font-size: .82rem; display: inline-flex; gap: .25rem; align-items: center; }
+  .newshow { color: var(--orange); margin: .3rem 0; }
 </style>

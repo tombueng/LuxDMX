@@ -37,7 +37,9 @@ Live page; the ten looks are there to start your cues from. At the end it lists 
 **Check them one by one** lights each in turn so you see whether it's the right one, and it goes on to
 **Try the looks** on Live or **Set up the heads**. With no box yet, **Connect your box** is there too.
 What was open stays under Shows, and everything can be changed
-later. It remembers your answers: for one PAR more, open it again and make the show anew.
+later. It remembers your answers. Made again it's a new show (the cues stay in the old one, under
+Shows; opened on a show with cues it says so): for one PAR more in a show you've programmed, use
+**Add it to this show** there (Add fixtures) instead.
 It opens the stage in 3D, or in 2D on a computer that draws 3D in software (an old laptop with no
 graphics driver, a VM: it drew one frame a second and GO came late); the 3D button is above the stage.
 
