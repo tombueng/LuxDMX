@@ -190,6 +190,8 @@ the deck, by its kind, under its 2D place):
 - `p3`: `{ "x", "y", "z" }` in metres, y up; the deck's top is at y 1.2, its middle at x 0, z 0;
   the audience is at +z. `x`, `y` (2D) follow it.
 - `rot`: `{ "yaw", "pitch", "roll" }` in degrees, applied yaw (about up), then pitch, then roll.
+- `absent`: `true` when the light isn't here tonight (another venue's rig). It stays in every look and
+  effect, nothing goes out to it, and its address is free for another light (no clash). Left out otherwise.
   Its own up is where a standing moving head's base faces (and a fixed light's beam); front is +z.
   Hanging is `roll: 180`.
 - `panOffset`, `tiltOffset`: degrees, where DMX 50 % really points (calibration). The pan and

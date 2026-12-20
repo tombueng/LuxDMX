@@ -177,7 +177,7 @@
         {@const t = app.types.get(f.typeId)}
         {@const risk = riskOf(app.modeOf(f.id)?.channels.map((c) => c.attr) ?? [])}
         <!-- svelte-ignore a11y_click_events_have_key_events (the listbox handles the keys) -->
-        <li class="oitem" class:sel={app.selected.includes(f.id)} class:clash={clash.has(f.id)} role="option" aria-selected={app.selected.includes(f.id)} data-id={f.id}
+        <li class="oitem" class:sel={app.selected.includes(f.id)} class:clash={clash.has(f.id)} class:absent={!!f.absent} role="option" aria-selected={app.selected.includes(f.id)} data-id={f.id}
             class:drop-before={dropAt?.index === i && !dropAt.after} class:drop-after={dropAt?.index === i && dropAt.after}
             draggable="true" ondragstart={(e) => dragStart(e, f.id)} ondragover={(e) => dragOver(e, i)} ondrop={drop}
             ondragend={() => { drag = null; dropAt = null; }}
@@ -200,6 +200,7 @@
           <!-- (short on the row, so the light's name keeps its room; the whole of it in the title) -->
           <!-- (armed: striped, safe: plain; the top bar says it in words) -->
           {#if risk !== 'light'}<span class="chip risk {risk}" class:armed={app.sfxArmed && (risk === 'once' || risk === 'hazard')} aria-label="{RISK_LABEL[risk]}{(risk === 'once' || risk === 'hazard') ? (app.sfxArmed ? ', armed' : ', safe') : ''}" title="{RISK_LABEL[risk]}: {RISK_HINT[risk]}{(risk === 'once' || risk === 'hazard') ? (app.sfxArmed ? ' Armed right now.' : ' Safe right now (not armed).') : ''}">{RISK_SHORT[risk]}</span>{/if}
+          {#if f.absent}<span class="chip away" title="Not here tonight: kept in every look, nothing goes out to it (right-click: Here again)">not here</span>{/if}
           <span class="chip addr" class:nobox={unreached.has(f.universe)} title={clash.has(f.id) ? 'Overlaps another fixture!' : unreached.has(f.universe) ? `No connected box sends universe ${f.universe}: this light stays dark` : `Universe ${f.universe}, DMX ${f.address} to ${f.address + width(f.id) - 1}`}>{#if clash.has(f.id)}<span aria-hidden="true">⚠ </span>{/if}{oneUni ? f.address : `U${f.universe} · ${f.address}`}</span>
           <span class="lvl" title="Intensity right now"><span style="height:{Math.round(levelOf(l) * 100)}%"></span></span>
         </li>
@@ -244,6 +245,7 @@
   .txt .faint { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .addr { font-variant-numeric: tabular-nums; }
   .clash .addr { color: var(--pink); border-color: var(--pink); }
+  .absent { opacity: .55; } .chip.away { border-style: dashed; }
   .clashnote { color: var(--pink); font-weight: 650; }
   .lvl { width: 5px; height: 26px; background: var(--line); border-radius: 3px; display: flex; align-items: flex-end; overflow: hidden; flex: none; }
   .lvl span { width: 100%; background: var(--orange); }

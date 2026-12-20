@@ -198,6 +198,7 @@ export interface Fixture {
   // how its LEDs really light, set by hand (model/ledCurve.ts: gamma, brightness 0..255, power cap
   // and current model); unset: what the box's pixel port says, or a port as it comes
   led?: { gamma?: number; bright?: number; maxMa?: number; maPerCh?: number; idleMa?: number };
+  absent?: true;                    // not here tonight (another venue's rig): kept in every look, sent nothing, its address free for others
 }
 
 export interface Hung { p: { x: number; y: number; z: number }; rot: { yaw: number; pitch: number; roll: number } }

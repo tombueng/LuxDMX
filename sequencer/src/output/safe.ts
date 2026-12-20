@@ -16,7 +16,7 @@ export function zeroedFrames(frames: Map<number, Uint8Array>, fixtures: Fixture[
   const machinesToo = which('flame');
   for (const f of fixtures) {
     const m = modeOf(f), d = out.get(f.universe);
-    if (!m || !d) continue;
+    if (!m || !d || f.absent) continue;              // (not here tonight: its channels may be another light's)
     const dark = which('intensity') && byShutter(m);      // (no dimmer: its shutter goes dark)
     const programs = machinesToo && isMachine(m), winch = machinesToo && isKinetic(m);
     m.channels.forEach((c, i) => {

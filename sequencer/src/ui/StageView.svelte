@@ -469,7 +469,7 @@
         {@const x = f.x * W}
         {@const y = f.y * H}
         <g class="fx" data-name={f.name} role="button" tabindex="-1" aria-label={f.name} aria-pressed={sel}
-           class:dropping={dropFx === f.id} class:clash={clashes.has(f.id)} oncontextmenu={(e) => fxMenu(e, f.id)}
+           class:dropping={dropFx === f.id} class:clash={clashes.has(f.id)} class:absent={!!f.absent} oncontextmenu={(e) => fxMenu(e, f.id)}
            ondragover={(e) => { if (isPreset(e)) { e.preventDefault(); dropFx = f.id; } }} ondragleave={() => { if (dropFx === f.id) dropFx = null; }} ondrop={(e) => presetDrop(e, f.id)}
            onpointerdown={(e) => downFixture(e, f.id)} onpointerup={(e) => upFixture(e, f.id)} onpointercancel={endDrag}>
           <StageSymbol {f} {l} {c} {kind} {sel} {x} {y} {size} {px} {blur} {moving} mc={machines.get(f.id)} barW={barHalf.get(f.id)} />
@@ -554,4 +554,5 @@
   .clashring { stroke: var(--pink); }
   /* (as tall as 2D / 3D beside it, on one line) */
   .showoff { padding-block: 0; min-height: 0; height: auto; align-self: center; white-space: nowrap; line-height: inherit; }
+  .absent { opacity: .3; }
 </style>

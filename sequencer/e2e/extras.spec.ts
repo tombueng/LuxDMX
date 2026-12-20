@@ -1,5 +1,5 @@
 // Small things that make it nicer: the demo, Highlight, group names on fixture rows.
-import { openConnected, resetFake, patch, channels, selectFixtures, tab, test, expect, full, selectAll, selectNone, go, demo, startTemplate, newBlankShow, swatch, record, cues } from './helpers';
+import { openConnected, resetFake, patch, channels, selectFixtures, tab, test, expect, full, selectAll, selectNone, go, intensity, demo, startTemplate, newBlankShow, swatch, record, cues } from './helpers';
 
 test.beforeEach(async () => { await resetFake(); });
 
@@ -423,4 +423,34 @@ test('replace the 4 selected with another model: addresses worked out, one Undo'
   await dlg.getByRole('button', { name: 'Done' }).click();
   await page.keyboard.press('Control+z');
   await expect.poll(now).toEqual([['P 1', 'gen-rgb', 1], ['P 2', 'gen-rgb', 4], ['P 3', 'gen-rgb', 7], ['P 4', 'gen-rgb', 10]]);
+});
+
+// Not here tonight (the DJ's own PARs at a venue with house PARs on their addresses): kept in
+// every look, nothing goes out to them, their addresses free; Here again brings them back
+test('not here tonight: no clash, nothing sent, kept in the looks; here again', async ({ page }) => {
+  await openConnected(page);
+  await patch(page, 'gen-dimmer', 2, 0, 'House');
+  await patch(page, 'gen-dimmer', 2, 0, 'Own');
+  // the venue's patch: the house PARs on the own PARs' addresses
+  await page.evaluate(() => { const a = (window as any).__luxdmx, fx = a.show.fixtures; fx.find((f: any) => f.name === 'House 1').address = fx.find((f: any) => f.name === 'Own 1').address; fx.find((f: any) => f.name === 'House 2').address = fx.find((f: any) => f.name === 'Own 2').address; a.engine.refresh(); });
+  const at = await page.evaluate(() => (window as any).__luxdmx.show.fixtures.find((f: any) => f.name === 'Own 1').address);
+  await expect.poll(() => page.evaluate(() => (window as any).__luxdmx.clashing().size)).toBe(4);
+  await selectFixtures(page, ['House 1', 'House 2']);
+  await intensity(page, 0.3);
+  await selectFixtures(page, ['Own 1', 'Own 2']);
+  await full(page);
+  await expect.poll(async () => (await channels(0, at + 1)).slice(at - 1)).toEqual([255, 255]);   // the own PARs win the channels
+  await page.locator('.fl li[data-fixture="Own 1"]').click({ button: 'right' });
+  await page.locator('.ctx').getByRole('menuitem', { name: 'The 2 selected: not here tonight' }).click();
+  await expect(page.locator('.toast')).toContainText('not here tonight');
+  await expect(page.locator('.fl li[data-fixture="Own 1"] .chip.away')).toBeVisible();
+  expect(await page.evaluate(() => (window as any).__luxdmx.clashing().size)).toBe(0);
+  await expect.poll(async () => (await channels(0, at + 1)).slice(at - 1)).toEqual([77, 77]);     // the house PARs' 30 %, the own get nothing
+  expect(await page.evaluate(() => (window as any).__luxdmx.show.fixtures.filter((f: any) => f.name.startsWith('Own')).length)).toBe(2);
+  // back
+  await page.locator('.fl li[data-fixture="Own 1"]').click({ button: 'right' });
+  await page.locator('.ctx').getByRole('menuitem', { name: 'The 2 selected are here again' }).click();
+  await expect(page.locator('.fl li[data-fixture="Own 1"] .chip.away')).toHaveCount(0);
+  expect(await page.evaluate(() => (window as any).__luxdmx.clashing().size)).toBe(4);
+  await expect.poll(async () => (await channels(0, at + 1)).slice(at - 1)).toEqual([255, 255]);
 });

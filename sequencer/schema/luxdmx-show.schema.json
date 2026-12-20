@@ -100,6 +100,7 @@
         "universe": { "type": "integer", "minimum": 0, "maximum": 32767 }, "address": { "type": "integer", "minimum": 1, "maximum": 512 },
         "x": { "type": "number" }, "y": { "type": "number" }, "invertPan": { "type": "boolean" }, "invertTilt": { "type": "boolean" },
         "p3": { "type": "object", "required": ["x", "y", "z"], "properties": { "x": { "type": "number" }, "y": { "type": "number" }, "z": { "type": "number" } } },
+        "absent": { "const": true, "description": "not here tonight (another venue's rig): kept in every look, nothing goes out to it, its address free" },
         "rot": { "type": "object", "required": ["yaw", "pitch", "roll"], "properties": { "yaw": { "type": "number" }, "pitch": { "type": "number" }, "roll": { "type": "number" } } },
         "panOffset": { "type": "number" }, "tiltOffset": { "type": "number" },
         "panDeg": { "type": "number", "minimum": 1, "maximum": 1080, "description": "This light's pan range in degrees (overrides its type's)" },

@@ -1526,7 +1526,7 @@ class App {
   nextFree(universe: number, width: number): number {
     if (width > 512) return this.universesFree(universe, Math.ceil(width / 510)) ? 1 : -1;
     let end = 0;
-    for (const f of this.show.fixtures) for (const s of spansOf(f, this.modeOf(f.id))) if (s.universe === universe) end = Math.max(end, s.at + s.count);
+    for (const f of this.show.fixtures) if (!f.absent) for (const s of spansOf(f, this.modeOf(f.id))) if (s.universe === universe) end = Math.max(end, s.at + s.count);
     return end + width <= 512 ? end + 1 : -1;
   }
   // Universes pixel lights are patched on that no connected box says it plays: a pixel port set to
@@ -2248,9 +2248,20 @@ class App {
   // ---- cue lists
   // Lights that share a DMX channel with another one (on the wire they are one light): the list and
   // the plan mark them (each in its own $derived, so a changed address shows at once)
+  // Not here tonight (the DJ's own PARs at a venue with house PARs) or back again: one Undo. Kept in
+  // every look and effect; nothing goes out to them and their addresses are free.
+  setAbsent(ids: string[], on: boolean) {
+    const fs = this.show.fixtures.filter((f) => ids.includes(f.id) && !!f.absent !== on);
+    if (!fs.length) return;
+    this.checkpoint();
+    for (const f of fs) { if (on) f.absent = true; else delete f.absent; }
+    this.engine.refresh();
+    this.markDirty(0);
+  }
   clashing(): Set<string> {
     const used = new Map<string, string>(), bad = new Set<string>();
     for (const f of this.show.fixtures) {
+      if (f.absent) continue;
       const w = this.modeOf(f.id)?.channels.length ?? 1;
       for (let c = 0; c < w; c++) { const k = `${f.universe}.${f.address + c}`, o = used.get(k); if (o && o !== f.id) { bad.add(f.id); bad.add(o); } else used.set(k, f.id); }
     }

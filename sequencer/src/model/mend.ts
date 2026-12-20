@@ -305,6 +305,7 @@ function mendFixture(f: Obj, note: Note): boolean {
   const where = `Fixture "${f.name}"`;
   if (typeof f.typeId !== 'string') { note(`${where}: no fixture type, left out`); return false; }
   if (f.universe === undefined) { f.universe = 0; note(`${where}: no universe, now 0`); }
+  if (f.absent !== undefined && f.absent !== true) delete f.absent;      // (only true means not here tonight)
   for (const [k, lo, hi] of [['universe', 0, 32767], ['address', 1, 512]] as const) {
     const v = f[k], n = Math.round(numIn(v, -Infinity, Infinity));
     if (!(n >= lo && n <= hi)) { note(`${where}: ${k} ${shown(v)} can't be right, the fixture is left out`); return false; }

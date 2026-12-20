@@ -814,8 +814,10 @@ export class Engine {
       }
     }
 
+    // (a light not here tonight, the DJ's own PARs at a venue with house PARs: kept in every look, sent nothing)
+    const here = show.fixtures.filter((f) => !f.absent);
     const frames = new Map<number, Uint8Array>();
-    for (const f of show.fixtures) {
+    for (const f of here) {
       const m = modes.get(f.id);
       if (!m) continue;
       fitLook(stage[f.id], capsOf(m), colored.has(f.id) || !!this.live[f.id]?.color);
@@ -845,17 +847,17 @@ export class Engine {
     // the machines last: a light (or the wizard) on a machine's address mustn't fire it. Their own
     // safety / enable channels follow the arming (the person's Arm opens both locks), written
     // before any gate: an enable patched over another machine's fire channel can't fire it either
-    for (const f of show.fixtures) {
+    for (const f of here) {
       const m = modes.get(f.id), buf = frames.get(f.universe);
       if (m && buf) for (const { i, on, off } of enableChannels(m)) { const at = f.address - 1 + i; if (at >= 0 && at < 512) buf[at] = this.armed ? on : off; }
     }
-    for (const f of show.fixtures) {
+    for (const f of here) {
       const m = modes.get(f.id), buf = frames.get(f.universe);
       if (m && buf) this.gate(f.id, f.address - 1, gatedChannels(m), buf, now);
     }
     // (the winches after every gate: a machine patched over one can't put its height to 0)
     const kin = new Map<string, number>();
-    for (const f of show.fixtures) {
+    for (const f of here) {
       const m = modes.get(f.id);
       if (m) this.hold(f, m, frames, stage[f.id], kin);
     }
@@ -864,6 +866,8 @@ export class Engine {
     // moment the playhead stands on)
     for (const [fid, m] of Object.entries(unsent)) for (const k of SMOKE) if (m[k] !== undefined) stage[fid][k] = Math.max(stage[fid][k] ?? 0, m[k]!);
     for (const [fid, v] of Object.entries(this.ghost)) if (stage[fid]) mergeInto(stage[fid], resolveValues(v, fid, presets));
+    // (a light not here tonight shows dark: nothing went out to it)
+    for (const f of show.fixtures) if (f.absent && stage[f.id]) stage[f.id] = { ...stage[f.id], intensity: 0 };
     return { frames, stage, look };
   }
 

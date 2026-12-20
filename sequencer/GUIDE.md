@@ -520,6 +520,11 @@ Three more demos come with their own room on the 3D stage:
   four of a real one): select them, right-click, *Replace the 4 selected with…* One pick for all; each
   keeps its address where the new one fits, or put them in a row from one address. A table shows now and
   new before anything changes, names, places and looks stay, one Undo.
+- **Not here tonight** (the own PARs stay in the van, the venue has house PARs on their addresses):
+  right-click the lights, *Not here tonight*. They stay in every look and effect, nothing goes out to
+  them, their addresses are free (no clash with the house PARs), and they show dark and faded on the
+  plan with a *not here* tag. *Here again* brings them back, one Undo either way. (Several saved
+  patches per venue, picked per night, aren't there yet.)
 - **Edit off stage** (Program, next to Update, or right-click a cue): change a look while another one
   plays. Program shows the look you're changing, the lights go on with what's on stage, also when you
   go to Live and press GO. *Save it* stores it (the look on stage itself changes then, at once),
