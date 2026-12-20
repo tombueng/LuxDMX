@@ -1614,6 +1614,23 @@ class App {
     this.engine.refresh();
     this.markDirty(0);
   }
+  // a light's pixel cells and raw channels in every cue and preset (what another model can't take)
+  private unfitting(id: string): Record<string, { raw?: Values['raw']; cells?: Values['cells'] }> {
+    const out: Record<string, { raw?: Values['raw']; cells?: Values['cells'] }> = {};
+    const take = (key: string, v: Values | undefined) => { if (v && (v.raw || v.cells)) out[key] = JSON.parse(JSON.stringify({ raw: v.raw, cells: v.cells })); };
+    for (const l of this.show.cueLists) for (const q of l.cues) take(`c:${q.id}`, q.values[id]);
+    for (const p of this.show.presets) take(`p:${p.id}`, p.perFixture?.[id]);
+    return out;
+  }
+  private restoreKept(id: string, kept: Record<string, { raw?: Values['raw']; cells?: Values['cells'] }>) {
+    const cues = new Map(this.show.cueLists.flatMap((l) => l.cues.map((q) => [q.id, q] as const)));
+    for (const [key, k] of Object.entries(kept)) {
+      const v = key.startsWith('c:') ? cues.get(key.slice(2))?.values[id] : this.show.presets.find((p) => p.id === key.slice(2))?.perFixture?.[id];
+      if (!v) continue;
+      if (k.raw) v.raw = k.raw;
+      if (k.cells) v.cells = k.cells;
+    }
+  }
   private kindNow(f: Fixture): FixtureKind { return kindOf(modeOf(this.types.get(f.typeId), f.mode)); }
   // A light that becomes another kind (a PAR replaced by a flame projector) gets that kind's name, so
   // "Armed: PAR 4 can fire now" doesn't name a PAR. Another PAR for a PAR keeps its name.
@@ -2318,7 +2335,15 @@ class App {
       f.universe = p.u; f.address = p.a;
       // (its model there too: back at the club the band's own 8-channel heads got the hall's 11-channel layout)
       const t = p.t ? this.types.get(p.t) : undefined;
-      if (t && (f.typeId !== t.id || (p.m !== undefined && f.mode !== p.m))) this.retype(f, t, p.m ?? '');
+      if (t && (f.typeId !== t.id || (p.m !== undefined && f.mode !== p.m))) {
+        // (and reversibly: the pixel cells and raw channels the other model can't take are kept with the
+        // venue it had them at, and come back with it; switching there and back wiped them from every cue)
+        const from = this.show.venues?.find((x) => x.id === this.show.venue);
+        if (from && from.id !== v.id && from.patch[f.id]?.t === f.typeId) { const k = this.unfitting(f.id); if (Object.keys(k).length) { if (!from.kept) from.kept = {}; from.kept[f.id] = k; } }
+        this.retype(f, t, p.m ?? '');
+        const back = v.kept?.[f.id];
+        if (back && v.kept) { this.restoreKept(f.id, back); delete v.kept[f.id]; if (!Object.keys(v.kept).length) delete v.kept; }
+      }
       if (p.absent) f.absent = true; else delete f.absent;
     }
     this.show.venue = v.id;
