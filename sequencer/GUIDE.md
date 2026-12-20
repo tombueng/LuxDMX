@@ -529,8 +529,11 @@ Three more demos come with their own room on the 3D stage:
 - **Venues** (three gigs a weekend, one show): the **Venue** button above the light list. *Save the
   patch as a venue…* keeps every light's universe and address and which ones aren't there. Change the
   patch for the next place, save that too. Before the gig, pick the venue there and the lights go on its
-  addresses (one Undo). The button shows the one picked last. A light added after a venue was saved
-  isn't in it and stays where it is (the toast says how many); *Save the patch as … again* takes it in.
+  addresses (one Undo). The button shows the one picked last, with *(changed)* when the patch moved on
+  since it was saved; going to another venue then asks whether to save it first. A light added after a
+  venue was saved wasn't there, so at that venue it's not here tonight (the toast says how many):
+  *Here again* and *Save the patch as … again* take it in. The printed patch and Check the patch leave
+  out the lights that aren't here; the plan tags them *not here*.
 - **Edit off stage** (Program, next to Update, or right-click a cue): change a look while another one
   plays. Program shows the look you're changing, the lights go on with what's on stage, also when you
   go to Live and press GO. *Save it* stores it (the look on stage itself changes then, at once),

@@ -2269,7 +2269,8 @@ class App {
     let unknown = 0;
     for (const f of this.show.fixtures) {
       const p = v.patch[f.id];
-      if (!p) { unknown++; continue; }
+      // (a light the venue never saw wasn't there: the house PARs added at the town hall aren't at Club Rex)
+      if (!p) { unknown++; f.absent = true; continue; }
       f.universe = p.u; f.address = p.a;
       if (p.absent) f.absent = true; else delete f.absent;
     }
@@ -2277,6 +2278,12 @@ class App {
     this.engine.refresh();
     this.markDirty(0);
     return unknown;
+  }
+  // the patch now isn't the venue's as saved (readdressed since, a light added or not here)
+  venueChanged(id = this.show.venue): boolean {
+    const v = this.show.venues?.find((x) => x.id === id);
+    if (!v) return false;
+    return this.show.fixtures.some((f) => { const p = v.patch[f.id]; return !p ? !f.absent : p.u !== f.universe || p.a !== f.address || !!p.absent !== !!f.absent; });
   }
   forgetVenue(id: string) {
     const vs = this.show.venues;

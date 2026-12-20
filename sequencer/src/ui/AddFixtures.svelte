@@ -118,7 +118,7 @@
   const overlaps = $derived.by(() => {
     if (!address || address < 1 || width > 512) return [] as string[];
     const a0 = address, a1 = address + count * width - 1;
-    return app.show.fixtures.filter((f) => f.universe === universe && f.address <= a1 && a0 <= f.address + (app.modeOf(f.id)?.channels.length ?? 1) - 1).map((f) => f.name);
+    return app.show.fixtures.filter((f) => !f.absent && f.universe === universe && f.address <= a1 && a0 <= f.address + (app.modeOf(f.id)?.channels.length ?? 1) - 1).map((f) => f.name);
   });
   const allTypes = $derived([...GENERIC.filter((t) => !t.id.startsWith('gen-bar') || t.id === 'gen-bar8' || t.id === 'gen-bar12'), ...app.show.fixtureTypes]);
   // rings and matrices in a row of their own: down in a long list nobody finds them

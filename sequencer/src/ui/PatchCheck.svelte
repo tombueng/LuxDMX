@@ -13,7 +13,7 @@
   import { untrack } from 'svelte';
 
   let { onclose }: { onclose: () => void } = $props();
-  const order = $derived([...app.show.fixtures].sort((a, b) => a.universe - b.universe || a.address - b.address));
+  const order = $derived(app.show.fixtures.filter((x) => !x.absent).sort((a, b) => a.universe - b.universe || a.address - b.address));
   const before = { sel: [...app.selected], hl: app.highlight };
   let solo = $state(true);                       // the others dark, so only the right one lights
   $effect(() => { app.highlightSolo = solo; return () => { app.highlightSolo = false; }; });
@@ -25,7 +25,7 @@
   const t = $derived(f ? app.types.get(f.typeId) : undefined);
   const n = $derived(f ? app.modeOf(f.id)?.channels.length ?? 1 : 1);
   // The address can be fixed right here (what the DIP switches say if the wrong light came on).
-  const overlap = $derived(f ? app.show.fixtures.filter((x) => x.id !== f.id && x.universe === f.universe && x.address <= f.address + n - 1 && f.address <= x.address + (app.modeOf(x.id)?.channels.length ?? 1) - 1).map((x) => x.name) : []);
+  const overlap = $derived(f ? app.show.fixtures.filter((x) => x.id !== f.id && !x.absent && x.universe === f.universe && x.address <= f.address + n - 1 && f.address <= x.address + (app.modeOf(x.id)?.channels.length ?? 1) - 1).map((x) => x.name) : []);
 
   const reached = $derived(!!f && app.bridges.some((b) => b.state === 'ready' && b.reaches(f.universe)));
 

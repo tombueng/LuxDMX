@@ -483,7 +483,7 @@
         {#each app.show.fixtures as f (f.id)}
           {@const sel = !readonly && app.selected.includes(f.id)}
           {@const at = labels || addrs ? labelAt.get(f.id) : null}
-          {#if at}<text x={at.x} y={at.y} text-anchor={at.anchor} class="lbl" class:sel font-size={placed.fs} data-for={f.name}>{#if labels}{f.name}{/if}{#if addrs}<tspan class="adr" font-size={placed.fs * 0.875}>{labels ? '  ' : ''}{#if f.num}<tspan class="no">#{f.num} </tspan>{/if}{oneUni ? f.address : `${f.universe}.${f.address}`}</tspan>{/if}</text>{/if}
+          {#if at}<text x={at.x} y={at.y} text-anchor={at.anchor} class="lbl" class:sel font-size={placed.fs} data-for={f.name}>{#if labels}{f.name}{/if}{#if addrs}<tspan class="adr" font-size={placed.fs * 0.875}>{labels ? '  ' : ''}{#if f.num}<tspan class="no">#{f.num} </tspan>{/if}{oneUni ? f.address : `${f.universe}.${f.address}`}</tspan>{/if}{#if f.absent}<tspan class="away" font-size={placed.fs * 0.875}>  not here</tspan>{/if}</text>{/if}
         {/each}
       </g>
 
@@ -554,5 +554,6 @@
   .clashring { stroke: var(--pink); }
   /* (as tall as 2D / 3D beside it, on one line) */
   .showoff { padding-block: 0; min-height: 0; height: auto; align-self: center; white-space: nowrap; line-height: inherit; }
-  .absent { opacity: .3; }
+  .absent { opacity: .3; } .absent :global(circle), .absent :global(rect) { stroke-dasharray: 3 2; }
+  .lbl .away { font-style: italic; fill: var(--muted, #999); }
 </style>

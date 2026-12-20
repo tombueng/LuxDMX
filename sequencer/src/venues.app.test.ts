@@ -15,7 +15,13 @@ describe('venues', () => {
     fx('a').address = 10; fx('b').absent = true;
     const hall = app.saveVenue('Town hall');
     app.show.fixtures.push({ id: 'c', name: 'C', typeId: 'gen-dimmer', mode: '', universe: 0, address: 50, x: 0.5, y: 0.5 } as never);
-    expect(app.useVenue(rex)).toBe(1);                 // C came after: it stays
+    expect(app.venueChanged()).toBe(true);              // C isn't in the town hall
+    expect(app.useVenue(rex)).toBe(1);                 // C came after: not at Club Rex
+    expect(fx('c').absent).toBe(true);
+    expect(app.venueChanged()).toBe(false);
+    fx('a').address = 3;
+    expect(app.venueChanged()).toBe(true);
+    fx('a').address = 1;
     expect([fx('a').address, fx('b').absent, app.show.venue]).toEqual([1, undefined, rex]);
     app.useVenue(hall);
     expect([fx('a').address, fx('b').absent]).toEqual([10, true]);

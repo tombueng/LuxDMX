@@ -489,4 +489,28 @@ test('venues: save Club Rex and the town hall, pick one and the lights go on its
   expect(await addr()).toEqual(hall);
   await page.keyboard.press('Control+z');
   expect(await addr()).toEqual(start);
+  // a name that's taken is said
+  await page.locator('.fl .venue').click();
+  await page.locator('.ctx').getByRole('menuitem', { name: 'Save the patch as another venue…' }).click();
+  const d = page.getByRole('dialog', { name: 'Save the patch as a venue' });
+  await d.getByRole('textbox').fill('club rex');
+  await expect(d).toContainText('There is a venue with that name');
+  await page.keyboard.press('Escape');
+  // changed since saved: the button says so, leaving asks
+  await page.evaluate(() => { const a = (window as any).__luxdmx; a.show.fixtures[0].address = 200; a.engine.refresh(); });
+  await expect(page.locator('.fl .venue')).toHaveText('Club Rex (changed)');
+  await page.locator('.fl .venue').click();
+  await page.locator('.ctx').getByRole('menuitem', { name: 'Town hall' }).click();
+  await page.getByRole('dialog', { name: 'Save the changes to Club Rex first?' }).getByRole('button', { name: 'Save Club Rex' }).click();
+  await expect(page.locator('.fl .venue')).toHaveText('Town hall');
+  await page.locator('.fl .venue').click();
+  await page.locator('.ctx').getByRole('menuitem', { name: 'Club Rex' }).click();
+  expect((await addr())[0]).toEqual([200, false]);
+  // a light added at Club Rex isn't at the town hall, and the Add dialog doesn't count lights not here
+  await patch(page, 'gen-dimmer', 1, 0, 'House');
+  await page.locator('.fl .venue').click();
+  await page.locator('.ctx').getByRole('menuitem', { name: 'Town hall' }).click();
+  await page.getByRole('dialog', { name: /Save the changes to Club Rex/ }).getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.locator('.toast')).toContainText("wasn't there: not here tonight");
+  expect((await addr())[2][1]).toBe(true);
 });

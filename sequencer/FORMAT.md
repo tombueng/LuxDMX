@@ -253,7 +253,7 @@ The same show on another rig (Club Rex, the town hall). `venues` is optional:
 `[{ "id", "name", "patch": { "<fixture id>": { "u": 0, "a": 17, "absent": true } } }]`, where `u` and
 `a` are the light's universe and address there and `absent` that it isn't there. Picking a venue writes
 those onto the fixtures (`universe`, `address`, `absent`); a fixture not in the venue's `patch` (added
-later) stays as it is, an id in it that no fixture has is ignored. `venue` is the id of the venue
+later) wasn't there and gets `absent`, an id in it that no fixture has is ignored. `venue` is the id of the venue
 picked last (left out when it names none). A broken entry is left out when the show is read.
 
 ## Groups

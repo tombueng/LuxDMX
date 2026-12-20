@@ -82,16 +82,20 @@
   const { copy, cut, paste, duplicate: dup, remove: del, group } = fixtureActions;
   // ---- venues: the same show on tonight's rig (one pick), saved from the patch as it is now
   const curVenue = $derived(app.show.venues?.find((v) => v.id === app.show.venue));
+  const changedV = $derived(!!curVenue && app.venueChanged());
+  const nameTaken = (v: string) => (app.show.venues ?? []).some((x) => x.name.trim().toLowerCase() === v.trim().toLowerCase()) ? 'There is a venue with that name: pick it in the menu and save it again, or use another name' : '';
   async function venueMenu(e: MouseEvent) {
     const vs = app.show.venues ?? [];
     ui.openMenu(e, [
-      ...vs.map((v) => ({ label: `${v.name}${v.id === app.show.venue ? ' (tonight)' : ''}`, icon: v.id === app.show.venue ? 'check' : 'folder', run: () => {
+      ...vs.map((v) => ({ label: `${v.name}${v.id === app.show.venue ? ' (tonight)' : ''}`, icon: v.id === app.show.venue ? 'check' : 'folder', run: async () => {
+        // (patch changes since the venue was saved aren't thrown away without asking)
+        if (curVenue && curVenue.id !== v.id && changedV && await ui.confirm(`Save the changes to ${curVenue.name} first?`, `The patch was changed since ${curVenue.name} was saved. Save it, then go to ${v.name}? (Cancel goes without saving; Undo brings the changes back.)`, `Save ${curVenue.name}`, false)) app.saveVenue(curVenue.name, curVenue.id);
         const n = app.useVenue(v.id);
-        ui.toast(`${v.name}: every light on its address there${n ? `. ${n} added since ${n > 1 ? 'aren\'t' : 'isn\'t'} in it and stay${n > 1 ? '' : 's'} as ${n > 1 ? 'they are' : 'it is'} (save it again to keep them)` : ''}`, 6000);
+        ui.toast(`${v.name}: every light on its address there${n ? `. ${n} added since ${n > 1 ? 'weren\'t' : 'wasn\'t'} there: not here tonight (right-click, Here again, and save ${v.name} again to take ${n > 1 ? 'them' : 'it'} in)` : ''}`, 7000);
       } })),
       ...(curVenue ? [{ label: `Save the patch as ${curVenue.name} again`, icon: 'save', run: () => { app.saveVenue(curVenue!.name, curVenue!.id); ui.toast(`${curVenue!.name} saved: every light's address and who's not there`); } }] : []),
       { label: vs.length ? 'Save the patch as another venue…' : 'Save the patch as a venue…', icon: 'plus', run: async () => {
-        const name = (await ui.ask('Save the patch as a venue', '', { body: 'Every light\'s universe and address, and which ones aren\'t there (right-click a light: Not here tonight). Pick the venue here before the gig and the lights go on their addresses.', ok: 'Save the venue' }))?.trim();
+        const name = (await ui.ask('Save the patch as a venue', '', { body: 'Every light\'s universe and address, and which ones aren\'t there (right-click a light: Not here tonight). Pick the venue here before the gig and the lights go on their addresses.', ok: 'Save the venue', check: nameTaken }))?.trim();
         if (!name) return;
         app.saveVenue(name);
         ui.toast(`${name} saved. Change the patch for the next venue, save that too; then one pick per night.`, 6000);
@@ -158,7 +162,7 @@
       <p><b>Fixtures</b> are your lights. Add them from the generic types (most cheap PARs fit one), the library of 2400+ fixtures, a GDTF / QLC+ file, or make your own type, even by trying the channels on the real fixture.</p>
       <p>Click to select, Shift for a range, Ctrl for single ones. Drag to reorder: the order is the order effects run in. Right-click for more.</p>
     </Help>
-    {#if app.show.fixtures.length}<button class="ghost venue" onclick={venueMenu} title="The rig per venue: where each light is at Club Rex, at the town hall, which aren't there. One pick per night." aria-haspopup="menu">{curVenue ? curVenue.name : 'Venue'}</button>{/if}
+    {#if app.show.fixtures.length}<button class="ghost venue" onclick={venueMenu} title="The rig per venue: where each light is at Club Rex, at the town hall, which aren't there. One pick per night." aria-haspopup="menu">{curVenue ? `${curVenue.name}${changedV ? ' (changed)' : ''}` : 'Venue'}</button>{/if}
     <button class="primary" onclick={addLights}><Icon name="plus" />Add</button>
   </div>
   {#if app.show.fixtures.length && !short}<Hint>Your lights: select them here or on the stage, then set them in the programmer.</Hint>{/if}
