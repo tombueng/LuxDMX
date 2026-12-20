@@ -292,6 +292,7 @@ class App {
   // Following the music: the tempo comes from the microphone instead of the BPM field (it isn't
   // saved into the show) and the beat clock snaps to the kicks.
   music = $state.raw<MusicState & { on: boolean }>({ on: false, bpm: 0, confidence: 0, level: 0, beat: 0 });
+  hearsBeat(s: 'low' | 'normal' | 'high') { this.listener.setSensitivity(s); }
   private listener = new MusicListener(() => this.engine.alignBeat(), (s) => { this.music = { ...s, on: this.listener.running }; });
   editPage = $state(false);
   grandMaster = $state(1);

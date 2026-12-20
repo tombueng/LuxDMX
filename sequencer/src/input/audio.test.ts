@@ -37,3 +37,24 @@ describe('beat detection', () => {
     expect(d.bpm).toBe(0);
   });
 });
+
+describe('how easily a beat is heard', () => {
+  const run = (s: BeatDetector['sensitivity'], scale: number, k: number, noise = 0.0008) => {
+    const d = new BeatDetector(); d.sensitivity = s;
+    let r = 7, beats = 0;
+    const rnd = () => ((r = (r * 16807) % 2147483647) / 2147483647);
+    for (let t = 0; t < 10; t += 0.02) { const since = t % 0.5; if (d.push(t, scale * (noise * (0.5 + rnd()) + (since < 0.06 ? k * Math.exp(-since / 0.03) : 0)))) beats++; }
+    return beats;
+  };
+  it('high hears a quiet input (a laptop mic across the room) normal doesn\'t', () => {
+    expect(run('normal', 0.0001, 0.04)).toBe(0);
+    const h = run('high', 0.0001, 0.04);
+    expect(h).toBeGreaterThan(17); expect(h).toBeLessThan(22);
+    expect(run('high', 0.0001, 0)).toBeLessThan(6);              // its noise alone isn't a beat
+  });
+  it('low hears only a kick well over the rest', () => {
+    expect(run('normal', 1, 0.0012)).toBeGreaterThan(run('low', 1, 0.0012));
+    const l = run('low', 1, 0.04);
+    expect(l).toBeGreaterThan(17); expect(l).toBeLessThan(22);   // a real kick still
+  });
+});

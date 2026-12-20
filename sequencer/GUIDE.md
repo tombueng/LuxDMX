@@ -360,7 +360,9 @@ Three more demos come with their own room on the 3D stage:
   with music that has a clear beat; the BPM field keeps your own tempo for when it's off.
   **Right-click ♪** picks which input it listens to (the mixer's booth out on a USB interface rather
   than the laptop's mic), kept on this computer; one that isn't plugged in falls back to the browser's
-  own. When the browser says no to the microphone it says how to allow it again.
+  own. When the browser says no to the microphone it says how to allow it again. The same menu sets
+  how easily it **hears a beat**: *Easily* for a quiet input (a laptop mic across the room), *Normally*,
+  or *Only the kick* (a loud club, the mic next to the PA, where every hi-hat was a beat). Kept too.
 - **Sound effects**: "Sound pulse" makes lights pulse with the bass, "VU meter" fills a pixel bar
   (or a row of PARs) with the loudness. Both listen through ♪ (without it they just sit at full).
   The DJ / Party template has both, and a "Bass" look that uses them.

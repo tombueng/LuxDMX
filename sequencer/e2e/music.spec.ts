@@ -97,3 +97,18 @@ test('which input the music is heard from; a gone one falls back; a denied micro
   await b2.click();
   await expect(page.locator('.toast')).toContainText("Can't listen: the browser said no to the microphone");
 });
+
+// How easily a beat is heard: a laptop mic across a quiet room, or a mic next to the PA in a club
+test('hears a beat easily, normally or only the kick: kept, said', async ({ page }) => {
+  await openConnected(page);
+  const btn = page.locator('.top').getByRole('button', { name: 'Follow the music' });
+  await btn.click({ button: 'right' });
+  const menu = page.locator('.ctx');
+  await expect(menu).toContainText('Hears a beat');
+  await menu.getByRole('menuitem', { name: /^Only the kick/ }).click();
+  await expect(page.locator('.toast')).toContainText('only the kick');
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('luxdmx.seq.micSens') || '{}').data)).toBe('low');
+  await page.reload();
+  await page.waitForFunction(() => !!(window as any).__luxdmx);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('luxdmx.seq.micSens') || '{}').data)).toBe('low');   // kept over a reload
+});
