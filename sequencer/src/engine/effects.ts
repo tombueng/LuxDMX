@@ -252,11 +252,11 @@ export interface Target { fixture: string; cell?: number; barPan?: boolean }
 // `held`: how firmly something else sets each light's level (0..1, see the engine); `base`: the
 // level the lists and the programmer gave it, before any effect.
 export function applyFx(stage: Record<string, Resolved>, targets: Target[], outs: FxOut[], def: EffectDef, p: EffectParams, f: number, cellsOf: (id: string) => number,
-  held?: Map<string, number>, base?: Map<string, number>, turn?: Map<string, StageMove>) {
+  held?: Map<string, number>, base?: Map<string, number>, turn?: Map<string, StageMove>, hue?: Set<string>) {
   if (f <= 0) return;
   // (a plain loop, the mixing a function of its own: closures made per element were most of the time,
   // 1900 elements a frame on the festival demo)
-  const mx: Mixing = { def, p, f, held, base };
+  const mx: Mixing = { def, p, f, held, base, hue };
   for (let i = 0; i < targets.length; i++) {
     const t = targets[i], s = stage[t.fixture], o = outs[i];
     if (!s || !o) continue;
@@ -283,10 +283,11 @@ export function applyFx(stage: Record<string, Resolved>, targets: Target[], outs
     else { mixInto(s, o, mx, t.fixture); if (s.cells) for (let k = 0; k < s.cells.length; k++) mixInto(s.cells[k], o, mx, t.fixture, k); }
   }
 }
-interface Mixing { def: EffectDef; p: EffectParams; f: number; held?: Map<string, number>; base?: Map<string, number> }
+// (`hue`: "<light>#<cell>" of the cells the programmer gave a colour: an effect doesn't recolour those)
+interface Mixing { def: EffectDef; p: EffectParams; f: number; held?: Map<string, number>; base?: Map<string, number>; hue?: Set<string> }
 // One effect element's output onto a light (or one of its cells, `k`)
-function mixInto(dst: Resolved, o: FxOut, { def, p, f, held, base }: Mixing, fixture: string, k?: number) {
-  if (o.color) {
+function mixInto(dst: Resolved, o: FxOut, { def, p, f, held, base, hue }: Mixing, fixture: string, k?: number) {
+  if (o.color && !(k !== undefined && hue?.has(`${fixture}#${k}`))) {
     // a dark light's colour doesn't matter: start from the effect's own (no pastel while it comes up)
     dst.color = (dst.intensity ?? 0) < 0.004 ? { ...o.color } : lerpColor(dst.color ?? o.color, o.color, f);
     if (dst.white !== undefined) dst.white = mix(dst.white, 0, f);

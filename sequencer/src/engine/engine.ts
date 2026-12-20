@@ -644,7 +644,7 @@ export class Engine {
     // nothing else holds, and hands over smoothly both ways. Not by the list's master: a list pulled
     // down still owns its lights, dimmer (Release hands them over). And who was asked for a colour
     // at all (white fixtures map only those).
-    const held = new Map<string, number>(), colored = new Set<string>();
+    const held = new Map<string, number>(), colored = new Set<string>(), hue = new Set<string>();
     const smoke: Record<string, Partial<Record<(typeof SMOKE)[number], number>>> = {}, unsent: typeof smoke = {};
     // Lights some list sets single cells of: each cell's level is its brightest list's (a list that
     // doesn't name cells lights them all at its level), by weight and master like the light's own.
@@ -716,7 +716,7 @@ export class Engine {
         else { let over = false; for (const k in s.cellVals) if (+k >= nC) { over = true; break; } if (over) s.cellVals = Object.fromEntries(Object.entries(s.cellVals).filter(([k]) => +k < nC)); }
       }
       // (a cell the programmer sets is held, not the rest of its light)
-      if (pr?.cellVals) for (const [k, c] of Object.entries(pr.cellVals)) { if (c.intensity !== undefined) held.set(`${f.id}#${k}`, 1); if (c.color) colored.add(f.id); }
+      if (pr?.cellVals) for (const [k, c] of Object.entries(pr.cellVals)) { if (c.intensity !== undefined) held.set(`${f.id}#${k}`, 1); if (c.color) { colored.add(f.id); hue.add(`${f.id}#${k}`); } }
       if (pr?.color) colored.add(f.id);
       // what Record stores: what the cues set, not where the masters and fades have it (the output
       // thread has no use for it: it isn't made there)
@@ -735,7 +735,7 @@ export class Engine {
       look[f.id] = lk;
     }
 
-    this.runEffects(show, order.map((o) => o.p), stage, modes, now, held, colored);
+    this.runEffects(show, order.map((o) => o.p), stage, modes, now, held, colored, hue);
     this.lastHeld = held;
     // what the lists and effects made, before the live layer (Highlight, flashes, the patch
     // check), the masters and the fitting to each fixture: new cues fade from this (without the
@@ -1060,7 +1060,7 @@ export class Engine {
 
   // Every effect that runs (from a cue, or by hand), mixed onto the stage.
   private runEffects(show: Show, players: ListPlayer[], stage: Record<string, Resolved>, modes: Map<string, FixtureMode | undefined>, now: number,
-    held = new Map<string, number>(), colored = new Set<string>()) {
+    held = new Map<string, number>(), colored = new Set<string>(), hue?: Set<string>) {
     const w = new Map<string, number>();
     const add = (id: string, v: number) => { if (v > 0) w.set(id, Math.min(1, Math.max(w.get(id) ?? 0, v))); };
     for (const [id, r] of this.liveFx) {
@@ -1113,7 +1113,7 @@ export class Engine {
       // one effect that can't run (a formula, a picture, a value from a file) stops itself, never
       // the frame: everything else goes on going out (the app says which one, from `broken`)
       try {
-        applyFx(stage, targets, runEffect(def, p, targets.length, total, seedOf(e.id), where, clock), def, p, f * p.level, (id) => capsOf(modes.get(id)!).cells, held, base, def.category === 'move' ? turn : undefined);
+        applyFx(stage, targets, runEffect(def, p, targets.length, total, seedOf(e.id), where, clock), def, p, f * p.level, (id) => capsOf(modes.get(id)!).cells, held, base, def.category === 'move' ? turn : undefined, hue);
       } catch (err) {
         if (!this.broken.has(e.id)) this.broken.set(e.id, (err as Error)?.message ?? String(err));
         continue;

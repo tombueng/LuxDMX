@@ -1492,7 +1492,8 @@ Three more demos come with their own room on the 3D stage:
   for its colour on the wheel, or **Update from the selected lights**). Recording or updating a light
   whose colour you didn't touch keeps the preset it shows.
 - The **programmer** holds what you're changing right now. It sits on top of everything until you
-  Record it into a cue or Clear it.
+  Record it into a cue or Clear it. (A pixel you gave a colour of its own keeps it under a colour effect; the
+  rest of the light goes round with the effect.)
 - A **cue** is a look plus timing. It only contains the lights you changed, so lights it doesn't
   mention keep doing what they were doing. Its timing (on the right when it's selected): a fade,
   and under **More timing** a delay, a fade out for lights getting darker, and times of their own

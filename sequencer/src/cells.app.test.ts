@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // Picking single cells in the programmer (the app as a whole, clock stopped, a fake box): what the
 // brightness and colour controls do to them, what Record keeps, presets, spreads, Off, Highlight.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { freshApp } from './app.harness';
 
 const RED = { r: 1, g: 0, b: 0 }, BLUE = { r: 0, g: 0, b: 1 };
@@ -182,11 +182,19 @@ describe('cells in the app (review cycle 1)', () => {
     const r = await barShow(), { app } = r;
     app.selected = ['b']; app.selectCells([0]); app.set({ intensity: 0.3, color: RED });
     app.selectCells(null);                                // (the whole light again: the effect runs on all of it)
+    // (over a few seconds on a clock of its own: the rainbow starts on red, so right after it started
+    // a recoloured cell looked held too; under load the test saw it go green)
+    vi.useFakeTimers({ toFake: ['performance', 'Date'] });
+    onTestFinished(() => { vi.useRealTimers(); });
     const e = app.addEffect('rainbow', { fixtures: ['b'] });
-    r.tick(3);
-    const f = app.engine.tick().frames.get(0)!;
-    expect(cell(f, 0)).toEqual([77, 0, 0]);               // held at 30 % red
-    expect(cell(f, 5).some((v) => v > 0)).toBe(true);     // the others light up with the rainbow
+    const seen = new Set<string>();
+    for (let k = 0; k < 12; k++) {
+      r.tick(); vi.advanceTimersByTime(400);
+      const f = app.engine.tick().frames.get(0)!;
+      expect(cell(f, 0)).toEqual([77, 0, 0]);             // held at 30 % red, whatever the rainbow is on
+      seen.add(cell(f, 5).join());
+    }
+    expect(seen.size).toBeGreaterThan(3);                 // the others go round with the rainbow
     app.toggleEffect(e.id);
   });
 });

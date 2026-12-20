@@ -4,7 +4,7 @@
 // from the start comes in on the band's "one"; Next part jumps on the next beat and never fires
 // what it jumps over; a moment fires only when the song plays into it; Sound here off mutes the
 // speakers while the clock (and a recording) go on.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { freshApp, smallShow } from './app.harness';
 import { buskingPage } from './content/busking';
 import { setOptions, type Timeline, type TimelineItem } from './model/timeline';
@@ -41,9 +41,11 @@ async function gig() {
   const real = app.doTimeline.bind(app);
   app.doTimeline = (a: { do: string; attr?: string }, x: boolean) => { if (a.do === 'burst') fired.push(a.attr!); return real(a, x); };
   // the app's clock for a while (the page's clock: no sound device here)
+  // (with fake timers, see clocked(): time moves 20 ms a step whatever the machine's load; a loaded
+  // machine slept 700 ms in one real step and the timeline went past what's checked)
   const run = async (ms: number, until?: () => boolean) => {
     const t0 = performance.now();
-    while (performance.now() - t0 < ms && !until?.()) { h.tick(); await new Promise((r) => setTimeout(r, 20)); }
+    while (performance.now() - t0 < ms && !until?.()) { h.tick(); if (vi.isFakeTimers()) { vi.advanceTimersByTime(20); await Promise.resolve(); } else await new Promise((r) => setTimeout(r, 20)); }
     h.tick();
   };
   return { ...h, fired, run };
@@ -103,6 +105,8 @@ describe('Next song is not another show', () => {
 
   it('Next part waits for the beat, then jumps: the confetti it skips never fires, the flames it lands on stay quiet; played on, the next one fires', async () => {
     const { app, sent, fired, run } = await gig();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'setInterval', 'performance', 'Date'] });
+    onTestFinished(() => { vi.useRealTimers(); });
     app.armMachines(true);
     app.timeline.seek(4.2);                                          // in the Solo
     await app.timeline.play();
