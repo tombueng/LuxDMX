@@ -152,7 +152,9 @@ graphics driver, a VM: it drew one frame a second and GO came late); the 3D butt
    bar, then **Learn this page**: it goes through the page button by button and you touch the pad or
    move the fader for each (Skip, Back, one Undo for all of it). **Light the pads** shows on the
    controller what's on. A single one: Edit, select the button, Learn, touch the pad. (Chrome and
-   Edge; Firefox and Safari have no Web MIDI.)
+   Edge; Firefox and Safari have no Web MIDI.) A fader on the page picks up like a desk's: it moves
+   only once the hardware reaches where it is on screen (the fader says "MIDI at 2%: move it to 100%"),
+   so touching a fader that sits at the bottom doesn't black out the stage.
    A pad remembers the device it was learned from, so a keyboard or stage piano on the same
    computer and channel doesn't play the page. A very soft note (velocity under 10: crosstalk, a key
    brushed) is no press. Foot switches that send a program change learn too (a press each time). A

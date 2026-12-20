@@ -8,6 +8,7 @@ import { bindingOf, sameBinding, type MidiBinding, type MidiMsg } from '../input
 export const SOFTEST = 10 / 127;
 import type { Widget } from '../model/types';
 import { ui } from '../ui/ui.svelte';
+import { faderValue } from '../ui/widgetFace';
 
 type App = typeof theApp;
 
@@ -39,7 +40,7 @@ export class MidiIn {
     if (down) this.hint(m, page);
     for (const w of page?.widgets ?? []) {
       if (!sameBinding(w.midi, m)) continue;
-      if (w.type === 'fader') { this.app.setFader(w, m.value); continue; }
+      if (w.type === 'fader') { this.toFader(w, m); continue; }
       if (down && !this.pressed.get(key)?.some((x) => x.id === w.id)) {
         // a copy: a button edited while the pad is down still lets go of what it pressed
         this.pressed.set(key, [...(this.pressed.get(key) ?? []), $state.snapshot(w) as Widget]);
@@ -85,6 +86,17 @@ export class MidiIn {
     if (near || crossed) { this.at.set(to, NaN); this.app.consoleFader(to, m.value); }
     else this.at.set(to, m.value);
   }
+  // A live page's fader takes over the same way (the master at 100 % on screen, the hardware fader at
+  // the bottom: the first touch put the stage at 2 %)
+  private wAt = new Map<string, number>();
+  private toFader(w: Widget, m: MidiMsg) {
+    if (m.kind === 'note') { this.app.setFader(w, m.value > 0 ? 1 : 0); return; }
+    const now = faderValue(this.app, w, true), was = this.wAt.get(w.id);
+    if (was !== undefined && Number.isNaN(was)) { this.app.setFader(w, m.value); return; }
+    const near = Math.abs(m.value - now) <= 0.04, crossed = was !== undefined && (was - now) * (m.value - now) <= 0;
+    if (near || crossed) { this.wAt.set(w.id, NaN); if (this.app.pickupAt?.id === w.id) this.app.pickupAt = null; this.app.setFader(w, m.value); }
+    else { this.wAt.set(w.id, m.value); this.app.pickupAt = { id: w.id, v: m.value }; }
+  }
   private letGo(to: string) { const v = this.held.get(to); this.held.delete(to); if (v !== undefined) this.app.consoleFader(to, v); }
   // A live page's button or fader learns a control: one control, one job, so whatever else had it
   // on this page or on the console lets go of it (the console would take it first, and the button
@@ -100,6 +112,9 @@ export class MidiIn {
       lost ??= 'a console fader';
     }
     w.midi = bindingOf(m);
+    // (it picks up from where the fader is on screen; learned right there, it has already)
+    const v = (m as Partial<MidiMsg>).value;
+    if (w.type === 'fader' && typeof v === 'number' && Math.abs(v - faderValue(this.app, w, true)) <= 0.04) this.wAt.set(w.id, NaN); else this.wAt.delete(w.id);
     return lost;
   }
   // a console fader learns a control (one control, one fader: either one's old pairing goes)

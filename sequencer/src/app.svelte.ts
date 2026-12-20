@@ -1400,6 +1400,8 @@ class App {
     // (and while a song plays it stays the one that's up: a step that changed another one brought
     // that one up, its music and its lights in the middle of this one)
     const song = this.timeline.playing && keepSongUp(this.show, back);
+    // (and its tempo with it: picking a song sets the show's tempo, in the same step)
+    if (this.timeline.playing && back.settings.bpm !== this.show.settings.bpm && this.show.timeline?.bpm === this.show.settings.bpm) back.settings.bpm = this.show.settings.bpm;
     const hw = JSON.stringify(stay) !== JSON.stringify(back.outputs.devices) || song;
     if (hw) {
       back.outputs.devices = JSON.parse(JSON.stringify(stay));
@@ -3226,6 +3228,7 @@ class App {
     else if (k === 'group' && this.show.groups.some((g) => g.id === id)) this.groupMasters = { ...this.groupMasters, [id]: v };
     else if (k === 'light' && this.show.fixtures.some((f) => f.id === id)) this.setLevelOf([id], v);
   }
+  pickupAt = $state<{ id: string; v: number } | null>(null);     // a MIDI fader on the live page not caught up yet
   setFader(w: Widget, v: number) {
     if (w.type !== 'fader' || this.lockedOut(w)) return;
     // (the tempo goes to the output thread as it is, not in the show: only a save then)
@@ -3708,11 +3711,12 @@ class App {
     if (i < 0 || i >= songs.length) return;
     const was = this.show.timeline;
     this.timeline.reset();
-    if (i !== songIndex(this.show)) { this.checkpoint(); pickSong(this.show, i); this.markDirty(0); }
-    const tl = this.show.timeline!;
     // its tempo becomes the show's, file or not (a cover band without backing tracks stepped every
-    // song's chase at 120), as picking a cue list with a tempo does
-    if (tl.bpm !== undefined && this.songBpm(tl.bpm) && tl.bpm !== this.show.settings.bpm) { this.show.settings.bpm = tl.bpm; this.markDirty(0); }
+    // song's chase at 120), as picking a cue list with a tempo does; one step with the pick
+    const tempo = () => { const b = this.show.timeline?.bpm; if (b !== undefined && this.songBpm(b) && b !== this.show.settings.bpm) { this.show.settings.bpm = b; return true; } return false; };
+    if (i !== songIndex(this.show)) { this.checkpoint(); pickSong(this.show, i); tempo(); this.markDirty(0); }
+    else if (tempo()) this.markDirty(0);
+    const tl = this.show.timeline!;
     for (const [id, it] of firstLook(tl.items)) {
       const a = it.do, l = this.show.cueLists.find((x) => x.id === id), k = a.do === 'goto' ? l?.cues.findIndex((c) => c.id === a.cue) ?? -1 : -1;
       if (k < 0) continue;
