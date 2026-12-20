@@ -81,7 +81,9 @@ const KEY = 'luxdmx.seq.show';
 const FPS = 40;
 const UNDO_DEPTH = 100;
 const UNDO_BYTES = 30_000_000;      // and never more than this much text in the undo history
-const RESUME_WITHIN = 60_000;       // ms: a reload, not a tab restored hours later
+// ms: a reload, not a tab restored hours later (a few minutes: a tab that crashed after hours and was
+// reloaded 90 s later came back with its cues but the song stopped at 0, review 16)
+const RESUME_WITHIN = 10 * 60_000;
 // Is this page a reload of its tab? (Not a new tab opened from another, nor a duplicated one: those
 // get a copy of the tab's session storage, and must start afresh. Unknown: as a reload.)
 function reloaded() {
@@ -297,7 +299,7 @@ class App {
   // saved into the show) and the beat clock snaps to the kicks.
   music = $state.raw<MusicState & { on: boolean }>({ on: false, bpm: 0, confidence: 0, level: 0, beat: 0 });
   hearsBeat(s: 'low' | 'normal' | 'high') { this.listener.setSensitivity(s); }
-  private listener = new MusicListener(() => this.engine.alignBeat(), (s) => { this.music = { ...s, on: this.listener.running }; });
+  private listener = new MusicListener(() => this.engine.alignBeat(), (s) => { this.music = { ...s, on: this.listener.running }; }, () => this.hearLost());
   editPage = $state(false);
   grandMaster = $state(1);
   // Living room: every light at half at most, strobes slow (kept in this browser; a badge says so)
@@ -431,7 +433,7 @@ class App {
     CURRENT_SHOW.set(this.showId);
     this.thread.start(this.engine, () => this.show);
     // (the thread's frame failing while this page's doesn't: said, its look went on with the machines off)
-    this.thread.onBroken = (why) => ui.toast(`The DMX output hit a problem (${why}): the look stays, fog and the machines are off. A reload starts it afresh.`, 10000);
+    this.thread.onBroken = (why) => ui.toast(`The DMX output hit a problem (${why}): the page sends on its own now, the show goes on. A reload when there's a moment starts it afresh.`, 20000);
     // (a command right after an edit in a form, a GO clicked after changing a cue's action: the
     // save that's due runs first, so the thread has the edit; a GO from the keyboard comes before
     // its key's own "maybe changed" and costs nothing)
@@ -440,8 +442,17 @@ class App {
     onMidi((m) => this.midiIn.take(m));
     onMidiClock((b, at) => this.clockIn(b, at));
     // A controller unplugged while a pad was down: what it held is let go.
-    let inputs = 0;
-    onMidiInputs((names) => { if (names.length < inputs) this.midiIn.releaseAll(); inputs = names.length; });
+    let inputs = 0, known: string[] = [];
+    const everSeen = new Set<string>();
+    // (a controller unplugged: what it held lets go, and it's said; and when it's back)
+    onMidiInputs((names) => {
+      const gone = known.filter((n) => !names.includes(n)), back = names.filter((n) => !known.includes(n) && everSeen.has(n));
+      if (gone.length) { this.midiIn.releaseAll(gone); ui.toast(`MIDI: ${gone.join(', ')} unplugged. What it held let go`, 8000); }
+      else if (names.length < inputs) this.midiIn.releaseAll();
+      if (back.length) ui.toast(`MIDI: ${back.join(', ')} is back`, 4000);
+      for (const n of names) everSeen.add(n);
+      known = [...names]; inputs = names.length;
+    });
     this.refreshMyTypes();
     // (the winches' heights as the wire holds them: kept, at once when they're made safe)
     this.thread.onHeld = () => {
@@ -473,6 +484,11 @@ class App {
     // (and the machines made safe: a page kept in the browser's back/forward cache comes back safe)
     window.addEventListener('pagehide', () => { this.fogSafe(); this.armMachines(false, true); this.keepHeld(true); this.checkpoint(); this.saveUndo(true); });
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') this.saveUndo(true); });
+    // (the tab frozen: the lid closing, the browser putting it to sleep. The box holds the last frame
+    // it got for as long as nothing comes, so fog and machines go to 0 first, and come back on resume
+    // where they should be: a 5 s burst went on until the laptop woke, review 16)
+    document.addEventListener('freeze', () => this.freezeSafe());
+    document.addEventListener('resume', () => this.thawed());
     window.addEventListener('beforeunload', () => this.checkpoint());
     // A file dropped next to a drop target would make the browser open it and leave the show.
     window.addEventListener('dragover', (e) => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault(); });
@@ -505,6 +521,8 @@ class App {
         if (e.data?.playing === this.showId && e.data.tab !== this.tabId && !this.quiet)
           this.channel?.postMessage({ isPlaying: this.showId, tab: this.tabId });
         if (e.data?.isPlaying === this.showId && e.data.tab !== this.tabId) this.othersPlay = true;
+        // (another tab wants to put an update in: not while this one plays, src/pwa.ts)
+        if (e.data?.anyPlaying && !this.quietForUpdate()) this.channel?.postMessage({ playsFor: e.data.anyPlaying });
         // another tab closed (or went to another show): the warning goes when no other tab on this
         // show is left (it stayed on for good)
         if (e.data?.gone && e.data.tab !== this.tabId && this.otherTabs.delete(e.data.tab) && !this.otherTabs.size) { this.otherTab = false; this.otherNewer = false; }
@@ -562,8 +580,17 @@ class App {
     this.keepOutput();
   }
   // On stage is a deliberate step (asked once per switch); blind is one click.
+  // (this show playing in another tab: this one doesn't go on stage too, both would drive the box,
+  // review 16. Close that one first)
+  private otherTabPlays(): boolean {
+    if (!this.othersPlay) return false;
+    ui.toast('This show is playing in another tab. Close that one first: two tabs would both send to the box', 8000);
+    return true;
+  }
+  goLive(): boolean { if (this.otherTabPlays()) return false; this.setOutput('live'); return true; }
   async askOnStage(): Promise<boolean> {
     if (this.output === 'live') return true;
+    if (this.otherTabPlays()) return false;
     const n = this.bridges.length;
     const ok = await ui.confirm('Send to the stage?', `From now on what you do here goes out to ${n === 1 ? 'the box' : n ? `${n} boxes` : 'the boxes you connect'} and the lights. Blind takes it back.${this.gatedMachines.length ? ' Confetti, flames, sparks, CO2 and winches stay safe until you arm them.' : ''}`, 'Go on stage', false);
     if (ok) this.setOutput('live');
@@ -614,9 +641,21 @@ class App {
   // The page goes (closed, the browser restarted, a reload): the box holds the last frame it got,
   // so the fog machines get a 0 first (a burst mustn't stay stuck on if this page never comes
   // back). A reload puts back whatever should fog.
-  private fogSafe() {
+  private liveBeforeFreeze: Record<string, Values> | null = null;
+  private freezeSafe() {
+    if (this.liveBeforeFreeze) return;
+    this.liveBeforeFreeze = this.engine.live;
+    this.fogSafe(false);
+  }
+  private thawed() {
+    if (!this.liveBeforeFreeze) return;
+    this.engine.live = this.liveBeforeFreeze;          // (a burst that ended meanwhile goes on the next frame)
+    this.liveBeforeFreeze = null;
+    this.thread.inputsNow(this.engine);                 // (the output thread too, at once)
+  }
+  private fogSafe(final = true) {
     // the output thread stops first: nothing from it may come after the safe look
-    this.thread.final();
+    if (final) this.thread.final();
     if (this.quiet) return;
     // (and the winches: their motion enable shut, their height where it is)
     const fog = this.show.fixtures.filter((f) => this.caps(f.id).fog || this.caps(f.id).sfx || isKinetic(this.modeOf(f.id)));
@@ -626,12 +665,15 @@ class App {
     if (this.output === 'blind') {
       if (!this.frozen) return;
       const off = this.zeroed(this.frozen, atmosAndMachines);
-      for (const b of this.bridges) { if (b.sendFinal) b.sendFinal(off, t); else for (const [uni, data] of off) b.send(uni, data, t); }
+      for (const b of this.bridges) { if (b.sendFinal && final) b.sendFinal(off, t); else for (const [uni, data] of off) b.send(uni, data, t); }
       return;
     }
     this.engine.live = { ...this.engine.live, ...Object.fromEntries(fog.map((f) => [f.id, { fog: 0, haze: 0, confetti: 0, bubbles: 0, flame: 0, sparks: 0, co2: 0 }])) };
     // (and their channels at 0 whatever set them: a raw number in "All channels" too)
     const off = this.zeroed(this.engine.tick().frames, atmosAndMachines);
+    // (frozen, not going: a plain frame, the box's window keeps its channel from the output thread,
+    // and the thread is told too; a 'bye' would have shut that channel for good)
+    if (!final) { this.thread.inputsNow(this.engine); for (const b of this.bridges) for (const [uni, data] of off) b.send(uni, data, t); return; }
     for (const b of this.bridges) { if (b.sendFinal) b.sendFinal(off, t); else for (const [uni, data] of off) b.send(uni, data, t); }
   }
 
@@ -699,6 +741,10 @@ class App {
     if (this.music.on && this.music.confidence >= 0.5 && this.music.bpm) return Math.round(this.music.bpm);
     const tb = this.show.timeline?.bpm;
     return this.timeline.playing && tb !== undefined && Number.isFinite(tb) && tb >= 20 && tb <= 300 ? tb : this.show.settings.bpm;
+  }
+  private hearLost() {
+    this.music = { ...this.listener.state, on: false };
+    ui.toast('The music input went away (unplugged?). The show goes on on its own tempo', 15000, { label: 'Listen again', run: () => this.followMusic(true).catch((e) => ui.toast(String((e as Error)?.message ?? e), 6000)) });
   }
   async followMusic(on: boolean) {
     if (on) await this.listener.start(); else this.listener.stop();
@@ -824,7 +870,7 @@ class App {
       // browser wants a click before it plays sound)
       const tl = (p as { tl?: { pos: number; playing: boolean; song?: number } }).tl;
       if (tl && Number.isInteger(tl.song) && tl.song !== songIndex(this.show) && tl.song! >= 0 && tl.song! < songsOf(this.show).length) { pickSong(this.show, tl.song!); this.markDirty(0); }
-      if (tl && Number.isFinite(tl.pos)) this.timeline.resumeAt(tl.pos + (tl.playing ? (Date.now() - (p.at ?? Date.now())) / 1000 : 0), tl.playing);
+      if (tl && Number.isFinite(tl.pos)) this.timeline.resumeAt(tl.pos + (tl.playing ? Math.max(0, Math.min(RESUME_WITHIN, Date.now() - (p.at ?? Date.now()))) / 1000 : 0), tl.playing);
       return;
     }
     const q = LAST_PLAYED.of(this.showId).get() as Saved | null;

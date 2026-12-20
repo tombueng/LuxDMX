@@ -56,7 +56,9 @@ export class OutputThread {
   private heard(m: FromThread) {
     this.heardAt = performance.now();
     if (m.t === 'stats') this.stats = { rate: m.rate, worst: m.worst, late: m.late, quiet: m.quiet, link: m.link };
-    else if (m.t === 'broken') this.onBroken?.(m.why);
+    // (broken: the page sends from now on, its own engine still runs; the thread held the box and
+    // the wire stayed on the last look until a reload, review 16)
+    else if (m.t === 'broken') { this.final(); this.onBroken?.(m.why); }
     else if (m.t === 'held') { this.held = m.held; this.onHeld?.(); }
   }
 

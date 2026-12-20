@@ -361,7 +361,8 @@ Three more demos come with their own room on the 3D stage:
   LuxDMX Link it sends through a connection of its own; to a LuxDMX box through a channel straight
   to the box's bridge page (firmware from 28.10.2026 on; an older box's page gets its frames from
   the page as before). A page that closes stops the thread first and sends its safe look last
-  (fog and machines off), so nothing from the thread can come after it. In a browser without
+  (fog and machines off), so nothing from the thread can come after it. Should the thread ever hit
+  a problem, the page takes over the sending and says so, the show goes on. In a browser without
   workers the page sends itself, the frame going out before anything is drawn. With the thread the
   page being slow can't make the output late (unless the whole computer is overloaded: the thread
   and the box's little window need some of it too), so the 3D stage keeps the quality you chose, and while
@@ -384,6 +385,8 @@ Three more demos come with their own room on the 3D stage:
   own. When the browser says no to the microphone it says how to allow it again. The same menu sets
   how easily it **hears a beat**: *Easily* for a quiet input (a laptop mic across the room), *Normally*,
   or *Only the kick* (a loud club, the mic next to the PA, where every hi-hat was a beat). Kept too.
+  The input unplugged while listening: ♪ goes off and says so (with **Listen again**), the tempo
+  goes back to the show's, and the sound effects play at full again.
 - **Sound effects**: "Sound pulse" makes lights pulse with the bass, "VU meter" fills a pixel bar
   (or a row of PARs) with the loudness. Both listen through ♪ (without it they just sit at full).
   The DJ / Party template has both, and a "Bass" look that uses them.
@@ -498,6 +501,8 @@ Three more demos come with their own room on the 3D stage:
   while locked, only taps play (Space is still GO, Blackout still wants holding).
 - **When the lights stop getting anything** (the box's Wi-Fi drops, someone closes the box's little
   window, or it stops answering) a red bar says so at the top, with Reconnect when a tap can fix it.
+  While the box's window is trying again by itself there's no button; after 10 seconds of that it
+  comes (a window that hung or shows an error page never gets there alone, Reconnect opens it afresh).
   The same box added again at a new address (another venue's router gave it another one) is no
   alarm: a blue note says where it is now, and **Forget the old address** takes the old entry out of
   the show. Nor is a box whose universes another connected box plays.
@@ -520,7 +525,8 @@ Three more demos come with their own room on the 3D stage:
   the timetable reaches the box again (browsers only open the box's window from a tap). Until
   then the box holds the last look it had (its signal-loss setting, "hold" by default), so the
   window stays lit; closing the page sends the fog machines to 0 first, so a fog burst can't get
-  stuck on. A power cut can't do that: keep fog off unattended shows, or set that output to
+  stuck on. The same when the browser freezes the tab (the lid closed, the laptop going to sleep):
+  fog and the machines go to 0, and when it wakes they come back where the show has them. A power cut can't do that: keep fog off unattended shows, or set that output to
   blackout on signal loss in the box's settings.
 - **Living room** (the ⋯ menu at the top, or Ctrl+K "living room"): for trying lights out at home,
   every light goes to half at most and strobes only flicker slowly, whatever a look or effect asks.
@@ -587,7 +593,8 @@ Three more demos come with their own room on the 3D stage:
   A GO by hand in between doesn't get stepped over half a second later: the next automatic one
   waits for the bar after. A look picked by hand (the first dance) stays: Auto GO *waits* on it
   (said next to it) until the next GO. The screen stays on while Live shows and while anything runs by
-  itself (Auto GO, the song, the music, a fog timer), in Program too.
+  itself (Auto GO, the song, the music, a fog timer), in Program too, and on stage while any list
+  runs, whatever the view.
   The small *all* beside it opens the looks it goes through: tick them, or take *The calm ones* for
   dinner and *The big ones* for the party. GO by hand still plays every look.
   **Release** switches it off too, and the message offers the way back to the look that was on.
@@ -726,7 +733,10 @@ Three more demos come with their own room on the 3D stage:
     view (not on a page locked for the service), and the show keeps them. A fader or knob takes over
     only once it reaches where the fader is (plugging in a controller or changing its bank never
     jumps a level or starts a list); a pad is a flash: full while held, back when let go. A control
-    a live page's button had goes to the console (learning it says so).
+    a live page's button had goes to the console (learning it says so). Moved since on screen or
+    on the phone, or the controller unplugged and back: it takes over again first. Unplugging one
+    says so, and lets go only of what that one held (a flash on the pads stays when the foot
+    pedal's cable comes out).
 - **Background tabs** don't slow the output down (the clock runs in a Worker).
 - **A light's size** (its setup, Mounting: Width m): how wide the 3D stage draws it. A strip's or a
   bar's length (144 LEDs over the whole back bar), a matrix's or a ring's width, any other light that
@@ -749,7 +759,8 @@ Three more demos come with their own room on the 3D stage:
   and when you come back to it. A new one comes down in the background and goes in at a quiet
   moment (nothing playing, nothing held in the programmer, the show saved, nobody at the keys for a
   minute and a half): the page reloads once and says it was updated. Never in the middle of a show:
-  then it waits, and the next start is on the new version anyway.
+  then it waits, and the next start is on the new version anyway. A second tab waits too while
+  another one plays (the update would pull the files out from under the playing tab).
 - **Colours from a picture**: the picture button in Presets, Colours (or drop an image on the
   panel) turns the main colours of a poster, an album cover or a photo of the room into colour
   presets, and with lights selected offers a slow colour fade through them. Ctrl+K finds it too ("poster", "photo").
@@ -934,7 +945,8 @@ Three more demos come with their own room on the 3D stage:
 - **Reloaded by accident?** No "leave this page?" question first: a reload picks up where the show was: the same cues, effects, masters
   and blackout (not flashes someone was holding), the page you were on, the song GO plays, Auto GO
   and ♪, and the box popups reconnect by themselves, no click. A phone remote carries on too. Only
-  a reload of that tab within a minute; a copy of the tab starts dark, and opening the app fresh
+  a reload of that tab within ten minutes (a tab that crashed and was reloaded a little later
+  included: the song carries on where it would be by now); a copy of the tab starts dark, and opening the app fresh
   puts back what was playing only within 3 hours (see "When the lights stop getting anything").
 - **Undo says what it undid** ("Undone: light “Par 3” removed"), and the last steps survive a
   reload of the tab. The boxes aren't part of it: undo never takes one away.
@@ -1017,7 +1029,9 @@ Three more demos come with their own room on the 3D stage:
   too); flames, CO2 and sparks carry a hazard mark on the tracks, confetti a 1×.
   Let go while it was playing and it plays on from there. Space plays and pauses; the volume stays with this browser. A reload
   carries on from where the song would be by now (silently until you touch the page, if the
-  browser wants a click before it plays sound).
+  browser wants a click before it plays sound). The sound device gone mid-song (the USB interface
+  pulled): it says so within a moment and the show goes on silently on the laptop's clock, the cues
+  on time; pause and Play brings the sound back once the device is there.
 - **Before and after the song** (Timeline, under the song: **Before the song** and **After it**, in
   seconds, up to ten minutes each, none by default): time for the show around the song, an intro
   and a walk-on before it, the cheer and the house lights after it. On the ruler they sit left and
@@ -1550,7 +1564,9 @@ songs play there straight away, nothing to find again.
 says **open in another tab**, and in the tab whose copy is out of date, **changed in another tab**:
 a tap there takes the other tab's version (what you changed in this one since is dropped). A change
 made there instead saves over the other tab's work. That version isn't lost then: it's kept in
-Shows as "(from the other tab)", only the newest one. Better still, close one of the two.
+Shows as "(from the other tab)", only the newest one. Better still, close one of the two. The
+second tab starts blind and can't go on stage while the first one plays (both would send to the
+box): it says to close that one first.
 
 **Coming from QLC+?** Open your `.qxw` in the show manager. Fixtures come over with their QLC+
 definitions (dimmer packs become single dimmers), fixture groups become groups, scenes become cues,

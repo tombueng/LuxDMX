@@ -17,6 +17,21 @@ export function readyToUpdate(quiet: boolean, hidden: boolean, sinceInput: numbe
   return quiet && (hidden || sinceInput >= idleMs);
 }
 
+// Another tab playing (not quiet, app.svelte.ts answers on the tabs' channel): an update put in by
+// this one would throw away the files the playing tab still loads, offline at a venue the 3D stage
+// and the crowd sounds went with them (review 16). No channel: as if none plays.
+export function otherTabPlays(wait = 300): Promise<boolean> {
+  let ch: BroadcastChannel;
+  try { ch = new BroadcastChannel('luxdmx-sequencer'); } catch { return Promise.resolve(false); }
+  const ask = Math.random().toString(36).slice(2);
+  return new Promise((done) => {
+    const end = (v: boolean) => { clearTimeout(t); ch.close(); done(v); };
+    const t = setTimeout(() => end(false), wait);
+    ch.onmessage = (e) => { if (e.data?.playsFor === ask) end(true); };
+    ch.postMessage({ anyPlaying: ask });
+  });
+}
+
 export interface Updates { quiet: () => boolean; said: (text: string) => void }
 export function keepUpToDate(app: Updates) {
   if (!('serviceWorker' in navigator)) return;
@@ -34,18 +49,19 @@ export function keepUpToDate(app: Updates) {
     document.addEventListener('visibilitychange', () => { if (!document.hidden) look(); });
     addEventListener('online', look);
     // a new version waiting: in at the first quiet moment
-    const tryIn = () => {
+    const tryIn = async () => {
       clearTimeout(timer);
       const w = reg.waiting;
       if (!w || reloading) return;
       if (!navigator.serviceWorker.controller) return;        // (the very first install: nothing to replace)
-      if (!readyToUpdate(app.quiet(), document.hidden, Date.now() - lastInput, idleMs())) { timer = setTimeout(tryIn, 15_000); return; }
+      if (!readyToUpdate(app.quiet(), document.hidden, Date.now() - lastInput, idleMs()) || await otherTabPlays()) { timer = setTimeout(tryIn, 15_000); return; }
+      if (reloading || reg.waiting !== w) return;
       reloading = true;
       UPDATED_FROM.set(BUILD);
       w.postMessage('take-over');
     };
-    const watch = (sw: ServiceWorker | null) => { sw?.addEventListener('statechange', () => { if (sw.state === 'installed') tryIn(); }); };
-    if (reg.waiting) tryIn();
+    const watch = (sw: ServiceWorker | null) => { sw?.addEventListener('statechange', () => { if (sw.state === 'installed') void tryIn(); }); };
+    if (reg.waiting) void tryIn();
     watch(reg.installing);
     reg.addEventListener('updatefound', () => watch(reg.installing));
     navigator.serviceWorker.addEventListener('controllerchange', () => { if (reloading) location.reload(); });

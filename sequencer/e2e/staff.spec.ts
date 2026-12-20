@@ -184,3 +184,18 @@ test('the staff page for a play: "Just GO for the play", named after the play', 
   expect(pg[1]).toEqual(['cuelist']);
   expect(pg[0]).toBe(pg[2]);
 });
+
+// Review 16: the box's little window hangs (or shows an error page) and never answers: after a few
+// seconds of "trying again by itself" the red bar offers Reconnect, which opens that window afresh
+test('a box window that hangs gets a Reconnect button after a while', async ({ page }) => {
+  const popup = await openConnected(page);
+  await page.evaluate(() => (window as any).__luxdmx.programmer = {});
+  await popup.goto('about:blank');                                    // open, but nothing in it answers
+  await page.evaluate(() => (window as any).__luxdmx.grandMaster = 0.9);
+  const bar = page.getByRole('alert').filter({ hasText: 'trying again by itself' });
+  await expect(bar).toBeVisible({ timeout: 8000 });
+  await expect(bar.getByRole('button', { name: 'Reconnect' })).toHaveCount(0);   // first it tries by itself
+  await expect(bar).toContainText("hasn't helped", { timeout: 16000 });
+  await bar.getByRole('button', { name: 'Reconnect' }).click();
+  await expect(page.getByRole('alert').filter({ hasText: 'lost its connection' })).toHaveCount(0, { timeout: 8000 });
+});

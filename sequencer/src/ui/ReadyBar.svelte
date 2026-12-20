@@ -17,7 +17,7 @@
   function go() {
     // (the box's little window needs this click: opened here, not after a question)
     if (noBox) { if (none) ui.askBox++; else for (const b of off) b.open(); }
-    if (blind) app.setOutput('live');
+    if (blind) app.goLive();
   }
   // a look or list button pressed by hand while the bar is up: it calls once more (the first time
   // with a message). (Presses, not what runs: a show picked up after a restart isn't a press.)

@@ -33,6 +33,7 @@ export class Bridge {
   ip = '';             // the box's own address (what a phone can reach when the name doesn't resolve there)
   fps = 0;
   drops = 0;
+  reconnAt = 0;        // when it went to reconnecting (Date.now())
   lostAt = 0;          // when it stopped getting through, after having been live (0: it hasn't)
   backAt = 0;          // when it came back after that (the red bar turns green for a while: see ConnectionBanner)
   // The last few seconds as its page counted them: frames sent a second, and frames it had to
@@ -222,6 +223,7 @@ export class Bridge {
     else if (s === 'ready') { if (this.lostAt) this.backAt = Date.now(); this.lostAt = 0; }
     if (s !== 'ready') this.recent = [];
     else { this.heardAt = performance.now(); this.probes = 0; }
+    if (s === 'reconnecting' && this.state !== 'reconnecting') this.reconnAt = Date.now();
     this.state = s; this.changed();
     // reconnecting: its window may say it's closed only after its socket did; look again
     clearInterval(this.recheck);
