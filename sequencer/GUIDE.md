@@ -383,6 +383,8 @@ Three more demos come with their own room on the 3D stage:
   reach the real machines once they're armed; until then the stage shows them and the wire stays at 0.
 - **From the top**: on a list that stays on its last cue (just recorded to the end, say), GO there
   does nothing and the GO bar shows *From the top*: cue 1 with its fade, no Release blackout first.
+  It's also there when Record put a list that wasn't playing on its new cue (the missed 12.5 put in
+  before the dress rehearsal).
 - **A list's settings** (the cog next to GO): its name; **At the end** (stay on the last cue,
   start over, or fade out); **Priority**: normally the list started last wins where two lists set
   the same light, a list set to *high* wins over newer ones (a house-lights list that mustn't be
@@ -402,7 +404,8 @@ Three more demos come with their own room on the 3D stage:
   the house comes up at the interval whatever it was on (Back doesn't run actions). For a play (cues
   with standby notes or follow-ons, or the list says so) the generated live page shows the whole cue list the way a play is run: number,
   name, fade, what follows and the standby note, the cue on stage lit and kept in view with the next two under it, the next one
-  marked; holding a row jumps there (a tap doesn't). No number or letter keys (an a or a q brushed
+  marked; holding a row jumps there (a tap doesn't): the cue's look and what it switches (the house
+  lights), but no confetti, sparks, flames, CO2 or fog burst from it, armed or not; GO into the cue fires them. No number or letter keys (an a or a q brushed
   mid-scene started an effect), no Blinder, Drop or Tempo; Release all and Fade out want holding, and
   so does Release on the GO bar (a tap says so); no Auto GO or Tap there. The
   house lights get GO and Back. Any page can have one (Edit, Add, "A whole cue list").
@@ -425,7 +428,8 @@ Three more demos come with their own room on the 3D stage:
   the hall lit and the church as outlines ("not in this look", where a dark light means "off").
   Fog and haze still stop with the next look. **Back** is one step back in either kind of list:
   the cue before, as the list builds it from the top, so what only the cue after it switched on
-  goes out again (tapping an earlier look still just sets what it names). In a play ("Run as a play"; a list with standby notes or follow-ons when it was opened) a
+  goes out again (tapping an earlier look still just sets what it names). Back puts what the cue
+  switches where it has it (the Preset brings the house lights up again), and fires no machines. In a play ("Run as a play"; a list with standby notes or follow-ons when it was opened) a
   cue is what the list adds up to at that point, so Back or a jump to cue 9 shows cue 9 whatever
   came before. So does a chase or sequence that steps by itself, so going round comes back to step
   1's look.
@@ -550,7 +554,8 @@ Three more demos come with their own room on the 3D stage:
 - **Auto GO** (Live, next to GO): steps through the list on its own every 1 to 32 bars, on the
   beat, and starts over at the end. With "follow the music" on, the looks change with the song's phrases. A party on autopilot.
   A GO by hand in between doesn't get stepped over half a second later: the next automatic one
-  waits for the bar after.
+  waits for the bar after. A look picked by hand (the first dance) stays: Auto GO *waits* on it
+  (said next to it) until the next GO.
   The small *all* beside it opens the looks it goes through: tick them, or take *The calm ones* for
   dinner and *The big ones* for the party. GO by hand still plays every look.
   **Release** switches it off too, and the message offers the way back to the look that was on.

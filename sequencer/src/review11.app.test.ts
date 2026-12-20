@@ -1,0 +1,74 @@
+// @vitest-environment happy-dom
+// What review 11 ran into: a rehearsal jump firing confetti, Back leaving the house dark, a first
+// dance gone after a bar, the dress rehearsal starting at the cue just recorded.
+import { describe, expect, it } from 'vitest';
+import { freshApp } from './app.harness';
+
+const manual = { mode: 'manual' };
+async function theatre() {
+  const { app } = await freshApp();
+  const s = app.show;
+  s.fixtures.push(
+    { id: 'a', name: 'Stage', typeId: 'gen-dimmer', mode: '', universe: 0, address: 1, x: 0.5, y: 0.5 },
+    { id: 'h', name: 'House', typeId: 'gen-dimmer', mode: '', universe: 0, address: 2, x: 0.5, y: 0.9 },
+    { id: 'cf', name: 'Confetti', typeId: 'gen-confetti', mode: '', universe: 0, address: 11, x: 0.5, y: 0.1 } as never);
+  s.cueLists.push(
+    { id: 'H', name: 'House lights', end: 'stop', cues: [{ id: 'h1', name: 'House full', values: { h: { intensity: 1 } }, fade: 0, advance: manual }] },
+    { id: 'M', name: 'Confetti', end: 'stop', cues: [{ id: 'm1', name: 'Shot', values: { cf: { confetti: 1 } }, fade: 0, advance: manual }] },
+    { id: 'P', name: 'The play', end: 'stop', play: true, cues: [
+      { id: 'p0', name: 'Preset', values: { a: { intensity: 0.2 } }, fade: 0, advance: manual, actions: [{ do: 'start', list: 'H' }] },
+      { id: 'p1', name: 'Curtain up', values: { a: { intensity: 1 } }, fade: 0, advance: manual, actions: [{ do: 'release', list: 'H' }] },
+      { id: 'p2', name: 'Finale', values: { a: { intensity: 1 } }, fade: 0, advance: manual, actions: [{ do: 'start', list: 'M' }] },
+    ] } as never);
+  app.goList = 'P'; app.currentList = 'P';
+  return app;
+}
+const running = (app: Awaited<ReturnType<typeof theatre>>, id: string) => { const s = app.engine.status(id); return s.running && !s.releasing; };
+
+describe('a jump by hand is for getting there', () => {
+  it('jumping to Finale: its look, no confetti; GO into it does fire', async () => {
+    const app = await theatre();
+    app.jump('P', 2);
+    expect(app.engine.status('P').index).toBe(2);
+    expect(running(app, 'M')).toBe(false);
+    app.jump('P', 1);
+    app.go('P');
+    expect(running(app, 'M')).toBe(true);
+  });
+  it('Back to the Preset brings the house lights up again, as a jump does', async () => {
+    const app = await theatre();
+    app.go('P');                                // Preset: house up
+    expect(running(app, 'H')).toBe(true);
+    (app as unknown as { lastGo: { at: number } }).lastGo.at = -1e9;
+    app.go('P');                                // Curtain up: house out
+    expect(running(app, 'H')).toBe(false);
+    app.back('P');
+    expect(app.engine.status('P').index).toBe(0);
+    expect(running(app, 'H')).toBe(true);
+  });
+});
+
+describe('Auto GO and a look picked by hand', () => {
+  it('waits on it until GO', async () => {
+    const app = await theatre();
+    app.autoGo = 1;
+    app.go('P');
+    app.jump('P', 1);
+    expect(app.autoHeld).toBe(true);
+    (app as unknown as { lastGo: { at: number } }).lastGo.at = -1e9;
+    app.go('P');
+    expect(app.autoHeld).toBe(false);
+  });
+});
+
+describe('Record in a play that is not running', () => {
+  it('the GO bar is told the play was parked by Record', async () => {
+    const app = await theatre();
+    app.selected = ['a']; app.set({ intensity: 0.5 });
+    app.cueSel = ['p1'];
+    expect(app.record('P')).toBe(true);
+    expect(app.parkedBy).toBe('P');
+    app.jump('P', 0);
+    expect(app.parkedBy).toBeNull();
+  });
+});

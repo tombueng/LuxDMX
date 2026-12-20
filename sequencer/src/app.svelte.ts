@@ -287,6 +287,7 @@ class App {
   lowlight = $state(0.15);                            // stepping with Highlight on: the rest of the selection at this (0: as the cues have them)
   highlightSolo = $state(false);                      // ... and every other light dark (checking the patch)
   autoGo = $state(0);                                 // Live: GO by itself every this many bars (0 = off)
+  autoHeld = $state(false);                          // a look picked by hand while Auto GO runs: it waits on it until GO
   private autoSkip = -1;                              // beat count before which Auto GO waits (a GO by hand just happened)
   private autoBar = -1;
   // Following the music: the tempo comes from the microphone instead of the BPM field (it isn't
@@ -1290,7 +1291,7 @@ class App {
       // Auto GO goes round: at the end of the list it starts over (a party doesn't stop on the last look)
       const l = this.liveList;
       // (not right after a GO by hand: the next one waits for the bar after, staying on the beat)
-      if (this.autoBar >= 0 && bar !== this.autoBar && l && l.cues.length > 1 && this.engine.beatCount >= this.autoSkip) {      // one look has nowhere to go
+      if (this.autoBar >= 0 && bar !== this.autoBar && l && l.cues.length > 1 && this.engine.beatCount >= this.autoSkip && !this.autoHeld) {      // one look has nowhere to go
         const st = this.engine.status(l.id);
         const i = autoNext(l, st.running && !st.releasing ? st.index : -1);
         if (i === st.index + 1) this.engine.go(l.id); else if (i >= 0) this.engine.jumpTo(l.id, i);
@@ -2451,7 +2452,8 @@ class App {
     this.checkpoint(true);
     // a list that was playing shows the new cue as it plays (its look is what's on stage); one that
     // wasn't takes just this cue's own values: nothing changes on stage either way
-    this.engine.jumpTo(list.id, at, 0, true, !st.running);
+    this.engine.jumpTo(list.id, at, 0, 'safe', !st.running);
+    this.parkedBy = st.running || at === 0 ? null : list.id;
     this.cueSel = [cue.id];                    // its settings are the ones on the right now
     return true;
   }
@@ -3123,6 +3125,7 @@ class App {
         this.played(w.list);
         this.engine.jumpTo(w.list, i);
         this.songTakesOver(w.list);
+        this.holdAuto(w.list);
         return;
       }
       case 'effect':
@@ -3272,6 +3275,7 @@ class App {
   // cues (Auto GO and follow cues don't come through here).
   private lastGo = { id: '', at: -1e9 };
   go(id = this.currentList) {
+    this.autoHeld = false;
     this.engine.wake(id);
     const now = performance.now();
     if (id === this.lastGo.id && now - this.lastGo.at < GO_GUARD_MS) return;
@@ -3292,7 +3296,11 @@ class App {
   // A look goes up by hand or by the clock: a blackout ends (the look you asked for shows), a
   // faded-out master comes back, and fog stopped by hand comes again if that look fogs (looked at
   // on the next tick, also when it's the cue that was on: haze from another list stays stopped).
+  // a list put on its new cue by Record, not by GO (a play wasn't running): the GO bar offers From the
+  // top, the dress rehearsal's first GO played 13 after the missed 12.5 went in
+  parkedBy = $state<string | null>(null);
   private played(list?: string) {
+    this.parkedBy = null;
     if (this.blackout) this.blackout = false;
     if (this.autoGo > 0) this.autoSkip = this.engine.beatCount + 2 * this.autoGo;   // Auto GO: not half a beat later
     if (list && this.hazeStopAt) this.hazeStopAt[list] = '\u0000';
@@ -3312,7 +3320,15 @@ class App {
     const s = Math.max(1, Math.round(next.at - T.position));
     ui.toast(`The song plays on: its next look on this list comes in ${s} s and takes over. Pause the song to keep this one.`, 6000, { label: 'Pause the song', run: () => T.pause() });
   }
-  jump(id: string, i: number) { this.keepMoment(); this.played(id); this.followSel = true; this.engine.jumpTo(id, i); }
+  // (a jump by hand is for getting there: the cue's states, no confetti or sparks from it)
+  jump(id: string, i: number) {
+    this.keepMoment(); this.played(id); this.followSel = true; this.engine.jumpTo(id, i, undefined, 'safe');
+    this.holdAuto(id);
+  }
+  // (the first dance pressed while Auto GO runs: it stays until GO, it was gone after a bar or two)
+  private holdAuto(id: string) {
+    if (this.autoGo > 0 && id === this.liveList?.id && !this.autoHeld) { this.autoHeld = true; ui.toast('Auto GO waits on this look. GO goes on, and Auto GO with it.', 4500); }
+  }
   // ---- how it was before the last press (app/moments.ts)
   private moments = new Moments();
   canPutBack = $state(false);

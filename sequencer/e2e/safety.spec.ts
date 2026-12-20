@@ -212,3 +212,24 @@ test('a machine\'s button pressed while safe says so ("Safe: not firing"), inste
   await expect(sparks).not.toHaveClass(/\bsafe\b/);
   await page.evaluate(() => (window as any).__luxdmx.armMachines(false));
 });
+
+// A rehearsal jump (holding a cue row on Live) to Finale: its look, but not its confetti and sparks,
+// also with the machines armed; GO into it from the cue before still fires (review 11)
+test('holding a cue row to jump to Finale fires no machines, armed or not; GO into it does', async ({ page }) => {
+  await openConnected(page);
+  await page.locator('.top .show').click();
+  await startTemplate(page, 'Theatre');
+  await page.locator('.top .modes').getByRole('tab', { name: 'Live' }).click();
+  const arm = page.locator('.top .arm');
+  const bb = (await arm.boundingBox())!;
+  await page.mouse.move(bb.x + 10, bb.y + 10); await page.mouse.down(); await page.waitForTimeout(1500); await page.mouse.up();
+  const shots = () => page.evaluate(() => { const a = (window as any).__luxdmx; return a.show.cueLists.filter((l: any) => /Confetti|CO2|Sparks/.test(l.name)).map((l: any) => a.engine.status(l.id).running); });
+  expect((await shots()).length).toBeGreaterThan(0);
+  const fin = page.locator('.live button.row', { hasText: 'Finale' }).first();
+  await fin.scrollIntoViewIfNeeded();
+  const fb = (await fin.boundingBox())!;
+  await page.mouse.move(fb.x + 20, fb.y + 10); await page.mouse.down(); await page.waitForTimeout(900); await page.mouse.up();
+  await expect.poll(() => page.evaluate(() => { const a = (window as any).__luxdmx, l = a.liveList; return l.cues[a.engine.status(l.id).index]?.name; })).toBe('Finale');
+  await page.waitForTimeout(600);
+  expect((await shots()).every((r: boolean) => !r)).toBe(true);
+});

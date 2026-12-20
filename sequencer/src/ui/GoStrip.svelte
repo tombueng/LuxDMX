@@ -28,7 +28,7 @@
   const st = $derived(list ? app.status[list.id] : undefined);
   const now = $derived(st?.running ? list?.cues[st.at] : undefined);
   // (recorded to the end, then Live: GO at the last cue does nothing; back to cue 1 without Release's blackout)
-  const atEnd = $derived(!!list && !!st?.running && list.end === 'stop' && list.cues.length > 1 && st.index >= list.cues.length - 1);
+  const atEnd = $derived(!!list && !!st?.running && list.cues.length > 1 && st.index > 0 && ((list.end === 'stop' && st.index >= list.cues.length - 1) || app.parkedBy === list.id));
   const next = $derived.by(() => {
     if (!list?.cues.length) return undefined;
     // (Auto GO on: what it plays next, which may be further on)
@@ -73,9 +73,10 @@
     {#if stepping && ((!app.locked && !play) || app.autoGo > 0)}
     <label class="auto" class:on={app.autoGo > 0} title="GO by itself every few bars, on the beat (with ♪ follow the music, on the music's beat)">
       <span>Auto GO</span>
-      <select value={String(app.autoGo)} onpointerdown={picked} onchange={(e) => { app.autoGo = +(e.target as HTMLSelectElement).value; letGo(e); }} aria-label="Auto GO">
+      <select value={String(app.autoGo)} onpointerdown={picked} onchange={(e) => { app.autoGo = +(e.target as HTMLSelectElement).value; app.autoHeld = false; letGo(e); }} aria-label="Auto GO">
         <option value="0">off</option>{#each [1, 2, 4, 8, 16, 32] as b (b)}<option value={String(b)}>every {b} bar{b > 1 ? 's' : ''}</option>{/each}
       </select>
+      {#if app.autoGo > 0 && app.autoHeld}<span class="held" role="status" title="A look picked by hand: Auto GO waits on it. GO goes on.">waits</span>{/if}
       {#if app.autoGo > 0 && !app.locked && list.cues.length > 1}<button class="ghost which" onclick={() => (picking = true)} aria-label="Which looks it plays: {autoCount(list)} of {list.cues.length}" title="Which looks it goes through">{autoCount(list) === list.cues.length ? 'all' : `${autoCount(list)} of ${list.cues.length}`}</button>{/if}
     </label>
     {/if}
@@ -160,4 +161,5 @@
   .strip.looks .now { font-size: 1.15rem; }
   @media (max-width: 560px) { .strip.looks .bo { flex: 1; } }
   .top { margin-left: .4rem; padding: 0 .45rem; }
+  .auto .held { font-size: .8em; color: var(--orange, orange); margin-left: .3rem; }
 </style>

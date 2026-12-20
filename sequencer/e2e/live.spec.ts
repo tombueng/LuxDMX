@@ -709,3 +709,42 @@ test('recorded to the end: From the top on the GO bar, no blackout first', async
   await expect.poll(async () => (await channels(0, 2))).toEqual([255, 255]);
   await expect(strip.getByRole('button', { name: 'From the top' })).toHaveCount(0);
 });
+
+// The first dance pressed while Auto GO runs: it waits on that look until GO (review 11); and a play
+// parked on a cue by Record offers From the top
+test('Auto GO waits on a look picked by hand until GO', async ({ page }) => {
+  await openConnected(page);
+  await page.locator('.top .show').click();
+  await startTemplate(page, 'Bar');
+  await page.locator('.top .modes').getByRole('tab', { name: 'Live' }).click();
+  const strip = page.locator('.strip');
+  await strip.getByLabel('Auto GO').selectOption('1');
+  await page.waitForTimeout(400);
+  await page.keyboard.press('Space');
+  await page.locator('.live .tile').nth(2).click();
+  await expect(page.locator('.toast')).toContainText('Auto GO waits on this look');
+  await expect(strip.locator('.auto .held')).toHaveText('waits');
+  const at = await page.evaluate(() => { const a = (window as any).__luxdmx; return a.engine.status(a.liveList.id).index; });
+  await page.waitForTimeout(5000);                         // two bars at 128 BPM and more: still there
+  expect(await page.evaluate(() => { const a = (window as any).__luxdmx; return a.engine.status(a.liveList.id).index; })).toBe(at);
+  await page.waitForTimeout(400);
+  await page.keyboard.press('Space');
+  await expect(strip.locator('.auto .held')).toHaveCount(0);
+});
+
+test('a cue recorded into a list that was not playing: From the top on the GO bar', async ({ page }) => {
+  await openConnected(page);
+  await patch(page, 'gen-dimmer', 2, 0, 'D');
+  await selectAll(page);
+  await full(page); await record(page);
+  await intensity(page, 0.4); await record(page);
+  await intensity(page, 0.2); await record(page);
+  await page.evaluate(() => { const a = (window as any).__luxdmx; a.release(a.currentList); });
+  await expect.poll(() => page.evaluate(() => { const a = (window as any).__luxdmx; return a.engine.status(a.currentList).running; }), { timeout: 15000 }).toBe(false);
+  await page.evaluate(() => { const a = (window as any).__luxdmx; a.cueSel = [a.list.cues[0].id]; });
+  await intensity(page, 0.7); await record(page);
+  expect(await page.evaluate(() => (window as any).__luxdmx.parkedBy)).toBeTruthy();
+  await page.locator('.top .modes').getByRole('tab', { name: 'Live' }).click();
+  await page.locator('.strip').getByRole('button', { name: 'From the top' }).click();
+  await expect(page.locator('.strip .now')).toContainText('1.');
+});
