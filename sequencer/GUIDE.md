@@ -64,7 +64,7 @@ graphics driver, a VM: it drew one frame a second and GO came late); the 3D butt
    the address) let you allow it later. See `link/README.md`.
 2. **Add your lights** (Fixtures, Add). The dialog opens in its search box: type a maker, a model
    or what it is ("cameo flat", "robin spot", "moving head", "gobo") and the tiles follow as you
-   type, the built-in types first (nothing to download), then the 2400+ of the Open Fixture
+   type (ADJ finds American DJ, and with nothing found a word a letter off counts, "Stairvile"), the built-in types first (nothing to download), then the 2400+ of the Open Fixture
    Library and QLC+ (the big button says **Pick one of them first** until you pick one of the lights
    found, so it never adds what was picked before the search). Every tile plays its light on the 3D stage's own models: a spot sweeps, runs
    its gobos turning and puts its prism in, a wash breathes its zoom through the colours, a PAR runs

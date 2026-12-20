@@ -558,3 +558,14 @@ test('fixing a model\'s channel layout from one light: asked, all of them get it
   await selectAll(page); await full(page); await swatch(page, 'Red');
   await expect.poll(() => channels(0, 3)).toEqual([0, 255, 0]);                 // red is the second channel now
 });
+
+// Review 15: the library search takes what people type: ADJ for American DJ, a letter off
+test('library search: ADJ finds American DJ, a typo still finds Stairville', async ({ page }) => {
+  await openConnected(page);
+  await openAdd(page);
+  const dlg = addDialog(page);
+  await dlg.getByLabel('Search fixtures').fill('adj mega par');
+  await expect(dlg.locator('.tcard.lib').filter({ hasText: 'American DJ' }).first()).toBeVisible();
+  await dlg.getByLabel('Search fixtures').fill('stairvile par 56');
+  await expect(dlg.locator('.tcard.lib').filter({ hasText: 'Stairville' }).first()).toBeVisible();
+});

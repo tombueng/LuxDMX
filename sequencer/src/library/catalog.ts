@@ -38,13 +38,34 @@ export async function loadCatalog(base = import.meta.env.BASE_URL): Promise<Entr
 const norm = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, ' ').trim();
 
 // Every word has to match somewhere in "manufacturer model"; exact model hits come first.
+// Makers people call by another name ("ADJ" for American DJ), and spelled with or without a space.
+const MAKER_ALIAS: [RegExp, string][] = [[/^american dj$/, 'adj'], [/^chauvet( dj)?$/, 'chauvet dj'], [/^u ?king$/, 'uking u king'],
+  [/^beam ?z( pro)?$/, 'beamz beam z'], [/^fun generation$/, 'fungeneration'], [/^elation( professional)?$/, 'elation pro'], [/^clay ?paky$/, 'claypaky clay paky']];
+// one letter off (a typo, "Stairvile"): only for words of 4 letters and more
+function nearly(w: string, t: string): boolean {
+  if (w.length < 4 || Math.abs(w.length - t.length) > 1) return false;
+  let i = 0, j = 0, miss = 0;
+  while (i < w.length && j < t.length) {
+    if (w[i] === t[j]) { i++; j++; continue; }
+    if (++miss > 1) return false;
+    if (w.length > t.length) i++; else if (t.length > w.length) j++; else { i++; j++; }
+  }
+  return miss + (w.length - i) + (t.length - j) <= 1;
+}
 export function search(all: Entry[], query: string, limit = 60): Entry[] {
   const words = norm(query).split(' ').filter(Boolean);
   if (!words.length) return [];
+  const first = searchWith(all, words, limit, false);
+  // (nothing found: once more, a typo forgiven, "Stairvile par" finds the Stairville ones, review 15)
+  return first.length ? first : searchWith(all, words, limit, true);
+}
+function searchWith(all: Entry[], words: string[], limit: number, fuzzy: boolean): Entry[] {
   const scored: [number, Entry][] = [];
   for (const e of all) {
-    const hay = norm(`${e.manufacturer} ${e.name}`);
-    if (!words.every((w) => hay.includes(w))) continue;
+    const m0 = norm(e.manufacturer), alias = MAKER_ALIAS.find(([re]) => re.test(m0))?.[1];
+    const hay = norm(`${e.manufacturer} ${e.name}`) + (alias ? ` ${alias}` : '');
+    const toks = fuzzy ? hay.split(' ') : [];
+    if (!words.every((w) => hay.includes(w) || (fuzzy && toks.some((t) => nearly(w, t))))) continue;
     const name = norm(e.name);
     let score = 0;
     if (name === words.join(' ')) score -= 100;
