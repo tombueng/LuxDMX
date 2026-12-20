@@ -13,6 +13,9 @@ import { isHeld, enableValue, isGated, isMachine, MACHINE_PROGRAMS, MAX_ON, KINE
 import { FOGGY, type Cue, type CueAction, type CueList, type Effect, type FixtureMode, type Preset, type Resolved, type Show, type Values, type Fixture } from '../model/types';
 import { byShutter, headCellsOf, shutAt, capsOf, isLooks, modeOf, typeMap } from '../model/library';
 import { isWide, placesOfLight, spansOf } from '../model/pixelLayout';
+// effects that flash a light's level (what the strobe limit holds back), and the fastest flash it means
+const FLASHERS = new Set(['strobe', 'lightning', 'blockStrobe']);
+const FLASH_HZ = 20;
 const SHOT_KEYS = new Set(['confetti', 'bubbles', 'flame', 'sparks', 'co2', 'fog', 'haze', 'fan']);
 import { ListPlayer, rampAt, type PlayerStatus, type Ramp } from './player';
 import { lerpResolved, resolveValues, spreadCells, stripCells } from './resolve';
@@ -1092,12 +1095,21 @@ export class Engine {
     }
     run.sort((a, b) => FX_ORDER[a.def.category] - FX_ORDER[b.def.category]);
     const base = run.some((r) => r.p.lightUp) ? new Map(Object.entries(stage).map(([id, s]) => [id, s.intensity ?? 0])) : undefined;
+    // (the strobe limit and the living room cap hold for effects that flash the level too: the Strobe
+    // effect flashed 8 times a second with the limit at 0, review 14. At 0 they don't run at all;
+    // else they flash at most the limit's share of FLASH_HZ)
+    const fxLim = Math.min(show.settings.strobeMax ?? 1, this.gentle > 0 ? GENTLE_STROBE : 1);
     for (const { e, def, p, f, setup: { targets, where, turn } } of run) {
+      if (fxLim <= 0 && FLASHERS.has(def.id)) continue;
       let since = this.fxSince.get(e.id);
       // Tempo effects count from the last whole beat, so their steps land on the beat (and on the
       // music's kicks when the beat clock follows a microphone).
       if (!since) { since = { beats: Math.floor(this.beats), seconds: this.seconds }; this.fxSince.set(e.id, since); }
-      const total = (p.tempo ? this.beats - since.beats : this.seconds - since.seconds) / p.speed;
+      let total = (p.tempo ? this.beats - since.beats : this.seconds - since.seconds) / p.speed;
+      if (fxLim < 1 && FLASHERS.has(def.id)) {
+        const hz = (p.tempo ? this.bpm / 60 : 1) / p.speed, max = fxLim * FLASH_HZ;
+        if (hz > max) total *= max / hz;
+      }
       const clock = { beats: this.beats - since.beats, secs: this.seconds - since.seconds };
       // one effect that can't run (a formula, a picture, a value from a file) stops itself, never
       // the frame: everything else goes on going out (the app says which one, from `broken`)
