@@ -50,3 +50,19 @@ describe('R17 tap tempo re-phases the running effects', () => {
     expect(Math.abs(after - was)).toBeLessThanOrEqual(maxStep * 1.6);   // glided, not snapped
   });
 });
+
+describe('R17 FX speed and size faders', () => {
+  it('FX speed twice as fast goes on from where the heads are; FX size makes the circle bigger', () => {
+    const r = rig(true);
+    let was = r.pan(0), maxStep = 0;
+    for (let k = 1; k <= 120; k++) { const v = r.pan(k * 0.025); maxStep = Math.max(maxStep, Math.abs(v - was)); was = v; }
+    r.e.fxSpeed = 2;
+    const after = r.pan(121 * 0.025);
+    expect(Math.abs(after - was)).toBeLessThanOrEqual(maxStep * 2.5);
+    // over a whole cycle the pan swings wider with FX size up
+    const swing = () => { let lo = 255, hi = 0; for (let k = 0; k < 80; k++) { const v = r.pan(5 + k * 0.025); lo = Math.min(lo, v); hi = Math.max(hi, v); } return hi - lo; };
+    const normal = swing();
+    r.e.fxSize = 1.8;
+    expect(swing()).toBeGreaterThan(normal * 1.4);
+  });
+});

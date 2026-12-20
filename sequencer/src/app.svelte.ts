@@ -482,7 +482,9 @@ class App {
     // page?" question: a reload picks the show up where it was, the box holds the look meanwhile,
     // and fog goes to 0 first (fogSafe).
     // (and the machines made safe: a page kept in the browser's back/forward cache comes back safe)
-    window.addEventListener('pagehide', () => { this.fogSafe(); this.armMachines(false, true); this.keepHeld(true); this.checkpoint(); this.saveUndo(true); });
+    // (what's playing saved once more first: a fader moved a moment before an F5 was lost, the save
+    // being at most every 0.4 s)
+    window.addEventListener('pagehide', () => { this.pbAt = -1e9; this.pbSaved = ''; this.savePlayback(performance.now()); this.fogSafe(); this.armMachines(false, true); this.keepHeld(true); this.checkpoint(); this.saveUndo(true); });
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') this.saveUndo(true); });
     // (the tab frozen: the lid closing, the browser putting it to sleep. The box holds the last frame
     // it got for as long as nothing comes, so fog and machines go to 0 first, and come back on resume
@@ -809,7 +811,7 @@ class App {
       .filter(([, s]) => s?.running && !s.releasing && !s.flashing).sort(([, a], [, b]) => a!.stamp - b!.stamp)
       .map(([id, s]) => [id, s!.index, s!.master, Math.round(this.engine.startedAgo(id) * 10) / 10, this.engine.history(id), this.engine.exactNow(id) ? 1 : 0]);
     const held = new Set(this.engine.heldEffects());
-    const state = JSON.stringify({ id: this.showId, lists, fx: this.engine.liveEffects().filter((id) => !held.has(id)), gm: this.grandMaster, ...(Object.values(this.groupMasters).some((v) => v < 1) ? { gms: this.groupMasters } : {}), bo: this.blackout,
+    const state = JSON.stringify({ id: this.showId, lists, fx: this.engine.liveEffects().filter((id) => !held.has(id)), gm: this.grandMaster, ...(this.fxSpeed !== 1 ? { fs: this.fxSpeed } : {}), ...(this.fxSize !== 1 ? { fz: this.fxSize } : {}), ...(Object.values(this.groupMasters).some((v) => v < 1) ? { gms: this.groupMasters } : {}), bo: this.blackout,
       view: this.view, autoGo: this.autoGo, ...(this.autoHeld ? { autoHeld: true } : {}), music: this.music.on, goList: this.goList, quiet: this.quiet, hz: this.hazeStopAt ? this.hazeStopped : undefined,
       live: this.output === 'live' ? 1 : undefined, ...this.handMade() });
     if (state === this.pbSaved && now - this.pbStamped < (this.timeline.playing ? 1000 : 5000)) return;
@@ -902,6 +904,8 @@ class App {
   }
   private coldPending = false;      // a cold start is asking the other tabs (the timetable waits)
   private schedAsking = false;      // the timetable is asking for the output (see runSchedule)
+  fxSpeed = $state(1);               // the FX speed fader (1: as made), the live page's
+  fxSize = $state(1);                // the FX size fader
   othersPlay = $state(false);        // another tab plays this show (this one stays quiet)
   private applyPlayback(p: { id: string; lists: [string, number, number, number?, (string | number)[]?, number?][]; fx: string[]; gm: number; gms?: unknown; bo: boolean; at?: number; view?: 'program' | 'live'; autoGo?: number; autoHeld?: boolean; music?: boolean; goList?: string; quiet?: boolean; hz?: string[]; live?: number }, cold: boolean) {
     // A cold start of a show that was playing on stage carries on on stage (a bar's tablet switched
@@ -924,6 +928,7 @@ class App {
     }
     for (const id of p.fx) if (this.show.effects.some((e) => e.id === id)) this.engine.startEffect(id);
     if (typeof p.gm === 'number') { this.grandMaster = p.gm; this.fadedOut = p.gm < 0.01; }
+    { const q = p as { fs?: unknown; fz?: unknown }; this.fxSpeed = typeof q.fs === 'number' && q.fs >= 0.25 && q.fs <= 4 ? q.fs : 1; this.fxSize = typeof q.fz === 'number' && q.fz >= 0 && q.fz <= 2 ? q.fz : 1; }
     // (the groups' masters too: a house-lights group pulled down stays down)
     if (p.gms && typeof p.gms === 'object') this.groupMasters = Object.fromEntries(Object.entries(p.gms as Record<string, unknown>).filter(([id, v]) => typeof v === 'number' && v >= 0 && v <= 1 && this.show.groups.some((g) => g.id === id))) as Record<string, number>;
     if (p.bo) this.blackout = true;
@@ -1242,6 +1247,7 @@ class App {
     this.engine.programmer = un ? un.aside : this.progSnap;
     this.stepFade();
     this.engine.grandMaster = this.grandMaster;
+    this.engine.fxSpeed = this.fxSpeed; this.engine.fxSize = this.fxSize;
     this.engine.gentle = this.livingRoom ? GENTLE_LEVEL : 0;
     this.engine.groupMasters = this.groupMasters;
     this.listener.poll();
@@ -3284,7 +3290,7 @@ class App {
   // the room dark or stop the show (Blackout: holding the one at the top).
   lockedOut(w: Widget) {
     // (every level fader alike: an effect's went on working while a list's was greyed)
-    return this.locked && ((w.type === 'fader' && (w.target === 'grand' || w.target === 'list' || w.target === 'bpm' || w.target === 'effect' || w.target === 'group'))
+    return this.locked && ((w.type === 'fader' && (w.target === 'grand' || w.target === 'list' || w.target === 'bpm' || w.target === 'fxSpeed' || w.target === 'fxSize' || w.target === 'effect' || w.target === 'group'))
       || (w.type === 'special' && (w.do === 'fadeOut' || w.do === 'releaseAll' || w.do === 'tap' || w.do === 'blackout')));
   }
   // counts up at each look or list button pressed by hand (Live's bar about Blind calls on it)
@@ -3448,6 +3454,10 @@ class App {
     v = Math.max(0, Math.min(1, v));
     if (w.target === 'grand') this.grandMaster = v;
     else if (w.target === 'bpm') this.show.settings.bpm = Math.round(40 + v * 160);
+    // (the middle as made; a quarter to four times as fast, nothing to twice as big; near the middle it
+    // snaps to it, a fader's centre detent)
+    else if (w.target === 'fxSpeed') this.fxSpeed = Math.abs(v - 0.5) < 0.03 ? 1 : 4 ** (2 * v - 1);
+    else if (w.target === 'fxSize') this.fxSize = Math.abs(v - 0.5) < 0.03 ? 1 : 2 * v;
     else if (w.target === 'list' && w.ref) this.setMaster(w.ref, v);
     else if (w.target === 'effect') { const fx = this.show.effects.find((e) => e.id === w.ref); if (fx) fx.params = { ...fx.params, level: v }; }
     else if (w.target === 'group' && w.ref) this.groupMasters = { ...this.groupMasters, [w.ref]: v };

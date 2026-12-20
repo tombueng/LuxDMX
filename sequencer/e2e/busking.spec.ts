@@ -108,3 +108,22 @@ test('a Drop without its fog burst: the strobe hit, no smoke', async ({ page }) 
   expect((await channels(0, 91))[90]).toBe(0);                                         // the fog machine (91) stays off
   await page.keyboard.up("'");
 });
+
+test('FX speed and FX size faders on the generated page ride every effect', async ({ page }) => {
+  await djShow(page);
+  await to(page, 'Live');
+  const sp = page.locator('.live [data-widget="fx-speed"]'), sz = page.locator('.live [data-widget="fx-size"]');
+  await expect(sp).toContainText('1×');                                               // the middle: as made
+  await sp.focus(); await page.keyboard.press('End');
+  await expect(sp).toContainText('4×');
+  await expect.poll(() => page.evaluate(() => (window as any).__luxdmx.engine.fxSpeed)).toBeCloseTo(4);
+  await sp.press('Home');
+  await expect(sp).toContainText('1/4×');
+  await sz.focus(); await page.keyboard.press('End');
+  await expect(sz).toContainText('200%');
+  const speed = await page.evaluate(() => (window as any).__luxdmx.show.effects.map((e: any) => e.params.speed));
+  await page.reload();
+  await to(page, 'Live');
+  await expect(page.locator('.live [data-widget="fx-size"]')).toContainText('200%');   // a reload keeps them
+  expect(await page.evaluate(() => (window as any).__luxdmx.show.effects.map((e: any) => e.params.speed))).toEqual(speed);   // the effects as made
+});

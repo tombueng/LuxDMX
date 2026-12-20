@@ -159,6 +159,10 @@ export class Engine {
   // on too long): it stays at 0 until its source lets go of it once. Arming never fires anything
   // that was set while the machines were safe.
   private readonly shots = new Map<string, number>();
+  // the live page's FX speed and FX size faders: every running effect this much faster, this much
+  // bigger (1: as it was made; the speed with no jump, see runEffects)
+  fxSpeed = 1;
+  fxSize = 1;
   sound = 0;                                  // the music's loudness (0..1), when following it
   fxWeights = new Map<string, number>();      // how strongly each effect ran last frame
   readonly broken = new Map<string, string>(); // effects that threw (id -> why), for the app to say
@@ -1099,7 +1103,7 @@ export class Engine {
       const def = EFFECT_MAP.get(e.kind), f = w.get(e.id) ?? 0;
       if (!def || f <= 0) continue;
       const setup = this.setupOf(show, e, def, modes, () => (lightOf ??= new Map(show.fixtures.map((x) => [x.id, x]))));
-      run.push({ e, def, p: { ...setup.p, sound: this.sound }, f, setup });
+      run.push({ e, def, p: { ...setup.p, sound: this.sound, ...(this.fxSpeed !== 1 && this.fxSpeed > 0 ? { speed: setup.p.speed / this.fxSpeed } : {}), ...(this.fxSize !== 1 ? { size: Math.max(0, Math.min(1, setup.p.size * this.fxSize)) } : {}) }, f, setup });
     }
     run.sort((a, b) => FX_ORDER[a.def.category] - FX_ORDER[b.def.category]);
     const base = run.some((r) => r.p.lightUp) ? new Map(Object.entries(stage).map(([id, s]) => [id, s.intensity ?? 0])) : undefined;

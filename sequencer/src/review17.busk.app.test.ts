@@ -123,3 +123,19 @@ describe('R17 picking the busker way', () => {
     expect([...pans].sort((a, b) => b - a)).toEqual(pans);
   });
 });
+
+describe('R17 FX speed and size on the live page', () => {
+  it('the generated page has them; the middle is as made, the ends a quarter / four times', async () => {
+    const { app } = await freshApp();
+    smallShow(app);
+    app.show.effects.push({ id: 'e1', name: 'Chase', kind: 'chase', fixtures: ['p1', 'p2'], params: { speed: 2 } });
+    const p = buskingPage(app.show);
+    const sp = p.widgets.find((w) => w.id === 'fx-speed')!, sz = p.widgets.find((w) => w.id === 'fx-size')!;
+    expect(sp && sz).toBeTruthy();
+    app.setFader(sp, 0.51); expect(app.fxSpeed).toBe(1);
+    app.setFader(sp, 1); expect(app.fxSpeed).toBeCloseTo(4);
+    app.setFader(sp, 0); expect(app.fxSpeed).toBeCloseTo(0.25);
+    app.setFader(sz, 1); expect(app.fxSize).toBeCloseTo(2);
+    expect(app.show.effects[0].params.speed).toBe(2);        // the effect itself as it was made
+  });
+});

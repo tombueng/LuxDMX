@@ -66,7 +66,7 @@
       const [t, ref] = (e.target as HTMLSelectElement).value.split(':');
       w.target = t as typeof w.target; w.ref = ref;
     }}>
-      <option value="grand">Grand master</option><option value="bpm">Tempo</option>
+      <option value="grand">Grand master</option><option value="bpm">Tempo</option><option value="fxSpeed">FX speed (every effect)</option><option value="fxSize">FX size (every effect)</option>
       <optgroup label="Cue list level">{#each app.show.cueLists as l (l.id)}<option value="list:{l.id}">{l.name}</option>{/each}</optgroup>
       <optgroup label="Effect level">{#each app.show.effects as e (e.id)}<option value="effect:{e.id}">{e.name}</option>{/each}</optgroup>
       <!-- (a group's level: the dance floor, the shelves; the first fader a bar owner reaches for, and it wasn't there) -->

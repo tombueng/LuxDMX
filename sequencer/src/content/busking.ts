@@ -117,6 +117,8 @@ export function buskingPage(show: Show, go = '') {
   for (const l of show.cueLists) if (!machines.includes(l)) w.push({ id: `lvl-${l.id}`, type: 'fader', target: 'list', ref: l.id });
   w.push({ id: 'gm', type: 'fader', target: 'grand', label: 'Grand master' });
   if (!play) w.push({ id: 'bpm', type: 'fader', target: 'bpm', label: 'Tempo' });
+  // (ride the effects with the song: every one faster or bigger, review 17)
+  if (!play && show.effects.length) w.push({ id: 'fx-speed', type: 'fader', target: 'fxSpeed', label: 'FX speed' }, { id: 'fx-size', type: 'fader', target: 'fxSize', label: 'FX size' });
   // (a play: the stage going dark by a brush of the tablet is the worst thing; they want holding)
   w.push({ id: 'fade', type: 'special', do: 'fadeOut', label: 'Fade out', ...(play ? { hold: true as const } : {}) });    // the end of a song: everything to black over 5 s
   if (!play) w.push({ id: 'tap', type: 'special', do: 'tap', label: 'Tap', key: 'n' });

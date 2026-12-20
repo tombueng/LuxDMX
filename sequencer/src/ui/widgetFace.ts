@@ -44,6 +44,8 @@ export function faderValue(app: App, w: Widget, fresh = false): number {
   if (w.type !== 'fader') return 0;
   if (w.target === 'grand') return app.grandMaster;
   if (w.target === 'bpm') return (app.show.settings.bpm - 40) / 160;
+  if (w.target === 'fxSpeed') return (Math.log(app.fxSpeed) / Math.log(4) + 1) / 2;
+  if (w.target === 'fxSize') return app.fxSize / 2;
   if (w.target === 'list') return !w.ref ? 1 : fresh ? app.engine.status(w.ref).master : app.status[w.ref]?.master ?? 1;
   if (w.target === 'group') return w.ref ? app.groupMasters[w.ref] ?? 1 : 1;
   const fx = app.show.effects.find((e) => e.id === w.ref);
@@ -120,7 +122,7 @@ export function widgetFace(app: App, w: Widget, manyLists = false, now = perform
     : w.type === 'special' && w.do === 'fadeOut' ? app.fadedOut
     : false;
   const label = w.label || (w.type === 'group' ? grp?.name : w.type === 'preset' ? pre?.name : w.type === 'list' ? list?.name : w.type === 'cue' ? cue?.name : w.type === 'effect' ? fx?.name
-    : w.type === 'fader' ? (w.target === 'grand' ? 'Grand master' : w.target === 'bpm' ? 'Tempo' : w.target === 'group' ? grp?.name : list?.name ?? fx?.name)
+    : w.type === 'fader' ? (w.target === 'grand' ? 'Grand master' : w.target === 'bpm' ? 'Tempo' : w.target === 'fxSpeed' ? 'FX speed' : w.target === 'fxSize' ? 'FX size' : w.target === 'group' ? grp?.name : list?.name ?? fx?.name)
     : w.type === 'special' ? SPECIAL_NAME[w.do] : w.type === 'cuelist' ? list?.name : '') || (w.type === 'label' ? '' : '(missing)');
   const glyph = w.type === 'list' ? GLYPH_LIST[w.action] : w.type === 'group' ? 'bolt' : w.type === 'fog' ? 'fog' : w.type === 'preset' ? (pre?.kind === 'color' ? 'palette' : pre?.kind === 'position' ? 'position' : 'sun') : w.type === 'special' ? GLYPH_SPECIAL[w.do] : undefined;
   const color = w.color ?? list?.color ?? (w.type === 'effect' ? '#ffaa1c' : w.type === 'fog' ? '#8a94a3' : w.type === 'group' ? '#36d6e7' : w.type === 'preset' ? presetHex(pre)
@@ -158,7 +160,7 @@ export function widgetFace(app: App, w: Widget, manyLists = false, now = perform
   if (bar !== undefined) face.bar = bar;
   if (w.type === 'fader') {
     const v = faderValue(app, w);
-    face.fader = { v, text: w.target === 'bpm' ? `${app.bpm} BPM` : `${Math.round(v * 100)}%` };
+    face.fader = { v, text: w.target === 'bpm' ? `${app.bpm} BPM` : w.target === 'fxSpeed' ? `${app.fxSpeed >= 1 ? +app.fxSpeed.toFixed(1) : `1/${+(1 / app.fxSpeed).toFixed(1)}`}×` : w.target === 'fxSize' ? `${Math.round(app.fxSize * 100)}%` : `${Math.round(v * 100)}%` };
     // (a MIDI fader not caught up yet: where the hardware is, so you know which way to move it)
     if (app.pickupAt?.id === w.id) face.sub = `MIDI at ${Math.round(app.pickupAt.v * 100)}%: move it to ${Math.round(v * 100)}% to take over`;
   }
