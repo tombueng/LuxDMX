@@ -227,6 +227,7 @@ function commandPick(app: App, c: Command, said: string[], gaps: number[], tail:
       }
     }
   }
+  if (c.thin) { const { step, offset } = c.thin; ids = ids.filter((_, k) => k % step === offset); for (const id of [...cells.keys()]) if (!ids.includes(id)) cells.delete(id); }
   // cells on some lights and whole lights next to them can't go in one selection (what would a
   // colour do to the whole ones?): said, not guessed
   if (cells.size && ids.some((id) => !cells.has(id))) return { ok: false, said: 'cells and whole lights in one command: say them one after the other (1.3 thru 1.8, then 5 @ 50)' };

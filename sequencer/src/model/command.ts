@@ -25,6 +25,7 @@ export interface Command {
   delay?: number;           // seconds before the fade starts (cue 5 delay 2, cue 5 time 3 delay 1)
   to?: number;              // copy cue 1 at cue 10, move cue 3 to cue 9: the new number
   aim?: { pan?: number; tilt?: number };   // degrees from the middle (pan 30, tilt -45), on what was said or the selection
+  thin?: { step: number; offset: number };   // odd, even, "/ 3": every 2nd / 3rd of what's picked (in its order)
   label?: string;           // a cue's name, in quotes (record cue 5 "Verse", cue 5 "Chorus"), or after "label"
   error?: string;
 }
@@ -38,7 +39,7 @@ const WORDS: Record<string, string> = {
   highlight: 'highlight', hl: 'highlight', list: 'list', l: 'list',
   next: 'next', prev: 'prev', previous: 'prev', last: 'prev',
   goto: 'goto', cue: 'cue', q: 'cue', time: 'time', delay: 'delay', wait: 'delay', delete: 'delete', del: 'delete',
-  pan: 'pan', tilt: 'tilt',
+  pan: 'pan', tilt: 'tilt', odd: 'odd', even: 'even', '/': '/',
   undo: 'undo', oops: 'undo', redo: 'redo', help: 'help', '?': 'help', copy: 'copy', cp: 'copy', move: 'move', mv: 'move',
   // (desk words from MA and Eos: store is record, fade is time, a fixture or channel number is just
   // the number, "release all" and "off" let go of everything; lowlight as the panel's button)
@@ -52,7 +53,7 @@ function tokens(text: string): string[] {
   // ("go to" is goto as on Eos, "to" read as thru; "release all" one word; desk words that only name
   // what the number is, fixture, chan, dropped)
   return text.toLowerCase().replace(/(\d),(\d)/g, '$1.$2').replace(/\bgo\s+to\b/g, 'goto').replace(/\brel(?:ease)?\s+all\b/g, 'releaseall')
-    .replace(/°/g, ' ').replace(/%/g, ' % ').replace(/([@+\-.>])/g, ' $1 ').split(/\s+/).filter(Boolean).map((t) => WORDS[t] ?? t).filter(Boolean);
+    .replace(/°/g, ' ').replace(/%/g, ' % ').replace(/([@+\-.>/])/g, ' $1 ').split(/\s+/).filter(Boolean).map((t) => WORDS[t] ?? t).filter(Boolean);
 }
 // (a number a light, a cell, a group or a cue can have: no bigger than 99999, so a typo of twenty
 // digits is said, not counted to)
@@ -151,7 +152,7 @@ function parseWords(text: string): Command {
   // a word on its own, or about a list and a cue
   if (ACTS.includes(t[0]) || t[0] === 'cue' || t[0] === 'list') return actionOf(t);
   const steps: Step[] = [];
-  let i = 0, sign: '+' | '-' = '+', base: Command['base'] = 'new';
+  let i = 0, sign: '+' | '-' = '+', base: Command['base'] = 'new', thin: Command['thin'];
   if (t[0] === '+' || t[0] === '-') { base = 'current'; sign = t[0]; i = 1; }
   const put = (f: (p: Pick) => void) => {
     const last = steps[steps.length - 1];
@@ -161,6 +162,9 @@ function parseWords(text: string): Command {
     const w = t[i];
     if (w === '+' || w === '-') { sign = w; i++; continue; }
     if (w === 'all') { put((p) => (p.all = true)); i++; continue; }
+    // (every other one or every Nth of what's picked so far: odd red, even blue, review 17)
+    if (w === 'odd' || w === 'even') { thin = { step: 2, offset: w === 'odd' ? 0 : 1 }; i++; continue; }
+    if (w === '/') { if (!isNum(t[i + 1]) || +t[i + 1] < 2) return { error: '"/" takes a number from 2: 1 thru 12 / 3 is every third' }; thin = { step: +t[i + 1], offset: 0 }; i += 2; continue; }
     if (w === 'group') {
       if (!isNum(t[i + 1]) || +t[i + 1] < 1) return { error: 'group takes a number from 1' };
       const a = +t[i + 1];
@@ -200,6 +204,7 @@ function parseWords(text: string): Command {
   }
   const cmd: Command = {};
   if (steps.length) { cmd.steps = steps; cmd.base = base; }
+  if (thin) { cmd.thin = thin; if (!steps.length) { cmd.steps = []; cmd.base = 'current'; } }
   // pan and tilt in degrees from the middle, before a level ("1 thru 4 pan 30 tilt -45 @ full")
   while (t[i] === 'pan' || t[i] === 'tilt') {
     const ax = t[i] as 'pan' | 'tilt';

@@ -89,3 +89,37 @@ describe('R17 effects started on Live and the programmer', () => {
     expect(cue.name).not.toMatch(/Chase/);
   });
 });
+
+describe('R17 picking the busker way', () => {
+  it('odd, even and "/ 3" thin out what is picked, in the console and from the stage', async () => {
+    const { parseCommand } = await import('./model/command');
+    const { runCommand } = await import('./app/command');
+    expect(parseCommand('1 thru 12 odd').thin).toEqual({ step: 2, offset: 0 });
+    expect(parseCommand('group 1 even @ 50').thin).toEqual({ step: 2, offset: 1 });
+    expect(parseCommand('1 thru 12 / 3').thin).toEqual({ step: 3, offset: 0 });
+    expect(parseCommand('1 thru 4 / 1').error).toMatch(/from 2/);
+    const { app } = await freshApp();
+    smallShow(app);
+    for (let k = 3; k <= 6; k++) app.show.fixtures.push({ id: `d${k}`, name: `D${k}`, typeId: 'gen-dimmer', mode: '', universe: 0, address: 10 + k, x: k / 10, y: 0.5 } as any);
+    const all = app.show.fixtures.filter((f) => f.typeId === 'gen-dimmer').map((f) => f.id);
+    app.selected = [...all];
+    app.thinSelection(2, 1);
+    expect(app.selected).toEqual(all.filter((_, k) => k % 2 === 1));
+    app.selected = [];
+    expect(runCommand(app, 'odd').ok).toBe(true);           // nothing picked: nothing to thin
+    const n = app.show.fixtures.length;
+    runCommand(app, `1 thru ${n} / 3`);
+    expect(app.selected.length).toBe(Math.ceil(n / 3));
+  });
+  it('Fan goes left to right on the stage, not by patch order', async () => {
+    const { app } = await freshApp();
+    smallShow(app);
+    const xs = [0.8, 0.6, 0.4, 0.2];
+    xs.forEach((x, k) => app.show.fixtures.push({ id: `h${k}`, name: `H${k}`, typeId: 'gen-mover8', mode: '', universe: 1, address: 1 + k * 8, x, y: 0.5 } as any));
+    app.selected = ['h0', 'h1', 'h2', 'h3'];
+    app.fan(0.6);
+    const pans = ['h0', 'h1', 'h2', 'h3'].map((id) => app.programmer[id].pan as number);
+    expect(pans[0]).toBeGreaterThan(pans[3]);                // the one on the right gets the right end
+    expect([...pans].sort((a, b) => b - a)).toEqual(pans);
+  });
+});

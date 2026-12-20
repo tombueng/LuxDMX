@@ -664,6 +664,7 @@ Three more demos come with their own room on the 3D stage:
   | `5 @ full`, `5 full` | light 5 at full |
   | `1 thru 4 @ 50`, `1>4 @ 50` | four lights at half (`@ 5` is 50 %, `@ 05` and `@ 5%` are 5 %) |
   | `1 thru 10 - 5 @ out` | nine lights out (`-` takes out, as on MA and Eos: `1-4` is light 1 without 4; when 4 wasn't selected it says so, and that a run is `1 thru 4`) |
+  | `1 thru 12 odd @ 50`, `group 2 even`, `1 thru 12 / 3` | every other one, or every third, of what's said (in that order) |
   | `+ 7`, `@ +10` | add to what's selected; up 10 from where each light is |
   | `group 2 @ full`, `all @ out` | a group by its number (shown in the Groups list; it keeps it when you drag the groups into another order), every light |
   | `1.3 thru 1.16 @ full` | cells 3 to 16 of light 1 (a desk's sub-fixtures) |
@@ -788,7 +789,10 @@ Three more demos come with their own room on the 3D stage:
   panel and not one long row.
 - **Fan and colour spread** (programmer): one slider fans moving heads out; Rainbow or a two-colour
   gradient spreads colours along the selection (picked cells count one by one: a rainbow round a
-  ring's rim).
+  ring's rim). Both go left to right on the stage, whatever order the lights were patched in.
+- **Odd and Even** (next to Invert above the stage, with two or more lights selected) keep every
+  other one of the selection, in the order you picked them: odd red, even blue. The stage's
+  right-click menu has **Every 3rd**. In the console: `1 thru 12 odd`, `group 2 even`, `1 thru 12 / 3`.
 - **Single cells** (Cells, at the top of the programmer, for pixel bars, rings, matrices and pixel
   heads): pick cells on the little picture of the light, and the brightness and colour below go to
   just them, like a desk's sub-fixtures. Click a cell, drag across cells, drag a box from outside

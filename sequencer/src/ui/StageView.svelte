@@ -241,6 +241,7 @@
       { label: 'Select all', icon: 'check', keys: 'Ctrl+A', run: () => app.selectAll() },
       { label: 'Select none', icon: 'close', keys: 'Esc', run: () => app.selectNone() },
       { label: 'Invert the selection', icon: 'loop', run: invert },
+      ...(app.selected.length > 2 ? [{ label: 'Every 3rd of the selection', icon: 'check' as const, run: () => app.thinSelection(3, 0) }] : []),
       { sep: true },
       ...viewItems(),
       { sep: true },
@@ -377,6 +378,10 @@
       <button class="ghost" onclick={() => app.selectAll()} aria-label="Select all">All</button>
       <button class="ghost" onclick={() => app.selectNone()} aria-label="Select none">None</button>
       <button class="ghost" onclick={invert} title="Invert the selection">Invert</button>
+      {#if app.selected.length > 1 && !readonly}
+        <button class="ghost" onclick={() => app.thinSelection(2, 0)} title="Every other one of the selection, from the first picked (1, 3, 5 …)">Odd</button>
+        <button class="ghost" onclick={() => app.thinSelection(2, 1)} title="Every other one of the selection, from the second picked (2, 4, 6 …)">Even</button>
+      {/if}
       </span>
       <!-- (on a touch screen: a finger has no Shift to add to the selection) -->
       <!-- (and whenever it's on: Console's switch is the same one, and with a mouse it stayed on here with nothing to switch it off) -->

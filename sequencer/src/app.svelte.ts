@@ -2253,8 +2253,21 @@ class App {
     return lit;
   }
   // Spread over the selection, in fixture order: pan around the middle (a fan), or colours.
+  // Left to right on the stage (then front to back; unplaced ones as patched): a fan or a rainbow
+  // went by patch order, and heads patched right to left fanned crossed over, review 17.
+  private byStage(ids: string[]): string[] {
+    const at = new Map(this.show.fixtures.map((f, i) => [f.id, { x: f.x ?? 0, y: f.y ?? 0, i }]));
+    return [...ids].sort((a, b) => { const p = at.get(a)!, q = at.get(b)!; return p.x - q.x || p.y - q.y || p.i - q.i; });
+  }
+  // Every other one / every Nth of the selection, in the order it was picked (odd red, even blue;
+  // whole lights had none of it, only cells, review 17)
+  thinSelection(step: number, offset = 0) {
+    if (this.selected.length < 2) return;
+    this.selected = this.selected.filter((_, k) => k % step === offset);
+    for (const id of Object.keys(this.cellSel)) if (!this.selected.includes(id)) delete this.cellSel[id];
+  }
   fan(amount: number) {
-    const ids = this.show.fixtures.map((f) => f.id).filter((id) => this.selected.includes(id) && this.caps(id).position);
+    const ids = this.byStage(this.show.fixtures.map((f) => f.id).filter((id) => this.selected.includes(id) && this.caps(id).position));
     if (ids.length < 2) return;
     const mid = ids.reduce((a, id) => a + (this.look[id]?.pan ?? 0.5), 0) / ids.length;
     ids.forEach((id, i) => { this.programmer[id] = { ...this.programmer[id], pan: Math.max(0, Math.min(1, mid + (i / (ids.length - 1) - 0.5) * amount)) }; });
@@ -2263,7 +2276,7 @@ class App {
   spreadColors(from: Color | 'rainbow', to?: Color) {
     const picking = this.picking;
     // (while cells are picked, only the lights they're picked on)
-    const ids = this.show.fixtures.map((f) => f.id).filter((id) => this.selected.includes(id) && this.caps(id).color && (!picking || this.cellsPicked(id).length));
+    const ids = this.byStage(this.show.fixtures.map((f) => f.id).filter((id) => this.selected.includes(id) && this.caps(id).color && (!picking || this.cellsPicked(id).length)));
     const total = ids.reduce((n, id) => n + Math.max(1, this.cellsPicked(id).length), 0);
     const colorAt = (i: number): Color => {
       const u = total > 1 ? i / (total - 1) : 0;

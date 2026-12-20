@@ -84,3 +84,13 @@ test('Blinder is ; on the generated page, and an effect switched on from Live st
   expect(cue.effects ?? []).not.toContain(fx);
   expect(await page.evaluate(() => (window as any).__luxdmx.engine.liveEffects())).toContain(fx);
 });
+
+test('Odd and Even on the stage toolbar thin the selection', async ({ page }) => {
+  await djShow(page);
+  await to(page, 'Program');
+  await page.locator('.tset').getByRole('button', { name: 'Select all' }).click();
+  const n = await page.evaluate(() => (window as any).__luxdmx.selected.length);
+  expect(n).toBeGreaterThan(3);
+  await page.locator('.tset').getByRole('button', { name: 'Odd', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => (window as any).__luxdmx.selected.length)).toBe(Math.ceil(n / 2));
+});
