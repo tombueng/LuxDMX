@@ -366,3 +366,19 @@ test('keyboard: Tab from the page itself goes on in Live, Timeline and Console',
     expect(where, v).toEqual([true, true, true, true]);
   }
 });
+
+// A Live button is named by its look; its key is a shortcut, not part of the name ("Off", not
+// "Off 2") (review 11)
+test('live buttons: the name is the look, the key goes into aria-keyshortcuts', async ({ page }) => {
+  await openConnected(page);
+  await page.locator('.top .show').click();
+  await startTemplate(page, 'DJ / Party');
+  await page.locator('.top .modes').getByRole('tab', { name: 'Live' }).click();
+  const tile = page.locator('.live button.tile[aria-keyshortcuts]').first();
+  const k = (await tile.getAttribute('aria-keyshortcuts'))!;
+  const label = (await tile.locator('.t').innerText()).trim();
+  expect(k.length).toBeGreaterThan(0);
+  const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  await expect(tile).toHaveAccessibleName(new RegExp(`^${esc(label)}`));
+  await expect(tile).not.toHaveAccessibleName(new RegExp(` ${esc(k)}$`));
+});

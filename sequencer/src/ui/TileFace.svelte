@@ -139,7 +139,7 @@
   </div>
 {:else}
   <button class="tile {face.type}" class:on={face.on} class:safe={face.safe} class:pressed class:editing class:selected class:missing={face.missing || face.inert} class:inert={face.inert} class:wide={face.wide}
-          style="--c:{face.color}" aria-pressed={face.on} aria-disabled={face.inert || undefined} data-widget={face.id}
+          style="--c:{face.color}" aria-pressed={face.on} aria-disabled={face.inert || undefined} aria-keyshortcuts={face.key || undefined} data-widget={face.id}
           use:holdScroll onpointerdown={down} onpointermove={settleMove} onpointerup={(e) => { settleUp(); tapUp(e); up(); }} onpointercancel={() => { tap = null; if (settle) { clearTimeout(settle.t); settle = null; } up(); }} onlostpointercapture={up}
           onkeydown={(e) => key(e, true)} onkeyup={(e) => key(e, false)} data-no-longpress={!editing || undefined}
           onclick={(e) => { if (editing) onselect?.(e); }} oncontextmenu={(e) => { e.preventDefault(); if (editing || lastPointer === 'mouse') onmenu?.(e); }}
@@ -158,7 +158,8 @@
     {#if face.risk === 'hazard'}<span class="risk hazard" title={MARK_TITLE.hazard}><Icon name="warn" size={12} /><span class="sr">fires a machine</span></span>
     {:else if face.risk === 'winch'}<span class="risk winch" title={MARK_TITLE.winch}>⇅<span class="sr">moves a winch</span></span>
     {:else if face.risk === 'once'}<span class="risk once" title="Fires confetti (once): only while armed">1×<span class="sr">fires once</span></span>{/if}
-    {#if face.key}<span class="key">{face.key}</span>{/if}
+    <!-- (the key is said as a shortcut, not read as part of the name: "Off", not "Off 2") -->
+    {#if face.key}<span class="key" aria-hidden="true">{face.key}</span>{/if}
   </button>
   <!-- A short burst without holding: its own button next to the tile, not inside it. -->
   {#if face.burst && !editing}
