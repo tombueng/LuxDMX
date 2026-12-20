@@ -988,15 +988,18 @@ class App {
     const n = ++this.writes;
     this.saved = false;
     const text = serializeShow(JSON.parse(json), false);
+    // (the show it's of, taken with its text: after the wait below another show may be open, and its
+    // id got the old show's text, review 13)
+    const meta = this.metaOf();
     const local = this.setLocal(text);
     const seen = this.otherSaves;
     if (this.otherNewer) this.keeping ??= this.keepOther();
     if (this.keeping) await this.keeping;
     try {
-      await writeShow(this.metaOf(), text);
+      await writeShow(meta, text);
       if (n === this.writes) { this.saved = true; this.saveFailed = false; this.savedAt = Date.now(); }    // an older write finishing late doesn't count
       if (this.otherSaves === seen) this.otherNewer = false;    // (this one's is the newer now; the other tab hears so)
-      this.channel?.postMessage({ saved: this.showId, tab: this.tabId, sum: textSum(text) });
+      this.channel?.postMessage({ saved: meta.id, tab: this.tabId, sum: textSum(text) });
       this.refreshShows();
     } catch {
       // IndexedDB unavailable (private mode): the localStorage copy still holds the open show. Neither
@@ -3481,6 +3484,9 @@ class App {
   }
   // Let go of every held button (flash, fog), e.g. when the live page goes away.
   releaseHolds() {
+    // (a hold-to-fire button still being held fires no more: Release all or leaving Live let it go)
+    for (const t of this.holding.values()) if (t !== 'fired') clearTimeout(t);
+    this.holding.clear();
     for (const w of Object.keys(this.fogUntil)) this.fogOff(w);
     // fog stopped from Live ("Fog on · Stop") stays stopped until the next cue, not until you leave Live
     const hazeStop = this.holds.get('haze-stop');
