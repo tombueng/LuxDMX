@@ -225,11 +225,12 @@ test('on the plan the curtain and the drops are cloths across the stage: the cur
   // (how solid the cloth is drawn: 1 hanging in view, faint when it's out of the way)
   const solid = (name: string) => cloth(name).evaluate((g) => Math.max(0, ...[...g.querySelectorAll('rect:not(.cloth)')].map((r) => +(r.getAttribute('opacity') ?? 1))));
   const l = (await lists(page))[0];
-  await page.evaluate((id) => (window as any).__luxdmx.jump(id, 0), l);          // Preset: shut, the forest in
+  // (played into, not jumped to: a jump by hand leaves the winches where they are)
+  await page.evaluate((id) => (window as any).__luxdmx.engine.jumpTo(id, 0), l);          // Preset: shut, the forest in
   await expect.poll(() => solid('House curtain')).toBeGreaterThan(0.9);
   await expect.poll(() => solid('Fly 1')).toBeGreaterThan(0.9);
   await expect.poll(() => solid('Fly 3')).toBeLessThan(0.3);
-  await page.evaluate((id) => { const a = (window as any).__luxdmx; a.jump(id, a.show.cueLists[0].cues.findIndex((c: any) => c.name === 'Night')); }, l);
+  await page.evaluate((id) => { const a = (window as any).__luxdmx; a.engine.jumpTo(id, a.show.cueLists[0].cues.findIndex((c: any) => c.name === 'Night')); }, l);
   await expect.poll(() => solid('Fly 3'), { timeout: 15000 }).toBeGreaterThan(0.9);       // the stars in
   await expect.poll(() => solid('House curtain'), { timeout: 15000 }).toBeLessThan(0.3);  // the curtain out
 });

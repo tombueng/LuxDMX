@@ -416,7 +416,8 @@ Three more demos come with their own room on the 3D stage:
   with standby notes or follow-ons, or the list says so) the generated live page shows the whole cue list the way a play is run: number,
   name, fade, what follows and the standby note, the cue on stage lit and kept in view with the next two under it, the next one
   marked; holding a row jumps there (a tap doesn't): the cue's look and what it switches (the house
-  lights), but no confetti, sparks, flames, CO2 or fog burst from it, armed or not; GO into the cue fires them. No number or letter keys (an a or a q brushed
+  lights), but no confetti, sparks, flames, CO2 or fog burst from it, armed or not, also not from the
+  lists it starts or follows on into, and no winch moves; the next GO plays on as usual. No number or letter keys (an a or a q brushed
   mid-scene started an effect), no Blinder, Drop or Tempo; Release all and Fade out want holding, and
   so does Release on the GO bar (a tap says so); no Auto GO or Tap there. The
   house lights get GO and Back. Any page can have one (Edit, Add, "A whole cue list").
@@ -440,7 +441,7 @@ Three more demos come with their own room on the 3D stage:
   Fog and haze still stop with the next look. **Back** is one step back in either kind of list:
   the cue before, as the list builds it from the top, so what only the cue after it switched on
   goes out again (tapping an earlier look still just sets what it names). Back puts what the cue
-  switches where it has it (the Preset brings the house lights up again), and fires no machines. In a play ("Run as a play"; a list with standby notes or follow-ons when it was opened) a
+  switches where it has it (the Preset brings the house lights up again), and fires no machines (nor does what it starts; winches stay put). In a play ("Run as a play"; a list with standby notes or follow-ons when it was opened) a
   cue is what the list adds up to at that point, so Back or a jump to cue 9 shows cue 9 whatever
   came before. So does a chase or sequence that steps by itself, so going round comes back to step
   1's look.

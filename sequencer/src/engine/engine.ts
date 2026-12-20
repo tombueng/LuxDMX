@@ -218,6 +218,9 @@ export class Engine {
       if (actions === 'safe') this.safe++;
       try { for (const a of cue.actions) this.act(a, id); } finally { this.depth--; if (actions === 'safe') this.safe--; }
     }
+    // a jump by hand (and Back) lands quietly: the cue's look, its machine values stay at rest until a
+    // GO (sparks recorded straight into the finale fired on a rehearsal jump; Back fired its cue's)
+    if (actions === 'safe') this.jumped.add(id);
   }
   private safe = 0;
   // a list that only fires machines or puffs fog (a confetti shot, sparks, a fog burst): not on a jump
@@ -532,8 +535,15 @@ export class Engine {
   // frame can go out between the jump and its quiet (an armed flame mustn't fire from scrubbing)
   jumpQuiet(id: string, i: number, fade?: number, actions = false) { this.jumpTo(id, i, fade, actions); this.jumped.add(id); }
   actQuiet(a: CueAction) { this.act(a); if (a.do === 'goto' || a.do === 'start' || a.do === 'go') this.jumped.add(a.list); }
+  // (in a jump by hand or Back, a list the cue starts is put on quietly too: its lights, no machine
+  // values; a list of lights and confetti fired its confetti, review 13)
   act(a: CueAction, from = '') {
-    if (this.safe > 0 && (a.do === 'start' || a.do === 'go' || a.do === 'goto') && this.shotOnly(a.list)) return;
+    const starts = a.do === 'start' || a.do === 'go' || a.do === 'goto';
+    if (this.safe > 0 && starts && this.shotOnly(a.list)) return;
+    this.actNow(a, from);
+    if (this.safe > 0 && starts && a.list !== from) this.jumped.add(a.list);
+  }
+  private actNow(a: CueAction, from: string) {
     switch (a.do) {
       case 'start': if (a.list !== from) this.start(a.list); break;
       case 'go': if (a.list !== from) this.go(a.list); break;
@@ -610,7 +620,8 @@ export class Engine {
       // (a list the timeline jumped onto stays quiet through its own waits and follow-ons: only a
       // GO, or the timeline playing into it, wakes its machines)
       if (next >= 0) {
-        const q = this.jumped.has(id); this.jumpTo(id, next); if (q) this.jumped.add(id);
+        // (and what its next cue starts is quiet too: the confetti list a follow-on started fired)
+        const q = this.jumped.has(id); this.jumpTo(id, next, undefined, q ? 'safe' : true); if (q) this.jumped.add(id);
         // (the next cue counts from when it was due, not from the frame that noticed: a loop of
         // 1-beat cues ran 4 % slow and drifted off the beat, a frame late at every step)
         const late = now - p.dueAt;
