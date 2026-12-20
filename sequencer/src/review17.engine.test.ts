@@ -66,3 +66,34 @@ describe('R17 FX speed and size faders', () => {
     expect(swing()).toBeGreaterThan(normal * 1.4);
   });
 });
+
+describe('R17-3 programmer fade', () => {
+  const rig2 = (fade?: number) => {
+    const show: Show = { ...emptyShow(),
+      fixtures: [{ id: 'd', name: 'd', typeId: 'gen-dimmer', mode: '', universe: 0, address: 1, x: 0, y: 0 }],
+      cueLists: [{ id: 'L', name: 'L', end: 'stop', cues: [{ id: 'q', name: 'q', values: { d: { intensity: 0.2 } }, effects: [], fade: 0, advance: { mode: 'manual' } }] }] };
+    if (fade) show.settings.progFade = fade;
+    let t = 0;
+    const e = new Engine(() => show, () => t);
+    e.go('L');
+    const at = (s: number) => { t = s; return e.tick().frames.get(0)![0]; };
+    return { e, at };
+  };
+  it('with a fade, a programmer change and a Clear glide; without one they land at once', () => {
+    const a = rig2(2);
+    expect(a.at(0)).toBe(51);
+    a.e.programmer = { d: { intensity: 1 } };
+    expect(a.at(0.04)).toBeLessThan(60);                                    // the next frame: just starting
+    const mid = a.at(1.04);
+    expect(mid).toBeGreaterThan(100); expect(mid).toBeLessThan(200);       // halfway between 51 and 255
+    expect(a.at(2.1)).toBe(255);
+    a.e.programmer = {};                                                    // Clear: back to the cue, gliding
+    a.at(2.14);
+    const back = a.at(3.14);
+    expect(back).toBeGreaterThan(100); expect(back).toBeLessThan(200);
+    expect(a.at(4.2)).toBe(51);
+    const b = rig2();
+    b.at(0); b.e.programmer = { d: { intensity: 1 } };
+    expect(b.at(0.04)).toBe(255);
+  });
+});

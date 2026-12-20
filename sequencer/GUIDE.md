@@ -540,7 +540,10 @@ Three more demos come with their own room on the 3D stage:
   remembers it.
 - **Limits that hold** (kept in the show, one Undo each): a group's menu has **Never brighter
   than…**: its lights stay at or under that percentage whatever a look, a flash or a blinder asks
-  (blinders at 60 % in a small pub; the group's row says "max 60 %"). **Strobe limit…** (Ctrl+K
+  (blinders at 60 % in a small pub; the group's row says "max 60 %"). **Programmer fade…** (Ctrl+K
+  "programmer fade") sets how long what you change by hand takes to get there: a colour, a palette,
+  Full or Clear glide over up to 10 s instead of jumping (empty or 0: at once, the default).
+  **Strobe limit…** (Ctrl+K
   "strobe") caps how fast any light strobes, as a share of its fastest, for a photosensitive
   audience (0 is no strobe at all), also the effects that flash the level (Strobe, Lightning, Block
   strobe: at 0 they don't run, else they slow down), and a strobe channel set by number in All channels (a shutter's

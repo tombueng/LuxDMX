@@ -115,6 +115,12 @@ export const GENTLE_LEVEL = 0.5, GENTLE_STROBE = 0.25;
 export class Engine {
   readonly players = new Map<string, ListPlayer>();
   programmer: Record<string, Values> = {};
+  // The programmer fade (show settings, seconds): a light the programmer changes glides there from
+  // where it was (a Clear, a palette, an edit put back on stage) instead of landing in one frame.
+  // progOut: each light as the programmer left it last frame; progFrom: where a glide starts
+  private progWas: Record<string, Values> | null = null;
+  private progOut: Record<string, Resolved> = {};
+  private progFrom = new Map<string, { from: Resolved; at: number }>();
   // effects' knobs as the timeline's curves have them right now (an effect's id: its knobs), over the
   // effects' own values; nothing in the show changes
   fxOver: Record<string, Record<string, number>> = {};
@@ -709,6 +715,8 @@ export class Engine {
     }
     for (const [fid, m] of Object.entries(smoke)) Object.assign(stage[fid], m);
 
+    const pFade = Math.max(0, Math.min(10, show.settings.progFade ?? 0)), progChanged = this.programmer !== this.progWas && this.progWas !== null;
+    if (pFade <= 0 && this.progFrom.size) { this.progFrom.clear(); this.progOut = {}; }
     const look: Record<string, Resolved> = {};
     for (const f of show.fixtures) {
       const s = stage[f.id];
@@ -719,6 +727,18 @@ export class Engine {
       const prog = this.programmer[f.id];
       const pr = prog ? this.progResolved(prog, f.id, presets, show.presets) : undefined;
       if (pr) mergeProgrammer(s, pr, capsOf(modes.get(f.id)).cells);
+      if (pFade > 0) {
+        // (a light whose programmer entry changed starts a glide from where it was last frame)
+        if (progChanged && this.progOut[f.id] && prog !== this.progWas?.[f.id] && JSON.stringify(prog ?? null) !== JSON.stringify(this.progWas?.[f.id] ?? null))
+          this.progFrom.set(f.id, { from: this.progOut[f.id], at: now });
+        const g = this.progFrom.get(f.id);
+        if (g) {
+          const t = (now - g.at) / pFade;
+          if (t >= 1 || t < 0) this.progFrom.delete(f.id);
+          else { const m = lerpResolved(g.from, s, t); Object.assign(s, m); s.intensity = m.intensity ?? s.intensity; }
+        }
+        this.progOut[f.id] = { ...s, color: s.color && { ...s.color } };
+      }
       if (pr?.intensity !== undefined) held.set(f.id, 1);
       // Cells the light doesn't have (a cue recorded before its type changed, a file from another
       // rig): gone, so they can't drive its dimmer or slip past the masters. (copied when trimmed:
@@ -747,6 +767,7 @@ export class Engine {
       } else if (s.cellLvl) lk.cellLvl = Float64Array.from(s.cellLvl);
       look[f.id] = lk;
     }
+    this.progWas = this.programmer;
 
     this.runEffects(show, order.map((o) => o.p), stage, modes, now, held, colored, hue);
     this.lastHeld = held;

@@ -33,3 +33,19 @@ export async function askStrobeMax() {
   app.markDirty(0);
   ui.toast(s.strobeMax !== undefined ? `Strobe limited to ${Math.round(s.strobeMax * 100)} % of the fastest` : 'No strobe limit now', 3000);
 }
+
+// How long the programmer takes to change a light: a Clear, a colour from a palette, an edit put
+// back on stage glide over this many seconds instead of landing in one frame (review 17).
+export async function askProgFade() {
+  const s = app.show.settings;
+  const v = await ui.ask('Programmer fade', s.progFade ? String(s.progFade) : '', {
+    label: 'Seconds (0 to 10)', ok: 'Set the fade', empty: true,
+    check: (x) => { const n = Number(x.trim().replace(/s$/, '')); return x.trim() === '' || (Number.isFinite(n) && n >= 0 && n <= 10) ? '' : 'Seconds from 0 to 10 (empty: at once)'; },
+    body: 'What you change by hand (a colour, a palette, Clear) glides there over this time instead of jumping. Empty or 0: at once, as before.' });
+  if (v === null) return;
+  const n = v.trim() === '' ? 0 : Math.round(Number(v.trim().replace(/s$/, '')) * 10) / 10;
+  app.checkpoint();
+  if (!(n > 0)) delete s.progFade; else s.progFade = n;
+  app.markDirty(0);
+  ui.toast(s.progFade ? `The programmer fades over ${s.progFade} s` : 'The programmer changes at once again', 3000);
+}

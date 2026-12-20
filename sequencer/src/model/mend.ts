@@ -195,6 +195,7 @@ function mendSettings(st: Obj, note: Note) {
     if (good.length) st.marks = good; else delete st.marks;
   }
   if (st.recordChanges !== undefined && typeof st.recordChanges !== 'boolean') delete st.recordChanges;
+  if (st.progFade !== undefined && !(typeof st.progFade === 'number' && st.progFade > 0 && st.progFade <= 10)) delete st.progFade;
   if (st.strobeMax !== undefined && !(typeof st.strobeMax === 'number' && st.strobeMax >= 0 && st.strobeMax < 1)) delete st.strobeMax;
   // the console's faders on MIDI controls: what they move and which control, each readable
   if (st.consoleMidi !== undefined) {
