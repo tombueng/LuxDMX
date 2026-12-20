@@ -106,6 +106,7 @@ const hasLocks = () => typeof navigator !== 'undefined' && !!(navigator as unkno
 const COLD_WITHIN = 3 * 3600_000;   // ms: a tablet restarted during the evening, not the next morning (the box may have been off)
 const GO_GUARD_MS = 300;     // a second GO this soon on the same list is a double press (a beat at 200 BPM still gets through)
 const GROUP_FLASH_MAX = 30;         // seconds a held flash button stays on at most
+export const HOLD_MS = 400;          // how long a "hold to fire" button wants holding
 export const MAX_FOG = 60;          // and a fog button, whatever its own maximum says
 // A fog timer's pause is at least this long, and at least as long as its burst (machines reheat).
 export const fogPause = (minutes: number, seconds: number) => Math.max(minutes * 60 - seconds, 15, seconds);
@@ -1555,6 +1556,20 @@ class App {
   }
   // Another light in this one's place (ui/ReplaceLight.svelte): its type, mode and address, one step to
   // undo; no other light changes. The same model: only the address, its values stay whole.
+  // several at once (the design's profiles for the venue's real lights): one Undo for all of them
+  replaceLights(at: Record<string, number>, t: FixtureType, mode: string) {
+    const ids = Object.keys(at).filter((id) => at[id] > 0 && this.show.fixtures.some((f) => f.id === id));
+    if (!ids.length) return;
+    this.checkpoint();
+    const typeId = t.source === 'generic' ? t.id : this.addType(t), to = this.types.get(typeId) ?? t;
+    for (const id of ids) {
+      const f = this.show.fixtures.find((x) => x.id === id)!;
+      f.address = at[id];
+      if (f.typeId !== typeId || f.mode !== mode) this.retype(f, to, mode);
+    }
+    this.engine.refresh();
+    this.markDirty(0);
+  }
   replaceLight(id: string, t: FixtureType, mode: string, address: number) {
     const f = this.show.fixtures.find((x) => x.id === id);
     if (!f) return;
@@ -2937,7 +2952,22 @@ class App {
   }
   // counts up at each look or list button pressed by hand (Live's bar about Blind calls on it)
   handPress = $state(0);
-  fireWidget(w: Widget, down: boolean) {
+  // A button set to "hold to fire": it goes only once it's held HOLD_MS (a tile, its key, a pad), so
+  // a foot brushing the pedal or a stray tap doesn't put the blinders on; let go sooner: nothing, said
+  private holding = new Map<string, ReturnType<typeof setTimeout> | 'fired'>();
+  fireWidget(w: Widget, down: boolean, instant = false) {
+    if (!w.hold || instant || this.lockedOut(w)) return this.fireNow(w, down);
+    const was = this.holding.get(w.id);
+    if (down) {
+      if (was) return;                                   // (a key's repeat, a second finger)
+      this.holding.set(w.id, setTimeout(() => { this.holding.set(w.id, 'fired'); this.fireNow(w, true); }, HOLD_MS));
+      return;
+    }
+    this.holding.delete(w.id);
+    if (was === 'fired') return this.fireNow(w, false);
+    if (was) { clearTimeout(was); ui.toast(`${w.label || 'This button'}: hold it a moment to fire`, 2000); }
+  }
+  private fireNow(w: Widget, down: boolean) {
     if (down && (w.type === 'cue' || (w.type === 'list' && w.action !== 'release' && w.action !== 'select'))) this.handPress++;
     if (this.lockedOut(w)) {
       if (down) ui.toast(w.type === 'special' && w.do === 'blackout' ? 'Locked for the show: hold Blackout at the top' : 'Locked for the show: this one is out of reach until you unlock', 2500);

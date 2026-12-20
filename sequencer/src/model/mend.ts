@@ -515,6 +515,7 @@ function mendPage(pg: Obj, note: Note) {
     const ww = `${where}, button "${w.label ?? w.id}"`;
     for (const k of ['label', 'color', 'key']) if (w[k] !== undefined && typeof w[k] !== 'string') delete w[k];
     if (w.size !== undefined && w.size !== 1 && w.size !== 2) delete w.size;
+    if (w.hold !== undefined && w.hold !== true) delete w.hold;
     const m = w.midi;
     if (m !== undefined && isObj(m) && m.dev !== undefined && typeof m.dev !== 'string') delete m.dev;
     if (m !== undefined && !(isObj(m) && (m.kind === 'note' || m.kind === 'cc' || m.kind === 'pc') && Number.isInteger(m.ch) && m.ch >= 1 && m.ch <= 16 && Number.isInteger(m.num) && m.num >= 0 && m.num <= 127)) delete w.midi;

@@ -150,6 +150,9 @@ later. It remembers your answers: for one PAR more, open it again and make the s
    computer and channel doesn't play the page. A very soft note (velocity under 10: crosstalk, a key
    brushed) is no press. Foot switches that send a program change learn too (a press each time). A
    pad that isn't on a button yet is said once, never for a device nothing was learned from.
+   **Hold to fire** (in a button's settings): it goes only when held a moment (400 ms, tile, key or
+   pad), so a foot brushing the pedal or a stray tap on the tablet doesn't put the blinders on. A tap
+   says to hold it. A foot switch's program change fires at once anyway.
    A pad learned on one page still plays it while another page is on screen, unless that page
    has its own job for the same pad (a pedal for Next song doesn't go dead on a second page).
 
@@ -495,6 +498,10 @@ Three more demos come with their own room on the 3D stage:
   model), and the app says which address and mode to set on it. It keeps the name, the place and its
   part in every look, and no other light changes its address. Then try whether it lights up, and for a
   moving head line it up on marks.
+- **Many lights for another model at once** (the design was made with generic profiles, the venue has
+  four of a real one): select them, right-click, *Replace the 4 selected with…* One pick for all; each
+  keeps its address where the new one fits, or put them in a row from one address. A table shows now and
+  new before anything changes, names, places and looks stay, one Undo.
 - **Edit off stage** (Program, next to Update, or right-click a cue): change a look while another one
   plays. Program shows the look you're changing, the lights go on with what's on stage, also when you
   go to Live and press GO. *Save it* stores it (the look on stage itself changes then, at once),

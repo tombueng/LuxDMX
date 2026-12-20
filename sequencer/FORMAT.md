@@ -75,7 +75,7 @@ allows unknown fields everywhere, like readers must).
 | `effects` | Effect[] | chases, rainbows, moves: see Effects |
 | `pages` | Page[] | live control pages: see Pages |
 | `outputs` | object | `devices`: `[{ "host": "192.168.1.50" }]`, the LuxDMX boxes to send to |
-| `settings` | object | `bpm`: tempo for beat-based cues and effects; `stage`: `{ image, opacity }`, a picture (data: URL) drawn under the stage; `marks`: the stage's marks, below; `stage3d.views`: camera views saved with the show, `{ name, p, t }` with where the camera stands and what it looks at in metres; `strobeMax`: the fastest strobe any light may do, 0 to 1 of its range (not set: no limit) |
+| `settings` | object | `bpm`: tempo for beat-based cues and effects; `stage`: `{ image, opacity }`, a picture (data: URL) drawn under the stage; `marks`: the stage's marks, below; a widget's `hold: true`: it fires only when held 400 ms; `stage3d.views`: camera views saved with the show, `{ name, p, t }` with where the camera stands and what it looks at in metres; `strobeMax`: the fastest strobe any light may do, 0 to 1 of its range (not set: no limit) |
 | `timeline`, `setlist` | object | the song that's up, and the other songs of the set: see The timeline, The set list |
 | `extensions` | object | anything else, under reverse-domain keys |
 

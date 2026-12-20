@@ -663,3 +663,28 @@ test('"Stop effects" stops the effects the cues run on the wire too, not only on
   // stopped on the wire (after its fade): steady
   await expect.poll(async () => { const v = await sample(); return Math.max(...v) - Math.min(...v); }, { timeout: 10000 }).toBeLessThan(3);
 });
+
+// A button that only fires when held a moment: a foot brushing the pedal or a stray tap on the
+// tablet doesn't put the blinders on
+test('hold to fire: a tap does nothing and says so, held it goes, its key the same', async ({ page }) => {
+  await djShow(page);
+  await page.locator('.live').getByRole('button', { name: 'Edit', exact: true }).click();
+  await page.locator('.live').getByRole('button', { name: 'Add', exact: true }).click();
+  await page.locator('.ctx').getByRole('menuitem', { name: /Scene button/ }).click();
+  const ed = page.getByRole('complementary', { name: 'Control settings' });
+  await ed.getByLabel('Cue', { exact: true }).selectOption({ label: '3. Ocean' });
+  await ed.getByLabel('Label').fill('Pedal hit');
+  await ed.getByLabel('Keyboard key').fill('k');
+  await ed.getByLabel('Hold to fire').check();
+  await page.locator('.live').getByRole('button', { name: 'Done', exact: true }).click();
+  const tile = page.locator('.live .tile', { hasText: 'Pedal hit' });
+  await tile.click();
+  await expect(page.locator('.toast', { hasText: 'hold it a moment' })).toBeVisible();
+  await page.waitForTimeout(300);
+  await expect(tile).not.toHaveClass(/\bon\b/);
+  const b = (await tile.boundingBox())!;
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+  await page.mouse.down(); await page.waitForTimeout(600); await page.mouse.up();
+  await expect(tile).toHaveClass(/\bon\b/);
+  expect(await page.evaluate(() => (window as any).__luxdmx.show.pages.flatMap((p: any) => p.widgets).find((w: any) => w.label === 'Pedal hit').hold)).toBe(true);
+});

@@ -294,7 +294,7 @@ export interface CueTimes { color?: number; position?: number; beam?: number }
 export interface MidiBinding { kind: 'note' | 'cc' | 'pc'; ch: number; num: number; dev?: string }   // ch 1..16; pc: a program change; dev: the input it was learned from
 // A console fader on a MIDI control: `to` is 'grand', 'list:<id>', 'group:<id>' or 'light:<id>'
 export interface ConsoleMidi { to: string; midi: MidiBinding }
-interface WidgetBase { id: string; label?: string; color?: string; size?: 1 | 2; key?: string; midi?: MidiBinding }
+interface WidgetBase { id: string; label?: string; color?: string; size?: 1 | 2; key?: string; midi?: MidiBinding; hold?: true }   // hold: fires only when held a moment (a foot or a brush doesn't set it off)
 export type Widget = WidgetBase & (
   | { type: 'list'; list: string; action: ListAction }                  // a cue list button
   | { type: 'cue'; list: string; cue: string }                          // go straight to one cue
