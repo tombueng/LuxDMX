@@ -196,3 +196,9 @@ export const keptValue = (page: Page, key: string, session = false) => page.eval
   if (r === null) return null;
   try { const j = JSON.parse(r); return j && typeof j === 'object' && 'v' in j && 'data' in j ? j.data : j; } catch { return r; }
 }, [key, session] as const);
+// "Just the looks (for staff)": with more than four looks it asks which; all of them, as it was
+export async function allLooksOnPage(page: Page) {
+  const d = page.getByRole('dialog', { name: 'Which looks go on the page' });
+  await expect(d.or(page.locator('.toast', { hasText: 'just the looks' })).first()).toBeVisible();
+  if (await d.isVisible()) await d.getByRole('button', { name: /^Make the page with/ }).click();
+}

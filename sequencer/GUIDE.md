@@ -457,6 +457,8 @@ Three more demos come with their own room on the 3D stage:
   phones are on. Holding the padlock asks for the PIN (a wrong one asks again). Forgot it? Open the app's address with
   `#unlock` on the end and confirm: the show unlocks and the PIN is gone. A locked show sent to
   another device opens unlocked there.
+  With more than four looks it asks which go on it (the church's own three, not the starters and
+  Party): tick them, and the keys 1, 2, 3… go on those; the others stay in the show.
 - **When the lights stop getting anything** (the box's Wi-Fi drops, someone closes the box's little
   window, or it stops answering) a red bar says so at the top, with Reconnect when a tap can fix it.
   The same box added again at a new address (another venue's router gave it another one) is no

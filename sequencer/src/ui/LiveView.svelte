@@ -1,7 +1,8 @@
 <script lang="ts">
   import { LIVE_VIEW } from '../store/kept';
   import { pinMatches } from '../model/pin';
-  import { looksPage, mixPage } from '../content/busking';
+  import { keepLooks, looksPage, mixPage } from '../content/busking';
+  import Modal from './Modal.svelte';
   import { whatsNew } from '../content/whatsNew';
   import { newWidget, nothingFor, songWidgets, type NewKind } from '../content/newWidget';
   import { clearProgrammer } from './clear.svelte';
@@ -262,10 +263,20 @@
     app.toastUndo(`Added to "${p.name}": ${add.slice(0, 4).map(nameOf).join(', ')}${add.length > 4 ? ` and ${add.length - 4} more` : ''}`);
   }
   // a page with just the looks, for staff (one tap instead of deleting everything else)
+  // (which looks: the church volunteer's own three went in after ten starters and Party; ticked here,
+  // not deleted in Program first)
+  let picking = $state<import('../model/types').Page | null>(null), keep = $state<string[]>([]);
+  const pickable = $derived(picking ? picking.widgets.flatMap((w) => w.type === 'cue' ? [{ cue: w.cue, name: app.show.cueLists.find((l) => l.id === w.list)?.cues.find((c) => c.id === w.cue)?.name ?? '' }] : []) : []);
   function looksOnly() {
-    app.ownPages();
     const p = looksPage(app.show, newId('pg'));
     if (!p.widgets.length) { ui.toast('No looks yet: record one in Program first'); return; }
+    const cues = p.widgets.filter((w) => w.type === 'cue');
+    if (cues.length <= 4) { putLooks(p); return; }
+    picking = p; keep = cues.map((w) => (w as { cue: string }).cue);
+  }
+  function putLooks(p: import('../model/types').Page) {
+    picking = null;
+    app.ownPages();
     app.checkpoint();
     app.show.pages.push(p);
     app.page = p.id;
@@ -461,6 +472,16 @@
   }
 </script>
 
+{#if picking}
+  <Modal title="Which looks go on the page" onclose={() => (picking = null)}>
+    <div class="pickl">
+      <p class="faint">Only these are on the staff page (keys 1, 2, 3… in this order). The others stay in the show.</p>
+      <div class="row"><button class="ghost" onclick={() => (keep = pickable.map((x) => x.cue))}>All</button><button class="ghost" onclick={() => (keep = [])}>None</button></div>
+      <ul>{#each pickable as x (x.cue)}<li><label class="ck"><input type="checkbox" checked={keep.includes(x.cue)} onchange={(e) => { keep = (e.target as HTMLInputElement).checked ? [...keep, x.cue] : keep.filter((c) => c !== x.cue); }} /> {x.name}</label></li>{/each}</ul>
+      <div class="row end"><button onclick={() => (picking = null)}>Cancel</button><button class="primary" disabled={!keep.length} onclick={() => putLooks(keepLooks(picking!, new Set(keep)))}>Make the page with {keep.length}</button></div>
+    </div>
+  </Modal>
+{/if}
 <svelte:window bind:innerWidth={winW} onkeydown={(e) => { keydown(e); editKeys(e); }} onkeyup={keyup} onblur={() => { for (const w of held.values()) app.fireWidget(w, false); held.clear(); }} />
 
 <div class="live">
@@ -643,4 +664,5 @@
   .held span { flex: 1; min-width: 0; }
   /* sized like the buttons next to them */
   /* fingers: the Stop and the next-up chip as big as the buttons next to them */
+  .pickl { display: flex; flex-direction: column; gap: .5rem; width: min(380px, 100%); } .pickl p { margin: 0; } .pickl ul { list-style: none; margin: 0; padding: 0; max-height: 50vh; overflow: auto; display: flex; flex-direction: column; gap: .15rem; } .pickl .ck { display: flex; gap: .4rem; align-items: center; }
 </style>
