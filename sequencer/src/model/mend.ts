@@ -318,7 +318,8 @@ function mendFixture(f: Obj, note: Note): boolean {
   if (f.absent !== undefined && f.absent !== true) delete f.absent;      // (only true means not here tonight)
   for (const [k, lo, hi] of [['universe', 0, 32767], ['address', 1, 512]] as const) {
     const v = f[k], n = Math.round(numIn(v, -Infinity, Infinity));
-    if (!(n >= lo && n <= hi)) { note(`${where}: ${k} ${shown(v)} can't be right, the fixture is left out`); return false; }
+    // (kept, with its part in every look: on the nearest address it could have, not here tonight until it gets a real one)
+    if (!(n >= lo && n <= hi)) { f[k] = Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : lo; f.absent = true; note(`${where}: ${k} ${shown(v)} can't be right. It's kept, not here tonight: give it its address (Name, address, mode) and right-click, Here again`); continue; }
     if (n !== v) { f[k] = n; note(`${where}: ${k} ${shown(v)} is now ${n}`); }
   }
   if (typeof f.mode !== 'string') f.mode = 'default';

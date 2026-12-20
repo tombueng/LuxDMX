@@ -49,7 +49,8 @@ allows unknown fields everywhere, like readers must).
   3600 s, effect `speed` 0.05 to 3600, `blocks` 1 to 512, a fog button's `max` 1 to 60 s, 10 s
   when it has none, a timeline's `duration` at most a day); something that isn't a number where one goes (or is endless, like `1e999`) is
   left out, so its default plays. A fixture whose `universe` or `address` can't be read, or is
-  out of range, is left out (it would light something else).
+  out of range, is kept with `absent: true` on the nearest address it could have (sending it would
+  light something else), with its part in every look, and said so.
 
 ## Conventions
 

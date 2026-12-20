@@ -514,3 +514,35 @@ test('venues: save Club Rex and the town hall, pick one and the lights go on its
   await expect(page.locator('.toast')).toContainText("wasn't there: not here tonight");
   expect((await addr())[2][1]).toBe(true);
 });
+
+// A file where one light has an address that can't be right (600): the light is kept with its part in
+// every look, not here tonight, and the toast says how to fix it
+test('a file with a bad address: the light is kept, not here tonight, its looks with it', async ({ page }) => {
+  await openConnected(page);
+  await patch(page, 'gen-dimmer', 2, 0, 'P');
+  await selectAll(page);
+  await full(page); await record(page);
+  const text = await page.evaluate(() => { const a = (window as any).__luxdmx, s = JSON.parse(JSON.stringify(a.show)); s.fixtures[1].address = 600; return JSON.stringify(s); });
+  const file = test.info().outputPath('bad-address.json');
+  (await import('node:fs')).writeFileSync(file, text);
+  await page.locator('.top .show').click();
+  await page.getByRole('dialog', { name: 'Shows' }).locator('input[type=file]').setInputFiles(file);
+  await page.getByRole('dialog', { name: 'This show is on stage' }).getByRole('button', { name: /blind/i }).click();   // (the programmer has a look up)
+  await expect(page.locator('.toast')).toContainText("It's kept, not here tonight");
+  const fx = await page.evaluate(() => { const a = (window as any).__luxdmx; return a.show.fixtures.map((f: any) => [f.name, !!f.absent, a.show.cueLists.some((l: any) => l.cues.some((c: any) => c.values[f.id]))]); });
+  expect(fx).toEqual([['P 1', false, true], ['P 2', true, true]]);
+});
+
+// A damaged file is said first, before the question about the stage
+test('a damaged show file: said right away, no question about the stage first', async ({ page }) => {
+  await openConnected(page);
+  await patch(page, 'gen-dimmer', 1, 0, 'P');
+  await selectAll(page); await full(page);
+  const file = test.info().outputPath('damaged.json');
+  (await import('node:fs')).writeFileSync(file, '{"format": "luxdmx-show", "fixtures": [');
+  await page.locator('.top .show').click();
+  const shows = page.getByRole('dialog', { name: 'Shows' });
+  await shows.locator('input[type=file]').setInputFiles(file);
+  await expect(shows).toContainText("damaged or not a show file");
+  await expect(page.getByRole('dialog', { name: 'This show is on stage' })).toHaveCount(0);
+});
