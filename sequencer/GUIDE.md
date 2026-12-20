@@ -128,7 +128,7 @@ graphics driver, a VM: it drew one frame a second and GO came late); the 3D butt
    read back from the DMX the way a visualizer reads it; its × lets go of it again. With
    nothing selected it offers your groups (one click selects one) and shows what's playing, each
    with a way to stop it.
-4. **Record** a cue. It's named after what's in it; **Name it** in the message (or F2) gives it one
+4. **Record** a cue. It's named after what's in it (all dark is *Off*, whatever position is still set); **Name it** in the message (or F2) gives it one
    of your own, with Intro, Verse, Chorus and the like to pick from. Set the next look, Record again. **GO** (or Space) steps through them with
    a fade. Or let it start you off: an empty cue list offers **starter looks for my rig** (warm
    and cool washes, sunset and ocean gradients across the stage, two-colour splits, a party look

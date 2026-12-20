@@ -449,6 +449,13 @@ describe('round 13 review', () => {
     expect(app.suggestName({ hz: { haze: 0.5 } })).toBe('Haze');
     expect(app.suggestName({ fm: { fog: 1 }, hz: { haze: 0.5 } })).toBe('Fog');
   });
+  it('everything dark is Off, not the position preset still in the programmer (review 10)', async () => {
+    const { app } = await freshApp();
+    app.show.presets.push({ id: 'pf', name: 'Fan out', kind: 'position', values: {} } as never);
+    const pos = { preset: 'pf' };
+    expect(app.suggestName({ a: { intensity: 0, position: pos } as never, b: { intensity: 0, position: pos } as never })).toBe('Off');
+    expect(app.suggestName({ a: { intensity: 1, position: pos } as never })).toBe('Fan out');
+  });
   it('Auto GO never steps a staff page of looks (locking there switches it off)', async () => {
     const { app, tick } = await freshApp();
     smallShow(app);

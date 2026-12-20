@@ -2454,6 +2454,7 @@ class App {
     const smoke = !making.length ? '' : making.every(hazer) ? 'Haze' : 'Fog';
     const parts = [...count.entries()].sort((a, b) => b[1] - a[1]).slice(0, 2).map(([id]) => this.show.presets.find((p) => p.id === id)?.name).filter(Boolean) as string[];
     const fxNames = effects.map((id) => this.show.effects.find((x) => x.id === id)?.name).filter((n): n is string => !!n);
+    const nPreset = parts.length;
     // Lights set by hand while effects run: the lights first ("Fresnels 60 % + Spots: circles"), not
     // just the effect that happened to be running (a Fresnel look named "Spots: circles")
     if (!parts.length && fxNames.length) {
@@ -2473,6 +2474,8 @@ class App {
     const MACHINE_NAME = { flame: 'Flames', sparks: 'Sparks', co2: 'CO2', confetti: 'Confetti', bubbles: 'Bubbles' } as const;
     for (const [k, name] of Object.entries(MACHINE_NAME)) if (Object.values(values).some((v) => typeof v[k as keyof Values] === 'number' && (v[k as keyof Values] as number) > 0)) parts.push(name);
     if (!parts.length && smoke && !lit) return smoke;            // a haze cue is "Haze", not "Off"
+    // (everything dark: "Off", not the position still in the programmer; a blackout cue read "Fan out" like cue 1)
+    if (off && !lit && !smoke && !fxNames.length && parts.length === nPreset) return 'Off';
     if (!parts.length && off && !lit) return 'Off';
     return parts.join(' + ');
   }
