@@ -538,3 +538,23 @@ test('adding more than fit: the rest go on the next universe; a light past 512 i
   expect(where.filter((u: number) => u === 0).length).toBe(12);
   expect(where.filter((u: number) => u === 1).length).toBe(2);
 });
+
+// Review 15: the library's channel order is wrong on 3 PARs; fixing one asks whether all 3 get it
+test('fixing a model\'s channel layout from one light: asked, all of them get it', async ({ page }) => {
+  await openConnected(page);
+  await patch(page, 'gen-rgb', 3, 0, 'PAR');
+  await tab(page, 'Fixtures');
+  await page.locator('.fl li[data-fixture="PAR 2"]').click();
+  await page.locator('.fl li[data-fixture="PAR 2"]').click({ button: 'right' });
+  await page.locator('.ctx').getByRole('menuitem', { name: 'Change the channel layout (a copy)…' }).click();
+  await page.getByRole('button', { name: 'Move channel 2 up' }).click();        // green first on these
+  await page.getByRole('button', { name: 'Save type' }).click();
+  const ask = page.getByRole('dialog', { name: /All 3 .*, or only PAR 2\?/ });
+  await expect(ask).toBeVisible();
+  await ask.getByRole('button', { name: 'All 3' }).click();
+  const types = await page.evaluate(() => (window as any).__luxdmx.show.fixtures.map((f: any) => f.typeId));
+  expect(new Set(types).size).toBe(1);
+  expect(types[0]).not.toBe('gen-rgb');
+  await selectAll(page); await full(page); await swatch(page, 'Red');
+  await expect.poll(() => channels(0, 3)).toEqual([0, 255, 0]);                 // red is the second channel now
+});

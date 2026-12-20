@@ -2340,6 +2340,7 @@ class App {
   }
   // A light's channels set by number, moved to where `map` says in every cue, preset and the
   // programmer (a channel not in it goes)
+  moveRawOf(id: string, map: Map<number, number>) { this.moveRaw(id, map); }
   private moveRaw(id: string, map: Map<number, number>) {
     const move = (v: Values | undefined) => {
       if (!v?.raw) return;
