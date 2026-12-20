@@ -1377,6 +1377,16 @@ class App {
     } });
   }
   redo() { this.checkpoint(); this.step(this.redoStack, this.undoStack, 'Redone'); }
+  // Would the next undo (or redo) take cues out of the show? On Live, Ctrl+Z took the last recorded
+  // cues out of a play in the middle of it.
+  stepRemovesCues(redo = false): boolean {
+    const top = (redo ? this.redoStack : this.undoStack).at(-1);
+    if (top === undefined) return false;
+    try {
+      const then = new Set((JSON.parse(top) as Show).cueLists.flatMap((l) => l.cues.map((c) => c.id)));
+      return this.show.cueLists.some((l) => l.cues.some((c) => !then.has(c.id)));
+    } catch { return false; }
+  }
   private step(from: string[], to: string[], verb: 'Undone' | 'Redone') {
     const prev = from.pop();
     if (prev === undefined) return;
@@ -1431,7 +1441,8 @@ class App {
     if (this.goList && !lists.some((l) => l.id === this.goList)) this.goList = '';
     if (this.page && !this.pages.some((p) => p.id === this.page)) this.page = '';
     // a Record taken back: its programmer, its list where it was, its effects by hand again
-    if (rec && !this.show.cueLists.some((l) => l.cues.some((c) => c.id === rec.cue))) {
+    // (only from Program: on Live, the Undo button, its programmer froze the stage over every GO after)
+    if (rec && this.view !== 'live' && !this.show.cueLists.some((l) => l.cues.some((c) => c.id === rec.cue))) {
       this.recUndo = null;
       // (what was set since stays: it's newer)
       this.onStage(() => { this.programmer = { ...rec.prog, ...($state.snapshot(this.programmer) as Record<string, Values>) }; });

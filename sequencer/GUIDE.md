@@ -588,6 +588,8 @@ Three more demos come with their own room on the 3D stage:
   clock has the lights. A look pressed by hand while a song plays goes up, and a message says
   when the song's next look on that list takes it back (in so many seconds), with **Pause the song**
   to keep it: the song looks the same at every moment however often you play it.
+  Ctrl+Z on Live doesn't take cues out of the show (three of them took the finale out of a play
+  mid-show): it says to do that in Program. Other steps, a button added to the page say, undo as usual.
 - **Somebody else takes over**: **Hand over to somebody else…** (the padlock's menu on Live, or
   Ctrl+K) says which list Space and GO play, what plays, what comes next, every other list that's
   on too (GO doesn't step through those), the songs of the set and the keys that work on that
