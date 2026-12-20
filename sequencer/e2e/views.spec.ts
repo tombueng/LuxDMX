@@ -7,8 +7,8 @@
 import type { Page } from '@playwright/test';
 import { demo, fresh, openConnected, patch, test, expect } from './helpers';
 
-// (the big demo with its 3D stage, drawn without a graphics card in the test browser: slow)
-test.describe.configure({ timeout: 180_000 });
+// (the big demo with its 3D stage, drawn without a graphics card in the test browser: slow, the first test takes close to 3 min under load)
+test.describe.configure({ timeout: 300_000 });
 const app = (page: Page) => page.evaluate(() => (window as any).__luxdmx.view as string);
 const to = (page: Page, name: 'Program' | 'Live' | 'Timeline') => page.locator('.top .modes').getByRole('tab', { name }).click();
 // A switch, timed: `work` from the click to the end of the page's update after it (what the
