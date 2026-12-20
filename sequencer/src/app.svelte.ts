@@ -652,6 +652,7 @@ class App {
   // whatever was opened last in Program (that could be the fog timer).
   // The set list picks the song: GO plays it, and its tempo (when it has one) becomes the show's.
   chooseLiveList(id: string) {
+    if (id !== this.goList) this.autoHeld = false;        // (a new GO list starts without a held look)
     this.goList = id;
     const l = this.show.cueLists.find((x) => x.id === id);
     if (l?.bpm && l.bpm !== this.show.settings.bpm) { this.show.settings.bpm = l.bpm; this.markDirty(0); }
@@ -760,7 +761,7 @@ class App {
       .map(([id, s]) => [id, s!.index, s!.master, Math.round(this.engine.startedAgo(id) * 10) / 10, this.engine.history(id), this.engine.exactNow(id) ? 1 : 0]);
     const held = new Set(this.engine.heldEffects());
     const state = JSON.stringify({ id: this.showId, lists, fx: this.engine.liveEffects().filter((id) => !held.has(id)), gm: this.grandMaster, ...(Object.values(this.groupMasters).some((v) => v < 1) ? { gms: this.groupMasters } : {}), bo: this.blackout,
-      view: this.view, autoGo: this.autoGo, music: this.music.on, goList: this.goList, quiet: this.quiet, hz: this.hazeStopAt ? this.hazeStopped : undefined,
+      view: this.view, autoGo: this.autoGo, ...(this.autoHeld ? { autoHeld: true } : {}), music: this.music.on, goList: this.goList, quiet: this.quiet, hz: this.hazeStopAt ? this.hazeStopped : undefined,
       live: this.output === 'live' ? 1 : undefined, ...this.handMade() });
     if (state === this.pbSaved && now - this.pbStamped < (this.timeline.playing ? 1000 : 5000)) return;
     this.pbSaved = state; this.pbStamped = now;
@@ -803,7 +804,7 @@ class App {
   private resumePlayback() {
     if (this.wasArmed && this.gatedMachines.length) ui.toast('The reload made the machines safe: confetti, flames, sparks and CO2 send nothing, winches stay where they were, until you hold Arm again.', 8000);
     this.wasArmed = false;
-    type Saved = { id: string; lists: [string, number, number, number?, (string | number)[]?, number?][]; fx: string[]; gm: number; gms?: unknown; bo: boolean; at?: number; view?: 'program' | 'live'; autoGo?: number; music?: boolean; goList?: string; quiet?: boolean; hz?: string[]; live?: number };
+    type Saved = { id: string; lists: [string, number, number, number?, (string | number)[]?, number?][]; fx: string[]; gm: number; gms?: unknown; bo: boolean; at?: number; view?: 'program' | 'live'; autoGo?: number; autoHeld?: boolean; music?: boolean; goList?: string; quiet?: boolean; hz?: string[]; live?: number };
     let p = PLAYING_TAB.get() as Saved | null;
     PLAYING_TAB.remove();
     this.started = true;
@@ -853,7 +854,7 @@ class App {
   private coldPending = false;      // a cold start is asking the other tabs (the timetable waits)
   private schedAsking = false;      // the timetable is asking for the output (see runSchedule)
   othersPlay = $state(false);        // another tab plays this show (this one stays quiet)
-  private applyPlayback(p: { id: string; lists: [string, number, number, number?, (string | number)[]?, number?][]; fx: string[]; gm: number; gms?: unknown; bo: boolean; at?: number; view?: 'program' | 'live'; autoGo?: number; music?: boolean; goList?: string; quiet?: boolean; hz?: string[]; live?: number }, cold: boolean) {
+  private applyPlayback(p: { id: string; lists: [string, number, number, number?, (string | number)[]?, number?][]; fx: string[]; gm: number; gms?: unknown; bo: boolean; at?: number; view?: 'program' | 'live'; autoGo?: number; autoHeld?: boolean; music?: boolean; goList?: string; quiet?: boolean; hz?: string[]; live?: number }, cold: boolean) {
     // A cold start of a show that was playing on stage carries on on stage (a bar's tablet switched
     // off and on mustn't leave the chase frozen until someone finds the button); the machines stay
     // safe. A tab that was blind, or wasn't playing anything, starts blind.
@@ -891,6 +892,7 @@ class App {
     const editing = this.takeHandMade(p as ReturnType<App['handMade']>, cold);
     if (p.goList && this.show.cueLists.some((l) => l.id === p!.goList)) this.goList = p.goList;     // the song Auto GO and GO play
     if (p.autoGo) this.autoGo = p.autoGo;
+    if (p.autoGo && p.autoHeld) this.autoHeld = true;          // (the first dance still waits after a reload)
     if (p.music && !cold) this.followMusic(true).catch(() => ui.toast('Following the music needs the microphone again: tap ♪ at the top', 6000));
     // the show goes on, so does its output (a tab that hadn't played anything stays quiet)
     if (!p.quiet) this.quiet = false;

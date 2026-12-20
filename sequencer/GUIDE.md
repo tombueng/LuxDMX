@@ -516,7 +516,8 @@ Three more demos come with their own room on the 3D stage:
   than…**: its lights stay at or under that percentage whatever a look, a flash or a blinder asks
   (blinders at 60 % in a small pub; the group's row says "max 60 %"). **Strobe limit…** (Ctrl+K
   "strobe") caps how fast any light strobes, as a share of its fastest, for a photosensitive
-  audience (0 is no strobe at all). Empty or 100 takes a limit away.
+  audience (0 is no strobe at all), also a strobe channel set by number in All channels (a shutter's
+  number there is ignored while a limit is set). Empty or 100 takes a limit away.
 - **Fade out** (on the generated live page, next to the masters): the end of a song, everything to
   black over 5 seconds; press again and it comes back, and so does the next look you play. Moving
   the grand master by hand takes over.

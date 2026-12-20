@@ -209,6 +209,7 @@ export class Engine {
   jumpTo(id: string, i: number, fade?: number, actions: boolean | 'safe' = true, exact = false, asPlay = false) {
     const l = this.list(id);
     if (!l) return;
+    if (fade !== undefined && !Number.isFinite(fade)) fade = undefined;     // (a word as a fade: the cue's own)
     this.jumped.delete(id);
     this.wake(id);
     const cue = this.player(id).jump(l, i, this.now(), this.presetMap(), ++this.seq, fade, this.lastStage, exact, this.fxLights(), this.getShow().presets, asPlay);
@@ -796,6 +797,21 @@ export class Engine {
     // (the show's strobe limit, for a photosensitive audience: no light strobes faster, whatever asks)
     const sMax = show.settings.strobeMax;
     if (sMax !== undefined && sMax < 1) for (const f of show.fixtures) { const s = stage[f.id]; if (s?.strobe) s.strobe = Math.min(s.strobe, sMax); }
+    // (also a strobe channel set by number in "All channels": it sent 255 under a limit of 20 %; a
+    // shutter's number goes, the shutter then shows what the look says, within the limit)
+    const sLim = Math.min(sMax ?? 1, this.gentle > 0 ? GENTLE_STROBE : 1);
+    if (sLim < 1) for (const f of show.fixtures) {
+      const s = stage[f.id];
+      if (!s?.raw) continue;
+      const m = modes.get(f.id);
+      let raw: Record<string, number> | undefined;
+      for (const [ch, v] of Object.entries(s.raw)) {
+        const attr = m?.channels[+ch]?.attr;
+        if (attr === 'strobe' && v > Math.round(sLim * 255)) (raw ??= { ...s.raw })[ch] = Math.round(sLim * 255);
+        else if (attr === 'shutter') { raw ??= { ...s.raw }; delete raw[ch]; }
+      }
+      if (raw) s.raw = raw;
+    }
     for (const f of show.fixtures) {
       const s = stage[f.id], gm = gm0 * (byGroup?.get(f.id) ?? 1);
       const cm = byCell?.get(f.id);

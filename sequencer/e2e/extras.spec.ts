@@ -394,6 +394,19 @@ test('a group never brighter than its limit, on the wire; the strobe limit from 
   expect(await page.evaluate(() => (window as any).__luxdmx.show.settings.strobeMax)).toBe(0.2);
 });
 
+// The strobe limit holds for a strobe channel set by number in All channels too (review 13: 255 went out)
+test('the strobe limit holds for a strobe channel set in All channels', async ({ page }) => {
+  await openConnected(page);
+  await patch(page, 'gen-strobe', 1, 0, 'S');
+  await page.evaluate(() => { (window as any).__luxdmx.show.settings.strobeMax = 0.2; });
+  await selectAll(page); await full(page);
+  await page.evaluate(() => (window as any).__luxdmx.setRaw(1, 255));          // the rate channel, by number
+  await page.waitForTimeout(400);
+  const [lvl, rate] = await channels(0, 2);
+  expect(lvl).toBe(255);
+  expect(rate).toBeLessThanOrEqual(51);
+});
+
 // The tempo is found by "tempo" (and "tap") in Ctrl+K and typed in; the ? sheet names the Tap key
 test('tempo from Ctrl+K, typed in; the ? sheet names N for tap', async ({ page }) => {
   await openConnected(page);

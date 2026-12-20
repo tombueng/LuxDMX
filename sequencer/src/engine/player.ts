@@ -204,6 +204,8 @@ export class ListPlayer {
     fxLights?: (effect: string) => string[], presetsKey?: unknown, asPlay = false, after?: Cue[]): Cue | undefined {
     const cue = list.cues[i];
     if (!cue) return undefined;
+    // (played for real now: no longer a flash; the flash's let-go killed a list GO'd while it was held)
+    this.flashing = false;
     // a list fading out (released): what's visible is its look times its fading weight; a look
     // tapped now starts from there (nothing pops back up), and what it doesn't name goes on out
     const fading = this.running && this.releasing, w = fading ? this.weightAt(now) : 1;

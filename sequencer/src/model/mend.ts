@@ -107,6 +107,20 @@ function fixNum(o: Obj, k: string, lo: number, hi: number, where: string, note: 
   else if (or !== undefined) { o[k] = or; note(`${where}: ${k} ${shown(v)} isn't a usable number, now ${or}`); }
   else { delete o[k]; note(`${where}: ${k} ${shown(v)} isn't a usable number, left out`); }
 }
+// A cue action, a timeline moment's or a timetable entry's: what it names is there, its numbers are
+// numbers (a word as a goto's fade went in as NaN and the lights stayed dark, review 13), `on` is a
+// real true ("false" as a word turned a blackout on). False: it can't run, left out.
+function mendAction(a: Obj, where: string, note: Note): boolean {
+  const LISTED = ['start', 'stop', 'go', 'release', 'goto', 'master'];
+  if (LISTED.includes(a.do as string) && typeof a.list !== 'string') { note(`${where}: an action without its list was left out`); return false; }
+  if (a.do === 'goto') {
+    if (typeof a.cue !== 'string') { note(`${where}: a "play this cue" without its cue was left out`); return false; }
+    fixNum(a, 'fade', 0, 3600, where, note);
+  }
+  if (a.do === 'master') fixNum(a, 'level', 0, 1, where, note, 1);
+  if (a.do === 'blackout' && a.on !== true && a.on !== false) { note(`${where}: blackout ${shown(a.on)} is now ${a.on === 'true' ? 'on' : 'off'}`); a.on = a.on === 'true'; }
+  return true;
+}
 // Only the objects of a list (a null, a number or a word where an entry goes is left out); not a
 // list at all: an empty one.
 function objects(v: unknown, what: string, note: Note): Obj[] {
@@ -165,7 +179,7 @@ function mendSettings(st: Obj, note: Note) {
   if (st.schedule !== undefined) st.schedule = Array.isArray(st.schedule) ? st.schedule.filter(validEntry) : [];
   // (a list's master set by a timetable entry: a level, else full: a word there went in as NaN and
   // the list went dark, as cue actions are mended too)
-  for (const e of st.schedule ?? []) if (isObj(e.do) && e.do.do === 'master') fixNum(e.do, 'level', 0, 1, 'The timetable', note, 1);
+  if (st.schedule) st.schedule = st.schedule.filter((e: { do?: unknown }) => !isObj(e.do) || mendAction(e.do as Obj, 'The timetable', note));
   // your own 3D venue: numbers that are numbers, or it goes
   const vm = st.stage3d?.model;
   if (vm && !(typeof vm.name === 'string' && typeof vm.store === 'string' && ['scale', 'x', 'y', 'z', 'yaw'].every((k) => Number.isFinite((vm as unknown as Record<string, number>)[k])))) delete st.stage3d!.model;
@@ -219,7 +233,7 @@ function mendSong(tl: unknown, where: string, note: Note, lists: ReadonlySet<str
   fixNum(tl as Obj, 'lead', 0, AROUND_MAX, where, note);
   fixNum(tl as Obj, 'tail', 0, AROUND_MAX, where, note);
   const seen = new Set<string>(), n = tl.items.length, from = -(tl.lead ?? 0);
-  tl.items = tl.items.filter((i) => validItem(i) && i.at >= from && !seen.has(i.id) && !!seen.add(i.id));
+  tl.items = tl.items.filter((i) => validItem(i) && i.at >= from && !seen.has(i.id) && !!seen.add(i.id) && (!isObj(i.do) || mendAction(i.do as unknown as Obj, where, note)));
   for (const i of tl.items) if (i.do.do === 'master') fixNum(i.do as unknown as Obj, 'level', 0, 1, where, note, 1);
   if (tl.items.length < n) note(`${where}: ${plural(n - tl.items.length, 'thing', 'things')} on it that couldn't be read left out`);
   if (tl.crowd !== undefined) {
@@ -466,8 +480,7 @@ function mendCue(c: Obj, cw: string, note: Note, bad: { n: number }) {
   c.advance = mendAdvance(c.advance, cw, note);
   if (c.effects !== undefined) { if (Array.isArray(c.effects)) c.effects = strings(c.effects); else delete c.effects; }
   if (c.actions !== undefined) {
-    c.actions = objects(c.actions, `${cw}, actions`, note).filter((a) => typeof a.do === 'string');
-    for (const a of c.actions) if (a.do === 'master') fixNum(a, 'level', 0, 1, cw, note, 1);
+    c.actions = objects(c.actions, `${cw}, actions`, note).filter((a) => typeof a.do === 'string' && mendAction(a, cw, note));
   }
   if (c.num !== undefined && !Number.isFinite(c.num)) delete c.num;
   if (c.note !== undefined && typeof c.note !== 'string') delete c.note;
