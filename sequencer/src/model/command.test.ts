@@ -93,7 +93,7 @@ describe('numbers too big to be one', () => {
   it('a comma between digits is a point (a German keypad types one): 22,3 @ 50,5', () => {
     expect(parseCommand('22,3 @ 50,5')).toEqual(parseCommand('22.3 @ 50.5'));
   });
-  it('desk words: go to, store, fixture/chan, release all, off, fade, lowlight; delay and long words said plainly', () => {
+  it('desk words: go to, store, fixture/chan, release all, off, fade, lowlight; long words said plainly', () => {
     expect(parseCommand('go to cue 5')).toEqual(parseCommand('goto cue 5'));
     expect(parseCommand('go to 5')).toEqual(parseCommand('goto 5'));
     expect(parseCommand('store cue 9')).toEqual(parseCommand('record cue 9'));
@@ -103,7 +103,6 @@ describe('numbers too big to be one', () => {
     expect(parseCommand('off')).toEqual({ action: 'releaseall' });
     expect(parseCommand('cue 5 fade 3')).toEqual(parseCommand('cue 5 time 3'));
     expect(parseCommand('lowlight')).toEqual({ action: 'lowlight' });
-    expect(parseCommand('cue 5 delay 2').error).toMatch(/delay is in the cue's settings/);
     expect(parseCommand('x'.repeat(3000)).error!.length).toBeLessThan(120);
     expect(parseCommand('fade 3').error).toMatch(/goes with a cue/);
     expect(parseCommand('redo')).toEqual({ action: 'redo' });
@@ -119,5 +118,16 @@ describe('numbers too big to be one', () => {
     expect(parseCommand('cue 5')).toEqual({ error: expect.any(String) });       // (nothing else on an error)
     expect(parseCommand('1 @ 150').level).toEqual({ abs: 1, asked: 150 });
     expect(parseCommand('1 @ 100').level).toEqual({ abs: 1 });
+  });
+});
+
+describe('a cue\'s delay from the command line', () => {
+  it('cue 5 delay 2, with a time too, and its errors', async () => {
+    const { parseCommand } = await import('./command');
+    expect(parseCommand('cue 5 delay 2')).toEqual({ action: 'time', cue: 5, delay: 2 });
+    expect(parseCommand('cue 5 time 3 delay 0.5')).toEqual({ action: 'time', cue: 5, time: 3, delay: 0.5 });
+    expect(parseCommand('q 5 wait 1')).toEqual({ action: 'time', cue: 5, delay: 1 });
+    expect(parseCommand('delay 2').error).toBeTruthy();
+    expect(parseCommand('record cue 5 delay 2').error).toContain('after it is recorded');
   });
 });

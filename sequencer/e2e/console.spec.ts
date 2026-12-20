@@ -529,3 +529,21 @@ test('the cue sheet: cues with number, name, fade and delay, edited in place; Go
   await sheet.getByRole('button', { name: 'Go to cue 1' }).click();
   await expect(sheet.locator('tr.live')).toHaveAttribute('data-cue', '1');
 });
+
+// A cue's delay typed like on a desk: cue 1 delay 2, or with its fade; 0 starts it at once again
+test('the command line: cue 1 delay 2, cue 1 time 3 delay 0.5, delay 0 again', async ({ page }) => {
+  await rig(page);
+  await command(page, '1 @ full'); await command(page, 'record cue 1');
+  await command(page, 'cue 1 delay 2');
+  await expect(said(page)).toHaveText('Cue 1 waits 2 s first');
+  const q = () => page.evaluate(() => { const a = (window as any).__luxdmx, l = a.liveList ?? a.list, c = l.cues.find((x: any) => x.num === 1) ?? l.cues[0]; return [c.fade, c.delay ?? 0]; });
+  expect((await q())[1]).toBe(2);
+  await command(page, 'cue 1 time 3 delay 0.5');
+  await expect(said(page)).toHaveText('Cue 1 fades in 3 s, waits 0.5 s first');
+  expect(await q()).toEqual([3, 0.5]);
+  await command(page, 'cue 1 delay 0');
+  await expect(said(page)).toHaveText('Cue 1 starts at once');
+  expect((await q())[1]).toBe(0);
+  await command(page, 'record cue 2 delay 1');
+  await expect(said(page)).toContainText('after it is recorded');
+});
