@@ -115,11 +115,13 @@ export function fromGdtfXml(xml: string, ref?: string): FixtureType {
 
       // Ranges: channel sets where there are several, else the functions.
       const ranges: ChannelRange[] = [];
+      let own: [number, number] | undefined;      // (the part of it its own function has, when it shares)
       fns.forEach((f, fi) => {
         const fFrom = dmx8(f.getAttribute('DMXFrom')) ?? 0;
         const fTo = fi + 1 < fns.length ? Math.max(fFrom, (dmx8(fns[fi + 1].getAttribute('DMXFrom')) ?? 256) - 1) : 255;
         const fAttr = f.getAttribute('Attribute') ?? attrName;
         const label = f.getAttribute('CustomName') || f.getAttribute('Name') || fAttr;
+        if (fns.length > 1 && fAttr === attrName && !own && fTo > fFrom) own = [fFrom, fTo];
         const sets = kids(f, 'ChannelSet').filter((s) => s.getAttribute('Name'));
         if (sets.length > 1 || (sets.length === 1 && wheels.has(wheel))) {
           sets.forEach((s, si) => {
@@ -147,6 +149,8 @@ export function fromGdtfXml(xml: string, ref?: string): FixtureType {
       const name = attrName + (geom && geomOrder.get(attrName)!.length > 1 ? ` ${geom}` : '');
       const coarse: Channel = { name, attr };
       if (def !== undefined) coarse.default = def;
+      // (a Dimmer whose top part strobes: full is the top of its own part, not a strobe, review 15)
+      if (own && (own[0] > 0 || own[1] < 255) && ['intensity', 'strobe', 'zoom', 'focus', 'iris', 'frost', 'speed', 'cct'].includes(attr)) coarse.span = own;
       const useful = ranges.filter((r) => r.to > r.from || ranges.length <= 3);
       if (useful.length > 1 && !['pan', 'tilt', 'intensity', 'red', 'green', 'blue', 'white', 'amber', 'uv', 'lime', 'cyan', 'magenta', 'yellow', 'warmWhite', 'coolWhite'].includes(attr))
         coarse.ranges = useful;

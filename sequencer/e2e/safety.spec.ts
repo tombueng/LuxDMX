@@ -233,3 +233,37 @@ test('holding a cue row to jump to Finale fires no machines, armed or not; GO in
   await page.waitForTimeout(600);
   expect((await shots()).every((r: boolean) => !r)).toBe(true);
 });
+
+// Review 16: the lid closes (the browser freezes the tab) during fog: the box holds the last frame
+// it got, so fog goes to 0 first; on resume it comes back where it should be
+test('a tab frozen by the browser sends fog 0 first, and fog comes back on resume', async ({ page }) => {
+  await openConnected(page);
+  await patch(page, 'gen-dimmer', 1, 0, 'D');
+  await patch(page, 'gen-fog', 1, 0, 'Fog');
+  const ids = await page.evaluate(() => (window as any).__luxdmx.show.fixtures.map((f: any) => f.id));
+  await page.evaluate(([d, f]) => { (window as any).__luxdmx.programmer = { [d]: { intensity: 1 }, [f]: { fog: 1 } }; }, ids);
+  await expect.poll(() => channels(0, 2)).toEqual([255, 255]);
+  const t = Date.now();
+  await page.evaluate(() => document.dispatchEvent(new Event('freeze')));
+  await expect.poll(async () => (await history(0, 2)).filter(([at]) => at >= t).some(([, v]) => v === 0)).toBe(true);
+  expect((await history(0, 1)).filter(([at]) => at >= t).every(([, v]) => v === 255)).toBe(true);   // the light stays
+  await page.evaluate(() => document.dispatchEvent(new Event('resume')));
+  await expect.poll(() => channels(0, 2)).toEqual([255, 255]);
+});
+
+// Review 16: a second tab opened by mistake doesn't go on stage while the first plays
+test('a second tab on the same show can\'t go on stage while the first one plays', async ({ page, context }) => {
+  await openConnected(page);
+  await patch(page, 'gen-dimmer', 1, 0, 'D');
+  await selectAll(page); await full(page);
+  await expect.poll(() => channels(0, 1)).toEqual([255]);
+  const other = await context.newPage();
+  await other.goto(page.url());
+  await expect(other.locator('.top .out')).toHaveAttribute('aria-pressed', 'false');      // blind
+  await expect.poll(() => other.evaluate(() => (window as any).__luxdmx.othersPlay), { timeout: 10000 }).toBe(true);
+  await other.locator('.top .out').click();
+  await expect(other.locator('.toast')).toContainText('playing in another tab');
+  await expect(other.getByRole('dialog')).toHaveCount(0);
+  await expect(other.locator('.top .out')).toHaveAttribute('aria-pressed', 'false');
+  await other.close();
+});

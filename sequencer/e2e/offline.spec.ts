@@ -85,6 +85,29 @@ test('a new version goes in by itself at a quiet moment, never while something i
   await context.setOffline(false);
 });
 
+// Review 16: a second tab idle in the background mustn't put an update in while another tab plays
+// (the playing tab's files would be thrown away under it)
+test('an update waits while another tab plays', async ({ page, context }) => {
+  test.setTimeout(240_000);
+  await context.addInitScript(() => { (window as any).__luxdmxUpdateIdleMs = 0; });
+  build('test-a');
+  await installed(page);
+  const other = await context.newPage();
+  await installed(other);
+  await other.locator('.top .show').click();
+  await startTemplate(other, 'Church');
+  await selectFixtures(other, [await other.locator('.stage-wrap .fx').first().getAttribute('data-name') as string]);
+  await full(other);                                                    // the other tab holds a light
+  build('test-b');
+  await page.evaluate(async () => { await (await navigator.serviceWorker.getRegistration())!.update(); });
+  await expect.poll(() => page.evaluate(async () => !!(await navigator.serviceWorker.getRegistration())?.waiting), { timeout: 60000 }).toBe(true);
+  await page.waitForTimeout(17000);
+  expect(await buildOf(page)).toBe('test-a');                           // (this one is quiet, the other plays: it waits)
+  await other.locator('.prog').getByRole('button', { name: 'Clear', exact: true }).first().click();
+  await expect.poll(() => buildOf(page), { timeout: 45000 }).toBe('test-b');
+  await other.close();
+});
+
 test('a demo song used: all the demos\' songs are kept, and the templates play their own song offline', async ({ page, context }) => {
   test.setTimeout(240_000);
   // (the artists' own sites aren't asked here: the songs come from this server's copies)

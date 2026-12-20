@@ -788,3 +788,21 @@ test('in a play, another list on over it is said on the GO bar, with Let go', as
   await over.getByRole('button', { name: /Let go of/ }).click();
   await expect(over).toHaveCount(0, { timeout: 15000 });
 });
+
+// Review 16: on stage with a chase running, away from Live, the screen stays on too
+test('the screen stays on while a list runs on stage, in any view', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as { locks: { taken: number; released: number } };
+    w.locks = { taken: 0, released: 0 };
+    Object.defineProperty(navigator, 'wakeLock', { value: { request: async () => { w.locks.taken++; return { release: async () => { w.locks.released++; } }; } } });
+  });
+  await djShow(page);
+  await expect.poll(() => page.evaluate(() => (window as any).locks.taken)).toBe(1);
+  const list = await page.evaluate(() => { const a = (window as any).__luxdmx; const l = a.show.cueLists.find((x: any) => x.cues.length); a.go(l.id); return l.id; });
+  await expect.poll(() => page.evaluate((id) => (window as any).__luxdmx.status[id]?.running, list)).toBe(true);
+  await page.locator('.top .modes').getByRole('tab', { name: 'Program' }).click();
+  await page.waitForTimeout(500);
+  expect(await page.evaluate(() => (window as any).locks.released)).toBe(0);      // still on: the chase runs
+  await page.evaluate((id) => (window as any).__luxdmx.release(id), list);
+  await expect.poll(() => page.evaluate(() => (window as any).locks.released)).toBe(1);
+});

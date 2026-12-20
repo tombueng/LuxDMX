@@ -443,3 +443,146 @@ test('real fixtures drawn as what they are: the Stairville Matrix Blinder 5x5 (Q
   await full(page);
   await expect.poll(async () => (await channels(0, 26)).slice(0, 26).every((v) => v === 255)).toBe(true);
 });
+
+// A type edited after cues were made (review 15): a mode's name fixed keeps its lights in that mode,
+// and a channel added and moved up keeps what the cues set by number on its own channel
+test('editing a type later: a renamed mode keeps its lights, a channel set by number stays on its channel', async ({ page }) => {
+  await openConnected(page);
+  await page.evaluate(() => {
+    const a = (window as any).__luxdmx, c = (name: string, attr: string) => ({ name, attr });
+    a.saveType({ id: 'user:acme', manufacturer: 'Acme', model: 'Party PAR', source: 'user', modes: [
+      { name: '3 ch', channels: [c('Red', 'red'), c('Green', 'green'), c('Blue', 'blue')] },
+      { name: '8 ch', channels: [c('Dimmer', 'intensity'), c('Red', 'red'), c('Green', 'green'), c('Blue', 'blue'), c('Strobe', 'strobe'), c('Mode', 'control'), c('Program speed', 'raw'), c('Shake', 'raw')] }] });
+    a.show.fixtures.push({ id: 'pp', name: 'PP', typeId: 'user:acme', mode: '8 ch', universe: 0, address: 1, x: 0.5, y: 0.3 });
+    a.show.cueLists.push({ id: 'L', name: 'Looks', end: 'stop', cues: [{ id: 'q', name: 'Warm', values: { pp: { intensity: 1, color: { r: 1, g: 0, b: 0 }, raw: { 6: 200 } } }, fade: 0, advance: { mode: 'manual' } }] });
+    a.checkpoint();
+  });
+  await tab(page, 'Fixtures');
+  await page.locator('.fl li[data-fixture="PP"]').click({ button: 'right' });
+  await page.locator('.ctx').getByRole('menuitem', { name: 'Edit fixture type…' }).click();
+  await page.locator('.modal').getByRole('button', { name: /^8 ch/ }).click();
+  await page.getByLabel('Mode name').fill('8-channel');
+  // a fine dimmer the manual had, added at the end and moved up to channel 2
+  await page.getByRole('button', { name: '+ Channel' }).click();
+  for (let i = 9; i > 2; i--) await page.getByRole('button', { name: `Move channel ${i} up` }).click();
+  await page.getByRole('button', { name: 'Save type' }).click();
+  const f = await page.evaluate(() => { const a = (window as any).__luxdmx; return { mode: a.show.fixtures[0].mode, raw: a.show.cueLists.at(-1).cues[0].values.pp.raw }; });
+  expect(f.mode).toBe('8-channel');
+  expect(f.raw).toEqual({ 7: 200 });                       // program speed is channel 8 now, not "Mode"
+  await page.evaluate(() => { const a = (window as any).__luxdmx; a.jump('L', 0); });
+  await expect.poll(async () => (await channels(0, 9)).slice(6, 9)).toEqual([0, 200, 0]);
+  // deleting a mode a light is in says so first
+  await page.locator('.fl li[data-fixture="PP"]').click({ button: 'right' });
+  await page.locator('.ctx').getByRole('menuitem', { name: 'Edit fixture type…' }).click();
+  await page.locator('.modal').getByRole('button', { name: /^8-channel/ }).click();
+  await page.getByRole('button', { name: 'Delete mode' }).click();
+  const ask = page.getByRole('dialog', { name: /PP is in 8-channel/ });
+  await expect(ask).toBeVisible();
+  await ask.getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.locator('.modal').getByRole('button', { name: /^8-channel/ })).toBeVisible();
+});
+
+// Typed in from a cheap PAR's manual (review 15): "CH1 0-127 dimmer, 128-255 strobe" stays out of the
+// strobe at full, and a colour wheel whose slots are named turns to red for a red look
+test('a manual typed in: a dimmer that strobes at the top stays a dimmer, a named colour wheel follows the colour', async ({ page }) => {
+  await openConnected(page);
+  await openAdd(page);
+  await addDialog(page).getByRole('button', { name: 'Make my own…' }).click();
+  await page.getByLabel('Model').fill('Cheap wheel PAR');
+  for (let i = 0; i < 2; i++) await page.getByRole('button', { name: '+ Channel' }).click();
+  await page.getByLabel('Channel 1 function').selectOption('intensity');
+  await page.getByLabel('Channel 2 function').selectOption('colorWheel');
+  const ranges = async (row: number, list: [number, number, string][]) => {
+    await page.locator('.modal button.rg').nth(row).click();
+    for (let k = 0; k < list.length; k++) {
+      await page.locator('.modal').getByRole('button', { name: 'Range', exact: true }).click();
+      const r = page.locator('.modal .range.row').nth(k), inp = r.locator('input');
+      await inp.nth(0).fill(String(list[k][0])); await inp.nth(1).fill(String(list[k][1])); await inp.nth(2).fill(list[k][2]); await inp.nth(2).blur();
+    }
+    await page.locator('.modal button.rg').nth(row).click();
+  };
+  await ranges(0, [[0, 127, 'Dimmer 0-100 %'], [128, 255, 'Strobe slow to fast']]);
+  await ranges(1, [[0, 15, 'White'], [16, 31, 'Red'], [32, 47, 'Blue']]);
+  await page.getByLabel('Mode name').fill('2 ch');
+  await page.getByRole('button', { name: 'Save type' }).click();
+  await patchSelected(page, 1);
+  await selectAll(page);
+  await full(page);
+  await swatch(page, 'Red');
+  await expect.poll(async () => (await channels(0, 2))[0]).toBe(127);          // the dimmer's top, not a fast strobe
+  await expect.poll(async () => { const w = (await channels(0, 2))[1]; return w >= 16 && w <= 31; }).toBe(true);   // the red slot
+});
+
+// Review 15: the universe nearly full, "Add 4" with room for 2 puts the other 2 on the next universe
+// (it said so before, and they went silently missing); a light running past 512 is marked in the list
+test('adding more than fit: the rest go on the next universe; a light past 512 is marked', async ({ page }) => {
+  await openConnected(page);
+  await page.evaluate(() => {
+    const a = (window as any).__luxdmx;
+    a.show.fixtures.push({ id: 'big', name: 'Strip', typeId: 'gen-strip150', mode: '', universe: 0, address: 1, x: 0.5, y: 0.3 });   // 450 ch
+    a.show.fixtures.push({ id: 'h', name: 'Late head', typeId: 'gen-drgbwauvs', mode: '', universe: 0, address: 506, x: 0.5, y: 0.6 }); // 506..513
+    a.checkpoint();
+  });
+  await tab(page, 'Fixtures');
+  await expect(page.locator('.fl .clashnote', { hasText: '1 past 512' })).toBeVisible();
+  await page.evaluate(() => { const a = (window as any).__luxdmx; a.show.fixtures.pop(); a.checkpoint(); });
+  await expect(page.locator('.fl .clashnote', { hasText: 'past 512' })).toHaveCount(0);
+  await openAdd(page);
+  const dlg = addDialog(page);
+  await dlg.locator('[data-type="gen-drgbw"]').click();               // 5 channels; 62 left from 451: 12 fit
+  await dlg.getByLabel('How many').fill('14');
+  await expect(dlg.getByText(/Only 12 fit from 451; the other 2 go on universe 1/)).toBeVisible();
+  await dlg.getByRole('button', { name: /^Add \d+ × / }).click();
+  await expect(dlg).toBeHidden();
+  const where = await page.evaluate(() => (window as any).__luxdmx.show.fixtures.filter((f: any) => f.typeId === 'gen-drgbw').map((f: any) => f.universe));
+  expect(where.filter((u: number) => u === 0).length).toBe(12);
+  expect(where.filter((u: number) => u === 1).length).toBe(2);
+});
+
+// Review 15: the library's channel order is wrong on 3 PARs; fixing one asks whether all 3 get it
+test('fixing a model\'s channel layout from one light: asked, all of them get it', async ({ page }) => {
+  await openConnected(page);
+  await patch(page, 'gen-rgb', 3, 0, 'PAR');
+  await tab(page, 'Fixtures');
+  await page.locator('.fl li[data-fixture="PAR 2"]').click();
+  await page.locator('.fl li[data-fixture="PAR 2"]').click({ button: 'right' });
+  await page.locator('.ctx').getByRole('menuitem', { name: 'Change the channel layout (a copy)…' }).click();
+  await page.getByRole('button', { name: 'Move channel 2 up' }).click();        // green first on these
+  await page.getByRole('button', { name: 'Save type' }).click();
+  const ask = page.getByRole('dialog', { name: /All 3 .*, or only PAR 2\?/ });
+  await expect(ask).toBeVisible();
+  await ask.getByRole('button', { name: 'All 3' }).click();
+  const types = await page.evaluate(() => (window as any).__luxdmx.show.fixtures.map((f: any) => f.typeId));
+  expect(new Set(types).size).toBe(1);
+  expect(types[0]).not.toBe('gen-rgb');
+  await selectAll(page); await full(page); await swatch(page, 'Red');
+  await expect.poll(() => channels(0, 3)).toEqual([0, 255, 0]);                 // red is the second channel now
+});
+
+// Review 15: the library search takes what people type: ADJ for American DJ, a letter off
+test('library search: ADJ finds American DJ, a typo still finds Stairville', async ({ page }) => {
+  await openConnected(page);
+  await openAdd(page);
+  const dlg = addDialog(page);
+  await dlg.getByLabel('Search fixtures').fill('adj mega par');
+  await expect(dlg.locator('.tcard.lib').filter({ hasText: 'American DJ' }).first()).toBeVisible();
+  await dlg.getByLabel('Search fixtures').fill('stairvile par 56');
+  await expect(dlg.locator('.tcard.lib').filter({ hasText: 'Stairville' }).first()).toBeVisible();
+});
+
+// Review 15: in the wizard, the channel right after a dimmer (or pan, tilt) can be its fine one
+test('the channel wizard: the fine one of the dimmer', async ({ page }) => {
+  await openConnected(page);
+  await openAdd(page);
+  await addDialog(page).getByRole('button', { name: 'Make my own…' }).click();
+  await page.getByRole('button', { name: 'Find the channels on the fixture…' }).first().click();
+  await page.locator('.modal input[type=number]').nth(1).fill('10');
+  await page.locator('.modal input[type=number]').nth(2).fill('3');
+  await page.getByRole('button', { name: 'Start', exact: true }).click();
+  await expect(page.getByRole('button', { name: /^The fine one of/ })).toHaveCount(0);     // nothing before it yet
+  await page.getByRole('button', { name: 'Dimmer', exact: true }).click();
+  await page.getByRole('button', { name: 'The fine one of Dimmer' }).click();
+  await page.getByRole('button', { name: 'Red', exact: true }).click();
+  await expect(page.getByLabel('Channel 2 function')).toHaveValue('intensity');
+  await expect(page.getByLabel('Channel 2 is the fine one')).toBeChecked();
+});

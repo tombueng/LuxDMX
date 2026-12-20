@@ -12,7 +12,7 @@
   import { nextGroupNumber } from '../model/groupnum';
   import { spansOf } from '../model/pixelLayout';
   import PixelShapeMaker from './PixelShapeMaker.svelte';
-  import { GENERIC, KIND_LABEL, caps, kindOf, lightName, modeOf, typeLabel } from '../model/library';
+  import { GENERIC, KIND_LABEL, bestMode, caps, kindOf, lightName, modeOf, typeLabel } from '../model/library';
   import { fetchType, loadCatalog, POPULAR_MAKERS, search, type Entry } from '../library/catalog';
   import { ATTR_LABEL } from './attrs';
   import { importFixtureFile } from '../import/file';
@@ -118,7 +118,8 @@
   const overlaps = $derived.by(() => {
     if (!address || address < 1 || width > 512) return [] as string[];
     const a0 = address, a1 = address + count * width - 1;
-    return app.show.fixtures.filter((f) => !f.absent && f.universe === universe && f.address <= a1 && a0 <= f.address + (app.modeOf(f.id)?.channels.length ?? 1) - 1).map((f) => f.name);
+    // (the others by where their channels really are: a big matrix runs on over universes, whole pixels each)
+    return app.show.fixtures.filter((f) => !f.absent && spansOf(f, app.modeOf(f.id)).some((s) => s.universe === universe && s.at < a1 && a0 - 1 < s.at + s.count)).map((f) => f.name);
   });
   const allTypes = $derived([...GENERIC.filter((t) => !t.id.startsWith('gen-bar') || t.id === 'gen-bar8' || t.id === 'gen-bar12'), ...app.show.fixtureTypes]);
   // rings and matrices in a row of their own: down in a long list nobody finds them
@@ -206,7 +207,8 @@
     const t = given ?? app.types.get(id) ?? app.myTypes.find((x) => x.id === id);
     const k = kindOf(modeOf(t, ''));
     name = lightName(t);
-    if (given) mode = given.modes[0]?.name ?? '';
+    // (a mode with a dimmer, as Replace and My lights pick: the first is often the short one, no fades)
+    if (given) mode = bestMode(given).name ?? '';
     // People own PARs in fours, heads in pairs, and one fog machine.
     count = k === 'fog' || k === 'sfx' || k === 'strobe' ? 1 : k === 'mover' ? 2 : k === 'bar' ? 2 : 4;
     // a ring or a matrix: one, called what it is
@@ -265,7 +267,17 @@
     if (my && !app.show.fixtureTypes.some((t) => t.id === typeId)) id = app.addType(my);
     else if (libType && libType.id === typeId && !app.show.fixtureTypes.some((t) => t.id === typeId)) id = app.addType(libType);
     const before = app.show.fixtures.length;
-    err = app.addFixtures(id, mode, Math.max(1, Math.min(96, count | 0)), Math.max(0, universe | 0), name.trim() || 'Fixture', address && address > 0 ? address : undefined);
+    const want = Math.max(1, Math.min(96, count | 0)), u = Math.max(0, universe | 0);
+    err = app.addFixtures(id, mode, want, u, name.trim() || 'Fixture', address && address > 0 ? address : undefined);
+    // (with no address typed, the ones that don't fit go on the next universe, as the dialog said:
+    // 2 of 4 went in and the rest silently didn't, review 15)
+    let split = '';
+    const first = app.show.fixtures.length - before;
+    if (first && first < want && !(address && address > 0)) {
+      err = app.addFixtures(id, mode, want - first, u + 1, name.trim() || 'Fixture');
+      const more = app.show.fixtures.length - before - first;
+      if (more) split = ` (${first} on universe ${u}, ${more} on universe ${u + 1})`;
+    }
     const n = app.show.fixtures.length - before;
     if (n) {
       app.selected = app.show.fixtures.slice(before).map((f) => f.id);
@@ -276,7 +288,7 @@
         if (g) g.fixtures = [...g.fixtures, ...app.selected]; else app.show.groups.push({ id: newId('g'), name: called, fixtures: [...app.selected], num: nextGroupNumber(app.show.groups) });
       }
       const addedLamps = app.selected.filter((x) => app.kinds[x] !== 'fog' && app.kinds[x] !== 'sfx');
-      ui.toast(cues ? `Added ${n} × ${name}. In your ${cues} look${cues === 1 ? '' : 's'} they do what ${src!.name} does (Ctrl+Z takes it back)` : `Added ${n} × ${name}`, 8000, addedLamps.length ? { label: n > 1 ? 'Set them up' : 'Set it up', run: () => setThemUp(addedLamps) } : undefined);
+      ui.toast(cues ? `Added ${n} × ${name}. In your ${cues} look${cues === 1 ? '' : 's'} they do what ${src!.name} does (Ctrl+Z takes it back)` : `Added ${n} × ${name}${split}${n < want ? `; ${want - n} didn't fit` : ''}`, 8000, addedLamps.length ? { label: n > 1 ? 'Set them up' : 'Set it up', run: () => setThemUp(addedLamps) } : undefined);
       onclose();
       // (the keyboard goes on in the fixture list, the new lights selected there: Ctrl+A, the
       // arrows; the button that opened this may be gone, "Add your first lights")
@@ -414,7 +426,7 @@
         <p class="err" role="status">{address} to {address + count * width - 1} runs past 512, the last channel of a universe. Start at {Math.max(1, 513 - count * width)} at most, or put them on universe {universe + 1}.
           <button class="ghost link" onclick={() => (address = Math.max(1, 513 - count * width))}>Start at {Math.max(1, 513 - count * width)}</button></p>
       {:else}
-      <p class="faint">{address && address > 0 ? `${address} to ${address + count * width - 1}.` : nextFree > 0 ? `They get ${nextFree} to ${nextFree + count * width - 1}${universe ? ` on universe ${universe}` : ''}.` : `Universe ${universe} is full.`}
+      <p class="faint">{address && address > 0 ? `${address} to ${address + count * width - 1}.` : nextFree > 0 && wideSpans <= 1 && nextFree + count * width - 1 > 512 ? `Only ${Math.floor((513 - nextFree) / width)} fit from ${nextFree}${universe ? ` on universe ${universe}` : ''}; the other ${count - Math.floor((513 - nextFree) / width)} go on universe ${(universe | 0) + 1}.` : nextFree > 0 ? `They get ${nextFree} to ${nextFree + count * width - 1}${universe ? ` on universe ${universe}` : ''}.` : `Universe ${universe} is full.`}
         {count} × {width} channels = {count * width}.</p>
       {/if}
       {/if}

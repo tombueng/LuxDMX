@@ -25,4 +25,14 @@ describe('library search: whole words first', () => {
     expect(got[2]).toBe('Dalis 860');
     expect(got.at(-1)).toBe('Megastrobe 1500');
   });
+  // review 15: what people really type
+  it('ADJ finds American DJ, UKing finds U`King, a one-letter typo still finds the light', () => {
+    const more = [e('American DJ', 'Mega Par Profile'), e('U`King', 'Par Light B262'), e('Stairville', 'LED Par 56'), e('Showtec', 'Phantom 50')];
+    expect(search(more, 'adj mega par').map((x) => x.name)).toEqual(['Mega Par Profile']);
+    expect(search(more, 'uking par').map((x) => x.name)).toEqual(['Par Light B262']);
+    expect(search(more, 'stairvile par').map((x) => x.name)).toEqual(['LED Par 56']);
+    expect(search(more, 'phantim').map((x) => x.name)).toEqual(['Phantom 50']);
+    expect(search(more, 'pha').map((x) => x.name)).toEqual(['Phantom 50']);      // (short words: no guessing)
+    expect(search(more, 'zzz par')).toEqual([]);
+  });
 });

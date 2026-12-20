@@ -5,12 +5,12 @@
   import { ui } from './ui.svelte';
   import Icon from './Icon.svelte';
   import ChannelWizard from './ChannelWizard.svelte';
-  import { app, newId, type CellMaps } from '../app.svelte';
+  import { app, newId, type CellMaps, type TypeEdits } from '../app.svelte';
   import { ATTR_GROUPS, ATTR_LABEL } from './attrs';
   import { CELL_PATTERNS, cellBlock, cellRuns, layoutProblem, nextCell, patternChannels, repeatRows, shapeFrom } from '../model/cellBlock';
   import { layoutCells, layoutWords } from '../model/pixelLayout';
   import { startFrom, STARTS, startTypes } from '../model/typeCheck';
-  import { typeLabel } from '../model/library';
+  import { slotColour, spanFromRanges, typeLabel } from '../model/library';
   import type { Channel, FixtureType } from '../model/types';
 
   // `at`: where a light of this type is patched (the wizard tries it there)
@@ -29,6 +29,9 @@
     if (type.source !== 'user') { c.id = newId('user:'); c.source = 'user'; c.model = `${type.model} (edited)`; }
     return c;
   }));
+  // (each mode's name and each channel's place when it opened: what was renamed or moved goes to the
+  // app, so its lights keep their mode and their cues' channels set by number stay on their channel)
+  const openedAs = untrack(() => new Map<object, { name: string; ch: Map<object, number> }>(t.modes.map((m) => [m, { name: m.name, ch: new Map(m.channels.map((c, k) => [c, k])) }])));
   // (what it opened with: closing with changes asks first)
   const opened = untrack(() => JSON.stringify($state.snapshot(t)));
   const asks = async () => wizard || JSON.stringify($state.snapshot(t)) === opened || await ui.confirm(`Throw away the changes to ${t.model || 'this fixture type'}?`, 'The channels and names you set here go. Save keeps them.', 'Throw away');
@@ -69,11 +72,20 @@
     if (j < 0 || j >= mode.channels.length) return;
     const c = mode.channels; [c[i], c[j]] = [c[j], c[i]];
   }
+  // (lights in that mode: said first, by name; they go to the mode most like it on Save)
+  async function dropMode() {
+    const was = openedAs.get(mode)?.name, using = was === undefined ? [] : app.show.fixtures.filter((f) => f.typeId === t.id && f.mode === was);
+    if (using.length && !(await ui.confirm(`${using.length === 1 ? using[0].name : `${using.length} lights (${using.slice(0, 3).map((f) => f.name).join(', ')}${using.length > 3 ? '…' : ''})`} ${using.length === 1 ? 'is' : 'are'} in ${mode.name}. Delete it anyway?`,
+      'They go to the mode most like it when you save, and the addresses after them may need a look.', 'Delete mode'))) return;
+    t.modes.splice(mi, 1); mi = 0;
+  }
   function addMode() { t.modes.push({ name: `Mode ${t.modes.length + 1}`, channels: [] }); mi = t.modes.length - 1; }
   function addRange(c: Channel) {
     const last = c.ranges?.[c.ranges.length - 1];
     if (!c.ranges) c.ranges = [];
-    c.ranges.push({ from: last ? Math.min(255, last.to + 1) : 0, to: 255, label: 'Range', kind: 'other' });
+    // (on a wheel a range is a slot: a colour wheel's slot gets its colour from its name when it's typed)
+    const wheel = c.attr === 'colorWheel' || c.attr === 'gobo' || c.attr === 'gobo2';
+    c.ranges.push({ from: last ? Math.min(255, last.to + 1) : 0, to: 255, label: wheel ? 'Slot' : 'Range', kind: wheel ? 'slot' : 'other' });
   }
   // ---- cells: a block of channels again for every LED, ring or lamp (a pixel head in one go)
   let cellsOpen = $state(false);
@@ -141,11 +153,23 @@
     const bad = t.modes.map(layoutProblem).find(Boolean);
     if (bad) { err = bad; return; }
     for (const m of t.modes) for (const c of m.channels) if (c.ranges && !c.ranges.length) delete c.ranges;
+    // ("0-127 dimmer, 128-255 strobe": the dimmer uses its part only, so full isn't a strobe)
+    for (const m of t.modes) for (const c of m.channels) { const sp = spanFromRanges(c); if (sp) c.span = sp; }
     // (only the cells that moved or went: per mode, by its name)
     const cellMaps: CellMaps = {};
     for (const m of t.modes) { const mv = moved.get(m); if (mv) { const out: Record<string, number | null> = {}; for (const [o, n] of mv) if (n !== o) out[o] = n; if (Object.keys(out).length) cellMaps[m.name] = out; } }
     const maps = Object.keys(cellMaps).length ? cellMaps : undefined;
-    app.saveType($state.snapshot(t) as FixtureType, maps);
+    const edits: TypeEdits = { names: {}, channels: {} };
+    for (const m of t.modes) {
+      const o = openedAs.get(m);
+      if (!o) continue;
+      if (o.name !== m.name) edits.names![o.name] = m.name;
+      const map: Record<number, number | null> = {};
+      o.ch.forEach((k) => { map[k] = null; });
+      m.channels.forEach((c, k) => { const was = o.ch.get(c); if (was !== undefined) map[was] = k; });
+      if (Object.entries(map).some(([a, b]) => +a !== b)) edits.channels![o.name] = map;
+    }
+    app.saveType($state.snapshot(t) as FixtureType, maps, edits);
     onsaved(t.id, maps);
     onclose();
   }
@@ -169,7 +193,7 @@
       <button onclick={() => (wizard = true)} title="Try each channel on the real fixture and say what it does">{mode.channels.length ? 'Check them on the fixture…' : 'Find the channels on the fixture…'}</button>
       {@render starts()}
       {#if before?.mi === mi}<button class="ghost" onclick={() => { mode.channels = before!.channels; before = null; }}>Put my channels back</button>{/if}
-      {#if t.modes.length > 1}<button class="x" onclick={() => { t.modes.splice(mi, 1); mi = 0; }}>Delete mode</button>{/if}
+      {#if t.modes.length > 1}<button class="x" onclick={dropMode}>Delete mode</button>{/if}
     </div>
 
     <table>
@@ -207,7 +231,7 @@
               {#each c.ranges ?? [] as r, ri (ri)}
                 <div class="range row">
                   <input type="number" min="0" max="255" bind:value={r.from} style="width:4em" /> – <input type="number" min="0" max="255" bind:value={r.to} style="width:4em" />
-                  <input bind:value={r.label} style="flex:1" />
+                  <input bind:value={r.label} style="flex:1" onchange={() => { if (c.attr === 'colorWheel' && r.kind === 'slot' && !r.color) { const col = slotColour(r.label); if (col) r.color = col; } }} />
                   <select bind:value={r.kind}>
                     <option value="other">other</option><option value="open">shutter open</option><option value="closed">shutter closed</option>
                     <option value="strobe">strobe</option><option value="slot">wheel slot</option>

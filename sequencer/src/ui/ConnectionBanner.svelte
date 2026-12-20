@@ -65,6 +65,11 @@
   // few seconds doesn't push the page up and down under the operator's finger each time.
   const BACK_MS = 15000;
   let now = $state(Date.now());
+  // (trying again by itself for 10 s and nothing: the button comes, it reloads the box's window. A
+  // popup that hung or shows an error page never answers, and the bar had no button for good, review 16)
+  const STUCK_MS = 10000;
+  const stuck = (b: { state: string; reconnAt: number }) => (void now, b.state === 'reconnecting' && Date.now() - b.reconnAt >= STUCK_MS);
+  $effect(() => { void app.bridgeRev; if (!app.bridges.some((b) => b.state === 'reconnecting')) return; const t = setInterval(() => (now = Date.now()), 2000); return () => clearInterval(t); });
   const back = $derived((void app.bridgeRev, void now, app.bridges.filter((b) => b.state === 'ready' && b.backAt && Date.now() - b.backAt < BACK_MS && !b.slow)));
   $effect(() => { if (!back.length) return; const t = setTimeout(() => (now = Date.now()), Math.max(200, BACK_MS - (Date.now() - Math.max(...back.map((b) => b.backAt))) + 50)); return () => clearTimeout(t); });
 </script>
@@ -88,11 +93,11 @@
     <Icon name="warn" />
     {#if b.lostAt > 0}
       <span><b>{headline(b)}</b> since {since(b.lostAt)}: {nameOf(b)}
-        {b.state === 'reconnecting' ? 'lost its connection and is trying again by itself.' : b.state === 'closed' ? "isn't connected any more (its little window or tab was closed)." : 'is not answering.'}</span>
+        {stuck(b) ? 'lost its connection, and trying again by itself hasn\'t helped. Reconnect opens its window afresh.' : b.state === 'reconnecting' ? 'lost its connection and is trying again by itself.' : b.state === 'closed' ? "isn't connected any more (its little window or tab was closed)." : 'is not answering.'}</span>
     {:else}
       <span><b>The lights aren't getting this yet</b>: {nameOf(b)} isn't connected (after a restart it needs one tap).</span>
     {/if}
-    {#if b.state !== 'reconnecting' && b.state !== 'opening'}<button class="primary" onclick={() => b.open()}>{b.lostAt > 0 ? 'Reconnect' : 'Connect'}</button>{/if}
+    {#if (b.state !== 'reconnecting' || stuck(b)) && b.state !== 'opening'}<button class="primary" onclick={() => b.open()}>{b.lostAt > 0 ? 'Reconnect' : 'Connect'}</button>{/if}
   </div>
 {/each}
 {#each slow as { b, stalled, looks } (b.host)}

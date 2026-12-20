@@ -108,10 +108,7 @@
 
   function use(name: string, moves: { id: string; to: number }[]) {
     if (!f) return;
-    app.checkpoint();
-    f.mode = name;
-    for (const mv of moves) { const g = app.show.fixtures.find((x) => x.id === mv.id); if (g) g.address = mv.to; }
-    app.markDirty(0);
+    app.setMode(f.id, name, moves);
     app.toastUndo(`${f.name} now in ${name}${moves.length ? `; ${moves.length} light${moves.length === 1 ? '' : 's'} after it moved up` : ''}`);
   }
   const num = (e: Event) => (e.target as HTMLInputElement).valueAsNumber;

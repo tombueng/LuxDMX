@@ -17,6 +17,7 @@ export class MidiIn {
   // What each MIDI control is holding down right now (by the control, not by the button: a button
   // removed or re-learned while held is still released when the pad comes up).
   private pressed = new Map<string, Widget[]>();
+  private from = new Map<string, string | undefined>();     // (the device a held pad or button is on)
   // A MIDI note or control: the controls on the live page on screen (or the first page) that
   // learned it. Faders follow a knob or fader; buttons press on note on (or CC above half).
   take(m: MidiMsg) {
@@ -43,7 +44,7 @@ export class MidiIn {
       if (w.type === 'fader') { this.toFader(w, m); continue; }
       if (down && !this.pressed.get(key)?.some((x) => x.id === w.id)) {
         // a copy: a button edited while the pad is down still lets go of what it pressed
-        this.pressed.set(key, [...(this.pressed.get(key) ?? []), $state.snapshot(w) as Widget]);
+        this.pressed.set(key, [...(this.pressed.get(key) ?? []), $state.snapshot(w) as Widget]); this.from.set(key, m.dev);
         this.app.fireWidget(w, true);
       }
     }
@@ -75,7 +76,7 @@ export class MidiIn {
   private toConsole(to: string, m: MidiMsg) {
     if (m.kind === 'note') {
       const key = `midi:${to}`;
-      if (m.value > 0) { if (!this.held.has(to)) { this.held.set(to, this.app.consoleLevel(to)); this.app.consoleFader(to, 1); this.app.capHold(key, true, () => this.letGo(to)); } }
+      if (m.value > 0) { if (!this.held.has(to)) { this.held.set(to, this.app.consoleLevel(to)); this.from.set(key, m.dev); this.app.consoleFader(to, 1); this.app.capHold(key, true, () => this.letGo(to)); } }
       else if (this.held.has(to)) { this.letGo(to); this.app.capHold(key, false, () => {}); }
       return;
     }
@@ -89,12 +90,18 @@ export class MidiIn {
   // A live page's fader takes over the same way (the master at 100 % on screen, the hardware fader at
   // the bottom: the first touch put the stage at 2 %)
   private wAt = new Map<string, number>();
+  private wSet = new Map<string, number>();     // (where it put the fader last)
   private toFader(w: Widget, m: MidiMsg) {
     if (m.kind === 'note') { this.app.setFader(w, m.value > 0 ? 1 : 0); return; }
-    const now = faderValue(this.app, w, true), was = this.wAt.get(w.id);
-    if (was !== undefined && Number.isNaN(was)) { this.app.setFader(w, m.value); return; }
+    const now = faderValue(this.app, w, true);
+    // (moved since from somewhere else, the mouse, the phone, a cue: it takes over again first; a knock
+    // of the hardware fader put the master from 100 % to 2 %, review 16)
+    const set = this.wSet.get(w.id);
+    if (set !== undefined && Math.abs(set - now) > 0.01) { this.wAt.delete(w.id); this.wSet.delete(w.id); }
+    const was = this.wAt.get(w.id);
+    if (was !== undefined && Number.isNaN(was)) { this.app.setFader(w, m.value); this.wSet.set(w.id, faderValue(this.app, w, true)); return; }
     const near = Math.abs(m.value - now) <= 0.04, crossed = was !== undefined && (was - now) * (m.value - now) <= 0;
-    if (near || crossed) { this.wAt.set(w.id, NaN); if (this.app.pickupAt?.id === w.id) this.app.pickupAt = null; this.app.setFader(w, m.value); }
+    if (near || crossed) { this.wAt.set(w.id, NaN); if (this.app.pickupAt?.id === w.id) this.app.pickupAt = null; this.app.setFader(w, m.value); this.wSet.set(w.id, faderValue(this.app, w, true)); }
     else { this.wAt.set(w.id, m.value); this.app.pickupAt = { id: w.id, v: m.value }; }
   }
   private letGo(to: string) { const v = this.held.get(to); this.held.delete(to); if (v !== undefined) this.app.consoleFader(to, v); }
@@ -114,7 +121,7 @@ export class MidiIn {
     w.midi = bindingOf(m);
     // (it picks up from where the fader is on screen; learned right there, it has already)
     const v = (m as Partial<MidiMsg>).value;
-    if (w.type === 'fader' && typeof v === 'number' && Math.abs(v - faderValue(this.app, w, true)) <= 0.04) this.wAt.set(w.id, NaN); else this.wAt.delete(w.id);
+    if (w.type === 'fader' && typeof v === 'number' && Math.abs(v - faderValue(this.app, w, true)) <= 0.04) { this.wAt.set(w.id, NaN); this.wSet.set(w.id, faderValue(this.app, w, true)); } else { this.wAt.delete(w.id); this.wSet.delete(w.id); }
     return lost;
   }
   // a console fader learns a control (one control, one fader: either one's old pairing goes)
@@ -131,12 +138,14 @@ export class MidiIn {
     const keep = was.filter((b) => b.to !== to);
     if (keep.length) this.app.show.settings.consoleMidi = keep; else delete this.app.show.settings.consoleMidi;
   }
-  // A controller went away: let go of everything it held.
-  releaseAll() {
-    for (const ws of this.pressed.values()) for (const w of ws) this.app.fireWidget(w, false);
-    this.pressed.clear();
+  // A controller went away: let go of everything it held (only it: a flash held on the pads stays
+  // when the foot pedal's cable comes out, review 16; held from no known device: let go too).
+  releaseAll(gone?: string[]) {
+    const its = (key: string) => !gone || !this.from.get(key) || gone.includes(this.from.get(key)!);
+    for (const [key, ws] of [...this.pressed]) if (its(key)) { for (const w of ws) this.app.fireWidget(w, false); this.pressed.delete(key); this.from.delete(key); }
     // (pads held on console faders let go too; faders take over again by reaching where they are)
-    for (const to of [...this.held.keys()]) { this.letGo(to); this.app.capHold(`midi:${to}`, false, () => {}); }
+    for (const to of [...this.held.keys()]) if (its(`midi:${to}`)) { this.letGo(to); this.app.capHold(`midi:${to}`, false, () => {}); this.from.delete(`midi:${to}`); }
     this.at.clear();
+    this.wAt.clear(); this.wSet.clear();
   }
 }

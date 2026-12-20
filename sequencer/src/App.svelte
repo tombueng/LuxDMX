@@ -68,7 +68,10 @@
   // The screen kept awake while Live shows or anything runs by itself (Auto GO, the song, the music,
   // a fog timer): away from Live the party went on and a laptop on battery could sleep mid-party
   const awake = $derived(app.view === 'live' || app.autoGo > 0 || app.timeline.playing || app.music.on
-    || app.show.cueLists.some((l) => isFogTimer(l) && app.status[l.id]?.running));
+    || app.show.cueLists.some((l) => isFogTimer(l) && app.status[l.id]?.running)
+    // (and on stage with anything running, whatever the view: a chase lighting the room from the
+    // Program view let the laptop sleep, and the box held the last frame, review 16)
+    || (app.output === 'live' && Object.values(app.status).some((s) => s?.running)));
   $effect(() => {
     if (!awake) return;
     let lock: WakeLockSentinel | null = null, gone = false;

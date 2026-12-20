@@ -64,7 +64,7 @@ graphics driver, a VM: it drew one frame a second and GO came late); the 3D butt
    the address) let you allow it later. See `link/README.md`.
 2. **Add your lights** (Fixtures, Add). The dialog opens in its search box: type a maker, a model
    or what it is ("cameo flat", "robin spot", "moving head", "gobo") and the tiles follow as you
-   type, the built-in types first (nothing to download), then the 2400+ of the Open Fixture
+   type (ADJ finds American DJ, and with nothing found a word a letter off counts, "Stairvile"), the built-in types first (nothing to download), then the 2400+ of the Open Fixture
    Library and QLC+ (the big button says **Pick one of them first** until you pick one of the lights
    found, so it never adds what was picked before the search). Every tile plays its light on the 3D stage's own models: a spot sweeps, runs
    its gobos turning and puts its prism in, a wash breathes its zoom through the colours, a PAR runs
@@ -80,7 +80,8 @@ graphics driver, a VM: it drew one frame a second and GO came late); the 3D butt
    manual ("CH1 dimmer, CH2 red...") says which. Anything
    else: open a GDTF / QLC+ / OFL file, or make your own type, even by trying
    the channels on the real fixture with the channel wizard (closed early, Escape by habit say, it
-   keeps the channels found so far; **Keep these 4, done** stops on purpose; the type editor asks
+   keeps the channels found so far; **Keep these 4, done** stops on purpose; right after a dimmer,
+   pan or tilt it offers **The fine one of Pan**, for a channel that barely moves the light; the type editor asks
    before Escape or a click beside it throws away changes). **Make my own…** has the usual layouts
    under **Start from…** (dimmer, RGB, RGBW, 7 and 8 channel PARs, moving heads, a wash, a gobo
    spot): take the one with the same number of channels, then **Check them on the fixture…**. It goes
@@ -92,7 +93,15 @@ graphics driver, a VM: it drew one frame a second and GO came late); the 3D butt
    slider, press **A new one starts at…** each time something else comes, and say what it is (a
    gobo by its picture, a colour, open, closed or strobe), or fill in so many slots of so many
    values. Machines, smoke and winches get nothing from it. Under the table: how far it pans and
-   tilts and its beam angle, from the data sheet. A pixel head or bar (a bee eye, a
+   tilts and its beam angle, from the data sheet. Named ranges do more than label: a dimmer channel
+   with "Dimmer 0-127" and "Strobe 128-255" uses its dimmer part only (full is 127, not a fast
+   strobe; the same from a GDTF file), and a colour wheel's slots named for a colour (Red, Dark blue,
+   CTO, UV, Open) get that colour, so a red look turns the wheel to red. On a wheel **+ Range** adds a
+   slot. Editing a type your cues already use is safe:
+   a mode you rename keeps its lights, channels you add, move or delete take what the cues set by
+   number along with them, and deleting a mode lights are in says so first (they go to the mode most
+   like it). A light switched to another mode (Patch or Channels tab) keeps those values on the
+   channel of the same name. A pixel head or bar (a bee eye, a
    37-LED wash, a 4-lite blinder) is a few head channels and then the same few channels for every
    LED: in your own type **+ Cells…** adds them in one go (red, green, blue, white per LED, or rows
    of your table as the first LED, times 61), with the shape when it has one (rings of 1, 6, 12, 18
@@ -123,6 +132,8 @@ graphics driver, a VM: it drew one frame a second and GO came late); the 3D butt
    added to a show that already has looks can **play along like one that's there** ("In the
    looks: like PAR 3" in the Add dialog, suggested for a light of the same type or kind): they get
    its part in every look, its groups and its effects. Otherwise they stay dark until you set them.
+   A light duplicated or pasted gets the same offer in the toast (**Do what PAR 1 does**). A light
+   from the library starts in a mode with a dimmer: set the real light to the same mode in its menu.
    **Show it off** (in the stage's header while nothing is placed on the song yet, or Ctrl+K; never on a locked page): a
    little show on whatever is patched, right now. It makes looks if there are none, places them on
    the demo beat's parts (your own song if one is loaded), switches to 3D (on the small pub stage when it's a few lights and no room was picked) and plays. Undo takes the
@@ -350,7 +361,8 @@ Three more demos come with their own room on the 3D stage:
   LuxDMX Link it sends through a connection of its own; to a LuxDMX box through a channel straight
   to the box's bridge page (firmware from 28.10.2026 on; an older box's page gets its frames from
   the page as before). A page that closes stops the thread first and sends its safe look last
-  (fog and machines off), so nothing from the thread can come after it. In a browser without
+  (fog and machines off), so nothing from the thread can come after it. Should the thread ever hit
+  a problem, the page takes over the sending and says so, the show goes on. In a browser without
   workers the page sends itself, the frame going out before anything is drawn. With the thread the
   page being slow can't make the output late (unless the whole computer is overloaded: the thread
   and the box's little window need some of it too), so the 3D stage keeps the quality you chose, and while
@@ -373,6 +385,8 @@ Three more demos come with their own room on the 3D stage:
   own. When the browser says no to the microphone it says how to allow it again. The same menu sets
   how easily it **hears a beat**: *Easily* for a quiet input (a laptop mic across the room), *Normally*,
   or *Only the kick* (a loud club, the mic next to the PA, where every hi-hat was a beat). Kept too.
+  The input unplugged while listening: ♪ goes off and says so (with **Listen again**), the tempo
+  goes back to the show's, and the sound effects play at full again.
 - **Sound effects**: "Sound pulse" makes lights pulse with the bass, "VU meter" fills a pixel bar
   (or a row of PARs) with the loudness. Both listen through ♪ (without it they just sit at full).
   The DJ / Party template has both, and a "Bass" look that uses them.
@@ -487,6 +501,8 @@ Three more demos come with their own room on the 3D stage:
   while locked, only taps play (Space is still GO, Blackout still wants holding).
 - **When the lights stop getting anything** (the box's Wi-Fi drops, someone closes the box's little
   window, or it stops answering) a red bar says so at the top, with Reconnect when a tap can fix it.
+  While the box's window is trying again by itself there's no button; after 10 seconds of that it
+  comes (a window that hung or shows an error page never gets there alone, Reconnect opens it afresh).
   The same box added again at a new address (another venue's router gave it another one) is no
   alarm: a blue note says where it is now, and **Forget the old address** takes the old entry out of
   the show. Nor is a box whose universes another connected box plays.
@@ -509,7 +525,8 @@ Three more demos come with their own room on the 3D stage:
   the timetable reaches the box again (browsers only open the box's window from a tap). Until
   then the box holds the last look it had (its signal-loss setting, "hold" by default), so the
   window stays lit; closing the page sends the fog machines to 0 first, so a fog burst can't get
-  stuck on. A power cut can't do that: keep fog off unattended shows, or set that output to
+  stuck on. The same when the browser freezes the tab (the lid closed, the laptop going to sleep):
+  fog and the machines go to 0, and when it wakes they come back where the show has them. A power cut can't do that: keep fog off unattended shows, or set that output to
   blackout on signal loss in the box's settings.
 - **Living room** (the ⋯ menu at the top, or Ctrl+K "living room"): for trying lights out at home,
   every light goes to half at most and strobes only flicker slowly, whatever a look or effect asks.
@@ -576,7 +593,8 @@ Three more demos come with their own room on the 3D stage:
   A GO by hand in between doesn't get stepped over half a second later: the next automatic one
   waits for the bar after. A look picked by hand (the first dance) stays: Auto GO *waits* on it
   (said next to it) until the next GO. The screen stays on while Live shows and while anything runs by
-  itself (Auto GO, the song, the music, a fog timer), in Program too.
+  itself (Auto GO, the song, the music, a fog timer), in Program too, and on stage while any list
+  runs, whatever the view.
   The small *all* beside it opens the looks it goes through: tick them, or take *The calm ones* for
   dinner and *The big ones* for the party. GO by hand still plays every look.
   **Release** switches it off too, and the message offers the way back to the look that was on.
@@ -715,7 +733,10 @@ Three more demos come with their own room on the 3D stage:
     view (not on a page locked for the service), and the show keeps them. A fader or knob takes over
     only once it reaches where the fader is (plugging in a controller or changing its bank never
     jumps a level or starts a list); a pad is a flash: full while held, back when let go. A control
-    a live page's button had goes to the console (learning it says so).
+    a live page's button had goes to the console (learning it says so). Moved since on screen or
+    on the phone, or the controller unplugged and back: it takes over again first. Unplugging one
+    says so, and lets go only of what that one held (a flash on the pads stays when the foot
+    pedal's cable comes out).
 - **Background tabs** don't slow the output down (the clock runs in a Worker).
 - **A light's size** (its setup, Mounting: Width m): how wide the 3D stage draws it. A strip's or a
   bar's length (144 LEDs over the whole back bar), a matrix's or a ring's width, any other light that
@@ -738,7 +759,8 @@ Three more demos come with their own room on the 3D stage:
   and when you come back to it. A new one comes down in the background and goes in at a quiet
   moment (nothing playing, nothing held in the programmer, the show saved, nobody at the keys for a
   minute and a half): the page reloads once and says it was updated. Never in the middle of a show:
-  then it waits, and the next start is on the new version anyway.
+  then it waits, and the next start is on the new version anyway. A second tab waits too while
+  another one plays (the update would pull the files out from under the playing tab).
 - **Colours from a picture**: the picture button in Presets, Colours (or drop an image on the
   panel) turns the main colours of a poster, an album cover or a photo of the room into colour
   presets, and with lights selected offers a slow colour fade through them. Ctrl+K finds it too ("poster", "photo").
@@ -923,7 +945,8 @@ Three more demos come with their own room on the 3D stage:
 - **Reloaded by accident?** No "leave this page?" question first: a reload picks up where the show was: the same cues, effects, masters
   and blackout (not flashes someone was holding), the page you were on, the song GO plays, Auto GO
   and ♪, and the box popups reconnect by themselves, no click. A phone remote carries on too. Only
-  a reload of that tab within a minute; a copy of the tab starts dark, and opening the app fresh
+  a reload of that tab within ten minutes (a tab that crashed and was reloaded a little later
+  included: the song carries on where it would be by now); a copy of the tab starts dark, and opening the app fresh
   puts back what was playing only within 3 hours (see "When the lights stop getting anything").
 - **Undo says what it undid** ("Undone: light “Par 3” removed"), and the last steps survive a
   reload of the tab. The boxes aren't part of it: undo never takes one away.
@@ -1006,7 +1029,9 @@ Three more demos come with their own room on the 3D stage:
   too); flames, CO2 and sparks carry a hazard mark on the tracks, confetti a 1×.
   Let go while it was playing and it plays on from there. Space plays and pauses; the volume stays with this browser. A reload
   carries on from where the song would be by now (silently until you touch the page, if the
-  browser wants a click before it plays sound).
+  browser wants a click before it plays sound). The sound device gone mid-song (the USB interface
+  pulled): it says so within a moment and the show goes on silently on the laptop's clock, the cues
+  on time; pause and Play brings the sound back once the device is there.
 - **Before and after the song** (Timeline, under the song: **Before the song** and **After it**, in
   seconds, up to ten minutes each, none by default): time for the show around the song, an intro
   and a walk-on before it, the cheer and the house lights after it. On the ruler they sit left and
@@ -1339,7 +1364,7 @@ Three more demos come with their own room on the 3D stage:
     **Done** (or closing the window, or another tab) saves what you changed the first way; **Throw
     the changes away** drops it. A name that only said what the channel does follows it ("Red" made
     green is "Green"). To add or remove channels, use "Change the channel layout" in the fixture
-    list's menu.
+    list's menu (with more lights of that model than you picked, it asks: all of them, or only those).
   - **A ring or a matrix** shows one pixel's channels, standing for every pixel: their sliders set
     all pixels at once, and changing what one does (a GRB panel: the first is green, the second red)
     changes it on every pixel.
@@ -1478,7 +1503,10 @@ Three more demos come with their own room on the 3D stage:
   the 6-in-1 PAR), Enter again goes on to How many, also while a library light is still coming down; Down goes
   into the tiles, the arrows move between them. Lights that would share channels with others get the
   red note and a pink **Add anyway, sharing channels** button: Enter in a field doesn't add them, only
-  that button does (a doubled dimmer on purpose is fine). Tab never gets stuck: focus that fell to
+  that button does (a doubled dimmer on purpose is fine). More than fit, with no address typed: it
+  says how many fit and puts the rest on the next universe. In the fixture list, lights that overlap
+  (counted where a big matrix's channels really are) and lights whose last channels run past 512
+  get a ⚠ and a note to select them. Tab never gets stuck: focus that fell to
   the page goes on in the view you're in.
 - **Universe numbers**: counted from 0 as Art-Net does (Add fixtures, a light's patch). sACN counts
   from 1, so next to the field it says the sACN number too: universe 0 here is sACN universe 1.
@@ -1536,7 +1564,9 @@ songs play there straight away, nothing to find again.
 says **open in another tab**, and in the tab whose copy is out of date, **changed in another tab**:
 a tap there takes the other tab's version (what you changed in this one since is dropped). A change
 made there instead saves over the other tab's work. That version isn't lost then: it's kept in
-Shows as "(from the other tab)", only the newest one. Better still, close one of the two.
+Shows as "(from the other tab)", only the newest one. Better still, close one of the two. The
+second tab starts blind and can't go on stage while the first one plays (both would send to the
+box): it says to close that one first.
 
 **Coming from QLC+?** Open your `.qxw` in the show manager. Fixtures come over with their QLC+
 definitions (dimmer packs become single dimmers), fixture groups become groups, scenes become cues,

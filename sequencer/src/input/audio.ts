@@ -81,6 +81,7 @@ export class BeatDetector {
 // The microphone side.
 export class MusicListener {
   state: MusicState = { bpm: 0, confidence: 0, level: 0, beat: 0 };
+  onLost: () => void = () => {};
   private ctx: AudioContext | null = null;
   private stream: MediaStream | null = null;
   private det = new BeatDetector();
@@ -88,7 +89,7 @@ export class MusicListener {
   private an: AnalyserNode | null = null;
   private buf = new Float32Array(0);
 
-  constructor(private onBeat: BeatFn, private onChange: (s: MusicState) => void) {}
+  constructor(private onBeat: BeatFn, private onChange: (s: MusicState) => void, lost?: () => void) { if (lost) this.onLost = lost; }
 
   get running() { return !!this.ctx; }
 
@@ -105,6 +106,9 @@ export class MusicListener {
     const want = MIC_INPUT.get(), plain = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
     try { this.stream = await navigator.mediaDevices.getUserMedia({ audio: want ? { ...plain, deviceId: { exact: want } } : plain }); }
     catch (e) { if (!want || (e as DOMException)?.name !== 'OverconstrainedError' && (e as DOMException)?.name !== 'NotFoundError') throw micError(e); try { this.stream = await navigator.mediaDevices.getUserMedia({ audio: plain }); } catch (e2) { throw micError(e2); } }
+    // (the input gone, a USB interface pulled: it stops and says so; it went on hearing silence, the
+    // sound effects dark and the ♪ still lit, review 16)
+    for (const tr of this.stream.getAudioTracks?.() ?? []) tr.addEventListener?.('ended', () => { if (this.stream?.getAudioTracks().includes(tr)) { this.stop(); this.onLost(); } });
     const ctx = new AudioContext();
     this.ctx = ctx;
     const src = ctx.createMediaStreamSource(this.stream);

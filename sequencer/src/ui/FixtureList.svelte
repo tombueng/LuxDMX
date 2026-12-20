@@ -8,7 +8,7 @@
   import FixtureEditor from './FixtureEditor.svelte';
   import { app, type CellMaps } from '../app.svelte';
   import { spansOf } from '../model/pixelLayout';
-  import { KIND_LABEL, typeLabel } from '../model/library';
+  import { KIND_LABEL, channelMap, modeOf, typeLabel } from '../model/library';
   import { RISK_HINT, RISK_LABEL, riskOf, RISK_SHORT } from '../model/safety';
   import { levelOf, lookColor } from '../engine/cuelook';
   import { ui, listKeys, navKeys, gripDrag, menuKey } from './ui.svelte';
@@ -25,6 +25,7 @@
 
   const width = (id: string) => app.modeOf(id)?.channels.length ?? 1;
   const clash = $derived(app.clashing());
+  const pastEnd = $derived(app.pastEnd());              // (its last channels past 512: cut off on the wire)
   const groupsOf = $derived(Object.fromEntries(app.show.fixtures.map((f) => [f.id, app.show.groups.filter((g) => g.fixtures.includes(f.id)).map((g) => g.name).join(', ')])));
   // A big rig gets a filter: by name, type, group or address ("17" finds the light at 17).
   let filter = $state('');
@@ -112,17 +113,34 @@
     ui.openMenu(e, items);
   }
   // A saved copy of a type: the selected fixtures of the old type use the new one.
-  function retype(id: string, cellMaps?: CellMaps) {
+  // (more lights of that model than are selected: asked, all of them or only these. Four PARs with a
+  // wrong channel order from the library, one fixed, three kept the wrong one, review 15)
+  async function retype(id: string, cellMaps?: CellMaps) {
     const old = editType?.id;
     if (!old || old === id) return;
-    const t = app.types.get(id);
+    const t = app.types.get(id), was = app.types.get(old);
+    const same = app.show.fixtures.filter((f) => f.typeId === old), picked = same.filter((f) => app.selected.includes(f.id));
+    let which = picked;
+    if (same.length > picked.length) {
+      const c = await ui.choose(`All ${same.length} ${t ? typeLabel(was ?? t) : 'lights of this model'}, or only ${picked.length === 1 ? picked[0].name : `these ${picked.length}`}?`,
+        'The new channel layout is saved either way. Lights not given it keep the old one.', `All ${same.length}`, picked.length === 1 ? `Only ${picked[0].name}` : `Only these ${picked.length}`);
+      if (c === 'ok') which = same;
+    }
+    app.checkpoint();
     const moved: string[] = [];
-    for (const f of app.show.fixtures) if (f.typeId === old && app.selected.includes(f.id)) { f.typeId = id; f.mode = t?.modes.find((m) => m.name === f.mode)?.name ?? t?.modes[0]?.name ?? f.mode; moved.push(f.id); }
+    for (const f of which) {
+      const from = modeOf(was, f.mode);
+      f.typeId = id; f.mode = t?.modes.find((m) => m.name === f.mode)?.name ?? t?.modes[0]?.name ?? f.mode;
+      // (what the cues set by number goes with its channel in the new layout)
+      const to = modeOf(t, f.mode);
+      if (from && to) app.moveRawOf(f.id, channelMap(from, to));
+      moved.push(f.id);
+    }
     // (the lights moved to the adjusted copy: their looks follow its cells, like the type's own)
     if (cellMaps) app.remapCells(moved, cellMaps);
     app.settleCells(moved);
     app.markDirty(0);
-    ui.toast('The selected fixtures use the adjusted type now');
+    ui.toast(`${moved.length === 1 ? app.show.fixtures.find((f) => f.id === moved[0])?.name : `${moved.length} lights`} use${moved.length === 1 ? 's' : ''} the adjusted channels now`);
   }
   function moveBy(d: number) {
     const ids = app.show.fixtures.map((f) => f.id), idx = app.selected.map((x) => ids.indexOf(x));
@@ -202,7 +220,7 @@
         {@const t = app.types.get(f.typeId)}
         {@const risk = riskOf(app.modeOf(f.id)?.channels.map((c) => c.attr) ?? [])}
         <!-- svelte-ignore a11y_click_events_have_key_events (the listbox handles the keys) -->
-        <li class="oitem" class:sel={app.selected.includes(f.id)} class:clash={clash.has(f.id)} class:absent={!!f.absent} role="option" id="fixopt-{f.id}" aria-selected={app.selected.includes(f.id)} data-id={f.id}
+        <li class="oitem" class:sel={app.selected.includes(f.id)} class:clash={clash.has(f.id) || pastEnd.has(f.id)} class:absent={!!f.absent} role="option" id="fixopt-{f.id}" aria-selected={app.selected.includes(f.id)} data-id={f.id}
             class:drop-before={dropAt?.index === i && !dropAt.after} class:drop-after={dropAt?.index === i && dropAt.after}
             draggable="true" ondragstart={(e) => dragStart(e, f.id)} ondragover={(e) => dragOver(e, i)} ondrop={drop}
             ondragend={() => { drag = null; dropAt = null; }}
@@ -226,7 +244,7 @@
           <!-- (armed: striped, safe: plain; the top bar says it in words) -->
           {#if risk !== 'light'}<span class="chip risk {risk}" class:armed={app.sfxArmed && (risk === 'once' || risk === 'hazard')} aria-label="{RISK_LABEL[risk]}{(risk === 'once' || risk === 'hazard') ? (app.sfxArmed ? ', armed' : ', safe') : ''}" title="{RISK_LABEL[risk]}: {RISK_HINT[risk]}{(risk === 'once' || risk === 'hazard') ? (app.sfxArmed ? ' Armed right now.' : ' Safe right now (not armed).') : ''}">{RISK_SHORT[risk]}</span>{/if}
           {#if f.absent}<span class="chip away" title="Not here tonight: kept in every look, nothing goes out to it (right-click: Here again)">not here</span>{/if}
-          <span class="chip addr" class:nobox={unreached.has(f.universe)} title={clash.has(f.id) ? 'Overlaps another fixture!' : unreached.has(f.universe) ? `No connected box sends universe ${f.universe}: this light stays dark` : `Universe ${f.universe}, DMX ${f.address} to ${f.address + width(f.id) - 1}`}>{#if clash.has(f.id)}<span aria-hidden="true">⚠ </span>{/if}{oneUni ? f.address : `U${f.universe} · ${f.address}`}</span>
+          <span class="chip addr" class:nobox={unreached.has(f.universe)} title={clash.has(f.id) ? 'Overlaps another fixture!' : pastEnd.has(f.id) ? `Its last channels run past 512 and never reach the light: move it to an earlier address or the next universe` : unreached.has(f.universe) ? `No connected box sends universe ${f.universe}: this light stays dark` : `Universe ${f.universe}, DMX ${f.address} to ${f.address + width(f.id) - 1}`}>{#if clash.has(f.id) || pastEnd.has(f.id)}<span aria-hidden="true">⚠ </span>{/if}{oneUni ? f.address : `U${f.universe} · ${f.address}`}</span>
           <span class="lvl" title="Intensity right now"><span style="height:{Math.round(levelOf(l) * 100)}%"></span></span>
         </li>
         {/if}
@@ -250,6 +268,7 @@
       <!-- (lights sharing channels: said down here too, with a way to them: in a long list the row's
            mark was out of sight) -->
       {#if clash.size}<button class="ghost sm clashnote" onclick={() => { app.selected = app.show.fixtures.filter((f) => clash.has(f.id)).map((f) => f.id); }} title="Select the lights whose addresses overlap"><span aria-hidden="true">⚠ </span>{clash.size} overlap{clash.size === 1 ? 's' : ''}</button>{/if}
+      {#if pastEnd.size}<button class="ghost sm clashnote" onclick={() => { app.selected = app.show.fixtures.filter((f) => pastEnd.has(f.id)).map((f) => f.id); }} title="Select the lights whose last channels run past 512"><span aria-hidden="true">⚠ </span>{pastEnd.size} past 512</button>{/if}
       <button class="ghost sm check" onclick={() => (ui.modal = 'patchCheck')} title="Light one fixture at a time to check the addresses in the room"><Icon name="sun" size={13} />Check the patch</button>
     </div>
   {/if}

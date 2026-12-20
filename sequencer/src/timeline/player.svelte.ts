@@ -7,6 +7,7 @@
 import type { Show } from '../model/types';
 import { due, spanOf, type Timeline, type TimelineAction, type TimelineItem } from '../model/timeline';
 import { CrowdSound } from '../audio/crowd';
+import { ui } from '../ui/ui.svelte';
 import { DEMO_BPM, DEMO_SECONDS, demoPeaks, playDemo } from './beat';
 import { beatAfter, partAfter, partsOf, startOf, type Part } from './gig';
 import { getSong, putSong } from '../store/audio';
@@ -222,6 +223,7 @@ export class TimelinePlayer {
     this.top = false;
     // no running audio clock: the show still plays, on the page's own clock (and silently)
     this.perfClock = !ctx || ctx.state !== 'running';
+    this.ctxSeen = { at: -1, perf: performance.now() }; this.soundLost = false;
     if (!ctx || this.perfClock) {
       this.stopSound = undefined; this.startedAt = performance.now() / 1000 - from;
     } else {
@@ -319,6 +321,25 @@ export class TimelinePlayer {
     else this.landed = this.position;
     this.scrubWas = false;
   }
+  // (the sound device gone mid-song, a USB interface pulled: the AudioContext's clock stops and the
+  // cues with it, while it still said playing. Noticed within about 300 ms: the show goes on on the
+  // page's clock from where it was, silently, and says so; review 16)
+  private ctxSeen = { at: -1, perf: 0 };
+  private watchSound() {
+    const ctx = this.ctx;
+    if (this.perfClock || !ctx) return;
+    const p = performance.now();
+    if (ctx.currentTime !== this.ctxSeen.at) { this.ctxSeen = { at: ctx.currentTime, perf: p }; if (ctx.state === 'running') return; }
+    if (ctx.state === 'running' && p - this.ctxSeen.perf < 300) return;
+    const pos = this.now();
+    try { this.stopSound?.(); } catch { /* gone with the device */ }
+    this.stopSound = undefined;
+    this.perfClock = true;
+    this.startedAt = p / 1000 - pos;
+    this.soundLost = true;
+    ui.toast('The sound stopped (the audio device went away?). The show goes on on the laptop\'s clock; pause and Play brings the sound back once it\'s there', 12000);
+  }
+  soundLost = $state(false);
   private now() { return this.perfClock ? performance.now() / 1000 - this.startedAt : this.ctx ? this.ctx.currentTime - this.startedAt : this.position; }
 
   // every app tick: what's due since the last one
@@ -327,6 +348,7 @@ export class TimelinePlayer {
     if (!this.playing) return;
     const tl = this.tl;
     if (!tl) { this.pause(); return; }
+    this.watchSound();
     const t = this.now();
     // Next part, its beat come: what's placed before the beat plays, then the jump (what it jumps
     // over doesn't happen, like any jump)

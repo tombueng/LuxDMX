@@ -397,3 +397,22 @@ test('the read-only plans (Timeline, Live) pan with the middle button even when 
   // and the selection isn't changed from here
   expect(await page.evaluate(() => [...(window as any).__luxdmx.selected])).toEqual(picked);
 });
+
+// Review 15: a duplicated light was dark in every look; the toast offers that it does what its
+// original does (one click, one Undo), and on stage it then lights with the look
+test('fixtures: a duplicate can do what its original does in the looks', async ({ page }) => {
+  await openConnected(page);
+  await patch(page, 'gen-dimmer', 2, 0, 'D');
+  await selectFixtures(page, ['D 1']);
+  await intensity(page, 0.6);
+  await record(page);
+  await page.evaluate(() => (window as any).__luxdmx.clearProgrammer());
+  await tab(page, 'Fixtures');
+  await items(page).nth(0).click();
+  await items(page).nth(0).click({ button: 'right' });
+  await menuItem(page, 'Duplicate').click();
+  await expect(items(page)).toHaveCount(3);
+  await page.locator('.toast').getByRole('button', { name: 'Do what D 1 does' }).click();
+  await jumpTo(page, 0);
+  await expect.poll(async () => (await channels(0, 3))[2]).toBe(153);          // the copy on 3, like D 1
+});

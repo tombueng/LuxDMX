@@ -6,11 +6,18 @@ import { typeLabel } from '../model/library';
 import { renumber } from '../model/numbers';
 
 const n = (k: number, what = 'fixture') => `${k} ${what}${k > 1 ? 's' : ''}`;
+// (copies of lights still in the show: they can do what those do in every look, one click)
+const along = () => {
+  const from = Object.values(app.pastedFrom);
+  if (!from.length || !app.show.cueLists.some((l) => l.cues.some((q) => from.some((id) => q.values[id])))) return undefined;
+  const one = app.show.fixtures.find((f) => f.id === from[0])?.name;
+  return { label: new Set(from).size === 1 ? `Do what ${one} does` : 'Do what the originals do', run: () => { const c = app.pasteAlong(); ui.toast(`In ${c} look${c === 1 ? '' : 's'} now (Ctrl+Z takes it back)`); } };
+};
 export const fixtureActions = {
   async copy() { const k = await app.copyFixtures(); if (k) ui.toast(`Copied ${n(k)}`); },
   async cut() { const k = await app.cutFixtures(); if (k) app.toastUndo(`Cut ${n(k)}. Paste puts them back, Undo too.`); },
-  async paste() { const k = await app.pasteFixtures(); ui.toast(k ? `Pasted ${n(k)} at free addresses${app.pasteNote}` : 'Nothing to paste'); },
-  async duplicate() { if (await app.copyFixtures()) { const k = await app.pasteFixtures(); ui.toast(k ? `Duplicated ${n(k)}${app.pasteNote}` : 'No room for another one'); } },
+  async paste() { const k = await app.pasteFixtures(); ui.toast(k ? `Pasted ${n(k)} at free addresses${app.pasteNote}` : 'Nothing to paste', 8000, along()); },
+  async duplicate() { if (await app.copyFixtures()) { const k = await app.pasteFixtures(); ui.toast(k ? `Duplicated ${n(k)}${app.pasteNote}` : 'No room for another one', 8000, along()); } },
   remove() {
     const k = app.selected.length;
     if (!k) return;
