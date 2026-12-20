@@ -114,7 +114,7 @@ later. It remembers your answers: for one PAR more, open it again and make the s
    added to a show that already has looks can **play along like one that's there** ("In the
    looks: like PAR 3" in the Add dialog, suggested for a light of the same type or kind): they get
    its part in every look, its groups and its effects. Otherwise they stay dark until you set them.
-   **Show it off** (in the stage's header while nothing is placed on the song yet, or Ctrl+K): a
+   **Show it off** (in the stage's header while nothing is placed on the song yet, or Ctrl+K; never on a locked page): a
    little show on whatever is patched, right now. It makes looks if there are none, places them on
    the demo beat's parts (your own song if one is loaded), switches to 3D (on the small pub stage when it's a few lights and no room was picked) and plays. Undo takes the
    looks off the song again, Pause stops it.
@@ -393,7 +393,9 @@ Three more demos come with their own room on the 3D stage:
   the house comes up at the interval whatever it was on (Back doesn't run actions). For a play (cues
   with standby notes or follow-ons, or the list says so) the generated live page shows the whole cue list the way a play is run: number,
   name, fade, what follows and the standby note, the cue on stage lit and kept in view, the next one
-  marked; holding a row jumps there (a tap doesn't). No number keys, no Blinder, Drop or Tempo; the
+  marked; holding a row jumps there (a tap doesn't). No number or letter keys (an a or a q brushed
+  mid-scene started an effect), no Blinder, Drop or Tempo; Release all and Fade out want holding, and
+  so does Release on the GO bar (a tap says so); no Auto GO or Tap there. The
   house lights get GO and Back. Any page can have one (Edit, Add, "A whole cue list").
 - **Cue numbers like the script's**: a cue recorded or pasted between 20 and 21 is 20.5, and the
   numbers stay with their cues from then on (on the cards, the GO bar, the cue sheet, the phone).
