@@ -101,10 +101,10 @@ describe('R17 picking the busker way', () => {
     const { app } = await freshApp();
     smallShow(app);
     for (let k = 3; k <= 6; k++) app.show.fixtures.push({ id: `d${k}`, name: `D${k}`, typeId: 'gen-dimmer', mode: '', universe: 0, address: 10 + k, x: k / 10, y: 0.5 } as any);
-    const all = app.show.fixtures.filter((f) => f.typeId === 'gen-dimmer').map((f) => f.id);
+    const all = app.show.fixtures.filter((f: { typeId: string }) => f.typeId === 'gen-dimmer').map((f: { id: string }) => f.id);
     app.selected = [...all];
     app.thinSelection(2, 1);
-    expect(app.selected).toEqual(all.filter((_, k) => k % 2 === 1));
+    expect(app.selected).toEqual(all.filter((_: string, k: number) => k % 2 === 1));
     app.selected = [];
     expect(runCommand(app, 'odd').ok).toBe(true);           // nothing picked: nothing to thin
     const n = app.show.fixtures.length;

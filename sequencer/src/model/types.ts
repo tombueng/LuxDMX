@@ -312,7 +312,7 @@ export type Widget = WidgetBase & (
   | { type: 'fog'; fixtures: string[]; level: number; burst: number; max: number }   // seconds
   | { type: 'group'; group: string; level: number; strobe?: number; white?: boolean }    // flash a group while held (white: a blinder)
   | { type: 'preset'; preset: string; group?: string }                  // a colour, a position...: on a group (or every light that can) until tapped again
-  | { type: 'special'; do: 'blackout' | 'releaseAll' | 'tap' | 'stopEffects' | 'blinder' | 'drop' | 'fadeOut'; seconds?: number }   // seconds: fadeOut's time (5)
+  | { type: 'special'; do: 'blackout' | 'releaseAll' | 'tap' | 'stopEffects' | 'blinder' | 'drop' | 'fadeOut'; seconds?: number; noFog?: true }   // seconds: fadeOut's time (5); noFog: a Drop without its fog burst
   | { type: 'label' }
   | { type: 'cuelist'; list: string }                                  // a whole list, the way a play is run
   | { type: 'song'; do: 'play' | 'next' | 'part' }                     // the set list: play / pause the song, next song, next part

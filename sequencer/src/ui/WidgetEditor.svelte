@@ -113,6 +113,10 @@
       <option value="tap">Tap the tempo</option><option value="stopEffects">Stop effects (the cues' own too, until the next cue)</option>
       <option value="blinder">Blinder: every light white while held</option><option value="drop">Drop: white, strobes and a fog burst while held</option>
       <option value="fadeOut">Fade out to black (and back in on the next press)</option></select></label>
+    {#if w.do === 'drop'}
+      <!-- (a strobe hit without smoke: the Drop fogged every time, review 17) -->
+      <label class="check"><input type="checkbox" checked={!w.noFog} onchange={(e) => { if ((e.target as HTMLInputElement).checked) delete w.noFog; else w.noFog = true; }} /> With a fog burst</label>
+    {/if}
     {#if w.do === 'fadeOut'}
       <label>Over <input type="number" min="0.5" max="60" step="0.5" value={w.seconds ?? 5} aria-label="Fade out time in seconds"
         onchange={(e) => { const v = (e.target as HTMLInputElement).valueAsNumber; if (Number.isFinite(v)) w.seconds = Math.max(0.5, Math.min(60, v)); }} /> s</label>

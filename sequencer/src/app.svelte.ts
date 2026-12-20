@@ -3397,7 +3397,7 @@ class App {
           ]));
           this.fogUntil = { ...this.fogUntil, [w.id]: performance.now() + GROUP_FLASH_MAX * 1000 };
           const fog = this.show.fixtures.filter((f) => this.caps(f.id).fog).map((f) => f.id);
-          if (w.do === 'drop' && fog.length) this.fogOn(`${w.id}:fog`, fog, 1, 10);
+          if (w.do === 'drop' && fog.length && !w.noFog) this.fogOn(`${w.id}:fog`, fog, 1, 10);
           return;
         }
         if (!down) return;

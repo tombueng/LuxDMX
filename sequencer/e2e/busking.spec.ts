@@ -94,3 +94,17 @@ test('Odd and Even on the stage toolbar thin the selection', async ({ page }) =>
   await page.locator('.tset').getByRole('button', { name: 'Odd', exact: true }).click();
   await expect.poll(() => page.evaluate(() => (window as any).__luxdmx.selected.length)).toBe(Math.ceil(n / 2));
 });
+
+test('a Drop without its fog burst: the strobe hit, no smoke', async ({ page }) => {
+  await djShow(page);
+  await to(page, 'Live');
+  await page.locator('.live').getByRole('button', { name: 'Edit', exact: true }).click();
+  await page.locator('.live [data-widget="drop"]').click();
+  const ed = page.getByRole('complementary', { name: 'Control settings' });
+  await ed.getByLabel('With a fog burst').uncheck();
+  await page.locator('.live').getByRole('button', { name: 'Done', exact: true }).click();
+  await page.keyboard.down("'");
+  await page.waitForTimeout(800);
+  expect((await channels(0, 91))[90]).toBe(0);                                         // the fog machine (91) stays off
+  await page.keyboard.up("'");
+});

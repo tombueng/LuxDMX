@@ -394,7 +394,7 @@ Three more demos come with their own room on the 3D stage:
   The DJ / Party template has both, and a "Bass" look that uses them.
 - **Big moments**: the generated live page has a **Blinder** (every light full white while held; **All white** where a group of your lights is called Blinder)
   and a **Drop** (white, strobes going and a fog burst of at most 10 s while held; no strobes in
-  the rig: every light strobes). Put either on a MIDI pad. A group flash can be white too (its
+  the rig: every light strobes; untick **With a fog burst** in its settings for a hit without smoke). Put either on a MIDI pad. A group flash can be white too (its
   button settings). A light without a strobe channel (a pixel strip, a cheap PAR) still strobes
   for "strobe while held" and Drop: its level blinks. Flashes, Blinder and Drop let
   go by themselves after 30 s, held or not (so does any flash button), so a pad stuck under a laptop
