@@ -3036,13 +3036,13 @@ class App {
     const n1 = moved.length === 1 ? 'Its beam' : 'Their beams';
     const keep = () => { const n = keepAims(this.show, this.programmer, moved, rig(this.show.fixtures), was); if (n) { this.engine.refresh(); this.markDirty(0); } return n; };
     if (this.show.settings.moveAim === 'with') {
-      ui.toast(`${n1} moved with ${moved.length === 1 ? 'it' : 'them'}`, 6000, { label: 'Keep on the spots', run: () => { this.checkpoint(); keep(); } });
+      ui.toast(`${n1} moved with ${moved.length === 1 ? 'it' : 'them'}`, 10000, { label: 'Keep on the spots', run: () => { this.checkpoint(); keep(); } });
       return;
     }
     // (a step of its own: Undo, or the toast's button, takes the aims back and leaves the move)
     this.checkpoint();
     if (!keep()) return;
-    ui.toast(`${n1} ${moved.length === 1 ? 'stays' : 'stay'} on the same spots`, 6000, { label: 'Move with it', run: () => this.undo() });
+    ui.toast(`${n1} ${moved.length === 1 ? 'stays' : 'stay'} on the same spots`, 10000, { label: 'Move with it', run: () => this.undo() });
   }
   aimsNow(): Record<string, { pan: number; tilt: number }[]> {
     const at = aimsOf(this.show), out: Record<string, { pan: number; tilt: number }[]> = {};
