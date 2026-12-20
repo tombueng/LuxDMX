@@ -48,3 +48,44 @@ test('a play: Release wants holding, no Auto GO or Tap, no letter keys on effect
   });
   expect(keys).toEqual({ keyed: 0, held: ['fadeOut', 'releaseAll'] });
 });
+
+// Space after touching the GO bar's list picker: GO, not the picker opening (nothing happened on the call)
+test('Space is GO after touching the list picker on the GO bar', async ({ page }) => {
+  await openConnected(page);
+  await page.locator('.top .show').click();
+  await startTemplate(page, 'Theatre');
+  await page.locator('.top .modes').getByRole('tab', { name: 'Live' }).click();
+  const at = () => page.evaluate(() => { const a = (window as any).__luxdmx, s = a.engine.status(a.liveList.id); return s.running ? s.index : -1; });
+  await page.keyboard.press('Space');
+  await expect.poll(at).toBe(0);
+  await page.waitForTimeout(400);                       // (GO's double-press guard)
+  await page.locator('.live .strip').getByLabel('Cue list for GO').focus();
+  await page.keyboard.press('Space');
+  await expect.poll(at).toBe(1);
+  await page.waitForTimeout(400);
+  await page.keyboard.press('Space');
+  await expect.poll(at).toBe(2);
+});
+
+// Program with the play on stage and another list in the deck (to borrow a colour): Space goes on
+// with the play, not the deck's list on top of it
+test('Program: Space goes on with the play on stage whatever list the deck shows', async ({ page }) => {
+  await openConnected(page);
+  await page.locator('.top .show').click();
+  await startTemplate(page, 'Theatre');
+  await page.locator('.top .modes').getByRole('tab', { name: 'Live' }).click();
+  await page.keyboard.press('Space');
+  // (not the house lights over it: they run on their own)
+  const st = () => page.evaluate(() => { const a = (window as any).__luxdmx; return a.show.cueLists.filter((l: any) => (l.priority ?? 'normal') !== 'high' && a.engine.status(l.id).running).map((l: any) => [l.name, a.engine.status(l.id).index]); });
+  await expect.poll(st).toHaveLength(1);
+  const [[play]] = await st();
+  await page.waitForTimeout(400);
+  await page.locator('.top .modes').getByRole('tab', { name: 'Program' }).click();
+  const other = await page.evaluate(() => { const a = (window as any).__luxdmx, o = a.show.cueLists.find((l: any) => l.id !== a.liveList.id && l.cues.length); a.currentList = o.id; return o.name; });
+  await page.locator('body').click({ position: { x: 5, y: 5 } }).catch(() => {});
+  await page.evaluate(() => (document.activeElement as HTMLElement)?.blur());
+  await page.keyboard.press('Space');
+  await expect.poll(st).toEqual([[play, 1]]);
+  await expect(page.locator('.toast', { hasText: `Space: GO on ${play}` })).toBeVisible();
+  expect(other).toBeTruthy();
+});

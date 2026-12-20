@@ -2337,6 +2337,11 @@ class App {
     // (only in a play: in a list of moods a new look goes at the end, the keys of the others stay)
     let at = isPlay(list) && st.running && st.index >= 0 && st.index < list.cues.length - 1 ? st.index + 1 : list.cues.length;
     if (opt.num !== undefined) { freezeNumbers(list); const k = list.cues.findIndex((_, i) => cueNum(list, i) > opt.num!); at = k < 0 ? list.cues.length : k; }
+    // (a card picked in a play that isn't the one on stage: after that card. Card 12 picked, cue 3 on
+    // stage from recording: the new cue went in as 3.5, the tech wanted 12.5)
+    const picked = this.cueSel.length === 1 ? list.cues.findIndex((c) => c.id === this.cueSel[0]) : -1;
+    const afterPick = opt.num === undefined && isPlay(list) && picked >= 0 && picked !== (st.running ? st.index : -1);
+    if (afterPick) at = picked + 1;
     const cue: Cue = { id: newId('c'), name: '', values, fade: opt.fade ?? 2, advance: { mode: 'manual' } };
     if (fx.length) cue.effects = fx;
     this.liveFx = this.engine.liveEffects();
@@ -2352,7 +2357,7 @@ class App {
     // A cue numbered somewhere else in a play that's running (record cue 40 while on cue 3): it's
     // stored, the play stays where it is, and the programmer keeps what it holds (nothing changes
     // on stage; Clear lets go), as on a desk.
-    if (opt.num !== undefined && isPlay(list) && st.running && at !== st.index + 1) {
+    if ((opt.num !== undefined || afterPick) && isPlay(list) && st.running && at !== st.index + 1) {
       this.recUndo = null;
       this.cueSel = [cue.id];
       this.markDirty(30);

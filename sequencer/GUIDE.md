@@ -397,7 +397,9 @@ Three more demos come with their own room on the 3D stage:
   mid-scene started an effect), no Blinder, Drop or Tempo; Release all and Fade out want holding, and
   so does Release on the GO bar (a tap says so); no Auto GO or Tap there. The
   house lights get GO and Back. Any page can have one (Edit, Add, "A whole cue list").
-- **Cue numbers like the script's**: a cue recorded or pasted between 20 and 21 is 20.5, and the
+- **Cue numbers like the script's**: a cue recorded or pasted between 20 and 21 is 20.5, and the In a play, Record goes after the card you
+  picked when that isn't the cue on stage (card 12 picked: 12.5; the play stays where it is), else
+  after the cue on stage; the
   numbers stay with their cues from then on (on the cards, the GO bar, the cue sheet, the phone).
   Type a number into a cue's settings to set it: the cue moves to where that number says (0.5 goes
   before 1), and a number another cue has is said; once the numbers aren't 1, 2, 3 any more the
@@ -565,6 +567,9 @@ Three more demos come with their own room on the 3D stage:
   your layout, keys and MIDI; a new look goes on it next to the others, and a list, an effect or a
   group made later shows as "2 new in the show" at the top: one tap puts them on the page (Undo
   takes them off). In Edit a finger moves a control by its grip, the keyboard with Alt+arrows.
+  Space is GO also right after touching the GO bar's list picker or a number field (they let go of
+  the focus). In Program, while a play is on stage, Space goes on with the play whatever list the
+  deck shows (said once); the deck's own GO button plays the deck's list.
 - **Console** (the Console tab, a row of faders as its icon on a laptop; on a tablet or a phone in
   the ⋯ menu, near the top; or Ctrl+K): the app laid out like a compact lighting desk, for a mouse,
   a keyboard or a touch screen. The ? next to Enter has examples, and so does typing "help". The

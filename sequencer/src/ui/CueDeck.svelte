@@ -12,7 +12,7 @@
   import CueInspector from './CueInspector.svelte';
   import { editUnseen, saveUnseen } from './unseen';
   import { app } from '../app.svelte';
-  import { dialogOpen, focusSelect, spaceIsGo, ui, listKeys, menuKey, asPercent } from './ui.svelte';
+  import { dialogOpen, focusSelect, spaceIsGo, spaceTypes, ui, listKeys, menuKey, asPercent } from './ui.svelte';
   import { partials } from './partialLooks';
   import { othersDark, saidRecorded } from './recorded';
   import { layoutKey, lookSvg, svgImage } from './thumb';
@@ -170,10 +170,25 @@
     if (drag && dropAt) app.moveCues(drag, dropAt.index + (dropAt.after ? 1 : 0));
     drag = null; dropAt = null;
   }
+  let spaceSaid = false;
   function global(e: KeyboardEvent) {
     const tag = (e.target as HTMLElement).tagName;
-    if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || !list || app.view !== 'program' || dialogOpen()) return;
-    if (e.code === 'Space') { if (spaceIsGo(e)) { e.preventDefault(); app.go(); } else if (e.repeat) e.preventDefault(); }
+    if (!list || app.view !== 'program' || dialogOpen()) return;
+    if ((tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') && !(e.code === 'Space' && !spaceTypes(e.target))) return;
+    if (e.code === 'Space') {
+      if (!spaceIsGo(e)) { if (e.repeat) e.preventDefault(); return; }
+      e.preventDefault();
+      if (tag === 'INPUT' || tag === 'SELECT') (e.target as HTMLElement).blur();
+      // (a play on stage: Space goes on with it, whatever list the deck shows; the Looks tab opened to
+      // borrow a colour put Warm wash over cue 1 of the play at tech. The deck's own GO plays the deck's)
+      const live = app.liveList;
+      if (live && live.id !== list.id && isPlay(live) && app.engine.status(live.id).running) {
+        app.go(live.id);
+        if (!spaceSaid) { spaceSaid = true; ui.toast(`Space: GO on ${live.name} (it's on stage). The GO button here plays ${list.name}.`, 5000); }
+        return;
+      }
+      app.go();
+    }
     // F2 renames the cue just recorded (or picked), wherever the focus is (after R it's on the colour you set)
     else if (e.key === 'F2' && !e.defaultPrevented && app.cueSel.length && !(e.target as HTMLElement).closest?.('.olist, .gp, .pp, [role="listbox"]')) {
       e.preventDefault(); renaming = app.cueSel[app.cueSel.length - 1];
