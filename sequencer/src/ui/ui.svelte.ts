@@ -147,6 +147,14 @@ export const typesText = (t: EventTarget | null) => {
   if (el.isContentEditable || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT') return true;
   return el.tagName === 'INPUT' && !NO_TEXT.has((el as HTMLInputElement).type);
 };
+// Space where nothing is typed with it: a pick list that's shut (Chrome opened it on Space: GO did
+// nothing on the call) and a number field (the GO bar's tempo, a fade) hand Space to GO.
+export const spaceTypes = (t: EventTarget | null) => {
+  const el = t as HTMLElement | null;
+  if (!el?.tagName || el.tagName === 'SELECT') return false;
+  if (el.tagName === 'INPUT' && (el as HTMLInputElement).type === 'number') return false;
+  return typesText(el);
+};
 // A dialog is open: page-wide keys (GO, intensity, live buttons) leave it alone, its keys are its own.
 export const dialogOpen = () => typeof document !== 'undefined' && !!document.querySelector('[aria-modal="true"]');
 // Space is GO everywhere, except on the few controls that need it themselves (a menu item, the

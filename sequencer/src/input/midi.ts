@@ -39,7 +39,7 @@ function attach() {
   if (!access) return;
   inputs = [];
   // a device that was unplugged can stay in the map for a while, marked disconnected
-  access.inputs.forEach((inp) => { if (inp.state === 'disconnected') return; inp.onmidimessage = (e) => handle(e.data, inp.name ?? undefined); inputs.push(inp.name ?? 'MIDI input'); });
+  access.inputs.forEach((inp) => { if (inp.state === 'disconnected') return; inp.onmidimessage = (e) => handle(e.data, inp.name ?? undefined, e.timeStamp); inputs.push(inp.name ?? 'MIDI input'); });
   for (const w of watchers) w(inputs);
 }
 
@@ -54,7 +54,9 @@ export function parseMidi(d: Uint8Array | null): MidiMsg | null {
   if (type === 0xb0) return { kind: 'cc', ch, num: d[1], value: d[2] / 127 };
   return null;
 }
-function handle(d: Uint8Array | null, dev?: string) {
+function handle(d: Uint8Array | null, dev?: string, at = performance.now()) {
+  // (clock, Start, Continue, Stop: one byte each, 24 clocks a beat, for whoever follows the tempo)
+  if (d && d.length === 1 && d[0] >= 0xf8) { clock?.(d[0], at, dev); return; }
   const m = parseMidi(d);
   if (!m) return;
   if (dev) m.dev = dev;
@@ -72,6 +74,10 @@ export function sendMidi(bytes: number[]) {
 }
 export const midiCanLight = () => { let yes = false; access?.outputs?.forEach((o) => { yes ||= o.state !== 'disconnected' && inputs.includes(o.name ?? ''); }); return yes; };
 export function onMidi(f: Listener | null) { listener = f; }
+let clock: ((b: number, at: number, dev?: string) => void) | null = null;
+export function onMidiClock(f: typeof clock) { clock = f; }
+// (for the tests and the fake: bytes as if a device sent them)
+export const midiFeed = (bytes: number[], dev?: string, at?: number) => handle(new Uint8Array(bytes), dev, at);
 // The next note or control that arrives goes to f instead of the pages.
 export function learnMidi(f: ((m: MidiMsg) => void) | null) { learn = f; }
 // (a binding learned from one device answers only that device; one from before devices were kept, any)

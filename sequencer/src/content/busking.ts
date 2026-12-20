@@ -83,14 +83,15 @@ export function buskingPage(show: Show, go = '') {
     let k = 0;
     for (const l of lists) {
       if ((l.priority ?? 'normal') === 'high') {
-        w.push({ id: `go-${l.id}`, type: 'list', list: l.id, action: 'go', key: ROW1[k++] });
+        w.push({ id: `go-${l.id}`, type: 'list', list: l.id, action: 'go', ...(play ? {} : { key: ROW1[k++] }) });
         w.push({ id: `back-${l.id}`, type: 'list', list: l.id, action: 'back' });
-      } else w.push({ id: `tog-${l.id}`, type: 'list', list: l.id, action: 'toggle', key: ROW1[k++] });
+      } else w.push({ id: `tog-${l.id}`, type: 'list', list: l.id, action: 'toggle', ...(play ? {} : { key: ROW1[k++] }) });
     }
   }
   if (show.effects.length) {
     w.push({ id: 'h-fx', type: 'label', label: 'Effects' });
-    show.effects.forEach((e, i) => w.push({ id: `fx-${e.id}`, type: 'effect', effect: e.id, action: 'toggle', key: ROW2[i] }));
+    // (a play: no letters either, an a or a q brushed mid-scene started an effect or the Looks)
+    show.effects.forEach((e, i) => w.push({ id: `fx-${e.id}`, type: 'effect', effect: e.id, action: 'toggle', ...(play ? {} : { key: ROW2[i] }) }));
     w.push({ id: 'stopfx', type: 'special', do: 'stopEffects', label: 'Stop effects' });
   }
   const fog = show.fixtures.filter((f) => caps(modeOf(types.get(f.typeId), f.mode)).fog).map((f) => f.id);
@@ -102,7 +103,7 @@ export function buskingPage(show: Show, go = '') {
     if (!play) show.groups.forEach((g, i) => w.push({ id: `flash-${g.id}`, type: 'group', group: g.id, level: 1, ...(strobes(g) ? { strobe: 0.8 } : {}), key: ROW3[i] }));
     // a hazer is a hazer: "Haze" when that's all there is
     const hazers = fog.every((id) => modeOf(types.get(show.fixtures.find((f) => f.id === id)!.typeId), show.fixtures.find((f) => f.id === id)!.mode)?.channels.some((c) => c.attr === 'haze'));
-    if (fog.length) w.push({ id: 'fog', type: 'fog', fixtures: fog, level: 1, burst: 3, max: 10, label: hazers ? 'Haze' : 'Fog', key: 'v' });
+    if (fog.length) w.push({ id: 'fog', type: 'fog', fixtures: fog, level: 1, burst: 3, max: 10, label: hazers ? 'Haze' : 'Fog', ...(play ? {} : { key: 'v' }) });
     // the DJ's big moments: everything white, and white + strobe + fog, while held
     if (!play && show.fixtures.length > 1) w.push({ id: 'blinder', type: 'special', do: 'blinder', label: show.groups.some((g) => /blind/i.test(g.name)) ? 'All white' : 'Blinder' });   // (a Blinder group has a button by that name right there)
     // (every light can strobe now: one with no strobe channel blinks its level)
@@ -114,9 +115,10 @@ export function buskingPage(show: Show, go = '') {
   for (const l of show.cueLists) if (!machines.includes(l)) w.push({ id: `lvl-${l.id}`, type: 'fader', target: 'list', ref: l.id });
   w.push({ id: 'gm', type: 'fader', target: 'grand', label: 'Grand master' });
   if (!play) w.push({ id: 'bpm', type: 'fader', target: 'bpm', label: 'Tempo' });
-  w.push({ id: 'fade', type: 'special', do: 'fadeOut', label: 'Fade out' });    // the end of a song: everything to black over 5 s
+  // (a play: the stage going dark by a brush of the tablet is the worst thing; they want holding)
+  w.push({ id: 'fade', type: 'special', do: 'fadeOut', label: 'Fade out', ...(play ? { hold: true as const } : {}) });    // the end of a song: everything to black over 5 s
   if (!play) w.push({ id: 'tap', type: 'special', do: 'tap', label: 'Tap', key: 'n' });
-  w.push({ id: 'relall', type: 'special', do: 'releaseAll', label: 'Release all' });
+  w.push({ id: 'relall', type: 'special', do: 'releaseAll', label: 'Release all', ...(play ? { hold: true as const } : {}) });
   return { id: 'busking', name: 'Main', widgets: w };     // not "Live": that's the mode it's in
 }
 

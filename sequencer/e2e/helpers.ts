@@ -7,7 +7,7 @@ import { test as base, expect, type BrowserContext, type Locator, type Page } fr
 // (a first visit opens the stage demo; tests start on the last show, an empty stage after fresh().
 // For a page of the test's own, or a browser context it makes itself: a second laptop)
 export async function startWhereTestsDo(on: Page | BrowserContext) {
-  await on.addInitScript(() => { try { if (!localStorage.getItem('luxdmx.seq.startwith')) localStorage.setItem('luxdmx.seq.startwith', JSON.stringify({ v: 1, data: 'last' })); } catch { /* storage blocked */ } });
+  await on.addInitScript(() => { try { if (!localStorage.getItem('luxdmx.seq.startwith')) localStorage.setItem('luxdmx.seq.startwith', JSON.stringify({ v: 1, data: 'last' })); if (!localStorage.getItem('luxdmx.seq.gl')) localStorage.setItem('luxdmx.seq.gl', JSON.stringify({ v: 1, data: 'fast' })); } catch { /* storage blocked */ } });
 }
 export const test = base.extend<{ pageErrors: void }>({
   pageErrors: [async ({ page }, use) => {

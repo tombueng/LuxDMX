@@ -23,7 +23,7 @@ replaced by the next visit's rather than piling up (one you changed stays in you
 **Play the demo with its intro** in Shows shows it again.
 
 **The quick way: These are my lights** (the empty stage's **Tell it what I have**, the welcome, or
-Ctrl+K). Say how many LED PARs, moving heads, LED bars, strobes and fog machines you have, how many
+Ctrl+K). Say how many dimmer channels (lamps on a dimmer pack: they come first, at 1 to 12 for twelve), LED PARs, moving heads, LED bars, strobes and fog machines you have, how many
 channels each has (or **Find my model** in the libraries; **Not sure** if you can't tell: once the show
 is made, **Find out the channels** has the first one show its channels one by one at its address,
 and what you find goes to all of that kind), where they are, and how big the stage is.
@@ -38,6 +38,8 @@ Live page; the ten looks are there to start your cues from. At the end it lists 
 **Try the looks** on Live or **Set up the heads**. With no box yet, **Connect your box** is there too.
 What was open stays under Shows, and everything can be changed
 later. It remembers your answers: for one PAR more, open it again and make the show anew.
+It opens the stage in 3D, or in 2D on a computer that draws 3D in software (an old laptop with no
+graphics driver, a VM: it drew one frame a second and GO came late); the 3D button is above the stage.
 
 1. **Connect your LuxDMX.** Top right, `+`, type the box's address (what you'd type to open its
    web page), **Add LuxDMX** (it connects at once: **Connect** on its pill does it again later) and **Allow** in the popup. The popup has to stay open: it's the
@@ -114,7 +116,7 @@ later. It remembers your answers: for one PAR more, open it again and make the s
    added to a show that already has looks can **play along like one that's there** ("In the
    looks: like PAR 3" in the Add dialog, suggested for a light of the same type or kind): they get
    its part in every look, its groups and its effects. Otherwise they stay dark until you set them.
-   **Show it off** (in the stage's header while nothing is placed on the song yet, or Ctrl+K): a
+   **Show it off** (in the stage's header while nothing is placed on the song yet, or Ctrl+K; never on a locked page): a
    little show on whatever is patched, right now. It makes looks if there are none, places them on
    the demo beat's parts (your own song if one is loaded), switches to 3D (on the small pub stage when it's a few lights and no room was picked) and plays. Undo takes the
    looks off the song again, Pause stops it.
@@ -150,6 +152,10 @@ later. It remembers your answers: for one PAR more, open it again and make the s
    computer and channel doesn't play the page. A very soft note (velocity under 10: crosstalk, a key
    brushed) is no press. Foot switches that send a program change learn too (a press each time). A
    pad that isn't on a button yet is said once, never for a device nothing was learned from.
+   **Follow the MIDI clock** (in the MIDI menu): a DAW, a drum machine or the band's sequencer sends
+   clock, and its tempo is the show's while it runs (the Tap button says *clock*; a tap does nothing
+   then). Start puts the chases on its beat one. When the clock stops for a second the show's own tempo
+   is back; the show's saved tempo is never changed by it.
    **Hold to fire** (in a button's settings): it goes only when held a moment (400 ms, tile, key or
    pad), so a foot brushing the pedal or a stray tap on the tablet doesn't put the blinders on. A tap
    says to hold it. A foot switch's program change fires at once anyway.
@@ -352,6 +358,9 @@ Three more demos come with their own room on the 3D stage:
 - **Follow the music** (the ♪ in the top bar): the microphone listens for the kick drum and sets
   the tempo, and tempo effects land on the beat. Nothing is recorded or sent anywhere. Works best
   with music that has a clear beat; the BPM field keeps your own tempo for when it's off.
+  **Right-click ♪** picks which input it listens to (the mixer's booth out on a USB interface rather
+  than the laptop's mic), kept on this computer; one that isn't plugged in falls back to the browser's
+  own. When the browser says no to the microphone it says how to allow it again.
 - **Sound effects**: "Sound pulse" makes lights pulse with the bass, "VU meter" fills a pixel bar
   (or a row of PARs) with the loudness. Both listen through ♪ (without it they just sit at full).
   The DJ / Party template has both, and a "Bass" look that uses them.
@@ -388,10 +397,14 @@ Three more demos come with their own room on the 3D stage:
   what was next. A cue can play a cue of another list ("play cue House full of House lights"), so
   the house comes up at the interval whatever it was on (Back doesn't run actions). For a play (cues
   with standby notes or follow-ons, or the list says so) the generated live page shows the whole cue list the way a play is run: number,
-  name, fade, what follows and the standby note, the cue on stage lit and kept in view, the next one
-  marked; holding a row jumps there (a tap doesn't). No number keys, no Blinder, Drop or Tempo; the
+  name, fade, what follows and the standby note, the cue on stage lit and kept in view with the next two under it, the next one
+  marked; holding a row jumps there (a tap doesn't). No number or letter keys (an a or a q brushed
+  mid-scene started an effect), no Blinder, Drop or Tempo; Release all and Fade out want holding, and
+  so does Release on the GO bar (a tap says so); no Auto GO or Tap there. The
   house lights get GO and Back. Any page can have one (Edit, Add, "A whole cue list").
-- **Cue numbers like the script's**: a cue recorded or pasted between 20 and 21 is 20.5, and the
+- **Cue numbers like the script's**: a cue recorded or pasted between 20 and 21 is 20.5, and the In a play, Record goes after the card you
+  picked when that isn't the cue on stage (card 12 picked: 12.5; the play stays where it is), else
+  after the cue on stage; the
   numbers stay with their cues from then on (on the cards, the GO bar, the cue sheet, the phone).
   Type a number into a cue's settings to set it: the cue moves to where that number says (0.5 goes
   before 1), and a number another cue has is said; once the numbers aren't 1, 2, 3 any more the
@@ -446,6 +459,9 @@ Three more demos come with their own room on the 3D stage:
   another device opens unlocked there.
 - **When the lights stop getting anything** (the box's Wi-Fi drops, someone closes the box's little
   window, or it stops answering) a red bar says so at the top, with Reconnect when a tap can fix it.
+  The same box added again at a new address (another venue's router gave it another one) is no
+  alarm: a blue note says where it is now, and **Forget the old address** takes the old entry out of
+  the show. Nor is a box whose universes another connected box plays.
   Reloaded (F5 in it), the little window is taken back by itself within a few seconds. With two boxes it says
   which universes get nothing, and which box (by its address too when both have the same name).
   Once the box is back the bar turns green for 15 seconds, so a link that keeps dropping doesn't
@@ -559,6 +575,9 @@ Three more demos come with their own room on the 3D stage:
   your layout, keys and MIDI; a new look goes on it next to the others, and a list, an effect or a
   group made later shows as "2 new in the show" at the top: one tap puts them on the page (Undo
   takes them off). In Edit a finger moves a control by its grip, the keyboard with Alt+arrows.
+  Space is GO also right after touching the GO bar's list picker or a number field (they let go of
+  the focus). In Program, while a play is on stage, Space goes on with the play whatever list the
+  deck shows (said once); the deck's own GO button plays the deck's list.
 - **Console** (the Console tab, a row of faders as its icon on a laptop; on a tablet or a phone in
   the ⋯ menu, near the top; or Ctrl+K): the app laid out like a compact lighting desk, for a mouse,
   a keyboard or a touch screen. The ? next to Enter has examples, and so does typing "help". The
@@ -578,6 +597,7 @@ Three more demos come with their own room on the 3D stage:
   | `cue 5 "Chorus"`, `cue 5 label Chorus` | cue 5's name |
   | `update`, `update cue 5` | the cue on stage; cue 5 |
   | `goto cue 5`, `cue 5 time 3`, `delete cue 5` | by the cue's number, in the list Live plays or in `list 2` |
+  | `cue 5 delay 2`, `cue 5 time 3 delay 0.5` | seconds the cue waits before its fade starts (`wait` works too); `delay 0` starts it at once again |
   | `copy cue 1 at cue 10`, `move cue 3 to 9.5` | a copy of cue 1 as cue 10; cue 3 renumbered (it moves to where 9.5 goes); a number that's taken is said |
   | `go`, `back`, `release`, `go 2` | the list Live plays, or list 2 (GO on the last cue and Back on the first say so) |
   | `release all`, `off` | everything lets go |
@@ -1475,7 +1495,8 @@ generic ones as QLC+'s generic types), a scene per cue with the exact DMX values
 list, moves as EFX.
 
 **Paper and spreadsheets**: a list's tab menu prints that list's cue sheet; the menu (⋯, top right) prints one of every list (cue, fade, the lights at their levels, what
-happens next, notes; "Save as PDF" in the print dialog) or saves it as CSV (written the way this
+happens next, notes, and a blank Changes column to pencil in at tech; Then and Effects only when a cue
+uses them; "Save as PDF" in the print dialog) or saves it as CSV (written the way this
 browser writes numbers: in a German one with ';' between the columns and 2,5 for the times, so
 German Excel opens it as it is). **Print the patch**
 gives the setup sheet for the venue: every fixture by universe and address, its mode, and the DIP

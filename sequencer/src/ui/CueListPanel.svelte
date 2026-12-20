@@ -5,7 +5,7 @@
   // Enter on a focused row does it from the keyboard.
   import { app } from '../app.svelte';
   import { cueNumber } from '../model/cuenum';
-  import { revealIn } from './reveal';
+  import { revealAhead } from './reveal';
   import type { Advance, Widget } from '../model/types';
 
   let { w, editing = false, selected = false, onselect, onmenu }: { w: Widget & { type: 'cuelist' }; editing?: boolean; selected?: boolean; onselect?: (e: MouseEvent) => void; onmenu?: (e: MouseEvent) => void } = $props();
@@ -18,8 +18,9 @@
   const then = (a: Advance) => a.mode === 'follow' ? (a.time ? `then ${a.time} s` : 'follows') : a.mode === 'wait' ? `auto ${a.time} s` : a.mode === 'beats' ? `${a.beats} beats` : '';
 
   let rowsEl = $state<HTMLElement>();
-  // (this list only, not the page; again when the cue on stage gets a note: its row grows)
-  $effect(() => { void list?.cues[live]?.note; if (live >= 0 && rowsEl) revealIn(rowsEl, rowsEl.children[live] as HTMLElement); });
+  // (this list only, not the page; again when the cue on stage gets a note: its row grows. The next
+  // two under it in view: the green row sat at the bottom edge, the next cue's standby below the fold)
+  $effect(() => { void list?.cues[live]?.note; if (live >= 0 && rowsEl) revealAhead(rowsEl, rowsEl.children[live] as HTMLElement, rowsEl.children[Math.min(live + 2, rowsEl.children.length - 1)] as HTMLElement); });
   // one tab stop: the row on stage (or the first); the arrows move between rows
   const focusAt = $derived(live >= 0 ? live : 0);
   // Space is GO here too (like everywhere on a live page), never "jump to this row": a row keeps

@@ -31,7 +31,8 @@ import { patchSheetHtml } from './export/patchsheet';
 import { pictureColors } from './content/pictureColors';
 import { aimsOf, starterLooks } from './content/looks';
 import { findQlc } from './library/catalog';
-import { onMidi, onMidiInputs } from './input/midi';
+import { onMidi, onMidiClock, onMidiInputs } from './input/midi';
+import { MidiClock } from './input/midiClock';
 import { MidiIn } from './app/midi.svelte';
 import { describeChange } from './model/diff';
 import { cueNum, cueNumber, freezeNumbers, numbersFor, renumber } from './model/cuenum';
@@ -46,7 +47,7 @@ import { listShows, readShow, writeShow, deleteShow as dbDelete, listMyTypes, sa
 import { ui } from './ui/ui.svelte';
 import { copyClip, readClip } from './store/clipboard';
 import { bundle, isZip, storedOf, unbundle } from './store/bundle';
-import { CURRENT_SHOW, HELD, LEFT_IN_LIVE, LIVING_ROOM, LAST_PLAYED, OUTPUT_LOCKED_LIVE, OUTPUT_TAB, PLAYING_TAB, SCHEDULE_LOOKED, UNDO_TAB, WAS_ARMED } from './store/kept';
+import { MIDI_CLOCK, CURRENT_SHOW, HELD, LEFT_IN_LIVE, LIVING_ROOM, LAST_PLAYED, OUTPUT_LOCKED_LIVE, OUTPUT_TAB, PLAYING_TAB, SCHEDULE_LOOKED, UNDO_TAB, WAS_ARMED } from './store/kept';
 import { getModel, getSong, putModel, putSong } from './store/audio';
 import { moveCueRefs, prune, prunedText } from './model/prune';
 import { stageSvg } from './ui/thumb';
@@ -431,6 +432,7 @@ class App {
     this.thread.beforeCommand = () => { if (this.savePending && !this.holdUndo) this.checkpoint(true); };
     this.startClock();
     onMidi((m) => this.midiIn.take(m));
+    onMidiClock((b, at) => this.clockIn(b, at));
     // A controller unplugged while a pad was down: what it held is let go.
     let inputs = 0;
     onMidiInputs((names) => { if (names.length < inputs) this.midiIn.releaseAll(); inputs = names.length; });
@@ -672,7 +674,21 @@ class App {
   private liveListOf: { show: Show; rev: number; go: string; list: CueList | undefined } | null = null;
   // The tempo everything runs at right now.
   // (following the microphone wins; then a song playing on the timeline, at its own tempo)
+  // A MIDI clock (the DAW, a drum machine, the band's sequencer), when followed: its tempo before
+  // anything else, its beats put the beat clock on them. Gone quiet for a second: back to the show's.
+  midiBpm = $state<number | null>(null);
+  private midiClock = new MidiClock();
+  clockIn(b: number, at: number) {
+    if (!MIDI_CLOCK.get()) { if (this.midiBpm !== null) this.midiBpm = null; return; }
+    if (b === 0xfa) { this.midiClock.start(); return; }
+    if (b === 0xfc) { this.midiClock.stop(); return; }
+    if (b !== 0xf8) return;
+    const r = this.midiClock.tick(at);
+    if (r.bpm !== undefined && (this.midiBpm === null || Math.abs(r.bpm - this.midiBpm) >= 0.1)) this.midiBpm = r.bpm;
+    if (r.beat) { this.engine.alignBeat(); this.engine.syncBeats(this.engine.beatCount); }
+  }
   get bpm() {
+    if (this.midiBpm !== null) return this.midiBpm;
     if (this.music.on && this.music.confidence >= 0.5 && this.music.bpm) return Math.round(this.music.bpm);
     const tb = this.show.timeline?.bpm;
     return this.timeline.playing && tb !== undefined && Number.isFinite(tb) && tb >= 20 && tb <= 300 ? tb : this.show.settings.bpm;
@@ -1114,6 +1130,7 @@ class App {
   // went out last goes out again with fog and the machines off (their timers can't run meanwhile),
   // and it says so once.
   private tick() {
+    if (this.midiBpm !== null && this.midiClock.quiet(performance.now())) this.midiBpm = null;
     const t0 = performance.now();
     try { this.frame(); this.failing = false; } catch (e) {
       if (!this.failing) {
@@ -2320,6 +2337,11 @@ class App {
     // (only in a play: in a list of moods a new look goes at the end, the keys of the others stay)
     let at = isPlay(list) && st.running && st.index >= 0 && st.index < list.cues.length - 1 ? st.index + 1 : list.cues.length;
     if (opt.num !== undefined) { freezeNumbers(list); const k = list.cues.findIndex((_, i) => cueNum(list, i) > opt.num!); at = k < 0 ? list.cues.length : k; }
+    // (a card picked in a play that isn't the one on stage: after that card. Card 12 picked, cue 3 on
+    // stage from recording: the new cue went in as 3.5, the tech wanted 12.5)
+    const picked = this.cueSel.length === 1 ? list.cues.findIndex((c) => c.id === this.cueSel[0]) : -1;
+    const afterPick = opt.num === undefined && isPlay(list) && picked >= 0 && picked !== (st.running ? st.index : -1);
+    if (afterPick) at = picked + 1;
     const cue: Cue = { id: newId('c'), name: '', values, fade: opt.fade ?? 2, advance: { mode: 'manual' } };
     if (fx.length) cue.effects = fx;
     this.liveFx = this.engine.liveEffects();
@@ -2335,7 +2357,7 @@ class App {
     // A cue numbered somewhere else in a play that's running (record cue 40 while on cue 3): it's
     // stored, the play stays where it is, and the programmer keeps what it holds (nothing changes
     // on stage; Clear lets go), as on a desk.
-    if (opt.num !== undefined && isPlay(list) && st.running && at !== st.index + 1) {
+    if ((opt.num !== undefined || afterPick) && isPlay(list) && st.running && at !== st.index + 1) {
       this.recUndo = null;
       this.cueSel = [cue.id];
       this.markDirty(30);
@@ -2927,8 +2949,20 @@ class App {
   // A box the red bar speaks for: it was live and dropped, or it isn't connected while the lights
   // are expected on (the show locked for the service, not in a second tab; or picked up after a
   // restart and playing). The box's pill then leaves the button to the bar.
+  // The same box back at another address (the DJ's box gets a new IP from every venue's router): it
+  // answers there by the same name. The old entry isn't an alarm then, it's a leftover to forget.
+  movedTo(b: Bridge): Bridge | undefined {
+    if (b.state === 'ready' || !b.name) return undefined;
+    // (by its name and what it plays: two boxes of the same make on different universes are two boxes)
+    const unis = (x: Bridge) => [...new Set([...x.outputs.filter((o) => o.en).map((o) => o.uni), ...x.pixels])].sort((p, q) => p - q).join();
+    return this.bridges.find((x) => x !== b && x.state === 'ready' && x.name === b.name && unis(x) === unis(b));
+  }
   alarmed(b: Bridge): boolean {
     if (b.state === 'ready') return false;
+    // (a red bar that stays on while every light works teaches you to ignore the red bar)
+    if (this.movedTo(b)) return false;
+    const unis = [...b.outputs.filter((o) => o.en).map((o) => o.uni), ...b.pixels];
+    if (unis.length && unis.every((u) => this.bridges.some((x) => x !== b && x.state === 'ready' && x.wants(u)))) return false;
     if (b.lostAt > 0) return true;
     const playing = Object.values(this.status).some((s) => s?.running);
     return ((this.locked && !this.othersPlay) || (playing && this.coldStart)) && b.state !== 'opening' && b.state !== 'asking';
@@ -3312,6 +3346,7 @@ class App {
   // handled one tap 3 s late, and the average of the gaps made 128 into 40. The middle gap of the
   // last few counts, gaps far off it are left out; a pause of 2 s starts a new run.
   tap(at = performance.now() / 1000) {
+    if (this.midiBpm !== null) { ui.toast('The tempo comes from the MIDI clock now', 2000); return; }
     const now = at, last = this.tapTimes[this.tapTimes.length - 1];
     if (last !== undefined && (now - last > 2 || now < last)) this.tapTimes = [];
     this.tapTimes = [...this.tapTimes, now].slice(-8);

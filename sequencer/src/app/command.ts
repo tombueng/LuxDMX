@@ -116,8 +116,11 @@ function commandAction(app: App, c: Command): Said | undefined {
       if (c.action === 'goto') { app.jump(list.id, k); return { ok: true, said: `Cue ${fmtNum(c.cue!)} ${q.name} in ${list.name}${app.safeNote(list.id)}` }; }
       app.checkpoint();
       if (c.action === 'delete') { freezeNumbers(list); list.cues.splice(k, 1); app.cueSel = app.cueSel.filter((id) => id !== q.id); return { ok: true, said: `Deleted cue ${fmtNum(c.cue!)} ${q.name} (Undo brings it back)` }; }
-      q.fade = c.time!;
-      return { ok: true, said: `Cue ${fmtNum(c.cue!)} fades in ${fmtNum(c.time!)} s` };
+      if (c.time !== undefined) q.fade = c.time;
+      if (c.delay !== undefined) { if (c.delay > 0) q.delay = c.delay; else delete q.delay; }
+      app.markDirty(0);
+      const said = [c.time !== undefined ? `fades in ${fmtNum(c.time)} s` : '', c.delay !== undefined ? (c.delay > 0 ? `waits ${fmtNum(c.delay)} s first` : 'starts at once') : ''].filter(Boolean).join(', ');
+      return { ok: true, said: `Cue ${fmtNum(c.cue!)} ${said}` };
     }
     // (GO on the last cue and Back on the first did nothing and said they had)
     case 'go': {

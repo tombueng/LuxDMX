@@ -78,12 +78,19 @@ export function cueSheetCsv(show: Show, decimal: '.' | ',' = '.'): string {
 export function cueSheetHtml(show: Show, only?: string): string {
   const all = rows(show, only);
   const lists = [...new Set(all.map((r) => r.list))];
-  const tables = lists.map((l) => `
+  // (for the stage manager: columns nothing uses go, "Then: GO" on every row said nothing and an
+  // empty Effects column in a dimmer play took the room the standby line wrapped in; a blank column
+  // to pencil the changes in at tech)
+  const tables = lists.map((l) => {
+    const rs = all.filter((r) => r.list === l), thenCol = rs.some((r) => r.then !== 'GO'), fxCol = rs.some((r) => r.effects || r.actions);
+    const cols = [['#', '2.6rem'], ['Cue', '30%'], ['Fade', '8%'], ...(thenCol ? [['Then', '11%']] : []), ...(fxCol ? [['Effects / also', '14%']] : []), ['Note', ''], ['Changes', '13%']];
+    return `
     <h2>${esc(l)}</h2>
-    <table><colgroup><col style="width:2.6rem"><col style="width:36%"><col style="width:10%"><col style="width:12%"><col style="width:16%"><col></colgroup>
-    <thead><tr><th>#</th><th>Cue</th><th>Fade</th><th>Then</th><th>Effects / also</th><th>Note</th></tr></thead><tbody>
-    ${all.filter((r) => r.list === l).map((r) => `<tr><td class="n">${r.n}</td><td><b>${esc(r.name)}</b><div class="l">${esc(r.lights)}</div></td><td>${esc(r.fade)}</td><td>${esc(r.then)}</td><td>${esc([r.effects, r.actions].filter(Boolean).join('; '))}</td><td class="note">${esc(r.note)}</td></tr>`).join('')}
-    </tbody></table>`).join('');
+    <table><colgroup>${cols.map(([, w]) => (w ? `<col style="width:${w}">` : '<col>')).join('')}</colgroup>
+    <thead><tr>${cols.map(([h]) => `<th>${h}</th>`).join('')}</tr></thead><tbody>
+    ${rs.map((r) => `<tr><td class="n">${r.n}</td><td><b>${esc(r.name)}</b><div class="l">${esc(r.lights)}</div></td><td>${esc(r.fade)}</td>${thenCol ? `<td>${esc(r.then)}</td>` : ''}${fxCol ? `<td>${esc([r.effects, r.actions].filter(Boolean).join('; '))}</td>` : ''}<td class="note">${esc(r.note)}</td><td class="pen"></td></tr>`).join('')}
+    </tbody></table>`;
+  }).join('');
   return `<!doctype html><html><head><meta charset="utf-8"><title>Cue sheet: ${esc(show.meta.name)}</title>
 <style>
   /* On paper: its own margins (they added up with the print dialog's to 2.5 cm), the page number and
@@ -96,7 +103,7 @@ export function cueSheetHtml(show: Show, only?: string): string {
   h2 { font-size: 12pt; margin: 1.2rem 0 .3rem; border-bottom: 2px solid #111; padding-bottom: .15rem; break-after: avoid; }
   table { width: 100%; border-collapse: collapse; table-layout: fixed; } th, td { text-align: left; vertical-align: top; padding: .3rem .4rem; border-bottom: 1px solid #ccc; overflow-wrap: anywhere; }
   th { font-size: 9pt; text-transform: uppercase; letter-spacing: .05em; color: #555; }
-  .n { font-weight: 700; } .l { color: #666; font-size: 9pt; } .note { font-style: italic; }
+  .n { font-weight: 700; font-size: 12pt; } .pen { border-left: 1px dotted #bbb; } .l { color: #666; font-size: 9pt; } .note { font-style: italic; }
   tr { break-inside: avoid; }
   @media screen { body { max-width: 60rem; } .print { position: fixed; top: 1rem; right: 1rem; font: inherit; padding: .4rem 1rem; } }
   @media print { .print { display: none; } body { margin: 0; } }

@@ -17,6 +17,12 @@ describe('the cue sheet', () => {
     const html = cueSheetHtml(s);
     expect(html).toContain('Front 1, 2 @ 50 % · Back 1 @ full');
   });
+  it('for the stage manager: no Then when every cue is GO, no Effects when none has any, a blank Changes column', () => {
+    const html = cueSheetHtml(s, 'play');
+    expect(html).not.toContain('<th>Then</th>');
+    expect(html).not.toContain('<th>Effects / also</th>');
+    expect(html).toContain('<th>Note</th><th>Changes</th>');
+  });
   it('one list only, from its own menu', () => {
     const html = cueSheetHtml(s, 'play');
     expect(html).toContain('The Play');

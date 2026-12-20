@@ -13,6 +13,8 @@
   // (when: app.alarmed. Locked for the service: from the start, the timetable may play into nothing
   // at 09:30; after a restart that picked the show up: once something plays; never in a second tab)
   const lost = $derived((void app.bridgeRev, void app.status, app.bridges.filter((b) => app.alarmed(b))));
+  // (the same box answering at a new address: the old one is a leftover, one tap forgets it)
+  const moved = $derived((void app.bridgeRev, app.locked ? [] : app.bridges.flatMap((b) => { const to = app.movedTo(b); return to ? [{ b, to }] : []; })));
   // Pixel lights no connected box says it plays: they'd stay dark without a word. Quieter than the
   // above (a show with more pixel universes than this box has is fine to rehearse), and it can be
   // waved away until the list changes.
@@ -74,6 +76,13 @@
     {#if !app.locked}<button class="primary" onclick={() => ui.askBox++}>Connect your box</button>{/if}
   </div>
 {/if}
+{#each moved as { b, to } (b.host)}
+  <div class="lost moved" role="status">
+    <Icon name="link" />
+    <span><b>{b.name}</b> is at {to.host} now, the lights get it from there. {b.host} is its old address.</span>
+    <button class="primary" onclick={() => app.removeDevice(b.host)}>Forget the old address</button>
+  </div>
+{/each}
 {#each lost as b (b.host)}
   <div class="lost" role="alert">
     <Icon name="warn" />
@@ -116,6 +125,7 @@
   .lost { display: flex; align-items: center; gap: .6rem; padding: .45rem .9rem; background: #3a1030; border-bottom: 1px solid var(--pink); color: var(--text); flex-wrap: wrap; }
   .lost > :global(svg) { color: var(--pink); flex: none; }
   .lost.slow { background: #3a2a10; border-bottom-color: var(--orange); } .lost.slow > :global(svg) { color: var(--orange); }
+  .lost.moved { background: #10283a; border-bottom-color: var(--accent, #4aa3ff); } .lost.moved > :global(svg) { color: var(--accent, #4aa3ff); }
   .lost.back { background: #10301a; border-bottom-color: var(--green); } .lost.back > :global(svg) { color: var(--green); }
   .lost span, .note span { flex: 1; min-width: 12rem; }
   .note { display: flex; align-items: center; gap: .6rem; padding: .3rem .9rem; border-bottom: 1px solid var(--line); color: var(--muted); font-size: .86rem; flex-wrap: wrap; }

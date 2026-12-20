@@ -7,6 +7,8 @@ import { lightIt } from './lightIt';
 import { sectionStarts } from '../timeline/beat';
 
 export async function showOff(): Promise<void> {
+  // (locked for the service: a kid tapped it during the sermon and the church got a techno beat)
+  if (app.locked) { ui.toast('Locked for the show: unlock to play a demo', 3000); return; }
   if (!app.show.fixtures.length) { ui.toast('No lights yet: add a few first', 5000, { label: 'Add lights', run: () => (ui.modal = 'myLights') }); return; }
   const P = app.timeline, showId = app.showId;
   // (blind with a box there: the friend is looking at the real lights)

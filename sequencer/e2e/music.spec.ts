@@ -67,3 +67,33 @@ test('the effect library stays smooth with the music on', async ({ page, context
   const fps = await page.evaluate(() => new Promise<number>((res) => { let n = 0; const t0 = performance.now(); const f = () => { n++; if (performance.now() - t0 < 2000) requestAnimationFrame(f); else res(n / 2); }; requestAnimationFrame(f); }));
   expect(fps).toBeGreaterThan(25);
 });
+
+// The DJ's mixer on a USB interface, not the laptop's mic: right-click ♪ picks the input (kept); one
+// that's gone falls back to the browser's own; a "no" from the browser is said plainly
+test('which input the music is heard from; a gone one falls back; a denied microphone said plainly', async ({ page, context }) => {
+  await context.grantPermissions(['microphone']);
+  await openConnected(page);
+  const btn = page.locator('.top').getByRole('button', { name: 'Follow the music' });
+  await btn.click({ button: 'right' });
+  const menu = page.locator('.ctx');
+  await expect(menu).toContainText('Listen to');
+  const items = menu.getByRole('menuitem');
+  expect(await items.count()).toBeGreaterThan(1);
+  await items.nth(1).click();                                   // the first real input
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('luxdmx.seq.micInput') || '{}').data)).toBeTruthy();
+  await btn.click();
+  await expect(btn).toHaveAttribute('aria-pressed', 'true');
+  await btn.click();
+  // an input that's not there any more: the browser's own
+  await page.evaluate(() => localStorage.setItem('luxdmx.seq.micInput', JSON.stringify({ v: 1, data: 'gone-device' })));
+  await page.reload();
+  await page.waitForFunction(() => !!(window as any).__luxdmx);
+  const b2 = page.locator('.top').getByRole('button', { name: 'Follow the music' });
+  await b2.click();
+  await expect(b2).toHaveAttribute('aria-pressed', 'true');
+  await b2.click();
+  // the browser says no
+  await page.evaluate(() => { navigator.mediaDevices.getUserMedia = async () => { throw new DOMException('Permission denied', 'NotAllowedError'); }; });
+  await b2.click();
+  await expect(page.locator('.toast')).toContainText("Can't listen: the browser said no to the microphone");
+});

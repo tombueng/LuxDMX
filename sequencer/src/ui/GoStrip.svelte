@@ -7,7 +7,8 @@
   import { ui } from './ui.svelte';
   import AutoLooks from './AutoLooks.svelte';
   import { autoCount, autoNext } from '../model/autoGo';
-  import { isFogTimer } from '../model/library';
+  import { isFogTimer, isPlay } from '../model/library';
+  import { HOLD_MS } from '../app.svelte';
   import { isMachineList } from '../content/busking';
 
   // the songs to pick for GO: not the fog timers
@@ -18,6 +19,12 @@
   // (not the fog timers, nor the machines' own shot lists: those are buttons, not looks)
   const lists = $derived(app.show.cueLists.filter((l) => !isFogTimer(l) && !isMachineList(l, app.isMachineFx)));
   const list = $derived(app.liveList);
+  // A play: Release wants holding (a tap went dark in front of the audience), Auto GO and Tap are
+  // a band's things (one wrong pick and the play ran itself every bar)
+  const play = $derived(!!list && isPlay(list));
+  let relTimer: ReturnType<typeof setTimeout> | undefined, relDone = false;
+  function relDown() { if (!play) return; relDone = false; clearTimeout(relTimer); relTimer = setTimeout(() => { relDone = true; if (list) app.release(list.id); }, HOLD_MS); }
+  function relUp() { if (!play) return; if (relTimer && !relDone) { clearTimeout(relTimer); relTimer = undefined; ui.toast('Release: hold it a moment (a play goes dark)', 2500); } }
   const st = $derived(list ? app.status[list.id] : undefined);
   const now = $derived(st?.running ? list?.cues[st.at] : undefined);
   const next = $derived.by(() => {
@@ -60,8 +67,8 @@
       {#if next?.note}<div class="standby" title={next.note}>{next.note}</div>{/if}
       {#if st?.running}<div class="bar"><span style="width:{(st.progress ?? 0) * 100}%"></span></div>{/if}
     </div>
-    {#if !app.locked && stepping}<button onclick={() => app.release(list.id)} disabled={!st?.running} title="Fade this list out">Release</button>{/if}
-    {#if stepping && (!app.locked || app.autoGo > 0)}
+    {#if !app.locked && stepping}<button onclick={(e) => { if (!play || !e.detail) app.release(list.id); }} onpointerdown={relDown} onpointerup={relUp} onpointerleave={() => { if (play && relTimer && !relDone) { clearTimeout(relTimer); relTimer = undefined; } }} disabled={!st?.running} title={play ? 'Hold to fade the play out' : 'Fade this list out'}>Release</button>{/if}
+    {#if stepping && ((!app.locked && !play) || app.autoGo > 0)}
     <label class="auto" class:on={app.autoGo > 0} title="GO by itself every few bars, on the beat (with ♪ follow the music, on the music's beat)">
       <span>Auto GO</span>
       <select value={String(app.autoGo)} onpointerdown={picked} onchange={(e) => { app.autoGo = +(e.target as HTMLSelectElement).value; letGo(e); }} aria-label="Auto GO">
@@ -71,7 +78,7 @@
     </label>
     {/if}
     <!-- (a phone: the page's own Tap is two screens down, and the tempo is what Auto GO and the chases go by) -->
-    {#if !app.locked && stepping}<button class="tap" onpointerdown={(e) => { e.preventDefault(); app.tap(e.timeStamp / 1000); }} onclick={(e) => { if (!e.detail) app.tap(); }} aria-label="Tap the tempo, now {Math.round(app.bpm)} BPM">Tap <b>{Math.round(app.bpm)}</b></button>{/if}
+    {#if !app.locked && stepping && !play}<button class="tap" onpointerdown={(e) => { e.preventDefault(); app.tap(e.timeStamp / 1000); }} onclick={(e) => { if (!e.detail) app.tap(); }} aria-label="Tap the tempo, now {Math.round(app.bpm)} BPM{app.midiBpm !== null ? ' from the MIDI clock' : ''}" title={app.midiBpm !== null ? 'The tempo comes from the MIDI clock (a tap does nothing while it runs)' : undefined}>{app.midiBpm !== null ? 'Clock' : 'Tap'} <b>{Math.round(app.bpm)}</b></button>{/if}
     <span class="grow"></span>
     {@render bo()}
   </div>
