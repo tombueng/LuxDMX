@@ -5,7 +5,7 @@
   import { ui } from './ui.svelte';
   import Icon from './Icon.svelte';
   import ChannelWizard from './ChannelWizard.svelte';
-  import { app, newId, type CellMaps } from '../app.svelte';
+  import { app, newId, type CellMaps, type TypeEdits } from '../app.svelte';
   import { ATTR_GROUPS, ATTR_LABEL } from './attrs';
   import { CELL_PATTERNS, cellBlock, cellRuns, layoutProblem, nextCell, patternChannels, repeatRows, shapeFrom } from '../model/cellBlock';
   import { layoutCells, layoutWords } from '../model/pixelLayout';
@@ -29,6 +29,9 @@
     if (type.source !== 'user') { c.id = newId('user:'); c.source = 'user'; c.model = `${type.model} (edited)`; }
     return c;
   }));
+  // (each mode's name and each channel's place when it opened: what was renamed or moved goes to the
+  // app, so its lights keep their mode and their cues' channels set by number stay on their channel)
+  const openedAs = untrack(() => new Map<object, { name: string; ch: Map<object, number> }>(t.modes.map((m) => [m, { name: m.name, ch: new Map(m.channels.map((c, k) => [c, k])) }])));
   // (what it opened with: closing with changes asks first)
   const opened = untrack(() => JSON.stringify($state.snapshot(t)));
   const asks = async () => wizard || JSON.stringify($state.snapshot(t)) === opened || await ui.confirm(`Throw away the changes to ${t.model || 'this fixture type'}?`, 'The channels and names you set here go. Save keeps them.', 'Throw away');
@@ -68,6 +71,13 @@
     const j = i + d;
     if (j < 0 || j >= mode.channels.length) return;
     const c = mode.channels; [c[i], c[j]] = [c[j], c[i]];
+  }
+  // (lights in that mode: said first, by name; they go to the mode most like it on Save)
+  async function dropMode() {
+    const was = openedAs.get(mode)?.name, using = was === undefined ? [] : app.show.fixtures.filter((f) => f.typeId === t.id && f.mode === was);
+    if (using.length && !(await ui.confirm(`${using.length === 1 ? using[0].name : `${using.length} lights (${using.slice(0, 3).map((f) => f.name).join(', ')}${using.length > 3 ? '…' : ''})`} ${using.length === 1 ? 'is' : 'are'} in ${mode.name}. Delete it anyway?`,
+      'They go to the mode most like it when you save, and the addresses after them may need a look.', 'Delete mode'))) return;
+    t.modes.splice(mi, 1); mi = 0;
   }
   function addMode() { t.modes.push({ name: `Mode ${t.modes.length + 1}`, channels: [] }); mi = t.modes.length - 1; }
   function addRange(c: Channel) {
@@ -145,7 +155,17 @@
     const cellMaps: CellMaps = {};
     for (const m of t.modes) { const mv = moved.get(m); if (mv) { const out: Record<string, number | null> = {}; for (const [o, n] of mv) if (n !== o) out[o] = n; if (Object.keys(out).length) cellMaps[m.name] = out; } }
     const maps = Object.keys(cellMaps).length ? cellMaps : undefined;
-    app.saveType($state.snapshot(t) as FixtureType, maps);
+    const edits: TypeEdits = { names: {}, channels: {} };
+    for (const m of t.modes) {
+      const o = openedAs.get(m);
+      if (!o) continue;
+      if (o.name !== m.name) edits.names![o.name] = m.name;
+      const map: Record<number, number | null> = {};
+      o.ch.forEach((k) => { map[k] = null; });
+      m.channels.forEach((c, k) => { const was = o.ch.get(c); if (was !== undefined) map[was] = k; });
+      if (Object.entries(map).some(([a, b]) => +a !== b)) edits.channels![o.name] = map;
+    }
+    app.saveType($state.snapshot(t) as FixtureType, maps, edits);
     onsaved(t.id, maps);
     onclose();
   }
@@ -169,7 +189,7 @@
       <button onclick={() => (wizard = true)} title="Try each channel on the real fixture and say what it does">{mode.channels.length ? 'Check them on the fixture…' : 'Find the channels on the fixture…'}</button>
       {@render starts()}
       {#if before?.mi === mi}<button class="ghost" onclick={() => { mode.channels = before!.channels; before = null; }}>Put my channels back</button>{/if}
-      {#if t.modes.length > 1}<button class="x" onclick={() => { t.modes.splice(mi, 1); mi = 0; }}>Delete mode</button>{/if}
+      {#if t.modes.length > 1}<button class="x" onclick={dropMode}>Delete mode</button>{/if}
     </div>
 
     <table>

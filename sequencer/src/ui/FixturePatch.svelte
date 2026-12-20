@@ -50,7 +50,7 @@
     if (n !== f.num) { app.checkpoint(); f.num = n; app.markDirty(0); }
   }
   function setAddress(a: number) { if (f && a >= 1 && a <= 512) { app.checkpoint(); f.address = a; app.markDirty(0); } }
-  function setMode(name: string) { if (f && name !== f.mode) { app.checkpoint(); f.mode = name; app.markDirty(0); } }
+  function setMode(name: string) { if (f && name !== f.mode) app.setMode(f.id, name); }
   async function moveAfter() {
     // (taken first: once they've moved nothing is shared, and makeRoom is gone)
     const moves = makeRoom?.moves ?? [];

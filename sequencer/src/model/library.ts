@@ -228,6 +228,18 @@ export function typeMap(show: Pick<Show, 'fixtureTypes'>): Map<string, FixtureTy
   return new Map([...GENERIC, ...show.fixtureTypes].map((t) => [t.id, t]));
 }
 
+// Where each channel of one mode is in another of the same light: the same name (and job), else the
+// one channel doing the same job when each mode has just one. Channels with no match aren't in it.
+export function channelMap(from: FixtureMode, to: FixtureMode): Map<number, number> {
+  const out = new Map<number, number>(), used = new Set<number>();
+  const count = (m: FixtureMode, a: string) => m.channels.filter((c) => c.attr === a).length;
+  from.channels.forEach((c, i) => {
+    let j = to.channels.findIndex((d, k) => !used.has(k) && d.name === c.name && d.attr === c.attr);
+    if (j < 0 && count(from, c.attr) === 1 && count(to, c.attr) === 1) j = to.channels.findIndex((d) => d.attr === c.attr);
+    if (j >= 0 && !used.has(j)) { out.set(i, j); used.add(j); }
+  });
+  return out;
+}
 export function modeOf(t: FixtureType | undefined, name: string): FixtureMode | undefined {
   if (!t) return undefined;
   return t.modes.find((m) => m.name === name) ?? t.modes[0];

@@ -92,7 +92,11 @@ graphics driver, a VM: it drew one frame a second and GO came late); the 3D butt
    slider, press **A new one starts at…** each time something else comes, and say what it is (a
    gobo by its picture, a colour, open, closed or strobe), or fill in so many slots of so many
    values. Machines, smoke and winches get nothing from it. Under the table: how far it pans and
-   tilts and its beam angle, from the data sheet. A pixel head or bar (a bee eye, a
+   tilts and its beam angle, from the data sheet. Editing a type your cues already use is safe:
+   a mode you rename keeps its lights, channels you add, move or delete take what the cues set by
+   number along with them, and deleting a mode lights are in says so first (they go to the mode most
+   like it). A light switched to another mode (Patch or Channels tab) keeps those values on the
+   channel of the same name. A pixel head or bar (a bee eye, a
    37-LED wash, a 4-lite blinder) is a few head channels and then the same few channels for every
    LED: in your own type **+ Cells…** adds them in one go (red, green, blue, white per LED, or rows
    of your table as the first LED, times 61), with the shape when it has one (rings of 1, 6, 12, 18

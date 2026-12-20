@@ -10,7 +10,7 @@ import { placeNew } from './model/place';
 import { freezeGroupNumbers, nextGroupNumber } from './model/groupnum';
 import { cleanHost, hostProblem } from './model/host';
 import { emptyShow, mendPastedCue, parseShow, serializeShow, FormatError, FORMAT_VERSION } from './model/format';
-import { capsOf, headCellsOf, isFogTimer, isLooks, isPlay, kindOf, lightName, modeOf, typeMap, type FixtureKind } from './model/library';
+import { capsOf, channelMap, headCellsOf, isFogTimer, isLooks, isPlay, kindOf, lightName, modeOf, typeMap, type FixtureKind } from './model/library';
 import { isWide, layoutOfLight, placesOfLight, spansOf } from './model/pixelLayout';
 import { ledOfLight, ledShown, unservedPixels } from './app/leds';
 import { CELL_ATTRS, CELL_MOVES, type CellMove, type CellValues, type Channel, type Color, type NumAttr, type Cue, type CueList, type Effect, type Fixture, type Venue, type Group, type FixtureType, type Page, type Preset, type PresetRef, type PresetKind, type Resolved, type Show, type Values, type Widget } from './model/types';
@@ -72,6 +72,9 @@ import { curvesAt, firstLook, keepSongUp, levelsAt, pickSong, songIndex, songNam
 
 // per mode name: old cell -> new cell (null: gone); cells not in it stay where they are
 export type CellMaps = Record<string, Record<string, number | null>>;
+// What the fixture editor changed in a type's modes, by the mode's name before: its new name, and where
+// each of its channels went (null: deleted). Without it, modes and channels are matched by name.
+export interface TypeEdits { names?: Record<string, string>; channels?: Record<string, Record<number, number | null>> }
 const selKey = (ids: string[]) => [...ids].sort().join('\n');
 
 const KEY = 'luxdmx.seq.show';
@@ -1573,6 +1576,17 @@ class App {
   // channel values go, they were for the old channel layout. A white the new type shows another
   // way comes over: a colour temperature becomes that white as a colour on an RGB PAR (and a
   // whitish colour a temperature on a white-only light), so the looks still light it the same.
+  // Another mode for a light (the Patch and Channels tabs): one Undo, its values refitted like a type
+  // change, the lights after it moved where asked.
+  setMode(id: string, name: string, moves: { id: string; to: number }[] = []) {
+    const f = this.show.fixtures.find((x) => x.id === id), t = f && this.types.get(f.typeId);
+    if (!f || !t || name === f.mode) return;
+    this.checkpoint();
+    this.retype(f, t, name);
+    for (const mv of moves) { const g = this.show.fixtures.find((x) => x.id === mv.id); if (g) g.address = mv.to; }
+    this.engine.refresh();
+    this.markDirty(0);
+  }
   changeType(id: string, typeId: string, mode = '') {
     const f = this.show.fixtures.find((x) => x.id === id), t = this.types.get(typeId);
     if (!f || !t) return;
@@ -1583,10 +1597,17 @@ class App {
   }
   private retype(f: Fixture, t: FixtureType, mode: string) {
     const id = f.id;
+    // (another mode of the same type: channels set by number go along to the same channel in the new
+    // mode, by name, else by what it does when there's one of those; the rest go. They used to stay
+    // as they were and went out on whatever channel had that number now, review 15)
+    const from = f.typeId === t.id ? modeOf(t, f.mode) : undefined;
     f.typeId = t.id; f.mode = modeOf(t, mode)?.name ?? t.modes[0]?.name ?? '';
-    const c = capsOf(modeOf(t, f.mode));
+    const to = modeOf(t, f.mode);
+    const moved = from && to && from !== to ? channelMap(from, to) : undefined;
+    const c = capsOf(to);
     // (cells the new type has too stay: a ring of 24 for another ring of 24)
-    const fit = (v: Values | undefined) => { if (!v) return; const cells = v.cells; this.fitValues(v, c); if (cells && c.cells > 1) { const kept = Object.fromEntries(Object.entries(cells).filter(([k]) => +k < c.cells)); if (Object.keys(kept).length) v.cells = rawCellMap(kept); } };
+    const fit = (v: Values | undefined) => { if (!v) return; const cells = v.cells, raw = v.raw; this.fitValues(v, c);
+      if (moved && raw) { const r: Record<number, number> = {}; for (const [k, x] of Object.entries(raw)) { const n = moved.get(+k); if (n !== undefined) r[n] = x; } if (Object.keys(r).length) v.raw = r; } if (cells && c.cells > 1) { const kept = Object.fromEntries(Object.entries(cells).filter(([k]) => +k < c.cells)); if (Object.keys(kept).length) v.cells = rawCellMap(kept); } };
     for (const l of this.show.cueLists) for (const q of l.cues) fit(q.values[id]);
     for (const p of this.show.presets) fit(p.perFixture?.[id]);
     fit(this.programmer[id]);
@@ -2263,16 +2284,57 @@ class App {
   async forgetMyType(id: string) { await deleteMyType(id); await this.refreshMyTypes(); }
   // `cellMaps`: per mode, where each old cell went (a run of cells taken out of the editor moves the
   // ones after it down): the looks of its lights follow, so a recorded rim stays on the rim.
-  saveType(t: FixtureType, cellMaps?: CellMaps) {
+  saveType(t: FixtureType, cellMaps?: CellMaps, edits?: TypeEdits) {
+    const old = this.types.get(t.id);
     this.remember(t);
     this.checkpoint();
     const i = this.show.fixtureTypes.findIndex((x) => x.id === t.id);
     const raw = rawType(JSON.parse(JSON.stringify(t)));
     if (i >= 0) this.show.fixtureTypes[i] = raw; else this.show.fixtureTypes.push(raw);
-    for (const f of this.show.fixtures) if (f.typeId === t.id && !t.modes.some((m) => m.name === f.mode)) f.mode = t.modes[0]?.name ?? '';
+    // (its lights stay in their mode when it's renamed, and the channels set by number in their cues go
+    // with their channel when channels were added, moved or deleted. A typo fixed in a mode's name put
+    // every light of it in mode 1, and an inserted channel moved "program speed" onto "auto program",
+    // review 15. A mode that's gone: the one most like it, and it's said)
+    const gone: string[] = [];
+    const renamed = new Map<string, string>();
+    for (const f of this.show.fixtures) {
+      if (f.typeId !== t.id) continue;
+      const was = old && modeOf(old, f.mode);
+      const name = edits?.names?.[f.mode] ?? (t.modes.some((m) => m.name === f.mode) ? f.mode : undefined);
+      let to = name !== undefined ? t.modes.find((m) => m.name === name) : undefined;
+      if (!to && t.modes.length) {
+        to = was ? t.modes.reduce((a, b) => (channelMap(was, b).size > channelMap(was, a).size ? b : a)) : t.modes[0];
+        gone.push(f.name);
+      }
+      if (!to) continue;
+      const given = edits?.channels?.[f.mode];
+      const map = given ? new Map(Object.entries(given).filter(([, n]) => n !== null).map(([o, n]) => [+o, n as number]))
+        : was && JSON.stringify(was.channels) !== JSON.stringify(to.channels) ? channelMap(was, to) : undefined;
+      if (f.mode !== to.name) renamed.set(f.mode, to.name);
+      f.mode = to.name;
+      if (map) this.moveRaw(f.id, map);
+    }
+    // (a venue remembers the mode by name too)
+    if (edits?.names) for (const v of this.show.venues ?? []) for (const [fid, p] of Object.entries(v.patch)) {
+      if (p.m !== undefined && (p.t ?? this.show.fixtures.find((x) => x.id === fid)?.typeId) === t.id && edits.names[p.m]) p.m = edits.names[p.m];
+    }
+    if (gone.length) ui.toast(`${gone.length === 1 ? gone[0] : `${gone.length} lights`}: ${gone.length === 1 ? 'its' : 'their'} mode is gone, now in the one most like it`);
     const ids = this.show.fixtures.filter((f) => f.typeId === t.id).map((f) => f.id);
     if (cellMaps) this.remapCells(ids, cellMaps);
     this.settleCells(ids);
+  }
+  // A light's channels set by number, moved to where `map` says in every cue, preset and the
+  // programmer (a channel not in it goes)
+  private moveRaw(id: string, map: Map<number, number>) {
+    const move = (v: Values | undefined) => {
+      if (!v?.raw) return;
+      const r: Record<number, number> = {};
+      for (const [k, x] of Object.entries(v.raw)) { const n = map.get(+k); if (n !== undefined) r[n] = x; }
+      if (Object.keys(r).length) v.raw = r; else delete v.raw;
+    };
+    for (const l of this.show.cueLists) for (const q of l.cues) move(q.values[id]);
+    for (const p of this.show.presets) move(p.perFixture?.[id]);
+    move(this.programmer[id]);
   }
   // Cells of these lights moved (a type's cells renumbered): every look, preset, group and effect
   // follows; a cell that's gone goes from them.

@@ -443,3 +443,41 @@ test('real fixtures drawn as what they are: the Stairville Matrix Blinder 5x5 (Q
   await full(page);
   await expect.poll(async () => (await channels(0, 26)).slice(0, 26).every((v) => v === 255)).toBe(true);
 });
+
+// A type edited after cues were made (review 15): a mode's name fixed keeps its lights in that mode,
+// and a channel added and moved up keeps what the cues set by number on its own channel
+test('editing a type later: a renamed mode keeps its lights, a channel set by number stays on its channel', async ({ page }) => {
+  await openConnected(page);
+  await page.evaluate(() => {
+    const a = (window as any).__luxdmx, c = (name: string, attr: string) => ({ name, attr });
+    a.saveType({ id: 'user:acme', manufacturer: 'Acme', model: 'Party PAR', source: 'user', modes: [
+      { name: '3 ch', channels: [c('Red', 'red'), c('Green', 'green'), c('Blue', 'blue')] },
+      { name: '8 ch', channels: [c('Dimmer', 'intensity'), c('Red', 'red'), c('Green', 'green'), c('Blue', 'blue'), c('Strobe', 'strobe'), c('Mode', 'control'), c('Program speed', 'raw'), c('Shake', 'raw')] }] });
+    a.show.fixtures.push({ id: 'pp', name: 'PP', typeId: 'user:acme', mode: '8 ch', universe: 0, address: 1, x: 0.5, y: 0.3 });
+    a.show.cueLists.push({ id: 'L', name: 'Looks', end: 'stop', cues: [{ id: 'q', name: 'Warm', values: { pp: { intensity: 1, color: { r: 1, g: 0, b: 0 }, raw: { 6: 200 } } }, fade: 0, advance: { mode: 'manual' } }] });
+    a.checkpoint();
+  });
+  await tab(page, 'Fixtures');
+  await page.locator('.fl li[data-fixture="PP"]').click({ button: 'right' });
+  await page.locator('.ctx').getByRole('menuitem', { name: 'Edit fixture type…' }).click();
+  await page.locator('.modal').getByRole('button', { name: /^8 ch/ }).click();
+  await page.getByLabel('Mode name').fill('8-channel');
+  // a fine dimmer the manual had, added at the end and moved up to channel 2
+  await page.getByRole('button', { name: '+ Channel' }).click();
+  for (let i = 9; i > 2; i--) await page.getByRole('button', { name: `Move channel ${i} up` }).click();
+  await page.getByRole('button', { name: 'Save type' }).click();
+  const f = await page.evaluate(() => { const a = (window as any).__luxdmx; return { mode: a.show.fixtures[0].mode, raw: a.show.cueLists.at(-1).cues[0].values.pp.raw }; });
+  expect(f.mode).toBe('8-channel');
+  expect(f.raw).toEqual({ 7: 200 });                       // program speed is channel 8 now, not "Mode"
+  await page.evaluate(() => { const a = (window as any).__luxdmx; a.jump('L', 0); });
+  await expect.poll(async () => (await channels(0, 9)).slice(6, 9)).toEqual([0, 200, 0]);
+  // deleting a mode a light is in says so first
+  await page.locator('.fl li[data-fixture="PP"]').click({ button: 'right' });
+  await page.locator('.ctx').getByRole('menuitem', { name: 'Edit fixture type…' }).click();
+  await page.locator('.modal').getByRole('button', { name: /^8-channel/ }).click();
+  await page.getByRole('button', { name: 'Delete mode' }).click();
+  const ask = page.getByRole('dialog', { name: /PP is in 8-channel/ });
+  await expect(ask).toBeVisible();
+  await ask.getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.locator('.modal').getByRole('button', { name: /^8-channel/ })).toBeVisible();
+});
