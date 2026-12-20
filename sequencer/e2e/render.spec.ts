@@ -219,3 +219,34 @@ test('render panel: 1080p and 10 s to start; what is only in the programmer is s
   await expect(p.getByRole('checkbox', { name: /With what's in the programmer/ })).toBeChecked();
   await expect(p.locator('.warnnote')).toHaveCount(0);
 });
+
+// A still picture for the client (a PNG at the panel's size), and a camera view saved with the show
+// that the camera goes back to
+test('Save a picture: a PNG at the chosen size; a view saved with the show, gone back to', async ({ page }) => {
+  await openConnected(page);
+  await patch(page, 'gen-rgb', 2, 0, 'W');
+  await selectAll(page); await full(page);
+  await open3d(page);
+  const p = await panel(page);
+  await p.getByRole('button', { name: '1080p', exact: true }).click();
+  const [dl] = await Promise.all([page.waitForEvent('download'), p.getByRole('button', { name: 'Save a picture' }).click()]);
+  expect(dl.suggestedFilename()).toMatch(/3D .*\.png$/);
+  const b = fs.readFileSync((await dl.path())!);
+  expect(b.subarray(1, 4).toString()).toBe('PNG');
+  expect([b.readUInt32BE(16), b.readUInt32BE(20)]).toEqual([1920, 1080]);
+  // the camera somewhere, saved by a name; elsewhere; then back to it
+  await page.locator('.s3').getByRole('button', { name: 'Top', exact: true }).first().click();
+  await page.waitForTimeout(300);
+  const at = await page.evaluate(() => (window as any).__stage3d.cam());
+  const s3 = page.locator('.s3');
+  await s3.getByRole('button', { name: 'Pick a camera move' }).first().click();
+  await s3.getByRole('group', { name: 'Your views' }).getByRole('button', { name: 'Save this view…' }).click();
+  const ask = page.getByRole('dialog', { name: 'Save this view' });
+  await ask.getByLabel('Name').fill('Table 12');
+  await ask.getByRole('button', { name: 'Save the view' }).click();
+  expect(await page.evaluate(() => (window as any).__luxdmx.show.settings.stage3d.views.map((v: any) => v.name))).toEqual(['Table 12']);
+  await s3.getByRole('button', { name: 'Front', exact: true }).first().click();
+  await s3.getByRole('button', { name: 'Pick a camera move' }).first().click();
+  await s3.getByRole('group', { name: 'Your views' }).getByRole('button', { name: 'Table 12', exact: true }).click();
+  await expect.poll(async () => { const c = await page.evaluate(() => (window as any).__stage3d.cam()); return Math.hypot(...c.p.map((v: number, i: number) => v - at.p[i])); }, { timeout: 5000 }).toBeLessThan(0.05);
+});

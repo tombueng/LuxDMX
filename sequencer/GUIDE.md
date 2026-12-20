@@ -998,7 +998,9 @@ Three more demos come with their own room on the 3D stage:
   wide it is there (for the real rig: which lens, which height). Esc clears it; full screen for a
   presentation; a reload keeps the camera where it was). **Camera moves**: the camera films the
   show by itself, picked from the little arrow next to Tour (the button starts and stops the one
-  picked). **Tour** goes slowly round the room. **Broadcast** is a live TV director: hard cuts on
+  picked; under the moves, **Your views**: **Save this view…** keeps where the camera is by a name,
+  with the show ("Table 12", the bride's view), a click flies back to it, × forgets it).
+  **Tour** goes slowly round the room. **Broadcast** is a live TV director: hard cuts on
   the bar lines, mostly between views of the whole stage from out front (from the back of the
   room, front left, front right, high up, over the crowd) and a crane, now and then a close-up from
   the pit or a handheld at the side of the stage, each shot held 2 to 8 bars (shorter when it's
@@ -1192,7 +1194,8 @@ Three more demos come with their own room on the 3D stage:
   look on stage now (the lists playing, the effects on, the masters), then the song's cues come at
   their moments; **With what's in the programmer** takes the programmer along too (when the
   programmer holds something and it's off, the panel says so, and that the video would be dark if
-  nothing is recorded; **Put it in** ticks it). It starts on 1080p and 10 s. The sound is the
+  nothing is recorded; **Put it in** ticks it). It starts on 1080p and 10 s. **Save a picture** next
+  to Render saves one PNG of the stage as it is now at the size picked (for a proposal or the client). The sound is the
   song's file (or the demo beat) mixed at full, not the speakers. The panel says how long the video
   is and about how big the file gets. While it renders the 3D stage shows the frames being drawn and
   a chip counts the per cent and the time left (at the video's shape, not stretched to the
