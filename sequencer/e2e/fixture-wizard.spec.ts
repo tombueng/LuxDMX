@@ -200,3 +200,28 @@ test('matrices placed as a group stand on the stage on their lower edge, not hal
   await all.getByLabel('On', { exact: true }).selectOption('ground');
   await expect.poll(async () => (await fixtures(page)).every((f: any) => f.p3.y > 1.22 && f.p3.y < 2)).toBe(true);
 });
+
+// A home-made LED bar: four channels found, then Escape by habit. The four are kept in the table, and
+// the editor asks before Escape throws the half-made type away (review 11)
+test('Escape in the wizard keeps what was found; Escape in the editor asks first', async ({ page }) => {
+  await openConnected(page);
+  await openAdd(page);
+  await addDialog(page).getByRole('button', { name: 'Make my own…' }).click();
+  const ed = page.getByRole('dialog', { name: 'New fixture type' });
+  await ed.getByLabel('Model').fill('Strip Bar 10');
+  await ed.getByRole('button', { name: 'Find the channels on the fixture…' }).first().click();
+  const wz = page.getByRole('dialog', { name: 'Find the channels' });
+  await wz.getByRole('button', { name: 'Start', exact: true }).click();
+  for (const a of ['Dimmer', 'Red', 'Green']) await wz.getByRole('button', { name: a, exact: true }).click();
+  await expect(wz.getByRole('button', { name: 'Keep these 3, done' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(wz).toBeHidden();
+  await expect(page.locator('.toast')).toContainText('Kept the 3 channels found so far');
+  await expect(ed.getByLabel('Channel 3 function')).toHaveValue('green');
+  await page.keyboard.press('Escape');
+  const q = page.getByRole('dialog', { name: 'Throw away the changes to Strip Bar 10?' });
+  await expect(q).toBeVisible();
+  await q.getByRole('button', { name: 'Cancel' }).click();
+  await expect(ed).toBeVisible();
+  await expect(ed.getByLabel('Channel 3 function')).toHaveValue('green');
+});

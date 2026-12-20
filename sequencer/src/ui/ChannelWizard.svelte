@@ -4,6 +4,7 @@
   // layout to start from, the manual's table) it goes through them: right, or what it is instead.
   import { untrack } from 'svelte';
   import Modal from './Modal.svelte';
+  import { ui } from './ui.svelte';
   import { app } from '../app.svelte';
   import RangeWalk from './RangeWalk.svelte';
   import { ATTR_GROUPS } from './attrs';
@@ -23,6 +24,9 @@
   let full = $state(!GENTLE_TRY.get());
   $effect(() => { GENTLE_TRY.set(!full); });
   let found = $state<Channel[]>([]);
+  // closed early (Escape, by habit): the channels found so far go into the table, not away
+  let done = false;
+  function close() { if (!done && found.length) { done = true; onfinish($state.snapshot(found) as Channel[]); ui.toast(`Kept the ${found.length} channel${found.length > 1 ? 's' : ''} found so far`, 3500); } onclose(); }
   // What every channel sends while testing: the one under test at the slider, identified dimmers
   // and shutters at the value that made the light visible, everything else at 0.
   let hold = $state<Record<number, number>>({});
@@ -97,7 +101,7 @@
   function back() { if (walk) { walk = null; found = found.slice(0, step); level = tryAt(guess[step]); return; } if (step > 0) { step -= 1; level = tryAt(guess[step]); found = found.slice(0, step); const h = { ...hold }; delete h[step]; hold = h; } }
 </script>
 
-<Modal title="Find the channels" {onclose}>
+<Modal title="Find the channels" onclose={close}>
   {#if step < 0}
     <p>Set the fixture to DMX mode and note its start address. The wizard switches on one channel at a time, you say what the light does.</p>
     <div class="row">
@@ -142,7 +146,7 @@
         {#each g.attrs as [a, label] (a)}<button onclick={() => pick(a)}>{label}</button>{/each}
       </div>
     {/each}
-    <div class="grp"><button onclick={() => pick('nothing')}>Nothing happens</button></div>
+    <div class="grp"><button onclick={() => pick('nothing')}>Nothing happens</button>{#if found.length && !guess.length}<button class="ghost" onclick={close}>Keep these {found.length}, done</button>{/if}</div>
     {#if found.length}<p class="muted">So far: {found.map((c) => c.name).join(', ')}</p>{/if}
     {#if found.length && step < count - 1 && !guess[step]}
       {#if !repeating}

@@ -77,7 +77,9 @@ graphics driver, a VM: it drew one frame a second and GO came late); the 3D butt
    many, where, and Add. Most cheap PARs are one of the generic types: the channel table in the
    manual ("CH1 dimmer, CH2 red...") says which. Anything
    else: open a GDTF / QLC+ / OFL file, or make your own type, even by trying
-   the channels on the real fixture with the channel wizard. **Make my own…** has the usual layouts
+   the channels on the real fixture with the channel wizard (closed early, Escape by habit say, it
+   keeps the channels found so far; **Keep these 4, done** stops on purpose; the type editor asks
+   before Escape or a click beside it throws away changes). **Make my own…** has the usual layouts
    under **Start from…** (dimmer, RGB, RGBW, 7 and 8 channel PARs, moving heads, a wash, a gobo
    spot): take the one with the same number of channels, then **Check them on the fixture…**. It goes
    through them one by one with the light on (dimmer up, shutter open, white, a colour on its own)

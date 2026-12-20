@@ -7,7 +7,7 @@
   // dock: in the bottom corner without darkening the page (for tools you use while watching the stage)
   // `top`: held near the top of the screen instead of centred (a search whose results come and go:
   // the field mustn't jump up and down as the list grows and shrinks)
-  let { title, onclose, children, wide = false, xl = false, dock = false, top = false }: { title: string; onclose: () => void; children: Snippet; wide?: boolean; xl?: boolean; dock?: boolean; top?: boolean } = $props();
+  let { title, onclose, children, wide = false, xl = false, dock = false, top = false, asks }: { title: string; onclose: () => void; children: Snippet; wide?: boolean; xl?: boolean; dock?: boolean; asks?: () => boolean | Promise<boolean>; top?: boolean } = $props();
   const me = Symbol();
   const titleId = `dlg-${Math.random().toString(36).slice(2, 8)}`;
   let box = $state<HTMLDivElement>();
@@ -30,9 +30,11 @@
       if (back && (!document.activeElement || document.activeElement === document.body || box?.contains(document.activeElement))) back.focus({ preventScroll: true });
     };
   });
+  // (`asks`: may it close? A half-made fixture type went with one Escape or a click beside it)
+  async function tryClose() { if (!asks || await asks()) onclose(); }
   function keys(e: KeyboardEvent) {
     if (open[open.length - 1] !== me) return;
-    if (e.key === 'Escape') { e.stopPropagation(); onclose(); return; }
+    if (e.key === 'Escape') { e.stopPropagation(); void tryClose(); return; }
     if (e.key !== 'Tab' || !box) return;
     const f = focusables();
     if (!f.length) return;
@@ -51,12 +53,12 @@
 
 <svelte:window onkeydown={keys} />
 
-<div class="backdrop" class:dock class:top role="presentation" onclick={(e) => { if (e.target === e.currentTarget && !dock) onclose(); }}>
+<div class="backdrop" class:dock class:top role="presentation" onclick={(e) => { if (e.target === e.currentTarget && !dock) void tryClose(); }}>
   <div class="modal" class:wide class:xl role="dialog" aria-modal="true" aria-labelledby={titleId} bind:this={box}>
     <div class="head row">
       <h2 id={titleId}>{title}</h2>
       <span style="flex:1"></span>
-      <button class="ghost x" onclick={onclose} aria-label="Close" title="Close (Esc)"><Icon name="close" size={16} /></button>
+      <button class="ghost x" onclick={() => void tryClose()} aria-label="Close" title="Close (Esc)"><Icon name="close" size={16} /></button>
     </div>
     <div class="body">{@render children()}</div>
   </div>

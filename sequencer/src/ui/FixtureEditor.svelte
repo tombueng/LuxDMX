@@ -2,6 +2,7 @@
   // Make or adjust a fixture type: the channel table from the manual, or found live with the wizard.
   import { untrack } from 'svelte';
   import Modal from './Modal.svelte';
+  import { ui } from './ui.svelte';
   import Icon from './Icon.svelte';
   import ChannelWizard from './ChannelWizard.svelte';
   import { app, newId, type CellMaps } from '../app.svelte';
@@ -28,6 +29,9 @@
     if (type.source !== 'user') { c.id = newId('user:'); c.source = 'user'; c.model = `${type.model} (edited)`; }
     return c;
   }));
+  // (what it opened with: closing with changes asks first)
+  const opened = untrack(() => JSON.stringify($state.snapshot(t)));
+  const asks = async () => wizard || JSON.stringify($state.snapshot(t)) === opened || await ui.confirm(`Throw away the changes to ${t.model || 'this fixture type'}?`, 'The channels and names you set here go. Save keeps them.', 'Throw away');
   let mi = $state(0);
   const mode = $derived(t.modes[mi]);
   let openRanges = $state<number | null>(null);
@@ -151,7 +155,7 @@
   <ChannelWizard onclose={() => (wizard = false)} count={mode.channels.length || 8} guess={$state.snapshot(mode.channels) as Channel[]} universe={at?.universe ?? 0} address={at?.address ?? 1}
                  onfinish={(chs) => { mode.channels = chs; }} />
 {:else}
-  <Modal title={t.source === 'user' && type?.source === 'user' ? 'Edit fixture type' : type ? 'Adjust a copy' : 'New fixture type'} {onclose} wide>
+  <Modal title={t.source === 'user' && type?.source === 'user' ? 'Edit fixture type' : type ? 'Adjust a copy' : 'New fixture type'} {onclose} {asks} wide>
     <div class="row">
       <label>Manufacturer <input bind:value={t.manufacturer} /></label>
       <label>Model <input bind:value={t.model} aria-label="Model" /></label>
