@@ -1,5 +1,5 @@
 // What review 9 ran into: a church volunteer's locked page, a theatre volunteer running a play.
-import { lockPage, openConnected, patch, resetFake, test, expect, startTemplate } from './helpers';
+import { addDevice, channels, FAKE, lockPage, openConnected, patch, resetFake, test, expect, startTemplate } from './helpers';
 
 test.beforeEach(async () => { await resetFake(); });
 
@@ -108,4 +108,34 @@ test('the play\'s cue list keeps the next two cues in view under the one on stag
       return r.top >= b.top - 1 && a.bottom <= b.bottom + 1;
     }, k), { timeout: 3000 }).toBe(true);
   }
+});
+
+// The DJ's box gets another address at the next venue: added again there, the old entry is no red
+// alarm (the lights get everything), it says where the box is now and forgets the old address
+test('the same box at a new address: no red alarm, the old address forgotten in one tap', async ({ page }) => {
+  test.setTimeout(120_000);
+  const { spawn } = await import('node:child_process');
+  const port2 = Number(FAKE.split(':')[1]) + 41, host2 = `127.0.0.1:${port2}`;
+  const box2 = spawn('node', ['test/fake-luxdmx.mjs', String(port2)], { stdio: 'ignore', detached: true });
+  try {
+    for (let i = 0; i < 50; i++) { try { await fetch(`http://${host2}/info.json`); break; } catch { await new Promise((r) => setTimeout(r, 200)); } }
+    await page.setViewportSize({ width: 1600, height: 1000 });
+    const old = await openConnected(page);
+    await patch(page, 'gen-rgb', 2, 0, 'P');
+    await old.close();                                     // the old venue's box: gone
+    await expect(page.locator('.lost[role="alert"]')).toBeVisible({ timeout: 10000 });
+    const popup = (await addDevice(page, host2))!;
+    await popup.locator('#allow').click();
+    await expect(page.locator('.dev.ready')).toHaveCount(1);
+    await expect(page.locator('.lost[role="alert"]')).toHaveCount(0);
+    const note = page.locator('.lost.moved');
+    await expect(note).toContainText(`is at ${host2} now`);
+    await page.keyboard.press('Escape');                 // (the boxes' list from adding it)
+    await note.getByRole('button', { name: 'Forget the old address' }).click();
+    await expect(note).toHaveCount(0);
+    expect(await page.evaluate(() => (window as any).__luxdmx.bridges.map((b: any) => b.host))).toEqual([host2]);
+    // and the lights get it from the new one
+    await page.evaluate(() => { const a = (window as any).__luxdmx; a.selected = a.show.fixtures.map((f: any) => f.id); a.set({ intensity: 1 }); });
+    await expect.poll(async () => (await channels(0, 8, host2)).some((v) => v > 0)).toBe(true);
+  } finally { try { process.kill(-box2.pid!); } catch { /* gone */ } }
 });

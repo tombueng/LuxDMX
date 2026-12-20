@@ -454,6 +454,9 @@ Three more demos come with their own room on the 3D stage:
   another device opens unlocked there.
 - **When the lights stop getting anything** (the box's Wi-Fi drops, someone closes the box's little
   window, or it stops answering) a red bar says so at the top, with Reconnect when a tap can fix it.
+  The same box added again at a new address (another venue's router gave it another one) is no
+  alarm: a blue note says where it is now, and **Forget the old address** takes the old entry out of
+  the show. Nor is a box whose universes another connected box plays.
   Reloaded (F5 in it), the little window is taken back by itself within a few seconds. With two boxes it says
   which universes get nothing, and which box (by its address too when both have the same name).
   Once the box is back the bar turns green for 15 seconds, so a link that keeps dropping doesn't

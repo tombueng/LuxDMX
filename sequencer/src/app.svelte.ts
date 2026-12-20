@@ -2949,8 +2949,20 @@ class App {
   // A box the red bar speaks for: it was live and dropped, or it isn't connected while the lights
   // are expected on (the show locked for the service, not in a second tab; or picked up after a
   // restart and playing). The box's pill then leaves the button to the bar.
+  // The same box back at another address (the DJ's box gets a new IP from every venue's router): it
+  // answers there by the same name. The old entry isn't an alarm then, it's a leftover to forget.
+  movedTo(b: Bridge): Bridge | undefined {
+    if (b.state === 'ready' || !b.name) return undefined;
+    // (by its name and what it plays: two boxes of the same make on different universes are two boxes)
+    const unis = (x: Bridge) => [...new Set([...x.outputs.filter((o) => o.en).map((o) => o.uni), ...x.pixels])].sort((p, q) => p - q).join();
+    return this.bridges.find((x) => x !== b && x.state === 'ready' && x.name === b.name && unis(x) === unis(b));
+  }
   alarmed(b: Bridge): boolean {
     if (b.state === 'ready') return false;
+    // (a red bar that stays on while every light works teaches you to ignore the red bar)
+    if (this.movedTo(b)) return false;
+    const unis = [...b.outputs.filter((o) => o.en).map((o) => o.uni), ...b.pixels];
+    if (unis.length && unis.every((u) => this.bridges.some((x) => x !== b && x.state === 'ready' && x.wants(u)))) return false;
     if (b.lostAt > 0) return true;
     const playing = Object.values(this.status).some((s) => s?.running);
     return ((this.locked && !this.othersPlay) || (playing && this.coldStart)) && b.state !== 'opening' && b.state !== 'asking';
