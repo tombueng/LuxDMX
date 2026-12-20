@@ -148,6 +148,8 @@
       { heading: 'Lock for the show: only playing' },
       { label: app.show.settings.lockPin ? 'Lock with the PIN…' : 'Lock with a PIN…', icon: 'lock', run: pinLock },
       { label: 'Lock without a PIN (hold the padlock to unlock)', icon: 'lock', run: () => { delete app.show.settings.lockPin; void setLocked(true, keys); } },
+      // (a laptop keyboard in reach of the kids, or a cleaning cloth on it: 1, 2 switched the looks)
+      { label: app.show.settings.lockTouch ? 'Locked, keys do nothing (touch only) ✓' : 'Locked, keys do nothing (touch only)', icon: 'keyboard', run: () => { if (app.show.settings.lockTouch) delete app.show.settings.lockTouch; else app.show.settings.lockTouch = true; app.markDirty(0); ui.toast(app.show.settings.lockTouch ? 'Locked, the keyboard\'s button keys do nothing: only taps (Space is still GO)' : 'Locked, the keys work again', 4000); } },
       // (a locked page still has the machines and Blackout on it: for staff, a page of just the looks)
       { sep: true },
       { label: 'First, a page with just the looks (for staff)', icon: 'plus', run: looksOnly },
@@ -406,6 +408,7 @@
     grip.addEventListener('pointercancel', cancel);
   }
   // Keyboard: a widget's key presses it (held keys hold flash and fog), Space is GO.
+  let keyToldAt = 0;
   function keydown(e: KeyboardEvent) {
     if (app.view !== 'live' || app.editPage || dialogOpen() || isShortcut(e)) return;
     // (B takes the room dark from a list that has the focus too: it's the one key that always works)
@@ -430,6 +433,7 @@
     if (!w && e.key === 'Backspace' && page?.go !== false) { e.preventDefault(); if (!e.repeat) app.putBack(); return; }
     if (!w || e.repeat) return;
     e.preventDefault();
+    if (app.locked && app.show.settings.lockTouch) { if (!keyToldAt || Date.now() - keyToldAt > 8000) { keyToldAt = Date.now(); ui.toast('Locked, touch only: tap the buttons', 2500); } return; }
     held.set(e.code, $state.snapshot(w) as Widget);   // by key position (Shift can't change it on the way up); a copy, so an edit meanwhile still lets go
     app.fireWidget(w, true);
   }

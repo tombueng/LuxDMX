@@ -1,7 +1,7 @@
 // A bar's tablet (the bar persona): a lock staff can't get out of without the PIN, Blackout that
 // takes holding, the lights-not-connected bar, and a fresh start that doesn't black out the room.
 import type { Page } from '@playwright/test';
-import { openConnected, resetFake, frames, channels, showBoxes, test, expect, startTemplate, allLooksOnPage } from './helpers';
+import { openConnected, resetFake, frames, channels, showBoxes, test, expect, startTemplate, allLooksOnPage, lockPage } from './helpers';
 
 test.beforeEach(async () => { await resetFake(); });
 
@@ -148,4 +148,24 @@ test('just the looks: tick which go on the staff page, keys 1, 2, 3 on those', a
   const w = await page.evaluate(() => { const a = (window as any).__luxdmx, l = a.show.cueLists[0]; return a.show.pages.find((p: any) => p.id === a.page).widgets.map((x: any) => [l.cues.find((c: any) => c.id === x.cue)?.name, x.key]); });
   expect(w).toEqual([[names[2], '1'], [names[4], '2']]);
   expect(await page.evaluate(() => (window as any).__luxdmx.show.cueLists[0].cues.length)).toBe(names.length);   // the others stay in the show
+});
+
+// A laptop keyboard in reach of the kids (or a cleaning cloth): locked "touch only", 1, 2 do nothing,
+// a tap still plays, Space is still GO
+test('locked touch only: the button keys do nothing, a tap still plays', async ({ page }) => {
+  await bar(page);
+  await page.locator('.live').getByRole('button', { name: 'New page' }).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Just the looks (for staff)' }).click();
+  await allLooksOnPage(page);
+  const idx = () => page.evaluate(() => { const a = (window as any).__luxdmx; return a.engine.status(a.show.cueLists[0].id).index; });
+  await page.locator('.live').getByRole('button', { name: 'Lock page' }).click();
+  await page.getByRole('menuitem', { name: /^Locked, keys do nothing/ }).click();
+  expect(await page.evaluate(() => (window as any).__luxdmx.show.settings.lockTouch)).toBe(true);
+  await lockPage(page);
+  const before = await idx();
+  await page.keyboard.press('2');
+  await expect(page.locator('.toast')).toContainText('touch only');
+  expect(await idx()).toBe(before);
+  await page.locator('.live .tile').nth(1).click();
+  await expect.poll(idx).toBe(1);
 });

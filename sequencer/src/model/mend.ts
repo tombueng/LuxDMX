@@ -157,6 +157,7 @@ function mendSettings(st: Obj, note: Note) {
   // the band's name: words, at most 60 characters, or none (their picture)
   if (st.bandName !== undefined) { if (typeof st.bandName === 'string' && st.bandName.trim()) st.bandName = st.bandName.trim().slice(0, 60); else delete st.bandName; }
   for (const k of ['lockPin', 'lockPage']) if (st[k] !== undefined && typeof st[k] !== 'string') delete st[k];
+  if (st.lockTouch !== undefined && st.lockTouch !== true) delete st.lockTouch;
   // the PIN kept as its hash (model/pin.ts): a show from before that kept the digits gets it now
   if (typeof st.lockPin === 'string') { if (!st.lockPin.trim()) delete st.lockPin; else if (!isPinHash(st.lockPin)) st.lockPin = pinHash(st.lockPin); }
   // a timetable written by hand: the entries that can run (one bad line mustn't stop the clock)
