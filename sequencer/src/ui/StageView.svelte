@@ -378,9 +378,10 @@
       <button class="ghost" onclick={() => app.selectAll()} aria-label="Select all">All</button>
       <button class="ghost" onclick={() => app.selectNone()} aria-label="Select none">None</button>
       <button class="ghost" onclick={invert} title="Invert the selection">Invert</button>
-      {#if app.selected.length > 1 && !readonly}
-        <button class="ghost" onclick={() => app.thinSelection(2, 0)} title="Every other one of the selection, from the first picked (1, 3, 5 …)">Odd</button>
-        <button class="ghost" onclick={() => app.thinSelection(2, 1)} title="Every other one of the selection, from the second picked (2, 4, 6 …)">Even</button>
+      <!-- (always there, greyed out under two: coming and going they wrapped the toolbar and the plan jumped) -->
+      {#if !readonly}
+        <button class="ghost" disabled={app.selected.length < 2} onclick={() => app.thinSelection(2, 0)} title="Every other one of the selection, from the first picked (1, 3, 5 …)">Odd</button>
+        <button class="ghost" disabled={app.selected.length < 2} onclick={() => app.thinSelection(2, 1)} title="Every other one of the selection, from the second picked (2, 4, 6 …)">Even</button>
       {/if}
       </span>
       <!-- (on a touch screen: a finger has no Shift to add to the selection) -->
