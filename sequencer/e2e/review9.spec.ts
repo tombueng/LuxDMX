@@ -89,3 +89,23 @@ test('Program: Space goes on with the play on stage whatever list the deck shows
   await expect(page.locator('.toast', { hasText: `Space: GO on ${play}` })).toBeVisible();
   expect(other).toBeTruthy();
 });
+
+// The play's list on Live: the cue on stage with the next two under it in view (their standby notes),
+// not at the bottom edge
+test('the play\'s cue list keeps the next two cues in view under the one on stage', async ({ page }) => {
+  await openConnected(page);
+  await page.locator('.top .show').click();
+  await startTemplate(page, 'Theatre');
+  await page.locator('.top .modes').getByRole('tab', { name: 'Live' }).click();
+  const n = await page.evaluate(() => (window as any).__luxdmx.liveList.cues.length);
+  expect(n).toBeGreaterThan(8);
+  for (const k of [Math.min(6, n - 3), Math.min(12, n - 3), n - 3]) {
+    await page.evaluate((i) => { const a = (window as any).__luxdmx; a.jump(a.liveList.id, i); }, k);
+    await expect.poll(() => page.evaluate((i) => {
+      const box = document.querySelector('.live section.cl ol') as HTMLElement | null;
+      if (!box) return 'no box';
+      const b = box.getBoundingClientRect(), r = (box.children[i] as HTMLElement).getBoundingClientRect(), a = (box.children[i + 2] as HTMLElement).getBoundingClientRect();
+      return r.top >= b.top - 1 && a.bottom <= b.bottom + 1;
+    }, k), { timeout: 3000 }).toBe(true);
+  }
+});

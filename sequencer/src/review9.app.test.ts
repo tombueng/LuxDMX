@@ -15,8 +15,8 @@ describe('Record in a play', () => {
     app.cueSel = ['c12'];                                 // card 12 picked
     app.selected = ['a']; app.set({ intensity: 1 });
     expect(app.record('P')).toBe(true);
-    const l = s.cueLists.find((x) => x.id === 'P')!;
-    const k = l.cues.findIndex((c) => !/^c\d+$/.test(c.id));
+    const l = s.cueLists.find((x: { id: string }) => x.id === 'P')!;
+    const k = l.cues.findIndex((c: { id: string }) => !/^c\d+$/.test(c.id));
     expect(k).toBe(12);
     expect(l.cues[k].num).toBe(12.5);
     expect(app.engine.status('P').index).toBe(2);

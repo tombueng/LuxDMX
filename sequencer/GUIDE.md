@@ -392,7 +392,7 @@ Three more demos come with their own room on the 3D stage:
   what was next. A cue can play a cue of another list ("play cue House full of House lights"), so
   the house comes up at the interval whatever it was on (Back doesn't run actions). For a play (cues
   with standby notes or follow-ons, or the list says so) the generated live page shows the whole cue list the way a play is run: number,
-  name, fade, what follows and the standby note, the cue on stage lit and kept in view, the next one
+  name, fade, what follows and the standby note, the cue on stage lit and kept in view with the next two under it, the next one
   marked; holding a row jumps there (a tap doesn't). No number or letter keys (an a or a q brushed
   mid-scene started an effect), no Blinder, Drop or Tempo; Release all and Fade out want holding, and
   so does Release on the GO bar (a tap says so); no Auto GO or Tap there. The

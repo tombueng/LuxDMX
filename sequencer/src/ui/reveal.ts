@@ -9,3 +9,11 @@ export function revealIn(box: HTMLElement | undefined | null, el: HTMLElement | 
   if (r.left < b.left) box.scrollBy({ left: r.left - b.left - 8, behavior });
   else if (r.right > b.right) box.scrollBy({ left: r.right - b.right + 8, behavior });
 }
+// The cue on stage in a play's list: with the next ones under it in view (their standby notes are
+// read ahead in a dark booth). Left alone while it and `after` fit; else it goes to a quarter down.
+export function revealAhead(box: HTMLElement | undefined | null, el: HTMLElement | undefined | null, after?: HTMLElement | null, smooth = true) {
+  if (!box || !el) return;
+  const b = box.getBoundingClientRect(), r = el.getBoundingClientRect(), a = (after ?? el).getBoundingClientRect();
+  if (r.top >= b.top && a.bottom <= b.bottom) return;
+  box.scrollBy({ top: r.top - b.top - b.height * 0.25, behavior: smooth ? 'smooth' : 'auto' });
+}
