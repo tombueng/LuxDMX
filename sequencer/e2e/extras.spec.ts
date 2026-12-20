@@ -53,6 +53,9 @@ test('a cue sheet to print, and as CSV', async ({ page }) => {
   await expect(sheet.locator('h1')).toHaveText('Opening night');
   await expect(sheet.locator('table').first()).toContainText('Audience coming in');
   await expect(sheet.locator('table').first()).toContainText('play "House out" on House lights');
+  // (the play's own count, the other lists in brackets; a winch says its height) (review 11)
+  await expect(sheet.locator('.sub')).toContainText(/\d+ cues in Show \(\d+ in all lists\)/);
+  await expect(sheet.locator('table').first()).not.toContainText(/Fly \d(–\d)?(, House curtain)? ·/);
   // (for the stage manager: a blank column to pencil changes in)
   await expect(sheet.locator('table').first().locator('th', { hasText: 'Changes' })).toHaveCount(1);
   await page.locator('.top').getByRole('button', { name: 'More' }).click();

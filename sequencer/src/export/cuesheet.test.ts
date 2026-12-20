@@ -13,6 +13,18 @@ describe('the cue sheet', () => {
     { id: 'show', name: 'Show', end: 'stop', cues: [{ id: 'c1', name: 'Preset', values: { f1: { intensity: 0.3 } }, fade: 2, advance: { mode: 'manual' } }] },
     { id: 'play', name: 'The Play', end: 'stop', cues: [{ id: 'p1', name: 'Dawn', values: { f1: { intensity: 0.5 }, f2: { intensity: 0.5 }, b1: { intensity: 1 } }, fade: 3, advance: { mode: 'manual' } }] },
   ];
+  it('counts the first list\'s cues, the rest in brackets; a winch says its height', () => {
+    const w = emptyShow();
+    w.fixtures = [{ id: 'fl1', name: 'Fly 1', typeId: 'gen-flybar', mode: '', universe: 0, address: 1, x: 0.5, y: 0.2 }];
+    w.cueLists = [
+      { id: 'p', name: 'Show', end: 'stop', cues: [1, 2, 3].map((k) => ({ id: `c${k}`, name: `Q${k}`, values: { fl1: { hoist: 0.6 } }, fade: 0, advance: { mode: 'manual' } })) },
+      { id: 'h', name: 'House', end: 'stop', cues: [{ id: 'h1', name: 'Up', values: {}, fade: 0, advance: { mode: 'manual' } }] },
+    ] as never;
+    const html = cueSheetHtml(w);
+    expect(html).toContain('3 cues in Show (4 in all lists)');
+    expect(html).toContain('Fly 1 @ height 60 %');
+    expect(cueSheetHtml(w, 'p')).toContain('· 3 cues</div>');
+  });
   it('says each light\'s level, by level ("Front 1, 2 @ 50 %")', () => {
     const html = cueSheetHtml(s);
     expect(html).toContain('Front 1, 2 @ 50 % · Back 1 @ full');

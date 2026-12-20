@@ -16,8 +16,9 @@ function lightsOf(show: Show, values: Record<string, Values>): string {
   const names = new Map(show.fixtures.map((f) => [f.id, f.name])), presets = new Map(show.presets.map((p) => [p.id, p.name]));
   const by = new Map<string, string[]>();
   for (const [id, v] of Object.entries(values)) {
-    const i = v.intensity as unknown;
-    const lvl = typeof i === 'number' ? (i <= 0 ? 'out' : i >= 1 ? 'full' : `${Math.round(i * 100)} %`) : i && typeof i === 'object' && 'preset' in i ? presets.get((i as { preset: string }).preset) ?? 'a preset' : '';
+    const i = v.intensity as unknown, h = v.hoist as unknown;
+    // (a winch or a curtain has no level: its height, "Fly 1–4" alone read like a lost "@")
+    const lvl = i === undefined && typeof h === 'number' ? `height ${Math.round(h * 100)} %` : typeof i === 'number' ? (i <= 0 ? 'out' : i >= 1 ? 'full' : `${Math.round(i * 100)} %`) : i && typeof i === 'object' && 'preset' in i ? presets.get((i as { preset: string }).preset) ?? 'a preset' : '';
     by.set(lvl, [...(by.get(lvl) ?? []), names.get(id) ?? '?']);
   }
   return [...by].map(([lvl, ns]) => `${runs(ns)}${lvl ? ` @ ${lvl}` : ''}`).join(' · ');
@@ -75,6 +76,14 @@ export function cueSheetCsv(show: Show, decimal: '.' | ',' = '.'): string {
 }
 
 // `only`: one list's cues (a list's own menu), else every list's
+// "19 cues in Show (29 in all lists)": the house lights and machine lists counted with the play said
+// 29 for a 19-cue play
+function cueCount(all: Row[], lists: string[]): string {
+  const n = (k: number) => `${k} cue${k === 1 ? '' : 's'}`;
+  if (lists.length < 2) return n(all.length);
+  const first = all.filter((r) => r.list === lists[0]).length;
+  return `${n(first)} in ${esc(lists[0])} (${all.length} in all lists)`;
+}
 export function cueSheetHtml(show: Show, only?: string): string {
   const all = rows(show, only);
   const lists = [...new Set(all.map((r) => r.list))];
@@ -109,7 +118,7 @@ export function cueSheetHtml(show: Show, only?: string): string {
   @media print { .print { display: none; } body { margin: 0; } }
 </style></head><body>
 <button class="print" onclick="print()">Print</button>
-<h1>${esc(show.meta.name)}</h1><div class="sub">Cue sheet, ${printedAt(show)} · ${show.fixtures.length} fixtures · ${all.length} cues</div>
+<h1>${esc(show.meta.name)}</h1><div class="sub">Cue sheet, ${printedAt(show)} · ${show.fixtures.length} fixtures · ${cueCount(all, lists)}</div>
 ${tables || '<p>No cues yet.</p>'}
 </body></html>`;
 }
