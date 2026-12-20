@@ -177,7 +177,7 @@ export class Engine {
   private fxMuted = new Map<string, Ramp>();
   private mutedFor = new Map<string, string>();       // each running list's cue, when the mutes were set
   private cueFx = new Set<string>();          // effects running from a cue, last frame
-  private fxSince = new Map<string, { beats: number; seconds: number }>();
+  private fxSince = new Map<string, { beats: number; seconds: number; speed?: number; tempo?: boolean }>();
   private beats = 0;
   private seconds = 0;
   private last = -1;
@@ -272,13 +272,17 @@ export class Engine {
     else if (!down && p.flashing) p.stop();
   }
   // A beat from the music: put the beat clock on it (tempo effects land on the beat).
-  alignBeat() { this.beats = Math.round(this.beats); }
+  // On the beat (a tap, the microphone's kick, a MIDI clock's beat): glided there over about the next
+  // beat, not snapped (each tap moved the running tempo effects by up to half a beat in one frame,
+  // review 17). Only the effects' count glides: Auto GO and the song's beat are by `beats` as it is.
+  alignBeat() { this.nudge = Math.round(this.beats + this.nudge) - this.beats; }
+  private nudge = 0;
   // A song playing on the timeline: the beat clock is the song's (beat 0 on its first downbeat), so
   // tempo effects and Auto GO land on the band's beats. A jump in the song restarts the tempo
   // effects' count from there.
   syncBeats(b: number) {
     if (!Number.isFinite(b)) return;
-    if (Math.abs(b - this.beats) > 0.5) this.fxSince.clear();
+    if (Math.abs(b - this.beats) > 0.5) { this.fxSince.clear(); this.nudge = 0; }
     this.beats = b;
     this.beatsSetAt = this.now();
   }
@@ -613,6 +617,11 @@ export class Engine {
     this.last = now;
     this.seconds += dt;
     this.beats += beatDt * this.bpm / 60;
+    if (this.nudge) {
+      const most = beatDt * this.bpm / 60 * 0.5, step = Math.sign(this.nudge) * Math.min(Math.abs(this.nudge), most);
+      this.beats += step; this.nudge -= step;
+      if (Math.abs(this.nudge) < 1e-6) this.nudge = 0;
+    }
 
     // Auto-advance (wait / follow / beats) and finished releases.
     for (const [id, p] of this.players) {
@@ -1104,6 +1113,13 @@ export class Engine {
       // Tempo effects count from the last whole beat, so their steps land on the beat (and on the
       // music's kicks when the beat clock follows a microphone).
       if (!since) { since = { beats: Math.floor(this.beats), seconds: this.seconds }; this.fxSince.set(e.id, since); }
+      // (its speed changed while it runs: on from where it is, not from where it would be had it
+      // always run at the new speed: the heads snapped across the room, review 17)
+      if (since.speed !== undefined && (since.speed !== p.speed || since.tempo !== !!p.tempo) && p.speed > 0) {
+        const was = (since.tempo ? this.beats - since.beats : this.seconds - since.seconds) / since.speed;
+        if (p.tempo) since.beats = this.beats - was * p.speed; else since.seconds = this.seconds - was * p.speed;
+      }
+      since.speed = p.speed; since.tempo = !!p.tempo;
       let total = (p.tempo ? this.beats - since.beats : this.seconds - since.seconds) / p.speed;
       if (fxLim < 1 && FLASHERS.has(def.id)) {
         const hz = (p.tempo ? this.bpm / 60 : 1) / p.speed, max = fxLim * FLASH_HZ;

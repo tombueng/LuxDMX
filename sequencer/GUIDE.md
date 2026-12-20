@@ -157,7 +157,9 @@ graphics driver, a VM: it drew one frame a second and GO came late); the 3D butt
    has **The 8 lights it leaves as they are: dark** for later. The other way round as well: a look that
    brings new lights offers to have them **dark in those** recorded before.
 5. **Effects**: select lights, Effects, Add, pick one. It runs right away; Record puts it into the
-   cue. Select some lights and the effects running on them light up green in the list ("on 2
+   cue (not one switched on from a Live button: that's thrown over whatever look is on, and stays
+   out of the next look recorded). Its speed changed while it runs: the heads go on from where they
+   are, faster or slower, no jump. Select some lights and the effects running on them light up green in the list ("on 2
    selected"), so you see what's moving them.
 6. **Live** (top bar) is for playing: a page of buttons built from your show. Edit it to make it
    your own. More pages with +; right-click a page's tab to rename it, duplicate it or move it left
@@ -601,10 +603,15 @@ Three more demos come with their own room on the 3D stage:
   The tempo can also be typed in: Ctrl+K "tempo" (or "tap"); on Live the key for Tap is **N**.
   On a phone **Tap** is right beside it, with the tempo on it: tap along with the song. Tap goes by
   the middle gap of your last taps, so one tap the page was slow to take (or one you missed) doesn't
-  throw the tempo; a pause of two seconds starts a new count.
+  throw the tempo; a pause of two seconds starts a new count. The beat moves onto your tap over
+  about the next beat, so running tempo effects don't stutter while you tap along.
 - **Highlight** (the sun in the programmer): the selected lights go full white so you can see which
   one is which in the room (with cells picked: just those cells, the rest of their light dark). Not
   recorded.
+- **Program from the keyboard** (not while typing in a field): 1 to 9, 0 and F set the selected
+  lights' level, **R** records, **C** clears the programmer, **U** updates the look on stage with
+  what you changed, **H** highlights. A look tapped on Live becomes the picked card in Program,
+  as with GO, so Update goes into the look that's playing.
 - **Fog** buttons only fog while held, and switch off after their maximum even if you keep holding.
   A **fog timer** (Live, Edit, Add; or right-click the fog machine) fogs a few seconds every few
   minutes, with its own button. A burst is at most 60 s, the pause at least 15 s and as long as
@@ -635,7 +642,7 @@ Three more demos come with their own room on the 3D stage:
   can't be shown again either: **Lock with the PIN…** with nothing typed keeps the one it has,
   **Lock without a PIN** drops it). Locking and unlocking aren't undo steps: Ctrl+Z after unlocking takes back what was
   done, it doesn't lock again. Changes made in Program that weren't recorded show as a banner on Live, with Clear.
-- **The live page** works with a touch screen, the keyboard (letters on the buttons, Space for GO, B for blackout)
+- **The live page** works with a touch screen, the keyboard (letters on the buttons, Space for GO, B for blackout; on the generated page `;` is Blinder and `'` Drop, and every group flash gets a letter)
   and MIDI pads and faders. The GO bar shows what's on, what's next, and the next cue's note (a
   theatre standby: "when the lamp goes off"). While it's open the screen doesn't dim or lock (tablets and laptops
   that allow it), and phones give a little tick under the finger. A page you made your own keeps
@@ -950,6 +957,9 @@ Three more demos come with their own room on the 3D stage:
   puts back what was playing only within 3 hours (see "When the lights stop getting anything").
 - **Undo says what it undid** ("Undone: light “Par 3” removed"), and the last steps survive a
   reload of the tab. The boxes aren't part of it: undo never takes one away.
+  In Program, Ctrl+Z after changing lights in the programmer takes that back first (the
+  programmer as it was at the last change to the show, with Redo in its message), the next one the
+  last change to the show, a look recorded, say.
   Ctrl+Z works in a number field, a slider or a checkbox too (a light's
   height, a fade time): the change is undone, the light goes back. Only while you're still typing
   a number does Ctrl+Z undo your typing.
