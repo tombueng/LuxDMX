@@ -9,6 +9,7 @@ import { cleanLayout, MAX_PIXELS } from './pixelLayout';
 import { cleanCurve } from './ledCurve';
 import { AROUND_MAX, cleanCrowd, cleanLevels, cleanSections, validItem, validTimeline } from './timeline';
 import { NUM_ATTRS, type Cue, type Show } from './types';
+import { mendPiece, type RigPiece } from './rigPieces';
 import { KNOBS, cleanColors, isColor } from '../engine/fxkit';
 
 // Fill in anything missing (a hand-written or partial file), without touching what's there, and
@@ -167,6 +168,13 @@ function mendSettings(st: Obj, note: Note) {
       num('w', 2, 40, 8); num('d', 1.5, 25, 5); num('trussY', 2.5, 15, 5); num('trusses', 0, 4, 2); z.trusses = Math.round(z.trusses as number);
       if (typeof z.riser !== 'boolean') z.riser = true;
     }
+  }
+  // your own truss and towers: the pieces that can be read (unique ids), at most 200
+  if (isObj(st.stage3d) && st.stage3d.rig !== undefined) {
+    const all = Array.isArray(st.stage3d.rig) ? st.stage3d.rig : [], seen = new Set<string>();
+    const good = all.map(mendPiece).filter((r): r is RigPiece => !!r && !seen.has(r.id) && !!seen.add(r.id)).slice(0, 200);
+    if (good.length < all.length || !Array.isArray(st.stage3d.rig)) note(`${Math.max(1, all.length - good.length)} of the 3D stage's truss pieces couldn't be read, left out`);
+    if (good.length) st.stage3d.rig = good; else delete st.stage3d.rig;
   }
   if (isObj(st.stage3d) && st.stage3d.act !== undefined && !['band', 'none'].includes(st.stage3d.act as string)) delete st.stage3d.act;
   // the band's name: words, at most 60 characters, or none (their picture)

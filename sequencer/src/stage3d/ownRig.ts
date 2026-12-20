@@ -1,0 +1,65 @@
+// Your own truss and towers on the 3D stage (model/rigPieces.ts), drawn as the room's are (rooms.ts
+// trussPiece: 0.3 m box truss, a base plate under a tower). Each piece is a group of its own, made
+// once for its shape and only moved when it moves (a drag mustn't rebuild the truss 60 times a
+// second). The selected one glows orange; a click's ray picks one.
+import * as THREE from 'three';
+import { trussPiece } from './rooms';
+import { std } from './gear';
+import type { RigPiece } from '../model/rigPieces';
+
+const shapeOf = (p: RigPiece) => p.kind === 'truss' ? `t:${(p.b.x - p.a.x).toFixed(3)}:${(p.b.y - p.a.y).toFixed(3)}:${(p.b.z - p.a.z).toFixed(3)}` : `w:${p.h.toFixed(3)}`;
+// where a piece's group sits: a truss at its `a` end (its middle line, 0.15 m over the bottom chord), a tower on the floor
+export const originOf = (p: RigPiece) => p.kind === 'truss' ? new THREE.Vector3(p.a.x, p.a.y + 0.15, p.a.z) : new THREE.Vector3(p.at.x, 0, p.at.z);
+// the middle of a piece (where the gizmo sits)
+export const middleOf = (p: RigPiece) => p.kind === 'truss' ? new THREE.Vector3((p.a.x + p.b.x) / 2, (p.a.y + p.b.y) / 2 + 0.15, (p.a.z + p.b.z) / 2) : new THREE.Vector3(p.at.x, p.h / 2, p.at.z);
+
+export class OwnRig {
+  group = new THREE.Group();
+  private alu = std({ color: 0xdfe3e9, metalness: 0.92, roughness: 0.3 });
+  private lit = std({ color: 0xffb040, metalness: 0.5, roughness: 0.35, emissive: 0xff8a00, emissiveIntensity: 0.55 });
+  // (a box round each piece for the clicks: the truss itself is mostly air, a click between its
+  // lacing went through it)
+  private hitMat = new THREE.MeshBasicMaterial({ visible: false });
+  private parts = new Map<string, { g: THREE.Group; shape: string }>();
+  constructor() { this.group.name = 'own rig'; }
+
+  // the pieces as they are now (made, moved, gone), `sel` the selected one
+  set(rig: RigPiece[], sel: string | null) {
+    const ids = new Set(rig.map((p) => p.id));
+    for (const [id, x] of this.parts) if (!ids.has(id)) { this.group.remove(x.g); this.drop(x.g); this.parts.delete(id); }
+    for (const p of rig) {
+      const shape = shapeOf(p);
+      let x = this.parts.get(p.id);
+      if (!x || x.shape !== shape) {
+        if (x) { this.group.remove(x.g); this.drop(x.g); }
+        x = { g: this.make(p), shape };
+        this.parts.set(p.id, x); this.group.add(x.g);
+      }
+      x.g.position.copy(originOf(p));
+      const m = p.id === sel ? this.lit : this.alu;
+      x.g.traverse((o) => { if ((o as THREE.Mesh).isMesh && !o.userData.hit) (o as THREE.Mesh).material = m; });
+    }
+  }
+  // the piece a click's ray hits first, and how far along the ray
+  pick(ray: THREE.Raycaster): { id: string; dist: number } | undefined {
+    const hit = ray.intersectObject(this.group, true)[0];
+    if (!hit) return undefined;
+    let o: THREE.Object3D | null = hit.object;
+    while (o && !o.userData.rigPiece) o = o.parent;
+    return o ? { id: o.userData.rigPiece as string, dist: hit.distance } : undefined;
+  }
+  private make(p: RigPiece): THREE.Group {
+    const g = new THREE.Group();
+    g.userData.rigPiece = p.id;
+    const d = p.kind === 'truss' ? new THREE.Vector3(p.b.x - p.a.x, p.b.y - p.a.y, p.b.z - p.a.z) : new THREE.Vector3(0, p.h, 0);
+    g.add(trussPiece([[0, 0, 0], [d.x, d.y, d.z]], this.alu));
+    if (p.kind === 'tower') { const plate = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.05, 0.8), this.alu); plate.position.y = 0.025; g.add(plate); }
+    const hit = new THREE.Mesh(new THREE.BoxGeometry(0.34, d.length(), 0.34), this.hitMat);
+    hit.userData.hit = true;
+    hit.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.clone().normalize()); hit.position.copy(d.clone().multiplyScalar(0.5));
+    g.add(hit);
+    return g;
+  }
+  private drop(g: THREE.Object3D) { g.traverse((o) => (o as THREE.Mesh).geometry?.dispose()); }
+  dispose() { for (const x of this.parts.values()) this.drop(x.g); this.parts.clear(); this.alu.dispose(); this.lit.dispose(); this.hitMat.dispose(); }
+}

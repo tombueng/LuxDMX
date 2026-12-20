@@ -1255,6 +1255,18 @@ Three more demos come with their own room on the 3D stage:
   says so; **Move with it** there (or Ctrl+Z) takes that back, and the beams move with the heads.
   Ctrl+K "move" makes moving with the heads the show's way (the toast then offers **Keep on the
   spots**).
+  **Your own truss**: **Venue** → **Add truss** puts a 4 m straight truss over the middle of the
+  stage (a metre under the room's lowest truss, in any room), **Add tower** a ground support tower
+  (under the selected truss's free end, its top at the truss's top). Click a piece to select it
+  (it glows orange; that lets go of the lights, and a light clicked lets go of it): the panel at the
+  bottom says how long it is and how many lights hang on it, **Tower under it**, **Delete** (or the
+  Delete key; Escape lets go of it). In Select or Move the arrows move it, and everything on it goes
+  along: every light hanging on it (within half a metre of its line, between its ends) moves by as
+  much, and so do the towers under its ends. The heads on it then keep their beams on the same spots
+  (or take them along, as above: the same toast, the same **Move with it**), and the whole move is
+  one Undo step. A light let go of near your truss hangs on it as on the room's. It's kept in the
+  show (FORMAT.md, `settings.stage3d.rig`). Not yet: turning a truss, other lengths than 4 m (the
+  file takes any), corners and Hang onto your truss from the selection panel.
   The camera views go inside the pub. The demos bring rooms of their own: a club
   (a stage framed by truss on four towers, a truss over the dance floor, a bar at the back, a
   mirror ball), a party room (a square of truss over the crowd, no stage) and an empty room with

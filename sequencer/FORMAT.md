@@ -77,7 +77,7 @@ allows unknown fields everywhere, like readers must).
 | `pages` | Page[] | live control pages: see Pages |
 | `venues`, `venue` | Venue[], string | the rig per venue and the one picked last: see Fixtures, Venues |
 | `outputs` | object | `devices`: `[{ "host": "192.168.1.50" }]`, the LuxDMX boxes to send to; `{ "host": "link", "proto": "sacn" }` is LuxDMX Link on this computer, sending `artnet` (the default), `sacn` or `both` to any node |
-| `settings` | object | `bpm`: tempo for beat-based cues and effects; `stage`: `{ image, opacity }`, a picture (data: URL) drawn under the stage; `marks`: the stage's marks, below; `stage3d.views`: camera views saved with the show, `{ name, p, t }` with where the camera stands and what it looks at in metres; `strobeMax`: the fastest strobe any light may do, 0 to 1 of its range (not set: no limit); `progFade`: seconds (up to 10) a light the programmer changes takes to get there (not set: at once); `moveAim`: `"with"` lets a moved head's beams move with it (not set: they stay on their spots) |
+| `settings` | object | `bpm`: tempo for beat-based cues and effects; `stage`: `{ image, opacity }`, a picture (data: URL) drawn under the stage; `marks`: the stage's marks, below; `stage3d.views`: camera views saved with the show, `{ name, p, t }` with where the camera stands and what it looks at in metres; `stage3d.rig`: your own truss pieces and towers on the 3D stage (see The 3D stage's venue); `strobeMax`: the fastest strobe any light may do, 0 to 1 of its range (not set: no limit); `progFade`: seconds (up to 10) a light the programmer changes takes to get there (not set: at once); `moveAim`: `"with"` lets a moved head's beams move with it (not set: they stay on their spots) |
 | `timeline`, `setlist` | object | the song that's up, and the other songs of the set: see The timeline, The set list |
 | `extensions` | object | anything else, under reverse-domain keys |
 
@@ -483,6 +483,16 @@ brought into range on load (width 2-40, depth 1.5-25, truss 2.5-15 m); without `
 The plan is that stage: a quarter across the plan is a quarter across its width. Lights without a `p3` of their own go where their plan
 position puts them in that room; a `p3` stays where it is in metres in either. Any other value is
 dropped on load (the big stage).
+
+`settings.stage3d.rig` (optional): your own truss and towers, put up on the 3D stage on top of the
+room's (in any room). A list of pieces, each with an `id` unique in the list:
+`{ "id", "kind": "truss", "a": { x, y, z }, "b": { x, y, z } }` is a straight 0.3 m box truss from
+`a` to `b` along its bottom chord (metres; lights hang 0.35 m under that line, as on the room's
+trusses), `{ "id", "kind": "tower", "at": { x, z }, "h" }` a ground support tower standing on the
+floor at `at`, `h` metres high to its top (0.5 to 50), with a base plate. A truss shorter than
+0.2 m, a tower lower than 0.5 m, a piece with a missing number or an id already used is left out on
+load (with a note); at most 200 pieces. Lights don't name the piece they hang on: what hangs on a
+truss is worked out from where the lights are (within 0.5 m of its bottom chord, between its ends).
 
 `settings.bandName` (optional): the band's name, 1 to 60 characters, painted on the 3D stage's
 banners, screens and kick drum. Left out, the banners show the band's own picture. Longer names

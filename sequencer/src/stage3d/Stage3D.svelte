@@ -62,6 +62,8 @@
   import { loadGoboFonts } from './goboFonts';
   import { boardReach, restAt } from '../model/fixtureSetup';
   import { buildVenue } from './venue';
+  import { OwnRig, middleOf } from './ownRig';
+  import { hungOn, moveRig, newTower, newTruss, towersUnder, type RigPiece, type RigTruss } from '../model/rigPieces';
   import { Rig, type RigFixture } from './rig';
   import { rigFixtureFull } from './rigOf';
   import { Particles } from './particles';
@@ -103,6 +105,11 @@
 
   // the built-in room: the big stage in a hall, or a small club / pub (geometry.ts ROOMS)
   const room = $derived(roomFor(app.show.settings.stage3d));
+  // your own truss and towers (model/rigPieces.ts): drawn by ownRig; one of them selected at a time,
+  // apart from the lights (selecting one lets go of the other)
+  const rigNow = $derived(app.show.settings.stage3d?.rig ?? []);
+  let pieceSel = $state<string | null>(null);
+  const ownRig = new OwnRig();
   // every light as the 3D stage needs it (rebuilt when the lights, their types or places change)
   // (a light without a 3D place of its own goes where its plan position puts it in this room)
   const fixtures = $derived.by((): RigFixture[] => app.show.fixtures.map((f) => rigFixtureFull(f, app.modeOf(f.id), app.kinds[f.id] ?? 'other', app.types.get(f.typeId), room)));
@@ -370,7 +377,7 @@
   // shown again: the camera where the last view left it, the sliders as they're kept now
   function wake() {
     controls.connect(); gizmo.connect();
-    scene.add(proxy);
+    scene.add(proxy); scene.add(ownRig.group);
     lensBase = 0; lensSet = 0;
     restoreCam();
     glow = GLOW_3D.get(); hazeAmt = HAZE_3D.get(); ambient = AMBIENT_3D.get(); spill = SPILL_3D.get();
@@ -406,7 +413,7 @@
   function handOn(keep: boolean) {
     holding = false;
     canvas?.removeEventListener('pointerdown', pdown); canvas?.removeEventListener('pointerup', pup);
-    scene.remove(proxy);
+    scene.remove(proxy); scene.remove(ownRig.group);
     const s = scene, r = renderer;
     const freeAll = () => { free(s); (s.environment as THREE.Texture | null)?.dispose(); r.dispose(); r.forceContextLoss(); };
     if (keep) { canvas?.remove(); canvas?.classList.remove('take'); park({ renderer, canvas: canvas!, scene, camera, wash, venue, rig, particles, builtRoom, builtAct, shape, custom, customFor, free: freeAll }); }
@@ -465,12 +472,15 @@
       const on = (e as unknown as { value: boolean }).value;
       controls.enabled = !on;
       // (one undo step for the whole drag: no saves half-way through it)
+      // (a piece of your truss: it and what hangs on it, see pieceGrab)
+      if (on && gizmoOn === 'piece' && pieceSel) { pieceGrab(pieceSel); return; }
+      if (!on && pieceDrag) { pieceDrop(); return; }
       if (on) { app.checkpoint(); app.holdUndo = true; grab(); } else { app.holdUndo = false; if (gizmo.mode === 'translate') snapAll(); dragStart = null; app.markDirty(0); app.lightsMoved(movedFrom); movedFrom = []; }
     });
-    gizmo.addEventListener('objectChange', () => moved());
+    gizmo.addEventListener('objectChange', () => (pieceDrag ? pieceMoved() : moved()));
     overlay.add(gizmo.getHelper());
     overlay.add(measGroup);
-    scene.add(proxy);
+    scene.add(proxy); scene.add(ownRig.group);
     composer = new EffectComposer(renderer);
     composer.addPass(new RenderPass(scene, camera));
     meter = new ExposureMeter(45);
@@ -516,12 +526,23 @@
         // (mean: the picture's average light, red, green and blue alike: how dark a dark stage is)
         return { nan, over, max, mean: sum / (w * h * 3), pixels: w * h };
       },
-      internals: { THREE, renderer, scene, camera, controls, composer, bloom, view, meter, overlay },
+      internals: { THREE, renderer, scene, camera, controls, composer, bloom, view, meter, overlay, gizmo },
       flying: () => !!fly,
       measure: () => (meas ? { a: { ...meas.a }, b: meas.b ? { ...meas.b } : undefined, said: measSaid } : null),
       // the room and its people, what the band's banners show; the take running (its frame count)
       venue: () => ({ room: venue.room, key: builtRoom, crowd: venue.crowdCount, group: venue.group.uuid, band: venue.bandInfo(), deck: { ...room.deck }, truss: room.truss.map((t) => ({ ...t })) }),
       where: (id: string) => { const f = fixtures.find((x) => x.id === id); return f ? { ...f.p } : null; },
+      // your own truss: the pieces, the one selected, where one's middle is on screen; moveRig moves
+      // one by d as the gizmo's drag does (the same grab, move and let go: what hangs on it goes along)
+      rig: () => ({ pieces: $state.snapshot(rigNow), sel: pieceSel, drawn: ownRig.group.children.length }),
+      screenOfPiece: (id: string) => { const p = rigNow.find((r) => r.id === id); if (!p) return null; const v = middleOf(p).project(camera), r = canvas!.getBoundingClientRect(); return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height }; },
+      moveRig: (id: string, d: V3) => {
+        const p = rigNow.find((r) => r.id === id);
+        if (!p) return false;
+        app.selectNone(); pieceSel = id; proxy.position.copy(middleOf(p));
+        pieceGrab(id); proxy.position.add(new THREE.Vector3(d.x, d.y, d.z)); pieceMoved(); pieceDrop();
+        return true;
+      },
       take: () => take,
       // a moving head where its motors are (degrees), and the haze the beams get now
       head: (id: string) => rig.headOf(id),
@@ -577,6 +598,7 @@
     if (holding && camera && controls) { camSaved = 0; keepCam(); }
     cancelAnimationFrame(raf);
     dropParts();
+    ownRig.dispose();
     if (import.meta.env.DEV && (window as unknown as { __stage3d?: unknown }).__stage3d === devHook) delete (window as unknown as { __stage3d?: unknown }).__stage3d;
     if (holding) { feedFree(); handOn(ui.stage3dNow); }
     // (3D switched off with the world parked by a view's stage that went away first: given back)
@@ -640,17 +662,36 @@
     if (!rig) return;
     untrack(() => { if (list === rigFor) return; rigFor = list; if (sig !== shape) { shape = sig; rig.build(list); } else rig.place(list); });
   });
+  // your truss as it is now (and which piece is selected); a piece that went (Undo, Delete) is let go
+  $effect(() => {
+    const list = rigNow, sel = pieceSel, sig = JSON.stringify(list);
+    if (sel && !list.some((r) => r.id === sel)) { untrack(() => (pieceSel = null)); return; }
+    if (!holding) return;
+    untrack(() => { void sig; ownRig.set(list, sel); });
+  });
+  // (a light selected: the piece is let go; and a readonly stage never holds one)
+  $effect(() => { if (app.selected.length || readonly) untrack(() => (pieceSel = null)); });
   // The gizmo sits at the middle of the selection: Move moves them all, Turn turns each one in its
   // place by the same amount (ten PARs tipped 10° more), one at a time it's that light's own.
+  // A piece of your truss selected: the gizmo moves it (Select or Move), with what hangs on it.
+  let gizmoOn: 'lights' | 'piece' = 'lights';
   $effect(() => {
     // (only while this stage has the world; on it again when it's shown again)
     if (!holding) return;
-    const sel = app.selected, m = mode;
+    const sel = app.selected, m = mode, piece = pieceSel ? rigNow.find((r) => r.id === pieceSel) : undefined, pieceAt = piece ? JSON.stringify(piece) : '';
     // (and wherever they are now: after Hang, Reset or Undo it sits on them, not where they were)
     const where = fixtures.filter((x) => sel.includes(x.id)).map((f) => `${f.p.x},${f.p.y},${f.p.z},${f.rot.yaw},${f.rot.pitch},${f.rot.roll}`).join();
     untrack(() => {
-      void where;
-      if (!gizmo || dragStart) return;
+      void where; void pieceAt;
+      if (!gizmo || dragStart || pieceDrag) return;
+      if (piece && (m === 'select' || m === 'move') && !readonly) {
+        gizmoOn = 'piece';
+        proxy.position.copy(middleOf(piece)); proxy.quaternion.identity();
+        gizmo.setMode('translate'); gizmo.setSpace('world'); gizmo.setTranslationSnap(0.05);
+        gizmo.attach(proxy);
+        return;
+      }
+      gizmoOn = 'lights';
       const fs = (m === 'move' || m === 'turn') && !readonly ? fixtures.filter((x) => sel.includes(x.id)) : [];
       if (!fs.length) { gizmo.detach(); return; }
       const c = fs.reduce((a, f) => a.add(new THREE.Vector3(f.p.x, f.p.y, f.p.z)), new THREE.Vector3()).divideScalar(fs.length);
@@ -690,7 +731,7 @@
       const f = app.show.fixtures.find((x) => x.id === id), r = fixtures.find((x) => x.id === id);
       if (!f?.p3) continue;
       const rot = f.rot ?? r?.rot ?? { yaw: 0, pitch: 0, roll: 0 };
-      const rest = restAt(f.p3, app.kinds[f.id] ?? 'other', r?.shape ? boardReach(r.shape, r.size!, rot) : undefined, room);
+      const rest = restAt(f.p3, app.kinds[f.id] ?? 'other', r?.shape ? boardReach(r.shape, r.size!, rot) : undefined, room, rigNow);
       if (rest.on === 'air') continue;
       f.p3 = { x: r1(rest.p.x), y: Math.round(rest.p.y * 1000) / 1000, z: r1(rest.p.z) };
       if (app.kinds[f.id] === 'mover' && f.rot) {
@@ -700,6 +741,72 @@
       }
     }
   }
+
+  // ---- your own truss: add, move (with what hangs on it), delete
+  // A truss dragged: every light hanging on it when the drag began goes along by as much (and the
+  // towers under its ends); let go, the heads' beams stay on their spots or go with it
+  // (app.lightsMoved, the show's pick). One undo step for the drag.
+  let pieceDrag: { id: string; from: THREE.Vector3; start: Parameters<typeof moveRig>[3]; rots: Map<string, Rot> } | null = null;
+  function pieceGrab(id: string) {
+    const rig = $state.snapshot(rigNow) as RigPiece[], p = rig.find((r) => r.id === id);
+    if (!p) return;
+    app.checkpoint(); app.holdUndo = true;
+    const lights = fixtures.map((f) => ({ id: f.id, p: { ...f.p } }));
+    const hung = p.kind === 'truss' ? hungOn(p, lights) : [];
+    movedFrom = $state.snapshot(app.show.fixtures.filter((f) => hung.includes(f.id))) as Fixture[];
+    pieceDrag = { id, from: proxy.position.clone(), start: { rig, lights, hung, towers: p.kind === 'truss' ? towersUnder(p, rig) : [] }, rots: new Map(fixtures.filter((f) => hung.includes(f.id)).map((f) => [f.id, { ...f.rot }])) };
+  }
+  function pieceMoved() {
+    if (!pieceDrag || !app.show.settings.stage3d) return;
+    const d = proxy.position.clone().sub(pieceDrag.from), p = pieceDrag.start.rig.find((r) => r.id === pieceDrag!.id)!;
+    // (not into the floor: a truss's low end stays half a metre up, a tower at least that tall)
+    const low = p.kind === 'truss' ? Math.min(p.a.y, p.b.y) : p.h;
+    d.y = Math.max(d.y, 0.5 - low);
+    const r = moveRig(rigNow, pieceDrag.id, { x: d.x, y: d.y, z: d.z }, pieceDrag.start);
+    app.show.settings.stage3d.rig = r.rig;
+    for (const l of r.lights) {
+      const f = app.show.fixtures.find((x) => x.id === l.id);
+      if (!f) continue;
+      // (its turn kept as it is: one without its own would be turned again for its new place)
+      f.p3 = l.p3; f.rot ??= pieceDrag.rots.get(l.id);
+      const pl = worldToPlan(l.p3.x, l.p3.z, room); f.x = pl.x; f.y = pl.y;
+    }
+  }
+  function pieceDrop() {
+    app.holdUndo = false; pieceDrag = null; app.markDirty(0);
+    app.lightsMoved(movedFrom); movedFrom = [];
+  }
+  // where a new piece goes: over the middle of the deck (the room's middle without one), a metre
+  // under the room's lowest truss (clear of it), at least 2.5 m over what's under it
+  function newHeight() {
+    const ground = room.deck.x > 0 ? DECK : 0, low = room.truss.length ? Math.min(...room.truss.map((t) => t.y)) - 1 : ground + 4;
+    return Math.max(ground + 2.5, Math.min(room.ceiling - 0.8, low));
+  }
+  const stageMiddle = () => (room.deck.x > 0 ? (room.deck.z0 + room.deck.z1) / 2 : room.zc);
+  function putRig(list: RigPiece[], sel: string | null) {
+    app.show.settings.stage3d = { ...app.show.settings.stage3d, rig: list.length ? list : undefined };
+    app.selectNone(); pieceSel = sel;
+    app.markDirty(0);
+  }
+  function addTruss() {
+    app.checkpoint();
+    const t = newTruss(rigNow, newHeight(), stageMiddle());
+    putRig([...rigNow, t], t.id);
+    if (mode !== 'select' && mode !== 'move') mode = 'move';
+  }
+  function addTower() {
+    app.checkpoint();
+    const under = rigNow.find((r): r is RigTruss => r.id === pieceSel && r.kind === 'truss');
+    const t = newTower(rigNow, under, 0, stageMiddle(), newHeight() + 0.3);
+    putRig([...rigNow, t], under ? under.id : t.id);
+  }
+  function removePiece(id: string) {
+    app.checkpoint();
+    putRig(rigNow.filter((r) => r.id !== id), null);
+  }
+  const selPiece = $derived(pieceSel ? rigNow.find((r) => r.id === pieceSel) : undefined);
+  const pieceName = (p: RigPiece) => p.kind === 'truss' ? `Truss, ${(Math.hypot(p.b.x - p.a.x, p.b.y - p.a.y, p.b.z - p.a.z)).toFixed(1)} m` : `Tower, ${p.h.toFixed(1)} m`;
+  const hungCount = $derived(selPiece?.kind === 'truss' ? hungOn(selPiece, fixtures.map((f) => ({ id: f.id, p: f.p }))).length : 0);
 
   // ---- the selection's numbers: one value for all of them, or "mixed"; − / + moves each one
   type Field = 'x' | 'y' | 'z' | 'yaw' | 'pitch' | 'roll';
@@ -777,8 +884,12 @@
     if (mode === 'measure') { measure(); return; }
     if (readonly) return;                  // (a Live page or the timeline's picture: looking, not picking lights)
     const id = rig.pick(ray);
-    if (id) app.select(id, e.shiftKey || e.ctrlKey || e.metaKey);
-    else if (!e.shiftKey && mode === 'select') app.selectNone();
+    if (id) { pieceSel = null; app.select(id, e.shiftKey || e.ctrlKey || e.metaKey); return; }
+    // (a piece of your truss: selected on its own, the gizmo on it)
+    const pc = mode === 'select' || mode === 'move' ? ownRig.pick(ray) : undefined;
+    if (pc) { app.selectNone(); pieceSel = pc.id; return; }
+    pieceSel = null;
+    if (!e.shiftKey && mode === 'select') app.selectNone();
   }
   // where the click meets the deck (or the floor in front of it)
   // (the first thing in the room the click's ray meets: the deck, the floor, a wall, the ceiling, the
@@ -1523,6 +1634,12 @@
   function closeVenue() { venuePanel = false; (venueBtn ?? moreBtn)?.focus(); }
   function keys(e: KeyboardEvent) {
     if (e.key === 'Escape' && venuePanel && shownNow && !dialogOpen()) { e.preventDefault(); closeVenue(); }
+    // (a piece of your truss selected: Delete takes it away, Escape lets go of it; not while typing)
+    const typing = (e.target as HTMLElement | null)?.closest?.('input, textarea, select, [contenteditable="true"]');
+    if (pieceSel && shownNow && !readonly && !dialogOpen() && !typing && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); removePiece(pieceSel); }
+      else if (e.key === 'Escape' && !venuePanel) { e.preventDefault(); pieceSel = null; }
+    }
     else if (e.key === 'Escape' && mode === 'measure' && meas && shownNow && !dialogOpen()) { e.preventDefault(); meas = null; }
   }
   // the selection's panel folds to its name (kept per browser)
@@ -1695,6 +1812,12 @@
             <label class="ck"><input type="checkbox" checked={size.riser} onchange={(e) => setSize('riser', (e.target as HTMLInputElement).checked)} /> On a riser ({DECK} m up); off: on the floor</label>
           </div>
         {/if}
+        <!-- your own truss and towers, on top of the room's (model/rigPieces.ts) -->
+        <div class="ownrig" role="group" aria-label="Your own truss">
+          <span class="faint">Your truss{rigNow.length ? `: ${rigNow.length} ${rigNow.length === 1 ? 'piece' : 'pieces'}` : ''}</span>
+          <button class="ghost" onclick={addTruss} title="A 4 m straight truss over the middle of the stage: click it to select it, drag the arrows to move it (what hangs on it goes along)">Add truss</button>
+          <button class="ghost" onclick={addTower} title="A ground support tower: under the selected truss's free end, or in the middle of the stage">Add tower</button>
+        </div>
         <label class="fld bandname"><span>Band name (on the banners and screens)</span>
           <input type="text" maxlength="60" value={app.show.settings.bandName ?? ''} placeholder="Empty: the band's picture" aria-label="Band name"
             oninput={(e) => previewBand((e.target as HTMLInputElement).value)} onchange={(e) => setBandName((e.target as HTMLInputElement).value)} onkeydown={(e) => { e.stopPropagation(); if (e.key === 'Enter') setBandName((e.target as HTMLInputElement).value); }} /></label>
@@ -1744,6 +1867,17 @@
         {/each}
       </div>
       {/if}
+    </div>
+  {/if}
+  {#if !readonly && selPiece}
+    <div class="sel" role="group" aria-label="The selected truss">
+      <div class="row1">
+        <b>{pieceName(selPiece)}</b>
+        {#if selPiece.kind === 'truss'}<span class="faint">{hungCount === 0 ? 'nothing on it' : hungCount === 1 ? '1 light on it' : `${hungCount} lights on it`}</span>{/if}
+        {#if selPiece.kind === 'truss'}<button class="ghost" onclick={addTower} title="A ground support tower under its free end">Tower under it</button>{/if}
+        <button class="ghost" onclick={() => removePiece(selPiece.id)} title="Take it away (Delete); what hung on it stays where it is">Delete</button>
+      </div>
+      {#if mode === 'select' || mode === 'move'}<span class="faint hint">Drag the arrows to move it{selPiece.kind === 'truss' ? ': what hangs on it goes along' : ''}.</span>{/if}
     </div>
   {/if}
 </div>
@@ -1816,6 +1950,10 @@
   .venue .rooms { flex: 1 1 100%; flex-wrap: wrap; }   /* (six rooms: two rows, never wider than the panel) */
   .venue .rooms button { flex: 1 1 30%; font-size: .8rem; padding: .2rem .5rem; }
   .venue .bandname { flex: 1 1 100%; }
+  .venue .ownrig { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; padding-bottom: .35rem; border-bottom: 1px solid var(--line); }
+  .venue .ownrig .faint { flex: 1 1 auto; font-size: .8rem; }
+  .venue .ownrig button { font-size: .8rem; padding: .2rem .5rem; }
+  .sel .hint { font-size: .75rem; }
   .rpanel .what { flex: 1 1 100%; display: flex; flex-direction: column; gap: .2rem; }
   .rpanel .what input[type=number] { width: 4.2em; padding: .05rem .25rem; font-size: .8rem; min-height: 0; }
   .rpanel .what .secs { padding-left: 1.4rem; }
