@@ -174,7 +174,9 @@
     </section>
 
     <!-- every day: empty, a template, a file -->
-    <section class="sec" aria-labelledby="w-start">
+    <!-- (back for another show: "Start a show" first, the demos under it; a church volunteer met a
+         rock festival and a club before her own lights, half below the fold) -->
+    <section class="sec" class:first={app.shows.some((s) => s.fixtures > 0)} aria-labelledby="w-start">
       <div class="sh">
         <h3 id="w-start">Start a show</h3>
         <span class="sub">Your own lights, or a template to change: lights placed, looks and cues ready. <b>Lights only</b> gives the rig with nothing programmed.</span>
@@ -242,6 +244,7 @@
 
 <style>
   .welcome { display: flex; flex-direction: column; gap: 1.1rem; }
+  .welcome > .sec.first { order: -1; }
   .sec { display: flex; flex-direction: column; gap: .55rem; }
   .sh { display: flex; align-items: baseline; gap: .4rem .8rem; flex-wrap: wrap; }
   .sh h3 { margin: 0; font-size: .95rem; color: var(--text); text-transform: none; letter-spacing: 0; }

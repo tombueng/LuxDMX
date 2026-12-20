@@ -243,3 +243,27 @@ test('the demos fold away and stay folded; every start stays there; Lights only 
   await expect.poll(() => page.evaluate(() => { const x = (window as any).__luxdmx.show; return [x.cueLists.length, x.fixtures.length > 50, !!x.timeline, x.settings.stage3d?.room]; })).toEqual([0, true, false, 'club']);
   await expect(page.locator('.s3 canvas')).toBeVisible({ timeout: 30000 });
 });
+
+// Back for another show: "Start a show" first, the demos under it (a church volunteer met a rock
+// festival and a club before her own lights); the very first visit leads with the demos
+test('the welcome leads with the demos the first time, with "Start a show" once there are shows with lights', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(async () => {
+    localStorage.clear();
+    await new Promise<void>((r) => { const q = indexedDB.deleteDatabase('luxdmx-sequencer'); q.onsuccess = q.onerror = q.onblocked = () => r(); });
+  });
+  await page.reload();
+  const w = welcomeDialog(page);
+  await expect(w).toBeVisible();
+  const firstHeading = () => w.evaluate((d) => [...d.querySelectorAll('section.sec')].sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)[0]?.querySelector('h3')?.textContent);
+  const shows = await page.evaluate(() => (window as any).__luxdmx.shows.filter((x: any) => x.fixtures > 0).length);
+  expect(shows).toBe(0);
+  expect(await firstHeading()).toBe('Demo shows');
+  await w.getByRole('button', { name: 'Start Bar', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => (window as any).__luxdmx.shows.filter((x: any) => x.fixtures > 0).length)).toBeGreaterThan(0);
+  await page.locator('.top .show').click();
+  await page.getByRole('dialog', { name: 'Shows' }).getByRole('button', { name: 'New show…' }).click();
+  const w2 = welcomeDialog(page);
+  await expect(w2).toBeVisible();
+  expect(await w2.evaluate((d) => [...d.querySelectorAll('section.sec')].sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)[0]?.querySelector('h3')?.textContent)).toBe('Start a show');
+});
