@@ -279,7 +279,8 @@
       </div>
     {:else}
       <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-      <div class="cards" tabindex="0" role="listbox" aria-label="Cues" aria-multiselectable="true" onkeydown={arrows} bind:this={cardsEl}>
+      <!-- (the arrows move the selection: the reader is told which card through aria-activedescendant) -->
+      <div class="cards" tabindex="0" role="listbox" aria-label="Cues" aria-multiselectable="true" aria-activedescendant={list.cues.some((c) => c.id === app.cueSel[app.cueSel.length - 1]) ? `cueopt-${app.cueSel[app.cueSel.length - 1]}` : undefined} onkeydown={arrows} bind:this={cardsEl}>
         {#each list.cues as c, i (c.id)}
           {@const cur = st?.running && st.at === i}
           {@const sel = app.cueSel.includes(c.id)}
@@ -290,7 +291,7 @@
           <div class="card" class:sel class:cur class:next
                class:drop-before={dropAt?.index === i && !dropAt.after} class:drop-after={dropAt?.index === i && dropAt.after}
                class:fxdrop={fxDrop === c.id} ondragleave={() => { if (fxDrop === c.id) fxDrop = null; }}
-               role="option" aria-selected={sel} tabindex="-1" draggable="true" data-cue={c.name} data-id={c.id}
+               role="option" id="cueopt-{c.id}" aria-selected={sel} tabindex="-1" draggable="true" data-cue={c.name} data-id={c.id}
                ondragstart={(e) => dragStart(e, c.id)} ondragover={(e) => dragOver(e, i)} ondrop={drop} ondragend={() => { drag = null; dropAt = null; }}
                onclick={(e) => click(e, c.id)} ondblclick={(e) => { if (!(e.target as HTMLElement).closest('.name')) app.jump(list.id, i); }} oncontextmenu={(e) => menu(e, c.id, i)}>
             <!-- a cue that sets nothing shows the look that carries on into it, faded -->

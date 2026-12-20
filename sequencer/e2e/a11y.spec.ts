@@ -382,3 +382,36 @@ test('live buttons: the name is the look, the key goes into aria-keyshortcuts', 
   await expect(tile).toHaveAccessibleName(new RegExp(`^${esc(label)}`));
   await expect(tile).not.toHaveAccessibleName(new RegExp(` ${esc(k)}$`));
 });
+
+// The keyboard: a skip link as the first Tab stop (27 stops to Add lights before), and the arrows in
+// the cue and fixture lists tell a screen reader which one is picked (review 11)
+test('a skip link first, and the list arrows set aria-activedescendant', async ({ page }) => {
+  await openConnected(page);
+  await page.locator('.top .show').click();
+  await startTemplate(page, 'Theatre');
+  await page.locator('.top .modes').getByRole('tab', { name: 'Program' }).click();
+  // (the first thing Tab reaches in the page)
+  const first = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), input:not([disabled]), select, [tabindex="0"]')].find((el) => el.tabIndex >= 0)?.textContent);
+  expect(first).toMatch(/^Skip to the/);
+  const skip = page.getByRole('link', { name: /Skip to the/ });
+  await skip.focus();
+  await expect(skip).toBeInViewport();
+  await page.keyboard.press('Enter');
+  expect(await page.evaluate(() => !!document.activeElement?.closest('#main'))).toBe(true);
+  const cards = page.getByRole('listbox', { name: 'Cues' });
+  await cards.focus();
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
+  const id = await cards.getAttribute('aria-activedescendant');
+  expect(id).toBeTruthy();
+  await expect(page.locator(`[id="${id}"]`)).toHaveAttribute('aria-selected', 'true');
+  await page.locator('.top .modes').getByRole('tab', { name: 'Program' }).click();
+  const fx = page.getByRole('listbox', { name: 'Fixtures' });
+  if (await fx.count()) {
+    await fx.focus();
+    await page.keyboard.press('ArrowDown');
+    const fid = await fx.getAttribute('aria-activedescendant');
+    expect(fid).toBeTruthy();
+    await expect(page.locator(`[id="${fid}"]`)).toHaveAttribute('aria-selected', 'true');
+  }
+});

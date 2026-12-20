@@ -165,7 +165,8 @@ graphics driver, a VM: it drew one frame a second and GO came late); the 3D butt
    A pad learned on one page still plays it while another page is on screen, unless that page
    has its own job for the same pad (a pedal for Next song doesn't go dead on a second page).
 
-Press `?` for every keyboard shortcut and `Ctrl+K` to find anything. No lights connected yet?
+Press `?` for every keyboard shortcut and `Ctrl+K` to find anything. The first Tab stop is a *Skip to the…* link past the
+top bar, and the cue and fixture lists tell a screen reader which one the arrows picked. No lights connected yet?
 With **the last show** chosen, the app opens with a **welcome** in front of everything (the plan
 and the 3D stage alike) while the show has nothing in it. It's two rows of tiles, each saying what it is and what's in it (how
 many lights and cues). The first time the demos come first; once a show of yours has lights, **Start a show** does:
