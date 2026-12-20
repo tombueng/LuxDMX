@@ -124,6 +124,13 @@ function mendSettings(st: Obj, note: Note) {
     else { if (st.stage.image !== undefined && typeof st.stage.image !== 'string') delete st.stage.image; fixNum(st.stage, 'opacity', 0, 1, 'The stage picture', note); }
   }
   if (st.stage3d !== undefined && !isObj(st.stage3d)) delete st.stage3d;
+  if (isObj(st.stage3d) && st.stage3d.views !== undefined) {
+    const v3 = (a: unknown) => Array.isArray(a) && a.length === 3 && a.every((x) => typeof x === 'number' && Number.isFinite(x) && Math.abs(x) < 1e4);
+    const all = Array.isArray(st.stage3d.views) ? st.stage3d.views : [];
+    const good = all.filter((v: any) => isObj(v) && typeof v.name === 'string' && v.name.trim() && v3(v.p) && v3(v.t)).slice(0, 40).map((v: any) => ({ name: String(v.name).slice(0, 60), p: v.p, t: v.t }));
+    if (good.length < all.length || !Array.isArray(st.stage3d.views)) note(`${Math.max(1, all.length - good.length)} of the saved camera views couldn't be read, left out`);
+    if (good.length) st.stage3d.views = good; else delete st.stage3d.views;
+  }
   // the 3D stage's room: one it knows, or the big stage (a room from a newer version: that one)
   if (isObj(st.stage3d) && st.stage3d.room !== undefined && !['hall', 'pub', 'club', 'party', 'truss', 'custom', 'cinema', 'bar', 'theatre', 'church', 'ballroom'].includes(st.stage3d.room as string)) delete st.stage3d.room;
   // your own stage's size: numbers in metres, brought into range (geometry.ts stageSize); not an
@@ -508,6 +515,7 @@ function mendPage(pg: Obj, note: Note) {
     const ww = `${where}, button "${w.label ?? w.id}"`;
     for (const k of ['label', 'color', 'key']) if (w[k] !== undefined && typeof w[k] !== 'string') delete w[k];
     if (w.size !== undefined && w.size !== 1 && w.size !== 2) delete w.size;
+    if (w.hold !== undefined && w.hold !== true) delete w.hold;
     const m = w.midi;
     if (m !== undefined && isObj(m) && m.dev !== undefined && typeof m.dev !== 'string') delete m.dev;
     if (m !== undefined && !(isObj(m) && (m.kind === 'note' || m.kind === 'cc' || m.kind === 'pc') && Number.isInteger(m.ch) && m.ch >= 1 && m.ch <= 16 && Number.isInteger(m.num) && m.num >= 0 && m.num <= 127)) delete w.midi;

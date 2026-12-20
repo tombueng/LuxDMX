@@ -150,6 +150,9 @@ later. It remembers your answers: for one PAR more, open it again and make the s
    computer and channel doesn't play the page. A very soft note (velocity under 10: crosstalk, a key
    brushed) is no press. Foot switches that send a program change learn too (a press each time). A
    pad that isn't on a button yet is said once, never for a device nothing was learned from.
+   **Hold to fire** (in a button's settings): it goes only when held a moment (400 ms, tile, key or
+   pad), so a foot brushing the pedal or a stray tap on the tablet doesn't put the blinders on. A tap
+   says to hold it. A foot switch's program change fires at once anyway.
    A pad learned on one page still plays it while another page is on screen, unless that page
    has its own job for the same pad (a pedal for Next song doesn't go dead on a second page).
 
@@ -495,6 +498,10 @@ Three more demos come with their own room on the 3D stage:
   model), and the app says which address and mode to set on it. It keeps the name, the place and its
   part in every look, and no other light changes its address. Then try whether it lights up, and for a
   moving head line it up on marks.
+- **Many lights for another model at once** (the design was made with generic profiles, the venue has
+  four of a real one): select them, right-click, *Replace the 4 selected with…* One pick for all; each
+  keeps its address where the new one fits, or put them in a row from one address. A table shows now and
+  new before anything changes, names, places and looks stay, one Undo.
 - **Edit off stage** (Program, next to Update, or right-click a cue): change a look while another one
   plays. Program shows the look you're changing, the lights go on with what's on stage, also when you
   go to Live and press GO. *Save it* stores it (the look on stage itself changes then, at once),
@@ -998,7 +1005,9 @@ Three more demos come with their own room on the 3D stage:
   wide it is there (for the real rig: which lens, which height). Esc clears it; full screen for a
   presentation; a reload keeps the camera where it was). **Camera moves**: the camera films the
   show by itself, picked from the little arrow next to Tour (the button starts and stops the one
-  picked). **Tour** goes slowly round the room. **Broadcast** is a live TV director: hard cuts on
+  picked; under the moves, **Your views**: **Save this view…** keeps where the camera is by a name,
+  with the show ("Table 12", the bride's view), a click flies back to it, × forgets it).
+  **Tour** goes slowly round the room. **Broadcast** is a live TV director: hard cuts on
   the bar lines, mostly between views of the whole stage from out front (from the back of the
   room, front left, front right, high up, over the crowd) and a crane, now and then a close-up from
   the pit or a handheld at the side of the stage, each shot held 2 to 8 bars (shorter when it's
@@ -1192,7 +1201,8 @@ Three more demos come with their own room on the 3D stage:
   look on stage now (the lists playing, the effects on, the masters), then the song's cues come at
   their moments; **With what's in the programmer** takes the programmer along too (when the
   programmer holds something and it's off, the panel says so, and that the video would be dark if
-  nothing is recorded; **Put it in** ticks it). It starts on 1080p and 10 s. The sound is the
+  nothing is recorded; **Put it in** ticks it). It starts on 1080p and 10 s. **Save a picture** next
+  to Render saves one PNG of the stage as it is now at the size picked (for a proposal or the client). The sound is the
   song's file (or the demo beat) mixed at full, not the speakers. The panel says how long the video
   is and about how big the file gets. While it renders the 3D stage shows the frames being drawn and
   a chip counts the per cent and the time left (at the video's shape, not stretched to the

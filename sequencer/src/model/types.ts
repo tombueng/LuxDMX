@@ -294,7 +294,7 @@ export interface CueTimes { color?: number; position?: number; beam?: number }
 export interface MidiBinding { kind: 'note' | 'cc' | 'pc'; ch: number; num: number; dev?: string }   // ch 1..16; pc: a program change; dev: the input it was learned from
 // A console fader on a MIDI control: `to` is 'grand', 'list:<id>', 'group:<id>' or 'light:<id>'
 export interface ConsoleMidi { to: string; midi: MidiBinding }
-interface WidgetBase { id: string; label?: string; color?: string; size?: 1 | 2; key?: string; midi?: MidiBinding }
+interface WidgetBase { id: string; label?: string; color?: string; size?: 1 | 2; key?: string; midi?: MidiBinding; hold?: true }   // hold: fires only when held a moment (a foot or a brush doesn't set it off)
 export type Widget = WidgetBase & (
   | { type: 'list'; list: string; action: ListAction }                  // a cue list button
   | { type: 'cue'; list: string; cue: string }                          // go straight to one cue
@@ -349,8 +349,12 @@ export interface Show {
   // (engine/stageMoves.ts); unset: by the motors, a percentage of each head's own range
   // marks: tape on the real stage, where they are (metres, the 3D stage's frame): heads are steered
   // onto them to work out where they really hang (model/calibrate.ts), and to point at
-  settings: { bpm: number; marks?: StageMark[]; stageMoves?: boolean; stage?: { image?: string; opacity?: number }; stage3d?: { model?: VenueModel; hideVenue?: boolean; room?: 'hall' | 'pub' | 'club' | 'party' | 'truss' | 'custom' | 'cinema' | 'bar' | 'theatre' | 'church' | 'ballroom'; size?: { w: number; d: number; riser?: boolean; trussY?: number; trusses?: number }; act?: 'band' | 'none' }; bandName?: string; schedule?: ScheduleEntry[]; scheduleOff?: boolean; schedulePause?: number; place?: Place; lockPin?: string; lockPage?: string; consoleMidi?: ConsoleMidi[]; recordChanges?: boolean; strobeMax?: number };   // strobeMax: the fastest strobe any light may do (0..1 of its range), for a photosensitive audience
+  settings: { bpm: number; marks?: StageMark[]; stageMoves?: boolean; stage?: { image?: string; opacity?: number }; stage3d?: { model?: VenueModel; hideVenue?: boolean; room?: 'hall' | 'pub' | 'club' | 'party' | 'truss' | 'custom' | 'cinema' | 'bar' | 'theatre' | 'church' | 'ballroom'; size?: { w: number; d: number; riser?: boolean; trussY?: number; trusses?: number }; act?: 'band' | 'none'; views?: CamView[] }; bandName?: string; schedule?: ScheduleEntry[]; scheduleOff?: boolean; schedulePause?: number; place?: Place; lockPin?: string; lockPage?: string; consoleMidi?: ConsoleMidi[]; recordChanges?: boolean; strobeMax?: number };   // strobeMax: the fastest strobe any light may do (0..1 of its range), for a photosensitive audience
   timeline?: Timeline;              // a song with cues, effects and moments on it (model/timeline.ts): the one that's up
   setlist?: SetList;                // the other songs of the set, before and after it, in order (model/timeline.ts)
   extensions: Record<string, unknown>;
 }
+
+// A camera view saved with the show ("From table 12", "The bride's view"): where the camera stands and
+// what it looks at, in metres on the 3D stage
+export interface CamView { name: string; p: [number, number, number]; t: [number, number, number] }

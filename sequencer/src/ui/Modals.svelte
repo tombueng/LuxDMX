@@ -22,6 +22,7 @@
   import ScheduleDialog from './ScheduleDialog.svelte';
   import Welcome from './Welcome.svelte';
   import MyLights from './MyLights.svelte';
+  import ReplaceMany from './ReplaceMany.svelte';
   import Gallery from './Gallery.svelte';
   import RigCheck from './RigCheck.svelte';
   import { app } from '../app.svelte';
@@ -69,5 +70,6 @@
 {#if ui.setUp}<SetUpLights ids={ui.setUp} onclose={() => (ui.setUp = null)} />{/if}
 {#if ui.panTiltFind}<PanTiltFinder id={ui.panTiltFind} onclose={() => (ui.panTiltFind = null)} />{/if}
 {#if ui.replace}<ReplaceLight id={ui.replace} onclose={() => (ui.replace = null)} />{/if}
+{#if ui.replaceMany}<ReplaceMany ids={ui.replaceMany} onclose={() => (ui.replaceMany = null)} />{/if}
 {#if ui.patchMany}<PatchMany ids={ui.patchMany} onclose={() => (ui.patchMany = null)} />{/if}
 {#if ui.question}{#key ui.question}<Question />{/key}{/if}

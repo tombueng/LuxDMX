@@ -169,6 +169,30 @@
     camSaved = now;
     CAM_3D.set({ p: camera.position.toArray().map((v) => +v.toFixed(3)), t: controls.target.toArray().map((v) => +v.toFixed(3)), cam: camMode, pick: camPick, room: camRoom() });
   }
+  // ---- views saved with the show: where the camera is now, by a name; one Undo each
+  async function saveView() {
+    const n = await ui.ask('Save this view', `View ${(app.show.settings.stage3d?.views?.length ?? 0) + 1}`, { ok: 'Save the view', body: 'Where the camera is now, kept with the show (for the client: their table, the bride\'s view). Camera moves, Your views, and a click goes back to it.' });
+    if (!n?.trim()) return;
+    app.checkpoint();
+    if (!app.show.settings.stage3d) app.show.settings.stage3d = {};
+    const s3 = app.show.settings.stage3d;
+    const r3 = (v: THREE.Vector3) => v.toArray().map((x) => +x.toFixed(3)) as [number, number, number];
+    s3.views = [...(s3.views ?? []).filter((v) => v.name !== n.trim()), { name: n.trim().slice(0, 60), p: r3(camera.position), t: r3(controls.target) }];
+    app.markDirty(0);
+    ui.toast(`Saved the view "${n.trim()}"`, 2500);
+  }
+  function goSaved(v: { p: [number, number, number]; t: [number, number, number] }) {
+    camMode = null; lensBack();
+    fly = { p0: camera.position.clone(), t0: controls.target.clone(), p1: new THREE.Vector3(...v.p), t1: new THREE.Vector3(...v.t), at: performance.now(), dur: 700 };
+  }
+  function dropView(i: number) {
+    const s3 = app.show.settings.stage3d;
+    if (!s3?.views) return;
+    app.checkpoint();
+    const keep = s3.views.filter((_, k) => k !== i);
+    if (keep.length) s3.views = keep; else delete s3.views;
+    app.markDirty(0);
+  }
   function view(k: ViewKey) {
     const v = room.views[k]; camMode = null; lensBack();
     camera.position.set(...v.pos); controls.target.set(...v.at); controls.update();
@@ -466,6 +490,7 @@
       band: () => (venue as { band?: { handAt: (s: 'L' | 'R') => THREE.Vector3 }[] }).band?.[1]?.handAt('R').toArray() ?? null,
       // the screens: the live camera's picture on them (and how many it has drawn, its last shot)
       screens: () => venue.screens ? { live: venue.screens.mat.map !== venue.screens.painted, frames: feed?.frames ?? 0, shot: feed?.shot ?? '' } : null,
+      cam: () => ({ p: camera.position.toArray(), t: controls.target.toArray() }),
       screenOfPoint: (p: V3) => { const v = new THREE.Vector3(p.x, p.y, p.z).project(camera), r = canvas!.getBoundingClientRect(); return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height }; },
       screenOf: (id: string) => { const f = fixtures.find((x) => x.id === id)!; const v = new THREE.Vector3(f.p.x, f.p.y, f.p.z).project(camera), r = canvas!.getBoundingClientRect(); return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height }; },
       aimError: (p: V3) => Math.max(0, ...fixtures.filter((f) => f.kind === 'mover' && app.selected.includes(f.id)).map((f) => {
@@ -1412,6 +1437,29 @@
     for (const f of fixtures) pts.push(new THREE.Vector3(f.p.x, f.p.y, f.p.z).applyMatrix4(inv));
     return tallFov(a, pts, Math.min(62, 42 * Math.pow(0.85 / a, 0.5)));
   }
+  // A still picture (a PNG at the render panel's size) of the stage as it is now: the deliverable for a
+  // proposal, without rendering a video. One frame drawn at that size, then the view comes back.
+  let picturing = $state(false);
+  async function savePicture() {
+    if (!renderer || !canvas || rendering || take || picturing) return;
+    const size = RENDER_SIZES[rOpts.size];
+    picturing = true;
+    takePr = renderer.getPixelRatio(); takeSz = { w: size.w, h: size.h }; takeFov = fitTall(size.w, size.h);
+    renderer.setPixelRatio(1); composer.setPixelRatio(1); resize();
+    taking = true;
+    let blob: Blob | null = null;
+    try {
+      // (a few frames: the bloom and the haze settle at the new size)
+      for (let i = 0; i < 3; i++) draw(performance.now());
+      blob = await new Promise<Blob | null>((res) => canvas!.toBlob(res, 'image/png'));
+    } catch { blob = null; } finally {
+      taking = false; drawnAt = 0; sizeBack(); last = performance.now(); picturing = false;
+    }
+    if (!blob?.size) { ui.toast(`No picture came back at ${size.label} (the graphics card too small?). Try a smaller size.`, 6000); return; }
+    const name = videoName(app.show.meta.name || 'Show', new Date(), 'png');
+    saveVideo(blob, name);
+    ui.toast(`Saved "${name}" (${size.w} x ${size.h})`, 4000);
+  }
   function sizeBack() {
     takeSz = null; takeFov = null;
     if (!renderer) return;
@@ -1495,6 +1543,14 @@
     {#each CAM_MODES as m (m.id)}
       <button class="ghost" class:on={camMode === m.id} aria-pressed={camMode === m.id} title={m.says} onclick={() => { startCam(m.id); more = false; }}><b>{m.name}</b><span>{m.line}</span></button>
     {/each}
+    <!-- views saved with the show ("From table 12"): a click goes there, kept in the show file -->
+    <div class="myviews" role="group" aria-label="Your views">
+      <b class="faint">Your views</b>
+      {#each app.show.settings.stage3d?.views ?? [] as v, i (i)}
+        <span class="myview"><button class="ghost" onclick={() => { goSaved(v); camMenu = false; more = false; }} title="The camera to {v.name}">{v.name}</button>{#if !readonly}<button class="ghost x" onclick={() => dropView(i)} aria-label="Forget the view {v.name}" title="Forget it">×</button>{/if}</span>
+      {/each}
+      {#if !readonly}<button class="ghost" onclick={() => void saveView()}>Save this view…</button>{/if}
+    </div>
   </div>
 {/snippet}
 {#snippet looks()}
@@ -1604,7 +1660,9 @@
         {#if !rOpts.programmer && progHeld}<p class="warnnote">What you set and haven't recorded isn't in it: the video shows what the cues play{app.show.cueLists.some((l) => l.cues.length) ? '' : ', and nothing is recorded, so it would be dark'}. <button class="ghost sm" onclick={() => (rOpts.programmer = true)}>Put it in</button></p>{/if}
         <p class="faint note">{clock(renderSecs)} of video, about {megabytes((renderBits(RENDER_SIZES[rOpts.size].w, RENDER_SIZES[rOpts.size].h, rOpts.fps) + 256e3) * renderSecs / 8)} MB.
           Drawn frame by frame: slower than real time at 4K and 8K, but never a dropped frame. Nothing goes out to the lights from it; the show here goes on as it is.</p>
-        <button class="load" onclick={() => void renderVideo()} disabled={!renderable}>Render {RENDER_SIZES[rOpts.size].label}</button>
+        <div class="row"><button class="load" onclick={() => void renderVideo()} disabled={!renderable}>Render {RENDER_SIZES[rOpts.size].label}</button>
+          <!-- (one picture of the stage as it is now, at this size: for a proposal or the client) -->
+          <button class="ghost" onclick={() => void savePicture()} disabled={picturing} title="A PNG of the stage as it is now, at {RENDER_SIZES[rOpts.size].w} x {RENDER_SIZES[rOpts.size].h}">Save a picture</button></div>
       </div>
     {/if}
     {#if venuePanel && !readonly}
@@ -1729,7 +1787,7 @@
   @media (prefers-reduced-motion: reduce) { .rec .dot { animation: none; } }
   /* the camera moves: a short list under the toolbar (in More on a phone), each with what it does */
   .seg .caret { padding: .2rem .3rem; }
-  .cammoves { pointer-events: auto; align-self: flex-start; max-width: min(19rem, 100%); min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 2px; background: #0b0f15ee; border: 1px solid var(--line); border-radius: 8px; padding: .3rem; backdrop-filter: blur(6px); }
+  .cammoves { position: relative; z-index: 3; pointer-events: auto; align-self: flex-start; max-width: min(19rem, 100%); min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 2px; background: #0b0f15ee; border: 1px solid var(--line); border-radius: 8px; padding: .3rem; backdrop-filter: blur(6px); }
   .cammoves button { display: flex; flex-direction: column; align-items: flex-start; text-align: left; gap: 0; font-size: .8rem; padding: .25rem .55rem; }
   .cammoves button span { font-size: .72rem; color: var(--muted); font-weight: 400; }
   .more { align-self: flex-end; max-width: 100%; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: .4rem; background: #0b0f15ee; border: 1px solid var(--line); border-radius: 8px; padding: .45rem; backdrop-filter: blur(6px); }
@@ -1781,4 +1839,7 @@
   .aimhint { align-self: center; max-width: 100%; margin: 0; background: #0b0f15d9; border: 1px solid var(--accent); color: var(--accent); border-radius: 999px; padding: .25rem .8rem; font-size: .85rem; text-align: center; }
   .s3:fullscreen { border-radius: 0; }
   .rpanel .warnnote { margin: .3rem 0; font-size: .82rem; color: var(--accent); }
+  .myviews { display: flex; flex-wrap: wrap; gap: .25rem; align-items: center; border-top: 1px solid var(--line); padding-top: .35rem; margin-top: .2rem; }
+  .myview { display: inline-flex; }
+  .myview .x { padding: 0 .35rem; }
 </style>

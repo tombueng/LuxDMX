@@ -74,3 +74,28 @@ describe('limits that hold whatever asks', () => {
     expect(out()[11]).toBeLessThan(fast);
   });
 });
+
+describe('hold to fire', () => {
+  it('a tap does nothing and says so; held 400 ms it goes; letting go after that is a normal release', async () => {
+    const { vi } = await import('vitest');
+    vi.useFakeTimers();
+    try {
+      const { app, ui } = await page();
+      const w = app.show.pages[app.show.pages.length - 1].widgets[0] as any;
+      w.hold = true;
+      app.fireWidget(w, true); vi.advanceTimersByTime(150); app.fireWidget(w, false);
+      expect(on(app)).toBeFalsy();
+      expect(ui.toastText).toContain('hold it a moment');
+      app.fireWidget(w, true); app.fireWidget(w, true); vi.advanceTimersByTime(399);
+      expect(on(app)).toBeFalsy();
+      vi.advanceTimersByTime(2);
+      expect(on(app)).toBe(true);
+      app.fireWidget(w, false);
+      // a foot switch's program change has no hold
+      app.engine.release('L');
+      w.midi = { kind: 'pc', ch: 1, num: 5, dev: 'Pedal' };
+      app.midiIn.take({ kind: 'pc', ch: 1, num: 5, value: 1, dev: 'Pedal' });
+      expect(on(app)).toBe(true);
+    } finally { vi.useRealTimers(); }
+  });
+});

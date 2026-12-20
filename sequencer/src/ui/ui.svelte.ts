@@ -31,6 +31,7 @@ class Ui {
   patchTab = $state<'patch' | 'channels' | 'leds' | 'mounting'>('patch');   // the tab it opens on
   replace = $state<string | null>(null);     // a light another one takes the place of (ui/ReplaceLight.svelte)
   patchMany = $state<string[] | null>(null); // ...or the lights patched together
+  replaceMany = $state<string[] | null>(null); // several lights swapped for another model at once (ui/ReplaceMany.svelte)
   setUp = $state<string[] | null>(null);     // the lights in Set up lights (ui/SetUpLights.svelte)
   // (where it was left and which lights lit up: it opens there again)
   patchSeen = $state.raw<{ show: string; seen: Record<string, 'right' | 'nothing'> } | null>(null);   // what Check the patch was told came on (PatchCheck.svelte)

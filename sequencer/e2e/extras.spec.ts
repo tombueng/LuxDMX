@@ -402,3 +402,23 @@ test('tempo from Ctrl+K, typed in; the ? sheet names N for tap', async ({ page }
   await page.keyboard.press('?');
   await expect(page.getByRole('dialog', { name: /Keyboard/ })).toContainText('Tap the tempo');
 });
+
+// The design's generic profiles swapped for the venue's real model at once: one pick, addresses
+// worked out (each keeps its own where it fits), names kept, one Undo
+test('replace the 4 selected with another model: addresses worked out, one Undo', async ({ page }) => {
+  await openConnected(page);
+  await patch(page, 'gen-rgb', 4, 0, 'P');
+  await selectAll(page);
+  await page.locator('.fl li[data-fixture="P 1"]').click({ button: 'right' });
+  await page.locator('.ctx').getByRole('menuitem', { name: 'Replace the 4 selected with…' }).click();
+  const dlg = page.getByRole('dialog', { name: 'Replace 4 lights' });
+  await dlg.getByLabel('The new light').selectOption('gen-drgbws');
+  await expect(dlg.locator('tr[data-light="P 2"]')).toContainText('7 to 12');
+  await expect(dlg.getByRole('status')).toContainText('3 of them get a new address');
+  await dlg.getByRole('button', { name: 'Replace 4' }).click();
+  const now = () => page.evaluate(() => (window as any).__luxdmx.show.fixtures.map((f: any) => [f.name, f.typeId, f.address]));
+  expect(await now()).toEqual([['P 1', 'gen-drgbws', 1], ['P 2', 'gen-drgbws', 7], ['P 3', 'gen-drgbws', 13], ['P 4', 'gen-drgbws', 19]]);
+  await dlg.getByRole('button', { name: 'Done' }).click();
+  await page.keyboard.press('Control+z');
+  await expect.poll(now).toEqual([['P 1', 'gen-rgb', 1], ['P 2', 'gen-rgb', 4], ['P 3', 'gen-rgb', 7], ['P 4', 'gen-rgb', 10]]);
+});

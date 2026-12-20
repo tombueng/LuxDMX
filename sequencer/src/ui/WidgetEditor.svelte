@@ -125,6 +125,7 @@
            Backspace; and one another button or the page's own keys use is said) -->
       <label>Key <input maxlength="1" value={w.key ?? ''} placeholder="none" aria-label="Keyboard key" onkeydown={keyDown} oninput={(e) => setKey((e.target as HTMLInputElement).value)} /></label>
       {#if clash}<span class="clash" role="status">{clash}</span>{/if}
+      <label class="ck" title="It fires only when held a moment (tile, key or pad): a foot brushing the pedal or a stray tap doesn't set it off"><input type="checkbox" checked={!!w.hold} onchange={(e) => { app.checkpoint(); if ((e.target as HTMLInputElement).checked) w.hold = true; else delete w.hold; app.markDirty(0); }} /> Hold to fire</label>
       <label title="The button's own colour on this page (not the lights')">Button colour <input type="color" value={w.color ?? '#45d85c'} oninput={(e) => (w.color = (e.target as HTMLInputElement).value)} aria-label="Colour" /></label>
     </div>
     <div class="midi">

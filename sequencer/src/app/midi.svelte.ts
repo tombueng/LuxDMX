@@ -28,7 +28,8 @@ export class MidiIn {
     if (m.kind === 'note' && m.value > 0 && m.value < SOFTEST) return;
     const page0 = this.pageFor(m);
     // a program change (a foot switch): a press and its let-go at once
-    if (m.kind === 'pc') { for (const w of page0?.widgets ?? []) if (sameBinding(w.midi, m) && w.type !== 'fader') { this.app.fireWidget(w, true); this.app.fireWidget(w, false); } this.hint(m, page0); return; }
+    // (a program change has no hold: press and let go in one)
+    if (m.kind === 'pc') { for (const w of page0?.widgets ?? []) if (sameBinding(w.midi, m) && w.type !== 'fader') { this.app.fireWidget(w, true, true); this.app.fireWidget(w, false, true); } this.hint(m, page0); return; }
     const down = m.value > 0.5 || (m.kind === 'note' && m.value > 0);
     if (!down) {
       for (const w of this.pressed.get(key) ?? []) this.app.fireWidget(w, false);
