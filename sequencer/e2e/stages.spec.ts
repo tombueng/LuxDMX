@@ -74,6 +74,8 @@ test('the test truss: a cue per kind, and its machines wait for arming', async (
   });
   expect(rig.names).toContain('Spots: pan and tilt'); expect(rig.names).toContain('Washes: colour'); expect(rig.names).toContain('Confetti: one shot');
   const jump = (name: string) => page.evaluate(([l, i]) => (window as any).__luxdmx.jump(l, i), [rig.list, rig.names.indexOf(name)] as const);
+  // (a jump by hand lands quietly, machines and all: the confetti is played into with GO, as on stage)
+  const goInto = (name: string) => page.evaluate(([l, i]) => { const a = (window as any).__luxdmx; a.jump(l, i - 1); a.go(l); }, [rig.list, rig.names.indexOf(name)] as const);
   // the spots up: their dimmer on the wire (a spot's 6th channel), the strips on universe 1
   await jump('Spots: open white');
   await expect.poll(async () => (await channels(0, 512))[rig.spot.address - 1 + 5], { timeout: 15000 }).toBeGreaterThan(200);
@@ -81,7 +83,7 @@ test('the test truss: a cue per kind, and its machines wait for arming', async (
   await expect.poll(async () => (await channels(1, 180)).filter((x) => x > 0).length, { timeout: 8000 }).toBeGreaterThan(30);
   // the confetti cue fires the cannons' one-shot: on the stage, but 0 on the wire, not armed
   const t0 = Date.now();
-  await jump('Confetti: one shot');
+  await goInto('Confetti: one shot');
   const onStage = () => page.evaluate((ids) => ids.map((id: string) => (window as any).__luxdmx.stage[id]?.confetti ?? 0), rig.confetti.map((c) => c.id));
   await expect.poll(onStage, { timeout: 4000 }).toEqual([1, 1]);
   await page.waitForTimeout(800);
@@ -90,7 +92,7 @@ test('the test truss: a cue per kind, and its machines wait for arming', async (
   await page.evaluate(() => (window as any).__luxdmx.armMachines(true));
   await jump('All off'); await page.waitForTimeout(400);
   const t1 = Date.now();
-  await jump('Confetti: one shot');
+  await goInto('Confetti: one shot');
   await expect.poll(async () => Math.max(0, ...(await history(rig.confetti[0].uni, rig.confetti[0].ch)).filter(([at]) => at >= t1).map(([, x]) => x)), { timeout: 5000 }).toBeGreaterThan(200);
   await expect.poll(async () => (await channels(rig.confetti[0].uni, 512))[rig.confetti[0].ch - 1], { timeout: 5000 }).toBe(0);
   await page.evaluate(() => (window as any).__luxdmx.armMachines(false));
