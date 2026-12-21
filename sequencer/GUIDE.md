@@ -613,9 +613,9 @@ Three more demos come with their own room on the 3D stage:
   **Release** switches it off too, and the message offers the way back to the look that was on.
   The tempo can also be typed in: Ctrl+K "tempo" (or "tap"); on Live the key for Tap is **N**.
   On a phone **Tap** is right beside it, with the tempo on it: tap along with the song. Every Tap
-  (the GO bar's, the top bar's, a Live button, its key, a MIDI pad, the phone remote) counts the
-  moment your finger comes down, timed by the press itself, not when a busy page got round to it,
-  and a finger that slides a little still counts. Tap goes by
+  (the GO bar's, the top bar's, a Live button, its key, a MIDI pad) counts the moment your finger
+  comes down, timed by the press itself, not when a busy page got round to it. (The phone remote
+  still counts its taps on the lift, until the box's next firmware.) Tap goes by
   the middle gap of your last taps, so one tap the page was slow to take (or one you missed) doesn't
   throw the tempo; a pause of two seconds starts a new count. The beat moves onto your tap over
   about the next beat, so running tempo effects don't stutter while you tap along.

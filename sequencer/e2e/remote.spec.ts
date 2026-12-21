@@ -114,22 +114,6 @@ test('a phone plays the live page: the same buttons, taps, GO, blackout, a fader
   for (let i = 0; i < 4; i++) { await tap.click(); await phone.waitForTimeout(470); }
   await expect.poll(() => appState(page, (a) => a.show.settings.bpm)).toBeGreaterThan(110);
   expect(await appState(page, (a) => a.show.settings.bpm)).toBeLessThan(135);
-  // (review 21) a tap counts as the finger comes down: held long, or sliding off a little, it
-  // still counts, at the moment it came down (it went by the lift, and dropped a tap that slid)
-  await phone.waitForTimeout(2200);
-  await appState(page, (a) => { a.show.settings.bpm = 90; });
-  const tb = (await tap.boundingBox())!;
-  for (let i = 0; i < 4; i++) {
-    const t0 = Date.now();
-    await phone.mouse.move(tb.x + tb.width / 2, tb.y + tb.height / 2);
-    await phone.mouse.down();
-    await phone.mouse.move(tb.x + tb.width / 2 + 20, tb.y + tb.height / 2 + 10);
-    await phone.waitForTimeout(i % 2 ? 250 : 30);
-    await phone.mouse.up();
-    await phone.waitForTimeout(Math.max(0, 500 - (Date.now() - t0)));
-  }
-  await expect.poll(() => appState(page, (a) => a.show.settings.bpm)).toBeGreaterThan(110);
-  expect(await appState(page, (a) => a.show.settings.bpm)).toBeLessThan(135);
   await phone.context().close();
 });
 
