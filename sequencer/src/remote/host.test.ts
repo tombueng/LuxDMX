@@ -19,6 +19,7 @@ function rig(widgets: Widget[]) {
     setFader: (w: Widget, v: number) => fired.push(`${w.id}=${v}`),
     fogBurst: (w: Widget) => fired.push(`${w.id}:burst`),
     go: () => fired.push('go'), back: () => fired.push('back'),
+    setBlackout(on: boolean) { this.blackout = on; },
   };
   const bridge = { relay: (m: Record<string, any>) => sent.push(m) } as unknown as Bridge;
   sessionStorage.clear();

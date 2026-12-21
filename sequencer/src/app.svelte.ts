@@ -3911,11 +3911,15 @@ class App {
     this.lastPress[what] = at;
     return false;
   }
-  pressBlackout(at?: number) {
-    if (this.doubled('blackout', at)) return;
+  pressBlackout(at?: number): boolean {
+    if (this.doubled('blackout', at)) return false;
     this.keepMoment();
     this.blackout = !this.blackout;
+    return true;
   }
+  // Blackout set from anywhere else (Ctrl+K, the command line, a phone, a held key on a locked page):
+  // the moment before it is kept as every Blackout button keeps it, so Put back works after any of them
+  setBlackout(on: boolean) { if (on === this.blackout) return; this.keepMoment(); this.blackout = on; }
   pressFadeOut(seconds = 5, at?: number) {
     if (this.doubled('fadeOut', at)) return;
     this.fadeOut(seconds);

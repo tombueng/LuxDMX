@@ -235,7 +235,7 @@ export class RemoteHost {
       case 'go': { const l = this.app.liveList; if (l && this.stepping()) this.app.go(l.id); break; }
       case 'back': { const l = this.app.liveList; if (l && this.stepping()) this.app.back(l.id); break; }
       // the state the phone wants (a repeat can't undo it); an older phone page just toggles
-      case 'bo': this.app.blackout = typeof m.on === 'boolean' ? m.on : !this.app.blackout; break;
+      case 'bo': this.app.setBlackout(typeof m.on === 'boolean' ? m.on : !this.app.blackout); break;
       // a tempo the phone tapped out itself (taps timed there, not across the Wi-Fi)
       case 'bpm': if (typeof m.v === 'number' && m.v >= 40 && m.v <= 240) { this.app.show.settings.bpm = Math.round(m.v); this.app.markDirty(); } break;
     }

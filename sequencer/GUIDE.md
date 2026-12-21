@@ -641,7 +641,8 @@ Three more demos come with their own room on the 3D stage:
   the burst, and a new timer waits for you to switch it on.
 - **Blackout** puts a pink frame round the whole screen while it's on, so it's never missed. In
   Live it's the button on the GO bar (and B on the keyboard); elsewhere the top bar's. Whichever
-  you pressed, Put back (below) takes it back. A light without a dimmer (a small
+  you pressed (also Ctrl+K "Blackout on", the console's `blackout`, the phone remote, or Enter held
+  on a locked page), Put back (below) takes it back. A light without a dimmer (a small
   moving head in its short mode) goes dark by closing its shutter. It can't fade, so if it has a
   mode with a dimmer, take that one.
 - **Warnings stay put.** A message that something went wrong (the DMX output hit a problem, a MIDI

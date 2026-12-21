@@ -144,7 +144,7 @@ function commandAction(app: App, c: Command): Said | undefined {
       app.back(list.id); return { ok: true, said: `Back ${list.name}` };
     }
     case 'release': if (!list) return needList(); app.release(list.id); return { ok: true, said: `Released ${list.name}` };
-    case 'blackout': app.blackout = !app.blackout; return { ok: true, said: app.blackout ? 'Blackout' : 'Blackout off' };
+    case 'blackout': app.setBlackout(!app.blackout); return { ok: true, said: app.blackout ? 'Blackout' : 'Blackout off' };
     case 'highlight': app.highlight = !app.highlight; return { ok: true, said: app.highlight ? 'Highlight on' : 'Highlight off' };
     case 'undo': {
       if (!app.canUndo) return { ok: false, said: 'Nothing to undo' };
