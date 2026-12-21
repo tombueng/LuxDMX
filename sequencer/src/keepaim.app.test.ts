@@ -88,3 +88,57 @@ describe('keep aims, and taking that back', { timeout: 30000 }, () => {
     expect(s.fixtures[0].p3).toEqual({ x: -1.5, y: 7.25, z: 0 });
   });
 });
+
+// R20-10: a PAR moved turns to keep its spot; Undo and "Move with it" put its turn back too
+describe('a fixed light keeps its spot', { timeout: 30000 }, () => {
+  async function parUp() {
+    const { app } = await freshApp();
+    const { ui } = await import('./ui/ui.svelte');
+    const s = app.show;
+    s.fixtures.push({ id: 'p1', name: 'P1', typeId: 'gen-drgb', mode: app.types.get('gen-drgb').modes[0].name, universe: 0, address: 1, x: 0.3, y: 0.5, p3: { x: -2, y: 7.25, z: 0 }, rot: { yaw: 20, pitch: 150, roll: 0 } });
+    app.checkpoint();
+    let toast: { t: string; a?: { label: string; run: () => void } } | undefined;
+    const orig = ui.toast.bind(ui);
+    (ui as any).toast = (t: string, ms: number, a: any) => { toast = { t, a }; return orig(t, ms, a); };
+    const move = async () => {
+      const before = JSON.parse(JSON.stringify(s.fixtures));
+      app.checkpoint();
+      s.fixtures[0].p3 = { x: 0, y: 7.25, z: 0 };
+      app.markDirty(0);
+      app.lightsMoved(before);
+      await tick();
+    };
+    return { app, s, move, toast: () => toast };
+  }
+  it('moved: turned towards the old spot, the toast says so; "Move with it" puts the turn back, the light stays', async () => {
+    const { app, s, move, toast } = await parUp();
+    expect(app.kinds.p1).toBe('par');
+    await move();
+    expect(toast()?.t).toBe('1 PAR turned to keep its spot');
+    expect(s.fixtures[0].rot).not.toEqual({ yaw: 20, pitch: 150, roll: 0 });
+    toast()!.a!.run();
+    await tick();
+    expect(s.fixtures[0].rot).toEqual({ yaw: 20, pitch: 150, roll: 0 });
+    expect(s.fixtures[0].p3).toEqual({ x: 0, y: 7.25, z: 0 });
+  });
+  it('Ctrl+Z on that step: the turn back, the move stays; again: the move back', async () => {
+    const { app, s, move } = await parUp();
+    await move();
+    app.undo();
+    expect(s.fixtures[0].rot).toEqual({ yaw: 20, pitch: 150, roll: 0 });
+    expect(s.fixtures[0].p3).toEqual({ x: 0, y: 7.25, z: 0 });
+    app.undo();
+    expect(s.fixtures[0].p3).toEqual({ x: -2, y: 7.25, z: 0 });
+  });
+  it('moveAim "with": it moves with its turn, the toast offers to keep the spot', async () => {
+    const { app, s, move, toast } = await parUp();
+    s.settings.moveAim = 'with';
+    await move();
+    expect(s.fixtures[0].rot).toEqual({ yaw: 20, pitch: 150, roll: 0 });
+    expect(toast()?.t).toBe('Its beam moved with it');
+    toast()!.a!.run();
+    await tick();
+    expect(s.fixtures[0].rot).not.toEqual({ yaw: 20, pitch: 150, roll: 0 });
+    expect(toast()?.t).toBe('1 PAR turned to keep its spot');
+  });
+});

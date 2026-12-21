@@ -15,7 +15,7 @@ import { isWide, layoutOfLight, placesOfLight, spansOf } from './model/pixelLayo
 import { ledOfLight, ledShown, unservedPixels } from './app/leds';
 import { CELL_ATTRS, CELL_MOVES, type CellMove, type CellValues, type Channel, type Color, type NumAttr, type Cue, type CueList, type Effect, type Fixture, type Venue, type Group, type FixtureType, type Page, type Preset, type PresetRef, type PresetKind, type Resolved, type Show, type Values, type Widget } from './model/types';
 import { calMarks, opticsOf, type PanTilt } from './model/fixtureSetup';
-import { keepAims, keptNote } from './model/keepAim';
+import { keepAims, keepFixedAims, keptNote, turnedNote, turnsToAim, type KeptAims } from './model/keepAim';
 import type { Rig } from './model/lineUp';
 import type { RigPiece } from './model/rigPieces';
 import { EFFECT_MAP, hsv, paramsOf } from './engine/effects';
@@ -3045,28 +3045,36 @@ class App {
   // Staying on the spots changes the programmer's pan/tilt for them too, and that isn't in the
   // show's undo steps: "Move with it" and Ctrl+Z on that step put those back as well (aimStep).
   lightsMoved(before: Fixture[], piecesBefore?: RigPiece[]) {
-    const moved = before.filter((b) => { const f = this.show.fixtures.find((x) => x.id === b.id); return f && this.kinds[f.id] === 'mover' && JSON.stringify([f.x, f.y, f.p3, f.rot]) !== JSON.stringify([b.x, b.y, b.p3, b.rot]); });
+    const moved = before.filter((b) => { const f = this.show.fixtures.find((x) => x.id === b.id); return f && (this.kinds[f.id] === 'mover' || turnsToAim(this.kinds[f.id] ?? 'other')) && JSON.stringify([f.x, f.y, f.p3, f.rot]) !== JSON.stringify([b.x, b.y, b.p3, b.rot]); });
     if (!moved.length) return;
     const room = roomFor(this.show.settings.stage3d), marks = this.show.settings.marks?.length ? this.show.settings.marks : calMarks(room);
     const pieces = this.show.settings.stage3d?.rig;
     const rig = (fixtures: Fixture[], at = pieces): Rig => ({ fixtures, typeOf: (id) => this.types.get(fixtures.find((f) => f.id === id)?.typeId ?? ''), kindOf: (id) => this.kinds[id] ?? 'other', room, marks, pieces: at });
     const was = rig(this.show.fixtures.map((f) => moved.find((b) => b.id === f.id) ?? f), piecesBefore ?? pieces);
-    const one = moved.length === 1, n1 = one ? 'Its beam' : 'Their beams';
-    const keep = () => { const k = keepAims(this.show, this.programmer, moved, rig(this.show.fixtures), was); if (k.changed) { this.engine.refresh(); this.markDirty(0); } return k; };
+    // (the heads' looks worked out again; the fixed lights turned: lights without a spot to keep,
+    // machines, turned by hand, leave nothing to say)
+    const heads = moved.filter((b) => this.kinds[b.id] === 'mover'), one = (heads.length || moved.length) === 1, n1 = one ? 'Its beam' : 'Their beams';
+    const keep = () => { const k = keepAims(this.show, this.programmer, moved, rig(this.show.fixtures), was); if (k.changed || k.turned) { this.engine.refresh(); this.markDirty(0); } return k; };
+    const said = (k: KeptAims, note: string) => [k.changed ? `${n1} ${one ? 'stays' : 'stay'} on the same spots${note ? ` (${note})` : ''}` : '', turnedNote(k.turned)].filter(Boolean).join('; ');
     const progNow = () => this.progAimsOf(moved.map((b) => b.id));
     if (this.show.settings.moveAim === 'with') {
+      // (only a fixed light with a spot to keep, or a head, gets the offer)
+      const dry = (): boolean => { const c = JSON.parse(JSON.stringify(this.show.fixtures)) as Fixture[]; return Object.keys(keepFixedAims(c, moved, rig(c), was)).length > 0; };
+      const offer = heads.length > 0 || dry();
+      if (!offer) return;
       ui.toast(`${n1} moved with ${one ? 'it' : 'them'}`, 10000, { label: 'Keep on the spots', run: () => {
         this.checkpoint();
         const k = keep(), note = keptNote(k);
-        if (note) ui.toast(k.changed ? `${n1} ${one ? 'stays' : 'stay'} on the same spots (${note})` : `${n1} couldn't stay on ${one ? 'its spot' : 'their spots'}: ${note}`, 6000);
+        if (k.turned || (note && k.changed)) ui.toast(said(k, note) || note, 6000);
+        else if (note) ui.toast(`${n1} couldn't stay on ${one ? 'its spot' : 'their spots'}: ${note}`, 6000);
       } });
       return;
     }
     // (a step of its own: Undo, or the toast's button, takes the aims back and leaves the move)
     this.checkpoint();
     const progWas = progNow(), k = keep(), note = keptNote(k);
-    if (!k.changed) {
-      if (note) ui.toast(`${n1} couldn't stay on ${one ? 'its spot' : 'their spots'}: ${note}`, 8000);
+    if (!k.changed && !k.turned) {
+      if (note && heads.length) ui.toast(`${n1} couldn't stay on ${one ? 'its spot' : 'their spots'}: ${note}`, 8000);
       return;
     }
     // (the step now, not on the save timer: the toast's button checks it's still the last one. Only
@@ -3076,7 +3084,8 @@ class App {
     this.checkpoint();
     const mark = this.lastSnap, stepped = mark !== pre, prog = { was: progWas, now: progNow() };
     if (stepped) this.aimStep = { snap: mark, ...prog };
-    ui.toast(`${n1} ${one ? 'stays' : 'stay'} on the same spots${note ? ` (${note})` : ''}`, 10000, { label: 'Move with it', run: () => {
+    const msg = k.changed ? said(k, note) : [turnedNote(k.turned), note].filter(Boolean).join('; ');
+    ui.toast(msg, 10000, { label: 'Move with it', run: () => {
       if (this.lastSnap !== mark || JSON.stringify(this.show) !== mark) return ui.toast('Something else changed since: Ctrl+Z steps back one change at a time', 4000);
       if (!stepped) { this.putProgAims(prog.was); return; }
       // (a programmer tweak since doesn't get taken back instead: this is about the aims)

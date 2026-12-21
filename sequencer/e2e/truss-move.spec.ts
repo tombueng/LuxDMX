@@ -122,3 +122,53 @@ test('a light let go near your truss hangs on it; a tower goes under the truss\'
   expect(p.p3.z).toBeCloseTo(t.a.z, 2);
   expect(p.roll).toBe(180);                                     // (a head on a truss hangs)
 });
+
+// R20-10: a PAR on the truss has no pan and tilt: moving the truss turns the PAR itself so its beam
+// lands where it did; "Move with it" and Undo put its turn back
+test('a PAR on your truss: the truss moved, the PAR turns to keep its spot; Move with it and Undo put the turn back', async ({ page }) => {
+  await openConnected(page);
+  await patch(page, 'gen-drgb', 1, 0, 'P');
+  await page.locator('.stage-wrap').getByRole('button', { name: '3D' }).click();
+  await expect.poll(() => page.evaluate(() => !!(window as any).__stage3d?.rig), { timeout: 45_000 }).toBe(true);
+  const s3 = page.locator('.s3');
+  await s3.getByRole('button', { name: 'Venue', exact: true }).click();
+  await s3.getByRole('group', { name: 'Your own truss' }).getByRole('button', { name: 'Add truss' }).click();
+  await s3.getByRole('button', { name: 'Close the venue panel' }).click();
+  const t = (await rigNow(page)).pieces[0];
+  // hung on it, pointing down and a bit forward at the deck
+  await page.evaluate(({ a }) => {
+    const app = (window as any).__luxdmx, f = app.show.fixtures[0];
+    f.p3 = { x: 1, y: a.y - 0.35, z: a.z }; f.rot = { yaw: 0, pitch: 150, roll: 0 };
+    app.checkpoint();
+  }, { a: t.a });
+  const par = () => page.evaluate(async () => {
+    const app = (window as any).__luxdmx, f = app.show.fixtures[0], g = await import('/src/stage3d/geometry.ts'), k = await import('/src/model/keepAim.ts');
+    // (where its beam comes down on the deck or the floor)
+    const s3 = app.show.settings.stage3d, spot = k.landing(f.p3, g.toWorld({ x: 0, y: 1, z: 0 }, f.rot), { room: g.roomFor(s3), pieces: s3?.rig });
+    return { p3: f.p3, rot: f.rot, kind: app.kinds[f.id], spot };
+  });
+  const before = await par();
+  expect(before.kind).toBe('par');
+  expect(await page.evaluate(() => (window as any).__stage3d.moveRig('truss1', { x: 2, y: 0, z: 1 }))).toBe(true);
+  await expect(page.getByText('1 PAR turned to keep its spot')).toBeVisible();
+  const after = await par();
+  expect(after.p3.x).toBeCloseTo(3, 2);
+  expect(after.rot).not.toEqual(before.rot);
+  // (the beam's spot on the deck: where it was)
+  expect(before.spot).toBeTruthy();
+  expect(Math.hypot(after.spot.x - before.spot.x, after.spot.y - before.spot.y, after.spot.z - before.spot.z)).toBeLessThan(0.03);
+  // "Move with it": its turn as it was, the PAR stays where the truss took it
+  await page.getByRole('button', { name: 'Move with it' }).click();
+  await expect.poll(() => par().then((p) => p.rot)).toEqual(before.rot);
+  expect((await par()).p3.x).toBeCloseTo(3, 2);
+  // the move back with one Undo
+  await page.evaluate(() => (window as any).__luxdmx.undo());
+  await expect.poll(() => par().then((p) => p.p3.x)).toBeCloseTo(1, 2);
+  expect((await par()).rot).toEqual(before.rot);
+  // again, and Ctrl+Z this time takes the turn back first
+  expect(await page.evaluate(() => (window as any).__stage3d.moveRig('truss1', { x: 2, y: 0, z: 1 }))).toBe(true);
+  await expect.poll(() => par().then((p) => JSON.stringify(p.rot))).not.toBe(JSON.stringify(before.rot));
+  await page.evaluate(() => (window as any).__luxdmx.undo());
+  await expect.poll(() => par().then((p) => p.rot)).toEqual(before.rot);
+  expect((await par()).p3.x).toBeCloseTo(3, 2);
+});
