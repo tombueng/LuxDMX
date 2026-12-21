@@ -33,7 +33,11 @@ import { handoverHtml, keysFor, looksOf, type Handover } from './export/handover
 import { patchSheetHtml } from './export/patchsheet';
 import { pictureColors } from './content/pictureColors';
 import { aimsOf, starterLooks } from './content/looks';
-import { findQlc } from './library/catalog';
+import { findFixture, findQlc } from './library/catalog';
+import { unzipSync } from 'fflate';
+import { mvrArchive } from './export/mvr';
+import { toDxf } from './export/dxf';
+import { fromMvrFile, mvrSaid, type MvrReport } from './import/mvr';
 import { onMidi, onMidiClock, onMidiInputs } from './input/midi';
 import { MidiClock } from './input/midiClock';
 import { MidiIn } from './app/midi.svelte';
@@ -502,11 +506,11 @@ class App {
       const handled = e.defaultPrevented;
       e.preventDefault();
       const f = e.dataTransfer.files[0];
-      if (handled || !f || !/\.(json|luxdmx|qxw|zip)$/i.test(f.name) || this.locked) return;
+      if (handled || !f || !/\.(json|luxdmx|qxw|zip|mvr|xml)$/i.test(f.name) || this.locked) return;
       const playing = !this.quiet;
       void (async () => {
         if (playing && !(await ui.confirm(`Open "${f.name}"?`, 'The show playing now stops (it stays in Shows).', 'Open it', false))) return;
-        this.importShow(f).then(() => this.sayOpened(' (the show you had is still in Shows)'), (x) => ui.toast((x as Error).message, 6000));
+        this.importShow(f).then((r) => this.sayImported(r, ' (the show you had is still in Shows)'), (x) => ui.toast((x as Error).message, 6000));
       })();
     });
     // Two tabs on the same show would overwrite each other's saves: say so.
@@ -3833,16 +3837,39 @@ class App {
     download(new Blob([xml], { type: 'application/xml' }), `${fileName(this.show)}.qxw`);
     return skipped;
   }
-  // A show file, or a QLC+ workspace (converted; the report says what came over).
-  async importShow(file: File): Promise<QxwReport | undefined> {
-    // (a show with its songs: they go into this browser's store, the show opens as from its file)
+  // The rig for CAD and the big desks: an MVR file (export/mvr.ts). Says how many went in.
+  exportMvr() {
+    const { bytes, lights, trusses, absent } = mvrArchive($state.snapshot(this.show) as Show);
+    download(new Blob([bytes as Uint8Array<ArrayBuffer>], { type: 'application/octet-stream' }), `${fileName(this.show)}.mvr`);
+    return { lights, trusses, absent };
+  }
+  // The plan from above as a DXF drawing (export/dxf.ts), metres
+  exportDxf() {
+    download(new Blob([toDxf($state.snapshot(this.show) as Show)], { type: 'application/dxf' }), `${fileName(this.show)}-plan.dxf`);
+  }
+  // What opening a file did, said: a QLC+ workspace's or an MVR rig's report, else "Opened ..."
+  sayImported(r: QxwReport | MvrReport | undefined, more = '') {
+    if (!r) { this.sayOpened(more); return; }
+    if ('kind' in r) { ui.toast(mvrSaid(r), 10000); return; }
+    const skipped = Object.entries(r.skipped).map(([k, n]) => `${n} ${k}`).join(', ');
+    ui.toast(`QLC+ workspace: ${r.fixtures} fixtures (${r.fromLibrary} from the library${r.unknown.length ? `, ${r.unknown.length} as raw channels` : ''}), ${r.scenes} scenes, ${r.lists} chasers, ${r.effects} EFX${skipped ? `. Not imported: ${skipped}` : ''}`, 9000);
+  }
+  // A show file, a QLC+ workspace or an MVR rig (converted; the report says what came over).
+  async importShow(file: File): Promise<QxwReport | MvrReport | undefined> {
+    // (a show with its songs: they go into this browser's store, the show opens as from its file;
+    // an MVR is a zip too, with its scene description at the top)
     if (isZip(new Uint8Array(await file.slice(0, 4).arrayBuffer()))) {
-      const b = unbundle(new Uint8Array(await file.arrayBuffer()));
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      let mvr = /\.mvr$/i.test(file.name);
+      if (!mvr) try { mvr = 'GeneralSceneDescription.xml' in unzipSync(bytes, { filter: (f) => f.name === 'GeneralSceneDescription.xml' }); } catch { /* unbundle says it's damaged */ }
+      if (mvr) return this.openMvr(bytes, file.name);
+      const b = unbundle(bytes);
       for (const s of b.songs) await putSong(s.key, s.blob).catch(() => {});
       if (b.model) await putModel(b.model.key, b.model.blob).catch(() => {});
       file = new File([b.json], file.name.replace(/\.zip$/i, '.json'), { type: 'application/json' });
     }
     const text = await file.text();
+    if (/<GeneralSceneDescription[\s>]/.test(text.slice(0, 2000))) return this.openMvr(text, file.name);
     if (/\.qxw$/i.test(file.name) || /<Workspace[\s>]/.test(text.slice(0, 500))) {
       const { show, report } = await fromQxw(text, findQlc, file.name.replace(/\.qxw$/i, ''));
       addStandardPresets(show);
@@ -3870,6 +3897,13 @@ class App {
     this.sayRepaired(notes);
     this.repaired = notes.length > 0;
     return undefined;
+  }
+  private async openMvr(src: Uint8Array | string, name: string): Promise<MvrReport> {
+    const { show, report } = await fromMvrFile(src, findFixture, name.replace(/\.(mvr|xml)$/i, '') || 'MVR rig');
+    addStandardPresets(show);
+    await this.startShow(show);
+    if (this.view === 'timeline') this.view = 'program';
+    return report;
   }
   private repaired = false;                 // (what was put right in the file is said: nothing over it)
   // A show file opened: on another laptop its box was one more grey dot at the top, and nothing lit

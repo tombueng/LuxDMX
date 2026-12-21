@@ -39,6 +39,8 @@ allows unknown fields everywhere, like readers must).
   newer show, edit it, and save it without destroying what it didn't understand.
 - `extensions` is the place for data that isn't part of the format: use a reverse-domain key
   (`"org.example.mytool": {...}`). Readers keep it like any other unknown field.
+  The app itself uses `"org.luxdmx.mvr": { "uuids": { "<fixture id>": "<MVR uuid>" } }` on a show
+  opened from an MVR file, so exporting it again keeps the ids the other program knows its lights by.
 - Older files are upgraded on load by one migration per format version, in order. A migration is
   never changed once released.
 - **What can't be used is mended, never played.** A file can hold anything (written by hand,

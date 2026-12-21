@@ -106,6 +106,8 @@
       { label: 'Print the patch (addresses, DIP switches)', icon: 'printer', run: () => { if (!app.printPatch()) ui.toast('The browser blocked the new tab: allow popups for this page'); } },
       { label: 'Print a cue sheet', icon: 'printer', run: () => { if (!app.printCueSheet()) ui.toast('The browser blocked the new tab: allow popups for this page'); } },
       { label: 'Cue sheet as CSV (spreadsheet)', icon: 'download', run: () => app.exportCsv() },
+      { label: 'The rig as MVR (Vectorworks, grandMA3, Capture)', icon: 'download', disabled: !app.show.fixtures.length, run: () => app.exportMvr() },
+      { label: 'The plan as DXF (CAD drawing)', icon: 'download', disabled: !app.show.fixtures.length, run: () => app.exportDxf() },
       { heading: 'Help and view' },
       { label: 'What the 3D stage draws (gallery)', icon: 'image', run: () => (ui.modal = 'gallery') },
       { label: 'How it works', icon: 'help', run: () => (ui.modal = 'guide') },

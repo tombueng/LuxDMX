@@ -16,6 +16,17 @@
   import { showOff } from './showOff';
 
   let { onclose }: { onclose: () => void } = $props();
+  // an MVR file picked: a new show from its rig (Shows keeps the one open now)
+  function pickMvr() {
+    const inp = document.createElement('input');
+    inp.type = 'file'; inp.accept = '.mvr,.xml'; inp.setAttribute('aria-label', 'MVR file');
+    inp.onchange = async () => {
+      const f = inp.files?.[0];
+      if (!f || !await leaveStage()) return;
+      try { app.sayImported(await app.importShow(f)); } catch (x) { ui.toast((x as Error).message, 6000); }
+    };
+    inp.click();
+  }
   // `find`: extra words it's found by, not shown
   interface Item { label: string; hint: string; icon: string; run: () => unknown; keys?: string; find?: string }
   let q = $state('');
@@ -53,6 +64,11 @@
     cmd('Rig costs and parts list (rent or buy, CSV)…', 'grid', () => (ui.modal = 'bom'), undefined, 'costs cost bom parts list price budget estimate rent buy hire quote truss cables crew equipment spreadsheet');
     cmd('Cue sheet as CSV', 'download', () => app.exportCsv(), undefined, 'export spreadsheet excel');
     cmd('Save for QLC+ (.qxw)', 'download', () => app.exportQxw(), undefined, 'export qlcplus workspace');
+    if (app.show.fixtures.length) {
+      cmd('Export MVR (the rig for Vectorworks, grandMA3, Capture…)', 'download', () => app.exportMvr(), undefined, 'export mvr cad vectorworks grandma3 ma3 capture wysiwyg depence gdtf rig plan my virtual rig');
+      cmd('Export DXF plan (CAD drawing from above)', 'download', () => app.exportDxf(), undefined, 'export dxf cad autocad drawing plan top view');
+    }
+    cmd('Import MVR (a rig from Vectorworks, grandMA3, Capture…)', 'upload', () => pickMvr(), undefined, 'import open mvr cad vectorworks grandma3 ma3 capture wysiwyg gdtf rig plan my virtual rig');
     cmd('Record a cue', 'record', () => saidRecorded(app.record(), 'Recorded', 'Nothing to record'));
     { const l = s.cueLists.find((x) => x.id === app.currentList), c = l?.cues.find((x) => x.id === app.cueSel[app.cueSel.length - 1]);
       if (l && c && !app.unseen) cmd(`Edit "${c.name}" off stage`, 'edit', () => editUnseen(l.id, c.id), undefined, 'change look blind preview without showing it'); }

@@ -118,3 +118,14 @@ export async function fetchType(e: Entry): Promise<FixtureType> {
   const t = fromQxf(await r.text(), e.key);
   return { ...t, id: `qlc:${e.key}` };
 }
+
+// A fixture by maker and model as another program names it (an MVR file's "Maker@Model"): the same
+// maker and model in either library (the Open Fixture Library first), else the best search hit whose
+// model is that name exactly. Nothing near enough: undefined (the caller picks a generic type).
+export async function findFixture(manufacturer: string, model: string): Promise<FixtureType | undefined> {
+  const n = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '');
+  const all = await loadCatalog();
+  const same = all.filter((x) => n(x.manufacturer) === n(manufacturer) && n(x.name) === n(model)).sort((a, b) => (a.source === 'ofl' ? -1 : 0) - (b.source === 'ofl' ? -1 : 0))[0]
+    ?? search(all, `${manufacturer} ${model}`, 10).find((x) => n(x.name) === n(model));
+  return same ? fetchType(same) : undefined;
+}

@@ -1635,6 +1635,31 @@ out. **Save for QLC+** writes a workspace back: fixtures (library ones with thei
 generic ones as QLC+'s generic types), a scene per cue with the exact DMX values, a chaser per cue
 list, moves as EFX.
 
+**CAD and the big desks: MVR and DXF.** Setting up a rig is the big job, so it goes both ways.
+**Save as MVR** (Shows, the menu ⋯, or Ctrl+K "Export MVR") writes a `.mvr` (My Virtual Rig, the
+scene format of GDTF, DIN SPEC 15800) that Vectorworks Spotlight, grandMA3, Capture, Depence,
+WYSIWYG and the like open: every light that's here tonight with its name, number, DMX address
+(absolute, so our universe 0 is their universe 1), where it hangs and how it's turned, in
+millimetres with Z up; and the trusses that carry lights (the room's, and every piece of yours) and
+your towers as truss objects with a plain box of their length. A light's type goes as a GDTF file
+name ("Maker@Model.gdtf", the generic ones "Generic@...gdtf"); no .gdtf files go along, the other
+program maps the names onto its own library or asks. **Plan as DXF** (Shows, ⋯, Ctrl+K "Export DXF
+plan") is the plan from above as a drawing in metres any CAD program opens: a circle per light with
+a tick the way it faces and a label (number, name, universe.address), each truss as two lines, the
+towers, the stage edge, each on its own layer.
+
+**Import MVR** (Ctrl+K, or open the `.mvr` like any show file, or drop it on the page) makes a new
+show from a rig drawn somewhere else: each fixture with its name, number, address, place and turn;
+its type the one it was when the file was written here, a `.gdtf` that came in the file, a generic
+type of ours by its name, the fixture library by maker and model, or else a generic type guessed
+from its name (a spot becomes a spot head, a wash a wash head, a PAR an RGB PAR, anything unknown a
+dimmer). The message says how many were guessed; change them in the fixture list. Trusses become
+your own truss pieces (standing ones towers), their length from their name or their model's file
+("4m", "3000mm"), else 3 m (said). The stage becomes your own, wide enough for every light, with no
+deck and no trusses of its own. Scene objects, screens, projectors and supports aren't taken (the
+message counts them). Opened from an MVR, a show keeps the file's ids, so the next export matches
+the same lights in Vectorworks or MA3.
+
 **Paper and spreadsheets**: a list's tab menu prints that list's cue sheet; the menu (⋯, top right) prints one of every list (cue, fade, the lights at their levels, a winch or curtain at its height, what
 happens next, notes, and a blank Changes column to pencil in at tech; Then and Effects only when a cue
 uses them; the top line counts the first list's cues, "19 cues in Show (29 in all lists)"; "Save as PDF" in the print dialog) or saves it as CSV (written the way this

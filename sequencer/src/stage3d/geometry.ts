@@ -257,7 +257,9 @@ export const planToWorld = (x: number, y: number, r: Room = HALL): { x: number; 
 export const worldToPlan = (x: number, z: number, r: Room = HALL) => ({ x: Math.max(0, Math.min(1, x / r.W + 0.5)), y: Math.max(0, Math.min(1, (z - r.zc) / r.D + 0.5)) });
 const HUNG: FixtureKind[] = ['mover', 'par', 'strobe', 'dimmer', 'other'];
 export const hangs = (k: FixtureKind) => HUNG.includes(k);
-export function nearestTruss(z: number, r: Room = HALL) { return r.truss.reduce((a, b) => (Math.abs(b.z - z) < Math.abs(a.z - z) ? b : a)); }
+// (your own stage with no trusses of its own: a line under the ceiling, over the plan's middle; the
+// reduce on none threw, and took the 3D stage with it)
+export function nearestTruss(z: number, r: Room = HALL) { return r.truss.length ? r.truss.reduce((a, b) => (Math.abs(b.z - z) < Math.abs(a.z - z) ? b : a)) : { z: r.zc, y: Math.max(3, r.ceiling - 1.5) }; }
 
 // Where a light without a 3D place goes: movers, PARs and strobes on the nearest truss (hanging),
 // bars, fog and the effect machines on the deck (standing). Its plan position stays its x and z
