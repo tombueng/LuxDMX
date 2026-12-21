@@ -10,6 +10,7 @@ test.use({ locale: 'en-US' });
 const money = async (l: Locator) => Number((await l.innerText()).replace(/[^0-9.]/g, ''));
 const total = (d: Locator, which: 'equipment' | 'crew' | 'total') => money(d.locator(`[data-total="${which}"]`));
 const line = (d: Locator, key: string) => d.locator(`tr[data-key="${key}"]`);
+const amount = (d: Locator, key: string) => line(d, key).getByLabel(/^Quantity of/);
 async function open(page: Page) {
   await page.locator('body').press('Control+k');
   await page.getByRole('combobox', { name: 'Find anything' }).fill('parts list');
@@ -30,10 +31,10 @@ test('the parts list from Ctrl+K: rows by group, totals follow rent/buy, days an
 
   // the lights by type, with their counts; hung ones need clamps; truss, cables and crew are there
   await expect(line(d, 'light.spot')).toContainText('LED spot / profile moving head');
-  await expect(line(d, 'light.spot').locator('td').nth(1)).toHaveText('2');
-  await expect(line(d, 'light.par').locator('td').nth(1)).toHaveText('4');
-  await expect(line(d, 'light.fog').locator('td').nth(1)).toHaveText('1');
-  await expect(line(d, 'rig.clamp').locator('td').nth(1)).toHaveText('6');
+  await expect(amount(d, 'light.spot')).toHaveValue('2');
+  await expect(amount(d, 'light.par')).toHaveValue('4');
+  await expect(amount(d, 'light.fog')).toHaveValue('1');
+  await expect(amount(d, 'rig.clamp')).toHaveValue('6');
   await expect(line(d, 'truss.3')).toBeVisible();
   for (const g of ['lights', 'truss', 'cables', 'crew']) await expect(d.locator(`tbody[data-group="${g}"]`)).toBeVisible();
   await expect(d.locator('tbody[data-group="cables"] tr[data-key^="dmx."]').first()).toBeVisible();
@@ -56,10 +57,10 @@ test('the parts list from Ctrl+K: rows by group, totals follow rent/buy, days an
   await expect(line(d, 'light.spot').locator('td').last()).toHaveText(/10,000/);
   expect(await page.evaluate(() => (window as any).__luxdmx.show.settings.bom)).toEqual({ days: 3, buy: true });
 
-  // a price of your own: the PAR at 400 to buy, kept with the show; back to the estimates
+  // a price of your own: the PAR at 400 to buy, kept with the show (by its type); back to the estimates
   await d.getByLabel('Price of LED PAR (RGBW / 6-in-1)').fill('400'); await d.getByLabel('Price of LED PAR (RGBW / 6-in-1)').blur();
   await expect(line(d, 'light.par').locator('td').last()).toHaveText('1,600 €');
-  expect(await page.evaluate(() => (window as any).__luxdmx.show.settings.bomPrices)).toEqual({ 'light.par': { buy: 400 } });
+  expect(await page.evaluate(() => (window as any).__luxdmx.show.settings.bomPrices)).toEqual({ 'type:gen-drgbw': { buy: 400 } });
   await expect.poll(async () => Math.abs(await total(d, 'equipment') - (bought - 4 * (650 - 400)))).toBeLessThanOrEqual(1);
   // the crew rate: crew costs follow
   await d.getByLabel('Crew rate an hour').fill('60'); await d.getByLabel('Crew rate an hour').blur();
@@ -78,7 +79,7 @@ test('the parts list from Ctrl+K: rows by group, totals follow rent/buy, days an
   expect(Math.abs(sum - await total(d, 'total'))).toBeLessThanOrEqual(1);
 
   // back to the estimates: the PAR's price again, nothing kept
-  await d.getByRole('button', { name: 'Back to the estimated prices' }).click();
+  await d.getByRole('button', { name: 'Back to the estimate' }).click();
   await expect(line(d, 'light.par').locator('td').last()).toHaveText('2,600 €');
   expect(await page.evaluate(() => (window as any).__luxdmx.show.settings.bomPrices)).toBeUndefined();
 
@@ -102,5 +103,53 @@ test('also from the top menu and from Shows; an empty show says there is nothing
   await page.locator('.top button.show').click();
   await page.getByRole('dialog', { name: 'Shows' }).getByRole('button', { name: 'Rig costs and parts list' }).click();
   await expect(d).toBeVisible();
-  await expect(line(d, 'light.par').locator('td').nth(1)).toHaveText('2');
+  await expect(amount(d, 'light.par')).toHaveValue('2');
+});
+
+// R20-9: per row, not per price class: one PAR type's price leaves the other PAR type alone; what
+// you own is listed but costs nothing (marked own in the table, the CSV and the print sheet); a
+// quantity of your own (two spare terminators) with an orange edge; Back to the estimate clears it all
+test('per row: a type\'s own price, Own ticked, a quantity of your own; Back to the estimate clears it all', async ({ page, context }) => {
+  test.setTimeout(120_000);
+  await fresh(page);
+  await patch(page, 'gen-drgbw', 4);
+  await patch(page, 'gen-drgb', 2);
+  const d = await open(page);
+  await d.getByRole('radio', { name: 'Buy' }).click();
+  const rgbw = d.locator('tr[data-id="type:gen-drgbw"]'), rgb = d.locator('tr[data-id="type:gen-drgb"]');
+  await expect(rgbw).toHaveAttribute('data-key', 'light.par');
+  await expect(rgb).toHaveAttribute('data-key', 'light.par');
+  const rgbPrice = rgb.getByLabel(/^Price of/);
+  const was = await rgbPrice.inputValue();
+  // a price for the RGBW PARs only
+  await rgbw.getByLabel(/^Price of/).fill('400'); await rgbw.getByLabel(/^Price of/).blur();
+  await expect(rgbw.locator('td').last()).toHaveText('1,600 €');
+  await expect(rgbPrice).toHaveValue(was);
+  await expect(rgbw.locator('.pr').last()).toHaveClass(/own/);
+  // the RGB ones are ours: listed, nothing to pay
+  const eq = await total(d, 'equipment');
+  await rgb.getByLabel(/^Own/).check();
+  await expect(rgb).toContainText('own');
+  await expect(rgb.locator('td').last()).toHaveText('0 €');
+  await expect.poll(() => total(d, 'equipment')).toBe(eq - 2 * Number(was));
+  // two spare terminators on top of what's worked out
+  const term = amount(d, 'dmx.term'), auto = Number(await term.inputValue());
+  await term.fill(String(auto + 2)); await term.blur();
+  await expect(line(d, 'dmx.term').locator('.pr').first()).toHaveClass(/own/);
+  await expect(term).toHaveValue(String(auto + 2));
+  expect(await page.evaluate(() => (window as any).__luxdmx.show.settings.bomPrices)).toEqual({ 'type:gen-drgbw': { buy: 400 }, 'type:gen-drgb': { own: true }, 'dmx.term': { qty: auto + 2 } });
+  // the CSV and the print sheet say own
+  const [dl] = await Promise.all([page.waitForEvent('download'), d.getByRole('button', { name: 'CSV' }).click()]);
+  const csv = fs.readFileSync((await dl.path())!, 'utf8');
+  expect(csv).toMatch(/Lights,LED PAR \(RGBW \/ 6-in-1\),"own; stands in for [^\n]*,2\.00,pc,0\.00,0\.00/);
+  expect(csv).toMatch(new RegExp(`Cables and power,DMX terminator,,${auto + 2}\\.00,pc`));
+  const [sheet] = await Promise.all([context.waitForEvent('page'), d.getByRole('button', { name: 'Print' }).click()]);
+  await expect(sheet.locator('b.own')).toHaveCount(1);
+  await sheet.close();
+  // back to the estimate: prices, own and quantities all gone
+  await d.getByRole('button', { name: 'Back to the estimate' }).click();
+  await expect(rgb.getByLabel(/^Own/)).not.toBeChecked();
+  await expect(term).toHaveValue(String(auto));
+  await expect(rgbw.locator('td').last()).toHaveText('2,600 €');
+  expect(await page.evaluate(() => (window as any).__luxdmx.show.settings.bomPrices)).toBeUndefined();
 });

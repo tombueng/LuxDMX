@@ -8,7 +8,7 @@ import { strFromU8, unzipSync } from 'fflate';
 import { emptyShow } from '../model/format';
 import type { Fixture, FixtureType, Show } from '../model/types';
 import { toWorld, type Rot } from '../stage3d/geometry';
-import { axesOf, boxGlb, mvrArchive, mvrScene, rotOf, stableUuid } from './mvr';
+import { axesOf, boxGlb, clampOf, mvrArchive, mvrScene, placeAt, rotOf, stableUuid } from './mvr';
 import { rigScene } from './rigScene';
 import { toDxf } from './dxf';
 import { fromMvrFile, guessGeneric, parseAddress, parseMatrix } from '../import/mvr';
@@ -51,8 +51,14 @@ describe('MVR export', () => {
     expect(txt(spot, 'FixtureID')).toBe('11');
     expect(txt(spot, 'Address')).toBe(String(2 * 512 + 100));
     expect(txt(fixtures[2], 'GDTFSpec')).toBe('Generic@Dimmer_+_RGB.gdtf');
-    // a head hung straight, facing the audience: GDTF's own way round, the identity (and mm, Z up, Y upstage)
-    expect(txt(spot, 'Matrix')).toBe('{1,0,0}{0,1,0}{0,0,1}{-2250,-1500,4650}');
+    // a head hung straight, facing the audience: GDTF's own way round, the identity (and mm, Z up, Y
+    // upstage); its origin the clamp on the truss's bottom chord (5 m), not its body 0.35 m under it
+    expect(txt(spot, 'Matrix')).toBe('{1,0,0}{0,1,0}{0,0,1}{-2250,-1500,5000}');
+    // the bar standing on the deck: its base where it is
+    expect(txt(fixtures[3], 'Matrix')!.endsWith('{400,-3900,1200}')).toBe(true);
+    // no light without an id: the floor bar has no number, it gets the first one free
+    expect(fixtures.map((f) => txt(f, 'FixtureID'))).toEqual(['11', '12', '3', '1']);
+    expect(fixtures.map((f) => txt(f, 'FixtureIDNumeric'))).toEqual(['11', '12', '3', '1']);
     // uuids stay the same from one export to the next, and differ per light
     const u = fixtures.map((f) => f.getAttribute('uuid'));
     expect(new Set(u).size).toBe(4);
@@ -79,6 +85,15 @@ describe('MVR export', () => {
       expect(close(beam(back), beam(r), 1e-4)).toBe(true);
       expect(close(front(back), front(r), 1e-4)).toBe(true);
     }
+    // a hung light's clamp is up its own axis, tipped as it's tipped; and back exactly
+    for (const r of [{ yaw: 0, pitch: 0, roll: 180 }, { yaw: 30, pitch: 140, roll: 0 }, { yaw: 35, pitch: -20, roll: 160 }]) {
+      const p = { x: 1, y: 6, z: -2 }, o = clampOf(p, r), u = beam(r);
+      expect(Math.hypot(o.x - p.x, o.y - p.y, o.z - p.z)).toBeCloseTo(0.35, 6);
+      expect(close(o, { x: p.x - u.x * 0.35, y: p.y - u.y * 0.35, z: p.z - u.z * 0.35 }, 1e-9)).toBe(true);
+      expect(o.y).toBeGreaterThan(p.y);
+      expect(close(placeAt(o, r), p, 1e-9)).toBe(true);
+    }
+    expect(clampOf({ x: 1, y: 1.2, z: 0 }, { yaw: 0, pitch: 45, roll: 0 })).toEqual({ x: 1, y: 1.2, z: 0 });
     expect(stableUuid('x')).toBe(stableUuid('x'));
     expect(stableUuid('x')).not.toBe(stableUuid('y'));
   });
@@ -99,7 +114,7 @@ describe('MVR import', () => {
       expect([f.universe, f.address]).toEqual([was.f.universe, was.f.address]);
       expect(f.typeId).toBe(was.f.typeId);
       expect(f.mode).toBe(was.f.mode);
-      expect(f.num).toBe(was.f.num);
+      expect(f.num).toBe(was.f.num ?? 1);                                // (the bar had none: it got 1)
     });
     expect(show.fixtureTypes.map((t) => t.id)).toEqual([SPOT.id]);
     // the trusses are yours now (the hall's one too), the tower stands where it stood
@@ -138,7 +153,8 @@ describe('MVR import', () => {
     const { show, report } = await fromMvrFile(xml, lib);
     expect(asked).toEqual(['Robe Lighting|Robin 600 LEDWash', 'Acme|Thing']);
     const [wash, house, mystery] = show.fixtures;
-    expect(close(wash.p3!, { x: 1, y: 7, z: 6 }, 1e-6)).toBe(true);           // (the group's 6 m downstage added)
+    // (the group's 6 m downstage added; hung, its origin is its clamp: it hangs 0.35 m under it)
+    expect(close(wash.p3!, { x: 1, y: 6.65, z: 6 }, 1e-6)).toBe(true);
     expect(wash.typeId).toBe('gen-wash');
     expect([wash.universe, wash.address, wash.num]).toEqual([1, 10, 101]);
     expect([house.typeId, house.universe, house.address, house.num]).toEqual(['gen-dimmer', 1, 1, 1]);

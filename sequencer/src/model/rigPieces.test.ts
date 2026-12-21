@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import fs from 'node:fs';
 import Ajv2020 from 'ajv/dist/2020';
-import { hangsOn, hungOn, mendPiece, moveRig, newTower, newTruss, orderAlong, resizeRig, snapToRig, snapTurn, spreadAlong, towersUnder, trussLen, turnAbout, turnRig, withLength, yawPlus, TRUSS_LENGTHS, type RigPiece, type RigTower, type RigTruss } from './rigPieces';
+import { connectedSet, continueTruss, hangsOn, lowestDrop, moveSet, setCentre, towersForEnds, trussTurn, turnSet, hungOn, mendPiece, mendSeq, newDeck, pieceId, seqAfter, moveRig, newTower, newTruss, orderAlong, resizeRig, snapToRig, snapTurn, spreadAlong, towersUnder, trussLen, turnAbout, turnRig, withLength, yawPlus, TRUSS_LENGTHS, type RigPiece, type RigTower, type RigTruss } from './rigPieces';
 import { restAt } from './fixtureSetup';
 import { roomOf, TRUSS_HANG } from '../stage3d/geometry';
 import { emptyShow, parseShow, serializeShow } from './format';
@@ -180,5 +180,118 @@ describe('in the show file', () => {
     expect(mendPiece({ ...T, b: { x: -1.9, y: 5, z: 1 } })).toBeUndefined();
     expect(mendPiece({ id: 'w', kind: 'tower', at: { x: 0, z: 0 }, h: 0.2 })).toBeUndefined();
     expect(mendPiece({ id: 'w', kind: 'tower', at: { x: 0, z: 0 }, h: 2 })).toEqual({ id: 'w', kind: 'tower', at: { x: 0, z: 0 }, h: 2 });
+  });
+});
+
+// review 20: a deleted piece's id isn't handed out again (the MVR export's uuids come from the ids)
+describe('piece ids', () => {
+  it('one past the highest, not the first gap', () => {
+    const rig: RigPiece[] = [newTruss([], 6, 0)];
+    rig.push(newTruss(rig, 6, 0)); rig.push(newTruss(rig, 6, 0));
+    expect(rig.map((r) => r.id)).toEqual(['truss1', 'truss2', 'truss3']);
+    const without2 = rig.filter((r) => r.id !== 'truss2');
+    expect(pieceId(without2, 'truss')).toBe('truss4');
+    expect(pieceId(without2, 'tower')).toBe('tower1');
+  });
+  it('the counter keeps the ids of pieces deleted since: the highest one deleted is not given out again', () => {
+    const rig: RigPiece[] = [newTruss([], 6, 0)];
+    rig.push(newTruss(rig, 6, 0));
+    const seq = seqAfter(rig);
+    expect(seq).toEqual({ truss: 2 });
+    const left = rig.filter((r) => r.id !== 'truss2');
+    expect(seqAfter(left, seq)).toEqual({ truss: 2 });            // (never lower than it was)
+    expect(newTruss(left, 6, 0, 4, seq).id).toBe('truss3');
+    expect(continueTruss(left, 'truss1', 'left', seq)!.id).toBe('truss3');
+    expect(newTower(left, undefined, 0, 0, 4, { tower: 5 }).id).toBe('tower6');
+    expect(newDeck(left, 0, 3, 0.4, undefined, { deck: 2 }).id).toBe('deck3');
+    // (an MVR import's truss1..N: the counter starts past them)
+    expect(seqAfter([{ id: 'truss7', kind: 'truss', a: { x: 0, y: 5, z: 0 }, b: { x: 2, y: 5, z: 0 } }], { truss: 3, deck: 1 })).toEqual({ truss: 7, deck: 1 });
+  });
+  it('mendSeq: whole numbers per kind, the rest dropped', () => {
+    expect(mendSeq({ truss: 4, tower: 1.5, deck: -1, other: 3 })).toEqual({ truss: 4 });
+    expect(mendSeq({ truss: 'x' })).toBeUndefined();
+    expect(mendSeq(7)).toBeUndefined();
+  });
+});
+
+
+// review 20: a whole structure moved or turned at once (a square frame on its towers, with what hangs on it)
+describe('structures', () => {
+  // a 4 x 4 m square on four towers, its middle at (0, 0); a fifth truss off on its own; two decks butted, one apart
+  const sq = (id: string, a: [number, number], b: [number, number]): RigTruss => ({ id, kind: 'truss', a: { x: a[0], y: 5, z: a[1] }, b: { x: b[0], y: 5, z: b[1] } });
+  const tw = (id: string, x: number, z: number): RigTower => ({ id, kind: 'tower', at: { x, z }, h: 5.3 });
+  const rig: RigPiece[] = [
+    sq('truss1', [-2, 2], [2, 2]), sq('truss2', [2, 2], [2, -2]), sq('truss3', [2, -2], [-2, -2]), sq('truss4', [-2, -2], [-2, 2]),
+    tw('tower1', -2, 2), tw('tower2', 2, 2), tw('tower3', 2, -2), tw('tower4', -2, -2),
+    sq('truss5', [5, 2], [9, 2]), tw('tower5', 12, 0),
+    { id: 'deck1', kind: 'deck', at: { x: 0, z: 6 }, w: 2, d: 1, h: 0.4 }, { id: 'deck2', kind: 'deck', at: { x: 2, z: 6 }, w: 2, d: 1, h: 0.4 }, { id: 'deck3', kind: 'deck', at: { x: 6, z: 6 }, w: 2, d: 1, h: 0.4 },
+  ];
+  const frame = ['truss1', 'truss2', 'truss3', 'truss4', 'tower1', 'tower2', 'tower3', 'tower4'];
+  it('from any piece of the frame: all four trusses and the towers under them, nothing else', () => {
+    expect(connectedSet(rig, 'truss3').sort()).toEqual([...frame].sort());
+    expect(connectedSet(rig, 'tower1').sort()).toEqual([...frame].sort());
+    expect(connectedSet(rig, 'truss3')[0]).toBe('truss3');
+  });
+  it('a truss or a tower on its own is just itself; butted decks go together, one apart not', () => {
+    expect(connectedSet(rig, 'truss5')).toEqual(['truss5']);
+    expect(connectedSet(rig, 'tower5')).toEqual(['tower5']);
+    expect(connectedSet(rig, 'deck2').sort()).toEqual(['deck1', 'deck2']);
+    expect(connectedSet(rig, 'deck3')).toEqual(['deck3']);
+    expect(connectedSet(rig, 'nope')).toEqual([]);
+  });
+  it('a corner pulled apart: the frame falls into two', () => {
+    const open = rig.map((r) => r.id === 'truss4' ? { ...r, a: { x: -2.5, y: 5, z: -2 }, b: { x: -2.5, y: 5, z: 2 } } : r);
+    expect(connectedSet(open, 'truss4')).toEqual(['truss4']);
+    expect(connectedSet(open, 'truss1')).toContain('truss3');
+  });
+  it('the middle of the frame', () => {
+    expect(setCentre(rig, frame)).toEqual({ x: 0, z: 0 });
+    expect(setCentre(rig, ['deck1', 'deck2'])).toEqual({ x: 1, z: 6 });
+  });
+  const lights = [{ id: 'h1', p: { x: 0, y: 4.65, z: 2 }, yaw: 0 }, { id: 'h2', p: { x: 2, y: 4.65, z: 0 }, yaw: 30 }, { id: 'floor', p: { x: 0, y: 0, z: 8 }, yaw: 0 }];
+  const start = { rig, lights, hung: ['h1', 'h2'] };
+  it('moved: every piece of it and every light on it by the same offset, corners still closed', () => {
+    const r = moveSet(rig, frame, { x: 1, y: 0.5, z: -3 }, start);
+    const t1 = r.rig.find((p) => p.id === 'truss1') as RigTruss, t4 = r.rig.find((p) => p.id === 'truss4') as RigTruss;
+    expect(t1.a).toEqual({ x: -1, y: 5.5, z: -1 }); expect(t4.b).toEqual(t1.a);
+    expect(r.rig.find((p) => p.id === 'tower3')).toEqual({ id: 'tower3', kind: 'tower', at: { x: 3, z: -5 }, h: 5.8 });
+    expect(r.rig.find((p) => p.id === 'truss5')).toEqual(rig[8]);
+    expect(r.lights).toEqual([{ id: 'h1', p3: { x: 1, y: 5.15, z: -1 } }, { id: 'h2', p3: { x: 3, y: 5.15, z: -3 } }]);
+    expect(connectedSet(r.rig, 'truss1').sort()).toEqual([...frame].sort());
+  });
+  it('down: no piece into the floor (the lowest drop allowed)', () => {
+    expect(lowestDrop(rig, frame)).toBeCloseTo(-4.5, 5);
+    expect(lowestDrop(rig, ['deck1'])).toBeCloseTo(-0.2, 5);
+  });
+  it('turned round its middle: the trusses, the towers and what hangs on them go round, the lights turn as much', () => {
+    const r = turnSet(rig, frame, 90, start);
+    const t1 = r.rig.find((p) => p.id === 'truss1') as RigTruss;
+    expect(t1.a).toEqual({ x: 2, y: 5, z: 2 }); expect(t1.b).toEqual({ x: 2, y: 5, z: -2 });
+    expect((r.rig.find((p) => p.id === 'tower1') as RigTower).at).toEqual({ x: 2, z: 2 });
+    expect(r.lights).toEqual([{ id: 'h1', p3: { x: 2, y: 4.65, z: 0 }, yaw: 90 }, { id: 'h2', p3: { x: 0, y: 4.65, z: -2 }, yaw: 120 }]);
+    // (still closed, every tower still under a corner)
+    expect(connectedSet(r.rig, 'truss1')).toHaveLength(8);
+    // 30°: the frame stays square, each step from where it began
+    const r30 = turnSet(r.rig, frame, 30, start), a = r30.rig.find((p) => p.id === 'truss1') as RigTruss;
+    expect(trussTurn(a)).toBeCloseTo(30, 0);
+    expect(connectedSet(r30.rig, 'truss2')).toHaveLength(8);
+    expect(turnSet(r30.rig, frame, 0, start).rig).toEqual(rig);
+  });
+  it('decks in a set: their middles go round, an odd quarter swaps them', () => {
+    const r = turnSet(rig, ['deck1', 'deck2'], 90, { rig, lights: [], hung: [] });
+    expect(r.rig.find((p) => p.id === 'deck1')).toEqual({ id: 'deck1', kind: 'deck', at: { x: 1, z: 7 }, w: 1, d: 2, h: 0.4 });
+    expect(r.rig.find((p) => p.id === 'deck2')).toEqual({ id: 'deck2', kind: 'deck', at: { x: 1, z: 5 }, w: 1, d: 2, h: 0.4 });
+    expect(connectedSet(r.rig, 'deck1').sort()).toEqual(['deck1', 'deck2']);
+  });
+  it('which way a truss runs', () => {
+    expect(trussTurn(T)).toBe(0);
+    expect(trussTurn(sq('x', [0, 0], [0, -3]))).toBe(90);
+    expect(trussTurn(sq('x', [0, 0], [-3, 0]))).toBe(180);
+  });
+  it('towers under both ends: only where there is none, its top at the truss top', () => {
+    const one: RigPiece[] = [T, { id: 'tower2', kind: 'tower', at: { x: -2, z: 1 }, h: 5.3 }];
+    expect(towersForEnds(one, 'truss1')).toEqual([{ id: 'tower3', kind: 'tower', at: { x: 2, z: 1 }, h: 5.3 }]);
+    expect(towersForEnds([T], 'truss1', { tower: 4 }).map((w) => [w.id, w.at.x])).toEqual([['tower5', -2], ['tower6', 2]]);
+    expect(towersForEnds(rig, 'truss1')).toEqual([]);
   });
 });

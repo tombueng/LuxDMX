@@ -9,8 +9,8 @@ import { cleanLayout, MAX_PIXELS } from './pixelLayout';
 import { cleanCurve } from './ledCurve';
 import { AROUND_MAX, cleanCrowd, cleanLevels, cleanSections, validItem, validTimeline } from './timeline';
 import { NUM_ATTRS, type Cue, type Show } from './types';
-import { mendPiece, type RigPiece } from './rigPieces';
-import { basePrice } from './bom';
+import { mendPiece, mendSeq, type RigPiece } from './rigPieces';
+import { rowIdOk, type BomOwn } from './bom';
 import { KNOBS, cleanColors, isColor } from '../engine/fxkit';
 
 // Fill in anything missing (a hand-written or partial file), without touching what's there, and
@@ -177,6 +177,8 @@ function mendSettings(st: Obj, note: Note) {
     if (good.length < all.length || !Array.isArray(st.stage3d.rig)) note(`${Math.max(1, all.length - good.length)} of the 3D stage's truss pieces couldn't be read, left out`);
     if (good.length) st.stage3d.rig = good; else delete st.stage3d.rig;
   }
+  // (the ids handed out so far: whole numbers per kind, or none)
+  if (isObj(st.stage3d) && st.stage3d.rigSeq !== undefined) { const q = mendSeq(st.stage3d.rigSeq); if (q) st.stage3d.rigSeq = q; else delete st.stage3d.rigSeq; }
   if (isObj(st.stage3d) && st.stage3d.act !== undefined && !['band', 'none'].includes(st.stage3d.act as string)) delete st.stage3d.act;
   // the band's name: words, at most 60 characters, or none (their picture)
   if (st.bandName !== undefined) { if (typeof st.bandName === 'string' && st.bandName.trim()) st.bandName = st.bandName.trim().slice(0, 60); else delete st.bandName; }
@@ -207,15 +209,19 @@ function mendSettings(st: Obj, note: Note) {
   if (st.moveAim !== undefined && st.moveAim !== 'with') delete st.moveAim;
   if (st.progFade !== undefined && !(typeof st.progFade === 'number' && st.progFade > 0 && st.progFade <= 10)) delete st.progFade;
   if (st.strobeMax !== undefined && !(typeof st.strobeMax === 'number' && st.strobeMax >= 0 && st.strobeMax < 1)) delete st.strobeMax;
-  // the parts list's own prices (model/bom.ts): keys it knows, each a rent and/or a buy price in
-  // EUR from 0 to a million; the rest goes (said once). Its days (1-365) and crew rate (0-1000 an hour).
+  // the parts list's own prices (model/bom.ts): ids it knows (a part's key, a light type's
+  // "type:<id>", a crew row), each a rent and/or a buy price in EUR from 0 to a million, own: true
+  // (you have it), a quantity of its own (0 to 100000; the crew's rows only that); the rest goes
+  // (said once). Its days (1-365) and crew rate (0-1000 an hour).
   if (st.bomPrices !== undefined) {
-    const src = isObj(st.bomPrices) ? st.bomPrices : {}, good: Record<string, { rent?: number; buy?: number }> = {};
+    const src = isObj(st.bomPrices) ? st.bomPrices : {}, good: Record<string, BomOwn> = {};
     const ok = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 1e6;
+    const okQ = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 1e5;
     let bad = isObj(st.bomPrices) ? 0 : 1;
     for (const [k, v] of Object.entries(src).slice(0, 300)) {
-      const p = isObj(v) ? { ...(ok(v.rent) ? { rent: v.rent } : {}), ...(ok(v.buy) ? { buy: v.buy } : {}) } : {};
-      if (basePrice(k) && Object.keys(p).length) good[k] = p; else bad++;
+      const crew = k.startsWith('crew.');
+      const p: BomOwn = isObj(v) ? { ...(!crew && ok(v.rent) ? { rent: v.rent } : {}), ...(!crew && ok(v.buy) ? { buy: v.buy } : {}), ...(!crew && v.own === true ? { own: true as const } : {}), ...(okQ(v.qty) ? { qty: Math.round(v.qty * 10) / 10 } : {}) } : {};
+      if (rowIdOk(k) && Object.keys(p).length) good[k] = p; else bad++;
     }
     if (bad) note(`${bad} of the parts list's own prices couldn't be read, left out`);
     if (Object.keys(good).length) st.bomPrices = good; else delete st.bomPrices;

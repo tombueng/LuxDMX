@@ -6,17 +6,21 @@ import type { Fixture, FixtureType, Show } from '../model/types';
 import { kindOf, modeOf, typeMap, type FixtureKind } from '../model/library';
 import { placeOf } from '../model/fixtureSetup';
 import { DECK, TRUSS_HANG, roomFor, type Room, type Rot, type V3 } from '../stage3d/geometry';
-import type { RigPiece, RigTower, RigTruss } from '../model/rigPieces';
+import { cornersOf, deckSize, type RigDeck, type RigPiece, type RigTower, type RigTruss } from '../model/rigPieces';
 
 export interface SceneLight { f: Fixture; t?: FixtureType; k: FixtureKind; p: V3; rot: Rot }
 // a: b: the bottom chord's ends (as RigTruss); own: one of yours (else the room's)
 export interface SceneTruss { id: string; name: string; a: V3; b: V3; own: boolean }
 export interface SceneTower { id: string; name: string; at: { x: number; z: number }; h: number }
+// a stage deck of yours: its middle, w across (x), d deep (z), its top h over the floor
+export interface SceneDeck { id: string; name: string; at: { x: number; z: number }; w: number; d: number; h: number }
 export interface RigScene {
   room: Room;
   lights: SceneLight[];
   trusses: SceneTruss[];
   towers: SceneTower[];
+  decks: SceneDeck[];
+  corners: V3[];                   // box corner blocks where your trusses' ends meet (bottom chord level)
   deck?: { x0: number; x1: number; z0: number; z1: number; y: number };
   absent: number;                  // lights not here tonight, left out
 }
@@ -48,9 +52,10 @@ export function rigScene(show: Show): RigScene {
   const rig = (s3?.rig ?? []) as RigPiece[];
   for (const r of rig.filter((x): x is RigTruss => x.kind === 'truss')) trusses.push({ id: r.id, name: `Truss ${metres(len(r.a, r.b))}`, a: { ...r.a }, b: { ...r.b }, own: true });
   const towers = rig.filter((x): x is RigTower => x.kind === 'tower').map((r) => ({ id: r.id, name: `Tower ${metres(r.h)}`, at: { ...r.at }, h: r.h }));
+  const decks = rig.filter((x): x is RigDeck => x.kind === 'deck').map((r) => ({ id: r.id, name: `Stage deck ${deckSize(r)?.label ?? `${r.w} x ${r.d} m`}, ${metres(r.h)} high`, at: { ...r.at }, w: r.w, d: r.d, h: r.h }));
   const d = room.deck;
   return {
-    room, lights, trusses, towers, absent: show.fixtures.length - here.length,
+    room, lights, trusses, towers, decks, corners: cornersOf(rig), absent: show.fixtures.length - here.length,
     ...(d.x > 0 && d.z1 > d.z0 ? { deck: { x0: -d.x, x1: d.x, z0: d.z0, z1: d.z1, y: DECK } } : {}),
   };
 }

@@ -79,7 +79,7 @@ allows unknown fields everywhere, like readers must).
 | `pages` | Page[] | live control pages: see Pages |
 | `venues`, `venue` | Venue[], string | the rig per venue and the one picked last: see Fixtures, Venues |
 | `outputs` | object | `devices`: `[{ "host": "192.168.1.50" }]`, the LuxDMX boxes to send to; `{ "host": "link", "proto": "sacn" }` is LuxDMX Link on this computer, sending `artnet` (the default), `sacn` or `both` to any node |
-| `settings` | object | `bpm`: tempo for beat-based cues and effects; `stage`: `{ image, opacity }`, a picture (data: URL) drawn under the stage; `marks`: the stage's marks, below; `stage3d.views`: camera views saved with the show, `{ name, p, t }` with where the camera stands and what it looks at in metres; `stage3d.rig`: your own truss pieces and towers on the 3D stage (see The 3D stage's venue); `strobeMax`: the fastest strobe any light may do, 0 to 1 of its range (not set: no limit); `progFade`: seconds (up to 10) a light the programmer changes takes to get there (not set: at once); `moveAim`: `"with"` lets a moved head's beams move with it (not set: they stay on their spots); `bomPrices`, `bom`: the rig's parts list priced your way, see Rig costs below |
+| `settings` | object | `bpm`: tempo for beat-based cues and effects; `stage`: `{ image, opacity }`, a picture (data: URL) drawn under the stage; `marks`: the stage's marks, below; `stage3d.views`: camera views saved with the show, `{ name, p, t }` with where the camera stands and what it looks at in metres; `stage3d.rig`: your own truss pieces, towers and stage decks on the 3D stage (see The 3D stage's venue); `strobeMax`: the fastest strobe any light may do, 0 to 1 of its range (not set: no limit); `progFade`: seconds (up to 10) a light the programmer changes takes to get there (not set: at once); `moveAim`: `"with"` lets a moved head's beams move with it (not set: they stay on their spots); `bomPrices`, `bom`: the rig's parts list priced your way, see Rig costs below |
 | `timeline`, `setlist` | object | the song that's up, and the other songs of the set: see The timeline, The set list |
 | `extensions` | object | anything else, under reverse-domain keys |
 
@@ -192,7 +192,10 @@ For the 3D stage (all optional; without them a fixture hangs on the nearest trus
 the deck, by its kind, under its 2D place):
 
 - `p3`: `{ "x", "y", "z" }` in metres, y up; the deck's top is at y 1.2, its middle at x 0, z 0;
-  the audience is at +z. `x`, `y` (2D) follow it.
+  the audience is at +z. `x`, `y` (2D) follow it. A standing light's `p3` is its base; a hung one's
+  (its own up facing down) is 0.35 m under the truss's bottom chord, where its body starts. An MVR
+  export writes the clamp as the fixture's origin (that 0.35 m back up its own up axis), the import
+  takes it down again.
 - `rot`: `{ "yaw", "pitch", "roll" }` in degrees, applied yaw (about up), then pitch, then roll.
 - `absent`: `true` when the light isn't here tonight (another venue's rig). It stays in every look and
   effect, nothing goes out to it, and its address is free for another light (no clash). Left out otherwise.
@@ -491,10 +494,28 @@ room's (in any room). A list of pieces, each with an `id` unique in the list:
 `{ "id", "kind": "truss", "a": { x, y, z }, "b": { x, y, z } }` is a straight 0.3 m box truss from
 `a` to `b` along its bottom chord (metres; lights hang 0.35 m under that line, as on the room's
 trusses), `{ "id", "kind": "tower", "at": { x, z }, "h" }` a ground support tower standing on the
-floor at `at`, `h` metres high to its top (0.5 to 50), with a base plate. A truss shorter than
-0.2 m, a tower lower than 0.5 m, a piece with a missing number or an id already used is left out on
-load (with a note); at most 200 pieces. Lights don't name the piece they hang on: what hangs on a
-truss is worked out from where the lights are (within 0.5 m of its bottom chord, between its ends).
+floor at `at`, `h` metres high to its top (0.5 to 50), with a base plate, and
+`{ "id", "kind": "deck", "at": { x, z }, "w", "d", "h" }` a stage deck standing on the floor on its
+legs: its middle at `at`, `w` metres across (along x), `d` deep (along z), its top `h` metres over the
+floor (0 to 5; the app offers 2 x 1, 1 x 1 and 2 x 0.5 m plates on 0.2, 0.4, 0.6, 0.8 or 1 m legs).
+A deck has no turn of its own: turned a quarter, its `w` and `d` swap. A deck's top is ground like
+the room's deck: a light let go on it stands on it, a beam that comes down over it lands on it.
+A truss shorter than 0.2 m, a tower lower than 0.5 m, a deck smaller than 0.2 m either way, a piece
+with a missing number or an id already used is left out on load (with a note); at most 200 pieces.
+Lights don't name the piece they hang or stand on: what hangs on a truss is worked out from where
+the lights are (within 0.5 m of its bottom chord, between its ends), what stands on a deck likewise.
+
+`settings.stage3d.rigSeq` (optional): `{ "truss"?, "tower"?, "deck"? }`, the highest number each
+kind of piece has had in this show (`truss3` is 3). A new piece gets one past that, or past the
+highest id in `rig` if that's higher, so the id of a piece you deleted is never handed out again
+(the MVR export's uuids are made from the ids: a new truss must not turn into the old one in a CAD
+program). Whole numbers 1 to 100000; anything else is dropped on load.
+
+Corner blocks aren't stored. Wherever two (or more) of your trusses' ends are within 5 cm of each
+other they're joined, and a 0.3 m box corner is drawn round that point, counted in the costs and
+exported (MVR, DXF). Pull the trusses apart or delete one and the corner goes with it. Lengths are
+measured end to end through the joint's middle (a 4 m square frame is four 4 m pieces here); the
+costs take the real piece between the corners, 0.15 m shorter at each joined end (Rig costs).
 
 `settings.bandName` (optional): the band's name, 1 to 60 characters, painted on the 3D stage's
 banners, screens and kick drum. Left out, the banners show the band's own picture. Longer names
@@ -502,18 +523,31 @@ are cut to 60 on load, an empty one is dropped.
 
 ## Rig costs
 
-`settings.bomPrices` (optional): your own prices for the rig's parts list (Rig costs and parts
-list), by the row's key, each `{ "rent"?, "buy"? }` in EUR (net): `rent` a day, `buy` once, 0 to
-1,000,000. The keys are the price classes of the lights (`light.spot`, `light.wash`, `light.beam`,
+`settings.bomPrices` (optional): your own prices, quantities and what you own on the rig's parts
+list (Rig costs and parts list), by the row's id, each `{ "rent"?, "buy"?, "own"?, "qty"? }`:
+`rent` a day and `buy` once in EUR (net), 0 to 1,000,000; `own`: `true` when you have it (listed,
+costs nothing); `qty`: a quantity of its own instead of the worked-out one, 0 to 100,000 (one
+decimal). A light type's row is `"type:<fixture type id>"` (`"type:gen-drgbw"`): its price is that
+type's alone. The crew's rows `crew.rig`, `crew.truss`, `crew.focus`, `crew.out` take only `qty`
+(hours; their price is `bom.rate`, nobody owns the crew, the operator's 10 hours a show day stay).
+Older shows priced the lights by class; those keys still count, for every type of the class that
+has no price of its own. The other keys are the price classes of the lights (`light.spot`, `light.wash`, `light.beam`,
 `light.head`, `light.movebar`, `light.par`, `light.white`, `light.blinder`, `light.conventional`,
 `light.strobe`, `light.bar`, `light.matrix`, `light.fog`, `light.haze`, `light.winch`,
 `light.machinery`, `light.mirrorball`, `light.other`, `sfx.confetti`, `sfx.flame`, `sfx.sparks`,
-`sfx.co2`, `sfx.bubbles`), truss and rigging (`truss.1`, `truss.2`, `truss.3` for the F34 pieces,
+`sfx.co2`, `sfx.bubbles`), truss and rigging (`truss.0.5`, `truss.1`, `truss.1.5`, `truss.2`, `truss.2.5`, `truss.3` for the F34 pieces,
 `truss.coupler`, `truss.base`, `truss.top`, `truss.hoist`, `truss.hoistctl`, `rig.clamp`,
 `rig.safety`), cables by stock length (`dmx.<1|3|5|10|15|20|30|50>`, `power.<1|3|5|10|15|20|25|30|50>`,
 `net.<20|30|50|75|100>`), `dmx.term`, `node` and `power.distro`. Left out: the app's estimate
 (`src/model/bom.ts`, `BOM_PRICES`). A key it doesn't know, or a price that isn't a number in range,
-is left out on load (with a note).
+is left out on load (with a note); so is an `own` that isn't `true` or a `qty` out of range.
+How the truss is counted (`src/model/bom.ts`): each span cut into 3 m pieces and one of 0.5 to
+2.5 m for the rest, rounded up to the next half metre (up to 5 cm over takes the shorter piece);
+your own truss's span between corners is its length less 0.15 m per joined end; a corner on a tower
+replaces the tower's top block and shortens its mast by 0.3 m; your trusses with no tower under them
+or under the frame they're joined into get a chain hoist at each end or joint (`truss.hoist`, one
+controller `truss.hoistctl` per four), one for a single end on nothing. Power feeds run along one
+chain through all the lights by universe, then address.
 `settings.bom` (optional): how the list was last looked at: `days` to rent for (1 to 365, default
 1), `rate` the crew's price an hour in EUR (0 to 1000, default 45), `buy: true` when it shows the
 prices to buy (left out: to rent). Out of range numbers are brought into range on load.

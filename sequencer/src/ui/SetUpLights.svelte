@@ -30,7 +30,7 @@
   const room = $derived(roomFor(app.show.settings.stage3d));
   const marks = $derived(app.show.settings.marks?.length ? app.show.settings.marks : calMarks(room));
   const front = $derived(room.deck.x > 0 ? room.deck.z1 : room.zc + room.D / 2);
-  const rig = $derived<Rig>({ fixtures: app.show.fixtures, typeOf: (id) => app.types.get(id), kindOf: (id) => app.kinds[id] ?? 'other', room, marks });
+  const rig = $derived<Rig>({ fixtures: app.show.fixtures, typeOf: (id) => app.types.get(app.show.fixtures.find((f) => f.id === id)?.typeId ?? ''), kindOf: (id) => app.kinds[id] ?? 'other', room, marks });
   const r2 = (v: number) => Math.round(v * 100) / 100 + 0;
   const num = (e: Event) => (e.target as HTMLInputElement).valueAsNumber;
   const HOME: PanTilt = { pan: 0.5, tilt: 0.5 };

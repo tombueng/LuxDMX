@@ -1,12 +1,13 @@
 <script lang="ts">
   // Rig costs and parts list: what the show's rig takes (lights, truss and rigging, cables, crew),
-  // with rough pro prices to rent or to buy (model/bom.ts). Prices can be typed over (kept with the
-  // show); out as CSV, copied for a spreadsheet, or printed.
+  // with rough pro prices to rent or to buy (model/bom.ts). Prices and quantities can be typed over
+  // (each row on its own: a light type's price is that type's), a row ticked as your own (listed,
+  // costs nothing); all kept with the show. Out as CSV, copied for a spreadsheet, or printed.
   import Modal from './Modal.svelte';
   import Icon from './Icon.svelte';
   import { app } from '../app.svelte';
   import { ui } from './ui.svelte';
-  import { BOM_GROUPS, DEFAULT_DAYS, DEFAULT_RATE, basePrice, bomOf, bomTable, bomTotals, rowQty, rowTotal, type BomRow } from '../model/bom';
+  import { BOM_GROUPS, DEFAULT_DAYS, DEFAULT_RATE, basePrice, bomOf, bomTable, bomTotals, priceOf, rowQty, rowTotal, type BomOwn, type BomRow } from '../model/bom';
   import { bomSheetHtml, eur } from '../export/bomsheet';
 
   let { onclose }: { onclose: () => void } = $props();
@@ -30,25 +31,38 @@
   }
   function setMode(m: 'rent' | 'buy') { mode = m; keep(); }
 
-  // a price typed over: the show's own from now on (the crew's: the hourly rate)
-  function setPrice(r: BomRow, v: number) {
-    if (!Number.isFinite(v) || v < 0) return;
-    if (r.group === 'crew') { rate = v; keep(); return; }
-    const k = mode, base = basePrice(r.key)?.[k];
+  // the show's own entry for a row (by its id), changed by `fn`: an empty one goes
+  function edit(r: BomRow, fn: (p: BomOwn) => void) {
     app.checkpoint();
-    const all = { ...(app.show.settings.bomPrices ?? {}) }, p = { ...all[r.key] };
-    if (base !== undefined && Math.abs(v - base) < 1e-9) delete p[k]; else p[k] = Math.min(1e6, v);
-    if (Object.keys(p).length) all[r.key] = p; else delete all[r.key];
+    const all = { ...(app.show.settings.bomPrices ?? {}) }, p = { ...all[r.id] };
+    fn(p);
+    if (Object.keys(p).length) all[r.id] = p; else delete all[r.id];
     if (Object.keys(all).length) app.show.settings.bomPrices = all; else delete app.show.settings.bomPrices;
     app.markDirty(0);
   }
+  // a price typed over: the show's own from now on, for this row only (the crew's: the hourly rate).
+  // The estimate again (or the class's price an older show gave it): the row's own goes.
+  function setPrice(r: BomRow, v: number) {
+    if (!Number.isFinite(v) || v < 0) return;
+    if (r.group === 'crew') { rate = v; keep(); return; }
+    const k = mode, base = r.id !== r.key ? priceOf(r.key, own)[k] : basePrice(r.key)?.[k];
+    edit(r, (p) => { if (base !== undefined && Math.abs(v - base) < 1e-9) delete p[k]; else p[k] = Math.min(1e6, v); });
+  }
+  // a quantity of its own (two spare cables); the worked-out one again: that goes
+  function setQty(r: BomRow, v: number) {
+    if (!Number.isFinite(v) || v < 0) return;
+    const q = Math.min(1e5, Math.round(v * 10) / 10), auto = r.auto ?? r.qty;
+    edit(r, (p) => { if (Math.abs(q - auto) < 1e-9) delete p.qty; else p.qty = q; });
+  }
+  // yours: listed, nothing to pay for it
+  function setOwn(r: BomRow, on: boolean) { edit(r, (p) => { if (on) p.own = true; else delete p.own; }); }
   function defaults() {
     app.checkpoint();
     delete app.show.settings.bomPrices;
     app.markDirty(0);
-    ui.toast('The parts list has its own prices again');
+    ui.toast('The parts list is the estimate again');
   }
-  const ownPrice = (r: BomRow) => r.group !== 'crew' && own[r.key]?.[mode] !== undefined;
+  const ownPrice = (r: BomRow) => r.group !== 'crew' && (own[r.id]?.[mode] !== undefined || own[r.key]?.[mode] !== undefined);
   const unitOf = (r: BomRow) => (r.group === 'crew' ? r.rent : mode === 'rent' ? r.rent : r.buy);
   const qty = (v: number) => v.toLocaleString(undefined, { maximumFractionDigits: 1 });
 
@@ -77,7 +91,7 @@
 
 <Modal title="Rig costs and parts list" {onclose} wide>
   <div class="bom">
-    <p class="est" role="note"><Icon name="note" /><span><b>An estimate</b>, not a quote: rough net prices of professional gear (touring grade heads, F34 truss, pro cables) in EUR, and the crew's hours worked out from the rig. Click a price to put in your own.</span></p>
+    <p class="est" role="note"><Icon name="note" /><span><b>An estimate</b>, not a quote: rough net prices of professional gear (touring grade heads, F34 truss, pro cables) in EUR, and the crew's hours worked out from the rig. Click a price or a quantity to put in your own; tick <b>Own</b> for what you have already.</span></p>
     {#if !bom.rows.length}
       <p class="empty">No lights in this show yet: add some, and their parts list shows up here.</p>
     {:else}
@@ -99,16 +113,17 @@
       {#each bom.notes as n (n)}<p class="faint facts">{n}</p>{/each}
       <div class="scroll">
         <table aria-label="Parts list">
-          <thead><tr><th>Item</th><th class="n">Quantity</th><th class="n">{mode === 'rent' ? 'Rent a day' : 'Buy each'}</th><th class="n">Total</th></tr></thead>
+          <thead><tr><th>Item</th><th class="c">Own</th><th class="n">Quantity</th><th class="n">{mode === 'rent' ? 'Rent a day' : 'Buy each'}</th><th class="n">Total</th></tr></thead>
           {#each BOM_GROUPS as g (g.id)}
             {@const rows = bom.rows.filter((r) => r.group === g.id)}
             {#if rows.length}
               <tbody data-group={g.id}>
-                <tr class="g"><th scope="rowgroup" colspan="3">{g.label}</th><td class="n"><b>{eur(totals[g.id])}</b></td></tr>
-                {#each rows as r (r.group + r.key + r.item)}
-                  <tr data-key={r.key}>
-                    <td>{r.item}{#if r.note}<small>{r.note}</small>{/if}</td>
-                    <td class="n">{qty(rowQty(r, okDays))}{r.unit === 'h' ? ' h' : ''}</td>
+                <tr class="g"><th scope="rowgroup" colspan="4">{g.label}</th><td class="n"><b>{eur(totals[g.id])}</b></td></tr>
+                {#each rows as r (r.group + r.id + r.item)}
+                  <tr data-key={r.key} data-id={r.id} class:mine={r.own}>
+                    <td>{r.item}{#if r.own}<span class="tag">own</span>{/if}{#if r.note}<small>{r.note}</small>{/if}</td>
+                    <td class="c">{#if r.group !== 'crew'}<input type="checkbox" checked={!!r.own} aria-label="Own {r.item}" title="You have it: listed, costs nothing" onchange={(e) => setOwn(r, (e.currentTarget as HTMLInputElement).checked)} />{/if}</td>
+                    <td class="n">{#if r.key === 'crew.op'}{qty(rowQty(r, okDays))} h{:else}<span class="pr" class:own={r.auto !== undefined} title={r.auto !== undefined ? `Your own quantity (worked out: ${qty(r.auto)})` : 'Worked out from the rig: type your own'}><input type="number" min="0" step={r.unit === 'h' ? 0.5 : 1} value={r.qty} aria-label="Quantity of {r.item}" onchange={(e) => setQty(r, Number((e.currentTarget as HTMLInputElement).value))} /></span>{r.unit === 'h' ? ' h' : ''}{/if}</td>
                     <td class="n"><span class="pr" class:own={ownPrice(r)} title={ownPrice(r) ? 'Your own price' : r.group === 'crew' ? 'The crew rate an hour' : 'The estimate: type your own'}>
                       <input type="number" min="0" step="any" value={unitOf(r)} aria-label="Price of {r.item}" onchange={(e) => setPrice(r, Number((e.currentTarget as HTMLInputElement).value))} /> €</span>{#if r.group === 'crew'}<span class="faint"> /h</span>{/if}</td>
                     <td class="n">{eur(rowTotal(r, mode, okDays))}</td>
@@ -124,7 +139,7 @@
         <button onclick={() => void copy()}><Icon name="copy" />Copy</button>
         <button onclick={print}><Icon name="printer" />Print</button>
         <span style="flex:1"></span>
-        {#if Object.keys(own).length}<button class="ghost" onclick={defaults}>Back to the estimated prices</button>{/if}
+        {#if Object.keys(own).length}<button class="ghost" onclick={defaults}>Back to the estimate</button>{/if}
       </div>
     {/if}
   </div>
@@ -151,5 +166,8 @@
   .n { text-align: right; white-space: nowrap; }
   .pr input { width: 5.5rem; text-align: right; padding: .12rem .3rem; }
   .pr.own input { border-color: var(--orange); }
+  .c { text-align: center; width: 1%; }
+  .tag { margin-left: .4rem; padding: 0 .35rem; border: 1px solid var(--line2); border-radius: var(--radius-s); color: var(--muted); font-size: .72rem; }
+  tr.mine td:last-child { color: var(--muted); }
   .out { display: flex; gap: .4rem; flex-wrap: wrap; align-items: center; }
 </style>

@@ -243,9 +243,20 @@ export const shownRoom = () => shown;
 export const onDeck = (x: number, z: number, r: Room = HALL) => Math.abs(x) <= r.deck.x && z >= r.deck.z0 && z <= r.deck.z1;
 // the height of what's under (x, z) in the room shown: the deck's top or the floor (what lands
 // there lands on it: fog, confetti)
-export const floorAt = (x: number, z: number) => (onDeck(x, z, shown) ? DECK : 0);
-// the same in a room (a room without a deck: the floor everywhere)
-export const groundAt = (x: number, z: number, r: Room) => (onDeck(x, z, r) ? DECK : 0);
+export const floorAt = (x: number, z: number) => groundAt(x, z, shown, shownDecks);
+// Your own stage decks (settings.stage3d.rig, kind 'deck': model/rigPieces.ts) count as ground
+// too: their top, `h` over the floor, over their area (a rig list is fine: the rest is skipped)
+export interface DeckTop { kind: string; at?: { x: number; z: number }; w?: number; d?: number; h?: number }
+let shownDecks: readonly DeckTop[] = [];
+// the decks on the stage shown (the 3D stage sets them with the room)
+export function showDecks(list: readonly DeckTop[] | undefined) { shownDecks = (list ?? []).filter((p) => p.kind === 'deck'); }
+export const deckTopAt = (x: number, z: number, decks: readonly DeckTop[] | undefined) => {
+  let top = 0;
+  for (const p of decks ?? []) if (p.kind === 'deck' && p.at && p.w && p.d && p.h !== undefined && Math.abs(x - p.at.x) <= p.w / 2 && Math.abs(z - p.at.z) <= p.d / 2) top = Math.max(top, p.h);
+  return top;
+};
+// the same in a room (a room without a deck: the floor everywhere), with your decks if given
+export const groundAt = (x: number, z: number, r: Room, decks?: readonly DeckTop[]) => Math.max(onDeck(x, z, r) ? DECK : 0, deckTopAt(x, z, decks));
 // Tour: where the camera is at time t (seconds) in a room
 export function tourAt(r: Room, t: number): P3 {
   const a = t * 0.07, o = r.tour;
@@ -332,9 +343,15 @@ export function aimAt(clamp: V3, rot: Rot, target: V3, o: Optics, now?: { pan: n
 export const PIVOT_UP = 0.42;     // a moving head's tilt axis above its clamp/base (models.ts PIVOT)
 // where a moving head's beam really starts turning from: its pivot, up its base from the clamp
 export function pivotOf(p: V3, rot: Rot): V3 { const o = toWorld({ x: 0, y: PIVOT_UP, z: 0 }, rot); return { x: p.x + o.x, y: p.y + o.y, z: p.z + o.z }; }
-export function hitFloor(p: V3, d: V3, r: Room = shown): V3 | undefined {
+export function hitFloor(p: V3, d: V3, r: Room = shown, decks: readonly DeckTop[] | undefined = r === shown ? shownDecks : undefined): V3 | undefined {
+  // (your own decks first, the highest first: a beam comes down on the top of one under it)
   // (the hall's deck is 4 m wider than the playing area: the wings)
-  for (const [y, inside] of [[DECK, (x: number, z: number) => onDeck(x, z, r)], [0, () => true]] as const) {
+  const levels: [number, (x: number, z: number) => boolean][] = [[DECK, (x, z) => onDeck(x, z, r)], [0, () => true]];
+  if (decks?.length) {
+    for (const q of decks) if (q.kind === 'deck' && q.at && q.w && q.d && q.h !== undefined) levels.push([q.h, (x, z) => Math.abs(x - q.at!.x) <= q.w! / 2 && Math.abs(z - q.at!.z) <= q.d! / 2]);
+    levels.sort((a, b) => b[0] - a[0]);
+  }
+  for (const [y, inside] of levels) {
     if (d.y >= -1e-4 || p.y <= y) continue;
     const k = (y - p.y) / d.y, x = p.x + d.x * k, z = p.z + d.z * k;
     if (!inside(x, z)) continue;

@@ -1,7 +1,8 @@
 // Building with your own truss on the 3D stage: its length from the standard F34 lengths (its middle
 // kept, lights past a new end spread out on it), its height (what hangs on it goes along), turning it
 // round its middle in Turn (the lights go round and turn with it, 15° steps, free with Shift), lights
-// spread on it from the selection's "Hang on truss…" and again with "Spread them out", and Delete
+// spread on it from the selection's "Hang on truss…" (the list names each by where it is and lights
+// it up under the pointer) and again with "Spread them out", and Delete
 // on a truss with lights on it asking whether they come down too (both answers, each one Undo).
 // The turn goes through the gizmo's own grab, turn and let go (__stage3d.turnRig): dragging the ring
 // in a software-drawn canvas is too fiddly to aim.
@@ -90,9 +91,12 @@ test('length from the standard sizes, height, and turning it: the lights on it g
   expect(ang((await rigNow(page)).pieces[0])).toBeCloseTo(67.5, 0);
   expect((await lights(page)).map((l: any) => l.rot.yaw)).toEqual([67.5, 67.5]);
   // the heads' Stage and Audience positions were worked out again for where they are now (the toast);
-  // Move with it takes that back, then one Undo takes the last turn back
+  // Move with it takes that back (a step of its own: Undo brings them again), then one more Undo
+  // takes the last turn back, aims and all
   await expect(page.getByText('Their beams stay on the same spots')).toBeVisible();
   await page.getByRole('button', { name: 'Move with it' }).click();
+  expect(ang((await rigNow(page)).pieces[0])).toBeCloseTo(67.5, 0);
+  await undo(page);
   expect(ang((await rigNow(page)).pieces[0])).toBeCloseTo(67.5, 0);
   await undo(page);
   await expect.poll(() => rigNow(page).then((r) => ang(r.pieces[0]))).toBeCloseTo(45, 0);
@@ -114,20 +118,33 @@ test('lights spread on your truss from the selection, and spread out again from 
   const was = await look();
   await page.evaluate(() => { const app = (window as any).__luxdmx; app.programmer = {}; app.selectNone(); for (const f of app.show.fixtures) app.select(f.id, true); });
   const sel = s3.getByRole('group', { name: 'The selected lights' });
-  const hang = sel.getByLabel('Hang on truss');
-  await expect(hang.locator('option')).toHaveText(['Hang on truss…', 'Truss 1, 4 m']);
-  await hang.selectOption({ label: 'Truss 1, 4 m' });
+  // the list names each truss by where it is; the entry under the pointer lights its truss up in 3D
+  await sel.getByRole('button', { name: 'Hang on truss…' }).click();
+  const hang = sel.getByRole('group', { name: 'Hang on truss' });
+  const front = await page.evaluate(() => (window as any).__stage3d.venue().deck.z1);
+  await expect(hang.getByRole('button')).toHaveText([`Truss 1, 4 m, ${(front - t.a.z).toFixed(1)} m behind the front, ${t.a.y.toFixed(1)} m up`]);
+  await hang.getByRole('button').first().hover();
+  await expect.poll(() => rigNow(page).then((r) => r.lit)).toBe('truss1');
+  await page.mouse.move(5, 5);
+  await expect.poll(() => rigNow(page).then((r) => r.lit)).toBe(null);
+  await hang.getByRole('button').first().click();
   // evenly along it, in their order, a quarter metre in from the ends, upside down under it
   await expect.poll(() => lights(page).then((l) => l.map((x: any) => x.p3.x))).toEqual([-1.75, 0, 1.75]);
   for (const l of await lights(page)) { expect(l.p3.y).toBeCloseTo(t.a.y - 0.35, 2); expect(l.p3.z).toBeCloseTo(t.a.z, 2); expect(l.rot.roll).toBe(180); }
-  await expect(hang).toHaveValue('');
-  // the recorded look was worked out again (its beam on the same spot); Move with it, then one Undo puts them back
+  await expect(hang).toHaveCount(0);
+  // the recorded look was worked out again (its beam on the same spot); Move with it puts it back,
+  // Undo brings it again (still hung), one more Undo puts them back where they stood, look and all
   await expect(page.getByText('Their beams stay on the same spots')).toBeVisible();
-  expect(await look()).not.toEqual(was);
+  const kept = await look();
+  expect(kept).not.toEqual(was);
   await page.getByRole('button', { name: 'Move with it' }).click();
   await expect.poll(look).toEqual(was);
   await undo(page);
+  await expect.poll(look).toEqual(kept);
+  expect((await lights(page)).map((x: any) => x.p3.x)).toEqual([-1.75, 0, 1.75]);
+  await undo(page);
   await expect.poll(() => lights(page).then((l) => l.map((x: any) => x.p3.x))).toEqual([-3, 0.5, 4]);
+  expect(await look()).toEqual(was);
 
   // two of them hung on it unevenly, the truss selected: Spread them out
   await page.evaluate(() => (window as any).__luxdmx.selectNone());
@@ -190,3 +207,48 @@ test('deleting a truss with lights on it asks: leave them there, or take them do
   await expect.poll(state).toEqual(before);
   expect((await lights(page)).map((l: any) => l.id)).toEqual(ids);
 });
+
+// review 20: Hang / On the deck went for the hall's trusses and deck in any room: in your own stage
+// without a riser or trusses of its own (what an MVR import makes) the lights went into mid-air.
+// Now they go on your own pieces; with nothing to go on they stay, and a toast says why.
+test('Hang in your own stage with no room truss: onto your own truss; none there, it says so', async ({ page }) => {
+  await openConnected(page);
+  await patch(page, 'gen-mover16', 2, 0, 'H');
+  await page.evaluate(() => {
+    const app = (window as any).__luxdmx;
+    app.show.settings.stage3d = { room: 'custom', size: { w: 8, d: 5, riser: false, trusses: 0 } };
+    app.show.fixtures.forEach((f: any, i: number) => { f.p3 = { x: [-1, 1.5][i], y: 0, z: [0.5, 0][i] }; f.rot = { yaw: 0, pitch: 0, roll: 0 }; });
+    app.markDirty(0);
+  });
+  await page.locator('.stage-wrap').getByRole('button', { name: '3D' }).click();
+  await expect.poll(() => page.evaluate(() => !!(window as any).__stage3d?.rig), { timeout: 45_000 }).toBe(true);
+  const s3 = page.locator('.s3'), sel = s3.getByRole('group', { name: 'The selected lights' });
+  const selectAll = () => page.evaluate(() => { const app = (window as any).__luxdmx; app.selectNone(); for (const f of app.show.fixtures) app.select(f.id, true); });
+  await selectAll();
+  // nothing to hang on, no deck: they stay, and it says why
+  const was = await lights(page);
+  await sel.getByRole('button', { name: 'Hang', exact: true }).click();
+  await expect(page.getByText('No truss within 6 m to hang them on')).toBeVisible();
+  expect(await lights(page)).toEqual(was);
+  await sel.getByRole('button', { name: 'On the deck', exact: true }).click();
+  await expect(page.getByText('No deck within 6 m to stand them on')).toBeVisible();
+  expect(await lights(page)).toEqual(was);
+  // your own truss: Hang puts them under it, where they are across the stage, upside down
+  await s3.getByRole('button', { name: 'Venue', exact: true }).click();
+  await s3.getByRole('group', { name: 'Your own truss' }).getByRole('button', { name: 'Add truss' }).click();
+  await s3.getByRole('button', { name: 'Close the venue panel' }).click();
+  const t = (await rigNow(page)).pieces[0];
+  await selectAll();
+  await sel.getByRole('button', { name: 'Hang', exact: true }).click();
+  await expect.poll(() => lights(page).then((l) => l.map((x: any) => x.p3.x))).toEqual([-1, 1.5]);
+  for (const l of await lights(page)) { expect(l.p3.y).toBeCloseTo(t.a.y - 0.35, 2); expect(l.p3.z).toBeCloseTo(t.a.z, 2); expect(l.rot.roll).toBe(180); }
+  // In front: on the floor just past the front of the stage's area (no deck: the plan's front)
+  const front = await page.evaluate(() => { const s = (window as any).__luxdmx.show.settings.stage3d.size; return s.d / 2; });
+  await sel.getByRole('button', { name: 'In front', exact: true }).click();
+  await expect.poll(() => lights(page).then((l) => l.map((x: any) => x.p3.y))).toEqual([0, 0]);
+  for (const l of await lights(page)) expect(l.p3.z).toBeGreaterThan(front);
+  // the truss has nothing under it: the panel says so (and the costs count hoists for it)
+  await clickTruss(page);
+  await expect(s3.getByRole('group', { name: 'The selected truss' })).toContainText('nothing holds it up');
+});
+

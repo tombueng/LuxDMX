@@ -5,8 +5,9 @@
 //   LIGHT_LABELS  its name, number and DMX address ("12 Spot L  1.001": universe counted from 1, as
 //                 MVR and most desks count it; our universe 0 is 1)
 //   TRUSS         each truss carrying lights as two lines 0.3 m apart with its ends closed, towers
-//                 as squares
+//                 and box corners as squares
 //   STAGE         the deck's outline (when the room has one)
+//   DECKS         your stage decks, each a rectangle with its size and height written in it
 import type { Show } from '../model/types';
 import { toWorld, type V3 } from '../stage3d/geometry';
 import { rigScene } from './rigScene';
@@ -16,7 +17,7 @@ const n = (x: number) => { const r = Math.round(x * 10000) / 10000; return Objec
 const txt = (s: string) => s.replace(/[\r\n]+/g, ' ').replace(/[^\x20-\x7e]/g, (c) => `\\U+${c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')}`);
 const P = (p: { x: number; z: number }): [number, number] => [p.x, -p.z];
 
-export const DXF_LAYERS: [string, number][] = [['LIGHTS', 1], ['LIGHT_LABELS', 7], ['TRUSS', 8], ['STAGE', 5]];
+export const DXF_LAYERS: [string, number][] = [['LIGHTS', 1], ['LIGHT_LABELS', 7], ['TRUSS', 8], ['STAGE', 5], ['DECKS', 3]];
 
 export function toDxf(show: Show): string {
   const sc = rigScene(show), out: string[] = [];
@@ -45,6 +46,12 @@ export function toDxf(show: Show): string {
     c.forEach((p, i) => line('STAGE', p, c[(i + 1) % 4]));
     text('STAGE', [d.x0 + 0.1, -d.z1 - 0.35], 0.2, 'Stage (front edge)');
   }
+  for (const d of sc.decks) {
+    const x0 = d.at.x - d.w / 2, x1 = d.at.x + d.w / 2, y0 = -(d.at.z + d.d / 2), y1 = -(d.at.z - d.d / 2);
+    const c: [number, number][] = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+    c.forEach((p, i) => line('DECKS', p, c[(i + 1) % 4]));
+    text('DECKS', [x0 + 0.08, y0 + 0.1], 0.1, `${d.w} x ${d.d} m, ${n(d.h)} m`);
+  }
   const half = 0.15;
   for (const t of sc.trusses) {
     const a = P(t.a), b = P(t.b), dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy);
@@ -54,6 +61,11 @@ export function toDxf(show: Show): string {
     const a2: [number, number] = [a[0] - nx, a[1] - ny], b2: [number, number] = [b[0] - nx, b[1] - ny];
     line('TRUSS', a1, b1); line('TRUSS', a2, b2); line('TRUSS', a1, a2); line('TRUSS', b1, b2);
     text('TRUSS', [a[0] + nx * 2, a[1] + ny * 2 + 0.05], 0.15, `${t.name}, ${n(t.a.y)} m high`);
+  }
+  // (a box corner where your trusses' ends meet: a 0.3 m square)
+  for (const k of sc.corners) {
+    const [x, y] = P(k), s = 0.15, c: [number, number][] = [[x - s, y - s], [x + s, y - s], [x + s, y + s], [x - s, y + s]];
+    c.forEach((p, i) => line('TRUSS', p, c[(i + 1) % 4]));
   }
   for (const t of sc.towers) {
     const [x, y] = P(t.at), s = 0.2;

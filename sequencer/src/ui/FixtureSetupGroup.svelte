@@ -7,6 +7,7 @@
   import { boardReach, placeOf, rigFixtureOf, sideOf, type Mark } from '../model/fixtureSetup';
   import { faceAll, fanAll, placeGroup, placeNow, pointAll, type GroupPlace, type GroupShape, type Placed } from '../model/groupMount';
   import { TRUSS_HANG, worldToPlan, type Room, type Rot } from '../stage3d/geometry';
+  import type { Fixture } from '../model/types';
 
   let { ids, room, marks }: { ids: string[]; room: Room; marks: Mark[] } = $props();
   const kind = (x: string) => app.kinds[x] ?? 'other';
@@ -32,8 +33,10 @@
   }
   const trussName = (i: number) => { const n = room.truss.length; return `${n === 1 ? 'The truss' : i === 0 ? 'The back truss' : i === n - 1 ? 'The front truss' : n === 3 ? 'The middle truss' : `Truss ${i + 1} from the back`} (${Math.round(room.truss[i].y * 10) / 10} m up)`; };
   const SHAPES: [GroupShape, string, string][] = [['row', 'In a row', 'Across the stage'], ['arc', 'In an arc', 'Its ends towards the audience'], ['circle', 'In a circle', 'Round a place on the stage'], ['column', 'In a column', 'One above the other']];
+  // (placed or turned anew, the heads' beams stay on their spots or go with them, as after a drag)
+  const snapNow = () => $state.snapshot(list) as Fixture[];
   function put() {
-    const at = placeGroup(placed, $state.snapshot(g) as GroupPlace, room);
+    const at = placeGroup(placed, $state.snapshot(g) as GroupPlace, room), before = snapNow();
     app.checkpoint();
     for (const f of list) {
       const p = at.get(f.id)!;
@@ -47,6 +50,7 @@
       f.p3 = p; const pl = worldToPlan(p.x, p.z, room); f.x = pl.x; f.y = pl.y;
     }
     app.markDirty(0);
+    app.lightsMoved(before);
     was = whereKey();
   }
   function num(k: 'x' | 'z' | 'width' | 'y', e: Event) {
@@ -56,9 +60,11 @@
     put();
   }
   function turnTo(m: Map<string, Rot>) {
+    const before = snapNow();
     app.checkpoint();
     for (const f of list) { f.p3 ??= { ...placed.find((l) => l.id === f.id)!.p }; f.rot = { ...m.get(f.id)! }; }
     app.markDirty(0);
+    app.lightsMoved(before);
   }
   // all of them at one place: a fixed light's beam goes there, a head's front faces it
   const towards = (m: Mark) => turnTo(fixed ? pointAll(placed, m.p) : faceAll(placed, m.p));

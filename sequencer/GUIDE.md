@@ -1142,10 +1142,30 @@ Three more demos come with their own room on the 3D stage:
   exposes like a real one: looking into the lights from the stage it turns down, a dark look it
   lifts a little. A click selects a light (an orange frame round each selected one), the same
   selection as the plan. **Move** and **Turn** put it where it really hangs (let go near a truss and it hangs on it,
-  near the deck and it stands on it); Hang, On the deck and In front mount the whole selection.
+  near the deck and it stands on it); Hang, On the deck and In front mount the whole selection:
+  under the nearest truss (yours or the room's, within 6 m), on the deck under it (the room's or one
+  of your stage decks, else the nearest one within 6 m), on the floor just past the stage's front
+  edge. Nothing to hang on or stand on (your own stage with no truss or deck yet, an MVR import):
+  they stay where they are and a toast says so.
   **Aim**: click a spot (the deck, the floor, a wall, the theatre's cyc, the cinema's screen) and the selected moving heads point there (it works out pan and tilt from
-  how each one hangs and its pan/tilt range; Record keeps it). Heads that were dark come on so you
-  see where they point, at half on stage and full while blind, and the note says how many. **Calibrate** (one head selected):
+  how each one hangs and its pan/tilt range, and from what lining them up on marks found out;
+  Record keeps it). Heads that were dark come on so you
+  see where they point, at half on stage and full while blind, and the note says how many.
+  Under the toolbar with Aim: **Aim at mark…** points them at one of the stage's marks (the ones
+  from Set up lights, or the stage's corners and centre when the show has none), and right after an
+  aim **Save as position preset** keeps it as one (each head its own pan and tilt; on a mark it's
+  that mark's preset, which follows when the heads are lined up again; the programmer then holds
+  the preset, so Record keeps the preset). A head that can't get there is said by name instead of
+  quietly staying put, and gets a red ring in 3D: **can't reach it** is past its pan/tilt range (it
+  stays where it was), **truss in the way** means it can point there but its beam would go through
+  a truss (the room's where it's shown, and your own; it's pointed there anyway). Another tool or
+  another selection clears the rings.
+  **Footprints** (under the toolbar in Select, Move, Turn and Aim) lays every lit light's pool on
+  the floor (on the deck where it's over the deck), see-through in its colour: where it is, which
+  way it points and how wide its beam is now, zoom included. Coverage and gaps at a glance while you
+  hang and point the rig. It's worked out four times a second, not every frame, and isn't in videos
+  or renders; pools on walls or the cyc aren't drawn, a beam pointing at the horizon is cut off at
+  30 m. Off by default, not kept. **Calibrate** (one head selected):
   point the real head at a spot on the stage with the pan/tilt pad, click that spot in 3D, and its
   pan and tilt offsets are set so the 3D stage and Aim agree with the room. A head that points
   the wrong way round: invert pan or tilt in its patch's **Mounting** tab (the offsets, swap and
@@ -1251,16 +1271,41 @@ Three more demos come with their own room on the 3D stage:
   on the room's rig. Dragging a light on the plan moves it in 3D too (by as much, at its height).
   **A moved head keeps its aim**: drag moving heads on the plan or with the 3D arrows and every
   look, position preset and the programmer is worked out again for their new place, so the beams
-  land on the same spots as before (the floor, or the deck where they hit the deck). The toast
-  says so; **Move with it** there (or Ctrl+Z) takes that back, and the beams move with the heads.
+  land on the same spots as before (the floor, or the deck where they hit the deck). The same
+  goes for typing a place or a turn in their panel (or − / +), Spread, Hang / On the deck / In
+  front, Reset and the Place… dialog. The toast says so; **Move with it** there takes that back, the
+  looks and the programmer's pan and tilt both, the heads stay where they went and the beams move
+  with them (that's a step of its own: Ctrl+Z after it brings the kept aims back). The move and the
+  kept aims are one Undo step, so Ctrl+Z right after a move puts the heads back where they were,
+  aims and all, and redo brings both again. The button only works while that's still the last
+  change (otherwise it says so, and Ctrl+Z steps back one change at a time). An aim the head can't reach from its new place keeps its
+  old values, and a position preset shared by several lights (one pan and tilt for all) is left as
+  it was: the toast counts both ("1 aim out of reach", "1 shared preset left as it was").
   Ctrl+K "move" makes moving with the heads the show's way (the toast then offers **Keep on the
   spots**).
+  **Fixed lights keep their spots too**: a PAR, a wash, a strobe or a bar has no pan and tilt, so
+  when one is moved the same ways (but not turned by hand as well: that turn is what you wanted)
+  the light itself turns, the smallest turn that puts its beam back on the spot it lit on the floor
+  or the deck ("3 PARs turned to keep their spots"). Only lights that really pointed down at
+  something get turned: one aimed shallower than about 24 degrees below level (a blinder at the
+  crowd's eyes), up into the roof or at a spot more than 25 m away keeps its turn. **Move with it**
+  puts the turn back the same way, and Ctrl+Z takes the move and the turn back together. Fog and effect machines aren't aimed, they stay as
+  they are.
   **Your own truss**: **Venue** → **Add truss** puts a 4 m straight truss over the middle of the
   stage (a metre under the room's lowest truss, in any room), **Add tower** a ground support tower
   (under the selected truss's free end, its top at the truss's top). Click a piece to select it
   (it glows orange; that lets go of the lights, and a light clicked lets go of it): the panel at the
-  bottom says how long it is and how many lights hang on it, **Tower under it**, **Delete** (or the
-  Delete key; Escape lets go of it). **Length** picks one of the standard F34 lengths (1, 1.5, 2,
+  bottom says how long it is and how many lights hang on it, "nothing holds it up" when no tower
+  stands under it or the frame it's part of (the costs count chain hoists for it then; "an end on
+  nothing" when one end is), **Tower under it**, **Towers under both ends** (a tower under each
+  end that has none, its top at the truss's top), **Delete** (or the
+  Delete key; Escape lets go of it).
+  **By numbers**: every piece's panel has **X m** and **Z m** (a truss's or a deck's middle, a
+  tower's place; X across the stage, 0 its middle, Z more towards the audience) and **Turn °** for a
+  truss (which way it runs seen from above: 0 across the stage, 90 front to back) or a deck (0 or 90),
+  **Height m** for a tower (its top). Type one and it goes there the same way a drag takes it, lights
+  on it and all (their beams as for a move), only without snapping onto the next piece. Next to
+  them it says how far it is from the stage's front edge ("2.0 m behind the front"). **Length** picks one of the standard F34 lengths (1, 1.5, 2,
   2.5, 3, 4, 5, 6, 8, 10 or 12 m): it keeps its middle, the towers under its ends go to the new ends,
   and the lights on it stay put, unless one would end up past an end, then they're all spread out
   along the new length instead. **Height m** is its bottom chord over the floor: type one and it goes
@@ -1268,22 +1313,55 @@ Three more demos come with their own room on the 3D stage:
   along: every light hanging on it (within half a metre of its line, between its ends) moves by as
   much, and so do the towers under its ends. The heads on it then keep their beams on the same spots
   (or take them along, as above: the same toast, the same **Move with it**), and the whole move is
-  one Undo step. A light let go of near your truss hangs on it as on the room's. It's kept in the
-  show (FORMAT.md, `settings.stage3d.rig`).
+  one Undo step, the kept aims with it. A light let go of near your truss hangs on it as on the room's. It's kept in the
+  show (FORMAT.md, `settings.stage3d.rig`). Pieces are named truss1, truss2, tower1...; a deleted
+  piece's number isn't given to the next one (the MVR export makes its uuids from them).
   **Turn** with a truss selected gives it one ring: drag it and the truss turns round its middle about
   the vertical, in 15° steps (hold Shift for any angle). The lights on it go round with it and turn as
   much (their own Turn °), the towers under its ends too; the heads' beams as for a move, one Undo
   step. A tower doesn't turn.
+  **Corners and frames**: drag a truss so one of its ends comes within 30 cm of another truss's end
+  and it snaps onto it: the two are joined and a 0.3 m box corner block shows at the joint. Pull them
+  apart again (or delete one) and the corner is gone; nothing to tidy up. Quicker: with a truss
+  selected, **Add truss at its end** has **↰ Left**, **↑ Straight** and **↱ Right**: a new piece as
+  long as the selected one, from its free end on, a quarter turn left or right (as seen from above,
+  going out along it) or straight on, with the corner block between. The new one is selected, so
+  the next click goes on from its end: **Add truss**, then Left three times, is a square frame with
+  four corners.
+  **Moving a whole structure**: double-click a piece (or **Whole structure** in its panel) and
+  everything joined to it is selected: the trusses joined at its corners and on round the frame, the
+  towers under their ends, decks butted onto each other. Shift+click a truss, tower or deck to put
+  it on the selection or take it off again. The arrows then move the lot at once, and **Turn** turns
+  it round its middle (15° steps, Shift free; a set with a deck in it turns a quarter at a time):
+  every light hanging on any of those trusses or standing on those decks goes along, the heads'
+  beams as for a move, one Undo step. **Just this one** goes back to the piece on its own. Moving one
+  truss of a frame on its own still works, its corners then open up (pull it back near and they
+  snap shut again). Delete only takes single pieces.
+  **Stage decks**: **Venue** → **Add deck** puts a 2 x 1 m deck on 0.4 m legs on the floor (in front
+  of the room's stage, or in its middle without one); click Add deck again and the next one butts on to
+  the right of the last, so a row is a few clicks. Select one to move it with the arrows: let go
+  with an edge within 30 cm of another deck's and it snaps against it (butted edge to edge, its front
+  in line with the neighbour's). **Turn 90°** in its panel (or the ring in Turn) turns it a quarter.
+  **Size** picks 2 x 1, 1 x 1 or 2 x 0.5 m, **Height** its legs (0.2, 0.4, 0.6, 0.8 or 1 m). A deck
+  is ground: a light let go on it stands on its top, and lights standing on it go along when it's
+  moved, turned or raised. Beams that come down over a deck land on its top, so a head moved with
+  its beams kept on their spots aims at the deck, not at the floor under it. Deleting a deck puts
+  what stood on it down on the floor.
   **Putting lights on it**: select the lights, then **Hang on truss…** in their panel (it lists your
-  trusses) spreads them evenly along the one you pick, in the order they come along it, the outer two
+  trusses by where they are, "Truss 2, 4 m, over the stage front, 5.5 m up", and the one under the
+  pointer lights up in 3D) spreads them evenly along the one you pick, in the order they come along it, the outer two
   a quarter metre in from its ends, hung under it as **Hang** does (heads upside down, PARs pointing
   down, a ring by its top, a fog machine on top). **Spread them out** in the truss's panel does the
   same for the lights already on it. Their recorded looks are worked out again so the beams stay on
-  their spots (the toast's **Move with it** takes that back, Undo after it the spread).
+  their spots (the toast's **Move with it** takes that back; one Undo takes the spread back, aims
+  and all). The other
+  way round, from the truss: **Pick lights to hang…** in its panel, then click the lights in 3D
+  (each click picks one or drops it again, the panel counts them, the truss stays selected) and
+  **Done** spreads them on it the same way. Cancel or Escape stops picking.
   **Deleting a truss with lights on it** asks first: **Take them down** deletes those lights too, as
   deleting them yourself would (out of their groups, cues and presets; a group left empty goes), and
   **Leave them there** keeps them where they hung, in the air. Either way one Undo brings it back.
-  Not yet: corners and T pieces, lights on a tower.
+  Not yet: T pieces (a truss ending on the middle of another), lights on a tower.
   The camera views go inside the pub. The demos bring rooms of their own: a club
   (a stage framed by truss on four towers, a truss over the dance floor, a bar at the back, a
   mirror ball), a party room (a square of truss over the crowd, no stage) and an empty room with
@@ -1640,22 +1718,28 @@ list, moves as EFX.
 scene format of GDTF, DIN SPEC 15800) that Vectorworks Spotlight, grandMA3, Capture, Depence,
 WYSIWYG and the like open: every light that's here tonight with its name, number, DMX address
 (absolute, so our universe 0 is their universe 1), where it hangs and how it's turned, in
-millimetres with Z up; and the trusses that carry lights (the room's, and every piece of yours) and
+millimetres with Z up (a hung light's place is its clamp on the truss, as a GDTF fixture's origin
+is, a standing one's its base; a light without a number gets the next free one as its fixture id,
+so none goes out without one); and the trusses that carry lights (the room's, and every piece of yours) and
 your towers as truss objects with a plain box of their length. A light's type goes as a GDTF file
 name ("Maker@Model.gdtf", the generic ones "Generic@...gdtf"); no .gdtf files go along, the other
 program maps the names onto its own library or asks. **Plan as DXF** (Shows, ⋯, Ctrl+K "Export DXF
 plan") is the plan from above as a drawing in metres any CAD program opens: a circle per light with
 a tick the way it faces and a label (number, name, universe.address), each truss as two lines, the
-towers, the stage edge, each on its own layer.
+towers and box corners as squares, the stage edge, your stage decks as rectangles with their size
+and height, each on its own layer. The MVR has your decks too (a "Staging" layer, each a box of its
+size) and the box corners in the rigging layer.
 
 **Import MVR** (Ctrl+K, or open the `.mvr` like any show file, or drop it on the page) makes a new
-show from a rig drawn somewhere else: each fixture with its name, number, address, place and turn;
+show from a rig drawn somewhere else: each fixture with its name, number, address, place and turn
+(a hung one 0.35 m under its clamp, where it hangs here);
 its type the one it was when the file was written here, a `.gdtf` that came in the file, a generic
 type of ours by its name, the fixture library by maker and model, or else a generic type guessed
 from its name (a spot becomes a spot head, a wash a wash head, a PAR an RGB PAR, anything unknown a
 dimmer). The message says how many were guessed; change them in the fixture list. Trusses become
 your own truss pieces (standing ones towers), their length from their name or their model's file
-("4m", "3000mm"), else 3 m (said). The stage becomes your own, wide enough for every light, with no
+("4m", "3000mm"), else 3 m (said). Decks and corners written here come back as they were (the
+corners from where the trusses meet). The stage becomes your own, wide enough for every light, with no
 deck and no trusses of its own. Scene objects, screens, projectors and supports aren't taken (the
 message counts them). Opened from an MVR, a show keeps the file's ids, so the next export matches
 the same lights in Vectorworks or MA3.
@@ -1675,13 +1759,23 @@ Shows): what the rig of this show would take and cost, as an estimate. The light
 priced by what it is (a spot, wash or beam head, a moving bar, an LED PAR, a white light, a blinder,
 a conventional light with its dimmer channel, a strobe, a pixel bar, a matrix or ring, fog, haze,
 each kind of effect machine, a winch); the truss that carries lights (the room's trusses on a
-stage, its towers and chain hoists, and your own truss and towers from the 3D stage) cut into 1,
-2 and 3 m F34 pieces with their couplers, base plates and top blocks; a clamp and a safety for
+stage, its towers and chain hoists, and your own truss and towers from the 3D stage) cut into F34
+pieces, 3 m ones and one of 0.5, 1, 1.5, 2 or 2.5 m for the rest (each length rounded up to the next
+half metre; up to 5 cm over still takes the shorter piece, so 2.5 m is a 2.5 m piece, not a 3), with
+their couplers, base plates and top blocks, a box corner wherever two of your pieces meet (the
+pieces either side are 0.15 m shorter there, half the corner: a 4.3 m square frame's sides are
+4 m pieces; a corner sitting on a tower is that tower's top, its mast 0.3 m shorter), chain hoists
+for your own truss with nothing under it (one where each end or joint of it hangs: 2 for a truss
+on its own, 4 for a square frame; one for an end on nothing, the list's notes say which), with a
+hoist controller for every four; your stage decks by plate size (2 x 1, 1 x 1, 2 x 0.5 m) with a set of four legs
+each by height and two connector clamps along every edge where two decks butt; a clamp and a safety for
 every hung light; DMX cables daisy-chained per universe in address order from the box at the side
-of the stage, power cables in feeds of about 1.5 kW (2 or 3 heads, 8 to 10 LED lights) along the
-same chain, every piece rounded up to a stock length, with terminators, distros, Art-Net nodes and
+of the stage, power cables in feeds of about 1.5 kW (2 or 3 heads, 8 to 10 LED lights) along one
+chain through all the lights by universe, then address (a feed isn't started again for each
+universe: 4 PARs on 4 universes are one feed), every piece rounded up to a stock length, with terminators, distros, Art-Net nodes and
 the network line to front of house; and the crew's hours: rigging (15 minutes a hung light, 8 one
-on the floor, 2 a cable), 12 minutes a metre of truss, 45 a tower, 30 a hoist, focus (10 minutes a
+on the floor, 2 a cable), 12 minutes a metre of truss, 45 a tower, 30 a hoist, 5 a corner, 10 a
+deck, focus (10 minutes a
 head, 4 a fixed light), load-out at half of that, and an operator for 10 hours every show day. In a
 theatre, a church, a cinema, a bar or a ballroom the bars and beams are taken as the venue's own:
 only the clamps count. Lights not here tonight are left out.
@@ -1689,8 +1783,15 @@ only the clamps count. Lights not here tonight are left out.
 **Rent** shows a day's rate times the days (1 unless you change it), **Buy** what it costs once
 (the operator still every show day). The prices are rough net prices of professional gear in EUR
 (a pro LED spot head about 5,000 to buy or 95 a day, F34 truss about 80 a metre or 3 a day, a crew
-hour 45). Every price is an input: type your own and it's kept with the show (orange edge), the
-crew's hour price is the rate for all of them; **Back to the estimated prices** forgets yours.
+hour 45). Every price is an input: type your own and it's kept with the show (orange edge), for
+that row only (a light type's price is that type's: two kinds of PAR each have their own; a price
+an older show set for a whole class still counts for the types without one of their own), the
+crew's hour price is the rate for all of them. Every quantity is an input too (two spare cables,
+the crew's hours as you'd plan them; orange edge when it's yours, the worked-out number in its
+tooltip), except the operator's 10 hours a show day. **Own** on a row is for what you have
+already: it stays on the list, marked own (on screen, in the CSV and on the printed sheet), and
+costs nothing to rent or to buy. **Back to the estimate** forgets all of it, prices, quantities
+and Own.
 Days, the rate and Rent or Buy are kept with the show too. **CSV** downloads the list (written the
 way this browser writes numbers, like the cue sheet), **Copy** puts it on the clipboard with tabs
 to paste into a spreadsheet, **Print** opens it as a page to print or save as PDF.

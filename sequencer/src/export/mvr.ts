@@ -9,7 +9,11 @@
 //     the program that opens it maps the name onto its own library (or asks).
 //   - a "Rigging" layer: the trusses that carry lights (the room's, and every piece of yours) and
 //     your towers, as <Truss> objects with a plain box of their size (a .glb in the archive), so
-//     CAD shows where they are and how long they are.
+//     CAD shows where they are and how long they are; a box corner block (a 0.3 m cube <Truss>,
+//     "corner_300mm.glb") wherever two of your trusses' ends meet.
+//   - a "Staging" layer: your stage decks as <SceneObject>s with a box of their size
+//     ("deck_<w>x<d>x<h>mm.glb", plate across X, deep along Y, its top h up: the origin is its
+//     corner on the floor, downstage left).
 //   - luxdmx-types.json: the show's own fixture types, by the GDTF name the fixtures say. Others
 //     ignore it; opened here again, every light comes back as the type it was.
 //
@@ -19,9 +23,16 @@
 // hanging (roll 180) with its beam (+y in its own frame) pointing down: its own x is -X, y is -Z
 // and z (its front) is -Y. A hung head facing the audience is the identity matrix.
 // Matrix: {u}{v}{w}{o}: the light's X, Y and Z axes in the scene and its origin (mm).
+// The origin: a GDTF fixture's is its clamp or base plate. A light standing somewhere has its base
+// where we keep it (p3). A hung light's p3 is TRUSS_HANG under the truss's bottom chord (where its
+// body starts, the clamp drawn above it), so its origin goes up to the clamp: TRUSS_HANG back along
+// its own up (its base faces down when it hangs, so that's up towards the truss, tipped as it's
+// tipped). Opened again (ours or anyone's file) a hung light comes back down by as much.
+// FixtureID: the light's number, else the next free number (never an empty one: MA3 and Vectorworks
+// take an empty FixtureID as "no id" and some refuse the light).
 import { strToU8, zipSync, type Zippable } from 'fflate';
 import type { FixtureType, Show } from '../model/types';
-import { toWorld, type Rot, type V3 } from '../stage3d/geometry';
+import { toWorld, TRUSS_HANG, type Rot, type V3 } from '../stage3d/geometry';
 import { rigScene } from './rigScene';
 
 export type M3 = [number, number, number];
@@ -33,6 +44,20 @@ export const fromMvr = (m: M3): V3 => ({ x: m[0], y: m[2], z: -m[1] });
 // a light's turn as the matrix's three axes (in the scene, MVR frame)
 export function axesOf(rot: Rot): { u: M3; v: M3; w: M3 } {
   return { u: toMvr(toWorld({ x: -1, y: 0, z: 0 }, rot)), v: toMvr(toWorld({ x: 0, y: 0, z: -1 }, rot)), w: toMvr(toWorld({ x: 0, y: -1, z: 0 }, rot)) };
+}
+// hung: its base (its own up) faces down
+const upOf = (rot: Rot) => toWorld({ x: 0, y: 1, z: 0 }, rot);
+export const hungBy = (rot: Rot) => upOf(rot).y < -1e-3;
+// where the file's origin is for a light at p turned rot (the clamp of a hung one), and back
+export function clampOf(p: V3, rot: Rot): V3 {
+  if (!hungBy(rot)) return { ...p };
+  const u = upOf(rot);
+  return { x: p.x - u.x * TRUSS_HANG, y: p.y - u.y * TRUSS_HANG, z: p.z - u.z * TRUSS_HANG };
+}
+export function placeAt(o: V3, rot: Rot): V3 {
+  if (!hungBy(rot)) return { ...o };
+  const u = upOf(rot);
+  return { x: o.x + u.x * TRUSS_HANG, y: o.y + u.y * TRUSS_HANG, z: o.z + u.z * TRUSS_HANG };
 }
 const RAD = Math.PI / 180;
 const unit = (a: M3): M3 => { const l = Math.hypot(...a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
@@ -90,7 +115,11 @@ export function stableUuid(key: string): string {
 // ---- a plain box for a truss or a tower (glTF binary, metres): `len` along X from 0, `s` square
 // round its middle line
 export function boxGlb(len: number, s = 0.3): Uint8Array {
-  const h = s / 2, lo = [0, -h, -h], hi = [len, h, h];
+  const h = s / 2;
+  return boxBetween([0, -h, -h], [len, h, h], 'truss');
+}
+// a box from lo to hi (glTF frame), as boxGlb's
+export function boxBetween(lo: number[], hi: number[], name = 'truss'): Uint8Array {
   const pos: number[] = [], nor: number[] = [], idx: number[] = [];
   for (let a = 0; a < 3; a++) for (const sign of [1, -1]) {
     const b = (a + 1) % 3, c = (a + 2) % 3, base = pos.length / 3;
@@ -106,8 +135,8 @@ export function boxGlb(len: number, s = 0.3): Uint8Array {
   const P = new Float32Array(pos), N = new Float32Array(nor), I = new Uint16Array(idx);
   const binLen = P.byteLength + N.byteLength + I.byteLength, binPad = (4 - (binLen % 4)) % 4;
   const json = JSON.stringify({
-    asset: { version: '2.0', generator: 'LuxDMX Sequencer' }, scene: 0, scenes: [{ nodes: [0] }], nodes: [{ mesh: 0, name: 'truss' }],
-    materials: [{ name: 'truss', pbrMetallicRoughness: { baseColorFactor: [0.75, 0.76, 0.78, 1], metallicFactor: 0.8, roughnessFactor: 0.4 } }],
+    asset: { version: '2.0', generator: 'LuxDMX Sequencer' }, scene: 0, scenes: [{ nodes: [0] }], nodes: [{ mesh: 0, name }],
+    materials: [{ name, pbrMetallicRoughness: { baseColorFactor: [0.75, 0.76, 0.78, 1], metallicFactor: 0.8, roughnessFactor: 0.4 } }],
     meshes: [{ primitives: [{ attributes: { POSITION: 0, NORMAL: 1 }, indices: 2, material: 0 }] }],
     buffers: [{ byteLength: binLen + binPad }],
     bufferViews: [{ buffer: 0, byteOffset: 0, byteLength: P.byteLength, target: 34962 }, { buffer: 0, byteOffset: P.byteLength, byteLength: N.byteLength, target: 34962 },
@@ -131,7 +160,7 @@ export const TYPES_FILE = 'luxdmx-types.json';
 // where a show opened from an MVR keeps the file's uuids (by light id), so the next export keeps them
 export const MVR_EXT = 'org.luxdmx.mvr';
 export interface MvrTypes { format: 'luxdmx-mvr-types'; version: 1; types: FixtureType[]; spec: Record<string, string> }
-export interface MvrOut { xml: string; files: Record<string, Uint8Array>; lights: number; trusses: number; absent: number }
+export interface MvrOut { xml: string; files: Record<string, Uint8Array>; lights: number; trusses: number; decks: number; absent: number }
 
 // The scene description and the files that go with it
 export function mvrScene(show: Show): MvrOut {
@@ -149,18 +178,22 @@ export function mvrScene(show: Show): MvrOut {
   line('<Layers>', 2);
   line(`<Layer name="Lights" uuid="${stableUuid(`${seed}|layer|lights`)}">`, 3);
   line('<ChildList>', 4);
+  // (a light without a number: the next one no light has)
+  const nums = new Set(sc.lights.map((l) => l.f.num).filter((x): x is number => x !== undefined));
+  let next = 1;
+  const free = () => { while (nums.has(next)) next++; nums.add(next); return next; };
   for (const l of sc.lights) {
     const f = l.f, g = specOf(l.t), ax = axesOf(l.rot);
     spec[g] = f.typeId;
     if (l.t && l.t.source !== 'generic') used.set(l.t.id, l.t);
     const abs = f.universe * 512 + f.address;
-    const id = f.num !== undefined ? String(f.num) : '';
+    const id = String(f.num ?? free());
     line(`<Fixture name="${esc(f.name)}" uuid="${kept[f.id] ?? stableUuid(`${seed}|fixture|${f.id}`)}">`, 5);
-    line(`<Matrix>${matrixText({ ...ax, o: mm(l.p) })}</Matrix>`, 6);
+    line(`<Matrix>${matrixText({ ...ax, o: mm(clampOf(l.p, l.rot)) })}</Matrix>`, 6);
     line(`<GDTFSpec>${esc(g)}</GDTFSpec>`, 6);
     line(`<GDTFMode>${esc(f.mode)}</GDTFMode>`, 6);
     line(`<FixtureID>${esc(id)}</FixtureID>`, 6);
-    if (id) line(`<FixtureIDNumeric>${id}</FixtureIDNumeric>`, 6);
+    line(`<FixtureIDNumeric>${id}</FixtureIDNumeric>`, 6);
     line('<UnitNumber>0</UnitNumber>', 6);
     line(`<Addresses><Address break="0">${abs}</Address></Addresses>`, 6);
     line('<CustomIdType>0</CustomIdType>', 6);
@@ -174,16 +207,37 @@ export function mvrScene(show: Show): MvrOut {
   const pieces = [
     ...sc.trusses.map((t) => ({ id: t.id, name: t.name, mat: alongMat({ ...t.a, y: t.a.y + 0.15 }, { ...t.b, y: t.b.y + 0.15 }), len: Math.hypot(t.b.x - t.a.x, t.b.y - t.a.y, t.b.z - t.a.z) })),
     ...sc.towers.map((t) => ({ id: t.id, name: t.name, mat: alongMat({ x: t.at.x, y: 0, z: t.at.z }, { x: t.at.x, y: t.h, z: t.at.z }), len: t.h })),
-  ];
+  ] as { id: string; name: string; mat: Mat; len: number; file?: string }[];
+  // (the corner blocks: a 0.3 m cube round each joint's middle line)
+  sc.corners.forEach((c, i) => pieces.push({ id: `corner${i + 1}`, name: 'Box corner 0.3 m', mat: alongMat({ x: c.x - 0.15, y: c.y + 0.15, z: c.z }, { x: c.x + 0.15, y: c.y + 0.15, z: c.z }), len: 0.3, file: 'corner_300mm.glb' } as typeof pieces[number]));
   if (pieces.length) {
     line(`<Layer name="Rigging" uuid="${stableUuid(`${seed}|layer|rigging`)}">`, 3);
     line('<ChildList>', 4);
     pieces.forEach((p, i) => {
       line(`<Truss name="${esc(p.name)}" uuid="${stableUuid(`${seed}|truss|${p.id}`)}">`, 5);
       line(`<Matrix>${matrixText(p.mat)}</Matrix>`, 6);
-      line(`<Geometries><Geometry3D fileName="${glb(p.len)}"/></Geometries>`, 6);
+      if (p.file) files[p.file] ??= boxGlb(0.3);
+      line(`<Geometries><Geometry3D fileName="${p.file ?? glb(p.len)}"/></Geometries>`, 6);
       line(`<FixtureID>T${i + 1}</FixtureID>`, 6);
       line('</Truss>', 5);
+    });
+    line('</ChildList>', 4);
+    line('</Layer>', 3);
+  }
+  // the staging: each deck a box of its size, standing on the floor (glTF y up is MVR Z: the box
+  // runs x 0..w, y 0..h, z -d..0 so that seen in MVR it's X 0..w, Y 0..d, Z 0..h)
+  if (sc.decks.length) {
+    line(`<Layer name="Staging" uuid="${stableUuid(`${seed}|layer|staging`)}">`, 3);
+    line('<ChildList>', 4);
+    sc.decks.forEach((d, i) => {
+      const file = `deck_${Math.round(d.w * 1000)}x${Math.round(d.d * 1000)}x${Math.round(d.h * 1000)}mm.glb`;
+      files[file] ??= boxBetween([0, 0, -d.d], [d.w, d.h, 0], 'deck');
+      const o = mm({ x: d.at.x - d.w / 2, y: 0, z: d.at.z + d.d / 2 });
+      line(`<SceneObject name="${esc(d.name)}" uuid="${stableUuid(`${seed}|deck|${d.id}`)}">`, 5);
+      line(`<Matrix>${matrixText({ u: [1, 0, 0], v: [0, 1, 0], w: [0, 0, 1], o })}</Matrix>`, 6);
+      line(`<Geometries><Geometry3D fileName="${file}"/></Geometries>`, 6);
+      line(`<FixtureID>D${i + 1}</FixtureID>`, 6);
+      line('</SceneObject>', 5);
     });
     line('</ChildList>', 4);
     line('</Layer>', 3);
@@ -193,7 +247,7 @@ export function mvrScene(show: Show): MvrOut {
   line('</GeneralSceneDescription>', 0);
   const types: MvrTypes = { format: 'luxdmx-mvr-types', version: 1, types: [...used.values()], spec };
   files[TYPES_FILE] = strToU8(JSON.stringify(types));
-  return { xml: out.join('\n') + '\n', files, lights: sc.lights.length, trusses: pieces.length, absent: sc.absent };
+  return { xml: out.join('\n') + '\n', files, lights: sc.lights.length, trusses: pieces.length, decks: sc.decks.length, absent: sc.absent };
 }
 
 // The .mvr itself (a zip; the scene description first, as the spec asks it to be at the root)

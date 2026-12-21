@@ -11,7 +11,7 @@
 // What's kept on the light (Fixture.lined) is what was measured, not only the answer: a mark that
 // turns out to be somewhere else, or one head bumped in the afternoon, is one thing to put right and
 // everything is worked out again.
-import { beamDir, pivotOf, type Optics, type Room, type Rot, type V3 } from '../stage3d/geometry';
+import { beamDir, pivotOf, type DeckTop, type Optics, type Room, type Rot, type V3 } from '../stage3d/geometry';
 import { aimAt } from '../stage3d/geometry';
 import { beamOf, lm, matOf, missOf, poseOf, solveLinear, sub3, tidy, wrap, type Pose, type Sighting } from './calibrate';
 import { opticsOf, placeOf, upOf, type PanTilt } from './fixtureSetup';
@@ -148,7 +148,8 @@ const H = [1e-4, 1e-4, 1e-4, 1e-3, 1e-3, 1e-3, 1e-3, 1e-5, 1e-5];
 const F = matOf(TURNED);
 
 // ---- the heads of a show
-export interface Rig { fixtures: Fixture[]; typeOf: (id: string) => FixtureType | undefined; kindOf: (id: string) => FixtureKind; room: Room; marks: StageMark[] }
+// pieces: your own rig on the 3D stage (settings.stage3d.rig): its decks are ground where beams land
+export interface Rig { fixtures: Fixture[]; typeOf: (id: string) => FixtureType | undefined; kindOf: (id: string) => FixtureKind; room: Room; marks: StageMark[]; pieces?: readonly DeckTop[] }
 const near = (a: P, b: P) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) < 0.005;
 const sameTurn = (a: Rot, b: Rot) => { const u = matOf(a), v = matOf(b); return u.every((r, i) => r.every((x, j) => Math.abs(x - v[i][j]) < 0.002)); };
 const copy = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;

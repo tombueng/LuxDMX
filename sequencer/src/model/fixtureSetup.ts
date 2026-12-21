@@ -6,8 +6,8 @@
 import type { Channel, ChannelRange, Fixture, FixtureMode, FixtureType, StageMark } from './types';
 import { capsOf, type FixtureKind } from './library';
 import { placesOfLight, shapeH, shapeSize, shapeStanding, shapeW, type Places } from './pixelLayout';
-import { snapToRig, type RigPiece } from './rigPieces';
-import { aimAt, aimRot, calibrate, DECK, defaultPlace, groundAt, nearestTruss, norm, toWorld, TRUSS_HANG, type Optics, type Room, type Rot, type V3 } from '../stage3d/geometry';
+import { alongLine, deckBox, snapToRig, type RigDeck, type RigPiece, type RigTruss } from './rigPieces';
+import { aimAt, aimRot, calibrate, DECK, deckTopAt, defaultPlace, groundAt, nearestTruss, norm, toWorld, TRUSS_HANG, type Optics, type Room, type Rot, type V3 } from '../stage3d/geometry';
 import type { RigFixture, Sfx } from '../stage3d/rig';
 import type { Look } from '../stage3d/models';
 
@@ -165,16 +165,65 @@ export function boardReach(at: Places, size: number, rot: Rot): { below: number;
 export function restAt(p: V3, kind: FixtureKind, reach: { below: number; above: number } | undefined, room: Room, rig?: RigPiece[]): { p: V3; on: 'truss' | 'deck' | 'floor' | 'air' } {
   const t = nearestTruss(p.z, room), hang = reach ? t.y - 0.08 - reach.above : t.y - TRUSS_HANG;
   const own = snapToRig(p, rig, reach ? 0.08 + reach.above : TRUSS_HANG);
-  const roomNear = Math.abs(p.y - hang) < 0.4 && Math.abs(p.z - t.z) < 0.4;
+  // (a room without trusses of its own, your own stage with none or an MVR import: nothing to hang
+  // on but your pieces, not the line under the ceiling nearestTruss falls back to)
+  const roomNear = room.truss.length > 0 && Math.abs(p.y - hang) < 0.4 && Math.abs(p.z - t.z) < 0.4;
   if (own && (!roomNear || own.d < Math.hypot(p.y - hang, p.z - t.z))) return { p: own.p, on: 'truss' };
   if (roomNear) return { p: { ...p, y: hang, z: t.z }, on: 'truss' };
   const below = reach?.below ?? 0;
-  // (within the deck's area a light can't be inside the deck: below its top it comes up onto it)
-  if (onDeckArea(p, room) && p.y < DECK + below + 0.3) return { p: { ...p, y: DECK + below }, on: 'deck' };
-  if (!onDeckArea(p, room) && p.y < below + 0.3) return { p: { ...p, y: below }, on: 'floor' };
+  // (within a deck's area a light can't be inside the deck: below its top it comes up onto it;
+  // the room's deck or one of your own stage decks, the higher where both are)
+  const g = Math.max(onDeckArea(p, room) ? DECK : 0, deckTopAt(p.x, p.z, rig));
+  if (g > 0 && p.y < g + below + 0.3) return { p: { ...p, y: g + below }, on: 'deck' };
+  if (g === 0 && p.y < below + 0.3) return { p: { ...p, y: below }, on: 'floor' };
   return { p, on: 'air' };
 }
 const onDeckArea = (p: V3, room: Room) => room.deck.x > 0 && Math.abs(p.x) <= room.deck.x && p.z >= room.deck.z0 && p.z <= room.deck.z1;
+
+// Where the 3D stage's Hang / On the deck / In front put a light that's at (x, z) now, keeping where
+// it is across the stage as far as it can:
+// - hang: under the nearest truss, one of yours (the nearest point of its line, clamped between its
+//   ends) or the room's, within MOUNT_REACH across. `p` is on the bottom chord: the caller hangs
+//   the light under it.
+// - deck: on the top of the deck under it (the room's or one of your decks); off any deck, on the
+//   nearest one within MOUNT_REACH (a hand's width in from its edge).
+// - floor: on the floor just in front of the stage's front edge (the room's deck, or the front of
+//   your decks there; without any, the front of the plan's area).
+// Undefined: nothing in reach to hang it on or stand it on (the caller says so, it doesn't move).
+export const MOUNT_REACH = 6;
+export function mountSpot(how: 'hang' | 'deck' | 'floor', at: { x: number; z: number }, room: Room, rig: RigPiece[] = []): { p: V3; on: 'truss' | 'deck' | 'floor' } | undefined {
+  const { x, z } = at, decks = rig.filter((r): r is RigDeck => r.kind === 'deck');
+  if (how === 'hang') {
+    let best: { p: V3; d: number } | undefined;
+    for (const t of rig.filter((r): r is RigTruss => r.kind === 'truss')) {
+      // (along its line as seen from above: a sloping truss still hangs the light under its line)
+      const flatA = { x: t.a.x, y: 0, z: t.a.z }, flatB = { x: t.b.x, y: 0, z: t.b.z };
+      const k = Math.max(0, Math.min(1, alongLine({ x, y: 0, z }, flatA, flatB).t));
+      const q = { x: t.a.x + (t.b.x - t.a.x) * k, y: t.a.y + (t.b.y - t.a.y) * k, z: t.a.z + (t.b.z - t.a.z) * k };
+      const d = Math.hypot(q.x - x, q.z - z);
+      if (!best || d < best.d) best = { p: q, d };
+    }
+    for (const t of room.truss) { const d = Math.abs(t.z - z); if (!best || d < best.d) best = { p: { x, y: t.y, z: t.z }, d }; }
+    return best && best.d <= MOUNT_REACH ? { p: best.p, on: 'truss' } : undefined;
+  }
+  if (how === 'deck') {
+    const g = groundAt(x, z, room, decks);
+    if (g > 0) return { p: { x, y: g, z }, on: 'deck' };
+    // (the nearest point a hand's width in from a deck's edges: the room's deck or one of yours)
+    const inset = (lo: number, hi: number, v: number) => (hi - lo <= 0.4 ? (lo + hi) / 2 : Math.max(lo + 0.2, Math.min(hi - 0.2, v)));
+    const areas = [...(room.deck.x > 0 ? [{ x0: -room.deck.x, x1: room.deck.x, z0: room.deck.z0, z1: room.deck.z1 }] : []), ...decks.map(deckBox)];
+    let best: { p: V3; d: number } | undefined;
+    for (const b of areas) {
+      const q = { x: inset(b.x0, b.x1, x), z: inset(b.z0, b.z1, z) }, d = Math.hypot(q.x - x, q.z - z);
+      if (!best || d < best.d) best = { p: { x: q.x, y: groundAt(q.x, q.z, room, decks), z: q.z }, d };
+    }
+    return best && best.d <= MOUNT_REACH && best.p.y > 0 ? { p: best.p, on: 'deck' } : undefined;
+  }
+  // (the front edge: the room's deck, and your decks across from it, the furthest forward wins)
+  const fronts = [...(room.deck.x > 0 ? [room.deck.z1] : []), ...decks.filter((d) => Math.abs(d.at.x - x) <= d.w / 2 + 1).map((d) => deckBox(d).z1)];
+  const front = fronts.length ? Math.max(...fronts) : room.zc + room.D / 2, fz = Math.round((front + 0.9) * 100) / 100;
+  return { p: { x, y: groundAt(x, fz, room, decks), z: fz }, on: 'floor' };
+}
 // what a cue would send to point the head at a spot (from where it is now: no needless swing)
 export function aimHead(f: Pick<Fixture, 'swapPanTilt'>, p: V3, rot: Rot, o: Optics, target: V3, now: PanTilt): PanTilt | undefined {
   const m = aimAt(p, rot, target, o, motors(f, now));
