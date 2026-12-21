@@ -99,6 +99,7 @@
       { label: 'Check the patch (one light at a time)', icon: 'sun', disabled: !app.show.fixtures.length, run: () => (ui.modal = 'patchCheck') },
       { label: app.remote.on ? `Phone as a remote (${app.remote.phones} connected)` : 'Phone as a remote…', icon: 'phone', run: () => (ui.modal = 'remote') },
       { label: 'Timetable (looks by the clock)…', icon: 'clock', run: () => (ui.modal = 'schedule') },
+      { label: 'Rig costs and parts list…', icon: 'grid', run: () => (ui.modal = 'bom') },
       { heading: 'Files and paper' },
       { label: 'Save the show as a file', icon: 'download', keys: 'Ctrl+Shift+S', run: () => app.exportShow() },
       ...(canShareFiles ? [{ label: 'Send the show to another device…', icon: 'upload', run: () => void app.shareShow() }] : []),

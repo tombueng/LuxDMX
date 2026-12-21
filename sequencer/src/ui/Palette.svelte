@@ -50,6 +50,7 @@
     cmd('Save the show as a file', 'download', () => app.exportShow(), 'Ctrl+Shift+S', 'export download backup json');
     cmd('Send the show to another device…', 'upload', () => void app.shareShow(), undefined, 'share tablet phone send airdrop nearby mail transfer');
     cmd('Print a cue sheet', 'printer', () => app.printCueSheet(), undefined, 'paper pdf');
+    cmd('Rig costs and parts list (rent or buy, CSV)…', 'grid', () => (ui.modal = 'bom'), undefined, 'costs cost bom parts list price budget estimate rent buy hire quote truss cables crew equipment spreadsheet');
     cmd('Cue sheet as CSV', 'download', () => app.exportCsv(), undefined, 'export spreadsheet excel');
     cmd('Save for QLC+ (.qxw)', 'download', () => app.exportQxw(), undefined, 'export qlcplus workspace');
     cmd('Record a cue', 'record', () => saidRecorded(app.record(), 'Recorded', 'Nothing to record'));

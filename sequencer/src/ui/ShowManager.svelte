@@ -65,6 +65,7 @@
     {#if storedOf(app.show).songs.length || storedOf(app.show).model}<button onclick={() => app.exportShowWithSongs()} title="The show and its songs' audio (and your own 3D venue) in one .zip, for another computer"><Icon name="download" />Save with its songs</button>{/if}
     <button onclick={() => app.shareShow()} title="The share sheet where there is one (tablet, phone), the download otherwise"><Icon name="upload" />Send to another device</button>
     <button onclick={() => { const s = app.exportQxw(); if (s.length) ui.toast(`Saved for QLC+. Not included: ${s.join(', ')}`, 8000); }} title="A QLC+ workspace: fixtures, a scene per cue, a chaser per cue list, moves as EFX"><Icon name="download" />Save for QLC+ (.qxw)</button>
+    {#if app.show.fixtures.length}<button onclick={() => (ui.modal = 'bom')} title="What the rig of this show costs to rent or to buy, with truss, cables and crew: a parts list to export"><Icon name="grid" />Rig costs and parts list</button>{/if}
     <input type="file" accept=".json,application/json,.qxw,.zip,application/zip" bind:this={fileInput} onchange={load} hidden />
     {#if err}<span class="err">{err}</span>{/if}
   </div>

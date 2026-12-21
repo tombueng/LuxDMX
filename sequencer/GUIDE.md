@@ -1628,6 +1628,31 @@ switches drawn for fixtures that set their address with little switches (the fix
 shows them too). Show files can be
 checked against `schema/luxdmx-show.schema.json`.
 
+**Rig costs and parts list** (Ctrl+K "costs", "bom" or "parts list"; the menu ⋯, top right; or
+Shows): what the rig of this show would take and cost, as an estimate. The lights by type, each
+priced by what it is (a spot, wash or beam head, a moving bar, an LED PAR, a white light, a blinder,
+a conventional light with its dimmer channel, a strobe, a pixel bar, a matrix or ring, fog, haze,
+each kind of effect machine, a winch); the truss that carries lights (the room's trusses on a
+stage, its towers and chain hoists, and your own truss and towers from the 3D stage) cut into 1,
+2 and 3 m F34 pieces with their couplers, base plates and top blocks; a clamp and a safety for
+every hung light; DMX cables daisy-chained per universe in address order from the box at the side
+of the stage, power cables in feeds of about 1.5 kW (2 or 3 heads, 8 to 10 LED lights) along the
+same chain, every piece rounded up to a stock length, with terminators, distros, Art-Net nodes and
+the network line to front of house; and the crew's hours: rigging (15 minutes a hung light, 8 one
+on the floor, 2 a cable), 12 minutes a metre of truss, 45 a tower, 30 a hoist, focus (10 minutes a
+head, 4 a fixed light), load-out at half of that, and an operator for 10 hours every show day. In a
+theatre, a church, a cinema, a bar or a ballroom the bars and beams are taken as the venue's own:
+only the clamps count. Lights not here tonight are left out.
+
+**Rent** shows a day's rate times the days (1 unless you change it), **Buy** what it costs once
+(the operator still every show day). The prices are rough net prices of professional gear in EUR
+(a pro LED spot head about 5,000 to buy or 95 a day, F34 truss about 80 a metre or 3 a day, a crew
+hour 45). Every price is an input: type your own and it's kept with the show (orange edge), the
+crew's hour price is the rate for all of them; **Back to the estimated prices** forgets yours.
+Days, the rate and Rent or Buy are kept with the show too. **CSV** downloads the list (written the
+way this browser writes numbers, like the cue sheet), **Copy** puts it on the clipboard with tabs
+to paste into a spreadsheet, **Print** opens it as a page to print or save as PDF.
+
 ## Development
 
 ```sh

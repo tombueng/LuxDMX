@@ -25,6 +25,7 @@
   import ReplaceMany from './ReplaceMany.svelte';
   import Gallery from './Gallery.svelte';
   import RigCheck from './RigCheck.svelte';
+  import BomDialog from './BomDialog.svelte';
   import { app } from '../app.svelte';
   import { ui } from './ui.svelte';
   import { onMount } from 'svelte';
@@ -64,6 +65,7 @@
 {:else if ui.modal === 'remote'}<RemoteDialog onclose={close} />
 {:else if ui.modal === 'handover'}<HandOver onclose={close} />
 {:else if ui.modal === 'schedule'}<ScheduleDialog onclose={close} />
+{:else if ui.modal === 'bom'}<BomDialog onclose={close} />
 <!-- (not on a page locked for the service: scanning and patching from the rig change the show) -->
 {:else if ui.modal === 'rig' && !app.locked}<RigCheck onclose={close} />{/if}
 {#if ui.patch}<FixturePatch id={ui.patch} onclose={() => { ui.patch = null; ui.patchTab = 'patch'; }} />{/if}
