@@ -289,7 +289,7 @@
       <button class="wide" onclick={() => press('group')}>Group</button>
     </div>
     <div class="acts">
-      <button class="rec" onclick={record} title="Record what's changed as a new cue in {app.liveList?.name ?? 'a new list'} (the list Live and GO play)">Record{app.liveList ? ` into ${app.liveList.name}` : ''}</button>
+      <button class="rec" data-saves onclick={record} title="Record what's changed as a new cue in {app.liveList?.name ?? 'a new list'} (the list Live and GO play)">Record{app.liveList ? ` into ${app.liveList.name}` : ''}</button>
       <button onclick={() => { const r = app.updateOnStage(); ui.toast(r.said); }} disabled={!changed && !app.liveFx.length} title="Update the cue on stage in the list Live plays">Update</button>
       <button class:on={!!app.show.settings.recordChanges} aria-pressed={!!app.show.settings.recordChanges} onclick={() => { app.checkpoint(); if (app.show.settings.recordChanges) delete app.show.settings.recordChanges; else app.show.settings.recordChanges = true; app.markDirty(0); }}
               title="Record and Update keep only what you changed (as desks do: in a play, what earlier cues set carries on through). Off: each light you touched with its whole look.">Only changes</button>

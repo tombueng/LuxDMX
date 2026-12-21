@@ -5,11 +5,17 @@ import { vi } from 'vitest';
 import type { Show } from './model/types';
 
 export interface Sent { uni: number; data: number[] }
+let lastApp: any;
 
 // `output`: whether this browser sends to the stage ('live', as most tests need) or is blind
 export async function freshApp(opts: { keepStorage?: boolean; output?: 'live' | 'blind' } = {}) {
   // no Worker: the app falls back to setInterval; stub both so nothing ticks on its own
   (globalThis as any).Worker = class { onmessage: unknown; onerror: unknown; terminate() {} postMessage() {} };
+  // (a "reload": the app before writes what it had waiting, as its pagehide does, or as a crashed tab
+  // had done a moment after its last save: the write comes after the next frame, app.persist)
+  // (a test of its own: the last test's app doesn't write into this one's storage a moment later)
+  if (opts.keepStorage) await lastApp?.flushSave?.();
+  else if (lastApp) { clearTimeout(lastApp.saveSoon); lastApp.saveSoon = undefined; lastApp.pendingSave = null; }
   vi.resetModules();
   if (!opts.keepStorage) { localStorage.clear(); sessionStorage.clear(); }
   if (!opts.keepStorage || opts.output) sessionStorage.setItem('luxdmx.seq.output', opts.output ?? 'live');   // (this tab's; see app.output)
@@ -18,6 +24,7 @@ export async function freshApp(opts: { keepStorage?: boolean; output?: 'live' | 
   const mod = await import('./app.svelte');
   (globalThis as any).setInterval = realSetInterval;
   const app = mod.app as any;
+  lastApp = app;
   await app.init();
   const sent: Sent[] = [];
   const box = { state: 'ready', host: 'box', pixels: [] as number[], wants: (_uni: number) => true, reaches(uni: number) { return this.wants(uni); }, send: (uni: number, data: Uint8Array) => sent.push({ uni, data: [...data.slice(0, 16)] }), relay() {}, close() {}, open() {}, lostAt: 0, outputs: [] };

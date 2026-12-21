@@ -478,6 +478,46 @@ test('a big rig stays quick: Record and adding lights take moments, not seconds'
   expect(Date.now() - t).toBeLessThan(4000);                                   // (it took 5 s; a busy machine running two test runs took 3.4 s)
 });
 
+// R21-10: Record on a long list (37 lights, 300 cues). The show is made into text once for it (it
+// was twice, and the save parsed it and made it again, in the click), the save is written after the
+// card is drawn, the top bar says "…" until it's written and "saved" after, and a reload has the cue.
+test('a long list: Record makes the show into text once, the card comes first, "saved" only once it is', async ({ page }) => {
+  test.setTimeout(180000);
+  await fresh(page);
+  await page.evaluate(() => {
+    const a = (window as any).__luxdmx;
+    a.addFixtures('gen-drgb', '', 16, 0, 'PAR'); a.addFixtures('gen-mover16', '', 8, 0, 'Head');
+    a.addFixtures('gen-bar8', '', 4, 1, 'Bar'); a.addFixtures('gen-dimmer', '', 8, 1, 'Dim'); a.addFixtures('gen-fog', '', 1, 1, 'Fog');
+    a.checkpoint();
+    const l = a.newList('Club'); a.currentList = l.id;
+    a.selected = a.show.fixtures.map((f: any) => f.id); a.set({ intensity: 0.5 }); a.record(l.id); a.clearProgrammer();
+    const base = JSON.stringify(a.list.cues[0]);
+    a.list.cues.push(...Array.from({ length: 299 }, (_, i) => ({ ...JSON.parse(base), id: `c-long-${i}`, name: `Cue ${i + 2}`, num: i + 2 })));
+    a.checkpoint();
+    a.selected = a.show.fixtures.slice(0, 16).map((f: any) => f.id); a.set({ intensity: 0.8 });
+  });
+  await expect(cues(page)).toHaveCount(300);
+  await expect(page.locator('.top .saved')).toHaveText('saved');
+  await page.waitForTimeout(800);                                             // (the save timers have run)
+  await page.evaluate(() => {
+    const w = window as any, a = w.__luxdmx, real = JSON.stringify;
+    w.__texts = 0; w.__said = [];
+    JSON.stringify = function (v: unknown, ...r: any[]) { if (v === a.show) w.__texts++; return (real as any).call(JSON, v, ...r); } as typeof JSON.stringify;
+    w.__restore = () => { JSON.stringify = real; };
+    new MutationObserver(() => w.__said.push(document.querySelector('.top .saved')?.textContent)).observe(document.querySelector('.top')!, { subtree: true, childList: true, characterData: true });
+  });
+  const t = Date.now();
+  await record(page);
+  await expect(cues(page)).toHaveCount(301);
+  await expect(page.locator('.top .saved')).toHaveText('saved');
+  expect(Date.now() - t).toBeLessThan(3000);
+  const r = await page.evaluate(() => { const w = window as any; w.__restore(); return { texts: w.__texts, said: w.__said }; });
+  expect(r.texts, 'the show made into text for one Record').toBe(1);
+  expect(r.said).toContain('…');                                             // (said while on its way)
+  await page.reload();
+  await expect(cues(page)).toHaveCount(301);
+});
+
 // 19 different edits (lights, groups, cues, an effect, lists, moves, renames, removals), then Undo
 // until it can't and Redo until it can't: exactly the start and exactly the end, every state between
 // one the session went through.

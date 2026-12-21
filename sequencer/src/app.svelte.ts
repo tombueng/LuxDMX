@@ -392,6 +392,9 @@ class App {
   // the show's revision: goes up with every change (what a cache of things worked out from the show keys on)
   get showRev() { return this.rev; }
   plain = $derived.by(() => { void this.rev; return untrack(() => JSON.parse(this.lastSnap || 'null')) as Show; });
+  // The plain copy when it's the show as it is right now (nothing changed since the last save), else
+  // null: straight after Record, what's worked out from the whole show reads this, not the proxies
+  plainNow(): Show | null { return this.savePending || this.saveDue || !this.lastSnap ? null : this.plain; }
   // How many cues use each preset, from the plain copy (one pass for all of them).
   presetUses = $derived.by(() => {
     const n = new Map<string, number>();
@@ -427,6 +430,9 @@ class App {
   private dirtyTimer: ReturnType<typeof setTimeout> | undefined;
   // a click or a key may have changed the show and its save hasn't run yet (markDirty(…, false))
   private savePending = false;
+  // a save is booked (the timer above runs): the show may differ from lastSnap. Neither this nor
+  // savePending: lastSnap is the show as it is (Record skips turning it into text once more)
+  private saveDue = false;
   private writes = 0;
   private channel: BroadcastChannel | null = null;
   readonly tabId = newId('t');
@@ -486,7 +492,8 @@ class App {
       const t = e.target as Element | null;
       if (!t?.closest) return false;
       // (and a view's tab: switching views changes nothing in the show)
-      if (t.closest('[data-plays], button.go, button.bo, button.tile:not(.editing), .top .modes [role="tab"]')) return true;
+      // (or saves by itself: Record makes its own undo step, and its own save)
+      if (t.closest('[data-plays], [data-saves], button.go, button.bo, button.tile:not(.editing), .top .modes [role="tab"]')) return true;
       return e.type === 'keyup' && (e as KeyboardEvent).code === 'Space' && !t.closest('input, textarea, select, [contenteditable]');
     };
     for (const ev of ['input', 'change', 'pointerup', 'keyup', 'drop'])
@@ -497,14 +504,14 @@ class App {
     // (and the machines made safe: a page kept in the browser's back/forward cache comes back safe)
     // (what's playing saved once more first: a fader moved a moment before an F5 was lost, the save
     // being at most every 0.4 s)
-    window.addEventListener('pagehide', () => { this.pbAt = -1e9; this.pbSaved = ''; this.savePlayback(performance.now()); this.fogSafe(); this.armMachines(false, true); this.keepHeld(true); this.checkpoint(); this.saveUndo(true); });
-    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') this.saveUndo(true); });
+    window.addEventListener('pagehide', () => { this.pbAt = -1e9; this.pbSaved = ''; this.savePlayback(performance.now()); this.fogSafe(); this.armMachines(false, true); this.keepHeld(true); this.checkpoint(); void this.flushSave(); this.saveUndo(true); });
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { void this.flushSave(); this.saveUndo(true); } });
     // (the tab frozen: the lid closing, the browser putting it to sleep. The box holds the last frame
     // it got for as long as nothing comes, so fog and machines go to 0 first, and come back on resume
     // where they should be: a 5 s burst went on until the laptop woke, review 16)
-    document.addEventListener('freeze', () => this.freezeSafe());
+    document.addEventListener('freeze', () => { void this.flushSave(); this.freezeSafe(); });
     document.addEventListener('resume', () => this.thawed());
-    window.addEventListener('beforeunload', () => this.checkpoint());
+    window.addEventListener('beforeunload', () => { this.checkpoint(); void this.flushSave(); });
     // A file dropped next to a drop target would make the browser open it and leave the show.
     window.addEventListener('dragover', (e) => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault(); });
     // ...and a show file dropped anywhere else opens it (from the other computer, a mail, a stick)
@@ -555,6 +562,7 @@ class App {
   private otherSaves = 0;          // (saves heard from other tabs: one heard while a write was on its way still counts)
   async takeOtherTab() {
     clearTimeout(this.dirtyTimer);
+    this.pendingSave = null; clearTimeout(this.saveSoon); this.saveSoon = undefined;   // (this tab's version is the one let go)
     const seen = this.otherSaves;
     try {
       const text = await readShow(this.showId);
@@ -791,7 +799,7 @@ class App {
     // Nothing better stored: this show goes into the list (a fresh one too). Settled first: that's
     // the show as it opens, not a change to undo.
     if (this.settlePlay()) this.lastSnap = JSON.stringify(this.show);
-    await this.persist(this.lastSnap);
+    await this.persist(this.lastSnap, true);
     if (this.show.pages.some((p) => p.locked)) this.view = 'live';
     this.loadUndo();
     this.openWhereLeft();
@@ -1085,8 +1093,34 @@ class App {
     if (!thread) this.savePending = true;
     clearTimeout(this.dirtyTimer);
     this.dirtyTimer = setTimeout(() => this.checkpoint(true), delay);
+    this.saveDue = true;
   }
-  private async persist(json: string) {
+  // Writing the show away (made into the file's text, the localStorage copy, the database) comes
+  // after the next frame, not in the click that changed it: on a big show that's tens of ms, and
+  // Record's card waited for it (R21-10). Saves made meanwhile are one write, of the newest. The top
+  // bar says "…" from now until it's written. `now`: written straight away (and awaited).
+  // Going away, hidden, frozen, or another show coming in: flushSave() writes what's waiting first.
+  private pendingSave: string | null = null;
+  private saveSoon: ReturnType<typeof setTimeout> | undefined;
+  private persist(json: string, now = false): Promise<void> {
+    this.saved = false;
+    this.pendingSave = json;
+    if (now) return this.flushSave();
+    if (this.saveSoon === undefined) {
+      // (after the frame the change is drawn in; a hidden tab draws no frames: the timer then)
+      this.saveSoon = setTimeout(() => this.flushSave(), 250);
+      if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => setTimeout(() => this.flushSave(), 0));
+    }
+    return Promise.resolve();
+  }
+  flushSave(): Promise<void> {
+    clearTimeout(this.saveSoon); this.saveSoon = undefined;
+    const json = this.pendingSave;
+    if (json === null) return Promise.resolve();
+    this.pendingSave = null;
+    return this.writeNow(json);
+  }
+  private async writeNow(json: string) {
     const n = ++this.writes;
     this.saved = false;
     const text = serializeShow(JSON.parse(json), false);
@@ -1197,10 +1231,11 @@ class App {
     for (let n = 2; taken.has(s.meta.name); n++) s.meta.name = `${name} ${n}`;
     this.replaceShow(s);
     this.setShowId(newId('s'));
-    await this.persist(this.lastSnap);
+    await this.persist(this.lastSnap, true);
     if (blank) { await dbDelete(blank).catch(() => {}); await this.refreshShows(); }
   }
   private setShowId(id: string) {
+    void this.flushSave();                     // (what waits is the old show's: written under its own id)
     this.showId = id;
     this.schedLast = Date.now();               // another show: its timetable goes on from now (no catching up)
     // (this tab is on another show now: the others on the old one hear it's gone)
@@ -1437,6 +1472,7 @@ class App {
     this.savePending = false;
     clearTimeout(this.dirtyTimer);
     if (!fromTimer) this.dirtyTimer = setTimeout(() => this.checkpoint(true), 350);
+    this.saveDue = !fromTimer;
     const json = JSON.stringify(this.show);
     if (fromTimer) this.thread.showJsonIs(json, true);
     if (json === this.lastSnap) return;
@@ -2667,7 +2703,11 @@ class App {
   }
   record(into?: string, opt: { num?: number; fade?: number; name?: string } = {}): boolean {
     if (this.unseen?.shown) return false;         // (Record takes over what's on stage: Save or Leave first, recorded.ts says it)
-    this.checkpoint();
+    // (nothing changed since the last save: the show is lastSnap, no need to make it into text to
+    // find out. On a big show that's a tenth of a second, and Record made it twice, R21-10. The
+    // Record buttons don't book a save of their own: data-saves)
+    if (this.savePending || this.saveDue || this.holdUndo) this.checkpoint();
+    else this.thread.showChanged();
     const before = this.lastSnap;
     // (the show is that very text right now: the thread has it, no need to make it again for the
     // next command. On a big rig it's a tenth of a second each time, and Record made it four times)
@@ -3999,7 +4039,7 @@ class App {
         show.meta.name = s.name;
         for (const pg of show.pages) pg.locked = false;
         delete show.settings.lockPage;
-        if (id === this.showId) { this.replaceShow(show); this.lastSnap = JSON.stringify(this.show); await this.persist(this.lastSnap); return; }
+        if (id === this.showId) { this.replaceShow(show); this.lastSnap = JSON.stringify(this.show); await this.persist(this.lastSnap, true); return; }
         await writeShow(this.metaOf(show, id), serializeShow(show, false));
       },
       newId: () => newId('s'),
@@ -4314,6 +4354,7 @@ class App {
   }
 
   private replaceShow(s: Show) {
+    void this.flushSave();                     // the show going: its last save written first, as it is
     this.moments.clear(); this.canPutBack = false; this.pressed = null;
     ui.intro = false;                                              // (the demo's: it went on talking over a show of one's own)
     this.leaveUnseen();

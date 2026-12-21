@@ -158,7 +158,7 @@
       <button class="bo" class:on={app.blackout} onclick={(e) => app.pressBlackout(e.timeStamp)} aria-label="Blackout" title="Blackout"><Icon name="moon" /></button>
       <!-- (the cues' pane has its own Record and GO, with the list they go to: not twice) -->
       {#if pane !== 'cues'}
-        <button class="rec" onclick={record}><Icon name="record" />Record</button>
+        <button class="rec" data-saves onclick={record}><Icon name="record" />Record</button>
         <button class="go" onclick={() => app.go()} disabled={!app.list?.cues.length}>GO <Icon name="play" /></button>
       {/if}
     </div>

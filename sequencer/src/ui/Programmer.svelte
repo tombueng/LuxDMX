@@ -388,7 +388,7 @@
     <div class="foot row">
       <span class="faint">{changed} light{changed > 1 ? 's' : ''} changed</span><span class="grow"></span>
       <button onclick={() => clearProgrammer()} title="Let go of your changes: the cues take over again">Clear</button>
-      <button class="rec" onclick={record} title="Record your changes as a new cue"><Icon name="record" />Record</button>
+      <button class="rec" data-saves onclick={record} title="Record your changes as a new cue"><Icon name="record" />Record</button>
     </div>
   {/if}
 </div>
