@@ -1,7 +1,7 @@
 // Your own truss on the 3D stage: added from the Venue panel, clicked to select it, moved with a
 // head hanging on it (the head goes along, its recorded look is worked out again so the beam stays
 // on its spot; "Move with it" lets the beam go along; one Undo puts the truss and the head back),
-// and taken away with Delete. The move goes through the gizmo's own grab, move and let go
+// and taken away with Delete (the head on it: it asks, and the head is left there). The move goes through the gizmo's own grab, move and let go
 // (__stage3d.moveRig): dragging the arrows in a software-drawn canvas is too fiddly to aim.
 import type { Page } from '@playwright/test';
 import { openConnected, patch, record, resetFake, test, expect } from './helpers';
@@ -77,8 +77,11 @@ test('add a truss, hang a head on it, move it: the head goes along and its beam 
   const at2 = await page.evaluate(() => (window as any).__stage3d.screenOfPiece('truss1'));
   await page.mouse.click(at2.x, at2.y);
   await expect.poll(() => rigNow(page).then((r) => r.sel)).toBe('truss1');
+  // (the head hangs on it: it asks first; left there, the head stays where it hung)
   await page.keyboard.press('Delete');
+  await page.getByRole('dialog', { name: '1 light hangs on it' }).getByRole('button', { name: 'Leave it there' }).click();
   await expect.poll(() => rigNow(page).then((r) => r.pieces.length)).toBe(0);
+  expect((await head(page)).p3.x).toBeCloseTo(1.4, 2);
   expect((await rigNow(page)).drawn).toBe(0);
   await expect(panel).toHaveCount(0);
 });

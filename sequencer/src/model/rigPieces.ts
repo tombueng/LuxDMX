@@ -65,6 +65,89 @@ export function moveRig(rig: RigPiece[], id: string, d: V3, start: { rig: RigPie
   return { rig: out, lights };
 }
 
+// ---- lengths, turning, lights spread along it
+// the standard lengths of F34 box truss (metres): what the length select offers
+export const TRUSS_LENGTHS = [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10, 12];
+// a light spread on a truss stays this far in from its ends (room for the clamp and the end plate)
+export const END_INSET = 0.25;
+// turning a truss snaps to this many degrees (Shift: free)
+export const TURN_SNAP = 15;
+
+export const trussLen = (t: RigTruss) => Math.hypot(t.b.x - t.a.x, t.b.y - t.a.y, t.b.z - t.a.z);
+const mid = (t: RigTruss): V3 => ({ x: (t.a.x + t.b.x) / 2, y: (t.a.y + t.b.y) / 2, z: (t.a.z + t.b.z) / 2 });
+const pointAt = (t: RigTruss, k: number): V3 => ({ x: t.a.x + (t.b.x - t.a.x) * k, y: t.a.y + (t.b.y - t.a.y) * k, z: t.a.z + (t.b.z - t.a.z) * k });
+const rv = (p: V3): V3 => ({ x: r2(p.x), y: r2(p.y), z: r2(p.z) });
+
+// the truss `len` long, keeping its middle and its direction
+export function withLength(t: RigTruss, len: number): RigTruss {
+  const m = mid(t), L = trussLen(t) || 1, h = len / 2 / L, d = sub(t.b, t.a);
+  return { ...t, a: rv({ x: m.x - d.x * h, y: m.y - d.y * h, z: m.z - d.z * h }), b: rv({ x: m.x + d.x * h, y: m.y + d.y * h, z: m.z + d.z * h }) };
+}
+
+// n points evenly along a truss's bottom chord, the outer two END_INSET in from its ends (one: the middle)
+export function spreadAlong(t: RigTruss, n: number, inset = END_INSET): V3[] {
+  const L = trussLen(t) || 1, k0 = Math.min(0.5, inset / L);
+  return Array.from({ length: n }, (_, i) => rv(pointAt(t, n === 1 ? 0.5 : k0 + (1 - 2 * k0) * i / (n - 1))));
+}
+// the lights in the order they sit along a truss (a to b): spread, they keep their order
+export function orderAlong<T extends { p: V3 }>(t: RigTruss, lights: T[]): T[] {
+  return [...lights].sort((x, y) => alongLine(x.p, t.a, t.b).t - alongLine(y.p, t.a, t.b).t);
+}
+
+// A truss made `len` long (its middle kept). The towers under its ends go to the new ends. The lights
+// on it stay where they are while they're all still on it; one would be past an end, then they're
+// spread out evenly along the new length instead (in their order, each as far under the line as it was).
+export function resizeRig(rig: RigPiece[], id: string, len: number, lights: { id: string; p: V3 }[]): { rig: RigPiece[]; lights: { id: string; p3: V3 }[] } {
+  const t = rig.find((r): r is RigTruss => r.id === id && r.kind === 'truss');
+  if (!t) return { rig, lights: [] };
+  const n = withLength(t, len), towers = towersUnder(t, rig);
+  const da = sub(n.a, t.a), db = sub(n.b, t.b);
+  const out = rig.map((r) => {
+    if (r.id === id) return n;
+    if (r.kind !== 'tower' || !towers.includes(r.id)) return r;
+    const d = Math.hypot(r.at.x - t.a.x, r.at.z - t.a.z) <= Math.hypot(r.at.x - t.b.x, r.at.z - t.b.z) ? da : db;
+    return shifted(r, d);
+  });
+  const on = lights.filter((f) => hangsOn(f.p, t)), L = len, k0 = END_INSET / L;
+  const fits = on.every((f) => { const k = alongLine(f.p, n.a, n.b).t; return k >= k0 - 1e-6 && k <= 1 - k0 + 1e-6; });
+  if (fits) return { rig: out, lights: [] };
+  const pts = spreadAlong(n, on.length);
+  return { rig: out, lights: orderAlong(t, on).map((f, i) => {
+    const q = pointAt(t, alongLine(f.p, t.a, t.b).t), off = sub(f.p, q);
+    return { id: f.id, p3: rv({ x: pts[i].x + off.x, y: pts[i].y + off.y, z: pts[i].z + off.z }) };
+  }) };
+}
+
+// a turn in degrees, snapped to TURN_SNAP unless free; -180..180
+export function snapTurn(deg: number, free = false): number {
+  const d = free ? deg : Math.round(deg / TURN_SNAP) * TURN_SNAP;
+  return Math.round((((((d + 180) % 360) + 360) % 360) - 180) * 10) / 10 + 0;
+}
+// p turned by deg about the vertical axis through c (as three.js turns about +y: x towards -z)
+export function turnAbout(p: V3, c: { x: number; z: number }, deg: number): V3 {
+  const r = deg * Math.PI / 180, cs = Math.cos(r), sn = Math.sin(r), x = p.x - c.x, z = p.z - c.z;
+  return { x: r2(c.x + x * cs + z * sn), y: p.y, z: r2(c.z - x * sn + z * cs) };
+}
+// a yaw turned on by deg (a light's own turn, YXZ: turning it about the vertical adds to its yaw), -180..180
+export const yawPlus = (yaw: number, deg: number) => Math.round((((((yaw + deg) + 180) % 360) + 360) % 360 - 180) * 10) / 10 + 0;
+
+// What turning a truss by deg about its middle does: the truss, the towers under its ends (they go
+// round with them), and every light that hung on it when the turn began: its place goes round and
+// its yaw turns by as much. Like moveRig, each step goes from where it began (`start`).
+export function turnRig(rig: RigPiece[], id: string, deg: number, start: { rig: RigPiece[]; lights: { id: string; p: V3; yaw: number }[]; hung: string[]; towers: string[] }): { rig: RigPiece[]; lights: { id: string; p3: V3; yaw: number }[] } {
+  const t = start.rig.find((r): r is RigTruss => r.id === id && r.kind === 'truss');
+  if (!t) return { rig, lights: [] };
+  const c = mid(t), was = new Map(start.rig.map((r) => [r.id, r]));
+  const out = rig.map((r) => {
+    const w = was.get(r.id);
+    if (r.id === id) return { ...t, a: turnAbout(t.a, c, deg), b: turnAbout(t.b, c, deg) };
+    if (w?.kind === 'tower' && start.towers.includes(r.id)) { const q = turnAbout({ x: w.at.x, y: 0, z: w.at.z }, c, deg); return { ...w, at: { x: q.x, z: q.z } }; }
+    return r;
+  });
+  const lights = start.lights.filter((f) => start.hung.includes(f.id)).map((f) => ({ id: f.id, p3: turnAbout(f.p, c, deg), yaw: yawPlus(f.yaw, deg) }));
+  return { rig: out, lights };
+}
+
 // Where a light let go of near one of your trusses hangs: under the nearest point of its line
 // (`hang`: how far under the bottom chord its origin sits). Undefined if none is close.
 export function snapToRig(p: V3, rig: RigPiece[] | undefined, hang = TRUSS_HANG): { p: V3; d: number } | undefined {

@@ -1260,13 +1260,30 @@ Three more demos come with their own room on the 3D stage:
   (under the selected truss's free end, its top at the truss's top). Click a piece to select it
   (it glows orange; that lets go of the lights, and a light clicked lets go of it): the panel at the
   bottom says how long it is and how many lights hang on it, **Tower under it**, **Delete** (or the
-  Delete key; Escape lets go of it). In Select or Move the arrows move it, and everything on it goes
+  Delete key; Escape lets go of it). **Length** picks one of the standard F34 lengths (1, 1.5, 2,
+  2.5, 3, 4, 5, 6, 8, 10 or 12 m): it keeps its middle, the towers under its ends go to the new ends,
+  and the lights on it stay put, unless one would end up past an end, then they're all spread out
+  along the new length instead. **Height m** is its bottom chord over the floor: type one and it goes
+  up or down with what hangs on it. In Select or Move the arrows move it, and everything on it goes
   along: every light hanging on it (within half a metre of its line, between its ends) moves by as
   much, and so do the towers under its ends. The heads on it then keep their beams on the same spots
   (or take them along, as above: the same toast, the same **Move with it**), and the whole move is
   one Undo step. A light let go of near your truss hangs on it as on the room's. It's kept in the
-  show (FORMAT.md, `settings.stage3d.rig`). Not yet: turning a truss, other lengths than 4 m (the
-  file takes any), corners and Hang onto your truss from the selection panel.
+  show (FORMAT.md, `settings.stage3d.rig`).
+  **Turn** with a truss selected gives it one ring: drag it and the truss turns round its middle about
+  the vertical, in 15° steps (hold Shift for any angle). The lights on it go round with it and turn as
+  much (their own Turn °), the towers under its ends too; the heads' beams as for a move, one Undo
+  step. A tower doesn't turn.
+  **Putting lights on it**: select the lights, then **Hang on truss…** in their panel (it lists your
+  trusses) spreads them evenly along the one you pick, in the order they come along it, the outer two
+  a quarter metre in from its ends, hung under it as **Hang** does (heads upside down, PARs pointing
+  down, a ring by its top, a fog machine on top). **Spread them out** in the truss's panel does the
+  same for the lights already on it. Their recorded looks are worked out again so the beams stay on
+  their spots (the toast's **Move with it** takes that back, Undo after it the spread).
+  **Deleting a truss with lights on it** asks first: **Take them down** deletes those lights too, as
+  deleting them yourself would (out of their groups, cues and presets; a group left empty goes), and
+  **Leave them there** keeps them where they hung, in the air. Either way one Undo brings it back.
+  Not yet: corners and T pieces, lights on a tower.
   The camera views go inside the pub. The demos bring rooms of their own: a club
   (a stage framed by truss on four towers, a truss over the dance floor, a bar at the back, a
   mirror ball), a party room (a square of truss over the crowd, no stage) and an empty room with
