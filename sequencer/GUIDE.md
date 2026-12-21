@@ -788,6 +788,12 @@ Three more demos come with their own room on the 3D stage:
   up: after 4 seconds without an answer it starts from its own copy. Chrome and Edge can also
   install it as an app (the install icon in the address bar), so it opens in its own window
   without browser bars.
+- **Fixtures offline: get ready at home.** A light from the Open Fixture Library or QLC+ comes down
+  from the internet the first time it's picked, and this browser keeps it from then on (updates
+  don't clear it). So pick your fixtures once while online, at home, and they're there at a venue
+  without internet. Offline, the Add dialog says so up front ("Offline: only lights picked before
+  and the generic ones"); the library tiles that were never picked are greyed out with *needs
+  internet*. The built-in generic types, your own, and the ones in your shows always work.
 - **Songs offline**: a song of the catalog played once while online stays in this browser and plays
   offline later. Play one of the demos' or templates' songs and all of them come down in the
   background (ten songs, about 80 MB), so every demo plays at the venue.
@@ -1704,7 +1710,9 @@ Three more demos come with their own room on the 3D stage:
 ## Shows and files
 
 Shows are saved in the browser as you go (the show manager lists them, with a picture of the
-stage). If the browser won't keep it (its storage full, or blocked), the top bar says **not saved**
+stage). The top bar says **…** for the moment a save is on its way and **saved** once it's
+written; the write comes right after the change is drawn, so a Record on a long list shows its card
+first (closing or reloading the tab writes what's waiting at once). If the browser won't keep it (its storage full, or blocked), the top bar says **not saved**
 in red: save the show as a file then. To move a show to another computer or keep a backup, save it as a file: that's an open,
 documented JSON format, see [FORMAT.md](FORMAT.md). **Send to another device** (Shows, or the More
 menu on a tablet or phone) hands the file to the share sheet (Nearby Share, AirDrop, mail) where

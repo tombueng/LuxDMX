@@ -586,3 +586,42 @@ test('the channel wizard: the fine one of the dimmer', async ({ page }) => {
   await expect(page.getByLabel('Channel 2 function')).toHaveValue('intensity');
   await expect(page.getByLabel('Channel 2 is the fine one')).toBeChecked();
 });
+
+// R21-13a: a light picked once from a library is kept in the browser: at a venue without internet it
+// comes from there. Offline, the dialog says up front what works, and the tiles that would need a
+// download say so (they can't be picked) instead of failing after the pick.
+test('offline: a library fixture picked once before still comes in, and the dialog says what works offline', async ({ page, context }) => {
+  await openConnected(page);
+  await fromLibrary(page, 'cameo flat pro 18', 'OFL', /^Flat Pro 18$/);
+  await page.keyboard.press('Escape');
+  await expect(addDialog(page)).toBeHidden();
+  // no library behind it any more: a download now would go to the real internet, which is off
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+  const downloads: string[] = [];
+  page.on('request', (r) => { if (/jsdelivr|githubusercontent/.test(r.url())) downloads.push(r.url()); });
+  await context.setOffline(true);
+  try {
+    await openAdd(page);
+    const dlg = addDialog(page);
+    await expect(dlg.getByRole('status')).toContainText('Offline: only lights picked before and the generic ones');
+    await expect(dlg.getByRole('status')).toContainText('pick your fixtures once while online');
+    await dlg.getByLabel('Search fixtures').fill('cameo flat');
+    // the kept one first and pickable; one never picked: greyed, says it needs the internet
+    const first = dlg.locator('.tcard.lib').first();
+    await expect(first).toContainText('Flat Pro 18');
+    await expect(first).toBeEnabled();
+    const other = dlg.locator('.tcard.lib.away').first();
+    await expect(other).toBeDisabled();
+    await expect(other).toContainText('needs internet');
+    await first.click();
+    await expect(dlg.locator('.side[data-source="ofl"]')).toBeVisible();
+    await expect(dlg.locator('.side h2')).toContainText('Flat Pro 18');
+    await expect(dlg.locator('.err')).toHaveCount(0);
+    await patchSelected(page, 2, 0, '5-channel (5 ch)');
+    await expect(fixturesOnStage(page)).toHaveCount(2);
+    expect(downloads).toEqual([]);                                   // (from the browser's copy)
+  } finally { await context.setOffline(false); }
+  // back online: no note
+  await openAdd(page);
+  await expect(addDialog(page).getByRole('status')).toHaveCount(0);
+});

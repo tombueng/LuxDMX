@@ -1,6 +1,6 @@
 // Offline support: venues often have no internet. The app is kept here whole (every file of this
 // build, fetched when it's installed), so it starts without a network; fixture definitions from the
-// libraries are kept once used. Nothing here sends anything.
+// libraries are kept once used, in a cache of their own that an update doesn't clear. Nothing here sends anything.
 //
 // Updates: the build writes its id below, so every new build is a new worker. The browser fetches
 // it when the app looks for updates (src/pwa.ts: at the start, every half hour, when it comes back
@@ -15,6 +15,9 @@ const PREFIX = 'luxdmx-sequencer-';
 const CACHE = PREFIX + BUILD;
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './luxdmx-logo.png', './favicon.png', './ofl/index.json', './qlc/index.json'];
 const LIBRARIES = ['https://cdn.jsdelivr.net/gh/OpenLightingProject/', 'https://raw.githubusercontent.com/mcallegari/qlcplus/'];
+// fixture definitions picked from the libraries: a cache of their own that stays over updates (the
+// app keeps them there too, src/library/catalog.ts), so lights picked at home work at the venue
+const FIXTURES = 'luxdmx-fixtures';
 // How long the network gets before the copy here is used: a venue's Wi-Fi without internet
 // mustn't hold the start up for a minute
 const PATIENCE_MS = 4000;
@@ -40,9 +43,9 @@ function network(req, ms) {
   });
 }
 // (a server that answers a missing file with its page, status 200: that page is never kept as a script)
-const keep = (req, r) => {
+const keep = (req, r, into = CACHE) => {
   const page = /text\/html/.test(r.headers.get('content-type') ?? '') && !(req.mode === 'navigate' || /\.html?$|\/$/.test(new URL(req.url).pathname));
-  if (r.ok && r.type !== 'opaque' && !page) { const copy = r.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); }
+  if (r.ok && r.type !== 'opaque' && !page) { const copy = r.clone(); caches.open(into).then((c) => c.put(req, copy)); }
   return r;
 };
 
@@ -61,7 +64,7 @@ self.addEventListener('fetch', (e) => {
   // never change, the copy first.
   if (lib || (own && url.pathname.includes('/assets/'))) {
     // (whatever Vary the server sent: a module script asks with an Origin the install's request didn't have)
-    e.respondWith(caches.match(req, { ignoreVary: true }).then((hit) => hit || fetch(req).then((r) => keep(req, r))));
+    e.respondWith(caches.match(req, { ignoreVary: true }).then((hit) => hit || fetch(req).then((r) => keep(req, r, lib ? FIXTURES : CACHE))));
     return;
   }
   // The rest of the app (the page, its icons, the libraries' lists): the network first, so a new
