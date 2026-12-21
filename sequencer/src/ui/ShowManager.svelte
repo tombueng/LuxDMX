@@ -42,10 +42,7 @@
     try {
       const r = await app.importShow(f);
       onclose();
-      if (r) {
-        const skipped = Object.entries(r.skipped).map(([k, n]) => `${n} ${k}`).join(', ');
-        ui.toast(`QLC+ workspace: ${r.fixtures} fixtures (${r.fromLibrary} from the library${r.unknown.length ? `, ${r.unknown.length} as raw channels` : ''}), ${r.scenes} scenes, ${r.lists} chasers, ${r.effects} EFX${skipped ? `. Not imported: ${skipped}` : ''}`, 9000);
-      } else app.sayOpened();
+      app.sayImported(r);
     } catch (e) { err = (e as Error).message; }
   }
   function startRename(id: string, n: string) { renaming = id; name = n; }
@@ -60,12 +57,15 @@
   <p class="hint">Shows are saved in this browser automatically. Save one as a file to move it to another computer or keep a backup.</p>
   <div class="row new">
     <button class="primary" onclick={fresh}><Icon name="plus" />New show…</button>
-    <button onclick={() => fileInput.click()} title="A LuxDMX show (.json, or .zip with its songs) or a QLC+ workspace (.qxw)"><Icon name="upload" />Open a show file…</button>
+    <button onclick={() => fileInput.click()} title="A LuxDMX show (.json, or .zip with its songs), a QLC+ workspace (.qxw) or a rig from CAD or a desk (MVR: Vectorworks, grandMA3, Capture...)"><Icon name="upload" />Open a show file…</button>
     <button onclick={() => app.exportShow()}><Icon name="download" />Save as file</button>
     {#if storedOf(app.show).songs.length || storedOf(app.show).model}<button onclick={() => app.exportShowWithSongs()} title="The show and its songs' audio (and your own 3D venue) in one .zip, for another computer"><Icon name="download" />Save with its songs</button>{/if}
     <button onclick={() => app.shareShow()} title="The share sheet where there is one (tablet, phone), the download otherwise"><Icon name="upload" />Send to another device</button>
     <button onclick={() => { const s = app.exportQxw(); if (s.length) ui.toast(`Saved for QLC+. Not included: ${s.join(', ')}`, 8000); }} title="A QLC+ workspace: fixtures, a scene per cue, a chaser per cue list, moves as EFX"><Icon name="download" />Save for QLC+ (.qxw)</button>
-    <input type="file" accept=".json,application/json,.qxw,.zip,application/zip" bind:this={fileInput} onchange={load} hidden />
+    {#if app.show.fixtures.length}<button onclick={() => { const r = app.exportMvr(); ui.toast(`Saved as MVR: ${r.lights} light${r.lights === 1 ? '' : 's'}${r.trusses ? `, ${r.trusses} truss pieces` : ''}${r.absent ? ` (${r.absent} not here tonight left out)` : ''}. Vectorworks, grandMA3, Capture and the like open it`, 7000); }} title="My Virtual Rig (.mvr): the lights with their places, turns, numbers and addresses, and the trusses, for Vectorworks, grandMA3, Capture, Depence..."><Icon name="download" />Save as MVR (CAD, desks)</button>
+    <button onclick={() => app.exportDxf()} title="The plan from above as a DXF drawing in metres: a circle and a label per light, the trusses, the stage edge"><Icon name="download" />Plan as DXF</button>{/if}
+    {#if app.show.fixtures.length}<button onclick={() => (ui.modal = 'bom')} title="What the rig of this show costs to rent or to buy, with truss, cables and crew: a parts list to export"><Icon name="grid" />Rig costs and parts list</button>{/if}
+    <input type="file" accept=".json,application/json,.qxw,.zip,application/zip,.mvr,.xml" bind:this={fileInput} onchange={load} hidden />
     {#if err}<span class="err">{err}</span>{/if}
   </div>
 

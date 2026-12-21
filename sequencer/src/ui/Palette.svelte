@@ -16,6 +16,17 @@
   import { showOff } from './showOff';
 
   let { onclose }: { onclose: () => void } = $props();
+  // an MVR file picked: a new show from its rig (Shows keeps the one open now)
+  function pickMvr() {
+    const inp = document.createElement('input');
+    inp.type = 'file'; inp.accept = '.mvr,.xml'; inp.setAttribute('aria-label', 'MVR file');
+    inp.onchange = async () => {
+      const f = inp.files?.[0];
+      if (!f || !await leaveStage()) return;
+      try { app.sayImported(await app.importShow(f)); } catch (x) { ui.toast((x as Error).message, 6000); }
+    };
+    inp.click();
+  }
   // `find`: extra words it's found by, not shown
   interface Item { label: string; hint: string; icon: string; run: () => unknown; keys?: string; find?: string }
   let q = $state('');
@@ -50,8 +61,14 @@
     cmd('Save the show as a file', 'download', () => app.exportShow(), 'Ctrl+Shift+S', 'export download backup json');
     cmd('Send the show to another device…', 'upload', () => void app.shareShow(), undefined, 'share tablet phone send airdrop nearby mail transfer');
     cmd('Print a cue sheet', 'printer', () => app.printCueSheet(), undefined, 'paper pdf');
+    cmd('Rig costs and parts list (rent or buy, CSV)…', 'grid', () => (ui.modal = 'bom'), undefined, 'costs cost bom parts list price budget estimate rent buy hire quote truss cables crew equipment spreadsheet');
     cmd('Cue sheet as CSV', 'download', () => app.exportCsv(), undefined, 'export spreadsheet excel');
     cmd('Save for QLC+ (.qxw)', 'download', () => app.exportQxw(), undefined, 'export qlcplus workspace');
+    if (app.show.fixtures.length) {
+      cmd('Export MVR (the rig for Vectorworks, grandMA3, Capture…)', 'download', () => app.exportMvr(), undefined, 'export mvr cad vectorworks grandma3 ma3 capture wysiwyg depence gdtf rig plan my virtual rig');
+      cmd('Export DXF plan (CAD drawing from above)', 'download', () => app.exportDxf(), undefined, 'export dxf cad autocad drawing plan top view');
+    }
+    cmd('Import MVR (a rig from Vectorworks, grandMA3, Capture…)', 'upload', () => pickMvr(), undefined, 'import open mvr cad vectorworks grandma3 ma3 capture wysiwyg gdtf rig plan my virtual rig');
     cmd('Record a cue', 'record', () => saidRecorded(app.record(), 'Recorded', 'Nothing to record'));
     { const l = s.cueLists.find((x) => x.id === app.currentList), c = l?.cues.find((x) => x.id === app.cueSel[app.cueSel.length - 1]);
       if (l && c && !app.unseen) cmd(`Edit "${c.name}" off stage`, 'edit', () => editUnseen(l.id, c.id), undefined, 'change look blind preview without showing it'); }
@@ -63,6 +80,10 @@
     cmd(app.show.settings.recordChanges ? 'Record whole looks again (each touched light as it looks)' : 'Record only changes (what the programmer holds, as desks do)', 'record', () => { app.checkpoint(); if (app.show.settings.recordChanges) delete app.show.settings.recordChanges; else app.show.settings.recordChanges = true; app.markDirty(0); });
     cmd(app.blackout ? 'Blackout off' : 'Blackout on', 'moon', () => (app.blackout = !app.blackout));
     cmd(app.show.settings.strobeMax !== undefined ? `Strobe limit: ${Math.round(app.show.settings.strobeMax * 100)} % (change)…` : 'Strobe limit…', 'sliders', () => void askStrobeMax(), undefined, 'strobe limit maximum photosensitive epilepsy safe slow flicker cap');
+    // (a head dragged or a truss shifted: its beams stay on their spots, or move with it)
+    cmd(app.show.settings.moveAim === 'with' ? 'Moved heads keep their beams on the same spots (now they move with the light)' : 'Moved heads take their beams with them (now they stay on the same spots)', 'mover',
+      () => { app.checkpoint(); if (app.show.settings.moveAim === 'with') delete app.show.settings.moveAim; else app.show.settings.moveAim = 'with'; app.markDirty(0); ui.toast(app.show.settings.moveAim === 'with' ? 'A head you move takes its beams with it' : 'A head you move keeps its beams on the same spots', 3000); },
+      undefined, 'move drag truss shift aim beam spot keep follow pivot reference point stay');
     cmd(app.show.settings.progFade ? `Programmer fade: ${app.show.settings.progFade} s (change)…` : 'Programmer fade…', 'sliders', () => void askProgFade(), undefined, 'programmer fade time glide clear palette smooth soft change');
     // (the tempo typed in; tapping is the Tap button or N on Live)
     cmd(`Tempo: ${app.show.settings.bpm} BPM (type it in)…`, 'music', () => void setTempo(), undefined, 'tempo bpm speed beat tap clock');

@@ -39,6 +39,8 @@ allows unknown fields everywhere, like readers must).
   newer show, edit it, and save it without destroying what it didn't understand.
 - `extensions` is the place for data that isn't part of the format: use a reverse-domain key
   (`"org.example.mytool": {...}`). Readers keep it like any other unknown field.
+  The app itself uses `"org.luxdmx.mvr": { "uuids": { "<fixture id>": "<MVR uuid>" } }` on a show
+  opened from an MVR file, so exporting it again keeps the ids the other program knows its lights by.
 - Older files are upgraded on load by one migration per format version, in order. A migration is
   never changed once released.
 - **What can't be used is mended, never played.** A file can hold anything (written by hand,
@@ -77,7 +79,7 @@ allows unknown fields everywhere, like readers must).
 | `pages` | Page[] | live control pages: see Pages |
 | `venues`, `venue` | Venue[], string | the rig per venue and the one picked last: see Fixtures, Venues |
 | `outputs` | object | `devices`: `[{ "host": "192.168.1.50" }]`, the LuxDMX boxes to send to; `{ "host": "link", "proto": "sacn" }` is LuxDMX Link on this computer, sending `artnet` (the default), `sacn` or `both` to any node |
-| `settings` | object | `bpm`: tempo for beat-based cues and effects; `stage`: `{ image, opacity }`, a picture (data: URL) drawn under the stage; `marks`: the stage's marks, below; `stage3d.views`: camera views saved with the show, `{ name, p, t }` with where the camera stands and what it looks at in metres; `strobeMax`: the fastest strobe any light may do, 0 to 1 of its range (not set: no limit); `progFade`: seconds (up to 10) a light the programmer changes takes to get there (not set: at once) |
+| `settings` | object | `bpm`: tempo for beat-based cues and effects; `stage`: `{ image, opacity }`, a picture (data: URL) drawn under the stage; `marks`: the stage's marks, below; `stage3d.views`: camera views saved with the show, `{ name, p, t }` with where the camera stands and what it looks at in metres; `stage3d.rig`: your own truss pieces and towers on the 3D stage (see The 3D stage's venue); `strobeMax`: the fastest strobe any light may do, 0 to 1 of its range (not set: no limit); `progFade`: seconds (up to 10) a light the programmer changes takes to get there (not set: at once); `moveAim`: `"with"` lets a moved head's beams move with it (not set: they stay on their spots); `bomPrices`, `bom`: the rig's parts list priced your way, see Rig costs below |
 | `timeline`, `setlist` | object | the song that's up, and the other songs of the set: see The timeline, The set list |
 | `extensions` | object | anything else, under reverse-domain keys |
 
@@ -484,9 +486,37 @@ The plan is that stage: a quarter across the plan is a quarter across its width.
 position puts them in that room; a `p3` stays where it is in metres in either. Any other value is
 dropped on load (the big stage).
 
+`settings.stage3d.rig` (optional): your own truss and towers, put up on the 3D stage on top of the
+room's (in any room). A list of pieces, each with an `id` unique in the list:
+`{ "id", "kind": "truss", "a": { x, y, z }, "b": { x, y, z } }` is a straight 0.3 m box truss from
+`a` to `b` along its bottom chord (metres; lights hang 0.35 m under that line, as on the room's
+trusses), `{ "id", "kind": "tower", "at": { x, z }, "h" }` a ground support tower standing on the
+floor at `at`, `h` metres high to its top (0.5 to 50), with a base plate. A truss shorter than
+0.2 m, a tower lower than 0.5 m, a piece with a missing number or an id already used is left out on
+load (with a note); at most 200 pieces. Lights don't name the piece they hang on: what hangs on a
+truss is worked out from where the lights are (within 0.5 m of its bottom chord, between its ends).
+
 `settings.bandName` (optional): the band's name, 1 to 60 characters, painted on the 3D stage's
 banners, screens and kick drum. Left out, the banners show the band's own picture. Longer names
 are cut to 60 on load, an empty one is dropped.
+
+## Rig costs
+
+`settings.bomPrices` (optional): your own prices for the rig's parts list (Rig costs and parts
+list), by the row's key, each `{ "rent"?, "buy"? }` in EUR (net): `rent` a day, `buy` once, 0 to
+1,000,000. The keys are the price classes of the lights (`light.spot`, `light.wash`, `light.beam`,
+`light.head`, `light.movebar`, `light.par`, `light.white`, `light.blinder`, `light.conventional`,
+`light.strobe`, `light.bar`, `light.matrix`, `light.fog`, `light.haze`, `light.winch`,
+`light.machinery`, `light.mirrorball`, `light.other`, `sfx.confetti`, `sfx.flame`, `sfx.sparks`,
+`sfx.co2`, `sfx.bubbles`), truss and rigging (`truss.1`, `truss.2`, `truss.3` for the F34 pieces,
+`truss.coupler`, `truss.base`, `truss.top`, `truss.hoist`, `truss.hoistctl`, `rig.clamp`,
+`rig.safety`), cables by stock length (`dmx.<1|3|5|10|15|20|30|50>`, `power.<1|3|5|10|15|20|25|30|50>`,
+`net.<20|30|50|75|100>`), `dmx.term`, `node` and `power.distro`. Left out: the app's estimate
+(`src/model/bom.ts`, `BOM_PRICES`). A key it doesn't know, or a price that isn't a number in range,
+is left out on load (with a note).
+`settings.bom` (optional): how the list was last looked at: `days` to rent for (1 to 365, default
+1), `rate` the crew's price an hour in EUR (0 to 1000, default 45), `buy: true` when it shows the
+prices to buy (left out: to rent). Out of range numbers are brought into range on load.
 
 ## The timeline
 

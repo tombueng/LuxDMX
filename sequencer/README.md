@@ -47,7 +47,14 @@ play the show from big buttons, your phone or a song's timeline. No install, no 
   they all meet on one spot and effects move them all the same way. One got bumped? Two marks and
   it's right again, and the cues follow. A light with a plain profile gets its pan and tilt
   found by trying its channels.
+- **Rig costs and parts list.** What the rig takes and costs, rented for a few days or bought:
+  the lights by type, truss cut into stock pieces, clamps and safeties, DMX and power cables in
+  stock lengths, and the crew's hours. Rough pro prices you can type over, out as CSV, copied for
+  a spreadsheet, or printed. An estimate, not a quote.
 - **Templates** for a band, a DJ night, theatre, church, cinema and bar. QLC+ workspaces in and out.
+- **CAD in and out.** The rig as an MVR file for Vectorworks, grandMA3, Capture and friends (lights
+  with their places, turns, numbers and addresses, and the trusses), the plan as a DXF drawing. An
+  MVR from somewhere else opens as a new show, types from the library where it finds them.
 - **The DMX runs in its own thread**, so a busy page never makes the lights stutter. Works offline
   once it's loaded.
 

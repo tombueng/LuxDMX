@@ -9,6 +9,8 @@ import { cleanLayout, MAX_PIXELS } from './pixelLayout';
 import { cleanCurve } from './ledCurve';
 import { AROUND_MAX, cleanCrowd, cleanLevels, cleanSections, validItem, validTimeline } from './timeline';
 import { NUM_ATTRS, type Cue, type Show } from './types';
+import { mendPiece, type RigPiece } from './rigPieces';
+import { basePrice } from './bom';
 import { KNOBS, cleanColors, isColor } from '../engine/fxkit';
 
 // Fill in anything missing (a hand-written or partial file), without touching what's there, and
@@ -168,6 +170,13 @@ function mendSettings(st: Obj, note: Note) {
       if (typeof z.riser !== 'boolean') z.riser = true;
     }
   }
+  // your own truss and towers: the pieces that can be read (unique ids), at most 200
+  if (isObj(st.stage3d) && st.stage3d.rig !== undefined) {
+    const all = Array.isArray(st.stage3d.rig) ? st.stage3d.rig : [], seen = new Set<string>();
+    const good = all.map(mendPiece).filter((r): r is RigPiece => !!r && !seen.has(r.id) && !!seen.add(r.id)).slice(0, 200);
+    if (good.length < all.length || !Array.isArray(st.stage3d.rig)) note(`${Math.max(1, all.length - good.length)} of the 3D stage's truss pieces couldn't be read, left out`);
+    if (good.length) st.stage3d.rig = good; else delete st.stage3d.rig;
+  }
   if (isObj(st.stage3d) && st.stage3d.act !== undefined && !['band', 'none'].includes(st.stage3d.act as string)) delete st.stage3d.act;
   // the band's name: words, at most 60 characters, or none (their picture)
   if (st.bandName !== undefined) { if (typeof st.bandName === 'string' && st.bandName.trim()) st.bandName = st.bandName.trim().slice(0, 60); else delete st.bandName; }
@@ -195,8 +204,29 @@ function mendSettings(st: Obj, note: Note) {
     if (good.length) st.marks = good; else delete st.marks;
   }
   if (st.recordChanges !== undefined && typeof st.recordChanges !== 'boolean') delete st.recordChanges;
+  if (st.moveAim !== undefined && st.moveAim !== 'with') delete st.moveAim;
   if (st.progFade !== undefined && !(typeof st.progFade === 'number' && st.progFade > 0 && st.progFade <= 10)) delete st.progFade;
   if (st.strobeMax !== undefined && !(typeof st.strobeMax === 'number' && st.strobeMax >= 0 && st.strobeMax < 1)) delete st.strobeMax;
+  // the parts list's own prices (model/bom.ts): keys it knows, each a rent and/or a buy price in
+  // EUR from 0 to a million; the rest goes (said once). Its days (1-365) and crew rate (0-1000 an hour).
+  if (st.bomPrices !== undefined) {
+    const src = isObj(st.bomPrices) ? st.bomPrices : {}, good: Record<string, { rent?: number; buy?: number }> = {};
+    const ok = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 1e6;
+    let bad = isObj(st.bomPrices) ? 0 : 1;
+    for (const [k, v] of Object.entries(src).slice(0, 300)) {
+      const p = isObj(v) ? { ...(ok(v.rent) ? { rent: v.rent } : {}), ...(ok(v.buy) ? { buy: v.buy } : {}) } : {};
+      if (basePrice(k) && Object.keys(p).length) good[k] = p; else bad++;
+    }
+    if (bad) note(`${bad} of the parts list's own prices couldn't be read, left out`);
+    if (Object.keys(good).length) st.bomPrices = good; else delete st.bomPrices;
+  }
+  if (st.bom !== undefined) {
+    const b = isObj(st.bom) ? st.bom : {}, out: { days?: number; rate?: number; buy?: true } = {};
+    if (typeof b.days === 'number' && Number.isFinite(b.days)) out.days = Math.max(1, Math.min(365, Math.round(b.days)));
+    if (typeof b.rate === 'number' && Number.isFinite(b.rate)) out.rate = Math.max(0, Math.min(1000, b.rate));
+    if (b.buy === true) out.buy = true;
+    if (Object.keys(out).length) st.bom = out; else delete st.bom;
+  }
   // the console's faders on MIDI controls: what they move and which control, each readable
   if (st.consoleMidi !== undefined) {
     const ok = (b: any) => b && typeof b.to === 'string' && /^(grand|(list|group|light):.+)$/s.test(b.to) && b.midi && (b.midi.kind === 'cc' || b.midi.kind === 'note')

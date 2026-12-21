@@ -48,6 +48,7 @@
     return () => ro.disconnect();
   });
   let svg = $state<SVGSVGElement>();
+  let movedFrom: Fixture[] = [];   // the lights as they were when the drag began (their beams: app.lightsMoved)
   let drag: { ids: string[]; start: { x: number; y: number }; orig: Record<string, { x: number; y: number }>; moved: boolean; cell?: number; prev?: string | null } | null = null;
   let band = $state<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
   let labels = $state(true), addrs = $state(false);
@@ -91,6 +92,7 @@
     // (Alt on one of its pixels: that cell, picked or let go on release if it didn't move)
     const cell = e.altKey ? (e.target as Element).closest('[data-cell]')?.getAttribute('data-cell') : null;
     drag = { ids, start: pt(e), orig, moved: false, prev, ...(cell != null ? { cell: +cell } : {}) };
+    movedFrom = $state.snapshot(app.show.fixtures.filter((f) => ids.includes(f.id))) as Fixture[];
   }
   // Dragging snaps to the lines of the other lights (same row, same column), like the guides in a
   // drawing program; Alt drags freely. The guides show while it snaps.
@@ -130,7 +132,8 @@
       const st = stacks.get(id);
       app.select(st && drag.prev && st.includes(drag.prev) ? st[(st.indexOf(drag.prev) + 1) % st.length] : id, false);
     }
-    if (drag?.moved) { app.holdUndo = false; app.markDirty(0); }
+    if (drag?.moved) { app.holdUndo = false; app.markDirty(0); if (drag.cell == null) app.lightsMoved(movedFrom); }
+    movedFrom = [];
     drag = null; guides = {};
   }
   // Arrow keys nudge the selected lights on the stage (Shift: bigger steps), like any drawing tool.

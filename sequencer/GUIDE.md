@@ -1249,6 +1249,41 @@ Three more demos come with their own room on the 3D stage:
   Your lights move onto its rig (where the plan puts them: a quarter across the plan is a quarter
   across that stage); lights you placed by hand in 3D stay where you put them, and Reset puts them
   on the room's rig. Dragging a light on the plan moves it in 3D too (by as much, at its height).
+  **A moved head keeps its aim**: drag moving heads on the plan or with the 3D arrows and every
+  look, position preset and the programmer is worked out again for their new place, so the beams
+  land on the same spots as before (the floor, or the deck where they hit the deck). The toast
+  says so; **Move with it** there (or Ctrl+Z) takes that back, and the beams move with the heads.
+  Ctrl+K "move" makes moving with the heads the show's way (the toast then offers **Keep on the
+  spots**).
+  **Your own truss**: **Venue** → **Add truss** puts a 4 m straight truss over the middle of the
+  stage (a metre under the room's lowest truss, in any room), **Add tower** a ground support tower
+  (under the selected truss's free end, its top at the truss's top). Click a piece to select it
+  (it glows orange; that lets go of the lights, and a light clicked lets go of it): the panel at the
+  bottom says how long it is and how many lights hang on it, **Tower under it**, **Delete** (or the
+  Delete key; Escape lets go of it). **Length** picks one of the standard F34 lengths (1, 1.5, 2,
+  2.5, 3, 4, 5, 6, 8, 10 or 12 m): it keeps its middle, the towers under its ends go to the new ends,
+  and the lights on it stay put, unless one would end up past an end, then they're all spread out
+  along the new length instead. **Height m** is its bottom chord over the floor: type one and it goes
+  up or down with what hangs on it. In Select or Move the arrows move it, and everything on it goes
+  along: every light hanging on it (within half a metre of its line, between its ends) moves by as
+  much, and so do the towers under its ends. The heads on it then keep their beams on the same spots
+  (or take them along, as above: the same toast, the same **Move with it**), and the whole move is
+  one Undo step. A light let go of near your truss hangs on it as on the room's. It's kept in the
+  show (FORMAT.md, `settings.stage3d.rig`).
+  **Turn** with a truss selected gives it one ring: drag it and the truss turns round its middle about
+  the vertical, in 15° steps (hold Shift for any angle). The lights on it go round with it and turn as
+  much (their own Turn °), the towers under its ends too; the heads' beams as for a move, one Undo
+  step. A tower doesn't turn.
+  **Putting lights on it**: select the lights, then **Hang on truss…** in their panel (it lists your
+  trusses) spreads them evenly along the one you pick, in the order they come along it, the outer two
+  a quarter metre in from its ends, hung under it as **Hang** does (heads upside down, PARs pointing
+  down, a ring by its top, a fog machine on top). **Spread them out** in the truss's panel does the
+  same for the lights already on it. Their recorded looks are worked out again so the beams stay on
+  their spots (the toast's **Move with it** takes that back, Undo after it the spread).
+  **Deleting a truss with lights on it** asks first: **Take them down** deletes those lights too, as
+  deleting them yourself would (out of their groups, cues and presets; a group left empty goes), and
+  **Leave them there** keeps them where they hung, in the air. Either way one Undo brings it back.
+  Not yet: corners and T pieces, lights on a tower.
   The camera views go inside the pub. The demos bring rooms of their own: a club
   (a stage framed by truss on four towers, a truss over the dance floor, a bar at the back, a
   mirror ball), a party room (a square of truss over the crowd, no stage) and an empty room with
@@ -1600,6 +1635,31 @@ out. **Save for QLC+** writes a workspace back: fixtures (library ones with thei
 generic ones as QLC+'s generic types), a scene per cue with the exact DMX values, a chaser per cue
 list, moves as EFX.
 
+**CAD and the big desks: MVR and DXF.** Setting up a rig is the big job, so it goes both ways.
+**Save as MVR** (Shows, the menu ⋯, or Ctrl+K "Export MVR") writes a `.mvr` (My Virtual Rig, the
+scene format of GDTF, DIN SPEC 15800) that Vectorworks Spotlight, grandMA3, Capture, Depence,
+WYSIWYG and the like open: every light that's here tonight with its name, number, DMX address
+(absolute, so our universe 0 is their universe 1), where it hangs and how it's turned, in
+millimetres with Z up; and the trusses that carry lights (the room's, and every piece of yours) and
+your towers as truss objects with a plain box of their length. A light's type goes as a GDTF file
+name ("Maker@Model.gdtf", the generic ones "Generic@...gdtf"); no .gdtf files go along, the other
+program maps the names onto its own library or asks. **Plan as DXF** (Shows, ⋯, Ctrl+K "Export DXF
+plan") is the plan from above as a drawing in metres any CAD program opens: a circle per light with
+a tick the way it faces and a label (number, name, universe.address), each truss as two lines, the
+towers, the stage edge, each on its own layer.
+
+**Import MVR** (Ctrl+K, or open the `.mvr` like any show file, or drop it on the page) makes a new
+show from a rig drawn somewhere else: each fixture with its name, number, address, place and turn;
+its type the one it was when the file was written here, a `.gdtf` that came in the file, a generic
+type of ours by its name, the fixture library by maker and model, or else a generic type guessed
+from its name (a spot becomes a spot head, a wash a wash head, a PAR an RGB PAR, anything unknown a
+dimmer). The message says how many were guessed; change them in the fixture list. Trusses become
+your own truss pieces (standing ones towers), their length from their name or their model's file
+("4m", "3000mm"), else 3 m (said). The stage becomes your own, wide enough for every light, with no
+deck and no trusses of its own. Scene objects, screens, projectors and supports aren't taken (the
+message counts them). Opened from an MVR, a show keeps the file's ids, so the next export matches
+the same lights in Vectorworks or MA3.
+
 **Paper and spreadsheets**: a list's tab menu prints that list's cue sheet; the menu (⋯, top right) prints one of every list (cue, fade, the lights at their levels, a winch or curtain at its height, what
 happens next, notes, and a blank Changes column to pencil in at tech; Then and Effects only when a cue
 uses them; the top line counts the first list's cues, "19 cues in Show (29 in all lists)"; "Save as PDF" in the print dialog) or saves it as CSV (written the way this
@@ -1609,6 +1669,31 @@ gives the setup sheet for the venue: every fixture by universe and address, its 
 switches drawn for fixtures that set their address with little switches (the fixture's edit row
 shows them too). Show files can be
 checked against `schema/luxdmx-show.schema.json`.
+
+**Rig costs and parts list** (Ctrl+K "costs", "bom" or "parts list"; the menu ⋯, top right; or
+Shows): what the rig of this show would take and cost, as an estimate. The lights by type, each
+priced by what it is (a spot, wash or beam head, a moving bar, an LED PAR, a white light, a blinder,
+a conventional light with its dimmer channel, a strobe, a pixel bar, a matrix or ring, fog, haze,
+each kind of effect machine, a winch); the truss that carries lights (the room's trusses on a
+stage, its towers and chain hoists, and your own truss and towers from the 3D stage) cut into 1,
+2 and 3 m F34 pieces with their couplers, base plates and top blocks; a clamp and a safety for
+every hung light; DMX cables daisy-chained per universe in address order from the box at the side
+of the stage, power cables in feeds of about 1.5 kW (2 or 3 heads, 8 to 10 LED lights) along the
+same chain, every piece rounded up to a stock length, with terminators, distros, Art-Net nodes and
+the network line to front of house; and the crew's hours: rigging (15 minutes a hung light, 8 one
+on the floor, 2 a cable), 12 minutes a metre of truss, 45 a tower, 30 a hoist, focus (10 minutes a
+head, 4 a fixed light), load-out at half of that, and an operator for 10 hours every show day. In a
+theatre, a church, a cinema, a bar or a ballroom the bars and beams are taken as the venue's own:
+only the clamps count. Lights not here tonight are left out.
+
+**Rent** shows a day's rate times the days (1 unless you change it), **Buy** what it costs once
+(the operator still every show day). The prices are rough net prices of professional gear in EUR
+(a pro LED spot head about 5,000 to buy or 95 a day, F34 truss about 80 a metre or 3 a day, a crew
+hour 45). Every price is an input: type your own and it's kept with the show (orange edge), the
+crew's hour price is the rate for all of them; **Back to the estimated prices** forgets yours.
+Days, the rate and Rent or Buy are kept with the show too. **CSV** downloads the list (written the
+way this browser writes numbers, like the cue sheet), **Copy** puts it on the clipboard with tabs
+to paste into a spreadsheet, **Print** opens it as a page to print or save as PDF.
 
 ## Development
 

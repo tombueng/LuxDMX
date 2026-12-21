@@ -14,7 +14,9 @@ import { capsOf, channelMap, withSpans, headCellsOf, isFogTimer, isLooks, isPlay
 import { isWide, layoutOfLight, placesOfLight, spansOf } from './model/pixelLayout';
 import { ledOfLight, ledShown, unservedPixels } from './app/leds';
 import { CELL_ATTRS, CELL_MOVES, type CellMove, type CellValues, type Channel, type Color, type NumAttr, type Cue, type CueList, type Effect, type Fixture, type Venue, type Group, type FixtureType, type Page, type Preset, type PresetRef, type PresetKind, type Resolved, type Show, type Values, type Widget } from './model/types';
-import { opticsOf } from './model/fixtureSetup';
+import { calMarks, opticsOf } from './model/fixtureSetup';
+import { keepAims } from './model/keepAim';
+import type { Rig } from './model/lineUp';
 import { EFFECT_MAP, hsv, paramsOf } from './engine/effects';
 import { pictureOf } from './engine/custom';
 import { momentSaid, Moments, sameBut, type Moment } from './app/moments';
@@ -31,7 +33,11 @@ import { handoverHtml, keysFor, looksOf, type Handover } from './export/handover
 import { patchSheetHtml } from './export/patchsheet';
 import { pictureColors } from './content/pictureColors';
 import { aimsOf, starterLooks } from './content/looks';
-import { findQlc } from './library/catalog';
+import { findFixture, findQlc } from './library/catalog';
+import { unzipSync } from 'fflate';
+import { mvrArchive } from './export/mvr';
+import { toDxf } from './export/dxf';
+import { fromMvrFile, mvrSaid, type MvrReport } from './import/mvr';
 import { onMidi, onMidiClock, onMidiInputs } from './input/midi';
 import { MidiClock } from './input/midiClock';
 import { MidiIn } from './app/midi.svelte';
@@ -500,11 +506,11 @@ class App {
       const handled = e.defaultPrevented;
       e.preventDefault();
       const f = e.dataTransfer.files[0];
-      if (handled || !f || !/\.(json|luxdmx|qxw|zip)$/i.test(f.name) || this.locked) return;
+      if (handled || !f || !/\.(json|luxdmx|qxw|zip|mvr|xml)$/i.test(f.name) || this.locked) return;
       const playing = !this.quiet;
       void (async () => {
         if (playing && !(await ui.confirm(`Open "${f.name}"?`, 'The show playing now stops (it stays in Shows).', 'Open it', false))) return;
-        this.importShow(f).then(() => this.sayOpened(' (the show you had is still in Shows)'), (x) => ui.toast((x as Error).message, 6000));
+        this.importShow(f).then((r) => this.sayImported(r, ' (the show you had is still in Shows)'), (x) => ui.toast((x as Error).message, 6000));
       })();
     });
     // Two tabs on the same show would overwrite each other's saves: say so.
@@ -3021,6 +3027,27 @@ class App {
   // Where every head's Stage and Audience aim is now. A head set up anew (it hangs the other way
   // round, it's lined up) keeps its looks: `reaim` gives each value that was one of these aims the
   // new one, in the looks too; what was set by hand stays.
+  // Lights moved by hand (dragged in 3D or on the plan, a truss shifted): their beams stay on the
+  // spots they hit (every pan/tilt worked out again from the new place), unless the show says they
+  // move with the light (settings.moveAim 'with'). `before`: the lights as they were. A toast says
+  // which it was, with the other one a click away (one Undo step either way).
+  lightsMoved(before: Fixture[]) {
+    const moved = before.filter((b) => { const f = this.show.fixtures.find((x) => x.id === b.id); return f && this.kinds[f.id] === 'mover' && JSON.stringify([f.x, f.y, f.p3, f.rot]) !== JSON.stringify([b.x, b.y, b.p3, b.rot]); });
+    if (!moved.length) return;
+    const room = roomFor(this.show.settings.stage3d), marks = this.show.settings.marks?.length ? this.show.settings.marks : calMarks(room);
+    const rig = (fixtures: Fixture[]): Rig => ({ fixtures, typeOf: (id) => this.types.get(id), kindOf: (id) => this.kinds[id] ?? 'other', room, marks });
+    const was = rig(this.show.fixtures.map((f) => moved.find((b) => b.id === f.id) ?? f));
+    const n1 = moved.length === 1 ? 'Its beam' : 'Their beams';
+    const keep = () => { const n = keepAims(this.show, this.programmer, moved, rig(this.show.fixtures), was); if (n) { this.engine.refresh(); this.markDirty(0); } return n; };
+    if (this.show.settings.moveAim === 'with') {
+      ui.toast(`${n1} moved with ${moved.length === 1 ? 'it' : 'them'}`, 10000, { label: 'Keep on the spots', run: () => { this.checkpoint(); keep(); } });
+      return;
+    }
+    // (a step of its own: Undo, or the toast's button, takes the aims back and leaves the move)
+    this.checkpoint();
+    if (!keep()) return;
+    ui.toast(`${n1} ${moved.length === 1 ? 'stays' : 'stay'} on the same spots`, 10000, { label: 'Move with it', run: () => this.undo() });
+  }
   aimsNow(): Record<string, { pan: number; tilt: number }[]> {
     const at = aimsOf(this.show), out: Record<string, { pan: number; tilt: number }[]> = {};
     for (const f of this.show.fixtures) { const a = at(f.id); if (a) out[f.id] = [a.stage, a.crowd].map((x) => x ?? { pan: -1, tilt: -1 }); }
@@ -3810,16 +3837,39 @@ class App {
     download(new Blob([xml], { type: 'application/xml' }), `${fileName(this.show)}.qxw`);
     return skipped;
   }
-  // A show file, or a QLC+ workspace (converted; the report says what came over).
-  async importShow(file: File): Promise<QxwReport | undefined> {
-    // (a show with its songs: they go into this browser's store, the show opens as from its file)
+  // The rig for CAD and the big desks: an MVR file (export/mvr.ts). Says how many went in.
+  exportMvr() {
+    const { bytes, lights, trusses, absent } = mvrArchive($state.snapshot(this.show) as Show);
+    download(new Blob([bytes as Uint8Array<ArrayBuffer>], { type: 'application/octet-stream' }), `${fileName(this.show)}.mvr`);
+    return { lights, trusses, absent };
+  }
+  // The plan from above as a DXF drawing (export/dxf.ts), metres
+  exportDxf() {
+    download(new Blob([toDxf($state.snapshot(this.show) as Show)], { type: 'application/dxf' }), `${fileName(this.show)}-plan.dxf`);
+  }
+  // What opening a file did, said: a QLC+ workspace's or an MVR rig's report, else "Opened ..."
+  sayImported(r: QxwReport | MvrReport | undefined, more = '') {
+    if (!r) { this.sayOpened(more); return; }
+    if ('kind' in r) { ui.toast(mvrSaid(r), 10000); return; }
+    const skipped = Object.entries(r.skipped).map(([k, n]) => `${n} ${k}`).join(', ');
+    ui.toast(`QLC+ workspace: ${r.fixtures} fixtures (${r.fromLibrary} from the library${r.unknown.length ? `, ${r.unknown.length} as raw channels` : ''}), ${r.scenes} scenes, ${r.lists} chasers, ${r.effects} EFX${skipped ? `. Not imported: ${skipped}` : ''}`, 9000);
+  }
+  // A show file, a QLC+ workspace or an MVR rig (converted; the report says what came over).
+  async importShow(file: File): Promise<QxwReport | MvrReport | undefined> {
+    // (a show with its songs: they go into this browser's store, the show opens as from its file;
+    // an MVR is a zip too, with its scene description at the top)
     if (isZip(new Uint8Array(await file.slice(0, 4).arrayBuffer()))) {
-      const b = unbundle(new Uint8Array(await file.arrayBuffer()));
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      let mvr = /\.mvr$/i.test(file.name);
+      if (!mvr) try { mvr = 'GeneralSceneDescription.xml' in unzipSync(bytes, { filter: (f) => f.name === 'GeneralSceneDescription.xml' }); } catch { /* unbundle says it's damaged */ }
+      if (mvr) return this.openMvr(bytes, file.name);
+      const b = unbundle(bytes);
       for (const s of b.songs) await putSong(s.key, s.blob).catch(() => {});
       if (b.model) await putModel(b.model.key, b.model.blob).catch(() => {});
       file = new File([b.json], file.name.replace(/\.zip$/i, '.json'), { type: 'application/json' });
     }
     const text = await file.text();
+    if (/<GeneralSceneDescription[\s>]/.test(text.slice(0, 2000))) return this.openMvr(text, file.name);
     if (/\.qxw$/i.test(file.name) || /<Workspace[\s>]/.test(text.slice(0, 500))) {
       const { show, report } = await fromQxw(text, findQlc, file.name.replace(/\.qxw$/i, ''));
       addStandardPresets(show);
@@ -3847,6 +3897,13 @@ class App {
     this.sayRepaired(notes);
     this.repaired = notes.length > 0;
     return undefined;
+  }
+  private async openMvr(src: Uint8Array | string, name: string): Promise<MvrReport> {
+    const { show, report } = await fromMvrFile(src, findFixture, name.replace(/\.(mvr|xml)$/i, '') || 'MVR rig');
+    addStandardPresets(show);
+    await this.startShow(show);
+    if (this.view === 'timeline') this.view = 'program';
+    return report;
   }
   private repaired = false;                 // (what was put right in the file is said: nothing over it)
   // A show file opened: on another laptop its box was one more grey dot at the top, and nothing lit

@@ -102,7 +102,7 @@
   let showFile = $state<HTMLInputElement>();
   async function open(f: File) {
     if (!await leaveStage()) return;
-    try { await app.importShow(f); app.sayOpened(); onclose(); } catch (x) { ui.toast((x as Error).message, 6000); }
+    try { const r = await app.importShow(f); app.sayImported(r); onclose(); } catch (x) { ui.toast((x as Error).message, 6000); }
   }
 
   const narrow = typeof window !== 'undefined' && window.innerWidth <= 760;
@@ -232,9 +232,9 @@
         <!-- made at home, playing at the venue: the show file from the other computer -->
         <div class="tile plain" style:--hue="var(--muted)">
           <div class="th"><span class="ic"><Icon name="folder" size={22} /></span><b>A show file</b></div>
-          <p class="blurb">A show saved on another computer (Shows, Save as file), or a QLC+ workspace.</p>
+          <p class="blurb">A show saved on another computer (Shows, Save as file), a QLC+ workspace, or a rig from CAD or a desk (MVR).</p>
           <div class="acts"><button onclick={() => showFile?.click()}>Open a show file</button></div>
-          <input type="file" accept=".json,.luxdmx,.qxw,.zip,application/json,application/zip" hidden bind:this={showFile}
+          <input type="file" accept=".json,.luxdmx,.qxw,.zip,.mvr,.xml,application/json,application/zip" hidden bind:this={showFile}
                  onchange={(e) => { const inp = e.target as HTMLInputElement; const f = inp.files?.[0]; inp.value = ''; if (f) void open(f); }} />
         </div>
       </div>

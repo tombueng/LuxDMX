@@ -6,6 +6,7 @@
 import type { Channel, ChannelRange, Fixture, FixtureMode, FixtureType, StageMark } from './types';
 import { capsOf, type FixtureKind } from './library';
 import { placesOfLight, shapeH, shapeSize, shapeStanding, shapeW, type Places } from './pixelLayout';
+import { snapToRig, type RigPiece } from './rigPieces';
 import { aimAt, aimRot, calibrate, DECK, defaultPlace, groundAt, nearestTruss, norm, toWorld, TRUSS_HANG, type Optics, type Room, type Rot, type V3 } from '../stage3d/geometry';
 import type { RigFixture, Sfx } from '../stage3d/rig';
 import type { Look } from '../stage3d/models';
@@ -160,9 +161,13 @@ export function boardReach(at: Places, size: number, rot: Rot): { below: number;
 // deck or the floor it's close to (standing on it), else where it was let go. Close is a hand's
 // width, not a metre: a light put up on a stand stays up. `reach`: a board's (0 for the others,
 // whose origin is their base or clamp).
-export function restAt(p: V3, kind: FixtureKind, reach: { below: number; above: number } | undefined, room: Room): { p: V3; on: 'truss' | 'deck' | 'floor' | 'air' } {
+// Your own trusses (settings.stage3d.rig) count as the room's do: the nearer one wins.
+export function restAt(p: V3, kind: FixtureKind, reach: { below: number; above: number } | undefined, room: Room, rig?: RigPiece[]): { p: V3; on: 'truss' | 'deck' | 'floor' | 'air' } {
   const t = nearestTruss(p.z, room), hang = reach ? t.y - 0.08 - reach.above : t.y - TRUSS_HANG;
-  if (Math.abs(p.y - hang) < 0.4 && Math.abs(p.z - t.z) < 0.4) return { p: { ...p, y: hang, z: t.z }, on: 'truss' };
+  const own = snapToRig(p, rig, reach ? 0.08 + reach.above : TRUSS_HANG);
+  const roomNear = Math.abs(p.y - hang) < 0.4 && Math.abs(p.z - t.z) < 0.4;
+  if (own && (!roomNear || own.d < Math.hypot(p.y - hang, p.z - t.z))) return { p: own.p, on: 'truss' };
+  if (roomNear) return { p: { ...p, y: hang, z: t.z }, on: 'truss' };
   const below = reach?.below ?? 0;
   // (within the deck's area a light can't be inside the deck: below its top it comes up onto it)
   if (onDeckArea(p, room) && p.y < DECK + below + 0.3) return { p: { ...p, y: DECK + below }, on: 'deck' };

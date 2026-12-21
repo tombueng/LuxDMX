@@ -62,6 +62,8 @@
   import { loadGoboFonts } from './goboFonts';
   import { boardReach, restAt } from '../model/fixtureSetup';
   import { buildVenue } from './venue';
+  import { OwnRig, middleOf } from './ownRig';
+  import { hungOn, moveRig, newTower, newTruss, orderAlong, resizeRig, snapTurn, spreadAlong, towersUnder, trussLen, turnRig, TRUSS_LENGTHS, TURN_SNAP, type RigPiece, type RigTruss } from '../model/rigPieces';
   import { Rig, type RigFixture } from './rig';
   import { rigFixtureFull } from './rigOf';
   import { Particles } from './particles';
@@ -71,7 +73,7 @@
   import { sectionStarts } from '../timeline/beat';
   import { mountThem } from '../ui/actions';
   import { spanOf, type Timeline } from '../model/timeline';
-  import type { Resolved, Show } from '../model/types';
+  import type { Fixture, Resolved, Show } from '../model/types';
   import { AUDIO_CODECS, ChunkFile, CODEC_NAMES, frameCount, RENDER_FPS, RENDER_ORDER, RENDER_SIZES, renderBits, renderName, timeLeft, tooBig, VIDEO_CODECS, type CardLimits, type RenderFps, type RenderSize } from '../render/offline';
   import { ShowAt } from '../render/showAt';
   import { mixSong } from '../render/audio';
@@ -103,6 +105,11 @@
 
   // the built-in room: the big stage in a hall, or a small club / pub (geometry.ts ROOMS)
   const room = $derived(roomFor(app.show.settings.stage3d));
+  // your own truss and towers (model/rigPieces.ts): drawn by ownRig; one of them selected at a time,
+  // apart from the lights (selecting one lets go of the other)
+  const rigNow = $derived(app.show.settings.stage3d?.rig ?? []);
+  let pieceSel = $state<string | null>(null);
+  const ownRig = new OwnRig();
   // every light as the 3D stage needs it (rebuilt when the lights, their types or places change)
   // (a light without a 3D place of its own goes where its plan position puts it in this room)
   const fixtures = $derived.by((): RigFixture[] => app.show.fixtures.map((f) => rigFixtureFull(f, app.modeOf(f.id), app.kinds[f.id] ?? 'other', app.types.get(f.typeId), room)));
@@ -370,7 +377,7 @@
   // shown again: the camera where the last view left it, the sliders as they're kept now
   function wake() {
     controls.connect(); gizmo.connect();
-    scene.add(proxy);
+    scene.add(proxy); scene.add(ownRig.group);
     lensBase = 0; lensSet = 0;
     restoreCam();
     glow = GLOW_3D.get(); hazeAmt = HAZE_3D.get(); ambient = AMBIENT_3D.get(); spill = SPILL_3D.get();
@@ -406,7 +413,7 @@
   function handOn(keep: boolean) {
     holding = false;
     canvas?.removeEventListener('pointerdown', pdown); canvas?.removeEventListener('pointerup', pup);
-    scene.remove(proxy);
+    scene.remove(proxy); scene.remove(ownRig.group);
     const s = scene, r = renderer;
     const freeAll = () => { free(s); (s.environment as THREE.Texture | null)?.dispose(); r.dispose(); r.forceContextLoss(); };
     if (keep) { canvas?.remove(); canvas?.classList.remove('take'); park({ renderer, canvas: canvas!, scene, camera, wash, venue, rig, particles, builtRoom, builtAct, shape, custom, customFor, free: freeAll }); }
@@ -465,12 +472,15 @@
       const on = (e as unknown as { value: boolean }).value;
       controls.enabled = !on;
       // (one undo step for the whole drag: no saves half-way through it)
-      if (on) { app.checkpoint(); app.holdUndo = true; grab(); } else { app.holdUndo = false; if (gizmo.mode === 'translate') snapAll(); dragStart = null; app.markDirty(0); }
+      // (a piece of your truss: it and what hangs on it, see pieceGrab)
+      if (on && gizmoOn === 'piece' && pieceSel) { pieceGrab(pieceSel, gizmo.mode === 'rotate' ? 'turn' : 'move'); return; }
+      if (!on && pieceDrag) { pieceDrop(); return; }
+      if (on) { app.checkpoint(); app.holdUndo = true; grab(); } else { app.holdUndo = false; if (gizmo.mode === 'translate') snapAll(); dragStart = null; app.markDirty(0); app.lightsMoved(movedFrom); movedFrom = []; }
     });
-    gizmo.addEventListener('objectChange', () => moved());
+    gizmo.addEventListener('objectChange', () => (pieceDrag ? pieceMoved(shiftHeld) : moved()));
     overlay.add(gizmo.getHelper());
     overlay.add(measGroup);
-    scene.add(proxy);
+    scene.add(proxy); scene.add(ownRig.group);
     composer = new EffectComposer(renderer);
     composer.addPass(new RenderPass(scene, camera));
     meter = new ExposureMeter(45);
@@ -516,12 +526,23 @@
         // (mean: the picture's average light, red, green and blue alike: how dark a dark stage is)
         return { nan, over, max, mean: sum / (w * h * 3), pixels: w * h };
       },
-      internals: { THREE, renderer, scene, camera, controls, composer, bloom, view, meter, overlay },
+      internals: { THREE, renderer, scene, camera, controls, composer, bloom, view, meter, overlay, gizmo },
       flying: () => !!fly,
       measure: () => (meas ? { a: { ...meas.a }, b: meas.b ? { ...meas.b } : undefined, said: measSaid } : null),
       // the room and its people, what the band's banners show; the take running (its frame count)
       venue: () => ({ room: venue.room, key: builtRoom, crowd: venue.crowdCount, group: venue.group.uuid, band: venue.bandInfo(), deck: { ...room.deck }, truss: room.truss.map((t) => ({ ...t })) }),
       where: (id: string) => { const f = fixtures.find((x) => x.id === id); return f ? { ...f.p } : null; },
+      // your own truss: the pieces, the one selected, where one's middle is on screen; moveRig moves
+      // one by d as the gizmo's drag does (the same grab, move and let go: what hangs on it goes along)
+      rig: () => ({ pieces: $state.snapshot(rigNow), sel: pieceSel, drawn: ownRig.group.children.length }),
+      screenOfPiece: (id: string) => { const p = rigNow.find((r) => r.id === id); if (!p) return null; const v = middleOf(p).project(camera), r = canvas!.getBoundingClientRect(); return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height }; },
+      moveRig: (id: string, d: V3) => shiftPiece(id, d),
+      // turnRig turns one by deg about its middle as the gizmo's Turn drag does (snapped to 15° unless
+      // free, as with Shift held); length, height and spreading lights as the panels do them
+      turnRig: (id: string, deg: number, free = false) => turnPiece(id, deg, free),
+      setLength: (id: string, len: number) => setLength(id, len),
+      setHeight: (id: string, h: number) => setHeight(id, h),
+      spreadOn: (id: string, ids?: string[]) => spreadOn(id, ids ?? [...app.selected]),
       take: () => take,
       // a moving head where its motors are (degrees), and the haze the beams get now
       head: (id: string) => rig.headOf(id),
@@ -577,6 +598,7 @@
     if (holding && camera && controls) { camSaved = 0; keepCam(); }
     cancelAnimationFrame(raf);
     dropParts();
+    ownRig.dispose();
     if (import.meta.env.DEV && (window as unknown as { __stage3d?: unknown }).__stage3d === devHook) delete (window as unknown as { __stage3d?: unknown }).__stage3d;
     if (holding) { feedFree(); handOn(ui.stage3dNow); }
     // (3D switched off with the world parked by a view's stage that went away first: given back)
@@ -640,17 +662,41 @@
     if (!rig) return;
     untrack(() => { if (list === rigFor) return; rigFor = list; if (sig !== shape) { shape = sig; rig.build(list); } else rig.place(list); });
   });
+  // your truss as it is now (and which piece is selected); a piece that went (Undo, Delete) is let go
+  $effect(() => {
+    const list = rigNow, sel = pieceSel, sig = JSON.stringify(list);
+    if (sel && !list.some((r) => r.id === sel)) { untrack(() => (pieceSel = null)); return; }
+    if (!holding) return;
+    untrack(() => { void sig; ownRig.set(list, sel); });
+  });
+  // (a light selected: the piece is let go; and a readonly stage never holds one)
+  $effect(() => { if (app.selected.length || readonly) untrack(() => (pieceSel = null)); });
   // The gizmo sits at the middle of the selection: Move moves them all, Turn turns each one in its
   // place by the same amount (ten PARs tipped 10° more), one at a time it's that light's own.
+  // A piece of your truss selected: the gizmo moves it (Select or Move), with what hangs on it.
+  let gizmoOn: 'lights' | 'piece' = 'lights';
   $effect(() => {
     // (only while this stage has the world; on it again when it's shown again)
     if (!holding) return;
-    const sel = app.selected, m = mode;
+    const sel = app.selected, m = mode, piece = pieceSel ? rigNow.find((r) => r.id === pieceSel) : undefined, pieceAt = piece ? JSON.stringify(piece) : '';
     // (and wherever they are now: after Hang, Reset or Undo it sits on them, not where they were)
     const where = fixtures.filter((x) => sel.includes(x.id)).map((f) => `${f.p.x},${f.p.y},${f.p.z},${f.rot.yaw},${f.rot.pitch},${f.rot.roll}`).join();
     untrack(() => {
-      void where;
-      if (!gizmo || dragStart) return;
+      void where; void pieceAt;
+      if (!gizmo || dragStart || pieceDrag) return;
+      if (piece && (m === 'select' || m === 'move' || m === 'turn') && !readonly) {
+        gizmoOn = 'piece';
+        // (Turn: a truss goes round its middle about the vertical, the one ring; a tower doesn't turn)
+        if (m === 'turn' && piece.kind !== 'truss') { gizmo.detach(); return; }
+        proxy.position.copy(middleOf(piece)); proxy.quaternion.identity();
+        gizmo.setMode(m === 'turn' ? 'rotate' : 'translate'); gizmo.setSpace('world'); gizmo.setTranslationSnap(0.05);
+        gizmo.setRotationSnap(shiftHeld ? null : TURN_SNAP * RD);
+        gizmo.showX = gizmo.showZ = m !== 'turn'; gizmo.showY = true;
+        gizmo.attach(proxy);
+        return;
+      }
+      gizmoOn = 'lights';
+      gizmo.showX = gizmo.showY = gizmo.showZ = true;
       const fs = (m === 'move' || m === 'turn') && !readonly ? fixtures.filter((x) => sel.includes(x.id)) : [];
       if (!fs.length) { gizmo.detach(); return; }
       const c = fs.reduce((a, f) => a.add(new THREE.Vector3(f.p.x, f.p.y, f.p.z)), new THREE.Vector3()).divideScalar(fs.length);
@@ -667,7 +713,9 @@
   const rotOf = (q: THREE.Quaternion): Rot => { const e = new THREE.Euler().setFromQuaternion(q, 'YXZ'); return { yaw: Math.round(e.y / RD * 10) / 10, pitch: Math.round(e.x / RD * 10) / 10, roll: Math.round(e.z / RD * 10) / 10 }; };
   const r1 = (v: number) => Math.round(v * 100) / 100 + 0;      // (+ 0: no -0 in the show file)
   let dragStart: { p: THREE.Vector3; q: THREE.Quaternion; items: { id: string; p: V3; q: THREE.Quaternion }[] } | null = null;
+  let movedFrom: Fixture[] = [];   // the lights as they were when the drag began (their beams: app.lightsMoved)
   function grab() {
+    movedFrom = $state.snapshot(app.show.fixtures.filter((f) => app.selected.includes(f.id))) as Fixture[];
     dragStart = { p: proxy.position.clone(), q: proxy.quaternion.clone(), items: fixtures.filter((f) => app.selected.includes(f.id)).map((f) => ({ id: f.id, p: { ...f.p }, q: quatOf(f.rot) })) };
   }
   // the gizmo moved or turned: every light in the selection follows (and its plan position too)
@@ -688,7 +736,7 @@
       const f = app.show.fixtures.find((x) => x.id === id), r = fixtures.find((x) => x.id === id);
       if (!f?.p3) continue;
       const rot = f.rot ?? r?.rot ?? { yaw: 0, pitch: 0, roll: 0 };
-      const rest = restAt(f.p3, app.kinds[f.id] ?? 'other', r?.shape ? boardReach(r.shape, r.size!, rot) : undefined, room);
+      const rest = restAt(f.p3, app.kinds[f.id] ?? 'other', r?.shape ? boardReach(r.shape, r.size!, rot) : undefined, room, rigNow);
       if (rest.on === 'air') continue;
       f.p3 = { x: r1(rest.p.x), y: Math.round(rest.p.y * 1000) / 1000, z: r1(rest.p.z) };
       if (app.kinds[f.id] === 'mover' && f.rot) {
@@ -698,6 +746,175 @@
       }
     }
   }
+
+  // ---- your own truss: add, move (with what hangs on it), delete
+  // A truss dragged: every light hanging on it when the drag began goes along by as much (and the
+  // towers under its ends); let go, the heads' beams stay on their spots or go with it
+  // (app.lightsMoved, the show's pick). One undo step for the drag.
+  // A truss turned (Turn): it goes round its middle about the vertical, what hangs on it goes round
+  // with it (each light's yaw turned by as much), its towers too; 15° steps, Shift held: free.
+  let pieceDrag: { id: string; how: 'move' | 'turn'; from: THREE.Vector3; start: Parameters<typeof turnRig>[3]; rots: Map<string, Rot> } | null = null;
+  let shiftHeld = false;
+  function pieceGrab(id: string, how: 'move' | 'turn' = 'move') {
+    const rig = $state.snapshot(rigNow) as RigPiece[], p = rig.find((r) => r.id === id);
+    if (!p) return;
+    app.checkpoint(); app.holdUndo = true;
+    const lights = fixtures.map((f) => ({ id: f.id, p: { ...f.p }, yaw: f.rot.yaw }));
+    const hung = p.kind === 'truss' ? hungOn(p, lights) : [];
+    movedFrom = $state.snapshot(app.show.fixtures.filter((f) => hung.includes(f.id))) as Fixture[];
+    pieceDrag = { id, how, from: proxy.position.clone(), start: { rig, lights, hung, towers: p.kind === 'truss' ? towersUnder(p, rig) : [] }, rots: new Map(fixtures.filter((f) => hung.includes(f.id)).map((f) => [f.id, { ...f.rot }])) };
+  }
+  function pieceMoved(free = false) {
+    if (!pieceDrag || !app.show.settings.stage3d) return;
+    if (pieceDrag.how === 'turn') {
+      const deg = snapTurn(new THREE.Euler().setFromQuaternion(proxy.quaternion, 'YXZ').y / RD, free);
+      const r = turnRig(rigNow, pieceDrag.id, deg, pieceDrag.start);
+      app.show.settings.stage3d.rig = r.rig;
+      for (const l of r.lights) {
+        const f = app.show.fixtures.find((x) => x.id === l.id), rot = pieceDrag.rots.get(l.id);
+        if (!f || !rot) continue;
+        f.p3 = l.p3; f.rot = { ...rot, yaw: l.yaw };
+        const pl = worldToPlan(l.p3.x, l.p3.z, room); f.x = pl.x; f.y = pl.y;
+      }
+      return;
+    }
+    const d = proxy.position.clone().sub(pieceDrag.from), p = pieceDrag.start.rig.find((r) => r.id === pieceDrag!.id)!;
+    // (not into the floor: a truss's low end stays half a metre up, a tower at least that tall)
+    const low = p.kind === 'truss' ? Math.min(p.a.y, p.b.y) : p.h;
+    d.y = Math.max(d.y, 0.5 - low);
+    const r = moveRig(rigNow, pieceDrag.id, { x: d.x, y: d.y, z: d.z }, pieceDrag.start);
+    app.show.settings.stage3d.rig = r.rig;
+    for (const l of r.lights) {
+      const f = app.show.fixtures.find((x) => x.id === l.id);
+      if (!f) continue;
+      // (its turn kept as it is: one without its own would be turned again for its new place)
+      f.p3 = l.p3; f.rot ??= pieceDrag.rots.get(l.id);
+      const pl = worldToPlan(l.p3.x, l.p3.z, room); f.x = pl.x; f.y = pl.y;
+    }
+  }
+  function pieceDrop() {
+    app.holdUndo = false; pieceDrag = null; app.markDirty(0);
+    app.lightsMoved(movedFrom); movedFrom = [];
+  }
+  // a piece moved by d / a truss turned by deg in one go, through the drag's own grab, move and let go
+  function shiftPiece(id: string, d: V3) {
+    const p = rigNow.find((r) => r.id === id);
+    if (!p) return false;
+    app.selectNone(); pieceSel = id; proxy.position.copy(middleOf(p)); proxy.quaternion.identity();
+    pieceGrab(id, 'move'); proxy.position.add(new THREE.Vector3(d.x, d.y, d.z)); pieceMoved(); pieceDrop();
+    return true;
+  }
+  function turnPiece(id: string, deg: number, free = false) {
+    const p = rigNow.find((r) => r.id === id);
+    if (p?.kind !== 'truss') return false;
+    app.selectNone(); pieceSel = id; proxy.position.copy(middleOf(p)); proxy.quaternion.identity();
+    pieceGrab(id, 'turn'); proxy.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), deg * RD); pieceMoved(free); pieceDrop();
+    proxy.quaternion.identity();
+    return true;
+  }
+  // the truss's bottom chord (its lower end) this high: it and what hangs on it go up or down
+  function setHeight(id: string, h: number) {
+    const p = rigNow.find((r) => r.id === id);
+    if (p?.kind !== 'truss' || !Number.isFinite(h)) return false;
+    return shiftPiece(id, { x: 0, y: Math.max(0.5, Math.min(room.ceiling - 0.3, h)) - Math.min(p.a.y, p.b.y), z: 0 });
+  }
+  // another standard length, its middle kept (model/rigPieces.ts resizeRig: its towers go to the new
+  // ends; lights that would be past an end are spread out along it)
+  function setLength(id: string, len: number) {
+    const p = rigNow.find((r) => r.id === id);
+    if (p?.kind !== 'truss' || !app.show.settings.stage3d || !(len >= 0.5)) return false;
+    const r = resizeRig($state.snapshot(rigNow) as RigPiece[], id, len, fixtures.map((f) => ({ id: f.id, p: { ...f.p } })));
+    const ids = r.lights.map((l) => l.id), before = $state.snapshot(app.show.fixtures.filter((f) => ids.includes(f.id))) as Fixture[];
+    app.checkpoint();
+    app.show.settings.stage3d.rig = r.rig;
+    for (const l of r.lights) {
+      const f = app.show.fixtures.find((x) => x.id === l.id), fr = fixtures.find((x) => x.id === l.id);
+      if (!f) continue;
+      f.p3 = l.p3; f.rot ??= fr ? { ...fr.rot } : undefined;
+      const pl = worldToPlan(l.p3.x, l.p3.z, room); f.x = pl.x; f.y = pl.y;
+    }
+    app.markDirty(0);
+    app.lightsMoved(before);
+    return true;
+  }
+  // Lights put on a truss: evenly along it (in the order they come along it, the outer two a quarter
+  // metre in from its ends), hung under it as Hang does (a head upside down, a PAR pointing down, a
+  // ring by its top, a machine on top, level, towards the band). Their beams: app.lightsMoved.
+  function spreadOn(id: string, ids: string[]) {
+    const t = rigNow.find((r): r is RigTruss => r.id === id && r.kind === 'truss');
+    const list = t ? orderAlong(t, fixtures.filter((f) => ids.includes(f.id))) : [];
+    if (!t || !list.length) return 0;
+    const before = $state.snapshot(app.show.fixtures.filter((f) => ids.includes(f.id))) as Fixture[];
+    app.checkpoint();
+    const pts = spreadAlong(t, list.length);
+    list.forEach((r, i) => {
+      const f = app.show.fixtures.find((x) => x.id === r.id), q = pts[i];
+      if (!f) return;
+      if (r.fog || r.sfx) { f.p3 = { x: q.x, y: r1(q.y + 0.2), z: q.z }; f.rot = { yaw: faceBand(f.p3), pitch: 0, roll: 0 }; }
+      else if (r.shape) { f.p3 = { x: q.x, y: Math.round((q.y - 0.08 - boardReach(r.shape, r.size!, r.rot).above) * 1000) / 1000, z: q.z }; f.rot = { ...r.rot }; }
+      else {
+        f.p3 = { x: q.x, y: r1(q.y - TRUSS_HANG), z: q.z };
+        f.rot = r.kind === 'mover' ? { ...r.rot, roll: Math.abs(r.rot.roll) < 90 ? 180 : r.rot.roll } : { ...r.rot, roll: 0, pitch: Math.max(110, r.rot.pitch) };
+      }
+      const pl = worldToPlan(f.p3.x, f.p3.z, room); f.x = pl.x; f.y = pl.y;
+    });
+    app.markDirty(0);
+    app.lightsMoved(before);
+    return list.length;
+  }
+  // the lights already on the selected truss, spread out evenly on it again
+  const respread = (t: RigTruss) => spreadOn(t.id, hungOn(t, fixtures.map((f) => ({ id: f.id, p: f.p }))));
+  // where a new piece goes: over the middle of the deck (the room's middle without one), a metre
+  // under the room's lowest truss (clear of it), at least 2.5 m over what's under it
+  function newHeight() {
+    const ground = room.deck.x > 0 ? DECK : 0, low = room.truss.length ? Math.min(...room.truss.map((t) => t.y)) - 1 : ground + 4;
+    return Math.max(ground + 2.5, Math.min(room.ceiling - 0.8, low));
+  }
+  const stageMiddle = () => (room.deck.x > 0 ? (room.deck.z0 + room.deck.z1) / 2 : room.zc);
+  function putRig(list: RigPiece[], sel: string | null) {
+    app.show.settings.stage3d = { ...app.show.settings.stage3d, rig: list.length ? list : undefined };
+    app.selectNone(); pieceSel = sel;
+    app.markDirty(0);
+  }
+  function addTruss() {
+    app.checkpoint();
+    const t = newTruss(rigNow, newHeight(), stageMiddle());
+    putRig([...rigNow, t], t.id);
+    if (mode !== 'select' && mode !== 'move') mode = 'move';
+  }
+  function addTower() {
+    app.checkpoint();
+    const under = rigNow.find((r): r is RigTruss => r.id === pieceSel && r.kind === 'truss');
+    const t = newTower(rigNow, under, 0, stageMiddle(), newHeight() + 0.3);
+    putRig([...rigNow, t], under ? under.id : t.id);
+  }
+  // Delete: a truss with lights on it asks first, take them down too (deleted as the lights' own
+  // Delete does: out of their groups, cues and presets) or leave them where they are, in the air.
+  // Either way one Undo puts it all back.
+  async function removePiece(id: string) {
+    const p = rigNow.find((r) => r.id === id);
+    if (!p) return;
+    const hung = p.kind === 'truss' ? hungOn(p, fixtures.map((f) => ({ id: f.id, p: f.p }))) : [];
+    if (!hung.length) { app.checkpoint(); putRig(rigNow.filter((r) => r.id !== id), null); return; }
+    const n = hung.length, them = n === 1 ? 'it' : 'them';
+    const a = await ui.choose(`${n === 1 ? '1 light hangs' : `${n} lights hang`} on it`,
+      `Take ${them} down too, or leave ${them} where ${n === 1 ? 'it is' : 'they are'}? Taken down, ${n === 1 ? 'it\'s' : 'they\'re'} deleted, out of the groups, cues and presets too (Undo brings it all back).`,
+      `Take ${them} down`, `Leave ${them} there`);
+    if (!a || !rigNow.some((r) => r.id === id)) return;
+    if (a === 'ok') {
+      // (the lights first: their delete marks the step, the truss goes in the same one)
+      const r = app.removeFixtures(hung);
+      putRig(rigNow.filter((x) => x.id !== id), null);
+      app.toastUndo(`Took the truss down with ${n === 1 ? '1 light' : `${n} lights`}${r.cues ? ` (${n > 1 ? 'they were' : 'it was'} in ${r.cues} cue${r.cues > 1 ? 's' : ''})` : ''}`);
+    } else { app.checkpoint(); putRig(rigNow.filter((x) => x.id !== id), null); }
+  }
+  const selPiece = $derived(pieceSel ? rigNow.find((r) => r.id === pieceSel) : undefined);
+  const pieceName = (p: RigPiece) => p.kind === 'truss' ? `Truss, ${(Math.hypot(p.b.x - p.a.x, p.b.y - p.a.y, p.b.z - p.a.z)).toFixed(1)} m` : `Tower, ${p.h.toFixed(1)} m`;
+  const lenLabel = (v: number) => `${Math.round(v * 100) / 100} m`;
+  // a truss by its name in a list (truss2 → "Truss 2, 4 m")
+  const trussLabel = (t: RigTruss) => `${t.id.replace(/^truss(\d+)$/, 'Truss $1')}, ${lenLabel(trussLen(t))}`;
+  const ownTrusses = $derived(rigNow.filter((r): r is RigTruss => r.kind === 'truss'));
+  const hungCount = $derived(selPiece?.kind === 'truss' ? hungOn(selPiece, fixtures.map((f) => ({ id: f.id, p: f.p }))).length : 0);
 
   // ---- the selection's numbers: one value for all of them, or "mixed"; − / + moves each one
   type Field = 'x' | 'y' | 'z' | 'yaw' | 'pitch' | 'roll';
@@ -775,8 +992,12 @@
     if (mode === 'measure') { measure(); return; }
     if (readonly) return;                  // (a Live page or the timeline's picture: looking, not picking lights)
     const id = rig.pick(ray);
-    if (id) app.select(id, e.shiftKey || e.ctrlKey || e.metaKey);
-    else if (!e.shiftKey && mode === 'select') app.selectNone();
+    if (id) { pieceSel = null; app.select(id, e.shiftKey || e.ctrlKey || e.metaKey); return; }
+    // (a piece of your truss: selected on its own, the gizmo on it)
+    const pc = mode === 'select' || mode === 'move' || mode === 'turn' ? ownRig.pick(ray) : undefined;
+    if (pc) { app.selectNone(); pieceSel = pc.id; return; }
+    pieceSel = null;
+    if (!e.shiftKey && mode === 'select') app.selectNone();
   }
   // where the click meets the deck (or the floor in front of it)
   // (the first thing in the room the click's ray meets: the deck, the floor, a wall, the ceiling, the
@@ -1519,8 +1740,21 @@
     if (fromMore) void tick().then(() => venueEl?.querySelector<HTMLElement>('button.load')?.focus());
   }
   function closeVenue() { venuePanel = false; (venueBtn ?? moreBtn)?.focus(); }
+  // (Shift held while turning a truss: free, no 15° steps)
+  function shiftKey(e: KeyboardEvent) {
+    if (shiftHeld === e.shiftKey) return;
+    shiftHeld = e.shiftKey;
+    if (gizmo && gizmoOn === 'piece' && gizmo.mode === 'rotate') gizmo.setRotationSnap(shiftHeld ? null : TURN_SNAP * RD);
+  }
   function keys(e: KeyboardEvent) {
+    shiftKey(e);
     if (e.key === 'Escape' && venuePanel && shownNow && !dialogOpen()) { e.preventDefault(); closeVenue(); }
+    // (a piece of your truss selected: Delete takes it away, Escape lets go of it; not while typing)
+    const typing = (e.target as HTMLElement | null)?.closest?.('input, textarea, select, [contenteditable="true"]');
+    if (pieceSel && shownNow && !readonly && !dialogOpen() && !typing && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); void removePiece(pieceSel); }
+      else if (e.key === 'Escape' && !venuePanel) { e.preventDefault(); pieceSel = null; }
+    }
     else if (e.key === 'Escape' && mode === 'measure' && meas && shownNow && !dialogOpen()) { e.preventDefault(); meas = null; }
   }
   // the selection's panel folds to its name (kept per browser)
@@ -1530,7 +1764,7 @@
 
 <svelte:document onfullscreenchange={() => { full = !!document.fullscreenElement; queueMicrotask(resize); }} onvisibilitychange={hiddenTake} />
 <!-- (leaving the page ends a take cleanly; there's no time left to save it) -->
-<svelte:window onkeydown={keys} onpagehide={() => { if (take) void stopRecording(false, true); }} />
+<svelte:window onkeydown={keys} onkeyup={shiftKey} onblur={() => { shiftHeld = false; }} onpagehide={() => { if (take) void stopRecording(false, true); }} />
 
 <!-- the tools that sit in the toolbar when there's room, in More (⋯) when there isn't -->
 {#snippet cameraSeg()}
@@ -1693,6 +1927,12 @@
             <label class="ck"><input type="checkbox" checked={size.riser} onchange={(e) => setSize('riser', (e.target as HTMLInputElement).checked)} /> On a riser ({DECK} m up); off: on the floor</label>
           </div>
         {/if}
+        <!-- your own truss and towers, on top of the room's (model/rigPieces.ts) -->
+        <div class="ownrig" role="group" aria-label="Your own truss">
+          <span class="faint">Your truss{rigNow.length ? `: ${rigNow.length} ${rigNow.length === 1 ? 'piece' : 'pieces'}` : ''}</span>
+          <button class="ghost" onclick={addTruss} title="A 4 m straight truss over the middle of the stage: click it to select it, drag the arrows to move it (what hangs on it goes along)">Add truss</button>
+          <button class="ghost" onclick={addTower} title="A ground support tower: under the selected truss's free end, or in the middle of the stage">Add tower</button>
+        </div>
         <label class="fld bandname"><span>Band name (on the banners and screens)</span>
           <input type="text" maxlength="60" value={app.show.settings.bandName ?? ''} placeholder="Empty: the band's picture" aria-label="Band name"
             oninput={(e) => previewBand((e.target as HTMLInputElement).value)} onchange={(e) => setBandName((e.target as HTMLInputElement).value)} onkeydown={(e) => { e.stopPropagation(); if (e.key === 'Enter') setBandName((e.target as HTMLInputElement).value); }} /></label>
@@ -1723,6 +1963,14 @@
           <button class="ghost" onclick={() => mount('deck')} title="Standing on the deck">On the deck</button>
           <button class="ghost" onclick={() => mount('floor')} title="On the floor in front of the stage">In front</button>
           {#if selFx.length > 2}<button class="ghost" onclick={spread} title="Evenly between the outermost two">Spread</button>{/if}
+          {#if ownTrusses.length}
+            <!-- (onto one of your own trusses: spread evenly along it, hung under it) -->
+            <select class="hangon" aria-label="Hang on truss" title="Spread them evenly along one of your trusses, hung under it (the outer two a quarter metre in from its ends)" value=""
+              onchange={(e) => { const el = e.target as HTMLSelectElement, id = el.value; el.value = ''; if (id) spreadOn(id, [...app.selected]); }}>
+              <option value="">Hang on truss…</option>
+              {#each ownTrusses as t (t.id)}<option value={t.id}>{trussLabel(t)}</option>{/each}
+            </select>
+          {/if}
           <button class="ghost" onclick={() => mountThem(app.selected[0])} title="Place and turn them: in a row, an arc, a circle, on a truss; all pointed the same way, at a mark or fanned out; pan, tilt, beam and brightness">Place…</button>
           <button class="ghost" onclick={resetPlace} title="Back to where the plan puts them">Reset</button>
         {/if}
@@ -1742,6 +1990,34 @@
         {/each}
       </div>
       {/if}
+    </div>
+  {/if}
+  {#if !readonly && selPiece}
+    <div class="sel" role="group" aria-label="The selected truss">
+      <div class="row1">
+        <b>{pieceName(selPiece)}</b>
+        {#if selPiece.kind === 'truss'}<span class="faint">{hungCount === 0 ? 'nothing on it' : hungCount === 1 ? '1 light on it' : `${hungCount} lights on it`}</span>{/if}
+        {#if selPiece.kind === 'truss' && hungCount > 1}<button class="ghost" onclick={() => respread(selPiece as RigTruss)} title="The lights on it evenly along it, the outer two a quarter metre in from its ends">Spread them out</button>{/if}
+        {#if selPiece.kind === 'truss'}<button class="ghost" onclick={addTower} title="A ground support tower under its free end">Tower under it</button>{/if}
+        <button class="ghost" onclick={() => void removePiece(selPiece.id)} title="Take it away (Delete); with lights on it, it asks whether they come down too">Delete</button>
+      </div>
+      {#if selPiece.kind === 'truss'}
+        {@const len = trussLen(selPiece)}
+        <div class="fields">
+          <!-- (the standard F34 lengths; it keeps its middle) -->
+          <label class="fld"><span>Length</span>
+            <select value={String(Math.round(len * 100) / 100)} aria-label="Truss length" title="Standard F34 lengths; it keeps its middle, its towers go to the new ends"
+              onchange={(e) => setLength(selPiece.id, +(e.target as HTMLSelectElement).value)}>
+              {#if !TRUSS_LENGTHS.some((v) => Math.abs(v - len) < 0.005)}<option value={String(Math.round(len * 100) / 100)}>{lenLabel(len)}</option>{/if}
+              {#each TRUSS_LENGTHS as v (v)}<option value={String(v)}>{lenLabel(v)}</option>{/each}
+            </select></label>
+          <label class="fld"><span>Height m</span>
+            <input type="number" min="0.5" step="0.1" value={Math.round(Math.min(selPiece.a.y, selPiece.b.y) * 100) / 100} aria-label="Truss height (m)" title="Its bottom chord over the floor: what hangs on it goes up or down with it"
+              onchange={(e) => setHeight(selPiece.id, (e.target as HTMLInputElement).valueAsNumber)} onkeydown={(e) => e.stopPropagation()} /></label>
+        </div>
+      {/if}
+      {#if mode === 'select' || mode === 'move'}<span class="faint hint">Drag the arrows to move it{selPiece.kind === 'truss' ? ': what hangs on it goes along' : ''}.</span>{/if}
+      {#if mode === 'turn'}<span class="faint hint">{selPiece.kind === 'truss' ? 'Drag the ring to turn it round its middle (15° steps, Shift held: free): what hangs on it turns with it.' : "A tower doesn't turn: Select or Move moves it."}</span>{/if}
     </div>
   {/if}
 </div>
@@ -1814,6 +2090,10 @@
   .venue .rooms { flex: 1 1 100%; flex-wrap: wrap; }   /* (six rooms: two rows, never wider than the panel) */
   .venue .rooms button { flex: 1 1 30%; font-size: .8rem; padding: .2rem .5rem; }
   .venue .bandname { flex: 1 1 100%; }
+  .venue .ownrig { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; padding-bottom: .35rem; border-bottom: 1px solid var(--line); }
+  .venue .ownrig .faint { flex: 1 1 auto; font-size: .8rem; }
+  .venue .ownrig button { font-size: .8rem; padding: .2rem .5rem; }
+  .sel .hint { font-size: .75rem; }
   .rpanel .what { flex: 1 1 100%; display: flex; flex-direction: column; gap: .2rem; }
   .rpanel .what input[type=number] { width: 4.2em; padding: .05rem .25rem; font-size: .8rem; min-height: 0; }
   .rpanel .what .secs { padding-left: 1.4rem; }
@@ -1838,6 +2118,7 @@
   .nud input::placeholder { color: var(--faint); font-style: italic; }
   .sel b { font-size: .85rem; }
   .sel button { font-size: .8rem; padding: .15rem .5rem; }
+  .sel select { font-size: .8rem; padding: .15rem .3rem; }
   .sel .nud button { min-width: 28px; min-height: 28px; padding: 0 .35rem; font-size: .95rem; }
   /* a phone: the panel's two rows scroll sideways instead of piling up over the stage */
   .narrow .sel:not(.folded) { right: .4rem; }
