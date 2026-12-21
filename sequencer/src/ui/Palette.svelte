@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { askStrobeMax } from './limits';
+  import { askStrobeMax, askProgFade } from './limits';
   import { cueNumber } from '../model/cuenum';
   // Ctrl+K: type a few letters of anything (a light, a group, a preset, an effect, a cue, a
   // template or a command) and press Enter.
@@ -63,6 +63,7 @@
     cmd(app.show.settings.recordChanges ? 'Record whole looks again (each touched light as it looks)' : 'Record only changes (what the programmer holds, as desks do)', 'record', () => { app.checkpoint(); if (app.show.settings.recordChanges) delete app.show.settings.recordChanges; else app.show.settings.recordChanges = true; app.markDirty(0); });
     cmd(app.blackout ? 'Blackout off' : 'Blackout on', 'moon', () => (app.blackout = !app.blackout));
     cmd(app.show.settings.strobeMax !== undefined ? `Strobe limit: ${Math.round(app.show.settings.strobeMax * 100)} % (change)…` : 'Strobe limit…', 'sliders', () => void askStrobeMax(), undefined, 'strobe limit maximum photosensitive epilepsy safe slow flicker cap');
+    cmd(app.show.settings.progFade ? `Programmer fade: ${app.show.settings.progFade} s (change)…` : 'Programmer fade…', 'sliders', () => void askProgFade(), undefined, 'programmer fade time glide clear palette smooth soft change');
     // (the tempo typed in; tapping is the Tap button or N on Live)
     cmd(`Tempo: ${app.show.settings.bpm} BPM (type it in)…`, 'music', () => void setTempo(), undefined, 'tempo bpm speed beat tap clock');
     cmd('Release everything', 'stop', () => app.releaseAll(), undefined, 'release all stop lists fade off');

@@ -33,6 +33,11 @@
 
   let { onclose }: { onclose: () => void } = $props();
 
+  // A picture of each show on its 3D stage (made by tools/previews from the stage itself; bundled,
+  // so it's there offline too). Found by the show's name: "DJ / Party" is dj-party.webp.
+  const PICS = import.meta.glob<string>('../assets/previews/*.webp', { eager: true, query: '?url', import: 'default' });
+  const picOf = (name: string) => PICS[`../assets/previews/${name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}.webp`] ?? '';
+
 
   // the demos (content/demos.ts, loaded with the welcome: the shows' code stays out of the page
   // until wanted); their names and words are here at once, the rest when it has come
@@ -116,6 +121,15 @@
     </select></label>
   <p class="credit">{#if s}{GENRES[s.genre]}, {Math.round(s.bpm)} BPM, {clockOf(s.duration, false)} · {s.license}{:else}Made in the browser, nothing to download{/if}</p>
 {/snippet}
+{#snippet picture(name: string, icon: string, size: string, badge: string)}
+  <!-- (the show on its stage, its name over the picture; no picture: its colour) -->
+  {@const src = picOf(name)}
+  <div class="ph" class:none={!src}>
+    {#if src}<img {src} alt="" loading="lazy" decoding="async" />{/if}
+    {#if badge}<span class="badge">{badge}</span>{/if}
+    <div class="cap"><span class="ic"><Icon name={icon} size={20} /></span><b>{name}</b>{#if size}<small>{size}</small>{/if}</div>
+  </div>
+{/snippet}
 {#snippet getting(s: CatalogSong | undefined)}
   <button class="primary" disabled aria-busy="true"><Icon name="play" />{s && dl ? `Getting the song… ${pct(dl)}` : 'Starting…'}</button>
   <button onclick={() => { dl?.ctl.abort(); dl = null; }}>Cancel</button>
@@ -136,10 +150,10 @@
           {#each demos as d (d.id)}
             {@const song = d.song ? songOf(d) : ''}
             {@const s = song && song !== 'beat' ? demoSong(song) : undefined}
-            <div class="tile" role="group" aria-label={d.name} style:--hue={HUE[d.id] ?? 'var(--orange)'}>
-              <div class="th"><span class="ic"><Icon name={d.icon} size={22} /></span><b>{d.name}</b></div>
+            <div class="tile pic" class:hero={d.id === 'festival'} role="group" aria-label={d.name} style:--hue={HUE[d.id] ?? 'var(--orange)'}>
+              {@render picture(d.name, d.icon, sizeSaid(`d:${d.id}`), d.id === 'festival' ? 'Our biggest show' : '')}
+              <div class="body">
               <p class="blurb">{d.blurb}</p>
-              <p class="meta">{sizeSaid(`d:${d.id}`) || ' '}</p>
               {#if d.song}
                 {@render music(d, song, s)}
               {:else}
@@ -152,6 +166,7 @@
                   <button class="primary" onclick={() => play(d)} disabled={!!dl} aria-label="Play the show: {d.name}" data-autofocus={d === demos[0] ? '' : undefined}><Icon name="play" />Play the show</button>
                   <button onclick={() => rigDemo(d)} disabled={!!dl} aria-label="{d.name}, lights only" title="Its lights in their places in its room, nothing programmed">Lights only</button>
                 {/if}
+              </div>
               </div>
             </div>
           {/each}
@@ -176,7 +191,8 @@
     <!-- every day: empty, a template, a file -->
     <!-- (back for another show: "Start a show" first, the demos under it; a church volunteer met a
          rock festival and a club before her own lights, half below the fold) -->
-    <section class="sec" class:first={app.shows.some((s) => s.fixtures > 0)} aria-labelledby="w-start">
+    <!-- (the demos stay on top, the festival first: the best the stage can do is what one sees first) -->
+    <section class="sec" aria-labelledby="w-start">
       <div class="sh">
         <h3 id="w-start">Start a show</h3>
         <span class="sub">Your own lights, or a template to change: lights placed, looks and cues ready. <b>Lights only</b> gives the rig with nothing programmed.</span>
@@ -196,10 +212,10 @@
           {@const d = asShow(t)}
           {@const song = d ? songOf(d) : ''}
           {@const s = song && song !== 'beat' ? demoSong(song) : undefined}
-          <div class="tile" role="group" aria-label={t.name} style:--hue={TPL_HUES[i % TPL_HUES.length]}>
-            <div class="th"><span class="ic"><Icon name={t.icon} size={22} /></span><b>{t.name}</b></div>
+          <div class="tile pic" role="group" aria-label={t.name} style:--hue={TPL_HUES[i % TPL_HUES.length]}>
+            {@render picture(t.name, t.icon, sizeSaid(`t:${t.name}`), '')}
+            <div class="body">
             <p class="blurb">{t.blurb}</p>
-            <p class="meta">{sizeSaid(`t:${t.name}`) || ' '}</p>
             {#if d}{@render music(d, song, s)}{/if}
             <div class="acts">
               {#if d && dl?.id === d.id}
@@ -209,6 +225,7 @@
                 <button class:primary={!d} onclick={() => template(t)} disabled={!!dl} aria-label="Start {t.name}" title="Its lights and looks to work on, no music">Start</button>
                 <button onclick={() => rig(t.name, t.build, false)} disabled={!!dl} aria-label="{t.name}, lights only" title="Its lights in their places, nothing programmed">Lights only</button>
               {/if}
+            </div>
             </div>
           </div>
         {/each}
@@ -244,7 +261,6 @@
 
 <style>
   .welcome { display: flex; flex-direction: column; gap: 1.1rem; }
-  .welcome > .sec.first { order: -1; }
   .sec { display: flex; flex-direction: column; gap: .55rem; }
   .sh { display: flex; align-items: baseline; gap: .4rem .8rem; flex-wrap: wrap; }
   .sh h3 { margin: 0; font-size: .95rem; color: var(--text); text-transform: none; letter-spacing: 0; }
@@ -271,12 +287,35 @@
   .tile.plain { background: var(--panel2); border-style: dashed; }
   .tile.plain::before { display: none; }
   .tile:hover, .tile:focus-within { border-color: color-mix(in srgb, var(--hue) 60%, var(--line2)); }
+  /* a show's card: its picture on top, the name over it, the words and buttons below */
+  .tile.pic { padding: 0; gap: 0; }
+  .tile.pic::before { z-index: 2; }
+  .ph { position: relative; aspect-ratio: 16 / 9; overflow: hidden; background: radial-gradient(120% 90% at 50% 0%, color-mix(in srgb, var(--hue) 45%, #000) 0%, #07080b 70%); }
+  .ph img { width: 100%; height: 100%; object-fit: cover; display: block; transform: scale(1.02); transition: transform 6s ease-out, filter .3s; filter: saturate(1.05); }
+  .tile:hover .ph img, .tile:focus-within .ph img { transform: scale(1.1); filter: saturate(1.25) brightness(1.08); }
+  @media (prefers-reduced-motion: reduce) { .ph img { transition: none; transform: none; } .tile:hover .ph img { transform: none; } }
+  .ph::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 45%, rgba(4, 5, 8, .88) 100%); pointer-events: none; }
+  .cap { position: absolute; left: .7rem; right: .7rem; bottom: .55rem; z-index: 1; display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+  .cap b { color: #fff; font-size: 1.02rem; text-shadow: 0 1px 6px #000; }
+  .cap small { margin-left: auto; font-size: .74rem; color: #e8e8ecbb; font-variant-numeric: tabular-nums; text-shadow: 0 1px 4px #000; }
+  .cap .ic { width: 2rem; height: 2rem; background: color-mix(in srgb, var(--hue) 30%, rgba(0, 0, 0, .55)); color: #fff; backdrop-filter: blur(4px); }
+  .badge { position: absolute; top: .6rem; left: .6rem; z-index: 1; padding: .2rem .55rem; border-radius: 999px; font-size: .74rem; font-weight: 600;
+           color: #111; background: var(--hue); box-shadow: 0 2px 10px rgba(0, 0, 0, .5); }
+  .body { display: flex; flex-direction: column; gap: .4rem; padding: .65rem .85rem .75rem; flex: 1; }
+  /* the festival: the whole row on a wide screen, picture beside the words */
+  .tile.hero { grid-column: 1 / -1; }
+  @media (min-width: 900px) {
+    .tile.hero { flex-direction: row; }
+    .tile.hero .ph { flex: 1.6 1 0; aspect-ratio: auto; min-height: 17rem; }
+    .tile.hero .body { flex: 1 1 0; justify-content: center; padding: 1rem 1.1rem; }
+    .tile.hero .cap b { font-size: 1.35rem; }
+    .tile.hero .blurb { flex: 0 0 auto; font-size: .9rem; }
+  }
   .th { display: flex; align-items: center; gap: .55rem; }
   .th b { font-size: 1rem; color: var(--text); }
   .ic { display: grid; place-items: center; width: 2.3rem; height: 2.3rem; border-radius: 50%; flex: none;
         color: var(--hue); background: color-mix(in srgb, var(--hue) 16%, transparent); }
   .blurb { margin: 0; color: var(--muted); font-size: .84rem; line-height: 1.4; flex: 1; }
-  .meta { margin: 0; font-size: .78rem; color: var(--faint); min-height: 1.1em; font-variant-numeric: tabular-nums; }
   .music { display: flex; align-items: center; gap: .45rem; font-size: .84rem; color: var(--muted); }
   .music select { flex: 1; min-width: 0; width: 100%; }
   /* (one line, whatever the song: a line more under one tile put its row out of step) */

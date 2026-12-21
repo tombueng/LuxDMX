@@ -563,3 +563,14 @@ test('the command line: 5 pan 90 tilt -45, the head moves; cue 1 name Chorus', a
   await command(page, 'cue 1 name Chorus');
   expect(await page.evaluate(() => { const a = (window as any).__luxdmx, l = a.liveList ?? a.list; return l.cues[0].name; })).toBe('Chorus');
 });
+
+// Review 17: odd / even / every Nth of what's picked, for whole lights
+test('odd and even, and every third: "1 thru 4 odd @ 50"', async ({ page }) => {
+  await rig(page);
+  await command(page, '1 thru 4 odd @ 50');
+  await expect.poll(async () => { const c = await channels(0, 16); return [c[0], c[4], c[8], c[12]]; }).toEqual([128, 0, 128, 0]);
+  await command(page, '1 thru 4 even @ full');
+  await expect.poll(async () => { const c = await channels(0, 16); return [c[0], c[4], c[8], c[12]]; }).toEqual([128, 255, 128, 255]);
+  await command(page, '1 thru 4 / 3');
+  await expect.poll(() => page.evaluate(() => (window as any).__luxdmx.selected.length)).toBe(2);   // 1 and 4
+});

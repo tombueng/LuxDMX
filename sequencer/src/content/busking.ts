@@ -100,14 +100,16 @@ export function buskingPage(show: Show, go = '') {
     // A flash button per group (a strobe group strobes while held).
     // (by its name, or by what's in it: a group of strobes called "Front" strobes too)
     const strobes = (g: (typeof show.groups)[number]) => /strobe/i.test(g.name) || (g.fixtures.length > 0 && g.fixtures.every((id) => { const f = show.fixtures.find((x) => x.id === id); return !!f && kindOf(modeOf(types.get(f.typeId), f.mode)) === 'strobe'; }));
-    if (!play) show.groups.forEach((g, i) => w.push({ id: `flash-${g.id}`, type: 'group', group: g.id, level: 1, ...(strobes(g) ? { strobe: 0.8 } : {}), key: ROW3[i] }));
+    // (past the fourth: the row's letters no effect took, from the end; the fifth group had no key, review 17)
+    const flashKeys = [...ROW3, ...ROW2.slice(show.effects.length).reverse()];
+    if (!play) show.groups.forEach((g, i) => w.push({ id: `flash-${g.id}`, type: 'group', group: g.id, level: 1, ...(strobes(g) ? { strobe: 0.8 } : {}), ...(flashKeys[i] ? { key: flashKeys[i] } : {}) }));
     // a hazer is a hazer: "Haze" when that's all there is
     const hazers = fog.every((id) => modeOf(types.get(show.fixtures.find((f) => f.id === id)!.typeId), show.fixtures.find((f) => f.id === id)!.mode)?.channels.some((c) => c.attr === 'haze'));
     if (fog.length) w.push({ id: 'fog', type: 'fog', fixtures: fog, level: 1, burst: 3, max: 10, label: hazers ? 'Haze' : 'Fog', ...(play ? {} : { key: 'v' }) });
     // the DJ's big moments: everything white, and white + strobe + fog, while held
-    if (!play && show.fixtures.length > 1) w.push({ id: 'blinder', type: 'special', do: 'blinder', label: show.groups.some((g) => /blind/i.test(g.name)) ? 'All white' : 'Blinder' });   // (a Blinder group has a button by that name right there)
+    if (!play && show.fixtures.length > 1) w.push({ id: 'blinder', type: 'special', do: 'blinder', label: show.groups.some((g) => /blind/i.test(g.name)) ? 'All white' : 'Blinder', key: ';' });   // (a Blinder group has a button by that name right there)
     // (every light can strobe now: one with no strobe channel blinks its level)
-    if (!play && show.fixtures.length > 1) w.push({ id: 'drop', type: 'special', do: 'drop', label: 'Drop' });
+    if (!play && show.fixtures.length > 1) w.push({ id: 'drop', type: 'special', do: 'drop', label: 'Drop', key: "'" });
     timers.forEach((l) => w.push({ id: `tog-${l.id}`, type: 'list', list: l.id, action: 'toggle' }));
   }
   w.push({ id: 'h-masters', type: 'label', label: 'Masters' });
@@ -115,6 +117,8 @@ export function buskingPage(show: Show, go = '') {
   for (const l of show.cueLists) if (!machines.includes(l)) w.push({ id: `lvl-${l.id}`, type: 'fader', target: 'list', ref: l.id });
   w.push({ id: 'gm', type: 'fader', target: 'grand', label: 'Grand master' });
   if (!play) w.push({ id: 'bpm', type: 'fader', target: 'bpm', label: 'Tempo' });
+  // (ride the effects with the song: every one faster or bigger, review 17)
+  if (!play && show.effects.length) w.push({ id: 'fx-speed', type: 'fader', target: 'fxSpeed', label: 'FX speed' }, { id: 'fx-size', type: 'fader', target: 'fxSize', label: 'FX size' });
   // (a play: the stage going dark by a brush of the tablet is the worst thing; they want holding)
   w.push({ id: 'fade', type: 'special', do: 'fadeOut', label: 'Fade out', ...(play ? { hold: true as const } : {}) });    // the end of a song: everything to black over 5 s
   if (!play) w.push({ id: 'tap', type: 'special', do: 'tap', label: 'Tap', key: 'n' });

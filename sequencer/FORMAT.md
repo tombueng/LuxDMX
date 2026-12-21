@@ -77,7 +77,7 @@ allows unknown fields everywhere, like readers must).
 | `pages` | Page[] | live control pages: see Pages |
 | `venues`, `venue` | Venue[], string | the rig per venue and the one picked last: see Fixtures, Venues |
 | `outputs` | object | `devices`: `[{ "host": "192.168.1.50" }]`, the LuxDMX boxes to send to; `{ "host": "link", "proto": "sacn" }` is LuxDMX Link on this computer, sending `artnet` (the default), `sacn` or `both` to any node |
-| `settings` | object | `bpm`: tempo for beat-based cues and effects; `stage`: `{ image, opacity }`, a picture (data: URL) drawn under the stage; `marks`: the stage's marks, below; `stage3d.views`: camera views saved with the show, `{ name, p, t }` with where the camera stands and what it looks at in metres; `strobeMax`: the fastest strobe any light may do, 0 to 1 of its range (not set: no limit) |
+| `settings` | object | `bpm`: tempo for beat-based cues and effects; `stage`: `{ image, opacity }`, a picture (data: URL) drawn under the stage; `marks`: the stage's marks, below; `stage3d.views`: camera views saved with the show, `{ name, p, t }` with where the camera stands and what it looks at in metres; `strobeMax`: the fastest strobe any light may do, 0 to 1 of its range (not set: no limit); `progFade`: seconds (up to 10) a light the programmer changes takes to get there (not set: at once) |
 | `timeline`, `setlist` | object | the song that's up, and the other songs of the set: see The timeline, The set list |
 | `extensions` | object | anything else, under reverse-domain keys |
 
@@ -845,13 +845,13 @@ presses a button, a control moves a fader). By `type`:
 | `list` | `list`, `action` | `go`, `back`, `toggle`, `flash` (on while held), `release`, `solo` (start it, release the other lists that aren't `high` priority), `select` (GO and Space play this list from now on: a song in a set list) |
 | `cue` | `list`, `cue` | go straight to that cue |
 | `effect` | `effect`, `action` | `toggle` or `flash` an effect by hand |
-| `fader` | `target`, `ref` | `grand` master, `bpm`, `list` level, `effect` level or `group` level (`ref` is its id) |
+| `fader` | `target`, `ref` | `grand` master, `bpm`, `fxSpeed` and `fxSize` (every effect, the middle is as made: a quarter to four times as fast, up to twice as big), `list` level, `effect` level or `group` level (`ref` is its id) |
 | `fog` | `fixtures`, `level`, `burst`, `max` | fog while held, switched off after `max` seconds even if still held |
 | `group` | `group`, `level`, `strobe`, `white` | flash a group while held (optionally strobing; `white`: full white, a blinder) |
 | `preset` | `preset`, `group` | a preset (a colour, a position...) on that group, or without `group` on every light that can do it, over what plays until it's pressed again; another of the same kind on the same lights replaces it |
 | `cuelist` | `list` | the whole list as rows (number, name, fade, what follows, note), the cue on stage lit; holding a row jumps to it |
 | `song` | `do` | the set list: `play` (play or pause the song that's up), `next` (the next song up, stopped at its start, its first look on), `part` (on the next beat, a jump to the next part of the song). A `do` that isn't one of these: left out |
-| `special` | `do`, `seconds` | `blackout`, `releaseAll`, `tap`, `stopEffects`, `blinder` (every light full white while held), `drop` (the blinder, strobes going and a fog burst, while held), `fadeOut` (the grand master to 0 over `seconds`, default 5, and back on the next press) |
+| `special` | `do`, `seconds`, `noFog` | `blackout`, `releaseAll`, `tap`, `stopEffects`, `blinder` (every light full white while held), `drop` (the blinder, strobes going and a fog burst, while held; `noFog: true` leaves the fog out), `fadeOut` (the grand master to 0 over `seconds`, default 5, and back on the next press) |
 | `label` | | a heading across the page |
 
 A show without pages gets a page generated from its contents; it's only written to the file once

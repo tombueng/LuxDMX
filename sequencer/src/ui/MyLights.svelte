@@ -29,15 +29,15 @@
   let rows = $state<Row[]>([
     // (a theatre, a school hall: lamps on a dimmer pack, one channel each. First, so a pack set to 1
     // gets 1 to 12, as packs usually are; they light the front in the looks)
-    row({ key: 'dim', icon: 'dimmer', what: 'Dimmer channels', hint: 'Lamps on a dimmer pack (fresnels, profiles, PCs): one channel each', name: 'Dimmer', kinds: ['dimmer'], count: 0, max: 48, spots: ['front', 'back', 'both'], types: ['gen-dimmer'] }),
-    row({ key: 'par', icon: 'fixture', what: 'LED PARs', hint: 'Round colour lights, the usual start', name: 'PAR', kinds: ['par'], count: 4, max: 24, spots: ['front', 'back', 'both', 'floor', 'floorfront'],
+    row({ key: 'dim', icon: 'dimmer', what: 'Dimmer channels', hint: 'Lamps on a dimmer pack (fresnels, profiles, PCs): one channel each', name: 'Dimmer', kinds: ['dimmer'], count: 0, max: 512, spots: ['front', 'back', 'both'], types: ['gen-dimmer'] }),
+    row({ key: 'par', icon: 'fixture', what: 'LED PARs', hint: 'Round colour lights, the usual start', name: 'PAR', kinds: ['par'], count: 4, max: 512, spots: ['front', 'back', 'both', 'floor', 'floorfront'],
       types: ['gen-drgbsms', 'gen-rgb', 'gen-drgb', 'gen-rgbw', 'gen-drgbw', 'gen-drgbws', 'gen-drgbwsms', 'gen-drgbwauvs'] }),
-    row({ key: 'head', icon: 'mover', what: 'Moving heads', hint: 'They turn and tilt', name: 'Head', kinds: ['mover'], count: 0, max: 16, spots: ['back', 'front', 'floor', 'floorfront'],
+    row({ key: 'head', icon: 'mover', what: 'Moving heads', hint: 'They turn and tilt', name: 'Head', kinds: ['mover'], count: 0, max: 512, spots: ['back', 'front', 'floor', 'floorfront'],
       types: ['gen-mover8', 'gen-mover16', 'gen-wash', 'gen-spotgobo', 'gen-roll'] }),
-    row({ key: 'bar', icon: 'bar', what: 'LED bars', hint: 'A row of LEDs you control one by one', name: 'Bar', kinds: ['bar'], count: 0, max: 12, spots: ['floor', 'floorfront', 'back', 'front'],
+    row({ key: 'bar', icon: 'bar', what: 'LED bars', hint: 'A row of LEDs you control one by one', name: 'Bar', kinds: ['bar'], count: 0, max: 512, spots: ['floor', 'floorfront', 'back', 'front'],
       types: ['gen-bar8', 'gen-bar12', 'gen-bar16', 'gen-bar24'] }),
-    row({ key: 'strobe', icon: 'bolt', what: 'Strobes', hint: 'Flash only. For their own button, never in a look', name: 'Strobe', kinds: ['strobe'], count: 0, max: 4, spots: ['back', 'front'], types: ['gen-strobe'] }),
-    row({ key: 'fog', icon: 'fog', what: 'Fog or haze', hint: 'Makes the beams show', name: 'Fog', kinds: ['fog'], count: 0, max: 2, spots: ['floor', 'floorfront'], types: ['gen-fog', 'gen-hazer', 'gen-haze1'] }),
+    row({ key: 'strobe', icon: 'bolt', what: 'Strobes', hint: 'Flash only. For their own button, never in a look', name: 'Strobe', kinds: ['strobe'], count: 0, max: 512, spots: ['back', 'front'], types: ['gen-strobe'] }),
+    row({ key: 'fog', icon: 'fog', what: 'Fog or haze', hint: 'Makes the beams show', name: 'Fog', kinds: ['fog'], count: 0, max: 16, spots: ['floor', 'floorfront'], types: ['gen-fog', 'gen-hazer', 'gen-haze1'] }),
   ]);
   let sizeId = $state('medium');
   let size = $state({ ...SIZES[1].size });

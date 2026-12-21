@@ -21,6 +21,17 @@ describe('these are my lights', () => {
     expect(patchOf([have('gen-drgbsms', 4, 'PAR', 'front', 510)]).clash).toBe("4 × PAR don't fit from address 510: the last that works is 485");
     expect(patchOf([have('gen-drgbsms', 4, 'PAR', 'front', 485)]).clash).toBe('');
   });
+  it('512 moving heads: every one addressed, none sharing a channel, on as many universes as it takes', () => {
+    const { lights, clash } = patchOf([have('gen-mover16', 512, 'Head', 'both')]);
+    expect(clash).toBe('');
+    expect(lights).toHaveLength(512);
+    const per = Math.floor(512 / lights[0].channels);
+    expect(Math.max(...lights.map((l) => l.universe))).toBe(Math.ceil(512 / per) - 1);
+    expect(lights.every((l) => l.last <= 512)).toBe(true);
+    const show = emptyShow();
+    myRig(show, [have('gen-mover16', 512, 'Head', 'both')], {}, (() => { let n = 0; return (p: string) => `${p}${n++}`; })());
+    expect(show.fixtures).toHaveLength(512);
+  });
   it('lights on one truss never share a place, and each kind is symmetric', () => {
     for (const kinds of [[4, 2], [2, 2], [4, 4], [6, 2, 2]]) {
       const xs = across(kinds), all = xs.flat().sort((a, b) => a - b);

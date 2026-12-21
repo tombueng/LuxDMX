@@ -23,7 +23,7 @@ replaced by the next visit's rather than piling up (one you changed stays in you
 **Play the demo with its intro** in Shows shows it again.
 
 **The quick way: These are my lights** (the empty stage's **Tell it what I have**, the welcome, or
-Ctrl+K). Say how many dimmer channels (lamps on a dimmer pack: they come first, at 1 to 12 for twelve), LED PARs, moving heads, LED bars, strobes and fog machines you have, how many
+Ctrl+K). Say how many dimmer channels (lamps on a dimmer pack: they come first, at 1 to 12 for twelve), LED PARs, moving heads, LED bars, strobes and fog machines you have (up to 512 of each, 16 fog machines; past one universe they go on to the next), how many
 channels each has (or **Find my model** in the libraries; **Not sure** if you can't tell: once the show
 is made, **Find out the channels** has the first one show its channels one by one at its address,
 and what you find goes to all of that kind), where they are, and how big the stage is.
@@ -157,7 +157,9 @@ graphics driver, a VM: it drew one frame a second and GO came late); the 3D butt
    has **The 8 lights it leaves as they are: dark** for later. The other way round as well: a look that
    brings new lights offers to have them **dark in those** recorded before.
 5. **Effects**: select lights, Effects, Add, pick one. It runs right away; Record puts it into the
-   cue. Select some lights and the effects running on them light up green in the list ("on 2
+   cue (not one switched on from a Live button: that's thrown over whatever look is on, and stays
+   out of the next look recorded). Its speed changed while it runs: the heads go on from where they
+   are, faster or slower, no jump. Select some lights and the effects running on them light up green in the list ("on 2
    selected"), so you see what's moving them.
 6. **Live** (top bar) is for playing: a page of buttons built from your show. Edit it to make it
    your own. More pages with +; right-click a page's tab to rename it, duplicate it or move it left
@@ -185,8 +187,9 @@ graphics driver, a VM: it drew one frame a second and GO came late); the 3D butt
 Press `?` for every keyboard shortcut and `Ctrl+K` to find anything. The first Tab stop is a *Skip to the…* link past the
 top bar, and the cue and fixture lists tell a screen reader which one the arrows picked. No lights connected yet?
 With **what was open last** picked under When the app opens, the app opens with a **welcome** in front of everything (the plan
-and the 3D stage alike) while the show has nothing in it. It's two rows of tiles, each saying what it is and what's in it (how
-many lights and cues). The first time the demos come first; once a show of yours has lights, **Start a show** does:
+and the 3D stage alike) while the show has nothing in it. It's two rows of cards, each with a picture of the show on its 3D
+stage, its name and what's in it (how many lights and cues). The demos always come first, the **Festival stage** on top across
+the whole row (it's the biggest show there is):
 - **Demo shows**: the festival, a small band, a DJ in a club, a house party and a test truss, finished shows on
   the 3D stage. Each tile has its music (its own song, or any song from the list, or the demo beat)
   and **Play the show**. **Hide the demos** folds the big tiles away for good in this browser
@@ -392,7 +395,11 @@ Three more demos come with their own room on the 3D stage:
   The DJ / Party template has both, and a "Bass" look that uses them.
 - **Big moments**: the generated live page has a **Blinder** (every light full white while held; **All white** where a group of your lights is called Blinder)
   and a **Drop** (white, strobes going and a fog burst of at most 10 s while held; no strobes in
-  the rig: every light strobes). Put either on a MIDI pad. A group flash can be white too (its
+  the rig: every light strobes; untick **With a fog burst** in its settings for a hit without smoke).
+  Next to Tempo it has **FX speed** and **FX size**: every running effect faster or slower (a
+  quarter to four times) and smaller or bigger (up to twice), the middle as the effects were made.
+  The heads go on from where they are, no jump; the effects themselves aren't changed, and a reload
+  keeps where the faders were. Any fader can be one of them (its settings, Controls). Put either on a MIDI pad. A group flash can be white too (its
   button settings). A light without a strobe channel (a pixel strip, a cheap PAR) still strobes
   for "strobe while held" and Drop: its level blinks. Flashes, Blinder and Drop let
   go by themselves after 30 s, held or not (so does any flash button), so a pad stuck under a laptop
@@ -534,7 +541,10 @@ Three more demos come with their own room on the 3D stage:
   remembers it.
 - **Limits that hold** (kept in the show, one Undo each): a group's menu has **Never brighter
   than…**: its lights stay at or under that percentage whatever a look, a flash or a blinder asks
-  (blinders at 60 % in a small pub; the group's row says "max 60 %"). **Strobe limit…** (Ctrl+K
+  (blinders at 60 % in a small pub; the group's row says "max 60 %"). **Programmer fade…** (Ctrl+K
+  "programmer fade") sets how long what you change by hand takes to get there: a colour, a palette,
+  Full or Clear glide over up to 10 s instead of jumping (empty or 0: at once, the default).
+  **Strobe limit…** (Ctrl+K
   "strobe") caps how fast any light strobes, as a share of its fastest, for a photosensitive
   audience (0 is no strobe at all), also the effects that flash the level (Strobe, Lightning, Block
   strobe: at 0 they don't run, else they slow down), and a strobe channel set by number in All channels (a shutter's
@@ -601,10 +611,15 @@ Three more demos come with their own room on the 3D stage:
   The tempo can also be typed in: Ctrl+K "tempo" (or "tap"); on Live the key for Tap is **N**.
   On a phone **Tap** is right beside it, with the tempo on it: tap along with the song. Tap goes by
   the middle gap of your last taps, so one tap the page was slow to take (or one you missed) doesn't
-  throw the tempo; a pause of two seconds starts a new count.
+  throw the tempo; a pause of two seconds starts a new count. The beat moves onto your tap over
+  about the next beat, so running tempo effects don't stutter while you tap along.
 - **Highlight** (the sun in the programmer): the selected lights go full white so you can see which
   one is which in the room (with cells picked: just those cells, the rest of their light dark). Not
   recorded.
+- **Program from the keyboard** (not while typing in a field): 1 to 9, 0 and F set the selected
+  lights' level, **R** records, **C** clears the programmer, **U** updates the look on stage with
+  what you changed, **H** highlights. A look tapped on Live becomes the picked card in Program,
+  as with GO, so Update goes into the look that's playing.
 - **Fog** buttons only fog while held, and switch off after their maximum even if you keep holding.
   A **fog timer** (Live, Edit, Add; or right-click the fog machine) fogs a few seconds every few
   minutes, with its own button. A burst is at most 60 s, the pause at least 15 s and as long as
@@ -635,7 +650,7 @@ Three more demos come with their own room on the 3D stage:
   can't be shown again either: **Lock with the PIN…** with nothing typed keeps the one it has,
   **Lock without a PIN** drops it). Locking and unlocking aren't undo steps: Ctrl+Z after unlocking takes back what was
   done, it doesn't lock again. Changes made in Program that weren't recorded show as a banner on Live, with Clear.
-- **The live page** works with a touch screen, the keyboard (letters on the buttons, Space for GO, B for blackout)
+- **The live page** works with a touch screen, the keyboard (letters on the buttons, Space for GO, B for blackout; on the generated page `;` is Blinder and `'` Drop, and every group flash gets a letter)
   and MIDI pads and faders. The GO bar shows what's on, what's next, and the next cue's note (a
   theatre standby: "when the lamp goes off"). While it's open the screen doesn't dim or lock (tablets and laptops
   that allow it), and phones give a little tick under the finger. A page you made your own keeps
@@ -657,6 +672,7 @@ Three more demos come with their own room on the 3D stage:
   | `5 @ full`, `5 full` | light 5 at full |
   | `1 thru 4 @ 50`, `1>4 @ 50` | four lights at half (`@ 5` is 50 %, `@ 05` and `@ 5%` are 5 %) |
   | `1 thru 10 - 5 @ out` | nine lights out (`-` takes out, as on MA and Eos: `1-4` is light 1 without 4; when 4 wasn't selected it says so, and that a run is `1 thru 4`) |
+  | `1 thru 12 odd @ 50`, `group 2 even`, `1 thru 12 / 3` | every other one, or every third, of what's said (in that order) |
   | `+ 7`, `@ +10` | add to what's selected; up 10 from where each light is |
   | `group 2 @ full`, `all @ out` | a group by its number (shown in the Groups list; it keeps it when you drag the groups into another order), every light |
   | `1.3 thru 1.16 @ full` | cells 3 to 16 of light 1 (a desk's sub-fixtures) |
@@ -781,7 +797,10 @@ Three more demos come with their own room on the 3D stage:
   panel and not one long row.
 - **Fan and colour spread** (programmer): one slider fans moving heads out; Rainbow or a two-colour
   gradient spreads colours along the selection (picked cells count one by one: a rainbow round a
-  ring's rim).
+  ring's rim). Both go left to right on the stage, whatever order the lights were patched in.
+- **Odd and Even** (next to Invert above the stage, with two or more lights selected) keep every
+  other one of the selection, in the order you picked them: odd red, even blue. The stage's
+  right-click menu has **Every 3rd**. In the console: `1 thru 12 odd`, `group 2 even`, `1 thru 12 / 3`.
 - **Single cells** (Cells, at the top of the programmer, for pixel bars, rings, matrices and pixel
   heads): pick cells on the little picture of the light, and the brightness and colour below go to
   just them, like a desk's sub-fixtures. Click a cell, drag across cells, drag a box from outside
@@ -950,6 +969,9 @@ Three more demos come with their own room on the 3D stage:
   puts back what was playing only within 3 hours (see "When the lights stop getting anything").
 - **Undo says what it undid** ("Undone: light “Par 3” removed"), and the last steps survive a
   reload of the tab. The boxes aren't part of it: undo never takes one away.
+  In Program, Ctrl+Z after changing lights in the programmer takes that back first (the
+  programmer as it was at the last change to the show, with Redo in its message), the next one the
+  last change to the show, a look recorded, say.
   Ctrl+Z works in a number field, a slider or a checkbox too (a light's
   height, a fade time): the change is undone, the light goes back. Only while you're still typing
   a number does Ctrl+Z undo your typing.

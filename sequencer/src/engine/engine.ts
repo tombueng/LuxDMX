@@ -115,6 +115,12 @@ export const GENTLE_LEVEL = 0.5, GENTLE_STROBE = 0.25;
 export class Engine {
   readonly players = new Map<string, ListPlayer>();
   programmer: Record<string, Values> = {};
+  // The programmer fade (show settings, seconds): a light the programmer changes glides there from
+  // where it was (a Clear, a palette, an edit put back on stage) instead of landing in one frame.
+  // progOut: each light as the programmer left it last frame; progFrom: where a glide starts
+  private progWas: Record<string, Values> | null = null;
+  private progOut: Record<string, Resolved> = {};
+  private progFrom = new Map<string, { from: Resolved; at: number }>();
   // effects' knobs as the timeline's curves have them right now (an effect's id: its knobs), over the
   // effects' own values; nothing in the show changes
   fxOver: Record<string, Record<string, number>> = {};
@@ -159,6 +165,10 @@ export class Engine {
   // on too long): it stays at 0 until its source lets go of it once. Arming never fires anything
   // that was set while the machines were safe.
   private readonly shots = new Map<string, number>();
+  // the live page's FX speed and FX size faders: every running effect this much faster, this much
+  // bigger (1: as it was made; the speed with no jump, see runEffects)
+  fxSpeed = 1;
+  fxSize = 1;
   sound = 0;                                  // the music's loudness (0..1), when following it
   fxWeights = new Map<string, number>();      // how strongly each effect ran last frame
   readonly broken = new Map<string, string>(); // effects that threw (id -> why), for the app to say
@@ -177,7 +187,7 @@ export class Engine {
   private fxMuted = new Map<string, Ramp>();
   private mutedFor = new Map<string, string>();       // each running list's cue, when the mutes were set
   private cueFx = new Set<string>();          // effects running from a cue, last frame
-  private fxSince = new Map<string, { beats: number; seconds: number }>();
+  private fxSince = new Map<string, { beats: number; seconds: number; speed?: number; tempo?: boolean }>();
   private beats = 0;
   private seconds = 0;
   private last = -1;
@@ -272,13 +282,17 @@ export class Engine {
     else if (!down && p.flashing) p.stop();
   }
   // A beat from the music: put the beat clock on it (tempo effects land on the beat).
-  alignBeat() { this.beats = Math.round(this.beats); }
+  // On the beat (a tap, the microphone's kick, a MIDI clock's beat): glided there over about the next
+  // beat, not snapped (each tap moved the running tempo effects by up to half a beat in one frame,
+  // review 17). Only the effects' count glides: Auto GO and the song's beat are by `beats` as it is.
+  alignBeat() { this.nudge = Math.round(this.beats + this.nudge) - this.beats; }
+  private nudge = 0;
   // A song playing on the timeline: the beat clock is the song's (beat 0 on its first downbeat), so
   // tempo effects and Auto GO land on the band's beats. A jump in the song restarts the tempo
   // effects' count from there.
   syncBeats(b: number) {
     if (!Number.isFinite(b)) return;
-    if (Math.abs(b - this.beats) > 0.5) this.fxSince.clear();
+    if (Math.abs(b - this.beats) > 0.5) { this.fxSince.clear(); this.nudge = 0; }
     this.beats = b;
     this.beatsSetAt = this.now();
   }
@@ -613,6 +627,11 @@ export class Engine {
     this.last = now;
     this.seconds += dt;
     this.beats += beatDt * this.bpm / 60;
+    if (this.nudge) {
+      const most = beatDt * this.bpm / 60 * 0.5, step = Math.sign(this.nudge) * Math.min(Math.abs(this.nudge), most);
+      this.beats += step; this.nudge -= step;
+      if (Math.abs(this.nudge) < 1e-6) this.nudge = 0;
+    }
 
     // Auto-advance (wait / follow / beats) and finished releases.
     for (const [id, p] of this.players) {
@@ -696,6 +715,8 @@ export class Engine {
     }
     for (const [fid, m] of Object.entries(smoke)) Object.assign(stage[fid], m);
 
+    const pFade = Math.max(0, Math.min(10, show.settings.progFade ?? 0)), progChanged = this.programmer !== this.progWas && this.progWas !== null;
+    if (pFade <= 0 && this.progFrom.size) { this.progFrom.clear(); this.progOut = {}; }
     const look: Record<string, Resolved> = {};
     for (const f of show.fixtures) {
       const s = stage[f.id];
@@ -706,6 +727,18 @@ export class Engine {
       const prog = this.programmer[f.id];
       const pr = prog ? this.progResolved(prog, f.id, presets, show.presets) : undefined;
       if (pr) mergeProgrammer(s, pr, capsOf(modes.get(f.id)).cells);
+      if (pFade > 0) {
+        // (a light whose programmer entry changed starts a glide from where it was last frame)
+        if (progChanged && this.progOut[f.id] && prog !== this.progWas?.[f.id] && JSON.stringify(prog ?? null) !== JSON.stringify(this.progWas?.[f.id] ?? null))
+          this.progFrom.set(f.id, { from: this.progOut[f.id], at: now });
+        const g = this.progFrom.get(f.id);
+        if (g) {
+          const t = (now - g.at) / pFade;
+          if (t >= 1 || t < 0) this.progFrom.delete(f.id);
+          else { const m = lerpResolved(g.from, s, t); Object.assign(s, m); s.intensity = m.intensity ?? s.intensity; }
+        }
+        this.progOut[f.id] = { ...s, color: s.color && { ...s.color } };
+      }
       if (pr?.intensity !== undefined) held.set(f.id, 1);
       // Cells the light doesn't have (a cue recorded before its type changed, a file from another
       // rig): gone, so they can't drive its dimmer or slip past the masters. (copied when trimmed:
@@ -734,6 +767,7 @@ export class Engine {
       } else if (s.cellLvl) lk.cellLvl = Float64Array.from(s.cellLvl);
       look[f.id] = lk;
     }
+    this.progWas = this.programmer;
 
     this.runEffects(show, order.map((o) => o.p), stage, modes, now, held, colored, hue);
     this.lastHeld = held;
@@ -1090,7 +1124,7 @@ export class Engine {
       const def = EFFECT_MAP.get(e.kind), f = w.get(e.id) ?? 0;
       if (!def || f <= 0) continue;
       const setup = this.setupOf(show, e, def, modes, () => (lightOf ??= new Map(show.fixtures.map((x) => [x.id, x]))));
-      run.push({ e, def, p: { ...setup.p, sound: this.sound }, f, setup });
+      run.push({ e, def, p: { ...setup.p, sound: this.sound, ...(this.fxSpeed !== 1 && this.fxSpeed > 0 ? { speed: setup.p.speed / this.fxSpeed } : {}), ...(this.fxSize !== 1 ? { size: Math.max(0, Math.min(1, setup.p.size * this.fxSize)) } : {}) }, f, setup });
     }
     run.sort((a, b) => FX_ORDER[a.def.category] - FX_ORDER[b.def.category]);
     const base = run.some((r) => r.p.lightUp) ? new Map(Object.entries(stage).map(([id, s]) => [id, s.intensity ?? 0])) : undefined;
@@ -1104,6 +1138,13 @@ export class Engine {
       // Tempo effects count from the last whole beat, so their steps land on the beat (and on the
       // music's kicks when the beat clock follows a microphone).
       if (!since) { since = { beats: Math.floor(this.beats), seconds: this.seconds }; this.fxSince.set(e.id, since); }
+      // (its speed changed while it runs: on from where it is, not from where it would be had it
+      // always run at the new speed: the heads snapped across the room, review 17)
+      if (since.speed !== undefined && (since.speed !== p.speed || since.tempo !== !!p.tempo) && p.speed > 0) {
+        const was = (since.tempo ? this.beats - since.beats : this.seconds - since.seconds) / since.speed;
+        if (p.tempo) since.beats = this.beats - was * p.speed; else since.seconds = this.seconds - was * p.speed;
+      }
+      since.speed = p.speed; since.tempo = !!p.tempo;
       let total = (p.tempo ? this.beats - since.beats : this.seconds - since.seconds) / p.speed;
       if (fxLim < 1 && FLASHERS.has(def.id)) {
         const hz = (p.tempo ? this.bpm / 60 : 1) / p.speed, max = fxLim * FLASH_HZ;

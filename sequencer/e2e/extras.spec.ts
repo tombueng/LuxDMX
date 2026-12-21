@@ -381,7 +381,9 @@ test('a group never brighter than its limit, on the wire; the strobe limit from 
   await expect(page.locator('li[data-group="Blinders"]')).toContainText('max 60 %');
   await selectAll(page); await full(page);
   await expect.poll(() => channels(0, 2)).toEqual([153, 255]);
-  // Undo takes the limit away
+  // Undo: first the programmer's Full (it came after, review 17), then the limit
+  await page.keyboard.press('Control+z');
+  await expect(page.locator('li[data-group="Blinders"]')).toContainText('max 60 %');
   await page.keyboard.press('Control+z');
   await expect(page.locator('li[data-group="Blinders"]')).not.toContainText('max 60 %');
   // the strobe limit: found by "strobe", asked, kept in the show
@@ -611,4 +613,24 @@ test('venues keep the model: back at Club A the heads are 8-channel again', asyn
   await expect(page.locator('.toast')).toContainText('Club A: every light on its address there');
   await expect(page.locator('.toast')).not.toContainText('overlap');
   expect(await where()).toEqual(start);
+});
+
+// The programmer fade (review 17: Clear and a palette landed in one frame, a hard cut mid-song)
+test('a programmer fade: Full glides over the time set, on the wire', async ({ page }) => {
+  await openConnected(page);
+  await patch(page, 'gen-dimmer', 1, 0, 'D');
+  await page.keyboard.press('Control+k');
+  await page.keyboard.type('programmer fade');
+  await page.getByRole('dialog', { name: 'Find anything' }).getByRole('option', { name: /^Programmer fade/ }).click();
+  const ask = page.getByRole('dialog', { name: 'Programmer fade' });
+  await ask.getByLabel('Seconds (0 to 10)').fill('2');
+  await ask.getByRole('button', { name: 'Set the fade' }).click();
+  expect(await page.evaluate(() => (window as any).__luxdmx.show.settings.progFade)).toBe(2);
+  await selectAll(page);
+  const t0 = Date.now();
+  await full(page);
+  await expect.poll(() => channels(0, 1), { timeout: 5000 }).toEqual([255]);
+  // on the wire it went up through the middle, not in one step
+  const mids = (await history(0, 1)).filter(([t, v]) => t >= t0 && v > 40 && v < 215);
+  expect(mids.length).toBeGreaterThan(5);
 });
