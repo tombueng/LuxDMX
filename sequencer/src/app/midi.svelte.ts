@@ -9,6 +9,7 @@ export const SOFTEST = 10 / 127;
 import type { Widget } from '../model/types';
 import { ui } from '../ui/ui.svelte';
 import { faderValue } from '../ui/widgetFace';
+import { pageWith } from './pageFor';
 
 type App = typeof theApp;
 
@@ -55,9 +56,7 @@ export class MidiIn {
   // first other page that does, as a desk's fixed buttons (a pedal learned for Next song on the main
   // page went dead on a Ballads page)
   private pageFor(m: MidiMsg) {
-    const here = this.app.pages.find((p) => p.id === this.app.page) ?? this.app.pages[0];
-    if (here?.widgets.some((w) => sameBinding(w.midi, m))) return here;
-    return this.app.pages.find((p) => p.widgets.some((w) => sameBinding(w.midi, m))) ?? here;
+    return pageWith(this.app.pages, this.app.page, (w) => sameBinding(w.midi, m));
   }
   private hinted = false;
   private hint(m: MidiMsg, page: { widgets: Widget[] } | undefined) {

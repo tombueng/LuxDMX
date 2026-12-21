@@ -98,6 +98,13 @@ h2 { font-size: .76rem; text-transform: uppercase; letter-spacing: .08em; color:
 /* under the top bar: at the bottom they covered the cue cards, the phone's Record button and tabs */
 .toast { position: fixed; top: 3.9rem; left: 50%; transform: translateX(-50%); animation: toast-in .16s ease-out; background: var(--panel2); border: 1px solid var(--line2); border-radius: 1.1rem;   /* (a pill when one line; two lines on a phone were a round blob with the words past its edge) */ padding: .4rem .5rem .4rem 1rem; box-shadow: var(--shadow); z-index: 90; font-size: .9rem; display: flex; align-items: center; gap: .7rem; max-width: min(720px, 94vw); }
 .toast button.sm { padding: .15rem .7rem; border-radius: 999px; }
+.toast .tr, .toast .tw { display: flex; align-items: center; gap: .7rem; }
+/* a warning above the ordinary message: its own row, orange, with a way to close it */
+.toast.stack { flex-direction: column; align-items: stretch; gap: .35rem; border-radius: .9rem; padding-left: .7rem; }
+.toast .tw { color: var(--orange, #ffb347); }
+.toast .tw > span { flex: 1; }
+.toast .tw .x { padding: .15rem .35rem; }
+.toast.stack .tr { padding-left: .3rem; border-top: 1px solid var(--line); padding-top: .3rem; }
 @keyframes toast-in { from { opacity: 0; transform: translate(-50%, -6px); } }
 @media (prefers-reduced-motion: reduce) { .toast { animation: none; } }
 

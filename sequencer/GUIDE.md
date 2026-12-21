@@ -635,6 +635,10 @@ Three more demos come with their own room on the 3D stage:
   you pressed, Put back (below) takes it back. A light without a dimmer (a small
   moving head in its short mode) goes dark by closing its shutter. It can't fade, so if it has a
   mode with a dimmer, take that one.
+- **Warnings stay put.** A message that something went wrong (the DMX output hit a problem, a MIDI
+  controller unplugged, an effect that can't run, the sound or the music input gone) sits in its
+  own orange row above the ordinary messages, read out at once by a screen reader, and the next
+  "Recorded" or "Saved" doesn't push it away. It goes after its time, or with its ×.
 - **A wrong press** on Live: **Backspace**, or the curved arrow next to Back, brings the stage back
   to how it was before it, over half a second: the looks, the effects, what you tapped by hand, the
   master, Auto GO and Blackout. If you only moved the master since, just the
@@ -658,7 +662,16 @@ Three more demos come with their own room on the 3D stage:
   **Lock without a PIN** drops it). Locking and unlocking aren't undo steps: Ctrl+Z after unlocking takes back what was
   done, it doesn't lock again. Changes made in Program that weren't recorded show as a banner on Live, with Clear.
 - **The live page** works with a touch screen, the keyboard (letters on the buttons, Space for GO, B for blackout; on the generated page `;` is Blinder and `'` Drop, and every group flash gets a letter)
-  and MIDI pads and faders. The GO bar shows what's on, what's next, and the next cue's note (a
+  and MIDI pads and faders. **PageUp / PageDown** go to the page before or after (round at the
+  ends; a fader in focus keeps them for itself, and a page locked for the service stays put). A
+  key or a pad nothing on the page on screen has plays it on the first other page that has it,
+  like a desk's fixed buttons: 1 to 0 for the looks still work on a Ballads page with none of its
+  own. B stays Blackout unless the page on screen took B itself. **Previous and next page** (Edit,
+  Add) puts the same as two buttons on a page, for a pedal or a pad to learn.
+  More than 48 looks in the main list: the generated page shows the first 48 and says how many
+  more there are; the rest are on further pages, **Looks 2**, **Looks 3**..., without keys (the
+  number keys still play the first page's). The staff page (*Just the looks*) does the same, and
+  its message says where the rest went. The GO bar shows what's on, what's next, and the next cue's note (a
   theatre standby: "when the lamp goes off"). While it's open the screen doesn't dim or lock (tablets and laptops
   that allow it), and phones give a little tick under the finger. A page you made your own keeps
   your layout, keys and MIDI; a new look goes on it next to the others, and a list, an effect or a
@@ -1699,6 +1712,19 @@ there is one, and downloads it where there isn't. On the other side, "Open a sho
 drop the file on the app's window. It opens on its
 looks, and when its box isn't connected yet it says so, with Connect right there. Copy and paste works between shows too (cues find their
 lights by name).
+
+**Back up all shows** (Shows, or Ctrl+K "backup") saves every show in this browser in one
+`luxdmx-backup-<date>.zip`, with My fixtures. Each show is in it as an ordinary show file, so one
+can be opened on its own too. **Open a backup…** brings them back: a show that isn't here comes
+in as it is; one that is (the same show, or another of that name) is asked about first: **Keep
+both** adds the backup's as "(from the backup)", **Replace it** puts it in place of the one here,
+Cancel leaves that one out. A show that's the same as the backup's goes by without a question, and
+nothing is ever written over unasked. A backup dropped on the window or picked in "Open a show
+file" is put back the same way. A browser can clear what it keeps (Safari after seven days
+without a visit, Chrome when the disk is short): the app asks it once to keep the shows for good,
+and if it won't, Shows says so next to the backup buttons ("The browser may clear these one day:
+keep a backup"). A show's card says **changed since it was saved as a file** once it has been
+saved as a file (or in a backup) and changed after that.
 
 A show file only names its songs: their audio stays in the browser that loaded them (Save as file
 says so). **Save with its songs** (in Shows, when the show has songs of its own) writes one

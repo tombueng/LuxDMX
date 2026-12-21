@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buskingPage, isMachineList, looksPage } from './busking';
+import { buskingPage, buskingPages, isMachineList, looksPage, looksPages, LOOKS_PER_PAGE } from './busking';
 import { emptyShow } from '../model/format';
 import type { CueList } from '../model/types';
 
@@ -95,5 +95,38 @@ describe('the generated page and the list GO plays', () => {
     expect(buskingPage(s).widgets.find((w) => w.type === 'cuelist')).toMatchObject({ list: 'show' });
     expect(buskingPage(s, 'play').widgets.find((w) => w.type === 'cuelist')).toMatchObject({ list: 'play' });
     expect(buskingPage(s, 'gone').widgets.find((w) => w.type === 'cuelist')).toMatchObject({ list: 'show' });   // (one that isn't there: the first)
+  });
+});
+
+// Review 21: the generated page stopped at 48 looks, the rest silently gone. They go on further
+// pages now ("Looks 2"...), said on the main page, and the staff page the same.
+describe('more looks than a page holds', () => {
+  const many = (n: number) => { const s = emptyShow(); s.cueLists = [list('moods', Array.from({ length: n }, (_, i) => cue(`m${i}`, { p: { intensity: 0.5 } })))]; return s; };
+  it('exactly 48: one page, nothing said', () => {
+    const pages = buskingPages(many(48));
+    expect(pages).toHaveLength(1);
+    expect(pages[0].widgets.some((w) => w.id === 'h-more')).toBe(false);
+  });
+  it('120 looks: the main page has 48, then "Looks 2" (48) and "Looks 3" (24), none lost, no keys past the first page', () => {
+    const pages = buskingPages(many(120));
+    expect(pages.map((p) => p.name)).toEqual(['Main', 'Looks 2', 'Looks 3']);
+    const cues = pages.map((p) => p.widgets.filter((w) => w.type === 'cue'));
+    expect(cues.map((c) => c.length)).toEqual([LOOKS_PER_PAGE, 48, 24]);
+    const all = cues.flat().map((w) => (w as { cue: string }).cue);
+    expect(new Set(all).size).toBe(120);
+    expect(all[48]).toBe('m48');
+    expect(cues[1].concat(cues[2]).every((w) => !w.key)).toBe(true);
+    expect(pages[0].widgets.find((w) => w.id === 'h-more')).toMatchObject({ type: 'label', label: '72 more looks on "Looks 2" and after' });
+    expect(pages[1].widgets[0]).toMatchObject({ type: 'label', label: 'moods' });
+    expect(new Set(pages.map((p) => p.id)).size).toBe(3);
+    // every widget id once over all the pages (a page's controls are found by id)
+    const ids = pages.flatMap((p) => p.widgets.map((w) => w.id));
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+  it('the staff page: 60 looks over two pages, the second with its own id, no GO on either', () => {
+    const s = many(60);
+    const pages = looksPages(s, looksPage(s, 'st'), (n) => `st-${n}`);
+    expect(pages.map((p) => [p.id, p.name, p.go, p.widgets.filter((w) => w.type === 'cue').length])).toEqual([['st', 'Looks', false, 48], ['st-2', 'Looks 2', false, 12]]);
+    expect(looksPages(many(10), looksPage(many(10), 'x'), () => 'y')).toHaveLength(1);
   });
 });

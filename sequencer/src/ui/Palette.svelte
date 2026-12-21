@@ -27,6 +27,17 @@
     };
     inp.click();
   }
+  // a backup picked: its shows back (one here already is asked about first)
+  function pickBackup() {
+    const inp = document.createElement('input');
+    inp.type = 'file'; inp.accept = '.zip,application/zip'; inp.setAttribute('aria-label', 'Backup file');
+    inp.onchange = async () => {
+      const f = inp.files?.[0];
+      if (!f) return;
+      try { await app.restoreBackup(f); } catch (x) { ui.toast(`That isn't a backup that opens here: ${(x as Error).message}`, 6000); }
+    };
+    inp.click();
+  }
   // `find`: extra words it's found by, not shown
   interface Item { label: string; hint: string; icon: string; run: () => unknown; keys?: string; find?: string }
   let q = $state('');
@@ -58,7 +69,9 @@
     // (the welcome has the demo with its music to pick, and the song's progress as it comes down)
     cmd('The big demo show (3D, timeline, 233 lights)…', 'play', () => { ui.welcomeDemos = true; ui.modal = 'welcome'; }, undefined, 'demo presentation festival example welcome start');
     cmd('What the 3D stage draws (gallery)…', 'image', () => (ui.modal = 'gallery'), undefined, 'gallery gobo prism effects showcase previews fixtures 3d');
-    cmd('Save the show as a file', 'download', () => app.exportShow(), 'Ctrl+Shift+S', 'export download backup json');
+    cmd('Backup of every show: back up all shows in one .zip', 'download', () => void app.backupAll(), undefined, 'backup back up save all shows zip safe keep everything');
+    cmd('Open a backup (bring the shows back)…', 'upload', () => pickBackup(), undefined, 'backup restore open shows zip bring back');
+    cmd('Save the show as a file', 'download', () => app.exportShow(), 'Ctrl+Shift+S', 'export download json');
     cmd('Send the show to another device…', 'upload', () => void app.shareShow(), undefined, 'share tablet phone send airdrop nearby mail transfer');
     cmd('Print a cue sheet', 'printer', () => app.printCueSheet(), undefined, 'paper pdf');
     cmd('Rig costs and parts list (rent or buy, CSV)…', 'grid', () => (ui.modal = 'bom'), undefined, 'costs cost bom parts list price budget estimate rent buy hire quote truss cables crew equipment spreadsheet');

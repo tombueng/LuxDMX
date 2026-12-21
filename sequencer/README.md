@@ -27,8 +27,8 @@ play the show from big buttons, your phone or a song's timeline. No install, no 
   winches, flames, sparks, confetti, CO2, a band and a crowd. Record it as a video, or render one frame by frame in 4K or 8K.
 - **A timeline.** Put cues, effects and flames on a song: it finds the tempo, the beats and the
   hits. 39 Creative Commons songs come with it.
-- **Live pages.** Big buttons and faders, GO, fog only while you hold it, MIDI learn, and your
-  phone as a remote (scan a QR code).
+- **Live pages.** Big buttons and faders, GO, fog only while you hold it, MIDI learn, PageUp /
+  PageDown between pages, and your phone as a remote (scan a QR code).
 - **A console mode** for people who know desks: a command line ("1 thru 4 @ 50", "goto cue 5",
   "record cue 2.5"), fixed fixture numbers, faders per light, group masters, encoders with gobo
   wheels that click by name, cue list faders with GO and Back, Next/Prev with Highlight. Works with
@@ -61,6 +61,9 @@ play the show from big buttons, your phone or a song's timeline. No install, no 
 - **CAD in and out.** The rig as an MVR file for Vectorworks, grandMA3, Capture and friends (lights
   with their places, turns, numbers and addresses, the trusses and your decks), the plan as a DXF drawing. An
   MVR from somewhere else opens as a new show, types from the library where it finds them.
+- **Your shows stay yours.** Saved in the browser as you go, every show backed up in one .zip with
+  a click (and put back without overwriting anything unasked). If the browser won't promise to
+  keep them, Shows says so.
 - **The DMX runs in its own thread**, so a busy page never makes the lights stutter. Works offline
   once it's loaded.
 

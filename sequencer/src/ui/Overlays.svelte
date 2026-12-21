@@ -36,7 +36,7 @@
   // while a dialog is open).
   let toastAt = $state('');
   $effect(() => {
-    if (!ui.toastText) return;
+    if (!ui.toastText && !ui.warns.length) return;
     if (window.innerWidth <= 760) {
       // (a dialog open: its buttons are at the bottom, so the message goes to the top)
       if (ui.modal || document.querySelector('[role=dialog][aria-modal=true]')) { toastAt = 'top:calc(8px + env(safe-area-inset-top));bottom:auto'; return; }
@@ -114,9 +114,17 @@
     {/each}
   </div>
 {/if}
-{#if ui.toastText}
-  <div class="toast" role="status" style={toastAt}>
-    <span>{ui.toastText}</span>
-    {#if ui.toastAction}<button class="primary sm" onclick={() => { const a = ui.toastAction; ui.toastText = ''; ui.toastAction = null; a?.run(); }}>{ui.toastAction.label}</button>{/if}
+<!-- (one box: the warnings in their own rows above the ordinary message, which can't replace them) -->
+{#if ui.toastText || ui.warns.length}
+  <div class="toast" class:stack={ui.warns.length > 0} style={toastAt}>
+    {#each ui.warns as w (w.id)}
+      <div class="tw" role="alert"><Icon name="warn" size={14} /><span>{w.text}</span>
+        {#if w.action}<button class="primary sm" onclick={() => { const a = w.action; ui.dropWarn(w.id); a?.run(); }}>{w.action.label}</button>{/if}
+        <button class="ghost sm x" aria-label="Dismiss" title="Dismiss" onclick={() => ui.dropWarn(w.id)}><Icon name="close" size={12} /></button></div>
+    {/each}
+    {#if ui.toastText}
+      <div class="tr" role="status"><span>{ui.toastText}</span>
+        {#if ui.toastAction}<button class="primary sm" onclick={() => { const a = ui.toastAction; ui.toastText = ''; ui.toastAction = null; a?.run(); }}>{ui.toastAction.label}</button>{/if}</div>
+    {/if}
   </div>
 {/if}

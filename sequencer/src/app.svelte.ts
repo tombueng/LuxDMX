@@ -26,7 +26,7 @@ import { openUnseen, type Unseen } from './app/unseen';
 import { cueRisk, isGated, isHeld, isKinetic, isMachine, listRisk } from './model/safety';
 import { machines, plainFrom } from './ui/risk';
 import { addStandardPresets, standardPresets } from './content/presets';
-import { buskingPage, isMachineList } from './content/busking';
+import { buskingPages, isMachineList } from './content/busking';
 import { fromQxw, type QxwReport } from './import/qxw';
 import { toQxw } from './export/qxw';
 import { cueSheetCsv, cueSheetHtml } from './export/cuesheet';
@@ -52,10 +52,12 @@ import { actionText } from './model/actions';
 import { cctColor, fitLook, slotsOf, whiteTemperature } from './engine/render';
 import { MusicListener, type MusicState } from './input/audio';
 import { listShows, readShow, writeShow, deleteShow as dbDelete, listMyTypes, saveMyType, deleteMyType, setOnBlocked, type ShowMeta } from './store/shows';
+import { isBackup, makeBackup, readBackup, restoreShows, type Restored } from './store/backup';
+import { askToKeep } from './store/keepStorage';
 import { ui } from './ui/ui.svelte';
 import { copyClip, readClip } from './store/clipboard';
 import { bundle, isZip, storedOf, unbundle } from './store/bundle';
-import { MIDI_CLOCK, CURRENT_SHOW, HELD, LEFT_IN_LIVE, LIVING_ROOM, LAST_PLAYED, OUTPUT_LOCKED_LIVE, OUTPUT_TAB, PLAYING_TAB, SCHEDULE_LOOKED, UNDO_TAB, WAS_ARMED } from './store/kept';
+import { MIDI_CLOCK, CURRENT_SHOW, FILE_SAVED, HELD, LEFT_IN_LIVE, LIVING_ROOM, LAST_PLAYED, OUTPUT_LOCKED_LIVE, OUTPUT_TAB, PLAYING_TAB, SCHEDULE_LOOKED, UNDO_TAB, WAS_ARMED } from './store/kept';
 import { getModel, getSong, putModel, putSong } from './store/audio';
 import { moveCueRefs, prune, prunedText } from './model/prune';
 import { stageSvg } from './ui/thumb';
@@ -163,6 +165,10 @@ class App {
   show = $state<Show>(rawTypes(loadShow()));
   showId = $state(storedId() ?? newId('s'));
   shows = $state<ShowMeta[]>([]);              // everything saved in this browser
+  // the browser keeps the shows for good (true), may clear them one day (false), or can't say (null)
+  storageKept = $state<boolean | null>(null);
+  // when each show was last saved as a file or in a backup (its card says when it changed since)
+  fileSaved = $state<Record<string, string>>(FILE_SAVED.get());
   saved = $state(true);                        // the open show is in the browser's storage
   view = $state<'program' | 'live' | 'timeline' | 'console'>('program');
   sideTab = $state<'fixtures' | 'groups' | 'presets' | 'effects'>('fixtures');
@@ -440,7 +446,7 @@ class App {
     CURRENT_SHOW.set(this.showId);
     this.thread.start(this.engine, () => this.show);
     // (the thread's frame failing while this page's doesn't: said, its look went on with the machines off)
-    this.thread.onBroken = (why) => ui.toast(`The DMX output hit a problem (${why}): the page sends on its own now, the show goes on. A reload when there's a moment starts it afresh.`, 20000);
+    this.thread.onBroken = (why) => ui.warn(`The DMX output hit a problem (${why}): the page sends on its own now, the show goes on. A reload when there's a moment starts it afresh.`, 20000);
     // (a command right after an edit in a form, a GO clicked after changing a cue's action: the
     // save that's due runs first, so the thread has the edit; a GO from the keyboard comes before
     // its key's own "maybe changed" and costs nothing)
@@ -454,7 +460,7 @@ class App {
     // (a controller unplugged: what it held lets go, and it's said; and when it's back)
     onMidiInputs((names) => {
       const gone = known.filter((n) => !names.includes(n)), back = names.filter((n) => !known.includes(n) && everSeen.has(n));
-      if (gone.length) { this.midiIn.releaseAll(gone); ui.toast(`MIDI: ${gone.join(', ')} unplugged. What it held let go`, 8000); }
+      if (gone.length) { this.midiIn.releaseAll(gone); ui.warn(`MIDI: ${gone.join(', ')} unplugged. What it held let go`, 8000); }
       else if (names.length < inputs) this.midiIn.releaseAll();
       if (back.length) ui.toast(`MIDI: ${back.join(', ')} is back`, 4000);
       for (const n of names) everSeen.add(n);
@@ -558,7 +564,7 @@ class App {
       this.setLocal(text);
       if (this.otherSaves === seen) this.otherNewer = false;
       this.sayRepaired(notes);
-    } catch (e) { ui.toast(`Couldn't take the other tab's version: ${(e as Error).message}`, 8000); }
+    } catch (e) { ui.warn(`Couldn't take the other tab's version: ${(e as Error).message}`, 8000); }
   }
   // Is what you do going to the stage? 'blind': the 2D and 3D stages show it, the boxes get nothing
   // new (they keep the look that was out, frozen, without fog and machines); 'live': everything goes
@@ -753,7 +759,7 @@ class App {
   }
   private hearLost() {
     this.music = { ...this.listener.state, on: false };
-    ui.toast('The music input went away (unplugged?). The show goes on on its own tempo', 15000, { label: 'Listen again', run: () => this.followMusic(true).catch((e) => ui.toast(String((e as Error)?.message ?? e), 6000)) });
+    ui.warn('The music input went away (unplugged?). The show goes on on its own tempo', 15000, { label: 'Listen again', run: () => this.followMusic(true).catch((e) => ui.toast(String((e as Error)?.message ?? e), 6000)) });
   }
   async followMusic(on: boolean) {
     if (on) await this.listener.start(); else this.listener.stop();
@@ -1097,6 +1103,7 @@ class App {
       if (this.otherSaves === seen) this.otherNewer = false;    // (this one's is the newer now; the other tab hears so)
       this.channel?.postMessage({ saved: meta.id, tab: this.tabId, sum: textSum(text) });
       this.refreshShows();
+      void this.keepShows();
     } catch {
       // IndexedDB unavailable (private mode): the localStorage copy still holds the open show. Neither
       // (the browser's storage full or blocked): nothing is kept, and that's said, not a "saving…"
@@ -1105,7 +1112,7 @@ class App {
       this.saved = local; this.saveFailed = !local;
       if (!local && !this.saidSaveFailed) {
         this.saidSaveFailed = true;
-        ui.toast("This browser isn't keeping the show (its storage is full or blocked). Save it as a file: Shows, Save as file.", 12000);
+        ui.warn("This browser isn't keeping the show (its storage is full or blocked). Save it as a file: Shows, Save as file.", 12000);
       }
     }
   }
@@ -1152,7 +1159,9 @@ class App {
     for (const [id, v] of Object.entries(this.look)) { const c = { ...v }; fitLook(c, this.caps(id), !!v.color); out[id] = c; }
     return out;
   }
-  async refreshShows() { try { this.shows = await listShows(); } catch { this.shows = []; } }
+  async refreshShows() { try { this.shows = await listShows(); } catch { this.shows = []; } if (this.shows.length) void this.keepShows(); }
+  // the browser asked to keep the shows for good, once (store/keepStorage.ts)
+  async keepShows() { this.storageKept = await askToKeep(); }
   // A show with nothing in it (the blank one a first start makes, a "New blank show" never used):
   // left for another one, it goes, rather than sitting in the list as an empty "New show".
   isBlank(): boolean {
@@ -1240,7 +1249,7 @@ class App {
       if (!this.failing) {
         this.failing = true;
         console.error(e);
-        ui.toast(`Something in the show can't run (${(e as Error)?.message ?? e}). The lights keep their look; fog and the machines are off.`, 10000);
+        ui.warn(`Something in the show can't run (${(e as Error)?.message ?? e}). The lights keep their look; fog and the machines are off.`, 10000);
       }
       try {
         const last = this.output === 'live' ? this.lastSent : this.frozen;
@@ -1383,7 +1392,7 @@ class App {
     // an effect that can't run is left out (engine.ts): said once, by name
     for (const [id, why] of this.engine.broken) if (!this.saidBroken.has(id)) {
       this.saidBroken.add(id);
-      ui.toast(`"${this.show.effects.find((e) => e.id === id)?.name ?? id}" can't run (${why}), so it's left out. Everything else goes on.`, 8000);
+      ui.warn(`"${this.show.effects.find((e) => e.id === id)?.name ?? id}" can't run (${why}), so it's left out. Everything else goes on.`, 8000);
     }
     for (const id of this.saidBroken) if (!this.engine.broken.has(id)) this.saidBroken.delete(id);
     // Auto GO: on every n-th bar (4 beats) of the beat clock, GO on the list Live plays. Never on a
@@ -3342,7 +3351,7 @@ class App {
     if (this.show.pages.length) return this.show.pages;
     const show = this.show, rev = this.rev, go = this.goList, c = this.generated;
     if (c && c.show === show && c.rev === rev && c.go === go) return c.pages;
-    const pages = [untrack(() => buskingPage(show, go))];
+    const pages = untrack(() => buskingPages(show, go));
     this.generated = { show, rev, go, pages };
     return pages;
   }
@@ -3424,9 +3433,19 @@ class App {
     const pages = this.pages, lp = this.locked ? this.show.settings.lockPage : undefined;
     return (lp && pages.find((p) => p.id === lp)) || pages.find((p) => p.id === this.page) || pages[0];
   }
+  // Live's next or previous page (PageDown / PageUp, a Next page button, a pedal), round at the ends.
+  // Not while locked for the service: the page it was locked on is the only one then.
+  stepPage(by: 1 | -1): boolean {
+    const ps = this.pages;
+    if (this.locked) { ui.toast('Locked for the show: this page only', 2500); return false; }
+    if (ps.length < 2) return false;
+    const i = Math.max(0, ps.findIndex((p) => p.id === this.page));
+    this.page = ps[(i + by + ps.length) % ps.length].id;
+    return true;
+  }
   // The generated page becomes a real one the moment you edit it.
   ownPages() {
-    if (!this.show.pages.length) { this.show.pages.push(buskingPage(this.show, this.goList)); this.page = this.show.pages[0].id; }
+    if (!this.show.pages.length) { this.show.pages.push(...buskingPages(this.show, this.goList)); if (!this.show.pages.some((p) => p.id === this.page)) this.page = this.show.pages[0].id; }
     return this.show.pages;
   }
   // On a page locked for the service the masters are out of reach: a slip of the thumb mustn't take
@@ -3555,6 +3574,7 @@ class App {
         else if (w.do === 'fadeOut') this.pressFadeOut(w.seconds ?? 5, at);
         else if (w.do === 'releaseAll') this.onStage(() => { this.releaseAll(); if (this.onlyTapped) this.programmer = {}; });   // (the colours tapped on Live too)
         else if (w.do === 'tap') this.tap(at !== undefined ? at / 1000 : undefined);   // (when it was pressed: a busy page handles it late)
+        else if (w.do === 'nextPage' || w.do === 'prevPage') this.stepPage(w.do === 'nextPage' ? 1 : -1);
         else if (w.do === 'stopEffects') {
           // everything stops moving: the ones started by hand, and the ones the cues on stage run
           // (their looks stay; the next cue brings its own effects again), said so
@@ -3907,12 +3927,14 @@ class App {
     const n = storedOf(this.show).songs.length;
     ui.toast(`Saved ${fileName(this.show)}.luxdmx.json in your downloads. On a tablet or another computer: open the app, "Open a show file" (or drop the file on it).${n ? ` Its song${n === 1 ? '' : 's'} (the audio) stay${n === 1 ? 's' : ''} in this browser: "Save with its songs" takes ${n === 1 ? 'it' : 'them'} along.` : ''}`, n ? 10000 : 6000);
     download(new Blob([serializeShow(JSON.parse(JSON.stringify(this.show)))], { type: 'application/json' }), `${fileName(this.show)}.luxdmx.json`);
+    this.markFileSaved([this.showId]);
   }
   // The show and its songs (and its own 3D venue) in one .zip, for another computer (store/bundle.ts)
   async exportShowWithSongs() {
     const json = serializeShow(JSON.parse(JSON.stringify(this.show)));
     const b = await bundle(json, this.show, { song: getSong, model: getModel });
     download(b.blob, `${fileName(this.show)}.luxdmx.zip`);
+    this.markFileSaved([this.showId]);
     const mb = (b.blob.size / 1e6).toFixed(1);
     ui.toast(`Saved ${fileName(this.show)}.luxdmx.zip (${mb} MB) with ${b.songs} song${b.songs === 1 ? '' : 's'} in it. On another computer: "Open a show file" and pick it.${b.missing.length ? ` Not in this browser, so not in it: ${b.missing.join(', ')}.` : ''}`, 9000);
   }
@@ -3921,9 +3943,77 @@ class App {
   async shareShow() {
     const file = new File([serializeShow(JSON.parse(JSON.stringify(this.show)))], `${fileName(this.show)}.luxdmx.json`, { type: 'application/json' });
     try {
-      if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file], title: this.show.meta.name }); return; }
+      if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file], title: this.show.meta.name }); this.markFileSaved([this.showId]); return; }
     } catch (e) { if ((e as Error).name === 'AbortError') return; }     // (closed the sheet: nothing else)
     this.exportShow();
+  }
+  // ---- backups: every show of this browser in one .zip, and back (store/backup.ts)
+  markFileSaved(ids: string[]) {
+    const at = new Date().toISOString(), m = { ...FILE_SAVED.get() };
+    for (const id of ids) m[id] = at;
+    // (shows that are gone from here drop out of the list)
+    for (const id of Object.keys(m)) if (!ids.includes(id) && id !== this.showId && !this.shows.some((x) => x.id === id)) delete m[id];
+    FILE_SAVED.set(m); this.fileSaved = m;
+  }
+  async backupAll() {
+    clearTimeout(this.dirtyTimer); this.checkpoint();
+    await this.refreshShows();
+    const metas = [...this.shows];
+    if (!metas.some((m) => m.id === this.showId)) metas.unshift(this.metaOf());
+    const shows = [];
+    for (const m of metas) {
+      const json = m.id === this.showId ? serializeShow(JSON.parse(JSON.stringify(this.show)), false) : await readShow(m.id).catch(() => undefined);
+      if (json) shows.push({ id: m.id, name: m.id === this.showId ? this.show.meta.name || 'Untitled' : m.name, json });
+    }
+    let types: FixtureType[] = [];
+    try { types = await listMyTypes(); } catch { /* none kept here */ }
+    const name = `luxdmx-backup-${new Date().toISOString().slice(0, 10)}.zip`;
+    download(new Blob([makeBackup({ shows, types }) as Uint8Array<ArrayBuffer>], { type: 'application/zip' }), name);
+    this.markFileSaved(shows.map((x) => x.id));
+    ui.toast(`Saved ${name}: ${shows.length} show${shows.length === 1 ? '' : 's'}${types.length ? ` and ${types.length} of My fixtures` : ''}. Shows, "Open a backup" brings them back, here or on another computer.`, 8000);
+    return { shows: shows.length, types: types.length, name };
+  }
+  // A backup put back. A show that's here already is asked about (Replace it, Keep both, or left as
+  // it is): never written over without a yes. My fixtures it has that aren't here come in.
+  async restoreBackup(file: File | Uint8Array): Promise<Restored> {
+    const bytes = file instanceof Uint8Array ? file : new Uint8Array(await file.arrayBuffer());
+    const b = readBackup(bytes);                                    // (throws, saying why, for anything else)
+    clearTimeout(this.dirtyTimer); this.checkpoint();
+    await this.refreshShows();
+    const have = this.shows.map((m) => ({ id: m.id, name: m.name, modified: m.modified }));
+    if (!have.some((h) => h.id === this.showId)) have.unshift({ id: this.showId, name: this.show.meta.name, modified: new Date().toISOString() });
+    // (the same show, both read as a show is (put right where needed): not counting when it was saved, or the boxes, which are this computer's hardware)
+    const plain = (t: string) => { try { const j = JSON.parse(serializeShow(parseShow(t), false)); delete j.outputs; if (j.meta) delete j.meta.modified; return textSum(JSON.stringify(j)); } catch { return t; } };
+    const when = (iso?: string) => (iso ? new Date(iso).toLocaleString() : 'an unknown day');
+    const r = await restoreShows(b.shows, {
+      have,
+      same: async (id, json) => { const here = id === this.showId ? serializeShow(JSON.parse(JSON.stringify(this.show)), false) : await readShow(id).catch(() => undefined); return !!here && plain(here) === plain(json); },
+      ask: async (s, here) => {
+        const c = await ui.choose(`"${s.name}" is here already`,
+          `The backup has a show ${here.id === s.id ? 'that is this one' : 'of the same name'}, as it was on ${when(b.made)}; the one here last changed ${when(have.find((h) => h.id === here.id)?.modified)}. Replace it puts the backup's in its place (the one here is gone). Keep both adds the backup's as "${s.name} (from the backup)". Cancel leaves this one out.`,
+          'Keep both', 'Replace it');
+        return c === 'ok' ? 'both' : c === 'other' ? 'replace' : 'skip';
+      },
+      write: async (id, s) => {
+        const show = parseShow(s.json);
+        show.meta.name = s.name;
+        for (const pg of show.pages) pg.locked = false;
+        delete show.settings.lockPage;
+        if (id === this.showId) { this.replaceShow(show); this.lastSnap = JSON.stringify(this.show); await this.persist(this.lastSnap); return; }
+        await writeShow(this.metaOf(show, id), serializeShow(show, false));
+      },
+      newId: () => newId('s'),
+    });
+    const known = new Set(this.myTypes.map((t) => t.id)), theirs = b.types.filter((t) => !known.has(t.id));
+    for (const t of theirs) await saveMyType(t).catch(() => {});
+    if (theirs.length) await this.refreshMyTypes();
+    await this.refreshShows();
+    const n = (a: string[]) => a.length, parts = [
+      n(r.added) && `${n(r.added)} added`, n(r.replaced) && `${n(r.replaced)} replaced`, n(r.copies) && `${n(r.copies)} kept as a copy`,
+      n(r.same) && `${n(r.same)} already here as they are`, n(r.skipped) && `${n(r.skipped)} left out`, theirs.length && `${theirs.length} of My fixtures added`,
+    ].filter(Boolean);
+    ui.toast(`Backup opened: ${parts.join(', ') || 'nothing in it'}.`, 7000);
+    return r;
   }
   // The cue sheet, in a new tab ready to print (or save as PDF from the print dialog).
   // (`only`: one list's sheet, from its own menu: the show's other lists left out)
@@ -3983,14 +4073,15 @@ class App {
     download(new Blob([toDxf($state.snapshot(this.show) as Show)], { type: 'application/dxf' }), `${fileName(this.show)}-plan.dxf`);
   }
   // What opening a file did, said: a QLC+ workspace's or an MVR rig's report, else "Opened ..."
-  sayImported(r: QxwReport | MvrReport | undefined, more = '') {
+  sayImported(r: QxwReport | MvrReport | { backup: true } | undefined, more = '') {
     if (!r) { this.sayOpened(more); return; }
+    if ('backup' in r) return;                                     // (the backup said what it did)
     if ('kind' in r) { ui.toast(mvrSaid(r), 10000); return; }
     const skipped = Object.entries(r.skipped).map(([k, n]) => `${n} ${k}`).join(', ');
     ui.toast(`QLC+ workspace: ${r.fixtures} fixtures (${r.fromLibrary} from the library${r.unknown.length ? `, ${r.unknown.length} as raw channels` : ''}), ${r.scenes} scenes, ${r.lists} chasers, ${r.effects} EFX${skipped ? `. Not imported: ${skipped}` : ''}`, 9000);
   }
   // A show file, a QLC+ workspace or an MVR rig (converted; the report says what came over).
-  async importShow(file: File): Promise<QxwReport | MvrReport | undefined> {
+  async importShow(file: File): Promise<QxwReport | MvrReport | { backup: true } | undefined> {
     // (a show with its songs: they go into this browser's store, the show opens as from its file;
     // an MVR is a zip too, with its scene description at the top)
     if (isZip(new Uint8Array(await file.slice(0, 4).arrayBuffer()))) {
@@ -3998,6 +4089,7 @@ class App {
       let mvr = /\.mvr$/i.test(file.name);
       if (!mvr) try { mvr = 'GeneralSceneDescription.xml' in unzipSync(bytes, { filter: (f) => f.name === 'GeneralSceneDescription.xml' }); } catch { /* unbundle says it's damaged */ }
       if (mvr) return this.openMvr(bytes, file.name);
+      if (isBackup(bytes)) { await this.restoreBackup(bytes); return { backup: true }; }      // (every show: put back, asking about each one here already)
       const b = unbundle(bytes);
       for (const s of b.songs) await putSong(s.key, s.blob).catch(() => {});
       if (b.model) await putModel(b.model.key, b.model.blob).catch(() => {});

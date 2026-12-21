@@ -337,7 +337,7 @@ export class TimelinePlayer {
     this.perfClock = true;
     this.startedAt = p / 1000 - pos;
     this.soundLost = true;
-    ui.toast('The sound stopped (the audio device went away?). The show goes on on the laptop\'s clock; pause and Play brings the sound back once it\'s there', 12000);
+    ui.warn('The sound stopped (the audio device went away?). The show goes on on the laptop\'s clock; pause and Play brings the sound back once it\'s there', 12000);
   }
   soundLost = $state(false);
   private now() { return this.perfClock ? performance.now() / 1000 - this.startedAt : this.ctx ? this.ctx.currentTime - this.startedAt : this.position; }

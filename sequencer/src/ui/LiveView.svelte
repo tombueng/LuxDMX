@@ -1,7 +1,8 @@
 <script lang="ts">
+  import { keyOf, pageWith } from '../app/pageFor';
   import { LIVE_VIEW } from '../store/kept';
   import { pinMatches } from '../model/pin';
-  import { keepLooks, looksPage, mixPage } from '../content/busking';
+  import { keepLooks, looksPage, looksPages, mixPage, LOOKS_PER_PAGE } from '../content/busking';
   import Modal from './Modal.svelte';
   import { whatsNew } from '../content/whatsNew';
   import { newWidget, nothingFor, songWidgets, type NewKind } from '../content/newWidget';
@@ -191,6 +192,14 @@
     p.widgets.splice(at, 0, w);
     selW = w.id;
   }
+  // the page before and after, as buttons (a pedal or a pad learns them like any other)
+  function addPageButtons() {
+    const p = app.ownPages().find((x) => x.id === (app.page || app.show.pages[0].id)) ?? app.show.pages[0];
+    const at = selW ? p.widgets.findIndex((x) => x.id === selW) + 1 : p.widgets.length;
+    const two: Widget[] = [{ id: newId('w'), type: 'special', do: 'prevPage' }, { id: newId('w'), type: 'special', do: 'nextPage' }];
+    p.widgets.splice(at, 0, ...two);
+    selW = two[1].id;
+  }
   function addMenu(e: MouseEvent) {
     ui.openMenu(e, [
       { label: 'Cue list button (GO, toggle, flash…)', icon: 'play', run: () => add('list') },
@@ -203,6 +212,7 @@
       { label: 'Fog timer (a few seconds every few minutes)…', icon: 'fog', run: fogTimer },
       { label: 'Drop: white, strobe and fog while held', icon: 'bolt', run: () => add('drop') },
       { label: 'Blackout, tap, release all, blinder…', icon: 'moon', run: () => add('special') },
+      { label: 'Previous and next page (PageUp / PageDown)', icon: 'right', run: addPageButtons },
       { label: 'A whole cue list (for running a play)', icon: 'note', run: () => add('cuelist') },
       { label: 'Songs: play, next song, next part (the set list)', icon: 'music', run: () => add('song') },
       { label: 'Section heading', icon: 'note', run: () => add('label') },
@@ -274,10 +284,13 @@
     picking = null;
     app.ownPages();
     app.checkpoint();
-    app.show.pages.push(p);
+    // (more looks than a page holds: the rest on Looks 2, Looks 3..., none left out, and said)
+    const all = looksPages(app.show, p, () => newId('pg')), n = p.widgets.filter((w) => w.type === 'cue').length;
+    app.show.pages.push(...all);
     app.page = p.id;
     app.markDirty(0);
-    ui.toast(p.widgets[0]?.type === 'cuelist' ? `A page with just GO for ${p.name}. Lock it (the padlock) before you hand the tablet over.` : 'A page with just the looks. Lock it (the padlock) before you hand the tablet over.', 5000);
+    const more = all.length > 1 ? ` ${n} looks: ${LOOKS_PER_PAGE} here, the other ${n - LOOKS_PER_PAGE} on ${all.slice(1).map((x) => `"${x.name}"`).join(', ')} (PageDown).` : '';
+    ui.toast(p.widgets[0]?.type === 'cuelist' ? `A page with just GO for ${p.name}. Lock it (the padlock) before you hand the tablet over.` : `A page with just the looks.${more} Lock it (the padlock) before you hand the tablet over.`, more ? 8000 : 5000);
   }
   // colours, positions and effects per group, to play by hand over the looks
   function byHand() {
@@ -416,7 +429,17 @@
       if (l && page?.go !== false) app.go(l.id);                    // (a staff page of looks: tapped, not stepped through)
       return;
     }
-    const w = page?.widgets.find((x) => x.key && x.key.toLowerCase() === e.key.toLowerCase());
+    // PageUp / PageDown: the page before or after (not on a page locked for the service: that one only)
+    // (a fader or knob in focus takes them itself: ten steps up or down)
+    if ((e.key === 'PageUp' || e.key === 'PageDown') && !e.defaultPrevented && !(e.target as HTMLElement).closest?.('input[type=range], [role="slider"], [role="listbox"], [role="grid"]')) {
+      e.preventDefault();
+      if (!e.repeat && !lockedOn) { app.stepPage(e.key === 'PageDown' ? 1 : -1); selW = null; }
+      return;
+    }
+    // a key nothing on this page has plays it on the first other page that has it, as MIDI does
+    // (B stays Blackout unless this page took it: another page's B mustn't take that away)
+    const has = keyOf(e.key), mine = page?.widgets.find(has);
+    const w = mine ?? (e.key.toLowerCase() === 'b' || e.key === 'Backspace' ? undefined : pageWith(pages, page?.id, has)?.widgets.find(has));
     // B is blackout (the button on the GO bar), unless a button of this page took B for itself
     if (!w && e.key.toLowerCase() === 'b' && !e.repeat) {
       e.preventDefault();
