@@ -66,12 +66,12 @@
   import { fromWire, type Rig as LineRig } from '../model/lineUp';
   import { buildVenue } from './venue';
   import { OwnRig, middleOf } from './ownRig';
-  import { hungOn, moveRig, newTower, newTruss, orderAlong, resizeRig, snapTurn, spreadAlong, towersUnder, trussLen, turnRig, TRUSS_LENGTHS, TURN_SNAP, type RigPiece, type RigTruss } from '../model/rigPieces';
+  import { carriedBy, continueTruss, cornersOf, deckSize, freeEnd, hungOn, moveRig, newDeck, newTower, newTruss, orderAlong, resizeRig, shifted, snapDeck, snapEnds, snapTurn, spreadAlong, towersUnder, trussLen, turnRig, withDeckSize, DECK_HEIGHTS, DECK_SIZES, TRUSS_LENGTHS, TURN_SNAP, type RigDeck, type RigPiece, type RigTruss } from '../model/rigPieces';
   import { Rig, type RigFixture } from './rig';
   import { rigFixtureFull } from './rigOf';
   import { Particles } from './particles';
   import { MirrorDots, type Ball } from './mirrorBall';
-  import { aimRot, beamDir, calibrate, faceBand, groundAt, hitFloor, pivotOf, toWorld, DECK, D, nearestTruss, onDeck, roomFor, showRoom, showWalls, hitRoom, stageSize, STAGE_SIZE, TRUSS_HANG, W, worldToPlan, type Room, type RoomId, type Rot, type V3, type ViewKey } from './geometry';
+  import { aimRot, beamDir, calibrate, faceBand, groundAt, hitFloor, pivotOf, toWorld, DECK, D, nearestTruss, onDeck, roomFor, showDecks, showRoom, showWalls, hitRoom, stageSize, STAGE_SIZE, TRUSS_HANG, W, worldToPlan, type Room, type RoomId, type Rot, type V3, type ViewKey } from './geometry';
   import { CAM_MODES, castOf, direct, isCamMode, LENS, newMemory, partAt, shotOfLights, trussOf, type CamMode, type Cast, type Part } from './director';
   import { sectionStarts } from '../timeline/beat';
   import { mountThem } from '../ui/actions';
@@ -537,12 +537,17 @@
       where: (id: string) => { const f = fixtures.find((x) => x.id === id); return f ? { ...f.p } : null; },
       // your own truss: the pieces, the one selected, where one's middle is on screen; moveRig moves
       // one by d as the gizmo's drag does (the same grab, move and let go: what hangs on it goes along)
-      rig: () => ({ pieces: $state.snapshot(rigNow), sel: pieceSel, drawn: ownRig.group.children.length }),
+      rig: () => ({ pieces: $state.snapshot(rigNow), sel: pieceSel, drawn: ownRig.pieceCount, corners: cornersOf(rigNow), cornersDrawn: ownRig.cornerCount }),
       screenOfPiece: (id: string) => { const p = rigNow.find((r) => r.id === id); if (!p) return null; const v = middleOf(p).project(camera), r = canvas!.getBoundingClientRect(); return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height }; },
       moveRig: (id: string, d: V3) => shiftPiece(id, d),
       // turnRig turns one by deg about its middle as the gizmo's Turn drag does (snapped to 15° unless
       // free, as with Shift held); length, height and spreading lights as the panels do them
       turnRig: (id: string, deg: number, free = false) => turnPiece(id, deg, free),
+      // the stage kit: a truss on at the selected one's free end, a deck, a deck's size and height
+      continueTruss: (id: string, turn: 'left' | 'straight' | 'right') => continueAt(id, turn),
+      addDeck: () => addDeck(),
+      setDeckSize: (id: string, w: number, d: number) => setDeckSize(id, w, d),
+      setDeckHeight: (id: string, h: number) => setDeckHeight(id, h),
       setLength: (id: string, len: number) => setLength(id, len),
       setHeight: (id: string, h: number) => setHeight(id, h),
       spreadOn: (id: string, ids?: string[]) => spreadOn(id, ids ?? [...app.selected]),
@@ -676,7 +681,7 @@
     const list = rigNow, sel = pieceSel, sig = JSON.stringify(list);
     if (sel && !list.some((r) => r.id === sel)) { untrack(() => (pieceSel = null)); return; }
     if (!holding) return;
-    untrack(() => { void sig; ownRig.set(list, sel); });
+    untrack(() => { void sig; ownRig.set(list, sel); showDecks(list); });
   });
   // (a light selected: the piece is let go; and a readonly stage never holds one)
   $effect(() => { if (app.selected.length || readonly) untrack(() => (pieceSel = null)); });
@@ -696,11 +701,12 @@
       if (piece && (m === 'select' || m === 'move' || m === 'turn') && !readonly) {
         gizmoOn = 'piece';
         // (Turn: a truss goes round its middle about the vertical, the one ring; a tower doesn't turn)
-        if (m === 'turn' && piece.kind !== 'truss') { gizmo.detach(); return; }
+        // (a deck: quarter turns; it slides over the floor, its height is its legs')
+        if (m === 'turn' && piece.kind === 'tower') { gizmo.detach(); return; }
         proxy.position.copy(middleOf(piece)); proxy.quaternion.identity();
         gizmo.setMode(m === 'turn' ? 'rotate' : 'translate'); gizmo.setSpace('world'); gizmo.setTranslationSnap(0.05);
-        gizmo.setRotationSnap(shiftHeld ? null : TURN_SNAP * RD);
-        gizmo.showX = gizmo.showZ = m !== 'turn'; gizmo.showY = true;
+        gizmo.setRotationSnap(piece.kind === 'deck' ? Math.PI / 2 : shiftHeld ? null : TURN_SNAP * RD);
+        gizmo.showX = gizmo.showZ = m !== 'turn'; gizmo.showY = m === 'turn' || piece.kind !== 'deck';
         gizmo.attach(proxy);
         return;
       }
@@ -769,7 +775,7 @@
     if (!p) return;
     app.checkpoint(); app.holdUndo = true;
     const lights = fixtures.map((f) => ({ id: f.id, p: { ...f.p }, yaw: f.rot.yaw }));
-    const hung = p.kind === 'truss' ? hungOn(p, lights) : [];
+    const hung = carriedBy(p, lights);
     movedFrom = $state.snapshot(app.show.fixtures.filter((f) => hung.includes(f.id))) as Fixture[];
     pieceDrag = { id, how, from: proxy.position.clone(), start: { rig, lights, hung, towers: p.kind === 'truss' ? towersUnder(p, rig) : [] }, rots: new Map(fixtures.filter((f) => hung.includes(f.id)).map((f) => [f.id, { ...f.rot }])) };
   }
@@ -788,9 +794,18 @@
       return;
     }
     const d = proxy.position.clone().sub(pieceDrag.from), p = pieceDrag.start.rig.find((r) => r.id === pieceDrag!.id)!;
-    // (not into the floor: a truss's low end stays half a metre up, a tower at least that tall)
-    const low = p.kind === 'truss' ? Math.min(p.a.y, p.b.y) : p.h;
-    d.y = Math.max(d.y, 0.5 - low);
+    // (not into the floor: a truss's low end stays half a metre up, a tower at least that tall, a
+    // deck on its shortest legs)
+    if (p.kind === 'deck') d.y = Math.max(d.y, DECK_HEIGHTS[0] - p.h);
+    else d.y = Math.max(d.y, 0.5 - (p.kind === 'truss' ? Math.min(p.a.y, p.b.y) : p.h));
+    // (a truss end near another's snaps onto it: a corner there; a deck's edge butts onto its neighbour's)
+    if (p.kind === 'truss') {
+      const s = snapEnds(shifted(p, d) as RigTruss, pieceDrag.start.rig, pieceDrag.start.towers);
+      if (s) d.add(new THREE.Vector3(s.x, s.y, s.z));
+    } else if (p.kind === 'deck') {
+      const m = shifted(p, d) as RigDeck, at = snapDeck(m, pieceDrag.start.rig);
+      d.x += at.x - m.at.x; d.z += at.z - m.at.z;
+    }
     const r = moveRig(rigNow, pieceDrag.id, { x: d.x, y: d.y, z: d.z }, pieceDrag.start);
     app.show.settings.stage3d.rig = r.rig;
     for (const l of r.lights) {
@@ -815,7 +830,7 @@
   }
   function turnPiece(id: string, deg: number, free = false) {
     const p = rigNow.find((r) => r.id === id);
-    if (p?.kind !== 'truss') return false;
+    if (!p || p.kind === 'tower') return false;
     app.selectNone(); pieceSel = id; proxy.position.copy(middleOf(p)); proxy.quaternion.identity();
     pieceGrab(id, 'turn'); proxy.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), deg * RD); pieceMoved(free); pieceDrop();
     proxy.quaternion.identity();
@@ -891,6 +906,39 @@
     putRig([...rigNow, t], t.id);
     if (mode !== 'select' && mode !== 'move') mode = 'move';
   }
+  // "Add truss at its end": one as long, on from the selected truss's free end, a quarter left or
+  // right or straight on; selected, so the next click goes on from its end (a square in 4 clicks)
+  function continueAt(id: string, turn: 'left' | 'straight' | 'right') {
+    const t = continueTruss($state.snapshot(rigNow) as RigPiece[], id, turn);
+    if (!t) return false;
+    app.checkpoint();
+    putRig([...rigNow, t], t.id);
+    return true;
+  }
+  // A stage deck: 2 x 1 m on 0.4 m legs, on the floor in front of the room's stage (its middle
+  // without one); another one butts on to the right of the last
+  function addDeck() {
+    app.checkpoint();
+    const z = room.deck.x > 0 ? room.deck.z1 + 1.5 : room.zc;
+    const d = newDeck(rigNow, 0, z);
+    putRig([...rigNow, d], d.id);
+    if (mode !== 'select' && mode !== 'move') mode = 'move';
+    return d.id;
+  }
+  // a deck's size (as turned as it was) and its legs' height (what stands on it goes up or down)
+  function setDeckSize(id: string, w: number, d: number) {
+    const p = rigNow.find((r): r is RigDeck => r.id === id && r.kind === 'deck');
+    if (!p || !app.show.settings.stage3d || !(w > 0 && d > 0)) return false;
+    app.checkpoint();
+    app.show.settings.stage3d.rig = rigNow.map((r) => r.id === id ? withDeckSize(p, { w, d }) : r);
+    app.markDirty(0);
+    return true;
+  }
+  function setDeckHeight(id: string, h: number) {
+    const p = rigNow.find((r) => r.id === id);
+    if (p?.kind !== 'deck' || !Number.isFinite(h)) return false;
+    return shiftPiece(id, { x: 0, y: Math.max(DECK_HEIGHTS[0], Math.min(2, h)) - p.h, z: 0 });
+  }
   function addTower() {
     app.checkpoint();
     const under = rigNow.find((r): r is RigTruss => r.id === pieceSel && r.kind === 'truss');
@@ -903,6 +951,19 @@
   async function removePiece(id: string) {
     const p = rigNow.find((r) => r.id === id);
     if (!p) return;
+    if (p.kind === 'deck') {
+      // (a deck: what stood on it comes down onto what's under it, the floor most likely)
+      const on = carriedBy(p, fixtures.map((f) => ({ id: f.id, p: f.p }))), rest = rigNow.filter((r) => r.id !== id);
+      app.checkpoint();
+      for (const fid of on) {
+        const f = app.show.fixtures.find((x) => x.id === fid), r = fixtures.find((x) => x.id === fid);
+        if (!f || !r) continue;
+        f.p3 = { ...r.p, y: r1(Math.max(groundAt(r.p.x, r.p.z, room, rest), r.p.y - p.h + groundAt(r.p.x, r.p.z, room, rest))) };
+        f.rot ??= { ...r.rot };
+      }
+      putRig(rest, null);
+      return;
+    }
     const hung = p.kind === 'truss' ? hungOn(p, fixtures.map((f) => ({ id: f.id, p: f.p }))) : [];
     if (!hung.length) { app.checkpoint(); putRig(rigNow.filter((r) => r.id !== id), null); return; }
     const n = hung.length, them = n === 1 ? 'it' : 'them';
@@ -918,7 +979,9 @@
     } else { app.checkpoint(); putRig(rigNow.filter((x) => x.id !== id), null); }
   }
   const selPiece = $derived(pieceSel ? rigNow.find((r) => r.id === pieceSel) : undefined);
-  const pieceName = (p: RigPiece) => p.kind === 'truss' ? `Truss, ${(Math.hypot(p.b.x - p.a.x, p.b.y - p.a.y, p.b.z - p.a.z)).toFixed(1)} m` : `Tower, ${p.h.toFixed(1)} m`;
+  const pieceName = (p: RigPiece) => p.kind === 'truss' ? `Truss, ${(Math.hypot(p.b.x - p.a.x, p.b.y - p.a.y, p.b.z - p.a.z)).toFixed(1)} m` : p.kind === 'deck' ? `Deck, ${deckSize(p)?.label ?? `${p.w} x ${p.d} m`}, ${p.h.toFixed(1)} m high` : `Tower, ${p.h.toFixed(1)} m`;
+  const deckOn = $derived(selPiece?.kind === 'deck' ? carriedBy(selPiece, fixtures.map((f) => ({ id: f.id, p: f.p }))).length : 0);
+  const selFree = $derived(selPiece?.kind === 'truss' ? freeEnd(selPiece, rigNow) : undefined);
   const lenLabel = (v: number) => `${Math.round(v * 100) / 100} m`;
   // a truss by its name in a list (truss2 → "Truss 2, 4 m")
   const trussLabel = (t: RigTruss) => `${t.id.replace(/^truss(\d+)$/, 'Truss $1')}, ${lenLabel(trussLen(t))}`;
@@ -1065,7 +1128,7 @@
       if (!a.id) return { big: a.p.y > 0.01 ? `On the deck, ${m2(a.p.y)} up` : 'On the floor', small: 'Click a second point.' };
       // (its height as the Height field has it: where it hangs or stands, from the floor; and above
       // the deck when it's over it. The beam's numbers from where it turns, the pivot.)
-      const f = fixtures.find((x) => x.id === a.id), hp = f?.p ?? a.p, g = groundAt(hp.x, hp.z, room), th = throwOf(a.id);
+      const f = fixtures.find((x) => x.id === a.id), hp = f?.p ?? a.p, g = groundAt(hp.x, hp.z, room, rigNow), th = throwOf(a.id);
       const where = hp.y - g < 0.05 ? (g > 0.01 ? `on the deck, ${m2(hp.y)} up` : 'on the floor') : g > 0.01 ? `${m2(hp.y)} up, ${m2(hp.y - g)} above the deck` : `${m2(hp.y)} above the floor`;
       return { big: `${a.what}: ${where}`, small: th ? `Its beam reaches ${th.on} ${m2(th.L)} away, ${m2(th.w)} wide there. Click a second point.` : 'Click a second point.' };
     }
@@ -1119,7 +1182,7 @@
   // (the heads as the line-up knows them: what it measured on the marks counts, as for every cue)
   function lineRig(): LineRig {
     const all = app.show.fixtures;
-    return { fixtures: all, typeOf: (id) => app.types.get(all.find((f) => f.id === id)?.typeId ?? ''), kindOf: (id) => app.kinds[id] ?? 'other', room, marks: marksNow };
+    return { fixtures: all, typeOf: (id) => app.types.get(all.find((f) => f.id === id)?.typeId ?? ''), kindOf: (id) => app.kinds[id] ?? 'other', room, marks: marksNow, pieces: rigNow };
   }
   // (what's in the way: the room's truss where it's drawn, and your own pieces)
   const trussNow = $derived(trussLines(app.show.settings.stage3d?.hideVenue ? [] : trussOf(room), rigNow));
@@ -1865,7 +1928,7 @@
   function shiftKey(e: KeyboardEvent) {
     if (shiftHeld === e.shiftKey) return;
     shiftHeld = e.shiftKey;
-    if (gizmo && gizmoOn === 'piece' && gizmo.mode === 'rotate') gizmo.setRotationSnap(shiftHeld ? null : TURN_SNAP * RD);
+    if (gizmo && gizmoOn === 'piece' && gizmo.mode === 'rotate' && selPiece?.kind !== 'deck') gizmo.setRotationSnap(shiftHeld ? null : TURN_SNAP * RD);
   }
   function keys(e: KeyboardEvent) {
     shiftKey(e);
@@ -2050,9 +2113,10 @@
         {/if}
         <!-- your own truss and towers, on top of the room's (model/rigPieces.ts) -->
         <div class="ownrig" role="group" aria-label="Your own truss">
-          <span class="faint">Your truss{rigNow.length ? `: ${rigNow.length} ${rigNow.length === 1 ? 'piece' : 'pieces'}` : ''}</span>
+          <span class="faint">Your truss and decks{rigNow.length ? `: ${rigNow.length} ${rigNow.length === 1 ? 'piece' : 'pieces'}` : ''}</span>
           <button class="ghost" onclick={addTruss} title="A 4 m straight truss over the middle of the stage: click it to select it, drag the arrows to move it (what hangs on it goes along)">Add truss</button>
           <button class="ghost" onclick={addTower} title="A ground support tower: under the selected truss's free end, or in the middle of the stage">Add tower</button>
+          <button class="ghost" onclick={addDeck} title="A 2 x 1 m stage deck on 0.4 m legs: another one butts on next to the last; drag it and its edges snap to its neighbours'">Add deck</button>
         </div>
         <label class="fld bandname"><span>Band name (on the banners and screens)</span>
           <input type="text" maxlength="60" value={app.show.settings.bandName ?? ''} placeholder="Empty: the band's picture" aria-label="Band name"
@@ -2131,14 +2195,42 @@
     </div>
   {/if}
   {#if !readonly && selPiece}
-    <div class="sel" role="group" aria-label="The selected truss">
+    <div class="sel" role="group" aria-label={selPiece.kind === 'deck' ? 'The selected deck' : 'The selected truss'}>
       <div class="row1">
         <b>{pieceName(selPiece)}</b>
         {#if selPiece.kind === 'truss'}<span class="faint">{hungCount === 0 ? 'nothing on it' : hungCount === 1 ? '1 light on it' : `${hungCount} lights on it`}</span>{/if}
         {#if selPiece.kind === 'truss' && hungCount > 1}<button class="ghost" onclick={() => respread(selPiece as RigTruss)} title="The lights on it evenly along it, the outer two a quarter metre in from its ends">Spread them out</button>{/if}
         {#if selPiece.kind === 'truss'}<button class="ghost" onclick={addTower} title="A ground support tower under its free end">Tower under it</button>{/if}
+        {#if selPiece.kind === 'deck'}<span class="faint">{deckOn === 0 ? 'nothing on it' : deckOn === 1 ? '1 light on it' : `${deckOn} lights on it`}</span>
+          <button class="ghost" onclick={() => turnPiece(selPiece.id, 90)} title="A quarter turn round its middle (what stands on it turns along)">Turn 90°</button>{/if}
         <button class="ghost" onclick={() => void removePiece(selPiece.id)} title="Take it away (Delete); with lights on it, it asks whether they come down too">Delete</button>
       </div>
+      {#if selPiece.kind === 'truss' && selFree}
+        <!-- (on from its free end: a square frame is Add truss and three clicks here) -->
+        <div class="fields" role="group" aria-label="Add truss at its end">
+          <span class="faint">Add truss at its end:</span>
+          <button class="ghost" onclick={() => continueAt(selPiece.id, 'left')} aria-label="Add truss at its end, to the left" title="As long as this one, a quarter turn to the left (from above, going out along it), a corner block between">↰ Left</button>
+          <button class="ghost" onclick={() => continueAt(selPiece.id, 'straight')} aria-label="Add truss at its end, straight on" title="As long as this one, straight on, joined end to end">↑ Straight</button>
+          <button class="ghost" onclick={() => continueAt(selPiece.id, 'right')} aria-label="Add truss at its end, to the right" title="As long as this one, a quarter turn to the right, a corner block between">↱ Right</button>
+        </div>
+      {/if}
+      {#if selPiece.kind === 'deck'}
+        {@const sz = deckSize(selPiece)}
+        <div class="fields">
+          <label class="fld"><span>Size</span>
+            <select value={sz ? sz.label : ''} aria-label="Deck size" title="Standard deck plates; it keeps its middle and which way it's turned"
+              onchange={(e) => { const z = DECK_SIZES.find((x) => x.label === (e.target as HTMLSelectElement).value); if (z) setDeckSize(selPiece.id, z.w, z.d); }}>
+              {#if !sz}<option value="">{selPiece.w} x {selPiece.d} m</option>{/if}
+              {#each DECK_SIZES as z (z.label)}<option value={z.label}>{z.label}</option>{/each}
+            </select></label>
+          <label class="fld"><span>Height</span>
+            <select value={String(selPiece.h)} aria-label="Deck height" title="Its legs: the top this high over the floor (what stands on it goes up or down)"
+              onchange={(e) => setDeckHeight(selPiece.id, +(e.target as HTMLSelectElement).value)}>
+              {#if !DECK_HEIGHTS.includes(selPiece.h)}<option value={String(selPiece.h)}>{selPiece.h} m</option>{/if}
+              {#each DECK_HEIGHTS as v (v)}<option value={String(v)}>{v} m</option>{/each}
+            </select></label>
+        </div>
+      {/if}
       {#if selPiece.kind === 'truss'}
         {@const len = trussLen(selPiece)}
         <div class="fields">
@@ -2154,8 +2246,8 @@
               onchange={(e) => setHeight(selPiece.id, (e.target as HTMLInputElement).valueAsNumber)} onkeydown={(e) => e.stopPropagation()} /></label>
         </div>
       {/if}
-      {#if mode === 'select' || mode === 'move'}<span class="faint hint">Drag the arrows to move it{selPiece.kind === 'truss' ? ': what hangs on it goes along' : ''}.</span>{/if}
-      {#if mode === 'turn'}<span class="faint hint">{selPiece.kind === 'truss' ? 'Drag the ring to turn it round its middle (15° steps, Shift held: free): what hangs on it turns with it.' : "A tower doesn't turn: Select or Move moves it."}</span>{/if}
+      {#if mode === 'select' || mode === 'move'}<span class="faint hint">Drag the arrows to move it{selPiece.kind === 'truss' ? ': what hangs on it goes along, an end let go near another truss\'s end joins it' : selPiece.kind === 'deck' ? ': what stands on it goes along, its edges snap to the decks next to it' : ''}.</span>{/if}
+      {#if mode === 'turn'}<span class="faint hint">{selPiece.kind === 'truss' ? 'Drag the ring to turn it round its middle (15° steps, Shift held: free): what hangs on it turns with it.' : selPiece.kind === 'deck' ? 'Drag the ring to turn it a quarter at a time: what stands on it turns with it.' : "A tower doesn't turn: Select or Move moves it."}</span>{/if}
     </div>
   {/if}
 </div>

@@ -7,8 +7,11 @@
 //     its name, the fixture library (Open Fixture Library and QLC+) by maker and model, or a generic
 //     type guessed from its name (a "spot" becomes a spot head, a "PAR" an RGB PAR): those are counted
 //   - <Truss> objects -> your own truss pieces (straight, from the matrix; the length from the
-//     object's name or its geometry's file name, else 3 m, counted); standing up: towers
-// What's not taken: scene objects, video screens, projectors, supports, focus points (counted).
+//     object's name or its geometry's file name, else 3 m, counted); standing up: towers. Our own
+//     box corners ("corner_300mm.glb") are left out: they come back where the trusses' ends meet.
+//   - <SceneObject>s whose geometry is one of our deck boxes ("deck_<w>x<d>x<h>mm.glb") -> your
+//     stage decks (turned a quarter in the file: w and d swap)
+// What's not taken: other scene objects, video screens, projectors, supports, focus points (counted).
 import { strFromU8, unzipSync } from 'fflate';
 import type { Fixture, FixtureType, Show } from '../model/types';
 import { emptyShow } from '../model/format';
@@ -27,6 +30,7 @@ export interface MvrReport {
   guessedNames: string[];     // (which types those were)
   trusses: number;
   towers: number;
+  decks: number;
   lengthGuessed: number;      // trusses that didn't say how long they are (3 m)
   unpatched: number;          // fixtures without an address (given the next free ones)
   skipped: Record<string, number>;
@@ -107,7 +111,7 @@ export async function fromMvrFile(src: Uint8Array | string, resolve: MvrResolver
   const root = parseXml(xml).documentElement;
   if (root.localName !== 'GeneralSceneDescription') throw new Error('not an MVR scene (GeneralSceneDescription)');
   const scene = kid(root, 'Scene');
-  const report: MvrReport = { kind: 'mvr', fixtures: 0, exact: 0, guessed: 0, guessedNames: [], trusses: 0, towers: 0, lengthGuessed: 0, unpatched: 0, skipped: {} };
+  const report: MvrReport = { kind: 'mvr', fixtures: 0, exact: 0, guessed: 0, guessedNames: [], trusses: 0, towers: 0, decks: 0, lengthGuessed: 0, unpatched: 0, skipped: {} };
   const show = emptyShow(name);
   // the show's own types, when the file was written here
   let own: MvrTypes | undefined;
@@ -135,12 +139,14 @@ export async function fromMvrFile(src: Uint8Array | string, resolve: MvrResolver
   };
 
   interface Found { el: Element; m: Mat }
-  const fixtures: Found[] = [], trusses: Found[] = [];
+  const fixtures: Found[] = [], trusses: Found[] = [], decks: (Found & { w: number; d: number; h: number })[] = [];
+  const deckGeo = (el: Element) => { for (const g of kids(kid(el, 'Geometries'))) { const m = /deck_(\d+)x(\d+)x(\d+)mm\.glb$/i.exec(g.getAttribute('fileName') ?? ''); if (m) return { w: +m[1] / 1000, d: +m[2] / 1000, h: +m[3] / 1000 }; } return undefined; };
   const walk = (el: Element, parent: Mat) => {
     for (const c of kids(kid(el, 'ChildList'))) {
       const m = compose(parent, parseMatrix(text(kid(c, 'Matrix')) || undefined));
       if (c.localName === 'Fixture') fixtures.push({ el: c, m });
-      else if (c.localName === 'Truss') trusses.push({ el: c, m });
+      else if (c.localName === 'Truss') { if (!kids(kid(c, 'Geometries')).some((g) => /corner_\d+mm\.glb$/i.test(g.getAttribute('fileName') ?? ''))) trusses.push({ el: c, m }); }
+      else if (c.localName === 'SceneObject' && deckGeo(c)) decks.push({ el: c, m, ...deckGeo(c)! });
       else if (SKIP.includes(c.localName)) report.skipped[c.localName] = (report.skipped[c.localName] ?? 0) + 1;
       walk(c, m);
     }
@@ -203,6 +209,15 @@ export async function fromMvrFile(src: Uint8Array | string, resolve: MvrResolver
     rig.push({ id: `truss${++report.trusses}`, kind: 'truss', a, b: { x: r4(a.x + dir.x * len), y: r4(a.y + dir.y * len), z: r4(a.z + dir.z * len) } });
   }
 
+  // ---- decks: the box's corner (origin) on the floor, across its X and deep along its Y
+  for (const { m, w, d, h } of decks) {
+    const l = Math.hypot(...m.u) || 1, ux = fromMvr([m.u[0] / l, m.u[1] / l, m.u[2] / l]), lv = Math.hypot(...m.v) || 1, vy = fromMvr([m.v[0] / lv, m.v[1] / lv, m.v[2] / lv]);
+    const o = at(m.o), c = { x: o.x + ux.x * w / 2 + vy.x * d / 2, z: o.z + ux.z * w / 2 + vy.z * d / 2 };
+    const across = Math.abs(ux.x) >= Math.abs(ux.z);
+    if (w < 0.2 || d < 0.2 || w > 20 || d > 20 || h > 5) continue;
+    rig.push({ id: `deck${++report.decks}`, kind: 'deck', at: { x: r4(c.x), z: r4(c.z) }, w: across ? w : d, d: across ? d : w, h });
+  }
+
   // ---- the stage: your own, wide and deep enough that every light is on the plan (no deck: the
   // file says nothing about one), no trusses of its own (the file's are yours now)
   const xs = show.fixtures.map((f) => Math.abs(f.p3!.x)), zs = show.fixtures.map((f) => Math.abs(f.p3!.z));
@@ -217,7 +232,7 @@ export async function fromMvrFile(src: Uint8Array | string, resolve: MvrResolver
 // what the import did, in a sentence
 export function mvrSaid(r: MvrReport): string {
   const skipped = Object.entries(r.skipped).map(([k, n]) => `${n} ${k}`).join(', ');
-  const rig = [r.trusses ? `${r.trusses} truss${r.trusses > 1 ? 'es' : ''}` : '', r.towers ? `${r.towers} tower${r.towers > 1 ? 's' : ''}` : ''].filter(Boolean).join(' and ');
+  const rig = [r.trusses ? `${r.trusses} truss${r.trusses > 1 ? 'es' : ''}` : '', r.towers ? `${r.towers} tower${r.towers > 1 ? 's' : ''}` : '', r.decks ? `${r.decks} deck${r.decks > 1 ? 's' : ''}` : ''].filter(Boolean).join(' and ');
   return `MVR: ${r.fixtures} light${r.fixtures === 1 ? '' : 's'}` +
     (r.guessed ? ` (${r.guessed} as a generic type guessed from the name: ${r.guessedNames.slice(0, 4).join(', ')}${r.guessedNames.length > 4 ? '…' : ''})` : '') +
     (rig ? `, ${rig}${r.lengthGuessed ? ` (${r.lengthGuessed} without a length: 3 m)` : ''}` : '') +

@@ -1290,6 +1290,24 @@ Three more demos come with their own room on the 3D stage:
   the vertical, in 15° steps (hold Shift for any angle). The lights on it go round with it and turn as
   much (their own Turn °), the towers under its ends too; the heads' beams as for a move, one Undo
   step. A tower doesn't turn.
+  **Corners and frames**: drag a truss so one of its ends comes within 30 cm of another truss's end
+  and it snaps onto it: the two are joined and a 0.3 m box corner block shows at the joint. Pull them
+  apart again (or delete one) and the corner is gone; nothing to tidy up. Quicker: with a truss
+  selected, **Add truss at its end** has **↰ Left**, **↑ Straight** and **↱ Right**: a new piece as
+  long as the selected one, from its free end on, a quarter turn left or right (as seen from above,
+  going out along it) or straight on, with the corner block between. The new one is selected, so
+  the next click goes on from its end: **Add truss**, then Left three times, is a square frame with
+  four corners.
+  **Stage decks**: **Venue** → **Add deck** puts a 2 x 1 m deck on 0.4 m legs on the floor (in front
+  of the room's stage, or in its middle without one); click Add deck again and the next one butts on to
+  the right of the last, so a row is a few clicks. Select one to move it with the arrows: let go
+  with an edge within 30 cm of another deck's and it snaps against it (butted edge to edge, its front
+  in line with the neighbour's). **Turn 90°** in its panel (or the ring in Turn) turns it a quarter.
+  **Size** picks 2 x 1, 1 x 1 or 2 x 0.5 m, **Height** its legs (0.2, 0.4, 0.6, 0.8 or 1 m). A deck
+  is ground: a light let go on it stands on its top, and lights standing on it go along when it's
+  moved, turned or raised. Beams that come down over a deck land on its top, so a head moved with
+  its beams kept on their spots aims at the deck, not at the floor under it. Deleting a deck puts
+  what stood on it down on the floor.
   **Putting lights on it**: select the lights, then **Hang on truss…** in their panel (it lists your
   trusses) spreads them evenly along the one you pick, in the order they come along it, the outer two
   a quarter metre in from its ends, hung under it as **Hang** does (heads upside down, PARs pointing
@@ -1662,7 +1680,9 @@ name ("Maker@Model.gdtf", the generic ones "Generic@...gdtf"); no .gdtf files go
 program maps the names onto its own library or asks. **Plan as DXF** (Shows, ⋯, Ctrl+K "Export DXF
 plan") is the plan from above as a drawing in metres any CAD program opens: a circle per light with
 a tick the way it faces and a label (number, name, universe.address), each truss as two lines, the
-towers, the stage edge, each on its own layer.
+towers and box corners as squares, the stage edge, your stage decks as rectangles with their size
+and height, each on its own layer. The MVR has your decks too (a "Staging" layer, each a box of its
+size) and the box corners in the rigging layer.
 
 **Import MVR** (Ctrl+K, or open the `.mvr` like any show file, or drop it on the page) makes a new
 show from a rig drawn somewhere else: each fixture with its name, number, address, place and turn;
@@ -1671,7 +1691,8 @@ type of ours by its name, the fixture library by maker and model, or else a gene
 from its name (a spot becomes a spot head, a wash a wash head, a PAR an RGB PAR, anything unknown a
 dimmer). The message says how many were guessed; change them in the fixture list. Trusses become
 your own truss pieces (standing ones towers), their length from their name or their model's file
-("4m", "3000mm"), else 3 m (said). The stage becomes your own, wide enough for every light, with no
+("4m", "3000mm"), else 3 m (said). Decks and corners written here come back as they were (the
+corners from where the trusses meet). The stage becomes your own, wide enough for every light, with no
 deck and no trusses of its own. Scene objects, screens, projectors and supports aren't taken (the
 message counts them). Opened from an MVR, a show keeps the file's ids, so the next export matches
 the same lights in Vectorworks or MA3.
@@ -1692,12 +1713,15 @@ priced by what it is (a spot, wash or beam head, a moving bar, an LED PAR, a whi
 a conventional light with its dimmer channel, a strobe, a pixel bar, a matrix or ring, fog, haze,
 each kind of effect machine, a winch); the truss that carries lights (the room's trusses on a
 stage, its towers and chain hoists, and your own truss and towers from the 3D stage) cut into 1,
-2 and 3 m F34 pieces with their couplers, base plates and top blocks; a clamp and a safety for
+2 and 3 m F34 pieces with their couplers, base plates and top blocks, a box corner wherever two of
+your pieces meet; your stage decks by plate size (2 x 1, 1 x 1, 2 x 0.5 m) with a set of four legs
+each by height and two connector clamps along every edge where two decks butt; a clamp and a safety for
 every hung light; DMX cables daisy-chained per universe in address order from the box at the side
 of the stage, power cables in feeds of about 1.5 kW (2 or 3 heads, 8 to 10 LED lights) along the
 same chain, every piece rounded up to a stock length, with terminators, distros, Art-Net nodes and
 the network line to front of house; and the crew's hours: rigging (15 minutes a hung light, 8 one
-on the floor, 2 a cable), 12 minutes a metre of truss, 45 a tower, 30 a hoist, focus (10 minutes a
+on the floor, 2 a cable), 12 minutes a metre of truss, 45 a tower, 30 a hoist, 5 a corner, 10 a
+deck, focus (10 minutes a
 head, 4 a fixed light), load-out at half of that, and an operator for 10 hours every show day. In a
 theatre, a church, a cinema, a bar or a ballroom the bars and beams are taken as the venue's own:
 only the clamps count. Lights not here tonight are left out.

@@ -7,7 +7,7 @@ import type { Channel, ChannelRange, Fixture, FixtureMode, FixtureType, StageMar
 import { capsOf, type FixtureKind } from './library';
 import { placesOfLight, shapeH, shapeSize, shapeStanding, shapeW, type Places } from './pixelLayout';
 import { snapToRig, type RigPiece } from './rigPieces';
-import { aimAt, aimRot, calibrate, DECK, defaultPlace, groundAt, nearestTruss, norm, toWorld, TRUSS_HANG, type Optics, type Room, type Rot, type V3 } from '../stage3d/geometry';
+import { aimAt, aimRot, calibrate, DECK, deckTopAt, defaultPlace, groundAt, nearestTruss, norm, toWorld, TRUSS_HANG, type Optics, type Room, type Rot, type V3 } from '../stage3d/geometry';
 import type { RigFixture, Sfx } from '../stage3d/rig';
 import type { Look } from '../stage3d/models';
 
@@ -169,9 +169,11 @@ export function restAt(p: V3, kind: FixtureKind, reach: { below: number; above: 
   if (own && (!roomNear || own.d < Math.hypot(p.y - hang, p.z - t.z))) return { p: own.p, on: 'truss' };
   if (roomNear) return { p: { ...p, y: hang, z: t.z }, on: 'truss' };
   const below = reach?.below ?? 0;
-  // (within the deck's area a light can't be inside the deck: below its top it comes up onto it)
-  if (onDeckArea(p, room) && p.y < DECK + below + 0.3) return { p: { ...p, y: DECK + below }, on: 'deck' };
-  if (!onDeckArea(p, room) && p.y < below + 0.3) return { p: { ...p, y: below }, on: 'floor' };
+  // (within a deck's area a light can't be inside the deck: below its top it comes up onto it;
+  // the room's deck or one of your own stage decks, the higher where both are)
+  const g = Math.max(onDeckArea(p, room) ? DECK : 0, deckTopAt(p.x, p.z, rig));
+  if (g > 0 && p.y < g + below + 0.3) return { p: { ...p, y: g + below }, on: 'deck' };
+  if (g === 0 && p.y < below + 0.3) return { p: { ...p, y: below }, on: 'floor' };
   return { p, on: 'air' };
 }
 const onDeckArea = (p: V3, room: Room) => room.deck.x > 0 && Math.abs(p.x) <= room.deck.x && p.z >= room.deck.z0 && p.z <= room.deck.z1;

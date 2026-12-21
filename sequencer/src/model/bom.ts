@@ -9,7 +9,10 @@
 // - truss: the room's trusses that carry lights (stage rooms; a theatre's bars, a church's beams and
 //   the like are the venue's own and left out), and your own pieces (settings.stage3d.rig), cut into
 //   1, 2 and 3 m F34 segments, with couplers; towers (base plate, top block, mast) and chain hoists
-//   where the room hangs its truss from the roof
+//   where the room hangs its truss from the roof; a box corner block wherever two of your pieces'
+//   ends meet (each joined end with its coupler set)
+// - stage decks (yours): by plate size, a set of four legs per deck by its height, and two connector
+//   clamps along each edge where two decks butt
 // - a clamp and a safety cable per hung light (two on a long bar)
 // - cables: DMX daisy-chained per universe in address order from the box, power in feeds of about
 //   1.5 kW (8-10 LED lights, 2-3 heads) along the same chain, each piece rounded up to a stock length
@@ -18,7 +21,7 @@
 import type { Fixture, FixtureMode, FixtureType, Show } from './types';
 import { capsOf, kindOf, modeOf, typeLabel, typeMap, type FixtureKind } from './library';
 import { DECK, TRUSS_HANG, defaultPlace, hangs, roomFor, type Room, type V3 } from '../stage3d/geometry';
-import { hangsOn, type RigPiece, type RigTruss } from './rigPieces';
+import { cornersOf, deckBox, deckSize, hangsOn, trussEnds, DECK_HEIGHTS, JOINED, type RigDeck, type RigPiece, type RigTruss } from './rigPieces';
 
 export type BomGroup = 'lights' | 'truss' | 'cables' | 'crew';
 export const BOM_GROUPS: { id: BomGroup; label: string }[] = [
@@ -61,6 +64,17 @@ export const BOM_PRICES: Record<string, Price> = {
   'truss.coupler': { label: 'Truss coupler set (4 cones, pins)', rent: 0.5, buy: 14 },
   'truss.base': { label: 'Tower base plate', rent: 8, buy: 180 },
   'truss.top': { label: 'Tower top / corner block', rent: 6, buy: 140 },
+  'truss.corner': { label: 'F34 box corner (0.3 m cube, 6-way)', rent: 5, buy: 120 },
+  'deck.2x1': { label: 'Stage deck 2 x 1 m (aluminium frame, plywood top)', rent: 12, buy: 420 },
+  'deck.1x1': { label: 'Stage deck 1 x 1 m', rent: 8, buy: 280 },
+  'deck.2x0.5': { label: 'Stage deck 2 x 0.5 m', rent: 8, buy: 260 },
+  'deck.custom': { label: 'Stage deck, made to size', rent: 15, buy: 500 },
+  'deck.leg.20': { label: 'Deck legs 0.2 m (set of 4)', rent: 2, buy: 40 },
+  'deck.leg.40': { label: 'Deck legs 0.4 m (set of 4)', rent: 2, buy: 48 },
+  'deck.leg.60': { label: 'Deck legs 0.6 m (set of 4)', rent: 3, buy: 56 },
+  'deck.leg.80': { label: 'Deck legs 0.8 m (set of 4)', rent: 3, buy: 64 },
+  'deck.leg.100': { label: 'Deck legs 1 m (set of 4)', rent: 4, buy: 72 },
+  'deck.clamp': { label: 'Deck connector clamp', rent: 0.5, buy: 12 },
   'truss.hoist': { label: 'Chain hoist 500 kg (D8+)', rent: 45, buy: 1900 },
   'truss.hoistctl': { label: 'Hoist controller, 4 channels', rent: 60, buy: 2200 },
   'rig.clamp': { label: 'Truss clamp (half coupler)', rent: 1, buy: 18 },
@@ -143,6 +157,21 @@ export function cablePieces(len: number, lengths: number[]): number[] {
   while (l > top) { out.push(top); l -= top; }
   out.push(lengths.find((x) => x >= l - 1e-9) ?? top);
   return out;
+}
+
+// a deck's price row: its standard plate size, or one made to size
+const deckKey = (d: RigDeck) => { const z = deckSize(d); return z ? `deck.${z.w}x${z.d}` : 'deck.custom'; };
+// how many edges two decks share (butted along at least 20 cm): two clamps hold each
+export function buttedEdges(decks: RigDeck[]): number {
+  let n = 0;
+  const ov = (a0: number, a1: number, b0: number, b1: number) => Math.min(a1, b1) - Math.max(a0, b0);
+  decks.forEach((a, i) => decks.slice(i + 1).forEach((b) => {
+    if (Math.abs(a.h - b.h) > 0.01) return;
+    const p = deckBox(a), q = deckBox(b);
+    if ((Math.abs(p.x1 - q.x0) < 0.02 || Math.abs(q.x1 - p.x0) < 0.02) && ov(p.z0, p.z1, q.z0, q.z1) >= 0.2) n++;
+    else if ((Math.abs(p.z1 - q.z0) < 0.02 || Math.abs(q.z1 - p.z0) < 0.02) && ov(p.x0, p.x1, q.x0, q.x1) >= 0.2) n++;
+  }));
+  return n;
 }
 
 // rooms whose bars are the venue's own (a theatre's flying bars, a church's beams, a bar's ceiling
@@ -237,9 +266,17 @@ export function bomOf(show: Show, opts: BomOpts = {}): Bom {
   add('truss', 'truss.3', segs[3], undefined, `${runs.length} run${runs.length === 1 ? '' : 's'}${tw}`);
   add('truss', 'truss.2', segs[2]);
   add('truss', 'truss.1', segs[1]);
-  add('truss', 'truss.coupler', couplers + towers.length);       // (and one where the truss sits on each tower)
+  // (your pieces' joints: a box corner each, and a coupler set on every end that meets one)
+  const corners = cornersOf(rig), joinedEnds = trussEnds(rig).filter((e) => corners.some((c) => Math.hypot(c.x - e.p.x, c.y - e.p.y, c.z - e.p.z) <= JOINED)).length;
+  add('truss', 'truss.coupler', couplers + towers.length + joinedEnds);       // (and one where the truss sits on each tower)
   add('truss', 'truss.base', towers.length);
   add('truss', 'truss.top', towers.length);
+  add('truss', 'truss.corner', corners.length, undefined, corners.length ? 'where your truss ends meet' : undefined);
+  // ---- your stage decks: plates by size, legs by height, clamps where two butt
+  const decks = rig.filter((r): r is RigDeck => r.kind === 'deck');
+  for (const d of decks) add('truss', deckKey(d), 1);
+  for (const d of decks) add('truss', `deck.leg.${Math.round((DECK_HEIGHTS.find((h) => h >= d.h - 0.005) ?? 1) * 100)}`, 1);
+  add('truss', 'deck.clamp', 2 * buttedEdges(decks));
   add('truss', 'truss.hoist', fromRoom.hoists);
   add('truss', 'truss.hoistctl', Math.ceil(fromRoom.hoists / 4));
   const hung = lights.filter((l) => l.hung);
@@ -281,12 +318,13 @@ export function bomOf(show: Show, opts: BomOpts = {}): Bom {
   // ---- crew (hours): rigging the lights, the truss, focus, load-out, an operator a show day
   const cables = dmx.length + power.length;
   const rigMin = hung.length * 15 + (lights.length - hung.length) * 8 + cables * 2 + Math.ceil(feeds / 6) * 30 + Math.ceil(unis.length / 2) * 15;
-  const trussMin = trussM * 12 + towers.length * 45 + fromRoom.hoists * 30;
+  const trussMin = trussM * 12 + towers.length * 45 + fromRoom.hoists * 30 + corners.length * 5 + decks.length * 10;
   const focusMin = lights.filter((l) => l.k === 'mover').length * 10 + lights.filter((l) => l.k !== 'mover' && l.k !== 'fog' && l.k !== 'sfx').length * 4;
   const h = (min: number) => Math.round((min / 60) * 2) / 2;    // (to the half hour)
   const crew = (key: string, item: string, hours: number, note?: string) => { if (hours > 0) rows.push({ group: 'crew', key, item, ...(note ? { note } : {}), qty: hours, unit: 'h', rent: rate, buy: rate }); };
   crew('crew.rig', 'Rigging the lights (hanging, safeties, cabling)', h(rigMin), `${lights.length} lights, ${cables} cables`);
-  crew('crew.truss', 'Truss, towers and hoists', h(trussMin), trussM ? `${trussM} m of truss${tw}` : undefined);
+  const dk = decks.length ? `${trussM ? ', ' : ''}${decks.length} deck${decks.length > 1 ? 's' : ''}` : '';
+  crew('crew.truss', decks.length ? 'Truss, towers, hoists and decks' : 'Truss, towers and hoists', h(trussMin), trussM || dk ? `${trussM ? `${trussM} m of truss${tw}` : ''}${dk}` : undefined);
   crew('crew.focus', 'Focus (heads lined up, lights pointed)', h(focusMin));
   crew('crew.out', 'Load-out', h((rigMin + trussMin) / 2), 'half the setup');
   if (lights.length) crew('crew.op', 'Operator, a show day (10 h)', 10, 'per show day');

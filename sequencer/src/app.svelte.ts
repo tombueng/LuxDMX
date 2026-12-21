@@ -3035,7 +3035,8 @@ class App {
     const moved = before.filter((b) => { const f = this.show.fixtures.find((x) => x.id === b.id); return f && this.kinds[f.id] === 'mover' && JSON.stringify([f.x, f.y, f.p3, f.rot]) !== JSON.stringify([b.x, b.y, b.p3, b.rot]); });
     if (!moved.length) return;
     const room = roomFor(this.show.settings.stage3d), marks = this.show.settings.marks?.length ? this.show.settings.marks : calMarks(room);
-    const rig = (fixtures: Fixture[]): Rig => ({ fixtures, typeOf: (id) => this.types.get(fixtures.find((f) => f.id === id)?.typeId ?? ''), kindOf: (id) => this.kinds[id] ?? 'other', room, marks });
+    const pieces = this.show.settings.stage3d?.rig;
+    const rig = (fixtures: Fixture[]): Rig => ({ fixtures, typeOf: (id) => this.types.get(fixtures.find((f) => f.id === id)?.typeId ?? ''), kindOf: (id) => this.kinds[id] ?? 'other', room, marks, pieces });
     const was = rig(this.show.fixtures.map((f) => moved.find((b) => b.id === f.id) ?? f));
     const n1 = moved.length === 1 ? 'Its beam' : 'Their beams';
     const keep = () => { const n = keepAims(this.show, this.programmer, moved, rig(this.show.fixtures), was); if (n) { this.engine.refresh(); this.markDirty(0); } return n; };
@@ -3839,9 +3840,9 @@ class App {
   }
   // The rig for CAD and the big desks: an MVR file (export/mvr.ts). Says how many went in.
   exportMvr() {
-    const { bytes, lights, trusses, absent } = mvrArchive($state.snapshot(this.show) as Show);
+    const { bytes, lights, trusses, decks, absent } = mvrArchive($state.snapshot(this.show) as Show);
     download(new Blob([bytes as Uint8Array<ArrayBuffer>], { type: 'application/octet-stream' }), `${fileName(this.show)}.mvr`);
-    return { lights, trusses, absent };
+    return { lights, trusses, decks, absent };
   }
   // The plan from above as a DXF drawing (export/dxf.ts), metres
   exportDxf() {

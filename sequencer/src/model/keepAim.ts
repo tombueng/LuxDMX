@@ -19,10 +19,10 @@ const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinit
 export function spotOf(f: Fixture, r: Rig, v: PanTilt): V3 {
   const { from, dir } = beamNow(f, r, v);
   if (dir.y < -0.02) {
-    // (down to the floor; where that's on the deck, to the deck)
+    // (down to the floor; where that's on the deck or one of your stage decks, to its top)
     const hit = (y: number) => { const t = (from.y - y) / -dir.y; return t > 0 ? { x: from.x + dir.x * t, y, z: from.z + dir.z * t } : undefined; };
     const floor = hit(0);
-    if (floor) { const g = groundAt(floor.x, floor.z, r.room); return g > 0 ? hit(g) ?? floor : floor; }
+    if (floor) { const g = groundAt(floor.x, floor.z, r.room, r.pieces); return g > 0 ? hit(g) ?? floor : floor; }
   }
   return { x: from.x + dir.x * FAR, y: from.y + dir.y * FAR, z: from.z + dir.z * FAR };
 }

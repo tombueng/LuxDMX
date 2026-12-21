@@ -4,6 +4,10 @@
 // - a truss: straight 0.3 m box truss, `a` to `b` along its bottom chord (lights hang TRUSS_HANG
 //   under that line, as on the room's trusses)
 // - a tower: ground support at `at` on the floor, `h` high (its top), with a base plate
+// - a deck: a stage deck (pro staging) standing on the floor on its legs, its middle at `at`, `w`
+//   across (x) and `d` deep (z), its top `h` up. Turned a quarter: w and d swap (no turn of its own).
+// Corner blocks aren't pieces: wherever two of your trusses' ends meet (cornersOf), a 0.3 m box
+// corner is drawn, counted and exported there. Pull them apart and it's gone.
 // Moving a truss takes what hangs on it along (every light within reach of its line, between its
 // ends) and the towers standing under its ends. What happens to the hung heads' beams is the app's
 // (app.lightsMoved: they stay on their spots, or move with it).
@@ -11,7 +15,8 @@ import { TRUSS_HANG, type V3 } from '../stage3d/geometry';
 
 export interface RigTruss { id: string; kind: 'truss'; a: V3; b: V3 }
 export interface RigTower { id: string; kind: 'tower'; at: { x: number; z: number }; h: number }
-export type RigPiece = RigTruss | RigTower;
+export interface RigDeck { id: string; kind: 'deck'; at: { x: number; z: number }; w: number; d: number; h: number }
+export type RigPiece = RigTruss | RigTower | RigDeck;
 
 // a light this close to a truss's bottom chord line hangs on it (a head clamped on sits TRUSS_HANG under it)
 export const HANG_REACH = TRUSS_HANG + 0.15;
@@ -43,6 +48,10 @@ export function hangsOn(p: V3, t: RigTruss): boolean {
 export function hungOn(t: RigTruss, lights: { id: string; p: V3 }[]): string[] {
   return lights.filter((f) => hangsOn(f.p, t)).map((f) => f.id);
 }
+// what a piece carries: the lights hanging on a truss, the lights standing on a deck (a tower: none)
+export function carriedBy(p: RigPiece, lights: { id: string; p: V3 }[]): string[] {
+  return p.kind === 'truss' ? hungOn(p, lights) : p.kind === 'deck' ? lights.filter((f) => standsOn(f.p, p)).map((f) => f.id) : [];
+}
 
 // the towers standing under a truss's ends
 export function towersUnder(t: RigTruss, rig: RigPiece[]): string[] {
@@ -52,6 +61,7 @@ export function towersUnder(t: RigTruss, rig: RigPiece[]): string[] {
 // a piece moved by d (a tower slides over the floor; up or down makes it taller or shorter: under a
 // truss that went up, it goes up with it)
 export function shifted(p: RigPiece, d: V3): RigPiece {
+  if (p.kind === 'deck') return { ...p, at: { x: r2(p.at.x + d.x), z: r2(p.at.z + d.z) }, h: r2(Math.max(DECK_HEIGHTS[0], p.h + d.y)) };
   if (p.kind === 'truss') return { ...p, a: { x: r2(p.a.x + d.x), y: r2(p.a.y + d.y), z: r2(p.a.z + d.z) }, b: { x: r2(p.b.x + d.x), y: r2(p.b.y + d.y), z: r2(p.b.z + d.z) } };
   return { ...p, at: { x: r2(p.at.x + d.x), z: r2(p.at.z + d.z) }, h: r2(Math.max(0.5, p.h + d.y)) };
 }
@@ -135,6 +145,13 @@ export const yawPlus = (yaw: number, deg: number) => Math.round((((((yaw + deg) 
 // round with them), and every light that hung on it when the turn began: its place goes round and
 // its yaw turns by as much. Like moveRig, each step goes from where it began (`start`).
 export function turnRig(rig: RigPiece[], id: string, deg: number, start: { rig: RigPiece[]; lights: { id: string; p: V3; yaw: number }[]; hung: string[]; towers: string[] }): { rig: RigPiece[]; lights: { id: string; p3: V3; yaw: number }[] } {
+  const dk = start.rig.find((r): r is RigDeck => r.id === id && r.kind === 'deck');
+  if (dk) {
+    // (a deck: quarter turns about its middle, w and d swap on an odd one; what stands on it goes round)
+    const q = Math.round(deg / 90) * 90, odd = Math.abs(q / 90) % 2 === 1;
+    const out = rig.map((r) => r.id === id ? { ...dk, w: odd ? dk.d : dk.w, d: odd ? dk.w : dk.d } : r);
+    return { rig: out, lights: start.lights.filter((f) => start.hung.includes(f.id)).map((f) => ({ id: f.id, p3: turnAbout(f.p, dk.at, q), yaw: yawPlus(f.yaw, q) })) };
+  }
   const t = start.rig.find((r): r is RigTruss => r.id === id && r.kind === 'truss');
   if (!t) return { rig, lights: [] };
   const c = mid(t), was = new Map(start.rig.map((r) => [r.id, r]));
@@ -179,7 +196,7 @@ export function newTower(rig: RigPiece[], under: RigTruss | undefined, x: number
   }
   return { id, kind: 'tower', at: { x: r2(x), z: r2(z) }, h: r2(h) };
 }
-function pieceId(rig: RigPiece[], kind: string) {
+export function pieceId(rig: RigPiece[], kind: string) {
   for (let i = 1; ; i++) if (!rig.some((r) => r.id === `${kind}${i}`)) return `${kind}${i}`;
 }
 
@@ -194,5 +211,125 @@ export function mendPiece(p: unknown): RigPiece | undefined {
     return { id: o.id.slice(0, 40), kind: 'truss', a: { x: o.a.x, y: o.a.y, z: o.a.z }, b: { x: o.b.x, y: o.b.y, z: o.b.z } };
   const at = o.at as Record<string, unknown> | undefined;
   if (o.kind === 'tower' && at && fin(at.x) && fin(at.z) && fin(o.h, 50) && o.h >= 0.5) return { id: o.id.slice(0, 40), kind: 'tower', at: { x: at.x, z: at.z }, h: o.h };
+  if (o.kind === 'deck' && at && fin(at.x) && fin(at.z) && fin(o.w, 20) && fin(o.d, 20) && fin(o.h, 5) && o.w >= 0.2 && o.d >= 0.2 && o.h >= 0)
+    return { id: o.id.slice(0, 40), kind: 'deck', at: { x: at.x, z: at.z }, w: o.w, d: o.d, h: o.h };
   return undefined;
+}
+
+// ---- joints: truss ends meeting, box corners
+// two truss ends this close are joined (one corner block there)
+export const JOINED = 0.05;
+// a truss end let go this close to another truss's end snaps onto it
+export const JOIN_REACH = 0.3;
+// a box corner block: a 0.3 m cube (F34), drawn round where the ends meet
+export const CORNER = 0.3;
+const dist = (a: V3, b: V3) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+export function trussEnds(rig: RigPiece[]): { id: string; end: 'a' | 'b'; p: V3 }[] {
+  return rig.flatMap((r) => r.kind === 'truss' ? [{ id: r.id, end: 'a' as const, p: r.a }, { id: r.id, end: 'b' as const, p: r.b }] : []);
+}
+// Where your trusses' ends meet (two or more ends within JOINED of each other, of different
+// trusses): one corner block each, at the first end's point (the bottom chord's line). Worked out
+// from the pieces every time, so a joint pulled apart or a truss deleted takes its corner along.
+export function cornersOf(rig: RigPiece[]): V3[] {
+  const ends = trussEnds(rig), used = new Set<number>(), out: V3[] = [];
+  ends.forEach((e, i) => {
+    if (used.has(i)) return;
+    const near = ends.map((o, j) => j).filter((j) => j !== i && !used.has(j) && ends[j].id !== e.id && dist(ends[j].p, e.p) <= JOINED);
+    if (!near.length) return;
+    used.add(i); near.forEach((j) => used.add(j));
+    out.push({ ...e.p });
+  });
+  return out;
+}
+// a truss's end with no other truss joined to it ('b' if both are free); undefined if both are joined
+export function freeEnd(t: RigTruss, rig: RigPiece[]): 'a' | 'b' | undefined {
+  const others = trussEnds(rig).filter((e) => e.id !== t.id);
+  const joined = (p: V3) => others.some((o) => dist(o.p, p) <= JOINED);
+  return !joined(t.b) ? 'b' : !joined(t.a) ? 'a' : undefined;
+}
+// A truss moved to where its ends are now: if one of them is within JOIN_REACH of another truss's
+// end (not one of `skip`, those move along), the offset that puts it right on it; the nearest wins
+export function snapEnds(t: RigTruss, rig: RigPiece[], skip: string[] = []): V3 | undefined {
+  let best: { d: number; v: V3 } | undefined;
+  for (const e of [t.a, t.b]) for (const o of trussEnds(rig)) {
+    if (o.id === t.id || skip.includes(o.id)) continue;
+    const d = dist(o.p, e);
+    if (d > 1e-6 && d <= JOIN_REACH && (!best || d < best.d)) best = { d, v: { x: o.p.x - e.x, y: o.p.y - e.y, z: o.p.z - e.z } };
+  }
+  return best?.v;
+}
+// "Add truss at its end": a new piece as long as the selected one, from its free end on, flat,
+// turned left or right a quarter (as seen from above, going out along it) or straight on. Its first
+// end joins the old one's (a corner there); its other end is free, so the next one goes on from it.
+export function continueTruss(rig: RigPiece[], id: string, turn: 'left' | 'straight' | 'right'): RigTruss | undefined {
+  const t = rig.find((r): r is RigTruss => r.id === id && r.kind === 'truss');
+  const end = t && freeEnd(t, rig);
+  if (!t || !end) return undefined;
+  const from = end === 'b' ? t.b : t.a, back = end === 'b' ? t.a : t.b;
+  const hx = from.x - back.x, hz = from.z - back.z, hl = Math.hypot(hx, hz);
+  if (hl < 0.05) return undefined;                // (one standing straight up: no way to go on from it)
+  const deg = turn === 'left' ? 90 : turn === 'right' ? -90 : 0, len = trussLen(t);
+  const dir = turnAbout({ x: hx / hl, y: 0, z: hz / hl }, { x: 0, z: 0 }, deg);
+  const dl = Math.hypot(dir.x, dir.z) || 1;
+  return { id: pieceId(rig, 'truss'), kind: 'truss', a: rv(from), b: rv({ x: from.x + dir.x / dl * len, y: from.y, z: from.z + dir.z / dl * len }) };
+}
+
+// ---- stage decks (pro staging: 2 x 1 m, 1 x 1 m and 2 x 0.5 m plates on legs)
+export const DECK_SIZES: { w: number; d: number; label: string }[] = [{ w: 2, d: 1, label: '2 x 1 m' }, { w: 1, d: 1, label: '1 x 1 m' }, { w: 2, d: 0.5, label: '2 x 0.5 m' }];
+// the standard leg heights (the deck's top over the floor)
+export const DECK_HEIGHTS = [0.2, 0.4, 0.6, 0.8, 1];
+// a deck's edge let go this close to another's snaps to it (butted, or flush with its edge)
+export const DECK_SNAP = 0.3;
+export const deckBox = (d: RigDeck) => ({ x0: d.at.x - d.w / 2, x1: d.at.x + d.w / 2, z0: d.at.z - d.d / 2, z1: d.at.z + d.d / 2 });
+// its size as the select has it (2 x 1 m turned is still 2 x 1 m), or undefined for one of its own
+export const deckSize = (d: RigDeck) => DECK_SIZES.find((s) => (near2(s.w, d.w) && near2(s.d, d.d)) || (near2(s.w, d.d) && near2(s.d, d.w)));
+const near2 = (a: number, b: number) => Math.abs(a - b) < 0.005;
+// on top of a deck: over it (a couple of cm past its edge still counts), standing on its top (a
+// board's middle sits up to a metre higher)
+export function standsOn(p: V3, d: RigDeck): boolean {
+  const b = deckBox(d);
+  return p.x >= b.x0 - 0.02 && p.x <= b.x1 + 0.02 && p.z >= b.z0 - 0.02 && p.z <= b.z1 + 0.02 && p.y >= d.h - 0.05 && p.y <= d.h + 1;
+}
+// do two decks overlap (more than a centimetre each way)?
+function overlaps(a: { x0: number; x1: number; z0: number; z1: number }, b: { x0: number; x1: number; z0: number; z1: number }) {
+  return Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) > 0.01 && Math.min(a.z1, b.z1) - Math.max(a.z0, b.z0) > 0.01;
+}
+// Where a deck let go of comes to rest: each way (x, z) its edge snaps onto a neighbour's within
+// DECK_SNAP, butted against it (edge to edge) or flush with it (front edges in a line); never
+// into another deck. The most edges snapped wins, then the least it had to move.
+export function snapDeck(d: RigDeck, rig: RigPiece[]): { x: number; z: number } {
+  const others = rig.filter((r): r is RigDeck => r.kind === 'deck' && r.id !== d.id);
+  if (!others.length) return { ...d.at };
+  const xs: number[] = [], zs: number[] = [];
+  for (const o of others) {
+    const ob = deckBox(o);
+    // (near enough the other way that they could touch)
+    if (Math.abs(d.at.z - o.at.z) <= (d.d + o.d) / 2 + DECK_SNAP) xs.push(ob.x1 + d.w / 2, ob.x0 - d.w / 2, ob.x0 + d.w / 2, ob.x1 - d.w / 2);
+    if (Math.abs(d.at.x - o.at.x) <= (d.w + o.w) / 2 + DECK_SNAP) zs.push(ob.z1 + d.d / 2, ob.z0 - d.d / 2, ob.z0 + d.d / 2, ob.z1 - d.d / 2);
+  }
+  const cx = [d.at.x, ...xs.filter((x) => Math.abs(x - d.at.x) <= DECK_SNAP)], cz = [d.at.z, ...zs.filter((z) => Math.abs(z - d.at.z) <= DECK_SNAP)];
+  let best = { x: d.at.x, z: d.at.z }, score = -Infinity;
+  for (const [i, x] of cx.entries()) for (const [j, z] of cz.entries()) {
+    const b = deckBox({ ...d, at: { x, z } });
+    if (others.some((o) => overlaps(b, deckBox(o)))) continue;
+    const s = (i ? 1 : 0) + (j ? 1 : 0) - (Math.abs(x - d.at.x) + Math.abs(z - d.at.z)) / 10;
+    if (s > score) { score = s; best = { x, z }; }
+  }
+  return { x: r2(best.x), z: r2(best.z) };
+}
+// A new deck: 2 x 1 m, `h` high, at x, z; where that's taken, butted on to the right of the last
+// one there (so "Add deck" again and again lays a row)
+export function newDeck(rig: RigPiece[], x: number, z: number, h = 0.4, size = DECK_SIZES[0]): RigDeck {
+  const d: RigDeck = { id: pieceId(rig, 'deck'), kind: 'deck', at: { x: r2(x), z: r2(z) }, w: size.w, d: size.d, h };
+  const decks = rig.filter((r): r is RigDeck => r.kind === 'deck');
+  for (let i = 0; i < 200 && decks.some((o) => overlaps(deckBox(d), deckBox(o))); i++) {
+    const hit = decks.filter((o) => overlaps(deckBox(d), deckBox(o))).sort((a, b) => deckBox(b).x1 - deckBox(a).x1)[0];
+    d.at = { x: r2(deckBox(hit).x1 + d.w / 2), z: d.at.z };
+  }
+  return d;
+}
+// a deck of another standard size (as turned as it was: one deeper than wide stays that way), its middle kept
+export function withDeckSize(d: RigDeck, size: { w: number; d: number }): RigDeck {
+  const turned = d.d > d.w + 0.005;
+  return { ...d, w: turned ? size.d : size.w, d: turned ? size.w : size.d };
 }

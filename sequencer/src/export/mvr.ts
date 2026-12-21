@@ -9,7 +9,11 @@
 //     the program that opens it maps the name onto its own library (or asks).
 //   - a "Rigging" layer: the trusses that carry lights (the room's, and every piece of yours) and
 //     your towers, as <Truss> objects with a plain box of their size (a .glb in the archive), so
-//     CAD shows where they are and how long they are.
+//     CAD shows where they are and how long they are; a box corner block (a 0.3 m cube <Truss>,
+//     "corner_300mm.glb") wherever two of your trusses' ends meet.
+//   - a "Staging" layer: your stage decks as <SceneObject>s with a box of their size
+//     ("deck_<w>x<d>x<h>mm.glb", plate across X, deep along Y, its top h up: the origin is its
+//     corner on the floor, downstage left).
 //   - luxdmx-types.json: the show's own fixture types, by the GDTF name the fixtures say. Others
 //     ignore it; opened here again, every light comes back as the type it was.
 //
@@ -90,7 +94,11 @@ export function stableUuid(key: string): string {
 // ---- a plain box for a truss or a tower (glTF binary, metres): `len` along X from 0, `s` square
 // round its middle line
 export function boxGlb(len: number, s = 0.3): Uint8Array {
-  const h = s / 2, lo = [0, -h, -h], hi = [len, h, h];
+  const h = s / 2;
+  return boxBetween([0, -h, -h], [len, h, h], 'truss');
+}
+// a box from lo to hi (glTF frame), as boxGlb's
+export function boxBetween(lo: number[], hi: number[], name = 'truss'): Uint8Array {
   const pos: number[] = [], nor: number[] = [], idx: number[] = [];
   for (let a = 0; a < 3; a++) for (const sign of [1, -1]) {
     const b = (a + 1) % 3, c = (a + 2) % 3, base = pos.length / 3;
@@ -106,8 +114,8 @@ export function boxGlb(len: number, s = 0.3): Uint8Array {
   const P = new Float32Array(pos), N = new Float32Array(nor), I = new Uint16Array(idx);
   const binLen = P.byteLength + N.byteLength + I.byteLength, binPad = (4 - (binLen % 4)) % 4;
   const json = JSON.stringify({
-    asset: { version: '2.0', generator: 'LuxDMX Sequencer' }, scene: 0, scenes: [{ nodes: [0] }], nodes: [{ mesh: 0, name: 'truss' }],
-    materials: [{ name: 'truss', pbrMetallicRoughness: { baseColorFactor: [0.75, 0.76, 0.78, 1], metallicFactor: 0.8, roughnessFactor: 0.4 } }],
+    asset: { version: '2.0', generator: 'LuxDMX Sequencer' }, scene: 0, scenes: [{ nodes: [0] }], nodes: [{ mesh: 0, name }],
+    materials: [{ name, pbrMetallicRoughness: { baseColorFactor: [0.75, 0.76, 0.78, 1], metallicFactor: 0.8, roughnessFactor: 0.4 } }],
     meshes: [{ primitives: [{ attributes: { POSITION: 0, NORMAL: 1 }, indices: 2, material: 0 }] }],
     buffers: [{ byteLength: binLen + binPad }],
     bufferViews: [{ buffer: 0, byteOffset: 0, byteLength: P.byteLength, target: 34962 }, { buffer: 0, byteOffset: P.byteLength, byteLength: N.byteLength, target: 34962 },
@@ -131,7 +139,7 @@ export const TYPES_FILE = 'luxdmx-types.json';
 // where a show opened from an MVR keeps the file's uuids (by light id), so the next export keeps them
 export const MVR_EXT = 'org.luxdmx.mvr';
 export interface MvrTypes { format: 'luxdmx-mvr-types'; version: 1; types: FixtureType[]; spec: Record<string, string> }
-export interface MvrOut { xml: string; files: Record<string, Uint8Array>; lights: number; trusses: number; absent: number }
+export interface MvrOut { xml: string; files: Record<string, Uint8Array>; lights: number; trusses: number; decks: number; absent: number }
 
 // The scene description and the files that go with it
 export function mvrScene(show: Show): MvrOut {
@@ -174,16 +182,37 @@ export function mvrScene(show: Show): MvrOut {
   const pieces = [
     ...sc.trusses.map((t) => ({ id: t.id, name: t.name, mat: alongMat({ ...t.a, y: t.a.y + 0.15 }, { ...t.b, y: t.b.y + 0.15 }), len: Math.hypot(t.b.x - t.a.x, t.b.y - t.a.y, t.b.z - t.a.z) })),
     ...sc.towers.map((t) => ({ id: t.id, name: t.name, mat: alongMat({ x: t.at.x, y: 0, z: t.at.z }, { x: t.at.x, y: t.h, z: t.at.z }), len: t.h })),
-  ];
+  ] as { id: string; name: string; mat: Mat; len: number; file?: string }[];
+  // (the corner blocks: a 0.3 m cube round each joint's middle line)
+  sc.corners.forEach((c, i) => pieces.push({ id: `corner${i + 1}`, name: 'Box corner 0.3 m', mat: alongMat({ x: c.x - 0.15, y: c.y + 0.15, z: c.z }, { x: c.x + 0.15, y: c.y + 0.15, z: c.z }), len: 0.3, file: 'corner_300mm.glb' } as typeof pieces[number]));
   if (pieces.length) {
     line(`<Layer name="Rigging" uuid="${stableUuid(`${seed}|layer|rigging`)}">`, 3);
     line('<ChildList>', 4);
     pieces.forEach((p, i) => {
       line(`<Truss name="${esc(p.name)}" uuid="${stableUuid(`${seed}|truss|${p.id}`)}">`, 5);
       line(`<Matrix>${matrixText(p.mat)}</Matrix>`, 6);
-      line(`<Geometries><Geometry3D fileName="${glb(p.len)}"/></Geometries>`, 6);
+      if (p.file) files[p.file] ??= boxGlb(0.3);
+      line(`<Geometries><Geometry3D fileName="${p.file ?? glb(p.len)}"/></Geometries>`, 6);
       line(`<FixtureID>T${i + 1}</FixtureID>`, 6);
       line('</Truss>', 5);
+    });
+    line('</ChildList>', 4);
+    line('</Layer>', 3);
+  }
+  // the staging: each deck a box of its size, standing on the floor (glTF y up is MVR Z: the box
+  // runs x 0..w, y 0..h, z -d..0 so that seen in MVR it's X 0..w, Y 0..d, Z 0..h)
+  if (sc.decks.length) {
+    line(`<Layer name="Staging" uuid="${stableUuid(`${seed}|layer|staging`)}">`, 3);
+    line('<ChildList>', 4);
+    sc.decks.forEach((d, i) => {
+      const file = `deck_${Math.round(d.w * 1000)}x${Math.round(d.d * 1000)}x${Math.round(d.h * 1000)}mm.glb`;
+      files[file] ??= boxBetween([0, 0, -d.d], [d.w, d.h, 0], 'deck');
+      const o = mm({ x: d.at.x - d.w / 2, y: 0, z: d.at.z + d.d / 2 });
+      line(`<SceneObject name="${esc(d.name)}" uuid="${stableUuid(`${seed}|deck|${d.id}`)}">`, 5);
+      line(`<Matrix>${matrixText({ u: [1, 0, 0], v: [0, 1, 0], w: [0, 0, 1], o })}</Matrix>`, 6);
+      line(`<Geometries><Geometry3D fileName="${file}"/></Geometries>`, 6);
+      line(`<FixtureID>D${i + 1}</FixtureID>`, 6);
+      line('</SceneObject>', 5);
     });
     line('</ChildList>', 4);
     line('</Layer>', 3);
@@ -193,7 +222,7 @@ export function mvrScene(show: Show): MvrOut {
   line('</GeneralSceneDescription>', 0);
   const types: MvrTypes = { format: 'luxdmx-mvr-types', version: 1, types: [...used.values()], spec };
   files[TYPES_FILE] = strToU8(JSON.stringify(types));
-  return { xml: out.join('\n') + '\n', files, lights: sc.lights.length, trusses: pieces.length, absent: sc.absent };
+  return { xml: out.join('\n') + '\n', files, lights: sc.lights.length, trusses: pieces.length, decks: sc.decks.length, absent: sc.absent };
 }
 
 // The .mvr itself (a zip; the scene description first, as the spec asks it to be at the root)
