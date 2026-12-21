@@ -60,18 +60,18 @@
   import { canRecord, clock, extOf, FPS, megabytes, pickFormat, saveVideo, stutterNote, tallFov, Take, takeSize, VIDEO_SIZES, videoBits, videoName, type VideoSize } from './recorder';
   import { ATLAS_CELLS, ATLAS_SIZE, drawAtlas, GOBOS } from './gobos';
   import { loadGoboFonts } from './goboFonts';
-  import { boardReach, calMarks, restAt } from '../model/fixtureSetup';
+  import { boardReach, calMarks, mountSpot, MOUNT_REACH, restAt } from '../model/fixtureSetup';
   import { footprint, reachTo, trussLines, type Miss } from '../model/aimHelp';
   import { spotOf } from '../model/keepAim';
   import { fromWire, type Rig as LineRig } from '../model/lineUp';
   import { buildVenue } from './venue';
   import { OwnRig, middleOf } from './ownRig';
-  import { carriedBy, continueTruss, cornersOf, deckSize, freeEnd, hungOn, moveRig, newDeck, newTower, newTruss, orderAlong, resizeRig, shifted, snapDeck, snapEnds, snapTurn, spreadAlong, towersUnder, trussLen, turnRig, withDeckSize, DECK_HEIGHTS, DECK_SIZES, TRUSS_LENGTHS, TURN_SNAP, type RigDeck, type RigPiece, type RigTruss } from '../model/rigPieces';
+  import { carriedBy, continueTruss, cornersOf, deckSize, freeEnd, hungOn, moveRig, newDeck, newTower, newTruss, orderAlong, resizeRig, seqAfter, shifted, snapDeck, snapEnds, snapTurn, spreadAlong, towersUnder, trussLen, turnRig, unheld, withDeckSize, DECK_HEIGHTS, DECK_SIZES, TRUSS_LENGTHS, TURN_SNAP, type RigDeck, type RigPiece, type RigTruss } from '../model/rigPieces';
   import { Rig, type RigFixture } from './rig';
   import { rigFixtureFull } from './rigOf';
   import { Particles } from './particles';
   import { MirrorDots, type Ball } from './mirrorBall';
-  import { aimRot, beamDir, calibrate, faceBand, groundAt, hitFloor, pivotOf, toWorld, DECK, D, nearestTruss, onDeck, roomFor, showDecks, showRoom, showWalls, hitRoom, stageSize, STAGE_SIZE, TRUSS_HANG, W, worldToPlan, type Room, type RoomId, type Rot, type V3, type ViewKey } from './geometry';
+  import { aimRot, beamDir, calibrate, faceBand, groundAt, hitFloor, pivotOf, toWorld, DECK, onDeck, roomFor, showDecks, showRoom, showWalls, hitRoom, stageSize, STAGE_SIZE, TRUSS_HANG, W, worldToPlan, type Room, type RoomId, type Rot, type V3, type ViewKey } from './geometry';
   import { CAM_MODES, castOf, direct, isCamMode, LENS, newMemory, partAt, shotOfLights, trussOf, type CamMode, type Cast, type Part } from './director';
   import { sectionStarts } from '../timeline/beat';
   import { mountThem } from '../ui/actions';
@@ -817,8 +817,10 @@
     }
   }
   function pieceDrop() {
+    // (the pieces as they were when it began: a deck that moved or went up, the old spots on it there)
+    const was = pieceDrag?.start.rig;
     app.holdUndo = false; pieceDrag = null; app.markDirty(0);
-    app.lightsMoved(movedFrom); movedFrom = [];
+    app.lightsMoved(movedFrom, was); movedFrom = [];
   }
   // a piece moved by d / a truss turned by deg in one go, through the drag's own grab, move and let go
   function shiftPiece(id: string, d: V3) {
@@ -849,6 +851,7 @@
     if (p?.kind !== 'truss' || !app.show.settings.stage3d || !(len >= 0.5)) return false;
     const r = resizeRig($state.snapshot(rigNow) as RigPiece[], id, len, fixtures.map((f) => ({ id: f.id, p: { ...f.p } })));
     const ids = r.lights.map((l) => l.id), before = $state.snapshot(app.show.fixtures.filter((f) => ids.includes(f.id))) as Fixture[];
+    const wasRig = $state.snapshot(rigNow) as RigPiece[];
     app.checkpoint();
     app.show.settings.stage3d.rig = r.rig;
     for (const l of r.lights) {
@@ -858,7 +861,7 @@
       const pl = worldToPlan(l.p3.x, l.p3.z, room); f.x = pl.x; f.y = pl.y;
     }
     app.markDirty(0);
-    app.lightsMoved(before);
+    app.lightsMoved(before, wasRig);
     return true;
   }
   // Lights put on a truss: evenly along it (in the order they come along it, the outer two a quarter
@@ -895,21 +898,24 @@
     return Math.max(ground + 2.5, Math.min(room.ceiling - 0.8, low));
   }
   const stageMiddle = () => (room.deck.x > 0 ? (room.deck.z0 + room.deck.z1) / 2 : room.zc);
+  // (the ids handed out so far are kept, so a piece deleted doesn't give its id to the next one)
+  const rigSeq = () => app.show.settings.stage3d?.rigSeq;
   function putRig(list: RigPiece[], sel: string | null) {
-    app.show.settings.stage3d = { ...app.show.settings.stage3d, rig: list.length ? list : undefined };
+    const seq = seqAfter(list, rigSeq());
+    app.show.settings.stage3d = { ...app.show.settings.stage3d, rig: list.length ? list : undefined, rigSeq: Object.keys(seq).length ? seq : undefined };
     app.selectNone(); pieceSel = sel;
     app.markDirty(0);
   }
   function addTruss() {
     app.checkpoint();
-    const t = newTruss(rigNow, newHeight(), stageMiddle());
+    const t = newTruss(rigNow, newHeight(), stageMiddle(), 4, rigSeq());
     putRig([...rigNow, t], t.id);
     if (mode !== 'select' && mode !== 'move') mode = 'move';
   }
   // "Add truss at its end": one as long, on from the selected truss's free end, a quarter left or
   // right or straight on; selected, so the next click goes on from its end (a square in 4 clicks)
   function continueAt(id: string, turn: 'left' | 'straight' | 'right') {
-    const t = continueTruss($state.snapshot(rigNow) as RigPiece[], id, turn);
+    const t = continueTruss($state.snapshot(rigNow) as RigPiece[], id, turn, rigSeq());
     if (!t) return false;
     app.checkpoint();
     putRig([...rigNow, t], t.id);
@@ -920,7 +926,7 @@
   function addDeck() {
     app.checkpoint();
     const z = room.deck.x > 0 ? room.deck.z1 + 1.5 : room.zc;
-    const d = newDeck(rigNow, 0, z);
+    const d = newDeck(rigNow, 0, z, undefined, undefined, rigSeq());
     putRig([...rigNow, d], d.id);
     if (mode !== 'select' && mode !== 'move') mode = 'move';
     return d.id;
@@ -942,7 +948,7 @@
   function addTower() {
     app.checkpoint();
     const under = rigNow.find((r): r is RigTruss => r.id === pieceSel && r.kind === 'truss');
-    const t = newTower(rigNow, under, 0, stageMiddle(), newHeight() + 0.3);
+    const t = newTower(rigNow, under, 0, stageMiddle(), newHeight() + 0.3, rigSeq());
     putRig([...rigNow, t], under ? under.id : t.id);
   }
   // Delete: a truss with lights on it asks first, take them down too (deleted as the lights' own
@@ -986,6 +992,12 @@
   // a truss by its name in a list (truss2 → "Truss 2, 4 m")
   const trussLabel = (t: RigTruss) => `${t.id.replace(/^truss(\d+)$/, 'Truss $1')}, ${lenLabel(trussLen(t))}`;
   const ownTrusses = $derived(rigNow.filter((r): r is RigTruss => r.kind === 'truss'));
+  // (what holds it up: nothing under it or its frame, or one of its ends on nothing; model/rigPieces.ts unheld)
+  const selUnheld = $derived.by(() => {
+    const t = selPiece?.kind === 'truss' ? selPiece : undefined, f = t && unheld(rigNow).find((x) => x.ids.includes(t.id));
+    if (!t || !f) return undefined;
+    return f.none ? 'none' as const : f.points.some((q) => [t.a, t.b].some((e) => Math.hypot(e.x - q.x, e.y - q.y, e.z - q.z) <= 0.05)) ? 'end' as const : undefined;
+  });
   const hungCount = $derived(selPiece?.kind === 'truss' ? hungOn(selPiece, fixtures.map((f) => ({ id: f.id, p: f.p }))).length : 0);
 
   // ---- the selection's numbers: one value for all of them, or "mixed"; − / + moves each one
@@ -998,7 +1010,11 @@
     const v = valOf(selFx[0], k);
     return selFx.every((f) => Math.abs(valOf(f, k) - v) < 0.005) ? String(k === 'x' || k === 'y' || k === 'z' ? r1(v) : Math.round(v * 10) / 10) : '';
   }
+  // (each of these moves lights by hand: their beams stay on their spots or go with them, the
+  // show's pick, as after a drag: app.lightsMoved with the lights as they were)
+  const snapOf = (ids: readonly string[]) => $state.snapshot(app.show.fixtures.filter((f) => ids.includes(f.id))) as Fixture[];
   function setEach(k: Field, fn: (v: number) => number) {
+    const before = snapOf(selFx.map((r) => r.id));
     app.checkpoint();
     for (const r of selFx) {
       const f = app.show.fixtures.find((x) => x.id === r.id);
@@ -1009,45 +1025,64 @@
       const pl = worldToPlan(p.x, p.z, room); f.x = pl.x; f.y = pl.y;
     }
     app.markDirty(0);
+    app.lightsMoved(before);
   }
   // in a row: spread evenly between the outermost two (across the stage), all at the same height
   function spread() {
     if (selFx.length < 3) return;
     const s = [...selFx].sort((a, b) => a.p.x - b.p.x), a = s[0].p, b = s[s.length - 1].p;
+    const before = snapOf(s.map((r) => r.id));
     app.checkpoint();
     s.forEach((r, i) => { const f = app.show.fixtures.find((x) => x.id === r.id); if (!f) return; const t = i / (s.length - 1); f.p3 = { x: r1(a.x + (b.x - a.x) * t), y: r1(a.y + (b.y - a.y) * t), z: r1(a.z + (b.z - a.z) * t) }; f.rot ??= { ...r.rot }; const pl = worldToPlan(f.p3.x, f.p3.z, room); f.x = pl.x; f.y = pl.y; });
     app.markDirty(0);
+    app.lightsMoved(before);
   }
-  // the selection, mounted a way (keeps where it is across the stage)
+  // The selection, mounted a way (keeps where it is across the stage): hung under the nearest truss
+  // (yours or the room's), standing on the deck under it (or the nearest one), on the floor in
+  // front of the stage's front edge (model/fixtureSetup.ts mountSpot). Nothing in reach to hang it
+  // on or stand it on (your own stage without trusses or decks, an MVR import): it stays, a toast
+  // says why.
   function mount(how: 'hang' | 'deck' | 'floor') {
+    const ids = [...app.selected], before = snapOf(ids);
+    const pieces = $state.snapshot(rigNow) as RigPiece[];
+    let missed = 0, done = 0;
     app.checkpoint();
-    for (const id of app.selected) {
+    for (const id of ids) {
       const f = app.show.fixtures.find((x) => x.id === id), r = fixtures.find((x) => x.id === id);
       if (!f || !r) continue;
-      const t = nearestTruss(r.p.z, room), mover = r.kind === 'mover', machine = !!(r.fog || r.sfx);
+      const at = mountSpot(how, r.p, room, pieces);
+      if (!at) { missed++; continue; }
+      const q = at.p, mover = r.kind === 'mover', machine = !!(r.fog || r.sfx);
+      done++;
       // machines stand level, their nozzle towards the band (hung: on the truss, still level)
       if (machine) {
-        f.p3 = how === 'hang' ? { x: r.p.x, y: t.y + 0.2, z: t.z } : how === 'deck' ? { x: r.p.x, y: DECK, z: Math.min(D / 2 - 0.3, r.p.z) } : { x: r.p.x, y: 0, z: D / 2 + 0.9 };
+        f.p3 = { x: r1(q.x), y: r1(how === 'hang' ? q.y + 0.2 : q.y), z: r1(q.z) };
         f.rot = { yaw: faceBand(f.p3), pitch: 0, roll: 0 };
-        continue;
-      }
-      // (a ring or a matrix keeps facing the way it does, on its lower edge or hung by its top)
-      if (r.shape) {
+      } else if (r.shape) {
+        // (a ring or a matrix keeps facing the way it does, on its lower edge or hung by its top)
         const reach = boardReach(r.shape, r.size!, r.rot);
-        f.p3 = how === 'hang' ? { x: r.p.x, y: t.y - 0.08 - reach.above, z: t.z } : how === 'deck' ? { x: r.p.x, y: DECK + reach.below, z: Math.min(D / 2 - 0.3, r.p.z) } : { x: r.p.x, y: reach.below, z: D / 2 + 0.9 };
+        f.p3 = { x: r1(q.x), y: Math.round((how === 'hang' ? q.y - 0.08 - reach.above : q.y + reach.below) * 1000) / 1000, z: r1(q.z) };
         f.rot = { ...r.rot };
-        continue;
+      } else {
+        f.rot = how === 'hang' ? (mover ? { yaw: 0, pitch: 0, roll: 180 } : { ...r.rot, roll: 0, pitch: Math.max(110, r.rot.pitch) }) : mover ? { yaw: 0, pitch: 0, roll: 0 } : { yaw: 0, pitch: how === 'deck' ? 30 : 40, roll: 0 };
+        f.p3 = { x: r1(q.x), y: r1(how === 'hang' ? q.y - TRUSS_HANG : q.y), z: r1(q.z) };
       }
-      const rot: Rot = how === 'hang' ? (mover ? { yaw: 0, pitch: 0, roll: 180 } : { ...r.rot, roll: 0, pitch: Math.max(110, r.rot.pitch) }) : mover ? { yaw: 0, pitch: 0, roll: 0 } : { yaw: 0, pitch: how === 'deck' ? 30 : 40, roll: 0 };
-      f.p3 = how === 'hang' ? { x: r.p.x, y: t.y - TRUSS_HANG, z: t.z } : how === 'deck' ? { x: r.p.x, y: DECK, z: Math.min(D / 2 - 0.3, r.p.z) } : { x: r.p.x, y: 0, z: D / 2 + 0.9 };
-      f.rot = rot;
+      const pl = worldToPlan(f.p3.x, f.p3.z, room); f.x = pl.x; f.y = pl.y;
     }
+    if (missed) {
+      const what = how === 'hang' ? `No truss within ${MOUNT_REACH} m to hang ${missed === 1 ? 'it' : 'them'} on` : `No deck within ${MOUNT_REACH} m to stand ${missed === 1 ? 'it' : 'them'} on`;
+      ui.toast(done ? `${what}: ${missed} of the lights stayed where ${missed === 1 ? 'it was' : 'they were'}` : `${what}: add one in Venue, or move ${missed === 1 ? 'it' : 'them'} by hand`, 6000);
+    }
+    if (!done) return;
     app.markDirty(0);
+    app.lightsMoved(before);
   }
   function resetPlace() {
+    const before = snapOf(app.selected);
     app.checkpoint();
     for (const id of app.selected) { const f = app.show.fixtures.find((x) => x.id === id); if (f) { delete f.p3; delete f.rot; } }
     app.markDirty(0);
+    app.lightsMoved(before);
   }
 
   // ---- clicks: select a light, or aim the selected heads at a spot
@@ -2200,6 +2235,7 @@
         <b>{pieceName(selPiece)}</b>
         {#if selPiece.kind === 'truss'}<span class="faint">{hungCount === 0 ? 'nothing on it' : hungCount === 1 ? '1 light on it' : `${hungCount} lights on it`}</span>{/if}
         {#if selPiece.kind === 'truss' && hungCount > 1}<button class="ghost" onclick={() => respread(selPiece as RigTruss)} title="The lights on it evenly along it, the outer two a quarter metre in from its ends">Spread them out</button>{/if}
+        {#if selPiece.kind === 'truss' && selUnheld}<span class="hint unheld" title="No tower under {selUnheld === 'none' ? 'it or anything it is joined to' : 'one of its ends'}: the parts list counts chain hoists for it. A tower under it stands it on the floor.">{selUnheld === 'none' ? 'nothing holds it up' : 'an end on nothing'}</span>{/if}
         {#if selPiece.kind === 'truss'}<button class="ghost" onclick={addTower} title="A ground support tower under its free end">Tower under it</button>{/if}
         {#if selPiece.kind === 'deck'}<span class="faint">{deckOn === 0 ? 'nothing on it' : deckOn === 1 ? '1 light on it' : `${deckOn} lights on it`}</span>
           <button class="ghost" onclick={() => turnPiece(selPiece.id, 90)} title="A quarter turn round its middle (what stands on it turns along)">Turn 90°</button>{/if}
@@ -2324,6 +2360,7 @@
   .venue .ownrig .faint { flex: 1 1 auto; font-size: .8rem; }
   .venue .ownrig button { font-size: .8rem; padding: .2rem .5rem; }
   .sel .hint { font-size: .75rem; }
+  .sel .unheld { color: var(--orange); }
   .rpanel .what { flex: 1 1 100%; display: flex; flex-direction: column; gap: .2rem; }
   .rpanel .what input[type=number] { width: 4.2em; padding: .05rem .25rem; font-size: .8rem; min-height: 0; }
   .rpanel .what .secs { padding-left: 1.4rem; }

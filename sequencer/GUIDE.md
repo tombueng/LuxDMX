@@ -1142,7 +1142,11 @@ Three more demos come with their own room on the 3D stage:
   exposes like a real one: looking into the lights from the stage it turns down, a dark look it
   lifts a little. A click selects a light (an orange frame round each selected one), the same
   selection as the plan. **Move** and **Turn** put it where it really hangs (let go near a truss and it hangs on it,
-  near the deck and it stands on it); Hang, On the deck and In front mount the whole selection.
+  near the deck and it stands on it); Hang, On the deck and In front mount the whole selection:
+  under the nearest truss (yours or the room's, within 6 m), on the deck under it (the room's or one
+  of your stage decks, else the nearest one within 6 m), on the floor just past the stage's front
+  edge. Nothing to hang on or stand on (your own stage with no truss or deck yet, an MVR import):
+  they stay where they are and a toast says so.
   **Aim**: click a spot (the deck, the floor, a wall, the theatre's cyc, the cinema's screen) and the selected moving heads point there (it works out pan and tilt from
   how each one hangs and its pan/tilt range, and from what lining them up on marks found out;
   Record keeps it). Heads that were dark come on so you
@@ -1267,15 +1271,23 @@ Three more demos come with their own room on the 3D stage:
   on the room's rig. Dragging a light on the plan moves it in 3D too (by as much, at its height).
   **A moved head keeps its aim**: drag moving heads on the plan or with the 3D arrows and every
   look, position preset and the programmer is worked out again for their new place, so the beams
-  land on the same spots as before (the floor, or the deck where they hit the deck). The toast
-  says so; **Move with it** there (or Ctrl+Z) takes that back, and the beams move with the heads.
+  land on the same spots as before (the floor, or the deck where they hit the deck). The same
+  goes for typing a place or a turn in their panel (or − / +), Spread, Hang / On the deck / In
+  front, Reset and the Place… dialog. The toast says so; **Move with it** there (or Ctrl+Z on that
+  step) takes that back, the looks and the programmer's pan and tilt both, and the beams move with
+  the heads. The button only works while that's still the last change (otherwise it says so, and
+  Ctrl+Z steps back one change at a time). An aim the head can't reach from its new place keeps its
+  old values, and a position preset shared by several lights (one pan and tilt for all) is left as
+  it was: the toast counts both ("1 aim out of reach", "1 shared preset left as it was").
   Ctrl+K "move" makes moving with the heads the show's way (the toast then offers **Keep on the
   spots**).
   **Your own truss**: **Venue** → **Add truss** puts a 4 m straight truss over the middle of the
   stage (a metre under the room's lowest truss, in any room), **Add tower** a ground support tower
   (under the selected truss's free end, its top at the truss's top). Click a piece to select it
   (it glows orange; that lets go of the lights, and a light clicked lets go of it): the panel at the
-  bottom says how long it is and how many lights hang on it, **Tower under it**, **Delete** (or the
+  bottom says how long it is and how many lights hang on it, "nothing holds it up" when no tower
+  stands under it or the frame it's part of (the costs count chain hoists for it then; "an end on
+  nothing" when one end is), **Tower under it**, **Delete** (or the
   Delete key; Escape lets go of it). **Length** picks one of the standard F34 lengths (1, 1.5, 2,
   2.5, 3, 4, 5, 6, 8, 10 or 12 m): it keeps its middle, the towers under its ends go to the new ends,
   and the lights on it stay put, unless one would end up past an end, then they're all spread out
@@ -1285,7 +1297,8 @@ Three more demos come with their own room on the 3D stage:
   much, and so do the towers under its ends. The heads on it then keep their beams on the same spots
   (or take them along, as above: the same toast, the same **Move with it**), and the whole move is
   one Undo step. A light let go of near your truss hangs on it as on the room's. It's kept in the
-  show (FORMAT.md, `settings.stage3d.rig`).
+  show (FORMAT.md, `settings.stage3d.rig`). Pieces are named truss1, truss2, tower1...; a deleted
+  piece's number isn't given to the next one (the MVR export makes its uuids from them).
   **Turn** with a truss selected gives it one ring: drag it and the truss turns round its middle about
   the vertical, in 15° steps (hold Shift for any angle). The lights on it go round with it and turn as
   much (their own Turn °), the towers under its ends too; the heads' beams as for a move, one Undo
@@ -1317,7 +1330,7 @@ Three more demos come with their own room on the 3D stage:
   **Deleting a truss with lights on it** asks first: **Take them down** deletes those lights too, as
   deleting them yourself would (out of their groups, cues and presets; a group left empty goes), and
   **Leave them there** keeps them where they hung, in the air. Either way one Undo brings it back.
-  Not yet: corners and T pieces, lights on a tower.
+  Not yet: T pieces (a truss ending on the middle of another), lights on a tower.
   The camera views go inside the pub. The demos bring rooms of their own: a club
   (a stage framed by truss on four towers, a truss over the dance floor, a bar at the back, a
   mirror ball), a party room (a square of truss over the crowd, no stage) and an empty room with
@@ -1712,13 +1725,20 @@ Shows): what the rig of this show would take and cost, as an estimate. The light
 priced by what it is (a spot, wash or beam head, a moving bar, an LED PAR, a white light, a blinder,
 a conventional light with its dimmer channel, a strobe, a pixel bar, a matrix or ring, fog, haze,
 each kind of effect machine, a winch); the truss that carries lights (the room's trusses on a
-stage, its towers and chain hoists, and your own truss and towers from the 3D stage) cut into 1,
-2 and 3 m F34 pieces with their couplers, base plates and top blocks, a box corner wherever two of
-your pieces meet; your stage decks by plate size (2 x 1, 1 x 1, 2 x 0.5 m) with a set of four legs
+stage, its towers and chain hoists, and your own truss and towers from the 3D stage) cut into F34
+pieces, 3 m ones and one of 0.5, 1, 1.5, 2 or 2.5 m for the rest (each length rounded up to the next
+half metre; up to 5 cm over still takes the shorter piece, so 2.5 m is a 2.5 m piece, not a 3), with
+their couplers, base plates and top blocks, a box corner wherever two of your pieces meet (the
+pieces either side are 0.15 m shorter there, half the corner: a 4.3 m square frame's sides are
+4 m pieces; a corner sitting on a tower is that tower's top, its mast 0.3 m shorter), chain hoists
+for your own truss with nothing under it (one where each end or joint of it hangs: 2 for a truss
+on its own, 4 for a square frame; one for an end on nothing, the list's notes say which), with a
+hoist controller for every four; your stage decks by plate size (2 x 1, 1 x 1, 2 x 0.5 m) with a set of four legs
 each by height and two connector clamps along every edge where two decks butt; a clamp and a safety for
 every hung light; DMX cables daisy-chained per universe in address order from the box at the side
-of the stage, power cables in feeds of about 1.5 kW (2 or 3 heads, 8 to 10 LED lights) along the
-same chain, every piece rounded up to a stock length, with terminators, distros, Art-Net nodes and
+of the stage, power cables in feeds of about 1.5 kW (2 or 3 heads, 8 to 10 LED lights) along one
+chain through all the lights by universe, then address (a feed isn't started again for each
+universe: 4 PARs on 4 universes are one feed), every piece rounded up to a stock length, with terminators, distros, Art-Net nodes and
 the network line to front of house; and the crew's hours: rigging (15 minutes a hung light, 8 one
 on the floor, 2 a cable), 12 minutes a metre of truss, 45 a tower, 30 a hoist, 5 a corner, 10 a
 deck, focus (10 minutes a

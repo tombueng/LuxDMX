@@ -1,7 +1,7 @@
 import type { ScheduleEntry } from './schedule';
 import type { Place } from './sun';
 import type { SetList, Timeline } from './timeline';
-import type { RigPiece } from './rigPieces';
+import type { RigPiece, RigSeq } from './rigPieces';
 // The show model, v1. FORMAT.md documents every field; this file is the source of truth for the
 // types. Everything here is plain data, so a show saves as JSON exactly as it sits in memory, and
 // fields this version doesn't know (from a newer app) survive a load/save untouched.
@@ -357,6 +357,7 @@ export interface Show {
   // stage3d.model: your own venue for the 3D stage (a .glb kept in the browser: store is its key);
   // stage3d.room: the built-in room ('pub': a small club or pub; unset: the big stage in a hall)
   // stage3d.rig: your own truss pieces and towers, put up in the 3D stage (model/rigPieces.ts)
+  // stage3d.rigSeq: the highest number each kind of piece has had (truss3: 3), so a deleted piece's id isn't handed out again
   // bandName: the band's name on the 3D stage's banners and screens (unset: the band's picture)
   // stageMoves: pan and tilt effects go by the stage: every head turns the same way, however it hangs
   // (engine/stageMoves.ts); unset: by the motors, a percentage of each head's own range
@@ -365,7 +366,7 @@ export interface Show {
   // hour (EUR), and buy: true when it was last looked at as bought
   // marks: tape on the real stage, where they are (metres, the 3D stage's frame): heads are steered
   // onto them to work out where they really hang (model/calibrate.ts), and to point at
-  settings: { bpm: number; marks?: StageMark[]; stageMoves?: boolean; stage?: { image?: string; opacity?: number }; stage3d?: { model?: VenueModel; hideVenue?: boolean; room?: 'hall' | 'pub' | 'club' | 'party' | 'truss' | 'custom' | 'cinema' | 'bar' | 'theatre' | 'church' | 'ballroom'; size?: { w: number; d: number; riser?: boolean; trussY?: number; trusses?: number }; act?: 'band' | 'none'; views?: CamView[]; rig?: RigPiece[] }; bandName?: string; schedule?: ScheduleEntry[]; scheduleOff?: boolean; schedulePause?: number; place?: Place; lockPin?: string; lockPage?: string; lockTouch?: true; consoleMidi?: ConsoleMidi[]; recordChanges?: boolean; strobeMax?: number; progFade?: number; moveAim?: 'with'; bomPrices?: Record<string, { rent?: number; buy?: number }>; bom?: { days?: number; rate?: number; buy?: true } };   // strobeMax: the fastest strobe any light may do (0..1 of its range), for a photosensitive audience; progFade: seconds a light the programmer changes takes to get there (0 or none: at once); moveAim 'with': a moved head's beams move with it (none: they stay on their spots)
+  settings: { bpm: number; marks?: StageMark[]; stageMoves?: boolean; stage?: { image?: string; opacity?: number }; stage3d?: { model?: VenueModel; hideVenue?: boolean; room?: 'hall' | 'pub' | 'club' | 'party' | 'truss' | 'custom' | 'cinema' | 'bar' | 'theatre' | 'church' | 'ballroom'; size?: { w: number; d: number; riser?: boolean; trussY?: number; trusses?: number }; act?: 'band' | 'none'; views?: CamView[]; rig?: RigPiece[]; rigSeq?: RigSeq }; bandName?: string; schedule?: ScheduleEntry[]; scheduleOff?: boolean; schedulePause?: number; place?: Place; lockPin?: string; lockPage?: string; lockTouch?: true; consoleMidi?: ConsoleMidi[]; recordChanges?: boolean; strobeMax?: number; progFade?: number; moveAim?: 'with'; bomPrices?: Record<string, { rent?: number; buy?: number }>; bom?: { days?: number; rate?: number; buy?: true } };   // strobeMax: the fastest strobe any light may do (0..1 of its range), for a photosensitive audience; progFade: seconds a light the programmer changes takes to get there (0 or none: at once); moveAim 'with': a moved head's beams move with it (none: they stay on their spots)
   timeline?: Timeline;              // a song with cues, effects and moments on it (model/timeline.ts): the one that's up
   setlist?: SetList;                // the other songs of the set, before and after it, in order (model/timeline.ts)
   extensions: Record<string, unknown>;

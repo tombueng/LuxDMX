@@ -39,19 +39,51 @@ function pairsOf(show: Show, programmer: Record<string, Values>, id: string): Sp
   return out;
 }
 
+// What keepAims did: `changed` aims worked out again; `unreachable` ones it couldn't (the spot is out
+// of the head's reach from its new place: they keep their old pan and tilt); `shared` position
+// presets the moved lights use that hold one pan/tilt for every light (p.values, not per light):
+// changing one for this light would move the others, so it's left as it was.
+export interface KeptAims { changed: number; unreachable: number; shared: number }
+
+// the shared position presets (one pan/tilt for all, none of its own for this light) a light's cues
+// or the programmer point at
+function sharedOf(show: Show, programmer: Record<string, Values>, id: string, into: Set<string>) {
+  const ref = (v: unknown) => (v && typeof v === 'object' && typeof (v as { preset?: unknown }).preset === 'string' ? (v as { preset: string }).preset : undefined);
+  const look = (v: Values | undefined) => {
+    for (const k of ['pan', 'tilt'] as const) {
+      const pid = ref(v?.[k]), p = pid ? (show.presets as Preset[]).find((x) => x.id === pid) : undefined;
+      if (p?.kind === 'position' && !p.perFixture?.[id] && (num(p.values.pan) || num(p.values.tilt))) into.add(p.id);
+    }
+  };
+  for (const l of show.cueLists) for (const c of l.cues) look(c.values[id]);
+  look(programmer[id]);
+}
+
 // The lights in `moved` (as they were before, by id) are where `after` says now. Each of their aims
-// is put back on the spot it hit before. Returns how many aims changed.
-export function keepAims(show: Show, programmer: Record<string, Values>, before: Fixture[], after: Rig, beforeRig: Rig): number {
-  let n = 0;
+// is put back on the spot it hit before (as `beforeRig` had the room: its pieces as they were, a
+// deck that moved lands the old spot on the old deck).
+export function keepAims(show: Show, programmer: Record<string, Values>, before: Fixture[], after: Rig, beforeRig: Rig): KeptAims {
+  const out: KeptAims = { changed: 0, unreachable: 0, shared: 0 }, shared = new Set<string>();
   for (const old of before) {
     const now = after.fixtures.find((f) => f.id === old.id);
     if (!now || after.kindOf(old.id) !== 'mover') continue;
+    sharedOf(show, programmer, old.id, shared);
     for (const s of pairsOf(show, programmer, old.id)) {
       const spot = spotOf(old, beforeRig, s.v), p = sendTo(now, after, spot, s.v);
-      if (!p || (Math.abs(p.pan - s.v.pan) < 1e-4 && Math.abs(p.tilt - s.v.tilt) < 1e-4)) continue;
+      if (!p) { out.unreachable++; continue; }
+      if (Math.abs(p.pan - s.v.pan) < 1e-4 && Math.abs(p.tilt - s.v.tilt) < 1e-4) continue;
       s.set({ pan: Math.round(p.pan * 1e5) / 1e5, tilt: Math.round(p.tilt * 1e5) / 1e5 });
-      n++;
+      out.changed++;
     }
   }
-  return n;
+  out.shared = shared.size;
+  return out;
+}
+// what a toast says about the aims that didn't follow ('' when all did)
+export function keptNote(k: KeptAims): string {
+  const parts = [
+    k.unreachable ? `${k.unreachable} aim${k.unreachable === 1 ? '' : 's'} out of reach` : '',
+    k.shared ? `${k.shared} shared preset${k.shared === 1 ? '' : 's'} left as ${k.shared === 1 ? 'it was' : 'they were'}` : '',
+  ];
+  return parts.filter(Boolean).join(', ');
 }

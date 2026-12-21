@@ -20,13 +20,20 @@ const row = (b: ReturnType<typeof bomOf>, key: string) => b.rows.find((r) => r.k
 const qty = (b: ReturnType<typeof bomOf>, key: string) => b.rows.filter((r) => r.key === key).reduce((a, r) => a + r.qty, 0);
 
 describe('stock pieces', () => {
-  it('truss is cut into 3 m segments and a 2 or a 1 for the rest, rounded up to whole metres', () => {
-    expect(trussSegments(4)).toEqual({ 3: 1, 2: 0, 1: 1 });
-    expect(trussSegments(5)).toEqual({ 3: 1, 2: 1, 1: 0 });
-    expect(trussSegments(6)).toEqual({ 3: 2, 2: 0, 1: 0 });
-    expect(trussSegments(15.8)).toEqual({ 3: 5, 2: 0, 1: 1 });      // the hall's 15.8 m span: 16 m
-    expect(trussSegments(0.3)).toEqual({ 3: 0, 2: 0, 1: 1 });
-    expect(trussSegments(3.02)).toEqual({ 3: 1, 2: 0, 1: 0 });      // (a hair over doesn't take another piece)
+  it('truss is cut into 3 m segments and one of 0.5 to 2.5 m for the rest, rounded up to the half metre', () => {
+    const z = { 0.5: 0, 1: 0, 1.5: 0, 2: 0, 2.5: 0, 3: 0 };
+    expect(trussSegments(4)).toEqual({ ...z, 3: 1, 1: 1 });
+    expect(trussSegments(5)).toEqual({ ...z, 3: 1, 2: 1 });
+    expect(trussSegments(6)).toEqual({ ...z, 3: 2 });
+    expect(trussSegments(15.8)).toEqual({ ...z, 3: 5, 1: 1 });      // the hall's 15.8 m span: 16 m
+    expect(trussSegments(0.3)).toEqual({ ...z, 0.5: 1 });
+    expect(trussSegments(3.02)).toEqual({ ...z, 3: 1 });            // (a hair over doesn't take another piece)
+    // review 20: 2.5 m isn't billed as 3 m, 1.5 m not as 2 m
+    expect(trussSegments(2.5)).toEqual({ ...z, 2.5: 1 });
+    expect(trussSegments(1.5)).toEqual({ ...z, 1.5: 1 });
+    expect(trussSegments(3.5)).toEqual({ ...z, 3: 1, 0.5: 1 });
+    expect(trussSegments(5.3)).toEqual({ ...z, 3: 1, 2.5: 1 });
+    expect(trussSegments(9.2)).toEqual({ ...z, 3: 3, 0.5: 1 });
   });
   it('a cable run is the next stock length up, 50 m pieces while it is longer', () => {
     expect(cablePieces(0.4, DMX_LENGTHS)).toEqual([1]);
@@ -96,23 +103,67 @@ describe('truss', () => {
   it('your own stage: the spans carrying lights with the towers under their ends, from the frame', () => {
     const s = show([fx('gen-wash', 1, { x: 0.3, y: 0 }), fx('gen-wash', 20, { x: 0.7, y: 0 })], { stage3d: { room: 'custom', size: { w: 8, d: 5, trussY: 5, trusses: 2 } } });
     const b = bomOf(s);
-    // the back span: 9.2 m (10 m: 3 x 3 + 1), on two towers 5.3 m high (6 m: 2 x 3 each)
+    // the back span: 9.2 m (9.5 m: 3 x 3 + 0.5), on two towers 5.3 m high (5.5 m: 3 + 2.5 each)
     expect(qty(b, 'truss.base')).toBe(2);
-    expect(qty(b, 'truss.3')).toBe(3 + 4);
-    expect(qty(b, 'truss.1')).toBe(1);
+    expect(qty(b, 'truss.3')).toBe(3 + 2);
+    expect(qty(b, 'truss.0.5')).toBe(1);
+    expect(qty(b, 'truss.2.5')).toBe(2);
     expect(qty(b, 'truss.hoist')).toBe(0);
   });
   it('your own truss pieces and towers come on top; a light on your truss hangs (clamp)', () => {
     const rig = [{ id: 'truss1', kind: 'truss' as const, a: { x: -2, y: 3, z: 6 }, b: { x: 2, y: 3, z: 6 } }, { id: 'tower1', kind: 'tower' as const, at: { x: -2, z: 6 }, h: 3.3 }, { id: 'tower2', kind: 'tower' as const, at: { x: 2, z: 6 }, h: 3.3 }];
     const b = bomOf(show([fx('gen-drgbw', 1, { p3: { x: 0, y: 3 - TRUSS_HANG, z: 6 } })], { stage3d: { rig } }));
-    // 4 m (3 + 1) and two 3.3 m masts (4 m: 3 + 1 each)
+    // 4 m (3 + 1) and two 3.3 m masts (3.5 m: 3 + 0.5 each)
     expect(qty(b, 'truss.3')).toBe(3);
-    expect(qty(b, 'truss.1')).toBe(3);
+    expect(qty(b, 'truss.1')).toBe(1);
+    expect(qty(b, 'truss.0.5')).toBe(2);
     expect(qty(b, 'truss.base')).toBe(2);
     expect(qty(b, 'truss.top')).toBe(2);
     expect(qty(b, 'truss.coupler')).toBe(3 + 2);           // a joint in each, and where the truss sits on the towers
     expect(qty(b, 'rig.clamp')).toBe(1);
-    expect(b.metres.truss).toBe(12);
+    expect(b.metres.truss).toBe(11);
+    expect(qty(b, 'truss.hoist')).toBe(0);                 // (it stands on its towers)
+    expect(b.notes.join(' ')).not.toContain('nothing');
+  });
+  // review 20
+  it('your truss with nothing under it hangs from hoists, 2 of them, and the list says so', () => {
+    const rig = [{ id: 'truss1', kind: 'truss' as const, a: { x: -2, y: 4, z: 0 }, b: { x: 2, y: 4, z: 0 } }];
+    const b = bomOf(show([fx('gen-drgbw', 1, { p3: { x: 0, y: 4 - TRUSS_HANG, z: 0 } })], { stage3d: { room: 'custom', size: { w: 8, d: 6, riser: false, trusses: 0 }, rig } }));
+    expect(qty(b, 'truss.hoist')).toBe(2);
+    expect(qty(b, 'truss.hoistctl')).toBe(1);
+    expect(qty(b, 'truss.base')).toBe(0);
+    expect(b.notes).toContain('Truss 1 hangs from nothing: 2 hoists counted (or add towers).');
+    // one end on a tower, the other on nothing: one hoist
+    const half = bomOf(show([], { stage3d: { room: 'custom', size: { w: 8, d: 6, riser: false, trusses: 0 }, rig: [...rig, { id: 'tower1', kind: 'tower' as const, at: { x: -2, z: 0 }, h: 4.3 }] } }));
+    expect(qty(half, 'truss.hoist')).toBe(1);
+    expect(half.notes.join(' ')).toContain('Truss 1 has an end on nothing: a hoist counted');
+    // a square frame of four, joined at its corners, no tower: one hoist a corner
+    const P = (x: number, z: number) => ({ x, y: 4, z });
+    const frame = [[P(-2, -2), P(2, -2)], [P(2, -2), P(2, 2)], [P(2, 2), P(-2, 2)], [P(-2, 2), P(-2, -2)]].map(([a, b2], i) => ({ id: `truss${i + 1}`, kind: 'truss' as const, a, b: b2 }));
+    const sq = bomOf(show([], { stage3d: { room: 'custom', size: { w: 8, d: 6, riser: false, trusses: 0 }, rig: frame } }));
+    expect(qty(sq, 'truss.hoist')).toBe(4);
+    expect(sq.notes).toContain('Trusses 1, 2, 3 and 4 hang from nothing: 4 hoists counted (or add towers).');
+  });
+  it('a frame on towers with corners: each side the real span (corner halves off), a corner on a tower is its top, its mast shorter', () => {
+    const P = (x: number, z: number) => ({ x, y: 4, z });
+    // centre lines 4.3 m: the pieces between the corners 4.0 m (3 + 1), the masts 4.3 - 0.3 m = 4 m (3 + 1)
+    const frame = [[P(-2.15, -2.15), P(2.15, -2.15)], [P(2.15, -2.15), P(2.15, 2.15)], [P(2.15, 2.15), P(-2.15, 2.15)], [P(-2.15, 2.15), P(-2.15, -2.15)]].map(([a, b2], i) => ({ id: `truss${i + 1}`, kind: 'truss' as const, a, b: b2 }));
+    const towers = [[-2.15, -2.15], [2.15, -2.15], [2.15, 2.15], [-2.15, 2.15]].map(([x, z], i) => ({ id: `tower${i + 1}`, kind: 'tower' as const, at: { x, z }, h: 4.3 }));
+    const b = bomOf(show([], { stage3d: { room: 'custom', size: { w: 8, d: 6, riser: false, trusses: 0 }, rig: [...frame, ...towers] } }));
+    expect(qty(b, 'truss.3')).toBe(4 + 4);
+    expect(qty(b, 'truss.1')).toBe(4 + 4);
+    expect(qty(b, 'truss.1.5') + qty(b, 'truss.2') + qty(b, 'truss.0.5')).toBe(0);
+    expect(qty(b, 'truss.corner')).toBe(4);
+    expect(qty(b, 'truss.top')).toBe(0);                    // (the corners are the towers' tops)
+    expect(qty(b, 'truss.base')).toBe(4);
+    expect(qty(b, 'truss.hoist')).toBe(0);
+    expect(b.metres.truss).toBe(32);
+    // 2.5 m and 1.5 m pieces on their own: billed as such, not as 3 m and 2 m
+    const two = bomOf(show([], { stage3d: { room: 'custom', size: { w: 8, d: 6, riser: false, trusses: 0 }, rig: [
+      { id: 'truss1', kind: 'truss' as const, a: { x: -1.25, y: 4, z: 0 }, b: { x: 1.25, y: 4, z: 0 } },
+      { id: 'truss2', kind: 'truss' as const, a: { x: -0.75, y: 4, z: 2 }, b: { x: 0.75, y: 4, z: 2 } }] } }));
+    expect([qty(two, 'truss.2.5'), qty(two, 'truss.1.5'), qty(two, 'truss.3'), qty(two, 'truss.2')]).toEqual([1, 1, 0, 0]);
+    expect(two.metres.truss).toBe(4);
   });
   it('a theatre\'s bars are the venue\'s: clamps, but no truss, and it says so', () => {
     const s = show([fx('gen-wash', 1, { x: 0.5, y: 0.3 })], { stage3d: { room: 'theatre' } });
@@ -136,7 +187,8 @@ describe('cables', () => {
     expect(qty(b, 'dmx.3')).toBeGreaterThanOrEqual(14);
     expect(b.metres.dmx).toBeGreaterThan(2 * 16);
     expect(b.metres.dmx).toBeLessThan(200);
-    // 6 heads at 550 W: 2 a feed, 3 feeds; 10 PARs at 150 W: one feed
+    // 6 heads at 550 W: 2 a feed, 3 feeds; 10 PARs at 150 W: 1500 W, the last head's feed has 400 W
+    // left (2 PARs), the 8 others one more
     expect(b.feeds).toBe(4);
     expect(qty(b, 'power.distro')).toBe(1);
     expect(qty(b, 'node')).toBe(1);
@@ -144,6 +196,17 @@ describe('cables', () => {
     expect(b.rows.some((r) => r.key.startsWith('net.'))).toBe(true);
     // stock lengths only
     for (const r of b.rows.filter((x) => /^(dmx|power)\.\d+$/.test(x.key))) expect([...DMX_LENGTHS, ...POWER_LENGTHS]).toContain(Number(r.key.split('.')[1]));
+  });
+  // review 20: the load isn't started again for each universe
+  it('power is planned across all the lights: 4 PARs on 4 universes (600 W) are one feed', () => {
+    const b = bomOf(show([0, 1, 2, 3].map((u) => fx('gen-drgb', 1, { universe: u, p3: { x: u, y: 1.2, z: 0 } }))));
+    expect(b.universes).toBe(4);
+    expect(b.feeds).toBe(1);
+    expect(qty(b, 'dmx.term')).toBe(4);
+    // (one power chain: the box to the first, then light to light; DMX one chain per universe)
+    const pieces = (k: string) => b.rows.filter((r) => new RegExp(`^${k}\\.\\d+$`).test(r.key)).reduce((a, r) => a + r.qty, 0);
+    expect(pieces('power')).toBe(4);
+    expect(b.metres.power).toBeLessThan(b.metres.dmx);
   });
   it('a longer chain needs more cable: spread out lights take more metres', () => {
     const close = bomOf(show(Array.from({ length: 4 }, (_, i) => fx('gen-drgbw', 1 + i * 5, { p3: { x: i * 0.5, y: 1.2, z: 0 } }))));

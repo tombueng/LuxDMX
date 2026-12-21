@@ -14,8 +14,10 @@ import { placesFor, shapeSize } from './pixelLayout';
 import {
   aimHead, channelRows, copySetup, DIRS, dirOf, frontOf, frontsFor, marksOf, modeChange, motors, mountOf, mountRot, MOUNTS, offsetsFor, opticsOf,
   placeFor, pointOf, pointRot, POINTS, rigFixtureOf, rotFrom, upOf, withFront, type Dir,
-  boardReach, restAt,
+  boardReach, restAt, mountSpot, MOUNT_REACH,
 } from './fixtureSetup';
+import { customRoom } from '../stage3d/geometry';
+import type { RigPiece } from './rigPieces';
 
 const near = (a: V3, b: V3, eps = 1e-3) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) < eps;
 const head = (f: Partial<Fixture> = {}): Fixture => ({ id: 'h', name: 'Head 1', typeId: 'gen-mover8', mode: '8 ch', universe: 0, address: 1, x: 0.3, y: 0.4, ...f });
@@ -251,3 +253,41 @@ it('the little picture has the beam and the brightness the light was matched to'
   const r = rigFixtureOf({ ...f, beamDeg: [41, 7], bright: { full: 2 } }, t.modes[0], 'mover', t, ROOMS.hall);
   expect([r.beam, r.bright]).toEqual([[41, 7], { full: 2 }]);
 });
+
+// review 20: Hang / On the deck / In front in your own stage without a riser or trusses of its own
+// (what an MVR import makes): they go on your pieces, not into mid-air
+describe('mountSpot', () => {
+  const bare = customRoom({ w: 8, d: 5, riser: false, trusses: 0 });
+  const truss: RigPiece = { id: 'truss1', kind: 'truss', a: { x: -2, y: 4, z: 1 }, b: { x: 2, y: 4, z: 1 } };
+  const deck: RigPiece = { id: 'deck1', kind: 'deck', at: { x: 0, z: -1 }, w: 2, d: 1, h: 0.6 };
+  it('hang: under the nearest point of your truss (clamped to its ends); none in reach: nothing', () => {
+    expect(mountSpot('hang', { x: 0.5, z: -0.5 }, bare, [truss])).toEqual({ p: { x: 0.5, y: 4, z: 1 }, on: 'truss' });
+    expect(mountSpot('hang', { x: 3.5, z: 1 }, bare, [truss])!.p).toEqual({ x: 2, y: 4, z: 1 });
+    expect(mountSpot('hang', { x: 0, z: 0 }, bare, [])).toBeUndefined();
+    expect(mountSpot('hang', { x: 0, z: 1 + MOUNT_REACH + 0.5 }, bare, [truss])).toBeUndefined();
+    // (the nearest of your truss and the room's)
+    expect(mountSpot('hang', { x: 0, z: 0 }, HALL, [truss])!.p).toEqual({ x: 0, y: 7.6, z: 0 });
+    expect(mountSpot('hang', { x: 0, z: 0.8 }, HALL, [truss])!.p).toEqual({ x: 0, y: 4, z: 1 });
+  });
+  it('deck: on your deck\'s top where it is over one, else the nearest one; no deck at all: nothing', () => {
+    expect(mountSpot('deck', { x: 0.3, z: -1.2 }, bare, [deck])).toEqual({ p: { x: 0.3, y: 0.6, z: -1.2 }, on: 'deck' });
+    const off = mountSpot('deck', { x: 3, z: 2 }, bare, [deck])!;
+    expect(off.on).toBe('deck');
+    expect(off.p.y).toBe(0.6);
+    expect(off.p.x).toBeCloseTo(0.8); expect(off.p.z).toBeCloseTo(-0.7);   // (a hand's width in from its nearest corner)
+    expect(mountSpot('deck', { x: 0, z: 0 }, bare, [truss])).toBeUndefined();
+    // (the hall's own deck, as before)
+    expect(mountSpot('deck', { x: 1, z: 0 }, HALL)!.p).toEqual({ x: 1, y: DECK, z: 0 });
+  });
+  it('in front: just past the stage\'s real front edge (your decks, the room\'s deck, the plan\'s front)', () => {
+    expect(mountSpot('floor', { x: 0, z: 0 }, bare, [deck])!.p).toEqual({ x: 0, y: 0, z: -0.5 + 0.9 });
+    expect(mountSpot('floor', { x: 0, z: 0 }, bare, [])!.p.z).toBeCloseTo(bare.zc + bare.D / 2 + 0.9);
+    expect(mountSpot('floor', { x: 0, z: 0 }, HALL)!.p).toEqual({ x: 0, y: 0, z: 4.5 + 0.9 });
+  });
+  it('restAt: a room without trusses has nothing to hang on but your own (not the line under its ceiling)', () => {
+    const y = bare.ceiling - 1.5 - TRUSS_HANG;            // (where nearestTruss's stand-in would hang it)
+    expect(restAt({ x: 0, y, z: bare.zc }, 'mover', undefined, bare).on).toBe('air');
+    expect(restAt({ x: 0, y: 4 - TRUSS_HANG, z: 1.1 }, 'mover', undefined, bare, [truss]).on).toBe('truss');
+  });
+});
+

@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import fs from 'node:fs';
 import Ajv2020 from 'ajv/dist/2020';
-import { hangsOn, hungOn, mendPiece, moveRig, newTower, newTruss, orderAlong, resizeRig, snapToRig, snapTurn, spreadAlong, towersUnder, trussLen, turnAbout, turnRig, withLength, yawPlus, TRUSS_LENGTHS, type RigPiece, type RigTower, type RigTruss } from './rigPieces';
+import { continueTruss, hangsOn, hungOn, mendPiece, mendSeq, newDeck, pieceId, seqAfter, moveRig, newTower, newTruss, orderAlong, resizeRig, snapToRig, snapTurn, spreadAlong, towersUnder, trussLen, turnAbout, turnRig, withLength, yawPlus, TRUSS_LENGTHS, type RigPiece, type RigTower, type RigTruss } from './rigPieces';
 import { restAt } from './fixtureSetup';
 import { roomOf, TRUSS_HANG } from '../stage3d/geometry';
 import { emptyShow, parseShow, serializeShow } from './format';
@@ -182,3 +182,35 @@ describe('in the show file', () => {
     expect(mendPiece({ id: 'w', kind: 'tower', at: { x: 0, z: 0 }, h: 2 })).toEqual({ id: 'w', kind: 'tower', at: { x: 0, z: 0 }, h: 2 });
   });
 });
+
+// review 20: a deleted piece's id isn't handed out again (the MVR export's uuids come from the ids)
+describe('piece ids', () => {
+  it('one past the highest, not the first gap', () => {
+    const rig: RigPiece[] = [newTruss([], 6, 0)];
+    rig.push(newTruss(rig, 6, 0)); rig.push(newTruss(rig, 6, 0));
+    expect(rig.map((r) => r.id)).toEqual(['truss1', 'truss2', 'truss3']);
+    const without2 = rig.filter((r) => r.id !== 'truss2');
+    expect(pieceId(without2, 'truss')).toBe('truss4');
+    expect(pieceId(without2, 'tower')).toBe('tower1');
+  });
+  it('the counter keeps the ids of pieces deleted since: the highest one deleted is not given out again', () => {
+    const rig: RigPiece[] = [newTruss([], 6, 0)];
+    rig.push(newTruss(rig, 6, 0));
+    const seq = seqAfter(rig);
+    expect(seq).toEqual({ truss: 2 });
+    const left = rig.filter((r) => r.id !== 'truss2');
+    expect(seqAfter(left, seq)).toEqual({ truss: 2 });            // (never lower than it was)
+    expect(newTruss(left, 6, 0, 4, seq).id).toBe('truss3');
+    expect(continueTruss(left, 'truss1', 'left', seq)!.id).toBe('truss3');
+    expect(newTower(left, undefined, 0, 0, 4, { tower: 5 }).id).toBe('tower6');
+    expect(newDeck(left, 0, 3, 0.4, undefined, { deck: 2 }).id).toBe('deck3');
+    // (an MVR import's truss1..N: the counter starts past them)
+    expect(seqAfter([{ id: 'truss7', kind: 'truss', a: { x: 0, y: 5, z: 0 }, b: { x: 2, y: 5, z: 0 } }], { truss: 3, deck: 1 })).toEqual({ truss: 7, deck: 1 });
+  });
+  it('mendSeq: whole numbers per kind, the rest dropped', () => {
+    expect(mendSeq({ truss: 4, tower: 1.5, deck: -1, other: 3 })).toEqual({ truss: 4 });
+    expect(mendSeq({ truss: 'x' })).toBeUndefined();
+    expect(mendSeq(7)).toBeUndefined();
+  });
+});
+

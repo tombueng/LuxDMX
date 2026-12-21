@@ -55,8 +55,10 @@ export function carriedBy(p: RigPiece, lights: { id: string; p: V3 }[]): string[
 
 // the towers standing under a truss's ends
 export function towersUnder(t: RigTruss, rig: RigPiece[]): string[] {
-  return rig.filter((r): r is RigTower => r.kind === 'tower' && [t.a, t.b].some((e) => Math.hypot(r.at.x - e.x, r.at.z - e.z) < UNDER && Math.abs(r.h - (e.y + 0.3)) < UNDER)).map((r) => r.id);
+  return rig.filter((r): r is RigTower => r.kind === 'tower' && [t.a, t.b].some((e) => towerUnder(r, e))).map((r) => r.id);
 }
+// does this tower stand under that point of a truss's bottom chord (its top at the truss's top)?
+export const towerUnder = (r: RigTower, e: V3) => Math.hypot(r.at.x - e.x, r.at.z - e.z) < UNDER && Math.abs(r.h - (e.y + 0.3)) < UNDER;
 
 // a piece moved by d (a tower slides over the floor; up or down makes it taller or shorter: under a
 // truss that went up, it goes up with it)
@@ -181,14 +183,14 @@ export function snapToRig(p: V3, rig: RigPiece[] | undefined, hang = TRUSS_HANG)
 
 // A new piece of truss: 4 m across the stage over its middle (`z`), its bottom chord at `y`; moved
 // back a step for every one of yours already there, so they don't land inside each other
-export function newTruss(rig: RigPiece[], y: number, z: number, len = 4): RigTruss {
+export function newTruss(rig: RigPiece[], y: number, z: number, len = 4, seq?: RigSeq): RigTruss {
   let zz = z;
   while (rig.some((r) => r.kind === 'truss' && Math.abs(r.a.z - zz) < 0.4 && Math.abs(r.b.z - zz) < 0.4 && Math.abs(r.a.y - y) < 0.5)) zz -= 0.75;
-  return { id: pieceId(rig, 'truss'), kind: 'truss', a: { x: -len / 2, y: r2(y), z: r2(zz) }, b: { x: len / 2, y: r2(y), z: r2(zz) } };
+  return { id: pieceId(rig, 'truss', seq), kind: 'truss', a: { x: -len / 2, y: r2(y), z: r2(zz) }, b: { x: len / 2, y: r2(y), z: r2(zz) } };
 }
 // A new tower: under a truss's free end if one is given (its top at the truss's top), else at x, z
-export function newTower(rig: RigPiece[], under: RigTruss | undefined, x: number, z: number, h: number): RigTower {
-  const id = pieceId(rig, 'tower');
+export function newTower(rig: RigPiece[], under: RigTruss | undefined, x: number, z: number, h: number, seq?: RigSeq): RigTower {
+  const id = pieceId(rig, 'tower', seq);
   if (under) {
     const busy = towersUnder(under, rig).map((t) => rig.find((r) => r.id === t) as RigTower);
     const end = [under.a, under.b].find((e) => !busy.some((t) => Math.hypot(t.at.x - e.x, t.at.z - e.z) < UNDER)) ?? under.a;
@@ -196,8 +198,29 @@ export function newTower(rig: RigPiece[], under: RigTruss | undefined, x: number
   }
   return { id, kind: 'tower', at: { x: r2(x), z: r2(z) }, h: r2(h) };
 }
-export function pieceId(rig: RigPiece[], kind: string) {
-  for (let i = 1; ; i++) if (!rig.some((r) => r.id === `${kind}${i}`)) return `${kind}${i}`;
+// A new piece's id: its kind and a number never handed out in this show before (one past the
+// highest there is or ever was: settings.stage3d.rigSeq). An id taken by a piece since deleted isn't
+// used again: the MVR export's uuids come from the ids, and a new truss with an old one's id was
+// that old truss to the CAD program the rig went back to.
+export type RigSeq = Partial<Record<RigPiece['kind'], number>>;
+const numOf = (id: string, kind: string) => { const m = new RegExp(`^${kind}(\\d+)$`).exec(id); return m ? +m[1] : 0; };
+export function pieceId(rig: RigPiece[], kind: RigPiece['kind'], seq?: RigSeq) {
+  let n = seq?.[kind] ?? 0;
+  for (const r of rig) n = Math.max(n, numOf(r.id, kind));
+  return `${kind}${n + 1}`;
+}
+// the counter after these pieces (each kind's highest number, never lower than it was)
+export function seqAfter(rig: RigPiece[], seq?: RigSeq): RigSeq {
+  const out: RigSeq = { ...seq };
+  for (const r of rig) { const n = numOf(r.id, r.kind); if (n > (out[r.kind] ?? 0)) out[r.kind] = n; }
+  return out;
+}
+// one read from a show file: whole numbers, 0 to 100000, for the kinds there are (or undefined)
+export function mendSeq(v: unknown): RigSeq | undefined {
+  if (!v || typeof v !== 'object') return undefined;
+  const out: RigSeq = {};
+  for (const k of ['truss', 'tower', 'deck'] as const) { const n = (v as Record<string, unknown>)[k]; if (typeof n === 'number' && Number.isInteger(n) && n > 0 && n <= 100000) out[k] = n; }
+  return Object.keys(out).length ? out : undefined;
 }
 
 // a piece read from a show file: well-formed, numbers in range, or undefined (left out)
@@ -247,6 +270,33 @@ export function freeEnd(t: RigTruss, rig: RigPiece[]): 'a' | 'b' | undefined {
   const joined = (p: V3) => others.some((o) => dist(o.p, p) <= JOINED);
   return !joined(t.b) ? 'b' : !joined(t.a) ? 'a' : undefined;
 }
+// What holds your trusses up. An end is held by a tower under it; an end joined to another truss
+// (a corner) is held by that one, as long as something in the frame they make together stands on
+// a tower. What isn't held, by frame (the trusses joined end to end; one on its own is a frame of
+// one): `points`, where a chain hoist has to go: every end on nothing, and in a frame with no tower
+// at all every joint and free end, each once (a truss on its own: 2, a square of four: its 4
+// corners). `none`: nothing in the frame stands on a tower. Frames that are held aren't listed.
+export function unheld(rig: RigPiece[]): { ids: string[]; points: V3[]; none: boolean }[] {
+  const ts = rig.filter((r): r is RigTruss => r.kind === 'truss'), towers = rig.filter((r): r is RigTower => r.kind === 'tower');
+  const up = ts.map((_, i) => i), root = (i: number): number => (up[i] === i ? i : (up[i] = root(up[i])));
+  const ends = (t: RigTruss) => [t.a, t.b];
+  ts.forEach((t, i) => ts.forEach((o, j) => { if (j > i && ends(t).some((e) => ends(o).some((f) => dist(e, f) <= JOINED))) up[root(j)] = root(i); }));
+  const held = (p: V3) => towers.some((w) => towerUnder(w, p));
+  const joined = (i: number, p: V3) => ts.some((o, j) => j !== i && ends(o).some((f) => dist(f, p) <= JOINED));
+  const out = new Map<number, { ids: string[]; points: V3[]; none: boolean }>();
+  const frames = new Map<number, number[]>();
+  ts.forEach((_, i) => frames.set(root(i), [...(frames.get(root(i)) ?? []), i]));
+  for (const [r, members] of frames) {
+    const none = !members.some((i) => ends(ts[i]).some(held));
+    const points: V3[] = [];
+    for (const i of members) for (const e of ends(ts[i])) {
+      if (held(e) || (joined(i, e) && !none) || points.some((q) => dist(q, e) <= JOINED)) continue;
+      points.push({ ...e });
+    }
+    if (points.length) out.set(r, { ids: members.map((i) => ts[i].id), points, none });
+  }
+  return [...out.values()];
+}
 // A truss moved to where its ends are now: if one of them is within JOIN_REACH of another truss's
 // end (not one of `skip`, those move along), the offset that puts it right on it; the nearest wins
 export function snapEnds(t: RigTruss, rig: RigPiece[], skip: string[] = []): V3 | undefined {
@@ -261,7 +311,7 @@ export function snapEnds(t: RigTruss, rig: RigPiece[], skip: string[] = []): V3 
 // "Add truss at its end": a new piece as long as the selected one, from its free end on, flat,
 // turned left or right a quarter (as seen from above, going out along it) or straight on. Its first
 // end joins the old one's (a corner there); its other end is free, so the next one goes on from it.
-export function continueTruss(rig: RigPiece[], id: string, turn: 'left' | 'straight' | 'right'): RigTruss | undefined {
+export function continueTruss(rig: RigPiece[], id: string, turn: 'left' | 'straight' | 'right', seq?: RigSeq): RigTruss | undefined {
   const t = rig.find((r): r is RigTruss => r.id === id && r.kind === 'truss');
   const end = t && freeEnd(t, rig);
   if (!t || !end) return undefined;
@@ -271,7 +321,7 @@ export function continueTruss(rig: RigPiece[], id: string, turn: 'left' | 'strai
   const deg = turn === 'left' ? 90 : turn === 'right' ? -90 : 0, len = trussLen(t);
   const dir = turnAbout({ x: hx / hl, y: 0, z: hz / hl }, { x: 0, z: 0 }, deg);
   const dl = Math.hypot(dir.x, dir.z) || 1;
-  return { id: pieceId(rig, 'truss'), kind: 'truss', a: rv(from), b: rv({ x: from.x + dir.x / dl * len, y: from.y, z: from.z + dir.z / dl * len }) };
+  return { id: pieceId(rig, 'truss', seq), kind: 'truss', a: rv(from), b: rv({ x: from.x + dir.x / dl * len, y: from.y, z: from.z + dir.z / dl * len }) };
 }
 
 // ---- stage decks (pro staging: 2 x 1 m, 1 x 1 m and 2 x 0.5 m plates on legs)
@@ -319,8 +369,8 @@ export function snapDeck(d: RigDeck, rig: RigPiece[]): { x: number; z: number } 
 }
 // A new deck: 2 x 1 m, `h` high, at x, z; where that's taken, butted on to the right of the last
 // one there (so "Add deck" again and again lays a row)
-export function newDeck(rig: RigPiece[], x: number, z: number, h = 0.4, size = DECK_SIZES[0]): RigDeck {
-  const d: RigDeck = { id: pieceId(rig, 'deck'), kind: 'deck', at: { x: r2(x), z: r2(z) }, w: size.w, d: size.d, h };
+export function newDeck(rig: RigPiece[], x: number, z: number, h = 0.4, size = DECK_SIZES[0], seq?: RigSeq): RigDeck {
+  const d: RigDeck = { id: pieceId(rig, 'deck', seq), kind: 'deck', at: { x: r2(x), z: r2(z) }, w: size.w, d: size.d, h };
   const decks = rig.filter((r): r is RigDeck => r.kind === 'deck');
   for (let i = 0; i < 200 && decks.some((o) => overlaps(deckBox(d), deckBox(o))); i++) {
     const hit = decks.filter((o) => overlaps(deckBox(d), deckBox(o))).sort((a, b) => deckBox(b).x1 - deckBox(a).x1)[0];

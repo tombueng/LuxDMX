@@ -8,20 +8,23 @@
 // - lights: by type, each with a price class from what it is (a spot, a wash, a PAR, a pixel bar...)
 // - truss: the room's trusses that carry lights (stage rooms; a theatre's bars, a church's beams and
 //   the like are the venue's own and left out), and your own pieces (settings.stage3d.rig), cut into
-//   1, 2 and 3 m F34 segments, with couplers; towers (base plate, top block, mast) and chain hoists
-//   where the room hangs its truss from the roof; a box corner block wherever two of your pieces'
-//   ends meet (each joined end with its coupler set)
+//   F34 segments (3 m, and one of 0.5 to 2.5 m for the rest), with couplers; towers (base plate, top
+//   block, mast) and chain hoists where the room hangs its truss from the roof; a box corner block
+//   wherever two of your pieces' ends meet (each joined end with its coupler set; the piece 0.15 m
+//   shorter there, a corner on a tower its top); hoists for your trusses that nothing stands under
+//   (unheld: one where each end or joint of the frame hangs)
 // - stage decks (yours): by plate size, a set of four legs per deck by its height, and two connector
 //   clamps along each edge where two decks butt
 // - a clamp and a safety cable per hung light (two on a long bar)
 // - cables: DMX daisy-chained per universe in address order from the box, power in feeds of about
-//   1.5 kW (8-10 LED lights, 2-3 heads) along the same chain, each piece rounded up to a stock length
+//   1.5 kW (8-10 LED lights, 2-3 heads) along one chain through all of them (by universe, then
+//   address: a feed isn't started again for each universe), each piece rounded up to a stock length
 // - crew: minutes per light, per truss metre, per tower and hoist, focus per head; load-out at half
 //   the rigging time; an operator for each show day
 import type { Fixture, FixtureMode, FixtureType, Show } from './types';
 import { capsOf, kindOf, modeOf, typeLabel, typeMap, type FixtureKind } from './library';
 import { DECK, TRUSS_HANG, defaultPlace, hangs, roomFor, type Room, type V3 } from '../stage3d/geometry';
-import { cornersOf, deckBox, deckSize, hangsOn, trussEnds, DECK_HEIGHTS, JOINED, type RigDeck, type RigPiece, type RigTruss } from './rigPieces';
+import { cornersOf, deckBox, deckSize, hangsOn, towerUnder, trussEnds, trussLen, unheld, CORNER, DECK_HEIGHTS, JOINED, type RigDeck, type RigPiece, type RigTower, type RigTruss } from './rigPieces';
 
 export type BomGroup = 'lights' | 'truss' | 'cables' | 'crew';
 export const BOM_GROUPS: { id: BomGroup; label: string }[] = [
@@ -58,8 +61,11 @@ export const BOM_PRICES: Record<string, Price> = {
   'sfx.sparks': { label: 'Cold spark machine', rent: 90, buy: 1500 },
   'sfx.co2': { label: 'CO2 jet', rent: 45, buy: 700 },
   'sfx.bubbles': { label: 'Bubble machine', rent: 20, buy: 350 },
+  'truss.0.5': { label: 'F34 truss, 0.5 m', rent: 3, buy: 60 },
   'truss.1': { label: 'F34 truss, 1 m', rent: 4, buy: 95 },
+  'truss.1.5': { label: 'F34 truss, 1.5 m', rent: 5, buy: 130 },
   'truss.2': { label: 'F34 truss, 2 m', rent: 6, buy: 165 },
+  'truss.2.5': { label: 'F34 truss, 2.5 m', rent: 7, buy: 200 },
   'truss.3': { label: 'F34 truss, 3 m', rent: 8, buy: 235 },
   'truss.coupler': { label: 'Truss coupler set (4 cones, pins)', rent: 0.5, buy: 14 },
   'truss.base': { label: 'Tower base plate', rent: 8, buy: 180 },
@@ -143,12 +149,17 @@ const WATTS: Record<string, number> = {
 export const FEED_W = 1500;        // one power feed (a 16 A line kept well under its limit, inrush and all)
 
 // ---- truss
-// a length (m) cut into stock F34 segments: 3 m pieces, then a 2 or a 1 for the rest (rounded up to
-// whole metres; a hair over a metre doesn't need another piece)
-export function trussSegments(len: number): { 1: number; 2: number; 3: number } {
-  const m = Math.max(1, Math.ceil(len - 0.05));
-  const n3 = Math.floor(m / 3), rest = m - n3 * 3;
-  return { 3: n3, 2: rest === 2 ? 1 : 0, 1: rest === 1 ? 1 : 0 };
+// a length (m) cut into stock F34 segments: 3 m pieces, then one of 0.5, 1, 1.5, 2 or 2.5 m for the
+// rest (rounded up to the next half metre; a hair over, up to 5 cm, doesn't need a longer piece).
+// Keyed by the piece's length: truss.<len> in the price list.
+export const SEG_LENGTHS = [0.5, 1, 1.5, 2, 2.5, 3] as const;
+export type Segs = Record<(typeof SEG_LENGTHS)[number], number>;
+export function trussSegments(len: number): Segs {
+  const m = Math.max(0.5, Math.ceil((len - 0.05) * 2) / 2);
+  const n3 = Math.floor(m / 3 + 1e-9), rest = Math.round((m - n3 * 3) * 2) / 2;
+  const out: Segs = { 0.5: 0, 1: 0, 1.5: 0, 2: 0, 2.5: 0, 3: n3 };
+  if (rest > 0) out[rest as keyof Segs]++;
+  return out;
 }
 // a cable run (m) as stock pieces: 50 m ones while it's longer, the rest rounded up to the next length
 export function cablePieces(len: number, lengths: number[]): number[] {
@@ -254,55 +265,78 @@ export function bomOf(show: Show, opts: BomOpts = {}): Bom {
   const roomOn = !s3?.hideVenue && !s3?.model && !houseBars;
   const fromRoom = roomOn ? roomTruss(room, hall, lights.filter((l) => l.hung).map((l) => l.p)) : { runs: [], towers: [], hoists: 0 };
   if (houseBars && lights.some((l) => l.hung)) notes.push('The room\'s bars and beams are taken as the venue\'s own: no truss counted for them, only clamps and safeties.');
-  const runs: Run[] = [...fromRoom.runs, ...own.map((t) => ({ len: Math.hypot(t.b.x - t.a.x, t.b.y - t.a.y, t.b.z - t.a.z), why: 'your own truss' }))];
-  const towers = [...fromRoom.towers, ...rig.filter((r) => r.kind === 'tower').map((r) => (r as { h: number }).h)];
-  const segs = { 1: 0, 2: 0, 3: 0 };
+  // (your own pieces: a truss end joined to another's sits in a corner block, half of it (0.15 m)
+  // inside the length measured through the joint, so the piece itself is that much shorter; a corner
+  // on a tower is the tower's top, its mast shorter by the corner)
+  const corners = cornersOf(rig), ends = trussEnds(rig);
+  const inCorner = (p: V3) => corners.some((c) => Math.hypot(c.x - p.x, c.y - p.y, c.z - p.z) <= JOINED);
+  const joinedEnds = ends.filter((e) => inCorner(e.p)).length;
+  const ownTowers = rig.filter((r): r is RigTower => r.kind === 'tower');
+  const capped = ownTowers.filter((w) => corners.some((c) => towerUnder(w, c)));
+  const runs: Run[] = [...fromRoom.runs, ...own.map((t) => ({ len: trussLen(t) - CORNER / 2 * [t.a, t.b].filter(inCorner).length, why: 'your own truss' }))];
+  const towers = [...fromRoom.towers, ...ownTowers.map((w) => capped.includes(w) ? Math.max(0.5, w.h - CORNER) : w.h)];
+  const segs: Segs = { 0.5: 0, 1: 0, 1.5: 0, 2: 0, 2.5: 0, 3: 0 };
   let couplers = 0, trussM = 0;
   for (const r of [...runs.map((x) => x.len), ...towers]) {
-    const s = trussSegments(r), n = s[1] + s[2] + s[3];
-    segs[1] += s[1]; segs[2] += s[2]; segs[3] += s[3]; couplers += n - 1; trussM += s[1] + 2 * s[2] + 3 * s[3];
+    const s = trussSegments(r);
+    let n = 0;
+    for (const l of SEG_LENGTHS) { segs[l] += s[l]; n += s[l]; trussM += l * s[l]; }
+    couplers += n - 1;
   }
   const tw = towers.length ? `, ${towers.length} tower${towers.length > 1 ? 's' : ''}` : '';
-  add('truss', 'truss.3', segs[3], undefined, `${runs.length} run${runs.length === 1 ? '' : 's'}${tw}`);
-  add('truss', 'truss.2', segs[2]);
-  add('truss', 'truss.1', segs[1]);
+  const longest = [...SEG_LENGTHS].reverse().find((l) => segs[l] > 0);
+  for (const l of [...SEG_LENGTHS].reverse()) add('truss', `truss.${l}`, segs[l], undefined, l === longest ? `${runs.length} run${runs.length === 1 ? '' : 's'}${tw}` : undefined);
   // (your pieces' joints: a box corner each, and a coupler set on every end that meets one)
-  const corners = cornersOf(rig), joinedEnds = trussEnds(rig).filter((e) => corners.some((c) => Math.hypot(c.x - e.p.x, c.y - e.p.y, c.z - e.p.z) <= JOINED)).length;
   add('truss', 'truss.coupler', couplers + towers.length + joinedEnds);       // (and one where the truss sits on each tower)
   add('truss', 'truss.base', towers.length);
-  add('truss', 'truss.top', towers.length);
-  add('truss', 'truss.corner', corners.length, undefined, corners.length ? 'where your truss ends meet' : undefined);
+  add('truss', 'truss.top', towers.length - capped.length);
+  add('truss', 'truss.corner', corners.length, undefined, corners.length ? `where your truss ends meet${capped.length ? ` (${capped.length} on a tower: its top)` : ''}` : undefined);
+  // (your trusses that nothing stands under: chain hoists from the roof, one where each end or
+  // joint of the frame hangs, model/rigPieces.ts unheld)
+  let ownHoists = 0;
+  for (const f of unheld(rig)) {
+    ownHoists += f.points.length;
+    const names = f.ids.map((id) => id.replace(/^truss(\d+)$/, '$1'));
+    const who = f.ids.length === 1 ? `Truss ${names[0]}` : `Trusses ${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+    notes.push(f.none
+      ? `${who} ${f.ids.length === 1 ? 'hangs' : 'hang'} from nothing: ${f.points.length} hoist${f.points.length === 1 ? '' : 's'} counted (or add towers).`
+      : `${who} ${f.ids.length === 1 ? 'has' : 'have'} ${f.points.length === 1 ? 'an end' : `${f.points.length} ends`} on nothing: ${f.points.length === 1 ? 'a hoist' : `${f.points.length} hoists`} counted (or a tower under ${f.points.length === 1 ? 'it' : 'them'}).`);
+  }
+  const hoists = fromRoom.hoists + ownHoists;
   // ---- your stage decks: plates by size, legs by height, clamps where two butt
   const decks = rig.filter((r): r is RigDeck => r.kind === 'deck');
   for (const d of decks) add('truss', deckKey(d), 1);
   for (const d of decks) add('truss', `deck.leg.${Math.round((DECK_HEIGHTS.find((h) => h >= d.h - 0.005) ?? 1) * 100)}`, 1);
   add('truss', 'deck.clamp', 2 * buttedEdges(decks));
-  add('truss', 'truss.hoist', fromRoom.hoists);
-  add('truss', 'truss.hoistctl', Math.ceil(fromRoom.hoists / 4));
+  add('truss', 'truss.hoist', hoists);
+  add('truss', 'truss.hoistctl', Math.ceil(hoists / 4));
   const hung = lights.filter((l) => l.hung);
   const clamps = hung.reduce((n, l) => n + (l.k === 'bar' && (l.f.dims?.w ?? types.get(l.f.typeId)?.physical?.dims?.w ?? 1) > 1.2 ? 2 : 1), 0);
   add('truss', 'rig.clamp', clamps);
   add('truss', 'rig.safety', hung.length);
 
-  // ---- cables: the box at the side of the stage, on the floor; DMX chains per universe by address,
-  // power feeds along the same order
+  // ---- cables: the box at the side of the stage, on the floor; DMX chains per universe by address.
+  // Power feeds along one chain through all the lights (by universe, then address): a feed carries
+  // lights of more than one universe, it isn't started again for each (4 PARs on 4 universes: 1 feed)
   const box: V3 = { x: -((room.deck.x > 0 ? room.deck.x : room.W / 2) + 0.5), y: 0, z: room.zc };
   const run = (a: V3, b: V3) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) * 1.1 + 0.6;     // (along truss and floor: a bit of slack and the drops)
   const unis = [...new Set(lights.map((l) => l.f.universe))].sort((a, b) => a - b);
   const dmx: number[] = [], power: number[] = [];
   let dmxM = 0, powerM = 0, feeds = 0;
   for (const u of unis) {
-    const chain = lights.filter((l) => l.f.universe === u).sort((a, b) => a.f.address - b.f.address);
-    let prev = box, w = Infinity, pPrev = box;
-    for (const l of chain) {
+    let prev = box;
+    for (const l of lights.filter((x) => x.f.universe === u).sort((a, b) => a.f.address - b.f.address)) {
       const d = run(prev, l.p);
       dmxM += d; dmx.push(...cablePieces(d, DMX_LENGTHS)); prev = l.p;
-      const lw = WATTS[l.cls] ?? 100;
-      if (w + lw > FEED_W) { feeds++; w = 0; pPrev = box; }
-      w += lw;
-      const pd = run(pPrev, l.p);
-      powerM += pd; power.push(...cablePieces(pd, POWER_LENGTHS)); pPrev = l.p;
     }
+  }
+  let load = Infinity, pPrev = box;
+  for (const l of [...lights].sort((a, b) => a.f.universe - b.f.universe || a.f.address - b.f.address)) {
+    const lw = WATTS[l.cls] ?? 100;
+    if (load + lw > FEED_W) { feeds++; load = 0; pPrev = box; }
+    load += lw;
+    const pd = run(pPrev, l.p);
+    powerM += pd; power.push(...cablePieces(pd, POWER_LENGTHS)); pPrev = l.p;
   }
   const tally = (list: number[]) => { const m = new Map<number, number>(); for (const x of list) m.set(x, (m.get(x) ?? 0) + 1); return [...m.entries()].sort((a, b) => a[0] - b[0]); };
   for (const [len, n] of tally(dmx)) add('cables', `dmx.${len}`, n);
@@ -318,7 +352,7 @@ export function bomOf(show: Show, opts: BomOpts = {}): Bom {
   // ---- crew (hours): rigging the lights, the truss, focus, load-out, an operator a show day
   const cables = dmx.length + power.length;
   const rigMin = hung.length * 15 + (lights.length - hung.length) * 8 + cables * 2 + Math.ceil(feeds / 6) * 30 + Math.ceil(unis.length / 2) * 15;
-  const trussMin = trussM * 12 + towers.length * 45 + fromRoom.hoists * 30 + corners.length * 5 + decks.length * 10;
+  const trussMin = trussM * 12 + towers.length * 45 + hoists * 30 + corners.length * 5 + decks.length * 10;
   const focusMin = lights.filter((l) => l.k === 'mover').length * 10 + lights.filter((l) => l.k !== 'mover' && l.k !== 'fog' && l.k !== 'sfx').length * 4;
   const h = (min: number) => Math.round((min / 60) * 2) / 2;    // (to the half hour)
   const crew = (key: string, item: string, hours: number, note?: string) => { if (hours > 0) rows.push({ group: 'crew', key, item, ...(note ? { note } : {}), qty: hours, unit: 'h', rent: rate, buy: rate }); };

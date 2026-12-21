@@ -9,7 +9,7 @@ import { cleanLayout, MAX_PIXELS } from './pixelLayout';
 import { cleanCurve } from './ledCurve';
 import { AROUND_MAX, cleanCrowd, cleanLevels, cleanSections, validItem, validTimeline } from './timeline';
 import { NUM_ATTRS, type Cue, type Show } from './types';
-import { mendPiece, type RigPiece } from './rigPieces';
+import { mendPiece, mendSeq, type RigPiece } from './rigPieces';
 import { basePrice } from './bom';
 import { KNOBS, cleanColors, isColor } from '../engine/fxkit';
 
@@ -177,6 +177,8 @@ function mendSettings(st: Obj, note: Note) {
     if (good.length < all.length || !Array.isArray(st.stage3d.rig)) note(`${Math.max(1, all.length - good.length)} of the 3D stage's truss pieces couldn't be read, left out`);
     if (good.length) st.stage3d.rig = good; else delete st.stage3d.rig;
   }
+  // (the ids handed out so far: whole numbers per kind, or none)
+  if (isObj(st.stage3d) && st.stage3d.rigSeq !== undefined) { const q = mendSeq(st.stage3d.rigSeq); if (q) st.stage3d.rigSeq = q; else delete st.stage3d.rigSeq; }
   if (isObj(st.stage3d) && st.stage3d.act !== undefined && !['band', 'none'].includes(st.stage3d.act as string)) delete st.stage3d.act;
   // the band's name: words, at most 60 characters, or none (their picture)
   if (st.bandName !== undefined) { if (typeof st.bandName === 'string' && st.bandName.trim()) st.bandName = st.bandName.trim().slice(0, 60); else delete st.bandName; }

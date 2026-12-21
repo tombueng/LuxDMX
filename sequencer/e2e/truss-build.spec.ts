@@ -190,3 +190,48 @@ test('deleting a truss with lights on it asks: leave them there, or take them do
   await expect.poll(state).toEqual(before);
   expect((await lights(page)).map((l: any) => l.id)).toEqual(ids);
 });
+
+// review 20: Hang / On the deck went for the hall's trusses and deck in any room: in your own stage
+// without a riser or trusses of its own (what an MVR import makes) the lights went into mid-air.
+// Now they go on your own pieces; with nothing to go on they stay, and a toast says why.
+test('Hang in your own stage with no room truss: onto your own truss; none there, it says so', async ({ page }) => {
+  await openConnected(page);
+  await patch(page, 'gen-mover16', 2, 0, 'H');
+  await page.evaluate(() => {
+    const app = (window as any).__luxdmx;
+    app.show.settings.stage3d = { room: 'custom', size: { w: 8, d: 5, riser: false, trusses: 0 } };
+    app.show.fixtures.forEach((f: any, i: number) => { f.p3 = { x: [-1, 1.5][i], y: 0, z: [0.5, 0][i] }; f.rot = { yaw: 0, pitch: 0, roll: 0 }; });
+    app.markDirty(0);
+  });
+  await page.locator('.stage-wrap').getByRole('button', { name: '3D' }).click();
+  await expect.poll(() => page.evaluate(() => !!(window as any).__stage3d?.rig), { timeout: 45_000 }).toBe(true);
+  const s3 = page.locator('.s3'), sel = s3.getByRole('group', { name: 'The selected lights' });
+  const selectAll = () => page.evaluate(() => { const app = (window as any).__luxdmx; app.selectNone(); for (const f of app.show.fixtures) app.select(f.id, true); });
+  await selectAll();
+  // nothing to hang on, no deck: they stay, and it says why
+  const was = await lights(page);
+  await sel.getByRole('button', { name: 'Hang', exact: true }).click();
+  await expect(page.getByText('No truss within 6 m to hang them on')).toBeVisible();
+  expect(await lights(page)).toEqual(was);
+  await sel.getByRole('button', { name: 'On the deck', exact: true }).click();
+  await expect(page.getByText('No deck within 6 m to stand them on')).toBeVisible();
+  expect(await lights(page)).toEqual(was);
+  // your own truss: Hang puts them under it, where they are across the stage, upside down
+  await s3.getByRole('button', { name: 'Venue', exact: true }).click();
+  await s3.getByRole('group', { name: 'Your own truss' }).getByRole('button', { name: 'Add truss' }).click();
+  await s3.getByRole('button', { name: 'Close the venue panel' }).click();
+  const t = (await rigNow(page)).pieces[0];
+  await selectAll();
+  await sel.getByRole('button', { name: 'Hang', exact: true }).click();
+  await expect.poll(() => lights(page).then((l) => l.map((x: any) => x.p3.x))).toEqual([-1, 1.5]);
+  for (const l of await lights(page)) { expect(l.p3.y).toBeCloseTo(t.a.y - 0.35, 2); expect(l.p3.z).toBeCloseTo(t.a.z, 2); expect(l.rot.roll).toBe(180); }
+  // In front: on the floor just past the front of the stage's area (no deck: the plan's front)
+  const front = await page.evaluate(() => { const s = (window as any).__luxdmx.show.settings.stage3d.size; return s.d / 2; });
+  await sel.getByRole('button', { name: 'In front', exact: true }).click();
+  await expect.poll(() => lights(page).then((l) => l.map((x: any) => x.p3.y))).toEqual([0, 0]);
+  for (const l of await lights(page)) expect(l.p3.z).toBeGreaterThan(front);
+  // the truss has nothing under it: the panel says so (and the costs count hoists for it)
+  await clickTruss(page);
+  await expect(s3.getByRole('group', { name: 'The selected truss' })).toContainText('nothing holds it up');
+});
+

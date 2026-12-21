@@ -14,9 +14,10 @@ import { capsOf, channelMap, withSpans, headCellsOf, isFogTimer, isLooks, isPlay
 import { isWide, layoutOfLight, placesOfLight, spansOf } from './model/pixelLayout';
 import { ledOfLight, ledShown, unservedPixels } from './app/leds';
 import { CELL_ATTRS, CELL_MOVES, type CellMove, type CellValues, type Channel, type Color, type NumAttr, type Cue, type CueList, type Effect, type Fixture, type Venue, type Group, type FixtureType, type Page, type Preset, type PresetRef, type PresetKind, type Resolved, type Show, type Values, type Widget } from './model/types';
-import { calMarks, opticsOf } from './model/fixtureSetup';
-import { keepAims } from './model/keepAim';
+import { calMarks, opticsOf, type PanTilt } from './model/fixtureSetup';
+import { keepAims, keptNote } from './model/keepAim';
 import type { Rig } from './model/lineUp';
+import type { RigPiece } from './model/rigPieces';
 import { EFFECT_MAP, hsv, paramsOf } from './engine/effects';
 import { pictureOf } from './engine/custom';
 import { momentSaid, Moments, sameBut, type Moment } from './app/moments';
@@ -1443,7 +1444,9 @@ class App {
       return;
     }
     if (this.undoFloor !== null && this.lastSnap === this.undoFloor) return ui.toast('That was everything changed in here. Close it to go back further', 3000);
+    const aim = this.aimStep?.snap === this.lastSnap ? this.aimStep : null;
     this.step(this.undoStack, this.redoStack, 'Undone');
+    if (aim && this.lastSnap !== aim.snap) this.putProgAims(aim.was);
     this.progMark = JSON.stringify(this.programmer);
   }
   // "Done. [Undo]": the Undo undoes this, and only while nothing else has changed since.
@@ -1455,7 +1458,13 @@ class App {
       else ui.toast('Something else changed since: Ctrl+Z steps back one change at a time', 4000);
     } });
   }
-  redo() { this.checkpoint(); this.step(this.redoStack, this.undoStack, 'Redone'); this.progMark = JSON.stringify(this.programmer); }
+  redo() {
+    this.checkpoint();
+    const pre = this.lastSnap;
+    this.step(this.redoStack, this.undoStack, 'Redone');
+    if (this.aimStep && pre !== this.lastSnap && this.lastSnap === this.aimStep.snap) this.putProgAims(this.aimStep.now);
+    this.progMark = JSON.stringify(this.programmer);
+  }
   // Would the next undo (or redo) take cues out of the show? On Live, Ctrl+Z took the last recorded
   // cues out of a play in the middle of it.
   stepRemovesCues(redo = false): boolean {
@@ -3031,23 +3040,62 @@ class App {
   // spots they hit (every pan/tilt worked out again from the new place), unless the show says they
   // move with the light (settings.moveAim 'with'). `before`: the lights as they were. A toast says
   // which it was, with the other one a click away (one Undo step either way).
-  lightsMoved(before: Fixture[]) {
+  // `piecesBefore`: your own rig pieces as they were before (a deck dragged or raised: the old spots
+  // land on the deck where it was); left out, as they are now.
+  // Staying on the spots changes the programmer's pan/tilt for them too, and that isn't in the
+  // show's undo steps: "Move with it" and Ctrl+Z on that step put those back as well (aimStep).
+  lightsMoved(before: Fixture[], piecesBefore?: RigPiece[]) {
     const moved = before.filter((b) => { const f = this.show.fixtures.find((x) => x.id === b.id); return f && this.kinds[f.id] === 'mover' && JSON.stringify([f.x, f.y, f.p3, f.rot]) !== JSON.stringify([b.x, b.y, b.p3, b.rot]); });
     if (!moved.length) return;
     const room = roomFor(this.show.settings.stage3d), marks = this.show.settings.marks?.length ? this.show.settings.marks : calMarks(room);
     const pieces = this.show.settings.stage3d?.rig;
-    const rig = (fixtures: Fixture[]): Rig => ({ fixtures, typeOf: (id) => this.types.get(fixtures.find((f) => f.id === id)?.typeId ?? ''), kindOf: (id) => this.kinds[id] ?? 'other', room, marks, pieces });
-    const was = rig(this.show.fixtures.map((f) => moved.find((b) => b.id === f.id) ?? f));
-    const n1 = moved.length === 1 ? 'Its beam' : 'Their beams';
-    const keep = () => { const n = keepAims(this.show, this.programmer, moved, rig(this.show.fixtures), was); if (n) { this.engine.refresh(); this.markDirty(0); } return n; };
+    const rig = (fixtures: Fixture[], at = pieces): Rig => ({ fixtures, typeOf: (id) => this.types.get(fixtures.find((f) => f.id === id)?.typeId ?? ''), kindOf: (id) => this.kinds[id] ?? 'other', room, marks, pieces: at });
+    const was = rig(this.show.fixtures.map((f) => moved.find((b) => b.id === f.id) ?? f), piecesBefore ?? pieces);
+    const one = moved.length === 1, n1 = one ? 'Its beam' : 'Their beams';
+    const keep = () => { const k = keepAims(this.show, this.programmer, moved, rig(this.show.fixtures), was); if (k.changed) { this.engine.refresh(); this.markDirty(0); } return k; };
+    const progNow = () => this.progAimsOf(moved.map((b) => b.id));
     if (this.show.settings.moveAim === 'with') {
-      ui.toast(`${n1} moved with ${moved.length === 1 ? 'it' : 'them'}`, 10000, { label: 'Keep on the spots', run: () => { this.checkpoint(); keep(); } });
+      ui.toast(`${n1} moved with ${one ? 'it' : 'them'}`, 10000, { label: 'Keep on the spots', run: () => {
+        this.checkpoint();
+        const k = keep(), note = keptNote(k);
+        if (note) ui.toast(k.changed ? `${n1} ${one ? 'stays' : 'stay'} on the same spots (${note})` : `${n1} couldn't stay on ${one ? 'its spot' : 'their spots'}: ${note}`, 6000);
+      } });
       return;
     }
     // (a step of its own: Undo, or the toast's button, takes the aims back and leaves the move)
     this.checkpoint();
-    if (!keep()) return;
-    ui.toast(`${n1} ${moved.length === 1 ? 'stays' : 'stay'} on the same spots`, 10000, { label: 'Move with it', run: () => this.undo() });
+    const progWas = progNow(), k = keep(), note = keptNote(k);
+    if (!k.changed) {
+      if (note) ui.toast(`${n1} couldn't stay on ${one ? 'its spot' : 'their spots'}: ${note}`, 8000);
+      return;
+    }
+    // (the step now, not on the save timer: the toast's button checks it's still the last one. Only
+    // the programmer changed (no cue or preset held an aim of theirs): no step, Ctrl+Z takes the
+    // programmer back as it does after any tweak)
+    const pre = this.lastSnap;
+    this.checkpoint();
+    const mark = this.lastSnap, stepped = mark !== pre, prog = { was: progWas, now: progNow() };
+    if (stepped) this.aimStep = { snap: mark, ...prog };
+    ui.toast(`${n1} ${one ? 'stays' : 'stay'} on the same spots${note ? ` (${note})` : ''}`, 10000, { label: 'Move with it', run: () => {
+      if (this.lastSnap !== mark || JSON.stringify(this.show) !== mark) return ui.toast('Something else changed since: Ctrl+Z steps back one change at a time', 4000);
+      if (!stepped) { this.putProgAims(prog.was); return; }
+      // (a programmer tweak since doesn't get taken back instead: this is about the aims)
+      this.progMark = JSON.stringify(this.programmer);
+      this.undo();
+    } });
+  }
+  // the step lightsMoved made (the show as it was after it), with the programmer's pan/tilt for the
+  // moved heads before and after: undoing that step puts the old ones back, redoing it the new ones
+  private aimStep: { snap: string; was: Record<string, PanTilt>; now: Record<string, PanTilt> } | null = null;
+  private progAimsOf(ids: string[]): Record<string, PanTilt> {
+    const out: Record<string, PanTilt> = {};
+    for (const id of ids) { const v = this.programmer[id]; if (v && typeof v.pan === 'number' && typeof v.tilt === 'number') out[id] = { pan: v.pan, tilt: v.tilt }; }
+    return out;
+  }
+  private putProgAims(a: Record<string, PanTilt>) {
+    let n = 0;
+    for (const id in a) { const v = this.programmer[id]; if (v) { v.pan = a[id].pan; v.tilt = a[id].tilt; n++; } }
+    if (n) this.engine.refresh();
   }
   aimsNow(): Record<string, { pan: number; tilt: number }[]> {
     const at = aimsOf(this.show), out: Record<string, { pan: number; tilt: number }[]> = {};
