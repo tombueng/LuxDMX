@@ -637,6 +637,7 @@
     else if (e.key === 'ArrowRight' && !e.altKey) { e.preventDefault(); jump(P.position + bar); }
     else if (e.key === 'ArrowLeft' && !e.altKey) { e.preventDefault(); jump(P.position - bar); }
     else if (e.key.toLowerCase() === 'p' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat) { e.preventDefault(); addPart(); }
+    else if (e.key.toLowerCase() === 'r' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat) { e.preventDefault(); app.setRecPresses(!app.recPresses); }
     else if (e.key.toLowerCase() === 'l' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat) { e.preventDefault(); loopHere(); }
   }
   const peaksPath = $derived(wavePath(P.peaks, (P.duration || 1) * scale));
@@ -654,7 +655,7 @@
         <p>A song file of your own: its tempo, first downbeat and parts are found from the sound (check them: BPM, and the parts on the ruler). P or <b>+ Part</b> starts a part at the bar line nearest the playhead; on the ruler a double-click renames a part, a right-click removes it.</p>
         <p>Before and after the song: give the show time before the song starts (an intro, the band walking on) and after it ends (the cheer, the house lights up). Things go there like anywhere else; Play from the start begins at the very start, and the song comes in at its own 0:00.</p>
         <p>The crowd: Chatter, Cheering, Roar and Quiet change how the crowd sounds from there on, over the length of the bar; a Cheer! swells up and dies away. Right-click one for how loud. The crowd's own volume sits next to the song's.</p>
-        <p>Space plays and pauses, Home goes back to the very start, the arrows a bar, P adds a part, L loops the part the playhead is in (right-click a part: Loop this part; L again or its chip's × stops it), Del removes what's selected, the wheel zooms (Shift+wheel scrolls sideways). A song stays in this browser; the show file only names it.</p>
+        <p>Space plays and pauses, Home goes back to the very start, the arrows a bar, P adds a part, L loops the part the playhead is in (right-click a part: Loop this part; L again or its chip's × stops it), R arms Record presses (then the looks you press on Live while the song plays land on it where you pressed them), Del removes what's selected, the wheel zooms (Shift+wheel scrolls sideways). A song stays in this browser; the show file only names it.</p>
         <p>A gig: put every song in the set list, in order, each with its own file and cues (the lights, cues and effects are the whole set's). On Live, Next song gets the next one ready without the lights going dark, and Play from the start comes in on the first downbeat.</p>
       </Help>
     </div>
@@ -699,6 +700,8 @@
         title={P.crowdOn ? 'The crowd cheers along with the song. Click to leave it out' : 'No crowd sound. Click to hear the crowd again'}>Crowd</button><input
         type="range" min="0" max="1" step="0.05" value={P.crowdVolume} use:asPercent={P.crowdVolume} oninput={(e) => P.setCrowd(+(e.target as HTMLInputElement).value, true)} aria-label="Crowd volume" title="How loud the crowd is against the song (this browser)" /></span>{/if}
       <label>Snap <select bind:value={snapTo} aria-label="Snap"><option value="bar">to the bar</option><option value="beat">to the beat</option><option value="off">off</option></select></label>
+      <button class="ghost recp" class:on={app.recPresses} aria-pressed={app.recPresses} onclick={() => app.setRecPresses(!app.recPresses)} aria-label="Record presses"
+        title="Record presses (R): while the song plays, the looks you press (Live tiles, their keys, pads, GO), Blinder and Drop held, effects flashed or switched and Blackout go onto the song where you pressed them. One Ctrl+Z takes a whole take back"><span class="rdot"></span>Rec presses</button>
       <button class="ghost" onclick={() => addPart()} aria-label="Add a part here" title="A new part of the song starts at the bar line nearest the playhead (P)"><Icon name="plus" size={14} />Part</button>
       <span class="grow"></span>
       {#if P.loop}<span class="chip looping" role="status"><Icon name="loop" size={13} />Looping {P.loop.name}<button class="ghost x" onclick={() => (P.loop = null)} aria-label="Stop looping {P.loop.name}" title="Stop looping (L)">×</button></span>{/if}
@@ -872,6 +875,8 @@
   .mark { flex: none; display: inline-flex; align-items: center; margin-right: .25rem; pointer-events: none; }
   .mark.hazard, .mark.winch { color: var(--orange); }
   .mark.once { font-size: .64rem; font-weight: 700; padding: 0 .2rem; border-radius: 3px; background: #ffffff1c; }
+  .recp .rdot { width: .55rem; height: .55rem; border-radius: 50%; background: var(--muted, #888); display: inline-block; margin-right: .3rem; }
+  .recp.on { color: #ff6b6b; border-color: #ff6b6b88; } .recp.on .rdot { background: #ff6b6b; }
   .armed.on { color: var(--pink); border-color: #f33abc88; background: #f33abc1a; }
   .drop { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--accent); pointer-events: none; }
   .empty { margin: 0; }

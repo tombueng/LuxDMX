@@ -86,6 +86,12 @@
     title="The timeline: {app.timeline.playing ? 'pause' : 'play'} the song and what's on it">
     <Icon name={app.timeline.playing ? 'stop' : 'play'} size={14} />{clockOf(songAt, false)}{#if !narrow}<span class="faint">&nbsp;/ {clockOf(app.timeline.duration, false)}</span>{/if}</button>
 {/if}
+{#if app.recPresses && app.show.timeline}
+  <!-- presses go onto the song while it plays (armed on the Timeline): a tap switches it off -->
+  <button class="chip nextup recp" class:on={app.timeline.playing} onclick={() => app.setRecPresses(false)} aria-label="Stop recording presses"
+    title="Record presses is on: while the song plays, the looks, flashes and Blackout you press go onto it where you pressed them. Click to stop.">
+    <span class="rdot"></span>{app.timeline.playing ? 'Recording presses' : 'Rec presses: play the song'}</button>
+{/if}
 {#if songs.length > 1}
   <!-- the set: which song is up, and any other one a tap away (Next song only goes forward) -->
   <button class="chip nextup set" onclick={setMenu} aria-haspopup="menu" title="The set list: pick the song that's up"><Icon name="note" size={14} />{cur + 1}/{songs.length}{#if !narrow}&nbsp;{songName(songs[cur], cur)}{/if}</button>
@@ -124,6 +130,8 @@
   .chip.haze .stop { min-height: 0; padding: .1rem .55rem; border-radius: 999px; border: 0; border-left: 1px solid #ffaa1c66; background: #ffaa1c1f; color: var(--orange); font-weight: 650; font-size: .8rem; }
   .chip.nextup { border: 1px solid var(--line2); color: var(--muted); }
   .chip.nextup.paused { border-style: dashed; }
+  .chip.nextup.recp { color: #ff6b6b; border-color: #ff6b6b66; } .rdot { width: .55rem; height: .55rem; border-radius: 50%; background: #ff6b6b; display: inline-block; margin-right: .3rem; }
+  .chip.nextup.recp.on .rdot { animation: recblink 1s steps(2) infinite; } @keyframes recblink { 50% { opacity: .2; } }
   .chip.nextup.song { font-variant-numeric: tabular-nums; } .chip.nextup.song.on { color: var(--green); border-color: #45d85c66; }
   .chip.nextup.sound[aria-pressed='true'] { color: var(--text); }
   .chip.nextup.sound.off { border-style: dashed; text-decoration: line-through; }

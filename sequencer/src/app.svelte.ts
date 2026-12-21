@@ -75,8 +75,8 @@ import { Bridge, listen } from './output/bridge';
 import { LINK, LinkOutput } from './output/link';
 import { RemoteHost } from './remote/host.svelte';
 import { TimelinePlayer } from './timeline/player.svelte';
-import type { BurstAttr, TimelineAction } from './model/timeline';
-import { curvesAt, firstLook, keepSongUp, levelsAt, pickSong, songIndex, songName, songsOf, stateAt, burstSecs, burstsAt, isLightBurst } from './model/timeline';
+import type { BurstAttr, TimelineAction, TimelineItem } from './model/timeline';
+import { curvesAt, firstLook, spanOf, keepSongUp, levelsAt, pickSong, songIndex, songName, songsOf, stateAt, burstSecs, burstsAt, isLightBurst } from './model/timeline';
 
 
 // per mode name: old cell -> new cell (null: gone); cells not in it stay where they are
@@ -3621,6 +3621,7 @@ class App {
         this.keepMoment();
         this.played(w.list);
         this.engine.jumpTo(w.list, i);
+        this.pressToSong(`list:${w.list}`, { do: 'goto', list: w.list, cue: w.cue }, at);
         // (the picked card follows, as with GO: Update in Program went into a card picked earlier, the
         // tweak vanished from the stage and a look not playing got it, review 17)
         this.followSel = true;
@@ -3629,8 +3630,11 @@ class App {
         return;
       }
       case 'effect':
-        if (w.action === 'flash') { const fx = w.effect; this.flashEffect(fx, down); this.capHold(w.id, down, () => this.flashEffect(fx, false)); }
-        else if (down) this.onStage(() => { this.toggleEffect(w.effect); if (this.engine.liveEffects().includes(w.effect)) this.fromTile.add(w.effect); else this.fromTile.delete(w.effect); });
+        if (w.action === 'flash') { const fx = w.effect; this.flashEffect(fx, down); this.capHold(w.id, down, () => this.flashEffect(fx, false)); this.holdToSong(w.id, down, 'fx', { do: 'effect', effect: fx, on: true }, at); }
+        else if (down) {
+          this.onStage(() => { this.toggleEffect(w.effect); if (this.engine.liveEffects().includes(w.effect)) this.fromTile.add(w.effect); else this.fromTile.delete(w.effect); });
+          this.holdToSong(`fx:${w.effect}`, this.engine.liveEffects().includes(w.effect), 'fx', { do: 'effect', effect: w.effect, on: true }, at);
+        }
         return;
       case 'fog':
         if (down) this.fogOn(w.id, w.fixtures, w.level, w.max); else this.fogOff(w.id);
@@ -3658,6 +3662,8 @@ class App {
         // Blinder: every light full white while held. Drop: that, plus the strobes going and a fog
         // burst (fog with its usual hard maximum). Both let go on release, and never stay on.
         if (w.do === 'blinder' || w.do === 'drop') {
+          const hit: BurstAttr = w.do === 'drop' ? 'strobe' : 'blinder';
+          this.holdToSong(w.id, down, 'special', { do: 'burst', attr: hit, seconds: 1 }, at);
           if (!down) { this.fogOff(w.id); this.fogOff(`${w.id}:fog`); return; }
           const light = this.show.fixtures.filter((f) => { const c = this.caps(f.id); return !c.fog && (c.intensity || c.color || c.white || c.cct); });
           // Drop: the strobes strobe; a rig without any strobes the whole rig (a light with no strobe
@@ -3674,7 +3680,7 @@ class App {
           return;
         }
         if (!down) return;
-        if (w.do === 'blackout') this.pressBlackout(at);
+        if (w.do === 'blackout') { if (this.pressBlackout(at)) this.pressToSong('special', { do: 'blackout', on: this.blackout }, at); }
         else if (w.do === 'fadeOut') this.pressFadeOut(w.seconds ?? 5, at);
         else if (w.do === 'releaseAll') this.onStage(() => { this.releaseAll(); if (this.onlyTapped) this.programmer = {}; });   // (the colours tapped on Live too)
         else if (w.do === 'tap') this.tap(at !== undefined ? at / 1000 : undefined);   // (when it was pressed: a busy page handles it late)
@@ -3799,6 +3805,8 @@ class App {
       return;
     }
     this.engine.go(id);
+    const now2 = this.engine.status(id).cue;
+    if (now2) this.pressToSong(`list:${id}`, { do: 'goto', list: id, cue: now2 }, now);
   }
   // A look goes up by hand or by the clock: a blackout ends (the look you asked for shows), a
   // faded-out master comes back, and fog stopped by hand comes again if that look fogs (looked at
@@ -3820,12 +3828,75 @@ class App {
   private songSaidAt = -Infinity;
   private songTakesOver(list: string) {
     const T = this.timeline;
-    if (!T.playing || performance.now() - this.songSaidAt < 15000) return;
+    if (!T.playing || this.recPresses || performance.now() - this.songSaidAt < 15000) return;
     const next = (this.show.timeline?.items ?? []).filter((x) => x.lane === `list:${list}` && x.at > T.position).sort((a, b) => a.at - b.at)[0];
     if (!next) return;
     this.songSaidAt = performance.now();
     const s = Math.max(1, Math.round(next.at - T.position));
     ui.toast(`The song plays on: its next look on this list comes in ${s} s and takes over. Pause the song to keep this one.`, 6000, { label: 'Pause the song', run: () => T.pause() });
+  }
+  // ---- presses recorded onto the song (the Timeline's Record presses). While it plays, a look pressed
+  // (a Live tile, its key, a pad, GO) goes on the song where it was pressed, a Blinder or Drop held as
+  // a moment as long as it was held, an effect flashed or switched on as a bar, Blackout as itself.
+  // A take (from the first press until the song stops or it's switched off) is one undo step. Not
+  // kept with the show: off after a reload or another show.
+  recPresses = $state(false);
+  private recTake = -1;                // the play of the song (its runs) the take is of
+  private recDepth = -1;               // the undo stack's depth after the take's last press, and the show then
+  private recSnap = '';
+  private recOpen = new Map<string, { id: string; t: number; runs: number }>();     // a bar or a moment held: its item, its start
+  setRecPresses(on: boolean) { this.recPresses = on; this.recTake = -1; this.recOpen.clear(); }
+  private songTimeAt(at?: number): number | undefined {
+    const T = this.timeline;
+    if (!this.recPresses || !T.playing || !this.show.timeline) return undefined;
+    return Math.round(T.timeAt(at ?? performance.now()) * 1000) / 1000;
+  }
+  // a change of the take: an undo step of its own for the first press of a play of the song, the ones
+  // after it folded into that one (unless something else was changed in between: then a new step)
+  private takeStep(change: () => void) {
+    // (anything else changed before this press: its own step. Nothing waiting: the show is lastSnap,
+    // no need to make it into text once more, a press mid-song on a big show)
+    if (this.savePending || this.saveDue || this.holdUndo) this.checkpoint(); else this.thread.showChanged();
+    const goOn = this.recTake === this.timeline.runs && this.undoStack.length === this.recDepth && this.lastSnap === this.recSnap;
+    change();
+    this.checkpoint();
+    if (goOn) { this.undoStack.length = this.recDepth; this.canUndo = this.undoStack.length > 0; this.saveUndo(); }
+    else this.recTake = this.timeline.runs;
+    this.recDepth = this.undoStack.length; this.recSnap = this.lastSnap;
+  }
+  private onSong(lane: string, a: TimelineAction, t: number, len?: number): string {
+    const tl = this.show.timeline!;
+    // (the same thing twice at the same moment, a key's echo: once)
+    const same = tl.items.find((x) => x.lane === lane && Math.abs(x.at - t) < 0.05 && JSON.stringify(x.do) === JSON.stringify(a));
+    if (same) return same.id;
+    const it: TimelineItem = { id: newId('t'), at: t, lane, do: a, ...(len !== undefined ? { len } : {}) };
+    this.takeStep(() => { tl.items = [...tl.items, it]; });
+    return it.id;
+  }
+  // a press that is one thing at one moment (a look, Blackout)
+  private pressToSong(lane: string, a: TimelineAction, at?: number) { const t = this.songTimeAt(at); if (t !== undefined) this.onSong(lane, a, t); }
+  // something held (a flash, a Blinder, an effect switched on): its bar starts at the press and ends
+  // where it's let go (until then it runs to the end of the show). Let go after the song stopped: it
+  // ends where the song stopped.
+  private holdToSong(key: string, down: boolean, lane: string, a: TimelineAction, at?: number) {
+    const T = this.timeline, tl = this.show.timeline;
+    if (down) {
+      const t = this.songTimeAt(at);
+      if (t === undefined || !tl || this.recOpen.has(key)) return;
+      const id = this.onSong(lane, a, t, a.do === 'burst' ? undefined : Math.max(0.5, spanOf(tl).to - t));
+      this.recOpen.set(key, { id, t, runs: T.runs });
+      return;
+    }
+    const o = this.recOpen.get(key);
+    this.recOpen.delete(key);
+    if (!o || !tl) return;
+    const t = T.playing && T.runs === o.runs ? T.timeAt(at ?? performance.now()) : T.position;
+    const it = tl.items.find((x) => x.id === o.id), held = Math.max(0.1, Math.round((t - o.t) * 1000) / 1000);
+    if (!it) return;
+    this.takeStep(() => {
+      if (it.do.do === 'burst') it.do = { ...it.do, seconds: burstSecs(held) }; else it.len = Math.max(0.5, held);
+      tl.items = [...tl.items];
+    });
   }
   // (a jump by hand is for getting there: the cue's states, no confetti or sparks from it)
   jump(id: string, i: number) {

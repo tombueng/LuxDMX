@@ -1086,7 +1086,16 @@ Three more demos come with their own room on the 3D stage:
   pictures, not on the real stage. They only fire while playing forward; confetti, flames, sparks and CO2 only with the machines
   armed (the chip in the transport says which; a strobe, blinder, fog or bubble hit fires on Safe
   too); flames, CO2 and sparks carry a hazard mark on the tracks, confetti a 1×.
-  Let go while it was playing and it plays on from there. Space plays and pauses; the volume stays with this browser. A reload
+  Let go while it was playing and it plays on from there. Space plays and pauses; the volume stays with this browser.
+  **Rec presses** (in the transport, or **R** on the Timeline) records what you press while the song
+  plays: go to Live and press your looks (tiles, their keys, MIDI pads, GO, Space), hold Blinder or
+  Drop, flash or switch an effect, hit Blackout, and each lands on the song where you pressed it (by
+  the press's own time, so a busy page doesn't shift it). A look goes on its list's track, a Blinder
+  or Drop as a blinder or strobe moment as long as you held it, an effect as a bar from the press to
+  where you let go or switched it off, Blackout as a Blackout. While it's armed Live shows a red
+  *Recording presses* chip (tap it to stop), and the song's next look doesn't nag about taking over.
+  A whole take (one play of the song) is one Ctrl+Z. It's off after a reload. Group flashes and
+  list flashes aren't recorded (the song has nothing to hold them yet). A reload
   carries on from where the song would be by now (silently until you touch the page, if the
   browser wants a click before it plays sound). The sound device gone mid-song (the USB interface
   pulled): it says so within a moment and the show goes on silently on the laptop's clock, the cues
