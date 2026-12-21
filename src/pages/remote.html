@@ -433,18 +433,22 @@ main { position:relative; flex:1; min-height:0; overflow:auto; padding:.6rem 1re
   function hint(text) { var h = $('hint'); h.textContent = text; h.classList.remove('hidden'); clearTimeout(hintT); hintT = setTimeout(function () { h.classList.add('hidden'); }, 2500); }
   // tap tempo: timed here, on the phone, so the Wi-Fi's jitter doesn't end up in the tempo
   var taps = [];
-  function tapTempo() {
-    var t = performance.now();
+  // (`at`: the event's own time, the finger coming down: a busy phone handles a tap late)
+  function tapTempo(at) {
+    var t = at || performance.now();
     if (taps.length && t - taps[taps.length - 1] > 2000) taps = [];
     taps.push(t); if (taps.length > 5) taps.shift();
     if (taps.length >= 3) { var bpm = 60000 / ((taps[taps.length - 1] - taps[0]) / (taps.length - 1)); if (bpm >= 40 && bpm <= 240) send({ k: 'bpm', v: Math.round(bpm) }); }
   }
-  function fire(el, t) { buzz(); blink(el); if (t.tap) tapTempo(); else send({ k: 'tap', w: t.id }); }
+  function fire(el, t, at) { buzz(); blink(el); if (t.tap) tapTempo(at); else send({ k: 'tap', w: t.id }); }
 
   var play = $('play');
   play.addEventListener('pointerdown', function (e) {
     var el = tileOf(e); if (!el || e.button !== 0) return;
     var t = info(el); if (!t || t.missing) return;
+    // Tap tempo on the finger coming down, timed by it (on the lift the rest of the finger counted,
+    // and a tap that slid was dropped)
+    if (t.tap) { fire(el, t, e.timeStamp); return; }
     var p = { el: el, t: t, x: e.clientX, y: e.clientY };
     touches[e.pointerId] = p;
     if (t.type === 'fader') {
@@ -498,7 +502,7 @@ main { position:relative; flex:1; min-height:0; overflow:auto; padding:.6rem 1re
     }
     if (e.key !== 'Enter' && e.key !== ' ') return;
     e.preventDefault();
-    if (t.holds) { held[t.id] = true; kbHeld[t.id] = true; send({ k: 'down', w: t.id }); update(); } else fire(el, t);
+    if (t.holds) { held[t.id] = true; kbHeld[t.id] = true; send({ k: 'down', w: t.id }); update(); } else fire(el, t, e.timeStamp);
   });
   // a key held on a button lets go when any Enter or Space comes up (focus may have moved on)
   function kbLetGo() { for (var id in kbHeld) { delete held[id]; send({ k: 'up', w: id }); } kbHeld = {}; update(); }
