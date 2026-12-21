@@ -58,6 +58,7 @@ test('real box: two lists, master, blackout', async ({ page }) => {
   await expect.poll(() => dmx(1), { timeout: 4000 }).toEqual([102]);
   await page.locator('.top').getByRole('button', { name: 'Blackout' }).click();
   await expect.poll(() => dmx(1), { timeout: 4000 }).toEqual([0]);
+  await page.waitForTimeout(350);   // (a second Blackout this soon is a double tap)
   await page.locator('.top').getByRole('button', { name: 'Blackout' }).click();
   await page.locator('.top .gm input').fill('1');
   await release(page);

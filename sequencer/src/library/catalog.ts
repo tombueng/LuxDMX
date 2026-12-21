@@ -1,7 +1,8 @@
 // The fixture library: the Open Fixture Library (652 fixtures, MIT) and QLC+'s library (1781,
 // Apache-2.0), searched together from two small indexes shipped with the app (public/ofl,
 // public/qlc, built by scripts/). Picking one fetches that single fixture at the pinned commit and
-// converts it; the show then keeps its own copy, so nothing depends on the network afterwards.
+// converts it; the show then keeps its own copy, so nothing depends on the network afterwards, and
+// the browser keeps the definition too (offline at the next venue: FIXTURE_CACHE below).
 import type { FixtureType } from '../model/types';
 import { fromOfl, oflUrl } from '../import/ofl';
 import { fromQxf, qlcUrl } from '../import/qxf';
@@ -107,14 +108,49 @@ export async function findQlc(manufacturer: string, model: string): Promise<Fixt
   return e ? fetchType(e) : undefined;
 }
 
+// Fixture definitions once fetched are kept in the browser (Cache Storage, shared with the service
+// worker, public/sw.js, and kept over updates), so a light picked at home is there at a venue without
+// internet. Pinned to a commit, a definition never changes: the kept copy first. (A newer app pinned
+// to a newer commit: without a network, the copy of an older commit does.)
+export const FIXTURE_CACHE = 'luxdmx-fixtures';
+const store = () => (typeof caches !== 'undefined' ? caches.open(FIXTURE_CACHE).catch(() => null) : Promise.resolve(null));
+// where a kept file's fixture is, whatever the commit: "ofl:cameo/flat-pro-18", "qlc:Cameo-Flat-Pro-18.qxf"
+function keyOfUrl(url: string): string | null {
+  const o = /\/open-fixture-library@[^/]+\/fixtures\/(.+)\.json$/.exec(url);
+  if (o) return `ofl:${decodeURIComponent(o[1])}`;
+  const q = /\/qlcplus\/[^/]+\/resources\/fixtures\/(.+)$/.exec(url);
+  return q ? `qlc:${decodeURIComponent(q[1])}` : null;
+}
+// The library fixtures this browser has kept ("ofl:<key>", "qlc:<key>"): the ones that work offline
+export async function keptFixtures(): Promise<Set<string>> {
+  const c = await store(), out = new Set<string>();
+  if (c) for (const r of await c.keys().catch(() => [] as Request[])) { const k = keyOfUrl(r.url); if (k) out.add(k); }
+  return out;
+}
+export const isOffline = () => typeof navigator !== 'undefined' && navigator.onLine === false;
+async function libFetch(url: string, what: string): Promise<Response> {
+  const c = await store(), hit = await c?.match(url).catch(() => undefined);
+  if (hit) return hit;
+  let r: Response;
+  try { r = await fetch(url); } catch (x) {
+    // no network: a copy of it from another commit, else said plainly
+    const want = keyOfUrl(url);
+    for (const k of (await c?.keys().catch(() => [] as Request[])) ?? []) if (keyOfUrl(k.url) === want) { const old = await c!.match(k); if (old) return old; }
+    throw new Error(isOffline() ? `${what} wasn't picked before on this browser, and it's offline: it needs the internet once` : `couldn't load ${what} (${(x as Error).message})`);
+  }
+  if (r.ok && c) await c.put(url, r.clone()).catch(() => {});
+  return r;
+}
+
 export async function fetchType(e: Entry): Promise<FixtureType> {
+  const what = `${e.manufacturer} ${e.name}`;
   if (e.source === 'ofl') {
-    const r = await fetch(oflUrl(e.key, commits.ofl || undefined));
-    if (!r.ok) throw new Error(`couldn't load ${e.manufacturer} ${e.name} (${r.status})`);
+    const r = await libFetch(oflUrl(e.key, commits.ofl || undefined), what);
+    if (!r.ok) throw new Error(`couldn't load ${what} (${r.status})`);
     return fromOfl(e.key, await r.json(), e.manufacturer);
   }
-  const r = await fetch(qlcUrl(e.key, commits.qlc || undefined));
-  if (!r.ok) throw new Error(`couldn't load ${e.manufacturer} ${e.name} (${r.status})`);
+  const r = await libFetch(qlcUrl(e.key, commits.qlc || undefined), what);
+  if (!r.ok) throw new Error(`couldn't load ${what} (${r.status})`);
   const t = fromQxf(await r.text(), e.key);
   return { ...t, id: `qlc:${e.key}` };
 }

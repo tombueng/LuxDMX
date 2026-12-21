@@ -17,7 +17,7 @@ test('open a QLC+ workspace, play it, save it for QLC+ again', async ({ page }, 
   await openConnected(page);
   await page.locator('.top .show').click();
   const m = page.getByRole('dialog', { name: 'Shows' });
-  await m.locator('input[type=file]').setInputFiles('test/fixtures/qxw/sample.qxw');
+  await m.locator('input[type=file]:not([aria-label="Backup file"])').setInputFiles('test/fixtures/qxw/sample.qxw');
   await expect(page.locator('.toast')).toContainText('QLC+ workspace: 4 fixtures (2 from the library, 1 as raw channels), 2 scenes, 3 chasers, 1 EFX');
   await expect(page.locator('.toast')).toContainText('Not imported: 1 RGB matrices');
   await expect(page.locator('.top .show .name')).toHaveText('sample');

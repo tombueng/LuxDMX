@@ -69,6 +69,7 @@ test('blind: nothing to arm; going blind makes the machines safe and stops fog; 
   // Blackout gets through, and the held look comes back after
   await page.locator('.top .bo').click();
   await expect.poll(() => channels(0, 1)).toEqual([0]);
+  await page.waitForTimeout(350);   // (a second Blackout this soon is a double tap)
   await page.locator('.top .bo').click();
   await expect.poll(() => channels(0, 1)).toEqual([255]);
 });

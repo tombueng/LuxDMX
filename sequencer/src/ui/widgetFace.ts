@@ -22,6 +22,7 @@ export interface Face {
   inert?: boolean;                // a master on a page locked for the service: shown, not usable
   wide: boolean;
   holds: boolean;                 // acts while held (flash, fog, blinder): fires on press, lets go on release
+  tap?: boolean;                  // Tap tempo: fires the moment it's pressed, with the press's own time
   key?: string;                   // the key and MIDI badge
   bar?: number;                   // 0..1 along the bottom: a list's fade, the fog time left
   fader?: { v: number; text: string };
@@ -32,8 +33,8 @@ export interface Face {
 }
 
 const GLYPH_LIST: Record<string, string> = { go: 'play', back: 'back', release: 'stop', flash: 'bolt', toggle: 'loop', solo: 'eye', select: 'note' };
-const GLYPH_SPECIAL: Record<string, string> = { blackout: 'moon', releaseAll: 'stop', tap: 'note', stopEffects: 'stop', blinder: 'sun', drop: 'effect', fadeOut: 'fade' };
-export const SPECIAL_NAME: Record<string, string> = { blackout: 'Blackout', releaseAll: 'Release all', tap: 'Tap', stopEffects: 'Stop effects', blinder: 'Blinder', drop: 'Drop', fadeOut: 'Fade out' };
+const GLYPH_SPECIAL: Record<string, string> = { blackout: 'moon', releaseAll: 'stop', tap: 'note', stopEffects: 'stop', blinder: 'sun', drop: 'effect', fadeOut: 'fade', nextPage: 'right', prevPage: 'left' };
+export const SPECIAL_NAME: Record<string, string> = { blackout: 'Blackout', releaseAll: 'Release all', tap: 'Tap', stopEffects: 'Stop effects', blinder: 'Blinder', drop: 'Drop', fadeOut: 'Fade out', nextPage: 'Next page', prevPage: 'Previous page' };
 const ACTION: Record<string, string> = { go: 'GO', back: 'BACK', toggle: 'ON / OFF', flash: 'FLASH', release: 'RELEASE', solo: 'SOLO', select: 'SONG' };
 
 export const holdsWhilePressed = (w: Widget) => (w.type === 'list' && w.action === 'flash') || (w.type === 'effect' && w.action === 'flash') || w.type === 'fog' || w.type === 'group'
@@ -46,7 +47,8 @@ export function faderValue(app: App, w: Widget, fresh = false): number {
   if (w.target === 'bpm') return (app.show.settings.bpm - 40) / 160;
   if (w.target === 'fxSpeed') return (Math.log(app.fxSpeed) / Math.log(4) + 1) / 2;
   if (w.target === 'fxSize') return app.fxSize / 2;
-  if (w.target === 'list') return !w.ref ? 1 : fresh ? app.engine.status(w.ref).master : app.status[w.ref]?.master ?? 1;
+  // (as on the console: a list that isn't playing sits at 0, its fader starts it)
+  if (w.target === 'list') { if (!w.ref) return 1; const s = fresh ? app.engine.status(w.ref) : app.status[w.ref]; return s?.running && !s.releasing ? s.master : 0; }
   if (w.target === 'group') return w.ref ? app.groupMasters[w.ref] ?? 1 : 1;
   const fx = app.show.effects.find((e) => e.id === w.ref);
   return fx ? app.effectParams(fx).level : 0;
@@ -156,6 +158,7 @@ export function widgetFace(app: App, w: Widget, manyLists = false, now = perform
   if (inert) sub = 'not while locked';
 
   const face: Face = { id: w.id, type: w.type, label, color, glyph, sub, on, missing, wide: w.size === 2, holds: holdsWhilePressed(w), ...(inert ? { inert } : {}) };
+  if (w.type === 'special' && w.do === 'tap' && !w.hold) face.tap = true;   // (one set to hold to fire stays a hold)
   if (w.key || w.midi) face.key = keyOf(w);
   if (bar !== undefined) face.bar = bar;
   if (w.type === 'fader') {

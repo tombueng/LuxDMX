@@ -112,7 +112,8 @@
       <option value="blackout">Blackout on / off</option><option value="releaseAll">Release everything</option>
       <option value="tap">Tap the tempo</option><option value="stopEffects">Stop effects (the cues' own too, until the next cue)</option>
       <option value="blinder">Blinder: every light white while held</option><option value="drop">Drop: white, strobes and a fog burst while held</option>
-      <option value="fadeOut">Fade out to black (and back in on the next press)</option></select></label>
+      <option value="fadeOut">Fade out to black (and back in on the next press)</option>
+      <option value="nextPage">Next page (PageDown does it too)</option><option value="prevPage">Previous page (PageUp)</option></select></label>
     {#if w.do === 'drop'}
       <!-- (a strobe hit without smoke: the Drop fogged every time, review 17) -->
       <label class="check"><input type="checkbox" checked={!w.noFog} onchange={(e) => { if ((e.target as HTMLInputElement).checked) delete w.noFog; else w.noFog = true; }} /> With a fog burst</label>

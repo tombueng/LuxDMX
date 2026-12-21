@@ -32,10 +32,21 @@ export function lookSvg(fixtures: Fixture[], at: string, look: Record<string, Re
   if (!m) drawn.set(look, (m = new Map()));
   const c = m.get(size);
   if (c && c.at === at) return c.svg;
-  const svg = stageSvg(fixtures, look, kinds, w, h, own, places, cellCount);
+  // (a list that got a cue has all its looks made again, new objects, mostly the same as before: by
+  // what's in them, the 300 cards of a long list aren't all drawn again after a Record, R21-10)
+  if (sameAt !== at) { sameAt = at; byContent.clear(); }
+  const key = `${size}|${JSON.stringify(look)}`;
+  let svg = byContent.get(key);
+  if (svg === undefined) {
+    svg = stageSvg(fixtures, look, kinds, w, h, own, places, cellCount);
+    if (byContent.size > 2000) byContent.delete(byContent.keys().next().value!);
+  } else byContent.delete(key);                // (most recently used last)
+  byContent.set(key, svg);
   m.set(size, { at, svg });
   return svg;
 }
+let sameAt = '';
+const byContent = new Map<string, string>();
 // where the lights are and what they are, as one string (the pictures depend on it)
 export const layoutKey = (fixtures: Fixture[], kinds: Record<string, FixtureKind>) => fixtures.map((f) => `${f.id}:${f.x.toFixed(4)},${f.y.toFixed(4)}:${kinds[f.id] ?? ''}:${f.typeId}:${f.mode}`).join(';');
 

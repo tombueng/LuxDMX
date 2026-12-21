@@ -45,6 +45,18 @@
       app.sayImported(r);
     } catch (e) { err = (e as Error).message; }
   }
+  // a backup put back (every show; one here already is asked about, never overwritten unasked)
+  let backupInput: HTMLInputElement;
+  async function restore() {
+    const f = backupInput.files?.[0];
+    backupInput.value = '';
+    if (!f) return;
+    err = '';
+    try { await app.restoreBackup(f); } catch (e) { err = `"${f.name}" can't be opened as a backup: ${(e as Error).message}. Nothing here changed.`; }
+  }
+  // changed since it was last saved as a file (or in a backup): said on its card, from when
+  // (a few seconds' grace: the save that goes with the export itself isn't a change)
+  const unsaved = (id: string, modified: string) => { const at = app.fileSaved[id]; return at && Date.parse(modified) > Date.parse(at) + 3000 ? at : ''; };
   function startRename(id: string, n: string) { renaming = id; name = n; }
   // (Escape cancels, as everywhere: it closed the whole dialog and kept the name typed so far.
   // Either way the focus goes back to the show's name, not to the page)
@@ -54,7 +66,7 @@
 </script>
 
 <Modal title="Shows" {onclose} wide>
-  <p class="hint">Shows are saved in this browser automatically. Save one as a file to move it to another computer or keep a backup.</p>
+  <p class="hint">Shows are saved in this browser automatically. Save one as a file to move it to another computer, or back them all up in one file.</p>
   <div class="row new">
     <button class="primary" onclick={fresh}><Icon name="plus" />New show…</button>
     <button onclick={() => fileInput.click()} title="A LuxDMX show (.json, or .zip with its songs), a QLC+ workspace (.qxw) or a rig from CAD or a desk (MVR: Vectorworks, grandMA3, Capture...)"><Icon name="upload" />Open a show file…</button>
@@ -74,6 +86,12 @@
   </select> <button class="ghost link" onclick={() => { onclose(); void playDemo(true); }}>Play the demo with its intro</button></label>
 
   <h2>In this browser</h2>
+  <div class="row backup">
+    <button onclick={() => app.backupAll()} title="Every show here, and My fixtures, in one .zip: keep it somewhere safe"><Icon name="download" />Back up all shows</button>
+    <button onclick={() => backupInput.click()} title="Bring back the shows of a backup: one that's here already is asked about first"><Icon name="upload" />Open a backup…</button>
+    <input type="file" accept=".zip,application/zip" bind:this={backupInput} onchange={restore} hidden aria-label="Backup file" />
+    {#if app.storageKept === false}<span class="keepnote" role="note">The browser may clear these one day: keep a backup.</span>{/if}
+  </div>
   <div class="grid">
     {#each app.shows as s (s.id)}
       <div class="card" class:cur={s.id === app.showId}>
@@ -88,6 +106,7 @@
           <button class="title" data-show={s.id} autofocus={s.id === app.showId} ondblclick={() => startRename(s.id, s.name)} onclick={() => open(s.id)}>{s.name}</button>
         {/if}
         <div class="faint">{s.fixtures} fixtures · {s.cues} cues · {ago(s.modified)}{s.id === app.showId ? ' · open now' : ''}</div>
+        {#if unsaved(s.id, s.modified)}<div class="faint since" title="Changed since it was last saved as a file">changed since it was saved as a file ({ago(unsaved(s.id, s.modified))})</div>{/if}
         <div class="toolbar">
           <button class="ghost" title="Rename" aria-label="Rename {s.name}" onclick={() => startRename(s.id, s.name)}><Icon name="edit" /></button>
           <button class="ghost" title="Duplicate" aria-label="Duplicate {s.name}" onclick={() => app.duplicateShow(s.id)}><Icon name="duplicate" /></button>
@@ -103,6 +122,9 @@
   .opens { display: flex; align-items: center; gap: .4rem; font-size: .82rem; color: var(--muted); margin: .2rem 0 .6rem; }
   h2 { margin: 1rem 0 .5rem; }
   .new { margin: .4rem 0; }
+  .backup { margin: 0 0 .6rem; flex-wrap: wrap; align-items: center; }
+  .keepnote { font-size: .82rem; color: var(--muted); }
+  .since { font-style: italic; }
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: .7rem; }
   .card { border: 1px solid var(--line); border-radius: var(--radius); padding: .45rem; background: var(--bg2); display: flex; flex-direction: column; gap: .25rem; }
   .card.cur { border-color: #45d85c88; }

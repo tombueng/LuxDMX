@@ -65,7 +65,7 @@ test('Export MVR, open it again as a show: lights, places, turns, addresses and 
   // ---- opened again: Shows, Open a show file
   await page.locator('.top .show').click();
   const shows = page.getByRole('dialog', { name: 'Shows' });
-  await shows.locator('input[type=file]').setInputFiles({ name: dl.suggestedFilename(), mimeType: 'application/octet-stream', buffer: bytes });
+  await shows.locator('input[type=file]:not([aria-label="Backup file"])').setInputFiles({ name: dl.suggestedFilename(), mimeType: 'application/octet-stream', buffer: bytes });
   await expect(shows).toBeHidden();
   await expect(page.locator('.toast')).toContainText('MVR: 5 lights, 1 truss');
   await expect.poll(async () => (await lights(page)).map((f) => f.name)).toEqual(before.map((f) => f.name));

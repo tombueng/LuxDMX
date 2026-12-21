@@ -128,8 +128,31 @@ class Ui {
     clearTimeout(this.toastTimer);
     this.toastTimer = setTimeout(() => { this.toastText = ''; this.toastAction = null; }, action ? Math.max(ms, 6000) : ms);
   }
-  // a message that isn't true any more goes at once (one starting with `prefix`)
+  // A warning (the DMX output broke, a MIDI controller unplugged, an effect left out): in its own row
+  // above the ordinary message, announced at once (role=alert), and no ordinary toast that follows
+  // takes its place (a "Saved" a second later wiped "The DMX output hit a problem"). A few at most,
+  // the newest last; the same text again just stays longer. Gone after `ms`, or with its button.
+  warns = $state<{ id: number; text: string; action: { label: string; run: () => unknown } | null }[]>([]);
+  private warnTimers = new Map<number, ReturnType<typeof setTimeout>>();
+  private warnN = 0;
+  warn(text: string, ms = 8000, action?: { label: string; run: () => unknown }) {
+    const same = this.warns.find((w) => w.text === text);
+    if (same) this.dropWarn(same.id);
+    const id = ++this.warnN;
+    this.warns = [...this.warns, { id, text, action: action ?? null }].slice(-3);
+    for (const k of [...this.warnTimers.keys()]) if (!this.warns.some((w) => w.id === k)) { clearTimeout(this.warnTimers.get(k)); this.warnTimers.delete(k); }
+    this.warnTimers.set(id, setTimeout(() => this.dropWarn(id), action ? Math.max(ms, 6000) : ms));
+  }
+  dropWarn(id: number) {
+    clearTimeout(this.warnTimers.get(id)); this.warnTimers.delete(id);
+    this.warns = this.warns.filter((w) => w.id !== id);
+  }
+  // what the messages say now, warnings first (tests, and anything that reads them)
+  get said() { return [...this.warns.map((w) => w.text), this.toastText].filter(Boolean).join(' | '); }
+  // a message that isn't true any more goes at once (one starting with `prefix`; '' every ordinary
+  // one, warnings only by their own words)
   untoast(prefix: string) {
+    if (prefix) for (const w of this.warns) if (w.text.startsWith(prefix)) this.dropWarn(w.id);
     if (!this.toastText.startsWith(prefix)) return;
     clearTimeout(this.toastTimer); this.toastText = ''; this.toastAction = null;
   }

@@ -6,8 +6,12 @@ import { partialOf } from '../model/partial';
 import { lampOf } from './partialLooks';
 import type { CueList } from '../model/types';
 
-// This very moment, straight after a change (the plain copy is made a moment later)
-const now = (l: CueList) => untrack(() => partialOf(app.show, l, lampOf(app)));
+// This very moment, straight after a change: the plain copy when it's that (just saved, as after
+// Record: reading the live show's proxies took 50 ms on a 300 cue list, twice), else the live show
+const now = (l: CueList) => untrack(() => {
+  const p = app.plainNow(), pl = p?.cueLists.find((x) => x.id === l.id);
+  return pl ? partialOf(p!, pl, lampOf(app)) : partialOf(app.show, l, lampOf(app));
+});
 
 // The lights a look leaves as they are: dark in it from now on. How many.
 export function othersDark(list: CueList, cueIds: string[]): number {

@@ -11,7 +11,7 @@
 
   let { face, pic = '', swatch, editing = false, selected = false, onfire, onfader, faderNow, onburst, onselect, onmenu }: {
     face: Face; pic?: string; swatch?: string[]; editing?: boolean; selected?: boolean;
-    onfire: (down: boolean) => void;           // press (true) and release (false)
+    onfire: (down: boolean, at?: number) => void;   // press (true) and release (false); `at`: the event's time
     onfader?: (v: number) => void; faderNow?: () => number; onburst?: () => void;
     onselect?: (e: MouseEvent) => void; onmenu?: (e: MouseEvent) => void;
   } = $props();
@@ -73,6 +73,9 @@
   function down(e: PointerEvent) {
     if (editing) return;
     if (e.button !== 0) return;
+    // Tap tempo goes on the finger coming down, with that moment's time: on the lift the tempo got
+    // how long each finger rested, and a tap that slid a little was dropped (a beat missing)
+    if (face.tap) { if (!face.missing) { buzz(); onfire(true, e.timeStamp); onfire(false); } return; }
     if (e.pointerType !== 'mouse' && !face.holds) { tap = { x: e.clientX, y: e.clientY, id: e.pointerId }; return; }
     (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
     if (e.pointerType === 'touch') {
@@ -108,7 +111,7 @@
     if (editing || (e.key !== 'Enter' && e.key !== ' ')) return;
     if (e.key === ' ' && spaceIsGo(e)) return;
     e.preventDefault(); e.stopPropagation();
-    if (isDown && !e.repeat && !pressed) { pressed = true; onfire(true); }
+    if (isDown && !e.repeat && !pressed) { pressed = true; onfire(true, e.timeStamp); }
     else if (!isDown && pressed) { pressed = false; onfire(false); }
   }
   function up() {

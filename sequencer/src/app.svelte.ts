@@ -26,7 +26,7 @@ import { openUnseen, type Unseen } from './app/unseen';
 import { cueRisk, isGated, isHeld, isKinetic, isMachine, listRisk } from './model/safety';
 import { machines, plainFrom } from './ui/risk';
 import { addStandardPresets, standardPresets } from './content/presets';
-import { buskingPage, isMachineList } from './content/busking';
+import { buskingPages, isMachineList } from './content/busking';
 import { fromQxw, type QxwReport } from './import/qxw';
 import { toQxw } from './export/qxw';
 import { cueSheetCsv, cueSheetHtml } from './export/cuesheet';
@@ -52,10 +52,12 @@ import { actionText } from './model/actions';
 import { cctColor, fitLook, slotsOf, whiteTemperature } from './engine/render';
 import { MusicListener, type MusicState } from './input/audio';
 import { listShows, readShow, writeShow, deleteShow as dbDelete, listMyTypes, saveMyType, deleteMyType, setOnBlocked, type ShowMeta } from './store/shows';
+import { isBackup, makeBackup, readBackup, restoreShows, type Restored } from './store/backup';
+import { askToKeep } from './store/keepStorage';
 import { ui } from './ui/ui.svelte';
 import { copyClip, readClip } from './store/clipboard';
 import { bundle, isZip, storedOf, unbundle } from './store/bundle';
-import { MIDI_CLOCK, CURRENT_SHOW, HELD, LEFT_IN_LIVE, LIVING_ROOM, LAST_PLAYED, OUTPUT_LOCKED_LIVE, OUTPUT_TAB, PLAYING_TAB, SCHEDULE_LOOKED, UNDO_TAB, WAS_ARMED } from './store/kept';
+import { MIDI_CLOCK, CURRENT_SHOW, FILE_SAVED, HELD, LEFT_IN_LIVE, LIVING_ROOM, LAST_PLAYED, OUTPUT_LOCKED_LIVE, OUTPUT_TAB, PLAYING_TAB, SCHEDULE_LOOKED, UNDO_TAB, WAS_ARMED } from './store/kept';
 import { getModel, getSong, putModel, putSong } from './store/audio';
 import { moveCueRefs, prune, prunedText } from './model/prune';
 import { stageSvg } from './ui/thumb';
@@ -163,6 +165,10 @@ class App {
   show = $state<Show>(rawTypes(loadShow()));
   showId = $state(storedId() ?? newId('s'));
   shows = $state<ShowMeta[]>([]);              // everything saved in this browser
+  // the browser keeps the shows for good (true), may clear them one day (false), or can't say (null)
+  storageKept = $state<boolean | null>(null);
+  // when each show was last saved as a file or in a backup (its card says when it changed since)
+  fileSaved = $state<Record<string, string>>(FILE_SAVED.get());
   saved = $state(true);                        // the open show is in the browser's storage
   view = $state<'program' | 'live' | 'timeline' | 'console'>('program');
   sideTab = $state<'fixtures' | 'groups' | 'presets' | 'effects'>('fixtures');
@@ -386,6 +392,9 @@ class App {
   // the show's revision: goes up with every change (what a cache of things worked out from the show keys on)
   get showRev() { return this.rev; }
   plain = $derived.by(() => { void this.rev; return untrack(() => JSON.parse(this.lastSnap || 'null')) as Show; });
+  // The plain copy when it's the show as it is right now (nothing changed since the last save), else
+  // null: straight after Record, what's worked out from the whole show reads this, not the proxies
+  plainNow(): Show | null { return this.savePending || this.saveDue || !this.lastSnap ? null : this.plain; }
   // How many cues use each preset, from the plain copy (one pass for all of them).
   presetUses = $derived.by(() => {
     const n = new Map<string, number>();
@@ -421,6 +430,9 @@ class App {
   private dirtyTimer: ReturnType<typeof setTimeout> | undefined;
   // a click or a key may have changed the show and its save hasn't run yet (markDirty(…, false))
   private savePending = false;
+  // a save is booked (the timer above runs): the show may differ from lastSnap. Neither this nor
+  // savePending: lastSnap is the show as it is (Record skips turning it into text once more)
+  private saveDue = false;
   private writes = 0;
   private channel: BroadcastChannel | null = null;
   readonly tabId = newId('t');
@@ -440,7 +452,7 @@ class App {
     CURRENT_SHOW.set(this.showId);
     this.thread.start(this.engine, () => this.show);
     // (the thread's frame failing while this page's doesn't: said, its look went on with the machines off)
-    this.thread.onBroken = (why) => ui.toast(`The DMX output hit a problem (${why}): the page sends on its own now, the show goes on. A reload when there's a moment starts it afresh.`, 20000);
+    this.thread.onBroken = (why) => ui.warn(`The DMX output hit a problem (${why}): the page sends on its own now, the show goes on. A reload when there's a moment starts it afresh.`, 20000);
     // (a command right after an edit in a form, a GO clicked after changing a cue's action: the
     // save that's due runs first, so the thread has the edit; a GO from the keyboard comes before
     // its key's own "maybe changed" and costs nothing)
@@ -454,7 +466,7 @@ class App {
     // (a controller unplugged: what it held lets go, and it's said; and when it's back)
     onMidiInputs((names) => {
       const gone = known.filter((n) => !names.includes(n)), back = names.filter((n) => !known.includes(n) && everSeen.has(n));
-      if (gone.length) { this.midiIn.releaseAll(gone); ui.toast(`MIDI: ${gone.join(', ')} unplugged. What it held let go`, 8000); }
+      if (gone.length) { this.midiIn.releaseAll(gone); ui.warn(`MIDI: ${gone.join(', ')} unplugged. What it held let go`, 8000); }
       else if (names.length < inputs) this.midiIn.releaseAll();
       if (back.length) ui.toast(`MIDI: ${back.join(', ')} is back`, 4000);
       for (const n of names) everSeen.add(n);
@@ -480,7 +492,8 @@ class App {
       const t = e.target as Element | null;
       if (!t?.closest) return false;
       // (and a view's tab: switching views changes nothing in the show)
-      if (t.closest('[data-plays], button.go, button.bo, button.tile:not(.editing), .top .modes [role="tab"]')) return true;
+      // (or saves by itself: Record makes its own undo step, and its own save)
+      if (t.closest('[data-plays], [data-saves], button.go, button.bo, button.tile:not(.editing), .top .modes [role="tab"]')) return true;
       return e.type === 'keyup' && (e as KeyboardEvent).code === 'Space' && !t.closest('input, textarea, select, [contenteditable]');
     };
     for (const ev of ['input', 'change', 'pointerup', 'keyup', 'drop'])
@@ -491,14 +504,14 @@ class App {
     // (and the machines made safe: a page kept in the browser's back/forward cache comes back safe)
     // (what's playing saved once more first: a fader moved a moment before an F5 was lost, the save
     // being at most every 0.4 s)
-    window.addEventListener('pagehide', () => { this.pbAt = -1e9; this.pbSaved = ''; this.savePlayback(performance.now()); this.fogSafe(); this.armMachines(false, true); this.keepHeld(true); this.checkpoint(); this.saveUndo(true); });
-    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') this.saveUndo(true); });
+    window.addEventListener('pagehide', () => { this.pbAt = -1e9; this.pbSaved = ''; this.savePlayback(performance.now()); this.fogSafe(); this.armMachines(false, true); this.keepHeld(true); this.checkpoint(); void this.flushSave(); this.saveUndo(true); });
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { void this.flushSave(); this.saveUndo(true); } });
     // (the tab frozen: the lid closing, the browser putting it to sleep. The box holds the last frame
     // it got for as long as nothing comes, so fog and machines go to 0 first, and come back on resume
     // where they should be: a 5 s burst went on until the laptop woke, review 16)
-    document.addEventListener('freeze', () => this.freezeSafe());
+    document.addEventListener('freeze', () => { void this.flushSave(); this.freezeSafe(); });
     document.addEventListener('resume', () => this.thawed());
-    window.addEventListener('beforeunload', () => this.checkpoint());
+    window.addEventListener('beforeunload', () => { this.checkpoint(); void this.flushSave(); });
     // A file dropped next to a drop target would make the browser open it and leave the show.
     window.addEventListener('dragover', (e) => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault(); });
     // ...and a show file dropped anywhere else opens it (from the other computer, a mail, a stick)
@@ -549,6 +562,7 @@ class App {
   private otherSaves = 0;          // (saves heard from other tabs: one heard while a write was on its way still counts)
   async takeOtherTab() {
     clearTimeout(this.dirtyTimer);
+    this.pendingSave = null; clearTimeout(this.saveSoon); this.saveSoon = undefined;   // (this tab's version is the one let go)
     const seen = this.otherSaves;
     try {
       const text = await readShow(this.showId);
@@ -558,7 +572,7 @@ class App {
       this.setLocal(text);
       if (this.otherSaves === seen) this.otherNewer = false;
       this.sayRepaired(notes);
-    } catch (e) { ui.toast(`Couldn't take the other tab's version: ${(e as Error).message}`, 8000); }
+    } catch (e) { ui.warn(`Couldn't take the other tab's version: ${(e as Error).message}`, 8000); }
   }
   // Is what you do going to the stage? 'blind': the 2D and 3D stages show it, the boxes get nothing
   // new (they keep the look that was out, frozen, without fog and machines); 'live': everything goes
@@ -753,7 +767,7 @@ class App {
   }
   private hearLost() {
     this.music = { ...this.listener.state, on: false };
-    ui.toast('The music input went away (unplugged?). The show goes on on its own tempo', 15000, { label: 'Listen again', run: () => this.followMusic(true).catch((e) => ui.toast(String((e as Error)?.message ?? e), 6000)) });
+    ui.warn('The music input went away (unplugged?). The show goes on on its own tempo', 15000, { label: 'Listen again', run: () => this.followMusic(true).catch((e) => ui.toast(String((e as Error)?.message ?? e), 6000)) });
   }
   async followMusic(on: boolean) {
     if (on) await this.listener.start(); else this.listener.stop();
@@ -785,7 +799,7 @@ class App {
     // Nothing better stored: this show goes into the list (a fresh one too). Settled first: that's
     // the show as it opens, not a change to undo.
     if (this.settlePlay()) this.lastSnap = JSON.stringify(this.show);
-    await this.persist(this.lastSnap);
+    await this.persist(this.lastSnap, true);
     if (this.show.pages.some((p) => p.locked)) this.view = 'live';
     this.loadUndo();
     this.openWhereLeft();
@@ -818,7 +832,16 @@ class App {
       .filter(([, s]) => s?.running && !s.releasing && !s.flashing).sort(([, a], [, b]) => a!.stamp - b!.stamp)
       .map(([id, s]) => [id, s!.index, s!.master, Math.round(this.engine.startedAgo(id) * 10) / 10, this.engine.history(id), this.engine.exactNow(id) ? 1 : 0]);
     const held = new Set(this.engine.heldEffects());
-    const state = JSON.stringify({ id: this.showId, lists, fx: this.engine.liveEffects().filter((id) => !held.has(id)), gm: this.grandMaster, ...(this.fxSpeed !== 1 ? { fs: this.fxSpeed } : {}), ...(this.fxSize !== 1 ? { fz: this.fxSize } : {}), ...(Object.values(this.groupMasters).some((v) => v < 1) ? { gms: this.groupMasters } : {}), bo: this.blackout,
+    // (the level of a list that isn't playing too: pulled down in Program or on a fader, it comes
+    // back at that level after the reload; one its fader let go comes back at full on GO, as before)
+    const inLists = new Set(lists.map(([id]) => id as string)), lm: Record<string, number> = {}, fo: string[] = [];
+    for (const l of this.show.cueLists) {
+      if (inLists.has(l.id)) continue;
+      const m = this.engine.status(l.id).master;
+      if (m < 1) lm[l.id] = Math.round(m * 1000) / 1000;
+      if (this.engine.isFaderOut(l.id)) fo.push(l.id);
+    }
+    const state = JSON.stringify({ id: this.showId, lists, ...(Object.keys(lm).length ? { lm } : {}), ...(fo.length ? { fo } : {}), fx: this.engine.liveEffects().filter((id) => !held.has(id)), gm: this.grandMaster, ...this.gmSaved(), ...(this.fxSpeed !== 1 ? { fs: this.fxSpeed } : {}), ...(this.fxSize !== 1 ? { fz: this.fxSize } : {}), ...(Object.values(this.groupMasters).some((v) => v < 1) ? { gms: this.groupMasters } : {}), bo: this.blackout,
       view: this.view, autoGo: this.autoGo, ...(this.autoHeld ? { autoHeld: true } : {}), music: this.music.on, goList: this.goList, quiet: this.quiet, hz: this.hazeStopAt ? this.hazeStopped : undefined,
       live: this.output === 'live' ? 1 : undefined, ...this.handMade() });
     if (state === this.pbSaved && now - this.pbStamped < (this.timeline.playing ? 1000 : 5000)) return;
@@ -834,6 +857,14 @@ class App {
     if (!this.quiet) LAST_PLAYED.of(this.showId).set(JSON.parse(saved));
   }
   private pbStamped = 0;
+  // Fade out on its way (out, or back in): where it's going and in how many ms, so a reload carries
+  // it on (or lands there when the time's up); and the level the next press brings back.
+  private gmSaved(): { gf?: [number, number]; gb?: number } {
+    const f = this.gmFade, now = performance.now(), out: { gf?: [number, number]; gb?: number } = {};
+    if (f) out.gf = [Math.round(f.to * 1000) / 1000, Math.max(0, Math.round(f.start + f.dur - now))];
+    if (this.gmBefore !== 1 && (f || this.fadedOut)) out.gb = Math.round(this.gmBefore * 1000) / 1000;
+    return out;
+  }
   // What a hand set and nobody recorded: the colours on stage, and a look being changed off stage.
   // A reload lost them (the stage went back to the cues, the edit was gone).
   private handMade(): { prog?: Record<string, Values>; un?: { list: string; cue: string; values: Record<string, Values>; fx: string[] } } {
@@ -933,8 +964,26 @@ class App {
       // its wait or follow carries on (plus the time the reload took), not from the top
       if (!cold && typeof ago === 'number' && ago > 0) this.engine.backdate(id, ago + Math.max(0, (Date.now() - (p.at ?? Date.now())) / 1000));
     }
+    // the levels of the lists that weren't playing (and which of them their fader let go)
+    { const q = p as { lm?: unknown; fo?: unknown };
+      if (q.lm && typeof q.lm === 'object') for (const [id, v] of Object.entries(q.lm as Record<string, unknown>)) if (typeof v === 'number' && v >= 0 && v <= 1 && this.show.cueLists.some((l) => l.id === id) && !this.engine.isOn(id)) this.engine.setMaster(id, v);
+      if (Array.isArray(q.fo)) for (const id of q.fo) if (typeof id === 'string' && this.show.cueLists.some((l) => l.id === id) && !this.engine.isOn(id)) this.engine.faderReleased(id); }
     for (const id of p.fx) if (this.show.effects.some((e) => e.id === id)) this.engine.startEffect(id);
     if (typeof p.gm === 'number') { this.grandMaster = p.gm; this.fadedOut = p.gm < 0.01; }
+    // a Fade out (or back in) that was on its way goes on from where it would be by now, or is there
+    { const q = p as { gf?: unknown; gb?: unknown };
+      if (typeof q.gb === 'number' && q.gb > 0.01 && q.gb <= 1) this.gmBefore = q.gb;
+      const gf = Array.isArray(q.gf) && q.gf.length === 2 && q.gf.every((x) => typeof x === 'number' && Number.isFinite(x)) ? q.gf as [number, number] : null;
+      if (gf && typeof p.gm === 'number') {
+        const to = Math.max(0, Math.min(1, gf[0])), left = Math.max(0, gf[1]), gone = Math.max(0, Date.now() - (p.at ?? Date.now()));
+        this.fadedOut = to < 0.01;
+        if (gone >= left) { this.grandMaster = to; this.gmFade = null; }
+        else {
+          const from = p.gm + (to - p.gm) * (gone / Math.max(1, left)), now = performance.now();
+          this.grandMaster = from;
+          this.gmFade = { from, to, start: now, dur: left - gone, last: from };
+        }
+      } }
     { const q = p as { fs?: unknown; fz?: unknown }; this.fxSpeed = typeof q.fs === 'number' && q.fs >= 0.25 && q.fs <= 4 ? q.fs : 1; this.fxSize = typeof q.fz === 'number' && q.fz >= 0 && q.fz <= 2 ? q.fz : 1; }
     // (the groups' masters too: a house-lights group pulled down stays down)
     if (p.gms && typeof p.gms === 'object') this.groupMasters = Object.fromEntries(Object.entries(p.gms as Record<string, unknown>).filter(([id, v]) => typeof v === 'number' && v >= 0 && v <= 1 && this.show.groups.some((g) => g.id === id))) as Record<string, number>;
@@ -1044,8 +1093,34 @@ class App {
     if (!thread) this.savePending = true;
     clearTimeout(this.dirtyTimer);
     this.dirtyTimer = setTimeout(() => this.checkpoint(true), delay);
+    this.saveDue = true;
   }
-  private async persist(json: string) {
+  // Writing the show away (made into the file's text, the localStorage copy, the database) comes
+  // after the next frame, not in the click that changed it: on a big show that's tens of ms, and
+  // Record's card waited for it (R21-10). Saves made meanwhile are one write, of the newest. The top
+  // bar says "…" from now until it's written. `now`: written straight away (and awaited).
+  // Going away, hidden, frozen, or another show coming in: flushSave() writes what's waiting first.
+  private pendingSave: string | null = null;
+  private saveSoon: ReturnType<typeof setTimeout> | undefined;
+  private persist(json: string, now = false): Promise<void> {
+    this.saved = false;
+    this.pendingSave = json;
+    if (now) return this.flushSave();
+    if (this.saveSoon === undefined) {
+      // (after the frame the change is drawn in; a hidden tab draws no frames: the timer then)
+      this.saveSoon = setTimeout(() => this.flushSave(), 250);
+      if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => setTimeout(() => this.flushSave(), 0));
+    }
+    return Promise.resolve();
+  }
+  flushSave(): Promise<void> {
+    clearTimeout(this.saveSoon); this.saveSoon = undefined;
+    const json = this.pendingSave;
+    if (json === null) return Promise.resolve();
+    this.pendingSave = null;
+    return this.writeNow(json);
+  }
+  private async writeNow(json: string) {
     const n = ++this.writes;
     this.saved = false;
     const text = serializeShow(JSON.parse(json), false);
@@ -1062,6 +1137,7 @@ class App {
       if (this.otherSaves === seen) this.otherNewer = false;    // (this one's is the newer now; the other tab hears so)
       this.channel?.postMessage({ saved: meta.id, tab: this.tabId, sum: textSum(text) });
       this.refreshShows();
+      void this.keepShows();
     } catch {
       // IndexedDB unavailable (private mode): the localStorage copy still holds the open show. Neither
       // (the browser's storage full or blocked): nothing is kept, and that's said, not a "saving…"
@@ -1070,7 +1146,7 @@ class App {
       this.saved = local; this.saveFailed = !local;
       if (!local && !this.saidSaveFailed) {
         this.saidSaveFailed = true;
-        ui.toast("This browser isn't keeping the show (its storage is full or blocked). Save it as a file: Shows, Save as file.", 12000);
+        ui.warn("This browser isn't keeping the show (its storage is full or blocked). Save it as a file: Shows, Save as file.", 12000);
       }
     }
   }
@@ -1117,7 +1193,9 @@ class App {
     for (const [id, v] of Object.entries(this.look)) { const c = { ...v }; fitLook(c, this.caps(id), !!v.color); out[id] = c; }
     return out;
   }
-  async refreshShows() { try { this.shows = await listShows(); } catch { this.shows = []; } }
+  async refreshShows() { try { this.shows = await listShows(); } catch { this.shows = []; } if (this.shows.length) void this.keepShows(); }
+  // the browser asked to keep the shows for good, once (store/keepStorage.ts)
+  async keepShows() { this.storageKept = await askToKeep(); }
   // A show with nothing in it (the blank one a first start makes, a "New blank show" never used):
   // left for another one, it goes, rather than sitting in the list as an empty "New show".
   isBlank(): boolean {
@@ -1153,10 +1231,11 @@ class App {
     for (let n = 2; taken.has(s.meta.name); n++) s.meta.name = `${name} ${n}`;
     this.replaceShow(s);
     this.setShowId(newId('s'));
-    await this.persist(this.lastSnap);
+    await this.persist(this.lastSnap, true);
     if (blank) { await dbDelete(blank).catch(() => {}); await this.refreshShows(); }
   }
   private setShowId(id: string) {
+    void this.flushSave();                     // (what waits is the old show's: written under its own id)
     this.showId = id;
     this.schedLast = Date.now();               // another show: its timetable goes on from now (no catching up)
     // (this tab is on another show now: the others on the old one hear it's gone)
@@ -1205,7 +1284,7 @@ class App {
       if (!this.failing) {
         this.failing = true;
         console.error(e);
-        ui.toast(`Something in the show can't run (${(e as Error)?.message ?? e}). The lights keep their look; fog and the machines are off.`, 10000);
+        ui.warn(`Something in the show can't run (${(e as Error)?.message ?? e}). The lights keep their look; fog and the machines are off.`, 10000);
       }
       try {
         const last = this.output === 'live' ? this.lastSent : this.frozen;
@@ -1348,7 +1427,7 @@ class App {
     // an effect that can't run is left out (engine.ts): said once, by name
     for (const [id, why] of this.engine.broken) if (!this.saidBroken.has(id)) {
       this.saidBroken.add(id);
-      ui.toast(`"${this.show.effects.find((e) => e.id === id)?.name ?? id}" can't run (${why}), so it's left out. Everything else goes on.`, 8000);
+      ui.warn(`"${this.show.effects.find((e) => e.id === id)?.name ?? id}" can't run (${why}), so it's left out. Everything else goes on.`, 8000);
     }
     for (const id of this.saidBroken) if (!this.engine.broken.has(id)) this.saidBroken.delete(id);
     // Auto GO: on every n-th bar (4 beats) of the beat clock, GO on the list Live plays. Never on a
@@ -1393,6 +1472,7 @@ class App {
     this.savePending = false;
     clearTimeout(this.dirtyTimer);
     if (!fromTimer) this.dirtyTimer = setTimeout(() => this.checkpoint(true), 350);
+    this.saveDue = !fromTimer;
     const json = JSON.stringify(this.show);
     if (fromTimer) this.thread.showJsonIs(json, true);
     if (json === this.lastSnap) return;
@@ -1579,15 +1659,25 @@ class App {
     // (a start address that runs them past channel 512: said before any goes in, not half a patch)
     if (start && !need && start + count * width - 1 > 512)
       return `${count} × ${width} channels from ${start} would run past channel 512 of universe ${universe}: start at ${Math.max(1, 513 - count * width)} at most, or put them on another universe`;
+    const before = this.show.fixtures.length;
+    let uni = universe;
     for (let i = 0; i < count; i++) {
-      // A given start address puts them back to back from there; otherwise after what's patched.
+      // A given start address puts them back to back from there; otherwise after what's patched,
+      // and the ones that don't fit there go on the next universe with room (as the Add dialog
+      // says: "the other 2 go on universe 1"; it added half and then said "full", review 21).
       // Too big for one universe: from channel 1 of the first run of free universes.
       if (need) while (nextUni < 32767 && !this.universesFree(nextUni, need)) nextUni++;
-      const address = need ? 1 : start ? start + i * width : this.nextFree(universe, width);
-      if (address < 1 || (!need && address + width - 1 > 512)) { numberFixtures(this.show.fixtures); return `universe ${universe} is full`; }
+      let address = need ? 1 : start ? start + i * width : this.nextFree(uni, width);
+      if (!need && !start && address < 1) { const r = this.roomFor(uni + 1, width); if (r) { uni = r.universe; address = r.address; } }
+      if (address < 1 || (!need && address + width - 1 > 512) || (need && nextUni >= 32767)) {
+        // (all or none: never half a patch and a "full")
+        const n = this.show.fixtures.length - before;
+        this.show.fixtures.splice(before);
+        return `Only ${n} of the ${count} fit from universe ${universe} on: none added`;
+      }
       this.show.fixtures.push({
         id: newId('f'), name: count > 1 || taken.length ? `${name} ${first + i}` : name, typeId, mode: modeOf(t, mode)?.name ?? mode,
-        universe: need ? nextUni : universe, address, x: spots[i].x, y: spots[i].y,
+        universe: need ? nextUni : uni, address, x: spots[i].x, y: spots[i].y,
       });
       if (need) nextUni += need;
     }
@@ -2613,7 +2703,11 @@ class App {
   }
   record(into?: string, opt: { num?: number; fade?: number; name?: string } = {}): boolean {
     if (this.unseen?.shown) return false;         // (Record takes over what's on stage: Save or Leave first, recorded.ts says it)
-    this.checkpoint();
+    // (nothing changed since the last save: the show is lastSnap, no need to make it into text to
+    // find out. On a big show that's a tenth of a second, and Record made it twice, R21-10. The
+    // Record buttons don't book a save of their own: data-saves)
+    if (this.savePending || this.saveDue || this.holdUndo) this.checkpoint();
+    else this.thread.showChanged();
     const before = this.lastSnap;
     // (the show is that very text right now: the thread has it, no need to make it again for the
     // next command. On a big rig it's a tenth of a second each time, and Record made it four times)
@@ -3297,7 +3391,7 @@ class App {
     if (this.show.pages.length) return this.show.pages;
     const show = this.show, rev = this.rev, go = this.goList, c = this.generated;
     if (c && c.show === show && c.rev === rev && c.go === go) return c.pages;
-    const pages = [untrack(() => buskingPage(show, go))];
+    const pages = untrack(() => buskingPages(show, go));
     this.generated = { show, rev, go, pages };
     return pages;
   }
@@ -3379,9 +3473,19 @@ class App {
     const pages = this.pages, lp = this.locked ? this.show.settings.lockPage : undefined;
     return (lp && pages.find((p) => p.id === lp)) || pages.find((p) => p.id === this.page) || pages[0];
   }
+  // Live's next or previous page (PageDown / PageUp, a Next page button, a pedal), round at the ends.
+  // Not while locked for the service: the page it was locked on is the only one then.
+  stepPage(by: 1 | -1): boolean {
+    const ps = this.pages;
+    if (this.locked) { ui.toast('Locked for the show: this page only', 2500); return false; }
+    if (ps.length < 2) return false;
+    const i = Math.max(0, ps.findIndex((p) => p.id === this.page));
+    this.page = ps[(i + by + ps.length) % ps.length].id;
+    return true;
+  }
   // The generated page becomes a real one the moment you edit it.
   ownPages() {
-    if (!this.show.pages.length) { this.show.pages.push(buskingPage(this.show, this.goList)); this.page = this.show.pages[0].id; }
+    if (!this.show.pages.length) { this.show.pages.push(...buskingPages(this.show, this.goList)); if (!this.show.pages.some((p) => p.id === this.page)) this.page = this.show.pages[0].id; }
     return this.show.pages;
   }
   // On a page locked for the service the masters are out of reach: a slip of the thumb mustn't take
@@ -3396,8 +3500,9 @@ class App {
   // A button set to "hold to fire": it goes only once it's held HOLD_MS (a tile, its key, a pad), so
   // a foot brushing the pedal or a stray tap doesn't put the blinders on; let go sooner: nothing, said
   private holding = new Map<string, ReturnType<typeof setTimeout> | 'fired'>();
-  fireWidget(w: Widget, down: boolean, instant = false) {
-    if (!w.hold || instant || this.lockedOut(w)) return this.fireNow(w, down);
+  // `at`: when it was pressed (the event's own time, ms on the performance.now() clock), for Tap
+  fireWidget(w: Widget, down: boolean, instant = false, at?: number) {
+    if (!w.hold || instant || this.lockedOut(w)) return this.fireNow(w, down, at);
     const was = this.holding.get(w.id);
     if (down) {
       if (was) return;                                   // (a key's repeat, a second finger)
@@ -3408,7 +3513,7 @@ class App {
     if (was === 'fired') return this.fireNow(w, false);
     if (was) { clearTimeout(was); ui.toast(`${w.label || 'This button'}: hold it a moment to fire`, 2000); }
   }
-  private fireNow(w: Widget, down: boolean) {
+  private fireNow(w: Widget, down: boolean, at?: number) {
     if (down && (w.type === 'cue' || (w.type === 'list' && w.action !== 'release' && w.action !== 'select'))) this.handPress++;
     if (this.lockedOut(w)) {
       if (down) ui.toast(w.type === 'special' && w.do === 'blackout' ? 'Locked for the show: hold Blackout at the top' : 'Locked for the show: this one is out of reach until you unlock', 2500);
@@ -3505,10 +3610,11 @@ class App {
           return;
         }
         if (!down) return;
-        if (w.do === 'blackout') { this.keepMoment(); this.blackout = !this.blackout; }
-        else if (w.do === 'fadeOut') this.fadeOut(w.seconds ?? 5);
+        if (w.do === 'blackout') this.pressBlackout(at);
+        else if (w.do === 'fadeOut') this.pressFadeOut(w.seconds ?? 5, at);
         else if (w.do === 'releaseAll') this.onStage(() => { this.releaseAll(); if (this.onlyTapped) this.programmer = {}; });   // (the colours tapped on Live too)
-        else if (w.do === 'tap') this.tap();
+        else if (w.do === 'tap') this.tap(at !== undefined ? at / 1000 : undefined);   // (when it was pressed: a busy page handles it late)
+        else if (w.do === 'nextPage' || w.do === 'prevPage') this.stepPage(w.do === 'nextPage' ? 1 : -1);
         else if (w.do === 'stopEffects') {
           // everything stops moving: the ones started by hand, and the ones the cues on stage run
           // (their looks stay; the next cue brings its own effects again), said so
@@ -3556,7 +3662,8 @@ class App {
     // snaps to it, a fader's centre detent)
     else if (w.target === 'fxSpeed') this.fxSpeed = Math.abs(v - 0.5) < 0.03 ? 1 : 4 ** (2 * v - 1);
     else if (w.target === 'fxSize') this.fxSize = Math.abs(v - 0.5) < 0.03 ? 1 : 2 * v;
-    else if (w.target === 'list' && w.ref) this.setMaster(w.ref, v);
+    // (a list's fader works as the console's: up from 0 starts the list, down to 0 lets it go)
+    else if (w.target === 'list' && w.ref) this.consoleFader(`list:${w.ref}`, v);
     else if (w.target === 'effect') { const fx = this.show.effects.find((e) => e.id === w.ref); if (fx) fx.params = { ...fx.params, level: v }; }
     else if (w.target === 'group' && w.ref) this.groupMasters = { ...this.groupMasters, [w.ref]: v };
   }
@@ -3732,6 +3839,23 @@ class App {
       if (i >= 0) { this.played(id); this.engine.jumpTo(id, i, 0.5); }
     } });
   }
+  // Blackout and Fade out pressed by hand (a tile, its key, B, a button): a second press within
+  // GO_GUARD_MS is a double tap on a touch screen, not a wish to undo the first, as with GO.
+  private lastPress: Record<'blackout' | 'fadeOut', number> = { blackout: -1e9, fadeOut: -1e9 };
+  private doubled(what: 'blackout' | 'fadeOut', at = performance.now()) {
+    if (Math.abs(at - this.lastPress[what]) < GO_GUARD_MS) return true;
+    this.lastPress[what] = at;
+    return false;
+  }
+  pressBlackout(at?: number) {
+    if (this.doubled('blackout', at)) return;
+    this.keepMoment();
+    this.blackout = !this.blackout;
+  }
+  pressFadeOut(seconds = 5, at?: number) {
+    if (this.doubled('fadeOut', at)) return;
+    this.fadeOut(seconds);
+  }
   // Fade everything out over `seconds` (the end of a song), or back in if it's out or on its way.
   fadeOut(seconds = 5) {
     if (!this.fadedOut) this.keepMoment();
@@ -3843,12 +3967,14 @@ class App {
     const n = storedOf(this.show).songs.length;
     ui.toast(`Saved ${fileName(this.show)}.luxdmx.json in your downloads. On a tablet or another computer: open the app, "Open a show file" (or drop the file on it).${n ? ` Its song${n === 1 ? '' : 's'} (the audio) stay${n === 1 ? 's' : ''} in this browser: "Save with its songs" takes ${n === 1 ? 'it' : 'them'} along.` : ''}`, n ? 10000 : 6000);
     download(new Blob([serializeShow(JSON.parse(JSON.stringify(this.show)))], { type: 'application/json' }), `${fileName(this.show)}.luxdmx.json`);
+    this.markFileSaved([this.showId]);
   }
   // The show and its songs (and its own 3D venue) in one .zip, for another computer (store/bundle.ts)
   async exportShowWithSongs() {
     const json = serializeShow(JSON.parse(JSON.stringify(this.show)));
     const b = await bundle(json, this.show, { song: getSong, model: getModel });
     download(b.blob, `${fileName(this.show)}.luxdmx.zip`);
+    this.markFileSaved([this.showId]);
     const mb = (b.blob.size / 1e6).toFixed(1);
     ui.toast(`Saved ${fileName(this.show)}.luxdmx.zip (${mb} MB) with ${b.songs} song${b.songs === 1 ? '' : 's'} in it. On another computer: "Open a show file" and pick it.${b.missing.length ? ` Not in this browser, so not in it: ${b.missing.join(', ')}.` : ''}`, 9000);
   }
@@ -3857,9 +3983,77 @@ class App {
   async shareShow() {
     const file = new File([serializeShow(JSON.parse(JSON.stringify(this.show)))], `${fileName(this.show)}.luxdmx.json`, { type: 'application/json' });
     try {
-      if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file], title: this.show.meta.name }); return; }
+      if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file], title: this.show.meta.name }); this.markFileSaved([this.showId]); return; }
     } catch (e) { if ((e as Error).name === 'AbortError') return; }     // (closed the sheet: nothing else)
     this.exportShow();
+  }
+  // ---- backups: every show of this browser in one .zip, and back (store/backup.ts)
+  markFileSaved(ids: string[]) {
+    const at = new Date().toISOString(), m = { ...FILE_SAVED.get() };
+    for (const id of ids) m[id] = at;
+    // (shows that are gone from here drop out of the list)
+    for (const id of Object.keys(m)) if (!ids.includes(id) && id !== this.showId && !this.shows.some((x) => x.id === id)) delete m[id];
+    FILE_SAVED.set(m); this.fileSaved = m;
+  }
+  async backupAll() {
+    clearTimeout(this.dirtyTimer); this.checkpoint();
+    await this.refreshShows();
+    const metas = [...this.shows];
+    if (!metas.some((m) => m.id === this.showId)) metas.unshift(this.metaOf());
+    const shows = [];
+    for (const m of metas) {
+      const json = m.id === this.showId ? serializeShow(JSON.parse(JSON.stringify(this.show)), false) : await readShow(m.id).catch(() => undefined);
+      if (json) shows.push({ id: m.id, name: m.id === this.showId ? this.show.meta.name || 'Untitled' : m.name, json });
+    }
+    let types: FixtureType[] = [];
+    try { types = await listMyTypes(); } catch { /* none kept here */ }
+    const name = `luxdmx-backup-${new Date().toISOString().slice(0, 10)}.zip`;
+    download(new Blob([makeBackup({ shows, types }) as Uint8Array<ArrayBuffer>], { type: 'application/zip' }), name);
+    this.markFileSaved(shows.map((x) => x.id));
+    ui.toast(`Saved ${name}: ${shows.length} show${shows.length === 1 ? '' : 's'}${types.length ? ` and ${types.length} of My fixtures` : ''}. Shows, "Open a backup" brings them back, here or on another computer.`, 8000);
+    return { shows: shows.length, types: types.length, name };
+  }
+  // A backup put back. A show that's here already is asked about (Replace it, Keep both, or left as
+  // it is): never written over without a yes. My fixtures it has that aren't here come in.
+  async restoreBackup(file: File | Uint8Array): Promise<Restored> {
+    const bytes = file instanceof Uint8Array ? file : new Uint8Array(await file.arrayBuffer());
+    const b = readBackup(bytes);                                    // (throws, saying why, for anything else)
+    clearTimeout(this.dirtyTimer); this.checkpoint();
+    await this.refreshShows();
+    const have = this.shows.map((m) => ({ id: m.id, name: m.name, modified: m.modified }));
+    if (!have.some((h) => h.id === this.showId)) have.unshift({ id: this.showId, name: this.show.meta.name, modified: new Date().toISOString() });
+    // (the same show, both read as a show is (put right where needed): not counting when it was saved, or the boxes, which are this computer's hardware)
+    const plain = (t: string) => { try { const j = JSON.parse(serializeShow(parseShow(t), false)); delete j.outputs; if (j.meta) delete j.meta.modified; return textSum(JSON.stringify(j)); } catch { return t; } };
+    const when = (iso?: string) => (iso ? new Date(iso).toLocaleString() : 'an unknown day');
+    const r = await restoreShows(b.shows, {
+      have,
+      same: async (id, json) => { const here = id === this.showId ? serializeShow(JSON.parse(JSON.stringify(this.show)), false) : await readShow(id).catch(() => undefined); return !!here && plain(here) === plain(json); },
+      ask: async (s, here) => {
+        const c = await ui.choose(`"${s.name}" is here already`,
+          `The backup has a show ${here.id === s.id ? 'that is this one' : 'of the same name'}, as it was on ${when(b.made)}; the one here last changed ${when(have.find((h) => h.id === here.id)?.modified)}. Replace it puts the backup's in its place (the one here is gone). Keep both adds the backup's as "${s.name} (from the backup)". Cancel leaves this one out.`,
+          'Keep both', 'Replace it');
+        return c === 'ok' ? 'both' : c === 'other' ? 'replace' : 'skip';
+      },
+      write: async (id, s) => {
+        const show = parseShow(s.json);
+        show.meta.name = s.name;
+        for (const pg of show.pages) pg.locked = false;
+        delete show.settings.lockPage;
+        if (id === this.showId) { this.replaceShow(show); this.lastSnap = JSON.stringify(this.show); await this.persist(this.lastSnap, true); return; }
+        await writeShow(this.metaOf(show, id), serializeShow(show, false));
+      },
+      newId: () => newId('s'),
+    });
+    const known = new Set(this.myTypes.map((t) => t.id)), theirs = b.types.filter((t) => !known.has(t.id));
+    for (const t of theirs) await saveMyType(t).catch(() => {});
+    if (theirs.length) await this.refreshMyTypes();
+    await this.refreshShows();
+    const n = (a: string[]) => a.length, parts = [
+      n(r.added) && `${n(r.added)} added`, n(r.replaced) && `${n(r.replaced)} replaced`, n(r.copies) && `${n(r.copies)} kept as a copy`,
+      n(r.same) && `${n(r.same)} already here as they are`, n(r.skipped) && `${n(r.skipped)} left out`, theirs.length && `${theirs.length} of My fixtures added`,
+    ].filter(Boolean);
+    ui.toast(`Backup opened: ${parts.join(', ') || 'nothing in it'}.`, 7000);
+    return r;
   }
   // The cue sheet, in a new tab ready to print (or save as PDF from the print dialog).
   // (`only`: one list's sheet, from its own menu: the show's other lists left out)
@@ -3919,14 +4113,15 @@ class App {
     download(new Blob([toDxf($state.snapshot(this.show) as Show)], { type: 'application/dxf' }), `${fileName(this.show)}-plan.dxf`);
   }
   // What opening a file did, said: a QLC+ workspace's or an MVR rig's report, else "Opened ..."
-  sayImported(r: QxwReport | MvrReport | undefined, more = '') {
+  sayImported(r: QxwReport | MvrReport | { backup: true } | undefined, more = '') {
     if (!r) { this.sayOpened(more); return; }
+    if ('backup' in r) return;                                     // (the backup said what it did)
     if ('kind' in r) { ui.toast(mvrSaid(r), 10000); return; }
     const skipped = Object.entries(r.skipped).map(([k, n]) => `${n} ${k}`).join(', ');
     ui.toast(`QLC+ workspace: ${r.fixtures} fixtures (${r.fromLibrary} from the library${r.unknown.length ? `, ${r.unknown.length} as raw channels` : ''}), ${r.scenes} scenes, ${r.lists} chasers, ${r.effects} EFX${skipped ? `. Not imported: ${skipped}` : ''}`, 9000);
   }
   // A show file, a QLC+ workspace or an MVR rig (converted; the report says what came over).
-  async importShow(file: File): Promise<QxwReport | MvrReport | undefined> {
+  async importShow(file: File): Promise<QxwReport | MvrReport | { backup: true } | undefined> {
     // (a show with its songs: they go into this browser's store, the show opens as from its file;
     // an MVR is a zip too, with its scene description at the top)
     if (isZip(new Uint8Array(await file.slice(0, 4).arrayBuffer()))) {
@@ -3934,6 +4129,7 @@ class App {
       let mvr = /\.mvr$/i.test(file.name);
       if (!mvr) try { mvr = 'GeneralSceneDescription.xml' in unzipSync(bytes, { filter: (f) => f.name === 'GeneralSceneDescription.xml' }); } catch { /* unbundle says it's damaged */ }
       if (mvr) return this.openMvr(bytes, file.name);
+      if (isBackup(bytes)) { await this.restoreBackup(bytes); return { backup: true }; }      // (every show: put back, asking about each one here already)
       const b = unbundle(bytes);
       for (const s of b.songs) await putSong(s.key, s.blob).catch(() => {});
       if (b.model) await putModel(b.model.key, b.model.blob).catch(() => {});
@@ -4158,6 +4354,7 @@ class App {
   }
 
   private replaceShow(s: Show) {
+    void this.flushSave();                     // the show going: its last save written first, as it is
     this.moments.clear(); this.canPutBack = false; this.pressed = null;
     ui.intro = false;                                              // (the demo's: it went on talking over a show of one's own)
     this.leaveUnseen();

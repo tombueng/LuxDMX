@@ -256,6 +256,7 @@ test('Blackout and the grand master reach cells set in the programmer (no cue): 
   const bo = page.locator('.top').getByRole('button', { name: 'Blackout' });
   await bo.click();
   await expect.poll(async () => (await channels(0, 28)).every((v) => v === 0)).toBe(true);
+  await page.waitForTimeout(350);   // (a second Blackout this soon is a double tap)
   await bo.click();
   await expect.poll(async () => { const c = await channels(0, 28); return [px(c, 2), c.slice(24, 28)]; }).toEqual([[255, 0, 0], [0, 0, 255, 0]]);
 });

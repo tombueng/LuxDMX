@@ -38,7 +38,7 @@ describe('audio device pulled mid-song', () => {
       for (const f of ctx.listeners.statechange ?? []) f(new Event('statechange'));
       ui.toastText = '';
       for (let i = 0; i < 400; i++) tick();                                      // 10 s of the gig, clock frozen at 1.0
-      const said = ui.toastText;
+      const said = ui.said;
       // noticed within about 300 ms, said, and the show goes on on the page's clock: cue 2 comes
       expect(said).toMatch(/sound stopped/i);
       expect(app.timeline.playing).toBe(true);

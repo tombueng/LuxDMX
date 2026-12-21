@@ -13,7 +13,7 @@
   import { spansOf } from '../model/pixelLayout';
   import PixelShapeMaker from './PixelShapeMaker.svelte';
   import { GENERIC, KIND_LABEL, bestMode, caps, kindOf, lightName, modeOf, typeLabel } from '../model/library';
-  import { fetchType, loadCatalog, POPULAR_MAKERS, search, type Entry } from '../library/catalog';
+  import { fetchType, isOffline, keptFixtures, loadCatalog, POPULAR_MAKERS, search, type Entry } from '../library/catalog';
   import { ATTR_LABEL } from './attrs';
   import { importFixtureFile } from '../import/file';
   import { ui } from './ui.svelte';
@@ -72,10 +72,25 @@
   loadCatalog().then((e) => (all = e)).catch(() => (libErr = "Couldn't load the fixture library index (offline?). The built-in types are all here."));
   let q = $state('');
   const query = $derived(q.trim());
-  const results = $derived(query ? search(all, q, 48) : []);
   // a library fixture once it has come down, by entry (its tile then plays the real thing)
   let fetched = $state.raw<Record<string, FixtureType>>({});
   const ek = (e: Entry) => `${e.source}:${e.key}`;
+  // Offline (a venue without internet): the library fixtures this browser kept from before work, the
+  // others can't come down. Said up front, and those tiles say so, instead of failing after the pick.
+  let online = $state(!isOffline());
+  let kept = $state.raw<Set<string>>(new Set());
+  const lookKept = () => keptFixtures().then((k) => (kept = k)).catch(() => {});
+  void lookKept();
+  $effect(() => {
+    const on = () => (online = true), off = () => { online = false; void lookKept(); };
+    addEventListener('online', on); addEventListener('offline', off);
+    return () => { removeEventListener('online', on); removeEventListener('offline', off); };
+  });
+  const keptOne = (e: Entry) => (fetched[ek(e)] || kept.has(ek(e)) ? e : e.alt && (fetched[ek(e.alt)] || kept.has(ek(e.alt))) ? e.alt : null);
+  const away = (e: Entry) => !online && !keptOne(e);
+  // (offline: the kept ones first)
+  const found = $derived(query ? search(all, q, 48) : []);
+  const results = $derived(online ? found : [...found.filter((e) => !away(e)), ...found.filter(away)]);
   let libType = $state.raw<FixtureType | null>(null);     // the library one picked (in the show once added)
   let chosen = $state.raw<Entry | null>(null);
   let loading = $state.raw<Entry | null>(null);
@@ -83,14 +98,17 @@
   async function choose(e: Entry) {
     const no = ++pickNo;
     libErr = ''; err = ''; loading = e; chosen = e;
+    // (offline, only the other library's copy of it kept: that one)
+    const use = online ? e : keptOne(e) ?? e;
     try {
-      const t = fetched[ek(e)] ?? await fetchType(e);
+      const t = fetched[ek(use)] ?? await fetchType(use);
       if (no !== pickNo) return;
-      fetched = { ...fetched, [ek(e)]: t };
+      fetched = { ...fetched, [ek(use)]: t, [ek(e)]: t };
+      if (!kept.has(ek(use))) void lookKept();
       libType = t;
       pick(t.id, t);
       if (countWhenIn) { countWhenIn = false; toCount(); }
-    } catch (x) { if (no === pickNo) libErr = (x as Error).message + ' (needs an internet connection the first time)'; }
+    } catch (x) { if (no === pickNo) libErr = (x as Error).message + (/offline/.test((x as Error).message) ? '' : ' (needs an internet connection the first time)'); }
     if (no === pickNo) loading = null;
   }
   // a library tile before its fixture has come down: a built-in one of its kind plays for it
@@ -270,15 +288,11 @@
     const want = Math.max(1, Math.min(96, count | 0)), u = Math.max(0, universe | 0);
     err = app.addFixtures(id, mode, want, u, name.trim() || 'Fixture', address && address > 0 ? address : undefined);
     // (with no address typed, the ones that don't fit go on the next universe, as the dialog said:
-    // 2 of 4 went in and the rest silently didn't, review 15)
-    let split = '';
-    const first = app.show.fixtures.length - before;
-    if (first && first < want && !(address && address > 0)) {
-      err = app.addFixtures(id, mode, want - first, u + 1, name.trim() || 'Fixture');
-      const more = app.show.fixtures.length - before - first;
-      if (more) split = ` (${first} on universe ${u}, ${more} on universe ${u + 1})`;
-    }
+    // 2 of 4 went in and the rest silently didn't, review 15; addFixtures does that itself now)
     const n = app.show.fixtures.length - before;
+    const per = new Map<number, number>();
+    for (const f of app.show.fixtures.slice(before)) per.set(f.universe, (per.get(f.universe) ?? 0) + 1);
+    const split = per.size > 1 && wideSpans <= 1 ? ` (${[...per].map(([x, k]) => `${k} on universe ${x}`).join(', ')})` : '';
     if (n) {
       app.selected = app.show.fixtures.slice(before).map((f) => f.id);
       const src = like ? app.show.fixtures.find((f) => f.id === like) : undefined;
@@ -331,7 +345,7 @@
   {@const real = fetched[ek(e)]}
   {@const on = !!chosen && !!libType && (chosen === e || chosen === e.alt || chosen.key === e.key) && typeId === libType.id}
   <div class="tw">
-    <button class="tcard lib" class:cur={on} class:busy={loading === e} onclick={(ev) => { void choose(e).then(() => { if (ev.detail === 0) toCount(); }); }} onkeydown={cardKey} aria-pressed={on} data-entry={ek(e)}
+    <button class="tcard lib" class:cur={on} class:busy={loading === e} class:away={away(e)} disabled={away(e)} title={away(e) ? "Offline: this one wasn't picked before on this browser, it needs the internet once" : undefined} onclick={(ev) => { void choose(e).then(() => { if (ev.detail === 0) toCount(); }); }} onkeydown={cardKey} aria-pressed={on} data-entry={ek(e)}
             onpointerenter={() => (hot = ek(e))} onpointerleave={() => { if (hot === ek(e)) hot = ''; }} onfocus={() => (hot = ek(e))} onblur={() => { if (hot === ek(e)) hot = ''; }}>
       <span class="pvbox"><FixturePreview type={real ?? standIn(e)} hover={hot === ek(e)} />
         <span class="kind">{e.categories?.[0] ?? 'Fixture'}</span>
@@ -339,6 +353,7 @@
         {#if loading === e}<span class="stand">loading…</span>{/if}</span>
       <span class="tt"><span class="man">{e.manufacturer}</span><b>{e.name}</b></span>
       <span class="foot">
+        {#if away(e)}<span class="chip">needs internet</span>{/if}
         {#if modesSaid(e)}<span class="chip">{modesSaid(e)}</span>{/if}
         <span class="src {e.source}">{e.source === 'ofl' ? 'OFL' : 'QLC+'}</span>{#if e.alt}<span class="src {e.alt.source}">{e.alt.source === 'ofl' ? 'OFL' : 'QLC+'}</span>{/if}
         {#if real}{#each can(real) as w (w)}<span class="chip can">{w}</span>{/each}{/if}
@@ -367,6 +382,7 @@
         <button class="ghost" onclick={() => (ui.modal = 'gallery')}><Icon name="image" />What the 3D stage draws</button>
         <input type="file" accept=".gdtf,.qxf,.json" bind:this={fileInput} onchange={file} hidden />
       </div>
+      {#if !online}<p class="offline" role="status">Offline: only lights picked before and the generic ones. (Getting ready at home: pick your fixtures once while online, they're kept in this browser.)</p>{/if}
       {#if libErr}<p class="err">{libErr}</p>{/if}
 
       {#if query}
@@ -513,6 +529,8 @@
   .link { padding: 0; color: var(--accent); text-decoration: underline; font-size: inherit; min-height: 0; min-width: 0; }
   .small { font-size: .78rem; margin: -.25rem 0 0; }
   .err { color: var(--pink); }
+  .offline { margin: .4rem 0; padding: .45rem .7rem; border-radius: 8px; background: color-mix(in srgb, var(--orange) 14%, transparent); }
+  .tcard.away { opacity: .45; cursor: not-allowed; }
   .anyway { background: var(--pink); border-color: var(--pink); }
   .nudge { animation: nudge .35s ease-out 2; }
   @keyframes nudge { 50% { transform: translateX(4px); } }

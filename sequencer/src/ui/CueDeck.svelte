@@ -219,7 +219,7 @@
   </div>
 
   <div class="row bar">
-    <button class="record" onclick={record} title="Store the lights you changed as a new cue{list ? ` in ${list.name}` : ''}"><Icon name="record" />Record{#if app.show.cueLists.length > 1 && list}<span class="tgt">into {list.name}</span>{/if}</button>
+    <button class="record" data-saves onclick={record} title="Store the lights you changed as a new cue{list ? ` in ${list.name}` : ''}"><Icon name="record" />Record{#if app.show.cueLists.length > 1 && list}<span class="tgt">into {list.name}</span>{/if}</button>
     <button class="upd" class:elsewhere={updateElsewhere} onclick={() => update()} disabled={!updateTarget}
             title={!updateTarget ? 'Play or select a cue first' : updateElsewhere ? `Put your changes into "${updateTarget.name}" (selected). The stage shows "${liveCue!.name}"` : `Put your changes into "${updateTarget.name}"`}>
       <Icon name="update" />Update{#if updateTarget}<span class="faint tgt">"{updateTarget.name}"</span>{/if}</button>

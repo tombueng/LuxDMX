@@ -551,7 +551,10 @@ Three more demos come with their own room on the 3D stage:
   number there is ignored while a limit is set). Empty or 100 takes a limit away.
 - **Fade out** (on the generated live page, next to the masters): the end of a song, everything to
   black over 5 seconds; press again and it comes back, and so does the next look you play. Moving
-  the grand master by hand takes over.
+  the grand master by hand takes over. A second press within 0.3 s is a double tap, not "back
+  in" (Blackout the same, from any button or B). A reload in the middle carries the fade on from
+  where it would be by now (or lands at the end if that time has passed), and the next press still
+  brings the master back to where it was.
   Any button can do it (Edit, a "Blackout, tap…" button, Does: Fade out, and its time).
 - **A phone as a remote** (Live, **Phone**; or the ⋯ menu): switch it on and scan the code with a
   phone. It gets the live page's buttons, faders, GO and Blackout, playing the show on this
@@ -609,7 +612,10 @@ Three more demos come with their own room on the 3D stage:
   dinner and *The big ones* for the party. GO by hand still plays every look.
   **Release** switches it off too, and the message offers the way back to the look that was on.
   The tempo can also be typed in: Ctrl+K "tempo" (or "tap"); on Live the key for Tap is **N**.
-  On a phone **Tap** is right beside it, with the tempo on it: tap along with the song. Tap goes by
+  On a phone **Tap** is right beside it, with the tempo on it: tap along with the song. Every Tap
+  (the GO bar's, the top bar's, a Live button, its key, a MIDI pad) counts the moment your finger
+  comes down, timed by the press itself, not when a busy page got round to it. (The phone remote
+  still counts its taps on the lift, until the box's next firmware.) Tap goes by
   the middle gap of your last taps, so one tap the page was slow to take (or one you missed) doesn't
   throw the tempo; a pause of two seconds starts a new count. The beat moves onto your tap over
   about the next beat, so running tempo effects don't stutter while you tap along.
@@ -625,9 +631,14 @@ Three more demos come with their own room on the 3D stage:
   minutes, with its own button. A burst is at most 60 s, the pause at least 15 s and as long as
   the burst, and a new timer waits for you to switch it on.
 - **Blackout** puts a pink frame round the whole screen while it's on, so it's never missed. In
-  Live it's the button on the GO bar (and B on the keyboard). A light without a dimmer (a small
+  Live it's the button on the GO bar (and B on the keyboard); elsewhere the top bar's. Whichever
+  you pressed, Put back (below) takes it back. A light without a dimmer (a small
   moving head in its short mode) goes dark by closing its shutter. It can't fade, so if it has a
   mode with a dimmer, take that one.
+- **Warnings stay put.** A message that something went wrong (the DMX output hit a problem, a MIDI
+  controller unplugged, an effect that can't run, the sound or the music input gone) sits in its
+  own orange row above the ordinary messages, read out at once by a screen reader, and the next
+  "Recorded" or "Saved" doesn't push it away. It goes after its time, or with its ×.
 - **A wrong press** on Live: **Backspace**, or the curved arrow next to Back, brings the stage back
   to how it was before it, over half a second: the looks, the effects, what you tapped by hand, the
   master, Auto GO and Blackout. If you only moved the master since, just the
@@ -651,7 +662,16 @@ Three more demos come with their own room on the 3D stage:
   **Lock without a PIN** drops it). Locking and unlocking aren't undo steps: Ctrl+Z after unlocking takes back what was
   done, it doesn't lock again. Changes made in Program that weren't recorded show as a banner on Live, with Clear.
 - **The live page** works with a touch screen, the keyboard (letters on the buttons, Space for GO, B for blackout; on the generated page `;` is Blinder and `'` Drop, and every group flash gets a letter)
-  and MIDI pads and faders. The GO bar shows what's on, what's next, and the next cue's note (a
+  and MIDI pads and faders. **PageUp / PageDown** go to the page before or after (round at the
+  ends; a fader in focus keeps them for itself, and a page locked for the service stays put). A
+  key or a pad nothing on the page on screen has plays it on the first other page that has it,
+  like a desk's fixed buttons: 1 to 0 for the looks still work on a Ballads page with none of its
+  own. B stays Blackout unless the page on screen took B itself. **Previous and next page** (Edit,
+  Add) puts the same as two buttons on a page, for a pedal or a pad to learn.
+  More than 48 looks in the main list: the generated page shows the first 48 and says how many
+  more there are; the rest are on further pages, **Looks 2**, **Looks 3**..., without keys (the
+  number keys still play the first page's). The staff page (*Just the looks*) does the same, and
+  its message says where the rest went. The GO bar shows what's on, what's next, and the next cue's note (a
   theatre standby: "when the lamp goes off"). While it's open the screen doesn't dim or lock (tablets and laptops
   that allow it), and phones give a little tick under the finger. A page you made your own keeps
   your layout, keys and MIDI; a new look goes on it next to the others, and a list, an effect or a
@@ -768,6 +788,12 @@ Three more demos come with their own room on the 3D stage:
   up: after 4 seconds without an answer it starts from its own copy. Chrome and Edge can also
   install it as an app (the install icon in the address bar), so it opens in its own window
   without browser bars.
+- **Fixtures offline: get ready at home.** A light from the Open Fixture Library or QLC+ comes down
+  from the internet the first time it's picked, and this browser keeps it from then on (updates
+  don't clear it). So pick your fixtures once while online, at home, and they're there at a venue
+  without internet. Offline, the Add dialog says so up front ("Offline: only lights picked before
+  and the generic ones"); the library tiles that were never picked are greyed out with *needs
+  internet*. The built-in generic types, your own, and the ones in your shows always work.
 - **Songs offline**: a song of the catalog played once while online stays in this browser and plays
   offline later. Play one of the demos' or templates' songs and all of them come down in the
   background (ten songs, about 80 MB), so every demo plays at the venue.
@@ -962,6 +988,7 @@ Three more demos come with their own room on the 3D stage:
   leaves, live. Hover a channel to see whose it is and what it does, click to select that fixture.
   Blue marks where a fixture starts, red a channel two fixtures share.
 - **Reloaded by accident?** No "leave this page?" question first: a reload picks up where the show was: the same cues, effects, masters
+  (a list's level pulled down while it isn't playing too, and a Fade out on its way carries on)
   and blackout (not flashes someone was holding), the page you were on, the song GO plays, Auto GO
   and ♪, and the box popups reconnect by themselves, no click. A phone remote carries on too. Only
   a reload of that tab within ten minutes (a tab that crashed and was reloaded a little later
@@ -1639,7 +1666,8 @@ Three more demos come with their own room on the 3D stage:
   into the tiles, the arrows move between them. Lights that would share channels with others get the
   red note and a pink **Add anyway, sharing channels** button: Enter in a field doesn't add them, only
   that button does (a doubled dimmer on purpose is fine). More than fit, with no address typed: it
-  says how many fit and puts the rest on the next universe. In the fixture list, lights that overlap
+  says how many fit and puts the rest on the next universe with room (all of them go in, never half
+  and a "full"). With an address typed that runs past 512 none go in, and it says where to start. In the fixture list, lights that overlap
   (counted where a big matrix's channels really are) and lights whose last channels run past 512
   get a ⚠ and a note to select them. Tab never gets stuck: focus that fell to
   the page goes on in the view you're in.
@@ -1673,14 +1701,18 @@ Three more demos come with their own room on the 3D stage:
   (Weave: neighbours against each other, Mirror circles, Focus point: the beams meet and open).
 - **Live pages** are grids of buttons and faders: scenes, GO, flash, fog (only while held, with a
   hard maximum), masters. A fader can be the grand master, the tempo, a cue list's level, an
-  effect's level or a group's (the dance floor, the shelves). In Edit, a control's key is the key
+  effect's level or a group's (the dance floor, the shelves). A cue list's fader works as on the
+  console: it sits at 0 while the list isn't playing, up from 0 starts it, down to 0 lets it go
+  (and GO then plays it at full again). In Edit, a control's key is the key
   you press in its key field (one another button or Space/B uses is said), and Alt+arrows move it
   (up and down a row).
 
 ## Shows and files
 
 Shows are saved in the browser as you go (the show manager lists them, with a picture of the
-stage). If the browser won't keep it (its storage full, or blocked), the top bar says **not saved**
+stage). The top bar says **…** for the moment a save is on its way and **saved** once it's
+written; the write comes right after the change is drawn, so a Record on a long list shows its card
+first (closing or reloading the tab writes what's waiting at once). If the browser won't keep it (its storage full, or blocked), the top bar says **not saved**
 in red: save the show as a file then. To move a show to another computer or keep a backup, save it as a file: that's an open,
 documented JSON format, see [FORMAT.md](FORMAT.md). **Send to another device** (Shows, or the More
 menu on a tablet or phone) hands the file to the share sheet (Nearby Share, AirDrop, mail) where
@@ -1688,6 +1720,19 @@ there is one, and downloads it where there isn't. On the other side, "Open a sho
 drop the file on the app's window. It opens on its
 looks, and when its box isn't connected yet it says so, with Connect right there. Copy and paste works between shows too (cues find their
 lights by name).
+
+**Back up all shows** (Shows, or Ctrl+K "backup") saves every show in this browser in one
+`luxdmx-backup-<date>.zip`, with My fixtures. Each show is in it as an ordinary show file, so one
+can be opened on its own too. **Open a backup…** brings them back: a show that isn't here comes
+in as it is; one that is (the same show, or another of that name) is asked about first: **Keep
+both** adds the backup's as "(from the backup)", **Replace it** puts it in place of the one here,
+Cancel leaves that one out. A show that's the same as the backup's goes by without a question, and
+nothing is ever written over unasked. A backup dropped on the window or picked in "Open a show
+file" is put back the same way. A browser can clear what it keeps (Safari after seven days
+without a visit, Chrome when the disk is short): the app asks it once to keep the shows for good,
+and if it won't, Shows says so next to the backup buttons ("The browser may clear these one day:
+keep a backup"). A show's card says **changed since it was saved as a file** once it has been
+saved as a file (or in a backup) and changed after that.
 
 A show file only names its songs: their audio stays in the browser that loaded them (Save as file
 says so). **Save with its songs** (in Shows, when the show has songs of its own) writes one

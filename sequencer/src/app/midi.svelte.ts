@@ -9,6 +9,7 @@ export const SOFTEST = 10 / 127;
 import type { Widget } from '../model/types';
 import { ui } from '../ui/ui.svelte';
 import { faderValue } from '../ui/widgetFace';
+import { pageWith } from './pageFor';
 
 type App = typeof theApp;
 
@@ -31,7 +32,7 @@ export class MidiIn {
     const page0 = this.pageFor(m);
     // a program change (a foot switch): a press and its let-go at once
     // (a program change has no hold: press and let go in one)
-    if (m.kind === 'pc') { for (const w of page0?.widgets ?? []) if (sameBinding(w.midi, m) && w.type !== 'fader') { this.app.fireWidget(w, true, true); this.app.fireWidget(w, false, true); } this.hint(m, page0); return; }
+    if (m.kind === 'pc') { for (const w of page0?.widgets ?? []) if (sameBinding(w.midi, m) && w.type !== 'fader') { this.app.fireWidget(w, true, true, m.at); this.app.fireWidget(w, false, true); } this.hint(m, page0); return; }
     const down = m.value > 0.5 || (m.kind === 'note' && m.value > 0);
     if (!down) {
       for (const w of this.pressed.get(key) ?? []) this.app.fireWidget(w, false);
@@ -45,7 +46,7 @@ export class MidiIn {
       if (down && !this.pressed.get(key)?.some((x) => x.id === w.id)) {
         // a copy: a button edited while the pad is down still lets go of what it pressed
         this.pressed.set(key, [...(this.pressed.get(key) ?? []), $state.snapshot(w) as Widget]); this.from.set(key, m.dev);
-        this.app.fireWidget(w, true);
+        this.app.fireWidget(w, true, false, m.at);     // (the message's own time: Tap times the tempo by it)
       }
     }
   }
@@ -55,9 +56,7 @@ export class MidiIn {
   // first other page that does, as a desk's fixed buttons (a pedal learned for Next song on the main
   // page went dead on a Ballads page)
   private pageFor(m: MidiMsg) {
-    const here = this.app.pages.find((p) => p.id === this.app.page) ?? this.app.pages[0];
-    if (here?.widgets.some((w) => sameBinding(w.midi, m))) return here;
-    return this.app.pages.find((p) => p.widgets.some((w) => sameBinding(w.midi, m))) ?? here;
+    return pageWith(this.app.pages, this.app.page, (w) => sameBinding(w.midi, m));
   }
   private hinted = false;
   private hint(m: MidiMsg, page: { widgets: Widget[] } | undefined) {

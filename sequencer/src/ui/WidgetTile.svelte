@@ -41,7 +41,7 @@
   <CueListPanel {w} {editing} {selected} {onselect} {onmenu} />
 {:else}
 <TileFace {face} pic={thumb} {editing} {selected} {onselect} {onmenu}
-  onfire={(down) => app.fireWidget(w, down)}
+  onfire={(down, at) => app.fireWidget(w, down, false, at)}
   onfader={(v) => app.setFader(w, v)} faderNow={() => faderValue(app, w, true)}
   onburst={() => { if (w.type === 'fog') app.fogBurst(w); }} />
 {/if}

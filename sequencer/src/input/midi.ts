@@ -3,7 +3,7 @@
 // to one listener; "learn" hands the next one to whoever asked.
 // (`pc`: a program change, what many foot switches send: a press with no let-go. `dev`: the input it
 // came from, so a stage piano on the same channel as the pads doesn't play the page)
-export interface MidiMsg { kind: 'note' | 'cc' | 'pc'; ch: number; num: number; value: number; dev?: string }   // value 0..1
+export interface MidiMsg { kind: 'note' | 'cc' | 'pc'; ch: number; num: number; value: number; dev?: string; at?: number }   // value 0..1; at: when it came in (ms, performance.now()'s clock)
 export interface MidiBinding { kind: 'note' | 'cc' | 'pc'; ch: number; num: number; dev?: string }
 
 type Listener = (m: MidiMsg) => void;
@@ -60,6 +60,7 @@ function handle(d: Uint8Array | null, dev?: string, at = performance.now()) {
   const m = parseMidi(d);
   if (!m) return;
   if (dev) m.dev = dev;
+  m.at = at;
   for (const f of seen) f(m);
   if (learn && (m.kind !== 'note' || m.value > 0)) { const l = learn; learn = null; l(m); return; }
   listener?.(m);

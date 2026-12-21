@@ -49,7 +49,7 @@
     return () => { gone = true; clearTimeout(timer); };
   });
   onMount(() => {
-    if (app.loadError) ui.toast(app.loadError, 12000);
+    if (app.loadError) ui.warn(app.loadError, 12000);
     // the way out of a forgotten PIN: the app's address with #unlock (opened, or typed onto the open tab)
     const unlock = () => { if (location.hash === '#unlock') { history.replaceState(null, '', location.pathname + location.search); void app.unlockByLink(); } };
     unlock();

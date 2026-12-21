@@ -171,6 +171,12 @@ export const ADDONS_IMPORTED = kept<unknown[]>('luxdmx.seq.addons.imported', 1, 
 export const ADDON_SOURCES = kept<string[]>('luxdmx.seq.addons.sources', 1, [], {}, (v) => Array.isArray(v) && v.every(isStr));
 // the show and its playing (the show itself carries its formatVersion: model/format.ts)
 export const CURRENT_SHOW = kept<string>('luxdmx.seq.current', 1, '', {}, isStr);
+// what the browser said when asked to keep the shows for good (its persist()): asked
+// once, null until then (store/keepStorage.ts)
+export const STORAGE_KEPT = kept<boolean | null>('luxdmx.seq.persist', 1, null, {}, (v) => v === null || isBool(v));
+// when each show was last saved as a file (or in a backup), by show id: its card says when it
+// changed since (ui/ShowManager.svelte)
+export const FILE_SAVED = kept<Record<string, string>>('luxdmx.seq.filesaved', 1, {}, {}, isObj);
 export const HELD = kept<Record<string, { v: number; at: number }>>('luxdmx.seq.held', 1, {}, {}, isObj);
 export const OUTPUT_LOCKED_LIVE = kept('luxdmx.seq.output', 1, false, { 1: (o) => o === 'live' }, isBool);
 export const OUTPUT_TAB = kept<'live' | 'blind'>('luxdmx.seq.output', 1, 'blind', { 1: (o) => (o === 'live' ? 'live' : 'blind') }, oneOf('live', 'blind'), 'session');

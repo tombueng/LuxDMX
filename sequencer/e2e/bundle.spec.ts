@@ -43,7 +43,7 @@ test('"Save with its songs" takes the song along: opened in a browser that never
   const other = await ctx.newPage();
   await fresh(other);
   await other.locator('.top .show').click();
-  await other.getByRole('dialog', { name: 'Shows' }).locator('input[type=file]').setInputFiles(zip);
+  await other.getByRole('dialog', { name: 'Shows' }).locator('input[type=file]:not([aria-label="Backup file"])').setInputFiles(zip);
   await expect(other.locator('.top .show .name')).toContainText('Bar');
   await other.locator('.top .modes').getByRole('tab', { name: 'Timeline' }).click();
   await expect(other.locator('.tlv')).toBeVisible();

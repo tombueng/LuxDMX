@@ -28,6 +28,7 @@ The rules:
 | Undo of the open show | localStorage `luxdmx.seq.undo` | the show's `formatVersion` inside | `format.ts` |
 | A show file | `.luxdmx.json` | `formatVersion` | `format.ts` |
 | A show with its songs | `.luxdmx.zip` | `manifest.json` `version` (1) | `bundle.ts` |
+| Every show of a browser (a backup) | `luxdmx-backup-<date>.zip`: `shows/*.luxdmx.json`, `my-fixtures.json` | `backup.json` `version` (1) | `backup.ts` (each show file by `format.ts`) |
 | An effect add-on | `.luxdmx-effect.json` | `version` in it | `addons/package.ts` |
 
 ## The pattern for a setting

@@ -299,11 +299,13 @@ export class Engine {
   get beatCount() { return this.beats; }
   releaseFlashes() { for (const p of this.players.values()) if (p.flashing) p.stop(); for (const id of this.fxFlash) this.liveFx.delete(id); this.fxFlash.clear(); }
   setMaster(id: string, v: number) { this.player(id).master = Math.max(0, Math.min(1, v)); if (v > 0.004) this.faderOut.delete(id); }
-  // A list let go by the console's fader (pulled to 0, its level left there) plays at full when
-  // anything starts it again: GO, a goto, a tile, the timeline, a cue's action (not dark while it
-  // says it's running). A level set to 0 any other way (a cue's action, a live page's fader) stays.
+  // A list let go by its fader (the console's or a live page's, pulled to 0, its level left there)
+  // plays at full when anything starts it again: GO, a goto, a tile, the timeline, a cue's action
+  // (not dark while it says it's running). A level set to 0 any other way (a cue's action, the
+  // level slider in Program) stays.
   private faderOut = new Set<string>();
   faderReleased(id: string) { this.faderOut.add(id); }
+  isFaderOut(id: string) { return this.faderOut.has(id); }
   wake(id: string) {
     const p = this.player(id);
     if (!this.faderOut.has(id) || (p.running && !this.isReleasing(id))) return;

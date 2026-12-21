@@ -208,6 +208,7 @@ test('Space: tabbed to a button it presses that button; after a click it is GO a
   await page.keyboard.press('Space');
   await expect.poll(bo).toBe(true);
   expect(await idx()).toBe(before);
+  await page.waitForTimeout(350);   // (a second Blackout this soon is a double tap)
   await page.keyboard.press('Space');                                    // and off again
   await expect.poll(bo).toBe(false);
   // a click on a look, then Space: GO

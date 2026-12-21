@@ -4,6 +4,8 @@
 // without internet. Where the browser has no Cache Storage (a page from a plain-http address) this
 // does nothing and the songs come down each time, as before.
 
+import { askToKeep } from './keepStorage';
+
 export const SONG_CACHE = 'luxdmx-songs';
 const ok = () => typeof caches !== 'undefined' && typeof location !== 'undefined';
 // (a song's place in the cache: an address that's never fetched, only a name)
@@ -42,7 +44,7 @@ export function keepDemoSongs(ids: string[], get: (id: string) => Promise<unknow
   if (!ok() || busy) return busy ?? Promise.resolve();
   busy = (async () => {
     // (asked once: the browser may then keep the songs and shows even when it's short of room)
-    try { await navigator.storage?.persist?.(); } catch { /* fine */ }
+    await askToKeep();
     const have = await keptIds(ids);
     for (const id of ids) {
       if (have.has(id)) continue;

@@ -567,7 +567,7 @@ test('a file with a bad address: the light is kept, not here tonight, its looks 
   const file = test.info().outputPath('bad-address.json');
   (await import('node:fs')).writeFileSync(file, text);
   await page.locator('.top .show').click();
-  await page.getByRole('dialog', { name: 'Shows' }).locator('input[type=file]').setInputFiles(file);
+  await page.getByRole('dialog', { name: 'Shows' }).locator('input[type=file]:not([aria-label="Backup file"])').setInputFiles(file);
   await page.getByRole('dialog', { name: 'This show is on stage' }).getByRole('button', { name: /blind/i }).click();   // (the programmer has a look up)
   await expect(page.locator('.toast')).toContainText("It's kept, not here tonight");
   const fx = await page.evaluate(() => { const a = (window as any).__luxdmx; return a.show.fixtures.map((f: any) => [f.name, !!f.absent, a.show.cueLists.some((l: any) => l.cues.some((c: any) => c.values[f.id]))]); });
@@ -583,7 +583,7 @@ test('a damaged show file: said right away, no question about the stage first', 
   (await import('node:fs')).writeFileSync(file, '{"format": "luxdmx-show", "fixtures": [');
   await page.locator('.top .show').click();
   const shows = page.getByRole('dialog', { name: 'Shows' });
-  await shows.locator('input[type=file]').setInputFiles(file);
+  await shows.locator('input[type=file]:not([aria-label="Backup file"])').setInputFiles(file);
   await expect(shows).toContainText("damaged or not a show file");
   await expect(page.getByRole('dialog', { name: 'This show is on stage' })).toHaveCount(0);
 });
