@@ -1780,8 +1780,15 @@ only the clamps count. Lights not here tonight are left out.
 **Rent** shows a day's rate times the days (1 unless you change it), **Buy** what it costs once
 (the operator still every show day). The prices are rough net prices of professional gear in EUR
 (a pro LED spot head about 5,000 to buy or 95 a day, F34 truss about 80 a metre or 3 a day, a crew
-hour 45). Every price is an input: type your own and it's kept with the show (orange edge), the
-crew's hour price is the rate for all of them; **Back to the estimated prices** forgets yours.
+hour 45). Every price is an input: type your own and it's kept with the show (orange edge), for
+that row only (a light type's price is that type's: two kinds of PAR each have their own; a price
+an older show set for a whole class still counts for the types without one of their own), the
+crew's hour price is the rate for all of them. Every quantity is an input too (two spare cables,
+the crew's hours as you'd plan them; orange edge when it's yours, the worked-out number in its
+tooltip), except the operator's 10 hours a show day. **Own** on a row is for what you have
+already: it stays on the list, marked own (on screen, in the CSV and on the printed sheet), and
+costs nothing to rent or to buy. **Back to the estimate** forgets all of it, prices, quantities
+and Own.
 Days, the rate and Rent or Buy are kept with the show too. **CSV** downloads the list (written the
 way this browser writes numbers, like the cue sheet), **Copy** puts it on the clipboard with tabs
 to paste into a spreadsheet, **Print** opens it as a page to print or save as PDF.

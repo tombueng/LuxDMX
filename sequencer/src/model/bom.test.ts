@@ -309,3 +309,65 @@ describe('in the show file', () => {
     expect(junk.settings.bom).toBeUndefined();
   });
 });
+
+// R20-9: a light type's price on its own (not every type of its class), what you own, quantities of your own
+describe('per row: prices, own, quantities', () => {
+  const rig = (settings: Partial<Show['settings']> = {}) => show([fx('gen-drgbw', 1), fx('gen-drgbw', 10), fx('gen-drgb', 20), fx('gen-spotgobo', 30)], settings);
+  const byId = (b: ReturnType<typeof bomOf>, id: string) => b.rows.find((r) => r.id === id)!;
+  it('each light type is its own row, priced by its type id; the other type of the class keeps the estimate', () => {
+    const b = bomOf(rig({ bomPrices: { 'type:gen-drgbw': { buy: 400 } } }));
+    const par = BOM_PRICES['light.par'];
+    expect(byId(b, 'type:gen-drgbw')).toMatchObject({ key: 'light.par', qty: 2, buy: 400, rent: par.rent });
+    expect(byId(b, 'type:gen-drgb')).toMatchObject({ key: 'light.par', qty: 1, buy: par.buy });
+    expect(byId(b, 'dmx.term').id).toBe('dmx.term');
+    expect(priceOf('light.par', { 'type:x': { rent: 3 } }, 'type:x')).toEqual({ rent: 3, buy: par.buy });
+  });
+  it('an older show\'s class price still counts for every type of the class without its own; a type\'s own wins', () => {
+    const b = bomOf(rig({ bomPrices: { 'light.par': { rent: 10, buy: 300 }, 'type:gen-drgb': { buy: 200 } } }));
+    expect(byId(b, 'type:gen-drgbw')).toMatchObject({ rent: 10, buy: 300 });
+    expect(byId(b, 'type:gen-drgb')).toMatchObject({ rent: 10, buy: 200 });
+  });
+  it('own: listed, costs nothing rented or bought; "own" in the CSV and on the print sheet', () => {
+    const plain = bomOf(rig()), b = bomOf(rig({ bomPrices: { 'type:gen-drgbw': { own: true }, 'truss.3': { own: true } } }));
+    const r = byId(b, 'type:gen-drgbw');
+    expect(r.own).toBe(true);
+    expect(r.qty).toBe(2);
+    expect(rowTotal(r, 'rent', 3)).toBe(0);
+    expect(rowTotal(r, 'buy', 1)).toBe(0);
+    const saved = 2 * BOM_PRICES['light.par'].buy + qty(plain, 'truss.3') * BOM_PRICES['truss.3'].buy;
+    expect(bomTotals(b.rows, 'buy', 1).equipment).toBeCloseTo(bomTotals(plain.rows, 'buy', 1).equipment - saved, 6);
+    const csv = bomTable(b, 'buy', 1);
+    expect(csv).toContain('Lights,LED PAR (RGBW / 6-in-1),"own; stands in for ""Dimmer + RGBW""",2.00,pc,0.00,0.00');
+    const html = bomSheetHtml(rig(), b, 'rent', 1, 45);
+    expect(html).toContain('<b class="own">own</b>');
+    // (nobody owns the crew)
+    expect(bomOf(rig({ bomPrices: { 'crew.rig': { own: true } as never } })).rows.find((x) => x.key === 'crew.rig')!.own).toBeUndefined();
+  });
+  it('a quantity of its own: two spare cables, the crew\'s hours; the worked-out one kept as auto', () => {
+    const plain = bomOf(rig()), term = byId(plain, 'dmx.term');
+    const b = bomOf(rig({ bomPrices: { 'dmx.term': { qty: term.qty + 2 }, 'crew.rig': { qty: 7 }, 'crew.op': { qty: 3 } } }));
+    expect(byId(b, 'dmx.term')).toMatchObject({ qty: term.qty + 2, auto: term.qty });
+    expect(byId(b, 'crew.rig')).toMatchObject({ qty: 7 });
+    expect(byId(b, 'crew.op').qty).toBe(10);                          // (the operator: a show day each)
+    expect(bomTotals(b.rows, 'buy', 1).cables - bomTotals(plain.rows, 'buy', 1).cables).toBeCloseTo(2 * BOM_PRICES['dmx.term'].buy, 6);
+    // (0: still listed, nothing counted)
+    const z = bomOf(rig({ bomPrices: { 'type:gen-spotgobo': { qty: 0 } } }));
+    expect(byId(z, 'type:gen-spotgobo')).toMatchObject({ qty: 0, auto: 1 });
+  });
+  it('kept in the file, through the schema; type ids, own and quantities mended', () => {
+    const schema = JSON.parse(fs.readFileSync('schema/luxdmx-show.schema.json', 'utf8'));
+    const validate = new Ajv2020({ allErrors: true, strict: false }).compile(schema);
+    const bp = { 'type:gen-drgbw': { buy: 400, own: true as const }, 'dmx.10': { qty: 3 }, 'crew.rig': { qty: 6.5 }, 'light.par': { rent: 12 } };
+    const notes: string[] = [];
+    const back = parseShow(serializeShow(rig({ bomPrices: bp })), notes);
+    expect(back.settings.bomPrices).toEqual(bp);
+    expect(notes).toEqual([]);
+    expect(validate(JSON.parse(serializeShow(back))), JSON.stringify(validate.errors)).toBe(true);
+    const s = rig() as any;
+    s.settings.bomPrices = { 'type:': { buy: 1 }, 'dmx.10': { qty: -1, own: 'yes' }, 'crew.rig': { rent: 5 }, 'crew.out': { qty: 2.25, own: true, rent: 3 }, 'type:gen-drgb': { own: true, qty: 2e6 } };
+    const n2: string[] = [];
+    const m = parseShow(JSON.stringify(s), n2);
+    expect(m.settings.bomPrices).toEqual({ 'crew.out': { qty: 2.3 }, 'type:gen-drgb': { own: true } });
+    expect(n2.join(' ')).toContain("3 of the parts list's own prices");
+  });
+});

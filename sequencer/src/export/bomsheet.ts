@@ -1,5 +1,6 @@
 // The rig's parts list and costs on paper (model/bom.ts): one table, grouped, with the totals and
-// the note that it's an estimate. Opened in a tab of its own with a Print button, like the patch.
+// the note that it's an estimate. What you have yourself says "own" where its price would be.
+// Opened in a tab of its own with a Print button, like the patch.
 import type { Show } from '../model/types';
 import { BOM_GROUPS, bomTotals, rowQty, rowTotal, type Bom } from '../model/bom';
 import { printedAt } from './patchsheet';
@@ -14,7 +15,7 @@ export function bomSheetHtml(show: Show, b: Bom, mode: 'rent' | 'buy', days: num
     const rows = b.rows.filter((r) => r.group === g.id);
     if (!rows.length) return '';
     return `<tr class="g"><th colspan="4">${esc(g.label)}</th><th class="n">${eur(t[g.id])}</th></tr>` + rows.map((r) => `<tr><td>${esc(r.item)}${r.note ? `<small>${esc(r.note)}</small>` : ''}</td>
-      <td class="n">${qtyOf(rowQty(r, days))}${r.unit === 'h' ? ' h' : ''}</td><td class="n">${eur(r.group === 'crew' ? r.rent : mode === 'rent' ? r.rent : r.buy)}</td><td class="n faint">${r.group === 'crew' ? 'an hour' : price}</td><td class="n">${eur(rowTotal(r, mode, days))}</td></tr>`).join('');
+      <td class="n">${qtyOf(rowQty(r, days))}${r.unit === 'h' ? ' h' : ''}</td><td class="n">${r.own ? '<b class="own">own</b>' : eur(r.group === 'crew' ? r.rent : mode === 'rent' ? r.rent : r.buy)}</td><td class="n faint">${r.own ? '' : r.group === 'crew' ? 'an hour' : price}</td><td class="n">${eur(rowTotal(r, mode, days))}</td></tr>`).join('');
   }).join('');
   const how = mode === 'rent' ? `rented for ${days} day${days === 1 ? '' : 's'}` : 'bought';
   return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(show.meta.name)}: rig costs and parts list</title><style>

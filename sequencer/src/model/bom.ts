@@ -3,7 +3,11 @@
 //
 // Everything here is an ESTIMATE: list prices of professional gear (touring grade heads, F34 truss,
 // powerCON / 5-pin cables) as a rental house or a dealer in Germany would roughly ask them in
-// 2026, net, in EUR. Each price can be changed per show (settings.bomPrices, by the row's key).
+// 2026, net, in EUR. Each price can be changed per show (settings.bomPrices, by the row's id: a
+// light's type as "type:<type id>", else the row's key; an older show's price by a light's price
+// class, "light.par", still counts for every type of that class without one of its own). A row can
+// also be marked as yours ("own": listed, costs nothing to rent or to buy) and get a quantity of its
+// own (two spare cables), the same entry.
 //
 // - lights: by type, each with a price class from what it is (a spot, a wash, a PAR, a pixel bar...)
 // - truss: the room's trusses that carry lights (stage rooms; a theatre's bars, a church's beams and
@@ -30,10 +34,20 @@ export type BomGroup = 'lights' | 'truss' | 'cables' | 'crew';
 export const BOM_GROUPS: { id: BomGroup; label: string }[] = [
   { id: 'lights', label: 'Lights' }, { id: 'truss', label: 'Truss and rigging' }, { id: 'cables', label: 'Cables and power' }, { id: 'crew', label: 'Crew' },
 ];
-// one line of the list: `rent` a day and `buy` once, each for one of it (crew: the hourly rate, both)
-export interface BomRow { group: BomGroup; key: string; item: string; note?: string; qty: number; unit: 'pc' | 'h'; rent: number; buy: number }
+// one line of the list: `rent` a day and `buy` once, each for one of it (crew: the hourly rate, both).
+// `key`: its price class or part ("light.par", "dmx.10"); `id`: what the show's own price, quantity
+// and "own" go by (a light: "type:<type id>"; else the key). `auto`: the quantity worked out, when
+// the show has its own; `own`: you have it, it costs nothing.
+export interface BomRow { group: BomGroup; key: string; id: string; item: string; note?: string; qty: number; auto?: number; own?: true; unit: 'pc' | 'h'; rent: number; buy: number }
 export interface Bom { rows: BomRow[]; notes: string[]; metres: { truss: number; dmx: number; power: number }; universes: number; feeds: number; hung: number }
-export type BomPrices = Record<string, { rent?: number; buy?: number }>;
+export type BomPrices = Record<string, BomOwn>;
+export interface BomOwn { rent?: number; buy?: number; own?: true; qty?: number }
+// a light type's row id
+export const typeRowId = (typeId: string) => `type:${typeId}`;
+// the crew's rows (their price is the rate: only a quantity of their own)
+export const CREW_KEYS = ['crew.rig', 'crew.truss', 'crew.focus', 'crew.out'] as const;
+// an id the show may keep its own entry under
+export const rowIdOk = (k: string) => !!basePrice(k) || /^type:.{1,200}$/s.test(k) || (CREW_KEYS as readonly string[]).includes(k);
 
 // ---- the prices (EUR, net; rent a day, buy once). Pro grade, rough: see the top of the file.
 interface Price { label: string; rent: number; buy: number }
@@ -111,10 +125,11 @@ export function basePrice(key: string): Price | undefined {
   if (!{ dmx: DMX_LENGTHS, power: POWER_LENGTHS, net: NET_LENGTHS }[m[1] as 'dmx'].includes(len)) return undefined;
   return { label: c.label(len), rent: c.rent(len), buy: c.buy(len) };
 }
-// a key's price: the show's own where it has one, else the default
-export function priceOf(key: string, over?: BomPrices): { rent: number; buy: number } {
-  const b = basePrice(key) ?? { rent: 0, buy: 0 }, o = over?.[key];
-  return { rent: o?.rent ?? b.rent, buy: o?.buy ?? b.buy };
+// a key's price: the show's own where it has one, else the default. `id` (a light's type row): its
+// own price first, then the class's (an older show's), then the default
+export function priceOf(key: string, over?: BomPrices, id?: string): { rent: number; buy: number } {
+  const b = basePrice(key) ?? { rent: 0, buy: 0 }, o = over?.[key], t = id && id !== key ? over?.[id] : undefined;
+  return { rent: t?.rent ?? o?.rent ?? b.rent, buy: t?.buy ?? o?.buy ?? b.buy };
 }
 
 // ---- what a light is, for its price
@@ -227,12 +242,12 @@ export function bomOf(show: Show, opts: BomOpts = {}): Bom {
   const types = typeMap(show), s3 = show.settings.stage3d, room = roomFor(s3), over = show.settings.bomPrices;
   const rate = opts.rate ?? show.settings.bom?.rate ?? DEFAULT_RATE;
   const rows: BomRow[] = [], notes: string[] = [];
-  const add = (group: BomGroup, key: string, qty: number, item?: string, note?: string) => {
+  const add = (group: BomGroup, key: string, qty: number, item?: string, note?: string, id = key) => {
     if (!(qty > 0)) return;
-    const had = rows.find((r) => r.key === key && r.group === group && r.item === (item ?? basePrice(key)?.label ?? key));
+    const had = rows.find((r) => r.key === key && r.id === id && r.group === group && r.item === (item ?? basePrice(key)?.label ?? key));
     if (had) { had.qty += qty; return; }
-    const p = priceOf(key, over);
-    rows.push({ group, key, item: item ?? basePrice(key)?.label ?? key, ...(note ? { note } : {}), qty, unit: 'pc', rent: p.rent, buy: p.buy });
+    const p = priceOf(key, over, id);
+    rows.push({ group, key, id, item: item ?? basePrice(key)?.label ?? key, ...(note ? { note } : {}), qty, unit: 'pc', rent: p.rent, buy: p.buy });
   };
 
   // ---- the lights: what each is and where it is
@@ -254,9 +269,11 @@ export function bomOf(show: Show, opts: BomOpts = {}): Bom {
     const key = `${l.f.typeId}|${l.cls}`, had = byType.get(key);
     if (had) had.n++; else byType.set(key, { t: types.get(l.f.typeId), cls: l.cls, n: 1 });
   }
-  for (const { t, cls, n } of [...byType.values()].sort((a, b) => priceOf(b.cls, over).buy - priceOf(a.cls, over).buy || b.n - a.n)) {
-    const generic = !t || t.source === 'generic';
-    add('lights', cls, n, generic ? BOM_PRICES[cls].label : typeLabel(t!), generic ? (t ? `stands in for "${t.model}"` : undefined) : BOM_PRICES[cls].label);
+  // (each type its own row, priced on its own: two generic types of one class are two rows)
+  const tid = (x: { t: FixtureType | undefined; id: string }) => typeRowId(x.t?.id ?? x.id);
+  for (const x of [...byType.entries()].map(([k, v]) => ({ ...v, id: k.split('|')[0] })).sort((a, b) => priceOf(b.cls, over, tid(b)).buy - priceOf(a.cls, over, tid(a)).buy || b.n - a.n)) {
+    const { t, cls, n } = x, generic = !t || t.source === 'generic';
+    add('lights', cls, n, generic ? BOM_PRICES[cls].label : typeLabel(t!), generic ? (t ? `stands in for "${t.model}"` : undefined) : BOM_PRICES[cls].label, tid(x));
   }
 
   // ---- truss: the room's (stage rooms) and your own
@@ -355,13 +372,21 @@ export function bomOf(show: Show, opts: BomOpts = {}): Bom {
   const trussMin = trussM * 12 + towers.length * 45 + hoists * 30 + corners.length * 5 + decks.length * 10;
   const focusMin = lights.filter((l) => l.k === 'mover').length * 10 + lights.filter((l) => l.k !== 'mover' && l.k !== 'fog' && l.k !== 'sfx').length * 4;
   const h = (min: number) => Math.round((min / 60) * 2) / 2;    // (to the half hour)
-  const crew = (key: string, item: string, hours: number, note?: string) => { if (hours > 0) rows.push({ group: 'crew', key, item, ...(note ? { note } : {}), qty: hours, unit: 'h', rent: rate, buy: rate }); };
+  const crew = (key: string, item: string, hours: number, note?: string) => { if (hours > 0) rows.push({ group: 'crew', key, id: key, item, ...(note ? { note } : {}), qty: hours, unit: 'h', rent: rate, buy: rate }); };
   crew('crew.rig', 'Rigging the lights (hanging, safeties, cabling)', h(rigMin), `${lights.length} lights, ${cables} cables`);
   const dk = decks.length ? `${trussM ? ', ' : ''}${decks.length} deck${decks.length > 1 ? 's' : ''}` : '';
   crew('crew.truss', decks.length ? 'Truss, towers, hoists and decks' : 'Truss, towers and hoists', h(trussMin), trussM || dk ? `${trussM ? `${trussM} m of truss${tw}` : ''}${dk}` : undefined);
   crew('crew.focus', 'Focus (heads lined up, lights pointed)', h(focusMin));
   crew('crew.out', 'Load-out', h((rigMin + trussMin) / 2), 'half the setup');
   if (lights.length) crew('crew.op', 'Operator, a show day (10 h)', 10, 'per show day');
+  // ---- the show's own: a quantity of its own (the worked-out one kept as `auto`), and what you have
+  // (the crew's hours can be your own number too; nobody owns an operator)
+  for (const r of rows) {
+    const o = over?.[r.id];
+    if (!o) continue;
+    if (typeof o.qty === 'number' && r.key !== 'crew.op' && o.qty !== r.qty) { r.auto = r.qty; r.qty = o.qty; }
+    if (o.own && r.group !== 'crew') r.own = true;
+  }
   return { rows, notes, metres: { truss: trussM, dmx: Math.round(dmxM), power: Math.round(powerM) }, universes: unis.length, feeds, hung: hung.length };
 }
 
@@ -369,6 +394,7 @@ export function bomOf(show: Show, opts: BomOpts = {}): Bom {
 // (the operator for every show day)
 export interface BomTotals { lights: number; truss: number; cables: number; crew: number; equipment: number; total: number }
 export function rowTotal(r: BomRow, mode: 'rent' | 'buy', days: number): number {
+  if (r.own) return 0;
   if (r.group === 'crew') return r.qty * r.rent * (r.key === 'crew.op' ? days : 1);
   return mode === 'rent' ? r.qty * r.rent * days : r.qty * r.buy;
 }
@@ -386,8 +412,9 @@ export function bomTable(b: Bom, mode: 'rent' | 'buy', days: number, sep: ',' | 
   const cell = (v: string) => (sep === '\t' ? v.replace(/[\t\r\n]/g, ' ') : /["\n\r]/.test(v) || v.includes(sep) ? `"${v.replace(/"/g, '""')}"` : v);
   const price = mode === 'rent' ? `Rent a day (EUR)` : 'Buy (EUR)';
   const out = [['Group', 'Item', 'Note', 'Quantity', 'Unit', price, mode === 'rent' ? `Total, ${days} day${days === 1 ? '' : 's'} (EUR)` : 'Total (EUR)']];
+  // (yours: "own" in the note, nothing to pay)
   for (const g of BOM_GROUPS) for (const r of b.rows.filter((x) => x.group === g.id))
-    out.push([g.label, r.item, r.note ?? '', num(rowQty(r, days)), r.unit, num(r.group === 'crew' ? r.rent : mode === 'rent' ? r.rent : r.buy), num(rowTotal(r, mode, days))]);
+    out.push([g.label, r.item, [r.own ? 'own' : '', r.note ?? ''].filter(Boolean).join('; '), num(rowQty(r, days)), r.unit, num(r.own ? 0 : r.group === 'crew' ? r.rent : mode === 'rent' ? r.rent : r.buy), num(rowTotal(r, mode, days))]);
   const t = bomTotals(b.rows, mode, days);
   out.push(['', 'Equipment', '', '', '', '', num(t.equipment)], ['', 'Crew', '', '', '', '', num(t.crew)], ['', 'Total (estimate, net)', '', '', '', '', num(t.total)]);
   return out.map((r) => r.map(cell).join(sep)).join('\r\n') + '\r\n';

@@ -523,9 +523,15 @@ are cut to 60 on load, an empty one is dropped.
 
 ## Rig costs
 
-`settings.bomPrices` (optional): your own prices for the rig's parts list (Rig costs and parts
-list), by the row's key, each `{ "rent"?, "buy"? }` in EUR (net): `rent` a day, `buy` once, 0 to
-1,000,000. The keys are the price classes of the lights (`light.spot`, `light.wash`, `light.beam`,
+`settings.bomPrices` (optional): your own prices, quantities and what you own on the rig's parts
+list (Rig costs and parts list), by the row's id, each `{ "rent"?, "buy"?, "own"?, "qty"? }`:
+`rent` a day and `buy` once in EUR (net), 0 to 1,000,000; `own`: `true` when you have it (listed,
+costs nothing); `qty`: a quantity of its own instead of the worked-out one, 0 to 100,000 (one
+decimal). A light type's row is `"type:<fixture type id>"` (`"type:gen-drgbw"`): its price is that
+type's alone. The crew's rows `crew.rig`, `crew.truss`, `crew.focus`, `crew.out` take only `qty`
+(hours; their price is `bom.rate`, nobody owns the crew, the operator's 10 hours a show day stay).
+Older shows priced the lights by class; those keys still count, for every type of the class that
+has no price of its own. The other keys are the price classes of the lights (`light.spot`, `light.wash`, `light.beam`,
 `light.head`, `light.movebar`, `light.par`, `light.white`, `light.blinder`, `light.conventional`,
 `light.strobe`, `light.bar`, `light.matrix`, `light.fog`, `light.haze`, `light.winch`,
 `light.machinery`, `light.mirrorball`, `light.other`, `sfx.confetti`, `sfx.flame`, `sfx.sparks`,
@@ -534,7 +540,7 @@ list), by the row's key, each `{ "rent"?, "buy"? }` in EUR (net): `rent` a day, 
 `rig.safety`), cables by stock length (`dmx.<1|3|5|10|15|20|30|50>`, `power.<1|3|5|10|15|20|25|30|50>`,
 `net.<20|30|50|75|100>`), `dmx.term`, `node` and `power.distro`. Left out: the app's estimate
 (`src/model/bom.ts`, `BOM_PRICES`). A key it doesn't know, or a price that isn't a number in range,
-is left out on load (with a note).
+is left out on load (with a note); so is an `own` that isn't `true` or a `qty` out of range.
 How the truss is counted (`src/model/bom.ts`): each span cut into 3 m pieces and one of 0.5 to
 2.5 m for the rest, rounded up to the next half metre (up to 5 cm over takes the shorter piece);
 your own truss's span between corners is its length less 0.15 m per joined end; a corner on a tower
