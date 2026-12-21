@@ -131,7 +131,7 @@ describe('a fixed light keeps its spot', { timeout: 30000 }, () => {
     expect(s.fixtures[0].p3).toEqual({ x: -2, y: 7.25, z: 0 });
   });
   it('moveAim "with": it moves with its turn, the toast offers to keep the spot', async () => {
-    const { app, s, move, toast } = await parUp();
+    const { s, move, toast } = await parUp();
     s.settings.moveAim = 'with';
     await move();
     expect(s.fixtures[0].rot).toEqual({ yaw: 20, pitch: 150, roll: 0 });
