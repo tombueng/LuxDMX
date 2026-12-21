@@ -91,9 +91,12 @@ test('length from the standard sizes, height, and turning it: the lights on it g
   expect(ang((await rigNow(page)).pieces[0])).toBeCloseTo(67.5, 0);
   expect((await lights(page)).map((l: any) => l.rot.yaw)).toEqual([67.5, 67.5]);
   // the heads' Stage and Audience positions were worked out again for where they are now (the toast);
-  // Move with it takes that back, then one Undo takes the last turn back
+  // Move with it takes that back (a step of its own: Undo brings them again), then one more Undo
+  // takes the last turn back, aims and all
   await expect(page.getByText('Their beams stay on the same spots')).toBeVisible();
   await page.getByRole('button', { name: 'Move with it' }).click();
+  expect(ang((await rigNow(page)).pieces[0])).toBeCloseTo(67.5, 0);
+  await undo(page);
   expect(ang((await rigNow(page)).pieces[0])).toBeCloseTo(67.5, 0);
   await undo(page);
   await expect.poll(() => rigNow(page).then((r) => ang(r.pieces[0]))).toBeCloseTo(45, 0);
@@ -129,13 +132,19 @@ test('lights spread on your truss from the selection, and spread out again from 
   await expect.poll(() => lights(page).then((l) => l.map((x: any) => x.p3.x))).toEqual([-1.75, 0, 1.75]);
   for (const l of await lights(page)) { expect(l.p3.y).toBeCloseTo(t.a.y - 0.35, 2); expect(l.p3.z).toBeCloseTo(t.a.z, 2); expect(l.rot.roll).toBe(180); }
   await expect(hang).toHaveCount(0);
-  // the recorded look was worked out again (its beam on the same spot); Move with it, then one Undo puts them back
+  // the recorded look was worked out again (its beam on the same spot); Move with it puts it back,
+  // Undo brings it again (still hung), one more Undo puts them back where they stood, look and all
   await expect(page.getByText('Their beams stay on the same spots')).toBeVisible();
-  expect(await look()).not.toEqual(was);
+  const kept = await look();
+  expect(kept).not.toEqual(was);
   await page.getByRole('button', { name: 'Move with it' }).click();
   await expect.poll(look).toEqual(was);
   await undo(page);
+  await expect.poll(look).toEqual(kept);
+  expect((await lights(page)).map((x: any) => x.p3.x)).toEqual([-1.75, 0, 1.75]);
+  await undo(page);
   await expect.poll(() => lights(page).then((l) => l.map((x: any) => x.p3.x))).toEqual([-3, 0.5, 4]);
+  expect(await look()).toEqual(was);
 
   // two of them hung on it unevenly, the truss selected: Spread them out
   await page.evaluate(() => (window as any).__luxdmx.selectNone());

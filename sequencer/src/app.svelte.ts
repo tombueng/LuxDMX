@@ -1444,9 +1444,11 @@ class App {
       return;
     }
     if (this.undoFloor !== null && this.lastSnap === this.undoFloor) return ui.toast('That was everything changed in here. Close it to go back further', 3000);
-    const aim = this.aimStep?.snap === this.lastSnap ? this.aimStep : null;
+    const aim = this.aimStep?.snap === this.lastSnap ? this.aimStep : null, pre = this.lastSnap;
     this.step(this.undoStack, this.redoStack, 'Undone');
     if (aim && this.lastSnap !== aim.snap) this.putProgAims(aim.was);
+    // (back onto that step, from "Move with it" made after it: its aims in the programmer again)
+    else if (!aim && this.aimStep?.with === pre && this.lastSnap === this.aimStep.snap) this.putProgAims(this.aimStep.now);
     this.progMark = JSON.stringify(this.programmer);
   }
   // "Done. [Undo]": the Undo undoes this, and only while nothing else has changed since.
@@ -1463,6 +1465,8 @@ class App {
     const pre = this.lastSnap;
     this.step(this.redoStack, this.undoStack, 'Redone');
     if (this.aimStep && pre !== this.lastSnap && this.lastSnap === this.aimStep.snap) this.putProgAims(this.aimStep.now);
+    // ("Move with it" again: the programmer's aims as they were before the move)
+    else if (this.aimStep?.with && pre === this.aimStep.snap && this.lastSnap === this.aimStep.with) this.putProgAims(this.aimStep.was);
     this.progMark = JSON.stringify(this.programmer);
   }
   // Would the next undo (or redo) take cues out of the show? On Live, Ctrl+Z took the last recorded
@@ -3070,8 +3074,10 @@ class App {
       } });
       return;
     }
-    // (a step of its own: Undo, or the toast's button, takes the aims back and leaves the move)
-    this.checkpoint();
+    // (one step with the move: Ctrl+Z puts the lights back where they were, aims and all. The
+    // toast's button keeps the move and takes the aims back. Two steps made "a drag is one undo"
+    // two Ctrl+Z, round 20)
+    const moveJson = JSON.stringify(this.show);
     const progWas = progNow(), k = keep(), note = keptNote(k);
     if (!k.changed && !k.turned) {
       if (note && heads.length) ui.toast(`${n1} couldn't stay on ${one ? 'its spot' : 'their spots'}: ${note}`, 8000);
@@ -3080,22 +3086,29 @@ class App {
     // (the step now, not on the save timer: the toast's button checks it's still the last one. Only
     // the programmer changed (no cue or preset held an aim of theirs): no step, Ctrl+Z takes the
     // programmer back as it does after any tweak)
-    const pre = this.lastSnap;
     this.checkpoint();
-    const mark = this.lastSnap, stepped = mark !== pre, prog = { was: progWas, now: progNow() };
+    const mark = this.lastSnap, stepped = mark !== moveJson, prog = { was: progWas, now: progNow() };
+    // (the move made a step of its own already (drag end, a typed value, a save timer): folded
+    // into this one)
+    if (stepped && this.undoStack.at(-1) === moveJson) this.undoStack.pop();
     if (stepped) this.aimStep = { snap: mark, ...prog };
     const msg = k.changed ? said(k, note) : [turnedNote(k.turned), note].filter(Boolean).join('; ');
     ui.toast(msg, 10000, { label: 'Move with it', run: () => {
       if (this.lastSnap !== mark || JSON.stringify(this.show) !== mark) return ui.toast('Something else changed since: Ctrl+Z steps back one change at a time', 4000);
       if (!stepped) { this.putProgAims(prog.was); return; }
-      // (a programmer tweak since doesn't get taken back instead: this is about the aims)
-      this.progMark = JSON.stringify(this.programmer);
-      this.undo();
+      // (the show as it was right after the move, as a step of its own: Ctrl+Z then brings the
+      // kept aims back, once more the move)
+      reconcile(this.show, rawTypes(JSON.parse(moveJson) as Show), { moved: false });
+      this.putProgAims(prog.was);
+      this.engine.refresh();
+      this.checkpoint();
+      if (this.aimStep?.snap === mark) this.aimStep.with = this.lastSnap;
     } });
   }
   // the step lightsMoved made (the show as it was after it), with the programmer's pan/tilt for the
   // moved heads before and after: undoing that step puts the old ones back, redoing it the new ones
-  private aimStep: { snap: string; was: Record<string, PanTilt>; now: Record<string, PanTilt> } | null = null;
+  // (`with`: the step "Move with it" made on top of it, the move kept and the aims as they were)
+  private aimStep: { snap: string; was: Record<string, PanTilt>; now: Record<string, PanTilt>; with?: string } | null = null;
   private progAimsOf(ids: string[]): Record<string, PanTilt> {
     const out: Record<string, PanTilt> = {};
     for (const id of ids) { const v = this.programmer[id]; if (v && typeof v.pan === 'number' && typeof v.tilt === 'number') out[id] = { pan: v.pan, tilt: v.tilt }; }

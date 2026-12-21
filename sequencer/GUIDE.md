@@ -1273,10 +1273,12 @@ Three more demos come with their own room on the 3D stage:
   look, position preset and the programmer is worked out again for their new place, so the beams
   land on the same spots as before (the floor, or the deck where they hit the deck). The same
   goes for typing a place or a turn in their panel (or − / +), Spread, Hang / On the deck / In
-  front, Reset and the Place… dialog. The toast says so; **Move with it** there (or Ctrl+Z on that
-  step) takes that back, the looks and the programmer's pan and tilt both, and the beams move with
-  the heads. The button only works while that's still the last change (otherwise it says so, and
-  Ctrl+Z steps back one change at a time). An aim the head can't reach from its new place keeps its
+  front, Reset and the Place… dialog. The toast says so; **Move with it** there takes that back, the
+  looks and the programmer's pan and tilt both, the heads stay where they went and the beams move
+  with them (that's a step of its own: Ctrl+Z after it brings the kept aims back). The move and the
+  kept aims are one Undo step, so Ctrl+Z right after a move puts the heads back where they were,
+  aims and all, and redo brings both again. The button only works while that's still the last
+  change (otherwise it says so, and Ctrl+Z steps back one change at a time). An aim the head can't reach from its new place keeps its
   old values, and a position preset shared by several lights (one pan and tilt for all) is left as
   it was: the toast counts both ("1 aim out of reach", "1 shared preset left as it was").
   Ctrl+K "move" makes moving with the heads the show's way (the toast then offers **Keep on the
@@ -1287,7 +1289,7 @@ Three more demos come with their own room on the 3D stage:
   or the deck ("3 PARs turned to keep their spots"). Only lights that really pointed down at
   something get turned: one aimed shallower than about 24 degrees below level (a blinder at the
   crowd's eyes), up into the roof or at a spot more than 25 m away keeps its turn. **Move with it**
-  and Ctrl+Z put the turn back the same way. Fog and effect machines aren't aimed, they stay as
+  puts the turn back the same way, and Ctrl+Z takes the move and the turn back together. Fog and effect machines aren't aimed, they stay as
   they are.
   **Your own truss**: **Venue** → **Add truss** puts a 4 m straight truss over the middle of the
   stage (a metre under the room's lowest truss, in any room), **Add tower** a ground support tower
@@ -1311,7 +1313,7 @@ Three more demos come with their own room on the 3D stage:
   along: every light hanging on it (within half a metre of its line, between its ends) moves by as
   much, and so do the towers under its ends. The heads on it then keep their beams on the same spots
   (or take them along, as above: the same toast, the same **Move with it**), and the whole move is
-  one Undo step. A light let go of near your truss hangs on it as on the room's. It's kept in the
+  one Undo step, the kept aims with it. A light let go of near your truss hangs on it as on the room's. It's kept in the
   show (FORMAT.md, `settings.stage3d.rig`). Pieces are named truss1, truss2, tower1...; a deleted
   piece's number isn't given to the next one (the MVR export makes its uuids from them).
   **Turn** with a truss selected gives it one ring: drag it and the truss turns round its middle about
@@ -1351,7 +1353,8 @@ Three more demos come with their own room on the 3D stage:
   a quarter metre in from its ends, hung under it as **Hang** does (heads upside down, PARs pointing
   down, a ring by its top, a fog machine on top). **Spread them out** in the truss's panel does the
   same for the lights already on it. Their recorded looks are worked out again so the beams stay on
-  their spots (the toast's **Move with it** takes that back, Undo after it the spread). The other
+  their spots (the toast's **Move with it** takes that back; one Undo takes the spread back, aims
+  and all). The other
   way round, from the truss: **Pick lights to hang…** in its panel, then click the lights in 3D
   (each click picks one or drops it again, the panel counts them, the truss stays selected) and
   **Done** spreads them on it the same way. Cancel or Escape stops picking.

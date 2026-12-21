@@ -1,6 +1,6 @@
 // Your own truss on the 3D stage: added from the Venue panel, clicked to select it, moved with a
 // head hanging on it (the head goes along, its recorded look is worked out again so the beam stays
-// on its spot; "Move with it" lets the beam go along; one Undo puts the truss and the head back),
+// on its spot; "Move with it" lets the beam go along; the move is one undo step, aims and all),
 // and taken away with Delete (the head on it: it asks, and the head is left there). The move goes through the gizmo's own grab, move and let go
 // (__stage3d.moveRig): dragging the arrows in a software-drawn canvas is too fiddly to aim.
 import type { Page } from '@playwright/test';
@@ -68,10 +68,15 @@ test('add a truss, hang a head on it, move it: the head goes along and its beam 
   await page.getByRole('button', { name: 'Move with it' }).click();
   await expect.poll(() => head(page).then((h) => [h.pan, h.tilt])).toEqual([before.pan, before.tilt]);
   expect((await head(page)).p3.x).toBeCloseTo(3.4, 2);
-  // the move was one undo step: one Undo and the truss and the head are back
+  // "Move with it" is a step of its own: one Undo brings the kept look back, the truss stays moved
+  await page.evaluate(() => (window as any).__luxdmx.undo());
+  await expect.poll(() => head(page).then((h) => [h.pan, h.tilt])).toEqual([after.pan, after.tilt]);
+  expect((await head(page)).p3.x).toBeCloseTo(3.4, 2);
+  // and the move was one undo step: the next Undo and the truss, the head and its look are back
   await page.evaluate(() => (window as any).__luxdmx.undo());
   await expect.poll(() => rigNow(page).then((r) => r.pieces[0]?.a.x)).toBeCloseTo(t.a.x, 2);
   expect((await head(page)).p3.x).toBeCloseTo(1.4, 2);
+  expect([(await head(page)).pan, (await head(page)).tilt]).toEqual([before.pan, before.tilt]);
 
   // Delete takes the selected truss away
   const at2 = await page.evaluate(() => (window as any).__stage3d.screenOfPiece('truss1'));
@@ -124,7 +129,7 @@ test('a light let go near your truss hangs on it; a tower goes under the truss\'
 });
 
 // R20-10: a PAR on the truss has no pan and tilt: moving the truss turns the PAR itself so its beam
-// lands where it did; "Move with it" and Undo put its turn back
+// lands where it did; "Move with it" puts its turn back, one Undo the move and the turn together
 test('a PAR on your truss: the truss moved, the PAR turns to keep its spot; Move with it and Undo put the turn back', async ({ page }) => {
   await openConnected(page);
   await patch(page, 'gen-drgb', 1, 0, 'P');
@@ -161,14 +166,17 @@ test('a PAR on your truss: the truss moved, the PAR turns to keep its spot; Move
   await page.getByRole('button', { name: 'Move with it' }).click();
   await expect.poll(() => par().then((p) => p.rot)).toEqual(before.rot);
   expect((await par()).p3.x).toBeCloseTo(3, 2);
-  // the move back with one Undo
+  // Undo: "Move with it" taken back (turned again, still moved); again: the move back
+  await page.evaluate(() => (window as any).__luxdmx.undo());
+  await expect.poll(() => par().then((p) => p.rot)).toEqual(after.rot);
+  expect((await par()).p3.x).toBeCloseTo(3, 2);
   await page.evaluate(() => (window as any).__luxdmx.undo());
   await expect.poll(() => par().then((p) => p.p3.x)).toBeCloseTo(1, 2);
   expect((await par()).rot).toEqual(before.rot);
-  // again, and Ctrl+Z this time takes the turn back first
+  // again, and Ctrl+Z this time: the move and the turn back in one step
   expect(await page.evaluate(() => (window as any).__stage3d.moveRig('truss1', { x: 2, y: 0, z: 1 }))).toBe(true);
   await expect.poll(() => par().then((p) => JSON.stringify(p.rot))).not.toBe(JSON.stringify(before.rot));
   await page.evaluate(() => (window as any).__luxdmx.undo());
-  await expect.poll(() => par().then((p) => p.rot)).toEqual(before.rot);
-  expect((await par()).p3.x).toBeCloseTo(3, 2);
+  await expect.poll(() => par().then((p) => p.p3.x)).toBeCloseTo(1, 2);
+  expect((await par()).rot).toEqual(before.rot);
 });

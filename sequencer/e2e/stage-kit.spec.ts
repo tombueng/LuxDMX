@@ -145,15 +145,16 @@ test('stage decks: the second butts on, a deck let go near snaps back, a floor l
   await page.keyboard.press('Enter');
   const dlg = page.getByRole('dialog', { name: 'Rig costs and parts list' });
   await expect(dlg).toBeVisible();
-  const qty = (key: string) => dlg.locator(`tr[data-key="${key}"] td`).nth(1);
+  // (the quantity is a field of its own now, you can type yours: the worked-out one is its value)
+  const qty = (key: string) => dlg.locator(`tr[data-key="${key}"]`).getByLabel(/^Quantity of/);
   await expect(dlg.locator('tr[data-key="truss.corner"]')).toContainText('F34 box corner');
-  await expect(qty('truss.corner')).toHaveText('4');
+  await expect(qty('truss.corner')).toHaveValue('4');
   await expect(dlg.locator('tr[data-key="deck.2x1"]')).toContainText('Stage deck 2 x 1 m');
-  await expect(qty('deck.2x1')).toHaveText('2');
+  await expect(qty('deck.2x1')).toHaveValue('2');
   await expect(dlg.locator('tr[data-key="deck.leg.40"]')).toContainText('Deck legs 0.4 m');
-  await expect(qty('deck.leg.40')).toHaveText('2');
+  await expect(qty('deck.leg.40')).toHaveValue('2');
   await expect(dlg.locator('tr[data-key="deck.clamp"]')).toContainText('Deck connector clamp');
-  await expect(qty('deck.clamp')).toHaveText('2');
+  await expect(qty('deck.clamp')).toHaveValue('2');
 });
 
 // ---- review 20: whole structures, pieces by numbers, building from the truss's panel
@@ -292,8 +293,7 @@ test('a square frame on four towers with a head: selected whole, moved and turne
   const h2 = (await heads(page))[0];
   expect(h2.rot.yaw).toBeCloseTo(45, 1);
   expect(Math.hypot(h2.p3.x - c0.x, h2.p3.z - c0.z)).toBeCloseTo(Math.hypot(h1.p3.x - c0.x, h1.p3.z - c0.z), 1);
-  // the turn is one Undo step (the look worked out again after it another, as after any move)
-  await page.evaluate(() => (window as any).__luxdmx.undo());
+  // the turn is one Undo step, the look worked out again after it with it
   await page.evaluate(() => (window as any).__luxdmx.undo());
   await expect.poll(() => rigNow(page).then((x) => ang(x.pieces[0]))).toBeCloseTo(0, 0);
   expect(near((await heads(page))[0].p3, h1.p3)).toBeLessThan(0.02);
@@ -391,10 +391,9 @@ test('Pick lights to hang… from the truss: clicks on lights in 3D pick them, D
   expect(hs[1].p3).toEqual({ x: 0, y: 5, z: 6 });
   await expect(panel).toContainText('2 lights on it');
   await expect(panel.getByRole('button', { name: 'Pick lights to hang…' })).toBeVisible();
-  // Undo puts them back where they were (their Stage and Audience positions worked out again for the
-  // new place are a step of their own, as after any move: two Undos)
+  // one Undo puts them back where they were (their Stage and Audience positions worked out again
+  // for the new place go back with it)
   await expect(page.getByText('Their beams stay on the same spots')).toBeVisible();
-  await page.evaluate(() => (window as any).__luxdmx.undo());
   await page.evaluate(() => (window as any).__luxdmx.undo());
   await expect.poll(() => heads(page).then((h) => h[0].p3)).toEqual({ x: -3, y: 5, z: 6 });
 });

@@ -41,6 +41,7 @@ test('a head dragged on the plan keeps its look on the same spot; "Move with it"
 
 // review 20: staying on the spots changes the programmer's pan/tilt too, and "Move with it" (and
 // Ctrl+Z) took only the show's step back: the programmer kept the new aims
+// round 20: the move and the kept aims are one step, so Ctrl+Z after a drag takes the head back too
 test('"Move with it" and Ctrl+Z put the programmer\'s aim back as well as the look\'s', async ({ page }) => {
   await openConnected(page);
   await patch(page, 'gen-mover16', 1, 0, 'H');
@@ -68,13 +69,18 @@ test('"Move with it" and Ctrl+Z put the programmer\'s aim back as well as the lo
   await expect.poll(() => cueAim(page)).toEqual(before);
   await expect.poll(progAim).toEqual([0.42, 0.3]);
   expect(await page.evaluate(() => (window as any).__luxdmx.show.fixtures[0].x)).toBeCloseTo(x, 3);
-  // again, taken back with Ctrl+Z this time: the aims back, the head where it went
+  // again, taken back with Ctrl+Z this time: one step, the aims back and the head where it was
   await drag(-15);
   await expect.poll(progAim).not.toEqual([0.42, 0.3]);
   const x2 = await page.evaluate(() => (window as any).__luxdmx.show.fixtures[0].x);
+  expect(x2).not.toBeCloseTo(x, 3);
   await page.locator('body').click({ position: { x: 5, y: 5 } }).catch(() => {});
   await page.keyboard.press('Control+z');
   await expect.poll(() => cueAim(page)).toEqual(before);
   await expect.poll(progAim).toEqual([0.42, 0.3]);
-  expect(await page.evaluate(() => (window as any).__luxdmx.show.fixtures[0].x)).toBeCloseTo(x2, 3);
+  expect(await page.evaluate(() => (window as any).__luxdmx.show.fixtures[0].x)).toBeCloseTo(x, 3);
+  // (and redo brings the move back with the kept aims)
+  await page.keyboard.press('Control+Shift+z');
+  await expect.poll(() => page.evaluate(() => (window as any).__luxdmx.show.fixtures[0].x)).toBeCloseTo(x2, 3);
+  await expect.poll(progAim).not.toEqual([0.42, 0.3]);
 });

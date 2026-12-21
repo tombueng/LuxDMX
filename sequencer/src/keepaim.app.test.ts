@@ -3,7 +3,8 @@
 // works the pan and tilt out again in the cues, the position presets AND the programmer. The toast's
 // "Move with it" and Ctrl+Z took the show's step back, but the programmer kept the new aims
 // (review 20): now both put the programmer's back too, and the toast's button only acts while that
-// step is still the last one (it undid whatever came after).
+// step is still the last one (it undid whatever came after). The move and the kept aims are one
+// step: Ctrl+Z puts it all back; the button keeps the move and takes only the aims back.
 import { describe, expect, it } from 'vitest';
 import { freshApp } from './app.harness';
 
@@ -47,21 +48,32 @@ describe('keep aims, and taking that back', { timeout: 30000 }, () => {
     expect(s.cueLists[0].cues[0].values.h1).toMatchObject({ pan: 0.4, tilt: 0.3 });
     expect(app.programmer.h1).toEqual({ intensity: 1, pan: 0.4, tilt: 0.3 });
     expect(s.fixtures[0].p3).toEqual({ x: -1.5, y: 7.25, z: 0 });
-    // redo: the aims worked out again, in the programmer as well
-    app.redo();
+    // (the button's change is a step: Ctrl+Z brings the kept aims back, the programmer's as well)
+    app.undo();
     expect(s.cueLists[0].cues[0].values.h1.pan).not.toBe(0.4);
     expect(app.programmer.h1.pan).toBe(s.cueLists[0].cues[0].values.h1.pan);
+    expect(s.fixtures[0].p3).toEqual({ x: -1.5, y: 7.25, z: 0 });
+    // (redo: "Move with it" again, the programmer's aims as they were too)
+    app.redo();
+    expect(s.cueLists[0].cues[0].values.h1).toMatchObject({ pan: 0.4, tilt: 0.3 });
+    expect(app.programmer.h1).toEqual({ intensity: 1, pan: 0.4, tilt: 0.3 });
+    // (and two Ctrl+Z from there: before the move, aims and all)
+    app.undo(); app.undo();
+    expect(s.fixtures[0].p3).toBeUndefined();
+    expect(s.cueLists[0].cues[0].values.h1.pan).toBe(0.4);
+    expect(app.programmer.h1).toEqual({ intensity: 1, pan: 0.4, tilt: 0.3 });
   });
-  it('Ctrl+Z on that step does the same', async () => {
+  it('Ctrl+Z: one step, the move and the kept aims back together (a drag is one undo); redo both', async () => {
     const { app, s, move } = await setUp();
     await move();
     app.undo();
     expect(s.cueLists[0].cues[0].values.h1.pan).toBe(0.4);
     expect(app.programmer.h1).toEqual({ intensity: 1, pan: 0.4, tilt: 0.3 });
-    expect(s.fixtures[0].p3).toEqual({ x: -1.5, y: 7.25, z: 0 });
-    // (and the next one takes the move back)
-    app.undo();
     expect(s.fixtures[0].p3).toBeUndefined();
+    app.redo();
+    expect(s.fixtures[0].p3).toEqual({ x: -1.5, y: 7.25, z: 0 });
+    expect(s.cueLists[0].cues[0].values.h1.pan).not.toBe(0.4);
+    expect(app.programmer.h1.pan).toBe(s.cueLists[0].cues[0].values.h1.pan);
   });
   it('the button does nothing once something else changed since (it took that back instead)', async () => {
     const { app, s, move, toast } = await setUp();
@@ -121,13 +133,11 @@ describe('a fixed light keeps its spot', { timeout: 30000 }, () => {
     expect(s.fixtures[0].rot).toEqual({ yaw: 20, pitch: 150, roll: 0 });
     expect(s.fixtures[0].p3).toEqual({ x: 0, y: 7.25, z: 0 });
   });
-  it('Ctrl+Z on that step: the turn back, the move stays; again: the move back', async () => {
+  it('Ctrl+Z: the move and the turn back in one step', async () => {
     const { app, s, move } = await parUp();
     await move();
     app.undo();
     expect(s.fixtures[0].rot).toEqual({ yaw: 20, pitch: 150, roll: 0 });
-    expect(s.fixtures[0].p3).toEqual({ x: 0, y: 7.25, z: 0 });
-    app.undo();
     expect(s.fixtures[0].p3).toEqual({ x: -2, y: 7.25, z: 0 });
   });
   it('moveAim "with": it moves with its turn, the toast offers to keep the spot', async () => {
