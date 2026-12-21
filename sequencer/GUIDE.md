@@ -804,6 +804,11 @@ Three more demos come with their own room on the 3D stage:
   without internet. Offline, the Add dialog says so up front ("Offline: only lights picked before
   and the generic ones"); the library tiles that were never picked are greyed out with *needs
   internet*. The built-in generic types, your own, and the ones in your shows always work.
+  Quicker: search for your lights at home (a maker, "cameo flat") and press **Keep these for
+  offline** above the results. All of them come down into the browser at once, so the first pick
+  of any of them at the venue works without internet. A venue Wi-Fi without internet often says
+  it's online: a library that doesn't answer within 8 seconds counts as offline, the dialog says
+  so and greys the tiles, and *Try the internet again* asks it once more.
 - **Songs offline**: a song of the catalog played once while online stays in this browser and plays
   offline later. Play one of the demos' or templates' songs and all of them come down in the
   background (ten songs, about 80 MB), so every demo plays at the venue.

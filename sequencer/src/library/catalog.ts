@@ -127,19 +127,49 @@ export async function keptFixtures(): Promise<Set<string>> {
   if (c) for (const r of await c.keys().catch(() => [] as Request[])) { const k = keyOfUrl(r.url); if (k) out.add(k); }
   return out;
 }
-export const isOffline = () => typeof navigator !== 'undefined' && navigator.onLine === false;
+// The library couldn't be reached the last time it was asked (a venue's Wi-Fi without internet says
+// it's online, navigator.onLine can't tell): treated as offline until it answers again
+let unreachable = false;
+export const isOffline = () => unreachable || (typeof navigator !== 'undefined' && navigator.onLine === false);
+export const sawOnline = () => { unreachable = false; };
+// how long a library file gets before it's given up (a Wi-Fi without internet hangs, it doesn't fail)
+export const LIB_PATIENCE_MS = 8000;
+async function timedFetch(url: string): Promise<Response> {
+  const ab = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const t = ab ? setTimeout(() => ab.abort(), LIB_PATIENCE_MS) : 0;
+  try { return await fetch(url, ab ? { signal: ab.signal } : undefined); } finally { clearTimeout(t); }
+}
 async function libFetch(url: string, what: string): Promise<Response> {
   const c = await store(), hit = await c?.match(url).catch(() => undefined);
   if (hit) return hit;
   let r: Response;
-  try { r = await fetch(url); } catch (x) {
+  try { r = await timedFetch(url); unreachable = false; } catch (x) {
+    unreachable = true;
     // no network: a copy of it from another commit, else said plainly
     const want = keyOfUrl(url);
     for (const k of (await c?.keys().catch(() => [] as Request[])) ?? []) if (keyOfUrl(k.url) === want) { const old = await c!.match(k); if (old) return old; }
-    throw new Error(isOffline() ? `${what} wasn't picked before on this browser, and it's offline: it needs the internet once` : `couldn't load ${what} (${(x as Error).message})`);
+    throw new Error(`${what} wasn't picked before on this browser, and the library can't be reached (offline?): it needs the internet once`);
   }
   if (r.ok && c) await c.put(url, r.clone()).catch(() => {});
   return r;
+}
+const urlOf = (e: Entry) => (e.source === 'ofl' ? oflUrl(e.key, commits.ofl || undefined) : qlcUrl(e.key, commits.qlc || undefined));
+// Getting ready at home: these library fixtures come down into this browser now, so their first pick
+// at a venue without internet comes from here. The ones kept already are skipped. A few at a time;
+// `step` after each. How many are kept now, and how many couldn't come down.
+export async function keepForOffline(list: Entry[], step?: (done: number, of: number) => void): Promise<{ kept: number; failed: number }> {
+  const have = await keptFixtures(), todo = list.filter((e) => !have.has(`${e.source}:${e.key}`));
+  let done = 0, failed = 0, i = 0;
+  const one = async () => {
+    while (i < todo.length) {
+      const e = todo[i++];
+      if (unreachable && done > 0) { failed++; step?.(++done, todo.length); continue; }    // (no internet after all: the rest neither)
+      try { const r = await libFetch(urlOf(e), `${e.manufacturer} ${e.name}`); if (!r.ok) failed++; } catch { failed++; }
+      step?.(++done, todo.length);
+    }
+  };
+  await Promise.all([one(), one(), one(), one()]);
+  return { kept: list.length - failed, failed };
 }
 
 export async function fetchType(e: Entry): Promise<FixtureType> {

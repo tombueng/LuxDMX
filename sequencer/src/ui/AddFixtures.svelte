@@ -13,7 +13,7 @@
   import { spansOf } from '../model/pixelLayout';
   import PixelShapeMaker from './PixelShapeMaker.svelte';
   import { GENERIC, KIND_LABEL, bestMode, caps, kindOf, lightName, modeOf, typeLabel } from '../model/library';
-  import { fetchType, isOffline, keptFixtures, loadCatalog, POPULAR_MAKERS, search, type Entry } from '../library/catalog';
+  import { fetchType, isOffline, keepForOffline, keptFixtures, loadCatalog, POPULAR_MAKERS, sawOnline, search, type Entry } from '../library/catalog';
   import { ATTR_LABEL } from './attrs';
   import { importFixtureFile } from '../import/file';
   import { ui } from './ui.svelte';
@@ -82,7 +82,7 @@
   const lookKept = () => keptFixtures().then((k) => (kept = k)).catch(() => {});
   void lookKept();
   $effect(() => {
-    const on = () => (online = true), off = () => { online = false; void lookKept(); };
+    const on = () => { sawOnline(); online = true; }, off = () => { online = false; void lookKept(); };
     addEventListener('online', on); addEventListener('offline', off);
     return () => { removeEventListener('online', on); removeEventListener('offline', off); };
   });
@@ -108,8 +108,27 @@
       libType = t;
       pick(t.id, t);
       if (countWhenIn) { countWhenIn = false; toCount(); }
-    } catch (x) { if (no === pickNo) libErr = (x as Error).message + (/offline/.test((x as Error).message) ? '' : ' (needs an internet connection the first time)'); }
+    } catch (x) {
+      // (the library didn't answer: a Wi-Fi without internet says it's online. From now on it's
+      // treated as offline here, the tiles that can't come down say so)
+      if (isOffline()) { online = false; void lookKept(); }
+      if (no === pickNo) libErr = (x as Error).message + (/offline/.test((x as Error).message) ? '' : ' (needs an internet connection the first time)');
+    }
     if (no === pickNo) loading = null;
+  }
+  // Getting ready at home: the library lights found come down into this browser now, so they can be
+  // picked at a venue without internet (each one picked is kept anyway, this does it for all found)
+  const unkept = $derived(online ? results.filter((e) => !keptOne(e)) : []);
+  let keeping = $state<{ done: number; of: number } | null>(null);
+  async function keepThese() {
+    const list = unkept;
+    if (!list.length || keeping) return;
+    keeping = { done: 0, of: list.length };
+    const r = await keepForOffline(list, (done, of) => (keeping = { done, of }));
+    keeping = null;
+    await lookKept();
+    if (isOffline()) online = false;
+    ui.toast(r.failed ? `Kept ${list.length - r.failed} of ${list.length} for offline; ${r.failed} couldn't come down (no internet?)` : `Kept ${list.length} for offline: picked at a venue without internet, they come from this browser`, 6000);
   }
   // a library tile before its fixture has come down: a built-in one of its kind plays for it
   const STAND_IN: [RegExp, string][] = [
@@ -382,7 +401,7 @@
         <button class="ghost" onclick={() => (ui.modal = 'gallery')}><Icon name="image" />What the 3D stage draws</button>
         <input type="file" accept=".gdtf,.qxf,.json" bind:this={fileInput} onchange={file} hidden />
       </div>
-      {#if !online}<p class="offline" role="status">Offline: only lights picked before and the generic ones. (Getting ready at home: pick your fixtures once while online, they're kept in this browser.)</p>{/if}
+      {#if !online}<p class="offline" role="status">Offline: only lights picked before and the generic ones. (Getting ready at home: search your lights while online and press Keep these for offline, or pick each once. They're kept in this browser.){#if typeof navigator === 'undefined' || navigator.onLine !== false} <button class="ghost link" onclick={() => { sawOnline(); online = true; }} title="The library didn't answer before: try it again">Try the internet again</button>{/if}</p>{/if}
       {#if libErr}<p class="err">{libErr}</p>{/if}
 
       {#if query}
@@ -392,7 +411,10 @@
           <div class="types builtin">{#each builtIn as t (t.id)}{@render typeCard(t)}{/each}</div>
         {/if}
         {#if results.length}
-          <h3 class="mh">From the libraries <span class="faint">({results.length}{results.length === 48 ? '+' : ''} found; Open Fixture Library and QLC+)</span></h3>
+          <h3 class="mh">From the libraries <span class="faint">({results.length}{results.length === 48 ? '+' : ''} found; Open Fixture Library and QLC+)</span>
+            {#if keeping}<span class="keepn" role="status">Keeping for offline… {keeping.done}/{keeping.of}</span>
+            {:else if unkept.length}<button class="ghost keepoff" onclick={keepThese} title="Bring these {unkept.length} down into this browser now, so they can be picked at a venue without internet">Keep {unkept.length === 1 ? 'this one' : `these ${unkept.length}`} for offline</button>
+            {:else}<span class="keepn faint">all kept for offline</span>{/if}</h3>
           <div class="types results">{#each results as e (ek(e))}{@render libCard(e)}{/each}</div>
         {:else if all.length && !builtIn.length}
           <p class="muted none">Nothing found for "{query}". Not every fixture is in a library: <button onclick={() => (make = true)}>Make my own…</button> makes one from its manual's channel table.</p>
@@ -529,6 +551,7 @@
   .link { padding: 0; color: var(--accent); text-decoration: underline; font-size: inherit; min-height: 0; min-width: 0; }
   .small { font-size: .78rem; margin: -.25rem 0 0; }
   .err { color: var(--pink); }
+  .keepoff, .keepn { margin-left: .6rem; font-size: .8rem; font-weight: 400; }
   .offline { margin: .4rem 0; padding: .45rem .7rem; border-radius: 8px; background: color-mix(in srgb, var(--orange) 14%, transparent); }
   .tcard.away { opacity: .45; cursor: not-allowed; }
   .anyway { background: var(--pink); border-color: var(--pink); }
