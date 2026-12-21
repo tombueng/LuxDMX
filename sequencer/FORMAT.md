@@ -192,7 +192,10 @@ For the 3D stage (all optional; without them a fixture hangs on the nearest trus
 the deck, by its kind, under its 2D place):
 
 - `p3`: `{ "x", "y", "z" }` in metres, y up; the deck's top is at y 1.2, its middle at x 0, z 0;
-  the audience is at +z. `x`, `y` (2D) follow it.
+  the audience is at +z. `x`, `y` (2D) follow it. A standing light's `p3` is its base; a hung one's
+  (its own up facing down) is 0.35 m under the truss's bottom chord, where its body starts. An MVR
+  export writes the clamp as the fixture's origin (that 0.35 m back up its own up axis), the import
+  takes it down again.
 - `rot`: `{ "yaw", "pitch", "roll" }` in degrees, applied yaw (about up), then pitch, then roll.
 - `absent`: `true` when the light isn't here tonight (another venue's rig). It stays in every look and
   effect, nothing goes out to it, and its address is free for another light (no clash). Left out otherwise.

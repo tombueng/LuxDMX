@@ -23,9 +23,16 @@
 // hanging (roll 180) with its beam (+y in its own frame) pointing down: its own x is -X, y is -Z
 // and z (its front) is -Y. A hung head facing the audience is the identity matrix.
 // Matrix: {u}{v}{w}{o}: the light's X, Y and Z axes in the scene and its origin (mm).
+// The origin: a GDTF fixture's is its clamp or base plate. A light standing somewhere has its base
+// where we keep it (p3). A hung light's p3 is TRUSS_HANG under the truss's bottom chord (where its
+// body starts, the clamp drawn above it), so its origin goes up to the clamp: TRUSS_HANG back along
+// its own up (its base faces down when it hangs, so that's up towards the truss, tipped as it's
+// tipped). Opened again (ours or anyone's file) a hung light comes back down by as much.
+// FixtureID: the light's number, else the next free number (never an empty one: MA3 and Vectorworks
+// take an empty FixtureID as "no id" and some refuse the light).
 import { strToU8, zipSync, type Zippable } from 'fflate';
 import type { FixtureType, Show } from '../model/types';
-import { toWorld, type Rot, type V3 } from '../stage3d/geometry';
+import { toWorld, TRUSS_HANG, type Rot, type V3 } from '../stage3d/geometry';
 import { rigScene } from './rigScene';
 
 export type M3 = [number, number, number];
@@ -37,6 +44,20 @@ export const fromMvr = (m: M3): V3 => ({ x: m[0], y: m[2], z: -m[1] });
 // a light's turn as the matrix's three axes (in the scene, MVR frame)
 export function axesOf(rot: Rot): { u: M3; v: M3; w: M3 } {
   return { u: toMvr(toWorld({ x: -1, y: 0, z: 0 }, rot)), v: toMvr(toWorld({ x: 0, y: 0, z: -1 }, rot)), w: toMvr(toWorld({ x: 0, y: -1, z: 0 }, rot)) };
+}
+// hung: its base (its own up) faces down
+const upOf = (rot: Rot) => toWorld({ x: 0, y: 1, z: 0 }, rot);
+export const hungBy = (rot: Rot) => upOf(rot).y < -1e-3;
+// where the file's origin is for a light at p turned rot (the clamp of a hung one), and back
+export function clampOf(p: V3, rot: Rot): V3 {
+  if (!hungBy(rot)) return { ...p };
+  const u = upOf(rot);
+  return { x: p.x - u.x * TRUSS_HANG, y: p.y - u.y * TRUSS_HANG, z: p.z - u.z * TRUSS_HANG };
+}
+export function placeAt(o: V3, rot: Rot): V3 {
+  if (!hungBy(rot)) return { ...o };
+  const u = upOf(rot);
+  return { x: o.x + u.x * TRUSS_HANG, y: o.y + u.y * TRUSS_HANG, z: o.z + u.z * TRUSS_HANG };
 }
 const RAD = Math.PI / 180;
 const unit = (a: M3): M3 => { const l = Math.hypot(...a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
@@ -157,18 +178,22 @@ export function mvrScene(show: Show): MvrOut {
   line('<Layers>', 2);
   line(`<Layer name="Lights" uuid="${stableUuid(`${seed}|layer|lights`)}">`, 3);
   line('<ChildList>', 4);
+  // (a light without a number: the next one no light has)
+  const nums = new Set(sc.lights.map((l) => l.f.num).filter((x): x is number => x !== undefined));
+  let next = 1;
+  const free = () => { while (nums.has(next)) next++; nums.add(next); return next; };
   for (const l of sc.lights) {
     const f = l.f, g = specOf(l.t), ax = axesOf(l.rot);
     spec[g] = f.typeId;
     if (l.t && l.t.source !== 'generic') used.set(l.t.id, l.t);
     const abs = f.universe * 512 + f.address;
-    const id = f.num !== undefined ? String(f.num) : '';
+    const id = String(f.num ?? free());
     line(`<Fixture name="${esc(f.name)}" uuid="${kept[f.id] ?? stableUuid(`${seed}|fixture|${f.id}`)}">`, 5);
-    line(`<Matrix>${matrixText({ ...ax, o: mm(l.p) })}</Matrix>`, 6);
+    line(`<Matrix>${matrixText({ ...ax, o: mm(clampOf(l.p, l.rot)) })}</Matrix>`, 6);
     line(`<GDTFSpec>${esc(g)}</GDTFSpec>`, 6);
     line(`<GDTFMode>${esc(f.mode)}</GDTFMode>`, 6);
     line(`<FixtureID>${esc(id)}</FixtureID>`, 6);
-    if (id) line(`<FixtureIDNumeric>${id}</FixtureIDNumeric>`, 6);
+    line(`<FixtureIDNumeric>${id}</FixtureIDNumeric>`, 6);
     line('<UnitNumber>0</UnitNumber>', 6);
     line(`<Addresses><Address break="0">${abs}</Address></Addresses>`, 6);
     line('<CustomIdType>0</CustomIdType>', 6);

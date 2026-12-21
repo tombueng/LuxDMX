@@ -55,6 +55,12 @@ test('Export MVR, open it again as a show: lights, places, turns, addresses and 
   expect(xml.match(/<Fixture /g)).toHaveLength(5);
   expect(xml).toContain('<Address break="0">513</Address>');            // the first PAR: universe 1, address 1
   expect(xml).toContain('<Truss name="Truss 6 m"');
+  // the hung head's origin is its clamp on the truss (5 m), not its body 0.35 m under it; a PAR
+  // standing on the deck has its base where it stands; no light without an id
+  expect(xml).toContain('<Matrix>{1,0,0}{0,1,0}{0,0,1}{-2000,-1250,5000}</Matrix>');
+  expect(xml).toMatch(/\{-1500,-3800,1200\}<\/Matrix>/);
+  expect(xml).not.toContain('<FixtureID></FixtureID>');
+  expect(xml.match(/<FixtureIDNumeric>\d+<\/FixtureIDNumeric>/g)).toHaveLength(5);
 
   // ---- opened again: Shows, Open a show file
   await page.locator('.top .show').click();

@@ -18,7 +18,7 @@ import { emptyShow } from '../model/format';
 import { GENERIC, bestMode } from '../model/library';
 import { worldToPlan, customRoom, type V3 } from '../stage3d/geometry';
 import type { RigPiece } from '../model/rigPieces';
-import { fromMvr, MVR_EXT, rotOf, TYPES_FILE, type M3, type Mat, type MvrTypes } from '../export/mvr';
+import { fromMvr, MVR_EXT, placeAt, rotOf, TYPES_FILE, type M3, type Mat, type MvrTypes } from '../export/mvr';
 import { fromGdtf } from './gdtf';
 import { kid, kids, parseXml, text } from './xml';
 
@@ -97,6 +97,8 @@ const lengthIn = (s: string): number | undefined => {
   return v >= 0.2 && v <= 100 ? v : undefined;
 };
 const r4 = (v: number) => Math.round(v * 10000) / 10000 + 0;
+// a hung light: the file's origin is its clamp, ours is under it (export/mvr.ts clampOf)
+const hungAt = (m: Mat): V3 => { const o = fromMvr(m.o), p = placeAt({ x: o.x / 1000, y: o.y / 1000, z: o.z / 1000 }, rotOf(m)); return { x: r4(p.x), y: r4(p.y), z: r4(p.z) }; };
 const at = (o: M3): V3 => { const p = fromMvr(o); return { x: r4(p.x / 1000), y: r4(p.y / 1000), z: r4(p.z / 1000) }; };
 
 export async function fromMvrFile(src: Uint8Array | string, resolve: MvrResolver, name = 'MVR rig'): Promise<{ show: Show; report: MvrReport }> {
@@ -171,7 +173,7 @@ export async function fromMvrFile(src: Uint8Array | string, resolve: MvrResolver
     const num = Number.isInteger(idNum) && idNum > 0 && !taken.has(idNum) ? idNum : undefined;
     if (num !== undefined) taken.add(num);
     const id = `m${i}`;
-    const f: Fixture = { id, name: fname, ...(num !== undefined ? { num } : {}), typeId: t.id, mode: mode.name, universe: addr?.universe ?? 0, address: addr?.address ?? 1, x: 0.5, y: 0.5, p3: at(m.o), rot: rotOf(m) };
+    const f: Fixture = { id, name: fname, ...(num !== undefined ? { num } : {}), typeId: t.id, mode: mode.name, universe: addr?.universe ?? 0, address: addr?.address ?? 1, x: 0.5, y: 0.5, p3: hungAt(m), rot: rotOf(m) };
     show.fixtures.push(f);
     if (!addr) unaddressed.push(f);
     const u = el.getAttribute('uuid');

@@ -1281,6 +1281,14 @@ Three more demos come with their own room on the 3D stage:
   it was: the toast counts both ("1 aim out of reach", "1 shared preset left as it was").
   Ctrl+K "move" makes moving with the heads the show's way (the toast then offers **Keep on the
   spots**).
+  **Fixed lights keep their spots too**: a PAR, a wash, a strobe or a bar has no pan and tilt, so
+  when one is moved the same ways (but not turned by hand as well: that turn is what you wanted)
+  the light itself turns, the smallest turn that puts its beam back on the spot it lit on the floor
+  or the deck ("3 PARs turned to keep their spots"). Only lights that really pointed down at
+  something get turned: one aimed shallower than about 24 degrees below level (a blinder at the
+  crowd's eyes), up into the roof or at a spot more than 25 m away keeps its turn. **Move with it**
+  and Ctrl+Z put the turn back the same way. Fog and effect machines aren't aimed, they stay as
+  they are.
   **Your own truss**: **Venue** → **Add truss** puts a 4 m straight truss over the middle of the
   stage (a metre under the room's lowest truss, in any room), **Add tower** a ground support tower
   (under the selected truss's free end, its top at the truss's top). Click a piece to select it
@@ -1707,7 +1715,9 @@ list, moves as EFX.
 scene format of GDTF, DIN SPEC 15800) that Vectorworks Spotlight, grandMA3, Capture, Depence,
 WYSIWYG and the like open: every light that's here tonight with its name, number, DMX address
 (absolute, so our universe 0 is their universe 1), where it hangs and how it's turned, in
-millimetres with Z up; and the trusses that carry lights (the room's, and every piece of yours) and
+millimetres with Z up (a hung light's place is its clamp on the truss, as a GDTF fixture's origin
+is, a standing one's its base; a light without a number gets the next free one as its fixture id,
+so none goes out without one); and the trusses that carry lights (the room's, and every piece of yours) and
 your towers as truss objects with a plain box of their length. A light's type goes as a GDTF file
 name ("Maker@Model.gdtf", the generic ones "Generic@...gdtf"); no .gdtf files go along, the other
 program maps the names onto its own library or asks. **Plan as DXF** (Shows, ⋯, Ctrl+K "Export DXF
@@ -1718,7 +1728,8 @@ and height, each on its own layer. The MVR has your decks too (a "Staging" layer
 size) and the box corners in the rigging layer.
 
 **Import MVR** (Ctrl+K, or open the `.mvr` like any show file, or drop it on the page) makes a new
-show from a rig drawn somewhere else: each fixture with its name, number, address, place and turn;
+show from a rig drawn somewhere else: each fixture with its name, number, address, place and turn
+(a hung one 0.35 m under its clamp, where it hangs here);
 its type the one it was when the file was written here, a `.gdtf` that came in the file, a generic
 type of ours by its name, the fixture library by maker and model, or else a generic type guessed
 from its name (a spot becomes a spot head, a wash a wash head, a PAR an RGB PAR, anything unknown a
