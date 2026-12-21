@@ -46,7 +46,9 @@ play the show from big buttons, your phone or a song's timeline. No install, no 
   push the beams onto two or three crosses of tape and it works out where the heads really are, so
   they all meet on one spot and effects move them all the same way. One got bumped? Two marks and
   it's right again, and the cues follow. A light with a plain profile gets its pan and tilt
-  found by trying its channels.
+  found by trying its channels. On the 3D stage, Aim points the selected heads at a click or a mark,
+  says which ones can't get there (out of range, or a truss in the way), and Footprints lays every
+  beam's pool on the floor so you see the gaps before the doors open.
 - **Rig costs and parts list.** What the rig takes and costs, rented for a few days or bought:
   the lights by type, truss cut into stock pieces, clamps and safeties, DMX and power cables in
   stock lengths, and the crew's hours. Rough pro prices you can type over, out as CSV, copied for

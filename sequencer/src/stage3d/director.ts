@@ -160,7 +160,7 @@ const GEAR: Partial<Record<RoomId, Box[]>> = {
     bx(-7.8, -5.7, 0, 1.5, 0.2, 6.8, 'the tables'), bx(5.7, 7.8, 0, 1.5, 0.2, 6.8, 'the tables'), bx(-3.55, -2.85, 2.9, 3.9, 3.25, 3.95, 'the mirror ball')],
 };
 // the truss pieces of a room (the hall's and the pub's are built in venue.ts from `truss`)
-function trussOf(r: Room): Seg[] {
+export function trussOf(r: Room): Seg[] {
   if (r.frame) return r.frame;
   // (a room's own spans from wall to wall: the pub's, the bar's rail, the church's beams; the hall's
   // truss on its towers below)

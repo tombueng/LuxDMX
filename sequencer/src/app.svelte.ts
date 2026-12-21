@@ -3035,7 +3035,7 @@ class App {
     const moved = before.filter((b) => { const f = this.show.fixtures.find((x) => x.id === b.id); return f && this.kinds[f.id] === 'mover' && JSON.stringify([f.x, f.y, f.p3, f.rot]) !== JSON.stringify([b.x, b.y, b.p3, b.rot]); });
     if (!moved.length) return;
     const room = roomFor(this.show.settings.stage3d), marks = this.show.settings.marks?.length ? this.show.settings.marks : calMarks(room);
-    const rig = (fixtures: Fixture[]): Rig => ({ fixtures, typeOf: (id) => this.types.get(id), kindOf: (id) => this.kinds[id] ?? 'other', room, marks });
+    const rig = (fixtures: Fixture[]): Rig => ({ fixtures, typeOf: (id) => this.types.get(fixtures.find((f) => f.id === id)?.typeId ?? ''), kindOf: (id) => this.kinds[id] ?? 'other', room, marks });
     const was = rig(this.show.fixtures.map((f) => moved.find((b) => b.id === f.id) ?? f));
     const n1 = moved.length === 1 ? 'Its beam' : 'Their beams';
     const keep = () => { const n = keepAims(this.show, this.programmer, moved, rig(this.show.fixtures), was); if (n) { this.engine.refresh(); this.markDirty(0); } return n; };

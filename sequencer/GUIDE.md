@@ -1144,8 +1144,24 @@ Three more demos come with their own room on the 3D stage:
   selection as the plan. **Move** and **Turn** put it where it really hangs (let go near a truss and it hangs on it,
   near the deck and it stands on it); Hang, On the deck and In front mount the whole selection.
   **Aim**: click a spot (the deck, the floor, a wall, the theatre's cyc, the cinema's screen) and the selected moving heads point there (it works out pan and tilt from
-  how each one hangs and its pan/tilt range; Record keeps it). Heads that were dark come on so you
-  see where they point, at half on stage and full while blind, and the note says how many. **Calibrate** (one head selected):
+  how each one hangs and its pan/tilt range, and from what lining them up on marks found out;
+  Record keeps it). Heads that were dark come on so you
+  see where they point, at half on stage and full while blind, and the note says how many.
+  Under the toolbar with Aim: **Aim at mark…** points them at one of the stage's marks (the ones
+  from Set up lights, or the stage's corners and centre when the show has none), and right after an
+  aim **Save as position preset** keeps it as one (each head its own pan and tilt; on a mark it's
+  that mark's preset, which follows when the heads are lined up again; the programmer then holds
+  the preset, so Record keeps the preset). A head that can't get there is said by name instead of
+  quietly staying put, and gets a red ring in 3D: **can't reach it** is past its pan/tilt range (it
+  stays where it was), **truss in the way** means it can point there but its beam would go through
+  a truss (the room's where it's shown, and your own; it's pointed there anyway). Another tool or
+  another selection clears the rings.
+  **Footprints** (under the toolbar in Select, Move, Turn and Aim) lays every lit light's pool on
+  the floor (on the deck where it's over the deck), see-through in its colour: where it is, which
+  way it points and how wide its beam is now, zoom included. Coverage and gaps at a glance while you
+  hang and point the rig. It's worked out four times a second, not every frame, and isn't in videos
+  or renders; pools on walls or the cyc aren't drawn, a beam pointing at the horizon is cut off at
+  30 m. Off by default, not kept. **Calibrate** (one head selected):
   point the real head at a spot on the stage with the pan/tilt pad, click that spot in 3D, and its
   pan and tilt offsets are set so the 3D stage and Aim agree with the room. A head that points
   the wrong way round: invert pan or tilt in its patch's **Mounting** tab (the offsets, swap and
