@@ -66,7 +66,7 @@
   import { fromWire, type Rig as LineRig } from '../model/lineUp';
   import { buildVenue } from './venue';
   import { OwnRig, middleOf } from './ownRig';
-  import { carriedBy, continueTruss, cornersOf, deckSize, freeEnd, hungOn, moveRig, newDeck, newTower, newTruss, orderAlong, resizeRig, seqAfter, shifted, snapDeck, snapEnds, snapTurn, spreadAlong, towersUnder, trussLen, turnRig, unheld, withDeckSize, DECK_HEIGHTS, DECK_SIZES, TRUSS_LENGTHS, TURN_SNAP, type RigDeck, type RigPiece, type RigTruss } from '../model/rigPieces';
+  import { carriedBy, connectedSet, continueTruss, cornersOf, deckSize, freeEnd, hungOn, lowestDrop, moveRig, moveSet, setCentre, towersForEnds, trussTurn, turnSet, newDeck, newTower, newTruss, orderAlong, resizeRig, seqAfter, shifted, snapDeck, snapEnds, snapTurn, spreadAlong, towersUnder, trussLen, turnRig, unheld, withDeckSize, DECK_HEIGHTS, DECK_SIZES, TRUSS_LENGTHS, TURN_SNAP, type RigDeck, type RigPiece, type RigTruss } from '../model/rigPieces';
   import { Rig, type RigFixture } from './rig';
   import { rigFixtureFull } from './rigOf';
   import { Particles } from './particles';
@@ -112,6 +112,17 @@
   // apart from the lights (selecting one lets go of the other)
   const rigNow = $derived(app.show.settings.stage3d?.rig ?? []);
   let pieceSel = $state<string | null>(null);
+  // more than one piece at once: a whole structure (double-click a piece, or its panel's "Whole
+  // structure": model/rigPieces.ts connectedSet), or pieces Shift+clicked onto the selection. The
+  // gizmo moves and turns them all together. Empty: just pieceSel (it's always one of them).
+  let pieceMulti = $state<string[]>([]);
+  const pieceSet = $derived(pieceMulti.length > 1 ? pieceMulti : pieceSel ? [pieceSel] : []);
+  // a truss lit up while its entry in the lights' "Hang on truss…" list is under the pointer
+  let hoverTruss = $state<string | null>(null);
+  // "Pick lights to hang…" on the selected truss: clicks on lights toggle them in pickIds (not the
+  // selection, that would let go of the truss); Done spreads them on it
+  let pickFor = $state<string | null>(null);
+  let pickIds = $state<string[]>([]);
   const ownRig = new OwnRig();
   // every light as the 3D stage needs it (rebuilt when the lights, their types or places change)
   // (a light without a 3D place of its own goes where its plan position puts it in this room)
@@ -362,7 +373,7 @@
     hemi = scene.getObjectByName('ambient:sky') as THREE.HemisphereLight | undefined;
     keyLight = scene.getObjectByName('ambient:key') as THREE.DirectionalLight | undefined;
     canvas!.setAttribute('aria-label', 'The stage in 3D: drag to look around, click a light to select it');
-    canvas!.addEventListener('pointerdown', pdown); canvas!.addEventListener('pointerup', pup);
+    canvas!.addEventListener('pointerdown', pdown); canvas!.addEventListener('pointerup', pup); canvas!.addEventListener('dblclick', dbl);
     // (this stage's own parts: made once, woken up again when it's shown again; a world built
     // anew, after the last one went back to the graphics chip, gets new ones)
     if (madeFor !== renderer) {
@@ -415,7 +426,7 @@
   // the world leaves this stage: on to the next one (3D still on), or back to the graphics chip
   function handOn(keep: boolean) {
     holding = false;
-    canvas?.removeEventListener('pointerdown', pdown); canvas?.removeEventListener('pointerup', pup);
+    canvas?.removeEventListener('pointerdown', pdown); canvas?.removeEventListener('pointerup', pup); canvas?.removeEventListener('dblclick', dbl);
     scene.remove(proxy); scene.remove(ownRig.group); scene.remove(footGroup);
     const s = scene, r = renderer;
     const freeAll = () => { free(s); (s.environment as THREE.Texture | null)?.dispose(); r.dispose(); r.forceContextLoss(); };
@@ -476,7 +487,7 @@
       controls.enabled = !on;
       // (one undo step for the whole drag: no saves half-way through it)
       // (a piece of your truss: it and what hangs on it, see pieceGrab)
-      if (on && gizmoOn === 'piece' && pieceSel) { pieceGrab(pieceSel, gizmo.mode === 'rotate' ? 'turn' : 'move'); return; }
+      if (on && gizmoOn === 'piece' && pieceSel) { pieceGrab(pieceSel, gizmo.mode === 'rotate' ? 'turn' : 'move', pieceMulti.length > 1 ? [...pieceMulti] : undefined); return; }
       if (!on && pieceDrag) { pieceDrop(); return; }
       if (on) { app.checkpoint(); app.holdUndo = true; grab(); } else { app.holdUndo = false; if (gizmo.mode === 'translate') snapAll(); dragStart = null; app.markDirty(0); app.lightsMoved(movedFrom); movedFrom = []; }
     });
@@ -537,12 +548,22 @@
       where: (id: string) => { const f = fixtures.find((x) => x.id === id); return f ? { ...f.p } : null; },
       // your own truss: the pieces, the one selected, where one's middle is on screen; moveRig moves
       // one by d as the gizmo's drag does (the same grab, move and let go: what hangs on it goes along)
-      rig: () => ({ pieces: $state.snapshot(rigNow), sel: pieceSel, drawn: ownRig.pieceCount, corners: cornersOf(rigNow), cornersDrawn: ownRig.cornerCount }),
+      rig: () => ({ pieces: $state.snapshot(rigNow), sel: pieceSel, set: [...pieceSet], lit: hoverTruss, picking: pickFor ? [...pickIds] : null, drawn: ownRig.pieceCount, corners: cornersOf(rigNow), cornersDrawn: ownRig.cornerCount }),
       screenOfPiece: (id: string) => { const p = rigNow.find((r) => r.id === id); if (!p) return null; const v = middleOf(p).project(camera), r = canvas!.getBoundingClientRect(); return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height }; },
       moveRig: (id: string, d: V3) => shiftPiece(id, d),
       // turnRig turns one by deg about its middle as the gizmo's Turn drag does (snapped to 15° unless
       // free, as with Shift held); length, height and spreading lights as the panels do them
       turnRig: (id: string, deg: number, free = false) => turnPiece(id, deg, free),
+      // a whole structure: select it as a double-click does; the selected set moved / turned as the
+      // gizmo's drag does (the same grab, move and let go)
+      lastClick: () => lastClick,
+      selectPiece: (id: string) => { if (!rigNow.some((r) => r.id === id)) return false; app.selectNone(); pieceSel = id; pieceMulti = []; return true; },
+      selectStructure: (id: string) => selectStructure(id),
+      togglePiece: (id: string) => togglePiece(id),
+      moveSel: (d: V3) => shiftSet(d),
+      turnSel: (deg: number, free = false) => turnSetBy(deg, free),
+      // picking lights to hang on the selected truss: a click on a light, as in 3D
+      pickLight: (id: string) => { if (!pickFor) return false; pickIds = pickIds.includes(id) ? pickIds.filter((x) => x !== id) : [...pickIds, id]; return true; },
       // the stage kit: a truss on at the selected one's free end, a deck, a deck's size and height
       continueTruss: (id: string, turn: 'left' | 'straight' | 'right') => continueAt(id, turn),
       addDeck: () => addDeck(),
@@ -678,10 +699,20 @@
   });
   // your truss as it is now (and which piece is selected); a piece that went (Undo, Delete) is let go
   $effect(() => {
-    const list = rigNow, sel = pieceSel, sig = JSON.stringify(list);
+    const list = rigNow, sel = pieceSel, sig = JSON.stringify(list), lit = new Set([...pieceSet, ...(hoverTruss ? [hoverTruss] : [])]);
     if (sel && !list.some((r) => r.id === sel)) { untrack(() => (pieceSel = null)); return; }
     if (!holding) return;
-    untrack(() => { void sig; ownRig.set(list, sel); showDecks(list); });
+    untrack(() => { void sig; ownRig.set(list, lit); showDecks(list); });
+  });
+  // (the set: only pieces that are still there, and only while pieceSel is one of them; another piece
+  // selected on its own lets go of it. Pick mode ends when its truss isn't the one selected any more)
+  $effect(() => {
+    const sel = pieceSel, ids = new Set(rigNow.map((r) => r.id));
+    untrack(() => {
+      if (pieceMulti.length && (!sel || !pieceMulti.includes(sel))) pieceMulti = [];
+      else if (pieceMulti.some((id) => !ids.has(id))) pieceMulti = pieceMulti.filter((id) => ids.has(id));
+      if (pickFor && pickFor !== sel) { pickFor = null; pickIds = []; }
+    });
   });
   // (a light selected: the piece is let go; and a readonly stage never holds one)
   $effect(() => { if (app.selected.length || readonly) untrack(() => (pieceSel = null)); });
@@ -693,11 +724,22 @@
     // (only while this stage has the world; on it again when it's shown again)
     if (!holding) return;
     const sel = app.selected, m = mode, piece = pieceSel ? rigNow.find((r) => r.id === pieceSel) : undefined, pieceAt = piece ? JSON.stringify(piece) : '';
+    const multi = pieceMulti.length > 1 ? pieceMulti : [], multiAt = multi.length ? JSON.stringify(rigNow.filter((r) => multi.includes(r.id))) : '';
     // (and wherever they are now: after Hang, Reset or Undo it sits on them, not where they were)
     const where = fixtures.filter((x) => sel.includes(x.id)).map((f) => `${f.p.x},${f.p.y},${f.p.z},${f.rot.yaw},${f.rot.pitch},${f.rot.roll}`).join();
     untrack(() => {
-      void where; void pieceAt;
+      void where; void pieceAt; void multiAt;
       if (!gizmo || dragStart || pieceDrag) return;
+      // (a whole structure: the gizmo on its middle; Turn goes round that, 15° steps (a quarter with a deck in it))
+      if (multi.length && (m === 'select' || m === 'move' || m === 'turn') && !readonly) {
+        gizmoOn = 'piece';
+        proxy.position.copy(setMiddle(multi)); proxy.quaternion.identity();
+        gizmo.setMode(m === 'turn' ? 'rotate' : 'translate'); gizmo.setSpace('world'); gizmo.setTranslationSnap(0.05);
+        gizmo.setRotationSnap(setHasDeck(multi) ? Math.PI / 2 : shiftHeld ? null : TURN_SNAP * RD);
+        gizmo.showX = gizmo.showZ = m !== 'turn'; gizmo.showY = true;
+        gizmo.attach(proxy);
+        return;
+      }
       if (piece && (m === 'select' || m === 'move' || m === 'turn') && !readonly) {
         gizmoOn = 'piece';
         // (Turn: a truss goes round its middle about the vertical, the one ring; a tower doesn't turn)
@@ -768,19 +810,54 @@
   // (app.lightsMoved, the show's pick). One undo step for the drag.
   // A truss turned (Turn): it goes round its middle about the vertical, what hangs on it goes round
   // with it (each light's yaw turned by as much), its towers too; 15° steps, Shift held: free.
-  let pieceDrag: { id: string; how: 'move' | 'turn'; from: THREE.Vector3; start: Parameters<typeof turnRig>[3]; rots: Map<string, Rot> } | null = null;
+  // A whole structure (or pieces picked with Shift) dragged or turned: `ids` all of them, every light
+  // on any of them along (model/rigPieces.ts moveSet, turnSet round the set's middle); one undo step.
+  let pieceDrag: { id: string; ids?: string[]; how: 'move' | 'turn'; from: THREE.Vector3; start: Parameters<typeof turnRig>[3]; rots: Map<string, Rot>; exact?: boolean } | null = null;
   let shiftHeld = false;
-  function pieceGrab(id: string, how: 'move' | 'turn' = 'move') {
+  // the middle of a set of pieces, where the gizmo sits (over the floor: half way up its highest piece)
+  function setMiddle(ids: string[]) {
+    const c = setCentre(rigNow, ids), ps = rigNow.filter((r) => ids.includes(r.id));
+    const top = Math.max(0, ...ps.map((p) => middleOf(p).y));
+    return new THREE.Vector3(c.x, top, c.z);
+  }
+  const setHasDeck = (ids: string[]) => rigNow.some((r) => r.kind === 'deck' && ids.includes(r.id));
+  function pieceGrab(id: string, how: 'move' | 'turn' = 'move', ids?: string[]) {
     const rig = $state.snapshot(rigNow) as RigPiece[], p = rig.find((r) => r.id === id);
     if (!p) return;
     app.checkpoint(); app.holdUndo = true;
     const lights = fixtures.map((f) => ({ id: f.id, p: { ...f.p }, yaw: f.rot.yaw }));
-    const hung = carriedBy(p, lights);
+    const hung = ids ? [...new Set(rig.filter((r) => ids.includes(r.id)).flatMap((r) => carriedBy(r, lights)))] : carriedBy(p, lights);
     movedFrom = $state.snapshot(app.show.fixtures.filter((f) => hung.includes(f.id))) as Fixture[];
-    pieceDrag = { id, how, from: proxy.position.clone(), start: { rig, lights, hung, towers: p.kind === 'truss' ? towersUnder(p, rig) : [] }, rots: new Map(fixtures.filter((f) => hung.includes(f.id)).map((f) => [f.id, { ...f.rot }])) };
+    pieceDrag = { id, ids, how, from: proxy.position.clone(), start: { rig, lights, hung, towers: !ids && p.kind === 'truss' ? towersUnder(p, rig) : [] }, rots: new Map(fixtures.filter((f) => hung.includes(f.id)).map((f) => [f.id, { ...f.rot }])) };
+  }
+  // the lights a move or turn took along: where they are now (a turn: their yaw too)
+  function placeCarried(lights: { id: string; p3: V3; yaw?: number }[]) {
+    for (const l of lights) {
+      const f = app.show.fixtures.find((x) => x.id === l.id), rot = pieceDrag!.rots.get(l.id);
+      if (!f) continue;
+      f.p3 = l.p3;
+      // (its turn kept as it is: one without its own would be turned again for its new place)
+      if (l.yaw !== undefined && rot) f.rot = { ...rot, yaw: l.yaw }; else f.rot ??= rot;
+      const pl = worldToPlan(l.p3.x, l.p3.z, room); f.x = pl.x; f.y = pl.y;
+    }
   }
   function pieceMoved(free = false) {
     if (!pieceDrag || !app.show.settings.stage3d) return;
+    if (pieceDrag.ids) {
+      const ids = pieceDrag.ids;
+      if (pieceDrag.how === 'turn') {
+        const raw = new THREE.Euler().setFromQuaternion(proxy.quaternion, 'YXZ').y / RD;
+        const deg = setHasDeck(ids) ? snapTurn(Math.round(raw / 90) * 90, true) : snapTurn(raw, free);
+        const r = turnSet(rigNow, ids, deg, pieceDrag.start);
+        app.show.settings.stage3d.rig = r.rig; placeCarried(r.lights);
+        return;
+      }
+      const d = proxy.position.clone().sub(pieceDrag.from);
+      d.y = Math.max(d.y, lowestDrop(pieceDrag.start.rig, ids));
+      const r = moveSet(rigNow, ids, { x: d.x, y: d.y, z: d.z }, pieceDrag.start);
+      app.show.settings.stage3d.rig = r.rig; placeCarried(r.lights);
+      return;
+    }
     if (pieceDrag.how === 'turn') {
       const deg = snapTurn(new THREE.Euler().setFromQuaternion(proxy.quaternion, 'YXZ').y / RD, free);
       const r = turnRig(rigNow, pieceDrag.id, deg, pieceDrag.start);
@@ -798,8 +875,10 @@
     // deck on its shortest legs)
     if (p.kind === 'deck') d.y = Math.max(d.y, DECK_HEIGHTS[0] - p.h);
     else d.y = Math.max(d.y, 0.5 - (p.kind === 'truss' ? Math.min(p.a.y, p.b.y) : p.h));
-    // (a truss end near another's snaps onto it: a corner there; a deck's edge butts onto its neighbour's)
-    if (p.kind === 'truss') {
+    // (a truss end near another's snaps onto it: a corner there; a deck's edge butts onto its neighbour's;
+    // not for numbers typed in: those are where it goes)
+    if (pieceDrag.exact) { /* as typed */ }
+    else if (p.kind === 'truss') {
       const s = snapEnds(shifted(p, d) as RigTruss, pieceDrag.start.rig, pieceDrag.start.towers);
       if (s) d.add(new THREE.Vector3(s.x, s.y, s.z));
     } else if (p.kind === 'deck') {
@@ -808,13 +887,7 @@
     }
     const r = moveRig(rigNow, pieceDrag.id, { x: d.x, y: d.y, z: d.z }, pieceDrag.start);
     app.show.settings.stage3d.rig = r.rig;
-    for (const l of r.lights) {
-      const f = app.show.fixtures.find((x) => x.id === l.id);
-      if (!f) continue;
-      // (its turn kept as it is: one without its own would be turned again for its new place)
-      f.p3 = l.p3; f.rot ??= pieceDrag.rots.get(l.id);
-      const pl = worldToPlan(l.p3.x, l.p3.z, room); f.x = pl.x; f.y = pl.y;
-    }
+    placeCarried(r.lights);
   }
   function pieceDrop() {
     // (the pieces as they were when it began: a deck that moved or went up, the old spots on it there)
@@ -823,12 +896,46 @@
     app.lightsMoved(movedFrom, was); movedFrom = [];
   }
   // a piece moved by d / a truss turned by deg in one go, through the drag's own grab, move and let go
-  function shiftPiece(id: string, d: V3) {
+  // (`exact`: numbers typed in, no snapping onto the next truss's end or deck's edge)
+  function shiftPiece(id: string, d: V3, exact = false) {
     const p = rigNow.find((r) => r.id === id);
     if (!p) return false;
     app.selectNone(); pieceSel = id; proxy.position.copy(middleOf(p)); proxy.quaternion.identity();
-    pieceGrab(id, 'move'); proxy.position.add(new THREE.Vector3(d.x, d.y, d.z)); pieceMoved(); pieceDrop();
+    pieceGrab(id, 'move'); if (pieceDrag) pieceDrag.exact = exact;
+    proxy.position.add(new THREE.Vector3(d.x, d.y, d.z)); pieceMoved(); pieceDrop();
     return true;
+  }
+  // the selected set (a whole structure) moved by d / turned by deg in one go, as the gizmo's drag does
+  function shiftSet(d: V3) {
+    const ids = pieceMulti.length > 1 && pieceSel ? [...pieceMulti] : [];
+    if (!ids.length) return false;
+    proxy.position.copy(setMiddle(ids)); proxy.quaternion.identity();
+    pieceGrab(pieceSel!, 'move', ids); proxy.position.add(new THREE.Vector3(d.x, d.y, d.z)); pieceMoved(); pieceDrop();
+    return true;
+  }
+  function turnSetBy(deg: number, free = false) {
+    const ids = pieceMulti.length > 1 && pieceSel ? [...pieceMulti] : [];
+    if (!ids.length) return false;
+    proxy.position.copy(setMiddle(ids)); proxy.quaternion.identity();
+    pieceGrab(pieceSel!, 'turn', ids); proxy.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), deg * RD); pieceMoved(free); pieceDrop();
+    proxy.quaternion.identity();
+    return true;
+  }
+  // Whole structure: everything joined to the piece (model/rigPieces.ts connectedSet), all selected
+  function selectStructure(id: string) {
+    const ids = connectedSet(rigNow, id);
+    if (!ids.length) return [];
+    app.selectNone(); pieceSel = id; pieceMulti = ids.length > 1 ? ids : [];
+    return ids;
+  }
+  // Shift+click on a piece: on to the selection, or off it again
+  function togglePiece(id: string) {
+    const now = pieceSet;
+    app.selectNone();
+    if (!now.includes(id)) { pieceMulti = [...now, id]; pieceSel = id; return; }
+    const left = now.filter((x) => x !== id);
+    pieceMulti = left.length > 1 ? left : [];
+    pieceSel = left.length ? left[left.length - 1] : null;
   }
   function turnPiece(id: string, deg: number, free = false) {
     const p = rigNow.find((r) => r.id === id);
@@ -891,6 +998,44 @@
   }
   // the lights already on the selected truss, spread out evenly on it again
   const respread = (t: RigTruss) => spreadOn(t.id, hungOn(t, fixtures.map((f) => ({ id: f.id, p: f.p }))));
+  // "Pick lights to hang…": clicks on lights pick them (the truss stays selected); Done spreads them on it
+  function startPick(id: string) { pickFor = id; pickIds = []; }
+  function donePick() {
+    const id = pickFor, ids = [...pickIds];
+    pickFor = null; pickIds = [];
+    return id && ids.length ? spreadOn(id, ids) : 0;
+  }
+  // "Towers under both ends": a tower under each end that has none (its top at the truss's top)
+  function towersBoth(id: string) {
+    const add = towersForEnds($state.snapshot(rigNow) as RigPiece[], id, rigSeq());
+    if (!add.length) return 0;
+    app.checkpoint();
+    putRig([...rigNow, ...add], id);
+    return add.length;
+  }
+  // Pieces by numbers: X and Z of its middle (a tower's place), its turn (a truss: which way it runs;
+  // a deck: 0 or 90), a tower's height (its top). Through the drag's own path: what's on it goes along
+  // and keeps its aim (app.lightsMoved); no snapping onto the next piece, it goes where it's typed.
+  function setPieceAt(id: string, k: 'x' | 'z' | 'turn' | 'h', v: number) {
+    const p = rigNow.find((r) => r.id === id);
+    if (!p || !Number.isFinite(v)) return false;
+    if (k === 'turn') {
+      if (p.kind === 'tower') return false;
+      const now = p.kind === 'truss' ? trussTurn(p) : p.d > p.w + 0.005 ? 90 : 0;
+      const want = p.kind === 'deck' ? Math.round(v / 90) * 90 : v, d = snapTurn(want - now, true);
+      return d === 0 ? true : turnPiece(id, d, true);
+    }
+    if (k === 'h') return p.kind === 'tower' ? shiftPiece(id, { x: 0, y: Math.max(0.5, Math.min(room.ceiling, v)) - p.h, z: 0 }, true) : false;
+    const m = middleOf(p), lim = 200, w = Math.max(-lim, Math.min(lim, v));
+    return shiftPiece(id, { x: k === 'x' ? w - m.x : 0, y: 0, z: k === 'z' ? w - m.z : 0 }, true);
+  }
+  // the stage's front edge (the room's deck; a room without one: the front of the plan's area)
+  const stageFront = () => (room.deck.x > 0 ? room.deck.z1 : room.zc + room.D / 2);
+  // how far a point is from it, in words ("2.0 m behind the front")
+  function fromFront(z: number) {
+    const d = stageFront() - z;
+    return Math.abs(d) < 0.15 ? 'over the stage front' : d > 0 ? `${d.toFixed(1)} m behind the front` : `${(-d).toFixed(1)} m in front of the stage`;
+  }
   // where a new piece goes: over the middle of the deck (the room's middle without one), a metre
   // under the room's lowest truss (clear of it), at least 2.5 m over what's under it
   function newHeight() {
@@ -988,9 +1133,28 @@
   const pieceName = (p: RigPiece) => p.kind === 'truss' ? `Truss, ${(Math.hypot(p.b.x - p.a.x, p.b.y - p.a.y, p.b.z - p.a.z)).toFixed(1)} m` : p.kind === 'deck' ? `Deck, ${deckSize(p)?.label ?? `${p.w} x ${p.d} m`}, ${p.h.toFixed(1)} m high` : `Tower, ${p.h.toFixed(1)} m`;
   const deckOn = $derived(selPiece?.kind === 'deck' ? carriedBy(selPiece, fixtures.map((f) => ({ id: f.id, p: f.p }))).length : 0);
   const selFree = $derived(selPiece?.kind === 'truss' ? freeEnd(selPiece, rigNow) : undefined);
+  // how many pieces the selected one's whole structure has (1: it's on its own); an end of it with no tower
+  const selStructure = $derived(selPiece ? connectedSet(rigNow, selPiece.id).length : 0);
+  const towersMissing = $derived(selPiece?.kind === 'truss' && towersForEnds(rigNow, selPiece.id).length > 0);
+  // the set selected: what it is ("4 trusses, 4 towers") and how many lights are on it
+  let hangOpen = $state(false);
+  $effect(() => { if (!app.selected.length) untrack(() => { hangOpen = false; hoverTruss = null; }); });
+  const setName = $derived.by(() => {
+    const ps = rigNow.filter((r) => pieceMulti.includes(r.id)), n = (k: string) => ps.filter((p) => p.kind === k).length;
+    return [['truss', 'truss', 'trusses'], ['tower', 'tower', 'towers'], ['deck', 'deck', 'decks']].filter(([k]) => n(k)).map(([k, one, many]) => `${n(k)} ${n(k) === 1 ? one : many}`).join(', ');
+  });
+  const setOn = $derived.by(() => {
+    if (pieceMulti.length < 2) return 0;
+    const ls = fixtures.map((f) => ({ id: f.id, p: f.p }));
+    return new Set(rigNow.filter((r) => pieceMulti.includes(r.id)).flatMap((r) => carriedBy(r, ls))).size;
+  });
   const lenLabel = (v: number) => `${Math.round(v * 100) / 100} m`;
-  // a truss by its name in a list (truss2 → "Truss 2, 4 m")
-  const trussLabel = (t: RigTruss) => `${t.id.replace(/^truss(\d+)$/, 'Truss $1')}, ${lenLabel(trussLen(t))}`;
+  // a truss by its name in a list, and where it is (truss2 → "Truss 2, 4 m, over the stage front, 5.5 m
+  // up"; off the middle across the stage, its X too: two side by side would read the same)
+  const trussLabel = (t: RigTruss) => {
+    const mx = (t.a.x + t.b.x) / 2, mz = (t.a.z + t.b.z) / 2, y = Math.min(t.a.y, t.b.y);
+    return `${t.id.replace(/^truss(\d+)$/, 'Truss $1')}, ${lenLabel(trussLen(t))}, ${fromFront(mz)}${Math.abs(mx) >= 0.5 ? `, X ${mx.toFixed(1)}` : ''}, ${y.toFixed(1)} m up`;
+  };
   const ownTrusses = $derived(rigNow.filter((r): r is RigTruss => r.kind === 'truss'));
   // (what holds it up: nothing under it or its frame, or one of its ends on nothing; model/rigPieces.ts unheld)
   const selUnheld = $derived.by(() => {
@@ -1090,8 +1254,18 @@
   let down: { x: number; y: number } | null = null;
   function at(e: PointerEvent) { const r = shown(); ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); ray.setFromCamera(ndc, camera); }
   function pdown(e: PointerEvent) { down = { x: e.clientX, y: e.clientY }; }
+  // (dev only, for the tests: what the last click's ray hit)
+  let lastClick: { n: number; light: string | null; piece: string | null; shift: boolean; skipped?: boolean } | null = null, clickN = 0;
+  // a double-click on a piece of your truss: the whole structure it's part of
+  function dbl(e: MouseEvent) {
+    if (readonly || pickFor || !(mode === 'select' || mode === 'move' || mode === 'turn') || gizmo?.dragging) return;
+    const r = shown(); ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); ray.setFromCamera(ndc, camera);
+    if (rig.pick(ray)) return;
+    const pc = ownRig.pick(ray);
+    if (pc) selectStructure(pc.id);
+  }
   function pup(e: PointerEvent) {
-    if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5 || e.button !== 0 || gizmo.dragging) { down = null; return; }
+    if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5 || e.button !== 0 || gizmo.dragging) { if (import.meta.env.DEV) lastClick = { n: ++clickN, light: null, piece: null, shift: e.shiftKey, skipped: true }; down = null; return; }
     down = null;
     at(e);
     if (mode === 'aim' && !readonly) { aim(); return; }
@@ -1099,11 +1273,16 @@
     if (mode === 'measure') { measure(); return; }
     if (readonly) return;                  // (a Live page or the timeline's picture: looking, not picking lights)
     const id = rig.pick(ray);
+    if (import.meta.env.DEV) lastClick = { n: ++clickN, light: id ?? null, piece: ownRig.pick(ray)?.id ?? null, shift: e.shiftKey };
+    // (picking lights to hang on the selected truss: a click on one puts it on the list or takes it off)
+    if (pickFor) { if (id) pickIds = pickIds.includes(id) ? pickIds.filter((x) => x !== id) : [...pickIds, id]; return; }
     if (id) { pieceSel = null; app.select(id, e.shiftKey || e.ctrlKey || e.metaKey); return; }
-    // (a piece of your truss: selected on its own, the gizmo on it)
+    // (a piece of your truss: selected on its own, the gizmo on it; Shift: on to the ones selected, or off)
     const pc = mode === 'select' || mode === 'move' || mode === 'turn' ? ownRig.pick(ray) : undefined;
-    if (pc) { app.selectNone(); pieceSel = pc.id; return; }
-    pieceSel = null;
+    if (pc && e.shiftKey) { togglePiece(pc.id); return; }
+    if (pc) { app.selectNone(); pieceSel = pc.id; pieceMulti = []; return; }
+    // (a Shift+click that missed keeps the pieces selected: it was meant to add one)
+    if (!e.shiftKey) pieceSel = null;
     if (!e.shiftKey && mode === 'select') app.selectNone();
   }
   // where the click meets the deck (or the floor in front of it)
@@ -1548,7 +1727,7 @@
     const real = Math.min(0.5, (now - last) / 1000), dt = Math.min(0.1, real); last = now;
     const t = now / 1000;
     // (a Live page's or the timeline's stage is for looking: no selection on it, as on the plan)
-    const sel = readonly || src ? new Set<string>() : new Set(app.selected);
+    const sel = readonly || src ? new Set<string>() : new Set(pickFor ? pickIds : app.selected);
     rig.marks = ui.selMarks ? 1 : 0;
     // haze: a base so beams show, more while a fog or haze machine runs
     let smoke = 0;
@@ -1963,7 +2142,8 @@
   function shiftKey(e: KeyboardEvent) {
     if (shiftHeld === e.shiftKey) return;
     shiftHeld = e.shiftKey;
-    if (gizmo && gizmoOn === 'piece' && gizmo.mode === 'rotate' && selPiece?.kind !== 'deck') gizmo.setRotationSnap(shiftHeld ? null : TURN_SNAP * RD);
+    const deck = pieceMulti.length > 1 ? setHasDeck(pieceMulti) : selPiece?.kind === 'deck';
+    if (gizmo && gizmoOn === 'piece' && gizmo.mode === 'rotate' && !deck) gizmo.setRotationSnap(shiftHeld ? null : TURN_SNAP * RD);
   }
   function keys(e: KeyboardEvent) {
     shiftKey(e);
@@ -1971,8 +2151,9 @@
     // (a piece of your truss selected: Delete takes it away, Escape lets go of it; not while typing)
     const typing = (e.target as HTMLElement | null)?.closest?.('input, textarea, select, [contenteditable="true"]');
     if (pieceSel && shownNow && !readonly && !dialogOpen() && !typing && !e.ctrlKey && !e.metaKey && !e.altKey) {
-      if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); void removePiece(pieceSel); }
-      else if (e.key === 'Escape' && !venuePanel) { e.preventDefault(); pieceSel = null; }
+      // (several selected: Delete leaves them be, one at a time is safer; Escape ends picking lights first)
+      if ((e.key === 'Delete' || e.key === 'Backspace') && pieceMulti.length < 2 && !pickFor) { e.preventDefault(); void removePiece(pieceSel); }
+      else if (e.key === 'Escape' && !venuePanel) { e.preventDefault(); if (pickFor) { pickFor = null; pickIds = []; } else pieceSel = null; }
     }
     else if (e.key === 'Escape' && mode === 'measure' && meas && shownNow && !dialogOpen()) { e.preventDefault(); meas = null; }
   }
@@ -2201,17 +2382,22 @@
           <button class="ghost" onclick={() => mount('floor')} title="On the floor in front of the stage">In front</button>
           {#if selFx.length > 2}<button class="ghost" onclick={spread} title="Evenly between the outermost two">Spread</button>{/if}
           {#if ownTrusses.length}
-            <!-- (onto one of your own trusses: spread evenly along it, hung under it) -->
-            <select class="hangon" aria-label="Hang on truss" title="Spread them evenly along one of your trusses, hung under it (the outer two a quarter metre in from its ends)" value=""
-              onchange={(e) => { const el = e.target as HTMLSelectElement, id = el.value; el.value = ''; if (id) spreadOn(id, [...app.selected]); }}>
-              <option value="">Hang on truss…</option>
-              {#each ownTrusses as t (t.id)}<option value={t.id}>{trussLabel(t)}</option>{/each}
-            </select>
+            <!-- (onto one of your own trusses: spread evenly along it, hung under it; the list's entry
+                 under the pointer lights its truss up in 3D) -->
+            <button class="ghost" aria-expanded={hangOpen} onclick={() => { hangOpen = !hangOpen; hoverTruss = null; }} title="Spread them evenly along one of your trusses, hung under it (the outer two a quarter metre in from its ends)">Hang on truss…</button>
           {/if}
           <button class="ghost" onclick={() => mountThem(app.selected[0])} title="Place and turn them: in a row, an arc, a circle, on a truss; all pointed the same way, at a mark or fanned out; pan, tilt, beam and brightness">Place…</button>
           <button class="ghost" onclick={resetPlace} title="Back to where the plan puts them">Reset</button>
         {/if}
       </div>
+      {#if selOpen && hangOpen && ownTrusses.length}
+        <div class="fields hanglist" role="group" aria-label="Hang on truss">
+          {#each ownTrusses as t (t.id)}
+            <button class="ghost" onmouseenter={() => (hoverTruss = t.id)} onmouseleave={() => (hoverTruss = null)} onfocus={() => (hoverTruss = t.id)} onblur={() => (hoverTruss = null)}
+              onclick={() => { hangOpen = false; hoverTruss = null; spreadOn(t.id, [...app.selected]); }}>{trussLabel(t)}</button>
+          {/each}
+        </div>
+      {/if}
       <!-- one value for all of them (empty: they differ), or − / + to move each one by a step -->
       {#if selOpen}
       <div class="fields">
@@ -2229,7 +2415,19 @@
       {/if}
     </div>
   {/if}
-  {#if !readonly && selPiece}
+  {#if !readonly && pieceMulti.length > 1}
+    <!-- (a whole structure, or pieces picked with Shift: moved and turned together) -->
+    <div class="sel" role="group" aria-label="The selected structure">
+      <div class="row1">
+        <b>{setName}</b>
+        <span class="faint">{setOn === 0 ? 'nothing on them' : setOn === 1 ? '1 light on them' : `${setOn} lights on them`}</span>
+        <button class="ghost" onclick={() => (pieceMulti = [])} title="Back to the one you clicked first, on its own">Just this one</button>
+      </div>
+      {#if mode === 'turn'}<span class="faint hint">Drag the ring to turn them all round their middle ({setHasDeck(pieceMulti) ? 'a quarter at a time, there\'s a deck in it' : '15° steps, Shift held: free'}): what's on them turns with them.</span>
+      {:else if mode === 'select' || mode === 'move'}<span class="faint hint">Drag the arrows to move them all: what hangs or stands on them goes along. Shift+click a piece to add it or take it off.</span>{/if}
+    </div>
+  {:else if !readonly && selPiece}
+    {@const mid = middleOf(selPiece)}
     <div class="sel" role="group" aria-label={selPiece.kind === 'deck' ? 'The selected deck' : 'The selected truss'}>
       <div class="row1">
         <b>{pieceName(selPiece)}</b>
@@ -2239,8 +2437,45 @@
         {#if selPiece.kind === 'truss'}<button class="ghost" onclick={addTower} title="A ground support tower under its free end">Tower under it</button>{/if}
         {#if selPiece.kind === 'deck'}<span class="faint">{deckOn === 0 ? 'nothing on it' : deckOn === 1 ? '1 light on it' : `${deckOn} lights on it`}</span>
           <button class="ghost" onclick={() => turnPiece(selPiece.id, 90)} title="A quarter turn round its middle (what stands on it turns along)">Turn 90°</button>{/if}
+        {#if selStructure > 1}<button class="ghost" onclick={() => selectStructure(selPiece.id)} title="Everything joined to it ({selStructure} pieces: trusses joined at the corners, the towers under them, decks butted on): moved and turned together. Double-click a piece does it too.">Whole structure</button>{/if}
         <button class="ghost" onclick={() => void removePiece(selPiece.id)} title="Take it away (Delete); with lights on it, it asks whether they come down too">Delete</button>
       </div>
+      {#if selPiece.kind === 'truss'}
+        <div class="fields" role="group" aria-label="Build on it">
+          {#if towersMissing}<button class="ghost" onclick={() => towersBoth(selPiece.id)} title="A ground support tower under each end that has none, its top at the truss's top">Towers under both ends</button>{/if}
+          {#if pickFor === selPiece.id}
+            <span class="faint" role="status">Click lights to pick them: {pickIds.length === 1 ? '1 picked' : `${pickIds.length} picked`}</span>
+            <button class="ghost" onclick={donePick} disabled={!pickIds.length} title="Spread the picked lights evenly along it, hung under it (their looks keep their spots)">Done</button>
+            <button class="ghost" onclick={() => { pickFor = null; pickIds = []; }}>Cancel</button>
+          {:else}
+            <button class="ghost" onclick={() => startPick(selPiece.id)} title="Click the lights in 3D to hang on it (the truss stays selected), then Done: they're spread evenly along it">Pick lights to hang…</button>
+          {/if}
+        </div>
+      {/if}
+      <!-- (by numbers: its middle's X and Z, its turn; a tower's height. What's on it goes along;
+           in the row of its other fields, so the panel stays low over the stage) -->
+      {#snippet whereAt()}
+        <span class="where" role="group" aria-label="Where it is">
+        <label class="fld"><span>X m</span>
+          <input type="number" step="0.1" value={Math.round(mid.x * 100) / 100} aria-label="X (m)" title="Across the stage (its middle; 0 the middle of the stage)"
+            onchange={(e) => setPieceAt(selPiece.id, 'x', (e.target as HTMLInputElement).valueAsNumber)} onkeydown={(e) => e.stopPropagation()} /></label>
+        <label class="fld"><span>Z m</span>
+          <input type="number" step="0.1" value={Math.round(mid.z * 100) / 100} aria-label="Z (m)" title="Front to back (its middle; more is nearer the audience)"
+            onchange={(e) => setPieceAt(selPiece.id, 'z', (e.target as HTMLInputElement).valueAsNumber)} onkeydown={(e) => e.stopPropagation()} /></label>
+        {#if selPiece.kind === 'tower'}
+          <label class="fld"><span>Height m</span>
+            <input type="number" min="0.5" step="0.1" value={selPiece.h} aria-label="Tower height (m)" title="Its top over the floor"
+              onchange={(e) => setPieceAt(selPiece.id, 'h', (e.target as HTMLInputElement).valueAsNumber)} onkeydown={(e) => e.stopPropagation()} /></label>
+        {:else}
+          <label class="fld"><span>Turn °</span>
+            <input type="number" step={selPiece.kind === 'deck' ? 90 : 15} value={selPiece.kind === 'truss' ? trussTurn(selPiece) : selPiece.d > selPiece.w + 0.005 ? 90 : 0} aria-label="Turn (°)"
+              title={selPiece.kind === 'deck' ? 'A quarter at a time: 0 or 90' : 'Which way it runs, seen from above: 0 across the stage, 90 front to back'}
+              onchange={(e) => setPieceAt(selPiece.id, 'turn', (e.target as HTMLInputElement).valueAsNumber)} onkeydown={(e) => e.stopPropagation()} /></label>
+        {/if}
+        <span class="faint hint front">{fromFront(mid.z)}</span>
+        </span>
+      {/snippet}
+      {#if selPiece.kind === 'tower'}<div class="fields">{@render whereAt()}</div>{/if}
       {#if selPiece.kind === 'truss' && selFree}
         <!-- (on from its free end: a square frame is Add truss and three clicks here) -->
         <div class="fields" role="group" aria-label="Add truss at its end">
@@ -2265,6 +2500,7 @@
               {#if !DECK_HEIGHTS.includes(selPiece.h)}<option value={String(selPiece.h)}>{selPiece.h} m</option>{/if}
               {#each DECK_HEIGHTS as v (v)}<option value={String(v)}>{v} m</option>{/each}
             </select></label>
+          {@render whereAt()}
         </div>
       {/if}
       {#if selPiece.kind === 'truss'}
@@ -2280,6 +2516,7 @@
           <label class="fld"><span>Height m</span>
             <input type="number" min="0.5" step="0.1" value={Math.round(Math.min(selPiece.a.y, selPiece.b.y) * 100) / 100} aria-label="Truss height (m)" title="Its bottom chord over the floor: what hangs on it goes up or down with it"
               onchange={(e) => setHeight(selPiece.id, (e.target as HTMLInputElement).valueAsNumber)} onkeydown={(e) => e.stopPropagation()} /></label>
+          {@render whereAt()}
         </div>
       {/if}
       {#if mode === 'select' || mode === 'move'}<span class="faint hint">Drag the arrows to move it{selPiece.kind === 'truss' ? ': what hangs on it goes along, an end let go near another truss\'s end joins it' : selPiece.kind === 'deck' ? ': what stands on it goes along, its edges snap to the decks next to it' : ''}.</span>{/if}
@@ -2361,6 +2598,9 @@
   .venue .ownrig button { font-size: .8rem; padding: .2rem .5rem; }
   .sel .hint { font-size: .75rem; }
   .sel .unheld { color: var(--orange); }
+  .sel .where { display: flex; gap: .45rem; flex-wrap: wrap; }
+  .sel .front { align-self: flex-end; padding-bottom: .2rem; }
+  .sel .fld > input[type='number'] { width: 4.6em; padding: .1rem .25rem; font-size: .8rem; min-height: 0; }
   .rpanel .what { flex: 1 1 100%; display: flex; flex-direction: column; gap: .2rem; }
   .rpanel .what input[type=number] { width: 4.2em; padding: .05rem .25rem; font-size: .8rem; min-height: 0; }
   .rpanel .what .secs { padding-left: 1.4rem; }

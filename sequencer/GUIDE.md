@@ -1287,8 +1287,15 @@ Three more demos come with their own room on the 3D stage:
   (it glows orange; that lets go of the lights, and a light clicked lets go of it): the panel at the
   bottom says how long it is and how many lights hang on it, "nothing holds it up" when no tower
   stands under it or the frame it's part of (the costs count chain hoists for it then; "an end on
-  nothing" when one end is), **Tower under it**, **Delete** (or the
-  Delete key; Escape lets go of it). **Length** picks one of the standard F34 lengths (1, 1.5, 2,
+  nothing" when one end is), **Tower under it**, **Towers under both ends** (a tower under each
+  end that has none, its top at the truss's top), **Delete** (or the
+  Delete key; Escape lets go of it).
+  **By numbers**: every piece's panel has **X m** and **Z m** (a truss's or a deck's middle, a
+  tower's place; X across the stage, 0 its middle, Z more towards the audience) and **Turn °** for a
+  truss (which way it runs seen from above: 0 across the stage, 90 front to back) or a deck (0 or 90),
+  **Height m** for a tower (its top). Type one and it goes there the same way a drag takes it, lights
+  on it and all (their beams as for a move), only without snapping onto the next piece. Next to
+  them it says how far it is from the stage's front edge ("2.0 m behind the front"). **Length** picks one of the standard F34 lengths (1, 1.5, 2,
   2.5, 3, 4, 5, 6, 8, 10 or 12 m): it keeps its middle, the towers under its ends go to the new ends,
   and the lights on it stay put, unless one would end up past an end, then they're all spread out
   along the new length instead. **Height m** is its bottom chord over the floor: type one and it goes
@@ -1311,6 +1318,15 @@ Three more demos come with their own room on the 3D stage:
   going out along it) or straight on, with the corner block between. The new one is selected, so
   the next click goes on from its end: **Add truss**, then Left three times, is a square frame with
   four corners.
+  **Moving a whole structure**: double-click a piece (or **Whole structure** in its panel) and
+  everything joined to it is selected: the trusses joined at its corners and on round the frame, the
+  towers under their ends, decks butted onto each other. Shift+click a truss, tower or deck to put
+  it on the selection or take it off again. The arrows then move the lot at once, and **Turn** turns
+  it round its middle (15° steps, Shift free; a set with a deck in it turns a quarter at a time):
+  every light hanging on any of those trusses or standing on those decks goes along, the heads'
+  beams as for a move, one Undo step. **Just this one** goes back to the piece on its own. Moving one
+  truss of a frame on its own still works, its corners then open up (pull it back near and they
+  snap shut again). Delete only takes single pieces.
   **Stage decks**: **Venue** → **Add deck** puts a 2 x 1 m deck on 0.4 m legs on the floor (in front
   of the room's stage, or in its middle without one); click Add deck again and the next one butts on to
   the right of the last, so a row is a few clicks. Select one to move it with the arrows: let go
@@ -1322,11 +1338,15 @@ Three more demos come with their own room on the 3D stage:
   its beams kept on their spots aims at the deck, not at the floor under it. Deleting a deck puts
   what stood on it down on the floor.
   **Putting lights on it**: select the lights, then **Hang on truss…** in their panel (it lists your
-  trusses) spreads them evenly along the one you pick, in the order they come along it, the outer two
+  trusses by where they are, "Truss 2, 4 m, over the stage front, 5.5 m up", and the one under the
+  pointer lights up in 3D) spreads them evenly along the one you pick, in the order they come along it, the outer two
   a quarter metre in from its ends, hung under it as **Hang** does (heads upside down, PARs pointing
   down, a ring by its top, a fog machine on top). **Spread them out** in the truss's panel does the
   same for the lights already on it. Their recorded looks are worked out again so the beams stay on
-  their spots (the toast's **Move with it** takes that back, Undo after it the spread).
+  their spots (the toast's **Move with it** takes that back, Undo after it the spread). The other
+  way round, from the truss: **Pick lights to hang…** in its panel, then click the lights in 3D
+  (each click picks one or drops it again, the panel counts them, the truss stays selected) and
+  **Done** spreads them on it the same way. Cancel or Escape stops picking.
   **Deleting a truss with lights on it** asks first: **Take them down** deletes those lights too, as
   deleting them yourself would (out of their groups, cues and presets; a group left empty goes), and
   **Leave them there** keeps them where they hung, in the air. Either way one Undo brings it back.

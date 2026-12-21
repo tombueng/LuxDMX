@@ -2,7 +2,7 @@
 // are (rooms.ts trussPiece: 0.3 m box truss, a base plate under a tower), a deck as a black plate on
 // four legs, and a 0.3 m box corner block wherever two of your trusses' ends meet (cornersOf). Each
 // piece is a group of its own, made once for its shape and only moved when it moves (a drag mustn't
-// rebuild the truss 60 times a second). The selected one glows orange; a click's ray picks one.
+// rebuild the truss 60 times a second). The selected ones glow orange; a click's ray picks one.
 import * as THREE from 'three';
 import { trussPiece } from './rooms';
 import { std } from './gear';
@@ -31,8 +31,9 @@ export class OwnRig {
   get cornerCount() { return this.corners.children.length; }
   get pieceCount() { return this.parts.size; }
 
-  // the pieces as they are now (made, moved, gone), `sel` the selected one
-  set(rig: RigPiece[], sel: string | null) {
+  // the pieces as they are now (made, moved, gone), `sel` the ones lit (selected, or a truss whose
+  // entry in a list is under the pointer)
+  set(rig: RigPiece[], sel: ReadonlySet<string>) {
     const ids = new Set(rig.map((p) => p.id));
     for (const [id, x] of this.parts) if (!ids.has(id)) { this.group.remove(x.g); this.drop(x.g); this.parts.delete(id); }
     for (const p of rig) {
@@ -44,8 +45,8 @@ export class OwnRig {
         this.parts.set(p.id, x); this.group.add(x.g);
       }
       x.g.position.copy(originOf(p));
-      const m = p.id === sel ? this.lit : this.alu;
-      x.g.traverse((o) => { if ((o as THREE.Mesh).isMesh && !o.userData.hit) (o as THREE.Mesh).material = o.userData.deckTop && p.id !== sel ? this.top : m; });
+      const on = sel.has(p.id), m = on ? this.lit : this.alu;
+      x.g.traverse((o) => { if ((o as THREE.Mesh).isMesh && !o.userData.hit) (o as THREE.Mesh).material = o.userData.deckTop && !on ? this.top : m; });
     }
     // (the corners: a cube round each joint's middle line)
     const cs = cornersOf(rig), key = cs.map((c) => `${c.x},${c.y},${c.z}`).join(';');

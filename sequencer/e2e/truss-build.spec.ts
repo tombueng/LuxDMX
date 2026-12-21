@@ -1,7 +1,8 @@
 // Building with your own truss on the 3D stage: its length from the standard F34 lengths (its middle
 // kept, lights past a new end spread out on it), its height (what hangs on it goes along), turning it
 // round its middle in Turn (the lights go round and turn with it, 15° steps, free with Shift), lights
-// spread on it from the selection's "Hang on truss…" and again with "Spread them out", and Delete
+// spread on it from the selection's "Hang on truss…" (the list names each by where it is and lights
+// it up under the pointer) and again with "Spread them out", and Delete
 // on a truss with lights on it asking whether they come down too (both answers, each one Undo).
 // The turn goes through the gizmo's own grab, turn and let go (__stage3d.turnRig): dragging the ring
 // in a software-drawn canvas is too fiddly to aim.
@@ -114,13 +115,20 @@ test('lights spread on your truss from the selection, and spread out again from 
   const was = await look();
   await page.evaluate(() => { const app = (window as any).__luxdmx; app.programmer = {}; app.selectNone(); for (const f of app.show.fixtures) app.select(f.id, true); });
   const sel = s3.getByRole('group', { name: 'The selected lights' });
-  const hang = sel.getByLabel('Hang on truss');
-  await expect(hang.locator('option')).toHaveText(['Hang on truss…', 'Truss 1, 4 m']);
-  await hang.selectOption({ label: 'Truss 1, 4 m' });
+  // the list names each truss by where it is; the entry under the pointer lights its truss up in 3D
+  await sel.getByRole('button', { name: 'Hang on truss…' }).click();
+  const hang = sel.getByRole('group', { name: 'Hang on truss' });
+  const front = await page.evaluate(() => (window as any).__stage3d.venue().deck.z1);
+  await expect(hang.getByRole('button')).toHaveText([`Truss 1, 4 m, ${(front - t.a.z).toFixed(1)} m behind the front, ${t.a.y.toFixed(1)} m up`]);
+  await hang.getByRole('button').first().hover();
+  await expect.poll(() => rigNow(page).then((r) => r.lit)).toBe('truss1');
+  await page.mouse.move(5, 5);
+  await expect.poll(() => rigNow(page).then((r) => r.lit)).toBe(null);
+  await hang.getByRole('button').first().click();
   // evenly along it, in their order, a quarter metre in from the ends, upside down under it
   await expect.poll(() => lights(page).then((l) => l.map((x: any) => x.p3.x))).toEqual([-1.75, 0, 1.75]);
   for (const l of await lights(page)) { expect(l.p3.y).toBeCloseTo(t.a.y - 0.35, 2); expect(l.p3.z).toBeCloseTo(t.a.z, 2); expect(l.rot.roll).toBe(180); }
-  await expect(hang).toHaveValue('');
+  await expect(hang).toHaveCount(0);
   // the recorded look was worked out again (its beam on the same spot); Move with it, then one Undo puts them back
   await expect(page.getByText('Their beams stay on the same spots')).toBeVisible();
   expect(await look()).not.toEqual(was);

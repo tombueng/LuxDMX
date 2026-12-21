@@ -71,10 +71,94 @@ export function shifted(p: RigPiece, d: V3): RigPiece {
 // what moving a piece by d does: the piece (and towers under a truss's ends) where they go, every
 // light hanging on it where it goes. `hung`: the lights found on it before the move (hungOn).
 export function moveRig(rig: RigPiece[], id: string, d: V3, start: { rig: RigPiece[]; lights: { id: string; p: V3 }[]; hung: string[]; towers: string[] }): { rig: RigPiece[]; lights: { id: string; p3: V3 }[] } {
+  return moveSet(rig, [id, ...start.towers], d, start);
+}
+// What moving several pieces at once by d does (a whole structure, or a few picked with Shift): each
+// of them from where it was when the move began, every light that was on any of them (`hung`) too
+export function moveSet(rig: RigPiece[], ids: string[], d: V3, start: { rig: RigPiece[]; lights: { id: string; p: V3 }[]; hung: string[] }): { rig: RigPiece[]; lights: { id: string; p3: V3 }[] } {
   const was = new Map(start.rig.map((r) => [r.id, r]));
-  const out = rig.map((r) => (r.id === id || start.towers.includes(r.id)) && was.has(r.id) ? shifted(was.get(r.id)!, d) : r);
+  const out = rig.map((r) => ids.includes(r.id) && was.has(r.id) ? shifted(was.get(r.id)!, d) : r);
   const lights = start.lights.filter((f) => start.hung.includes(f.id)).map((f) => ({ id: f.id, p3: { x: r2(f.p.x + d.x), y: r2(Math.max(0, f.p.y + d.y)), z: r2(f.p.z + d.z) } }));
   return { rig: out, lights };
+}
+// how far a set of pieces may go down: none of them into the floor (a truss's low end half a metre
+// up, a tower at least that tall, a deck on its shortest legs). The lowest d.y allowed.
+export function lowestDrop(rig: RigPiece[], ids: string[]): number {
+  let m = -Infinity;
+  for (const p of rig) if (ids.includes(p.id)) m = Math.max(m, p.kind === 'deck' ? DECK_HEIGHTS[0] - p.h : 0.5 - (p.kind === 'truss' ? Math.min(p.a.y, p.b.y) : p.h));
+  return m;
+}
+
+// ---- structures: what's joined together
+// do these two decks touch (butted edge to edge, along more than a centimetre)?
+function touching(a: RigDeck, b: RigDeck) {
+  const p = deckBox(a), q = deckBox(b), g = 0.02;
+  const ox = Math.min(p.x1, q.x1) - Math.max(p.x0, q.x0), oz = Math.min(p.z1, q.z1) - Math.max(p.z0, q.z0);
+  return (ox > 0.01 && oz > -g) || (oz > 0.01 && ox > -g);
+}
+// are these two pieces joined? trusses end to end (a corner), a tower under a truss's end, decks butted
+function joinedTo(p: RigPiece, q: RigPiece): boolean {
+  if (p.kind === 'truss' && q.kind === 'truss') return [p.a, p.b].some((e) => [q.a, q.b].some((f) => dist(e, f) <= JOINED));
+  if (p.kind === 'truss' && q.kind === 'tower') return towerUnder(q, p.a) || towerUnder(q, p.b);
+  if (p.kind === 'tower' && q.kind === 'truss') return joinedTo(q, p);
+  if (p.kind === 'deck' && q.kind === 'deck') return touching(p, q);
+  return false;
+}
+// The whole structure a piece is part of (its id first): every truss joined to it end to end, and on
+// round the frame; the towers under their ends; decks butted onto each other. A piece on its own: itself.
+export function connectedSet(rig: RigPiece[], id: string): string[] {
+  const start = rig.find((r) => r.id === id);
+  if (!start) return [];
+  const out = [start], seen = new Set([id]);
+  for (let i = 0; i < out.length; i++) {
+    for (const q of rig) if (!seen.has(q.id) && joinedTo(out[i], q)) { seen.add(q.id); out.push(q); }
+  }
+  return out.map((p) => p.id);
+}
+// the middle of a set of pieces, seen from above: the middle of the box round all of them (a frame
+// on four towers: its middle)
+export function setCentre(rig: RigPiece[], ids: string[]): { x: number; z: number } {
+  const xs: number[] = [], zs: number[] = [];
+  for (const p of rig) {
+    if (!ids.includes(p.id)) continue;
+    if (p.kind === 'truss') { xs.push(p.a.x, p.b.x); zs.push(p.a.z, p.b.z); }
+    else if (p.kind === 'tower') { xs.push(p.at.x); zs.push(p.at.z); }
+    else { const b = deckBox(p); xs.push(b.x0, b.x1); zs.push(b.z0, b.z1); }
+  }
+  if (!xs.length) return { x: 0, z: 0 };
+  return { x: r2((Math.min(...xs) + Math.max(...xs)) / 2), z: r2((Math.min(...zs) + Math.max(...zs)) / 2) };
+}
+// What turning a set of pieces by deg about its middle (setCentre, worked out from where they were)
+// does: every truss's ends, every tower and every deck's middle go round it; a deck is a quarter
+// turned more on an odd quarter (w and d swap: a set with a deck in it turns in quarters); every
+// light that was on any of them goes round too, its yaw turned by as much
+export function turnSet(rig: RigPiece[], ids: string[], deg: number, start: { rig: RigPiece[]; lights: { id: string; p: V3; yaw: number }[]; hung: string[] }): { rig: RigPiece[]; lights: { id: string; p3: V3; yaw: number }[] } {
+  const c = setCentre(start.rig, ids), was = new Map(start.rig.map((r) => [r.id, r]));
+  const odd = Math.abs(Math.round(deg / 90)) % 2 === 1;
+  const round = (x: number, z: number) => { const q = turnAbout({ x, y: 0, z }, c, deg); return { x: q.x, z: q.z }; };
+  const out = rig.map((r): RigPiece => {
+    const w = was.get(r.id);
+    if (!w || !ids.includes(r.id)) return r;
+    if (w.kind === 'truss') return { ...w, a: turnAbout(w.a, c, deg), b: turnAbout(w.b, c, deg) };
+    if (w.kind === 'tower') return { ...w, at: round(w.at.x, w.at.z) };
+    return { ...w, at: round(w.at.x, w.at.z), w: odd ? w.d : w.w, d: odd ? w.w : w.d };
+  });
+  const lights = start.lights.filter((f) => start.hung.includes(f.id)).map((f) => ({ id: f.id, p3: turnAbout(f.p, c, deg), yaw: yawPlus(f.yaw, deg) }));
+  return { rig: out, lights };
+}
+// which way a truss runs, seen from above: 0 across the stage (a to b towards +x), 90 going back
+// (towards -z), as turnRig turns it; -180..180, a tenth of a degree
+export const trussTurn = (t: RigTruss) => Math.round(Math.atan2(0 - (t.b.z - t.a.z), t.b.x - t.a.x) * 1800 / Math.PI) / 10 + 0;
+// "Towers under both ends": a tower under each end of the truss that has none, its top at the truss's top
+export function towersForEnds(rig: RigPiece[], id: string, seq?: RigSeq): RigTower[] {
+  const t = rig.find((r): r is RigTruss => r.id === id && r.kind === 'truss');
+  if (!t) return [];
+  const towers = rig.filter((r): r is RigTower => r.kind === 'tower'), out: RigTower[] = [];
+  for (const e of [t.a, t.b]) {
+    if (towers.some((w) => towerUnder(w, e)) || out.some((w) => towerUnder(w, e))) continue;
+    out.push({ id: pieceId([...rig, ...out], 'tower', seq), kind: 'tower', at: { x: r2(e.x), z: r2(e.z) }, h: r2(e.y + 0.3) });
+  }
+  return out;
 }
 
 // ---- lengths, turning, lights spread along it

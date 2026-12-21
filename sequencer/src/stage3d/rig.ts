@@ -434,6 +434,9 @@ export class Rig {
 
   // which light a ray hits (a click on the 3D stage)
   pick(ray: THREE.Raycaster): string | undefined {
+    // (three.js keeps the boxes' bounding sphere from the first click: a light moved out of it since
+    // (Hang, Pick lights to hang, a truss moved with it) couldn't be clicked any more)
+    this.hit.computeBoundingSphere();
     const h = ray.intersectObject(this.hit, false)[0];
     return h?.instanceId !== undefined ? this.hitIds[h.instanceId] : undefined;
   }
