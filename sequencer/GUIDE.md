@@ -599,6 +599,15 @@ Three more demos come with their own room on the 3D stage:
   *Leave* keeps it as it was. Record waits until you're done. A reload of the page keeps what you
   were changing, and so does starting on another look (the message has *Go on editing*). Colours
   you set by hand on stage and didn't record come back after a reload too.
+- **New off stage** (Program, next to Edit off stage, or Ctrl+K "New look off stage"): build a new
+  look without the room seeing it, the band still on the look that plays. Program starts from dark
+  (always, whatever is on stage), the same bar says *New look off stage*, and you set lights and try
+  effects as usual. *Save as a new look*, or Record, puts it in the open list as a new cue (in a play
+  that's running right after the cue on stage, so GO plays it next; otherwise at the end), named
+  from what's in it. Nothing is fired: the stage, and colours you set by hand on it, stay as they
+  were. The message has *Show it now* to put it on stage, or fire it later from Live. *Leave* drops
+  it (*Get it back* in the message), Update stays off while you build it, a reload keeps it, and one
+  Ctrl+Z takes the new cue out again.
 - **Another show while this one lights the stage**: it asks. *Open it blind* keeps the lights as they
   are until you send the new show to the stage, *On stage* goes dark until you play something.
 - **Auto GO** (Live, next to GO): steps through the list on its own every 1 to 32 bars, on the

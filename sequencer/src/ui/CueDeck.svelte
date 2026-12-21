@@ -10,7 +10,7 @@
   import NumField from './NumField.svelte';
   import Help from './Help.svelte';
   import CueInspector from './CueInspector.svelte';
-  import { editUnseen, saveUnseen } from './unseen';
+  import { editUnseen, newUnseen, saveUnseen } from './unseen';
   import { app } from '../app.svelte';
   import { dialogOpen, focusSelect, spaceIsGo, spaceTypes, ui, listKeys, menuKey, asPercent } from './ui.svelte';
   import { partials } from './partialLooks';
@@ -63,7 +63,7 @@
   // shows something else. The live cue by id: while cues are added or removed the index can be a
   // tick behind, the id never is.
   const liveCue = $derived(list && st?.running ? list.cues.find((c) => c.id === st.cue) : undefined);
-  const updateTarget = $derived(app.unseenCue ?? (list ? list.cues.find((c) => c.id === app.cueSel[app.cueSel.length - 1]) ?? liveCue : undefined));
+  const updateTarget = $derived(app.unseen?.fresh ? undefined : app.unseenCue ?? (list ? list.cues.find((c) => c.id === app.cueSel[app.cueSel.length - 1]) ?? liveCue : undefined));
   const updateElsewhere = $derived(!app.unseen && !!updateTarget && !!liveCue && updateTarget.id !== liveCue.id);
   function update(on?: Cue) {
     const c = on ?? updateTarget;
@@ -205,7 +205,7 @@
       <p>A <b>cue</b> is a look: how your lights are set at one moment, plus how long it takes to fade in. A <b>cue list</b> plays them in order: press <b>GO</b> (or Space) for the next one, or let them run on their own (a chase).</p>
       <p>Set some lights, press <b>Record</b>: only the lights you changed go into the cue, everything else is left alone. That's what lets several lists run at once, e.g. house lights and a fog timer next to the show.</p>
       <p><b>Update</b> puts your changes into the selected cue (after a GO, that's the one on stage); the button says which, and turns orange when the stage is showing a different cue.</p>
-      <p><b>Edit off stage</b> opens the selected cue here only: the lights go on with what they play until you save it.</p>
+      <p><b>Edit off stage</b> opens the selected cue here only: the lights go on with what they play until you save it. <b>New off stage</b> does the same for a new look: it starts dark, and Save (or Record) puts it in as a new cue without showing it.</p>
       <p>Cards: drag to reorder, Ctrl+C / X / V / D to copy, cut, paste, duplicate, Del to delete, right-click (or the Menu key) for more. Double-click a picture to go to that cue, a name to rename it.</p>
     </Help>
     {#each app.show.cueLists as l (l.id)}
@@ -225,6 +225,8 @@
       <Icon name="update" />Update{#if updateTarget}<span class="faint tgt">"{updateTarget.name}"</span>{/if}</button>
     <button class="ghost" class:on={!!app.unseen} onclick={() => editUnseen(list!.id, updateTarget!.id)} disabled={!list || !updateTarget || !!app.unseen} aria-label="Edit off stage"
             title={updateTarget ? `Change "${updateTarget.name}" while the stage goes on as it is` : 'Select a cue first'}><Icon name="edit" />Edit off stage</button>
+    <button class="ghost" class:on={!!app.unseen?.fresh} onclick={() => newUnseen(list?.id)} disabled={!!app.unseen} aria-label="New look off stage"
+            title="Build a new look from dark while the stage goes on as it is: Save puts it in{list ? ` ${list.name}` : ''} as a new cue, the lights only get it when you fire it"><Icon name="plus" />New off stage</button>
     <span class="sep"></span>
     <div class="toolbar">
       <button class="ghost" onclick={copy} disabled={!app.cueSel.length} title="Copy (Ctrl+C)" aria-label="Copy cues"><Icon name="copy" /></button>

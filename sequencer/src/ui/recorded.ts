@@ -4,6 +4,7 @@ import { app } from '../app.svelte';
 import { ui } from './ui.svelte';
 import { partialOf } from '../model/partial';
 import { lampOf } from './partialLooks';
+import { saidFresh } from './unseen';
 import type { CueList } from '../model/types';
 
 // This very moment, straight after a change: the plain copy when it's that (just saved, as after
@@ -49,6 +50,9 @@ function askNewcomers(list: CueList, id: string): boolean {
 // After Record: what happened, and when the new look leaves some lights as they are, that, with the
 // way to have them dark in it.
 export function saidRecorded(ok: boolean, said = 'Recorded', nothing = 'Nothing to record: select lights and change something first') {
+  // (a new look built off stage: Record saves it as a cue, the stage stays as it is)
+  if (app.unseen?.shown && app.unseen.fresh && !ok) return saidFresh(false);
+  if (ok && app.recordedUnseen) return saidFresh(true);
   if (!ok) { ui.toast(app.unseen?.shown ? `Save or leave "${app.unseenCue?.name}" first: Record stores what's on stage` : nothing); return; }
   const id = app.cueSel[app.cueSel.length - 1], list = app.show.cueLists.find((l) => l.cues.some((c) => c.id === id)), p = list && now(list).get(id);
   // (its name is made from what's in it: say it, and a tap or F2 gives it one of your own)

@@ -22,7 +22,7 @@ import { EFFECT_MAP, hsv, paramsOf } from './engine/effects';
 import { pictureOf } from './engine/custom';
 import { momentSaid, Moments, sameBut, type Moment } from './app/moments';
 import { autoNext } from './model/autoGo';
-import { openUnseen, type Unseen } from './app/unseen';
+import { openFresh, openUnseen, type Unseen } from './app/unseen';
 import { cueRisk, isGated, isHeld, isKinetic, isMachine, listRisk } from './model/safety';
 import { machines, plainFrom } from './ui/risk';
 import { addStandardPresets, standardPresets } from './content/presets';
@@ -225,7 +225,9 @@ class App {
   // A look being changed off stage (app/unseen.ts): what Program shows and the programmer changes is
   // that look; the stage goes on with what it plays.
   unseen = $state.raw<Unseen | null>(null);
-  get unseenCue(): Cue | undefined { const u = this.unseen; return u ? this.show.cueLists.find((l) => l.id === u.list)?.cues.find((c) => c.id === u.cue) : undefined; }
+  get unseenCue(): Cue | undefined { const u = this.unseen; return u && !u.fresh ? this.show.cueLists.find((l) => l.id === u.list)?.cues.find((c) => c.id === u.cue) : undefined; }
+  // a new look being built off stage (not a cue yet): the list it goes into when saved
+  get unseenFresh(): CueList | null | undefined { const u = this.unseen; return u?.fresh ? this.show.cueLists.find((l) => l.id === u.list) ?? this.list ?? null : undefined; }
   // the engine the panels of Program work on
   private get panelEngine(): Engine { return this.unseen?.shown ? this.unseen.engine : this.engine; }
   editUnseen(listId: string, cueId: string) {
@@ -237,8 +239,19 @@ class App {
     this.unseen = openUnseen(() => this.show, l, c, this.bpm);
     this.swapUnseen(true);
   }
+  // A new look off stage: Program starts from dark, the stage goes on as it is. Save (or Record)
+  // makes it a new cue of `listId` (the open list, a new "Main" when there is none), not played.
+  newUnseen(listId = this.currentList) {
+    this.leaveUnseen();
+    this.view = 'program';
+    const l = this.show.cueLists.find((x) => x.id === listId);
+    if (l) this.currentList = l.id;
+    this.cueSel = [];
+    this.unseen = openFresh(() => this.show, l?.id ?? '', this.bpm);
+    this.swapUnseen(true);
+  }
   // Back to the stage. Its changes, if there were any (for the way back)
-  leaveUnseen(): { list: string; cue: string; values: Record<string, Values>; fx: string[] } | undefined {
+  leaveUnseen(): { list: string; cue: string; fresh?: boolean; values: Record<string, Values>; fx: string[] } | undefined {
     const u = this.unseen;
     if (!u) return undefined;
     this.swapUnseen(true);
@@ -246,12 +259,13 @@ class App {
     this.swapUnseen(false);
     this.unseen = null;
     this.liveFx = this.engine.liveEffects();
-    return { list: u.list, cue: u.cue, values, fx };
+    return { list: u.list, cue: u.cue, ...(u.fresh ? { fresh: true } : {}), values, fx };
   }
   saveUnseen(): boolean {
     const u = this.unseen;
     if (!u) return false;
     this.swapUnseen(true);
+    if (u.fresh) return this.recordFresh();
     const ok = this.updateCue(u.cue, u.list);
     this.leaveUnseen();
     return ok;
@@ -867,11 +881,11 @@ class App {
   }
   // What a hand set and nobody recorded: the colours on stage, and a look being changed off stage.
   // A reload lost them (the stage went back to the cues, the edit was gone).
-  private handMade(): { prog?: Record<string, Values>; un?: { list: string; cue: string; values: Record<string, Values>; fx: string[] } } {
+  private handMade(): { prog?: Record<string, Values>; un?: { list: string; cue: string; fresh?: 1; values: Record<string, Values>; fx: string[] } } {
     const u = this.unseen, stage = u ? (u.shown ? u.aside : this.programmer) : this.programmer, edit = u ? (u.shown ? this.programmer : u.aside) : undefined;
     const out: ReturnType<App['handMade']> = {};
     if (Object.keys(stage).length) out.prog = $state.snapshot(stage) as Record<string, Values>;
-    if (u) out.un = { list: u.list, cue: u.cue, values: $state.snapshot(edit) as Record<string, Values>, fx: u.engine.liveEffects() };
+    if (u) out.un = { list: u.list, cue: u.cue, ...(u.fresh ? { fresh: 1 as const } : {}), values: $state.snapshot(edit) as Record<string, Values>, fx: u.engine.liveEffects() };
     return out;
   }
   private takeHandMade(p: ReturnType<App['handMade']>, cold: boolean): string {
@@ -879,11 +893,11 @@ class App {
     if (p.prog) this.onStage(() => { this.programmer = mine(p.prog); });
     // (the edit only on a reload of this tab: the next morning it isn't somebody's work in hand)
     const u = p.un, l = u && this.show.cueLists.find((x) => x.id === u.list), c = l?.cues.find((x) => x.id === u!.cue);
-    if (cold || !u || !c || this.show.pages.some((x) => x.locked)) return '';
-    this.editUnseen(u.list, u.cue);
+    if (cold || !u || (!c && !u.fresh) || this.show.pages.some((x) => x.locked)) return '';
+    if (u.fresh) this.newUnseen(l ? u.list : this.currentList); else this.editUnseen(u.list, u.cue);
     this.programmer = mine(u.values);
     for (const id of u.fx) if (this.show.effects.some((e) => e.id === id)) this.toggleEffect(id);
-    return `Still changing "${c.name}" off stage, as before the reload`;
+    return c ? `Still changing "${c.name}" off stage, as before the reload` : 'Still building a new look off stage, as before the reload';
   }
   private started = false;          // the saved state was read (ticks before that mustn't overwrite it)
   quiet = true;                     // fresh start, nothing played yet: nothing goes out (see tick)
@@ -1327,7 +1341,7 @@ class App {
   private beatSyncAt = 0;
   private frame() {
     // (a look changed off stage: only Program shows it, and it ends when the look is gone)
-    if (this.unseen && !this.unseenCue) this.leaveUnseen();
+    if (this.unseen && !this.unseen.fresh && !this.unseenCue) this.leaveUnseen();
     this.swapUnseen(this.view === 'program');
     const un = this.unseen?.shown ? this.unseen : null;
     this.engine.programmer = un ? un.aside : this.progSnap;
@@ -2701,20 +2715,10 @@ class App {
     for (const id of this.fromTile) if (!live.includes(id)) this.fromTile.delete(id);
     return live.filter((id) => !songs?.has(id) && !this.fromTile.has(id));
   }
-  record(into?: string, opt: { num?: number; fade?: number; name?: string } = {}): boolean {
-    if (this.unseen?.shown) return false;         // (Record takes over what's on stage: Save or Leave first, recorded.ts says it)
-    // (nothing changed since the last save: the show is lastSnap, no need to make it into text to
-    // find out. On a big show that's a tenth of a second, and Record made it twice, R21-10. The
-    // Record buttons don't book a save of their own: data-saves)
-    if (this.savePending || this.saveDue || this.holdUndo) this.checkpoint();
-    else this.thread.showChanged();
-    const before = this.lastSnap;
-    // (the show is that very text right now: the thread has it, no need to make it again for the
-    // next command. On a big rig it's a tenth of a second each time, and Record made it four times)
-    this.thread.showJsonIs(before, true);
-    const ids = Object.keys(this.programmer), byHand = this.handEffects();
-    if (!ids.length && !byHand.length) return false;
-    const list = (into ? this.show.cueLists.find((l) => l.id === into) : undefined) ?? this.list ?? this.newList('Main');
+  // What Record stores for these lights (and the lights of these effects) from the look `eng` makes
+  // now. `links`: preset links taken over from the cues on stage too (not for a new look off stage:
+  // nothing plays in its engine)
+  private recordValues(ids: string[], byHand: string[], eng: Engine, links: boolean): Record<string, Values> {
     const values: Record<string, Values> = {};
     // ("Only changes", as desks record: just what the programmer holds, so in a play what earlier
     // cues set keeps tracking through; otherwise each touched light's whole look, so the cue looks
@@ -2725,7 +2729,7 @@ class App {
       // Store references the programmer used (presets), plain values for everything else. (no
       // look yet, straight after a change: the programmer's own values)
       values[id] = s && !onlyChanges ? withProgrammer(stripResolved(s, this.caps(id)), this.programmer[id]) : JSON.parse(JSON.stringify(this.programmer[id]));
-      if (s && !onlyChanges) this.relink(id, values[id]);
+      if (s && !onlyChanges && links) this.relink(id, values[id]);
       trimCells(values[id], this.caps(id).cells);          // (never a cell the light doesn't have)
       rawCells(values[id]);
     }
@@ -2739,10 +2743,31 @@ class App {
       const lifts = !!e && paramsOf(e.kind, e.params).lightUp && EFFECT_MAP.get(e.kind)?.category !== 'intensity';
       for (const fid of e ? (e.group ? this.show.groups.find((g) => g.id === e.group)?.fixtures ?? [] : e.fixtures ?? []) : [])
         if (!values[fid] && this.look[fid]) {
-          values[fid] = this.relink(fid, stripResolved(this.look[fid], this.caps(fid)));
-          if (lifts && (this.engine.lastHeld.get(fid) ?? 0) < 0.5) values[fid].intensity = Math.round((this.stage[fid]?.intensity ?? 0) * 1000) / 1000;
+          values[fid] = stripResolved(this.look[fid], this.caps(fid));
+          if (links) this.relink(fid, values[fid]);
+          if (lifts && (eng.lastHeld.get(fid) ?? 0) < 0.5) values[fid].intensity = Math.round((this.stage[fid]?.intensity ?? 0) * 1000) / 1000;
         }
     }
+    return values;
+  }
+  record(into?: string, opt: { num?: number; fade?: number; name?: string } = {}): boolean {
+    // (Record takes over what's on stage: Save or Leave first, recorded.ts says it. A new look built off
+    // stage is what Record is for there: it goes in as a new cue, the stage stays as it is)
+    if (this.unseen?.shown) return this.unseen.fresh ? this.recordFresh(opt.name) : false;
+    // (nothing changed since the last save: the show is lastSnap, no need to make it into text to
+    // find out. On a big show that's a tenth of a second, and Record made it twice, R21-10. The
+    // Record buttons don't book a save of their own: data-saves)
+    if (this.savePending || this.saveDue || this.holdUndo) this.checkpoint();
+    else this.thread.showChanged();
+    const before = this.lastSnap;
+    // (the show is that very text right now: the thread has it, no need to make it again for the
+    // next command. On a big rig it's a tenth of a second each time, and Record made it four times)
+    this.thread.showJsonIs(before, true);
+    this.recordedUnseen = '';
+    const ids = Object.keys(this.programmer), byHand = this.handEffects();
+    if (!ids.length && !byHand.length) return false;
+    const list = (into ? this.show.cueLists.find((l) => l.id === into) : undefined) ?? this.list ?? this.newList('Main');
+    const values = this.recordValues(ids, byHand, this.engine, true);
     const st = this.engine.status(list.id);
     // (by what was set by hand: the effects' own lights are said by the effects' names)
     const named = this.suggestName(Object.fromEntries(ids.map((id) => [id, values[id]])), byHand);
@@ -2801,6 +2826,44 @@ class App {
   }
   // A name from what's in a cue: the presets it uses most, the effects it runs, the machines it
   // fires ("Warm white + Rainbow + Flames"), or "Off" for a blackout. Empty when there's nothing to say.
+  // The new look built off stage goes in as a cue of its own: where Record would put it (after the one
+  // on stage in a play that runs, else at the end), named from what's in it. Nothing changes on stage:
+  // nothing is fired, the stage's programmer stays as it was. Program is back on the stage then, with
+  // the new card picked (fire it from there, or from Live).
+  private recordFresh(name?: string): boolean {
+    const u = this.unseen;
+    if (!u?.fresh) return false;
+    this.swapUnseen(true);
+    const ids = Object.keys(this.programmer), byHand = u.engine.liveEffects();
+    if (!ids.length && !byHand.length) return false;
+    this.checkpoint();
+    const list = this.show.cueLists.find((l) => l.id === u.list) ?? this.list ?? this.newList('Main');
+    const values = this.recordValues(ids, byHand, u.engine, false);
+    const named = this.suggestName(Object.fromEntries(ids.map((id) => [id, values[id]])), byHand);
+    const fx = u.engine.takeLiveEffects(byHand);
+    const st = this.engine.status(list.id);
+    const at = isPlay(list) && st.running && st.index >= 0 && st.index < list.cues.length - 1 ? st.index + 1 : list.cues.length;
+    const cue: Cue = { id: newId('c'), name: '', values, fade: 2, advance: { mode: 'manual' } };
+    if (fx.length) cue.effects = fx;
+    numbersFor(list, at, [cue]);
+    list.cues.splice(at, 0, cue);
+    cue.name = name || named || `Cue ${cueNumber(list, at)}`;
+    for (const pg of this.show.pages) {
+      const last = pg.widgets.reduce((k, w, i) => (w.type === 'cue' && w.list === list.id ? i : k), -1);
+      if (last >= 0) pg.widgets.splice(last + 1, 0, { id: newId('w'), type: 'cue', list: list.id, cue: cue.id });
+    }
+    this.programmer = {};
+    this.leaveUnseen();
+    this.recUndo = null;
+    this.recordedAside = false;
+    this.recordedUnseen = cue.id;
+    this.currentList = list.id;
+    this.cueSel = [cue.id];
+    this.markDirty(30);
+    return true;
+  }
+  // the last Record (or Save) put a new look in off stage: its cue (what recorded.ts says differs)
+  recordedUnseen = '';
   suggestName(values: Record<string, Values>, effects: string[] = []): string {
     const count = new Map<string, number>();
     let lit = 0, off = 0;
@@ -2967,6 +3030,7 @@ class App {
   // for them. Everything else in the cue stays.
   // `listId`: the cue's list (default: the one open in Program)
   updateCue(id: string, listId = this.currentList): boolean {
+    if (this.unseen?.fresh && this.unseen.shown) return false;     // (a new look off stage goes in as its own cue: Save)
     this.checkpoint();
     const c = this.show.cueLists.find((l) => l.id === listId)?.cues.find((x) => x.id === id);
     const ids = Object.keys(this.programmer);
