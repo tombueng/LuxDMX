@@ -6,10 +6,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { freshApp, smallShow } from './app.harness';
 
 const uni0 = (sent: { uni: number; data: number[] }[]) => sent.filter((s) => s.uni === 0).at(-1)?.data;
-const realNow = performance.now.bind(performance);
+const realNow = performance.now.bind(performance), realDate = Date.now;
 let off = 0;
-const clock = () => { off = 0; (performance as any).now = () => realNow() + off; };
-afterEach(() => { (performance as any).now = realNow; vi.restoreAllMocks(); });
+// (both clocks stand still but for `off`: a reload under load took real seconds and the fade had
+// moved on by then, so the test failed on a busy machine)
+const clock = () => { off = 0; const p0 = realNow(), d0 = realDate(); (performance as any).now = () => p0 + off; Date.now = () => d0 + off; };
+afterEach(() => { (performance as any).now = realNow; Date.now = realDate; vi.restoreAllMocks(); });
 // what a reload does: the tab's playback is written out (pagehide), the page starts again
 async function reload(app: any) {
   app.pbAt = -1e9; app.pbSaved = ''; app.savePlayback(performance.now());
