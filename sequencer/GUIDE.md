@@ -551,7 +551,10 @@ Three more demos come with their own room on the 3D stage:
   number there is ignored while a limit is set). Empty or 100 takes a limit away.
 - **Fade out** (on the generated live page, next to the masters): the end of a song, everything to
   black over 5 seconds; press again and it comes back, and so does the next look you play. Moving
-  the grand master by hand takes over.
+  the grand master by hand takes over. A second press within 0.3 s is a double tap, not "back
+  in" (Blackout the same, from any button or B). A reload in the middle carries the fade on from
+  where it would be by now (or lands at the end if that time has passed), and the next press still
+  brings the master back to where it was.
   Any button can do it (Edit, a "Blackout, tap…" button, Does: Fade out, and its time).
 - **A phone as a remote** (Live, **Phone**; or the ⋯ menu): switch it on and scan the code with a
   phone. It gets the live page's buttons, faders, GO and Blackout, playing the show on this
@@ -609,7 +612,10 @@ Three more demos come with their own room on the 3D stage:
   dinner and *The big ones* for the party. GO by hand still plays every look.
   **Release** switches it off too, and the message offers the way back to the look that was on.
   The tempo can also be typed in: Ctrl+K "tempo" (or "tap"); on Live the key for Tap is **N**.
-  On a phone **Tap** is right beside it, with the tempo on it: tap along with the song. Tap goes by
+  On a phone **Tap** is right beside it, with the tempo on it: tap along with the song. Every Tap
+  (the GO bar's, the top bar's, a Live button, its key, a MIDI pad, the phone remote) counts the
+  moment your finger comes down, timed by the press itself, not when a busy page got round to it,
+  and a finger that slides a little still counts. Tap goes by
   the middle gap of your last taps, so one tap the page was slow to take (or one you missed) doesn't
   throw the tempo; a pause of two seconds starts a new count. The beat moves onto your tap over
   about the next beat, so running tempo effects don't stutter while you tap along.
@@ -625,7 +631,8 @@ Three more demos come with their own room on the 3D stage:
   minutes, with its own button. A burst is at most 60 s, the pause at least 15 s and as long as
   the burst, and a new timer waits for you to switch it on.
 - **Blackout** puts a pink frame round the whole screen while it's on, so it's never missed. In
-  Live it's the button on the GO bar (and B on the keyboard). A light without a dimmer (a small
+  Live it's the button on the GO bar (and B on the keyboard); elsewhere the top bar's. Whichever
+  you pressed, Put back (below) takes it back. A light without a dimmer (a small
   moving head in its short mode) goes dark by closing its shutter. It can't fade, so if it has a
   mode with a dimmer, take that one.
 - **A wrong press** on Live: **Backspace**, or the curved arrow next to Back, brings the stage back
@@ -962,6 +969,7 @@ Three more demos come with their own room on the 3D stage:
   leaves, live. Hover a channel to see whose it is and what it does, click to select that fixture.
   Blue marks where a fixture starts, red a channel two fixtures share.
 - **Reloaded by accident?** No "leave this page?" question first: a reload picks up where the show was: the same cues, effects, masters
+  (a list's level pulled down while it isn't playing too, and a Fade out on its way carries on)
   and blackout (not flashes someone was holding), the page you were on, the song GO plays, Auto GO
   and ♪, and the box popups reconnect by themselves, no click. A phone remote carries on too. Only
   a reload of that tab within ten minutes (a tab that crashed and was reloaded a little later
@@ -1639,7 +1647,8 @@ Three more demos come with their own room on the 3D stage:
   into the tiles, the arrows move between them. Lights that would share channels with others get the
   red note and a pink **Add anyway, sharing channels** button: Enter in a field doesn't add them, only
   that button does (a doubled dimmer on purpose is fine). More than fit, with no address typed: it
-  says how many fit and puts the rest on the next universe. In the fixture list, lights that overlap
+  says how many fit and puts the rest on the next universe with room (all of them go in, never half
+  and a "full"). With an address typed that runs past 512 none go in, and it says where to start. In the fixture list, lights that overlap
   (counted where a big matrix's channels really are) and lights whose last channels run past 512
   get a ⚠ and a note to select them. Tab never gets stuck: focus that fell to
   the page goes on in the view you're in.
@@ -1673,7 +1682,9 @@ Three more demos come with their own room on the 3D stage:
   (Weave: neighbours against each other, Mirror circles, Focus point: the beams meet and open).
 - **Live pages** are grids of buttons and faders: scenes, GO, flash, fog (only while held, with a
   hard maximum), masters. A fader can be the grand master, the tempo, a cue list's level, an
-  effect's level or a group's (the dance floor, the shelves). In Edit, a control's key is the key
+  effect's level or a group's (the dance floor, the shelves). A cue list's fader works as on the
+  console: it sits at 0 while the list isn't playing, up from 0 starts it, down to 0 lets it go
+  (and GO then plays it at full again). In Edit, a control's key is the key
   you press in its key field (one another button or Space/B uses is said), and Alt+arrows move it
   (up and down a row).
 

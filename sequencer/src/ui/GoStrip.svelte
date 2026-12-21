@@ -106,7 +106,7 @@
 {#snippet bo()}
   <button class="bo" class:on={app.blackout} aria-pressed={app.blackout} class:arming={boArm > 0} style="--hold:{BO_HOLD}ms" title={app.locked ? 'Hold to black out, tap to come back' : 'Blackout (B)'}
     onclick={() => { if (boFired) { boFired = false; return; }       // (the click that ends a hold that fired, or a key handled below)
-      if (!app.locked || app.blackout) { app.keepMoment(); app.blackout = !app.blackout; } else ui.toast('Hold Blackout a moment to black out', 2500); }}
+      if (!app.locked || app.blackout) app.pressBlackout(); else ui.toast('Hold Blackout a moment to black out', 2500); }}
     onpointerdown={() => { boFired = false; if (app.locked && !app.blackout) { boArm = setTimeout(() => { boArm = 0; boFired = true; app.keepMoment(); app.blackout = true; }, BO_HOLD) as unknown as number; } }}
     onpointerup={boStop} onpointerleave={boStop} onpointercancel={boStop}
     onkeydown={(e) => {

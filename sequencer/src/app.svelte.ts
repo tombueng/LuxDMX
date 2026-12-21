@@ -818,7 +818,16 @@ class App {
       .filter(([, s]) => s?.running && !s.releasing && !s.flashing).sort(([, a], [, b]) => a!.stamp - b!.stamp)
       .map(([id, s]) => [id, s!.index, s!.master, Math.round(this.engine.startedAgo(id) * 10) / 10, this.engine.history(id), this.engine.exactNow(id) ? 1 : 0]);
     const held = new Set(this.engine.heldEffects());
-    const state = JSON.stringify({ id: this.showId, lists, fx: this.engine.liveEffects().filter((id) => !held.has(id)), gm: this.grandMaster, ...(this.fxSpeed !== 1 ? { fs: this.fxSpeed } : {}), ...(this.fxSize !== 1 ? { fz: this.fxSize } : {}), ...(Object.values(this.groupMasters).some((v) => v < 1) ? { gms: this.groupMasters } : {}), bo: this.blackout,
+    // (the level of a list that isn't playing too: pulled down in Program or on a fader, it comes
+    // back at that level after the reload; one its fader let go comes back at full on GO, as before)
+    const inLists = new Set(lists.map(([id]) => id as string)), lm: Record<string, number> = {}, fo: string[] = [];
+    for (const l of this.show.cueLists) {
+      if (inLists.has(l.id)) continue;
+      const m = this.engine.status(l.id).master;
+      if (m < 1) lm[l.id] = Math.round(m * 1000) / 1000;
+      if (this.engine.isFaderOut(l.id)) fo.push(l.id);
+    }
+    const state = JSON.stringify({ id: this.showId, lists, ...(Object.keys(lm).length ? { lm } : {}), ...(fo.length ? { fo } : {}), fx: this.engine.liveEffects().filter((id) => !held.has(id)), gm: this.grandMaster, ...this.gmSaved(), ...(this.fxSpeed !== 1 ? { fs: this.fxSpeed } : {}), ...(this.fxSize !== 1 ? { fz: this.fxSize } : {}), ...(Object.values(this.groupMasters).some((v) => v < 1) ? { gms: this.groupMasters } : {}), bo: this.blackout,
       view: this.view, autoGo: this.autoGo, ...(this.autoHeld ? { autoHeld: true } : {}), music: this.music.on, goList: this.goList, quiet: this.quiet, hz: this.hazeStopAt ? this.hazeStopped : undefined,
       live: this.output === 'live' ? 1 : undefined, ...this.handMade() });
     if (state === this.pbSaved && now - this.pbStamped < (this.timeline.playing ? 1000 : 5000)) return;
@@ -834,6 +843,14 @@ class App {
     if (!this.quiet) LAST_PLAYED.of(this.showId).set(JSON.parse(saved));
   }
   private pbStamped = 0;
+  // Fade out on its way (out, or back in): where it's going and in how many ms, so a reload carries
+  // it on (or lands there when the time's up); and the level the next press brings back.
+  private gmSaved(): { gf?: [number, number]; gb?: number } {
+    const f = this.gmFade, now = performance.now(), out: { gf?: [number, number]; gb?: number } = {};
+    if (f) out.gf = [Math.round(f.to * 1000) / 1000, Math.max(0, Math.round(f.start + f.dur - now))];
+    if (this.gmBefore !== 1 && (f || this.fadedOut)) out.gb = Math.round(this.gmBefore * 1000) / 1000;
+    return out;
+  }
   // What a hand set and nobody recorded: the colours on stage, and a look being changed off stage.
   // A reload lost them (the stage went back to the cues, the edit was gone).
   private handMade(): { prog?: Record<string, Values>; un?: { list: string; cue: string; values: Record<string, Values>; fx: string[] } } {
@@ -933,8 +950,26 @@ class App {
       // its wait or follow carries on (plus the time the reload took), not from the top
       if (!cold && typeof ago === 'number' && ago > 0) this.engine.backdate(id, ago + Math.max(0, (Date.now() - (p.at ?? Date.now())) / 1000));
     }
+    // the levels of the lists that weren't playing (and which of them their fader let go)
+    { const q = p as { lm?: unknown; fo?: unknown };
+      if (q.lm && typeof q.lm === 'object') for (const [id, v] of Object.entries(q.lm as Record<string, unknown>)) if (typeof v === 'number' && v >= 0 && v <= 1 && this.show.cueLists.some((l) => l.id === id) && !this.engine.isOn(id)) this.engine.setMaster(id, v);
+      if (Array.isArray(q.fo)) for (const id of q.fo) if (typeof id === 'string' && this.show.cueLists.some((l) => l.id === id) && !this.engine.isOn(id)) this.engine.faderReleased(id); }
     for (const id of p.fx) if (this.show.effects.some((e) => e.id === id)) this.engine.startEffect(id);
     if (typeof p.gm === 'number') { this.grandMaster = p.gm; this.fadedOut = p.gm < 0.01; }
+    // a Fade out (or back in) that was on its way goes on from where it would be by now, or is there
+    { const q = p as { gf?: unknown; gb?: unknown };
+      if (typeof q.gb === 'number' && q.gb > 0.01 && q.gb <= 1) this.gmBefore = q.gb;
+      const gf = Array.isArray(q.gf) && q.gf.length === 2 && q.gf.every((x) => typeof x === 'number' && Number.isFinite(x)) ? q.gf as [number, number] : null;
+      if (gf && typeof p.gm === 'number') {
+        const to = Math.max(0, Math.min(1, gf[0])), left = Math.max(0, gf[1]), gone = Math.max(0, Date.now() - (p.at ?? Date.now()));
+        this.fadedOut = to < 0.01;
+        if (gone >= left) { this.grandMaster = to; this.gmFade = null; }
+        else {
+          const from = p.gm + (to - p.gm) * (gone / Math.max(1, left)), now = performance.now();
+          this.grandMaster = from;
+          this.gmFade = { from, to, start: now, dur: left - gone, last: from };
+        }
+      } }
     { const q = p as { fs?: unknown; fz?: unknown }; this.fxSpeed = typeof q.fs === 'number' && q.fs >= 0.25 && q.fs <= 4 ? q.fs : 1; this.fxSize = typeof q.fz === 'number' && q.fz >= 0 && q.fz <= 2 ? q.fz : 1; }
     // (the groups' masters too: a house-lights group pulled down stays down)
     if (p.gms && typeof p.gms === 'object') this.groupMasters = Object.fromEntries(Object.entries(p.gms as Record<string, unknown>).filter(([id, v]) => typeof v === 'number' && v >= 0 && v <= 1 && this.show.groups.some((g) => g.id === id))) as Record<string, number>;
@@ -1579,15 +1614,25 @@ class App {
     // (a start address that runs them past channel 512: said before any goes in, not half a patch)
     if (start && !need && start + count * width - 1 > 512)
       return `${count} × ${width} channels from ${start} would run past channel 512 of universe ${universe}: start at ${Math.max(1, 513 - count * width)} at most, or put them on another universe`;
+    const before = this.show.fixtures.length;
+    let uni = universe;
     for (let i = 0; i < count; i++) {
-      // A given start address puts them back to back from there; otherwise after what's patched.
+      // A given start address puts them back to back from there; otherwise after what's patched,
+      // and the ones that don't fit there go on the next universe with room (as the Add dialog
+      // says: "the other 2 go on universe 1"; it added half and then said "full", review 21).
       // Too big for one universe: from channel 1 of the first run of free universes.
       if (need) while (nextUni < 32767 && !this.universesFree(nextUni, need)) nextUni++;
-      const address = need ? 1 : start ? start + i * width : this.nextFree(universe, width);
-      if (address < 1 || (!need && address + width - 1 > 512)) { numberFixtures(this.show.fixtures); return `universe ${universe} is full`; }
+      let address = need ? 1 : start ? start + i * width : this.nextFree(uni, width);
+      if (!need && !start && address < 1) { const r = this.roomFor(uni + 1, width); if (r) { uni = r.universe; address = r.address; } }
+      if (address < 1 || (!need && address + width - 1 > 512) || (need && nextUni >= 32767)) {
+        // (all or none: never half a patch and a "full")
+        const n = this.show.fixtures.length - before;
+        this.show.fixtures.splice(before);
+        return `Only ${n} of the ${count} fit from universe ${universe} on: none added`;
+      }
       this.show.fixtures.push({
         id: newId('f'), name: count > 1 || taken.length ? `${name} ${first + i}` : name, typeId, mode: modeOf(t, mode)?.name ?? mode,
-        universe: need ? nextUni : universe, address, x: spots[i].x, y: spots[i].y,
+        universe: need ? nextUni : uni, address, x: spots[i].x, y: spots[i].y,
       });
       if (need) nextUni += need;
     }
@@ -3396,8 +3441,9 @@ class App {
   // A button set to "hold to fire": it goes only once it's held HOLD_MS (a tile, its key, a pad), so
   // a foot brushing the pedal or a stray tap doesn't put the blinders on; let go sooner: nothing, said
   private holding = new Map<string, ReturnType<typeof setTimeout> | 'fired'>();
-  fireWidget(w: Widget, down: boolean, instant = false) {
-    if (!w.hold || instant || this.lockedOut(w)) return this.fireNow(w, down);
+  // `at`: when it was pressed (the event's own time, ms on the performance.now() clock), for Tap
+  fireWidget(w: Widget, down: boolean, instant = false, at?: number) {
+    if (!w.hold || instant || this.lockedOut(w)) return this.fireNow(w, down, at);
     const was = this.holding.get(w.id);
     if (down) {
       if (was) return;                                   // (a key's repeat, a second finger)
@@ -3408,7 +3454,7 @@ class App {
     if (was === 'fired') return this.fireNow(w, false);
     if (was) { clearTimeout(was); ui.toast(`${w.label || 'This button'}: hold it a moment to fire`, 2000); }
   }
-  private fireNow(w: Widget, down: boolean) {
+  private fireNow(w: Widget, down: boolean, at?: number) {
     if (down && (w.type === 'cue' || (w.type === 'list' && w.action !== 'release' && w.action !== 'select'))) this.handPress++;
     if (this.lockedOut(w)) {
       if (down) ui.toast(w.type === 'special' && w.do === 'blackout' ? 'Locked for the show: hold Blackout at the top' : 'Locked for the show: this one is out of reach until you unlock', 2500);
@@ -3505,10 +3551,10 @@ class App {
           return;
         }
         if (!down) return;
-        if (w.do === 'blackout') { this.keepMoment(); this.blackout = !this.blackout; }
-        else if (w.do === 'fadeOut') this.fadeOut(w.seconds ?? 5);
+        if (w.do === 'blackout') this.pressBlackout(at);
+        else if (w.do === 'fadeOut') this.pressFadeOut(w.seconds ?? 5, at);
         else if (w.do === 'releaseAll') this.onStage(() => { this.releaseAll(); if (this.onlyTapped) this.programmer = {}; });   // (the colours tapped on Live too)
-        else if (w.do === 'tap') this.tap();
+        else if (w.do === 'tap') this.tap(at !== undefined ? at / 1000 : undefined);   // (when it was pressed: a busy page handles it late)
         else if (w.do === 'stopEffects') {
           // everything stops moving: the ones started by hand, and the ones the cues on stage run
           // (their looks stay; the next cue brings its own effects again), said so
@@ -3556,7 +3602,8 @@ class App {
     // snaps to it, a fader's centre detent)
     else if (w.target === 'fxSpeed') this.fxSpeed = Math.abs(v - 0.5) < 0.03 ? 1 : 4 ** (2 * v - 1);
     else if (w.target === 'fxSize') this.fxSize = Math.abs(v - 0.5) < 0.03 ? 1 : 2 * v;
-    else if (w.target === 'list' && w.ref) this.setMaster(w.ref, v);
+    // (a list's fader works as the console's: up from 0 starts the list, down to 0 lets it go)
+    else if (w.target === 'list' && w.ref) this.consoleFader(`list:${w.ref}`, v);
     else if (w.target === 'effect') { const fx = this.show.effects.find((e) => e.id === w.ref); if (fx) fx.params = { ...fx.params, level: v }; }
     else if (w.target === 'group' && w.ref) this.groupMasters = { ...this.groupMasters, [w.ref]: v };
   }
@@ -3731,6 +3778,23 @@ class App {
       const i = this.show.cueLists.find((l) => l.id === id)?.cues.findIndex((c) => c.id === cue.id) ?? -1;
       if (i >= 0) { this.played(id); this.engine.jumpTo(id, i, 0.5); }
     } });
+  }
+  // Blackout and Fade out pressed by hand (a tile, its key, B, a button): a second press within
+  // GO_GUARD_MS is a double tap on a touch screen, not a wish to undo the first, as with GO.
+  private lastPress: Record<'blackout' | 'fadeOut', number> = { blackout: -1e9, fadeOut: -1e9 };
+  private doubled(what: 'blackout' | 'fadeOut', at = performance.now()) {
+    if (Math.abs(at - this.lastPress[what]) < GO_GUARD_MS) return true;
+    this.lastPress[what] = at;
+    return false;
+  }
+  pressBlackout(at?: number) {
+    if (this.doubled('blackout', at)) return;
+    this.keepMoment();
+    this.blackout = !this.blackout;
+  }
+  pressFadeOut(seconds = 5, at?: number) {
+    if (this.doubled('fadeOut', at)) return;
+    this.fadeOut(seconds);
   }
   // Fade everything out over `seconds` (the end of a song), or back in if it's out or on its way.
   fadeOut(seconds = 5) {

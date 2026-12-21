@@ -421,7 +421,7 @@
     if (!w && e.key.toLowerCase() === 'b' && !e.repeat) {
       e.preventDefault();
       if (app.locked && !app.blackout) { ui.toast('Locked for the show: hold the Blackout button to black out', 3000); return; }
-      app.keepMoment(); app.blackout = !app.blackout; return;
+      app.pressBlackout(e.timeStamp); return;
     }
     // (a wrong press: the stage as it was before it)
     if (!w && e.key === 'Backspace' && page?.go !== false) { e.preventDefault(); if (!e.repeat) app.putBack(); return; }
@@ -429,7 +429,7 @@
     e.preventDefault();
     if (app.locked && app.show.settings.lockTouch) { if (!keyToldAt || Date.now() - keyToldAt > 8000) { keyToldAt = Date.now(); ui.toast('Locked, touch only: tap the buttons', 2500); } return; }
     held.set(e.code, $state.snapshot(w) as Widget);   // by key position (Shift can't change it on the way up); a copy, so an edit meanwhile still lets go
-    app.fireWidget(w, true);
+    app.fireWidget(w, true, false, e.timeStamp);       // (when it was pressed: Tap times the tempo by it)
   }
   function keyup(e: KeyboardEvent) {
     const w = held.get(e.code);

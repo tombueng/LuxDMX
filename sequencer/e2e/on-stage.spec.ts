@@ -229,8 +229,10 @@ test('a head with a shutter and no dimmer goes dark: nothing playing, Blackout, 
   await selectAll(page); await full(page); await expect.poll(shutter).toBe(15);
   const bo = page.locator('.top').getByRole('button', { name: 'Blackout' });
   await bo.click(); await expect.poll(shutter).toBe(5);
+  await page.waitForTimeout(350);   // (a second Blackout this soon is a double tap)
   await bo.click(); await expect.poll(shutter).toBe(15);
   await page.evaluate(() => (window as any).__luxdmx.goBlind());
+  await page.waitForTimeout(350);   // (a second Blackout this soon is a double tap)
   await bo.click(); await expect.poll(shutter).toBe(5);
 });
 

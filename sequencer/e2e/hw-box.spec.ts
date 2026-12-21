@@ -47,6 +47,7 @@ test('a real box: the looks come out of it, GO steps through them, blackout dark
   // (the dimmer at 0 is dark: the colours may stay where they were)
   await expect.poll(async () => (await boxOut(4)).ch[0], { timeout: 10000 }).toBe(0);
   console.log('blackout at the box:', JSON.stringify((await boxOut(4)).ch));
+  await page.waitForTimeout(350);   // (a second Blackout this soon is a double tap)
   await blackoutBtn(page).click();
   await expect.poll(async () => (await boxOut(4)).ch, { timeout: 10000 }).toEqual([255, 0, 0, 255]);
 

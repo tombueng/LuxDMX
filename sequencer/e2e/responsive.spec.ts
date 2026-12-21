@@ -200,7 +200,8 @@ test.describe('faders on a phone', () => {
     await page.locator('.top .modes').getByRole('tab', { name: 'Live' }).click();
     const cdp = await page.context().newCDPSession(page);
     const touch = async (type: 'touchStart' | 'touchMove' | 'touchEnd', x: number, y: number) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
-    const fader = page.locator('.live .tile.fader').first();
+    // (the grand master: a list's fader sits at 0 while its list isn't playing, review 21)
+    const fader = page.locator('.live [data-widget="gm"]');
     await fader.scrollIntoViewIfNeeded();
     const value = async () => Number(await fader.getAttribute('aria-valuenow'));
     const before = await value();

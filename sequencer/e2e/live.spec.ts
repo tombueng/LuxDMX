@@ -56,6 +56,7 @@ test('the busking page plays the show: scenes, keys, GO, effects, blackout', asy
   await page.keyboard.press('b');
   await expect.poll(() => channels(0, 24)).toEqual(Array(24).fill(0));
   await expect(page.locator('.strip').getByRole('button', { name: 'Blackout' })).toHaveClass(/\bon\b/);     // the GO bar's button (the top bar has none in Live)
+  await page.waitForTimeout(350);                                        // (a second Blackout this soon is a double tap)
   await page.keyboard.press('b');
   await expect.poll(async () => (await channels(0, 24)).some((v) => v > 0)).toBe(true);
 });
@@ -264,6 +265,7 @@ test('Live without a cue list still has its Blackout', async ({ page }) => {
   await expect(page.locator('.strip').getByRole('button', { name: 'Go to Program' })).toBeVisible();
   await page.locator('.strip').getByRole('button', { name: 'Blackout' }).click();
   await expect(page.locator('.strip').getByRole('button', { name: 'Blackout' })).toHaveClass(/\bon\b/);
+  await page.waitForTimeout(350);                                        // (a second Blackout this soon is a double tap)
   await page.keyboard.press('b');
   await expect(page.locator('.strip').getByRole('button', { name: 'Blackout' })).not.toHaveClass(/\bon\b/);
 });

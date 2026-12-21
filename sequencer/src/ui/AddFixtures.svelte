@@ -270,15 +270,11 @@
     const want = Math.max(1, Math.min(96, count | 0)), u = Math.max(0, universe | 0);
     err = app.addFixtures(id, mode, want, u, name.trim() || 'Fixture', address && address > 0 ? address : undefined);
     // (with no address typed, the ones that don't fit go on the next universe, as the dialog said:
-    // 2 of 4 went in and the rest silently didn't, review 15)
-    let split = '';
-    const first = app.show.fixtures.length - before;
-    if (first && first < want && !(address && address > 0)) {
-      err = app.addFixtures(id, mode, want - first, u + 1, name.trim() || 'Fixture');
-      const more = app.show.fixtures.length - before - first;
-      if (more) split = ` (${first} on universe ${u}, ${more} on universe ${u + 1})`;
-    }
+    // 2 of 4 went in and the rest silently didn't, review 15; addFixtures does that itself now)
     const n = app.show.fixtures.length - before;
+    const per = new Map<number, number>();
+    for (const f of app.show.fixtures.slice(before)) per.set(f.universe, (per.get(f.universe) ?? 0) + 1);
+    const split = per.size > 1 && wideSpans <= 1 ? ` (${[...per].map(([x, k]) => `${k} on universe ${x}`).join(', ')})` : '';
     if (n) {
       app.selected = app.show.fixtures.slice(before).map((f) => f.id);
       const src = like ? app.show.fixtures.find((f) => f.id === like) : undefined;

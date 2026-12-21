@@ -32,6 +32,7 @@ test('list level, grand master and blackout', async ({ page }) => {
   await expect.poll(() => channels(0, 1)).toEqual([64]);
   await page.locator('.top').getByRole('button', { name: 'Blackout' }).click();
   await expect.poll(() => channels(0, 1)).toEqual([0]);
+  await page.waitForTimeout(350);   // (a second Blackout this soon is a double tap)
   await page.locator('.top').getByRole('button', { name: 'Blackout' }).click();
   await expect.poll(() => channels(0, 1)).toEqual([64]);
 });

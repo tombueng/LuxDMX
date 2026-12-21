@@ -338,7 +338,7 @@
     {@render midiBtn('grand', 'the grand master')}
     <Fader label="Grand master" value={app.grandMaster} height={260} onset={(v) => (app.grandMaster = v)} />
     <span class="faint">Master {Math.round(app.grandMaster * 100)}%</span>
-    <button class="bo" class:on={app.blackout} aria-pressed={app.blackout} onclick={() => (app.blackout = !app.blackout)}>Blackout</button>
+    <button class="bo" class:on={app.blackout} aria-pressed={app.blackout} onclick={(e) => app.pressBlackout(e.timeStamp)}>Blackout</button>
   </section>
 
   <section class="faders" aria-label={mode === 'lights' ? 'Light faders' : 'Group faders'} data-marks="hide">

@@ -155,7 +155,7 @@
     <div class="actionbar">
       <span class="muted">{sel ? `${sel} selected` : ''}</span>
       <span class="grow"></span>
-      <button class="bo" class:on={app.blackout} onclick={() => (app.blackout = !app.blackout)} aria-label="Blackout" title="Blackout"><Icon name="moon" /></button>
+      <button class="bo" class:on={app.blackout} onclick={(e) => app.pressBlackout(e.timeStamp)} aria-label="Blackout" title="Blackout"><Icon name="moon" /></button>
       <!-- (the cues' pane has its own Record and GO, with the list they go to: not twice) -->
       {#if pane !== 'cues'}
         <button class="rec" onclick={record}><Icon name="record" />Record</button>

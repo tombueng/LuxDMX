@@ -31,7 +31,7 @@ export class MidiIn {
     const page0 = this.pageFor(m);
     // a program change (a foot switch): a press and its let-go at once
     // (a program change has no hold: press and let go in one)
-    if (m.kind === 'pc') { for (const w of page0?.widgets ?? []) if (sameBinding(w.midi, m) && w.type !== 'fader') { this.app.fireWidget(w, true, true); this.app.fireWidget(w, false, true); } this.hint(m, page0); return; }
+    if (m.kind === 'pc') { for (const w of page0?.widgets ?? []) if (sameBinding(w.midi, m) && w.type !== 'fader') { this.app.fireWidget(w, true, true, m.at); this.app.fireWidget(w, false, true); } this.hint(m, page0); return; }
     const down = m.value > 0.5 || (m.kind === 'note' && m.value > 0);
     if (!down) {
       for (const w of this.pressed.get(key) ?? []) this.app.fireWidget(w, false);
@@ -45,7 +45,7 @@ export class MidiIn {
       if (down && !this.pressed.get(key)?.some((x) => x.id === w.id)) {
         // a copy: a button edited while the pad is down still lets go of what it pressed
         this.pressed.set(key, [...(this.pressed.get(key) ?? []), $state.snapshot(w) as Widget]); this.from.set(key, m.dev);
-        this.app.fireWidget(w, true);
+        this.app.fireWidget(w, true, false, m.at);     // (the message's own time: Tap times the tempo by it)
       }
     }
   }

@@ -178,7 +178,7 @@
   {/if}
   {/if}
   <!-- in Live the GO bar has it -->
-  {#if app.view !== 'live'}<button class="bo" class:on={app.blackout} aria-pressed={app.blackout} onclick={() => (app.blackout = !app.blackout)} title="Blackout: every light off, until you press it again">Blackout</button>{/if}
+  {#if app.view !== 'live'}<button class="bo" class:on={app.blackout} aria-pressed={app.blackout} onclick={(e) => app.pressBlackout(e.timeStamp)} title="Blackout: every light off, until you press it again">Blackout</button>{/if}
   {#if !app.locked || app.music.on}
   <button class="ghost music" class:on={app.music.on} onclick={music} oncontextmenu={musicMenu} title={app.music.on ? 'Following the music from the microphone. Click to stop, right-click for which input.' : 'Follow the music: the microphone finds the beat and sets the tempo (nothing is recorded or sent anywhere). Right-click: which input.'}
           aria-label="Follow the music" aria-pressed={app.music.on}>
