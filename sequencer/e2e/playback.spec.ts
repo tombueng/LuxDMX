@@ -125,7 +125,7 @@ test('save as file and open it again, with the format header', async ({ page }, 
   await newBlankShow(page);
   await expect(fixturesOnStage(page)).toHaveCount(0);
   await shows.click();
-  await dlg.locator('input[type=file]').setInputFiles(file);
+  await dlg.locator('input[type=file]:not([aria-label="Backup file"])').setInputFiles(file);
   await expect(fixturesOnStage(page)).toHaveCount(2);
   await jumpTo(page, 0);
   await expect.poll(() => channels(0, 4)).toEqual([255, 0, 255, 0]);
