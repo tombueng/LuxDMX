@@ -7,17 +7,23 @@
   import { ui } from './ui.svelte';
   import { app } from '../app.svelte';
   import RangeWalk from './RangeWalk.svelte';
+  import BoxHere from './BoxHere.svelte';
   import { ATTR_GROUPS } from './attrs';
   import { expectWords, gentle, neverTried, restValues, tryAt, WALKED } from '../model/typeCheck';
   import { GENTLE_TRY } from '../store/kept';
   import { cellBlock, nextCell } from '../model/cellBlock';
   import type { Channel, ChannelAttr } from '../model/types';
 
-  let { onclose, onfinish, count: initialCount = 8, universe: u0 = 0, address: a0 = 1, guess = [] }:
-    { onclose: () => void; onfinish: (channels: Channel[]) => void; count?: number; universe?: number; address?: number; guess?: Channel[] } = $props();
+  // `notSure`: whoever started it said they don't know how many channels the light has (These are my
+  // lights, Not sure): the words don't send them to the manual, and it can stop where the light does
+  let { onclose, onfinish, count: initialCount = 8, universe: u0 = 0, address: a0 = 1, guess = [], notSure = false }:
+    { onclose: () => void; onfinish: (channels: Channel[]) => void; count?: number; universe?: number; address?: number; guess?: Channel[]; notSure?: boolean } = $props();
 
   // Starting values only; the user edits them in the setup step.
   let universe = $state(untrack(() => u0)), address = $state(untrack(() => a0)), count = $state(untrack(() => initialCount));
+  // (the universe only when it matters: a show on one universe, the usual first one, doesn't ask a
+  // first-timer about "Universe 0"; another universe in the show, or this light on one, shows it)
+  let uniOpen = $state(untrack(() => u0 !== 0 || app.show.fixtures.some((f) => f.universe !== 0)));
   let step = $state(-1);                 // -1 = setup
   let level = $state(255);
   // (gently unless said otherwise, kept for next time: see typeCheck.gentle)
@@ -55,6 +61,9 @@
     if (WALKED.has(ch.attr) && !ch.fine) { walk = ch; level = ch.ranges?.length ? level : 0; return; }
     next();
   }
+  // (not sure how many: the light did nothing new for a while, so that was its last channel)
+  function endHere() { done = true; onfinish($state.snapshot(found) as Channel[]); onclose(); }
+  const boxReady = $derived((void app.bridgeRev, app.bridges.some((b) => b.state === 'ready')));
   function walked() { if (walk) found = [...found.slice(0, step), $state.snapshot(walk) as Channel]; walk = null; next(); }
   // (the ones not tried stay as they were)
   function restRight() { onfinish([...found, ...($state.snapshot(guess.slice(step, count)) as Channel[])]); onclose(); }
@@ -107,20 +116,32 @@
 
 <Modal title="Find the channels" onclose={close}>
   {#if step < 0}
-    <p>Set the fixture to DMX mode and note its start address. The wizard switches on one channel at a time, you say what the light does.</p>
+    <p>On the light's own menu, set it to listen to the controller (the menu may say DMX, or show an address like "d001") and give it the start address below. Then the app switches on one channel at a time and you say what the light does.</p>
     <div class="row">
-      <label>Universe <input type="number" min="0" bind:value={universe} style="width:5em" /></label>
       <label>Start address <input type="number" min="1" max="512" bind:value={address} style="width:5em" /></label>
+      {#if uniOpen}<label title="The universe number of your LuxDMX output, counted from 0 as Art-Net does">Universe <input type="number" min="0" bind:value={universe} style="width:5em" /></label>
+      {:else}<button class="ghost sm" onclick={() => (uniOpen = true)} title="Universe {universe}: the first output, where a show on one universe has its lights">On another output of the box?</button>{/if}
       <label>Channels <input type="number" min="1" max="512" value={count} oninput={(e) => { const v = Math.floor(+(e.target as HTMLInputElement).value); if (v >= 1) count = Math.min(512, v); }} style="width:4.5em" /></label>
     </div>
-    {#if guess.length}<p>It goes through the {guess.length} channels you have: each is tried with the light on, you say whether it's right or what it is instead.</p>{/if}
-    <p class="muted">The number of channels is in the manual, or on the fixture's display (e.g. "8CH"). The output goes to the boxes connected at the top.</p>
-    <p class="warn">Not for fog machines, flames, sparks, CO2, confetti or winches: each channel goes to full while you try it (a winch's height channel would run it all the way down and up). Their channel tables come from the manual.</p>
-    {#if app.output !== 'live'}
-      <p class="blindnote">You're blind: nothing reaches the fixture. <button onclick={() => void app.askOnStage()}>Send to the stage…</button></p>
+    {#if notSure}
+      <p>Not sure how many channels it has? That's fine: it starts from a usual {count}-channel layout and you find out as you go. Once the light stops doing anything new, press <b>No more channels</b>.</p>
+    {:else}
+      {#if guess.length}<p>It goes through the {guess.length} channels you have: each is tried with the light on, you say whether it's right or what it is instead.</p>{/if}
+      <p class="muted">The number of channels is in the manual, or on the light's display (e.g. "8CH").</p>
     {/if}
-    <button class="primary" onclick={start} disabled={!app.bridges.some((b) => b.state === 'ready') || app.output !== 'live'}>Start</button>
-    {#if !app.bridges.some((b) => b.state === 'ready')}<span class="err">Connect a LuxDMX first (top bar).</span>{/if}
+    <p class="warn">Not for fog machines, flames, sparks, CO2, confetti or winches: each channel goes to full while you try it (a winch's height channel would run it all the way down and up). Their channel tables come from the manual.</p>
+    {#if !boxReady}
+      <!-- (the box is connected right here: the top bar is behind this dialog and the ones under it) -->
+      <div class="nobox">
+        <p>It needs your LuxDMX box connected, to switch the light's channels on.</p>
+        <BoxHere />
+        <p class="muted">No box here yet? Nothing is lost: the show works as it is. Type the list in from the paper manual instead (Channel 1 Dimmer, 2 Red...), or do this later: the light's menu in the Fixtures list, Change the channel layout.</p>
+        <button onclick={close}>Type them in from the manual instead</button>
+      </div>
+    {:else if app.output !== 'live'}
+      <p class="blindnote">You're blind: nothing reaches the light. <button onclick={() => void app.askOnStage()}>Send to the stage…</button></p>
+    {/if}
+    <button class="primary" onclick={start} disabled={!boxReady || app.output !== 'live'}>Start</button>
   {:else}
     <div class="row top">
       <b>Channel {step + 1} of {count}</b> <span class="muted">(DMX {address + step})</span>
@@ -151,7 +172,8 @@
       </div>
     {/each}
     {#if coarse}<div class="grp"><button onclick={pickFine} title="Moves the light only a hair: the fine part of the channel before">The fine one of {coarse.name}</button></div>{/if}
-    <div class="grp"><button onclick={() => pick('nothing')}>Nothing happens</button>{#if found.length && !guess.length}<button class="ghost" onclick={close}>Keep these {found.length}, done</button>{/if}</div>
+    <div class="grp"><button onclick={() => pick('nothing')}>Nothing happens</button>{#if found.length && !guess.length && !notSure}<button class="ghost" onclick={close}>Keep these {found.length}, done</button>{/if}
+      {#if notSure && found.length}<button class="ghost" onclick={endHere} title="The light does nothing new any more: it has {found.length} channel{found.length === 1 ? '' : 's'}">No more channels: it has {found.length}</button>{/if}</div>
     {#if found.length}<p class="muted">So far: {found.map((c) => c.name).join(', ')}</p>{/if}
     {#if found.length && step < count - 1 && !guess[step]}
       {#if !repeating}
@@ -172,13 +194,13 @@
 <style>
   label { color: var(--muted); font-size: .9rem; }
   .warn { color: var(--orange); font-size: .9rem; }
+  .nobox { display: flex; flex-direction: column; gap: .5rem; align-items: flex-start; border: 1px solid var(--line2); border-radius: var(--radius); padding: .6rem .7rem; margin: .4rem 0; }
   .blindnote { color: #9fc0ff; font-size: .9rem; display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
   .guess { border: 1px solid var(--line2); border-radius: var(--radius); padding: .5rem .7rem; margin: .4rem 0; } .guess p { margin: 0 0 .4rem; }
   .top { margin-bottom: .5rem; }
   .lvl { display: flex; align-items: center; gap: .6rem; } .lvl input { flex: 1; accent-color: var(--orange); }
   .grp { display: flex; flex-wrap: wrap; gap: .3rem; align-items: center; margin: .35rem 0; }
   .grp .muted { width: 5.5rem; }
-  .err { color: var(--pink); font-size: .85rem; margin-left: .5rem; }
   .rep { border: 1px solid var(--line2); border-radius: var(--radius); padding: .5rem .7rem; margin-top: .4rem; display: flex; flex-direction: column; gap: .35rem; }
   .rep p { margin: 0; }
 </style>

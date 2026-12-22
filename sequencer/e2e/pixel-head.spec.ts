@@ -101,8 +101,9 @@ test('the wizard: one LED found, the rest are more of the same', async ({ page }
   await openConnected(page);
   await openEditor(page);
   await page.getByRole('button', { name: 'Find the channels on the fixture…' }).first().click();
-  await page.locator('.modal input[type=number]').nth(1).fill('20');   // start address
-  await page.locator('.modal input[type=number]').nth(2).fill('14');   // 14 channels: a dimmer, 4 x RGB, one more
+  const wz = page.getByRole('dialog', { name: 'Find the channels' });   // (by name: no universe field on a one-universe show)
+  await wz.getByLabel('Start address').fill('20');
+  await wz.getByLabel('Channels', { exact: true }).fill('14');          // 14 channels: a dimmer, 4 x RGB, one more
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   for (const a of ['Dimmer', 'Red', 'Green', 'Blue']) await page.getByRole('button', { name: a, exact: true }).click();
   await page.getByRole('button', { name: 'The rest are more of the same (cells)…' }).click();

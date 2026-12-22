@@ -83,6 +83,8 @@
   {@const strobe = (l?.strobe ?? 0) > 0.02 && c.glow > 0.02}
   <circle cx={x} cy={y} r={size * 1.5} fill={c.css} opacity={c.glow * 0.5} filter={blur ? 'url(#glow)' : undefined} class:flash={strobe && moving} pointer-events="none"
           style={strobe ? `animation-duration:${(0.5 - 0.42 * (l?.strobe ?? 0)).toFixed(2)}s` : ''} />
+  <!-- (a strobe running, said without flashing: asked for less motion, or the plan drawn still) -->
+  {#if strobe}<circle class="strobe-mark" class:still={!moving} cx={x} cy={y} r={size * 1.05} fill="none" stroke={c.css} stroke-width={2 * px} stroke-dasharray="{2.5 * px} {2 * px}" pointer-events="none" />{/if}
   <circle cx={x} cy={y} r={size * 0.72} fill={c.glow > 0.02 ? c.css : '#1a2029'} stroke={sel ? 'var(--orange)' : '#4a5463'} stroke-width={(sel ? 2.5 : 1.2) * px} />
   {#if kind === 'par'}<circle cx={x} cy={y} r={size * 0.38} fill="none" stroke="#00000055" stroke-width="1.5" />{/if}
   {#if kind === 'strobe'}<text x={x} y={y + size * 0.22} text-anchor="middle" class="glyph" font-size={size * 0.7}>⚡</text>{/if}
@@ -96,4 +98,8 @@
   @keyframes puff { 0%, 100% { transform: scale(.85); } 50% { transform: scale(1.12); } }
   .flash { animation: flash .2s steps(2, jump-none) infinite; }
   @keyframes flash { 50% { opacity: 0; } }
+  .strobe-mark { display: none; } .strobe-mark.still { display: inline; }
+  /* (less motion asked for: a strobe flashing 5 times a second on the plan is just what that's
+     about. A steady glow and the dashed ring instead) */
+  @media (prefers-reduced-motion: reduce) { .flash { animation: none; } .strobe-mark { display: inline; } }
 </style>

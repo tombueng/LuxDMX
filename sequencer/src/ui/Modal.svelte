@@ -13,14 +13,22 @@
   let box = $state<HTMLDivElement>();
   const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
   const focusables = () => [...(box?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [])].filter((el) => el.offsetParent !== null || el === document.activeElement);
+  // Where the focus goes in: whatever has autofocus, else the first control. On a touch screen not
+  // into a field to type in (the on-screen keyboard came up the moment the dialog opened and hid
+  // its buttons, review 25): the dialog itself then, and a tap on the field brings the keyboard. A
+  // field that's what the dialog is for (a name asked, a PIN) says so with data-keyboard.
+  function focusIn() {
+    if (!box) return;
+    const at = document.activeElement as HTMLElement | null;
+    if (box.contains(at) && at !== box) { if (coarse() && typing(at)) box.focus({ preventScroll: true }); return; }
+    const to = box.querySelector<HTMLElement>('[autofocus], [data-autofocus]') ?? focusables().find((el) => !el.classList.contains('x')) ?? focusables()[0];
+    (to && !(coarse() && typing(to)) ? to : box).focus({ preventScroll: true });
+  }
   $effect(() => {
     open.push(me);
     const opener = document.activeElement as HTMLElement | null;
     // after the content is there (an autofocus input may already have taken it)
-    queueMicrotask(() => {
-      if (!box || box.contains(document.activeElement)) return;
-      (box.querySelector<HTMLElement>('[autofocus], [data-autofocus]') ?? focusables().find((el) => !el.classList.contains('x')) ?? focusables()[0])?.focus({ preventScroll: true });
-    });
+    queueMicrotask(focusIn);
     return () => {
       const i = open.indexOf(me); if (i >= 0) open.splice(i, 1);
       // (an opener that's gone, the Ctrl+K box say: where the focus was before any dialog)
@@ -30,6 +38,23 @@
       if (back && (!document.activeElement || document.activeElement === document.body || box?.contains(document.activeElement))) back.focus({ preventScroll: true });
     };
   });
+  // The same dialog going on to its next step (These are my lights -> Your show is ready): the
+  // focus was on a button that's gone, so it fell to the page, Enter did nothing and a screen
+  // reader heard nothing. In again, onto the new step's autofocus, and its title said.
+  let said = $state(''), firstTitle = true;
+  $effect(() => {
+    const t = title;
+    if (firstTitle) { firstTitle = false; return; }
+    said = t;
+    // (after the new step is drawn)
+    queueMicrotask(() => { if (box && (!box.contains(document.activeElement) || document.activeElement === box)) focusIn(); });
+  });
+  // (a button inside that did its job and went away, the rest of the dialog staying: the focus back in)
+  function lost(e: FocusEvent) {
+    if (e.relatedTarget || open[open.length - 1] !== me) return;
+    const from = e.target as HTMLElement;
+    setTimeout(() => { if (box?.isConnected && !from.isConnected && (document.activeElement === document.body || !document.activeElement)) focusIn(); }, 0);
+  }
   // (`asks`: may it close? A half-made fixture type went with one Escape or a click beside it)
   async function tryClose() { if (!asks || await asks()) onclose(); }
   function keys(e: KeyboardEvent) {
@@ -46,6 +71,30 @@
 
 <script module lang="ts">
   const open: symbol[] = [];
+  // a finger, not a mouse (a tablet or a phone): what the dialogs focus first
+  const coarse = () => typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
+  const TYPED = new Set(['text', 'number', 'search', 'email', 'url', 'tel', 'password', '']);
+  // a field that brings the on-screen keyboard up (and isn't what the dialog is there for)
+  function typing(el: HTMLElement | null) {
+    if (!el || el.hasAttribute('data-keyboard')) return false;
+    if (el instanceof HTMLTextAreaElement || el.isContentEditable) return true;
+    return el instanceof HTMLInputElement && TYPED.has(el.getAttribute('type') ?? '');
+  }
+  // The on-screen keyboard: what's left of the screen above it (the visual viewport) goes to the
+  // dialogs as --vvh / --vvtop, so a dialog fits in it with its buttons, and the field typed in is
+  // kept in sight. (Chrome on Android resizes nothing by itself, Safari only scrolls the page.)
+  if (typeof window !== 'undefined' && window.visualViewport) {
+    const vv = window.visualViewport, root = document.documentElement;
+    const fit = () => {
+      const kb = window.innerHeight - vv.height > 80;
+      root.classList.toggle('kb', kb);
+      if (kb) { root.style.setProperty('--vvh', `${vv.height}px`); root.style.setProperty('--vvtop', `${vv.offsetTop}px`); }
+      else { root.style.removeProperty('--vvh'); root.style.removeProperty('--vvtop'); }
+      const at = document.activeElement as HTMLElement | null;
+      if (kb && at?.closest('[aria-modal="true"]')) requestAnimationFrame(() => at.scrollIntoView({ block: 'nearest' }));
+    };
+    vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit);
+  }
   // the last thing focused outside any dialog
   let outside: HTMLElement | null = null;
   if (typeof window !== 'undefined') window.addEventListener('focusin', (e) => { const t = e.target as HTMLElement; if (t !== document.body && !t.closest?.('[aria-modal="true"], .ctx')) outside = t; });
@@ -54,7 +103,9 @@
 <svelte:window onkeydown={keys} />
 
 <div class="backdrop" class:dock class:top role="presentation" onclick={(e) => { if (e.target === e.currentTarget && !dock) void tryClose(); }}>
-  <div class="modal" class:wide class:xl role="dialog" aria-modal="true" aria-labelledby={titleId} bind:this={box}>
+  <div class="modal" class:wide class:xl role="dialog" aria-modal="true" aria-labelledby={titleId} tabindex="-1" bind:this={box} onfocusout={lost}>
+    <!-- (a live region, not role=status: every dialog had a second "status" then, beside its own messages) -->
+    <span class="sr-only" aria-live="polite" aria-atomic="true">{said}</span>
     <div class="head row">
       <h2 id={titleId}>{title}</h2>
       <span style="flex:1"></span>
@@ -67,8 +118,9 @@
 <style>
   /* (one column the width of the screen: a dialog is never wider than the screen, whatever a long
      menu or name inside it wants) */
-  .backdrop { position: fixed; inset: 0; background: #000a; display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; z-index: 50; padding: 1rem; }
-  .modal { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; width: min(640px, 100%); max-height: 92vh; display: flex; flex-direction: column; box-shadow: var(--shadow); }
+  /* (above the on-screen keyboard when there is one: --vvh / --vvtop, see the module script) */
+  .backdrop { position: fixed; inset: 0; top: var(--vvtop, 0px); bottom: auto; height: var(--vvh, 100%); background: #000a; display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; z-index: 50; padding: 1rem; }
+  .modal { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; width: min(640px, 100%); max-height: min(92vh, calc(var(--vvh, 100vh) - 2rem)); display: flex; flex-direction: column; box-shadow: var(--shadow); }
   .modal.wide { width: min(1000px, 100%); }
   .modal.xl { width: min(1320px, 100%); }
   /* bottom left: over the lists, the stage and the programmer stay in view */
@@ -78,4 +130,9 @@
   .head { padding: .7rem .9rem .3rem; } .head h2 { margin: 0; font-size: 1.05rem; color: var(--text); text-transform: none; letter-spacing: 0; }
   .body { padding: .3rem .9rem .9rem; overflow: auto; }
   .x { color: var(--muted); }
+  @media (pointer: coarse) { .x { min-width: 44px; min-height: 44px; } }   /* (Close, for a finger) */
+  .modal:focus { outline: none; }
+  /* (the keyboard up: a dialog's row of buttons at its foot stays in sight while the body scrolls under it) */
+  :global(html.kb) .backdrop.top { padding-top: 1rem; }
+  :global(html.kb) .body :global(.foot) { position: sticky; bottom: 0; background: var(--panel); z-index: 1; }
 </style>

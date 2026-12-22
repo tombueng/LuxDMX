@@ -31,7 +31,7 @@
   {#if addons.state === 'loading' || addons.state === 'idle'}<p class="faint">Loading the add-ons…</p>
   {:else if addons.state === 'failed'}<p class="err">The add-ons couldn't be loaded ({addons.problems[0]}). Offline? <button class="ghost link" onclick={() => addons.load()}>Try again</button></p>
   {:else}
-    <div class="row themes" role="radiogroup" aria-label="Theme">
+    <div class="row themes" role="radiogroup" use:radios aria-label="Theme">
       <button role="radio" aria-checked={theme === ''} class:on={theme === ''} onclick={() => (theme = '')}>All</button>
       {#each addons.themes as th (th.id)}<button role="radio" aria-checked={theme === th.id} class:on={theme === th.id} onclick={() => (theme = th.id)}>{th.name}</button>{/each}
     </div>
@@ -70,6 +70,7 @@
 {/snippet}
 
 <script lang="ts">
+  import { radios } from './radios';
   // Every built-in effect as a moving picture. Pick what to run it on, click one, it starts.
   import { onMount } from 'svelte';
   import Modal from './Modal.svelte';

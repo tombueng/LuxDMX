@@ -12,6 +12,8 @@
   // ...and whether it goes anywhere: a connected box that plays it, and the output on stage (it said
   // "sending" with the box for it gone, or Blind)
   const served = (u: number) => (void app.bridgeRev, app.output === 'live' && app.bridges.some((b) => b.state === 'ready' && b.wants(u)));
+  // (in words: "U0 blind" read as code to a first-timer; the universe number only when there are
+  // more than one, its pro detail in the title)
   const say = (u: number) => !live.has(u) ? 'all at zero' : app.output !== 'live' ? 'blind: nothing goes out (the stages show it)' : served(u) ? 'sending' : 'nothing goes out: no connected box plays it';
   function open(u?: number) { ui.monitorUni = u ?? unis[0] ?? 0; ui.modal = 'monitor'; }
 </script>
@@ -22,7 +24,7 @@
   </button>
   {#each unis as u (u)}
     <!-- (in words when it doesn't go out: green and orange dots alone looked the same to someone red-green blind) -->
-    <button class="u" class:live={live.has(u) && served(u)} class:held={live.has(u) && !served(u)} onclick={() => open(u)} title="Universe {u}: {say(u)}"><span class="dot"></span>U{u}{#if live.has(u) && !served(u)}<span class="why">{app.output !== 'live' ? 'blind' : 'no box'}</span>{/if}</button>
+    <button class="u" class:live={live.has(u) && served(u)} class:held={live.has(u) && !served(u)} data-u={u} onclick={() => open(u)} title="Universe {u}: {say(u)}"><span class="dot"></span>{#if unis.length > 1}<span class="un">U{u}</span>{/if}{#if live.has(u) && !served(u)}<span class="why">Not sent: {app.output !== 'live' ? 'Blind' : 'no box'}</span>{:else}{live.has(u) ? 'Sending' : 'Nothing lit'}{/if}</button>
   {/each}
   <span class="faint">{unis.length ? `${patched} channels patched` : 'nothing patched yet'}</span>
 </div>
@@ -34,6 +36,6 @@
   .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--line2); }
   .u.live .dot { background: var(--green); box-shadow: 0 0 6px var(--green); }
   .u.held .dot { background: var(--orange); }
-  .why { margin-left: .3rem; font-size: .72rem; color: var(--orange); }
+  .why { font-size: .72rem; color: var(--orange); } .un { font-weight: 650; margin-right: .1rem; }
   .faint { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 </style>

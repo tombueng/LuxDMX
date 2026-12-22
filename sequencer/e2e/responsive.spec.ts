@@ -242,7 +242,7 @@ test.describe('a laptop (1366 x 768)', () => {
     for (const sel of ['.top .out', '.top .arm', '[role=tab][aria-label=Timeline]']) await expect(page.locator(sel)).toBeInViewport();
     // "saved" and "…" take the same room
     const w = await page.evaluate(async () => {
-      const s = document.querySelector('.top .saved')!, b = document.querySelector('.top .show')!;
+      const s = document.querySelector('.top .saved .sw')!, b = document.querySelector('.top .show')!;
       const a = b.getBoundingClientRect().width, t = s.textContent;
       s.textContent = t === 'saved' ? '…' : 'saved';
       await new Promise((r) => requestAnimationFrame(r));

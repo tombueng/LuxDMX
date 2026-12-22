@@ -629,12 +629,12 @@ test('a slow or stalled box is said; a box back stays in the same place, green; 
   // off the network: red, the dot orange; back: green where the red was
   await ws({ down: 3000 });
   await expect(page.locator('.lost[role="alert"]')).toBeVisible({ timeout: 4000 });
-  await expect(page.locator('.dmx .u', { hasText: 'U0' })).toHaveAttribute('title', /no connected box plays it/);
+  await expect(page.locator('.dmx .u[data-u="0"]')).toHaveAttribute('title', /no connected box plays it/);
   const goAt = async () => (await page.locator('.side .tabs').boundingBox())!.y;
   const yLost = await goAt();
   await expect(page.locator('.lost.back')).toContainText('is back', { timeout: 15000 });
   expect(Math.abs((await goAt()) - yLost)).toBeLessThan(2);                     // (nothing moved)
-  await expect(page.locator('.dmx .u', { hasText: 'U0' })).toHaveAttribute('title', /sending/);
+  await expect(page.locator('.dmx .u[data-u="0"]')).toHaveAttribute('title', /sending/);
 });
 
 // Slow because this computer is busy (a 3D stage on a laptop without much of a graphics card), not

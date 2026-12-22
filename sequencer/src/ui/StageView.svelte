@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { say } from './pointer.svelte';
   import { showOff } from './showOff';
   // The stage as you'd see it: every fixture where it hangs, drawn as what it is, in its live colour.
   // Moving heads throw a beam (pan turns it, tilt makes it longer), pixel bars show their cells,
@@ -360,7 +361,7 @@
     {#if blindChip && app.output === 'blind' && app.bridges.length}<span class="chip blind" title="Blind: you see it here, the lights don't get it. Blind (top right) sends it to the stage.">Blind: only here</span>{/if}
     <Help>
       <p>Your rig from above. Every light shows what it's doing right now: colour, brightness, where a moving head points.</p>
-      <p>Click a light to select it, Shift or Ctrl to add more, or drag a box around several. Drag a selected light to move it to where it hangs. Group chips select a whole group.</p>
+      <p>{say('Click a light to select it, Shift or Ctrl to add more, or drag a box around several. Drag a selected light to move it to where it hangs. Group chips select a whole group.')}</p>
     </Help>
     {#if app.selected.length && !readonly}<span class="chip">{app.selected.length} selected</span>{/if}
     <!-- the page's load, the DMX output's timing and the drawing quality -->
@@ -372,7 +373,7 @@
            toolbar to three rows on a laptop) -->
       <span class="grps">
       {#each app.show.groups as g (g.id)}
-        <button class="grp" onclick={(e) => app.selectGroup(g.id, ui.adding(e))} title="Select the group (Shift adds)">{g.name}</button>
+        <button class="grp" onclick={(e) => app.selectGroup(g.id, ui.adding(e))} title={say('Select the group (Shift adds)')}>{g.name}</button>
       {/each}
       </span>
       <span class="sep"></span>

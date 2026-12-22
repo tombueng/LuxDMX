@@ -119,3 +119,7 @@ h2 { font-size: .76rem; text-transform: uppercase; letter-spacing: .08em; color:
   .live > .bar button, .live > .bar [role="tab"], .strip button, .deck > .bar button { min-height: 44px; }
   .live > .bar button, .strip button, .deck > .bar button { min-width: 44px; }
 }
+
+/* A finger held on something with no menu of its own: its help in a bubble (ui/Overlays.svelte) */
+.holdtip { position: fixed; z-index: 95; transform: translate(-50%, -100%); max-width: min(22rem, calc(100vw - 24px)); padding: .5rem .7rem; border-radius: var(--radius); background: var(--panel2); color: var(--text); border: 1px solid var(--line2); box-shadow: var(--shadow); font-size: .88rem; line-height: 1.35; pointer-events: none; }
+.holdtip.below { transform: translate(-50%, 0); }

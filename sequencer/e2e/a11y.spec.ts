@@ -296,7 +296,7 @@ test('keyboard: a cue on the timeline moves a beat with the arrows; sliders read
 });
 
 // Red-green colour blind (1 in 12 men): no state told by colour alone (from round 13 of the QA).
-test('colour is never the only sign: ARMED and On stage in words on a phone, U0 says blind, a clash has its mark, a picked card is dashed', async ({ page }) => {
+test('colour is never the only sign: ARMED and On stage in words on a phone, the output strip says Not sent: Blind, a clash has its mark, a picked card is dashed', async ({ page }) => {
   await openConnected(page);
   await patch(page, 'gen-dimmer', 2, 0, 'D');
   await page.evaluate(() => (window as any).__luxdmx.addFixtures('gen-confetti', '', 1, 1, 'Confetti'));   // (a machine: the Arm button)
@@ -313,9 +313,9 @@ test('colour is never the only sign: ARMED and On stage in words on a phone, U0 
   await expect(boxes.locator('.badge')).toHaveText('✓');
   await expect(boxes).toHaveAttribute('title', /connected/);
   await page.setViewportSize({ width: 1440, height: 900 });
-  // U0 with a look while Blind: in words
+  // the output strip with a look while Blind: in words (review 25: "Not sent: Blind", not "U0 blind")
   await page.evaluate(() => { const a = (window as any).__luxdmx; a.selectAll(); a.set({ intensity: 0.6 }); a.output = 'blind'; });
-  await expect(page.locator('.dmx .u', { hasText: 'U0' })).toContainText('blind');
+  await expect(page.locator('.dmx .u[data-u="0"] .why')).toHaveText('Not sent: Blind');
   // a clash: a mark on the address, not only its pink
   await page.evaluate(() => { const a = (window as any).__luxdmx; a.show.fixtures[1].address = 1; a.markDirty(0); });
   await expect(page.locator('.fl li.oitem.clash .addr').first()).toContainText('⚠');
@@ -414,4 +414,68 @@ test('a skip link first, and the list arrows set aria-activedescendant', async (
     expect(fid).toBeTruthy();
     await expect(page.locator(`[id="${fid}"]`)).toHaveAttribute('aria-selected', 'true');
   }
+});
+
+// Review 25 (R25-3): the same dialog going on to its next step. Make my show swapped the dialog's
+// content and the focus fell to the page: Enter did nothing, a screen reader heard nothing.
+test('keyboard: Make my show puts the focus on Try the looks and says the show is ready; Enter goes on', async ({ page }) => {
+  await fresh(page);
+  await page.getByRole('button', { name: 'Tell it what I have' }).click();
+  const d = page.getByRole('dialog', { name: 'These are my lights' });
+  await d.getByRole('button', { name: 'Make my show' }).focus();
+  await page.keyboard.press('Enter');
+  const done = page.getByRole('dialog', { name: 'Your show is ready' });
+  await expect(done).toBeVisible();
+  await expect(done.getByRole('button', { name: 'Try the looks' })).toBeFocused();
+  await expect(done.locator('[aria-live="polite"]').filter({ hasText: /^Your show is ready$/ })).toBeAttached();
+  await page.keyboard.press('Enter');
+  await expect(done).toBeHidden();
+  expect(await page.evaluate(() => (window as any).__luxdmx.view)).toBe('live');
+});
+
+// Review 25 (R25-9): These are my lights had the picked size's and purpose's line at 1.39:1 (light
+// grey on the orange); the dialog, its manual list and Your show is ready are audited now
+test('These are my lights (a size and a purpose picked, the manual\'s list open) and Your show is ready', async ({ page }) => {
+  await fresh(page);
+  await page.getByRole('button', { name: 'Tell it what I have' }).click();
+  const d = page.getByRole('dialog', { name: 'These are my lights' });
+  await d.getByRole('radio', { name: /Big/ }).click();
+  await d.getByRole('radio', { name: /A play/ }).click();
+  await d.getByRole('button', { name: 'One more: Moving heads' }).click();
+  await audit(page, 'These are my lights');
+  // the picked one's small line: dark on the orange
+  const c = await d.getByRole('radio', { name: /Big/ }).locator('span').evaluate((el) => getComputedStyle(el).color);
+  expect(c).toBe('rgb(42, 26, 0)');
+  await d.getByRole('button', { name: "My manual's list is different" }).click();
+  await audit(page, 'These are my lights, the manual\'s list');
+  await d.getByRole('button', { name: 'Cancel' }).click();
+  await d.getByRole('button', { name: 'Make my show' }).click();
+  await expect(page.getByRole('dialog', { name: 'Your show is ready' })).toBeVisible();
+  await audit(page, 'Your show is ready');
+});
+
+// Review 25 (R25-4): asked for less motion, the first visit doesn't play the festival show with its
+// strobes, blinders and song: the welcome offers it, and says what it has. The plan's strobe mark
+// doesn't flash 5 times a second: a steady glow and a dashed ring.
+test.describe('reduced motion', () => {
+  test.use({ contextOptions: { reducedMotion: 'reduce' } });
+  test('a first visit offers the demo instead of playing it; a strobe on the plan is a steady ring, not a flash', async ({ page }) => {
+    await page.addInitScript(() => { if (!sessionStorage.getItem('calm.e2e')) { sessionStorage.setItem('calm.e2e', '1'); localStorage.removeItem('luxdmx.seq.startwith'); } });
+    await page.goto('/');
+    const w = page.getByRole('dialog', { name: "Let's get some light on stage" });
+    await expect(w).toBeVisible({ timeout: 20_000 });
+    await expect(w.getByRole('note').filter({ hasText: 'asks for less motion, so nothing plays by itself' })).toBeVisible();
+    await expect(w.getByRole('group', { name: 'Festival stage' }).getByRole('button', { name: /^Play the show/ })).toBeVisible();
+    await page.waitForTimeout(3000);
+    const a = await page.evaluate(() => { const x = (window as any).__luxdmx; return { lights: x.show.fixtures.length, playing: x.timeline.playing }; });
+    expect(a).toEqual({ lights: 0, playing: false });
+    await expect(page.getByRole('status', { name: 'Intro' })).toHaveCount(0);
+    await w.getByRole('button', { name: 'Start with an empty stage' }).click();
+    await patch(page, 'gen-strobe', 1, 0, 'Strobe');
+    await page.evaluate(() => { const x = (window as any).__luxdmx; x.selected = x.show.fixtures.map((f: any) => f.id); x.set({ intensity: 1, strobe: 0.8 }); });
+    const plan = page.locator('.stage-wrap');
+    await expect(plan.locator('circle.strobe-mark')).toBeVisible();
+    const flash = plan.locator('circle.flash');
+    if (await flash.count()) expect(await flash.evaluate((e) => getComputedStyle(e).animationName)).toBe('none');
+  });
 });

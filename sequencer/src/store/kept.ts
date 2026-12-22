@@ -174,6 +174,9 @@ export const CURRENT_SHOW = kept<string>('luxdmx.seq.current', 1, '', {}, isStr)
 // what the browser said when asked to keep the shows for good (its persist()): asked
 // once, null until then (store/keepStorage.ts)
 export const STORAGE_KEPT = kept<boolean | null>('luxdmx.seq.persist', 1, null, {}, (v) => v === null || isBool(v));
+// the browser may clear them, said once where it's seen (ui/KeepNote.svelte): "Got it" or a copy
+// saved, and it isn't said again in this browser
+export const KEEP_NOTE_SEEN = kept('luxdmx.seq.keepnote', 1, false, {}, isBool);
 // when each show was last saved as a file (or in a backup), by show id: its card says when it
 // changed since (ui/ShowManager.svelte)
 export const FILE_SAVED = kept<Record<string, string>>('luxdmx.seq.filesaved', 1, {}, {}, isObj);

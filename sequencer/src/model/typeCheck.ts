@@ -6,7 +6,7 @@ import type { Channel, ChannelAttr, ChannelRange, FixtureType } from './types';
 
 // ---- the usual layouts (the built-in types): copied into the editor, then put right channel by channel
 export const STARTS: { label: string; ids: string[] }[] = [
-  { label: 'PARs and washes', ids: ['gen-dimmer', 'gen-rgb', 'gen-drgb', 'gen-rgbd', 'gen-rgbw', 'gen-drgbw', 'gen-drgbws', 'gen-drgbsms', 'gen-drgbwsms', 'gen-drgbwauvs', 'gen-cct', 'gen-wwcw'] },
+  { label: 'PARs and washes', ids: ['gen-dimmer', 'gen-rgb', 'gen-drgb', 'gen-rgbd', 'gen-rgbw', 'gen-rgbwd', 'gen-drgbw', 'gen-drgbws', 'gen-rgbwds', 'gen-drgbsms', 'gen-rgbdsms', 'gen-rgbwdsm', 'gen-drgbwsms', 'gen-rgbwauv', 'gen-drgbwauvs', 'gen-cct', 'gen-wwcw'] },
   { label: 'Moving heads', ids: ['gen-mover8', 'gen-mover16', 'gen-wash', 'gen-spotgobo', 'gen-profile', 'gen-endless'] },
   { label: 'Others', ids: ['gen-strobe', 'gen-blinder2', 'gen-fog', 'gen-hazer'] },
 ];

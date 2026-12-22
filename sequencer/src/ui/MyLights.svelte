@@ -1,9 +1,11 @@
 <script lang="ts">
+  import { radios } from './radios';
   // "These are my lights": how many PARs, heads and bars, how big the stage, and there's a show to
   // play: the lights placed and addressed, groups, looks, effects, a Live page. At the end the
   // addresses to set on the real ones, and the way on (try the looks, set up the heads).
   import { draws3dFast } from '../perf/gpu';
   import Modal from './Modal.svelte';
+  import KeepNote from './KeepNote.svelte';
   import FixtureEditor from './FixtureEditor.svelte';
   import Icon from './Icon.svelte';
   import { app } from '../app.svelte';
@@ -13,6 +15,7 @@
   import type { FixtureType } from '../model/types';
   import { patchOf, SIZES, SPOT_LABEL, across, type Have, type Spot } from '../content/myRig';
   import ModelFinder from './ModelFinder.svelte';
+  import ManualOrder from './ManualOrder.svelte';
   import { leaveStage } from './leave';
   import { startMyRig } from './myRigStart';
   import { setThemUp } from './actions';
@@ -31,7 +34,9 @@
     // gets 1 to 12, as packs usually are; they light the front in the looks)
     row({ key: 'dim', icon: 'dimmer', what: 'Dimmer channels', hint: 'Lamps on a dimmer pack (fresnels, profiles, PCs): one channel each', name: 'Dimmer', kinds: ['dimmer'], count: 0, max: 512, spots: ['front', 'back', 'both'], types: ['gen-dimmer'] }),
     row({ key: 'par', icon: 'fixture', what: 'LED PARs', hint: 'Round colour lights, the usual start', name: 'PAR', kinds: ['par'], count: 4, max: 512, spots: ['front', 'back', 'both', 'floor', 'floorfront'],
-      types: ['gen-drgbsms', 'gen-rgb', 'gen-drgb', 'gen-rgbw', 'gen-drgbw', 'gen-drgbws', 'gen-drgbwsms', 'gen-drgbwauvs'] }),
+      
+      // (by channel count; colour-first ones too: many cheap PARs' manuals start with "CH1 Red")
+      types: ['gen-drgbsms', 'gen-rgb', 'gen-drgb', 'gen-rgbd', 'gen-rgbw', 'gen-drgbw', 'gen-rgbwd', 'gen-drgbws', 'gen-rgbwds', 'gen-rgbwauv', 'gen-rgbdsms', 'gen-rgbwdsm', 'gen-drgbwsms', 'gen-drgbwauvs'] }),
     row({ key: 'head', icon: 'mover', what: 'Moving heads', hint: 'They turn and tilt', name: 'Head', kinds: ['mover'], count: 0, max: 512, spots: ['back', 'front', 'floor', 'floorfront'],
       types: ['gen-mover8', 'gen-mover16', 'gen-wash', 'gen-spotgobo', 'gen-roll'] }),
     row({ key: 'bar', icon: 'bar', what: 'LED bars', hint: 'A row of LEDs you control one by one', name: 'Bar', kinds: ['bar'], count: 0, max: 512, spots: ['floor', 'floorfront', 'back', 'front'],
@@ -86,6 +91,12 @@
   function take(r: Row, t: FixtureType): string | void {
     if (!r.kinds.includes(kindOf(modeOf(t, ''))) && !t.modes.some((m) => r.kinds.includes(kindOf(m)))) return `${t.model} isn't one of ${r.what.toLowerCase()}. Add it later with Add in Program.`;
     r.own = t; r.mode = bestMode(t, (m) => r.kinds.includes(kindOf(m))).name;
+  }
+  // the manual's own channel list (ui/ManualOrder.svelte): a built-in order goes back to the list
+  let ordering = $state<string | null>(null);
+  function takeOrder(r: Row, t: FixtureType): string | void {
+    if (t.source === 'generic' && r.types.includes(t.id)) { r.own = undefined; r.mode = ''; r.typeId = t.id; ui.toast(`That's "${modeOf(t, '')?.channels.length} · ${t.model}" in the list: picked`); return; }
+    return take(r, t);
   }
 
   // the little picture: seen from the audience, the back on top
@@ -153,6 +164,7 @@
         {#if made.heads.length}<button onclick={() => { const h = made!.heads; program(); setThemUp(h); }}><Icon name="mover" />Set up the heads</button>{/if}
         <button onclick={program}>Go on in Program</button>
       </div>
+      <KeepNote />
       {#if !app.bridges.length}<p class="box"><Icon name="warn" /><span>The lights get nothing yet: no LuxDMX box is connected.</span> <button onclick={() => { tryLooks(); ui.askBox++; }}><Icon name="link" />Connect your box</button></p>{/if}
       {#each made.unsure as u (u.what)}<p class="box"><Icon name="wizard" /><span>Not sure about the channels of the {u.what.toLowerCase()}? Set the first one to address {app.show.fixtures.find((f) => f.id === u.ids[0])?.address ?? 1}, then it shows you its channels one by one.</span> <button onclick={() => findOut(u)}><Icon name="wizard" />Find out the channels</button></p>{/each}
       <h3>Set these addresses on your lights</h3>
@@ -185,10 +197,12 @@
                 {#if r.own}
                   <span class="own"><b>{typeLabel(r.own)}</b>
                     {#if r.own.modes.length > 1}<select bind:value={r.mode} aria-label="Mode of the {r.what}">{#each r.own.modes as m (m.name)}<option value={m.name}>{m.name} ({m.channels.length} ch)</option>{/each}</select>{:else}<span class="faint">{chans(r)} channels</span>{/if}
-                    <button class="ghost link" onclick={() => { r.own = undefined; r.mode = ''; }}>another</button></span>
+                    {#if r.own.source === 'user' && r.key === 'par'}<button class="ghost link" onclick={() => { finding = null; ordering = ordering === r.key ? null : r.key; }} aria-expanded={ordering === r.key}>change the list</button>{/if}
+                    <button class="ghost link" onclick={() => { r.own = undefined; r.mode = ''; ordering = null; }}>another</button></span>
                 {:else}
                   <label>Channels <select bind:value={r.typeId} aria-label="Channels of the {r.what}">{#each r.types as id (id)}<option value={id}>{modeOf(gen(id), '')?.channels.length} · {gen(id).model.replace(/ ?\(\d+ ch[^)]*\)/, '')}</option>{/each}</select></label>
-                  <button class="ghost link" onclick={() => { finding = finding === r.key ? null : r.key; }} aria-expanded={finding === r.key}>Find my model</button>
+                  <button class="ghost link" onclick={() => { ordering = null; finding = finding === r.key ? null : r.key; }} aria-expanded={finding === r.key}>Find my model</button>
+                  {#if r.key === 'par'}<button class="ghost link" onclick={() => { finding = null; ordering = ordering === r.key ? null : r.key; }} aria-expanded={ordering === r.key}>My manual's list is different</button>{/if}
                   <label class="unsure"><input type="checkbox" bind:checked={r.unsure} aria-label="Not sure how many channels the {r.what} have" /> Not sure</label>
                 {/if}
                 {#if r.spots.length > 1}<label>Where <select bind:value={r.spot} aria-label="Where the {r.what} are">{#each r.spots as s (s)}<option value={s}>{SPOT_LABEL[s]}</option>{/each}</select></label>{/if}
@@ -199,14 +213,17 @@
               {#if finding === r.key}
                 <ModelFinder label="Find the model of the {r.what}" could={(e) => could(r.key, e)} take={(t) => take(r, t)} onclose={() => (finding = null)} instead="Take the one with the same number of channels." />
               {/if}
+              {#if ordering === r.key}
+                <ManualOrder what={r.what} name={r.name} start={modeOf(typeOf(r), r.mode)?.channels ?? []} onuse={(t) => takeOrder(r, t)} onclose={() => (ordering = null)} />
+              {/if}
             {/if}
           </div>
         {/each}
-        <p class="faint">The number of channels is on the light's display or in its manual. Can't find out? Tick <b>Not sure</b>: once the show is made, the first one shows you its channels one by one and the rest follow.</p>
+        <p class="faint">The number of channels is on the light's display or in its manual. The manual's list starts differently (CH1 Red, not Dimmer)? <b>My manual's list is different</b> takes it as it is. Can't find out? Tick <b>Not sure</b>: once the show is made, the first one shows you its channels one by one and the rest follow.</p>
       </section>
 
       <section class="stage" aria-label="The stage">
-        <div class="seg" role="radiogroup" aria-label="How big is the stage">
+        <div class="seg" role="radiogroup" use:radios aria-label="How big is the stage">
           {#each SIZES as s (s.id)}<button role="radio" aria-checked={sizeId === s.id} class:on={sizeId === s.id} onclick={() => pickSize(s.id)}><b>{s.name}</b><span>{s.said}</span></button>{/each}
         </div>
         <div class="m">
@@ -222,7 +239,7 @@
           {#each dots as d (d.id)}<circle cx={4 + d.x * 92} cy={5 + d.y * H} r={d.key === 'bar' ? 1.5 : 2} fill={COLOR[d.key]} />{/each}
           <text x="50" y={H + 13} text-anchor="middle" font-size="4" fill="var(--muted)">the audience</text>
         </svg>
-        <div class="seg" role="radiogroup" aria-label="What is it for">
+        <div class="seg" role="radiogroup" use:radios aria-label="What is it for">
           <button role="radio" aria-checked={!forPlay} class:on={!forPlay} onclick={() => (forPlay = false)}><b>Looks to play</b><span>a band, a party, a DJ</span></button>
           <button role="radio" aria-checked={forPlay} class:on={forPlay} onclick={() => (forPlay = true)}><b>A play</b><span>numbered cues, one GO after the other</span></button>
         </div>
@@ -239,7 +256,7 @@
     </div>
   {/if}
 </Modal>
-{#if finder}<FixtureEditor type={finder.type} at={finder.at} startWizard onclose={() => (finder = null)} onsaved={foundOut} />{/if}
+{#if finder}<FixtureEditor type={finder.type} at={finder.at} startWizard notSure onclose={() => (finder = null)} onsaved={foundOut} />{/if}
 
 <style>
   p { margin: 0; } h3 { margin: .6rem 0 0; font-size: 1rem; } .faint { font-size: .84rem; }
@@ -264,9 +281,18 @@
   .link { padding: 0 .2rem; text-decoration: underline; border: 0; background: none; min-height: 0; }
   .done { display: flex; flex-direction: column; gap: .6rem; align-items: flex-start; } .big { font-size: 1.05rem; } .go { gap: .5rem; flex-wrap: wrap; }
   .scroll { max-height: 40vh; overflow: auto; width: 100%; } table { border-collapse: collapse; font-variant-numeric: tabular-nums; } th, td { text-align: left; padding: .25rem 1.4rem .25rem 0; border-bottom: 1px solid var(--line); } th { font-weight: 500; color: var(--muted); font-size: .82rem; }
-  .seg .on span { color: var(--text); } .det button, .go button { white-space: normal; }
+  .seg .on span { color: #2a1a00; }   /* (dark on the orange: the light grey was 1.39:1) */ .det button, .go button { white-space: normal; }
   @media (max-width: 760px) { .two { grid-template-columns: minmax(0, 1fr); } .det select { max-width: 60vw; } }
   .badaddr { color: var(--pink); font-size: .82rem; }
   .unsure { font-size: .82rem; display: inline-flex; gap: .25rem; align-items: center; }
+  /* (a finger: the links, the Not sure box and the steppers 44 px, as Apple asks; they were 17 to 38) */
+  @media (pointer: coarse) {
+    .link { min-height: 44px !important; padding: 0 .4rem; }
+    .unsure, .m label:has(input[type=checkbox]) { min-height: 44px !important; padding-right: .3rem; }
+    .step button { width: 44px; height: 44px; } .step input { height: 44px; }
+    /* (!important: style.css's 38 px rule for fields outweighs a scoped selector) */
+    .det select, .det input:not([type=checkbox]), .m input:not([type=checkbox]), .nm input:not([type=checkbox]), .foot button, .go button, .done .row button { min-height: 44px !important; }
+    .seg button, .box button, .newshow button { min-height: 44px !important; }
+  }
   .newshow { color: var(--orange); margin: .3rem 0; }
 </style>

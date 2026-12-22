@@ -214,8 +214,10 @@ test('the channel wizard drives the real channels one by one', async ({ page }) 
   await openAdd(page);
   await addDialog(page).getByRole('button', { name: 'Make my own…' }).click();
   await page.getByRole('button', { name: 'Find the channels on the fixture…' }).first().click();
-  await page.locator('.modal input[type=number]').nth(1).fill('10');   // start address
-  await page.locator('.modal input[type=number]').nth(2).fill('3');    // 3 channels
+  // (by their names: the universe field is only there when the show uses another one, review 25)
+  const wz = page.getByRole('dialog', { name: 'Find the channels' });
+  await wz.getByLabel('Start address').fill('10');
+  await wz.getByLabel('Channels', { exact: true }).fill('3');
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   await expect.poll(async () => (await channels(0, 12)).slice(9, 12)).toEqual([255, 0, 0]);     // channel 1 under test
   await page.getByRole('button', { name: 'Dimmer', exact: true }).click();
@@ -576,8 +578,9 @@ test('the channel wizard: the fine one of the dimmer', async ({ page }) => {
   await openAdd(page);
   await addDialog(page).getByRole('button', { name: 'Make my own…' }).click();
   await page.getByRole('button', { name: 'Find the channels on the fixture…' }).first().click();
-  await page.locator('.modal input[type=number]').nth(1).fill('10');
-  await page.locator('.modal input[type=number]').nth(2).fill('3');
+  const wz = page.getByRole('dialog', { name: 'Find the channels' });
+  await wz.getByLabel('Start address').fill('10');
+  await wz.getByLabel('Channels', { exact: true }).fill('3');
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   await expect(page.getByRole('button', { name: /^The fine one of/ })).toHaveCount(0);     // nothing before it yet
   await page.getByRole('button', { name: 'Dimmer', exact: true }).click();

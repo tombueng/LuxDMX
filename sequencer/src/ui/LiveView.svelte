@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pointer, say } from './pointer.svelte';
   import { keyOf, pageWith } from '../app/pageFor';
   import { LIVE_VIEW } from '../store/kept';
   import { pinMatches } from '../model/pin';
@@ -16,6 +17,7 @@
   import WidgetEditor from './WidgetEditor.svelte';
   import StageView from './StageView.svelte';
   import ReadyBar from './ReadyBar.svelte';
+  import KeepNote from './KeepNote.svelte';
   import GoStrip from './GoStrip.svelte';
   import LiveChips from './LiveChips.svelte';
   import { fogTimer as makeFogTimer } from './actions';
@@ -465,7 +467,8 @@
     app.timeline.setSoundHere(on);
     ui.toast(on ? 'Sound here: the song plays out of this device again' : "No sound here: the song's clock runs on silently, the lights follow it (a video of the 3D stage still gets the song). This browser remembers it.", 5000);
   }
-  const touchy = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
+  // (by the hand in use: a laptop with a touch screen gets the words of the one it's used with)
+  const touchy = $derived(pointer.touch);
   function pageExtras(e: MouseEvent) {
     ui.openMenu(e, [
       ...(midiSupported() && !app.locked ? [{ label: 'MIDI controller: learn this page…', icon: 'live', run: learnPage }] : []),
@@ -507,11 +510,12 @@
 
 <div class="live">
   <ReadyBar />
+  <div class="keepwrap"><KeepNote /></div>
   <div class="bar row" class:unlocking={unlockAt > 0} style="--hold:{HOLD_MS}ms">
     <div class="pages" role="tablist" aria-label="Pages" use:tablist>
       {#each tabs as p (p.id)}
         <button role="tab" aria-selected={p.id === page?.id} class:cur={p.id === page?.id} onclick={() => { app.page = p.id; selW = null; }} oncontextmenu={(e) => { if (app.locked) e.preventDefault(); else pageMenu(e, p.id); }}
-                ondblclick={() => { if (!app.locked) void renamePage(p.id, p.name); }} title="{p.name}: double-click to rename, right-click for more (move it, duplicate...)">
+                ondblclick={() => { if (!app.locked) void renamePage(p.id, p.name); }} title={say(`${p.name}: double-click to rename, right-click for more (move it, duplicate...)`)}>
           {#if p.locked}<Icon name="lock" size={12} />{/if}{p.name}</button>
       {/each}
     </div>
@@ -520,7 +524,7 @@
     <!-- (editing with nothing picked: what to do, here in the bar's free room: above the controls it
          pushed them all down as Edit was pressed, floating over them it covered some; on a phone,
          where the bar has no room, above the controls) -->
-    <span class="grow">{#if app.editPage && !narrow}<button onclick={addMenu} aria-label="Add"><Icon name="plus" />Add</button>{/if}{#if app.editPage && !selected && !narrow}<span class="ehint">{#if touchy}Tap a control to change it, drag its <Icon name="grip" size={12} /> to move it{:else}Click a control to change it, drag to move it (or Alt+arrows){/if}, <b>Add</b> for new ones.</span>{#if fresh.length}<button class="chip" onclick={addNew} title="New in the show, not on a page yet: {freshNames}">Add the {fresh.length} new here</button>{/if}{/if}</span>
+    <span class="grow">{#if app.editPage && !narrow}<button onclick={addMenu} aria-label="Add"><Icon name="plus" />Add</button>{/if}{#if app.editPage && !selected && !narrow}<span class="ehint">{#if touchy}Tap a control to change it, drag its <Icon name="grip" size={12} /> to move it, hold it for more{:else}Click a control to change it, drag to move it (or Alt+arrows){/if}, <b>Add</b> for new ones.</span>{#if fresh.length}<button class="chip" onclick={addNew} title="New in the show, not on a page yet: {freshNames}">Add the {fresh.length} new here</button>{/if}{/if}</span>
     <LiveChips {narrow} {shown} {songAt} {fresh} {freshNames} onaddnew={addNew} onsound={soundHere} />
     {#if narrow}
       {#if app.remote.on}<span class="chip" class:green={app.remote.phones > 0} title={app.remote.phones ? 'Phones playing this show' : 'The phone remote is on; no phone is connected yet'}>{app.remote.phones} <Icon name="phone" size={14} /><span class="sr-only">phone{app.remote.phones === 1 ? '' : 's'} connected</span></span>{/if}
@@ -537,7 +541,7 @@
       <button class="ghost midi" class:green={midiNames.length > 0} onclick={midiMenu} aria-haspopup="menu" title={midiOn ? midiNames.join(', ') || 'No MIDI controller plugged in' : 'Use a MIDI controller (pads, faders) with this page'}>MIDI{midiOn ? ` · ${midiNames[0] ?? 'nothing plugged in'}` : ''}</button>
     {/if}
     <button class="ghost" class:on={app.remote.on} onclick={() => (ui.modal = 'remote')} title="Play this show from a phone" aria-label="Phone as a remote"><Icon name="phone" /><span>{app.remote.on ? `Phone · ${app.remote.phones}` : 'Phone'}</span></button>
-    {#if touchy}<button class="ghost" onclick={pageExtras} aria-label="More for this page" title="More: lock with a PIN, a page of just the looks, the timetable"><Icon name="more" /></button>{/if}
+    {#if pointer.coarse}<button class="ghost" onclick={pageExtras} aria-label="More for this page" title="More: lock with a PIN, a page of just the looks, the timetable"><Icon name="more" /></button>{/if}
     {#if !app.locked}
     <label class="zoom" title="Button size"><Icon name="search" size={14} /><input type="range" min="96" max="220" step="2" bind:value={tile} aria-label="Button size" /></label>
     <button class="ghost" class:on={showStage} onclick={() => (showStage = !showStage)} title={showStage ? 'Hide the stage' : 'Show the stage'} aria-label="Show the stage" aria-pressed={showStage}><Icon name="eye" /><span>Stage</span></button>
@@ -581,7 +585,7 @@
       <!-- (on a phone: what to do while editing, above the controls; elsewhere it's in the bar) -->
       {#if app.editPage && !selected && narrow}
         {#if fresh.length}<aside class="hint pick inflow">New in the show, not on a page yet: {freshNames}. <button class="ghost" onclick={addNew}>Add them here</button></aside>{/if}
-        <aside class="hint pick inflow">{#if touchy}Tap a control to change it, drag its <Icon name="grip" size={12} /> to move it{:else}Click a control to change it, drag to move it (or Alt+arrows){/if}, <b>Add</b> for new ones.</aside>
+        <aside class="hint pick inflow">{#if touchy}Tap a control to change it, drag its <Icon name="grip" size={12} /> to move it, hold it for more{:else}Click a control to change it, drag to move it (or Alt+arrows){/if}, <b>Add</b> for new ones.</aside>
       {/if}
       <!-- (a new show's page has only its masters: nothing said where the buttons would come from) -->
       <!-- (and only when the show has cues: with none the GO bar above already says what to do, it asked three times) -->
@@ -686,4 +690,5 @@
   /* sized like the buttons next to them */
   /* fingers: the Stop and the next-up chip as big as the buttons next to them */
   .pickl { display: flex; flex-direction: column; gap: .5rem; width: min(380px, 100%); } .pickl p { margin: 0; } .pickl ul { list-style: none; margin: 0; padding: 0; max-height: 50vh; overflow: auto; display: flex; flex-direction: column; gap: .15rem; } .pickl .ck { display: flex; gap: .4rem; align-items: center; }
+  .keepwrap { padding: .4rem .6rem 0; } .keepwrap:empty { display: none; }
 </style>

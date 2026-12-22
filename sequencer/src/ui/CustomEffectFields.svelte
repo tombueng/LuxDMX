@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { radios } from './radios';
   // The Formula and Picture effects' own fields (their expression, their picture), in the effect
   // editor above the general knobs. Nothing for the other effects.
   import type { Effect } from '../model/types';
@@ -168,7 +169,7 @@
       onchange={(e) => { const i = e.target as HTMLInputElement, f = i.files?.[0]; i.value = ''; if (f) void load(f); }} />
     {#if loadErr}<p class="err" role="alert">{loadErr}</p>{/if}
     <div class="knob"><span class="lab">On the lights</span>
-      <div class="seg" role="radiogroup" aria-label="How the picture lies on the lights">
+      <div class="seg" role="radiogroup" use:radios aria-label="How the picture lies on the lights">
         {#each MAPS as [m, label, title] (m)}<button role="radio" aria-checked={p.mapping === m} class:on={p.mapping === m} {title} onclick={() => set('mapping', m)}>{label}</button>{/each}
       </div>
     </div>

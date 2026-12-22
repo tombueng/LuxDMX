@@ -146,7 +146,9 @@
   <button class="show" onclick={() => (ui.modal = 'shows')} title="Your shows: open, new, duplicate, templates">
     <Icon name="folder" /><span class="name">{app.show.meta.name || 'Untitled'}</span>
     <!-- (not "saved" next to "changed in another tab": that one says which copy is behind) -->
-    {#if !app.otherNewer || app.saveFailed}<span class="saved" class:dirty={!app.saved} class:failed={app.saveFailed} title={app.saveFailed ? "This browser isn't keeping the show (its storage is full or blocked): save it as a file" : app.saved ? 'Saved in this browser' : 'Saving…'}>{app.saveFailed ? 'not saved' : app.saved ? 'saved' : '…'}</span>{/if}
+    <!-- (on a tablet or a phone the word gives the name its room: the tick stays, review 25) -->
+    {#if !app.otherNewer || app.saveFailed}<span class="saved" class:dirty={!app.saved} class:failed={app.saveFailed} class:loose={app.saved && !app.saveFailed && app.storageKept === false}
+      title={app.saveFailed ? "This browser isn't keeping the show (its storage is full or blocked): save it as a file" : !app.saved ? 'Saving…' : app.storageKept === false ? 'Saved in this browser. The browser may clear it one day: keep a copy (Shows, Save as file)' : 'Saved in this browser'}>{#if !app.saveFailed}<span class="tick" class:off={!app.saved}><Icon name="check" size={12} /></span>{/if}<span class="sw">{app.saveFailed ? 'not saved' : app.saved ? 'saved' : '…'}</span></span>{/if}
   </button>
 
   <!-- (the other tab's save is newer: a tap takes its version; a change here would save over it) -->
@@ -209,7 +211,7 @@
   {#if !app.locked || app.output !== 'live'}
   <button class="out" class:onair={app.output === 'live'} aria-pressed={app.output === 'live'} onclick={outputClick} aria-label="On stage"
           title={app.output === 'live' ? 'On stage: what you do goes out to the lights. Click for blind (they keep the look they have).' : 'Blind: you see it here, the lights don\'t get it. Click to send it to the stage.'}>
-    <span class="dot"></span><span class="txt">{app.output === 'live' ? 'On stage' : 'Blind'}</span>{#if app.output === 'live'}<span class="short">Live</span>{/if}
+    <span class="dot"></span><span class="txt">{app.output === 'live' ? 'On stage' : 'Blind'}</span><span class="short">{app.output === 'live' ? 'Live' : 'Blind'}</span>
   </button>
   {/if}
   {#if app.gatedMachines.length && (!app.locked || app.sfxArmed)}
@@ -237,8 +239,10 @@
   .lockedname { display: inline-flex; align-items: center; gap: .35rem; padding: .32rem .6rem; color: var(--orange); }
   .lockedname .name { color: var(--text); }
   /* (as wide saving as saved: the bar doesn't jump every time the show is saved) */
-  .saved { font-size: .76rem; color: var(--green); display: inline-block; min-width: 2.7em; text-align: left; } .saved.dirty { color: var(--muted); }
+  .saved { font-size: .76rem; color: var(--green); display: inline-block; text-align: left; } .saved .sw { display: inline-block; min-width: 2.7em; } .saved.dirty { color: var(--muted); }
   .saved.failed { color: var(--pink); font-weight: 600; display: inline-block; }   /* (on a phone too) */
+  .saved { white-space: nowrap; } .tick :global(svg) { vertical-align: -.1em; margin-right: .15em; } .tick.off { visibility: hidden; }   /* (its room kept while it saves: the name doesn't jump) */
+  .saved.loose { color: var(--orange); }   /* (saved, but the browser may clear it: the title says, Shows has the copy) */
   .modes { display: inline-flex; background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 2px; }
   .modes button { border: 0; background: none; border-radius: 999px; padding: .3rem .85rem; color: var(--muted); }
   .modes button.cur { background: var(--panel2); color: var(--text); box-shadow: inset 0 0 0 1px var(--line2); }
@@ -302,7 +306,7 @@
     .brand, .gm .lab, .gm b { display: none; }          /* (the slider shows the master; its title says it) */
     .music:not(.on) { display: none; }                   /* (in the ⋯ menu; shown while it listens) */
     .show { max-width: 10rem; }
-    .saved:not(.failed) { display: none; }               /* (the name gets the room: it was "O" at 140 %; the show's menu says it) */
+    .saved:not(.failed) .sw { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }   /* (the name gets the room: it was "O" at 140 %; the tick says it, the word is for a screen reader) */
     .toolbar :global(button[aria-label="Explanations"]), .toolbar :global(button[aria-label="Find anything"]) { display: none; }
     .top { gap: .45rem; }
   }
@@ -314,7 +318,7 @@
     .modes button:not(.cur) .lbl { display: none; }
     .modes :global(svg) { display: inline-block; }
     .bpm :global(input) { width: 4.6em !important; }
-    .saved { display: none; }                            /* (the show's menu says it) */
+    .saved .sw { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }   /* (the tick, the word for a screen reader) */
     .gm input { width: 52px; }
     .show { min-width: 2.6rem; }                         /* (its folder icon at least: the shows) */
     .top { gap: .3rem; }
@@ -326,11 +330,13 @@
     .top > :global(*) { flex-shrink: 1; }                 /* (as before: everything may give a little) */
     .brand, .gm, .bpm, .bo, .saved, .music, .out .txt, .arm .txt { display: none; }
     /* (but the states that matter in words: on a phone ARMED and On stage were a dot and an icon,
-       the same colour to someone red-green blind; Blind and Safe stay just their icons) */
-    .out.onair .short, .arm.armed .txt { display: inline; font-size: .78rem; font-weight: 700; }
-    .top > .out.onair, .top > .arm.armed, .top > :global(.arm.armed) { flex-shrink: 0; }   /* (the show's name gives way, not these words) */
+       the same colour to someone red-green blind; Blind in its word too, a grey dot said nothing to
+       a first-timer (review 25); Safe stays its icon) */
+    .out .short, .arm.armed .txt { display: inline; font-size: .78rem; font-weight: 700; }
+    .top > .out, .top > .arm.armed, .top > :global(.arm.armed) { flex-shrink: 0; }   /* (the show's name gives way, not these words) */
     .gms { display: inline-block; max-width: 5.5rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex-shrink: 0; }   /* (cut at its end: squeezed it read "shes 4") */
     .out, .arm { padding: .3rem .45rem; }
+    .out { gap: .2rem; padding-inline: .35rem; }   /* (room for the word Blind on a 360 px phone) */
     .toolbar { flex-wrap: nowrap; }
     .toolbar :global(button[aria-label="Undo"]), .toolbar :global(button[aria-label="Redo"]), .toolbar :global(button[aria-label="Explanations"]),
     .toolbar :global(button[aria-label="Find anything"]) { display: none; }      /* in the ⋯ menu */
@@ -341,6 +347,13 @@
     /* (with the arm button there too: every tab as an icon) */
     .top.witharm .modes .lbl { display: none; }
     .show { max-width: 28vw; padding-inline: .3rem; min-width: 2.2rem; }
+  }
+  /* (a phone of 385 px or more has room for the saved tick by the folder: just the tick, the word for
+     a screen reader; a 360 px one doesn't, review 25) */
+  @container app (max-width: 54.29rem) and (min-width: 27.5rem) {
+    .saved { display: inline-block; } .saved .tick :global(svg) { margin-right: 0; }
+    .saved .sw { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    .show { min-width: 3.6rem; } .show .name { min-width: 1.4em; }
   }
   .chip.living { border: 1px solid var(--orange); color: var(--orange); background: none; border-radius: 999px; padding: .1rem .55rem; font-size: .8rem; white-space: nowrap; }
 </style>

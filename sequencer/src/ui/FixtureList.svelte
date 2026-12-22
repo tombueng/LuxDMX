@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { say } from './pointer.svelte';
   // The patch as a list of real objects: icon in its live colour, what it is, where it's patched,
   // how bright it is right now. Select like a file manager, drag to reorder, copy / paste / duplicate.
   import { untrack } from 'svelte';
@@ -178,7 +179,7 @@
     <span class="grow"></span>
     <Help>
       <p><b>Fixtures</b> are your lights. Add them from the generic types (most cheap PARs fit one), the library of 2400+ fixtures, a GDTF / QLC+ file, or make your own type, even by trying the channels on the real fixture.</p>
-      <p>Click to select, Shift for a range, Ctrl for single ones. Drag to reorder: the order is the order effects run in. Right-click for more.</p>
+      <p>{say('Click to select, Shift for a range, Ctrl for single ones. Drag to reorder: the order is the order effects run in. Right-click for more.')}</p>
     </Help>
     {#if app.show.fixtures.length}<button class="ghost venue" onclick={venueMenu} title="The rig per venue: where each light is at Club Rex, at the town hall, which aren't there. One pick per night." aria-haspopup="menu">{curVenue ? `${curVenue.name}${changedV ? ' (changed)' : ''}` : 'Venue'}</button>{/if}
     <button class="primary" onclick={addLights}><Icon name="plus" />Add</button>

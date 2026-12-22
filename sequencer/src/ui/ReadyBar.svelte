@@ -6,18 +6,14 @@
   import Icon from './Icon.svelte';
   import { app } from '../app.svelte';
   import { ui } from './ui.svelte';
+  import { readyBar } from './readyBar';
 
-  const blind = $derived(app.output !== 'live');
-  const off = $derived((void app.bridgeRev, app.bridges.filter((b) => b.state !== 'ready' && b.state !== 'reconnecting')));
-  const none = $derived((void app.bridgeRev, !app.bridges.length));
-  const noBox = $derived((void app.bridgeRev, none || !app.bridges.some((b) => b.state === 'ready')));
-  const show = $derived(!app.locked && app.show.fixtures.length > 0 && (blind || noBox));
-  const what = $derived(blind && noBox ? 'Blind, and no box connected' : blind ? 'Blind' : none ? 'No LuxDMX box' : `${off.length === 1 ? 'The box isn\'t' : 'The boxes aren\'t'} connected`);
-  const label = $derived(blind && noBox ? 'Connect and go on stage' : blind ? 'Go on stage' : 'Connect the box');
+  const r = $derived((void app.bridgeRev, void app.status, readyBar(app)));
+  const show = $derived(r.show), what = $derived(r.what), label = $derived(r.label);
   function go() {
     // (the box's little window needs this click: opened here, not after a question)
-    if (noBox) { if (none) ui.askBox++; else for (const b of off) b.open(); }
-    if (blind) app.goLive();
+    if (r.boxHere) { if (r.none) ui.askBox++; else for (const b of r.off) b.open(); }
+    if (r.blind) app.goLive();
   }
   // a look or list button pressed by hand while the bar is up: it calls once more (the first time
   // with a message). (Presses, not what runs: a show picked up after a restart isn't a press.)

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { radios } from './radios';
   // A LED ring, disc, matrix or strip of your own: how many LEDs where, which way the data runs
   // through them and the order each one's colours come in, with a picture to compare against the
   // real thing (a dot walks the LEDs in data order). A strip has its length too (the 3D stage).
@@ -75,7 +76,7 @@
 <Modal title="A LED ring, matrix or strip" {onclose} wide>
   <div class="grid">
     <div class="form">
-      <div class="seg" role="radiogroup" aria-label="Shape">
+      <div class="seg" role="radiogroup" use:radios aria-label="Shape">
         <button role="radio" aria-checked={kind === 'rings'} class:on={kind === 'rings'} onclick={() => (kind = 'rings')}>Ring or disc</button>
         <button role="radio" aria-checked={kind === 'matrix'} class:on={kind === 'matrix'} onclick={() => (kind = 'matrix')}>Matrix</button>
         <button role="radio" aria-checked={kind === 'strip'} class:on={kind === 'strip'} onclick={() => { kind = 'strip'; if (order === 'RGB') order = 'GRB'; }}>Strip</button>

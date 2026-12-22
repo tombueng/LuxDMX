@@ -8,7 +8,7 @@ test('the load chip, the DMX output\'s timing and the drawing quality', async ({
   await openConnected(page);
   await patch(page, 'gen-drgb', 8, 0, 'PAR');
   const chip = page.locator('.stage-wrap').getByRole('button', { name: 'Load and drawing quality' });
-  await expect(chip).toHaveText(/\d+%/);
+  await expect(chip).toHaveText(/^(Smooth|Busy: \d+%|⚠ Late frames)$/);   // (in words, review 25: the number only once it's busy)
   await chip.click();
   const pop = page.getByRole('dialog', { name: 'Load and quality' });
   // the output: about 40 frames a second
