@@ -43,7 +43,11 @@ channel table), where they are, and how big the stage is.
 **Make my show** puts them in their places, gives them addresses one after another (or from the
 **From address** you type; lights that would share a channel or not fit are said), and makes a group and two
 effects per kind and ten looks. Strobes stay out of the looks, they get a button of their own on
-Live. **What is it for**: *Looks to play* (a band, a party, a DJ) or *A play*: then it also makes an
+Live. **What is it for**: *Looks for a band* (or a party: washes, splits, a party look), *Looks for a
+DJ* or *A play*. For a DJ the ten looks are calm, medium and big ones (each says which, for Auto GO
+by the energy), the heads move in every one of them, there are chases and colour runs, the fades go
+in beats (a calm look fades in over 8, a big one hits in 1 or none), the strobe limit starts at
+half, and the 3D stage has a DJ at a booth in the middle instead of the band. *A play* also makes an
 empty list "The play" that runs as a play and is what GO plays on Live (Record puts each cue in with
 the next number), leaves the rock band and the crowd off the 3D stage and Blinder and Drop off the
 Live page; the ten looks are there to start your cues from. At the end it lists the address to set on each light (**Print** has the little switches too),
@@ -166,7 +170,9 @@ graphics driver, a VM: it drew one frame a second and GO came late); the 3D butt
    with a way to stop it.
 4. **Record** a cue. It's named after what's in it (all dark is *Off*, whatever position is still set); **Name it** in the message (or F2) gives it one
    of your own, with Intro, Verse, Chorus and the like to pick from. Set the next look, Record again. **GO** (or Space) steps through them with
-   a fade. Or let it start you off: an empty cue list offers **starter looks for my rig** (warm
+   a fade. The fade is in seconds, or in **beats** (the little *s / beats* beside Fade in the cue's
+   settings): 4 beats is one bar whatever the tempo, 1.9 s at 128 and 2.5 s at 96, and the card says
+   *4 b*. A 1-bar Auto GO with 4-beat fades lands every look fully before the next one. Or let it start you off: an empty cue list offers **starter looks for my rig** (warm
    and cool washes, sunset and ocean gradients across the stage, two-colour splits, a party look
    with a rainbow), made from what your lights can do; one Undo takes them away again.
    A look in a list of moods sets the lights it has and leaves the rest as they are, so it can look
@@ -442,7 +448,19 @@ Three more demos come with their own room on the 3D stage:
   own. When the browser says no to the microphone it says how to allow it again. The same menu sets
   how easily it **hears a beat**: *Easily* for a quiet input (a laptop mic across the room), *Normally*,
   or *Only the kick* (a loud club, the mic next to the PA, where every hi-hat was a beat). Kept too.
-  The input unplugged while listening: ♪ goes off and says so (with **Listen again**), the tempo
+  **The 1** (the 1-2-3-4 next to Tap, on the GO bar, and a *The 1* tile on Live, key **/**): press
+  it on the first beat of a bar and the bars count from there: Auto GO's every 4, 8, 16 or 32 bars
+  start on that 1, and the four dots show which beat of the bar it is now. Nobody pressed it? While
+  ♪ listens it guesses: a drop after a breakdown is a 1 (that's the strongest clue), so is the kick
+  coming back after a breakdown, and a bass note that's always on the same beat of four. The dots
+  are dashed while it's a guess, solid once it's sure, and the title says what it went by. Your press
+  always wins over a guess; a later drop that agrees moves the phrase along, one that disagrees only
+  after 16 bars. A MIDI clock that's followed knows: its Start is bar one, and after a Stop the DAW's
+  Song Position and Continue go on from where it says (bar 5 beat 2 is the 2 of a bar), so the 1
+  pressed by hand then just says so.
+  **Sections** while it listens: *groove*, *breakdown* (the kick gone for two bars), *build* (no
+  kick, getting louder) and *drop* (the kick back hard after one of those). Said on the Auto GO
+  energy button. The input unplugged while listening: ♪ goes off and says so (with **Listen again**), the tempo
   goes back to the show's, and the sound effects play at full again.
 - **Sound effects**: "Sound pulse" makes lights pulse with the bass, "VU meter" fills a pixel bar
   (or a row of PARs) with the loudness. Both listen through ♪ (without it they just sit at full).
@@ -664,7 +682,11 @@ Three more demos come with their own room on the 3D stage:
   "strobe") caps how fast any light strobes, as a share of its fastest, for a photosensitive
   audience (0 is no strobe at all), also the effects that flash the level (Strobe, Lightning, Block
   strobe: at 0 they don't run, else they slow down), and a strobe channel set by number in All channels (a shutter's
-  number there is ignored while a limit is set). Empty or 100 takes a limit away.
+  number there is ignored while a limit is set). Empty or 100 takes a limit away. A DJ's show (the
+  DJ / Party template, or These are my lights for a DJ) starts at 50 %.
+  Lights with no strobe channel (LED bars, most cheap PARs) strobe by blinking their level, locked to
+  the 40 frames a second that go out: always as many frames on as off (2 and 2 at a Drop's strobe),
+  from 10 flashes a second at full down to 2, so the flashes are even instead of 2-1-2-2-1.
 - **Fade out** (on the generated live page, next to the masters): the end of a song, everything to
   black over 5 seconds; press again and it comes back, and so does the next look you play. Moving
   the grand master by hand takes over. A second press within 0.3 s is a double tap, not "back
@@ -727,9 +749,17 @@ Three more demos come with their own room on the 3D stage:
 - **Another show while this one lights the stage**: it asks. *Open it blind* keeps the lights as they
   are until you send the new show to the stage, *On stage* goes dark until you play something.
 - **Auto GO** (Live, next to GO): steps through the list on its own every 1 to 32 bars, on the
-  beat, and starts over at the end. With "follow the music" on it steps on the music's beat, but
-  it doesn't know where the bar's one is yet, so a look can change on the 2 or the 3 (a song on the
-  timeline knows its first downbeat, and there the looks change on the bars). A party on autopilot.
+  beat, and starts over at the end. The bars count from **the 1** (see Follow the music: your press,
+  the MIDI clock's Start, or the music's own guess; a song on the timeline knows its first
+  downbeat). A party on autopilot.
+  **energy** (the button beside it, with ♪ on): it goes by what the music does. In a breakdown a
+  calm look on the next bar, and twice the bars between changes (a slow calm wash); in a build and
+  after a drop half of them; on the drop itself a big look on its first kick, not a bar later, and
+  the drop is taken as bar one. Which looks are calm, medium or big: the *all* list, per look (a
+  DJ's show from These are my lights has them set; untagged looks go by how bright and busy they
+  are). Ticked there too: *On a drop, the Drop's hit too for a bar*. The music only decides what
+  is picked when a change is due, the same music plays the same looks. Until ♪ hears something,
+  Auto GO goes as before.
   A GO by hand in between doesn't get stepped over half a second later: the next automatic one
   waits for the bar after. A look picked by hand (the first dance) stays: Auto GO *waits* on it
   (said next to it) until the next GO. The screen stays on while Live shows and while anything runs by
@@ -765,6 +795,11 @@ Three more demos come with their own room on the 3D stage:
   A **fog timer** (Live, Edit, Add; or right-click the fog machine) fogs a few seconds every few
   minutes, with its own button. A burst is at most 60 s, the pause at least 15 s and as long as
   the burst, and a new timer waits for you to switch it on.
+  **Fog limit** (Ctrl+K "fog limit", kept in the show): the machines fog at most **30 s in any 5
+  minutes** unless you set another (type "60 / 5", or 0 for no limit). Every press counts, the Fog
+  button held, the Drop's burst, a MIDI pad, pressed again and again: over the limit a press is cut
+  short (*Fog for 3.0 s only*) or held back (*Fog holds back ... Again in 2 min*), and the button says
+  *rests N s* until it can again. Fog timers and Timeline songs fog as they were made.
 - **Blackout** puts a pink frame round the whole screen while it's on, so it's never missed. In
   Live it's the button on the GO bar (and B on the keyboard); elsewhere the top bar's. Whichever
   you pressed (also Ctrl+K "Blackout on", the console's `blackout`, the phone remote, or Enter held
