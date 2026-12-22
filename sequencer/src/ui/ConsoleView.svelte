@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { radios } from './radios';
   import { CONSOLE_STAGE } from '../store/kept';
   // The console: the app laid out like a lighting desk (a compact one, the size of a ChamSys
   // QuickQ), for a mouse, a keyboard or a touch screen. A command line ("1 thru 4 @ 50", "group 2
@@ -350,7 +351,7 @@
 
   <section class="faders" aria-label={mode === 'lights' ? 'Light faders' : 'Group faders'} data-marks="hide">
     <div class="bar">
-      <div class="seg" role="radiogroup" aria-label="Faders for">
+      <div class="seg" role="radiogroup" use:radios aria-label="Faders for">
         <button role="radio" aria-checked={mode === 'lights'} class:on={mode === 'lights'} onclick={() => { mode = 'lights'; bank = 0; }}>Lights</button>
         <button role="radio" aria-checked={mode === 'groups'} class:on={mode === 'groups'} onclick={() => { mode = 'groups'; bank = 0; }}>Groups</button>
       </div>

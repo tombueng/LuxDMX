@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { radios } from './radios';
   // Rig costs and parts list: what the show's rig takes (lights, truss and rigging, cables, crew),
   // with rough pro prices to rent or to buy (model/bom.ts). Prices and quantities can be typed over
   // (each row on its own: a light type's price is that type's), a row ticked as your own (listed,
@@ -96,7 +97,7 @@
       <p class="empty">No lights in this show yet: add some, and their parts list shows up here.</p>
     {:else}
       <div class="ctl">
-        <div class="seg" role="radiogroup" aria-label="Rent or buy">
+        <div class="seg" role="radiogroup" use:radios aria-label="Rent or buy">
           <button role="radio" aria-checked={mode === 'rent'} class:on={mode === 'rent'} onclick={() => setMode('rent')}>Rent</button>
           <button role="radio" aria-checked={mode === 'buy'} class:on={mode === 'buy'} onclick={() => setMode('buy')}>Buy</button>
         </div>

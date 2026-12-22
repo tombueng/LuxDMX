@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { radios } from './radios';
   // A ring's or a matrix's LEDs (the patch dialog's LEDs tab): a test picture that shows at a glance
   // whether the real one is turned or mirrored, buttons that turn and mirror it, the same picture on
   // the real LEDs, and a finder: the first, second and last LED light up red, green and blue, you
@@ -187,7 +188,7 @@
       {/each}
     </svg>
     <p class="faint small">Seen from the front, the side the LEDs shine to.</p>
-    <div class="seg" role="radiogroup" aria-label="Picture">
+    <div class="seg" role="radiogroup" use:radios aria-label="Picture">
       <button role="radio" aria-checked={view === 'test'} class:on={view === 'test'} onclick={() => (view = 'test')} disabled={finding}>Test picture</button>
       <button role="radio" aria-checked={view === 'order'} class:on={view === 'order'} onclick={() => (view = 'order')} disabled={finding}>Data order</button>
     </div>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { radios } from './radios';
   import { AUTHOR } from '../store/kept';
   import NumField from './NumField.svelte';
   // The knobs of one effect. Plain words first; the finer ones under "More".
@@ -140,7 +141,7 @@
   {/if}
   {#if live.has('direction')}
   <div class="knob"><span class="lab">Direction</span>
-    <div class="seg" role="radiogroup" aria-label="Direction">
+    <div class="seg" role="radiogroup" use:radios aria-label="Direction">
       {#each dirs as [d, sym, title] (d)}<button role="radio" aria-checked={p.direction === d || (!!def?.shape && d === 'forward' && p.direction !== 'backward')} class:on={p.direction === d || (!!def?.shape && d === 'forward' && p.direction !== 'backward')} {title} aria-label={title} onclick={() => set('direction', d)}>{sym}</button>{/each}
     </div>
   </div>

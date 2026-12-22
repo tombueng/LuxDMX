@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { radios } from './radios';
   // How big the beam is, the way that suits: both edges of its circle put on the tape (no measuring at
   // all), how wide the circle is in metres, or by eye against the picture. For every light of its type.
   import { app } from '../app.svelte';
@@ -52,7 +53,7 @@
 <h3>How big is {f.name}'s beam?</h3>
 <p class="faint small">{own ? `Set to ${now}°.` : deg ? `Its data sheet says ${now}°.` : `Nobody has said yet: the pictures guess ${now}°.`} {pool ? `On the floor there it's about ${widthAt(now, pool.far)} m across (${size(widthAt(now, pool.far))}).` : ''}{alike.length > 1 ? ` For all ${alike.length} ${typeLabel(app.types.get(f.typeId)!)}.` : ''}</p>
 {#if hasZoom}<div class="seg" role="group" aria-label="Zoom"><button class:on={end === 0} aria-pressed={end === 0} onclick={() => (zoomAt = 0)}>Zoom at 0 %</button><button class:on={end === 1} aria-pressed={end === 1} onclick={() => (zoomAt = 1)}>Zoom at 100 %</button></div>{/if}
-<div class="seg" role="radiogroup" aria-label="Find out by">
+<div class="seg" role="radiogroup" use:radios aria-label="Find out by">
   {#if head}<button role="radio" aria-checked={way === 'edges'} class:on={way === 'edges'} onclick={() => (way = 'edges')}>Its edges on a mark</button>{/if}
   <button role="radio" aria-checked={way === 'wide'} class:on={way === 'wide'} onclick={() => (way = 'wide')}>How wide the circle is</button>
   <button role="radio" aria-checked={way === 'eye'} class:on={way === 'eye'} onclick={() => (way = 'eye')}>By eye</button>
