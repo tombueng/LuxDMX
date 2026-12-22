@@ -194,7 +194,8 @@ graphics driver, a VM: it drew one frame a second and GO came late); the 3D butt
    pad that isn't on a button yet is said once, never for a device nothing was learned from.
    **Follow the MIDI clock** (in the MIDI menu): a DAW, a drum machine or the band's sequencer sends
    clock, and its tempo is the show's while it runs (the Tap button says *clock*; a tap does nothing
-   then). Start puts the chases on its beat one. When the clock stops for a second the show's own tempo
+   then). Start puts the chases on its beat one. While it runs it alone moves the beat (♪ hearing
+   the PA a few ms later doesn't tug it). When the clock stops for a second the show's own tempo
    is back; the show's saved tempo is never changed by it.
    **Hold to fire** (in a button's settings): it goes only when held a moment (400 ms, tile, key or
    pad), so a foot brushing the pedal or a stray tap on the tablet doesn't put the blinders on. A tap
@@ -421,6 +422,21 @@ Three more demos come with their own room on the 3D stage:
 - **Follow the music** (the ♪ in the top bar): the microphone listens for the kick drum and sets
   the tempo, and tempo effects land on the beat. Nothing is recorded or sent anywhere. Works best
   with music that has a clear beat; the BPM field keeps your own tempo for when it's off.
+  It reads the tempo to a tenth (the BPM field shows 124.0, like the decks) a few seconds after the
+  first kicks, and keeps following when you pitch or mix into another track. The kicks are found on
+  the audio thread, so a busy page (the 3D stage open on a laptop without much graphics) doesn't
+  make it wander. Once it has a tempo it **holds it**: in a breakdown with only an off-beat bass the
+  beat runs on where the kicks were (it never moves onto the off-beat), and the ♪'s number goes
+  dim while no beat is heard; it never drops back to the show's own tempo in the middle of a set.
+  A track cut in at another phase is picked up after a few beats (one exactly half a beat off looks
+  just like an off-beat bass: tap once). **Wrong?** Tap along (the Tap button, N on Live, a Tap
+  tile or pad): two taps put the beat on your taps, four the tempo too, and the music goes on from
+  there (the ♪ says *tap* for a moment, the show's saved tempo is left alone). Right-click ♪ for
+  **half** or **twice** the tempo it hears (87 heard as 174): that sticks while the music plays.
+  **Silence** (the booth out turned down, between two tracks, a muted channel) for about 2.5 s: the
+  ♪ says *silent*, the tempo and the beat carry on where they were, and the sound effects (Sound
+  pulse, VU meter) fade up to full, as when ♪ is off, so a look built on them doesn't go dark; with
+  sound again they follow it, and the next track's beat is taken wherever it falls.
   **Right-click ♪** picks which input it listens to (the mixer's booth out on a USB interface rather
   than the laptop's mic), kept on this computer; one that isn't plugged in falls back to the browser's
   own. When the browser says no to the microphone it says how to allow it again. The same menu sets
@@ -711,7 +727,9 @@ Three more demos come with their own room on the 3D stage:
 - **Another show while this one lights the stage**: it asks. *Open it blind* keeps the lights as they
   are until you send the new show to the stage, *On stage* goes dark until you play something.
 - **Auto GO** (Live, next to GO): steps through the list on its own every 1 to 32 bars, on the
-  beat, and starts over at the end. With "follow the music" on, the looks change with the song's phrases. A party on autopilot.
+  beat, and starts over at the end. With "follow the music" on it steps on the music's beat, but
+  it doesn't know where the bar's one is yet, so a look can change on the 2 or the 3 (a song on the
+  timeline knows its first downbeat, and there the looks change on the bars). A party on autopilot.
   A GO by hand in between doesn't get stepped over half a second later: the next automatic one
   waits for the bar after. A look picked by hand (the first dance) stays: Auto GO *waits* on it
   (said next to it) until the next GO. The screen stays on while Live shows and while anything runs by
@@ -721,6 +739,9 @@ Three more demos come with their own room on the 3D stage:
   dinner and *The big ones* for the party. GO by hand still plays every look.
   **Release** switches it off too, and the message offers the way back to the look that was on.
   The tempo can also be typed in: Ctrl+K "tempo" (or "tap"); on Live the key for Tap is **N**.
+  Every Tap does the same thing from wherever it's pressed: it sets the show's tempo, or, while ♪
+  listens, it corrects the music (see Follow the music) without touching the show's saved tempo;
+  while a song plays or a MIDI clock runs it says so and changes nothing.
   On a phone **Tap** is right beside it, with the tempo on it: tap along with the song. Every Tap
   (the GO bar's, the top bar's, a Live button, its key, a MIDI pad) counts the moment your finger
   comes down, timed by the press itself, not when a busy page got round to it. (The phone remote
@@ -728,6 +749,9 @@ Three more demos come with their own room on the 3D stage:
   the middle gap of your last taps, so one tap the page was slow to take (or one you missed) doesn't
   throw the tempo; a pause of two seconds starts a new count. The beat moves onto your tap over
   about the next beat, so running tempo effects don't stutter while you tap along.
+  Who sets the tempo, first come first: a MIDI clock that's followed, then the music (♪, once it
+  found a tempo), then a song playing on the timeline, then the show's own. Only that one moves the
+  beat: the microphone hearing the PA while the DAW's clock runs moves nothing.
 - **Highlight** (the sun in the programmer): the selected lights go full white so you can see which
   one is which in the room (with cells picked: just those cells, the rest of their light dark). Not
   recorded.
