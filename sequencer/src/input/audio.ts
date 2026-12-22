@@ -6,6 +6,8 @@
 import { MIC_INPUT, MIC_SENS } from '../store/kept';
 import { OnsetDetector, SILENT_RMS, type Onset, type Sensitivity } from './onsets';
 import { BeatTracker } from './beatTracker';
+import { EnergyTracker, type BeatInfo, type Section } from './energy';
+import { DownbeatGuess, type OneGuess } from './downbeat';
 // The browser's words ("NotAllowedError: Permission denied", "Not supported") said plainly, with what to do
 export function micError(e: unknown): Error {
   const n = (e as DOMException)?.name;
@@ -30,13 +32,21 @@ export interface MusicState {
   silent: boolean;       // the input has been silent for a while (SILENCE)
   holding: boolean;      // no beat heard lately (a breakdown): the beat runs on by itself
   tapped: number;        // performance.now() of the last tap that corrected it (0: none)
+  section: Section;      // what the music is doing (input/energy.ts): a groove, a breakdown, a build, the drop
+  energy: number;        // how loud the last bar was against the loudest of the set so far, 0..1
 }
 // a beat fell `ago` seconds before now (on the grid, after the fit: not the raw kick)
 type BeatFn = (ago: number) => void;
+// the music said where the 1 is (input/downbeat.ts): on the beat `ago` seconds before now
+type OneFn = (ago: number, g: OneGuess) => void;
+// the drop (the kick back after a breakdown), on the beat `ago` seconds before now
+type DropFn = (ago: number) => void;
+// one beat being summed up (input/energy.ts)
+interface Win { k: number; t: number; kick: boolean; strength: number; onsets: number; bass: number; loud: number; n: number }
 export const SILENCE = 2.5;     // seconds under the floor before the input counts as silent
 const HOLDING = 4;              // beats without one heard: holding
 
-const IDLE: MusicState = { bpm: 0, confidence: 0, level: 0, beat: 0, silent: false, holding: false, tapped: 0 };
+const IDLE: MusicState = { bpm: 0, confidence: 0, level: 0, beat: 0, silent: false, holding: false, tapped: 0, section: 'none', energy: 0 };
 
 // The microphone side.
 export class MusicListener {
@@ -55,8 +65,25 @@ export class MusicListener {
   private seenTo = -1;
   private quietSince: number | null = null;
   private heardAt = -1;          // audio time of the newest message
+  // what the music does (energy.ts) and where its 1 is (downbeat.ts), beat by beat on the grid
+  private energy = new EnergyTracker();
+  private guess = new DownbeatGuess();
+  private win: Win | null = null;
+  onOne: OneFn = () => {};
+  onDrop: DropFn = () => {};
 
-  constructor(private onBeat: BeatFn, private onChange: (s: MusicState) => void, lost?: () => void) { if (lost) this.onLost = lost; }
+  constructor(private onBeat: BeatFn, private onChange: (s: MusicState) => void, lost?: () => void) {
+    if (lost) this.onLost = lost;
+    this.energy.onChange = (sec, at) => {
+      this.state = { ...this.state, section: sec };
+      // (the kick stopping is a bar's first beat, mostly a phrase's; the music starting too)
+      // (only after a silence: listening starts anywhere in a track, not on its first beat)
+      const g = sec === 'breakdown' ? this.guess.clue(at, 'breakdown') : sec === 'groove' && this.afterSilence ? this.guess.clue(at, 'start') : null;
+      if (sec !== 'none') this.afterSilence = false;
+      if (g) this.saidOne(g);
+    };
+  }
+  private afterSilence = false;
 
   get running() { return !!this.ctx; }
   /** which way it hears (for the tests and the page's status): 'worklet' (the audio thread) or 'page' */
@@ -83,6 +110,7 @@ export class MusicListener {
     const src = ctx.createMediaStreamSource(this.stream);
     this.sens = MIC_SENS.get() as Sensitivity;
     this.tracker = new BeatTracker();
+    this.energy.reset(); this.guess.reset(); this.win = null; this.afterSilence = false;
     this.quietSince = null; this.heardAt = -1; this.seenTo = -1;
     // the audio thread, where there is one; else the page looks at every new sample each frame
     if (ctx.audioWorklet) {
@@ -120,19 +148,62 @@ export class MusicListener {
   }
   private onset(o: Onset) {
     if (this.state.silent) return;
+    this.roll(o.t);
     const at = this.tracker.onset(o);
+    this.roll(o.t);
+    const w = this.win;
+    if (w) w.onsets++;
     if (at === null) return;
     this.state = { ...this.state, beat: performance.now() };
     this.onBeat(Math.max(0, this.audioNow() - at));
+    // a kick on its beat: at once to the energy, the drop is acted on on the drop
+    if (w && Math.abs(at - w.t) < this.tracker.period / 2) {
+      w.kick = true; w.strength = Math.max(w.strength, o.strength);
+      if (this.energy.kick(w.k, o.strength)) {
+        const ago = Math.max(0, this.audioNow() - w.t);
+        const g = this.guess.clue(w.k, 'drop');
+        this.onDrop(ago);
+        if (g) this.saidOne(g);
+      }
+    }
   }
   private loudness(t: number, level: number, loud: number) {
     const quiet = loud < SILENT_RMS[this.sens];
     if (!quiet) this.quietSince = null;
     else this.quietSince ??= t;
     const silent = this.quietSince !== null && t - this.quietSince >= SILENCE;
-    if (silent && !this.state.silent) this.tracker.silence();
+    if (silent && !this.state.silent) { this.tracker.silence(); this.energy.silence(); this.guess.reset(); this.win = null; this.afterSilence = true; }
     this.state = { ...this.state, level, silent };
+    if (silent) return;
+    this.roll(t);
+    if (this.win) { this.win.bass += level; this.win.loud += loud; this.win.n++; }
   }
+  // The beat being summed up: each runs from half a beat before its time on the grid to half a beat
+  // after; past that the next one starts, and this one goes to the energy and the downbeat guess.
+  private roll(t: number) {
+    const tr = this.tracker;
+    if (!tr.locked) return;
+    const P = tr.period, g = tr.anchor + Math.round((t - tr.anchor) / P) * P;
+    const w = this.win;
+    if (w && g <= w.t + P / 2) return;
+    if (w) {
+      const b: BeatInfo = { k: w.k, t: w.t, kick: w.kick, strength: w.strength, onsets: w.onsets, bass: w.n ? w.bass / w.n : 0, loud: w.n ? w.loud / w.n : 0 };
+      this.energy.beat(b);
+      const one = this.guess.beat(b);
+      this.state = { ...this.state, energy: this.energy.energy };
+      if (one) this.saidOne(one);
+    }
+    this.win = { k: w ? w.k + Math.max(1, Math.round((g - w.t) / P)) : 0, t: g, kick: false, strength: 0, onsets: 0, bass: 0, loud: 0, n: 0 };
+  }
+  // the guess to the app: the beat it's about as `ago` from now
+  private saidOne(g: OneGuess) {
+    const w = this.win;
+    if (!w || !this.tracker.locked) return;
+    const t = w.t - (w.k - g.k) * this.tracker.period;
+    this.onOne(Math.max(0, this.audioNow() - t), g);
+  }
+  /** how sure the music's own guess of the 1 is, where the guess is now (0..1; for the screen) */
+  get oneSure() { return this.guess.phase >= 0 ? this.guess.sureOf(this.guess.phase) : 0; }
   private audioNow() { return Math.max(this.ctx?.currentTime ?? 0, this.heardAt); }
 
   // Each frame (40 times a second, also in a background tab): the page's own listening where there's
@@ -184,7 +255,7 @@ export class MusicListener {
     this.stream?.getTracks().forEach((t) => t.stop());
     this.ctx?.close();
     this.ctx = null; this.stream = null;
-    this.tracker.reset();
+    this.tracker.reset(); this.energy.reset(); this.guess.reset(); this.win = null; this.afterSilence = false;
     this.state = { ...IDLE };
     this.onChange(this.state);
   }
