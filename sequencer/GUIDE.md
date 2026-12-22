@@ -474,7 +474,7 @@ Three more demos come with their own room on the 3D stage:
   goes out again (tapping an earlier look still just sets what it names). Back puts what the cue
   switches where it has it (the Preset brings the house lights up again), and fires no machines (nor does what it starts; winches stay put). In a play ("Run as a play"; a list with standby notes or follow-ons when it was opened) a
   cue is what the list adds up to at that point, so Back or a jump to cue 9 shows cue 9 whatever
-  came before. A jump by hand in a play (a card double-clicked, Enter, a row held on Live, `cue 9`
+  came before. A jump by hand in a play (a card double-clicked, Enter, a row held on Live, `goto cue 9`
   on the command line, From the top) and Back land and stay: a cue that follows on or waits holds
   there until GO, so a rehearsal can sit on it and fix it. The GO bar says "held here, GO plays on",
   and GO plays the next cue as the follow would have. GO into such a cue runs on as programmed, and
