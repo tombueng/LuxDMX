@@ -27,7 +27,14 @@ welcome instead, which says the demos have strobes, blinders and music and start
 
 **The quick way: These are my lights** (the empty stage's **Tell it what I have**, the welcome, or
 Ctrl+K). Say how many dimmer channels (lamps on a dimmer pack: they come first, at 1 to 12 for twelve), LED PARs, moving heads, LED bars, strobes and fog machines you have (up to 512 of each, 16 fog machines; past one universe they go on to the next), how many
-channels each has (or **Find my model** in the libraries; **Not sure** if you can't tell: once the show
+channels each has (the PARs' list has the usual cheap layouts by count, dimmer first and colour first:
+*RGB + Dimmer*, *RGBW + Dimmer*, *RGBW + Dimmer + Strobe*, *RGBWA-UV*, the 7 channel *RGB + Dimmer + Strobe + Mode + Speed*
+and *RGBW + Dimmer + Strobe + Mode*; the manual's table says something else, like "CH1 Red, CH2 Green, CH3 Blue, CH4 UV,
+CH5 Dimmer"? **My manual's list is different** opens one row per channel, CH1, CH2..., each picked from a short list in plain
+words (Dimmer, Red, ... Strobe, Mode, Speed of the programs, Something else), − and + for how many, big enough for a finger;
+**Use this list** gives all of that row's PARs these channels (a list that's one of the built-in ones just picks that one,
+two channels the same is said, and **change the list** opens it again);
+or **Find my model** in the libraries; **Not sure** if you can't tell: once the show
 is made, **Find out the channels** has the first one show its channels one by one at its address,
 and what you find goes to all of that kind; it starts from a usual layout and **No more channels**
 ends it where the light stops doing anything new. No box connected yet? Its address and **Add
@@ -90,8 +97,12 @@ graphics driver, a VM: it drew one frame a second and GO came late); the 3D butt
    keeps the channels found so far; **Keep these 4, done** stops on purpose; right after a dimmer,
    pan or tilt it offers **The fine one of Pan**, for a channel that barely moves the light; the type editor asks
    before Escape or a click beside it throws away changes). **Make my own…** has the usual layouts
-   under **Start from…** (dimmer, RGB, RGBW, 7 and 8 channel PARs, moving heads, a wash, a gobo
-   spot): take the one with the same number of channels, then **Check them on the fixture…**. It goes
+   under **Start from…** (dimmer, RGB, RGBW, 7 and 8 channel PARs dimmer first and colour first, moving heads, a wash, a gobo
+   spot): take the one with the same number of channels, then **Check them on the fixture…**. The table's headings are plain
+   (*What it does*, *Rests at* for the default value, *Named values*, *LED no.* for a pixel light's cell), with a line under
+   it saying what Fine, Rests at, Named values and LED no. mean; on an iPad held upright the names keep their room. The
+   wizard asks for the start address; the universe only when the show uses another one (**On another output of the box?**
+   shows it). It goes
    through them one by one with the light on (dimmer up, shutter open, white, a colour on its own)
    and says what should happen (gently at first: what makes light at 40 % and a strobe slow, so an
    unknown light doesn't blind anybody; tick **Full brightness** for the slider's value as it is, it's
@@ -194,6 +205,18 @@ graphics driver, a VM: it drew one frame a second and GO came late); the 3D butt
 Press `?` for every keyboard shortcut and `Ctrl+K` to find anything. The first Tab stop is a *Skip to the…* link past the
 top bar, and the cue and fixture lists tell a screen reader which one the arrows picked. A dialog that goes on to its next
 step (These are my lights becoming **Your show is ready**) puts the focus on the new step's main button and its title is read out.
+Buttons that work as a choice of one (the stage's size and what it's for in These are my lights, the console's Faders for,
+the effect editor's direction, Rent or buy, the shapes and pictures of a pixel light, how a beam is measured) are one Tab stop:
+the arrow keys move to the next one and pick it, round the end, Home and End the first and the last.
+On a touch screen the help says what a finger does: *tap*, *double tap* and *hold* instead of click, double-click and
+right-click, **+ Add** instead of Shift (it follows the hand in use: a laptop's touch screen gets them while you touch it).
+A double tap does what a double-click does everywhere (a cue card goes to its cue, a tab or a name is renamed); under the
+cue cards a line says *Tap a card to pick it, double tap to go to it, hold it for more*, and Live's Edit says hold for
+more too. A finger held on something that has no menu of its own shows its help (what a mouse sees on hover) in a bubble
+above it, in those words; a tap puts it away. Inside These are my lights and the type editor everything a finger hits is
+44 px: the links, the Not sure box, the steppers, the Fine boxes, the arrows and the bins.
+On a phone the On stage switch says **Blind** in a word too (it was a grey dot), and from 385 px wide the show's name has
+its saved tick.
 On a tablet or phone a dialog doesn't open with the focus in a field to type in, so the on-screen keyboard doesn't cover its
 buttons: a tap on the field brings it up (a question that's only there to be typed into, a name or a PIN, still opens in its
 field). With the keyboard up the dialog fits in what's left of the screen, its row of buttons at the foot stays in sight, and
@@ -389,9 +412,10 @@ Three more demos come with their own room on the 3D stage:
   Without the thread, when drawing would slow the page (a slow laptop, a busy machine), the stage
   pictures give way at once: they update every other frame, then draw simpler (the 3D stage with
   fewer frames a second and no glow, never fewer pixels than the screen has; the plan without its
-  blur and moving bits), and come back up after a few calm seconds. The chip in the stage's header shows how hard the page
-  works (a dot: green on time, orange a few late frames, red late, and then it says **⚠ late frames**: some DMX frames went out late because the computer was busy; ▾ while the drawing has given
-  way); open, it shows the output's frames a second and its longest gap, the graphics card's time
+  blur and moving bits), and come back up after a few calm seconds. The chip in the stage's header says in a word how the page
+  is doing: **Smooth**, **Busy: 84%** once the page works 80 % of its time or more or the drawing has given way, and
+  **⚠ Late frames** when some DMX frames went out late because the computer was busy (its dot green, orange, red; the
+  numbers are in its title); open, it shows the output's frames a second and its longest gap, the graphics card's time
   per 3D frame (where the browser says), and the **drawing quality** slider (Low, Medium, High:
   the most it may draw; High until you pick another, kept in this browser).
 - **Follow the music** (the ♪ in the top bar): the microphone listens for the kick drum and sets
@@ -595,8 +619,10 @@ Three more demos come with their own room on the 3D stage:
   cable, or the box nearer the router, helps. When it's this computer that can't keep up (a 3D stage
   on a laptop without much of a graphics card takes everything, the box's little window with it), it
   says **This computer is too busy** instead, with **Show the stage in 2D** and **Draw it simpler**.
-  The DMX output's universe dots are green only while a
-  connected box plays that universe (orange: there's a look, but nothing goes out). After a restart, the
+  The DMX output strip under the stage says it in words: **Sending** (a green dot) only while a
+  connected box plays it, **Not sent: Blind** or **Not sent: no box** (orange) when there's a look but nothing goes out,
+  **Nothing lit** when it's all at zero; the universe's number (U0, U1) only when the show uses more than one, its detail
+  in the title. After a restart, the
   same bar asks for the one tap that connects the box again while the show is locked or picked
   up. A tablet switched off and on again (within 3 hours, and only if no other tab is playing the
   show) puts back what was playing, at once, so the box gets the same look it has been holding and

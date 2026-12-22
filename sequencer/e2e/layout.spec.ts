@@ -1,7 +1,7 @@
 // Layout guarantees measured in the browser (no screenshots): nothing runs off the screen, and on
 // touch screens everything is big enough for a finger.
 import { readFile } from 'node:fs/promises';
-import { openConnected, test, expect, patch, startTemplate } from './helpers';
+import { fresh, openConnected, test, expect, patch, startTemplate } from './helpers';
 
 test.describe('phone', () => {
   test.use({ viewport: { width: 360, height: 760 }, hasTouch: true, isMobile: true });     // a small Android
@@ -68,6 +68,49 @@ test.describe('tablet with touch', () => {
     await page.locator('.top .modes').getByRole('tab', { name: 'Live' }).click();
     await expect(page.locator('.live')).toBeVisible();
     expect(await measure()).toEqual([]);
+  });
+});
+
+// Review 25 (R25-12): inside the dialogs a first-timer goes through on a tablet, These are my lights
+// and the type editor, everything a finger hits is 44 px (as Apple asks): links, the Not sure box,
+// the Fine boxes, the steppers, the arrows and the bins. Checkboxes count with the label around them.
+async function under44(page: import('@playwright/test').Page, dialog: string) {
+  return page.getByRole('dialog', { name: dialog }).evaluate((d) => {
+    const out: string[] = [];
+    const els = [...d.querySelectorAll<HTMLElement>('button, select, input:not([type=checkbox]):not([type=radio]):not([type=hidden]), [role=tab], label:has(> input[type=checkbox]), label:has(> input[type=radio])')];
+    for (const el of els) {
+      const r = el.getBoundingClientRect();
+      if (!r.width || !r.height || getComputedStyle(el).visibility === 'hidden' || el.closest('[aria-hidden="true"]')) continue;
+      if (Math.min(r.height, r.width) < 43.5) out.push(`${el.tagName.toLowerCase()} ${el.getAttribute('aria-label') ?? el.textContent?.trim().slice(0, 24)} ${Math.round(r.width)}x${Math.round(r.height)}`);
+    }
+    return out;
+  });
+}
+test.describe('dialogs on a touch tablet', () => {
+  test.use({ viewport: { width: 1024, height: 768 }, hasTouch: true, isMobile: true });
+
+  test('These are my lights and the type editor: every control is at least 44 px for a finger', async ({ page }) => {
+    await fresh(page);
+    await page.getByRole('button', { name: 'Tell it what I have' }).tap();
+    const d = page.getByRole('dialog', { name: 'These are my lights' });
+    await d.getByRole('button', { name: 'One more: Moving heads' }).tap();
+    expect(await under44(page, 'These are my lights')).toEqual([]);
+    await d.getByRole('button', { name: "My manual's list is different" }).tap();
+    expect(await under44(page, 'These are my lights')).toEqual([]);
+    await d.getByRole('group', { name: /channel list from the manual/ }).getByRole('button', { name: 'Cancel' }).tap();
+    await d.getByRole('group', { name: 'Moving heads' }).getByRole('button', { name: 'Find my model' }).tap();
+    expect(await under44(page, 'These are my lights')).toEqual([]);
+    await d.getByRole('button', { name: 'Close' }).tap();
+    await page.evaluate(() => { (window as any).__luxdmx.view = 'program'; });
+    await page.locator('.side .tabs').getByRole('tab', { name: 'Fixtures' }).tap();
+    await page.locator('.fl').getByRole('button', { name: 'Add', exact: true }).first().tap();
+    await page.getByRole('dialog', { name: 'Add fixtures' }).getByRole('button', { name: 'Make my own…' }).tap();
+    const ed = page.getByRole('dialog', { name: 'New fixture type' });
+    await ed.getByLabel('Start from a usual layout').selectOption('gen-mover8');
+    expect(await under44(page, 'New fixture type')).toEqual([]);
+    await ed.getByRole('button', { name: 'add' }).first().tap();             // (a channel's named values open)
+    await ed.getByRole('button', { name: 'Range' }).tap();
+    expect(await under44(page, 'New fixture type')).toEqual([]);
   });
 });
 
