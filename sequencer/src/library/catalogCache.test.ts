@@ -2,7 +2,7 @@
 // R21-13a: a library fixture picked once is kept in the browser, so it works offline at the venue.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { fetchType, FIXTURE_CACHE, keptFixtures, type Entry } from './catalog';
+import { fetchType, FIXTURE_CACHE, isOffline, keepForOffline, keptFixtures, sawOnline, type Entry } from './catalog';
 
 // Cache Storage, the little of it the app uses (one Map per cache, keyed by URL)
 function fakeCaches() {
@@ -71,5 +71,38 @@ describe('R21-13a library fixtures kept for offline', () => {
   it('a failed download (404) is not kept', async () => {
     await expect(fetchType({ ...flat, source: 'qlc', key: 'Nope.qxf' })).rejects.toThrow(/404/);
     expect((await keptFixtures()).size).toBe(0);
+  });
+});
+
+describe('R21-13 getting ready at home: Keep these for offline', () => {
+  it('brings the found ones down now: their first pick offline comes from this browser; kept ones are skipped', async () => {
+    await fetchType(flat);
+    const steps: number[] = [];
+    const r = await keepForOffline([flat, sharpy], (done) => steps.push(done));
+    expect(r).toEqual({ kept: 2, failed: 0 });
+    expect(steps).toEqual([1]);                              // (the Flat Pro was kept already)
+    expect(fetched.length).toBe(2);
+    goOffline();
+    expect((await fetchType(sharpy)).modes.length).toBeGreaterThan(0);
+    expect(fetched.length).toBe(2);
+  });
+  it('no internet after all (a Wi-Fi that says it is online): counted as not kept, and offline from then on until it answers', async () => {
+    sawOnline();
+    online = false;                                          // (navigator still says online)
+    const r = await keepForOffline([flat, sharpy, { ...sharpy, key: 'Other.qxf' }]);
+    expect(r.failed).toBe(3);
+    expect(isOffline()).toBe(true);
+    online = true;
+    await fetchType(flat);
+    expect(isOffline()).toBe(false);
+  });
+  it('a library that hangs is given up after a while, not waited on for minutes', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.stubGlobal('fetch', vi.fn((_u: string, o?: { signal?: AbortSignal }) => new Promise((_, no) => o?.signal?.addEventListener('abort', () => no(new DOMException('aborted', 'AbortError'))))));
+      const p = fetchType(flat).catch((x: Error) => x);
+      await vi.advanceTimersByTimeAsync(9000);
+      expect(String(await p)).toMatch(/can't be reached/);
+    } finally { vi.useRealTimers(); }
   });
 });

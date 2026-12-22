@@ -340,6 +340,12 @@ export class TimelinePlayer {
     ui.warn('The sound stopped (the audio device went away?). The show goes on on the laptop\'s clock; pause and Play brings the sound back once it\'s there', 12000);
   }
   soundLost = $state(false);
+  // where the song was at a moment on the page's clock (performance.now() ms; a key's or a tap's own
+  // time): a press handled late still lands where it was pressed. Playing only.
+  get runs() { return this.token; }        // (counts every start and stop: one play of the song is one value)
+  // (never past what the clock has played yet: a thing put there now would be played once more by
+  // the next tick, a look pressed twice)
+  timeAt(perfMs: number): number { return Math.max(this.start, Math.min(this.end, this.last, this.now() - Math.max(0, performance.now() - perfMs) / 1000)); }
   private now() { return this.perfClock ? performance.now() / 1000 - this.startedAt : this.ctx ? this.ctx.currentTime - this.startedAt : this.position; }
 
   // every app tick: what's due since the last one

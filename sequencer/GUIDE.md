@@ -599,6 +599,15 @@ Three more demos come with their own room on the 3D stage:
   *Leave* keeps it as it was. Record waits until you're done. A reload of the page keeps what you
   were changing, and so does starting on another look (the message has *Go on editing*). Colours
   you set by hand on stage and didn't record come back after a reload too.
+- **New off stage** (Program, next to Edit off stage, or Ctrl+K "New look off stage"): build a new
+  look without the room seeing it, the band still on the look that plays. Program starts from dark
+  (always, whatever is on stage), the same bar says *New look off stage*, and you set lights and try
+  effects as usual. *Save as a new look*, or Record, puts it in the open list as a new cue (in a play
+  that's running right after the cue on stage, so GO plays it next; otherwise at the end), named
+  from what's in it. Nothing is fired: the stage, and colours you set by hand on it, stay as they
+  were. The message has *Show it now* to put it on stage, or fire it later from Live. *Leave* drops
+  it (*Get it back* in the message), Update stays off while you build it, a reload keeps it, and one
+  Ctrl+Z takes the new cue out again.
 - **Another show while this one lights the stage**: it asks. *Open it blind* keeps the lights as they
   are until you send the new show to the stage, *On stage* goes dark until you play something.
 - **Auto GO** (Live, next to GO): steps through the list on its own every 1 to 32 bars, on the
@@ -632,7 +641,8 @@ Three more demos come with their own room on the 3D stage:
   the burst, and a new timer waits for you to switch it on.
 - **Blackout** puts a pink frame round the whole screen while it's on, so it's never missed. In
   Live it's the button on the GO bar (and B on the keyboard); elsewhere the top bar's. Whichever
-  you pressed, Put back (below) takes it back. A light without a dimmer (a small
+  you pressed (also Ctrl+K "Blackout on", the console's `blackout`, the phone remote, or Enter held
+  on a locked page), Put back (below) takes it back. A light without a dimmer (a small
   moving head in its short mode) goes dark by closing its shutter. It can't fade, so if it has a
   mode with a dimmer, take that one.
 - **Warnings stay put.** A message that something went wrong (the DMX output hit a problem, a MIDI
@@ -794,6 +804,11 @@ Three more demos come with their own room on the 3D stage:
   without internet. Offline, the Add dialog says so up front ("Offline: only lights picked before
   and the generic ones"); the library tiles that were never picked are greyed out with *needs
   internet*. The built-in generic types, your own, and the ones in your shows always work.
+  Quicker: search for your lights at home (a maker, "cameo flat") and press **Keep these for
+  offline** above the results. All of them come down into the browser at once, so the first pick
+  of any of them at the venue works without internet. A venue Wi-Fi without internet often says
+  it's online: a library that doesn't answer within 8 seconds counts as offline, the dialog says
+  so and greys the tiles, and *Try the internet again* asks it once more.
 - **Songs offline**: a song of the catalog played once while online stays in this browser and plays
   offline later. Play one of the demos' or templates' songs and all of them come down in the
   background (ten songs, about 80 MB), so every demo plays at the venue.
@@ -1076,7 +1091,16 @@ Three more demos come with their own room on the 3D stage:
   pictures, not on the real stage. They only fire while playing forward; confetti, flames, sparks and CO2 only with the machines
   armed (the chip in the transport says which; a strobe, blinder, fog or bubble hit fires on Safe
   too); flames, CO2 and sparks carry a hazard mark on the tracks, confetti a 1×.
-  Let go while it was playing and it plays on from there. Space plays and pauses; the volume stays with this browser. A reload
+  Let go while it was playing and it plays on from there. Space plays and pauses; the volume stays with this browser.
+  **Rec presses** (in the transport, or **R** on the Timeline) records what you press while the song
+  plays: go to Live and press your looks (tiles, their keys, MIDI pads, GO, Space), hold Blinder or
+  Drop, flash or switch an effect, hit Blackout, and each lands on the song where you pressed it (by
+  the press's own time, so a busy page doesn't shift it). A look goes on its list's track, a Blinder
+  or Drop as a blinder or strobe moment as long as you held it, an effect as a bar from the press to
+  where you let go or switched it off, Blackout as a Blackout. While it's armed Live shows a red
+  *Recording presses* chip (tap it to stop), and the song's next look doesn't nag about taking over.
+  A whole take (one play of the song) is one Ctrl+Z. It's off after a reload. Group flashes and
+  list flashes aren't recorded (the song has nothing to hold them yet). A reload
   carries on from where the song would be by now (silently until you touch the page, if the
   browser wants a click before it plays sound). The sound device gone mid-song (the USB interface
   pulled): it says so within a moment and the show goes on silently on the laptop's clock, the cues

@@ -107,15 +107,15 @@
   <button class="bo" class:on={app.blackout} aria-pressed={app.blackout} class:arming={boArm > 0} style="--hold:{BO_HOLD}ms" title={app.locked ? 'Hold to black out, tap to come back' : 'Blackout (B)'}
     onclick={() => { if (boFired) { boFired = false; return; }       // (the click that ends a hold that fired, or a key handled below)
       if (!app.locked || app.blackout) app.pressBlackout(); else ui.toast('Hold Blackout a moment to black out', 2500); }}
-    onpointerdown={() => { boFired = false; if (app.locked && !app.blackout) { boArm = setTimeout(() => { boArm = 0; boFired = true; app.keepMoment(); app.blackout = true; }, BO_HOLD) as unknown as number; } }}
+    onpointerdown={() => { boFired = false; if (app.locked && !app.blackout) { boArm = setTimeout(() => { boArm = 0; boFired = true; app.setBlackout(true); }, BO_HOLD) as unknown as number; } }}
     onpointerup={boStop} onpointerleave={boStop} onpointercancel={boStop}
     onkeydown={(e) => {
       if (!app.locked || (e.key !== 'Enter' && e.key !== ' ')) return;
       // locked: held Enter or Space blacks out, a press brings it back; a key's repeat does nothing
       e.preventDefault(); e.stopPropagation(); boFired = true;
       if (e.repeat || boArm) return;
-      if (app.blackout) app.blackout = false;
-      else boArm = setTimeout(() => { boArm = 0; app.blackout = true; }, BO_HOLD) as unknown as number;
+      if (app.blackout) app.setBlackout(false);
+      else boArm = setTimeout(() => { boArm = 0; app.setBlackout(true); }, BO_HOLD) as unknown as number;
     }}
     onkeyup={boStop}>Blackout{#if app.locked && !app.blackout}<small class="holdnote">hold</small>{/if}</button>
 {/snippet}

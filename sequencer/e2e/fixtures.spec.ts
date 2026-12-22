@@ -604,7 +604,7 @@ test('offline: a library fixture picked once before still comes in, and the dial
     await openAdd(page);
     const dlg = addDialog(page);
     await expect(dlg.getByRole('status')).toContainText('Offline: only lights picked before and the generic ones');
-    await expect(dlg.getByRole('status')).toContainText('pick your fixtures once while online');
+    await expect(dlg.getByRole('status')).toContainText('search your lights while online and press Keep these for offline');
     await dlg.getByLabel('Search fixtures').fill('cameo flat');
     // the kept one first and pickable; one never picked: greyed, says it needs the internet
     const first = dlg.locator('.tcard.lib').first();
