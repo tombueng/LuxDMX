@@ -409,6 +409,7 @@ whose cues advance on their own, a theatre show is a list you step through with 
 | `master` | `list`, `level` | set that list's level (0 to 1) |
 | `blackout` | `on` | blackout on or off |
 | `goto` | `list`, `cue`, `fade` | play that cue (by id) of that list, whatever it was on (house lights up at the interval); `fade` (optional, seconds) fades it in that fast instead of the cue's own |
+| `song` | `song`, `part` | play a song of the set with its timeline: `song` (optional) is its place in the set counted from 0 (`songsOf`: `setlist.before`, `timeline`, `setlist.after`; unset: the song that's up), `part` (optional) the name of one of its `sections` to start at (unset or not found: its start). Only when the cue is played (GO, a follow-on), never from a jump by hand or from the song's own moments. A reader that doesn't know it ignores it |
 
 How a cue plays depends on the list. In a play (`play: true`; a file without `play` is a play
 when any cue has a `note` or a `follow` advance, decided once when it's opened) and in a list

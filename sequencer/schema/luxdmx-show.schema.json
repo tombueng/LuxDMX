@@ -159,6 +159,7 @@
         { "type": "object", "required": ["do", "list", "level"], "properties": { "do": { "const": "master" }, "list": { "type": "string" }, "level": { "$ref": "#/$defs/level" } } },
         { "type": "object", "required": ["do", "on"], "properties": { "do": { "const": "blackout" }, "on": { "type": "boolean" } } },
         { "type": "object", "required": ["do"], "properties": { "do": { "const": "off" } } },
+        { "type": "object", "required": ["do"], "properties": { "do": { "const": "song" }, "song": { "type": "integer", "minimum": 0, "maximum": 999, "description": "the song's place in the set, from 0 (unset: the song that's up)" }, "part": { "type": "string", "description": "the name of the part (section) it starts at (unset: its start)" } } },
         { "type": "object", "required": ["do", "list", "cue"], "properties": { "do": { "const": "goto" }, "list": { "type": "string" }, "cue": { "type": "string" }, "fade": { "type": "number", "minimum": 0, "maximum": 3600, "description": "fades it in that fast instead of the cue's own fade" } } }
       ]
     },

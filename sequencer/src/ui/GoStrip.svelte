@@ -29,7 +29,9 @@
   const now = $derived(st?.running ? list?.cues[st.at] : undefined);
   // In a play, another list on over it (a kid tapped Looks: every cue after came out at 85 % or more,
   // and nothing said why): said here, with its own Release. House lights over the play are meant.
-  const over = $derived(play && list ? lists.filter((l) => l.id !== list.id && (l.priority ?? 'normal') !== 'high' && app.status[l.id]?.running && !app.status[l.id]?.releasing) : []);
+  // (a song playing, started by a cue of the play or by hand: its lists are meant too, R22-8)
+  const songLists = $derived(app.timeline.playing ? new Set((app.show.timeline?.items ?? []).flatMap((i) => ('list' in i.do ? [i.do.list] : []))) : new Set<string>());
+  const over = $derived(play && list ? lists.filter((l) => l.id !== list.id && (l.priority ?? 'normal') !== 'high' && !songLists.has(l.id) && app.status[l.id]?.running && !app.status[l.id]?.releasing) : []);
   // (recorded to the end, then Live: GO at the last cue does nothing; back to cue 1 without Release's blackout)
   const atEnd = $derived(!!list && !!st?.running && list.cues.length > 1 && st.index > 0 && ((list.end === 'stop' && st.index >= list.cues.length - 1) || app.parkedBy === list.id));
   const next = $derived.by(() => {

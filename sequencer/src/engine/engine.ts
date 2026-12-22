@@ -243,6 +243,8 @@ export class Engine {
     if (actions === 'safe') this.jumped.add(id);
   }
   private safe = 0;
+  // who starts a song a cue asks for (the page's engine only: the output thread's has none)
+  onSong?: (a: Extract<CueAction, { do: 'song' }>) => void;
   // a list that only fires machines or puffs fog (a confetti shot, sparks, a fog burst): not on a jump
   private shotOnly(id: string): boolean {
     const l = this.list(id);
@@ -616,6 +618,9 @@ export class Engine {
         break;
       }
       case 'blackout': this.blackout = a.on; break;
+      // a song of the set, played by whoever plays songs (the page's app: onSong). Not from a jump by
+      // hand, Back or a song being gone through (a rehearsal jump onto the cue mustn't start the music)
+      case 'song': if (this.safe === 0 && !this.replaying) this.onSong?.(a); break;
       // (going through the song: only what the timeline plays)
       case 'off': {
         const r = this.replaying;

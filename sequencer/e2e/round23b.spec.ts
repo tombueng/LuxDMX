@@ -96,3 +96,45 @@ test('the command line: update cue 1 cue only, and a copy says it looks differen
   expect(c.said).toMatch(/different there.*status takes the look as it plays/);
 });
 
+test('a play cue starts a song: picked in the cue\'s actions, GO plays the song and its timed cues run; a jump onto it doesn\'t', async ({ page }) => {
+  await openConnected(page);
+  await patch(page, 'gen-dimmer', 2, 0, 'D');
+  await page.evaluate(() => {
+    const a = (window as any).__luxdmx, [d1, d2] = a.show.fixtures.map((f: any) => f.id);
+    const band = a.newList('Band'); band.play = false;
+    band.cues.push({ id: 'b1', name: 'Band look', values: { [d2]: { intensity: 0.6 } }, fade: 0, advance: { mode: 'manual' } });
+    a.show.timeline = { name: 'Walk-in', duration: 20, items: [] };
+    a.show.setlist = { before: [], after: [{ name: 'Opening number', duration: 20, items: [{ id: 'i1', at: 0.3, lane: `list:${band.id}`, do: { do: 'goto', list: band.id, cue: 'b1' } }], sections: [{ name: 'Intro', at: 0 }, { name: 'Chorus', at: 8 }] }] };
+    const l = a.newList('Act 1'); l.play = true;
+    l.cues.push({ id: 'q1', name: 'Scene 1', values: { [d1]: { intensity: 0.2 } }, fade: 0, advance: { mode: 'manual' } });
+    l.cues.push({ id: 'q2', name: 'Song: Opening', values: { [d1]: { intensity: 0.5 } }, fade: 0, advance: { mode: 'manual' } });
+    a.currentList = l.id; a.checkpoint();
+  });
+  await expect(cues(page)).toHaveCount(2);
+  // the cue's actions: play the song, Opening number (2nd of the set), from its start
+  await cues(page).nth(1).click();
+  const insp = page.getByRole('region', { name: 'Cue settings' });
+  await insp.getByRole('button', { name: 'action' }).click();
+  await insp.getByLabel('Action', { exact: true }).selectOption('song');
+  await insp.getByLabel('Action song').selectOption({ label: '2. Opening number' });
+  await expect(insp.getByLabel('Action part')).toBeVisible();
+  expect(await app(page, (a) => a.list.cues[1].actions)).toEqual([{ do: 'song', song: 1 }]);
+  // a jump by hand onto it (a rehearsal): no music
+  await cues(page).nth(1).dblclick();
+  await page.waitForTimeout(800);
+  expect(await app(page, (a) => a.timeline.playing)).toBe(false);
+  expect((await channels(0, 2))[1]).toBe(0);
+  // from cue 1, GO into it: the song is up and playing, its cue on the band's list comes in
+  await cues(page).nth(0).dblclick();
+  await page.waitForTimeout(400);
+  await page.locator('.deck').getByRole('button', { name: /^GO/ }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Song: Opening number' })).toBeVisible();
+  await expect.poll(() => app(page, (a) => a.timeline.playing)).toBe(true);
+  expect(await app(page, (a) => a.show.timeline.name)).toBe('Opening number');
+  await expect.poll(async () => (await channels(0, 2))[1], { timeout: 5000 }).toBe(153);
+  expect((await channels(0, 2))[0]).toBe(128);                             // the play's cue 2 is on
+  // the GO bar doesn't call the song's list "also on over the play"
+  await page.locator('.top .modes').getByRole('tab', { name: 'Live' }).click();
+  await expect(page.locator('.strip .over')).toHaveCount(0);
+  await app(page, (a) => a.timeline.pause());
+});

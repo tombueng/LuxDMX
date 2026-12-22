@@ -354,6 +354,9 @@ class App {
 
   readonly engine = (() => {
     const e = new Engine(() => this.show);
+    // (a play's cue that starts a song: after the GO it came with is done, never from the song's own
+    // cues, R22-8)
+    e.onSong = (a) => { if (!this.songing) queueMicrotask(() => this.cueSong(a)); };
     e.heldSeed = Object.fromEntries(Object.entries(keptHeld()).map(([k, x]) => [k, x.v]));
     return e;
   })();
@@ -4530,7 +4533,8 @@ class App {
     if (a.do === 'effect') { if (a.on) this.engine.startEffect(a.effect, 0); else this.engine.stopEffect(a.effect, 0.1); this.liveFx = this.engine.liveEffects(); return; }
     if (a.do === 'burst') { this.burst(a.attr, a.seconds); return; }
     if (a.do === 'goto' || a.do === 'start' || a.do === 'go') this.played(a.list);
-    this.engine.act(a);
+    this.songing = true;
+    try { this.engine.act(a); } finally { this.songing = false; }
     if (a.do === 'blackout') this.blackout = a.on;
   }
   // The stage as the timeline has it at a point: the same whichever way the playhead came there (a
@@ -4620,6 +4624,24 @@ class App {
     if (i + 1 >= songs.length) { ui.toast(songs.length > 1 ? 'That was the last song of the set' : 'There is one song: add more on the Timeline (Set list)', 3500); return; }
     this.pickSong(i + 1);
     ui.toast(`Up next: ${songName(this.show.timeline, i + 1)}. Its first look is on; Play starts it.`, 3000);
+  }
+  // A play's cue starting a song of the set (R22-8): that song up, from its start or from a part, and
+  // playing; its timed cues and effects run over the play. The play goes on with GO as ever (when the
+  // song ends, its last look stays, or the set's look between songs comes up).
+  private songing = false;            // (the song's own moments acting: a cue of it never starts the song again)
+  cueSong(a: { song?: number; part?: string }) {
+    const songs = songsOf(this.show), i = a.song ?? songIndex(this.show);
+    if (!songs.length || i < 0 || i >= songs.length) {
+      ui.toast(songs.length ? `The cue plays song ${(a.song ?? 0) + 1}, the set has ${songs.length}: nothing started` : 'The cue plays a song, but there is none on the Timeline yet', 5000);
+      return;
+    }
+    this.pickSong(i);
+    const tl = this.show.timeline!, want = a.part?.trim().toLowerCase();
+    const at = want ? tl.sections?.find((s) => s.name.trim().toLowerCase() === want)?.at : undefined;
+    if (want && at === undefined) ui.toast(`${songName(tl, i)} has no part "${a.part}": it plays from its start`, 4000);
+    else ui.toast(`Song: ${songName(tl, i)}${at !== undefined ? ` from ${a.part}` : ''}`, 3000);
+    if (at !== undefined && at > 0) { this.timeline.seek(at); void this.timeline.play(false); }
+    else void this.timeline.play(true);
   }
   // Play / pause the song that's up (a live button)
   private playAt = -1e9;
