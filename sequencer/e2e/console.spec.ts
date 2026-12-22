@@ -553,9 +553,9 @@ test('the command line: 5 pan 90 tilt -45, the head moves; cue 1 name Chorus', a
   await rig(page);
   await command(page, '5 pan 90 tilt -45 @ full');
   await expect(said(page)).toContainText('pan 90° tilt -45°');
-  const pt = await page.evaluate(() => { const a = (window as any).__luxdmx, f = a.show.fixtures.find((x: any) => x.num === 5); return a.engine.programmer[f.id]; });
-  expect(pt.pan).toBeCloseTo(0.5 + 90 / 540, 3);
-  expect(pt.tilt).toBeCloseTo(0.5 - 45 / 270, 3);
+  // the programmer takes it on the next tick: wait for it rather than read it right away
+  const pt = () => page.evaluate(() => { const a = (window as any).__luxdmx, f = a.show.fixtures.find((x: any) => x.num === 5); const v = a.engine.programmer[f.id]; return v ? [+v.pan.toFixed(3), +v.tilt.toFixed(3)] : null; });
+  await expect.poll(pt).toEqual([+(0.5 + 90 / 540).toFixed(3), +(0.5 - 45 / 270).toFixed(3)]);
   await expect.poll(async () => (await channels(0, 18))[16]).toBe(Math.floor((0.5 + 90 / 540) * 65535) >> 8);
   await command(page, '1 pan 30');
   await expect(said(page)).toContainText("None of them can pan or tilt");
