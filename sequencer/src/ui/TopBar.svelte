@@ -22,6 +22,20 @@
     const b = app.music.beat;
     if (b && b !== lastBeat) { lastBeat = b; beatFlash = true; setTimeout(() => (beatFlash = false), 120); }
   });
+  // a tap (or ½ / ×2) that corrected the music: said on the ♪ for a few seconds
+  let tappedNow = $state(false);
+  $effect(() => {
+    const t = app.music.tapped;
+    if (!t) return;
+    tappedNow = true;
+    const id = setTimeout(() => (tappedNow = false), 4000);
+    return () => clearTimeout(id);
+  });
+  const musicTitle = $derived(!app.music.on ? 'Follow the music: the microphone finds the beat and sets the tempo (nothing is recorded or sent anywhere). Right-click: which input.'
+    : !app.music.bpm ? (app.music.silent ? 'Following the music: hearing nothing on the input yet.' : 'Following the music: listening for the beat…') + ' Click to stop, right-click for which input.'
+    : app.music.silent ? `Hearing nothing on the input for a few seconds: the beat runs on at ${app.music.bpm.toFixed(1)} BPM, and the sound effects sit at full until there's sound again.`
+    : app.music.holding ? `No beat heard for a moment (a breakdown?): the beat runs on at ${app.music.bpm.toFixed(1)} BPM.`
+    : `Following the music: ${app.music.bpm.toFixed(1)} BPM. Wrong? Tap along (or N) and it goes on from your taps. Click to stop, right-click for which input, half or twice the tempo.`);
   async function music() {
     try {
       await app.followMusic(!app.music.on);
@@ -35,7 +49,12 @@
     e.preventDefault();
     const at = { clientX: e.clientX, clientY: e.clientY }, ins = await micInputs(), cur = MIC_INPUT.get();
     const pick = async (id: string) => { MIC_INPUT.set(id); if (app.music.on) { await app.followMusic(false); await music(); } };
+    const bpm = app.music.on ? app.music.bpm : 0;
     ui.openMenu(at, [
+      // (it read the wrong octave: 87 as 174, a half-time feel)
+      ...(bpm ? [{ heading: `The tempo it hears: ${bpm.toFixed(1)} BPM` },
+        { label: `Half of it (${Math.round(bpm / 2)})`, icon: 'music', run: () => app.musicTimes(0.5) },
+        { label: `Twice that (${Math.round(bpm * 2)})`, icon: 'music', run: () => app.musicTimes(2) }] : []),
       { heading: 'Listen to' },
       { label: "The computer's own (the browser picks)", icon: cur ? 'music' : 'check', run: () => void pick('') },
       ...ins.map((d) => ({ label: d.label, icon: d.id === cur ? 'check' : 'music', run: () => void pick(d.id) })),
@@ -182,21 +201,22 @@
   <!-- in Live the GO bar has it -->
   {#if app.view !== 'live'}<button class="bo" class:on={app.blackout} aria-pressed={app.blackout} onclick={(e) => app.pressBlackout(e.timeStamp)} title="Blackout: every light off, until you press it again">Blackout</button>{/if}
   {#if !app.locked || app.music.on}
-  <button class="ghost music" class:on={app.music.on} onclick={music} oncontextmenu={musicMenu} title={app.music.on ? 'Following the music from the microphone. Click to stop, right-click for which input.' : 'Follow the music: the microphone finds the beat and sets the tempo (nothing is recorded or sent anywhere). Right-click: which input.'}
-          aria-label="Follow the music" aria-pressed={app.music.on}>
-    <Icon name="music" />{#if app.music.on}<span class="pulse" class:beat={beatFlash}></span><b>{app.music.confidence >= 0.5 && app.music.bpm ? Math.round(app.music.bpm) : '…'}</b>{/if}
+  <button class="ghost music" class:on={app.music.on} onclick={music} oncontextmenu={musicMenu} title={musicTitle}
+          aria-label="Follow the music" aria-pressed={app.music.on} data-state={!app.music.on ? 'off' : app.music.silent ? 'silent' : !app.music.bpm ? 'listening' : app.music.holding ? 'holding' : 'following'}>
+    <Icon name="music" />{#if app.music.on}<span class="pulse" class:beat={beatFlash}></span><b class:held={app.music.holding || app.music.silent}>{app.music.bpm ? Math.round(app.music.bpm) : '…'}</b>{#if app.music.silent}<small class="mstate">silent</small>{:else if tappedNow}<small class="mstate">tap</small>{/if}{/if}
   </button>
   {/if}
   {#if !app.locked}
   <span class="bpm" title="Tempo: beat-based cues and effects follow it. Tap along to the music.">
     <!-- following the music: the tempo shown is the one everything runs at -->
-    {#if app.bpm !== app.show.settings.bpm}<input type="number" value={Math.round(app.bpm * 10) / 10} readonly class="frommusic" aria-label="BPM" title="From the music (♪) or the song playing on the timeline. Your own tempo comes back when they stop." />
+    {#if app.tempoSource !== 'show'}<input type="number" value={Math.round(app.bpm * 10) / 10} readonly class="frommusic" aria-label="BPM" title={app.tempoSource === 'music' ? 'From the music (♪). Tap corrects it. Your own tempo comes back when ♪ is off.' : app.tempoSource === 'clock' ? 'From the MIDI clock. Your own tempo comes back when it stops.' : 'From the song playing on the timeline. Your own tempo comes back when it stops.'} />
     <!-- (only a tempo that can be one goes in: typing 90 went through 9 BPM, a 1 froze the chases,
          an emptied field stopped the beat clock dead; between 20 and 300, back as it was when left empty) -->
     {:else}<NumField value={app.show.settings.bpm} min={20} max={300} required label="BPM" width="4.2em" onset={(v) => { if (v !== undefined) { app.show.settings.bpm = Math.round(v); app.markDirty(); } }} />{/if}<span class="lab">BPM</span>
-    <!-- (while the song or the microphone sets the tempo, Tap did nothing you could see and quietly
-         changed the show's own tempo for later) -->
-    <button onpointerdown={(e) => app.tap(e.timeStamp / 1000)} onclick={(e) => { if (!e.detail) app.tap(); }} disabled={app.bpm !== app.show.settings.bpm} title={app.bpm !== app.show.settings.bpm ? 'The song playing (or the music) sets the tempo now' : 'Tap along to the music to set the tempo'}>Tap</button>
+    <!-- (the same Tap as everywhere else, app.tap(): the show's tempo, a correction of the music
+         while ♪ listens, nothing (said) while a song or a MIDI clock sets it) -->
+    <button onpointerdown={(e) => app.tap(e.timeStamp / 1000)} onclick={(e) => { if (!e.detail) app.tap(); }} disabled={app.tempoSource === 'song' || app.tempoSource === 'clock'}
+            title={app.tempoSource === 'song' ? 'The song playing sets the tempo now' : app.tempoSource === 'clock' ? 'The MIDI clock sets the tempo now' : app.tempoSource === 'music' ? 'Tap along: the music follower goes on from your taps (two put the beat on them, four the tempo too). The show\'s own tempo stays.' : 'Tap along to the music to set the tempo'}>Tap</button>
   </span>
   <div class="toolbar">
     <button class="ghost" onclick={() => app.undo()} disabled={!app.canUndo} title="Undo (Ctrl+Z)" aria-label="Undo"><Icon name="undo" /></button>
@@ -275,6 +295,8 @@
   .warn { cursor: help; }
   .music { gap: .3rem; }
   .music b { font-size: .82rem; color: var(--text); min-width: 1.6rem; }
+  .music b.held { opacity: .6; }
+  .music .mstate { font-size: .68rem; color: var(--muted); }
   .pulse { width: .5rem; height: .5rem; border-radius: 50%; background: var(--line2); transition: background .05s; }
   .pulse.beat { background: var(--green); box-shadow: 0 0 8px var(--green); }
   .bo.on { background: var(--pink); border-color: var(--pink); color: #1a0010; font-weight: 700; }

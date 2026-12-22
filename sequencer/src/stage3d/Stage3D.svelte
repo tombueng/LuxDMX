@@ -1794,7 +1794,7 @@
     const all = sideCol[0].clone().add(sideCol[1]).add(sideCol[2]).multiplyScalar(1 / Math.max(1e-3, lv[0] + lv[1] + lv[2]));
     // (music: the song playing on the timeline, inside the song, or the microphone hearing a beat;
     // without it the band and the DJ stand still)
-    const tl = app.timeline, music = src ? src.music : (tl.playing && tl.position >= 0 && tl.position < tl.duration) || (app.music.on && app.music.confidence > 0.3);
+    const tl = app.timeline, music = src ? src.music : (tl.playing && tl.position >= 0 && tl.position < tl.duration) || (app.music.on && app.music.bpm > 0 && !app.music.silent);
     venue.animate(t, src?.beats ?? app.engine.beatCount, energy, lv[0] + lv[1] + lv[2] > 0.01 ? all : new THREE.Color(0x6a40ff), music);
     const sp = 0.25 + 0.75 * spill;
     particles.ambient(all.r * energy * sp, all.g * energy * sp, all.b * energy * sp);

@@ -41,6 +41,7 @@ import { toDxf } from './export/dxf';
 import { fromMvrFile, mvrSaid, type MvrReport } from './import/mvr';
 import { onMidi, onMidiClock, onMidiInputs } from './input/midi';
 import { MidiClock } from './input/midiClock';
+import { steadyPulse } from './input/tempo';
 import { MidiIn } from './app/midi.svelte';
 import { describeChange } from './model/diff';
 import { cueNum, cueNumber, freezeNumbers, numbersFor, renumber } from './model/cuenum';
@@ -325,10 +326,12 @@ class App {
   private autoSkip = -1;                              // beat count before which Auto GO waits (a GO by hand just happened)
   private autoBar = -1;
   // Following the music: the tempo comes from the microphone instead of the BPM field (it isn't
-  // saved into the show) and the beat clock snaps to the kicks.
-  music = $state.raw<MusicState & { on: boolean }>({ on: false, bpm: 0, confidence: 0, level: 0, beat: 0 });
+  // saved into the show) and the beat clock follows the kicks (input/beatTracker.ts).
+  music = $state.raw<MusicState & { on: boolean }>({ on: false, bpm: 0, confidence: 0, level: 0, beat: 0, silent: false, holding: false, tapped: 0 });
   hearsBeat(s: 'low' | 'normal' | 'high') { this.listener.setSensitivity(s); }
-  private listener = new MusicListener(() => this.engine.alignBeat(), (s) => { this.music = { ...s, on: this.listener.running }; }, () => this.hearLost());
+  private listener = new MusicListener((ago) => { if (this.tempoSource === 'music') this.engine.alignBeat(ago); }, (s) => { this.music = { ...s, on: this.listener.running }; }, () => this.hearLost());
+  /** half or twice the music's tempo, while it listens (it read the wrong octave) */
+  musicTimes(f: 0.5 | 2) { if (this.music.on && this.music.bpm) this.listener.times(f); }
   editPage = $state(false);
   grandMaster = $state(1);
   // Living room: every light at half at most, strobes slow (kept in this browser; a badge says so)
@@ -766,10 +769,12 @@ class App {
     return list;
   }
   private liveListOf: { show: Show; rev: number; go: string; list: CueList | undefined } | null = null;
-  // The tempo everything runs at right now.
-  // (following the microphone wins; then a song playing on the timeline, at its own tempo)
-  // A MIDI clock (the DAW, a drum machine, the band's sequencer), when followed: its tempo before
-  // anything else, its beats put the beat clock on them. Gone quiet for a second: back to the show's.
+  // Who owns the tempo and the beat right now, in this order: a MIDI clock that's followed (the DAW,
+  // a drum machine, the band's sequencer; gone quiet for a second, it's out), the music (♪, once it
+  // found a tempo: held from then on, through breakdowns and silence, never back to the show's
+  // mid-set), a song playing on the timeline at its own tempo, and the show's own (the BPM field,
+  // Tap). Only the owner moves the beat clock: a kick heard with the clock followed, a tap while ♪
+  // listens (that goes to the music, see tap()), moved nothing behind the owner's back.
   midiBpm = $state<number | null>(null);
   private midiClock = new MidiClock();
   clockIn(b: number, at: number) {
@@ -779,13 +784,23 @@ class App {
     if (b !== 0xf8) return;
     const r = this.midiClock.tick(at);
     if (r.bpm !== undefined && (this.midiBpm === null || Math.abs(r.bpm - this.midiBpm) >= 0.1)) this.midiBpm = r.bpm;
-    if (r.beat) { this.engine.alignBeat(); this.engine.syncBeats(this.engine.beatCount); }
+    // (on the tick's own moment, not when the page got to it)
+    if (r.beat && this.tempoSource === 'clock') this.engine.alignBeat(Math.max(0, (performance.now() - at) / 1000));
   }
-  get bpm() {
-    if (this.midiBpm !== null) return this.midiBpm;
-    if (this.music.on && this.music.confidence >= 0.5 && this.music.bpm) return Math.round(this.music.bpm);
+  get tempoSource(): 'clock' | 'music' | 'song' | 'show' {
+    if (this.midiBpm !== null) return 'clock';
+    if (this.music.on && this.music.bpm > 0) return 'music';
     const tb = this.show.timeline?.bpm;
-    return this.timeline.playing && tb !== undefined && Number.isFinite(tb) && tb >= 20 && tb <= 300 ? tb : this.show.settings.bpm;
+    return this.timeline.playing && tb !== undefined && Number.isFinite(tb) && tb >= 20 && tb <= 300 ? 'song' : 'show';
+  }
+  // The tempo everything runs at right now (the music's to a tenth: 124 read 125 when it was rounded)
+  get bpm() {
+    switch (this.tempoSource) {
+      case 'clock': return this.midiBpm!;
+      case 'music': return Math.round(this.music.bpm * 10) / 10;
+      case 'song': return this.show.timeline!.bpm!;
+      default: return this.show.settings.bpm;
+    }
   }
   private hearLost() {
     this.music = { ...this.listener.state, on: false };
@@ -1369,19 +1384,24 @@ class App {
     this.engine.groupMasters = this.groupMasters;
     this.listener.poll();
     // Loudness for the sound effects: quick up, slower down (like a meter). Not listening: they sit
-    // at full (a plain look), not dark.
-    const lv = this.music.on ? this.music.level : 1;
-    this.engine.sound = lv > this.engine.sound ? lv : this.engine.sound * 0.85 + lv * 0.15;
+    // at full (a plain look), not dark. The input silent (between tracks, the booth out turned
+    // down, a muted channel): back up to full over about a second, as with ♪ off, until there's
+    // sound again (they went dark, and nothing said why, review 26).
+    if (this.music.on && this.music.silent) this.engine.sound += (1 - this.engine.sound) * 0.06;
+    else {
+      const lv = this.music.on ? this.music.level : 1;
+      this.engine.sound = lv > this.engine.sound ? lv : this.engine.sound * 0.85 + lv * 0.15;
+    }
     this.engine.bpm = this.bpm;
-    // a song playing (and not following the microphone): the beat clock is the song's
+    // a song playing (and nobody before it owns the tempo): the beat clock is the song's
     const tl = this.show.timeline, tb = tl?.bpm;
     // (the clock, not the position: counting in, it runs before the song's start, and the beats with it)
-    if (this.timeline.playing && tl && tb !== undefined && !(this.music.on && this.music.confidence >= 0.5) && this.bpm === tb)
+    if (this.tempoSource === 'song' && tl && tb !== undefined)
       this.engine.syncBeats((this.timeline.clock - (tl.offset ?? 0)) * tb / 60);
-    // Otherwise the output thread's beat clock is put on this page's once a second: they started at
-    // different moments, so the effects on the wire ran up to half a beat off Auto GO and the steps
-    // the stage here shows.
-    else if (performance.now() - this.beatSyncAt > 1000) { this.beatSyncAt = performance.now(); this.engine.syncBeats(this.engine.beatCount); }
+    // Otherwise the output thread's beat clock is steered onto this page's once a second (glided,
+    // either way): they started at different moments, so the effects on the wire ran up to half a
+    // beat off Auto GO and the steps the stage here shows.
+    else if (performance.now() - this.beatSyncAt > 1000) { this.beatSyncAt = performance.now(); this.engine.steerBeats(this.engine.beatTarget); }
     let live = $state.snapshot(this.live) as Record<string, Values>;
     // (picked cells: just them, the rest of their light dark, so they're easy to find)
     // (Highlight while a look is changed off stage: there too)
@@ -4283,24 +4303,37 @@ class App {
   setMaster(id: string, v: number) { this.engine.setMaster(id, v); }
 
   tapTimes: number[] = [];
+  // Every Tap (the top bar's, the GO bar's, a Live button, N, a MIDI pad, the phone) comes here and
+  // does what makes sense for whoever owns the tempo (tempoSource), the same from everywhere:
+  // - the show's own: the tempo of the taps becomes the show's, and the beat moves onto them;
+  // - ♪ listening: the taps correct the music (two put the beat on them, four the tempo too), the
+  //   follower goes on from there; the show's saved tempo stays as it is (a tap from Live wrote it
+  //   behind the DJ's back, review 26);
+  // - a MIDI clock or a song playing: it says so, and nothing changes.
   // `at`: when the finger came down (the event's own time, in s): a page busy drawing the 3D stage
-  // handled one tap 3 s late, and the average of the gaps made 128 into 40. The middle gap of the
-  // last few counts, gaps far off it are left out; a pause of 2 s starts a new run.
+  // handled one tap 3 s late, and the average of the gaps made 128 into 40. The steady pulse of the
+  // last few (input/tempo.ts): a tap far off the rest is left out; a pause of 2 s starts a new run.
   tap(at = performance.now() / 1000) {
-    if (this.midiBpm !== null) { ui.toast('The tempo comes from the MIDI clock now', 2000); return; }
+    const src = this.tempoSource;
+    if (src === 'clock') { ui.toast('The tempo comes from the MIDI clock now', 2000); return; }
+    if (src === 'song') { ui.toast('The song playing sets the tempo now', 2000); return; }
     const now = at, last = this.tapTimes[this.tapTimes.length - 1];
     if (last !== undefined && (now - last > 2 || now < last)) this.tapTimes = [];
     this.tapTimes = [...this.tapTimes, now].slice(-8);
-    if (this.tapTimes.length >= 2) {
-      const gaps = this.tapTimes.slice(1).map((t, i) => t - this.tapTimes[i]), mid = [...gaps].sort((a, b) => a - b)[Math.floor((gaps.length - 1) / 2)];
-      const good = gaps.filter((g) => g > mid / 1.5 && g < mid * 1.5), d = good.reduce((a, b) => a + b, 0) / good.length;
-      this.show.settings.bpm = Math.round(Math.max(20, Math.min(300, 60 / d)));
-      this.markDirty(3000);                  // (a run of taps is one undo step, not one each)
-      // (and where the beat falls: on the tap, as with the microphone; it set only the speed, the
-      // chases' steps landed anywhere between the taps)
-      this.engine.alignBeat();
-      this.engine.syncBeats(this.engine.beatCount);
+    const p = steadyPulse(this.tapTimes);
+    if (!p) return;
+    if (this.music.on) {
+      // (four taps or more say a tempo; two or three only where the beat is)
+      const period = this.tapTimes.length >= 4 ? p.period : undefined;
+      this.listener.tap(p.last, period);
+      if (this.music.bpm) ui.toast(period ? `Tapped ${Math.round(60 / period)} BPM: the music goes on from there` : 'The beat is on your taps now', 2000);
+      return;
     }
+    this.show.settings.bpm = Math.round(Math.max(20, Math.min(300, 60 / p.period)));
+    this.markDirty(3000);                  // (a run of taps is one undo step, not one each)
+    // (and where the beat falls: on the taps, as with the microphone; it set only the speed, the
+    // chases' steps landed anywhere between the taps)
+    this.engine.alignBeat(Math.max(0, performance.now() / 1000 - p.last));
   }
 
   // ---- devices
@@ -4598,7 +4631,7 @@ class App {
     if (!tl?.items.length) return;
     const bpm = tl.bpm;
     // (listening to the music: the beat is the room's, not the file's)
-    const beat = this.music.on && this.music.confidence >= 0.5 ? undefined : (t - (tl.offset ?? 0)) * (bpm !== undefined && this.songBpm(bpm) ? bpm : this.show.settings.bpm) / 60;
+    const beat = this.tempoSource === 'music' || this.tempoSource === 'clock' ? undefined : (t - (tl.offset ?? 0)) * (bpm !== undefined && this.songBpm(bpm) ? bpm : this.show.settings.bpm) / 60;
     if (beat !== undefined) this.engine.bpm = bpm !== undefined && this.songBpm(bpm) ? bpm : this.show.settings.bpm;
     this.engine.locate(t, { soft, beat });
     this.liveFx = this.engine.liveEffects();
