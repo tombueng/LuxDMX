@@ -198,7 +198,7 @@
     </div>
 
     <table>
-      <thead><tr><th>#</th><th>Name</th><th>Does</th><th title="Low byte of a 16-bit pair">Fine</th><th>Default</th><th title="Named value ranges">Values</th><th title="Which cell (LED, ring, lamp) of a pixel light it belongs to: empty for the whole light">Cell</th><th><span class="sr-only">Move or remove</span></th></tr></thead>
+      <thead><tr><th>#</th><th class="nm">Name</th><th>What it does</th><th title="Fine: the second channel of a 16-bit pair (the low byte), e.g. Pan fine">Fine</th><th title="Default: the value it sends when nothing sets it">Rests at</th><th title="Named value ranges: gobo slots, strobe, shutter open">Named values</th><th title="Cell: which LED, ring or lamp of a pixel light it belongs to; empty for the whole light">LED no.</th><th><span class="sr-only">Move or remove</span></th></tr></thead>
       <tbody>
         {#each mode.channels as c, i (i)}
           {@const run = runAt(i)}
@@ -217,7 +217,7 @@
             <td><select bind:value={c.attr} aria-label="Channel {i + 1} function" onchange={() => named(c)}>
               {#each ATTR_GROUPS as g (g.label)}<optgroup label={g.label}>{#each g.attrs as [a, l] (a)}<option value={a}>{l}</option>{/each}</optgroup>{/each}
             </select></td>
-            <td><input type="checkbox" checked={!!c.fine} aria-label="Channel {i + 1} is the fine one" onchange={(e) => (c.fine = (e.target as HTMLInputElement).checked || undefined)} /></td>
+            <td><label class="ck"><input type="checkbox" checked={!!c.fine} aria-label="Channel {i + 1} is the fine one" onchange={(e) => (c.fine = (e.target as HTMLInputElement).checked || undefined)} /></label></td>
             <td><input type="number" min="0" max="255" value={c.default ?? 0} aria-label="Channel {i + 1} default" oninput={(e) => (c.default = +(e.target as HTMLInputElement).value || undefined)} style="width:4.2em" /></td>
             <td><button class="ghost rg" onclick={() => (openRanges = openRanges === i ? null : i)} aria-expanded={openRanges === i}
                         title="Named value ranges: gobo slots, strobe, shutter open...">{c.ranges?.length ? `${c.ranges.length} named` : 'add'}<Icon name={openRanges === i ? 'down' : 'right'} size={12} /></button></td>
@@ -247,6 +247,10 @@
         {/each}
       </tbody>
     </table>
+    {#if mode.channels.length}
+      <!-- (the headings' help in words, not only in hover titles: a finger never sees those) -->
+      <p class="cols faint"><b>Fine</b>: ticked on the second channel of a pair that moves in finer steps (16-bit, like Pan fine). <b>Rests at</b>: what it sends when nothing sets it. <b>Named values</b>: the parts of one channel (gobos, strobe, open). <b>LED no.</b>: which LED, ring or lamp of a pixel light; empty for the whole light.</p>
+    {/if}
     {#if mode.layout}
       <p class="shape faint">Shape: {mode.layout.kind === 'rings' ? `rings of ${mode.layout.rings.join(', ')}` : `a grid of ${mode.layout.cols} × ${mode.layout.rows}`} ({layoutCells(mode.layout)} LEDs). {layoutWords(mode.layout)}. <button class="ghost x" onclick={() => delete mode.layout} title="No shape: the cells in a row">remove</button></p>
     {/if}
@@ -333,4 +337,15 @@
   .shape { margin: .2rem 0; font-size: .85rem; }
   .start { border: 1px dashed var(--line2); border-radius: var(--radius); padding: .7rem .9rem; margin: .4rem 0; color: var(--muted); }
   .start ol { margin: .3rem 0 .6rem; padding-left: 1.2rem; }
+  .cols { margin: .1rem 0 .3rem; font-size: .8rem; line-height: 1.35; } .cols b { color: var(--text); font-weight: 600; }
+  /* (the name gets its room: the select beside it took it, "Re", "Gr" on an iPad held upright) */
+  td input[aria-label$=" name"] { min-width: 7.5em; } td select { width: 100%; min-width: 6em; }
+  @media (max-width: 900px) { th.nm { width: 30%; } table { font-size: .86rem; } .tools .x { padding: .1rem .15rem; } }
+  /* (a finger: the Fine box in a 44 px cell, the arrows and the bin 44, the fields 44 high) */
+  @media (pointer: coarse) {
+    .ck { width: 44px; height: 44px; justify-content: center; } .ck input { width: 26px; height: 26px; margin: 0; }
+    td input:not([type=checkbox]), td select, td button, .foot button, .row button, .row select, .row input, .phys input, .modes button { min-height: 44px; }
+    .tools .x { min-width: 44px; min-height: 44px; }
+    .range input, .range select, .range button, .cellsbox input, .cellsbox select, .cellsbox button { min-height: 44px; }
+  }
 </style>

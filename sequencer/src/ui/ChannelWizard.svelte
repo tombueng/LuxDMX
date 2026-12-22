@@ -21,6 +21,9 @@
 
   // Starting values only; the user edits them in the setup step.
   let universe = $state(untrack(() => u0)), address = $state(untrack(() => a0)), count = $state(untrack(() => initialCount));
+  // (the universe only when it matters: a show on one universe, the usual first one, doesn't ask a
+  // first-timer about "Universe 0"; another universe in the show, or this light on one, shows it)
+  let uniOpen = $state(untrack(() => u0 !== 0 || app.show.fixtures.some((f) => f.universe !== 0)));
   let step = $state(-1);                 // -1 = setup
   let level = $state(255);
   // (gently unless said otherwise, kept for next time: see typeCheck.gentle)
@@ -113,10 +116,11 @@
 
 <Modal title="Find the channels" onclose={close}>
   {#if step < 0}
-    <p>Set the light to take DMX (its menu may call it DMX mode, or show an address like "d001") and to the start address below. Then it switches on one channel at a time and you say what the light does.</p>
+    <p>On the light's own menu, set it to listen to the controller (the menu may say DMX, or show an address like "d001") and give it the start address below. Then the app switches on one channel at a time and you say what the light does.</p>
     <div class="row">
-      <label>Universe <input type="number" min="0" bind:value={universe} style="width:5em" /></label>
       <label>Start address <input type="number" min="1" max="512" bind:value={address} style="width:5em" /></label>
+      {#if uniOpen}<label title="The universe number of your LuxDMX output, counted from 0 as Art-Net does">Universe <input type="number" min="0" bind:value={universe} style="width:5em" /></label>
+      {:else}<button class="ghost sm" onclick={() => (uniOpen = true)} title="Universe {universe}: the first output, where a show on one universe has its lights">On another output of the box?</button>{/if}
       <label>Channels <input type="number" min="1" max="512" value={count} oninput={(e) => { const v = Math.floor(+(e.target as HTMLInputElement).value); if (v >= 1) count = Math.min(512, v); }} style="width:4.5em" /></label>
     </div>
     {#if notSure}
