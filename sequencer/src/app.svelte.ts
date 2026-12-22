@@ -50,7 +50,7 @@ import { BEAM_ATTRS, dropCellKeys, groupFlash, keepLinks, refsIn, splitCell, str
 import { current, passed, validEntry, whenSaid, type ScheduleEntry } from './model/schedule';
 import { guessPlace, type Place } from './model/sun';
 import { actionText } from './model/actions';
-import { cctColor, fitLook, slotsOf, whiteTemperature } from './engine/render';
+import { cctColor, fitLook, slotsOf, tintColor, whiteTemperature } from './engine/render';
 import { MusicListener, type MusicState } from './input/audio';
 import { listShows, readShow, writeShow, deleteShow as dbDelete, listMyTypes, saveMyType, deleteMyType, setOnBlocked, type ShowMeta } from './store/shows';
 import { isBackup, makeBackup, readBackup, restoreShows, type Restored } from './store/backup';
@@ -2196,6 +2196,44 @@ class App {
       }
       else this.programmer[id] = { ...this.programmer[id], ...step(l) };
     }
+  }
+  // "Cue 47, 10 % warmer" (R22-12): each selected light from where it is, warmer (`amount` > 0, 0.1 is
+  // 10 %) or cooler (< 0). A colour-mixing light (RGB, RGBW, a 6-in-1) through a warm or cool filter,
+  // a light with a colour temperature (or warm and cool white) along it, and on a light with white
+  // and amber some of the white handed to the amber (and back, cooler). How many lights could; the
+  // others (a dimmer, a colour wheel without mixing) are left as they are.
+  warmer(amount: number): number {
+    const presets = new Map(this.show.presets.map((p) => [p.id, p]));
+    let n = 0;
+    for (const id of this.selected) {
+      const c = this.caps(id), m = this.modeOf(id), prog = this.programmer[id];
+      const mixes = !!m?.channels.some((ch) => ch.attr === 'red' || ch.attr === 'cyan');
+      const l = prog ? { ...this.look[id], ...resolveValues({ ...prog, cells: undefined }, id, presets) } : this.look[id];
+      const v: Values = {};
+      if (mixes) v.color = tintColor(l?.color ?? { r: 1, g: 1, b: 1 }, amount);
+      if (c.cct) v.cct = Math.max(0, Math.min(1, (l?.cct ?? 0.5) - amount * 0.5));
+      if (c.white && c.amber) {
+        const w = l?.white ?? 0, a = l?.amber ?? 0, move = amount > 0 ? Math.min(w, w * amount * 0.5) : -Math.min(a, a * -amount);
+        if (move) { v.white = Math.round((w - move) * 1000) / 1000; v.amber = Math.round(Math.min(1, a + move) * 1000) / 1000; }
+      }
+      if (!Object.keys(v).length) continue;
+      this.programmer[id] = { ...this.programmer[id], ...v };
+      n++;
+    }
+    return n;
+  }
+  // Brighter or dimmer by a share of where each light is (1.1: 10 % brighter), not by points like "@ +10".
+  scaleLevel(factor: number): number {
+    const presets = new Map(this.show.presets.map((p) => [p.id, p]));
+    let n = 0;
+    for (const id of this.selected) {
+      if (!this.caps(id).intensity && !this.caps(id).color) continue;
+      const prog = this.programmer[id], l = prog ? { ...this.look[id], ...resolveValues({ ...prog, cells: undefined }, id, presets) } : this.look[id];
+      const now = l?.intensity ?? 0;
+      this.programmer[id] = { ...this.programmer[id], intensity: Math.round(Math.max(0, Math.min(1, now * factor)) * 1000) / 1000 };
+      n++;
+    }
+    return n;
   }
   // A light's (or a group's) own fader: its level in the programmer, whatever is selected.
   setLevelOf(ids: string[], v: number) { for (const id of ids) this.programmer[id] = { ...this.programmer[id], intensity: Math.max(0, Math.min(1, v)) }; }

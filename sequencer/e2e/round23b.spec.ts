@@ -138,3 +138,31 @@ test('a play cue starts a song: picked in the cue\'s actions, GO plays the song 
   await expect(page.locator('.strip .over')).toHaveCount(0);
   await app(page, (a) => a.timeline.pause());
 });
+
+test('warmer / cooler: the Programmer\'s buttons, "warmer 20" and "dimmer 50" on the console\'s command line, the encoder; on the wire', async ({ page }) => {
+  await openConnected(page);
+  await patch(page, 'gen-drgb', 1, 0, 'Par');                  // 1: I R G B
+  await patch(page, 'gen-cct', 1, 0, 'Tungsten');               // 5: I, colour temperature
+  await page.evaluate(() => { const a = (window as any).__luxdmx; a.selected = a.show.fixtures.map((f: any) => f.id); a.set({ intensity: 1, color: { r: 1, g: 1, b: 1 }, cct: 0.5 }); a.selected = [a.show.fixtures[0].id]; });
+  await expect.poll(() => channels(0, 4)).toEqual([255, 255, 255, 255]);
+  await page.locator('.prog').getByRole('button', { name: 'Warmer', exact: true }).click();
+  await expect.poll(async () => { const c = await channels(0, 4); return c[1] === 255 && c[3] < c[2] && c[2] < 255; }).toBe(true);
+  // the console: both lights, 20 % warmer by command; the CCT channel goes down (warmer), the par's blue further
+  await page.getByRole('tab', { name: 'Console' }).click();
+  const con = page.locator('.console'), cmd = con.getByLabel('Command', { exact: true });
+  const before = await channels(0, 6);
+  await cmd.fill('1 thru 2 warmer 20'); await cmd.press('Enter');
+  await expect(con.locator('.said')).toContainText('20% warmer');
+  await expect.poll(async () => (await channels(0, 6))[5]).toBeLessThan(before[5]);
+  expect((await channels(0, 6))[3]).toBeLessThan(before[3]);
+  await cmd.fill('dimmer 50'); await cmd.press('Enter');
+  await expect.poll(async () => (await channels(0, 6))[0]).toBe(128);
+  // the Colour page has the relative encoder; turned down (arrow keys) the par's blue comes back up
+  await con.getByRole('tab', { name: 'Colour' }).click();
+  const knob = con.getByRole('slider', { name: 'Warmer / cooler' });
+  await expect(knob).toBeVisible();
+  const b0 = (await channels(0, 4))[3];
+  await knob.focus();
+  await page.keyboard.press('PageDown');
+  await expect.poll(async () => (await channels(0, 4))[3]).toBeGreaterThan(b0);
+});

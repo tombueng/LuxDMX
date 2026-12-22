@@ -29,6 +29,7 @@ export interface Command {
   label?: string;           // a cue's name, in quotes (record cue 5 "Verse", cue 5 "Chorus"), or after "label"
   cueOnly?: boolean;        // "cue only" (record, update, delete in a play): the cues after it look as they did
   status?: boolean;         // "copy cue 5 at cue 9 status": the copy takes the look cue 5 plays with, not only its own values
+  shift?: { by: 'warmer' | 'cooler' | 'brighter' | 'dimmer'; pct: number };   // "warmer 10", "group 2 dimmer 20": from where each light is, in per cent
   error?: string;
 }
 
@@ -43,7 +44,7 @@ const WORDS: Record<string, string> = {
   goto: 'goto', cue: 'cue', q: 'cue', time: 'time', delay: 'delay', wait: 'delay', delete: 'delete', del: 'delete',
   pan: 'pan', tilt: 'tilt', odd: 'odd', even: 'even', '/': '/',
   undo: 'undo', oops: 'undo', redo: 'redo', help: 'help', '?': 'help', copy: 'copy', cp: 'copy', move: 'move', mv: 'move',
-  only: 'only', status: 'status',
+  only: 'only', status: 'status', warmer: 'warmer', cooler: 'cooler', colder: 'cooler', brighter: 'brighter', dimmer: 'dimmer', darker: 'dimmer',
   // (desk words from MA and Eos: store is record, fade is time, a fixture or channel number is just
   // the number, "release all" and "off" let go of everything; lowlight as the panel's button)
   store: 'record', sto: 'record', fade: 'time', lowlight: 'lowlight', ll: 'lowlight', off: 'releaseall', releaseall: 'releaseall',
@@ -83,6 +84,7 @@ function levelOf(v: string[]): Level | string {
 
 // (a word it doesn't know, cut short: 3000 characters ran across the panels)
 const unknown = (w: string) => `"${w.length > 24 ? `${w.slice(0, 24)}…` : w}"? Try 1 thru 4 @ 50, group 2, goto cue 5, go, clear`;
+const SHIFTS = ['warmer', 'cooler', 'brighter', 'dimmer'];
 const ACTS = ['clear', 'record', 'go', 'back', 'release', 'releaseall', 'blackout', 'highlight', 'lowlight', 'update', 'next', 'prev', 'goto', 'delete', 'undo', 'redo', 'help', 'copy', 'move'];
 const PLAIN = ['clear', 'releaseall', 'blackout', 'highlight', 'lowlight', 'next', 'prev', 'undo', 'redo', 'help'];
 function actionOf(t: string[]): Command {
@@ -169,7 +171,7 @@ function parseWords(text: string): Command {
     const last = steps[steps.length - 1];
     if (last && last.sign === sign) f(last.pick); else { const p = empty(); f(p); steps.push({ sign, pick: p }); }
   };
-  while (i < t.length && t[i] !== '@' && t[i] !== 'full' && t[i] !== 'out' && t[i] !== 'pan' && t[i] !== 'tilt') {
+  while (i < t.length && t[i] !== '@' && t[i] !== 'full' && t[i] !== 'out' && t[i] !== 'pan' && t[i] !== 'tilt' && !SHIFTS.includes(t[i])) {
     const w = t[i];
     if (w === '+' || w === '-') { sign = w; i++; continue; }
     if (w === 'all') { put((p) => (p.all = true)); i++; continue; }
@@ -228,6 +230,17 @@ function parseWords(text: string): Command {
     if (v > 720) return { error: `${ax} ${v}°? At most 720 either way` };
     (cmd.aim ??= {})[ax] = s * v;
   }
+  // "warmer 10", "cooler", "brighter 20", "dimmer 10 %": relative, from where each light is (10 % unless said)
+  if (SHIFTS.includes(t[i])) {
+    const by = t[i] as NonNullable<Command['shift']>['by'];
+    let k = i + 1, pct = 10;
+    if (isNum(t[k])) { pct = +t[k]; k++; if (t[k] === '.' && /^\d+$/.test(t[k + 1] ?? '')) { pct = +`${t[k - 1]}.${t[k + 1]}`; k += 2; } }
+    if (t[k] === '%') k++;
+    if (k < t.length) return { error: `nothing goes after "${by} ${pct}"` };
+    if (!(pct > 0) || pct > 100) return { error: `${by} takes a per cent from 1 to 100: ${by} 10` };
+    cmd.shift = { by, pct };
+    return cmd;
+  }
   if (i < t.length && t[i] !== '@' && t[i] !== 'full' && t[i] !== 'out') return { error: unknown(t[i]) };
   if (t[i] === 'full' || t[i] === 'out') {
     if (t.length > i + 1) return { error: `nothing goes after "${t[i]}"` };
@@ -239,6 +252,6 @@ function parseWords(text: string): Command {
     if (typeof l === 'string') return { error: l };
     cmd.level = l;
   }
-  if (!cmd.steps && !cmd.level && !cmd.aim) return { error: 'say which lights (1 thru 4, group 2, 1.3) or a level (@ 50)' };
+  if (!cmd.steps && !cmd.level && !cmd.aim && !cmd.shift) return { error: 'say which lights (1 thru 4, group 2, 1.3) or a level (@ 50)' };
   return cmd;
 }

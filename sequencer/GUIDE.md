@@ -748,12 +748,13 @@ Three more demos come with their own room on the 3D stage:
   | `1 thru 10 - 5 @ out` | nine lights out (`-` takes out, as on MA and Eos: `1-4` is light 1 without 4; when 4 wasn't selected it says so, and that a run is `1 thru 4`) |
   | `1 thru 12 odd @ 50`, `group 2 even`, `1 thru 12 / 3` | every other one, or every third, of what's said (in that order) |
   | `+ 7`, `@ +10` | add to what's selected; up 10 from where each light is |
+  | `warmer 10`, `group 2 cooler 20`, `brighter 10`, `dimmer 20` | from where each light is: 10 % warmer or cooler (a CTO / CTB filter on lights that mix colour, RGB, RGBW, a 6-in-1, which also hands some white to amber; the colour temperature on a white one; a dimmer or a colour wheel is left), or a share of its level brighter or dimmer (`dimmer 20` takes 50 % to 40 %; `@ -10` takes it to 40 % too, but 20 % to 10 %). 10 when no number is said |
   | `group 2 @ full`, `all @ out` | a group by its number (shown in the Groups list; it keeps it when you drag the groups into another order), every light |
   | `1.3 thru 1.16 @ full` | cells 3 to 16 of light 1 (a desk's sub-fixtures) |
   | `5 thru 8 pan 90 tilt -45`, `pan 30` | heads aimed in degrees from the middle, each by its own range (its setup's, its type's, or 540° / 270°); before a level: `5 pan 90 @ full` |
   | `record`, `record cue 5 time 3`, `record cue 5 "Verse"` | a new cue in the list Live plays; cue 5 where it belongs, its fade 3 s; named Verse |
   | `cue 5 "Chorus"`, `cue 5 label Chorus`, `cue 5 name Chorus` | cue 5's name |
-  | `update`, `update cue 5` | the cue on stage; cue 5 |
+  | `update`, `update cue 5` | the cue on stage; cue 5 (`cue only` after it: the cues after it stay as they were) |
   | `goto cue 5`, `cue 5 time 3`, `delete cue 5` | by the cue's number, in the list Live plays or in `list 2` |
   | `cue 5 delay 2`, `cue 5 time 3 delay 0.5` | seconds the cue waits before its fade starts (`wait` works too); `delay 0` starts it at once again |
   | `copy cue 1 at cue 10`, `move cue 3 to 9.5` | a copy of cue 1 as cue 10; cue 3 renumbered (it moves to where 9.5 goes); a number that's taken is said |
@@ -797,7 +798,8 @@ Three more demos come with their own room on the 3D stage:
   - **Encoders** for what the selection has, a page each: Intensity (and strobe), Position (pan,
     tilt, move speed), Colour (hue and saturation, a white light turned in hue gets full colour;
     white, amber, UV, colour temperature), Beam (zoom, focus, iris, frost, prism, rotations, and the
-    gobo wheels, which click from one gobo to the next and show its name), Built-in (the light's own
+    gobo wheels, which click from one gobo to the next and show its name; on the Colour page **Warmer /
+    cooler**, turned up warmer, down cooler, each light from where it is, as `warmer 10` does), Built-in (the light's own
     programs: a built-in effect and a colour program that click by name, effect speed, the animation
     wheel) and Fog. Drag up or right, the mouse wheel, or the arrow keys (Shift: fine, Page Up/Down:
     big steps; a tap on the value, a double-click or Enter types one, a hue in degrees). Each light
@@ -885,6 +887,14 @@ Three more demos come with their own room on the 3D stage:
 - **Fan and colour spread** (programmer): one slider fans moving heads out; Rainbow or a two-colour
   gradient spreads colours along the selection (picked cells count one by one: a rainbow round a
   ring's rim). Both go left to right on the stage, whatever order the lights were patched in.
+- **Warmer and Cooler** (programmer, under the colour wheel): 10 % warmer or cooler for the selected
+  lights, each from where it is ("cue 47, 10 % warmer, take it again": go to the cue, select, Warmer,
+  Update). A light that mixes colour (RGB, RGBW, a 6-in-1) gets a warm or cool filter on its mix, as
+  bright as it was (a deep blue stays blue: there's no red to bring up; whites and pastels turn); a
+  6-in-1 hands some of its white to its amber; a white light with a colour temperature turns that. A
+  dimmer or a head with only a colour wheel is left as it is. The console has the same as an encoder
+  and as `warmer 10` / `cooler 20` on its command line, and `brighter 10` / `dimmer 20` for a share
+  of each light's level.
 - **Odd and Even** (next to Invert above the stage, with two or more lights selected) keep every
   other one of the selection, in the order you picked them: odd red, even blue. The stage's
   right-click menu has **Every 3rd**. In the console: `1 thru 12 odd`, `group 2 even`, `1 thru 12 / 3`.

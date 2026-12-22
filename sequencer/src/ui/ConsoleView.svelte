@@ -118,14 +118,16 @@
 
   // ---- encoders: the attributes the selection has, a page at a time
   const sel = $derived(selection.fixtures), attrs = $derived(selection.attrs);
-  type Enc = { k: NumAttr | 'hue' | 'sat'; label: string; need: ChannelAttr[] };
+  type Enc = { k: NumAttr | 'hue' | 'sat' | 'warm'; label: string; need: ChannelAttr[] };
   const PAGES: { id: string; label: string; enc: Enc[] }[] = [
     { id: 'int', label: 'Intensity', enc: [{ k: 'intensity', label: 'Intensity', need: ['intensity', 'red', 'green', 'blue', 'white', 'cyan', 'colorWheel', 'cct', 'warmWhite'] }, { k: 'strobe', label: 'Strobe', need: ['strobe', 'shutter'] }] },
     { id: 'pos', label: 'Position', enc: [{ k: 'pan', label: 'Pan', need: ['pan'] }, { k: 'tilt', label: 'Tilt', need: ['tilt'] }, { k: 'roll', label: 'Roll', need: ['roll'] },
       { k: 'panRotation', label: 'Pan spin', need: ['panRotation'] }, { k: 'tiltRotation', label: 'Tilt spin', need: ['tiltRotation'] }, { k: 'rollRotation', label: 'Roll spin', need: ['rollRotation'] },
       { k: 'speed', label: 'Move speed', need: ['speed'] }] },
     { id: 'col', label: 'Colour', enc: [{ k: 'hue', label: 'Hue', need: ['red', 'cyan', 'colorWheel'] }, { k: 'sat', label: 'Saturation', need: ['red', 'cyan'] },
-      { k: 'white', label: 'White', need: ['white'] }, { k: 'amber', label: 'Amber', need: ['amber'] }, { k: 'uv', label: 'UV', need: ['uv'] }, { k: 'cct', label: 'Colour temperature', need: ['cct', 'warmWhite', 'coolWhite'] }] },
+      { k: 'white', label: 'White', need: ['white'] }, { k: 'amber', label: 'Amber', need: ['amber'] }, { k: 'uv', label: 'UV', need: ['uv'] }, { k: 'cct', label: 'Colour temperature', need: ['cct', 'warmWhite', 'coolWhite'] },
+      // (relative, for every light that mixes colour or has a colour temperature: "10 % warmer", R22-12)
+      { k: 'warm', label: 'Warmer / cooler', need: ['red', 'cyan', 'cct', 'warmWhite', 'coolWhite'] }] },
     { id: 'beam', label: 'Beam', enc: [{ k: 'zoom', label: 'Zoom', need: ['zoom'] }, { k: 'focus', label: 'Focus', need: ['focus'] }, { k: 'iris', label: 'Iris', need: ['iris'] }, { k: 'frost', label: 'Frost', need: ['frost'] },
       { k: 'prism', label: 'Prism', need: ['prism'] }, { k: 'prismRotation', label: 'Prism rotation', need: ['prismRotation'] }, { k: 'goboRotation', label: 'Gobo rotation', need: ['goboRotation'] }, { k: 'gobo2Rotation', label: 'Gobo 2 rotation', need: ['gobo2Rotation'] }] },
     // (the light's own programs, not the app's effects)
@@ -168,16 +170,17 @@
   const KIND: Record<string, 'intensity' | 'color' | 'position' | 'beam'> = { int: 'intensity', col: 'color', pos: 'position', beam: 'beam' };
   const palettes = $derived(cur && KIND[cur.id] ? app.show.presets.filter((p) => p.kind === KIND[cur.id]) : []);
   const swatchOf = (p: { values: { color?: unknown } }) => { const c = p.values.color as Color | undefined; return c && 'r' in c ? `rgb(${Math.round(c.r * 255)},${Math.round(c.g * 255)},${Math.round(c.b * 255)})` : ''; };
-  const valueOf = (k: Enc['k']) => (k === 'hue' ? hsvOf(first?.color)[0] : k === 'sat' ? hsvOf(first?.color)[1] : (first?.[k] as number | undefined));
+  const valueOf = (k: Enc['k']) => (k === 'warm' ? 0.5 : k === 'hue' ? hsvOf(first?.color)[0] : k === 'sat' ? hsvOf(first?.color)[1] : (first?.[k] as number | undefined));
   // (the selection's lights at different values, a fan: the encoder says from where to where)
   const spanOf = (k: Enc['k']) => {
-    if (sel.length < 2 || k === 'hue' || k === 'sat') return undefined;
+    if (sel.length < 2 || k === 'hue' || k === 'sat' || k === 'warm') return undefined;
     let lo = Infinity, hi = -Infinity;
     for (const f of sel) { const v = app.lookFor(f.id)?.[k] as number | undefined; if (v === undefined) continue; lo = Math.min(lo, v); hi = Math.max(hi, v); }
     return hi - lo > 0.005 ? [lo, hi] : undefined;
   };
   const fmtOf = (k: Enc['k']) => {
     if (k === 'hue') return (v: number) => `${Math.round(v * 360)}°`;
+    if (k === 'warm') return () => 'up: warmer';
     const sp = spanOf(k);
     return sp ? () => `${Math.round(sp[0] * 100)}–${Math.round(sp[1] * 100)}%` : undefined;
   };
@@ -317,7 +320,8 @@
     {#if cur}
       <div class="knobs">
         {#each cur.enc as e (e.k)}
-          <Knob label={e.label} value={valueOf(e.k)} fmt={fmtOf(e.k)} typeMax={e.k === 'hue' ? 360 : 100} onturn={(d) => app.nudge(e.k, d)} onset={(v) => setAbs(e.k, v)} />
+          {#if e.k === 'warm'}<Knob label={e.label} value={0.5} fmt={fmtOf(e.k)} onturn={(d) => app.warmer(d)} />
+          {:else}<Knob label={e.label} value={valueOf(e.k)} fmt={fmtOf(e.k)} typeMax={e.k === 'hue' ? 360 : 100} onturn={(d) => app.nudge(e.k as NumAttr | 'hue' | 'sat', d)} onset={(v) => setAbs(e.k, v)} />{/if}
         {/each}
         <!-- (these click from slot to slot, showing its name) -->
         {#each slotEncs as e (e.k)}

@@ -68,6 +68,17 @@ export function cctColor(t: number): Color {
   const m = Math.max(c.r, c.g, c.b);
   return { r: c.r / m, g: c.g / m, b: c.b / m };
 }
+// A colour through a warm (CTO, `amount` > 0) or a cool (CTB, < 0) filter, as much of a full one as
+// asked (0.1: a tenth of the way from white to warm white), as bright as it was: "10 % warmer" from
+// where the light is. A saturated blue stays blue (no red to bring up), a white or a pastel turns.
+export function tintColor(c: Color, amount: number): Color {
+  const a = Math.max(-1, Math.min(1, amount)), k = Math.abs(a), F = a >= 0 ? WARM : COOL;
+  const t = { r: c.r * (1 - (1 - F.r) * k), g: c.g * (1 - (1 - F.g) * k), b: c.b * (1 - (1 - F.b) * k) };
+  const was = Math.max(c.r, c.g, c.b), now = Math.max(t.r, t.g, t.b);
+  if (!(now > 0)) return { ...c };
+  const s = was / now, r3 = (x: number) => Math.round(Math.min(1, x * s) * 1000) / 1000;
+  return { r: r3(t.r), g: r3(t.g), b: r3(t.b) };
+}
 // A whitish colour's place between warm (0), white (0.5) and cool (1), from its blue/red balance.
 export function whiteTemperature(c: Color): number | undefined {
   const max = Math.max(c.r, c.g, c.b) || 1;

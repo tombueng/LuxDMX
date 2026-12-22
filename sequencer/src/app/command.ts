@@ -30,6 +30,15 @@ export function runCommand(app: App, text: string): Said {
     if (n < app.selected.length) tail.push(`(${app.selected.length - n} of them can't move)`);
   }
   if (c.level) { const r = commandLevel(app, c, said, tail); if (r) return r; }
+  // "warmer 10", "group 2 cooler 20", "brighter 10": from where each light is (R22-12)
+  if (c.shift) {
+    if (!app.selected.length) return { ok: false, said: 'Select lights first (1 thru 4, group 2)' };
+    const { by, pct } = c.shift, k = app.selected.length;
+    const n = by === 'warmer' || by === 'cooler' ? app.warmer((by === 'warmer' ? 1 : -1) * pct / 100) : app.scaleLevel(by === 'brighter' ? 1 + pct / 100 : 1 - pct / 100);
+    if (!n) return { ok: false, said: by === 'warmer' || by === 'cooler' ? `None of them can change their colour or warmth` : 'None of them has a level' };
+    said.push(`${fmtNum(pct)}% ${by}`);
+    if (n < k) tail.push(`(${k - n} of them can't)`);
+  }
   if (gaps.length && gaps.length <= 3) said.push(`(no ${gaps.join(', ')})`);
   return { ok: true, said: [...said, ...tail].join(' ') };
 }
@@ -174,7 +183,7 @@ function commandAction(app: App, c: Command): Said | undefined {
       app.redo();
       return { ok: true, said: app.stepSaid ? `Redone: ${app.stepSaid}` : 'Redone' };
     }
-    case 'help': return { ok: true, said: 'Try: 5 @ full · 1 thru 4 @ 50 (one digit is tens: @ 5 is 50 %, @ 05 is 5 %) · 1 - 3 · group 2 @ out · 1.3 thru 1.8 · record cue 5 · goto cue 5 · update · next · clear · release all · undo' };
+    case 'help': return { ok: true, said: 'Try: 5 @ full · 1 thru 4 @ 50 (one digit is tens: @ 5 is 50 %, @ 05 is 5 %) · 1 - 3 · group 2 @ out · 1.3 thru 1.8 · record cue 5 · goto cue 5 · update · warmer 10 · dimmer 20 · next · clear · release all · undo' };
     case 'next': case 'prev': {
       app.stepSel(c.action === 'next' ? 1 : -1);
       const f = app.show.fixtures.find((x) => x.id === app.selected[0]), all = app.stepAll;
