@@ -271,3 +271,30 @@ and one from GDTF.
 - *Colour themes*: just preset sets with a name, no new concept.
 - *Every phase keeps the simple path short*: a test per phase checks the first-light path still
   takes the same few clicks (template, patch, colour, record).
+
+## Move in black (review 22, R22-6): design, not built yet
+
+A head that comes up from dark in cue 12 at a new position (or colour, gobo, zoom) has to swing
+there while it fades up: the motors take their time, so the audience sees it travel in. Desks move
+it while it's dark, during the cue before (auto-mark / move in black). Not built in round 23 because
+it touches the heart of playback (player.ts targets, the cards, a jump back) and wants its own round.
+
+- **Off by default, per list:** `CueList.markMoves?: true` ("Move in black" in a list's settings,
+  next to Run as a play), and `markDelay?` seconds (default 1) after the earlier cue's fade. Old
+  shows play exactly as they did; a new play may offer it, never switch it on by itself.
+- **Deterministic:** a pure function of the list, like trackedLook: `markedLook(list, n)` is
+  `trackedLook(list, n)` plus, for each light that's at 0 in it (tracked intensity, this list), the
+  position, colour and beam it has in the next cue where it comes up (m > n, tracked). Fog, haze,
+  the machines and intensity are never marked. So GO, Back and a jump to cue n all land on the same
+  look, and a reload in the middle resumes the same way.
+- **Playback:** with markMoves the player's target for cue n is markedLook; the marked values of a
+  dark light fade with the moves' own times (`times.position` etc., or the fade) starting at the
+  cue's delay + fade + markDelay, so the light moves only once it's dark. A light another list
+  lights at that moment isn't moved (the stage isn't this list's alone): checked at the GO, said on
+  the card ("M, but lit by House lights").
+- **Cards and sheet:** an "M" chip on cue n for the lights it marks for the next cue, the cue sheet
+  says "marks 3 heads for 12". Record and Update don't store marked values (they're worked out), so
+  Cue only and the tracking reach above stay as they are.
+- **Tests:** unit on markedLook (a head dark in 11, up in 12: 11 carries 12's pan; one that stays up
+  isn't touched; a jump back to 11 is the same look); e2e on the wire: during cue 11 the pan channel
+  moves while the dimmer stays 0, GO into 12 brings only the level up.
