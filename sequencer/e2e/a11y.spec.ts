@@ -415,3 +415,46 @@ test('a skip link first, and the list arrows set aria-activedescendant', async (
     await expect(page.locator(`[id="${fid}"]`)).toHaveAttribute('aria-selected', 'true');
   }
 });
+
+// Review 25 (R25-3): the same dialog going on to its next step. Make my show swapped the dialog's
+// content and the focus fell to the page: Enter did nothing, a screen reader heard nothing.
+test('keyboard: Make my show puts the focus on Try the looks and says the show is ready; Enter goes on', async ({ page }) => {
+  await fresh(page);
+  await page.getByRole('button', { name: 'Tell it what I have' }).click();
+  const d = page.getByRole('dialog', { name: 'These are my lights' });
+  await d.getByRole('button', { name: 'Make my show' }).focus();
+  await page.keyboard.press('Enter');
+  const done = page.getByRole('dialog', { name: 'Your show is ready' });
+  await expect(done).toBeVisible();
+  await expect(done.getByRole('button', { name: 'Try the looks' })).toBeFocused();
+  await expect(done.getByRole('status').filter({ hasText: /^Your show is ready$/ })).toBeAttached();
+  await page.keyboard.press('Enter');
+  await expect(done).toBeHidden();
+  expect(await page.evaluate(() => (window as any).__luxdmx.view)).toBe('live');
+});
+
+// Review 25 (R25-4): asked for less motion, the first visit doesn't play the festival show with its
+// strobes, blinders and song: the welcome offers it, and says what it has. The plan's strobe mark
+// doesn't flash 5 times a second: a steady glow and a dashed ring.
+test.describe('reduced motion', () => {
+  test.use({ contextOptions: { reducedMotion: 'reduce' } });
+  test('a first visit offers the demo instead of playing it; a strobe on the plan is a steady ring, not a flash', async ({ page }) => {
+    await page.addInitScript(() => { if (!sessionStorage.getItem('calm.e2e')) { sessionStorage.setItem('calm.e2e', '1'); localStorage.removeItem('luxdmx.seq.startwith'); } });
+    await page.goto('/');
+    const w = page.getByRole('dialog', { name: "Let's get some light on stage" });
+    await expect(w).toBeVisible({ timeout: 20_000 });
+    await expect(w.getByRole('note').filter({ hasText: 'asks for less motion, so nothing plays by itself' })).toBeVisible();
+    await expect(w.getByRole('group', { name: 'Festival stage' }).getByRole('button', { name: /^Play the show/ })).toBeVisible();
+    await page.waitForTimeout(3000);
+    const a = await page.evaluate(() => { const x = (window as any).__luxdmx; return { lights: x.show.fixtures.length, playing: x.timeline.playing }; });
+    expect(a).toEqual({ lights: 0, playing: false });
+    await expect(page.getByRole('status', { name: 'Intro' })).toHaveCount(0);
+    await w.getByRole('button', { name: 'Start with an empty stage' }).click();
+    await patch(page, 'gen-strobe', 1, 0, 'Strobe');
+    await page.evaluate(() => { const x = (window as any).__luxdmx; x.selected = x.show.fixtures.map((f: any) => f.id); x.set({ intensity: 1, strobe: 0.8 }); });
+    const plan = page.locator('.stage-wrap');
+    await expect(plan.locator('circle.strobe-mark')).toBeVisible();
+    const flash = plan.locator('circle.flash');
+    if (await flash.count()) expect(await flash.evaluate((e) => getComputedStyle(e).animationName)).toBe('none');
+  });
+});

@@ -20,13 +20,19 @@ opens** picks **my show** (the default: yours, the demo until there is one), **a
 empty show**, or **what was open last**. A reload always opens what was open, a show
 locked for the night or kept on stage never gets another one, and a demo you didn't change is
 replaced by the next visit's rather than piling up (one you changed stays in your shows).
-**Play the demo with its intro** in Shows shows it again.
+**Play the demo with its intro** in Shows shows it again. With **less motion** asked for on the
+device (the system's *reduce motion* setting) nothing plays by itself: the first visit opens the
+welcome instead, which says the demos have strobes, blinders and music and start when you press
+**Play the show**; and a strobe on the 2D plan is a steady glow with a dashed ring, not a flash.
 
 **The quick way: These are my lights** (the empty stage's **Tell it what I have**, the welcome, or
 Ctrl+K). Say how many dimmer channels (lamps on a dimmer pack: they come first, at 1 to 12 for twelve), LED PARs, moving heads, LED bars, strobes and fog machines you have (up to 512 of each, 16 fog machines; past one universe they go on to the next), how many
 channels each has (or **Find my model** in the libraries; **Not sure** if you can't tell: once the show
 is made, **Find out the channels** has the first one show its channels one by one at its address,
-and what you find goes to all of that kind), where they are, and how big the stage is.
+and what you find goes to all of that kind; it starts from a usual layout and **No more channels**
+ends it where the light stops doing anything new. No box connected yet? Its address and **Add
+LuxDMX** are right there in the wizard, or **Type them in from the manual instead** goes to the
+channel table), where they are, and how big the stage is.
 **Make my show** puts them in their places, gives them addresses one after another (or from the
 **From address** you type; lights that would share a channel or not fit are said), and makes a group and two
 effects per kind and ten looks. Strobes stay out of the looks, they get a button of their own on
@@ -62,7 +68,8 @@ graphics driver, a VM: it drew one frame a second and GO came late); the 3D butt
    whether the site may reach devices on your local network. Choose Allow, or Link can't be
    found; the pill then says "blocked by the browser" and the site settings (the icon left of
    the address) let you allow it later. See `link/README.md`.
-2. **Add your lights** (Fixtures, Add). The dialog opens in its search box: type a maker, a model
+2. **Add your lights** (Fixtures, Add). The dialog opens in its search box (on a tablet or phone a
+   tap on it brings the keyboard up, see below): type a maker, a model
    or what it is ("cameo flat", "robin spot", "moving head", "gobo") and the tiles follow as you
    type (ADJ finds American DJ, and with nothing found a word a letter off counts, "Stairvile"), the built-in types first (nothing to download), then the 2400+ of the Open Fixture
    Library and QLC+ (the big button says **Pick one of them first** until you pick one of the lights
@@ -185,7 +192,12 @@ graphics driver, a VM: it drew one frame a second and GO came late); the 3D butt
    has its own job for the same pad (a pedal for Next song doesn't go dead on a second page).
 
 Press `?` for every keyboard shortcut and `Ctrl+K` to find anything. The first Tab stop is a *Skip to the…* link past the
-top bar, and the cue and fixture lists tell a screen reader which one the arrows picked. No lights connected yet?
+top bar, and the cue and fixture lists tell a screen reader which one the arrows picked. A dialog that goes on to its next
+step (These are my lights becoming **Your show is ready**) puts the focus on the new step's main button and its title is read out.
+On a tablet or phone a dialog doesn't open with the focus in a field to type in, so the on-screen keyboard doesn't cover its
+buttons: a tap on the field brings it up (a question that's only there to be typed into, a name or a PIN, still opens in its
+field). With the keyboard up the dialog fits in what's left of the screen, its row of buttons at the foot stays in sight, and
+the field you're typing in is kept in view. No lights connected yet?
 With **what was open last** picked under When the app opens, the app opens with a **welcome** in front of everything (the plan
 and the 3D stage alike) while the show has nothing in it. It's two rows of cards, each with a picture of the show on its 3D
 stage, its name and what's in it (how many lights and cues). The demos always come first, the **Festival stage** on top across
@@ -278,7 +290,9 @@ Three more demos come with their own room on the 3D stage:
   for the service. Going on stage asks once, going blind is one click.
 - **Live says when the lights get nothing.** Blind, or no box connected: an orange bar at the top
   of Live says which, with the one button that fixes it (**Connect and go on stage**, **Go on
-  stage**, **Connect the box**). A look pressed meanwhile makes it call again, and the first time a
+  stage**, **Connect the box**, **Connect the boxes** for two or more). A box that was on stage and is
+  trying again by itself is left to the red bar below: this one has no Connect then (a tap couldn't
+  do anything), only **Go on stage** if you're blind as well. A look pressed meanwhile makes it call again, and the first time a
   message says it only shows on this screen. A show you last left on Live opens on Live next time
   (this browser), so whoever comes once a month finds the buttons, not the patch.
 - **The machines wait for a person.** Confetti, flames, sparks and CO2 send nothing until someone
@@ -1811,7 +1825,7 @@ Three more demos come with their own room on the 3D stage:
 
 Shows are saved in the browser as you go (the show manager lists them, with a picture of the
 stage). The top bar says **…** for the moment a save is on its way and **saved** once it's
-written; the write comes right after the change is drawn, so a Record on a long list shows its card
+written (on a tablet a green tick by the show's name, the word for a screen reader); the write comes right after the change is drawn, so a Record on a long list shows its card
 first (closing or reloading the tab writes what's waiting at once). If the browser won't keep it (its storage full, or blocked), the top bar says **not saved**
 in red: save the show as a file then. To move a show to another computer or keep a backup, save it as a file: that's an open,
 documented JSON format, see [FORMAT.md](FORMAT.md). **Send to another device** (Shows, or the More
@@ -1831,7 +1845,10 @@ nothing is ever written over unasked. A backup dropped on the window or picked i
 file" is put back the same way. A browser can clear what it keeps (Safari after seven days
 without a visit, Chrome when the disk is short): the app asks it once to keep the shows for good,
 and if it won't, Shows says so next to the backup buttons ("The browser may clear these one day:
-keep a backup"). A show's card says **changed since it was saved as a file** once it has been
+keep a backup"), the top bar's tick is orange with that in its title, and it's said once where
+you'll see it, on **Your show is ready** and on Live, with **Save a copy** right there (on an iPad
+or iPhone: put the page on the Home Screen, then Safari keeps it). **Got it** or a copy saved and
+it isn't said again in this browser. A show's card says **changed since it was saved as a file** once it has been
 saved as a file (or in a backup) and changed after that.
 
 A show file only names its songs: their audio stays in the browser that loaded them (Save as file
