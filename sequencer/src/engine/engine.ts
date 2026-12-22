@@ -308,12 +308,33 @@ export class Engine {
     if (down && !p.running) { this.jumpTo(id, 0, 0, false); p.flashing = true; }
     else if (!down && p.flashing) p.stop();
   }
-  // A beat from the music: put the beat clock on it (tempo effects land on the beat).
-  // On the beat (a tap, the microphone's kick, a MIDI clock's beat): glided there over about the next
-  // beat, not snapped (each tap moved the running tempo effects by up to half a beat in one frame,
-  // review 17). Only the effects' count glides: Auto GO and the song's beat are by `beats` as it is.
-  alignBeat() { this.nudge = Math.round(this.beats + this.nudge) - this.beats; }
+  // The beat clock onto a beat (a tap, the music's kick, a MIDI clock's beat) that fell `ago`
+  // seconds before now (the tap's press, the kick's audio time: not when a busy page got to it).
+  // Glided there over about the next beat, not snapped (each tap moved the running tempo effects by
+  // up to half a beat in one frame, review 17). The glide moves `beats` itself, so Auto GO and the
+  // song's beat go along with the effects. Only the tempo's owner calls this (app.svelte.ts).
+  alignBeat(ago = 0) {
+    if (!Number.isFinite(ago)) ago = 0;
+    const was = this.beatsNow(), x = ago * this.bpm / 60, cur = was + this.nudge;
+    this.nudge = Math.round(cur - x) + x - was;
+  }
   private nudge = 0;
+  // the beat count at this moment (beats is as of the last frame, or of the song's last sync)
+  private beatsNow() {
+    const from = this.beatsSetAt > this.last ? this.beatsSetAt : this.last;
+    return this.beats + (from < 0 ? 0 : (this.now() - from) * this.bpm / 60);
+  }
+  /** where the beat clock is heading: the count now with the glide still to go */
+  get beatTarget() { return this.beatsNow() + this.nudge; }
+  // The beat clock onto `b` (as it is now), glided like alignBeat when it's a small step either way;
+  // more than half a beat is a jump (another place in the song). The output thread is kept on the
+  // page's beat with this: it took no step back under a tenth of a beat, and sat that far ahead.
+  steerBeats(b: number) {
+    if (!Number.isFinite(b)) return;
+    const d = b - this.beatsNow();
+    if (Math.abs(d) > 0.5) { this.syncBeats(b); return; }
+    this.nudge = d;
+  }
   // A song playing on the timeline: the beat clock is the song's (beat 0 on its first downbeat), so
   // tempo effects and Auto GO land on the band's beats. A jump in the song restarts the tempo
   // effects' count from there.

@@ -161,12 +161,13 @@ self.onmessage = (e: MessageEvent<ToThread>) => {
     case 'call':
       if (!COMMAND.has(m.m)) break;
       // The page's beat count as it was when it was said: on here by how long the message took (a
-      // page busy for a moment sent it late, and the effects stepped back a frame), never back by a
-      // hair (that's a step back too), and at once when it's really another beat (a jump in a song).
-      if (m.m === 'syncBeats') {
+      // page busy for a moment sent it late), glided onto when it's a small step either way (it took
+      // no step back under a tenth of a beat, and the wire sat that far ahead of the page for good),
+      // and at once when it's really another beat (a jump in a song).
+      if (m.m === 'syncBeats' || m.m === 'steerBeats') {
         const said = m.a[0] as number, late = Math.max(0, (performance.now() + performance.timeOrigin - mainOrigin) / 1000 - m.at);
-        const to = said + late * engine.bpm / 60, cur = engine.beatCount;
-        if (Number.isFinite(to) && !(to < cur && cur - to < 0.1)) engine.syncBeats(to);
+        const to = said + late * engine.bpm / 60;
+        if (Number.isFinite(to)) engine.steerBeats(to);
         break;
       }
       at = m.at;
