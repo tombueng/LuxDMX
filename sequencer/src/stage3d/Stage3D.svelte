@@ -410,7 +410,7 @@
     camSaved = 0; keepCam();
     cancelAnimationFrame(raf); clearInterval(hiddenDraw); hiddenDraw = 0;
     ro?.disconnect(); ro = undefined;
-    gizmo.detach(); controls.disconnect(); gizmo.disconnect();
+    gizmo.detach(); controls.disconnect(); gizmo.disconnect(); offDocument(controls);
     if (import.meta.env.DEV && (window as unknown as { __stage3d?: unknown }).__stage3d === devHook) delete (window as unknown as { __stage3d?: unknown }).__stage3d;
     feedFree();
     freeTargets();
@@ -433,9 +433,18 @@
     if (keep) { canvas?.remove(); canvas?.classList.remove('take'); park({ renderer, canvas: canvas!, scene, camera, wash, venue, rig, particles, builtRoom, builtAct, shape, custom, customFor, free: freeAll }); }
     else freeAll();
   }
+  // OrbitControls listens for Ctrl on the canvas's root node, and lets go of it on the root node it
+  // finds then: once Svelte has taken the stage out of the page that's the stage itself, not the
+  // document, and the document's listener stayed, holding the controls, this stage and its whole
+  // world (about 11 MB every 2D/3D switch). Taken off the document by hand.
+  function offDocument(c: OrbitControls) {
+    const h = c as unknown as { _interceptControlDown?: EventListener; _interceptControlUp?: EventListener };
+    if (h._interceptControlDown) document.removeEventListener('keydown', h._interceptControlDown, { capture: true });
+    if (h._interceptControlUp) document.removeEventListener('keyup', h._interceptControlUp, { capture: true });
+  }
   // this stage's own parts, for good
   function dropParts() {
-    gizmo?.detach(); gizmo?.dispose(); controls?.dispose();
+    gizmo?.detach(); gizmo?.dispose(); controls?.dispose(); if (controls) offDocument(controls);
     if (gizmo) overlay.remove(gizmo.getHelper());
     composer?.dispose(); bloom?.dispose(); meter?.dispose(); meter = undefined;
   }
