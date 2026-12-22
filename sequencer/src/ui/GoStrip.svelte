@@ -6,6 +6,9 @@
   import { app } from '../app.svelte';
   import { ui } from './ui.svelte';
   import AutoLooks from './AutoLooks.svelte';
+  import BarOne from './BarOne.svelte';
+  // what the music does, said on the energy button
+  const SAID: Record<string, string> = { none: 'listening for it', groove: 'the groove', breakdown: 'a breakdown, calm looks, slower', build: 'a build, quicker', drop: 'the drop, big looks, quicker' };
   import { autoCount, autoNext } from '../model/autoGo';
   import { isFogTimer, isPlay } from '../model/library';
   import { HOLD_MS } from '../app.svelte';
@@ -83,11 +86,14 @@
         <option value="0">off</option>{#each [1, 2, 4, 8, 16, 32] as b (b)}<option value={String(b)}>every {b} bar{b > 1 ? 's' : ''}</option>{/each}
       </select>
       {#if app.autoGo > 0 && app.autoHeld}<span class="held" role="status" title="A look picked by hand: Auto GO waits on it. GO goes on.">waits</span>{/if}
+      {#if app.autoGo > 0 && !app.locked}<button class="ghost energy" class:on={app.autoEnergy} aria-pressed={app.autoEnergy} onclick={() => app.setAutoEnergy(!app.autoEnergy)}
+        title={app.autoEnergy ? `By the music's energy (♪): ${app.music.on ? SAID[app.music.section] : 'once ♪ listens'}. Every ${app.autoEvery} bar${app.autoEvery === 1 ? '' : 's'} now.` : 'Follow the energy of the music (♪): calm looks and slower in a breakdown, big looks and quicker after the drop'}>energy{#if app.autoEnergy && app.music.on && app.music.section !== 'none'}<small> · {app.music.section}</small>{/if}</button>{/if}
       {#if app.autoGo > 0 && !app.locked && list.cues.length > 1}<button class="ghost which" onclick={() => (picking = true)} aria-label="Which looks it plays: {autoCount(list)} of {list.cues.length}" title="Which looks it goes through">{autoCount(list) === list.cues.length ? 'all' : `${autoCount(list)} of ${list.cues.length}`}</button>{/if}
     </label>
     {/if}
     <!-- (a phone: the page's own Tap is two screens down, and the tempo is what Auto GO and the chases go by) -->
     {#if !app.locked && stepping && !play}<button class="tap" onpointerdown={(e) => { e.preventDefault(); app.tap(e.timeStamp / 1000); }} onclick={(e) => { if (!e.detail) app.tap(); }} aria-label="Tap the tempo, now {Math.round(app.bpm)} BPM{app.midiBpm !== null ? ' from the MIDI clock' : ''}" title={app.midiBpm !== null ? 'The tempo comes from the MIDI clock (a tap does nothing while it runs)' : undefined}>{app.midiBpm !== null ? 'Clock' : 'Tap'} <b>{Math.round(app.bpm)}</b></button>{/if}
+    {#if stepping && !play && !app.locked}<BarOne />{/if}
     <span class="grow"></span>
     {@render bo()}
   </div>
@@ -142,6 +148,8 @@
   .auto { display: inline-flex; align-items: center; gap: .35rem; font-size: .8rem; color: var(--muted); border: 1px solid var(--line); border-radius: var(--radius-s); padding: 0 .3rem 0 .5rem; }
   .auto.on { border-color: var(--green); color: var(--green); }
   .which { padding: .1rem .4rem; min-height: 0; align-self: stretch; text-decoration: underline; color: inherit; }
+  .energy { padding: .1rem .4rem; min-height: 0; align-self: stretch; color: inherit; font-size: .78rem; }
+  .energy.on { color: var(--green); }
   .auto select { border: 0; background: none; padding: .2rem; }
   .bo.on { background: var(--pink); border-color: var(--pink); color: #1a0010; }
   /* Phones: GO, Back and Blackout on the first row, what's on and the rest on the second. */

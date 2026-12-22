@@ -264,6 +264,10 @@ export interface Cue {
   name: string;
   values: Record<string, Values>;   // by fixture id; fixtures not listed are left alone
   fade: number;                     // seconds
+  // the fade in beats instead (at the tempo when the cue comes on: a 1-bar fade under a 1-bar Auto GO
+  // lands at 98 BPM and at 174). Set: it's the fade, `fade` the same at the show's tempo for whoever
+  // reads only seconds.
+  fadeBeats?: number;
   fadeOut?: number;                 // advanced: intensity going down
   delay?: number;                   // advanced: seconds before the fade starts
   // advanced: a fade of its own for colour, position and the beam (seconds; not set: the fade), as
@@ -274,6 +278,7 @@ export interface Cue {
   actions?: CueAction[];
   note?: string;
   auto?: false;                     // Auto GO leaves it out (model/autoGo.ts)
+  energy?: 'calm' | 'medium' | 'big';   // which looks Auto GO picks by the music's energy (none: by how big the look is, model/autoGo.ts)
   num?: number;                     // its number (20.5); none: its place in the list (see model/cuenum.ts)
 }
 
@@ -325,7 +330,7 @@ export type Widget = WidgetBase & (
   | { type: 'fog'; fixtures: string[]; level: number; burst: number; max: number }   // seconds
   | { type: 'group'; group: string; level: number; strobe?: number; white?: boolean }    // flash a group while held (white: a blinder)
   | { type: 'preset'; preset: string; group?: string }                  // a colour, a position...: on a group (or every light that can) until tapped again
-  | { type: 'special'; do: 'blackout' | 'releaseAll' | 'tap' | 'stopEffects' | 'blinder' | 'drop' | 'fadeOut' | 'nextPage' | 'prevPage'; seconds?: number; noFog?: true }   // seconds: fadeOut's time (5); noFog: a Drop without its fog burst; nextPage / prevPage: Live's next or previous page
+  | { type: 'special'; do: 'blackout' | 'releaseAll' | 'tap' | 'one' | 'stopEffects' | 'blinder' | 'drop' | 'fadeOut' | 'nextPage' | 'prevPage'; seconds?: number; noFog?: true }   // seconds: fadeOut's time (5); noFog: a Drop without its fog burst; nextPage / prevPage: Live's next or previous page
   | { type: 'label' }
   | { type: 'cuelist'; list: string }                                  // a whole list, the way a play is run
   | { type: 'song'; do: 'play' | 'next' | 'part' }                     // the set list: play / pause the song, next song, next part
@@ -380,7 +385,7 @@ export interface Show {
   // hour (EUR), and buy: true when it was last looked at as bought
   // marks: tape on the real stage, where they are (metres, the 3D stage's frame): heads are steered
   // onto them to work out where they really hang (model/calibrate.ts), and to point at
-  settings: { bpm: number; marks?: StageMark[]; stageMoves?: boolean; stage?: { image?: string; opacity?: number }; stage3d?: { model?: VenueModel; hideVenue?: boolean; room?: 'hall' | 'pub' | 'club' | 'party' | 'truss' | 'custom' | 'cinema' | 'bar' | 'theatre' | 'church' | 'ballroom'; size?: { w: number; d: number; riser?: boolean; trussY?: number; trusses?: number }; act?: 'band' | 'none'; views?: CamView[]; rig?: RigPiece[]; rigSeq?: RigSeq }; bandName?: string; schedule?: ScheduleEntry[]; scheduleOff?: boolean; schedulePause?: number; place?: Place; lockPin?: string; lockPage?: string; lockTouch?: true; consoleMidi?: ConsoleMidi[]; recordChanges?: boolean; strobeMax?: number; progFade?: number; moveAim?: 'with'; bomPrices?: Record<string, { rent?: number; buy?: number; own?: true; qty?: number }>; bom?: { days?: number; rate?: number; buy?: true } };   // strobeMax: the fastest strobe any light may do (0..1 of its range), for a photosensitive audience; progFade: seconds a light the programmer changes takes to get there (0 or none: at once); moveAim 'with': a moved head's beams move with it (none: they stay on their spots)
+  settings: { bpm: number; marks?: StageMark[]; stageMoves?: boolean; stage?: { image?: string; opacity?: number }; stage3d?: { model?: VenueModel; hideVenue?: boolean; room?: 'hall' | 'pub' | 'club' | 'party' | 'truss' | 'custom' | 'cinema' | 'bar' | 'theatre' | 'church' | 'ballroom'; size?: { w: number; d: number; riser?: boolean; trussY?: number; trusses?: number }; act?: 'band' | 'dj' | 'none'; views?: CamView[]; rig?: RigPiece[]; rigSeq?: RigSeq }; bandName?: string; schedule?: ScheduleEntry[]; scheduleOff?: boolean; schedulePause?: number; place?: Place; lockPin?: string; lockPage?: string; lockTouch?: true; consoleMidi?: ConsoleMidi[]; recordChanges?: boolean; strobeMax?: number; fogDuty?: { on: number; per: number }; progFade?: number; moveAim?: 'with'; bomPrices?: Record<string, { rent?: number; buy?: number; own?: true; qty?: number }>; bom?: { days?: number; rate?: number; buy?: true } };   // strobeMax: the fastest strobe any light may do (0..1 of its range), for a photosensitive audience; fogDuty: a fog machine fogs at most `on` seconds in any `per` seconds from the live buttons (none: 30 in 300; on 0: no limit); progFade: seconds a light the programmer changes takes to get there (0 or none: at once); moveAim 'with': a moved head's beams move with it (none: they stay on their spots)
   timeline?: Timeline;              // a song with cues, effects and moments on it (model/timeline.ts): the one that's up
   setlist?: SetList;                // the other songs of the set, before and after it, in order (model/timeline.ts)
   extensions: Record<string, unknown>;

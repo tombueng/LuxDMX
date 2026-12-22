@@ -6,6 +6,7 @@
   import { app } from '../app.svelte';
   import { tablist, ui, asPercent } from './ui.svelte';
   import NumField from './NumField.svelte';
+  import BarOne from './BarOne.svelte';
   import { fieldUndo } from './fieldUndo';
   import { micInputs } from '../input/audio';
   import { MIC_SENS, MIC_INPUT } from '../store/kept';
@@ -217,6 +218,7 @@
          while ♪ listens, nothing (said) while a song or a MIDI clock sets it) -->
     <button onpointerdown={(e) => app.tap(e.timeStamp / 1000)} onclick={(e) => { if (!e.detail) app.tap(); }} disabled={app.tempoSource === 'song' || app.tempoSource === 'clock'}
             title={app.tempoSource === 'song' ? 'The song playing sets the tempo now' : app.tempoSource === 'clock' ? 'The MIDI clock sets the tempo now' : app.tempoSource === 'music' ? 'Tap along: the music follower goes on from your taps (two put the beat on them, four the tempo too). The show\'s own tempo stays.' : 'Tap along to the music to set the tempo'}>Tap</button>
+    <BarOne />
   </span>
   <div class="toolbar">
     <button class="ghost" onclick={() => app.undo()} disabled={!app.canUndo} title="Undo (Ctrl+Z)" aria-label="Undo"><Icon name="undo" /></button>

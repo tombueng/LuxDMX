@@ -33,8 +33,8 @@ export interface Face {
 }
 
 const GLYPH_LIST: Record<string, string> = { go: 'play', back: 'back', release: 'stop', flash: 'bolt', toggle: 'loop', solo: 'eye', select: 'note' };
-const GLYPH_SPECIAL: Record<string, string> = { blackout: 'moon', releaseAll: 'stop', tap: 'note', stopEffects: 'stop', blinder: 'sun', drop: 'effect', fadeOut: 'fade', nextPage: 'right', prevPage: 'left' };
-export const SPECIAL_NAME: Record<string, string> = { blackout: 'Blackout', releaseAll: 'Release all', tap: 'Tap', stopEffects: 'Stop effects', blinder: 'Blinder', drop: 'Drop', fadeOut: 'Fade out', nextPage: 'Next page', prevPage: 'Previous page' };
+const GLYPH_SPECIAL: Record<string, string> = { blackout: 'moon', releaseAll: 'stop', tap: 'note', one: 'note', stopEffects: 'stop', blinder: 'sun', drop: 'effect', fadeOut: 'fade', nextPage: 'right', prevPage: 'left' };
+export const SPECIAL_NAME: Record<string, string> = { blackout: 'Blackout', releaseAll: 'Release all', tap: 'Tap', one: 'The 1', stopEffects: 'Stop effects', blinder: 'Blinder', drop: 'Drop', fadeOut: 'Fade out', nextPage: 'Next page', prevPage: 'Previous page' };
 const ACTION: Record<string, string> = { go: 'GO', back: 'BACK', toggle: 'ON / OFF', flash: 'FLASH', release: 'RELEASE', solo: 'SOLO', select: 'SONG' };
 
 export const holdsWhilePressed = (w: Widget) => (w.type === 'list' && w.action === 'flash') || (w.type === 'effect' && w.action === 'flash') || w.type === 'fog' || w.type === 'group'
@@ -146,19 +146,20 @@ export function widgetFace(app: App, w: Widget, manyLists = false, now = perform
   else if (w.type === 'effect') sub = w.action === 'flash' ? 'FLASH' : '';
   else if (w.type === 'group') sub = `${w.strobe ? 'STROBE' : 'FLASH'} · ${grp?.fixtures.length ?? 0} light${grp?.fixtures.length === 1 ? '' : 's'}`;
   else if (w.type === 'preset') sub = preGroup?.name ?? 'all lights';
-  else if (w.type === 'fog') { sub = on ? `${left.toFixed(1)} s left` : `hold · max ${w.max} s`; if (on) bar = left / w.max; }
+  else if (w.type === 'fog') { const rest = (app.fogRest[w.id] ?? 0) - now; sub = on ? `${left.toFixed(1)} s left` : rest > 0 ? `rests ${Math.ceil(rest / 1000)} s` : `hold · max ${w.max} s`; if (on) bar = left / w.max; }
   else if (w.type === 'special' && w.do === 'fadeOut') {
     const f = app.gmFade, g = app.grandMaster;     // the bar follows the master (it moves every frame of a fade)
     sub = f ? (f.to === 0 ? 'fading out' : 'coming back') : app.fadedOut ? 'out · tap to come back' : `${w.seconds ?? 5} sec to black`;   // (the face writes it in capitals: "5 S" read oddly)
     if (f) bar = Math.max(0, Math.min(1, f.to === 0 ? 1 - g / Math.max(0.01, f.from) : g / Math.max(0.01, f.to)));
   }
+  else if (w.type === 'special' && w.do === 'one') sub = `beat ${app.barBeat + 1} of 4${app.oneBy ? '' : ' · press on a 1'}`;
   else if (w.type === 'special') sub = w.do === 'tap' ? `${Math.round(app.bpm)} BPM${app.midiBpm !== null ? ' · clock' : ''}` : w.do === 'blackout' ? (app.blackout ? 'ON' : '') : w.do === 'blinder' ? 'HOLD · all white' : w.do === 'drop' ? `HOLD · white, strobe${app.show.fixtures.some((f) => app.caps(f.id).fog) ? ', fog' : ''}` : '';
   if (missing) sub = 'its target is gone';
   const inert = app.lockedOut(w);
   if (inert) sub = 'not while locked';
 
   const face: Face = { id: w.id, type: w.type, label, color, glyph, sub, on, missing, wide: w.size === 2, holds: holdsWhilePressed(w), ...(inert ? { inert } : {}) };
-  if (w.type === 'special' && w.do === 'tap' && !w.hold) face.tap = true;   // (one set to hold to fire stays a hold)
+  if (w.type === 'special' && (w.do === 'tap' || w.do === 'one') && !w.hold) face.tap = true;   // (one set to hold to fire stays a hold)
   if (w.key || w.midi) face.key = keyOf(w);
   if (bar !== undefined) face.bar = bar;
   if (w.type === 'fader') {

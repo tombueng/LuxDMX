@@ -124,6 +124,8 @@ export function buskingPage(show: Show, go = '') {
   // (a play: the stage going dark by a brush of the tablet is the worst thing; they want holding)
   w.push({ id: 'fade', type: 'special', do: 'fadeOut', label: 'Fade out', ...(play ? { hold: true as const } : {}) });    // the end of a song: everything to black over 5 s
   if (!play) w.push({ id: 'tap', type: 'special', do: 'tap', label: 'Tap', key: 'n' });
+  // (where the 1 is: pressed on the first beat of a bar, Auto GO's bars count from it)
+  if (!play) w.push({ id: 'one', type: 'special', do: 'one', label: 'The 1', key: '/' });
   w.push({ id: 'relall', type: 'special', do: 'releaseAll', label: 'Release all', ...(play ? { hold: true as const } : {}) });
   return { id: 'busking', name: 'Main', widgets: w };     // not "Live": that's the mode it's in
 }

@@ -21,7 +21,9 @@ import type { RigPiece } from './model/rigPieces';
 import { EFFECT_MAP, hsv, paramsOf } from './engine/effects';
 import { pictureOf } from './engine/custom';
 import { momentSaid, Moments, sameBut, type Moment } from './app/moments';
-import { autoNext } from './model/autoGo';
+import { autoNext, autoNextBy, autoEveryFor, bySize, sectionEnergy, type Energy } from './model/autoGo';
+import { looksFor } from './content/lightSong';
+import type { OneGuess, OneWhy } from './input/downbeat';
 import { openFresh, openUnseen, type Unseen } from './app/unseen';
 import { cueRisk, isGated, isHeld, isKinetic, isMachine, listRisk } from './model/safety';
 import { machines, plainFrom } from './ui/risk';
@@ -41,6 +43,7 @@ import { toDxf } from './export/dxf';
 import { fromMvrFile, mvrSaid, type MvrReport } from './import/mvr';
 import { onMidi, onMidiClock, onMidiInputs } from './input/midi';
 import { MidiClock } from './input/midiClock';
+import { FogDuty, dutyOf } from './model/fogDuty';
 import { steadyPulse } from './input/tempo';
 import { MidiIn } from './app/midi.svelte';
 import { describeChange } from './model/diff';
@@ -127,6 +130,10 @@ const GO_GUARD_MS = 300;     // a second GO this soon on the same list is a doub
 const GROUP_FLASH_MAX = 30;         // seconds a held flash button stays on at most
 export const HOLD_MS = 400;          // how long a "hold to fire" button wants holding
 export const MAX_FOG = 60;          // and a fog button, whatever its own maximum says
+// the Drop's hit Auto GO fires on a drop ("by the energy", its hit ticked): a bar long, then let go
+const AUTO_DROP: Widget = { id: 'auto:drop', type: 'special', do: 'drop' };
+const fmtPer = (s: number) => (s % 60 ? `${s} s` : `${s / 60} min`);
+const fmtWait = (s: number) => (s < 60 ? `${Math.ceil(s)} s` : `${Math.floor(s / 60)}:${String(Math.ceil(s % 60)).padStart(2, '0')}`);
 // A fog timer's pause is at least this long, and at least as long as its burst (machines reheat).
 export const fogPause = (minutes: number, seconds: number) => Math.max(minutes * 60 - seconds, 15, seconds);
 // A box every show without one gets (local setups: VITE_DEFAULT_DEVICE in .env.local).
@@ -327,9 +334,100 @@ class App {
   private autoBar = -1;
   // Following the music: the tempo comes from the microphone instead of the BPM field (it isn't
   // saved into the show) and the beat clock follows the kicks (input/beatTracker.ts).
-  music = $state.raw<MusicState & { on: boolean }>({ on: false, bpm: 0, confidence: 0, level: 0, beat: 0, silent: false, holding: false, tapped: 0 });
+  music = $state.raw<MusicState & { on: boolean }>({ on: false, bpm: 0, confidence: 0, level: 0, beat: 0, silent: false, holding: false, tapped: 0, section: 'none', energy: 0 });
   hearsBeat(s: 'low' | 'normal' | 'high') { this.listener.setSensitivity(s); }
-  private listener = new MusicListener((ago) => { if (this.tempoSource === 'music') this.engine.alignBeat(ago); }, (s) => { this.music = { ...s, on: this.listener.running }; }, () => this.hearLost());
+  private listener = (() => {
+    const l = new MusicListener((ago) => { if (this.tempoSource === 'music') this.engine.alignBeat(ago); }, (s) => { this.music = { ...s, on: this.listener.running }; if (this.oneBy === 'music') this.oneSure = this.listener.oneSure; }, () => this.hearLost());
+    l.onOne = (ago, g) => this.musicOne(ago, g);
+    l.onDrop = (ago) => this.musicDrop(ago);
+    return l;
+  })();
+  // Where the 1 is (engine.downbeat) and who said so last: 'hand' the DJ (the 1 on the top bar, its
+  // pad or key), 'clock' a MIDI clock's Start or Song Position, 'music' the music's own guess
+  // (input/downbeat.ts: the drop, a breakdown's start, an accent), '' nobody yet (bar one is wherever
+  // the beat clock started: Auto GO changed on any beat of the bar, review 26).
+  oneBy = $state<'' | 'hand' | 'clock' | 'music'>('');
+  oneWhy = $state<OneWhy | ''>('');
+  oneSure = $state(0);
+  barBeat = $state(0);                                 // 0 the 1 .. 3 the 4, on the screen's 1-2-3-4
+  private oneAt = -1e9;                                // the beat count when the DJ set it
+  // the downbeat that counts now: a song playing has its own (its beat 0 is its first 1)
+  get downbeatNow() { return this.tempoSource === 'song' ? 0 : this.engine.downbeat; }
+  /** "This is the 1": the beat pressed on (`at`: when, in s) starts a bar, and a phrase: Auto GO's bars count from it */
+  setOne(at = performance.now() / 1000) {
+    const src = this.tempoSource;
+    if (src === 'song') { ui.toast('The song playing has its own bars', 2000); return; }
+    if (src === 'clock' && this.oneBy === 'clock') { ui.toast('The MIDI clock says where the 1 is (its Start)', 2500); return; }
+    const ago = Math.max(0, performance.now() / 1000 - at);
+    // (the show's own tempo: a press on the 1 is a beat too, as a tap is)
+    if (src === 'show') this.engine.alignBeat(ago);
+    this.engine.setBeatIs(0, ago);
+    this.oneBy = 'hand'; this.oneWhy = ''; this.oneSure = 1; this.oneAt = this.engine.beatTarget;
+    this.autoRebar();
+    ui.toast('That\'s the 1: bars and Auto GO count from here', 2000);
+  }
+  // the music's guess (input/downbeat.ts). The DJ's own 1 wins; a drop that agrees with it moves only
+  // where the phrases start, one that doesn't is taken only 16 bars after the DJ set it (a new track).
+  private musicOne(ago: number, g: OneGuess) {
+    if (this.tempoSource !== 'music') return;
+    if (this.oneBy === 'hand') {
+      if (g.why !== 'drop') return;
+      const b = Math.round(this.engine.beatTarget - ago * this.engine.bpm / 60), agrees = ((b - this.engine.downbeat) % 4 + 4) % 4 === 0;
+      if (agrees) { if (this.engine.setBeatIs(0, ago)) this.autoRebar(); return; }
+      if (this.engine.beatTarget - this.oneAt < 64) return;
+    }
+    const moved = g.phrase ? this.engine.setBeatIs(0, ago) : this.engine.setBar(ago);
+    this.oneBy = 'music'; this.oneWhy = g.why; this.oneSure = Math.max(g.sure, this.listener.oneSure);
+    if (moved) this.autoRebar();
+  }
+  // Auto GO by the energy: the drop gets a big look on the drop (and the Drop's hit, when ticked)
+  private musicDrop(_ago: number) {
+    if (this.tempoSource !== 'music' || !(this.autoGo > 0) || !this.autoEnergy || this.autoHeld || this.livePage?.go === false) return;
+    const l = this.liveList;
+    if (!l || l.cues.length < 2) return;
+    this.autoStep(l, 'big');
+    this.autoSkip = this.engine.beatCount + 2;
+    if (this.autoHit) { this.fireWidget(AUTO_DROP, true); this.hitUntil = this.engine.beatCount + 4; }
+  }
+  // Auto GO follows the music's energy (♪): faster and bigger looks after the drop, calm ones and
+  // slower in a breakdown (cue.energy, or how big each look is). Kept with the playback, not the show.
+  autoEnergy = $state(false);
+  autoHit = $state(false);                             // ... and on a drop the Drop button's hit for a bar
+  setAutoEnergy(on: boolean) {
+    this.autoEnergy = on;
+    this.autoRebar();
+    if (on && !this.music.on) ui.toast('By the energy needs ♪ (follow the music). Until it listens, Auto GO goes as before', 4000);
+  }
+  private hitUntil = -1;
+  private autoSection = 'none';
+  private autoSoon = -1;                               // a bar: on the next one, a change for the section heard
+  private autoEveryWas = 0;
+  /** the energy Auto GO goes by now (none followed: the middle) */
+  get energyNow(): Energy { return !this.autoEnergy || !this.music.on ? 'medium' : sectionEnergy(this.music.section); }
+  /** bars between Auto GO's changes now: its own, halved after the drop and in a build, doubled in a breakdown */
+  get autoEvery() { return this.autoEnergy && this.music.on ? autoEveryFor(this.autoGo, this.music.section) : this.autoGo; }
+  // (the bars counted anew: a moved 1, a new pace. No GO for that alone)
+  private autoRebar() { const e = this.autoEvery; this.autoEveryWas = e; this.autoBar = e > 0 ? this.autoBarNow(e) : -1; }
+  // Auto GO's bar now, `every` bars each. In a build a quarter of a beat late: the drop comes on a
+  // 1, and is heard a few ms after it; the change on that 1 waits for it (a medium look flashed for
+  // a frame, then the drop's big one).
+  private autoBarNow(every: number) {
+    const late = this.autoEnergy && this.music.on && this.music.section === 'build' ? 0.25 : 0;
+    return Math.floor((this.engine.beatCount - this.downbeatNow - late) / (4 * every));
+  }
+  // one step of Auto GO on `l`: the next look it plays (of the energy wanted, when it follows it)
+  private autoStep(l: CueList, want?: Energy) {
+    const st = this.engine.status(l.id), at = st.running && !st.releasing ? st.index : -1;
+    const i = want ? autoNextBy(l, at, want, this.energyOf(l)) : autoNext(l, at);
+    if (i < 0 || i === at) return;
+    if (i === st.index + 1) this.engine.go(l.id); else this.engine.jumpTo(l.id, i);
+  }
+  /** each look's energy for Auto GO: its own (cue.energy), or by how big it is among the list's looks */
+  energyOf(l: CueList): (c: Cue) => Energy | undefined {
+    const lamps = this.show.fixtures.filter((f) => this.kinds[f.id] !== 'fog' && this.kinds[f.id] !== 'sfx').length;
+    const sorted = looksFor(this.show, l, lamps, machines(this.show)).map((c) => c.id);
+    return (c) => c.energy ?? bySize(sorted, c.id);
+  }
   /** half or twice the music's tempo, while it listens (it read the wrong octave) */
   musicTimes(f: 0.5 | 2) { if (this.music.on && this.music.bpm) this.listener.times(f); }
   editPage = $state(false);
@@ -481,7 +579,7 @@ class App {
     this.thread.beforeCommand = () => { if (this.savePending && !this.holdUndo) this.checkpoint(true); };
     this.startClock();
     onMidi((m) => this.midiIn.take(m));
-    onMidiClock((b, at) => this.clockIn(b, at));
+    onMidiClock((b, at, _dev, pos) => this.clockIn(b, at, pos));
     // A controller unplugged while a pad was down: what it held is let go.
     let inputs = 0, known: string[] = [];
     const everSeen = new Set<string>();
@@ -777,15 +875,25 @@ class App {
   // listens (that goes to the music, see tap()), moved nothing behind the owner's back.
   midiBpm = $state<number | null>(null);
   private midiClock = new MidiClock();
-  clockIn(b: number, at: number) {
+  clockIn(b: number, at: number, pos?: number) {
     if (!MIDI_CLOCK.get()) { if (this.midiBpm !== null) this.midiBpm = null; return; }
     if (b === 0xfa) { this.midiClock.start(); return; }
+    if (b === 0xfb) { this.midiClock.continue(); return; }
     if (b === 0xfc) { this.midiClock.stop(); return; }
+    if (b === 0xf2) { if (pos !== undefined) this.midiClock.position(pos); return; }
     if (b !== 0xf8) return;
     const r = this.midiClock.tick(at);
     if (r.bpm !== undefined && (this.midiBpm === null || Math.abs(r.bpm - this.midiBpm) >= 0.1)) this.midiBpm = r.bpm;
-    // (on the tick's own moment, not when the page got to it)
-    if (r.beat && this.tempoSource === 'clock') this.engine.alignBeat(Math.max(0, (performance.now() - at) / 1000));
+    // (on the tick's own moment, not when the page got to it; the beat's place in the song from
+    // Start or Song Position: the DAW's 1 is the 1 here, and its phrases)
+    if (r.beat && this.tempoSource === 'clock') {
+      const ago = Math.max(0, (performance.now() - at) / 1000);
+      this.engine.alignBeat(ago);
+      if (r.n !== undefined) {
+        if (this.engine.setBeatIs(r.n, ago)) this.autoRebar();
+        if (this.oneBy !== 'clock') { this.oneBy = 'clock'; this.oneWhy = ''; this.oneSure = 1; }
+      }
+    }
   }
   get tempoSource(): 'clock' | 'music' | 'song' | 'show' {
     if (this.midiBpm !== null) return 'clock';
@@ -879,7 +987,7 @@ class App {
       if (this.engine.isFaderOut(l.id)) fo.push(l.id);
     }
     const state = JSON.stringify({ id: this.showId, lists, ...(Object.keys(lm).length ? { lm } : {}), ...(fo.length ? { fo } : {}), fx: this.engine.liveEffects().filter((id) => !held.has(id)), gm: this.grandMaster, ...this.gmSaved(), ...(this.fxSpeed !== 1 ? { fs: this.fxSpeed } : {}), ...(this.fxSize !== 1 ? { fz: this.fxSize } : {}), ...(Object.values(this.groupMasters).some((v) => v < 1) ? { gms: this.groupMasters } : {}), bo: this.blackout,
-      view: this.view, autoGo: this.autoGo, ...(this.autoHeld ? { autoHeld: true } : {}), music: this.music.on, goList: this.goList, quiet: this.quiet, hz: this.hazeStopAt ? this.hazeStopped : undefined,
+      view: this.view, autoGo: this.autoGo, ...(this.autoHeld ? { autoHeld: true } : {}), ...(this.autoEnergy ? { autoEnergy: true } : {}), ...(this.autoHit ? { autoHit: true } : {}), music: this.music.on, goList: this.goList, quiet: this.quiet, hz: this.hazeStopAt ? this.hazeStopped : undefined,
       live: this.output === 'live' ? 1 : undefined, ...this.handMade() });
     if (state === this.pbSaved && now - this.pbStamped < (this.timeline.playing ? 1000 : 5000)) return;
     this.pbSaved = state; this.pbStamped = now;
@@ -930,7 +1038,7 @@ class App {
   private resumePlayback() {
     if (this.wasArmed && this.gatedMachines.length) ui.toast('The reload made the machines safe: confetti, flames, sparks and CO2 send nothing, winches stay where they were, until you hold Arm again.', 8000);
     this.wasArmed = false;
-    type Saved = { id: string; lists: [string, number, number, number?, (string | number)[]?, number?, number?, number?][]; fx: string[]; gm: number; gms?: unknown; bo: boolean; at?: number; view?: 'program' | 'live'; autoGo?: number; autoHeld?: boolean; music?: boolean; goList?: string; quiet?: boolean; hz?: string[]; live?: number };
+    type Saved = { id: string; lists: [string, number, number, number?, (string | number)[]?, number?, number?, number?][]; fx: string[]; gm: number; gms?: unknown; bo: boolean; at?: number; view?: 'program' | 'live'; autoGo?: number; autoHeld?: boolean; autoEnergy?: boolean; autoHit?: boolean; music?: boolean; goList?: string; quiet?: boolean; hz?: string[]; live?: number };
     let p = PLAYING_TAB.get() as Saved | null;
     PLAYING_TAB.remove();
     this.started = true;
@@ -982,7 +1090,7 @@ class App {
   fxSpeed = $state(1);               // the FX speed fader (1: as made), the live page's
   fxSize = $state(1);                // the FX size fader
   othersPlay = $state(false);        // another tab plays this show (this one stays quiet)
-  private applyPlayback(p: { id: string; lists: [string, number, number, number?, (string | number)[]?, number?, number?, number?][]; fx: string[]; gm: number; gms?: unknown; bo: boolean; at?: number; view?: 'program' | 'live'; autoGo?: number; autoHeld?: boolean; music?: boolean; goList?: string; quiet?: boolean; hz?: string[]; live?: number }, cold: boolean) {
+  private applyPlayback(p: { id: string; lists: [string, number, number, number?, (string | number)[]?, number?, number?, number?][]; fx: string[]; gm: number; gms?: unknown; bo: boolean; at?: number; view?: 'program' | 'live'; autoGo?: number; autoHeld?: boolean; autoEnergy?: boolean; autoHit?: boolean; music?: boolean; goList?: string; quiet?: boolean; hz?: string[]; live?: number }, cold: boolean) {
     // A cold start of a show that was playing on stage carries on on stage (a bar's tablet switched
     // off and on mustn't leave the chase frozen until someone finds the button); the machines stay
     // safe. A tab that was blind, or wasn't playing anything, starts blind.
@@ -1002,7 +1110,7 @@ class App {
       // happened: it snapped to the end, R22-3. `timed`: how it was timed (-1 its own times, else
       // the fade it was given). A cold start, and a cue that's there already, land at once as before.
       const cue = l.cues[index], since = typeof ago === 'number' && ago > 0 ? ago + gone : 0;
-      const total = typeof timed !== 'number' ? 0 : timed < 0 ? (cue.delay ?? 0) + longestFade(cue) : timed;
+      const total = typeof timed !== 'number' ? 0 : timed < 0 ? (cue.delay ?? 0) + longestFade(cue, this.bpm) : timed;
       const fading = !cold && !exact && total > since;
       this.engine.jumpTo(id, index, fading ? (timed! < 0 ? undefined : timed) : 0, false, !!exact);
       this.engine.setMaster(id, master);
@@ -1049,6 +1157,7 @@ class App {
     if (p.goList && this.show.cueLists.some((l) => l.id === p!.goList)) this.goList = p.goList;     // the song Auto GO and GO play
     if (p.autoGo) this.autoGo = p.autoGo;
     if (p.autoGo && p.autoHeld) this.autoHeld = true;          // (the first dance still waits after a reload)
+    this.autoEnergy = !!p.autoEnergy; this.autoHit = !!p.autoHit;
     if (p.music && !cold) this.followMusic(true).catch(() => ui.toast('Following the music needs the microphone again: tap ♪ at the top', 6000));
     // the show goes on, so does its output (a tab that hadn't played anything stays quiet)
     if (!p.quiet) this.quiet = false;
@@ -1483,18 +1592,25 @@ class App {
     for (const id of this.saidBroken) if (!this.engine.broken.has(id)) this.saidBroken.delete(id);
     // Auto GO: on every n-th bar (4 beats) of the beat clock, GO on the list Live plays. Never on a
     // staff page of looks (no GO there: its looks are tapped, not stepped).
+    // Its bars count from the 1 (engine.downbeat: set by the DJ, a MIDI clock or the music), so a
+    // change every 8 bars is on the phrase; by the energy, how many bars and which look follow the
+    // music (a new pace counts its bars anew, no change for that alone).
     if (this.autoGo > 0 && this.livePage?.go !== false) {
-      const bar = Math.floor(this.engine.beatCount / (4 * this.autoGo));
+      const every = this.autoEvery, bar = this.autoBarNow(every);
       // Auto GO goes round: at the end of the list it starts over (a party doesn't stop on the last look)
       const l = this.liveList;
       // (not right after a GO by hand: the next one waits for the bar after, staying on the beat)
-      if (this.autoBar >= 0 && bar !== this.autoBar && l && l.cues.length > 1 && this.engine.beatCount >= this.autoSkip && !this.autoHeld) {      // one look has nowhere to go
-        const st = this.engine.status(l.id);
-        const i = autoNext(l, st.running && !st.releasing ? st.index : -1);
-        if (i === st.index + 1) this.engine.go(l.id); else if (i >= 0) this.engine.jumpTo(l.id, i);
-      }
-      this.autoBar = bar;
+      // (a breakdown heard: a calm look on the next bar, not after the bars counted so far)
+      const sec = this.autoEnergy && this.music.on ? this.music.section : 'none', bar1 = Math.floor((this.engine.beatCount - this.downbeatNow) / 4);
+      if (sec !== this.autoSection) { if (sec === 'breakdown' && this.autoSection !== 'none') this.autoSoon = bar1; this.autoSection = sec; }
+      const ok = !!l && l.cues.length > 1 && this.engine.beatCount >= this.autoSkip && !this.autoHeld;   // (one look has nowhere to go)
+      if (this.autoSoon >= 0 && bar1 > this.autoSoon) { this.autoSoon = -1; if (ok) { this.autoStep(l!, this.energyNow); this.autoBar = -1; } }
+      else if (this.autoBar >= 0 && every === this.autoEveryWas && bar !== this.autoBar && ok) this.autoStep(l!, this.autoEnergy ? this.energyNow : undefined);
+      this.autoBar = bar; this.autoEveryWas = every;
     } else this.autoBar = -1;
+    // (the drop's hit, a bar long)
+    if (this.hitUntil >= 0 && this.engine.beatCount >= this.hitUntil) { this.hitUntil = -1; this.fireWidget(AUTO_DROP, false); }
+    { const bb = (((Math.floor(this.engine.beatCount + 1e-6) - this.downbeatNow) % 4) + 4) % 4; if (bb !== this.barBeat) this.barBeat = bb; }
     const nowMs = performance.now();
     for (const [w, until] of Object.entries(this.fogUntil)) if (nowMs >= until) this.expire(w);
     // ---- what the screen shows: every frame, or every n-th while the output needs the time
@@ -3822,7 +3938,7 @@ class App {
   lockedOut(w: Widget) {
     // (every level fader alike: an effect's went on working while a list's was greyed)
     return this.locked && ((w.type === 'fader' && (w.target === 'grand' || w.target === 'list' || w.target === 'bpm' || w.target === 'fxSpeed' || w.target === 'fxSize' || w.target === 'effect' || w.target === 'group'))
-      || (w.type === 'special' && (w.do === 'fadeOut' || w.do === 'releaseAll' || w.do === 'tap' || w.do === 'blackout')));
+      || (w.type === 'special' && (w.do === 'fadeOut' || w.do === 'releaseAll' || w.do === 'tap' || w.do === 'one' || w.do === 'blackout')));
   }
   // counts up at each look or list button pressed by hand (Live's bar about Blind calls on it)
   handPress = $state(0);
@@ -3949,6 +4065,7 @@ class App {
         else if (w.do === 'fadeOut') this.pressFadeOut(w.seconds ?? 5, at);
         else if (w.do === 'releaseAll') this.onStage(() => { this.releaseAll(); if (this.onlyTapped) this.programmer = {}; });   // (the colours tapped on Live too)
         else if (w.do === 'tap') this.tap(at !== undefined ? at / 1000 : undefined);   // (when it was pressed: a busy page handles it late)
+        else if (w.do === 'one') this.setOne(at !== undefined ? at / 1000 : undefined);
         else if (w.do === 'nextPage' || w.do === 'prevPage') this.stepPage(w.do === 'nextPage' ? 1 : -1);
         else if (w.do === 'stopEffects') {
           // everything stops moving: the ones started by hand, and the ones the cues on stage run
@@ -4033,13 +4150,35 @@ class App {
   }
   // Fog: on while held (or for a burst), never longer than the widget's hard maximum.
   fogOn(widget: string, fixtures: string[], level: number, maxSeconds: number) {
-    this.holdOn(widget, Object.fromEntries(fixtures.map((id) => [id, this.caps(id).fog ? { fog: level, haze: level } : { intensity: level }])));
     // (a time that isn't a number would never come: such a button fogs 10 s)
-    const secs = Number.isFinite(maxSeconds) ? maxSeconds : 10;
-    this.fogUntil = { ...this.fogUntil, [widget]: performance.now() + Math.max(0.5, Math.min(MAX_FOG, secs)) * 1000 };
+    let secs = Math.max(0.5, Math.min(MAX_FOG, Number.isFinite(maxSeconds) ? maxSeconds : 10));
+    // the machines' share of the time (show settings, 30 s in 5 min unless set): a press over it is
+    // held back or cut short, and says so (the duty counts every press, review 26)
+    const machines = fixtures.filter((id) => this.caps(id).fog), d = dutyOf(this.show.settings.fogDuty), now = performance.now();
+    if (machines.length && d) {
+      const a = this.fogDuty.allow(machines, now, secs, d);
+      if (a.secs <= 0) {
+        this.fogRest = { ...this.fogRest, [widget.replace(/:fog$/, '')]: now + a.again * 1000 };
+        if (now - this.fogSaid > 3000) { this.fogSaid = now; ui.toast(`Fog holds back: ${d.on} s in ${fmtPer(d.per)} is its limit. Again in ${fmtWait(a.again)}`, 4000); }
+        return;
+      }
+      if (a.secs < secs - 0.05 && now - this.fogSaid > 3000) { this.fogSaid = now; ui.toast(`Fog for ${a.secs.toFixed(1)} s only: ${d.on} s in ${fmtPer(d.per)} is its limit`, 3500); }
+      secs = a.secs;
+      this.fogDuty.start(machines, now, now + secs * 1000);
+      this.fogBy.set(widget, machines);
+    }
+    this.holdOn(widget, Object.fromEntries(fixtures.map((id) => [id, this.caps(id).fog ? { fog: level, haze: level } : { intensity: level }])));
+    this.fogUntil = { ...this.fogUntil, [widget]: now + secs * 1000 };
   }
+  // the fog machines' time (fogOn), what each press fogged, when a held-back button can again
+  private fogDuty = new FogDuty();
+  private fogBy = new Map<string, string[]>();
+  private fogSaid = -1e9;
+  fogRest = $state.raw<Record<string, number>>({});
   fogBurst(w: Widget & { type: 'fog' }) { this.fogOn(w.id, w.fixtures, w.level, Math.min(w.burst, w.max)); }
   fogOff(widget: string) {
+    const m = this.fogBy.get(widget);
+    if (m) { this.fogDuty.stop(m, performance.now()); this.fogBy.delete(widget); }
     this.holdOff(widget);
     const { [widget]: _gone, ...rest } = this.fogUntil;
     this.fogUntil = rest;

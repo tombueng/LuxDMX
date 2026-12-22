@@ -180,7 +180,7 @@ function mendSettings(st: Obj, note: Note) {
   }
   // (the ids handed out so far: whole numbers per kind, or none)
   if (isObj(st.stage3d) && st.stage3d.rigSeq !== undefined) { const q = mendSeq(st.stage3d.rigSeq); if (q) st.stage3d.rigSeq = q; else delete st.stage3d.rigSeq; }
-  if (isObj(st.stage3d) && st.stage3d.act !== undefined && !['band', 'none'].includes(st.stage3d.act as string)) delete st.stage3d.act;
+  if (isObj(st.stage3d) && st.stage3d.act !== undefined && !['band', 'dj', 'none'].includes(st.stage3d.act as string)) delete st.stage3d.act;
   // the band's name: words, at most 60 characters, or none (their picture)
   if (st.bandName !== undefined) { if (typeof st.bandName === 'string' && st.bandName.trim()) st.bandName = st.bandName.trim().slice(0, 60); else delete st.bandName; }
   for (const k of ['lockPin', 'lockPage']) if (st[k] !== undefined && typeof st[k] !== 'string') delete st[k];
@@ -210,6 +210,8 @@ function mendSettings(st: Obj, note: Note) {
   if (st.moveAim !== undefined && st.moveAim !== 'with') delete st.moveAim;
   if (st.progFade !== undefined && !(typeof st.progFade === 'number' && st.progFade > 0 && st.progFade <= 10)) delete st.progFade;
   if (st.strobeMax !== undefined && !(typeof st.strobeMax === 'number' && st.strobeMax >= 0 && st.strobeMax < 1)) delete st.strobeMax;
+  // (a fog limit: seconds in a window of a minute to an hour; anything else, the default)
+  if (st.fogDuty !== undefined && !(isObj(st.fogDuty) && typeof st.fogDuty.on === 'number' && st.fogDuty.on >= 0 && st.fogDuty.on <= 600 && typeof st.fogDuty.per === 'number' && st.fogDuty.per >= 60 && st.fogDuty.per <= 3600)) delete st.fogDuty;
   // the parts list's own prices (model/bom.ts): ids it knows (a part's key, a light type's
   // "type:<id>", a crew row), each a rent and/or a buy price in EUR from 0 to a million, own: true
   // (you have it), a quantity of its own (0 to 100000; the crew's rows only that); the rest goes
@@ -513,6 +515,8 @@ function mendCue(c: Obj, cw: string, note: Note, bad: { n: number }) {
   c.values = mendByFixture(c.values ?? {}, bad);
   fixNum(c, 'fade', 0, 3600, cw, note, 0);
   fixNum(c, 'fadeOut', 0, 3600, cw, note); fixNum(c, 'delay', 0, 3600, cw, note);
+  fixNum(c, 'fadeBeats', 0, 256, cw, note);
+  if (c.energy !== undefined && c.energy !== 'calm' && c.energy !== 'medium' && c.energy !== 'big') delete c.energy;
   // (fades of its own for colour, position, beam: each a number of seconds, or not there)
   if (c.times !== undefined) {
     if (!isObj(c.times)) { delete c.times; note(`${cw}: its colour / position / beam times couldn't be read, it uses its fade`); }
