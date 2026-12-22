@@ -26,7 +26,7 @@
     {#if q.body}<p id="q-body">{q.body}</p>{/if}
     {#if q.label && q.value !== undefined}
       <!-- (the field says the body and the hint too: a dialog asked again after a wrong PIN is heard as such) -->
-      <label>{q.label} <input bind:this={input} bind:value aria-label={q.label} type={q.pin ? 'password' : 'text'} inputmode={q.pin || q.digits ? 'numeric' : undefined}
+      <label>{q.label} <input bind:this={input} bind:value data-keyboard aria-label={q.label} type={q.pin ? 'password' : 'text'} inputmode={q.pin || q.digits ? 'numeric' : undefined}
         class:code={q.pin || q.digits} autocomplete={q.pin || q.digits ? 'off' : undefined} maxlength={q.pin || q.digits ? 8 : undefined} onkeydown={held}
         aria-describedby={[q.body && 'q-body', q.hint && 'q-hint'].filter(Boolean).join(' ') || undefined} /></label>
       {#if problem}<p class="hint bad" role="status">{problem}</p>{/if}
