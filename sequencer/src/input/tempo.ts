@@ -60,8 +60,11 @@ export function steadyPulse(times: readonly number[]): { period: number; last: n
     line = fitLine(pts);
   }
   if (!line) return { period: med, last: times[times.length - 1], n: times.length };
-  const kLast = Math.max(...pts.map((p) => p.k));
-  return { period: line.period, last: line.anchor + kLast * line.period, n: pts.length };
+  // the tempo from first to last of the ones kept (every gap counts the same, as a tap tempo should:
+  // the line's slope weighs the middle ones more and read 111 for presses at 112.5), the phase from the line
+  const a = pts.reduce((x, p) => (p.k < x.k ? p : x)), b = pts.reduce((x, p) => (p.k > x.k ? p : x));
+  const period = b.k > a.k ? (b.t - a.t) / (b.k - a.k) : line.period;
+  return { period, last: line.anchor + b.k * line.period, n: pts.length };
 }
 
 /** a tempo folded into 70..180 BPM (where nearly all dance music and most bands sit) */

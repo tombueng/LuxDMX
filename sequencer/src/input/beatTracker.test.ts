@@ -87,13 +87,34 @@ describe('the beat through a breakdown (R26-1)', () => {
   });
 });
 
-describe('a glitch in the input', () => {
+describe('glitches in the input', () => {
   it('the beat 10 ms later from one kick on (a dropped chunk, a nudged record): followed, the tempo does not move', () => {
     const b = 60 / 128, a = 24 * b;
     const { x, kicks } = synthTrack([{ from: 0, to: a, bpm: 128, kick: true }, { from: a + 0.01, to: a + 16, bpm: 128, kick: true }], a + 16, RATE);
     const r = follow(x);
     expect(worst(r.samples.filter((s) => s.t > 6).map((s) => s.bpm - 128))).toBeLessThan(0.03);
     expect(worst(kicks.filter((k) => k > a + 3).map(r.err))).toBeLessThan(0.02);
+  });
+  // (a starved audio thread: Chromium's fake microphone at nice 19 next to a busy machine read 122.6
+  // for 124 with a straight line through the beats)
+  it('up to 150 ms dropped or put in every 4 to 12 s for 90 s: the tempo stays within 0.06', () => {
+    for (const s0 of [1, 2, 3, 4]) {
+      let i0 = s0 * 7919;
+      const rnd = () => { const v = Math.sin(++i0 * 12.9898) * 43758.5453; return v - Math.floor(v); };
+      const base = track('kick-124').x, parts: Float32Array[] = [];
+      let pos = 0, total = 0;
+      while (total < RATE * 90) {
+        const run = Math.floor(RATE * (4 + rnd() * 8)), seg = new Float32Array(run);
+        for (let i = 0; i < run; i++) seg[i] = base[(pos + i) % base.length];
+        pos += run; total += run; parts.push(seg);
+        const g = Math.floor((rnd() * 2 - 1) * RATE * 0.15);
+        if (g > 0) { parts.push(new Float32Array(g)); total += g; } else pos -= g;
+      }
+      const x = new Float32Array(total);
+      let o = 0; for (const p of parts) { x.set(p, o); o += p.length; }
+      const r = follow(x);
+      expect(worst(r.samples.filter((s) => s.t > 8).map((s) => s.bpm - 124))).toBeLessThan(0.06);
+    }
   });
 });
 

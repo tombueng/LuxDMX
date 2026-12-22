@@ -127,54 +127,41 @@ export class BeatTracker {
     return Math.abs(x - Math.round(x)) <= WINDOW ? this.anchor + Math.round(x) * this.period : null;
   }
 
-  // The grid through the beats heard: a straight line through the last 16. When the newest four sit
-  // off the line through the ones before, all on one side: the same tempo moved (a step: a glitch in
-  // the input, a record nudged on the deck) goes on from the new beats at the tempo it had; another
-  // tempo (a ramp: the DJ pitching, a mix into a faster track) from the last six.
-  private stepped = false;
+  // The grid through the beats heard. The tempo: the gaps between the last 16 beats (a gap over a
+  // missed kick or a breakdown counts per beat), the quarter at each end left out, the rest
+  // averaged: a glitch in the input (a starved audio thread catching up, a dropped chunk, the
+  // file's loop in the tests), a record nudged on the deck, moves one or two gaps, not the tempo.
+  // (A straight line through them read 122.6 for 124 after two such glitches.) The beat: on the
+  // middle of the last four, so a moved beat is followed within a couple of beats, and a mix into
+  // another tempo too (or, when it's far off, found again: onset()).
   private refit() {
     const f = this.fit;
     while (f.length > KEEP) f.shift();
     // (more than 32 beats old: from before a breakdown at another pace)
     const old = f[f.length - 1].k - 32;
     while (f.length > 2 && f[0].k < old) f.shift();
-    if (f.length >= 8) {
-      // how many of the newest sit off the line through the ones before them, all on one side
-      let m = 0, head: ReturnType<typeof fitLine> = null, r: number[] = [];
-      for (let n = 1; n <= 4; n++) {
-        const h = fitLine(f.slice(0, -n));
-        if (!h) break;
-        const rn = f.slice(-n).map((p) => (p.t - h.anchor - p.k * h.period) / h.period);
-        if (rn.every((x) => Math.abs(x) > 0.012 && Math.sign(x) === Math.sign(rn[0]))) { m = n; head = h; r = rn; }
-      }
-      if (head && m === 4) {
-        const tl = fitLine(f.slice(-4));
-        // (a ramp's beats drift further off one by one; anything else is a step, or two)
-        const ramp = tl && Math.abs(tl.period / head.period - 1) >= 0.004 && r.every((x, i) => i === 0 || Math.abs(x) > Math.abs(r[i - 1]));
-        if (!ramp) { f.splice(0, f.length - 4); this.period = head.period; this.stepped = true; }
-        else { f.splice(0, f.length - 6); this.stepped = false; }
-      } else if (head) {
-        // not sure yet which: the tempo as it was, the beat halfway onto the new ones
-        const mean = r.reduce((s2, x) => s2 + x, 0) / m;
-        this.period = head.period; this.anchor = head.anchor + mean * head.period * 0.5;
-        const kLast = f[f.length - 1].k;
-        this.anchor += kLast * this.period;
-        for (const h of f) h.k -= kLast;
-        return;
-      }
+    const gaps: number[] = [];
+    for (let i = 1; i < f.length; i++) { const dk = f[i].k - f[i - 1].k; if (dk >= 1) gaps.push((f[i].t - f[i - 1].t) / dk); }
+    // the newest four gaps agree with each other and not with the tempo: it changed (the DJ pitched
+    // up, mixed into a faster track): taken from them at once, the older beats dropped. A glitch
+    // moves one gap, or two the opposite way: never four alike.
+    const new4 = gaps.slice(-4), m4 = new4.reduce((x, y) => x + y, 0) / 4;
+    if (new4.length === 4 && new4.every((g) => Math.abs(g / m4 - 1) < 0.003) && Math.abs(m4 / this.period - 1) > 0.005 && Math.abs(m4 / this.period - 1) < 0.08) {
+      this.period = m4;
+      f.splice(0, f.length - 5);
+    } else if (gaps.length >= 6) {
+      // (fewer, the tempo it had: just after silence the first kicks come a few ms early, the
+      // detector's average still quiet, and two gaps read 127.3 for 128)
+      const sorted = [...gaps].sort((x, y) => x - y), cut = Math.floor(sorted.length / 4), mid = sorted.slice(cut, sorted.length - cut);
+      const P = mid.reduce((x, y) => x + y, 0) / mid.length;
+      if (P > 0 && Math.abs(P / this.period - 1) < 0.08) this.period = P;
     }
-    if (f.length >= 8) this.stepped = false;
-    const line = f.length >= (this.stepped ? 8 : 4) ? fitLine(f) : null;
-    if (line && Math.abs(line.period / this.period - 1) < 0.08) { this.period = line.period; this.anchor = line.anchor; }
-    else {
-      // too few to say a tempo: the phase only (onto the mean of them, at the tempo it has)
-      const P = this.period;
-      this.anchor = f.reduce((s, h) => s + h.t - h.k * P, 0) / f.length;
-    }
+    const P = this.period, last = f.slice(-4).map((h) => h.t - h.k * P).sort((x, y) => x - y), h = last.length >> 1;
+    this.anchor = last.length % 2 ? last[h] : (last[h - 1] + last[h]) / 2;
     // (the anchor on the newest beat, the indexes from there: the numbers stay small)
     const kLast = f[f.length - 1].k;
     this.anchor += kLast * this.period;
-    for (const h of f) h.k -= kLast;
+    for (const x of f) x.k -= kLast;
   }
 
   // how far (in beats, -0.5..0.5) a beat at t sits from this grid
