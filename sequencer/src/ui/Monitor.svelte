@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { say } from './pointer.svelte';
   // DMX output: every channel of a universe as it goes out, live. For "why doesn't my PAR light
   // up?": you see whether its channels get anything, and which fixture sits where. Hover a channel
   // for its fixture and function, click it to select that fixture.
@@ -148,7 +149,7 @@
       <canvas bind:this={canvas} style="width:{cols * cell}px;height:{rows * cell}px" aria-hidden="true"></canvas>
     </button>
   </div>
-  <p class="info">{info || 'Hover a channel to see what it is; click to select its fixture. Blue marks where a fixture starts, red two fixtures on one channel.'}</p>
+  <p class="info">{info || say('Hover a channel to see what it is; click to select its fixture. Blue marks where a fixture starts, red two fixtures on one channel.')}</p>
   <span class="sr" aria-live="polite">{said}</span>
 </Modal>
 

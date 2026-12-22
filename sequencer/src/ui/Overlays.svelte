@@ -4,12 +4,14 @@
   // finger opens the context menu, like a right-click (some touch browsers never send one).
   import Icon from './Icon.svelte';
   import { ui } from './ui.svelte';
+  import { say } from './pointer.svelte';
 
   let press: { x: number; y: number; t: ReturnType<typeof setTimeout>; native: boolean; target: EventTarget | null } | null = null;
   let swallowClick = false;
   function down(e: PointerEvent) {
     swallowClick = false;
     viaKeys = false;
+    if (tip && !(e.target as HTMLElement).closest?.('.holdtip')) tip = null;
     if (ui.menu && !(e.target as HTMLElement).closest('.ctx')) ui.closeMenu();
     if (e.pointerType !== 'touch' || (e.target as HTMLElement).closest?.('[data-no-longpress]')) return;
     const p = { x: e.clientX, y: e.clientY, native: false, target: e.target, t: setTimeout(() => {
@@ -83,12 +85,52 @@
     else if (i < 0 && e.key !== 'Enter' && e.key !== ' ') e.stopPropagation();   // keys meant for the menu don't reach the list behind
   }
   function move(e: PointerEvent) { if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 10) { clearTimeout(press.t); press = null; } }
-  function up() { if (press) { clearTimeout(press.t); press = null; } }
+  function up(e: PointerEvent) { if (press) { clearTimeout(press.t); press = null; } if (e.type === 'pointerup') tapped(e); }
+  // A double tap does what a double-click does (go to a cue, rename a tab): touch browsers send a
+  // dblclick for it only sometimes (iPad Safari hardly ever). Two taps close in time and place on the
+  // same thing: a dblclick there, after the second tap's own click, as a mouse has it; the browser's
+  // own one, if it sends it too, is dropped. `data-no-dbltap` keeps it out where a double tap mustn't
+  // count (a fader checks the pointer itself: a slip of the finger mustn't jump it to full).
+  let lastTap: { at: number; x: number; y: number; el: Element } | null = null, madeAt = -1e9;
+  function tapped(e: PointerEvent) {
+    if (e.pointerType !== 'touch' || swallowClick) { lastTap = null; return; }
+    const el = e.target as Element, now = e.timeStamp, l = lastTap;   // (when the finger lifted, not when a busy page got to it)
+    if (!el?.closest) return;
+    if (l && now - l.at < 450 && Math.hypot(e.clientX - l.x, e.clientY - l.y) < 30 && (l.el === el || l.el.contains(el) || el.contains(l.el))) {
+      lastTap = null;
+      if (el.closest('[data-no-dbltap], input, textarea, select')) return;
+      madeAt = now;
+      const { clientX, clientY } = e;
+      // (after the click this tap makes, as a mouse has it; no click comes: on its own a moment later)
+      const fire = () => { if (el.isConnected) el.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true, clientX, clientY, detail: 2 })); };
+      clearTimeout(dbl?.t); dbl = { fire, t: setTimeout(() => { dbl = null; fire(); }, 250) };
+    } else lastTap = { at: now, x: e.clientX, y: e.clientY, el };
+  }
+  let dbl: { fire: () => void; t: ReturnType<typeof setTimeout> } | null = null;
+  function clicked() { const d = dbl; if (!d) return; clearTimeout(d.t); dbl = null; setTimeout(d.fire, 0); }
+  function nativeDouble(e: MouseEvent) { if (e.isTrusted && e.timeStamp - madeAt < 700) { e.stopPropagation(); e.preventDefault(); } }
+  // A finger held on something that has no menu of its own: its help (the title a mouse sees on
+  // hover) in a bubble above it, in a finger's words. A tap anywhere puts it away.
+  let tip = $state<{ text: string; x: number; y: number; below: boolean } | null>(null);
+  let tipTimer: ReturnType<typeof setTimeout> | undefined;
+  function held(e: MouseEvent) {
+    const touch = !!press;
+    if (press) press.native = true;
+    if (!touch || e.defaultPrevented) return;
+    const t = e.target as HTMLElement;
+    if (!t?.closest || t.closest('input, textarea, select, [contenteditable]')) return;
+    const el = t.closest<HTMLElement>('[title]'), text = el?.getAttribute('title')?.trim();
+    if (!el || !text) return;
+    e.preventDefault();
+    const r = el.getBoundingClientRect(), below = r.top < 90;
+    tip = { text: say(text), x: Math.max(12, Math.min(window.innerWidth - 12, r.left + r.width / 2)), y: below ? r.bottom + 8 : r.top - 8, below };
+    clearTimeout(tipTimer); tipTimer = setTimeout(() => (tip = null), 8000);
+  }
 </script>
 
 <!-- (capture: a light on the stage stops its pointerdown from bubbling, a long press there still counts) -->
 <svelte:window onpointerdowncapture={down} onpointermovecapture={move} onpointerupcapture={up} onpointercancelcapture={up}
-               oncontextmenu={() => { if (press) press.native = true; }}
+               oncontextmenu={held} ondblclickcapture={nativeDouble} onclick={clicked}
                onclickcapture={(e) => { if (swallowClick) { swallowClick = false; e.stopPropagation(); e.preventDefault(); } }}
                onkeydowncapture={menuKeys} onblur={() => ui.closeMenu()} onresize={clampMenu} />
 
@@ -115,15 +157,18 @@
   </div>
 {/if}
 <!-- (one box: the warnings in their own rows above the ordinary message, which can't replace them) -->
+{#if tip}
+  <div class="holdtip" class:below={tip.below} role="tooltip" style="left:{tip.x}px;top:{tip.y}px">{tip.text}</div>
+{/if}
 {#if ui.toastText || ui.warns.length}
   <div class="toast" class:stack={ui.warns.length > 0} style={toastAt}>
     {#each ui.warns as w (w.id)}
-      <div class="tw" role="alert"><Icon name="warn" size={14} /><span>{w.text}</span>
+      <div class="tw" role="alert"><Icon name="warn" size={14} /><span>{say(w.text)}</span>
         {#if w.action}<button class="primary sm" onclick={() => { const a = w.action; ui.dropWarn(w.id); a?.run(); }}>{w.action.label}</button>{/if}
         <button class="ghost sm x" aria-label="Dismiss" title="Dismiss" onclick={() => ui.dropWarn(w.id)}><Icon name="close" size={12} /></button></div>
     {/each}
     {#if ui.toastText}
-      <div class="tr" role="status"><span>{ui.toastText}</span>
+      <div class="tr" role="status"><span>{say(ui.toastText)}</span>
         {#if ui.toastAction}<button class="primary sm" onclick={() => { const a = ui.toastAction; ui.toastText = ''; ui.toastAction = null; a?.run(); }}>{ui.toastAction.label}</button>{/if}</div>
     {/if}
   </div>

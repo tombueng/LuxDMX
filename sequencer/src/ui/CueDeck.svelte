@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pointer, say } from './pointer.svelte';
   import { isLooks, isPlay } from '../model/library';
   import { cueMarkOf, MARK_TITLE } from './risk';
   import { listMarksAt } from './marks';
@@ -217,11 +218,11 @@
       <p>Set some lights, press <b>Record</b>: only the lights you changed go into the cue, everything else is left alone. That's what lets several lists run at once, e.g. house lights and a fog timer next to the show.</p>
       <p><b>Update</b> puts your changes into the selected cue (after a GO, that's the one on stage); the button says which, and turns orange when the stage is showing a different cue.</p>
       <p><b>Edit off stage</b> opens the selected cue here only: the lights go on with what they play until you save it. <b>New off stage</b> does the same for a new look: it starts dark, and Save (or Record) puts it in as a new cue without showing it.</p>
-      <p>Cards: drag to reorder, Ctrl+C / X / V / D to copy, cut, paste, duplicate, Del to delete, right-click (or the Menu key) for more. Double-click a picture to go to that cue, a name to rename it.</p>
+      <p>{say('Cards: drag to reorder, Ctrl+C / X / V / D to copy, cut, paste, duplicate, Del to delete, right-click (or the Menu key) for more. Double-click a picture to go to that cue, a name to rename it.')}</p>
     </Help>
     {#each app.show.cueLists as l (l.id)}
       <button class="tab" class:cur={l.id === app.currentList} onclick={() => { app.currentList = l.id; app.cueSel = []; }} oncontextmenu={(e) => tabMenu(e, l.id)}
-              ondblclick={() => renameList(l)} title="Double-click to rename, right-click for more">
+              ondblclick={() => renameList(l)} title={say('Double-click to rename, right-click for more')}>
         <span class="dot" class:on={status()[l.id]?.running} style={l.color ? `--c:${l.color}` : ''}></span>{l.name}
         <span class="faint">{l.cues.length}</span>
       </button>
@@ -322,7 +323,7 @@
                ondragstart={(e) => dragStart(e, c.id)} ondragover={(e) => dragOver(e, i)} ondrop={drop} ondragend={() => { drag = null; dropAt = null; }}
                onclick={(e) => click(e, c.id)} ondblclick={(e) => { if (!(e.target as HTMLElement).closest('.name')) app.jump(list.id, i); }} oncontextmenu={(e) => menu(e, c.id, i)}>
             <!-- a cue that sets nothing shows the look that carries on into it, faded -->
-            <div class="pic" class:carry={!Object.keys(c.values).length && !c.effects?.length} title={!Object.keys(c.values).length && !c.effects?.length ? 'Sets nothing: the look before carries on (double-click to go to it)' : 'Double-click to go to this cue'}><img class="look" src={svgImage(thumbs[i])} alt="" draggable="false" />
+            <div class="pic" class:carry={!Object.keys(c.values).length && !c.effects?.length} title={say(!Object.keys(c.values).length && !c.effects?.length ? 'Sets nothing: the look before carries on (double-click to go to it)' : 'Double-click to go to this cue')}><img class="look" src={svgImage(thumbs[i])} alt="" draggable="false" />
               {#if c.effects?.length}
                 <span class="fxbadge" title="Runs: {fxNames(c.effects)}"><Icon name="effect" size={12} /><span class="bt">{fxNames(c.effects)}</span></span>
               {/if}
@@ -337,7 +338,7 @@
                        onblur={(e) => { const v = (e.target as HTMLInputElement).value.trim(); if (renaming === c.id && v) { c.name = v; app.markDirty(0); } renaming = null; }} />
               {:else}
                 <!-- svelte-ignore a11y_no_static_element_interactions (F2 and the menu rename too) -->
-                <span class="name" title="{c.name} (double-click to rename, or F2)" ondblclick={(e) => { e.stopPropagation(); renaming = c.id; }}>{c.name}</span>
+                <span class="name" title={say(`${c.name} (double-click to rename, or F2)`)} ondblclick={(e) => { e.stopPropagation(); renaming = c.id; }}>{c.name}</span>
               {/if}
               {#if cur}<span class="tag now">live</span>{:else if next}<span class="tag">next</span>{/if}
             </div>
@@ -363,12 +364,15 @@
           </div>
         {/each}
       </div>
+      <!-- (a finger sees no hover help: what a card does, said under the deck) -->
+      {#if pointer.touch && list.cues.length}<p class="touchhint">Tap a card to pick it, double tap to go to it, hold it for more.</p>{/if}
       <CueInspector />
     {/if}
   </div>
 </div>
 
 <style>
+  .touchhint { margin: .25rem 0 0; font-size: .78rem; color: var(--muted); flex: none; }
   .deck { height: 100%; display: flex; flex-direction: column; min-height: 0; gap: .35rem; padding: .55rem; }
   .tabs h2 { margin-right: .2rem; }
   .tab { padding: .2rem .6rem; border-radius: 999px; font-size: .86rem; }

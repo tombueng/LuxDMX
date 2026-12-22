@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { say } from './pointer.svelte';
   // Walk through the rig at the venue: one light at a time goes full white (Highlight), with its
   // name, address and DIP switches on screen, so a wrong address shows at once ("that's not
   // PAR 3 lighting up"). Arrows or the buttons step, Auto steps by itself. What was seen is ticked
@@ -107,7 +108,7 @@
 <Modal title="Check the patch" {onclose} dock>
   {#if f}
     <div class="pc">
-      <p class="faint">Each light goes full white in turn. If a different one lights up, its address is off. Click a light on the stage or in the list to check that one.</p>
+      <p class="faint">Each light goes full white in turn. If a different one lights up, its address is off. {say('Click a light on the stage or in the list to check that one.')}</p>
       {#if app.output !== 'live'}
         <!-- blind, nothing would light: said, with the way out -->
         <p class="blindnote">You're blind: the lights don't get this. <button onclick={() => void app.askOnStage()}>Send to the stage…</button></p>
