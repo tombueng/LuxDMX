@@ -67,7 +67,7 @@
       </div>
       <!-- (said when it changes: a GO from the keyboard says which cue is up) -->
       <div class="now" role="status" title={now ? `${cueNumber(list, st!.index)}. ${now.name}` : undefined}><span class="faint">Now</span> <b>{now ? `${cueNumber(list, st!.index)}. ${now.name}` : '(nothing)'}</b></div>
-      {#if stepping}<div class="nxt" title={next ? `${cueNumber(list, list.cues.indexOf(next))}. ${next.name}` : undefined}><span class="faint">Next</span> {next ? `${cueNumber(list, list.cues.indexOf(next))}. ${next.name}` : 'end of the list'}{#if atEnd}<button class="ghost sm top" onclick={() => { app.jump(list.id, 0); ui.toast(`${list.name} from the top: ${cueNumber(list, 0)}. ${list.cues[0].name}`, 2500); }} title="Programmed to the end? Cue 1 with its fade, no blackout first">From the top</button>{/if}{#if next && now && now.advance.mode !== 'manual'}{' '}<span class="auto-next">goes by itself</span>{/if}</div>{/if}
+      {#if stepping}<div class="nxt" title={next ? `${cueNumber(list, list.cues.indexOf(next))}. ${next.name}` : undefined}><span class="faint">Next</span> {next ? `${cueNumber(list, list.cues.indexOf(next))}. ${next.name}` : 'end of the list'}{#if atEnd}<button class="ghost sm top" onclick={() => { app.jump(list.id, 0); ui.toast(`${list.name} from the top: ${cueNumber(list, 0)}. ${list.cues[0].name}`, 2500); }} title="Programmed to the end? Cue 1 with its fade, no blackout first">From the top</button>{/if}{#if next && now && now.advance.mode !== 'manual'}{' '}{#if st?.holding}<span class="auto-next holding" title="Jumped onto by hand: it stays here. GO plays on to the next cue.">held here, GO plays on</span>{:else}<span class="auto-next">goes by itself</span>{/if}{/if}</div>{/if}
       <!-- the next cue's note is the standby ("when the lamp goes off"): its own line, readable in a dark booth -->
       {#if next?.note}<div class="standby" title={next.note}>{next.note}</div>{/if}
       {#each over as l (l.id)}{@const c = l.cues[app.status[l.id]?.at ?? -1]}<div class="over" role="status">Also on over the play: <b>{l.name}</b>{c ? ` (${c.name})` : ''} <button class="ghost sm" onclick={() => app.release(l.id)} aria-label="Let go of {l.name}">Let go</button></div>{/each}
@@ -155,6 +155,7 @@
   }
   .standby { grid-column: 2; color: var(--orange); font-size: .95rem; line-height: 1.25; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; }
   .auto-next { font-size: .75rem; color: var(--cyan); border: 1px solid currentColor; border-radius: 999px; padding: 0 .4rem; margin-left: .2rem; }
+  .auto-next.holding { color: var(--orange); }
   .empty { align-self: center; font-size: .85rem; padding-left: .3rem; }
   .bo { position: relative; overflow: hidden; }
   /* (on a locked page it takes a hold: said on the button, a tap did nothing visible) */

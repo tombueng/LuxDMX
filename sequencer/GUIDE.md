@@ -440,7 +440,8 @@ Three more demos come with their own room on the 3D stage:
   name, fade, what follows and the standby note, the cue on stage lit and kept in view with the next two under it, the next one
   marked; holding a row jumps there (a tap doesn't): the cue's look and what it switches (the house
   lights), but no confetti, sparks, flames, CO2 or fog burst from it, armed or not, also not from the
-  lists it starts or follows on into, and no winch moves; the next GO plays on as usual. No number or letter keys (an a or a q brushed
+  lists it starts or follows on into, and no winch moves; the next GO plays on as usual (a follow
+  or wait cue landed on this way holds, see Looks and plays). No number or letter keys (an a or a q brushed
   mid-scene started an effect), no Blinder, Drop or Tempo; Release all and Fade out want holding, and
   so does Release on the GO bar (a tap says so); no Auto GO or Tap there. The
   house lights get GO and Back. Any page can have one (Edit, Add, "A whole cue list").
@@ -473,7 +474,14 @@ Three more demos come with their own room on the 3D stage:
   goes out again (tapping an earlier look still just sets what it names). Back puts what the cue
   switches where it has it (the Preset brings the house lights up again), and fires no machines (nor does what it starts; winches stay put). In a play ("Run as a play"; a list with standby notes or follow-ons when it was opened) a
   cue is what the list adds up to at that point, so Back or a jump to cue 9 shows cue 9 whatever
-  came before. So does a chase or sequence that steps by itself, so going round comes back to step
+  came before. A jump by hand in a play (a card double-clicked, Enter, a row held on Live, `cue 9`
+  on the command line, From the top) and Back land and stay: a cue that follows on or waits holds
+  there until GO, so a rehearsal can sit on it and fix it. The GO bar says "held here, GO plays on",
+  and GO plays the next cue as the follow would have. GO into such a cue runs on as programmed, and
+  a chase or a list of looks keeps stepping by itself after a jump. The rule goes with the quiet
+  jump (nothing fires, winches stay): a jump puts you on a cue, only GO plays the show on. A reload
+  keeps a held cue held. A chase or sequence that steps by itself is built from the top like a
+  play too, so going round comes back to step
   1's look.
 - **A timetable** (the More menu, Timetable; Ctrl+K "schedule"; on a phone Live's ⋯): looks by the
   clock, the opening look at 17:00, the evening one at 21:00, everything off at closing, DJ night
@@ -1012,7 +1020,9 @@ Three more demos come with their own room on the 3D stage:
   leaves, live. Hover a channel to see whose it is and what it does, click to select that fixture.
   Blue marks where a fixture starts, red a channel two fixtures share.
 - **Reloaded by accident?** No "leave this page?" question first: a reload picks up where the show was: the same cues, effects, masters
-  (a list's level pulled down while it isn't playing too, and a Fade out on its way carries on)
+  (a list's level pulled down while it isn't playing too, a Fade out on its way carries on, and so
+  does a cue still fading in: F5 3 s into a 10 s sunrise goes on rising from where it would be by
+  now, over the 7 s left, and its follow-on comes on time)
   and blackout (not flashes someone was holding), the page you were on, the song GO plays, Auto GO
   and ♪, and the box popups reconnect by themselves, no click. A phone remote carries on too. Only
   a reload of that tab within ten minutes (a tab that crashed and was reloaded a little later

@@ -11,7 +11,7 @@
 //     the grand master and blackout
 import { isHeld, enableValue, isGated, isMachine, MACHINE_PROGRAMS, MAX_ON, KINETIC_CTL, kineticOff } from '../model/safety';
 import { FOGGY, type Cue, type CueAction, type CueList, type Effect, type FixtureMode, type Preset, type Resolved, type Show, type Values, type Fixture } from '../model/types';
-import { byShutter, headCellsOf, shutAt, capsOf, isLooks, modeOf, typeMap } from '../model/library';
+import { byShutter, headCellsOf, shutAt, capsOf, isLooks, isPlay, modeOf, typeMap } from '../model/library';
 import { isWide, placesOfLight, spansOf } from '../model/pixelLayout';
 // effects that flash a light's level (what the strobe limit holds back), and the fastest flash it means
 const FLASHERS = new Set(['strobe', 'lightning', 'blockStrobe']);
@@ -213,7 +213,14 @@ export class Engine {
     // (the cue as the list builds it from the top, as its card shows it: what only the cue after it
     // switched on goes out, in a list of looks too)
     // (the cue's states again, the house lights where it has them; no machine fires going back)
-    if (p.running && p.index > 0) this.jumpTo(id, p.index - 1, undefined, 'safe', false, true);
+    if (p.running && p.index > 0) { this.jumpTo(id, p.index - 1, undefined, 'safe', false, true); this.holdHere(id); }
+  }
+  // A jump by hand or Back in a play lands and stays: the cue's follow or wait waits for GO, which
+  // plays on to the next cue as it would have (a rehearsal sits on the follow cue to look at it, it
+  // was on the next one a moment later, R22-9). Chases and lists of looks keep running by themselves.
+  holdHere(id: string) {
+    const l = this.list(id), p = this.players.get(id), c = p?.running ? l?.cues[p.index] : undefined;
+    if (l && p && c && c.advance.mode !== 'manual' && isPlay(l)) p.holding = true;
   }
   // `exact`: only that cue's own values (see ListPlayer.jump)
   // `actions`: true runs the cue's actions; 'safe' (a jump by hand, Back) runs them but leaves the
@@ -319,12 +326,14 @@ export class Engine {
   // a wait or follow carries on where it was instead of starting over).
   startedAgo(id: string) { const p = this.players.get(id); return p?.running ? this.now() - p.startedAt() : 0; }
   backdate(id: string, ago: number) { this.players.get(id)?.since(ago); }
+  // How the cue on stage was timed: -1 its own times, else the fade it was given (a jump: 0)
+  timedBy(id: string) { const p = this.players.get(id); return p?.running && p.fadeOver !== undefined ? p.fadeOver : -1; }
   // The looks played since the list started (a list of looks: a reload replays them to get the same stage).
   history(id: string): string[] { return [...(this.players.get(id)?.played ?? [])]; }
   // the cue on stage was jumped to with only its own values (a cue recorded into a list that wasn't playing)
   exactNow(id: string) { return !!this.players.get(id)?.exactNow; }
   status(id: string): PlayerStatus {
-    return this.players.get(id)?.status(this.now()) ?? { running: false, index: -1, at: -1, progress: 0, releasing: false, weight: 0, master: 1, flashing: false, stamp: 0, cue: '' };
+    return this.players.get(id)?.status(this.now()) ?? { running: false, index: -1, at: -1, progress: 0, releasing: false, weight: 0, master: 1, flashing: false, stamp: 0, cue: '', holding: false };
   }
 
   // Forget a list's state (deleted, or a new show).

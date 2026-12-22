@@ -70,7 +70,7 @@ import { Engine, GENTLE_LEVEL, LIGHT } from './engine/engine';
 import { load } from './perf/load.svelte';
 import { atmosAndMachines, machinesSafe, zeroedFrames } from './output/safe';
 import { OutputThread } from './output/host.svelte';
-import type { PlayerStatus } from './engine/player';
+import { longestFade, type PlayerStatus } from './engine/player';
 import { Bridge, listen } from './output/bridge';
 import { LINK, LinkOutput } from './output/link';
 import { RemoteHost } from './remote/host.svelte';
@@ -847,7 +847,7 @@ class App {
     this.pbAt = now;
     const lists = this.show.cueLists.map((l) => [l.id, this.status[l.id]] as const)
       .filter(([, s]) => s?.running && !s.releasing && !s.flashing).sort(([, a], [, b]) => a!.stamp - b!.stamp)
-      .map(([id, s]) => [id, s!.index, s!.master, Math.round(this.engine.startedAgo(id) * 10) / 10, this.engine.history(id), this.engine.exactNow(id) ? 1 : 0]);
+      .map(([id, s]) => [id, s!.index, s!.master, Math.round(this.engine.startedAgo(id) * 10) / 10, this.engine.history(id), this.engine.exactNow(id) ? 1 : 0, Math.round(this.engine.timedBy(id) * 100) / 100, s!.holding ? 1 : 0]);
     const held = new Set(this.engine.heldEffects());
     // (the level of a list that isn't playing too: pulled down in Program or on a fader, it comes
     // back at that level after the reload; one its fader let go comes back at full on GO, as before)
@@ -910,7 +910,7 @@ class App {
   private resumePlayback() {
     if (this.wasArmed && this.gatedMachines.length) ui.toast('The reload made the machines safe: confetti, flames, sparks and CO2 send nothing, winches stay where they were, until you hold Arm again.', 8000);
     this.wasArmed = false;
-    type Saved = { id: string; lists: [string, number, number, number?, (string | number)[]?, number?][]; fx: string[]; gm: number; gms?: unknown; bo: boolean; at?: number; view?: 'program' | 'live'; autoGo?: number; autoHeld?: boolean; music?: boolean; goList?: string; quiet?: boolean; hz?: string[]; live?: number };
+    type Saved = { id: string; lists: [string, number, number, number?, (string | number)[]?, number?, number?, number?][]; fx: string[]; gm: number; gms?: unknown; bo: boolean; at?: number; view?: 'program' | 'live'; autoGo?: number; autoHeld?: boolean; music?: boolean; goList?: string; quiet?: boolean; hz?: string[]; live?: number };
     let p = PLAYING_TAB.get() as Saved | null;
     PLAYING_TAB.remove();
     this.started = true;
@@ -962,12 +962,13 @@ class App {
   fxSpeed = $state(1);               // the FX speed fader (1: as made), the live page's
   fxSize = $state(1);                // the FX size fader
   othersPlay = $state(false);        // another tab plays this show (this one stays quiet)
-  private applyPlayback(p: { id: string; lists: [string, number, number, number?, (string | number)[]?, number?][]; fx: string[]; gm: number; gms?: unknown; bo: boolean; at?: number; view?: 'program' | 'live'; autoGo?: number; autoHeld?: boolean; music?: boolean; goList?: string; quiet?: boolean; hz?: string[]; live?: number }, cold: boolean) {
+  private applyPlayback(p: { id: string; lists: [string, number, number, number?, (string | number)[]?, number?, number?, number?][]; fx: string[]; gm: number; gms?: unknown; bo: boolean; at?: number; view?: 'program' | 'live'; autoGo?: number; autoHeld?: boolean; music?: boolean; goList?: string; quiet?: boolean; hz?: string[]; live?: number }, cold: boolean) {
     // A cold start of a show that was playing on stage carries on on stage (a bar's tablet switched
     // off and on mustn't leave the chase frozen until someone finds the button); the machines stay
     // safe. A tab that was blind, or wasn't playing anything, starts blind.
     if (cold && p.live) this.setOutput('live');
-    for (const [id, index, master, ago, history, exact] of p.lists) {
+    const gone = Math.max(0, (Date.now() - (p.at ?? Date.now())) / 1000);
+    for (const [id, index, master, ago, history, exact, timed, holding] of p.lists) {
       const l = this.show.cueLists.find((x) => x.id === id);
       if (!l || index < 0 || index >= l.cues.length) continue;
       // a list of looks: the looks played before it too, by cue (each set only what it names; a look
@@ -976,10 +977,18 @@ class App {
         const k = typeof h === 'string' ? l.cues.findIndex((c) => c.id === h) : -1;
         if (k >= 0) this.engine.jumpTo(id, k, 0, false);
       }
-      this.engine.jumpTo(id, index, 0, false, !!exact);
+      // A cue still fading in when the page went (F5 3 s into a 10 s sunrise) fades on from where it
+      // would be by now, from the cue played before it (just put back above), as if nothing had
+      // happened: it snapped to the end, R22-3. `timed`: how it was timed (-1 its own times, else
+      // the fade it was given). A cold start, and a cue that's there already, land at once as before.
+      const cue = l.cues[index], since = typeof ago === 'number' && ago > 0 ? ago + gone : 0;
+      const total = typeof timed !== 'number' ? 0 : timed < 0 ? (cue.delay ?? 0) + longestFade(cue) : timed;
+      const fading = !cold && !exact && total > since;
+      this.engine.jumpTo(id, index, fading ? (timed! < 0 ? undefined : timed) : 0, false, !!exact);
       this.engine.setMaster(id, master);
+      if (holding) this.engine.holdHere(id);          // (a cue jumped onto in a play still waits for GO)
       // its wait or follow carries on (plus the time the reload took), not from the top
-      if (!cold && typeof ago === 'number' && ago > 0) this.engine.backdate(id, ago + Math.max(0, (Date.now() - (p.at ?? Date.now())) / 1000));
+      if (!cold && since > 0) this.engine.backdate(id, since);
     }
     // the levels of the lists that weren't playing (and which of them their fader let go)
     { const q = p as { lm?: unknown; fo?: unknown };
@@ -3964,7 +3973,7 @@ class App {
   }
   // (a jump by hand is for getting there: the cue's states, no confetti or sparks from it)
   jump(id: string, i: number) {
-    this.keepMoment(); this.played(id); this.followSel = true; this.engine.jumpTo(id, i, undefined, 'safe');
+    this.keepMoment(); this.played(id); this.followSel = true; this.engine.jumpTo(id, i, undefined, 'safe'); this.engine.holdHere(id);
     this.holdAuto(id);
   }
   // (the first dance pressed while Auto GO runs: it stays until GO, it was gone after a bar or two)
