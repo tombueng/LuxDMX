@@ -104,7 +104,8 @@
 
 <div class="backdrop" class:dock class:top role="presentation" onclick={(e) => { if (e.target === e.currentTarget && !dock) void tryClose(); }}>
   <div class="modal" class:wide class:xl role="dialog" aria-modal="true" aria-labelledby={titleId} tabindex="-1" bind:this={box} onfocusout={lost}>
-    <span class="sr-only" role="status">{said}</span>
+    <!-- (a live region, not role=status: every dialog had a second "status" then, beside its own messages) -->
+    <span class="sr-only" aria-live="polite" aria-atomic="true">{said}</span>
     <div class="head row">
       <h2 id={titleId}>{title}</h2>
       <span style="flex:1"></span>
