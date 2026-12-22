@@ -449,8 +449,11 @@ Three more demos come with their own room on the 3D stage:
   after the cue on stage; the
   numbers stay with their cues from then on (on the cards, the GO bar, the cue sheet, the phone).
   Type a number into a cue's settings to set it: the cue moves to where that number says (0.5 goes
-  before 1), and a number another cue has is said; once the numbers aren't 1, 2, 3 any more the
-  list's menu has "Renumber the cues 1, 2, 3…".
+  before 1), and a number another cue has is said. Deleting, cutting or moving cues on the deck
+  (Delete, Ctrl+X, Alt+arrows, a drag) keeps every other cue's number, like `delete cue 30` on the
+  command line: after a cut at the tech cue 47 is still 47 (only taking cues off the end of a list
+  numbered 1, 2, 3 leaves it that way). Once the numbers aren't 1, 2, 3 any more the
+  list's menu has "Renumber the cues 1, 2, 3…", the only thing that renumbers.
 - **Fog and haze** run only in the cue that sets them (haze one cue started doesn't drift on into the
   next ones). For haze all night, put it in a list of its own: across lists fog and haze go by the
   highest, like intensity, so the moods' "no fog" doesn't stop it (and that list's fader turns

@@ -2932,7 +2932,11 @@ class App {
     if (!l) return;
     const moving = l.cues.filter((c) => ids.includes(c.id)), rest = l.cues.filter((c) => !ids.includes(c.id));
     const at = Math.max(0, Math.min(rest.length, to - l.cues.slice(0, to).filter((c) => ids.includes(c.id)).length));
-    l.cues = [...rest.slice(0, at), ...moving, ...rest.slice(at)];
+    const order = [...rest.slice(0, at), ...moving, ...rest.slice(at)];
+    // (every cue keeps its number, as `move` and `delete cue 30` on the command line do: the SM's
+    // "GO 47" stays cue 47 after a cut at the tech. Only Renumber renumbers, R22-2)
+    if (order.some((c, i) => c !== l.cues[i])) freezeNumbers(l);
+    l.cues = order;
   }
   // Cues to another list, at its end: the same cues (their ids, everything in them, a number of
   // their own there), and what played them follows (a Live button, a moment on the timeline...).
@@ -2943,6 +2947,9 @@ class App {
     if (!from || !dest || from === dest) return 0;
     this.checkpoint();
     const moving = from.cues.filter((c) => ids.includes(c.id));
+    // (what stays behind keeps its numbers, as a delete does)
+    const first = from.cues.findIndex((c) => ids.includes(c.id));
+    if (first >= 0 && from.cues.slice(first).some((c) => !ids.includes(c.id))) freezeNumbers(from);
     from.cues = from.cues.filter((c) => !ids.includes(c.id));
     for (const c of moving) delete c.num;
     numbersFor(dest, dest.cues.length, moving);
@@ -3010,6 +3017,9 @@ class App {
     const l = this.list;
     if (!l) return;
     const first = l.cues.findIndex((c) => ids.includes(c.id));
+    // (the numbers stay, as `delete cue 30` keeps them: cue 31 is still 31. Only the last cues going
+    // changes no number, R22-2)
+    if (first >= 0 && l.cues.slice(first).some((c) => !ids.includes(c.id))) freezeNumbers(l);
     l.cues = l.cues.filter((c) => !ids.includes(c.id));
     // Like a file manager: the selection moves on to what's now in that place.
     const next = l.cues[Math.min(first, l.cues.length - 1)];
