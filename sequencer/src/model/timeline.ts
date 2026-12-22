@@ -278,18 +278,35 @@ export function keepSongUp(now: WithSet, to: WithSet): boolean {
   arrange(to, b, k);
   return true;
 }
+// Cues that play a song name it by its place in the set: when the set changes, they follow their
+// song (`map`: old place to new, undefined: the song went, so the action does too)
+type WithCues = { cueLists?: { cues: { actions?: { do: string; song?: number }[] }[] }[] };
+function followSongs(s: WithSet, map: (i: number) => number | undefined) {
+  for (const l of (s as WithCues).cueLists ?? []) for (const c of l.cues) {
+    if (!c.actions?.some((a) => a.do === 'song' && a.song !== undefined)) continue;
+    c.actions = c.actions.flatMap((a) => {
+      if (a.do !== 'song' || a.song === undefined) return [a];
+      const k = map(a.song);
+      return k === undefined ? [] : [{ ...a, song: k }];
+    });
+    if (!c.actions.length) delete c.actions;
+  }
+}
 // a song into the set at `at` (the end when left out); the one that's up stays up
 export function addSong(s: WithSet, t: Timeline, at?: number) {
   const songs = songsOf(s), cur = songIndex(s), k = Math.max(0, Math.min(songs.length, at ?? songs.length));
   songs.splice(k, 0, t);
+  followSongs(s, (i) => (i >= k ? i + 1 : i));
   arrange(s, songs, cur < 0 ? k : cur + (k <= cur ? 1 : 0));
 }
 // song `from` to place `to`; the one that's up stays up, wherever it goes
 export function moveSong(s: WithSet, from: number, to: number) {
   const songs = songsOf(s), cur = songs[songIndex(s)];
   if (from < 0 || from >= songs.length || to < 0 || to >= songs.length || from === to) return;
-  const [t] = songs.splice(from, 1);
+  const order = songs.map((_, i) => i), [t] = songs.splice(from, 1);
   songs.splice(to, 0, t);
+  order.splice(to, 0, order.splice(from, 1)[0]);
+  followSongs(s, (i) => order.indexOf(i));
   arrange(s, songs, songs.indexOf(cur));
 }
 // a song out of the set; when it was the one up, the next one is (or the one before, at the end)
@@ -297,6 +314,7 @@ export function removeSong(s: WithSet, i: number) {
   const songs = songsOf(s), cur = songIndex(s);
   if (i < 0 || i >= songs.length) return;
   songs.splice(i, 1);
+  followSongs(s, (k) => (k === i ? undefined : k > i ? k - 1 : k));
   arrange(s, songs, i < cur ? cur - 1 : i === cur ? Math.min(i, songs.length - 1) : cur);
 }
 // The song's first look: for each list it plays, the first cue placed for it (whenever that comes)

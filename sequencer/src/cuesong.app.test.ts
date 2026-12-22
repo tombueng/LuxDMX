@@ -8,6 +8,7 @@ import { mendShow } from './model/mend';
 import { emptyShow } from './model/format';
 import { actionText } from './model/actions';
 import type { Timeline, TimelineItem } from './model/timeline';
+import type { Show } from './model/types';
 
 const manual = { mode: 'manual' as const };
 const goto = (id: string, at: number, list: string, cue: string): TimelineItem => ({ id, at, lane: `list:${list}`, do: { do: 'goto', list, cue } });
@@ -79,5 +80,22 @@ describe('a play cue starts a song', () => {
     expect(a.do).toBe('song');
     expect(a.part).toBeUndefined();
     expect(notes.join(' ')).toMatch(/part/);
+  });
+});
+
+describe('a cue that plays a song follows it when the set changes', () => {
+  type App = { show: Show };
+  const cueOf = (app: App) => app.show.cueLists.find((l) => l.id === 'P')!.cues.find((c) => c.id === 'p2')!;
+  const songOf = (app: App) => { const a = cueOf(app).actions?.find((x) => x.do === 'song'); return a && a.do === 'song' ? a.song : undefined; };
+  it('moved, a song added before it, and the song gone', async () => {
+    const { app } = await show();
+    const { moveSong, addSong, removeSong } = await import('./model/timeline');
+    moveSong(app.show, 1, 0);
+    expect(songOf(app)).toBe(0);
+    addSong(app.show, { name: 'New', duration: 10, items: [] }, 0);
+    expect(songOf(app)).toBe(1);
+    removeSong(app.show, 1);
+    expect(songOf(app)).toBeUndefined();
+    expect(cueOf(app).actions).toBeUndefined();
   });
 });

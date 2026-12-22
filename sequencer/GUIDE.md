@@ -462,7 +462,7 @@ Three more demos come with their own room on the 3D stage:
   and plays it, and its timed cues and effects run over the play (the GO bar doesn't count the song's
   lists as *also on over the play*). The play goes on with GO as ever; when the song ends its last
   look stays (or the set's look between songs comes up). Only a GO or a follow-on starts it: a jump by
-  hand onto the cue, Back, or the song's own cues never do (a rehearsal jump doesn't start the music). For a play (cues
+  hand onto the cue, Back, or the song's own cues never do (a rehearsal jump doesn't start the music). Reorder the set and the cue still plays its song; take the song out and the action goes with it. For a play (cues
   with standby notes or follow-ons, or the list says so) the generated live page shows the whole cue list the way a play is run: number,
   name, fade, what follows and the standby note, the cue on stage lit and kept in view with the next two under it, the next one
   marked; holding a row jumps there (a tap doesn't): the cue's look and what it switches (the house
