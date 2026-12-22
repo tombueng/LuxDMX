@@ -146,7 +146,9 @@
   <button class="show" onclick={() => (ui.modal = 'shows')} title="Your shows: open, new, duplicate, templates">
     <Icon name="folder" /><span class="name">{app.show.meta.name || 'Untitled'}</span>
     <!-- (not "saved" next to "changed in another tab": that one says which copy is behind) -->
-    {#if !app.otherNewer || app.saveFailed}<span class="saved" class:dirty={!app.saved} class:failed={app.saveFailed} title={app.saveFailed ? "This browser isn't keeping the show (its storage is full or blocked): save it as a file" : app.saved ? 'Saved in this browser' : 'Saving…'}>{app.saveFailed ? 'not saved' : app.saved ? 'saved' : '…'}</span>{/if}
+    <!-- (on a tablet or a phone the word gives the name its room: the tick stays, review 25) -->
+    {#if !app.otherNewer || app.saveFailed}<span class="saved" class:dirty={!app.saved} class:failed={app.saveFailed} class:loose={app.saved && !app.saveFailed && app.storageKept === false}
+      title={app.saveFailed ? "This browser isn't keeping the show (its storage is full or blocked): save it as a file" : !app.saved ? 'Saving…' : app.storageKept === false ? 'Saved in this browser. The browser may clear it one day: keep a copy (Shows, Save as file)' : 'Saved in this browser'}>{#if !app.saveFailed}<span class="tick" class:off={!app.saved}><Icon name="check" size={12} /></span>{/if}<span class="sw">{app.saveFailed ? 'not saved' : app.saved ? 'saved' : '…'}</span></span>{/if}
   </button>
 
   <!-- (the other tab's save is newer: a tap takes its version; a change here would save over it) -->
@@ -237,8 +239,10 @@
   .lockedname { display: inline-flex; align-items: center; gap: .35rem; padding: .32rem .6rem; color: var(--orange); }
   .lockedname .name { color: var(--text); }
   /* (as wide saving as saved: the bar doesn't jump every time the show is saved) */
-  .saved { font-size: .76rem; color: var(--green); display: inline-block; min-width: 2.7em; text-align: left; } .saved.dirty { color: var(--muted); }
+  .saved { font-size: .76rem; color: var(--green); display: inline-block; text-align: left; } .saved .sw { display: inline-block; min-width: 2.7em; } .saved.dirty { color: var(--muted); }
   .saved.failed { color: var(--pink); font-weight: 600; display: inline-block; }   /* (on a phone too) */
+  .saved { white-space: nowrap; } .tick :global(svg) { vertical-align: -.1em; margin-right: .15em; } .tick.off { visibility: hidden; }   /* (its room kept while it saves: the name doesn't jump) */
+  .saved.loose { color: var(--orange); }   /* (saved, but the browser may clear it: the title says, Shows has the copy) */
   .modes { display: inline-flex; background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 2px; }
   .modes button { border: 0; background: none; border-radius: 999px; padding: .3rem .85rem; color: var(--muted); }
   .modes button.cur { background: var(--panel2); color: var(--text); box-shadow: inset 0 0 0 1px var(--line2); }
@@ -302,7 +306,7 @@
     .brand, .gm .lab, .gm b { display: none; }          /* (the slider shows the master; its title says it) */
     .music:not(.on) { display: none; }                   /* (in the ⋯ menu; shown while it listens) */
     .show { max-width: 10rem; }
-    .saved:not(.failed) { display: none; }               /* (the name gets the room: it was "O" at 140 %; the show's menu says it) */
+    .saved:not(.failed) .sw { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }   /* (the name gets the room: it was "O" at 140 %; the tick says it, the word is for a screen reader) */
     .toolbar :global(button[aria-label="Explanations"]), .toolbar :global(button[aria-label="Find anything"]) { display: none; }
     .top { gap: .45rem; }
   }
@@ -314,7 +318,7 @@
     .modes button:not(.cur) .lbl { display: none; }
     .modes :global(svg) { display: inline-block; }
     .bpm :global(input) { width: 4.6em !important; }
-    .saved { display: none; }                            /* (the show's menu says it) */
+    .saved .sw { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }   /* (the tick, the word for a screen reader) */
     .gm input { width: 52px; }
     .show { min-width: 2.6rem; }                         /* (its folder icon at least: the shows) */
     .top { gap: .3rem; }

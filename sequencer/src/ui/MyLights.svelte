@@ -4,6 +4,7 @@
   // addresses to set on the real ones, and the way on (try the looks, set up the heads).
   import { draws3dFast } from '../perf/gpu';
   import Modal from './Modal.svelte';
+  import KeepNote from './KeepNote.svelte';
   import FixtureEditor from './FixtureEditor.svelte';
   import Icon from './Icon.svelte';
   import { app } from '../app.svelte';
@@ -153,6 +154,7 @@
         {#if made.heads.length}<button onclick={() => { const h = made!.heads; program(); setThemUp(h); }}><Icon name="mover" />Set up the heads</button>{/if}
         <button onclick={program}>Go on in Program</button>
       </div>
+      <KeepNote />
       {#if !app.bridges.length}<p class="box"><Icon name="warn" /><span>The lights get nothing yet: no LuxDMX box is connected.</span> <button onclick={() => { tryLooks(); ui.askBox++; }}><Icon name="link" />Connect your box</button></p>{/if}
       {#each made.unsure as u (u.what)}<p class="box"><Icon name="wizard" /><span>Not sure about the channels of the {u.what.toLowerCase()}? Set the first one to address {app.show.fixtures.find((f) => f.id === u.ids[0])?.address ?? 1}, then it shows you its channels one by one.</span> <button onclick={() => findOut(u)}><Icon name="wizard" />Find out the channels</button></p>{/each}
       <h3>Set these addresses on your lights</h3>

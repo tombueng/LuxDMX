@@ -16,6 +16,7 @@
   import WidgetEditor from './WidgetEditor.svelte';
   import StageView from './StageView.svelte';
   import ReadyBar from './ReadyBar.svelte';
+  import KeepNote from './KeepNote.svelte';
   import GoStrip from './GoStrip.svelte';
   import LiveChips from './LiveChips.svelte';
   import { fogTimer as makeFogTimer } from './actions';
@@ -507,6 +508,7 @@
 
 <div class="live">
   <ReadyBar />
+  <div class="keepwrap"><KeepNote /></div>
   <div class="bar row" class:unlocking={unlockAt > 0} style="--hold:{HOLD_MS}ms">
     <div class="pages" role="tablist" aria-label="Pages" use:tablist>
       {#each tabs as p (p.id)}
@@ -686,4 +688,5 @@
   /* sized like the buttons next to them */
   /* fingers: the Stop and the next-up chip as big as the buttons next to them */
   .pickl { display: flex; flex-direction: column; gap: .5rem; width: min(380px, 100%); } .pickl p { margin: 0; } .pickl ul { list-style: none; margin: 0; padding: 0; max-height: 50vh; overflow: auto; display: flex; flex-direction: column; gap: .15rem; } .pickl .ck { display: flex; gap: .4rem; align-items: center; }
+  .keepwrap { padding: .4rem .6rem 0; } .keepwrap:empty { display: none; }
 </style>
