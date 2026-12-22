@@ -184,8 +184,8 @@ test('the DMX output monitor: what goes out on each channel, and whose it is', a
   await mon.getByRole('button', { name: 'Close' }).click();
   await expect(page.locator('.fl li.oitem.sel .nm')).toHaveText(['Wash']);
   // the strip under the stage opens it too, on that universe, and says the universe is sending
-  await expect(page.locator('.dmx .u.live')).toHaveText('U0');
-  await page.locator('.dmx .u', { hasText: 'U0' }).click();
+  await expect(page.locator('.dmx .u.live[data-u="0"]')).toHaveText('Sending');   // (in words, review 25)
+  await page.locator('.dmx .u[data-u="0"]').click();
   await expect(page.getByRole('dialog', { name: 'DMX output' })).toContainText('Universe 0');
   await page.keyboard.press('Escape');
   // the first dimmer is at full on the wire, and the monitor said so too
