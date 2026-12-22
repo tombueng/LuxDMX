@@ -271,6 +271,9 @@ export class Engine {
     const at = l?.restart === 'resume' && p.lastIndex >= 0 && p.lastIndex < (l?.cues.length ?? 0) ? p.lastIndex : 0;
     this.jumpTo(id, at);
   }
+  // Move in black: the lights the cue on stage would move in black but leaves alone, because another
+  // list or an effect lit them at the GO (light id: who lit it)
+  markHeld(id: string): Record<string, string> { const p = this.players.get(id); return p?.running ? { ...p.markHeld } : {}; }
   // Move in black: the lights something other than list `id` lights right now (another list, an
   // effect running by hand), by who lights them. Such a light isn't moved in black (R22-6).
   litElsewhere(id: string): Map<string, string> {
@@ -293,7 +296,7 @@ export class Engine {
   // The live cue of a list was edited (or a preset it uses): show the change.
   refresh(id?: string) {
     const presets = this.presetMap(), fxLights = this.fxLights();
-    for (const [lid, p] of this.players) { const l = this.list(lid); if (l && (!id || id === lid)) p.refresh(l, presets, fxLights); }
+    for (const [lid, p] of this.players) { const l = this.list(lid); if (l && (!id || id === lid)) p.refresh(l, presets, fxLights, () => this.litElsewhere(lid)); }
   }
   toggle(id: string) { if (this.isOn(id)) this.release(id); else this.start(id); }
   release(id: string, fade?: number) { const l = this.list(id); if (l) this.player(id).release(l, this.now(), fade); }

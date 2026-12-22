@@ -1,6 +1,8 @@
 <script lang="ts">
   import { isLooks, isPlay } from '../model/library';
   import { cueMarkOf, MARK_TITLE } from './risk';
+  import { listMarksAt } from './marks';
+  import { DEFAULT_MARK_DELAY } from '../engine/markMoves';
   import { revealIn } from './reveal';
   import { cueNumber, numbered } from '../model/cuenum';
   // Cue lists as decks of cards. Every card shows a picture of the look at that cue, its timing and
@@ -23,6 +25,10 @@
   // what plays (held while the view is hidden; it's read again the moment it's shown)
   const status = whileShown(() => app.status);
   const st = $derived(list ? status()[list.id] : undefined);
+  // move in black: what each cue moves in the dark (the cards' M chip), and on the cue on stage the
+  // lights it leaves alone because another list lit them at the GO
+  const blackMoves = $derived(list ? listMarksAt(app.show, list, app.showRev) : []);
+  const blackHeld = $derived(list && st?.running ? (st.cue, app.engine.markHeld(list.id)) : {});
   // the cue on stage stays in view as the show goes on (a long list in a short panel)
   const liveId = $derived(st?.running ? st.cue : '');
   $effect(() => {
@@ -273,6 +279,13 @@
           onchange={(e) => { const v = (e.target as HTMLInputElement).valueAsNumber; if (Number.isFinite(v) && v >= 20 && v <= 300) list.bpm = Math.round(v); else delete list.bpm; app.markDirty(0); }} /> BPM</label>
       <label class="ck" title="A play, tracking as on a desk: each cue builds on the one before (a light a cue doesn't touch keeps what it had), Record goes after the cue on stage, and the live page shows the whole list (hold a cue to jump). Off: a list of looks, each sets the lights it names and leaves the others as they are">
         <input type="checkbox" checked={isPlay(list)} onchange={(e) => { list.play = (e.target as HTMLInputElement).checked; if (list.play) { if (!list.cues.length && !list.record) list.record = 'changes'; app.chooseLiveList(list.id); ui.toast(`On Live, GO and Space play "${list.name}" now`, 4000); } app.markDirty(0); }} aria-label="Run as a play" /> Run as a play <span class="faint">(tracking)</span></label>
+      {#if isPlay(list)}
+        <label class="ck" title="Move in black: a head that's dark in a cue already moves to the position, colour and beam of the next cue where it comes up, so the audience never sees it swing in. Only lights that are out (and a moment after they went out); never a level, a winch or a machine. The cards say which cue moves which lights (M).">
+          <input type="checkbox" checked={!!list.markMoves} onchange={(e) => app.setMarkMoves(list, (e.target as HTMLInputElement).checked)} aria-label="Move in black" /> Move in black</label>
+        {#if list.markMoves}
+          <label title="How long after a light has gone out it starts to move (one that's dark at the GO moves at once)">after <NumField value={list.markDelay ?? DEFAULT_MARK_DELAY} min={0} max={60} step={0.5} required label="Move in black after" width="4em" onset={(v) => { if (v !== undefined) app.setMarkMoves(list, true, v); }} /> s</label>
+        {/if}
+      {/if}
       <label>Colour <input type="color" value={list.color ?? '#45d85c'} oninput={(e) => (list.color = (e.target as HTMLInputElement).value)} aria-label="List colour" /></label>
       <button class="ghost danger" onclick={() => { const id = list.id, name = list.name, also = app.removeList(id); app.toastUndo(`Deleted the list "${name}"${also ? ` (and what played it: ${also})` : ''}`); }}><Icon name="trash" />Delete list</button>
     </div>
@@ -336,6 +349,11 @@
               {#if risk === 'hazard'}<span class="chip orange" title={MARK_TITLE.hazard}><Icon name="warn" size={11} /><span class="bt">machine</span></span>
               {:else if risk === 'winch'}<span class="chip winch" title={MARK_TITLE.winch}>⇅<span class="bt">winch</span></span>
               {:else if risk === 'once'}<span class="chip orange" title="Fires confetti (once): only while armed">1×</span>{/if}
+              {#if blackMoves[i]}
+                {@const held = cur ? Object.entries(blackHeld).filter(([id]) => blackMoves[i]!.lights.includes(id)).map(([, by]) => by) : []}
+                <span class="chip mark" class:held={held.length > 0} data-mark={blackMoves[i]!.lights.length}
+                      title="{blackMoves[i]!.text}{held.length ? `. Not now: lit by ${[...new Set(held)].join(', ')} at the GO, so left where it is` : ''}">M{blackMoves[i]!.lights.length}{#if held.length}<span class="bt">, but lit by {[...new Set(held)].join(', ')}</span>{/if}</span>
+              {/if}
               {#if c.actions?.length}<span class="chip violet" title="Also does {c.actions.length} thing{c.actions.length > 1 ? 's' : ''} when it starts"><Icon name="bolt" size={11} />{c.actions.length}</span>{/if}
               <!-- how many lights it sets, by the chips (the picture stays clean) -->
               <!-- (a narrow card says it with a lamp and the number: "12 lights" cut to "1…" read as one) -->
@@ -400,11 +418,14 @@
   @container card (max-width: 210px) { .count .w { display: none; } .count :global(svg) { display: inline; flex: none; } .count { flex: none; }
     /* (the warning sign alone, its title says the rest: with the word, "Big finish"'s chips ran past
        its edge and hid how many lights it sets) */
-    .chip.orange .bt, .chip.winch .bt { display: none; }
+    .chip.orange .bt, .chip.winch .bt, .chip.mark .bt { display: none; }
     /* (four chips and more: the number of lights gives way, cut it read as a smaller number) */
     .chips:has(> .chip:nth-child(4)) .count { display: none; }
     .chips:has(> .chip:nth-child(5)) .chip.violet { display: none; } }
   .bt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* move in black: a quiet blue-grey M (it's not a warning); held back for another list, dashed */
+  .chip.mark { color: #9fc4ff; border-color: #6f9fe855; background: #6f9fe814; font-weight: 650; display: inline-flex; min-width: 0; }
+  .chip.mark.held { border-style: dashed; color: var(--muted); }
   .pic.carry > .look { opacity: .45; }
   .prog { position: absolute; left: 6px; right: 6px; bottom: 3px; height: 3px; border-radius: 2px; background: var(--line); overflow: hidden; }
   .prog div { height: 100%; background: var(--green); }

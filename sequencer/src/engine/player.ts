@@ -418,7 +418,7 @@ export class ListPlayer {
 
   // A cue changed (Update, an earlier cue edited, a preset): show the live cue's look as it now is,
   // keep each light's timing.
-  refresh(list: CueList, presets: Map<string, Preset>, fxLights?: (effect: string) => string[]) {
+  refresh(list: CueList, presets: Map<string, Preset>, fxLights?: (effect: string) => string[], litElsewhere?: () => Map<string, string>) {
     const i = this.running ? list.cues.findIndex((c) => c.id === this.cueId) : -1;
     if (i < 0) return;
     this.trackCache = null;                    // (a cue changed: from the top again)
@@ -437,6 +437,10 @@ export class ListPlayer {
     }
     const marks = !this.exact && marksMoves(list) ? marksAt(list, i, presets, target, fxLights) : {};
     for (const id of Object.keys(this.markHeld)) delete marks[id];
+    // (one that's new: not when something else lights it right now, as at a GO)
+    const fresh = Object.keys(marks).filter((id) => !this.tracks[id]?.mark), others = fresh.length ? litElsewhere?.() : undefined;
+    for (const id of fresh) { const by = others?.get(id); if (by !== undefined) { this.markHeld = { ...this.markHeld, [id]: by }; delete marks[id]; } }
+    if (!marksMoves(list)) this.markHeld = {};
     for (const id of Object.keys(marks)) target[id] ??= {};
     for (const [id, tr] of Object.entries(this.tracks)) {
       const v = target[id];
@@ -464,7 +468,8 @@ export class ListPlayer {
         if (tr.own) { const keep = heldFor(m.to, tr.to); tr.own = tr.to; if (keep) tr.to = overlay(tr.to, keep); }
         continue;
       }
-      tr.mark = { to: m.to, at: trackEnd(tr) + markDelayOf(list), fade: this.fade, ...(this.times ? { times: this.times } : {}) };
+      // (dark all along in this cue: it can go now, from the cue's start)
+      tr.mark = { to: m.to, at: isDark(tr.from) && isDark(tr.to) ? this.cueAt : trackEnd(tr) + markDelayOf(list), fade: this.fade, ...(this.times ? { times: this.times } : {}) };
     }
     this.fxTo = list.cues[i].effects ?? [];
   }

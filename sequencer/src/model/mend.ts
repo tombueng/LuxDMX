@@ -500,6 +500,8 @@ function mendList(l: Obj, note: Note) {
   fixNum(l, 'releaseTime', 0, 3600, where, note);
   fixNum(l, 'bpm', 20, 300, where, note);
   if (l.play !== undefined && typeof l.play !== 'boolean') delete l.play;
+  if (l.markMoves !== undefined && typeof l.markMoves !== 'boolean') delete l.markMoves;
+  fixNum(l, 'markDelay', 0, 60, where, note);
   if (l.record !== undefined && l.record !== 'changes' && l.record !== 'looks') delete l.record;
   if (l.color !== undefined && typeof l.color !== 'string') delete l.color;
   l.cues = withIds(l.cues, `${where}, cues`, note);

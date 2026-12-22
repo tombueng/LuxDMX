@@ -138,6 +138,20 @@ describe('playback', () => {
     expect(p.markedIds()).not.toContain('A');
   });
 
+  it('switched on in the middle of a cue: the same check, a head another list lights stays put', () => {
+    const house: CueList = { id: 'H', name: 'House lights', end: 'stop', cues: [cue('h1', { A: { intensity: 0.5, pan: 0.2, tilt: 0.2 } })] };
+    const l = play({ markMoves: undefined }), r = rig([l, house]);
+    r.e.go('H'); r.to(0.5); r.e.go('P'); r.to(1);
+    l.markMoves = true; r.e.refresh('P');
+    expect(r.A(r.to(3)).pan).toBe(51);
+    expect(r.e.markHeld('P')).toEqual({ A: 'House lights' });
+    // House lights let go, the next GO: now it's dark, q2 moves it at once (over q2's 2 s)
+    r.e.stop('H'); r.to(3.5); r.e.go('P');
+    expect(r.A(r.to(4)).pan).toBeGreaterThan(51);
+    expect(r.A(r.to(5.6)).pan).toBe(204);
+    expect(r.e.markHeld('P')).toEqual({});
+  });
+
   it('off: the same list without markMoves plays as tracked, the dark head waits and swings in with the fade', () => {
     const r = rig([play({ markMoves: undefined })]);
     r.e.go('P'); let f = r.to(1);
