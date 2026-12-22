@@ -63,6 +63,7 @@ import { getModel, getSong, putModel, putSong } from './store/audio';
 import { moveCueRefs, prune, prunedText } from './model/prune';
 import { stageSvg } from './ui/thumb';
 import { cueLooks } from './engine/cuelook';
+import { DEFAULT_MARK_DELAY } from './engine/markMoves';
 import { cellLookAt, resolveValues } from './engine/resolve';
 import { numberFixtures } from './model/numbers';
 import { runCommand } from './app/command';
@@ -2846,6 +2847,15 @@ class App {
   private lookToRecord(eng: Engine): (id: string) => Resolved | undefined {
     const settled = eng.settled(this.show.fixtures.map((f) => f.id));
     return (id) => settled[id] ?? this.look[id];
+  }
+  // Move in black for a play (R22-6), and how long after a light went out it moves: the cue on stage
+  // takes it in at once (a head dark in it moves now, one fading out once it's out)
+  setMarkMoves(list: CueList, on: boolean, delay?: number) {
+    if (on) list.markMoves = true; else delete list.markMoves;
+    if (delay !== undefined && Number.isFinite(delay)) { const d = Math.max(0, Math.min(60, delay)); if (d === DEFAULT_MARK_DELAY) delete list.markDelay; else list.markDelay = d; }
+    this.markDirty(0);
+    this.engine.refresh(list.id);
+    if (delay === undefined) ui.toast(on ? `"${list.name}" moves its heads in black now: the M on a card says which lights it moves for which cue` : `"${list.name}" doesn't move in black any more`, 4000);
   }
   record(into?: string, opt: { num?: number; fade?: number; name?: string; cueOnly?: boolean } = {}): boolean {
     // (Record takes over what's on stage: Save or Leave first, recorded.ts says it. A new look built off

@@ -4,6 +4,7 @@ import type { Advance, Show, Values } from '../model/types';
 import { cueNumber } from '../model/cuenum';
 import { actionText } from '../model/actions';
 import { printedAt } from './patchsheet';
+import { markPlan, marksMoves } from '../engine/markMoves';
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 // (a show's name inside a CSS string in the page's style: quotes and backslashes escaped, no tags)
@@ -46,20 +47,31 @@ export function runs(names: string[]): string {
   const all = [...parts, ...loose];
   return all.length > 12 ? `${all.slice(0, 10).join(', ')} and ${all.length - 10} more` : all.join(', ');
 }
+// Move in black: what each cue of a list moves in the dark, "moves Spot 1–3 in black for 12"
+function blackMoves(show: Show, l: Show['cueLists'][number]): string[] {
+  if (!marksMoves(l)) return l.cues.map(() => '');
+  const presets = new Map(show.presets.map((p) => [p.id, p])), names = new Map(show.fixtures.map((f) => [f.id, f.name]));
+  const lights = (eid: string) => { const e = show.effects.find((x) => x.id === eid); return !e ? [] : e.group ? show.groups.find((g) => g.id === e.group)?.fixtures ?? [] : e.fixtures ?? []; };
+  return markPlan(l, presets, lights).map((m) => {
+    const by = new Map<number, string[]>();
+    for (const [id, x] of Object.entries(m)) by.set(x.cue, [...(by.get(x.cue) ?? []), names.get(id) ?? '?']);
+    return [...by].sort((a, b) => a[0] - b[0]).map(([k, ns]) => `moves ${runs(ns)} in black for ${cueNumber(l, k)}`).join(' · ');
+  });
+}
 function rows(show: Show, only?: string): Row[] {
   const fx = new Map(show.effects.map((e) => [e.id, e.name]));
   const lists = new Map(show.cueLists.map((l) => [l.id, l.name]));
-  return show.cueLists.filter((l) => !only || l.id === only).flatMap((l) => l.cues.map((c, i) => ({
+  return show.cueLists.filter((l) => !only || l.id === only).flatMap((l) => { const black = blackMoves(show, l); return l.cues.map((c, i) => ({
     list: l.name, n: cueNumber(l, i), name: c.name,
     fade: `${c.fade} s${c.delay ? ` (delay ${c.delay} s)` : ''}${c.fadeOut !== undefined && c.fadeOut !== c.fade ? `, out ${c.fadeOut} s` : ''}`,
     then: then(c.advance),
-    lights: lightsOf(show, c.values),
+    lights: [lightsOf(show, c.values), black[i]].filter(Boolean).join(' · '),
     effects: (c.effects ?? []).map((id) => fx.get(id) ?? '?').join(', '),
     actions: (c.actions ?? []).map((a) => a.do === 'song' ? actionText(show, a) : a.do === 'blackout' ? `blackout ${a.on ? 'on' : 'off'}` : a.do === 'off' ? 'everything off' : a.do === 'master' ? `level of ${lists.get(a.list)} to ${Math.round(a.level * 100)}%`
       : a.do === 'goto' ? `play "${show.cueLists.find((l) => l.id === a.list)?.cues.find((x) => x.id === a.cue)?.name ?? '?'}" on ${lists.get(a.list) ?? '?'}`
       : `${{ start: 'start', go: 'GO on', release: 'fade out', stop: 'stop' }[a.do]} ${lists.get(a.list) ?? '?'}`).join(', '),
     note: c.note ?? '',
-  })));
+  })); });
 }
 
 // `decimal`: ',' for a spreadsheet that writes 2,5 (German Excel): then the columns are split by ';'

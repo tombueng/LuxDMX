@@ -18,6 +18,7 @@ const FLASHERS = new Set(['strobe', 'lightning', 'blockStrobe']);
 const FLASH_HZ = 20;
 const SHOT_KEYS = new Set(['confetti', 'bubbles', 'flame', 'sparks', 'co2', 'fog', 'haze', 'fan']);
 import { ListPlayer, rampAt, type PlayerStatus, type Ramp } from './player';
+import { isDark } from './markMoves';
 import { lerpResolved, resolveValues, spreadCells, stripCells } from './resolve';
 import { due as dueItems, type TimelineItem } from '../model/timeline';
 import { DARK, fitLook, renderFixture, level } from './render';
@@ -231,7 +232,7 @@ export class Engine {
     if (fade !== undefined && !Number.isFinite(fade)) fade = undefined;     // (a word as a fade: the cue's own)
     this.jumped.delete(id);
     this.wake(id);
-    const cue = this.player(id).jump(l, i, this.now(), this.presetMap(), ++this.seq, fade, this.lastStage, exact, this.fxLights(), this.getShow().presets, asPlay);
+    const cue = this.player(id).jump(l, i, this.now(), this.presetMap(), ++this.seq, fade, this.lastStage, exact, this.fxLights(), this.getShow().presets, asPlay, undefined, () => this.litElsewhere(id));
     // Actions can start lists whose cues start lists: a few levels deep is a show, more is a loop.
     if (actions && cue?.actions && this.depth < 8) {
       this.depth++;
@@ -260,7 +261,7 @@ export class Engine {
     if (!l || !cue) return;
     const before = history.filter((c) => c !== cue.id).map((c) => l.cues.find((x) => x.id === c)).filter((c) => !!c);
     this.wake(id);
-    this.player(id).jump(l, i, this.now(), this.presetMap(), ++this.seq, fade, this.lastStage, exact, this.fxLights(), this.getShow().presets, false, !exact && isLooks(l) ? [...before, cue] : undefined);
+    this.player(id).jump(l, i, this.now(), this.presetMap(), ++this.seq, fade, this.lastStage, exact, this.fxLights(), this.getShow().presets, false, !exact && isLooks(l) ? [...before, cue] : undefined, () => this.litElsewhere(id));
     this.jumped.add(id);
   }
   // Start a list: from its first cue, or (restart: resume) where it was when it stopped.
@@ -270,6 +271,23 @@ export class Engine {
     const at = l?.restart === 'resume' && p.lastIndex >= 0 && p.lastIndex < (l?.cues.length ?? 0) ? p.lastIndex : 0;
     this.jumpTo(id, at);
   }
+  // Move in black: the lights the cue on stage would move in black but leaves alone, because another
+  // list or an effect lit them at the GO (light id: who lit it)
+  markHeld(id: string): Record<string, string> { const p = this.players.get(id); return p?.running ? { ...p.markHeld } : {}; }
+  // Move in black: the lights something other than list `id` lights right now (another list, an
+  // effect running by hand), by who lights them. Such a light isn't moved in black (R22-6).
+  litElsewhere(id: string): Map<string, string> {
+    const now = this.now(), out = new Map<string, string>();
+    for (const [lid, p] of this.players) {
+      if (lid === id || !p.running || p.weightAt(now) * this.masterOf(p) <= 0.002) continue;
+      const name = this.list(lid)?.name ?? 'another list';
+      for (const [fid, v] of Object.entries(p.look(now))) if (!out.has(fid) && !isDark(v)) out.set(fid, name);
+      for (const e of p.fxOn(now).ids) for (const fid of this.fxLights()(e)) if (!out.has(fid)) out.set(fid, name);
+    }
+    const lights = this.fxLights(), fx = this.getShow().effects;
+    for (const e of this.liveEffects()) for (const fid of lights(e)) if (!out.has(fid)) out.set(fid, `the effect ${fx.find((x) => x.id === e)?.name ?? ''}`.trim());
+    return out;
+  }
   // an effect's lights (by its own pick or its group)
   private fxLights() {
     const show = this.getShow();
@@ -278,7 +296,7 @@ export class Engine {
   // The live cue of a list was edited (or a preset it uses): show the change.
   refresh(id?: string) {
     const presets = this.presetMap(), fxLights = this.fxLights();
-    for (const [lid, p] of this.players) { const l = this.list(lid); if (l && (!id || id === lid)) p.refresh(l, presets, fxLights); }
+    for (const [lid, p] of this.players) { const l = this.list(lid); if (l && (!id || id === lid)) p.refresh(l, presets, fxLights, () => this.litElsewhere(lid)); }
   }
   toggle(id: string) { if (this.isOn(id)) this.release(id); else this.start(id); }
   release(id: string, fade?: number) { const l = this.list(id); if (l) this.player(id).release(l, this.now(), fade); }
@@ -567,7 +585,9 @@ export class Engine {
   settled(fids: string[]): Record<string, Resolved> {
     const now = this.now(), show = this.getShow(), out: Record<string, Resolved> = {};
     const ps = [...this.players.values()].filter((p) => p.running && p.weightAt(now) > 0);
-    const want = fids.filter((fid) => ps.some((p) => p.fading(fid, now)));
+    // (and the lights a list moves in black: Record keeps where a light is in its cue, never where it
+    // waits in the dark for a later one)
+    const want = fids.filter((fid) => ps.some((p) => p.fading(fid, now) || p.marked(fid)));
     if (!want.length) return out;
     const modes = this.modesOf(show);
     const order = ps.map((p) => ({ p, prio: PRIO[this.list(p.id)?.priority ?? 'normal'], look: p.settledLook() }))

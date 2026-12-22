@@ -374,6 +374,15 @@ whose cues advance on their own, a theatre show is a list you step through with 
   programmer holds (in a play the cues track through) or each touched fixture with its whole look.
   Unset: `settings.recordChanges` decides (so a file from before plays and records as it did). The
   app sets `changes` on a new play.
+- `markMoves` (optional, a play only): `true` moves lights in black. A light that's dark in a cue
+  (no level of its own or of a cell in the cue as it tracks) already takes the position, colour and
+  beam it has in the next cue where it comes up, so it doesn't swing in while it fades up. Never a
+  level, fog, haze, a machine, a winch (`hoist`) or raw channels; never a light one of the cue's
+  effects runs on, or one another list or an effect lights at the GO. Nothing is stored in the cues:
+  it's worked out from the list. Unset or `false`: off, the list plays as it always did.
+  `markDelay` (optional, seconds 0 to 60, default 1): how long after a light has gone out it's moved
+  (one that's dark at the GO moves at once). The move takes the cue's fade, or its own colour /
+  position / beam times.
 - `bpm` (optional) is the song's tempo: when a set list makes this the list GO plays, the show
   tempo (`settings.bpm`) is set to it. Following the music overrides it while it's on.
 - A cue's `values` lists only the fixtures it sets. Fixtures it doesn't list keep what the list had
