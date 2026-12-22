@@ -70,8 +70,11 @@ const LEVELS = ['intensity', 'white', 'amber', 'uv', 'fog', 'haze', 'confetti', 
 // A cue's longest fade: its fade, its fade out, its own colour / position / beam times. What a
 // follow waits for and what its progress counts (a follow after fade 1 with an 8 s pan cut the pan
 // off at 1 s).
-export const longestFade = (c: Pick<Cue, 'fade' | 'fadeOut' | 'times'>) =>
-  Math.max(c.fade, c.fadeOut ?? c.fade, ...Object.values(c.times ?? {}).filter((x): x is number => typeof x === 'number'));
+// A cue's fade in seconds: its beats at `bpm` when it has a fade in beats
+export const cueFade = (c: Pick<Cue, 'fade' | 'fadeBeats'>, bpm?: number) =>
+  c.fadeBeats !== undefined && c.fadeBeats >= 0 && bpm && bpm > 0 ? c.fadeBeats * 60 / bpm : c.fade;
+export const longestFade = (c: Pick<Cue, 'fade' | 'fadeOut' | 'times' | 'fadeBeats'>, bpm?: number) =>
+  Math.max(cueFade(c, bpm), c.fadeOut ?? cueFade(c, bpm), ...Object.values(c.times ?? {}).filter((x): x is number => typeof x === 'number'));
 // a level at its highest: the light's own, or one of its cells' (a ring with only its rim lit is lit)
 const CELLY = new Set<string>(CELL_ATTRS);
 const lv = (r: Resolved | undefined, k: (typeof LEVELS)[number]) => (!r ? 0 : CELLY.has(k) ? topLevel(r, k as CellAttr) : (r[k] ?? 0));
@@ -151,6 +154,7 @@ export class ListPlayer {
   // the fade the cue on stage was given instead of its own times (a jump at 0, a GO with a time),
   // undefined: its own (fade, delay, colour and position times). A reload carries the fade on as it was.
   fadeOver: number | undefined;
+  bpm = 120;              // the tempo a fade in beats is timed at (the engine's, each frame)
   private weight: Ramp = { from: 0, to: 0, start: 0, dur: 0 };
   private releasing = false;
   private held = false;   // reached the end of a 'stop' list: stays on the last cue
@@ -295,7 +299,7 @@ export class ListPlayer {
     }
     const own = !exact && !asPlay && !after && isLooks(list);
     const target = after ? after.reduce((t, c) => { for (const [id, v] of Object.entries(ownLook(c, presets))) t[id] = t[id] ? overlay(t[id], v) : v; return t; }, {} as Record<string, Resolved>) : exact || own ? ownLook(cue, presets) : this.tracked(list, i, presets, presetsKey);
-    const fade = fadeOverride ?? cue.fade, fadeOut = fadeOverride ?? cue.fadeOut ?? cue.fade;
+    const ownFade = cueFade(cue, this.bpm), fade = fadeOverride ?? ownFade, fadeOut = fadeOverride ?? cue.fadeOut ?? ownFade;
     const times = fadeOverride === undefined && cue.times && Object.keys(cue.times).length ? cue.times : undefined;
     const at = now + (fadeOverride !== undefined ? 0 : (cue.delay ?? 0));
     // Move in black: the lights dark in this cue that come up later, moved to how they come up (a
@@ -499,7 +503,7 @@ export class ListPlayer {
     // Never faster than 20 steps a second, whatever the numbers say (a 0 typed by accident must not
     // turn a loop into a 40 Hz strobe).
     if (a.mode === 'wait') due = this.cueAt + Math.max(0.05, a.time);
-    else if (a.mode === 'follow') due = this.cueAt + (cue.delay ?? 0) + longestFade(cue) + Math.max(0, a.time);
+    else if (a.mode === 'follow') due = this.cueAt + (cue.delay ?? 0) + longestFade(cue, bpm) + Math.max(0, a.time);
     else if (a.mode === 'beats') due = this.cueAt + Math.max(0.25, a.beats) * 60 / Math.max(1, bpm);
     return Math.max(due, this.cueAt + 0.05);
   }
