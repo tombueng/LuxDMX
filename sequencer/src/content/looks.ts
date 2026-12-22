@@ -90,3 +90,79 @@ export function starterLooks(show: Show, caps: (id: string) => RigCaps, newId: (
   });
   return { list, effects };
 }
+
+// ---- a DJ's looks (These are my lights, for a DJ): what Auto GO goes through by the music's energy.
+// Calm ones for a breakdown (low, slow drifts, long fades), medium ones for the groove (two colours,
+// heads sweeping, a chase), big ones for the drop (everything up, the heads out over the crowd, fast).
+// Every look moves something; fades in beats, so a 1-bar Auto GO's fade lands at any tempo.
+interface DjLook { name: string; energy: 'calm' | 'medium' | 'big'; beats: number; mood: Look['mood']; crowd?: boolean;
+  fx: { on: 'heads' | 'pars' | 'bars' | 'colored'; kind: string }[] }
+const DJ_LOOKS: DjLook[] = [
+  { name: 'Deep blue', energy: 'calm', beats: 8, mood: (_, u) => ({ color: lerp(C.deepBlue, C.purple, u), intensity: 0.45 }), fx: [{ on: 'heads', kind: 'drift' }] },
+  { name: 'Warm glow', energy: 'calm', beats: 8, mood: () => ({ color: C.amber, intensity: 0.4 }), fx: [{ on: 'heads', kind: 'pan' }] },
+  { name: 'Ocean', energy: 'calm', beats: 8, mood: (_, u) => ({ color: lerp(C.deepBlue, C.cyan, u), intensity: 0.55 }), fx: [{ on: 'heads', kind: 'drift' }, { on: 'bars', kind: 'wave' }] },
+  { name: 'Magenta and cyan', energy: 'medium', beats: 2, mood: (_, __, k) => ({ color: k % 2 ? C.cyan : C.magenta, intensity: 0.85 }), fx: [{ on: 'heads', kind: 'pan' }] },
+  { name: 'Sunset chase', energy: 'medium', beats: 2, mood: (_, u) => ({ color: lerp(C.orange, C.magenta, u), intensity: 0.9 }), fx: [{ on: 'pars', kind: 'chase' }, { on: 'heads', kind: 'circle' }] },
+  { name: 'Green and amber', energy: 'medium', beats: 2, mood: (_, __, k) => ({ color: k % 3 === 1 ? C.amber : C.green, intensity: 0.85 }), fx: [{ on: 'bars', kind: 'wave' }, { on: 'heads', kind: 'circle' }] },
+  { name: 'Red and blue', energy: 'medium', beats: 2, mood: (_, __, k) => ({ color: k % 2 ? C.blue : C.red, intensity: 1, preset: k % 2 ? 'Blue' : 'Red' }), fx: [{ on: 'heads', kind: 'pan' }, { on: 'pars', kind: 'chase' }] },
+  { name: 'Party', energy: 'big', beats: 1, crowd: true, mood: (_, __, k) => ({ color: k % 2 ? C.cyan : C.magenta, intensity: 1 }), fx: [{ on: 'colored', kind: 'rainbow' }, { on: 'heads', kind: 'ballyhoo' }] },
+  { name: 'Red storm', energy: 'big', beats: 0, crowd: true, mood: () => ({ color: C.red, intensity: 1, preset: 'Red' }), fx: [{ on: 'pars', kind: 'chase' }, { on: 'bars', kind: 'wave' }, { on: 'heads', kind: 'ballyhoo' }] },
+  { name: 'Purple rain', energy: 'big', beats: 1, crowd: true, mood: (_, __, k) => ({ color: k % 2 ? C.cool : C.purple, intensity: 1 }), fx: [{ on: 'colored', kind: 'colorChase' }, { on: 'heads', kind: 'circle' }] },
+];
+// the effects the looks share (one each, so the Live page gets a handful of buttons, not one per look):
+// the rig's own (content/myRig.ts: Head circle, Head sweep, PAR chase, Bar wave...) where there is
+// one, else made here
+const DJ_FX: Record<string, { kind: string; name: string; params: Record<string, unknown> }> = {
+  drift: { kind: 'circle', name: 'Heads drift', params: { size: 0.15, speed: 16 } },
+  pan: { kind: 'pan', name: 'Heads sweep', params: { size: 0.3, speed: 8 } },
+  circle: { kind: 'circle', name: 'Heads circle', params: { size: 0.25, speed: 4 } },
+  ballyhoo: { kind: 'ballyhoo', name: 'Heads ballyhoo', params: { size: 0.4, speed: 8 } },
+  chase: { kind: 'chase', name: 'Chase', params: { speed: 1, low: 0.15 } },
+  wave: { kind: 'wave', name: 'Wave', params: { low: 0.2, speed: 4 } },
+  rainbow: { kind: 'rainbow', name: 'Rainbow', params: { speed: 8 } },
+  colorChase: { kind: 'colorChase', name: 'Colour chase', params: { speed: 2 } },
+};
+
+/** `bpm`: the show's tempo (a fade in beats keeps its seconds at it too, for what reads only seconds) */
+export function djLooks(show: Show, caps: (id: string) => RigCaps & { cells?: boolean }, newId: (prefix: string) => string, name = 'Looks', bpm = show.settings.bpm): { list: CueList; effects: Effect[] } {
+  const fx = [...show.fixtures].filter((f) => caps(f.id).light).sort((a, b) => a.x - b.x);
+  const colored = fx.filter((f) => caps(f.id).color);
+  if (!colored.length) return starterLooks(show, caps, newId, name);       // (dimmers only: a warm and a cool level)
+  const on = {
+    heads: fx.filter((f) => caps(f.id).position), bars: fx.filter((f) => caps(f.id).cells),
+    pars: colored.filter((f) => !caps(f.id).position && !caps(f.id).cells), colored,
+  };
+  const nth = new Map<string, number>(), perType = new Map<string, number>();
+  for (const f of colored) { const n = perType.get(f.typeId) ?? 0; nth.set(f.id, n); perType.set(f.typeId, n + 1); }
+  const byName = new Map(show.presets.filter((p) => p.kind === 'color').map((p) => [p.name.toLowerCase(), p.id]));
+  const xs = fx.map((f) => f.x), x0 = Math.min(...xs), x1 = Math.max(...xs);
+  const list: CueList = { id: newId('l'), name, cues: [], end: 'stop' };
+  const effects: Effect[] = [], made = new Map<string, string>();
+  const groupOf = (e: Effect) => (e.group ? show.groups.find((g) => g.id === e.group)?.fixtures ?? [] : e.fixtures ?? []);
+  // an effect on these lights: the rig's own of that kind on exactly them, or one made once
+  const effectFor = (role: keyof typeof on, key: string): string | undefined => {
+    const ids = on[role], def = DJ_FX[key];
+    if (!ids.length || !def) return undefined;
+    const want = new Set(ids.map((f) => f.id)), k = `${role}:${key}`;
+    if (made.has(k)) return made.get(k);
+    const same = key !== 'drift' && show.effects.find((e) => e.kind === def.kind && groupOf(e).length === want.size && groupOf(e).every((id) => want.has(id)));
+    const id = same ? same.id : newId('e');
+    if (!same) effects.push({ id, name: role === 'heads' || role === 'colored' ? def.name : `${def.name} (${role === 'pars' ? 'PARs' : 'bars'})`, kind: def.kind, fixtures: ids.map((f) => f.id), params: { ...def.params } });
+    made.set(k, id);
+    return id;
+  };
+  for (const look of DJ_LOOKS) {
+    const values: Record<string, Values> = {};
+    for (const f of fx) {
+      const u = x1 > x0 ? (f.x - x0) / (x1 - x0) : 0.5, m = look.mood(f, u, nth.get(f.id) ?? 0), c = caps(f.id);
+      const v: Values = { intensity: m.intensity };
+      if (c.color && m.color) { const pid = m.preset && byName.get(m.preset.toLowerCase()); v.color = pid ? { preset: pid } : m.color; }
+      if (c.cct && !c.color && m.color) v.cct = look.energy === 'calm' ? 0.25 : 0.6;
+      if (c.position) Object.assign(v, (look.crowd ? c.aim?.crowd : c.aim?.stage) ?? { pan: 0.5, tilt: look.crowd ? 0.75 : 0.62 });
+      values[f.id] = v;
+    }
+    const ids = look.fx.map((x) => effectFor(x.on, x.kind)).filter((x): x is string => !!x);
+    list.cues.push({ id: newId('c'), name: look.name, values, fade: Math.round(look.beats * 60 / bpm * 100) / 100, fadeBeats: look.beats, advance: { mode: 'manual' }, energy: look.energy, ...(ids.length ? { effects: [...new Set(ids)] } : {}) });
+  }
+  return { list, effects };
+}

@@ -91,7 +91,7 @@ test('R25-10 radio groups: one Tab stop each, the arrows move and pick (My light
   expect(await page.evaluate(() => document.activeElement?.closest('[role=radiogroup]')?.getAttribute('aria-label') ?? null)).toBeNull();
   // What is it for: Down picks A play
   const what = d.getByRole('radiogroup', { name: 'What is it for' });
-  await what.getByRole('radio', { name: /Looks to play/ }).focus();
+  await what.getByRole('radio', { name: /Looks for a DJ/ }).focus();
   await page.keyboard.press('ArrowDown');
   await expect(what.getByRole('radio', { name: /A play/ })).toHaveAttribute('aria-checked', 'true');
   await d.getByRole('button', { name: 'Close' }).click();

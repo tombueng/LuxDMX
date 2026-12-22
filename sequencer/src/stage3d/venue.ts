@@ -77,12 +77,14 @@ export interface Venue extends Stage {
 }
 
 // The hall or the pub, with the band (a Venue); any other room is one of the demos' (a Stage).
-// `act`: who is on the stage. 'band' (the default) plays; 'none' is a stage without them (a play, a
+// `act`: who is on the stage. 'band' (the default) plays; 'dj' a DJ (your own stage: the booth in the
+// middle, the hall and the pub: their stage empty, the crowd as for a band); 'none' is a stage without them (a play, a
 // service, a premiere): no band, no drum kit or backline, no flags or shoulders in the audience, the
 // banners and screens with the show's own name.
-export function buildVenue(o?: { crowd?: number; room?: 'hall' | 'pub'; band?: string; act?: 'band' | 'none' }): Venue;
-export function buildVenue(o?: { crowd?: number; room?: RoomId; band?: string; act?: 'band' | 'none'; custom?: Room }): Stage;
-export function buildVenue(o: { crowd?: number; room?: RoomId; band?: string; act?: 'band' | 'none'; custom?: Room } = {}): Venue | Stage {
+export type Act = 'band' | 'dj' | 'none';
+export function buildVenue(o?: { crowd?: number; room?: 'hall' | 'pub'; band?: string; act?: Act }): Venue;
+export function buildVenue(o?: { crowd?: number; room?: RoomId; band?: string; act?: Act; custom?: Room }): Stage;
+export function buildVenue(o: { crowd?: number; room?: RoomId; band?: string; act?: Act; custom?: Room } = {}): Venue | Stage {
   if (isDemoRoom(o.room)) return buildRoom(o.room, o);   // (your own stage: its room in o.custom)
   const room = o.room === 'pub' ? 'pub' : 'hall', pub = room === 'pub', L = LAYOUT[room];
   const M = {
@@ -367,7 +369,7 @@ export function buildVenue(o: { crowd?: number; room?: RoomId; band?: string; ac
   }
   }
   // (everything from here to the people at work is the band's: left out when nobody plays)
-  const bandFrom = group.children.length, noBand = o.act === 'none';
+  const bandFrom = group.children.length, noBand = o.act === 'none' || o.act === 'dj', calm = o.act === 'none';
   const { band, alive, mics, kitInfo, strummers, drumMics, printed: kickHead } = buildBand(group, M, L, DECK);
   printed.push(...kickHead);
   const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
@@ -480,7 +482,7 @@ export function buildVenue(o: { crowd?: number; room?: RoomId; band?: string; ac
     })
     : buildCrowd(o.crowd ?? (softwareGL() ? 160 : 420), {
       z0: D / 2 + 2.6, z1: D / 2 + 15.8, spread: (z) => Math.min(14.5, 6 + (z - D / 2) * 0.6),
-      keepOut: (x, z) => Math.abs(x) < 3.75 && z > FZ - 2.6, banner: backdrop, flags: noBand ? 0 : 10, ...(noBand ? { riders: 0, calm: true } : {}),
+      keepOut: (x, z) => Math.abs(x) < 3.75 && z > FZ - 2.6, banner: backdrop, flags: noBand ? 0 : 10, ...(calm ? { riders: 0, calm: true } : {}),
     });
   group.add(crowd.group);
   let shown = 0;
@@ -517,7 +519,7 @@ export function buildVenue(o: { crowd?: number; room?: RoomId; band?: string; ac
     // (the crowd comes in on the second frame: the first, with the stage and the hall, shows sooner)
     if (!crowd.group.visible && ++shown > 1) crowd.group.visible = true;
     // (an audience at a play or a service doesn't jump to the lights)
-    crowd.update(t, beat, noBand ? Math.min(energy, 0.15) : energy, col);
+    crowd.update(t, beat, calm ? Math.min(energy, 0.15) : energy, col);
     // the band moves with the crowd's excitement (it follows the lights: calm in a quiet intro, all
     // out at a drop). No music: they stop where the last bar began (sticks down on the drums, the
     // strumming hands still) and wait, not miming to nothing

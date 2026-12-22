@@ -7,7 +7,7 @@
   export interface KeptWorld {
     renderer: T.WebGLRenderer; canvas: HTMLCanvasElement; scene: T.Scene; camera: T.PerspectiveCamera; wash: T.SpotLight[];
     venue: ReturnType<typeof import('./venue').buildVenue>; rig: import('./rig').Rig; particles: import('./particles').Particles;
-    builtRoom: string; builtAct: 'band' | 'none'; shape: string | null; free: () => void;
+    builtRoom: string; builtAct: 'band' | 'dj' | 'none'; shape: string | null; free: () => void;
     // your own venue model in its scene (and which stored file it is): read once per world
     custom: T.Object3D | null; customFor: string;
   }
@@ -1625,11 +1625,11 @@
   // a show with another room: that room is built (and the camera goes to its front view); another
   // name: only the banners are painted again
   let builtRoom = '';
-  // who is on the stage (settings.stage3d.act): the band, or nobody (a play, a service, a premiere:
-  // the banners and screens show the show's own name then)
+  // who is on the stage (settings.stage3d.act): the band, a DJ at the booth, or nobody (a play, a
+  // service, a premiere: the banners and screens show the show's own name then)
   const act = $derived(app.show.settings.stage3d?.act ?? 'band');
-  const bandShown = $derived(app.show.settings.bandName || (act === 'none' ? app.show.meta.name : ''));
-  let builtAct: 'band' | 'none' = 'band';
+  const bandShown = $derived(app.show.settings.bandName || (act !== 'band' ? app.show.meta.name : ''));
+  let builtAct: 'band' | 'dj' | 'none' = 'band';
   $effect(() => {
     const r = room, a = act;
     if (!holding) return;

@@ -17,7 +17,7 @@
   import ModelFinder from './ModelFinder.svelte';
   import ManualOrder from './ManualOrder.svelte';
   import { leaveStage } from './leave';
-  import { startMyRig } from './myRigStart';
+  import { startMyRig, type Purpose } from './myRigStart';
   import { setThemUp } from './actions';
   import { MY_LIGHTS } from '../store/kept';
   import { DECK, stageSize } from '../stage3d/geometry';
@@ -48,17 +48,19 @@
   let size = $state({ ...SIZES[1].size });
   function pickSize(id: string) { const s = SIZES.find((x) => x.id === id)!; sizeId = id; size = { ...s.size }; }
   let name = $state('My show');
-  // what it's for: looks to play (a band, a party, a DJ) or a play with numbered cues and GO
-  let forPlay = $state(false);
+  // what it's for: looks for a band (or a party), looks for a DJ (by the music's energy, heads moving,
+  // the DJ booth on the 3D stage), or a play with numbered cues and GO
+  let purpose = $state<Purpose>('band');
+  const forPlay = $derived(purpose === 'play');
   // the last answers back (this browser), kept as they're given
-  type Kept = { rows: Partial<Row>[]; sizeId: string; size: typeof size; name: string; forPlay?: boolean };
+  type Kept = { rows: Partial<Row>[]; sizeId: string; size: typeof size; name: string; forPlay?: boolean; purpose?: Purpose };
   const last = MY_LIGHTS.get() as Kept | null;
   if (last && Array.isArray(last.rows)) {
     for (const r of rows) { const l = last.rows.find((x) => x.key === r.key); if (l) Object.assign(r, { count: Math.max(0, Math.min(r.max, Number(l.count) || 0)), typeId: r.types.includes(l.typeId!) ? l.typeId : r.typeId, own: l.own?.modes?.length ? l.own : undefined, mode: l.own ? l.mode ?? '' : '', spot: r.spots.includes(l.spot!) ? l.spot : r.spot, start: l.start ?? null }); }
-    size = stageSize(last.size); sizeId = last.sizeId ?? ''; name = last.name || 'My show'; forPlay = !!last.forPlay;
+    size = stageSize(last.size); sizeId = last.sizeId ?? ''; name = last.name || 'My show'; purpose = last.purpose === 'dj' || last.purpose === 'play' ? last.purpose : last.forPlay ? 'play' : 'band';
   }
   $effect(() => {
-    const v = { rows: rows.map((r) => ({ key: r.key, count: r.count, typeId: r.typeId, own: r.own, mode: r.mode, spot: r.spot, start: r.start })), sizeId, size, name, forPlay };
+    const v = { rows: rows.map((r) => ({ key: r.key, count: r.count, typeId: r.typeId, own: r.own, mode: r.mode, spot: r.spot, start: r.start })), sizeId, size, name, purpose };
     const plain = JSON.parse(JSON.stringify(v));
     untrack(() => MY_LIGHTS.set(plain));
   });
@@ -109,16 +111,16 @@
   const H = $derived(Math.max(24, Math.min(70, (92 * size.d) / size.w)));
   const COLOR: Record<string, string> = { par: 'var(--orange)', head: 'var(--cyan)', bar: 'var(--violet)', strobe: '#fff', fog: 'var(--muted)' };
 
-  let made = $state<{ play?: boolean; looks: number; lights: typeof patch.lights; heads: string[]; lamps: string[]; unsure: { what: string; ids: string[] }[] } | null>(null), working = $state(false), err = $state('');
+  let made = $state<{ play?: boolean; dj?: boolean; looks: number; lights: typeof patch.lights; heads: string[]; lamps: string[]; unsure: { what: string; ids: string[] }[] } | null>(null), working = $state(false), err = $state('');
   async function make() {
     if (working || !total || !await leaveStage()) return;
     working = true; err = '';
     try {
       const unsureRows = rowsIn.filter((r) => r.unsure && !r.own).map((r) => ({ what: r.what, type: typeOf(r).id }));
-      const lights = patch.lights, looks = await startMyRig(haves, size, name, forPlay);
+      const lights = patch.lights, looks = await startMyRig(haves, size, name, purpose);
       const ids = app.show.fixtures.map((f) => f.id);
       const unsure = unsureRows.map((u) => ({ what: u.what, ids: app.show.fixtures.filter((f) => f.typeId === u.type).map((f) => f.id) })).filter((u) => u.ids.length);
-      made = { play: forPlay, looks, lights, heads: ids.filter((i) => app.caps(i).position), lamps: ids.filter((i) => app.kinds[i] !== 'fog' && app.kinds[i] !== 'sfx'), unsure };
+      made = { play: forPlay, dj: purpose === 'dj', looks, lights, heads: ids.filter((i) => app.caps(i).position), lamps: ids.filter((i) => app.kinds[i] !== 'fog' && app.kinds[i] !== 'sfx'), unsure };
       ui.stage3d = draws3dFast();      // (a computer that draws 3D in software starts in 2D)
     } catch (e) { err = (e as Error).message; } finally { working = false; }
   }
@@ -157,7 +159,7 @@
 <Modal title={made ? 'Your show is ready' : 'These are my lights'} {onclose} wide top>
   {#if made}
     <div class="done">
-      <p class="big">{made.lights.length} light{made.lights.length === 1 ? '' : 's'} in their places{made.play ? `, ${made.looks} looks to start the cues from, and an empty list "The play": set the lights, Record, and each cue gets the next number. On Live, GO and Space play it` : made.looks ? `, ${made.looks} looks to play` : ''}. Change anything you like, nothing here is fixed. More of them, or fewer? These are my lights remembers what you said.</p>
+      <p class="big">{made.lights.length} light{made.lights.length === 1 ? '' : 's'} in their places{made.play ? `, ${made.looks} looks to start the cues from, and an empty list "The play": set the lights, Record, and each cue gets the next number. On Live, GO and Space play it` : made.looks ? `, ${made.looks} looks to play${made.dj ? ' (calm, medium and big ones: on Live, ♪ and Auto GO with energy go through them by the music, the strobe kept to half under Find anything)' : ''}` : ''}. Change anything you like, nothing here is fixed. More of them, or fewer? These are my lights remembers what you said.</p>
       <div class="row go">
         {#if made.play}<button class="primary" onclick={program} data-autofocus><Icon name="plus" />Record the first cue</button>
         {:else}<button class="primary" onclick={tryLooks} data-autofocus><Icon name="play" />{made.looks ? 'Try the looks' : 'To the Live page'}</button>{/if}
@@ -240,8 +242,9 @@
           <text x="50" y={H + 13} text-anchor="middle" font-size="4" fill="var(--muted)">the audience</text>
         </svg>
         <div class="seg" role="radiogroup" use:radios aria-label="What is it for">
-          <button role="radio" aria-checked={!forPlay} class:on={!forPlay} onclick={() => (forPlay = false)}><b>Looks to play</b><span>a band, a party, a DJ</span></button>
-          <button role="radio" aria-checked={forPlay} class:on={forPlay} onclick={() => (forPlay = true)}><b>A play</b><span>numbered cues, one GO after the other</span></button>
+          <button role="radio" aria-checked={purpose === 'band'} class:on={purpose === 'band'} onclick={() => (purpose = 'band')}><b>Looks for a band</b><span>or a party: washes, splits, a party look</span></button>
+          <button role="radio" aria-checked={purpose === 'dj'} class:on={purpose === 'dj'} onclick={() => (purpose = 'dj')}><b>Looks for a DJ</b><span>heads moving, chases, Auto GO by the music's energy</span></button>
+          <button role="radio" aria-checked={forPlay} class:on={forPlay} onclick={() => (purpose = 'play')}><b>A play</b><span>numbered cues, one GO after the other</span></button>
         </div>
         <label class="nm">Name <input type="text" maxlength="60" bind:value={name} aria-label="Name of the show" /></label>
       </section>
