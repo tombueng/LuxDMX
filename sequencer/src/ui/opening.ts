@@ -21,8 +21,13 @@ export async function opening() {
     const mine = app.shows.filter((s) => s.id !== DEMO_SHOW.get() && s.id !== app.showId && s.fixtures > 0).sort((a, b) => b.modified.localeCompare(a.modified))[0];
     if (mine) { await app.openShow(mine.id); return; }
   }
+  // (asked for less motion: the demo's strobes, blinders and song don't start by themselves. The
+  // welcome offers it instead, and says what it has, review 25)
+  if (calm()) { ui.welcomeDemos = true; ui.modal = 'welcome'; return; }
   await playDemo(!INTRO_SEEN.get());
 }
+// the system asks for less motion (prefers-reduced-motion)
+export const calm = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // The big demo show playing, with the intro over it (the first visit, or asked for in Shows)
 export async function playDemo(intro: boolean) {

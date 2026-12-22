@@ -30,6 +30,7 @@
   import { TEMPLATE_SHOWS } from '../content/templateShows';
   import { onDestroy } from 'svelte';
   import { WELCOME_DEMOS_HIDDEN, WELCOME_SONGS } from '../store/kept';
+  import { calm } from './opening';
 
   let { onclose }: { onclose: () => void } = $props();
 
@@ -145,6 +146,7 @@
         <button class="ghost fold" aria-expanded={!demosHidden} aria-controls="w-demo-tiles" onclick={fold}>
           {demosHidden ? (demos.length > 1 ? `Show the ${demos.length} demos` : 'Show the demos') : 'Hide the demos'}<Icon name={demosHidden ? 'down' : 'up'} size={14} /></button>
       </div>
+      {#if calm()}<p class="calm" role="note">Your device asks for less motion, so nothing plays by itself. The demos have strobes, blinders and music: they start when you press Play.</p>{/if}
       {#if !demosHidden}
         <div class="tiles demos" id="w-demo-tiles">
           {#each demos as d (d.id)}
@@ -260,6 +262,7 @@
 </Modal>
 
 <style>
+  .calm { margin: .3rem 0 .4rem; color: var(--orange); font-size: .88rem; }
   .welcome { display: flex; flex-direction: column; gap: 1.1rem; }
   .sec { display: flex; flex-direction: column; gap: .55rem; }
   .sh { display: flex; align-items: baseline; gap: .4rem .8rem; flex-wrap: wrap; }
