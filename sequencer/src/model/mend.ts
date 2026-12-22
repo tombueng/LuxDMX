@@ -499,6 +499,7 @@ function mendList(l: Obj, note: Note) {
   fixNum(l, 'releaseTime', 0, 3600, where, note);
   fixNum(l, 'bpm', 20, 300, where, note);
   if (l.play !== undefined && typeof l.play !== 'boolean') delete l.play;
+  if (l.record !== undefined && l.record !== 'changes' && l.record !== 'looks') delete l.record;
   if (l.color !== undefined && typeof l.color !== 'string') delete l.color;
   l.cues = withIds(l.cues, `${where}, cues`, note);
   for (const c of l.cues) mendCue(c, `${where}, cue "${c.name}"`, note, bad);

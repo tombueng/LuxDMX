@@ -9,6 +9,7 @@
   import { app } from '../app.svelte';
   import { toHsv } from '../model/values';
   import { clearProgrammer } from './clear.svelte';
+  import { saidTracked } from './recorded';
   import { setContext, untrack } from 'svelte';
   import { dialogOpen, isShortcut, spaceIsGo, ui } from './ui.svelte';
   import Knob from './Knob.svelte';
@@ -248,7 +249,9 @@
   const changed = $derived(Object.keys(app.programmer).length);
   // (Clear can be taken back for a moment, as on Live: a slip mustn't lose a half-built look)
   function step(d: 1 | -1) { const r = app.runCommand(d > 0 ? 'next' : 'prev'); said = r.said; bad = !r.ok; }
-  function record() { const l = app.liveList, ok = app.record(l?.id); ui.toast(ok ? `Recorded as a new cue in ${l?.name ?? app.list?.name ?? 'a new list'}` : 'Nothing to record: set some lights first (5 @ full)'); }
+  function record() { const l = app.liveList, ok = app.record(l?.id), said = `Recorded as a new cue in ${l?.name ?? app.list?.name ?? 'a new list'}`; if (ok && saidTracked(said)) return; ui.toast(ok ? said : 'Nothing to record: set some lights first (5 @ full)'); }
+  // (the list Record goes into here: its own choice of what Record keeps, R22-4)
+  const recList = $derived(app.liveList ?? app.list);
   // (a laptop's short screen: the cue lists' faders shorter, their GO in view)
   let vh = $state(typeof window === 'undefined' ? 1000 : window.innerHeight);
 </script>
@@ -290,9 +293,9 @@
     </div>
     <div class="acts">
       <button class="rec" data-saves onclick={record} title="Record what's changed as a new cue in {app.liveList?.name ?? 'a new list'} (the list Live and GO play)">Record{app.liveList ? ` into ${app.liveList.name}` : ''}</button>
-      <button onclick={() => { const r = app.updateOnStage(); ui.toast(r.said); }} disabled={!changed && !app.liveFx.length} title="Update the cue on stage in the list Live plays">Update</button>
-      <button class:on={!!app.show.settings.recordChanges} aria-pressed={!!app.show.settings.recordChanges} onclick={() => { app.checkpoint(); if (app.show.settings.recordChanges) delete app.show.settings.recordChanges; else app.show.settings.recordChanges = true; app.markDirty(0); }}
-              title="Record and Update keep only what you changed (as desks do: in a play, what earlier cues set carries on through). Off: each light you touched with its whole look.">Only changes</button>
+      <button onclick={() => { const r = app.updateOnStage(); if (!(r.ok && saidTracked(r.said))) ui.toast(r.said); }} disabled={!changed && !app.liveFx.length} title="Update the cue on stage in the list Live plays">Update</button>
+      <button class:on={app.recordsChanges(recList)} aria-pressed={app.recordsChanges(recList)} disabled={!recList} onclick={() => recList && app.setRecordChanges(recList, !app.recordsChanges(recList))}
+              title="Record and Update keep only what you changed in {recList?.name ?? 'the list'} (as desks do: in a play, what earlier cues set carries on through). Off: each light you touched with its whole look.">Only changes</button>
       <button onclick={() => clearProgrammer()} disabled={!changed} title="Let go of your changes: the cues take over again">Clear</button>
       <button class:on={app.highlight} aria-pressed={app.highlight} onclick={() => (app.highlight = !app.highlight)} disabled={!app.selected.length && !app.highlight}>Highlight</button>
     </div>

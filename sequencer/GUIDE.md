@@ -428,6 +428,27 @@ Three more demos come with their own room on the 3D stage:
 - **Tracking or cue only**: a list that runs as a play *tracks*, as on a desk: each cue builds on the
   one before, a light a cue doesn't touch keeps what it had. A list of looks isn't tracked: each look
   sets the lights it names and leaves the others as they are (Dark in it switches the others off). "Run as a play (tracking)" in a list's settings switches it.
+- **What Record keeps** sits right next to Edit off stage in Program, for a play (and any list where
+  it's on): *Keeps only changes* records just what you changed, so the cues track (the PAR made warmer
+  in cue 1 stays warm until a cue sets its colour again); *whole looks* records every light you
+  touched with everything it shows, so the cue looks the same whatever played before it, but it also
+  stops what earlier cues set from tracking through (a hidden block). It's each list's own choice
+  (the Console's **Only changes** and Ctrl+K switch the list you record into). A new play starts on
+  *only changes*: the Theatre template's, the one "These are my lights" makes for a play, and an empty
+  list ticked "Run as a play". Lists from before, and lists of looks, record whole looks as they
+  always did (or as the show's old Only changes switch says), so nothing you saved plays or records
+  differently until you pick.
+- **How far an edit reaches** in a play is said right then. An Update at cue 12 that changes cues 13
+  to 17 too says *It tracks on into cues 13 to 17* with **Cue only**: one tap and the cues after it look
+  as they did (what they had is written into cue 13, as a desk's cue only). The same for a cue recorded
+  in between and a paste. Deleting a cue says what changes in the next one (*it loses what the deleted
+  cue tracked into it*), and Cue only keeps the next cue's look. Moving cues says which ones look
+  different now, with **Keep their looks**. Each is one Undo, and once something else changed the button
+  does nothing (it says so). On the command line: `update cue only`, `update cue 12 cue only`, `record
+  cue only`, `delete cue 31 cue only`, `copy cue 5 at cue 9 cue only`; without it the reply says how far it
+  tracked. A copy brings only the cue's own values, so in a play it may look different where it goes:
+  a paste says how many lights differ, with **As it played** (the look the cue had where it was copied,
+  every light, like a desk's copy with status); typed, `copy cue 5 at cue 100.5 status`.
 - **A play** (the Theatre template, or "Run as a play" in a list's settings, which also makes it the
   list GO and Space play on Live; with no list picked for GO a play comes before a list of looks): a GO from any button,
   key, pad or phone is protected against a nervous double press (a second one within 0.3 s on the
@@ -785,11 +806,13 @@ Three more demos come with their own room on the 3D stage:
     a click on a button. Leaving the console lets go of anything held.
   - **Recording.** The grand master and Blackout on the right; Record into (the list), Update,
     Clear (a toast can take it back), Highlight and Undo under the keypad. **Only changes** (also in
-    Ctrl+K) makes Record and Update keep just what the programmer holds, as desks do: in a play the
+    Ctrl+K, and as *Keeps* next to Record in Program) makes Record and Update keep just what the
+    programmer holds in the list Record goes into, as desks do: in a play the
     cues then track (light 2 recorded at half in cue 5 keeps the colour cue 1 gave it, and a change
-    to cue 1 shows in cue 5 too), and Update merges your changes into the cue. Off (the default):
-    each light you touched goes in with its whole look, so the cue looks the same whatever played
-    before it. The show keeps the choice.
+    to cue 1 shows in cue 5 too), and Update merges your changes into the cue. Off: each light you
+    touched goes in with its whole look, so the cue looks the same whatever played before it. Each
+    list keeps its own choice; a new play starts with it on, everything else off (see What Record
+    keeps).
   - **MIDI.** With the MIDI button on, every fader gets a small Learn button: press it, move a fader
     or knob on your controller, and from then on that control moves it (it shows "CC7"; pressed
     again it lets go). Lights, group masters, cue lists and the grand master; they work in every

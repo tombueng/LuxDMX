@@ -27,6 +27,8 @@ export interface Command {
   aim?: { pan?: number; tilt?: number };   // degrees from the middle (pan 30, tilt -45), on what was said or the selection
   thin?: { step: number; offset: number };   // odd, even, "/ 3": every 2nd / 3rd of what's picked (in its order)
   label?: string;           // a cue's name, in quotes (record cue 5 "Verse", cue 5 "Chorus"), or after "label"
+  cueOnly?: boolean;        // "cue only" (record, update, delete in a play): the cues after it look as they did
+  status?: boolean;         // "copy cue 5 at cue 9 status": the copy takes the look cue 5 plays with, not only its own values
   error?: string;
 }
 
@@ -41,6 +43,7 @@ const WORDS: Record<string, string> = {
   goto: 'goto', cue: 'cue', q: 'cue', time: 'time', delay: 'delay', wait: 'delay', delete: 'delete', del: 'delete',
   pan: 'pan', tilt: 'tilt', odd: 'odd', even: 'even', '/': '/',
   undo: 'undo', oops: 'undo', redo: 'redo', help: 'help', '?': 'help', copy: 'copy', cp: 'copy', move: 'move', mv: 'move',
+  only: 'only', status: 'status',
   // (desk words from MA and Eos: store is record, fade is time, a fixture or channel number is just
   // the number, "release all" and "off" let go of everything; lowlight as the panel's button)
   store: 'record', sto: 'record', fade: 'time', lowlight: 'lowlight', ll: 'lowlight', off: 'releaseall', releaseall: 'releaseall',
@@ -84,11 +87,15 @@ const ACTS = ['clear', 'record', 'go', 'back', 'release', 'releaseall', 'blackou
 const PLAIN = ['clear', 'releaseall', 'blackout', 'highlight', 'lowlight', 'next', 'prev', 'undo', 'redo', 'help'];
 function actionOf(t: string[]): Command {
   let action: string | undefined, list: number | undefined, cue: number | undefined, time: number | undefined, delay: number | undefined, to: number | undefined, i = 0;
+  let cueOnly = false, status = false;
   // (a number, "2.5" too)
   const num = () => { if (!isNum(t[i])) return undefined; let s = t[i++]; if (t[i] === '.' && isNum(t[i + 1])) { s += `.${t[i + 1]}`; i += 2; } return +s; };
   while (i < t.length) {
     const w = t[i++];
     if (w === 'list') { const n = num(); if (n === undefined || n < 1 || !Number.isInteger(n)) return { error: 'list takes a number from 1' }; list = n; continue; }
+    // ("update cue only", "delete cue 5 cue only": as on a desk, the cues after it stay as they were)
+    if (w === 'cue' && t[i] === 'only') { cueOnly = true; i++; continue; }
+    if (w === 'status') { status = true; continue; }
     if (w === 'cue') { const n = num(); if (n === undefined || !(n > 0)) return { error: 'cue takes a number (5, 2.5)' }; cue = n; continue; }
     // (copy cue 1 at cue 10, move cue 3 to 9: "at" and "to" came in as @ and thru)
     if ((w === '@' || w === 'thru') && (action === 'copy' || action === 'move') && cue !== undefined && to === undefined) {
@@ -122,7 +129,11 @@ function actionOf(t: string[]): Command {
   if (['go', 'back', 'release'].includes(action) && time !== undefined) return { error: `"${action}" takes a list number or nothing` };
   if (time !== undefined && action !== 'time' && action !== 'record') return { error: `"time" goes with a cue: cue 5 time 3` };
   if (delay !== undefined && action !== 'time') return { error: `"delay" goes with a cue: cue 5 delay 2${action === 'record' ? ' (after it is recorded)' : ''}` };
+  if (cueOnly && !['record', 'update', 'delete', 'copy'].includes(action)) return { error: '"cue only" goes with record, update, delete or copy: update cue only' };
+  if (status && action !== 'copy') return { error: '"status" goes with copy: copy cue 5 at cue 9 status' };
   const c: Command = { action: action as Command['action'] };
+  if (cueOnly) c.cueOnly = true;
+  if (status) c.status = true;
   if (list !== undefined) c.list = list;
   if (cue !== undefined) c.cue = cue;
   if (time !== undefined) c.time = time;

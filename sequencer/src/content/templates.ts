@@ -482,7 +482,7 @@ export const TEMPLATES: Template[] = [
       const hFull = b.cue(hl, 'House full', [[house, on(1)]], { fade: 3 });
       b.cue(hl, 'House half', [[house, on(0.5)]], { fade: 5 });
       const hOut = b.cue(hl, 'House out', [[house, on(0)]], { fade: 8 });
-      const show = b.list('Show');
+      const show = b.list('Show', { record: 'changes' });   // (a new play records only changes: the cues track, R22-4)
       b.haze(hazer, 0.25);
       const fogShot = b.shot('Fog burst', fog, { fog: 1 }, 5, '5 s of fog', '#8a94a3');
       const m = b.machines();

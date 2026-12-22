@@ -284,6 +284,9 @@ export interface CueList {
   color?: string;                          // button colour on pages
   bpm?: number;                            // the song's tempo: picking this list for GO sets it
   play?: boolean;                          // run as a play (see isPlay); unset: guessed from its cues
+  // what Record and Update keep: 'changes' only what the programmer holds (in a play the cues track
+  // through), 'looks' each touched light with its whole look; unset: settings.recordChanges says
+  record?: 'changes' | 'looks';
 }
 
 // An effect running on a group (or a list of fixtures), in their order. `kind` is one of the

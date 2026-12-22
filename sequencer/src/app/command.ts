@@ -4,6 +4,8 @@ import type { app as theApp } from '../app.svelte';
 import { parseCommand, type Command } from '../model/command';
 import { cueAt } from '../model/values';
 import { fmtNum, freezeNumbers, setNumber } from '../model/cuenum';
+import { trackedValues } from '../model/tracking';
+import { isPlay } from '../model/library';
 // (a new cue's id, as the app makes them: a copy is a cue of its own)
 const newId = (p: string) => `${p}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
 import { groupByNumber } from '../model/groupnum';
@@ -80,16 +82,16 @@ function commandAction(app: App, c: Command): Said | undefined {
       // for the cue's number being taken: a second "record cue 12" said nothing to record)
       const into = c.list ? list : app.liveList ?? app.list;
       if (c.cue !== undefined && into) { const k = cueAt(into, c.cue); if (k >= 0) return { ok: false, said: `${into.name} has cue ${fmtNum(c.cue)} (${into.cues[k].name}): update cue ${fmtNum(c.cue)}, or another number` }; }
-      if (!app.record(into?.id, { num: c.cue, fade: c.time, name: c.label })) return { ok: false, said: 'Nothing to record yet' };
+      if (!app.record(into?.id, { num: c.cue, fade: c.time, name: c.label, cueOnly: c.cueOnly })) return { ok: false, said: 'Nothing to record yet' };
       const l = into ?? app.list;
-      return { ok: true, said: `Recorded${c.cue !== undefined ? ` cue ${fmtNum(c.cue)}` : ''} into ${l?.name ?? 'a new list'}${app.recordedAside ? ' (the play stays where it is; Clear lets go of your changes)' : ''}` };
+      return { ok: true, said: `Recorded${c.cue !== undefined ? ` cue ${fmtNum(c.cue)}` : ''} into ${l?.name ?? 'a new list'}${c.cueOnly ? ' (cue only)' : ''}${app.recordedAside ? ' (the play stays where it is; Clear lets go of your changes)' : ''}${reachSaid(app, 'record cue only')}` };
     }
     case 'update': {
-      if (c.cue === undefined) return app.updateOnStage(c.list ? list : undefined);
+      if (c.cue === undefined) { const r = app.updateOnStage(c.list ? list : undefined, { cueOnly: c.cueOnly }); return r.ok ? { ...r, said: r.said + reachSaid(app, 'update cue only') } : r; }
       if (!list) return needList();
       const k = cueAt(list, c.cue);
       if (k < 0) return { ok: false, said: `${list.name} has no cue ${fmtNum(c.cue)}` };
-      return app.updateCue(list.cues[k].id, list.id) ? { ok: true, said: `Updated cue ${fmtNum(c.cue)} in ${list.name}` } : { ok: false, said: 'Nothing changed to update' };
+      return app.updateCue(list.cues[k].id, list.id, { cueOnly: c.cueOnly }) ? { ok: true, said: `Updated cue ${fmtNum(c.cue)} in ${list.name}${c.cueOnly ? ' (cue only)' : ''}${reachSaid(app, `update cue ${fmtNum(c.cue)} cue only`)}` } : { ok: false, said: 'Nothing changed to update' };
     }
     case 'label': {
       if (!list) return needList();
@@ -107,13 +109,21 @@ function commandAction(app: App, c: Command): Said | undefined {
       if (cueAt(list, c.to!) >= 0) return { ok: false, said: `${list.name} has a cue ${fmtNum(c.to!)} already (${list.cues[cueAt(list, c.to!)].name})` };
       app.checkpoint();
       freezeNumbers(list);
+      const play = isPlay(list), before = play ? list.cues.map((x) => ({ id: x.id, values: x.values })) : null;
+      // (a copy in a play: "status" takes the look cue 5 plays with, every light it had there; else
+      // only what it sets, which may look different where it goes, R22-5)
+      const look = play ? trackedValues(list.cues, k) : undefined;
       // (the list's own copy of it: what's pushed into a reactive list isn't the object handed in)
       let it = q;
-      if (c.action === 'copy') { list.cues.push({ ...JSON.parse(JSON.stringify(q)), id: newId('c') }); it = list.cues[list.cues.length - 1]; }
+      if (c.action === 'copy') { list.cues.push({ ...JSON.parse(JSON.stringify(q)), ...(c.status && look ? { values: look } : {}), id: newId('c') }); it = list.cues[list.cues.length - 1]; }
       const bad = setNumber(list, it, c.to!);
       if (bad) { if (c.action === 'copy') list.cues.splice(list.cues.indexOf(it), 1); return { ok: false, said: bad }; }
+      let differ = 0;
+      if (c.action === 'copy' && look && !c.status) { const now = trackedValues(list.cues, list.cues.indexOf(it)); for (const id in look) if (JSON.stringify(now[id] ?? {}) !== JSON.stringify(look[id])) differ++; }
+      if (before) app.noteTracked(list, c.action === 'copy' ? 'paste' : 'move', before, c.action === 'copy' ? [it.id] : [], c.action === 'copy' ? Object.keys(it.values) : null, !!c.cueOnly);
       app.markDirty(0);
-      return { ok: true, said: c.action === 'copy' ? `Copied cue ${fmtNum(c.cue!)} ${q.name} to cue ${fmtNum(c.to!)}` : `Cue ${q.name} is cue ${fmtNum(c.to!)} now` };
+      const also = differ ? ` (${differ} light${differ > 1 ? 's look' : ' looks'} different there: it brings only its own values; copy cue ${fmtNum(c.cue!)} at cue ${fmtNum(c.to!)} status takes the look as it plays)` : '';
+      return { ok: true, said: c.action === 'copy' ? `Copied cue ${fmtNum(c.cue!)} ${q.name} to cue ${fmtNum(c.to!)}${c.status ? ' as it plays' : ''}${c.cueOnly ? ' (cue only)' : ''}${also}${reachSaid(app, `copy cue ${fmtNum(c.cue!)} at cue ${fmtNum(c.to!)} cue only`)}` : `Cue ${q.name} is cue ${fmtNum(c.to!)} now${reachSaid(app)}` };
     }
     case 'goto': case 'delete': case 'time': {
       if (!list) return needList();
@@ -122,7 +132,14 @@ function commandAction(app: App, c: Command): Said | undefined {
       const q = list.cues[k];
       if (c.action === 'goto') { app.jump(list.id, k); return { ok: true, said: `Cue ${fmtNum(c.cue!)} ${q.name} in ${list.name}${app.safeNote(list.id)}` }; }
       app.checkpoint();
-      if (c.action === 'delete') { freezeNumbers(list); list.cues.splice(k, 1); app.cueSel = app.cueSel.filter((id) => id !== q.id); return { ok: true, said: `Deleted cue ${fmtNum(c.cue!)} ${q.name} (Undo brings it back)` }; }
+      if (c.action === 'delete') {
+        freezeNumbers(list);
+        const before = isPlay(list) ? list.cues.map((x) => ({ id: x.id, values: x.values })) : null;
+        list.cues.splice(k, 1); app.cueSel = app.cueSel.filter((id) => id !== q.id);
+        if (before) app.noteTracked(list, 'delete', before, [], Object.keys(q.values), !!c.cueOnly);
+        app.markDirty(0);
+        return { ok: true, said: `Deleted cue ${fmtNum(c.cue!)} ${q.name}${c.cueOnly ? ' (cue only: the next cue keeps its look)' : ''} (Undo brings it back)${reachSaid(app, `delete cue ${fmtNum(c.cue!)} cue only`)}` };
+      }
       if (c.time !== undefined) q.fade = c.time;
       if (c.delay !== undefined) { if (c.delay > 0) q.delay = c.delay; else delete q.delay; }
       app.markDirty(0);
@@ -165,6 +182,13 @@ function commandAction(app: App, c: Command): Said | undefined {
     }
   }
   return undefined;
+}
+
+// How far the last edit tracked into the cues after it, for the reply; with what to type to keep it
+// to that cue
+function reachSaid(app: App, instead?: string): string {
+  const t = app.trackSaid;
+  return t ? `. ${t}${instead ? ` (${instead} keeps it to this cue)` : ''}` : '';
 }
 
 // Lights and cells picked ("1 thru 4", "group 2", "1.3 thru 1.8", "- 3"): the selection, said;

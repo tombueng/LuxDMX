@@ -177,7 +177,7 @@
       "properties": {
         "id": { "type": "string" }, "name": { "type": "string" }, "cues": { "type": "array", "items": { "$ref": "#/$defs/cue" } },
         "end": { "enum": ["loop", "stop", "release"] }, "priority": { "enum": ["low", "normal", "high"] },
-        "releaseTime": { "type": "number", "minimum": 0, "maximum": 3600 }, "restart": { "enum": ["first", "resume"] }, "color": { "type": "string" }, "bpm": { "type": "number", "minimum": 20, "maximum": 300 }, "play": { "type": "boolean" }
+        "releaseTime": { "type": "number", "minimum": 0, "maximum": 3600 }, "restart": { "enum": ["first", "resume"] }, "color": { "type": "string" }, "bpm": { "type": "number", "minimum": 20, "maximum": 300 }, "play": { "type": "boolean" }, "record": { "enum": ["changes", "looks"], "description": "what Record and Update keep in this list: only the changes (a play tracks through) or each touched light's whole look; unset: settings.recordChanges" }
       }
     },
     "effect": {
