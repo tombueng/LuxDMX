@@ -7,6 +7,7 @@
   import Icon from './Icon.svelte';
   import { app } from '../app.svelte';
   import type { Advance, Cue, CueAction } from '../model/types';
+  import { songIndex, songName, songsOf } from '../model/timeline';
   import { lookColor } from '../engine/cuelook';
   import { resolveValues } from '../engine/resolve';
 
@@ -46,7 +47,9 @@
   function setDo(c: Cue, i: number, d: CueAction['do']) {
     const a = c.actions![i];
     const target = 'list' in a ? a.list : app.show.cueLists.find((l) => l.id !== list?.id)?.id ?? '';
-    c.actions![i] = d === 'blackout' ? { do: 'blackout', on: true } : d === 'off' ? { do: 'off' } : d === 'master' ? { do: 'master', list: target, level: 1 }
+    // (a song: the one that's up, by its place, so moving to another song later doesn't change it)
+    const up = songIndex(app.show);
+    c.actions![i] = d === 'song' ? (up >= 0 ? { do: 'song', song: up } : { do: 'song' }) : d === 'blackout' ? { do: 'blackout', on: true } : d === 'off' ? { do: 'off' } : d === 'master' ? { do: 'master', list: target, level: 1 }
       : d === 'goto' ? { do: 'goto', list: target, cue: app.show.cueLists.find((l) => l.id === target)?.cues[0]?.id ?? '' } : { do: d, list: target };
   }
   // (a map: a find through the whole rig, three times for each light of the cue, made a GO in a
@@ -106,7 +109,7 @@
           <div class="act">
             <select value={a.do} onchange={(e) => setDo(one, ai, (e.target as HTMLSelectElement).value as CueAction['do'])} aria-label="Action">
               <option value="start">start</option><option value="go">GO on</option><option value="goto">play cue</option><option value="release">fade out</option>
-              <option value="stop">stop</option><option value="master">set level of</option><option value="off">everything off</option><option value="blackout">blackout</option></select>
+              <option value="stop">stop</option><option value="master">set level of</option><option value="off">everything off</option><option value="blackout">blackout</option><option value="song">play the song</option></select>
             {#if a.do === 'goto'}
               {@const tl = app.show.cueLists.find((l) => l.id === a.list)}
               <select value={a.cue} onchange={(e) => (a.cue = (e.target as HTMLSelectElement).value)} aria-label="Action cue">{#each tl?.cues ?? [] as c, ci (c.id)}<option value={c.id}>{tl ? cueNumber(tl, ci) : ci + 1}. {c.name}</option>{/each}</select>
@@ -115,6 +118,17 @@
                 {#each app.show.cueLists.filter((l) => l.id !== list?.id) as l (l.id)}<option value={l.id}>{l.name}</option>{/each}</select>
             {:else if 'list' in a}<select bind:value={a.list} aria-label="Action list">{#each app.show.cueLists.filter((l) => l.id !== list?.id) as l (l.id)}<option value={l.id}>{l.name}</option>{/each}</select>{/if}
             {#if a.do === 'master'}<NumField value={Math.round(a.level * 100)} max={100} label="Level" width="3.8em" onset={(v) => (a.level = (v ?? 0) / 100)} />%{/if}
+            {#if a.do === 'song'}
+              <!-- (a song of the set with its timed cues: from its start or a part, R22-8) -->
+              {@const songs = songsOf(app.show)}
+              {@const sng = songs[a.song ?? songIndex(app.show)]}
+              <select value={a.song ?? -1} onchange={(e) => { const v = +(e.target as HTMLSelectElement).value; if (v < 0) delete a.song; else a.song = v; delete a.part; }} aria-label="Action song">
+                <option value={-1}>the one that's up</option>{#each songs as t, si (si)}<option value={si}>{si + 1}. {songName(t, si)}</option>{/each}</select>
+              {#if sng?.sections?.length}<span class="muted">from</span>
+                <select value={a.part ?? ''} onchange={(e) => { const v = (e.target as HTMLSelectElement).value; if (v) a.part = v; else delete a.part; }} aria-label="Action part">
+                  <option value="">its start</option>{#each sng.sections as sec, k (k)}<option value={sec.name}>{sec.name}</option>{/each}</select>{/if}
+              {#if !songs.length}<span class="muted">(no song on the Timeline yet)</span>{/if}
+            {/if}
             {#if a.do === 'blackout'}<select bind:value={a.on} aria-label="Blackout on or off"><option value={true}>on</option><option value={false}>off</option></select>{/if}
             <button class="ghost" onclick={() => one.actions!.splice(ai, 1)} aria-label="Remove action"><Icon name="close" size={14} /></button>
           </div>

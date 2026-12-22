@@ -370,6 +370,10 @@ whose cues advance on their own, a theatre show is a list you step through with 
 - `play` (optional): `true` runs the list as a play (Record goes after the cue on stage, the live
   page shows the whole list), `false` as a set of moods; unset, a list with standby notes or cues
   that follow on is taken for a play.
+- `record` (optional, `changes` or `looks`): what Record and Update keep in this list, only what the
+  programmer holds (in a play the cues track through) or each touched fixture with its whole look.
+  Unset: `settings.recordChanges` decides (so a file from before plays and records as it did). The
+  app sets `changes` on a new play.
 - `bpm` (optional) is the song's tempo: when a set list makes this the list GO plays, the show
   tempo (`settings.bpm`) is set to it. Following the music overrides it while it's on.
 - A cue's `values` lists only the fixtures it sets. Fixtures it doesn't list keep what the list had
@@ -405,6 +409,7 @@ whose cues advance on their own, a theatre show is a list you step through with 
 | `master` | `list`, `level` | set that list's level (0 to 1) |
 | `blackout` | `on` | blackout on or off |
 | `goto` | `list`, `cue`, `fade` | play that cue (by id) of that list, whatever it was on (house lights up at the interval); `fade` (optional, seconds) fades it in that fast instead of the cue's own |
+| `song` | `song`, `part` | play a song of the set with its timeline: `song` (optional) is its place in the set counted from 0 (`songsOf`: `setlist.before`, `timeline`, `setlist.after`; unset: the song that's up; moving, adding or removing songs in the app keeps it on its song, and a removed song takes the action with it), `part` (optional) the name of one of its `sections` to start at (unset or not found: its start). Only when the cue is played (GO, a follow-on), never from a jump by hand or from the song's own moments. A reader that doesn't know it ignores it |
 
 How a cue plays depends on the list. In a play (`play: true`; a file without `play` is a play
 when any cue has a `note` or a `follow` advance, decided once when it's opened) and in a list
@@ -664,7 +669,7 @@ its looks are tapped, not stepped through.
 
 `settings.recordChanges` (optional, `true`): Record and Update keep only what the programmer
 holds (a play tracks through); without it each touched fixture goes into the cue with its whole
-look.
+look. A list's own `record` comes first; this is what a list without one does.
 
 ## The console's MIDI controls
 

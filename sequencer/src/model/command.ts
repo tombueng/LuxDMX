@@ -27,6 +27,9 @@ export interface Command {
   aim?: { pan?: number; tilt?: number };   // degrees from the middle (pan 30, tilt -45), on what was said or the selection
   thin?: { step: number; offset: number };   // odd, even, "/ 3": every 2nd / 3rd of what's picked (in its order)
   label?: string;           // a cue's name, in quotes (record cue 5 "Verse", cue 5 "Chorus"), or after "label"
+  cueOnly?: boolean;        // "cue only" (record, update, delete in a play): the cues after it look as they did
+  status?: boolean;         // "copy cue 5 at cue 9 status": the copy takes the look cue 5 plays with, not only its own values
+  shift?: { by: 'warmer' | 'cooler' | 'brighter' | 'dimmer'; pct: number };   // "warmer 10", "group 2 dimmer 20": from where each light is, in per cent
   error?: string;
 }
 
@@ -41,6 +44,7 @@ const WORDS: Record<string, string> = {
   goto: 'goto', cue: 'cue', q: 'cue', time: 'time', delay: 'delay', wait: 'delay', delete: 'delete', del: 'delete',
   pan: 'pan', tilt: 'tilt', odd: 'odd', even: 'even', '/': '/',
   undo: 'undo', oops: 'undo', redo: 'redo', help: 'help', '?': 'help', copy: 'copy', cp: 'copy', move: 'move', mv: 'move',
+  only: 'only', status: 'status', warmer: 'warmer', cooler: 'cooler', colder: 'cooler', brighter: 'brighter', dimmer: 'dimmer', darker: 'dimmer',
   // (desk words from MA and Eos: store is record, fade is time, a fixture or channel number is just
   // the number, "release all" and "off" let go of everything; lowlight as the panel's button)
   store: 'record', sto: 'record', fade: 'time', lowlight: 'lowlight', ll: 'lowlight', off: 'releaseall', releaseall: 'releaseall',
@@ -80,15 +84,20 @@ function levelOf(v: string[]): Level | string {
 
 // (a word it doesn't know, cut short: 3000 characters ran across the panels)
 const unknown = (w: string) => `"${w.length > 24 ? `${w.slice(0, 24)}…` : w}"? Try 1 thru 4 @ 50, group 2, goto cue 5, go, clear`;
+const SHIFTS = ['warmer', 'cooler', 'brighter', 'dimmer'];
 const ACTS = ['clear', 'record', 'go', 'back', 'release', 'releaseall', 'blackout', 'highlight', 'lowlight', 'update', 'next', 'prev', 'goto', 'delete', 'undo', 'redo', 'help', 'copy', 'move'];
 const PLAIN = ['clear', 'releaseall', 'blackout', 'highlight', 'lowlight', 'next', 'prev', 'undo', 'redo', 'help'];
 function actionOf(t: string[]): Command {
   let action: string | undefined, list: number | undefined, cue: number | undefined, time: number | undefined, delay: number | undefined, to: number | undefined, i = 0;
+  let cueOnly = false, status = false;
   // (a number, "2.5" too)
   const num = () => { if (!isNum(t[i])) return undefined; let s = t[i++]; if (t[i] === '.' && isNum(t[i + 1])) { s += `.${t[i + 1]}`; i += 2; } return +s; };
   while (i < t.length) {
     const w = t[i++];
     if (w === 'list') { const n = num(); if (n === undefined || n < 1 || !Number.isInteger(n)) return { error: 'list takes a number from 1' }; list = n; continue; }
+    // ("update cue only", "delete cue 5 cue only": as on a desk, the cues after it stay as they were)
+    if (w === 'cue' && t[i] === 'only') { cueOnly = true; i++; continue; }
+    if (w === 'status') { status = true; continue; }
     if (w === 'cue') { const n = num(); if (n === undefined || !(n > 0)) return { error: 'cue takes a number (5, 2.5)' }; cue = n; continue; }
     // (copy cue 1 at cue 10, move cue 3 to 9: "at" and "to" came in as @ and thru)
     if ((w === '@' || w === 'thru') && (action === 'copy' || action === 'move') && cue !== undefined && to === undefined) {
@@ -122,7 +131,11 @@ function actionOf(t: string[]): Command {
   if (['go', 'back', 'release'].includes(action) && time !== undefined) return { error: `"${action}" takes a list number or nothing` };
   if (time !== undefined && action !== 'time' && action !== 'record') return { error: `"time" goes with a cue: cue 5 time 3` };
   if (delay !== undefined && action !== 'time') return { error: `"delay" goes with a cue: cue 5 delay 2${action === 'record' ? ' (after it is recorded)' : ''}` };
+  if (cueOnly && !['record', 'update', 'delete', 'copy'].includes(action)) return { error: '"cue only" goes with record, update, delete or copy: update cue only' };
+  if (status && action !== 'copy') return { error: '"status" goes with copy: copy cue 5 at cue 9 status' };
   const c: Command = { action: action as Command['action'] };
+  if (cueOnly) c.cueOnly = true;
+  if (status) c.status = true;
   if (list !== undefined) c.list = list;
   if (cue !== undefined) c.cue = cue;
   if (time !== undefined) c.time = time;
@@ -158,7 +171,7 @@ function parseWords(text: string): Command {
     const last = steps[steps.length - 1];
     if (last && last.sign === sign) f(last.pick); else { const p = empty(); f(p); steps.push({ sign, pick: p }); }
   };
-  while (i < t.length && t[i] !== '@' && t[i] !== 'full' && t[i] !== 'out' && t[i] !== 'pan' && t[i] !== 'tilt') {
+  while (i < t.length && t[i] !== '@' && t[i] !== 'full' && t[i] !== 'out' && t[i] !== 'pan' && t[i] !== 'tilt' && !SHIFTS.includes(t[i])) {
     const w = t[i];
     if (w === '+' || w === '-') { sign = w; i++; continue; }
     if (w === 'all') { put((p) => (p.all = true)); i++; continue; }
@@ -217,6 +230,17 @@ function parseWords(text: string): Command {
     if (v > 720) return { error: `${ax} ${v}°? At most 720 either way` };
     (cmd.aim ??= {})[ax] = s * v;
   }
+  // "warmer 10", "cooler", "brighter 20", "dimmer 10 %": relative, from where each light is (10 % unless said)
+  if (SHIFTS.includes(t[i])) {
+    const by = t[i] as NonNullable<Command['shift']>['by'];
+    let k = i + 1, pct = 10;
+    if (isNum(t[k])) { pct = +t[k]; k++; if (t[k] === '.' && /^\d+$/.test(t[k + 1] ?? '')) { pct = +`${t[k - 1]}.${t[k + 1]}`; k += 2; } }
+    if (t[k] === '%') k++;
+    if (k < t.length) return { error: `nothing goes after "${by} ${pct}"` };
+    if (!(pct > 0) || pct > 100) return { error: `${by} takes a per cent from 1 to 100: ${by} 10` };
+    cmd.shift = { by, pct };
+    return cmd;
+  }
   if (i < t.length && t[i] !== '@' && t[i] !== 'full' && t[i] !== 'out') return { error: unknown(t[i]) };
   if (t[i] === 'full' || t[i] === 'out') {
     if (t.length > i + 1) return { error: `nothing goes after "${t[i]}"` };
@@ -228,6 +252,6 @@ function parseWords(text: string): Command {
     if (typeof l === 'string') return { error: l };
     cmd.level = l;
   }
-  if (!cmd.steps && !cmd.level && !cmd.aim) return { error: 'say which lights (1 thru 4, group 2, 1.3) or a level (@ 50)' };
+  if (!cmd.steps && !cmd.level && !cmd.aim && !cmd.shift) return { error: 'say which lights (1 thru 4, group 2, 1.3) or a level (@ 50)' };
   return cmd;
 }

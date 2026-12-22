@@ -297,6 +297,11 @@
           </div>
         {/if}
         <ColorWheel value={first?.color} onpick={(c) => { app.set({ color: c }); app.lightUpIfDark(); }} />
+        <!-- (from where each light is: "cue 47, 10 % warmer", R22-12; warmer 10 on the console's command line) -->
+        <div class="spread warmth">
+          <button onclick={() => app.warmer(-0.1)} title="10 % cooler, each light from where it is (a CTB filter on colour-mixing lights; colour temperature on white ones)">Cooler</button>
+          <button onclick={() => app.warmer(0.1)} title="10 % warmer, each light from where it is (a CTO filter on colour-mixing lights; colour temperature on white ones)">Warmer</button>
+        </div>
         {#if noColor.length}
           <p class="faint note">{noColor.length > 3 ? `${noColor.length} of these lights` : noColor.map((f) => f.name).join(', ')} can't make colours: a white sets their warmth, other colours leave them white.</p>
         {/if}

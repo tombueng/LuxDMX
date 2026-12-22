@@ -26,7 +26,7 @@ export async function startMyRig(haves: Have[], size: Partial<StageSize>, name: 
     return { color: c.color, position: c.position, cct: c.cct, aim: aim(id), light: k !== 'fog' && k !== 'strobe' && k !== 'sfx' && (c.intensity || c.color || c.white || c.cct) };
   }, newId, 'Looks');
   s.cueLists.push(list); s.effects.push(...effects);
-  const P = play ? { id: newId('l'), name: 'The play', cues: [], end: 'stop' as const, play: true } : undefined;
+  const P = play ? { id: newId('l'), name: 'The play', cues: [], end: 'stop' as const, play: true, record: 'changes' as const } : undefined;
   if (P) { s.cueLists.unshift(P); s.settings.stage3d = { ...(s.settings.stage3d ?? {}), act: 'none' }; }
   await app.startShow(s);
   if (P) app.currentList = P.id;

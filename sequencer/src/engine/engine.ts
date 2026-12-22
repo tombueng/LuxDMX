@@ -11,7 +11,7 @@
 //     the grand master and blackout
 import { isHeld, enableValue, isGated, isMachine, MACHINE_PROGRAMS, MAX_ON, KINETIC_CTL, kineticOff } from '../model/safety';
 import { FOGGY, type Cue, type CueAction, type CueList, type Effect, type FixtureMode, type Preset, type Resolved, type Show, type Values, type Fixture } from '../model/types';
-import { byShutter, headCellsOf, shutAt, capsOf, isLooks, modeOf, typeMap } from '../model/library';
+import { byShutter, headCellsOf, shutAt, capsOf, isLooks, isPlay, modeOf, typeMap } from '../model/library';
 import { isWide, placesOfLight, spansOf } from '../model/pixelLayout';
 // effects that flash a light's level (what the strobe limit holds back), and the fastest flash it means
 const FLASHERS = new Set(['strobe', 'lightning', 'blockStrobe']);
@@ -213,7 +213,14 @@ export class Engine {
     // (the cue as the list builds it from the top, as its card shows it: what only the cue after it
     // switched on goes out, in a list of looks too)
     // (the cue's states again, the house lights where it has them; no machine fires going back)
-    if (p.running && p.index > 0) this.jumpTo(id, p.index - 1, undefined, 'safe', false, true);
+    if (p.running && p.index > 0) { this.jumpTo(id, p.index - 1, undefined, 'safe', false, true); this.holdHere(id); }
+  }
+  // A jump by hand or Back in a play lands and stays: the cue's follow or wait waits for GO, which
+  // plays on to the next cue as it would have (a rehearsal sits on the follow cue to look at it, it
+  // was on the next one a moment later, R22-9). Chases and lists of looks keep running by themselves.
+  holdHere(id: string) {
+    const l = this.list(id), p = this.players.get(id), c = p?.running ? l?.cues[p.index] : undefined;
+    if (l && p && c && c.advance.mode !== 'manual' && isPlay(l)) p.holding = true;
   }
   // `exact`: only that cue's own values (see ListPlayer.jump)
   // `actions`: true runs the cue's actions; 'safe' (a jump by hand, Back) runs them but leaves the
@@ -236,6 +243,8 @@ export class Engine {
     if (actions === 'safe') this.jumped.add(id);
   }
   private safe = 0;
+  // who starts a song a cue asks for (the page's engine only: the output thread's has none)
+  onSong?: (a: Extract<CueAction, { do: 'song' }>) => void;
   // a list that only fires machines or puffs fog (a confetti shot, sparks, a fog burst): not on a jump
   private shotOnly(id: string): boolean {
     const l = this.list(id);
@@ -319,12 +328,14 @@ export class Engine {
   // a wait or follow carries on where it was instead of starting over).
   startedAgo(id: string) { const p = this.players.get(id); return p?.running ? this.now() - p.startedAt() : 0; }
   backdate(id: string, ago: number) { this.players.get(id)?.since(ago); }
+  // How the cue on stage was timed: -1 its own times, else the fade it was given (a jump: 0)
+  timedBy(id: string) { const p = this.players.get(id); return p?.running && p.fadeOver !== undefined ? p.fadeOver : -1; }
   // The looks played since the list started (a list of looks: a reload replays them to get the same stage).
   history(id: string): string[] { return [...(this.players.get(id)?.played ?? [])]; }
   // the cue on stage was jumped to with only its own values (a cue recorded into a list that wasn't playing)
   exactNow(id: string) { return !!this.players.get(id)?.exactNow; }
   status(id: string): PlayerStatus {
-    return this.players.get(id)?.status(this.now()) ?? { running: false, index: -1, at: -1, progress: 0, releasing: false, weight: 0, master: 1, flashing: false, stamp: 0, cue: '' };
+    return this.players.get(id)?.status(this.now()) ?? { running: false, index: -1, at: -1, progress: 0, releasing: false, weight: 0, master: 1, flashing: false, stamp: 0, cue: '', holding: false };
   }
 
   // Forget a list's state (deleted, or a new show).
@@ -549,6 +560,38 @@ export class Engine {
     return out;
   }
 
+  // What Record stores for these lights once the fades under way are over: the lists mixed as
+  // tick() mixes its `look` (levels the highest a list sets, the rest by priority and order), from
+  // each list's settled look. Only the lights some list is still fading appear: the others are as
+  // tick() made them last frame. Update or Record pressed 3 s into a 10 s sunrise stored 30 %, R22-1.
+  settled(fids: string[]): Record<string, Resolved> {
+    const now = this.now(), show = this.getShow(), out: Record<string, Resolved> = {};
+    const ps = [...this.players.values()].filter((p) => p.running && p.weightAt(now) > 0);
+    const want = fids.filter((fid) => ps.some((p) => p.fading(fid, now)));
+    if (!want.length) return out;
+    const modes = this.modesOf(show);
+    const order = ps.map((p) => ({ p, prio: PRIO[this.list(p.id)?.priority ?? 'normal'], look: p.settledLook() }))
+      .sort((a, b) => a.prio - b.prio || a.p.stamp - b.p.stamp);
+    for (const fid of want) {
+      let s: Resolved = { ...DARK, color: { ...DARK.color! } }, lvl = 0, plainLvl = 0;
+      const n = capsOf(modes.get(fid)).cells, rec = n > 1 ? new Float64Array(n) : undefined;
+      for (const { p, look } of order) {
+        const v = look[fid];
+        if (!v) continue;
+        lvl = Math.max(lvl, v.intensity ?? 0);
+        if (rec && v.cellVals) for (let k = 0; k < n; k++) rec[k] = Math.max(rec[k], v.cellVals[k]?.intensity ?? v.intensity ?? 0);
+        else plainLvl = Math.max(plainLvl, v.intensity ?? 0);
+        const { intensity: _i, fog: _f, haze: _h, confetti: _c, bubbles: _b, flame: _fl, sparks: _s, co2: _co, ...ltp } = v;
+        if (this.jumped.has(p.id) && ltp.hoist !== undefined) delete ltp.hoist;
+        s = lerpResolved(s, ltp, p.weightAt(now) * p.blend(fid, now));
+      }
+      s.intensity = lvl;
+      if (rec) { for (let k = 0; k < n; k++) if (rec[k] < plainLvl) rec[k] = plainLvl; s.cellLvl = rec; }
+      else delete s.cellLvl;
+      out[fid] = s;
+    }
+    return out;
+  }
   // a cue action (also run by the timetable: `from` '' is nobody's list)
   // A jump that's quiet from the start (the timeline, the timetable, a catch-up): one command, so no
   // frame can go out between the jump and its quiet (an armed flame mustn't fire from scrubbing)
@@ -575,6 +618,9 @@ export class Engine {
         break;
       }
       case 'blackout': this.blackout = a.on; break;
+      // a song of the set, played by whoever plays songs (the page's app: onSong). Not from a jump by
+      // hand, Back or a song being gone through (a rehearsal jump onto the cue mustn't start the music)
+      case 'song': if (this.safe === 0 && !this.replaying) this.onSong?.(a); break;
       // (going through the song: only what the timeline plays)
       case 'off': {
         const r = this.replaying;

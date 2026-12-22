@@ -253,7 +253,11 @@ export type CueAction =
   // here instead of the cue's own (on the Timeline: a hard change on the drop)
   | { do: 'goto'; list: string; cue: string; fade?: number }
   | { do: 'blackout'; on: boolean }
-  | { do: 'off' };                                 // everything off: every list fades out, effects stop (not a blackout: the next look comes up)
+  | { do: 'off' }                                  // everything off: every list fades out, effects stop (not a blackout: the next look comes up)
+  // play a song of the set with its timeline (its timed cues and effects run over the play): `song`
+  // its place in the set from 0 (unset: the one that's up), `part` the name of the part it starts at
+  // (unset: from its start). Only a cue that's played (GO, a follow): a jump by hand never starts it.
+  | { do: 'song'; song?: number; part?: string };
 
 export interface Cue {
   id: string;
@@ -284,6 +288,9 @@ export interface CueList {
   color?: string;                          // button colour on pages
   bpm?: number;                            // the song's tempo: picking this list for GO sets it
   play?: boolean;                          // run as a play (see isPlay); unset: guessed from its cues
+  // what Record and Update keep: 'changes' only what the programmer holds (in a play the cues track
+  // through), 'looks' each touched light with its whole look; unset: settings.recordChanges says
+  record?: 'changes' | 'looks';
 }
 
 // An effect running on a group (or a list of fixtures), in their order. `kind` is one of the

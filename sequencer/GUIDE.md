@@ -428,6 +428,27 @@ Three more demos come with their own room on the 3D stage:
 - **Tracking or cue only**: a list that runs as a play *tracks*, as on a desk: each cue builds on the
   one before, a light a cue doesn't touch keeps what it had. A list of looks isn't tracked: each look
   sets the lights it names and leaves the others as they are (Dark in it switches the others off). "Run as a play (tracking)" in a list's settings switches it.
+- **What Record keeps** sits right next to Edit off stage in Program, for a play (and any list where
+  it's on): *Keeps only changes* records just what you changed, so the cues track (the PAR made warmer
+  in cue 1 stays warm until a cue sets its colour again); *whole looks* records every light you
+  touched with everything it shows, so the cue looks the same whatever played before it, but it also
+  stops what earlier cues set from tracking through (a hidden block). It's each list's own choice
+  (the Console's **Only changes** and Ctrl+K switch the list you record into). A new play starts on
+  *only changes*: the Theatre template's, the one "These are my lights" makes for a play, and an empty
+  list ticked "Run as a play". Lists from before, and lists of looks, record whole looks as they
+  always did (or as the show's old Only changes switch says), so nothing you saved plays or records
+  differently until you pick.
+- **How far an edit reaches** in a play is said right then. An Update at cue 12 that changes cues 13
+  to 17 too says *It tracks on into cues 13 to 17* with **Cue only**: one tap and the cues after it look
+  as they did (what they had is written into cue 13, as a desk's cue only). The same for a cue recorded
+  in between and a paste. Deleting a cue says what changes in the next one (*it loses what the deleted
+  cue tracked into it*), and Cue only keeps the next cue's look. Moving cues says which ones look
+  different now, with **Keep their looks**. Each is one Undo, and once something else changed the button
+  does nothing (it says so). On the command line: `update cue only`, `update cue 12 cue only`, `record
+  cue only`, `delete cue 31 cue only`, `copy cue 5 at cue 9 cue only`; without it the reply says how far it
+  tracked. A copy brings only the cue's own values, so in a play it may look different where it goes:
+  a paste says how many lights differ, with **As it played** (the look the cue had where it was copied,
+  every light, like a desk's copy with status); typed, `copy cue 5 at cue 100.5 status`.
 - **A play** (the Theatre template, or "Run as a play" in a list's settings, which also makes it the
   list GO and Space play on Live; with no list picked for GO a play comes before a list of looks): a GO from any button,
   key, pad or phone is protected against a nervous double press (a second one within 0.3 s on the
@@ -435,12 +456,19 @@ Three more demos come with their own room on the 3D stage:
   GO during a fade never leaves a light stuck halfway. Record while a list is playing puts the new
   cue right after the one on stage (a cue between 20 and 21 at the tech), and GO carries on with
   what was next. A cue can play a cue of another list ("play cue House full of House lights"), so
-  the house comes up at the interval whatever it was on (Back onto that cue does it again, without any machines). For a play (cues
+  the house comes up at the interval whatever it was on (Back onto that cue does it again, without any machines). A cue can
+  also **play a song** of the set (its actions: *play the song*, which one, and from its start or from
+  one of its parts): for the two musical numbers, GO into cue 80 "Opening number" puts that song up
+  and plays it, and its timed cues and effects run over the play (the GO bar doesn't count the song's
+  lists as *also on over the play*). The play goes on with GO as ever; when the song ends its last
+  look stays (or the set's look between songs comes up). Only a GO or a follow-on starts it: a jump by
+  hand onto the cue, Back, or the song's own cues never do (a rehearsal jump doesn't start the music). Reorder the set and the cue still plays its song; take the song out and the action goes with it. For a play (cues
   with standby notes or follow-ons, or the list says so) the generated live page shows the whole cue list the way a play is run: number,
   name, fade, what follows and the standby note, the cue on stage lit and kept in view with the next two under it, the next one
   marked; holding a row jumps there (a tap doesn't): the cue's look and what it switches (the house
   lights), but no confetti, sparks, flames, CO2 or fog burst from it, armed or not, also not from the
-  lists it starts or follows on into, and no winch moves; the next GO plays on as usual. No number or letter keys (an a or a q brushed
+  lists it starts or follows on into, and no winch moves; the next GO plays on as usual (a follow
+  or wait cue landed on this way holds, see Looks and plays). No number or letter keys (an a or a q brushed
   mid-scene started an effect), no Blinder, Drop or Tempo; Release all and Fade out want holding, and
   so does Release on the GO bar (a tap says so); no Auto GO or Tap there. The
   house lights get GO and Back. Any page can have one (Edit, Add, "A whole cue list").
@@ -449,12 +477,19 @@ Three more demos come with their own room on the 3D stage:
   after the cue on stage; the
   numbers stay with their cues from then on (on the cards, the GO bar, the cue sheet, the phone).
   Type a number into a cue's settings to set it: the cue moves to where that number says (0.5 goes
-  before 1), and a number another cue has is said; once the numbers aren't 1, 2, 3 any more the
-  list's menu has "Renumber the cues 1, 2, 3…".
+  before 1), and a number another cue has is said. Deleting, cutting or moving cues on the deck
+  (Delete, Ctrl+X, Alt+arrows, a drag) keeps every other cue's number, like `delete cue 30` on the
+  command line: after a cut at the tech cue 47 is still 47 (only taking cues off the end of a list
+  numbered 1, 2, 3 leaves it that way). Once the numbers aren't 1, 2, 3 any more the
+  list's menu has "Renumber the cues 1, 2, 3…", the only thing that renumbers.
 - **Fog and haze** run only in the cue that sets them (haze one cue started doesn't drift on into the
   next ones). For haze all night, put it in a list of its own: across lists fog and haze go by the
   highest, like intensity, so the moods' "no fog" doesn't stop it (and that list's fader turns
-  the haze down). Off on a fog or haze machine stops its fog too; a cue recorded while haze runs from
+  the haze down). Haze recorded (or updated with U) into a cue of a play says so right then: "the
+  next GO stops it", with **Keep it running**, which takes the haze (and the hazer's fan) out of
+  that cue into a list "Haze" (a second hazy cue joins the one that's there) and starts it at that
+  level, so it runs through the whole play until its Release. One Undo puts it back in the cue.
+  Off on a fog or haze machine stops its fog too; a cue recorded while haze runs from
   an earlier cue doesn't take the haze with it; and Live shows "Fog on · Stop" while a cue keeps a
   machine running (it stops until the next cue).
 - **Looks and plays.** In a list of looks (moods, a bar's or a church's buttons: picked by hand)
@@ -466,7 +501,14 @@ Three more demos come with their own room on the 3D stage:
   goes out again (tapping an earlier look still just sets what it names). Back puts what the cue
   switches where it has it (the Preset brings the house lights up again), and fires no machines (nor does what it starts; winches stay put). In a play ("Run as a play"; a list with standby notes or follow-ons when it was opened) a
   cue is what the list adds up to at that point, so Back or a jump to cue 9 shows cue 9 whatever
-  came before. So does a chase or sequence that steps by itself, so going round comes back to step
+  came before. A jump by hand in a play (a card double-clicked, Enter, a row held on Live, `goto cue 9`
+  on the command line, From the top) and Back land and stay: a cue that follows on or waits holds
+  there until GO, so a rehearsal can sit on it and fix it. The GO bar says "held here, GO plays on",
+  and GO plays the next cue as the follow would have. GO into such a cue runs on as programmed, and
+  a chase or a list of looks keeps stepping by itself after a jump. The rule goes with the quiet
+  jump (nothing fires, winches stay): a jump puts you on a cue, only GO plays the show on. A reload
+  keeps a held cue held. A chase or sequence that steps by itself is built from the top like a
+  play too, so going round comes back to step
   1's look.
 - **A timetable** (the More menu, Timetable; Ctrl+K "schedule"; on a phone Live's ⋯): looks by the
   clock, the opening look at 17:00, the evening one at 21:00, everything off at closing, DJ night
@@ -634,7 +676,9 @@ Three more demos come with their own room on the 3D stage:
 - **Program from the keyboard** (not while typing in a field): 1 to 9, 0 and F set the selected
   lights' level, **R** records, **C** clears the programmer, **U** updates the look on stage with
   what you changed, **H** highlights. A look tapped on Live becomes the picked card in Program,
-  as with GO, so Update goes into the look that's playing.
+  as with GO, so Update goes into the look that's playing. U (or Record) pressed while a cue is
+  still fading stores where the fade is going, not the level it happens to be at: "warmer" 3 s
+  into a 10 s sunrise changes the colour, and the cue still comes up to full.
 - **Fog** buttons only fog while held, and switch off after their maximum even if you keep holding.
   A **fog timer** (Live, Edit, Add; or right-click the fog machine) fogs a few seconds every few
   minutes, with its own button. A burst is at most 60 s, the pause at least 15 s and as long as
@@ -704,12 +748,13 @@ Three more demos come with their own room on the 3D stage:
   | `1 thru 10 - 5 @ out` | nine lights out (`-` takes out, as on MA and Eos: `1-4` is light 1 without 4; when 4 wasn't selected it says so, and that a run is `1 thru 4`) |
   | `1 thru 12 odd @ 50`, `group 2 even`, `1 thru 12 / 3` | every other one, or every third, of what's said (in that order) |
   | `+ 7`, `@ +10` | add to what's selected; up 10 from where each light is |
+  | `warmer 10`, `group 2 cooler 20`, `brighter 10`, `dimmer 20` | from where each light is: 10 % warmer or cooler (a CTO / CTB filter on lights that mix colour, RGB, RGBW, a 6-in-1, which also hands some white to amber; the colour temperature on a white one; a dimmer or a colour wheel is left), or a share of its level brighter or dimmer (`dimmer 20` takes 50 % to 40 %; `@ -10` takes it to 40 % too, but 20 % to 10 %). 10 when no number is said |
   | `group 2 @ full`, `all @ out` | a group by its number (shown in the Groups list; it keeps it when you drag the groups into another order), every light |
   | `1.3 thru 1.16 @ full` | cells 3 to 16 of light 1 (a desk's sub-fixtures) |
   | `5 thru 8 pan 90 tilt -45`, `pan 30` | heads aimed in degrees from the middle, each by its own range (its setup's, its type's, or 540° / 270°); before a level: `5 pan 90 @ full` |
   | `record`, `record cue 5 time 3`, `record cue 5 "Verse"` | a new cue in the list Live plays; cue 5 where it belongs, its fade 3 s; named Verse |
   | `cue 5 "Chorus"`, `cue 5 label Chorus`, `cue 5 name Chorus` | cue 5's name |
-  | `update`, `update cue 5` | the cue on stage; cue 5 |
+  | `update`, `update cue 5` | the cue on stage; cue 5 (`cue only` after it: the cues after it stay as they were) |
   | `goto cue 5`, `cue 5 time 3`, `delete cue 5` | by the cue's number, in the list Live plays or in `list 2` |
   | `cue 5 delay 2`, `cue 5 time 3 delay 0.5` | seconds the cue waits before its fade starts (`wait` works too); `delay 0` starts it at once again |
   | `copy cue 1 at cue 10`, `move cue 3 to 9.5` | a copy of cue 1 as cue 10; cue 3 renumbered (it moves to where 9.5 goes); a number that's taken is said |
@@ -753,7 +798,8 @@ Three more demos come with their own room on the 3D stage:
   - **Encoders** for what the selection has, a page each: Intensity (and strobe), Position (pan,
     tilt, move speed), Colour (hue and saturation, a white light turned in hue gets full colour;
     white, amber, UV, colour temperature), Beam (zoom, focus, iris, frost, prism, rotations, and the
-    gobo wheels, which click from one gobo to the next and show its name), Built-in (the light's own
+    gobo wheels, which click from one gobo to the next and show its name; on the Colour page **Warmer /
+    cooler**, turned up warmer, down cooler, each light from where it is, as `warmer 10` does), Built-in (the light's own
     programs: a built-in effect and a colour program that click by name, effect speed, the animation
     wheel) and Fog. Drag up or right, the mouse wheel, or the arrow keys (Shift: fine, Page Up/Down:
     big steps; a tap on the value, a double-click or Enter types one, a hue in degrees). Each light
@@ -768,11 +814,13 @@ Three more demos come with their own room on the 3D stage:
     a click on a button. Leaving the console lets go of anything held.
   - **Recording.** The grand master and Blackout on the right; Record into (the list), Update,
     Clear (a toast can take it back), Highlight and Undo under the keypad. **Only changes** (also in
-    Ctrl+K) makes Record and Update keep just what the programmer holds, as desks do: in a play the
+    Ctrl+K, and as *Keeps* next to Record in Program) makes Record and Update keep just what the
+    programmer holds in the list Record goes into, as desks do: in a play the
     cues then track (light 2 recorded at half in cue 5 keeps the colour cue 1 gave it, and a change
-    to cue 1 shows in cue 5 too), and Update merges your changes into the cue. Off (the default):
-    each light you touched goes in with its whole look, so the cue looks the same whatever played
-    before it. The show keeps the choice.
+    to cue 1 shows in cue 5 too), and Update merges your changes into the cue. Off: each light you
+    touched goes in with its whole look, so the cue looks the same whatever played before it. Each
+    list keeps its own choice; a new play starts with it on, everything else off (see What Record
+    keeps).
   - **MIDI.** With the MIDI button on, every fader gets a small Learn button: press it, move a fader
     or knob on your controller, and from then on that control moves it (it shows "CC7"; pressed
     again it lets go). Lights, group masters, cue lists and the grand master; they work in every
@@ -839,6 +887,14 @@ Three more demos come with their own room on the 3D stage:
 - **Fan and colour spread** (programmer): one slider fans moving heads out; Rainbow or a two-colour
   gradient spreads colours along the selection (picked cells count one by one: a rainbow round a
   ring's rim). Both go left to right on the stage, whatever order the lights were patched in.
+- **Warmer and Cooler** (programmer, under the colour wheel): 10 % warmer or cooler for the selected
+  lights, each from where it is ("cue 47, 10 % warmer, take it again": go to the cue, select, Warmer,
+  Update). A light that mixes colour (RGB, RGBW, a 6-in-1) gets a warm or cool filter on its mix, as
+  bright as it was (a deep blue stays blue: there's no red to bring up; whites and pastels turn); a
+  6-in-1 hands some of its white to its amber; a white light with a colour temperature turns that. A
+  dimmer or a head with only a colour wheel is left as it is. The console has the same as an encoder
+  and as `warmer 10` / `cooler 20` on its command line, and `brighter 10` / `dimmer 20` for a share
+  of each light's level.
 - **Odd and Even** (next to Invert above the stage, with two or more lights selected) keep every
   other one of the selection, in the order you picked them: odd red, even blue. The stage's
   right-click menu has **Every 3rd**. In the console: `1 thru 12 odd`, `group 2 even`, `1 thru 12 / 3`.
@@ -1003,7 +1059,9 @@ Three more demos come with their own room on the 3D stage:
   leaves, live. Hover a channel to see whose it is and what it does, click to select that fixture.
   Blue marks where a fixture starts, red a channel two fixtures share.
 - **Reloaded by accident?** No "leave this page?" question first: a reload picks up where the show was: the same cues, effects, masters
-  (a list's level pulled down while it isn't playing too, and a Fade out on its way carries on)
+  (a list's level pulled down while it isn't playing too, a Fade out on its way carries on, and so
+  does a cue still fading in: F5 3 s into a 10 s sunrise goes on rising from where it would be by
+  now, over the 7 s left, and its follow-on comes on time)
   and blackout (not flashes someone was holding), the page you were on, the song GO plays, Auto GO
   and ♪, and the box popups reconnect by themselves, no click. A phone remote carries on too. Only
   a reload of that tab within ten minutes (a tab that crashed and was reloaded a little later

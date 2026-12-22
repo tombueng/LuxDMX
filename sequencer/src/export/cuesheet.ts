@@ -2,6 +2,7 @@
 // (or save as PDF from the print dialog) and as CSV for a spreadsheet.
 import type { Advance, Show, Values } from '../model/types';
 import { cueNumber } from '../model/cuenum';
+import { actionText } from '../model/actions';
 import { printedAt } from './patchsheet';
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -54,7 +55,7 @@ function rows(show: Show, only?: string): Row[] {
     then: then(c.advance),
     lights: lightsOf(show, c.values),
     effects: (c.effects ?? []).map((id) => fx.get(id) ?? '?').join(', '),
-    actions: (c.actions ?? []).map((a) => a.do === 'blackout' ? `blackout ${a.on ? 'on' : 'off'}` : a.do === 'off' ? 'everything off' : a.do === 'master' ? `level of ${lists.get(a.list)} to ${Math.round(a.level * 100)}%`
+    actions: (c.actions ?? []).map((a) => a.do === 'song' ? actionText(show, a) : a.do === 'blackout' ? `blackout ${a.on ? 'on' : 'off'}` : a.do === 'off' ? 'everything off' : a.do === 'master' ? `level of ${lists.get(a.list)} to ${Math.round(a.level * 100)}%`
       : a.do === 'goto' ? `play "${show.cueLists.find((l) => l.id === a.list)?.cues.find((x) => x.id === a.cue)?.name ?? '?'}" on ${lists.get(a.list) ?? '?'}`
       : `${{ start: 'start', go: 'GO on', release: 'fade out', stop: 'stop' }[a.do]} ${lists.get(a.list) ?? '?'}`).join(', '),
     note: c.note ?? '',

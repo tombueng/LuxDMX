@@ -120,6 +120,7 @@ function mendAction(a: Obj, where: string, note: Note): boolean {
     fixNum(a, 'fade', 0, 3600, where, note);
   }
   if (a.do === 'master') fixNum(a, 'level', 0, 1, where, note, 1);
+  if (a.do === 'song') { fixNum(a, 'song', 0, 999, where, note, undefined, true); if (a.part !== undefined && typeof a.part !== 'string') { note(`${where}: a song's part ${shown(a.part)} isn't a name, left out (from its start)`); delete a.part; } }
   if (a.do === 'blackout' && a.on !== true && a.on !== false) { note(`${where}: blackout ${shown(a.on)} is now ${a.on === 'true' ? 'on' : 'off'}`); a.on = a.on === 'true'; }
   return true;
 }
@@ -499,6 +500,7 @@ function mendList(l: Obj, note: Note) {
   fixNum(l, 'releaseTime', 0, 3600, where, note);
   fixNum(l, 'bpm', 20, 300, where, note);
   if (l.play !== undefined && typeof l.play !== 'boolean') delete l.play;
+  if (l.record !== undefined && l.record !== 'changes' && l.record !== 'looks') delete l.record;
   if (l.color !== undefined && typeof l.color !== 'string') delete l.color;
   l.cues = withIds(l.cues, `${where}, cues`, note);
   for (const c of l.cues) mendCue(c, `${where}, cue "${c.name}"`, note, bad);

@@ -9,6 +9,7 @@
   import { app } from '../app.svelte';
   import { toHsv } from '../model/values';
   import { clearProgrammer } from './clear.svelte';
+  import { saidTracked } from './recorded';
   import { setContext, untrack } from 'svelte';
   import { dialogOpen, isShortcut, spaceIsGo, ui } from './ui.svelte';
   import Knob from './Knob.svelte';
@@ -117,14 +118,16 @@
 
   // ---- encoders: the attributes the selection has, a page at a time
   const sel = $derived(selection.fixtures), attrs = $derived(selection.attrs);
-  type Enc = { k: NumAttr | 'hue' | 'sat'; label: string; need: ChannelAttr[] };
+  type Enc = { k: NumAttr | 'hue' | 'sat' | 'warm'; label: string; need: ChannelAttr[] };
   const PAGES: { id: string; label: string; enc: Enc[] }[] = [
     { id: 'int', label: 'Intensity', enc: [{ k: 'intensity', label: 'Intensity', need: ['intensity', 'red', 'green', 'blue', 'white', 'cyan', 'colorWheel', 'cct', 'warmWhite'] }, { k: 'strobe', label: 'Strobe', need: ['strobe', 'shutter'] }] },
     { id: 'pos', label: 'Position', enc: [{ k: 'pan', label: 'Pan', need: ['pan'] }, { k: 'tilt', label: 'Tilt', need: ['tilt'] }, { k: 'roll', label: 'Roll', need: ['roll'] },
       { k: 'panRotation', label: 'Pan spin', need: ['panRotation'] }, { k: 'tiltRotation', label: 'Tilt spin', need: ['tiltRotation'] }, { k: 'rollRotation', label: 'Roll spin', need: ['rollRotation'] },
       { k: 'speed', label: 'Move speed', need: ['speed'] }] },
     { id: 'col', label: 'Colour', enc: [{ k: 'hue', label: 'Hue', need: ['red', 'cyan', 'colorWheel'] }, { k: 'sat', label: 'Saturation', need: ['red', 'cyan'] },
-      { k: 'white', label: 'White', need: ['white'] }, { k: 'amber', label: 'Amber', need: ['amber'] }, { k: 'uv', label: 'UV', need: ['uv'] }, { k: 'cct', label: 'Colour temperature', need: ['cct', 'warmWhite', 'coolWhite'] }] },
+      { k: 'white', label: 'White', need: ['white'] }, { k: 'amber', label: 'Amber', need: ['amber'] }, { k: 'uv', label: 'UV', need: ['uv'] }, { k: 'cct', label: 'Colour temperature', need: ['cct', 'warmWhite', 'coolWhite'] },
+      // (relative, for every light that mixes colour or has a colour temperature: "10 % warmer", R22-12)
+      { k: 'warm', label: 'Warmer / cooler', need: ['red', 'cyan', 'cct', 'warmWhite', 'coolWhite'] }] },
     { id: 'beam', label: 'Beam', enc: [{ k: 'zoom', label: 'Zoom', need: ['zoom'] }, { k: 'focus', label: 'Focus', need: ['focus'] }, { k: 'iris', label: 'Iris', need: ['iris'] }, { k: 'frost', label: 'Frost', need: ['frost'] },
       { k: 'prism', label: 'Prism', need: ['prism'] }, { k: 'prismRotation', label: 'Prism rotation', need: ['prismRotation'] }, { k: 'goboRotation', label: 'Gobo rotation', need: ['goboRotation'] }, { k: 'gobo2Rotation', label: 'Gobo 2 rotation', need: ['gobo2Rotation'] }] },
     // (the light's own programs, not the app's effects)
@@ -167,16 +170,17 @@
   const KIND: Record<string, 'intensity' | 'color' | 'position' | 'beam'> = { int: 'intensity', col: 'color', pos: 'position', beam: 'beam' };
   const palettes = $derived(cur && KIND[cur.id] ? app.show.presets.filter((p) => p.kind === KIND[cur.id]) : []);
   const swatchOf = (p: { values: { color?: unknown } }) => { const c = p.values.color as Color | undefined; return c && 'r' in c ? `rgb(${Math.round(c.r * 255)},${Math.round(c.g * 255)},${Math.round(c.b * 255)})` : ''; };
-  const valueOf = (k: Enc['k']) => (k === 'hue' ? hsvOf(first?.color)[0] : k === 'sat' ? hsvOf(first?.color)[1] : (first?.[k] as number | undefined));
+  const valueOf = (k: Enc['k']) => (k === 'warm' ? 0.5 : k === 'hue' ? hsvOf(first?.color)[0] : k === 'sat' ? hsvOf(first?.color)[1] : (first?.[k] as number | undefined));
   // (the selection's lights at different values, a fan: the encoder says from where to where)
   const spanOf = (k: Enc['k']) => {
-    if (sel.length < 2 || k === 'hue' || k === 'sat') return undefined;
+    if (sel.length < 2 || k === 'hue' || k === 'sat' || k === 'warm') return undefined;
     let lo = Infinity, hi = -Infinity;
     for (const f of sel) { const v = app.lookFor(f.id)?.[k] as number | undefined; if (v === undefined) continue; lo = Math.min(lo, v); hi = Math.max(hi, v); }
     return hi - lo > 0.005 ? [lo, hi] : undefined;
   };
   const fmtOf = (k: Enc['k']) => {
     if (k === 'hue') return (v: number) => `${Math.round(v * 360)}°`;
+    if (k === 'warm') return () => 'up: warmer';
     const sp = spanOf(k);
     return sp ? () => `${Math.round(sp[0] * 100)}–${Math.round(sp[1] * 100)}%` : undefined;
   };
@@ -248,7 +252,9 @@
   const changed = $derived(Object.keys(app.programmer).length);
   // (Clear can be taken back for a moment, as on Live: a slip mustn't lose a half-built look)
   function step(d: 1 | -1) { const r = app.runCommand(d > 0 ? 'next' : 'prev'); said = r.said; bad = !r.ok; }
-  function record() { const l = app.liveList, ok = app.record(l?.id); ui.toast(ok ? `Recorded as a new cue in ${l?.name ?? app.list?.name ?? 'a new list'}` : 'Nothing to record: set some lights first (5 @ full)'); }
+  function record() { const l = app.liveList, ok = app.record(l?.id), said = `Recorded as a new cue in ${l?.name ?? app.list?.name ?? 'a new list'}`; if (ok && saidTracked(said)) return; ui.toast(ok ? said : 'Nothing to record: set some lights first (5 @ full)'); }
+  // (the list Record goes into here: its own choice of what Record keeps, R22-4)
+  const recList = $derived(app.liveList ?? app.list);
   // (a laptop's short screen: the cue lists' faders shorter, their GO in view)
   let vh = $state(typeof window === 'undefined' ? 1000 : window.innerHeight);
 </script>
@@ -290,9 +296,9 @@
     </div>
     <div class="acts">
       <button class="rec" data-saves onclick={record} title="Record what's changed as a new cue in {app.liveList?.name ?? 'a new list'} (the list Live and GO play)">Record{app.liveList ? ` into ${app.liveList.name}` : ''}</button>
-      <button onclick={() => { const r = app.updateOnStage(); ui.toast(r.said); }} disabled={!changed && !app.liveFx.length} title="Update the cue on stage in the list Live plays">Update</button>
-      <button class:on={!!app.show.settings.recordChanges} aria-pressed={!!app.show.settings.recordChanges} onclick={() => { app.checkpoint(); if (app.show.settings.recordChanges) delete app.show.settings.recordChanges; else app.show.settings.recordChanges = true; app.markDirty(0); }}
-              title="Record and Update keep only what you changed (as desks do: in a play, what earlier cues set carries on through). Off: each light you touched with its whole look.">Only changes</button>
+      <button onclick={() => { const r = app.updateOnStage(); if (!(r.ok && saidTracked(r.said))) ui.toast(r.said); }} disabled={!changed && !app.liveFx.length} title="Update the cue on stage in the list Live plays">Update</button>
+      <button class:on={app.recordsChanges(recList)} aria-pressed={app.recordsChanges(recList)} disabled={!recList} onclick={() => recList && app.setRecordChanges(recList, !app.recordsChanges(recList))}
+              title="Record and Update keep only what you changed in {recList?.name ?? 'the list'} (as desks do: in a play, what earlier cues set carries on through). Off: each light you touched with its whole look.">Only changes</button>
       <button onclick={() => clearProgrammer()} disabled={!changed} title="Let go of your changes: the cues take over again">Clear</button>
       <button class:on={app.highlight} aria-pressed={app.highlight} onclick={() => (app.highlight = !app.highlight)} disabled={!app.selected.length && !app.highlight}>Highlight</button>
     </div>
@@ -314,7 +320,8 @@
     {#if cur}
       <div class="knobs">
         {#each cur.enc as e (e.k)}
-          <Knob label={e.label} value={valueOf(e.k)} fmt={fmtOf(e.k)} typeMax={e.k === 'hue' ? 360 : 100} onturn={(d) => app.nudge(e.k, d)} onset={(v) => setAbs(e.k, v)} />
+          {#if e.k === 'warm'}<Knob label={e.label} value={0.5} fmt={fmtOf(e.k)} onturn={(d) => app.warmer(d)} />
+          {:else}<Knob label={e.label} value={valueOf(e.k)} fmt={fmtOf(e.k)} typeMax={e.k === 'hue' ? 360 : 100} onturn={(d) => app.nudge(e.k as NumAttr | 'hue' | 'sat', d)} onset={(v) => setAbs(e.k, v)} />{/if}
         {/each}
         <!-- (these click from slot to slot, showing its name) -->
         {#each slotEncs as e (e.k)}

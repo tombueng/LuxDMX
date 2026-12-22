@@ -14,7 +14,7 @@
   import { app } from '../app.svelte';
   import { dialogOpen, focusSelect, spaceIsGo, spaceTypes, ui, listKeys, menuKey, asPercent } from './ui.svelte';
   import { partials } from './partialLooks';
-  import { othersDark, saidRecorded } from './recorded';
+  import { hazeSet, othersDark, saidHaze, saidPasted, saidRecorded, saidTracked } from './recorded';
   import { layoutKey, lookSvg, svgImage } from './thumb';
   import type { Advance, Cue, CueList } from '../model/types';
   import { whileShown } from './shown.svelte';
@@ -69,13 +69,18 @@
     const c = on ?? updateTarget;
     if (c && c === app.unseenCue) return saveUnseen();
     if (!c) return ui.toast('Play or select the cue to update first');
-    ui.toast(app.updateCue(c.id) ? `"${c.name}" updated with your changes` : 'Nothing to update: change some lights first');
+    const hz = hazeSet(), ok = app.updateCue(c.id), said = `"${c.name}" updated with your changes`;
+    if (ok && hz && saidHaze(app.currentList, c.id, said)) return;
+    if (ok && saidTracked(said)) return;
+    ui.toast(ok ? said : 'Nothing to update: change some lights first');
   }
   const copy = async () => { const n = await app.copyCues(); if (n) ui.toast(`Copied ${n} cue${n > 1 ? 's' : ''}`); };
-  const cut = async () => { const n = await app.cutCues(); if (n) ui.toast(`Cut ${n} cue${n > 1 ? 's' : ''}`); };
-  const paste = async () => { const n = await app.pasteCues(); ui.toast(n ? `Pasted ${n} cue${n > 1 ? 's' : ''}${app.cuePasteNote ? `. ${app.cuePasteNote}.` : ''}` : 'Nothing to paste', app.cuePasteNote ? 8000 : undefined); };
+  const cut = async () => { const n = await app.cutCues(); if (n && !saidTracked(`Cut ${n} cue${n > 1 ? 's' : ''}`)) ui.toast(`Cut ${n} cue${n > 1 ? 's' : ''}`); };
+  const paste = async () => { const n = await app.pasteCues(); if (n) saidPasted(n); else ui.toast('Nothing to paste'); };
+  // (in a play the moved cues can look different where they go: said, R22-5)
+  const move = (ids: string[], to: number) => { app.moveCues(ids, to); saidTracked(`Moved ${ids.length} cue${ids.length > 1 ? 's' : ''}`); };
   const dup = async () => { await app.duplicateCues(); };
-  const del = () => { const n = app.cueSel.length; if (n) { const also = app.deleteCues(); ui.toast(`Deleted ${n} cue${n > 1 ? 's' : ''}${also ? ` and what played ${n > 1 ? 'them' : 'it'}: ${also}` : ''} (Ctrl+Z brings ${n > 1 ? 'them' : 'it'} back)`, also ? 6000 : undefined); } };
+  const del = () => { const n = app.cueSel.length; if (n) { const also = app.deleteCues(); if (!also && saidTracked(`Deleted ${n} cue${n > 1 ? 's' : ''}`)) return; ui.toast(`Deleted ${n} cue${n > 1 ? 's' : ''}${also ? ` and what played ${n > 1 ? 'them' : 'it'}: ${also}` : ''} (Ctrl+Z brings ${n > 1 ? 'them' : 'it'} back)`, also ? 6000 : undefined); } };
 
   function click(e: MouseEvent, id: string) {
     app.selectCue(id, e.shiftKey ? 'range' : e.ctrlKey || e.metaKey ? 'toggle' : 'only');
@@ -97,8 +102,8 @@
       { label: 'Paste after', icon: 'paste', keys: 'Ctrl+V', run: paste },
       { label: 'Duplicate', icon: 'duplicate', keys: 'Ctrl+D', run: dup },
       ...(out ? [{ label: out === 1 ? 'The light it leaves as it is: dark' : `The ${out} lights it leaves as they are: dark`, icon: 'moon', run: () => app.toastUndo(`${othersDark(list!, app.cueSel)} more lights are dark in it now`) }] : []),
-      { label: 'Move earlier', icon: 'left', keys: 'Alt+←', disabled: i === 0, run: () => app.moveCues(app.cueSel, Math.max(0, i - 1)) },
-      { label: 'Move later', icon: 'right', keys: 'Alt+→', disabled: i === list!.cues.length - 1, run: () => app.moveCues(app.cueSel, i + 2) },
+      { label: 'Move earlier', icon: 'left', keys: 'Alt+←', disabled: i === 0, run: () => move(app.cueSel, Math.max(0, i - 1)) },
+      { label: 'Move later', icon: 'right', keys: 'Alt+→', disabled: i === list!.cues.length - 1, run: () => move(app.cueSel, i + 2) },
       ...others.map((l) => ({ label: `Move to "${l.name}"`, icon: 'folder', run: () => app.moveCuesToList(app.cueSel, l.id) })),
       { sep: true },
       { label: 'Delete', icon: 'trash', keys: 'Del', danger: true, run: del },
@@ -133,8 +138,8 @@
     if (e.altKey && (e.key === 'ArrowRight' || e.key === 'ArrowLeft') && app.cueSel.length) {
       e.preventDefault();
       const idx = app.cueSel.map((x) => ids.indexOf(x)), lo = Math.min(...idx), hi = Math.max(...idx);
-      if (e.key === 'ArrowLeft' && lo > 0) app.moveCues(app.cueSel, lo - 1);
-      else if (e.key === 'ArrowRight' && hi < ids.length - 1) app.moveCues(app.cueSel, hi + 2);
+      if (e.key === 'ArrowLeft' && lo > 0) move(app.cueSel, lo - 1);
+      else if (e.key === 'ArrowRight' && hi < ids.length - 1) move(app.cueSel, hi + 2);
     } else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
       e.preventDefault();
       const n = Math.max(0, Math.min(ids.length - 1, cur + (e.key === 'ArrowRight' ? 1 : -1)));
@@ -167,7 +172,7 @@
       fxDrop = null;
       return;
     }
-    if (drag && dropAt) app.moveCues(drag, dropAt.index + (dropAt.after ? 1 : 0));
+    if (drag && dropAt) move(drag, dropAt.index + (dropAt.after ? 1 : 0));
     drag = null; dropAt = null;
   }
   let spaceSaid = false;
@@ -225,6 +230,13 @@
       <Icon name="update" />Update{#if updateTarget}<span class="faint tgt">"{updateTarget.name}"</span>{/if}</button>
     <button class="ghost" class:on={!!app.unseen} onclick={() => editUnseen(list!.id, updateTarget!.id)} disabled={!list || !updateTarget || !!app.unseen} aria-label="Edit off stage"
             title={updateTarget ? `Change "${updateTarget.name}" while the stage goes on as it is` : 'Select a cue first'}><Icon name="edit" />Edit off stage</button>
+    {#if list && (isPlay(list) || app.recordsChanges(list))}
+      <!-- (what Record and Update keep, right where you record: in a play only the changes track through, R22-4) -->
+      <label class="recmode" title="What Record and Update keep in {list.name}. Only changes: just what you changed, as desks do, so in a play the cues track (a light recorded at half in cue 5 keeps the colour cue 1 gave it, and a change to cue 1 shows in cue 5 too). Whole looks: each light you touched goes in with everything it shows, so the cue looks the same whatever played before it (and stops what earlier cues set from tracking through)">
+        <span class="faint">Keeps</span>
+        <select value={app.recordsChanges(list) ? 'changes' : 'looks'} onchange={(e) => app.setRecordChanges(list, (e.target as HTMLSelectElement).value === 'changes')} aria-label="What Record keeps">
+          <option value="changes">only changes</option><option value="looks">whole looks</option></select></label>
+    {/if}
     <button class="ghost" class:on={!!app.unseen?.fresh} onclick={() => newUnseen(list?.id)} disabled={!!app.unseen} aria-label="New look off stage"
             title="Build a new look from dark while the stage goes on as it is: Save puts it in{list ? ` ${list.name}` : ''} as a new cue, the lights only get it when you fire it"><Icon name="plus" />New off stage</button>
     <span class="sep"></span>
@@ -260,7 +272,7 @@
         <input type="number" min="20" max="300" placeholder="keep" value={list.bpm ?? ''} style="width:4.5em" aria-label="List tempo"
           onchange={(e) => { const v = (e.target as HTMLInputElement).valueAsNumber; if (Number.isFinite(v) && v >= 20 && v <= 300) list.bpm = Math.round(v); else delete list.bpm; app.markDirty(0); }} /> BPM</label>
       <label class="ck" title="A play, tracking as on a desk: each cue builds on the one before (a light a cue doesn't touch keeps what it had), Record goes after the cue on stage, and the live page shows the whole list (hold a cue to jump). Off: a list of looks, each sets the lights it names and leaves the others as they are">
-        <input type="checkbox" checked={isPlay(list)} onchange={(e) => { list.play = (e.target as HTMLInputElement).checked; if (list.play) { app.chooseLiveList(list.id); ui.toast(`On Live, GO and Space play "${list.name}" now`, 4000); } app.markDirty(0); }} aria-label="Run as a play" /> Run as a play <span class="faint">(tracking)</span></label>
+        <input type="checkbox" checked={isPlay(list)} onchange={(e) => { list.play = (e.target as HTMLInputElement).checked; if (list.play) { if (!list.cues.length && !list.record) list.record = 'changes'; app.chooseLiveList(list.id); ui.toast(`On Live, GO and Space play "${list.name}" now`, 4000); } app.markDirty(0); }} aria-label="Run as a play" /> Run as a play <span class="faint">(tracking)</span></label>
       <label>Colour <input type="color" value={list.color ?? '#45d85c'} oninput={(e) => (list.color = (e.target as HTMLInputElement).value)} aria-label="List colour" /></label>
       <button class="ghost danger" onclick={() => { const id = list.id, name = list.name, also = app.removeList(id); app.toastUndo(`Deleted the list "${name}"${also ? ` (and what played it: ${also})` : ''}`); }}><Icon name="trash" />Delete list</button>
     </div>
@@ -354,6 +366,7 @@
   .record :global(svg) { fill: currentColor; }
   .go { background: var(--green); color: #07150b; border-color: var(--green); font-weight: 750; padding: .35rem 1.3rem; }
   .go:hover:not(:disabled) { background: #5be070; border-color: #5be070; }     /* a GO that greys under the mouse looks disabled */
+  .recmode { display: inline-flex; align-items: center; gap: .3rem; font-size: .85rem; }
   .lvl { display: inline-flex; align-items: center; gap: .3rem; } .lvl input { width: 80px; accent-color: var(--green); }
   .settings { padding: .4rem .5rem; border: 1px dashed var(--line2); border-radius: var(--radius-s); font-size: .88rem; gap: .5rem .9rem; }
   .settings label { color: var(--muted); display: inline-flex; gap: .3rem; align-items: center; }
