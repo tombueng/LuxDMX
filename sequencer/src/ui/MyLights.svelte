@@ -287,11 +287,12 @@
   .unsure { font-size: .82rem; display: inline-flex; gap: .25rem; align-items: center; }
   /* (a finger: the links, the Not sure box and the steppers 44 px, as Apple asks; they were 17 to 38) */
   @media (pointer: coarse) {
-    .link { min-height: 44px; padding: 0 .4rem; }
-    .unsure, .m label:has(input[type=checkbox]) { min-height: 44px; padding-right: .3rem; }
+    .link { min-height: 44px !important; padding: 0 .4rem; }
+    .unsure, .m label:has(input[type=checkbox]) { min-height: 44px !important; padding-right: .3rem; }
     .step button { width: 44px; height: 44px; } .step input { height: 44px; }
-    .det select, .det input, .m input, .nm input, .foot button, .go button, .done .row button { min-height: 44px; }
-    .seg button, .box button, .newshow button { min-height: 44px; }
+    /* (!important: style.css's 38 px rule for fields outweighs a scoped selector) */
+    .det select, .det input:not([type=checkbox]), .m input:not([type=checkbox]), .nm input:not([type=checkbox]), .foot button, .go button, .done .row button { min-height: 44px !important; }
+    .seg button, .box button, .newshow button { min-height: 44px !important; }
   }
   .newshow { color: var(--orange); margin: .3rem 0; }
 </style>

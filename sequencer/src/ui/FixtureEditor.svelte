@@ -344,8 +344,9 @@
   /* (a finger: the Fine box in a 44 px cell, the arrows and the bin 44, the fields 44 high) */
   @media (pointer: coarse) {
     .ck { width: 44px; height: 44px; justify-content: center; } .ck input { width: 26px; height: 26px; margin: 0; }
-    td input:not([type=checkbox]), td select, td button, .foot button, .row button, .row select, .row input, .phys input, .modes button { min-height: 44px; }
-    .tools .x { min-width: 44px; min-height: 44px; }
-    .range input, .range select, .range button, .cellsbox input, .cellsbox select, .cellsbox button { min-height: 44px; }
+    /* (!important: style.css's 38 px rule for fields outweighs a scoped selector) */
+    td input:not([type=checkbox]), td select, td button, .foot button, .row button, .row select, .row input:not([type=checkbox]), .phys input:not([type=checkbox]), .modes button { min-height: 44px !important; }
+    .tools .x, .range .x { min-width: 44px; min-height: 44px !important; }
+    .range input:not([type=checkbox]), .range select, .range button, .cellsbox input:not([type=checkbox]):not([type=radio]), .cellsbox select, .cellsbox button { min-height: 44px !important; }
   }
 </style>

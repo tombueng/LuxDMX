@@ -60,5 +60,5 @@
   .cnt button { width: 2.6rem; height: 2.6rem; font-size: 1.2rem; padding: 0; }
   .act { display: flex; gap: .5rem; justify-content: flex-end; flex-wrap: wrap; }
   .note { color: var(--orange); } .err { color: var(--pink); }
-  @media (pointer: coarse) { select, .act button { min-height: 44px; } .cnt button { width: 44px; height: 44px; } }
+  @media (pointer: coarse) { select, .act button { min-height: 44px !important; } .cnt button { width: 44px; height: 44px; } }
 </style>
