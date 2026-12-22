@@ -272,29 +272,37 @@ and one from GDTF.
 - *Every phase keeps the simple path short*: a test per phase checks the first-light path still
   takes the same few clicks (template, patch, colour, record).
 
-## Move in black (review 22, R22-6): design, not built yet
+## Move in black (review 22, R22-6): built in round 24
 
 A head that comes up from dark in cue 12 at a new position (or colour, gobo, zoom) has to swing
 there while it fades up: the motors take their time, so the audience sees it travel in. Desks move
-it while it's dark, during the cue before (auto-mark / move in black). Not built in round 23 because
-it touches the heart of playback (player.ts targets, the cards, a jump back) and wants its own round.
+it while it's dark, during the cue before (auto-mark / move in black). Built in round 24 as designed
+in round 23, with what came up on the way:
 
-- **Off by default, per list:** `CueList.markMoves?: true` ("Move in black" in a list's settings,
-  next to Run as a play), and `markDelay?` seconds (default 1) after the earlier cue's fade. Old
-  shows play exactly as they did; a new play may offer it, never switch it on by itself.
-- **Deterministic:** a pure function of the list, like trackedLook: `markedLook(list, n)` is
-  `trackedLook(list, n)` plus, for each light that's at 0 in it (tracked intensity, this list), the
-  position, colour and beam it has in the next cue where it comes up (m > n, tracked). Fog, haze,
-  the machines and intensity are never marked. So GO, Back and a jump to cue n all land on the same
-  look, and a reload in the middle resumes the same way.
-- **Playback:** with markMoves the player's target for cue n is markedLook; the marked values of a
-  dark light fade with the moves' own times (`times.position` etc., or the fade) starting at the
-  cue's delay + fade + markDelay, so the light moves only once it's dark. A light another list
-  lights at that moment isn't moved (the stage isn't this list's alone): checked at the GO, said on
-  the card ("M, but lit by House lights").
-- **Cards and sheet:** an "M" chip on cue n for the lights it marks for the next cue, the cue sheet
-  says "marks 3 heads for 12". Record and Update don't store marked values (they're worked out), so
-  Cue only and the tracking reach above stay as they are.
-- **Tests:** unit on markedLook (a head dark in 11, up in 12: 11 carries 12's pan; one that stays up
-  isn't touched; a jump back to 11 is the same look); e2e on the wire: during cue 11 the pan channel
-  moves while the dimmer stays 0, GO into 12 brings only the level up.
+- **Off by default, per list:** `CueList.markMoves?: true` ("Move in black" in a play's settings,
+  next to Run as a play) and `markDelay?` seconds (0 to 60, default 1, not stored when 1). Only a play
+  (isPlay). Old shows play exactly as they did: `src/engine/markMoves.golden.test.ts` hashes every
+  frame of the round 23 Theatre show played through (GO, jump, Back, quick GOs) and the hash is the
+  one the code from before move in black made, with the setting unset and false.
+- **Deterministic:** `marksAt(list, n, ...)` (engine/markMoves.ts) is a pure function of the list:
+  for each light dark in trackedLook(n) (no level of its own or of a cell, of intensity, white, amber
+  or UV) the position, colour and beam it has in the next cue where it comes up, only what differs.
+  `markedLook(list, n)` (player.ts) is trackedLook plus that. Never a level, fog, haze, a machine, a
+  winch (hoist), raw channels or strobe; never a light one of cue n's effects runs on. GO, Back, a
+  jump, a GO during a fade and a reload settle on the same look (markMoves.test.ts compares frames).
+- **Playback:** the player keeps the marked values as a second stage of a light's track (`mark`),
+  so `settledLook` (what Record and Update keep) is the cue's own look. A light dark at the GO (in
+  this list and on stage) moves at once; one still lit moves at its own fade end + markDelay and,
+  until then, what's going to move stays where it is (Back from 12 to 11 used to swing a lit head
+  home while it faded, without move in black too; with it on it now waits). A light another list or
+  an effect running by hand lights at the GO isn't moved (`Engine.litElsewhere`, checked again when
+  the setting is switched on mid-cue): `markHeld` says who, the card says it. A mark that's the same
+  in the next cue carries on with its own timing.
+- **Cards and sheet:** an "M n" chip on each cue that moves lights in black, its title says which and
+  for which cue; dashed with "but lit by House lights" on the cue on stage when one is held. The cue
+  sheet says "moves Spot 1–3 in black for 12" under the lights.
+- **Not done (open):** a light another list starts lighting after the GO, while it waits in the dark,
+  isn't checked again (it's held where the mark put it, it doesn't swing, but it's in the later
+  cue's place); no per-cue "don't mark" switch (nobody asked yet); a looping list doesn't look round
+  past its end for the next cue; a reload lands a mark that was still moving at once (dark, so
+  nothing to see).

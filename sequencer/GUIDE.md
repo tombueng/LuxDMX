@@ -423,7 +423,8 @@ Three more demos come with their own room on the 3D stage:
   start over, or fade out); **Priority**: normally the list started last wins where two lists set
   the same light, a list set to *high* wins over newer ones (a house-lights list that mustn't be
   taken over), *low* gives way to everything; **Release time** (how long Release fades it out);
-  **Tempo** (picking the list in Live sets the show to it); **Run as a play**; its **Colour** on
+  **Tempo** (picking the list in Live sets the show to it); **Run as a play**, and for a play **Move in black**
+  (below); its **Colour** on
   the tabs and the timeline. The loop button next to GO is At the end's "start over", one tap.
 - **Tracking or cue only**: a list that runs as a play *tracks*, as on a desk: each cue builds on the
   one before, a light a cue doesn't touch keeps what it had. A list of looks isn't tracked: each look
@@ -438,6 +439,23 @@ Three more demos come with their own room on the 3D stage:
   list ticked "Run as a play". Lists from before, and lists of looks, record whole looks as they
   always did (or as the show's old Only changes switch says), so nothing you saved plays or records
   differently until you pick.
+- **Move in black** (a play's settings, off until you tick it): a head that comes up in cue 12 at a new
+  place, colour or gobo would swing there while it fades up, and the audience sees it travel in. With
+  Move in black on, it gets there while it's dark: in every cue before 12 where it's out, it already
+  takes the position, colour and beam it has in 12, so GO into 12 only brings its level up. A head
+  that's dark when the cue starts moves right away; one that's still fading out in the cue waits until
+  it's out, and then a second more (**after** _1_ s next to the tick, 0 to 60), and stays where it is
+  until then. The move takes the cue's fade (or its own colour / position / beam times), so the motors
+  go quietly. The cards say it: an **M** with a number on each cue that moves lights in the dark, its
+  tooltip says which and for which cue (*Moves 3 lights (Spot 1–3) in black for cue 12*); the cue sheet
+  says *moves Spot 1–3 in black for 12* under the cue's lights. It never moves a light that's lit: not
+  one with any level of its own or of a cell in that cue, not one an effect of the cue runs on, not one
+  another list or an effect lights when the cue starts (the M on the cue on stage turns dashed and says
+  *lit by House lights*: it stays where it is, the next GO looks again), never a level, fog, haze, a
+  machine or a winch, and never raw channels. A light that never comes up again stays put. It's worked
+  out from the list, never stored in the cues: GO, Back, a jump, a GO in the middle of a fade and a
+  reload all land on the same look, and Record and Update keep where a head is in its own cue, never
+  where it's waiting for a later one. Shows from before have it off and play exactly as they did.
 - **How far an edit reaches** in a play is said right then. An Update at cue 12 that changes cues 13
   to 17 too says *It tracks on into cues 13 to 17* with **Cue only**: one tap and the cues after it look
   as they did (what they had is written into cue 13, as a desk's cue only). The same for a cue recorded
