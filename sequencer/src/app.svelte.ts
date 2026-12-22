@@ -503,6 +503,9 @@ class App {
     // (not for what only plays the show: GO, Blackout, a Live button, Space. Each booked a compare of
     // the whole show a moment later, a tenth of a second on the big demo after every GO)
     const plays = (e: Event) => {
+      // (nor a key whose press saved by itself: U and R made their own save, the keyup compared the
+      // whole show once more for nothing)
+      if (e.type === 'keyup' && this.keySaved && (e as KeyboardEvent).code === this.keySaved) { this.keySaved = ''; return true; }
       const t = e.target as Element | null;
       if (!t?.closest) return false;
       // (and a view's tab: switching views changes nothing in the show)
@@ -1477,6 +1480,8 @@ class App {
   // change it also books a save for the change that follows: the click's own save (booked on
   // pointerup, before the click handler ran) was just cancelled, and a browser killed before the
   // next click lost the change.
+  // a key whose press made its own save and undo step (U, R): its keyup books no compare of the show
+  keySaved = '';
   holdUndo = false;                 // a drag in progress (the 3D gizmo): one undo step for all of it, at the end
   checkpoint(fromTimer = false) {
     // (before an action: what it changes comes right after this, so the output thread gets the show
@@ -2137,11 +2142,11 @@ class App {
     return r === 'hazard' || r === 'once' ? ' (safe, nothing fires: not armed)' : '';
   }
   // (the cue on stage in the list Live plays, or in `in`)
-  updateOnStage(inList?: CueList): { ok: boolean; said: string } {
+  updateOnStage(inList?: CueList): { ok: boolean; said: string; list?: string; cue?: string } {
     const l = inList ?? this.liveList, st = l ? this.engine.status(l.id) : undefined;
     const cue = l && st?.running ? l.cues[st.at] : undefined;
     if (!l || !cue) return { ok: false, said: l && inList ? `${l.name} isn't playing: GO it first, or update cue 5 in it` : 'No cue on stage to update: GO first' };
-    return this.updateCue(cue.id, l.id) ? { ok: true, said: `Updated ${cue.name} in ${l.name}` } : { ok: false, said: 'Nothing changed to update' };
+    return this.updateCue(cue.id, l.id) ? { ok: true, said: `Updated ${cue.name} in ${l.name}`, list: l.id, cue: cue.id } : { ok: false, said: 'Nothing changed to update' };
   }
   // An encoder turned: each selected light (its picked cells) from where it is now, so a fan or a
   // spread stays a fan or a spread. `hue` and `sat` turn the colour round the wheel / towards white.
@@ -2687,6 +2692,39 @@ class App {
     this.currentList = l.id;
     return this.show.cueLists[this.show.cueLists.length - 1];
   }
+  // Haze recorded into a cue of a play runs only in that cue (it stops at the next GO: haze one cue
+  // started mustn't drift on through the whole play unasked). Its hazers, when it's that (Record and
+  // U say it, with the way to keep it running, R22-10).
+  hazeStops(listId: string, cueId: string): string[] {
+    const l = this.show.cueLists.find((x) => x.id === listId), c = l?.cues.find((x) => x.id === cueId);
+    if (!l || !c || !isPlay(l)) return [];
+    return Object.entries(c.values).filter(([, v]) => typeof v.haze === 'number' && v.haze > 0).map(([id]) => id);
+  }
+  // ...and kept running: the haze (and its fan) out of the cue into a list of its own, "Haze", started
+  // at that level (across lists haze goes by the highest, so the play's cues don't stop it; its fader
+  // turns it down, its Release stops it). One that's there already takes these hazers in.
+  keepHaze(listId: string, cueId: string): CueList | undefined {
+    const ids = this.hazeStops(listId, cueId), l = this.show.cueLists.find((x) => x.id === listId), c = l?.cues.find((x) => x.id === cueId);
+    if (!ids.length || !l || !c) return undefined;
+    this.checkpoint();
+    const moved: Record<string, Values> = {};
+    for (const id of ids) {
+      const { haze, fan, ...rest } = c.values[id];
+      moved[id] = { haze, ...(fan !== undefined ? { fan } : {}) };
+      if (Object.keys(rest).length) c.values[id] = rest; else delete c.values[id];
+    }
+    let h = this.show.cueLists.find((x) => x.name === 'Haze' && x.cues.length && isFogTimer(x));
+    if (h) Object.assign(h.cues[0].values, moved);
+    else {
+      this.show.cueLists.push({ id: newId('l'), name: 'Haze', color: '#8a94a3', cues: [{ id: newId('c'), name: 'Haze on', values: moved, fade: 0, advance: { mode: 'manual' } }], end: 'stop', play: false });
+      h = this.show.cueLists[this.show.cueLists.length - 1];
+    }
+    this.thread.showChanged();
+    if (this.engine.isOn(h.id)) this.engine.refresh(h.id); else this.engine.start(h.id);
+    this.engine.refresh(l.id);
+    this.markDirty(0);
+    return h;
+  }
   removeList(id: string): string {
     this.checkpoint();
     this.engine.stop(id); this.engine.forget(id);
@@ -2724,8 +2762,9 @@ class App {
     // cues set keeps tracking through; otherwise each touched light's whole look, so the cue looks
     // the same whatever played before it)
     const onlyChanges = !!this.show.settings.recordChanges;
+    const look = this.lookToRecord(eng);
     for (const id of ids) {
-      const s = this.look[id];
+      const s = look(id);
       // Store references the programmer used (presets), plain values for everything else. (no
       // look yet, straight after a change: the programmer's own values)
       values[id] = s && !onlyChanges ? withProgrammer(stripResolved(s, this.caps(id)), this.programmer[id]) : JSON.parse(JSON.stringify(this.programmer[id]));
@@ -2742,13 +2781,20 @@ class App {
       // cue came out black. An effect on the level itself, a pulse, makes the level: not this.)
       const lifts = !!e && paramsOf(e.kind, e.params).lightUp && EFFECT_MAP.get(e.kind)?.category !== 'intensity';
       for (const fid of e ? (e.group ? this.show.groups.find((g) => g.id === e.group)?.fixtures ?? [] : e.fixtures ?? []) : [])
-        if (!values[fid] && this.look[fid]) {
-          values[fid] = stripResolved(this.look[fid], this.caps(fid));
+        if (!values[fid] && look(fid)) {
+          values[fid] = stripResolved(look(fid)!, this.caps(fid));
           if (links) this.relink(fid, values[fid]);
           if (lifts && (eng.lastHeld.get(fid) ?? 0) < 0.5) values[fid].intensity = Math.round((this.stage[fid]?.intensity ?? 0) * 1000) / 1000;
         }
     }
     return values;
+  }
+  // The look a Record or Update takes a light from: where its fade is going when one is still under
+  // way (a light 3 s into a 10 s sunrise is stored at the sunrise's full, not the 30 % it happens to
+  // be at, R22-1), else the look as it is
+  private lookToRecord(eng: Engine): (id: string) => Resolved | undefined {
+    const settled = eng.settled(this.show.fixtures.map((f) => f.id));
+    return (id) => settled[id] ?? this.look[id];
   }
   record(into?: string, opt: { num?: number; fade?: number; name?: string } = {}): boolean {
     // (Record takes over what's on stage: Save or Leave first, recorded.ts says it. A new look built off
@@ -3041,13 +3087,18 @@ class App {
   // `listId`: the cue's list (default: the one open in Program)
   updateCue(id: string, listId = this.currentList): boolean {
     if (this.unseen?.fresh && this.unseen.shown) return false;     // (a new look off stage goes in as its own cue: Save)
-    this.checkpoint();
     const c = this.show.cueLists.find((l) => l.id === listId)?.cues.find((x) => x.id === id);
     const ids = Object.keys(this.programmer);
     const fx = this.handEffects();
     if (!c || (!ids.length && !fx.length)) return false;
+    // (as Record does, R21-10: nothing changed since the last save, the show is lastSnap already, no
+    // need to turn it into text to find that out. U made the show into text three times on a 150 cue
+    // play, two long tasks, R22-11)
+    if (this.savePending || this.saveDue || this.holdUndo) this.checkpoint();
+    else this.thread.showChanged();
+    const look = this.lookToRecord(this.panelEngine);
     for (const fid of ids) {
-      const s = this.look[fid];
+      const s = look(fid);
       if (!s) continue;
       // the cue's own fog and haze stay unless the programmer sets them (the look never has them)
       const old = c.values[fid] ?? {}, foggy = Object.fromEntries((['fog', 'haze'] as const).filter((k) => old[k] !== undefined).map((k) => [k, old[k]]));
@@ -3060,8 +3111,11 @@ class App {
     if (fx.length) { c.effects = [...new Set([...(c.effects ?? []), ...this.panelEngine.takeLiveEffects(fx)])]; this.liveFx = this.panelEngine.liveEffects(); }
     this.programmer = {};
     if (!this.unseen?.shown) this.engine.programmer = {};
+    // (saved now, made into text once: the thread gets that very text, so the refresh after it
+    // doesn't make it again)
+    this.thread.showChanged();
+    if (this.holdUndo) this.markDirty(30); else this.checkpoint(true);
     this.engine.refresh();                     // if it's on stage, it shows the update right away
-    this.markDirty(30);
     return true;
   }
 

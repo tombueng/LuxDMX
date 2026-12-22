@@ -14,7 +14,7 @@
   import { app } from '../app.svelte';
   import { dialogOpen, focusSelect, spaceIsGo, spaceTypes, ui, listKeys, menuKey, asPercent } from './ui.svelte';
   import { partials } from './partialLooks';
-  import { othersDark, saidRecorded } from './recorded';
+  import { hazeSet, othersDark, saidHaze, saidRecorded } from './recorded';
   import { layoutKey, lookSvg, svgImage } from './thumb';
   import type { Advance, Cue, CueList } from '../model/types';
   import { whileShown } from './shown.svelte';
@@ -69,7 +69,9 @@
     const c = on ?? updateTarget;
     if (c && c === app.unseenCue) return saveUnseen();
     if (!c) return ui.toast('Play or select the cue to update first');
-    ui.toast(app.updateCue(c.id) ? `"${c.name}" updated with your changes` : 'Nothing to update: change some lights first');
+    const hz = hazeSet(), ok = app.updateCue(c.id), said = `"${c.name}" updated with your changes`;
+    if (ok && hz && saidHaze(app.currentList, c.id, said)) return;
+    ui.toast(ok ? said : 'Nothing to update: change some lights first');
   }
   const copy = async () => { const n = await app.copyCues(); if (n) ui.toast(`Copied ${n} cue${n > 1 ? 's' : ''}`); };
   const cut = async () => { const n = await app.cutCues(); if (n) ui.toast(`Cut ${n} cue${n > 1 ? 's' : ''}`); };

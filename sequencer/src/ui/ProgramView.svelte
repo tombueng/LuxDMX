@@ -16,7 +16,7 @@
   import { app } from '../app.svelte';
   import { dialogOpen, tablist, typesText, ui } from './ui.svelte';
   import { clearProgrammer } from './clear.svelte';
-  import { saidRecorded } from './recorded';
+  import { hazeSet, saidHaze, saidRecorded } from './recorded';
   import { setContext } from 'svelte';
 
   // App.svelte keeps this view while another is shown. Hidden, it rests: the plan and the DMX line
@@ -83,10 +83,10 @@
     if (app.view !== 'program' || dialogOpen() || e.ctrlKey || e.metaKey || e.altKey || typesText(el)) return;
     if (/^[0-9]$/.test(e.key) && app.selected.length) { e.preventDefault(); if (e.key === '0') app.off(); else app.set({ intensity: +e.key / 10 }); }
     else if (e.key.toLowerCase() === 'f' && app.selected.length) { e.preventDefault(); app.set({ intensity: 1 }); }
-    else if (e.key.toLowerCase() === 'r' && !e.shiftKey) { e.preventDefault(); record(); }
+    else if (e.key.toLowerCase() === 'r' && !e.shiftKey) { e.preventDefault(); app.keySaved = e.code; record(); }
     // (hands on the keys while busking: Clear, Update the look on stage, Highlight, review 17)
     else if (e.key.toLowerCase() === 'c' && !e.shiftKey && Object.keys(app.programmer).length) { e.preventDefault(); clearProgrammer(); }
-    else if (e.key.toLowerCase() === 'u' && !e.shiftKey) { e.preventDefault(); const r = app.updateOnStage(); ui.toast(r.said, r.ok ? 2500 : 4000); }
+    else if (e.key.toLowerCase() === 'u' && !e.shiftKey) { e.preventDefault(); app.keySaved = e.code; const hz = hazeSet(), r = app.updateOnStage(); if (!(hz && r.cue && saidHaze(r.list!, r.cue, r.said))) ui.toast(r.said, r.ok ? 2500 : 4000); }
     else if (e.key.toLowerCase() === 'h' && !e.shiftKey && (app.selected.length || app.highlight)) { e.preventDefault(); app.highlight = !app.highlight; }
   }
   function record() { saidRecorded(app.record()); }

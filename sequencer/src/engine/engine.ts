@@ -549,6 +549,38 @@ export class Engine {
     return out;
   }
 
+  // What Record stores for these lights once the fades under way are over: the lists mixed as
+  // tick() mixes its `look` (levels the highest a list sets, the rest by priority and order), from
+  // each list's settled look. Only the lights some list is still fading appear: the others are as
+  // tick() made them last frame. Update or Record pressed 3 s into a 10 s sunrise stored 30 %, R22-1.
+  settled(fids: string[]): Record<string, Resolved> {
+    const now = this.now(), show = this.getShow(), out: Record<string, Resolved> = {};
+    const ps = [...this.players.values()].filter((p) => p.running && p.weightAt(now) > 0);
+    const want = fids.filter((fid) => ps.some((p) => p.fading(fid, now)));
+    if (!want.length) return out;
+    const modes = this.modesOf(show);
+    const order = ps.map((p) => ({ p, prio: PRIO[this.list(p.id)?.priority ?? 'normal'], look: p.settledLook() }))
+      .sort((a, b) => a.prio - b.prio || a.p.stamp - b.p.stamp);
+    for (const fid of want) {
+      let s: Resolved = { ...DARK, color: { ...DARK.color! } }, lvl = 0, plainLvl = 0;
+      const n = capsOf(modes.get(fid)).cells, rec = n > 1 ? new Float64Array(n) : undefined;
+      for (const { p, look } of order) {
+        const v = look[fid];
+        if (!v) continue;
+        lvl = Math.max(lvl, v.intensity ?? 0);
+        if (rec && v.cellVals) for (let k = 0; k < n; k++) rec[k] = Math.max(rec[k], v.cellVals[k]?.intensity ?? v.intensity ?? 0);
+        else plainLvl = Math.max(plainLvl, v.intensity ?? 0);
+        const { intensity: _i, fog: _f, haze: _h, confetti: _c, bubbles: _b, flame: _fl, sparks: _s, co2: _co, ...ltp } = v;
+        if (this.jumped.has(p.id) && ltp.hoist !== undefined) delete ltp.hoist;
+        s = lerpResolved(s, ltp, p.weightAt(now) * p.blend(fid, now));
+      }
+      s.intensity = lvl;
+      if (rec) { for (let k = 0; k < n; k++) if (rec[k] < plainLvl) rec[k] = plainLvl; s.cellLvl = rec; }
+      else delete s.cellLvl;
+      out[fid] = s;
+    }
+    return out;
+  }
   // a cue action (also run by the timetable: `from` '' is nobody's list)
   // A jump that's quiet from the start (the timeline, the timetable, a catch-up): one command, so no
   // frame can go out between the jump and its quiet (an armed flame mustn't fire from scrubbing)

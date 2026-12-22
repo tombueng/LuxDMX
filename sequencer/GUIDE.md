@@ -457,7 +457,11 @@ Three more demos come with their own room on the 3D stage:
 - **Fog and haze** run only in the cue that sets them (haze one cue started doesn't drift on into the
   next ones). For haze all night, put it in a list of its own: across lists fog and haze go by the
   highest, like intensity, so the moods' "no fog" doesn't stop it (and that list's fader turns
-  the haze down). Off on a fog or haze machine stops its fog too; a cue recorded while haze runs from
+  the haze down). Haze recorded (or updated with U) into a cue of a play says so right then: "the
+  next GO stops it", with **Keep it running**, which takes the haze (and the hazer's fan) out of
+  that cue into a list "Haze" (a second hazy cue joins the one that's there) and starts it at that
+  level, so it runs through the whole play until its Release. One Undo puts it back in the cue.
+  Off on a fog or haze machine stops its fog too; a cue recorded while haze runs from
   an earlier cue doesn't take the haze with it; and Live shows "Fog on · Stop" while a cue keeps a
   machine running (it stops until the next cue).
 - **Looks and plays.** In a list of looks (moods, a bar's or a church's buttons: picked by hand)
@@ -637,7 +641,9 @@ Three more demos come with their own room on the 3D stage:
 - **Program from the keyboard** (not while typing in a field): 1 to 9, 0 and F set the selected
   lights' level, **R** records, **C** clears the programmer, **U** updates the look on stage with
   what you changed, **H** highlights. A look tapped on Live becomes the picked card in Program,
-  as with GO, so Update goes into the look that's playing.
+  as with GO, so Update goes into the look that's playing. U (or Record) pressed while a cue is
+  still fading stores where the fade is going, not the level it happens to be at: "warmer" 3 s
+  into a 10 s sunrise changes the colour, and the cue still comes up to full.
 - **Fog** buttons only fog while held, and switch off after their maximum even if you keep holding.
   A **fog timer** (Live, Edit, Add; or right-click the fog machine) fogs a few seconds every few
   minutes, with its own button. A burst is at most 60 s, the pause at least 15 s and as long as

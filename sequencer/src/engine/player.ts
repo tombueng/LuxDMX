@@ -136,6 +136,22 @@ export class ListPlayer {
     }
     return out;
   }
+  // A light still on its way in this list (its fade, a delay, a colour or position time of its own
+  // not over yet)
+  fading(fid: string, now: number): boolean {
+    const tr = this.tracks[fid];
+    if (!this.running || !tr) return false;
+    const tm = tr.times, end = Math.max(tr.fade, tr.fadeOut, tm?.color ?? 0, tm?.position ?? 0, tm?.beam ?? 0);
+    return now < tr.at + end;
+  }
+  // The look this list has once every fade is over (what the cue is meant to show, not the frame in
+  // between): Update or Record during a fade store this, not a half-faded level (R22-1). Nothing in
+  // the list changes (look(Infinity) would let the lights that went out go).
+  settledLook(): Record<string, Resolved> {
+    const out: Record<string, Resolved> = {};
+    for (const [id, tr] of Object.entries(this.tracks)) if (!tr.out) out[id] = tr.done ??= lerpResolved(tr.from, tr.to, 1, 1, 1);
+    return out;
+  }
   weightAt(now: number) { return this.running ? rampAt(this.weight, now) : 0; }
   // The cue's effects, crossfading with the cue: new ones fade in, gone ones fade out.
   effects(now: number): Map<string, number> {
