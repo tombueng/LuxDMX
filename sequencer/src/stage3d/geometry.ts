@@ -88,7 +88,7 @@ export const ROOMS: Record<Exclude<RoomId, 'custom'>, Room> = {
   hall: {
     id: 'hall', W, D, zc: 0, truss: TRUSS, deck: { x: W / 2 + 2, z0: -D / 2, z1: D / 2 }, ceiling: 15, band: { x: 5.3, z0: -3.9, z1: 3.4 }, walls: { x: 24, z0: -10, z1: 31 },
     views: { front: { pos: [0, 4.2, 24], at: [0, 3.2, 0] }, foh: { pos: [0, 3.6, D / 2 + 17], at: [0, 3.4, 0] }, side: { pos: [-22, 6, 6], at: [0, 3, 0] }, top: { pos: [0, 30, 0.01], at: [0, 0, 0] }, band: { pos: [0, 3.2, -1.2], at: [0, 4.5, 14] } },
-    tour: { rx: 22, rz: 24, z0: 4, y: 5, dy: 2.5, at: [0, 3.2, 0] },      // (rx: inside the side walls at 24)
+    tour: { rx: 22, rz: 19, z0: 10.5, y: 5, dy: 2.5, at: [0, 3.2, 0] },   // (inside the walls: x ±24, z -10 to 31; it went behind the back wall)
   },
   // a pub's music room: 9.2 m wide, the stage across its end, the bar at the back 14 m away
   pub: {

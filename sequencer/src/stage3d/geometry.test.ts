@@ -82,7 +82,7 @@ describe('the rooms', () => {
   it('the hall is what it always was (its tour inside the walls); anything but "pub" is the hall', () => {
     expect(roomOf(undefined)).toBe(ROOMS.hall); expect(roomOf('stadium')).toBe(ROOMS.hall); expect(roomOf('pub')).toBe(ROOMS.pub);
     for (const x of plan) for (const y of plan) expect(defaultPlace({ x, y }, 'par')).toEqual(defaultPlace({ x, y }, 'par', ROOMS.hall));
-    const want = [Math.sin(0.7) * 22, 5 + Math.sin(0.49) * 2.5, Math.cos(0.7) * 24 + 4];
+    const want = [Math.sin(0.7) * 22, 5 + Math.sin(0.49) * 2.5, Math.cos(0.7) * 19 + 10.5];   // (round 24: rz 24 to 19, z0 4 to 10.5, it left the hall behind the back wall)
     tourAt(ROOMS.hall, 10).forEach((v, i) => expect(v).toBeCloseTo(want[i], 9));
   });
   it('in the pub a light without a place of its own hangs on its little rig, inside the room, under the ceiling', () => {
@@ -129,6 +129,10 @@ describe('the rooms', () => {
     for (const id of ['party', 'truss'] as const) { expect(onDeck(0, 0, ROOMS[id])).toBe(false); expect(hitFloor({ x: 0, y: 4, z: 3 }, { x: 0, y: -1, z: 0 }, ROOMS[id])!.y).toBe(0); }
     // the club's deck is where the hall's front edge is
     expect(ROOMS.club.deck.z1).toBe(D / 2); expect(onDeck(0, 1, ROOMS.club)).toBe(true);
+  });
+  it('the hall\'s tour stays inside its walls, all the way round', () => {
+    const r = ROOMS.hall, w = r.walls;
+    for (let t = 0; t < 200; t += 0.5) { const [x, y, z] = tourAt(r, t); expect(Math.abs(x) < w.x && y > 0 && y < r.ceiling && z > w.z0 && z < w.z1, String(t)).toBe(true); }
   });
   it('every view and the tour of the pub are inside the room', () => {
     const r = ROOMS.pub, inside = ([x, y, z]: number[]) => Math.abs(x) < 4.6 && y > 0 && y < r.ceiling && z > -1.8 && z < 14.6;
