@@ -32,4 +32,5 @@
 <style>
   .find { grid-column: 1 / -1; display: flex; flex-direction: column; align-items: stretch; gap: .25rem; font-size: .86rem; width: 100%; }
   .hit { text-align: left; } p { margin: 0; }
+  @media (pointer: coarse) { input, .hit { min-height: 44px; } }
 </style>

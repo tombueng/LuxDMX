@@ -118,6 +118,12 @@ export const GENERIC: FixtureType[] = [
   gen('gen-drgbsms', 'Dimmer + RGB + Strobe + Mode + Speed (7 ch PAR)', [I, R, G, B, S, ch('Mode', 'control'), ch('Program speed', 'raw')]),
   gen('gen-drgbwsms', 'Dimmer + RGBW + Strobe + Mode + Speed (8 ch PAR)', [I, R, G, B, W, S, ch('Mode', 'control'), ch('Program speed', 'raw')]),
   gen('gen-rgba', 'RGBA', [R, G, B, A]),
+  // the same cheap PARs with colour first ("CH1 Red" in the manual): the dimmer after the colours
+  gen('gen-rgbwd', 'RGBW + Dimmer', [R, G, B, W, I]),
+  gen('gen-rgbwds', 'RGBW + Dimmer + Strobe', [R, G, B, W, I, S]),
+  gen('gen-rgbdsms', 'RGB + Dimmer + Strobe + Mode + Speed (7 ch PAR)', [R, G, B, I, S, ch('Mode', 'control'), ch('Program speed', 'raw')]),
+  gen('gen-rgbwdsm', 'RGBW + Dimmer + Strobe + Mode (7 ch PAR)', [R, G, B, W, I, S, ch('Mode', 'control')]),
+  gen('gen-rgbwauv', 'RGBWA-UV (6-in-1 PAR, 6 ch)', [R, G, B, W, A, UV]),
   gen('gen-drgbwauvs', 'Dimmer + RGBWA-UV + Strobe (6-in-1 PAR)', [I, R, G, B, W, A, UV, S]),
   gen('gen-cct', 'Dimmer + colour temperature', [I, ch('Colour temperature', 'cct')]),
   gen('gen-wwcw', 'Warm white + cool white', [ch('Warm white', 'warmWhite'), ch('Cool white', 'coolWhite')]),

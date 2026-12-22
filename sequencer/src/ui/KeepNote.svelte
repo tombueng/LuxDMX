@@ -31,4 +31,5 @@
   .keep { display: flex; align-items: center; gap: .6rem; padding: .45rem .8rem; border: 1px solid var(--line2); border-radius: var(--radius); background: var(--panel2); flex-wrap: wrap; font-size: .9rem; }
   .keep > :global(svg) { color: var(--muted); }
   .keep span { flex: 1; min-width: 14rem; }
+  @media (pointer: coarse) { .keep button { min-height: 44px; } }
 </style>

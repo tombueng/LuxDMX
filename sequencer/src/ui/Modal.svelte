@@ -129,6 +129,7 @@
   .head { padding: .7rem .9rem .3rem; } .head h2 { margin: 0; font-size: 1.05rem; color: var(--text); text-transform: none; letter-spacing: 0; }
   .body { padding: .3rem .9rem .9rem; overflow: auto; }
   .x { color: var(--muted); }
+  @media (pointer: coarse) { .x { min-width: 44px; min-height: 44px; } }   /* (Close, for a finger) */
   .modal:focus { outline: none; }
   /* (the keyboard up: a dialog's row of buttons at its foot stays in sight while the body scrolls under it) */
   :global(html.kb) .backdrop.top { padding-top: 1rem; }
