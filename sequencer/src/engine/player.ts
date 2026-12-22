@@ -10,6 +10,7 @@
 import { CELL_ATTRS, FOGGY, type CellAttr, type Cue, type CueList, type CueTimes, type Preset, type Resolved } from '../model/types';
 import { isLooks } from '../model/library';
 import { lerpResolved, overlay, resolveValues, topLevel } from './resolve';
+import { isDark, markDelayOf, marksAt, marksMoves } from './markMoves';
 
 export interface Ramp { from: number; to: number; start: number; dur: number }
 // One light's fade: each light has its own, so a GO only re-times the lights whose target changed
@@ -19,7 +20,49 @@ export interface Ramp { from: number; to: number; start: number; dur: number }
 // `times`: the cue's own fades for colour, position, beam (none: the fade for all of them)
 // `done`: the look once the fade is over, worked out once (what only `from` had stays: a light
 // that kept its pan or colour through the fade keeps it after); set again when `to` changes
-interface Track { from: Resolved; to: Resolved; at: number; fade: number; fadeOut: number; out?: boolean; taken?: boolean; blend?: number; times?: CueTimes; done?: Resolved }
+// `mark`: move in black (engine/markMoves.ts), what the dark light takes on for the cue it comes up
+// in, from `at` over the cue's fade (or its own colour / position / beam times); `done` its end
+interface Mark { to: Resolved; at: number; fade: number; times?: CueTimes; done?: Resolved; base?: Resolved }
+// `own`: the cue's own look for a light that's moved in black but still lit now: `to` keeps what's
+// to be moved where it is until the light is out (Back onto a cue swung a lit head home while it
+// faded); settledLook (what Record keeps) is `own`
+interface Track { from: Resolved; to: Resolved; at: number; fade: number; fadeOut: number; out?: boolean; taken?: boolean; blend?: number; times?: CueTimes; done?: Resolved; mark?: Mark; own?: Resolved }
+// what of `r` a move in black is going to change (its attributes, cells' pan, tilt and colour)
+function heldFor(mark: Resolved, r: Resolved | undefined): Resolved | undefined {
+  if (!r) return undefined;
+  const out: Resolved = {};
+  let any = false;
+  for (const k of Object.keys(mark) as (keyof Resolved)[]) {
+    if (k === 'cellVals') continue;
+    const v = r[k];
+    if (v !== undefined) { (out as Record<string, unknown>)[k] = typeof v === 'object' ? { ...(v as object) } : v; any = true; }
+  }
+  if (mark.cellVals && r.cellVals) {
+    const cv: Record<string, Resolved> = {};
+    for (const [ci, c] of Object.entries(mark.cellVals)) {
+      const was = r.cellVals[ci];
+      if (!was) continue;
+      const o: Resolved = {};
+      for (const a of ['pan', 'tilt'] as const) if (c[a] !== undefined && was[a] !== undefined) o[a] = was[a];
+      if (c.color && was.color) o.color = { ...was.color };
+      if (Object.keys(o).length) cv[ci] = o;
+    }
+    if (Object.keys(cv).length) { out.cellVals = cv; any = true; }
+  }
+  return any ? out : undefined;
+}
+// when a light's own fade in its cue is over (its level, colour, position, beam)
+const trackEnd = (tr: Track) => tr.at + Math.max(tr.fade, tr.fadeOut, tr.times?.color ?? 0, tr.times?.position ?? 0, tr.times?.beam ?? 0);
+// a look with a light's move in black on it, as far as it's got
+function withMark(m: Mark, r: Resolved, now: number, settled: boolean): Resolved {
+  if (now < m.at) return r;
+  const t = t01(now, m.at, m.fade), tm = m.times;
+  const tBy = tm ? { color: t01(now, m.at, tm.color ?? m.fade), position: t01(now, m.at, tm.position ?? m.fade), beam: t01(now, m.at, tm.beam ?? m.fade) } : undefined;
+  const over = t >= 1 && (!tBy || (tBy.color >= 1 && tBy.position >= 1 && tBy.beam >= 1));
+  // (all the way, over the light's settled look: worked out once)
+  if (over && settled) { if (m.base !== r) { m.base = r; m.done = lerpResolved(r, m.to, 1, 1, 1); } return m.done!; }
+  return lerpResolved(r, m.to, t, t, t, tBy);
+}
 // level-like attributes: what makes light or fog. One the light has now and the cue it goes to
 // doesn't set goes to 0 (back to cue 9 switches off what cue 10 switched on).
 const LEVELS = ['intensity', 'white', 'amber', 'uv', 'fog', 'haze', 'confetti', 'bubbles', 'flame', 'sparks', 'co2'] as const;
@@ -137,9 +180,14 @@ export class ListPlayer {
       if (tr.out && td >= 1) { delete this.tracks[id]; continue; }
       // Intensity going down uses the fade-out time (advanced; same as fade unless set).
       // (done: its target as it is, nothing to work out; nothing downstream changes a look in place)
-      if (t >= 1 && td >= 1 && (!tBy || (tBy.color >= 1 && tBy.position >= 1 && tBy.beam >= 1))) { out[id] = tr.done ??= lerpResolved(tr.from, tr.to, 1, 1, 1); continue; }
+      if (t >= 1 && td >= 1 && (!tBy || (tBy.color >= 1 && tBy.position >= 1 && tBy.beam >= 1))) {
+        const r = tr.done ??= lerpResolved(tr.from, tr.to, 1, 1, 1);
+        out[id] = tr.mark ? withMark(tr.mark, r, now, true) : r;
+        continue;
+      }
       const down = (tr.to.intensity ?? tr.from.intensity ?? 0) < (tr.from.intensity ?? 0);
-      out[id] = lerpResolved(tr.from, tr.to, t, down ? td : t, td, tBy);   // (each cell by its own direction)
+      const r = lerpResolved(tr.from, tr.to, t, down ? td : t, td, tBy);   // (each cell by its own direction)
+      out[id] = tr.mark ? withMark(tr.mark, r, now, false) : r;
     }
     return out;
   }
@@ -156,9 +204,14 @@ export class ListPlayer {
   // the list changes (look(Infinity) would let the lights that went out go).
   settledLook(): Record<string, Resolved> {
     const out: Record<string, Resolved> = {};
-    for (const [id, tr] of Object.entries(this.tracks)) if (!tr.out) out[id] = tr.done ??= lerpResolved(tr.from, tr.to, 1, 1, 1);
+    for (const [id, tr] of Object.entries(this.tracks)) if (!tr.out) out[id] = tr.own ? lerpResolved(tr.from, tr.own, 1, 1, 1) : tr.done ??= lerpResolved(tr.from, tr.to, 1, 1, 1);
     return out;
   }
+  // Move in black: the lights this list has moved (or is moving) in black for a later cue
+  marked(fid: string) { return this.running && !!this.tracks[fid]?.mark; }
+  markedIds() { return this.running ? Object.keys(this.tracks).filter((id) => this.tracks[id].mark) : []; }
+  // ...and the ones it would have, but another list lit them at the GO (light id: that list's name)
+  markHeld: Record<string, string> = {};
   weightAt(now: number) { return this.running ? rampAt(this.weight, now) : 0; }
   // The cue's effects, crossfading with the cue: new ones fade in, gone ones fade out.
   effects(now: number): Map<string, number> {
@@ -224,7 +277,7 @@ export class ListPlayer {
   // `after`: in a list of looks, the looks that were played up to this one (it last): exactly what they
   // made together, and what came since goes out (the stage put back as it was)
   jump(list: CueList, i: number, now: number, presets: Map<string, Preset>, stamp: number, fadeOverride?: number, stage?: Record<string, Resolved>, exact = false,
-    fxLights?: (effect: string) => string[], presetsKey?: unknown, asPlay = false, after?: Cue[]): Cue | undefined {
+    fxLights?: (effect: string) => string[], presetsKey?: unknown, asPlay = false, after?: Cue[], litElsewhere?: () => Map<string, string>): Cue | undefined {
     const cue = list.cues[i];
     if (!cue) return undefined;
     // (played for real now: no longer a flash; the flash's let-go killed a list GO'd while it was held)
@@ -245,6 +298,18 @@ export class ListPlayer {
     const fade = fadeOverride ?? cue.fade, fadeOut = fadeOverride ?? cue.fadeOut ?? cue.fade;
     const times = fadeOverride === undefined && cue.times && Object.keys(cue.times).length ? cue.times : undefined;
     const at = now + (fadeOverride !== undefined ? 0 : (cue.delay ?? 0));
+    // Move in black: the lights dark in this cue that come up later, moved to how they come up (a
+    // light another list lights right now is left alone: the stage isn't this list's alone)
+    const marks = !exact && !own && !after && marksMoves(list) ? marksAt(list, i, presets, target, fxLights) : undefined;
+    const held: Record<string, string> = {};
+    if (marks) {
+      const others = litElsewhere?.();
+      for (const id of Object.keys(marks)) {
+        const byOther = others ? others.get(id) : stage?.[id] && topLevel(stage[id]) > topLevel(cur[id]) + 0.002 ? 'another list' : undefined;
+        if (byOther !== undefined) { held[id] = byOther; delete marks[id]; continue; }
+        if (!target[id]) target[id] = {};     // (a light this list hasn't set yet: only what's moved)
+      }
+    }
     const tracks: Record<string, Track> = {};
     for (const id of new Set([...Object.keys(cur), ...Object.keys(target)])) {
       const c = cur[id], old = this.tracks[id];
@@ -298,6 +363,18 @@ export class ListPlayer {
       }
       tracks[id] = { from, to, at, fade, fadeOut, out, taken: !c, ...(out && fading ? { blend: w } : {}), ...(times ? { times } : {}) };
     }
+    for (const id of Object.keys(tracks)) {
+      const tr = tracks[id], m = marks?.[id];
+      if (!m) { if (tr.mark) { const { mark: _m, own: o, ...rest } = tr; tracks[id] = o ? { ...rest, to: o } : rest; } continue; }
+      if (tr.mark && same(tr.mark.to, m.to)) continue;            // (already on its way there: carries on)
+      // dark now (in this list and on stage): it moves at once; else once its fade out is over and
+      // the list's mark delay after that, and until then what's to move stays where it is
+      const darkNow = isDark(cur[id]) && (!stage?.[id] || topLevel(stage[id]) <= 0.002);
+      const mark: Mark = { to: m.to, at: darkNow ? now : trackEnd(tr) + markDelayOf(list), fade, ...(times ? { times } : {}) };
+      const own = tr.own ?? tr.to, keep = darkNow ? undefined : heldFor(m.to, cur[id]);
+      tracks[id] = keep ? { ...tr, own, to: overlay(own, keep), done: undefined, mark } : { ...tr, mark };
+    }
+    this.markHeld = held;
     this.tracks = tracks;
     this.exact = exact;
     this.own = own || !!after;
@@ -335,7 +412,7 @@ export class ListPlayer {
   shift(by: number) {
     if (!this.running) return;
     this.cueAt += by;
-    for (const tr of Object.values(this.tracks)) tr.at += by;
+    for (const tr of Object.values(this.tracks)) { tr.at += by; if (tr.mark) tr.mark.at += by; }
   }
   startedAt() { return this.cueAt; }
 
@@ -358,6 +435,9 @@ export class ListPlayer {
       this.fxTo = [...fx, ...this.keptFx.filter((e) => !fx.includes(e))];
       return;
     }
+    const marks = !this.exact && marksMoves(list) ? marksAt(list, i, presets, target, fxLights) : {};
+    for (const id of Object.keys(this.markHeld)) delete marks[id];
+    for (const id of Object.keys(marks)) target[id] ??= {};
     for (const [id, tr] of Object.entries(this.tracks)) {
       const v = target[id];
       if (!v) {
@@ -373,6 +453,19 @@ export class ListPlayer {
       tr.to = to; tr.out = false; delete tr.done;
     }
     for (const [id, v] of Object.entries(target)) if (!this.tracks[id]) this.tracks[id] = { from: v, to: v, at: this.cueAt, fade: 0, fadeOut: 0 };
+    // move in black as the list now says (timing kept; one that's new goes after the light's fade, a
+    // light held for another list stays held)
+    for (const [id, tr] of Object.entries(this.tracks)) {
+      const m = marks[id];
+      if (!m) { delete tr.mark; delete tr.own; continue; }
+      if (tr.mark) {
+        if (!same(tr.mark.to, m.to)) { tr.mark.to = m.to; delete tr.mark.done; delete tr.mark.base; }
+        // (a light still held where it was keeps being held: the cue's own look is the new one)
+        if (tr.own) { const keep = heldFor(m.to, tr.to); tr.own = tr.to; if (keep) tr.to = overlay(tr.to, keep); }
+        continue;
+      }
+      tr.mark = { to: m.to, at: trackEnd(tr) + markDelayOf(list), fade: this.fade, ...(this.times ? { times: this.times } : {}) };
+    }
     this.fxTo = list.cues[i].effects ?? [];
   }
 
@@ -391,7 +484,7 @@ export class ListPlayer {
 
   stop() {
     this.running = false; this.releasing = false; this.flashing = false; this.holding = false;
-    this.index = -1; this.cueId = ''; this.gone = false; this.tracks = {}; this.fxFrom = []; this.fxTo = []; this.keptFx = []; this.played = [];
+    this.index = -1; this.cueId = ''; this.gone = false; this.tracks = {}; this.fxFrom = []; this.fxTo = []; this.keptFx = []; this.played = []; this.markHeld = {};
   }
 
   // When the cue on stage moves on by itself (Infinity: it waits for a GO)
@@ -460,4 +553,12 @@ export function trackedLook(list: CueList, i: number, presets: Map<string, Prese
 // Only what the cue itself sets.
 export function ownLook(cue: Cue, presets: Map<string, Preset>): Record<string, Resolved> {
   return Object.fromEntries(Object.entries(cue.values).map(([id, v]) => [id, resolveValues(v, id, presets)]));
+}
+// The look cue i settles on: its tracked look, and in a list that moves in black, its dark lights
+// already where they come up later (engine/markMoves.ts). What GO, Back, a jump and a reload land on.
+export function markedLook(list: CueList, i: number, presets: Map<string, Preset>, fxLights?: (effect: string) => string[]): Record<string, Resolved> {
+  const base = trackedLook(list, i, presets);
+  if (!marksMoves(list)) return base;
+  for (const [id, m] of Object.entries(marksAt(list, i, presets, base, fxLights))) base[id] = overlay(base[id], m.to);
+  return base;
 }

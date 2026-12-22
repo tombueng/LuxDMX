@@ -291,6 +291,11 @@ export interface CueList {
   // what Record and Update keep: 'changes' only what the programmer holds (in a play the cues track
   // through), 'looks' each touched light with its whole look; unset: settings.recordChanges says
   record?: 'changes' | 'looks';
+  // Move in black (a play only): a light that's dark in a cue already takes the position, colour and
+  // beam of the next cue where it comes up, `markDelay` seconds (default 1) after it went out. Unset:
+  // off, the list plays as it always did (engine/markMoves.ts)
+  markMoves?: boolean;
+  markDelay?: number;
 }
 
 // An effect running on a group (or a list of fixtures), in their order. `kind` is one of the
