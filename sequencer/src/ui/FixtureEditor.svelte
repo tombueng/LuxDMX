@@ -14,7 +14,8 @@
   import type { Channel, FixtureType } from '../model/types';
 
   // `at`: where a light of this type is patched (the wizard tries it there)
-  let { type, at, onclose, onsaved, startWizard = false }: { type?: FixtureType; at?: { universe: number; address: number }; onclose: () => void; onsaved: (id: string, cellMaps?: CellMaps) => void; startWizard?: boolean } = $props();
+  // (`notSure`: the wizard's words for someone who doesn't know how many channels it has)
+  let { type, at, onclose, onsaved, startWizard = false, notSure = false }: { type?: FixtureType; at?: { universe: number; address: number }; onclose: () => void; onsaved: (id: string, cellMaps?: CellMaps) => void; startWizard?: boolean; notSure?: boolean } = $props();
   // where each cell of a mode went (runs taken out move the later ones down): the looks follow
   const moved = new WeakMap<object, Map<number, number | null>>();
 
@@ -176,7 +177,7 @@
 </script>
 
 {#if wizard}
-  <ChannelWizard onclose={() => (wizard = false)} count={mode.channels.length || 8} guess={$state.snapshot(mode.channels) as Channel[]} universe={at?.universe ?? 0} address={at?.address ?? 1}
+  <ChannelWizard onclose={() => (wizard = false)} count={mode.channels.length || 8} guess={$state.snapshot(mode.channels) as Channel[]} universe={at?.universe ?? 0} address={at?.address ?? 1} {notSure}
                  onfinish={(chs) => { mode.channels = chs; }} />
 {:else}
   <Modal title={t.source === 'user' && type?.source === 'user' ? 'Edit fixture type' : type ? 'Adjust a copy' : 'New fixture type'} {onclose} {asks} wide>

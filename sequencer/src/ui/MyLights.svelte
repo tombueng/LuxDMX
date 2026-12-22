@@ -239,7 +239,7 @@
     </div>
   {/if}
 </Modal>
-{#if finder}<FixtureEditor type={finder.type} at={finder.at} startWizard onclose={() => (finder = null)} onsaved={foundOut} />{/if}
+{#if finder}<FixtureEditor type={finder.type} at={finder.at} startWizard notSure onclose={() => (finder = null)} onsaved={foundOut} />{/if}
 
 <style>
   p { margin: 0; } h3 { margin: .6rem 0 0; font-size: 1rem; } .faint { font-size: .84rem; }
