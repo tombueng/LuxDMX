@@ -127,12 +127,20 @@ test('Alt-click a pixel on the stage plan picks that cell (Alt-drag still moves 
   await patch(page, 'gen-disc37', 1, 0, 'Disc');
   await selectAll(page);
   await full(page);
-  const px = (k: number) => page.locator(`.stage-wrap .fx circle.px[data-cell="${k}"]`);
-  await px(0).click({ modifiers: ['Alt'] });
-  await px(1).click({ modifiers: ['Alt'] });
+  // (the plan draws the disc as one little canvas: where pixel k is on it)
+  const altClick = async (k: number) => {
+    const p = await page.evaluate(async (k) => {
+      const m = await import(/* @vite-ignore */ `${location.origin}/src/ui/shapeImage.ts`), el = document.querySelector('.stage-wrap .fx [data-shape]')!;
+      const r = el.getBoundingClientRect(), c = m.cellPoint((window as any).__luxdmx.placesOf(el.getAttribute('data-fx')), k);
+      return { x: r.left + c.fx * r.width, y: r.top + c.fy * r.height };
+    }, k);
+    await page.keyboard.down('Alt'); await page.mouse.click(p.x, p.y); await page.keyboard.up('Alt');
+  };
+  await altClick(0);
+  await altClick(1);
   await expect(picker(page)).toContainText('2 of 37 picked');
-  await expect(px(0)).toHaveClass(/picked/);
-  await px(0).click({ modifiers: ['Alt'] });                    // again: let go of it
+  await expect(page.locator('.stage-wrap .fx circle.px.picked[data-cell="0"]')).toHaveCount(1);
+  await altClick(0);                                            // again: let go of it
   await expect(picker(page)).toContainText('1 of 37 picked');
   await swatch(page, 'Red');
   await expect.poll(async () => { const c = await channels(0, 111); return [px3(c, 1), px3(c, 0)]; }).toEqual([[255, 0, 0], [255, 255, 255]]);

@@ -10,6 +10,7 @@
   import type { Fixture, Resolved } from '../model/types';
   import type { Machinery } from '../model/library';
   import { paintStrip, STRIP_PICTURE } from './stripImage';
+  import { paintShape, shapeBox } from './shapeImage';
 
   let { f, l, c, kind, sel, x, y, size, px, blur, moving, mc, barW }: {
     f: Fixture; l: Resolved | undefined; c: { css: string; glow: number }; kind: string; sel: boolean;
@@ -51,10 +52,13 @@
     <rect x={x - w} y={y - h} width={w * 2} height={h * 2} rx="3" fill={c.css} opacity={c.glow * 0.4} filter={blur ? 'url(#glow)' : undefined} pointer-events="none" />
     <rect x={x - w} y={y - h} width={w * 2} height={h * 2} rx="3" fill="#1a2029" stroke={sel ? 'var(--orange)' : '#4a5463'} stroke-width={(sel ? 2.5 : 1.2) * px} />
   {/if}
-  <!-- its pixels, where they really are -->
-  {#each Array(at.n) as _, i (i)}
-    {@const cc = lookColor(cellLookAt(l, i, at.n))}
-    <circle class="px" class:picked={sel && picked.has(i)} data-cell={i} cx={x + at.x[i] * R} cy={y - at.y[i] * R} r={Math.max(0.6, at.dot * R)} fill={cc.glow > 0.02 ? cc.css : '#232a35'} />
+  <!-- its pixels, where they really are: one little picture, the picked ones ringed over it -->
+  {@const b = shapeBox(at)}
+  <foreignObject class="px shape" data-shape={at.n} data-fx={f.id} x={x - b.ex * R} y={y - b.ey * R} width={2 * b.ex * R} height={2 * b.ey * R}>
+    <canvas width={b.w} height={b.h} use:paintShape={{ l, at }}></canvas>
+  </foreignObject>
+  {#each [...picked] as i (i)}
+    {#if i < at.n}<circle class="px picked" data-cell={i} cx={x + at.x[i] * R} cy={y - at.y[i] * R} r={Math.max(0.6, at.dot * R)} fill="none" />{/if}
   {/each}
 {:else if kind === 'bar'}
   {@const n = app.caps(f.id).cells}
@@ -103,7 +107,8 @@
 
 <style>
   .px.picked { stroke: #ffaa1c; stroke-width: 1.5px; }   /* (picked: orange, as selection is everywhere) */
-  .strip canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
+  .strip canvas, .shape canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
+  .shape canvas { image-rendering: auto; }   /* (round dots: smooth when the plan is zoomed in) */
   .glyph { fill: var(--muted); font-weight: 700; pointer-events: none; }
   .puff { animation: puff 1.6s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
   .puff.still { animation: none; }

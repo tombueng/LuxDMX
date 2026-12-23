@@ -19,6 +19,7 @@
   import { machineryOf, type Machinery } from '../model/library';
   import { bestLabels, type At } from './stageLabels';
   import StageSymbol from './StageSymbol.svelte';
+  import { cellAt } from './shapeImage';
 
   // compact: no toolbar. readonly: only to look at (the Live page): zoom and pan, no selecting or moving.
   // blindChip: says "Blind: only here" itself (the Live page has its own, one you can press)
@@ -92,8 +93,12 @@
     for (const f of app.show.fixtures) if (ids.includes(f.id)) orig[f.id] = { x: f.x, y: f.y };
     // (Alt on one of its pixels: that cell, picked or let go on release if it didn't move)
     // (a long strip drawn as one picture: the cell under the pointer, from where along it is)
-    const strip = e.altKey ? (e.target as Element).closest('[data-cells]') : null, sr = strip?.getBoundingClientRect();
-    const cell = strip && sr?.width ? String(Math.min(+strip.getAttribute('data-cells')! - 1, Math.floor(((e.clientX - sr.left) / sr.width) * +strip.getAttribute('data-cells')!)))
+    // (a ring or a matrix drawn as one picture: the dot under the pointer, if it's on one)
+    const shape = e.altKey ? (e.target as Element).closest('[data-shape]') : null, hr = shape?.getBoundingClientRect(), at = shape && app.placesOf(shape.getAttribute('data-fx')!);
+    const strip = e.altKey && !shape ? (e.target as Element).closest('[data-cells]') : null, sr = strip?.getBoundingClientRect();
+    const hit = at && hr?.width && hr.height ? cellAt(at, (e.clientX - hr.left) / hr.width, (e.clientY - hr.top) / hr.height) : null;
+    const cell = shape ? (hit == null ? null : String(hit))
+      : strip && sr?.width ? String(Math.min(+strip.getAttribute('data-cells')! - 1, Math.floor(((e.clientX - sr.left) / sr.width) * +strip.getAttribute('data-cells')!)))
       : e.altKey ? (e.target as Element).closest('[data-cell]')?.getAttribute('data-cell') : null;
     drag = { ids, start: pt(e), orig, moved: false, prev, ...(cell != null ? { cell: +cell } : {}) };
     movedFrom = $state.snapshot(app.show.fixtures.filter((f) => ids.includes(f.id))) as Fixture[];

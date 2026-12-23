@@ -653,10 +653,10 @@ Three more demos come with their own room on the 3D stage:
   cable, or the box nearer the router, helps. When it's this computer that can't keep up (a 3D stage
   on a laptop without much of a graphics card takes everything, the box's little window with it), it
   says **This computer is too busy** instead, with **Show the stage in 2D** and **Draw it simpler**.
-  With a thousand or more pixels in rings and matrices the plan, one dot per pixel, is the heavy view:
+  With a thousand or more pixels in short bars the plan, one shape per pixel, is the heavy view:
   it says hiding the stage helps most, offers **Show the stage in 3D** instead of 2D when the computer
-  has a graphics card, and never 2D. (Long strips don't count: the plan draws each as one little
-  picture, so a wall of strips is light in 2D.)
+  has a graphics card, and never 2D. (Long strips, rings and matrices don't count: the plan draws each
+  as one little picture, so a wall of them is light in 2D.)
   A box that can't take every frame (busy computer, slow Wi-Fi, 32 pixel universes through one box)
   doesn't slow everything down evenly any more: its pixel-only universes (strips and matrices with
   nothing else on them) go out every 2nd, 4th, 8th frame (down to once a second when it has to), while the dimmers, PARs, heads and the
