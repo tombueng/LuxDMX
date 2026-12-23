@@ -54,6 +54,15 @@ export function aimsOf(show: Show): (id: string) => Aim | undefined {
   };
 }
 
+// Where a head points in a look: by the show's Stage / Audience position preset when that preset has
+// this head on exactly that spot (so the look plays the same, and refocusing the preset at the next
+// venue moves every look with it, R27-1), else the numbers.
+export function aimValues(show: Show, id: string, aim: { pan: number; tilt: number } | undefined, crowd: boolean, fallback: { pan: number; tilt: number }): Values {
+  if (!aim) return { ...fallback };
+  const pid = crowd ? 'pp-audience' : 'pp-stage', own = show.presets.find((p) => p.id === pid && p.kind === 'position')?.perFixture?.[id];
+  return own && own.pan === aim.pan && own.tilt === aim.tilt ? { pan: { preset: pid }, tilt: { preset: pid } } : { ...aim };
+}
+
 // Fixtures with `caps`, presets by name; returns the list and the effects it needs.
 export function starterLooks(show: Show, caps: (id: string) => RigCaps, newId: (prefix: string) => string, name = 'Starter looks'): { list: CueList; effects: Effect[] } {
   const fx = [...show.fixtures].filter((f) => caps(f.id).light).sort((a, b) => a.x - b.x);
@@ -77,7 +86,7 @@ export function starterLooks(show: Show, caps: (id: string) => RigCaps, newId: (
         v.color = pid ? { preset: pid } : m.color;
       }
       if (c.cct && !c.color && m.color) v.cct = look.name.startsWith('Cool') ? 0.8 : 0.25;
-      if (c.position) Object.assign(v, (look.crowd ? c.aim?.crowd : c.aim?.stage) ?? { pan: 0.5, tilt: look.tilt ?? 0.62 });
+      if (c.position) Object.assign(v, aimValues(show, f.id, look.crowd ? c.aim?.crowd : c.aim?.stage, !!look.crowd, { pan: 0.5, tilt: look.tilt ?? 0.62 }));
       values[f.id] = v;
     }
     const cue: Cue = { id: newId('c'), name: look.name, values, fade: 2, advance: { mode: 'manual' } };
@@ -158,7 +167,7 @@ export function djLooks(show: Show, caps: (id: string) => RigCaps & { cells?: bo
       const v: Values = { intensity: m.intensity };
       if (c.color && m.color) { const pid = m.preset && byName.get(m.preset.toLowerCase()); v.color = pid ? { preset: pid } : m.color; }
       if (c.cct && !c.color && m.color) v.cct = look.energy === 'calm' ? 0.25 : 0.6;
-      if (c.position) Object.assign(v, (look.crowd ? c.aim?.crowd : c.aim?.stage) ?? { pan: 0.5, tilt: look.crowd ? 0.75 : 0.62 });
+      if (c.position) Object.assign(v, aimValues(show, f.id, look.crowd ? c.aim?.crowd : c.aim?.stage, !!look.crowd, { pan: 0.5, tilt: look.crowd ? 0.75 : 0.62 }));
       values[f.id] = v;
     }
     const ids = look.fx.map((x) => effectFor(x.on, x.kind)).filter((x): x is string => !!x);

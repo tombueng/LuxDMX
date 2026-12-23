@@ -152,7 +152,13 @@ export type Resolved = { [K in NumAttr]?: number } & { color?: Color; raw?: Reco
 // venue is picked again)
 // kept[<fixture id>][<"c:" cue id | "p:" preset id | "light">]: what another venue's model changed,
 // `was` here and `now` right after the change (1.3.0); older files have only `raw` and `cells`
-export interface Venue { id: string; name: string; patch: Record<string, { u: number; a: number; absent?: true; t?: string; m?: string }>; kept?: Record<string, Record<string, { was?: Values; now?: Values; raw?: Values['raw']; cells?: Values['cells'] }>> }
+// (`h`: how the light hangs there, its place on the plan and in 3D, how it's turned, inverted and
+// swapped, its offsets and its line-up (1.4.0); a venue saved before has none: picking it leaves those
+// as they are. `room`: the 3D room, your trusses and the marks there (1.4.0; camera views stay the
+// show's). `focus`: the venue's own position presets, by preset id: its values and per light (R27-1))
+export type Hang = Partial<Pick<Fixture, 'x' | 'y' | 'p3' | 'rot' | 'invertPan' | 'invertTilt' | 'swapPanTilt' | 'panReversed' | 'tiltReversed' | 'panOffset' | 'tiltOffset' | 'lined'>>;
+export interface VenueRoom { stage3d?: Omit<NonNullable<Show['settings']['stage3d']>, 'views'>; marks?: StageMark[] }
+export interface Venue { id: string; name: string; patch: Record<string, { u: number; a: number; absent?: true; t?: string; m?: string; h?: Hang }>; room?: VenueRoom; focus?: Record<string, { values: Values; perFixture?: Record<string, Values> }>; kept?: Record<string, Record<string, { was?: Values; now?: Values; raw?: Values['raw']; cells?: Values['cells'] }>> }
 
 export interface Fixture {
   id: string;

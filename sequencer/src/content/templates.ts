@@ -12,6 +12,7 @@ import type { ChannelAttr, Color, Cue, CueList, Effect, Fixture, Group, Show, Va
 import { D, DECK, aimRot, defaultPlace, planToWorld } from '../stage3d/geometry';
 import { BAR, CINEMA, THEATRE } from '../stage3d/sceneSizes';
 import { addStandardPresets } from './presets';
+import { positionsToPresets } from '../model/positionPresets';
 import { placeIn } from './scenePlaces';
 
 export const C = {
@@ -132,7 +133,9 @@ export class Builder {
     this.s.effects.push(e);
     return e.id;
   }
-  done(): Show { addStandardPresets(this.s); return this.s; }
+  // (head positions by position presets, as colours go by colour presets: a spot two looks share gets a
+  // "<look> focus" preset, so the show is refocused at a venue in a few presets, R27-1)
+  done(): Show { addStandardPresets(this.s); let n = 0; positionsToPresets(this.s, () => `pf${++n}`, true); return this.s; }
   cue(l: CueList, name: string, parts: [string[], Values][], extra: Partial<Cue> = {}): Cue {
     const values: Record<string, Values> = {};
     for (const [ids, v] of parts) for (const id of ids) values[id] = { ...values[id], ...v };

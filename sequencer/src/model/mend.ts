@@ -68,6 +68,34 @@ export function mendShow(s: any, notes: string[], d: Show): Show {
     if (vs.length !== (Array.isArray(s.venues) ? s.venues.length : 1)) note('A venue that couldn\'t be read was left out');
     for (const v of vs) for (const [k, p] of Object.entries(v.patch as Obj)) { if (ok(p)) { if (typeof (p as Obj).t !== 'string') delete (p as Obj).t; if (typeof (p as Obj).m !== 'string') delete (p as Obj).m; } if (!ok(p)) { delete v.patch[k]; note(`Venue "${v.name}": a light's place there couldn't be read, left out`); } else if ((p as Obj).absent !== undefined && (p as Obj).absent !== true) delete (p as Obj).absent; }
     for (const v of vs) if (v.kept !== undefined && (typeof v.kept !== 'object' || v.kept === null || Array.isArray(v.kept))) delete v.kept;
+    // (1.4.0: how each light hangs there, the room and the venue's own focus; what can't be read goes,
+    // and the light then hangs as it does when the venue is picked)
+    for (const v of vs) {
+      for (const p of Object.values(v.patch as Obj)) if ((p as Obj).h !== undefined) { const h = hangOf((p as Obj).h); if (h) (p as Obj).h = h; else delete (p as Obj).h; }
+      if (v.room !== undefined) {
+        if (!isObj(v.room)) delete v.room;
+        else {
+          const st: Obj = { bpm: 120, ...(isObj(v.room.stage3d) ? { stage3d: v.room.stage3d } : {}), ...(v.room.marks !== undefined ? { marks: v.room.marks } : {}) };
+          mendSettings(st, (m) => note(`Venue "${v.name}": ${m}`));
+          if (isObj(st.stage3d)) delete st.stage3d.views;
+          v.room = { ...(isObj(st.stage3d) && Object.keys(st.stage3d).length ? { stage3d: st.stage3d } : {}), ...(st.marks ? { marks: st.marks } : {}) };
+          if (!Object.keys(v.room).length) delete v.room;
+        }
+      }
+      if (v.focus !== undefined) {
+        if (!isObj(v.focus)) delete v.focus;
+        else {
+          const bad = { n: 0 };
+          for (const [k, e] of Object.entries(v.focus as Obj)) {
+            if (!isObj(e) || !isObj((e as Obj).values)) { delete v.focus[k]; bad.n++; continue; }
+            mendValues((e as Obj).values, bad);
+            if ((e as Obj).perFixture !== undefined) (e as Obj).perFixture = mendByFixture((e as Obj).perFixture, bad);
+          }
+          if (bad.n) note(`Venue "${v.name}": ${plural(bad.n, 'focus value', 'focus values')} that couldn't be used left out or brought into range`);
+          if (!Object.keys(v.focus).length) delete v.focus;
+        }
+      }
+    }
     if (vs.length) s.venues = vs; else delete s.venues;
   }
   if (s.venue !== undefined && !s.venues?.some((v: Obj) => v.id === s.venue)) delete s.venue;
@@ -413,6 +441,19 @@ function mendFixture(f: Obj, note: Note): boolean {
   // the real light it is (RDM): a well-formed UID or none
   if (f.uid !== undefined) { if (typeof f.uid === 'string' && /^[0-9A-Fa-f]{4}:[0-9A-Fa-f]{8}$/.test(f.uid)) f.uid = f.uid.toUpperCase(); else delete f.uid; }
   return true;
+}
+
+// how a light hangs at a venue (Venue patch `h`): the fields a fixture has for it, each well-formed or left out
+function hangOf(x: unknown): Obj | undefined {
+  if (!isObj(x)) return undefined;
+  const h: Obj = {}, ok = (o: unknown, k: string[]) => !!o && typeof o === 'object' && k.every((y) => Number.isFinite((o as Record<string, number>)[y]));
+  for (const k of ['x', 'y']) if (typeof x[k] === 'number' && x[k] >= 0 && x[k] <= 1) h[k] = x[k];
+  if (ok(x.p3, ['x', 'y', 'z'])) h.p3 = { x: x.p3.x, y: x.p3.y, z: x.p3.z };
+  if (ok(x.rot, ['yaw', 'pitch', 'roll'])) h.rot = { yaw: x.rot.yaw, pitch: x.rot.pitch, roll: x.rot.roll };
+  for (const k of ['invertPan', 'invertTilt', 'swapPanTilt', 'panReversed', 'tiltReversed']) if (x[k] === true) h[k] = true;
+  for (const k of ['panOffset', 'tiltOffset']) if (Number.isFinite(x[k])) h[k] = x[k];
+  if (x.lined !== undefined) { const l = linedOf(x.lined); if (l) h.lined = l; }
+  return h;
 }
 
 // a head's marks (model/lineUp.ts): the place it started from and what its motors got on each mark

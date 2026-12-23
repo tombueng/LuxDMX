@@ -745,6 +745,22 @@ Three more demos come with their own room on the 3D stage:
   venue was saved wasn't there, so at that venue it's not here tonight (the toast says how many):
   *Here again* and *Save the patch as … again* take it in. The printed patch and Check the patch leave
   out the lights that aren't here; the plan tags them *not here*.
+  A venue also keeps **how the rig hangs there**: where each light is on the plan and on the 3D stage,
+  how it's turned, *Invert pan/tilt*, *Swap pan and tilt*, the offsets and what it was lined up on, plus
+  the 3D room, your trusses and the marks (camera views stay with the show). The house heads hang on the
+  truss at the hall and on the floor at the club: pick the venue and they hang where they hung there.
+  Changing any of that makes the button say *(changed)* like a new address does. A venue saved with an
+  older version doesn't know the hang yet: picking it leaves the lights hanging as they are, until you
+  save it again.
+- **Focus at a venue** (45 minutes for patch and focus): position presets are the focus. The looks
+  These are my lights makes and the templates point the heads by presets (*Stage*, *Audience*, or a
+  *Chorus focus* the template made for a spot several looks share), so touching up 6 to 10 position
+  presets refocuses every look. Each venue keeps its own: aim the heads at the hall, right-click *Singer*,
+  *Update*, save the venue, and the club still has its own *Singer* when you pick it. A show of your own
+  with plain numbers in its looks: Presets, Positions, the wand button (or Ctrl+K *Make positions into
+  presets*). Every spot two looks or more share becomes a position preset named after the first look
+  that has it (one that already gives the head exactly that spot is used instead), and the looks
+  refer to it. Nothing moves on stage; Ctrl+Z takes it back. A spot only one look has stays a number.
 - **Edit off stage** (Program, next to Update, or right-click a cue): change a look while another one
   plays. Program shows the look you're changing, the lights go on with what's on stage, also when you
   go to Live and press GO. *Save it* stores it (the look on stage itself changes then, at once),

@@ -3,7 +3,7 @@
 // preset, per venue), a venue that knows how the rig hangs, lights not here tonight left out of
 // chases, the set list on the day, an sACN priority next to a house desk, and the generic heads'
 // stated range.
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { freshApp } from './app.harness';
 import { effectTargets } from './engine/engine';
 import { EFFECT_MAP, paramsOf } from './engine/effects';
@@ -99,5 +99,174 @@ describe('R27-8 lights not here tonight are left out of effects', () => {
     expect(app.programmer.h1.pan).toBeCloseTo(0.25, 6);
     expect(app.programmer.h3.pan).toBeCloseTo(0.75, 6);
     expect(app.programmer.h2?.pan).toBeUndefined();
+  });
+});
+
+describe('R27-5 a venue knows how the rig hangs there', () => {
+  it('place, turn, inversion and offsets per venue; a change to the hang counts as a change; the room too', async () => {
+    const { app } = await freshApp();
+    app.show.fixtures.push({ id: 'h', name: 'Head 1', typeId: 'gen-mover8', mode: '', universe: 0, address: 1, x: 0.5, y: 0.3, p3: { x: 0, y: 5, z: 0 }, rot: { yaw: 0, pitch: 0, roll: 180 } } as never);
+    app.show.settings.stage3d = { room: 'club' };
+    app.show.settings.marks = [{ id: 'm1', name: 'Singer', p: { x: 0, y: 0, z: 1 } }];
+    app.checkpoint();
+    const a = app.saveVenue('Club');
+    expect(app.venueChanged()).toBe(false);
+    // at the next venue the head stands on the floor, inverted, with an offset
+    const f = fx(app, 'h');
+    f.invertPan = true; f.panOffset = 12; f.p3 = { x: 1, y: 1.2, z: 2 }; f.rot = { yaw: 0, pitch: 0, roll: 0 }; f.x = 0.7;
+    expect(app.venueChanged()).toBe(true);
+    f.invertPan = false; f.panOffset = 0; f.p3 = { x: 0, y: 5, z: 0 }; f.rot = { yaw: 0, pitch: 0, roll: 180 }; f.x = 0.5;
+    expect(app.venueChanged(), 'back as it was: no change (an offset of 0 and a flag off are as not set)').toBe(false);
+    app.show.settings.stage3d = { room: 'hall', views: [{ name: 'FOH', p: [0, 2, 10], t: [0, 1, 0] }] };
+    expect(app.venueChanged()).toBe(true);
+    f.invertPan = true; f.panOffset = 12; f.p3 = { x: 1, y: 1.2, z: 2 }; f.rot = { yaw: 0, pitch: 0, roll: 0 }; f.x = 0.7;
+    app.show.settings.marks = [{ id: 'm2', name: 'DS centre', p: { x: 0, y: 0, z: 3 } }];
+    const b = app.saveVenue('Hall');
+    app.useVenue(a);
+    expect(f.invertPan).toBeUndefined();
+    expect(f.panOffset).toBeUndefined();
+    expect(f.p3).toEqual({ x: 0, y: 5, z: 0 });
+    expect(f.rot).toEqual({ yaw: 0, pitch: 0, roll: 180 });
+    expect(f.x).toBe(0.5);
+    expect(app.show.settings.stage3d.room).toBe('club');
+    expect(app.show.settings.stage3d.views, 'camera views stay the show\'s').toHaveLength(1);
+    expect(app.show.settings.marks.map((m: any) => m.name)).toEqual(['Singer']);
+    expect(app.venueChanged()).toBe(false);
+    app.useVenue(b);
+    expect(f.invertPan).toBe(true);
+    expect(f.panOffset).toBe(12);
+    expect(app.show.settings.marks.map((m: any) => m.name)).toEqual(['DS centre']);
+    app.undo();
+    expect(f.invertPan).toBeUndefined();
+  });
+
+  it('a venue saved before (no hang, no room) leaves the hang as it is, and still opens the same', async () => {
+    const { app } = await freshApp();
+    app.show.fixtures.push({ id: 'h', name: 'Head 1', typeId: 'gen-mover8', mode: '', universe: 0, address: 1, x: 0.5, y: 0.3, invertPan: true } as never);
+    app.show.venues = [{ id: 'old', name: 'Old', patch: { h: { u: 0, a: 40 } } }];
+    app.checkpoint();
+    app.useVenue('old');
+    expect(fx(app, 'h').address).toBe(40);
+    expect(fx(app, 'h').invertPan).toBe(true);
+    expect(app.venueChanged('old')).toBe(false);
+  });
+
+  it('a hand-edited hang or room in a file is mended, the rest of the venue kept', async () => {
+    const { parseShow, serializeShow } = await import('./model/format');
+    const { app } = await freshApp();
+    app.show.fixtures.push({ id: 'h', name: 'Head 1', typeId: 'gen-mover8', mode: '', universe: 0, address: 1, x: 0.5, y: 0.3 } as never);
+    app.saveVenue('Club');
+    const j = JSON.parse(serializeShow(app.show));
+    j.venues[0].patch.h.h = { p3: { x: 'a' }, invertPan: 'yes', panOffset: 7, x: 3 };
+    j.venues[0].room = { stage3d: { room: 'nowhere', size: 3 }, marks: [{ id: 'm', name: 'M', p: { x: 0, y: 0, z: 0 } }, { bad: 1 }] };
+    j.venues[0].focus = { pp: { values: { pan: 7 } }, broken: 3 };
+    const notes: string[] = [];
+    const s = parseShow(JSON.stringify(j), notes);
+    expect(s.venues![0].patch.h.h).toEqual({ panOffset: 7 });
+    expect(s.venues![0].room).toEqual({ marks: [{ id: 'm', name: 'M', p: { x: 0, y: 0, z: 0 } }] });
+    expect(s.venues![0].focus).toEqual({ pp: { values: { pan: 1 } } });
+    expect(notes.join(' ')).toMatch(/Venue "Club"/);
+  });
+});
+
+describe('R27-1 focus that travels: positions by preset, per venue', () => {
+  const resolvedPositions = async (s: any) => {
+    const { resolveValues } = await import('./engine/resolve');
+    const pm = new Map(s.presets.map((p: any) => [p.id, p]));
+    return JSON.stringify(s.cueLists.map((l: any) => l.cues.map((q: any) => Object.entries(q.values).map(([id, v]: any) => { const r = resolveValues(v, id, pm as never); return [id, r.pan, r.tilt]; }))));
+  };
+
+  it('every template: its looks point the heads by presets, the beams where the numbers had them', async () => {
+    const { TEMPLATES } = await import('./content/templates');
+    const { positionsToPresets } = await import('./model/positionPresets');
+    for (const t of TEMPLATES) {
+      const s = t.build();
+      const plain = s.cueLists.flatMap((l) => l.cues).flatMap((q) => Object.values(q.values)).filter((v) => typeof v.pan === 'number' && typeof v.tilt === 'number');
+      const byRef = s.cueLists.flatMap((l) => l.cues).flatMap((q) => Object.values(q.values)).filter((v) => typeof v.pan === 'object');
+      if (!plain.length && !byRef.length) continue;
+      expect(byRef.length, t.name).toBeGreaterThan(plain.length);
+      // (a spot only one look has stays a number: nothing left to share)
+      expect(positionsToPresets(s, () => 'x').presets, t.name).toHaveLength(0);
+    }
+  });
+
+  it('Make positions into presets: repeated spots become presets, the looks play the same, one Undo takes it back', async () => {
+    const { app } = await freshApp();
+    for (let k = 1; k <= 3; k++) app.show.fixtures.push({ id: `h${k}`, name: `Head ${k}`, typeId: 'gen-mover8', mode: '', universe: 0, address: k * 10, x: k / 4, y: 0.3 } as never);
+    app.show.cueLists.push(list([
+      cue('Verse', { h1: { intensity: 1, pan: 0.31, tilt: 0.62 }, h2: { intensity: 1, pan: 0.5, tilt: 0.5 }, h3: { intensity: 1, pan: 0.69, tilt: 0.62 } }),
+      cue('Chorus', { h1: { intensity: 1, pan: 0.2, tilt: 0.8 }, h2: { intensity: 1, pan: 0.33, tilt: 0.81 }, h3: { intensity: 1, pan: 0.69, tilt: 0.62 } }),
+      cue('Bridge', { h1: { intensity: 0.5, pan: 0.31, tilt: 0.62 }, h3: { intensity: 1, pan: 0.69, tilt: 0.62 } }),
+      cue('Solo', { h2: { intensity: 1, pan: 0.33, tilt: 0.81 } }),
+    ]) as never);
+    app.checkpoint();
+    const before = JSON.stringify(app.show.cueLists), seen = await resolvedPositions(app.show), presets = app.show.presets.length;
+    const r = app.positionsIntoPresets();
+    expect(r.presets.map((p: any) => p.name)).toEqual(['Verse focus', 'Chorus focus']);
+    const q = app.show.cueLists[0].cues;
+    expect(q[0].values.h2.pan, 'Home has 0.5 / 0.5 already').toEqual({ preset: 'pp-home' });
+    expect(q[0].values.h1.pan).toEqual({ preset: r.presets[0].id });
+    expect(q[2].values.h3.tilt).toEqual({ preset: r.presets[0].id });
+    expect(q[1].values.h1.pan, 'a spot only one look has stays a number').toBe(0.2);
+    expect(q[3].values.h2.pan).toEqual({ preset: r.presets[1].id });
+    expect(await resolvedPositions(app.show)).toBe(seen);
+    const { ui } = await import('./ui/ui.svelte');
+    expect(ui.toastText).toMatch(/head positions in 4 cues now go by presets \(2 new: Verse focus, Chorus focus\)/);
+    app.undo();
+    expect(JSON.stringify(app.show.cueLists)).toBe(before);
+    expect(app.show.presets).toHaveLength(presets);
+    app.redo();
+    app.positionsIntoPresets();
+    expect(ui.toastText).toMatch(/No head positions in the looks to make into presets/);
+  });
+
+  it('starter looks point the heads by Stage and Audience', async () => {
+    const { app } = await freshApp();
+    for (let k = 1; k <= 2; k++) app.show.fixtures.push({ id: `h${k}`, name: `Head ${k}`, typeId: 'gen-mover8', mode: '', universe: 0, address: k * 10, x: k / 3, y: 0.3 } as never);
+    app.checkpoint();
+    app.makeStarterLooks();
+    const cues = app.show.cueLists.flatMap((l: any) => l.cues);
+    expect(cues.find((c: any) => c.name === 'Warm wash').values.h1.pan).toEqual({ preset: 'pp-stage' });
+    expect(cues.find((c: any) => c.name === 'Party').values.h1.tilt).toEqual({ preset: 'pp-audience' });
+    const st = app.show.presets.find((p: any) => p.id === 'pp-stage');
+    expect(typeof st.perFixture.h1.pan).toBe('number');
+  });
+
+  it('each venue keeps its own focus: Singer refocused at the hall, the club still has its Singer', async () => {
+    const { app, tick } = await freshApp();
+    app.show.fixtures.push({ id: 'h', name: 'Head 1', typeId: 'gen-mover8', mode: '', universe: 0, address: 1, x: 0.5, y: 0.3 } as never);
+    app.show.presets.push({ id: 'sing', name: 'Singer', kind: 'position', values: {}, perFixture: { h: { pan: 0.4, tilt: 0.6 } } } as never);
+    app.show.cueLists.push(list([cue('Ballad', { h: { intensity: 1, pan: { preset: 'sing' }, tilt: { preset: 'sing' } } })]) as never);
+    app.checkpoint();
+    const club = app.saveVenue('Club');
+    const hall = app.saveVenue('Hall');
+    // focus at the hall: aim the head, Update Singer
+    app.selected = ['h'];
+    app.set({ pan: 0.7, tilt: 0.4 });
+    tick();
+    app.updatePreset('sing');
+    const sing = () => { const p = app.show.presets.find((x: any) => x.id === 'sing'); const v = { ...p.values, ...(p.perFixture?.h ?? {}) }; return { pan: v.pan, tilt: v.tilt }; };
+    expect(sing()).toEqual({ pan: 0.7, tilt: 0.4 });
+    expect(app.venueChanged(), 'a refocused preset is a change to the venue').toBe(true);
+    app.saveVenue('Hall', hall);
+    app.programmer = {};
+    app.useVenue(club);
+    expect(sing()).toEqual({ pan: 0.4, tilt: 0.6 });
+    expect(app.venueChanged()).toBe(false);
+    app.useVenue(hall);
+    expect(sing()).toEqual({ pan: 0.7, tilt: 0.4 });
+    // a preset made after a venue was saved stays as it is there
+    app.show.presets.push({ id: 'drum', name: 'Drums', kind: 'position', values: { pan: 0.1, tilt: 0.1 } } as never);
+    app.useVenue(club);
+    expect(app.show.presets.find((p: any) => p.id === 'drum').values).toEqual({ pan: 0.1, tilt: 0.1 });
+  });
+
+  it('a show saved before opens with every cue value as it was (nothing is turned into presets by itself)', async () => {
+    const fs = await import('node:fs');
+    const { parseShow } = await import('./model/format');
+    const text = fs.readFileSync(`${__dirname}/../test/fixtures/shows/theatre-r23.luxdmx.json`, 'utf8');
+    const s = parseShow(text);
+    expect(JSON.stringify(s.cueLists)).toBe(JSON.stringify(JSON.parse(text).cueLists));
+    expect(s.presets.length).toBe(JSON.parse(text).presets.length);
   });
 });

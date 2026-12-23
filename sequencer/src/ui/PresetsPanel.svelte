@@ -15,7 +15,7 @@
 
   const KINDS: { kind: PresetKind; label: string; hint: string }[] = [
     { kind: 'color', label: 'Colours', hint: 'For anything that does colour.' },
-    { kind: 'position', label: 'Positions', hint: 'Where moving heads point. Aim them, then right-click a position and Update.' },
+    { kind: 'position', label: 'Positions', hint: 'Where moving heads point. Aim them, then right-click a position and Update. A venue keeps its own (Save the patch as a venue): focus Singer at the hall and the club keeps its Singer.' },
     { kind: 'intensity', label: 'Intensity', hint: '' },
     { kind: 'beam', label: 'Beam', hint: 'Strobe, zoom and the like, for fixtures that have them.' },
   ];
@@ -94,6 +94,9 @@
           <span class="lab">{k.label}</span><span class="faint">{list.length}</span><span class="grow"></span>
           {#if k.kind === 'color'}
             <button class="ghost" onclick={() => picInput?.click()} title="Colours from a picture: a poster, an album cover, the room (or drop one here)" aria-label="Colours from a picture"><Icon name="image" size={14} /></button>
+          {/if}
+          {#if k.kind === 'position'}
+            <button class="ghost" onclick={() => app.positionsIntoPresets()} title="Make positions into presets: head positions typed into the looks go by position presets (a spot two looks share gets one), so focusing at a venue is a few presets, not every cue. Plays the same; Ctrl+Z takes it back" aria-label="Make positions into presets"><Icon name="wizard" size={14} /></button>
           {/if}
           <button class="ghost" onclick={() => save(k.kind)} title="Save what the selected lights show as a new {k.label.toLowerCase()} preset" aria-label="New {k.label} preset"><Icon name="plus" size={14} /></button>
         </div>

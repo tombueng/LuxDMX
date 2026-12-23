@@ -8,6 +8,8 @@ import { reconcile } from './model/reconcile';
 import { pinHash } from './model/pin';
 import { placeNew } from './model/place';
 import { freezeGroupNumbers, nextGroupNumber } from './model/groupnum';
+import { focusEntry, focusOf, hangOf, putFocus, putHang, putRoom, roomOf, sameHang } from './model/venueKeep';
+import { positionsToPresets, type PositionPass } from './model/positionPresets';
 import { cleanHost, hostProblem } from './model/host';
 import { emptyShow, mendPastedCue, parseShow, serializeShow, FormatError, FORMAT_VERSION } from './model/format';
 import { capsOf, channelMap, withSpans, headCellsOf, isFogTimer, isLooks, isPlay, kindOf, lightName, modeOf, typeMap, type FixtureKind } from './model/library';
@@ -2910,13 +2912,18 @@ class App {
   saveVenue(name: string, id?: string): string {
     this.checkpoint();
     const patch: Venue['patch'] = {};
-    for (const f of this.show.fixtures) patch[f.id] = { u: f.universe, a: f.address, t: f.typeId, m: f.mode, ...(f.absent ? { absent: true as const } : {}) };
+    for (const f of this.show.fixtures) patch[f.id] = { u: f.universe, a: f.address, t: f.typeId, m: f.mode, ...(f.absent ? { absent: true as const } : {}), h: hangOf(f) };
     if (!this.show.venues) this.show.venues = [];
     const vs = this.show.venues;          // (not ??=: that hands back the plain array, not the state's)
     let v = id ? vs.find((x) => x.id === id) : undefined;
     // (saved again with another model for a light: what it kept for the old one isn't for this one)
     if (v?.kept) { for (const fid of Object.keys(v.kept)) if (v.patch[fid]?.t !== patch[fid]?.t || v.patch[fid]?.m !== patch[fid]?.m) delete v.kept[fid]; if (!Object.keys(v.kept).length) delete v.kept; }
     if (v) { v.patch = patch; v.name = name; } else { v = { id: newId('ven'), name, patch }; vs.push(v); }
+    // (the room and the focus there too, R27-5, R27-1)
+    const room = roomOf(this.show);
+    if (room) v.room = room; else delete v.room;
+    const focus = focusOf(this.show);
+    if (focus) v.focus = focus; else delete v.focus;
     this.show.venue = v.id;
     this.markDirty(0);
     return v.id;
@@ -2949,7 +2956,12 @@ class App {
         for (const w of this.venuesWith(f.id, f.typeId, f.mode)) if (w.kept?.[f.id]) { delete w.kept[f.id]; if (!Object.keys(w.kept).length) delete w.kept; }
       }
       if (p.absent) f.absent = true; else delete f.absent;
+      // (how it hangs there: a venue saved before 1.4 doesn't say, the light stays as it hangs, R27-5)
+      if (p.h) putHang(f, p.h);
     }
+    if (v.room) putRoom(this.show, v.room);
+    // (the venue's own focus: its position presets as they were there; a preset made since stays, R27-1)
+    if (v.focus) for (const pr of this.show.presets) { const k = v.focus[pr.id]; if (k && pr.kind === 'position') putFocus(pr, k); }
     this.outOfRange = 0;              // (the way back puts each venue's own positions back)
     this.show.venue = v.id;
     this.engine.refresh();
@@ -2961,7 +2973,10 @@ class App {
   venueChanged(id = this.show.venue): boolean {
     const v = this.show.venues?.find((x) => x.id === id);
     if (!v) return false;
-    return this.show.fixtures.some((f) => { const p = v.patch[f.id]; if (p?.t && !this.types.get(p.t)) return !f.absent; return !p ? !f.absent : p.u !== f.universe || p.a !== f.address || !!p.absent !== !!f.absent || (!!p.t && (p.t !== f.typeId || (p.m !== undefined && p.m !== f.mode))); });
+    return this.show.fixtures.some((f) => { const p = v.patch[f.id]; if (p?.t && !this.types.get(p.t)) return !f.absent; return !p ? !f.absent : p.u !== f.universe || p.a !== f.address || !!p.absent !== !!f.absent || (!!p.t && (p.t !== f.typeId || (p.m !== undefined && p.m !== f.mode))) || (!!p.h && !sameHang(p.h, hangOf(f))); })
+      // (the room moved on, a position preset refocused here: R27-5, R27-1)
+      || (!!v.room && JSON.stringify(v.room) !== JSON.stringify(roomOf(this.show) ?? {}))
+      || (!!v.focus && this.show.presets.some((pr) => pr.kind === 'position' && !!v.focus![pr.id] && JSON.stringify(v.focus![pr.id]) !== JSON.stringify(focusEntry(pr))));
   }
   forgetVenue(id: string) {
     const vs = this.show.venues;
@@ -3604,6 +3619,7 @@ class App {
     const caps = (id: string) => { const c = this.caps(id), k = this.kinds[id]; return { color: c.color, position: c.position, cct: c.cct, aim: aims(id), light: !c.fog && k !== 'strobe' && k !== 'sfx' && !this.isMachineFx(id) && (c.intensity || c.color || c.white || c.cct) }; };
     if (!this.show.fixtures.some((f) => caps(f.id).light)) return 0;
     this.checkpoint();
+    this.aimStandard();        // (Stage and Audience on where the heads hang now: the looks go by them, R27-1)
     const { list, effects } = starterLooks($state.snapshot(this.show) as Show, caps, newId);
     this.show.effects.push(...effects);
     // into the open list when it's still empty, else a list of their own
@@ -3613,6 +3629,20 @@ class App {
     this.cueSel = [];
     this.markDirty(0);
     return list.cues.length;
+  }
+  // Make positions into presets (R27-1): plain pan/tilt numbers in the looks go by position presets
+  // (existing ones where they fit exactly, new "<cue> focus" ones for a spot two cues or more share),
+  // so refocusing at a venue is a few presets, not every cue. Plays exactly as before; one Undo.
+  positionsIntoPresets(): PositionPass {
+    const would = positionsToPresets($state.snapshot(this.show) as Show, () => 'x');
+    if (!would.refs) { ui.toast('No head positions in the looks to make into presets: they all go by presets already, or each spot is used once', 6000); return would; }
+    this.checkpoint();
+    const done = positionsToPresets(this.show, newId, true);
+    this.engine.refresh();
+    this.markDirty(0);
+    const n = done.presets.length;
+    ui.toast(`${done.refs} head position${done.refs === 1 ? '' : 's'} in ${done.cues} cue${done.cues === 1 ? '' : 's'} now go by presets${n ? ` (${n} new: ${done.presets.slice(0, 3).map((p) => p.name).join(', ')}${n > 3 ? '…' : ''})` : ''}. Ctrl+Z takes it back`, 9000);
+    return done;
   }
   // The main colours of a picture (a poster, an album cover) as colour presets. Returns them.
   async colorsFromPicture(file: Blob, name = 'Picture'): Promise<Color[]> {

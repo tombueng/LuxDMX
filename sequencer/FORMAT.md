@@ -1,10 +1,10 @@
 # The LuxDMX show format
 
 A show is one JSON file, usually named `<name>.luxdmx.json`. This document describes format
-version **1.3.0** (1.1.0 specified effects and live pages; 1.2.0 added single cells of pixel
+version **1.4.0** (1.1.0 specified effects and live pages; 1.2.0 added single cells of pixel
 lights in cues, presets, groups and effects, fixture numbers, a cue's own times for colour,
 position and beam, the console's MIDI controls, `settings.recordChanges`, a type's `physical` and
-RDM ids, and new attributes; 1.3.0 added `meta.id`, `meta.changed` and the venues' fuller `kept`. A 1.0.0 reader opens newer files and keeps what it doesn't know untouched; a show with
+RDM ids, and new attributes; 1.3.0 added `meta.id`, `meta.changed` and the venues' fuller `kept`; 1.4.0 added a venue's hang, room and focus, `outputs.priority`, `outputs.yield`, a song's `skip` and the set list's saved `orders`. A 1.0.0 reader opens newer files and keeps what it doesn't know untouched; a show with
 cells says so in `requiredFeatures`, so an older reader refuses it instead of playing it wrong). The TypeScript types in `src/model/types.ts` are the same thing in code.
 
 The format is open: read it, write it, generate it from a script. Nothing in it is encrypted or
@@ -16,7 +16,7 @@ allows unknown fields everywhere, like readers must).
 ```json
 {
   "format": "luxdmx-show",
-  "formatVersion": "1.3.0",
+  "formatVersion": "1.4.0",
   "minReaderVersion": "1.0.0",
   "requiredFeatures": [],
   ...
@@ -289,6 +289,21 @@ looks of a light that is another model there. A head that gets a type with anoth
 in `physical`, or the light's own `panDeg`/`tiltDeg` for the old one; the generic heads say 540 and 270) has its pan and tilt converted by
 angle around the middle, `v' = 0.5 + (v - 0.5) * old / new`, clamped to 0..1, in cues, its presets
 (a shared position preset gets the light's own value in `perFixture`) and the programmer.
+**Hang, room and focus (1.4.0, all optional).** A patch entry can have `h`, how the light hangs at that
+venue: `{ "x", "y", "p3", "rot", "invertPan", "invertTilt", "swapPanTilt", "panReversed", "tiltReversed",
+"panOffset", "tiltOffset", "lined" }`, each as on a fixture (see Fixtures), left out when not set (a flag
+that's off, an offset of 0). An `h` that's there, even `{}`, is the whole hang: picking the venue writes
+every field of it onto the fixture and takes off the ones it doesn't have (except `x`, `y`). Without `h`
+(every venue before 1.4.0) picking the venue leaves the hang as it is. `room` (optional) is
+`{ "stage3d", "marks" }`: `settings.stage3d` without its `views` (camera views stay the show's) and
+`settings.marks` at that venue; picking the venue puts them in place of the show's (a part `room` doesn't
+have is taken off). `focus` (optional) is the venue's own position presets, by preset id:
+`{ "<preset id>": { "values": Values, "perFixture": { … } } }`; picking the venue puts each into that
+position preset (a preset not in it, made later, stays as it is), so every cue that refers to the preset
+points where it was focused at that venue. The app writes all three whenever a venue is saved, and a
+venue counts as changed when the hang, the room or a position preset in its `focus` differs from the show
+now. A broken `h` field, `room` part or `focus` entry is left out when the show is read.
+
 Files from before 1.3.0 have entries of only `{ "raw", "cells" }` per cue and preset: a reader puts those
 back onto the light's values as they are. A fixture not in the venue's `patch` (added
 later) wasn't there and gets `absent`, an id in it that no fixture has is ignored. `venue` is the id of the venue
@@ -372,7 +387,11 @@ The state of one fixture. Every field is optional: a missing field means "not to
 `kind` is `color`, `position`, `beam` or `intensity`. `values` apply to every fixture that has the
 attribute; `perFixture` overrides them per fixture (positions usually live there). Presets don't
 reference other presets. `mark` (optional): the id of a mark in `settings.marks` this position preset
-points at; it's worked out again when a head is lined up.
+points at; it's worked out again when a head is lined up. The built-in starter looks and templates put
+head positions in their cues as references to position presets (`{ "preset": "pp-stage" }`, or a
+`"<look> focus"` preset the template made for a spot several looks share), just as colours go by colour
+presets; a venue can keep its own version of each position preset (Venues, `focus`). Shows written
+before keep their plain numbers: nothing is turned into references when a file is read.
 
 ## Cue lists
 

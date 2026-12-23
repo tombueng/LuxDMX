@@ -295,11 +295,13 @@ describe('the small band', () => {
   it('the heads aim by where they stand in their row: in the fan the left one points furthest left, the side heads across at the band', () => {
     for (const rig of [BAND_RIG, { ...BAND_RIG, back: 7 }]) {
       const x = buildBand(undefined, rig), c = x.cueLists[0].cues.find((q) => q.name === 'Verse: red and amber')!;
-      const dirX = (f: Fixture) => beamDir(c.values[f.id].pan as number, c.values[f.id].tilt as number, f.rot!, OPTICS).x;
+      // (positions go by the template's focus presets, R27-1: looked up)
+      const pos = (id: string, k: 'pan' | 'tilt') => { const v = c.values[id][k]; if (typeof v === 'number') return v; const p = x.presets.find((q) => q.id === (v as { preset: string }).preset)!; return (p.perFixture?.[id]?.[k] ?? p.values[k]) as number; };
+      const dirX = (f: Fixture) => beamDir(pos(f.id, 'pan'), pos(f.id, 'tilt'), f.rot!, OPTICS).x;
       const back = named(x, /^Back head/).sort((a, b) => a.p3!.x - b.p3!.x).map(dirX);
       for (let k = 1; k < back.length; k++) expect(back[k]).toBeGreaterThan(back[k - 1]);
       for (const f of named(x, /^Side head/)) expect(Math.sign(dirX(f))).toBe(-Math.sign(f.p3!.x));
-      for (const f of named(x, /^Back head/)) expect(beamDir(c.values[f.id].pan as number, c.values[f.id].tilt as number, f.rot!, OPTICS).z).toBeGreaterThan(0);   // (out to the crowd, not into the columns)
+      for (const f of named(x, /^Back head/)) expect(beamDir(pos(f.id, 'pan'), pos(f.id, 'tilt'), f.rot!, OPTICS).z).toBeGreaterThan(0);   // (out to the crowd, not into the columns)
     }
   });
   it('without heads, every look still has its colour on the PARs and the columns', () => {
