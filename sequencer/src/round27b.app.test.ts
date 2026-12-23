@@ -324,3 +324,75 @@ describe('R27-6 next to a house desk', () => {
     expect(notes.join(' ')).toMatch(/Universe 1: sACN priority 900 can't be right/);
   });
 });
+
+describe('R27-9 the set list on the day', () => {
+  const setOf = async () => {
+    const { app } = await freshApp();
+    const tl = await import('./model/timeline');
+    for (const n of ['Opener', 'Ballad', 'Rocker', 'Encore']) tl.addSong(app.show, { name: n, duration: 200, items: [{ id: `i-${n}`, at: 1, lane: 'fx', do: { do: 'blackout', on: false } }] } as never);
+    tl.pickSong(app.show, 0);
+    app.checkpoint();
+    return { app, tl, names: () => tl.songsOf(app.show).map((t: any) => `${tl.songName(t)}${t.skip ? '-' : ''}`) };
+  };
+
+  it('not tonight: kept with its cues, Next song passes over it, tonight again brings it back', async () => {
+    const { app, tl, names } = await setOf();
+    tl.skipSong(app.show, 1, true);
+    expect(names()).toEqual(['Opener', 'Ballad-', 'Rocker', 'Encore']);
+    expect(tl.songsOf(app.show)[1].items).toHaveLength(1);
+    app.nextSong();
+    expect(tl.songName(app.show.timeline)).toBe('Rocker');
+    const { ui } = await import('./ui/ui.svelte');
+    expect(ui.toastText).toMatch(/Up next: Rocker \(1 not tonight passed over\)/);
+    tl.skipSong(app.show, 3, true);
+    (app as any).songAt = -1e9;
+    app.nextSong();
+    expect(ui.toastText).toMatch(/That was the last song tonight/);
+    tl.skipSong(app.show, 1, false);
+    expect(names()).toEqual(['Opener', 'Ballad', 'Rocker', 'Encore-']);
+  });
+
+  it('dragged into another order: the song that is up stays up, a cue that plays a song follows it', async () => {
+    const { app, tl, names } = await setOf();
+    app.show.cueLists.push(list([{ ...cue('go', {}), actions: [{ do: 'song', song: 2 }] }]) as never);
+    tl.reorder(app.show, [3, 0, 2, 1]);
+    expect(names()).toEqual(['Encore', 'Opener', 'Rocker', 'Ballad']);
+    expect(tl.songName(app.show.timeline)).toBe('Opener');
+    expect(app.show.cueLists[0].cues[0].actions[0].song).toBe(2);    // (Rocker: still the one it plays)
+    tl.moveSong(app.show, 3, 0);
+    expect(names()[0]).toBe('Ballad');
+  });
+
+  it('saved orders: Tuesday set and the festival set, each picked again; songs not in it are not tonight', async () => {
+    const { app, tl, names } = await setOf();
+    let n = 0;
+    const id = (p: string) => `${p}${++n}`;
+    tl.skipSong(app.show, 3, true);
+    tl.saveOrder(app.show, 'Tuesday set', id);
+    expect(app.show.setlist.orders).toEqual([{ name: 'Tuesday set', songs: ['song1', 'song2', 'song3'] }]);
+    tl.skipSong(app.show, 3, false);
+    tl.reorder(app.show, [2, 3, 0, 1]);
+    tl.skipSong(app.show, 3, true);
+    tl.saveOrder(app.show, 'Festival', id);
+    expect(app.show.setlist.orders[1].songs).toEqual(['song3', 'song4', 'song1']);
+    expect(tl.useOrder(app.show, 'Tuesday set')).toBe(0);
+    expect(names()).toEqual(['Opener', 'Ballad', 'Rocker', 'Encore-']);
+    tl.useOrder(app.show, 'Festival');
+    expect(names()).toEqual(['Rocker', 'Encore', 'Opener', 'Ballad-']);
+    // the file keeps it all and opens the same; a broken order is said
+    const { serializeShow, parseShow } = await import('./model/format');
+    const j = JSON.parse(serializeShow(app.show));
+    const again = parseShow(JSON.stringify(j));
+    expect(again.setlist).toEqual(j.setlist);
+    j.setlist.orders.push({ name: 3 });
+    j.setlist.after[0].skip = 'yes';
+    const notes: string[] = [];
+    const m = parseShow(JSON.stringify(j), notes);
+    expect(m.setlist!.orders).toHaveLength(2);
+    expect(m.setlist!.after[0].skip).toBeUndefined();
+    expect(notes.join(' ')).toMatch(/1 saved order that couldn't be read/);
+    tl.forgetOrder(app.show, 'Tuesday set');
+    tl.forgetOrder(app.show, 'Festival');
+    expect(app.show.setlist.orders).toBeUndefined();
+  });
+});

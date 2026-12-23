@@ -1356,7 +1356,14 @@ Three more demos come with their own room on the 3D stage:
   pages are shared, so a patch fix is made once. **Add a song** puts a new one at the end; a click
   on a song shows it (and its tempo, when it has one, becomes the show's, with or without a file;
   so does Next song); double-click renames it, right-click (or ⋯) moves it earlier or later or
-  removes it (Alt+↑/↓ move the focused one). Pick several files at once in **Load a song…** and
+  removes it (Alt+↑/↓ move the focused one, or drag a song to its new place).
+  **On the day**: right-click a song, **Not tonight** (the string broke, the festival set is shorter).
+  It stays in the set, struck through, with every cue on it; Next song passes over it (and says
+  so), the Live set menu marks it, and **Tonight again** brings it back. *Remove from the set* on a
+  song with cues asks first and offers *Not tonight* instead, so a song's programming never goes
+  by accident. **Order** keeps set orders: ⋯, *Save this order…* ("Tuesday set", "Festival 45 min")
+  keeps tonight's songs in this order; picking it in **Order** later puts those songs first in that
+  order and makes the rest *not tonight*. The song that's up stays up. One Undo each. Pick several files at once in **Load a song…** and
   they become the set in the order of their names (number them 01, 02, …): the first goes on the
   song that's up, each other one is a new song with its tempo and parts found, and **Light them all**
   puts looks on every one of them. **Count-in**: none (the drummer counts) or a bar of

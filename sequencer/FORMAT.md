@@ -717,6 +717,15 @@ others around it. The set in order is `before`, then `timeline`, then `after`:
   `timeline` gets the first of `after` (or the last of `before`) as the song that's up.
 - Going to another song is not another show: a reader keeps what's playing, and puts each list
   the new song plays on the first cue placed for it, as a jump (its machines stay quiet).
+- `skip` (optional, on any song, 1.4.0): `true` when the song isn't played tonight. It keeps its
+  place and everything on it; Next song (and a reader's "the song after") passes over it, picking it
+  by hand still works.
+- `id` (optional, on any song, 1.4.0): the song's own id, any non-empty string, unique in the set.
+  The app gives every song one when a set order is saved.
+- `orders` (optional, 1.4.0): set orders saved by name,
+  `[{ "name": "Tuesday set", "songs": ["song1", "song3", "song2"] }]`, the ids of the songs played
+  with that order, in order. Picking one puts its songs first in that order (an id no song has is
+  passed over) and makes every other song `skip`. The song that's up stays up.
 
 ## Locking for the service
 

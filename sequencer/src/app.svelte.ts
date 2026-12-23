@@ -85,7 +85,7 @@ import { LINK, LinkOutput } from './output/link';
 import { RemoteHost } from './remote/host.svelte';
 import { TimelinePlayer } from './timeline/player.svelte';
 import type { BurstAttr, TimelineAction, TimelineItem } from './model/timeline';
-import { curvesAt, firstLook, spanOf, keepSongUp, levelsAt, pickSong, songIndex, songName, songsOf, stateAt, burstSecs, burstsAt, isLightBurst } from './model/timeline';
+import { curvesAt, firstLook, nextPlayed, spanOf, keepSongUp, levelsAt, pickSong, songIndex, songName, songsOf, stateAt, burstSecs, burstsAt, isLightBurst } from './model/timeline';
 
 
 // per mode name: old cell -> new cell (null: gone); cells not in it stay where they are
@@ -5099,10 +5099,12 @@ class App {
     const now = performance.now();
     if (now - this.songAt < 800) return;              // (a nervous double tap mustn't skip a song)
     this.songAt = now;
-    const songs = songsOf(this.show), i = songIndex(this.show);
-    if (i + 1 >= songs.length) { ui.toast(songs.length > 1 ? 'That was the last song of the set' : 'There is one song: add more on the Timeline (Set list)', 3500); return; }
-    this.pickSong(i + 1);
-    ui.toast(`Up next: ${songName(this.show.timeline, i + 1)}. Its first look is on; Play starts it.`, 3000);
+    const songs = songsOf(this.show), i = songIndex(this.show), k = nextPlayed(this.show, i);
+    // (a song that's not tonight is passed over, R27-9)
+    if (k < 0) { ui.toast(songs.length > 1 ? (i + 1 < songs.length ? 'That was the last song tonight (the rest are not tonight)' : 'That was the last song of the set') : 'There is one song: add more on the Timeline (Set list)', 3500); return; }
+    const skipped = k - i - 1;
+    this.pickSong(k);
+    ui.toast(`Up next: ${songName(this.show.timeline, k)}${skipped ? ` (${skipped} not tonight passed over)` : ''}. Its first look is on; Play starts it.`, 3000);
   }
   // A play's cue starting a song of the set (R22-8): that song up, from its start or from a part, and
   // playing; its timed cues and effects run over the play. The play goes on with GO as ever (when the

@@ -51,7 +51,7 @@
   const songs = $derived(app.plain ? songsOf(app.plain) : []), cur = $derived(app.plain ? songIndex(app.plain) : 0);
   function setMenu(e: MouseEvent) {
     ui.openMenu(e, [{ heading: 'The set: its first look comes on, Play starts it' },
-      ...songs.map((s, i) => ({ label: `${i + 1}. ${songName(s, i)}${i === cur ? ' (up now)' : ''}`, icon: i === cur ? 'check' : 'music', run: async () => {
+      ...songs.map((s, i) => ({ label: `${i + 1}. ${songName(s, i)}${i === cur ? ' (up now)' : s.skip ? ' (not tonight)' : ''}`, icon: i === cur ? 'check' : 'music', run: async () => {
         if (app.timeline.playing && !(await ui.confirm('Another song?', `"${songName(songs[cur], cur)}" is playing. It stops, and "${songName(s, i)}" is up.`, 'Stop it', false))) return;
         app.pickSong(i);
         ui.toast(`Up: ${songName(s, i)}. Its first look is on; Play starts it.`, 3000);

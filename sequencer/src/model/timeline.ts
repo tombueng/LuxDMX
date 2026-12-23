@@ -102,6 +102,8 @@ export interface Timeline {
   tail?: number;           // seconds of show after it ends (up to duration + tail)
   crowd?: CrowdItem[];     // the crowd's sound, in time order
   levels?: Levels;         // a list's level over the song (its id: the points)
+  skip?: true;             // not tonight: kept in the set with its cues, Next song passes over it (R27-9)
+  id?: string;             // its own id, given when a set order is saved (the order names songs by it)
 }
 // before and after the song: at most ten minutes each
 export const AROUND_MAX = 600;
@@ -242,6 +244,9 @@ export interface SetList {
   after: Timeline[];       // and after it
   between?: { list: string; cue: string };   // the look a song that ends by itself goes to
   countIn?: number;        // bars of clicks before a song played from its start (0: none)
+  // set orders saved by name ("Tuesday set", "Festival 45 min"): the songs played, by id, in order;
+  // the others aren't played with that order (R27-9)
+  orders?: { name: string; songs: string[] }[];
 }
 type WithSet = { timeline?: Timeline; setlist?: SetList };
 
@@ -260,7 +265,7 @@ export function songName(t: Timeline | undefined, i = 0): string {
 export function arrange(s: WithSet, songs: Timeline[], cur: number) {
   if (!songs.length) { delete s.timeline; if (s.setlist) { s.setlist.before = []; s.setlist.after = []; } return; }
   const i = Math.max(0, Math.min(songs.length - 1, Math.round(cur)));
-  const keep = !!s.setlist && (s.setlist.between !== undefined || s.setlist.countIn !== undefined);
+  const keep = !!s.setlist && (s.setlist.between !== undefined || s.setlist.countIn !== undefined || !!s.setlist.orders);
   if (songs.length === 1 && !keep) delete s.setlist;
   else if (s.setlist) { s.setlist.before = songs.slice(0, i); s.setlist.after = songs.slice(i + 1); }
   else s.setlist = { before: songs.slice(0, i), after: songs.slice(i + 1) };
@@ -317,6 +322,58 @@ export function removeSong(s: WithSet, i: number) {
   followSongs(s, (k) => (k === i ? undefined : k > i ? k - 1 : k));
   arrange(s, songs, i < cur ? cur - 1 : i === cur ? Math.min(i, songs.length - 1) : cur);
 }
+// ---- the set on the day (R27-9)
+// the next song played tonight after song `i` (not one that's not tonight), -1: none
+export function nextPlayed(s: WithSet, i = songIndex(s)): number {
+  const songs = songsOf(s);
+  for (let k = i + 1; k < songs.length; k++) if (!songs[k].skip) return k;
+  return -1;
+}
+// not tonight (or tonight again): the song keeps its place and everything on it
+export function skipSong(s: WithSet, i: number, skip: boolean) {
+  const t = songsOf(s)[i];
+  if (!t) return;
+  if (skip) t.skip = true; else delete t.skip;
+}
+// the set in another order at once (dragged): `order` is the songs' old places in their new order
+export function reorder(s: WithSet, order: number[]) {
+  const songs = songsOf(s), cur = songs[songIndex(s)];
+  if (order.length !== songs.length || new Set(order).size !== songs.length || order.some((i) => !(i >= 0 && i < songs.length))) return;
+  const next = order.map((i) => songs[i]);
+  followSongs(s, (i) => order.indexOf(i));
+  arrange(s, next, next.indexOf(cur));
+}
+// The order of tonight's songs (the ones not skipped) kept by name; songs get their ids here. The
+// same name again: that order replaced.
+export function saveOrder(s: WithSet, name: string, newId: (p: string) => string) {
+  const songs = songsOf(s);
+  if (!songs.length || !name.trim()) return;
+  for (const t of songs) t.id ??= newId('song');
+  if (!s.setlist) s.setlist = { before: songs.slice(0, songIndex(s)), after: songs.slice(songIndex(s) + 1) };
+  const sl = s.setlist, o = { name: name.trim().slice(0, 60), songs: songs.filter((t) => !t.skip).map((t) => t.id!) };
+  const k = (sl.orders ?? []).findIndex((x) => x.name.toLowerCase() === o.name.toLowerCase());
+  sl.orders = k >= 0 ? sl.orders!.map((x, i) => (i === k ? o : x)) : [...(sl.orders ?? []), o];
+}
+// A saved order: its songs first, in its order and tonight; every other song after them, not tonight.
+// The song that's up stays up. How many of its songs aren't in the set any more.
+export function useOrder(s: WithSet, name: string): number {
+  const o = s.setlist?.orders?.find((x) => x.name === name), songs = songsOf(s);
+  if (!o) return 0;
+  const byId = new Map(songs.map((t, i) => [t.id, i]));
+  const first = o.songs.map((id) => byId.get(id)).filter((i): i is number => i !== undefined);
+  const rest = songs.map((_, i) => i).filter((i) => !first.includes(i));
+  reorder(s, [...first, ...rest]);
+  const now = songsOf(s);
+  now.forEach((t, k) => { if (k < first.length) delete t.skip; else t.skip = true; });
+  return o.songs.length - first.length;
+}
+export function forgetOrder(s: WithSet, name: string) {
+  const sl = s.setlist;
+  if (!sl?.orders) return;
+  sl.orders = sl.orders.filter((x) => x.name !== name);
+  if (!sl.orders.length) delete sl.orders;
+}
+
 // The song's first look: for each list it plays, the first cue placed for it (whenever that comes)
 export function firstLook(items: TimelineItem[]): Map<string, TimelineItem> {
   const out = new Map<string, TimelineItem>();
@@ -330,5 +387,5 @@ export function setOptions(s: WithSet, o: { between?: SetList['between'] | null;
   const sl = s.setlist;                    // (read back: the object as the show holds it)
   if (o.between !== undefined) { if (o.between) sl.between = { list: o.between.list, cue: o.between.cue }; else delete sl.between; }
   if (o.countIn !== undefined) { if (o.countIn) sl.countIn = o.countIn; else delete sl.countIn; }
-  if (!sl.before.length && !sl.after.length && sl.between === undefined && sl.countIn === undefined) delete s.setlist;
+  if (!sl.before.length && !sl.after.length && sl.between === undefined && sl.countIn === undefined && !sl.orders) delete s.setlist;
 }

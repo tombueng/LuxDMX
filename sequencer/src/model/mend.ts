@@ -329,6 +329,8 @@ function mendSong(tl: unknown, where: string, note: Note, lists: ReadonlySet<str
   if (tl.name !== undefined) { if (typeof tl.name !== 'string') delete tl.name; else if (tl.name.length > 80) tl.name = tl.name.slice(0, 80); }
   if (tl.sections !== undefined) { const c = cleanSections(tl.sections); if (c?.length) tl.sections = c; else delete tl.sections; }
   if (tl.demo !== undefined && typeof tl.demo !== 'boolean' && typeof tl.demo !== 'string') delete tl.demo;
+  if (tl.skip !== undefined && tl.skip !== true) delete tl.skip;              // (not tonight: true or not there)
+  if (tl.id !== undefined && (typeof tl.id !== 'string' || !tl.id)) delete tl.id;
   const a = tl.audio as Obj | undefined;
   if (a !== undefined) {
     if (!isObj(a)) { delete tl.audio; return true; }
@@ -357,6 +359,16 @@ function mendSetlist(s: Obj, note: Note, lists: ReadonlySet<string>) {
   if (s.timeline === undefined) { const t = sl.after.shift() ?? sl.before.pop(); if (t) s.timeline = t; }
   if (sl.between !== undefined && !(isObj(sl.between) && typeof sl.between.list === 'string' && typeof sl.between.cue === 'string')) delete sl.between;
   fixNum(sl, 'countIn', 0, 2, 'The set list', note, undefined, true);
+  // saved set orders: a name and song ids each (ids no song has stay: that song may come back)
+  if (sl.orders !== undefined) {
+    const all: unknown[] = Array.isArray(sl.orders) ? sl.orders : [];
+    const ok = all.filter((o): o is Obj => isObj(o) && typeof o.name === 'string' && !!o.name.trim() && Array.isArray(o.songs)).map((o) => ({ name: o.name, songs: (o.songs as unknown[]).filter((x): x is string => typeof x === 'string') }));
+    if (ok.length < all.length || !Array.isArray(sl.orders)) note(`The set list: ${plural(Math.max(1, all.length - ok.length), 'saved order', 'saved orders')} that couldn't be read left out`);
+    if (ok.length) sl.orders = ok; else delete sl.orders;
+  }
+  // (two songs with the same id: the later one gets none, its order entries go to the first)
+  const seen = new Set<string>();
+  for (const t of [...sl.before, ...(isObj(s.timeline) ? [s.timeline] : []), ...sl.after] as Obj[]) if (typeof t.id === 'string') { if (seen.has(t.id)) delete t.id; else seen.add(t.id); }
 }
 
 function mendType(t: Obj, note: Note) {

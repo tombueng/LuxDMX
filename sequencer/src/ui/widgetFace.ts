@@ -4,7 +4,7 @@
 import type { Preset, Widget } from '../model/types';
 import { partials } from './partialLooks';
 import { cueMarkOf, listMarkOf } from './risk';
-import { clockOf, songIndex, songName, songsOf } from '../model/timeline';
+import { clockOf, nextPlayed, songIndex, songName, songsOf } from '../model/timeline';
 import { partAfter, partsOf } from '../timeline/gig';
 import type { app as theApp } from '../app.svelte';
 
@@ -75,7 +75,8 @@ function songFace(app: App, w: Widget & { type: 'song' }): Face {
     if (P.position > 0) bar = Math.round((P.position / Math.max(1, P.duration)) * 200) / 200;
   } else if (tl && w.do === 'next') {
     const songs = songsOf(app.show);
-    sub = i + 1 < songs.length ? songName(songs[i + 1], i + 1) : 'that was the last one';
+    const k = nextPlayed(app.show, i);           // (not tonight: passed over)
+    sub = k >= 0 ? songName(songs[k], k) : 'that was the last one';
   } else if (tl) {
     // (a song without parts: its cues are the parts)
     const cue = (it: { do: { do: string; list?: string; cue?: string } }) => app.show.cueLists.find((l) => l.id === it.do.list)?.cues.find((c) => c.id === it.do.cue)?.name ?? '';
