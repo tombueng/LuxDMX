@@ -47,8 +47,8 @@ it('a box that falls behind: its pixel universes go every n-th frame, the dimmer
   say({ t: 'policy', quiet: false, blind: null });
   say({ t: 'port', key: 'box', port, outputs: [] });
   // the box's page says it's replacing frames: twice, so every 4th
-  say({ t: 'box', key: 'box', fps: 300, drops: 50 });
-  say({ t: 'box', key: 'box', fps: 300, drops: 50 });
+  say({ t: 'box', key: 'box', fps: 300, drops: 80 });
+  say({ t: 'box', key: 'box', fps: 300, drops: 80 });
   // every light changing all the time
   const step = (i: number) => {
     const v = (i % 50) / 50;

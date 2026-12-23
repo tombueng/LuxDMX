@@ -15,11 +15,11 @@
 // - nothing replaced for a while: twice as often again. The wait grows each time a step up had to be
 //   taken back (3 s, 6 s, ... up to 48 s), so it doesn't see-saw every few seconds.
 export const PACE_MAX = 40;
-// Behind: at least 3 frames replaced in a second, and a tenth of what it sent; calm: fewer than 3,
-// or a twentieth. (A box whose window takes a frame a little late now and then replaces a few of
-// universe 0's 40 a second: that's jitter, not a box that can't keep up, and it kept the pixels at
-// once a second for good.)
-const BEHIND = 3, BEHIND_PART = 0.1, CALM_PART = 0.05;
+// Behind: at least 3 frames replaced in a second, and more than 15 % of what it was given (sent on
+// plus replaced); calm: fewer than 3, or under 10 %. (A box whose window takes a frame a little late
+// now and then replaces a few of universe 0's 40 a second: that's jitter, not a box that can't keep
+// up, and it kept the pixels at once a second for good.)
+const BEHIND = 3, BEHIND_PART = 0.15, CALM_PART = 0.1;
 const CALM_S = 3;
 
 // A universe only pixel lights play: every light on it is LEDs and nothing else (no dimmer, no pan,
@@ -44,7 +44,8 @@ export class Pace {
   // universes (each wants `rate` frames a second)
   said(fps: number, drops: number, plain = 0, pixels = 0, rate = 40) {
     this.n++;
-    if (drops >= BEHIND && drops >= fps * BEHIND_PART) {
+    const given = fps + drops;
+    if (drops >= BEHIND && drops >= given * BEHIND_PART) {
       this.calm = 0;
       if (this.upAt >= 0 && this.n - this.upAt <= 2) this.wait = Math.min(this.wait * 2, CALM_S * 16);
       this.upAt = -1;
@@ -54,7 +55,7 @@ export class Pace {
       return;
     }
     if (this.every === 1) { this.calm = 0; return; }
-    if (drops >= BEHIND && drops >= fps * CALM_PART) { this.calm = 0; return; }       // (in between: as it is)
+    if (drops >= BEHIND && drops >= given * CALM_PART) { this.calm = 0; return; }     // (in between: as it is)
     if (++this.calm >= this.wait) { this.calm = 0; this.every = Math.max(1, Math.floor(this.every / 2)); this.upAt = this.n; }
   }
   // does universe `uni` (the i-th of the pixel universes) go on frame `frame`?
