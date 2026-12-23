@@ -116,7 +116,7 @@ test.describe('on a phone', () => {
     await asVisitor(page); await offline(page);
     await page.goto('/');
     const own = intro(page).getByRole('button', { name: 'Start my own show' });
-    await expect(own).toBeVisible({ timeout: 20000 });
+    await expect(own).toBeVisible({ timeout: 60000 });   // (the big demo takes its time on a loaded machine: 30 s seen)
     const fits = await own.evaluate((b) => ({ box: b.getBoundingClientRect().width, text: b.scrollWidth, vw: window.innerWidth, left: b.getBoundingClientRect().left }));
     expect(fits.text).toBeLessThanOrEqual(Math.ceil(fits.box) + 1);
     expect(fits.box).toBeGreaterThan(120);
