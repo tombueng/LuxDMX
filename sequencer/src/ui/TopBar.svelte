@@ -218,7 +218,8 @@
          while ♪ listens, nothing (said) while a song or a MIDI clock sets it) -->
     <button onpointerdown={(e) => app.tap(e.timeStamp / 1000)} onclick={(e) => { if (!e.detail) app.tap(); }} disabled={app.tempoSource === 'song' || app.tempoSource === 'clock'}
             title={app.tempoSource === 'song' ? 'The song playing sets the tempo now' : app.tempoSource === 'clock' ? 'The MIDI clock sets the tempo now' : app.tempoSource === 'music' ? 'Tap along: the music follower goes on from your taps (two put the beat on them, four the tempo too). The show\'s own tempo stays.' : 'Tap along to the music to set the tempo'}>Tap</button>
-    <BarOne />
+    <!-- (on an upright tablet the bar has no room for it while the show's own tempo runs: the GO bar has it) -->
+    <span class="onewrap" class:need={app.tempoSource === 'music' || app.tempoSource === 'clock'}><BarOne /></span>
   </span>
   <div class="toolbar">
     <button class="ghost" onclick={() => app.undo()} disabled={!app.canUndo} title="Undo (Ctrl+Z)" aria-label="Undo"><Icon name="undo" /></button>
@@ -317,6 +318,8 @@
   @keyframes armed { 50% { box-shadow: 0 0 0 3px #ff7a1c55; } }
   @media (prefers-reduced-motion: reduce) { .arm.armed { animation: none; } }
   /* touch: what goes to the stage and the machines are show controls (44 px) */
+  .onewrap { display: contents; }
+  @media (max-width: 900px) { .onewrap:not(.need) { display: none; } }
   @media (pointer: coarse) { .out, .arm { min-height: 44px; min-width: 44px; justify-content: center; } }
   /* Tablets: one row. The name, the explanations and search move out (the ⋯ menu has them). */
   @container app (max-width: 78.57rem) {

@@ -448,7 +448,7 @@ Three more demos come with their own room on the 3D stage:
   own. When the browser says no to the microphone it says how to allow it again. The same menu sets
   how easily it **hears a beat**: *Easily* for a quiet input (a laptop mic across the room), *Normally*,
   or *Only the kick* (a loud club, the mic next to the PA, where every hi-hat was a beat). Kept too.
-  **The 1** (the 1-2-3-4 next to Tap, on the GO bar, and a *The 1* tile on Live, key **/**): press
+  **The 1** (the 1-2-3-4 next to Tap (on a screen under 900 px wide only while ♪ or a MIDI clock sets the tempo), on the GO bar, and a *The 1* tile on Live, key **/**): press
   it on the first beat of a bar and the bars count from there: Auto GO's every 4, 8, 16 or 32 bars
   start on that 1, and the four dots show which beat of the bar it is now. Nobody pressed it? While
   ♪ listens it guesses: a drop after a breakdown is a 1 (that's the strongest clue), so is the kick
