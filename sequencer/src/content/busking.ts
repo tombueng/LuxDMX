@@ -104,14 +104,17 @@ export function buskingPage(show: Show, go = '') {
     const strobes = (g: (typeof show.groups)[number]) => /strobe/i.test(g.name) || (g.fixtures.length > 0 && g.fixtures.every((id) => { const f = show.fixtures.find((x) => x.id === id); return !!f && kindOf(modeOf(types.get(f.typeId), f.mode)) === 'strobe'; }));
     // (past the fourth: the row's letters no effect took, from the end; the fifth group had no key, review 17)
     const flashKeys = [...ROW3, ...ROW2.slice(show.effects.length).reverse()];
-    if (!play) show.groups.forEach((g, i) => w.push({ id: `flash-${g.id}`, type: 'group', group: g.id, level: 1, ...(strobes(g) ? { strobe: 0.8 } : {}), ...(flashKeys[i] ? { key: flashKeys[i] } : {}) }));
+    // (a quiet room, a service: nothing that strobes, whites out or fogs on a key, where a brushed
+    // key mid-prayer sets it off; ' sat right next to Enter. Buttons still, to press on purpose, review 28)
+    const quiet = !!show.settings.quiet;
+    if (!play) show.groups.forEach((g, i) => w.push({ id: `flash-${g.id}`, type: 'group', group: g.id, level: 1, ...(strobes(g) ? { strobe: 0.8 } : {}), ...(flashKeys[i] && !(quiet && strobes(g)) ? { key: flashKeys[i] } : {}) }));
     // a hazer is a hazer: "Haze" when that's all there is
     const hazers = fog.every((id) => modeOf(types.get(show.fixtures.find((f) => f.id === id)!.typeId), show.fixtures.find((f) => f.id === id)!.mode)?.channels.some((c) => c.attr === 'haze'));
     if (fog.length) w.push({ id: 'fog', type: 'fog', fixtures: fog, level: 1, burst: 3, max: 10, label: hazers ? 'Haze' : 'Fog', ...(play ? {} : { key: 'v' }) });
     // the DJ's big moments: everything white, and white + strobe + fog, while held
-    if (!play && show.fixtures.length > 1) w.push({ id: 'blinder', type: 'special', do: 'blinder', label: show.groups.some((g) => /blind/i.test(g.name)) ? 'All white' : 'Blinder', key: ';' });   // (a Blinder group has a button by that name right there)
+    if (!play && show.fixtures.length > 1) w.push({ id: 'blinder', type: 'special', do: 'blinder', label: show.groups.some((g) => /blind/i.test(g.name)) ? 'All white' : 'Blinder', ...(quiet ? { hold: true as const } : { key: ';' }) });   // (a Blinder group has a button by that name right there)
     // (every light can strobe now: one with no strobe channel blinks its level)
-    if (!play && show.fixtures.length > 1) w.push({ id: 'drop', type: 'special', do: 'drop', label: 'Drop', key: "'" });
+    if (!play && show.fixtures.length > 1) w.push({ id: 'drop', type: 'special', do: 'drop', label: 'Drop', ...(quiet ? { hold: true as const } : { key: "'" }) });
     timers.forEach((l) => w.push({ id: `tog-${l.id}`, type: 'list', list: l.id, action: 'toggle' }));
   }
   w.push({ id: 'h-masters', type: 'label', label: 'Masters' });

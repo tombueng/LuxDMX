@@ -1,10 +1,10 @@
 # The LuxDMX show format
 
 A show is one JSON file, usually named `<name>.luxdmx.json`. This document describes format
-version **1.4.0** (1.1.0 specified effects and live pages; 1.2.0 added single cells of pixel
+version **1.5.0** (1.1.0 specified effects and live pages; 1.2.0 added single cells of pixel
 lights in cues, presets, groups and effects, fixture numbers, a cue's own times for colour,
 position and beam, the console's MIDI controls, `settings.recordChanges`, a type's `physical` and
-RDM ids, and new attributes; 1.3.0 added `meta.id`, `meta.changed` and the venues' fuller `kept`; 1.4.0 added a venue's hang, room and focus, `outputs.priority`, `outputs.yield`, a song's `skip` and the set list's saved `orders`. A 1.0.0 reader opens newer files and keeps what it doesn't know untouched; a show with
+RDM ids, and new attributes; 1.3.0 added `meta.id`, `meta.changed` and the venues' fuller `kept`; 1.4.0 added a venue's hang, room and focus, `outputs.priority`, `outputs.yield`, a song's `skip` and the set list's saved `orders`; 1.5.0 added `settings.quiet` and a live fader's `whileLocked`. A 1.0.0 reader opens newer files and keeps what it doesn't know untouched; a show with
 cells says so in `requiredFeatures`, so an older reader refuses it instead of playing it wrong). The TypeScript types in `src/model/types.ts` are the same thing in code.
 
 The format is open: read it, write it, generate it from a script. Nothing in it is encrypted or
@@ -19,7 +19,7 @@ allows unknown fields everywhere, like readers must).
 ```json
 {
   "format": "luxdmx-show",
-  "formatVersion": "1.4.0",
+  "formatVersion": "1.5.0",
   "minReaderVersion": "1.0.0",
   "requiredFeatures": [],
   ...
@@ -85,7 +85,7 @@ allows unknown fields everywhere, like readers must).
 | `pages` | Page[] | live control pages: see Pages |
 | `venues`, `venue` | Venue[], string | the rig per venue and the one picked last: see Fixtures, Venues |
 | `outputs` | object | `devices`: `[{ "host": "192.168.1.50" }]`, the LuxDMX boxes to send to; `{ "host": "link", "proto": "sacn" }` is LuxDMX Link on this computer, sending `artnet` (the default), `sacn` or `both` to any node; `priority` (optional, 1.4.0): the show's sACN priority by universe, `{ "0": 150 }` (1 to 200; a universe not in it: 100), sent with every frame to a box (which merges by it) and by Link as the sACN priority; `yield` (optional, 1.4.0): per universe, the first channel left to another source such as a house desk, `{ "0": 200, "3": 1 }`: frames for that universe carry only the channels below it, and `1` means nothing is sent on that universe at all (a box in HTP then leaves the rest to the other source) |
-| `settings` | object | `bpm`: tempo for beat-based cues and effects; `stage`: `{ image, opacity }`, a picture (data: URL) drawn under the stage; `marks`: the stage's marks, below; `stage3d.views`: camera views saved with the show, `{ name, p, t }` with where the camera stands and what it looks at in metres; `stage3d.rig`: your own truss pieces, towers and stage decks on the 3D stage (see The 3D stage's venue); `strobeMax`: the fastest strobe any light may do, 0 to 1 of its range (not set: no limit); `fogDuty` (optional): `{ "on": 30, "per": 300 }`, the fog machines' share of the time, at most `on` seconds (0 to 600) of fog in any `per` seconds (60 to 3600); not set: 30 in 300; `on` 0 (or as long as `per`): no limit; `progFade`: seconds (up to 10) a light the programmer changes takes to get there (not set: at once); `moveAim`: `"with"` lets a moved head's beams move with it (not set: they stay on their spots); `bomPrices`, `bom`: the rig's parts list priced your way, see Rig costs below |
+| `settings` | object | `bpm`: tempo for beat-based cues and effects; `stage`: `{ image, opacity }`, a picture (data: URL) drawn under the stage; `marks`: the stage's marks, below; `stage3d.views`: camera views saved with the show, `{ name, p, t }` with where the camera stands and what it looks at in metres; `stage3d.rig`: your own truss pieces, towers and stage decks on the 3D stage (see The 3D stage's venue); `strobeMax`: the fastest strobe any light may do, 0 to 1 of its range (not set: no limit); `quiet` (optional, `true`, 1.5.0): a quiet room, a service or a play: the Live page the app makes from the show puts Blinder, Drop and strobing group flashes on no key (they stay as buttons), so nothing that flashes or fogs sits next to Enter; the Church and Theatre templates and *These are my lights* for a play start with it and a strobe limit of 0.2 (not set: the keys as they always were); `fogDuty` (optional): `{ "on": 30, "per": 300 }`, the fog machines' share of the time, at most `on` seconds (0 to 600) of fog in any `per` seconds (60 to 3600); not set: 30 in 300; `on` 0 (or as long as `per`): no limit; `progFade`: seconds (up to 10) a light the programmer changes takes to get there (not set: at once); `moveAim`: `"with"` lets a moved head's beams move with it (not set: they stay on their spots); `bomPrices`, `bom`: the rig's parts list priced your way, see Rig costs below |
 | `timeline`, `setlist` | object | the song that's up, and the other songs of the set: see The timeline, The set list |
 | `extensions` | object | anything else, under reverse-domain keys |
 
@@ -984,7 +984,7 @@ Live pages are grids of controls for playing the show.
 
 Every widget has `id`, `type` and optional `label`, `color` (`#rrggbb`), `size` (1 or 2 cells
 wide), `key` (one keyboard key that presses it) and `midi` (a MIDI control that presses or moves
-it: `{ "kind": "note" | "cc" | "pc", "ch": 1..16, "num": 0..127, "dev"?: "…" }`, `pc` a program change (a foot switch, a press each time), `dev` the device it was learned from (others on the same channel don't play it); and `hold` (`true`: it fires only when held 400 ms); a note or a control above half
+it: `{ "kind": "note" | "cc" | "pc", "ch": 1..16, "num": 0..127, "dev"?: "…" }`, `pc` a program change (a foot switch, a press each time), `dev` the device it was learned from (others on the same channel don't play it); and `hold` (`true`: it fires only when held 400 ms); a fader can have `whileLocked` (`true`, 1.5.0): it still works on a page locked for the show (the house lights, a master), where every other level fader is greyed; on anything else it's dropped; a note or a control above half
 presses a button, a control moves a fader). By `type`:
 
 | type | fields | what it does |

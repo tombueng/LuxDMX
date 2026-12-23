@@ -6,6 +6,7 @@
 // The first lights, groups, effects and cues of each are the small rig these started as (the
 // tests lean on those), everything else comes after them.
 import { emptyShow } from '../model/format';
+import { quietRoom } from './quiet';
 import { GENERIC, modeOf } from '../model/library';
 import { slotsOf } from '../engine/render';
 import type { ChannelAttr, Color, Cue, CueList, Effect, Fixture, Group, Show, Values } from '../model/types';
@@ -527,6 +528,7 @@ export const TEMPLATES: Template[] = [
       // (in its own room, a real theatre: every light where a theatre has it, scenePlaces.ts)
       const done = b.done();
       placeIn(done, 'theatre');
+      quietRoom(done);
       return done;
     },
   },
@@ -592,6 +594,7 @@ export const TEMPLATES: Template[] = [
       // (in its own room, a real church: every light where a church has it, scenePlaces.ts)
       const done = b.done();
       placeIn(done, 'church');
+      quietRoom(done);
       return done;
     },
   },
@@ -909,3 +912,4 @@ export const TEMPLATES: Template[] = [
     },
   },
 ];
+

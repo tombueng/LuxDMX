@@ -227,6 +227,7 @@ function mendSettings(st: Obj, note: Note) {
   if (st.bandName !== undefined) { if (typeof st.bandName === 'string' && st.bandName.trim()) st.bandName = st.bandName.trim().slice(0, 60); else delete st.bandName; }
   for (const k of ['lockPin', 'lockPage']) if (st[k] !== undefined && typeof st[k] !== 'string') delete st[k];
   if (st.lockTouch !== undefined && st.lockTouch !== true) delete st.lockTouch;
+  if (st.quiet !== undefined && st.quiet !== true) delete st.quiet;
   // the PIN kept as its hash (model/pin.ts): a show from before that kept the digits gets it now
   if (typeof st.lockPin === 'string') { if (!st.lockPin.trim()) delete st.lockPin; else if (!isPinHash(st.lockPin)) st.lockPin = pinHash(st.lockPin); }
   // a timetable written by hand: the entries that can run (one bad line mustn't stop the clock)
@@ -654,6 +655,7 @@ function mendPage(pg: Obj, note: Note) {
     for (const k of ['label', 'color', 'key']) if (w[k] !== undefined && typeof w[k] !== 'string') delete w[k];
     if (w.size !== undefined && w.size !== 1 && w.size !== 2) delete w.size;
     if (w.hold !== undefined && w.hold !== true) delete w.hold;
+    if (w.whileLocked !== undefined && (w.whileLocked !== true || w.type !== 'fader')) delete w.whileLocked;
     const m = w.midi;
     if (m !== undefined && isObj(m) && m.dev !== undefined && typeof m.dev !== 'string') delete m.dev;
     if (m !== undefined && !(isObj(m) && (m.kind === 'note' || m.kind === 'cc' || m.kind === 'pc') && Number.isInteger(m.ch) && m.ch >= 1 && m.ch <= 16 && Number.isInteger(m.num) && m.num >= 0 && m.num <= 127)) delete w.midi;
