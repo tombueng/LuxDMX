@@ -64,12 +64,12 @@ const recent = new Map<number, number>();
 // ---- where frames go
 // (pixels: the universes its pixel ports listen on; pace: how often its pixel-only universes go when
 // it falls behind; n: what went out to it this second, plain and pixel)
-interface Port { port: MessagePort; outputs: { en: boolean; uni: number }[]; pixels: number[]; sent: Sent; pace: Pace; pix: Set<number>; n: { plain: number; pixel: number; pu: Set<number>; lu: Set<number> }; said: Paced | null }
+interface Port { port: MessagePort; outputs: { en: boolean; uni: number }[]; pixels: number[]; sent: Sent; pace: Pace; pix: Set<number>; n: { plain: number; pixel: number; pu: Set<number>; lu: Set<number> }; said: Paced | null; plain: number; heard: { at: number; plain: number } }
 const ports = new Map<string, Port>();
 // the universes only pixel lights play, in the show (a box's pixel ports add their own)
 let pixelUnis: { universes: number[]; pixel: boolean }[] = [];
 const newPort = (port: MessagePort, outputs: Port['outputs'], pixels: number[] = []): Port =>
-  ({ port, outputs, pixels, sent: new Map(), pace: new Pace(), pix: pixelOnly(pixelUnis, pixels), n: { plain: 0, pixel: 0, pu: new Set(), lu: new Set() }, said: null });
+  ({ port, outputs, pixels, sent: new Map(), pace: new Pace(), pix: pixelOnly(pixelUnis, pixels), n: { plain: 0, pixel: 0, pu: new Set(), lu: new Set() }, said: null, plain: 0, heard: { at: performance.now(), plain: 0 } });
 // LuxDMX Link: a socket of its own (Link takes frames from any of its pages; the page's socket shows
 // the nodes and the state)
 let pageId = '';                  // the page's, for Link (output/link.ts PAGE_ID)
@@ -109,7 +109,7 @@ function send(frames: Map<number, Uint8Array>, t: number) {
       if (pass && !p.pace.lets(frameNo, i++)) continue;
       if (!due(p.sent, uni, data, t)) continue;
       p.port.postMessage(dmxMessage(uni, data));
-      if (pass) { p.n.pixel++; p.n.pu.add(uni); } else { p.n.plain++; p.n.lu.add(uni); }
+      if (pass) { p.n.pixel++; p.n.pu.add(uni); } else { p.n.plain++; p.n.lu.add(uni); p.plain++; }
     }
   }
   if (link.on) for (const [uni, data] of frames) linkSend(uni, data, t);
@@ -217,7 +217,15 @@ self.onmessage = (e: MessageEvent<ToThread>) => {
     case 'policy': quiet = m.quiet; blind = m.blind ? new Map(m.blind) : null; break;
     case 'port': ports.set(m.key, newPort(m.port, m.outputs, m.pixels)); break;
     case 'outputs': { const p = ports.get(m.key); if (p) { p.outputs = m.outputs; p.pixels = m.pixels ?? []; p.pix = pixelOnly(pixelUnis, p.pixels); } break; }
-    case 'box': ports.get(m.key)?.pace.said(m.fps, m.drops); break;
+    case 'box': {
+      // (with what went to it since its last report: the plain universes' messages a second)
+      const p = ports.get(m.key);
+      if (!p) break;
+      const now = performance.now(), s = Math.max(0.25, (now - p.heard.at) / 1000);
+      p.pace.said(m.fps, m.drops, (p.plain - p.heard.plain) / s, p.pix.size, 1000 / PERIOD);
+      p.heard = { at: now, plain: p.plain };
+      break;
+    }
     case 'drop': { const p = ports.get(m.key); p?.port.close(); ports.delete(m.key); break; }
     case 'link':
       link.on = m.on; link.url = m.url; link.proto = m.proto;

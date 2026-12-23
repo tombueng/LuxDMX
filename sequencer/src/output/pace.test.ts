@@ -33,6 +33,30 @@ describe('pixel universes give way when a box falls behind (review 28)', () => {
     calm(6); expect(p.every).toBe(PACE_MAX / 4);
     p.reset(); expect(p.every).toBe(1);
   });
+  it('a few frames replaced out of many is jitter, not falling behind', () => {
+    const p = new Pace();
+    p.said(60, 5, 40, 16);                       // (5 of 60: less than a tenth)
+    expect(p.every).toBe(1);
+    p.said(60, 30, 40, 16);
+    expect(p.every).toBe(PACE_MAX);
+    // in between (4 of 60): it stays where it is, however long
+    for (let i = 0; i < 20; i++) p.said(60, 4, 40, 16);
+    expect(p.every).toBe(PACE_MAX);
+    for (let i = 0; i < 3; i++) p.said(60, 2, 40, 16);
+    expect(p.every).toBe(PACE_MAX / 2);
+  });
+  it('behind: the pixel universes go as often as what the box managed leaves room for', () => {
+    const p = new Pace();
+    // 16 pixel universes, the box sent 500 of the 720 a second, 80 of them plain: room for 345, every 2nd
+    p.said(500, 200, 80, 16);
+    expect(p.every).toBe(2);
+    // a starved window: 60 a second, 40 of them plain: once a second (every 40th)
+    p.reset(); p.said(60, 50, 40, 16);
+    expect(p.every).toBe(PACE_MAX);
+    // still behind at what should fit: half as often again
+    p.reset(); p.said(500, 200, 80, 16); p.said(500, 60, 80, 16);
+    expect(p.every).toBe(4);
+  });
   it('every pixel universe goes once in n frames, spread over the frames', () => {
     const p = new Pace();
     p.said(0, 9); p.said(0, 9);                  // every 4th
