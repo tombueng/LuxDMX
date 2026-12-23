@@ -92,7 +92,7 @@
     ui.openMenu(e, [
       ...vs.map((v) => ({ label: `${v.name}${v.id === app.show.venue ? ' (tonight)' : ''}`, icon: v.id === app.show.venue ? 'check' : 'folder', run: async () => {
         // (patch changes since the venue was saved aren't thrown away without asking)
-        if (v.id !== app.show.venue && !(await venueOnStage(v.name))) return;
+        if ((v.id !== app.show.venue || changedV) && !(await venueOnStage(v.name))) return;
         if (curVenue && curVenue.id !== v.id && changedV && await ui.confirm(`Save the changes to ${curVenue.name} first?`, `The patch was changed since ${curVenue.name} was saved. Save it, then go to ${v.name}? (Cancel goes without saving; Undo brings the changes back.)`, `Save ${curVenue.name}`, false)) app.saveVenue(curVenue.name, curVenue.id);
         const n = app.useVenue(v.id), over = app.clashing().size, gone = app.venueMissing;
         ui.toast(`${v.name}: every light on its address there${over ? `, but ${over} overlap (the red ones)` : ''}${n ? `. ${n} added since ${n > 1 ? 'weren\'t' : 'wasn\'t'} there: not here tonight (right-click, Here again, and save ${v.name} again to take ${n > 1 ? 'them' : 'it'} in)` : ''}${app.output === 'blind' ? '. Blind: the stage has the look it had' : ''}`, 7000);

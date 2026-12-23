@@ -4858,9 +4858,10 @@ class App {
     return undefined;
   }
   // A show in this browser that is the one in a file: by its id, or (a file from before ids) by its name
-  private async sameShowHere(s: Show): Promise<{ id: string; name: string; changed: string } | undefined> {
+  private async sameShowHere(s: Show): Promise<{ id: string; name: string; changed: string; sid?: string } | undefined> {
     const cur = { id: this.showId, name: this.show.meta.name, changed: this.changedAt, sid: this.show.meta.id };
-    const all = [cur, ...this.shows.filter((m) => m.id !== this.showId).map((m) => ({ id: m.id, name: m.name, changed: m.modified, sid: m.sid }))];
+    // (a blank show nothing was done in isn't one: a new file takes its place anyway)
+    const all = [...(this.isBlank() ? [] : [cur]), ...this.shows.filter((m) => m.id !== this.showId).map((m) => ({ id: m.id, name: m.name, changed: m.modified, sid: m.sid }))];
     if (s.meta.id) {
       const byId = all.find((m) => m.sid === s.meta.id);
       if (byId) return byId;
@@ -4874,7 +4875,7 @@ class App {
   private plainOf(t: string) { try { const j = JSON.parse(serializeShow(parseShow(t), false)); delete j.outputs; if (j.meta) { delete j.meta.modified; delete j.meta.changed; delete j.meta.name; delete j.meta.id; } return textSum(JSON.stringify(j)); } catch { return t; } }
   // The file's show is here already: the same as it is opens that one; else Keep both / Replace it /
   // nothing, with both days said and which is newer. 'both': the caller opens it as a show of its own.
-  private async askSameShow(s: Show, here: { id: string; name: string; changed: string }, notes: string[]): Promise<'both' | 'replace' | 'same' | 'skip'> {
+  private async askSameShow(s: Show, here: { id: string; name: string; changed: string; sid?: string }, notes: string[]): Promise<'both' | 'replace' | 'same' | 'skip'> {
     const text = serializeShow(JSON.parse(JSON.stringify(s)), false);
     const mine = here.id === this.showId ? this.fileText(undefined, false) : await readShow(here.id).catch(() => undefined);
     const open = async () => { if (here.id !== this.showId) await this.openShow(here.id); };
@@ -4892,7 +4893,7 @@ class App {
     if (c === 'ok') return 'both';
     if (c !== 'other') { ui.toast('Nothing opened: the show here is as it was', 4000); this.repaired = true; return 'skip'; }
     s.meta.name = here.name;
-    if (!s.meta.id) s.meta.id = here.id === this.showId ? this.show.meta.id : undefined;
+    if (!s.meta.id && here.sid) s.meta.id = here.sid;          // (a file from before ids: the one here keeps its id)
     if (here.id === this.showId) { this.replaceShow(s); this.lastSnap = JSON.stringify(this.show); await this.persist(this.lastSnap, true); }
     else { await writeShow(this.metaOf(s, here.id), serializeShow(JSON.parse(JSON.stringify(s)), false)); await this.openShow(here.id); }
     await this.refreshShows();
