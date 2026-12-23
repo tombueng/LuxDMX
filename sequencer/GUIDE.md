@@ -658,7 +658,7 @@ Three more demos come with their own room on the 3D stage:
   has a graphics card, and never 2D.
   A box that can't take every frame (busy computer, slow Wi-Fi, 32 pixel universes through one box)
   doesn't slow everything down evenly any more: its pixel-only universes (strips and matrices with
-  nothing else on them) go out every 2nd, 4th or 8th frame, while the dimmers, PARs, heads and the
+  nothing else on them) go out every 2nd, 4th, 8th frame (down to once a second when it has to), while the dimmers, PARs, heads and the
   house lights keep every frame. An orange note says so (**can't take every frame**: how many looks
   a second the pixels get, and the others). It steps back up by itself once the box keeps up for a
   few seconds. The pixels play the same show, just fewer frames of it: a chase is where it should be,

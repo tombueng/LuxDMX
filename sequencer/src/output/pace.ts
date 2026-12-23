@@ -7,13 +7,15 @@
 // behind, it replaces frames ("drops") and every universe waits its turn behind all the others: with
 // 32 pixel universes always changing, the house lights got the same 1 frame a second as the wall.
 // Its page says once a second how many it sent and how many it replaced; from that:
-// - it replaced frames: the pixel universes go half as often (down to every 8th frame, 5 a second);
-// - nothing replaced for a while: one step back up. The wait grows each time a step up had to be
+// - it replaced frames: the pixel universes go half as often (down to every 40th frame, once a
+//   second: a starved box's window managed 70 messages a second, 16 pixel universes at 5 a second
+//   left the house lights 7);
+// - nothing replaced for a while: twice as often again. The wait grows each time a step up had to be
 //   taken back (3 s, 6 s, ... up to 48 s), so it doesn't see-saw every few seconds.
 // Each pixel universe has its own turn (the frame number plus its place in the list), so they're
 // spread over the frames rather than all on one. Only when frames go out changes: every frame that
 // goes is the frame of that moment.
-export const PACE_MAX = 8;
+export const PACE_MAX = 40;
 const BEHIND = 3;               // frames replaced in a second that count as falling behind
 const CALM_S = 3;
 
@@ -45,7 +47,7 @@ export class Pace {
       return;
     }
     if (this.every === 1) { this.calm = 0; return; }
-    if (++this.calm >= this.wait) { this.calm = 0; this.every--; this.upAt = this.n; }
+    if (++this.calm >= this.wait) { this.calm = 0; this.every = Math.max(1, Math.floor(this.every / 2)); this.upAt = this.n; }
   }
   // does universe `uni` (the i-th of the pixel universes) go on frame `frame`?
   lets(frame: number, i: number) { return this.every <= 1 || (frame + i) % this.every === 0; }

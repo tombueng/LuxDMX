@@ -22,14 +22,15 @@ describe('pixel universes give way when a box falls behind (review 28)', () => {
     p.said(300, 40); expect(p.every).toBe(2);
     p.said(300, 40); expect(p.every).toBe(4);
     for (let i = 0; i < 4; i++) p.said(300, 40);
-    expect(p.every).toBe(PACE_MAX);
+    expect(p.every).toBe(PACE_MAX);              // (once a second: 1, 2, 4, 8, 16, 32, 40)
     const calm = (n: number) => { for (let i = 0; i < n; i++) p.said(900, 0); };
     calm(2); expect(p.every).toBe(PACE_MAX);
-    calm(1); expect(p.every).toBe(PACE_MAX - 1);
+    calm(1); expect(p.every).toBe(PACE_MAX / 2);
     p.said(300, 40);                             // (the step up was too much)
     expect(p.every).toBe(PACE_MAX);
     calm(3); expect(p.every).toBe(PACE_MAX);     // now it waits 6
-    calm(3); expect(p.every).toBe(PACE_MAX - 1);
+    calm(3); expect(p.every).toBe(PACE_MAX / 2);
+    calm(6); expect(p.every).toBe(PACE_MAX / 4);
     p.reset(); expect(p.every).toBe(1);
   });
   it('every pixel universe goes once in n frames, spread over the frames', () => {
