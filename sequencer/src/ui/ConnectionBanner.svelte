@@ -11,6 +11,7 @@
   import { load } from '../perf/load.svelte';
   import { draws3dFast } from '../perf/gpu';
   import { capsOf } from '../model/library';
+  import { STRIP_PICTURE } from './stripImage';
 
   // (when: app.alarmed. Locked for the service: from the start, the timetable may play into nothing
   // at 09:30; after a restart that picked the show up: once something plays; never in a second tab)
@@ -46,9 +47,9 @@
   // A box that can't take every frame: its pixel-only universes go out every n-th frame so the
   // other lights keep their pace (output/pace.ts). What went out, as the output thread counted it.
   const paced = $derived((void app.bridgeRev, app.output === 'live' ? app.bridges.flatMap((b) => { const p = app.thread.paced[b.host]; return p && p.every > 1 && app.thread.serves(b) ? [{ b, p }] : []; }) : []));
-  // The pixels on stage, all of them (a wall of strips: thousands): the plan draws each one, which on
-  // a big pixel rig costs more than the 3D stage with a graphics card (review 28)
-  const pixels = $derived(app.show.fixtures.reduce((n, f) => { const c = capsOf(app.modeOf(f.id)).cells; return c > 1 ? n + c : n; }, 0));
+  // The pixels the plan draws one by one (rings and matrices, short bars; a long strip is one little
+  // picture): thousands of them cost the plan more than the 3D stage with a graphics card (review 28)
+  const pixels = $derived(app.show.fixtures.reduce((n, f) => { const c = capsOf(app.modeOf(f.id)).cells; return c > 1 && (c <= STRIP_PICTURE || app.placesOf(f.id)) ? n + c : n; }, 0));
   const pixelRig = $derived(pixels >= 1000);
   // (what it says worked out here, each time the box's page reports: a box keeps its row, and the row
   // its words follow from "hardly answers" to "answers slowly" and back)

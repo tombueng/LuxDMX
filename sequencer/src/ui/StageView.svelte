@@ -91,7 +91,10 @@
     const orig: Record<string, { x: number; y: number }> = {};
     for (const f of app.show.fixtures) if (ids.includes(f.id)) orig[f.id] = { x: f.x, y: f.y };
     // (Alt on one of its pixels: that cell, picked or let go on release if it didn't move)
-    const cell = e.altKey ? (e.target as Element).closest('[data-cell]')?.getAttribute('data-cell') : null;
+    // (a long strip drawn as one picture: the cell under the pointer, from where along it is)
+    const strip = e.altKey ? (e.target as Element).closest('[data-cells]') : null, sr = strip?.getBoundingClientRect();
+    const cell = strip && sr?.width ? String(Math.min(+strip.getAttribute('data-cells')! - 1, Math.floor(((e.clientX - sr.left) / sr.width) * +strip.getAttribute('data-cells')!)))
+      : e.altKey ? (e.target as Element).closest('[data-cell]')?.getAttribute('data-cell') : null;
     drag = { ids, start: pt(e), orig, moved: false, prev, ...(cell != null ? { cell: +cell } : {}) };
     movedFrom = $state.snapshot(app.show.fixtures.filter((f) => ids.includes(f.id))) as Fixture[];
   }
