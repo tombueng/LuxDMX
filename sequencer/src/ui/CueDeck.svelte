@@ -87,7 +87,7 @@
   // (in a play the moved cues can look different where they go: said, R22-5)
   const move = (ids: string[], to: number) => { app.moveCues(ids, to); saidTracked(`Moved ${ids.length} cue${ids.length > 1 ? 's' : ''}`); };
   const dup = async () => { await app.duplicateCues(); };
-  const del = () => { const n = app.cueSel.length; if (n) { const also = app.deleteCues(); if (!also && saidTracked(`Deleted ${n} cue${n > 1 ? 's' : ''}`)) return; ui.toast(`Deleted ${n} cue${n > 1 ? 's' : ''}${also ? ` and what played ${n > 1 ? 'them' : 'it'}: ${also}` : ''} (Ctrl+Z brings ${n > 1 ? 'them' : 'it'} back)`, also ? 6000 : undefined); } };
+  const del = async () => { const n = app.cueSel.length; if (!n) return; const q = app.deleteAsk(); if (q && !(await ui.confirm(q.title, q.body, 'Delete'))) return; { const also = app.deleteCues(); if (!also && saidTracked(`Deleted ${n} cue${n > 1 ? 's' : ''}`)) return; ui.toast(`Deleted ${n} cue${n > 1 ? 's' : ''}${also ? ` and what played ${n > 1 ? 'them' : 'it'}: ${also}` : ''} (Ctrl+Z brings ${n > 1 ? 'them' : 'it'} back)`, also ? 6000 : undefined); } };
 
   function click(e: MouseEvent, id: string) {
     app.selectCue(id, e.shiftKey ? 'range' : e.ctrlKey || e.metaKey ? 'toggle' : 'only');

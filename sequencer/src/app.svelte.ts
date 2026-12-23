@@ -140,6 +140,8 @@ const GROUP_FLASH_MAX = 30;         // seconds a held flash button stays on at m
 export const HOLD_MS = 400;          // how long a "hold to fire" button wants holding
 export const MAX_FOG = 60;          // and a fog button, whatever its own maximum says
 // the Drop's hit Auto GO fires on a drop ("by the energy", its hit ticked): a bar long, then let go
+// (deleting this many cues at once asks first, review 28)
+export const DELETE_ASKS = 5;
 const AUTO_DROP: Widget = { id: 'auto:drop', type: 'special', do: 'drop' };
 const fmtPer = (s: number) => (s % 60 ? `${s} s` : `${s / 60} min`);
 const fmtWait = (s: number) => (s < 60 ? `${Math.ceil(s)} s` : `${Math.floor(s / 60)}:${String(Math.ceil(s % 60)).padStart(2, '0')}`);
@@ -3546,6 +3548,17 @@ class App {
     return true;
   }
   async duplicateCues() { if (await this.copyCues()) await this.pasteCues(); }
+  // Whether deleting these asks first: many at once (Ctrl+A, Delete took a church's 15 looks in one
+  // go), or the whole of a list that's playing. One or a few go at once, as they always did; Ctrl+Z
+  // brings any of them back (review 28)
+  deleteAsk(ids = this.cueSel): { title: string; body: string } | null {
+    const l = this.list;
+    if (!l) return null;
+    const n = l.cues.filter((c) => ids.includes(c.id)).length, st = this.engine.status(l.id), playing = st.running && !st.releasing;
+    if (n && n === l.cues.length && playing) return { title: n === 1 ? `Delete the only cue of ${l.name}?` : `Delete all ${n} cues of ${l.name}?`, body: `${l.name} is playing right now. The stage keeps what's on. Ctrl+Z brings ${n === 1 ? 'it' : 'them'} back.` };
+    if (n >= DELETE_ASKS) return { title: `Delete ${n} cues?`, body: `${n === l.cues.length ? `That's all of ${l.name}` : `From ${l.name}`}. Ctrl+Z brings them back.` };
+    return null;
+  }
   // `opt.cueOnly`: in a play, the cue after it keeps its look (what the deleted cue tracked into it
   // is written into it, R22-5)
   deleteCues(ids = this.cueSel, opt: { cueOnly?: boolean } = {}) {
