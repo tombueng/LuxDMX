@@ -1032,6 +1032,14 @@ Three more demos come with their own room on the 3D stage:
   minute and a half): the page reloads once and says it was updated. Never in the middle of a show:
   then it waits, and the next start is on the new version anyway. A second tab waits too while
   another one plays (the update would pull the files out from under the playing tab).
+  **Which version runs** is at the bottom of the ⋯ menu (*This version:* its date and commit).
+  **Stay on this version** (⋯ menu) is for a tour on one version you've tested: nothing goes in by
+  itself until you switch it off, not after a restart either, and the menu says when a newer one is
+  out. **Update now** (or *Look for an update now*) fetches it and puts it in right then, also while
+  staying on a version, but never while something plays or is held: then it says so and waits for
+  you to try again after the show. It's kept in this browser, not in the show. One catch: a version
+  the browser already fetched before you switched it on goes in when every window of the app is
+  closed (browsers can't turn it away); the message says so when that's the case.
 - **Colours from a picture**: the picture button in Presets, Colours (or drop an image on the
   panel) turns the main colours of a poster, an album cover or a photo of the room into colour
   presets, and with lights selected offers a slow colour fade through them. Ctrl+K finds it too ("poster", "photo").

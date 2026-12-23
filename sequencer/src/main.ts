@@ -19,7 +19,8 @@ document.documentElement.dataset.build = BUILD;
 // development: the dev server reloads by itself).
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   // (the service worker keeps every file of the build, the 3D stage and the demos too)
-  keepUpToDate({ quiet: () => app.quietForUpdate(), said: (t) => ui.toast(t, 6000) });
+  // (staying on this version: the ⋯ menu says which one is out meanwhile)
+  keepUpToDate({ quiet: () => app.quietForUpdate(), said: (t) => ui.toast(t, 6000), ready: (b) => { ui.newVersion = b || ui.newVersion || 'a newer one'; } });
 }
 
 // The show comes from IndexedDB before the first frame is drawn (a few milliseconds).

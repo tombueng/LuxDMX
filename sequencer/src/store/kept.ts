@@ -198,3 +198,6 @@ export const REMOTE_KEEP = kept<{ code: string } | null>('luxdmx.seq.remote.keep
 export const REMOTE_TAB = kept<{ on: boolean; code: string } | null>('luxdmx.seq.remote', 1, null, {}, (v) => v === null || isObj(v), 'session');
 // the app's updates
 export const UPDATED_FROM = kept<string>('luxdmx.seq.updated', 1, '', {}, isStr, 'session');
+// stay on this version: no update goes in by itself until it's let in again (a tour on one tested
+// version, R27-11); this browser's
+export const HOLD_UPDATES = kept<boolean>('luxdmx.seq.holdUpdates', 1, false, {}, isBool);

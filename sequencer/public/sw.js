@@ -6,7 +6,8 @@
 // it when the app looks for updates (src/pwa.ts: at the start, every half hour, when it comes back
 // to the front); the new one fetches its files in the background and waits. The app tells it to
 // take over at a quiet moment (nothing playing, the show saved) and reloads: never in the middle of
-// a show. Closed and opened again, the app starts on the new one anyway.
+// a show. Closed and opened again, the app starts on the new one anyway (unless it stays on this
+// version, below).
 //
 // (the build fills these in, vite.config.ts: this build's id and its files)
 const BUILD = 'dev';
@@ -22,9 +23,16 @@ const FIXTURES = 'luxdmx-fixtures';
 // mustn't hold the start up for a minute
 const PATIENCE_MS = 4000;
 
+// Staying on one version (the app's "Stay on this version", src/pwa.ts): while its marker cache is
+// there, a new version turns itself down (its install fails), so the one that runs goes on serving
+// the app, after a restart too. The very first install always goes in.
+const HOLD_CACHE = 'luxdmx-hold';
 self.addEventListener('install', (e) => {
-  // (each file on its own: one that's missing mustn't stop the rest from being kept)
-  e.waitUntil(caches.open(CACHE).then((c) => Promise.all([...SHELL, ...PRECACHE].map((u) => c.add(new Request(u, { cache: 'reload' })).catch(() => {})))));
+  e.waitUntil(caches.has(HOLD_CACHE).then((held) => {
+    if (held && self.registration.active) throw new Error('staying on the version that runs');
+    // (each file on its own: one that's missing mustn't stop the rest from being kept)
+    return caches.open(CACHE).then((c) => Promise.all([...SHELL, ...PRECACHE].map((u) => c.add(new Request(u, { cache: 'reload' })).catch(() => {}))));
+  }));
 });
 self.addEventListener('activate', (e) => {
   // the older builds' copies go (only ours: the songs kept for offline have a cache of their own)
@@ -68,7 +76,10 @@ self.addEventListener('fetch', (e) => {
     return;
   }
   // The rest of the app (the page, its icons, the libraries' lists): the network first, so a new
-  // version shows, the copy when the network isn't there or takes too long.
-  e.respondWith(network(req, PATIENCE_MS).then((r) => keep(req, r))
-    .catch(() => caches.match(req, { ignoreSearch: req.mode === 'navigate', ignoreVary: true }).then((hit) => hit || (req.mode === 'navigate' ? caches.match('./index.html') : Response.error()))));
+  // version shows, the copy when the network isn't there or takes too long. Staying on this version:
+  // the copy first (the network's page would be the new version), the network only for what isn't kept.
+  const copy = () => caches.match(req, { ignoreSearch: req.mode === 'navigate', ignoreVary: true }).then((hit) => hit || (req.mode === 'navigate' ? caches.match('./index.html') : undefined));
+  e.respondWith(caches.has(HOLD_CACHE).then((held) => held
+    ? copy().then((hit) => hit || network(req, PATIENCE_MS).catch(() => Response.error()))
+    : network(req, PATIENCE_MS).then((r) => keep(req, r)).catch(() => copy().then((hit) => hit || Response.error()))));
 });

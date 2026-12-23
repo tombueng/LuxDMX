@@ -13,7 +13,7 @@ export interface MenuItem {
 }
 
 export type ModalName = 'welcome' | 'myLights' | 'shows' | 'addFixtures' | 'gallery' | 'effects' | 'shortcuts' | 'palette' | 'guide' | 'monitor' | 'fogTimer' | 'patchCheck' | 'remote' | 'schedule' | 'rig' | 'handover' | 'bom' | 'houseDesk';
-import { HINTS, STAGE_3D, ZOOM } from '../store/kept';
+import { HINTS, HOLD_UPDATES, STAGE_3D, ZOOM } from '../store/kept';
 
 class Ui {
   menu = $state<{ x: number; y: number; items: MenuItem[] } | null>(null);
@@ -73,6 +73,9 @@ class Ui {
   // digits: the number pad and big digits, shown (setting a PIN: a typo mustn't lock you out); hint: a line under the field
   // (`check`: what's wrong with what's typed, said in the dialog, which waits for it to be right: it
   // used to close and say so in a toast, the typing lost)
+  // updates (src/pwa.ts): staying on this version, and the newer one that's out meanwhile (R27-11)
+  holdUpdates = $state(false);
+  newVersion = $state('');
   question = $state<{ title: string; body?: string; label?: string; value?: string; ok: string; danger?: boolean; pin?: boolean; digits?: boolean; empty?: boolean; hint?: string; check?: (v: string) => string; other?: string; done: (v: string | null) => void } | null>(null);
   toastText = $state('');
   toastAction = $state<{ label: string; run: () => unknown } | null>(null);
@@ -113,6 +116,7 @@ class Ui {
   constructor() {
     this.zoom = ZOOM.get();
     this.hintsOn = HINTS.get();
+    this.holdUpdates = HOLD_UPDATES.get();
     this.applyZoom();
   }
   setZoom(z: number) {
