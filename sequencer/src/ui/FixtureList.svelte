@@ -14,6 +14,7 @@
   import { levelOf, lookColor } from '../engine/cuelook';
   import { ui, listKeys, navKeys, gripDrag, menuKey } from './ui.svelte';
   import { addLights } from './opening';
+  import { venueOnStage } from './leave';
   import { fixtureActions, fixtureMenu, setThemUp } from './actions';
   import { whileShown } from './shown.svelte';
   import type { FixtureType } from '../model/types';
@@ -91,9 +92,12 @@
     ui.openMenu(e, [
       ...vs.map((v) => ({ label: `${v.name}${v.id === app.show.venue ? ' (tonight)' : ''}`, icon: v.id === app.show.venue ? 'check' : 'folder', run: async () => {
         // (patch changes since the venue was saved aren't thrown away without asking)
+        if (v.id !== app.show.venue && !(await venueOnStage(v.name))) return;
         if (curVenue && curVenue.id !== v.id && changedV && await ui.confirm(`Save the changes to ${curVenue.name} first?`, `The patch was changed since ${curVenue.name} was saved. Save it, then go to ${v.name}? (Cancel goes without saving; Undo brings the changes back.)`, `Save ${curVenue.name}`, false)) app.saveVenue(curVenue.name, curVenue.id);
-        const n = app.useVenue(v.id), over = app.clashing().size;
-        ui.toast(`${v.name}: every light on its address there${over ? `, but ${over} overlap (the red ones)` : ''}${n ? `. ${n} added since ${n > 1 ? 'weren\'t' : 'wasn\'t'} there: not here tonight (right-click, Here again, and save ${v.name} again to take ${n > 1 ? 'them' : 'it'} in)` : ''}`, 7000);
+        const n = app.useVenue(v.id), over = app.clashing().size, gone = app.venueMissing;
+        ui.toast(`${v.name}: every light on its address there${over ? `, but ${over} overlap (the red ones)` : ''}${n ? `. ${n} added since ${n > 1 ? 'weren\'t' : 'wasn\'t'} there: not here tonight (right-click, Here again, and save ${v.name} again to take ${n > 1 ? 'them' : 'it'} in)` : ''}${app.output === 'blind' ? '. Blind: the stage has the look it had' : ''}`, 7000);
+        // (a light whose type there isn't in this show: not sent a layout it doesn't have)
+        if (gone.length) ui.warn(`${gone.length === 1 ? gone[0] : `${gone.length} lights`}: ${gone.length === 1 ? 'its' : 'their'} fixture type for ${v.name} isn't in this show, so ${gone.length === 1 ? 'it is' : 'they are'} not here tonight. Give ${gone.length === 1 ? 'it' : 'them'} a type (Replace) and save ${v.name} again.`, 12000);
       } })),
       ...(curVenue ? [{ label: `Save the patch as ${curVenue.name} again`, icon: 'save', run: () => { app.saveVenue(curVenue!.name, curVenue!.id); ui.toast(`${curVenue!.name} saved: every light's address and who's not there`); } }] : []),
       { label: vs.length ? 'Save the patch as another venue…' : 'Save the patch as a venue…', icon: 'plus', run: async () => {

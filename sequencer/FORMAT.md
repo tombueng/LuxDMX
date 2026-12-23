@@ -259,9 +259,23 @@ The same show on another rig (Club Rex, the town hall). `venues` is optional:
 `[{ "id", "name", "patch": { "<fixture id>": { "u": 0, "a": 17, "t": "gen-mover8", "m": "", "absent": true } }, "kept": { … } }]`, where `u` and
 `a` are the light's universe and address there, `t` and `m` its fixture type and mode there (optional: older
 files have none, then the type stays as it is) and `absent` that it isn't there. Picking a venue writes
-those onto the fixtures (`universe`, `address`, `typeId`, `mode`, `absent`; a new type refits the cue values as Replace does, and what it can't take, the light's pixel `cells` and
-`raw` channels per cue and preset, goes into the venue being left as `kept[<fixture id>]["c:<cue id>" | "p:<preset id>"]`
-and is put back when that venue is picked again); a fixture not in the venue's `patch` (added
+those onto the fixtures (`universe`, `address`, `typeId`, `mode`, `absent`; a new type refits the cue values as Replace does). A `t` that
+names a type the show doesn't have leaves the light's type as it is and makes it `absent` at that venue
+(a reader must not send it a layout it doesn't have).
+
+Whenever a light gets another type or mode (a venue picked, Replace, a type or mode changed), every venue
+whose `patch` has it with the type and mode it had keeps what the change did to it, in
+`kept[<fixture id>]`: per cue and preset, `"c:<cue id>"` / `"p:<preset id>": { "was": Values, "now": Values }`,
+the light's whole values there before (`was`) and after (`now`; either left out when there were none), and
+`"light": { "was": { "name", "panDeg", "tiltDeg" }, "now": { … } }` for the light's own fields that changed.
+Picking that venue again puts every `was` back as it was (a cue or preset deleted since is skipped) and
+drops the light's entry from every venue that has its new type. So each venue keeps its own version of the
+looks of a light that is another model there. A head that gets a type with another pan/tilt range (both
+in `physical`, or the light's own `panDeg`/`tiltDeg` for the old one) has its pan and tilt converted by
+angle around the middle, `v' = 0.5 + (v - 0.5) * old / new`, clamped to 0..1, in cues, its presets
+(a shared position preset gets the light's own value in `perFixture`) and the programmer.
+Files from before 1.3.0 have entries of only `{ "raw", "cells" }` per cue and preset: a reader puts those
+back onto the light's values as they are. A fixture not in the venue's `patch` (added
 later) wasn't there and gets `absent`, an id in it that no fixture has is ignored. `venue` is the id of the venue
 picked last (left out when it names none). A broken entry is left out when the show is read.
 

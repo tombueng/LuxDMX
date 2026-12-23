@@ -89,6 +89,9 @@ import { curvesAt, firstLook, spanOf, keepSongUp, levelsAt, pickSong, songIndex,
 export type CellMaps = Record<string, Record<string, number | null>>;
 // What the fixture editor changed in a type's modes, by the mode's name before: its new name, and where
 // each of its channels went (null: deleted). Without it, modes and channels are matched by name.
+// a light as it was before another type (app.swapType): its values per cue and preset as text, its own fields
+type LightSnap = { slots: Map<string, string>; light: { name: string; panDeg?: number; tiltDeg?: number } };
+type KeptSlot = NonNullable<Venue['kept']>[string][string];
 export interface TypeEdits { names?: Record<string, string>; channels?: Record<string, Record<number, number | null>> }
 const selKey = (ids: string[]) => [...ids].sort().join('\n');
 
@@ -1925,7 +1928,7 @@ class App {
     const f = this.show.fixtures.find((x) => x.id === id), t = f && this.types.get(f.typeId);
     if (!f || !t || name === f.mode) return;
     this.checkpoint();
-    this.retype(f, t, name);
+    this.swapType(f, t, name);
     for (const mv of moves) { const g = this.show.fixtures.find((x) => x.id === mv.id); if (g) g.address = mv.to; }
     this.engine.refresh();
     this.markDirty(0);
@@ -1934,9 +1937,86 @@ class App {
     const f = this.show.fixtures.find((x) => x.id === id), t = this.types.get(typeId);
     if (!f || !t) return;
     this.checkpoint();
-    this.retype(f, t, mode);
+    this.swapType(f, t, mode);
+    this.sayOutOfRange();
     this.engine.refresh();
     this.markDirty(0);
+  }
+  // (positions a swapped head can't reach: said once, after the swap)
+  private sayOutOfRange() {
+    const n = this.outOfRange;
+    this.outOfRange = 0;
+    if (n) ui.toast(`${n} position${n === 1 ? '' : 's'} in the looks ${n === 1 ? 'is' : 'are'} past what the new head can reach: ${n === 1 ? 'it goes' : 'they go'} as far as it can`, 7000);
+  }
+  // Another type or mode for a light, everywhere its values are. Its looks as they were (and its name
+  // and own pan/tilt range) are kept with every venue that has it as it was, and put back when one of
+  // them is picked again: each venue keeps its own version of the looks of a light that's another
+  // model there, and a venue round trip loses nothing (R27-3, R27-4). `then`: runs after the new type
+  // is on (a venue puts back its own version there), before what's kept is worked out.
+  private swapType(f: Fixture, t: FixtureType, mode: string, rename = false, then?: () => void) {
+    const before = this.lightSnap(f), was = this.kindNow(f), oldType = f.typeId, oldMode = f.mode;
+    this.retype(f, t, mode);
+    if (rename) this.nameForKind(f, was, t);
+    then?.();
+    this.keepFor(f, oldType, oldMode, before);
+  }
+  private lightSnap(f: Fixture): LightSnap {
+    const id = f.id, slots = new Map<string, string>();
+    for (const l of this.show.cueLists) for (const q of l.cues) if (q.values[id]) slots.set(`c:${q.id}`, JSON.stringify(q.values[id]));
+    for (const p of this.show.presets) if (p.perFixture?.[id]) slots.set(`p:${p.id}`, JSON.stringify(p.perFixture[id]));
+    return { slots, light: { name: f.name, panDeg: f.panDeg, tiltDeg: f.tiltDeg } };
+  }
+  // the venues a light is at with this type and mode (whose looks for it these are)
+  private venuesWith(id: string, typeId: string, mode: string) {
+    const t = this.types.get(typeId), m = modeOf(t, mode)?.name ?? mode;
+    return (this.show.venues ?? []).filter((v) => { const p = v.patch[id]; return !!p && p.t === typeId && (p.m === undefined || p.m === mode || (modeOf(t, p.m)?.name ?? p.m) === m); });
+  }
+  private keepFor(f: Fixture, oldType: string, oldMode: string, before: LightSnap) {
+    const vs = this.venuesWith(f.id, oldType, oldMode);
+    if (!vs.length) return;
+    const after = this.lightSnap(f), out: Record<string, KeptSlot> = {};
+    for (const key of new Set([...before.slots.keys(), ...after.slots.keys()])) {
+      const a = before.slots.get(key), b = after.slots.get(key);
+      if (a !== b) out[key] = { ...(a ? { was: JSON.parse(a) } : {}), ...(b ? { now: JSON.parse(b) } : {}) };
+    }
+    const lw: Record<string, unknown> = {}, ln: Record<string, unknown> = {};
+    for (const k of ['name', 'panDeg', 'tiltDeg'] as const) if (before.light[k] !== after.light[k]) { if (before.light[k] !== undefined) lw[k] = before.light[k]; if (after.light[k] !== undefined) ln[k] = after.light[k]; }
+    if (Object.keys(lw).length || Object.keys(ln).length) out.light = { was: lw as Values, now: ln as Values };
+    for (const v of vs) {
+      if (Object.keys(out).length) { if (!v.kept) v.kept = {}; v.kept[f.id] = JSON.parse(JSON.stringify(out)); }
+      else if (v.kept?.[f.id]) { delete v.kept[f.id]; if (!Object.keys(v.kept).length) delete v.kept; }
+    }
+  }
+  // What a venue kept of a light, put back as it was there. (Entries from before format 1.3, only
+  // `raw` and `cells`, are put back as they always were.)
+  private restoreKept(id: string, kept: Record<string, KeptSlot>) {
+    const cues = new Map(this.show.cueLists.flatMap((l) => l.cues.map((q) => [q.id, q] as const)));
+    const f = this.show.fixtures.find((x) => x.id === id);
+    for (const [key, k] of Object.entries(kept)) {
+      if (key === 'light') {
+        if (!f) continue;
+        const w = (k.was ?? {}) as Record<string, unknown>;
+        for (const a of ['name', 'panDeg', 'tiltDeg'] as const) {
+          if (!(a in w) && !(a in (k.now ?? {}))) continue;
+          if (w[a] === undefined) { if (a !== 'name') delete f[a]; } else (f as unknown as Record<string, unknown>)[a] = w[a];
+        }
+        continue;
+      }
+      const cue = key.startsWith('c:') ? cues.get(key.slice(2)) : undefined;
+      const pre = key.startsWith('p:') ? this.show.presets.find((p) => p.id === key.slice(2)) : undefined;
+      if (!cue && !pre) continue;                    // (deleted since)
+      if (!('was' in k) && !('now' in k)) {           // (the old shape: raw and cells)
+        const v = cue ? cue.values[id] : pre!.perFixture?.[id];
+        if (!v) continue;
+        if (k.raw) v.raw = k.raw;
+        if (k.cells) v.cells = k.cells;
+        continue;
+      }
+      const v = k.was ? JSON.parse(JSON.stringify(k.was)) as Values : undefined;
+      if (cue) { if (v) cue.values[id] = v; else delete cue.values[id]; continue; }
+      if (v) { if (!pre!.perFixture) pre!.perFixture = {}; pre!.perFixture[id] = v; }
+      else if (pre!.perFixture) { delete pre!.perFixture[id]; if (!Object.keys(pre!.perFixture).length) delete pre!.perFixture; }
+    }
   }
   private retype(f: Fixture, t: FixtureType, mode: string) {
     const id = f.id;
@@ -1944,6 +2024,19 @@ class App {
     // mode, by name, else by what it does when there's one of those; the rest go. They used to stay
     // as they were and went out on whatever channel had that number now, review 15)
     const from = f.typeId === t.id ? modeOf(t, f.mode) : undefined;
+    // (another head with another pan/tilt range: positions go over by their angle, so the beam lands
+    // where it did; a range nobody knows keeps the fractions. A head of 540/270 swapped for 630/230
+    // was 18 and 8 degrees off, R27-7)
+    const oldT = this.types.get(f.typeId), oldPos = capsOf(modeOf(oldT, f.mode)).position;
+    const scale = f.typeId === t.id || !oldPos ? undefined : (() => {
+      const op = f.panDeg || oldT?.physical?.panDeg, ot = f.tiltDeg || oldT?.physical?.tiltDeg;
+      const np = t.physical?.panDeg, nt = t.physical?.tiltDeg;
+      const k = { pan: op && np && op !== np ? op / np : 1, tilt: ot && nt && ot !== nt ? ot / nt : 1 };
+      // (its own range was the old head's: the new one goes by its type's)
+      if (np && f.panDeg) delete f.panDeg;
+      if (nt && f.tiltDeg) delete f.tiltDeg;
+      return k.pan !== 1 || k.tilt !== 1 ? k : undefined;
+    })();
     f.typeId = t.id; f.mode = modeOf(t, mode)?.name ?? t.modes[0]?.name ?? '';
     const to = modeOf(t, f.mode);
     const moved = from && to && from !== to ? channelMap(from, to) : undefined;
@@ -1955,6 +2048,33 @@ class App {
     for (const p of this.show.presets) fit(p.perFixture?.[id]);
     fit(this.programmer[id]);
     if (this.cellSel[id]) this.cellSel = {};                 // (its picked cells were the old type's)
+    if (scale && capsOf(to).position) this.rescaleAim(id, scale);
+  }
+  // pan/tilt of one light by k around the middle (another range): cues, presets, the programmer; a
+  // position preset shared by every head gets this one's own value. How many fell off the new range
+  private outOfRange = 0;
+  private rescaleAim(id: string, k: { pan: number; tilt: number }) {
+    const conv = (x: number, kk: number) => { const y = 0.5 + (x - 0.5) * kk; if (y < -1e-6 || y > 1 + 1e-6) this.outOfRange++; return +Math.min(1, Math.max(0, y)).toFixed(6); };
+    const one = (v: { pan?: unknown; tilt?: unknown } | undefined) => {
+      if (!v) return;
+      if (typeof v.pan === 'number' && k.pan !== 1) v.pan = conv(v.pan, k.pan);
+      if (typeof v.tilt === 'number' && k.tilt !== 1) v.tilt = conv(v.tilt, k.tilt);
+    };
+    const each = (v: Values | undefined) => { one(v); for (const c of Object.values(v?.cells ?? {})) one(c as { pan?: unknown; tilt?: unknown }); };
+    const used = new Set<string>();
+    const refs = (v: Values | undefined) => { for (const a of ['pan', 'tilt'] as const) { const r = v?.[a]; if (r && typeof r === 'object' && 'preset' in r) used.add(r.preset); } };
+    for (const l of this.show.cueLists) for (const q of l.cues) { each(q.values[id]); refs(q.values[id]); }
+    refs(this.programmer[id]);
+    for (const p of this.show.presets) {
+      const own = p.perFixture?.[id];
+      if (own) each(own);
+      // (shared values: this head gets its own, the others keep theirs)
+      if (!used.has(p.id)) continue;
+      const add: Values = {};
+      for (const a of ['pan', 'tilt'] as const) if (typeof p.values[a] === 'number' && typeof own?.[a] !== 'number' && k[a] !== 1) add[a] = conv(p.values[a] as number, k[a]);
+      if (Object.keys(add).length) { if (!p.perFixture) p.perFixture = {}; p.perFixture[id] = { ...(p.perFixture[id] ?? {}), ...add }; }
+    }
+    each(this.programmer[id]);
   }
   // Another light in this one's place (ui/ReplaceLight.svelte): its type, mode and address, one step to
   // undo; no other light changes. The same model: only the address, its values stay whole.
@@ -1967,8 +2087,9 @@ class App {
     for (const id of ids) {
       const f = this.show.fixtures.find((x) => x.id === id)!;
       f.address = at[id];
-      if (f.typeId !== typeId || f.mode !== mode) { const was = this.kindNow(f); this.retype(f, to, mode); this.nameForKind(f, was, to); }
+      if (f.typeId !== typeId || f.mode !== mode) this.swapType(f, to, mode, true);
     }
+    this.sayOutOfRange();
     this.engine.refresh();
     this.markDirty(0);
   }
@@ -1979,26 +2100,10 @@ class App {
     f.address = address;
     const typeId = t.source === 'generic' ? t.id : this.addType(t);
     const to = this.types.get(typeId) ?? t;
-    if (f.typeId !== typeId || f.mode !== mode) { const was = this.kindNow(f); this.retype(f, to, mode); this.nameForKind(f, was, to); }
+    if (f.typeId !== typeId || f.mode !== mode) this.swapType(f, to, mode, true);
+    this.sayOutOfRange();
     this.engine.refresh();
     this.markDirty(0);
-  }
-  // a light's pixel cells and raw channels in every cue and preset (what another model can't take)
-  private unfitting(id: string): Record<string, { raw?: Values['raw']; cells?: Values['cells'] }> {
-    const out: Record<string, { raw?: Values['raw']; cells?: Values['cells'] }> = {};
-    const take = (key: string, v: Values | undefined) => { if (v && (v.raw || v.cells)) out[key] = JSON.parse(JSON.stringify({ raw: v.raw, cells: v.cells })); };
-    for (const l of this.show.cueLists) for (const q of l.cues) take(`c:${q.id}`, q.values[id]);
-    for (const p of this.show.presets) take(`p:${p.id}`, p.perFixture?.[id]);
-    return out;
-  }
-  private restoreKept(id: string, kept: Record<string, { raw?: Values['raw']; cells?: Values['cells'] }>) {
-    const cues = new Map(this.show.cueLists.flatMap((l) => l.cues.map((q) => [q.id, q] as const)));
-    for (const [key, k] of Object.entries(kept)) {
-      const v = key.startsWith('c:') ? cues.get(key.slice(2))?.values[id] : this.show.presets.find((p) => p.id === key.slice(2))?.perFixture?.[id];
-      if (!v) continue;
-      if (k.raw) v.raw = k.raw;
-      if (k.cells) v.cells = k.cells;
-    }
   }
   private kindNow(f: Fixture): FixtureKind { return kindOf(modeOf(this.types.get(f.typeId), f.mode)); }
   // A light that becomes another kind (a PAR replaced by a flame projector) gets that kind's name, so
@@ -2794,17 +2899,23 @@ class App {
     if (!this.show.venues) this.show.venues = [];
     const vs = this.show.venues;          // (not ??=: that hands back the plain array, not the state's)
     let v = id ? vs.find((x) => x.id === id) : undefined;
+    // (saved again with another model for a light: what it kept for the old one isn't for this one)
+    if (v?.kept) { for (const fid of Object.keys(v.kept)) if (v.patch[fid]?.t !== patch[fid]?.t || v.patch[fid]?.m !== patch[fid]?.m) delete v.kept[fid]; if (!Object.keys(v.kept).length) delete v.kept; }
     if (v) { v.patch = patch; v.name = name; } else { v = { id: newId('ven'), name, patch }; vs.push(v); }
     this.show.venue = v.id;
     this.markDirty(0);
     return v.id;
   }
   // (a light the venue doesn't know, added since, stays as it is: said, so nobody's surprised)
+  // venueMissing: the lights whose type there isn't in this show (a hand edit, a type deleted): not
+  // here tonight at that venue, said by the caller (R27-12)
+  venueMissing: string[] = [];
   useVenue(id: string): number {
     const v = this.show.venues?.find((x) => x.id === id);
     if (!v) return 0;
     this.checkpoint();
     let unknown = 0;
+    this.venueMissing = [];
     for (const f of this.show.fixtures) {
       const p = v.patch[f.id];
       // (a light the venue never saw wasn't there: the house PARs added at the town hall aren't at Club Rex)
@@ -2812,27 +2923,30 @@ class App {
       f.universe = p.u; f.address = p.a;
       // (its model there too: back at the club the band's own 8-channel heads got the hall's 11-channel layout)
       const t = p.t ? this.types.get(p.t) : undefined;
+      // (a type this show doesn't have: its layout would go out on a light that has another one)
+      if (p.t && !t) { this.venueMissing.push(f.name); f.absent = true; continue; }
       if (t && (f.typeId !== t.id || (p.m !== undefined && f.mode !== p.m))) {
-        // (and reversibly: the pixel cells and raw channels the other model can't take are kept with the
-        // venue it had them at, and come back with it; switching there and back wiped them from every cue)
-        const from = this.show.venues?.find((x) => x.id === this.show.venue);
-        if (from && from.id !== v.id && from.patch[f.id]?.t === f.typeId) { const k = this.unfitting(f.id); if (Object.keys(k).length) { if (!from.kept) from.kept = {}; from.kept[f.id] = k; } }
-        this.retype(f, t, p.m ?? '');
+        // (and reversibly: what the other model can't take or shows another way is kept with the
+        // venue it was made at (swapType), and comes back with it)
         const back = v.kept?.[f.id];
-        if (back && v.kept) { this.restoreKept(f.id, back); delete v.kept[f.id]; if (!Object.keys(v.kept).length) delete v.kept; }
+        this.swapType(f, t, p.m ?? '', false, () => { if (back) this.restoreKept(f.id, back); });
+        // (put back: the copies of it in every venue with this model are spent)
+        for (const w of this.venuesWith(f.id, f.typeId, f.mode)) if (w.kept?.[f.id]) { delete w.kept[f.id]; if (!Object.keys(w.kept).length) delete w.kept; }
       }
       if (p.absent) f.absent = true; else delete f.absent;
     }
+    this.outOfRange = 0;              // (the way back puts each venue's own positions back)
     this.show.venue = v.id;
     this.engine.refresh();
     this.markDirty(0);
     return unknown;
   }
-  // the patch now isn't the venue's as saved (readdressed since, a light added or not here)
+  // the patch now isn't the venue's as saved (readdressed since, a light added or not here; a light
+  // whose type there isn't in the show counts as not here)
   venueChanged(id = this.show.venue): boolean {
     const v = this.show.venues?.find((x) => x.id === id);
     if (!v) return false;
-    return this.show.fixtures.some((f) => { const p = v.patch[f.id]; return !p ? !f.absent : p.u !== f.universe || p.a !== f.address || !!p.absent !== !!f.absent || (!!p.t && (p.t !== f.typeId || (p.m !== undefined && p.m !== f.mode))); });
+    return this.show.fixtures.some((f) => { const p = v.patch[f.id]; if (p?.t && !this.types.get(p.t)) return !f.absent; return !p ? !f.absent : p.u !== f.universe || p.a !== f.address || !!p.absent !== !!f.absent || (!!p.t && (p.t !== f.typeId || (p.m !== undefined && p.m !== f.mode))); });
   }
   forgetVenue(id: string) {
     const vs = this.show.venues;

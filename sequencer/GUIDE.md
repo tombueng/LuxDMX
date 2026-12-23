@@ -725,8 +725,19 @@ Three more demos come with their own room on the 3D stage:
   patch as a venue…* keeps every light's universe, address and model (the house's 16-bit heads at the hall,
   your own 8-channel ones at the club) and which ones aren't there. Change the
   patch for the next place, save that too. Before the gig, pick the venue there and the lights go on its
-  addresses and models (one Undo; overlapping lights are said). Switching is reversible: the pixel looks
-  and channels a model at another venue can't take are kept and come back with the venue. The button shows the one picked last, with *(changed)* when the patch moved on
+  addresses and models (one Undo; overlapping lights are said). Switching is reversible: a light that's
+  another model at the next venue keeps its looks from here with this venue (colours a white-only house
+  light can't show, pixel looks, raw channels, its name), and they come back exactly as they were when
+  you pick this venue again. Each venue keeps its own version of those looks: a change you make at the
+  hall for its house PAR stays with the hall. That works for *Replace* too, before the new venue is
+  saved: going back home without saving gives home's looks back untouched. A head swapped for one
+  with another pan and tilt range (both types say their range) gets its positions over by angle, so the
+  beams land where they did; one past the new range is said, and a range nobody knows keeps the
+  numbers as they are. Picking a venue while the show is on stage asks first: **Pick it blind** keeps
+  the look on stage while you check the new patch (go on stage when it's safe), **On stage now** moves
+  every light to its new address straight away. A venue that names a fixture type this show doesn't
+  have (a hand edit, a type deleted) puts that light *not here tonight* there and says so, instead of
+  sending a channel layout it doesn't have. The button shows the one picked last, with *(changed)* when the patch moved on
   since it was saved; going to another venue then asks whether to save it first. A light added after a
   venue was saved wasn't there, so at that venue it's not here tonight (the toast says how many):
   *Here again* and *Save the patch as … again* take it in. The printed patch and Check the patch leave

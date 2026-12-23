@@ -150,7 +150,9 @@ export type Resolved = { [K in NumAttr]?: number } & { color?: Color; raw?: Reco
 // (`kept`: what a light's cues and presets had that its model at another venue can't take, its pixel
 // cells and channels by number, by light and then by "c:<cue id>" / "p:<preset id>"; put back when the
 // venue is picked again)
-export interface Venue { id: string; name: string; patch: Record<string, { u: number; a: number; absent?: true; t?: string; m?: string }>; kept?: Record<string, Record<string, { raw?: Values['raw']; cells?: Values['cells'] }>> }
+// kept[<fixture id>][<"c:" cue id | "p:" preset id | "light">]: what another venue's model changed,
+// `was` here and `now` right after the change (1.3.0); older files have only `raw` and `cells`
+export interface Venue { id: string; name: string; patch: Record<string, { u: number; a: number; absent?: true; t?: string; m?: string }>; kept?: Record<string, Record<string, { was?: Values; now?: Values; raw?: Values['raw']; cells?: Values['cells'] }>> }
 
 export interface Fixture {
   id: string;
