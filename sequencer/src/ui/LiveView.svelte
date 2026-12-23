@@ -281,6 +281,25 @@
     const cues = p.widgets.filter((w) => w.type === 'cue');
     if (cues.length <= 4) { putLooks(p); return; }
     picking = p; keep = cues.map((w) => (w as { cue: string }).cue);
+    // (the house lights' group or list ticked to begin with: the one fader a volunteer needs, review 28)
+    faders = faderChoices.filter((c) => /house/i.test(c.name)).map((c) => c.id);
+  }
+  // Faders for the staff page that still work once it's locked: the house lights for the video, a
+  // master. Whoever sets up the lock picks them; every other level stays out of reach.
+  let faders = $state<string[]>([]);
+  const faderChoices = $derived([
+    ...app.show.cueLists.filter((l) => (l.priority ?? 'normal') === 'high' && l.cues.length).map((l) => ({ id: `list:${l.id}`, name: l.name })),
+    ...app.show.groups.map((g) => ({ id: `group:${g.id}`, name: g.name })),
+    { id: 'grand', name: 'Grand master' },
+  ]);
+  function withFaders(p: import('../model/types').Page): import('../model/types').Page {
+    const pick = faderChoices.filter((c) => faders.includes(c.id));
+    if (!pick.length) return p;
+    const w: Widget[] = pick.map((c) => {
+      const [t, ref] = c.id.split(':') as ['list' | 'group' | 'grand', string?];
+      return { id: newId('w'), type: 'fader', target: t, ...(ref ? { ref } : {}), ...(t === 'grand' ? { label: 'Grand master' } : {}), whileLocked: true };
+    });
+    return { ...p, widgets: [...p.widgets, { id: newId('w'), type: 'label', label: 'Faders (work while locked)' }, ...w] };
   }
   function putLooks(p: import('../model/types').Page) {
     picking = null;
@@ -503,7 +522,9 @@
       <p class="faint">Only these are on the staff page (keys 1, 2, 3… in this order). The others stay in the show.</p>
       <div class="row"><button class="ghost" onclick={() => (keep = pickable.map((x) => x.cue))}>All</button><button class="ghost" onclick={() => (keep = [])}>None</button></div>
       <ul>{#each pickable as x (x.cue)}<li><label class="ck"><input type="checkbox" checked={keep.includes(x.cue)} onchange={(e) => { keep = (e.target as HTMLInputElement).checked ? [...keep, x.cue] : keep.filter((c) => c !== x.cue); }} /> {x.name}</label></li>{/each}</ul>
-      <div class="row end"><button onclick={() => (picking = null)}>Cancel</button><button class="primary" disabled={!keep.length} onclick={() => putLooks(keepLooks(picking!, new Set(keep)))}>Make the page with {keep.length}</button></div>
+      <p class="faint">Faders on it that still work once it's locked (the house lights for a video, a master); every other level stays out of reach:</p>
+      <ul class="fad" aria-label="Faders that work while locked">{#each faderChoices as c (c.id)}<li><label class="ck"><input type="checkbox" checked={faders.includes(c.id)} onchange={(e) => { faders = (e.target as HTMLInputElement).checked ? [...faders, c.id] : faders.filter((x) => x !== c.id); }} /> {c.name}</label></li>{/each}</ul>
+      <div class="row end"><button onclick={() => (picking = null)}>Cancel</button><button class="primary" disabled={!keep.length} onclick={() => putLooks(withFaders(keepLooks(picking!, new Set(keep))))}>Make the page with {keep.length}</button></div>
     </div>
   </Modal>
 {/if}
@@ -690,6 +711,6 @@
   .held span { flex: 1; min-width: 0; }
   /* sized like the buttons next to them */
   /* fingers: the Stop and the next-up chip as big as the buttons next to them */
-  .pickl { display: flex; flex-direction: column; gap: .5rem; width: min(380px, 100%); } .pickl p { margin: 0; } .pickl ul { list-style: none; margin: 0; padding: 0; max-height: 50vh; overflow: auto; display: flex; flex-direction: column; gap: .15rem; } .pickl .ck { display: flex; gap: .4rem; align-items: center; }
+  .pickl { display: flex; flex-direction: column; gap: .5rem; width: min(380px, 100%); } .pickl p { margin: 0; } .pickl ul.fad { max-height: 22vh; } .pickl ul { list-style: none; margin: 0; padding: 0; max-height: 50vh; overflow: auto; display: flex; flex-direction: column; gap: .15rem; } .pickl .ck { display: flex; gap: .4rem; align-items: center; }
   .keepwrap { padding: .4rem .6rem 0; } .keepwrap:empty { display: none; }
 </style>

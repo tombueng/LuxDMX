@@ -4197,8 +4197,9 @@ class App {
   // On a page locked for the service the masters are out of reach: a slip of the thumb mustn't take
   // the room dark or stop the show (Blackout: holding the one at the top).
   lockedOut(w: Widget) {
-    // (every level fader alike: an effect's went on working while a list's was greyed)
-    return this.locked && ((w.type === 'fader' && (w.target === 'grand' || w.target === 'list' || w.target === 'bpm' || w.target === 'fxSpeed' || w.target === 'fxSize' || w.target === 'effect' || w.target === 'group'))
+    // (every level fader alike: an effect's went on working while a list's was greyed; one that whoever
+    // locked it ticked "Works while locked" stays in reach: the house lights for the video, review 28)
+    return this.locked && ((w.type === 'fader' && !w.whileLocked && (w.target === 'grand' || w.target === 'list' || w.target === 'bpm' || w.target === 'fxSpeed' || w.target === 'fxSize' || w.target === 'effect' || w.target === 'group'))
       || (w.type === 'special' && (w.do === 'fadeOut' || w.do === 'releaseAll' || w.do === 'tap' || w.do === 'one' || w.do === 'blackout')));
   }
   // counts up at each look or list button pressed by hand (Live's bar about Blind calls on it)
