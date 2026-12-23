@@ -9,7 +9,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { D, DECK, DJ_BOOTH, ROOMS, type Room, type RoomId, type Seg } from './geometry';
+import { boothOn, D, DECK, DJ_BOOTH, ROOMS, type Room, type RoomId, type Seg } from './geometry';
 import { at, bake, box, cyl, gearMats, movingMeshes, roadCase, std, waterCrate, type Mats, house } from './gear';
 import { concrete, exitSign, hallWall, neonSign, pleats, roofDeck, screen, stageFloor } from './textures';
 import { buildCrowd, type Crowd } from './crowd';
@@ -141,7 +141,7 @@ function frame(group: THREE.Group, M: Mats, r: Room) {
 }
 
 // (your own stage: its room comes with it, built from its size, geometry.ts customRoom)
-export function buildRoom(id: DemoRoom, o: { crowd?: number; band?: string; custom?: Room; act?: 'band' | 'none' } = {}): Stage {
+export function buildRoom(id: DemoRoom, o: { crowd?: number; band?: string; custom?: Room; act?: 'band' | 'dj' | 'none' } = {}): Stage {
   const r = id === 'custom' ? o.custom! : ROOMS[id], M = gearMats(), group = new THREE.Group();
   const soft = softwareGL();
   let crowd: Crowd | undefined, dj: Stage['dj'];
@@ -150,7 +150,7 @@ export function buildRoom(id: DemoRoom, o: { crowd?: number; band?: string; cust
   let sceneAnim: ((t: number) => void) | undefined;        // a scene's own moving parts (the bar's mirror ball)
   let band: ReturnType<typeof buildBand> | undefined;       // (on your own stage)
   const balls: Ball[] = [];
-  const DEFAULT = id === 'club' ? 'CLUB NIGHT' : 'HOUSE PARTY';
+  const DEFAULT = id === 'club' ? 'CLUB NIGHT' : id === 'custom' ? (o.band || 'DJ').toUpperCase() : 'HOUSE PARTY';
 
   if (id === 'club') {
     shell(group, M, r, { wall: house(new THREE.MeshBasicMaterial({ map: hallWall(), color: 0x4a4a52 })), su: 6.4, sv: 3.2, floor: std({ map: concrete(), color: 0x8a8a90, roughness: 0.7 }), ceiling: house(new THREE.MeshBasicMaterial({ color: 0x0b0b0d })) });
@@ -213,7 +213,8 @@ export function buildRoom(id: DemoRoom, o: { crowd?: number; band?: string; cust
     frame(group, M, r);
     for (const sx of [-1, 1]) { const pa = paStack(M); pa.rotation.y = -sx * 0.25; group.add(at(pa, sx * (r.deck.x > 0 ? r.deck.x + 1.2 : r.W / 2 + 1.2), 0, r.D / 2 - 0.2)); }
     // the band, as many of them as the stage holds (none where nobody plays, or on a tiny one)
-    if (o.act !== 'none' && r.W >= 2.5 && r.D >= 2.5) band = buildBand(group, M, bandOn(r.W, r.D), r.deck.x > 0 ? DECK : 0);
+    // (a DJ instead: the booth, below)
+    if (o.act !== 'none' && o.act !== 'dj' && r.W >= 2.5 && r.D >= 2.5) band = buildBand(group, M, bandOn(r.W, r.D), r.deck.x > 0 ? DECK : 0);
   } else {
     shell(group, M, r, { wall: house(new THREE.MeshBasicMaterial({ map: hallWall(), color: 0xa4a4a8 })), su: 6.4, sv: 3.2, floor: std({ map: concrete(), roughness: 0.85 }), ceiling: house(new THREE.MeshBasicMaterial({ map: roofDeck(), color: 0x9a9aa0 })) });
     frame(group, M, r);
@@ -231,7 +232,8 @@ export function buildRoom(id: DemoRoom, o: { crowd?: number; band?: string; cust
   }
 
   // ---- the DJ and the booth (club: on the deck; party: on the floor)
-  const spot = DJ_BOOTH[id];
+  // (your own stage with a DJ: the booth at the middle of its front half)
+  const spot = id === 'custom' ? (o.act === 'dj' ? boothOn(r) : undefined) : DJ_BOOTH[id];
   if (spot) {
     booth = djBooth(M, DEFAULT); boothShows = DEFAULT;
     const d = djPerson(), holder = new THREE.Group();

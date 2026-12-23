@@ -343,7 +343,7 @@
               {#if cur}<span class="tag now">live</span>{:else if next}<span class="tag">next</span>{/if}
             </div>
             <div class="chips">
-              <span class="chip" title="Fades in {c.fade} s">{c.fade} s</span>
+              <span class="chip" title="Fades in {c.fadeBeats !== undefined ? `${c.fadeBeats} beats (at the tempo)` : `${c.fade} s`}">{c.fadeBeats !== undefined ? `${c.fadeBeats} b` : `${c.fade} s`}</span>
               <span class="chip" class:blue={c.advance.mode !== 'manual'} title={advTitle(c.advance)}>{adv(c.advance)}</span>
               <!-- (the standby note is what a volunteer looks for first: it comes before the machines and actions) -->
               {#if c.note}<span class="chip notechip" title={c.note}><Icon name="note" size={11} /></span>{/if}

@@ -65,7 +65,7 @@
             onkeydown={(e) => rowKeys(e, i)}>
           <span class="n">{cueNumber(list, i)}</span>
           <span class="nm">{c.name}{#if i === next}<span class="tag">next</span>{/if}</span>
-          <span class="fd">{c.fade} s</span>
+          <span class="fd">{c.fadeBeats !== undefined ? `${c.fadeBeats} b` : `${c.fade} s`}</span>
           <span class="th">{then(c.advance)}</span>
           {#if c.note}<span class="note">{c.note}</span>{/if}
           </button>

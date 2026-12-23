@@ -39,7 +39,11 @@ test('Tap on Live goes on the press, timed by it: a busy page and long presses l
     await page.mouse.up();
     await page.waitForTimeout(Math.max(0, 500 - (Date.now() - t0)));
   }
-  await expect.poll(() => bpm(page)).toBeGreaterThanOrEqual(112);
+  // the tempo of the presses as the page took them by their own time (a loaded test machine sends
+  // them a little late itself): the busy page and the long holds must not pull it off that
+  await expect.poll(() => bpm(page)).toBeGreaterThanOrEqual(100);
+  const pressed = await page.evaluate(() => { const t = (window as any).__luxdmx.tapTimes as number[]; return 60 * (t.length - 1) / (t[t.length - 1] - t[0]); });
+  expect(Math.abs(await bpm(page) - pressed)).toBeLessThanOrEqual(3);
   expect(await bpm(page)).toBeLessThanOrEqual(128);
   // its key (N) the same
   await page.evaluate(() => { (window as any).__luxdmx.show.settings.bpm = 90; });

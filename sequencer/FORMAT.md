@@ -79,7 +79,7 @@ allows unknown fields everywhere, like readers must).
 | `pages` | Page[] | live control pages: see Pages |
 | `venues`, `venue` | Venue[], string | the rig per venue and the one picked last: see Fixtures, Venues |
 | `outputs` | object | `devices`: `[{ "host": "192.168.1.50" }]`, the LuxDMX boxes to send to; `{ "host": "link", "proto": "sacn" }` is LuxDMX Link on this computer, sending `artnet` (the default), `sacn` or `both` to any node |
-| `settings` | object | `bpm`: tempo for beat-based cues and effects; `stage`: `{ image, opacity }`, a picture (data: URL) drawn under the stage; `marks`: the stage's marks, below; `stage3d.views`: camera views saved with the show, `{ name, p, t }` with where the camera stands and what it looks at in metres; `stage3d.rig`: your own truss pieces, towers and stage decks on the 3D stage (see The 3D stage's venue); `strobeMax`: the fastest strobe any light may do, 0 to 1 of its range (not set: no limit); `progFade`: seconds (up to 10) a light the programmer changes takes to get there (not set: at once); `moveAim`: `"with"` lets a moved head's beams move with it (not set: they stay on their spots); `bomPrices`, `bom`: the rig's parts list priced your way, see Rig costs below |
+| `settings` | object | `bpm`: tempo for beat-based cues and effects; `stage`: `{ image, opacity }`, a picture (data: URL) drawn under the stage; `marks`: the stage's marks, below; `stage3d.views`: camera views saved with the show, `{ name, p, t }` with where the camera stands and what it looks at in metres; `stage3d.rig`: your own truss pieces, towers and stage decks on the 3D stage (see The 3D stage's venue); `strobeMax`: the fastest strobe any light may do, 0 to 1 of its range (not set: no limit); `fogDuty` (optional): `{ "on": 30, "per": 300 }`, the fog machines' share of the time, at most `on` seconds (0 to 600) of fog in any `per` seconds (60 to 3600); not set: 30 in 300; `on` 0 (or as long as `per`): no limit; `progFade`: seconds (up to 10) a light the programmer changes takes to get there (not set: at once); `moveAim`: `"with"` lets a moved head's beams move with it (not set: they stay on their spots); `bomPrices`, `bom`: the rig's parts list priced your way, see Rig costs below |
 | `timeline`, `setlist` | object | the song that's up, and the other songs of the set: see The timeline, The set list |
 | `extensions` | object | anything else, under reverse-domain keys |
 
@@ -392,6 +392,13 @@ whose cues advance on their own, a theatre show is a list you step through with 
   its own in seconds for colour (`color`, `cct`), position (`pan`, `tilt`) and the beam (zoom,
   focus, iris, frost, prism, gobos, animation and their rotations); one not given uses `fade`.
   Intensity and white, amber, UV keep `fade` / `fadeOut`.
+- `fadeBeats` (optional, 0 to 256): the fade in beats at the tempo playing (4 is a bar). When it's
+  there it's used instead of `fade` (and of `fadeOut` when that's left out), at whatever tempo is
+  playing when the cue starts; `fade` keeps the seconds it was last set to, so a reader that
+  doesn't know beats still fades. Left out: `fade` as always.
+- `energy` (optional): `"calm"`, `"medium"` or `"big"`, what kind of look it is for Auto GO going
+  by the music's energy (a calm one in a breakdown, a big one on the drop). Left out: Auto GO goes
+  by how bright and busy the look is.
 - `num` (optional) is the cue's number as in a script (`20.5`). A list without numbers is numbered by
   position; once a cue went in between two others every cue carries its own, and readers should
   show `num` when present, the position (1, 2, 3) otherwise.
@@ -485,7 +492,8 @@ model kept in the browser that loaded it (`store` is its key there), placed in m
 in degrees about up. Another browser asks for the file again. `act`: `"none"` puts nobody on the
 hall's or the pub's stage (a play, a service, a premiere): no band, drum kit or backline, an
 audience standing calmly (no flags, no phones in the air), the banners and screens with the show's
-name (or `bandName`); `"band"` or left out, the band plays. `room`: the built-in room, `"hall"`
+name (or `bandName`); `"dj"`: a DJ at a booth in the middle of the deck instead of the band (a
+lively crowd, the booth with the show's name); `"band"` or left out, the band plays. `room`: the built-in room, `"hall"`
 (the big stage, also when it's left out) or `"pub"` (a small club or pub: a smaller deck under a
 low ceiling with two little trusses), or one of the demos' rooms: `"club"` (a DJ on a 12 m stage
 with truss on four towers and one over the dance floor), `"party"` (no stage: a 12 x 12 m square
@@ -929,7 +937,7 @@ presses a button, a control moves a fader). By `type`:
 | `preset` | `preset`, `group` | a preset (a colour, a position...) on that group, or without `group` on every light that can do it, over what plays until it's pressed again; another of the same kind on the same lights replaces it |
 | `cuelist` | `list` | the whole list as rows (number, name, fade, what follows, note), the cue on stage lit; holding a row jumps to it |
 | `song` | `do` | the set list: `play` (play or pause the song that's up), `next` (the next song up, stopped at its start, its first look on), `part` (on the next beat, a jump to the next part of the song). A `do` that isn't one of these: left out |
-| `special` | `do`, `seconds`, `noFog` | `blackout`, `releaseAll`, `tap`, `stopEffects`, `blinder` (every light full white while held), `drop` (the blinder, strobes going and a fog burst, while held; `noFog: true` leaves the fog out), `fadeOut` (the grand master to 0 over `seconds`, default 5, and back on the next press), `nextPage` / `prevPage` (Live's next or previous page, round at the ends; an older app reads them as a button that does nothing) |
+| `special` | `do`, `seconds`, `noFog` | `blackout`, `releaseAll`, `tap`, `one` (where the bar's 1 is: pressed on the first beat of a bar; an older app reads it as a button that does nothing), `stopEffects`, `blinder` (every light full white while held), `drop` (the blinder, strobes going and a fog burst, while held; `noFog: true` leaves the fog out), `fadeOut` (the grand master to 0 over `seconds`, default 5, and back on the next press), `nextPage` / `prevPage` (Live's next or previous page, round at the ends; an older app reads them as a button that does nothing) |
 | `label` | | a heading across the page |
 
 A show without pages gets a page generated from its contents; it's only written to the file once

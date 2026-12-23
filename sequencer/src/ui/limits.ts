@@ -3,6 +3,7 @@
 // audience). Asked as a percentage; empty or 100 takes the limit away. One Undo each.
 import { app } from '../app.svelte';
 import { ui } from './ui.svelte';
+import { dutyOf, FOG_DUTY } from '../model/fogDuty';
 
 const pct = (v: string) => { const n = Number(v.trim().replace(/%$/, '')); return v.trim() === '' ? 100 : Number.isFinite(n) && n >= 0 && n <= 100 ? n : NaN; };
 const check = (v: string) => (Number.isNaN(pct(v)) ? 'A percentage from 0 to 100 (empty: no limit)' : '');
@@ -48,4 +49,29 @@ export async function askProgFade() {
   if (!(n > 0)) delete s.progFade; else s.progFade = n;
   app.markDirty(0);
   ui.toast(s.progFade ? `The programmer fades over ${s.progFade} s` : 'The programmer changes at once again', 3000);
+}
+
+// How much a fog machine may fog from the live buttons (Fog, the Drop's burst, a MIDI pad): at most
+// so many seconds in so many minutes, every press counted (review 26). "30 / 5": 30 s in 5 min.
+export async function askFogDuty() {
+  const s = app.show.settings, d = dutyOf(s.fogDuty);
+  const parse = (x: string) => {
+    const t = x.trim();
+    if (t === '' || t === '0') return { on: 0, per: 300 };
+    const m = /^(\d+(?:\.\d+)?)\s*s?\s*(?:(?:\/|in|per)\s*(\d+(?:\.\d+)?)\s*(?:min)?)?$/i.exec(t);
+    if (!m) return null;
+    const on = Number(m[1]), per = m[2] !== undefined ? Number(m[2]) * 60 : (d?.per ?? FOG_DUTY.per);
+    return on >= 0 && on <= 600 && per >= 60 && per <= 3600 ? { on, per } : null;
+  };
+  const v = await ui.ask('Fog at most', d ? `${d.on} / ${d.per / 60}` : '0', {
+    label: 'Seconds / in minutes', ok: 'Set the limit', empty: true,
+    check: (x) => (parse(x) ? '' : 'Seconds of fog, then the minutes: "30 / 5" is 30 s in any 5 min (0: no limit)'),
+    body: `Every fog press counts (the Fog button, the Drop's burst, a MIDI pad): over the limit a press is cut short or held back, and it says so. A room fills up quickly, and smoke detectors notice. ${FOG_DUTY.on} / ${FOG_DUTY.per / 60} unless you set it; 0: no limit. Fog timers and songs on the Timeline fog as they're made.` });
+  if (v === null) return;
+  const n = parse(v)!;
+  app.checkpoint();
+  if (n.on === FOG_DUTY.on && n.per === FOG_DUTY.per) delete s.fogDuty; else s.fogDuty = n;
+  app.markDirty(0);
+  const now = dutyOf(s.fogDuty);
+  ui.toast(now ? `Fog: at most ${now.on} s in ${now.per % 60 ? `${now.per} s` : `${now.per / 60} min`}` : 'No fog limit now: a press fogs as long as its button says', 3500);
 }

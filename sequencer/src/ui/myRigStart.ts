@@ -3,14 +3,20 @@
 import { app, newId } from '../app.svelte';
 import { emptyShow } from '../model/format';
 import { addStandardPresets } from '../content/presets';
-import { aimsOf, starterLooks } from '../content/looks';
+import { aimsOf, djLooks, starterLooks } from '../content/looks';
 import { caps as capsOf, kindOf, modeOf, typeMap } from '../model/library';
 import { myRig, type Have } from '../content/myRig';
 import type { StageSize } from '../stage3d/geometry';
 
-// `play`: for a play (a school's, a club's): an empty numbered list that runs as a play is the one GO
-// plays, the looks are there to record from, and the 3D stage has no rock band or crowd
-export async function startMyRig(haves: Have[], size: Partial<StageSize>, name: string, play = false): Promise<number> {
+// What it's for: 'band' looks to play for a band; 'dj' looks for a DJ (by energy, heads moving, chases,
+// fades in beats, the DJ booth on the 3D stage, the strobe kept to half); 'play' for a play (a
+// school's, a club's): an empty numbered list that runs as a play is the one GO plays, the looks are
+// there to record from, and the 3D stage has no rock band or crowd
+export type Purpose = 'band' | 'dj' | 'play';
+// (a DJ show's strobe at most this share of the fastest: a kinder start, changed under Find anything)
+export const DJ_STROBE_MAX = 0.5;
+export async function startMyRig(haves: Have[], size: Partial<StageSize>, name: string, purpose: Purpose | boolean = 'band'): Promise<number> {
+  const play = purpose === true || purpose === 'play', dj = purpose === 'dj';
   const s = emptyShow(name.trim() || 'My show');
   for (const h of haves) if (h.type.source !== 'generic' && !s.fixtureTypes.some((t) => t.id === h.type.id)) s.fixtureTypes.push(JSON.parse(JSON.stringify(h.type)));
   s.settings.stageMoves = true;
@@ -21,10 +27,12 @@ export async function startMyRig(haves: Have[], size: Partial<StageSize>, name: 
     if (p) for (const f of s.fixtures) { const a = at(f.id)?.[k]; if (a) p.perFixture = { ...p.perFixture, [f.id]: a }; }
   }
   const types = typeMap(s), byId = new Map(s.fixtures.map((f) => [f.id, f])), aim = aimsOf(s);
-  const { list, effects } = starterLooks(s, (id) => {
+  const rigCaps = (id: string) => {
     const f = byId.get(id)!, m = modeOf(types.get(f.typeId), f.mode), c = capsOf(m), k = kindOf(m);
-    return { color: c.color, position: c.position, cct: c.cct, aim: aim(id), light: k !== 'fog' && k !== 'strobe' && k !== 'sfx' && (c.intensity || c.color || c.white || c.cct) };
-  }, newId, 'Looks');
+    return { color: c.color, position: c.position, cct: c.cct, aim: aim(id), cells: c.cells > 1, light: k !== 'fog' && k !== 'strobe' && k !== 'sfx' && (c.intensity || c.color || c.white || c.cct) };
+  };
+  const { list, effects } = dj ? djLooks(s, rigCaps, newId, 'Looks') : starterLooks(s, rigCaps, newId, 'Looks');
+  if (dj) { s.settings.stage3d = { ...(s.settings.stage3d ?? {}), act: 'dj' }; s.settings.strobeMax = DJ_STROBE_MAX; }
   s.cueLists.push(list); s.effects.push(...effects);
   const P = play ? { id: newId('l'), name: 'The play', cues: [], end: 'stop' as const, play: true, record: 'changes' as const } : undefined;
   if (P) { s.cueLists.unshift(P); s.settings.stage3d = { ...(s.settings.stage3d ?? {}), act: 'none' }; }

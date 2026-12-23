@@ -405,6 +405,8 @@ export const TEMPLATES: Template[] = [
       for (const c of ml.cues) for (const id of [...strobe, ...sideStrobes]) c.values[id] ??= { intensity: 0 };
       const done = b.done();
       placeIn(done, 'club');
+      // (a new DJ show: the strobe at most half its fastest, a kinder start; Find anything changes it)
+      done.settings.strobeMax = 0.5;
       return done;
     },
   },

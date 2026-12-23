@@ -12,7 +12,8 @@ describe('the USB input goes away while following the music', () => {
     const stream = { getTracks: () => [track], getAudioTracks: () => [track], addEventListener() {}, oninactive: null } as unknown as MediaStream;
     Object.defineProperty(navigator, 'mediaDevices', { value: { getUserMedia: async () => stream }, configurable: true });
     const node = () => ({ connect(n: unknown) { return n; }, type: '', frequency: { value: 0 }, Q: { value: 0 } });
-    (globalThis as any).AudioContext = class { sampleRate = 48000; currentTime = 0; createMediaStreamSource = node; createBiquadFilter = node;
+    // (no AudioWorklet here: the page listens itself, through an analyser; the clock moves on 25 ms a look)
+    (globalThis as any).AudioContext = class { sampleRate = 48000; t = 0; get currentTime() { return (this.t += 0.025); } createMediaStreamSource = node; createBiquadFilter = node;
       createAnalyser() { return { fftSize: 2048, connect: (n: unknown) => n, getFloatTimeDomainData(b: Float32Array) { b.fill(loud ? 0.3 : 0); } }; } close() {} };
     try {
       let changed = 0;

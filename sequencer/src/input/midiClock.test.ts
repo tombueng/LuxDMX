@@ -23,4 +23,19 @@ describe('MIDI clock', () => {
     expect(c.tick(10000).bpm).toBeUndefined();
     expect(c.quiet(12000)).toBe(true);
   });
+  it('which beat of the song: Start is beat 0, Stop keeps the place, Continue goes on, Song Position moves it (review 26)', () => {
+    const c = new MidiClock(), g = 500 / 24;
+    let t = 0;
+    const run = (n: number) => { const ns: number[] = []; for (let i = 0; i < n; i++) { const r = c.tick(t); t += g; if (r.n !== undefined) ns.push(r.n); } return ns; };
+    c.start();
+    expect(run(24 * 3)).toEqual([0, 1, 2]);
+    c.stop();
+    expect(run(24), 'stopped: no beats').toEqual([]);
+    c.continue();
+    expect(run(24 * 2)).toEqual([3, 4]);
+    c.stop(); c.position(68); c.continue();          // bar 5, beat 2: 17 beats in
+    expect(run(24 * 2 + 1)).toEqual([17, 18, 19]);
+    c.stop(); c.position(2); c.continue();           // an eighth in: the next beat is the song's second
+    expect(run(24)).toEqual([1]);
+  });
 });

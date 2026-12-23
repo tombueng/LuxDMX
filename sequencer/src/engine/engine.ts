@@ -13,6 +13,13 @@ import { isHeld, enableValue, isGated, isMachine, MACHINE_PROGRAMS, MAX_ON, KINE
 import { FOGGY, type Cue, type CueAction, type CueList, type Effect, type FixtureMode, type Preset, type Resolved, type Show, type Values, type Fixture } from '../model/types';
 import { byShutter, headCellsOf, shutAt, capsOf, isLooks, isPlay, modeOf, typeMap } from '../model/library';
 import { isWide, placesOfLight, spansOf } from '../model/pixelLayout';
+// The level blink of a strobe on a light with no strobe channel: `half` frames on, `half` off, so
+// every flash is the same length on the wire. The rate (0..1) picks how many: 1 frame each (20 Hz)
+// is too much for anybody, so 2 (10 Hz) at full, up to 10 (2 Hz) slow. `t`: seconds since the strobe's
+// clock started, rounded to its frame (a frame a few ms late is still that frame).
+export const OUT_FPS = 40;
+export const blinkHalf = (rate: number) => Math.max(2, Math.min(10, Math.round(10 / (1 + 4 * Math.max(0, Math.min(1, rate))))));
+export function blinkOff(t: number, rate: number) { const f = Math.round(t * OUT_FPS), h = blinkHalf(rate); return Math.floor(f / h) % 2 === 1; }
 // effects that flash a light's level (what the strobe limit holds back), and the fastest flash it means
 const FLASHERS = new Set(['strobe', 'lightning', 'blockStrobe']);
 const FLASH_HZ = 20;
@@ -308,12 +315,33 @@ export class Engine {
     if (down && !p.running) { this.jumpTo(id, 0, 0, false); p.flashing = true; }
     else if (!down && p.flashing) p.stop();
   }
-  // A beat from the music: put the beat clock on it (tempo effects land on the beat).
-  // On the beat (a tap, the microphone's kick, a MIDI clock's beat): glided there over about the next
-  // beat, not snapped (each tap moved the running tempo effects by up to half a beat in one frame,
-  // review 17). Only the effects' count glides: Auto GO and the song's beat are by `beats` as it is.
-  alignBeat() { this.nudge = Math.round(this.beats + this.nudge) - this.beats; }
+  // The beat clock onto a beat (a tap, the music's kick, a MIDI clock's beat) that fell `ago`
+  // seconds before now (the tap's press, the kick's audio time: not when a busy page got to it).
+  // Glided there over about the next beat, not snapped (each tap moved the running tempo effects by
+  // up to half a beat in one frame, review 17). The glide moves `beats` itself, so Auto GO and the
+  // song's beat go along with the effects. Only the tempo's owner calls this (app.svelte.ts).
+  alignBeat(ago = 0) {
+    if (!Number.isFinite(ago)) ago = 0;
+    const was = this.beatsNow(), x = ago * this.bpm / 60, cur = was + this.nudge;
+    this.nudge = Math.round(cur - x) + x - was;
+  }
   private nudge = 0;
+  // the beat count at this moment (beats is as of the last frame, or of the song's last sync)
+  private beatsNow() {
+    const from = this.beatsSetAt > this.last ? this.beatsSetAt : this.last;
+    return this.beats + (from < 0 ? 0 : (this.now() - from) * this.bpm / 60);
+  }
+  /** where the beat clock is heading: the count now with the glide still to go */
+  get beatTarget() { return this.beatsNow() + this.nudge; }
+  // The beat clock onto `b` (as it is now), glided like alignBeat when it's a small step either way;
+  // more than half a beat is a jump (another place in the song). The output thread is kept on the
+  // page's beat with this: it took no step back under a tenth of a beat, and sat that far ahead.
+  steerBeats(b: number) {
+    if (!Number.isFinite(b)) return;
+    const d = b - this.beatsNow();
+    if (Math.abs(d) > 0.5) { this.syncBeats(b); return; }
+    this.nudge = d;
+  }
   // A song playing on the timeline: the beat clock is the song's (beat 0 on its first downbeat), so
   // tempo effects and Auto GO land on the band's beats. A jump in the song restarts the tempo
   // effects' count from there.
@@ -324,6 +352,28 @@ export class Engine {
     this.beatsSetAt = this.now();
   }
   get beatCount() { return this.beats; }
+  // Where bar one is: the beat count of a 1 (a bar starts every 4 beats from it, a phrase every 8,
+  // 16, 32 bars). Auto GO counts its bars from it; the screen shows the beat in the bar. Set by the
+  // DJ ("this is the 1"), a MIDI clock's Start or Song Position, or the music's guess (app.svelte.ts).
+  downbeat = 0;
+  /** the beat that fell `ago` seconds before now is beat `n` of the song (0: the 1 of a phrase). Returns whether it moved. */
+  setBeatIs(n: number, ago = 0): boolean {
+    if (!Number.isFinite(ago) || !Number.isFinite(n)) return false;
+    const b = Math.round(this.beatTarget - ago * this.bpm / 60), d = b - Math.round(n);
+    if (d === this.downbeat) return false;
+    this.downbeat = d;
+    return true;
+  }
+  /** the beat that fell `ago` seconds before now is a 1, the phrase left where it was (the bar moves by the least it can) */
+  setBar(ago = 0): boolean {
+    if (!Number.isFinite(ago)) return false;
+    const b = Math.round(this.beatTarget - ago * this.bpm / 60), off = (((b - this.downbeat) % 4) + 4) % 4;
+    if (!off) return false;
+    this.downbeat += off <= 2 ? off : off - 4;
+    return true;
+  }
+  /** where in the bar the beat clock is (0 the 1 .. 3 the 4) */
+  get barBeat() { return (((Math.floor(this.beats + 1e-6) - this.downbeat) % 4) + 4) % 4; }
   releaseFlashes() { for (const p of this.players.values()) if (p.flashing) p.stop(); for (const id of this.fxFlash) this.liveFx.delete(id); this.fxFlash.clear(); }
   setMaster(id: string, v: number) { this.player(id).master = Math.max(0, Math.min(1, v)); if (v > 0.004) this.faderOut.delete(id); }
   // A list let go by its fader (the console's or a live page's, pulled to 0, its level left there)
@@ -655,6 +705,7 @@ export class Engine {
   private player(id: string) {
     let p = this.players.get(id);
     if (!p) { p = new ListPlayer(id); p.cacheTracks = this.cacheTracks; this.players.set(id, p); }
+    p.bpm = this.bpm;
     return p;
   }
   private presetMap() {
@@ -877,12 +928,10 @@ export class Engine {
       // single cells (Highlight on picked cells): on the cells as they are now, over what the whole light got
       if (lc && s.cells) for (const [k, c] of Object.entries(lc)) { const d = s.cells[+k]; if (d) Object.assign(d, c, c.color ? { color: { ...c.color } } : {}); }
       // a strobing flash on a light with no strobe channel (a pixel strip, a plain PAR): its level
-      // blinks instead, 2 to 12 times a second (the frames go out at 40 a second)
+      // blinks instead, 2 to 10 times a second, counted in whole frames (40 a second): as many frames
+      // on as off, always. By the clock it was 2-1-2-2-1 frames at 12 Hz, an uneven flicker (review 26).
       const rate = typeof r.strobe === 'number' ? Math.min(r.strobe, show.settings.strobeMax ?? 1) : 0;
-      if (rate > 0.02 && !capsOf(modes.get(fid)).strobe) {
-        const hz = 2 + 10 * rate;
-        if (Math.floor((now - this.strobeFrom) * hz * 2 + 1e-6) % 2 === 1) { s.intensity = 0; if (s.cells) for (const c of s.cells) c.intensity = 0; if (s.cellLvl) s.cellLvl = new Float64Array(s.cellLvl.length); }
-      }
+      if (rate > 0.02 && !capsOf(modes.get(fid)).strobe && blinkOff(now - this.strobeFrom, rate)) { s.intensity = 0; if (s.cells) for (const c of s.cells) c.intensity = 0; if (s.cellLvl) s.cellLvl = new Float64Array(s.cellLvl.length); }
     }
     // Masters last, on everything that makes light: intensity, pixel cells, and raw channel
     // values on dimmer and emitter channels (set in "All channels").

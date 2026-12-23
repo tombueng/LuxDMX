@@ -17,6 +17,18 @@
   const presets = $derived(new Map(app.show.presets.map((p) => [p.id, p])));
 
   function setAll<K extends keyof Cue>(k: K, v: Cue[K]) { for (const c of sel) c[k] = v; }
+  // the fade in seconds or in beats (beats: timed at the tempo when the cue comes on; `fade` keeps
+  // the same at the show's tempo, for what reads only seconds)
+  const inBeats = $derived(sel[0]?.fadeBeats !== undefined);
+  const r2 = (v: number) => Math.round(v * 100) / 100;
+  function setFade(v: number) {
+    for (const c of sel) {
+      if (inBeats) { c.fadeBeats = Math.min(256, Math.max(0, v)); c.fade = r2(c.fadeBeats * 60 / app.show.settings.bpm); } else { c.fade = v; delete c.fadeBeats; }
+    }
+  }
+  function fadeUnit(u: string) {
+    for (const c of sel) if (u === 'beats') c.fadeBeats = Math.max(0, Math.round(c.fade * app.show.settings.bpm / 60)); else delete c.fadeBeats;
+  }
   // colour, position, beam: a time of their own, or (emptied) the fade again
   const FAMILIES = [['color', 'Colour'], ['position', 'Position'], ['beam', 'Beam']] as const;
   function setTime(k: 'color' | 'position' | 'beam', v: number | undefined) {
@@ -79,7 +91,8 @@
       <b>{sel.length} cues selected</b><span class="faint"> · changes apply to all</span>
     {/if}
     <div class="grid">
-      <label>Fade <span><NumField value={sel[0].fade} max={600} step={0.5} label="Fade" onset={(v) => setAll('fade', v ?? 0)} /> s</span></label>
+      <label>Fade <span><NumField value={inBeats ? sel[0].fadeBeats : sel[0].fade} max={inBeats ? 256 : 600} step={inBeats ? 1 : 0.5} label="Fade" onset={(v) => setFade(v ?? 0)} />
+        <select class="unit" value={inBeats ? 'beats' : 's'} onchange={(e) => fadeUnit((e.target as HTMLSelectElement).value)} aria-label="Fade in" title="Seconds, or beats at the tempo (a fade of 4 beats is one bar, whatever the music's speed)"><option value="s">s</option><option value="beats">beats</option></select></span></label>
       <label>Then <select value={sel[0].advance.mode} onchange={(e) => setAdvance((e.target as HTMLSelectElement).value as Advance['mode'])} aria-label="Next cue">
         <!-- (short: the longest was cut off in the inspector, "next cue N seconds aft…") -->
         <!-- (the number is the field below: no literal "N" in the words) -->
@@ -158,6 +171,7 @@
   details .grid { grid-template-columns: 1fr 1fr; }
   /* a long "Then" choice must never squeeze the number next to it */
   label select { width: 100%; min-width: 0; text-overflow: ellipsis; }
+  label select.unit { width: auto; flex: none; padding-inline: .3rem; }
   label span :global(input) { min-width: 3.4rem; flex: 1; }
   label { display: flex; flex-direction: column; gap: .15rem; color: var(--muted); font-size: .82rem; }
   label span { display: flex; align-items: center; gap: .25rem; color: var(--muted); }

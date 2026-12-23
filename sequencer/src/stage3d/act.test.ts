@@ -64,3 +64,21 @@ describe('your own stage for a show nobody plays in', () => {
     expect(lifted(wild)).toBeGreaterThan(20);
   }, 60_000);
 });
+
+describe('your own stage for a DJ (review 26)', () => {
+  it('the DJ at the booth in the middle, no band, the booth with the show\'s name, a lively crowd', async () => {
+    const { customRoom, boothOn } = await import('./geometry');
+    const custom = customRoom({ w: 6, d: 4, trussY: 3.5, trusses: 2, riser: true });
+    const dj = buildVenue({ room: 'custom', custom, crowd: 60, act: 'dj', band: 'Saturday' }), band = buildVenue({ room: 'custom', custom, crowd: 60 });
+    expect(dj.dj).toBeDefined();
+    expect(dj.band ?? []).toEqual([]);
+    expect(band.band!.length).toBeGreaterThan(0);
+    expect(band.dj).toBeUndefined();
+    expect(dj.bandInfo().surfaces.map((s) => s.what)).toEqual(['booth']);
+    const at = boothOn(custom);
+    expect(at.booth.y).toBeGreaterThan(0);                                   // on the deck
+    expect(Math.abs(at.booth.z) < custom.D / 2).toBe(true);
+    const lifted = dj.crowd!.fans.filter((f) => [f.arms.L, f.arms.R].some((a) => ['up', 'wave', 'fist', 'phone'].includes(a))).length;
+    expect(lifted).toBeGreaterThan(5);
+  }, 60_000);
+});

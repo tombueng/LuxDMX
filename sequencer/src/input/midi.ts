@@ -57,6 +57,8 @@ export function parseMidi(d: Uint8Array | null): MidiMsg | null {
 function handle(d: Uint8Array | null, dev?: string, at = performance.now()) {
   // (clock, Start, Continue, Stop: one byte each, 24 clocks a beat, for whoever follows the tempo)
   if (d && d.length === 1 && d[0] >= 0xf8) { clock?.(d[0], at, dev); return; }
+  // (Song Position Pointer: where the song is, in sixteenths, before a Continue)
+  if (d && d.length === 3 && d[0] === 0xf2) { clock?.(0xf2, at, dev, d[1] | (d[2] << 7)); return; }
   const m = parseMidi(d);
   if (!m) return;
   if (dev) m.dev = dev;
@@ -75,7 +77,7 @@ export function sendMidi(bytes: number[]) {
 }
 export const midiCanLight = () => { let yes = false; access?.outputs?.forEach((o) => { yes ||= o.state !== 'disconnected' && inputs.includes(o.name ?? ''); }); return yes; };
 export function onMidi(f: Listener | null) { listener = f; }
-let clock: ((b: number, at: number, dev?: string) => void) | null = null;
+let clock: ((b: number, at: number, dev?: string, pos?: number) => void) | null = null;
 export function onMidiClock(f: typeof clock) { clock = f; }
 // (for the tests and the fake: bytes as if a device sent them)
 export const midiFeed = (bytes: number[], dev?: string, at?: number) => handle(new Uint8Array(bytes), dev, at);

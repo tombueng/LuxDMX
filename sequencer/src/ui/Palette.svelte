@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { askStrobeMax, askProgFade } from './limits';
+  import { askStrobeMax, askProgFade, askFogDuty } from './limits';
+  import { dutyOf } from '../model/fogDuty';
   import { cueNumber } from '../model/cuenum';
   // Ctrl+K: type a few letters of anything (a light, a group, a preset, an effect, a cue, a
   // template or a command) and press Enter.
@@ -94,6 +95,7 @@
     { const rl = app.list ?? app.liveList; if (rl) { const on = app.recordsChanges(rl); cmd(on ? `Record whole looks in ${rl.name} (each touched light as it looks)` : `Record only changes in ${rl.name} (what the programmer holds, as desks do)`, 'record', () => app.setRecordChanges(rl, !on), undefined, 'record mode only changes whole looks tracking track cue only block'); } }
     cmd(app.blackout ? 'Blackout off' : 'Blackout on', 'moon', () => app.setBlackout(!app.blackout));
     cmd(app.show.settings.strobeMax !== undefined ? `Strobe limit: ${Math.round(app.show.settings.strobeMax * 100)} % (change)…` : 'Strobe limit…', 'sliders', () => void askStrobeMax(), undefined, 'strobe limit maximum photosensitive epilepsy safe slow flicker cap');
+    { const d = dutyOf(app.show.settings.fogDuty); cmd(d ? `Fog limit: ${d.on} s in ${d.per / 60} min (change)…` : 'Fog limit: none (change)…', 'sliders', () => void askFogDuty(), undefined, 'fog limit duty cycle smoke detector haze machine seconds per minutes'); }
     // (a head dragged or a truss shifted: its beams stay on their spots, or move with it)
     cmd(app.show.settings.moveAim === 'with' ? 'Moved heads keep their beams on the same spots (now they move with the light)' : 'Moved heads take their beams with them (now they stay on the same spots)', 'mover',
       () => { app.checkpoint(); if (app.show.settings.moveAim === 'with') delete app.show.settings.moveAim; else app.show.settings.moveAim = 'with'; app.markDirty(0); ui.toast(app.show.settings.moveAim === 'with' ? 'A head you move takes its beams with it' : 'A head you move keeps its beams on the same spots', 3000); },

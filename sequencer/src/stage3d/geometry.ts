@@ -187,6 +187,13 @@ export const DJ_BOOTH: Partial<Record<RoomId, { booth: V3; dj: V3 }>> = {
   club: { booth: { x: 0, y: DECK, z: 1.6 }, dj: { x: 0, y: DECK, z: 1.05 } },
   party: { booth: { x: 0, y: 0, z: 0.6 }, dj: { x: 0, y: 0, z: 0.05 } },
 };
+// Your own stage with a DJ (settings.stage3d.act 'dj'): the booth in the middle, a little in front of
+// the stage's middle (in front of the back truss's beams), on the deck when there's one. The DJ 0.55 m
+// behind it (dj.ts BOOTH.dj).
+export function boothOn(r: Room): { booth: V3; dj: V3 } {
+  const y = r.deck.x > 0 ? DECK : 0, z = Math.max(-r.D / 2 + 0.9, Math.min(r.D / 2 - 0.7, r.zc + 0.4));
+  return { booth: { x: 0, y, z }, dj: { x: 0, y, z: z - 0.55 } };
+}
 // the room a show asks for (anything else: the hall)
 export const roomOf = (id: unknown): Room => (typeof id === 'string' && Object.prototype.hasOwnProperty.call(ROOMS, id) ? ROOMS[id as Exclude<RoomId, 'custom'>] : ROOMS.hall);
 
