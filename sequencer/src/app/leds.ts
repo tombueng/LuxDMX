@@ -39,6 +39,22 @@ export function ledOfLight(app: App, f: Fixture): { curve: LedCurve; from: 'own'
   if (f.led && Object.keys(f.led).length) return { curve: { ...base, ...f.led }, from: 'own', port };
   return { curve: base, from: port ? 'box' : 'usual', port };
 }
+// each channel's place in the colours (cell * 4 + red 0, green 1, blue 2, white 3; -1: none), per mode
+const slots = new WeakMap<FixtureMode, Int32Array>();
+function slotsOf(m: FixtureMode, cells: number): Int32Array {
+  let a = slots.get(m);
+  if (a && a.length === m.channels.length) return a;
+  a = new Int32Array(m.channels.length).fill(-1);
+  m.channels.forEach((c, i) => {
+    const k = c.attr === 'red' ? 0 : c.attr === 'green' ? 1 : c.attr === 'blue' ? 2 : c.attr === 'white' ? 3 : -1;
+    if (k >= 0 && c.cell !== undefined && c.cell < cells) a![i] = c.cell * 4 + k;
+  });
+  slots.set(m, a);
+  return a;
+}
+let buf = new Float32Array(0);
+const scratch = (n: number) => { if (buf.length < n) buf = new Float32Array(n); else buf.fill(0, 0, n); return buf; };
+const BLACK = Object.freeze({ r: 0, g: 0, b: 0 });
 // The stage with every pixel light's cells as the LEDs show them: its channels as they go out,
 // through its port's table, the power cap over everything on that port (as the box adds it up),
 // back on the screen's own curve.
@@ -65,17 +81,19 @@ export function ledShown(app: App, stage: Record<string, Resolved>, frames: Map<
     const scale = powerScale(g.curve, g.sum, g.pixels);
     for (const { f, m, cells, out } of g.lights) {
       if (scale < 256) for (let i = 0; i < out.length; i++) out[i] = (out[i] * scale) >> 8;
-      const rgbw = new Float32Array(cells * 4);
-      m.channels.forEach((c, i) => {
-        const k = c.attr === 'red' ? 0 : c.attr === 'green' ? 1 : c.attr === 'blue' ? 2 : c.attr === 'white' ? 3 : -1;
-        if (k >= 0 && c.cell !== undefined && c.cell < cells) rgbw[c.cell * 4 + k] = onScreen(out[i]);
-      });
-      const shown: Resolved[] = [];
+      // (where each channel goes, worked out once per mode; the colours in a scratch buffer: this runs
+      // for every frame a 3D stage draws, review 28)
+      const at = slotsOf(m, cells), rgbw = scratch(cells * 4);
+      for (let i = 0; i < at.length; i++) if (at[i] >= 0) rgbw[at[i]] = onScreen(out[i]);
+      const shown: Resolved[] = new Array(cells);
       let top = 0;
       for (let c = 0; c < cells; c++) {
         const r = rgbw[c * 4], gg = rgbw[c * 4 + 1], b = rgbw[c * 4 + 2], w = rgbw[c * 4 + 3], d = Math.max(r, gg, b, w);
         top = Math.max(top, d);
-        shown.push(d > 0 ? { intensity: d, color: { r: r / d, g: gg / d, b: b / d }, ...(w ? { white: w / d } : {}) } : { intensity: 0, color: { r: 0, g: 0, b: 0 } });
+        if (d <= 0) { shown[c] = { intensity: 0, color: BLACK }; continue; }
+        const one: Resolved = { intensity: d, color: { r: r / d, g: gg / d, b: b / d } };
+        if (w) one.white = w / d;
+        shown[c] = one;
       }
       if (shownAll === stage) shownAll = { ...stage };
       shownAll[f.id] = { ...stage[f.id], intensity: top, cells: shown };

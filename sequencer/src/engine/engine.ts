@@ -730,10 +730,10 @@ export class Engine {
   }
 
   // ---- one frame
-  tick(): Frame {
-    const now = this.now();
-    const show = this.getShow();
-    const presets = this.presetMap();
+  // The clocks only (seconds, beats), as a frame moves them on: what a frame that isn't worked out
+  // still does (this page's engine, on a frame the screen doesn't show: Auto GO and the beat shown
+  // keep their time). The next tick() goes on from here.
+  advance(now = this.now()) {
     // The effect clocks: seconds, and beats at the tempo (so a tempo change doesn't jump).
     // (by the clock, not capped: a page busy for half a second lost that half second here while the
     // output thread's clock went on, and the stage and Auto GO ran half a beat off the effects on
@@ -751,6 +751,12 @@ export class Engine {
       this.beats += step; this.nudge -= step;
       if (Math.abs(this.nudge) < 1e-6) this.nudge = 0;
     }
+  }
+  tick(): Frame {
+    const now = this.now();
+    this.advance(now);
+    const show = this.getShow();
+    const presets = this.presetMap();
 
     // Auto-advance (wait / follow / beats) and finished releases.
     for (const [id, p] of this.players) {
