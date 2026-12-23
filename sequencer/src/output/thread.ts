@@ -221,6 +221,7 @@ self.onmessage = (e: MessageEvent<ToThread>) => {
       // (with what went to it since its last report: the plain universes' messages a second)
       const p = ports.get(m.key);
       if (!p) break;
+      if (!p.pix.size) { p.pace.reset(); break; }          // (nothing to give way: no pixel-only universes)
       const now = performance.now(), s = Math.max(0.25, (now - p.heard.at) / 1000);
       p.pace.said(m.fps, m.drops, (p.plain - p.heard.plain) / s, p.pix.size, 1000 / PERIOD);
       p.heard = { at: now, plain: p.plain };
