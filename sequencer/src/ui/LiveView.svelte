@@ -581,6 +581,8 @@
               title={page.locked ? 'Locked for the show: hold to unlock' : 'Lock the page for the show: only playing, no editing (with a PIN or without)'} aria-label={page.locked ? 'Unlock page (hold)' : 'Lock page'}>
         <Icon name={page.locked ? 'lock' : 'unlock'} /></button>
     {/if}
+    <!-- (a dark booth: the whole screen dimmed, quick to reach, locked or not; this browser keeps it) -->
+    <button class="ghost" class:on={ui.dim} aria-pressed={ui.dim} onclick={() => ui.setDim(!ui.dim)} title={ui.dim ? 'Dimmed for the booth: back to full brightness' : 'Dim the screen for a dark booth (this browser keeps it)'} aria-label="Dim the screen"><Icon name="moon" /></button>
     {#if !narrow}<button class="ghost" onclick={full} title="Full screen" aria-label="Full screen"><Icon name="live" /></button>{/if}
     <!-- (on a phone Add sits by Done; elsewhere it's in the bar's free room with the hint, so pressing
          Edit moves none of the buttons on the right) -->

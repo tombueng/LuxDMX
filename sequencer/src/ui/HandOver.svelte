@@ -32,6 +32,7 @@
     {:else}<p class="warn">No LuxDMX box is connected: nothing reaches the lights.</p>{/if}
     <div class="do">
       <button onclick={lock} disabled={locked}><Icon name="lock" />{locked ? 'The page is locked' : 'Lock the page…'}</button><span class="faint">Only playing: nothing can be changed or deleted by mistake.</span>
+      <button class:on={ui.dim} aria-pressed={ui.dim} onclick={() => ui.setDim(!ui.dim)}><Icon name="moon" />{ui.dim ? 'The screen is dimmed' : 'Dim the screen'}</button><span class="faint">For a dark booth: darker, the pictures and the stage dimmed. This browser keeps it; the moon on Live switches it.</span>
       <button onclick={() => { if (!app.printHandover()) ui.toast('The browser blocked the window: allow pop-ups for this page'); }}><Icon name="printer" />Print this sheet</button><span class="faint">With all the looks, their keys and what to do when it goes dark.</span>
       <button onclick={() => (withSongs ? app.exportShowWithSongs() : app.exportShow())}><Icon name="download" />{withSongs ? 'The show with its songs' : 'The show as a file'}</button><span class="faint">For their own laptop: dropped on this app there, it opens on the looks.</span>
     </div>

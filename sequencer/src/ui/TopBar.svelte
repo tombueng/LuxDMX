@@ -138,6 +138,7 @@
       { heading: `This version: ${BUILD}${ui.newVersion ? ` (${ui.newVersion} is out)` : ''}` },
       { label: ui.holdUpdates ? 'Stay on this version: on' : 'Stay on this version (no updates by themselves)', icon: ui.holdUpdates ? 'lock' : 'unlock', run: async () => { const on = !ui.holdUpdates; ui.holdUpdates = on; ui.toast(await holdUpdates(on), 6000); } },
       { label: ui.newVersion ? 'Update now' : 'Look for an update now', icon: 'update', run: async () => ui.toast(await updateNow(), 6000) },
+      { label: ui.dim ? 'Dim the screen (booth) ✓' : 'Dim the screen (booth)', icon: 'moon', run: () => { ui.setDim(!ui.dim); ui.toast(ui.dim ? 'Dimmed for the booth: this browser keeps it. The moon on Live, or here, brings it back.' : 'The screen at full brightness again', 4000); } },
       { label: 'Interface size', icon: 'search', stepper: { value: () => `${Math.round(ui.zoom * 100)}%`, minus: () => ui.setZoom(ui.zoom - 0.1), plus: () => ui.setZoom(ui.zoom + 0.1), reset: () => ui.setZoom(1), minusOff: () => ui.zoom <= 0.7, plusOff: () => ui.zoom >= 1.6 } },
     ]);
   }
