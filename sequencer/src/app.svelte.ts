@@ -4584,21 +4584,26 @@ class App {
   }
   // before a press that changes the stage (the song's clock plays its looks: not while it runs)
   private pressed: Moment | null = null;       // (how it was right after that press)
+  // (how it was, in a few words: a staff page says "Before: Welcome" under Now, review 28)
+  beforeSaid = $state('');
   keepMoment() {
     if (this.timeline.playing) return;
-    this.moments.push(this.moment()); this.canPutBack = true;
-    queueMicrotask(() => { this.pressed = this.moment(); });
+    const m = this.moment();
+    this.moments.push(m); this.canPutBack = true;
+    queueMicrotask(() => { this.pressed = this.moment(); this.saidBefore(); });
   }
+  private saidBefore() { const b = this.moments.peek(this.moment()); this.beforeSaid = b ? momentSaid(this.show, b) : ''; }
   putBack() {
     if (this.timeline.playing) { ui.toast('While a song plays, its looks come by its clock: pause it first', 3000); return; }
     const now = this.moment(), p = this.pressed;
     // (only the master moved since the last press: that comes back, the look stays)
     if (p && Math.abs(p.gm - now.gm) > 0.005 && sameBut(p, now)) { this.toMoment({ ...now, gm: p.gm }); ui.toast(`The master is back at ${Math.round(p.gm * 100)} %`, 3000); return; }
     const m = this.moments.pop(now);
-    if (!m) { this.canPutBack = false; ui.toast('Nothing to put back: this is how it was', 2500); return; }
+    if (!m) { this.canPutBack = false; this.beforeSaid = ''; ui.toast('Nothing to put back: this is how it was', 2500); return; }
     this.toMoment(m);
     this.pressed = this.moment();
-    ui.toast(`Back as it was: ${momentSaid(this.show, m)}`, 5000, { label: 'No, the other way', run: () => { this.moments.push(this.moment()); this.toMoment(now); } });
+    this.saidBefore();
+    ui.toast(`Back as it was: ${momentSaid(this.show, m)}`, 5000, { label: 'No, the other way', run: () => { this.moments.push(this.moment()); this.canPutBack = true; this.toMoment(now); this.saidBefore(); } });
   }
   private firesMachines(e: Effect) { return ((e.group ? this.show.groups.find((g) => g.id === e.group)?.fixtures : e.fixtures) ?? []).some((f) => this.isMachineFx(f)); }
   private toMoment(m: Moment, fade = 0.5) {
@@ -5267,7 +5272,7 @@ class App {
     this.changedAt = s.meta.changed || s.meta.modified || new Date().toISOString();
     delete s.meta.changed;                     // (kept in changedAt, written with every save: the undo steps and the show as text don't carry it)
     if (!s.meta.id) s.meta.id = newId('show');      // (a show from before ids gets its own now)
-    this.moments.clear(); this.canPutBack = false; this.pressed = null;
+    this.moments.clear(); this.canPutBack = false; this.pressed = null; this.beforeSaid = '';
     ui.intro = false;                                              // (the demo's: it went on talking over a show of one's own)
     this.leaveUnseen();
     this.thread.showChanged();

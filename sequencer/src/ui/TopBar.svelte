@@ -143,7 +143,12 @@
   }
   function key(e: KeyboardEvent) {
     const tag = (e.target as HTMLElement).tagName;
-    if (tag === 'INPUT' || tag === 'TEXTAREA' || app.locked) return;     // locked: no undo of the show behind the page
+    if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+    // locked: no undo of the show behind the page; a wrong press has its own way back, said
+    if (app.locked) {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); ui.toast(app.show.settings.lockTouch ? 'Locked: the show stays as it is. A wrong press: tap As it was.' : 'Locked: the show stays as it is. A wrong press: Backspace, or As it was, puts the stage back.', 4000); }
+      return;
+    }
     // On Live, Ctrl+Z took the last recorded cue out of the play mid-show and froze the stage on its
     // look: a step that takes cues out is for Program, a wrong press on Live is Backspace
     const undoKey = (e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 'z' || e.key.toLowerCase() === 'y');

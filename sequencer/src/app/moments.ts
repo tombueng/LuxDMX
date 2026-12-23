@@ -24,6 +24,11 @@ export class Moments {
     while (m && same(m, now)) m = this.all.pop();
     return m;
   }
+  // the one pop would give, left where it is (what "Before" says on a staff page)
+  peek(now: Moment): Moment | undefined {
+    for (let i = this.all.length - 1; i >= 0; i--) if (!same(this.all[i], now)) return this.all[i];
+    return undefined;
+  }
   clear() { this.all = []; }
 }
 // (which lists and looks, not the order of their starting. The looks played before it count: they left lights on)

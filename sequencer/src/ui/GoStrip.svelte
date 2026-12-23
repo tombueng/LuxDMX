@@ -72,6 +72,8 @@
       </div>
       <!-- (said when it changes: a GO from the keyboard says which cue is up) -->
       <div class="now" role="status" title={now ? `${cueNumber(list, st!.index)}. ${now.name}` : undefined}><span class="faint">Now</span> <b>{now ? `${cueNumber(list, st!.index)}. ${now.name}` : '(nothing)'}</b></div>
+      <!-- (a staff page: a wrong look pressed, what was on before, and the way back next to it) -->
+      {#if !stepping && app.beforeSaid}<div class="nxt was" data-testid="before"><span class="faint">Before</span> {app.beforeSaid}</div>{/if}
       {#if stepping}<div class="nxt" title={next ? `${cueNumber(list, list.cues.indexOf(next))}. ${next.name}` : undefined}><span class="faint">Next</span> {next ? `${cueNumber(list, list.cues.indexOf(next))}. ${next.name}` : 'end of the list'}{#if atEnd}<button class="ghost sm top" onclick={() => { app.jump(list.id, 0); ui.toast(`${list.name} from the top: ${cueNumber(list, 0)}. ${list.cues[0].name}`, 2500); }} title="Programmed to the end? Cue 1 with its fade, no blackout first">From the top</button>{/if}{#if next && now && now.advance.mode !== 'manual'}{' '}{#if st?.holding}<span class="auto-next holding" title="Jumped onto by hand: it stays here. GO plays on to the next cue.">held here, GO plays on</span>{:else}<span class="auto-next">goes by itself</span>{/if}{/if}</div>{/if}
       <!-- the next cue's note is the standby ("when the lamp goes off"): its own line, readable in a dark booth -->
       {#if next?.note}<div class="standby" title={next.note}>{next.note}</div>{/if}
@@ -95,6 +97,7 @@
     {#if !app.locked && stepping && !play}<button class="tap" onpointerdown={(e) => { e.preventDefault(); app.tap(e.timeStamp / 1000); }} onclick={(e) => { if (!e.detail) app.tap(); }} aria-label="Tap the tempo, now {Math.round(app.bpm)} BPM{app.midiBpm !== null ? ' from the MIDI clock' : ''}" title={app.midiBpm !== null ? 'The tempo comes from the MIDI clock (a tap does nothing while it runs)' : undefined}>{app.midiBpm !== null ? 'Clock' : 'Tap'} <b>{Math.round(app.bpm)}</b></button>{/if}
     {#if stepping && !play && !app.locked}<BarOne />{/if}
     <span class="grow"></span>
+    {#if !stepping}<button class="before big" onclick={() => app.putBack()} disabled={!app.canPutBack || app.timeline.playing} title="A wrong look pressed? The stage back to how it was before it (Backspace). The show doesn't change."><Icon name="undo" size={18} /> As it was</button>{/if}
     {@render bo()}
   </div>
 {:else}
@@ -134,7 +137,10 @@
   .gol { display: inline-flex; align-items: center; gap: .35rem; }
   .gon { font-size: .76rem; font-weight: 600; letter-spacing: 0; opacity: .75; max-width: 9rem; overflow: hidden; text-overflow: ellipsis; }
   .go:hover:not(:disabled) { background: #5be070; }
+  :global(html.dim) .go:hover:not(:disabled) { background: #4cbb5e; }
+  :global(html.dim) .gon { opacity: 1; }        /* (the darker green of the booth: the list's name at full, it stays readable) */
   .back, .before { padding: .4rem .8rem; }
+  .before.big { min-width: 7.5rem; justify-content: center; gap: .35rem; font-weight: 600; }
   /* (one width whatever the cues are called: Release and Auto GO after it stay where the hand is, a
      long name is cut short with …, the whole name in its tooltip) */
   .info { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto auto; column-gap: .8rem; align-items: center; min-width: 0; position: relative; padding-bottom: .3rem; flex: 0 1 auto; width: clamp(16rem, 30vw, 26rem); }

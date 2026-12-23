@@ -448,8 +448,9 @@
       if (app.locked && !app.blackout) { ui.toast('Locked for the show: hold the Blackout button to black out', 3000); return; }
       app.pressBlackout(e.timeStamp); return;
     }
-    // (a wrong press: the stage as it was before it)
-    if (!w && e.key === 'Backspace' && page?.go !== false) { e.preventDefault(); if (!e.repeat) app.putBack(); return; }
+    // (a wrong press: the stage as it was before it; a staff page too, locked or not: it never
+    // changes the show. Touch only means touch only.)
+    if (!w && e.key === 'Backspace' && !(app.locked && app.show.settings.lockTouch)) { e.preventDefault(); if (!e.repeat) app.putBack(); return; }
     if (!w || e.repeat) return;
     e.preventDefault();
     if (app.locked && app.show.settings.lockTouch) { if (!keyToldAt || Date.now() - keyToldAt > 8000) { keyToldAt = Date.now(); ui.toast('Locked, touch only: tap the buttons', 2500); } return; }
