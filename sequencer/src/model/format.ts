@@ -93,19 +93,54 @@ function stripProtoKeys(root: unknown): number {
 
 // Pretty for files people may open; compact (pretty: false) for the browser's storage.
 export function serializeShow(show: Show, pretty = true): string {
-  show.format = FORMAT;
-  // (a newer file this version opened keeps its own numbers: a later app mustn't redo its upgrades)
-  if (!show.formatVersion || semverCmp(show.formatVersion, FORMAT_VERSION) < 0) show.formatVersion = FORMAT_VERSION;
-  if (!show.minReaderVersion || semverCmp(show.minReaderVersion, MIN_READER) < 0) show.minReaderVersion = MIN_READER;
-  // what a reader must know to play it: cells, when the show has any (others it brought, kept)
-  const req = new Set((show.requiredFeatures ?? []).filter((f) => f !== 'cells'));
-  if (usesCells(show)) req.add('cells');
-  show.requiredFeatures = [...req];
+  Object.assign(show, headOf(show, usesCells(show)));
   show.meta.modified = new Date().toISOString();
   show.meta.app = APP;
   return JSON.stringify(show, null, pretty ? 2 : undefined);
 }
+// What every saved show says about its format, as serializeShow writes it
+export type ShowHead = Pick<Show, 'format' | 'formatVersion' | 'minReaderVersion' | 'requiredFeatures' | 'meta'>;
+function headOf(show: Omit<ShowHead, 'meta'>, cells: boolean): Omit<ShowHead, 'meta'> {
+  // what a reader must know to play it: cells, when the show has any (others it brought, kept)
+  const req = new Set((show.requiredFeatures ?? []).filter((f) => f !== 'cells'));
+  if (cells) req.add('cells');
+  return {
+    format: FORMAT,
+    // (a newer file this version opened keeps its own numbers: a later app mustn't redo its upgrades)
+    formatVersion: !show.formatVersion || semverCmp(show.formatVersion, FORMAT_VERSION) < 0 ? FORMAT_VERSION : show.formatVersion,
+    minReaderVersion: !show.minReaderVersion || semverCmp(show.minReaderVersion, MIN_READER) < 0 ? MIN_READER : show.minReaderVersion,
+    requiredFeatures: [...req],
+  };
+}
+// The same compact text as serializeShow(JSON.parse(json), false), from the show's compact text, its
+// format fields and meta as they are in it (`show`), and whether it uses cells (usesCells), without
+// making the whole show into text again: only its format fields and its meta are put in (a big pixel
+// show is megabytes: parsing and writing it again was most of every save, review 28). `meta`: what
+// goes into the meta besides modified and app. Undefined when the text isn't laid out as expected
+// (the caller does it the long way).
+export function serializeFrom(json: string, show: ShowHead, cells: boolean, meta: Partial<Show['meta']> = {}): string | undefined {
+  let out = json;
+  const put = (key: string, was: unknown, now: unknown) => {
+    const to = `"${key}":${JSON.stringify(now)}`;
+    if (was === undefined) {
+      if (out.includes(`"${key}":`) || !out.endsWith('}')) return false;
+      out = out.slice(0, -1) + (out.length > 2 ? ',' : '') + to + '}';
+      return true;
+    }
+    const from = `"${key}":${JSON.stringify(was)}`, at = out.indexOf(from);
+    // (exactly once, and as a key of the show itself: right after its "{" or a ",")
+    if (at < 1 || out.indexOf(from, at + 1) >= 0 || (out[at - 1] !== '{' && out[at - 1] !== ',')) return false;
+    if (from !== to) out = out.slice(0, at) + to + out.slice(at + from.length);
+    return true;
+  };
+  const head = headOf(show, cells) as unknown as Record<string, unknown>, own = show as unknown as Record<string, unknown>;
+  for (const k of ['format', 'formatVersion', 'minReaderVersion', 'requiredFeatures']) if (!put(k, own[k], head[k])) return undefined;
+  if (!show.meta || !put('meta', show.meta, { ...show.meta, ...meta, modified: new Date().toISOString(), app: APP })) return undefined;
+  return out;
+}
 
+// Could the show's text have single cells in it? (false: it has none, for sure; true: look, usesCells)
+export const mayUseCells = (json: string) => json.includes('"cells":{"') || /"cells":\[[^\]]/.test(json);
 // single cells anywhere that changes how the show plays
 export function usesCells(s: Show): boolean {
   const has = (v: { cells?: unknown } | undefined) => !!v?.cells && Object.keys(v.cells as object).length > 0;

@@ -8,7 +8,10 @@ RDM ids, and new attributes; 1.3.0 added `meta.id`, `meta.changed` and the venue
 cells says so in `requiredFeatures`, so an older reader refuses it instead of playing it wrong). The TypeScript types in `src/model/types.ts` are the same thing in code.
 
 The format is open: read it, write it, generate it from a script. Nothing in it is encrypted or
-tied to this app. A JSON Schema for checking files is in `schema/luxdmx-show.schema.json` (it
+tied to this app. A downloaded file is laid out for reading (indented by two spaces), unless it's
+over a megabyte without that: a big pixel show (a wall of strips with a colour per pixel) comes
+compact on one line, three times smaller, and any JSON tool lays it out again (`jq . show.luxdmx.json`).
+Readers must take both: the layout carries nothing. A JSON Schema for checking files is in `schema/luxdmx-show.schema.json` (it
 allows unknown fields everywhere, like readers must).
 
 ## Versioning, and what readers must do
