@@ -12,10 +12,11 @@ import { focusEntry, focusOf, hangOf, putFocus, putHang, putRoom, roomOf, sameHa
 import { positionsToPresets, type PositionPass } from './model/positionPresets';
 import { DEFAULT_PRIO, setOutputs } from './output/wire';
 import { cleanHost, hostProblem } from './model/host';
-import { emptyShow, mendPastedCue, parseShow, serializeShow, FormatError, FORMAT_VERSION } from './model/format';
+import { emptyShow, mayUseCells, mendPastedCue, parseShow, serializeFrom, serializeShow, usesCells, FormatError, FORMAT_VERSION, type ShowHead } from './model/format';
 import { capsOf, channelMap, withSpans, headCellsOf, isFogTimer, isLooks, isPlay, kindOf, lightName, modeOf, typeMap, type FixtureKind } from './model/library';
 import { isWide, layoutOfLight, placesOfLight, spansOf } from './model/pixelLayout';
 import { ledOfLight, ledShown, unservedPixels } from './app/leds';
+import { clockSource, restAfter } from './app/clock';
 import { CELL_ATTRS, CELL_MOVES, type CellMove, type CellValues, type Channel, type Color, type NumAttr, type Cue, type CueList, type Effect, type Fixture, type Venue, type Group, type FixtureType, type Page, type Preset, type PresetRef, type PresetKind, type Resolved, type Show, type Values, type Widget } from './model/types';
 import { calMarks, opticsOf, type PanTilt } from './model/fixtureSetup';
 import { keepAims, keepFixedAims, keptNote, turnedNote, turnsToAim, type KeptAims } from './model/keepAim';
@@ -75,7 +76,7 @@ import { cellLookAt, resolveValues } from './engine/resolve';
 import { numberFixtures } from './model/numbers';
 import { runCommand } from './app/command';
 import { untrack } from 'svelte';
-import { Engine, GENTLE_LEVEL, LIGHT } from './engine/engine';
+import { Engine, GENTLE_LEVEL, LIGHT, type Frame } from './engine/engine';
 import { load } from './perf/load.svelte';
 import { atmosAndMachines, machinesSafe, zeroedFrames } from './output/safe';
 import { OutputThread } from './output/host.svelte';
@@ -100,6 +101,8 @@ const selKey = (ids: string[]) => [...ids].sort().join('\n');
 
 const KEY = 'luxdmx.seq.show';
 const FPS = 40;
+// a show file bigger than this (compact) is downloaded compact, not laid out for reading
+export const PRETTY_MAX = 1_000_000;
 const UNDO_DEPTH = 100;
 const UNDO_BYTES = 30_000_000;      // and never more than this much text in the undo history
 // ms: a reload, not a tab restored hours later (a few minutes: a tab that crashed after hours and was
@@ -307,6 +310,8 @@ class App {
   // the same, every frame and not reactive: the 3D stage reads it as it draws (its movers move as
   // smoothly as it draws, whatever the panels' update rate: perf/load.svelte.ts)
   stageNow: Record<string, Resolved> = {};
+  // when a 3D stage last drew (it reads every frame's values: the screen's engine then works out every frame)
+  drew3d = -1e9;
   // what the stage pictures draw: the stage, with pixel lights shown as their LEDs really light
   // (the box's curve: what it turns off is dark, see ledShown); for the 3D stage as it draws, and as
   // the screen's copy for the 2D one. Worked out when it's first asked for after a frame: a frame
@@ -584,7 +589,11 @@ class App {
     // (a command right after an edit in a form, a GO clicked after changing a cue's action: the
     // save that's due runs first, so the thread has the edit; a GO from the keyboard comes before
     // its key's own "maybe changed" and costs nothing)
-    this.thread.beforeCommand = () => { if (this.savePending && !this.holdUndo) this.checkpoint(true); };
+    // (not while another show is coming in: that save would be the old show's, taken as the one
+    // that's open, and the thread kept playing it, box dark, review 28)
+    // (and an engine command, GO, a flash, a fade: the screen shows it on the next frame, not up to
+    // n frames later on a busy computer)
+    this.thread.beforeCommand = () => { this.uiN = 1e9; if (this.savePending && !this.holdUndo && !this.replacing) this.checkpoint(true); };
     this.startClock();
     onMidi((m) => this.midiIn.take(m));
     onMidiClock((b, at, _dev, pos) => this.clockIn(b, at, pos));
@@ -831,20 +840,38 @@ class App {
     for (const b of this.bridges) { if (b.sendFinal) b.sendFinal(off, t); else for (const [uni, data] of off) b.send(uni, data, t); }
   }
 
-  // The 40 Hz output clock. A Worker keeps time: timers in a background tab are slowed to once a
-  // second (or once a minute), a Worker's messages are not, so the show keeps running when you
-  // switch tabs.
+  // The 40 Hz clock of this page's frames. A Worker keeps time: timers in a background tab are slowed
+  // to once a second (or once a minute), a Worker's messages are not, so the show keeps running when
+  // you switch tabs.
+  // One frame at a time: the Worker sends the next tick only once this page says the last frame is
+  // done (Svelte's updates of it included), on its 25 ms beat, and after a frame that took longer
+  // than ~15 ms not before the page has had a rest of half that frame's time (at most 100 ms):
+  // timers, clicks and keys always get their turn, whatever a frame costs. It used to send every
+  // 25 ms whatever happened: frames slower than that queued up and ran back to back, and a busy
+  // laptop took a click after minutes (GO took 148 s to show at 6x CPU, review 28).
+  // A frame that doesn't come in time is skipped, not caught up: everything in the engine goes by
+  // the clock, so the next frame shows what that moment shows. (The DMX goes out from the output
+  // thread on its own clock; for a box this page sends to, frames come less often, never wrong.)
   private startClock() {
+    const frame = (done: (ms: number) => void) => {
+      const t0 = performance.now();
+      try { this.tick(); } finally {
+        // (after the updates Svelte runs for this frame: they're queued before this, in the same task)
+        queueMicrotask(() => done(restAfter(performance.now() - t0)));
+      }
+    };
     try {
-      const src = `setInterval(() => postMessage(0), ${1000 / FPS});`;
-      const w = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
-      let last = 0;
-      // After a freeze the queued ticks would all run back to back: skip the ones that come too soon.
-      w.onmessage = () => { const t = performance.now(); if (t - last < 15) return; last = t; this.tick(); };
-      w.onerror = () => { w.terminate(); setInterval(() => this.tick(), 1000 / FPS); };
+            const w = new Worker(URL.createObjectURL(new Blob([clockSource(1000 / FPS)], { type: 'text/javascript' })));
+      w.onmessage = () => frame((r) => w.postMessage(r));
+      w.onerror = () => { w.terminate(); this.timerClock(frame); };
       return;
     } catch { /* no Workers (very old browser, or blocked): a plain timer */ }
-    setInterval(() => this.tick(), 1000 / FPS);
+    this.timerClock(frame);
+  }
+  private timerClock(frame: (done: (ms: number) => void) => void) {
+    let due = performance.now();
+    const go = () => frame((r) => { const now = performance.now(); due = Math.max(due + 1000 / FPS, now + r); setTimeout(go, Math.max(0, due - now)); });
+    setTimeout(go, 0);
   }
 
   // The list GO plays in Live: the one chosen there, else the first (the main show), never just
@@ -1269,11 +1296,20 @@ class App {
   private persist(json: string, now = false): Promise<void> {
     this.saved = false;
     this.pendingSave = json;
+    // (what the stored copy's text needs besides it, taken now, while the show is the one in it)
+    const s = this.show;
+    this.pendingHead = { json, cells: mayUseCells(json) && usesCells(s),
+      head: { format: s.format, formatVersion: s.formatVersion, minReaderVersion: s.minReaderVersion, requiredFeatures: s.requiredFeatures && [...s.requiredFeatures], meta: $state.snapshot(s.meta) as Show['meta'] } };
     if (now) return this.flushSave();
     if (this.saveSoon === undefined) {
-      // (after the frame the change is drawn in; a hidden tab draws no frames: the timer then)
-      this.saveSoon = setTimeout(() => this.flushSave(), 250);
-      if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => setTimeout(() => this.flushSave(), 0));
+      // (after the frame the change is drawn in, when the page has a moment (a busy one: within a
+      // second); a hidden tab draws no frames: the timer then. Edits that come quicker than that are
+      // one write, of the newest.)
+      this.saveSoon = setTimeout(() => this.flushSave(), 1000);
+      if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => {
+        if (typeof requestIdleCallback === 'function') requestIdleCallback(() => this.flushSave(), { timeout: 1000 });
+        else setTimeout(() => this.flushSave(), 0);
+      });
     }
     return Promise.resolve();
   }
@@ -1287,7 +1323,7 @@ class App {
   private async writeNow(json: string) {
     const n = ++this.writes;
     this.saved = false;
-    const text = this.fileText(JSON.parse(json), false);
+    const text = this.storedText(json);
     // (the show it's of, taken with its text: after the wait below another show may be open, and its
     // id got the old show's text, review 13)
     const meta = this.metaOf();
@@ -1333,10 +1369,19 @@ class App {
   }
   // when the open show last really changed (a save alone isn't a change): written as meta.changed
   changedAt = new Date().toISOString();
-  // the show as its file text, with when it last changed (the show on screen keeps its old meta)
+  // the show as its file text, with when it last changed (the show on screen keeps its old meta).
+  // A file to download is laid out for reading, unless the show is big (over a megabyte compact:
+  // a pixel wall with a colour per pixel; laid out it's three times that, and nobody reads it by hand).
   fileText(show: Show = JSON.parse(JSON.stringify(this.show)), pretty = true): string {
     show.meta.changed = this.changedAt;
-    return serializeShow(show, pretty);
+    return serializeShow(show, pretty && this.lastSnap.length < PRETTY_MAX);
+  }
+  // What the browser keeps: compact, made from the save's text as it is (only the format fields and
+  // the meta put in), not parsed and written out again; the long way when that can't be done.
+  private pendingHead: { json: string; cells: boolean; head: ShowHead } | null = null;
+  private storedText(json: string): string {
+    const h = this.pendingHead?.json === json ? this.pendingHead : null;
+    return (h && serializeFrom(json, h.head, h.cells, { changed: this.changedAt })) || this.fileText(JSON.parse(json), false);
   }
   saveFailed = $state(false);
   savedAt = 0;                      // when this show was last saved (the save stamps a copy, the show on screen keeps its old meta)
@@ -1566,42 +1611,59 @@ class App {
     const blindOut = this.output === 'live' ? null : this.blindFrames();
     this.thread.sync(this.engine, this.show, this.quiet || (this.output !== 'live' && !blindOut), blindOut, this.bridges,
       this.show.outputs.devices.find((d) => d.host === LINK)?.proto ?? 'artnet');
-    const { frames, stage, look } = this.engine.tick();
-    if (this.engine.blackout !== this.bo) this.bo = this.engine.blackout;   // a cue action changed it (at once: the Blackout key toggles from it)
-    if (this.engine.armed) this.keepHeld();
-    let shows = { stage, look, frames };
-    if (un) {
-      un.engine.programmer = this.progSnap; un.engine.bpm = this.bpm; un.engine.syncBeats(this.engine.beatCount);
-      shows = un.engine.tick();
-    }
-    this.stageNow = shows.stage;
     // (nothing from this page reaches a box: the thread serves every one that's there, or nothing goes
     // out; and how late the thread itself is)
-    load.outputSafe = this.quiet || (this.output !== 'live' && !blindOut) || this.bridges.every((b) => b.state !== 'ready' || this.thread.serves(b));
+    const safe = this.quiet || (this.output !== 'live' && !blindOut) || this.bridges.every((b) => b.state !== 'ready' || this.thread.serves(b));
+    load.outputSafe = safe;
     load.threadLate = this.thread.running && !this.thread.stats.quiet ? this.thread.stats.late : 0;
-    // ---- what goes out from this page (a box the thread doesn't serve, older firmware), before the screen
-    // A universe nothing drives any more (last fixture removed, wizard closed) gets zeros for a
-    // couple of seconds, so the box doesn't keep showing the last value until its source timeout.
+    // The screen's engine works a frame out when something shows it: the panels and the plan (every
+    // frame, or every n-th while the computer is busy, perf/load.svelte.ts; a fresh start or a change
+    // of look at once), a 3D stage drawing (it reads every frame), or a box this page sends to. On the
+    // frames in between only its clocks move on (Auto GO and the beat keep their time); what plays
+    // goes by the clock, so the next frame worked out is the same as it would have been. (It worked
+    // out all of every frame, 40 a second, while the screen showed every 6th: review 28.)
+    const showNow = ++this.uiN >= load.uiEvery || this.shownRev !== this.rev;
+    const work = showNow || !safe || !!un || this.engine.armed || performance.now() - this.drew3d < 300;
     const t = performance.now();
-    for (const u of frames.keys()) this.recentUnis.set(u, t);
-    for (const [u, at] of this.recentUnis) {
-      if (frames.has(u)) continue;
-      if (t - at > 2000) this.recentUnis.delete(u); else frames.set(u, new Uint8Array(512));
-    }
+    let frames: Map<number, Uint8Array> | null = null, shows: Frame | null = null;
+    if (work) {
+      // (what Record would store: only for the screen's copy)
+      this.engine.wantLook = showNow;
+      let f: Frame;
+      try { f = this.engine.tick(); } finally { this.engine.wantLook = true; }
+      frames = f.frames; shows = f;
+      if (un) {
+        un.engine.programmer = this.progSnap; un.engine.bpm = this.bpm; un.engine.syncBeats(this.engine.beatCount);
+        shows = un.engine.tick();
+      }
+      this.stageNow = shows.stage;
+      // ---- what goes out from this page (a box the thread doesn't serve, older firmware), before the screen
+      // A universe nothing drives any more (last fixture removed, wizard closed) gets zeros for a
+      // couple of seconds, so the box doesn't keep showing the last value until its source timeout.
+      for (const u of frames.keys()) this.recentUnis.set(u, t);
+      for (const [u, at] of this.recentUnis) {
+        if (frames.has(u)) continue;
+        if (t - at > 2000) this.recentUnis.delete(u); else frames.set(u, new Uint8Array(512));
+      }
+    } else this.engine.advance();
+    if (this.engine.blackout !== this.bo) this.bo = this.engine.blackout;   // a cue action changed it (at once: the Blackout key toggles from it)
+    if (this.engine.armed) this.keepHeld();
     // Changes go out at once, a static look as a 4 Hz heartbeat (the bridge decides). Not before
     // anything plays after a fresh start: the box keeps holding the look it had (a tablet switched
     // off and on again mustn't black out the bar it was lighting).
     if (this.quiet && ([...this.engine.players.values()].some((p) => p.running) || Object.keys(this.engine.programmer).length || this.engine.liveEffects().length
       || Object.keys(this.live).length || this.testOverlay || this.settingUp || (this.highlight && !un) || this.blackout || this.grandMaster < 1)) this.quiet = false;
     if (!this.quiet && this.outLockFor !== this.showId) void this.takeOutput();
-    // live: this frame; blind: the look that was out when it went blind, nothing new
-    const out = this.output === 'live' ? frames : this.blindFrames();
-    // (not where the output thread sends: a late frame from here would put an older look back)
-    if (!this.quiet && out) for (const b of this.bridges) { if (this.thread.serves(b)) continue; for (const [uni, data] of out) b.send(uni, data, t); }
+    if (frames && shows) {
+      // live: this frame; blind: the look that was out when it went blind, nothing new
+      const out = this.output === 'live' ? frames : this.blindFrames();
+      // (not where the output thread sends: a late frame from here would put an older look back)
+      if (!this.quiet && out) for (const b of this.bridges) { if (this.thread.serves(b)) continue; for (const [uni, data] of out) b.send(uni, data, t); }
+      if (this.output === 'live' && !this.quiet) this.lastSent = frames;
+      // (what the pictures draw, after the frame has gone out: nothing the screen does comes before it)
+      this.ledFrom = { stage: shows.stage, frames: shows.frames }; this.ledMemo = null;
+    }
     for (const b of this.bridges) b.watch?.();      // (a box's window shut: said at once, whoever sends to it)
-    if (this.output === 'live' && !this.quiet) this.lastSent = frames;
-    // (what the pictures draw, after the frame has gone out: nothing the screen does comes before it)
-    this.ledFrom = { stage: shows.stage, frames: shows.frames }; this.ledMemo = null;
     // ---- then the rest
     // an effect that can't run is left out (engine.ts): said once, by name
     for (const [id, why] of this.engine.broken) if (!this.saidBroken.has(id)) {
@@ -1634,7 +1696,7 @@ class App {
     for (const [w, until] of Object.entries(this.fogUntil)) if (nowMs >= until) this.expire(w);
     // ---- what the screen shows: every frame, or every n-th while the output needs the time
     // (perf/load.svelte.ts); a fresh start or a change of look shows at once
-    if (++this.uiN >= load.uiEvery || this.shownRev !== this.rev) { this.uiN = 0; this.shownRev = this.rev; this.publish(shows.stage, shows.look, frames); }
+    if (showNow && shows && frames) { this.uiN = 0; this.shownRev = this.rev; this.publish(shows.stage, shows.look, frames); }
     this.remote.tick(t);
     this.timeline.tick();
     if (t - this.schedAt > 5000) { this.schedAt = t; this.runSchedule(); }
@@ -5189,7 +5251,18 @@ class App {
     };
   }
 
+  // Another show is coming in (replaceShow): the engine's commands that stop the old one's lists
+  // go to the output thread as they are, without the show (it's the old one still) and without a save.
+  private replacing = false;
   private replaceShow(s: Show) {
+    this.replacing = true; this.thread.holdShow = true;
+    try { this.replaceShowNow(s); } finally { this.replacing = false; this.thread.holdShow = false; }
+    // the output thread gets the show that's open now, at once (its text was just made for undo).
+    // (It got it with the next frame, unless a save of the old show came in between: then it kept
+    // the old one until the next edit, the box dark and the screen saying Sending, review 28.)
+    this.thread.showJsonIs(this.lastSnap, true);
+  }
+  private replaceShowNow(s: Show) {
     void this.flushSave();                     // the show going: its last save written first, as it is
     this.changedAt = s.meta.changed || s.meta.modified || new Date().toISOString();
     delete s.meta.changed;                     // (kept in changedAt, written with every save: the undo steps and the show as text don't carry it)
