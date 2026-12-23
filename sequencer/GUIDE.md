@@ -761,6 +761,25 @@ Three more demos come with their own room on the 3D stage:
   presets*). Every spot two looks or more share becomes a position preset named after the first look
   that has it (one that already gives the head exactly that spot is used instead), and the looks
   refer to it. Nothing moves on stage; Ctrl+Z takes it back. A spot only one look has stays a number.
+- **Next to a house desk** (the house keeps the house lights, you bring the band's): Venue, *Next to a
+  house desk…* (or Ctrl+K). Per universe:
+  - **Priority** (1 to 200, 100 when not set) goes with every frame to the box and, through LuxDMX
+    Link, out as the sACN priority. Where the box (or another node) merges by priority, the higher
+    source gets the universe and the lower one waits; a house desk usually sends 100. Art-Net has no
+    priority, so a desk on Art-Net doesn't see it.
+  - **The house desk has the channels from …** sends only the channels below that one. A box set to
+    HTP leaves the channels above to the house desk (each source counts only for the channels it
+    sends). In LTP the newest frame takes the whole universe, so the two would take turns: set that
+    output to HTP.
+  - **The house desk has all of it** sends nothing on that universe; the box lets go of you after 4
+    seconds and the desk has it to itself.
+  Your lights on channels you gave away don't go out, and the dialog says which. What the box can't do
+  (yet): give a house desk a range of channels in the middle of a universe you send to, or pick per
+  channel which source wins (that needs per-channel LTP in the box's firmware). HTP between two
+  sources mixes every channel by the higher value, pan and colour too, so never share a universe with
+  moving heads. The honest best: one universe (one output) for the house desk, one for you, nothing
+  shared. The settings are saved with the show, so check them at the next venue (the boxes' list
+  says *Next to a house desk… priority, shared* while something is set).
 - **Edit off stage** (Program, next to Update, or right-click a cue): change a look while another one
   plays. Program shows the look you're changing, the lights go on with what's on stage, also when you
   go to Live and press GO. *Save it* stores it (the look on stage itself changes then, at once),

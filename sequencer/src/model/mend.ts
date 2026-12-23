@@ -25,6 +25,14 @@ export function mendShow(s: any, notes: string[], d: Show): Show {
   s.meta = { ...d.meta, ...s.meta };
   s.outputs = { devices: [], ...(isObj(s.outputs) ? s.outputs : {}) };
   s.outputs.devices = objects(s.outputs.devices, 'Devices', note).filter((x) => typeof x.host === 'string');
+  // (next to a house desk: a priority 1..200 and a first channel 1..512 per universe, else left out)
+  for (const [k, lo, hi, what] of [['priority', 1, 200, 'sACN priority'], ['yield', 1, 512, 'channel left to the house desk']] as const) {
+    const o = s.outputs[k];
+    if (o === undefined) continue;
+    if (!isObj(o)) { delete s.outputs[k]; note(`The ${what} per universe couldn't be read, left out`); continue; }
+    for (const [u, v] of Object.entries(o)) if (!/^\d+$/.test(u) || +u > 32767 || typeof v !== 'number' || !(v >= lo && v <= hi)) { delete o[u]; note(`Universe ${u}: ${what} ${shown(v)} can't be right, left out`); } else o[u] = Math.round(v as number);
+    if (!Object.keys(o).length) delete s.outputs[k];
+  }
   if (!isObj(s.settings)) { note('The show settings couldn\'t be read: the defaults are used'); s.settings = {}; }
   s.settings = { ...d.settings, ...s.settings };
   if (!isObj(s.extensions)) s.extensions = {};

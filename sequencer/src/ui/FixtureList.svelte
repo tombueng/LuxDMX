@@ -99,14 +99,15 @@
         // (a light whose type there isn't in this show: not sent a layout it doesn't have)
         if (gone.length) ui.warn(`${gone.length === 1 ? gone[0] : `${gone.length} lights`}: ${gone.length === 1 ? 'its' : 'their'} fixture type for ${v.name} isn't in this show, so ${gone.length === 1 ? 'it is' : 'they are'} not here tonight. Give ${gone.length === 1 ? 'it' : 'them'} a type (Replace) and save ${v.name} again.`, 12000);
       } })),
-      ...(curVenue ? [{ label: `Save the patch as ${curVenue.name} again`, icon: 'save', run: () => { app.saveVenue(curVenue!.name, curVenue!.id); ui.toast(`${curVenue!.name} saved: every light's address and who's not there`); } }] : []),
+      ...(curVenue ? [{ label: `Save the patch as ${curVenue.name} again`, icon: 'save', run: () => { app.saveVenue(curVenue!.name, curVenue!.id); ui.toast(`${curVenue!.name} saved: every light's address, how it hangs, who's not there, and the focus`); } }] : []),
       { label: vs.length ? 'Save the patch as another venue…' : 'Save the patch as a venue…', icon: 'plus', run: async () => {
-        const name = (await ui.ask('Save the patch as a venue', '', { body: 'Every light\'s universe and address, and which ones aren\'t there (right-click a light: Not here tonight). Pick the venue here before the gig and the lights go on their addresses.', ok: 'Save the venue', check: nameTaken }))?.trim();
+        const name = (await ui.ask('Save the patch as a venue', '', { body: 'Every light\'s universe and address, how it hangs, which ones aren\'t there (right-click a light: Not here tonight), the room and the position presets (the focus). Pick the venue here before the gig and the lights go on their addresses.', ok: 'Save the venue', check: nameTaken }))?.trim();
         if (!name) return;
         app.saveVenue(name);
         ui.toast(`${name} saved. Change the patch for the next venue, save that too; then one pick per night.`, 6000);
       } },
       ...(curVenue ? [{ label: `Forget ${curVenue.name}`, icon: 'trash', run: async () => { if (await ui.confirm(`Forget ${curVenue!.name}?`, 'The lights stay where they are now; only the saved venue goes.')) app.forgetVenue(curVenue!.id); } }] : []),
+      ...(!app.locked ? [{ label: 'Next to a house desk…', icon: 'sliders', run: () => (ui.modal = 'houseDesk') }] : []),
     ]);
   }
   function menu(e: MouseEvent, id: string) {

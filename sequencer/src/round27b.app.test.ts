@@ -270,3 +270,57 @@ describe('R27-1 focus that travels: positions by preset, per venue', () => {
     expect(s.presets.length).toBe(JSON.parse(text).presets.length);
   });
 });
+
+describe('R27-6 next to a house desk', () => {
+  it('priority and the channels left to the house desk go into what the box and Link get', async () => {
+    const w = await import('./output/wire');
+    let pol: any = { priority: { 0: 150 }, yield: { 0: 9, 2: 1 } };
+    w.setOutputs(() => pol);
+    const d = new Uint8Array(512).fill(7);
+    const m = w.dmxMessage(0, d);
+    expect(m.prio).toBe(150);
+    expect(m.data.length).toBe(8);                      // channels 1 to 8; the house desk has 9 up
+    expect(w.dmxMessage(1, d)).toMatchObject({ prio: 100 });
+    expect(w.dmxMessage(1, d).data.length).toBe(512);
+    const f = w.linkFrame(0, d);
+    expect(f[4]).toBe(150);
+    expect(f.length).toBe(6 + 8);
+    // a universe left to the house desk never goes, heartbeat or not
+    const sent = new Map();
+    expect(w.due(sent, 2, d, 0)).toBe(false);
+    expect(w.due(sent, 2, d, 10_000)).toBe(false);
+    expect(w.due(sent, 0, d, 0)).toBe(true);
+    pol = undefined;
+    expect(w.dmxMessage(0, d)).toMatchObject({ prio: 100 });
+    expect(w.dmxMessage(0, d).data.length).toBe(512);
+  });
+
+  it('in the app: set per universe, one Undo each, lights on the desk\'s channels said; a hand-edited file mended', async () => {
+    const { app } = await freshApp();
+    app.show.fixtures.push({ id: 'p1', name: 'PAR 1', typeId: 'gen-drgb', mode: '', universe: 0, address: 1, x: 0.2, y: 0.5 } as never);
+    app.show.fixtures.push({ id: 'p2', name: 'PAR 2', typeId: 'gen-drgb', mode: '', universe: 0, address: 20, x: 0.4, y: 0.5 } as never);
+    app.show.fixtures.push({ id: 'p3', name: 'PAR 3', typeId: 'gen-drgb', mode: '', universe: 1, address: 1, x: 0.6, y: 0.5 } as never);
+    app.checkpoint();
+    expect(app.universesUsed).toEqual([0, 1]);
+    app.setPriority(0, 150);
+    expect(app.show.outputs.priority).toEqual({ 0: 150 });
+    app.setPriority(0, 100);                            // (the default: not kept)
+    expect(app.show.outputs.priority).toBeUndefined();
+    app.undo();
+    expect(app.show.outputs.priority).toEqual({ 0: 150 });
+    app.setYield(0, 22);
+    expect(app.onDeskChannels).toEqual([{ name: 'PAR 2', uni: 0 }]);
+    app.setYield(1, 1);
+    expect(app.onDeskChannels.map((c: any) => c.name)).toEqual(['PAR 2', 'PAR 3']);
+    const { serializeShow, parseShow } = await import('./model/format');
+    const j = JSON.parse(serializeShow(app.show));
+    expect(j.outputs).toMatchObject({ priority: { 0: 150 }, yield: { 0: 22, 1: 1 } });
+    j.outputs.priority = { 0: 150, 1: 900, x: 5 };
+    j.outputs.yield = 'all';
+    const notes: string[] = [];
+    const s = parseShow(JSON.stringify(j), notes);
+    expect(s.outputs.priority).toEqual({ 0: 150 });
+    expect(s.outputs.yield).toBeUndefined();
+    expect(notes.join(' ')).toMatch(/Universe 1: sACN priority 900 can't be right/);
+  });
+});

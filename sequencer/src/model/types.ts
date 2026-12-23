@@ -374,7 +374,9 @@ export interface Show {
   pages: Page[];
   venues?: Venue[];                 // the rig per venue (Club Rex, the town hall): one pick per night
   venue?: string;                   // the venue picked last
-  outputs: { devices: Device[] };
+  // priority: the show's sACN priority by universe (1..200, 100 when not said); yield: by universe, the
+  // first channel left to a house desk (1: the whole universe isn't sent) (R27-6, output/wire.ts)
+  outputs: { devices: Device[]; priority?: Record<string, number>; yield?: Record<string, number> };
   // stage.image: a data: URL drawn under the stage; schedule: the timetable (model/schedule.ts)
   // lockPin: the PIN that unlocks a show locked for the service, as its hash (model/pin.ts;
   // staff-proofing, not security);

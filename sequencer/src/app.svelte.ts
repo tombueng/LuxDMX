@@ -10,6 +10,7 @@ import { placeNew } from './model/place';
 import { freezeGroupNumbers, nextGroupNumber } from './model/groupnum';
 import { focusEntry, focusOf, hangOf, putFocus, putHang, putRoom, roomOf, sameHang } from './model/venueKeep';
 import { positionsToPresets, type PositionPass } from './model/positionPresets';
+import { DEFAULT_PRIO, setOutputs } from './output/wire';
 import { cleanHost, hostProblem } from './model/host';
 import { emptyShow, mendPastedCue, parseShow, serializeShow, FormatError, FORMAT_VERSION } from './model/format';
 import { capsOf, channelMap, withSpans, headCellsOf, isFogTimer, isLooks, isPlay, kindOf, lightName, modeOf, typeMap, type FixtureKind } from './model/library';
@@ -929,6 +930,7 @@ class App {
   // Startup, before the screen is drawn: the show from IndexedDB if it has one newer than the quick
   // localStorage copy (or there was no usable copy), so that copy can never overwrite it.
   async init() {
+    setOutputs(() => this.show.outputs);   // (what goes out from the page: the show's sACN priority, what's left to a house desk)
     let stored: string | undefined;
     try { stored = await readShow(this.showId); } catch { /* no IndexedDB (private mode): the localStorage copy is all there is */ }
     if (stored && !loadError) {
@@ -2977,6 +2979,44 @@ class App {
       // (the room moved on, a position preset refocused here: R27-5, R27-1)
       || (!!v.room && JSON.stringify(v.room) !== JSON.stringify(roomOf(this.show) ?? {}))
       || (!!v.focus && this.show.presets.some((pr) => pr.kind === 'position' && !!v.focus![pr.id] && JSON.stringify(v.focus![pr.id]) !== JSON.stringify(focusEntry(pr))));
+  }
+  // ---- next to a house desk (R27-6, output/wire.ts): the show's sACN priority per universe and the
+  // channels it leaves to the house desk. One Undo each; the box and Link get it from the next frame.
+  get universesUsed(): number[] {
+    const set = new Set<number>([...Object.keys(this.show.outputs.priority ?? {}), ...Object.keys(this.show.outputs.yield ?? {})].map(Number));
+    for (const f of this.show.fixtures) if (!f.absent) for (const sp of spansOf(f, this.modeOf(f.id))) set.add(sp.universe);
+    return [...set].sort((a, b) => a - b);
+  }
+  setPriority(uni: number, prio: number | undefined) {
+    const v = prio === undefined || !Number.isFinite(prio) || Math.round(prio) === DEFAULT_PRIO ? undefined : Math.max(1, Math.min(200, Math.round(prio)));
+    if ((this.show.outputs.priority?.[uni]) === v) return;
+    this.checkpoint();
+    const o = { ...(this.show.outputs.priority ?? {}) };
+    if (v === undefined) delete o[uni]; else o[uni] = v;
+    if (Object.keys(o).length) this.show.outputs.priority = o; else delete this.show.outputs.priority;
+    this.markDirty(0);
+  }
+  // `from`: the first channel the house desk keeps on that universe (1: all of it), undefined: none
+  setYield(uni: number, from: number | undefined) {
+    const v = from === undefined || !Number.isFinite(from) || from > 512 ? undefined : Math.max(1, Math.round(from));
+    if ((this.show.outputs.yield?.[uni]) === v) return;
+    this.checkpoint();
+    const o = { ...(this.show.outputs.yield ?? {}) };
+    if (v === undefined) delete o[uni]; else o[uni] = v;
+    if (Object.keys(o).length) this.show.outputs.yield = o; else delete this.show.outputs.yield;
+    this.markDirty(0);
+  }
+  // lights of ours on channels left to the house desk (they don't go out): said in the dialog
+  get onDeskChannels(): { name: string; uni: number }[] {
+    const y = this.show.outputs.yield;
+    if (!y) return [];
+    const out: { name: string; uni: number }[] = [];
+    for (const f of this.show.fixtures) {
+      if (f.absent) continue;
+      const hit = spansOf(f, this.modeOf(f.id)).find((sp) => y[sp.universe] !== undefined && sp.at + sp.count >= y[sp.universe]);
+      if (hit) out.push({ name: f.name, uni: hit.universe });
+    }
+    return out;
   }
   forgetVenue(id: string) {
     const vs = this.show.venues;
