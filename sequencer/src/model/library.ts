@@ -199,6 +199,12 @@ export const GENERIC: FixtureType[] = [
   profile(),
 ];
 for (const t of GENERIC) if (BEAMS[t.id]) t.physical = { ...t.physical, beamDeg: BEAMS[t.id] };
+// The generic heads' pan and tilt range: what the app always took for a head that doesn't say (540 /
+// 270, model/fixtureSetup.ts opticsOf, the console's "pan 30"), now said by the type, so a swap to a
+// head with another range goes over by angle (R27-7). Still a typical head's, not a measured one:
+// lining up treats it as a guess (model/lineUp.ts), and the setup says so.
+export const TYPICAL_RANGE = { panDeg: 540, tiltDeg: 270 } as const;
+for (const t of GENERIC) if (t.modes.some((m) => m.channels.some((c) => c.attr === 'pan' || c.attr === 'tilt'))) t.physical = { ...TYPICAL_RANGE, ...t.physical };
 
 // A cue list that only switches fog or haze (a fog timer): it lives with the fog, not with the songs.
 // A play: a list run cue by cue, with standby notes or cues that follow on by themselves (not a set

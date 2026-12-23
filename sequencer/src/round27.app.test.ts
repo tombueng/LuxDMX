@@ -173,11 +173,13 @@ describe('R27-7 another pan/tilt range', () => {
     const { app } = await freshApp();
     const wide = headType(app, 'user/wide', 630, 270), narrow = headType(app, 'user/narrow', 360, 270);
     app.addType(wide); app.addType(narrow);
-    app.show.fixtures.push({ id: 'g', name: 'Head 1', typeId: 'gen-mover8', mode: '', universe: 0, address: 1, x: 0.5, y: 0.3 } as never);
+    const blank = { ...headType(app, 'user/blank', 1, 1), physical: undefined };      // a head type that doesn't say its range
+    app.addType(blank);
+    app.show.fixtures.push({ id: 'g', name: 'Head 1', typeId: 'user/blank', mode: blank.modes[0].name, universe: 0, address: 1, x: 0.5, y: 0.3 } as never);
     app.show.fixtures.push({ id: 'w', name: 'Head 2', typeId: 'user/wide', mode: wide.modes[0].name, universe: 0, address: 20, x: 0.5, y: 0.3 } as never);
     app.show.cueLists.push(list([cue('q1', { g: { pan: 0.3 }, w: { pan: 0.05 } })]) as never);
     app.checkpoint();
-    app.replaceLights({ g: 1 }, app.types.get('user/wide'), wide.modes[0].name);     // gen-mover8 has no stated range
+    app.replaceLights({ g: 1 }, app.types.get('user/wide'), wide.modes[0].name);
     expect(app.show.cueLists[0].cues[0].values.g.pan).toBe(0.3);
     const { ui } = await import('./ui/ui.svelte');
     app.replaceLights({ w: 20 }, app.types.get('user/narrow'), narrow.modes[0].name);

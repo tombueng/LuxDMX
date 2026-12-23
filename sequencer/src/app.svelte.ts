@@ -2708,7 +2708,8 @@ class App {
     for (const id of Object.keys(this.cellSel)) if (!this.selected.includes(id)) delete this.cellSel[id];
   }
   fan(amount: number) {
-    const ids = this.byStage(this.show.fixtures.map((f) => f.id).filter((id) => this.selected.includes(id) && this.caps(id).position));
+    // (lights not here tonight left out: the fan spaces over the heads that are there, R27-8)
+    const ids = this.byStage(this.show.fixtures.filter((f) => !f.absent).map((f) => f.id).filter((id) => this.selected.includes(id) && this.caps(id).position));
     if (ids.length < 2) return;
     const mid = ids.reduce((a, id) => a + (this.look[id]?.pan ?? 0.5), 0) / ids.length;
     ids.forEach((id, i) => { this.programmer[id] = { ...this.programmer[id], pan: Math.max(0, Math.min(1, mid + (i / (ids.length - 1) - 0.5) * amount)) }; });
@@ -2717,7 +2718,7 @@ class App {
   spreadColors(from: Color | 'rainbow', to?: Color) {
     const picking = this.picking;
     // (while cells are picked, only the lights they're picked on)
-    const ids = this.byStage(this.show.fixtures.map((f) => f.id).filter((id) => this.selected.includes(id) && this.caps(id).color && (!picking || this.cellsPicked(id).length)));
+    const ids = this.byStage(this.show.fixtures.filter((f) => !f.absent).map((f) => f.id).filter((id) => this.selected.includes(id) && this.caps(id).color && (!picking || this.cellsPicked(id).length)));
     const total = ids.reduce((n, id) => n + Math.max(1, this.cellsPicked(id).length), 0);
     const colorAt = (i: number): Color => {
       const u = total > 1 ? i / (total - 1) : 0;

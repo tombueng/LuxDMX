@@ -720,7 +720,10 @@ Three more demos come with their own room on the 3D stage:
 - **Not here tonight** (the own PARs stay in the van, the venue has house PARs on their addresses):
   right-click the lights, *Not here tonight*. They stay in every look and effect, nothing goes out to
   them, their addresses are free (no clash with the house PARs), and they show dark and faded on the
-  plan with a *not here* tag. *Here again* brings them back, one Undo either way.
+  plan with a *not here* tag. *Here again* brings them back, one Undo either way. Effects run over
+  the lights that are there: a chase over 8 bars with 2 in the van runs over the 6, no dark gap
+  each round, and a wave or a fan spaces itself over them (so do the programmer's *Fan* and colour
+  spreads). The looks themselves don't change; with everybody back it runs over all 8 again.
 - **Venues** (three gigs a weekend, one show): the **Venue** button above the light list. *Save the
   patch as a venue…* keeps every light's universe, address and model (the house's 16-bit heads at the hall,
   your own 8-channel ones at the club) and which ones aren't there. Change the
@@ -731,7 +734,7 @@ Three more demos come with their own room on the 3D stage:
   you pick this venue again. Each venue keeps its own version of those looks: a change you make at the
   hall for its house PAR stays with the hall. That works for *Replace* too, before the new venue is
   saved: going back home without saving gives home's looks back untouched. A head swapped for one
-  with another pan and tilt range (both types say their range) gets its positions over by angle, so the
+  with another pan and tilt range (both types say their range; the built-in generic heads say a typical 540 and 270) gets its positions over by angle, so the
   beams land where they did; one past the new range is said, and a range nobody knows keeps the
   numbers as they are. Picking a venue while the show is on stage asks first: **Pick it blind** keeps
   the look on stage while you check the new patch (go on stage when it's safe), **On stage now** moves

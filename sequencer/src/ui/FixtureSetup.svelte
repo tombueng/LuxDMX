@@ -466,9 +466,9 @@
         <p class="faint small">Invert turns what a cue sends round (the real head and the picture both follow): for heads that should mirror each other. "Turns the other way round" only puts the picture right.</p>
         <div class="angles">
           <label title="How far it pans from 0 % to 100 %, from the manual">Pan range °<input type="number" onfocus={pickAll} min="1" max="1080" step="1" aria-label="Pan range" value={f.panDeg ?? ''}
-            placeholder={t?.physical?.panDeg ? `${t.physical.panDeg} (its type)` : '540 (a guess)'} onchange={(e) => setRange('panDeg', num(e))} /></label>
+            placeholder={t?.physical?.panDeg ? `${t.physical.panDeg} (${t.source === 'generic' ? 'a typical head' : 'its type'})` : '540 (a guess)'} onchange={(e) => setRange('panDeg', num(e))} /></label>
           <label title="How far it tilts from 0 % to 100 %, from the manual">Tilt range °<input type="number" onfocus={pickAll} min="1" max="1080" step="1" aria-label="Tilt range" value={f.tiltDeg ?? ''}
-            placeholder={t?.physical?.tiltDeg ? `${t.physical.tiltDeg} (its type)` : '270 (a guess)'} onchange={(e) => setRange('tiltDeg', num(e))} /></label>
+            placeholder={t?.physical?.tiltDeg ? `${t.physical.tiltDeg} (${t.source === 'generic' ? 'a typical head' : 'its type'})` : '270 (a guess)'} onchange={(e) => setRange('tiltDeg', num(e))} /></label>
         </div>
         <div class="angles">
           <label title="Where pan 50 % really points, in degrees (Aim and the 3D stage use it)">Pan offset °<input type="number" onfocus={pickAll} min="-360" max="360" step="1" aria-label="Pan offset" value={f.panOffset ?? 0}

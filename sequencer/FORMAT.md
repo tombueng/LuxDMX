@@ -212,6 +212,8 @@ the deck, by its kind, under its 2D place):
 - `rot`: `{ "yaw", "pitch", "roll" }` in degrees, applied yaw (about up), then pitch, then roll.
 - `absent`: `true` when the light isn't here tonight (another venue's rig). It stays in every look and
   effect, nothing goes out to it, and its address is free for another light (no clash). Left out otherwise.
+  An effect's elements leave absent lights out (a chase over 8 with 2 absent has 6 elements, see Effects),
+  so the result depends only on the show and which lights are absent.
 
   Its own up is where a standing moving head's base faces (and a fixed light's beam); front is +z.
   Hanging is `roll: 180`.
@@ -284,7 +286,7 @@ the light's whole values there before (`was`) and after (`now`; either left out 
 Picking that venue again puts every `was` back as it was (a cue or preset deleted since is skipped) and
 drops the light's entry from every venue that has its new type. So each venue keeps its own version of the
 looks of a light that is another model there. A head that gets a type with another pan/tilt range (both
-in `physical`, or the light's own `panDeg`/`tiltDeg` for the old one) has its pan and tilt converted by
+in `physical`, or the light's own `panDeg`/`tiltDeg` for the old one; the generic heads say 540 and 270) has its pan and tilt converted by
 angle around the middle, `v' = 0.5 + (v - 0.5) * old / new`, clamped to 0..1, in cues, its presets
 (a shared position preset gets the light's own value in `perFixture`) and the programmer.
 Files from before 1.3.0 have entries of only `{ "raw", "cells" }` per cue and preset: a reader puts those
@@ -773,7 +775,8 @@ readers that follow this section produce the same output.
 | `script` | string | `""` | the `script` effect (an add-on): its program and knobs as JSON, `{ "id", "name", "frame", "pixel", "params", "uses", "speed", "defaults" }` (ADDONS.md; `speed`: the Speed its `t` runs at 1:1; `defaults`: its own starting knobs). Knob ids are names like `glow` (a letter, then letters and digits, never one every object has such as `toString`); a script with any other is left dark |
 | `vals` | object | `{}` | the `script` effect's own knobs by id: numbers, a choice's value, true / false, colours as `#rrggbb` |
 
-**Elements and phase.** The elements are the target fixtures in order; with `pixels`, a fixture
+**Elements and phase.** The elements are the target fixtures in order, without the ones that are
+`absent` (not here tonight: they get no step of their own, so there's no dark gap); with `pixels`, a fixture
 with cells becomes one element per cell. Moves only use fixtures with pan/tilt, colour effects only
 fixtures that do colour. For element `i` of `n`:
 

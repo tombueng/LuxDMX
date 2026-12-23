@@ -1326,6 +1326,10 @@ export const seedOf = (id: string) => { let h = 7; for (let i = 0; i < id.length
 export function effectTargets(show: Show, e: Effect, def: EffectDef, p: EffectParams, modes: Map<string, FixtureMode | undefined>): Target[] {
   const grp = e.group ? show.groups.find((g) => g.id === e.group) : undefined, groupCells = grp?.cells;
   let ids = grp ? grp.fixtures : e.fixtures ?? [];
+  // (lights not here tonight are left out: a chase over 8 with 2 missing runs over the 6 that are
+  // there, a spread spaces over them, instead of keeping a dark gap where they'd be, R27-8)
+  const away = new Set(show.fixtures.filter((f) => f.absent).map((f) => f.id));
+  if (away.size) ids = ids.filter((id) => !away.has(id));
   // On the stage instead of in list order: left to right, back to front, or from the centre out.
   if (p.order !== 'list') {
     const at = new Map(show.fixtures.map((f) => [f.id, f]));
