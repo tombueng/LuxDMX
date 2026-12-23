@@ -161,7 +161,7 @@ function loadShow(): Show {
     if (!owner || owner === cur) text = localStorage.getItem(KEY);
   } catch { /* storage blocked */ }
   if (text) {
-    try { const s = parseShow(text); fromLocal = true; return s; } catch (e) {
+    try { const s = parseShow(text); fromLocal = true; if (!s.meta.id) s.meta.id = newId('show'); return s; } catch (e) {
       loadError = `The show that was open can't be opened by this version (${(e as Error).message}). It's still saved; this is a new show.`;
       try { localStorage.setItem(`${KEY}.unreadable`, text); } catch { /* keep going */ }
       CURRENT_SHOW.remove();
@@ -171,7 +171,7 @@ function loadShow(): Show {
 }
 // A new show: the standard presets, and effects that move every head the same way (shows from before
 // keep moving theirs as they were made)
-function freshShow() { const s = emptyShow(); addStandardPresets(s); s.settings.stageMoves = true; return s; }
+function freshShow() { const s = emptyShow(); addStandardPresets(s); s.settings.stageMoves = true; s.meta.id = newId('show'); return s; }
 const storedId = () => (loadError ? null : CURRENT_SHOW.get() || null);
 
 class App {
@@ -571,6 +571,7 @@ class App {
     if (DEFAULT_DEVICE && !this.show.outputs.devices.length) this.show.outputs.devices.push({ host: DEFAULT_DEVICE });
     this.bridges = this.show.outputs.devices.map((d) => this.makeBridge(d.host));
     this.currentList = this.show.cueLists[0]?.id ?? '';
+    this.changedAt = this.show.meta.changed || this.show.meta.modified || this.changedAt;
     this.lastSnap = JSON.stringify(this.show);
     CURRENT_SHOW.set(this.showId);
     this.thread.start(this.engine, () => this.show);
@@ -1281,7 +1282,7 @@ class App {
   private async writeNow(json: string) {
     const n = ++this.writes;
     this.saved = false;
-    const text = serializeShow(JSON.parse(json), false);
+    const text = this.fileText(JSON.parse(json), false);
     // (the show it's of, taken with its text: after the wait below another show may be open, and its
     // id got the old show's text, review 13)
     const meta = this.metaOf();
@@ -1320,9 +1321,17 @@ class App {
       const s = parseShow(text), first = this.otherCopy?.show !== of;
       if (first) this.otherCopy = { show: of, id: newId('s') };
       s.meta.name = `${s.meta.name || 'Untitled'} (from the other tab)`;
+      s.meta.id = newId('show');
       await writeShow(this.metaOf(s, this.otherCopy!.id), serializeShow(s));
       if (first) ui.toast(`This show was changed in another tab too. Yours is saved now, the other one is kept in Shows: "${s.meta.name}".`, 12000, { label: 'Open Shows', run: () => { ui.modal = 'shows'; } });
     } catch { /* no store: the save itself says it */ }
+  }
+  // when the open show last really changed (a save alone isn't a change): written as meta.changed
+  changedAt = new Date().toISOString();
+  // the show as its file text, with when it last changed (the show on screen keeps its old meta)
+  fileText(show: Show = JSON.parse(JSON.stringify(this.show)), pretty = true): string {
+    show.meta.changed = this.changedAt;
+    return serializeShow(show, pretty);
   }
   saveFailed = $state(false);
   savedAt = 0;                      // when this show was last saved (the save stamps a copy, the show on screen keeps its old meta)
@@ -1341,7 +1350,7 @@ class App {
   }
   private metaOf(show = this.show, id = this.showId): ShowMeta {
     return {
-      id, name: show.meta.name || 'Untitled', modified: new Date().toISOString(), fixtures: show.fixtures.length,
+      id, name: show.meta.name || 'Untitled', modified: (show === this.show ? this.changedAt : show.meta.changed) || new Date().toISOString(), ...(show.meta.id ? { sid: show.meta.id } : {}), fixtures: show.fixtures.length,
       cues: show.cueLists.reduce((n, l) => n + l.cues.length, 0), thumb: stageSvg(show.fixtures, this.fittedLook(), this.kinds, 160, 90, false, (id) => this.placesOf(id), (id) => this.caps(id).cells),
     };
   }
@@ -1387,6 +1396,7 @@ class App {
     // (a name no other show here has: a template played twice is "Bar" and "Bar 2", not two "Bar"s)
     const taken = new Set(this.shows.filter((x) => x.id !== blank).map((x) => x.name)), name = s.meta.name;
     for (let n = 2; taken.has(s.meta.name); n++) s.meta.name = `${name} ${n}`;
+    if (!s.meta.id) s.meta.id = newId('show');      // (its own id, from now on in every file of it)
     this.replaceShow(s);
     this.setShowId(newId('s'));
     await this.persist(this.lastSnap, true);
@@ -1402,10 +1412,11 @@ class App {
     CURRENT_SHOW.set(id);
   }
   async duplicateShow(id: string) {
-    const text = id === this.showId ? serializeShow(JSON.parse(JSON.stringify(this.show))) : await readShow(id);
+    const text = id === this.showId ? this.fileText() : await readShow(id);
     if (!text) return;
     const s = parseShow(text);
     s.meta.name = `${s.meta.name} (copy)`;
+    s.meta.id = newId('show');
     await writeShow({ ...(this.shows.find((x) => x.id === id) ?? this.metaOf(s)), id: newId('s'), name: s.meta.name, modified: new Date().toISOString() }, serializeShow(s));
     await this.refreshShows();
   }
@@ -1649,6 +1660,7 @@ class App {
     if (fromTimer) this.thread.showJsonIs(json, true);
     if (json === this.lastSnap) return;
     if (!fromTimer) this.thread.showJsonIs(json);  // (the text is made anyway: the thread gets it as it is)
+    this.changedAt = new Date().toISOString();
     this.undoStack.push(this.lastSnap);
     let bytes = this.undoStack.reduce((n, x) => n + x.length, 0);
     while (this.undoStack.length > UNDO_DEPTH || (bytes > UNDO_BYTES && this.undoStack.length > 5)) bytes -= this.undoStack.shift()!.length;
@@ -1772,6 +1784,7 @@ class App {
     this.lastSnap = lockedNow || lockedBack || note.moved || hw ? JSON.stringify(this.show) : prev;
     this.thread.showJsonIs(this.lastSnap, true);          // (that's the show: not made into text again)
     this.rev++;
+    this.changedAt = new Date().toISOString();
     this.canUndo = this.undoStack.length > 0; this.canRedo = this.redoStack.length > 0;
     // a selection can't point at things that are gone now
     const fx = new Set(this.show.fixtures.map((f) => f.id));
@@ -4634,24 +4647,24 @@ class App {
   // ---- files
   exportShow() {
     // (its songs stay in this browser: said, with the way to take them along)
-    const n = storedOf(this.show).songs.length;
-    ui.toast(`Saved ${fileName(this.show)}.luxdmx.json in your downloads. On a tablet or another computer: open the app, "Open a show file" (or drop the file on it).${n ? ` Its song${n === 1 ? '' : 's'} (the audio) stay${n === 1 ? 's' : ''} in this browser: "Save with its songs" takes ${n === 1 ? 'it' : 'them'} along.` : ''}`, n ? 10000 : 6000);
-    download(new Blob([serializeShow(JSON.parse(JSON.stringify(this.show)))], { type: 'application/json' }), `${fileName(this.show)}.luxdmx.json`);
+    const n = storedOf(this.show).songs.length, name = `${datedName(this.show)}.luxdmx.json`;
+    ui.toast(`Saved ${name} in your downloads. On a tablet or another computer: open the app, "Open a show file" (or drop the file on it).${n ? ` Its song${n === 1 ? '' : 's'} (the audio) stay${n === 1 ? 's' : ''} in this browser: "Save with its songs" takes ${n === 1 ? 'it' : 'them'} along.` : ''}`, n ? 10000 : 6000);
+    download(new Blob([this.fileText()], { type: 'application/json' }), name);
     this.markFileSaved([this.showId]);
   }
   // The show and its songs (and its own 3D venue) in one .zip, for another computer (store/bundle.ts)
   async exportShowWithSongs() {
-    const json = serializeShow(JSON.parse(JSON.stringify(this.show)));
-    const b = await bundle(json, this.show, { song: getSong, model: getModel });
-    download(b.blob, `${fileName(this.show)}.luxdmx.zip`);
+    const json = this.fileText();
+    const b = await bundle(json, this.show, { song: getSong, model: getModel }), name = `${datedName(this.show)}.luxdmx.zip`;
+    download(b.blob, name);
     this.markFileSaved([this.showId]);
     const mb = (b.blob.size / 1e6).toFixed(1);
-    ui.toast(`Saved ${fileName(this.show)}.luxdmx.zip (${mb} MB) with ${b.songs} song${b.songs === 1 ? '' : 's'} in it. On another computer: "Open a show file" and pick it.${b.missing.length ? ` Not in this browser, so not in it: ${b.missing.join(', ')}.` : ''}`, 9000);
+    ui.toast(`Saved ${name} (${mb} MB) with ${b.songs} song${b.songs === 1 ? '' : 's'} in it. On another computer: "Open a show file" and pick it.${b.missing.length ? ` Not in this browser, so not in it: ${b.missing.join(', ')}.` : ''}`, 9000);
   }
   // To the tablet (or anyone): the device's share sheet with the show file (Nearby Share, AirDrop,
   // mail, a messenger); where there's none (most desktop browsers), the download.
   async shareShow() {
-    const file = new File([serializeShow(JSON.parse(JSON.stringify(this.show)))], `${fileName(this.show)}.luxdmx.json`, { type: 'application/json' });
+    const file = new File([this.fileText()], `${datedName(this.show)}.luxdmx.json`, { type: 'application/json' });
     try {
       if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file], title: this.show.meta.name }); this.markFileSaved([this.showId]); return; }
     } catch (e) { if ((e as Error).name === 'AbortError') return; }     // (closed the sheet: nothing else)
@@ -4672,7 +4685,7 @@ class App {
     if (!metas.some((m) => m.id === this.showId)) metas.unshift(this.metaOf());
     const shows = [];
     for (const m of metas) {
-      const json = m.id === this.showId ? serializeShow(JSON.parse(JSON.stringify(this.show)), false) : await readShow(m.id).catch(() => undefined);
+      const json = m.id === this.showId ? this.fileText(undefined, false) : await readShow(m.id).catch(() => undefined);
       if (json) shows.push({ id: m.id, name: m.id === this.showId ? this.show.meta.name || 'Untitled' : m.name, json });
     }
     let types: FixtureType[] = [];
@@ -4697,7 +4710,7 @@ class App {
     const when = (iso?: string) => (iso ? new Date(iso).toLocaleString() : 'an unknown day');
     const r = await restoreShows(b.shows, {
       have,
-      same: async (id, json) => { const here = id === this.showId ? serializeShow(JSON.parse(JSON.stringify(this.show)), false) : await readShow(id).catch(() => undefined); return !!here && plain(here) === plain(json); },
+      same: async (id, json) => { const here = id === this.showId ? this.fileText(undefined, false) : await readShow(id).catch(() => undefined); return !!here && plain(here) === plain(json); },
       ask: async (s, here) => {
         const c = await ui.choose(`"${s.name}" is here already`,
           `The backup has a show ${here.id === s.id ? 'that is this one' : 'of the same name'}, as it was on ${when(b.made)}; the one here last changed ${when(have.find((h) => h.id === here.id)?.modified)}. Replace it puts the backup's in its place (the one here is gone). Keep both adds the backup's as "${s.name} (from the backup)". Cancel leaves this one out.`,
@@ -4819,9 +4832,18 @@ class App {
     // a show someone locked opens unlocked here (its PIN stays with it for locking again)
     for (const pg of s.pages) pg.locked = false;
     delete s.settings.lockPage;
+    // (the same show already here (its id; a file from before ids by its name): the same as it is
+    // opens that one; else asked, as a backup does: Keep both, Replace it, or nothing. "Bar (2)",
+    // "Bar (3)" and a week-old copy as the newest show, without a word, R27-2)
+    await this.refreshShows();
+    const here = await this.sameShowHere(s);
+    if (here) {
+      const r = await this.askSameShow(s, here, notes);
+      if (r !== 'both') return undefined;            // (said what it did)
+      s.meta.id = newId('show');
+    }
     // (one of that name already in Shows, the file opened again say: "Test truss (2)", so the two
     // can be told apart)
-    await this.refreshShows();
     const taken = new Set(this.shows.map((m) => m.name));
     if (taken.has(s.meta.name)) { let k = 2; while (taken.has(`${s.meta.name} (${k})`)) k++; s.meta.name = `${s.meta.name} (${k})`; }
     await this.startShow(s);          // a show of its own in the browser, next to the one that was open
@@ -4834,6 +4856,50 @@ class App {
     this.sayRepaired(notes);
     this.repaired = notes.length > 0;
     return undefined;
+  }
+  // A show in this browser that is the one in a file: by its id, or (a file from before ids) by its name
+  private async sameShowHere(s: Show): Promise<{ id: string; name: string; changed: string } | undefined> {
+    const cur = { id: this.showId, name: this.show.meta.name, changed: this.changedAt, sid: this.show.meta.id };
+    const all = [cur, ...this.shows.filter((m) => m.id !== this.showId).map((m) => ({ id: m.id, name: m.name, changed: m.modified, sid: m.sid }))];
+    if (s.meta.id) {
+      const byId = all.find((m) => m.sid === s.meta.id);
+      if (byId) return byId;
+      // (stored before shows had ids: their text says which they are)
+      for (const m of all) if (!m.sid && m.id !== this.showId) { const t = await readShow(m.id).catch(() => undefined); if (t && JSON.parse(t)?.meta?.id === s.meta.id) return m; }
+      return undefined;
+    }
+    return all.find((m) => m.name === s.meta.name);
+  }
+  // the show as a show is, not counting when it was saved or changed, its name, or the boxes (this computer's)
+  private plainOf(t: string) { try { const j = JSON.parse(serializeShow(parseShow(t), false)); delete j.outputs; if (j.meta) { delete j.meta.modified; delete j.meta.changed; delete j.meta.name; delete j.meta.id; } return textSum(JSON.stringify(j)); } catch { return t; } }
+  // The file's show is here already: the same as it is opens that one; else Keep both / Replace it /
+  // nothing, with both days said and which is newer. 'both': the caller opens it as a show of its own.
+  private async askSameShow(s: Show, here: { id: string; name: string; changed: string }, notes: string[]): Promise<'both' | 'replace' | 'same' | 'skip'> {
+    const text = serializeShow(JSON.parse(JSON.stringify(s)), false);
+    const mine = here.id === this.showId ? this.fileText(undefined, false) : await readShow(here.id).catch(() => undefined);
+    const open = async () => { if (here.id !== this.showId) await this.openShow(here.id); };
+    if (mine && this.plainOf(mine) === this.plainOf(text)) {
+      await open();
+      ui.toast(`"${here.name}" is here already, just as in the file: that one is open`, 6000);
+      this.repaired = true;                      // (said: no "Opened" over it)
+      return 'same';
+    }
+    const when = (iso?: string) => (iso && !Number.isNaN(Date.parse(iso)) ? new Date(iso).toLocaleString([], { weekday: 'long', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'an unknown day');
+    const theirs = s.meta.changed || s.meta.modified, older = !!theirs && !!here.changed && Date.parse(theirs) < Date.parse(here.changed);
+    const c = await ui.choose(`"${here.name}" is here already`,
+      `The file is ${s.meta.id ? 'this show' : 'a show of the same name'}, last changed ${when(theirs)}. The one here last changed ${when(here.changed)}${older ? ': the file is older than the one here' : theirs && here.changed && Date.parse(theirs) > Date.parse(here.changed) ? ': the file is newer' : ''}. Replace it puts the file's in its place (the one here is gone; Undo can't bring it back). Keep both adds the file's as a show of its own. Cancel opens nothing.`,
+      'Keep both', 'Replace it');
+    if (c === 'ok') return 'both';
+    if (c !== 'other') { ui.toast('Nothing opened: the show here is as it was', 4000); this.repaired = true; return 'skip'; }
+    s.meta.name = here.name;
+    if (!s.meta.id) s.meta.id = here.id === this.showId ? this.show.meta.id : undefined;
+    if (here.id === this.showId) { this.replaceShow(s); this.lastSnap = JSON.stringify(this.show); await this.persist(this.lastSnap, true); }
+    else { await writeShow(this.metaOf(s, here.id), serializeShow(JSON.parse(JSON.stringify(s)), false)); await this.openShow(here.id); }
+    await this.refreshShows();
+    this.sayRepaired(notes);
+    if (!notes.length) ui.toast(`"${here.name}" replaced by the file's (last changed ${when(theirs)})`, 6000);
+    this.repaired = true;
+    return 'replace';
   }
   private async openMvr(src: Uint8Array | string, name: string): Promise<MvrReport> {
     const { show, report } = await fromMvrFile(src, findFixture, name.replace(/\.(mvr|xml)$/i, '') || 'MVR rig');
@@ -5044,6 +5110,8 @@ class App {
 
   private replaceShow(s: Show) {
     void this.flushSave();                     // the show going: its last save written first, as it is
+    this.changedAt = s.meta.changed || s.meta.modified || new Date().toISOString();
+    if (!s.meta.id) s.meta.id = newId('show');      // (a show from before ids gets its own now)
     this.moments.clear(); this.canPutBack = false; this.pressed = null;
     ui.intro = false;                                              // (the demo's: it went on talking over a show of one's own)
     this.leaveUnseen();
@@ -5082,13 +5150,16 @@ class App {
 // A quick fingerprint of a saved show (FNV-1a over the text): two tabs tell whether they hold the same.
 // (not counting when it was saved: a save stamps meta.modified, the show is the same)
 function textSum(text: string) {
-  const t = text.replace(/"modified":"[^"]*"/, '');
+  const t = text.replace(/"modified":"[^"]*"/, '').replace(/"changed":"[^"]*"/, '');
   let h = 0x811c9dc5;
   for (let i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 0x01000193);
   return `${t.length}:${h >>> 0}`;
 }
 // (letters of any language stay: "Bühnenshow Größe" was saved as B_hnenshow_Gr_e)
 const fileName = (s: Show) => (s.meta.name || 'show').replace(/[^\p{L}\p{N}_-]+/gu, '_');
+// a show file's name with when it was saved ("Tour 2026-12-23 18.40"): two laptops' copies tell apart
+const p2 = (n: number) => String(n).padStart(2, '0');
+const datedName = (s: Show, when = new Date()) => `${fileName(s)} ${when.getFullYear()}-${p2(when.getMonth() + 1)}-${p2(when.getDate())} ${p2(when.getHours())}.${p2(when.getMinutes())}`;
 function download(blob: Blob, name: string) {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);

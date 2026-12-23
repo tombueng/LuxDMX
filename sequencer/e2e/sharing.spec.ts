@@ -60,7 +60,7 @@ test('lights on another universe (the hall next to the church) aren\'t put into 
 test('a show file dropped on the window opens; the one you had stays in Shows', async ({ page }) => {
   await openConnected(page);
   await template(page, 'Theatre');
-  const json = await page.evaluate(() => { const a = (window as any).__luxdmx; const s = JSON.parse(JSON.stringify(a.show)); s.meta.name = 'From the laptop'; return JSON.stringify(s); });
+  const json = await page.evaluate(() => { const a = (window as any).__luxdmx; const s = JSON.parse(JSON.stringify(a.show)); s.meta.name = 'From the laptop'; delete s.meta.id; return JSON.stringify(s); });
   await template(page, 'Bar');
   await page.evaluate((text) => {
     const dt = new DataTransfer();

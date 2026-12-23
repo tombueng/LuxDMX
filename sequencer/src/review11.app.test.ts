@@ -82,6 +82,7 @@ describe('a show opened from a file', () => {
     const t = { id: 'user:strip10', source: 'user', manufacturer: 'Me', model: 'Strip Bar 10', modes: [{ name: '3 ch', channels: [{ attr: 'red' }, { attr: 'green' }, { attr: 'blue' }] }] };
     const show = JSON.parse(JSON.stringify(app.show));
     show.meta.name = 'From the other laptop';
+    delete show.meta.id;                       // (another show: not this one with another name)
     show.fixtureTypes = [t];
     show.fixtures = [{ id: 'x', name: 'Bar', typeId: t.id, mode: '3 ch', universe: 0, address: 1, x: 0.5, y: 0.5 }];
     await app.importShow(new File([JSON.stringify(show)], 'other.luxdmx.json', { type: 'application/json' }));

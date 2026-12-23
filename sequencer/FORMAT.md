@@ -1,10 +1,10 @@
 # The LuxDMX show format
 
 A show is one JSON file, usually named `<name>.luxdmx.json`. This document describes format
-version **1.2.0** (1.1.0 specified effects and live pages; 1.2.0 added single cells of pixel
+version **1.3.0** (1.1.0 specified effects and live pages; 1.2.0 added single cells of pixel
 lights in cues, presets, groups and effects, fixture numbers, a cue's own times for colour,
 position and beam, the console's MIDI controls, `settings.recordChanges`, a type's `physical` and
-RDM ids, and new attributes. A 1.0.0 reader opens newer files and keeps what it doesn't know untouched; a show with
+RDM ids, and new attributes; 1.3.0 added `meta.id`, `meta.changed` and the venues' fuller `kept`. A 1.0.0 reader opens newer files and keeps what it doesn't know untouched; a show with
 cells says so in `requiredFeatures`, so an older reader refuses it instead of playing it wrong). The TypeScript types in `src/model/types.ts` are the same thing in code.
 
 The format is open: read it, write it, generate it from a script. Nothing in it is encrypted or
@@ -16,7 +16,7 @@ allows unknown fields everywhere, like readers must).
 ```json
 {
   "format": "luxdmx-show",
-  "formatVersion": "1.2.0",
+  "formatVersion": "1.3.0",
   "minReaderVersion": "1.0.0",
   "requiredFeatures": [],
   ...
@@ -72,7 +72,7 @@ allows unknown fields everywhere, like readers must).
 | Field | Type | Meaning |
 |---|---|---|
 | `format`, `formatVersion`, `minReaderVersion`, `requiredFeatures` | | see above |
-| `meta` | object | `name`, `created`, `modified` (ISO 8601 times), `app` (what wrote it) |
+| `meta` | object | `name`, `created`, `modified` (ISO 8601 times: made, last saved), `app` (what wrote it), `id`, `changed` (below) |
 | `fixtureTypes` | FixtureType[] | every non-built-in type the show uses, so the file is self-contained |
 | `fixtures` | Fixture[] | the patch |
 | `groups` | Group[] | |
@@ -85,6 +85,16 @@ allows unknown fields everywhere, like readers must).
 | `settings` | object | `bpm`: tempo for beat-based cues and effects; `stage`: `{ image, opacity }`, a picture (data: URL) drawn under the stage; `marks`: the stage's marks, below; `stage3d.views`: camera views saved with the show, `{ name, p, t }` with where the camera stands and what it looks at in metres; `stage3d.rig`: your own truss pieces, towers and stage decks on the 3D stage (see The 3D stage's venue); `strobeMax`: the fastest strobe any light may do, 0 to 1 of its range (not set: no limit); `fogDuty` (optional): `{ "on": 30, "per": 300 }`, the fog machines' share of the time, at most `on` seconds (0 to 600) of fog in any `per` seconds (60 to 3600); not set: 30 in 300; `on` 0 (or as long as `per`): no limit; `progFade`: seconds (up to 10) a light the programmer changes takes to get there (not set: at once); `moveAim`: `"with"` lets a moved head's beams move with it (not set: they stay on their spots); `bomPrices`, `bom`: the rig's parts list priced your way, see Rig costs below |
 | `timeline`, `setlist` | object | the song that's up, and the other songs of the set: see The timeline, The set list |
 | `extensions` | object | anything else, under reverse-domain keys |
+
+`meta.id` (optional, added in 1.3.0) is the show's own id: any string, written once and kept in
+every file of that show, on every computer it goes to. A copy kept beside it ("Keep both",
+Duplicate) gets a new one. `meta.changed` (optional, an ISO 8601 time) is when something in the
+show last changed; `modified` is only when it was last written, so a save alone doesn't make a show
+look newer. Opening a file whose `meta.id` is a show the reader already has: the same content (not
+counting `modified`, `changed`, the name and `outputs`) is that show; otherwise the app asks (keep
+both, replace, or nothing) and says which was changed later. A file without `meta.id` (written before
+1.3.0) opens as ever and gets one; the app then matches it by its name. An empty or non-text `id`
+or `changed`, or a `changed` that isn't a time, is left out.
 
 ## Fixture types
 

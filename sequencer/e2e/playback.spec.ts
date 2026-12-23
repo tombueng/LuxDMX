@@ -112,7 +112,7 @@ test('save as file and open it again, with the format header', async ({ page }, 
   await dl.saveAs(file);
   const json = JSON.parse(fs.readFileSync(file, 'utf8'));
   expect(json.format).toBe('luxdmx-show');
-  expect(json.formatVersion).toBe('1.2.0');
+  expect(json.formatVersion).toBe('1.3.0');
   expect(json.requiredFeatures).toEqual([]);                    // (no cells in this show: an older reader may open it)
   expect(json.fixtures).toHaveLength(2);
   expect(json.cueLists[0].cues).toHaveLength(1);

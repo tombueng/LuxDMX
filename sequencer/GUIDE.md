@@ -1928,7 +1928,15 @@ documented JSON format, see [FORMAT.md](FORMAT.md). **Send to another device** (
 menu on a tablet or phone) hands the file to the share sheet (Nearby Share, AirDrop, mail) where
 there is one, and downloads it where there isn't. On the other side, "Open a show file", or just
 drop the file on the app's window. It opens on its
-looks, and when its box isn't connected yet it says so, with Connect right there. Copy and paste works between shows too (cues find their
+looks, and when its box isn't connected yet it says so, with Connect right there. The file's name has
+the day and time it was saved (`Tour 2026-12-23 18.40.luxdmx.json`), and every show carries its own id
+and when it last changed (not only when it was saved), so one show between the office laptop and
+the FOH laptop stays one show: a file of a show that's here already opens that one when they're
+the same, and otherwise asks, like a backup does: when each was last changed, which is newer (or
+that the file is older than the one here), **Keep both** (the file's as a show of its own),
+**Replace it** (the file's in its place) or Cancel (nothing opens). A file from before ids goes by its
+name. Lists, cues or effects a file's buttons, timeline moments or look between songs point at but
+doesn't have are taken off when it opens, and that's said. Copy and paste works between shows too (cues find their
 lights by name).
 
 **Back up all shows** (Shows, or Ctrl+K "backup") saves every show in this browser in one

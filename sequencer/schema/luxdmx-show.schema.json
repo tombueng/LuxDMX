@@ -12,7 +12,7 @@
     "requiredFeatures": { "type": "array", "items": { "type": "string" } },
     "meta": {
       "type": "object",
-      "properties": { "name": { "type": "string" }, "created": { "type": "string" }, "modified": { "type": "string" }, "app": { "type": "string" } }
+      "properties": { "name": { "type": "string" }, "created": { "type": "string" }, "modified": { "type": "string", "description": "when it was last saved" }, "app": { "type": "string" }, "id": { "type": "string", "minLength": 1, "description": "the show's own id, kept in every file of it on every computer (1.3.0)" }, "changed": { "type": "string", "description": "when something in the show last changed, ISO 8601 (1.3.0)" } }
     },
     "fixtureTypes": { "type": "array", "items": { "$ref": "#/$defs/fixtureType" } },
     "fixtures": { "type": "array", "items": { "$ref": "#/$defs/fixture" } },

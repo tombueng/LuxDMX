@@ -356,7 +356,9 @@ export interface Show {
   formatVersion: string;            // semver of the format this file was written with
   minReaderVersion: string;         // oldest format version that can read it safely
   requiredFeatures: string[];       // a reader that doesn't know one of these must refuse
-  meta: { name: string; created: string; modified: string; app: string };
+  // id: the show's own id, the same on every laptop it goes to (a copy kept as well gets a new one);
+  // modified: when it was last saved; changed: when something in it last changed (R27-2)
+  meta: { name: string; created: string; modified: string; app: string; id?: string; changed?: string };
   fixtureTypes: FixtureType[];      // every non-generic type the show uses, so it's self-contained
   fixtures: Fixture[];
   groups: Group[];
