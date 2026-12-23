@@ -653,6 +653,16 @@ Three more demos come with their own room on the 3D stage:
   cable, or the box nearer the router, helps. When it's this computer that can't keep up (a 3D stage
   on a laptop without much of a graphics card takes everything, the box's little window with it), it
   says **This computer is too busy** instead, with **Show the stage in 2D** and **Draw it simpler**.
+  On a big pixel rig (a thousand pixels or more) the plan, one dot per pixel, is the heavy view: it
+  says hiding the stage helps most, offers **Show the stage in 3D** instead of 2D when the computer
+  has a graphics card, and never 2D.
+  A box that can't take every frame (busy computer, slow Wi-Fi, 32 pixel universes through one box)
+  doesn't slow everything down evenly any more: its pixel-only universes (strips and matrices with
+  nothing else on them) go out every 2nd, 4th or 8th frame, while the dimmers, PARs, heads and the
+  house lights keep every frame. An orange note says so (**can't take every frame**: how many looks
+  a second the pixels get, and the others). It steps back up by itself once the box keeps up for a
+  few seconds. The pixels play the same show, just fewer frames of it: a chase is where it should be,
+  only less smooth. A pixel light on a universe with other lights keeps their pace.
   The DMX output strip under the stage says it in words: **Sending** (a green dot) only while a
   connected box plays it, **Not sent: Blind** or **Not sent: no box** (orange) when there's a look but nothing goes out,
   **Nothing lit** when it's all at zero; the universe's number (U0, U1) only when the show uses more than one, its detail

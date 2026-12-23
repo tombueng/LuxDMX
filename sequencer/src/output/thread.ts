@@ -12,6 +12,9 @@ import { modeOf as modeIn, typeMap } from '../model/library';
 import { atmosAndMachines, zeroedFrames } from './safe';
 import { COMMANDS, type Command } from './commands';
 import { dmxMessage, due, linkFrame, linkRoutes as routesOf, setOutputs, type LinkProto, type Sent } from './wire';
+import { Pace, pixelOnly } from './pace';
+import { isPixelType } from '../model/ledCurve';
+import { spansOf } from '../model/pixelLayout';
 import type { Fixture, FixtureMode, Show, Values } from '../model/types';
 
 export type ToThread =
@@ -21,14 +24,18 @@ export type ToThread =
   | { t: 'call'; m: Command; a: unknown[]; at: number }
   | { t: 'jumped'; op: 'add' | 'delete' | 'clear'; id?: string }
   | { t: 'policy'; quiet: boolean; blind: [number, Uint8Array][] | null }
-  | { t: 'port'; key: string; port: MessagePort; outputs: { en: boolean; uni: number }[] }
-  | { t: 'outputs'; key: string; outputs: { en: boolean; uni: number }[] }
+  | { t: 'port'; key: string; port: MessagePort; outputs: { en: boolean; uni: number }[]; pixels?: number[] }
+  | { t: 'outputs'; key: string; outputs: { en: boolean; uni: number }[]; pixels?: number[] }
+  | { t: 'box'; key: string; fps: number; drops: number }
   | { t: 'drop'; key: string }
   | { t: 'link'; on: boolean; url: string; proto: LinkProto };
 export type FromThread =
   | { t: 'held'; held: Record<string, number> }
-  | { t: 'stats'; rate: number; worst: number; late: number; quiet: boolean; link: boolean }
+  | { t: 'stats'; rate: number; worst: number; late: number; quiet: boolean; link: boolean; paced?: Record<string, Paced> }
   | { t: 'broken'; why: string };
+// a box whose pixel universes give way (output/pace.ts): every n-th frame, and what went out last
+// second (frames a second for each plain universe and each pixel universe, on average)
+export interface Paced { every: number; plain: number; pixel: number; pixels: number }
 export interface Inputs { programmer: Record<string, Values>; live: Record<string, Values>; fxOver: Engine['fxOver']; levelOver: Engine['levelOver']; grandMaster: number; gentle: number; blackout: boolean; bpm: number; sound: number; fxSpeed: number; fxSize: number; overlay: Engine['overlay']; armed: boolean; groupMasters: Record<string, number>; heldSeed: Record<string, number> }
 
 const PERIOD = 25, LATE = 10;
@@ -55,8 +62,14 @@ let last: Map<number, Uint8Array> | null = null;
 const recent = new Map<number, number>();
 
 // ---- where frames go
-interface Port { port: MessagePort; outputs: { en: boolean; uni: number }[]; sent: Sent }
+// (pixels: the universes its pixel ports listen on; pace: how often its pixel-only universes go when
+// it falls behind; n: what went out to it this second, plain and pixel)
+interface Port { port: MessagePort; outputs: { en: boolean; uni: number }[]; pixels: number[]; sent: Sent; pace: Pace; pix: Set<number>; n: { plain: number; pixel: number; pu: Set<number>; lu: Set<number> }; said: Paced | null }
 const ports = new Map<string, Port>();
+// the universes only pixel lights play, in the show (a box's pixel ports add their own)
+let pixelUnis: { universes: number[]; pixel: boolean }[] = [];
+const newPort = (port: MessagePort, outputs: Port['outputs'], pixels: number[] = []): Port =>
+  ({ port, outputs, pixels, sent: new Map(), pace: new Pace(), pix: pixelOnly(pixelUnis, pixels), n: { plain: 0, pixel: 0, pu: new Set(), lu: new Set() }, said: null });
 // LuxDMX Link: a socket of its own (Link takes frames from any of its pages; the page's socket shows
 // the nodes and the state)
 let pageId = '';                  // the page's, for Link (output/link.ts PAGE_ID)
@@ -83,12 +96,34 @@ function linkSend(uni: number, data: Uint8Array, t: number) {
   if (due(link.sent, uni, data, t)) link.ws.send(linkFrame(uni, data));
 }
 
+// The plain universes first, then the pixel-only ones, each on its turn while the box falls behind
+// (output/pace.ts): what the box's page queues up first goes first.
+let frameNo = 0;
 function send(frames: Map<number, Uint8Array>, t: number) {
-  for (const p of ports.values()) for (const [uni, data] of frames) {
-    if (p.outputs.length && !p.outputs.some((o) => o.en && o.uni === uni)) continue;
-    if (due(p.sent, uni, data, t)) p.port.postMessage(dmxMessage(uni, data));
+  frameNo++;
+  for (const p of ports.values()) {
+    let i = 0;
+    for (const pass of [false, true]) for (const [uni, data] of frames) {
+      if (p.pix.has(uni) !== pass) continue;
+      if (p.outputs.length && !p.outputs.some((o) => o.en && o.uni === uni)) continue;
+      if (pass && !p.pace.lets(frameNo, i++)) continue;
+      if (!due(p.sent, uni, data, t)) continue;
+      p.port.postMessage(dmxMessage(uni, data));
+      if (pass) { p.n.pixel++; p.n.pu.add(uni); } else { p.n.plain++; p.n.lu.add(uni); }
+    }
   }
   if (link.on) for (const [uni, data] of frames) linkSend(uni, data, t);
+}
+// what went out to each box over the last stretch (said with the stats), counted afresh
+function pacedNow(span: number): Record<string, Paced> | undefined {
+  let out: Record<string, Paced> | undefined;
+  for (const [key, p] of ports) {
+    const s = span / 1000, n = p.n;
+    p.said = { every: p.pace.every, plain: n.lu.size ? Math.round(n.plain / n.lu.size / s) : 0, pixel: n.pu.size ? Math.round(n.pixel / n.pu.size / s) : 0, pixels: p.pix.size };
+    p.n = { plain: 0, pixel: 0, pu: new Set(), lu: new Set() };
+    (out ??= {})[key] = p.said;
+  }
+  return out;
 }
 
 // The winches' held heights, for the page to keep over a reload and to freeze for Blind: what
@@ -106,7 +141,7 @@ function tellHeld() {
 
 // ---- the clock
 const ticks: number[] = [];
-let statAt = 0;
+let statAt = 0, pacedAt = performance.now(), paced: Record<string, Paced> | undefined;
 function frame() {
   if (!show) return;
   const t0 = performance.now();
@@ -130,7 +165,9 @@ function frame() {
     let worst = 0, late = 0;
     for (let i = 1; i < ticks.length; i++) { const g = ticks[i] - ticks[i - 1]; worst = Math.max(worst, g); if (g > PERIOD + LATE) late++; }
     const span = ticks.length > 1 ? ticks[ticks.length - 1] - ticks[0] : 0;
-    post({ t: 'stats', rate: span > 500 ? Math.round(((ticks.length - 1) / span) * 1000) : 0, worst: Math.round(worst), late, quiet, link: link.ready });
+    // (what went to each box: counted over a second, said every other time)
+    if (t0 - pacedAt >= 1000) { paced = pacedNow(t0 - pacedAt); pacedAt = t0; }
+    post({ t: 'stats', rate: span > 500 ? Math.round(((ticks.length - 1) / span) * 1000) : 0, worst: Math.round(worst), late, quiet, link: link.ready, ...(paced ? { paced } : {}) });
     statAt = t0;
   }
 }
@@ -156,6 +193,8 @@ self.onmessage = (e: MessageEvent<ToThread>) => {
       show = s;
       const types = typeMap(s);
       modes = new Map(s.fixtures.map((f: Fixture) => [f.id, modeIn(types.get(f.typeId), f.mode)]));
+      pixelUnis = s.fixtures.filter((f) => !f.absent).map((f) => { const m = modes.get(f.id); return { universes: spansOf(f, m).map((x) => x.universe), pixel: isPixelType(types.get(f.typeId), m) }; });
+      for (const p of ports.values()) p.pix = pixelOnly(pixelUnis, p.pixels);
       break;
     }
     case 'inputs': Object.assign(engine, m.v); break;
@@ -176,8 +215,9 @@ self.onmessage = (e: MessageEvent<ToThread>) => {
       break;
     case 'jumped': if (m.op === 'add' && m.id) engine.jumped.add(m.id); else if (m.op === 'delete' && m.id) engine.jumped.delete(m.id); else if (m.op === 'clear') engine.jumped.clear(); break;
     case 'policy': quiet = m.quiet; blind = m.blind ? new Map(m.blind) : null; break;
-    case 'port': ports.set(m.key, { port: m.port, outputs: m.outputs, sent: new Map() }); break;
-    case 'outputs': { const p = ports.get(m.key); if (p) p.outputs = m.outputs; break; }
+    case 'port': ports.set(m.key, newPort(m.port, m.outputs, m.pixels)); break;
+    case 'outputs': { const p = ports.get(m.key); if (p) { p.outputs = m.outputs; p.pixels = m.pixels ?? []; p.pix = pixelOnly(pixelUnis, p.pixels); } break; }
+    case 'box': ports.get(m.key)?.pace.said(m.fps, m.drops); break;
     case 'drop': { const p = ports.get(m.key); p?.port.close(); ports.delete(m.key); break; }
     case 'link':
       link.on = m.on; link.url = m.url; link.proto = m.proto;

@@ -1,0 +1,43 @@
+import { describe, expect, it } from 'vitest';
+import { Pace, PACE_MAX, pixelOnly } from './pace';
+
+describe('pixel universes give way when a box falls behind (review 28)', () => {
+  it('a universe is pixel-only when only LED lights play it', () => {
+    const lights = [
+      { universes: [0], pixel: false },          // the PARs and the house lights
+      { universes: [0], pixel: true },           // a pixel bar next to them: keeps their pace
+      { universes: [1, 2], pixel: true },        // a strip over two universes
+      { universes: [3], pixel: true }, { universes: [3], pixel: false },
+    ];
+    expect([...pixelOnly(lights)].sort()).toEqual([1, 2]);
+    // a box's own pixel port: its universe goes to the pixels only
+    expect([...pixelOnly(lights, [0, 9])].sort()).toEqual([0, 1, 2, 9]);
+  });
+  it('halves on replaced frames, steps back up after calm, and waits longer after a see-saw', () => {
+    const p = new Pace();
+    p.said(800, 0);
+    expect(p.every).toBe(1);
+    p.said(300, 2);                              // (a couple replaced: not behind)
+    expect(p.every).toBe(1);
+    p.said(300, 40); expect(p.every).toBe(2);
+    p.said(300, 40); expect(p.every).toBe(4);
+    for (let i = 0; i < 4; i++) p.said(300, 40);
+    expect(p.every).toBe(PACE_MAX);
+    const calm = (n: number) => { for (let i = 0; i < n; i++) p.said(900, 0); };
+    calm(2); expect(p.every).toBe(PACE_MAX);
+    calm(1); expect(p.every).toBe(PACE_MAX - 1);
+    p.said(300, 40);                             // (the step up was too much)
+    expect(p.every).toBe(PACE_MAX);
+    calm(3); expect(p.every).toBe(PACE_MAX);     // now it waits 6
+    calm(3); expect(p.every).toBe(PACE_MAX - 1);
+    p.reset(); expect(p.every).toBe(1);
+  });
+  it('every pixel universe goes once in n frames, spread over the frames', () => {
+    const p = new Pace();
+    p.said(0, 9); p.said(0, 9);                  // every 4th
+    const per = new Map<number, number>(), onFrame = new Map<number, number>();
+    for (let f = 0; f < 40; f++) for (let i = 0; i < 8; i++) if (p.lets(f, i)) { per.set(i, (per.get(i) ?? 0) + 1); onFrame.set(f, (onFrame.get(f) ?? 0) + 1); }
+    expect([...per.values()]).toEqual(Array(8).fill(10));
+    expect(new Set(onFrame.values())).toEqual(new Set([2]));
+  });
+});
