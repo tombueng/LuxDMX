@@ -572,6 +572,9 @@ Three more demos come with their own room on the 3D stage:
   command line: after a cut at the tech cue 47 is still 47 (only taking cues off the end of a list
   numbered 1, 2, 3 leaves it that way). Once the numbers aren't 1, 2, 3 any more the
   list's menu has "Renumber the cues 1, 2, 3…", the only thing that renumbers.
+  Deleting five cues or more at once (Ctrl+A, Delete), or every cue of a list that's playing, asks
+  first (*Delete 15 cues?*, *Delete all 15 cues of Service?*); one or a few go at once, as always, and
+  Ctrl+Z brings any of them back.
 - **Fog and haze** run only in the cue that sets them (haze one cue started doesn't drift on into the
   next ones). For haze all night, put it in a list of its own: across lists fog and haze go by the
   highest, like intensity, so the moods' "no fog" doesn't stop it (and that list's fader turns
@@ -627,6 +630,9 @@ Three more demos come with their own room on the 3D stage:
   Blackout. Lock it with the padlock (a tap asks: with a PIN or without; the digits show while you
   set a PIN, so a typo can't lock you out). Locked, only that page shows (also after a restart), the master
   slider, Release, Fade out, Release all, tempo, Tap and every level fader (lists, effects, groups) are out of reach (shown greyed,
+  except a fader whose settings say **Works while locked**: the house lights for the video, or a
+  master, as whoever set up the lock chose; the staff page's *Which looks* dialog offers the groups,
+  a house lights list and the Grand master for it, a group or list called House ticked to begin with,
   on phones too), on stage there's no Blind button and the machines can't be armed (an ARMED one can
   still be made safe), so arm them before you lock, the staff page of looks has no GO to step into "All off", Blackout takes holding a
   moment (off is a tap; held Space or Enter works too), and the phone dialog only shows how many
@@ -694,7 +700,12 @@ Three more demos come with their own room on the 3D stage:
   audience (0 is no strobe at all), also the effects that flash the level (Strobe, Lightning, Block
   strobe: at 0 they don't run, else they slow down), and a strobe channel set by number in All channels (a shutter's
   number there is ignored while a limit is set). Empty or 100 takes a limit away. A DJ's show (the
-  DJ / Party template, or These are my lights for a DJ) starts at 50 %.
+  DJ / Party template, or These are my lights for a DJ) starts at 50 %. A quiet room starts at 20 %:
+  a new show from the **Church** or the **Theatre** template, or *These are my lights* for a play.
+  Those shows are quiet in another way too: the Live page the app makes for them puts **Blinder**
+  (or All white), **Drop** and the group flashes that strobe on no key (the `'` for Drop sat right next
+  to Enter), and Blinder and Drop want holding a moment, so a brushed key or a stray tap mid-prayer
+  doesn't white out the room. Shows you already have stay exactly as they were.
   Lights with no strobe channel (LED bars, most cheap PARs) strobe by blinking their level, locked to
   the 40 frames a second that go out: always as many frames on as off (2 and 2 at a Drop's strobe),
   from 10 flashes a second at full down to 2, so the flashes are even instead of 2-1-2-2-1.
@@ -876,7 +887,10 @@ Three more demos come with their own room on the 3D stage:
   master goes back. Press it again to go back further (the last twelve). It never
   changes the show (that's Ctrl+Z), and flames, confetti and sparks never fire from it. Fog you
   held, the tempo and the list levels stay as they are, and while a song plays it's off: the song's
-  clock has the lights. A look pressed by hand while a song plays goes up, and a message says
+  clock has the lights. A staff page of looks (no GO) has it too, locked or not: **As it was** next to
+  Blackout, and Backspace, with *Before: Welcome* under Now saying what comes back; locked, Ctrl+Z
+  says that's the way back (the show itself can't change). With *touch only* the key does nothing,
+  the button still works. A look pressed by hand while a song plays goes up, and a message says
   when the song's next look on that list takes it back (in so many seconds), with **Pause the song**
   to keep it: the song looks the same at every moment however often you play it.
   Ctrl+Z on Live doesn't take cues out of the show (three of them took the finale out of a play
@@ -884,8 +898,8 @@ Three more demos come with their own room on the 3D stage:
 - **Somebody else takes over**: **Hand over to somebody else…** (the padlock's menu on Live, or
   Ctrl+K) says which list Space and GO play, what plays, what comes next, every other list that's
   on too (GO doesn't step through those), the songs of the set and the keys that work on that
-  page. From there you lock the page, print it as a sheet with all the looks, or save the show
-  (with its songs, when it has any) for their laptop.
+  page. From there you lock the page, dim the screen for a dark booth, print it as a sheet with all
+  the looks, or save the show (with its songs, when it has any) for their laptop.
 - **Lock it for the service** (the padlock on a live page: a tap asks with a PIN or without): only playing is left, no Program, no
   editing, no tempo, no page menu, no rig (RDM). Unlocking takes holding the padlock for a second, so a stray tap
   can't do it. The show keeps only a hash of the PIN, so the show file doesn't give it away (it
@@ -1750,7 +1764,12 @@ Three more demos come with their own room on the 3D stage:
   Linux). A graphics card that can't draw that big says so before anything starts, one that runs
   out of memory part way stops the render with a note. The crowd is in it as you hear it (its track: chatting while they wait before the song, the cheers where they come, at the **Crowd** volume; switched off, it's left out).
 - **Interface size** (the ⋯ menu: − 100 % +, or Ctrl+K "size"): everything bigger or smaller, kept
-  in this browser. The same menu has **Hide the hints** (the little blue notes at the top of the
+  in this browser.
+- **Dim the screen** for a dark booth: the moon at the top right of Live (also while locked), Ctrl+K
+  "dim", or the hand-over card. Grounds go darker, the words dimmer (still easy to read), GO and
+  the other bright buttons darker, and the look pictures, the 3D stage and the plan's pixels at
+  little more than half, so the laptop doesn't glow into the room during the prayer. Kept in this
+  browser (the booth laptop stays dimmed); the moon again brings it back. The same menu has **Hide the hints** (the little blue notes at the top of the
   panels) and brings them back.
 - **The live page's own controls** (top right of Live): **Button size**, **Stage** (the 2D/3D stage
   next to the buttons, or not; a phone remembers its own, and starts without it so the buttons come
