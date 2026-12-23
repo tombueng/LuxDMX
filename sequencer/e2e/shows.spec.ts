@@ -164,16 +164,17 @@ test('one place to start a show: New show… in Shows is the start dialog (no se
   await expect(page.locator('.fl .empty button, .panel.prog .empty button')).toHaveCount(0);
 });
 
-test('a show file opened twice: the second is "(2)", so the two can be told apart', async ({ page }) => {
+test('a show file opened twice: no second show, the one here opens and that is said (R27-2)', async ({ page }) => {
   await openConnected(page);
   const text = await readFile(new URL('./data/gig-song.luxdmx.json', import.meta.url), 'utf8');
   const name = JSON.parse(text).meta.name as string;
   for (let i = 0; i < 2; i++) await page.evaluate(async (t) => { await (window as any).__luxdmx.importShow(new File([t], 'gig-song.luxdmx.json')); }, text);
-  await expect(page.locator('.top .show .name')).toHaveText(`${name} (2)`);
+  await expect(page.locator('.toast')).toContainText(`"${name}" is here already, just as in the file`);
+  await expect(page.locator('.top .show .name')).toHaveText(name);
   await openManager(page);
   const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   await expect(card(page, esc(name))).toHaveCount(1);
-  await expect(card(page, esc(`${name} (2)`))).toHaveCount(1);
+  await expect(card(page, esc(`${name} (2)`))).toHaveCount(0);
 });
 
 test('a template started twice makes "Bar" and "Bar 2", not two shows of the same name', async ({ page }) => {

@@ -11,8 +11,36 @@ export function sameBytes(a: Uint8Array, b: Uint8Array) {
   for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
   return true;
 }
+// ---- next to a house desk (R27-6): the show's sACN priority per universe, and the channels it leaves
+// to the house desk. What goes out is read from the show's `outputs` each time (the page and the
+// output thread each say where theirs is: setOutputs). `priority[uni]`: 1..200 (100 when not said),
+// what a box merging by priority and Link's sACN use. `yield[uni]`: the first channel the house desk
+// has: 1 sends nothing on that universe at all, 200 sends channels 1 to 199 only (a box in HTP leaves
+// the rest to the other source; a desk can't share a channel range in the middle, that'd need the
+// box's firmware).
+export interface OutPolicy { priority?: Record<string, number>; yield?: Record<string, number> }
+export const DEFAULT_PRIO = 100;
+let policyOf: () => OutPolicy | undefined = () => undefined;
+export function setOutputs(get: () => OutPolicy | undefined) { policyOf = get; }
+export function prioOf(uni: number): number {
+  const p = policyOf()?.priority?.[uni];
+  return typeof p === 'number' && p >= 1 && p <= 200 ? Math.round(p) : DEFAULT_PRIO;
+}
+// the first channel left to the house desk on that universe (undefined: none)
+export function yieldOf(uni: number): number | undefined {
+  const y = policyOf()?.yield?.[uni];
+  return typeof y === 'number' && y >= 1 && y <= 512 ? Math.round(y) : undefined;
+}
+// what of a frame goes out: all of it, the channels below the house desk's, or nothing
+export function cut(uni: number, data: Uint8Array): Uint8Array | null {
+  const y = yieldOf(uni);
+  return y === undefined ? data : y <= 1 ? null : data.length >= y ? data.subarray(0, y - 1) : data;
+}
+
 // whether this universe's frame goes now (it changed, or the heartbeat's due); noted as sent if so
+// (a universe left to the house desk never goes)
 export function due(sent: Sent, uni: number, data: Uint8Array, t: number) {
+  if (yieldOf(uni) === 1) return false;
   const l = sent.get(uni);
   if (l && t - l.at < HEARTBEAT_MS && sameBytes(l.data, data)) return false;
   sent.set(uni, { data: data.slice(), at: t });
@@ -20,14 +48,15 @@ export function due(sent: Sent, uni: number, data: Uint8Array, t: number) {
 }
 
 // to a box's /bridge page
-export const dmxMessage = (uni: number, data: Uint8Array) => ({ luxdmx: 1, type: 'dmx', uni, prio: 100, data });
+export const dmxMessage = (uni: number, data: Uint8Array) => ({ luxdmx: 1, type: 'dmx', uni, prio: prioOf(uni), data: cut(uni, data) ?? new Uint8Array(0) });
 
 // to LuxDMX Link: 'D', version 1, the universe (15 bits, low byte first), priority, a spare byte,
 // then the channels
 export function linkFrame(uni: number, data: Uint8Array) {
-  const f = new Uint8Array(6 + data.length);
-  f.set([68, 1, uni & 0xff, (uni >> 8) & 0x7f, 100, 0]);
-  f.set(data, 6);
+  const d = cut(uni, data) ?? new Uint8Array(0);
+  const f = new Uint8Array(6 + d.length);
+  f.set([68, 1, uni & 0xff, (uni >> 8) & 0x7f, prioOf(uni), 0]);
+  f.set(d, 6);
   return f;
 }
 // what Link sends each universe as (it picks the nodes for Art-Net, the multicast group for sACN)

@@ -8,7 +8,7 @@ import { isObj, mendShow } from './mend';
 export { mendPastedCue } from './mend';
 
 export const FORMAT = 'luxdmx-show';
-export const FORMAT_VERSION = '1.2.0';
+export const FORMAT_VERSION = '1.4.0';
 export const MIN_READER = '1.0.0';
 // 'cells': cues, presets, groups or effects with single cells of pixel lights (a reader that
 // doesn't know them would play those looks wrong: it must refuse the file)
@@ -40,6 +40,13 @@ const MIGRATIONS: { from: string; to: string; run: (s: any) => any }[] = [
   { from: '1.0.0', to: '1.1.0', run: (s) => s },
   // 1.2.0 added cells, fixture numbers, console MIDI, RDM ids and new attributes: all new fields.
   { from: '1.1.0', to: '1.2.0', run: (s) => s },
+  // 1.3.0 added meta.id and meta.changed and the venues' fuller `kept` ({ was, now }); a 1.2.0 venue's
+  // kept (raw and cells) is still read as it was: nothing to change.
+  { from: '1.2.0', to: '1.3.0', run: (s) => s },
+  // 1.4.0 added a venue's hang (`h`), `room` and `focus`, the outputs' sACN `priority` and `yield`, a
+  // song's `skip` and the set list's `orders`: all new and optional, nothing to change (an old venue
+  // without them leaves the hang, the room and the presets as they are)
+  { from: '1.3.0', to: '1.4.0', run: (s) => s },
 ];
 
 // `notes`, when given, collects what had to be mended to open the file, in plain words (see mend).

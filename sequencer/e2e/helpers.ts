@@ -28,7 +28,7 @@ export { expect };
 
 export const FAKE = `127.0.0.1:${process.env.FAKE_PORT ?? 8199}`;
 
-export async function frames(host = FAKE): Promise<Record<string, { ch: number[]; count: number; first: number; last: number }>> {
+export async function frames(host = FAKE): Promise<Record<string, { ch: number[]; count: number; first: number; last: number; prio?: number }>> {
   return (await fetch(`http://${host}/frames.json`)).json();
 }
 export async function channels(uni = 0, n = 16, host = FAKE): Promise<number[]> {

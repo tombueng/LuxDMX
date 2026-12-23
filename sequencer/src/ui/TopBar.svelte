@@ -6,6 +6,7 @@
   import { app } from '../app.svelte';
   import { tablist, ui, asPercent } from './ui.svelte';
   import NumField from './NumField.svelte';
+  import { BUILD, holdUpdates, updateNow } from '../pwa';
   import BarOne from './BarOne.svelte';
   import { fieldUndo } from './fieldUndo';
   import { micInputs } from '../input/audio';
@@ -133,6 +134,10 @@
       { label: 'How it works', icon: 'help', run: () => (ui.modal = 'guide') },
       { label: 'Keyboard shortcuts', icon: 'keyboard', keys: '?', run: () => (ui.modal = 'shortcuts') },
       { label: ui.help ? 'Hide the hints' : 'Show the hints again', icon: 'note', run: () => (ui.help = !ui.help) },
+      // (which version this is; staying on it for the tour, R27-11)
+      { heading: `This version: ${BUILD}${ui.newVersion ? ` (${ui.newVersion} is out)` : ''}` },
+      { label: ui.holdUpdates ? 'Stay on this version: on' : 'Stay on this version (no updates by themselves)', icon: ui.holdUpdates ? 'lock' : 'unlock', run: async () => { const on = !ui.holdUpdates; ui.holdUpdates = on; ui.toast(await holdUpdates(on), 6000); } },
+      { label: ui.newVersion ? 'Update now' : 'Look for an update now', icon: 'update', run: async () => ui.toast(await updateNow(), 6000) },
       { label: 'Interface size', icon: 'search', stepper: { value: () => `${Math.round(ui.zoom * 100)}%`, minus: () => ui.setZoom(ui.zoom - 0.1), plus: () => ui.setZoom(ui.zoom + 0.1), reset: () => ui.setZoom(1), minusOff: () => ui.zoom <= 0.7, plusOff: () => ui.zoom >= 1.6 } },
     ]);
   }

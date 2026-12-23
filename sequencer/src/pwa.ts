@@ -4,7 +4,12 @@
 // question asked, at a quiet moment: nothing playing, the show saved, nobody at the keys for a while.
 // Never in the middle of a show: then it waits, and the next start is on the new version anyway.
 // After the reload a short note says it was updated.
-import { UPDATED_FROM } from './store/kept';
+//
+// Stay on this version (R27-11, the ⋯ menu): nothing goes in by itself until it's let in again or
+// Update now is pressed, not after a restart either. The service worker sees it in a cache of its own
+// (HOLD_CACHE) and turns a new version down while it's there (public/sw.js), so the copy that runs
+// keeps serving the app; the app looks at the new sw.js itself to say which version is out.
+import { HOLD_UPDATES, UPDATED_FROM } from './store/kept';
 
 export const BUILD: string = import.meta.env.VITE_BUILD ?? 'dev';
 export const LOOK_EVERY_MS = 30 * 60_000;
@@ -32,7 +37,31 @@ export function otherTabPlays(wait = 300): Promise<boolean> {
   });
 }
 
-export interface Updates { quiet: () => boolean; said: (text: string) => void }
+export const HOLD_CACHE = 'luxdmx-hold';
+// the marker the service worker reads (caches are the only storage both see)
+export async function markHold(on: boolean) {
+  try { if (on) await (await caches.open(HOLD_CACHE)).put('./hold', new Response('1')); else await caches.delete(HOLD_CACHE); } catch { /* no caches: no worker either */ }
+}
+// the build a service worker's text is for
+export const buildIn = (sw: string) => /const BUILD = (['"])(.*?)\1;/.exec(sw)?.[2];
+
+// `ready`: a newer version is out while staying on this one (its build, '' when it isn't known)
+export interface Updates { quiet: () => boolean; said: (text: string) => void; ready?: (build: string) => void }
+let control: { now: () => Promise<string>; waiting: () => boolean } | undefined;
+// Stay on this version, or not; what it means, in words. (A version fetched before it was switched
+// on already waits in the browser: it goes in once every window of the app is closed, the browser
+// has no way to turn it away, so that's said.)
+export async function holdUpdates(on: boolean): Promise<string> {
+  HOLD_UPDATES.set(on);
+  await markHold(on);
+  if (!on) return 'Updates come by themselves again, at a quiet moment';
+  return control?.waiting()
+    ? `Staying on ${BUILD}. A newer version was already fetched: it goes in once every window of the app is closed. Keep it open, or Update now and stay on that one`
+    : `Staying on ${BUILD}: no update goes in until you say so (Update now, or switch this off)`;
+}
+// Update now, asked for (also while staying on this version): fetched and put in at once when
+// nothing plays; what happened, in words
+export const updateNow = (): Promise<string> => control?.now() ?? Promise.resolve('Updates come with the installed app (not in development)');
 export function keepUpToDate(app: Updates) {
   if (!('serviceWorker' in navigator)) return;
   // (after an update's reload: say so, once)
@@ -43,8 +72,12 @@ export function keepUpToDate(app: Updates) {
   // (the e2e's own pace: an update put in at once when it's quiet)
   const idleMs = () => (window as unknown as { __luxdmxUpdateIdleMs?: number }).__luxdmxUpdateIdleMs ?? IDLE_MS;
   let reloading = false, timer: ReturnType<typeof setTimeout> | undefined;
+  const held = () => HOLD_UPDATES.get();
+  void markHold(held());
   navigator.serviceWorker.register('./sw.js').then((reg) => {
-    const look = () => { if (navigator.onLine !== false) reg.update().catch(() => {}); };
+    // (staying on this version: only asked which one is out, nothing fetched for it)
+    const peek = () => fetch('./sw.js', { cache: 'no-store' }).then((r) => r.text()).then((t) => { const b = buildIn(t); if (b && b !== BUILD) app.ready?.(b); }).catch(() => {});
+    const look = () => { if (navigator.onLine === false) return; if (held()) { void peek(); return; } reg.update().catch(() => {}); };
     setInterval(look, LOOK_EVERY_MS);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) look(); });
     addEventListener('online', look);
@@ -54,11 +87,32 @@ export function keepUpToDate(app: Updates) {
       const w = reg.waiting;
       if (!w || reloading) return;
       if (!navigator.serviceWorker.controller) return;        // (the very first install: nothing to replace)
+      if (held() && !asked) { app.ready?.(''); return; }      // (staying on this version: it waits to be let in)
       if (!readyToUpdate(app.quiet(), document.hidden, Date.now() - lastInput, idleMs()) || await otherTabPlays()) { timer = setTimeout(tryIn, 15_000); return; }
       if (reloading || reg.waiting !== w) return;
       reloading = true;
       UPDATED_FROM.set(BUILD);
       w.postMessage('take-over');
+    };
+    let asked = false;
+    control = {
+      waiting: () => !!reg.waiting,
+      async now() {
+        // (a save still on its way, a click's own: a moment for it)
+        for (let i = 0; i < 20 && !app.quiet(); i++) await new Promise((r) => setTimeout(r, 250));
+        if (!app.quiet()) return 'Not while the show plays: it goes in when nothing plays or is held. Try again after the show';
+        if (navigator.onLine === false) return 'No network here: update when there is one';
+        asked = true;
+        await markHold(false);
+        try { await reg.update(); } catch { /* offline, or the server's down */ }
+        for (let i = 0; i < 120 && !reg.waiting && reg.installing; i++) await new Promise((r) => setTimeout(r, 500));
+        if (!reg.waiting) { asked = false; await markHold(held()); return `This is the newest version (${BUILD})`; }
+        if (!app.quiet()) { asked = false; await markHold(held()); return 'Not while the show plays: it goes in when nothing plays or is held. Try again after the show'; }
+        reloading = true;
+        UPDATED_FROM.set(BUILD);
+        reg.waiting.postMessage('take-over');
+        return 'Updating: the page reloads';
+      },
     };
     const watch = (sw: ServiceWorker | null) => { sw?.addEventListener('statechange', () => { if (sw.state === 'installed') void tryIn(); }); };
     if (reg.waiting) void tryIn();

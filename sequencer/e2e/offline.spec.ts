@@ -85,6 +85,51 @@ test('a new version goes in by itself at a quiet moment, never while something i
   await context.setOffline(false);
 });
 
+// R27-11: a tour on one tested version. Stay on this version: a new build doesn't go in by itself,
+// not after a reload either; the ⋯ menu says which version runs and that a newer one is out; Update
+// now waits while something is held, then puts it in.
+test('stay on this version: no update by itself, Update now when nothing plays', async ({ page }) => {
+  test.setTimeout(240_000);
+  await page.addInitScript(() => { (window as any).__luxdmxUpdateIdleMs = 0; });
+  build('test-a');
+  await installed(page);
+  const menu = async () => { await page.locator('.top').getByRole('button', { name: 'More', exact: true }).click(); return page.getByRole('menu'); };
+  let m = await menu();
+  await expect(m).toContainText('This version: test-a');
+  await m.getByRole('menuitem', { name: /Stay on this version/ }).click();
+  await expect(page.locator('.toast')).toContainText('Staying on test-a: no update goes in until you say so');
+  build('test-b');
+  await page.evaluate(async () => { await (await navigator.serviceWorker.getRegistration())!.update().catch(() => {}); });
+  await page.waitForTimeout(17000);
+  expect(await buildOf(page)).toBe('test-a');                           // (quiet, but staying: it waits)
+  expect(await page.evaluate(async () => !!(await navigator.serviceWorker.getRegistration())?.waiting)).toBe(false);
+  await page.reload();                                                  // (a restart: still this one)
+  await page.waitForTimeout(3000);
+  expect(await buildOf(page)).toBe('test-a');
+  // the menu says a newer one is out (the app looks when it comes back to the front)
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect.poll(async () => { m = await menu(); const t = await m.textContent(); await page.keyboard.press('Escape'); return t; }, { timeout: 15000 }).toContain('test-b is out');
+  // something held: Update now says it waits for the show
+  await page.locator('.top .show').click();
+  await startTemplate(page, 'Church');
+  await selectFixtures(page, [await page.locator('.stage-wrap .fx').first().getAttribute('data-name') as string]);
+  await full(page);
+  m = await menu();
+  await m.getByRole('menuitem', { name: 'Update now' }).click();
+  await expect(page.locator('.toast')).toContainText('Not while the show plays');
+  expect(await buildOf(page)).toBe('test-a');
+  await page.locator('.prog').getByRole('button', { name: 'Clear', exact: true }).first().click();
+  await expect.poll(() => page.evaluate(() => (window as any).__luxdmx.quietForUpdate()), { timeout: 30000 }).toBe(true);   // (let go and saved)
+  m = await menu();
+  await m.getByRole('menuitem', { name: 'Update now' }).click();
+  await expect.poll(() => buildOf(page), { timeout: 60000 }).toBe('test-b');
+  await expect(page.locator('.toast')).toContainText('Updated to the newest version (test-b)');
+  // still staying (on the new one now)
+  m = await menu();
+  await expect(m.getByRole('menuitem', { name: 'Stay on this version: on' })).toBeVisible();
+  await page.keyboard.press('Escape');
+});
+
 // Review 16: a second tab idle in the background mustn't put an update in while another tab plays
 // (the playing tab's files would be thrown away under it)
 test('an update waits while another tab plays', async ({ page, context }) => {

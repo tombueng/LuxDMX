@@ -5,19 +5,20 @@
 import type { CueAction, Show, Widget } from './types';
 import { songsOf, type SetList } from './timeline';
 
-export interface Pruned { effects: number; buttons: number; moments: number; actions: number; entries: number }
+export interface Pruned { effects: number; buttons: number; moments: number; actions: number; entries: number; between?: number }
 
 // moments that only a machine of that kind does something with (strobe and blinder hits use any light)
 const MACHINE_BURSTS = new Set(['fog', 'confetti', 'flame', 'sparks', 'co2', 'bubbles']);
 
-// `can(attr)`: some light of the show still has that attribute (a fog machine for 'fog')
-export function prune(s: Show, can: (attr: string) => boolean = () => true): Pruned {
+// `can(attr)`: some light of the show still has that attribute (a fog machine for 'fog').
+// `keepEffects`: effects on no lights stay (a show being opened: one waiting for lights isn't broken)
+export function prune(s: Show, can: (attr: string) => boolean = () => true, keepEffects = false): Pruned {
   const n: Pruned = { effects: 0, buttons: 0, moments: 0, actions: 0, entries: 0 };
   const fixtures = new Set(s.fixtures.map((f) => f.id));
   const groups = new Map(s.groups.map((g) => [g.id, g]));
   // effects on no lights at all
   const dead = new Set(s.effects.filter((e) => (e.group ? !(groups.get(e.group)?.fixtures.some((id) => fixtures.has(id))) : !(e.fixtures ?? []).some((id) => fixtures.has(id)))).map((e) => e.id));
-  if (dead.size) { s.effects = s.effects.filter((e) => !dead.has(e.id)); n.effects = dead.size; }
+  if (dead.size && !keepEffects) { s.effects = s.effects.filter((e) => !dead.has(e.id)); n.effects = dead.size; }
   const lists = new Map(s.cueLists.map((l) => [l.id, l])), effects = new Set(s.effects.map((e) => e.id));
   const actionOk = (a: CueAction) => !('list' in a) || (lists.has(a.list) && (a.do !== 'goto' || lists.get(a.list)!.cues.some((c) => c.id === a.cue)));
   // cues: the lists they start and the effects they run
@@ -55,6 +56,9 @@ export function prune(s: Show, can: (attr: string) => boolean = () => true): Pru
     n.moments += tl.items.length - k.length;
     if (k.length !== tl.items.length) tl.items = k;
   }
+  // the look between songs
+  const set = (s as Show & { setlist?: SetList }).setlist;
+  if (set?.between && !actionOk({ do: 'goto', list: set.between.list, cue: set.between.cue } as CueAction)) { delete set.between; n.between = 1; }
   // the timetable
   const sch = s.settings.schedule;
   if (sch) {
@@ -85,5 +89,5 @@ export function moveCueRefs(s: Show, cues: ReadonlySet<string>, from: string, to
 export function prunedText(p: Pruned): string {
   const say = (k: number, one: string, many = `${one}s`) => (k ? `${k} ${k === 1 ? one : many}` : '');
   return [say(p.effects, 'effect'), say(p.buttons, 'button'), say(p.moments, 'moment on the timeline', 'moments on the timeline'),
-    say(p.actions, 'cue action'), say(p.entries, 'timetable entry', 'timetable entries')].filter(Boolean).join(', ');
+    say(p.actions, 'cue action'), say(p.entries, 'timetable entry', 'timetable entries'), p.between ? 'the look between songs' : ''].filter(Boolean).join(', ');
 }

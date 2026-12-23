@@ -234,7 +234,7 @@ test('a show opened from a file brings its own types into My fixtures', async ({
     const a = (window as any).__luxdmx;
     const t = { id: 'user:strip10', source: 'user', manufacturer: 'Me', model: 'Strip Bar 10', modes: [{ name: '3 ch', channels: [{ attr: 'red' }, { attr: 'green' }, { attr: 'blue' }] }] };
     const s = JSON.parse(JSON.stringify(a.show));
-    s.meta.name = 'From the other laptop'; s.fixtureTypes = [t];
+    s.meta.name = 'From the other laptop'; delete s.meta.id; s.fixtureTypes = [t];
     s.fixtures = [{ id: 'x', name: 'Bar', typeId: t.id, mode: '3 ch', universe: 0, address: 1, x: 0.5, y: 0.5 }];
     await a.importShow(new File([JSON.stringify(s)], 'other.luxdmx.json', { type: 'application/json' }));
     await a.newShow();

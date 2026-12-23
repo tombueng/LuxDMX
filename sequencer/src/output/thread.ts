@@ -11,7 +11,7 @@ import { Engine } from '../engine/engine';
 import { modeOf as modeIn, typeMap } from '../model/library';
 import { atmosAndMachines, zeroedFrames } from './safe';
 import { COMMANDS, type Command } from './commands';
-import { dmxMessage, due, linkFrame, linkRoutes as routesOf, type LinkProto, type Sent } from './wire';
+import { dmxMessage, due, linkFrame, linkRoutes as routesOf, setOutputs, type LinkProto, type Sent } from './wire';
 import type { Fixture, FixtureMode, Show, Values } from '../model/types';
 
 export type ToThread =
@@ -46,6 +46,7 @@ let at: number | null = null;                         // a command's own moment,
 const now = () => at ?? (performance.now() + performance.timeOrigin - mainOrigin) / 1000;
 const EMPTY = { fixtures: [], cueLists: [], effects: [], groups: [], presets: [], fixtureTypes: [], pages: [] } as unknown as Show;
 const engine = new Engine(() => show ?? EMPTY, now);
+setOutputs(() => show?.outputs);  // (the sACN priority and what's left to a house desk: the show's)
 engine.cacheTracks = true;        // (the show here is a fresh copy after every edit)
 engine.wantLook = false;          // (nothing records here)
 let modes = new Map<string, FixtureMode | undefined>();

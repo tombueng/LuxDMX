@@ -100,7 +100,7 @@ describe('the time before and after the song', () => {
   });
   it('a show file: time before and after kept; what sits before the start left out, said; an old file as it was', async () => {
     const { emptyShow, upgrade } = await import('./format');
-    const load = (timeline: unknown, notes: string[] = []) => { const s = emptyShow() as unknown as Record<string, unknown>; s.timeline = timeline; return upgrade(JSON.parse(JSON.stringify(s)), notes).timeline; };
+    const load = (timeline: unknown, notes: string[] = []) => { const s = emptyShow() as unknown as Record<string, unknown>; s.timeline = timeline; s.cueLists = [{ id: 'L', name: 'L', end: 'stop', cues: ['c0', 'c1', 'c2'].map((id) => ({ id, name: id, fade: 0, advance: { mode: 'manual' }, values: {} })) }]; return upgrade(JSON.parse(JSON.stringify(s)), notes).timeline; };
     const old = { duration: 180, bpm: 120, offset: 0.5, items: [cue('a', 0, 'L', 'c1'), cue('b', 179, 'L', 'c2')] };
     const notes: string[] = [];
     expect(load(old, notes)).toEqual(old);

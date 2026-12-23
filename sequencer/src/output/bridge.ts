@@ -7,7 +7,7 @@ import type { RdmReply, RdmRequest } from '../rdm/types';
 import type { PortInfo } from '../model/ledCurve';
 import { BOX_INFO, BOX_NAME } from '../store/kept';
 
-import { dmxMessage, due, type Sent } from './wire';
+import { cut, dmxMessage, due, prioOf, yieldOf, type Sent } from './wire';
 
 // silent: the popup opened but nothing answered for a while (wrong address, or a box whose
 // firmware has no /bridge yet). It keeps trying.
@@ -96,7 +96,7 @@ export class Bridge {
   // channel after it (a frame the thread sent a moment before mustn't come after the safe look).
   sendFinal(frames: Map<number, Uint8Array>, now = performance.now()) {
     if (this.portTaken && this.state === 'ready' && this.win && !this.win.closed) {
-      this.win.postMessage({ luxdmx: 1, type: 'bye', frames: [...frames].filter(([u]) => this.wants(u)).map(([uni, data]) => ({ uni, prio: 100, data })) }, this.origin);
+      this.win.postMessage({ luxdmx: 1, type: 'bye', frames: [...frames].filter(([u]) => this.wants(u) && yieldOf(u) !== 1).map(([uni, data]) => ({ uni, prio: prioOf(uni), data: cut(uni, data)! })) }, this.origin);
       return;
     }
     for (const [uni, data] of frames) this.send(uni, data, now);

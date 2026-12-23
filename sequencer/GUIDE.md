@@ -720,17 +720,66 @@ Three more demos come with their own room on the 3D stage:
 - **Not here tonight** (the own PARs stay in the van, the venue has house PARs on their addresses):
   right-click the lights, *Not here tonight*. They stay in every look and effect, nothing goes out to
   them, their addresses are free (no clash with the house PARs), and they show dark and faded on the
-  plan with a *not here* tag. *Here again* brings them back, one Undo either way.
+  plan with a *not here* tag. *Here again* brings them back, one Undo either way. Effects run over
+  the lights that are there: a chase over 8 bars with 2 in the van runs over the 6, no dark gap
+  each round, and a wave or a fan spaces itself over them (so do the programmer's *Fan* and colour
+  spreads). The looks themselves don't change; with everybody back it runs over all 8 again.
 - **Venues** (three gigs a weekend, one show): the **Venue** button above the light list. *Save the
   patch as a venue…* keeps every light's universe, address and model (the house's 16-bit heads at the hall,
   your own 8-channel ones at the club) and which ones aren't there. Change the
   patch for the next place, save that too. Before the gig, pick the venue there and the lights go on its
-  addresses and models (one Undo; overlapping lights are said). Switching is reversible: the pixel looks
-  and channels a model at another venue can't take are kept and come back with the venue. The button shows the one picked last, with *(changed)* when the patch moved on
+  addresses and models (one Undo; overlapping lights are said). Switching is reversible: a light that's
+  another model at the next venue keeps its looks from here with this venue (colours a white-only house
+  light can't show, pixel looks, raw channels, its name), and they come back exactly as they were when
+  you pick this venue again. Each venue keeps its own version of those looks: a change you make at the
+  hall for its house PAR stays with the hall. That works for *Replace* too, before the new venue is
+  saved: going back home without saving gives home's looks back untouched. A head swapped for one
+  with another pan and tilt range (both types say their range; the built-in generic heads say a typical 540 and 270) gets its positions over by angle, so the
+  beams land where they did; one past the new range is said, and a range nobody knows keeps the
+  numbers as they are. Picking a venue while the show is on stage asks first: **Pick it blind** keeps
+  the look on stage while you check the new patch (go on stage when it's safe), **On stage now** moves
+  every light to its new address straight away. A venue that names a fixture type this show doesn't
+  have (a hand edit, a type deleted) puts that light *not here tonight* there and says so, instead of
+  sending a channel layout it doesn't have. The button shows the one picked last, with *(changed)* when the patch moved on
   since it was saved; going to another venue then asks whether to save it first. A light added after a
   venue was saved wasn't there, so at that venue it's not here tonight (the toast says how many):
   *Here again* and *Save the patch as … again* take it in. The printed patch and Check the patch leave
   out the lights that aren't here; the plan tags them *not here*.
+  A venue also keeps **how the rig hangs there**: where each light is on the plan and on the 3D stage,
+  how it's turned, *Invert pan/tilt*, *Swap pan and tilt*, the offsets and what it was lined up on, plus
+  the 3D room, your trusses and the marks (camera views stay with the show). The house heads hang on the
+  truss at the hall and on the floor at the club: pick the venue and they hang where they hung there.
+  Changing any of that makes the button say *(changed)* like a new address does. A venue saved with an
+  older version doesn't know the hang yet: picking it leaves the lights hanging as they are, until you
+  save it again.
+- **Focus at a venue** (45 minutes for patch and focus): position presets are the focus. The looks
+  These are my lights makes and the templates point the heads by presets (*Stage*, *Audience*, or a
+  *Chorus focus* the template made for a spot several looks share), so touching up 6 to 10 position
+  presets refocuses every look. Each venue keeps its own: aim the heads at the hall, right-click *Singer*,
+  *Update*, save the venue, and the club still has its own *Singer* when you pick it. A show of your own
+  with plain numbers in its looks: Presets, Positions, the wand button (or Ctrl+K *Make positions into
+  presets*). Every spot two looks or more share becomes a position preset named after the first look
+  that has it (one that already gives the head exactly that spot is used instead), and the looks
+  refer to it. Nothing moves on stage; Ctrl+Z takes it back. A spot only one look has stays a number.
+- **Next to a house desk** (the house keeps the house lights, you bring the band's): Venue, *Next to a
+  house desk…* (or Ctrl+K). Per universe:
+  - **Priority** (1 to 200, 100 when not set) goes with every frame to the box and, through LuxDMX
+    Link, out as the sACN priority. Where the box (or another node) merges by priority, the higher
+    source gets the universe and the lower one waits; a house desk usually sends 100. Art-Net has no
+    priority, so a desk on Art-Net doesn't see it.
+  - **The house desk has the channels from …** sends only the channels below that one. A box set to
+    HTP leaves the channels above to the house desk (each source counts only for the channels it
+    sends). In LTP the newest frame takes the whole universe, so the two would take turns: set that
+    output to HTP.
+  - **The house desk has all of it** sends nothing on that universe; the box lets go of you after 4
+    seconds and the desk has it to itself.
+  Your lights on channels you gave away don't go out, and the dialog says which. What the box can't do
+  (yet): give a house desk a range of channels in the middle of a universe you send to, or pick per
+  channel which source wins (that needs per-channel LTP in the box's firmware). HTP between two
+  sources mixes every channel by the higher value, pan and colour too, so never share a universe with
+  moving heads. The honest best: one universe (one output) for the house desk, one for you, nothing
+  shared. The settings are saved with the show, so check them at the next venue (the boxes' list
+  says *Next to a house desk… priority, shared* while something is set).
 - **Edit off stage** (Program, next to Update, or right-click a cue): change a look while another one
   plays. Program shows the look you're changing, the lights go on with what's on stage, also when you
   go to Live and press GO. *Save it* stores it (the look on stage itself changes then, at once),
@@ -983,6 +1032,14 @@ Three more demos come with their own room on the 3D stage:
   minute and a half): the page reloads once and says it was updated. Never in the middle of a show:
   then it waits, and the next start is on the new version anyway. A second tab waits too while
   another one plays (the update would pull the files out from under the playing tab).
+  **Which version runs** is at the bottom of the ⋯ menu (*This version:* its date and commit).
+  **Stay on this version** (⋯ menu) is for a tour on one version you've tested: nothing goes in by
+  itself until you switch it off, not after a restart either, and the menu says when a newer one is
+  out. **Update now** (or *Look for an update now*) fetches it and puts it in right then, also while
+  staying on a version, but never while something plays or is held: then it says so and waits for
+  you to try again after the show. It's kept in this browser, not in the show. One catch: a version
+  the browser already fetched before you switched it on goes in when every window of the app is
+  closed (browsers can't turn it away); the message says so when that's the case.
 - **Colours from a picture**: the picture button in Presets, Colours (or drop an image on the
   panel) turns the main colours of a poster, an album cover or a photo of the room into colour
   presets, and with lights selected offers a slow colour fade through them. Ctrl+K finds it too ("poster", "photo").
@@ -1307,7 +1364,14 @@ Three more demos come with their own room on the 3D stage:
   pages are shared, so a patch fix is made once. **Add a song** puts a new one at the end; a click
   on a song shows it (and its tempo, when it has one, becomes the show's, with or without a file;
   so does Next song); double-click renames it, right-click (or ⋯) moves it earlier or later or
-  removes it (Alt+↑/↓ move the focused one). Pick several files at once in **Load a song…** and
+  removes it (Alt+↑/↓ move the focused one, or drag a song to its new place).
+  **On the day**: right-click a song, **Not tonight** (the string broke, the festival set is shorter).
+  It stays in the set, struck through, with every cue on it; Next song passes over it (and says
+  so), the Live set menu marks it, and **Tonight again** brings it back. *Remove from the set* on a
+  song with cues asks first and offers *Not tonight* instead, so a song's programming never goes
+  by accident. **Order** keeps set orders: ⋯, *Save this order…* ("Tuesday set", "Festival 45 min")
+  keeps tonight's songs in this order; picking it in **Order** later puts those songs first in that
+  order and makes the rest *not tonight*. The song that's up stays up. One Undo each. Pick several files at once in **Load a song…** and
   they become the set in the order of their names (number them 01, 02, …): the first goes on the
   song that's up, each other one is a new song with its tempo and parts found, and **Light them all**
   puts looks on every one of them. **Count-in**: none (the drummer counts) or a bar of
@@ -1917,7 +1981,15 @@ documented JSON format, see [FORMAT.md](FORMAT.md). **Send to another device** (
 menu on a tablet or phone) hands the file to the share sheet (Nearby Share, AirDrop, mail) where
 there is one, and downloads it where there isn't. On the other side, "Open a show file", or just
 drop the file on the app's window. It opens on its
-looks, and when its box isn't connected yet it says so, with Connect right there. Copy and paste works between shows too (cues find their
+looks, and when its box isn't connected yet it says so, with Connect right there. The file's name has
+the day and time it was saved (`Tour 2026-12-23 18.40.luxdmx.json`), and every show carries its own id
+and when it last changed (not only when it was saved), so one show between the office laptop and
+the FOH laptop stays one show: a file of a show that's here already opens that one when they're
+the same, and otherwise asks, like a backup does: when each was last changed, which is newer (or
+that the file is older than the one here), **Keep both** (the file's as a show of its own),
+**Replace it** (the file's in its place) or Cancel (nothing opens). A file from before ids goes by its
+name. Lists, cues or effects a file's buttons, timeline moments or look between songs point at but
+doesn't have are taken off when it opens, and that's said. Copy and paste works between shows too (cues find their
 lights by name).
 
 **Back up all shows** (Shows, or Ctrl+K "backup") saves every show in this browser in one

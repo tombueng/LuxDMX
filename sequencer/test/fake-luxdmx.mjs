@@ -8,7 +8,7 @@
 //   GET  /bridge        the real bridge page
 //   GET  /remote        the real phone remote page (its /ws relay messages are passed on, like the box does)
 //   GET  /info.json     { version, hostname, outputs: [{ en, uni }] }
-//   GET  /frames.json   per universe: last frame, frame count, first/last arrival (ms)
+//   GET  /frames.json   per universe: last frame, frame count, first/last arrival (ms), its priority
 //   GET  /history.json?uni=0&ch=1   every value channel `ch` had, with timestamps (for fades)
 //   POST /reset         forget everything received (and the RDM rig as it was, answers on time);
 //                       ?pyro=1 puts a pyro device nobody's library knows on the line too (E1.20
@@ -104,7 +104,7 @@ const server = http.createServer((req, res) => {
     res.end(fs.readFileSync(f));
   } else if (url.pathname === '/frames.json') {
     const out = {};
-    for (const [u, f] of frames) out[u] = { ch: [...f.data], count: f.count, first: f.first, last: f.last };
+    for (const [u, f] of frames) out[u] = { ch: [...f.data], count: f.count, first: f.first, last: f.last, prio: f.prio };
     json(out);
   } else if (url.pathname === '/history.json') {
     const u = +(url.searchParams.get('uni') ?? 0), ch = +(url.searchParams.get('ch') ?? 1);
@@ -173,7 +173,7 @@ wss.on('connection', (ws) => {
     const data = b.slice(6);
     const t = Date.now();
     const f = frames.get(uni) ?? { data, count: 0, first: t, last: t };
-    f.data = data; f.count++; f.last = t;
+    f.data = data; f.count++; f.last = t; f.prio = b[4];
     frames.set(uni, f);
     history.push({ t, uni, data });
     if (history.length > 20000) history.splice(0, history.length - 20000);

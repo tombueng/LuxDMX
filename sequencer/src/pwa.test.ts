@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 // When an update is put in by itself (src/pwa.ts): only when the app is quiet (nothing playing or
 // held, the show saved) and nobody is busy with it (hidden, or no key or click for a while).
 import { describe, expect, it } from 'vitest';
@@ -20,5 +21,21 @@ describe('otherTabPlays', () => {
     const other = new BroadcastChannel('luxdmx-sequencer');
     other.onmessage = (e) => { if (e.data?.anyPlaying) other.postMessage({ playsFor: e.data.anyPlaying }); };
     try { expect(await otherTabPlays(300)).toBe(true); } finally { other.close(); }
+  });
+});
+
+// R27-11: stay on this version (a tour on one tested version)
+describe('stay on this version', () => {
+  it('kept in the browser, said in words; the build read from a service worker', async () => {
+    const { holdUpdates, buildIn, updateNow, BUILD } = await import('./pwa');
+    const { HOLD_UPDATES } = await import('./store/kept');
+    expect(await holdUpdates(true)).toBe(`Staying on ${BUILD}: no update goes in until you say so (Update now, or switch this off)`);
+    expect(HOLD_UPDATES.get()).toBe(true);
+    expect(await holdUpdates(false)).toMatch(/come by themselves again/);
+    expect(HOLD_UPDATES.get()).toBe(false);
+    expect(buildIn("// x\nconst BUILD = '2026-12-23 10:00 abc123';\nconst PRECACHE = [];")).toBe('2026-12-23 10:00 abc123');
+    expect(buildIn('const BUILD = "2026-12-23 11:00";')).toBe('2026-12-23 11:00');
+    expect(buildIn('nothing')).toBeUndefined();
+    expect(await updateNow()).toMatch(/not in development/);
   });
 });

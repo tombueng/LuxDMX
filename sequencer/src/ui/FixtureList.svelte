@@ -14,6 +14,7 @@
   import { levelOf, lookColor } from '../engine/cuelook';
   import { ui, listKeys, navKeys, gripDrag, menuKey } from './ui.svelte';
   import { addLights } from './opening';
+  import { venueOnStage } from './leave';
   import { fixtureActions, fixtureMenu, setThemUp } from './actions';
   import { whileShown } from './shown.svelte';
   import type { FixtureType } from '../model/types';
@@ -91,18 +92,22 @@
     ui.openMenu(e, [
       ...vs.map((v) => ({ label: `${v.name}${v.id === app.show.venue ? ' (tonight)' : ''}`, icon: v.id === app.show.venue ? 'check' : 'folder', run: async () => {
         // (patch changes since the venue was saved aren't thrown away without asking)
+        if ((v.id !== app.show.venue || changedV) && !(await venueOnStage(v.name))) return;
         if (curVenue && curVenue.id !== v.id && changedV && await ui.confirm(`Save the changes to ${curVenue.name} first?`, `The patch was changed since ${curVenue.name} was saved. Save it, then go to ${v.name}? (Cancel goes without saving; Undo brings the changes back.)`, `Save ${curVenue.name}`, false)) app.saveVenue(curVenue.name, curVenue.id);
-        const n = app.useVenue(v.id), over = app.clashing().size;
-        ui.toast(`${v.name}: every light on its address there${over ? `, but ${over} overlap (the red ones)` : ''}${n ? `. ${n} added since ${n > 1 ? 'weren\'t' : 'wasn\'t'} there: not here tonight (right-click, Here again, and save ${v.name} again to take ${n > 1 ? 'them' : 'it'} in)` : ''}`, 7000);
+        const n = app.useVenue(v.id), over = app.clashing().size, gone = app.venueMissing;
+        ui.toast(`${v.name}: every light on its address there${over ? `, but ${over} overlap (the red ones)` : ''}${n ? `. ${n} added since ${n > 1 ? 'weren\'t' : 'wasn\'t'} there: not here tonight (right-click, Here again, and save ${v.name} again to take ${n > 1 ? 'them' : 'it'} in)` : ''}${app.output === 'blind' ? '. Blind: the stage has the look it had' : ''}`, 7000);
+        // (a light whose type there isn't in this show: not sent a layout it doesn't have)
+        if (gone.length) ui.warn(`${gone.length === 1 ? gone[0] : `${gone.length} lights`}: ${gone.length === 1 ? 'its' : 'their'} fixture type for ${v.name} isn't in this show, so ${gone.length === 1 ? 'it is' : 'they are'} not here tonight. Give ${gone.length === 1 ? 'it' : 'them'} a type (Replace) and save ${v.name} again.`, 12000);
       } })),
-      ...(curVenue ? [{ label: `Save the patch as ${curVenue.name} again`, icon: 'save', run: () => { app.saveVenue(curVenue!.name, curVenue!.id); ui.toast(`${curVenue!.name} saved: every light's address and who's not there`); } }] : []),
+      ...(curVenue ? [{ label: `Save the patch as ${curVenue.name} again`, icon: 'save', run: () => { app.saveVenue(curVenue!.name, curVenue!.id); ui.toast(`${curVenue!.name} saved: every light's address, how it hangs, who's not there, and the focus`); } }] : []),
       { label: vs.length ? 'Save the patch as another venue…' : 'Save the patch as a venue…', icon: 'plus', run: async () => {
-        const name = (await ui.ask('Save the patch as a venue', '', { body: 'Every light\'s universe and address, and which ones aren\'t there (right-click a light: Not here tonight). Pick the venue here before the gig and the lights go on their addresses.', ok: 'Save the venue', check: nameTaken }))?.trim();
+        const name = (await ui.ask('Save the patch as a venue', '', { body: 'Every light\'s universe and address, how it hangs, which ones aren\'t there (right-click a light: Not here tonight), the room and the position presets (the focus). Pick the venue here before the gig and the lights go on their addresses.', ok: 'Save the venue', check: nameTaken }))?.trim();
         if (!name) return;
         app.saveVenue(name);
         ui.toast(`${name} saved. Change the patch for the next venue, save that too; then one pick per night.`, 6000);
       } },
       ...(curVenue ? [{ label: `Forget ${curVenue.name}`, icon: 'trash', run: async () => { if (await ui.confirm(`Forget ${curVenue!.name}?`, 'The lights stay where they are now; only the saved venue goes.')) app.forgetVenue(curVenue!.id); } }] : []),
+      ...(!app.locked ? [{ label: 'Next to a house desk…', icon: 'sliders', run: () => (ui.modal = 'houseDesk') }] : []),
     ]);
   }
   function menu(e: MouseEvent, id: string) {

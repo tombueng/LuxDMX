@@ -150,7 +150,15 @@ export type Resolved = { [K in NumAttr]?: number } & { color?: Color; raw?: Reco
 // (`kept`: what a light's cues and presets had that its model at another venue can't take, its pixel
 // cells and channels by number, by light and then by "c:<cue id>" / "p:<preset id>"; put back when the
 // venue is picked again)
-export interface Venue { id: string; name: string; patch: Record<string, { u: number; a: number; absent?: true; t?: string; m?: string }>; kept?: Record<string, Record<string, { raw?: Values['raw']; cells?: Values['cells'] }>> }
+// kept[<fixture id>][<"c:" cue id | "p:" preset id | "light">]: what another venue's model changed,
+// `was` here and `now` right after the change (1.3.0); older files have only `raw` and `cells`
+// (`h`: how the light hangs there, its place on the plan and in 3D, how it's turned, inverted and
+// swapped, its offsets and its line-up (1.4.0); a venue saved before has none: picking it leaves those
+// as they are. `room`: the 3D room, your trusses and the marks there (1.4.0; camera views stay the
+// show's). `focus`: the venue's own position presets, by preset id: its values and per light (R27-1))
+export type Hang = Partial<Pick<Fixture, 'x' | 'y' | 'p3' | 'rot' | 'invertPan' | 'invertTilt' | 'swapPanTilt' | 'panReversed' | 'tiltReversed' | 'panOffset' | 'tiltOffset' | 'lined'>>;
+export interface VenueRoom { stage3d?: Omit<NonNullable<Show['settings']['stage3d']>, 'views'>; marks?: StageMark[] }
+export interface Venue { id: string; name: string; patch: Record<string, { u: number; a: number; absent?: true; t?: string; m?: string; h?: Hang }>; room?: VenueRoom; focus?: Record<string, { values: Values; perFixture?: Record<string, Values> }>; kept?: Record<string, Record<string, { was?: Values; now?: Values; raw?: Values['raw']; cells?: Values['cells'] }>> }
 
 export interface Fixture {
   id: string;
@@ -354,7 +362,9 @@ export interface Show {
   formatVersion: string;            // semver of the format this file was written with
   minReaderVersion: string;         // oldest format version that can read it safely
   requiredFeatures: string[];       // a reader that doesn't know one of these must refuse
-  meta: { name: string; created: string; modified: string; app: string };
+  // id: the show's own id, the same on every laptop it goes to (a copy kept as well gets a new one);
+  // modified: when it was last saved; changed: when something in it last changed (R27-2)
+  meta: { name: string; created: string; modified: string; app: string; id?: string; changed?: string };
   fixtureTypes: FixtureType[];      // every non-generic type the show uses, so it's self-contained
   fixtures: Fixture[];
   groups: Group[];
@@ -364,7 +374,9 @@ export interface Show {
   pages: Page[];
   venues?: Venue[];                 // the rig per venue (Club Rex, the town hall): one pick per night
   venue?: string;                   // the venue picked last
-  outputs: { devices: Device[] };
+  // priority: the show's sACN priority by universe (1..200, 100 when not said); yield: by universe, the
+  // first channel left to a house desk (1: the whole universe isn't sent) (R27-6, output/wire.ts)
+  outputs: { devices: Device[]; priority?: Record<string, number>; yield?: Record<string, number> };
   // stage.image: a data: URL drawn under the stage; schedule: the timetable (model/schedule.ts)
   // lockPin: the PIN that unlocks a show locked for the service, as its hash (model/pin.ts;
   // staff-proofing, not security);

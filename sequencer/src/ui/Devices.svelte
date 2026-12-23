@@ -12,6 +12,8 @@
   let host = $state('');
   // while the rig is watched: how many lights to look at (not answering, a problem, a status message)
   const rigAlert = $derived(rig.watching ? rig.goneList.length + rig.check.issues || '' : '');
+  // (next to a house desk: shown on its button when something's set, so it isn't forgotten at the next venue)
+  const deskSaid = $derived([app.show.outputs.priority && 'priority', app.show.outputs.yield && 'shared'].filter(Boolean).join(', '));
   let open = $state(false);
   // (asked for from elsewhere: the red bar, My lights)
   let asked = untrack(() => ui.askBox);
@@ -211,6 +213,7 @@
         {#if getOpen && hasLink}{@render getPanel()}{/if}
         {#if !app.bridges.length}<p class="faint">No LuxDMX in this show yet. The app works without one; add your box to light the room.</p>{/if}
         {#if app.bridges.length && !app.locked}<button class="ghost rigbtn" onclick={() => { list = false; ui.modal = 'rig'; }}><Icon name="search" />The rig (RDM)…{#if rigAlert}<span class="alert">{rigAlert}</span>{/if}</button>{/if}
+        {#if app.bridges.length && !app.locked}<button class="ghost rigbtn" onclick={() => { list = false; ui.modal = 'houseDesk'; }}><Icon name="sliders" />Next to a house desk…{#if deskSaid}<span class="faint">{deskSaid}</span>{/if}</button>{/if}
         {#if !app.locked}{@render addForm()}{/if}
       </div>
     {/if}

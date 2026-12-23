@@ -209,7 +209,7 @@ function fitOf(f: Fixture, r: Rig): Lined | undefined {
   if (!seen.length) return undefined;
   // (its ranges as they were before the marks measured them, unless they were set by hand since)
   const g = l.range && f.panDeg === l.range.now[0] && f.tiltDeg === l.range.now[1] ? { ...f, panDeg: l.range.was[0], tiltDeg: l.range.was[1] } : f;
-  const t = r.typeOf(f.id), says = (!!g.panDeg && !!g.tiltDeg) || (!!t?.physical?.panDeg && !!t.physical.tiltDeg);
+  const t = r.typeOf(f.id), says = (!!g.panDeg && !!g.tiltDeg) || (t?.source !== 'generic' && !!t?.physical?.panDeg && !!t.physical.tiltDeg);   // (a generic head's range is a typical one: still a guess)
   // (what the others taught: only while it has few marks of its own)
   const had = seen.length < 3 ? learned(f, r) : undefined, k = { ...(l.sure ? MEASURED : ROUGH), ...(says ? {} : { range: ANY_RANGE }) };
   const start: Pose = { p: { ...l.base.p }, rot: { ...l.base.rot }, panOffset: 0, tiltOffset: 0, invertPan: false, invertTilt: false, panReversed: !!l.rev, tiltReversed: !!f.tiltReversed };

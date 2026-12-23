@@ -8,6 +8,9 @@ import { reconcile } from './model/reconcile';
 import { pinHash } from './model/pin';
 import { placeNew } from './model/place';
 import { freezeGroupNumbers, nextGroupNumber } from './model/groupnum';
+import { focusEntry, focusOf, hangOf, putFocus, putHang, putRoom, roomOf, sameHang } from './model/venueKeep';
+import { positionsToPresets, type PositionPass } from './model/positionPresets';
+import { DEFAULT_PRIO, setOutputs } from './output/wire';
 import { cleanHost, hostProblem } from './model/host';
 import { emptyShow, mendPastedCue, parseShow, serializeShow, FormatError, FORMAT_VERSION } from './model/format';
 import { capsOf, channelMap, withSpans, headCellsOf, isFogTimer, isLooks, isPlay, kindOf, lightName, modeOf, typeMap, type FixtureKind } from './model/library';
@@ -82,13 +85,16 @@ import { LINK, LinkOutput } from './output/link';
 import { RemoteHost } from './remote/host.svelte';
 import { TimelinePlayer } from './timeline/player.svelte';
 import type { BurstAttr, TimelineAction, TimelineItem } from './model/timeline';
-import { curvesAt, firstLook, spanOf, keepSongUp, levelsAt, pickSong, songIndex, songName, songsOf, stateAt, burstSecs, burstsAt, isLightBurst } from './model/timeline';
+import { curvesAt, firstLook, nextPlayed, spanOf, keepSongUp, levelsAt, pickSong, songIndex, songName, songsOf, stateAt, burstSecs, burstsAt, isLightBurst } from './model/timeline';
 
 
 // per mode name: old cell -> new cell (null: gone); cells not in it stay where they are
 export type CellMaps = Record<string, Record<string, number | null>>;
 // What the fixture editor changed in a type's modes, by the mode's name before: its new name, and where
 // each of its channels went (null: deleted). Without it, modes and channels are matched by name.
+// a light as it was before another type (app.swapType): its values per cue and preset as text, its own fields
+type LightSnap = { slots: Map<string, string>; light: { name: string; panDeg?: number; tiltDeg?: number } };
+type KeptSlot = NonNullable<Venue['kept']>[string][string];
 export interface TypeEdits { names?: Record<string, string>; channels?: Record<string, Record<number, number | null>> }
 const selKey = (ids: string[]) => [...ids].sort().join('\n');
 
@@ -158,7 +164,7 @@ function loadShow(): Show {
     if (!owner || owner === cur) text = localStorage.getItem(KEY);
   } catch { /* storage blocked */ }
   if (text) {
-    try { const s = parseShow(text); fromLocal = true; return s; } catch (e) {
+    try { const s = parseShow(text); fromLocal = true; if (!s.meta.id) s.meta.id = newId('show'); return s; } catch (e) {
       loadError = `The show that was open can't be opened by this version (${(e as Error).message}). It's still saved; this is a new show.`;
       try { localStorage.setItem(`${KEY}.unreadable`, text); } catch { /* keep going */ }
       CURRENT_SHOW.remove();
@@ -168,7 +174,7 @@ function loadShow(): Show {
 }
 // A new show: the standard presets, and effects that move every head the same way (shows from before
 // keep moving theirs as they were made)
-function freshShow() { const s = emptyShow(); addStandardPresets(s); s.settings.stageMoves = true; return s; }
+function freshShow() { const s = emptyShow(); addStandardPresets(s); s.settings.stageMoves = true; s.meta.id = newId('show'); return s; }
 const storedId = () => (loadError ? null : CURRENT_SHOW.get() || null);
 
 class App {
@@ -568,6 +574,8 @@ class App {
     if (DEFAULT_DEVICE && !this.show.outputs.devices.length) this.show.outputs.devices.push({ host: DEFAULT_DEVICE });
     this.bridges = this.show.outputs.devices.map((d) => this.makeBridge(d.host));
     this.currentList = this.show.cueLists[0]?.id ?? '';
+    this.changedAt = this.show.meta.changed || this.show.meta.modified || this.changedAt;
+    delete this.show.meta.changed;
     this.lastSnap = JSON.stringify(this.show);
     CURRENT_SHOW.set(this.showId);
     this.thread.start(this.engine, () => this.show);
@@ -922,6 +930,7 @@ class App {
   // Startup, before the screen is drawn: the show from IndexedDB if it has one newer than the quick
   // localStorage copy (or there was no usable copy), so that copy can never overwrite it.
   async init() {
+    setOutputs(() => this.show.outputs);   // (what goes out from the page: the show's sACN priority, what's left to a house desk)
     let stored: string | undefined;
     try { stored = await readShow(this.showId); } catch { /* no IndexedDB (private mode): the localStorage copy is all there is */ }
     if (stored && !loadError) {
@@ -1278,7 +1287,7 @@ class App {
   private async writeNow(json: string) {
     const n = ++this.writes;
     this.saved = false;
-    const text = serializeShow(JSON.parse(json), false);
+    const text = this.fileText(JSON.parse(json), false);
     // (the show it's of, taken with its text: after the wait below another show may be open, and its
     // id got the old show's text, review 13)
     const meta = this.metaOf();
@@ -1317,9 +1326,17 @@ class App {
       const s = parseShow(text), first = this.otherCopy?.show !== of;
       if (first) this.otherCopy = { show: of, id: newId('s') };
       s.meta.name = `${s.meta.name || 'Untitled'} (from the other tab)`;
+      s.meta.id = newId('show');
       await writeShow(this.metaOf(s, this.otherCopy!.id), serializeShow(s));
       if (first) ui.toast(`This show was changed in another tab too. Yours is saved now, the other one is kept in Shows: "${s.meta.name}".`, 12000, { label: 'Open Shows', run: () => { ui.modal = 'shows'; } });
     } catch { /* no store: the save itself says it */ }
+  }
+  // when the open show last really changed (a save alone isn't a change): written as meta.changed
+  changedAt = new Date().toISOString();
+  // the show as its file text, with when it last changed (the show on screen keeps its old meta)
+  fileText(show: Show = JSON.parse(JSON.stringify(this.show)), pretty = true): string {
+    show.meta.changed = this.changedAt;
+    return serializeShow(show, pretty);
   }
   saveFailed = $state(false);
   savedAt = 0;                      // when this show was last saved (the save stamps a copy, the show on screen keeps its old meta)
@@ -1338,7 +1355,7 @@ class App {
   }
   private metaOf(show = this.show, id = this.showId): ShowMeta {
     return {
-      id, name: show.meta.name || 'Untitled', modified: new Date().toISOString(), fixtures: show.fixtures.length,
+      id, name: show.meta.name || 'Untitled', modified: (show === this.show ? this.changedAt : show.meta.changed) || new Date().toISOString(), ...(show.meta.id ? { sid: show.meta.id } : {}), fixtures: show.fixtures.length,
       cues: show.cueLists.reduce((n, l) => n + l.cues.length, 0), thumb: stageSvg(show.fixtures, this.fittedLook(), this.kinds, 160, 90, false, (id) => this.placesOf(id), (id) => this.caps(id).cells),
     };
   }
@@ -1384,6 +1401,7 @@ class App {
     // (a name no other show here has: a template played twice is "Bar" and "Bar 2", not two "Bar"s)
     const taken = new Set(this.shows.filter((x) => x.id !== blank).map((x) => x.name)), name = s.meta.name;
     for (let n = 2; taken.has(s.meta.name); n++) s.meta.name = `${name} ${n}`;
+    if (!s.meta.id) s.meta.id = newId('show');      // (its own id, from now on in every file of it)
     this.replaceShow(s);
     this.setShowId(newId('s'));
     await this.persist(this.lastSnap, true);
@@ -1399,10 +1417,11 @@ class App {
     CURRENT_SHOW.set(id);
   }
   async duplicateShow(id: string) {
-    const text = id === this.showId ? serializeShow(JSON.parse(JSON.stringify(this.show))) : await readShow(id);
+    const text = id === this.showId ? this.fileText() : await readShow(id);
     if (!text) return;
     const s = parseShow(text);
     s.meta.name = `${s.meta.name} (copy)`;
+    s.meta.id = newId('show');
     await writeShow({ ...(this.shows.find((x) => x.id === id) ?? this.metaOf(s)), id: newId('s'), name: s.meta.name, modified: new Date().toISOString() }, serializeShow(s));
     await this.refreshShows();
   }
@@ -1646,6 +1665,7 @@ class App {
     if (fromTimer) this.thread.showJsonIs(json, true);
     if (json === this.lastSnap) return;
     if (!fromTimer) this.thread.showJsonIs(json);  // (the text is made anyway: the thread gets it as it is)
+    this.changedAt = new Date().toISOString();
     this.undoStack.push(this.lastSnap);
     let bytes = this.undoStack.reduce((n, x) => n + x.length, 0);
     while (this.undoStack.length > UNDO_DEPTH || (bytes > UNDO_BYTES && this.undoStack.length > 5)) bytes -= this.undoStack.shift()!.length;
@@ -1769,6 +1789,7 @@ class App {
     this.lastSnap = lockedNow || lockedBack || note.moved || hw ? JSON.stringify(this.show) : prev;
     this.thread.showJsonIs(this.lastSnap, true);          // (that's the show: not made into text again)
     this.rev++;
+    this.changedAt = new Date().toISOString();
     this.canUndo = this.undoStack.length > 0; this.canRedo = this.redoStack.length > 0;
     // a selection can't point at things that are gone now
     const fx = new Set(this.show.fixtures.map((f) => f.id));
@@ -1925,7 +1946,7 @@ class App {
     const f = this.show.fixtures.find((x) => x.id === id), t = f && this.types.get(f.typeId);
     if (!f || !t || name === f.mode) return;
     this.checkpoint();
-    this.retype(f, t, name);
+    this.swapType(f, t, name);
     for (const mv of moves) { const g = this.show.fixtures.find((x) => x.id === mv.id); if (g) g.address = mv.to; }
     this.engine.refresh();
     this.markDirty(0);
@@ -1934,9 +1955,86 @@ class App {
     const f = this.show.fixtures.find((x) => x.id === id), t = this.types.get(typeId);
     if (!f || !t) return;
     this.checkpoint();
-    this.retype(f, t, mode);
+    this.swapType(f, t, mode);
+    this.sayOutOfRange();
     this.engine.refresh();
     this.markDirty(0);
+  }
+  // (positions a swapped head can't reach: said once, after the swap)
+  private sayOutOfRange() {
+    const n = this.outOfRange;
+    this.outOfRange = 0;
+    if (n) ui.toast(`${n} position${n === 1 ? '' : 's'} in the looks ${n === 1 ? 'is' : 'are'} past what the new head can reach: ${n === 1 ? 'it goes' : 'they go'} as far as it can`, 7000);
+  }
+  // Another type or mode for a light, everywhere its values are. Its looks as they were (and its name
+  // and own pan/tilt range) are kept with every venue that has it as it was, and put back when one of
+  // them is picked again: each venue keeps its own version of the looks of a light that's another
+  // model there, and a venue round trip loses nothing (R27-3, R27-4). `then`: runs after the new type
+  // is on (a venue puts back its own version there), before what's kept is worked out.
+  private swapType(f: Fixture, t: FixtureType, mode: string, rename = false, then?: () => void) {
+    const before = this.lightSnap(f), was = this.kindNow(f), oldType = f.typeId, oldMode = f.mode;
+    this.retype(f, t, mode);
+    if (rename) this.nameForKind(f, was, t);
+    then?.();
+    this.keepFor(f, oldType, oldMode, before);
+  }
+  private lightSnap(f: Fixture): LightSnap {
+    const id = f.id, slots = new Map<string, string>();
+    for (const l of this.show.cueLists) for (const q of l.cues) if (q.values[id]) slots.set(`c:${q.id}`, JSON.stringify(q.values[id]));
+    for (const p of this.show.presets) if (p.perFixture?.[id]) slots.set(`p:${p.id}`, JSON.stringify(p.perFixture[id]));
+    return { slots, light: { name: f.name, panDeg: f.panDeg, tiltDeg: f.tiltDeg } };
+  }
+  // the venues a light is at with this type and mode (whose looks for it these are)
+  private venuesWith(id: string, typeId: string, mode: string) {
+    const t = this.types.get(typeId), m = modeOf(t, mode)?.name ?? mode;
+    return (this.show.venues ?? []).filter((v) => { const p = v.patch[id]; return !!p && p.t === typeId && (p.m === undefined || p.m === mode || (modeOf(t, p.m)?.name ?? p.m) === m); });
+  }
+  private keepFor(f: Fixture, oldType: string, oldMode: string, before: LightSnap) {
+    const vs = this.venuesWith(f.id, oldType, oldMode);
+    if (!vs.length) return;
+    const after = this.lightSnap(f), out: Record<string, KeptSlot> = {};
+    for (const key of new Set([...before.slots.keys(), ...after.slots.keys()])) {
+      const a = before.slots.get(key), b = after.slots.get(key);
+      if (a !== b) out[key] = { ...(a ? { was: JSON.parse(a) } : {}), ...(b ? { now: JSON.parse(b) } : {}) };
+    }
+    const lw: Record<string, unknown> = {}, ln: Record<string, unknown> = {};
+    for (const k of ['name', 'panDeg', 'tiltDeg'] as const) if (before.light[k] !== after.light[k]) { if (before.light[k] !== undefined) lw[k] = before.light[k]; if (after.light[k] !== undefined) ln[k] = after.light[k]; }
+    if (Object.keys(lw).length || Object.keys(ln).length) out.light = { was: lw as Values, now: ln as Values };
+    for (const v of vs) {
+      if (Object.keys(out).length) { if (!v.kept) v.kept = {}; v.kept[f.id] = JSON.parse(JSON.stringify(out)); }
+      else if (v.kept?.[f.id]) { delete v.kept[f.id]; if (!Object.keys(v.kept).length) delete v.kept; }
+    }
+  }
+  // What a venue kept of a light, put back as it was there. (Entries from before format 1.3, only
+  // `raw` and `cells`, are put back as they always were.)
+  private restoreKept(id: string, kept: Record<string, KeptSlot>) {
+    const cues = new Map(this.show.cueLists.flatMap((l) => l.cues.map((q) => [q.id, q] as const)));
+    const f = this.show.fixtures.find((x) => x.id === id);
+    for (const [key, k] of Object.entries(kept)) {
+      if (key === 'light') {
+        if (!f) continue;
+        const w = (k.was ?? {}) as Record<string, unknown>;
+        for (const a of ['name', 'panDeg', 'tiltDeg'] as const) {
+          if (!(a in w) && !(a in (k.now ?? {}))) continue;
+          if (w[a] === undefined) { if (a !== 'name') delete f[a]; } else (f as unknown as Record<string, unknown>)[a] = w[a];
+        }
+        continue;
+      }
+      const cue = key.startsWith('c:') ? cues.get(key.slice(2)) : undefined;
+      const pre = key.startsWith('p:') ? this.show.presets.find((p) => p.id === key.slice(2)) : undefined;
+      if (!cue && !pre) continue;                    // (deleted since)
+      if (!('was' in k) && !('now' in k)) {           // (the old shape: raw and cells)
+        const v = cue ? cue.values[id] : pre!.perFixture?.[id];
+        if (!v) continue;
+        if (k.raw) v.raw = k.raw;
+        if (k.cells) v.cells = k.cells;
+        continue;
+      }
+      const v = k.was ? JSON.parse(JSON.stringify(k.was)) as Values : undefined;
+      if (cue) { if (v) cue.values[id] = v; else delete cue.values[id]; continue; }
+      if (v) { if (!pre!.perFixture) pre!.perFixture = {}; pre!.perFixture[id] = v; }
+      else if (pre!.perFixture) { delete pre!.perFixture[id]; if (!Object.keys(pre!.perFixture).length) delete pre!.perFixture; }
+    }
   }
   private retype(f: Fixture, t: FixtureType, mode: string) {
     const id = f.id;
@@ -1944,6 +2042,19 @@ class App {
     // mode, by name, else by what it does when there's one of those; the rest go. They used to stay
     // as they were and went out on whatever channel had that number now, review 15)
     const from = f.typeId === t.id ? modeOf(t, f.mode) : undefined;
+    // (another head with another pan/tilt range: positions go over by their angle, so the beam lands
+    // where it did; a range nobody knows keeps the fractions. A head of 540/270 swapped for 630/230
+    // was 18 and 8 degrees off, R27-7)
+    const oldT = this.types.get(f.typeId), oldPos = capsOf(modeOf(oldT, f.mode)).position;
+    const scale = f.typeId === t.id || !oldPos ? undefined : (() => {
+      const op = f.panDeg || oldT?.physical?.panDeg, ot = f.tiltDeg || oldT?.physical?.tiltDeg;
+      const np = t.physical?.panDeg, nt = t.physical?.tiltDeg;
+      const k = { pan: op && np && op !== np ? op / np : 1, tilt: ot && nt && ot !== nt ? ot / nt : 1 };
+      // (its own range was the old head's: the new one goes by its type's)
+      if (np && f.panDeg) delete f.panDeg;
+      if (nt && f.tiltDeg) delete f.tiltDeg;
+      return k.pan !== 1 || k.tilt !== 1 ? k : undefined;
+    })();
     f.typeId = t.id; f.mode = modeOf(t, mode)?.name ?? t.modes[0]?.name ?? '';
     const to = modeOf(t, f.mode);
     const moved = from && to && from !== to ? channelMap(from, to) : undefined;
@@ -1955,6 +2066,33 @@ class App {
     for (const p of this.show.presets) fit(p.perFixture?.[id]);
     fit(this.programmer[id]);
     if (this.cellSel[id]) this.cellSel = {};                 // (its picked cells were the old type's)
+    if (scale && capsOf(to).position) this.rescaleAim(id, scale);
+  }
+  // pan/tilt of one light by k around the middle (another range): cues, presets, the programmer; a
+  // position preset shared by every head gets this one's own value. How many fell off the new range
+  private outOfRange = 0;
+  private rescaleAim(id: string, k: { pan: number; tilt: number }) {
+    const conv = (x: number, kk: number) => { const y = 0.5 + (x - 0.5) * kk; if (y < -1e-6 || y > 1 + 1e-6) this.outOfRange++; return +Math.min(1, Math.max(0, y)).toFixed(6); };
+    const one = (v: { pan?: unknown; tilt?: unknown } | undefined) => {
+      if (!v) return;
+      if (typeof v.pan === 'number' && k.pan !== 1) v.pan = conv(v.pan, k.pan);
+      if (typeof v.tilt === 'number' && k.tilt !== 1) v.tilt = conv(v.tilt, k.tilt);
+    };
+    const each = (v: Values | undefined) => { one(v); for (const c of Object.values(v?.cells ?? {})) one(c as { pan?: unknown; tilt?: unknown }); };
+    const used = new Set<string>();
+    const refs = (v: Values | undefined) => { for (const a of ['pan', 'tilt'] as const) { const r = v?.[a]; if (r && typeof r === 'object' && 'preset' in r) used.add(r.preset); } };
+    for (const l of this.show.cueLists) for (const q of l.cues) { each(q.values[id]); refs(q.values[id]); }
+    refs(this.programmer[id]);
+    for (const p of this.show.presets) {
+      const own = p.perFixture?.[id];
+      if (own) each(own);
+      // (shared values: this head gets its own, the others keep theirs)
+      if (!used.has(p.id)) continue;
+      const add: Values = {};
+      for (const a of ['pan', 'tilt'] as const) if (typeof p.values[a] === 'number' && typeof own?.[a] !== 'number' && k[a] !== 1) add[a] = conv(p.values[a] as number, k[a]);
+      if (Object.keys(add).length) { if (!p.perFixture) p.perFixture = {}; p.perFixture[id] = { ...(p.perFixture[id] ?? {}), ...add }; }
+    }
+    each(this.programmer[id]);
   }
   // Another light in this one's place (ui/ReplaceLight.svelte): its type, mode and address, one step to
   // undo; no other light changes. The same model: only the address, its values stay whole.
@@ -1967,8 +2105,9 @@ class App {
     for (const id of ids) {
       const f = this.show.fixtures.find((x) => x.id === id)!;
       f.address = at[id];
-      if (f.typeId !== typeId || f.mode !== mode) { const was = this.kindNow(f); this.retype(f, to, mode); this.nameForKind(f, was, to); }
+      if (f.typeId !== typeId || f.mode !== mode) this.swapType(f, to, mode, true);
     }
+    this.sayOutOfRange();
     this.engine.refresh();
     this.markDirty(0);
   }
@@ -1979,26 +2118,10 @@ class App {
     f.address = address;
     const typeId = t.source === 'generic' ? t.id : this.addType(t);
     const to = this.types.get(typeId) ?? t;
-    if (f.typeId !== typeId || f.mode !== mode) { const was = this.kindNow(f); this.retype(f, to, mode); this.nameForKind(f, was, to); }
+    if (f.typeId !== typeId || f.mode !== mode) this.swapType(f, to, mode, true);
+    this.sayOutOfRange();
     this.engine.refresh();
     this.markDirty(0);
-  }
-  // a light's pixel cells and raw channels in every cue and preset (what another model can't take)
-  private unfitting(id: string): Record<string, { raw?: Values['raw']; cells?: Values['cells'] }> {
-    const out: Record<string, { raw?: Values['raw']; cells?: Values['cells'] }> = {};
-    const take = (key: string, v: Values | undefined) => { if (v && (v.raw || v.cells)) out[key] = JSON.parse(JSON.stringify({ raw: v.raw, cells: v.cells })); };
-    for (const l of this.show.cueLists) for (const q of l.cues) take(`c:${q.id}`, q.values[id]);
-    for (const p of this.show.presets) take(`p:${p.id}`, p.perFixture?.[id]);
-    return out;
-  }
-  private restoreKept(id: string, kept: Record<string, { raw?: Values['raw']; cells?: Values['cells'] }>) {
-    const cues = new Map(this.show.cueLists.flatMap((l) => l.cues.map((q) => [q.id, q] as const)));
-    for (const [key, k] of Object.entries(kept)) {
-      const v = key.startsWith('c:') ? cues.get(key.slice(2))?.values[id] : this.show.presets.find((p) => p.id === key.slice(2))?.perFixture?.[id];
-      if (!v) continue;
-      if (k.raw) v.raw = k.raw;
-      if (k.cells) v.cells = k.cells;
-    }
   }
   private kindNow(f: Fixture): FixtureKind { return kindOf(modeOf(this.types.get(f.typeId), f.mode)); }
   // A light that becomes another kind (a PAR replaced by a flame projector) gets that kind's name, so
@@ -2589,7 +2712,8 @@ class App {
     for (const id of Object.keys(this.cellSel)) if (!this.selected.includes(id)) delete this.cellSel[id];
   }
   fan(amount: number) {
-    const ids = this.byStage(this.show.fixtures.map((f) => f.id).filter((id) => this.selected.includes(id) && this.caps(id).position));
+    // (lights not here tonight left out: the fan spaces over the heads that are there, R27-8)
+    const ids = this.byStage(this.show.fixtures.filter((f) => !f.absent).map((f) => f.id).filter((id) => this.selected.includes(id) && this.caps(id).position));
     if (ids.length < 2) return;
     const mid = ids.reduce((a, id) => a + (this.look[id]?.pan ?? 0.5), 0) / ids.length;
     ids.forEach((id, i) => { this.programmer[id] = { ...this.programmer[id], pan: Math.max(0, Math.min(1, mid + (i / (ids.length - 1) - 0.5) * amount)) }; });
@@ -2598,7 +2722,7 @@ class App {
   spreadColors(from: Color | 'rainbow', to?: Color) {
     const picking = this.picking;
     // (while cells are picked, only the lights they're picked on)
-    const ids = this.byStage(this.show.fixtures.map((f) => f.id).filter((id) => this.selected.includes(id) && this.caps(id).color && (!picking || this.cellsPicked(id).length)));
+    const ids = this.byStage(this.show.fixtures.filter((f) => !f.absent).map((f) => f.id).filter((id) => this.selected.includes(id) && this.caps(id).color && (!picking || this.cellsPicked(id).length)));
     const total = ids.reduce((n, id) => n + Math.max(1, this.cellsPicked(id).length), 0);
     const colorAt = (i: number): Color => {
       const u = total > 1 ? i / (total - 1) : 0;
@@ -2790,21 +2914,32 @@ class App {
   saveVenue(name: string, id?: string): string {
     this.checkpoint();
     const patch: Venue['patch'] = {};
-    for (const f of this.show.fixtures) patch[f.id] = { u: f.universe, a: f.address, t: f.typeId, m: f.mode, ...(f.absent ? { absent: true as const } : {}) };
+    for (const f of this.show.fixtures) patch[f.id] = { u: f.universe, a: f.address, t: f.typeId, m: f.mode, ...(f.absent ? { absent: true as const } : {}), h: hangOf(f) };
     if (!this.show.venues) this.show.venues = [];
     const vs = this.show.venues;          // (not ??=: that hands back the plain array, not the state's)
     let v = id ? vs.find((x) => x.id === id) : undefined;
+    // (saved again with another model for a light: what it kept for the old one isn't for this one)
+    if (v?.kept) { for (const fid of Object.keys(v.kept)) if (v.patch[fid]?.t !== patch[fid]?.t || v.patch[fid]?.m !== patch[fid]?.m) delete v.kept[fid]; if (!Object.keys(v.kept).length) delete v.kept; }
     if (v) { v.patch = patch; v.name = name; } else { v = { id: newId('ven'), name, patch }; vs.push(v); }
+    // (the room and the focus there too, R27-5, R27-1)
+    const room = roomOf(this.show);
+    if (room) v.room = room; else delete v.room;
+    const focus = focusOf(this.show);
+    if (focus) v.focus = focus; else delete v.focus;
     this.show.venue = v.id;
     this.markDirty(0);
     return v.id;
   }
   // (a light the venue doesn't know, added since, stays as it is: said, so nobody's surprised)
+  // venueMissing: the lights whose type there isn't in this show (a hand edit, a type deleted): not
+  // here tonight at that venue, said by the caller (R27-12)
+  venueMissing: string[] = [];
   useVenue(id: string): number {
     const v = this.show.venues?.find((x) => x.id === id);
     if (!v) return 0;
     this.checkpoint();
     let unknown = 0;
+    this.venueMissing = [];
     for (const f of this.show.fixtures) {
       const p = v.patch[f.id];
       // (a light the venue never saw wasn't there: the house PARs added at the town hall aren't at Club Rex)
@@ -2812,27 +2947,76 @@ class App {
       f.universe = p.u; f.address = p.a;
       // (its model there too: back at the club the band's own 8-channel heads got the hall's 11-channel layout)
       const t = p.t ? this.types.get(p.t) : undefined;
+      // (a type this show doesn't have: its layout would go out on a light that has another one)
+      if (p.t && !t) { this.venueMissing.push(f.name); f.absent = true; continue; }
       if (t && (f.typeId !== t.id || (p.m !== undefined && f.mode !== p.m))) {
-        // (and reversibly: the pixel cells and raw channels the other model can't take are kept with the
-        // venue it had them at, and come back with it; switching there and back wiped them from every cue)
-        const from = this.show.venues?.find((x) => x.id === this.show.venue);
-        if (from && from.id !== v.id && from.patch[f.id]?.t === f.typeId) { const k = this.unfitting(f.id); if (Object.keys(k).length) { if (!from.kept) from.kept = {}; from.kept[f.id] = k; } }
-        this.retype(f, t, p.m ?? '');
+        // (and reversibly: what the other model can't take or shows another way is kept with the
+        // venue it was made at (swapType), and comes back with it)
         const back = v.kept?.[f.id];
-        if (back && v.kept) { this.restoreKept(f.id, back); delete v.kept[f.id]; if (!Object.keys(v.kept).length) delete v.kept; }
+        this.swapType(f, t, p.m ?? '', false, () => { if (back) this.restoreKept(f.id, back); });
+        // (put back: the copies of it in every venue with this model are spent)
+        for (const w of this.venuesWith(f.id, f.typeId, f.mode)) if (w.kept?.[f.id]) { delete w.kept[f.id]; if (!Object.keys(w.kept).length) delete w.kept; }
       }
       if (p.absent) f.absent = true; else delete f.absent;
+      // (how it hangs there: a venue saved before 1.4 doesn't say, the light stays as it hangs, R27-5)
+      if (p.h) putHang(f, p.h);
     }
+    if (v.room) putRoom(this.show, v.room);
+    // (the venue's own focus: its position presets as they were there; a preset made since stays, R27-1)
+    if (v.focus) for (const pr of this.show.presets) { const k = v.focus[pr.id]; if (k && pr.kind === 'position') putFocus(pr, k); }
+    this.outOfRange = 0;              // (the way back puts each venue's own positions back)
     this.show.venue = v.id;
     this.engine.refresh();
     this.markDirty(0);
     return unknown;
   }
-  // the patch now isn't the venue's as saved (readdressed since, a light added or not here)
+  // the patch now isn't the venue's as saved (readdressed since, a light added or not here; a light
+  // whose type there isn't in the show counts as not here)
   venueChanged(id = this.show.venue): boolean {
     const v = this.show.venues?.find((x) => x.id === id);
     if (!v) return false;
-    return this.show.fixtures.some((f) => { const p = v.patch[f.id]; return !p ? !f.absent : p.u !== f.universe || p.a !== f.address || !!p.absent !== !!f.absent || (!!p.t && (p.t !== f.typeId || (p.m !== undefined && p.m !== f.mode))); });
+    return this.show.fixtures.some((f) => { const p = v.patch[f.id]; if (p?.t && !this.types.get(p.t)) return !f.absent; return !p ? !f.absent : p.u !== f.universe || p.a !== f.address || !!p.absent !== !!f.absent || (!!p.t && (p.t !== f.typeId || (p.m !== undefined && p.m !== f.mode))) || (!!p.h && !sameHang(p.h, hangOf(f))); })
+      // (the room moved on, a position preset refocused here: R27-5, R27-1)
+      || (!!v.room && JSON.stringify(v.room) !== JSON.stringify(roomOf(this.show) ?? {}))
+      || (!!v.focus && this.show.presets.some((pr) => pr.kind === 'position' && !!v.focus![pr.id] && JSON.stringify(v.focus![pr.id]) !== JSON.stringify(focusEntry(pr))));
+  }
+  // ---- next to a house desk (R27-6, output/wire.ts): the show's sACN priority per universe and the
+  // channels it leaves to the house desk. One Undo each; the box and Link get it from the next frame.
+  get universesUsed(): number[] {
+    const set = new Set<number>([...Object.keys(this.show.outputs.priority ?? {}), ...Object.keys(this.show.outputs.yield ?? {})].map(Number));
+    for (const f of this.show.fixtures) if (!f.absent) for (const sp of spansOf(f, this.modeOf(f.id))) set.add(sp.universe);
+    return [...set].sort((a, b) => a - b);
+  }
+  setPriority(uni: number, prio: number | undefined) {
+    const v = prio === undefined || !Number.isFinite(prio) || Math.round(prio) === DEFAULT_PRIO ? undefined : Math.max(1, Math.min(200, Math.round(prio)));
+    if ((this.show.outputs.priority?.[uni]) === v) return;
+    this.checkpoint();
+    const o = { ...(this.show.outputs.priority ?? {}) };
+    if (v === undefined) delete o[uni]; else o[uni] = v;
+    if (Object.keys(o).length) this.show.outputs.priority = o; else delete this.show.outputs.priority;
+    this.markDirty(0);
+  }
+  // `from`: the first channel the house desk keeps on that universe (1: all of it), undefined: none
+  setYield(uni: number, from: number | undefined) {
+    const v = from === undefined || !Number.isFinite(from) || from > 512 ? undefined : Math.max(1, Math.round(from));
+    if ((this.show.outputs.yield?.[uni]) === v) return;
+    this.checkpoint();
+    const o = { ...(this.show.outputs.yield ?? {}) };
+    if (v === undefined) delete o[uni]; else o[uni] = v;
+    if (Object.keys(o).length) this.show.outputs.yield = o; else delete this.show.outputs.yield;
+    this.markDirty(0);
+  }
+  // lights of ours on channels left to the house desk (they don't go out): said in the dialog
+  get onDeskChannels(): { name: string; uni: number }[] {
+    const y = this.show.outputs.yield;
+    if (!y) return [];
+    const out: { name: string; uni: number }[] = [];
+    for (const f of this.show.fixtures) {
+      if (f.absent) continue;
+      const hit = spansOf(f, this.modeOf(f.id)).find((sp) => y[sp.universe] !== undefined && sp.at + sp.count >= y[sp.universe]);
+      if (hit) out.push({ name: f.name, uni: hit.universe });
+    }
+    return out;
   }
   forgetVenue(id: string) {
     const vs = this.show.venues;
@@ -3475,6 +3659,7 @@ class App {
     const caps = (id: string) => { const c = this.caps(id), k = this.kinds[id]; return { color: c.color, position: c.position, cct: c.cct, aim: aims(id), light: !c.fog && k !== 'strobe' && k !== 'sfx' && !this.isMachineFx(id) && (c.intensity || c.color || c.white || c.cct) }; };
     if (!this.show.fixtures.some((f) => caps(f.id).light)) return 0;
     this.checkpoint();
+    this.aimStandard();        // (Stage and Audience on where the heads hang now: the looks go by them, R27-1)
     const { list, effects } = starterLooks($state.snapshot(this.show) as Show, caps, newId);
     this.show.effects.push(...effects);
     // into the open list when it's still empty, else a list of their own
@@ -3484,6 +3669,20 @@ class App {
     this.cueSel = [];
     this.markDirty(0);
     return list.cues.length;
+  }
+  // Make positions into presets (R27-1): plain pan/tilt numbers in the looks go by position presets
+  // (existing ones where they fit exactly, new "<cue> focus" ones for a spot two cues or more share),
+  // so refocusing at a venue is a few presets, not every cue. Plays exactly as before; one Undo.
+  positionsIntoPresets(): PositionPass {
+    const would = positionsToPresets($state.snapshot(this.show) as Show, () => 'x');
+    if (!would.refs) { ui.toast('No head positions in the looks to make into presets: they all go by presets already, or each spot is used once', 6000); return would; }
+    this.checkpoint();
+    const done = positionsToPresets(this.show, newId, true);
+    this.engine.refresh();
+    this.markDirty(0);
+    const n = done.presets.length;
+    ui.toast(`${done.refs} head position${done.refs === 1 ? '' : 's'} in ${done.cues} cue${done.cues === 1 ? '' : 's'} now go by presets${n ? ` (${n} new: ${done.presets.slice(0, 3).map((p) => p.name).join(', ')}${n > 3 ? '…' : ''})` : ''}. Ctrl+Z takes it back`, 9000);
+    return done;
   }
   // The main colours of a picture (a poster, an album cover) as colour presets. Returns them.
   async colorsFromPicture(file: Blob, name = 'Picture'): Promise<Color[]> {
@@ -4520,24 +4719,24 @@ class App {
   // ---- files
   exportShow() {
     // (its songs stay in this browser: said, with the way to take them along)
-    const n = storedOf(this.show).songs.length;
-    ui.toast(`Saved ${fileName(this.show)}.luxdmx.json in your downloads. On a tablet or another computer: open the app, "Open a show file" (or drop the file on it).${n ? ` Its song${n === 1 ? '' : 's'} (the audio) stay${n === 1 ? 's' : ''} in this browser: "Save with its songs" takes ${n === 1 ? 'it' : 'them'} along.` : ''}`, n ? 10000 : 6000);
-    download(new Blob([serializeShow(JSON.parse(JSON.stringify(this.show)))], { type: 'application/json' }), `${fileName(this.show)}.luxdmx.json`);
+    const n = storedOf(this.show).songs.length, name = `${datedName(this.show)}.luxdmx.json`;
+    ui.toast(`Saved ${name} in your downloads. On a tablet or another computer: open the app, "Open a show file" (or drop the file on it).${n ? ` Its song${n === 1 ? '' : 's'} (the audio) stay${n === 1 ? 's' : ''} in this browser: "Save with its songs" takes ${n === 1 ? 'it' : 'them'} along.` : ''}`, n ? 10000 : 6000);
+    download(new Blob([this.fileText()], { type: 'application/json' }), name);
     this.markFileSaved([this.showId]);
   }
   // The show and its songs (and its own 3D venue) in one .zip, for another computer (store/bundle.ts)
   async exportShowWithSongs() {
-    const json = serializeShow(JSON.parse(JSON.stringify(this.show)));
-    const b = await bundle(json, this.show, { song: getSong, model: getModel });
-    download(b.blob, `${fileName(this.show)}.luxdmx.zip`);
+    const json = this.fileText();
+    const b = await bundle(json, this.show, { song: getSong, model: getModel }), name = `${datedName(this.show)}.luxdmx.zip`;
+    download(b.blob, name);
     this.markFileSaved([this.showId]);
     const mb = (b.blob.size / 1e6).toFixed(1);
-    ui.toast(`Saved ${fileName(this.show)}.luxdmx.zip (${mb} MB) with ${b.songs} song${b.songs === 1 ? '' : 's'} in it. On another computer: "Open a show file" and pick it.${b.missing.length ? ` Not in this browser, so not in it: ${b.missing.join(', ')}.` : ''}`, 9000);
+    ui.toast(`Saved ${name} (${mb} MB) with ${b.songs} song${b.songs === 1 ? '' : 's'} in it. On another computer: "Open a show file" and pick it.${b.missing.length ? ` Not in this browser, so not in it: ${b.missing.join(', ')}.` : ''}`, 9000);
   }
   // To the tablet (or anyone): the device's share sheet with the show file (Nearby Share, AirDrop,
   // mail, a messenger); where there's none (most desktop browsers), the download.
   async shareShow() {
-    const file = new File([serializeShow(JSON.parse(JSON.stringify(this.show)))], `${fileName(this.show)}.luxdmx.json`, { type: 'application/json' });
+    const file = new File([this.fileText()], `${datedName(this.show)}.luxdmx.json`, { type: 'application/json' });
     try {
       if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file], title: this.show.meta.name }); this.markFileSaved([this.showId]); return; }
     } catch (e) { if ((e as Error).name === 'AbortError') return; }     // (closed the sheet: nothing else)
@@ -4558,7 +4757,7 @@ class App {
     if (!metas.some((m) => m.id === this.showId)) metas.unshift(this.metaOf());
     const shows = [];
     for (const m of metas) {
-      const json = m.id === this.showId ? serializeShow(JSON.parse(JSON.stringify(this.show)), false) : await readShow(m.id).catch(() => undefined);
+      const json = m.id === this.showId ? this.fileText(undefined, false) : await readShow(m.id).catch(() => undefined);
       if (json) shows.push({ id: m.id, name: m.id === this.showId ? this.show.meta.name || 'Untitled' : m.name, json });
     }
     let types: FixtureType[] = [];
@@ -4583,7 +4782,7 @@ class App {
     const when = (iso?: string) => (iso ? new Date(iso).toLocaleString() : 'an unknown day');
     const r = await restoreShows(b.shows, {
       have,
-      same: async (id, json) => { const here = id === this.showId ? serializeShow(JSON.parse(JSON.stringify(this.show)), false) : await readShow(id).catch(() => undefined); return !!here && plain(here) === plain(json); },
+      same: async (id, json) => { const here = id === this.showId ? this.fileText(undefined, false) : await readShow(id).catch(() => undefined); return !!here && plain(here) === plain(json); },
       ask: async (s, here) => {
         const c = await ui.choose(`"${s.name}" is here already`,
           `The backup has a show ${here.id === s.id ? 'that is this one' : 'of the same name'}, as it was on ${when(b.made)}; the one here last changed ${when(have.find((h) => h.id === here.id)?.modified)}. Replace it puts the backup's in its place (the one here is gone). Keep both adds the backup's as "${s.name} (from the backup)". Cancel leaves this one out.`,
@@ -4705,12 +4904,22 @@ class App {
     // a show someone locked opens unlocked here (its PIN stays with it for locking again)
     for (const pg of s.pages) pg.locked = false;
     delete s.settings.lockPage;
+    // (the same show already here (its id; a file from before ids by its name): the same as it is
+    // opens that one; else asked, as a backup does: Keep both, Replace it, or nothing. "Bar (2)",
+    // "Bar (3)" and a week-old copy as the newest show, without a word, R27-2)
+    await this.refreshShows();
+    const here = await this.sameShowHere(s);
+    if (here) {
+      const r = await this.askSameShow(s, here, notes);
+      if (r !== 'both') return undefined;            // (said what it did)
+      s.meta.id = newId('show');
+    }
     // (one of that name already in Shows, the file opened again say: "Test truss (2)", so the two
     // can be told apart)
-    await this.refreshShows();
     const taken = new Set(this.shows.map((m) => m.name));
     if (taken.has(s.meta.name)) { let k = 2; while (taken.has(`${s.meta.name} (${k})`)) k++; s.meta.name = `${s.meta.name} (${k})`; }
     await this.startShow(s);          // a show of its own in the browser, next to the one that was open
+    this.openedFrom.set(this.showId, { sum: this.plainOf(text), changed: this.changedAt });
     // its own types (made by hand on another laptop) go into My fixtures here too, for the next show
     const known = new Set(this.myTypes.map((t) => t.id));
     const theirs = (s.fixtureTypes ?? []).filter((t) => t.source !== 'generic' && !known.has(t.id));
@@ -4720,6 +4929,56 @@ class App {
     this.sayRepaired(notes);
     this.repaired = notes.length > 0;
     return undefined;
+  }
+  // the file each show here was opened from in this tab (its text as plainOf has it) and its last change then
+  private openedFrom = new Map<string, { sum: string; changed: string }>();
+  // A show in this browser that is the one in a file: by its id, or (a file from before ids) by its name
+  private async sameShowHere(s: Show): Promise<{ id: string; name: string; changed: string; sid?: string } | undefined> {
+    const cur = { id: this.showId, name: this.show.meta.name, changed: this.changedAt, sid: this.show.meta.id };
+    // (a blank show nothing was done in isn't one: a new file takes its place anyway)
+    const all = [...(this.isBlank() ? [] : [cur]), ...this.shows.filter((m) => m.id !== this.showId).map((m) => ({ id: m.id, name: m.name, changed: m.modified, sid: m.sid }))];
+    if (s.meta.id) {
+      const byId = all.find((m) => m.sid === s.meta.id);
+      if (byId) return byId;
+      // (stored before shows had ids: their text says which they are)
+      for (const m of all) if (!m.sid && m.id !== this.showId) { const t = await readShow(m.id).catch(() => undefined); if (t && JSON.parse(t)?.meta?.id === s.meta.id) return m; }
+      return undefined;
+    }
+    return all.find((m) => m.name === s.meta.name);
+  }
+  // the show as a show is, not counting when it was saved or changed, its name, or the boxes (this computer's)
+  private plainOf(t: string) { try { const j = JSON.parse(serializeShow(parseShow(t), false)); delete j.outputs; if (j.meta) { delete j.meta.modified; delete j.meta.changed; delete j.meta.name; delete j.meta.id; } return textSum(JSON.stringify(j)); } catch { return t; } }
+  // The file's show is here already: the same as it is opens that one; else Keep both / Replace it /
+  // nothing, with both days said and which is newer. 'both': the caller opens it as a show of its own.
+  private async askSameShow(s: Show, here: { id: string; name: string; changed: string; sid?: string }, notes: string[]): Promise<'both' | 'replace' | 'same' | 'skip'> {
+    const text = serializeShow(JSON.parse(JSON.stringify(s)), false);
+    const mine = here.id === this.showId ? this.fileText(undefined, false) : await readShow(here.id).catch(() => undefined);
+    const open = async () => { if (here.id !== this.showId) await this.openShow(here.id); };
+    // (the same: as text, or the very file this show was opened from, nothing changed since; opening
+    // a show puts small things right in it, so the text alone missed a file opened twice)
+    const sum = this.plainOf(text), from = this.openedFrom.get(here.id);
+    if (mine && (this.plainOf(mine) === sum || (from?.sum === sum && from.changed === here.changed))) {
+      await open();
+      ui.toast(`"${here.name}" is here already, just as in the file: that one is open`, 6000);
+      this.repaired = true;                      // (said: no "Opened" over it)
+      return 'same';
+    }
+    const when = (iso?: string) => (iso && !Number.isNaN(Date.parse(iso)) ? new Date(iso).toLocaleString([], { weekday: 'long', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'an unknown day');
+    const theirs = s.meta.changed || s.meta.modified, older = !!theirs && !!here.changed && Date.parse(theirs) < Date.parse(here.changed);
+    const c = await ui.choose(`"${here.name}" is here already`,
+      `The file is ${s.meta.id ? 'this show' : 'a show of the same name'}, last changed ${when(theirs)}. The one here last changed ${when(here.changed)}${older ? ': the file is older than the one here' : theirs && here.changed && Date.parse(theirs) > Date.parse(here.changed) ? ': the file is newer' : ''}. Replace it puts the file's in its place (the one here is gone; Undo can't bring it back). Keep both adds the file's as a show of its own. Cancel opens nothing.`,
+      'Keep both', 'Replace it');
+    if (c === 'ok') return 'both';
+    if (c !== 'other') { ui.toast('Nothing opened: the show here is as it was', 4000); this.repaired = true; return 'skip'; }
+    s.meta.name = here.name;
+    if (!s.meta.id && here.sid) s.meta.id = here.sid;          // (a file from before ids: the one here keeps its id)
+    if (here.id === this.showId) { this.replaceShow(s); this.lastSnap = JSON.stringify(this.show); await this.persist(this.lastSnap, true); }
+    else { await writeShow(this.metaOf(s, here.id), serializeShow(JSON.parse(JSON.stringify(s)), false)); await this.openShow(here.id); }
+    await this.refreshShows();
+    this.sayRepaired(notes);
+    if (!notes.length) ui.toast(`"${here.name}" replaced by the file's (last changed ${when(theirs)})`, 6000);
+    this.repaired = true;
+    return 'replace';
   }
   private async openMvr(src: Uint8Array | string, name: string): Promise<MvrReport> {
     const { show, report } = await fromMvrFile(src, findFixture, name.replace(/\.(mvr|xml)$/i, '') || 'MVR rig');
@@ -4840,10 +5099,12 @@ class App {
     const now = performance.now();
     if (now - this.songAt < 800) return;              // (a nervous double tap mustn't skip a song)
     this.songAt = now;
-    const songs = songsOf(this.show), i = songIndex(this.show);
-    if (i + 1 >= songs.length) { ui.toast(songs.length > 1 ? 'That was the last song of the set' : 'There is one song: add more on the Timeline (Set list)', 3500); return; }
-    this.pickSong(i + 1);
-    ui.toast(`Up next: ${songName(this.show.timeline, i + 1)}. Its first look is on; Play starts it.`, 3000);
+    const songs = songsOf(this.show), i = songIndex(this.show), k = nextPlayed(this.show, i);
+    // (a song that's not tonight is passed over, R27-9)
+    if (k < 0) { ui.toast(songs.length > 1 ? (i + 1 < songs.length ? 'That was the last song tonight (the rest are not tonight)' : 'That was the last song of the set') : 'There is one song: add more on the Timeline (Set list)', 3500); return; }
+    const skipped = k - i - 1;
+    this.pickSong(k);
+    ui.toast(`Up next: ${songName(this.show.timeline, k)}${skipped ? ` (${skipped} not tonight passed over)` : ''}. Its first look is on; Play starts it.`, 3000);
   }
   // A play's cue starting a song of the set (R22-8): that song up, from its start or from a part, and
   // playing; its timed cues and effects run over the play. The play goes on with GO as ever (when the
@@ -4930,6 +5191,9 @@ class App {
 
   private replaceShow(s: Show) {
     void this.flushSave();                     // the show going: its last save written first, as it is
+    this.changedAt = s.meta.changed || s.meta.modified || new Date().toISOString();
+    delete s.meta.changed;                     // (kept in changedAt, written with every save: the undo steps and the show as text don't carry it)
+    if (!s.meta.id) s.meta.id = newId('show');      // (a show from before ids gets its own now)
     this.moments.clear(); this.canPutBack = false; this.pressed = null;
     ui.intro = false;                                              // (the demo's: it went on talking over a show of one's own)
     this.leaveUnseen();
@@ -4968,13 +5232,16 @@ class App {
 // A quick fingerprint of a saved show (FNV-1a over the text): two tabs tell whether they hold the same.
 // (not counting when it was saved: a save stamps meta.modified, the show is the same)
 function textSum(text: string) {
-  const t = text.replace(/"modified":"[^"]*"/, '');
+  const t = text.replace(/"modified":"[^"]*"/, '').replace(/,"changed":"[^"]*"/, '');   // (with its comma: the show on screen doesn't carry it, its saves do)
   let h = 0x811c9dc5;
   for (let i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 0x01000193);
   return `${t.length}:${h >>> 0}`;
 }
 // (letters of any language stay: "Bühnenshow Größe" was saved as B_hnenshow_Gr_e)
 const fileName = (s: Show) => (s.meta.name || 'show').replace(/[^\p{L}\p{N}_-]+/gu, '_');
+// a show file's name with when it was saved ("Tour 2026-12-23 18.40"): two laptops' copies tell apart
+const p2 = (n: number) => String(n).padStart(2, '0');
+const datedName = (s: Show, when = new Date()) => `${fileName(s)} ${when.getFullYear()}-${p2(when.getMonth() + 1)}-${p2(when.getDate())} ${p2(when.getHours())}.${p2(when.getMinutes())}`;
 function download(blob: Blob, name: string) {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);

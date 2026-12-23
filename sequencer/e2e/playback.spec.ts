@@ -112,7 +112,7 @@ test('save as file and open it again, with the format header', async ({ page }, 
   await dl.saveAs(file);
   const json = JSON.parse(fs.readFileSync(file, 'utf8'));
   expect(json.format).toBe('luxdmx-show');
-  expect(json.formatVersion).toBe('1.2.0');
+  expect(json.formatVersion).toBe('1.4.0');
   expect(json.requiredFeatures).toEqual([]);                    // (no cells in this show: an older reader may open it)
   expect(json.fixtures).toHaveLength(2);
   expect(json.cueLists[0].cues).toHaveLength(1);
@@ -126,6 +126,8 @@ test('save as file and open it again, with the format header', async ({ page }, 
   await expect(fixturesOnStage(page)).toHaveCount(0);
   await shows.click();
   await dlg.locator('input[type=file]:not([aria-label="Backup file"])').setInputFiles(file);
+  // (the show it came from is still here, and the file has a field more: asked, R27-2)
+  await page.getByRole('dialog', { name: /is here already$/ }).getByRole('button', { name: 'Keep both' }).click();
   await expect(fixturesOnStage(page)).toHaveCount(2);
   await jumpTo(page, 0);
   await expect.poll(() => channels(0, 4)).toEqual([255, 0, 255, 0]);

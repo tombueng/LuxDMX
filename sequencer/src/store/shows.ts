@@ -5,7 +5,8 @@ import type { FixtureType } from '../model/types';
 export interface ShowMeta {
   id: string;
   name: string;
-  modified: string;      // ISO time
+  modified: string;      // ISO time: when the show last changed (not only saved)
+  sid?: string;          // the show's own id (meta.id), the same on another laptop
   fixtures: number;
   cues: number;
   thumb: string;         // SVG markup of the stage

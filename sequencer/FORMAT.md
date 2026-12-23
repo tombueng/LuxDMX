@@ -1,10 +1,10 @@
 # The LuxDMX show format
 
 A show is one JSON file, usually named `<name>.luxdmx.json`. This document describes format
-version **1.2.0** (1.1.0 specified effects and live pages; 1.2.0 added single cells of pixel
+version **1.4.0** (1.1.0 specified effects and live pages; 1.2.0 added single cells of pixel
 lights in cues, presets, groups and effects, fixture numbers, a cue's own times for colour,
 position and beam, the console's MIDI controls, `settings.recordChanges`, a type's `physical` and
-RDM ids, and new attributes. A 1.0.0 reader opens newer files and keeps what it doesn't know untouched; a show with
+RDM ids, and new attributes; 1.3.0 added `meta.id`, `meta.changed` and the venues' fuller `kept`; 1.4.0 added a venue's hang, room and focus, `outputs.priority`, `outputs.yield`, a song's `skip` and the set list's saved `orders`. A 1.0.0 reader opens newer files and keeps what it doesn't know untouched; a show with
 cells says so in `requiredFeatures`, so an older reader refuses it instead of playing it wrong). The TypeScript types in `src/model/types.ts` are the same thing in code.
 
 The format is open: read it, write it, generate it from a script. Nothing in it is encrypted or
@@ -16,7 +16,7 @@ allows unknown fields everywhere, like readers must).
 ```json
 {
   "format": "luxdmx-show",
-  "formatVersion": "1.2.0",
+  "formatVersion": "1.4.0",
   "minReaderVersion": "1.0.0",
   "requiredFeatures": [],
   ...
@@ -52,7 +52,10 @@ allows unknown fields everywhere, like readers must).
   when it has none, a timeline's `duration` at most a day); something that isn't a number where one goes (or is endless, like `1e999`) is
   left out, so its default plays. A fixture whose `universe` or `address` can't be read, or is
   out of range, is kept with `absent: true` on the nearest address it could have (sending it would
-  light something else), with its part in every look, and said so.
+  light something else), with its part in every look, and said so. A live button, a timeline
+  moment, a cue action, a timetable entry or the set list's `between` that points at a list, cue,
+  effect, group or preset the file doesn't have is taken off, and said (an effect on no lights is
+  kept: it may wait for lights to come).
 
 ## Conventions
 
@@ -69,7 +72,7 @@ allows unknown fields everywhere, like readers must).
 | Field | Type | Meaning |
 |---|---|---|
 | `format`, `formatVersion`, `minReaderVersion`, `requiredFeatures` | | see above |
-| `meta` | object | `name`, `created`, `modified` (ISO 8601 times), `app` (what wrote it) |
+| `meta` | object | `name`, `created`, `modified` (ISO 8601 times: made, last saved), `app` (what wrote it), `id`, `changed` (below) |
 | `fixtureTypes` | FixtureType[] | every non-built-in type the show uses, so the file is self-contained |
 | `fixtures` | Fixture[] | the patch |
 | `groups` | Group[] | |
@@ -78,10 +81,20 @@ allows unknown fields everywhere, like readers must).
 | `effects` | Effect[] | chases, rainbows, moves: see Effects |
 | `pages` | Page[] | live control pages: see Pages |
 | `venues`, `venue` | Venue[], string | the rig per venue and the one picked last: see Fixtures, Venues |
-| `outputs` | object | `devices`: `[{ "host": "192.168.1.50" }]`, the LuxDMX boxes to send to; `{ "host": "link", "proto": "sacn" }` is LuxDMX Link on this computer, sending `artnet` (the default), `sacn` or `both` to any node |
+| `outputs` | object | `devices`: `[{ "host": "192.168.1.50" }]`, the LuxDMX boxes to send to; `{ "host": "link", "proto": "sacn" }` is LuxDMX Link on this computer, sending `artnet` (the default), `sacn` or `both` to any node; `priority` (optional, 1.4.0): the show's sACN priority by universe, `{ "0": 150 }` (1 to 200; a universe not in it: 100), sent with every frame to a box (which merges by it) and by Link as the sACN priority; `yield` (optional, 1.4.0): per universe, the first channel left to another source such as a house desk, `{ "0": 200, "3": 1 }`: frames for that universe carry only the channels below it, and `1` means nothing is sent on that universe at all (a box in HTP then leaves the rest to the other source) |
 | `settings` | object | `bpm`: tempo for beat-based cues and effects; `stage`: `{ image, opacity }`, a picture (data: URL) drawn under the stage; `marks`: the stage's marks, below; `stage3d.views`: camera views saved with the show, `{ name, p, t }` with where the camera stands and what it looks at in metres; `stage3d.rig`: your own truss pieces, towers and stage decks on the 3D stage (see The 3D stage's venue); `strobeMax`: the fastest strobe any light may do, 0 to 1 of its range (not set: no limit); `fogDuty` (optional): `{ "on": 30, "per": 300 }`, the fog machines' share of the time, at most `on` seconds (0 to 600) of fog in any `per` seconds (60 to 3600); not set: 30 in 300; `on` 0 (or as long as `per`): no limit; `progFade`: seconds (up to 10) a light the programmer changes takes to get there (not set: at once); `moveAim`: `"with"` lets a moved head's beams move with it (not set: they stay on their spots); `bomPrices`, `bom`: the rig's parts list priced your way, see Rig costs below |
 | `timeline`, `setlist` | object | the song that's up, and the other songs of the set: see The timeline, The set list |
 | `extensions` | object | anything else, under reverse-domain keys |
+
+`meta.id` (optional, added in 1.3.0) is the show's own id: any string, written once and kept in
+every file of that show, on every computer it goes to. A copy kept beside it ("Keep both",
+Duplicate) gets a new one. `meta.changed` (optional, an ISO 8601 time) is when something in the
+show last changed; `modified` is only when it was last written, so a save alone doesn't make a show
+look newer. Opening a file whose `meta.id` is a show the reader already has: the same content (not
+counting `modified`, `changed`, the name and `outputs`) is that show; otherwise the app asks (keep
+both, replace, or nothing) and says which was changed later. A file without `meta.id` (written before
+1.3.0) opens as ever and gets one; the app then matches it by its name. An empty or non-text `id`
+or `changed`, or a `changed` that isn't a time, is left out.
 
 ## Fixture types
 
@@ -199,6 +212,8 @@ the deck, by its kind, under its 2D place):
 - `rot`: `{ "yaw", "pitch", "roll" }` in degrees, applied yaw (about up), then pitch, then roll.
 - `absent`: `true` when the light isn't here tonight (another venue's rig). It stays in every look and
   effect, nothing goes out to it, and its address is free for another light (no clash). Left out otherwise.
+  An effect's elements leave absent lights out (a chase over 8 with 2 absent has 6 elements, see Effects),
+  so the result depends only on the show and which lights are absent.
 
   Its own up is where a standing moving head's base faces (and a fixed light's beam); front is +z.
   Hanging is `roll: 180`.
@@ -259,9 +274,38 @@ The same show on another rig (Club Rex, the town hall). `venues` is optional:
 `[{ "id", "name", "patch": { "<fixture id>": { "u": 0, "a": 17, "t": "gen-mover8", "m": "", "absent": true } }, "kept": { … } }]`, where `u` and
 `a` are the light's universe and address there, `t` and `m` its fixture type and mode there (optional: older
 files have none, then the type stays as it is) and `absent` that it isn't there. Picking a venue writes
-those onto the fixtures (`universe`, `address`, `typeId`, `mode`, `absent`; a new type refits the cue values as Replace does, and what it can't take, the light's pixel `cells` and
-`raw` channels per cue and preset, goes into the venue being left as `kept[<fixture id>]["c:<cue id>" | "p:<preset id>"]`
-and is put back when that venue is picked again); a fixture not in the venue's `patch` (added
+those onto the fixtures (`universe`, `address`, `typeId`, `mode`, `absent`; a new type refits the cue values as Replace does). A `t` that
+names a type the show doesn't have leaves the light's type as it is and makes it `absent` at that venue
+(a reader must not send it a layout it doesn't have).
+
+Whenever a light gets another type or mode (a venue picked, Replace, a type or mode changed), every venue
+whose `patch` has it with the type and mode it had keeps what the change did to it, in
+`kept[<fixture id>]`: per cue and preset, `"c:<cue id>"` / `"p:<preset id>": { "was": Values, "now": Values }`,
+the light's whole values there before (`was`) and after (`now`; either left out when there were none), and
+`"light": { "was": { "name", "panDeg", "tiltDeg" }, "now": { … } }` for the light's own fields that changed.
+Picking that venue again puts every `was` back as it was (a cue or preset deleted since is skipped) and
+drops the light's entry from every venue that has its new type. So each venue keeps its own version of the
+looks of a light that is another model there. A head that gets a type with another pan/tilt range (both
+in `physical`, or the light's own `panDeg`/`tiltDeg` for the old one; the generic heads say 540 and 270) has its pan and tilt converted by
+angle around the middle, `v' = 0.5 + (v - 0.5) * old / new`, clamped to 0..1, in cues, its presets
+(a shared position preset gets the light's own value in `perFixture`) and the programmer.
+**Hang, room and focus (1.4.0, all optional).** A patch entry can have `h`, how the light hangs at that
+venue: `{ "x", "y", "p3", "rot", "invertPan", "invertTilt", "swapPanTilt", "panReversed", "tiltReversed",
+"panOffset", "tiltOffset", "lined" }`, each as on a fixture (see Fixtures), left out when not set (a flag
+that's off, an offset of 0). An `h` that's there, even `{}`, is the whole hang: picking the venue writes
+every field of it onto the fixture and takes off the ones it doesn't have (except `x`, `y`). Without `h`
+(every venue before 1.4.0) picking the venue leaves the hang as it is. `room` (optional) is
+`{ "stage3d", "marks" }`: `settings.stage3d` without its `views` (camera views stay the show's) and
+`settings.marks` at that venue; picking the venue puts them in place of the show's (a part `room` doesn't
+have is taken off). `focus` (optional) is the venue's own position presets, by preset id:
+`{ "<preset id>": { "values": Values, "perFixture": { … } } }`; picking the venue puts each into that
+position preset (a preset not in it, made later, stays as it is), so every cue that refers to the preset
+points where it was focused at that venue. The app writes all three whenever a venue is saved, and a
+venue counts as changed when the hang, the room or a position preset in its `focus` differs from the show
+now. A broken `h` field, `room` part or `focus` entry is left out when the show is read.
+
+Files from before 1.3.0 have entries of only `{ "raw", "cells" }` per cue and preset: a reader puts those
+back onto the light's values as they are. A fixture not in the venue's `patch` (added
 later) wasn't there and gets `absent`, an id in it that no fixture has is ignored. `venue` is the id of the venue
 picked last (left out when it names none). A broken entry is left out when the show is read.
 
@@ -343,7 +387,11 @@ The state of one fixture. Every field is optional: a missing field means "not to
 `kind` is `color`, `position`, `beam` or `intensity`. `values` apply to every fixture that has the
 attribute; `perFixture` overrides them per fixture (positions usually live there). Presets don't
 reference other presets. `mark` (optional): the id of a mark in `settings.marks` this position preset
-points at; it's worked out again when a head is lined up.
+points at; it's worked out again when a head is lined up. The built-in starter looks and templates put
+head positions in their cues as references to position presets (`{ "preset": "pp-stage" }`, or a
+`"<look> focus"` preset the template made for a spot several looks share), just as colours go by colour
+presets; a venue can keep its own version of each position preset (Venues, `focus`). Shows written
+before keep their plain numbers: nothing is turned into references when a file is read.
 
 ## Cue lists
 
@@ -669,6 +717,15 @@ others around it. The set in order is `before`, then `timeline`, then `after`:
   `timeline` gets the first of `after` (or the last of `before`) as the song that's up.
 - Going to another song is not another show: a reader keeps what's playing, and puts each list
   the new song plays on the first cue placed for it, as a jump (its machines stay quiet).
+- `skip` (optional, on any song, 1.4.0): `true` when the song isn't played tonight. It keeps its
+  place and everything on it; Next song (and a reader's "the song after") passes over it, picking it
+  by hand still works.
+- `id` (optional, on any song, 1.4.0): the song's own id, any non-empty string, unique in the set.
+  The app gives every song one when a set order is saved.
+- `orders` (optional, 1.4.0): set orders saved by name,
+  `[{ "name": "Tuesday set", "songs": ["song1", "song3", "song2"] }]`, the ids of the songs played
+  with that order, in order. Picking one puts its songs first in that order (an id no song has is
+  passed over) and makes every other song `skip`. The song that's up stays up.
 
 ## Locking for the service
 
@@ -746,7 +803,8 @@ readers that follow this section produce the same output.
 | `script` | string | `""` | the `script` effect (an add-on): its program and knobs as JSON, `{ "id", "name", "frame", "pixel", "params", "uses", "speed", "defaults" }` (ADDONS.md; `speed`: the Speed its `t` runs at 1:1; `defaults`: its own starting knobs). Knob ids are names like `glow` (a letter, then letters and digits, never one every object has such as `toString`); a script with any other is left dark |
 | `vals` | object | `{}` | the `script` effect's own knobs by id: numbers, a choice's value, true / false, colours as `#rrggbb` |
 
-**Elements and phase.** The elements are the target fixtures in order; with `pixels`, a fixture
+**Elements and phase.** The elements are the target fixtures in order, without the ones that are
+`absent` (not here tonight: they get no step of their own, so there's no dark gap); with `pixels`, a fixture
 with cells becomes one element per cell. Moves only use fixtures with pan/tilt, colour effects only
 fixtures that do colour. For element `i` of `n`:
 

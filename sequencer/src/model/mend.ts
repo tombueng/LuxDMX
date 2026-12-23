@@ -10,6 +10,7 @@ import { cleanCurve } from './ledCurve';
 import { AROUND_MAX, cleanCrowd, cleanLevels, cleanSections, validItem, validTimeline } from './timeline';
 import { NUM_ATTRS, type Cue, type Show } from './types';
 import { mendPiece, mendSeq, type RigPiece } from './rigPieces';
+import { prune, prunedText } from './prune';
 import { rowIdOk, type BomOwn } from './bom';
 import { KNOBS, cleanColors, isColor } from '../engine/fxkit';
 
@@ -19,10 +20,19 @@ export function mendShow(s: any, notes: string[], d: Show): Show {
   const note = noteTo(notes);
   for (const k of Object.keys(d) as (keyof Show)[]) if (s[k] === undefined) s[k] = d[k];
   if (!isObj(s.meta)) s.meta = {};
-  for (const k of ['name', 'created', 'modified', 'app']) if (s.meta[k] !== undefined && typeof s.meta[k] !== 'string') delete s.meta[k];
+  for (const k of ['name', 'created', 'modified', 'app', 'id', 'changed']) if (s.meta[k] !== undefined && (typeof s.meta[k] !== 'string' || ((k === 'id' || k === 'changed') && !s.meta[k]))) delete s.meta[k];
+  if (s.meta.changed !== undefined && Number.isNaN(Date.parse(s.meta.changed))) delete s.meta.changed;
   s.meta = { ...d.meta, ...s.meta };
   s.outputs = { devices: [], ...(isObj(s.outputs) ? s.outputs : {}) };
   s.outputs.devices = objects(s.outputs.devices, 'Devices', note).filter((x) => typeof x.host === 'string');
+  // (next to a house desk: a priority 1..200 and a first channel 1..512 per universe, else left out)
+  for (const [k, lo, hi, what] of [['priority', 1, 200, 'sACN priority'], ['yield', 1, 512, 'channel left to the house desk']] as const) {
+    const o = s.outputs[k];
+    if (o === undefined) continue;
+    if (!isObj(o)) { delete s.outputs[k]; note(`The ${what} per universe couldn't be read, left out`); continue; }
+    for (const [u, v] of Object.entries(o)) if (!/^\d+$/.test(u) || +u > 32767 || typeof v !== 'number' || !(v >= lo && v <= hi)) { delete o[u]; note(`Universe ${u}: ${what} ${shown(v)} can't be right, left out`); } else o[u] = Math.round(v as number);
+    if (!Object.keys(o).length) delete s.outputs[k];
+  }
   if (!isObj(s.settings)) { note('The show settings couldn\'t be read: the defaults are used'); s.settings = {}; }
   s.settings = { ...d.settings, ...s.settings };
   if (!isObj(s.extensions)) s.extensions = {};
@@ -66,9 +76,41 @@ export function mendShow(s: any, notes: string[], d: Show): Show {
     if (vs.length !== (Array.isArray(s.venues) ? s.venues.length : 1)) note('A venue that couldn\'t be read was left out');
     for (const v of vs) for (const [k, p] of Object.entries(v.patch as Obj)) { if (ok(p)) { if (typeof (p as Obj).t !== 'string') delete (p as Obj).t; if (typeof (p as Obj).m !== 'string') delete (p as Obj).m; } if (!ok(p)) { delete v.patch[k]; note(`Venue "${v.name}": a light's place there couldn't be read, left out`); } else if ((p as Obj).absent !== undefined && (p as Obj).absent !== true) delete (p as Obj).absent; }
     for (const v of vs) if (v.kept !== undefined && (typeof v.kept !== 'object' || v.kept === null || Array.isArray(v.kept))) delete v.kept;
+    // (1.4.0: how each light hangs there, the room and the venue's own focus; what can't be read goes,
+    // and the light then hangs as it does when the venue is picked)
+    for (const v of vs) {
+      for (const p of Object.values(v.patch as Obj)) if ((p as Obj).h !== undefined) { const h = hangOf((p as Obj).h); if (h) (p as Obj).h = h; else delete (p as Obj).h; }
+      if (v.room !== undefined) {
+        if (!isObj(v.room)) delete v.room;
+        else {
+          const st: Obj = { bpm: 120, ...(isObj(v.room.stage3d) ? { stage3d: v.room.stage3d } : {}), ...(v.room.marks !== undefined ? { marks: v.room.marks } : {}) };
+          mendSettings(st, (m) => note(`Venue "${v.name}": ${m}`));
+          if (isObj(st.stage3d)) delete st.stage3d.views;
+          v.room = { ...(isObj(st.stage3d) && Object.keys(st.stage3d).length ? { stage3d: st.stage3d } : {}), ...(st.marks ? { marks: st.marks } : {}) };
+          if (!Object.keys(v.room).length) delete v.room;
+        }
+      }
+      if (v.focus !== undefined) {
+        if (!isObj(v.focus)) delete v.focus;
+        else {
+          const bad = { n: 0 };
+          for (const [k, e] of Object.entries(v.focus as Obj)) {
+            if (!isObj(e) || !isObj((e as Obj).values)) { delete v.focus[k]; bad.n++; continue; }
+            mendValues((e as Obj).values, bad);
+            if ((e as Obj).perFixture !== undefined) (e as Obj).perFixture = mendByFixture((e as Obj).perFixture, bad);
+          }
+          if (bad.n) note(`Venue "${v.name}": ${plural(bad.n, 'focus value', 'focus values')} that couldn't be used left out or brought into range`);
+          if (!Object.keys(v.focus).length) delete v.focus;
+        }
+      }
+    }
     if (vs.length) s.venues = vs; else delete s.venues;
   }
   if (s.venue !== undefined && !s.venues?.some((v: Obj) => v.id === s.venue)) delete s.venue;
+  // what points at a list, a cue, an effect, a group or a preset that isn't in the show (a hand edit,
+  // a list deleted by another program): taken off, and said (R27-12). Effects waiting for lights stay.
+  const gone = prunedText(prune(s as Show, () => true, true));
+  if (gone) note(`Pointed at something that isn't in the show, taken off: ${gone}`);
   return s as Show;
 }
 
@@ -287,6 +329,8 @@ function mendSong(tl: unknown, where: string, note: Note, lists: ReadonlySet<str
   if (tl.name !== undefined) { if (typeof tl.name !== 'string') delete tl.name; else if (tl.name.length > 80) tl.name = tl.name.slice(0, 80); }
   if (tl.sections !== undefined) { const c = cleanSections(tl.sections); if (c?.length) tl.sections = c; else delete tl.sections; }
   if (tl.demo !== undefined && typeof tl.demo !== 'boolean' && typeof tl.demo !== 'string') delete tl.demo;
+  if (tl.skip !== undefined && tl.skip !== true) delete tl.skip;              // (not tonight: true or not there)
+  if (tl.id !== undefined && (typeof tl.id !== 'string' || !tl.id)) delete tl.id;
   const a = tl.audio as Obj | undefined;
   if (a !== undefined) {
     if (!isObj(a)) { delete tl.audio; return true; }
@@ -315,6 +359,16 @@ function mendSetlist(s: Obj, note: Note, lists: ReadonlySet<string>) {
   if (s.timeline === undefined) { const t = sl.after.shift() ?? sl.before.pop(); if (t) s.timeline = t; }
   if (sl.between !== undefined && !(isObj(sl.between) && typeof sl.between.list === 'string' && typeof sl.between.cue === 'string')) delete sl.between;
   fixNum(sl, 'countIn', 0, 2, 'The set list', note, undefined, true);
+  // saved set orders: a name and song ids each (ids no song has stay: that song may come back)
+  if (sl.orders !== undefined) {
+    const all: unknown[] = Array.isArray(sl.orders) ? sl.orders : [];
+    const ok = all.filter((o): o is Obj => isObj(o) && typeof o.name === 'string' && !!o.name.trim() && Array.isArray(o.songs)).map((o) => ({ name: o.name, songs: (o.songs as unknown[]).filter((x): x is string => typeof x === 'string') }));
+    if (ok.length < all.length || !Array.isArray(sl.orders)) note(`The set list: ${plural(Math.max(1, all.length - ok.length), 'saved order', 'saved orders')} that couldn't be read left out`);
+    if (ok.length) sl.orders = ok; else delete sl.orders;
+  }
+  // (two songs with the same id: the later one gets none, its order entries go to the first)
+  const seen = new Set<string>();
+  for (const t of [...sl.before, ...(isObj(s.timeline) ? [s.timeline] : []), ...sl.after] as Obj[]) if (typeof t.id === 'string') { if (seen.has(t.id)) delete t.id; else seen.add(t.id); }
 }
 
 function mendType(t: Obj, note: Note) {
@@ -407,6 +461,19 @@ function mendFixture(f: Obj, note: Note): boolean {
   // the real light it is (RDM): a well-formed UID or none
   if (f.uid !== undefined) { if (typeof f.uid === 'string' && /^[0-9A-Fa-f]{4}:[0-9A-Fa-f]{8}$/.test(f.uid)) f.uid = f.uid.toUpperCase(); else delete f.uid; }
   return true;
+}
+
+// how a light hangs at a venue (Venue patch `h`): the fields a fixture has for it, each well-formed or left out
+function hangOf(x: unknown): Obj | undefined {
+  if (!isObj(x)) return undefined;
+  const h: Obj = {}, ok = (o: unknown, k: string[]) => !!o && typeof o === 'object' && k.every((y) => Number.isFinite((o as Record<string, number>)[y]));
+  for (const k of ['x', 'y']) if (typeof x[k] === 'number' && x[k] >= 0 && x[k] <= 1) h[k] = x[k];
+  if (ok(x.p3, ['x', 'y', 'z'])) h.p3 = { x: x.p3.x, y: x.p3.y, z: x.p3.z };
+  if (ok(x.rot, ['yaw', 'pitch', 'roll'])) h.rot = { yaw: x.rot.yaw, pitch: x.rot.pitch, roll: x.rot.roll };
+  for (const k of ['invertPan', 'invertTilt', 'swapPanTilt', 'panReversed', 'tiltReversed']) if (x[k] === true) h[k] = true;
+  for (const k of ['panOffset', 'tiltOffset']) if (Number.isFinite(x[k])) h[k] = x[k];
+  if (x.lined !== undefined) { const l = linedOf(x.lined); if (l) h.lined = l; }
+  return h;
 }
 
 // a head's marks (model/lineUp.ts): the place it started from and what its motors got on each mark

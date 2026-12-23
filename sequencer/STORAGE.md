@@ -19,14 +19,14 @@ The rules:
 
 | What | Where | Version | Brought up to date by |
 |---|---|---|---|
-| Shows (the open one and the saved ones) | IndexedDB `luxdmx-sequencer`, stores `shows` and `meta`; a copy of the open one in `luxdmx.seq.show` | `formatVersion` in the show (1.2.0); the database's own version (3) | `format.ts` `MIGRATIONS` (shows), `shows.ts` `onupgradeneeded` (the database) |
+| Shows (the open one and the saved ones) | IndexedDB `luxdmx-sequencer`, stores `shows` and `meta`; a copy of the open one in `luxdmx.seq.show` | `formatVersion` in the show (1.3.0); the database's own version (3) | `format.ts` `MIGRATIONS` (shows), `shows.ts` `onupgradeneeded` (the database) |
 | My fixture types | IndexedDB `luxdmx-sequencer`, store `types` | as in a show's `fixtureTypes` | `format.ts` (they are read like a show's types) |
 | Songs of shows, beat models | IndexedDB `luxdmx-audio` (`songs`, `models`) | the database's version (2) | `audio.ts` `onupgradeneeded` |
 | Songs kept for offline | Cache Storage `luxdmx-songs` | the cache's name | `songCache.ts` |
 | The app itself, for offline | Cache Storage `luxdmx-sequencer-<build>` | the build | `public/sw.js` (the old builds' copies go) |
 | Settings, views, the last of each panel | localStorage `luxdmx.seq.*` | `{"v": n}` per key | `kept.ts` |
 | Undo of the open show | localStorage `luxdmx.seq.undo` | the show's `formatVersion` inside | `format.ts` |
-| A show file | `.luxdmx.json` | `formatVersion` | `format.ts` |
+| A show file | `<name> <date> <hh.mm>.luxdmx.json` (its `meta.id` says which show it is) | `formatVersion` | `format.ts` |
 | A show with its songs | `.luxdmx.zip` | `manifest.json` `version` (1) | `bundle.ts` |
 | Every show of a browser (a backup) | `luxdmx-backup-<date>.zip`: `shows/*.luxdmx.json`, `my-fixtures.json` | `backup.json` `version` (1) | `backup.ts` (each show file by `format.ts`) |
 | An effect add-on | `.luxdmx-effect.json` | `version` in it | `addons/package.ts` |
