@@ -11,7 +11,9 @@ import type { Show } from './types';
 const song = (name: string, items: TimelineItem[] = []): Timeline => ({ name, duration: 180, bpm: 120, items });
 const cue = (id: string, at: number, list: string, c: string): TimelineItem => ({ id, at, lane: `list:${list}`, do: { do: 'goto', list, cue: c } });
 const names = (s: { timeline?: Timeline; setlist?: Show['setlist'] }) => songsOf(s).map((t, i) => songName(t, i));
-const load = (extra: Record<string, unknown>, notes: string[] = []) => upgrade(JSON.parse(JSON.stringify({ ...emptyShow(), ...extra })), notes);
+// (with the list the moments play: one that isn't in the show is taken off when it's read, R27-12)
+const L1 = { id: 'l1', name: 'Looks', end: 'stop', cues: ['c1', 'c9'].map((id) => ({ id, name: id, fade: 0, advance: { mode: 'manual' }, values: {} })) };
+const load = (extra: Record<string, unknown>, notes: string[] = []) => upgrade(JSON.parse(JSON.stringify({ ...emptyShow(), cueLists: [L1], ...extra })), notes);
 
 describe('an old file with one timeline', () => {
   it('opens as a set of one: the song is up, nothing else to move to', () => {

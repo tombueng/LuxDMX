@@ -10,6 +10,7 @@ import { cleanCurve } from './ledCurve';
 import { AROUND_MAX, cleanCrowd, cleanLevels, cleanSections, validItem, validTimeline } from './timeline';
 import { NUM_ATTRS, type Cue, type Show } from './types';
 import { mendPiece, mendSeq, type RigPiece } from './rigPieces';
+import { prune, prunedText } from './prune';
 import { rowIdOk, type BomOwn } from './bom';
 import { KNOBS, cleanColors, isColor } from '../engine/fxkit';
 
@@ -19,7 +20,8 @@ export function mendShow(s: any, notes: string[], d: Show): Show {
   const note = noteTo(notes);
   for (const k of Object.keys(d) as (keyof Show)[]) if (s[k] === undefined) s[k] = d[k];
   if (!isObj(s.meta)) s.meta = {};
-  for (const k of ['name', 'created', 'modified', 'app']) if (s.meta[k] !== undefined && typeof s.meta[k] !== 'string') delete s.meta[k];
+  for (const k of ['name', 'created', 'modified', 'app', 'id', 'changed']) if (s.meta[k] !== undefined && (typeof s.meta[k] !== 'string' || ((k === 'id' || k === 'changed') && !s.meta[k]))) delete s.meta[k];
+  if (s.meta.changed !== undefined && Number.isNaN(Date.parse(s.meta.changed))) delete s.meta.changed;
   s.meta = { ...d.meta, ...s.meta };
   s.outputs = { devices: [], ...(isObj(s.outputs) ? s.outputs : {}) };
   s.outputs.devices = objects(s.outputs.devices, 'Devices', note).filter((x) => typeof x.host === 'string');
@@ -69,6 +71,10 @@ export function mendShow(s: any, notes: string[], d: Show): Show {
     if (vs.length) s.venues = vs; else delete s.venues;
   }
   if (s.venue !== undefined && !s.venues?.some((v: Obj) => v.id === s.venue)) delete s.venue;
+  // what points at a list, a cue, an effect, a group or a preset that isn't in the show (a hand edit,
+  // a list deleted by another program): taken off, and said (R27-12). Effects waiting for lights stay.
+  const gone = prunedText(prune(s as Show, () => true, true));
+  if (gone) note(`Pointed at something that isn't in the show, taken off: ${gone}`);
   return s as Show;
 }
 

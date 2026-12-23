@@ -52,7 +52,10 @@ allows unknown fields everywhere, like readers must).
   when it has none, a timeline's `duration` at most a day); something that isn't a number where one goes (or is endless, like `1e999`) is
   left out, so its default plays. A fixture whose `universe` or `address` can't be read, or is
   out of range, is kept with `absent: true` on the nearest address it could have (sending it would
-  light something else), with its part in every look, and said so.
+  light something else), with its part in every look, and said so. A live button, a timeline
+  moment, a cue action, a timetable entry or the set list's `between` that points at a list, cue,
+  effect, group or preset the file doesn't have is taken off, and said (an effect on no lights is
+  kept: it may wait for lights to come).
 
 ## Conventions
 
