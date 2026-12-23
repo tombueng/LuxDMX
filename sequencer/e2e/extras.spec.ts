@@ -563,7 +563,7 @@ test('a file with a bad address: the light is kept, not here tonight, its looks 
   await patch(page, 'gen-dimmer', 2, 0, 'P');
   await selectAll(page);
   await full(page); await record(page);
-  const text = await page.evaluate(() => { const a = (window as any).__luxdmx, s = JSON.parse(JSON.stringify(a.show)); s.fixtures[1].address = 600; return JSON.stringify(s); });
+  const text = await page.evaluate(() => { const a = (window as any).__luxdmx, s = JSON.parse(JSON.stringify(a.show)); s.fixtures[1].address = 600; s.meta.name = 'From the office'; delete s.meta.id; return JSON.stringify(s); });   // (another show: not this one, R27-2)
   const file = test.info().outputPath('bad-address.json');
   (await import('node:fs')).writeFileSync(file, text);
   await page.locator('.top .show').click();

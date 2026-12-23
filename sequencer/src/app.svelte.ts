@@ -572,6 +572,7 @@ class App {
     this.bridges = this.show.outputs.devices.map((d) => this.makeBridge(d.host));
     this.currentList = this.show.cueLists[0]?.id ?? '';
     this.changedAt = this.show.meta.changed || this.show.meta.modified || this.changedAt;
+    delete this.show.meta.changed;
     this.lastSnap = JSON.stringify(this.show);
     CURRENT_SHOW.set(this.showId);
     this.thread.start(this.engine, () => this.show);
@@ -4847,6 +4848,7 @@ class App {
     const taken = new Set(this.shows.map((m) => m.name));
     if (taken.has(s.meta.name)) { let k = 2; while (taken.has(`${s.meta.name} (${k})`)) k++; s.meta.name = `${s.meta.name} (${k})`; }
     await this.startShow(s);          // a show of its own in the browser, next to the one that was open
+    this.openedFrom.set(this.showId, { sum: this.plainOf(text), changed: this.changedAt });
     // its own types (made by hand on another laptop) go into My fixtures here too, for the next show
     const known = new Set(this.myTypes.map((t) => t.id));
     const theirs = (s.fixtureTypes ?? []).filter((t) => t.source !== 'generic' && !known.has(t.id));
@@ -4857,6 +4859,8 @@ class App {
     this.repaired = notes.length > 0;
     return undefined;
   }
+  // the file each show here was opened from in this tab (its text as plainOf has it) and its last change then
+  private openedFrom = new Map<string, { sum: string; changed: string }>();
   // A show in this browser that is the one in a file: by its id, or (a file from before ids) by its name
   private async sameShowHere(s: Show): Promise<{ id: string; name: string; changed: string; sid?: string } | undefined> {
     const cur = { id: this.showId, name: this.show.meta.name, changed: this.changedAt, sid: this.show.meta.id };
@@ -4879,7 +4883,10 @@ class App {
     const text = serializeShow(JSON.parse(JSON.stringify(s)), false);
     const mine = here.id === this.showId ? this.fileText(undefined, false) : await readShow(here.id).catch(() => undefined);
     const open = async () => { if (here.id !== this.showId) await this.openShow(here.id); };
-    if (mine && this.plainOf(mine) === this.plainOf(text)) {
+    // (the same: as text, or the very file this show was opened from, nothing changed since; opening
+    // a show puts small things right in it, so the text alone missed a file opened twice)
+    const sum = this.plainOf(text), from = this.openedFrom.get(here.id);
+    if (mine && (this.plainOf(mine) === sum || (from?.sum === sum && from.changed === here.changed))) {
       await open();
       ui.toast(`"${here.name}" is here already, just as in the file: that one is open`, 6000);
       this.repaired = true;                      // (said: no "Opened" over it)
@@ -5112,6 +5119,7 @@ class App {
   private replaceShow(s: Show) {
     void this.flushSave();                     // the show going: its last save written first, as it is
     this.changedAt = s.meta.changed || s.meta.modified || new Date().toISOString();
+    delete s.meta.changed;                     // (kept in changedAt, written with every save: the undo steps and the show as text don't carry it)
     if (!s.meta.id) s.meta.id = newId('show');      // (a show from before ids gets its own now)
     this.moments.clear(); this.canPutBack = false; this.pressed = null;
     ui.intro = false;                                              // (the demo's: it went on talking over a show of one's own)
@@ -5151,7 +5159,7 @@ class App {
 // A quick fingerprint of a saved show (FNV-1a over the text): two tabs tell whether they hold the same.
 // (not counting when it was saved: a save stamps meta.modified, the show is the same)
 function textSum(text: string) {
-  const t = text.replace(/"modified":"[^"]*"/, '').replace(/"changed":"[^"]*"/, '');
+  const t = text.replace(/"modified":"[^"]*"/, '').replace(/,"changed":"[^"]*"/, '');   // (with its comma: the show on screen doesn't carry it, its saves do)
   let h = 0x811c9dc5;
   for (let i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 0x01000193);
   return `${t.length}:${h >>> 0}`;
