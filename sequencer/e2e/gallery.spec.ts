@@ -18,7 +18,7 @@ test('the gallery: a live tile for each thing the 3D stage draws, machines too; 
   await page.keyboard.press('Enter');
   const g = page.getByRole('dialog', { name: 'What the 3D stage draws' });
   await expect(g).toBeVisible();
-  await expect(g.getByRole('group')).toHaveCount(23);
+  await expect(g.locator('.tile[role="group"]')).toHaveCount(23);
   // a gobo spot plays: its gobo on the floor
   const gobos = g.locator('[data-item="gobos"]');
   await expect.poll(() => lit(gobos), { timeout: 40000 }).toBeGreaterThan(15);
