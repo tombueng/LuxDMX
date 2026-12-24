@@ -211,3 +211,56 @@ describe('R32-4 guest mode and the house version', () => {
     expect(app.versions.list.filter((v: { pinned?: boolean }) => !v.pinned).length).toBe(MAX_PER_SHOW);
   });
 });
+
+describe("a guest's show on the house rig (R32-5)", () => {
+  it('proposes by name, then kind and place: 2 PARs spread over 4, a head on a head, a fog left out when the house has none', async () => {
+    const { proposeFit } = await import('./model/fitRig');
+    const L = (id: string, kind: any, x: number, name = id) => ({ id, name, kind, x, y: 0.2 });
+    const m = proposeFit(
+      [L('g1', 'par', 0.1), L('g2', 'par', 0.9), L('gh', 'mover', 0.5), L('gf', 'fog', 0.5), L('gs', 'par', 0.5, 'Spot left')],
+      [L('h1', 'par', 0.1), L('h2', 'par', 0.3), L('h3', 'par', 0.6), L('h4', 'par', 0.9), L('hh', 'mover', 0.5), L('hs', 'par', 0.2, 'spot left ')]);
+    expect(m).toEqual({ gs: 'hs', g1: 'h1', g2: 'h4', gh: 'hh' });
+  });
+
+  it("fits: type, address and place from the house, positions by their angle, colours refitted, what's lost said, the rest of the house in, one Undo", async () => {
+    const { app } = await freshApp();
+    // the house: a 540/270 head at 1, an RGB PAR at 20, a dimmer-only light at 30, a spare PAR at 40
+    const house = JSON.parse(app.fileText());
+    house.meta.id = 'show-house'; house.meta.name = 'House';
+    house.fixtures = [
+      { id: 'H1', name: 'House head', typeId: 'gen-mover8', mode: '', universe: 1, address: 1, x: 0.5, y: 0.2, panDeg: 540, tiltDeg: 270, rot: 90 },
+      { id: 'H2', name: 'House PAR', typeId: 'gen-rgb', mode: '', universe: 1, address: 20, x: 0.2, y: 0.5 },
+      { id: 'H3', name: 'House dimmer', typeId: 'gen-dimmer', mode: '', universe: 1, address: 30, x: 0.8, y: 0.5 },
+      { id: 'H4', name: 'Spare PAR', typeId: 'gen-rgb', mode: '', universe: 1, address: 40, x: 0.9, y: 0.9 },
+    ];
+    // the guest's: a 360/180 head, a PAR with colour, a colour light that goes onto the dimmer, a fog
+    const s = app.show;
+    s.fixtures.push(
+      { id: 'g1', name: 'Their head', typeId: 'gen-mover8', mode: '', universe: 0, address: 100, x: 0.5, y: 0.3, panDeg: 360, tiltDeg: 180 } as any,
+      { id: 'g2', name: 'Their PAR', typeId: 'gen-drgb', mode: '', universe: 0, address: 120, x: 0.3, y: 0.6 } as any,
+      { id: 'g3', name: 'Their wash', typeId: 'gen-rgbw', mode: '', universe: 0, address: 130, x: 0.7, y: 0.6 } as any,
+      { id: 'gf', name: 'Their fog', typeId: 'gen-fog', mode: '', universe: 0, address: 140, x: 0.5, y: 0.9 } as any,
+    );
+    s.cueLists.push({ id: 'G', name: 'Theirs', end: 'stop', cues: [
+      { id: 'q1', name: 'One', values: { g1: { intensity: 1, pan: 0.75, tilt: 0.25 }, g2: { intensity: 1, color: { r: 1, g: 0, b: 0 } }, g3: { color: { r: 0, g: 0, b: 1 } }, gf: { fog: 1 } }, fade: 0, advance: { mode: 'manual' } },
+    ] } as any);
+    app.checkpoint();
+    const body = () => { const j = JSON.parse(app.fileText()); delete j.meta; return j; };
+    const before = body();
+    const r = app.fitToRig(house, { g1: 'H1', g2: 'H2', g3: 'H3' });
+    expect(r).toEqual({ carried: 3, left: ['Their fog'], lost: ['Their wash: colour (in 1 look)'], added: 1 });
+    const f = (id: string) => app.show.fixtures.find((x: any) => x.id === id);
+    expect([f('g1').universe, f('g1').address, f('g1').rot, f('g1').panDeg]).toEqual([1, 1, 90, 540]);
+    expect([f('g2').typeId, f('g2').address, f('g3').typeId, f('g3').address]).toEqual(['gen-rgb', 20, 'gen-dimmer', 30]);
+    expect(f('gf')).toBeUndefined();
+    expect(app.show.fixtures.find((x: any) => x.name === 'Spare PAR')).toMatchObject({ universe: 1, address: 40 });
+    const q = app.show.cueLists.find((l: any) => l.id === 'G').cues[0];
+    // (pan 0.75 of 360 = 90 degrees right; of 540 that's 0.5 + 0.25 * 360/540)
+    expect(q.values.g1.pan).toBeCloseTo(0.5 + 0.25 * (360 / 540), 5);
+    expect(q.values.g1.tilt).toBeCloseTo(0.5 - 0.25 * (180 / 270), 5);
+    expect(q.values.g2.color).toEqual({ r: 1, g: 0, b: 0 });
+    expect(q.values.gf).toBeUndefined();
+    app.undo();
+    expect(body()).toEqual(before);
+  });
+});

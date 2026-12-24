@@ -213,3 +213,54 @@ test('R32-4 guest mode: the house says what a guest may do, the patch goes back 
   await app(page, (a) => { a.release(); a.go(a.show.cueLists[0].id); });
   await expect.poll(() => channels(0, 2)).toEqual([128, 128]);
 });
+
+test("R32-5 a guest's show on the house rig: offered when their file opens, a table to change, the looks on the house's lights, what can't come over said", async ({ page }) => {
+  await openConnected(page);
+  await patch(page, 'gen-rgb', 2, 0, 'House PAR');
+  await patch(page, 'gen-dimmer', 1, 0, 'House dimmer');
+  // (named and placed as the test says: PAR A left, PAR B in the middle, the dimmer right)
+  await app(page, async (a) => { a.checkpoint(); a.show.meta.name = 'House'; ['House PAR A', 'House PAR B', 'House dimmer'].forEach((n, i) => { const f = a.show.fixtures[i]; f.name = n; f.x = 0.2 + i * 0.3; f.y = 0.3; }); a.checkpoint(); await a.flushSave(); await a.refreshShows(); });
+  // the band's file: two Dimmer+RGB PARs at 100 and 110 and a fog, red in their one look
+  const guest = await app(page, (a) => {
+    const j = JSON.parse(a.fileText());
+    j.meta.id = 'show-band'; j.meta.name = 'Band';
+    j.fixtures = [
+      { id: 'b1', name: 'Band PAR L', typeId: 'gen-drgb', mode: '', universe: 0, address: 100, x: 0.2, y: 0.3 },
+      { id: 'b2', name: 'Band PAR R', typeId: 'gen-drgb', mode: '', universe: 0, address: 110, x: 0.8, y: 0.3 },
+      { id: 'bf', name: 'Band fog', typeId: 'gen-fog', mode: '', universe: 0, address: 120, x: 0.5, y: 0.8 },
+    ];
+    j.groups = []; j.effects = []; j.presets = [];
+    j.cueLists = [{ id: 'BL', name: 'Band', end: 'stop', cues: [{ id: 'bq', name: 'Red', values: { b1: { intensity: 1, color: { r: 1, g: 0, b: 0 } }, b2: { intensity: 1, color: { r: 1, g: 0, b: 0 } }, bf: { fog: 1 } }, fade: 0, advance: { mode: 'manual' } }] }];
+    return JSON.stringify(j);
+  });
+  const file = test.info().outputPath('band.luxdmx.json');
+  fs.writeFileSync(file, guest);
+  await page.locator('.top .show').click();
+  const shows = page.getByRole('dialog', { name: 'Shows' });
+  await shows.locator('input[type=file][accept^=".json"]').setInputFiles(file);
+  const toast = page.locator('.toast', { hasText: 'Opened "Band"' });
+  await expect(toast).toContainText(`Its lights aren't the ones of "House": play it on that rig?`);
+  await toast.getByRole('button', { name: 'Fit it to the rig here…' }).click();
+  const dlg = page.getByRole('dialog', { name: 'Play this show on the rig here' });
+  // proposed: PAR on PAR, left to right; the fog left out (the house has none)
+  const label = async (n: string) => dlg.getByLabel(`House light for ${n}`).evaluate((s: HTMLSelectElement) => s.selectedOptions[0].textContent);
+  expect(await label('Band PAR L')).toMatch(/^House PAR A · Colour light · 0\.1$/);
+  expect(await label('Band PAR R')).toMatch(/^House PAR B · Colour light · 0\.4$/);
+  expect(await label('Band fog')).toBe('— left out —');
+  await expect(dlg.getByRole('row', { name: /Band fog/ })).toContainText('its looks go with it');
+  // the right one onto the dimmer instead: its colour is said as lost
+  const v = await dlg.getByLabel('House light for Band PAR R').evaluate((s: HTMLSelectElement) => [...s.options].find((o) => o.text.startsWith('House dimmer'))!.value);
+  await dlg.getByLabel('House light for Band PAR R').selectOption(v);
+  await expect(dlg.getByRole('row', { name: /Band PAR R/ })).toContainText('colour (in 1 look)');
+  await dlg.getByRole('button', { name: 'Fit it' }).click();
+  await expect(dlg).toBeHidden();
+  const said = page.locator('.toast', { hasText: 'On the rig of "House"' });
+  await expect(said).toContainText('2 lights carried over, 1 of the house\'s added (dark in these looks). Left out: Band fog. Can\'t be carried over: Band PAR R: colour (in 1 look)');
+  expect(await app(page, (a) => a.show.fixtures.map((f: any) => `${f.name}@${f.address}`))).toEqual(['Band PAR L@1', 'Band PAR R@7', 'House PAR B@4']);
+  // their red on the house's PAR, the dimmer at full; the house PAR they don't use stays dark
+  await app(page, (a) => a.go('BL'));
+  await expect.poll(() => channels(0, 7)).toEqual([255, 0, 0, 0, 0, 0, 255]);
+  // one Undo: their lights as they were
+  await said.getByRole('button', { name: 'Undo' }).click();
+  expect(await app(page, (a) => a.show.fixtures.map((f: any) => `${f.name}@${f.address}`))).toEqual(['Band PAR L@100', 'Band PAR R@110', 'Band fog@120']);
+});

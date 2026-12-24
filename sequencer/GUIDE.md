@@ -969,6 +969,22 @@ Three more demos come with their own room on the 3D stage:
   on stage stays as it was. **Undo** on its message brings the guest's show and guest mode back. A
   reload or a power cut comes back in guest mode. Versions has **Pin** and **Unpin** for any version;
   the one guest mode comes back to can't be unpinned while it's on.
+- **A guest's show on the house rig**: their file has their lights at their addresses, the house has
+  its own. Open their file (Shows, **Open a show file…**): when it has other lights than the show that
+  was open, the *Opened* message asks *play it on that rig?* with **Fit it to the rig here…**. Also in
+  Shows (**Play it on another show's rig…**, while another show here has lights) and Ctrl+K "fit".
+  A table: each of their lights and the house light it plays on, proposed by name first, then by kind
+  (a PAR on a PAR, a head on a head; a near kind when the house has none: a bar or a dimmer for a PAR)
+  and place, left to right row by row, spread evenly (2 PARs on 4: the outer ones). Each row can be
+  changed, or set to *left out*; one house light plays one of theirs. Beside each row, what that house
+  light can't do of their looks (*colour (in 6 looks)* for a PAR on a dimmer, position, beam, strobe,
+  pixels, fog). **Fit it**: their lights take the house light's type, mode, universe, address and how
+  it hangs (place, turn, inversion), their looks go with them as a type change carries them (colours
+  refitted, a colour temperature as a colour and back, positions by their angle, so a 360° head's
+  90° right is 90° right on a 540° one too); the ones left out go, with their part of the looks. The
+  house's other lights come in too (dark in their looks, untick it to leave them out), so the patch is
+  the house's, and the house's 3D room comes along. The message says what was carried, left out and
+  lost. One Undo takes it all back. It's the guest's show that changes; the house show stays as it is.
 - **Edit off stage** (Program, next to Update, or right-click a cue): change a look while another one
   plays. Program shows the look you're changing, the lights go on with what's on stage, also when you
   go to Live and press GO. *Save it* stores it (U does the same while you edit off stage, never the

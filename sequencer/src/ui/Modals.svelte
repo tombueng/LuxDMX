@@ -32,6 +32,7 @@
   import NoteBox from './NoteBox.svelte';
   import Basics from './Basics.svelte';
   import GuestDialog from './GuestDialog.svelte';
+  import FitRig from './FitRig.svelte';
   import { app } from '../app.svelte';
   import { ui } from './ui.svelte';
   import { onMount } from 'svelte';
@@ -69,6 +70,7 @@
 {:else if ui.modal === 'guide'}<Guide onclose={close} />
 {:else if ui.modal === 'basics'}<Basics onclose={close} />
 {:else if ui.modal === 'guest' && !app.locked}<GuestDialog onclose={close} />
+{:else if ui.modal === 'fitRig' && !app.locked}<FitRig onclose={close} />
 {:else if ui.modal === 'monitor'}<Monitor onclose={close} />
 {:else if ui.modal === 'fogTimer'}<FogTimer onclose={close} />
 {:else if ui.modal === 'patchCheck'}<PatchCheck onclose={close} />

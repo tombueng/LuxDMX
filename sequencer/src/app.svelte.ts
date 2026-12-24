@@ -71,9 +71,10 @@ import { Versions, versionWhen, whySaid } from './app/versions.svelte';
 import { readVersion } from './store/versions';
 import { compareShows, type Comparison } from './model/compare';
 import { NOTE_MAX, RUN_MAX, notesCsv, notesHtml, notesText } from './model/notes';
-import { MIDI_CLOCK, CURRENT_SHOW, FILE_SAVED, HELD, LEFT_IN_LIVE, LIVING_ROOM, LAST_PLAYED, OUTPUT_LOCKED_LIVE, OUTPUT_TAB, PLAYING_TAB, SCHEDULE_LOOKED, UNDO_TAB, WAS_ARMED, BOX_HANDED } from './store/kept';
+import { MIDI_CLOCK, CURRENT_SHOW, FILE_SAVED, HELD, LEFT_IN_LIVE, LIVING_ROOM, LAST_PLAYED, OUTPUT_LOCKED_LIVE, OUTPUT_TAB, PLAYING_TAB, SCHEDULE_LOOKED, UNDO_TAB, WAS_ARMED, BOX_HANDED, DEMO_SHOW } from './store/kept';
 import { Senders } from './app/boxShare.svelte';
 import { Guest } from './app/guest.svelte';
+import { fitLosses } from './model/fitRig';
 import { getModel, getSong, putModel, putSong } from './store/audio';
 import { moveCueRefs, prune, prunedText } from './model/prune';
 import { cueLooks } from './engine/cuelook';
@@ -2338,6 +2339,72 @@ class App {
     this.markDirty(0);
   }
   private kindNow(f: Fixture): FixtureKind { return kindOf(modeOf(this.types.get(f.typeId), f.mode)); }
+  // A guest's show on the house rig (R32-5, model/fitRig.ts; ui/FitRig.svelte): each of the open show's
+  // lights mapped to one of the house show's takes its type, mode, universe, address and how it hangs
+  // (the looks carried over as a type change carries them: colours refitted, positions by their angle,
+  // R27-7); the lights mapped to none go, with what they did; the house's lights no guest light plays
+  // come in too (dark in the guest's looks), so the patch is the house's. The house's room comes along
+  // (the plan's places mean the same). One Undo. What a house light can't do is said.
+  fitToRig(house: Show, map: Record<string, string>, addRest = true): { carried: number; left: string[]; lost: string[]; added: number } {
+    this.checkpoint();
+    const hf = new Map(house.fixtures.map((f) => [f.id, f]));
+    const typeOfHouse = (id: string) => house.fixtureTypes.find((t) => t.id === id) ?? this.types.get(id);
+    const lost: string[] = [], left: string[] = [];
+    const typeIds = new Map<string, string>();
+    const typeHere = (id: string) => {
+      if (!typeIds.has(id)) { const t = typeOfHouse(id); typeIds.set(id, !t ? '' : t.source === 'generic' ? t.id : this.addType(t, false)); }
+      return typeIds.get(id)!;
+    };
+    let carried = 0;
+    const mapped = new Set<string>();
+    for (const f of [...this.show.fixtures]) {
+      const h = map[f.id] ? hf.get(map[f.id]) : undefined;
+      if (!h) continue;
+      const tid = typeHere(h.typeId), to = tid ? this.types.get(tid) : undefined;
+      if (!to) continue;
+      const miss = fitLosses(this.show, f, h, to);
+      if (miss.length) lost.push(`${f.name}: ${miss.join(', ')}`);
+      // (positions by their angle: the guest's head's range against the house light's own, or its
+      // type's; the type change scales by the types' ranges, what's left over is done here)
+      const oldT = this.types.get(f.typeId), hadPos = capsOf(modeOf(oldT, f.mode)).position, sameT = f.typeId === tid;
+      const range = (a: 'panDeg' | 'tiltDeg') => {
+        const was = f[a] || oldT?.physical?.[a], ofType = to.physical?.[a], now = h[a] || ofType;
+        const applied = !sameT && hadPos && was && ofType && was !== ofType ? was / ofType : 1;
+        return was && now ? was / now / applied : 1;
+      };
+      const k = { pan: range('panDeg'), tilt: range('tiltDeg') };
+      if (f.typeId !== tid || f.mode !== h.mode) this.swapType(f, to, h.mode, false);
+      if (hadPos && capsOf(modeOf(to, f.mode)).position && (Math.abs(k.pan - 1) > 1e-9 || Math.abs(k.tilt - 1) > 1e-9)) this.rescaleAim(f.id, k);
+      f.universe = h.universe; f.address = h.address;
+      putHang(f, hangOf(h));
+      for (const a of ['panDeg', 'tiltDeg'] as const) { if (h[a]) f[a] = h[a]; else delete f[a]; }
+      mapped.add(h.id); carried++;
+    }
+    const out = this.show.fixtures.filter((f) => !map[f.id] || !hf.has(map[f.id]));
+    for (const f of out) left.push(f.name);
+    if (out.length) {
+      const gone = new Set(out.map((f) => f.id));
+      for (const id of gone) this.removeFixture(id);
+    }
+    let added = 0;
+    if (addRest) for (const h of house.fixtures) {
+      if (mapped.has(h.id)) continue;
+      const tid = typeHere(h.typeId);
+      if (!tid) continue;
+      const c = JSON.parse(JSON.stringify(h)) as Fixture;
+      c.id = newId('f'); c.typeId = tid;
+      this.show.fixtures.push(c); added++;
+    }
+    const room = roomOf(house);
+    if (room) putRoom(this.show, room);
+    numberFixtures(this.show.fixtures);
+    this.prune();
+    this.pointAtWhatIs();
+    this.sayOutOfRange();
+    this.engine.refresh();
+    this.markDirty(0);
+    return { carried, left, lost, added };
+  }
   // A light that becomes another kind (a PAR replaced by a flame projector) gets that kind's name, so
   // "Armed: PAR 4 can fire now" doesn't name a PAR. Another PAR for a PAR keeps its name.
   private nameForKind(f: Fixture, was: FixtureKind, t: FixtureType) {
@@ -3017,8 +3084,8 @@ class App {
   // Add a type to the show (library, file, editor). Returns its id; a type already there is kept.
   // Add a type to the show. The same type again is reused; a changed one (an edited file imported
   // again) is added next to it, so fixtures already patched keep theirs.
-  addType(t: FixtureType): string {
-    this.checkpoint();
+  addType(t: FixtureType, step = true): string {
+    if (step) this.checkpoint();
     this.remember(t);
     const same = this.show.fixtureTypes.find((x) => x.id === t.id);
     if (!same) { this.show.fixtureTypes.push(rawType(withSpans(JSON.parse(JSON.stringify(t))))); return t.id; }
@@ -4676,7 +4743,12 @@ class App {
     const taken = new Set(this.shows.map((m) => m.name));
     if (taken.has(s.meta.name)) { let k = 2; while (taken.has(`${s.meta.name} (${k})`)) k++; s.meta.name = `${s.meta.name} (${k})`; }
     await this.keepMyBoxes(s);
+    // (a show with lights over one with lights, another rig: offered to fit it onto the rig here, R32-5)
+    const was = { id: this.guest.state?.house ?? this.showId, rig: this.show.fixtures.map((f) => `${f.typeId}@${f.universe}.${f.address}`).join() };
+    if (this.guest.state && this.guest.state.house !== this.showId) was.rig = 'house';
+    if (was.id === DEMO_SHOW.get()) was.rig = '';           // (the demo isn't a rig anybody has)
     await this.startShow(s);          // a show of its own in the browser, next to the one that was open
+    this.fitOffer = was.rig && s.fixtures.length && was.rig !== s.fixtures.map((f) => `${f.typeId}@${f.universe}.${f.address}`).join() && this.shows.some((m) => m.id === was.id && m.id !== this.showId) ? was.id : '';
     this.openedFrom.set(this.showId, { sum: this.plainOf(text), changed: this.changedAt });
     // its own types (made by hand on another laptop) go into My fixtures here too, for the next show
     const known = new Set(this.myTypes.map((t) => t.id));
@@ -4696,6 +4768,7 @@ class App {
   // the boxes here; Use the file's goes to the file's boxes, as before.
   private openNotes: string[] = [];
   private boxNote = '';
+  fitOffer = '';                    // the show whose rig the file just opened could go onto (said with "Opened", R32-5)
   takeBoxNote() { const n = this.boxNote; this.boxNote = ''; return n; }
   async keepMyBoxes(s: Show): Promise<'mine' | 'theirs' | ''> {
     const named = new Set(s.outputs.devices.map((d) => d.host));
@@ -4799,7 +4872,11 @@ class App {
       ui.warn(`The lights don't get "${this.show.meta.name}" yet: ${off.length > 1 ? `its ${off.length} boxes aren't` : `its box (${off[0].host}) isn't`} connected${this.output === 'live' ? ', so nothing goes out' : ''}`, 15000, { label: 'Connect', run: () => off[0].open() });
     if (this.repaired) { this.repaired = false; return; }
     const fixed = notes.length ? `, with ${notes.length === 1 ? 'one thing' : `${notes.length} things`} put right: ${notes.slice(0, 3).join('; ')}${notes.length > 3 ? '; …' : ''}` : '';
-    ui.toast(`Opened "${this.show.meta.name}"${more}${box}${fixed}`, notes.length || box ? 10000 : 5000);
+    const fit = this.fitOffer;
+    this.fitOffer = '';
+    const fitName = fit ? this.shows.find((m) => m.id === fit)?.name : '';
+    ui.toast(`Opened "${this.show.meta.name}"${more}${box}${fixed}${fit ? `. Its lights aren't the ones of "${fitName}": play it on that rig?` : ''}`, fit ? 15000 : notes.length || box ? 10000 : 5000,
+      fit ? { label: 'Fit it to the rig here…', run: () => { ui.fitFrom = fit; ui.modal = 'fitRig'; } } : undefined);
   }
   newShow() { return this.startShow(freshShow()); }
   // A play or a list of looks: settled when a show comes in (older files: guessed once, from notes
