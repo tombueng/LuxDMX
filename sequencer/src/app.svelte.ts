@@ -15,7 +15,7 @@ import { mendPastedCue, parseShow, serializeShow, FormatError, FORMAT_VERSION, t
 import { capsOf, channelMap, withSpans, headCellsOf, isFogTimer, isLooks, isPlay, kindOf, lightName, modeOf, typeMap, type FixtureKind } from './model/library';
 import { isWide, layoutOfLight, placesOfLight, spansOf } from './model/pixelLayout';
 import { ledOfLight, ledShown, unservedPixels } from './app/leds';
-import { clockSource, restAfter } from './app/clock';
+import { clockSource, engineNow, moveEngineClock, restAfter } from './app/clock';
 import { CELL_ATTRS, CELL_MOVES, type CellMove, type CellValues, type Channel, type Color, type NumAttr, type Cue, type CueList, type DesignerNote, type Effect, type Fixture, type Venue, type Group, type FixtureType, type Page, type Preset, type PresetRef, type PresetKind, type Resolved, type Show, type Values, type Widget } from './model/types';
 import { calMarks, opticsOf, type PanTilt } from './model/fixtureSetup';
 import { keepAims, keepFixedAims, keptNote, turnedNote, turnsToAim, type KeptAims } from './model/keepAim';
@@ -568,7 +568,7 @@ class App {
   canRedo = $state(false);
 
   readonly engine = (() => {
-    const e = new Engine(() => this.show);
+    const e = new Engine(() => this.show, engineNow);
     // (a play's cue that starts a song: after the GO it came with is done, never from the song's own
     // cues, R22-8)
     e.onSong = (a) => { if (!this.songing) queueMicrotask(() => this.cueSong(a)); };
@@ -1916,6 +1916,11 @@ class App {
     if (kind === 'csv') download(new Blob(['\uFEFF' + notesCsv(s, list)], { type: 'text/csv;charset=utf-8' }), `${fileName(this.show)}-notes.csv`);
     else download(new Blob([notesText(s, list)], { type: 'text/plain;charset=utf-8' }), `${fileName(this.show)}-notes.txt`);
   }
+
+  // An e2e's clock (window.__luxdmxClock.skip in a dev build, app/clock.ts): the cue engine's time, on
+  // the page and in the output thread, moved on by `seconds`. Fades, waits and follows finish, effects
+  // move on; the page's own timers (holds, toasts, the save) don't. Never called in a show.
+  skipClock(seconds: number): number { const s = moveEngineClock(seconds); this.thread.clockMoved(); return s; }
 
   // ---- versions (R30-3) and what changed (R30-4)
   // Keep the show as it is now as a version (by hand: always, even when it's the same as the last)

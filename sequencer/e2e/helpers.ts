@@ -43,6 +43,22 @@ export async function history(uni: number, ch: number, host = FAKE): Promise<[nu
 export async function pixelPorts(ports: number[][], host = FAKE) { await fetch(`http://${host}/pixels?ports=${ports.map((p) => p.join(':')).join(',')}`, { method: 'POST' }); }
 export async function resetFake(host = FAKE) { await fetch(`http://${host}/reset`, { method: 'POST' }); }
 
+// ---- time (e2e/README.md, "Time in tests"): wait for what you're waiting for, not a fixed sleep
+// The cue engine's clock moved on by `seconds` (src/app/clock.ts), on the page and in the output
+// thread: a fade, a wait or a follow is over at the next frame. The page's own timers don't move.
+export async function skipClock(page: Page, seconds: number) {
+  await page.evaluate((s) => (window as unknown as { __luxdmxClock: { skip(s: number): number } }).__luxdmxClock.skip(s), seconds);
+}
+// The wire says what the page's own frame says, channels `from` to `from + n - 1` of a universe (both
+// settled after a clock skip or a jump; mid fade they'd rarely agree, so a list's progress first)
+export async function wireLikePage(page: Page, uni: number, from: number, n: number, timeout = 10_000) {
+  await expect.poll(async () => {
+    const mine = await page.evaluate(([u, f, k]) => [...((window as any).__luxdmx.frames?.get(u) ?? [])].slice(f, f + k), [uni, from, n] as const);
+    const wire = (await channels(uni, 512)).slice(from, from + n);
+    return JSON.stringify(mine) === JSON.stringify(wire) && wire.length === n ? 'same' : `page ${mine} wire ${wire}`;
+  }, { timeout }).toBe('same');
+}
+
 // A fresh app: nothing saved (no open show, no shows in the browser).
 // (cleared from a plain file of the app's site, not the app: the app saves as it goes away, and a
 // running app holds its database open, so a delete from inside it waits and the next start could

@@ -11,3 +11,12 @@ go();`;
 // After a frame of `ms`: a quick one, none; a slow one, half its time (at most 100 ms) for the page's
 // timers, clicks and keys before the next.
 export const restAfter = (ms: number) => (ms > 15 ? Math.min(100, ms / 2) : 0);
+
+// The cue engine's clock, in seconds: the page's own, plus whatever a test moved it on by. Only an
+// e2e moves it (window.__luxdmxClock.skip, exposed in a dev build like __luxdmx: e2e/README.md), so a
+// 10 s fade or a 5 s follow is over at once instead of after a fixed sleep. The output thread gets the
+// same shift, so the wire and the page agree. In a show it's never moved: performance.now().
+let shift = 0;
+export const engineNow = () => performance.now() / 1000 + shift;
+export const engineShift = () => shift;
+export function moveEngineClock(seconds: number) { if (Number.isFinite(seconds) && seconds > 0) shift += seconds; return shift; }

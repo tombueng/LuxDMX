@@ -659,3 +659,17 @@ describe('GO at the end of a list that stops there', () => {
     expect(said.some((t) => /last cue of Moods/.test(t))).toBe(true);
   });
 });
+
+describe('the e2e clock (app/clock.ts, window.__luxdmxClock)', () => {
+  it('moved on: a 10 s fade is over at the next frame, nothing else changes', async () => {
+    const { app, tick } = await freshApp();
+    smallShow(app);
+    app.show.cueLists[0].cues[0].fade = 10;
+    app.go('L'); tick();
+    expect(pct(app.stage.p1.intensity)).toBeLessThan(20);
+    expect(app.skipClock(20)).toBe(20);
+    tick();
+    expect(pct(app.stage.p1.intensity)).toBe(100);
+    expect(app.status.L.cue).toBe('c1');
+  });
+});

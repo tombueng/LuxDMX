@@ -87,3 +87,29 @@ it('a box with no pixel-only universes: nothing gives way, whatever it says (rev
   expect(stats.at(-1)?.paced?.box.every).toBe(1);
   vi.useRealTimers();
 });
+
+it('an e2e moving the engine clock on (app/clock.ts): a 10 s fade on the wire is over at once', async () => {
+  vi.resetModules();
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+  const sent: number[] = [];
+  const g = globalThis as unknown as { self: unknown; postMessage: unknown };
+  g.self = globalThis; g.postMessage = () => {};
+  await import('./thread');
+  const say = (data: unknown) => (globalThis as unknown as { onmessage: (e: { data: unknown }) => void }).onmessage({ data });
+  const s = emptyShow();
+  s.fixtures.push({ id: 'd', name: 'D', typeId: 'gen-dimmer', mode: '', universe: 0, address: 1, x: 0.5, y: 0.5 } as never);
+  s.cueLists.push({ id: 'L', name: 'L', end: 'stop', cues: [{ id: 'a', name: 'A', values: { d: { intensity: 1 } }, fade: 10, advance: { mode: 'manual' } }] } as never);
+  const port = { postMessage: (m: { data?: Uint8Array }) => { if (m.data) sent.push(m.data[0]); }, close() {} };
+  say({ t: 'init', origin: performance.timeOrigin });
+  say({ t: 'show', json: JSON.stringify(s) });
+  say({ t: 'policy', quiet: false, blind: null });
+  say({ t: 'port', key: 'box', port, outputs: [{ en: true, uni: 0 }] });
+  say({ t: 'call', m: 'go', a: ['L'], at: performance.now() / 1000 });
+  vi.advanceTimersByTime(1000);
+  expect(sent.at(-1)).toBeGreaterThan(5);
+  expect(sent.at(-1)).toBeLessThan(80);                 // a second into the fade
+  say({ t: 'clock', shift: 20 });
+  vi.advanceTimersByTime(100);
+  expect(sent.at(-1)).toBe(255);                        // over
+  vi.useRealTimers();
+});

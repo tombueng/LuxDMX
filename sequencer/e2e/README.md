@@ -12,6 +12,38 @@ LUXDMX_HOST=192.168.1.50 npx playwright test e2e/hw.spec.ts
 LUXDMX_HOST=… LUXDMX_UNI=1 npx playwright test e2e/hw.spec.ts   # when universe 0 is busy
 ```
 
+## Time in tests
+
+A fixed `waitForTimeout` is either too long (the run takes hours) or too short on a busy machine
+(red under load, green alone). Wait for the thing itself instead:
+
+- `expect.poll(...)` on what you're waiting for: the wire (`channels`, `history`), the app
+  (`__luxdmx`), a locator's text. For "nothing happens", wait for the moment it would have happened
+  (the song's position past a cue, the update having looked) and then check.
+- **The engine clock**: `skipClock(page, seconds)` (helpers.ts) moves the cue engine's time on, on
+  the page and in the output thread (`window.__luxdmxClock.skip`, `src/app/clock.ts`; there in a dev
+  build, like `__luxdmx`). A 10 s fade, a wait or a follow is over at the next frame, effects jump
+  on. The page's own timers don't move (holds, toasts, the save), nor a song on the Timeline. Then
+  poll for the result, for example the list's `progress` at 1 and the wire at the new colour
+  (`theatre.spec`). `wireLikePage(page, uni, from, n)` waits until the wire says what the page's own
+  frame says. `window.__luxdmxClock.shift` says how far it has been moved.
+- **Playwright's clock** (`page.clock.install()` before the page opens, then `fastForward`) for what
+  the page times by `Date.now()` or its timers: an ask that runs out after 15 s (`focus3d.spec`), the
+  timetable (`timetable.spec`). It doesn't reach the output thread or the frame worker.
+- **Updates** (`offline.spec`, a built app): `__luxdmxUpdateIdleMs` (how long nobody touched the
+  keys, 90 s), `__luxdmxUpdateRetryMs` (how soon it looks again while it waits, 15 s), and
+  `__luxdmxUpdateWaits` counts the times it looked and waited. Set them in an init script.
+
+Some sleeps stay on purpose: a press held for a set time (Arm, a fog button), the double-press guard
+between two GOs, a tap tempo's spacing, a short "still the same a moment later" after a negative.
+
+## Test names
+
+Many specs (and `src/*.app.test.ts` files) are named after the review round that asked for them
+(`round26b.spec`, `review21.safety.app.test.ts`). They stay as they are; to find the tests for a
+feature, search for its name in the test titles (`npx playwright test --list | grep -i "off stage"`)
+or in the table below. New tests go into a spec named after the feature.
+
 Every test fails on an uncaught page error or a Svelte warning (`helpers.ts`), even when its own
 assertions pass. The welcome dialog comes up on every fresh start: `fresh()` closes it
 (`fresh(page, true)` keeps it), `welcome()` opens it again, `demo()` starts the big demo from it on
