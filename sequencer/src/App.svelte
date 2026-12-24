@@ -57,6 +57,8 @@
     return () => window.removeEventListener('hashchange', unlock);
   });
   // a new selection (or picked cells): the 3D frame round the lights is back, to show what it is
+  // (an effect on purpose: every way of selecting does it, the app's setters don't know about the 3D;
+  // the write is untracked, so it can't loop)
   $effect(() => { void app.selected; void app.cellSel; untrack(() => { ui.selMarks = true; }); });
   $effect(() => { void app.view; void app.showId; untrack(() => app.noteView()); });
   function skip(e: MouseEvent) {
@@ -75,10 +77,10 @@
   $effect(() => {
     if (!awake) return;
     let lock: WakeLockSentinel | null = null, gone = false;
-    const take = () => { if (!gone && document.visibilityState === 'visible') navigator.wakeLock?.request('screen').then((l) => { if (gone) l.release(); else lock = l; }).catch(() => {}); };
+    const take = () => { if (!gone && document.visibilityState === 'visible') navigator.wakeLock?.request('screen').then((l) => { if (gone) l.release(); else lock = l; }).catch(() => { /* refused (battery saver, not visible): the screen may sleep, as without it */ }); };
     take();
     document.addEventListener('visibilitychange', take);
-    return () => { gone = true; document.removeEventListener('visibilitychange', take); lock?.release().catch(() => {}); };
+    return () => { gone = true; document.removeEventListener('visibilitychange', take); lock?.release().catch(() => { /* already let go by the browser */ }); };
   });
 </script>
 

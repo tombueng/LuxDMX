@@ -3,7 +3,7 @@
 // lost on reload, the Live page's list fader, Tap timed by when it was handled, a patch that ran out
 // of room halfway, double taps on Blackout and Fade out.
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { freshApp, smallShow } from './app.harness';
+import { freshApp, smallShow, real } from './app.harness';
 
 const uni0 = (sent: { uni: number; data: number[] }[]) => sent.filter((s) => s.uni === 0).at(-1)?.data;
 const realNow = performance.now.bind(performance), realDate = Date.now;
@@ -112,14 +112,14 @@ describe('R21-3 the Live page list fader works as the console one', () => {
     smallShow(app);
     const { faderValue } = await import('./ui/widgetFace');
     const w = { id: 'lvl', type: 'fader', target: 'list', ref: 'L' };
-    expect(faderValue(app, w as any, true)).toBe(0);
+    expect(faderValue(real(app), w as any, true)).toBe(0);
     app.setFader(w, 0.8); tick(3);
     expect(app.engine.status('L').running).toBe(true);
     expect(uni0(sent)?.[0]).toBe(Math.round(0.8 * 255));
-    expect(faderValue(app, w as any, true)).toBeCloseTo(0.8);
+    expect(faderValue(real(app), w as any, true)).toBeCloseTo(0.8);
     app.setFader(w, 0); tick(3);
     expect(app.engine.isOn('L')).toBe(false);
-    expect(faderValue(app, w as any, true)).toBe(0);
+    expect(faderValue(real(app), w as any, true)).toBe(0);
     app.go('L'); tick(3);                               // let go by the fader: GO plays it at full
     expect(app.engine.status('L').master).toBe(1);
   });

@@ -18,7 +18,8 @@ import { spansOf } from '../model/pixelLayout';
 import type { Fixture, FixtureMode, Show, Values } from '../model/types';
 
 export type ToThread =
-  | { t: 'init'; origin: number; page?: string }
+  | { t: 'init'; origin: number; page?: string; shift?: number }
+  | { t: 'clock'; shift: number }        // (an e2e moved the engine clock on: app/clock.ts)
   | { t: 'show'; json: string }          // (as text: parsed here, not on the page)
   | { t: 'inputs'; v: Partial<Inputs> }
   | { t: 'call'; m: Command; a: unknown[]; at: number }
@@ -49,8 +50,10 @@ const post = (m: FromThread, transfer: Transferable[] = []) => (self as unknown 
 let show: Show | null = null;
 let mainOrigin = performance.timeOrigin;
 let at: number | null = null;                         // a command's own moment, while it's applied
+let shift = 0;                                        // what an e2e moved the page's engine clock on by (app/clock.ts)
 // the page's clock (seconds), so a fade started there starts at the same moment here
-const now = () => at ?? (performance.now() + performance.timeOrigin - mainOrigin) / 1000;
+const pageNow = () => (performance.now() + performance.timeOrigin - mainOrigin) / 1000 + shift;
+const now = () => at ?? pageNow();
 const EMPTY = { fixtures: [], cueLists: [], effects: [], groups: [], presets: [], fixtureTypes: [], pages: [] } as unknown as Show;
 const engine = new Engine(() => show ?? EMPTY, now);
 setOutputs(() => show?.outputs);  // (the sACN priority and what's left to a house desk: the show's)
@@ -187,7 +190,8 @@ self.onmessage = (e: MessageEvent<ToThread>) => {
   const m = e.data;
   heardAt = performance.now();
   switch (m.t) {
-    case 'init': mainOrigin = m.origin; pageId = m.page ?? ''; loop(); break;
+    case 'init': mainOrigin = m.origin; pageId = m.page ?? ''; shift = m.shift ?? 0; loop(); break;
+    case 'clock': shift = m.shift; break;
     case 'show': {
       const s: Show = JSON.parse(m.json);
       show = s;
@@ -205,7 +209,7 @@ self.onmessage = (e: MessageEvent<ToThread>) => {
       // no step back under a tenth of a beat, and the wire sat that far ahead of the page for good),
       // and at once when it's really another beat (a jump in a song).
       if (m.m === 'syncBeats' || m.m === 'steerBeats') {
-        const said = m.a[0] as number, late = Math.max(0, (performance.now() + performance.timeOrigin - mainOrigin) / 1000 - m.at);
+        const said = m.a[0] as number, late = Math.max(0, pageNow() - m.at);
         const to = said + late * engine.bpm / 60;
         if (Number.isFinite(to)) engine.steerBeats(to);
         break;

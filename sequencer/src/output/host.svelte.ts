@@ -12,6 +12,7 @@ import { LINK, LINK_URL, PAGE_ID } from './link';
 import type { FromThread, Inputs, Paced, ToThread } from './thread';
 import type { LinkProto } from './wire';
 import { COMMANDS } from './commands';
+import { engineShift } from '../app/clock';
 import type { Show } from '../model/types';
 
 const ASK_MS = 1500;           // a box's page that doesn't take a channel by then: the page sends to it
@@ -49,11 +50,13 @@ export class OutputThread {
     try { this.w = new Worker(new URL('./thread.ts', import.meta.url), { type: 'module' }); } catch { this.w = null; return false; }
     this.w.onmessage = (e: MessageEvent<FromThread>) => this.heard(e.data);
     this.w.onerror = () => { this.w?.terminate(); this.w = null; };      // (the page goes on sending)
-    this.post({ t: 'init', origin: performance.timeOrigin, page: PAGE_ID });
+    this.post({ t: 'init', origin: performance.timeOrigin, page: PAGE_ID, shift: engineShift() });
     this.wrap(engine);
     return true;
   }
   // (a message that can't go, something in it that can't be copied: said in the console, not lost silently)
+  // (an e2e moved the engine clock on, app/clock.ts: the thread's moves with it)
+  clockMoved() { this.post({ t: 'clock', shift: engineShift() }); }
   private post(m: ToThread, transfer: Transferable[] = []) { try { this.w?.postMessage(m, transfer); } catch (e) { console.warn(`output thread: ${m.t} not sent`, e); } }
   private heard(m: FromThread) {
     this.heardAt = performance.now();

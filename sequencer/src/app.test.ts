@@ -325,7 +325,7 @@ describe('round 11 review', () => {
     expect(pct(app.stage.p2.intensity)).toBe(80);
   });
   it('a note typed on a look of a loaded show doesn\'t turn its list into a play', async () => {
-    const { app } = await freshApp();
+    const { app, tick } = await freshApp();
     smallShow(app);
     const s = JSON.parse(JSON.stringify(app.show));
     await app.startShow(s);
@@ -333,7 +333,7 @@ describe('round 11 review', () => {
     expect(L.play).toBe(false);
     L.cues[0].note = 'when the bride is in';
     app.show.cueLists[0].cues.push({ id: 'c3', name: 'Hall', values: { p2: { intensity: 0.8 } }, fade: 0, advance: { mode: 'manual' } });
-    app.engine.jumpTo('L', 0, 0); app.tick(); app.engine.jumpTo('L', 2, 0); app.tick(2);
+    app.engine.jumpTo('L', 0, 0); tick(); app.engine.jumpTo('L', 2, 0); tick(2);     // (app.tick takes no count: two frames)
     expect(pct(app.stage.p1.intensity)).toBe(100);                           // Hall left the church alone
   });
   it('a reload replays the looks by cue: one moved after it played is still the one', async () => {
@@ -657,5 +657,19 @@ describe('GO at the end of a list that stops there', () => {
     app.go('L'); tick(2);
     expect(app.status.L.index).toBe(1);
     expect(said.some((t) => /last cue of Moods/.test(t))).toBe(true);
+  });
+});
+
+describe('the e2e clock (app/clock.ts, window.__luxdmxClock)', () => {
+  it('moved on: a 10 s fade is over at the next frame, nothing else changes', async () => {
+    const { app, tick } = await freshApp();
+    smallShow(app);
+    app.show.cueLists[0].cues[0].fade = 10;
+    app.go('L'); tick();
+    expect(pct(app.stage.p1.intensity)).toBeLessThan(20);
+    expect(app.skipClock(20)).toBe(20);
+    tick();
+    expect(pct(app.stage.p1.intensity)).toBe(100);
+    expect(app.status.L.cue).toBe('c1');
   });
 });

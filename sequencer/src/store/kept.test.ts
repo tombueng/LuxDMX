@@ -73,7 +73,8 @@ describe('at the start', () => {
     const walk = (d: string) => { for (const f of readdirSync(d)) { const p = join(d, f); if (statSync(p).isDirectory()) walk(p); else if (/\.(ts|svelte)$/.test(f) && !/\.test\.ts$/.test(f)) files.push(p); } };
     walk(join(__dirname, '..'));
     const direct = files.flatMap((f) => [...readFileSync(f, 'utf8').matchAll(/(localStorage|sessionStorage)\.(getItem|setItem|removeItem)\(([^,)]+)/g)].map((m) => `${f.replace(/^.*\/src\//, '')}: ${m[3]}`));
-    // (the show copy and its owner: their text carries formatVersion; kept.ts itself)
-    expect(direct.filter((d) => !/^store\/kept\.ts|^app\.svelte\.ts: (KEY|KEY_ID|`\$\{KEY\}\.unreadable`)$|^app\.harness\.ts/.test(d))).toEqual([]);
+    // (the show copy and its owner: their text carries formatVersion; kept.ts itself; the app's saves
+    // are in app/persist.svelte.ts)
+    expect(direct.filter((d) => !/^store\/kept\.ts|^(app|app\/persist)\.svelte\.ts: (KEY|KEY_ID|`\$\{KEY\}\.unreadable`)$|^app\.harness\.ts/.test(d))).toEqual([]);
   });
 });

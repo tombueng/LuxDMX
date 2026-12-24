@@ -43,3 +43,12 @@ it('a frame that never answers: the next tick 2 s later all the same', () => {
 it('the rest: none after a quick frame, half a slow one, at most 100 ms', () => {
   expect([restAfter(10), restAfter(40), restAfter(1000)]).toEqual([0, 20, 100]);
 });
+
+it('the engine clock: the page\'s own until an e2e moves it on, and only forward', async () => {
+  const { engineNow, engineShift, moveEngineClock } = await import('./clock');
+  expect(engineShift()).toBe(0);
+  expect(Math.abs(engineNow() - performance.now() / 1000)).toBeLessThan(0.05);
+  moveEngineClock(10); moveEngineClock(-5); moveEngineClock(NaN);
+  expect(engineShift()).toBe(10);
+  expect(engineNow() - performance.now() / 1000).toBeCloseTo(10, 1);
+});

@@ -5,11 +5,13 @@ import { ui } from './ui/ui.svelte';
 import './style.css';
 import { BUILD, keepUpToDate } from './pwa';
 import { migrateKept } from './store/kept';
+import { engineShift } from './app/clock';
 
 // Dev builds expose the app state for debugging and the e2e tests' introspection (and the UI's
 // state: a module imported again by its path after a hot reload is another copy).
 // (VITE_EXPOSE=1: a build for the profiler and the offline e2e, which drive it the same way)
-if (import.meta.env.DEV || import.meta.env.VITE_EXPOSE === '1') Object.assign(window, { __luxdmx: app, __ui: ui });
+// (the e2e's own handles: the app, the screen's state, and the engine clock, app/clock.ts and e2e/README.md)
+if (import.meta.env.DEV || import.meta.env.VITE_EXPOSE === '1') Object.assign(window, { __luxdmx: app, __ui: ui, __luxdmxClock: { skip: (seconds: number) => app.skipClock(seconds), get shift() { return engineShift(); } } });
 
 // every setting kept in the browser in its newest form (store/kept.ts), before anything uses them
 migrateKept();
@@ -24,4 +26,5 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
 }
 
 // The show comes from IndexedDB before the first frame is drawn (a few milliseconds).
-export default app.init().catch(() => {}).then(() => mount(App, { target: document.getElementById('app')! }));
+// (a start that fails part way still gets the screen up: what failed goes to the console, not nowhere)
+export default app.init().catch((e) => console.error('LuxDMX: starting up went wrong part way', e)).then(() => mount(App, { target: document.getElementById('app')! }));

@@ -43,7 +43,7 @@ export class Songs {
       if (++n < srcs.length) a.src = srcs[n];
       else { this.hush(); ui.toast(`"${s.title}" can't be played right now (offline, or its site is blocked here)`, 4500); }
     };
-    a.onloadedmetadata = () => { if (Number.isFinite(a.duration)) a.currentTime = Math.max(0, Math.min(from, a.duration - 16)); void a.play().catch(() => {}); };
+    a.onloadedmetadata = () => { if (Number.isFinite(a.duration)) a.currentTime = Math.max(0, Math.min(from, a.duration - 16)); void a.play().catch(() => { /* the browser wants a click first: the preview just doesn't start */ }); };
     a.src = srcs[0];
     this.pv.stop = () => { a.onerror = null; a.pause(); a.removeAttribute('src'); };
   }
@@ -93,5 +93,5 @@ export class Songs {
   }
   // anything playing or coming down stops (the view went away, another song was picked)
   stop() { this.hush(); this.cancel(); }
-  dispose() { this.hush(); void this.pv.ctx?.close().catch(() => {}); }
+  dispose() { this.hush(); void this.pv.ctx?.close().catch(() => { /* already closed */ }); }
 }

@@ -2,7 +2,7 @@
 // showing cue 9, a nervous double GO, a cue added between two at the tech, and haze that stops.
 // Measured on the wire (the fake box's frames).
 import type { Page } from '@playwright/test';
-import { openConnected, resetFake, channels, selectFixtures, test, expect, startTemplate } from './helpers';
+import { openConnected, resetFake, channels, selectFixtures, skipClock, test, expect, startTemplate } from './helpers';
 
 test.beforeEach(async () => { await resetFake(); });
 
@@ -40,18 +40,25 @@ test('back to a cue shows that cue; a double GO plays one cue and leaves nothing
   const [show] = await lists(page);
   // play to Sunrise (cyc orange), then jump back to Night: the cyc is Night's blue, not Sunrise's orange
   const at = (n: string) => page.evaluate((n) => (window as any).__luxdmx.show.cueLists[0].cues.findIndex((c: any) => c.name === n), n);
-  await page.evaluate(([id, i]) => (window as any).__luxdmx.jump(id, i), [show, await at('Sunrise')] as const);
-  await page.waitForTimeout(11000);
   const cyc = await chan(page, 'Cyc 1');
-  const sunrise = (await channels(0, 512)).slice(cyc, cyc + 4);
+  const cycNow = async () => (await channels(0, 512)).slice(cyc, cyc + 4);
+  // (the engine's clock moved past each fade, Sunrise 10 s and Night 6 s, instead of sleeping through
+  // them: then the wire, once it has the cue's colour, orange and blue)
+  await page.evaluate(([id, i]) => (window as any).__luxdmx.jump(id, i), [show, await at('Sunrise')] as const);
+  await skipClock(page, 11);
+  await expect.poll(async () => (await status(page, 0)).progress).toBe(1);
+  await expect.poll(async () => { const [r, , b] = await cycNow(); return r > b; }).toBe(true);
+  const sunrise = await cycNow();
   await page.evaluate(([id, i]) => (window as any).__luxdmx.jump(id, i), [show, await at('Night')] as const);
-  await page.waitForTimeout(6500);
-  const night = (await channels(0, 512)).slice(cyc, cyc + 4);
+  await skipClock(page, 7);
+  await expect.poll(async () => (await status(page, 0)).progress).toBe(1);
+  await expect.poll(async () => { const [r, , b] = await cycNow(); return b > r; }).toBe(true);
+  const night = await cycNow();
   expect(night).not.toEqual(sunrise);
   expect(night[2]).toBeGreaterThan(night[0]);                           // blue over red
   // two GOs a quarter of a second apart: one cue
   await page.evaluate((id) => (window as any).__luxdmx.jump(id, 0), show);
-  await page.waitForTimeout(500);
+  await expect.poll(async () => (await status(page, 0)).index).toBe(0);
   const goBtn = page.locator('.deck').getByRole('button', { name: /^GO/ });
   // a nervous double press, well under 0.3 s: both clicks in one go (two Playwright clicks wait for
   // the button to sit still in between, which on a busy page can take longer than the guard)

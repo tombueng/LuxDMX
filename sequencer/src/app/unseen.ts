@@ -5,6 +5,7 @@
 // (or Record) adds it to the list as a new cue. The stage only gets it when somebody fires it.
 import { Engine } from '../engine/engine';
 import type { Cue, CueList, Show, Values } from '../model/types';
+import { engineNow } from './clock';
 
 export interface Unseen {
   readonly engine: Engine;
@@ -18,7 +19,7 @@ export interface Unseen {
 }
 
 export function openUnseen(show: () => Show, list: CueList, cue: Cue, bpm: number): Unseen {
-  const engine = new Engine(show);
+  const engine = new Engine(show, engineNow);
   engine.bpm = bpm; engine.sound = 1;
   engine.jumpQuiet(list.id, list.cues.findIndex((c) => c.id === cue.id), 0);
   return { engine, list: list.id, cue: cue.id, shown: false, aside: {} };
@@ -26,7 +27,7 @@ export function openUnseen(show: () => Show, list: CueList, cue: Cue, bpm: numbe
 // A new look off stage: nothing plays in its engine, every light starts dark (from scratch, the same
 // whatever is on stage right now). `list`: where it goes when it's saved ('' the open one then).
 export function openFresh(show: () => Show, list: string, bpm: number): Unseen {
-  const engine = new Engine(show);
+  const engine = new Engine(show, engineNow);
   engine.bpm = bpm; engine.sound = 1;
   return { engine, list, cue: '', fresh: true, shown: false, aside: {} };
 }

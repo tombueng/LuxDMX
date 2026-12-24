@@ -2,7 +2,7 @@
 // Round 22: a new look built off stage while another plays (R17-5), presses recorded onto the song
 // (R21-13), and every Blackout keeping the moment before it.
 import { describe, expect, it } from 'vitest';
-import { freshApp, smallShow, settle } from './app.harness';
+import { freshApp, smallShow, settle, real } from './app.harness';
 
 async function withLooks() {
   const { app } = await freshApp(), { buildDemo } = await import('./content/demo');
@@ -188,7 +188,7 @@ describe('R21-13b every Blackout keeps the moment (Put back)', () => {
     const { app } = await freshApp(); smallShow(app);
     app.jump('L', 0);
     const { runCommand } = await import('./app/command');
-    for (const press of [() => app.setBlackout(!app.blackout), () => runCommand(app, 'blackout')]) {
+    for (const press of [() => app.setBlackout(!app.blackout), () => runCommand(real(app), 'blackout')]) {
       expect(app.blackout).toBe(false);
       press();
       expect(app.blackout).toBe(true); expect(app.canPutBack).toBe(true);

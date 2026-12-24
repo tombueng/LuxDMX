@@ -5,18 +5,17 @@
 // lets a fog timer or a house-light list run next to the show without being recorded into it.
 import { planToWorld, roomFor } from './stage3d/geometry';
 import { reconcile } from './model/reconcile';
-import { pinHash } from './model/pin';
 import { placeNew } from './model/place';
 import { freezeGroupNumbers, nextGroupNumber } from './model/groupnum';
 import { focusEntry, focusOf, hangOf, putFocus, putHang, putRoom, roomOf, sameHang } from './model/venueKeep';
 import { positionsToPresets, type PositionPass } from './model/positionPresets';
 import { DEFAULT_PRIO, setOutputs } from './output/wire';
 import { cleanHost, hostProblem } from './model/host';
-import { emptyShow, mayUseCells, mendPastedCue, parseShow, serializeFrom, serializeShow, usesCells, FormatError, FORMAT_VERSION, type ShowHead } from './model/format';
+import { mendPastedCue, parseShow, serializeShow, FormatError, FORMAT_VERSION, type ShowHead } from './model/format';
 import { capsOf, channelMap, withSpans, headCellsOf, isFogTimer, isLooks, isPlay, kindOf, lightName, modeOf, typeMap, type FixtureKind } from './model/library';
 import { isWide, layoutOfLight, placesOfLight, spansOf } from './model/pixelLayout';
 import { ledOfLight, ledShown, unservedPixels } from './app/leds';
-import { clockSource, restAfter } from './app/clock';
+import { clockSource, engineNow, moveEngineClock, restAfter } from './app/clock';
 import { CELL_ATTRS, CELL_MOVES, type CellMove, type CellValues, type Channel, type Color, type NumAttr, type Cue, type CueList, type DesignerNote, type Effect, type Fixture, type Venue, type Group, type FixtureType, type Page, type Preset, type PresetRef, type PresetKind, type Resolved, type Show, type Values, type Widget } from './model/types';
 import { calMarks, opticsOf, type PanTilt } from './model/fixtureSetup';
 import { keepAims, keepFixedAims, keptNote, turnedNote, turnsToAim, type KeptAims } from './model/keepAim';
@@ -32,8 +31,8 @@ import { openFresh, openUnseen, type Unseen } from './app/unseen';
 import type { EditResult } from './app/edit';
 import { cueRisk, isGated, isHeld, isKinetic, isMachine, listRisk } from './model/safety';
 import { machines, plainFrom } from './ui/risk';
-import { addStandardPresets, standardPresets } from './content/presets';
-import { buskingPages, isMachineList } from './content/busking';
+import { addStandardPresets } from './content/presets';
+import { isMachineList } from './content/busking';
 import { fromQxw, type QxwReport } from './import/qxw';
 import { toQxw } from './export/qxw';
 import { cueSheetCsv, cueSheetHtml } from './export/cuesheet';
@@ -48,34 +47,32 @@ import { toDxf } from './export/dxf';
 import { fromMvrFile, mvrSaid, type MvrReport } from './import/mvr';
 import { onMidi, onMidiClock, onMidiInputs } from './input/midi';
 import { MidiClock } from './input/midiClock';
-import { FogDuty, dutyOf } from './model/fogDuty';
+import { FogDuty } from './model/fogDuty';
 import { steadyPulse } from './input/tempo';
 import { MidiIn } from './app/midi.svelte';
 import { describeChange } from './model/diff';
-import { cueNum, cueNumber, fitNumbers, freezeNumbers, numbersFor, outOfOrder, renumber } from './model/cuenum';
-import { cuesSaid, reach, trackedValues } from './model/tracking';
+import { cueNumber, fitNumbers, freezeNumbers, numbersFor, outOfOrder, renumber } from './model/cuenum';
+import { trackedValues } from './model/tracking';
 import { rawCellMap, rawCells, rawType, rawTypes } from './model/raw';
-import { BEAM_ATTRS, dropCellKeys, groupFlash, keepLinks, refsIn, splitCell, stripResolved, toHsv, trimCells, withProgrammer } from './model/values';
+import { BEAM_ATTRS, dropCellKeys, groupFlash, refsIn, splitCell, toHsv, trimCells } from './model/values';
 import { current, passed, validEntry, whenSaid, type ScheduleEntry } from './model/schedule';
 import { guessPlace, type Place } from './model/sun';
 import { actionText } from './model/actions';
 import { cctColor, fitLook, slotsOf, tintColor, whiteTemperature } from './engine/render';
 import { MusicListener, type MusicState } from './input/audio';
-import { listShows, readShow, writeShow, deleteShow as dbDelete, listMyTypes, saveMyType, deleteMyType, setOnBlocked, type ShowMeta } from './store/shows';
+import { readShow, writeShow, listMyTypes, saveMyType, deleteMyType, setOnBlocked, type ShowMeta } from './store/shows';
 import { isBackup, makeBackup, readBackup, restoreShows, type Restored } from './store/backup';
-import { askToKeep } from './store/keepStorage';
 import { ui } from './ui/ui.svelte';
 import { copyClip, readClip } from './store/clipboard';
 import { bundle, isZip, storedOf, unbundle } from './store/bundle';
 import { History, hashText } from './app/history';
 import { Versions, versionWhen, whySaid } from './app/versions.svelte';
-import { deleteVersions, readVersion } from './store/versions';
+import { readVersion } from './store/versions';
 import { compareShows, type Comparison } from './model/compare';
 import { NOTE_MAX, RUN_MAX, notesCsv, notesHtml, notesText } from './model/notes';
 import { MIDI_CLOCK, CURRENT_SHOW, FILE_SAVED, HELD, LEFT_IN_LIVE, LIVING_ROOM, LAST_PLAYED, OUTPUT_LOCKED_LIVE, OUTPUT_TAB, PLAYING_TAB, SCHEDULE_LOOKED, UNDO_TAB, WAS_ARMED } from './store/kept';
 import { getModel, getSong, putModel, putSong } from './store/audio';
 import { moveCueRefs, prune, prunedText } from './model/prune';
-import { stageSvg } from './ui/thumb';
 import { cueLooks } from './engine/cuelook';
 import { DEFAULT_MARK_DELAY } from './engine/markMoves';
 import { cellLookAt, resolveValues } from './engine/resolve';
@@ -93,6 +90,14 @@ import { RemoteHost } from './remote/host.svelte';
 import { TimelinePlayer } from './timeline/player.svelte';
 import type { BurstAttr, TimelineAction, TimelineItem } from './model/timeline';
 import { curvesAt, firstLook, nextPlayed, spanOf, keepSongUp, levelsAt, pickSong, songIndex, songName, songsOf, stateAt, burstSecs, burstsAt, isLightBurst } from './model/timeline';
+import * as rec from './app/recording.svelte';
+import { newId } from './app/ids';
+import * as store from './app/persist.svelte';
+import { KEY, KEY_ID, PRETTY_MAX, freshShow, textSum } from './app/persist.svelte';
+import * as live from './app/livePages.svelte';
+import { GROUP_FLASH_MAX, HOLD_MS, MAX_FOG } from './app/livePages.svelte';
+export { HOLD_MS, MAX_FOG };
+export { PRETTY_MAX };
 
 
 // per mode name: old cell -> new cell (null: gone); cells not in it stay where they are
@@ -105,10 +110,7 @@ type KeptSlot = NonNullable<Venue['kept']>[string][string];
 export interface TypeEdits { names?: Record<string, string>; channels?: Record<string, Record<number, number | null>> }
 const selKey = (ids: string[]) => [...ids].sort().join('\n');
 
-const KEY = 'luxdmx.seq.show';
 const FPS = 40;
-// a show file bigger than this (compact) is downloaded compact, not laid out for reading
-export const PRETTY_MAX = 1_000_000;
 const UNDO_DEPTH = 1000;            // undo steps kept (patches: a step is what changed, app/history.ts)
 const UNDO_BYTES = 30_000_000;      // and never more than this much text in the undo history
 const UNDO_KEPT_BYTES = 1_500_000;  // what of it survives a reload of the tab (sessionStorage)
@@ -144,32 +146,25 @@ function keptHeld(): Record<string, { v: number; at: number }> {
 const hasLocks = () => typeof navigator !== 'undefined' && !!(navigator as unknown as { locks?: LockManager }).locks?.request;
 const COLD_WITHIN = 3 * 3600_000;   // ms: a tablet restarted during the evening, not the next morning (the box may have been off)
 const GO_GUARD_MS = 300;     // a second GO this soon on the same list is a double press (a beat at 200 BPM still gets through)
-const GROUP_FLASH_MAX = 30;         // seconds a held flash button stays on at most
-export const HOLD_MS = 400;          // how long a "hold to fire" button wants holding
-export const MAX_FOG = 60;          // and a fog button, whatever its own maximum says
 // the Drop's hit Auto GO fires on a drop ("by the energy", its hit ticked): a bar long, then let go
 // (deleting this many cues at once asks first, review 28)
 export const DELETE_ASKS = 5;
 // seconds a look saved off stage into the cue on stage takes to fade in, when asked to (R30-2)
 export const KEPT_FADE = 3;
 const AUTO_DROP: Widget = { id: 'auto:drop', type: 'special', do: 'drop' };
-const fmtPer = (s: number) => (s % 60 ? `${s} s` : `${s / 60} min`);
-const fmtWait = (s: number) => (s < 60 ? `${Math.ceil(s)} s` : `${Math.floor(s / 60)}:${String(Math.ceil(s % 60)).padStart(2, '0')}`);
 // A fog timer's pause is at least this long, and at least as long as its burst (machines reheat).
 export const fogPause = (minutes: number, seconds: number) => Math.max(minutes * 60 - seconds, 15, seconds);
 // A box every show without one gets (local setups: VITE_DEFAULT_DEVICE in .env.local).
 const DEFAULT_DEVICE = (import.meta.env.VITE_DEFAULT_DEVICE as string | undefined)?.trim() || '';
 
-
-let seq = 0;
-export const newId = (prefix: string) => `${prefix}${Date.now().toString(36)}${(seq++).toString(36)}`;
+// (ids for new things: app/ids.ts, still here for the modules that import it from the app)
+export { newId };
 
 // The show that was open last time. IndexedDB is the real store (see init()); the copy in
 // localStorage only gets the screen up straight away, and only when it belongs to the show that
 // was open (it carries that show's id). One this version can't read (made by a newer version, or
 // damaged) is left exactly where it is, and the app starts a new show next to it instead of
 // saving over it.
-const KEY_ID = 'luxdmx.seq.show.id';
 let loadError = '';
 let fromLocal = false;
 function loadShow(): Show {
@@ -187,9 +182,6 @@ function loadShow(): Show {
   }
   return freshShow();
 }
-// A new show: the standard presets, and effects that move every head the same way (shows from before
-// keep moving theirs as they were made)
-function freshShow() { const s = emptyShow(); addStandardPresets(s); s.settings.stageMoves = true; s.meta.id = newId('show'); return s; }
 const storedId = () => (loadError ? null : CURRENT_SHOW.get() || null);
 
 class App {
@@ -260,7 +252,7 @@ class App {
   // a new look being built off stage (not a cue yet): the list it goes into when saved
   get unseenFresh(): CueList | null | undefined { const u = this.unseen; return u?.fresh ? this.show.cueLists.find((l) => l.id === u.list) ?? this.list ?? null : undefined; }
   // the engine the panels of Program work on
-  private get panelEngine(): Engine { return this.unseen?.shown ? this.unseen.engine : this.engine; }
+  get panelEngine(): Engine { return this.unseen?.shown ? this.unseen.engine : this.engine; }
   editUnseen(listId: string, cueId: string) {
     const l = this.show.cueLists.find((x) => x.id === listId), c = l?.cues.find((x) => x.id === cueId);
     if (!l || !c) return;
@@ -400,7 +392,7 @@ class App {
     return this.edited({ ok: true, said: `"${t.cue.name}" updated with your changes${elsewhere ? `. "${elsewhere.name}" is on stage` : ''}`, list: t.list.id, cue: t.cue.id }, hz);
   }
   // (the two programmers change places: Program has the edit's, everything else the stage's)
-  private swapUnseen(shown: boolean) {
+  swapUnseen(shown: boolean) {
     const u = this.unseen;
     if (!u || u.shown === shown) return;
     const mine = $state.snapshot(this.programmer) as Record<string, Values>;
@@ -409,7 +401,7 @@ class App {
     this.liveFx = this.panelEngine.liveEffects();
   }
   // something for the stage, whatever Program shows (a colour tapped on a phone, Release all)
-  private onStage<T>(f: () => T): T {
+  onStage<T>(f: () => T): T {
     const was = !!this.unseen?.shown;
     if (was) this.swapUnseen(false);
     try { return f(); } finally { if (was) this.swapUnseen(true); }
@@ -576,7 +568,7 @@ class App {
   canRedo = $state(false);
 
   readonly engine = (() => {
-    const e = new Engine(() => this.show);
+    const e = new Engine(() => this.show, engineNow);
     // (a play's cue that starts a song: after the GO it came with is done, never from the song's own
     // cues, R22-8)
     e.onSong = (a) => { if (!this.songing) queueMicrotask(() => this.cueSong(a)); };
@@ -629,12 +621,12 @@ class App {
   private recentUnis = new Map<number, number>();   // universe -> last time something was patched/driven there
   // The show's text as of the last step (what the next save compares with). Set from outside a step
   // (a quiet save, a show settled as it opens): the steps next to it are made again against it.
-  private get lastSnap() { return this.history.top; }
-  private set lastSnap(v: string) { this.history.retop(v); }
+  get lastSnap() { return this.history.top; }
+  set lastSnap(v: string) { this.history.retop(v); }
   // A plain copy of the show, refreshed after every burst of edits (each checkpoint). Panels that
   // read the whole show (preset use counts, cue pictures) use it: reading through Svelte's
   // proxies costs ~20x more and would freeze the output with a big show.
-  private rev = $state(0);
+  rev = $state(0);
   // the show's revision: goes up with every change (what a cache of things worked out from the show keys on)
   get showRev() { return this.rev; }
   plain = $derived.by(() => { void this.rev; return untrack(() => JSON.parse(this.lastSnap || 'null')) as Show; });
@@ -673,14 +665,14 @@ class App {
     untrack(() => { this.looksMemo = memo; });
     return m;
   });
-  private dirtyTimer: ReturnType<typeof setTimeout> | undefined;
+  dirtyTimer: ReturnType<typeof setTimeout> | undefined;
   // a click or a key may have changed the show and its save hasn't run yet (markDirty(…, false))
-  private savePending = false;
+  savePending = false;
   // a save is booked (the timer above runs): the show may differ from lastSnap. Neither this nor
   // savePending: lastSnap is the show as it is (Record skips turning it into text once more)
-  private saveDue = false;
-  private writes = 0;
-  private channel: BroadcastChannel | null = null;
+  saveDue = false;
+  writes = 0;
+  channel: BroadcastChannel | null = null;
   readonly tabId = newId('t');
   loadError = loadError;
 
@@ -808,13 +800,13 @@ class App {
     } catch { /* no BroadcastChannel: fine */ }
   }
   otherTab = $state(false);
-  private otherTabs = new Set<string>();   // (the other tabs heard saving this show)
+  otherTabs = new Set<string>();   // (the other tabs heard saving this show)
   // (the channel may be closed by then: going away never throws)
-  private sayGone() { try { this.channel?.postMessage({ gone: true, tab: this.tabId }); } catch { /* closed */ } }
+  sayGone() { try { this.channel?.postMessage({ gone: true, tab: this.tabId }); } catch { /* closed */ } }
   // ...and the other tab's save is the newer one: what's in this tab is out of date, and its next
   // save would quietly drop what was done over there. The top bar offers to take that version.
   otherNewer = $state(false);
-  private otherSaves = 0;          // (saves heard from other tabs: one heard while a write was on its way still counts)
+  otherSaves = 0;          // (saves heard from other tabs: one heard while a write was on its way still counts)
   async takeOtherTab() {
     clearTimeout(this.dirtyTimer);
     this.pendingSave = null; clearTimeout(this.saveSoon); this.saveSoon = undefined;   // (this tab's version is the one let go)
@@ -881,7 +873,7 @@ class App {
     ui.toast(`Blind: the stage here shows what you do, the lights keep the look they had${machines ? ' (fog, haze and the machines stop)' : ''}. Nothing new goes out.`, 6000);
   }
   private setFrozen(f: Map<number, Uint8Array> | null) { this.frozen = f; this.frozenDark = null; }
-  private keepOutput() {
+  keepOutput() {
     OUTPUT_TAB.set(this.output);
     if (this.output === 'live' && this.show.pages.some((p) => p.locked)) OUTPUT_LOCKED_LIVE.set(true);
     else OUTPUT_LOCKED_LIVE.remove();
@@ -1341,7 +1333,7 @@ class App {
   // played by hand stays). Catching up (just started, or the tablet slept) puts the look on at once,
   // without its fade or actions: the box has been holding a look all along.
   private schedAt = -1e9;
-  private schedLast = 0;            // when it last looked (ms since 1970); 0: not since the app started
+  schedLast = 0;            // when it last looked (ms since 1970); 0: not since the app started
   runSchedule(now = new Date()) {
     if (!this.started || this.coldPending) return;
     // One tab runs the timetable: the one holding the show's output. A second tab on the same show
@@ -1404,214 +1396,43 @@ class App {
     if (this.unseen || Object.keys(this.programmer).length || this.engine.liveEffects().length || Object.keys(this.live).length) return false;
     return this.saved && !this.savePending && !this.sfxArmed;
   }
-  markDirty(delay = 350, thread = true) {
-    if (thread) this.thread.showChanged();
-    if (!thread) this.savePending = true;
-    clearTimeout(this.dirtyTimer);
-    this.dirtyTimer = setTimeout(() => this.checkpoint(true), delay);
-    this.saveDue = true;
-  }
+  // (saving, the shows in this browser: the bodies are in app/persist.svelte.ts)
+  markDirty(delay = 350, thread = true) { return store.markDirty(this, delay, thread); }
   // Writing the show away (made into the file's text, the localStorage copy, the database) comes
   // after the next frame, not in the click that changed it: on a big show that's tens of ms, and
   // Record's card waited for it (R21-10). Saves made meanwhile are one write, of the newest. The top
   // bar says "…" from now until it's written. `now`: written straight away (and awaited).
   // Going away, hidden, frozen, or another show coming in: flushSave() writes what's waiting first.
-  private pendingSave: string | null = null;
-  private saveSoon: ReturnType<typeof setTimeout> | undefined;
-  private persist(json: string, now = false): Promise<void> {
-    this.saved = false;
-    this.pendingSave = json;
-    // (what the stored copy's text needs besides it, taken now, while the show is the one in it)
-    const s = this.show;
-    this.pendingHead = { json, cells: mayUseCells(json) && usesCells(s),
-      head: { format: s.format, formatVersion: s.formatVersion, minReaderVersion: s.minReaderVersion, requiredFeatures: s.requiredFeatures && [...s.requiredFeatures], meta: $state.snapshot(s.meta) as Show['meta'] } };
-    if (now) return this.flushSave();
-    if (this.saveSoon === undefined) {
-      // (after the frame the change is drawn in, when the page has a moment (a busy one: within a
-      // second); a hidden tab draws no frames: the timer then. Edits that come quicker than that are
-      // one write, of the newest.)
-      this.saveSoon = setTimeout(() => this.flushSave(), 1000);
-      if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => {
-        if (typeof requestIdleCallback === 'function') requestIdleCallback(() => this.flushSave(), { timeout: 1000 });
-        else setTimeout(() => this.flushSave(), 0);
-      });
-    }
-    return Promise.resolve();
-  }
-  flushSave(): Promise<void> {
-    clearTimeout(this.saveSoon); this.saveSoon = undefined;
-    const json = this.pendingSave;
-    if (json === null) return Promise.resolve();
-    this.pendingSave = null;
-    return this.writeNow(json);
-  }
-  private async writeNow(json: string) {
-    const n = ++this.writes;
-    this.saved = false;
-    const text = this.storedText(json);
-    // (the show it's of, taken with its text: after the wait below another show may be open, and its
-    // id got the old show's text, review 13)
-    const meta = this.metaOf();
-    const local = this.setLocal(text);
-    const seen = this.otherSaves;
-    if (this.otherNewer) this.keeping ??= this.keepOther();
-    if (this.keeping) await this.keeping;
-    try {
-      await writeShow(meta, text);
-      if (n === this.writes) { this.saved = true; this.saveFailed = false; this.savedAt = Date.now(); }    // an older write finishing late doesn't count
-      if (this.otherSaves === seen) this.otherNewer = false;    // (this one's is the newer now; the other tab hears so)
-      this.channel?.postMessage({ saved: meta.id, tab: this.tabId, sum: textSum(text) });
-      this.refreshShows();
-      void this.keepShows();
-    } catch {
-      // IndexedDB unavailable (private mode): the localStorage copy still holds the open show. Neither
-      // (the browser's storage full or blocked): nothing is kept, and that's said, not a "saving…"
-      // that never ends: a show file is the way out.
-      if (n !== this.writes) return;
-      this.saved = local; this.saveFailed = !local;
-      if (!local && !this.saidSaveFailed) {
-        this.saidSaveFailed = true;
-        ui.warn("This browser isn't keeping the show (its storage is full or blocked). Save it as a file: Shows, Save as file.", 12000);
-      }
-    }
-  }
+  pendingSave: string | null = null;
+  saveSoon: ReturnType<typeof setTimeout> | undefined;
+  persist(json: string, now = false): Promise<void> { return store.persist(this, json, now); }
+  flushSave(): Promise<void> { return store.flushSave(this); }
   // The other tab saved this show after this one, and now this one saves over it: what was done there
   // stays, as a show of its own in Shows (one copy, the newest: it was just gone).
-  private keeping: Promise<void> | null = null;
-  private otherCopy: { show: string; id: string } | null = null;
-  private async keepOther() {
-    const of = this.showId;
-    try {
-      const text = await readShow(of);
-      if (!text) return;
-      const s = parseShow(text), first = this.otherCopy?.show !== of;
-      if (first) this.otherCopy = { show: of, id: newId('s') };
-      s.meta.name = `${s.meta.name || 'Untitled'} (from the other tab)`;
-      s.meta.id = newId('show');
-      await writeShow(this.metaOf(s, this.otherCopy!.id), serializeShow(s));
-      if (first) ui.toast(`This show was changed in another tab too. Yours is saved now, the other one is kept in Shows: "${s.meta.name}".`, 12000, { label: 'Open Shows', run: () => { ui.modal = 'shows'; } });
-    } catch { /* no store: the save itself says it */ }
-  }
+  keeping: Promise<void> | null = null;
+  otherCopy: { show: string; id: string } | null = null;
   // when the open show last really changed (a save alone isn't a change): written as meta.changed
   changedAt = new Date().toISOString();
-  // the show as its file text, with when it last changed (the show on screen keeps its old meta).
-  // A file to download is laid out for reading, unless the show is big (over a megabyte compact:
-  // a pixel wall with a colour per pixel; laid out it's three times that, and nobody reads it by hand).
-  fileText(show: Show = JSON.parse(JSON.stringify(this.show)), pretty = true): string {
-    show.meta.changed = this.changedAt;
-    return serializeShow(show, pretty && this.lastSnap.length < PRETTY_MAX);
-  }
+  fileText(show: Show = JSON.parse(JSON.stringify(this.show)), pretty = true): string { return store.fileText(this, show, pretty); }
   // What the browser keeps: compact, made from the save's text as it is (only the format fields and
   // the meta put in), not parsed and written out again; the long way when that can't be done.
-  private pendingHead: { json: string; cells: boolean; head: ShowHead } | null = null;
-  private storedText(json: string): string {
-    const h = this.pendingHead?.json === json ? this.pendingHead : null;
-    return (h && serializeFrom(json, h.head, h.cells, { changed: this.changedAt })) || this.fileText(JSON.parse(json), false);
-  }
+  pendingHead: { json: string; cells: boolean; head: ShowHead } | null = null;
   saveFailed = $state(false);
   savedAt = 0;                      // when this show was last saved (the save stamps a copy, the show on screen keeps its old meta)
-  // the show for paper: with when it was really last saved (it said when it was opened)
-  private forPaper(): Show {
-    const s = $state.snapshot(this.show) as Show;
-    if (this.savedAt) s.meta = { ...s.meta, modified: new Date(this.savedAt).toISOString() };
-    return s;
-  }
-  private saidSaveFailed = false;
-  // The quick copy, labelled with its show. If it doesn't fit, there's no copy at all rather than an
-  // old one (IndexedDB has the show either way).
-  private setLocal(text: string) {
-    try { localStorage.setItem(KEY_ID, this.showId); localStorage.setItem(KEY, text); return true; }
-    catch { try { localStorage.removeItem(KEY); localStorage.removeItem(KEY_ID); } catch { /* blocked */ } return false; }
-  }
-  private metaOf(show = this.show, id = this.showId): ShowMeta {
-    return {
-      id, name: show.meta.name || 'Untitled', modified: (show === this.show ? this.changedAt : show.meta.changed) || new Date().toISOString(), ...(show.meta.id ? { sid: show.meta.id } : {}), fixtures: show.fixtures.length,
-      cues: show.cueLists.reduce((n, l) => n + l.cues.length, 0), thumb: stageSvg(show.fixtures, this.fittedLook(), this.kinds, 160, 90, false, (id) => this.placesOf(id), (id) => this.caps(id).cells),
-    };
-  }
-  // The look without the masters, drawn the way each light can really show it (for pictures).
-  private fittedLook() {
-    const out: Record<string, Resolved> = {};
-    for (const [id, v] of Object.entries(this.look)) { const c = { ...v }; fitLook(c, this.caps(id), !!v.color); out[id] = c; }
-    return out;
-  }
-  async refreshShows() { try { this.shows = await listShows(); } catch { this.shows = []; } if (this.shows.length) void this.keepShows(); }
-  // the browser asked to keep the shows for good, once (store/keepStorage.ts)
-  async keepShows() { this.storageKept = await askToKeep(); }
-  // A show with nothing in it (the blank one a first start makes, a "New blank show" never used):
-  // left for another one, it goes, rather than sitting in the list as an empty "New show".
-  isBlank(): boolean {
-    const s = this.show, std = new Set(standardPresets(emptyShow()).map((p) => p.id));
-    return !s.fixtures.length && !s.groups.length && !s.effects.length && !s.pages.length && !s.outputs.devices.length
-      && s.cueLists.every((l) => !l.cues.length) && s.presets.every((p) => std.has(p.id)) && !s.timeline?.items?.length && !s.timeline?.audio
-      && !s.setlist && s.meta.name === emptyShow().meta.name;
-  }
-  async openShow(id: string) {
-    const blank = id !== this.showId && this.isBlank() ? this.showId : '';
-    if (!blank) this.checkpoint();             // the last edits of the open show first
-    const text = await readShow(id);
-    if (!text) throw new Error('that show is gone');
-    const notes: string[] = [];
-    const s = parseShow(text, notes);          // throws (and nothing changes) if it can't be read
-    this.replaceShow(s);
-    this.setShowId(id);
-    if (blank) { await dbDelete(blank).catch(() => {}); await this.refreshShows(); }
-    this.setLocal(text);
-    this.sayRepaired(notes);
-  }
-  // what loading a show had to put right (format.ts), said once: nothing is fixed silently
-  private sayRepaired(notes: string[]) {
-    if (!notes.length) return;
-    ui.toast(`Opened, with ${notes.length === 1 ? 'one thing' : `${notes.length} things`} put right: ${notes.slice(0, 3).join('; ')}${notes.length > 3 ? '; …' : ''}`, 10000);
-  }
-  // Save the current show first, then switch to a fresh one (blank or from a template).
-  async startShow(s: Show, saveCurrent = true) {
-    const blank = this.isBlank() ? this.showId : '';
-    if (saveCurrent && !blank) this.checkpoint(); else clearTimeout(this.dirtyTimer);
-    // (a name no other show here has: a template played twice is "Bar" and "Bar 2", not two "Bar"s)
-    const taken = new Set(this.shows.filter((x) => x.id !== blank).map((x) => x.name)), name = s.meta.name;
-    for (let n = 2; taken.has(s.meta.name); n++) s.meta.name = `${name} ${n}`;
-    if (!s.meta.id) s.meta.id = newId('show');      // (its own id, from now on in every file of it)
-    this.replaceShow(s);
-    this.setShowId(newId('s'));
-    await this.persist(this.lastSnap, true);
-    if (blank) { await dbDelete(blank).catch(() => {}); await this.refreshShows(); }
-  }
-  private setShowId(id: string) {
-    void this.flushSave();                     // (what waits is the old show's: written under its own id)
-    this.showId = id;
-    this.schedLast = Date.now();               // another show: its timetable goes on from now (no catching up)
-    // (this tab is on another show now: the others on the old one hear it's gone)
-    if (this.otherTabs.size) this.sayGone();
-    this.otherTab = false; this.otherNewer = false; this.otherTabs.clear();
-    CURRENT_SHOW.set(id);
-    this.versions.opened();
-  }
-  async duplicateShow(id: string) {
-    const text = id === this.showId ? this.fileText() : await readShow(id);
-    if (!text) return;
-    const s = parseShow(text);
-    s.meta.name = `${s.meta.name} (copy)`;
-    s.meta.id = newId('show');
-    await writeShow({ ...(this.shows.find((x) => x.id === id) ?? this.metaOf(s)), id: newId('s'), name: s.meta.name, modified: new Date().toISOString() }, serializeShow(s));
-    await this.refreshShows();
-  }
-  async renameShow(id: string, name: string) {
-    if (id === this.showId) { this.show.meta.name = name; this.checkpoint(); return; }
-    const text = await readShow(id);
-    const m = this.shows.find((x) => x.id === id);
-    if (!text || !m) return;
-    const s = parseShow(text); s.meta.name = name;
-    await writeShow({ ...m, name }, serializeShow(s));
-    await this.refreshShows();
-  }
-  // Deleting the open show switches to a new one without saving the deleted one again.
-  async deleteShow(id: string) {
-    await dbDelete(id);
-    await deleteVersions(id).catch(() => {});
-    if (id === this.showId) { await this.startShow(freshShow(), false); }
-    await this.refreshShows();
-  }
+  private forPaper(): Show { return store.forPaper(this); }
+  saidSaveFailed = false;
+  private setLocal(text: string) { return store.setLocal(this, text); }
+  private metaOf(show = this.show, id = this.showId): ShowMeta { return store.metaOf(this, show, id); }
+  refreshShows() { return store.refreshShows(this); }
+  keepShows() { return store.keepShows(this); }
+  isBlank(): boolean { return store.isBlank(this); }
+  openShow(id: string) { return store.openShow(this, id); }
+  private sayRepaired(notes: string[]) { return store.sayRepaired(this, notes); }
+  startShow(s: Show, saveCurrent = true) { return store.startShow(this, s, saveCurrent); }
+  private setShowId(id: string) { return store.setShowId(this, id); }
+  duplicateShow(id: string) { return store.duplicateShow(this, id); }
+  renameShow(id: string, name: string) { return store.renameShow(this, id, name); }
+  deleteShow(id: string) { return store.deleteShow(this, id); }
   modeOf(fixtureId: string) { return this.modes.get(fixtureId); }
   // where a ring's or a matrix's pixels are: the light's own wiring when it has one, else its type's
   // (by id: a card's picture asks for every light, and a find through the rig for each was a few
@@ -2096,11 +1917,20 @@ class App {
     else download(new Blob([notesText(s, list)], { type: 'text/plain;charset=utf-8' }), `${fileName(this.show)}-notes.txt`);
   }
 
+  // An e2e's clock (window.__luxdmxClock.skip in a dev build, app/clock.ts): the cue engine's time, on
+  // the page and in the output thread, moved on by `seconds`. Fades, waits and follows finish, effects
+  // move on; the page's own timers (holds, toasts, the save) don't. Never called in a show.
+  skipClock(seconds: number): number { const s = moveEngineClock(seconds); this.thread.clockMoved(); return s; }
+
   // ---- versions (R30-3) and what changed (R30-4)
   // Keep the show as it is now as a version (by hand: always, even when it's the same as the last)
   keepVersionNow(label?: string) {
     this.checkpoint();
-    return this.versions.keep(this.showId, this.lastSnap, 'hand', label || undefined);
+    // (asked for and not kept, the browser's storage full or blocked: said, not a button that did nothing)
+    return this.versions.keep(this.showId, this.lastSnap, 'hand', label || undefined).then((m) => {
+      if (!m) ui.warn("Couldn't keep a version: this browser's storage is full or blocked. Save the show as a file to be safe: Shows, Save as file.", 10000);
+      return m;
+    });
   }
   // A version (or a file's text) against the show as it is now
   compareWith(text: string): Comparison {
@@ -3439,62 +3269,14 @@ class App {
   // What a Record changed besides the show (the programmer it emptied, where its list was, the
   // effects the cue took over): Undo puts those back as well, so after Ctrl+Z the stage and the
   // cards say the same thing (it said the cue before was LIVE while the new one's look stayed up)
-  private recUndo: { snap: string; list: string; cue: string; prog: Record<string, Values>; was: string; fx: string[] } | null = null;
+  recUndo: { snap: string; list: string; cue: string; prog: Record<string, Values>; was: string; fx: string[] } | null = null;
   // The effects running by hand: not the ones the song on the Timeline has running where it is (they
   // are the song's; a look changed on the way through it took them in and ran them ever after)
   // (nor the ones a Live page's tile switched on: the busk layer thrown over any look, not part of
   // the next look recorded; it took them in and they came with that look ever after, review 17)
-  private fromTile = new Set<string>();
-  private handEffects(): string[] {
-    if (this.unseen?.shown) return this.unseen.engine.liveEffects();
-    const tl = this.show.timeline, songs = tl?.items.length && (this.timeline.playing || this.parked) ? new Set(stateAt(tl.items, this.timeline.position).fx) : undefined;
-    const live = this.engine.liveEffects();
-    for (const id of this.fromTile) if (!live.includes(id)) this.fromTile.delete(id);
-    return live.filter((id) => !songs?.has(id) && !this.fromTile.has(id));
-  }
-  // What Record stores for these lights (and the lights of these effects) from the look `eng` makes
-  // now. `links`: preset links taken over from the cues on stage too (not for a new look off stage:
-  // nothing plays in its engine)
-  private recordValues(ids: string[], byHand: string[], eng: Engine, links: boolean, list?: CueList): Record<string, Values> {
-    const values: Record<string, Values> = {};
-    // ("Only changes", as desks record: just what the programmer holds, so in a play what earlier
-    // cues set keeps tracking through; otherwise each touched light's whole look, so the cue looks
-    // the same whatever played before it. The list's own choice, R22-4)
-    const onlyChanges = this.recordsChanges(list);
-    const look = this.lookToRecord(eng);
-    for (const id of ids) {
-      const s = look(id);
-      // Store references the programmer used (presets), plain values for everything else. (no
-      // look yet, straight after a change: the programmer's own values)
-      values[id] = s && !onlyChanges ? withProgrammer(stripResolved(s, this.caps(id)), this.programmer[id]) : JSON.parse(JSON.stringify(this.programmer[id]));
-      if (s && !onlyChanges && links) this.relink(id, values[id]);
-      trimCells(values[id], this.caps(id).cells);          // (never a cell the light doesn't have)
-      rawCells(values[id]);
-    }
-    // A cue that runs effects keeps the look of their lights too, so it looks the same whatever
-    // played before it.
-    if (!onlyChanges) for (const eid of byHand) {
-      const e = this.show.effects.find((x) => x.id === eid);
-      // (a colour or move effect that switches its lights on: one only it switched on keeps the
-      // level it showed. Its look's 0 was stored and held it dark when the cue played: a rainbow
-      // cue came out black. An effect on the level itself, a pulse, makes the level: not this.)
-      const lifts = !!e && paramsOf(e.kind, e.params).lightUp && EFFECT_MAP.get(e.kind)?.category !== 'intensity';
-      for (const fid of e ? (e.group ? this.show.groups.find((g) => g.id === e.group)?.fixtures ?? [] : e.fixtures ?? []) : [])
-        if (!values[fid] && look(fid)) {
-          values[fid] = stripResolved(look(fid)!, this.caps(fid));
-          if (links) this.relink(fid, values[fid]);
-          if (lifts && (eng.lastHeld.get(fid) ?? 0) < 0.5) values[fid].intensity = Math.round((this.stage[fid]?.intensity ?? 0) * 1000) / 1000;
-        }
-    }
-    return values;
-  }
-  // The look a Record or Update takes a light from: where its fade is going when one is still under
-  // way (a light 3 s into a 10 s sunrise is stored at the sunrise's full, not the 30 % it happens to
-  // be at, R22-1), else the look as it is
-  private lookToRecord(eng: Engine): (id: string) => Resolved | undefined {
-    const settled = eng.settled(this.show.fixtures.map((f) => f.id));
-    return (id) => settled[id] ?? this.look[id];
-  }
+  fromTile = new Set<string>();
+  // (Record, Update and how far an edit tracks: the bodies are in app/recording.svelte.ts)
+  private handEffects(): string[] { return rec.handEffects(this); }
   // Move in black for a play (R22-6), and how long after a light went out it moves: the cue on stage
   // takes it in at once (a head dark in it moves now, one fading out once it's out)
   setMarkMoves(list: CueList, on: boolean, delay?: number) {
@@ -3504,192 +3286,12 @@ class App {
     this.engine.refresh(list.id);
     if (delay === undefined) ui.toast(on ? `"${list.name}" moves its heads in black now: the M on a card says which lights it moves for which cue` : `"${list.name}" doesn't move in black any more`, 4000);
   }
-  record(into?: string, opt: { num?: number; fade?: number; name?: string; cueOnly?: boolean } = {}): boolean {
-    // (Record takes over what's on stage: Save or Leave first, recorded.ts says it. A new look built off
-    // stage is what Record is for there: it goes in as a new cue, the stage stays as it is)
-    if (this.unseen?.shown) return this.unseen.fresh ? this.recordFresh(opt.name) : false;
-    // (nothing changed since the last save: the show is lastSnap, no need to make it into text to
-    // find out. On a big show that's a tenth of a second, and Record made it twice, R21-10. The
-    // Record buttons don't book a save of their own: data-saves)
-    if (this.savePending || this.saveDue || this.holdUndo) this.checkpoint();
-    else this.thread.showChanged();
-    const before = this.lastSnap;
-    // (the show is that very text right now: the thread has it, no need to make it again for the
-    // next command. On a big rig it's a tenth of a second each time, and Record made it four times)
-    this.thread.showJsonIs(before, true);
-    this.recordedUnseen = '';
-    const ids = Object.keys(this.programmer), byHand = this.handEffects();
-    if (!ids.length && !byHand.length) return false;
-    const list = (into ? this.show.cueLists.find((l) => l.id === into) : undefined) ?? this.list ?? this.newList('Main');
-    const values = this.recordValues(ids, byHand, this.engine, true, list);
-    const st = this.engine.status(list.id);
-    // (by what was set by hand: the effects' own lights are said by the effects' names)
-    const named = this.suggestName(Object.fromEntries(ids.map((id) => [id, values[id]])), byHand);
-    const was = st.running && !st.releasing ? st.cue : '', prog = $state.snapshot(this.programmer) as Record<string, Values>;
-    // Effects running by hand go into the cue too, and the cue takes them over. (Before the
-    // show changes: a command takes the changed show to the output thread with it.)
-    const fx = this.engine.takeLiveEffects(byHand);
-    // In a list that's playing, the new cue goes right after the one on stage (a cue between 20 and
-    // 21 at the tech, a fix mid-show): GO carries on with what was next. Otherwise at the end.
-    // (only in a play: in a list of moods a new look goes at the end, the keys of the others stay)
-    let at = isPlay(list) && st.running && st.index >= 0 && st.index < list.cues.length - 1 ? st.index + 1 : list.cues.length;
-    if (opt.num !== undefined) { freezeNumbers(list); const k = list.cues.findIndex((_, i) => cueNum(list, i) > opt.num!); at = k < 0 ? list.cues.length : k; }
-    // (a card picked in a play that isn't the one on stage: after that card. Card 12 picked, cue 3 on
-    // stage from recording: the new cue went in as 3.5, the tech wanted 12.5)
-    const picked = this.cueSel.length === 1 ? list.cues.findIndex((c) => c.id === this.cueSel[0]) : -1;
-    const afterPick = opt.num === undefined && isPlay(list) && picked >= 0 && picked !== (st.running ? st.index : -1);
-    if (afterPick) at = picked + 1;
-    const cue: Cue = { id: newId('c'), name: '', values, fade: opt.fade ?? 2, advance: { mode: 'manual' } };
-    if (fx.length) cue.effects = fx;
-    this.liveFx = this.engine.liveEffects();
-    if (opt.num !== undefined) cue.num = opt.num; else numbersFor(list, at, [cue]);   // 20.5 when it goes between 20 and 21
-    // (put in between in a play: it tracks into the cues after it, said with Cue only, R22-5)
-    const tracked = at < list.cues.length ? this.trackFrom(list) : null;
-    this.trackNote = null;
-    list.cues.splice(at, 0, cue);
-    if (tracked) this.noteReach(list, 'record', tracked, [cue.id], Object.keys(values), !!opt.cueOnly, false);
-    cue.name = opt.name || named || `Cue ${cueNumber(list, at)}`;
-    // A page of your own with buttons for this list's looks gets one for the new look too, next
-    // to the others (the generated page follows the list by itself).
-    for (const pg of this.show.pages) {
-      const last = pg.widgets.reduce((at, w, i) => (w.type === 'cue' && w.list === list.id ? i : at), -1);
-      if (last >= 0) pg.widgets.splice(last + 1, 0, { id: newId('w'), type: 'cue', list: list.id, cue: cue.id });
-    }
-    // A cue numbered somewhere else in a play that's running (record cue 40 while on cue 3): it's
-    // stored, the play stays where it is, and the programmer keeps what it holds (nothing changes
-    // on stage; Clear lets go), as on a desk.
-    if ((opt.num !== undefined || afterPick) && isPlay(list) && st.running && at !== st.index + 1) {
-      this.recUndo = null;
-      this.cueSel = [cue.id];
-      this.markDirty(30);
-      if (this.trackNote) { this.checkpoint(); this.stampNote(); }
-      this.recordedAside = true;
-      return true;
-    }
-    this.recordedAside = false;
-    this.recUndo = { snap: before, list: list.id, cue: cue.id, prog, was, fx };
-    // The new cue takes over what's on stage, then the programmer lets go: nothing changes on
-    // stage, but the cue list owns it now.
-    this.engine.programmer = {};
-    this.programmer = {};
-    // (saved now, its picture right away: the jump needs the show on the output thread anyway, and
-    // so its text is made once)
-    this.thread.showChanged();
-    this.checkpoint(true);
-    this.stampNote();
-    // a list that was playing shows the new cue as it plays (its look is what's on stage); one that
-    // wasn't takes just this cue's own values: nothing changes on stage either way
-    this.engine.jumpTo(list.id, at, 0, 'safe', !st.running);
-    this.parkedBy = st.running || at === 0 ? null : list.id;
-    this.cueSel = [cue.id];                    // its settings are the ones on the right now
-    return true;
-  }
-  // A name from what's in a cue: the presets it uses most, the effects it runs, the machines it
-  // fires ("Warm white + Rainbow + Flames"), or "Off" for a blackout. Empty when there's nothing to say.
-  // The new look built off stage goes in as a cue of its own: where Record would put it (after the one
-  // on stage in a play that runs, else at the end), named from what's in it. Nothing changes on stage:
-  // nothing is fired, the stage's programmer stays as it was. Program is back on the stage then, with
-  // the new card picked (fire it from there, or from Live).
-  private recordFresh(name?: string): boolean {
-    const u = this.unseen;
-    if (!u?.fresh) return false;
-    this.swapUnseen(true);
-    const ids = Object.keys(this.programmer), byHand = u.engine.liveEffects();
-    if (!ids.length && !byHand.length) return false;
-    this.checkpoint();
-    const list = this.show.cueLists.find((l) => l.id === u.list) ?? this.list ?? this.newList('Main');
-    const values = this.recordValues(ids, byHand, u.engine, false, list);
-    const named = this.suggestName(Object.fromEntries(ids.map((id) => [id, values[id]])), byHand);
-    const fx = u.engine.takeLiveEffects(byHand);
-    const st = this.engine.status(list.id);
-    const at = isPlay(list) && st.running && st.index >= 0 && st.index < list.cues.length - 1 ? st.index + 1 : list.cues.length;
-    const cue: Cue = { id: newId('c'), name: '', values, fade: 2, advance: { mode: 'manual' } };
-    if (fx.length) cue.effects = fx;
-    numbersFor(list, at, [cue]);
-    list.cues.splice(at, 0, cue);
-    cue.name = name || named || `Cue ${cueNumber(list, at)}`;
-    for (const pg of this.show.pages) {
-      const last = pg.widgets.reduce((k, w, i) => (w.type === 'cue' && w.list === list.id ? i : k), -1);
-      if (last >= 0) pg.widgets.splice(last + 1, 0, { id: newId('w'), type: 'cue', list: list.id, cue: cue.id });
-    }
-    this.programmer = {};
-    this.leaveUnseen();
-    this.recUndo = null;
-    this.recordedAside = false;
-    this.recordedUnseen = cue.id;
-    this.currentList = list.id;
-    this.cueSel = [cue.id];
-    this.markDirty(30);
-    return true;
-  }
+  record(into?: string, opt: { num?: number; fade?: number; name?: string; cueOnly?: boolean } = {}): boolean { return rec.record(this, into, opt); }
+  private recordFresh(name?: string): boolean { return rec.recordFresh(this, name); }
   // the last Record (or Save) put a new look in off stage: its cue (what recorded.ts says differs)
   recordedUnseen = '';
-  suggestName(values: Record<string, Values>, effects: string[] = []): string {
-    const count = new Map<string, number>();
-    let lit = 0, off = 0;
-    for (const v of Object.values(values)) {
-      for (const ref of refsIn(v)) count.set(ref, (count.get(ref) ?? 0) + 1);
-      // (a light lit only by some of its cells is lit)
-      const cellLit = Object.values(v.cells ?? {}).some((c) => typeof c.intensity === 'number' && c.intensity > 0);
-      if (typeof v.intensity === 'number' || cellLit) { if ((typeof v.intensity === 'number' && v.intensity > 0) || cellLit) lit++; else off++; }
-    }
-    // Fog or Haze, by the machines that make it (a fog machine on next to a hazer switched off is fog)
-    const making = Object.entries(values).filter(([, v]) => [v.fog, v.haze].some((x) => typeof x === 'number' && x > 0)).map(([id]) => id);
-    const hazer = (id: string) => !!this.modeOf(id)?.channels.some((c) => c.attr === 'haze') && !this.modeOf(id)?.channels.some((c) => c.attr === 'fog');
-    const smoke = !making.length ? '' : making.every(hazer) ? 'Haze' : 'Fog';
-    const parts = [...count.entries()].sort((a, b) => b[1] - a[1]).slice(0, 2).map(([id]) => this.show.presets.find((p) => p.id === id)?.name).filter(Boolean) as string[];
-    const fxNames = effects.map((id) => this.show.effects.find((x) => x.id === id)?.name).filter((n): n is string => !!n);
-    const nPreset = parts.length;
-    // Lights set by hand while effects run: the lights first ("Fresnels 60 % + Spots: circles"), not
-    // just the effect that happened to be running (a Fresnel look named "Spots: circles")
-    if (!parts.length && fxNames.length) {
-      const litIds = Object.entries(values).filter(([, v]) => typeof v.intensity === 'number' && v.intensity > 0).map(([id]) => id);
-      if (litIds.length) {
-        const same = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x));
-        const who = this.show.groups.find((g) => same(g.fixtures, litIds))?.name
-          ?? (litIds.length === 1 ? this.show.fixtures.find((f) => f.id === litIds[0])?.name : undefined) ?? `${litIds.length} lights`;
-        const pcts = new Set(litIds.map((id) => Math.round((values[id].intensity as number) * 100)));
-        const pct = pcts.size === 1 ? [...pcts][0] : undefined;
-        parts.push(pct !== undefined && pct < 100 ? `${who} ${pct} %` : who);
-      }
-    }
-    parts.push(...fxNames.slice(0, 2));
-    if (fxNames.length > 2) parts.push(`${fxNames.length - 2} more`);
-    // the machines it fires, by name (a cue with flames in it says so, whatever else it does)
-    const MACHINE_NAME = { flame: 'Flames', sparks: 'Sparks', co2: 'CO2', confetti: 'Confetti', bubbles: 'Bubbles' } as const;
-    for (const [k, name] of Object.entries(MACHINE_NAME)) if (Object.values(values).some((v) => typeof v[k as keyof Values] === 'number' && (v[k as keyof Values] as number) > 0)) parts.push(name);
-    if (!parts.length && smoke && !lit) return smoke;            // a haze cue is "Haze", not "Off"
-    // (everything dark: "Off", not the position still in the programmer; a blackout cue read "Fan out" like cue 1)
-    if (off && !lit && !smoke && !fxNames.length && parts.length === nPreset) return 'Off';
-    if (!parts.length && off && !lit) return 'Off';
-    return parts.join(' + ');
-  }
-  // A part cue (R30-7): two times in one cue ("the side light 3 s slower"). The selected lights the cue
-  // sets move into a new cue right after it with its own fade and delay; the cue goes on to it at once
-  // (wait 0), so one GO runs both, side by side, and the part takes the cue's own advance (a GO, a
-  // follow) after it. Nothing changes on stage: a cue on stage keeps its look until the next GO.
-  makePart(listId: string, cueId: string, fade: number, delay = 0): EditResult {
-    const l = this.show.cueLists.find((x) => x.id === listId), i = l ? l.cues.findIndex((c) => c.id === cueId) : -1, c = l?.cues[i];
-    if (!l || !c) return { ok: false, said: 'Pick the cue first' };
-    const sets = Object.keys(c.values), fids = this.selected.filter((f) => sets.includes(f));
-    if (!fids.length) return { ok: false, said: `Select the lights for the part first: lights "${c.name}" sets (${sets.length})` };
-    if (fids.length === sets.length && !c.effects?.length) return { ok: false, said: `That's every light in "${c.name}": select only the ones for the part` };
-    this.checkpoint();
-    const st = this.engine.status(l.id);
-    if (st.running && !st.releasing && st.cue === c.id) this.engine.keepLook(l.id, fids);
-    const part: Cue = { id: newId('c'), name: `${c.name} (part)`, values: Object.fromEntries(fids.map((f) => [f, c.values[f]])), fade: Math.max(0, fade), advance: c.advance };
-    if (delay > 0) part.delay = delay;
-    for (const f of fids) delete c.values[f];
-    c.advance = { mode: 'wait', time: 0 };
-    numbersFor(l, i + 1, [part]);
-    l.cues.splice(i + 1, 0, part);
-    this.cueSel = [part.id];
-    this.thread.showChanged();
-    this.markDirty(0);
-    this.engine.refresh(l.id);
-    const k = fids.length, n = cueNumber(l, i + 1);
-    return { ok: true, undo: true, list: l.id, cue: part.id, said: `Part cue ${n} made: ${k === 1 ? '1 light' : `${k} lights`} with a ${part.fade} s fade${delay > 0 ? ` after ${delay} s` : ''}, started by "${c.name}" (it goes on at once)` };
-  }
+  suggestName(values: Record<string, Values>, effects: string[] = []): string { return rec.suggestName(this, values, effects); }
+  makePart(listId: string, cueId: string, fade: number, delay = 0): EditResult { return rec.makePart(this, listId, cueId, fade, delay); }
   // the cues moved last (the numbers that don't fit any more are theirs to change first)
   lastMoved: { list: string; ids: string[] } | null = null;
   // Numbers that go up again after a move, as few changed as can be (3 moved before 2 becomes 1.5,
@@ -3884,125 +3486,19 @@ class App {
     if (before) { this.noteReach(l, 'delete', before, [], fids, !!opt.cueOnly); if (opt.cueOnly) { this.markDirty(0); this.engine.refresh(l.id); } }
     return also;
   }
-  // A look taken from the stage, with its preset links (model/values.ts keepLinks): from `first`,
-  // then the cues played so far in every list that runs, the newest start first.
-  private relink(fid: string, v: Values, first: Values[] = []): Values {
-    const from = [...first], runs = this.show.cueLists.map((l) => ({ l, st: this.engine.status(l.id) })).filter((x) => x.st.running && !x.st.releasing).sort((a, b) => b.st.stamp - a.st.stamp);
-    for (const { l, st } of runs) for (let i = Math.min(st.index, l.cues.length - 1); i >= 0; i--) { const c = l.cues[i].values[fid]; if (c) from.push(c); }
-    if (!from.length) return v;
-    const presets = new Map(this.show.presets.map((p) => [p.id, p]));
-    return keepLinks(v, from, (x) => resolveValues(x, fid, presets));
-  }
-  // Re-record a cue: the programmer's fixtures, with their current look, replace what the cue had
-  // for them. Everything else in the cue stays.
-  // `listId`: the cue's list (default: the one open in Program)
-  // `opt.cueOnly`: the cues after it look as they did (what it changed doesn't track on, R22-5)
-  updateCue(id: string, listId = this.currentList, opt: { cueOnly?: boolean } = {}): boolean {
-    if (this.unseen?.fresh && this.unseen.shown) return false;     // (a new look off stage goes in as its own cue: Save)
-    // (the programmer is an off-stage edit's: it goes into that cue only, R30-1)
-    if (this.unseen?.shown && (this.unseen.cue !== id || this.unseen.list !== listId)) return false;
-    const list = this.show.cueLists.find((l) => l.id === listId), c = list?.cues.find((x) => x.id === id);
-    const ids = Object.keys(this.programmer);
-    const fx = this.handEffects();
-    this.trackNote = null;
-    if (!list || !c || (!ids.length && !fx.length)) return false;
-    // (how far it tracks: the cue as it was, the others are the same objects before and after)
-    const before = this.trackFrom(list, c.id, ids);
-    // (as Record does, R21-10: nothing changed since the last save, the show is lastSnap already, no
-    // need to turn it into text to find that out. U made the show into text three times on a 150 cue
-    // play, two long tasks, R22-11)
-    if (this.savePending || this.saveDue || this.holdUndo) this.checkpoint();
-    else this.thread.showChanged();
-    const look = this.lookToRecord(this.panelEngine);
-    for (const fid of ids) {
-      const s = look(fid);
-      if (!s) continue;
-      // the cue's own fog and haze stay unless the programmer sets them (the look never has them)
-      const old = c.values[fid] ?? {}, foggy = Object.fromEntries((['fog', 'haze'] as const).filter((k) => old[k] !== undefined).map((k) => [k, old[k]]));
-      // (only changes: the programmer's values merged into what the cue had, the rest of it stays)
-      const nv = this.recordsChanges(list) ? withProgrammer(JSON.parse(JSON.stringify(old)), this.programmer[fid]) : withProgrammer({ ...stripResolved(s, this.caps(fid)), ...foggy }, this.programmer[fid]);
-      this.relink(fid, nv, [old]);
-      trimCells(nv, this.caps(fid).cells);
-      c.values[fid] = rawCells(nv);                  // (its cells outside the proxies, see rawCells)
-    }
-    if (fx.length) { c.effects = [...new Set([...(c.effects ?? []), ...this.panelEngine.takeLiveEffects(fx)])]; this.liveFx = this.panelEngine.liveEffects(); }
-    if (before) this.noteReach(list, 'update', before, [c.id], ids, !!opt.cueOnly, false);
-    this.programmer = {};
-    if (!this.unseen?.shown) this.engine.programmer = {};
-    // (saved now, made into text once: the thread gets that very text, so the refresh after it
-    // doesn't make it again)
-    this.thread.showChanged();
-    if (this.holdUndo) this.markDirty(30); else this.checkpoint(true);
-    this.stampNote();
-    // (an update on stage: lights an earlier off-stage save kept as they were show what the cue has now,
-    // which is what the programmer just showed)
-    if (!this.unseen?.shown && this.engine.keptLook(list.id).length) this.engine.letKeptGo(list.id, ids);
-    this.engine.refresh();                     // if it's on stage, it shows the update right away
-    return true;
-  }
+  updateCue(id: string, listId = this.currentList, opt: { cueOnly?: boolean } = {}): boolean { return rec.updateCue(this, id, listId, opt); }
 
   // ---- tracking in a play (R22-4, R22-5): what Record keeps, how far an edit reaches, Cue only
-  // What Record and Update keep for this list: only the changes, or each touched light's whole look.
-  // The list's own choice; a list without one goes by the show's (settings.recordChanges, the old
-  // way: off unless set, so a show that was saved records as it did).
-  private stampNote() { if (this.trackNote) this.trackNote.rev = this.rev; }
-  recordsChanges(list?: CueList): boolean { return list?.record ? list.record === 'changes' : !!this.show.settings.recordChanges; }
-  setRecordChanges(list: CueList, on: boolean) {
-    this.checkpoint();
-    list.record = on ? 'changes' : 'looks';
-    this.markDirty(0);
-  }
+  recordsChanges(list?: CueList): boolean { return rec.recordsChanges(this, list); }
+  setRecordChanges(list: CueList, on: boolean) { return rec.setRecordChanges(this, list, on); }
   // The last edit to a play that changed other cues than the one it was on: which, and what they had
   // (so Cue only can put them back while nothing else changed since: `rev`).
   trackNote: { list: string; kind: 'update' | 'record' | 'delete' | 'move' | 'paste'; changed: string[]; before: Pick<Cue, 'id' | 'values'>[]; skip: string[]; fids: string[] | null; rev: number } | null = null;
-  // The play's cues as they are now, for reach() after an edit; `changing`: the one cue whose values
-  // the edit writes into (a copy of those, the rest are kept as they are). Not a play: nothing tracks.
-  private trackFrom(list: CueList, changing?: string, fids?: string[]): Pick<Cue, 'id' | 'values'>[] | null {
-    if (!isPlay(list)) return null;
-    return list.cues.map((c) => (c.id === changing ? { id: c.id, values: JSON.parse(JSON.stringify(fids ? Object.fromEntries(fids.filter((f) => c.values[f]).map((f) => [f, c.values[f]])) : c.values)) } : { id: c.id, values: c.values }));
-  }
-  // After an edit: how far it reached. `cueOnly`: put the other cues back at once (the command line's
-  // "cue only"). Otherwise kept for the toast, which offers it. `save`: settle the undo step now (the
-  // edit's own checkpoint comes later).
-  private noteReach(list: CueList, kind: NonNullable<typeof this.trackNote>['kind'], before: Pick<Cue, 'id' | 'values'>[], skip: string[], fids: string[] | null, cueOnly: boolean, save = true) {
-    const r = reach(before, list.cues, new Set(skip), fids ? new Set(fids) : null, cueOnly);
-    this.trackNote = null;
-    if (cueOnly || !r.changed.length) return;
-    this.trackNote = { list: list.id, kind, changed: r.changed, before, skip, fids, rev: -1 };
-    if (save) { this.checkpoint(); this.stampNote(); }
-  }
-  // (the command line's copy, move and delete go through this too)
-  noteTracked(list: CueList, kind: NonNullable<typeof this.trackNote>['kind'], before: Pick<Cue, 'id' | 'values'>[], skip: string[], fids: string[] | null, cueOnly: boolean) {
-    this.noteReach(list, kind, before, skip, fids, cueOnly);
-    if (cueOnly) this.engine.refresh(list.id);
-  }
-  // What the last edit did to the cues after it, in words ("Tracks on into cues 13 to 17"); empty when nothing.
-  get trackSaid(): string {
-    const n = this.trackNote, l = n && this.show.cueLists.find((x) => x.id === n.list);
-    if (!n || !l) return '';
-    const at = n.changed.map((id) => l.cues.findIndex((c) => c.id === id)).filter((i) => i >= 0).sort((a, b) => a - b);
-    if (!at.length) return '';
-    const what = cuesSaid(at.map((i) => cueNumber(l, i)), at, at.map((i) => l.cues[i].name)), one = at.length === 1, cap = what[0].toUpperCase() + what.slice(1);
-    if (n.kind === 'delete') return `${cap} ${one ? 'changes' : 'change'}: ${one ? 'it loses' : 'they lose'} what the deleted cue tracked into ${one ? 'it' : 'them'}`;
-    if (n.kind === 'move') return `${cap} ${one ? 'looks' : 'look'} different now`;
-    return `It tracks on into ${what}`;
-  }
-  // "Cue only" after the fact: the cues the last edit changed look as they did before it (its values
-  // written into the first of them, as a desk's cue only). One step to undo. How many values; 0:
-  // nothing to do, or something else changed since (then nothing is done).
-  cueOnly(): number {
-    const n = this.trackNote, l = n && this.show.cueLists.find((x) => x.id === n.list);
-    if (!n || !l) return 0;
-    this.checkpoint();
-    if (this.rev !== n.rev) { this.trackNote = null; return 0; }
-    const r = reach(n.before, l.cues, new Set(n.skip), n.fids ? new Set(n.fids) : null, true);
-    this.trackNote = null;
-    if (!r.pinned) return 0;
-    this.thread.showChanged();
-    this.checkpoint(true);
-    this.engine.refresh(l.id);
-    return r.pinned;
-  }
+  private trackFrom(list: CueList, changing?: string, fids?: string[]): Pick<Cue, 'id' | 'values'>[] | null { return rec.trackFrom(this, list, changing, fids); }
+  private noteReach(list: CueList, kind: NonNullable<typeof this.trackNote>['kind'], before: Pick<Cue, 'id' | 'values'>[], skip: string[], fids: string[] | null, cueOnly: boolean, save = true) { return rec.noteReach(this, list, kind, before, skip, fids, cueOnly, save); }
+  noteTracked(list: CueList, kind: NonNullable<typeof this.trackNote>['kind'], before: Pick<Cue, 'id' | 'values'>[], skip: string[], fids: string[] | null, cueOnly: boolean) { return rec.noteTracked(this, list, kind, before, skip, fids, cueOnly); }
+  get trackSaid(): string { return rec.trackSaid(this); }
+  cueOnly(): number { return rec.cueOnly(this); }
 
   // ---- effects
   // A new effect on the selection (or a group), started at once so you see it.
@@ -4450,69 +3946,13 @@ class App {
   addStandardPresets() { return addStandardPresets(this.show); }
 
   // ---- live pages
-  // A show without a page of its own gets the generated one, built once per change of the show:
-  // through the show's proxies that's ~100 ms on the big demo, and the phone remote reads `pages`
-  // (and `livePage`) several times a tick. Built on every read, a phone on the demo froze the laptop.
-  get pages(): Page[] {
-    if (this.show.pages.length) return this.show.pages;
-    const show = this.show, rev = this.rev, go = this.goList, c = this.generated;
-    if (c && c.show === show && c.rev === rev && c.go === go) return c.pages;
-    const pages = untrack(() => buskingPages(show, go));
-    this.generated = { show, rev, go, pages };
-    return pages;
-  }
-  private generated: { show: Show; rev: number; go: string; pages: Page[] } | null = null;
-  // A locked live page is the service mode for the whole show: only playing, nothing that edits
-  // or leaves it (other pages can still be played, they're locked too).
-  // Pages first: with nothing locked this never reads the view, so switching views doesn't rebuild Live's GO strip.
-  get locked() { return this.show.pages.some((p) => p.locked) && this.view === 'live'; }
-  // Lock (or unlock) every page for the service; locking also leaves Edit mode, whoever asks.
-  // Not an undo step: Ctrl+Z never locks or unlocks (after unlocking, it locked the page again
-  // instead of taking back what was done); every step Undo restores keeps the lock as it is now.
-  lockShow(on: boolean) {
-    this.checkpoint();                       // (what came before is its own step)
-    const pages = this.ownPages();
-    for (const p of pages) p.locked = on;
-    if (on) {
-      this.editPage = false; this.show.settings.lockPage = pages.some((p) => p.id === this.page) ? this.page : pages[0].id;
-      if (this.livePage?.go === false) this.autoGo = 0;      // a staff page: its looks stay as tapped
-    }
-    else { if (this.show.settings.lockPage && pages.some((p) => p.id === this.show.settings.lockPage)) this.page = this.show.settings.lockPage; delete this.show.settings.lockPage; }
-    this.keepOutput();
-    this.quietSave();
-  }
-  // The show saved as it is now without making an undo step of the change (the lock)
-  private quietSave() {
-    const json = JSON.stringify(this.show);
-    this.thread.showChanged(); this.thread.showJsonIs(json);
-    if (json === this.lastSnap) return;
-    this.lastSnap = json; this.rev++;
-    this.persist(json);
-  }
-  // A forgotten PIN (or a show someone else locked): open the app with #unlock and confirm.
-  async unlockByLink() {
-    if (!this.show.pages.some((p) => p.locked)) return;
-    if (!(await ui.confirm('Unlock this show?', 'For a forgotten PIN: the show is unlocked and its PIN removed. Lock it again (and set a new PIN) from the padlock in Live.', 'Unlock', false))) return;
-    this.lockShow(false);
-    delete this.show.settings.lockPin;
-    ui.toast('Unlocked, the PIN is gone');
-  }
-  // Lock with a PIN: asks for it (empty: none), keeps it with the show, locks. False: cancelled.
-  async pinLock(): Promise<boolean> {
-    // (the show keeps only the PIN's hash: it can't be shown again; empty keeps the one it has)
-    const has = !!this.show.settings.lockPin;
-    const pin = await ui.ask('Lock with a PIN', '', { label: 'PIN', ok: 'Lock', digits: true, empty: true,
-      hint: has ? '3 to 8 digits. Empty: the PIN it has now.' : '3 to 8 digits. Empty: no PIN, holding the padlock unlocks.',
-      check: (v) => (!v ? '' : /\D/.test(v) ? 'Digits only' : v.length < 3 || v.length > 8 ? 'A PIN is 3 to 8 digits' : ''),
-      body: 'This page only, for playing: no other pages, no editing, no masters. Holding the padlock asks for the PIN.' });
-    if (pin === null) return false;
-    const p = pin.trim();
-    if (p && !/^\d{3,8}$/.test(p)) { ui.toast('A PIN is 3 to 8 digits'); return false; }
-    if (p) this.show.settings.lockPin = pinHash(p);
-    this.lockShow(true);
-    ui.toast(p || has ? 'Locked for the show. Hold the padlock and type the PIN to unlock.' : 'Locked for the show: only playing. Hold the padlock to unlock.', 4000);
-    return true;
-  }
+  // (the Live pages, their buttons, holds and fog: the bodies are in app/livePages.svelte.ts)
+  get pages(): Page[] { return live.pages(this); }
+  generated: { show: Show; rev: number; go: string; pages: Page[] } | null = null;
+  get locked() { return live.locked(this); }
+  lockShow(on: boolean) { return live.lockShow(this, on); }
+  unlockByLink() { return live.unlockByLink(this); }
+  pinLock(): Promise<boolean> { return live.pinLock(this); }
   // A box the red bar speaks for: it was live and dropped, or it isn't connected while the lights
   // are expected on (the show locked for the service, not in a second tab; or picked up after a
   // restart and playing). The box's pill then leaves the button to the bar.
@@ -4534,277 +3974,40 @@ class App {
     const playing = Object.values(this.status).some((s) => s?.running);
     return ((this.locked && !this.othersPlay) || (playing && this.coldStart)) && b.state !== 'opening' && b.state !== 'asking';
   }
-  // The live page on screen: the locked one while locked, else the one picked.
-  get livePage(): Page | undefined {
-    const pages = this.pages, lp = this.locked ? this.show.settings.lockPage : undefined;
-    return (lp && pages.find((p) => p.id === lp)) || pages.find((p) => p.id === this.page) || pages[0];
-  }
-  // Live's next or previous page (PageDown / PageUp, a Next page button, a pedal), round at the ends.
-  // Not while locked for the service: the page it was locked on is the only one then.
-  stepPage(by: 1 | -1): boolean {
-    const ps = this.pages;
-    if (this.locked) { ui.toast('Locked for the show: this page only', 2500); return false; }
-    if (ps.length < 2) return false;
-    const i = Math.max(0, ps.findIndex((p) => p.id === this.page));
-    this.page = ps[(i + by + ps.length) % ps.length].id;
-    return true;
-  }
-  // The generated page becomes a real one the moment you edit it.
-  ownPages() {
-    if (!this.show.pages.length) { this.show.pages.push(...buskingPages(this.show, this.goList)); if (!this.show.pages.some((p) => p.id === this.page)) this.page = this.show.pages[0].id; }
-    return this.show.pages;
-  }
-  // On a page locked for the service the masters are out of reach: a slip of the thumb mustn't take
-  // the room dark or stop the show (Blackout: holding the one at the top).
-  lockedOut(w: Widget) {
-    // (every level fader alike: an effect's went on working while a list's was greyed; one that whoever
-    // locked it ticked "Works while locked" stays in reach: the house lights for the video, review 28)
-    return this.locked && ((w.type === 'fader' && !w.whileLocked && (w.target === 'grand' || w.target === 'list' || w.target === 'bpm' || w.target === 'fxSpeed' || w.target === 'fxSize' || w.target === 'effect' || w.target === 'group'))
-      || (w.type === 'special' && (w.do === 'fadeOut' || w.do === 'releaseAll' || w.do === 'tap' || w.do === 'one' || w.do === 'blackout')));
-  }
+  get livePage(): Page | undefined { return live.livePage(this); }
+  stepPage(by: 1 | -1): boolean { return live.stepPage(this, by); }
+  ownPages() { return live.ownPages(this); }
+  lockedOut(w: Widget) { return live.lockedOut(this, w); }
   // counts up at each look or list button pressed by hand (Live's bar about Blind calls on it)
   handPress = $state(0);
   // A button set to "hold to fire": it goes only once it's held HOLD_MS (a tile, its key, a pad), so
   // a foot brushing the pedal or a stray tap doesn't put the blinders on; let go sooner: nothing, said
-  private holding = new Map<string, ReturnType<typeof setTimeout> | 'fired'>();
-  // `at`: when it was pressed (the event's own time, ms on the performance.now() clock), for Tap
-  fireWidget(w: Widget, down: boolean, instant = false, at?: number) {
-    if (!w.hold || instant || this.lockedOut(w)) return this.fireNow(w, down, at);
-    const was = this.holding.get(w.id);
-    if (down) {
-      if (was) return;                                   // (a key's repeat, a second finger)
-      this.holding.set(w.id, setTimeout(() => { this.holding.set(w.id, 'fired'); this.fireNow(w, true); }, HOLD_MS));
-      return;
-    }
-    this.holding.delete(w.id);
-    if (was === 'fired') return this.fireNow(w, false);
-    if (was) { clearTimeout(was); ui.toast(`${w.label || 'This button'}: hold it a moment to fire`, 2000); }
-  }
-  private fireNow(w: Widget, down: boolean, at?: number) {
-    if (down && (w.type === 'cue' || (w.type === 'list' && w.action !== 'release' && w.action !== 'select'))) this.handPress++;
-    if (this.lockedOut(w)) {
-      if (down) ui.toast(w.type === 'special' && w.do === 'blackout' ? 'Locked for the show: hold Blackout at the top' : 'Locked for the show: this one is out of reach until you unlock', 2500);
-      return;
-    }
-    // a machine's shot that won't come out: it plays (the stage shows it), and says why (blind:
-    // nothing goes out; safe: confetti, flames, sparks and CO2 wait for arming; bubbles just blow)
-    if (down && w.type === 'list' && (!this.sfxArmed || this.output !== 'live')) {
-      const l = this.show.cueLists.find((x) => x.id === w.list);
-      const gated = !!l && isMachineList(l, this.isMachineFx) && (listRisk(this.show, l.id, machines(this.show)) === 'hazard' || listRisk(this.show, l.id, machines(this.show)) === 'once');
-      if (l && this.output !== 'live' && isMachineList(l, this.isMachineFx)) ui.toast(`${l.name}: blind, so nothing goes out (the stage here shows it).`, 5000);
-      else if (gated) ui.toast(`${l!.name}: the machines are safe, so nothing fires (the stage here shows it). Hold Arm at the top to arm them.`, 5000);
-    }
-    switch (w.type) {
-      case 'list': {
-        if (w.action === 'flash') { const list = w.list; this.engine.flash(list, down); this.capHold(w.id, down, () => this.engine.flash(list, false)); return; }
-        if (!down) return;
-        if (w.action === 'select') { this.chooseLiveList(w.list); return; }
-        if (w.action === 'go') this.go(w.list);                       // (the double-press guard: tiles, pads, phones)
-        else if (w.action === 'back') this.back(w.list);
-        else if (w.action === 'toggle') { this.keepMoment(); if (!this.engine.isOn(w.list)) { this.played(w.list); this.followSel = true; } this.engine.toggle(w.list); }   // (switching one off isn't a look going up)
-        else if (w.action === 'release') { this.keepMoment(); this.engine.release(w.list); }
-        else if (w.action === 'solo') {
-          this.keepMoment();
-          this.played(w.list);
-          for (const l of this.show.cueLists) if (l.id !== w.list && (l.priority ?? 'normal') !== 'high' && this.engine.isOn(l.id)) this.engine.release(l.id);
-          this.engine.start(w.list);
-          this.followSel = true;
-        }
-        return;
-      }
-      case 'cue': {
-        if (!down) return;
-        const l = this.show.cueLists.find((x) => x.id === w.list);
-        const i = l?.cues.findIndex((c) => c.id === w.cue) ?? -1;
-        const st = this.engine.status(w.list);
-        // the look that's already on (or fading in): a second tap leaves it alone, no restart, no jump
-        // (but it does what any look tap does: ends a blackout, brings a faded-out master back)
-        if (i < 0) return;
-        if (st.running && !st.releasing && st.at === i) { if (this.blackout || this.fadedOut) this.played(); return; }
-        this.keepMoment();
-        this.played(w.list);
-        this.engine.jumpTo(w.list, i);
-        this.pressToSong(`list:${w.list}`, { do: 'goto', list: w.list, cue: w.cue }, at);
-        // (the picked card follows, as with GO: Update in Program went into a card picked earlier, the
-        // tweak vanished from the stage and a look not playing got it, review 17)
-        this.followSel = true;
-        this.songTakesOver(w.list);
-        this.holdAuto(w.list);
-        return;
-      }
-      case 'effect':
-        if (w.action === 'flash') { const fx = w.effect; this.flashEffect(fx, down); this.capHold(w.id, down, () => this.flashEffect(fx, false)); this.holdToSong(w.id, down, 'fx', { do: 'effect', effect: fx, on: true }, at); }
-        else if (down) {
-          this.onStage(() => { this.toggleEffect(w.effect); if (this.engine.liveEffects().includes(w.effect)) this.fromTile.add(w.effect); else this.fromTile.delete(w.effect); });
-          this.holdToSong(`fx:${w.effect}`, this.engine.liveEffects().includes(w.effect), 'fx', { do: 'effect', effect: w.effect, on: true }, at);
-        }
-        return;
-      case 'fog':
-        if (down) this.fogOn(w.id, w.fixtures, w.level, w.max); else this.fogOff(w.id);
-        return;
-      case 'group': {
-        const g = this.show.groups.find((x) => x.id === w.group);
-        if (!g) return;
-        if (down) {
-          this.holdOn(w.id, Object.fromEntries(g.fixtures.map((id) => [id, groupFlash(g, id, this.caps(id).cells, { intensity: w.level, ...(w.strobe ? { strobe: w.strobe } : {}), ...(w.white ? { color: { r: 1, g: 1, b: 1 } } : {}) })])));
-          this.fogUntil = { ...this.fogUntil, [w.id]: performance.now() + GROUP_FLASH_MAX * 1000 };   // never stuck on
-        } else this.fogOff(w.id);
-        return;
-      }
-      case 'preset':
-        // a colour or a position over what's playing, until it's tapped again (or Clear): the looks
-        // go on underneath. Another one for the same lights takes its place.
-        if (down) this.onStage(() => this.tapPreset(w.preset, w.group));
-        return;
-      case 'song':
-        // the set list on stage: Play / pause, Next song, Next part (a tap, a key, a pedal)
-        if (!down) return;
-        if (w.do === 'next') this.nextSong(); else if (w.do === 'part') this.nextPart(); else this.songPlay();
-        return;
-      case 'special':
-        // Blinder: every light full white while held. Drop: that, plus the strobes going and a fog
-        // burst (fog with its usual hard maximum). Both let go on release, and never stay on.
-        if (w.do === 'blinder' || w.do === 'drop') {
-          const hit: BurstAttr = w.do === 'drop' ? 'strobe' : 'blinder';
-          this.holdToSong(w.id, down, 'special', { do: 'burst', attr: hit, seconds: 1 }, at);
-          if (!down) { this.fogOff(w.id); this.fogOff(`${w.id}:fog`); return; }
-          const light = this.show.fixtures.filter((f) => { const c = this.caps(f.id); return !c.fog && (c.intensity || c.color || c.white || c.cct); });
-          // Drop: the strobes strobe; a rig without any strobes the whole rig (a light with no strobe
-          // channel blinks its level, see the engine)
-          const own = w.do === 'drop' ? light.filter((f) => this.kinds[f.id] === 'strobe' || (this.caps(f.id).strobe && !this.caps(f.id).color)) : [];
-          const strobes = w.do === 'drop' && !own.length ? light : own;
-          this.holdOn(w.id, Object.fromEntries([
-            ...light.map((f) => [f.id, { intensity: 1, color: { r: 1, g: 1, b: 1 }, strobe: 0 }]),
-            ...strobes.map((f) => [f.id, { intensity: 1, ...(own.length ? {} : { color: { r: 1, g: 1, b: 1 } }), strobe: 0.85 }]),
-          ]));
-          this.fogUntil = { ...this.fogUntil, [w.id]: performance.now() + GROUP_FLASH_MAX * 1000 };
-          const fog = this.show.fixtures.filter((f) => this.caps(f.id).fog).map((f) => f.id);
-          if (w.do === 'drop' && fog.length && !w.noFog) this.fogOn(`${w.id}:fog`, fog, 1, 10);
-          return;
-        }
-        if (!down) return;
-        if (w.do === 'blackout') { if (this.pressBlackout(at)) this.pressToSong('special', { do: 'blackout', on: this.blackout }, at); }
-        else if (w.do === 'fadeOut') this.pressFadeOut(w.seconds ?? 5, at);
-        else if (w.do === 'releaseAll') this.onStage(() => { this.releaseAll(); if (this.onlyTapped) this.programmer = {}; });   // (the colours tapped on Live too)
-        else if (w.do === 'tap') this.tap(at !== undefined ? at / 1000 : undefined);   // (when it was pressed: a busy page handles it late)
-        else if (w.do === 'one') this.setOne(at !== undefined ? at / 1000 : undefined);
-        else if (w.do === 'nextPage' || w.do === 'prevPage') this.stepPage(w.do === 'nextPage' ? 1 : -1);
-        else if (w.do === 'stopEffects') {
-          // everything stops moving: the ones started by hand, and the ones the cues on stage run
-          // (their looks stay; the next cue brings its own effects again), said so
-          this.stopAllEffects();
-          const fromCues = this.engine.muteCueEffects();
-          if (fromCues.length) {
-            const names = fromCues.map((id) => this.show.effects.find((e) => e.id === id)?.name).filter(Boolean);
-            ui.toast(`Stopped, ${names.join(', ')} too (${names.length > 1 ? 'they come' : 'it comes'} back with the next cue that runs ${names.length > 1 ? 'them' : 'it'})`, 5000);
-          }
-        }
-        return;
-    }
-  }
-  consoleLevel(to: string): number {
-    const [k, id] = to.split(/:(.*)/s);
-    if (k === 'grand') return this.grandMaster;
-    if (k === 'list') { const s = this.engine.status(id); return s.running && !s.releasing ? s.master : 0; }
-    if (k === 'group') return this.groupMasters[id] ?? 1;
-    return this.look[id]?.intensity ?? 0;
-  }
-  // A console fader by what it moves ('grand', 'list:<id>', 'group:<id>', 'light:<id>')
-  consoleFader(to: string, v: number) {
-    v = Math.max(0, Math.min(1, v));
-    const [k, id] = to.split(/:(.*)/s);
-    if (k === 'grand') this.grandMaster = v;
-    else if (k === 'list' && this.show.cueLists.some((l) => l.id === id)) {
-      const was = this.engine.status(id);
-      this.playbackFader(id, v);
-      // (started from a controller: said when it would fire machines that aren't armed)
-      if (v > 0.03 && (!was.running || was.releasing)) { const n = this.safeNote(id); if (n) ui.toast(`${this.show.cueLists.find((l) => l.id === id)?.name}${n}`, 3000); }
-    }
-    else if (k === 'group' && this.show.groups.some((g) => g.id === id)) this.groupMasters = { ...this.groupMasters, [id]: v };
-    else if (k === 'light' && this.show.fixtures.some((f) => f.id === id)) this.setLevelOf([id], v);
-  }
+  holding = new Map<string, ReturnType<typeof setTimeout> | 'fired'>();
+  fireWidget(w: Widget, down: boolean, instant = false, at?: number) { return live.fireWidget(this, w, down, instant, at); }
+  consoleLevel(to: string): number { return live.consoleLevel(this, to); }
+  consoleFader(to: string, v: number) { return live.consoleFader(this, to, v); }
   pickupAt = $state<{ id: string; v: number } | null>(null);     // a MIDI fader on the live page not caught up yet
-  setFader(w: Widget, v: number) {
-    if (w.type !== 'fader' || this.lockedOut(w)) return;
-    // (the tempo goes to the output thread as it is, not in the show: only a save then)
-    if (w.target === 'bpm') this.markDirty(350, false);
-    else if (w.target === 'effect') this.markDirty();
-    v = Math.max(0, Math.min(1, v));
-    if (w.target === 'grand') this.grandMaster = v;
-    else if (w.target === 'bpm') this.show.settings.bpm = Math.round(40 + v * 160);
-    // (the middle as made; a quarter to four times as fast, nothing to twice as big; near the middle it
-    // snaps to it, a fader's centre detent)
-    else if (w.target === 'fxSpeed') this.fxSpeed = Math.abs(v - 0.5) < 0.03 ? 1 : 4 ** (2 * v - 1);
-    else if (w.target === 'fxSize') this.fxSize = Math.abs(v - 0.5) < 0.03 ? 1 : 2 * v;
-    // (a list's fader works as the console's: up from 0 starts the list, down to 0 lets it go)
-    else if (w.target === 'list' && w.ref) this.consoleFader(`list:${w.ref}`, v);
-    else if (w.target === 'effect') { const fx = this.show.effects.find((e) => e.id === w.ref); if (fx) fx.params = { ...fx.params, level: v }; }
-    else if (w.target === 'group' && w.ref) this.groupMasters = { ...this.groupMasters, [w.ref]: v };
-  }
+  setFader(w: Widget, v: number) { return live.setFader(this, w, v); }
 
   // Held buttons (flash, fog) put values on the live layer: on top of everything, never recorded,
   // gone when let go. Several can hold the same fixture; the last one pressed wins until released.
-  private holds = new Map<string, Record<string, Values>>();
-  holdOn(widget: string, values: Record<string, Values>) {
-    this.holds.delete(widget);
-    this.holds.set(widget, values);
-    this.rebuildLive();
-  }
-  holdOff(widget: string) { if (this.holds.delete(widget)) this.rebuildLive(); }
-  private rebuildLive() {
-    const live: Record<string, Values> = {};
-    for (const v of this.holds.values()) for (const [id, x] of Object.entries(v)) live[id] = { ...live[id], ...x };
-    this.live = live;
-  }
+  holds = new Map<string, Record<string, Values>>();
+  holdOn(widget: string, values: Record<string, Values>) { return live.holdOn(this, widget, values); }
+  holdOff(widget: string) { return live.holdOff(this, widget); }
   // Anything held lets go by itself after GROUP_FLASH_MAX, however it's held (a finger, a stuck
   // MIDI pad, a phone): fogUntil carries the deadline, expire() lets go of what the widget pressed.
   // What to let go of is taken when it's pressed: the button edited or removed meanwhile still lets go.
-  private capped = new Map<string, () => void>();
-  capHold(id: string, down: boolean, letGo: () => void) {
-    if (down) { this.capped.set(id, letGo); this.fogUntil = { ...this.fogUntil, [id]: performance.now() + GROUP_FLASH_MAX * 1000 }; }
-    else { this.capped.delete(id); this.fogOff(id); }
-  }
-  private expire(id: string) {
-    const letGo = this.capped.get(id);
-    this.capped.delete(id);
-    letGo?.();
-    this.fogOff(id);
-  }
-  // Fog: on while held (or for a burst), never longer than the widget's hard maximum.
-  fogOn(widget: string, fixtures: string[], level: number, maxSeconds: number) {
-    // (a time that isn't a number would never come: such a button fogs 10 s)
-    let secs = Math.max(0.5, Math.min(MAX_FOG, Number.isFinite(maxSeconds) ? maxSeconds : 10));
-    // the machines' share of the time (show settings, 30 s in 5 min unless set): a press over it is
-    // held back or cut short, and says so (the duty counts every press, review 26)
-    const machines = fixtures.filter((id) => this.caps(id).fog), d = dutyOf(this.show.settings.fogDuty), now = performance.now();
-    if (machines.length && d) {
-      const a = this.fogDuty.allow(machines, now, secs, d);
-      if (a.secs <= 0) {
-        this.fogRest = { ...this.fogRest, [widget.replace(/:fog$/, '')]: now + a.again * 1000 };
-        if (now - this.fogSaid > 3000) { this.fogSaid = now; ui.toast(`Fog holds back: ${d.on} s in ${fmtPer(d.per)} is its limit. Again in ${fmtWait(a.again)}`, 4000); }
-        return;
-      }
-      if (a.secs < secs - 0.05 && now - this.fogSaid > 3000) { this.fogSaid = now; ui.toast(`Fog for ${a.secs.toFixed(1)} s only: ${d.on} s in ${fmtPer(d.per)} is its limit`, 3500); }
-      secs = a.secs;
-      this.fogDuty.start(machines, now, now + secs * 1000);
-      this.fogBy.set(widget, machines);
-    }
-    this.holdOn(widget, Object.fromEntries(fixtures.map((id) => [id, this.caps(id).fog ? { fog: level, haze: level } : { intensity: level }])));
-    this.fogUntil = { ...this.fogUntil, [widget]: now + secs * 1000 };
-  }
+  capped = new Map<string, () => void>();
+  capHold(id: string, down: boolean, letGo: () => void) { return live.capHold(this, id, down, letGo); }
+  private expire(id: string) { return live.expire(this, id); }
+  fogOn(widget: string, fixtures: string[], level: number, maxSeconds: number) { return live.fogOn(this, widget, fixtures, level, maxSeconds); }
   // the fog machines' time (fogOn), what each press fogged, when a held-back button can again
-  private fogDuty = new FogDuty();
-  private fogBy = new Map<string, string[]>();
-  private fogSaid = -1e9;
+  fogDuty = new FogDuty();
+  fogBy = new Map<string, string[]>();
+  fogSaid = -1e9;
   fogRest = $state.raw<Record<string, number>>({});
-  fogBurst(w: Widget & { type: 'fog' }) { this.fogOn(w.id, w.fixtures, w.level, Math.min(w.burst, w.max)); }
-  fogOff(widget: string) {
-    const m = this.fogBy.get(widget);
-    if (m) { this.fogDuty.stop(m, performance.now()); this.fogBy.delete(widget); }
-    this.holdOff(widget);
-    const { [widget]: _gone, ...rest } = this.fogUntil;
-    this.fogUntil = rest;
-  }
+  fogBurst(w: Widget & { type: 'fog' }) { return live.fogBurst(this, w); }
+  fogOff(widget: string) { return live.fogOff(this, widget); }
 
   // GO, Back and a jump make the selection follow playback again (like a playhead); picking a
   // card yourself stops that until the next one.
@@ -4840,7 +4043,7 @@ class App {
   // a list put on its new cue by Record, not by GO (a play wasn't running): the GO bar offers From the
   // top, the dress rehearsal's first GO played 13 after the missed 12.5 went in
   parkedBy = $state<string | null>(null);
-  private played(list?: string) {
+  played(list?: string) {
     this.parkedBy = null;
     if (this.blackout) this.blackout = false;
     if (this.autoGo > 0) this.autoSkip = this.engine.beatCount + 2 * this.autoGo;   // Auto GO: not half a beat later
@@ -4852,7 +4055,7 @@ class App {
   // back by its clock (the show stays the same at every moment). Said, with the way to keep it: the
   // press was gone two seconds later and nothing said why. (Once in a while, not at every tap.)
   private songSaidAt = -Infinity;
-  private songTakesOver(list: string) {
+  songTakesOver(list: string) {
     const T = this.timeline;
     if (!T.playing || this.recPresses || performance.now() - this.songSaidAt < 15000) return;
     const next = (this.show.timeline?.items ?? []).filter((x) => x.lane === `list:${list}` && x.at > T.position).sort((a, b) => a.at - b.at)[0];
@@ -4900,11 +4103,11 @@ class App {
     return it.id;
   }
   // a press that is one thing at one moment (a look, Blackout)
-  private pressToSong(lane: string, a: TimelineAction, at?: number) { const t = this.songTimeAt(at); if (t !== undefined) this.onSong(lane, a, t); }
+  pressToSong(lane: string, a: TimelineAction, at?: number) { const t = this.songTimeAt(at); if (t !== undefined) this.onSong(lane, a, t); }
   // something held (a flash, a Blinder, an effect switched on): its bar starts at the press and ends
   // where it's let go (until then it runs to the end of the show). Let go after the song stopped: it
   // ends where the song stopped.
-  private holdToSong(key: string, down: boolean, lane: string, a: TimelineAction, at?: number) {
+  holdToSong(key: string, down: boolean, lane: string, a: TimelineAction, at?: number) {
     const T = this.timeline, tl = this.show.timeline;
     if (down) {
       const t = this.songTimeAt(at);
@@ -4930,7 +4133,7 @@ class App {
     this.holdAuto(id);
   }
   // (the first dance pressed while Auto GO runs: it stays until GO, it was gone after a bar or two)
-  private holdAuto(id: string) {
+  holdAuto(id: string) {
     if (this.autoGo > 0 && id === this.liveList?.id && !this.autoHeld) { this.autoHeld = true; ui.toast('Auto GO waits on this look. GO goes on, and Auto GO with it.', 4500); }
   }
   // ---- how it was before the last press (app/moments.ts)
@@ -5545,7 +4748,7 @@ class App {
   }
   // The levels and knobs the song has where it's stopped stay (the stage is the song's there, not a
   // step brighter for being paused), each list's until it's moved by hand.
-  private parked: { at: number; stamps: Map<string, number> } | null = null;
+  parked: { at: number; stamps: Map<string, number> } | null = null;
   // Paused: the same, and a strobe or blinder that was going on goes on (never longer than a held flash)
   timelinePaused() {
     this.parkLevels();
@@ -5682,7 +4885,7 @@ class App {
   // Another show is coming in (replaceShow): the engine's commands that stop the old one's lists
   // go to the output thread as they are, without the show (it's the old one still) and without a save.
   private replacing = false;
-  private replaceShow(s: Show) {
+  replaceShow(s: Show) {
     this.replacing = true; this.thread.holdShow = true;
     try { this.replaceShowNow(s); } finally { this.replacing = false; this.thread.holdShow = false; }
     // the output thread gets the show that's open now, at once (its text was just made for undo).
@@ -5730,14 +4933,6 @@ class App {
   }
 }
 
-// A quick fingerprint of a saved show (FNV-1a over the text): two tabs tell whether they hold the same.
-// (not counting when it was saved: a save stamps meta.modified, the show is the same)
-function textSum(text: string) {
-  const t = text.replace(/"modified":"[^"]*"/, '').replace(/,"changed":"[^"]*"/, '');   // (with its comma: the show on screen doesn't carry it, its saves do)
-  let h = 0x811c9dc5;
-  for (let i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 0x01000193);
-  return `${t.length}:${h >>> 0}`;
-}
 // (letters of any language stay: "Bühnenshow Größe" was saved as B_hnenshow_Gr_e)
 const fileName = (s: Show) => (s.meta.name || 'show').replace(/[^\p{L}\p{N}_-]+/gu, '_');
 // a show file's name with when it was saved ("Tour 2026-12-23 18.40"): two laptops' copies tell apart

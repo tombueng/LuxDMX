@@ -47,6 +47,9 @@ test('the camera flies to the selected lights: "Selected" on the 3D stage, "Show
 // The others used to wait until shown, and flew off to whatever was picked then, minutes later.
 test('"Show it in 3D": a view opened later doesn\'t fly off to whatever is picked by then', async ({ page }) => {
   test.setTimeout(150_000);
+  // (the page's clock is Playwright's: "a while later" is a jump of it, not a 16 s sleep. It runs on
+  // by itself as a real one would in between)
+  await page.clock.install();
   await openConnected(page);
   await patch(page, 'gen-mover8', 6, 0, 'Head');
   const tabs = page.locator('.top .modes');
@@ -59,8 +62,9 @@ test('"Show it in 3D": a view opened later doesn\'t fly off to whatever is picke
   await page.locator('.ctx').getByRole('menuitem', { name: 'Show it in 3D' }).click();
   await expect.poll(() => page.evaluate(() => !!(window as any).__stage3d?.internals), { timeout: 45000 }).toBe(true);
   await expect.poll(() => offCentre(page, 'Head 5'), { timeout: 20000 }).toBeLessThan(0.25);
-  // a while later another light is picked, and Live is opened: its stage takes over and stays put
-  await page.waitForTimeout(16000);
+  // a while later (past the 15 s an ask stays open, Stage3D.svelte) another light is picked, and Live
+  // is opened: its stage takes over and stays put
+  await page.clock.fastForward(16_000);
   await page.locator('.fl li[data-fixture="Head 1"]').click();
   await tabs.getByRole('tab', { name: 'Live' }).click();
   await expect(page.locator('div.live')).toBeVisible();

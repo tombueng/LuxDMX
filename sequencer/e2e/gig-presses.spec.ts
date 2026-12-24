@@ -49,7 +49,10 @@ test('Tap on Live goes on the press, timed by it: a busy page and long presses l
   await page.evaluate(() => { (window as any).__luxdmx.show.settings.bpm = 90; });
   await page.waitForTimeout(2200);
   for (let i = 0; i < 5; i++) { const t0 = Date.now(); await page.keyboard.press('n'); await page.waitForTimeout(Math.max(0, 500 - (Date.now() - t0))); }
-  await expect.poll(() => bpm(page)).toBeGreaterThanOrEqual(112);
+  // (by the presses' own times again: a loaded machine sends the keys a little late, 111 was seen)
+  await expect.poll(() => bpm(page)).toBeGreaterThanOrEqual(100);
+  const keyed = await page.evaluate(() => { const t = (window as any).__luxdmx.tapTimes as number[]; return 60 * (t.length - 1) / (t[t.length - 1] - t[0]); });
+  expect(Math.abs(await bpm(page) - keyed)).toBeLessThanOrEqual(3);
   expect(await bpm(page)).toBeLessThanOrEqual(128);
 });
 
@@ -106,9 +109,8 @@ test('Blackout on the top bar is a press Put back brings back from', async ({ pa
   await page.locator('.strip').getByRole('button', { name: 'As it was before' }).click();
   await expect.poll(() => page.evaluate(() => (window as any).__luxdmx.blackout)).toBe(false);
   // back to the look before the Blackout, not to the stage before the look (the press was skipped)
-  await page.waitForTimeout(1200);
-  expect(await page.evaluate((x) => (window as any).__luxdmx.engine.isOn(x), list)).toBe(true);
-  expect((await channels(0, 24)).some((v) => v > 0)).toBe(true);
+  await expect.poll(() => page.evaluate((x) => (window as any).__luxdmx.engine.isOn(x), list)).toBe(true);
+  await expect.poll(async () => (await channels(0, 24)).some((v) => v > 0)).toBe(true);
 });
 
 test('a reload in the middle of Fade out: the fade goes on to dark, and the next press brings back the level it left', async ({ page }) => {

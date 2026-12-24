@@ -178,22 +178,26 @@ test('a template\'s show: its cold-spark moment on the song sends 0 while the ma
     // once, not a moment on the song any more)
     const s = (window as any).__luxdmx.show, f = s.fixtures.find((x: any) => /^Sparks/.test(x.name));
     const b = s.timeline.items.find((i: any) => i.do.do === 'burst' && i.do.attr === 'sparks');
-    return { ch: f.address, at: b.at, confetti: s.timeline.items.some((i: any) => i.do.do === 'burst' && i.do.attr === 'confetti') };
+    return { ch: f.address, at: b.at, len: b.do.seconds ?? 1, confetti: s.timeline.items.some((i: any) => i.do.do === 'burst' && i.do.attr === 'confetti') };
   });
   expect(m.confetti).toBe(false);
-  const through = async () => {
+  // (played through the moment from 1.5 s before it: by the song's own position, not a fixed sleep,
+  // which a busy machine's song didn't get through in time. Fired: as soon as the wire says so)
+  const sparks = (t0: number) => history(0, m.ch).then((h) => h.filter(([at]) => at >= t0).map(([, v]) => v));
+  const through = async (fires: boolean) => {
     const t0 = Date.now();
     await page.evaluate((at) => (window as any).__luxdmx.timeline.seek(at - 1.5), m.at);
-    await page.waitForTimeout(3500);
-    return (await history(0, m.ch)).filter(([at]) => at >= t0).map(([, v]) => v);
+    if (fires) { await expect.poll(async () => Math.max(0, ...(await sparks(t0))), { timeout: 20000 }).toBeGreaterThan(0); return; }
+    await expect.poll(() => page.evaluate(() => (window as any).__luxdmx.timeline.position), { timeout: 20000 }).toBeGreaterThan(m.at + m.len + 0.3);
+    expect(Math.max(0, ...(await sparks(t0)))).toBe(0);
   };
   // safe: played through the moment, nothing
-  expect(Math.max(0, ...(await through()))).toBe(0);
+  await through(false);
   // armed: the same moment fires it (once the first is over: a moment already running when the
   // machines are armed stays quiet, arming never fires one half way through)
   await expect.poll(() => page.evaluate(() => { const a = (window as any).__luxdmx, f = a.show.fixtures.find((x: any) => /^Sparks 1$/.test(x.name)); return a.stageNow[f.id]?.sparks ?? 0; }), { timeout: 10000 }).toBe(0);
   await page.evaluate(() => (window as any).__luxdmx.armMachines(true));
-  expect(Math.max(0, ...(await through()))).toBeGreaterThan(0);
+  await through(true);
   await page.evaluate(() => (window as any).__luxdmx.armMachines(false));
 });
 

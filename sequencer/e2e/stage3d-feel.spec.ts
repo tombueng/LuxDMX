@@ -356,8 +356,7 @@ test('the bar\'s mirror ball turns (no music needed) and throws its dots round t
   await page.evaluate(() => { const a = (window as any).__luxdmx; for (const f of a.show.fixtures) a.programmer[f.id] = { intensity: 0 }; });
   await expect.poll(async () => (await mirror()).dots, { timeout: 8000 }).toBe(0);
   const s0 = (await mirror()).spin[0];
-  await page.waitForTimeout(1200);
-  expect((await mirror()).spin[0]).not.toBe(s0);
+  await expect.poll(async () => (await mirror()).spin[0], { timeout: 10000 }).not.toBe(s0);
   await page.evaluate(() => { const a = (window as any).__luxdmx; for (const f of a.show.fixtures.filter((x: any) => /^Pinspot/.test(x.name))) a.programmer[f.id] = { intensity: 1, color: { r: 1, g: 1, b: 1 } }; });
   await expect.poll(async () => (await mirror()).dots, { timeout: 8000 }).toBeGreaterThan(100);
   expect((await mirror()).hit[0]).toBeGreaterThan(0.9);
@@ -373,8 +372,9 @@ test('the bar\'s mirror ball turns (no music needed) and throws its dots round t
   expect(Math.max(...still) - Math.min(...still)).toBeLessThan(0.3);
   expect(Math.abs((await mirror()).tilt[0])).toBeLessThan(0.05);
   await motor(120 / 255);                                                                 // (clockwise, fast)
-  const a0 = (await mirror()).spin[0];
-  await page.waitForTimeout(1500);
-  const turned = Math.abs((((await mirror()).spin[0] - a0) + Math.PI * 3) % (Math.PI * 2) - Math.PI);
-  expect(turned).toBeGreaterThan(0.4);
+  // (how far it went round, summed a step at a time with its sign: the sway goes back and forth, the
+  // motor one way. Read until it's far enough rather than after a fixed 1.5 s, which a busy page's
+  // fewer frames didn't always get through)
+  let prev = (await mirror()).spin[0], turned = 0;
+  await expect.poll(async () => { const now = (await mirror()).spin[0]; turned += ((now - prev) + Math.PI * 3) % (Math.PI * 2) - Math.PI; prev = now; return Math.abs(turned); }, { timeout: 15000, intervals: [100] }).toBeGreaterThan(0.4);
 });

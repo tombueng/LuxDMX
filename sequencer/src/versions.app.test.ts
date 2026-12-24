@@ -103,4 +103,17 @@ describe('versions of a show', () => {
     await deleteVersions(app.showId);
     expect(await listVersions(app.showId)).toEqual([]);
   });
+  it('a version asked for that the browser can\'t keep is said, not a button that does nothing', async () => {
+    vi.doMock('./store/versions', async (orig) => ({ ...(await orig<typeof import('./store/versions')>()), putVersion: () => Promise.reject(new Error('QuotaExceededError')) }));
+    try {
+      const { app } = await freshApp();
+      smallShow(app);
+      const { ui } = await import('./ui/ui.svelte');
+      const warn = vi.spyOn(ui, 'warn');
+      const quiet = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      expect(await app.keepVersionNow()).toBeUndefined();
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining("Couldn't keep a version"), 10000);
+      expect(quiet).toHaveBeenCalled();
+    } finally { vi.doUnmock('./store/versions'); vi.restoreAllMocks(); }
+  });
 });

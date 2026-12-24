@@ -150,7 +150,7 @@ async function libFetch(url: string, what: string): Promise<Response> {
     for (const k of (await c?.keys().catch(() => [] as Request[])) ?? []) if (keyOfUrl(k.url) === want) { const old = await c!.match(k); if (old) return old; }
     throw new Error(`${what} wasn't picked before on this browser, and the library can't be reached (offline?): it needs the internet once`);
   }
-  if (r.ok && c) await c.put(url, r.clone()).catch(() => {});
+  if (r.ok && c) await c.put(url, r.clone()).catch(() => { /* the cache is full or blocked: it just isn't kept for offline */ });
   return r;
 }
 const urlOf = (e: Entry) => (e.source === 'ofl' ? oflUrl(e.key, commits.ofl || undefined) : qlcUrl(e.key, commits.qlc || undefined));

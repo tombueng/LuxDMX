@@ -15,6 +15,7 @@ export const BUILD: string = import.meta.env.VITE_BUILD ?? 'dev';
 export const LOOK_EVERY_MS = 30 * 60_000;
 // nobody at the keys for this long before a reload (a dialog half filled in mustn't vanish)
 const IDLE_MS = 90_000;
+const RETRY_MS = 15_000;          // not quiet yet: looked at again this much later
 
 // When an update may be put in: `quiet` (the app: nothing playing or held, the show saved), and
 // nobody busy with the app (hidden, or no key or click for a while).
@@ -69,26 +70,30 @@ export function keepUpToDate(app: Updates) {
   if (was) { UPDATED_FROM.remove(); if (was !== BUILD) setTimeout(() => app.said(`Updated to the newest version (${BUILD}).`), 1500); }
   let lastInput = Date.now();
   for (const ev of ['pointerdown', 'keydown', 'wheel']) addEventListener(ev, () => { lastInput = Date.now(); }, { capture: true, passive: true });
-  // (the e2e's own pace: an update put in at once when it's quiet)
-  const idleMs = () => (window as unknown as { __luxdmxUpdateIdleMs?: number }).__luxdmxUpdateIdleMs ?? IDLE_MS;
+  // (the e2e's own pace: an update put in at once when it's quiet, looked at again sooner than every
+  // 15 s while it waits, and how many times it waited, so a test sees it did instead of sleeping)
+  type Knobs = { __luxdmxUpdateIdleMs?: number; __luxdmxUpdateRetryMs?: number; __luxdmxUpdateWaits?: number };
+  const knobs = window as unknown as Knobs;
+  const idleMs = () => knobs.__luxdmxUpdateIdleMs ?? IDLE_MS;
   let reloading = false, timer: ReturnType<typeof setTimeout> | undefined;
   const held = () => HOLD_UPDATES.get();
   void markHold(held());
   navigator.serviceWorker.register('./sw.js').then((reg) => {
     // (staying on this version: only asked which one is out, nothing fetched for it)
-    const peek = () => fetch('./sw.js', { cache: 'no-store' }).then((r) => r.text()).then((t) => { const b = buildIn(t); if (b && b !== BUILD) app.ready?.(b); }).catch(() => {});
-    const look = () => { if (navigator.onLine === false) return; if (held()) { void peek(); return; } reg.update().catch(() => {}); };
+    const peek = () => fetch('./sw.js', { cache: 'no-store' }).then((r) => r.text()).then((t) => { const b = buildIn(t); if (b && b !== BUILD) app.ready?.(b); }).catch(() => { /* offline or server down: asked again on the next look */ });
+    const look = () => { if (navigator.onLine === false) return; if (held()) { void peek(); return; } reg.update().catch(() => { /* offline or server down: the next look tries again */ }); };
     setInterval(look, LOOK_EVERY_MS);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) look(); });
     addEventListener('online', look);
     // a new version waiting: in at the first quiet moment
+    const waitAgain = () => { knobs.__luxdmxUpdateWaits = (knobs.__luxdmxUpdateWaits ?? 0) + 1; timer = setTimeout(tryIn, knobs.__luxdmxUpdateRetryMs ?? RETRY_MS); };
     const tryIn = async () => {
       clearTimeout(timer);
       const w = reg.waiting;
       if (!w || reloading) return;
       if (!navigator.serviceWorker.controller) return;        // (the very first install: nothing to replace)
       if (held() && !asked) { app.ready?.(''); return; }      // (staying on this version: it waits to be let in)
-      if (!readyToUpdate(app.quiet(), document.hidden, Date.now() - lastInput, idleMs()) || await otherTabPlays()) { timer = setTimeout(tryIn, 15_000); return; }
+      if (!readyToUpdate(app.quiet(), document.hidden, Date.now() - lastInput, idleMs()) || await otherTabPlays()) { waitAgain(); return; }
       if (reloading || reg.waiting !== w) return;
       reloading = true;
       UPDATED_FROM.set(BUILD);
@@ -119,5 +124,5 @@ export function keepUpToDate(app: Updates) {
     watch(reg.installing);
     reg.addEventListener('updatefound', () => watch(reg.installing));
     navigator.serviceWorker.addEventListener('controllerchange', () => { if (reloading) location.reload(); });
-  }).catch(() => {});
+  }).catch(() => { /* no service worker here (a private window, a blocked one): the app runs, just not offline */ });
 }

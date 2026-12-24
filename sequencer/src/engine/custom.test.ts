@@ -7,6 +7,7 @@ import { emptyShow, serializeShow } from '../model/format';
 import fs from 'node:fs';
 import Ajv2020 from 'ajv/dist/2020';
 import type { Show } from '../model/types';
+import { bestUnder } from '../perf/timed';
 
 const def = (id: string) => EFFECT_MAP.get(id)!;
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
@@ -230,9 +231,9 @@ describe('speed', () => {
     const cases: [string, Record<string, unknown>][] = [['formula', { formula: 'hsv(wave(x + c) + 0.5 * wave(x * 2.3 - c * 1.7 + row * 0.3), 1, 0.6 + 0.4 * wave(x * 3 - c))' }], ['picture', { picture: gif }]];
     for (const [kind, params] of cases) {
       for (let k = 0; k < 20; k++) runEffect(def(kind), paramsOf(kind, params), 600, k / 40, 1, where);
-      const t0 = performance.now();
-      for (let k = 0; k < 200; k++) runEffect(def(kind), paramsOf(kind, params), 600, k / 40, 1, where);
-      const ms = (performance.now() - t0) / 200;
+      // (the best of short runs, again while the machine is busy: perf/timed.ts)
+      let k = 0;
+      const ms = bestUnder(() => { runEffect(def(kind), paramsOf(kind, params), 600, k++ / 40, 1, where); }, 2, { runs: 40 });
       console.log(`${kind}: ${ms.toFixed(3)} ms per frame for 600 pixels`);
       expect(ms).toBeLessThan(2);
     }

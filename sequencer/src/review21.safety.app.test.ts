@@ -178,7 +178,10 @@ describe('R21-9 a warning stays when an ordinary toast follows', () => {
   });
   it('an effect that can\'t run, MIDI unplugged and the sound stopping are warnings', async () => {
     const { readFileSync } = await import('node:fs');
-    const src = readFileSync(`${__dirname}/app.svelte.ts`, 'utf8') + readFileSync(`${__dirname}/timeline/player.svelte.ts`, 'utf8');
+    const { readdirSync } = await import('node:fs');
+    // (the app and the modules its bodies moved into, app/*.ts)
+    const mods = readdirSync(`${__dirname}/app`).filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts')).map((f) => readFileSync(`${__dirname}/app/${f}`, 'utf8'));
+    const src = [readFileSync(`${__dirname}/app.svelte.ts`, 'utf8'), ...mods, readFileSync(`${__dirname}/timeline/player.svelte.ts`, 'utf8')].join('\n');
     for (const t of ['The DMX output hit a problem', 'unplugged. What it held let go', "can't run (${why}), so it's left out", 'The sound stopped', 'The music input went away', "This browser isn't keeping the show"])
       expect(src.split('\n').find((l) => l.includes(t)), t).toMatch(/ui\.warn\(/);
   });

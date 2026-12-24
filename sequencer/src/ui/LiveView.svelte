@@ -96,7 +96,7 @@
   $effect(() => onMidiInputs((n) => { midiNames = n; midiOn = midiReady(); }));
   $effect(() => {
     if (!shown || !usesMidi || midiOn || !midiSupported()) return;      // (on the first visit, as it always was)
-    navigator.permissions?.query({ name: 'midi' as PermissionName }).then((r) => { if (r.state === 'granted') midi(); }).catch(() => {});
+    navigator.permissions?.query({ name: 'midi' as PermissionName }).then((r) => { if (r.state === 'granted') midi(); }).catch(() => { /* no permissions API for MIDI: the MIDI button asks */ });
   });
   async function midi() {
     try { await enableMidi(); midiOn = true; return true; } catch (e) { ui.toast((e as Error).message); return false; }
@@ -506,7 +506,7 @@
     ]);
   }
   function full() {
-    if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen?.().catch(() => {});
+    if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen?.().catch(() => { /* refused (an iframe, a phone): stays as it is */ });
   }
   // the song out of this device's speakers, or not (kept in this browser)
   // Del removes the selected control while editing.

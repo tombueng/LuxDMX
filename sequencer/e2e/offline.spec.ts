@@ -13,6 +13,11 @@ let server: ChildProcess | undefined;
 const build = (id: string) => execSync('npx vite build --outDir dist-offline-test --emptyOutDir', { stdio: 'ignore', env: { ...process.env, VITE_DEFAULT_DEVICE: '', LUXDMX_BUILD: id, VITE_EXPOSE: '1' } });
 // (while the page reloads for an update there's no page to ask: '')
 const buildOf = (page: Page) => page.evaluate(() => document.documentElement.dataset.build).catch(() => '');
+// (the update's own wait, src/pwa.ts: how many times it looked and waited; the test's init script
+// has it look again every 300 ms instead of every 15 s)
+const waits = (page: Page) => page.evaluate(() => (window as any).__luxdmxUpdateWaits ?? 0).catch(() => 0);
+const saved = (page: Page) => page.evaluate(() => !!(window as any).__luxdmx?.saved).catch(() => false);
+const controlled = (page: Page) => page.evaluate(() => !!navigator.serviceWorker.controller);
 // opened once, the worker installed and in charge of the page
 async function installed(page: Page) {
   await page.goto(`http://127.0.0.1:${PORT}/`);
@@ -41,11 +46,11 @@ test('installable, and it starts offline with the saved show', async ({ page, co
   await page.evaluate(async () => { await navigator.serviceWorker.ready; });
   await page.reload();                                         // now the worker controls the page and caches what it loads
   await page.evaluate(async () => { await navigator.serviceWorker.ready; });
-  await page.waitForTimeout(500);
+  await expect.poll(() => controlled(page)).toBe(true);
   await page.locator('.top .show').click();
   await startTemplate(page, 'Church');
   await expect(page.locator('.top .show .name')).toHaveText('Sunday service');
-  await page.waitForTimeout(800);                              // saved in the browser
+  await expect.poll(() => saved(page)).toBe(true);             // saved in the browser
 
   await context.setOffline(true);
   await page.reload();
@@ -56,8 +61,9 @@ test('installable, and it starts offline with the saved show', async ({ page, co
 
 test('a new version goes in by itself at a quiet moment, never while something is held; it then starts offline too', async ({ page, context }) => {
   test.setTimeout(240_000);
-  // (put in as soon as it's quiet: the app's own wait for nobody at the keys is 90 s)
-  await page.addInitScript(() => { (window as any).__luxdmxUpdateIdleMs = 0; });
+  // (put in as soon as it's quiet: the app's own wait for nobody at the keys is 90 s; looked at again
+  // every 300 ms while it waits, not every 15 s)
+  await page.addInitScript(() => { (window as any).__luxdmxUpdateIdleMs = 0; (window as any).__luxdmxUpdateRetryMs = 300; });
   build('test-a');
   await installed(page);
   expect(await buildOf(page)).toBe('test-a');
@@ -69,7 +75,8 @@ test('a new version goes in by itself at a quiet moment, never while something i
   build('test-b');
   await page.evaluate(async () => { await (await navigator.serviceWorker.getRegistration())!.update(); });
   await expect.poll(() => page.evaluate(async () => !!(await navigator.serviceWorker.getRegistration())?.waiting), { timeout: 60000 }).toBe(true);
-  await page.waitForTimeout(17000);                                     // (past the app's next look, 15 s)
+  const w0 = await waits(page);
+  await expect.poll(() => waits(page), { timeout: 30000 }).toBeGreaterThanOrEqual(w0 + 3);   // (it looked, three times, and waited)
   expect(await buildOf(page)).toBe('test-a');                           // (held: it waits)
   // let go: in it goes, the page reloads on the new version and says so
   await page.locator('.prog').getByRole('button', { name: 'Clear', exact: true }).first().click();
@@ -77,7 +84,8 @@ test('a new version goes in by itself at a quiet moment, never while something i
   await expect(page.locator('.toast')).toContainText('Updated to the newest version (test-b)');
   await expect(page.locator('.top .show .name')).toHaveText('Sunday service');
   // and the new version starts without a network
-  await page.waitForTimeout(800);
+  await expect.poll(() => controlled(page)).toBe(true);
+  await expect.poll(() => saved(page)).toBe(true);
   await context.setOffline(true);
   await page.reload();
   expect(await buildOf(page)).toBe('test-b');
@@ -100,11 +108,13 @@ test('stay on this version: no update by itself, Update now when nothing plays',
   await expect(page.locator('.toast')).toContainText('Staying on test-a: no update goes in until you say so');
   build('test-b');
   await page.evaluate(async () => { await (await navigator.serviceWorker.getRegistration())!.update().catch(() => {}); });
-  await page.waitForTimeout(17000);
+  // (staying: the new one's install turns itself down, src/sw.js. Once it's done trying, nothing waits)
+  await expect.poll(() => page.evaluate(async () => !(await navigator.serviceWorker.getRegistration())?.installing), { timeout: 30000 }).toBe(true);
   expect(await buildOf(page)).toBe('test-a');                           // (quiet, but staying: it waits)
   expect(await page.evaluate(async () => !!(await navigator.serviceWorker.getRegistration())?.waiting)).toBe(false);
   await page.reload();                                                  // (a restart: still this one)
-  await page.waitForTimeout(3000);
+  await expect.poll(() => controlled(page)).toBe(true);
+  await expect.poll(() => page.evaluate(async () => { const r = await navigator.serviceWorker.getRegistration(); return !r?.installing && !r?.waiting; }), { timeout: 30000 }).toBe(true);
   expect(await buildOf(page)).toBe('test-a');
   // the menu says a newer one is out (the app looks when it comes back to the front)
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
@@ -134,7 +144,7 @@ test('stay on this version: no update by itself, Update now when nothing plays',
 // (the playing tab's files would be thrown away under it)
 test('an update waits while another tab plays', async ({ page, context }) => {
   test.setTimeout(240_000);
-  await context.addInitScript(() => { (window as any).__luxdmxUpdateIdleMs = 0; });
+  await context.addInitScript(() => { (window as any).__luxdmxUpdateIdleMs = 0; (window as any).__luxdmxUpdateRetryMs = 300; });
   build('test-a');
   await installed(page);
   const other = await context.newPage();
@@ -146,7 +156,8 @@ test('an update waits while another tab plays', async ({ page, context }) => {
   build('test-b');
   await page.evaluate(async () => { await (await navigator.serviceWorker.getRegistration())!.update(); });
   await expect.poll(() => page.evaluate(async () => !!(await navigator.serviceWorker.getRegistration())?.waiting), { timeout: 60000 }).toBe(true);
-  await page.waitForTimeout(17000);
+  const w0 = await waits(page);
+  await expect.poll(() => waits(page), { timeout: 30000 }).toBeGreaterThanOrEqual(w0 + 3);   // (it looked, three times, and waited)
   expect(await buildOf(page)).toBe('test-a');                           // (this one is quiet, the other plays: it waits)
   await other.locator('.prog').getByRole('button', { name: 'Clear', exact: true }).first().click();
   await expect.poll(() => buildOf(page), { timeout: 45000 }).toBe('test-b');

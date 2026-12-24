@@ -79,7 +79,8 @@
   // others can't come down. Said up front, and those tiles say so, instead of failing after the pick.
   let online = $state(!isOffline());
   let kept = $state.raw<Set<string>>(new Set());
-  const lookKept = () => keptFixtures().then((k) => (kept = k)).catch(() => {});
+  // (the cache can't be read: no tile says kept, which is what offline then finds out anyway; said in the console)
+  const lookKept = () => keptFixtures().then((k) => (kept = k)).catch((e) => console.warn('LuxDMX: could not look at the kept library fixtures', e));
   void lookKept();
   $effect(() => {
     const on = () => { sawOnline(); online = true; }, off = () => { online = false; void lookKept(); };

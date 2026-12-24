@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // Review 17 (app level): busking a show live with nothing prepared. What it needs to do.
 import { describe, expect, it } from 'vitest';
-import { freshApp, smallShow } from './app.harness';
+import { freshApp, smallShow, real } from './app.harness';
 import { buskingPage } from './content/busking';
 
 const last = (sent: { uni: number; data: number[] }[]) => sent.filter((s) => s.uni === 0).at(-1)!.data;
@@ -106,9 +106,9 @@ describe('R17 picking the busker way', () => {
     app.thinSelection(2, 1);
     expect(app.selected).toEqual(all.filter((_: string, k: number) => k % 2 === 1));
     app.selected = [];
-    expect(runCommand(app, 'odd').ok).toBe(true);           // nothing picked: nothing to thin
+    expect(runCommand(real(app), 'odd').ok).toBe(true);           // nothing picked: nothing to thin
     const n = app.show.fixtures.length;
-    runCommand(app, `1 thru ${n} / 3`);
+    runCommand(real(app), `1 thru ${n} / 3`);
     expect(app.selected.length).toBe(Math.ceil(n / 3));
   });
   it('Fan goes left to right on the stage, not by patch order', async () => {
