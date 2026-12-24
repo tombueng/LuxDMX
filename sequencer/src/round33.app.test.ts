@@ -223,7 +223,7 @@ describe('R33-4 the music given back keeps what the song has', () => {
     const { findMusic } = await import('./ui/findMusic');
     expect(await findMusic(file('07 Swan Lake.mp3', 60, 3))).toBe(true);
     const t = app.show.timeline;
-    expect({ bpm: t.bpm, offset: t.offset, parts: t.sections.map((x: any) => x.name), cues: t.items.length, name: t.audio.name }).toEqual({ bpm: 93, offset: 0.31, parts: ['Entrance', 'Adagio'], cues: 1, name: '07 Swan Lake.mp3' });
+    expect({ bpm: t.bpm, offset: t.offset, parts: t.sections.map((x: any) => x.name), cues: t.items.length, file: t.audio.name, name: t.name }).toEqual({ bpm: 93, offset: 0.31, parts: ['Entrance', 'Adagio'], cues: 1, file: '07 Swan Lake.mp3', name: 'Swan Lake' });
     expect(app.timeline.missing).toBe('');
   });
   it('a file of another length is asked about first; no keeps the song as it was', async () => {

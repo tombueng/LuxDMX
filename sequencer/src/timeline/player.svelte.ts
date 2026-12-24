@@ -126,6 +126,8 @@ export class TimelinePlayer {
     this.stop();
     const tl = this.ensure();
     this.app.checkpoint();
+    // (its music given back under another file name: the song keeps the name it has in the set)
+    if (!fresh && !tl.name?.trim() && tl.audio?.name && tl.audio.name !== f.name) tl.name = songName(tl);
     tl.audio = { name: f.name, duration: buf.duration, store: key };
     delete tl.demo;
     if (fresh) { delete tl.sections; delete tl.bpm; delete tl.offset; }
@@ -431,8 +433,9 @@ export class TimelinePlayer {
   // The song that's up plays without its music this time (asked for: Play without music). Lights
   // and moments on the song's clock as ever. Kept until the show is opened again.
   private silentOk = new WeakSet<object>();
-  get silentAllowed() { return !!this.tl && this.silentOk.has(this.tl); }
-  playSilent(fresh = true) { const tl = this.tl; if (!tl) return; this.silentOk.add(tl); void this.play(fresh); }
+  private silentRev = $state(0);      // (the set above isn't reactive: this is, for what shows it)
+  get silentAllowed() { void this.silentRev; return !!this.tl && this.silentOk.has(this.tl); }
+  playSilent(fresh = true) { const tl = this.tl; if (!tl) return; this.silentOk.add(tl); this.silentRev++; void this.play(fresh); }
   // A jump (a click on the ruler, Home, End, the arrows): the stage as it would be there, the same
   // from either side: cues as far into their fades, effects at their step, blackout, a strobe or a
   // blinder that's going on. No confetti, flames, sparks, CO2 or fog burst fires from jumping (the
