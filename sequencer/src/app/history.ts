@@ -161,6 +161,11 @@ export class History {
     this.top = next;
   }
 
+  // Every text it can bring back, undo side then redo side (what they name is still in use: a song
+  // file isn't freed while an Undo would bring it back, R33-10)
+  *texts(): Generator<string> {
+    for (const st of [this.undos, this.redos]) { let t = this.top; for (let i = st.length - 1; i >= 0; i--) { t = applyPatch(t, st[i]); yield t; } }
+  }
   // The text one step back (or forward), without going there
   peek(redo = false): string | undefined {
     const p = (redo ? this.redos : this.undos).at(-1);

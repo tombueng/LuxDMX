@@ -44,8 +44,7 @@
     if (!f) return;
     err = '';
     try {
-      const bytes = new Uint8Array(await f.arrayBuffer());
-      const text = isZip(bytes.slice(0, 4)) ? unbundle(bytes).json : new TextDecoder().decode(bytes);
+      const text = isZip(new Uint8Array(await f.slice(0, 4).arrayBuffer())) ? (await unbundle(f)).json : await f.text();
       open = { key: 'file', since: `the file “${f.name}”`, c: app.compareWith(text) };
     } catch (e) { err = `"${f.name}" can't be compared: ${(e as Error).message}. It needs to be a LuxDMX show file.`; }
   }

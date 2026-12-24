@@ -1051,3 +1051,10 @@ someone edits it.
 
 Opening one puts every file into the browser's store under its `key`, then opens the show file.
 A zip without a manifest that holds a `.json` show file is opened as that show alone.
+
+Since round 33 every entry is stored (method 0, the show file and the manifest too), with its size
+and CRC-32 in the local header (no data descriptors), UTF-8 names, no zip64: any zip tool reads it,
+and so does an older app. The app writes it as a Blob of parts (the songs are the browser's own Blobs,
+read once for their checksums) and reads it from its central directory, each file a slice of the
+picked file, so neither is held in memory whole. Bundles from before (fflate's `zipSync`, the show
+file deflated) open as they always did. At most 4 GB in all.

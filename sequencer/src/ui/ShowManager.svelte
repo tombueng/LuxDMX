@@ -22,6 +22,22 @@
   let start = $state(START_WITH.get());
 
   $effect(() => { app.refreshShows(); });
+  // What the songs take here, and what nothing uses any more (R33-10): looked at when the dialog
+  // opens and after a show is deleted or space is freed. With the browser's own count when it has one.
+  let space = $state<{ songs: number; bytes: number; unused: string[]; unusedBytes: number } | null>(null);
+  let usage = $state<{ usage: number; quota: number } | null>(null);
+  async function lookSpace() {
+    try { space = await app.songSpace(); } catch { space = null; }
+    try { const e = await navigator.storage?.estimate?.(); usage = e?.usage !== undefined && e.quota ? { usage: e.usage, quota: e.quota } : null; } catch { usage = null; }
+  }
+  $effect(() => { void app.shows; void lookSpace(); });
+  const mb = (b: number) => (b >= 1e9 ? `${(b / 1e9).toFixed(1)} GB` : `${Math.max(0.1, b / 1e6).toFixed(b < 1e7 ? 1 : 0)} MB`);
+  async function free() {
+    if (!space?.unused.length) return;
+    if (!(await ui.confirm('Free up space?', `${space.unused.length} song file${space.unused.length === 1 ? '' : 's'} (${mb(space.unusedBytes)}) that no show here uses any more, nor any version of one, go from this browser for good. Show files you saved with their songs keep them.`, 'Free up space', false))) return;
+    await app.freeSongSpace();
+    await lookSpace();
+  }
   const ago = (iso: string) => {
     const s = (Date.now() - Date.parse(iso)) / 1000;
     if (s < 60) return 'just now';
@@ -98,6 +114,12 @@
     <input type="file" accept=".zip,application/zip" bind:this={backupInput} onchange={restore} hidden aria-label="Backup file" />
     {#if app.storageKept === false}<span class="keepnote" role="note">The browser may clear these one day: keep a backup.</span>{/if}
   </div>
+  {#if space?.songs || usage}
+    <p class="space" role="note" aria-label="Storage">
+      {#if space?.songs}Songs kept here: {mb(space.bytes)} ({space.songs} file{space.songs === 1 ? '' : 's'}){/if}{#if space?.songs && usage} · {/if}{#if usage}everything of the app: {mb(usage.usage)} of about {mb(usage.quota)} the browser allows{/if}
+      {#if space?.unused.length}<button class="ghost" onclick={free} title="Song files no show here uses any more (nor a version of one): they go from this browser">Free up {mb(space.unusedBytes)}</button>{/if}
+    </p>
+  {/if}
   <div class="grid">
     {#each app.shows as s (s.id)}
       <div class="card" class:cur={s.id === app.showId}>
@@ -116,7 +138,7 @@
         <div class="toolbar">
           <button class="ghost" title="Rename" aria-label="Rename {s.name}" onclick={() => startRename(s.id, s.name)}><Icon name="edit" /></button>
           <button class="ghost" title="Duplicate" aria-label="Duplicate {s.name}" onclick={() => app.duplicateShow(s.id)}><Icon name="duplicate" /></button>
-          <button class="ghost danger" title="Delete" aria-label="Delete {s.name}" onclick={async () => { if (await ui.confirm(`Delete "${s.name}"?`, 'It goes from this browser for good (files you saved are not affected). This can\'t be undone.')) app.deleteShow(s.id); }}><Icon name="trash" /></button>
+          <button class="ghost danger" title="Delete" aria-label="Delete {s.name}" onclick={async () => { if (await ui.confirm(`Delete "${s.name}"?`, 'It goes from this browser for good, with its songs no other show here uses (files you saved are not affected). This can\'t be undone.')) app.deleteShow(s.id); }}><Icon name="trash" /></button>
         </div>
       </div>
     {/each}
@@ -131,6 +153,7 @@
   .backup { margin: 0 0 .6rem; flex-wrap: wrap; align-items: center; }
   .keepnote { font-size: .82rem; color: var(--muted); }
   .since { font-style: italic; }
+  .space { font-size: .82rem; color: var(--muted); margin: -.2rem 0 .6rem; display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: .7rem; }
   .card { border: 1px solid var(--line); border-radius: var(--radius); padding: .45rem; background: var(--bg2); display: flex; flex-direction: column; gap: .25rem; }
   .card.cur { border-color: #45d85c88; }

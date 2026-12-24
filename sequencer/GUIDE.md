@@ -2290,7 +2290,17 @@ songs play there straight away, nothing to find again. When that browser's stora
 iPad often is) the show still opens, and a warning says what didn't fit (*2 songs didn't fit in this
 browser: the cues and the timeline that play them will be silent*): free some space in Shows and
 open the file again before the show. The same for a show's own fixture types that can't go into My
-fixtures there: they stay in the show, the warning names them.
+fixtures there: they stay in the show, the warning names them. Saving and opening it never holds the
+whole file in memory (a recital with 25 WAVs is a gigabyte or more, too much for a tablet): saving
+says how far it is (*Packing the songs: 40% of 980 MB*), opening says *Putting the songs into this
+browser: 3 of 25*. One file holds up to 4 GB of songs; past that it says so (save the songs as mp3).
+
+**How much the songs take** is under **In this browser** in Shows: *Songs kept here: 412 MB (25
+files)*, and what the browser holds for the whole app of what it allows. Every song file loaded is
+kept until nothing uses it: **Free up 38 MB** (there when some aren't used) asks, then frees the song
+files that no show here names, no version of any show, and not the open show or one of its Undo
+steps. Deleting a show frees its songs that no other show uses. Files you saved with their songs keep
+them.
 
 **Songs are kept by what they are, not by their file's name.** Two pieces whose files are both
 called `Track 1.mp3` (two CDs, or a teacher who exports everything as `Musik.mp3`) are two

@@ -73,6 +73,12 @@ export async function listVersions(show: string): Promise<VersionMeta[]> {
   else { const t = d.transaction('meta', 'readonly'); all = await req(t.objectStore('meta').index('show').getAll(show) as IDBRequest<VersionMeta[]>); }
   return all.sort((a, b) => b.at.localeCompare(a.at));
 }
+// every version kept, of every show (also one whose show is gone): what songs they name (R33-10)
+export async function allVersionIds(): Promise<string[]> {
+  const d = await db();
+  if (!d) return [...mem.meta.keys()];
+  return (await req(d.transaction('meta', 'readonly').objectStore('meta').getAllKeys())).map(String);
+}
 export async function readVersion(id: string): Promise<string | undefined> {
   const d = await db();
   const r = d ? await req(d.transaction('data', 'readonly').objectStore('data').get(id) as IDBRequest<DataRec | undefined>) : mem.data.get(id);

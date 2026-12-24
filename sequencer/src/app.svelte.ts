@@ -41,7 +41,6 @@ import { patchSheetHtml } from './export/patchsheet';
 import { pictureColors } from './content/pictureColors';
 import { aimsOf, starterLooks } from './content/looks';
 import { findFixture, findQlc } from './library/catalog';
-import { unzipSync } from 'fflate';
 import { mvrArchive } from './export/mvr';
 import { toDxf } from './export/dxf';
 import { fromMvrFile, mvrSaid, type MvrReport } from './import/mvr';
@@ -65,7 +64,7 @@ import { isBackup, makeBackup, readBackup, restoreShows, type Restored } from '.
 import { ui } from './ui/ui.svelte';
 import { newerText, sayCantOpen } from './ui/newerFile';
 import { copyClip, readClip } from './store/clipboard';
-import { bundle, isZip, storedOf, unbundle } from './store/bundle';
+import { bundle, isZip, storedOf, unbundle, zipList } from './store/bundle';
 import { History, hashText } from './app/history';
 import { Versions, versionWhen, whySaid } from './app/versions.svelte';
 import { readVersion } from './store/versions';
@@ -93,6 +92,7 @@ import { LINK, LinkOutput } from './output/link';
 import { RemoteHost } from './remote/host.svelte';
 import { TimelinePlayer } from './timeline/player.svelte';
 import { missingText } from './timeline/missing';
+import { songSpace, sweepSongs } from './store/songSweep';
 import type { BurstAttr, TimelineAction, TimelineItem } from './model/timeline';
 import { curvesAt, firstLook, nextPlayed, spanOf, keepSongUp, levelsAt, pickSong, songIndex, songName, songsOf, stateAt, burstSecs, burstsAt, isLightBurst } from './model/timeline';
 import * as rec from './app/recording.svelte';
@@ -4547,11 +4547,27 @@ class App {
   // The show and its songs (and its own 3D venue) in one .zip, for another computer (store/bundle.ts)
   async exportShowWithSongs() {
     const json = this.fileText();
-    const b = await bundle(json, this.show, { song: getSong, model: getModel }), name = `${datedName(this.show)}.luxdmx.zip`;
+    // (the songs are gone through once for their checksums, never all held at once: R33-10; a
+    // gigabyte of WAVs takes a while, so how far it is is said)
+    let said = -1;
+    const progress = (done: number, total: number) => { const p = total ? Math.floor((done / total) * 100) : 100; if (p !== said && (p - said >= 5 || p === 100)) { said = p; ui.toast(`Packing the songs: ${p}% of ${(total / 1e6).toFixed(0)} MB`, 60000); } };
+    let b: Awaited<ReturnType<typeof bundle>>;
+    try { b = await bundle(json, this.show, { song: getSong, model: getModel }, progress); } catch (e) { ui.warn(`Couldn't save it with its songs: ${(e as Error).message}`, 10000); return; }
+    const name = `${datedName(this.show)}.luxdmx.zip`;
     download(b.blob, name);
     this.markFileSaved([this.showId]);
     const mb = (b.blob.size / 1e6).toFixed(1);
     ui.toast(`Saved ${name} (${mb} MB) with ${b.songs} song${b.songs === 1 ? '' : 's'} in it. On another computer: "Open a show file" and pick it.${b.missing.length ? ` Not in this browser, so not in it: ${b.missing.join(', ')}.` : ''}`, 9000);
+  }
+  // The songs kept in this browser (R33-10): how much they take, and freeing the ones nothing names
+  // any more (no show here, no version, not the open show or its Undo steps: store/songSweep.ts)
+  private inUseTexts(): string[] { return [JSON.stringify(this.show), this.history.top, ...this.history.texts()]; }
+  songSpace() { return songSpace(this.inUseTexts()); }
+  async freeSongSpace(quiet = false): Promise<{ removed: number; bytes: number } | undefined> {
+    let r: { removed: number; bytes: number };
+    try { r = await sweepSongs(this.inUseTexts()); } catch (e) { if (!quiet) ui.warn(`Nothing was freed: a show or a version here couldn't be read (${(e as Error).message})`, 8000); return undefined; }
+    if (r.removed || !quiet) ui.toast(r.removed ? `Freed ${(r.bytes / 1e6).toFixed(1)} MB: ${r.removed} song file${r.removed === 1 ? '' : 's'} no show here uses any more` : 'Every song kept here is used by a show (or a version of one)', 5000);
+    return r;
   }
   // To the tablet (or anyone): the device's share sheet with the show file (Nearby Share, AirDrop,
   // mail, a messenger); where there's none (most desktop browsers), the download.
@@ -4702,16 +4718,21 @@ class App {
     // (a show with its songs: they go into this browser's store, the show opens as from its file;
     // an MVR is a zip too, with its scene description at the top)
     if (isZip(new Uint8Array(await file.slice(0, 4).arrayBuffer()))) {
-      const bytes = new Uint8Array(await file.arrayBuffer());
-      let mvr = /\.mvr$/i.test(file.name);
-      if (!mvr) try { mvr = 'GeneralSceneDescription.xml' in unzipSync(bytes, { filter: (f) => f.name === 'GeneralSceneDescription.xml' }); } catch { /* unbundle says it's damaged */ }
-      if (mvr) return this.openMvr(bytes, file.name);
-      if (isBackup(bytes)) { await this.restoreBackup(bytes); return { backup: true }; }      // (every show: put back, asking about each one here already)
-      const b = unbundle(bytes);
+      // (its directory first, from the end of the file: a show with 25 WAVs is never read in
+      // whole, R33-10; an MVR or a backup is, they're small)
+      const names = await zipList(file).then((l) => new Set(l.keys()), () => new Set<string>());
+      const mvr = /\.mvr$/i.test(file.name) || names.has('GeneralSceneDescription.xml');
+      if (mvr) return this.openMvr(new Uint8Array(await file.arrayBuffer()), file.name);
+      if (names.has('backup.json')) { const bytes = new Uint8Array(await file.arrayBuffer()); if (isBackup(bytes)) { await this.restoreBackup(bytes); return { backup: true }; } }      // (every show: put back, asking about each one here already)
+      const b = await unbundle(file);
       // (each tried; what didn't fit is said once, after the show is open: a song that isn't here is a
       // cue that plays nothing on the night, R30-13)
       let lost = 0, model = false;
-      for (const s of b.songs) await putSong(s.key, s.blob).catch(() => { lost++; });
+      for (const [k, s] of b.songs.entries()) {
+        if (b.songs.length > 1) ui.toast(`Putting the songs into this browser: ${k + 1} of ${b.songs.length}`, 60000);
+        await putSong(s.key, s.blob).catch(() => { lost++; });
+      }
+      if (b.songs.length > 1) ui.untoast('Putting the songs');
       if (b.model) await putModel(b.model.key, b.model.blob).catch(() => { model = true; });
       if (lost || model) { this.storeLost = { songs: lost, model }; this.sayStoreLost(); }
       file = new File([b.json], file.name.replace(/\.zip$/i, '.json'), { type: 'application/json' });

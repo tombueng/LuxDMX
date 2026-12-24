@@ -61,7 +61,7 @@ describe('R33-1 a song is kept by what it is', () => {
     tl.addSong(app.show, { duration: 240, items: [] });
     app.pickSong(1);
     await app.timeline.loadFile(file('01 Track 1.mp3', 90, 2));
-    const [a, b] = tl.songsOf(app.show);
+    const [a, b] = tl.songsOf(app.show) as any[];
     expect(a.audio.store).not.toBe(b.audio.store);
     expect(a.audio.store).toMatch(/^(sha256|h53)-/);
     app.pickSong(0);
@@ -77,7 +77,7 @@ describe('R33-1 a song is kept by what it is', () => {
     tl.addSong(app.show, { duration: 240, items: [] });
     app.pickSong(1);
     await app.timeline.loadFile(file('Finale (encore).mp3', 30, 5));
-    const [a, b] = tl.songsOf(app.show);
+    const [a, b] = tl.songsOf(app.show) as any[];
     expect(a.audio.store).toBe(b.audio.store);
     expect(mem.size).toBe(1);
   });
@@ -92,7 +92,7 @@ describe('R33-1 a song is kept by what it is', () => {
     expect(app.timeline.missingWhy).toBe('shared');
     app.pickSong(0);
     await app.timeline.prepare(); await settle(20);
-    const [a, b] = tl.songsOf(app.show);
+    const [a, b] = tl.songsOf(app.show) as any[];
     expect(app.timeline.missing).toBe('');
     expect(a.audio.store).toMatch(/^(sha256|h53)-/);
     expect(mem.has(a.audio.store)).toBe(true);
@@ -255,7 +255,7 @@ describe('R33-9 a piece danced twice', () => {
     tl.addSong(app.show, { duration: 30, items: [] });
     const { newId } = await import('./app.svelte');
     const k = tl.duplicateSong(app.show, 0, newId, 'Finale (again)');
-    const songs = tl.songsOf(app.show);
+    const songs = tl.songsOf(app.show) as any[];
     expect(k).toBe(1);
     expect(songs.length).toBe(3);
     const [a, b] = songs;
