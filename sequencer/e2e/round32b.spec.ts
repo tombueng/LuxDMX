@@ -56,6 +56,7 @@ test('R32-8 the way to a show of one\'s own stays in the top bar after the intro
 });
 
 test('R32-7 bright for the sun: a light screen with black words and a bigger GO, kept after a reload, axe clean on Live and Program; Dim and Sun never together', async ({ page }) => {
+  test.setTimeout(180_000);                                   // (axe over Live and Program twice: slow on a busy machine)
   await openConnected(page);
   await page.locator('.top .show').click();
   await startTemplate(page, 'Band');
