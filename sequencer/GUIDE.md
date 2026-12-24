@@ -976,7 +976,7 @@ Three more demos come with their own room on the 3D stage:
   A table: each of their lights and the house light it plays on, proposed by name first, then by kind
   (a PAR on a PAR, a head on a head; a near kind when the house has none: a bar or a dimmer for a PAR)
   and place, left to right row by row, spread evenly (2 PARs on 4: the outer ones). Each row can be
-  changed, or set to *left out*; one house light plays one of theirs. Beside each row, what that house
+  changed, or set to *(left out)*; one house light plays one of theirs. Beside each row, what that house
   light can't do of their looks (*colour (in 6 looks)* for a PAR on a dimmer, position, beam, strobe,
   pixels, fog). **Fit it**: their lights take the house light's type, mode, universe, address and how
   it hangs (place, turn, inversion), their looks go with them as a type change carries them (colours

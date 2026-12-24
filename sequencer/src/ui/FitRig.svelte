@@ -71,7 +71,7 @@
             <tr class:out={!h}>
               <td><b>{f.name}</b> <span class="faint">{kindSaid(null, f)}</span></td>
               <td><select value={map[f.id] ?? ''} onchange={(e) => pick(f.id, (e.target as HTMLSelectElement).value)} aria-label="House light for {f.name}">
-                <option value="">— left out —</option>
+                <option value="">(left out)</option>
                 {#each house.fixtures as x (x.id)}<option value={x.id}>{x.name} · {kindSaid(house, x)} · {x.universe}.{x.address}</option>{/each}
               </select></td>
               <td class="miss">{#if !h}its looks go with it{:else if miss.length}{miss.join(', ')}{:else}<span class="ok"><Icon name="check" size={13} />all of it</span>{/if}</td>

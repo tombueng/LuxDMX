@@ -246,7 +246,7 @@ test("R32-5 a guest's show on the house rig: offered when their file opens, a ta
   const label = async (n: string) => dlg.getByLabel(`House light for ${n}`).evaluate((s: HTMLSelectElement) => s.selectedOptions[0].textContent);
   expect(await label('Band PAR L')).toMatch(/^House PAR A · Colour light · 0\.1$/);
   expect(await label('Band PAR R')).toMatch(/^House PAR B · Colour light · 0\.4$/);
-  expect(await label('Band fog')).toBe('— left out —');
+  expect(await label('Band fog')).toBe('(left out)');
   await expect(dlg.getByRole('row', { name: /Band fog/ })).toContainText('its looks go with it');
   // the right one onto the dimmer instead: its colour is said as lost
   const v = await dlg.getByLabel('House light for Band PAR R').evaluate((s: HTMLSelectElement) => [...s.options].find((o) => o.text.startsWith('House dimmer'))!.value);
