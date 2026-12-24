@@ -2177,7 +2177,8 @@ laptop is using are this room's, and a file never takes them away by itself. Whe
 here and the file doesn't name it, it asks: **Keep my boxes** (also what closing the question does)
 plays the file's show on the boxes here and leaves the file's out (the *Opened* message says which);
 **Use the file's** lets go of the boxes here, and a warning says the lights don't get it until its box
-is connected. What was put right in a file is said in the same message, never instead of that
+is connected. A show opened from the **Shows** list that names other boxes asks the same (a guest's
+show that went in earlier, opened again after the house one). What was put right in a file is said in the same message, never instead of that
 warning. The top bar never says *On stage* while no box takes it: then it says **Not sent: no box**
 (on a phone *No box*).
 

@@ -4677,6 +4677,7 @@ class App {
   // the boxes here; Use the file's goes to the file's boxes, as before.
   private openNotes: string[] = [];
   private boxNote = '';
+  takeBoxNote() { const n = this.boxNote; this.boxNote = ''; return n; }
   async keepMyBoxes(s: Show): Promise<'mine' | 'theirs' | ''> {
     const named = new Set(s.outputs.devices.map((d) => d.host));
     if (!named.size) return '';                      // (no boxes in it: the ones here stay anyway)

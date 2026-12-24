@@ -175,10 +175,14 @@ export async function openShow(app: App, id: string) {
   if (!text) throw new Error('that show is gone');
   const notes: string[] = [];
   const s = parseShow(text, notes);          // throws (and nothing changes) if it can't be read
+  // (a show from the list that names other boxes asks about the ones connected here, like a file
+  // does: it closed the house box and the stage went dark, R32-3 for the Shows list)
+  const kept = await app.keepMyBoxes(s);
   app.replaceShow(s);
   setShowId(app, id);
   if (blank) { await dbDelete(blank).catch(() => { /* the empty one stays in the list: harmless */ }); await refreshShows(app); }
   setLocal(app, text);
+  if (kept === 'mine') { app.markDirty(); const n = app.takeBoxNote(); if (!notes.length) ui.toast(`Opened "${s.meta.name}"${n}`, 8000); }
   sayRepaired(app, notes);
 }
 
