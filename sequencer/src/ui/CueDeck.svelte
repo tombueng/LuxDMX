@@ -66,7 +66,8 @@
   }
   let settings = $state(false);
   let renaming = $state<string | null>(null);
-  // (from what Record says: Name it)
+  // (from what Record says: Name it. Left in ui as a request: the toast's button outlives the deck it
+  // was said in, a phone may show another tab by then; the deck takes it when it's there, once)
   $effect(() => { const id = ui.renameCue; if (id) { ui.renameCue = null; renaming = id; } });
   // what looks are called most: typed or picked, the ones this list has already left out
   const NAMES = ['Intro', 'Verse', 'Chorus', 'Bridge', 'Solo', 'Break', 'Drop', 'Build', 'Outro', 'Ballad', 'Walk-in', 'Between songs', 'Talking', 'Applause', 'Finale', 'Encore'];
