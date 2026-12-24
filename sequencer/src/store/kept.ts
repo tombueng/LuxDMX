@@ -137,6 +137,8 @@ export const HINTS = kept('luxdmx.seq.hints', 1, true, { 1: onUnless('0') }, isB
 export const ZOOM = kept('luxdmx.seq.zoom', 1, 1, { 1: clamp(0.7, 1.6, 1) }, isNum);
 // The screen dimmed for a dark booth (style.css html.dim), this browser's: the booth laptop keeps it
 export const DIM = kept('luxdmx.seq.dim', 1, false, {}, isBool);
+// bright for the sun (R32-7): this browser's, like Dim; the two never at once
+export const SUN = kept('luxdmx.seq.sun', 1, false, {}, isBool);
 export const PANEL_SIZES = kept<Record<string, number>>('luxdmx.seq.panels', 1, {}, {}, isObj);
 // Shows last left on the Live page (this browser): they open there again on the next visit, a month
 // later the volunteer finds the buttons, not the patch
@@ -188,6 +190,14 @@ export const HELD = kept<Record<string, { v: number; at: number }>>('luxdmx.seq.
 export const OUTPUT_LOCKED_LIVE = kept('luxdmx.seq.output', 1, false, { 1: (o) => o === 'live' }, isBool);
 export const OUTPUT_TAB = kept<'live' | 'blind'>('luxdmx.seq.output', 1, 'blind', { 1: (o) => (o === 'live' ? 'live' : 'blind') }, oneOf('live', 'blind'), 'session');
 export const WAS_ARMED = kept('luxdmx.seq.wasArmed', 1, false, { 1: boolFromText }, isBool, 'session');
+// this tab handed the box over to another computer (R32-2): it sends nothing until it takes it back,
+// over a reload too
+// guest mode (R32-4, app/guest.svelte.ts): who the house show is, its pinned version, what a guest may
+// do, the PIN's hash; null when there's no guest. This browser's (a power cut comes back in guest mode)
+export interface GuestKept { house: string; houseName: string; version: string; label: string; rules: { record: boolean; patch: boolean; boxes: boolean; lists: boolean; safety: boolean }; pin?: string; lists: string[]; at: string }
+const isGuest = (v: unknown) => v === null || (isObj(v) && typeof (v as GuestKept).house === 'string' && typeof (v as GuestKept).version === 'string' && isObj((v as GuestKept).rules) && Array.isArray((v as GuestKept).lists));
+export const GUEST = kept<GuestKept | null>('luxdmx.seq.guest', 1, null, {}, isGuest);
+export const BOX_HANDED = kept('luxdmx.seq.handedOver', 1, false, {}, isBool, 'session');
 export const LIVING_ROOM = kept<boolean>('luxdmx.seq.livingroom', 1, false, {}, (v) => typeof v === 'boolean');
 export const GENTLE_TRY = kept<boolean>('luxdmx.seq.gentletry', 1, true, {}, (v) => typeof v === 'boolean');
 export const PLAYING_TAB = kept<Record<string, unknown> | null>('luxdmx.seq.playing', 1, null, {}, (v) => v === null || isObj(v), 'session');

@@ -1,7 +1,7 @@
 // The trouble spots a usability test with a first-time user ("Sam", covers band, 4 PARs, a moving
 // head, fog) ran into, each pinned so it stays fixed.
 import type { Page } from '@playwright/test';
-import { openConnected, resetFake, channels, tab, selectAll, swatch, record, cues, test, expect, intensity, patch, selectFixtures, full, welcome, startTemplate } from './helpers';
+import { openConnected, resetFake, channels, tab, selectAll, swatch, record, cues, test, expect, intensity, patch, selectFixtures, full, welcome, startTemplate, openLibrary } from './helpers';
 
 const add = (page: Page) => page.getByRole('dialog', { name: 'Add fixtures' });
 test.beforeEach(async () => { await resetFake(); });
@@ -9,18 +9,18 @@ test.beforeEach(async () => { await resetFake(); });
 test('the add dialog: one fog machine, two heads, the next free address shown, plain addresses', async ({ page }) => {
   await openConnected(page);
   await tab(page, 'Fixtures');
-  await page.locator('.fl').getByRole('button', { name: 'Add', exact: true }).first().click();
+  await openLibrary(page);
   await add(page).locator('[data-type="gen-drgb"]').click();
   await expect(add(page).getByLabel('How many')).toHaveValue('4');
   await expect(add(page).getByLabel('Start address')).toHaveAttribute('placeholder', 'next free: 1');
   await add(page).getByRole('button', { name: /^Add 4 × / }).click();
-  await page.locator('.fl').getByRole('button', { name: 'Add', exact: true }).first().click();
+  await openLibrary(page);
   await add(page).locator('[data-type="gen-mover8"]').click();
   await expect(add(page).getByLabel('How many')).toHaveValue('2');
   await add(page).getByLabel('How many').fill('1');
   await expect(add(page)).toContainText('They get 17 to 24');
   await add(page).getByRole('button', { name: /^Add 1 × / }).click();
-  await page.locator('.fl').getByRole('button', { name: 'Add', exact: true }).first().click();
+  await openLibrary(page);
   await add(page).locator('[data-type="gen-fog"]').click();
   await expect(add(page).getByLabel('How many')).toHaveValue('1');
   await add(page).getByLabel('Start address').fill('25');

@@ -12,8 +12,8 @@ export interface MenuItem {
   run?: () => unknown;
 }
 
-export type ModalName = 'welcome' | 'myLights' | 'shows' | 'addFixtures' | 'gallery' | 'effects' | 'shortcuts' | 'palette' | 'guide' | 'monitor' | 'fogTimer' | 'patchCheck' | 'remote' | 'schedule' | 'rig' | 'handover' | 'bom' | 'houseDesk' | 'versions' | 'notes';
-import { DIM, HINTS, HOLD_UPDATES, STAGE_3D, ZOOM } from '../store/kept';
+export type ModalName = 'welcome' | 'myLights' | 'shows' | 'addFixtures' | 'gallery' | 'effects' | 'shortcuts' | 'palette' | 'guide' | 'monitor' | 'fogTimer' | 'patchCheck' | 'remote' | 'schedule' | 'rig' | 'handover' | 'bom' | 'houseDesk' | 'versions' | 'notes' | 'basics' | 'guest' | 'fitRig';
+import { DIM, SUN, HINTS, HOLD_UPDATES, STAGE_3D, ZOOM } from '../store/kept';
 
 class Ui {
   menu = $state<{ x: number; y: number; items: MenuItem[] } | null>(null);
@@ -30,12 +30,16 @@ class Ui {
   patch = $state<string | null>(null);       // the fixture whose patch dialog is open
   mountAll = false;      // its Mounting tab opens for the whole selection
   patchTab = $state<'patch' | 'channels' | 'leds' | 'mounting'>('patch');   // the tab it opens on
+  // First steps (ui/Basics.svelte, R32-10/11): finding the box, box to light, nothing lights up, the words
+  basicsTab = $state<'box' | 'wiring' | 'dark' | 'words'>('words');
+  basicsWord = $state('');                    // the word it opens on (a tooltip's "more")
+  fitFrom = $state('');                       // the show whose rig a guest's show is fitted onto (ui/FitRig.svelte, R32-5)
   replace = $state<string | null>(null);     // a light another one takes the place of (ui/ReplaceLight.svelte)
   patchMany = $state<string[] | null>(null); // ...or the lights patched together
   replaceMany = $state<string[] | null>(null); // several lights swapped for another model at once (ui/ReplaceMany.svelte)
   setUp = $state<string[] | null>(null);     // the lights in Set up lights (ui/SetUpLights.svelte)
   // (where it was left and which lights lit up: it opens there again)
-  patchSeen = $state.raw<{ show: string; seen: Record<string, 'right' | 'nothing'> } | null>(null);   // what Check the patch was told came on (PatchCheck.svelte)
+  patchSeen = $state.raw<{ show: string; seen: Record<string, 'right' | 'nothing' | 'mode'> } | null>(null);   // what Check the patch was told came on (PatchCheck.svelte)
   setUpWas: { show: string; ids: string[]; step: 'light' | 'hang' | 'turn' | 'marks' | 'beam' | 'together'; lit: Record<string, boolean>; done: Record<string, boolean> } | null = null;
   setUpStep: 'light' | 'hang' | 'turn' | 'marks' | 'beam' | 'together' | null = null;   // the step it opens on
   progJump = $state('');
@@ -58,6 +62,7 @@ class Ui {
     else if (z === 'hide' && this.selMarks) this.selMarks = false;
   }
   zoom = $state(1);                          // UI size, saved per browser
+  sun = $state(false);                       // bright for a screen in the sun, saved per browser (R32-7)
   dim = $state(false);                       // the screen dimmed for a dark booth, saved per browser (review 28)
   // the stage in 3D instead of the plan (saved per browser)
   private s3 = $state(STAGE_3D.get());
@@ -121,6 +126,7 @@ class Ui {
     this.holdUpdates = HOLD_UPDATES.get();
     this.applyZoom();
     this.dim = DIM.get();
+    this.sun = !this.dim && SUN.get();
     this.applyDim();
   }
   // Dim for the booth: darker grounds, dimmer words (still easy to read), the pictures and the stage
@@ -128,9 +134,21 @@ class Ui {
   setDim(on: boolean) {
     this.dim = on;
     DIM.set(on);
+    if (on && this.sun) { this.sun = false; SUN.set(false); }
     this.applyDim();
   }
-  private applyDim() { if (typeof document !== 'undefined') document.documentElement.classList.toggle('dim', this.dim); }
+  // Bright for the sun (R32-7): a light ground, black words, bigger GO; Dim goes off with it
+  setSun(on: boolean) {
+    this.sun = on;
+    SUN.set(on);
+    if (on && this.dim) { this.dim = false; DIM.set(false); }
+    this.applyDim();
+  }
+  private applyDim() {
+    if (typeof document === 'undefined') return;
+    document.documentElement.classList.toggle('dim', this.dim);
+    document.documentElement.classList.toggle('sun', this.sun);
+  }
   setZoom(z: number) {
     this.zoom = Math.round(Math.max(0.7, Math.min(1.6, z)) * 100) / 100;
     ZOOM.set(this.zoom);
@@ -138,6 +156,8 @@ class Ui {
   }
   private applyZoom() { if (typeof document !== 'undefined') document.documentElement.style.fontSize = `${87.5 * this.zoom}%`; }
   // A short message at the bottom; with an action (Undo) it stays a little longer.
+  // First steps, on one of its pages (help, the box's Add, the connection banner, the patch check)
+  basics(tab: 'box' | 'wiring' | 'dark' | 'words', w = '') { this.basicsTab = tab; this.basicsWord = w; this.modal = 'basics'; }
   toast(text: string, ms = 2200, action?: { label: string; run: () => unknown }) {
     this.toastText = text;
     this.toastAction = action ?? null;

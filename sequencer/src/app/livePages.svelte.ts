@@ -32,7 +32,7 @@ export function pages(app: App): Page[] {
 
 // A locked live page is the service mode for the whole show: only playing, nothing that edits
 // or leaves it (other pages can still be played, they're locked too).
-// Pages first: with nothing locked app never reads the view, so switching views doesn't rebuild Live's GO strip.
+// Pages first: with nothing locked this never reads the view, so switching views doesn't rebuild Live's GO strip.
 export function locked(app: App) { return app.show.pages.some((p) => p.locked) && app.view === 'live'; }
 
 // Lock (or unlock) every page for the service; locking also leaves Edit mode, whoever asks.
@@ -63,7 +63,8 @@ export function quietSave(app: App) {
 // A forgotten PIN (or a show someone else locked): open the app with #unlock and confirm.
 export async function unlockByLink(app: App) {
   if (!app.show.pages.some((p) => p.locked)) return;
-  if (!(await ui.confirm('Unlock app show?', 'For a forgotten PIN: the show is unlocked and its PIN removed. Lock it again (and set a new PIN) from the padlock in Live.', 'Unlock', false))) return;
+  if (app.guest.refuse('safety')) return;
+  if (!(await ui.confirm('Unlock this show?', 'For a forgotten PIN: the show is unlocked and its PIN removed. Lock it again (and set a new PIN) from the padlock in Live.', 'Unlock', false))) return;
   lockShow(app, false);
   delete app.show.settings.lockPin;
   ui.toast('Unlocked, the PIN is gone');
@@ -71,6 +72,8 @@ export async function unlockByLink(app: App) {
 
 // Lock with a PIN: asks for it (empty: none), keeps it with the show, locks. False: cancelled.
 export async function pinLock(app: App): Promise<boolean> {
+  // (a guest's PIN would lock the house out of its own show, R32-4)
+  if (app.guest.refuse('safety')) return false;
   // (the show keeps only the PIN's hash: it can't be shown again; empty keeps the one it has)
   const has = !!app.show.settings.lockPin;
   const pin = await ui.ask('Lock with a PIN', '', { label: 'PIN', ok: 'Lock', digits: true, empty: true,
@@ -96,7 +99,7 @@ export function livePage(app: App): Page | undefined {
 // Not while locked for the service: the page it was locked on is the only one then.
 export function stepPage(app: App, by: 1 | -1): boolean {
   const ps = pages(app);
-  if (locked(app)) { ui.toast('Locked for the show: app page only', 2500); return false; }
+  if (locked(app)) { ui.toast('Locked for the show: this page only', 2500); return false; }
   if (ps.length < 2) return false;
   const i = Math.max(0, ps.findIndex((p) => p.id === app.page));
   app.page = ps[(i + by + ps.length) % ps.length].id;
@@ -135,7 +138,7 @@ export function fireWidget(app: App, w: Widget, down: boolean, instant = false, 
 export function fireNow(app: App, w: Widget, down: boolean, at?: number) {
   if (down && (w.type === 'cue' || (w.type === 'list' && w.action !== 'release' && w.action !== 'select'))) app.handPress++;
   if (lockedOut(app, w)) {
-    if (down) ui.toast(w.type === 'special' && w.do === 'blackout' ? 'Locked for the show: hold Blackout at the top' : 'Locked for the show: app one is out of reach until you unlock', 2500);
+    if (down) ui.toast(w.type === 'special' && w.do === 'blackout' ? 'Locked for the show: hold Blackout at the top' : 'Locked for the show: this one is out of reach until you unlock', 2500);
     return;
   }
   // a machine's shot that won't come out: it plays (the stage shows it), and says why (blind:

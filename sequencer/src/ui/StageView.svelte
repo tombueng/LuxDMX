@@ -528,7 +528,7 @@
 
 <style>
   .stage-wrap { flex: 1; display: flex; flex-direction: column; min-height: min(260px, 38vh); padding: .55rem; }
-  .blind { font-size: .72rem; color: #9fc0ff; border-color: #6aa2ff66; white-space: nowrap; }
+  .blind { font-size: .72rem; color: var(--blue-ink, #9fc0ff); border-color: #6aa2ff66; white-space: nowrap; }
   .dims { display: inline-flex; border: 1px solid var(--line); border-radius: 7px; padding: 1px; }
   .dims button { padding: .05rem .5rem; font-size: .78rem; min-height: 0; }
   /* (finger sized where there's a finger) */

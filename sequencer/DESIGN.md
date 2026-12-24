@@ -132,6 +132,12 @@ while LuxDMX speaks plain http, which a browser won't mix.
   then, keeping just the newest frame per universe meanwhile, so a slow box skips looks instead of
   falling behind (and no frame header lands split across two packets, which the box's WebSocket
   library misread before firmware v1.0.290).
+- **Who else sends**: each window of the app says about once a second on a BroadcastChannel
+  (`luxdmx-senders`, `app/boxShare.svelte.ts`) which boxes it sends to, and `[]` when it stops; a
+  window can ask another to hand the box over. Only this browser is seen. The box knows its senders
+  (status byte 12, the merge state in byte 13 of every `/ws` status push), but the bridge page drops
+  status frames, and web sources are keyed by IP, so two browsers on one laptop are one source.
+  Passing both on, and keying web sources per connection, is firmware work.
 - **A reload of the app**: the popup stays open and keeps sending its stats to `window.opener`,
   which is now the reloaded app (same browsing context). The app takes it back without a click:
   only messages from the box's own origin count, it says hello, and the popup is ours once it
@@ -159,7 +165,10 @@ where popups and background tabs work worst, so the phone talks to `/ws` directl
   random `rid` (new per page load) and a sequence number `n` (the laptop ignores repeats, e.g. a box
   added twice); laptop messages carry `host: 1`, and a phone listens to nothing else. The laptop
   (`remote/host.svelte.ts`) ignores other codes and phones it removed. Not a password, it keeps
-  stray phones out.
+  stray phones out. Wrong codes are counted (different codes within 10 minutes, not messages): five
+  from one `rid` shut that phone out, twelve from all of them keep new phones out for a minute,
+  doubling each time; a new code starts afresh. A longer code or a token in the QR needs the phone
+  page (firmware): it takes four digits only.
 - Phone to laptop: `hello` (with a device guess for the laptop's list), `tap` / `down` / `up` (a
   widget id), `fader` (id, 0..1), `burst` (fog), `go`, `back`, `bo` (the wanted state), `bpm` (a
   tempo tapped and timed on the phone), `alive` (every 400 ms: what it holds, the page it shows),

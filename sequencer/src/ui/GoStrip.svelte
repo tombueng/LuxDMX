@@ -144,12 +144,17 @@
 
 <style>
   .strip { display: flex; align-items: stretch; gap: .5rem; padding: .45rem; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
-  .go { background: var(--green); border-color: var(--green); color: #07150b; font-weight: 800; font-size: 1.25rem; padding: .3rem 1.4rem; min-width: 8rem; letter-spacing: .03em; flex-direction: column; gap: 0; }
+  .go { background: var(--green); border-color: var(--green); color: var(--on-green); font-weight: 800; font-size: 1.25rem; padding: .3rem 1.4rem; min-width: 8rem; letter-spacing: .03em; flex-direction: column; gap: 0; }
   .gol { display: inline-flex; align-items: center; gap: .35rem; }
   .gon { font-size: .76rem; font-weight: 600; letter-spacing: 0; opacity: .75; max-width: 9rem; overflow: hidden; text-overflow: ellipsis; }
   .go:hover:not(:disabled) { background: #5be070; }
   :global(html.dim) .go:hover:not(:disabled) { background: #4cbb5e; }
-  :global(html.dim) .gon { opacity: 1; }        /* (the darker green of the booth: the list's name at full, it stays readable) */
+  :global(html.dim) .gon { opacity: 1; }
+  /* (bright for the sun: GO and Blackout bigger, the list's name at full on the deep green, R32-7) */
+  :global(html.sun) .go { font-size: 1.6rem; padding: .45rem 1.9rem; min-width: 10rem; }
+  :global(html.sun) .go:hover:not(:disabled) { background: #08561b; }
+  :global(html.sun) .gon { opacity: 1; font-size: .84rem; }
+  :global(html.sun) .bo { font-size: 1.1rem; padding: .5rem 1.3rem; border-width: 2px; }        /* (the darker green of the booth: the list's name at full, it stays readable) */
   .back, .before { padding: .4rem .8rem; }
   .before.big { min-width: 7.5rem; justify-content: center; gap: .35rem; font-weight: 600; }
   /* (one width whatever the cues are called: Release and Auto GO after it stay where the hand is, a
@@ -168,7 +173,7 @@
   .energy { padding: .1rem .4rem; min-height: 0; align-self: stretch; color: inherit; font-size: .78rem; }
   .energy.on { color: var(--green); }
   .auto select { border: 0; background: none; padding: .2rem; }
-  .bo.on { background: var(--pink); border-color: var(--pink); color: #1a0010; }
+  .bo.on { background: var(--pink); border-color: var(--pink); color: var(--on-pink); }
   /* Phones: GO, Back and Blackout on the first row, what's on and the rest on the second. */
   @media (max-width: 700px) {
     .strip { flex-wrap: wrap; }

@@ -163,7 +163,7 @@
   .oitem.running { box-shadow: inset 3px 0 0 var(--green); }
   .oitem.onsel { background: color-mix(in srgb, var(--green) 13%, transparent); box-shadow: inset 4px 0 0 var(--green); }
   .oitem.onsel:not(.sel) { border-color: color-mix(in srgb, var(--green) 45%, transparent); }
-  .onsel-tag { flex: none; font-size: .72rem; font-weight: 600; padding: 0 .4rem; border-radius: 999px; background: var(--green); color: #07150b; white-space: nowrap; }
+  .onsel-tag { flex: none; font-size: .72rem; font-weight: 600; padding: 0 .4rem; border-radius: 999px; background: var(--green); color: var(--on-green); white-space: nowrap; }
   .selnote { margin: 0; font-size: .8rem; color: var(--muted); }
   .selnote.some { color: var(--green); }
   .txt { display: flex; flex-direction: column; flex: 1; min-width: 0; }
@@ -172,7 +172,7 @@
   .txt .faint { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .play { display: grid; place-items: center; border-radius: 50%; width: 28px; height: 28px; flex: none; border: 1px solid var(--line); background: var(--panel2); cursor: pointer; }
   .play:hover { border-color: var(--line2); }
-  .play.on { background: var(--green); border-color: var(--green); color: #07150b; }
+  .play.on { background: var(--green); border-color: var(--green); color: var(--on-green); }
   @media (pointer: coarse) { .play { width: 38px; height: 38px; } }
   .empty { display: flex; flex-direction: column; align-items: center; text-align: center; gap: .5rem; padding: 1rem .5rem; color: var(--muted); }
 </style>

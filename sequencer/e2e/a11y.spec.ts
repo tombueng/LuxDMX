@@ -3,7 +3,7 @@
 // with the reason.
 import fs from 'node:fs';
 import type { Page } from '@playwright/test';
-import { lockPage, FAKE, fresh, openConnected, patch, test, expect, startTemplate } from './helpers';
+import { lockPage, FAKE, fresh, openConnected, patch, test, expect, startTemplate, openLibrary } from './helpers';
 
 const AXE = fs.readFileSync(new URL('../node_modules/axe-core/axe.min.js', import.meta.url), 'utf8');
 
@@ -168,7 +168,7 @@ test('focus after a dialog closes: on the main view after the welcome, in the fi
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => document.activeElement?.tagName)).not.toBe('BODY');
   // Add fixtures from the keyboard's point of view: the dialog closes, focus is in the list
-  await page.locator('.fl').getByRole('button', { name: /Add/ }).first().click();
+  await openLibrary(page);                                          // (an empty show: through These are my lights)
   const dlg = page.getByRole('dialog', { name: 'Add fixtures' });
   await dlg.locator('[data-type="gen-rgb"]').click();
   await dlg.getByLabel('How many').fill('3');
@@ -191,7 +191,7 @@ test('focus after a dialog closes: on the main view after the welcome, in the fi
 
 test('Add fixtures by keyboard: arrows between the types, Enter picks one and goes to How many, Enter there adds', async ({ page }) => {
   await openConnected(page);
-  await page.locator('.fl').getByRole('button', { name: /Add/ }).first().click();
+  await openLibrary(page);
   const dlg = page.getByRole('dialog', { name: 'Add fixtures' });
   const cards = dlg.locator('.tcard');
   await cards.first().focus();
@@ -288,7 +288,7 @@ test('keyboard: a cue on the timeline moves a beat with the arrows; sliders read
   await expect(page.locator('.top').getByRole('slider', { name: 'Grand master' })).toHaveAttribute('aria-valuetext', '100 %');
   await page.locator('.top .modes').getByRole('tab', { name: 'Program' }).click();
   await page.locator('.side .tabs').getByRole('tab', { name: 'Fixtures' }).click();
-  await page.locator('.fl').getByRole('button', { name: 'Add', exact: true }).first().click();
+  await openLibrary(page);
   const dlg = page.getByRole('dialog', { name: 'Add fixtures' });
   await expect(dlg.locator('[data-type="gen-disc144"]')).toHaveAttribute('title', 'Pixel disc');
   await dlg.locator('[data-type="gen-dimmer"]').click();

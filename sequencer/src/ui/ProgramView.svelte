@@ -197,10 +197,10 @@
   .pane > :global(*) { flex: 1; min-height: 0; }
   .pane > .tabs { flex: none; }
   .actionbar { display: flex; align-items: center; gap: .4rem; padding: .35rem .5rem; border-top: 1px solid var(--line); background: var(--bg2); }
-  .actionbar .bo.on { background: var(--pink); border-color: var(--pink); color: #1a0010; }
-  .actionbar .rec { background: #f33abc1a; border-color: #f33abc77; color: #ff7fd6; font-weight: 650; }
+  .actionbar .bo.on { background: var(--pink); border-color: var(--pink); color: var(--on-pink); }
+  .actionbar .rec { background: #f33abc1a; border-color: #f33abc77; color: var(--pink-ink, #ff7fd6); font-weight: 650; }
   .actionbar .rec :global(svg) { fill: currentColor; }
-  .actionbar .go { background: var(--green); color: #07150b; border-color: var(--green); font-weight: 750; padding: .45rem 1.2rem; }
+  .actionbar .go { background: var(--green); color: var(--on-green); border-color: var(--green); font-weight: 750; padding: .45rem 1.2rem; }
   .bottom { display: grid; grid-template-columns: repeat(4, 1fr); border-top: 1px solid var(--line); background: var(--bg2); padding-bottom: env(safe-area-inset-bottom); }
   .bottom button { border: 0; background: none; border-radius: 0; flex-direction: column; gap: .1rem; padding: .4rem 0 .45rem; color: var(--muted); font-size: .76rem; min-height: 54px; }
   .bottom button.cur { color: var(--accent); }

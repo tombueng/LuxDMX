@@ -476,7 +476,7 @@
   .acts { display: flex; flex-wrap: wrap; gap: .25rem; }
   .acts button { flex: 1 0 30%; min-height: 36px; }
   .acts .on, .seg .on { border-color: var(--accent); color: var(--accent); background: #ffaa1c2a; }
-  .rec { background: #f33abc1a; border-color: #f33abc77; color: #ff7fd6; font-weight: 650; }
+  .rec { background: #f33abc1a; border-color: #f33abc77; color: var(--pink-ink, #ff7fd6); font-weight: 650; }
   .enc { grid-area: enc; display: flex; flex-direction: column; gap: .4rem; }
   .tabs { display: flex; gap: .25rem; flex-wrap: wrap; }
   .tabs .cur { border-color: var(--accent); color: var(--accent); }
@@ -511,9 +511,9 @@
   .two { display: flex; gap: .45rem; width: 100%; }
   /* (as in the fixture list: what the machines on it are, armed in red) */
   .risk { font-size: .7rem; white-space: nowrap; padding-inline: .35rem; }
-  .risk.atmosphere { color: #9fb4c8; }
-  .risk.once { color: #e8c44a; border-color: #e8c44a55; }
-  .risk.hazard { color: #ff8a5c; border-color: #ff7a1c88; font-weight: 650; }
+  .risk.atmosphere { color: var(--mist-ink, #9fb4c8); }
+  .risk.once { color: var(--warm-ink, #e8c44a); border-color: #e8c44a55; }
+  .risk.hazard { color: var(--hot-ink, #ff8a5c); border-color: #ff7a1c88; font-weight: 650; }
   /* armed: hazard stripes, not only a colour (filled and outlined in two reds read alike red-green blind) */
   .risk.armed { color: #fff; background: repeating-linear-gradient(135deg, #7a1d0c 0 4px, #b4400f 4px 8px); border-color: #ff7a1c; }
   .cue.next { font-size: .68rem; } .two button { flex: 1 1 0; min-width: 0; padding-inline: .2rem; }

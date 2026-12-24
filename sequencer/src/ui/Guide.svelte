@@ -3,6 +3,7 @@
   // menu, Ctrl+K, or the welcome card; never by itself.
   import Modal from './Modal.svelte';
   import Icon from './Icon.svelte';
+  import { ui } from './ui.svelte';
   let { onclose }: { onclose: () => void } = $props();
   const parts: [string, string, string[]][] = [
     ['par', 'Fixtures', ['Your lights. Pick a type when you add them: most cheap PARs are one of the generic types (the manual\'s channel table says which), the library has 2400+ others, or make your own (the channel wizard finds the channels by trying them on the real light).', 'Each one sits at a DMX address on a universe, like on the fixture\'s display.']],
@@ -28,6 +29,12 @@
       </section>
     {/each}
   </div>
+  <!-- (new to lighting: the box on the network, the cable, a light that stays dark, the words, R32-10/11) -->
+  <div class="first"><b>New to this?</b>
+    <button class="ghost" onclick={() => ui.basics('box')}>Find the box</button>
+    <button class="ghost" onclick={() => ui.basics('wiring')}>Box to light</button>
+    <button class="ghost" onclick={() => ui.basics('dark')}>Nothing lights up</button>
+    <button class="ghost" onclick={() => ui.basics('words')}>Words (DMX, universe, mode…)</button></div>
   <p class="faint">More: the ? next to each panel, <span class="kbd">?</span> for every key, <span class="kbd">Ctrl+K</span> to find anything.</p>
 </Modal>
 
@@ -36,5 +43,6 @@
   section { break-inside: avoid; }
   h3 { display: flex; align-items: center; gap: .45rem; font-size: .95rem; margin: .6rem 0 .25rem; }
   .i { color: var(--accent); display: inline-flex; }
+  .first { display: flex; flex-wrap: wrap; gap: .3rem; align-items: center; margin: .8rem 0 .3rem; }
   p { margin: 0 0 .4rem; color: var(--muted); line-height: 1.45; font-size: .9rem; }
 </style>

@@ -39,7 +39,7 @@
 {/if}
 
 <style>
-  .ready { display: flex; align-items: center; gap: .6rem; padding: .4rem .9rem; background: #3a2a10; border-bottom: 1px solid var(--orange); flex-wrap: wrap; }
+  .ready { display: flex; align-items: center; gap: .6rem; padding: .4rem .9rem; background: var(--warn-bg); border-bottom: 1px solid var(--orange); flex-wrap: wrap; }
   .ready > :global(svg) { color: var(--orange); flex: none; }
   .ready span { flex: 1; min-width: 12rem; }
   .call { animation: call .5s ease-out 2; }

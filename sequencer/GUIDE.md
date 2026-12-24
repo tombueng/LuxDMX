@@ -15,7 +15,9 @@ big demo show on the 3D stage, and the first time a short intro runs over it lik
 rendered live from the DMX it sends, so a show can be built and polished without the rig, and
 where your own lights, your box and the show-night buttons are. It never covers anything and goes
 by itself (× ends it sooner). **Start my own show** in it opens an empty stage with **These are my lights**
-(**Add** in a demo you haven't changed asks first, then opens an empty stage with Add fixtures). Beside it, and in **Shows**, **When the app
+(**Add** in a demo you haven't changed asks first, then opens the same). Once the intro has gone, a **Start my own
+show** chip stays in the top bar while the demo is open and unchanged. **Add** in a show with no lights yet opens These are
+my lights too, not the library; the library is one click from there (**One by one from the library instead**). Beside it, and in **Shows**, **When the app
 opens** picks **my show** (the default: yours, the demo until there is one), **always the demo**, **an
 empty show**, or **what was open last**. A reload always opens what was open, a show
 locked for the night or kept on stage never gets another one, and a demo you didn't change is
@@ -24,6 +26,33 @@ replaced by the next visit's rather than piling up (one you changed stays in you
 device (the system's *reduce motion* setting) nothing plays by itself: the first visit opens the
 welcome instead, which says the demos have strobes, blinders and music and start when you press
 **Play the show**; and a strobe on the 2D plan is a steady glow with a dashed ring, not a flash.
+
+**New to lighting? First steps** (How it works, *New to this?*; the ⋯ menu, *First steps*; Ctrl+K
+"glossary", "wiring", "find my box", "nothing lights up"). Four pages:
+- **Find the box**: where its address is shown (the box's display, the router's list of devices
+  under *dmx-gateway*), that a brand new box first opens its own Wi-Fi, **LuxDMX-setup** (no
+  password: join it, pick your network, and the box is `dmx-gateway.local` from then on), and that
+  a box set up as its own Wi-Fi is `192.168.4.1` on the Wi-Fi named after it. **Try
+  dmx-gateway.local** and **Try dmx-gateway** (Windows often can't find `.local` names) each try that
+  one name, from your click; with LuxDMX Link running, the Art-Net nodes it already sees are listed
+  with **Use this one**. Nothing searches your network. Then a checklist for when it's not found
+  (same network, no VPN, 2.4 GHz Wi-Fi, pop-ups allowed, firmware v1.0.293 or newer, BOOT held at
+  power-up brings the setup Wi-Fi back). The box's Add (**Can't find your box?**), the box step of the
+  channel wizard and the *no box connected* bar lead here too.
+- **Box to light**: a small drawing of the chain and the steps: power, one DMX cable (XLR) from the
+  box's DMX out to the first light's in and on from light to light (up to 32, no Y-splits), a
+  terminator (120 ohm) in the last light's out, each light's address and mode as the patch says,
+  then connect and Go on stage; **Check them one by one** from there.
+- **Nothing lights up**: what the app can see for itself, each with a tick or a cross and a button
+  that fixes it (lights in the patch, the box connected, on stage or blind or handed over, the
+  master and Blackout, whether a box plays the universes the lights are on), then what only the
+  room can tell (address and mode, the light's own DMX mode and not Auto or Sound, the cable out to
+  in, the terminator, the box's output). The connection bar (*Nothing lights up?* next to Reconnect)
+  and Check the patch (after *Nothing*) link to it.
+- **Words**: DMX, address, universe, channel, mode, fixture, PAR, cue, preset, group, effect, fade,
+  GO, blind, on stage, patch, Record, Release, terminator and more, one or two lines each, with a
+  search. The same words have a dotted line where they're labels (the Address, Universe, Mode and
+  Channels of a light, These are my lights' table and From address): their meaning shows on hover.
 
 **The quick way: These are my lights** (the empty stage's **Tell it what I have**, the welcome, or
 Ctrl+K). Say how many dimmer channels (lamps on a dimmer pack: they come first, at 1 to 12 for twelve), LED PARs, moving heads, LED bars, strobes and fog machines you have (up to 512 of each, 16 fog machines; past one universe they go on to the next), how many
@@ -61,7 +90,8 @@ It opens the stage in 3D, or in 2D on a computer that draws 3D in software (an o
 graphics driver, a VM: it drew one frame a second and GO came late); the 3D button is above the stage.
 
 1. **Connect your LuxDMX.** Top right, `+`, type the box's address (what you'd type to open its
-   web page), **Add LuxDMX** (it connects at once: **Connect** on its pill does it again later) and **Allow** in the popup. The popup has to stay open: it's the
+   web page: the number on its display, or `dmx-gateway.local` out of the box; **Can't find your box?**
+   right there opens *Find the box*, see below), **Add LuxDMX** (it connects at once: **Connect** on its pill does it again later) and **Allow** in the popup. The popup has to stay open: it's the
    box's own page, and it's what carries the DMX (a browser page can't send Art-Net itself).
    The pill next to the box says how it's going; "no answer" means the address is wrong or the
    box's firmware is too old for the sequencer (it needs v1.0.293 or newer: update it from its
@@ -812,7 +842,15 @@ Three more demos come with their own room on the 3D stage:
   loses the Wi-Fi lets go of whatever it held within a second and a half, and says which link is
   down. For a phone that comes back every week (the pastor's), tick "Keep it on with this code":
   the remote is on again after a restart, same code, so the bookmark on the phone keeps working.
-  While the show is locked, phones get only the locked page, and its masters are greyed there too.
+  While the show is locked, phones get only the locked page, and its masters are greyed there too
+  (a tempo tapped on the phone waits too, like Tap on the laptop).
+  **Someone trying codes**: the box passes every phone's message to the laptop, wrong codes too, so
+  the laptop counts them. A phone that tries five different wrong codes is ignored from then on (even
+  with the right one); twelve different wrong codes from any phones in ten minutes and no new phone
+  gets in for a minute (twice as long each time it happens again; the phones already in stay). A
+  warning says so, with **New code**, which shuts them out for good. A phone still on an old code, or
+  on another laptop's remote at the same box, isn't counted as guessing. The code stays four digits:
+  the phone page on the box takes only four, a longer one needs a firmware update.
 - **A set list**: one cue list per song. In Live, a cue list button set to "Make GO play it" (or
   the list menu on the GO bar) picks the song Space plays. Give a list a tempo (list settings,
   Tempo) and picking the song sets the show to it, so the chases are right from the first beat.
@@ -888,6 +926,65 @@ Three more demos come with their own room on the 3D stage:
   moving heads. The honest best: one universe (one output) for the house desk, one for you, nothing
   shared. The settings are saved with the show, so check them at the next venue (the boxes' list
   says *Next to a house desk… priority, shared* while something is set).
+- **Hand the box over** (a guest's laptop takes the stage): the boxes at the top (**Hand over**, or
+  in the boxes' list on a smaller screen), or Ctrl+K "hand over". This laptop stops sending to every
+  box at once, so the box lets go of it after about 4 seconds without a frame and the other computer
+  has the lights alone. Blind isn't that: it keeps sending the look it froze, so the house laptop
+  still holds the box. Handed over, the top bar says **Handed over** and a blue bar says so too;
+  what you do shows on the stage here only (Blackout as well), nothing goes on stage by itself (a
+  timetable, a restart), and a reload of the tab stays handed over. **Take it back** (the top bar's
+  button, the bar, the boxes, Ctrl+K) asks first, then goes on stage with the master faded up from
+  dark over 3 seconds, never a snap from the guest's look to yours. Ask the guest to stop first: if
+  their laptop still sends, the box gets both.
+- **Two computers, one box**: two laptops sending to the same box fight. The box merges them (HTP:
+  your look stays mixed under theirs and your Blackout does nothing; LTP: the newest frame wins and the
+  lights flicker between the two shows). What the app sees is only this browser: two windows or tabs
+  of the app here sending to the same box get a red bar (*Another window sends to … too*) with **Hand
+  it over** and **Take it** (that window hands it over and says so), and the *Send to the stage?*
+  question names the other window. Another laptop, or another browser on this one (Chrome and
+  Firefox, the app and the box's own page), isn't seen: the box knows how many send to it, but its
+  bridge page doesn't pass that on yet. That needs a firmware update (the sender count in the bridge
+  page, and senders counted per connection, not per address, so two browsers on one laptop count as
+  two). Until then: agree who sends, and use **Hand the box over** at the changeover.
+- **Guest mode** (a festival stage: a band's own lighting person at the house laptop): between full
+  access and the locked staff page. The padlock on Live (*A guest at this laptop*, **Guest mode…**),
+  the ⋯ menu or Ctrl+K "guest". You tick what the guest may do: busking is always in (looks, colours,
+  effects, the Live page); **Record their own cues and lists** (on by default; Record goes into a list
+  *Guest* made for them, never into yours); **Change and delete the house's lists**, **Patch** (lights
+  added or removed, their type, mode, universe, address), **The boxes and their outputs** (sACN
+  priority, the house desk) and **Safety settings** (strobe and fog limits, the lock's PIN, the
+  timetable) are off by default. The show as it is now is kept as the **house version**: named
+  (*House Fri 26 Dec*), pinned in Versions, so it never goes for the limits however many guests edit
+  the show (a pinned one already there is offered again: *Come back to "House Fri 26 Dec"*). A **PIN
+  to end it** (3 to 8 digits, only its hash is kept) keeps a guest from ending it. A guest's undo
+  starts there, it doesn't reach your work. While it's on, the top bar has an orange **Guest** chip
+  (its tooltip says what the guest can do). What the guest may not change is put back as the house
+  had it right after the change, and said (*Guest mode: the patch stays as the house has it*); moving
+  lights on the plan, naming them and the guest's own lists are theirs. Adding or removing a box,
+  deleting a house list and locking with a PIN are refused where they're tried, and a guest's file
+  that names other boxes plays on the house's without asking. A guest's own show (their file) is
+  theirs; only the boxes stay the house's. **End guest mode** (the Guest chip, the padlock, the menu;
+  with the PIN when there is one) opens the house show again if the guest opened their own, puts the
+  house version back as one step and keeps the guest's show in Versions (*Before going back to …*);
+  on stage stays as it was. **Undo** on its message brings the guest's show and guest mode back. A
+  reload or a power cut comes back in guest mode. Versions has **Pin** and **Unpin** for any version;
+  the one guest mode comes back to can't be unpinned while it's on.
+- **A guest's show on the house rig**: their file has their lights at their addresses, the house has
+  its own. Open their file (Shows, **Open a show file…**): when it has other lights than the show that
+  was open, the *Opened* message asks *play it on that rig?* with **Fit it to the rig here…**. Also in
+  Shows (**Play it on another show's rig…**, while another show here has lights) and Ctrl+K "fit".
+  A table: each of their lights and the house light it plays on, proposed by name first, then by kind
+  (a PAR on a PAR, a head on a head; a near kind when the house has none: a bar or a dimmer for a PAR)
+  and place, left to right row by row, spread evenly (2 PARs on 4: the outer ones). Each row can be
+  changed, or set to *(left out)*; one house light plays one of theirs. Beside each row, what that house
+  light can't do of their looks (*colour (in 6 looks)* for a PAR on a dimmer, position, beam, strobe,
+  pixels, fog). **Fit it**: their lights take the house light's type, mode, universe, address and how
+  it hangs (place, turn, inversion), their looks go with them as a type change carries them (colours
+  refitted, a colour temperature as a colour and back, positions by their angle, so a 360° head's
+  90° right is 90° right on a 540° one too); the ones left out go, with their part of the looks. The
+  house's other lights come in too (dark in their looks, untick it to leave them out), so the patch is
+  the house's, and the house's 3D room comes along. The message says what was carried, left out and
+  lost. One Undo takes it all back. It's the guest's show that changes; the house show stays as it is.
 - **Edit off stage** (Program, next to Update, or right-click a cue): change a look while another one
   plays. Program shows the look you're changing, the lights go on with what's on stage, also when you
   go to Live and press GO. *Save it* stores it (U does the same while you edit off stage, never the
@@ -1160,6 +1257,10 @@ Three more demos come with their own room on the 3D stage:
   then it waits, and the next start is on the new version anyway. A second tab waits too while
   another one plays (the update would pull the files out from under the playing tab).
   **Which version runs** is at the bottom of the ⋯ menu (*This version:* its date and commit).
+  **A show file from a newer version** (a guest's laptop is up to date) doesn't open here: it says
+  what to do (update this one, best after the show, or open it on the laptop it was made on) with
+  the button that does it, **Update now**, or **Stop staying, update now** while this laptop stays on
+  its version (it switches that off first). Nothing here changes.
   **Stay on this version** (⋯ menu) is for a tour on one version you've tested: nothing goes in by
   itself until you switch it off, not after a restart either, and the menu says when a newer one is
   out. **Update now** (or *Look for an update now*) fetches it and puts it in right then, also while
@@ -1326,9 +1427,18 @@ Three more demos come with their own room on the 3D stage:
   step, Home and End jump to the first and last, a light clicked on the stage or in the list is the one checked,
   Auto walks the rig by itself; if a different light comes on, fix the address right there
   (type it, or click the switches the way they're set on the fixture).
-  Say what came on: **This one** ticks it off and goes on, **Another one** lets the two change
+  Say what came on: **This one** ticks it off and goes on (a colour light first walks its colours,
+  below), **Another one** lets the two change
   addresses in the show (so nobody climbs up to set them again), **Nothing** says where to look
   first and keeps the light on the list of those still dark. Close it and go on later.
+  **The colours**: full white comes on in nearly every mode of a cheap PAR, so a light left in its 3
+  or 4 channel mode passed and the first red look came out dark or yellow. After **This one** a light
+  with red, green and blue shows each on its own, then its white, amber and UV if it has them, then
+  white with its dimmer at a quarter, and asks *does it look like this?* each time (**Yes** goes on;
+  after the last it's ticked off). **No, something else**: it's most likely in another mode; it names
+  the mode the show has (its channels in order) and what the light's display usually shows for it
+  (7CH, d007), offers the type's other modes (the light stays as it's set, the show follows) and its
+  Channels tab, or **Note it, go on**, which lists it under *Colours wrong (mode?)*.
   A light on a universe no connected box sends says so at the top (it can't come on), and the
   fixture list marks that universe's chip "no box" in pink. An address outside 1 to 512 is said
   and the old one kept. The Channels tab names a light's addresses as "addresses 8 to 14 (universe 0)".
@@ -1874,6 +1984,12 @@ Three more demos come with their own room on the 3D stage:
   little more than half, so the laptop doesn't glow into the room during the prayer. Kept in this
   browser (the booth laptop stays dimmed); the moon again brings it back. The same menu has **Hide the hints** (the little blue notes at the top of the
   panels) and brings them back.
+- **Bright for the sun** for a laptop in daylight (an open-air stage in the afternoon, where a dark
+  screen only shows the sky): the sun next to the moon on Live (also while locked), the ⋯ menu, or
+  Ctrl+K "sun". A light ground with black words, thicker lines, the status colours deep enough to
+  read on white (white words on GO and the other coloured buttons), and a bigger GO and Blackout.
+  The pictures (looks, the 3D stage, the plan) stay as they are. Kept in this browser like Dim; the
+  two are never on at once (one switches the other off). Off by default.
 - **The live page's own controls** (top right of Live): **Button size**, **Stage** (the 2D/3D stage
   next to the buttons, or not; a phone remembers its own, and starts without it so the buttons come
   first), **Full screen**. A page's tab menu also has **Rebuild all pages from the show…**
@@ -2129,6 +2245,16 @@ name. Lists, cues or effects a file's buttons, timeline moments or look between 
 doesn't have are taken off when it opens, and that's said. Copy and paste works between shows too (cues find their
 lights by name).
 
+**A file that names other boxes** (a guest's show, made at home with their own box): the boxes this
+laptop is using are this room's, and a file never takes them away by itself. When a box is connected
+here and the file doesn't name it, it asks: **Keep my boxes** (also what closing the question does)
+plays the file's show on the boxes here and leaves the file's out (the *Opened* message says which);
+**Use the file's** lets go of the boxes here, and a warning says the lights don't get it until its box
+is connected. A show opened from the **Shows** list that names other boxes asks the same (a guest's
+show that went in earlier, opened again after the house one). What was put right in a file is said in the same message, never instead of that
+warning. The top bar never says *On stage* while no box takes it: then it says **Not sent: no box**
+(on a phone *No box*).
+
 **Back up all shows** (Shows, or Ctrl+K "backup") saves every show in this browser in one
 `luxdmx-backup-<date>.zip`, with My fixtures. Each show is in it as an ordinary show file, so one
 can be opened on its own too. **Open a backup…** brings them back: a show that isn't here comes
@@ -2184,7 +2310,8 @@ a tap there takes the other tab's version (what you changed in this one since is
 made there instead saves over the other tab's work. That version isn't lost then: it's kept in
 Shows as "(from the other tab)", only the newest one. Better still, close one of the two. The
 second tab starts blind and can't go on stage while the first one plays (both would send to the
-box): it says to close that one first.
+box): it says to close that one first. Two tabs on two different shows sending to the same box get
+the red bar of *Two computers, one box* (Things that help at a gig).
 
 **Coming from QLC+?** Open your `.qxw` in the show manager. Fixtures come over with their QLC+
 definitions (dimmer packs become single dimmers), fixture groups become groups, scenes become cues,

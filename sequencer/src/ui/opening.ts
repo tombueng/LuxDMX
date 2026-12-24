@@ -39,8 +39,9 @@ export async function playDemo(intro: boolean) {
   if (intro) ui.intro = true;
 }
 
-// A show of one's own, from nothing: an empty stage and These are my lights (the intro's button), or
-// the Add dialog (Add in the demo nobody changed: the first PARs went in among its 233 lights)
+// A show of one's own, from nothing: an empty stage and These are my lights (the intro's button, the
+// top bar's chip, Add in the demo nobody changed: the first PARs went in among its 233 lights). The
+// library is one click from there ("One by one from the library instead", R32-8)
 export async function myOwnShow(how: 'myLights' | 'addFixtures' = 'myLights') {
   if (!await leaveStage()) return;
   ui.intro = false;
@@ -51,6 +52,7 @@ export async function myOwnShow(how: 'myLights' | 'addFixtures' = 'myLights') {
 }
 export const inDemo = () => !!app.show.fixtures.length && DEMO_SHOW.get() === app.showId && !app.canUndo;
 export async function addLights() {
-  if (inDemo() && await ui.confirm('This is the demo show', 'Your own lights want a show of their own, with an empty stage. The demo stays under Shows. (No: they go in among the demo\'s lights.)', 'Start my own show', false)) return myOwnShow('addFixtures');
-  ui.modal = 'addFixtures';
+  if (inDemo() && await ui.confirm('This is the demo show', 'Your own lights want a show of their own, with an empty stage. The demo stays under Shows. (No: they go in among the demo\'s lights.)', 'Start my own show', false)) return myOwnShow('myLights');
+  // (a show with no lights yet: the wizard made for a first show, not the 2499-light library, R32-8)
+  ui.modal = app.show.fixtures.length ? 'addFixtures' : 'myLights';
 }

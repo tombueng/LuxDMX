@@ -3,13 +3,13 @@
 // src/import/testdata) and a home-made flame machine send 0 at full until Arm is held; a fogger's
 // fog amount is fog (Full lights its LEDs without fogging, Blind stops the fog).
 import type { Page } from '@playwright/test';
-import { openConnected, channels, history, resetFake, selectAll, tab, test, expect } from './helpers';
+import { openConnected, channels, history, resetFake, selectAll, tab, test, expect, openLibrary } from './helpers';
 
 const DATA = 'src/import/testdata';
 const addDialog = (page: Page) => page.getByRole('dialog', { name: 'Add fixtures' });
 async function openAdd(page: Page) {
   await tab(page, 'Fixtures');
-  await page.locator('.fl').getByRole('button', { name: 'Add', exact: true }).first().click();
+  await openLibrary(page);
   await expect(addDialog(page)).toBeVisible();
 }
 async function importFile(page: Page, file: string, mode?: string) {

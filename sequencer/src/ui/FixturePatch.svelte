@@ -4,6 +4,7 @@
   // tabs: its mode channel by channel (to hold next to the manual), and its mounting (how it hangs,
   // a 3D picture of just that light, test moves, pan and tilt set up against the real one). Opened
   // from the fixture list (double-click, Enter) or a light's menu.
+  import Term from './Term.svelte';
   import Modal from './Modal.svelte';
   import DipSwitch from './DipSwitch.svelte';
   import FixtureSetup from './FixtureSetup.svelte';
@@ -80,11 +81,11 @@
       <label title="Its number: the console and typed commands go by it (5 @ full). It stays when other lights come and go.">Fixture number <span class="addr"><input type="number" min="1" max={MAX_NUM} value={f.num ?? ''} aria-label="Fixture number" onkeydown={(e) => { if (e.key === 'Escape') (e.target as HTMLInputElement).value = String(f.num ?? ''); }}
         onchange={(e) => { const el = e.target as HTMLInputElement; setNum(Number.isFinite(el.valueAsNumber) ? el.valueAsNumber : NaN, el); }} />
         {#if numSaid}<span class="err" role="status">{numSaid}</span>{/if}</span></label>
-      <label>Universe <input type="number" min="0" max="32767" value={f.universe} aria-label="Fixture universe" onkeydown={(e) => { if (e.key === 'Escape') (e.target as HTMLInputElement).value = String(f.universe); }}
+      <label><Term t="Universe" /> <input type="number" min="0" max="32767" value={f.universe} aria-label="Fixture universe" onkeydown={(e) => { if (e.key === 'Escape') (e.target as HTMLInputElement).value = String(f.universe); }}
         onchange={(e) => { const v = (e.target as HTMLInputElement).valueAsNumber; if (Number.isFinite(v)) { app.checkpoint(); f.universe = Math.max(0, Math.min(32767, Math.round(v))); app.markDirty(0); } }} />
         <!-- (Art-Net counts from 0, sACN from 1: a console person patching sACN 1 put it on 1 and saw nothing) -->
         <span class="faint sacn" title="Counted from 0 as Art-Net does; sACN counts from 1">sACN {f.universe + 1}</span></label>
-      <label>Address <span class="addr"><input type="number" min="1" max="512" value={f.address} aria-label="Fixture address" onkeydown={(e) => { if (e.key === 'Escape') (e.target as HTMLInputElement).value = String(f.address); }}
+      <label><Term t="Address" /> <span class="addr"><input type="number" min="1" max="512" value={f.address} aria-label="Fixture address" onkeydown={(e) => { if (e.key === 'Escape') (e.target as HTMLInputElement).value = String(f.address); }}
         onchange={(e) => { const v = (e.target as HTMLInputElement).valueAsNumber; if (Number.isFinite(v)) setAddress(Math.round(v)); }} />
         <span class="faint">{wide ? `${wide.length} universes` : n > 1 ? `uses ${f.address} to ${f.address + n - 1}` : 'one channel'}</span></span></label>
       {#if wide}
@@ -106,7 +107,7 @@
       </select></label>
       <p class="wide faint small">Another light came in its place? <button class="ghost link" onclick={() => { const me = f.id; onclose(); ui.replace = me; }}>Swap it, step by step</button></p>
       {#if t && t.modes.length > 1}
-        <label class="wide">Mode <select value={f.mode} aria-label="Fixture mode" onchange={(e) => setMode((e.target as HTMLSelectElement).value)}>{#each t.modes as m (m.name)}<option value={m.name}>{m.name} ({m.channels.length} ch)</option>{/each}</select></label>
+        <label class="wide"><Term t="Mode" /> <select value={f.mode} aria-label="Fixture mode" onchange={(e) => setMode((e.target as HTMLSelectElement).value)}>{#each t.modes as m (m.name)}<option value={m.name}>{m.name} ({m.channels.length} ch)</option>{/each}</select></label>
         <p class="wide faint small">The light must be in the same mode (its menu, DIP switches or RDM). <button class="ghost link" onclick={() => (tab = 'channels')}>Its channels, and what another mode changes</button></p>
       {/if}
       {#if app.kinds[f.id] === 'mover'}
@@ -131,7 +132,7 @@
   .marks { display: contents; }
   .tabs { display: flex; gap: .2rem; margin-bottom: .7rem; }
   .tabs button { padding: .25rem .8rem; font-size: .88rem; }
-  .tabs button.on { background: var(--orange); color: #1a1000; border-color: var(--orange); }
+  .tabs button.on { background: var(--orange); color: var(--on-orange); border-color: var(--orange); }
   .fp { display: grid; grid-template-columns: 1fr 1fr; gap: .7rem .9rem; width: min(440px, 100%); }
   .wide { grid-column: 1 / -1; }
   label { display: flex; flex-direction: column; gap: .25rem; color: var(--muted); font-size: .85rem; min-width: 0; }

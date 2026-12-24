@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Term from './Term.svelte';
   import { radios } from './radios';
   // "These are my lights": how many PARs, heads and bars, how big the stage, and there's a show to
   // play: the lights placed and addressed, groups, looks, effects, a Live page. At the end the
@@ -172,7 +173,7 @@
       <h3>Set these addresses on your lights</h3>
       <p class="faint">On the light's own display, or its little switches. It also has to be in the mode named here, or the one with that many channels.</p>
       <div class="scroll"><table>
-        <thead><tr><th>Light</th>{#if manyUnis}<th>Universe</th>{/if}<th>Address</th><th>Channels</th></tr></thead>
+        <thead><tr><th>Light</th>{#if manyUnis}<th><Term t="Universe" /></th>{/if}<th><Term t="Address" /></th><th><Term t="Channels" /></th></tr></thead>
         <tbody>{#each made.lights as l (l.name + l.address + l.universe)}<tr><td>{l.name}</td>{#if manyUnis}<td>{l.universe}</td>{/if}<td><b>{l.address}</b></td><td>{l.channels}{#if l.mode} <span class="faint">{l.mode}</span>{/if}</td></tr>{/each}</tbody>
       </table></div>
       <div class="row"><button onclick={() => { program(); ui.modal = 'patchCheck'; }} title="One light at a time at full, with its address and switches: did the right one come on?"><Icon name="sun" />Check them one by one</button>
@@ -202,13 +203,13 @@
                     {#if r.own.source === 'user' && r.key === 'par'}<button class="ghost link" onclick={() => { finding = null; ordering = ordering === r.key ? null : r.key; }} aria-expanded={ordering === r.key}>change the list</button>{/if}
                     <button class="ghost link" onclick={() => { r.own = undefined; r.mode = ''; ordering = null; }}>another</button></span>
                 {:else}
-                  <label>Channels <select bind:value={r.typeId} aria-label="Channels of the {r.what}">{#each r.types as id (id)}<option value={id}>{modeOf(gen(id), '')?.channels.length} · {gen(id).model.replace(/ ?\(\d+ ch[^)]*\)/, '')}</option>{/each}</select></label>
+                  <label><Term t="Channels" /> <select bind:value={r.typeId} aria-label="Channels of the {r.what}">{#each r.types as id (id)}<option value={id}>{modeOf(gen(id), '')?.channels.length} · {gen(id).model.replace(/ ?\(\d+ ch[^)]*\)/, '')}</option>{/each}</select></label>
                   <button class="ghost link" onclick={() => { ordering = null; finding = finding === r.key ? null : r.key; }} aria-expanded={finding === r.key}>Find my model</button>
                   {#if r.key === 'par'}<button class="ghost link" onclick={() => { finding = null; ordering = ordering === r.key ? null : r.key; }} aria-expanded={ordering === r.key}>My manual's list is different</button>{/if}
                   <label class="unsure"><input type="checkbox" bind:checked={r.unsure} aria-label="Not sure how many channels the {r.what} have" /> Not sure</label>
                 {/if}
                 {#if r.spots.length > 1}<label>Where <select bind:value={r.spot} aria-label="Where the {r.what} are">{#each r.spots as s (s)}<option value={s}>{SPOT_LABEL[s]}</option>{/each}</select></label>{/if}
-                <label>From address <input type="number" min="1" max="512" placeholder={String(patch.lights.find((l) => haves[l.have]?.name === r.name)?.address ?? 1)} value={r.start ?? ''} aria-label="First address of the {r.what}"
+                <label><Term t="From address" /> <input type="number" min="1" max="512" placeholder={String(patch.lights.find((l) => haves[l.have]?.name === r.name)?.address ?? 1)} value={r.start ?? ''} aria-label="First address of the {r.what}"
                   onchange={(e) => { const el = e.target as HTMLInputElement, v = el.valueAsNumber, typed = el.value !== ''; r.start = v >= 1 && v <= 512 ? Math.round(v) : null; el.value = r.start ? String(r.start) : ''; badStart = typed && !r.start ? r.key : badStart === r.key ? null : badStart; }} /></label>
                 {#if badStart === r.key}<span class="badaddr">Addresses go from 1 to 512.</span>{/if}
               </div>
@@ -284,7 +285,7 @@
   .link { padding: 0 .2rem; text-decoration: underline; border: 0; background: none; min-height: 0; }
   .done { display: flex; flex-direction: column; gap: .6rem; align-items: flex-start; } .big { font-size: 1.05rem; } .go { gap: .5rem; flex-wrap: wrap; }
   .scroll { max-height: 40vh; overflow: auto; width: 100%; } table { border-collapse: collapse; font-variant-numeric: tabular-nums; } th, td { text-align: left; padding: .25rem 1.4rem .25rem 0; border-bottom: 1px solid var(--line); } th { font-weight: 500; color: var(--muted); font-size: .82rem; }
-  .seg .on span { color: #2a1a00; }   /* (dark on the orange: the light grey was 1.39:1) */ .det button, .go button { white-space: normal; }
+  .seg .on span { color: var(--on-orange-soft, #2a1a00); }   /* (dark on the orange: the light grey was 1.39:1) */ .det button, .go button { white-space: normal; }
   @media (max-width: 760px) { .two { grid-template-columns: minmax(0, 1fr); } .det select { max-width: 60vw; } }
   .badaddr { color: var(--pink); font-size: .82rem; }
   .unsure { font-size: .82rem; display: inline-flex; gap: .25rem; align-items: center; }

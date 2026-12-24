@@ -49,6 +49,6 @@
   /* a PIN: big digits in the middle, like the code on the phone page */
   input.code { font: 600 1.6rem ui-monospace, monospace; letter-spacing: .4em; text-align: center; width: 16ch; max-width: 100%; align-self: center; padding: .35rem .2rem .35rem .6rem; }
   .hint { margin: -.4rem 0 0; font-size: .82rem; color: var(--faint); text-align: center; }
-  .solid { background: var(--pink); border-color: var(--pink); color: #1a0010; font-weight: 650; }
+  .solid { background: var(--pink); border-color: var(--pink); color: var(--on-pink); font-weight: 650; }
   .hint.bad { color: var(--orange); }
 </style>

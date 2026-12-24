@@ -1,7 +1,7 @@
 // LED rings and matrices: one light with a shape, over several universes when it's big, with its own
 // effects and a maker for your own. Measured on the wire.
 import type { Page } from '@playwright/test';
-import { FAKE, openConnected, patch, channels, frames, pixelPorts, resetFake, selectAll, tab, test, expect, fixturesOnStage } from './helpers';
+import { FAKE, openConnected, patch, channels, frames, pixelPorts, resetFake, selectAll, tab, test, expect, fixturesOnStage, openLibrary } from './helpers';
 
 const lib = (page: Page) => page.getByRole('dialog', { name: 'Add an effect' });
 async function addEffect(page: Page, kind: string) {
@@ -43,7 +43,7 @@ test('a 241-pixel disc runs on over two universes, whole pixels on each', async 
 test('rings and matrices have their own list in Add fixtures, the 144 and the 241 among them', async ({ page }) => {
   await openConnected(page);
   await tab(page, 'Fixtures');
-  await page.locator('.fl').getByRole('button', { name: 'Add', exact: true }).first().click();
+  await openLibrary(page);
   const list = page.getByRole('dialog', { name: 'Add fixtures' }).locator('.types.shapes');
   for (const id of ['gen-ring60', 'gen-disc61', 'gen-disc93', 'gen-disc144', 'gen-disc241', 'gen-matrix16x16']) await expect(list.locator(`[data-type="${id}"]`)).toHaveCount(1);
   await list.locator('[data-type="gen-disc144"]').click();
@@ -114,7 +114,7 @@ test('a strip of your own: 144 LEDs over 2.4 m, its colours in WS2812 order (GRB
   await pixelPorts([[5, 1]]);
   await openConnected(page);
   await tab(page, 'Fixtures');
-  await page.locator('.fl').getByRole('button', { name: 'Add', exact: true }).first().click();
+  await openLibrary(page);
   const add = page.getByRole('dialog', { name: 'Add fixtures' });
   await add.getByRole('button', { name: 'Ring, matrix or strip…' }).click();
   const maker = page.getByRole('dialog', { name: 'A LED ring, matrix or strip' });
@@ -155,7 +155,7 @@ test('a ring of your own, worked out from its total, on the wire', async ({ page
   await pixelPorts([[5, 1]]);
   await openConnected(page);
   await tab(page, 'Fixtures');
-  await page.locator('.fl').getByRole('button', { name: 'Add', exact: true }).first().click();
+  await openLibrary(page);
   const add = page.getByRole('dialog', { name: 'Add fixtures' });
   await add.getByRole('button', { name: 'Ring, matrix or strip…' }).click();
   const maker = page.getByRole('dialog', { name: 'A LED ring, matrix or strip' });

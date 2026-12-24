@@ -182,7 +182,7 @@
   .card:hover:not(:disabled) { border-color: var(--accent); }
   .themes { flex-wrap: wrap; gap: .25rem; margin: .2rem 0 .5rem; }
   .themes button { border-radius: 999px; padding: .15rem .65rem; font-size: .85rem; }
-  .themes button.on { background: var(--orange); color: #1a1000; border-color: var(--orange); }
+  .themes button.on { background: var(--orange); color: var(--on-orange); border-color: var(--orange); }
   .by { font-size: .72rem; }
   h3.sub { margin: .6rem 0 .2rem; font-size: .82rem; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
   .mine { position: relative; display: flex; }

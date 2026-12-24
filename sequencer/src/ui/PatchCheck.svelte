@@ -12,6 +12,7 @@
   import { typeLabel } from '../model/library';
   import { ui } from './ui.svelte';
   import { untrack } from 'svelte';
+  import { colourSteps } from '../model/colourCheck';
 
   let { onclose }: { onclose: () => void } = $props();
   const order = $derived(app.show.fixtures.filter((x) => !x.absent).sort((a, b) => a.universe - b.universe || a.address - b.address));
@@ -70,16 +71,38 @@
     addrBad = false;
     if (v !== f.address) { app.checkpoint(); f.address = v; app.markDirty(0); }
   }
+  // ---- the colours (R32-9): after This one, a colour light walks red, green, blue (white, amber, UV
+  // if it has them, then its dimmer), asked each time "does it look like this?". Full white comes on
+  // in nearly any mode; a light in the wrong one gets a colour wrong here.
+  const steps = $derived(f ? colourSteps(app.modeOf(f.id)) : []);
+  let colour = $state(-1);                       // the step on show (-1: none, the light is full white)
+  let wrongMode = $state(false);                 // "No": what to do about the mode
+  const tintTo = (k: number) => { colour = k; app.highlightTint = k >= 0 ? steps[k]?.look ?? null : null; };
+  $effect(() => { void curId; untrack(() => { tintTo(-1); wrongMode = false; }); });
+  $effect(() => () => { app.highlightTint = null; });
+  const modes = $derived(t && f ? t.modes.filter((m) => m.name !== app.modeOf(f.id)?.name) : []);
+  const chanList = $derived(f ? (app.modeOf(f.id)?.channels ?? []).map((c) => c.name).join(', ') : '');
+  function looksRight() { if (colour + 1 < steps.length) tintTo(colour + 1); else { tintTo(-1); if (f) mark(f.id, 'right'); onward(); } }
+  // another mode picked here (the one the light is in): the colours from the start
+  function pickMode(name: string) {
+    if (!f) return;
+    app.checkpoint(); f.mode = name; app.markDirty(0);
+    wrongMode = false;
+    queueMicrotask(() => tintTo(steps.length ? 0 : -1));
+    ui.toast(`${f.name} is in "${name}" now. The colours again from red`, 4000);
+  }
+  function giveUp() { if (!f) return; tintTo(-1); wrongMode = false; mark(f.id, 'mode'); onward(); }
   // ---- what came on: kept while the app is open, so a walk can be gone on with
-  type Seen = 'right' | 'nothing';
+  type Seen = 'right' | 'nothing' | 'mode';
   const seen = $derived(ui.patchSeen?.show === app.showId ? ui.patchSeen.seen : {});
   const mark = (id: string, v: Seen | undefined) => { const n: Record<string, Seen> = { ...seen }; if (v) n[id] = v; else delete n[id]; ui.patchSeen = { show: app.showId, seen: n }; };
   // (fog machines aren't lit here: nothing to say about them)
   const walk = $derived(order.filter((x) => !app.caps(x.id).fog && app.kinds[x.id] !== 'sfx'));
   const ok = $derived(walk.filter((x) => seen[x.id] === 'right').length), dark = $derived(walk.filter((x) => seen[x.id] === 'nothing'));
+  const wrongColours = $derived(walk.filter((x) => seen[x.id] === 'mode'));
   let other = $state(false);                     // "another one came on": which one?
   $effect(() => { void curId; untrack(() => { other = false; }); });
-  function right() { if (!f) return; mark(f.id, 'right'); onward(); }
+  function right() { if (!f) return; if (steps.length) { tintTo(0); return; } mark(f.id, 'right'); onward(); }
   // on to the next one nobody has looked at yet; after the last of them it stays here
   function onward() {
     auto = false;
@@ -108,7 +131,7 @@
 <Modal title="Check the patch" {onclose} dock>
   {#if f}
     <div class="pc">
-      <p class="faint">Each light goes full white in turn. If a different one lights up, its address is off. {say('Click a light on the stage or in the list to check that one.')}</p>
+      <p class="faint">Each light goes full white in turn. If a different one lights up, its address is off. Then the colours, one by one: a light in the wrong mode gets one of them wrong. {say('Click a light on the stage or in the list to check that one.')}</p>
       {#if app.output !== 'live'}
         <!-- blind, nothing would light: said, with the way out -->
         <p class="blindnote">You're blind: the lights don't get this. <button onclick={() => void app.askOnStage()}>Send to the stage…</button></p>
@@ -125,10 +148,34 @@
         {#if addrBad}<span class="err">Addresses go from 1 to 512: kept {f.address}.</span>{/if}
         <DipSwitch address={f.address} onchange={(a) => { app.checkpoint(); f.address = a; app.markDirty(0); }} />
         {#if overlap.length}<span class="err">Shares channels with {overlap.join(', ')}</span>{/if}
-        {#if seen[f.id]}<span class="was" class:bad={seen[f.id] === 'nothing'}><Icon name={seen[f.id] === 'right' ? 'check' : 'close'} size={14} />{seen[f.id] === 'right' ? 'came on' : 'nothing came on'}</span>{/if}
+        {#if seen[f.id]}<span class="was" class:bad={seen[f.id] !== 'right'}><Icon name={seen[f.id] === 'right' ? 'check' : 'close'} size={14} />{seen[f.id] === 'right' ? 'came on, colours right' : seen[f.id] === 'mode' ? 'colours wrong: another mode?' : 'nothing came on'}</span>{/if}
         {#if app.caps(f.id).fog}<span class="faint">A fog or haze machine isn't switched on here (it would fill the room): check it with the Fog button on the live page.</span>{/if}
       </div>
-      {#if walk.some((x) => x.id === f.id)}
+      {#if colour >= 0 && steps[colour]}
+        {@const st = steps[colour]}
+        <div class="colours" role="group" aria-label="Colours">
+          <span class="q">Colour {colour + 1} of {steps.length}: does it look like this?</span>
+          <span class="swatch" style:background={st.swatch} aria-hidden="true"></span>
+          <b class="cname">{st.label}</b>
+          {#if !wrongMode}
+            <div class="row saw">
+              <button class="primary" onclick={looksRight}><Icon name="check" />Yes</button>
+              <button onclick={() => (wrongMode = true)}>No, something else</button>
+            </div>
+          {:else}
+            <div class="help" data-testid="wrong-mode">
+              <p><b>It's most likely in another mode.</b> The show has it in "{app.modeOf(f.id)?.name}" ({n} channel{n === 1 ? '' : 's'}: {chanList}). In another mode the same channels mean other things, so a colour comes out wrong or not at all.</p>
+              <p>On the light's menu, pick the mode with {n} channels (its display often says {n}CH or d{String(n).padStart(3, '0')}).{modes.length ? ' Or keep the light as it is and pick its mode here:' : ''}</p>
+              {#if modes.length}<div class="row">{#each modes as m (m.name)}<button class="sm" onclick={() => pickMode(m.name)}>{m.name} ({m.channels.length} ch)</button>{/each}</div>{/if}
+              <div class="row">
+                <button class="sm" onclick={() => { const id = f!.id; onclose(); ui.patchTab = 'channels'; ui.patch = id; }}>Its channels…</button>
+                <button class="sm" onclick={() => (wrongMode = false)}>Look again</button>
+                <button class="sm" onclick={giveUp}>Note it, go on</button>
+              </div>
+            </div>
+          {/if}
+        </div>
+      {:else if walk.some((x) => x.id === f.id)}
         <div class="row saw" role="group" aria-label="What came on?">
           <span class="q">What came on?</span>
           <button onclick={right}><Icon name="check" />This one</button>
@@ -152,10 +199,11 @@
             <li>Its address is {f.address}{n > 1 ? `, in the mode with ${n} channels` : ''}. In another mode it listens to other channels.</li>
             <li>The cable: DMX out of the box or the light before, into its DMX <i>in</i>. If the lights behind it are dark too, it's the cable before it.</li>
           </ol>
+          <p class="faint"><button class="link" onclick={() => ui.basics('dark')}>Nothing lights up: the whole checklist</button> (cables, the terminator, what the app sees)</p>
         {/if}
       {/if}
-      {#if ok + dark.length}
-        <p class="sum" role="status">{ok === walk.length ? `All ${ok} came on as they should.` : `${ok} of ${walk.length} came on.`}{#if dark.length}{' '}Nothing yet: {#each dark as x, k (x.id)}{k ? ', ' : ''}<button class="link" onclick={() => { auto = false; curId = x.id; }}>{x.name}</button>{/each}.{/if}
+      {#if ok + dark.length + wrongColours.length}
+        <p class="sum" role="status">{ok === walk.length ? `All ${ok} came on as they should.` : `${ok} of ${walk.length} came on.`}{#if wrongColours.length}{' '}Colours wrong (mode?): {#each wrongColours as x, k (x.id)}{k ? ', ' : ''}<button class="link" onclick={() => { auto = false; curId = x.id; }}>{x.name}</button>{/each}.{/if}{#if dark.length}{' '}Nothing yet: {#each dark as x, k (x.id)}{k ? ', ' : ''}<button class="link" onclick={() => { auto = false; curId = x.id; }}>{x.name}</button>{/each}.{/if}
           <button class="link" onclick={() => { ui.patchSeen = null; }}>Start over</button></p>
       {/if}
       <label class="ck"><input type="checkbox" bind:checked={solo} /> The other lights dark</label>
@@ -173,7 +221,7 @@
 <style>
   .pc { display: flex; flex-direction: column; gap: .8rem; }
   .pc > .faint { margin: 0; }
-  .blindnote { margin: 0; color: #9fc0ff; display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+  .blindnote { margin: 0; color: var(--blue-ink, #9fc0ff); display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
   .big { display: flex; flex-direction: column; align-items: center; gap: .35rem; padding: 1rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel2); text-align: center; }
   .big h3 { margin: 0; font-size: 1.6rem; }
   .k { font-size: .76rem; color: var(--muted); font-variant-numeric: tabular-nums; }
@@ -190,4 +238,7 @@
   .link { background: none; border: 0; padding: 0 .1rem; color: var(--cyan); text-decoration: underline; min-height: 0; }
   .was { display: inline-flex; align-items: center; gap: .25rem; font-size: .8rem; color: var(--green); } .was.bad { color: var(--orange); }
   .nav { justify-content: center; gap: .5rem; }
+  .colours { display: flex; flex-direction: column; align-items: center; gap: .45rem; }
+  .swatch { width: 4.5rem; height: 2.2rem; border-radius: var(--radius-s); border: 1px solid var(--line2); }
+  .cname { font-size: 1.05rem; }
 </style>

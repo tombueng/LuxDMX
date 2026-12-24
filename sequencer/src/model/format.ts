@@ -31,7 +31,8 @@ export function emptyShow(name = 'New show'): Show {
   };
 }
 
-export class FormatError extends Error {}
+// `needs`: the file is from a newer version of the app (the format it needs to be read), R32-14
+export class FormatError extends Error { constructor(message: string, readonly needs?: string) { super(message); } }
 
 // Migrations from each version to the next. Each takes the file as parsed JSON and returns it one
 // version newer. Add one entry per format change; never edit an old one.
@@ -78,7 +79,7 @@ export function upgrade(raw: any, notes: string[] = []): Show {
   }
   const ver = (v: unknown) => (typeof v === 'string' ? v : '1.0.0');
   if (semverCmp(ver(raw.minReaderVersion), FORMAT_VERSION) > 0)
-    throw new FormatError(`made with a newer version (needs format ${raw.minReaderVersion}, this app reads ${FORMAT_VERSION})`);
+    throw new FormatError(`made with a newer version (needs format ${raw.minReaderVersion}, this app reads ${FORMAT_VERSION})`, String(raw.minReaderVersion));
   if (!Array.isArray(raw.requiredFeatures)) raw.requiredFeatures = [];
   const unknown = raw.requiredFeatures.filter((f: unknown) => !KNOWN_FEATURES.includes(f as string));
   if (unknown.length) throw new FormatError(`needs features this version doesn't have: ${unknown.join(', ')}`);

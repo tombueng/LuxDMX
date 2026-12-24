@@ -444,9 +444,10 @@
   .bar .sep { width: 1px; height: 1.4rem; background: var(--line); }
   .upd .tgt, .record .tgt { max-width: 9rem; overflow: hidden; text-overflow: ellipsis; }
   .record .tgt { font-weight: 400; opacity: .8; font-size: .8rem; }
-  .record { background: #f33abc1a; border-color: #f33abc77; color: #ff7fd6; font-weight: 650; }
+  .record { background: #f33abc1a; border-color: #f33abc77; color: var(--pink-ink, #ff7fd6); font-weight: 650; }
   .record :global(svg) { fill: currentColor; }
-  .go { background: var(--green); color: #07150b; border-color: var(--green); font-weight: 750; padding: .35rem 1.3rem; }
+  .go { background: var(--green); color: var(--on-green); border-color: var(--green); font-weight: 750; padding: .35rem 1.3rem; }
+  :global(html.sun) .go { font-size: 1.25rem; padding: .45rem 1.6rem; }
   .go:hover:not(:disabled) { background: #5be070; border-color: #5be070; }     /* a GO that greys under the mouse looks disabled */
   .recmode { display: inline-flex; align-items: center; gap: .3rem; font-size: .85rem; }
   .lvl { display: inline-flex; align-items: center; gap: .3rem; } .lvl input { width: 80px; accent-color: var(--green); }
@@ -488,7 +489,7 @@
     .chips:has(> .chip:nth-child(5)) .chip.violet { display: none; } }
   .bt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   /* move in black: a quiet blue-grey M (it's not a warning); held back for another list, dashed */
-  .chip.mark { color: #9fc4ff; border-color: #6f9fe855; background: #6f9fe814; font-weight: 650; display: inline-flex; min-width: 0; }
+  .chip.mark { color: var(--blue-ink, #9fc4ff); border-color: #6f9fe855; background: #6f9fe814; font-weight: 650; display: inline-flex; min-width: 0; }
   .chip.mark.held { border-style: dashed; color: var(--muted); }
   .pic.carry > .look { opacity: .45; }
   .prog { position: absolute; left: 6px; right: 6px; bottom: 3px; height: 3px; border-radius: 2px; background: var(--line); overflow: hidden; }

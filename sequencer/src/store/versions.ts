@@ -2,11 +2,12 @@
 // `luxdmx-versions` (a database of its own: the shows' database and its upgrades stay as they
 // are), two stores like the shows have: `meta` for the list and `data` for the show text, gzip'd
 // where the browser can (CompressionStream: a 500 KB play is about 30 KB). Bounded per show:
-// at most MAX_PER_SHOW versions and MAX_BYTES_PER_SHOW stored bytes, the oldest go first.
+// at most MAX_PER_SHOW versions and MAX_BYTES_PER_SHOW stored bytes, the oldest go first (pinned
+// ones never go: five guests a day editing the house show pushed the morning's out, R32-4).
 // Without IndexedDB (a private window that blocks it, the unit tests) they're kept in memory,
 // for as long as the page is open, and `memoryOnly` says so.
 
-export type VersionWhy = 'session' | 'timed' | 'hand' | 'replace' | 'renumber' | 'restore' | 'import';
+export type VersionWhy = 'session' | 'timed' | 'hand' | 'replace' | 'renumber' | 'restore' | 'import' | 'house';
 export interface VersionMeta {
   id: string;
   show: string;            // the show's id in this browser (as in Shows)
@@ -18,6 +19,7 @@ export interface VersionMeta {
   fixtures: number;
   size: number;            // bytes stored
   sum: string;             // a fingerprint of the text (the same show twice in a row isn't kept twice)
+  pinned?: true;           // a pinned one (the house version, R32-4): never goes for the limits below
 }
 interface DataRec { id: string; enc: 'gzip' | 'text'; data: ArrayBuffer | string }
 
@@ -80,14 +82,15 @@ export async function readVersion(id: string): Promise<string | undefined> {
 // the newest version is this very text already).
 export async function putVersion(meta: Omit<VersionMeta, 'size'>, text: string): Promise<VersionMeta | undefined> {
   const have = await listVersions(meta.show);
-  if (have[0]?.sum === meta.sum && meta.why !== 'hand') return undefined;
+  if (have[0]?.sum === meta.sum && meta.why !== 'hand' && !meta.pinned) return undefined;
   const gz = await pack(text);
   const rec: DataRec = gz ? { id: meta.id, enc: 'gzip', data: gz } : { id: meta.id, enc: 'text', data: text };
   const m: VersionMeta = { ...meta, size: gz ? gz.byteLength : text.length * 2 };
   // (the oldest past the limits, never the one just kept)
-  const keep = [m, ...have], drop: string[] = [];
+  // (the pinned ones aren't counted and never go)
+  const keep = [m, ...have.filter((v) => !v.pinned)], drop: string[] = [];
   let bytes = 0;
-  keep.forEach((v, i) => { bytes += v.size; if (i > 0 && (i >= MAX_PER_SHOW || bytes > MAX_BYTES_PER_SHOW)) drop.push(v.id); });
+  keep.forEach((v, i) => { bytes += v.size; if (i > 0 && !v.pinned && (i >= MAX_PER_SHOW || bytes > MAX_BYTES_PER_SHOW)) drop.push(v.id); });
   const d = await db();
   if (!d) {
     mem.meta.set(m.id, m); mem.data.set(m.id, rec);
@@ -99,6 +102,19 @@ export async function putVersion(meta: Omit<VersionMeta, 'size'>, text: string):
   for (const id of drop) { t.objectStore('meta').delete(id); t.objectStore('data').delete(id); }
   await done(t);
   return m;
+}
+// Pin a version (it never goes) or let it go like the others; with a label (the house version's name)
+export async function pinVersion(id: string, on: boolean, label?: string): Promise<VersionMeta | undefined> {
+  const d = await db();
+  const m = d ? await req(d.transaction('meta', 'readonly').objectStore('meta').get(id) as IDBRequest<VersionMeta | undefined>) : mem.meta.get(id);
+  if (!m) return undefined;
+  const n: VersionMeta = { ...m, ...(label !== undefined ? { label } : {}) };
+  if (on) n.pinned = true; else delete n.pinned;
+  if (!d) { mem.meta.set(id, n); return n; }
+  const t = d.transaction('meta', 'readwrite');
+  t.objectStore('meta').put(n);
+  await done(t);
+  return n;
 }
 export async function deleteVersions(show: string): Promise<void> {
   const ids = (await listVersions(show)).map((v) => v.id);

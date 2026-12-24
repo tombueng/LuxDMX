@@ -254,7 +254,7 @@
   .days { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
   .day { min-width: 2.3rem; min-height: 30px; padding: 0 .3rem; font-size: .8rem; border: 0; border-radius: 0; border-left: 1px solid var(--line); background: none; color: var(--muted); }
   .day:first-child { border-left: 0; }
-  .day.on { background: var(--accent); color: #1a1000; font-weight: 650; }
+  .day.on { background: var(--accent); color: var(--on-orange); font-weight: 650; }
   .days.every .day { color: var(--text); }
   @media (pointer: coarse) { .day { min-height: 38px; min-width: 2.6rem; } }
   .grow { flex: 1; }

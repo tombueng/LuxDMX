@@ -14,6 +14,7 @@
   import { draws3dFast } from '../perf/gpu';
   import Modal from './Modal.svelte';
   import Icon from './Icon.svelte';
+  import { sayCantOpen } from './newerFile';
   import { app } from '../app.svelte';
   import { leaveStage } from './leave';
   import { ui } from './ui.svelte';
@@ -104,7 +105,7 @@
   let showFile = $state<HTMLInputElement>();
   async function open(f: File) {
     if (!await leaveStage()) return;
-    try { const r = await app.importShow(f); app.sayImported(r); onclose(); } catch (x) { ui.toast((x as Error).message, 6000); }
+    try { const r = await app.importShow(f); app.sayImported(r); onclose(); } catch (x) { sayCantOpen(x); }
   }
 
   const narrow = typeof window !== 'undefined' && window.innerWidth <= 760;

@@ -168,9 +168,19 @@ export async function goLive(page: Page) {
 
 // ---- UI shortcuts
 export const tab = (page: Page, name: 'Fixtures' | 'Groups' | 'Presets' | 'Effects') => page.locator('.side .tabs').getByRole('tab', { name }).click();
+// The fixture list's Add, into the library: a show with no lights yet gets These are my lights
+// first (R32-8), whose "One by one from the library instead" opens it
+export async function openLibrary(page: Page, tap = false) {
+  const add = page.locator('.fl').getByRole('button', { name: 'Add', exact: true }).first();
+  await (tap ? add.tap() : add.click());
+  const mine = page.getByRole('dialog', { name: 'These are my lights' }), lib = page.getByRole('dialog', { name: 'Add fixtures' });
+  await expect(mine.or(lib).first()).toBeVisible();
+  if (await mine.isVisible()) { const b = mine.getByRole('button', { name: 'One by one from the library instead' }); await (tap ? b.tap() : b.click()); }
+  await expect(lib).toBeVisible();
+}
 export async function patch(page: Page, typeId: string, count = 4, universe = 0, name?: string) {
   await tab(page, 'Fixtures');
-  await page.locator('.fl').getByRole('button', { name: 'Add', exact: true }).first().click();
+  await openLibrary(page);
   const dlg = page.getByRole('dialog', { name: 'Add fixtures' });
   await dlg.locator(`[data-type="${typeId}"]`).click();
   await dlg.getByLabel('How many').fill(String(count));

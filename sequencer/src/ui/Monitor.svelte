@@ -157,7 +157,7 @@
   .bar { display: flex; align-items: center; gap: .8rem; flex-wrap: wrap; margin-bottom: .5rem; }
   .seg { display: flex; gap: .2rem; }
   .seg button { padding: .2rem .6rem; font-size: .82rem; }
-  .seg button.on { background: var(--orange); color: #1a1000; border-color: var(--orange); }
+  .seg button.on { background: var(--orange); color: var(--on-orange); border-color: var(--orange); }
   .pct { margin-left: auto; display: flex; gap: .3rem; align-items: center; font-size: .85rem; }
   .grid { width: 100%; }
   .surface { display: block; padding: 0; border: 0; background: none; border-radius: 6px; }

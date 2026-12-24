@@ -4,6 +4,7 @@
   // built-in types as tiles, each with its light playing what it can do (FixturePreview: the 3D
   // stage's own models); the one picked big on the right with its modes and channels, how many,
   // where, and Add. A file, your own type, a ring or a matrix: the buttons under the search box.
+  import Term from './Term.svelte';
   import Modal from './Modal.svelte';
   import Icon from './Icon.svelte';
   import FixturePreview from './FixturePreview.svelte';
@@ -445,7 +446,7 @@
           <button class="ghost link" onclick={() => choose(chosen!.alt!)}>Use the {chosen.alt.source === 'qlc' ? 'QLC+' : 'OFL'} definition instead</button></p>
       {/if}
       {#if type && type.modes.length > 1}
-        <label>Mode <select bind:value={mode} aria-label="Mode">{#each type.modes as m (m.name)}<option value={m.name}>{m.name} ({m.channels.length} ch)</option>{/each}</select></label>
+        <label><Term t="Mode" /> <select bind:value={mode} aria-label="Mode">{#each type.modes as m (m.name)}<option value={m.name}>{m.name} ({m.channels.length} ch)</option>{/each}</select></label>
       {/if}
       {#if picked && type?.source !== 'generic'}
         <details class="chd" open={picked.channels.length <= 40}>
@@ -529,7 +530,7 @@
   .dots { display: flex; gap: 2px; flex-wrap: wrap; margin-left: auto; }
   .dot { width: 8px; height: 8px; border-radius: 50%; border: 1px solid #0006; }
   .src { font-size: .7rem; border-radius: 4px; padding: 0 .3rem; }
-  .src.ofl { background: #3a8ef333; color: #8ab8ff; } .src.qlc { background: #45d85c22; color: var(--green); }
+  .src.ofl { background: #3a8ef333; color: var(--blue-ink, #8ab8ff); } .src.qlc { background: #45d85c22; color: var(--green); }
   .forget { position: absolute; top: 4px; right: 4px; padding: .15rem; background: #000a; border-radius: 50%; }
   .none { margin: .8rem 0; }
   .credit { font-size: .74rem; margin: 1rem 0 0; }

@@ -833,7 +833,7 @@
   .nl { height: 38px; line-height: 37px; padding: 0 .5rem; font-size: .82rem; border-bottom: 1px solid var(--line); border-left: 3px solid var(--c); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .tracks { overflow-x: auto; overflow-y: hidden; position: relative; }
   .inner { position: relative; }
-  .ruler { height: 78px; position: relative; border-bottom: 1px solid var(--line); cursor: text; background: #0b0f15; }
+  .ruler { height: 78px; position: relative; border-bottom: 1px solid var(--line); cursor: text; background: var(--ruler-bg, #0b0f15); }
   .tick { position: absolute; top: 0; height: 12px; border-left: 1px solid #2a313c; font-size: .66rem; color: var(--faint); padding-left: 2px; }
   .tick.bar { height: 16px; border-left-color: #3b4450; }
   /* the song's parts: a band under the bar numbers, stronger where it's louder; a click goes there */
@@ -876,7 +876,7 @@
   .mark.hazard, .mark.winch { color: var(--orange); }
   .mark.once { font-size: .64rem; font-weight: 700; padding: 0 .2rem; border-radius: 3px; background: #ffffff1c; }
   .recp .rdot { width: .55rem; height: .55rem; border-radius: 50%; background: var(--muted, #888); display: inline-block; margin-right: .3rem; }
-  .recp.on { color: #ff6b6b; border-color: #ff6b6b88; } .recp.on .rdot { background: #ff6b6b; }
+  .recp.on { color: var(--hot-ink, #ff6b6b); border-color: #ff6b6b88; } .recp.on .rdot { background: #ff6b6b; }
   .armed.on { color: var(--pink); border-color: #f33abc88; background: #f33abc1a; }
   .drop { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--accent); pointer-events: none; }
   .empty { margin: 0; }

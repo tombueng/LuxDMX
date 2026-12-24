@@ -2,7 +2,7 @@
 // when adding fixtures, effects that suit the selection first, no on-state that hides its own text,
 // a plan that stays whole on a phone.
 import type { Page } from '@playwright/test';
-import { FAKE, fresh, openConnected, patch, resetFake, selectAll, tab, test, expect, startTemplate, allLooksOnPage } from './helpers';
+import { FAKE, fresh, openConnected, patch, resetFake, selectAll, tab, test, expect, startTemplate, allLooksOnPage, openLibrary } from './helpers';
 
 test.beforeEach(async () => { await resetFake(); });
 
@@ -18,7 +18,7 @@ const unreadable = (page: Page, root: string) => page.evaluate((root) => {
 test('adding fixtures: the generic lights come before the WS2812 rings, every built-in type says what it is', async ({ page }) => {
   await openConnected(page);
   await tab(page, 'Fixtures');
-  await page.locator('.fl').getByRole('button', { name: 'Add', exact: true }).first().click();
+  await openLibrary(page);
   const dlg = page.getByRole('dialog', { name: 'Add fixtures' });
   const heads = await dlg.locator('h3.mh').allTextContents();
   expect(heads[0]).toMatch(/^Generic lights/);
@@ -160,7 +160,7 @@ test.describe('the fixture library on a laptop', () => {
   test('Robe before strobes, a 35-channel mode stays inside the dialog, the search box stays put, nothing found leads to Make my own', async ({ page }) => {
     await openConnected(page);
     await tab(page, 'Fixtures');
-    await page.locator('.fl').getByRole('button', { name: 'Add', exact: true }).first().click();
+    await openLibrary(page);
     const lib = page.getByRole('dialog', { name: 'Add fixtures' });       // (the search is in the Add dialog)
     const box = lib.getByLabel('Search fixtures');
     await box.fill('robe');
@@ -185,7 +185,7 @@ test.describe('the fixture library on a laptop', () => {
 test('a start address that runs past 512 is said in the preview, with where they would fit; Add puts in none of them', async ({ page }) => {
   await openConnected(page);
   await tab(page, 'Fixtures');
-  await page.locator('.fl').getByRole('button', { name: 'Add', exact: true }).first().click();
+  await openLibrary(page);
   const dlg = page.getByRole('dialog', { name: 'Add fixtures' });
   await dlg.locator('.tcard', { hasText: 'Dimmer + RGBW + Strobe' }).first().click();     // (6 channels)
   await dlg.getByLabel('How many').fill('2');
@@ -207,7 +207,7 @@ test('four heads added to the full Band stage land clear of the lights there and
   await expect.poll(() => page.evaluate(() => (window as any).__luxdmx.show.fixtures.length)).toBeGreaterThan(30);
   const before = await page.evaluate(() => (window as any).__luxdmx.show.fixtures.map((f: { id: string }) => f.id));
   await tab(page, 'Fixtures');
-  await page.locator('.fl').getByRole('button', { name: 'Add', exact: true }).first().click();
+  await openLibrary(page);
   const dlg = page.getByRole('dialog', { name: 'Add fixtures' });
   await dlg.locator('.tcard', { hasText: 'Moving head' }).first().click();
   await dlg.getByLabel('How many').fill('4');

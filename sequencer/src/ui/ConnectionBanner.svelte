@@ -27,6 +27,14 @@
   const unservedText = $derived(unserved.length > 6 ? `${unserved.slice(0, 6).join(', ')} and ${unserved.length - 6} more` : unserved.join(', '));
   // On stage, something plays, and there's no box at all: a first show looked as if it went out
   const noBox = $derived((void app.bridgeRev, app.output === 'live' && !app.bridges.length && !app.quiet && Object.values(app.status).some((s) => s?.running)));
+  // Another window of this browser sends to a box of ours while this one does too (R32-1): the box
+  // gets both, the lights flicker between the two shows or mix. Only this browser is seen (app/boxShare).
+  const sendsHere = $derived((void app.bridgeRev, !app.handedOver && !app.quiet && (app.output === 'live') && app.bridges.some((b) => b.state === 'ready')));
+  const rivals = $derived(sendsHere ? app.senders.on(app.bridges.filter((b) => b.state === 'ready').map((b) => b.host)) : []);
+  const boxName = (h: string) => { const b = app.bridges.find((x) => x.host === h); return b ? nameOf(b) : h; };
+  async function takeIt(tab: string) {
+    if (await ui.confirm('Take the box from the other window?', 'It hands the box over and sends nothing from then on (it says so on its screen). The lights get only what you do here.', 'Take it', false)) app.senders.askToLetGo(tab);
+  }
   const since = (t: number) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   // (two boxes left with the same name: which one, by its address too)
   const nameOf = (b: Bridge) => !b.name ? b.host : app.bridges.some((x) => x !== b && x.name === b.name) ? `${b.name} (${b.host})` : b.name;
@@ -88,9 +96,25 @@
   <div class="lost" role="alert">
     <Icon name="warn" />
     <span><b>The lights aren't getting this</b>: no LuxDMX box is connected.</span>
-    {#if !app.locked}<button class="primary" onclick={() => ui.askBox++}>Connect your box</button>{/if}
+    {#if !app.locked}<button class="primary" onclick={() => ui.askBox++}>Connect your box</button>
+      <button class="ghost" onclick={() => ui.basics('box')}>Can't find it?</button>{/if}
   </div>
 {/if}
+{#if app.handedOver}
+  <div class="lost handed" role="status" data-testid="handed-over">
+    <Icon name="link" />
+    <span><b>Handed over</b>: this laptop sends nothing to the box, another computer has the lights. What you do shows here only.</span>
+    <button class="primary" onclick={() => void app.takeBack()}>Take it back</button>
+  </div>
+{/if}
+{#each rivals as o (o.tab)}
+  <div class="lost" role="alert" data-testid="other-sender">
+    <Icon name="warn" />
+    <span><b>Another window sends to {o.hosts.filter((h) => app.bridges.some((b) => b.host === h)).map(boxName).join(', ')} too</b>{o.show ? ` ("${o.show}")` : ''}: the box gets both, the lights flicker between the two or mix. One of them has to let go.</span>
+    <button class="primary" onclick={() => app.handOver()}>Hand it over</button>
+    <button onclick={() => void takeIt(o.tab)}>Take it</button>
+  </div>
+{/each}
 {#each moved as { b, to } (b.host)}
   <div class="lost moved" role="status">
     <Icon name="link" />
@@ -108,6 +132,9 @@
       <span><b>The lights aren't getting this yet</b>: {nameOf(b)} isn't connected (after a restart it needs one tap).</span>
     {/if}
     {#if (b.state !== 'reconnecting' || stuck(b)) && b.state !== 'opening'}<button class="primary" onclick={() => b.open()}>{b.lostAt > 0 ? 'Reconnect' : 'Connect'}</button>{/if}
+    <!-- (a beginner whose lights stay dark: what the app sees, and the room's steps, R32-11; not while it
+         reconnects by itself, so a short drop doesn't make the banner taller than the green one after it) -->
+    {#if !app.locked && (b.state !== 'reconnecting' || stuck(b)) && b.state !== 'opening'}<button class="ghost" onclick={() => ui.basics(b.lostAt > 0 ? 'dark' : 'box')}>{b.lostAt > 0 ? 'Nothing lights up?' : "Can't find it?"}</button>{/if}
   </div>
 {/each}
 {#each slow as { b, stalled, looks } (b.host)}
@@ -148,11 +175,12 @@
 {/if}
 
 <style>
-  .lost { display: flex; align-items: center; gap: .6rem; padding: .45rem .9rem; background: #3a1030; border-bottom: 1px solid var(--pink); color: var(--text); flex-wrap: wrap; }
+  .lost { display: flex; align-items: center; gap: .6rem; padding: .45rem .9rem; background: var(--alarm-bg); border-bottom: 1px solid var(--pink); color: var(--text); flex-wrap: wrap; }
   .lost > :global(svg) { color: var(--pink); flex: none; }
-  .lost.slow { background: #3a2a10; border-bottom-color: var(--orange); } .lost.slow > :global(svg) { color: var(--orange); }
-  .lost.moved { background: #10283a; border-bottom-color: var(--accent, #4aa3ff); } .lost.moved > :global(svg) { color: var(--accent, #4aa3ff); }
-  .lost.back { background: #10301a; border-bottom-color: var(--green); } .lost.back > :global(svg) { color: var(--green); }
+  .lost.slow { background: var(--warn-bg); border-bottom-color: var(--orange); } .lost.slow > :global(svg) { color: var(--orange); }
+  .lost.moved { background: var(--info-bg); border-bottom-color: var(--accent, #4aa3ff); } .lost.moved > :global(svg) { color: var(--accent, #4aa3ff); }
+  .lost.handed { background: var(--info-bg); border-bottom-color: var(--accent, #4aa3ff); } .lost.handed > :global(svg) { color: var(--accent, #4aa3ff); }
+  .lost.back { background: var(--ok-bg); border-bottom-color: var(--green); } .lost.back > :global(svg) { color: var(--green); }
   .lost span, .note span { flex: 1; min-width: 12rem; }
   .note { display: flex; align-items: center; gap: .6rem; padding: .3rem .9rem; border-bottom: 1px solid var(--line); color: var(--muted); font-size: .86rem; flex-wrap: wrap; }
   .note b { color: var(--text); font-weight: 600; }

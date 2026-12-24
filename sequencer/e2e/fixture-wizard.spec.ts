@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { channels, expect, openConnected, patch, resetFake, selectAll, tab, test } from './helpers';
+import { channels, expect, openConnected, patch, resetFake, selectAll, tab, test, openLibrary } from './helpers';
 
 test.beforeEach(async ({ page }) => {
   await resetFake();
@@ -9,7 +9,7 @@ test.beforeEach(async ({ page }) => {
 const addDialog = (page: Page) => page.getByRole('dialog', { name: 'Add fixtures' });
 async function openAdd(page: Page) {
   await tab(page, 'Fixtures');
-  await page.locator('.fl').getByRole('button', { name: 'Add', exact: true }).first().click();
+  await openLibrary(page);
 }
 
 // Making a type from a usual layout and checking it on the light; then the patched light matched to

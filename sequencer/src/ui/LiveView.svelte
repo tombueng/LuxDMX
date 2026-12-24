@@ -146,6 +146,9 @@
       { label: 'Lock without a PIN (hold the padlock to unlock)', icon: 'lock', run: () => { delete app.show.settings.lockPin; void setLocked(true, keys); } },
       // (a laptop keyboard in reach of the kids, or a cleaning cloth on it: 1, 2 switched the looks)
       { label: app.show.settings.lockTouch ? 'Locked, keys do nothing (touch only) ✓' : 'Locked, keys do nothing (touch only)', icon: 'keyboard', run: () => { if (app.show.settings.lockTouch) delete app.show.settings.lockTouch; else app.show.settings.lockTouch = true; app.markDirty(0); ui.toast(app.show.settings.lockTouch ? 'Locked, the keyboard\'s button keys do nothing: only taps (Space is still GO)' : 'Locked, the keys work again', 4000); } },
+      // (between the two: a guest at the house laptop, with a house version to come back to, R32-4)
+      { heading: 'A guest at this laptop' },
+      app.guest.on ? { label: 'End guest mode (the house version back)…', icon: 'unlock', run: () => void app.guest.end() } : { label: 'Guest mode…', icon: 'lock', run: () => (ui.modal = 'guest') },
       // (a locked page still has the machines and Blackout on it: for staff, a page of just the looks)
       { sep: true },
       { label: forPlay() ? 'First, a page with just GO for the play (for staff)' : 'First, a page with just the looks (for staff)', icon: 'plus', run: looksOnly },
@@ -500,6 +503,7 @@
       ...(!app.locked ? [{ label: 'Ready for the next performance…', icon: 'stop', run: () => void readyAsk() }] : []),
       ...(!app.locked ? [{ label: 'New page: colours and positions by group', icon: 'palette', run: byHand }, { label: 'New page with just the looks (for staff)', icon: 'plus', run: looksOnly },
         { label: 'Hand over to somebody else…', icon: 'printer', run: () => (ui.modal = 'handover') },
+        app.guest.on ? { label: 'End guest mode…', icon: 'unlock', run: () => void app.guest.end() } : { label: 'Guest mode…', icon: 'lock', run: () => (ui.modal = 'guest') },
         { label: app.show.settings.lockPin ? 'Lock with the PIN…' : 'Lock with a PIN…', icon: 'lock', run: pinLock }] : []),
       { label: 'Full screen', icon: 'live', run: full },
       { label: 'How live pages work', icon: 'help', run: () => (ui.modal = 'guide') },
@@ -587,6 +591,8 @@
     {/if}
     <!-- (a dark booth: the whole screen dimmed, quick to reach, locked or not; this browser keeps it) -->
     <button class="ghost" class:on={ui.dim} aria-pressed={ui.dim} onclick={() => ui.setDim(!ui.dim)} title={ui.dim ? 'Dimmed for the booth: back to full brightness' : 'Dim the screen for a dark booth (this browser keeps it)'} aria-label="Dim the screen"><Icon name="moon" /></button>
+    <!-- (and the other way: a laptop in the afternoon sun at an open-air stage, R32-7) -->
+    <button class="ghost" class:on={ui.sun} aria-pressed={ui.sun} onclick={() => ui.setSun(!ui.sun)} title={ui.sun ? 'Bright for the sun: back to the dark screen' : 'Bright for the sun: a light screen with black words and a bigger GO, for daylight (this browser keeps it)'} aria-label="Bright for the sun"><Icon name="sun" /></button>
     {#if !narrow}<button class="ghost" onclick={full} title="Full screen" aria-label="Full screen"><Icon name="live" /></button>{/if}
     <!-- (on a phone Add sits by Done; elsewhere it's in the bar's free room with the hint, so pressing
          Edit moves none of the buttons on the right) -->

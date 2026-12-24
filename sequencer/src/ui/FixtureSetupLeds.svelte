@@ -318,7 +318,7 @@
   h3 { margin: 0; font-size: .82rem; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
   .seg { display: flex; gap: .25rem; flex-wrap: wrap; }
   .seg button { padding: .25rem .6rem; font-size: .85rem; }
-  .seg button.on { background: var(--orange); color: #1a1000; border-color: var(--orange); }
+  .seg button.on { background: var(--orange); color: var(--on-orange); border-color: var(--orange); }
   .words { margin: 0; }
   .ck { display: flex; align-items: center; gap: .4rem; color: var(--text); font-size: .88rem; }
   .inl { display: flex; align-items: center; gap: .4rem; color: var(--muted); font-size: .85rem; flex-wrap: wrap; }

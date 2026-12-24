@@ -13,6 +13,11 @@
   import { MIC_SENS, MIC_INPUT } from '../store/kept';
   $effect(() => fieldUndo());
   import { tick } from 'svelte';
+  import { inDemo, myOwnShow } from './opening';
+  // The way to a show of one's own stays in sight while the untouched demo is open (the intro's own
+  // button went with the intro after 20 s, R32-8). (ui.modal is read so it looks again after the
+  // demo's id is kept, which isn't reactive)
+  const ownChip = $derived.by(() => { void ui.modal; void app.showId; void app.canUndo; return !ui.intro && !app.locked && inDemo(); });
   // a mode picked with the mouse or a finger: the focus goes into the view, not left on the tab
   // (a kid's next arrow key switched views from there). From the keyboard it stays on the tab.
   async function pickView(v: typeof app.view, e: MouseEvent) {
@@ -77,6 +82,8 @@
   }
   // What goes to the stage (app.askOnStage asks first; blind is one click)
   function outputClick() { if (app.output === 'live') app.goBlind(); else void app.askOnStage(); }
+  // on stage, and no box takes it (none connected, or the ones there are closed)
+  const noBoxOut = $derived((void app.bridgeRev, app.output === 'live' && !app.bridges.some((b) => b.state === 'ready')));
   // Arming the machines that fire once or are dangerous: hold for a moment (a slip can't do it);
   // one click disarms. Only on stage (blind, nothing would go out). The click that ends the hold
   // that armed isn't a disarm; any new press is, however the hold ended (a finger slid off, a key).
@@ -141,9 +148,12 @@
       { label: 'Cue sheet as CSV (spreadsheet)', icon: 'download', run: () => app.exportCsv() },
       { label: 'The rig as MVR (Vectorworks, grandMA3, Capture)', icon: 'download', disabled: !app.show.fixtures.length, run: () => app.exportMvr() },
       { label: 'The plan as DXF (CAD drawing)', icon: 'download', disabled: !app.show.fixtures.length, run: () => app.exportDxf() },
+      { heading: 'A guest at this laptop' },
+      app.guest.on ? { label: 'End guest mode (the house version back)…', icon: 'unlock', run: () => void app.guest.end() } : { label: 'Guest mode: what a guest may do, the house version…', icon: 'lock', run: () => (ui.modal = 'guest') },
       { heading: 'Help and view' },
       { label: 'What the 3D stage draws (gallery)', icon: 'image', run: () => (ui.modal = 'gallery') },
       { label: 'How it works', icon: 'help', run: () => (ui.modal = 'guide') },
+      { label: 'First steps: find the box, box to light, words', icon: 'help', run: () => ui.basics('words') },
       { label: 'Keyboard shortcuts', icon: 'keyboard', keys: '?', run: () => (ui.modal = 'shortcuts') },
       { label: ui.help ? 'Hide the hints' : 'Show the hints again', icon: 'note', run: () => (ui.help = !ui.help) },
       // (which version this is; staying on it for the tour, R27-11)
@@ -151,6 +161,7 @@
       { label: ui.holdUpdates ? 'Stay on this version: on' : 'Stay on this version (no updates by themselves)', icon: ui.holdUpdates ? 'lock' : 'unlock', run: async () => { const on = !ui.holdUpdates; ui.holdUpdates = on; ui.toast(await holdUpdates(on), 6000); } },
       { label: ui.newVersion ? 'Update now' : 'Look for an update now', icon: 'update', run: async () => ui.toast(await updateNow(), 6000) },
       { label: ui.dim ? 'Dim the screen (booth) ✓' : 'Dim the screen (booth)', icon: 'moon', run: () => { ui.setDim(!ui.dim); ui.toast(ui.dim ? 'Dimmed for the booth: this browser keeps it. The moon on Live, or here, brings it back.' : 'The screen at full brightness again', 4000); } },
+      { label: ui.sun ? 'Bright for the sun ✓' : 'Bright for the sun (daylight)', icon: 'sun', run: () => { ui.setSun(!ui.sun); ui.toast(ui.sun ? 'Bright for the sun: this browser keeps it. The sun on Live, or here, takes it back.' : 'The dark screen again', 4000); } },
       { label: 'Interface size', icon: 'search', stepper: { value: () => `${Math.round(ui.zoom * 100)}%`, minus: () => ui.setZoom(ui.zoom - 0.1), plus: () => ui.setZoom(ui.zoom + 0.1), reset: () => ui.setZoom(1), minusOff: () => ui.zoom <= 0.7, plusOff: () => ui.zoom >= 1.6 } },
     ]);
   }
@@ -199,6 +210,9 @@
   <!-- (the other tab's save is newer: a tap takes its version; a change here would save over it) -->
   {#if app.otherNewer}<button class="chip orange warn other" onclick={takeOther} title="Another tab saved this show after this one. A tap here takes that version. Going on here saves over it, and the other one is kept in Shows.">changed in another tab</button>
   {:else if app.otherTab}<span class="chip orange warn" title="Another tab has this show open too. The last one to save wins (the other one is kept in Shows): close one of them.">open in another tab</span>{/if}
+  <!-- (guest mode on: said all the time, a tap ends it, R32-4) -->
+  {#if app.guest.state}<button class="chip orange guestchip" onclick={() => void app.guest.end()} title="Guest mode: {app.guest.canSay()}. Click to end it: “{app.guest.state.label}” comes back{app.guest.state.pin ? ' (with the house PIN)' : ''}."><Icon name="lock" size={12} />Guest</button>{/if}
+  {#if ownChip}<button class="chip own" onclick={() => myOwnShow()} title="An empty stage and These are my lights: say what lights you have, the app makes the show. The demo stays under Shows."><Icon name="plus" size={13} /><span class="olong">Start my own show</span><span class="oshort">My show</span></button>{/if}
   <div class="modes" role="tablist" aria-label="Mode" use:tablist>
     <button role="tab" aria-label="Program" aria-selected={app.view === 'program'} class:cur={app.view === 'program'} onclick={(e) => pickView('program', e)}><Icon name="program" /><span class="lbl">Program</span></button>
     <button role="tab" aria-label="Live" aria-selected={app.view === 'live'} class:cur={app.view === 'live'} onclick={(e) => pickView('live', e)}><Icon name="live" /><span class="lbl">Live</span></button>
@@ -257,9 +271,13 @@
        page locked for the service each only shows when it can make things safer or the page
        would otherwise do nothing (blind: put it on stage; armed: make them safe) -->
   {#if !app.locked || app.output !== 'live'}
-  <button class="out" class:onair={app.output === 'live'} aria-pressed={app.output === 'live'} onclick={outputClick} aria-label="On stage"
-          title={app.output === 'live' ? 'On stage: what you do goes out to the lights. Click for blind (they keep the look they have).' : 'Blind: you see it here, the lights don\'t get it. Click to send it to the stage.'}>
-    <span class="dot"></span><span class="txt">{app.output === 'live' ? 'On stage' : 'Blind'}</span><span class="short">{app.output === 'live' ? 'Live' : 'Blind'}</span>
+  <!-- (never "On stage" while nothing goes out: a show file had closed the house box and the bar
+       still said On stage, R32-3; handed over, it says so, R32-2) -->
+  <button class="out" class:onair={app.output === 'live'} class:nobox={noBoxOut} class:handed={app.handedOver} aria-pressed={app.output === 'live'} onclick={outputClick} aria-label="On stage"
+          title={app.handedOver ? 'Handed over: this laptop sends nothing to the box, another computer has the lights. Click to take it back (it fades in from dark).'
+            : noBoxOut ? 'On stage, but no box is connected: nothing reaches the lights. Connect a box (the boxes at the right), or click for blind.'
+            : app.output === 'live' ? 'On stage: what you do goes out to the lights. Click for blind (they keep the look they have).' : 'Blind: you see it here, the lights don\'t get it. Click to send it to the stage.'}>
+    <span class="dot"></span><span class="txt">{app.handedOver ? 'Handed over' : noBoxOut ? 'Not sent: no box' : app.output === 'live' ? 'On stage' : 'Blind'}</span><span class="short">{app.handedOver ? 'Off' : noBoxOut ? 'No box' : app.output === 'live' ? 'Live' : 'Blind'}</span>
   </button>
   {/if}
   {#if app.gatedMachines.length && (!app.locked || app.sfxArmed)}
@@ -281,7 +299,7 @@
   .top > :global(*) { flex-shrink: 0; }
   .brand { font-weight: 800; letter-spacing: .02em; font-size: 1.05rem; white-space: nowrap; display: inline-flex; align-items: center; } .brand span { color: var(--green); }
   .brand .logo { width: 22px; height: 22px; border-radius: 5px; margin-right: .4rem; flex: none; }
-  .alpha { font-size: .62rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #1a1000; background: var(--orange); border-radius: 4px; padding: .05rem .3rem; vertical-align: .2em; }
+  .alpha { font-size: .62rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--on-orange); background: var(--orange); border-radius: 4px; padding: .05rem .3rem; vertical-align: .2em; }
   .show { background: none; border-color: transparent; max-width: 280px; min-width: 4.5rem; flex-shrink: 1 !important; overflow: hidden; }
   .notebtn { padding: .3rem .35rem; flex-shrink: 0; color: var(--muted); }
   /* (a phone, a tablet held upright: no room in the bar, it's the ⋯ menu's first item there) */
@@ -330,7 +348,7 @@
   .music .mstate { font-size: .68rem; color: var(--muted); }
   .pulse { width: .5rem; height: .5rem; border-radius: 50%; background: var(--line2); transition: background .05s; }
   .pulse.beat { background: var(--green); box-shadow: 0 0 8px var(--green); }
-  .bo.on { background: var(--pink); border-color: var(--pink); color: #1a0010; font-weight: 700; }
+  .bo.on { background: var(--pink); border-color: var(--pink); color: var(--on-pink); font-weight: 700; }
   .out .short { display: none; }                         /* (the phone's word for On stage) */
   .bpm { display: inline-flex; gap: .25rem; } .bpm :global(input) { width: 5em !important; }
   .bpm .frommusic { color: var(--green); border-color: #45d85c66; }
@@ -339,6 +357,13 @@
   .out .dot { width: .6rem; height: .6rem; border-radius: 50%; background: #5b6676; box-shadow: inset 0 0 0 1px #0006; }
   .out.onair { color: #fff; background: #5a1418; border-color: #c4383f; }
   .out.onair .dot { background: #ff4d55; box-shadow: 0 0 8px #ff4d55; }
+  .out.onair.nobox { background: var(--warn-bg); border-color: var(--orange); color: var(--text); }
+  .out.onair.nobox .dot { background: var(--orange); box-shadow: none; }
+  .chip.own { border-color: var(--orange); color: var(--text); white-space: nowrap; display: inline-flex; align-items: center; gap: .25rem; }
+  .chip.own .oshort { display: none; }
+  @media (max-width: 900px) { .chip.own .olong { display: none; } .chip.own .oshort { display: inline; } }
+  .out.handed { color: var(--text); border-color: var(--accent, #4aa3ff); background: var(--info-bg); }
+  .out.handed .dot { background: transparent; box-shadow: inset 0 0 0 2px var(--accent, #4aa3ff); }
   .arm { display: inline-flex; align-items: center; gap: .3rem; border-radius: 999px; padding: .25rem .6rem; color: var(--muted); position: relative; overflow: hidden; }
   .arm.holding::before { content: ''; position: absolute; inset: 0; background: #ff8a1c55; transform-origin: left; animation: arm 1.2s linear forwards; }
   @keyframes arm { from { transform: scaleX(0); } to { transform: scaleX(1); } }

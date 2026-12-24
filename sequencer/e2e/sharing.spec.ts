@@ -2,7 +2,7 @@
 // personas): new lights play along like one that's there, a show file dropped on the window opens,
 // and the share sheet sends the show (the download where there is none).
 import type { Page } from '@playwright/test';
-import { openConnected, resetFake, channels, tab, test, expect, startTemplate } from './helpers';
+import { openConnected, resetFake, channels, tab, test, expect, startTemplate, openLibrary } from './helpers';
 
 test.beforeEach(async () => { await resetFake(); });
 
@@ -16,7 +16,7 @@ test('new lights play along in every look like one that is there, and on the wir
   await template(page, 'Bar');
   const before = await page.evaluate(() => { const a = (window as any).__luxdmx; const f = a.show.fixtures.find((x: any) => x.typeId === 'gen-drgb') ?? a.show.fixtures[0]; return { id: f.id, name: f.name, type: f.typeId, n: a.show.fixtures.length }; });
   await tab(page, 'Fixtures');
-  await page.locator('.fl').getByRole('button', { name: 'Add', exact: true }).first().click();
+  await openLibrary(page);
   const dlg = page.getByRole('dialog', { name: 'Add fixtures' });
   await dlg.locator(`[data-type="${before.type}"]`).click();
   await dlg.getByLabel('How many').fill('2');
@@ -48,7 +48,7 @@ test('lights on another universe (the hall next to the church) aren\'t put into 
   await openConnected(page);
   await template(page, 'Bar');
   await tab(page, 'Fixtures');
-  await page.locator('.fl').getByRole('button', { name: 'Add', exact: true }).first().click();
+  await openLibrary(page);
   const dlg = page.getByRole('dialog', { name: 'Add fixtures' });
   const type = await page.evaluate(() => (window as any).__luxdmx.show.fixtures[0].typeId);
   await dlg.locator(`[data-type="${type}"]`).click();

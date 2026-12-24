@@ -82,7 +82,7 @@ export async function writeNow(app: App, json: string) {
   try {
     await writeShow(meta, text);
     if (n === app.writes) { app.saved = true; app.saveFailed = false; app.savedAt = Date.now(); }    // an older write finishing late doesn't count
-    if (app.otherSaves === seen) app.otherNewer = false;    // (app one's is the newer now; the other tab hears so)
+    if (app.otherSaves === seen) app.otherNewer = false;    // (this one's is the newer now; the other tab hears so)
     app.channel?.postMessage({ saved: meta.id, tab: app.tabId, sum: textSum(text) });
     refreshShows(app);
     void keepShows(app);
@@ -175,10 +175,14 @@ export async function openShow(app: App, id: string) {
   if (!text) throw new Error('that show is gone');
   const notes: string[] = [];
   const s = parseShow(text, notes);          // throws (and nothing changes) if it can't be read
+  // (a show from the list that names other boxes asks about the ones connected here, like a file
+  // does: it closed the house box and the stage went dark, R32-3 for the Shows list)
+  const kept = await app.keepMyBoxes(s);
   app.replaceShow(s);
   setShowId(app, id);
   if (blank) { await dbDelete(blank).catch(() => { /* the empty one stays in the list: harmless */ }); await refreshShows(app); }
   setLocal(app, text);
+  if (kept === 'mine') { app.markDirty(); const n = app.takeBoxNote(); if (!notes.length) ui.toast(`Opened "${s.meta.name}"${n}`, 8000); }
   sayRepaired(app, notes);
 }
 
@@ -206,9 +210,12 @@ export function setShowId(app: App, id: string) {
   void flushSave(app);                     // (what waits is the old show's: written under its own id)
   app.showId = id;
   app.schedLast = Date.now();               // another show: its timetable goes on from now (no catching up)
-  // (app tab is on another show now: the others on the old one hear it's gone)
+  // (this tab is on another show now: the others on the old one hear it's gone)
   if (app.otherTabs.size) app.sayGone();
   app.otherTab = false; app.otherNewer = false; app.otherTabs.clear();
+  // (another tab playing the old show says nothing about this one: a second tab that started on the
+  // show playing next door and went to one of its own couldn't go on stage, review 32)
+  app.othersPlay = false;
   CURRENT_SHOW.set(id);
   app.versions.opened();
 }
