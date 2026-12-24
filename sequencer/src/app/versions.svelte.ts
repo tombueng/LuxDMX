@@ -31,7 +31,7 @@ export class Versions {
     const run = async () => {
       let name = '', cues = 0, fixtures = 0;
       try { const s = JSON.parse(text); name = s.meta?.name ?? ''; fixtures = s.fixtures?.length ?? 0; cues = (s.cueLists ?? []).reduce((n: number, l: { cues: unknown[] }) => n + l.cues.length, 0); } catch { return undefined; }
-      const m = await putVersion({ id: `v${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`, show, at: new Date().toISOString(), why, label, name, cues, fixtures, sum: hashText(text) }, text).catch(() => undefined);
+      const m = await putVersion({ id: `v${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`, show, at: new Date().toISOString(), why, label, name, cues, fixtures, sum: hashText(text) }, text).catch((e) => { console.warn('LuxDMX: a version of the show could not be kept', e); return undefined; });
       if (why !== 'session' && why !== 'timed') this.lastAt.set(show, Date.now());
       if (show === this.openShow()) await this.refresh();
       return m;

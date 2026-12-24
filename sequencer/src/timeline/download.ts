@@ -64,7 +64,7 @@ async function fetchSong(s: CatalogSong, progress: (got: number, total: number) 
     signal?.addEventListener('abort', stop);
     try {
       const r = await within(fetch(url, { signal: ctl.signal }), stallMs, stop);
-      if (!r.ok) { r.body?.cancel().catch(() => {}); continue; }
+      if (!r.ok) { r.body?.cancel().catch(() => { /* nothing left to cancel */ }); continue; }
       // (what the server calls it doesn't decide: Jamendo sends its MP3s as text/html; the first
       // bytes do, below. It only names the file's type when it's a plausible one)
       const said = r.headers.get('content-type')?.split(';')[0].trim() || '', type = !said || notAudio(said) ? 'audio/mpeg' : said;
@@ -73,7 +73,7 @@ async function fetchSong(s: CatalogSong, progress: (got: number, total: number) 
       progress(0, total);
       if (r.body) {
         const rd = r.body.getReader();
-        const drop = () => { stop(); rd.cancel().catch(() => {}); };
+        const drop = () => { stop(); rd.cancel().catch(() => { /* nothing left to cancel */ }); };
         for (;;) {
           const { done, value } = await within(rd.read(), stallMs, drop);
           if (done) break;

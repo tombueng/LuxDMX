@@ -46,7 +46,8 @@
   let demos = $state<Demo[]>([
     { id: 'festival', name: 'Festival stage', icon: 'mover', song: DEMO_SONG, blurb: 'A band on a big stage in a hall: over a hundred moving heads hitting the beat, every effect machine, a crowd of hundreds.' },
   ]);
-  import('../content/demos').then((m) => { demos = m.DEMOS.map((d) => ({ ...d })); }).catch(() => {});
+  // (the other demos can't load, offline on a half-cached update: the festival one still is there; said in the console)
+  import('../content/demos').then((m) => { demos = m.DEMOS.map((d) => ({ ...d })); }).catch((e) => console.warn('LuxDMX: the demos could not be loaded', e));
   const HUE: Record<string, string> = { festival: 'var(--orange)', club: 'var(--violet)', party: 'var(--pink)', truss: 'var(--cyan)' };
   const TPL_HUES = ['var(--blue)', 'var(--green)', 'var(--violet)', 'var(--orange)', 'var(--cyan)', 'var(--pink)'];
   // a template as a show to play (its own song; `t:` and its name, as startDemo takes it)

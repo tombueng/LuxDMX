@@ -58,7 +58,7 @@
         h = m.preview(canvas, { type, mode, copies, focus, extra, wall });
         ondoes?.(h.does);
       });
-    }).catch(() => {});
+    }).catch((e) => console.warn('LuxDMX: the light preview could not be loaded', e));     // (the tile stays without its picture)
   });
   $effect(() => { const t = type, md = mode, n = copies, f = focus, x = extra, wl = wall; if (h && t) { h.set({ type: t, mode: md, copies: n, focus: f, extra: x, wall: wl }); ondoes?.(h.does); } });
   $effect(() => { h?.hover(hover); });

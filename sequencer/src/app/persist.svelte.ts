@@ -177,7 +177,7 @@ export async function openShow(app: App, id: string) {
   const s = parseShow(text, notes);          // throws (and nothing changes) if it can't be read
   app.replaceShow(s);
   setShowId(app, id);
-  if (blank) { await dbDelete(blank).catch(() => {}); await refreshShows(app); }
+  if (blank) { await dbDelete(blank).catch(() => { /* the empty one stays in the list: harmless */ }); await refreshShows(app); }
   setLocal(app, text);
   sayRepaired(app, notes);
 }
@@ -199,7 +199,7 @@ export async function startShow(app: App, s: Show, saveCurrent = true) {
   app.replaceShow(s);
   setShowId(app, newId('s'));
   await persist(app, app.lastSnap, true);
-  if (blank) { await dbDelete(blank).catch(() => {}); await refreshShows(app); }
+  if (blank) { await dbDelete(blank).catch(() => { /* the empty one stays in the list: harmless */ }); await refreshShows(app); }
 }
 
 export function setShowId(app: App, id: string) {
@@ -236,7 +236,7 @@ export async function renameShow(app: App, id: string, name: string) {
 // Deleting the open show switches to a new one without saving the deleted one again.
 export async function deleteShow(app: App, id: string) {
   await dbDelete(id);
-  await deleteVersions(id).catch(() => {});
+  await deleteVersions(id).catch((e) => console.warn('LuxDMX: the deleted show\'s versions could not be removed', e));     // (they just take room)
   if (id === app.showId) { await startShow(app, freshShow(), false); }
   await refreshShows(app);
 }

@@ -1921,7 +1921,11 @@ class App {
   // Keep the show as it is now as a version (by hand: always, even when it's the same as the last)
   keepVersionNow(label?: string) {
     this.checkpoint();
-    return this.versions.keep(this.showId, this.lastSnap, 'hand', label || undefined);
+    // (asked for and not kept, the browser's storage full or blocked: said, not a button that did nothing)
+    return this.versions.keep(this.showId, this.lastSnap, 'hand', label || undefined).then((m) => {
+      if (!m) ui.warn("Couldn't keep a version: this browser's storage is full or blocked. Save the show as a file to be safe: Shows, Save as file.", 10000);
+      return m;
+    });
   }
   // A version (or a file's text) against the show as it is now
   compareWith(text: string): Comparison {

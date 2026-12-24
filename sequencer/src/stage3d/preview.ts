@@ -81,7 +81,7 @@ function setup(): boolean {
     goboTex = new THREE.CanvasTexture(c);
     goboTex.colorSpace = THREE.NoColorSpace; goboTex.generateMipmaps = true; goboTex.minFilter = THREE.LinearMipmapLinearFilter; goboTex.magFilter = THREE.LinearFilter;
     for (const s of slots.values()) s.rig.setGobos(goboTex);
-  }).catch(() => {});
+  }).catch(() => { /* the symbol fonts didn't load: the beams are drawn without gobos */ });
   // the glow round bright things, as on the 3D stage (a lens and a beam in haze glow)
   composer = new EffectComposer(renderer);
   composer.addPass(new RenderPass(scene, camera));
@@ -295,7 +295,7 @@ export function preview(canvas: HTMLCanvasElement, light: PreviewLight): Preview
 // the start of its show, as PNG data URLs.
 export async function frames(light: PreviewLight, o: { w: number; h: number; n: number; fps: number; from?: number }): Promise<string[]> {
   if (!setup()) return [];
-  await loadGoboFonts().catch(() => {});
+  await loadGoboFonts().catch(() => { /* without gobos, as above */ });
   for (let i = 0; i < 20 && !goboTex; i++) await new Promise((r) => setTimeout(r, 50));
   const canvas = document.createElement('canvas'); canvas.width = o.w; canvas.height = o.h;
   const s = slotFor(canvas, canvas.getContext('2d')!, light);

@@ -76,8 +76,8 @@ export function keepUpToDate(app: Updates) {
   void markHold(held());
   navigator.serviceWorker.register('./sw.js').then((reg) => {
     // (staying on this version: only asked which one is out, nothing fetched for it)
-    const peek = () => fetch('./sw.js', { cache: 'no-store' }).then((r) => r.text()).then((t) => { const b = buildIn(t); if (b && b !== BUILD) app.ready?.(b); }).catch(() => {});
-    const look = () => { if (navigator.onLine === false) return; if (held()) { void peek(); return; } reg.update().catch(() => {}); };
+    const peek = () => fetch('./sw.js', { cache: 'no-store' }).then((r) => r.text()).then((t) => { const b = buildIn(t); if (b && b !== BUILD) app.ready?.(b); }).catch(() => { /* offline or server down: asked again on the next look */ });
+    const look = () => { if (navigator.onLine === false) return; if (held()) { void peek(); return; } reg.update().catch(() => { /* offline or server down: the next look tries again */ }); };
     setInterval(look, LOOK_EVERY_MS);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) look(); });
     addEventListener('online', look);
@@ -119,5 +119,5 @@ export function keepUpToDate(app: Updates) {
     watch(reg.installing);
     reg.addEventListener('updatefound', () => watch(reg.installing));
     navigator.serviceWorker.addEventListener('controllerchange', () => { if (reloading) location.reload(); });
-  }).catch(() => {});
+  }).catch(() => { /* no service worker here (a private window, a blocked one): the app runs, just not offline */ });
 }

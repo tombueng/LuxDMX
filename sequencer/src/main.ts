@@ -24,4 +24,5 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
 }
 
 // The show comes from IndexedDB before the first frame is drawn (a few milliseconds).
-export default app.init().catch(() => {}).then(() => mount(App, { target: document.getElementById('app')! }));
+// (a start that fails part way still gets the screen up: what failed goes to the console, not nowhere)
+export default app.init().catch((e) => console.error('LuxDMX: starting up went wrong part way', e)).then(() => mount(App, { target: document.getElementById('app')! }));
