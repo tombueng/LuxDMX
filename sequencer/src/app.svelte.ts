@@ -67,6 +67,7 @@ import { askToKeep } from './store/keepStorage';
 import { ui } from './ui/ui.svelte';
 import { copyClip, readClip } from './store/clipboard';
 import { bundle, isZip, storedOf, unbundle } from './store/bundle';
+import { History, hashText } from './app/history';
 import { MIDI_CLOCK, CURRENT_SHOW, FILE_SAVED, HELD, LEFT_IN_LIVE, LIVING_ROOM, LAST_PLAYED, OUTPUT_LOCKED_LIVE, OUTPUT_TAB, PLAYING_TAB, SCHEDULE_LOOKED, UNDO_TAB, WAS_ARMED } from './store/kept';
 import { getModel, getSong, putModel, putSong } from './store/audio';
 import { moveCueRefs, prune, prunedText } from './model/prune';
@@ -104,8 +105,10 @@ const KEY = 'luxdmx.seq.show';
 const FPS = 40;
 // a show file bigger than this (compact) is downloaded compact, not laid out for reading
 export const PRETTY_MAX = 1_000_000;
-const UNDO_DEPTH = 100;
+const UNDO_DEPTH = 1000;            // undo steps kept (patches: a step is what changed, app/history.ts)
 const UNDO_BYTES = 30_000_000;      // and never more than this much text in the undo history
+const UNDO_KEPT_BYTES = 1_500_000;  // what of it survives a reload of the tab (sessionStorage)
+const UNDO_KEPT_STEPS = 300;
 // ms: a reload, not a tab restored hours later (a few minutes: a tab that crashed after hours and was
 // reloaded 90 s later came back with its cues but the song stopped at 0, review 16)
 const RESUME_WITHIN = 10 * 60_000;
@@ -613,12 +616,15 @@ class App {
   // The DMX output on a thread of its own (output/thread.ts): its frames go out on time whatever
   // this page draws. This page's engine is its mirror, for the screen.
   readonly thread = new OutputThread();
-  private undoStack: string[] = [];
+  // The undo history (app/history.ts): the show's text now (lastSnap) and patches back and forward
+  readonly history = new History(UNDO_DEPTH, UNDO_BYTES);
   // Undo starts from the show as it is now (another show, a demo that has just set itself up)
-  forgetUndo() { this.undoStack = []; this.redoStack = []; this.canUndo = false; this.canRedo = false; this.lastSnap = JSON.stringify(this.show); }
+  forgetUndo() { this.history.reset(JSON.stringify(this.show)); this.canUndo = false; this.canRedo = false; }
   private recentUnis = new Map<number, number>();   // universe -> last time something was patched/driven there
-  private redoStack: string[] = [];
-  private lastSnap = '';
+  // The show's text as of the last step (what the next save compares with). Set from outside a step
+  // (a quiet save, a show settled as it opens): the steps next to it are made again against it.
+  private get lastSnap() { return this.history.top; }
+  private set lastSnap(v: string) { this.history.retop(v); }
   // A plain copy of the show, refreshed after every burst of edits (each checkpoint). Panels that
   // read the whole show (preset use counts, cue pictures) use it: reading through Svelte's
   // proxies costs ~20x more and would freeze the output with a big show.
@@ -1841,11 +1847,7 @@ class App {
     if (json === this.lastSnap) return;
     if (!fromTimer) this.thread.showJsonIs(json);  // (the text is made anyway: the thread gets it as it is)
     this.changedAt = new Date().toISOString();
-    this.undoStack.push(this.lastSnap);
-    let bytes = this.undoStack.reduce((n, x) => n + x.length, 0);
-    while (this.undoStack.length > UNDO_DEPTH || (bytes > UNDO_BYTES && this.undoStack.length > 5)) bytes -= this.undoStack.shift()!.length;
-    this.redoStack = [];
-    this.lastSnap = json;
+    this.history.push(json);
     this.progMark = JSON.stringify(this.programmer);
     this.rev++;
     this.canUndo = true; this.canRedo = false;
@@ -1859,16 +1861,32 @@ class App {
   private saveUndo(now = false) {
     clearTimeout(this.undoTimer);
     if (!now) { this.undoTimer = setTimeout(() => this.saveUndo(true), 1500); return; }
-    // (too big or blocked: undo just doesn't survive a reload)
-    const keep: string[] = [];
-    let bytes = 0;
-    for (let i = this.undoStack.length - 1; i >= 0 && keep.length < 12; i--) { bytes += this.undoStack[i].length; if (bytes > 1_500_000) break; keep.unshift(this.undoStack[i]); }
-    UNDO_TAB.set({ id: this.showId, top: this.lastSnap.length, steps: keep, fv: FORMAT_VERSION });
+    // (too big or blocked: undo just doesn't survive a reload. Patches: a few hundred small steps fit)
+    const steps = this.history.kept(UNDO_KEPT_BYTES, UNDO_KEPT_STEPS);
+    // (the show's meta as it is in that text: a reload stamps a new "modified" into it, see loadUndo)
+    let meta: string | undefined;
+    try { meta = steps.length ? JSON.stringify((JSON.parse(this.lastSnap) as Show).meta) : undefined; } catch { /* no steps kept then */ }
+    UNDO_TAB.set({ id: this.showId, top: this.lastSnap.length, hash: hashText(this.lastSnap), meta, v: 2, steps, fv: FORMAT_VERSION });
   }
   private loadUndo() {
     const u = UNDO_TAB.get();
-    // (steps from another version of the show format, before an update: not brought back)
-    if (u?.id === this.showId && u.top === this.lastSnap.length && u.fv === FORMAT_VERSION && Array.isArray(u.steps)) { this.undoStack = u.steps; this.canUndo = u.steps.length > 0; }
+    // (steps from another version of the show format, before an update: not brought back; patches
+    // only onto exactly the text they were made from)
+    if (u?.id !== this.showId || u.top !== this.lastSnap.length || u.fv !== FORMAT_VERSION || !Array.isArray(u.steps)) return;
+    if (u.v !== 2) {
+      if (u.steps.some((x) => typeof x !== 'string')) return;
+      this.history.restore(u.steps);
+    } else {
+      // (the text the steps go back from: this one, or this one with the meta it had then; the
+      // show as stored got a newer "modified" when it was written)
+      const now = this.lastSnap, meta = JSON.stringify(this.show.meta);
+      const then = u.hash === hashText(now) ? now : u.meta && now.includes(meta) ? now.replace(meta, () => u.meta!) : '';
+      if (!then || u.hash !== hashText(then)) return;
+      this.history.top = then;
+      this.history.restore(u.steps);
+      this.history.retop(now);
+    }
+    this.canUndo = this.history.undoDepth > 0;
   }
   // (`undoFloor`: a dialog that counts as one place to be in: Undo inside it goes back to where it
   // opened, not further, or it took the lights away that were being set up)
@@ -1889,7 +1907,7 @@ class App {
     }
     if (this.undoFloor !== null && this.lastSnap === this.undoFloor) return ui.toast('That was everything changed in here. Close it to go back further', 3000);
     const aim = this.aimStep?.snap === this.lastSnap ? this.aimStep : null, pre = this.lastSnap;
-    this.step(this.undoStack, this.redoStack, 'Undone');
+    this.step(false);
     if (aim && this.lastSnap !== aim.snap) this.putProgAims(aim.was);
     // (back onto that step, from "Move with it" made after it: its aims in the programmer again)
     else if (!aim && this.aimStep?.with === pre && this.lastSnap === this.aimStep.snap) this.putProgAims(this.aimStep.now);
@@ -1907,7 +1925,7 @@ class App {
   redo() {
     this.checkpoint();
     const pre = this.lastSnap;
-    this.step(this.redoStack, this.undoStack, 'Redone');
+    this.step(true);
     if (this.aimStep && pre !== this.lastSnap && this.lastSnap === this.aimStep.snap) this.putProgAims(this.aimStep.now);
     // ("Move with it" again: the programmer's aims as they were before the move)
     else if (this.aimStep?.with && pre === this.aimStep.snap && this.lastSnap === this.aimStep.with) this.putProgAims(this.aimStep.was);
@@ -1916,18 +1934,19 @@ class App {
   // Would the next undo (or redo) take cues out of the show? On Live, Ctrl+Z took the last recorded
   // cues out of a play in the middle of it.
   stepRemovesCues(redo = false): boolean {
-    const top = (redo ? this.redoStack : this.undoStack).at(-1);
+    const top = this.history.peek(redo);
     if (top === undefined) return false;
     try {
       const then = new Set((JSON.parse(top) as Show).cueLists.flatMap((l) => l.cues.map((c) => c.id)));
       return this.show.cueLists.some((l) => l.cues.some((c) => !then.has(c.id)));
     } catch { return false; }
   }
-  private step(from: string[], to: string[], verb: 'Undone' | 'Redone') {
-    const prev = from.pop();
-    if (prev === undefined) return;
-    to.push(this.lastSnap);
+  private step(redo: boolean) {
+    const verb = redo ? 'Redone' : 'Undone';
     const now = this.plain;                  // the version being left, for saying what changed
+    // (the history is on that step from here: its text is lastSnap, until the show is made like it)
+    const cur = this.lastSnap, prev = this.history.move(redo);
+    if (prev === undefined) return;
     const back = JSON.parse(prev) as Show;
     // The boxes are hardware, not part of the show's history: one added since stays (Ctrl+Z after a
     // look took the box away, the lights stood still and nothing said so); one removed comes back,
@@ -1941,9 +1960,9 @@ class App {
     const hw = JSON.stringify(stay) !== JSON.stringify(back.outputs.devices) || song;
     if (hw) {
       back.outputs.devices = JSON.parse(JSON.stringify(stay));
-      if (JSON.stringify(back) === this.lastSnap) {
-        to.pop(); this.canUndo = this.undoStack.length > 0; this.canRedo = this.redoStack.length > 0;
-        if (from.length) this.step(from, to, verb); else ui.toast(verb === 'Undone' ? 'Nothing left to undo' : 'Nothing left to redo', 2000);
+      if (JSON.stringify(back) === cur) {
+        this.history.unmove(redo); this.canUndo = this.history.undoDepth > 0; this.canRedo = this.history.redoDepth > 0;
+        if (redo ? this.history.redoDepth : this.history.undoDepth) this.step(redo); else ui.toast(verb === 'Undone' ? 'Nothing left to undo' : 'Nothing left to redo', 2000);
         return;
       }
     }
@@ -1965,7 +1984,7 @@ class App {
     this.thread.showJsonIs(this.lastSnap, true);          // (that's the show: not made into text again)
     this.rev++;
     this.changedAt = new Date().toISOString();
-    this.canUndo = this.undoStack.length > 0; this.canRedo = this.redoStack.length > 0;
+    this.canUndo = this.history.undoDepth > 0; this.canRedo = this.history.redoDepth > 0;
     // a selection can't point at things that are gone now
     const fx = new Set(this.show.fixtures.map((f) => f.id));
     if (this.selected.some((id) => !fx.has(id))) this.selected = this.selected.filter((id) => fx.has(id));
@@ -4074,7 +4093,7 @@ class App {
     const mark = this.lastSnap, stepped = mark !== moveJson, prog = { was: progWas, now: progNow() };
     // (the move made a step of its own already (drag end, a typed value, a save timer): folded
     // into this one)
-    if (stepped && this.undoStack.at(-1) === moveJson) this.undoStack.pop();
+    if (stepped && this.history.peek() === moveJson) this.history.foldTo(this.history.undoDepth - 1);
     if (stepped) this.aimStep = { snap: mark, ...prog };
     const msg = k.changed ? said(k, note) : [turnedNote(k.turned), note].filter(Boolean).join('; ');
     ui.toast(msg, 10000, { label: 'Move with it', run: () => {
@@ -4745,12 +4764,12 @@ class App {
     // (anything else changed before this press: its own step. Nothing waiting: the show is lastSnap,
     // no need to make it into text once more, a press mid-song on a big show)
     if (this.savePending || this.saveDue || this.holdUndo) this.checkpoint(); else this.thread.showChanged();
-    const goOn = this.recTake === this.timeline.runs && this.undoStack.length === this.recDepth && this.lastSnap === this.recSnap;
+    const goOn = this.recTake === this.timeline.runs && this.history.undoDepth === this.recDepth && this.lastSnap === this.recSnap;
     change();
     this.checkpoint();
-    if (goOn) { this.undoStack.length = this.recDepth; this.canUndo = this.undoStack.length > 0; this.saveUndo(); }
+    if (goOn) { this.history.foldTo(this.recDepth); this.canUndo = this.history.undoDepth > 0; this.saveUndo(); }
     else this.recTake = this.timeline.runs;
-    this.recDepth = this.undoStack.length; this.recSnap = this.lastSnap;
+    this.recDepth = this.history.undoDepth; this.recSnap = this.lastSnap;
   }
   private onSong(lane: string, a: TimelineAction, t: number, len?: number): string {
     const tl = this.show.timeline!;

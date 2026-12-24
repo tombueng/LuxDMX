@@ -25,7 +25,7 @@ The rules:
 | Songs kept for offline | Cache Storage `luxdmx-songs` | the cache's name | `songCache.ts` |
 | The app itself, for offline | Cache Storage `luxdmx-sequencer-<build>` | the build | `public/sw.js` (the old builds' copies go) |
 | Settings, views, the last of each panel | localStorage `luxdmx.seq.*` | `{"v": n}` per key | `kept.ts` |
-| Undo of the open show | localStorage `luxdmx.seq.undo` | the show's `formatVersion` inside | `format.ts` |
+| Undo of the open show | in memory (up to 1000 steps, 30 MB); the newest (up to 300 steps, 1.5 MB) in sessionStorage `luxdmx.seq.undo` for a reload of the tab | the show's `formatVersion` inside, `v: 2` for patch steps | `app/history.ts` (whole-text steps from before are made into patches) |
 | A show file | `<name> <date> <hh.mm>.luxdmx.json` (its `meta.id` says which show it is) | `formatVersion` | `format.ts` |
 | A show with its songs | `.luxdmx.zip` | `manifest.json` `version` (1) | `bundle.ts` |
 | Every show of a browser (a backup) | `luxdmx-backup-<date>.zip`: `shows/*.luxdmx.json`, `my-fixtures.json` | `backup.json` `version` (1) | `backup.ts` (each show file by `format.ts`) |
@@ -50,7 +50,11 @@ at once (and for each member of a family, such as `luxdmx.seq.lastplay.<show>`).
 that nothing in the app touches the browser's storage outside this list.
 
 Undo over a reload (this tab's session) keeps the show format's version: steps from another
-version, after an update, aren't brought back.
+version, after an update, aren't brought back. A step is a patch, not a copy of the show
+(`app/history.ts`): only the stretch of the show's text that changed, so a cue's fade changed in a
+500 KB play costs a few bytes. Patches only go onto the exact text they were made from: the kept
+steps carry a fingerprint of it (and its `meta`, as a reload stamps a newer `modified` into the
+show), and steps that don't fit are dropped, never applied to the wrong show.
 
 ## How a show is saved
 

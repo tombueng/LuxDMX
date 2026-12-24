@@ -146,7 +146,7 @@ describe('R21-13 presses recorded onto the song', () => {
     app.setRecPresses(true);
     app.timeline.seek(5);
     await app.timeline.play(false); await settle(20); tick(2);
-    const steps = app.undoStack.length;
+    const steps = app.history.undoDepth;
     const bl = { id: 'wb', type: 'special', do: 'blinder' };
     app.fireWidget(bl, true, false, performance.now());
     await new Promise((r) => setTimeout(r, 600)); tick(1);
@@ -159,7 +159,7 @@ describe('R21-13 presses recorded onto the song', () => {
     expect(items().find((i: { do: { do: string } }) => i.do.do === 'blackout')?.do).toEqual({ do: 'blackout', on: true });
     app.fireWidget(look('c2'), true, false, performance.now() + 400);  // (past the double-press guard)
     expect(items()).toHaveLength(3);
-    expect(app.undoStack.length).toBe(steps + 1);
+    expect(app.history.undoDepth).toBe(steps + 1);
     app.timeline.pause();
     app.undo();
     expect(app.show.timeline.items).toEqual([]);
