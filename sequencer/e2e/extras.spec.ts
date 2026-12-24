@@ -1,5 +1,5 @@
 // Small things that make it nicer: the demo, Highlight, group names on fixture rows.
-import { openConnected, resetFake, patch, channels, selectFixtures, tab, test, expect, full, selectAll, selectNone, go, intensity, demo, startTemplate, newBlankShow, swatch, record, cues, history } from './helpers';
+import { openConnected, resetFake, patch, channels, selectFixtures, tab, test, expect, full, selectAll, selectNone, go, intensity, demo, startTemplate, newBlankShow, swatch, record, cues, history, openLibrary } from './helpers';
 
 test.beforeEach(async () => { await resetFake(); });
 
@@ -106,7 +106,7 @@ test('fan the heads; spread a rainbow or a gradient across the selection', async
 test('a fixture type made in one show is there in the next one (My fixtures)', async ({ page }) => {
   await openConnected(page);
   await tab(page, 'Fixtures');
-  await page.locator('.fl').getByRole('button', { name: 'Add', exact: true }).first().click();
+  await openLibrary(page);
   const add = page.getByRole('dialog', { name: 'Add fixtures' });
   await add.getByRole('button', { name: 'Make my own…' }).click();
   await page.getByLabel('Model').fill('Garage PAR');
@@ -126,7 +126,7 @@ test('a fixture type made in one show is there in the next one (My fixtures)', a
   await page.locator('.prog .quick').getByRole('button', { name: 'Full' }).click();
   await expect.poll(() => channels(0, 2)).toEqual([255, 255]);
   // this show has it now: listed with the rest, not twice
-  await page.locator('.fl').getByRole('button', { name: 'Add', exact: true }).first().click();
+  await openLibrary(page);
   await expect(add.locator('h3', { hasText: 'My fixtures' })).toHaveCount(0);           // already in this show
   await expect(add.locator('[data-type]', { hasText: 'Garage PAR' })).toHaveCount(1);
 });

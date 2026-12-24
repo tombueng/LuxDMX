@@ -15,7 +15,9 @@ big demo show on the 3D stage, and the first time a short intro runs over it lik
 rendered live from the DMX it sends, so a show can be built and polished without the rig, and
 where your own lights, your box and the show-night buttons are. It never covers anything and goes
 by itself (× ends it sooner). **Start my own show** in it opens an empty stage with **These are my lights**
-(**Add** in a demo you haven't changed asks first, then opens an empty stage with Add fixtures). Beside it, and in **Shows**, **When the app
+(**Add** in a demo you haven't changed asks first, then opens the same). Once the intro has gone, a **Start my own
+show** chip stays in the top bar while the demo is open and unchanged. **Add** in a show with no lights yet opens These are
+my lights too, not the library; the library is one click from there (**One by one from the library instead**). Beside it, and in **Shows**, **When the app
 opens** picks **my show** (the default: yours, the demo until there is one), **always the demo**, **an
 empty show**, or **what was open last**. A reload always opens what was open, a show
 locked for the night or kept on stage never gets another one, and a demo you didn't change is

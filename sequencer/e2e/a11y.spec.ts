@@ -3,7 +3,7 @@
 // with the reason.
 import fs from 'node:fs';
 import type { Page } from '@playwright/test';
-import { lockPage, FAKE, fresh, openConnected, patch, test, expect, startTemplate } from './helpers';
+import { lockPage, FAKE, fresh, openConnected, patch, test, expect, startTemplate, openLibrary } from './helpers';
 
 const AXE = fs.readFileSync(new URL('../node_modules/axe-core/axe.min.js', import.meta.url), 'utf8');
 
@@ -288,7 +288,7 @@ test('keyboard: a cue on the timeline moves a beat with the arrows; sliders read
   await expect(page.locator('.top').getByRole('slider', { name: 'Grand master' })).toHaveAttribute('aria-valuetext', '100 %');
   await page.locator('.top .modes').getByRole('tab', { name: 'Program' }).click();
   await page.locator('.side .tabs').getByRole('tab', { name: 'Fixtures' }).click();
-  await page.locator('.fl').getByRole('button', { name: 'Add', exact: true }).first().click();
+  await openLibrary(page);
   const dlg = page.getByRole('dialog', { name: 'Add fixtures' });
   await expect(dlg.locator('[data-type="gen-disc144"]')).toHaveAttribute('title', 'Pixel disc');
   await dlg.locator('[data-type="gen-dimmer"]').click();

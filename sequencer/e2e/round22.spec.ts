@@ -3,7 +3,7 @@
 // offline in one go from the Add dialog.
 import type { Page } from '@playwright/test';
 import fs from 'node:fs';
-import { openConnected, resetFake, channels, patch, selectAll, full, swatch, record, cues, jumpTo, tab, test, expect } from './helpers';
+import { openConnected, resetFake, channels, patch, selectAll, full, swatch, record, cues, jumpTo, tab, test, expect, openLibrary } from './helpers';
 
 test.beforeEach(async () => { await resetFake(); });
 
@@ -186,7 +186,7 @@ async function libraries(page: Page) {
 const addDialog = (page: Page) => page.getByRole('dialog', { name: 'Add fixtures' });
 async function openAdd(page: Page) {
   await tab(page, 'Fixtures');
-  await page.locator('.fl').getByRole('button', { name: 'Add', exact: true }).first().click();
+  await openLibrary(page);
   await expect(addDialog(page)).toBeVisible();
 }
 

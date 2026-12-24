@@ -1,6 +1,6 @@
 // The layouts people will actually use: a laptop, a tablet on a stand (touch), a phone in a hand.
 import type { Page } from '@playwright/test';
-import { openConnected, resetFake, channels, patch, test, expect, startTemplate } from './helpers';
+import { openConnected, resetFake, channels, patch, test, expect, startTemplate, openLibrary } from './helpers';
 
 const noSideScroll = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
 
@@ -20,7 +20,7 @@ test.describe('phone', () => {
   test('a message with a dialog open sits at the top, clear of the dialog\'s buttons', async ({ page }) => {
     await openConnected(page);
     await page.getByRole('navigation', { name: 'Program panes' }).getByRole('button', { name: 'Lights' }).click();
-    await page.locator('.fl').getByRole('button', { name: 'Add', exact: true }).click();
+    await openLibrary(page);
     const dlg = page.getByRole('dialog', { name: 'Add fixtures' });
     await expect(dlg).toBeVisible();
     await page.evaluate(() => (window as any).__ui.toast('A message that would sit over the buttons', 8000));
@@ -38,7 +38,7 @@ test.describe('phone', () => {
     expect(await noSideScroll(page)).toBe(true);
     const nav = page.getByRole('navigation', { name: 'Program panes' });
     await nav.getByRole('button', { name: 'Lights' }).click();
-    await page.locator('.fl').getByRole('button', { name: 'Add', exact: true }).click();          // (the list's own Add: its empty state only says it)
+    await openLibrary(page);          // (the list's own Add: its empty state only says it)
     const dlg = page.getByRole('dialog', { name: 'Add fixtures' });
     await dlg.locator('[data-type="gen-dimmer"]').click();
     await dlg.getByLabel('How many').fill('2');
@@ -83,7 +83,7 @@ test.describe('tablet', () => {
   test('stage and the programmer side by side, the other lists one tab away', async ({ page }) => {
     await openConnected(page);
     await page.locator('.side .tabs').getByRole('tab', { name: 'Fixtures' }).click();
-    await page.locator('.fl').getByRole('button', { name: 'Add', exact: true }).first().click();
+    await openLibrary(page);
     const dlg = page.getByRole('dialog', { name: 'Add fixtures' });
     await dlg.locator('[data-type="gen-rgb"]').click();
     await dlg.getByLabel('How many').fill('3');
@@ -104,7 +104,7 @@ test.describe('touch', () => {
   test('drag a fixture by its grip with a finger to reorder', async ({ page }) => {
     await openConnected(page);
     await page.locator('.side .tabs').getByRole('tab', { name: 'Fixtures' }).click();
-    await page.locator('.fl').getByRole('button', { name: 'Add', exact: true }).first().click();
+    await openLibrary(page);
     const dlg = page.getByRole('dialog', { name: 'Add fixtures' });
     await dlg.locator('[data-type="gen-dimmer"]').click();
     await dlg.getByLabel('How many').fill('3');

@@ -6,7 +6,7 @@ import { test, expect, openConnected, patch } from './helpers';
 const asVisitor = (page: Page) => page.addInitScript(() => { if (!sessionStorage.getItem('intro.e2e')) { sessionStorage.setItem('intro.e2e', '1'); localStorage.removeItem('luxdmx.seq.startwith'); } });
 const show = (page: Page) => page.evaluate(() => { const a = (window as any).__luxdmx; return { id: a.showId as string, lights: a.show.fixtures.length as number, groups: a.show.groups.map((g: any) => [g.name, g.fixtures.length]) }; });
 
-test("the intro's button starts a show of one's own with Add open; in the demo Add asks first; the next visit opens the own show", async ({ browser }) => {
+test("the intro's button starts a show of one's own; in the demo Add asks first and leads to These are my lights, the library one click on; the next visit opens the own show", async ({ browser }) => {
   test.setTimeout(240_000);
   const ctx = await browser.newContext();
   await ctx.route(/jamendo\.com/, (r) => r.abort());
@@ -22,6 +22,10 @@ test("the intro's button starts a show of one's own with Add open; in the demo A
   await page.locator('.fl').getByRole('button', { name: 'Add', exact: true }).click();
   const ask = page.getByRole('dialog', { name: 'This is the demo show' });
   await ask.getByRole('button', { name: 'Start my own show' }).click();
+  // (These are my lights, the wizard for a first show; the library is one click from it, R32-8)
+  const mineDlg = page.getByRole('dialog', { name: 'These are my lights' });
+  await expect(mineDlg).toBeVisible({ timeout: 15000 });
+  await mineDlg.getByRole('button', { name: 'One by one from the library instead' }).click();
   const add = page.getByRole('dialog', { name: 'Add fixtures' });
   await expect(add).toBeVisible({ timeout: 15000 });
   expect((await show(page)).lights).toBe(0);

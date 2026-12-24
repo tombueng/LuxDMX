@@ -3,7 +3,7 @@
 // pinned commits hold), so this runs offline; values are read back from the fake LuxDMX.
 import type { Page } from '@playwright/test';
 import fs from 'node:fs';
-import { openConnected, channels, resetFake, selectAll, swatch, record, full, jumpTo, release, fixturesOnStage, tab, patch, test, expect } from './helpers';
+import { openConnected, channels, resetFake, selectAll, swatch, record, full, jumpTo, release, fixturesOnStage, tab, patch, test, expect, openLibrary } from './helpers';
 
 async function offlineLibraries(page: Page) {
   await page.route('https://cdn.jsdelivr.net/gh/OpenLightingProject/**', (r) => {
@@ -19,7 +19,7 @@ async function offlineLibraries(page: Page) {
 const addDialog = (page: Page) => page.getByRole('dialog', { name: 'Add fixtures' });
 async function openAdd(page: Page) {
   await tab(page, 'Fixtures');
-  await page.locator('.fl').getByRole('button', { name: 'Add', exact: true }).first().click();
+  await openLibrary(page);
   await expect(addDialog(page)).toBeVisible();
 }
 // (the search is in the Add dialog itself: a library tile picked is the one Add adds)
@@ -338,7 +338,7 @@ test('lights that would share channels are added only by Add anyway, not by Ente
 test('the library search finds the built-in generic types too ("generic moving head")', async ({ page }) => {
   await openConnected(page);
   await page.locator('.side .tabs').getByRole('tab', { name: 'Fixtures' }).click();
-  await page.locator('.fl').getByRole('button', { name: 'Add', exact: true }).first().click();
+  await openLibrary(page);
   const dlg = page.getByRole('dialog', { name: 'Add fixtures' });
   await dlg.getByLabel('Search fixtures').fill('generic moving head');
   await dlg.locator('.builtin [data-type="gen-mover8"]').click();

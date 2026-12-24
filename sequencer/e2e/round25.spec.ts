@@ -4,7 +4,7 @@
 // mark; R25-5 the channel wizard without a box; R25-6 touch dialogs don't pop the keyboard up;
 // R25-8 saved, said quietly, and the storage note where it's seen.
 import type { CDPSession, Page } from '@playwright/test';
-import { addDevice, FAKE, fresh, openConnected, patch, resetFake, test, expect } from './helpers';
+import { addDevice, FAKE, fresh, openConnected, patch, resetFake, test, expect, openLibrary } from './helpers';
 
 test.beforeEach(async () => { await resetFake(); });
 
@@ -197,7 +197,7 @@ test.describe('touch tablet', () => {
     await page.keyboard.press('Escape');
     // Add fixtures: not the search box either; a typed question still gets its field
     await page.locator('.side .tabs').getByRole('tab', { name: 'Fixtures' }).tap();
-    await page.locator('.fl').getByRole('button', { name: 'Add', exact: true }).first().tap();
+    await openLibrary(page, true);
     const add = page.getByRole('dialog', { name: 'Add fixtures' });
     await expect(add).toBeVisible();
     await page.waitForTimeout(300);

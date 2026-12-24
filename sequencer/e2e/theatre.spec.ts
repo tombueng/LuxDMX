@@ -2,7 +2,7 @@
 // showing cue 9, a nervous double GO, a cue added between two at the tech, and haze that stops.
 // Measured on the wire (the fake box's frames).
 import type { Page } from '@playwright/test';
-import { openConnected, resetFake, channels, selectFixtures, skipClock, test, expect, startTemplate } from './helpers';
+import { openConnected, resetFake, channels, selectFixtures, skipClock, test, expect, startTemplate, openLibrary } from './helpers';
 
 test.beforeEach(async () => { await resetFake(); });
 
@@ -98,7 +98,7 @@ test('Off on a hazer stops its haze, Record keeps a running haze out of other cu
   await openConnected(page);
   await page.locator('.side .tabs').getByRole('tab', { name: 'Fixtures' }).click();
   for (const [type, name] of [['gen-dimmer', 'D'], ['gen-haze1', 'Hazer']] as const) {
-    await page.locator('.fl').getByRole('button', { name: 'Add', exact: true }).first().click();
+    await openLibrary(page);
     const dlg = page.getByRole('dialog', { name: 'Add fixtures' });
     await dlg.locator(`[data-type="${type}"]`).click();
     await dlg.getByLabel('How many').fill('1');

@@ -13,6 +13,11 @@
   import { MIC_SENS, MIC_INPUT } from '../store/kept';
   $effect(() => fieldUndo());
   import { tick } from 'svelte';
+  import { inDemo, myOwnShow } from './opening';
+  // The way to a show of one's own stays in sight while the untouched demo is open (the intro's own
+  // button went with the intro after 20 s, R32-8). (ui.modal is read so it looks again after the
+  // demo's id is kept, which isn't reactive)
+  const ownChip = $derived.by(() => { void ui.modal; void app.showId; void app.canUndo; return !ui.intro && !app.locked && inDemo(); });
   // a mode picked with the mouse or a finger: the focus goes into the view, not left on the tab
   // (a kid's next arrow key switched views from there). From the keyboard it stays on the tab.
   async function pickView(v: typeof app.view, e: MouseEvent) {
@@ -201,6 +206,7 @@
   <!-- (the other tab's save is newer: a tap takes its version; a change here would save over it) -->
   {#if app.otherNewer}<button class="chip orange warn other" onclick={takeOther} title="Another tab saved this show after this one. A tap here takes that version. Going on here saves over it, and the other one is kept in Shows.">changed in another tab</button>
   {:else if app.otherTab}<span class="chip orange warn" title="Another tab has this show open too. The last one to save wins (the other one is kept in Shows): close one of them.">open in another tab</span>{/if}
+  {#if ownChip}<button class="chip own" onclick={() => myOwnShow()} title="An empty stage and These are my lights: say what lights you have, the app makes the show. The demo stays under Shows."><Icon name="plus" size={13} /><span class="olong">Start my own show</span><span class="oshort">My show</span></button>{/if}
   <div class="modes" role="tablist" aria-label="Mode" use:tablist>
     <button role="tab" aria-label="Program" aria-selected={app.view === 'program'} class:cur={app.view === 'program'} onclick={(e) => pickView('program', e)}><Icon name="program" /><span class="lbl">Program</span></button>
     <button role="tab" aria-label="Live" aria-selected={app.view === 'live'} class:cur={app.view === 'live'} onclick={(e) => pickView('live', e)}><Icon name="live" /><span class="lbl">Live</span></button>
@@ -347,6 +353,9 @@
   .out.onair .dot { background: #ff4d55; box-shadow: 0 0 8px #ff4d55; }
   .out.onair.nobox { background: #3a2a10; border-color: var(--orange); }
   .out.onair.nobox .dot { background: var(--orange); box-shadow: none; }
+  .chip.own { border-color: var(--orange); color: var(--text); white-space: nowrap; display: inline-flex; align-items: center; gap: .25rem; }
+  .chip.own .oshort { display: none; }
+  @media (max-width: 900px) { .chip.own .olong { display: none; } .chip.own .oshort { display: inline; } }
   .out.handed { color: var(--text); border-color: var(--accent, #4aa3ff); background: #10283a; }
   .out.handed .dot { background: transparent; box-shadow: inset 0 0 0 2px var(--accent, #4aa3ff); }
   .arm { display: inline-flex; align-items: center; gap: .3rem; border-radius: 999px; padding: .25rem .6rem; color: var(--muted); position: relative; overflow: hidden; }

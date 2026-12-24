@@ -1,7 +1,7 @@
 // Layout guarantees measured in the browser (no screenshots): nothing runs off the screen, and on
 // touch screens everything is big enough for a finger.
 import { readFile } from 'node:fs/promises';
-import { fresh, openConnected, test, expect, patch, startTemplate } from './helpers';
+import { fresh, openConnected, test, expect, patch, startTemplate, openLibrary } from './helpers';
 
 test.describe('phone', () => {
   test.use({ viewport: { width: 360, height: 760 }, hasTouch: true, isMobile: true });     // a small Android
@@ -103,7 +103,7 @@ test.describe('dialogs on a touch tablet', () => {
     await d.getByRole('button', { name: 'Close' }).tap();
     await page.evaluate(() => { (window as any).__luxdmx.view = 'program'; });
     await page.locator('.side .tabs').getByRole('tab', { name: 'Fixtures' }).tap();
-    await page.locator('.fl').getByRole('button', { name: 'Add', exact: true }).first().tap();
+    await openLibrary(page, true);
     await page.getByRole('dialog', { name: 'Add fixtures' }).getByRole('button', { name: 'Make my own…' }).tap();
     const ed = page.getByRole('dialog', { name: 'New fixture type' });
     await ed.getByLabel('Start from a usual layout').selectOption('gen-mover8');

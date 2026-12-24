@@ -2,12 +2,12 @@
 // with the head's shape) and the channel wizard's "the rest are more of the same", then single
 // cells of the new head picked in the programmer. Measured on the wire (the fake box).
 import type { Page } from '@playwright/test';
-import { channels, full, openConnected, resetFake, selectAll, swatch, tab, test, expect } from './helpers';
+import { channels, full, openConnected, resetFake, selectAll, swatch, tab, test, expect, openLibrary } from './helpers';
 
 const addDialog = (page: Page) => page.getByRole('dialog', { name: 'Add fixtures' });
 async function openEditor(page: Page) {
   await tab(page, 'Fixtures');
-  await page.locator('.fl').getByRole('button', { name: 'Add', exact: true }).first().click();
+  await openLibrary(page);
   await addDialog(page).getByRole('button', { name: 'Make my own…' }).click();
 }
 async function patchSelected(page: Page, count: number, universe = 0) {

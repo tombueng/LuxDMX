@@ -3,6 +3,7 @@
   import { mountThem } from './actions';
   import { askGroupMax } from './limits';
   import Icon from './Icon.svelte';
+  import { addLights } from './opening';
   import Help from './Help.svelte';
   import { freezeGroupNumbers, groupNumbers, nextGroupNumber } from '../model/groupnum';
   import { app, newId } from '../app.svelte';
@@ -71,7 +72,7 @@
       {:else}
         <!-- (it offered a greyed-out button: groups need lights first) -->
         <p>No lights yet: add them first, then group them here.</p>
-        <button onclick={() => (ui.modal = 'addFixtures')}><Icon name="plus" />Add lights</button>
+        <button onclick={addLights}><Icon name="plus" />Add lights</button>
       {/if}
     </div>
   {:else}

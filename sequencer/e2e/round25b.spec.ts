@@ -6,7 +6,7 @@
 // channel wizard, the editor's headings, Blind and the saved tick on a phone.
 // (R25-9 contrast: a11y.spec "These are my lights"; R25-12 finger sizes: layout.spec)
 import type { Page } from '@playwright/test';
-import { channels, fresh, openConnected, resetFake, test, expect } from './helpers';
+import { channels, fresh, openConnected, resetFake, test, expect, openLibrary } from './helpers';
 
 test.beforeEach(async () => { await resetFake(); });
 
@@ -123,7 +123,7 @@ test('R25-14 plain words: the load chip says Smooth, the output strip Sending / 
   await page.evaluate(() => { const a = (window as any).__luxdmx; a.show.fixtures = a.show.fixtures.filter((x: any) => x.universe === 0); a.markDirty(0); a.output = 'live'; });
   // the type editor: plain headings, their help in words; the wizard without "Universe 0"
   await page.locator('.side .tabs').getByRole('tab', { name: 'Fixtures' }).click();
-  await page.locator('.fl').getByRole('button', { name: 'Add', exact: true }).first().click();
+  await openLibrary(page);
   await page.getByRole('dialog', { name: 'Add fixtures' }).getByRole('button', { name: 'Make my own…' }).click();
   const ed = page.getByRole('dialog', { name: 'New fixture type' });
   await ed.getByLabel('Start from a usual layout').selectOption('gen-rgbwds');
@@ -206,7 +206,7 @@ test.describe('touch tablet', () => {
     await fresh(page);
     await page.evaluate(() => { (window as any).__luxdmx.view = 'program'; });
     await page.locator('.side .tabs').getByRole('tab', { name: 'Fixtures' }).tap();
-    await page.locator('.fl').getByRole('button', { name: 'Add', exact: true }).first().tap();
+    await openLibrary(page, true);
     await page.getByRole('dialog', { name: 'Add fixtures' }).getByRole('button', { name: 'Make my own…' }).tap();
     const ed = page.getByRole('dialog', { name: 'New fixture type' });
     await ed.getByLabel('Start from a usual layout').selectOption('gen-drgbwsms');
