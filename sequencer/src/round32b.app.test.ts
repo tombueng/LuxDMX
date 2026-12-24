@@ -108,3 +108,106 @@ describe('R32-11 the words and "nothing lights up"', () => {
     expect(darkChecks(app as never).find((c) => c.id === 'box')).toMatchObject({ ok: false, fix: { label: 'Connect' } });
   });
 });
+
+describe('R32-4 guest mode and the house version', () => {
+  async function guestApp(rules: Partial<import('./app/guest.svelte').GuestRules> = {}, pin = '') {
+    const { app, tick } = await freshApp();
+    smallShow(app);
+    app.show.outputs.devices = [{ host: 'box' }];
+    app.checkpoint();
+    const s = await said();
+    const { GUEST_DEFAULT } = await import('./app/guest.svelte');
+    expect(await app.guest.start({ ...GUEST_DEFAULT, ...rules }, 'House Friday', pin)).toBe(true);
+    await app.versions.settled();
+    return { app, tick, ...s };
+  }
+  it('starting keeps a pinned, named house version and a list of the guest\'s own; Record goes there', async () => {
+    const { app, out } = await guestApp();
+    const v = app.versions.list.find((x: { pinned?: boolean }) => x.pinned);
+    expect(v).toMatchObject({ label: 'House Friday', why: 'house', pinned: true });
+    expect(app.guest.state).toMatchObject({ label: 'House Friday', lists: ['L'], rules: { record: true, patch: false } });
+    expect(app.list.name).toBe('Guest');
+    expect(app.canUndo).toBe(false);                    // (a guest's undo doesn't reach the house's work)
+    expect(out.at(-1)).toMatch(/^Guest mode: the guest can busk and record their own cues, not patch, the house's lists, boxes, safety\. "House Friday" is kept/);
+    app.programmer = { p1: { intensity: 0.7 } };
+    expect(app.record()).toBe(true);
+    expect(app.list.cues.length).toBe(1);
+    expect(app.show.cueLists.find((l: { id: string }) => l.id === 'L').cues.length).toBe(2);
+  });
+  it('the patch, the house\'s lists, the boxes and the safety settings go back as the house had them, said', async () => {
+    const { app, out } = await guestApp();
+    app.checkpoint();
+    app.show.fixtures[0].address = 99;
+    app.show.fixtures[1].x = 0.9;                       // (moving a light on the plan is fine)
+    app.checkpoint();
+    expect(app.show.fixtures[0].address).toBe(1);
+    expect(app.show.fixtures[1].x).toBe(0.9);
+    expect(out.at(-1)).toMatch(/^Guest mode: the patch stays as the house has it/);
+    app.removeList('L');
+    expect(app.show.cueLists.map((l: { id: string }) => l.id)[0]).toBe('L');
+    expect(out.at(-1)).toContain("the house's lists stay as they are");
+    // (and taken out some other way: back with the next step)
+    app.show.cueLists = app.show.cueLists.filter((l: { id: string }) => l.id !== 'L');
+    app.checkpoint();
+    expect(app.show.cueLists.map((l: { id: string }) => l.id)[0]).toBe('L');
+    app.checkpoint();
+    app.show.cueLists[0].cues[0].fade = 9;
+    app.checkpoint();
+    expect(app.show.cueLists[0].cues[0].fade).toBe(0);
+    app.checkpoint();
+    app.show.settings.strobeMax = 1;
+    app.show.settings.lockPin = 'h1:00000000000000';
+    app.checkpoint();
+    expect(app.show.settings.strobeMax).toBeUndefined();
+    expect(app.show.settings.lockPin).toBeUndefined();
+    expect(app.addDevice('10.0.0.9')).toMatch(/^Guest mode/);
+    expect(app.show.outputs.devices.map((d: { host: string }) => d.host)).toEqual(['box']);
+    // (a PIN lock by the guest is refused where it's asked)
+    const live = await import('./app/livePages.svelte');
+    expect(await live.pinLock(app as never)).toBe(false);
+  });
+  it('what the house allowed stays', async () => {
+    const { app } = await guestApp({ patch: true, lists: true });
+    app.checkpoint();
+    app.show.fixtures[0].address = 99;
+    app.show.cueLists[0].cues[0].fade = 9;
+    app.checkpoint();
+    expect(app.show.fixtures[0].address).toBe(99);
+    expect(app.show.cueLists[0].cues[0].fade).toBe(9);
+  });
+  it('End guest mode: the house version back in one step, the guest\'s list gone, Undo brings the guest back', async () => {
+    const { app, out, ui } = await guestApp();
+    app.programmer = { p1: { intensity: 0.7 } };
+    app.record();
+    const actions: { label: string; run: () => unknown }[] = [];
+    (ui.toast as unknown as { mockImplementation: (f: unknown) => void }).mockImplementation(((m: string, _ms: number, a?: { label: string; run: () => unknown }) => { out.push(m); if (a) actions.push(a); }) as never);
+    expect(await app.guest.end()).toBe(true);
+    expect(app.guest.on).toBe(false);
+    expect(app.show.cueLists.map((l: { name: string }) => l.name)).toEqual(['Moods']);
+    expect(out.at(-1)).toMatch(/^Guest mode ended: back to "House Friday"/);
+    expect(app.show.outputs.devices.map((d: { host: string }) => d.host)).toEqual(['box']);
+    actions.at(-1)!.run();
+    expect(app.guest.on).toBe(true);
+    expect(app.show.cueLists.map((l: { name: string }) => l.name)).toEqual(['Moods', 'Guest']);
+  });
+  it('with a PIN: a wrong one keeps guest mode, the right one ends it; the PIN is kept as a hash', async () => {
+    const { app, ui } = await guestApp({}, '4711');
+    expect(app.guest.state.pin).toMatch(/^h1:/);
+    const ask = vi.spyOn(ui, 'ask');
+    ask.mockResolvedValueOnce('1234');
+    expect(await app.guest.end()).toBe(false);
+    expect(app.guest.on).toBe(true);
+    ask.mockResolvedValueOnce('4711');
+    expect(await app.guest.end()).toBe(true);
+    expect(app.guest.on).toBe(false);
+  });
+  it('a pinned version never goes for the limits', async () => {
+    const { app } = await guestApp();
+    const id = app.guest.state.version;
+    const { MAX_PER_SHOW } = await import('./store/versions');
+    for (let i = 0; i < MAX_PER_SHOW + 5; i++) await app.versions.keep(app.showId, `{"meta":{"name":"x${i}"},"fixtures":[],"cueLists":[]}`, 'hand');
+    await app.versions.settled();
+    expect(app.versions.list.some((v: { id: string }) => v.id === id)).toBe(true);
+    expect(app.versions.list.filter((v: { pinned?: boolean }) => !v.pinned).length).toBe(MAX_PER_SHOW);
+  });
+});

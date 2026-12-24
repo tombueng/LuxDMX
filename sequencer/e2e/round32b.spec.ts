@@ -4,7 +4,7 @@
 // a guest's show fitted onto the house rig; finding the box; the words a beginner doesn't know.
 import fs from 'node:fs';
 import type { Page } from '@playwright/test';
-import { channels, expect, keptValue, lockPage, newBlankShow, openConnected, patch, resetFake, startTemplate, test } from './helpers';
+import { channels, expect, keptValue, lockPage, openConnected, patch, resetFake, startTemplate, test } from './helpers';
 
 test.beforeEach(async () => { await resetFake(); });
 
@@ -158,4 +158,58 @@ test('R32-11 nothing lights up: what the app sees with a fix beside it, Go on st
   await page.keyboard.press('Escape');
   await app(page, (a) => { const b = a.bridges[0]; b.lostAt = Date.now(); b.state = 'closed'; a.bridgeRev++; });
   await expect(page.getByRole('button', { name: 'Nothing lights up?' })).toBeVisible();
+});
+
+test('R32-4 guest mode: the house says what a guest may do, the patch goes back as the house had it, the guest records into their own list, End guest mode with the PIN puts the house version back on stage', async ({ page }) => {
+  await openConnected(page);
+  await patch(page, 'gen-dimmer', 2, 0, 'D');
+  // the house's look: both dimmers at half, recorded
+  await app(page, (a) => { a.selectAll(); a.set({ intensity: 0.5 }); a.record(); a.release(); });
+  await page.locator('.top .modes').getByRole('tab', { name: 'Live' }).click();
+  await page.locator('.live').getByRole('button', { name: 'Lock page' }).click();
+  await page.getByRole('menuitem', { name: 'Guest mode…' }).click();
+  const dlg = page.getByRole('dialog', { name: 'Guest mode' });
+  await expect(dlg.getByLabel('Record their own cues and lists')).toBeChecked();
+  await expect(dlg.getByLabel(/Patch: add or remove/)).not.toBeChecked();
+  await expect(dlg.getByLabel(/The boxes and their outputs/)).not.toBeChecked();
+  await dlg.getByLabel('Name of the house version').fill('House Friday');
+  await dlg.getByLabel('PIN to end guest mode').fill('47');
+  await expect(dlg.getByRole('alert')).toHaveText('A PIN is 3 to 8 digits');
+  await dlg.getByLabel('PIN to end guest mode').fill('4711');
+  await dlg.getByRole('button', { name: 'Start guest mode' }).click();
+  await expect(dlg).toBeHidden();
+  const chip = page.locator('.top').getByRole('button', { name: 'Guest' });
+  await expect(chip).toBeVisible();
+  await expect(page.locator('.toast').first()).toContainText('Guest mode: the guest can busk and record their own cues');
+  // (pinned in Versions, by its name)
+  expect(await app(page, async (a) => { await a.versions.settled(); return a.versions.list.filter((v: any) => v.pinned).map((v: any) => v.label); })).toEqual(['House Friday']);
+  // a guest changes an address: put back, said
+  await app(page, (a) => { a.checkpoint(); a.show.fixtures[0].address = 40; a.checkpoint(); });
+  await expect(page.locator('.toast', { hasText: 'Guest mode: the patch stays as the house has it' })).toBeVisible();
+  expect(await app(page, (a) => a.show.fixtures[0].address)).toBe(1);
+  // no Add for boxes while a guest has the laptop
+  await expect(page.getByRole('button', { name: 'Add a LuxDMX' })).toHaveCount(0);
+  // the guest's own look goes into their list, and on the wire
+  await app(page, (a) => { a.selectAll(); a.set({ intensity: 1 }); a.record(); });
+  expect(await app(page, (a) => a.show.cueLists.map((l: any) => `${l.name}:${l.cues.length}`))).toEqual(['Main:1', 'Guest:1']);
+  await expect.poll(() => channels(0, 2)).toEqual([255, 255]);
+  // a reload (a power cut) stays in guest mode
+  await page.reload();
+  await expect(chip).toBeVisible();
+  // End: the PIN, then the house version back, still on stage; the house's look plays again with GO
+  await chip.click();
+  const ask = page.getByRole('dialog', { name: 'End guest mode' });
+  await ask.getByLabel(/PIN/).fill('1234');
+  await ask.getByRole('button', { name: 'End guest mode' }).click();
+  await expect(page.locator('.toast', { hasText: "That isn't the PIN" })).toBeVisible();
+  await expect(chip).toBeVisible();
+  await chip.click();
+  await ask.getByLabel(/PIN/).fill('4711');
+  await ask.getByRole('button', { name: 'End guest mode' }).click();
+  await expect(page.locator('.toast', { hasText: 'Guest mode ended: back to "House Friday"' })).toBeVisible();
+  await expect(chip).toHaveCount(0);
+  expect(await app(page, (a) => a.show.cueLists.map((l: any) => `${l.name}:${l.cues.length}`))).toEqual(['Main:1']);
+  await expect(page.locator('.top .out')).toHaveAttribute('aria-pressed', 'true');
+  await app(page, (a) => { a.release(); a.go(a.show.cueLists[0].id); });
+  await expect.poll(() => channels(0, 2)).toEqual([128, 128]);
 });

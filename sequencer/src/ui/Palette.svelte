@@ -67,6 +67,7 @@
     cmd('These are my lights: a show from what I have…', 'plus', () => (ui.modal = 'myLights'), undefined, 'new show start wizard rig quick how many');
     cmd('Add fixtures…', 'plus', () => (ui.modal = 'addFixtures'), undefined, 'add lights light lamps par patch new');
     cmd('Add an effect…', 'effect', () => (ui.modal = 'effects'));
+    if (!app.locked) { if (app.guest.on) cmd('End guest mode: the house version back…', 'unlock', () => void app.guest.end(), undefined, 'guest end house version festival'); else cmd('Guest mode: what a guest may do, a house version to come back to…', 'lock', () => (ui.modal = 'guest'), undefined, 'guest festival band visiting lighting operator house version restrict permissions'); }
     // (first steps for a beginner, R32-10/11)
     cmd('Find my box on the network…', 'link', () => ui.basics('box'), undefined, 'box address ip find network dmx-gateway local wifi setup cannot connect not found');
     cmd('From box to light: cables, terminator, addresses…', 'help', () => ui.basics('wiring'), undefined, 'wiring cable xlr chain terminator address daisy basics how dmx works');

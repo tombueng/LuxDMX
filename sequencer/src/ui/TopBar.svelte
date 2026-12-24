@@ -148,6 +148,8 @@
       { label: 'Cue sheet as CSV (spreadsheet)', icon: 'download', run: () => app.exportCsv() },
       { label: 'The rig as MVR (Vectorworks, grandMA3, Capture)', icon: 'download', disabled: !app.show.fixtures.length, run: () => app.exportMvr() },
       { label: 'The plan as DXF (CAD drawing)', icon: 'download', disabled: !app.show.fixtures.length, run: () => app.exportDxf() },
+      { heading: 'A guest at this laptop' },
+      app.guest.on ? { label: 'End guest mode (the house version back)…', icon: 'unlock', run: () => void app.guest.end() } : { label: 'Guest mode: what a guest may do, the house version…', icon: 'lock', run: () => (ui.modal = 'guest') },
       { heading: 'Help and view' },
       { label: 'What the 3D stage draws (gallery)', icon: 'image', run: () => (ui.modal = 'gallery') },
       { label: 'How it works', icon: 'help', run: () => (ui.modal = 'guide') },
@@ -208,6 +210,8 @@
   <!-- (the other tab's save is newer: a tap takes its version; a change here would save over it) -->
   {#if app.otherNewer}<button class="chip orange warn other" onclick={takeOther} title="Another tab saved this show after this one. A tap here takes that version. Going on here saves over it, and the other one is kept in Shows.">changed in another tab</button>
   {:else if app.otherTab}<span class="chip orange warn" title="Another tab has this show open too. The last one to save wins (the other one is kept in Shows): close one of them.">open in another tab</span>{/if}
+  <!-- (guest mode on: said all the time, a tap ends it, R32-4) -->
+  {#if app.guest.state}<button class="chip orange guestchip" onclick={() => void app.guest.end()} title="Guest mode: {app.guest.canSay()}. Click to end it: “{app.guest.state.label}” comes back{app.guest.state.pin ? ' (with the house PIN)' : ''}."><Icon name="lock" size={12} />Guest</button>{/if}
   {#if ownChip}<button class="chip own" onclick={() => myOwnShow()} title="An empty stage and These are my lights: say what lights you have, the app makes the show. The demo stays under Shows."><Icon name="plus" size={13} /><span class="olong">Start my own show</span><span class="oshort">My show</span></button>{/if}
   <div class="modes" role="tablist" aria-label="Mode" use:tablist>
     <button role="tab" aria-label="Program" aria-selected={app.view === 'program'} class:cur={app.view === 'program'} onclick={(e) => pickView('program', e)}><Icon name="program" /><span class="lbl">Program</span></button>

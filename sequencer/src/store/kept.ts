@@ -192,6 +192,11 @@ export const OUTPUT_TAB = kept<'live' | 'blind'>('luxdmx.seq.output', 1, 'blind'
 export const WAS_ARMED = kept('luxdmx.seq.wasArmed', 1, false, { 1: boolFromText }, isBool, 'session');
 // this tab handed the box over to another computer (R32-2): it sends nothing until it takes it back,
 // over a reload too
+// guest mode (R32-4, app/guest.svelte.ts): who the house show is, its pinned version, what a guest may
+// do, the PIN's hash; null when there's no guest. This browser's (a power cut comes back in guest mode)
+export interface GuestKept { house: string; houseName: string; version: string; label: string; rules: { record: boolean; patch: boolean; boxes: boolean; lists: boolean; safety: boolean }; pin?: string; lists: string[]; at: string }
+const isGuest = (v: unknown) => v === null || (isObj(v) && typeof (v as GuestKept).house === 'string' && typeof (v as GuestKept).version === 'string' && isObj((v as GuestKept).rules) && Array.isArray((v as GuestKept).lists));
+export const GUEST = kept<GuestKept | null>('luxdmx.seq.guest', 1, null, {}, isGuest);
 export const BOX_HANDED = kept('luxdmx.seq.handedOver', 1, false, {}, isBool, 'session');
 export const LIVING_ROOM = kept<boolean>('luxdmx.seq.livingroom', 1, false, {}, (v) => typeof v === 'boolean');
 export const GENTLE_TRY = kept<boolean>('luxdmx.seq.gentletry', 1, true, {}, (v) => typeof v === 'boolean');

@@ -222,7 +222,7 @@
         {#if app.handedOver}<button class="ghost rigbtn handbtn" onclick={takeBack} title="Send to the box again: your look fades in from dark"><Icon name="link" />Take the box back…</button>
         {:else if anyReady && !app.locked}<button class="ghost rigbtn handbtn" onclick={handOver} title="Stop sending to the box at once, so another computer (a guest's) has the lights alone. The box lets go of this laptop within about 4 seconds."><Icon name="link" />Hand the box over</button>{/if}
         {#if app.bridges.length && !app.locked}<button class="ghost rigbtn" onclick={() => { list = false; ui.modal = 'houseDesk'; }}><Icon name="sliders" />Next to a house desk…{#if deskSaid}<span class="faint">{deskSaid}</span>{/if}</button>{/if}
-        {#if !app.locked}{@render addForm()}{/if}
+        {#if !app.locked && app.guest.may('boxes')}{@render addForm()}{/if}
       </div>
     {/if}
   </span>
@@ -234,7 +234,7 @@
   {#if app.handedOver}<button class="ghost rigbtn handbtn" onclick={takeBack} title="Send to the box again: your look fades in from dark"><Icon name="link" />Take it back</button>
   {:else if anyReady && !app.locked}<button class="ghost rigbtn handbtn" onclick={handOver} title="Hand the box over: stop sending to it at once, so another computer (a guest's) has the lights alone. The box lets go of this laptop within about 4 seconds."><Icon name="link" />Hand over</button>{/if}
   {#if getOpen && hasLink}{@render getPanel()}{/if}
-  {#if !app.locked}
+  {#if !app.locked && app.guest.may('boxes')}
   <span class="wrap">
     <button class="ghost" class:on={open} onclick={() => (open = !open)} title="Add a LuxDMX" aria-label="Add a LuxDMX" aria-expanded={open} data-popover-toggle>
       <Icon name="plus" />{#if !app.bridges.length}<span>LuxDMX</span>{/if}</button>

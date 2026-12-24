@@ -63,6 +63,7 @@ export function quietSave(app: App) {
 // A forgotten PIN (or a show someone else locked): open the app with #unlock and confirm.
 export async function unlockByLink(app: App) {
   if (!app.show.pages.some((p) => p.locked)) return;
+  if (app.guest.refuse('safety')) return;
   if (!(await ui.confirm('Unlock this show?', 'For a forgotten PIN: the show is unlocked and its PIN removed. Lock it again (and set a new PIN) from the padlock in Live.', 'Unlock', false))) return;
   lockShow(app, false);
   delete app.show.settings.lockPin;
@@ -71,6 +72,8 @@ export async function unlockByLink(app: App) {
 
 // Lock with a PIN: asks for it (empty: none), keeps it with the show, locks. False: cancelled.
 export async function pinLock(app: App): Promise<boolean> {
+  // (a guest's PIN would lock the house out of its own show, R32-4)
+  if (app.guest.refuse('safety')) return false;
   // (the show keeps only the PIN's hash: it can't be shown again; empty keeps the one it has)
   const has = !!app.show.settings.lockPin;
   const pin = await ui.ask('Lock with a PIN', '', { label: 'PIN', ok: 'Lock', digits: true, empty: true,

@@ -946,6 +946,29 @@ Three more demos come with their own room on the 3D stage:
   bridge page doesn't pass that on yet. That needs a firmware update (the sender count in the bridge
   page, and senders counted per connection, not per address, so two browsers on one laptop count as
   two). Until then: agree who sends, and use **Hand the box over** at the changeover.
+- **Guest mode** (a festival stage: a band's own lighting person at the house laptop): between full
+  access and the locked staff page. The padlock on Live (*A guest at this laptop*, **Guest mode…**),
+  the ⋯ menu or Ctrl+K "guest". You tick what the guest may do: busking is always in (looks, colours,
+  effects, the Live page); **Record their own cues and lists** (on by default; Record goes into a list
+  *Guest* made for them, never into yours); **Change and delete the house's lists**, **Patch** (lights
+  added or removed, their type, mode, universe, address), **The boxes and their outputs** (sACN
+  priority, the house desk) and **Safety settings** (strobe and fog limits, the lock's PIN, the
+  timetable) are off by default. The show as it is now is kept as the **house version**: named
+  (*House Fri 26 Dec*), pinned in Versions, so it never goes for the limits however many guests edit
+  the show (a pinned one already there is offered again: *Come back to "House Fri 26 Dec"*). A **PIN
+  to end it** (3 to 8 digits, only its hash is kept) keeps a guest from ending it. A guest's undo
+  starts there, it doesn't reach your work. While it's on, the top bar has an orange **Guest** chip
+  (its tooltip says what the guest can do). What the guest may not change is put back as the house
+  had it right after the change, and said (*Guest mode: the patch stays as the house has it*); moving
+  lights on the plan, naming them and the guest's own lists are theirs. Adding or removing a box,
+  deleting a house list and locking with a PIN are refused where they're tried, and a guest's file
+  that names other boxes plays on the house's without asking. A guest's own show (their file) is
+  theirs; only the boxes stay the house's. **End guest mode** (the Guest chip, the padlock, the menu;
+  with the PIN when there is one) opens the house show again if the guest opened their own, puts the
+  house version back as one step and keeps the guest's show in Versions (*Before going back to …*);
+  on stage stays as it was. **Undo** on its message brings the guest's show and guest mode back. A
+  reload or a power cut comes back in guest mode. Versions has **Pin** and **Unpin** for any version;
+  the one guest mode comes back to can't be unpinned while it's on.
 - **Edit off stage** (Program, next to Update, or right-click a cue): change a look while another one
   plays. Program shows the look you're changing, the lights go on with what's on stage, also when you
   go to Live and press GO. *Save it* stores it (U does the same while you edit off stage, never the

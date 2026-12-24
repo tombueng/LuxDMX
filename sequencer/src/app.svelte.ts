@@ -73,6 +73,7 @@ import { compareShows, type Comparison } from './model/compare';
 import { NOTE_MAX, RUN_MAX, notesCsv, notesHtml, notesText } from './model/notes';
 import { MIDI_CLOCK, CURRENT_SHOW, FILE_SAVED, HELD, LEFT_IN_LIVE, LIVING_ROOM, LAST_PLAYED, OUTPUT_LOCKED_LIVE, OUTPUT_TAB, PLAYING_TAB, SCHEDULE_LOOKED, UNDO_TAB, WAS_ARMED, BOX_HANDED } from './store/kept';
 import { Senders } from './app/boxShare.svelte';
+import { Guest } from './app/guest.svelte';
 import { getModel, getSong, putModel, putSong } from './store/audio';
 import { moveCueRefs, prune, prunedText } from './model/prune';
 import { cueLooks } from './engine/cuelook';
@@ -685,6 +686,8 @@ class App {
   handedOver = $state(BOX_HANDED.get());
   // the other windows of this browser that send to a box (app/boxShare.svelte.ts); one that asks
   // this one to let go gets the box handed over
+  // guest mode (R32-4): what a guest at this laptop may change, and the house version to go back to
+  readonly guest = new Guest(this);
   readonly senders = new Senders(this.tabId, (by) => this.handOver(by ? `Another window here ("${by.show || 'a show'}") took the box` : 'Another window here took the box'));
   loadError = loadError;
 
@@ -1118,6 +1121,7 @@ class App {
   // Startup, before the screen is drawn: the show from IndexedDB if it has one newer than the quick
   // localStorage copy (or there was no usable copy), so that copy can never overwrite it.
   async init() {
+    void this.guest.load();                 // (guest mode after a reload: the house version it guards)
     setOutputs(() => this.show.outputs);   // (what goes out from the page: the show's sACN priority, what's left to a house desk)
     let stored: string | undefined;
     try { stored = await readShow(this.showId); } catch { /* no IndexedDB (private mode): the localStorage copy is all there is */ }
@@ -1729,7 +1733,17 @@ class App {
     clearTimeout(this.dirtyTimer);
     if (!fromTimer) this.dirtyTimer = setTimeout(() => this.checkpoint(true), 350);
     this.saveDue = !fromTimer;
-    const json = JSON.stringify(this.show);
+    let json = JSON.stringify(this.show);
+    // (guest mode: what a guest may not change goes back as the house had it, said, R32-4)
+    if (json !== this.lastSnap && this.guest.on) {
+      const g = this.guest.guard(json);
+      if (g) {
+        reconcile(this.show, rawTypes(JSON.parse(g.json) as Show), { moved: false });
+        this.pointAtWhatIs(); this.engine.refresh();
+        json = JSON.stringify(this.show);
+        ui.toast(`Guest mode: ${g.said.join('; ')}. The house operator ends guest mode (the padlock on Live, or the Guest chip at the top).`, 6000);
+      }
+    }
     if (fromTimer) this.thread.showJsonIs(json, true);
     if (json === this.lastSnap) return;
     if (!fromTimer) this.thread.showJsonIs(json);  // (the text is made anyway: the thread gets it as it is)
@@ -2003,7 +2017,7 @@ class App {
   // The show goes back to a version: one undo step, and the show as it is now kept as a version
   // first. The boxes, the show's own id and name, and a lock's PIN stay as they are now (they're
   // this computer's and this show's, not its history).
-  async restoreVersion(id: string): Promise<boolean> {
+  async restoreVersion(id: string, said?: string, undone?: () => void): Promise<boolean> {
     const v = this.versions.list.find((x) => x.id === id);
     const text = await readVersion(id);
     if (!text) { ui.warn('That version is gone from this browser', 6000); return false; }
@@ -2021,7 +2035,7 @@ class App {
     this.pointAtWhatIs();
     this.engine.refresh();
     this.checkpoint();
-    ui.toast(`Back to the version of ${when}${v ? ` (${whySaid(v).toLowerCase()})` : ''}. The show as it was is kept as a version, and Undo takes this back`, 8000, { label: 'Undo', run: () => this.undo() });
+    ui.toast(said ?? `Back to the version of ${when}${v ? ` (${whySaid(v).toLowerCase()})` : ''}. The show as it was is kept as a version, and Undo takes this back`, 8000, { label: 'Undo', run: () => { this.undo(); undone?.(); } });
     return true;
   }
   // One bridge per box in the show; boxes that stay keep their connection.
@@ -3313,6 +3327,8 @@ class App {
     return h;
   }
   removeList(id: string): string {
+    // (a guest can't delete the house's lists: refused here, not put back a moment later, R32-4)
+    if (this.guest.state?.lists.includes(id) && this.showId === this.guest.state.house && (this.guest.refuse('lists') || this.guest.refuse('record'))) return '';
     this.checkpoint();
     this.engine.stop(id); this.engine.forget(id);
     this.show.cueLists = this.show.cueLists.filter((l) => l.id !== id);
@@ -4428,6 +4444,7 @@ class App {
   private toldBlind = false;
   // (what's wrong with the address, when something is: nothing is added then)
   addDevice(host: string): string | undefined {
+    if (this.guest.refuse('boxes')) return 'Guest mode: the boxes stay as the house set them';
     const bad = host === LINK ? undefined : hostProblem(host);
     if (bad) return bad;
     host = cleanHost(host);
@@ -4438,10 +4455,12 @@ class App {
   }
   // what LuxDMX Link sends: Art-Net, sACN or both (kept with the show)
   setLinkProto(p: 'artnet' | 'sacn' | 'both') {
+    if (this.guest.refuse('boxes')) return;
     const d = this.show.outputs.devices.find((x) => x.host === LINK);
     if (d) { this.checkpoint(); d.proto = p; this.markDirty(0); }      // (Link's routes follow on the next frame)
   }
   removeDevice(host: string) {
+    if (this.guest.refuse('boxes')) return;
     this.checkpoint();
     this.bridges.find((b) => b.host === host)?.close();
     this.bridges = this.bridges.filter((b) => b.host !== host);
@@ -4687,7 +4706,8 @@ class App {
     const nameOf = (b: Bridge) => (b.name ? `${b.name} (${b.host})` : b.host);
     const list = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}` : xs[0]);
     const theirs = [...named].filter((h) => !here.some((b) => b.host === h));
-    const c = await ui.choose('The file names other boxes',
+    // (a guest can't let go of the house's boxes: the file's show plays on them, said, R32-4)
+    const c = !this.guest.may('boxes') ? 'ok' : await ui.choose('The file names other boxes',
       `This laptop plays on ${list(here.map(nameOf))}. The file was made for ${list(theirs.length ? theirs : [...named])}. Keep my boxes plays the file's show on the boxes here. Use the file's lets go of ${list(lost.map(nameOf))}: the lights on ${lost.length > 1 ? 'them' : 'it'} stop getting anything.`,
       'Keep my boxes', "Use the file's");
     if (c === 'other') return 'theirs';
