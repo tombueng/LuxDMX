@@ -132,6 +132,7 @@
       { label: 'Rig costs and parts list…', icon: 'grid', run: () => (ui.modal = 'bom') },
       { heading: 'Files and paper' },
       { label: 'Save the show as a file', icon: 'download', keys: 'Ctrl+Shift+S', run: () => app.exportShow() },
+      ...(!app.locked ? [{ label: 'Versions of this show (what changed, go back)…', icon: 'clock', run: () => (ui.modal = 'versions') }] : []),
       ...(canShareFiles ? [{ label: 'Send the show to another device…', icon: 'upload', run: () => void app.shareShow() }] : []),
       { label: 'Print the patch (addresses, DIP switches)', icon: 'printer', run: () => { if (!app.printPatch()) ui.toast('The browser blocked the new tab: allow popups for this page'); } },
       { label: 'Print a cue sheet', icon: 'printer', run: () => { if (!app.printCueSheet()) ui.toast('The browser blocked the new tab: allow popups for this page'); } },

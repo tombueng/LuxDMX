@@ -2111,7 +2111,7 @@ and when it last changed (not only when it was saved), so one show between the o
 the FOH laptop stays one show: a file of a show that's here already opens that one when they're
 the same, and otherwise asks, like a backup does: when each was last changed, which is newer (or
 that the file is older than the one here), **Keep both** (the file's as a show of its own),
-**Replace it** (the file's in its place) or Cancel (nothing opens). A file from before ids goes by its
+**Replace it** (the file's in its place; the one here is kept in its Versions) or Cancel (nothing opens). A file from before ids goes by its
 name. Lists, cues or effects a file's buttons, timeline moments or look between songs point at but
 doesn't have are taken off when it opens, and that's said. Copy and paste works between shows too (cues find their
 lights by name).
@@ -2141,6 +2141,29 @@ iPad often is) the show still opens, and a warning says what didn't fit (*2 song
 browser: the cues and the timeline that play them will be silent*): free some space in Shows and
 open the file again before the show. The same for a show's own fixture types that can't go into My
 fixtures there: they stay in the show, the warning names them.
+
+**Versions: the show as it was yesterday.** The app keeps older copies of each show by itself,
+in this browser: the show as it opened, at the first change of each session; every 15 minutes
+while you edit; and before something big (a file or a backup replacing it, **Renumber this list**,
+going back to a version). **Keep a version now** keeps one by hand, before the dress say. Open them
+from Shows (**Versions of this show…**), the menu (*Versions of this show (what changed, go
+back)…*) or Ctrl+K "versions". Each one says when, why, and how many lights and cues it had.
+- **What changed** lists what's different now: cues new, gone or changed, and for a changed one
+  which lights (*3 Wash: 50 % → 80 %, amber → deep blue*), the fade and delay, the colour,
+  position and beam times, the number (where you gave one), the name, the note; then presets, cue
+  lists, the patch (new lights, addresses, types, a light moved), groups, and a line for the rest
+  (effects, live pages, the song, settings). A cue that's in the show now is a button: it's picked
+  in its list on Program, nothing goes on stage.
+- **Compare with a file…** does the same against a show file (`.json`, or a `.zip` with its songs):
+  what did the designer change on the other laptop last night.
+- **Go back to this** puts the show back as it was in that version, as one Undo. The show as it
+  was a moment ago is kept as a version first (*Before going back to today 14:02*), so going back
+  is never a loss. The boxes, the show's name and a lock's PIN stay as they are now.
+
+They're kept in this browser's IndexedDB, packed small (a 500 KB play is about 30 KB): up to 40 a
+show or 10 MB, the oldest go first; deleting the show deletes its versions. They aren't in a show
+file or a backup. A browser that doesn't let the app keep them (some private windows) keeps them
+only while the page is open, and the dialog says so.
 
 **The same show in two tabs** (a bookmark opened twice): the last tab to save wins. The top bar
 says **open in another tab**, and in the tab whose copy is out of date, **changed in another tab**:

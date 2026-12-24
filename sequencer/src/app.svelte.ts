@@ -68,6 +68,9 @@ import { ui } from './ui/ui.svelte';
 import { copyClip, readClip } from './store/clipboard';
 import { bundle, isZip, storedOf, unbundle } from './store/bundle';
 import { History, hashText } from './app/history';
+import { Versions, versionWhen, whySaid } from './app/versions.svelte';
+import { deleteVersions, readVersion } from './store/versions';
+import { compareShows, type Comparison } from './model/compare';
 import { MIDI_CLOCK, CURRENT_SHOW, FILE_SAVED, HELD, LEFT_IN_LIVE, LIVING_ROOM, LAST_PLAYED, OUTPUT_LOCKED_LIVE, OUTPUT_TAB, PLAYING_TAB, SCHEDULE_LOOKED, UNDO_TAB, WAS_ARMED } from './store/kept';
 import { getModel, getSong, putModel, putSong } from './store/audio';
 import { moveCueRefs, prune, prunedText } from './model/prune';
@@ -618,6 +621,8 @@ class App {
   readonly thread = new OutputThread();
   // The undo history (app/history.ts): the show's text now (lastSnap) and patches back and forward
   readonly history = new History(UNDO_DEPTH, UNDO_BYTES);
+  // Older copies of the show, kept by themselves (app/versions.svelte.ts, store/versions.ts)
+  readonly versions = new Versions(() => this.showId);
   // Undo starts from the show as it is now (another show, a demo that has just set itself up)
   forgetUndo() { this.history.reset(JSON.stringify(this.show)); this.canUndo = false; this.canRedo = false; }
   private recentUnis = new Map<number, number>();   // universe -> last time something was patched/driven there
@@ -1579,6 +1584,7 @@ class App {
     if (this.otherTabs.size) this.sayGone();
     this.otherTab = false; this.otherNewer = false; this.otherTabs.clear();
     CURRENT_SHOW.set(id);
+    this.versions.opened();
   }
   async duplicateShow(id: string) {
     const text = id === this.showId ? this.fileText() : await readShow(id);
@@ -1601,6 +1607,7 @@ class App {
   // Deleting the open show switches to a new one without saving the deleted one again.
   async deleteShow(id: string) {
     await dbDelete(id);
+    await deleteVersions(id).catch(() => {});
     if (id === this.showId) { await this.startShow(freshShow(), false); }
     await this.refreshShows();
   }
@@ -1847,7 +1854,9 @@ class App {
     if (json === this.lastSnap) return;
     if (!fromTimer) this.thread.showJsonIs(json);  // (the text is made anyway: the thread gets it as it is)
     this.changedAt = new Date().toISOString();
+    const before = this.lastSnap;
     this.history.push(json);
+    if (before) this.versions.stepped(this.showId, before);
     this.progMark = JSON.stringify(this.programmer);
     this.rev++;
     this.canUndo = true; this.canRedo = false;
@@ -1985,19 +1994,7 @@ class App {
     this.rev++;
     this.changedAt = new Date().toISOString();
     this.canUndo = this.history.undoDepth > 0; this.canRedo = this.history.redoDepth > 0;
-    // a selection can't point at things that are gone now
-    const fx = new Set(this.show.fixtures.map((f) => f.id));
-    if (this.selected.some((id) => !fx.has(id))) this.selected = this.selected.filter((id) => fx.has(id));
-    const cues = new Set(this.show.cueLists.flatMap((l) => l.cues.map((c) => c.id)));
-    if (this.cueSel.some((id) => !cues.has(id))) this.cueSel = this.cueSel.filter((id) => cues.has(id));
-    for (const id of Object.keys(this.programmer)) if (!fx.has(id)) delete this.programmer[id];
-    const effects = new Set(this.show.effects.map((e) => e.id));
-    if (ui.fxSel.some((id) => !effects.has(id))) ui.fxSel = ui.fxSel.filter((id) => effects.has(id));
-    // nor the open cue list, the list GO plays, or the live page
-    const lists = this.show.cueLists;
-    if (!lists.some((l) => l.id === this.currentList)) this.currentList = lists[0]?.id ?? '';
-    if (this.goList && !lists.some((l) => l.id === this.goList)) this.goList = '';
-    if (this.page && !this.pages.some((p) => p.id === this.page)) this.page = '';
+    this.pointAtWhatIs();
     // a Record taken back: its programmer, its list where it was, its effects by hand again
     // (only from Program: on Live, the Undo button, its programmer froze the stage over every GO after)
     if (rec && this.view !== 'live' && !this.show.cueLists.some((l) => l.cues.some((c) => c.id === rec.cue))) {
@@ -2018,6 +2015,63 @@ class App {
     this.stepSaid = said;
   }
   stepSaid = '';                    // what the last undo or redo did (the console's line says it)
+  // After the show was swapped for another version of it (undo, redo, a version brought back): a
+  // selection can't point at things that are gone now
+  private pointAtWhatIs() {
+    const fx = new Set(this.show.fixtures.map((f) => f.id));
+    if (this.selected.some((id) => !fx.has(id))) this.selected = this.selected.filter((id) => fx.has(id));
+    const cues = new Set(this.show.cueLists.flatMap((l) => l.cues.map((c) => c.id)));
+    if (this.cueSel.some((id) => !cues.has(id))) this.cueSel = this.cueSel.filter((id) => cues.has(id));
+    for (const id of Object.keys(this.programmer)) if (!fx.has(id)) delete this.programmer[id];
+    const effects = new Set(this.show.effects.map((e) => e.id));
+    if (ui.fxSel.some((id) => !effects.has(id))) ui.fxSel = ui.fxSel.filter((id) => effects.has(id));
+    // nor the open cue list, the list GO plays, or the live page
+    const lists = this.show.cueLists;
+    if (!lists.some((l) => l.id === this.currentList)) this.currentList = lists[0]?.id ?? '';
+    if (this.goList && !lists.some((l) => l.id === this.goList)) this.goList = '';
+    if (this.page && !this.pages.some((p) => p.id === this.page)) this.page = '';
+  }
+
+  // ---- versions (R30-3) and what changed (R30-4)
+  // Keep the show as it is now as a version (by hand: always, even when it's the same as the last)
+  keepVersionNow(label?: string) {
+    this.checkpoint();
+    return this.versions.keep(this.showId, this.lastSnap, 'hand', label || undefined);
+  }
+  // A version (or a file's text) against the show as it is now
+  compareWith(text: string): Comparison {
+    this.checkpoint();
+    const older = parseShow(text);              // (an older format: brought up to date, as when opened)
+    return compareShows(older, JSON.parse(this.lastSnap) as Show);
+  }
+  async compareVersion(id: string): Promise<Comparison | null> {
+    const text = await readVersion(id);
+    return text ? this.compareWith(text) : null;
+  }
+  // The show goes back to a version: one undo step, and the show as it is now kept as a version
+  // first. The boxes, the show's own id and name, and a lock's PIN stay as they are now (they're
+  // this computer's and this show's, not its history).
+  async restoreVersion(id: string): Promise<boolean> {
+    const v = this.versions.list.find((x) => x.id === id);
+    const text = await readVersion(id);
+    if (!text) { ui.warn('That version is gone from this browser', 6000); return false; }
+    let back: Show;
+    try { back = parseShow(text); } catch (e) { ui.warn(`That version can't be opened (${(e as Error).message})`, 8000); return false; }
+    this.checkpoint();
+    const when = v ? versionWhen(v.at) : 'that version';
+    void this.versions.keep(this.showId, this.lastSnap, 'restore', `Before going back to ${when}`);
+    back.outputs.devices = $state.snapshot(this.show.outputs.devices) as Show['outputs']['devices'];
+    back.meta = { ...($state.snapshot(this.show.meta) as Show['meta']) };
+    if (this.show.settings.lockPin) back.settings.lockPin = this.show.settings.lockPin; else delete back.settings.lockPin;
+    for (const p of back.pages) delete p.locked;
+    delete back.settings.lockPage;
+    reconcile(this.show, rawTypes(back), { moved: false });
+    this.pointAtWhatIs();
+    this.engine.refresh();
+    this.checkpoint();
+    ui.toast(`Back to the version of ${when}${v ? ` (${whySaid(v).toLowerCase()})` : ''}. The show as it was is kept as a version, and Undo takes this back`, 8000, { label: 'Undo', run: () => this.undo() });
+    return true;
+  }
   // One bridge per box in the show; boxes that stay keep their connection.
   private syncBridges() {
     const hosts = this.show.outputs.devices.map((d) => d.host);
@@ -3590,6 +3644,7 @@ class App {
     const l = this.show.cueLists.find((x) => x.id === listId);
     if (!l) return;
     this.checkpoint();
+    void this.versions.keep(this.showId, this.lastSnap, 'renumber', `Before renumbering ${l.name}`);
     renumber(l);
   }
 
@@ -5137,7 +5192,7 @@ class App {
       same: async (id, json) => { const here = id === this.showId ? this.fileText(undefined, false) : await readShow(id).catch(() => undefined); return !!here && plain(here) === plain(json); },
       ask: async (s, here) => {
         const c = await ui.choose(`"${s.name}" is here already`,
-          `The backup has a show ${here.id === s.id ? 'that is this one' : 'of the same name'}, as it was on ${when(b.made)}; the one here last changed ${when(have.find((h) => h.id === here.id)?.modified)}. Replace it puts the backup's in its place (the one here is gone). Keep both adds the backup's as "${s.name} (from the backup)". Cancel leaves this one out.`,
+          `The backup has a show ${here.id === s.id ? 'that is this one' : 'of the same name'}, as it was on ${when(b.made)}; the one here last changed ${when(have.find((h) => h.id === here.id)?.modified)}. Replace it puts the backup's in its place (the one here is kept in its Versions). Keep both adds the backup's as "${s.name} (from the backup)". Cancel leaves this one out.`,
           'Keep both', 'Replace it');
         return c === 'ok' ? 'both' : c === 'other' ? 'replace' : 'skip';
       },
@@ -5146,6 +5201,9 @@ class App {
         show.meta.name = s.name;
         for (const pg of show.pages) pg.locked = false;
         delete show.settings.lockPage;
+        // (the one here that the backup's goes over: kept as a version of it first)
+        const was = id === this.showId ? (this.checkpoint(), this.lastSnap) : await readShow(id).catch(() => undefined);
+        if (was) await this.versions.keep(id, was, 'replace', 'Before a backup replaced it');
         if (id === this.showId) { this.replaceShow(show); this.lastSnap = JSON.stringify(this.show); await this.persist(this.lastSnap, true); return; }
         await writeShow(this.metaOf(show, id), serializeShow(show, false));
       },
@@ -5332,12 +5390,14 @@ class App {
     const when = (iso?: string) => (iso && !Number.isNaN(Date.parse(iso)) ? new Date(iso).toLocaleString([], { weekday: 'long', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'an unknown day');
     const theirs = s.meta.changed || s.meta.modified, older = !!theirs && !!here.changed && Date.parse(theirs) < Date.parse(here.changed);
     const c = await ui.choose(`"${here.name}" is here already`,
-      `The file is ${s.meta.id ? 'this show' : 'a show of the same name'}, last changed ${when(theirs)}. The one here last changed ${when(here.changed)}${older ? ': the file is older than the one here' : theirs && here.changed && Date.parse(theirs) > Date.parse(here.changed) ? ': the file is newer' : ''}. Replace it puts the file's in its place (the one here is gone; Undo can't bring it back). Keep both adds the file's as a show of its own. Cancel opens nothing.`,
+      `The file is ${s.meta.id ? 'this show' : 'a show of the same name'}, last changed ${when(theirs)}. The one here last changed ${when(here.changed)}${older ? ': the file is older than the one here' : theirs && here.changed && Date.parse(theirs) > Date.parse(here.changed) ? ': the file is newer' : ''}. Replace it puts the file's in its place (the one here is kept in its Versions). Keep both adds the file's as a show of its own. Cancel opens nothing.`,
       'Keep both', 'Replace it');
     if (c === 'ok') return 'both';
     if (c !== 'other') { ui.toast('Nothing opened: the show here is as it was', 4000); this.repaired = true; return 'skip'; }
     s.meta.name = here.name;
     if (!s.meta.id && here.sid) s.meta.id = here.sid;          // (a file from before ids: the one here keeps its id)
+    // (the one here, kept as a version of it first: Versions brings it back)
+    if (mine) await this.versions.keep(here.id, here.id === this.showId ? (this.checkpoint(), this.lastSnap) : mine, 'replace', 'Before a file replaced it');
     if (here.id === this.showId) { this.replaceShow(s); this.lastSnap = JSON.stringify(this.show); await this.persist(this.lastSnap, true); }
     else { await writeShow(this.metaOf(s, here.id), serializeShow(JSON.parse(JSON.stringify(s)), false)); await this.openShow(here.id); }
     await this.refreshShows();

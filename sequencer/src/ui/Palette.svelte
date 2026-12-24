@@ -71,6 +71,8 @@
     cmd(app.livingRoom ? 'Living room off: full brightness again' : 'Living room: half brightness, slow strobes (trying lights out at home)', 'sun', () => app.setLivingRoom(!app.livingRoom), undefined, 'gentle safe home dim cap limit strobe');
     if (app.show.fixtures.length) cmd('Show it off: a little show on my lights now', 'play', () => void showOff(), undefined, 'demo friend impress try effects party wow');
     cmd('Shows: open, new, templates…', 'folder', () => (ui.modal = 'shows'));
+    cmd('Versions of this show: what changed, go back…', 'clock', () => (ui.modal = 'versions'), undefined, 'version history older copy yesterday compare diff changed restore back revert since');
+    cmd('Keep a version of the show now', 'clock', () => void app.keepVersionNow().then((m) => { if (m) ui.toast('Kept: the show as it is now', 3000); }), undefined, 'version snapshot save copy history');
     // (the welcome has the demo with its music to pick, and the song's progress as it comes down)
     cmd('The big demo show (3D, timeline, 233 lights)…', 'play', () => { ui.welcomeDemos = true; ui.modal = 'welcome'; }, undefined, 'demo presentation festival example welcome start');
     cmd('What the 3D stage draws (gallery)…', 'image', () => (ui.modal = 'gallery'), undefined, 'gallery gobo prism effects showcase previews fixtures 3d');

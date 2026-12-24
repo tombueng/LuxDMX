@@ -27,6 +27,7 @@
   import RigCheck from './RigCheck.svelte';
   import BomDialog from './BomDialog.svelte';
   import HouseDesk from './HouseDesk.svelte';
+  import Versions from './Versions.svelte';
   import { app } from '../app.svelte';
   import { ui } from './ui.svelte';
   import { onMount } from 'svelte';
@@ -67,6 +68,7 @@
 {:else if ui.modal === 'handover'}<HandOver onclose={close} />
 {:else if ui.modal === 'schedule'}<ScheduleDialog onclose={close} />
 {:else if ui.modal === 'bom'}<BomDialog onclose={close} />
+{:else if ui.modal === 'versions' && !app.locked}<Versions onclose={close} />
 {:else if ui.modal === 'houseDesk' && !app.locked}<HouseDesk onclose={close} />
 <!-- (not on a page locked for the service: scanning and patching from the rig change the show) -->
 {:else if ui.modal === 'rig' && !app.locked}<RigCheck onclose={close} />{/if}
