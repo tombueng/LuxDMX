@@ -212,6 +212,11 @@ graphics driver, a VM: it drew one frame a second and GO came late); the 3D butt
 Press `?` for every keyboard shortcut and `Ctrl+K` to find anything. The first Tab stop is a *Skip to the…* link past the
 top bar, and the cue and fixture lists tell a screen reader which one the arrows picked. A dialog that goes on to its next
 step (These are my lights becoming **Your show is ready**) puts the focus on the new step's main button and its title is read out.
+A dialog whose text runs past its foot (the `?` sheet at 200 % zoom, the address table under Your show is ready) has its text as
+a Tab stop of its own: the arrows, PageUp/PageDown, Space, Home and End scroll it, also while the focus is still on Close (Space
+there scrolls, it doesn't close; Escape or Enter on Close does). A dialog with only text to read opens on the text.
+Clicking Program, Live, Timeline or Console with the mouse (or a finger) puts the focus into that view, so the next arrow key
+goes to the show and doesn't switch views; from the keyboard the focus stays on the tabs and the arrows move between them.
 Buttons that work as a choice of one (the stage's size and what it's for in These are my lights, the console's Faders for,
 the effect editor's direction, Rent or buy, the shapes and pictures of a pixel light, how a beam is measured) are one Tab stop:
 the arrow keys move to the next one and pick it, round the end, Home and End the first and the last.
@@ -487,7 +492,18 @@ Three more demos come with their own room on the 3D stage:
 - **From the top**: on a list that stays on its last cue (just recorded to the end, say), GO there
   does nothing and the GO bar shows *From the top*: cue 1 with its fade, no Release blackout first.
   It's also there when Record put a list that wasn't playing on its new cue (the missed 12.5 put in
-  before the dress rehearsal).
+  before the dress rehearsal). Other lists that are still playing stay on, and the message names them
+  (*Still on: House lights, Bubbles*) with **Stop them**, which lets them go with their release time.
+- **Ready for the next performance**: between two performances (the GO bar's *Next performance…* at the
+  end of the list, or Ctrl+K "next performance"; not on a page locked for the show) everything goes
+  off at once: every list, the play too, effects, held buttons, fog stopped from Live, the programmer;
+  blackout off, the grand master, the lists' levels and the group masters full, Auto GO off, a song back
+  at its start. The stage is dark and the play waits before its cue 1 (*Next: 1. Preset*), so GO
+  starts the show, the same every time. It asks first and says what it stops; Backspace on Live brings
+  back what was on. When the app opens (a reload, or the laptop the next evening) on a play that sat
+  on its last cue, it doesn't just carry on lit with the other lists running: it asks, *The show ended
+  here*, with **Ready for the next performance** or **Leave it as it is**. A reload in the middle of
+  the show still picks up where it was, as before.
 - **Something on over the play**: in a play, when another list is on as well (a look tapped on Live
   during the show), the GO bar says *Also on over the play: Looks (Warm wash)* with **Let go**: its levels
   would hold every cue after it brighter. House lights over the play are meant, they aren't said.
@@ -555,7 +571,7 @@ Three more demos come with their own room on the 3D stage:
   hand onto the cue, Back, or the song's own cues never do (a rehearsal jump doesn't start the music). Reorder the set and the cue still plays its song; take the song out and the action goes with it. For a play (cues
   with standby notes or follow-ons, or the list says so) the generated live page shows the whole cue list the way a play is run: number,
   name, fade, what follows and the standby note, the cue on stage lit and kept in view with the next two under it, the next one
-  marked; holding a row jumps there (a tap doesn't): the cue's look and what it switches (the house
+  marked; holding a row jumps there (a tap doesn't, and it leaves no row in focus for a later Enter); from the keyboard (Tab to the list, arrows to the row) it's Enter held the same moment, a short Enter only says so, on a page locked for the kids too: the cue's look and what it switches (the house
   lights), but no confetti, sparks, flames, CO2 or fog burst from it, armed or not, also not from the
   lists it starts or follows on into, and no winch moves; the next GO plays on as usual (a follow
   or wait cue landed on this way holds, see Looks and plays). No number or letter keys (an a or a q brushed
@@ -572,6 +588,19 @@ Three more demos come with their own room on the 3D stage:
   command line: after a cut at the tech cue 47 is still 47 (only taking cues off the end of a list
   numbered 1, 2, 3 leaves it that way). Once the numbers aren't 1, 2, 3 any more the
   list's menu has "Renumber the cues 1, 2, 3…", the only thing that renumbers.
+  A moved cue keeps its number too, so after a rehearsal reorder the list can read 1, 3, 2. Then the
+  move says so (*It keeps its number 3, so the list reads 1, 3, 2, 4* with **Number it to fit**), and a bar
+  over the cards stays until it's sorted: *Cue numbers out of order* with **Number to fit** (only the
+  cues out of place get a number in between, 3 put before 2 becomes 1.5, every other cue keeps its
+  own, so the script stays right; one Undo) and **Renumber this list** (1, 2, 3 by place). In a play,
+  the message about cues that look different after a move names them when their numbers run
+  backwards (*Cue 3 "Scene 4 top" and cue 2 "Curtain up" look different now*), never "cues 3 to 2".
+- **Scenes and acts**: a cue's settings have **Starts a scene** (*Scene 4: The forest*, *Act 2*). The
+  name is a heading over that cue on its card, on Live's whole-list panel and on the printed cue sheet
+  (the CSV gets a Scene column then). `goto scene 4` on the command line goes to the scene called
+  Scene 4 (or "4. …"; with no number in the names, the fourth one), `goto scene forest` by a word of
+  its name, `goto act 2` too; Ctrl+K finds the scenes by name, and the cues by their standby note as
+  well. Going to a scene is a jump like any other: quiet, nothing fires, it holds there until GO.
   Deleting five cues or more at once (Ctrl+A, Delete), or every cue of a list that's playing, asks
   first (*Delete 15 cues?*, *Delete all 15 cues of Service?*); one or a few go at once, as always, and
   Ctrl+Z brings any of them back.
@@ -594,7 +623,7 @@ Three more demos come with their own room on the 3D stage:
   goes out again (tapping an earlier look still just sets what it names). Back puts what the cue
   switches where it has it (the Preset brings the house lights up again), and fires no machines (nor does what it starts; winches stay put). In a play ("Run as a play"; a list with standby notes or follow-ons when it was opened) a
   cue is what the list adds up to at that point, so Back or a jump to cue 9 shows cue 9 whatever
-  came before. A jump by hand in a play (a card double-clicked, Enter, a row held on Live, `goto cue 9`
+  came before. A jump by hand in a play (a card double-clicked, Enter on a card, a row held on Live, `goto cue 9`
   on the command line, From the top) and Back land and stay: a cue that follows on or waits holds
   there until GO, so a rehearsal can sit on it and fix it. The GO bar says "held here, GO plays on",
   and GO plays the next cue as the follow would have. GO into such a cue runs on as programmed, and
