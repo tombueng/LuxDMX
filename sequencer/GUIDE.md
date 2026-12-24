@@ -2050,7 +2050,11 @@ Three more demos come with their own room on the 3D stage:
 - **Presets** are named looks (a colour, a position). A cue remembers the preset, not the value,
   so changing "Warm white" once changes every cue that uses it (right-click one: **Change colour…**
   for its colour on the wheel, or **Update from the selected lights**). Recording or updating a light
-  whose colour you didn't touch keeps the preset it shows.
+  whose colour you didn't touch keeps the preset it shows. A preset keeps a value per light where
+  they differ (each head's own position): **Update from the selected lights** with only some of the
+  lights that use it selected changes just those (the others stay as they were); with all of them it
+  changes the shared value. The message counts it: *"Half" updated: 1 light changed in 1 cue. 1
+  other light using it stays as it was*, with Undo.
 - The **programmer** holds what you're changing right now. It sits on top of everything until you
   Record it into a cue or Clear it. (A pixel you gave a colour of its own keeps it under a colour effect; the
   rest of the light goes round with the effect.)

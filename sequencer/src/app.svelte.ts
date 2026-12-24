@@ -4151,17 +4151,55 @@ class App {
     this.engine.refresh();                     // (the cue on stage shows it right away)
     this.markDirty(0);
   }
-  updatePreset(id: string) {
+  // Update a preset from the selected lights (R30-6). Values are per light (each head its own, round
+  // 27): when the selection is only some of the lights that use it, the selected ones get their own
+  // value and the others keep theirs (the shared value stays). All of them (or nobody uses it yet): the
+  // first one's becomes the shared value, the others their own where they differ. What it did: how many
+  // lights it changed, in how many cues, and how many that use it kept theirs.
+  updatePreset(id: string): { ok: boolean; lights: number; cues: number; kept: number } {
     this.checkpoint();
     const p = this.show.presets.find((x) => x.id === id);
     const ids = this.selected.filter((x) => this.look[x]);
-    if (!p || !ids.length) return false;
-    this.fillPreset(p, ids);
+    if (!p || !ids.length) return { ok: false, lights: 0, cues: 0, kept: 0 };
+    const uses = this.presetUsers(id), others = [...uses.keys()].filter((f) => !ids.includes(f));
+    const all = [...new Set([...ids, ...uses.keys()])];
+    const now = (f: string) => JSON.stringify({ ...p.values, ...(p.perFixture?.[f] ?? {}) });
+    const before = new Map(all.map((f) => [f, now(f)]));
+    if (others.length) this.fillPresetFor(p, ids);
+    else this.fillPreset(p, ids);
+    const changed = all.filter((f) => now(f) !== before.get(f)), cues = new Set(changed.flatMap((f) => [...(uses.get(f) ?? [])]));
     // The selection now shows the preset, by reference.
     this.applyPreset(id);
-    return true;
+    return { ok: true, lights: changed.length, cues: cues.size, kept: others.filter((f) => !changed.includes(f)).length };
   }
-  private fillPreset(p: Preset, ids: string[]) {
+  // What Update preset did, said like every edit (R30-8): the lights that changed and the cues they're in
+  presetSaid(name: string, r: { lights: number; cues: number; kept: number }): EditResult {
+    const n = (k: number, one: string, many = `${one}s`) => `${k} ${k === 1 ? one : many}`;
+    if (!r.lights) return { ok: true, said: `"${name}" updated: the lights had it like that already` };
+    return { ok: true, undo: true, said: `"${name}" updated: ${n(r.lights, 'light')} changed${r.cues ? ` in ${n(r.cues, 'cue')}` : ''}${r.kept ? `. ${n(r.kept, 'other light')} using it ${r.kept === 1 ? 'stays as it was' : 'stay as they were'}` : ''}` };
+  }
+  // the lights a preset is used for (in cues, their cells too, and in the programmer), and in which cues
+  private presetUsers(pid: string): Map<string, Set<string>> {
+    const out = new Map<string, Set<string>>();
+    const uses = (v: Values) => refsIn(v).includes(pid);
+    for (const l of this.show.cueLists) for (const c of l.cues) for (const [f, v] of Object.entries(c.values)) if (uses(v)) { if (!out.has(f)) out.set(f, new Set()); out.get(f)!.add(c.id); }
+    for (const [f, v] of Object.entries(this.programmer)) if (uses(v) && !out.has(f)) out.set(f, new Set());
+    return out;
+  }
+  // (only these lights: each its own value where it differs from the shared one, the shared one stays)
+  private fillPresetFor(p: Preset, ids: string[]) {
+    const tmp: Preset = { ...p, values: {}, perFixture: undefined };
+    this.fillPreset(tmp, ids, false);
+    const own = { ...(p.perFixture ?? {}) };
+    for (const f of ids) {
+      const v = { ...tmp.values, ...(tmp.perFixture?.[f] ?? {}) };
+      if (JSON.stringify(v) === JSON.stringify(p.values)) delete own[f]; else own[f] = v;
+    }
+    if (Object.keys(own).length) p.perFixture = own; else delete p.perFixture;
+    delete p.auto;
+    this.engine.refresh();
+  }
+  private fillPreset(p: Preset, ids: string[], refresh = true) {
     const pick = (l: Resolved): Values => {
       if (p.kind === 'color') return { ...(l.color ? { color: { ...l.color } } : {}), ...(l.white !== undefined ? { white: l.white } : {}) };
       if (p.kind === 'position') {
@@ -4191,7 +4229,7 @@ class App {
     const all = { ...kept, ...own };
     if (Object.keys(all).length) p.perFixture = all; else delete p.perFixture;
     delete p.auto;
-    this.engine.refresh();
+    if (refresh) this.engine.refresh();
   }
   // Deleting a preset: cues that used it keep the look, as plain values.
   removePresets(ids: string[]) {

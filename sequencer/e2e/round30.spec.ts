@@ -5,7 +5,7 @@
 // (The app talks to the box over its web socket: Art-Net and sACN are the box's side, the same for
 // all of this; the wire is checked on the fake box.)
 import type { Page } from '@playwright/test';
-import { channels, history, openConnected, patch, resetFake, test, expect } from './helpers';
+import { channels, history, openConnected, patch, resetFake, tab, test, expect } from './helpers';
 
 test.beforeEach(async () => { await resetFake(); });
 
@@ -140,4 +140,31 @@ test('R30-14: U and the Update button go to the same cue: the picked card (named
   await page.keyboard.press('u');
   await expect(page.locator('.toast')).toContainText('"Lights up" saved');
   expect((await values(page))[0]).toEqual([0.3]);
+});
+
+test('R30-6: Update preset from one of the two lights that use it changes only that light; the message counts lights and cues', async ({ page }) => {
+  await openConnected(page);
+  await patch(page, 'gen-dimmer', 2, 0, 'D');
+  await page.evaluate(() => {
+    const a = (window as any).__luxdmx, ids = a.show.fixtures.map((f: any) => f.id);
+    a.show.presets.push({ id: 'half', name: 'Sides', kind: 'intensity', values: { intensity: 0.5 } });
+    a.show.cueLists.push({ id: 'PL', name: 'Play', end: 'stop', play: true, record: 'changes', cues: [
+      { id: 'k1', name: 'Both half', values: { [ids[0]]: { intensity: { preset: 'half' } }, [ids[1]]: { intensity: { preset: 'half' } } }, fade: 0, advance: { mode: 'manual' } },
+    ] });
+    a.currentList = 'PL'; a.checkpoint();
+    a.jump('PL', 0);
+  });
+  await expect.poll(() => channels(0, 2)).toEqual([128, 128]);
+  await tab(page, 'Presets');
+  await page.evaluate(() => { const a = (window as any).__luxdmx; a.selected = [a.show.fixtures[0].id]; });
+  await page.locator('.stage-wrap').first().hover();
+  await page.keyboard.press('9');
+  await page.locator('.pp .tile[data-preset="Sides"]').click({ button: 'right' });
+  await page.locator('.ctx').getByRole('menuitem', { name: 'Update from the selected lights' }).click();
+  await expect(page.locator('.toast')).toContainText('"Sides" updated: 1 light changed in 1 cue. 1 other light using it stays as it was');
+  await page.locator('.prog').getByRole('button', { name: 'Clear' }).click();
+  await expect.poll(() => channels(0, 2)).toEqual([230, 128]);
+  await page.evaluate(() => (window as any).__luxdmx.jump('PL', 0));
+  await page.waitForTimeout(500);
+  expect(await channels(0, 2)).toEqual([230, 128]);
 });

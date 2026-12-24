@@ -11,6 +11,7 @@
   import { colorsFromPicture } from './actions';
   import { app } from '../app.svelte';
   import { ui } from './ui.svelte';
+  import { sayEdit } from './recorded';
   import type { Color, PresetKind } from '../model/types';
 
   const KINDS: { kind: PresetKind; label: string; hint: string }[] = [
@@ -54,8 +55,8 @@
     ui.openMenu(e, [
       { label: 'Put on the selected lights', icon: 'check', disabled: !app.selected.length, run: () => apply(id) },
       { label: 'Update from the selected lights', icon: 'update', disabled: !app.selected.length, run: () => {
-        app.updatePreset(id);
-        ui.toast(uses ? `Updated. ${uses} cue${uses > 1 ? 's' : ''} using it changed too.` : 'Updated');
+        const r = app.updatePreset(id);
+        if (r.ok) sayEdit(app.presetSaid(p.name, r));
       } },
       ...(p.kind === 'color' ? [{ label: 'Change colour…', icon: 'palette' as const, run: () => (colouring = { id, name: p.name, touched: false }) }] : []),
       { label: 'Rename', icon: 'edit', run: () => (renaming = id) },
