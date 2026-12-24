@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { askReady } from './ready';
   import { pointer, say } from './pointer.svelte';
   import { keyOf, pageWith } from '../app/pageFor';
   import { LIVE_VIEW } from '../store/kept';
@@ -496,6 +497,7 @@
       { label: app.remote.on ? `Phone as a remote (${app.remote.phones} connected)` : 'Phone as a remote…', icon: 'phone', run: () => (ui.modal = 'remote') },
       { label: 'Timetable (looks by the clock)…', icon: 'clock', run: () => (ui.modal = 'schedule') },
       ...(app.show.timeline ? [{ label: app.timeline.soundHere ? 'No sound here (the band plays live)' : 'Sound here again', icon: 'music', run: soundHere }] : []),
+      ...(!app.locked ? [{ label: 'Ready for the next performance…', icon: 'stop', run: () => void readyAsk() }] : []),
       ...(!app.locked ? [{ label: 'New page: colours and positions by group', icon: 'palette', run: byHand }, { label: 'New page with just the looks (for staff)', icon: 'plus', run: looksOnly },
         { label: 'Hand over to somebody else…', icon: 'printer', run: () => (ui.modal = 'handover') },
         { label: app.show.settings.lockPin ? 'Lock with the PIN…' : 'Lock with a PIN…', icon: 'lock', run: pinLock }] : []),
@@ -514,6 +516,8 @@
     if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
     if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); removeW(selW); }
   }
+  // between performances: everything off, the play before its cue 1 (asked: it takes the stage dark)
+  async function readyAsk() { if (await askReady()) ui.toast(app.readyForShow(), 6000); }
 </script>
 
 {#if picking}

@@ -2,6 +2,8 @@
   import { askStrobeMax, askProgFade, askFogDuty } from './limits';
   import { dutyOf } from '../model/fogDuty';
   import { cueNumber } from '../model/cuenum';
+  import { scenesOf } from '../model/scenes';
+  import { askReady } from './ready';
   // Ctrl+K: type a few letters of anything (a light, a group, a preset, an effect, a cue, a
   // template or a command) and press Enter.
   import Icon from './Icon.svelte';
@@ -106,6 +108,7 @@
     // (the tempo typed in; tapping is the Tap button or N on Live)
     cmd(`Tempo: ${app.show.settings.bpm} BPM (type it in)…`, 'music', () => void setTempo(), undefined, 'tempo bpm speed beat tap clock');
     cmd('Release everything', 'stop', () => app.releaseAll(), undefined, 'release all stop lists fade off');
+    if (!app.locked) cmd('Ready for the next performance (everything off, the play before cue 1)…', 'stop', async () => { if (await askReady()) ui.toast(app.readyForShow(), 6000); }, undefined, 'reset next show performance night top start again preset dark clear');
     cmd('Stop all effects', 'stop', () => app.stopAllEffects(), undefined, 'stop effects chase rainbow off');
     { const set = songsOf(s); if (set.length > 1) set.forEach((t, i) => cmd(`Song ${i + 1}: ${songName(t, i)}${i === songIndex(s) ? ' (up now)' : ''}`, 'music', () => app.pickSong(i), undefined, 'song set list previous next pick')); }
     cmd('Timetable: looks by the clock…', 'clock', () => (ui.modal = 'schedule'), undefined, 'schedule clock time timer opening hours every day evening 21:00 automatic');
@@ -154,7 +157,11 @@
     for (const p of s.presets) out.push({ label: p.name, hint: `${({ color: 'colour', position: 'position', intensity: 'intensity', beam: 'beam' } as Record<string, string>)[p.kind] ?? p.kind} preset${app.selected.length ? ' · put on the selection' : ''}`, icon: 'palette',
       run: () => { if (!app.applyPreset(p.id)) ui.toast('Select lights first'); } });
     for (const e of s.effects) out.push({ label: e.name, hint: `Effect · ${app.liveFx.includes(e.id) ? 'stop' : 'start'}`, icon: 'effect', run: () => app.toggleEffect(e.id) });
-    for (const l of s.cueLists) l.cues.forEach((c, i) => out.push({ label: `${cueNumber(l, i)}. ${c.name}`, hint: `Cue in ${l.name} · go`, icon: 'play',
+    // a play's scenes first (Scene 4 jumps to its first cue, quietly like any jump), then every cue,
+    // found by its standby note too ("trapdoor" finds the cue whose note says it, review 29)
+    for (const l of s.cueLists) for (const sc of scenesOf(l)) out.push({ label: sc.name, hint: `Scene in ${l.name} · go to ${cueNumber(l, sc.at)}. ${l.cues[sc.at].name}`, icon: 'note', find: 'scene act goto',
+      run: () => { app.currentList = l.id; app.jump(l.id, sc.at); ui.toast(`${sc.name}: ${cueNumber(l, sc.at)}. ${l.cues[sc.at].name}${app.safeNote(l.id)}`, 3000); } });
+    for (const l of s.cueLists) l.cues.forEach((c, i) => out.push({ label: `${cueNumber(l, i)}. ${c.name}`, hint: `Cue in ${l.name} · go${c.note ? ` · ${c.note.length > 40 ? `${c.note.slice(0, 40)}…` : c.note}` : ''}`, icon: 'play', find: c.scene,
       run: () => { app.currentList = l.id; app.jump(l.id, i); } }));
     for (const t of TEMPLATES) out.push({ label: `New show: ${t.name}`, hint: 'Template', icon: t.icon, run: async () => { if (await leaveStage()) await app.startShow(t.build()); } });
     return out;
