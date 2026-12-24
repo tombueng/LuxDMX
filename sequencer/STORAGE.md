@@ -52,6 +52,17 @@ that nothing in the app touches the browser's storage outside this list.
 Undo over a reload (this tab's session) keeps the show format's version: steps from another
 version, after an update, aren't brought back.
 
+## How a show is saved
+
+Every burst of edits is one save, written once the page has a moment (`requestIdleCallback` after
+the frame the change is drawn in, within a second however busy it is; edits that come quicker are
+one write, of the newest). What the browser keeps is compact JSON, made from the undo step's text as
+it is, with only the format fields (`format`, `formatVersion`, `minReaderVersion`,
+`requiredFeatures`) and `meta` put in (`format.ts` `serializeFrom`): a big pixel show is megabytes,
+and parsing it and writing it out again was most of every save (70 ms an edit at 32 pixel
+universes). A text it can't do that with is made the long way (`serializeShow`). Downloaded files
+are laid out for reading unless they're over a megabyte compact (FORMAT.md).
+
 ## The box and the Link
 
 The app talks to a box through its `/bridge` page (postMessage, every message marked

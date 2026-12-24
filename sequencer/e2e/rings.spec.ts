@@ -20,7 +20,7 @@ test('a 241-pixel disc runs on over two universes, whole pixels on each', async 
   await openConnected(page);
   await patch(page, 'gen-disc241', 1, 10, 'Disc');
   await expect(fixturesOnStage(page)).toHaveCount(1);
-  await expect(page.locator('.stage-wrap .fx circle.px')).toHaveCount(241);      // drawn as what it is
+  await expect(page.locator('.stage-wrap .fx [data-shape="241"] canvas')).toHaveCount(1);      // drawn as what it is (one little picture)
   await selectAll(page);
   await addEffect(page, 'wiringTest');
   // every pixel has its colour: 170 on the first universe, the other 71 on the second
@@ -181,7 +181,7 @@ test('a ring of your own, worked out from its total, on the wire', async ({ page
   await add.getByLabel('Universe').fill('5');
   await add.getByRole('button', { name: /^Add \d+ × / }).click();
   await expect(add).toBeHidden();
-  await expect(page.locator('.stage-wrap .fx circle.px')).toHaveCount(144);
+  await expect(page.locator('.stage-wrap .fx [data-shape="144"] canvas')).toHaveCount(1);
   await selectAll(page);
   await addEffect(page, 'mandala');
   await expect.poll(async () => lit(await channels(5, 432)), { timeout: 8000 }).toBeGreaterThan(20);
@@ -286,7 +286,7 @@ test('duplicate, cut and paste a big ring: the copy finds a place of its own', a
   await fixtureButton(page, 'Duplicate fixtures').click();
   await expect.poll(() => rig(page)).toEqual([[10, 1], [12, 1]]);      // 10 and 11 are the first's
   await expect(page.locator('.toast, .toasts').filter({ hasText: 'on universe 12' }).first()).toBeVisible();
-  await expect(page.locator('.stage-wrap .fx circle.px')).toHaveCount(482);
+  await expect(page.locator('.stage-wrap .fx [data-shape="241"] canvas')).toHaveCount(2);
   // cut the copy: gone, and pasted back it's where it was
   await fixtureButton(page, 'Cut fixtures').click();
   await expect.poll(() => rig(page)).toEqual([[10, 1]]);
@@ -490,7 +490,13 @@ test('a ring: turned by one LED, mirrored, inside out; two of a type get the sam
 });
 
 // ---------------------------------------------------------------- how the LEDs really light
-const litPixels = (page: Page) => page.locator('.stage-wrap .fx circle.px').evaluateAll((cs) => cs.filter((c) => c.getAttribute('fill') !== '#232a35').length);
+// (the plan draws a disc as one little canvas: its lit dots read back from it)
+const litPixels = (page: Page) => page.evaluate(async () => {
+  const m = await import(/* @vite-ignore */ `${location.origin}/src/ui/shapeImage.ts`), a = (window as any).__luxdmx;
+  let n = 0;
+  for (const el of document.querySelectorAll('.stage-wrap .fx [data-shape]')) n += m.litCells(el.querySelector('canvas'), a.placesOf(el.getAttribute('data-fx')));
+  return n;
+});
 
 test("the stage draws a disc as its LEDs light: at the box's brightness 150 a dim colour is dark there too", async ({ page }) => {
   await pixelPorts([[10, 2, 150]]);

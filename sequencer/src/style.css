@@ -7,6 +7,21 @@
   --shadow: 0 6px 24px #0008;
   color-scheme: dark;
 }
+/* Dim for the booth (Live's moon, Ctrl+K; ui.svelte.ts, kept per browser): the same colours a step
+   darker, the words dimmer but still well over 4.5:1 on every ground, no big bright areas (GO and
+   the primary buttons darker), the pictures, the 3D stage and the plan's pixels at little more than
+   half. Everything that uses the variables follows. */
+html.dim {
+  --bg: #060708; --bg2: #090a0c; --panel: #0c0e11; --panel2: #101317; --line: #1c2027; --line2: #262b33;
+  --text: #b3aba8; --muted: #948c8a; --faint: #8e8684;
+  --green: #3fae52; --orange: #d18c1a; --pink: #d8479f; --cyan: #2ca9b6;
+  --focus: #7aa4e0;
+  --shadow: 0 6px 24px #000c;
+}
+html.dim :is(img, canvas, video) { filter: brightness(.62); }
+html.dim ::selection { background: #d18c1a44; }
+html.dim button.primary:hover:not(:disabled) { background: #4cbb5e; border-color: #4cbb5e; }
+html.dim :where(button.on, button.accent):hover:not(:disabled) { background: #dc9a2e; border-color: #dc9a2e; }
 * { box-sizing: border-box; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 /* 14 px at the browser's usual 16: a bigger text size set in the browser or the system counts (the

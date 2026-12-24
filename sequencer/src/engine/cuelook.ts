@@ -51,10 +51,17 @@ export function wholeLook(l: Resolved | undefined): Resolved | undefined {
 // The colour a look shows (for drawing it): colour times intensity, white added on top.
 export function lookColor(l: Resolved | undefined): { css: string; glow: number } {
   if (!l) return { css: 'rgb(0,0,0)', glow: 0 };
+  const d = lookRgb(l, RGB, 0);
+  return { css: `rgb(${RGB[0]},${RGB[1]},${RGB[2]})`, glow: d };
+}
+const RGB = new Uint8ClampedArray(3);
+// The same colour as lookColor, as 0-255 into `out` at `o` (r, g, b); returns how lit it is
+export function lookRgb(l: Resolved, out: Uint8ClampedArray, o: number): number {
   const d = levelOf(l), w = l.white ?? 0;
   // (a look lit by its cells more than by itself: the colour of its brightest cell)
   const cell = (l.cellVals || l.cells) && d > (l.intensity ?? 0) + 1e-3 ? brightestCell(l) : undefined;
-  const { r, g, b } = l.draw ?? cell ?? l.color ?? { r: 1, g: 1, b: 1 };
-  const c = (v: number) => Math.round(Math.min(1, (v + w) * d) * 255);
-  return { css: `rgb(${c(r)},${c(g)},${c(b)})`, glow: d };
+  const { r, g, b } = l.draw ?? cell ?? l.color ?? WHITE;
+  out[o] = Math.round(Math.min(1, (r + w) * d) * 255); out[o + 1] = Math.round(Math.min(1, (g + w) * d) * 255); out[o + 2] = Math.round(Math.min(1, (b + w) * d) * 255);
+  return d;
 }
+const WHITE = { r: 1, g: 1, b: 1 };

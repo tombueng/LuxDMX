@@ -1731,6 +1731,7 @@
     // (fewer frames a second at a lower quality, when the governor says the output needs the time)
     if (!taking && now - drawnAt < EVERY[load.level]) return;
     drawnAt = now; drawnFrames++;
+    app.drew3d = performance.now();
     const work0 = performance.now();
     quality();
     const real = Math.min(0.5, (now - last) / 1000), dt = Math.min(0.1, real); last = now;

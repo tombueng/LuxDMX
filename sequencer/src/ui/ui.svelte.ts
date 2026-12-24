@@ -13,7 +13,7 @@ export interface MenuItem {
 }
 
 export type ModalName = 'welcome' | 'myLights' | 'shows' | 'addFixtures' | 'gallery' | 'effects' | 'shortcuts' | 'palette' | 'guide' | 'monitor' | 'fogTimer' | 'patchCheck' | 'remote' | 'schedule' | 'rig' | 'handover' | 'bom' | 'houseDesk';
-import { HINTS, HOLD_UPDATES, STAGE_3D, ZOOM } from '../store/kept';
+import { DIM, HINTS, HOLD_UPDATES, STAGE_3D, ZOOM } from '../store/kept';
 
 class Ui {
   menu = $state<{ x: number; y: number; items: MenuItem[] } | null>(null);
@@ -57,6 +57,7 @@ class Ui {
     else if (z === 'hide' && this.selMarks) this.selMarks = false;
   }
   zoom = $state(1);                          // UI size, saved per browser
+  dim = $state(false);                       // the screen dimmed for a dark booth, saved per browser (review 28)
   // the stage in 3D instead of the plan (saved per browser)
   private s3 = $state(STAGE_3D.get());
   get stage3d() { return this.s3; }
@@ -118,7 +119,17 @@ class Ui {
     this.hintsOn = HINTS.get();
     this.holdUpdates = HOLD_UPDATES.get();
     this.applyZoom();
+    this.dim = DIM.get();
+    this.applyDim();
   }
+  // Dim for the booth: darker grounds, dimmer words (still easy to read), the pictures and the stage
+  // at little more than half: the laptop doesn't glow into the room during the prayer
+  setDim(on: boolean) {
+    this.dim = on;
+    DIM.set(on);
+    this.applyDim();
+  }
+  private applyDim() { if (typeof document !== 'undefined') document.documentElement.classList.toggle('dim', this.dim); }
   setZoom(z: number) {
     this.zoom = Math.round(Math.max(0.7, Math.min(1.6, z)) * 100) / 100;
     ZOOM.set(this.zoom);

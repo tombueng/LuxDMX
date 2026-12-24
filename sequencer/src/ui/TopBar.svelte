@@ -138,12 +138,18 @@
       { heading: `This version: ${BUILD}${ui.newVersion ? ` (${ui.newVersion} is out)` : ''}` },
       { label: ui.holdUpdates ? 'Stay on this version: on' : 'Stay on this version (no updates by themselves)', icon: ui.holdUpdates ? 'lock' : 'unlock', run: async () => { const on = !ui.holdUpdates; ui.holdUpdates = on; ui.toast(await holdUpdates(on), 6000); } },
       { label: ui.newVersion ? 'Update now' : 'Look for an update now', icon: 'update', run: async () => ui.toast(await updateNow(), 6000) },
+      { label: ui.dim ? 'Dim the screen (booth) ✓' : 'Dim the screen (booth)', icon: 'moon', run: () => { ui.setDim(!ui.dim); ui.toast(ui.dim ? 'Dimmed for the booth: this browser keeps it. The moon on Live, or here, brings it back.' : 'The screen at full brightness again', 4000); } },
       { label: 'Interface size', icon: 'search', stepper: { value: () => `${Math.round(ui.zoom * 100)}%`, minus: () => ui.setZoom(ui.zoom - 0.1), plus: () => ui.setZoom(ui.zoom + 0.1), reset: () => ui.setZoom(1), minusOff: () => ui.zoom <= 0.7, plusOff: () => ui.zoom >= 1.6 } },
     ]);
   }
   function key(e: KeyboardEvent) {
     const tag = (e.target as HTMLElement).tagName;
-    if (tag === 'INPUT' || tag === 'TEXTAREA' || app.locked) return;     // locked: no undo of the show behind the page
+    if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+    // locked: no undo of the show behind the page; a wrong press has its own way back, said
+    if (app.locked) {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); ui.toast(app.show.settings.lockTouch ? 'Locked: the show stays as it is. A wrong press: tap As it was.' : 'Locked: the show stays as it is. A wrong press: Backspace, or As it was, puts the stage back.', 4000); }
+      return;
+    }
     // On Live, Ctrl+Z took the last recorded cue out of the play mid-show and froze the stage on its
     // look: a step that takes cues out is for Program, a wrong press on Live is Backspace
     const undoKey = (e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 'z' || e.key.toLowerCase() === 'y');

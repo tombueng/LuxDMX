@@ -9,6 +9,9 @@
   import { ui } from './ui.svelte';
   import type { Bridge } from '../output/bridge';
   import { load } from '../perf/load.svelte';
+  import { draws3dFast } from '../perf/gpu';
+  import { capsOf } from '../model/library';
+  import { STRIP_PICTURE } from './stripImage';
 
   // (when: app.alarmed. Locked for the service: from the start, the timetable may play into nothing
   // at 09:30; after a restart that picked the show up: once something plays; never in a second tab)
@@ -41,6 +44,13 @@
     const unis = [...app.frames.keys()].filter((u) => b.wants(u)).length || 1, n = Math.max(1, Math.round(b.sentRate / unis));
     return `about ${n} look${n === 1 ? '' : 's'} a second`;
   }
+  // A box that can't take every frame: its pixel-only universes go out every n-th frame so the
+  // other lights keep their pace (output/pace.ts). What went out, as the output thread counted it.
+  const paced = $derived((void app.bridgeRev, app.output === 'live' ? app.bridges.flatMap((b) => { const p = app.thread.paced[b.host]; return p && p.every > 1 && p.pixels > 0 && app.thread.serves(b) ? [{ b, p }] : []; }) : []));
+  // The pixels the plan draws one by one (short bars; a long strip, a ring and a matrix are each one
+  // little picture): thousands of them cost the plan more than the 3D stage with a graphics card (review 28)
+  const pixels = $derived(app.show.fixtures.reduce((n, f) => { const c = capsOf(app.modeOf(f.id)).cells; return c > 1 && c <= STRIP_PICTURE && !app.placesOf(f.id) ? n + c : n; }, 0));
+  const pixelRig = $derived(pixels >= 1000);
   // (what it says worked out here, each time the box's page reports: a box keeps its row, and the row
   // its words follow from "hardly answers" to "answers slowly" and back)
   const slow = $derived((void app.bridgeRev, app.output === 'live' ? app.bridges.filter((b) => b.slow).map((b) => ({ b, stalled: b.slow === 'stalled', looks: looksOf(b) })) : []));
@@ -104,13 +114,24 @@
   <div class="lost slow" role="alert">
     <Icon name="warn" />
     {#if busy}
-      <span><b>This computer is too busy</b>: the lights get {stalled ? 'almost nothing' : looks}. Drawing the stage takes all it has (the page draws {pageFps} frames a second).</span>
-      {#if ui.stage3d}<button class="primary" onclick={() => (ui.stage3d = false)}>Show the stage in 2D</button>{/if}
+      <!-- (what helps, honestly: on a big pixel rig the plan, one dot per pixel, is the heavy view; the
+      3D stage with a graphics card is lighter, without one it's the heaviest of all) -->
+      <span><b>This computer is too busy</b>: the lights get {stalled ? 'almost nothing' : looks}. Drawing the stage{pixelRig ? ` with its ${pixels} pixels` : ''} takes all it has (the page draws {pageFps} frames a second).{pixelRig ? ' Hiding the stage helps most (on Live: the Stage button).' : ''}</span>
+      {#if ui.stage3d && !pixelRig}<button class="primary" onclick={() => (ui.stage3d = false)}>Show the stage in 2D</button>{/if}
+      {#if !ui.stage3d && pixelRig && draws3dFast()}<button class="primary" onclick={() => (ui.stage3d = true)}>Show the stage in 3D</button>{/if}
       {#if load.quality > 0}<button onclick={() => load.setQuality(0)}>Draw it simpler</button>{/if}
     {:else}
       <span><b>{nameOf(b)} {stalled ? 'hardly answers' : 'answers slowly'}</b>: the lights get {stalled ? 'almost nothing' : looks}, the network to it is slow or busy (its Wi-Fi?). A cable, or the box nearer the router, helps.</span>
     {/if}
   </div>
+{/each}
+{#each paced as { b, p } (b.host)}
+  {#if !slow.some((x) => x.b === b)}
+    <div class="note paced" role="status">
+      <Icon name="warn" />
+      <span><b>{nameOf(b)} can't take every frame</b>: its {p.pixels} pixel universe{p.pixels === 1 ? '' : 's'} get{p.pixels === 1 ? 's' : ''} about {p.pixel} look{p.pixel === 1 ? '' : 's'} a second{p.plain ? `, so the other lights keep theirs (${p.plain} a second)` : ''}. {busy ? 'This computer is busy: a simpler stage gives it more.' : 'A cable to the box, or fewer pixel universes on it, gives it more.'}</span>
+    </div>
+  {/if}
 {/each}
 {#each back as b (b.host)}
   <div class="lost back" role="status">

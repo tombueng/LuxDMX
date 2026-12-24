@@ -28,3 +28,62 @@ it('the page silent for five seconds: the fog goes off on the wire, the light st
   expect(sent.at(-1)).toEqual([255, 0, 0]);
   vi.useRealTimers();
 });
+
+it('a box that falls behind: its pixel universes go every n-th frame, the dimmers every frame (review 28)', async () => {
+  vi.resetModules();
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+  const per = new Map<number, number>();
+  const g = globalThis as unknown as { self: unknown; postMessage: unknown };
+  const stats: { paced?: Record<string, { every: number; plain: number; pixel: number; pixels: number }> }[] = [];
+  g.self = globalThis; g.postMessage = (m: { t: string }) => { if (m.t === 'stats') stats.push(m as never); };
+  await import('./thread');
+  const say = (data: unknown) => (globalThis as unknown as { onmessage: (e: { data: unknown }) => void }).onmessage({ data });
+  const s = emptyShow();
+  s.fixtures.push({ id: 'd', name: 'D', typeId: 'gen-dimmer', mode: '', universe: 0, address: 1, x: 0.5, y: 0.5 } as never);
+  for (let k = 1; k <= 4; k++) s.fixtures.push({ id: `s${k}`, name: `S${k}`, typeId: 'gen-strip170', mode: '', universe: k, address: 1, x: 0.5, y: 0.5 } as never);
+  const port = { postMessage: (m: { uni?: number; data?: Uint8Array }) => { if (m.data) per.set(m.uni!, (per.get(m.uni!) ?? 0) + 1); }, close() {} };
+  say({ t: 'init', origin: performance.timeOrigin });
+  say({ t: 'show', json: JSON.stringify(s) });
+  say({ t: 'policy', quiet: false, blind: null });
+  say({ t: 'port', key: 'box', port, outputs: [] });
+  // the box's page says it's replacing frames: twice, so every 4th
+  say({ t: 'box', key: 'box', fps: 300, drops: 80 });
+  say({ t: 'box', key: 'box', fps: 300, drops: 80 });
+  // every light changing all the time
+  const step = (i: number) => {
+    const v = (i % 50) / 50;
+    say({ t: 'inputs', v: { live: Object.fromEntries(s.fixtures.map((f) => [f.id, { intensity: v }])) } });
+    vi.advanceTimersByTime(25);
+  };
+  for (let i = 0; i < 40; i++) step(i);
+  per.clear();
+  for (let i = 0; i < 160; i++) step(i);       // 4 s
+  const u0 = per.get(0) ?? 0;
+  expect(u0).toBeGreaterThan(130);
+  for (let k = 1; k <= 4; k++) { expect(per.get(k)! / u0).toBeGreaterThan(0.2); expect(per.get(k)! / u0).toBeLessThan(0.3); }
+  // and the thread says so (for the banner)
+  const p = stats.at(-1)?.paced?.box;
+  expect(p).toMatchObject({ every: 4, pixels: 4 });
+  expect(p!.plain).toBeGreaterThan(p!.pixel * 3);
+  vi.useRealTimers();
+});
+
+it('a box with no pixel-only universes: nothing gives way, whatever it says (review 28)', async () => {
+  vi.resetModules();
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+  const stats: { paced?: Record<string, { every: number }> }[] = [];
+  const g = globalThis as unknown as { self: unknown; postMessage: unknown };
+  g.self = globalThis; g.postMessage = (m: { t: string }) => { if (m.t === 'stats') stats.push(m as never); };
+  await import('./thread');
+  const say = (data: unknown) => (globalThis as unknown as { onmessage: (e: { data: unknown }) => void }).onmessage({ data });
+  const s = emptyShow();
+  s.fixtures.push({ id: 'd', name: 'D', typeId: 'gen-dimmer', mode: '', universe: 0, address: 1, x: 0.5, y: 0.5 } as never);
+  say({ t: 'init', origin: performance.timeOrigin });
+  say({ t: 'show', json: JSON.stringify(s) });
+  say({ t: 'policy', quiet: false, blind: null });
+  say({ t: 'port', key: 'box', port: { postMessage() {}, close() {} }, outputs: [] });
+  for (let i = 0; i < 3; i++) say({ t: 'box', key: 'box', fps: 10, drops: 30 });
+  vi.advanceTimersByTime(2000);
+  expect(stats.at(-1)?.paced?.box.every).toBe(1);
+  vi.useRealTimers();
+});

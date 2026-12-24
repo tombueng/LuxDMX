@@ -133,6 +133,8 @@ export const CAM_3D = kept<Record<string, unknown> | null>('luxdmx.seq.cam3d', 1
 export const STAGE_3D = kept('luxdmx.seq.stage3d', 1, false, { 1: boolFromText }, isBool);
 export const HINTS = kept('luxdmx.seq.hints', 1, true, { 1: onUnless('0') }, isBool);
 export const ZOOM = kept('luxdmx.seq.zoom', 1, 1, { 1: clamp(0.7, 1.6, 1) }, isNum);
+// The screen dimmed for a dark booth (style.css html.dim), this browser's: the booth laptop keeps it
+export const DIM = kept('luxdmx.seq.dim', 1, false, {}, isBool);
 export const PANEL_SIZES = kept<Record<string, number>>('luxdmx.seq.panels', 1, {}, {}, isObj);
 // Shows last left on the Live page (this browser): they open there again on the next visit, a month
 // later the volunteer finds the buttons, not the patch

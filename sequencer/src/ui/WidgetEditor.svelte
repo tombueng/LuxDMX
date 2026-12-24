@@ -130,7 +130,12 @@
            Backspace; and one another button or the page's own keys use is said) -->
       <label>Key <input maxlength="1" value={w.key ?? ''} placeholder="none" aria-label="Keyboard key" onkeydown={keyDown} oninput={(e) => setKey((e.target as HTMLInputElement).value)} /></label>
       {#if clash}<span class="clash" role="status">{clash}</span>{/if}
+      {#if w.type === 'fader'}
+        <!-- (a page locked for the show greys every level fader; the house lights for the video may stay in reach, review 28) -->
+        <label class="ck" title="On a page locked for the show this fader still works (the house lights, a master); every other level fader is greyed there"><input type="checkbox" checked={!!w.whileLocked} onchange={(e) => { app.checkpoint(); if ((e.target as HTMLInputElement).checked) w.whileLocked = true; else delete w.whileLocked; app.markDirty(0); }} /> Works while locked</label>
+      {:else}
       <label class="ck" title="It fires only when held a moment (tile, key or pad): a foot brushing the pedal or a stray tap doesn't set it off"><input type="checkbox" checked={!!w.hold} onchange={(e) => { app.checkpoint(); if ((e.target as HTMLInputElement).checked) w.hold = true; else delete w.hold; app.markDirty(0); }} /> Hold to fire</label>
+      {/if}
       <label title="The button's own colour on this page (not the lights')">Button colour <input type="color" value={w.color ?? '#45d85c'} oninput={(e) => (w.color = (e.target as HTMLInputElement).value)} aria-label="Colour" /></label>
     </div>
     <div class="midi">

@@ -24,7 +24,7 @@ import { MOVE_EFFECTS } from './moves';
 import { MATRIX_EFFECTS } from './matrix';
 import {
   PALETTES, TAU, WHITE, along, clamp01, cleanParams, frac, hash, hsv, lerpColor, mix, noise, range, sine, step, tri,
-  type EffectCategory, type EffectDef, type EffectParams, type FxOut, withContrast,
+  type EffectCategory, type EffectDef, type EffectParams, type Elem, type FxOut, withContrast,
 } from './fxkit';
 export * from './fxkit';
 
@@ -202,6 +202,8 @@ function shuffled(n: number, seed: number): number[] {
 // `clock`: beats and seconds since the effect started (from total and the speed otherwise).
 // `at`, `cell`: its place on a ring or a matrix.
 export interface Where { u: number; row: number; rows: number; at?: Places; cell?: number }
+const elem: Elem = { phase: 0, x: 0, cycle: 0, total: 0, k: 0, m: 1, seed: 0, u: 0, row: 0, rows: 1, beats: 0, secs: 0, sx: 0, sy: 0, rad: 0, ang: 0,
+  lane: 0, lanes: 1, gx: 0, gy: 0, gw: 1, gh: 1, first: true, cell: 0, cells: 1, onShape: false, sw: 1, sh: 1 };
 export function runEffect(def: EffectDef, p: EffectParams, n: number, total: number, seed = 1, where?: Where[], clock?: { beats: number; secs: number }): FxOut[] {
   // The clocks wrap after about eleven days (a whole number, so the cycle doesn't jump), and one that
   // isn't a number (a broken tempo) is 0: the pixel shows step through time in loops, and an
@@ -229,12 +231,14 @@ export function runEffect(def: EffectDef, p: EffectParams, n: number, total: num
     // makes it smaller on the effects that don't use Size themselves
     if (at && flip) { sx = -sx; ang = frac(1 - ang); gx = at.gw - 1 - gx; }
     if (at && zoom !== 1) { sx /= zoom; sy /= zoom; rad /= zoom; }
-    const o = def.run({
-      phase, x: xx, cycle: cyc, total, k, m, seed: (seed * 131 + i) | 0, u: w?.u ?? xx, row: w?.row ?? 0, rows: w?.rows ?? 1, beats, secs,
-      sx, sy, rad, ang,
-      lane: at ? at.lane[ci] : 0, lanes: at ? at.lanes : 1, gx, gy: at ? at.gy[ci] : 0, gw: at ? at.gw : m, gh: at ? at.gh : 1,
-      first: at ? at.first[ci] === 1 : k === 0, cell: w?.cell ?? i, cells: at ? at.n : n, onShape: !!at, sw: at ? shapeW(at) : 1, sh: at ? shapeH(at) : 1,
-    }, p);
+    // (one element object for all of them, filled in for each: a new one per pixel per frame was
+    // most of the garbage on a pixel wall, review 28. The effects read it, none keeps it.)
+    const e = elem;
+    e.phase = phase; e.x = xx; e.cycle = cyc; e.total = total; e.k = k; e.m = m; e.seed = (seed * 131 + i) | 0; e.u = w?.u ?? xx; e.row = w?.row ?? 0; e.rows = w?.rows ?? 1;
+    e.beats = beats; e.secs = secs; e.sx = sx; e.sy = sy; e.rad = rad; e.ang = ang;
+    e.lane = at ? at.lane[ci] : 0; e.lanes = at ? at.lanes : 1; e.gx = gx; e.gy = at ? at.gy[ci] : 0; e.gw = at ? at.gw : m; e.gh = at ? at.gh : 1;
+    e.first = at ? at.first[ci] === 1 : k === 0; e.cell = w?.cell ?? i; e.cells = at ? at.n : n; e.onShape = !!at; e.sw = at ? shapeW(at) : 1; e.sh = at ? shapeH(at) : 1;
+    const o = def.run(e, p);
     // (between Dim to and Bright to, so those stay the ends; a copy: an effect may hand out a shared one)
     out.push(p.contrast && o.intensity !== undefined && p.high > p.low
       ? { ...o, intensity: p.low + (p.high - p.low) * withContrast((o.intensity - p.low) / (p.high - p.low), p.contrast) } : o);

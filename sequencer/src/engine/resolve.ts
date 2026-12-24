@@ -110,7 +110,9 @@ export function spreadCells(l: Resolved, n: number): Resolved[] {
   for (let k = 0; k < n; k++) {
     const c = cv?.[k];
     const col = c?.color ?? l.color;
-    out[k] = { intensity: lv ? lv[k] ?? 0 : c?.intensity ?? l.intensity, color: col ? { r: col.r, g: col.g, b: col.b } : undefined,
+    // (the colour shared, not copied: colours are never changed in place, only replaced; a copy per
+    // pixel per frame was a good part of the garbage on a pixel wall, review 28)
+    out[k] = { intensity: lv ? lv[k] ?? 0 : c?.intensity ?? l.intensity, color: col,
       white: c?.white ?? l.white, amber: c?.amber ?? l.amber, uv: c?.uv ?? l.uv, ...(l.draw ? { draw: l.draw } : {}) };
     // (a moving bar's head: where it points, its own else the light's; a winch among cells: its height)
     const pan = c?.pan ?? l.pan, tilt = c?.tilt ?? l.tilt, hoist = c?.hoist ?? l.hoist;

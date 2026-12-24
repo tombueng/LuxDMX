@@ -7,6 +7,7 @@ import { aimsOf, djLooks, starterLooks } from '../content/looks';
 import { caps as capsOf, kindOf, modeOf, typeMap } from '../model/library';
 import { myRig, type Have } from '../content/myRig';
 import type { StageSize } from '../stage3d/geometry';
+import { quietRoom } from '../content/quiet';
 
 // What it's for: 'band' looks to play for a band; 'dj' looks for a DJ (by energy, heads moving, chases,
 // fades in beats, the DJ booth on the 3D stage, the strobe kept to half); 'play' for a play (a
@@ -35,7 +36,7 @@ export async function startMyRig(haves: Have[], size: Partial<StageSize>, name: 
   if (dj) { s.settings.stage3d = { ...(s.settings.stage3d ?? {}), act: 'dj' }; s.settings.strobeMax = DJ_STROBE_MAX; }
   s.cueLists.push(list); s.effects.push(...effects);
   const P = play ? { id: newId('l'), name: 'The play', cues: [], end: 'stop' as const, play: true, record: 'changes' as const } : undefined;
-  if (P) { s.cueLists.unshift(P); s.settings.stage3d = { ...(s.settings.stage3d ?? {}), act: 'none' }; }
+  if (P) { s.cueLists.unshift(P); s.settings.stage3d = { ...(s.settings.stage3d ?? {}), act: 'none' }; quietRoom(s); }
   await app.startShow(s);
   if (P) app.currentList = P.id;
   for (const t of s.fixtureTypes) app.remember(t);

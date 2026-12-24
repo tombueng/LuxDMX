@@ -9,7 +9,7 @@
 import type { Engine } from '../engine/engine';
 import type { Bridge } from './bridge';
 import { LINK, LINK_URL, PAGE_ID } from './link';
-import type { FromThread, Inputs, ToThread } from './thread';
+import type { FromThread, Inputs, Paced, ToThread } from './thread';
 import type { LinkProto } from './wire';
 import { COMMANDS } from './commands';
 import type { Show } from '../model/types';
@@ -28,10 +28,12 @@ export class OutputThread {
   private showJson = '';
   private showDirty = true;
   private quietSent: boolean | null = null;
-  private boxes = new Map<Bridge, { mode: 'asking' | 'port' | 'page'; since: number; outputs: string; port?: MessagePort; page: number }>();
+  private boxes = new Map<Bridge, { mode: 'asking' | 'port' | 'page'; since: number; outputs: string; port?: MessagePort; page: number; said?: unknown }>();
   private linkKey = '';
   // the thread's own timing (shown by the load display)
   stats = $state({ rate: 0, worst: 0, late: 0, quiet: true, link: false });
+  // the boxes whose pixel universes give way (by host; output/pace.ts): how often, and what went out
+  paced = $state.raw<Record<string, Paced>>({});
   onBroken?: (why: string) => void;
   // the winches' heights as the output thread holds them (what's on the wire)
   held: Record<string, number> | null = null;
@@ -55,7 +57,10 @@ export class OutputThread {
   private post(m: ToThread, transfer: Transferable[] = []) { try { this.w?.postMessage(m, transfer); } catch (e) { console.warn(`output thread: ${m.t} not sent`, e); } }
   private heard(m: FromThread) {
     this.heardAt = performance.now();
-    if (m.t === 'stats') this.stats = { rate: m.rate, worst: m.worst, late: m.late, quiet: m.quiet, link: m.link };
+    if (m.t === 'stats') {
+      this.stats = { rate: m.rate, worst: m.worst, late: m.late, quiet: m.quiet, link: m.link };
+      if (m.paced && JSON.stringify(m.paced) !== JSON.stringify(this.paced)) this.paced = m.paced;
+    }
     // (broken: the page sends from now on, its own engine still runs; the thread held the box and
     // the wire stayed on the last look until a reload, review 16)
     else if (m.t === 'broken') { this.final(); this.onBroken?.(m.why); }
@@ -78,7 +83,7 @@ export class OutputThread {
             // as it's made) must find that list there (not the beat's sync, every frame)
             // (without settling it: the command may come in the middle of a change, a new show
             // stopping the old one's lists before it's there; the next frame sends it as it ends up)
-            if (m !== 'syncBeats') { this.beforeCommand?.(); this.flushShow(undefined, false); }
+            if (m !== 'syncBeats' && !this.holdShow) { this.beforeCommand?.(); this.flushShow(undefined, false); }
             this.post({ t: 'call', m, a: $state.snapshot(a) as unknown[], at });
           }
         }
@@ -102,6 +107,8 @@ export class OutputThread {
   showChanged() { this.showDirty = true; }
   // the page's own: before a command goes to the thread (app.svelte.ts runs a save that's due)
   beforeCommand?: () => void;
+  // another show is coming in (app.replaceShow): commands go without the show, which then follows
+  holdShow = false;
   private flushShow(show = this.getShow(), settle = true) {
     if (!this.showDirty && this.showJson) return;
     if (settle) this.showDirty = false;
@@ -154,7 +161,7 @@ export class OutputThread {
     for (const b of bridges) {
       if (b.host === LINK || b.state !== 'ready') continue;
       // (to the thread a pixel port is one more thing that plays a universe)
-      const outputs = JSON.stringify([...b.outputs.map((o) => ({ en: o.en, uni: o.uni })), ...b.pixels.map((uni) => ({ en: true, uni }))]);
+      const outputs = JSON.stringify([...b.outputs.map((o) => ({ en: o.en, uni: o.uni })), ...b.pixels.map((uni) => ({ en: true, uni }))]), pixels = [...b.pixels];
       let s = this.boxes.get(b);
       if (!s) {
         const ch = new MessageChannel();
@@ -163,9 +170,13 @@ export class OutputThread {
         continue;
       }
       if (s.mode === 'asking') {
-        if (b.portTaken && s.port) { s.mode = 'port'; this.post({ t: 'port', key: b.host, port: s.port, outputs: JSON.parse(outputs) }, [s.port]); s.port = undefined; }
+        if (b.portTaken && s.port) { s.mode = 'port'; this.post({ t: 'port', key: b.host, port: s.port, outputs: JSON.parse(outputs), pixels }, [s.port]); s.port = undefined; }
         else if (t - s.since > ASK_MS) { s.mode = 'page'; s.port?.close(); s.port = undefined; }
-      } else if (s.mode === 'port' && s.outputs !== outputs) { s.outputs = outputs; this.post({ t: 'outputs', key: b.host, outputs: JSON.parse(outputs) }); }
+      } else if (s.mode === 'port' && s.outputs !== outputs) { s.outputs = outputs; this.post({ t: 'outputs', key: b.host, outputs: JSON.parse(outputs), pixels }); }
+      // what its page said about the last second (frames sent on, frames it had to replace): the
+      // thread's pace for it (output/pace.ts)
+      const r = b.recent?.at(-1);
+      if (s.mode === 'port' && r && r !== s.said) { s.said = r; this.post({ t: 'box', key: b.host, fps: r.fps, drops: r.drops }); }
     }
   }
   // Does the thread send to this one (so the page mustn't: a late frame from the page would put an
