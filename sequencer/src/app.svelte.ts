@@ -52,10 +52,10 @@ import { FogDuty, dutyOf } from './model/fogDuty';
 import { steadyPulse } from './input/tempo';
 import { MidiIn } from './app/midi.svelte';
 import { describeChange } from './model/diff';
-import { cueNum, cueNumber, fitNumbers, freezeNumbers, numbersFor, outOfOrder, renumber } from './model/cuenum';
-import { cuesSaid, reach, trackedValues } from './model/tracking';
+import { cueNumber, fitNumbers, freezeNumbers, numbersFor, outOfOrder, renumber } from './model/cuenum';
+import { trackedValues } from './model/tracking';
 import { rawCellMap, rawCells, rawType, rawTypes } from './model/raw';
-import { BEAM_ATTRS, dropCellKeys, groupFlash, keepLinks, refsIn, splitCell, stripResolved, toHsv, trimCells, withProgrammer } from './model/values';
+import { BEAM_ATTRS, dropCellKeys, groupFlash, refsIn, splitCell, toHsv, trimCells } from './model/values';
 import { current, passed, validEntry, whenSaid, type ScheduleEntry } from './model/schedule';
 import { guessPlace, type Place } from './model/sun';
 import { actionText } from './model/actions';
@@ -93,6 +93,8 @@ import { RemoteHost } from './remote/host.svelte';
 import { TimelinePlayer } from './timeline/player.svelte';
 import type { BurstAttr, TimelineAction, TimelineItem } from './model/timeline';
 import { curvesAt, firstLook, nextPlayed, spanOf, keepSongUp, levelsAt, pickSong, songIndex, songName, songsOf, stateAt, burstSecs, burstsAt, isLightBurst } from './model/timeline';
+import * as rec from './app/recording.svelte';
+import { newId } from './app/ids';
 
 
 // per mode name: old cell -> new cell (null: gone); cells not in it stay where they are
@@ -160,9 +162,8 @@ export const fogPause = (minutes: number, seconds: number) => Math.max(minutes *
 // A box every show without one gets (local setups: VITE_DEFAULT_DEVICE in .env.local).
 const DEFAULT_DEVICE = (import.meta.env.VITE_DEFAULT_DEVICE as string | undefined)?.trim() || '';
 
-
-let seq = 0;
-export const newId = (prefix: string) => `${prefix}${Date.now().toString(36)}${(seq++).toString(36)}`;
+// (ids for new things: app/ids.ts, still here for the modules that import it from the app)
+export { newId };
 
 // The show that was open last time. IndexedDB is the real store (see init()); the copy in
 // localStorage only gets the screen up straight away, and only when it belongs to the show that
@@ -260,7 +261,7 @@ class App {
   // a new look being built off stage (not a cue yet): the list it goes into when saved
   get unseenFresh(): CueList | null | undefined { const u = this.unseen; return u?.fresh ? this.show.cueLists.find((l) => l.id === u.list) ?? this.list ?? null : undefined; }
   // the engine the panels of Program work on
-  private get panelEngine(): Engine { return this.unseen?.shown ? this.unseen.engine : this.engine; }
+  get panelEngine(): Engine { return this.unseen?.shown ? this.unseen.engine : this.engine; }
   editUnseen(listId: string, cueId: string) {
     const l = this.show.cueLists.find((x) => x.id === listId), c = l?.cues.find((x) => x.id === cueId);
     if (!l || !c) return;
@@ -400,7 +401,7 @@ class App {
     return this.edited({ ok: true, said: `"${t.cue.name}" updated with your changes${elsewhere ? `. "${elsewhere.name}" is on stage` : ''}`, list: t.list.id, cue: t.cue.id }, hz);
   }
   // (the two programmers change places: Program has the edit's, everything else the stage's)
-  private swapUnseen(shown: boolean) {
+  swapUnseen(shown: boolean) {
     const u = this.unseen;
     if (!u || u.shown === shown) return;
     const mine = $state.snapshot(this.programmer) as Record<string, Values>;
@@ -629,12 +630,12 @@ class App {
   private recentUnis = new Map<number, number>();   // universe -> last time something was patched/driven there
   // The show's text as of the last step (what the next save compares with). Set from outside a step
   // (a quiet save, a show settled as it opens): the steps next to it are made again against it.
-  private get lastSnap() { return this.history.top; }
-  private set lastSnap(v: string) { this.history.retop(v); }
+  get lastSnap() { return this.history.top; }
+  set lastSnap(v: string) { this.history.retop(v); }
   // A plain copy of the show, refreshed after every burst of edits (each checkpoint). Panels that
   // read the whole show (preset use counts, cue pictures) use it: reading through Svelte's
   // proxies costs ~20x more and would freeze the output with a big show.
-  private rev = $state(0);
+  rev = $state(0);
   // the show's revision: goes up with every change (what a cache of things worked out from the show keys on)
   get showRev() { return this.rev; }
   plain = $derived.by(() => { void this.rev; return untrack(() => JSON.parse(this.lastSnap || 'null')) as Show; });
@@ -675,10 +676,10 @@ class App {
   });
   private dirtyTimer: ReturnType<typeof setTimeout> | undefined;
   // a click or a key may have changed the show and its save hasn't run yet (markDirty(…, false))
-  private savePending = false;
+  savePending = false;
   // a save is booked (the timer above runs): the show may differ from lastSnap. Neither this nor
   // savePending: lastSnap is the show as it is (Record skips turning it into text once more)
-  private saveDue = false;
+  saveDue = false;
   private writes = 0;
   private channel: BroadcastChannel | null = null;
   readonly tabId = newId('t');
@@ -3439,62 +3440,14 @@ class App {
   // What a Record changed besides the show (the programmer it emptied, where its list was, the
   // effects the cue took over): Undo puts those back as well, so after Ctrl+Z the stage and the
   // cards say the same thing (it said the cue before was LIVE while the new one's look stayed up)
-  private recUndo: { snap: string; list: string; cue: string; prog: Record<string, Values>; was: string; fx: string[] } | null = null;
+  recUndo: { snap: string; list: string; cue: string; prog: Record<string, Values>; was: string; fx: string[] } | null = null;
   // The effects running by hand: not the ones the song on the Timeline has running where it is (they
   // are the song's; a look changed on the way through it took them in and ran them ever after)
   // (nor the ones a Live page's tile switched on: the busk layer thrown over any look, not part of
   // the next look recorded; it took them in and they came with that look ever after, review 17)
-  private fromTile = new Set<string>();
-  private handEffects(): string[] {
-    if (this.unseen?.shown) return this.unseen.engine.liveEffects();
-    const tl = this.show.timeline, songs = tl?.items.length && (this.timeline.playing || this.parked) ? new Set(stateAt(tl.items, this.timeline.position).fx) : undefined;
-    const live = this.engine.liveEffects();
-    for (const id of this.fromTile) if (!live.includes(id)) this.fromTile.delete(id);
-    return live.filter((id) => !songs?.has(id) && !this.fromTile.has(id));
-  }
-  // What Record stores for these lights (and the lights of these effects) from the look `eng` makes
-  // now. `links`: preset links taken over from the cues on stage too (not for a new look off stage:
-  // nothing plays in its engine)
-  private recordValues(ids: string[], byHand: string[], eng: Engine, links: boolean, list?: CueList): Record<string, Values> {
-    const values: Record<string, Values> = {};
-    // ("Only changes", as desks record: just what the programmer holds, so in a play what earlier
-    // cues set keeps tracking through; otherwise each touched light's whole look, so the cue looks
-    // the same whatever played before it. The list's own choice, R22-4)
-    const onlyChanges = this.recordsChanges(list);
-    const look = this.lookToRecord(eng);
-    for (const id of ids) {
-      const s = look(id);
-      // Store references the programmer used (presets), plain values for everything else. (no
-      // look yet, straight after a change: the programmer's own values)
-      values[id] = s && !onlyChanges ? withProgrammer(stripResolved(s, this.caps(id)), this.programmer[id]) : JSON.parse(JSON.stringify(this.programmer[id]));
-      if (s && !onlyChanges && links) this.relink(id, values[id]);
-      trimCells(values[id], this.caps(id).cells);          // (never a cell the light doesn't have)
-      rawCells(values[id]);
-    }
-    // A cue that runs effects keeps the look of their lights too, so it looks the same whatever
-    // played before it.
-    if (!onlyChanges) for (const eid of byHand) {
-      const e = this.show.effects.find((x) => x.id === eid);
-      // (a colour or move effect that switches its lights on: one only it switched on keeps the
-      // level it showed. Its look's 0 was stored and held it dark when the cue played: a rainbow
-      // cue came out black. An effect on the level itself, a pulse, makes the level: not this.)
-      const lifts = !!e && paramsOf(e.kind, e.params).lightUp && EFFECT_MAP.get(e.kind)?.category !== 'intensity';
-      for (const fid of e ? (e.group ? this.show.groups.find((g) => g.id === e.group)?.fixtures ?? [] : e.fixtures ?? []) : [])
-        if (!values[fid] && look(fid)) {
-          values[fid] = stripResolved(look(fid)!, this.caps(fid));
-          if (links) this.relink(fid, values[fid]);
-          if (lifts && (eng.lastHeld.get(fid) ?? 0) < 0.5) values[fid].intensity = Math.round((this.stage[fid]?.intensity ?? 0) * 1000) / 1000;
-        }
-    }
-    return values;
-  }
-  // The look a Record or Update takes a light from: where its fade is going when one is still under
-  // way (a light 3 s into a 10 s sunrise is stored at the sunrise's full, not the 30 % it happens to
-  // be at, R22-1), else the look as it is
-  private lookToRecord(eng: Engine): (id: string) => Resolved | undefined {
-    const settled = eng.settled(this.show.fixtures.map((f) => f.id));
-    return (id) => settled[id] ?? this.look[id];
-  }
+  fromTile = new Set<string>();
+  // (Record, Update and how far an edit tracks: the bodies are in app/recording.svelte.ts)
+  private handEffects(): string[] { return rec.handEffects(this); }
   // Move in black for a play (R22-6), and how long after a light went out it moves: the cue on stage
   // takes it in at once (a head dark in it moves now, one fading out once it's out)
   setMarkMoves(list: CueList, on: boolean, delay?: number) {
@@ -3504,192 +3457,12 @@ class App {
     this.engine.refresh(list.id);
     if (delay === undefined) ui.toast(on ? `"${list.name}" moves its heads in black now: the M on a card says which lights it moves for which cue` : `"${list.name}" doesn't move in black any more`, 4000);
   }
-  record(into?: string, opt: { num?: number; fade?: number; name?: string; cueOnly?: boolean } = {}): boolean {
-    // (Record takes over what's on stage: Save or Leave first, recorded.ts says it. A new look built off
-    // stage is what Record is for there: it goes in as a new cue, the stage stays as it is)
-    if (this.unseen?.shown) return this.unseen.fresh ? this.recordFresh(opt.name) : false;
-    // (nothing changed since the last save: the show is lastSnap, no need to make it into text to
-    // find out. On a big show that's a tenth of a second, and Record made it twice, R21-10. The
-    // Record buttons don't book a save of their own: data-saves)
-    if (this.savePending || this.saveDue || this.holdUndo) this.checkpoint();
-    else this.thread.showChanged();
-    const before = this.lastSnap;
-    // (the show is that very text right now: the thread has it, no need to make it again for the
-    // next command. On a big rig it's a tenth of a second each time, and Record made it four times)
-    this.thread.showJsonIs(before, true);
-    this.recordedUnseen = '';
-    const ids = Object.keys(this.programmer), byHand = this.handEffects();
-    if (!ids.length && !byHand.length) return false;
-    const list = (into ? this.show.cueLists.find((l) => l.id === into) : undefined) ?? this.list ?? this.newList('Main');
-    const values = this.recordValues(ids, byHand, this.engine, true, list);
-    const st = this.engine.status(list.id);
-    // (by what was set by hand: the effects' own lights are said by the effects' names)
-    const named = this.suggestName(Object.fromEntries(ids.map((id) => [id, values[id]])), byHand);
-    const was = st.running && !st.releasing ? st.cue : '', prog = $state.snapshot(this.programmer) as Record<string, Values>;
-    // Effects running by hand go into the cue too, and the cue takes them over. (Before the
-    // show changes: a command takes the changed show to the output thread with it.)
-    const fx = this.engine.takeLiveEffects(byHand);
-    // In a list that's playing, the new cue goes right after the one on stage (a cue between 20 and
-    // 21 at the tech, a fix mid-show): GO carries on with what was next. Otherwise at the end.
-    // (only in a play: in a list of moods a new look goes at the end, the keys of the others stay)
-    let at = isPlay(list) && st.running && st.index >= 0 && st.index < list.cues.length - 1 ? st.index + 1 : list.cues.length;
-    if (opt.num !== undefined) { freezeNumbers(list); const k = list.cues.findIndex((_, i) => cueNum(list, i) > opt.num!); at = k < 0 ? list.cues.length : k; }
-    // (a card picked in a play that isn't the one on stage: after that card. Card 12 picked, cue 3 on
-    // stage from recording: the new cue went in as 3.5, the tech wanted 12.5)
-    const picked = this.cueSel.length === 1 ? list.cues.findIndex((c) => c.id === this.cueSel[0]) : -1;
-    const afterPick = opt.num === undefined && isPlay(list) && picked >= 0 && picked !== (st.running ? st.index : -1);
-    if (afterPick) at = picked + 1;
-    const cue: Cue = { id: newId('c'), name: '', values, fade: opt.fade ?? 2, advance: { mode: 'manual' } };
-    if (fx.length) cue.effects = fx;
-    this.liveFx = this.engine.liveEffects();
-    if (opt.num !== undefined) cue.num = opt.num; else numbersFor(list, at, [cue]);   // 20.5 when it goes between 20 and 21
-    // (put in between in a play: it tracks into the cues after it, said with Cue only, R22-5)
-    const tracked = at < list.cues.length ? this.trackFrom(list) : null;
-    this.trackNote = null;
-    list.cues.splice(at, 0, cue);
-    if (tracked) this.noteReach(list, 'record', tracked, [cue.id], Object.keys(values), !!opt.cueOnly, false);
-    cue.name = opt.name || named || `Cue ${cueNumber(list, at)}`;
-    // A page of your own with buttons for this list's looks gets one for the new look too, next
-    // to the others (the generated page follows the list by itself).
-    for (const pg of this.show.pages) {
-      const last = pg.widgets.reduce((at, w, i) => (w.type === 'cue' && w.list === list.id ? i : at), -1);
-      if (last >= 0) pg.widgets.splice(last + 1, 0, { id: newId('w'), type: 'cue', list: list.id, cue: cue.id });
-    }
-    // A cue numbered somewhere else in a play that's running (record cue 40 while on cue 3): it's
-    // stored, the play stays where it is, and the programmer keeps what it holds (nothing changes
-    // on stage; Clear lets go), as on a desk.
-    if ((opt.num !== undefined || afterPick) && isPlay(list) && st.running && at !== st.index + 1) {
-      this.recUndo = null;
-      this.cueSel = [cue.id];
-      this.markDirty(30);
-      if (this.trackNote) { this.checkpoint(); this.stampNote(); }
-      this.recordedAside = true;
-      return true;
-    }
-    this.recordedAside = false;
-    this.recUndo = { snap: before, list: list.id, cue: cue.id, prog, was, fx };
-    // The new cue takes over what's on stage, then the programmer lets go: nothing changes on
-    // stage, but the cue list owns it now.
-    this.engine.programmer = {};
-    this.programmer = {};
-    // (saved now, its picture right away: the jump needs the show on the output thread anyway, and
-    // so its text is made once)
-    this.thread.showChanged();
-    this.checkpoint(true);
-    this.stampNote();
-    // a list that was playing shows the new cue as it plays (its look is what's on stage); one that
-    // wasn't takes just this cue's own values: nothing changes on stage either way
-    this.engine.jumpTo(list.id, at, 0, 'safe', !st.running);
-    this.parkedBy = st.running || at === 0 ? null : list.id;
-    this.cueSel = [cue.id];                    // its settings are the ones on the right now
-    return true;
-  }
-  // A name from what's in a cue: the presets it uses most, the effects it runs, the machines it
-  // fires ("Warm white + Rainbow + Flames"), or "Off" for a blackout. Empty when there's nothing to say.
-  // The new look built off stage goes in as a cue of its own: where Record would put it (after the one
-  // on stage in a play that runs, else at the end), named from what's in it. Nothing changes on stage:
-  // nothing is fired, the stage's programmer stays as it was. Program is back on the stage then, with
-  // the new card picked (fire it from there, or from Live).
-  private recordFresh(name?: string): boolean {
-    const u = this.unseen;
-    if (!u?.fresh) return false;
-    this.swapUnseen(true);
-    const ids = Object.keys(this.programmer), byHand = u.engine.liveEffects();
-    if (!ids.length && !byHand.length) return false;
-    this.checkpoint();
-    const list = this.show.cueLists.find((l) => l.id === u.list) ?? this.list ?? this.newList('Main');
-    const values = this.recordValues(ids, byHand, u.engine, false, list);
-    const named = this.suggestName(Object.fromEntries(ids.map((id) => [id, values[id]])), byHand);
-    const fx = u.engine.takeLiveEffects(byHand);
-    const st = this.engine.status(list.id);
-    const at = isPlay(list) && st.running && st.index >= 0 && st.index < list.cues.length - 1 ? st.index + 1 : list.cues.length;
-    const cue: Cue = { id: newId('c'), name: '', values, fade: 2, advance: { mode: 'manual' } };
-    if (fx.length) cue.effects = fx;
-    numbersFor(list, at, [cue]);
-    list.cues.splice(at, 0, cue);
-    cue.name = name || named || `Cue ${cueNumber(list, at)}`;
-    for (const pg of this.show.pages) {
-      const last = pg.widgets.reduce((k, w, i) => (w.type === 'cue' && w.list === list.id ? i : k), -1);
-      if (last >= 0) pg.widgets.splice(last + 1, 0, { id: newId('w'), type: 'cue', list: list.id, cue: cue.id });
-    }
-    this.programmer = {};
-    this.leaveUnseen();
-    this.recUndo = null;
-    this.recordedAside = false;
-    this.recordedUnseen = cue.id;
-    this.currentList = list.id;
-    this.cueSel = [cue.id];
-    this.markDirty(30);
-    return true;
-  }
+  record(into?: string, opt: { num?: number; fade?: number; name?: string; cueOnly?: boolean } = {}): boolean { return rec.record(this, into, opt); }
+  private recordFresh(name?: string): boolean { return rec.recordFresh(this, name); }
   // the last Record (or Save) put a new look in off stage: its cue (what recorded.ts says differs)
   recordedUnseen = '';
-  suggestName(values: Record<string, Values>, effects: string[] = []): string {
-    const count = new Map<string, number>();
-    let lit = 0, off = 0;
-    for (const v of Object.values(values)) {
-      for (const ref of refsIn(v)) count.set(ref, (count.get(ref) ?? 0) + 1);
-      // (a light lit only by some of its cells is lit)
-      const cellLit = Object.values(v.cells ?? {}).some((c) => typeof c.intensity === 'number' && c.intensity > 0);
-      if (typeof v.intensity === 'number' || cellLit) { if ((typeof v.intensity === 'number' && v.intensity > 0) || cellLit) lit++; else off++; }
-    }
-    // Fog or Haze, by the machines that make it (a fog machine on next to a hazer switched off is fog)
-    const making = Object.entries(values).filter(([, v]) => [v.fog, v.haze].some((x) => typeof x === 'number' && x > 0)).map(([id]) => id);
-    const hazer = (id: string) => !!this.modeOf(id)?.channels.some((c) => c.attr === 'haze') && !this.modeOf(id)?.channels.some((c) => c.attr === 'fog');
-    const smoke = !making.length ? '' : making.every(hazer) ? 'Haze' : 'Fog';
-    const parts = [...count.entries()].sort((a, b) => b[1] - a[1]).slice(0, 2).map(([id]) => this.show.presets.find((p) => p.id === id)?.name).filter(Boolean) as string[];
-    const fxNames = effects.map((id) => this.show.effects.find((x) => x.id === id)?.name).filter((n): n is string => !!n);
-    const nPreset = parts.length;
-    // Lights set by hand while effects run: the lights first ("Fresnels 60 % + Spots: circles"), not
-    // just the effect that happened to be running (a Fresnel look named "Spots: circles")
-    if (!parts.length && fxNames.length) {
-      const litIds = Object.entries(values).filter(([, v]) => typeof v.intensity === 'number' && v.intensity > 0).map(([id]) => id);
-      if (litIds.length) {
-        const same = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x));
-        const who = this.show.groups.find((g) => same(g.fixtures, litIds))?.name
-          ?? (litIds.length === 1 ? this.show.fixtures.find((f) => f.id === litIds[0])?.name : undefined) ?? `${litIds.length} lights`;
-        const pcts = new Set(litIds.map((id) => Math.round((values[id].intensity as number) * 100)));
-        const pct = pcts.size === 1 ? [...pcts][0] : undefined;
-        parts.push(pct !== undefined && pct < 100 ? `${who} ${pct} %` : who);
-      }
-    }
-    parts.push(...fxNames.slice(0, 2));
-    if (fxNames.length > 2) parts.push(`${fxNames.length - 2} more`);
-    // the machines it fires, by name (a cue with flames in it says so, whatever else it does)
-    const MACHINE_NAME = { flame: 'Flames', sparks: 'Sparks', co2: 'CO2', confetti: 'Confetti', bubbles: 'Bubbles' } as const;
-    for (const [k, name] of Object.entries(MACHINE_NAME)) if (Object.values(values).some((v) => typeof v[k as keyof Values] === 'number' && (v[k as keyof Values] as number) > 0)) parts.push(name);
-    if (!parts.length && smoke && !lit) return smoke;            // a haze cue is "Haze", not "Off"
-    // (everything dark: "Off", not the position still in the programmer; a blackout cue read "Fan out" like cue 1)
-    if (off && !lit && !smoke && !fxNames.length && parts.length === nPreset) return 'Off';
-    if (!parts.length && off && !lit) return 'Off';
-    return parts.join(' + ');
-  }
-  // A part cue (R30-7): two times in one cue ("the side light 3 s slower"). The selected lights the cue
-  // sets move into a new cue right after it with its own fade and delay; the cue goes on to it at once
-  // (wait 0), so one GO runs both, side by side, and the part takes the cue's own advance (a GO, a
-  // follow) after it. Nothing changes on stage: a cue on stage keeps its look until the next GO.
-  makePart(listId: string, cueId: string, fade: number, delay = 0): EditResult {
-    const l = this.show.cueLists.find((x) => x.id === listId), i = l ? l.cues.findIndex((c) => c.id === cueId) : -1, c = l?.cues[i];
-    if (!l || !c) return { ok: false, said: 'Pick the cue first' };
-    const sets = Object.keys(c.values), fids = this.selected.filter((f) => sets.includes(f));
-    if (!fids.length) return { ok: false, said: `Select the lights for the part first: lights "${c.name}" sets (${sets.length})` };
-    if (fids.length === sets.length && !c.effects?.length) return { ok: false, said: `That's every light in "${c.name}": select only the ones for the part` };
-    this.checkpoint();
-    const st = this.engine.status(l.id);
-    if (st.running && !st.releasing && st.cue === c.id) this.engine.keepLook(l.id, fids);
-    const part: Cue = { id: newId('c'), name: `${c.name} (part)`, values: Object.fromEntries(fids.map((f) => [f, c.values[f]])), fade: Math.max(0, fade), advance: c.advance };
-    if (delay > 0) part.delay = delay;
-    for (const f of fids) delete c.values[f];
-    c.advance = { mode: 'wait', time: 0 };
-    numbersFor(l, i + 1, [part]);
-    l.cues.splice(i + 1, 0, part);
-    this.cueSel = [part.id];
-    this.thread.showChanged();
-    this.markDirty(0);
-    this.engine.refresh(l.id);
-    const k = fids.length, n = cueNumber(l, i + 1);
-    return { ok: true, undo: true, list: l.id, cue: part.id, said: `Part cue ${n} made: ${k === 1 ? '1 light' : `${k} lights`} with a ${part.fade} s fade${delay > 0 ? ` after ${delay} s` : ''}, started by "${c.name}" (it goes on at once)` };
-  }
+  suggestName(values: Record<string, Values>, effects: string[] = []): string { return rec.suggestName(this, values, effects); }
+  makePart(listId: string, cueId: string, fade: number, delay = 0): EditResult { return rec.makePart(this, listId, cueId, fade, delay); }
   // the cues moved last (the numbers that don't fit any more are theirs to change first)
   lastMoved: { list: string; ids: string[] } | null = null;
   // Numbers that go up again after a move, as few changed as can be (3 moved before 2 becomes 1.5,
@@ -3884,125 +3657,19 @@ class App {
     if (before) { this.noteReach(l, 'delete', before, [], fids, !!opt.cueOnly); if (opt.cueOnly) { this.markDirty(0); this.engine.refresh(l.id); } }
     return also;
   }
-  // A look taken from the stage, with its preset links (model/values.ts keepLinks): from `first`,
-  // then the cues played so far in every list that runs, the newest start first.
-  private relink(fid: string, v: Values, first: Values[] = []): Values {
-    const from = [...first], runs = this.show.cueLists.map((l) => ({ l, st: this.engine.status(l.id) })).filter((x) => x.st.running && !x.st.releasing).sort((a, b) => b.st.stamp - a.st.stamp);
-    for (const { l, st } of runs) for (let i = Math.min(st.index, l.cues.length - 1); i >= 0; i--) { const c = l.cues[i].values[fid]; if (c) from.push(c); }
-    if (!from.length) return v;
-    const presets = new Map(this.show.presets.map((p) => [p.id, p]));
-    return keepLinks(v, from, (x) => resolveValues(x, fid, presets));
-  }
-  // Re-record a cue: the programmer's fixtures, with their current look, replace what the cue had
-  // for them. Everything else in the cue stays.
-  // `listId`: the cue's list (default: the one open in Program)
-  // `opt.cueOnly`: the cues after it look as they did (what it changed doesn't track on, R22-5)
-  updateCue(id: string, listId = this.currentList, opt: { cueOnly?: boolean } = {}): boolean {
-    if (this.unseen?.fresh && this.unseen.shown) return false;     // (a new look off stage goes in as its own cue: Save)
-    // (the programmer is an off-stage edit's: it goes into that cue only, R30-1)
-    if (this.unseen?.shown && (this.unseen.cue !== id || this.unseen.list !== listId)) return false;
-    const list = this.show.cueLists.find((l) => l.id === listId), c = list?.cues.find((x) => x.id === id);
-    const ids = Object.keys(this.programmer);
-    const fx = this.handEffects();
-    this.trackNote = null;
-    if (!list || !c || (!ids.length && !fx.length)) return false;
-    // (how far it tracks: the cue as it was, the others are the same objects before and after)
-    const before = this.trackFrom(list, c.id, ids);
-    // (as Record does, R21-10: nothing changed since the last save, the show is lastSnap already, no
-    // need to turn it into text to find that out. U made the show into text three times on a 150 cue
-    // play, two long tasks, R22-11)
-    if (this.savePending || this.saveDue || this.holdUndo) this.checkpoint();
-    else this.thread.showChanged();
-    const look = this.lookToRecord(this.panelEngine);
-    for (const fid of ids) {
-      const s = look(fid);
-      if (!s) continue;
-      // the cue's own fog and haze stay unless the programmer sets them (the look never has them)
-      const old = c.values[fid] ?? {}, foggy = Object.fromEntries((['fog', 'haze'] as const).filter((k) => old[k] !== undefined).map((k) => [k, old[k]]));
-      // (only changes: the programmer's values merged into what the cue had, the rest of it stays)
-      const nv = this.recordsChanges(list) ? withProgrammer(JSON.parse(JSON.stringify(old)), this.programmer[fid]) : withProgrammer({ ...stripResolved(s, this.caps(fid)), ...foggy }, this.programmer[fid]);
-      this.relink(fid, nv, [old]);
-      trimCells(nv, this.caps(fid).cells);
-      c.values[fid] = rawCells(nv);                  // (its cells outside the proxies, see rawCells)
-    }
-    if (fx.length) { c.effects = [...new Set([...(c.effects ?? []), ...this.panelEngine.takeLiveEffects(fx)])]; this.liveFx = this.panelEngine.liveEffects(); }
-    if (before) this.noteReach(list, 'update', before, [c.id], ids, !!opt.cueOnly, false);
-    this.programmer = {};
-    if (!this.unseen?.shown) this.engine.programmer = {};
-    // (saved now, made into text once: the thread gets that very text, so the refresh after it
-    // doesn't make it again)
-    this.thread.showChanged();
-    if (this.holdUndo) this.markDirty(30); else this.checkpoint(true);
-    this.stampNote();
-    // (an update on stage: lights an earlier off-stage save kept as they were show what the cue has now,
-    // which is what the programmer just showed)
-    if (!this.unseen?.shown && this.engine.keptLook(list.id).length) this.engine.letKeptGo(list.id, ids);
-    this.engine.refresh();                     // if it's on stage, it shows the update right away
-    return true;
-  }
+  updateCue(id: string, listId = this.currentList, opt: { cueOnly?: boolean } = {}): boolean { return rec.updateCue(this, id, listId, opt); }
 
   // ---- tracking in a play (R22-4, R22-5): what Record keeps, how far an edit reaches, Cue only
-  // What Record and Update keep for this list: only the changes, or each touched light's whole look.
-  // The list's own choice; a list without one goes by the show's (settings.recordChanges, the old
-  // way: off unless set, so a show that was saved records as it did).
-  private stampNote() { if (this.trackNote) this.trackNote.rev = this.rev; }
-  recordsChanges(list?: CueList): boolean { return list?.record ? list.record === 'changes' : !!this.show.settings.recordChanges; }
-  setRecordChanges(list: CueList, on: boolean) {
-    this.checkpoint();
-    list.record = on ? 'changes' : 'looks';
-    this.markDirty(0);
-  }
+  recordsChanges(list?: CueList): boolean { return rec.recordsChanges(this, list); }
+  setRecordChanges(list: CueList, on: boolean) { return rec.setRecordChanges(this, list, on); }
   // The last edit to a play that changed other cues than the one it was on: which, and what they had
   // (so Cue only can put them back while nothing else changed since: `rev`).
   trackNote: { list: string; kind: 'update' | 'record' | 'delete' | 'move' | 'paste'; changed: string[]; before: Pick<Cue, 'id' | 'values'>[]; skip: string[]; fids: string[] | null; rev: number } | null = null;
-  // The play's cues as they are now, for reach() after an edit; `changing`: the one cue whose values
-  // the edit writes into (a copy of those, the rest are kept as they are). Not a play: nothing tracks.
-  private trackFrom(list: CueList, changing?: string, fids?: string[]): Pick<Cue, 'id' | 'values'>[] | null {
-    if (!isPlay(list)) return null;
-    return list.cues.map((c) => (c.id === changing ? { id: c.id, values: JSON.parse(JSON.stringify(fids ? Object.fromEntries(fids.filter((f) => c.values[f]).map((f) => [f, c.values[f]])) : c.values)) } : { id: c.id, values: c.values }));
-  }
-  // After an edit: how far it reached. `cueOnly`: put the other cues back at once (the command line's
-  // "cue only"). Otherwise kept for the toast, which offers it. `save`: settle the undo step now (the
-  // edit's own checkpoint comes later).
-  private noteReach(list: CueList, kind: NonNullable<typeof this.trackNote>['kind'], before: Pick<Cue, 'id' | 'values'>[], skip: string[], fids: string[] | null, cueOnly: boolean, save = true) {
-    const r = reach(before, list.cues, new Set(skip), fids ? new Set(fids) : null, cueOnly);
-    this.trackNote = null;
-    if (cueOnly || !r.changed.length) return;
-    this.trackNote = { list: list.id, kind, changed: r.changed, before, skip, fids, rev: -1 };
-    if (save) { this.checkpoint(); this.stampNote(); }
-  }
-  // (the command line's copy, move and delete go through this too)
-  noteTracked(list: CueList, kind: NonNullable<typeof this.trackNote>['kind'], before: Pick<Cue, 'id' | 'values'>[], skip: string[], fids: string[] | null, cueOnly: boolean) {
-    this.noteReach(list, kind, before, skip, fids, cueOnly);
-    if (cueOnly) this.engine.refresh(list.id);
-  }
-  // What the last edit did to the cues after it, in words ("Tracks on into cues 13 to 17"); empty when nothing.
-  get trackSaid(): string {
-    const n = this.trackNote, l = n && this.show.cueLists.find((x) => x.id === n.list);
-    if (!n || !l) return '';
-    const at = n.changed.map((id) => l.cues.findIndex((c) => c.id === id)).filter((i) => i >= 0).sort((a, b) => a - b);
-    if (!at.length) return '';
-    const what = cuesSaid(at.map((i) => cueNumber(l, i)), at, at.map((i) => l.cues[i].name)), one = at.length === 1, cap = what[0].toUpperCase() + what.slice(1);
-    if (n.kind === 'delete') return `${cap} ${one ? 'changes' : 'change'}: ${one ? 'it loses' : 'they lose'} what the deleted cue tracked into ${one ? 'it' : 'them'}`;
-    if (n.kind === 'move') return `${cap} ${one ? 'looks' : 'look'} different now`;
-    return `It tracks on into ${what}`;
-  }
-  // "Cue only" after the fact: the cues the last edit changed look as they did before it (its values
-  // written into the first of them, as a desk's cue only). One step to undo. How many values; 0:
-  // nothing to do, or something else changed since (then nothing is done).
-  cueOnly(): number {
-    const n = this.trackNote, l = n && this.show.cueLists.find((x) => x.id === n.list);
-    if (!n || !l) return 0;
-    this.checkpoint();
-    if (this.rev !== n.rev) { this.trackNote = null; return 0; }
-    const r = reach(n.before, l.cues, new Set(n.skip), n.fids ? new Set(n.fids) : null, true);
-    this.trackNote = null;
-    if (!r.pinned) return 0;
-    this.thread.showChanged();
-    this.checkpoint(true);
-    this.engine.refresh(l.id);
-    return r.pinned;
-  }
+  private trackFrom(list: CueList, changing?: string, fids?: string[]): Pick<Cue, 'id' | 'values'>[] | null { return rec.trackFrom(this, list, changing, fids); }
+  private noteReach(list: CueList, kind: NonNullable<typeof this.trackNote>['kind'], before: Pick<Cue, 'id' | 'values'>[], skip: string[], fids: string[] | null, cueOnly: boolean, save = true) { return rec.noteReach(this, list, kind, before, skip, fids, cueOnly, save); }
+  noteTracked(list: CueList, kind: NonNullable<typeof this.trackNote>['kind'], before: Pick<Cue, 'id' | 'values'>[], skip: string[], fids: string[] | null, cueOnly: boolean) { return rec.noteTracked(this, list, kind, before, skip, fids, cueOnly); }
+  get trackSaid(): string { return rec.trackSaid(this); }
+  cueOnly(): number { return rec.cueOnly(this); }
 
   // ---- effects
   // A new effect on the selection (or a group), started at once so you see it.
@@ -5545,7 +5212,7 @@ class App {
   }
   // The levels and knobs the song has where it's stopped stay (the stage is the song's there, not a
   // step brighter for being paused), each list's until it's moved by hand.
-  private parked: { at: number; stamps: Map<string, number> } | null = null;
+  parked: { at: number; stamps: Map<string, number> } | null = null;
   // Paused: the same, and a strobe or blinder that was going on goes on (never longer than a held flash)
   timelinePaused() {
     this.parkLevels();
