@@ -2122,7 +2122,11 @@ A show file only names its songs: their audio stays in the browser that loaded t
 says so). **Save with its songs** (in Shows, when the show has songs of its own) writes one
 `.luxdmx.zip` with the show and every song's audio, and your own 3D venue if there is one. Open
 that on the other computer the same way ("Open a show file", or drop it on the window) and the
-songs play there straight away, nothing to find again.
+songs play there straight away, nothing to find again. When that browser's storage is full (an
+iPad often is) the show still opens, and a warning says what didn't fit (*2 songs didn't fit in this
+browser: the cues and the timeline that play them will be silent*): free some space in Shows and
+open the file again before the show. The same for a show's own fixture types that can't go into My
+fixtures there: they stay in the show, the warning names them.
 
 **The same show in two tabs** (a bookmark opened twice): the last tab to save wins. The top bar
 says **open in another tab**, and in the tab whose copy is out of date, **changed in another tab**:

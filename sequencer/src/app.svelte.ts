@@ -2992,7 +2992,18 @@ class App {
   // My fixtures: types from outside the built-in set are kept in the browser for other shows.
   myTypes = $state.raw<FixtureType[]>([]);
   async refreshMyTypes() { try { this.myTypes = await listMyTypes(); } catch { this.myTypes = []; } }
-  remember(t: FixtureType) { if (t.source !== 'generic') saveMyType(t).then(() => this.refreshMyTypes()).catch(() => {}); }
+  // (said when it can't be kept: a full or blocked store kept nothing and said nothing, R30-13)
+  remember(t: FixtureType) { if (t.source !== 'generic') saveMyType(t).then(() => this.refreshMyTypes(), () => ui.warn(`"${t.model}" couldn't go into My fixtures (this browser's storage is full or blocked). It's still in this show`, 10000)); }
+  // Fixture types into My fixtures, each tried (one that won't go doesn't stop the rest): how many went in.
+  // The ones that didn't are said once (R30-13).
+  private async rememberAll(types: FixtureType[]): Promise<number> {
+    let ok = 0;
+    for (const t of types) { try { await saveMyType(t); ok++; } catch { /* counted below */ } }
+    if (types.length) await this.refreshMyTypes();
+    const lost = types.length - ok;
+    if (lost) ui.warn(`${lost === 1 ? `"${types.find((t) => !this.myTypes.some((m) => m.id === t.id))?.model ?? 'A fixture type'}"` : `${lost} fixture types`} couldn't go into My fixtures here (this browser's storage is full or blocked). ${lost === 1 ? "It's" : "They're"} still in the show`, 12000);
+    return ok;
+  }
   async forgetMyType(id: string) { await deleteMyType(id); await this.refreshMyTypes(); }
   // `cellMaps`: per mode, where each old cell went (a run of cells taken out of the editor moves the
   // ones after it down): the looks of its lights follow, so a recorded rim stays on the rim.
@@ -5096,12 +5107,11 @@ class App {
       newId: () => newId('s'),
     });
     const known = new Set(this.myTypes.map((t) => t.id)), theirs = b.types.filter((t) => !known.has(t.id));
-    for (const t of theirs) await saveMyType(t).catch(() => {});
-    if (theirs.length) await this.refreshMyTypes();
+    const typesIn = await this.rememberAll(theirs);
     await this.refreshShows();
     const n = (a: string[]) => a.length, parts = [
       n(r.added) && `${n(r.added)} added`, n(r.replaced) && `${n(r.replaced)} replaced`, n(r.copies) && `${n(r.copies)} kept as a copy`,
-      n(r.same) && `${n(r.same)} already here as they are`, n(r.skipped) && `${n(r.skipped)} left out`, theirs.length && `${theirs.length} of My fixtures added`,
+      n(r.same) && `${n(r.same)} already here as they are`, n(r.skipped) && `${n(r.skipped)} left out`, typesIn && `${typesIn} of My fixtures added`,
     ].filter(Boolean);
     ui.toast(`Backup opened: ${parts.join(', ') || 'nothing in it'}.`, 7000);
     return r;
@@ -5182,8 +5192,12 @@ class App {
       if (mvr) return this.openMvr(bytes, file.name);
       if (isBackup(bytes)) { await this.restoreBackup(bytes); return { backup: true }; }      // (every show: put back, asking about each one here already)
       const b = unbundle(bytes);
-      for (const s of b.songs) await putSong(s.key, s.blob).catch(() => {});
-      if (b.model) await putModel(b.model.key, b.model.blob).catch(() => {});
+      // (each tried; what didn't fit is said once, after the show is open: a song that isn't here is a
+      // cue that plays nothing on the night, R30-13)
+      let lost = 0, model = false;
+      for (const s of b.songs) await putSong(s.key, s.blob).catch(() => { lost++; });
+      if (b.model) await putModel(b.model.key, b.model.blob).catch(() => { model = true; });
+      if (lost || model) { this.storeLost = { songs: lost, model }; this.sayStoreLost(); }
       file = new File([b.json], file.name.replace(/\.zip$/i, '.json'), { type: 'application/json' });
     }
     const text = await file.text();
@@ -5219,12 +5233,23 @@ class App {
     // its own types (made by hand on another laptop) go into My fixtures here too, for the next show
     const known = new Set(this.myTypes.map((t) => t.id));
     const theirs = (s.fixtureTypes ?? []).filter((t) => t.source !== 'generic' && !known.has(t.id));
-    if (theirs.length) { for (const t of theirs) await saveMyType(t).catch(() => {}); await this.refreshMyTypes(); }
+    await this.rememberAll(theirs);
     // (with no song on it the Timeline is empty: its looks are on Live)
     if (this.view === 'timeline' && !s.timeline?.items.length) this.view = s.cueLists.some((l) => l.cues.length) ? 'live' : 'program';
     this.sayRepaired(notes);
     this.repaired = notes.length > 0;
     return undefined;
+  }
+  // What of a show's bundle didn't fit in this browser's store (its songs, its 3D venue): said at once,
+  // as a warning that stays next to the "Opened" message that follows
+  private storeLost: { songs: number; model: boolean } | null = null;
+  private sayStoreLost() {
+    const l = this.storeLost;
+    this.storeLost = null;
+    if (!l) return;
+    const parts = [l.songs ? `${l.songs === 1 ? '1 song' : `${l.songs} songs`} didn't fit in this browser: the cues and the timeline that play ${l.songs === 1 ? 'it' : 'them'} will be silent` : '',
+      l.model ? `the 3D venue didn't fit: the stage shows without it` : ''].filter(Boolean);
+    ui.warn(`${parts.join('; ').replace(/^./, (c) => c.toUpperCase())}. Free some space (Shows: delete old ones, or the songs of shows you don't need) and open the file again`, 15000);
   }
   // the file each show here was opened from in this tab (its text as plainOf has it) and its last change then
   private openedFrom = new Map<string, { sum: string; changed: string }>();
