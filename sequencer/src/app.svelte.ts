@@ -5,7 +5,6 @@
 // lets a fog timer or a house-light list run next to the show without being recorded into it.
 import { planToWorld, roomFor } from './stage3d/geometry';
 import { reconcile } from './model/reconcile';
-import { pinHash } from './model/pin';
 import { placeNew } from './model/place';
 import { freezeGroupNumbers, nextGroupNumber } from './model/groupnum';
 import { focusEntry, focusOf, hangOf, putFocus, putHang, putRoom, roomOf, sameHang } from './model/venueKeep';
@@ -33,7 +32,7 @@ import type { EditResult } from './app/edit';
 import { cueRisk, isGated, isHeld, isKinetic, isMachine, listRisk } from './model/safety';
 import { machines, plainFrom } from './ui/risk';
 import { addStandardPresets } from './content/presets';
-import { buskingPages, isMachineList } from './content/busking';
+import { isMachineList } from './content/busking';
 import { fromQxw, type QxwReport } from './import/qxw';
 import { toQxw } from './export/qxw';
 import { cueSheetCsv, cueSheetHtml } from './export/cuesheet';
@@ -48,7 +47,7 @@ import { toDxf } from './export/dxf';
 import { fromMvrFile, mvrSaid, type MvrReport } from './import/mvr';
 import { onMidi, onMidiClock, onMidiInputs } from './input/midi';
 import { MidiClock } from './input/midiClock';
-import { FogDuty, dutyOf } from './model/fogDuty';
+import { FogDuty } from './model/fogDuty';
 import { steadyPulse } from './input/tempo';
 import { MidiIn } from './app/midi.svelte';
 import { describeChange } from './model/diff';
@@ -95,6 +94,9 @@ import * as rec from './app/recording.svelte';
 import { newId } from './app/ids';
 import * as store from './app/persist.svelte';
 import { KEY, KEY_ID, PRETTY_MAX, freshShow, textSum } from './app/persist.svelte';
+import * as live from './app/livePages.svelte';
+import { GROUP_FLASH_MAX, HOLD_MS, MAX_FOG } from './app/livePages.svelte';
+export { HOLD_MS, MAX_FOG };
 export { PRETTY_MAX };
 
 
@@ -144,17 +146,12 @@ function keptHeld(): Record<string, { v: number; at: number }> {
 const hasLocks = () => typeof navigator !== 'undefined' && !!(navigator as unknown as { locks?: LockManager }).locks?.request;
 const COLD_WITHIN = 3 * 3600_000;   // ms: a tablet restarted during the evening, not the next morning (the box may have been off)
 const GO_GUARD_MS = 300;     // a second GO this soon on the same list is a double press (a beat at 200 BPM still gets through)
-const GROUP_FLASH_MAX = 30;         // seconds a held flash button stays on at most
-export const HOLD_MS = 400;          // how long a "hold to fire" button wants holding
-export const MAX_FOG = 60;          // and a fog button, whatever its own maximum says
 // the Drop's hit Auto GO fires on a drop ("by the energy", its hit ticked): a bar long, then let go
 // (deleting this many cues at once asks first, review 28)
 export const DELETE_ASKS = 5;
 // seconds a look saved off stage into the cue on stage takes to fade in, when asked to (R30-2)
 export const KEPT_FADE = 3;
 const AUTO_DROP: Widget = { id: 'auto:drop', type: 'special', do: 'drop' };
-const fmtPer = (s: number) => (s % 60 ? `${s} s` : `${s / 60} min`);
-const fmtWait = (s: number) => (s < 60 ? `${Math.ceil(s)} s` : `${Math.floor(s / 60)}:${String(Math.ceil(s % 60)).padStart(2, '0')}`);
 // A fog timer's pause is at least this long, and at least as long as its burst (machines reheat).
 export const fogPause = (minutes: number, seconds: number) => Math.max(minutes * 60 - seconds, 15, seconds);
 // A box every show without one gets (local setups: VITE_DEFAULT_DEVICE in .env.local).
@@ -404,7 +401,7 @@ class App {
     this.liveFx = this.panelEngine.liveEffects();
   }
   // something for the stage, whatever Program shows (a colour tapped on a phone, Release all)
-  private onStage<T>(f: () => T): T {
+  onStage<T>(f: () => T): T {
     const was = !!this.unseen?.shown;
     if (was) this.swapUnseen(false);
     try { return f(); } finally { if (was) this.swapUnseen(true); }
@@ -876,7 +873,7 @@ class App {
     ui.toast(`Blind: the stage here shows what you do, the lights keep the look they had${machines ? ' (fog, haze and the machines stop)' : ''}. Nothing new goes out.`, 6000);
   }
   private setFrozen(f: Map<number, Uint8Array> | null) { this.frozen = f; this.frozenDark = null; }
-  private keepOutput() {
+  keepOutput() {
     OUTPUT_TAB.set(this.output);
     if (this.output === 'live' && this.show.pages.some((p) => p.locked)) OUTPUT_LOCKED_LIVE.set(true);
     else OUTPUT_LOCKED_LIVE.remove();
@@ -1408,7 +1405,7 @@ class App {
   // Going away, hidden, frozen, or another show coming in: flushSave() writes what's waiting first.
   pendingSave: string | null = null;
   saveSoon: ReturnType<typeof setTimeout> | undefined;
-  private persist(json: string, now = false): Promise<void> { return store.persist(this, json, now); }
+  persist(json: string, now = false): Promise<void> { return store.persist(this, json, now); }
   flushSave(): Promise<void> { return store.flushSave(this); }
   // The other tab saved this show after this one, and now this one saves over it: what was done there
   // stays, as a show of its own in Shows (one copy, the newest: it was just gone).
@@ -3940,69 +3937,13 @@ class App {
   addStandardPresets() { return addStandardPresets(this.show); }
 
   // ---- live pages
-  // A show without a page of its own gets the generated one, built once per change of the show:
-  // through the show's proxies that's ~100 ms on the big demo, and the phone remote reads `pages`
-  // (and `livePage`) several times a tick. Built on every read, a phone on the demo froze the laptop.
-  get pages(): Page[] {
-    if (this.show.pages.length) return this.show.pages;
-    const show = this.show, rev = this.rev, go = this.goList, c = this.generated;
-    if (c && c.show === show && c.rev === rev && c.go === go) return c.pages;
-    const pages = untrack(() => buskingPages(show, go));
-    this.generated = { show, rev, go, pages };
-    return pages;
-  }
-  private generated: { show: Show; rev: number; go: string; pages: Page[] } | null = null;
-  // A locked live page is the service mode for the whole show: only playing, nothing that edits
-  // or leaves it (other pages can still be played, they're locked too).
-  // Pages first: with nothing locked this never reads the view, so switching views doesn't rebuild Live's GO strip.
-  get locked() { return this.show.pages.some((p) => p.locked) && this.view === 'live'; }
-  // Lock (or unlock) every page for the service; locking also leaves Edit mode, whoever asks.
-  // Not an undo step: Ctrl+Z never locks or unlocks (after unlocking, it locked the page again
-  // instead of taking back what was done); every step Undo restores keeps the lock as it is now.
-  lockShow(on: boolean) {
-    this.checkpoint();                       // (what came before is its own step)
-    const pages = this.ownPages();
-    for (const p of pages) p.locked = on;
-    if (on) {
-      this.editPage = false; this.show.settings.lockPage = pages.some((p) => p.id === this.page) ? this.page : pages[0].id;
-      if (this.livePage?.go === false) this.autoGo = 0;      // a staff page: its looks stay as tapped
-    }
-    else { if (this.show.settings.lockPage && pages.some((p) => p.id === this.show.settings.lockPage)) this.page = this.show.settings.lockPage; delete this.show.settings.lockPage; }
-    this.keepOutput();
-    this.quietSave();
-  }
-  // The show saved as it is now without making an undo step of the change (the lock)
-  private quietSave() {
-    const json = JSON.stringify(this.show);
-    this.thread.showChanged(); this.thread.showJsonIs(json);
-    if (json === this.lastSnap) return;
-    this.lastSnap = json; this.rev++;
-    this.persist(json);
-  }
-  // A forgotten PIN (or a show someone else locked): open the app with #unlock and confirm.
-  async unlockByLink() {
-    if (!this.show.pages.some((p) => p.locked)) return;
-    if (!(await ui.confirm('Unlock this show?', 'For a forgotten PIN: the show is unlocked and its PIN removed. Lock it again (and set a new PIN) from the padlock in Live.', 'Unlock', false))) return;
-    this.lockShow(false);
-    delete this.show.settings.lockPin;
-    ui.toast('Unlocked, the PIN is gone');
-  }
-  // Lock with a PIN: asks for it (empty: none), keeps it with the show, locks. False: cancelled.
-  async pinLock(): Promise<boolean> {
-    // (the show keeps only the PIN's hash: it can't be shown again; empty keeps the one it has)
-    const has = !!this.show.settings.lockPin;
-    const pin = await ui.ask('Lock with a PIN', '', { label: 'PIN', ok: 'Lock', digits: true, empty: true,
-      hint: has ? '3 to 8 digits. Empty: the PIN it has now.' : '3 to 8 digits. Empty: no PIN, holding the padlock unlocks.',
-      check: (v) => (!v ? '' : /\D/.test(v) ? 'Digits only' : v.length < 3 || v.length > 8 ? 'A PIN is 3 to 8 digits' : ''),
-      body: 'This page only, for playing: no other pages, no editing, no masters. Holding the padlock asks for the PIN.' });
-    if (pin === null) return false;
-    const p = pin.trim();
-    if (p && !/^\d{3,8}$/.test(p)) { ui.toast('A PIN is 3 to 8 digits'); return false; }
-    if (p) this.show.settings.lockPin = pinHash(p);
-    this.lockShow(true);
-    ui.toast(p || has ? 'Locked for the show. Hold the padlock and type the PIN to unlock.' : 'Locked for the show: only playing. Hold the padlock to unlock.', 4000);
-    return true;
-  }
+  // (the Live pages, their buttons, holds and fog: the bodies are in app/livePages.svelte.ts)
+  get pages(): Page[] { return live.pages(this); }
+  generated: { show: Show; rev: number; go: string; pages: Page[] } | null = null;
+  get locked() { return live.locked(this); }
+  lockShow(on: boolean) { return live.lockShow(this, on); }
+  unlockByLink() { return live.unlockByLink(this); }
+  pinLock(): Promise<boolean> { return live.pinLock(this); }
   // A box the red bar speaks for: it was live and dropped, or it isn't connected while the lights
   // are expected on (the show locked for the service, not in a second tab; or picked up after a
   // restart and playing). The box's pill then leaves the button to the bar.
@@ -4024,277 +3965,40 @@ class App {
     const playing = Object.values(this.status).some((s) => s?.running);
     return ((this.locked && !this.othersPlay) || (playing && this.coldStart)) && b.state !== 'opening' && b.state !== 'asking';
   }
-  // The live page on screen: the locked one while locked, else the one picked.
-  get livePage(): Page | undefined {
-    const pages = this.pages, lp = this.locked ? this.show.settings.lockPage : undefined;
-    return (lp && pages.find((p) => p.id === lp)) || pages.find((p) => p.id === this.page) || pages[0];
-  }
-  // Live's next or previous page (PageDown / PageUp, a Next page button, a pedal), round at the ends.
-  // Not while locked for the service: the page it was locked on is the only one then.
-  stepPage(by: 1 | -1): boolean {
-    const ps = this.pages;
-    if (this.locked) { ui.toast('Locked for the show: this page only', 2500); return false; }
-    if (ps.length < 2) return false;
-    const i = Math.max(0, ps.findIndex((p) => p.id === this.page));
-    this.page = ps[(i + by + ps.length) % ps.length].id;
-    return true;
-  }
-  // The generated page becomes a real one the moment you edit it.
-  ownPages() {
-    if (!this.show.pages.length) { this.show.pages.push(...buskingPages(this.show, this.goList)); if (!this.show.pages.some((p) => p.id === this.page)) this.page = this.show.pages[0].id; }
-    return this.show.pages;
-  }
-  // On a page locked for the service the masters are out of reach: a slip of the thumb mustn't take
-  // the room dark or stop the show (Blackout: holding the one at the top).
-  lockedOut(w: Widget) {
-    // (every level fader alike: an effect's went on working while a list's was greyed; one that whoever
-    // locked it ticked "Works while locked" stays in reach: the house lights for the video, review 28)
-    return this.locked && ((w.type === 'fader' && !w.whileLocked && (w.target === 'grand' || w.target === 'list' || w.target === 'bpm' || w.target === 'fxSpeed' || w.target === 'fxSize' || w.target === 'effect' || w.target === 'group'))
-      || (w.type === 'special' && (w.do === 'fadeOut' || w.do === 'releaseAll' || w.do === 'tap' || w.do === 'one' || w.do === 'blackout')));
-  }
+  get livePage(): Page | undefined { return live.livePage(this); }
+  stepPage(by: 1 | -1): boolean { return live.stepPage(this, by); }
+  ownPages() { return live.ownPages(this); }
+  lockedOut(w: Widget) { return live.lockedOut(this, w); }
   // counts up at each look or list button pressed by hand (Live's bar about Blind calls on it)
   handPress = $state(0);
   // A button set to "hold to fire": it goes only once it's held HOLD_MS (a tile, its key, a pad), so
   // a foot brushing the pedal or a stray tap doesn't put the blinders on; let go sooner: nothing, said
-  private holding = new Map<string, ReturnType<typeof setTimeout> | 'fired'>();
-  // `at`: when it was pressed (the event's own time, ms on the performance.now() clock), for Tap
-  fireWidget(w: Widget, down: boolean, instant = false, at?: number) {
-    if (!w.hold || instant || this.lockedOut(w)) return this.fireNow(w, down, at);
-    const was = this.holding.get(w.id);
-    if (down) {
-      if (was) return;                                   // (a key's repeat, a second finger)
-      this.holding.set(w.id, setTimeout(() => { this.holding.set(w.id, 'fired'); this.fireNow(w, true); }, HOLD_MS));
-      return;
-    }
-    this.holding.delete(w.id);
-    if (was === 'fired') return this.fireNow(w, false);
-    if (was) { clearTimeout(was); ui.toast(`${w.label || 'This button'}: hold it a moment to fire`, 2000); }
-  }
-  private fireNow(w: Widget, down: boolean, at?: number) {
-    if (down && (w.type === 'cue' || (w.type === 'list' && w.action !== 'release' && w.action !== 'select'))) this.handPress++;
-    if (this.lockedOut(w)) {
-      if (down) ui.toast(w.type === 'special' && w.do === 'blackout' ? 'Locked for the show: hold Blackout at the top' : 'Locked for the show: this one is out of reach until you unlock', 2500);
-      return;
-    }
-    // a machine's shot that won't come out: it plays (the stage shows it), and says why (blind:
-    // nothing goes out; safe: confetti, flames, sparks and CO2 wait for arming; bubbles just blow)
-    if (down && w.type === 'list' && (!this.sfxArmed || this.output !== 'live')) {
-      const l = this.show.cueLists.find((x) => x.id === w.list);
-      const gated = !!l && isMachineList(l, this.isMachineFx) && (listRisk(this.show, l.id, machines(this.show)) === 'hazard' || listRisk(this.show, l.id, machines(this.show)) === 'once');
-      if (l && this.output !== 'live' && isMachineList(l, this.isMachineFx)) ui.toast(`${l.name}: blind, so nothing goes out (the stage here shows it).`, 5000);
-      else if (gated) ui.toast(`${l!.name}: the machines are safe, so nothing fires (the stage here shows it). Hold Arm at the top to arm them.`, 5000);
-    }
-    switch (w.type) {
-      case 'list': {
-        if (w.action === 'flash') { const list = w.list; this.engine.flash(list, down); this.capHold(w.id, down, () => this.engine.flash(list, false)); return; }
-        if (!down) return;
-        if (w.action === 'select') { this.chooseLiveList(w.list); return; }
-        if (w.action === 'go') this.go(w.list);                       // (the double-press guard: tiles, pads, phones)
-        else if (w.action === 'back') this.back(w.list);
-        else if (w.action === 'toggle') { this.keepMoment(); if (!this.engine.isOn(w.list)) { this.played(w.list); this.followSel = true; } this.engine.toggle(w.list); }   // (switching one off isn't a look going up)
-        else if (w.action === 'release') { this.keepMoment(); this.engine.release(w.list); }
-        else if (w.action === 'solo') {
-          this.keepMoment();
-          this.played(w.list);
-          for (const l of this.show.cueLists) if (l.id !== w.list && (l.priority ?? 'normal') !== 'high' && this.engine.isOn(l.id)) this.engine.release(l.id);
-          this.engine.start(w.list);
-          this.followSel = true;
-        }
-        return;
-      }
-      case 'cue': {
-        if (!down) return;
-        const l = this.show.cueLists.find((x) => x.id === w.list);
-        const i = l?.cues.findIndex((c) => c.id === w.cue) ?? -1;
-        const st = this.engine.status(w.list);
-        // the look that's already on (or fading in): a second tap leaves it alone, no restart, no jump
-        // (but it does what any look tap does: ends a blackout, brings a faded-out master back)
-        if (i < 0) return;
-        if (st.running && !st.releasing && st.at === i) { if (this.blackout || this.fadedOut) this.played(); return; }
-        this.keepMoment();
-        this.played(w.list);
-        this.engine.jumpTo(w.list, i);
-        this.pressToSong(`list:${w.list}`, { do: 'goto', list: w.list, cue: w.cue }, at);
-        // (the picked card follows, as with GO: Update in Program went into a card picked earlier, the
-        // tweak vanished from the stage and a look not playing got it, review 17)
-        this.followSel = true;
-        this.songTakesOver(w.list);
-        this.holdAuto(w.list);
-        return;
-      }
-      case 'effect':
-        if (w.action === 'flash') { const fx = w.effect; this.flashEffect(fx, down); this.capHold(w.id, down, () => this.flashEffect(fx, false)); this.holdToSong(w.id, down, 'fx', { do: 'effect', effect: fx, on: true }, at); }
-        else if (down) {
-          this.onStage(() => { this.toggleEffect(w.effect); if (this.engine.liveEffects().includes(w.effect)) this.fromTile.add(w.effect); else this.fromTile.delete(w.effect); });
-          this.holdToSong(`fx:${w.effect}`, this.engine.liveEffects().includes(w.effect), 'fx', { do: 'effect', effect: w.effect, on: true }, at);
-        }
-        return;
-      case 'fog':
-        if (down) this.fogOn(w.id, w.fixtures, w.level, w.max); else this.fogOff(w.id);
-        return;
-      case 'group': {
-        const g = this.show.groups.find((x) => x.id === w.group);
-        if (!g) return;
-        if (down) {
-          this.holdOn(w.id, Object.fromEntries(g.fixtures.map((id) => [id, groupFlash(g, id, this.caps(id).cells, { intensity: w.level, ...(w.strobe ? { strobe: w.strobe } : {}), ...(w.white ? { color: { r: 1, g: 1, b: 1 } } : {}) })])));
-          this.fogUntil = { ...this.fogUntil, [w.id]: performance.now() + GROUP_FLASH_MAX * 1000 };   // never stuck on
-        } else this.fogOff(w.id);
-        return;
-      }
-      case 'preset':
-        // a colour or a position over what's playing, until it's tapped again (or Clear): the looks
-        // go on underneath. Another one for the same lights takes its place.
-        if (down) this.onStage(() => this.tapPreset(w.preset, w.group));
-        return;
-      case 'song':
-        // the set list on stage: Play / pause, Next song, Next part (a tap, a key, a pedal)
-        if (!down) return;
-        if (w.do === 'next') this.nextSong(); else if (w.do === 'part') this.nextPart(); else this.songPlay();
-        return;
-      case 'special':
-        // Blinder: every light full white while held. Drop: that, plus the strobes going and a fog
-        // burst (fog with its usual hard maximum). Both let go on release, and never stay on.
-        if (w.do === 'blinder' || w.do === 'drop') {
-          const hit: BurstAttr = w.do === 'drop' ? 'strobe' : 'blinder';
-          this.holdToSong(w.id, down, 'special', { do: 'burst', attr: hit, seconds: 1 }, at);
-          if (!down) { this.fogOff(w.id); this.fogOff(`${w.id}:fog`); return; }
-          const light = this.show.fixtures.filter((f) => { const c = this.caps(f.id); return !c.fog && (c.intensity || c.color || c.white || c.cct); });
-          // Drop: the strobes strobe; a rig without any strobes the whole rig (a light with no strobe
-          // channel blinks its level, see the engine)
-          const own = w.do === 'drop' ? light.filter((f) => this.kinds[f.id] === 'strobe' || (this.caps(f.id).strobe && !this.caps(f.id).color)) : [];
-          const strobes = w.do === 'drop' && !own.length ? light : own;
-          this.holdOn(w.id, Object.fromEntries([
-            ...light.map((f) => [f.id, { intensity: 1, color: { r: 1, g: 1, b: 1 }, strobe: 0 }]),
-            ...strobes.map((f) => [f.id, { intensity: 1, ...(own.length ? {} : { color: { r: 1, g: 1, b: 1 } }), strobe: 0.85 }]),
-          ]));
-          this.fogUntil = { ...this.fogUntil, [w.id]: performance.now() + GROUP_FLASH_MAX * 1000 };
-          const fog = this.show.fixtures.filter((f) => this.caps(f.id).fog).map((f) => f.id);
-          if (w.do === 'drop' && fog.length && !w.noFog) this.fogOn(`${w.id}:fog`, fog, 1, 10);
-          return;
-        }
-        if (!down) return;
-        if (w.do === 'blackout') { if (this.pressBlackout(at)) this.pressToSong('special', { do: 'blackout', on: this.blackout }, at); }
-        else if (w.do === 'fadeOut') this.pressFadeOut(w.seconds ?? 5, at);
-        else if (w.do === 'releaseAll') this.onStage(() => { this.releaseAll(); if (this.onlyTapped) this.programmer = {}; });   // (the colours tapped on Live too)
-        else if (w.do === 'tap') this.tap(at !== undefined ? at / 1000 : undefined);   // (when it was pressed: a busy page handles it late)
-        else if (w.do === 'one') this.setOne(at !== undefined ? at / 1000 : undefined);
-        else if (w.do === 'nextPage' || w.do === 'prevPage') this.stepPage(w.do === 'nextPage' ? 1 : -1);
-        else if (w.do === 'stopEffects') {
-          // everything stops moving: the ones started by hand, and the ones the cues on stage run
-          // (their looks stay; the next cue brings its own effects again), said so
-          this.stopAllEffects();
-          const fromCues = this.engine.muteCueEffects();
-          if (fromCues.length) {
-            const names = fromCues.map((id) => this.show.effects.find((e) => e.id === id)?.name).filter(Boolean);
-            ui.toast(`Stopped, ${names.join(', ')} too (${names.length > 1 ? 'they come' : 'it comes'} back with the next cue that runs ${names.length > 1 ? 'them' : 'it'})`, 5000);
-          }
-        }
-        return;
-    }
-  }
-  consoleLevel(to: string): number {
-    const [k, id] = to.split(/:(.*)/s);
-    if (k === 'grand') return this.grandMaster;
-    if (k === 'list') { const s = this.engine.status(id); return s.running && !s.releasing ? s.master : 0; }
-    if (k === 'group') return this.groupMasters[id] ?? 1;
-    return this.look[id]?.intensity ?? 0;
-  }
-  // A console fader by what it moves ('grand', 'list:<id>', 'group:<id>', 'light:<id>')
-  consoleFader(to: string, v: number) {
-    v = Math.max(0, Math.min(1, v));
-    const [k, id] = to.split(/:(.*)/s);
-    if (k === 'grand') this.grandMaster = v;
-    else if (k === 'list' && this.show.cueLists.some((l) => l.id === id)) {
-      const was = this.engine.status(id);
-      this.playbackFader(id, v);
-      // (started from a controller: said when it would fire machines that aren't armed)
-      if (v > 0.03 && (!was.running || was.releasing)) { const n = this.safeNote(id); if (n) ui.toast(`${this.show.cueLists.find((l) => l.id === id)?.name}${n}`, 3000); }
-    }
-    else if (k === 'group' && this.show.groups.some((g) => g.id === id)) this.groupMasters = { ...this.groupMasters, [id]: v };
-    else if (k === 'light' && this.show.fixtures.some((f) => f.id === id)) this.setLevelOf([id], v);
-  }
+  holding = new Map<string, ReturnType<typeof setTimeout> | 'fired'>();
+  fireWidget(w: Widget, down: boolean, instant = false, at?: number) { return live.fireWidget(this, w, down, instant, at); }
+  consoleLevel(to: string): number { return live.consoleLevel(this, to); }
+  consoleFader(to: string, v: number) { return live.consoleFader(this, to, v); }
   pickupAt = $state<{ id: string; v: number } | null>(null);     // a MIDI fader on the live page not caught up yet
-  setFader(w: Widget, v: number) {
-    if (w.type !== 'fader' || this.lockedOut(w)) return;
-    // (the tempo goes to the output thread as it is, not in the show: only a save then)
-    if (w.target === 'bpm') this.markDirty(350, false);
-    else if (w.target === 'effect') this.markDirty();
-    v = Math.max(0, Math.min(1, v));
-    if (w.target === 'grand') this.grandMaster = v;
-    else if (w.target === 'bpm') this.show.settings.bpm = Math.round(40 + v * 160);
-    // (the middle as made; a quarter to four times as fast, nothing to twice as big; near the middle it
-    // snaps to it, a fader's centre detent)
-    else if (w.target === 'fxSpeed') this.fxSpeed = Math.abs(v - 0.5) < 0.03 ? 1 : 4 ** (2 * v - 1);
-    else if (w.target === 'fxSize') this.fxSize = Math.abs(v - 0.5) < 0.03 ? 1 : 2 * v;
-    // (a list's fader works as the console's: up from 0 starts the list, down to 0 lets it go)
-    else if (w.target === 'list' && w.ref) this.consoleFader(`list:${w.ref}`, v);
-    else if (w.target === 'effect') { const fx = this.show.effects.find((e) => e.id === w.ref); if (fx) fx.params = { ...fx.params, level: v }; }
-    else if (w.target === 'group' && w.ref) this.groupMasters = { ...this.groupMasters, [w.ref]: v };
-  }
+  setFader(w: Widget, v: number) { return live.setFader(this, w, v); }
 
   // Held buttons (flash, fog) put values on the live layer: on top of everything, never recorded,
   // gone when let go. Several can hold the same fixture; the last one pressed wins until released.
-  private holds = new Map<string, Record<string, Values>>();
-  holdOn(widget: string, values: Record<string, Values>) {
-    this.holds.delete(widget);
-    this.holds.set(widget, values);
-    this.rebuildLive();
-  }
-  holdOff(widget: string) { if (this.holds.delete(widget)) this.rebuildLive(); }
-  private rebuildLive() {
-    const live: Record<string, Values> = {};
-    for (const v of this.holds.values()) for (const [id, x] of Object.entries(v)) live[id] = { ...live[id], ...x };
-    this.live = live;
-  }
+  holds = new Map<string, Record<string, Values>>();
+  holdOn(widget: string, values: Record<string, Values>) { return live.holdOn(this, widget, values); }
+  holdOff(widget: string) { return live.holdOff(this, widget); }
   // Anything held lets go by itself after GROUP_FLASH_MAX, however it's held (a finger, a stuck
   // MIDI pad, a phone): fogUntil carries the deadline, expire() lets go of what the widget pressed.
   // What to let go of is taken when it's pressed: the button edited or removed meanwhile still lets go.
-  private capped = new Map<string, () => void>();
-  capHold(id: string, down: boolean, letGo: () => void) {
-    if (down) { this.capped.set(id, letGo); this.fogUntil = { ...this.fogUntil, [id]: performance.now() + GROUP_FLASH_MAX * 1000 }; }
-    else { this.capped.delete(id); this.fogOff(id); }
-  }
-  private expire(id: string) {
-    const letGo = this.capped.get(id);
-    this.capped.delete(id);
-    letGo?.();
-    this.fogOff(id);
-  }
-  // Fog: on while held (or for a burst), never longer than the widget's hard maximum.
-  fogOn(widget: string, fixtures: string[], level: number, maxSeconds: number) {
-    // (a time that isn't a number would never come: such a button fogs 10 s)
-    let secs = Math.max(0.5, Math.min(MAX_FOG, Number.isFinite(maxSeconds) ? maxSeconds : 10));
-    // the machines' share of the time (show settings, 30 s in 5 min unless set): a press over it is
-    // held back or cut short, and says so (the duty counts every press, review 26)
-    const machines = fixtures.filter((id) => this.caps(id).fog), d = dutyOf(this.show.settings.fogDuty), now = performance.now();
-    if (machines.length && d) {
-      const a = this.fogDuty.allow(machines, now, secs, d);
-      if (a.secs <= 0) {
-        this.fogRest = { ...this.fogRest, [widget.replace(/:fog$/, '')]: now + a.again * 1000 };
-        if (now - this.fogSaid > 3000) { this.fogSaid = now; ui.toast(`Fog holds back: ${d.on} s in ${fmtPer(d.per)} is its limit. Again in ${fmtWait(a.again)}`, 4000); }
-        return;
-      }
-      if (a.secs < secs - 0.05 && now - this.fogSaid > 3000) { this.fogSaid = now; ui.toast(`Fog for ${a.secs.toFixed(1)} s only: ${d.on} s in ${fmtPer(d.per)} is its limit`, 3500); }
-      secs = a.secs;
-      this.fogDuty.start(machines, now, now + secs * 1000);
-      this.fogBy.set(widget, machines);
-    }
-    this.holdOn(widget, Object.fromEntries(fixtures.map((id) => [id, this.caps(id).fog ? { fog: level, haze: level } : { intensity: level }])));
-    this.fogUntil = { ...this.fogUntil, [widget]: now + secs * 1000 };
-  }
+  capped = new Map<string, () => void>();
+  capHold(id: string, down: boolean, letGo: () => void) { return live.capHold(this, id, down, letGo); }
+  private expire(id: string) { return live.expire(this, id); }
+  fogOn(widget: string, fixtures: string[], level: number, maxSeconds: number) { return live.fogOn(this, widget, fixtures, level, maxSeconds); }
   // the fog machines' time (fogOn), what each press fogged, when a held-back button can again
-  private fogDuty = new FogDuty();
-  private fogBy = new Map<string, string[]>();
-  private fogSaid = -1e9;
+  fogDuty = new FogDuty();
+  fogBy = new Map<string, string[]>();
+  fogSaid = -1e9;
   fogRest = $state.raw<Record<string, number>>({});
-  fogBurst(w: Widget & { type: 'fog' }) { this.fogOn(w.id, w.fixtures, w.level, Math.min(w.burst, w.max)); }
-  fogOff(widget: string) {
-    const m = this.fogBy.get(widget);
-    if (m) { this.fogDuty.stop(m, performance.now()); this.fogBy.delete(widget); }
-    this.holdOff(widget);
-    const { [widget]: _gone, ...rest } = this.fogUntil;
-    this.fogUntil = rest;
-  }
+  fogBurst(w: Widget & { type: 'fog' }) { return live.fogBurst(this, w); }
+  fogOff(widget: string) { return live.fogOff(this, widget); }
 
   // GO, Back and a jump make the selection follow playback again (like a playhead); picking a
   // card yourself stops that until the next one.
@@ -4330,7 +4034,7 @@ class App {
   // a list put on its new cue by Record, not by GO (a play wasn't running): the GO bar offers From the
   // top, the dress rehearsal's first GO played 13 after the missed 12.5 went in
   parkedBy = $state<string | null>(null);
-  private played(list?: string) {
+  played(list?: string) {
     this.parkedBy = null;
     if (this.blackout) this.blackout = false;
     if (this.autoGo > 0) this.autoSkip = this.engine.beatCount + 2 * this.autoGo;   // Auto GO: not half a beat later
@@ -4342,7 +4046,7 @@ class App {
   // back by its clock (the show stays the same at every moment). Said, with the way to keep it: the
   // press was gone two seconds later and nothing said why. (Once in a while, not at every tap.)
   private songSaidAt = -Infinity;
-  private songTakesOver(list: string) {
+  songTakesOver(list: string) {
     const T = this.timeline;
     if (!T.playing || this.recPresses || performance.now() - this.songSaidAt < 15000) return;
     const next = (this.show.timeline?.items ?? []).filter((x) => x.lane === `list:${list}` && x.at > T.position).sort((a, b) => a.at - b.at)[0];
@@ -4390,11 +4094,11 @@ class App {
     return it.id;
   }
   // a press that is one thing at one moment (a look, Blackout)
-  private pressToSong(lane: string, a: TimelineAction, at?: number) { const t = this.songTimeAt(at); if (t !== undefined) this.onSong(lane, a, t); }
+  pressToSong(lane: string, a: TimelineAction, at?: number) { const t = this.songTimeAt(at); if (t !== undefined) this.onSong(lane, a, t); }
   // something held (a flash, a Blinder, an effect switched on): its bar starts at the press and ends
   // where it's let go (until then it runs to the end of the show). Let go after the song stopped: it
   // ends where the song stopped.
-  private holdToSong(key: string, down: boolean, lane: string, a: TimelineAction, at?: number) {
+  holdToSong(key: string, down: boolean, lane: string, a: TimelineAction, at?: number) {
     const T = this.timeline, tl = this.show.timeline;
     if (down) {
       const t = this.songTimeAt(at);
@@ -4420,7 +4124,7 @@ class App {
     this.holdAuto(id);
   }
   // (the first dance pressed while Auto GO runs: it stays until GO, it was gone after a bar or two)
-  private holdAuto(id: string) {
+  holdAuto(id: string) {
     if (this.autoGo > 0 && id === this.liveList?.id && !this.autoHeld) { this.autoHeld = true; ui.toast('Auto GO waits on this look. GO goes on, and Auto GO with it.', 4500); }
   }
   // ---- how it was before the last press (app/moments.ts)
