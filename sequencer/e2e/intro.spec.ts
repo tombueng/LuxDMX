@@ -70,8 +70,7 @@ test('the next visit opens what was chosen: the last show, or an empty one; the 
   const kept = (await app(page)).id;
   await page.close();
   page = await visit();
-  await page.waitForTimeout(3000);
-  expect((await app(page)).id).toBe(kept);
+  await expect.poll(async () => (await app(page)).id, { timeout: 20000 }).toBe(kept);
   // an empty show chosen: the next visit opens one
   await page.evaluate(() => localStorage.setItem('luxdmx.seq.startwith', JSON.stringify({ v: 1, data: 'empty' })));
   await page.close();

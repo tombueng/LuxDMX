@@ -35,10 +35,14 @@ const hangAt = (page: Page, t: any, xs: number[]) => page.evaluate(({ t, xs }) =
   app.show.fixtures.forEach((f: any, i: number) => { if (i < xs.length) { f.p3 = { x: xs[i], y: t.a.y - 0.35, z: t.a.z }; f.rot = { yaw: 0, pitch: 0, roll: 180 }; } });
   app.markDirty(0);
 }, { t, xs });
+// (where it is on screen is asked again for each try: on a busy machine the camera can still be
+// settling when the first click goes in, and that click hit nothing; the full run's flake at :162)
 async function clickTruss(page: Page) {
-  const at = await page.evaluate(() => (window as any).__stage3d.screenOfPiece('truss1'));
-  await page.mouse.click(at.x, at.y);
-  await expect.poll(() => rigNow(page).then((r) => r.sel)).toBe('truss1');
+  await expect(async () => {
+    const at = await page.evaluate(() => (window as any).__stage3d.screenOfPiece('truss1'));
+    await page.mouse.click(at.x, at.y);
+    await expect.poll(() => rigNow(page).then((r) => r.sel), { timeout: 4000 }).toBe('truss1');
+  }).toPass({ timeout: 30000 });
 }
 
 test('length from the standard sizes, height, and turning it: the lights on it go along', async ({ page }) => {

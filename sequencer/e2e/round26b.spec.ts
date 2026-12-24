@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { BrowserType, Page } from '@playwright/test';
 import { TRACKS, SET_128, wavBytes, type TrackName } from '../src/input/testTracks';
-import { fresh, openConnected, resetFake, test, expect, history, patch, startWhereTestsDo, selectFixtures, intensity, record, cues } from './helpers';
+import { fresh, openConnected, resetFake, test, expect, channels, history, patch, startWhereTestsDo, selectFixtures, intensity, record, cues } from './helpers';
 
 const DIR = path.resolve('test-results/round26-audio');
 function wav(name: TrackName) {
@@ -98,10 +98,11 @@ test('the 1 pressed on a beat: Auto GO changes every bar from it, on the wire', 
   await expect(one(page, '.strip')).toHaveAttribute('data-one', 'hand');
   await expect(page.locator('.toast', { hasText: 'That\'s the 1' })).toBeVisible();
   await resetFake();
-  await page.waitForTimeout(9000);
-  // every change of D 1 on the wire: a whole number of bars (2 s at 120) after the press
-  const h = await history(0, 1), changes: number[] = [];
-  for (let i = 1; i < h.length; i++) if ((h[i][1] > 127) !== (h[i - 1][1] > 127)) changes.push(h[i][0] - pressed);
+  // every change of D 1 on the wire: a whole number of bars (2 s at 120) after the press (taken once
+  // there are four, not after a fixed 9 s: a busy machine gets there a little later, not never)
+  const changesNow = async () => { const h = await history(0, 1), c: number[] = []; for (let i = 1; i < h.length; i++) if ((h[i][1] > 127) !== (h[i - 1][1] > 127)) c.push(h[i][0] - pressed); return c; };
+  await expect.poll(async () => (await changesNow()).length, { timeout: 20000 }).toBeGreaterThanOrEqual(4);
+  const changes = await changesNow();
   const off = changes.map((t) => t - 2000 * Math.round(t / 2000));
   console.log(`R26b the 1: changes ${changes.map((t) => (t / 1000).toFixed(3)).join(', ')} s after the press`);
   expect(changes.length).toBeGreaterThanOrEqual(3);
@@ -257,10 +258,11 @@ test('a fade in beats: 4 beats is a bar at the tempo, on the wire, and the card 
   expect(await page.evaluate(() => (window as any).__luxdmx.show.cueLists[0].cues[1].fadeBeats)).toBe(4);
   await expect(cues(page).nth(1)).toContainText('4 b');
   await page.evaluate(() => { const a = (window as any).__luxdmx; a.jump(a.show.cueLists[0].id, 0); });
-  await page.waitForTimeout(300);
+  await expect.poll(() => channels(0, 1)).toEqual([0]);
   await resetFake();
   await page.evaluate(() => { const a = (window as any).__luxdmx; a.go(a.show.cueLists[0].id); });
-  await page.waitForTimeout(3500);
+  // (the fade's own 2.5 s on the wire, from its first step to full: read once it's at full)
+  await expect.poll(async () => (await history(0, 1)).some(([, v]) => v === 255), { timeout: 10000 }).toBe(true);
   const h = await history(0, 1), first = h.find(([, v]) => v > 0)!, full = h.find(([, v]) => v === 255)!;
   const secs = (full[0] - first[0]) / 1000;
   console.log(`R26b fade in beats: 4 beats at 96 took ${secs.toFixed(2)} s on the wire (2.50 s)`);
