@@ -27,6 +27,33 @@ device (the system's *reduce motion* setting) nothing plays by itself: the first
 welcome instead, which says the demos have strobes, blinders and music and start when you press
 **Play the show**; and a strobe on the 2D plan is a steady glow with a dashed ring, not a flash.
 
+**New to lighting? First steps** (How it works, *New to this?*; the ⋯ menu, *First steps*; Ctrl+K
+"glossary", "wiring", "find my box", "nothing lights up"). Four pages:
+- **Find the box**: where its address is shown (the box's display, the router's list of devices
+  under *dmx-gateway*), that a brand new box first opens its own Wi-Fi, **LuxDMX-setup** (no
+  password: join it, pick your network, and the box is `dmx-gateway.local` from then on), and that
+  a box set up as its own Wi-Fi is `192.168.4.1` on the Wi-Fi named after it. **Try
+  dmx-gateway.local** and **Try dmx-gateway** (Windows often can't find `.local` names) each try that
+  one name, from your click; with LuxDMX Link running, the Art-Net nodes it already sees are listed
+  with **Use this one**. Nothing searches your network. Then a checklist for when it's not found
+  (same network, no VPN, 2.4 GHz Wi-Fi, pop-ups allowed, firmware v1.0.293 or newer, BOOT held at
+  power-up brings the setup Wi-Fi back). The box's Add (**Can't find your box?**), the box step of the
+  channel wizard and the *no box connected* bar lead here too.
+- **Box to light**: a small drawing of the chain and the steps: power, one DMX cable (XLR) from the
+  box's DMX out to the first light's in and on from light to light (up to 32, no Y-splits), a
+  terminator (120 ohm) in the last light's out, each light's address and mode as the patch says,
+  then connect and Go on stage; **Check them one by one** from there.
+- **Nothing lights up**: what the app can see for itself, each with a tick or a cross and a button
+  that fixes it (lights in the patch, the box connected, on stage or blind or handed over, the
+  master and Blackout, whether a box plays the universes the lights are on), then what only the
+  room can tell (address and mode, the light's own DMX mode and not Auto or Sound, the cable out to
+  in, the terminator, the box's output). The connection bar (*Nothing lights up?* next to Reconnect)
+  and Check the patch (after *Nothing*) link to it.
+- **Words**: DMX, address, universe, channel, mode, fixture, PAR, cue, preset, group, effect, fade,
+  GO, blind, on stage, patch, Record, Release, terminator and more, one or two lines each, with a
+  search. The same words have a dotted line where they're labels (the Address, Universe, Mode and
+  Channels of a light, These are my lights' table and From address): their meaning shows on hover.
+
 **The quick way: These are my lights** (the empty stage's **Tell it what I have**, the welcome, or
 Ctrl+K). Say how many dimmer channels (lamps on a dimmer pack: they come first, at 1 to 12 for twelve), LED PARs, moving heads, LED bars, strobes and fog machines you have (up to 512 of each, 16 fog machines; past one universe they go on to the next), how many
 channels each has (the PARs' list has the usual cheap layouts by count, dimmer first and colour first:
@@ -63,7 +90,8 @@ It opens the stage in 3D, or in 2D on a computer that draws 3D in software (an o
 graphics driver, a VM: it drew one frame a second and GO came late); the 3D button is above the stage.
 
 1. **Connect your LuxDMX.** Top right, `+`, type the box's address (what you'd type to open its
-   web page), **Add LuxDMX** (it connects at once: **Connect** on its pill does it again later) and **Allow** in the popup. The popup has to stay open: it's the
+   web page: the number on its display, or `dmx-gateway.local` out of the box; **Can't find your box?**
+   right there opens *Find the box*, see below), **Add LuxDMX** (it connects at once: **Connect** on its pill does it again later) and **Allow** in the popup. The popup has to stay open: it's the
    box's own page, and it's what carries the DMX (a browser page can't send Art-Net itself).
    The pill next to the box says how it's going; "no answer" means the address is wrong or the
    box's firmware is too old for the sequencer (it needs v1.0.293 or newer: update it from its

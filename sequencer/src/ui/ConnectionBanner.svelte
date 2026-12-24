@@ -96,7 +96,8 @@
   <div class="lost" role="alert">
     <Icon name="warn" />
     <span><b>The lights aren't getting this</b>: no LuxDMX box is connected.</span>
-    {#if !app.locked}<button class="primary" onclick={() => ui.askBox++}>Connect your box</button>{/if}
+    {#if !app.locked}<button class="primary" onclick={() => ui.askBox++}>Connect your box</button>
+      <button class="ghost" onclick={() => ui.basics('box')}>Can't find it?</button>{/if}
   </div>
 {/if}
 {#if app.handedOver}
@@ -131,6 +132,8 @@
       <span><b>The lights aren't getting this yet</b>: {nameOf(b)} isn't connected (after a restart it needs one tap).</span>
     {/if}
     {#if (b.state !== 'reconnecting' || stuck(b)) && b.state !== 'opening'}<button class="primary" onclick={() => b.open()}>{b.lostAt > 0 ? 'Reconnect' : 'Connect'}</button>{/if}
+    <!-- (a beginner whose lights stay dark: what the app sees, and the room's steps, R32-11) -->
+    {#if !app.locked}<button class="ghost" onclick={() => ui.basics(b.lostAt > 0 ? 'dark' : 'box')}>{b.lostAt > 0 ? 'Nothing lights up?' : "Can't find it?"}</button>{/if}
   </div>
 {/each}
 {#each slow as { b, stalled, looks } (b.host)}

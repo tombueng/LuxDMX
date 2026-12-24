@@ -72,3 +72,39 @@ describe('R32-7 bright for the sun', () => {
     ui.setDim(false);
   });
 });
+
+describe('R32-11 the words and "nothing lights up"', () => {
+  it('a word by its other names; every word short enough for a tooltip', async () => {
+    const { WORDS, word } = await import('./content/basics');
+    expect(word('universes')?.term).toBe('Universe');
+    expect(word('DMX address')?.term).toBe('Address');
+    expect(word('From address')?.term).toBe('Address');
+    expect(word('channels')?.term).toBe('Channel');
+    expect(word('nonsense')).toBeUndefined();
+    for (const w of WORDS) expect(w.short.length, w.term).toBeLessThan(200);
+    expect(WORDS.map((w) => w.term)).toEqual([...WORDS.map((w) => w.term)].sort((a, b) => a.localeCompare(b)));
+    // (the words named in the review: all there)
+    for (const t of ['DMX', 'Address', 'Universe', 'Mode', 'Channel', 'Fixture', 'Cue', 'Preset', 'Terminator']) expect(word(t), t).toBeTruthy();
+  });
+  it('what the app can see, each wrong one with its fix', async () => {
+    const { app } = await freshApp({ output: 'blind' });
+    const { darkChecks } = await import('./ui/darkCheck');
+    const bad = () => darkChecks(app as never).filter((c) => !c.ok).map((c) => c.id);
+    expect(bad()).toEqual(['patch', 'out']);
+    smallShow(app);
+    app.grandMaster = 0;
+    expect(bad()).toEqual(['out', 'master']);
+    darkChecks(app as never).find((c) => c.id === 'master')!.fix!.run();
+    expect(app.grandMaster).toBe(1);
+    app.setBlackout(true);
+    expect(darkChecks(app as never).find((c) => c.id === 'master')).toMatchObject({ ok: false, text: 'Blackout is on' });
+    app.setBlackout(false);
+    // a box that doesn't play the lights' universe
+    app.bridges[0].wants = (u: number) => u === 3;
+    expect(darkChecks(app as never).find((c) => c.id === 'uni')).toMatchObject({ ok: false, text: expect.stringContaining('No box plays universe 0') });
+    app.bridges[0].wants = () => true;
+    // no box at all
+    app.bridges[0].state = 'closed';
+    expect(darkChecks(app as never).find((c) => c.id === 'box')).toMatchObject({ ok: false, fix: { label: 'Connect' } });
+  });
+});

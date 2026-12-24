@@ -67,6 +67,11 @@
     cmd('These are my lights: a show from what I have…', 'plus', () => (ui.modal = 'myLights'), undefined, 'new show start wizard rig quick how many');
     cmd('Add fixtures…', 'plus', () => (ui.modal = 'addFixtures'), undefined, 'add lights light lamps par patch new');
     cmd('Add an effect…', 'effect', () => (ui.modal = 'effects'));
+    // (first steps for a beginner, R32-10/11)
+    cmd('Find my box on the network…', 'link', () => ui.basics('box'), undefined, 'box address ip find network dmx-gateway local wifi setup cannot connect not found');
+    cmd('From box to light: cables, terminator, addresses…', 'help', () => ui.basics('wiring'), undefined, 'wiring cable xlr chain terminator address daisy basics how dmx works');
+    cmd('Nothing lights up: a checklist…', 'help', () => ui.basics('dark'), undefined, 'dark nothing works no light troubleshoot checklist not working');
+    cmd('Words: DMX, universe, mode, channel…', 'help', () => ui.basics('words'), undefined, 'glossary words terms dictionary dmx universe address mode channel fixture cue preset meaning');
     cmd('Next to a house desk: sACN priority, channels it keeps…', 'link', () => (ui.modal = 'houseDesk'), undefined, 'house desk priority sacn merge htp ltp share universe console venue festival');
     // (a guest's laptop takes over the stage: this one lets go of the box entirely, R32-2)
     if (app.handedOver) cmd('Take the box back (fades in from dark)…', 'link', () => void app.takeBack(), undefined, 'take back box resume send again handed over guest changeover');

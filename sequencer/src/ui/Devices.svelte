@@ -195,10 +195,12 @@
 
 {#snippet addForm()}
   <form class="pop" class:inline={compact} onsubmit={add} use:dismiss={() => (open = false)}>
-    <p class="faint">The address of your LuxDMX, as you'd open its web page. Its outputs decide which universes it plays.</p>
+    <!-- (where a beginner finds it: the box's display, its name out of the box; no "universes" here, R32-10) -->
+    <p class="faint">The address of your LuxDMX, as you'd open its web page: the number on its display, or <b>dmx-gateway.local</b> out of the box.</p>
     <!-- focused, but not in the phone list: it would pop the keyboard up every time -->
     <input placeholder="LuxDMX address, e.g. 192.168.1.50" bind:value={host} use:focusIt={!compact} aria-label="LuxDMX address" />
     <button type="submit" class="primary" disabled={!host.trim()}>Add LuxDMX</button>
+    <button type="button" class="ghost" onclick={() => { open = false; list = false; ui.basics('box'); }}>Can't find your box?</button>
     <!-- any Art-Net or sACN node, through LuxDMX Link on this computer -->
     {#if !hasLink}<button type="button" class="ghost" onclick={addLink} title="Any Art-Net or sACN node on the network, through LuxDMX Link on this computer">Art-Net / sACN from this computer</button>{/if}
   </form>

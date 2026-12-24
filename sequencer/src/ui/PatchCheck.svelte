@@ -199,6 +199,7 @@
             <li>Its address is {f.address}{n > 1 ? `, in the mode with ${n} channels` : ''}. In another mode it listens to other channels.</li>
             <li>The cable: DMX out of the box or the light before, into its DMX <i>in</i>. If the lights behind it are dark too, it's the cable before it.</li>
           </ol>
+          <p class="faint"><button class="link" onclick={() => ui.basics('dark')}>Nothing lights up: the whole checklist</button> (cables, the terminator, what the app sees)</p>
         {/if}
       {/if}
       {#if ok + dark.length + wrongColours.length}

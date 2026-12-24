@@ -12,7 +12,7 @@ export interface MenuItem {
   run?: () => unknown;
 }
 
-export type ModalName = 'welcome' | 'myLights' | 'shows' | 'addFixtures' | 'gallery' | 'effects' | 'shortcuts' | 'palette' | 'guide' | 'monitor' | 'fogTimer' | 'patchCheck' | 'remote' | 'schedule' | 'rig' | 'handover' | 'bom' | 'houseDesk' | 'versions' | 'notes';
+export type ModalName = 'welcome' | 'myLights' | 'shows' | 'addFixtures' | 'gallery' | 'effects' | 'shortcuts' | 'palette' | 'guide' | 'monitor' | 'fogTimer' | 'patchCheck' | 'remote' | 'schedule' | 'rig' | 'handover' | 'bom' | 'houseDesk' | 'versions' | 'notes' | 'basics' | 'guest' | 'fitRig';
 import { DIM, SUN, HINTS, HOLD_UPDATES, STAGE_3D, ZOOM } from '../store/kept';
 
 class Ui {
@@ -30,6 +30,9 @@ class Ui {
   patch = $state<string | null>(null);       // the fixture whose patch dialog is open
   mountAll = false;      // its Mounting tab opens for the whole selection
   patchTab = $state<'patch' | 'channels' | 'leds' | 'mounting'>('patch');   // the tab it opens on
+  // First steps (ui/Basics.svelte, R32-10/11): finding the box, box to light, nothing lights up, the words
+  basicsTab = $state<'box' | 'wiring' | 'dark' | 'words'>('words');
+  basicsWord = $state('');                    // the word it opens on (a tooltip's "more")
   replace = $state<string | null>(null);     // a light another one takes the place of (ui/ReplaceLight.svelte)
   patchMany = $state<string[] | null>(null); // ...or the lights patched together
   replaceMany = $state<string[] | null>(null); // several lights swapped for another model at once (ui/ReplaceMany.svelte)
@@ -152,6 +155,8 @@ class Ui {
   }
   private applyZoom() { if (typeof document !== 'undefined') document.documentElement.style.fontSize = `${87.5 * this.zoom}%`; }
   // A short message at the bottom; with an action (Undo) it stays a little longer.
+  // First steps, on one of its pages (help, the box's Add, the connection banner, the patch check)
+  basics(tab: 'box' | 'wiring' | 'dark' | 'words', w = '') { this.basicsTab = tab; this.basicsWord = w; this.modal = 'basics'; }
   toast(text: string, ms = 2200, action?: { label: string; run: () => unknown }) {
     this.toastText = text;
     this.toastAction = action ?? null;

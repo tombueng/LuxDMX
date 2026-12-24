@@ -151,6 +151,7 @@
       { heading: 'Help and view' },
       { label: 'What the 3D stage draws (gallery)', icon: 'image', run: () => (ui.modal = 'gallery') },
       { label: 'How it works', icon: 'help', run: () => (ui.modal = 'guide') },
+      { label: 'First steps: find the box, box to light, words', icon: 'help', run: () => ui.basics('words') },
       { label: 'Keyboard shortcuts', icon: 'keyboard', keys: '?', run: () => (ui.modal = 'shortcuts') },
       { label: ui.help ? 'Hide the hints' : 'Show the hints again', icon: 'note', run: () => (ui.help = !ui.help) },
       // (which version this is; staying on it for the tour, R27-11)

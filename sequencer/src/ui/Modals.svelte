@@ -30,6 +30,7 @@
   import Versions from './Versions.svelte';
   import Notes from './Notes.svelte';
   import NoteBox from './NoteBox.svelte';
+  import Basics from './Basics.svelte';
   import { app } from '../app.svelte';
   import { ui } from './ui.svelte';
   import { onMount } from 'svelte';
@@ -65,6 +66,7 @@
 {:else if ui.modal === 'shortcuts'}<Shortcuts onclose={close} />
 {:else if ui.modal === 'palette'}<Palette onclose={close} />
 {:else if ui.modal === 'guide'}<Guide onclose={close} />
+{:else if ui.modal === 'basics'}<Basics onclose={close} />
 {:else if ui.modal === 'monitor'}<Monitor onclose={close} />
 {:else if ui.modal === 'fogTimer'}<FogTimer onclose={close} />
 {:else if ui.modal === 'patchCheck'}<PatchCheck onclose={close} />
