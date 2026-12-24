@@ -27,7 +27,7 @@ export function looksOf(show: Show, listId: string | undefined, keyOf: (cue: str
 }
 export function handoverHtml(show: Show, h: Handover): string {
   const keyed = h.looks.some((l) => l.key), noted = h.looks.some((l) => l.note);
-  return `<!doctype html><html><head><meta charset="utf-8"><title>Handover: ${esc(show.meta.name)}</title>
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Handover: ${esc(show.meta.name)}</title>
 <style>
   @page { margin: 14mm; }
   body { font: 12pt/1.4 system-ui, sans-serif; color: #111; margin: 1.5cm; max-width: 50rem; }

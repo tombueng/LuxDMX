@@ -47,7 +47,7 @@ export function patchSheetHtml(show: Show): string {
     }).join('')}
     </tbody></table>`;
   }).join('');
-  return `<!doctype html><html><head><meta charset="utf-8"><title>Patch: ${esc(show.meta.name)}</title>
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Patch: ${esc(show.meta.name)}</title>
 <style>
   /* On paper: its own margins, the page and the show on every page, a heading kept with its table,
      fixed columns so the DIP column holds its numbers (they wrapped under the drawing), every cell wrapping */
