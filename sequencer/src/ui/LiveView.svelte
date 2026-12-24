@@ -537,7 +537,7 @@
 <div class="live">
   <ReadyBar />
   <div class="keepwrap"><KeepNote /></div>
-  <div class="bar row" class:unlocking={unlockAt > 0} style="--hold:{HOLD_MS}ms">
+  <div class="bar row" data-zone class:unlocking={unlockAt > 0} style="--hold:{HOLD_MS}ms">
     <div class="pages" role="tablist" aria-label="Pages" use:tablist>
       {#each tabs as p (p.id)}
         <button role="tab" aria-selected={p.id === page?.id} class:cur={p.id === page?.id} onclick={() => { app.page = p.id; selW = null; }} oncontextmenu={(e) => { if (app.locked) e.preventDefault(); else pageMenu(e, p.id); }}
@@ -609,7 +609,7 @@
 
   <div class="body" class:with-stage={showStage} class:editing={app.editPage}>
     {#if showStage}<div class="stagebox">{#if shown || ui.stage3d}<StageView compact readonly blindChip={false} />{/if}</div>{/if}
-    <div class="grid" style="--tile:{tile}px" role="list">
+    <div class="grid" data-zone style="--tile:{tile}px" role="list">
       <!-- (on a phone: what to do while editing, above the controls; elsewhere it's in the bar) -->
       {#if app.editPage && !selected && narrow}
         {#if fresh.length}<aside class="hint pick inflow">New in the show, not on a page yet: {freshNames}. <button class="ghost" onclick={addNew}>Add them here</button></aside>{/if}

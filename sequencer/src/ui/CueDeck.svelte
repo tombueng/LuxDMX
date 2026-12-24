@@ -1,7 +1,8 @@
 <script lang="ts">
   import { pointer, say } from './pointer.svelte';
   import { isLooks, isPlay } from '../model/library';
-  import { cueMarkOf, MARK_TITLE } from './risk';
+  import { cueMarkOf, MARK_SHORT, MARK_TITLE } from './risk';
+  import { colourMix } from '../model/colourName';
   import { listMarksAt } from './marks';
   import { DEFAULT_MARK_DELAY } from '../engine/markMoves';
   import { revealIn } from './reveal';
@@ -15,7 +16,7 @@
   import CueInspector from './CueInspector.svelte';
   import { editUnseen, newUnseen, saveUnseen } from './unseen';
   import { app } from '../app.svelte';
-  import { dialogOpen, focusSelect, spaceIsGo, spaceTypes, ui, listKeys, menuKey, asPercent } from './ui.svelte';
+  import { dialogOpen, focusSelect, spaceIsGo, spaceTypes, ui, listKeys, menuKey, asPercent, tablist, roving } from './ui.svelte';
   import { partials } from './partialLooks';
   import { hazeSet, othersDark, saidHaze, saidPasted, saidRecorded, saidTracked } from './recorded';
   import { layoutKey, lookSvg, svgImage } from './thumb';
@@ -46,6 +47,23 @@
     const at = layoutKey(fixtures, app.kinds);
     return looks.map((l) => lookSvg(fixtures, at, l, app.kinds, 160, 90, own, (id) => app.placesOf(id), (id) => app.caps(id).cells));
   });
+  // each cue's colours in words, from the same looks the pictures are drawn from (lit lights only):
+  // the card's name and its picture's alt say them (R29-3)
+  const colours = $derived.by(() => (list ? app.cueLooksOf.get(list.id) ?? [] : []).map((l) => colourMix(Object.values(l).filter((r) => (r.intensity ?? 1) > 0.02).map((r) => r.color))));
+  // A card read as a sentence, not its chips one after another ("Washes wander 4 Forest 6 s GO ⇅ 75",
+  // R29-4): number and name, the scene it starts, the fade, what follows, the lights and their
+  // colours, effects, the machines, the standby note (what a volunteer looks for first), then on
+  // stage or next
+  function cardSaid(c: Cue, i: number, cur: boolean, next: boolean, risk: string): string {
+    const n = Object.keys(c.values).length;
+    return [`${cueNumber(list!, i)} ${c.name}`, c.scene ? `starts ${c.scene}` : '',
+      `fade ${c.fadeBeats !== undefined ? `${c.fadeBeats} beats` : `${c.fade} s`}`, advTitle(c.advance).replace(/^./, (x) => x.toLowerCase()),
+      n ? `sets ${n} light${n > 1 ? 's' : ''}` : c.effects?.length ? 'only runs effects' : 'sets nothing, the look before carries on',
+      colours[i] ? `colour ${colours[i]}` : '', c.effects?.length ? `runs ${fxNames(c.effects)}` : '',
+      risk ? MARK_SHORT[risk as keyof typeof MARK_SHORT] + ' (only while armed)' : '', blackMoves[i] ? blackMoves[i]!.text : '',
+      c.actions?.length ? `also does ${c.actions.length} thing${c.actions.length > 1 ? 's' : ''} when it starts` : '',
+      c.note ? `note: ${c.note}` : '', cur ? 'on stage' : next ? 'next' : ''].filter(Boolean).join(', ');
+  }
   let settings = $state(false);
   let renaming = $state<string | null>(null);
   // (from what Record says: Name it)
@@ -232,20 +250,25 @@
 <div class="panel deck" data-marks="hide">
   <div class="row tabs">
     <h2>Cues</h2>
-    <Help>
+    <Help about="cues">
       <p>A <b>cue</b> is a look: how your lights are set at one moment, plus how long it takes to fade in. A <b>cue list</b> plays them in order: press <b>GO</b> (or Space) for the next one, or let them run on their own (a chase).</p>
       <p>Set some lights, press <b>Record</b>: only the lights you changed go into the cue, everything else is left alone. That's what lets several lists run at once, e.g. house lights and a fog timer next to the show.</p>
       <p><b>Update</b> puts your changes into the selected cue (after a GO, that's the one on stage); the button says which, and turns orange when the stage is showing a different cue.</p>
       <p><b>Edit off stage</b> opens the selected cue here only: the lights go on with what they play until you save it. <b>New off stage</b> does the same for a new look: it starts dark, and Save (or Record) puts it in as a new cue without showing it.</p>
       <p>{say('Cards: drag to reorder, Ctrl+C / X / V / D to copy, cut, paste, duplicate, Del to delete, right-click (or the Menu key) for more. Double-click a picture to go to that cue, a name to rename it.')}</p>
     </Help>
+    <!-- the lists as tabs: the open one said (aria-selected), "19" said as cues, playing said in words
+         and not only by the dot (R29-5); one Tab stop, the arrows go along -->
+    <div class="lists" role="tablist" aria-label="Cue lists" use:tablist>
     {#each app.show.cueLists as l (l.id)}
-      <button class="tab" class:cur={l.id === app.currentList} onclick={() => { app.currentList = l.id; app.cueSel = []; }} oncontextmenu={(e) => tabMenu(e, l.id)}
+      {@const on = !!status()[l.id]?.running}
+      <button class="tab" role="tab" aria-selected={l.id === app.currentList} aria-label="{l.name}, {l.cues.length} cue{l.cues.length === 1 ? '' : 's'}{on ? ', playing' : ''}" class:cur={l.id === app.currentList} onclick={() => { app.currentList = l.id; app.cueSel = []; }} oncontextmenu={(e) => tabMenu(e, l.id)}
               ondblclick={() => renameList(l)} title={say('Double-click to rename, right-click for more')}>
-        <span class="dot" class:on={status()[l.id]?.running} style={l.color ? `--c:${l.color}` : ''}></span>{l.name}
+        <span class="dot" class:on style={l.color ? `--c:${l.color}` : ''}></span>{l.name}
         <span class="faint">{l.cues.length}</span>
       </button>
     {/each}
+    </div>
     <button class="ghost" onclick={() => app.newList()} title="A separate cue list that can run at the same time (house lights, a fog timer, a chase)"><Icon name="plus" />List</button>
   </div>
 
@@ -266,7 +289,7 @@
     <button class="ghost" class:on={!!app.unseen?.fresh} onclick={() => newUnseen(list?.id)} disabled={!!app.unseen} aria-label="New look off stage"
             title="Build a new look from dark while the stage goes on as it is: Save puts it in{list ? ` ${list.name}` : ''} as a new cue, the lights only get it when you fire it"><Icon name="plus" />New off stage</button>
     <span class="sep"></span>
-    <div class="toolbar">
+    <div class="toolbar" role="toolbar" aria-label="Copy, cut, paste cues" use:roving>
       <button class="ghost" onclick={copy} disabled={!app.cueSel.length} title="Copy (Ctrl+C)" aria-label="Copy cues"><Icon name="copy" /></button>
       <button class="ghost" onclick={cut} disabled={!app.cueSel.length} title="Cut (Ctrl+X)" aria-label="Cut cues"><Icon name="cut" /></button>
       <button class="ghost" onclick={paste} title="Paste (Ctrl+V)" aria-label="Paste cues"><Icon name="paste" /></button>
@@ -347,12 +370,12 @@
           <div class="card" class:sel class:cur class:next
                class:drop-before={dropAt?.index === i && !dropAt.after} class:drop-after={dropAt?.index === i && dropAt.after}
                class:fxdrop={fxDrop === c.id} ondragleave={() => { if (fxDrop === c.id) fxDrop = null; }}
-               role="option" id="cueopt-{c.id}" aria-selected={sel} tabindex="-1" draggable="true" data-cue={c.name} data-id={c.id}
+               role="option" id="cueopt-{c.id}" aria-selected={sel} aria-label={cardSaid(c, i, !!cur, next, risk)} tabindex="-1" draggable="true" data-cue={c.name} data-id={c.id}
                ondragstart={(e) => dragStart(e, c.id)} ondragover={(e) => dragOver(e, i)} ondrop={drop} ondragend={() => { drag = null; dropAt = null; }}
                onclick={(e) => click(e, c.id)} ondblclick={(e) => { if (!(e.target as HTMLElement).closest('.name')) app.jump(list.id, i); }} oncontextmenu={(e) => menu(e, c.id, i)}>
             {#if c.scene}<div class="scene" title="This cue starts {c.scene}"><Icon name="note" size={11} />{c.scene}</div>{/if}
             <!-- a cue that sets nothing shows the look that carries on into it, faded -->
-            <div class="pic" class:carry={!Object.keys(c.values).length && !c.effects?.length} title={say(!Object.keys(c.values).length && !c.effects?.length ? 'Sets nothing: the look before carries on (double-click to go to it)' : 'Double-click to go to this cue')}><img class="look" src={svgImage(thumbs[i])} alt="" draggable="false" />
+            <div class="pic" class:carry={!Object.keys(c.values).length && !c.effects?.length} title={say(!Object.keys(c.values).length && !c.effects?.length ? 'Sets nothing: the look before carries on (double-click to go to it)' : 'Double-click to go to this cue')}><img class="look" src={svgImage(thumbs[i])} alt={colours[i] ? `The look: ${colours[i]}` : 'The look: dark'} draggable="false" />
               {#if c.effects?.length}
                 <span class="fxbadge" title="Runs: {fxNames(c.effects)}"><Icon name="effect" size={12} /><span class="bt">{fxNames(c.effects)}</span></span>
               {/if}
@@ -407,6 +430,7 @@
   .touchhint { margin: .25rem 0 0; font-size: .78rem; color: var(--muted); flex: none; }
   .deck { height: 100%; display: flex; flex-direction: column; min-height: 0; gap: .35rem; padding: .55rem; }
   .tabs h2 { margin-right: .2rem; }
+  .lists { display: flex; gap: .4rem; align-items: center; flex-wrap: wrap; min-width: 0; }
   .tab { padding: .2rem .6rem; border-radius: 999px; font-size: .86rem; }
   /* the list open: its name bold too; a running one: its dot a ring, not only lit (by colour alone, a grey
      list's light dot and dark dot were all there was) */
@@ -473,5 +497,17 @@
     .lvl { display: none; }
   }
   .upd.elsewhere { border-color: var(--orange); color: var(--orange); }
+  /* High Contrast drops fills and glows: the running dot keeps its colour and a ring, the open list
+     and the picked, live and next cards get frames of their own (R29-2) */
+  @media (forced-colors: active) {
+    .dot { forced-color-adjust: none; background: Canvas; border: 1px solid CanvasText; }
+    .dot.on { background: var(--c, var(--green)); border: 2px solid CanvasText; }
+    .card.sel { outline: 3px dashed Highlight; outline-offset: -1px; }
+    .card.cur { outline: 4px solid Highlight; outline-offset: 1px; }
+    .card.cur.sel { outline-style: double; outline-width: 6px; }
+    .card.next { border-style: dashed; }
+    .tag.now { border-width: 2px; font-weight: 800; }
+    .prog div { forced-color-adjust: none; background: Highlight; }
+  }
   .upd.elsewhere .tgt { color: var(--orange); }
 </style>

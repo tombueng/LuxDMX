@@ -208,6 +208,21 @@ let tabbing = false;
 const TABBABLE = 'button:not([disabled]), [href], input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 const ZONE = '[role="dialog"], [role="menu"], .panel, .strip, .deck, main.view, .top';
 let lastZone: Element | null = null;
+// The parts F6 hops between: the top bar, then the shown view's own parts (labelled side panels and
+// sections, panels, the GO strip, the cue deck and its settings), the outermost of each, in page
+// order, plus a few marked to count on their own inside another (data-zone: the cue settings in the
+// deck). A view without any is one part.
+const PANE = '.top, main.view, [data-zone], aside[aria-label], section[aria-label], .panel, .strip, .deck';
+const paneFocus = new WeakMap<Element, HTMLElement>();
+function panes(): HTMLElement[] {
+  const top = document.querySelector<HTMLElement>('.top');
+  const view = document.querySelector<HTMLElement>('main.view');
+  const shown = view?.querySelector<HTMLElement>(':scope > .pane:not([hidden])') ?? view;
+  if (!shown) return top ? [top] : [];
+  const inner = [...shown.querySelectorAll<HTMLElement>('[data-zone], aside[aria-label], section[aria-label], .panel, .strip, .deck')]
+    .filter((el) => el.offsetParent !== null && (el.hasAttribute('data-zone') || !el.parentElement?.closest('[data-zone], aside[aria-label], section[aria-label], .panel, .strip, .deck')));
+  return [...(top ? [top] : []), ...(inner.length ? inner : [view!])];
+}
 if (typeof window !== 'undefined') {
   window.addEventListener('keydown', (e) => {
     if (e.key !== 'Tab') return;
@@ -223,7 +238,37 @@ if (typeof window !== 'undefined') {
     if (!to) return;                                                   // (nothing: the browser's own Tab)
     e.preventDefault(); to.focus();
   }, true);
-  window.addEventListener('focusin', (e) => { lastZone = (e.target as Element).closest?.(ZONE) ?? lastZone; }, true);
+  window.addEventListener('focusin', (e) => {
+    const t = e.target as HTMLElement;
+    lastZone = t.closest?.(ZONE) ?? lastZone;
+    // (every part it's in, up to the first one that counts on its own inside another: a field in the
+    // cue settings is where you were in the settings, not in the deck round them)
+    for (let z = t.closest?.(PANE) ?? null; z; z = z.hasAttribute('data-zone') ? null : z.parentElement?.closest(PANE) ?? null) paneFocus.set(z, t);
+  }, true);
+  // F6 / Shift+F6: on to the next part of the page (the top bar, the lists, the stage, the programmer,
+  // the cues, the cue's settings...) and back, as desktop programs do: holding Tab through a part
+  // you don't want took a hundred presses (R29-6). Lands where you last were in that part, else on
+  // its first control.
+  window.addEventListener('keydown', (e) => {
+    if (e.key !== 'F6' || e.ctrlKey || e.altKey || e.metaKey || dialogOpen()) return;
+    const ps = panes();
+    if (!ps.length) return;
+    e.preventDefault();
+    const at = document.activeElement;
+    // (the innermost part an element is in: nested parts come after theirs)
+    const home = (el: Element) => { let k = -1; ps.forEach((p, j) => { if (p.contains(el)) k = j; }); return k; };
+    // (on the view itself, as after a view tab was clicked: before its first part)
+    const i = at && at.matches('main.view') && !ps.includes(at as HTMLElement) ? 0 : at ? home(at) : -1;
+    const can = (el: HTMLElement) => el.isConnected && el.offsetParent !== null && el.tabIndex >= 0 && !el.closest('[inert], [hidden], [aria-hidden="true"]');
+    for (let n = 1; n <= ps.length; n++) {
+      const k = ((i < 0 ? (e.shiftKey ? 0 : -1) : i) + (e.shiftKey ? -n : n) + ps.length * 2) % ps.length, p = ps[k];
+      const was = paneFocus.get(p);
+      // (what you were on, if it's still a Tab stop there: else the part's first one of its own)
+      const own = [...p.querySelectorAll<HTMLElement>(TABBABLE)].filter((el) => can(el) && home(el) === k);
+      const to = was && can(was) && home(was) === k ? was : own[0];
+      if (to) { tabbing = true; to.focus(); return; }
+    }
+  }, true);
   window.addEventListener('pointerdown', () => { tabbing = false; }, true);
 }
 // A key with Ctrl, Alt or Cmd is a shortcut, not something typed: except the characters AltGr gives
@@ -378,6 +423,39 @@ export function tablist(node: HTMLElement) {
   sync();
   node.addEventListener('keydown', key);
   return { destroy() { mo.disconnect(); node.removeEventListener('keydown', key); } };
+}
+
+// A row of like controls (group chips, the selection buttons, the colour swatches, a toolbar) as one
+// Tab stop, not one per button (163 Tabs went round the Program view, R29-6): the arrows (and Home,
+// End) move along, Tab goes on to the next part. The stop is the one last used, else the one that's
+// on (pressed or current), else the first. Use: <div role="toolbar" aria-label="..." use:roving>
+export function roving(node: HTMLElement, sel = 'button') {
+  let last: HTMLElement | null = null;
+  // (not by what's laid out: a row hidden by the layout and shown again has no mutation to sync on)
+  const items = () => [...node.querySelectorAll<HTMLElement>(sel)].filter((b) => !b.hasAttribute('disabled'));
+  const all = () => [...node.querySelectorAll<HTMLElement>(sel)];
+  const sync = () => {
+    const its = items();
+    const cur = (last && its.includes(last) ? last : null) ?? its.find((b) => b.getAttribute('aria-pressed') === 'true' || b.getAttribute('aria-current') === 'true' || b.getAttribute('aria-checked') === 'true') ?? its[0];
+    for (const b of all()) { const t = b === cur ? 0 : -1; if (b.tabIndex !== t) b.tabIndex = t; }
+  };
+  const key = (e: KeyboardEvent) => {
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
+    const its = items(), i = its.indexOf(document.activeElement as HTMLElement);
+    if (i < 0) return;
+    const j = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? Math.min(its.length - 1, i + 1) : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? Math.max(0, i - 1)
+      : e.key === 'Home' ? 0 : e.key === 'End' ? its.length - 1 : -1;
+    if (j < 0) return;
+    e.preventDefault(); e.stopPropagation();
+    its[j].focus();
+  };
+  const focus = (e: FocusEvent) => { const t = (e.target as HTMLElement).closest?.(sel) as HTMLElement | null; if (t && node.contains(t)) { last = t; sync(); } };
+  const mo = new MutationObserver(() => sync());
+  mo.observe(node, { subtree: true, childList: true, attributes: true, attributeFilter: ['aria-pressed', 'aria-current', 'disabled', 'hidden'] });
+  sync();
+  node.addEventListener('keydown', key);
+  node.addEventListener('focusin', focus);
+  return { destroy() { mo.disconnect(); node.removeEventListener('keydown', key); node.removeEventListener('focusin', focus); } };
 }
 
 // A 0..1 slider read out as a percentage ("70 %", not "0.7"): use:asPercent={value}
