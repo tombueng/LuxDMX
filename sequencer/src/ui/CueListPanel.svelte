@@ -2,10 +2,12 @@
   // A whole cue list on a live page, the way a play is run: every cue with its number, name, fade,
   // what comes next and the standby note; the one on stage lit, the next one marked, kept in view.
   // A cue is jumped to by holding its row (a stray tap in a dark booth mustn't jump the show);
-  // Enter on a focused row does it from the keyboard.
+  // from the keyboard it's Enter held on a row the same moment (a kid's Enter as "go" mustn't jump
+  // it either). A tap leaves no row in focus, so a later Enter can't land on it.
   import { app } from '../app.svelte';
   import { cueNumber } from '../model/cuenum';
   import { revealAhead } from './reveal';
+  import { ui } from './ui.svelte';
   import type { Advance, Widget } from '../model/types';
 
   let { w, editing = false, selected = false, onselect, onmenu }: { w: Widget & { type: 'cuelist' }; editing?: boolean; selected?: boolean; onselect?: (e: MouseEvent) => void; onmenu?: (e: MouseEvent) => void } = $props();
@@ -29,7 +31,7 @@
   function rowKeys(e: KeyboardEvent, i: number) {
     if (!list || editing) return;
     if (e.key === ' ') { spaceClick = true; return; }                    // (the page plays GO; the row's own click is ignored)
-    if (e.key === 'Enter') { e.preventDefault(); app.jump(list.id, i); return; }
+    if (e.key === 'Enter') { e.preventDefault(); if (!e.repeat && holding !== i) { keyHold = true; arm(i); } return; }
     const d = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : e.key === 'Home' ? -1e9 : e.key === 'End' ? 1e9 : 0;
     if (!d) return;
     e.preventDefault();
@@ -38,14 +40,39 @@
   }
 
   let holding = $state(-1);
+  let keyHold = false, toldAt = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  function down(e: PointerEvent, i: number) {
-    if (editing || e.button !== 0 || !list) return;
+  function arm(i: number) {
+    if (!list) return;
+    const id = list.id;
     holding = i;
     clearTimeout(timer);
-    timer = setTimeout(() => { holding = -1; try { navigator.vibrate?.(20); } catch { /* fine */ } app.jump(list.id, i); }, HOLD_MS);
+    timer = setTimeout(() => { holding = -1; keyHold = false; try { navigator.vibrate?.(20); } catch { /* fine */ } app.jump(id, i); }, HOLD_MS);
   }
-  function up() { clearTimeout(timer); holding = -1; }
+  function down(e: PointerEvent, i: number) {
+    if (editing || e.button !== 0 || !list) return;
+    keyHold = false;
+    arm(i);
+  }
+  function tell(i: number) {
+    if (!list || Date.now() - toldAt < 4000) return;
+    toldAt = Date.now();
+    ui.toast(`Hold Enter a moment to jump to ${cueNumber(list, i)}. ${list.cues[i]?.name ?? ''}`, 2500);
+  }
+  // a pointer let go: the hold ends, and the row gives the focus back (a tap mustn't leave it armed
+  // for the next Enter; Space and the arrows then go to the page again)
+  function up(e: PointerEvent) {
+    clearTimeout(timer); holding = -1;
+    const b = e.currentTarget as HTMLElement;
+    if (document.activeElement === b) b.blur();
+  }
+  // Enter let go before the row filled: nothing happens, it says how
+  function keyUp(e: KeyboardEvent, i: number) {
+    if (e.key !== 'Enter' || !keyHold) return;
+    keyHold = false;
+    if (holding === i) { clearTimeout(timer); holding = -1; tell(i); }
+  }
+  function lost() { if (keyHold) { keyHold = false; clearTimeout(timer); holding = -1; } }
   $effect(() => () => clearTimeout(timer));
 </script>
 
@@ -58,11 +85,15 @@
       {#each list.cues as c, i (c.id)}
         <li class:live={i === live} class:next={i === next} class:done={live >= 0 && i < live} class:holding={holding === i} style="--hold:{HOLD_MS}ms"
             aria-current={i === live ? 'step' : undefined}>
+          {#if c.scene}<div class="scenehd" role="heading" aria-level="3">{c.scene}</div>{/if}
           <button class="row" tabindex={editing || i !== focusAt ? -1 : 0}
-            aria-label="{cueNumber(list, i)}. {c.name}{i === live ? ', on stage' : i === next ? ', next' : ''}{c.note ? `. ${c.note}` : ''}. Hold, or press Enter, to jump to it"
+            aria-label="{cueNumber(list, i)}. {c.name}{i === live ? ', on stage' : i === next ? ', next' : ''}{c.note ? `. ${c.note}` : ''}. Hold, or hold Enter, to jump to it"
             onpointerdown={(e) => down(e, i)} onpointerup={up} onpointerleave={up} onpointercancel={up}
-            onclick={(e) => { if (spaceClick) { spaceClick = false; return; } if (e.detail === 0 && !editing && list) app.jump(list.id, i); }}
-            onkeydown={(e) => rowKeys(e, i)}>
+            onclick={(e) => { if (spaceClick) { spaceClick = false; return; }
+              // (a click without a pointer or our Enter: a screen reader's. Unlocked it jumps, as it
+              // always did; on a page locked for the show it wants the hold like everybody else)
+              if (e.detail === 0 && !editing && list) { if (app.locked) tell(i); else app.jump(list.id, i); } }}
+            onkeydown={(e) => rowKeys(e, i)} onkeyup={(e) => keyUp(e, i)} onblur={lost}>
           <span class="n">{cueNumber(list, i)}</span>
           <span class="nm">{c.name}{#if i === next}<span class="tag">next</span>{/if}</span>
           <span class="fd">{c.fadeBeats !== undefined ? `${c.fadeBeats} b` : `${c.fade} s`}</span>
@@ -96,6 +127,9 @@
   .th { grid-area: th; color: var(--cyan); font-size: .8rem; }
   .note { grid-area: note; color: var(--orange); font-size: .9rem; margin-top: .15rem; }
   .tag { margin-left: .5rem; font-size: .7rem; text-transform: uppercase; letter-spacing: .08em; color: var(--green); border: 1px solid var(--green); border-radius: 999px; padding: 0 .4rem; vertical-align: .1em; }
+  /* a scene or an act starts here: a heading over its first cue */
+  .scenehd { padding: .5rem .6rem .15rem; font-size: .78rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--cyan); border-top: 1px solid var(--line); }
+  li:first-child .scenehd { border-top: 0; }
   li.live { background: color-mix(in srgb, var(--green) 16%, transparent); box-shadow: inset 4px 0 0 var(--green); }
   li.live .n, li.live .nm { color: var(--text); }
   li.next { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--green) 45%, transparent); }

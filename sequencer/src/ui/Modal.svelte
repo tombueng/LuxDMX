@@ -11,6 +11,24 @@
   const me = Symbol();
   const titleId = `dlg-${Math.random().toString(36).slice(2, 8)}`;
   let box = $state<HTMLDivElement>();
+  // The body, when it's taller than the dialog: a stop of its own that the keyboard scrolls (arrows,
+  // PageDown, Space, End), named after the dialog. The shortcut sheet at 200 % zoom showed a sixth
+  // of itself, and Space on Close took it away (review 29).
+  let bodyEl = $state<HTMLDivElement>();
+  let scrolls = $state(false);
+  $effect(() => {
+    const b = bodyEl;
+    if (!b || typeof ResizeObserver === 'undefined') return;
+    const check = () => { scrolls = b.scrollHeight > b.clientHeight + 1; };
+    const ro = new ResizeObserver(check);
+    ro.observe(b);
+    for (const c of b.children) ro.observe(c);
+    const mo = new MutationObserver(() => { for (const c of b.children) ro.observe(c); check(); });
+    mo.observe(b, { childList: true });
+    check();
+    return () => { ro.disconnect(); mo.disconnect(); };
+  });
+  const SCROLL_KEYS = new Set(['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', 'Home', 'End', ' ']);
   const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
   const focusables = () => [...(box?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [])].filter((el) => el.offsetParent !== null || el === document.activeElement);
   // Where the focus goes in: whatever has autofocus, else the first control. On a touch screen not
@@ -22,6 +40,8 @@
     const at = document.activeElement as HTMLElement | null;
     if (box.contains(at) && at !== box) { if (coarse() && typing(at)) box.focus({ preventScroll: true }); return; }
     const to = box.querySelector<HTMLElement>('[autofocus], [data-autofocus]') ?? focusables().find((el) => !el.classList.contains('x')) ?? focusables()[0];
+    // (nothing but Close to press, and text to read that runs on: the text, so the keys scroll it)
+    if (to?.classList.contains('x') && bodyEl && bodyEl.scrollHeight > bodyEl.clientHeight + 1) { bodyEl.focus({ preventScroll: true }); return; }
     (to && !(coarse() && typing(to)) ? to : box).focus({ preventScroll: true });
   }
   $effect(() => {
@@ -60,6 +80,16 @@
   function keys(e: KeyboardEvent) {
     if (open[open.length - 1] !== me) return;
     if (e.key === 'Escape') { e.stopPropagation(); void tryClose(); return; }
+    // on Close (or the dialog itself) a scroll key scrolls the text, it doesn't close it
+    const at0 = document.activeElement as HTMLElement | null;
+    if (scrolls && bodyEl && SCROLL_KEYS.has(e.key) && !e.ctrlKey && !e.altKey && !e.metaKey && (at0 === box || at0?.classList.contains('x'))) {
+      e.preventDefault(); e.stopPropagation();
+      bodyEl.focus({ preventScroll: true });
+      const page = bodyEl.clientHeight * 0.85, line = 40;
+      const by = e.key === 'ArrowDown' ? line : e.key === 'ArrowUp' ? -line : e.key === 'PageDown' || (e.key === ' ' && !e.shiftKey) ? page : e.key === 'PageUp' || e.key === ' ' ? -page : e.key === 'Home' ? -1e9 : 1e9;
+      bodyEl.scrollBy({ top: by, behavior: 'instant' });
+      return;
+    }
     if (e.key !== 'Tab' || !box) return;
     const f = focusables();
     if (!f.length) return;
@@ -111,7 +141,8 @@
       <span style="flex:1"></span>
       <button class="ghost x" onclick={() => void tryClose()} aria-label="Close" title="Close (Esc)"><Icon name="close" size={16} /></button>
     </div>
-    <div class="body">{@render children()}</div>
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex (a scrolling text: the keyboard needs a stop to scroll it) -->
+    <div class="body" bind:this={bodyEl} tabindex={scrolls ? 0 : undefined} role={scrolls ? 'region' : undefined} aria-labelledby={scrolls ? titleId : undefined}>{@render children()}</div>
   </div>
 </div>
 
@@ -132,6 +163,7 @@
   .x { color: var(--muted); }
   @media (pointer: coarse) { .x { min-width: 44px; min-height: 44px; } }   /* (Close, for a finger) */
   .modal:focus { outline: none; }
+  .body:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
   /* (the keyboard up: a dialog's row of buttons at its foot stays in sight while the body scrolls under it) */
   :global(html.kb) .backdrop.top { padding-top: 1rem; }
   :global(html.kb) .body :global(.foot) { position: sticky; bottom: 0; background: var(--panel); z-index: 1; }
