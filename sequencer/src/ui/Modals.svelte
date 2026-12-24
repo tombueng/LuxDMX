@@ -27,6 +27,9 @@
   import RigCheck from './RigCheck.svelte';
   import BomDialog from './BomDialog.svelte';
   import HouseDesk from './HouseDesk.svelte';
+  import Versions from './Versions.svelte';
+  import Notes from './Notes.svelte';
+  import NoteBox from './NoteBox.svelte';
   import { app } from '../app.svelte';
   import { ui } from './ui.svelte';
   import { onMount } from 'svelte';
@@ -46,6 +49,8 @@
     const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (e.target as HTMLElement).isContentEditable;
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); if (!app.locked) ui.modal = ui.modal === 'palette' ? null : 'palette'; }
     else if (!typing && e.key === '?' && !ui.modal) { e.preventDefault(); ui.modal = 'shortcuts'; }
+    // Alt+N: a designer's note at the cue on stage, from anywhere (not while typing, not locked)
+    else if (e.code === 'KeyN' && e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && !typing && !app.locked && !ui.noteBox) { e.preventDefault(); ui.noteBox = { at: app.noteCueNow() }; }
   }
 </script>
 
@@ -67,6 +72,8 @@
 {:else if ui.modal === 'handover'}<HandOver onclose={close} />
 {:else if ui.modal === 'schedule'}<ScheduleDialog onclose={close} />
 {:else if ui.modal === 'bom'}<BomDialog onclose={close} />
+{:else if ui.modal === 'versions' && !app.locked}<Versions onclose={close} />
+{:else if ui.modal === 'notes' && !app.locked}<Notes onclose={close} />
 {:else if ui.modal === 'houseDesk' && !app.locked}<HouseDesk onclose={close} />
 <!-- (not on a page locked for the service: scanning and patching from the rig change the show) -->
 {:else if ui.modal === 'rig' && !app.locked}<RigCheck onclose={close} />{/if}
@@ -76,4 +83,5 @@
 {#if ui.replace}<ReplaceLight id={ui.replace} onclose={() => (ui.replace = null)} />{/if}
 {#if ui.replaceMany}<ReplaceMany ids={ui.replaceMany} onclose={() => (ui.replaceMany = null)} />{/if}
 {#if ui.patchMany}<PatchMany ids={ui.patchMany} onclose={() => (ui.patchMany = null)} />{/if}
+{#if ui.noteBox && !app.locked}<NoteBox at={ui.noteBox.at} onclose={() => (ui.noteBox = null)} />{/if}
 {#if ui.question}{#key ui.question}<Question />{/key}{/if}

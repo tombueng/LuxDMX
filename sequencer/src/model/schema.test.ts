@@ -20,6 +20,12 @@ describe('the JSON Schema', () => {
     s.pages = [p];
     expect(check(s)).toEqual([]);
   });
+  it('accepts the designer\'s notes (1.7.0)', () => {
+    const s: any = TEMPLATES[0].build();
+    s.settings.notesRun = 'Dress 2';
+    s.notes = [{ id: 'n1', at: '2026-12-24T19:42:00.000Z', text: 'warmer', list: 'x', cue: 'y', label: '14 Sunrise', run: 'Dress 2', done: true }, { id: 'n2', at: '2026-12-24T19:43:00.000Z', text: 'no cue' }];
+    expect(check(s)).toEqual([]);
+  });
   it('rejects what a reader can not play', () => {
     const s: any = TEMPLATES[0].build();
     s.fixtures[0].address = 600;

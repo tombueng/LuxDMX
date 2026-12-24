@@ -409,3 +409,15 @@ objects with their own prototype (the raw fixture types and cell maps) and an ef
 are never changed in place (a changed one is a new object: the engine caches by them); and the
 show's text after an undo is the step's own unless a field came back into an object that was
 there (then it's made again, as its key order may differ). `src/undo.app.test.ts` checks both.
+
+The steps themselves live in `src/app/history.ts`: the show's text now (`app.lastSnap`, the
+history's `top`) and a patch per step, each turning the text above it into the one below (the
+common start and end left out; a big middle split at each `{"id":"` object, Myers' diff on those,
+so two cues far apart are two small stretches). A step always comes back by applying one patch to
+the text it was made from, so it's byte for byte the text that was there. Anything that sets
+`lastSnap` outside a step (a quiet save, a show settled as it opens) goes through `retop()`, which
+makes the neighbouring steps again against the new text; folding steps (a take's presses, a move
+and its kept aims) is `foldTo()`. `src/app/history.test.ts` runs random edits, undos, redos,
+retops and folds against a model with whole copies; `undo.app.test.ts` does the same through the
+app's own actions. On the 70 light, 150 cue play of review 30: 62 steps in 30 MB before, 300
+steps in 40 KB now.

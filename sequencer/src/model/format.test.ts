@@ -40,15 +40,15 @@ describe('show format', () => {
     s.cueLists = [{ id: 'l', name: 'L', end: 'stop', cues: [{ id: 'c', name: 'c', fade: 0, advance: { mode: 'manual' }, values: { a: { cells: { 0: { intensity: 1 } } } } }] }];
     const out = JSON.parse(serializeShow(s));
     expect(out.requiredFeatures).toEqual(['cells']);
-    expect(out.formatVersion).toBe('1.6.0');
+    expect(out.formatVersion).toBe('1.7.0');
     expect(parseShow(JSON.stringify(out)).cueLists[0].cues[0].values.a.cells).toBeTruthy();   // (this version knows them)
     // a newer file keeps its version when saved here
-    const newer: any = emptyShow(); newer.formatVersion = '1.6.0';
-    expect(JSON.parse(serializeShow(parseShow(JSON.stringify(newer)))).formatVersion).toBe('1.6.0');
+    const newer: any = emptyShow(); newer.formatVersion = '1.8.0';
+    expect(JSON.parse(serializeShow(parseShow(JSON.stringify(newer)))).formatVersion).toBe('1.8.0');
   });
 
   it('opens a newer minor version (forward compatible)', () => {
-    const s: any = emptyShow(); s.formatVersion = '1.6.0'; s.newThing = [1, 2];
+    const s: any = emptyShow(); s.formatVersion = '1.8.0'; s.newThing = [1, 2];
     expect((parseShow(JSON.stringify(s)) as any).newThing).toEqual([1, 2]);
   });
 

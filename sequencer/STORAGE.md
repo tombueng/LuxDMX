@@ -20,12 +20,13 @@ The rules:
 | What | Where | Version | Brought up to date by |
 |---|---|---|---|
 | Shows (the open one and the saved ones) | IndexedDB `luxdmx-sequencer`, stores `shows` and `meta`; a copy of the open one in `luxdmx.seq.show` | `formatVersion` in the show (1.3.0); the database's own version (3) | `format.ts` `MIGRATIONS` (shows), `shows.ts` `onupgradeneeded` (the database) |
+| Versions of each show (R30-3) | IndexedDB `luxdmx-versions` (a database of its own), stores `meta` (the list, index `show`) and `data` (the show's text, gzip'd by `CompressionStream` where the browser has it, else as text); up to 40 a show or 10 MB stored, the oldest go first; deleted with the show; not in files or backups | the database's version (1); each version's text has its own `formatVersion` | `versions.ts` `onupgradeneeded` (the database), `format.ts` (a version from an older format, when it's compared or brought back) |
 | My fixture types | IndexedDB `luxdmx-sequencer`, store `types` | as in a show's `fixtureTypes` | `format.ts` (they are read like a show's types) |
 | Songs of shows, beat models | IndexedDB `luxdmx-audio` (`songs`, `models`) | the database's version (2) | `audio.ts` `onupgradeneeded` |
 | Songs kept for offline | Cache Storage `luxdmx-songs` | the cache's name | `songCache.ts` |
 | The app itself, for offline | Cache Storage `luxdmx-sequencer-<build>` | the build | `public/sw.js` (the old builds' copies go) |
 | Settings, views, the last of each panel | localStorage `luxdmx.seq.*` | `{"v": n}` per key | `kept.ts` |
-| Undo of the open show | localStorage `luxdmx.seq.undo` | the show's `formatVersion` inside | `format.ts` |
+| Undo of the open show | in memory (up to 1000 steps, 30 MB); the newest (up to 300 steps, 1.5 MB) in sessionStorage `luxdmx.seq.undo` for a reload of the tab | the show's `formatVersion` inside, `v: 2` for patch steps | `app/history.ts` (whole-text steps from before are made into patches) |
 | A show file | `<name> <date> <hh.mm>.luxdmx.json` (its `meta.id` says which show it is) | `formatVersion` | `format.ts` |
 | A show with its songs | `.luxdmx.zip` | `manifest.json` `version` (1) | `bundle.ts` |
 | Every show of a browser (a backup) | `luxdmx-backup-<date>.zip`: `shows/*.luxdmx.json`, `my-fixtures.json` | `backup.json` `version` (1) | `backup.ts` (each show file by `format.ts`) |
@@ -50,7 +51,11 @@ at once (and for each member of a family, such as `luxdmx.seq.lastplay.<show>`).
 that nothing in the app touches the browser's storage outside this list.
 
 Undo over a reload (this tab's session) keeps the show format's version: steps from another
-version, after an update, aren't brought back.
+version, after an update, aren't brought back. A step is a patch, not a copy of the show
+(`app/history.ts`): only the stretch of the show's text that changed, so a cue's fade changed in a
+500 KB play costs a few bytes. Patches only go onto the exact text they were made from: the kept
+steps carry a fingerprint of it (and its `meta`, as a reload stamps a newer `modified` into the
+show), and steps that don't fit are dropped, never applied to the wrong show.
 
 ## How a show is saved
 

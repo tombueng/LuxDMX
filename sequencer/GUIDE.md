@@ -584,6 +584,19 @@ Three more demos come with their own room on the 3D stage:
   tracked. A copy brings only the cue's own values, so in a play it may look different where it goes:
   a paste says how many lights differ, with **As it played** (the look the cue had where it was copied,
   every light, like a desk's copy with status); typed, `copy cue 5 at cue 100.5 status`.
+- **Part cues: two times in one cue.** A cue has one fade (and its colour, position and beam times)
+  for every light in it. For "the sunset over 4 s, the side light 1 s later and quicker", split it: a
+  cue that goes on to the next one at once (*Next cue: wait 0 s* in its settings), and that next cue
+  with the side light, its own fade and its own delay. One GO runs both; the first keeps fading
+  while the second starts. Worked example, cue 14 *Sunset* (4 s, the wash and the side light):
+  select the side light, right-click cue 14, **Make a part cue…**, type `1 1` (fade 1 s, delay 1 s),
+  *Make it*. Cue 14 now has the wash and *wait 0*, the new cue 14.5 *Sunset (part)* has the side
+  light, fade 1, delay 1, and whatever cue 14 did after it (a GO, a follow). GO into 14: the wash
+  comes up over 4 s, the side light starts at 1 s and is up at 2 s, and the play waits on 14.5 for
+  the next GO. It asks for lights the cue sets, and not all of them; one Ctrl+Z takes it back; made
+  on the cue on stage, the stage stays as it is. The part is a cue of its own: it shows on Live's
+  list and the cue sheet, and a jump (or Back) onto 14 lands there and holds (the part waits for GO,
+  as any follow does in a rehearsal jump).
 - **A play** (the Theatre template, or "Run as a play" in a list's settings, which also makes it the
   list GO and Space play on Live; with no list picked for GO a play comes before a list of looks): a GO from any button,
   key, pad or phone is protected against a nervous double press (a second one within 0.3 s on the
@@ -632,6 +645,19 @@ Three more demos come with their own room on the 3D stage:
   well. Going to a scene is a jump like any other: quiet, nothing fires, it holds there until GO.
   A phone remote says the scene too: the cue on stage with the scene it's in (*Act 1 · 2. Curtain up*),
   the next one with the scene it starts (*Scene 2 · 5. Night*).
+- **Notes from the house** (the designer's, during a run): the note button at the top (next to the
+  show's name; on a phone or a tablet held upright it's first in the ⋯ menu) or **Alt+N**, from any
+  view, Live too. A small box opens in the corner with the cue
+  that's on stage at that moment filled in (*at 14 Sunrise*) and the run (*Dress 2*); type
+  *warmer, 3 s slower, add SL side*, Enter. Nothing on stage stops or changes, GO goes on. Untick
+  the cue for a note about nothing in particular. **Notes** (the menu, or Ctrl+K "notes") has the
+  list: time, run, cue, text. Name the run there (**This run**), tick a note off when it's done,
+  show **Open ones only** or one run, double-click a note to change it, and the cue is a button that
+  picks that cue in its list (it doesn't play it; Enter on the card does). **Print** makes a page per
+  run with a tick box each, **Save as text** and **CSV** download them. They're kept in the show and
+  in its file, apart from a cue's own Note: that's the operator's standby text on Live and the phone,
+  the designer's notes are never shown there. A cue that's renumbered shows its new number in the
+  list; one that's gone shows what it was (*15 Calm (gone now)*). Each note is one Undo.
   Deleting five cues or more at once (Ctrl+A, Delete), or every cue of a list that's playing, asks
   first (*Delete 15 cues?*, *Delete all 15 cues of Service?*); one or a few go at once, as always, and
   Ctrl+Z brings any of them back.
@@ -864,10 +890,22 @@ Three more demos come with their own room on the 3D stage:
   says *Next to a house desk… priority, shared* while something is set).
 - **Edit off stage** (Program, next to Update, or right-click a cue): change a look while another one
   plays. Program shows the look you're changing, the lights go on with what's on stage, also when you
-  go to Live and press GO. *Save it* stores it (the look on stage itself changes then, at once),
-  *Leave* keeps it as it was. Record waits until you're done. A reload of the page keeps what you
+  go to Live and press GO. *Save it* stores it (U does the same while you edit off stage, never the
+  cue on stage), *Leave* keeps it as it was. Record waits until you're done. A reload of the page keeps what you
   were changing, and so does starting on another look (the message has *Go on editing*). Colours
   you set by hand on stage and didn't record come back after a reload too.
+  **Saving never changes the stage** (the blind rule, as on a desk's blind). When what you saved
+  reaches the cue on stage (you changed that very cue, or in a play it tracks on into it: notes on
+  cue 1 while cue 3 runs and cue 2 and 3 don't set that light), the lights you touched keep what
+  they show until that list's next GO, Back or jump, which play the cue as it is now. The bar warns
+  before you save (*This tracks on into "Window", the cue on stage...*) and then has **Save cue
+  only** too: the change stays in the cue you edit, the cues after it look as they did. The message
+  after Save says how far it tracks (*It tracks on into cues 2 to 3*) with **Cue only**, and what the
+  stage did (*"Window" is on stage and keeps its look until the next GO*, or *The stage didn't
+  change*). When it was the cue on stage itself the message has **Fade it in (3 s)** to show it now
+  without a snap. Something else that changes the cue on stage meanwhile (an Update on stage of the
+  same lights) shows those lights as the cue has them then; a reload of the page plays the cue as it
+  is.
 - **New off stage** (Program, next to Edit off stage, or Ctrl+K "New look off stage"): build a new
   look without the room seeing it, the band still on the look that plays. Program starts from dark
   (always, whatever is on stage), the same bar says *New look off stage*, and you set lights and try
@@ -917,9 +955,13 @@ Three more demos come with their own room on the 3D stage:
   one is which in the room (with cells picked: just those cells, the rest of their light dark). Not
   recorded.
 - **Program from the keyboard** (not while typing in a field): 1 to 9, 0 and F set the selected
-  lights' level, **R** records, **C** clears the programmer, **U** updates the look on stage with
-  what you changed, **H** highlights. A look tapped on Live becomes the picked card in Program,
-  as with GO, so Update goes into the look that's playing. U (or Record) pressed while a cue is
+  lights' level, **R** records, **C** clears the programmer, **U** updates with what you changed,
+  **H** highlights. U goes exactly where the **Update** button goes (its label names the cue): the
+  look you're changing off stage (that's its Save); else the card you picked, with *"Window" is on
+  stage* in the message when that's another cue; else the cue on stage of the open list. While you
+  build a new look off stage it does nothing and says why. After a GO or a look tapped on Live the
+  picked card follows the stage, so Update goes into the look that's playing. The Console's Update
+  and the command line's `update` stay with the cue on stage of the list Live plays. U (or Record) pressed while a cue is
   still fading stores where the fade is going, not the level it happens to be at: "warmer" 3 s
   into a 10 s sunrise changes the colour, and the cue still comes up to full.
 - **Fog** buttons only fog while held, and switch off after their maximum even if you keep holding.
@@ -1326,7 +1368,8 @@ Three more demos come with their own room on the 3D stage:
   a reload of that tab within ten minutes (a tab that crashed and was reloaded a little later
   included: the song carries on where it would be by now); a copy of the tab starts dark, and opening the app fresh
   puts back what was playing only within 3 hours (see "When the lights stop getting anything").
-- **Undo says what it undid** ("Undone: light “Par 3” removed"), and the last steps survive a
+- **Undo says what it undid** ("Undone: light “Par 3” removed"). It goes back up to 1000 steps (a
+  step keeps only what changed, so a big play gets them all), and the last 300 or so survive a
   reload of the tab. The boxes aren't part of it: undo never takes one away.
   In Program, Ctrl+Z after changing lights in the programmer takes that back first (the
   programmer as it was at the last change to the show, with Redo in its message), the next one the
@@ -2034,7 +2077,11 @@ Three more demos come with their own room on the 3D stage:
 - **Presets** are named looks (a colour, a position). A cue remembers the preset, not the value,
   so changing "Warm white" once changes every cue that uses it (right-click one: **Change colour…**
   for its colour on the wheel, or **Update from the selected lights**). Recording or updating a light
-  whose colour you didn't touch keeps the preset it shows.
+  whose colour you didn't touch keeps the preset it shows. A preset keeps a value per light where
+  they differ (each head's own position): **Update from the selected lights** with only some of the
+  lights that use it selected changes just those (the others stay as they were); with all of them it
+  changes the shared value. The message counts it: *"Half" updated: 1 light changed in 1 cue. 1
+  other light using it stays as it was*, with Undo.
 - The **programmer** holds what you're changing right now. It sits on top of everything until you
   Record it into a cue or Clear it. (A pixel you gave a colour of its own keeps it under a colour effect; the
   rest of the light goes round with the effect.)
@@ -2077,7 +2124,7 @@ and when it last changed (not only when it was saved), so one show between the o
 the FOH laptop stays one show: a file of a show that's here already opens that one when they're
 the same, and otherwise asks, like a backup does: when each was last changed, which is newer (or
 that the file is older than the one here), **Keep both** (the file's as a show of its own),
-**Replace it** (the file's in its place) or Cancel (nothing opens). A file from before ids goes by its
+**Replace it** (the file's in its place; the one here is kept in its Versions) or Cancel (nothing opens). A file from before ids goes by its
 name. Lists, cues or effects a file's buttons, timeline moments or look between songs point at but
 doesn't have are taken off when it opens, and that's said. Copy and paste works between shows too (cues find their
 lights by name).
@@ -2102,7 +2149,34 @@ A show file only names its songs: their audio stays in the browser that loaded t
 says so). **Save with its songs** (in Shows, when the show has songs of its own) writes one
 `.luxdmx.zip` with the show and every song's audio, and your own 3D venue if there is one. Open
 that on the other computer the same way ("Open a show file", or drop it on the window) and the
-songs play there straight away, nothing to find again.
+songs play there straight away, nothing to find again. When that browser's storage is full (an
+iPad often is) the show still opens, and a warning says what didn't fit (*2 songs didn't fit in this
+browser: the cues and the timeline that play them will be silent*): free some space in Shows and
+open the file again before the show. The same for a show's own fixture types that can't go into My
+fixtures there: they stay in the show, the warning names them.
+
+**Versions: the show as it was yesterday.** The app keeps older copies of each show by itself,
+in this browser: the show as it opened, at the first change of each session; every 15 minutes
+while you edit; and before something big (a file or a backup replacing it, **Renumber this list**,
+going back to a version). **Keep a version now** keeps one by hand, before the dress say. Open them
+from Shows (**Versions of this show…**), the menu (*Versions of this show (what changed, go
+back)…*) or Ctrl+K "versions". Each one says when, why, and how many lights and cues it had.
+- **What changed** lists what's different now: cues new, gone or changed, and for a changed one
+  which lights (*3 Wash: 50 % → 80 %, amber → deep blue*), the fade and delay, the colour,
+  position and beam times, the number (where you gave one), the name, the note; then presets, cue
+  lists, the patch (new lights, addresses, types, a light moved), groups, and a line for the rest
+  (effects, live pages, the song, settings). A cue that's in the show now is a button: it's picked
+  in its list on Program, nothing goes on stage.
+- **Compare with a file…** does the same against a show file (`.json`, or a `.zip` with its songs):
+  what did the designer change on the other laptop last night.
+- **Go back to this** puts the show back as it was in that version, as one Undo. The show as it
+  was a moment ago is kept as a version first (*Before going back to today 14:02*), so going back
+  is never a loss. The boxes, the show's name and a lock's PIN stay as they are now.
+
+They're kept in this browser's IndexedDB, packed small (a 500 KB play is about 30 KB): up to 40 a
+show or 10 MB, the oldest go first; deleting the show deletes its versions. They aren't in a show
+file or a backup. A browser that doesn't let the app keep them (some private windows) keeps them
+only while the page is open, and the dialog says so.
 
 **The same show in two tabs** (a bookmark opened twice): the last tab to save wins. The top bar
 says **open in another tab**, and in the tab whose copy is out of date, **changed in another tab**:

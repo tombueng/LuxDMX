@@ -1,10 +1,10 @@
 # The LuxDMX show format
 
 A show is one JSON file, usually named `<name>.luxdmx.json`. This document describes format
-version **1.6.0** (1.1.0 specified effects and live pages; 1.2.0 added single cells of pixel
+version **1.7.0** (1.1.0 specified effects and live pages; 1.2.0 added single cells of pixel
 lights in cues, presets, groups and effects, fixture numbers, a cue's own times for colour,
 position and beam, the console's MIDI controls, `settings.recordChanges`, a type's `physical` and
-RDM ids, and new attributes; 1.3.0 added `meta.id`, `meta.changed` and the venues' fuller `kept`; 1.4.0 added a venue's hang, room and focus, `outputs.priority`, `outputs.yield`, a song's `skip` and the set list's saved `orders`; 1.5.0 added `settings.quiet` and a live fader's `whileLocked`; 1.6.0 added a cue's `scene`. A 1.0.0 reader opens newer files and keeps what it doesn't know untouched; a show with
+RDM ids, and new attributes; 1.3.0 added `meta.id`, `meta.changed` and the venues' fuller `kept`; 1.4.0 added a venue's hang, room and focus, `outputs.priority`, `outputs.yield`, a song's `skip` and the set list's saved `orders`; 1.5.0 added `settings.quiet` and a live fader's `whileLocked`; 1.6.0 added a cue's `scene`; 1.7.0 added the designer's `notes` and `settings.notesRun`. A 1.0.0 reader opens newer files and keeps what it doesn't know untouched; a show with
 cells says so in `requiredFeatures`, so an older reader refuses it instead of playing it wrong). The TypeScript types in `src/model/types.ts` are the same thing in code.
 
 The format is open: read it, write it, generate it from a script. Nothing in it is encrypted or
@@ -19,7 +19,7 @@ allows unknown fields everywhere, like readers must).
 ```json
 {
   "format": "luxdmx-show",
-  "formatVersion": "1.6.0",
+  "formatVersion": "1.7.0",
   "minReaderVersion": "1.0.0",
   "requiredFeatures": [],
   ...
@@ -86,6 +86,7 @@ allows unknown fields everywhere, like readers must).
 | `venues`, `venue` | Venue[], string | the rig per venue and the one picked last: see Fixtures, Venues |
 | `outputs` | object | `devices`: `[{ "host": "192.168.1.50" }]`, the LuxDMX boxes to send to; `{ "host": "link", "proto": "sacn" }` is LuxDMX Link on this computer, sending `artnet` (the default), `sacn` or `both` to any node; `priority` (optional, 1.4.0): the show's sACN priority by universe, `{ "0": 150 }` (1 to 200; a universe not in it: 100), sent with every frame to a box (which merges by it) and by Link as the sACN priority; `yield` (optional, 1.4.0): per universe, the first channel left to another source such as a house desk, `{ "0": 200, "3": 1 }`: frames for that universe carry only the channels below it, and `1` means nothing is sent on that universe at all (a box in HTP then leaves the rest to the other source) |
 | `settings` | object | `bpm`: tempo for beat-based cues and effects; `stage`: `{ image, opacity }`, a picture (data: URL) drawn under the stage; `marks`: the stage's marks, below; `stage3d.views`: camera views saved with the show, `{ name, p, t }` with where the camera stands and what it looks at in metres; `stage3d.rig`: your own truss pieces, towers and stage decks on the 3D stage (see The 3D stage's venue); `strobeMax`: the fastest strobe any light may do, 0 to 1 of its range (not set: no limit); `quiet` (optional, `true`, 1.5.0): a quiet room, a service or a play: the Live page the app makes from the show puts Blinder, Drop and strobing group flashes on no key (they stay as buttons), so nothing that flashes or fogs sits next to Enter; the Church and Theatre templates and *These are my lights* for a play start with it and a strobe limit of 0.2 (not set: the keys as they always were); `fogDuty` (optional): `{ "on": 30, "per": 300 }`, the fog machines' share of the time, at most `on` seconds (0 to 600) of fog in any `per` seconds (60 to 3600); not set: 30 in 300; `on` 0 (or as long as `per`): no limit; `progFade`: seconds (up to 10) a light the programmer changes takes to get there (not set: at once); `moveAim`: `"with"` lets a moved head's beams move with it (not set: they stay on their spots); `bomPrices`, `bom`: the rig's parts list priced your way, see Rig costs below |
+| `notes` | DesignerNote[] | optional (1.7.0): the designer's notes from the runs, see Designer's notes below |
 | `timeline`, `setlist` | object | the song that's up, and the other songs of the set: see The timeline, The set list |
 | `extensions` | object | anything else, under reverse-domain keys |
 
@@ -746,6 +747,27 @@ on, the only one shown while locked. `settings.lockTouch` (optional, `true`): wh
 keyboard's button keys do nothing, only taps (Space for GO and a held Blackout still work). A page's `locked` is the lock itself; a reader that imports a
 file should open it unlocked. A page with `"go": false` (a staff page of looks) shows no GO or Back:
 its looks are tapped, not stepped through.
+
+## Designer's notes
+
+`notes` (optional, 1.7.0) is the designer's list of notes from the runs ("14 warmer, 3 s slower,
+add SL side"). It's the designer's own: the app never shows it to the operator on Live or on the
+phone, unlike a cue's `note`, which is the operator's standby text. Each note:
+
+```json
+{ "id": "n1", "at": "2026-12-24T19:42:10.000Z", "text": "warmer, 3 s slower", "list": "PL", "cue": "k14", "label": "14 Sunrise", "run": "Dress 2", "done": true }
+```
+
+- `id` (a string of its own), `at` (an ISO 8601 time) and `text` (up to 2000 characters) are
+  required; a note without them is left out when the file opens, and that's said.
+- `list` and `cue`: the cue that was on stage when it was taken (ids); `label` its number and name
+  then, for when the cue is gone or renumbered. All optional (a note taken with nothing playing).
+- `run` (up to 60 characters): the run it was taken in, as `settings.notesRun` was then.
+- `done` (optional, `true`): ticked off.
+
+`settings.notesRun` (optional, up to 60 characters) is the run new notes are taken in. A show
+without notes has no `notes` field at all, so a file from before 1.7.0 opens and saves as it was.
+Nothing in a show plays differently because of notes.
 
 ## Recording
 

@@ -1,0 +1,112 @@
+// Older copies of each show, kept by themselves (R30-3): "cue 14 as it was yesterday". IndexedDB
+// `luxdmx-versions` (a database of its own: the shows' database and its upgrades stay as they
+// are), two stores like the shows have: `meta` for the list and `data` for the show text, gzip'd
+// where the browser can (CompressionStream: a 500 KB play is about 30 KB). Bounded per show:
+// at most MAX_PER_SHOW versions and MAX_BYTES_PER_SHOW stored bytes, the oldest go first.
+// Without IndexedDB (a private window that blocks it, the unit tests) they're kept in memory,
+// for as long as the page is open, and `memoryOnly` says so.
+
+export type VersionWhy = 'session' | 'timed' | 'hand' | 'replace' | 'renumber' | 'restore' | 'import';
+export interface VersionMeta {
+  id: string;
+  show: string;            // the show's id in this browser (as in Shows)
+  at: string;              // ISO time it was kept
+  why: VersionWhy;
+  label?: string;          // a name given by hand, or what it was kept before ("Before going back to Tuesday 14:02")
+  name: string;            // the show's name then
+  cues: number;
+  fixtures: number;
+  size: number;            // bytes stored
+  sum: string;             // a fingerprint of the text (the same show twice in a row isn't kept twice)
+}
+interface DataRec { id: string; enc: 'gzip' | 'text'; data: ArrayBuffer | string }
+
+export const MAX_PER_SHOW = 40;
+export const MAX_BYTES_PER_SHOW = 10_000_000;
+
+const DB = 'luxdmx-versions';
+let dbp: Promise<IDBDatabase | null> | null = null;
+export let memoryOnly = false;
+const mem = { meta: new Map<string, VersionMeta>(), data: new Map<string, DataRec>() };
+
+function db(): Promise<IDBDatabase | null> {
+  if (!dbp) dbp = new Promise((resolve) => {
+    if (typeof indexedDB === 'undefined') { memoryOnly = true; resolve(null); return; }
+    let req: IDBOpenDBRequest;
+    try { req = indexedDB.open(DB, 1); } catch { memoryOnly = true; resolve(null); return; }
+    req.onupgradeneeded = () => {
+      const d = req.result;
+      if (!d.objectStoreNames.contains('meta')) d.createObjectStore('meta', { keyPath: 'id' }).createIndex('show', 'show');
+      if (!d.objectStoreNames.contains('data')) d.createObjectStore('data', { keyPath: 'id' });
+    };
+    req.onsuccess = () => { const d = req.result; d.onversionchange = () => { d.close(); dbp = null; }; resolve(d); };
+    req.onerror = () => { memoryOnly = true; resolve(null); };
+    req.onblocked = () => { /* an older tab: it lets go on its next save */ };
+  });
+  return dbp;
+}
+function done(t: IDBTransaction): Promise<void> {
+  return new Promise((resolve, reject) => { t.oncomplete = () => resolve(); t.onerror = () => reject(t.error); t.onabort = () => reject(t.error ?? new Error('The browser threw the change away')); });
+}
+const req = <T>(r: IDBRequest<T>) => new Promise<T>((resolve, reject) => { r.onsuccess = () => resolve(r.result); r.onerror = () => reject(r.error); });
+
+// (gzip where the browser has it; the text as it is where it hasn't, or it fails)
+async function pack(text: string): Promise<ArrayBuffer | null> {
+  try {
+    if (typeof CompressionStream === 'undefined') return null;
+    const s = new Blob([text]).stream().pipeThrough(new CompressionStream('gzip'));
+    return await new Response(s).arrayBuffer();
+  } catch { return null; }
+}
+async function unpack(r: DataRec): Promise<string> {
+  if (r.enc === 'text') return r.data as string;
+  const s = new Blob([r.data as ArrayBuffer]).stream().pipeThrough(new DecompressionStream('gzip'));
+  return await new Response(s).text();
+}
+
+export async function listVersions(show: string): Promise<VersionMeta[]> {
+  const d = await db();
+  let all: VersionMeta[];
+  if (!d) all = [...mem.meta.values()].filter((m) => m.show === show);
+  else { const t = d.transaction('meta', 'readonly'); all = await req(t.objectStore('meta').index('show').getAll(show) as IDBRequest<VersionMeta[]>); }
+  return all.sort((a, b) => b.at.localeCompare(a.at));
+}
+export async function readVersion(id: string): Promise<string | undefined> {
+  const d = await db();
+  const r = d ? await req(d.transaction('data', 'readonly').objectStore('data').get(id) as IDBRequest<DataRec | undefined>) : mem.data.get(id);
+  return r ? unpack(r) : undefined;
+}
+// Keep this text as a version; the oldest beyond the limits go. Returns what was kept (undefined:
+// the newest version is this very text already).
+export async function putVersion(meta: Omit<VersionMeta, 'size'>, text: string): Promise<VersionMeta | undefined> {
+  const have = await listVersions(meta.show);
+  if (have[0]?.sum === meta.sum && meta.why !== 'hand') return undefined;
+  const gz = await pack(text);
+  const rec: DataRec = gz ? { id: meta.id, enc: 'gzip', data: gz } : { id: meta.id, enc: 'text', data: text };
+  const m: VersionMeta = { ...meta, size: gz ? gz.byteLength : text.length * 2 };
+  // (the oldest past the limits, never the one just kept)
+  const keep = [m, ...have], drop: string[] = [];
+  let bytes = 0;
+  keep.forEach((v, i) => { bytes += v.size; if (i > 0 && (i >= MAX_PER_SHOW || bytes > MAX_BYTES_PER_SHOW)) drop.push(v.id); });
+  const d = await db();
+  if (!d) {
+    mem.meta.set(m.id, m); mem.data.set(m.id, rec);
+    for (const id of drop) { mem.meta.delete(id); mem.data.delete(id); }
+    return m;
+  }
+  const t = d.transaction(['meta', 'data'], 'readwrite');
+  t.objectStore('meta').put(m); t.objectStore('data').put(rec);
+  for (const id of drop) { t.objectStore('meta').delete(id); t.objectStore('data').delete(id); }
+  await done(t);
+  return m;
+}
+export async function deleteVersions(show: string): Promise<void> {
+  const ids = (await listVersions(show)).map((v) => v.id);
+  const d = await db();
+  if (!d) { for (const id of ids) { mem.meta.delete(id); mem.data.delete(id); } return; }
+  const t = d.transaction(['meta', 'data'], 'readwrite');
+  for (const id of ids) { t.objectStore('meta').delete(id); t.objectStore('data').delete(id); }
+  await done(t);
+}
+// what all versions of a show take in the browser
+export const versionsBytes = (list: VersionMeta[]) => list.reduce((n, v) => n + v.size, 0);

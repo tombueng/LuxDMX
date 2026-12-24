@@ -17,7 +17,7 @@ import { capsOf, channelMap, withSpans, headCellsOf, isFogTimer, isLooks, isPlay
 import { isWide, layoutOfLight, placesOfLight, spansOf } from './model/pixelLayout';
 import { ledOfLight, ledShown, unservedPixels } from './app/leds';
 import { clockSource, restAfter } from './app/clock';
-import { CELL_ATTRS, CELL_MOVES, type CellMove, type CellValues, type Channel, type Color, type NumAttr, type Cue, type CueList, type Effect, type Fixture, type Venue, type Group, type FixtureType, type Page, type Preset, type PresetRef, type PresetKind, type Resolved, type Show, type Values, type Widget } from './model/types';
+import { CELL_ATTRS, CELL_MOVES, type CellMove, type CellValues, type Channel, type Color, type NumAttr, type Cue, type CueList, type DesignerNote, type Effect, type Fixture, type Venue, type Group, type FixtureType, type Page, type Preset, type PresetRef, type PresetKind, type Resolved, type Show, type Values, type Widget } from './model/types';
 import { calMarks, opticsOf, type PanTilt } from './model/fixtureSetup';
 import { keepAims, keepFixedAims, keptNote, turnedNote, turnsToAim, type KeptAims } from './model/keepAim';
 import type { Rig } from './model/lineUp';
@@ -29,6 +29,7 @@ import { autoNext, autoNextBy, autoEveryFor, bySize, sectionEnergy, type Energy 
 import { looksFor } from './content/lightSong';
 import type { OneGuess, OneWhy } from './input/downbeat';
 import { openFresh, openUnseen, type Unseen } from './app/unseen';
+import type { EditResult } from './app/edit';
 import { cueRisk, isGated, isHeld, isKinetic, isMachine, listRisk } from './model/safety';
 import { machines, plainFrom } from './ui/risk';
 import { addStandardPresets, standardPresets } from './content/presets';
@@ -66,6 +67,11 @@ import { askToKeep } from './store/keepStorage';
 import { ui } from './ui/ui.svelte';
 import { copyClip, readClip } from './store/clipboard';
 import { bundle, isZip, storedOf, unbundle } from './store/bundle';
+import { History, hashText } from './app/history';
+import { Versions, versionWhen, whySaid } from './app/versions.svelte';
+import { deleteVersions, readVersion } from './store/versions';
+import { compareShows, type Comparison } from './model/compare';
+import { NOTE_MAX, RUN_MAX, notesCsv, notesHtml, notesText } from './model/notes';
 import { MIDI_CLOCK, CURRENT_SHOW, FILE_SAVED, HELD, LEFT_IN_LIVE, LIVING_ROOM, LAST_PLAYED, OUTPUT_LOCKED_LIVE, OUTPUT_TAB, PLAYING_TAB, SCHEDULE_LOOKED, UNDO_TAB, WAS_ARMED } from './store/kept';
 import { getModel, getSong, putModel, putSong } from './store/audio';
 import { moveCueRefs, prune, prunedText } from './model/prune';
@@ -103,8 +109,10 @@ const KEY = 'luxdmx.seq.show';
 const FPS = 40;
 // a show file bigger than this (compact) is downloaded compact, not laid out for reading
 export const PRETTY_MAX = 1_000_000;
-const UNDO_DEPTH = 100;
+const UNDO_DEPTH = 1000;            // undo steps kept (patches: a step is what changed, app/history.ts)
 const UNDO_BYTES = 30_000_000;      // and never more than this much text in the undo history
+const UNDO_KEPT_BYTES = 1_500_000;  // what of it survives a reload of the tab (sessionStorage)
+const UNDO_KEPT_STEPS = 300;
 // ms: a reload, not a tab restored hours later (a few minutes: a tab that crashed after hours and was
 // reloaded 90 s later came back with its cues but the song stopped at 0, review 16)
 const RESUME_WITHIN = 10 * 60_000;
@@ -142,6 +150,8 @@ export const MAX_FOG = 60;          // and a fog button, whatever its own maximu
 // the Drop's hit Auto GO fires on a drop ("by the energy", its hit ticked): a bar long, then let go
 // (deleting this many cues at once asks first, review 28)
 export const DELETE_ASKS = 5;
+// seconds a look saved off stage into the cue on stage takes to fade in, when asked to (R30-2)
+export const KEPT_FADE = 3;
 const AUTO_DROP: Widget = { id: 'auto:drop', type: 'special', do: 'drop' };
 const fmtPer = (s: number) => (s % 60 ? `${s} s` : `${s / 60} min`);
 const fmtWait = (s: number) => (s < 60 ? `${Math.ceil(s)} s` : `${Math.floor(s / 60)}:${String(Math.ceil(s % 60)).padStart(2, '0')}`);
@@ -282,14 +292,112 @@ class App {
     this.liveFx = this.engine.liveEffects();
     return { list: u.list, cue: u.cue, ...(u.fresh ? { fresh: true } : {}), values, fx };
   }
-  saveUnseen(): boolean {
+  saveUnseen(opt: { cueOnly?: boolean } = {}): boolean { return this.saveOffStage(opt).ok; }
+  // Save of a look changed off stage, and what it did (R30-2). It never changes the stage: when the
+  // look reaches the cue on stage (it's that cue, or it tracks on into it), the lights it touches keep
+  // what they show until that list's next GO, Back or jump (the blind rule), and the message says so,
+  // with Cue only when it tracks on, or the way to fade it in now when it's the cue on stage itself.
+  // `cueOnly`: what it changed stays in that cue (the cues after it look as they did).
+  saveOffStage(opt: { cueOnly?: boolean } = {}): EditResult {
     const u = this.unseen;
-    if (!u) return false;
+    if (!u) return { ok: false, said: 'Nothing is being changed off stage' };
     this.swapUnseen(true);
-    if (u.fresh) return this.recordFresh();
-    const ok = this.updateCue(u.cue, u.list);
+    if (u.fresh) return this.freshSaid(this.recordFresh());
+    const l = this.show.cueLists.find((x) => x.id === u.list), c = l?.cues.find((x) => x.id === u.cue), name = c?.name ?? '';
+    const ids = Object.keys(this.programmer), fx = this.handEffects(), hz = this.hazed();
+    const st = this.engine.status(u.list), live = l && st.running && !st.releasing ? l.cues.find((x) => x.id === st.cue) : undefined;
+    const before = live ? this.liveOf(u.list, ids) : '';
+    // (kept before the cue changes: the output thread gets the same order)
+    if (live && (ids.length || fx.length)) this.engine.keepLook(u.list, ids);
+    const ok = this.updateCue(u.cue, u.list, opt);
     this.leaveUnseen();
-    return ok;
+    if (!ok) { if (live) this.engine.letKeptGo(u.list); return { ok: false, said: `"${name}" is as it was: nothing changed` }; }
+    const isLive = live?.id === u.cue, reached = !!live && (this.liveOf(u.list, ids) !== before || (isLive && fx.length > 0));
+    if (live && !reached) this.engine.letKeptGo(u.list);
+    const r = this.edited({ ok: true, said: `"${name}" saved${opt.cueOnly ? ' (cue only)' : ''}`, list: u.list, cue: u.cue }, hz);
+    if (!reached) return { ...r, stage: "The stage didn't change", undo: true };
+    const listId = u.list;
+    return { ...r, undo: true,
+      stage: isLive ? `It's the cue on stage: the lights keep their look until the next GO` : `"${live!.name}" is on stage and keeps its look until the next GO`,
+      ...(isLive ? { action: { label: `Fade it in (${KEPT_FADE} s)`, run: () => { this.engine.letKeptGo(listId, undefined, KEPT_FADE); ui.toast(`Fading "${name}" in over ${KEPT_FADE} s`, 3000); } } } : {}) };
+  }
+  // A new look saved off stage: what it's called and where it went, and the way to put it on stage
+  freshSaid(ok: boolean): EditResult {
+    if (!ok) return { ok: false, said: 'Nothing in the new look yet: pick some lights and set them first' };
+    const id = this.recordedUnseen, list = this.show.cueLists.find((l) => l.cues.some((c) => c.id === id)), c = list?.cues.find((x) => x.id === id);
+    if (!list || !c) return { ok: true, said: 'Saved as a new look' };
+    return { ok: true, said: `"${c.name}" saved as a new look in ${list.name}`, stage: "The stage didn't change", list: list.id, cue: c.id, action: { label: 'Show it now', run: () => {
+      const i = list.cues.findIndex((x) => x.id === c.id);
+      if (i >= 0) this.jump(list.id, i);
+    } } };
+  }
+  // What the cue on stage of a list plays for these lights (and its effects), as text to compare
+  // before and after an edit: '' when the list isn't on stage
+  private liveOf(listId: string, fids: string[]): string {
+    const l = this.show.cueLists.find((x) => x.id === listId), st = this.engine.status(listId);
+    const i = l && st.running && !st.releasing ? l.cues.findIndex((c) => c.id === st.cue) : -1;
+    if (!l || i < 0) return '';
+    const v = isPlay(l) ? trackedValues(l.cues, i) : l.cues[i].values;
+    return JSON.stringify(fids.map((f) => v[f] ?? null)) + JSON.stringify(l.cues[i].effects ?? []);
+  }
+  // Before Save, for the bar: the cue on stage this edit reaches, if any (it's that cue, or in a play
+  // a light it sets isn't set again by any cue up to the one on stage). `same`: it's the cue on stage.
+  unseenReaches(): { live: string; same: boolean } | null {
+    const u = this.unseen;
+    if (!u || u.fresh) return null;
+    const l = this.show.cueLists.find((x) => x.id === u.list), st = this.status[u.list];
+    if (!l || !st?.running || st.releasing) return null;
+    const li = l.cues.findIndex((c) => c.id === st.cue), ei = l.cues.findIndex((c) => c.id === u.cue);
+    if (li < 0 || ei < 0) return null;
+    const live = l.cues[li], prog = this.unseen?.shown ? this.programmer : u.aside;
+    if (!Object.keys(prog).length) return null;
+    if (ei === li) return { live: live.name, same: true };
+    if (!isPlay(l) || ei > li) return null;
+    const between = l.cues.slice(ei + 1, li + 1);
+    for (const [fid, v] of Object.entries(prog)) for (const k of Object.keys(v)) {
+      if (!between.some((c) => (c.values[fid] as Record<string, unknown> | undefined)?.[k] !== undefined)) return { live: live.name, same: false };
+    }
+    return null;
+  }
+  // the programmer puts haze in (what's said about haze in a play only then, not at every update of a hazy cue)
+  private hazed() { return Object.values(this.programmer).some((v) => typeof v.haze === 'number' && v.haze > 0); }
+  // An edit's result with what it did to the cues after it (tracks on, Cue only) and haze that stops
+  // at the next GO (`hazed`: the edit put haze in). Every path's result goes through here (R30-8).
+  edited(r: EditResult, hazed = false): EditResult {
+    if (!r.ok) return r;
+    const tracks = this.trackSaid;
+    return { ...r, ...(tracks ? { tracks, ...(this.trackNote?.kind === 'move' ? { move: true } : {}) } : {}),
+      ...(hazed && r.list && r.cue && this.hazeStops(r.list, r.cue).length ? { haze: true } : {}) };
+  }
+  // Where Update goes, the U key and the Update button alike (R30-14): the look being changed off
+  // stage; else the card picked in the open list (the last of several: after a GO the selection follows
+  // the stage, so that's the cue on stage); else its cue on stage. None: a new look built off stage
+  // (Save makes it a cue), or nothing picked and nothing playing.
+  updateTarget(): { list: CueList; cue: Cue; offStage?: boolean; live?: Cue } | undefined {
+    const u = this.unseen;
+    if (u?.fresh) return undefined;
+    if (u) { const l = this.show.cueLists.find((x) => x.id === u.list), c = l?.cues.find((x) => x.id === u.cue); return l && c ? { list: l, cue: c, offStage: true } : undefined; }
+    const l = this.list;
+    if (!l) return undefined;
+    const st = this.engine.status(l.id), live = st.running ? l.cues.find((c) => c.id === st.cue) : undefined;
+    const c = l.cues.find((x) => x.id === this.cueSel[this.cueSel.length - 1]) ?? live;
+    return c ? { list: l, cue: c, ...(live ? { live } : {}) } : undefined;
+  }
+  // Update (the U key, the Update button, a card's "Update with my changes"): into `on`, else where
+  // updateTarget says. While a look is changed off stage that's its Save: never the cue on stage (R30-1).
+  update(on?: { list: string; cue: string }): EditResult {
+    const u = this.unseen;
+    if (u?.fresh && u.shown) return { ok: false, said: 'This is a new look: Save it (or Record) to make it a cue' };
+    const t = on ? (() => { const l = this.show.cueLists.find((x) => x.id === on.list), c = l?.cues.find((x) => x.id === on.cue); return l && c ? { list: l, cue: c, offStage: !!u && !u.fresh && u.cue === c.id, live: undefined as Cue | undefined } : undefined; })() : this.updateTarget();
+    if (!t) return { ok: false, said: 'Play or select the cue to update first' };
+    if (u?.shown && !u.fresh) {
+      if (t.cue.id !== u.cue) return { ok: false, said: `Save or leave "${this.unseenCue?.name ?? ''}" first: you're changing it off stage` };
+      return this.saveOffStage();
+    }
+    const hz = this.hazed(), ok = this.updateCue(t.cue.id, t.list.id);
+    if (!ok) return { ok: false, said: 'Nothing to update: change some lights first' };
+    const elsewhere = t.live && t.live.id !== t.cue.id ? t.live : undefined;
+    return this.edited({ ok: true, said: `"${t.cue.name}" updated with your changes${elsewhere ? `. "${elsewhere.name}" is on stage` : ''}`, list: t.list.id, cue: t.cue.id }, hz);
   }
   // (the two programmers change places: Program has the edit's, everything else the stage's)
   private swapUnseen(shown: boolean) {
@@ -512,12 +620,17 @@ class App {
   // The DMX output on a thread of its own (output/thread.ts): its frames go out on time whatever
   // this page draws. This page's engine is its mirror, for the screen.
   readonly thread = new OutputThread();
-  private undoStack: string[] = [];
+  // The undo history (app/history.ts): the show's text now (lastSnap) and patches back and forward
+  readonly history = new History(UNDO_DEPTH, UNDO_BYTES);
+  // Older copies of the show, kept by themselves (app/versions.svelte.ts, store/versions.ts)
+  readonly versions = new Versions(() => this.showId);
   // Undo starts from the show as it is now (another show, a demo that has just set itself up)
-  forgetUndo() { this.undoStack = []; this.redoStack = []; this.canUndo = false; this.canRedo = false; this.lastSnap = JSON.stringify(this.show); }
+  forgetUndo() { this.history.reset(JSON.stringify(this.show)); this.canUndo = false; this.canRedo = false; }
   private recentUnis = new Map<number, number>();   // universe -> last time something was patched/driven there
-  private redoStack: string[] = [];
-  private lastSnap = '';
+  // The show's text as of the last step (what the next save compares with). Set from outside a step
+  // (a quiet save, a show settled as it opens): the steps next to it are made again against it.
+  private get lastSnap() { return this.history.top; }
+  private set lastSnap(v: string) { this.history.retop(v); }
   // A plain copy of the show, refreshed after every burst of edits (each checkpoint). Panels that
   // read the whole show (preset use counts, cue pictures) use it: reading through Svelte's
   // proxies costs ~20x more and would freeze the output with a big show.
@@ -1472,6 +1585,7 @@ class App {
     if (this.otherTabs.size) this.sayGone();
     this.otherTab = false; this.otherNewer = false; this.otherTabs.clear();
     CURRENT_SHOW.set(id);
+    this.versions.opened();
   }
   async duplicateShow(id: string) {
     const text = id === this.showId ? this.fileText() : await readShow(id);
@@ -1494,6 +1608,7 @@ class App {
   // Deleting the open show switches to a new one without saving the deleted one again.
   async deleteShow(id: string) {
     await dbDelete(id);
+    await deleteVersions(id).catch(() => {});
     if (id === this.showId) { await this.startShow(freshShow(), false); }
     await this.refreshShows();
   }
@@ -1740,11 +1855,9 @@ class App {
     if (json === this.lastSnap) return;
     if (!fromTimer) this.thread.showJsonIs(json);  // (the text is made anyway: the thread gets it as it is)
     this.changedAt = new Date().toISOString();
-    this.undoStack.push(this.lastSnap);
-    let bytes = this.undoStack.reduce((n, x) => n + x.length, 0);
-    while (this.undoStack.length > UNDO_DEPTH || (bytes > UNDO_BYTES && this.undoStack.length > 5)) bytes -= this.undoStack.shift()!.length;
-    this.redoStack = [];
-    this.lastSnap = json;
+    const before = this.lastSnap;
+    this.history.push(json);
+    if (before) this.versions.stepped(this.showId, before);
     this.progMark = JSON.stringify(this.programmer);
     this.rev++;
     this.canUndo = true; this.canRedo = false;
@@ -1758,16 +1871,32 @@ class App {
   private saveUndo(now = false) {
     clearTimeout(this.undoTimer);
     if (!now) { this.undoTimer = setTimeout(() => this.saveUndo(true), 1500); return; }
-    // (too big or blocked: undo just doesn't survive a reload)
-    const keep: string[] = [];
-    let bytes = 0;
-    for (let i = this.undoStack.length - 1; i >= 0 && keep.length < 12; i--) { bytes += this.undoStack[i].length; if (bytes > 1_500_000) break; keep.unshift(this.undoStack[i]); }
-    UNDO_TAB.set({ id: this.showId, top: this.lastSnap.length, steps: keep, fv: FORMAT_VERSION });
+    // (too big or blocked: undo just doesn't survive a reload. Patches: a few hundred small steps fit)
+    const steps = this.history.kept(UNDO_KEPT_BYTES, UNDO_KEPT_STEPS);
+    // (the show's meta as it is in that text: a reload stamps a new "modified" into it, see loadUndo)
+    let meta: string | undefined;
+    try { meta = steps.length ? JSON.stringify((JSON.parse(this.lastSnap) as Show).meta) : undefined; } catch { /* no steps kept then */ }
+    UNDO_TAB.set({ id: this.showId, top: this.lastSnap.length, hash: hashText(this.lastSnap), meta, v: 2, steps, fv: FORMAT_VERSION });
   }
   private loadUndo() {
     const u = UNDO_TAB.get();
-    // (steps from another version of the show format, before an update: not brought back)
-    if (u?.id === this.showId && u.top === this.lastSnap.length && u.fv === FORMAT_VERSION && Array.isArray(u.steps)) { this.undoStack = u.steps; this.canUndo = u.steps.length > 0; }
+    // (steps from another version of the show format, before an update: not brought back; patches
+    // only onto exactly the text they were made from)
+    if (u?.id !== this.showId || u.top !== this.lastSnap.length || u.fv !== FORMAT_VERSION || !Array.isArray(u.steps)) return;
+    if (u.v !== 2) {
+      if (u.steps.some((x) => typeof x !== 'string')) return;
+      this.history.restore(u.steps);
+    } else {
+      // (the text the steps go back from: this one, or this one with the meta it had then; the
+      // show as stored got a newer "modified" when it was written)
+      const now = this.lastSnap, meta = JSON.stringify(this.show.meta);
+      const then = u.hash === hashText(now) ? now : u.meta && now.includes(meta) ? now.replace(meta, () => u.meta!) : '';
+      if (!then || u.hash !== hashText(then)) return;
+      this.history.top = then;
+      this.history.restore(u.steps);
+      this.history.retop(now);
+    }
+    this.canUndo = this.history.undoDepth > 0;
   }
   // (`undoFloor`: a dialog that counts as one place to be in: Undo inside it goes back to where it
   // opened, not further, or it took the lights away that were being set up)
@@ -1788,7 +1917,7 @@ class App {
     }
     if (this.undoFloor !== null && this.lastSnap === this.undoFloor) return ui.toast('That was everything changed in here. Close it to go back further', 3000);
     const aim = this.aimStep?.snap === this.lastSnap ? this.aimStep : null, pre = this.lastSnap;
-    this.step(this.undoStack, this.redoStack, 'Undone');
+    this.step(false);
     if (aim && this.lastSnap !== aim.snap) this.putProgAims(aim.was);
     // (back onto that step, from "Move with it" made after it: its aims in the programmer again)
     else if (!aim && this.aimStep?.with === pre && this.lastSnap === this.aimStep.snap) this.putProgAims(this.aimStep.now);
@@ -1806,7 +1935,7 @@ class App {
   redo() {
     this.checkpoint();
     const pre = this.lastSnap;
-    this.step(this.redoStack, this.undoStack, 'Redone');
+    this.step(true);
     if (this.aimStep && pre !== this.lastSnap && this.lastSnap === this.aimStep.snap) this.putProgAims(this.aimStep.now);
     // ("Move with it" again: the programmer's aims as they were before the move)
     else if (this.aimStep?.with && pre === this.aimStep.snap && this.lastSnap === this.aimStep.with) this.putProgAims(this.aimStep.was);
@@ -1815,18 +1944,19 @@ class App {
   // Would the next undo (or redo) take cues out of the show? On Live, Ctrl+Z took the last recorded
   // cues out of a play in the middle of it.
   stepRemovesCues(redo = false): boolean {
-    const top = (redo ? this.redoStack : this.undoStack).at(-1);
+    const top = this.history.peek(redo);
     if (top === undefined) return false;
     try {
       const then = new Set((JSON.parse(top) as Show).cueLists.flatMap((l) => l.cues.map((c) => c.id)));
       return this.show.cueLists.some((l) => l.cues.some((c) => !then.has(c.id)));
     } catch { return false; }
   }
-  private step(from: string[], to: string[], verb: 'Undone' | 'Redone') {
-    const prev = from.pop();
-    if (prev === undefined) return;
-    to.push(this.lastSnap);
+  private step(redo: boolean) {
+    const verb = redo ? 'Redone' : 'Undone';
     const now = this.plain;                  // the version being left, for saying what changed
+    // (the history is on that step from here: its text is lastSnap, until the show is made like it)
+    const cur = this.lastSnap, prev = this.history.move(redo);
+    if (prev === undefined) return;
     const back = JSON.parse(prev) as Show;
     // The boxes are hardware, not part of the show's history: one added since stays (Ctrl+Z after a
     // look took the box away, the lights stood still and nothing said so); one removed comes back,
@@ -1840,9 +1970,9 @@ class App {
     const hw = JSON.stringify(stay) !== JSON.stringify(back.outputs.devices) || song;
     if (hw) {
       back.outputs.devices = JSON.parse(JSON.stringify(stay));
-      if (JSON.stringify(back) === this.lastSnap) {
-        to.pop(); this.canUndo = this.undoStack.length > 0; this.canRedo = this.redoStack.length > 0;
-        if (from.length) this.step(from, to, verb); else ui.toast(verb === 'Undone' ? 'Nothing left to undo' : 'Nothing left to redo', 2000);
+      if (JSON.stringify(back) === cur) {
+        this.history.unmove(redo); this.canUndo = this.history.undoDepth > 0; this.canRedo = this.history.redoDepth > 0;
+        if (redo ? this.history.redoDepth : this.history.undoDepth) this.step(redo); else ui.toast(verb === 'Undone' ? 'Nothing left to undo' : 'Nothing left to redo', 2000);
         return;
       }
     }
@@ -1864,20 +1994,8 @@ class App {
     this.thread.showJsonIs(this.lastSnap, true);          // (that's the show: not made into text again)
     this.rev++;
     this.changedAt = new Date().toISOString();
-    this.canUndo = this.undoStack.length > 0; this.canRedo = this.redoStack.length > 0;
-    // a selection can't point at things that are gone now
-    const fx = new Set(this.show.fixtures.map((f) => f.id));
-    if (this.selected.some((id) => !fx.has(id))) this.selected = this.selected.filter((id) => fx.has(id));
-    const cues = new Set(this.show.cueLists.flatMap((l) => l.cues.map((c) => c.id)));
-    if (this.cueSel.some((id) => !cues.has(id))) this.cueSel = this.cueSel.filter((id) => cues.has(id));
-    for (const id of Object.keys(this.programmer)) if (!fx.has(id)) delete this.programmer[id];
-    const effects = new Set(this.show.effects.map((e) => e.id));
-    if (ui.fxSel.some((id) => !effects.has(id))) ui.fxSel = ui.fxSel.filter((id) => effects.has(id));
-    // nor the open cue list, the list GO plays, or the live page
-    const lists = this.show.cueLists;
-    if (!lists.some((l) => l.id === this.currentList)) this.currentList = lists[0]?.id ?? '';
-    if (this.goList && !lists.some((l) => l.id === this.goList)) this.goList = '';
-    if (this.page && !this.pages.some((p) => p.id === this.page)) this.page = '';
+    this.canUndo = this.history.undoDepth > 0; this.canRedo = this.history.redoDepth > 0;
+    this.pointAtWhatIs();
     // a Record taken back: its programmer, its list where it was, its effects by hand again
     // (only from Program: on Live, the Undo button, its programmer froze the stage over every GO after)
     if (rec && this.view !== 'live' && !this.show.cueLists.some((l) => l.cues.some((c) => c.id === rec.cue))) {
@@ -1898,6 +2016,126 @@ class App {
     this.stepSaid = said;
   }
   stepSaid = '';                    // what the last undo or redo did (the console's line says it)
+  // After the show was swapped for another version of it (undo, redo, a version brought back): a
+  // selection can't point at things that are gone now
+  private pointAtWhatIs() {
+    const fx = new Set(this.show.fixtures.map((f) => f.id));
+    if (this.selected.some((id) => !fx.has(id))) this.selected = this.selected.filter((id) => fx.has(id));
+    const cues = new Set(this.show.cueLists.flatMap((l) => l.cues.map((c) => c.id)));
+    if (this.cueSel.some((id) => !cues.has(id))) this.cueSel = this.cueSel.filter((id) => cues.has(id));
+    for (const id of Object.keys(this.programmer)) if (!fx.has(id)) delete this.programmer[id];
+    const effects = new Set(this.show.effects.map((e) => e.id));
+    if (ui.fxSel.some((id) => !effects.has(id))) ui.fxSel = ui.fxSel.filter((id) => effects.has(id));
+    // nor the open cue list, the list GO plays, or the live page
+    const lists = this.show.cueLists;
+    if (!lists.some((l) => l.id === this.currentList)) this.currentList = lists[0]?.id ?? '';
+    if (this.goList && !lists.some((l) => l.id === this.goList)) this.goList = '';
+    if (this.page && !this.pages.some((p) => p.id === this.page)) this.page = '';
+  }
+
+  // ---- the designer's notes (R30-5, model/notes.ts): their own list in the show, never on Live
+  // The cue on stage, for a note: the list Live plays, its cue on stage (nothing playing: none)
+  noteCueNow(): { list: string; cue: string; label: string } | null {
+    const l = this.liveList, st = l ? this.engine.status(l.id) : undefined;
+    const c = l && st?.running ? l.cues[st.at] : undefined;
+    return l && c ? { list: l.id, cue: c.id, label: `${cueNumber(l, st!.at)} ${c.name}` } : null;
+  }
+  // A note taken (at the cue it was opened at): nothing on stage changes, it's one undo step
+  addNote(text: string, at: { list: string; cue: string; label: string } | null = this.noteCueNow()): DesignerNote | null {
+    const t = text.trim().slice(0, NOTE_MAX);
+    if (!t) return null;
+    this.checkpoint();
+    const run = this.show.settings.notesRun;
+    const n: DesignerNote = { id: newId('n'), at: new Date().toISOString(), text: t, ...(at ?? {}), ...(run ? { run } : {}) };
+    if (!this.show.notes) this.show.notes = [];
+    this.show.notes.push(n);
+    this.markDirty(0);
+    return n;
+  }
+  private noteOf(id: string) { return this.show.notes?.find((n) => n.id === id); }
+  tickNote(id: string, done: boolean) {
+    const n = this.noteOf(id);
+    if (!n || !!n.done === done) return;
+    this.checkpoint();
+    if (done) n.done = true; else delete n.done;
+    this.markDirty(0);
+  }
+  editNote(id: string, text: string) {
+    const n = this.noteOf(id), t = text.trim().slice(0, NOTE_MAX);
+    if (!n || !t || n.text === t) return;
+    this.checkpoint();
+    n.text = t;
+    this.markDirty(0);
+  }
+  deleteNote(id: string) {
+    const notes = this.show.notes, i = notes?.findIndex((n) => n.id === id) ?? -1;
+    if (!notes || i < 0) return;
+    this.checkpoint();
+    notes.splice(i, 1);
+    if (!notes.length) delete this.show.notes;
+    this.toastUndo('Note deleted');
+  }
+  // the run new notes are taken in ("Dress 2"); empty: none
+  setNotesRun(name: string) {
+    const r = name.trim().slice(0, RUN_MAX);
+    if ((this.show.settings.notesRun ?? '') === r) return;
+    this.checkpoint();
+    if (r) this.show.settings.notesRun = r; else delete this.show.settings.notesRun;
+    this.markDirty(0);
+  }
+  printNotes(list?: DesignerNote[]) {
+    const w = window.open('', '_blank');
+    if (!w) return false;
+    w.document.write(notesHtml(this.show, list));
+    w.document.close();
+    return true;
+  }
+  exportNotes(kind: 'text' | 'csv', list?: DesignerNote[]) {
+    const s = $state.snapshot(this.show) as Show;
+    if (kind === 'csv') download(new Blob(['\uFEFF' + notesCsv(s, list)], { type: 'text/csv;charset=utf-8' }), `${fileName(this.show)}-notes.csv`);
+    else download(new Blob([notesText(s, list)], { type: 'text/plain;charset=utf-8' }), `${fileName(this.show)}-notes.txt`);
+  }
+
+  // ---- versions (R30-3) and what changed (R30-4)
+  // Keep the show as it is now as a version (by hand: always, even when it's the same as the last)
+  keepVersionNow(label?: string) {
+    this.checkpoint();
+    return this.versions.keep(this.showId, this.lastSnap, 'hand', label || undefined);
+  }
+  // A version (or a file's text) against the show as it is now
+  compareWith(text: string): Comparison {
+    this.checkpoint();
+    const older = parseShow(text);              // (an older format: brought up to date, as when opened)
+    return compareShows(older, JSON.parse(this.lastSnap) as Show);
+  }
+  async compareVersion(id: string): Promise<Comparison | null> {
+    const text = await readVersion(id);
+    return text ? this.compareWith(text) : null;
+  }
+  // The show goes back to a version: one undo step, and the show as it is now kept as a version
+  // first. The boxes, the show's own id and name, and a lock's PIN stay as they are now (they're
+  // this computer's and this show's, not its history).
+  async restoreVersion(id: string): Promise<boolean> {
+    const v = this.versions.list.find((x) => x.id === id);
+    const text = await readVersion(id);
+    if (!text) { ui.warn('That version is gone from this browser', 6000); return false; }
+    let back: Show;
+    try { back = parseShow(text); } catch (e) { ui.warn(`That version can't be opened (${(e as Error).message})`, 8000); return false; }
+    this.checkpoint();
+    const when = v ? versionWhen(v.at) : 'that version';
+    void this.versions.keep(this.showId, this.lastSnap, 'restore', `Before going back to ${when}`);
+    back.outputs.devices = $state.snapshot(this.show.outputs.devices) as Show['outputs']['devices'];
+    back.meta = { ...($state.snapshot(this.show.meta) as Show['meta']) };
+    if (this.show.settings.lockPin) back.settings.lockPin = this.show.settings.lockPin; else delete back.settings.lockPin;
+    for (const p of back.pages) delete p.locked;
+    delete back.settings.lockPage;
+    reconcile(this.show, rawTypes(back), { moved: false });
+    this.pointAtWhatIs();
+    this.engine.refresh();
+    this.checkpoint();
+    ui.toast(`Back to the version of ${when}${v ? ` (${whySaid(v).toLowerCase()})` : ''}. The show as it was is kept as a version, and Undo takes this back`, 8000, { label: 'Undo', run: () => this.undo() });
+    return true;
+  }
   // One bridge per box in the show; boxes that stay keep their connection.
   private syncBridges() {
     const hosts = this.show.outputs.devices.map((d) => d.host);
@@ -2489,11 +2727,15 @@ class App {
     return r === 'hazard' || r === 'once' ? ' (safe, nothing fires: not armed)' : '';
   }
   // (the cue on stage in the list Live plays, or in `in`)
-  updateOnStage(inList?: CueList, opt: { cueOnly?: boolean } = {}): { ok: boolean; said: string; list?: string; cue?: string } {
+  // (the Console's Update and its command line: the programmer the stage has. While a look is changed
+  // off stage and Program shows it, the programmer is that edit's: never into the cue on stage, R30-1)
+  updateOnStage(inList?: CueList, opt: { cueOnly?: boolean } = {}): EditResult {
+    if (this.unseen?.shown && !this.unseen.fresh) return { ok: false, said: `Save or leave "${this.unseenCue?.name ?? ''}" first: you're changing it off stage` };
     const l = inList ?? this.liveList, st = l ? this.engine.status(l.id) : undefined;
     const cue = l && st?.running ? l.cues[st.at] : undefined;
     if (!l || !cue) return { ok: false, said: l && inList ? `${l.name} isn't playing: GO it first, or update cue 5 in it` : 'No cue on stage to update: GO first' };
-    return this.updateCue(cue.id, l.id, opt) ? { ok: true, said: `Updated ${cue.name} in ${l.name}${opt.cueOnly ? ' (cue only)' : ''}`, list: l.id, cue: cue.id } : { ok: false, said: 'Nothing changed to update' };
+    const hz = this.hazed();
+    return this.updateCue(cue.id, l.id, opt) ? this.edited({ ok: true, said: `Updated ${cue.name} in ${l.name}${opt.cueOnly ? ' (cue only)' : ''}`, list: l.id, cue: cue.id }, hz) : { ok: false, said: 'Nothing changed to update' };
   }
   // An encoder turned: each selected light (its picked cells) from where it is now, so a fan or a
   // spread stays a fan or a spread. `hue` and `sat` turn the colour round the wheel / towards white.
@@ -2887,7 +3129,18 @@ class App {
   // My fixtures: types from outside the built-in set are kept in the browser for other shows.
   myTypes = $state.raw<FixtureType[]>([]);
   async refreshMyTypes() { try { this.myTypes = await listMyTypes(); } catch { this.myTypes = []; } }
-  remember(t: FixtureType) { if (t.source !== 'generic') saveMyType(t).then(() => this.refreshMyTypes()).catch(() => {}); }
+  // (said when it can't be kept: a full or blocked store kept nothing and said nothing, R30-13)
+  remember(t: FixtureType) { if (t.source !== 'generic') saveMyType(t).then(() => this.refreshMyTypes(), () => ui.warn(`"${t.model}" couldn't go into My fixtures (this browser's storage is full or blocked). It's still in this show`, 10000)); }
+  // Fixture types into My fixtures, each tried (one that won't go doesn't stop the rest): how many went in.
+  // The ones that didn't are said once (R30-13).
+  private async rememberAll(types: FixtureType[]): Promise<number> {
+    let ok = 0;
+    for (const t of types) { try { await saveMyType(t); ok++; } catch { /* counted below */ } }
+    if (types.length) await this.refreshMyTypes();
+    const lost = types.length - ok;
+    if (lost) ui.warn(`${lost === 1 ? `"${types.find((t) => !this.myTypes.some((m) => m.id === t.id))?.model ?? 'A fixture type'}"` : `${lost} fixture types`} couldn't go into My fixtures here (this browser's storage is full or blocked). ${lost === 1 ? "It's" : "They're"} still in the show`, 12000);
+    return ok;
+  }
   async forgetMyType(id: string) { await deleteMyType(id); await this.refreshMyTypes(); }
   // `cellMaps`: per mode, where each old cell went (a run of cells taken out of the editor moves the
   // ones after it down): the looks of its lights follow, so a recorded rim stays on the rim.
@@ -3411,6 +3664,32 @@ class App {
     if (!parts.length && off && !lit) return 'Off';
     return parts.join(' + ');
   }
+  // A part cue (R30-7): two times in one cue ("the side light 3 s slower"). The selected lights the cue
+  // sets move into a new cue right after it with its own fade and delay; the cue goes on to it at once
+  // (wait 0), so one GO runs both, side by side, and the part takes the cue's own advance (a GO, a
+  // follow) after it. Nothing changes on stage: a cue on stage keeps its look until the next GO.
+  makePart(listId: string, cueId: string, fade: number, delay = 0): EditResult {
+    const l = this.show.cueLists.find((x) => x.id === listId), i = l ? l.cues.findIndex((c) => c.id === cueId) : -1, c = l?.cues[i];
+    if (!l || !c) return { ok: false, said: 'Pick the cue first' };
+    const sets = Object.keys(c.values), fids = this.selected.filter((f) => sets.includes(f));
+    if (!fids.length) return { ok: false, said: `Select the lights for the part first: lights "${c.name}" sets (${sets.length})` };
+    if (fids.length === sets.length && !c.effects?.length) return { ok: false, said: `That's every light in "${c.name}": select only the ones for the part` };
+    this.checkpoint();
+    const st = this.engine.status(l.id);
+    if (st.running && !st.releasing && st.cue === c.id) this.engine.keepLook(l.id, fids);
+    const part: Cue = { id: newId('c'), name: `${c.name} (part)`, values: Object.fromEntries(fids.map((f) => [f, c.values[f]])), fade: Math.max(0, fade), advance: c.advance };
+    if (delay > 0) part.delay = delay;
+    for (const f of fids) delete c.values[f];
+    c.advance = { mode: 'wait', time: 0 };
+    numbersFor(l, i + 1, [part]);
+    l.cues.splice(i + 1, 0, part);
+    this.cueSel = [part.id];
+    this.thread.showChanged();
+    this.markDirty(0);
+    this.engine.refresh(l.id);
+    const k = fids.length, n = cueNumber(l, i + 1);
+    return { ok: true, undo: true, list: l.id, cue: part.id, said: `Part cue ${n} made: ${k === 1 ? '1 light' : `${k} lights`} with a ${part.fade} s fade${delay > 0 ? ` after ${delay} s` : ''}, started by "${c.name}" (it goes on at once)` };
+  }
   // the cues moved last (the numbers that don't fit any more are theirs to change first)
   lastMoved: { list: string; ids: string[] } | null = null;
   // Numbers that go up again after a move, as few changed as can be (3 moved before 2 becomes 1.5,
@@ -3429,6 +3708,7 @@ class App {
     const l = this.show.cueLists.find((x) => x.id === listId);
     if (!l) return;
     this.checkpoint();
+    void this.versions.keep(this.showId, this.lastSnap, 'renumber', `Before renumbering ${l.name}`);
     renumber(l);
   }
 
@@ -3619,6 +3899,8 @@ class App {
   // `opt.cueOnly`: the cues after it look as they did (what it changed doesn't track on, R22-5)
   updateCue(id: string, listId = this.currentList, opt: { cueOnly?: boolean } = {}): boolean {
     if (this.unseen?.fresh && this.unseen.shown) return false;     // (a new look off stage goes in as its own cue: Save)
+    // (the programmer is an off-stage edit's: it goes into that cue only, R30-1)
+    if (this.unseen?.shown && (this.unseen.cue !== id || this.unseen.list !== listId)) return false;
     const list = this.show.cueLists.find((l) => l.id === listId), c = list?.cues.find((x) => x.id === id);
     const ids = Object.keys(this.programmer);
     const fx = this.handEffects();
@@ -3652,6 +3934,9 @@ class App {
     this.thread.showChanged();
     if (this.holdUndo) this.markDirty(30); else this.checkpoint(true);
     this.stampNote();
+    // (an update on stage: lights an earlier off-stage save kept as they were show what the cue has now,
+    // which is what the programmer just showed)
+    if (!this.unseen?.shown && this.engine.keptLook(list.id).length) this.engine.letKeptGo(list.id, ids);
     this.engine.refresh();                     // if it's on stage, it shows the update right away
     return true;
   }
@@ -3927,7 +4212,7 @@ class App {
     const mark = this.lastSnap, stepped = mark !== moveJson, prog = { was: progWas, now: progNow() };
     // (the move made a step of its own already (drag end, a typed value, a save timer): folded
     // into this one)
-    if (stepped && this.undoStack.at(-1) === moveJson) this.undoStack.pop();
+    if (stepped && this.history.peek() === moveJson) this.history.foldTo(this.history.undoDepth - 1);
     if (stepped) this.aimStep = { snap: mark, ...prog };
     const msg = k.changed ? said(k, note) : [turnedNote(k.turned), note].filter(Boolean).join('; ');
     ui.toast(msg, 10000, { label: 'Move with it', run: () => {
@@ -4041,17 +4326,55 @@ class App {
     this.engine.refresh();                     // (the cue on stage shows it right away)
     this.markDirty(0);
   }
-  updatePreset(id: string) {
+  // Update a preset from the selected lights (R30-6). Values are per light (each head its own, round
+  // 27): when the selection is only some of the lights that use it, the selected ones get their own
+  // value and the others keep theirs (the shared value stays). All of them (or nobody uses it yet): the
+  // first one's becomes the shared value, the others their own where they differ. What it did: how many
+  // lights it changed, in how many cues, and how many that use it kept theirs.
+  updatePreset(id: string): { ok: boolean; lights: number; cues: number; kept: number } {
     this.checkpoint();
     const p = this.show.presets.find((x) => x.id === id);
     const ids = this.selected.filter((x) => this.look[x]);
-    if (!p || !ids.length) return false;
-    this.fillPreset(p, ids);
+    if (!p || !ids.length) return { ok: false, lights: 0, cues: 0, kept: 0 };
+    const uses = this.presetUsers(id), others = [...uses.keys()].filter((f) => !ids.includes(f));
+    const all = [...new Set([...ids, ...uses.keys()])];
+    const now = (f: string) => JSON.stringify({ ...p.values, ...(p.perFixture?.[f] ?? {}) });
+    const before = new Map(all.map((f) => [f, now(f)]));
+    if (others.length) this.fillPresetFor(p, ids);
+    else this.fillPreset(p, ids);
+    const changed = all.filter((f) => now(f) !== before.get(f)), cues = new Set(changed.flatMap((f) => [...(uses.get(f) ?? [])]));
     // The selection now shows the preset, by reference.
     this.applyPreset(id);
-    return true;
+    return { ok: true, lights: changed.length, cues: cues.size, kept: others.filter((f) => !changed.includes(f)).length };
   }
-  private fillPreset(p: Preset, ids: string[]) {
+  // What Update preset did, said like every edit (R30-8): the lights that changed and the cues they're in
+  presetSaid(name: string, r: { lights: number; cues: number; kept: number }): EditResult {
+    const n = (k: number, one: string, many = `${one}s`) => `${k} ${k === 1 ? one : many}`;
+    if (!r.lights) return { ok: true, said: `"${name}" updated: the lights had it like that already` };
+    return { ok: true, undo: true, said: `"${name}" updated: ${n(r.lights, 'light')} changed${r.cues ? ` in ${n(r.cues, 'cue')}` : ''}${r.kept ? `. ${n(r.kept, 'other light')} using it ${r.kept === 1 ? 'stays as it was' : 'stay as they were'}` : ''}` };
+  }
+  // the lights a preset is used for (in cues, their cells too, and in the programmer), and in which cues
+  private presetUsers(pid: string): Map<string, Set<string>> {
+    const out = new Map<string, Set<string>>();
+    const uses = (v: Values) => refsIn(v).includes(pid);
+    for (const l of this.show.cueLists) for (const c of l.cues) for (const [f, v] of Object.entries(c.values)) if (uses(v)) { if (!out.has(f)) out.set(f, new Set()); out.get(f)!.add(c.id); }
+    for (const [f, v] of Object.entries(this.programmer)) if (uses(v) && !out.has(f)) out.set(f, new Set());
+    return out;
+  }
+  // (only these lights: each its own value where it differs from the shared one, the shared one stays)
+  private fillPresetFor(p: Preset, ids: string[]) {
+    const tmp: Preset = { ...p, values: {}, perFixture: undefined };
+    this.fillPreset(tmp, ids, false);
+    const own = { ...(p.perFixture ?? {}) };
+    for (const f of ids) {
+      const v = { ...tmp.values, ...(tmp.perFixture?.[f] ?? {}) };
+      if (JSON.stringify(v) === JSON.stringify(p.values)) delete own[f]; else own[f] = v;
+    }
+    if (Object.keys(own).length) p.perFixture = own; else delete p.perFixture;
+    delete p.auto;
+    this.engine.refresh();
+  }
+  private fillPreset(p: Preset, ids: string[], refresh = true) {
     const pick = (l: Resolved): Values => {
       if (p.kind === 'color') return { ...(l.color ? { color: { ...l.color } } : {}), ...(l.white !== undefined ? { white: l.white } : {}) };
       if (p.kind === 'position') {
@@ -4081,7 +4404,7 @@ class App {
     const all = { ...kept, ...own };
     if (Object.keys(all).length) p.perFixture = all; else delete p.perFixture;
     delete p.auto;
-    this.engine.refresh();
+    if (refresh) this.engine.refresh();
   }
   // Deleting a preset: cues that used it keep the look, as plain values.
   removePresets(ids: string[]) {
@@ -4560,12 +4883,12 @@ class App {
     // (anything else changed before this press: its own step. Nothing waiting: the show is lastSnap,
     // no need to make it into text once more, a press mid-song on a big show)
     if (this.savePending || this.saveDue || this.holdUndo) this.checkpoint(); else this.thread.showChanged();
-    const goOn = this.recTake === this.timeline.runs && this.undoStack.length === this.recDepth && this.lastSnap === this.recSnap;
+    const goOn = this.recTake === this.timeline.runs && this.history.undoDepth === this.recDepth && this.lastSnap === this.recSnap;
     change();
     this.checkpoint();
-    if (goOn) { this.undoStack.length = this.recDepth; this.canUndo = this.undoStack.length > 0; this.saveUndo(); }
+    if (goOn) { this.history.foldTo(this.recDepth); this.canUndo = this.history.undoDepth > 0; this.saveUndo(); }
     else this.recTake = this.timeline.runs;
-    this.recDepth = this.undoStack.length; this.recSnap = this.lastSnap;
+    this.recDepth = this.history.undoDepth; this.recSnap = this.lastSnap;
   }
   private onSong(lane: string, a: TimelineAction, t: number, len?: number): string {
     const tl = this.show.timeline!;
@@ -4933,7 +5256,7 @@ class App {
       same: async (id, json) => { const here = id === this.showId ? this.fileText(undefined, false) : await readShow(id).catch(() => undefined); return !!here && plain(here) === plain(json); },
       ask: async (s, here) => {
         const c = await ui.choose(`"${s.name}" is here already`,
-          `The backup has a show ${here.id === s.id ? 'that is this one' : 'of the same name'}, as it was on ${when(b.made)}; the one here last changed ${when(have.find((h) => h.id === here.id)?.modified)}. Replace it puts the backup's in its place (the one here is gone). Keep both adds the backup's as "${s.name} (from the backup)". Cancel leaves this one out.`,
+          `The backup has a show ${here.id === s.id ? 'that is this one' : 'of the same name'}, as it was on ${when(b.made)}; the one here last changed ${when(have.find((h) => h.id === here.id)?.modified)}. Replace it puts the backup's in its place (the one here is kept in its Versions). Keep both adds the backup's as "${s.name} (from the backup)". Cancel leaves this one out.`,
           'Keep both', 'Replace it');
         return c === 'ok' ? 'both' : c === 'other' ? 'replace' : 'skip';
       },
@@ -4942,18 +5265,20 @@ class App {
         show.meta.name = s.name;
         for (const pg of show.pages) pg.locked = false;
         delete show.settings.lockPage;
+        // (the one here that the backup's goes over: kept as a version of it first)
+        const was = id === this.showId ? (this.checkpoint(), this.lastSnap) : await readShow(id).catch(() => undefined);
+        if (was) await this.versions.keep(id, was, 'replace', 'Before a backup replaced it');
         if (id === this.showId) { this.replaceShow(show); this.lastSnap = JSON.stringify(this.show); await this.persist(this.lastSnap, true); return; }
         await writeShow(this.metaOf(show, id), serializeShow(show, false));
       },
       newId: () => newId('s'),
     });
     const known = new Set(this.myTypes.map((t) => t.id)), theirs = b.types.filter((t) => !known.has(t.id));
-    for (const t of theirs) await saveMyType(t).catch(() => {});
-    if (theirs.length) await this.refreshMyTypes();
+    const typesIn = await this.rememberAll(theirs);
     await this.refreshShows();
     const n = (a: string[]) => a.length, parts = [
       n(r.added) && `${n(r.added)} added`, n(r.replaced) && `${n(r.replaced)} replaced`, n(r.copies) && `${n(r.copies)} kept as a copy`,
-      n(r.same) && `${n(r.same)} already here as they are`, n(r.skipped) && `${n(r.skipped)} left out`, theirs.length && `${theirs.length} of My fixtures added`,
+      n(r.same) && `${n(r.same)} already here as they are`, n(r.skipped) && `${n(r.skipped)} left out`, typesIn && `${typesIn} of My fixtures added`,
     ].filter(Boolean);
     ui.toast(`Backup opened: ${parts.join(', ') || 'nothing in it'}.`, 7000);
     return r;
@@ -5034,8 +5359,12 @@ class App {
       if (mvr) return this.openMvr(bytes, file.name);
       if (isBackup(bytes)) { await this.restoreBackup(bytes); return { backup: true }; }      // (every show: put back, asking about each one here already)
       const b = unbundle(bytes);
-      for (const s of b.songs) await putSong(s.key, s.blob).catch(() => {});
-      if (b.model) await putModel(b.model.key, b.model.blob).catch(() => {});
+      // (each tried; what didn't fit is said once, after the show is open: a song that isn't here is a
+      // cue that plays nothing on the night, R30-13)
+      let lost = 0, model = false;
+      for (const s of b.songs) await putSong(s.key, s.blob).catch(() => { lost++; });
+      if (b.model) await putModel(b.model.key, b.model.blob).catch(() => { model = true; });
+      if (lost || model) { this.storeLost = { songs: lost, model }; this.sayStoreLost(); }
       file = new File([b.json], file.name.replace(/\.zip$/i, '.json'), { type: 'application/json' });
     }
     const text = await file.text();
@@ -5071,12 +5400,23 @@ class App {
     // its own types (made by hand on another laptop) go into My fixtures here too, for the next show
     const known = new Set(this.myTypes.map((t) => t.id));
     const theirs = (s.fixtureTypes ?? []).filter((t) => t.source !== 'generic' && !known.has(t.id));
-    if (theirs.length) { for (const t of theirs) await saveMyType(t).catch(() => {}); await this.refreshMyTypes(); }
+    await this.rememberAll(theirs);
     // (with no song on it the Timeline is empty: its looks are on Live)
     if (this.view === 'timeline' && !s.timeline?.items.length) this.view = s.cueLists.some((l) => l.cues.length) ? 'live' : 'program';
     this.sayRepaired(notes);
     this.repaired = notes.length > 0;
     return undefined;
+  }
+  // What of a show's bundle didn't fit in this browser's store (its songs, its 3D venue): said at once,
+  // as a warning that stays next to the "Opened" message that follows
+  private storeLost: { songs: number; model: boolean } | null = null;
+  private sayStoreLost() {
+    const l = this.storeLost;
+    this.storeLost = null;
+    if (!l) return;
+    const parts = [l.songs ? `${l.songs === 1 ? '1 song' : `${l.songs} songs`} didn't fit in this browser: the cues and the timeline that play ${l.songs === 1 ? 'it' : 'them'} will be silent` : '',
+      l.model ? `the 3D venue didn't fit: the stage shows without it` : ''].filter(Boolean);
+    ui.warn(`${parts.join('; ').replace(/^./, (c) => c.toUpperCase())}. Free some space (Shows: delete old ones, or the songs of shows you don't need) and open the file again`, 15000);
   }
   // the file each show here was opened from in this tab (its text as plainOf has it) and its last change then
   private openedFrom = new Map<string, { sum: string; changed: string }>();
@@ -5114,12 +5454,14 @@ class App {
     const when = (iso?: string) => (iso && !Number.isNaN(Date.parse(iso)) ? new Date(iso).toLocaleString([], { weekday: 'long', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'an unknown day');
     const theirs = s.meta.changed || s.meta.modified, older = !!theirs && !!here.changed && Date.parse(theirs) < Date.parse(here.changed);
     const c = await ui.choose(`"${here.name}" is here already`,
-      `The file is ${s.meta.id ? 'this show' : 'a show of the same name'}, last changed ${when(theirs)}. The one here last changed ${when(here.changed)}${older ? ': the file is older than the one here' : theirs && here.changed && Date.parse(theirs) > Date.parse(here.changed) ? ': the file is newer' : ''}. Replace it puts the file's in its place (the one here is gone; Undo can't bring it back). Keep both adds the file's as a show of its own. Cancel opens nothing.`,
+      `The file is ${s.meta.id ? 'this show' : 'a show of the same name'}, last changed ${when(theirs)}. The one here last changed ${when(here.changed)}${older ? ': the file is older than the one here' : theirs && here.changed && Date.parse(theirs) > Date.parse(here.changed) ? ': the file is newer' : ''}. Replace it puts the file's in its place (the one here is kept in its Versions). Keep both adds the file's as a show of its own. Cancel opens nothing.`,
       'Keep both', 'Replace it');
     if (c === 'ok') return 'both';
     if (c !== 'other') { ui.toast('Nothing opened: the show here is as it was', 4000); this.repaired = true; return 'skip'; }
     s.meta.name = here.name;
     if (!s.meta.id && here.sid) s.meta.id = here.sid;          // (a file from before ids: the one here keeps its id)
+    // (the one here, kept as a version of it first: Versions brings it back)
+    if (mine) await this.versions.keep(here.id, here.id === this.showId ? (this.checkpoint(), this.lastSnap) : mine, 'replace', 'Before a file replaced it');
     if (here.id === this.showId) { this.replaceShow(s); this.lastSnap = JSON.stringify(this.show); await this.persist(this.lastSnap, true); }
     else { await writeShow(this.metaOf(s, here.id), serializeShow(JSON.parse(JSON.stringify(s)), false)); await this.openShow(here.id); }
     await this.refreshShows();

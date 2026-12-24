@@ -29,11 +29,11 @@ describe('undo on a big rig', () => {
     for (let i = 0; i < 3; i++) { app.redo(); expect(JSON.stringify(app.show)).toBe(app.lastSnap); }
     expect((app.show.settings as any).bandName).toBe('Night Owl');
     app.undo();
-    const depth = app.undoStack.length;
+    const depth = app.history.undoDepth;
     app.checkpoint();                                                       // (nothing changed: no step)
-    expect(app.undoStack.length).toBe(depth); expect(app.canRedo).toBe(true);
+    expect(app.history.undoDepth).toBe(depth); expect(app.canRedo).toBe(true);
     app.show.fixtures[0].name = 'X'; app.checkpoint();
-    expect(app.undoStack.length).toBe(depth + 1); expect(app.canRedo).toBe(false);
+    expect(app.history.undoDepth).toBe(depth + 1); expect(app.canRedo).toBe(false);
   }, 60000);
 });
 
@@ -143,10 +143,90 @@ describe('on stage', () => {
     expect(ui.toastAction?.label).toBe(`Back to ${l.cues[2].name}`); ui.toastAction!.run(); expect(app.engine.status(l.id)).toMatchObject({ releasing: false, at: 2 });
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
     try {
-      const depth = app.undoStack.length;
+      const depth = app.history.undoDepth;
       for (let i = 0; i < 8; i++) { app.tap(); vi.advanceTimersByTime(700 + (i % 3) * 30); }
       vi.advanceTimersByTime(5000);
-      expect(app.undoStack.length).toBe(depth + 1);
+      expect(app.history.undoDepth).toBe(depth + 1);
     } finally { vi.useRealTimers(); }
   }, 60000);
+});
+
+// R30-10: steps are patches now (app/history.ts). Through the app, with its own actions mixed with
+// plain edits: after any chain of undos and redos the show is byte for byte what it was at that step.
+describe('undo is exact with patch steps', () => {
+  it('random edits, undos and redos: the show text is always the step\'s', async () => {
+    const { app } = await freshApp();
+    const { smallShow } = await import('./app.harness');
+    smallShow(app);
+    app.forgetUndo();
+    let seed = 42;
+    const r = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 2 ** 32; };
+    // the model: the whole text at each depth of the history (an action that made two steps: the
+    // one in between isn't known, and isn't checked)
+    const texts: (string | undefined)[] = [JSON.stringify(app.show)];
+    const at = () => app.history.undoDepth;
+    const check = (what: string) => { const t = texts[at()]; if (t !== undefined) expect(JSON.stringify(app.show), what).toBe(t); };
+    let checked = 0;
+    for (let i = 0; i < 150; i++) {
+      const k = r(), L = app.show.cueLists[0];
+      if (k < 0.5 || !app.canUndo) {
+        app.checkpoint();
+        const kind = Math.floor(r() * 6);
+        if (kind === 0) app.addFixtures('gen-dimmer', '', 1, 0, 'D' + i);
+        else if (kind === 1 && L.cues.length) L.cues[Math.floor(r() * L.cues.length)].fade = Math.round(r() * 50) / 10;
+        else if (kind === 2) { app.selected = [app.show.fixtures[0].id]; app.set({ intensity: Math.round(r() * 100) / 100 }); app.record(L.id); app.programmer = {}; }
+        else if (kind === 3 && L.cues.length > 2) { app.cueSel = [L.cues[Math.floor(r() * L.cues.length)].id]; app.deleteCues(); }
+        else if (kind === 4) app.show.fixtures[Math.floor(r() * app.show.fixtures.length)].name = 'N' + i + 'ü😀';
+        else (app.show.settings as any).bpm = 60 + Math.floor(r() * 100);
+        app.checkpoint();
+        const d = at();
+        texts.length = d;
+        texts[d] = JSON.stringify(app.show);
+      } else if (k < 0.8 && app.canUndo) { app.undo(); check(`undo at ${i}`); checked++; }
+      else if (app.canRedo) { app.redo(); check(`redo at ${i}`); checked++; }
+    }
+    while (app.canUndo) { app.undo(); check('all the way back'); }
+    expect(JSON.stringify(app.show)).toBe(texts[0]);
+    while (app.canRedo) { app.redo(); check('all the way forward'); }
+    expect(JSON.stringify(app.show)).toBe(texts.at(-1));
+    expect(checked).toBeGreaterThan(30);
+  }, 120000);
+
+  it('a 70 light / 150 cue play: 120 edits are all undoable, small in memory, and survive a reload', async () => {
+    const { app } = await freshApp();
+    const s = app.show;
+    for (let i = 0; i < 70; i++) s.fixtures.push({ id: 'f' + i, name: 'L' + i, typeId: i % 2 ? 'gen-drgbw' : 'gen-wash', mode: '', universe: Math.floor(i / 20), address: (i % 20) * 20 + 1, x: 0, y: 0 } as any);
+    const cues = [];
+    for (let c = 0; c < 150; c++) {
+      const values: any = {};
+      for (let i = 0; i < 70; i++) if ((i + c) % 2 === 0) values['f' + i] = { intensity: ((c * 7 + i) % 100) / 100, color: { r: (c % 5) / 5, g: (i % 3) / 3, b: 0.5 } };
+      cues.push({ id: 'c' + c, name: 'Cue ' + c, values, fade: 3, advance: { mode: 'manual' } });
+    }
+    s.cueLists.push({ id: 'Q', name: 'Play', end: 'stop', play: true, record: 'changes', cues } as any);
+    // (as a show opens: mended, numbered)
+    const { parseShow } = await import('./model/format');
+    app.replaceShow(parseShow(JSON.stringify(app.show)));
+    app.checkpoint();
+    const q = app.show.cueLists.find((l: any) => l.id === 'Q'), texts: string[] = [];
+    expect(JSON.stringify(app.show).length).toBeGreaterThan(300_000);
+    // (two cues far apart in one step, like a tracking edit; the review counted 61 steps after 120)
+    for (let i = 0; i < 120; i++) {
+      app.checkpoint(); q.cues[(i * 37) % 150].fade = i; q.cues[(i * 53) % 150].values['f' + ((i * 7) % 70)] = { intensity: 0.5 };
+      if (i >= 115) texts.push(JSON.stringify(app.show));
+    }
+    app.checkpoint();
+    const depth = app.history.undoDepth;
+    expect(depth).toBeGreaterThanOrEqual(120);
+    expect(app.history.bytes).toBeLessThan(200_000);          // (whole copies: 62 steps in 30 MB)
+    const last = JSON.stringify(app.show);
+    app.saveUndo(true);
+    // a reload of the tab: the kept steps come back
+    const again = await freshApp({ keepStorage: true });
+    // (the same show; a reload stamps a newer "modified" into it)
+    const meta = (t: string) => t.replace(/"modified":"[^"]*"/, '');
+    expect(meta(JSON.stringify(again.app.show))).toBe(meta(last));
+    expect(again.app.history.undoDepth).toBe(depth);
+    // (steps back: each exactly the show as it was, the reload's newer "modified" aside)
+    for (let k = texts.length - 2; k >= 0; k--) { again.app.undo(); expect(meta(JSON.stringify(again.app.show))).toBe(meta(texts[k])); }
+  }, 240000);
 });

@@ -360,6 +360,11 @@ export interface Page {
 export interface VenueModel { name: string; store: string; scale: number; x: number; y: number; z: number; yaw: number }
 export interface Device { host: string; proto?: 'artnet' | 'sacn' | 'both' }
 
+// A note of the designer's, taken during a run: when, the cue that was on stage then (its id, and
+// its number and name as they were, for when it's gone or renumbered), the run it was taken in
+// ("Dress 2", settings.notesRun then), the text, and whether it's done
+export interface DesignerNote { id: string; at: string; text: string; list?: string; cue?: string; label?: string; run?: string; done?: true }
+
 export interface Show {
   format: 'luxdmx-show';
   formatVersion: string;            // semver of the format this file was written with
@@ -400,7 +405,10 @@ export interface Show {
   // hour (EUR), and buy: true when it was last looked at as bought
   // marks: tape on the real stage, where they are (metres, the 3D stage's frame): heads are steered
   // onto them to work out where they really hang (model/calibrate.ts), and to point at
-  settings: { bpm: number; marks?: StageMark[]; stageMoves?: boolean; stage?: { image?: string; opacity?: number }; stage3d?: { model?: VenueModel; hideVenue?: boolean; room?: 'hall' | 'pub' | 'club' | 'party' | 'truss' | 'custom' | 'cinema' | 'bar' | 'theatre' | 'church' | 'ballroom'; size?: { w: number; d: number; riser?: boolean; trussY?: number; trusses?: number }; act?: 'band' | 'dj' | 'none'; views?: CamView[]; rig?: RigPiece[]; rigSeq?: RigSeq }; bandName?: string; schedule?: ScheduleEntry[]; scheduleOff?: boolean; schedulePause?: number; place?: Place; lockPin?: string; lockPage?: string; lockTouch?: true; quiet?: true; consoleMidi?: ConsoleMidi[]; recordChanges?: boolean; strobeMax?: number; fogDuty?: { on: number; per: number }; progFade?: number; moveAim?: 'with'; bomPrices?: Record<string, { rent?: number; buy?: number; own?: true; qty?: number }>; bom?: { days?: number; rate?: number; buy?: true } };   // strobeMax: the fastest strobe any light may do (0..1 of its range), for a photosensitive audience; quiet: a quiet room (a service, a play), the made-up Live page puts Blinder, Drop and strobe flashes on no key; fogDuty: a fog machine fogs at most `on` seconds in any `per` seconds from the live buttons (none: 30 in 300; on 0: no limit); progFade: seconds a light the programmer changes takes to get there (0 or none: at once); moveAim 'with': a moved head's beams move with it (none: they stay on their spots)
+  settings: { bpm: number; marks?: StageMark[]; stageMoves?: boolean; stage?: { image?: string; opacity?: number }; stage3d?: { model?: VenueModel; hideVenue?: boolean; room?: 'hall' | 'pub' | 'club' | 'party' | 'truss' | 'custom' | 'cinema' | 'bar' | 'theatre' | 'church' | 'ballroom'; size?: { w: number; d: number; riser?: boolean; trussY?: number; trusses?: number }; act?: 'band' | 'dj' | 'none'; views?: CamView[]; rig?: RigPiece[]; rigSeq?: RigSeq }; bandName?: string; schedule?: ScheduleEntry[]; scheduleOff?: boolean; schedulePause?: number; place?: Place; lockPin?: string; lockPage?: string; lockTouch?: true; quiet?: true; consoleMidi?: ConsoleMidi[]; recordChanges?: boolean; strobeMax?: number; fogDuty?: { on: number; per: number }; progFade?: number; moveAim?: 'with'; notesRun?: string; bomPrices?: Record<string, { rent?: number; buy?: number; own?: true; qty?: number }>; bom?: { days?: number; rate?: number; buy?: true } };   // strobeMax: the fastest strobe any light may do (0..1 of its range), for a photosensitive audience; quiet: a quiet room (a service, a play), the made-up Live page puts Blinder, Drop and strobe flashes on no key; fogDuty: a fog machine fogs at most `on` seconds in any `per` seconds from the live buttons (none: 30 in 300; on 0: no limit); progFade: seconds a light the programmer changes takes to get there (0 or none: at once); moveAim 'with': a moved head's beams move with it (none: they stay on their spots)
+  // the designer's notes from the runs ("14 warmer, 3 s slower"), their own list, never shown to the
+  // operator on Live (a cue's `note` is the operator's standby) (1.7.0, model/notes.ts)
+  notes?: DesignerNote[];
   timeline?: Timeline;              // a song with cues, effects and moments on it (model/timeline.ts): the one that's up
   setlist?: SetList;                // the other songs of the set, before and after it, in order (model/timeline.ts)
   extensions: Record<string, unknown>;

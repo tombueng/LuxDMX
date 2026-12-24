@@ -2,6 +2,7 @@
 // missing filled in without touching what's there, what can't be used mended or left out, and
 // notes in plain words on what was. Also for a cue pasted from the clipboard (mendPastedCue).
 import { cleanBright } from './beamMatch';
+import { mendNotes } from './notes';
 import { isPinHash, pinHash } from './pin';
 import { MAX_NUM } from './numbers';
 import { validEntry } from './schedule';
@@ -38,6 +39,7 @@ export function mendShow(s: any, notes: string[], d: Show): Show {
   if (!isObj(s.extensions)) s.extensions = {};
   mendSettings(s.settings, note);
   mendTimeline(s, note);
+  mendNotes(s, note);
 
   s.fixtureTypes = withIds(s.fixtureTypes, 'Fixture types', note, false);
   for (const t of s.fixtureTypes) mendType(t, note);

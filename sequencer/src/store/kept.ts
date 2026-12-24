@@ -6,6 +6,8 @@
 // newer app is left as it is. At the start migrateKept() does this for every entry, so nothing reads
 // an old form later. STORAGE.md has the rules and the list.
 
+import type { KeptUndo } from '../app/history';
+
 type Step = (old: unknown) => unknown;
 export interface Kept<T> {
   readonly key: string;
@@ -191,7 +193,7 @@ export const GENTLE_TRY = kept<boolean>('luxdmx.seq.gentletry', 1, true, {}, (v)
 export const PLAYING_TAB = kept<Record<string, unknown> | null>('luxdmx.seq.playing', 1, null, {}, (v) => v === null || isObj(v), 'session');
 export const LAST_PLAYED = keptFamily<Record<string, unknown> | null>('luxdmx.seq.lastplay.', 1, null, {}, (v) => v === null || isObj(v));
 export const SCHEDULE_LOOKED = keptFamily('luxdmx.seq.sched.', 1, 0, { 1: numFromText(0) }, isNum);
-export const UNDO_TAB = kept<{ id: string; top: number; steps: string[]; fv?: string } | null>('luxdmx.seq.undo', 1, null, {}, (v) => v === null || isObj(v), 'session');
+export const UNDO_TAB = kept<KeptUndo | null>('luxdmx.seq.undo', 1, null, {}, (v) => v === null || isObj(v), 'session');
 // boxes and phones
 export const BOX_NAME = keptFamily<string>('luxdmx.seq.boxname.', 1, '', {}, isStr);
 export const BOX_INFO = keptFamily<Record<string, unknown> | null>('luxdmx.seq.box.', 1, null, {}, (v) => v === null || isObj(v), 'session');

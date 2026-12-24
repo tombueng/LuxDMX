@@ -28,7 +28,7 @@ test('a look tapped on Live is the one U updates in Program', async ({ page }) =
   await selectFixtures(page, [name]);
   await page.keyboard.press('9');
   await page.keyboard.press('u');
-  await expect(page.locator('.toast')).toContainText('Updated');
+  await expect(page.locator('.toast')).toContainText('updated with your changes');
   const v = await page.evaluate(({ c2 }) => { const a = (window as any).__luxdmx; const f = a.show.fixtures[0].id; return a.show.cueLists[0].cues.find((c: any) => c.id === c2).values[f]?.intensity; }, main);
   expect(v).toBeCloseTo(0.9);
 });

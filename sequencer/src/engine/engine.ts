@@ -305,6 +305,16 @@ export class Engine {
     const presets = this.presetMap(), fxLights = this.fxLights();
     for (const [lid, p] of this.players) { const l = this.list(lid); if (l && (!id || id === lid)) p.refresh(l, presets, fxLights, () => this.litElsewhere(lid)); }
   }
+  // A look saved off stage changed what the cue on stage of list `id` plays: these lights keep what they
+  // show until the list's next GO, Back or jump (the blind rule; the app's saveUnseen)
+  keepLook(id: string, fids: string[]) { this.players.get(id)?.keep(fids); }
+  // the lights list `id` keeps as they are that way
+  keptLook(id: string): string[] { return this.players.get(id)?.kept() ?? []; }
+  // ...let go of (`fids`, or all): at once, or fading over `fade` seconds to the cue as it is now
+  letKeptGo(id: string, fids?: string[], fade = 0) {
+    const p = this.players.get(id), l = this.list(id);
+    if (p && l) p.letGo(l, this.presetMap(), this.now(), fids, fade, this.fxLights(), () => this.litElsewhere(id));
+  }
   toggle(id: string) { if (this.isOn(id)) this.release(id); else this.start(id); }
   release(id: string, fade?: number) { const l = this.list(id); if (l) this.player(id).release(l, this.now(), fade); }
   stop(id: string) { this.player(id).stop(); }

@@ -14,11 +14,11 @@
   import NumField from './NumField.svelte';
   import Help from './Help.svelte';
   import CueInspector from './CueInspector.svelte';
-  import { editUnseen, newUnseen, saveUnseen } from './unseen';
+  import { editUnseen, newUnseen } from './unseen';
   import { app } from '../app.svelte';
   import { dialogOpen, focusSelect, spaceIsGo, spaceTypes, ui, listKeys, menuKey, asPercent, tablist, roving } from './ui.svelte';
   import { partials } from './partialLooks';
-  import { hazeSet, othersDark, saidHaze, saidPasted, saidRecorded, saidTracked } from './recorded';
+  import { othersDark, saidPasted, saidRecorded, saidTracked, sayEdit } from './recorded';
   import { layoutKey, lookSvg, svgImage } from './thumb';
   import type { Advance, Cue, CueList } from '../model/types';
   import { whileShown } from './shown.svelte';
@@ -88,16 +88,18 @@
   // shows something else. The live cue by id: while cues are added or removed the index can be a
   // tick behind, the id never is.
   const liveCue = $derived(list && st?.running ? list.cues.find((c) => c.id === st.cue) : undefined);
-  const updateTarget = $derived(app.unseen?.fresh ? undefined : app.unseenCue ?? (list ? list.cues.find((c) => c.id === app.cueSel[app.cueSel.length - 1]) ?? liveCue : undefined));
+  // (where it goes is the app's, the U key's too, R30-14; read again when the stage or the pick moves)
+  const updateTarget = $derived.by(() => { void liveCue; void app.cueSel; void app.unseen; return list ? app.updateTarget()?.cue : undefined; });
   const updateElsewhere = $derived(!app.unseen && !!updateTarget && !!liveCue && updateTarget.id !== liveCue.id);
-  function update(on?: Cue) {
-    const c = on ?? updateTarget;
-    if (c && c === app.unseenCue) return saveUnseen();
-    if (!c) return ui.toast('Play or select the cue to update first');
-    const hz = hazeSet(), ok = app.updateCue(c.id), said = `"${c.name}" updated with your changes`;
-    if (ok && hz && saidHaze(app.currentList, c.id, said)) return;
-    if (ok && saidTracked(said)) return;
-    ui.toast(ok ? said : 'Nothing to update: change some lights first');
+  function update(on?: Cue) { sayEdit(app.update(on && list ? { list: list.id, cue: on.id } : undefined)); }
+  // A part cue: the selected lights of the cue with a fade and delay of their own (R30-7)
+  async function part(c: Cue) {
+    const two = (v: string) => v.trim().split(/[\s,;]+/).map(Number);
+    const ok = (v: string) => { const n = two(v); return n.length >= 1 && n.length <= 2 && n.every((x) => Number.isFinite(x) && x >= 0) ? '' : 'Type the fade, and the delay if you want one, in seconds: 3 1'; };
+    const v = await ui.ask(`Make a part cue of "${c.name}"`, `${c.fade} 0`, { label: 'Fade, then delay (seconds)', ok: 'Make it', body: `The selected lights move into a new cue right after it that starts with it, with this fade and delay. One GO runs both.`, check: ok });
+    if (v === null || ok(v)) return;
+    const [fade, delay = 0] = two(v);
+    sayEdit(app.makePart(list!.id, c.id, fade, delay));
   }
   const copy = async () => { const n = await app.copyCues(); if (n) ui.toast(`Copied ${n} cue${n > 1 ? 's' : ''}`); };
   const cut = async () => { const n = await app.cutCues(); if (n && !saidTracked(`Cut ${n} cue${n > 1 ? 's' : ''}`)) ui.toast(`Cut ${n} cue${n > 1 ? 's' : ''}`); };
@@ -140,6 +142,7 @@
       { label: 'Edit off stage', icon: 'edit', run: () => editUnseen(list!.id, id) },
       { label: 'Update with my changes', icon: 'update', run: () => update(list!.cues[i]) },
       { label: 'Rename', icon: 'edit', keys: 'F2', run: () => (renaming = id) },
+      { label: 'Make a part cue…', icon: 'fade', disabled: app.cueSel.length !== 1, run: () => part(list!.cues[i]) },
       { sep: true },
       { label: 'Copy', icon: 'copy', keys: 'Ctrl+C', run: copy },
       { label: 'Cut', icon: 'cut', keys: 'Ctrl+X', run: cut },

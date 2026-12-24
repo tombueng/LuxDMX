@@ -10,7 +10,7 @@
   import { app } from '../app.svelte';
   import { toHsv } from '../model/values';
   import { clearProgrammer } from './clear.svelte';
-  import { saidTracked } from './recorded';
+  import { saidTracked, sayEdit } from './recorded';
   import { setContext, untrack } from 'svelte';
   import { dialogOpen, isShortcut, spaceIsGo, ui, tablist } from './ui.svelte';
   import Knob from './Knob.svelte';
@@ -297,7 +297,7 @@
     </div>
     <div class="acts">
       <button class="rec" data-saves onclick={record} title="Record what's changed as a new cue in {app.liveList?.name ?? 'a new list'} (the list Live and GO play)">Record{app.liveList ? ` into ${app.liveList.name}` : ''}</button>
-      <button onclick={() => { const r = app.updateOnStage(); if (!(r.ok && saidTracked(r.said))) ui.toast(r.said); }} disabled={!changed && !app.liveFx.length} title="Update the cue on stage in the list Live plays">Update</button>
+      <button onclick={() => sayEdit(app.updateOnStage())} disabled={!changed && !app.liveFx.length} title="Update the cue on stage in the list Live plays">Update</button>
       <button class:on={app.recordsChanges(recList)} aria-pressed={app.recordsChanges(recList)} disabled={!recList} onclick={() => recList && app.setRecordChanges(recList, !app.recordsChanges(recList))}
               title="Record and Update keep only what you changed in {recList?.name ?? 'the list'} (as desks do: in a play, what earlier cues set carries on through). Off: each light you touched with its whole look.">Only changes</button>
       <button onclick={() => clearProgrammer()} disabled={!changed} title="Let go of your changes: the cues take over again">Clear</button>

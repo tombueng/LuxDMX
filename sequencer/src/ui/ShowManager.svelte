@@ -71,6 +71,7 @@
     <button class="primary" onclick={fresh}><Icon name="plus" />New show…</button>
     <button onclick={() => fileInput.click()} title="A LuxDMX show (.json, or .zip with its songs), a QLC+ workspace (.qxw) or a rig from CAD or a desk (MVR: Vectorworks, grandMA3, Capture...)"><Icon name="upload" />Open a show file…</button>
     <button onclick={() => app.exportShow()}><Icon name="download" />Save as file</button>
+    {#if !app.locked}<button onclick={() => (ui.modal = 'versions')} title="Older copies of this show, kept by themselves: what changed since, and going back to one"><Icon name="clock" />Versions of this show…</button>{/if}
     {#if storedOf(app.show).songs.length || storedOf(app.show).model}<button onclick={() => app.exportShowWithSongs()} title="The show and its songs' audio (and your own 3D venue) in one .zip, for another computer"><Icon name="download" />Save with its songs</button>{/if}
     <button onclick={() => app.shareShow()} title="The share sheet where there is one (tablet, phone), the download otherwise"><Icon name="upload" />Send to another device</button>
     <button onclick={() => { const s = app.exportQxw(); if (s.length) ui.toast(`Saved for QLC+. Not included: ${s.join(', ')}`, 8000); }} title="A QLC+ workspace: fixtures, a scene per cue, a chaser per cue list, moves as EFX"><Icon name="download" />Save for QLC+ (.qxw)</button>
