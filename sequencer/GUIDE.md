@@ -503,7 +503,7 @@ Three more demos come with their own room on the 3D stage:
   back what was on. When the app opens (a reload, or the laptop the next evening) on a play that sat
   on its last cue, it doesn't just carry on lit with the other lists running: it asks, *The show ended
   here*, with **Ready for the next performance** or **Leave it as it is**. A reload in the middle of
-  the show still picks up where it was, as before.
+  the show (or while the last cue is still fading in) still picks up where it was, as before.
 - **Something on over the play**: in a play, when another list is on as well (a look tapped on Live
   during the show), the GO bar says *Also on over the play: Looks (Warm wash)* with **Let go**: its levels
   would hold every cue after it brighter. House lights over the play are meant, they aren't said.

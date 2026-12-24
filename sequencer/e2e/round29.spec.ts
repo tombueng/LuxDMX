@@ -81,7 +81,7 @@ test('R29-7: a dialog whose text runs on scrolls from the keyboard; Space scroll
   await page.locator('body').press('?');
   const dlg = page.getByRole('dialog', { name: 'Keyboard and mouse' });
   await expect(dlg).toBeVisible();
-  const body = dlg.getByRole('region', { name: 'Keyboard and mouse' });
+  const body = dlg.getByRole('group', { name: 'Keyboard and mouse' });
   await expect(body).toBeFocused();
   const top = () => body.evaluate((b) => b.scrollTop);
   await page.keyboard.press('PageDown');

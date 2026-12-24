@@ -142,7 +142,7 @@
       <button class="ghost x" onclick={() => void tryClose()} aria-label="Close" title="Close (Esc)"><Icon name="close" size={16} /></button>
     </div>
     <!-- svelte-ignore a11y_no_noninteractive_tabindex (a scrolling text: the keyboard needs a stop to scroll it) -->
-    <div class="body" bind:this={bodyEl} tabindex={scrolls ? 0 : undefined} role={scrolls ? 'region' : undefined} aria-labelledby={scrolls ? titleId : undefined}>{@render children()}</div>
+    <div class="body" bind:this={bodyEl} tabindex={scrolls ? 0 : undefined} role={scrolls ? 'group' : undefined} aria-labelledby={scrolls ? titleId : undefined}>{@render children()}</div>
   </div>
 </div>
 

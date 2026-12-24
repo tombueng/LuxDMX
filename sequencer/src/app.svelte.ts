@@ -1211,7 +1211,13 @@ class App {
       // A play that sat on its last cue (last night's bows) isn't picked up silently: the next
       // performance is offered, everything off and the play before cue 1 (R29-10). A reload mid-show
       // still carries on as it was.
-      if (g && gs && isPlay(g) && g.end !== 'loop' && g.cues.length > 1 && gs[1] === g.cues.length - 1) { queueMicrotask(() => void this.offerNextShow(g, cold, at)); return; }
+      // (on it, not on its way there: a reload during the last cue's fade carries on like any other)
+      if (g && gs && isPlay(g) && g.end !== 'loop' && g.cues.length > 1 && gs[1] === g.cues.length - 1) {
+        const c = g.cues[gs[1]], ago = gs[3], timed = gs[6];
+        const since = typeof ago === 'number' && ago > 0 ? ago + gone : Infinity;
+        const total = typeof timed !== 'number' ? 0 : timed < 0 ? (c.delay ?? 0) + longestFade(c, this.bpm) : timed;
+        if (cold || since >= total) { queueMicrotask(() => void this.offerNextShow(g, cold, at)); return; }
+      }
       queueMicrotask(() => ui.toast(cold ? `Back on as it was at ${at}${say}${unsent}` : `Picked up where it was${say}${editing ? `. ${editing}` : ''}`, 6000));
     } else if (editing) queueMicrotask(() => ui.toast(editing, 5000));
   }
