@@ -10,12 +10,14 @@
   import { START_WITH } from '../store/kept';
   import { playDemo } from './opening';
   import { leaveStage } from './leave';
+  import { isNewer, updateForNewer, updateLabel } from './newerFile';
 
   let { onclose }: { onclose: () => void } = $props();
   let renaming = $state<string | null>(null);
   let name = $state('');
   let fileInput: HTMLInputElement;
   let err = $state('');
+  let newer = $state(false);           // (the file is from a newer app: the way to update is offered, R32-14)
   // what the app opens on: the demo show (with its intro the first time), an empty show, the last one
   let start = $state(START_WITH.get());
 
@@ -34,6 +36,7 @@
     const f = fileInput.files?.[0];
     fileInput.value = '';
     if (!f) return;
+    newer = false;
     // (a damaged file is said first, before any question about the stage for a file that won't open)
     if (/\.json$/i.test(f.name) || f.type === 'application/json') {
       try { JSON.parse(await f.text()); } catch { err = `"${f.name}" can't be opened: it's damaged or not a show file (it isn't readable JSON). The show on stage is untouched.`; return; }
@@ -43,7 +46,7 @@
       const r = await app.importShow(f);
       onclose();
       app.sayImported(r);
-    } catch (e) { err = (e as Error).message; }
+    } catch (e) { err = (e as Error).message; newer = isNewer(e); }
   }
   // a backup put back (every show; one here already is asked about, never overwritten unasked)
   let backupInput: HTMLInputElement;
@@ -79,7 +82,7 @@
     <button onclick={() => app.exportDxf()} title="The plan from above as a DXF drawing in metres: a circle and a label per light, the trusses, the stage edge"><Icon name="download" />Plan as DXF</button>{/if}
     {#if app.show.fixtures.length}<button onclick={() => (ui.modal = 'bom')} title="What the rig of this show costs to rent or to buy, with truss, cables and crew: a parts list to export"><Icon name="grid" />Rig costs and parts list</button>{/if}
     <input type="file" accept=".json,application/json,.qxw,.zip,application/zip,.mvr,.xml" bind:this={fileInput} onchange={load} hidden />
-    {#if err}<span class="err">{err}</span>{/if}
+    {#if err}<span class="err">{err}</span>{#if newer}<button class="primary" onclick={() => void updateForNewer()}>{updateLabel()}</button>{/if}{/if}
   </div>
 
   <label class="opens">When the app opens: <select value={start} onchange={(e) => { start = (e.currentTarget as HTMLSelectElement).value as typeof start; START_WITH.set(start); }} aria-label="When the app opens">
