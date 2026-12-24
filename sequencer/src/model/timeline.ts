@@ -304,6 +304,22 @@ export function addSong(s: WithSet, t: Timeline, at?: number) {
   followSongs(s, (i) => (i >= k ? i + 1 : i));
   arrange(s, songs, cur < 0 ? k : cur + (k <= cur ? 1 : 0));
 }
+// A song again later in the set (a piece danced twice: the finale, an encore, R33-9): a copy right
+// after it with all its cues, moments, parts, tempo, levels and time around it, and the same music
+// (kept once, by what it is). Its own id when it has one (a saved order names songs by it), its
+// cues and crowd moments their own ids; "not tonight" isn't copied. Where the copy is.
+export function duplicateSong(s: WithSet, i: number, newId: (p: string) => string, name?: string): number {
+  const t = songsOf(s)[i];
+  if (!t) return -1;
+  const c = JSON.parse(JSON.stringify(t)) as Timeline;
+  delete c.skip;
+  if (c.id !== undefined) c.id = newId('song');
+  c.items = c.items.map((it) => ({ ...it, id: newId('t') }));
+  if (c.crowd) c.crowd = c.crowd.map((x) => ({ ...x, id: newId('c') }));
+  if (name) c.name = name.slice(0, 80);
+  addSong(s, c, i + 1);
+  return i + 1;
+}
 // song `from` to place `to`; the one that's up stays up, wherever it goes
 export function moveSong(s: WithSet, from: number, to: number) {
   const songs = songsOf(s), cur = songs[songIndex(s)];

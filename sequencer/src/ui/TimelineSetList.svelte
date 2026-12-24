@@ -10,7 +10,7 @@
   import Icon from './Icon.svelte';
   import { cueNumber } from '../model/cuenum';
   import type { CueList } from '../model/types';
-  import { addSong, clockOf, forgetOrder, moveSong, removeSong, saveOrder, setOptions, skipSong, songIndex, songName, songsOf, useOrder } from '../model/timeline';
+  import { addSong, clockOf, duplicateSong, forgetOrder, moveSong, removeSong, saveOrder, setOptions, skipSong, songIndex, songName, songsOf, useOrder } from '../model/timeline';
   import { newId } from '../app.svelte';
 
   let { lists, onswitch, onstop }: { lists: CueList[]; onswitch: () => void; onstop: () => void } = $props();
@@ -61,6 +61,17 @@
     if (up) { app.pickSong(songIndex(app.show)); onswitch(); }
     app.toastUndo(`"${name}" is out of the set`);
   }
+  // the same piece again later (an encore, the finale): a copy right after it, the same music
+  function duplicate(i: number) {
+    const t = songs[i];
+    if (!t) return;
+    const name = `${songName(t, i)} (again)`;
+    app.checkpoint();
+    const k = duplicateSong(app.show, i, newId, name);
+    app.markDirty(0);
+    app.toastUndo(`"${name}" is in the set after it, with its cues, parts and tempo and the same music. Drag it to where it's danced again`);
+    queueMicrotask(() => document.querySelectorAll<HTMLElement>('.tlv .setlist .pick')[k]?.focus());
+  }
   function setSkip(i: number, on: boolean) {
     const t = songs[i];
     if (!t || !!t.skip === on) return;
@@ -94,6 +105,7 @@
   function songMenu(e: MouseEvent, i: number) {
     ui.openMenu(e, [
       { label: 'Rename…', icon: 'edit', run: () => renameSong(i) },
+      { label: 'Duplicate (danced again later)', icon: 'copy', run: () => duplicate(i) },
       songs[i]?.skip ? { label: 'Tonight again', icon: 'play', run: () => setSkip(i, false) } : { label: 'Not tonight', icon: 'stop', disabled: i === cur && songs.every((t, k) => k === i || t.skip), run: () => setSkip(i, true) },
       { label: 'Earlier in the set', icon: 'up', keys: 'Alt+↑', disabled: i === 0, run: () => moveTo(i, i - 1) },
       { label: 'Later in the set', icon: 'down', keys: 'Alt+↓', disabled: i >= songs.length - 1, run: () => moveTo(i, i + 1) },

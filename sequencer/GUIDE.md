@@ -1572,9 +1572,16 @@ Three more demos come with their own room on the 3D stage:
   A whole take (one play of the song) is one Ctrl+Z. It's off after a reload. Group flashes and
   list flashes aren't recorded (the song has nothing to hold them yet). A reload
   carries on from where the song would be by now (silently until you touch the page, if the
-  browser wants a click before it plays sound). The sound device gone mid-song (the USB interface
-  pulled): it says so within a moment and the show goes on silently on the laptop's clock, the cues
-  on time; pause and Play brings the sound back once the device is there.
+  browser wants a click before it plays sound). **When the sound goes away** the lights never
+  stop: they follow the song's clock, and the sound is brought back to where that clock is. A
+  speaker slow to wake (Bluetooth, a phone): the song starts, and the sound comes in where the song
+  is as soon as the device runs; if nothing comes within a second and a half it says *No sound yet*
+  with a **Sound on** button. A call, the screen locked, another app taking the sound, the USB
+  interface pulled: it says *The sound stopped* within a moment, and the sound comes back by itself
+  when the device runs again (or when you come back to the page); a tap anywhere, or **Sound on**,
+  asks for it again. On Live a *No sound: tap for Sound on* chip stays while it's off. Play wakes
+  the sound in the tap itself, before the song is read and decoded (an iPhone only lets a page
+  start sound inside the tap).
 - **Before and after the song** (Timeline, under the song: **Before the song** and **After it**, in
   seconds, up to ten minutes each, none by default): time for the show around the song, an intro
   and a walk-on before it, the cheer and the house lights after it. On the ruler they sit left and
@@ -1603,6 +1610,10 @@ Three more demos come with their own room on the 3D stage:
   on a song shows it (and its tempo, when it has one, becomes the show's, with or without a file;
   so does Next song); double-click renames it, right-click (or ⋯) moves it earlier or later or
   removes it (Alt+↑/↓ move the focused one, or drag a song to its new place).
+  **Duplicate (danced again later)** in the same menu is for a piece that comes twice (the finale,
+  an encore): a copy right after it, *"Waltz (again)"*, with all its cues, moments, parts and tempo
+  and the same music (kept once); drag it to where it's danced again. The copy is a song of its
+  own: changing its cues leaves the first one alone.
   **On the day**: right-click a song, **Not tonight** (the string broke, the festival set is shorter).
   It stays in the set, struck through, with every cue on it; Next song passes over it (and says
   so), the Live set menu marks it, and **Tonight again** brings it back. *Remove from the set* on a
@@ -2280,6 +2291,30 @@ iPad often is) the show still opens, and a warning says what didn't fit (*2 song
 browser: the cues and the timeline that play them will be silent*): free some space in Shows and
 open the file again before the show. The same for a show's own fixture types that can't go into My
 fixtures there: they stay in the show, the warning names them.
+
+**Songs are kept by what they are, not by their file's name.** Two pieces whose files are both
+called `Track 1.mp3` (two CDs, or a teacher who exports everything as `Musik.mp3`) are two
+recordings, each song plays its own; the same recording in two songs is kept once. A show from
+before this kept its songs by file name: the first time a song of it is played its file moves to
+the new key, and if two songs of the set shared one name, the first keeps the file and the others
+say so (*load the music for the other one again*): only one of the two files was ever kept. A kept
+file that's another length than the song was made on (more than a second off) is never played
+under it: the song counts as having no music, and says *another recording (1:30, the song is
+1:00)*.
+
+**No music on this device.** A show opened on another computer, a browser that cleared what it
+keeps, a file that turned out to be another recording: Live says so at the top, *No music for
+"Swan Lake" on this device*, with **Find the music…** and **Play without music**; the song chip
+turns orange, the set menu marks every song without music (*· no music here*), and a line names
+the set's other songs without it before they're up. Play (on Live, the Timeline, a pedal, a play's
+cue) never starts a silent show unasked: it asks *No music for "Swan Lake"*, find the music, or
+play the lights on the song's clock without it (kept until the show is opened again). With **Sound
+here** off (the band plays) nothing is missing and nothing is asked. **Find the music…** (on Live,
+or beside the message on the Timeline, or **Another song…** while it's missing) takes any file as
+that song's music, whatever it's called now (`07 Swan Lake.mp3` for `Swan Lake.mp3`): the song
+keeps its tempo, first beat, parts and cues. A file of another length is asked about first
+(*Another length*: cues after a cut come at the wrong time). Its message has **Find tempo and parts
+again** if you'd rather have them found from the sound anew (Undo puts yours back).
 
 **Versions: the show as it was yesterday.** The app keeps older copies of each show by itself,
 in this browser: the show as it opened, at the first change of each session; every 15 minutes

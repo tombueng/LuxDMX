@@ -35,6 +35,8 @@
   import { creditOf } from '../timeline/download';
   import { SURE, type SongAnalysis } from '../timeline/analyze';
   import { analyzeAudio } from '../timeline/songAnalysis';
+  import { findMusic } from './findMusic';
+  import { missingText } from '../timeline/missing';
 
   const P = app.timeline;
   // App.svelte keeps this view while another is shown. Hidden, it rests: the stage isn't drawn
@@ -418,12 +420,15 @@
   // loaded again for a song this browser didn't have keeps what the song has.
   let finding = $state('');                 // the song whose tempo is being found
   async function loadSong(f: File, say = true): Promise<boolean> {
-    const again = !!P.missing && tl?.audio?.name === f.name, forShow = app.showId;
+    // (a song whose music isn't here: the file is its music, whatever it's called now, R33-4)
+    if (P.missing && tl?.audio) { const ok = await findMusic(f, say); if (ok) pps = 0; return ok; }
+    const forShow = app.showId;
     let buf: AudioBuffer;
-    try { buf = await P.loadFile(f, app.showId, !again); } catch { ui.toast(`"${f.name}" doesn't play here (an mp3, wav, ogg or m4a does)`, 4000); return false; }
+    try { buf = await P.loadFile(f, app.showId, true); } catch { ui.toast(`"${f.name}" doesn't play here (an mp3, wav, ogg or m4a does)`, 4000); return false; }
     pps = 0;
     const t = app.show.timeline, store = t?.audio?.store;
-    if (!t || again) { if (say) ui.toast(`"${f.name}" is the song now (${clockOf(P.duration, false)})`); return true; }
+    // (the very recording it had, loaded again: what the song has stays)
+    if (!t || P.kept) { if (say) ui.toast(`"${f.name}" is the song now (${clockOf(P.duration, false)})`); return true; }
     finding = f.name;
     let a: SongAnalysis | null = null;
     try { a = await analyzeAudio(buf); } catch { /* said below */ }
@@ -666,7 +671,7 @@
       <input type="file" accept="audio/*" multiple hidden bind:this={fileIn} onchange={(e) => { const fs = [...((e.target as HTMLInputElement).files ?? [])]; (e.target as HTMLInputElement).value = ''; void loadMany(fs); }} />{#if many}<span class="faint small" role="status">Loading song {many}…</span>{/if}
       {#if dl}<p class="dl" role="status"><progress max={dl.total || undefined} value={dl.total ? dl.got : undefined} aria-label="Downloading {dl.title}"></progress><span>{dl.title} {progressSaid(dl)}</span><button class="ghost" onclick={() => songsDl.cancel()}>Cancel</button></p>{/if}
       {#if finding}<p class="dl" role="status"><progress aria-label="Finding the tempo of {finding}"></progress><span>Finding the tempo and parts…</span></p>{/if}
-      {#if P.missing}<p class="err">"{P.missing}" isn't in this browser: {#if missingSong}<button class="ghost again" onclick={() => songsDl.take(missingSong)}>download it again</button>{:else}load the file again.{/if}</p>{/if}
+      {#if P.missing}<p class="err">{#if missingSong}"{P.missing}" isn't on this device: <button class="ghost again" onclick={() => songsDl.take(missingSong)}>download it again</button>{:else}{missingText(P.missing, P.missingWhy, tl?.audio?.duration)} <button class="ghost again" onclick={() => fileIn?.click()}>Find the music…</button>{/if}</p>{/if}
     </div>
     {#if songLen > 0}
       {@const way = litWay()}

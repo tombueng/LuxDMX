@@ -92,6 +92,7 @@ import { Bridge, listen } from './output/bridge';
 import { LINK, LinkOutput } from './output/link';
 import { RemoteHost } from './remote/host.svelte';
 import { TimelinePlayer } from './timeline/player.svelte';
+import { missingText } from './timeline/missing';
 import type { BurstAttr, TimelineAction, TimelineItem } from './model/timeline';
 import { curvesAt, firstLook, nextPlayed, spanOf, keepSongUp, levelsAt, pickSong, songIndex, songName, songsOf, stateAt, burstSecs, burstsAt, isLightBurst } from './model/timeline';
 import * as rec from './app/recording.svelte';
@@ -1244,6 +1245,7 @@ class App {
     let p = PLAYING_TAB.get() as Saved | null;
     PLAYING_TAB.remove();
     this.started = true;
+    this.musicReady();
     // A reload of this tab (or a crashed tab coming back). A duplicated tab gets a copy of the
     // session storage too, and must not start a second copy of the show.
     if (!reloaded() || !p || p.id !== this.showId || !(Date.now() - (p.at ?? 0) < RESUME_WITHIN)) p = null;
@@ -4944,6 +4946,22 @@ class App {
     for (const id of this.holds.keys()) if (id === 'tl:strobe' || id === 'tl:blinder') this.fogUntil = { ...this.fogUntil, [id]: performance.now() + GROUP_FLASH_MAX * 1000 };
   }
   parkLevels() { this.parked = { at: this.timeline.position, stamps: new Map(this.show.cueLists.map((l) => [l.id, this.engine.status(l.id).stamp])) }; }
+  // The song that's up looked for at once when a show opens (not only when the Timeline is shown):
+  // Live says before Play when its music isn't here, and the decode is done before the tap
+  private musicReady() { setTimeout(() => { if (this.show.timeline) void this.timeline.prepare(); }, 0); }
+  // Play on a song whose music isn't on this device (R33-2): said, and asked, wherever Play was
+  // pressed (Live, a pedal, a play's cue). Find the music picks the file (it becomes the song's
+  // music, ui/findMusic.ts); Play without music runs the lights on the song's clock.
+  musicMissing(fresh: boolean) {
+    const tl = this.show.timeline;
+    if (!tl?.audio) return;
+    const name = songName(tl, songIndex(this.show));
+    void ui.choose(`No music for "${name}"`, `${missingText(name, this.timeline.missingWhy, tl.audio.duration)} Without it the lights still run on the song's clock, in silence.`, 'Find the music…', 'Play without music')
+      .then((r) => {
+        if (r === 'ok') void import('./ui/findMusic').then((m) => m.pickMusic());
+        else if (r === 'other' && this.show.timeline === tl) this.timeline.playSilent(fresh);
+      });
+  }
   timelineOver() { this.parked = null; this.ghosts = []; for (const id of ['tl:strobe', 'tl:blinder']) if (this.holds.has(id)) this.fogOff(id); }
 
   // ---- the set list (model/timeline.ts): the songs of a gig in one show. Going to another song is
@@ -5116,6 +5134,7 @@ class App {
     this.rev++;
     if (s.pages.some((p) => p.locked)) this.view = 'live';     // a show locked for the service opens on its page
     this.keepOutput();
+    this.musicReady();
     // pictures of Picture effects unpacked now, in the background (not on the frame they first run:
     // a big one takes tens of milliseconds, a DMX frame or two)
     setTimeout(() => { for (const e of s.effects) if (e.kind === 'picture' && typeof e.params.picture === 'string' && e.params.picture) pictureOf(paramsOf('picture', e.params)); }, 0);

@@ -644,7 +644,13 @@ prices to buy (left out: to rent). Out of range numbers are brought into range o
 
 - `audio` (optional): `{ "name", "duration", "store" }`, a song kept in the browser that made the
   show (`store` is its key there); another browser asks for the file, unless the show came in a
-  `.luxdmx.zip` with its songs (below). `demo: true`: the app's own
+  `.luxdmx.zip` with its songs (below). Since round 33 the key is a fingerprint of the file's
+  bytes (`sha256-<32 hex>`, or `h53-<…>` on a page without Web Crypto), so two files of the same
+  name are two keys and the same recording is one; older shows have `<show id>:<file name>`, still
+  read (and moved to the new key the first time the song is played). `store` missing while `name`
+  is set: the song's file was kept under a key another song of the set kept (it has to be loaded
+  again). `duration` is the length the song was made on: a kept file more than a second off isn't
+  played under it. `demo: true`: the app's own
   demo beat instead. Neither: silent, its own clock.
 - A song picked from the app's demo songs also has `audio.catalog` (its id in the app's list, so
   another browser can download it again) and `audio.credit` (`"Title" by Artist, CC BY`: the
