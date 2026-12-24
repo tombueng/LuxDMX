@@ -280,13 +280,13 @@
   .get p { margin: 0; }
   .get .blocked { padding: .45rem .6rem; border-radius: var(--radius-s); border: 1px solid color-mix(in srgb, var(--pink) 55%, transparent); background: color-mix(in srgb, var(--pink) 12%, transparent); font-size: .86rem; }
   .dls { display: flex; flex-direction: column; gap: .35rem; }
-  .dl { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: .5rem .7rem; border-radius: var(--radius-s); background: var(--green); color: #07150b; font-weight: 650; text-decoration: none; min-height: 44px; }
+  .dl { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: .5rem .7rem; border-radius: var(--radius-s); background: var(--green); color: var(--on-green); font-weight: 650; text-decoration: none; min-height: 44px; }
   .dl:hover { background: #5be070; }
   .dl:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
   .dl small { font-weight: 500; opacity: .75; white-space: nowrap; }
   .get details summary { cursor: pointer; color: var(--muted); font-size: .86rem; }
   .get ul { margin: .3rem 0; padding-left: 1.1rem; font-size: .86rem; line-height: 1.7; }
-  .get a:not(.dl) { color: #8ab8ff; }
+  .get a:not(.dl) { color: var(--blue-ink, #8ab8ff); }
   .get code { font-size: .8rem; }
   .wait { display: flex; align-items: center; gap: .4rem; color: var(--muted); font-size: .8rem; border-top: 1px solid var(--line); padding-top: .45rem; }
   .wait .dot { background: var(--orange); animation: blink 1s infinite; }

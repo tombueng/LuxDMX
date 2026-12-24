@@ -158,6 +158,7 @@
       { label: ui.holdUpdates ? 'Stay on this version: on' : 'Stay on this version (no updates by themselves)', icon: ui.holdUpdates ? 'lock' : 'unlock', run: async () => { const on = !ui.holdUpdates; ui.holdUpdates = on; ui.toast(await holdUpdates(on), 6000); } },
       { label: ui.newVersion ? 'Update now' : 'Look for an update now', icon: 'update', run: async () => ui.toast(await updateNow(), 6000) },
       { label: ui.dim ? 'Dim the screen (booth) ✓' : 'Dim the screen (booth)', icon: 'moon', run: () => { ui.setDim(!ui.dim); ui.toast(ui.dim ? 'Dimmed for the booth: this browser keeps it. The moon on Live, or here, brings it back.' : 'The screen at full brightness again', 4000); } },
+      { label: ui.sun ? 'Bright for the sun ✓' : 'Bright for the sun (daylight)', icon: 'sun', run: () => { ui.setSun(!ui.sun); ui.toast(ui.sun ? 'Bright for the sun: this browser keeps it. The sun on Live, or here, takes it back.' : 'The dark screen again', 4000); } },
       { label: 'Interface size', icon: 'search', stepper: { value: () => `${Math.round(ui.zoom * 100)}%`, minus: () => ui.setZoom(ui.zoom - 0.1), plus: () => ui.setZoom(ui.zoom + 0.1), reset: () => ui.setZoom(1), minusOff: () => ui.zoom <= 0.7, plusOff: () => ui.zoom >= 1.6 } },
     ]);
   }
@@ -293,7 +294,7 @@
   .top > :global(*) { flex-shrink: 0; }
   .brand { font-weight: 800; letter-spacing: .02em; font-size: 1.05rem; white-space: nowrap; display: inline-flex; align-items: center; } .brand span { color: var(--green); }
   .brand .logo { width: 22px; height: 22px; border-radius: 5px; margin-right: .4rem; flex: none; }
-  .alpha { font-size: .62rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #1a1000; background: var(--orange); border-radius: 4px; padding: .05rem .3rem; vertical-align: .2em; }
+  .alpha { font-size: .62rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--on-orange); background: var(--orange); border-radius: 4px; padding: .05rem .3rem; vertical-align: .2em; }
   .show { background: none; border-color: transparent; max-width: 280px; min-width: 4.5rem; flex-shrink: 1 !important; overflow: hidden; }
   .notebtn { padding: .3rem .35rem; flex-shrink: 0; color: var(--muted); }
   /* (a phone, a tablet held upright: no room in the bar, it's the ⋯ menu's first item there) */
@@ -342,7 +343,7 @@
   .music .mstate { font-size: .68rem; color: var(--muted); }
   .pulse { width: .5rem; height: .5rem; border-radius: 50%; background: var(--line2); transition: background .05s; }
   .pulse.beat { background: var(--green); box-shadow: 0 0 8px var(--green); }
-  .bo.on { background: var(--pink); border-color: var(--pink); color: #1a0010; font-weight: 700; }
+  .bo.on { background: var(--pink); border-color: var(--pink); color: var(--on-pink); font-weight: 700; }
   .out .short { display: none; }                         /* (the phone's word for On stage) */
   .bpm { display: inline-flex; gap: .25rem; } .bpm :global(input) { width: 5em !important; }
   .bpm .frommusic { color: var(--green); border-color: #45d85c66; }
@@ -351,12 +352,12 @@
   .out .dot { width: .6rem; height: .6rem; border-radius: 50%; background: #5b6676; box-shadow: inset 0 0 0 1px #0006; }
   .out.onair { color: #fff; background: #5a1418; border-color: #c4383f; }
   .out.onair .dot { background: #ff4d55; box-shadow: 0 0 8px #ff4d55; }
-  .out.onair.nobox { background: #3a2a10; border-color: var(--orange); }
+  .out.onair.nobox { background: var(--warn-bg); border-color: var(--orange); color: var(--text); }
   .out.onair.nobox .dot { background: var(--orange); box-shadow: none; }
   .chip.own { border-color: var(--orange); color: var(--text); white-space: nowrap; display: inline-flex; align-items: center; gap: .25rem; }
   .chip.own .oshort { display: none; }
   @media (max-width: 900px) { .chip.own .olong { display: none; } .chip.own .oshort { display: inline; } }
-  .out.handed { color: var(--text); border-color: var(--accent, #4aa3ff); background: #10283a; }
+  .out.handed { color: var(--text); border-color: var(--accent, #4aa3ff); background: var(--info-bg); }
   .out.handed .dot { background: transparent; box-shadow: inset 0 0 0 2px var(--accent, #4aa3ff); }
   .arm { display: inline-flex; align-items: center; gap: .3rem; border-radius: 999px; padding: .25rem .6rem; color: var(--muted); position: relative; overflow: hidden; }
   .arm.holding::before { content: ''; position: absolute; inset: 0; background: #ff8a1c55; transform-origin: left; animation: arm 1.2s linear forwards; }

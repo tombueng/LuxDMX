@@ -72,6 +72,7 @@
     if (app.handedOver) cmd('Take the box back (fades in from dark)…', 'link', () => void app.takeBack(), undefined, 'take back box resume send again handed over guest changeover');
     else if (!app.locked && app.bridges.some((b) => b.state === 'ready')) cmd('Hand the box over: stop sending, another computer takes the lights', 'link', () => app.handOver(), undefined, 'hand over handover release let go stop sending guest changeover another laptop computer box festival');
     if (app.show.cueLists.some((l) => l.cues.length)) cmd('Make positions into presets', 'position', () => app.positionsIntoPresets(), undefined, 'focus palette position preset venue refocus pan tilt');
+    cmd(ui.sun ? 'Bright for the sun: off (the dark screen)' : 'Bright for the sun: light screen, black words, big GO', 'sun', () => ui.setSun(!ui.sun), undefined, 'daylight sunlight outdoor light theme bright contrast white');
     cmd(app.livingRoom ? 'Living room off: full brightness again' : 'Living room: half brightness, slow strobes (trying lights out at home)', 'sun', () => app.setLivingRoom(!app.livingRoom), undefined, 'gentle safe home dim cap limit strobe');
     if (app.show.fixtures.length) cmd('Show it off: a little show on my lights now', 'play', () => void showOff(), undefined, 'demo friend impress try effects party wow');
     cmd('Shows: open, new, templates…', 'folder', () => (ui.modal = 'shows'));

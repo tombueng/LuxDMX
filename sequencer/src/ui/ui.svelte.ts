@@ -13,7 +13,7 @@ export interface MenuItem {
 }
 
 export type ModalName = 'welcome' | 'myLights' | 'shows' | 'addFixtures' | 'gallery' | 'effects' | 'shortcuts' | 'palette' | 'guide' | 'monitor' | 'fogTimer' | 'patchCheck' | 'remote' | 'schedule' | 'rig' | 'handover' | 'bom' | 'houseDesk' | 'versions' | 'notes';
-import { DIM, HINTS, HOLD_UPDATES, STAGE_3D, ZOOM } from '../store/kept';
+import { DIM, SUN, HINTS, HOLD_UPDATES, STAGE_3D, ZOOM } from '../store/kept';
 
 class Ui {
   menu = $state<{ x: number; y: number; items: MenuItem[] } | null>(null);
@@ -58,6 +58,7 @@ class Ui {
     else if (z === 'hide' && this.selMarks) this.selMarks = false;
   }
   zoom = $state(1);                          // UI size, saved per browser
+  sun = $state(false);                       // bright for a screen in the sun, saved per browser (R32-7)
   dim = $state(false);                       // the screen dimmed for a dark booth, saved per browser (review 28)
   // the stage in 3D instead of the plan (saved per browser)
   private s3 = $state(STAGE_3D.get());
@@ -121,6 +122,7 @@ class Ui {
     this.holdUpdates = HOLD_UPDATES.get();
     this.applyZoom();
     this.dim = DIM.get();
+    this.sun = !this.dim && SUN.get();
     this.applyDim();
   }
   // Dim for the booth: darker grounds, dimmer words (still easy to read), the pictures and the stage
@@ -128,9 +130,21 @@ class Ui {
   setDim(on: boolean) {
     this.dim = on;
     DIM.set(on);
+    if (on && this.sun) { this.sun = false; SUN.set(false); }
     this.applyDim();
   }
-  private applyDim() { if (typeof document !== 'undefined') document.documentElement.classList.toggle('dim', this.dim); }
+  // Bright for the sun (R32-7): a light ground, black words, bigger GO; Dim goes off with it
+  setSun(on: boolean) {
+    this.sun = on;
+    SUN.set(on);
+    if (on && this.dim) { this.dim = false; DIM.set(false); }
+    this.applyDim();
+  }
+  private applyDim() {
+    if (typeof document === 'undefined') return;
+    document.documentElement.classList.toggle('dim', this.dim);
+    document.documentElement.classList.toggle('sun', this.sun);
+  }
   setZoom(z: number) {
     this.zoom = Math.round(Math.max(0.7, Math.min(1.6, z)) * 100) / 100;
     ZOOM.set(this.zoom);

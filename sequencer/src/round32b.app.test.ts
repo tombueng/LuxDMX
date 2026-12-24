@@ -55,3 +55,20 @@ describe('a show from the Shows list that names other boxes asks, like a file', 
     expect(app.bridges.map((b: { host: string }) => b.host)).toEqual(['192.168.77.7']);
   });
 });
+
+describe('R32-7 bright for the sun', () => {
+  it('kept per browser, never with Dim, the class on the page', async () => {
+    await freshApp();
+    const { ui } = await import('./ui/ui.svelte');
+    const { SUN, DIM } = await import('./store/kept');
+    ui.setDim(true);
+    ui.setSun(true);
+    expect([ui.sun, ui.dim, SUN.get(), DIM.get()]).toEqual([true, false, true, false]);
+    expect(document.documentElement.classList.contains('sun')).toBe(true);
+    expect(document.documentElement.classList.contains('dim')).toBe(false);
+    ui.setDim(true);
+    expect([ui.sun, ui.dim, SUN.get()]).toEqual([false, true, false]);
+    expect(document.documentElement.classList.contains('sun')).toBe(false);
+    ui.setDim(false);
+  });
+});

@@ -22,7 +22,7 @@
   .one { display: inline-flex; align-items: center; gap: 1px; padding: .2rem .3rem; touch-action: manipulation; font-variant-numeric: tabular-nums; }
   .one span { width: 1.05em; text-align: center; font-size: .74rem; border-radius: 3px; color: var(--muted); line-height: 1.35; }
   .one span.cur { background: var(--line2); color: var(--text); }
-  .one span.cur.first { background: var(--green); color: #07150b; font-weight: 700; }
+  .one span.cur.first { background: var(--green); color: var(--on-green); font-weight: 700; }
   .one[data-one='none'] span.cur.first, .one[data-one='unsure'] span.cur.first { background: transparent; color: var(--green); box-shadow: inset 0 0 0 1px var(--green); }
   .one[data-one='none'] { border-style: dashed; }
 </style>

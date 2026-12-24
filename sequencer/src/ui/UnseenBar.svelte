@@ -31,7 +31,7 @@
 {/if}
 
 <style>
-  .unseen { display: flex; align-items: center; gap: .6rem; padding: .4rem .9rem; background: #10283a; border-bottom: 1px solid var(--cyan); flex-wrap: wrap; }
+  .unseen { display: flex; align-items: center; gap: .6rem; padding: .4rem .9rem; background: var(--info-bg); border-bottom: 1px solid var(--cyan); flex-wrap: wrap; }
   .unseen > :global(svg) { color: var(--cyan); flex: none; }
   .unseen span { flex: 1; min-width: 12rem; }
   .save { border-color: var(--green); }

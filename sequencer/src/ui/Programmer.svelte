@@ -411,7 +411,7 @@
   .prog { display: flex; flex-direction: column; gap: .6rem; min-height: 100%; }
   .head { flex-wrap: nowrap; }
   .names { margin-top: -.3rem; }
-  .fxnote { display: flex; gap: .4rem; align-items: flex-start; font-size: .8rem; color: #ffd27a; background: #ffaa1c12; border: 1px solid #ffaa1c33; border-radius: var(--radius-s); padding: .35rem .5rem; }
+  .fxnote { display: flex; gap: .4rem; align-items: flex-start; font-size: .8rem; color: var(--warm-ink, #ffd27a); background: #ffaa1c12; border: 1px solid #ffaa1c33; border-radius: var(--radius-s); padding: .35rem .5rem; }
   .fxnote span { flex: 1; }
   .spread { display: flex; flex-wrap: wrap; gap: .3rem; align-items: center; margin-top: .3rem; }
   .spread button { padding: .15rem .5rem; font-size: .8rem; }
@@ -440,7 +440,7 @@
   .cross { position: absolute; width: 12px; height: 12px; margin: -6px; border-radius: 50%; border: 2px solid #ffaa1c88; pointer-events: none; }
   .cross.main { width: 16px; height: 16px; margin: -8px; border-color: var(--orange); background: #ffaa1c44; }
   .foot { position: sticky; bottom: -.7rem; margin: 0 -.7rem -.7rem; padding: .5rem .7rem; background: var(--panel); border-top: 1px solid var(--line); border-radius: 0 0 var(--radius) var(--radius); }
-  .rec { background: #f33abc1a; border-color: #f33abc77; color: #ff7fd6; font-weight: 650; }
+  .rec { background: #f33abc1a; border-color: #f33abc77; color: var(--pink-ink, #ff7fd6); font-weight: 650; }
   .rec :global(svg) { fill: currentColor; }
   .empty { display: flex; flex-direction: column; align-items: center; text-align: center; gap: .4rem; padding: 1.5rem .3rem; color: var(--muted); }
   .quick { display: flex; flex-wrap: wrap; gap: .25rem; justify-content: center; margin-top: .2rem; }

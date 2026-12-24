@@ -121,7 +121,7 @@
   section { display: flex; flex-direction: column; gap: .45rem; border: 1px solid var(--line2); border-radius: var(--radius); padding: .6rem .7rem; }
   h3 { margin: 0; font-size: .82rem; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
   .seg { display: inline-flex; gap: .25rem; flex-wrap: wrap; } .seg button, .line button { padding: .25rem .6rem; font-size: .85rem; }
-  .seg button.on { background: var(--orange); color: #1a1000; border-color: var(--orange); }
+  .seg button.on { background: var(--orange); color: var(--on-orange); border-color: var(--orange); }
   .line { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; } .muted { color: var(--muted); font-size: .85rem; }
   .inl { display: inline-flex; gap: .35rem; align-items: center; color: var(--muted); font-size: .85rem; } .inl input { width: 4.8em; } .inl select { color: var(--text); }
   .angles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; }

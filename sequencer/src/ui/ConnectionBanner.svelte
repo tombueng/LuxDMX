@@ -171,12 +171,12 @@
 {/if}
 
 <style>
-  .lost { display: flex; align-items: center; gap: .6rem; padding: .45rem .9rem; background: #3a1030; border-bottom: 1px solid var(--pink); color: var(--text); flex-wrap: wrap; }
+  .lost { display: flex; align-items: center; gap: .6rem; padding: .45rem .9rem; background: var(--alarm-bg); border-bottom: 1px solid var(--pink); color: var(--text); flex-wrap: wrap; }
   .lost > :global(svg) { color: var(--pink); flex: none; }
-  .lost.slow { background: #3a2a10; border-bottom-color: var(--orange); } .lost.slow > :global(svg) { color: var(--orange); }
-  .lost.moved { background: #10283a; border-bottom-color: var(--accent, #4aa3ff); } .lost.moved > :global(svg) { color: var(--accent, #4aa3ff); }
-  .lost.handed { background: #10283a; border-bottom-color: var(--accent, #4aa3ff); } .lost.handed > :global(svg) { color: var(--accent, #4aa3ff); }
-  .lost.back { background: #10301a; border-bottom-color: var(--green); } .lost.back > :global(svg) { color: var(--green); }
+  .lost.slow { background: var(--warn-bg); border-bottom-color: var(--orange); } .lost.slow > :global(svg) { color: var(--orange); }
+  .lost.moved { background: var(--info-bg); border-bottom-color: var(--accent, #4aa3ff); } .lost.moved > :global(svg) { color: var(--accent, #4aa3ff); }
+  .lost.handed { background: var(--info-bg); border-bottom-color: var(--accent, #4aa3ff); } .lost.handed > :global(svg) { color: var(--accent, #4aa3ff); }
+  .lost.back { background: var(--ok-bg); border-bottom-color: var(--green); } .lost.back > :global(svg) { color: var(--green); }
   .lost span, .note span { flex: 1; min-width: 12rem; }
   .note { display: flex; align-items: center; gap: .6rem; padding: .3rem .9rem; border-bottom: 1px solid var(--line); color: var(--muted); font-size: .86rem; flex-wrap: wrap; }
   .note b { color: var(--text); font-weight: 600; }

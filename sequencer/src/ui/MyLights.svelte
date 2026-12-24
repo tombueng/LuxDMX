@@ -284,7 +284,7 @@
   .link { padding: 0 .2rem; text-decoration: underline; border: 0; background: none; min-height: 0; }
   .done { display: flex; flex-direction: column; gap: .6rem; align-items: flex-start; } .big { font-size: 1.05rem; } .go { gap: .5rem; flex-wrap: wrap; }
   .scroll { max-height: 40vh; overflow: auto; width: 100%; } table { border-collapse: collapse; font-variant-numeric: tabular-nums; } th, td { text-align: left; padding: .25rem 1.4rem .25rem 0; border-bottom: 1px solid var(--line); } th { font-weight: 500; color: var(--muted); font-size: .82rem; }
-  .seg .on span { color: #2a1a00; }   /* (dark on the orange: the light grey was 1.39:1) */ .det button, .go button { white-space: normal; }
+  .seg .on span { color: var(--on-orange); }   /* (dark on the orange: the light grey was 1.39:1) */ .det button, .go button { white-space: normal; }
   @media (max-width: 760px) { .two { grid-template-columns: minmax(0, 1fr); } .det select { max-width: 60vw; } }
   .badaddr { color: var(--pink); font-size: .82rem; }
   .unsure { font-size: .82rem; display: inline-flex; gap: .25rem; align-items: center; }

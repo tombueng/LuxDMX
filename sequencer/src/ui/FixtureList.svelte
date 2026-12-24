@@ -309,12 +309,12 @@
   .many[open] { flex-basis: 100%; }
   .empty { display: flex; flex-direction: column; align-items: center; text-align: center; gap: .5rem; padding: 1.5rem .5rem; color: var(--muted); }
   .risk { font-size: .7rem; white-space: nowrap; }
-  .risk.atmosphere { color: #9fb4c8; }
-  .risk.once { color: #e8c44a; border-color: #e8c44a55; }
-  .risk.hazard { color: #ff8a5c; border-color: #ff7a1c88; font-weight: 650; }
+  .risk.atmosphere { color: var(--mist-ink, #9fb4c8); }
+  .risk.once { color: var(--warm-ink, #e8c44a); border-color: #e8c44a55; }
+  .risk.hazard { color: var(--hot-ink, #ff8a5c); border-color: #ff7a1c88; font-weight: 650; }
   /* armed: hazard stripes, not only a colour (filled and outlined in two reds read alike red-green blind) */
   .risk.armed { color: #fff; background: repeating-linear-gradient(135deg, #7a1d0c 0 4px, #b4400f 4px 8px); border-color: #ff7a1c; }
   .num { color: var(--muted); font-variant-numeric: tabular-nums; font-size: .8rem; min-width: 1.6em; text-align: right; flex: none; }
   /* (a shade lighter than the pink: 4.49:1 on the panel was just under what small text needs, R29-12) */
-  .chip.nobox { color: #ff5cc8; border-color: var(--pink); }
+  .chip.nobox { color: var(--pink-ink, #ff5cc8); border-color: var(--pink); }
 </style>

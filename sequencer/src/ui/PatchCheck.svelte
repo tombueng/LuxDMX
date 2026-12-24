@@ -220,7 +220,7 @@
 <style>
   .pc { display: flex; flex-direction: column; gap: .8rem; }
   .pc > .faint { margin: 0; }
-  .blindnote { margin: 0; color: #9fc0ff; display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+  .blindnote { margin: 0; color: var(--blue-ink, #9fc0ff); display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
   .big { display: flex; flex-direction: column; align-items: center; gap: .35rem; padding: 1rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel2); text-align: center; }
   .big h3 { margin: 0; font-size: 1.6rem; }
   .k { font-size: .76rem; color: var(--muted); font-variant-numeric: tabular-nums; }

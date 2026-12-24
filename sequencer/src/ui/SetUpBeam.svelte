@@ -87,7 +87,7 @@
 
 <style>
   h3 { margin: 0; font-size: 1.05rem; } p { margin: 0; font-size: .92rem; } .small { font-size: .82rem; }
-  .seg { display: flex; gap: .25rem; flex-wrap: wrap; } .seg button { padding: .25rem .6rem; font-size: .85rem; } .seg button.on { background: var(--orange); color: #1a1000; border-color: var(--orange); }
+  .seg { display: flex; gap: .25rem; flex-wrap: wrap; } .seg button { padding: .25rem .6rem; font-size: .85rem; } .seg button.on { background: var(--orange); color: var(--on-orange); border-color: var(--orange); }
   .line { display: flex; gap: .4rem; flex-wrap: wrap; align-items: center; }
   .box { border: 1px solid var(--line2); border-radius: var(--radius); padding: .6rem .7rem; display: flex; flex-direction: column; gap: .5rem; align-items: flex-start; width: 100%; box-sizing: border-box; }
   .inl { display: flex; gap: .35rem; align-items: center; font-size: .9rem; flex-wrap: wrap; } .inl input { width: 5.5em; }

@@ -587,6 +587,8 @@
     {/if}
     <!-- (a dark booth: the whole screen dimmed, quick to reach, locked or not; this browser keeps it) -->
     <button class="ghost" class:on={ui.dim} aria-pressed={ui.dim} onclick={() => ui.setDim(!ui.dim)} title={ui.dim ? 'Dimmed for the booth: back to full brightness' : 'Dim the screen for a dark booth (this browser keeps it)'} aria-label="Dim the screen"><Icon name="moon" /></button>
+    <!-- (and the other way: a laptop in the afternoon sun at an open-air stage, R32-7) -->
+    <button class="ghost" class:on={ui.sun} aria-pressed={ui.sun} onclick={() => ui.setSun(!ui.sun)} title={ui.sun ? 'Bright for the sun: back to the dark screen' : 'Bright for the sun: a light screen with black words and a bigger GO, for daylight (this browser keeps it)'} aria-label="Bright for the sun"><Icon name="sun" /></button>
     {#if !narrow}<button class="ghost" onclick={full} title="Full screen" aria-label="Full screen"><Icon name="live" /></button>{/if}
     <!-- (on a phone Add sits by Done; elsewhere it's in the bar's free room with the hint, so pressing
          Edit moves none of the buttons on the right) -->

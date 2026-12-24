@@ -529,7 +529,7 @@
   .dots { display: flex; gap: 2px; flex-wrap: wrap; margin-left: auto; }
   .dot { width: 8px; height: 8px; border-radius: 50%; border: 1px solid #0006; }
   .src { font-size: .7rem; border-radius: 4px; padding: 0 .3rem; }
-  .src.ofl { background: #3a8ef333; color: #8ab8ff; } .src.qlc { background: #45d85c22; color: var(--green); }
+  .src.ofl { background: #3a8ef333; color: var(--blue-ink, #8ab8ff); } .src.qlc { background: #45d85c22; color: var(--green); }
   .forget { position: absolute; top: 4px; right: 4px; padding: .15rem; background: #000a; border-radius: 50%; }
   .none { margin: .8rem 0; }
   .credit { font-size: .74rem; margin: 1rem 0 0; }

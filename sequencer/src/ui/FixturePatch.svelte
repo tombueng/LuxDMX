@@ -131,7 +131,7 @@
   .marks { display: contents; }
   .tabs { display: flex; gap: .2rem; margin-bottom: .7rem; }
   .tabs button { padding: .25rem .8rem; font-size: .88rem; }
-  .tabs button.on { background: var(--orange); color: #1a1000; border-color: var(--orange); }
+  .tabs button.on { background: var(--orange); color: var(--on-orange); border-color: var(--orange); }
   .fp { display: grid; grid-template-columns: 1fr 1fr; gap: .7rem .9rem; width: min(440px, 100%); }
   .wide { grid-column: 1 / -1; }
   label { display: flex; flex-direction: column; gap: .25rem; color: var(--muted); font-size: .85rem; min-width: 0; }

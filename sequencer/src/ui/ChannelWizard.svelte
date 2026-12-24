@@ -195,7 +195,7 @@
   label { color: var(--muted); font-size: .9rem; }
   .warn { color: var(--orange); font-size: .9rem; }
   .nobox { display: flex; flex-direction: column; gap: .5rem; align-items: flex-start; border: 1px solid var(--line2); border-radius: var(--radius); padding: .6rem .7rem; margin: .4rem 0; }
-  .blindnote { color: #9fc0ff; font-size: .9rem; display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+  .blindnote { color: var(--blue-ink, #9fc0ff); font-size: .9rem; display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
   .guess { border: 1px solid var(--line2); border-radius: var(--radius); padding: .5rem .7rem; margin: .4rem 0; } .guess p { margin: 0 0 .4rem; }
   .top { margin-bottom: .5rem; }
   .lvl { display: flex; align-items: center; gap: .6rem; } .lvl input { flex: 1; accent-color: var(--orange); }

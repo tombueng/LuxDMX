@@ -564,7 +564,7 @@
   .steps button { display: inline-flex; gap: .4rem; align-items: center; padding: .3rem .7rem .3rem .35rem; background: none; border-color: transparent; color: var(--muted); font-size: .88rem; }
   .steps button.on { color: var(--text); border-color: var(--orange); }
   .n { width: 1.5rem; height: 1.5rem; border-radius: 50%; display: grid; place-items: center; background: var(--panel2); font-size: .8rem; font-weight: 700; }
-  .steps .on .n { background: var(--orange); color: #1a1000; } .steps .been:not(.on) .n { background: var(--green); color: #04140a; }
+  .steps .on .n { background: var(--orange); color: var(--on-orange); } .steps .been:not(.on) .n { background: var(--green); color: var(--on-green); }
   .bar { display: flex; gap: .4rem .9rem; align-items: center; flex-wrap: wrap; }
   .real { display: inline-flex; gap: .45rem; align-items: center; padding: .3rem .7rem; border: 1px solid var(--line2); border-radius: 999px; font-weight: 600; font-size: .9rem; cursor: pointer; } .real.on { border-color: var(--orange); color: var(--orange); }
   .cols { display: grid; grid-template-columns: minmax(250px, 1.15fr) minmax(280px, 1fr); gap: 1.1rem; align-items: start; }
@@ -575,7 +575,7 @@
   .p3box { height: min(380px, 46vh); display: flex; } .p3box > :global(.p3) { flex: 1; } .p3box p { margin: auto; } .p3box :global(.p3) { min-height: 0; }
   .heads, .chips { list-style: none; margin: 0; padding: 0; display: flex; gap: .25rem; flex-wrap: wrap; max-height: 9.5rem; overflow: auto; }
   .heads button, .chips button { display: inline-flex; gap: .35rem; align-items: center; padding: .25rem .6rem; font-size: .85rem; } .heads small, .chips small { color: var(--muted); }
-  .heads button.on, .seg button.on { background: var(--orange); color: #1a1000; border-color: var(--orange); } .heads button.on small { color: #1a1000; }
+  .heads button.on, .seg button.on { background: var(--orange); color: var(--on-orange); border-color: var(--orange); } .heads button.on small { color: var(--on-orange); }
   .chips button.on { border-color: var(--orange); color: var(--orange); }
   .dot { width: .55rem; height: .55rem; border-radius: 50%; background: var(--line2); } .dot.rough { background: var(--orange); } .heads .on .dot { outline: 1px solid #1a1000; } .dot.good { background: var(--green); }
   .do { display: flex; flex-direction: column; gap: .6rem; align-items: flex-start; min-width: 0; }

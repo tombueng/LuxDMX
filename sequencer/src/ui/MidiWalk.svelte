@@ -66,6 +66,6 @@
 <style>
   .walk { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem .6rem; padding: .5rem .7rem; border-radius: var(--radius); border: 1px solid var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
   .grow { flex: 1; }
-  .why { margin-left: .6rem; color: #ffaa1c; }
+  .why { margin-left: .6rem; color: var(--warm-ink, #ffaa1c); }
   .ck { display: flex; align-items: center; gap: .35rem; }
 </style>

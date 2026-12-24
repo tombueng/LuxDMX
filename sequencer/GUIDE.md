@@ -1917,6 +1917,12 @@ Three more demos come with their own room on the 3D stage:
   little more than half, so the laptop doesn't glow into the room during the prayer. Kept in this
   browser (the booth laptop stays dimmed); the moon again brings it back. The same menu has **Hide the hints** (the little blue notes at the top of the
   panels) and brings them back.
+- **Bright for the sun** for a laptop in daylight (an open-air stage in the afternoon, where a dark
+  screen only shows the sky): the sun next to the moon on Live (also while locked), the ⋯ menu, or
+  Ctrl+K "sun". A light ground with black words, thicker lines, the status colours deep enough to
+  read on white (white words on GO and the other coloured buttons), and a bigger GO and Blackout.
+  The pictures (looks, the 3D stage, the plan) stay as they are. Kept in this browser like Dim; the
+  two are never on at once (one switches the other off). Off by default.
 - **The live page's own controls** (top right of Live): **Button size**, **Stage** (the 2D/3D stage
   next to the buttons, or not; a phone remembers its own, and starts without it so the buttons come
   first), **Full screen**. A page's tab menu also has **Rebuild all pages from the show…**
