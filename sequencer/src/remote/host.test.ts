@@ -244,3 +244,21 @@ describe('a cue button\'s colours on the phone', () => {
     expect((host as any).swatch('l', 'c1')).toEqual(['rgb(255,0,0)']);
   });
 });
+
+describe('a play\'s scenes on the phone', () => {
+  it('the cue on stage says the scene it is in, the next one the scene it starts', () => {
+    const { app, host } = rig([]);
+    const q = (id: string, name: string, scene?: string) => ({ id, name, values: {}, fade: 0, advance: { mode: 'manual' }, ...(scene ? { scene } : {}) });
+    const l = { id: 'p', name: 'Play', end: 'stop', play: true, cues: [q('a', 'Preset', 'Scene 1'), q('b', 'Forest'), q('c', 'Night', 'Scene 2'), q('d', 'Dawn')] };
+    (app.show as any).cueLists = [l];
+    (app as any).liveList = l;
+    (app as any).status = { p: { running: true, at: 1, index: 1 } };
+    let g = (host as any).goState();
+    expect(g.now).toBe('Scene 1 · 2. Forest');
+    expect(g.next).toBe('Scene 2 · 3. Night');
+    (app as any).status = { p: { running: true, at: 2, index: 2 } };
+    g = (host as any).goState();
+    expect(g.now).toBe('Scene 2 · 3. Night');
+    expect(g.next).toBe('4. Dawn');
+  });
+});

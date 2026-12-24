@@ -7,10 +7,11 @@
 // Holding is safe by design: a held button (flash, fog, blinder) stays held only while the phone
 // keeps saying so, a few times a second. A phone that goes quiet (locked screen, out of Wi-Fi,
 // page closed) lets go of everything within HOLD_MS.
-import type { Page, Widget } from '../model/types';
+import type { CueList, Page, Widget } from '../model/types';
 import type { Bridge } from '../output/bridge';
 import { levelOf, lookColor, wholeLook } from '../engine/cuelook';
 import { cueNum, cueNumber } from '../model/cuenum';
+import { sceneAt } from '../model/scenes';
 import { EFFECT_MAP, paramsOf, runEffect } from '../engine/effects';
 import { SONG_STILL, holdsWhilePressed, widgetFace, type Face } from '../ui/widgetFace';
 import type { app as theApp } from '../app.svelte';
@@ -331,13 +332,17 @@ export class RemoteHost {
     return dots.every(Boolean) ? dots : [];
   }
   private goState() {
+    const inScene = (l: CueList, i: number) => { const s = sceneAt(l, i); return s ? `${s.name} · ` : ''; };
     const l = this.app.liveList, st = l ? this.app.status[l.id] : undefined;
     if (!l) return null;
     const now = st?.running ? l.cues[st.at] : undefined;
     const ni = !l.cues.length ? -1 : !st?.running ? 0 : st.index + 1 < l.cues.length ? st.index + 1 : l.end === 'loop' ? 0 : -1;
     const next = ni >= 0 ? l.cues[ni] : undefined;
     return {
-      list: clip(l.name, 40), now: now ? clip(`${cueNumber(l, st!.index)}. ${now.name}`, 60) : '', next: next ? clip(`${cueNumber(l, ni)}. ${next.name}`, 60) : '',
+      // (a play's scenes, the phone's page as it is: the scene before the cue on stage, and before the
+      // next cue when it starts a new one, "Scene 4 · 12. Storm")
+      list: clip(l.name, 40), now: now ? clip(`${inScene(l, st!.index)}${cueNumber(l, st!.index)}. ${now.name}`, 80) : '',
+      next: next ? clip(`${next.scene ? `${next.scene} · ` : ''}${cueNumber(l, ni)}. ${next.name}`, 80) : '',
       note: clip(next?.note ?? '', 80), canGo: this.stepping() && l.cues.length > 0, canBack: this.stepping() && !!st?.running && st.index > 0, bpm: this.app.bpm,
       ...(this.stepping() ? {} : { step: 0 }), ...(this.app.locked ? { locked: 1 } : {}),
     };
