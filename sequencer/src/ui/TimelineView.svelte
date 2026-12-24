@@ -682,7 +682,7 @@
     <TimelinePalette {lists} {built} ontap={tapChip} />
   </aside>
 
-  <section class="main">
+  <section class="main" data-zone>
     <div class="preview">{#if shown || ui.stage3d}<StageView compact readonly />{/if}</div>
     <div class="transport" role="toolbar" aria-label="Transport">
       <button class="ghost" onclick={() => jump(P.start)} aria-label="Back to the start" title="Back to the start (Home)"><Icon name="back" /></button>

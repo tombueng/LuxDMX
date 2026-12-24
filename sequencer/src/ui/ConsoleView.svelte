@@ -12,7 +12,7 @@
   import { clearProgrammer } from './clear.svelte';
   import { saidTracked } from './recorded';
   import { setContext, untrack } from 'svelte';
-  import { dialogOpen, isShortcut, spaceIsGo, ui } from './ui.svelte';
+  import { dialogOpen, isShortcut, spaceIsGo, ui, tablist } from './ui.svelte';
   import Knob from './Knob.svelte';
   import Help from './Help.svelte';
   import { cueNumber } from '../model/cuenum';
@@ -314,10 +314,14 @@
   </section>
 
   <section class="enc" aria-label="Encoders" data-marks="hide">
-    <div class="tabs" role="tablist" aria-label="Encoder page">
+    <!-- (a tablist only with tabs in it: empty, it was an ARIA error; the arrows go along, R29-12) -->
+    {#if pages.length}
+    <div class="tabs" role="tablist" aria-label="Encoder page" use:tablist>
       {#each pages as p (p.id)}<button role="tab" aria-selected={cur?.id === p.id} class:cur={cur?.id === p.id} onclick={() => (page = p.id)}>{p.label}</button>{/each}
-      {#if !pages.length}<span class="faint">Select lights (a strip's button, or type 1 thru 4) and their encoders show up here.</span>{/if}
     </div>
+    {:else}
+    <div class="tabs"><span class="faint">Select lights (a strip's button, or type 1 thru 4) and their encoders show up here.</span></div>
+    {/if}
     {#if cur}
       <div class="knobs">
         {#each cur.enc as e (e.k)}
@@ -333,7 +337,7 @@
       {#if cur && KIND[cur.id]}
         <div class="pals" aria-label="Palettes">
           {#each palettes as p (p.id)}
-            <button class:on={app.usesPreset(p.id)} onclick={() => app.applyPreset(p.id)} title="{p.name}: on the selection">{#if swatchOf(p)}<span class="dot" style="background:{swatchOf(p)}"></span>{/if}{p.name}</button>
+            <button class:on={app.usesPreset(p.id)} aria-pressed={app.usesPreset(p.id)} onclick={() => app.applyPreset(p.id)} title="{p.name}: on the selection">{#if swatchOf(p)}<span class="dot" style="background:{swatchOf(p)}"></span>{/if}{p.name}</button>
           {/each}
           <!-- (record a palette from what the selection shows now, as a desk's Record Preset) -->
           <button class="ghost" onclick={() => recordPalette(KIND[cur.id])} disabled={!app.selected.length} title="A new {cur.label.toLowerCase()} palette from what the selected lights show now">+ Palette</button>
@@ -428,7 +432,7 @@
           <span class="faint">{isPlay(sl) ? 'tracking' : 'cue only'}</span>
         </div>
         <div class="sheetscroll"><table>
-          <thead><tr><th>Cue</th><th>Name</th><th>Fade</th><th>Delay</th><th>Then</th><th></th></tr></thead>
+          <thead><tr><th>Cue</th><th>Name</th><th>Fade</th><th>Delay</th><th>Then</th><th><span class="sr-only">Go to it</span></th></tr></thead>
           <tbody>
             {#each sl.cues as q, k (q.id)}
               <tr class:live={ss?.running && !ss.releasing && ss.at === k} data-cue={cueNumber(sl, k)}>
@@ -528,4 +532,10 @@
   .sheet input.nm { width: 100%; min-width: 8em; }
   .sheet tr.live td { background: #45d85c22; }
   .sheet tr.live td.n { color: var(--green); font-weight: 650; }
+  /* (High Contrast: the cue on stage in the cue sheet framed and marked, palettes keep their colour dot, R29-2) */
+  @media (forced-colors: active) {
+    tr.live { outline: 3px solid Highlight; outline-offset: -3px; }
+    tr.live .n::before { content: '▶ '; }
+    .pals .dot { forced-color-adjust: none; border: 1px solid CanvasText; }
+  }
 </style>

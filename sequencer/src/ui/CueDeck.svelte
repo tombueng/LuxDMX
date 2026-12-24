@@ -1,11 +1,12 @@
 <script lang="ts">
   import { pointer, say } from './pointer.svelte';
   import { isLooks, isPlay } from '../model/library';
-  import { cueMarkOf, MARK_TITLE } from './risk';
+  import { cueMarkOf, MARK_SHORT, MARK_TITLE } from './risk';
+  import { colourMix } from '../model/colourName';
   import { listMarksAt } from './marks';
   import { DEFAULT_MARK_DELAY } from '../engine/markMoves';
   import { revealIn } from './reveal';
-  import { cueNumber, numbered } from '../model/cuenum';
+  import { cueNumber, fmtNum, numbered, outOfOrder } from '../model/cuenum';
   // Cue lists as decks of cards. Every card shows a picture of the look at that cue, its timing and
   // what happens next. Select like files, drag to reorder, copy / cut / paste / duplicate, right-click
   // for everything else; the selected cue's details sit on the right.
@@ -15,7 +16,7 @@
   import CueInspector from './CueInspector.svelte';
   import { editUnseen, newUnseen, saveUnseen } from './unseen';
   import { app } from '../app.svelte';
-  import { dialogOpen, focusSelect, spaceIsGo, spaceTypes, ui, listKeys, menuKey, asPercent } from './ui.svelte';
+  import { dialogOpen, focusSelect, spaceIsGo, spaceTypes, ui, listKeys, menuKey, asPercent, tablist, roving } from './ui.svelte';
   import { partials } from './partialLooks';
   import { hazeSet, othersDark, saidHaze, saidPasted, saidRecorded, saidTracked } from './recorded';
   import { layoutKey, lookSvg, svgImage } from './thumb';
@@ -46,6 +47,23 @@
     const at = layoutKey(fixtures, app.kinds);
     return looks.map((l) => lookSvg(fixtures, at, l, app.kinds, 160, 90, own, (id) => app.placesOf(id), (id) => app.caps(id).cells));
   });
+  // each cue's colours in words, from the same looks the pictures are drawn from (lit lights only):
+  // the card's name and its picture's alt say them (R29-3)
+  const colours = $derived.by(() => (list ? app.cueLooksOf.get(list.id) ?? [] : []).map((l) => colourMix(Object.values(l).filter((r) => (r.intensity ?? 1) > 0.02).map((r) => r.color))));
+  // A card read as a sentence, not its chips one after another ("Washes wander 4 Forest 6 s GO ⇅ 75",
+  // R29-4): number and name, the scene it starts, the fade, what follows, the lights and their
+  // colours, effects, the machines, the standby note (what a volunteer looks for first), then on
+  // stage or next
+  function cardSaid(c: Cue, i: number, cur: boolean, next: boolean, risk: string): string {
+    const n = Object.keys(c.values).length;
+    return [`${cueNumber(list!, i)} ${c.name}`, c.scene ? `starts ${c.scene}` : '',
+      `fade ${c.fadeBeats !== undefined ? `${c.fadeBeats} beats` : `${c.fade} s`}`, advTitle(c.advance).replace(/^./, (x) => x.toLowerCase()),
+      n ? `sets ${n} light${n > 1 ? 's' : ''}` : c.effects?.length ? 'only runs effects' : 'sets nothing, the look before carries on',
+      colours[i] ? `colour ${colours[i]}` : '', c.effects?.length ? `runs ${fxNames(c.effects)}` : '',
+      risk ? MARK_SHORT[risk as keyof typeof MARK_SHORT] + ' (only while armed)' : '', blackMoves[i] ? blackMoves[i]!.text : '',
+      c.actions?.length ? `also does ${c.actions.length} thing${c.actions.length > 1 ? 's' : ''} when it starts` : '',
+      c.note ? `note: ${c.note}` : '', cur ? 'on stage' : next ? 'next' : ''].filter(Boolean).join(', ');
+  }
   let settings = $state(false);
   let renaming = $state<string | null>(null);
   // (from what Record says: Name it)
@@ -85,7 +103,26 @@
   const cut = async () => { const n = await app.cutCues(); if (n && !saidTracked(`Cut ${n} cue${n > 1 ? 's' : ''}`)) ui.toast(`Cut ${n} cue${n > 1 ? 's' : ''}`); };
   const paste = async () => { const n = await app.pasteCues(); if (n) saidPasted(n); else ui.toast('Nothing to paste'); };
   // (in a play the moved cues can look different where they go: said, R22-5)
-  const move = (ids: string[], to: number) => { app.moveCues(ids, to); saidTracked(`Moved ${ids.length} cue${ids.length > 1 ? 's' : ''}`); };
+  // (a moved cue keeps its number, R22-2: when that leaves the list reading 1, 3, 2 it's said, with
+  // one tap to give the moved ones numbers that fit; the bar over the cards offers it too, R29-8)
+  const move = (ids: string[], to: number) => {
+    const l = list, k = ids.length, what = `Moved ${k} cue${k > 1 ? 's' : ''}`;
+    app.moveCues(ids, to);
+    if (saidTracked(what) || !l || !outOfOrder(l)) return;
+    const first = l.cues.findIndex((c) => ids.includes(c.id));
+    ui.toast(`${what}. ${k > 1 ? 'They keep their numbers' : `It keeps its number ${cueNumber(l, first)}`}, so the list reads ${shownOrder(l, first)}`, 10000, { label: k > 1 ? 'Number them to fit' : 'Number it to fit', run: () => fit(l.id) });
+  };
+  // the numbers round a place in the list as they read now ("1, 3, 2, 4")
+  function shownOrder(l: CueList, at: number) {
+    const a = Math.max(0, at - 1), b = Math.min(l.cues.length, at + 3);
+    return `${a > 0 ? '…, ' : ''}${Array.from({ length: b - a }, (_, k) => cueNumber(l, a + k)).join(', ')}${b < l.cues.length ? ', …' : ''}`;
+  }
+  function fit(id: string) {
+    const ch = app.fitCueNumbers(id);
+    if (!ch.length) { ui.toast('The numbers are in order already', 2500); return; }
+    app.toastUndo(ch.length === 1 ? `Cue ${fmtNum(ch[0].from)} is cue ${fmtNum(ch[0].to)} now, the others kept theirs` : `${ch.length} cues have numbers that fit now (${ch.slice(0, 3).map((c) => `${fmtNum(c.from)} to ${fmtNum(c.to)}`).join(', ')}${ch.length > 3 ? ', …' : ''}), the others kept theirs`);
+  }
+  const renumberAll = (id: string) => { app.renumberCues(id); app.toastUndo('Renumbered the cues 1, 2, 3…'); };
   const dup = async () => { await app.duplicateCues(); };
   const del = async () => { const n = app.cueSel.length; if (!n) return; const q = app.deleteAsk(); if (q && !(await ui.confirm(q.title, q.body, 'Delete'))) return; { const also = app.deleteCues(); if (!also && saidTracked(`Deleted ${n} cue${n > 1 ? 's' : ''}`)) return; ui.toast(`Deleted ${n} cue${n > 1 ? 's' : ''}${also ? ` and what played ${n > 1 ? 'them' : 'it'}: ${also}` : ''} (Ctrl+Z brings ${n > 1 ? 'them' : 'it'} back)`, also ? 6000 : undefined); } };
 
@@ -213,20 +250,25 @@
 <div class="panel deck" data-marks="hide">
   <div class="row tabs">
     <h2>Cues</h2>
-    <Help>
+    <Help about="cues">
       <p>A <b>cue</b> is a look: how your lights are set at one moment, plus how long it takes to fade in. A <b>cue list</b> plays them in order: press <b>GO</b> (or Space) for the next one, or let them run on their own (a chase).</p>
       <p>Set some lights, press <b>Record</b>: only the lights you changed go into the cue, everything else is left alone. That's what lets several lists run at once, e.g. house lights and a fog timer next to the show.</p>
       <p><b>Update</b> puts your changes into the selected cue (after a GO, that's the one on stage); the button says which, and turns orange when the stage is showing a different cue.</p>
       <p><b>Edit off stage</b> opens the selected cue here only: the lights go on with what they play until you save it. <b>New off stage</b> does the same for a new look: it starts dark, and Save (or Record) puts it in as a new cue without showing it.</p>
       <p>{say('Cards: drag to reorder, Ctrl+C / X / V / D to copy, cut, paste, duplicate, Del to delete, right-click (or the Menu key) for more. Double-click a picture to go to that cue, a name to rename it.')}</p>
     </Help>
+    <!-- the lists as tabs: the open one said (aria-selected), "19" said as cues, playing said in words
+         and not only by the dot (R29-5); one Tab stop, the arrows go along -->
+    <div class="lists" role="tablist" aria-label="Cue lists" use:tablist>
     {#each app.show.cueLists as l (l.id)}
-      <button class="tab" class:cur={l.id === app.currentList} onclick={() => { app.currentList = l.id; app.cueSel = []; }} oncontextmenu={(e) => tabMenu(e, l.id)}
+      {@const on = !!status()[l.id]?.running}
+      <button class="tab" role="tab" aria-selected={l.id === app.currentList} aria-label="{l.name}, {l.cues.length} cue{l.cues.length === 1 ? '' : 's'}{on ? ', playing' : ''}" class:cur={l.id === app.currentList} onclick={() => { app.currentList = l.id; app.cueSel = []; }} oncontextmenu={(e) => tabMenu(e, l.id)}
               ondblclick={() => renameList(l)} title={say('Double-click to rename, right-click for more')}>
-        <span class="dot" class:on={status()[l.id]?.running} style={l.color ? `--c:${l.color}` : ''}></span>{l.name}
+        <span class="dot" class:on style={l.color ? `--c:${l.color}` : ''}></span>{l.name}
         <span class="faint">{l.cues.length}</span>
       </button>
     {/each}
+    </div>
     <button class="ghost" onclick={() => app.newList()} title="A separate cue list that can run at the same time (house lights, a fog timer, a chase)"><Icon name="plus" />List</button>
   </div>
 
@@ -247,7 +289,7 @@
     <button class="ghost" class:on={!!app.unseen?.fresh} onclick={() => newUnseen(list?.id)} disabled={!!app.unseen} aria-label="New look off stage"
             title="Build a new look from dark while the stage goes on as it is: Save puts it in{list ? ` ${list.name}` : ''} as a new cue, the lights only get it when you fire it"><Icon name="plus" />New off stage</button>
     <span class="sep"></span>
-    <div class="toolbar">
+    <div class="toolbar" role="toolbar" aria-label="Copy, cut, paste cues" use:roving>
       <button class="ghost" onclick={copy} disabled={!app.cueSel.length} title="Copy (Ctrl+C)" aria-label="Copy cues"><Icon name="copy" /></button>
       <button class="ghost" onclick={cut} disabled={!app.cueSel.length} title="Cut (Ctrl+X)" aria-label="Cut cues"><Icon name="cut" /></button>
       <button class="ghost" onclick={paste} title="Paste (Ctrl+V)" aria-label="Paste cues"><Icon name="paste" /></button>
@@ -292,6 +334,15 @@
     </div>
   {/if}
 
+  {#if list && list.cues.length > 1 && outOfOrder(list)}
+    <!-- (a cue moved kept its number: the paper and the screen read 1, 3, 2. Said here until it's fixed or kept, R29-8) -->
+    <div class="row orderbar" role="note">
+      <Icon name="warn" size={14} /><span>Cue numbers out of order: {list.cues.slice(0, 12).map((_, i) => cueNumber(list, i)).join(', ')}{list.cues.length > 12 ? ', …' : ''}</span>
+      <button class="sm" onclick={() => fit(list.id)} title="Only the cues out of place get new numbers (3 moved before 2 becomes 1.5); every other cue keeps its number, so the script stays right">Number to fit</button>
+      <button class="sm ghost" onclick={() => renumberAll(list.id)} title="Every cue of this list numbered 1, 2, 3 by its place (the script's numbers change)">Renumber this list</button>
+    </div>
+  {/if}
+
   <div class="body">
     {#if !list || !list.cues.length}
       <div class="empty">
@@ -319,11 +370,12 @@
           <div class="card" class:sel class:cur class:next
                class:drop-before={dropAt?.index === i && !dropAt.after} class:drop-after={dropAt?.index === i && dropAt.after}
                class:fxdrop={fxDrop === c.id} ondragleave={() => { if (fxDrop === c.id) fxDrop = null; }}
-               role="option" id="cueopt-{c.id}" aria-selected={sel} tabindex="-1" draggable="true" data-cue={c.name} data-id={c.id}
+               role="option" id="cueopt-{c.id}" aria-selected={sel} aria-label={cardSaid(c, i, !!cur, next, risk)} tabindex="-1" draggable="true" data-cue={c.name} data-id={c.id}
                ondragstart={(e) => dragStart(e, c.id)} ondragover={(e) => dragOver(e, i)} ondrop={drop} ondragend={() => { drag = null; dropAt = null; }}
                onclick={(e) => click(e, c.id)} ondblclick={(e) => { if (!(e.target as HTMLElement).closest('.name')) app.jump(list.id, i); }} oncontextmenu={(e) => menu(e, c.id, i)}>
+            {#if c.scene}<div class="scene" title="This cue starts {c.scene}"><Icon name="note" size={11} />{c.scene}</div>{/if}
             <!-- a cue that sets nothing shows the look that carries on into it, faded -->
-            <div class="pic" class:carry={!Object.keys(c.values).length && !c.effects?.length} title={say(!Object.keys(c.values).length && !c.effects?.length ? 'Sets nothing: the look before carries on (double-click to go to it)' : 'Double-click to go to this cue')}><img class="look" src={svgImage(thumbs[i])} alt="" draggable="false" />
+            <div class="pic" class:carry={!Object.keys(c.values).length && !c.effects?.length} title={say(!Object.keys(c.values).length && !c.effects?.length ? 'Sets nothing: the look before carries on (double-click to go to it)' : 'Double-click to go to this cue')}><img class="look" src={svgImage(thumbs[i])} alt={colours[i] ? `The look: ${colours[i]}` : 'The look: dark'} draggable="false" />
               {#if c.effects?.length}
                 <span class="fxbadge" title="Runs: {fxNames(c.effects)}"><Icon name="effect" size={12} /><span class="bt">{fxNames(c.effects)}</span></span>
               {/if}
@@ -372,9 +424,13 @@
 </div>
 
 <style>
+  .orderbar { gap: .5rem; align-items: center; padding: .3rem .55rem; border: 1px solid color-mix(in srgb, var(--orange) 50%, transparent); border-radius: var(--radius); font-size: .84rem; flex-wrap: wrap; }
+  .orderbar :global(svg) { color: var(--orange); flex: none; }
+  .scene { font-size: .74rem; font-weight: 700; color: var(--cyan); letter-spacing: .02em; display: flex; align-items: center; gap: .25rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; border-bottom: 1px solid var(--line); padding-bottom: .15rem; }
   .touchhint { margin: .25rem 0 0; font-size: .78rem; color: var(--muted); flex: none; }
   .deck { height: 100%; display: flex; flex-direction: column; min-height: 0; gap: .35rem; padding: .55rem; }
   .tabs h2 { margin-right: .2rem; }
+  .lists { display: flex; gap: .4rem; align-items: center; flex-wrap: wrap; min-width: 0; }
   .tab { padding: .2rem .6rem; border-radius: 999px; font-size: .86rem; }
   /* the list open: its name bold too; a running one: its dot a ring, not only lit (by colour alone, a grey
      list's light dot and dark dot were all there was) */
@@ -441,5 +497,17 @@
     .lvl { display: none; }
   }
   .upd.elsewhere { border-color: var(--orange); color: var(--orange); }
+  /* High Contrast drops fills and glows: the running dot keeps its colour and a ring, the open list
+     and the picked, live and next cards get frames of their own (R29-2) */
+  @media (forced-colors: active) {
+    .dot { forced-color-adjust: none; background: Canvas; border: 1px solid CanvasText; }
+    .dot.on { background: var(--c, var(--green)); border: 2px solid CanvasText; }
+    .card.sel { outline: 3px dashed Highlight; outline-offset: -1px; }
+    .card.cur { outline: 4px solid Highlight; outline-offset: 1px; }
+    .card.cur.sel { outline-style: double; outline-width: 6px; }
+    .card.next { border-style: dashed; }
+    .tag.now { border-width: 2px; font-weight: 800; }
+    .prog div { forced-color-adjust: none; background: Highlight; }
+  }
   .upd.elsewhere .tgt { color: var(--orange); }
 </style>

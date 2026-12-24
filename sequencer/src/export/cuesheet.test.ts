@@ -29,6 +29,16 @@ describe('the cue sheet', () => {
     const html = cueSheetHtml(s);
     expect(html).toContain('Front 1, 2 @ 50 % · Back 1 @ full');
   });
+  it('says the colour in words beside the level, a preset by its name and its colour (R29-3); in English for a reader', () => {
+    const w = emptyShow();
+    w.fixtures = [1, 2, 3].map((k) => ({ id: `c${k}`, name: `Cyc ${k}`, typeId: 'gen-rgb', mode: '', universe: 0, address: k * 3, x: k / 4, y: 0.2 }));
+    w.presets = [{ id: 'night', name: 'Night', kind: 'color', values: { color: { r: 0.1, g: 0, b: 0.6 } } }];
+    w.cueLists = [{ id: 'p', name: 'Show', end: 'stop', cues: [{ id: 'q', name: 'Night', fade: 3, advance: { mode: 'manual' },
+      values: { c1: { intensity: 1, color: { preset: 'night' } }, c2: { intensity: 1, color: { preset: 'night' } }, c3: { intensity: 1, color: { r: 1, g: 0.65, b: 0.1 } } } }] }] as never;
+    const html = cueSheetHtml(w);
+    expect(html).toContain('Cyc 1, 2 @ full, Night (deep blue) · Cyc 3 @ full, amber');
+    expect(html).toMatch(/^<!doctype html><html lang="en">/);
+  });
   it('for the stage manager: no Then when every cue is GO, no Effects when none has any, a blank Changes column', () => {
     const html = cueSheetHtml(s, 'play');
     expect(html).not.toContain('<th>Then</th>');

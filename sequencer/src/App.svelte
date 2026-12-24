@@ -124,6 +124,11 @@
   .bo-frame { position: fixed; inset: 0; pointer-events: none; z-index: 90; box-shadow: inset 0 0 0 3px var(--pink), inset 0 0 40px #f33abc33; }
   .bo-frame span { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); background: var(--pink); color: #1a0010; font-weight: 800;
     font-size: .68rem; letter-spacing: .12em; text-transform: uppercase; padding: .1rem .7rem; border-radius: 6px 6px 0 0; }
+  /* High Contrast drops the pink glow: a thick frame in the system's Mark colour and a big word (R29-2) */
+  @media (forced-colors: active) {
+    .bo-frame { box-shadow: none; border: 8px solid Mark; forced-color-adjust: none; }
+    .bo-frame span { background: Mark; color: MarkText; font-size: 1rem; padding: .2rem 1.2rem; border: 2px solid MarkText; border-bottom: 0; }
+  }
   .view:focus { outline: none; }
   .skip { position: absolute; left: .5rem; top: -3rem; z-index: 100; padding: .4rem .7rem; background: var(--panel, #222); border: 1px solid var(--accent, #6af); border-radius: 6px; }
   .skip:focus { top: .5rem; }

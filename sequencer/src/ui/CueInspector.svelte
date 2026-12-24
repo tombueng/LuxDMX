@@ -6,7 +6,8 @@
   // Details of the selected cue(s). With several selected, timing changes apply to all of them.
   import Icon from './Icon.svelte';
   import { app } from '../app.svelte';
-  import type { Advance, Cue, CueAction } from '../model/types';
+  import type { Advance, Cue, CueAction, Values } from '../model/types';
+  import { colourWords } from '../model/colourName';
   import { songIndex, songName, songsOf } from '../model/timeline';
   import { lookColor } from '../engine/cuelook';
   import { resolveValues } from '../engine/resolve';
@@ -68,9 +69,28 @@
   // rig of 300 lights stall the page)
   const names = $derived(new Map(app.show.fixtures.map((f) => [f.id, f.name])));
   const fname = (id: string) => names.get(id) ?? '(gone)';
+  // "Lights in this cue": the light the arrows are on; what each one does in the cue, said
+  let lightAt = $state<string | undefined>();
+  const lvlSaid = (i: unknown) => typeof i === 'number' ? (i <= 0 ? 'out' : i >= 1 ? 'full' : `${Math.round(i * 100)} %`) : i && typeof i === 'object' && 'preset' in i ? presets.get((i as { preset: string }).preset)?.name ?? 'a preset' : '';
+  const lightSaid = (fid: string, v: Values) => [fname(fid), lvlSaid(v.intensity), colourWords(v.color, app.show.presets)].filter(Boolean).join(', ');
+  function takeOut(c: Cue, fid: string) {
+    const ids = Object.keys(c.values), i = ids.indexOf(fid);
+    delete c.values[fid];
+    if (lightAt === fid) lightAt = ids[i + 1] ?? ids[i - 1];
+    app.toastUndo(`Took ${fname(fid)} out of this cue`);
+  }
+  function lightKeys(e: KeyboardEvent, c: Cue) {
+    const ids = Object.keys(c.values);
+    if (!ids.length) return;
+    const i = Math.max(0, lightAt ? ids.indexOf(lightAt) : 0);
+    const to = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? Math.min(ids.length - 1, i + 1) : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? Math.max(0, i - 1)
+      : e.key === 'Home' ? 0 : e.key === 'End' ? ids.length - 1 : -1;
+    if (to >= 0) { e.preventDefault(); e.stopPropagation(); lightAt = ids[to]; document.getElementById(`cuelight-${ids[to]}`)?.scrollIntoView({ block: 'nearest' }); return; }
+    if ((e.key === 'Delete' || e.key === 'Backspace') && lightAt) { e.preventDefault(); e.stopPropagation(); takeOut(c, lightAt); }
+  }
 </script>
 
-<section class="insp" aria-label="Cue settings">
+<section class="insp" data-zone aria-label="Cue settings">
   {#if !sel.length}
     <p class="muted">Select a cue to see and change its timing, what happens next, and what it also does when it starts.</p>
   {:else}
@@ -115,6 +135,10 @@
       <p class="faint">Delay waits before the fade starts. Fade out is used for lights getting darker, e.g. a quick blackout but a slow fade up. Colour, Position and Beam can take times of their own (empty: the fade): a colour that changes at once while the heads take 4 s to move.</p>
     </details>
     {#if one}
+      <!-- (a play's scenes and acts: a heading over this cue in the list, on Live and on the cue sheet; goto scene 4) -->
+      <label title="Name a scene or an act that starts with this cue (Scene 4: The forest, Act 2). It shows as a heading in the cue list, on Live and on the cue sheet; goto scene 4 or Ctrl+K go to it. Empty: no scene starts here">Starts a scene
+        <input value={one.scene ?? ''} placeholder="e.g. Scene 4: The forest" maxlength="80" aria-label="Starts a scene"
+          onchange={(e) => { const v = (e.target as HTMLInputElement).value.trim().slice(0, 80); app.checkpoint(); if (v) one.scene = v; else delete one.scene; app.markDirty(0); }} /></label>
       <label class="note">Note <textarea rows="2" value={one.note ?? ''} oninput={(e) => (one.note = (e.target as HTMLTextAreaElement).value || undefined)} aria-label="Note"></textarea></label>
       <div class="sec">
         <div class="row"><span class="muted">When it starts, also:</span><button class="ghost" onclick={() => addAction(one)}><Icon name="plus" />action</button></div>
@@ -148,16 +172,26 @@
         {/each}
       </div>
       <div class="sec">
-        <span class="muted">Lights in this cue ({Object.keys(one.values).length})</span>
-        <div class="fixtures">
+        <span class="muted" id="cue-lights-lab">Lights in this cue ({Object.keys(one.values).length})</span>
+        <!-- one Tab stop, not one Remove button per light (75 in a play's cue: 88 Tabs through the cue
+             settings, R29-6): the arrows pick a light, Delete takes it out; each says its level and colour -->
+        {#if Object.keys(one.values).length}
+        <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+        <div class="fixtures" role="listbox" tabindex="0" aria-labelledby="cue-lights-lab" aria-describedby="cue-lights-how"
+             aria-activedescendant={lightAt ? `cuelight-${lightAt}` : undefined} onkeydown={(e) => lightKeys(e, one)} onfocus={() => { if (!lightAt || !(lightAt in one.values)) lightAt = Object.keys(one.values)[0]; }}>
           {#each Object.entries(one.values) as [fid, v] (fid)}
             {@const lc = lookColor(resolveValues(v, fid, presets))}
-            <span class="fxc" title="Remove {fname(fid)} from this cue">
+            <!-- svelte-ignore a11y_click_events_have_key_events (the listbox has the keys) -->
+            <span class="fxc" class:at={lightAt === fid} role="option" tabindex="-1" id="cuelight-{fid}" aria-selected={lightAt === fid} aria-label={lightSaid(fid, v)} title={lightSaid(fid, v)} onclick={(e) => { lightAt = fid; ((e.currentTarget as HTMLElement).parentElement as HTMLElement).focus(); }}>
               <span class="sw" style="background:{lc.css}"></span>{fname(fid)}
-              <button class="ghost" onclick={() => delete one.values[fid]} aria-label="Remove {fname(fid)} from cue"><Icon name="close" size={12} /></button>
+              <!-- (the mouse's ×: not a button of its own inside the option, Delete is the keyboard's) -->
+              <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+              <span class="x" aria-hidden="true" onclick={(e) => { e.stopPropagation(); takeOut(one, fid); }} title="Remove {fname(fid)} from this cue"><Icon name="close" size={12} /></span>
             </span>
           {/each}
         </div>
+        <span class="sr-only" id="cue-lights-how">Arrows to pick a light, Delete takes it out of the cue.</span>
+        {/if}
       </div>
     {/if}
   {/if}
@@ -182,7 +216,14 @@
   .fixtures { display: flex; flex-wrap: wrap; gap: .2rem; }
   .fxc { display: inline-flex; align-items: center; gap: .25rem; font-size: .78rem; border: 1px solid var(--line); border-radius: 999px; padding: 0 .1rem 0 .35rem; }
   .sw { width: .6rem; height: .6rem; border-radius: 50%; border: 1px solid #0006; }
-  .fxc button { padding: .05rem; }
+  .fxc .x { display: inline-flex; padding: .05rem; border-radius: 50%; color: var(--muted); cursor: pointer; }
+  .fxc .x:hover { color: var(--text); background: #ffffff14; }
+  .fixtures:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 6px; }
+  .fixtures:focus-visible .fxc.at { border-color: var(--accent); background: #ffaa1c22; }
+  @media (forced-colors: active) {
+    .sw { forced-color-adjust: none; }
+    .fixtures:focus-visible .fxc.at { outline: 2px solid Highlight; outline-offset: 1px; }
+  }
   @media (max-width: 1100px) { .insp { width: 210px; } }
   @media (max-width: 760px) { .insp { width: auto; border-left: 0; border-top: 1px solid var(--line); padding: .5rem 0 0; } }
 </style>

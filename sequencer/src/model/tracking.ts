@@ -101,9 +101,16 @@ export function trackedValues(cues: readonly Pick<Cue, 'values'>[], i: number): 
 
 // "cue 13", "cues 13 to 17", "cues 13, 15 and 20", "cues 13, 15, 20 and 4 more" from their numbers
 // in play order (`nums`) and where they are (`at`, to see a run)
-export function cuesSaid(nums: string[], at: number[]): string {
+// `names`: when the numbers don't go up down the list (a cue moved kept its number: 1, 3, 2), each
+// cue is said with its name and never as a run ("cues 3 to 2" read backwards, review 29).
+export function cuesSaid(nums: string[], at: number[], names?: string[]): string {
   if (!nums.length) return '';
   if (nums.length === 1) return `cue ${nums[0]}`;
+  if (names && nums.some((n, k) => k > 0 && Number(n) <= Number(nums[k - 1]))) {
+    const one = (k: number) => `cue ${nums[k]} "${names[k]}"`;
+    if (nums.length <= 3) return `${nums.slice(0, -1).map((_, k) => one(k)).join(', ')} and ${one(nums.length - 1)}`;
+    return `${[0, 1, 2].map(one).join(', ')} and ${nums.length - 3} more`;
+  }
   const run = at.every((x, k) => k === 0 || x === at[k - 1] + 1);
   if (run) return `cues ${nums[0]} to ${nums[nums.length - 1]}`;
   if (nums.length <= 3) return `cues ${nums.slice(0, -1).join(', ')} and ${nums[nums.length - 1]}`;

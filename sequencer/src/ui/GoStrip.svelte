@@ -1,5 +1,7 @@
 <script lang="ts">
   import { cueNumber } from '../model/cuenum';
+  import type { CueList } from '../model/types';
+  import { askReady } from './ready';
   // The part of the live view that never moves: GO for a cue list, what's on now and what's
   // next, Release and Blackout. Big enough to hit in the dark.
   import Icon from './Icon.svelte';
@@ -51,6 +53,15 @@
   let byHand = false;
   const picked = () => { byHand = true; };
   const letGo = (e: Event) => { if (byHand) (e.target as HTMLElement).blur(); byHand = false; };
+  async function readyAsk() { if (await askReady()) ui.toast(app.readyForShow(), 6000); }
+  // From the top: the play to its cue 1, and what else still plays said, with one tap to let it go
+  // (the bubble machine's list ran on after it, review 29)
+  function fromTop(l: CueList) {
+    app.jump(l.id, 0);
+    const others = app.othersOn(l.id), at = `${l.name} from the top: ${cueNumber(l, 0)}. ${l.cues[0].name}`;
+    if (!others.length) { ui.toast(at, 2500); return; }
+    ui.toast(`${at}. Still on: ${others.map((x) => x.name).join(', ')}`, 8000, { label: others.length > 1 ? 'Stop them' : 'Stop it', run: () => app.releaseOthers(l.id) });
+  }
 </script>
 
 {#if list}
@@ -74,7 +85,7 @@
       <div class="now" role="status" title={now ? `${cueNumber(list, st!.index)}. ${now.name}` : undefined}><span class="faint">Now</span> <b>{now ? `${cueNumber(list, st!.index)}. ${now.name}` : '(nothing)'}</b></div>
       <!-- (a staff page: a wrong look pressed, what was on before, and the way back next to it) -->
       {#if !stepping && app.beforeSaid}<div class="nxt was" data-testid="before"><span class="faint">Before</span> {app.beforeSaid}</div>{/if}
-      {#if stepping}<div class="nxt" title={next ? `${cueNumber(list, list.cues.indexOf(next))}. ${next.name}` : undefined}><span class="faint">Next</span> {next ? `${cueNumber(list, list.cues.indexOf(next))}. ${next.name}` : 'end of the list'}{#if atEnd}<button class="ghost sm top" onclick={() => { app.jump(list.id, 0); ui.toast(`${list.name} from the top: ${cueNumber(list, 0)}. ${list.cues[0].name}`, 2500); }} title="Programmed to the end? Cue 1 with its fade, no blackout first">From the top</button>{/if}{#if next && now && now.advance.mode !== 'manual'}{' '}{#if st?.holding}<span class="auto-next holding" title="Jumped onto by hand: it stays here. GO plays on to the next cue.">held here, GO plays on</span>{:else}<span class="auto-next">goes by itself</span>{/if}{/if}</div>{/if}
+      {#if stepping}<div class="nxt" class:end={atEnd} title={next ? `${cueNumber(list, list.cues.indexOf(next))}. ${next.name}` : undefined}><span class="faint">Next</span> {next ? `${cueNumber(list, list.cues.indexOf(next))}. ${next.name}` : 'end of the list'}{#if atEnd}<button class="ghost sm top" onclick={() => fromTop(list)} title="Programmed to the end? Cue 1 with its fade, no blackout first. Other lists that play stay on (it says which); for a performance: Next performance">From the top</button>{#if !app.locked}<button class="ghost sm top" onclick={() => void readyAsk()} title="Ready for the next performance: everything off and dark, every other list stopped, the masters full, this list waits before its cue 1 (asked first)">Next performance…</button>{/if}{/if}{#if next && now && now.advance.mode !== 'manual'}{' '}{#if st?.holding}<span class="auto-next holding" title="Jumped onto by hand: it stays here. GO plays on to the next cue.">held here, GO plays on</span>{:else}<span class="auto-next">goes by itself</span>{/if}{/if}</div>{/if}
       <!-- the next cue's note is the standby ("when the lamp goes off"): its own line, readable in a dark booth -->
       {#if next?.note}<div class="standby" title={next.note}>{next.note}</div>{/if}
       {#each over as l (l.id)}{@const c = l.cues[app.status[l.id]?.at ?? -1]}<div class="over" role="status">Also on over the play: <b>{l.name}</b>{c ? ` (${c.name})` : ''} <button class="ghost sm" onclick={() => app.release(l.id)} aria-label="Let go of {l.name}">Let go</button></div>{/each}
@@ -182,6 +193,11 @@
   .strip.looks .now { font-size: 1.15rem; }
   @media (max-width: 560px) { .strip.looks .bo { flex: 1; } }
   .top { margin-left: .4rem; padding: 0 .45rem; }
+  /* (at the end of the list: From the top and Next performance on their own line if they must, never cut off) */
+  .nxt.end { white-space: normal; overflow: visible; display: flex; flex-wrap: wrap; align-items: center; gap: .2rem .35rem; }
   .auto .held { font-size: .8em; color: var(--orange, orange); margin-left: .3rem; }
   .over { grid-column: 1 / -1; color: var(--orange); font-size: .85rem; display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; }
+  /* (High Contrast: Blackout on can't be a pink fill: the system's Mark colour and a heavy frame, R29-2) */
+  @media (forced-colors: active) { .bar span, .bo.arming::after { forced-color-adjust: none; background: Highlight; } .bo.arming::after { height: 6px; } }
+  @media (forced-colors: active) { .bo.on { forced-color-adjust: none; background: Mark; color: MarkText; border: 3px solid MarkText; outline: 3px solid Mark; outline-offset: 1px; font-weight: 800; text-decoration: none; } }
 </style>

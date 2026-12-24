@@ -10,7 +10,7 @@
   import { load } from '../perf/load.svelte';
   import LoadMeter from './LoadMeter.svelte';
   import { app } from '../app.svelte';
-  import { ui } from './ui.svelte';
+  import { ui, roving } from './ui.svelte';
   import { lookColor } from '../engine/cuelook';
   import { fixtureActions, fixtureMenu } from './actions';
   import { EFFECT_MAP } from '../engine/effects';
@@ -358,7 +358,7 @@
   <div class="row head">
     <h2>Stage</h2>
     <!-- the plan, or the stage in 3D (loaded when first asked for) -->
-    <div class="dims" role="group" aria-label="View">
+    <div class="dims" role="group" aria-label="View" use:roving>
       <button class="ghost" class:on={!ui.stage3d} aria-pressed={!ui.stage3d} onclick={() => (ui.stage3d = false)}>2D</button>
       <button class="ghost" class:on={ui.stage3d} aria-pressed={ui.stage3d} onclick={() => (ui.stage3d = true)} title="The stage in 3D: beams, truss, the band; move, turn and aim lights">3D</button>
     </div>
@@ -367,7 +367,7 @@
     {#if !app.locked && app.show.fixtures.length && app.show.fixtures.length <= 20 && !app.timeline.playing && !app.show.timeline?.items.length}<button class="ghost showoff" onclick={() => void showOff()} title="A little show on your lights right now: looks on the demo beat, in 3D. Undo takes it back">Show it off</button>{/if}
     <!-- (blind with a box connected: what's here isn't what the lights do) -->
     {#if blindChip && app.output === 'blind' && app.bridges.length}<span class="chip blind" title="Blind: you see it here, the lights don't get it. Blind (top right) sends it to the stage.">Blind: only here</span>{/if}
-    <Help>
+    <Help about="the stage">
       <p>Your rig from above. Every light shows what it's doing right now: colour, brightness, where a moving head points.</p>
       <p>{say('Click a light to select it, Shift or Ctrl to add more, or drag a box around several. Drag a selected light to move it to where it hangs. Group chips select a whole group.')}</p>
     </Help>
@@ -379,14 +379,14 @@
     <div class="toolbar">
       <!-- (a big rig's groups in a strip of their own that scrolls sideways: ten of them took the
            toolbar to three rows on a laptop) -->
-      <span class="grps">
+      <span class="grps" role="group" aria-label="Select a group" use:roving>
       {#each app.show.groups as g (g.id)}
         <button class="grp" onclick={(e) => app.selectGroup(g.id, ui.adding(e))} title={say('Select the group (Shift adds)')}>{g.name}</button>
       {/each}
       </span>
       <span class="sep"></span>
       <!-- (together: Invert alone took a row of its own beside the 3D) -->
-      <span class="tset">
+      <span class="tset" role="group" aria-label="Selection" use:roving>
       <button class="ghost" onclick={() => app.selectAll()} aria-label="Select all">All</button>
       <button class="ghost" onclick={() => app.selectNone()} aria-label="Select none">None</button>
       <button class="ghost" onclick={invert} title="Invert the selection">Invert</button>
@@ -401,7 +401,7 @@
       {#if (coarse || ui.addSel) && !readonly}<button class="ghost" class:on={ui.addSel} aria-pressed={ui.addSel} onclick={() => (ui.addSel = !ui.addSel)} title="On: a tap adds a light or a group to the selection (or takes it out), as Shift does with a mouse">+ Add</button>{/if}
       {#if !ui.stage3d}
       <!-- (the plan's own tools stay together: on a tablet the magnifier wrapped to a line alone) -->
-      <span class="tset">
+      <span class="tset" role="group" aria-label="Plan" use:roving>
       <span class="sep"></span>
       <button class="ghost" class:on={labels} onclick={() => (labels = !labels)} title="Show the names (with each light's number)" aria-label="Names" aria-pressed={labels}>Aa</button>
       <button class="ghost" class:on={addrs} onclick={() => (addrs = !addrs)} title="Show each light's number (what the console goes by) and DMX address" aria-label="Numbers and DMX addresses" aria-pressed={addrs}>#</button>

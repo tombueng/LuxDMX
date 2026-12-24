@@ -12,6 +12,15 @@
   import { micInputs } from '../input/audio';
   import { MIC_SENS, MIC_INPUT } from '../store/kept';
   $effect(() => fieldUndo());
+  import { tick } from 'svelte';
+  // a mode picked with the mouse or a finger: the focus goes into the view, not left on the tab
+  // (a kid's next arrow key switched views from there). From the keyboard it stays on the tab.
+  async function pickView(v: typeof app.view, e: MouseEvent) {
+    app.view = v;
+    if (e.detail === 0) return;
+    await tick();
+    document.getElementById('main')?.focus({ preventScroll: true });
+  }
 
   // The dot blinks on every beat the microphone hears.
   async function takeOther() {
@@ -186,10 +195,10 @@
   {#if app.otherNewer}<button class="chip orange warn other" onclick={takeOther} title="Another tab saved this show after this one. A tap here takes that version. Going on here saves over it, and the other one is kept in Shows.">changed in another tab</button>
   {:else if app.otherTab}<span class="chip orange warn" title="Another tab has this show open too. The last one to save wins (the other one is kept in Shows): close one of them.">open in another tab</span>{/if}
   <div class="modes" role="tablist" aria-label="Mode" use:tablist>
-    <button role="tab" aria-label="Program" aria-selected={app.view === 'program'} class:cur={app.view === 'program'} onclick={() => (app.view = 'program')}><Icon name="program" /><span class="lbl">Program</span></button>
-    <button role="tab" aria-label="Live" aria-selected={app.view === 'live'} class:cur={app.view === 'live'} onclick={() => (app.view = 'live')}><Icon name="live" /><span class="lbl">Live</span></button>
-    {#if !app.locked}<button role="tab" aria-label="Timeline" aria-selected={app.view === 'timeline'} class:cur={app.view === 'timeline'} onclick={() => (app.view = 'timeline')} title="A song with your cues on it"><Icon name="music" /><span class="lbl">Timeline</span></button>{/if}
-    {#if !app.locked}<button role="tab" class="tconsole" aria-label="Console" aria-selected={app.view === 'console'} class:cur={app.view === 'console'} onclick={() => (app.view = 'console')} title="Console: like a lighting desk, a command line, faders, encoders, playbacks"><Icon name="sliders" /><span class="lbl">Console</span></button>{/if}
+    <button role="tab" aria-label="Program" aria-selected={app.view === 'program'} class:cur={app.view === 'program'} onclick={(e) => pickView('program', e)}><Icon name="program" /><span class="lbl">Program</span></button>
+    <button role="tab" aria-label="Live" aria-selected={app.view === 'live'} class:cur={app.view === 'live'} onclick={(e) => pickView('live', e)}><Icon name="live" /><span class="lbl">Live</span></button>
+    {#if !app.locked}<button role="tab" aria-label="Timeline" aria-selected={app.view === 'timeline'} class:cur={app.view === 'timeline'} onclick={(e) => pickView('timeline', e)} title="A song with your cues on it"><Icon name="music" /><span class="lbl">Timeline</span></button>{/if}
+    {#if !app.locked}<button role="tab" class="tconsole" aria-label="Console" aria-selected={app.view === 'console'} class:cur={app.view === 'console'} onclick={(e) => pickView('console', e)} title="Console: like a lighting desk, a command line, faders, encoders, playbacks"><Icon name="sliders" /><span class="lbl">Console</span></button>{/if}
   </div>
   {/if}
 
@@ -394,4 +403,6 @@
     .show { min-width: 3.6rem; } .show .name { min-width: 1.4em; }
   }
   .chip.living { border: 1px solid var(--orange); color: var(--orange); background: none; border-radius: 999px; padding: .1rem .55rem; font-size: .8rem; white-space: nowrap; }
+  /* (High Contrast: Blackout on can't be a pink fill: the system's Mark colour and a heavy frame, R29-2) */
+  @media (forced-colors: active) { .bo.on { forced-color-adjust: none; background: Mark; color: MarkText; border: 3px solid MarkText; outline: 3px solid Mark; outline-offset: 1px; font-weight: 800; text-decoration: none; } }
 </style>

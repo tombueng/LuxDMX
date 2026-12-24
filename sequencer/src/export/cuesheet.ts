@@ -2,6 +2,7 @@
 // (or save as PDF from the print dialog) and as CSV for a spreadsheet.
 import type { Advance, Show, Values } from '../model/types';
 import { cueNumber } from '../model/cuenum';
+import { colourWords } from '../model/colourName';
 import { actionText } from '../model/actions';
 import { printedAt } from './patchsheet';
 import { markPlan, marksMoves } from '../engine/markMoves';
@@ -11,19 +12,23 @@ const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replac
 const cssStr = (s: string) => s.replace(/[\\"]/g, (c) => `\\${c}`).replace(/[<>\n]/g, ' ');
 const then = (a: Advance) => a.mode === 'manual' ? 'GO' : a.mode === 'wait' ? `auto after ${a.time} s` : a.mode === 'follow' ? (a.time ? `${a.time} s after the fade` : 'follows when the fade is done') : `after ${a.beats} beats`;
 
-interface Row { list: string; n: string; name: string; fade: string; then: string; lights: string; effects: string; actions: string; note: string }
+interface Row { list: string; n: string; name: string; fade: string; then: string; lights: string; effects: string; actions: string; note: string; scene: string }
 // The lights of a cue by their level ("Front 1, Front 2 @ 50 % · Back 1 @ full"): names alone
-// didn't say what the cue does with them. A level from a preset by the preset's name.
+// didn't say what the cue does with them. A level from a preset by the preset's name. Their colour
+// in words beside it ("Cyc 1–8 @ full, deep blue"): a colour-blind teacher, and a kid reading the
+// paper, can check that Night is deep blue and not purple.
 function lightsOf(show: Show, values: Record<string, Values>): string {
   const names = new Map(show.fixtures.map((f) => [f.id, f.name])), presets = new Map(show.presets.map((p) => [p.id, p.name]));
+  const sep = '\u0000';
   const by = new Map<string, string[]>();
   for (const [id, v] of Object.entries(values)) {
     const i = v.intensity as unknown, h = v.hoist as unknown;
     // (a winch or a curtain has no level: its height, "Fly 1–4" alone read like a lost "@")
     const lvl = i === undefined && typeof h === 'number' ? `height ${Math.round(h * 100)} %` : typeof i === 'number' ? (i <= 0 ? 'out' : i >= 1 ? 'full' : `${Math.round(i * 100)} %`) : i && typeof i === 'object' && 'preset' in i ? presets.get((i as { preset: string }).preset) ?? 'a preset' : '';
-    by.set(lvl, [...(by.get(lvl) ?? []), names.get(id) ?? '?']);
+    const col = colourWords(v.color, show.presets), k = lvl + sep + col;
+    by.set(k, [...(by.get(k) ?? []), names.get(id) ?? '?']);
   }
-  return [...by].map(([lvl, ns]) => `${runs(ns)}${lvl ? ` @ ${lvl}` : ''}`).join(' · ');
+  return [...by].map(([k, ns]) => { const [lvl, col] = k.split(sep); return `${runs(ns)}${lvl ? ` @ ${lvl}` : ''}${col ? `${lvl ? ',' : ' in'} ${col}` : ''}`; }).join(' · ');
 }
 // Names in runs: "Boom 1–4, Spot 2" for Boom 1, Boom 2, Boom 3, Boom 4, Spot 2 (the festival's cue
 // sheet listed some 200 names a cue: 62 pages for 67 cues), and past a dozen, how many more.
@@ -71,6 +76,7 @@ function rows(show: Show, only?: string): Row[] {
       : a.do === 'goto' ? `play "${show.cueLists.find((l) => l.id === a.list)?.cues.find((x) => x.id === a.cue)?.name ?? '?'}" on ${lists.get(a.list) ?? '?'}`
       : `${{ start: 'start', go: 'GO on', release: 'fade out', stop: 'stop' }[a.do]} ${lists.get(a.list) ?? '?'}`).join(', '),
     note: c.note ?? '',
+    scene: c.scene ?? '',
   })); });
 }
 
@@ -81,10 +87,12 @@ export function cueSheetCsv(show: Show, decimal: '.' | ',' = '.'): string {
   const q = (s: string | number) => new RegExp(`["\n${sep}]`).test(String(s)) ? `"${String(s).replace(/"/g, '""')}"` : String(s);
   const num = (v: number | undefined) => (v === undefined ? '' : String(Math.round(v * 1000) / 1000).replace('.', decimal));
   const cues = show.cueLists.flatMap((l) => l.cues);
-  const head = ['List', 'Cue', 'Name', 'Fade (s)', 'Delay (s)', 'Fade out (s)', 'Then', 'Lights', 'Effects', 'Also', 'Note'];
+  // (a Scene column only when a cue starts one: a show without scenes writes the columns it always did)
+  const scenes = cues.some((c) => c.scene);
+  const head = ['List', 'Cue', 'Name', 'Fade (s)', 'Delay (s)', 'Fade out (s)', 'Then', 'Lights', 'Effects', 'Also', 'Note', ...(scenes ? ['Scene'] : [])];
   return [head, ...rows(show).map((r, i) => {
     const c = cues[i];
-    return [r.list, r.n.replace('.', decimal), r.name, num(c.fade), num(c.delay || undefined), num(c.fadeOut !== undefined && c.fadeOut !== c.fade ? c.fadeOut : undefined), r.then, r.lights, r.effects, r.actions, r.note];
+    return [r.list, r.n.replace('.', decimal), r.name, num(c.fade), num(c.delay || undefined), num(c.fadeOut !== undefined && c.fadeOut !== c.fade ? c.fadeOut : undefined), r.then, r.lights, r.effects, r.actions, r.note, ...(scenes ? [r.scene] : [])];
   })].map((r) => r.map(q).join(sep)).join('\r\n') + '\r\n';
 }
 
@@ -110,10 +118,10 @@ export function cueSheetHtml(show: Show, only?: string): string {
     <h2>${esc(l)}</h2>
     <table><colgroup>${cols.map(([, w]) => (w ? `<col style="width:${w}">` : '<col>')).join('')}</colgroup>
     <thead><tr>${cols.map(([h]) => `<th>${h}</th>`).join('')}</tr></thead><tbody>
-    ${rs.map((r) => `<tr><td class="n">${r.n}</td><td><b>${esc(r.name)}</b><div class="l">${esc(r.lights)}</div></td><td>${esc(r.fade)}</td>${thenCol ? `<td>${esc(r.then)}</td>` : ''}${fxCol ? `<td>${esc([r.effects, r.actions].filter(Boolean).join('; '))}</td>` : ''}<td class="note">${esc(r.note)}</td><td class="pen"></td></tr>`).join('')}
+    ${rs.map((r) => `${r.scene ? `<tr class="scene"><th colspan="${cols.length}" scope="colgroup">${esc(r.scene)}</th></tr>` : ''}<tr><td class="n">${r.n}</td><td><b>${esc(r.name)}</b><div class="l">${esc(r.lights)}</div></td><td>${esc(r.fade)}</td>${thenCol ? `<td>${esc(r.then)}</td>` : ''}${fxCol ? `<td>${esc([r.effects, r.actions].filter(Boolean).join('; '))}</td>` : ''}<td class="note">${esc(r.note)}</td><td class="pen"></td></tr>`).join('')}
     </tbody></table>`;
   }).join('');
-  return `<!doctype html><html><head><meta charset="utf-8"><title>Cue sheet: ${esc(show.meta.name)}</title>
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Cue sheet: ${esc(show.meta.name)}</title>
 <style>
   /* On paper: its own margins (they added up with the print dialog's to 2.5 cm), the page number and
      the show on every page (62 loose pages said neither), a heading kept with its table, every cell
@@ -127,6 +135,7 @@ export function cueSheetHtml(show: Show, only?: string): string {
   th { font-size: 9pt; text-transform: uppercase; letter-spacing: .05em; color: #555; }
   .n { font-weight: 700; font-size: 12pt; } .pen { border-left: 1px dotted #bbb; } .l { color: #666; font-size: 9pt; } .note { font-style: italic; }
   tr { break-inside: avoid; }
+  tr.scene th { font-size: 11pt; text-transform: none; letter-spacing: 0; color: #111; padding-top: .8rem; border-bottom: 1.5px solid #111; break-after: avoid; }
   @media screen { body { max-width: 60rem; } .print { position: fixed; top: 1rem; right: 1rem; font: inherit; padding: .4rem 1rem; } }
   @media print { .print { display: none; } body { margin: 0; } }
 </style></head><body>

@@ -3,6 +3,8 @@
   // intensity fader's job, so the wheel is always at full brightness. Works with touch and keys.
   import { hsv } from '../engine/effects';
   import type { Color } from '../model/types';
+  // (said as a colour name first: "Amber (red 100 %, green 65 %, blue 10 %)", not three numbers)
+  import { colourSaid } from '../model/colourName';
 
   let { value, onpick }: { value?: Color; onpick: (c: Color) => void } = $props();
   let el = $state<HTMLDivElement>();
@@ -39,7 +41,7 @@
 </script>
 
 <div class="wrap">
-  <div class="wheel" bind:this={el} role="slider" tabindex="0" aria-label="Colour wheel" aria-valuenow={Math.round((Math.atan2(pos.x - 0.5, 0.5 - pos.y) / Math.PI * 180 + 360) % 360)} aria-valuemin={0} aria-valuemax={359} aria-valuetext={value ? `r ${Math.round(value.r * 255)} g ${Math.round(value.g * 255)} b ${Math.round(value.b * 255)}` : 'none'}
+  <div class="wheel" bind:this={el} role="slider" tabindex="0" aria-label="Colour wheel" aria-valuenow={Math.round((Math.atan2(pos.x - 0.5, 0.5 - pos.y) / Math.PI * 180 + 360) % 360)} aria-valuemin={0} aria-valuemax={359} aria-valuetext={colourSaid(value)}
        onpointerdown={pointer} onpointermove={pointer} onkeydown={key}>
     <div class="dot" style="left:{pos.x * 100}%;top:{pos.y * 100}%;background:{value ? `rgb(${value.r * 255},${value.g * 255},${value.b * 255})` : 'transparent'}"></div>
   </div>
@@ -50,5 +52,7 @@
   .wheel { position: relative; width: min(180px, 100%); aspect-ratio: 1; border-radius: 50%; touch-action: none; cursor: crosshair;
     background: radial-gradient(circle closest-side, #fff, #fff0 100%), conic-gradient(#f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00);
     box-shadow: 0 0 0 1px var(--line), 0 6px 20px #0006; }
+  /* (High Contrast: the wheel is colour, it keeps it; the dot a black and white ring on it) */
+  @media (forced-colors: active) { .wheel, .dot { forced-color-adjust: none; } }
   .dot { position: absolute; width: 18px; height: 18px; margin: -9px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px #000a, 0 2px 6px #000a; pointer-events: none; }
 </style>

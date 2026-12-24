@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { askReady } from './ready';
   import { pointer, say } from './pointer.svelte';
   import { keyOf, pageWith } from '../app/pageFor';
   import { LIVE_VIEW } from '../store/kept';
@@ -496,6 +497,7 @@
       { label: app.remote.on ? `Phone as a remote (${app.remote.phones} connected)` : 'Phone as a remote…', icon: 'phone', run: () => (ui.modal = 'remote') },
       { label: 'Timetable (looks by the clock)…', icon: 'clock', run: () => (ui.modal = 'schedule') },
       ...(app.show.timeline ? [{ label: app.timeline.soundHere ? 'No sound here (the band plays live)' : 'Sound here again', icon: 'music', run: soundHere }] : []),
+      ...(!app.locked ? [{ label: 'Ready for the next performance…', icon: 'stop', run: () => void readyAsk() }] : []),
       ...(!app.locked ? [{ label: 'New page: colours and positions by group', icon: 'palette', run: byHand }, { label: 'New page with just the looks (for staff)', icon: 'plus', run: looksOnly },
         { label: 'Hand over to somebody else…', icon: 'printer', run: () => (ui.modal = 'handover') },
         { label: app.show.settings.lockPin ? 'Lock with the PIN…' : 'Lock with a PIN…', icon: 'lock', run: pinLock }] : []),
@@ -514,6 +516,8 @@
     if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
     if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); removeW(selW); }
   }
+  // between performances: everything off, the play before its cue 1 (asked: it takes the stage dark)
+  async function readyAsk() { if (await askReady()) ui.toast(app.readyForShow(), 6000); }
 </script>
 
 {#if picking}
@@ -533,7 +537,7 @@
 <div class="live">
   <ReadyBar />
   <div class="keepwrap"><KeepNote /></div>
-  <div class="bar row" class:unlocking={unlockAt > 0} style="--hold:{HOLD_MS}ms">
+  <div class="bar row" data-zone class:unlocking={unlockAt > 0} style="--hold:{HOLD_MS}ms">
     <div class="pages" role="tablist" aria-label="Pages" use:tablist>
       {#each tabs as p (p.id)}
         <button role="tab" aria-selected={p.id === page?.id} class:cur={p.id === page?.id} onclick={() => { app.page = p.id; selW = null; }} oncontextmenu={(e) => { if (app.locked) e.preventDefault(); else pageMenu(e, p.id); }}
@@ -605,7 +609,7 @@
 
   <div class="body" class:with-stage={showStage} class:editing={app.editPage}>
     {#if showStage}<div class="stagebox">{#if shown || ui.stage3d}<StageView compact readonly blindChip={false} />{/if}</div>{/if}
-    <div class="grid" style="--tile:{tile}px" role="list">
+    <div class="grid" data-zone style="--tile:{tile}px" role="list">
       <!-- (on a phone: what to do while editing, above the controls; elsewhere it's in the bar) -->
       {#if app.editPage && !selected && narrow}
         {#if fresh.length}<aside class="hint pick inflow">New in the show, not on a page yet: {freshNames}. <button class="ghost" onclick={addNew}>Add them here</button></aside>{/if}

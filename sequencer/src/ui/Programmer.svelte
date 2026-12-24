@@ -15,8 +15,9 @@
   import CellPicker from './CellPicker.svelte';
   import { cellLookAt } from '../engine/resolve';
   import ColorWheel from './ColorWheel.svelte';
+  import { colourName, coloursSaid } from '../model/colourName';
   import { app } from '../app.svelte';
-  import { ui, asPercent } from './ui.svelte';
+  import { ui, asPercent, roving } from './ui.svelte';
   import { saidRecorded } from './recorded';
   import type { ChannelAttr, Color, NumAttr, Values } from '../model/types';
   import { EFFECT_MAP } from '../engine/effects';
@@ -103,6 +104,10 @@
   const posPresets = $derived(presets.filter((p) => p.kind === 'position'));
   // (picked cells: every one of them uses it)
 
+  // the selection's colours in words ("amber", "blue and red")
+  const colourWords = $derived(can.color ? coloursSaid(sel.map((f) => app.lookFor(f.id)?.color)) : '');
+  // a swatch by its preset's name, and its colour when the name doesn't say it ("Night (deep blue)")
+  const swatchSaid = (name: string, c: Color) => { const n = colourName(c); return n && n !== name.toLowerCase() ? `${name} (${n})` : name; };
   const css = (c: Color) => `rgb(${Math.round(c.r * 255)},${Math.round(c.g * 255)},${Math.round(c.b * 255)})`;
   const pct = (v: number | undefined) => Math.round((v ?? 0) * 100);
   const setNum = (k: NumAttr) => (e: Event) => app.set({ [k]: +(e.target as HTMLInputElement).value } as Values);
@@ -197,7 +202,7 @@
     <span class="grow"></span>
     <button class="ghost hl" class:on={app.highlight} onclick={() => (app.highlight = !app.highlight)} disabled={!sel.length && !app.highlight}
             title="Highlight: the selected lights go full white so you can find them in the room (not recorded)" aria-label="Highlight" aria-pressed={app.highlight}><Icon name="sun" size={15} /></button>
-    <Help>
+    <Help about="the programmer">
       <p>Set the <b>selected</b> lights here. Only the controls they can use show up.</p>
       <p>Everything you change stays on top of the cues until you <b>Record</b> it (then it's in the cue) or <b>Clear</b> it (then the cues take over again). Lights you touched are marked in the fixture list.</p>
       <p>Keys: arrows move a head on the position pad (Shift for big steps).</p>
@@ -211,7 +216,7 @@
       {:else}
       <p>Select lights on the stage or in the fixture list, then set them here.</p>
       {#if app.show.groups.length}
-        <div class="quick" aria-label="Select a group">
+        <div class="quick" role="group" aria-label="Select a group" use:roving>
           {#each app.show.groups as g (g.id)}<button class="sm" onclick={() => app.selectGroup(g.id)} title="Select {g.name}">{g.name}</button>{/each}
           <button class="sm ghost" onclick={() => app.selectAll()}>All</button>
         </div>
@@ -246,7 +251,7 @@
     <div class="names faint">{sel.slice(0, 6).map((f) => f.name).join(', ')}{sel.length > 6 ? ` and ${sel.length - 6} more` : ''}</div>
     <!-- jump to a part (a head's position pad is otherwise a long scroll down) -->
     {#if jumps.length > 2}
-      <div class="jump" role="navigation" aria-label="Programmer parts" bind:this={jumpBar}>
+      <div class="jump" role="navigation" aria-label="Programmer parts" bind:this={jumpBar} use:roving>
         {#each jumps as [id, label] (id)}<button class="sm" class:cur={here === id} aria-current={here === id ? 'true' : undefined} onclick={() => jump(id)}>{label}</button>{/each}
       </div>
     {/if}
@@ -263,7 +268,7 @@
     <section id="pg-int">
       <div class="lab"><span>Intensity</span><b><ValueEdit text={`${pct(first?.intensity)}%`} value={pct(first?.intensity)} label="Intensity" onset={(v) => app.set({ intensity: v / 100 })} />{#if out !== undefined && Math.abs(out - (first?.intensity ?? 0)) > 0.02}<span class="faint" title="What the light gives right now, after effects and the masters">&nbsp;· out {pct(out)}%</span>{/if}</b></div>
       <input class="big" type="range" min="0" max="1" step="0.01" value={first?.intensity ?? 0} use:asPercent={first?.intensity ?? 0} oninput={setNum('intensity')} aria-label="Intensity" />
-      <div class="quick">
+      <div class="quick" role="group" aria-label="Intensity steps" use:roving>
         {#each [0, 0.25, 0.5, 0.75, 1] as v (v)}<button onclick={() => (v === 0 ? app.off() : app.set({ intensity: v }))}>{v === 0 ? 'Off' : v === 1 ? 'Full' : `${v * 100}`}</button>{/each}
       </div>
     </section>
@@ -278,21 +283,24 @@
     {#if !can.color && whitePresets.length && has('cct', 'warmWhite', 'coolWhite')}
       <section>
         <div class="lab"><span>White</span></div>
-        <div class="swatches">
+        <div class="swatches" role="group" aria-label="Whites" use:roving>
           {#each whitePresets as p (p.id)}
-            <button class="sw" class:on={app.usesPreset(p.id)} aria-pressed={app.usesPreset(p.id)} title="{p.name} (preset)" aria-label={p.name} style="background:{css(p.values.color as Color)}" onclick={() => app.applyPreset(p.id)}></button>
+            {@const said = swatchSaid(p.name, p.values.color as Color)}
+            <button class="sw" class:on={app.usesPreset(p.id)} aria-pressed={app.usesPreset(p.id)} title="{said} (preset)" aria-label={said} style="background:{css(p.values.color as Color)}" onclick={() => app.applyPreset(p.id)}></button>
           {/each}
         </div>
       </section>
     {/if}
     {#if can.color}
       <section id="pg-col">
-        <div class="lab"><span>Colour</span>{#if first?.color}<span class="swatch" style="background:{css(first.color)}"></span>{/if}</div>
+        <!-- (the colour in words too: colour blind, a screen reader, High Contrast drops the dot, R29-3) -->
+        <div class="lab"><span>Colour</span><span class="cname">{#if colourWords}<span class="faint">{colourWords}</span>{/if}{#if first?.color}<span class="swatch" aria-hidden="true" style="background:{css(first.color)}"></span>{/if}</span></div>
         {#if colorPresets.length}
-          <div class="swatches">
+          <div class="swatches" role="group" aria-label="Colour presets" use:roving>
             {#each colorPresets as p (p.id)}
               {@const c = p.values.color && !('preset' in p.values.color) ? p.values.color : { r: 1, g: 1, b: 1 }}
-              <button class="sw" class:on={app.usesPreset(p.id)} aria-pressed={app.usesPreset(p.id)} title="{p.name} (preset)" aria-label={p.name} style="background:{css(c as Color)}" onclick={() => app.applyPreset(p.id)}></button>
+              {@const said = swatchSaid(p.name, c as Color)}
+              <button class="sw" class:on={app.usesPreset(p.id)} aria-pressed={app.usesPreset(p.id)} title="{said} (preset)" aria-label={said} style="background:{css(c as Color)}" onclick={() => app.applyPreset(p.id)}></button>
             {/each}
           </div>
         {/if}
@@ -412,6 +420,7 @@
   section { display: flex; flex-direction: column; gap: .3rem; scroll-margin-top: 3rem; }   /* (clear of the jump bar when jumped to) */
   .lab { display: flex; justify-content: space-between; align-items: center; font-size: .86rem; }
   .lab b { font-weight: 600; font-size: .82rem; }
+  .cname { display: inline-flex; align-items: center; gap: .4rem; font-size: .82rem; }
   .swatch { width: 1.1rem; height: 1.1rem; border-radius: 50%; border: 1px solid #0006; }
   input[type=range] { width: 100%; }
   .big { height: 1.6rem; }
@@ -446,6 +455,15 @@
   .jump { display: flex; gap: .25rem; flex-wrap: wrap; position: sticky; top: -.7rem; z-index: 2; background: var(--panel); padding: .3rem 0; }
   .jump .sm { padding: .2rem .7rem; min-height: 30px; font-size: .82rem; border-radius: 999px; }
   .jump .sm.cur { border-color: var(--accent); color: var(--accent); }
+  /* High Contrast: a swatch IS its colour, so it keeps it (with a ring that shows on any ground); the
+     one picked gets a thick frame; the wheel and the warm-to-cool bar keep theirs too (R29-2) */
+  @media (forced-colors: active) {
+    .sw, .swatch, .pick .dot, .pl .dot, .cctbar { forced-color-adjust: none; }
+    .sw, .swatch, .pick .dot { border: 2px solid CanvasText; }
+    .sw.on { outline: 4px solid Highlight; outline-offset: 2px; }
+    .pl .dot { box-shadow: none; border: 1px solid CanvasText; }
+    .cross { border-color: CanvasText; } .cross.main { background: Highlight; forced-color-adjust: none; border-color: CanvasText; }
+  }
   /* colour temperature: the track shows warm to cool */
   .cctbar { appearance: none; height: 12px; border-radius: 6px; background: linear-gradient(90deg, #ffb46b, #fff3e0 50%, #d6e6ff); }
   .cctbar::-webkit-slider-thumb { appearance: none; width: 18px; height: 18px; border-radius: 50%; background: #fff; border: 2px solid #1a2029; box-shadow: 0 1px 4px #0008; }

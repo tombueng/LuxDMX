@@ -59,7 +59,7 @@
 <div class="panel gp" data-marks="show">
   <div class="row head">
     <h2>Groups</h2><span class="chip">{app.show.groups.length}</span><span class="grow"></span>
-    <Help><p>A <b>group</b> is a named set of lights, like "Front" or "Movers". Click it to select them all at once. Effects run along the group's order, so a chase goes left to right if the group is ordered that way: drag lights in the fixture list to change it.</p></Help>
+    <Help about="groups"><p>A <b>group</b> is a named set of lights, like "Front" or "Movers". Click it to select them all at once. Effects run along the group's order, so a chase goes left to right if the group is ordered that way: drag lights in the fixture list to change it.</p></Help>
     <button class="primary" onclick={make} title="Group the selected lights"><Icon name="plus" />From selection</button>
   </div>
   {#if !app.show.groups.length}

@@ -26,6 +26,7 @@ export interface Command {
   to?: number;              // copy cue 1 at cue 10, move cue 3 to cue 9: the new number
   aim?: { pan?: number; tilt?: number };   // degrees from the middle (pan 30, tilt -45), on what was said or the selection
   thin?: { step: number; offset: number };   // odd, even, "/ 3": every 2nd / 3rd of what's picked (in its order)
+  scene?: string;           // goto scene 4, goto scene forest, goto act 2: a scene of the play by its name or place
   label?: string;           // a cue's name, in quotes (record cue 5 "Verse", cue 5 "Chorus"), or after "label"
   cueOnly?: boolean;        // "cue only" (record, update, delete in a play): the cues after it look as they did
   status?: boolean;         // "copy cue 5 at cue 9 status": the copy takes the look cue 5 plays with, not only its own values
@@ -145,6 +146,14 @@ function actionOf(t: string[]): Command {
 }
 
 export function parseCommand(text: string): Command {
+  // a scene of a play: "goto scene 4", "go to act 2", "scene forest" (by its name or its place, the
+  // words kept as typed; "list 2" in front for another list)
+  const sc = /^\s*(?:(?:list|l)\s+(\d+)\s+)?(?:(?:goto|go\s*to|go)\s+)?(scene|sc|act)\b\s*(.*)$/i.exec(text);
+  if (sc) {
+    const what = sc[3].trim(), list = sc[1] ? Number(sc[1]) : undefined;
+    if (!what) return { error: `which ${sc[2].toLowerCase() === 'act' ? 'act' : 'scene'}? goto scene 4, goto scene forest` };
+    return { action: 'goto', scene: sc[2].toLowerCase() === 'act' ? `act ${what}`.slice(0, 80) : what.slice(0, 80), ...(list ? { list } : {}) };
+  }
   // a cue's name: in quotes ("Verse", “Chorus”), or the rest after "label" (as on Eos); kept as typed
   let label: string | undefined;
   const q = /["“”„]([^"“”„]*)["“”]?/.exec(text) ?? /\b(?:label|name)\s+(.+)$/i.exec(text);

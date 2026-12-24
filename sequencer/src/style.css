@@ -138,3 +138,24 @@ h2 { font-size: .76rem; text-transform: uppercase; letter-spacing: .08em; color:
 /* A finger held on something with no menu of its own: its help in a bubble (ui/Overlays.svelte) */
 .holdtip { position: fixed; z-index: 95; transform: translate(-50%, -100%); max-width: min(22rem, calc(100vw - 24px)); padding: .5rem .7rem; border-radius: var(--radius); background: var(--panel2); color: var(--text); border: 1px solid var(--line2); box-shadow: var(--shadow); font-size: .88rem; line-height: 1.35; pointer-events: none; }
 .holdtip.below { transform: translate(-50%, 0); }
+
+/* Windows High Contrast (forced colours): the system paints every text, ground and border in its own
+   few colours and drops fills and glows, so a state that was a fill (the orange of a button that's
+   on, a selected tab, a picked option) was simply gone. Here each such state gets a frame in the
+   system's Highlight and a mark that isn't colour (a thick underline, a heavier word); the focus ring
+   stays outside, so focus and "on" never look alike. Real colours (swatches, the wheel, a list's dot)
+   keep theirs in their own components (forced-color-adjust: none). R29-2. */
+@media (forced-colors: active) {
+  :is(button.on, button[aria-pressed="true"], [role="tab"][aria-selected="true"], [role="option"][aria-selected="true"],
+      [role="radio"][aria-checked="true"], [role="switch"][aria-checked="true"], [role="menuitemradio"][aria-checked="true"],
+      button[aria-current]:not([aria-current="false"]), .tab.cur) {
+    outline: 3px solid Highlight; outline-offset: -3px;
+    text-decoration: underline 3px; text-underline-offset: .25em; font-weight: 700;
+  }
+  /* (focused and on: a double ring, still not the plain focus ring) */
+  :is(button.on, button[aria-pressed="true"], [role="tab"][aria-selected="true"], button[aria-current]:not([aria-current="false"])):focus-visible { outline: 5px double Highlight; outline-offset: 1px; }
+  button:focus-visible, input:focus-visible, select:focus-visible, [tabindex]:focus-visible { outline: 2px solid CanvasText; outline-offset: 2px; }
+  .olist:focus-visible, .cards:focus-visible, [role="listbox"]:focus-visible { outline: 2px solid CanvasText; outline-offset: 1px; }
+  button:disabled { color: GrayText; border-color: GrayText; opacity: 1; }
+  .chip { border-color: CanvasText; }
+}

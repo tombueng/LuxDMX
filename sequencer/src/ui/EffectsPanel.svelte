@@ -90,7 +90,7 @@
 <div class="panel ep" data-marks="hide">
   <div class="row head">
     <h2>Effects</h2><span class="chip">{app.show.effects.length}</span><span class="grow"></span>
-    <Help>
+    <Help about="effects">
       <p><b>Effects</b> make lights move on their own: chases, rainbows, circles with moving heads, fire, lightning...</p>
       <p>Pick one from the library and it runs on the selected lights (or a group) right away, on top of everything. Press it again to stop. Press <b>Record</b> while it runs and it goes into the new cue: then it starts and stops with that cue.</p>
       <p>Speed follows the tempo (Tap in the top bar) unless you switch that off. Spread decides whether the lights do it together or one after the other.</p>

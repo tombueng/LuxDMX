@@ -18,7 +18,7 @@ export function bomSheetHtml(show: Show, b: Bom, mode: 'rent' | 'buy', days: num
       <td class="n">${qtyOf(rowQty(r, days))}${r.unit === 'h' ? ' h' : ''}</td><td class="n">${r.own ? '<b class="own">own</b>' : eur(r.group === 'crew' ? r.rent : mode === 'rent' ? r.rent : r.buy)}</td><td class="n faint">${r.own ? '' : r.group === 'crew' ? 'an hour' : price}</td><td class="n">${eur(rowTotal(r, mode, days))}</td></tr>`).join('');
   }).join('');
   const how = mode === 'rent' ? `rented for ${days} day${days === 1 ? '' : 's'}` : 'bought';
-  return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(show.meta.name)}: rig costs and parts list</title><style>
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(show.meta.name)}: rig costs and parts list</title><style>
   body { font: 13px/1.35 system-ui, sans-serif; margin: 1.5rem; color: #111; }
   h1 { font-size: 1.3rem; margin: 0 0 .2rem; } p { margin: .2rem 0; } .faint, small { color: #666; }
   table { border-collapse: collapse; width: 100%; margin-top: .8rem; font-variant-numeric: tabular-nums; }
