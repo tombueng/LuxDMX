@@ -5,7 +5,7 @@
 // what it jumps over; a moment fires only when the song plays into it; Sound here off mutes the
 // speakers while the clock (and a recording) go on.
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
-import { freshApp, smallShow } from './app.harness';
+import { freshApp, smallShow, real } from './app.harness';
 import { buskingPage } from './content/busking';
 import { setOptions, type Timeline, type TimelineItem } from './model/timeline';
 
@@ -210,10 +210,10 @@ describe('the set list on a live page', () => {
     const { widgetFace } = await import('./ui/widgetFace');
     const tiles = (['play', 'next', 'part'] as const).map((d) => ({ id: d, type: 'song' as const, do: d }));
     app.timeline.seek(4.2);
-    expect(tiles.map((w) => [widgetFace(app, w).label, widgetFace(app, w).sub])).toEqual([['Play', 'Ragazzi · 0:04 / 0:12'], ['Next song', 'Whiskey'], ['Next part', 'Chorus']]);
+    expect(tiles.map((w) => [widgetFace(real(app), w).label, widgetFace(real(app), w).sub])).toEqual([['Play', 'Ragazzi · 0:04 / 0:12'], ['Next song', 'Whiskey'], ['Next part', 'Chorus']]);
     // (the Live page asks for them on every frame while the song plays: 3 tiles, 10 s of frames)
     const t0 = performance.now();
-    for (let i = 0; i < 400; i++) for (const w of tiles) widgetFace(app, w);
+    for (let i = 0; i < 400; i++) for (const w of tiles) widgetFace(real(app), w);
     const ms = performance.now() - t0;
     expect(ms).toBeLessThan(300);
   });

@@ -3,9 +3,22 @@
 // would go out. Tests: `// @vitest-environment happy-dom`, then `const { app, sent, tick } = await freshApp()`.
 import { vi } from 'vitest';
 import type { Show } from './model/types';
+import type { app as theApp } from './app.svelte';
+
+// The app as the tests get it. Every public member is there by its real name, so a member that's
+// renamed or taken away fails `npm run check` in the tests too, not only when they run. The values
+// are loose (a test builds a cue or a widget from a plain object, and doesn't null-check what it just
+// put in). The private parts tests reach into are listed here by name: when one of those changes,
+// this list is where to look (and the tests that use it).
+type Loose<T> = { -readonly [K in keyof T]: any };
+type Reached = 'tick' | 'frame' | 'publish' | 'uiN' | 'pbAt' | 'pbSaved' | 'savePlayback' | 'applyPlayback' | 'saveUndo'
+  | 'lastGo' | 'moments' | 'songAt' | 'firesMachines';
+export type App = Loose<typeof theApp> & { [K in Reached]: any };
+// (for a function that takes the real app: runCommand, widgetFace...)
+export const real = (app: App) => app as unknown as typeof theApp;
 
 export interface Sent { uni: number; data: number[] }
-let lastApp: any;
+let lastApp: App | undefined;
 
 // `output`: whether this browser sends to the stage ('live', as most tests need) or is blind
 export async function freshApp(opts: { keepStorage?: boolean; output?: 'live' | 'blind' } = {}) {
@@ -23,7 +36,7 @@ export async function freshApp(opts: { keepStorage?: boolean; output?: 'live' | 
   (globalThis as any).setInterval = (fn: () => void, ms: number) => (ms === 25 ? 0 : realSetInterval(fn, ms));
   const mod = await import('./app.svelte');
   (globalThis as any).setInterval = realSetInterval;
-  const app = mod.app as any;
+  const app = mod.app as unknown as App;
   lastApp = app;
   await app.init();
   const sent: Sent[] = [];
@@ -34,7 +47,7 @@ export async function freshApp(opts: { keepStorage?: boolean; output?: 'live' | 
 }
 
 // Two dimmers at 1 and 2, a fog machine at 3 (universe 0); a list of two moods.
-export function smallShow(app: any) {
+export function smallShow(app: App) {
   const s: Show = app.show;
   s.fixtures.push(
     { id: 'p1', name: 'P1', typeId: 'gen-dimmer', mode: '', universe: 0, address: 1, x: 0.2, y: 0.2 } as any,
