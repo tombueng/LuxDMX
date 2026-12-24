@@ -73,7 +73,7 @@
      ondrop={(e) => { if (e.dataTransfer?.files.length) { e.preventDefault(); picOver = false; fromPicture(e.dataTransfer.files[0]); } }}>
   <div class="row head">
     <h2>Presets</h2><span class="chip">{app.show.presets.length}</span><span class="grow"></span>
-    <Help>
+    <Help about="presets">
       <p><b>Presets</b> are named looks: a colour, a position, a brightness. Select lights and click one.</p>
       <p>Cues remember the preset, not the value. So if "Warm white" turns out too orange on the night, change the preset once and every cue that uses it follows.</p>
       <p>Right-click a preset to update it from the selected lights, rename or delete it. Drag to reorder, or drag one onto a light on the stage.</p>

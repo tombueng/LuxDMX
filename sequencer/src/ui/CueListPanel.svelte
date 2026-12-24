@@ -138,5 +138,17 @@
   /* holding a row: it fills up, and jumps when full */
   li.holding::after { content: ''; position: absolute; inset: 0; background: color-mix(in srgb, var(--orange) 22%, transparent); transform-origin: left; animation: fill var(--hold) linear forwards; pointer-events: none; }
   @keyframes fill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+  /* High Contrast: the green ground and the inset bar are dropped; the cue on stage gets a thick frame
+     and a ▶ before its number, next a dashed one, the hold fill a bar that grows along the bottom (R29-2) */
+  @media (forced-colors: active) {
+    li.live { outline: 4px solid Highlight; outline-offset: -4px; }
+    li.live .n::before { content: '▶ '; }
+    li.next { outline: 2px dashed CanvasText; outline-offset: -2px; }
+    li.done { opacity: 1; }
+    li.done .nm { font-weight: 400; }
+    .tag { border-color: CanvasText; }
+    .prog { forced-color-adjust: none; background: Highlight; height: 5px; }
+    li.holding::after { forced-color-adjust: none; inset: auto 0 0 0; height: 8px; background: Highlight; }
+  }
   @media (max-width: 560px) { .row { grid-template-columns: 2.6rem 1fr auto; grid-template-areas: 'n nm fd' 'n note note'; } .th { display: none; } }
 </style>

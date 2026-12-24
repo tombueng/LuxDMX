@@ -155,7 +155,7 @@
     <div class="actionbar">
       <span class="muted">{sel ? `${sel} selected` : ''}</span>
       <span class="grow"></span>
-      <button class="bo" class:on={app.blackout} onclick={(e) => app.pressBlackout(e.timeStamp)} aria-label="Blackout" title="Blackout"><Icon name="moon" /></button>
+      <button class="bo" class:on={app.blackout} aria-pressed={app.blackout} onclick={(e) => app.pressBlackout(e.timeStamp)} aria-label="Blackout" title="Blackout"><Icon name="moon" /></button>
       <!-- (the cues' pane has its own Record and GO, with the list they go to: not twice) -->
       {#if pane !== 'cues'}
         <button class="rec" data-saves onclick={record}><Icon name="record" />Record</button>
@@ -215,4 +215,6 @@
   .split.h::after { width: 28px; height: 4px; }
   .split:hover::after, .split:focus-visible::after { background: var(--accent); }
   .split.h:hover, .split.h:active { background: linear-gradient(var(--accent), var(--accent)) center / 100% 2px no-repeat; }
+  /* (High Contrast: Blackout on can't be a pink fill: the system's Mark colour and a heavy frame, R29-2) */
+  @media (forced-colors: active) { .actionbar .bo.on { forced-color-adjust: none; background: Mark; color: MarkText; border: 3px solid MarkText; outline: 3px solid Mark; outline-offset: 1px; font-weight: 800; text-decoration: none; } }
 </style>

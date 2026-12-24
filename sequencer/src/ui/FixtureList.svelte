@@ -182,7 +182,7 @@
     <h2>Fixtures</h2>
     <span class="chip">{app.show.fixtures.length}</span>
     <span class="grow"></span>
-    <Help>
+    <Help about="fixtures">
       <p><b>Fixtures</b> are your lights. Add them from the generic types (most cheap PARs fit one), the library of 2400+ fixtures, a GDTF / QLC+ file, or make your own type, even by trying the channels on the real fixture.</p>
       <p>{say('Click to select, Shift for a range, Ctrl for single ones. Drag to reorder: the order is the order effects run in. Right-click for more.')}</p>
     </Help>
@@ -315,5 +315,6 @@
   /* armed: hazard stripes, not only a colour (filled and outlined in two reds read alike red-green blind) */
   .risk.armed { color: #fff; background: repeating-linear-gradient(135deg, #7a1d0c 0 4px, #b4400f 4px 8px); border-color: #ff7a1c; }
   .num { color: var(--muted); font-variant-numeric: tabular-nums; font-size: .8rem; min-width: 1.6em; text-align: right; flex: none; }
-  .chip.nobox { color: var(--pink); border-color: var(--pink); }
+  /* (a shade lighter than the pink: 4.49:1 on the panel was just under what small text needs, R29-12) */
+  .chip.nobox { color: #ff5cc8; border-color: var(--pink); }
 </style>

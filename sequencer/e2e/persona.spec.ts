@@ -87,7 +87,7 @@ test('Ctrl+S says it saved; templates are on the empty stage; help stays on scre
   // (every template a tile with its Start: Band, DJ / Party, Theatre, Church, Cinema, Bar, Wedding, Ring and matrix)
   await expect(w.getByRole('button', { name: /^Start (?!with)/ })).toHaveCount(8);
   await page.keyboard.press('Escape');
-  await page.locator('.deck').getByRole('button', { name: 'What is this?' }).click();
+  await page.locator('.deck').getByRole('button', { name: 'What is this: cues' }).click();
   const pop = (await page.locator('.deck .pop').boundingBox())!;
   expect(pop.x).toBeGreaterThanOrEqual(0);
   expect(pop.x + pop.width).toBeLessThanOrEqual(1400);

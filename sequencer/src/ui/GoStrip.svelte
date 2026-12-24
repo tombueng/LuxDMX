@@ -197,4 +197,7 @@
   .nxt.end { white-space: normal; overflow: visible; display: flex; flex-wrap: wrap; align-items: center; gap: .2rem .35rem; }
   .auto .held { font-size: .8em; color: var(--orange, orange); margin-left: .3rem; }
   .over { grid-column: 1 / -1; color: var(--orange); font-size: .85rem; display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; }
+  /* (High Contrast: Blackout on can't be a pink fill: the system's Mark colour and a heavy frame, R29-2) */
+  @media (forced-colors: active) { .bar span, .bo.arming::after { forced-color-adjust: none; background: Highlight; } .bo.arming::after { height: 6px; } }
+  @media (forced-colors: active) { .bo.on { forced-color-adjust: none; background: Mark; color: MarkText; border: 3px solid MarkText; outline: 3px solid Mark; outline-offset: 1px; font-weight: 800; text-decoration: none; } }
 </style>

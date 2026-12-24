@@ -403,4 +403,6 @@
     .show { min-width: 3.6rem; } .show .name { min-width: 1.4em; }
   }
   .chip.living { border: 1px solid var(--orange); color: var(--orange); background: none; border-radius: 999px; padding: .1rem .55rem; font-size: .8rem; white-space: nowrap; }
+  /* (High Contrast: Blackout on can't be a pink fill: the system's Mark colour and a heavy frame, R29-2) */
+  @media (forced-colors: active) { .bo.on { forced-color-adjust: none; background: Mark; color: MarkText; border: 3px solid MarkText; outline: 3px solid Mark; outline-offset: 1px; font-weight: 800; text-decoration: none; } }
 </style>

@@ -3,7 +3,10 @@
   import type { Snippet } from 'svelte';
   import Icon from './Icon.svelte';
   import { dismiss } from './ui.svelte';
-  let { children, label = 'What is this?' }: { children: Snippet; label?: string } = $props();
+  // (named after what it explains: a dozen buttons all called "What is this?" couldn't be told apart
+  // in a screen reader's list of buttons, R29-12)
+  let { children, label, about }: { children: Snippet; label?: string; about?: string } = $props();
+  const named = $derived(label ?? (about ? `What is this: ${about}` : 'What is this?'));
   let open = $state(false);
   let pop = $state<HTMLDivElement>();
   let btn = $state<HTMLButtonElement>();
@@ -22,7 +25,7 @@
 </script>
 
 <span class="help">
-  <button bind:this={btn} class="ghost q" aria-label={label} aria-expanded={open} onclick={() => (open = !open)} data-popover-toggle><Icon name="help" size={15} /></button>
+  <button bind:this={btn} class="ghost q" aria-label={named} aria-expanded={open} onclick={() => (open = !open)} data-popover-toggle><Icon name="help" size={15} /></button>
   {#if open}
     <div class="pop" class:up={pos?.bottom !== undefined} role="note" bind:this={pop} use:dismiss={() => (open = false)}
          style:visibility={pos ? 'visible' : 'hidden'} style:left={pos ? `${pos.left}px` : null} style:top={pos?.top !== undefined ? `${pos.top}px` : null}
