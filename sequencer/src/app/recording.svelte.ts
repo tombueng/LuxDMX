@@ -47,7 +47,7 @@ export function recordValues(app: App, ids: string[], byHand: string[], eng: Eng
     const e = app.show.effects.find((x) => x.id === eid);
     // (a colour or move effect that switches its lights on: one only it switched on keeps the
     // level it showed. Its look's 0 was stored and held it dark when the cue played: a rainbow
-    // cue came out black. An effect on the level itself, a pulse, makes the level: not app.)
+    // cue came out black. An effect on the level itself, a pulse, makes the level: not this.)
     const lifts = !!e && paramsOf(e.kind, e.params).lightUp && EFFECT_MAP.get(e.kind)?.category !== 'intensity';
     for (const fid of e ? (e.group ? app.show.groups.find((g) => g.id === e.group)?.fixtures ?? [] : e.fixtures ?? []) : [])
       if (!values[fid] && look(fid)) {
@@ -112,7 +112,7 @@ export function record(app: App, into?: string, opt: { num?: number; fade?: numb
   list.cues.splice(at, 0, cue);
   if (tracked) noteReach(app, list, 'record', tracked, [cue.id], Object.keys(values), !!opt.cueOnly, false);
   cue.name = opt.name || named || `Cue ${cueNumber(list, at)}`;
-  // A page of your own with buttons for app list's looks gets one for the new look too, next
+  // A page of your own with buttons for this list's looks gets one for the new look too, next
   // to the others (the generated page follows the list by itself).
   for (const pg of app.show.pages) {
     const last = pg.widgets.reduce((at, w, i) => (w.type === 'cue' && w.list === list.id ? i : at), -1);
@@ -141,7 +141,7 @@ export function record(app: App, into?: string, opt: { num?: number; fade?: numb
   app.checkpoint(true);
   stampNote(app);
   // a list that was playing shows the new cue as it plays (its look is what's on stage); one that
-  // wasn't takes just app cue's own values: nothing changes on stage either way
+  // wasn't takes just this cue's own values: nothing changes on stage either way
   app.engine.jumpTo(list.id, at, 0, 'safe', !st.running);
   app.parkedBy = st.running || at === 0 ? null : list.id;
   app.cueSel = [cue.id];                    // its settings are the ones on the right now
@@ -313,7 +313,7 @@ export function updateCue(app: App, id: string, listId = app.currentList, opt: {
   return true;
 }
 
-// What Record and Update keep for app list: only the changes, or each touched light's whole look.
+// What Record and Update keep for this list: only the changes, or each touched light's whole look.
 // The list's own choice; a list without one goes by the show's (settings.recordChanges, the old
 // way: off unless set, so a show that was saved records as it did).
 export function stampNote(app: App) { if (app.trackNote) app.trackNote.rev = app.rev; }
@@ -344,7 +344,7 @@ export function noteReach(app: App, list: CueList, kind: NonNullable<typeof app.
   if (save) { app.checkpoint(); stampNote(app); }
 }
 
-// (the command line's copy, move and delete go through app too)
+// (the command line's copy, move and delete go through this too)
 export function noteTracked(app: App, list: CueList, kind: NonNullable<typeof app.trackNote>['kind'], before: Pick<Cue, 'id' | 'values'>[], skip: string[], fids: string[] | null, cueOnly: boolean) {
   noteReach(app, list, kind, before, skip, fids, cueOnly);
   if (cueOnly) app.engine.refresh(list.id);
