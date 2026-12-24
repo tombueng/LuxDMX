@@ -31,7 +31,7 @@ test('U in the middle of a 10 s fade: the cue keeps its full level, takes the ne
   expect(mid).toBeGreaterThan(30); expect(mid).toBeLessThan(200);
   await selectAll(page); await swatch(page, 'Red');
   await page.keyboard.press('u');
-  await expect(page.getByRole('status').filter({ hasText: 'Updated Sunrise' }).first()).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: '"Sunrise" updated with your changes' }).first()).toBeVisible();
   expect(await app(page, (a) => a.list.cues[1].values[a.show.fixtures[0].id].intensity)).toBe(1);
   await expect.poll(() => channels(0, 3), { timeout: 12_000 }).toEqual([255, 0, 0]);
   // the next run of it fades to full red, not to the 30 % it was at

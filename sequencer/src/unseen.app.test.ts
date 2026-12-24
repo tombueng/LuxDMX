@@ -53,11 +53,12 @@ describe('a look changed off stage', () => {
     expect(JSON.stringify(cue(1).values)).toBe(before); expect(out()).toBe('1,1,0');
     expect(app.liveFx).toEqual([]);
   }, 60000);
-  it('the look on stage itself: the lights get it when it is saved; deleted meanwhile, the edit ends', async () => {
+  it('the look on stage itself: saved, the lights keep their look until it is played again (R30-2); deleted meanwhile, the edit ends', async () => {
     const { app, id, list, out } = await withLooks();
     app.editUnseen(list, 'red'); app.selected = [id]; app.set({ color: { r: 0, g: 1, b: 1 } });
     expect(out()).toBe('1,0,0');
-    app.saveUnseen(); expect(out()).toBe('0,1,1');
+    app.saveUnseen(); expect(out()).toBe('1,0,0');
+    app.jump(list, 0); expect(out()).toBe('0,1,1');
     app.editUnseen(list, 'blue'); app.cueSel = ['blue']; app.deleteCues(); app.frame();
     expect(app.unseen).toBe(null);
   }, 60000);

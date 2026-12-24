@@ -166,6 +166,35 @@ export class ListPlayer {
   private keptFx: string[] = [];   // ...and, in a list of looks, ones carried on from looks before (their lights weren't named)
   private exact = false;           // the cue on stage was jumped to with only its own values
   private own = false;             // ...or as a look of a list of looks (see the top)
+  // Kept as they are: a look saved off stage changed what the cue on stage plays (the blind rule, app
+  // saveUnseen). These lights keep the look they had (null: they weren't in this list's look) until the
+  // list's next GO, Back or jump, and the cue's effects stay as they were (`fx`).
+  private blind: { fids: Record<string, { to: Resolved; out?: boolean } | null>; fx: string[] } | null = null;
+  keep(fids: string[]) {
+    if (!this.running || !fids.length) return;
+    const b = this.blind ??= { fids: {}, fx: [...this.fxTo] };
+    for (const id of fids) if (!(id in b.fids)) { const tr = this.tracks[id]; b.fids[id] = tr ? { to: tr.to, ...(tr.out ? { out: true } : {}) } : null; }
+  }
+  kept(): string[] { return this.blind ? Object.keys(this.blind.fids) : []; }
+  // ...and let them go (`fids`: only those; none: all, and the cue's effects): at once (`fade` 0, for
+  // when they keep what the cue has now anyway) or fading from where they are to the cue as it is now
+  letGo(list: CueList, presets: Map<string, Preset>, now: number, fids?: string[], fade = 0, fxLights?: (effect: string) => string[], litElsewhere?: () => Map<string, string>) {
+    const b = this.blind;
+    if (!b) return;
+    const ids = (fids ?? Object.keys(b.fids)).filter((id) => id in b.fids), cur = fade > 0 ? this.look(now) : {};
+    if (fids) { for (const id of ids) delete b.fids[id]; if (!Object.keys(b.fids).length && same(b.fx, this.fxTo)) this.blind = null; }
+    else this.blind = null;
+    this.refresh(list, presets, fxLights, litElsewhere);
+    if (fade <= 0) return;
+    for (const id of ids) {
+      const tr = this.tracks[id];
+      if (!tr) continue;
+      let from = cur[id];
+      if (!from) { from = { ...tr.to }; for (const k of LEVELS) if (from[k] !== undefined) from[k] = 0; zeroCells(from); }
+      tr.from = from; tr.at = now; tr.fade = fade; tr.fadeOut = fade;
+      delete tr.times; delete tr.done; delete tr.taken;
+    }
+  }
   // the looks played since the list started, by cue id, each once (its last time), oldest first: a
   // reload plays them again in that order and gets the same stage (each look set what it names)
   played: string[] = [];
@@ -380,6 +409,7 @@ export class ListPlayer {
     }
     this.markHeld = held;
     this.tracks = tracks;
+    this.blind = null;                          // (a GO, Back or jump: the cue as it is now)
     this.exact = exact;
     this.own = own || !!after;
     if (!this.running || this.releasing) this.played = [];
@@ -427,16 +457,18 @@ export class ListPlayer {
     if (i < 0) return;
     this.trackCache = null;                    // (a cue changed: from the top again)
     const target = this.exact || this.own ? ownLook(list.cues[i], presets) : trackedLook(list, i, presets);
+    const b = this.blind;
     if (this.own) {
       // a look: what it names now (the rest stays as it is)
       for (const [id, v] of Object.entries(target)) {
+        if (b && id in b.fids) continue;       // (kept as it is until the next GO)
         const tr = this.tracks[id];
         if (tr) { tr.to = overlay(tr.to, v); tr.out = false; delete tr.done; } else this.tracks[id] = { from: v, to: v, at: this.cueAt, fade: 0, fadeOut: 0 };
       }
       // an effect kept from before gives way once the look names its lights (as a jump would)
       const fx = list.cues[i].effects ?? [], named = list.cues[i].values;
       if (fxLights) this.keptFx = this.keptFx.filter((e) => fxLights(e).every((f) => !(f in named)));
-      this.fxTo = [...fx, ...this.keptFx.filter((e) => !fx.includes(e))];
+      this.fxTo = b ? b.fx : [...fx, ...this.keptFx.filter((e) => !fx.includes(e))];
       return;
     }
     const marks = !this.exact && marksMoves(list) ? marksAt(list, i, presets, target, fxLights) : {};
@@ -446,6 +478,8 @@ export class ListPlayer {
     for (const id of fresh) { const by = others?.get(id); if (by !== undefined) { this.markHeld = { ...this.markHeld, [id]: by }; delete marks[id]; } }
     if (!marksMoves(list)) this.markHeld = {};
     for (const id of Object.keys(marks)) target[id] ??= {};
+    // (lights kept as they are until the next GO: what they had, not what the cue says now)
+    if (b) for (const [id, k] of Object.entries(b.fids)) { if (k && !k.out) target[id] = k.to; else delete target[id]; }
     for (const [id, tr] of Object.entries(this.tracks)) {
       const v = target[id];
       if (!v) {
@@ -475,7 +509,7 @@ export class ListPlayer {
       // (dark all along in this cue: it can go now, from the cue's start)
       tr.mark = { to: m.to, at: isDark(tr.from) && isDark(tr.to) ? this.cueAt : trackEnd(tr) + markDelayOf(list), fade: this.fade, ...(this.times ? { times: this.times } : {}) };
     }
-    this.fxTo = list.cues[i].effects ?? [];
+    this.fxTo = b ? b.fx : list.cues[i].effects ?? [];
   }
 
   // The next cue index for GO, or -1 at the end of a list that doesn't loop.
@@ -493,7 +527,7 @@ export class ListPlayer {
 
   stop() {
     this.running = false; this.releasing = false; this.flashing = false; this.holding = false;
-    this.index = -1; this.cueId = ''; this.gone = false; this.tracks = {}; this.fxFrom = []; this.fxTo = []; this.keptFx = []; this.played = []; this.markHeld = {};
+    this.index = -1; this.cueId = ''; this.gone = false; this.tracks = {}; this.fxFrom = []; this.fxTo = []; this.keptFx = []; this.played = []; this.markHeld = {}; this.blind = null;
   }
 
   // When the cue on stage moves on by itself (Infinity: it waits for a GO)

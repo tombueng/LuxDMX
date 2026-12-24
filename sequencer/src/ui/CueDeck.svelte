@@ -14,11 +14,11 @@
   import NumField from './NumField.svelte';
   import Help from './Help.svelte';
   import CueInspector from './CueInspector.svelte';
-  import { editUnseen, newUnseen, saveUnseen } from './unseen';
+  import { editUnseen, newUnseen } from './unseen';
   import { app } from '../app.svelte';
   import { dialogOpen, focusSelect, spaceIsGo, spaceTypes, ui, listKeys, menuKey, asPercent, tablist, roving } from './ui.svelte';
   import { partials } from './partialLooks';
-  import { hazeSet, othersDark, saidHaze, saidPasted, saidRecorded, saidTracked } from './recorded';
+  import { othersDark, saidPasted, saidRecorded, saidTracked, sayEdit } from './recorded';
   import { layoutKey, lookSvg, svgImage } from './thumb';
   import type { Advance, Cue, CueList } from '../model/types';
   import { whileShown } from './shown.svelte';
@@ -88,17 +88,10 @@
   // shows something else. The live cue by id: while cues are added or removed the index can be a
   // tick behind, the id never is.
   const liveCue = $derived(list && st?.running ? list.cues.find((c) => c.id === st.cue) : undefined);
-  const updateTarget = $derived(app.unseen?.fresh ? undefined : app.unseenCue ?? (list ? list.cues.find((c) => c.id === app.cueSel[app.cueSel.length - 1]) ?? liveCue : undefined));
+  // (where it goes is the app's, the U key's too, R30-14; read again when the stage or the pick moves)
+  const updateTarget = $derived.by(() => { void liveCue; void app.cueSel; void app.unseen; return list ? app.updateTarget()?.cue : undefined; });
   const updateElsewhere = $derived(!app.unseen && !!updateTarget && !!liveCue && updateTarget.id !== liveCue.id);
-  function update(on?: Cue) {
-    const c = on ?? updateTarget;
-    if (c && c === app.unseenCue) return saveUnseen();
-    if (!c) return ui.toast('Play or select the cue to update first');
-    const hz = hazeSet(), ok = app.updateCue(c.id), said = `"${c.name}" updated with your changes`;
-    if (ok && hz && saidHaze(app.currentList, c.id, said)) return;
-    if (ok && saidTracked(said)) return;
-    ui.toast(ok ? said : 'Nothing to update: change some lights first');
-  }
+  function update(on?: Cue) { sayEdit(app.update(on && list ? { list: list.id, cue: on.id } : undefined)); }
   const copy = async () => { const n = await app.copyCues(); if (n) ui.toast(`Copied ${n} cue${n > 1 ? 's' : ''}`); };
   const cut = async () => { const n = await app.cutCues(); if (n && !saidTracked(`Cut ${n} cue${n > 1 ? 's' : ''}`)) ui.toast(`Cut ${n} cue${n > 1 ? 's' : ''}`); };
   const paste = async () => { const n = await app.pasteCues(); if (n) saidPasted(n); else ui.toast('Nothing to paste'); };

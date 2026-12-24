@@ -6,6 +6,7 @@ import { partialOf } from '../model/partial';
 import { lampOf } from './partialLooks';
 import { saidFresh } from './unseen';
 import type { CueList } from '../model/types';
+import type { EditResult } from '../app/edit';
 
 // This very moment, straight after a change: the plain copy when it's that (just saved, as after
 // Record: reading the live show's proxies took 50 ms on a 300 cue list, twice), else the live show
@@ -63,16 +64,31 @@ export function saidHaze(listId: string, cueId: string, said: string): boolean {
   return true;
 }
 
-// An edit to a play that changed the cues after it (it tracks on, R22-5): said with how far, and one
-// tap to keep it to that cue (or, after a move, to keep the cues' looks). False: nothing to say.
+// What an edit did, said (R30-8): every record, update and save path hands its result here, so each
+// says the same things the same way. In this order: why nothing happened; haze that stops at the next GO
+// (with the way to keep it running); how far it tracks on (R22-5, with Cue only, or after a move the
+// way to keep the cues' looks), and what the stage did; else what it did, with its one next step or Undo.
+export function sayEdit(r: EditResult, ms = 2500): void {
+  if (!r.ok) { ui.toast(r.said, 4000); return; }
+  const said = r.stage ? `${r.said}. ${r.stage}` : r.said;
+  if (r.haze && r.list && r.cue && saidHaze(r.list, r.cue, said)) return;
+  if (r.tracks) {
+    const move = !!r.move;
+    ui.toast(`${r.said}. ${r.tracks}${r.stage ? `. ${r.stage}` : ''}`, 10000, { label: move ? 'Keep their looks' : 'Cue only', run: () => {
+      if (app.cueOnly()) app.toastUndo(move ? 'The cues look as they did before the move' : 'Cue only: the cues after it look as they did');
+      else ui.toast('Something else changed since: nothing was put back', 4000);
+    } });
+    return;
+  }
+  if (r.action) ui.toast(said, 10000, r.action);
+  else if (r.undo) app.toastUndo(said);
+  else ui.toast(said, ms);
+}
+// An edit to a play that changed the cues after it: said as sayEdit says it. False: nothing to say.
 export function saidTracked(said: string): boolean {
-  const t = app.trackSaid;
-  if (!t) return false;
-  const move = app.trackNote?.kind === 'move';
-  ui.toast(`${said}. ${t}`, 10000, { label: move ? 'Keep their looks' : 'Cue only', run: () => {
-    if (app.cueOnly()) app.toastUndo(move ? 'The cues look as they did before the move' : 'Cue only: the cues after it look as they did');
-    else ui.toast('Something else changed since: nothing was put back', 4000);
-  } });
+  const r = app.edited({ ok: true, said });
+  if (!r.tracks) return false;
+  sayEdit(r);
   return true;
 }
 // A paste into a play: cues that look different here than where they came from (they bring only their
@@ -98,8 +114,9 @@ export function saidRecorded(ok: boolean, said = 'Recorded', nothing = 'Nothing 
   if (ok && app.recordedUnseen) return saidFresh(true);
   if (!ok) { ui.toast(app.unseen?.shown ? `Save or leave "${app.unseenCue?.name}" first: Record stores what's on stage` : nothing); return; }
   const id = app.cueSel[app.cueSel.length - 1], list = app.show.cueLists.find((l) => l.cues.some((c) => c.id === id));
-  if (list && saidHaze(list.id, id, said)) return;
-  if (saidTracked(said)) return;
+  // (haze and tracking said as every edit says them, R30-8)
+  const r = app.edited({ ok: true, said, list: list?.id, cue: id }, true);
+  if (r.haze || r.tracks) return sayEdit(r);
   const p = list && now(list).get(id);
   // (its name is made from what's in it: say it, and a tap or F2 gives it one of your own)
   if (!p) {

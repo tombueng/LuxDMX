@@ -864,10 +864,22 @@ Three more demos come with their own room on the 3D stage:
   says *Next to a house desk… priority, shared* while something is set).
 - **Edit off stage** (Program, next to Update, or right-click a cue): change a look while another one
   plays. Program shows the look you're changing, the lights go on with what's on stage, also when you
-  go to Live and press GO. *Save it* stores it (the look on stage itself changes then, at once),
-  *Leave* keeps it as it was. Record waits until you're done. A reload of the page keeps what you
+  go to Live and press GO. *Save it* stores it (U does the same while you edit off stage, never the
+  cue on stage), *Leave* keeps it as it was. Record waits until you're done. A reload of the page keeps what you
   were changing, and so does starting on another look (the message has *Go on editing*). Colours
   you set by hand on stage and didn't record come back after a reload too.
+  **Saving never changes the stage** (the blind rule, as on a desk's blind). When what you saved
+  reaches the cue on stage (you changed that very cue, or in a play it tracks on into it: notes on
+  cue 1 while cue 3 runs and cue 2 and 3 don't set that light), the lights you touched keep what
+  they show until that list's next GO, Back or jump, which play the cue as it is now. The bar warns
+  before you save (*This tracks on into "Window", the cue on stage...*) and then has **Save cue
+  only** too: the change stays in the cue you edit, the cues after it look as they did. The message
+  after Save says how far it tracks (*It tracks on into cues 2 to 3*) with **Cue only**, and what the
+  stage did (*"Window" is on stage and keeps its look until the next GO*, or *The stage didn't
+  change*). When it was the cue on stage itself the message has **Fade it in (3 s)** to show it now
+  without a snap. Something else that changes the cue on stage meanwhile (an Update on stage of the
+  same lights) shows those lights as the cue has them then; a reload of the page plays the cue as it
+  is.
 - **New off stage** (Program, next to Edit off stage, or Ctrl+K "New look off stage"): build a new
   look without the room seeing it, the band still on the look that plays. Program starts from dark
   (always, whatever is on stage), the same bar says *New look off stage*, and you set lights and try
@@ -917,9 +929,13 @@ Three more demos come with their own room on the 3D stage:
   one is which in the room (with cells picked: just those cells, the rest of their light dark). Not
   recorded.
 - **Program from the keyboard** (not while typing in a field): 1 to 9, 0 and F set the selected
-  lights' level, **R** records, **C** clears the programmer, **U** updates the look on stage with
-  what you changed, **H** highlights. A look tapped on Live becomes the picked card in Program,
-  as with GO, so Update goes into the look that's playing. U (or Record) pressed while a cue is
+  lights' level, **R** records, **C** clears the programmer, **U** updates with what you changed,
+  **H** highlights. U goes exactly where the **Update** button goes (its label names the cue): the
+  look you're changing off stage (that's its Save); else the card you picked, with *"Window" is on
+  stage* in the message when that's another cue; else the cue on stage of the open list. While you
+  build a new look off stage it does nothing and says why. After a GO or a look tapped on Live the
+  picked card follows the stage, so Update goes into the look that's playing. The Console's Update
+  and the command line's `update` stay with the cue on stage of the list Live plays. U (or Record) pressed while a cue is
   still fading stores where the fade is going, not the level it happens to be at: "warmer" 3 s
   into a 10 s sunrise changes the colour, and the cue still comes up to full.
 - **Fog** buttons only fog while held, and switch off after their maximum even if you keep holding.

@@ -29,6 +29,7 @@ import { autoNext, autoNextBy, autoEveryFor, bySize, sectionEnergy, type Energy 
 import { looksFor } from './content/lightSong';
 import type { OneGuess, OneWhy } from './input/downbeat';
 import { openFresh, openUnseen, type Unseen } from './app/unseen';
+import type { EditResult } from './app/edit';
 import { cueRisk, isGated, isHeld, isKinetic, isMachine, listRisk } from './model/safety';
 import { machines, plainFrom } from './ui/risk';
 import { addStandardPresets, standardPresets } from './content/presets';
@@ -142,6 +143,8 @@ export const MAX_FOG = 60;          // and a fog button, whatever its own maximu
 // the Drop's hit Auto GO fires on a drop ("by the energy", its hit ticked): a bar long, then let go
 // (deleting this many cues at once asks first, review 28)
 export const DELETE_ASKS = 5;
+// seconds a look saved off stage into the cue on stage takes to fade in, when asked to (R30-2)
+export const KEPT_FADE = 3;
 const AUTO_DROP: Widget = { id: 'auto:drop', type: 'special', do: 'drop' };
 const fmtPer = (s: number) => (s % 60 ? `${s} s` : `${s / 60} min`);
 const fmtWait = (s: number) => (s < 60 ? `${Math.ceil(s)} s` : `${Math.floor(s / 60)}:${String(Math.ceil(s % 60)).padStart(2, '0')}`);
@@ -282,14 +285,112 @@ class App {
     this.liveFx = this.engine.liveEffects();
     return { list: u.list, cue: u.cue, ...(u.fresh ? { fresh: true } : {}), values, fx };
   }
-  saveUnseen(): boolean {
+  saveUnseen(opt: { cueOnly?: boolean } = {}): boolean { return this.saveOffStage(opt).ok; }
+  // Save of a look changed off stage, and what it did (R30-2). It never changes the stage: when the
+  // look reaches the cue on stage (it's that cue, or it tracks on into it), the lights it touches keep
+  // what they show until that list's next GO, Back or jump (the blind rule), and the message says so,
+  // with Cue only when it tracks on, or the way to fade it in now when it's the cue on stage itself.
+  // `cueOnly`: what it changed stays in that cue (the cues after it look as they did).
+  saveOffStage(opt: { cueOnly?: boolean } = {}): EditResult {
     const u = this.unseen;
-    if (!u) return false;
+    if (!u) return { ok: false, said: 'Nothing is being changed off stage' };
     this.swapUnseen(true);
-    if (u.fresh) return this.recordFresh();
-    const ok = this.updateCue(u.cue, u.list);
+    if (u.fresh) return this.freshSaid(this.recordFresh());
+    const l = this.show.cueLists.find((x) => x.id === u.list), c = l?.cues.find((x) => x.id === u.cue), name = c?.name ?? '';
+    const ids = Object.keys(this.programmer), fx = this.handEffects(), hz = this.hazed();
+    const st = this.engine.status(u.list), live = l && st.running && !st.releasing ? l.cues.find((x) => x.id === st.cue) : undefined;
+    const before = live ? this.liveOf(u.list, ids) : '';
+    // (kept before the cue changes: the output thread gets the same order)
+    if (live && (ids.length || fx.length)) this.engine.keepLook(u.list, ids);
+    const ok = this.updateCue(u.cue, u.list, opt);
     this.leaveUnseen();
-    return ok;
+    if (!ok) { if (live) this.engine.letKeptGo(u.list); return { ok: false, said: `"${name}" is as it was: nothing changed` }; }
+    const isLive = live?.id === u.cue, reached = !!live && (this.liveOf(u.list, ids) !== before || (isLive && fx.length > 0));
+    if (live && !reached) this.engine.letKeptGo(u.list);
+    const r = this.edited({ ok: true, said: `"${name}" saved${opt.cueOnly ? ' (cue only)' : ''}`, list: u.list, cue: u.cue }, hz);
+    if (!reached) return { ...r, stage: "The stage didn't change", undo: true };
+    const listId = u.list;
+    return { ...r, undo: true,
+      stage: isLive ? `It's the cue on stage: the lights keep their look until the next GO` : `"${live!.name}" is on stage and keeps its look until the next GO`,
+      ...(isLive ? { action: { label: `Fade it in (${KEPT_FADE} s)`, run: () => { this.engine.letKeptGo(listId, undefined, KEPT_FADE); ui.toast(`Fading "${name}" in over ${KEPT_FADE} s`, 3000); } } } : {}) };
+  }
+  // A new look saved off stage: what it's called and where it went, and the way to put it on stage
+  freshSaid(ok: boolean): EditResult {
+    if (!ok) return { ok: false, said: 'Nothing in the new look yet: pick some lights and set them first' };
+    const id = this.recordedUnseen, list = this.show.cueLists.find((l) => l.cues.some((c) => c.id === id)), c = list?.cues.find((x) => x.id === id);
+    if (!list || !c) return { ok: true, said: 'Saved as a new look' };
+    return { ok: true, said: `"${c.name}" saved as a new look in ${list.name}`, stage: "The stage didn't change", list: list.id, cue: c.id, action: { label: 'Show it now', run: () => {
+      const i = list.cues.findIndex((x) => x.id === c.id);
+      if (i >= 0) this.jump(list.id, i);
+    } } };
+  }
+  // What the cue on stage of a list plays for these lights (and its effects), as text to compare
+  // before and after an edit: '' when the list isn't on stage
+  private liveOf(listId: string, fids: string[]): string {
+    const l = this.show.cueLists.find((x) => x.id === listId), st = this.engine.status(listId);
+    const i = l && st.running && !st.releasing ? l.cues.findIndex((c) => c.id === st.cue) : -1;
+    if (!l || i < 0) return '';
+    const v = isPlay(l) ? trackedValues(l.cues, i) : l.cues[i].values;
+    return JSON.stringify(fids.map((f) => v[f] ?? null)) + JSON.stringify(l.cues[i].effects ?? []);
+  }
+  // Before Save, for the bar: the cue on stage this edit reaches, if any (it's that cue, or in a play
+  // a light it sets isn't set again by any cue up to the one on stage). `same`: it's the cue on stage.
+  unseenReaches(): { live: string; same: boolean } | null {
+    const u = this.unseen;
+    if (!u || u.fresh) return null;
+    const l = this.show.cueLists.find((x) => x.id === u.list), st = this.status[u.list];
+    if (!l || !st?.running || st.releasing) return null;
+    const li = l.cues.findIndex((c) => c.id === st.cue), ei = l.cues.findIndex((c) => c.id === u.cue);
+    if (li < 0 || ei < 0) return null;
+    const live = l.cues[li], prog = this.unseen?.shown ? this.programmer : u.aside;
+    if (!Object.keys(prog).length) return null;
+    if (ei === li) return { live: live.name, same: true };
+    if (!isPlay(l) || ei > li) return null;
+    const between = l.cues.slice(ei + 1, li + 1);
+    for (const [fid, v] of Object.entries(prog)) for (const k of Object.keys(v)) {
+      if (!between.some((c) => (c.values[fid] as Record<string, unknown> | undefined)?.[k] !== undefined)) return { live: live.name, same: false };
+    }
+    return null;
+  }
+  // the programmer puts haze in (what's said about haze in a play only then, not at every update of a hazy cue)
+  private hazed() { return Object.values(this.programmer).some((v) => typeof v.haze === 'number' && v.haze > 0); }
+  // An edit's result with what it did to the cues after it (tracks on, Cue only) and haze that stops
+  // at the next GO (`hazed`: the edit put haze in). Every path's result goes through here (R30-8).
+  edited(r: EditResult, hazed = false): EditResult {
+    if (!r.ok) return r;
+    const tracks = this.trackSaid;
+    return { ...r, ...(tracks ? { tracks, ...(this.trackNote?.kind === 'move' ? { move: true } : {}) } : {}),
+      ...(hazed && r.list && r.cue && this.hazeStops(r.list, r.cue).length ? { haze: true } : {}) };
+  }
+  // Where Update goes, the U key and the Update button alike (R30-14): the look being changed off
+  // stage; else the card picked in the open list (the last of several: after a GO the selection follows
+  // the stage, so that's the cue on stage); else its cue on stage. None: a new look built off stage
+  // (Save makes it a cue), or nothing picked and nothing playing.
+  updateTarget(): { list: CueList; cue: Cue; offStage?: boolean; live?: Cue } | undefined {
+    const u = this.unseen;
+    if (u?.fresh) return undefined;
+    if (u) { const l = this.show.cueLists.find((x) => x.id === u.list), c = l?.cues.find((x) => x.id === u.cue); return l && c ? { list: l, cue: c, offStage: true } : undefined; }
+    const l = this.list;
+    if (!l) return undefined;
+    const st = this.engine.status(l.id), live = st.running ? l.cues.find((c) => c.id === st.cue) : undefined;
+    const c = l.cues.find((x) => x.id === this.cueSel[this.cueSel.length - 1]) ?? live;
+    return c ? { list: l, cue: c, ...(live ? { live } : {}) } : undefined;
+  }
+  // Update (the U key, the Update button, a card's "Update with my changes"): into `on`, else where
+  // updateTarget says. While a look is changed off stage that's its Save: never the cue on stage (R30-1).
+  update(on?: { list: string; cue: string }): EditResult {
+    const u = this.unseen;
+    if (u?.fresh && u.shown) return { ok: false, said: 'This is a new look: Save it (or Record) to make it a cue' };
+    const t = on ? (() => { const l = this.show.cueLists.find((x) => x.id === on.list), c = l?.cues.find((x) => x.id === on.cue); return l && c ? { list: l, cue: c, offStage: !!u && !u.fresh && u.cue === c.id, live: undefined as Cue | undefined } : undefined; })() : this.updateTarget();
+    if (!t) return { ok: false, said: 'Play or select the cue to update first' };
+    if (u?.shown && !u.fresh) {
+      if (t.cue.id !== u.cue) return { ok: false, said: `Save or leave "${this.unseenCue?.name ?? ''}" first: you're changing it off stage` };
+      return this.saveOffStage();
+    }
+    const hz = this.hazed(), ok = this.updateCue(t.cue.id, t.list.id);
+    if (!ok) return { ok: false, said: 'Nothing to update: change some lights first' };
+    const elsewhere = t.live && t.live.id !== t.cue.id ? t.live : undefined;
+    return this.edited({ ok: true, said: `"${t.cue.name}" updated with your changes${elsewhere ? `. "${elsewhere.name}" is on stage` : ''}`, list: t.list.id, cue: t.cue.id }, hz);
   }
   // (the two programmers change places: Program has the edit's, everything else the stage's)
   private swapUnseen(shown: boolean) {
@@ -2489,11 +2590,15 @@ class App {
     return r === 'hazard' || r === 'once' ? ' (safe, nothing fires: not armed)' : '';
   }
   // (the cue on stage in the list Live plays, or in `in`)
-  updateOnStage(inList?: CueList, opt: { cueOnly?: boolean } = {}): { ok: boolean; said: string; list?: string; cue?: string } {
+  // (the Console's Update and its command line: the programmer the stage has. While a look is changed
+  // off stage and Program shows it, the programmer is that edit's: never into the cue on stage, R30-1)
+  updateOnStage(inList?: CueList, opt: { cueOnly?: boolean } = {}): EditResult {
+    if (this.unseen?.shown && !this.unseen.fresh) return { ok: false, said: `Save or leave "${this.unseenCue?.name ?? ''}" first: you're changing it off stage` };
     const l = inList ?? this.liveList, st = l ? this.engine.status(l.id) : undefined;
     const cue = l && st?.running ? l.cues[st.at] : undefined;
     if (!l || !cue) return { ok: false, said: l && inList ? `${l.name} isn't playing: GO it first, or update cue 5 in it` : 'No cue on stage to update: GO first' };
-    return this.updateCue(cue.id, l.id, opt) ? { ok: true, said: `Updated ${cue.name} in ${l.name}${opt.cueOnly ? ' (cue only)' : ''}`, list: l.id, cue: cue.id } : { ok: false, said: 'Nothing changed to update' };
+    const hz = this.hazed();
+    return this.updateCue(cue.id, l.id, opt) ? this.edited({ ok: true, said: `Updated ${cue.name} in ${l.name}${opt.cueOnly ? ' (cue only)' : ''}`, list: l.id, cue: cue.id }, hz) : { ok: false, said: 'Nothing changed to update' };
   }
   // An encoder turned: each selected light (its picked cells) from where it is now, so a fan or a
   // spread stays a fan or a spread. `hue` and `sat` turn the colour round the wheel / towards white.
@@ -3619,6 +3724,8 @@ class App {
   // `opt.cueOnly`: the cues after it look as they did (what it changed doesn't track on, R22-5)
   updateCue(id: string, listId = this.currentList, opt: { cueOnly?: boolean } = {}): boolean {
     if (this.unseen?.fresh && this.unseen.shown) return false;     // (a new look off stage goes in as its own cue: Save)
+    // (the programmer is an off-stage edit's: it goes into that cue only, R30-1)
+    if (this.unseen?.shown && (this.unseen.cue !== id || this.unseen.list !== listId)) return false;
     const list = this.show.cueLists.find((l) => l.id === listId), c = list?.cues.find((x) => x.id === id);
     const ids = Object.keys(this.programmer);
     const fx = this.handEffects();
@@ -3652,6 +3759,9 @@ class App {
     this.thread.showChanged();
     if (this.holdUndo) this.markDirty(30); else this.checkpoint(true);
     this.stampNote();
+    // (an update on stage: lights an earlier off-stage save kept as they were show what the cue has now,
+    // which is what the programmer just showed)
+    if (!this.unseen?.shown && this.engine.keptLook(list.id).length) this.engine.letKeptGo(list.id, ids);
     this.engine.refresh();                     // if it's on stage, it shows the update right away
     return true;
   }

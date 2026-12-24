@@ -16,7 +16,7 @@
   import { app } from '../app.svelte';
   import { dialogOpen, tablist, typesText, ui } from './ui.svelte';
   import { clearProgrammer } from './clear.svelte';
-  import { hazeSet, saidHaze, saidRecorded, saidTracked } from './recorded';
+  import { saidRecorded, sayEdit } from './recorded';
   import { setContext } from 'svelte';
 
   // App.svelte keeps this view while another is shown. Hidden, it rests: the plan and the DMX line
@@ -86,7 +86,8 @@
     else if (e.key.toLowerCase() === 'r' && !e.shiftKey) { e.preventDefault(); app.keySaved = e.code; record(); }
     // (hands on the keys while busking: Clear, Update the look on stage, Highlight, review 17)
     else if (e.key.toLowerCase() === 'c' && !e.shiftKey && Object.keys(app.programmer).length) { e.preventDefault(); clearProgrammer(); }
-    else if (e.key.toLowerCase() === 'u' && !e.shiftKey) { e.preventDefault(); app.keySaved = e.code; const hz = hazeSet(), r = app.updateOnStage(); if (!(hz && r.cue && saidHaze(r.list!, r.cue, r.said)) && !(r.ok && saidTracked(r.said))) ui.toast(r.said, r.ok ? 2500 : 4000); }
+    // (U goes where the Update button goes, R30-14: while a look is changed off stage that's its Save, never the cue on stage, R30-1)
+    else if (e.key.toLowerCase() === 'u' && !e.shiftKey) { e.preventDefault(); app.keySaved = e.code; sayEdit(app.update()); }
     else if (e.key.toLowerCase() === 'h' && !e.shiftKey && (app.selected.length || app.highlight)) { e.preventDefault(); app.highlight = !app.highlight; }
   }
   function record() { saidRecorded(app.record()); }
