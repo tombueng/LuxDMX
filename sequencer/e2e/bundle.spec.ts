@@ -23,7 +23,8 @@ test('"Save with its songs" takes the song along: opened in a browser that never
   await startTemplate(page, 'Bar');
   await page.locator('.top .modes').getByRole('tab', { name: 'Timeline' }).click();
   await page.locator('.tlv .song input[type=file]').setInputFiles({ name: 'Our song.wav', mimeType: 'audio/wav', buffer: wav() });
-  await expect.poll(() => page.evaluate(() => (window as any).__luxdmx.show.timeline?.audio?.store ?? ''), { timeout: 20000 }).toContain('Our song.wav');
+  // (kept under a fingerprint of its bytes, R33-1)
+  await expect.poll(() => page.evaluate(() => (window as any).__luxdmx.show.timeline?.audio?.store ?? ''), { timeout: 20000 }).toMatch(/^(sha256|h53)-/);
   // the plain file: it says the song stays behind
   await page.locator('.top .show').click();
   const m = page.getByRole('dialog', { name: 'Shows' });
