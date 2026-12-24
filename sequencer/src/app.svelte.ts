@@ -12,7 +12,7 @@ import { focusEntry, focusOf, hangOf, putFocus, putHang, putRoom, roomOf, sameHa
 import { positionsToPresets, type PositionPass } from './model/positionPresets';
 import { DEFAULT_PRIO, setOutputs } from './output/wire';
 import { cleanHost, hostProblem } from './model/host';
-import { emptyShow, mayUseCells, mendPastedCue, parseShow, serializeFrom, serializeShow, usesCells, FormatError, FORMAT_VERSION, type ShowHead } from './model/format';
+import { mendPastedCue, parseShow, serializeShow, FormatError, FORMAT_VERSION, type ShowHead } from './model/format';
 import { capsOf, channelMap, withSpans, headCellsOf, isFogTimer, isLooks, isPlay, kindOf, lightName, modeOf, typeMap, type FixtureKind } from './model/library';
 import { isWide, layoutOfLight, placesOfLight, spansOf } from './model/pixelLayout';
 import { ledOfLight, ledShown, unservedPixels } from './app/leds';
@@ -32,7 +32,7 @@ import { openFresh, openUnseen, type Unseen } from './app/unseen';
 import type { EditResult } from './app/edit';
 import { cueRisk, isGated, isHeld, isKinetic, isMachine, listRisk } from './model/safety';
 import { machines, plainFrom } from './ui/risk';
-import { addStandardPresets, standardPresets } from './content/presets';
+import { addStandardPresets } from './content/presets';
 import { buskingPages, isMachineList } from './content/busking';
 import { fromQxw, type QxwReport } from './import/qxw';
 import { toQxw } from './export/qxw';
@@ -61,21 +61,19 @@ import { guessPlace, type Place } from './model/sun';
 import { actionText } from './model/actions';
 import { cctColor, fitLook, slotsOf, tintColor, whiteTemperature } from './engine/render';
 import { MusicListener, type MusicState } from './input/audio';
-import { listShows, readShow, writeShow, deleteShow as dbDelete, listMyTypes, saveMyType, deleteMyType, setOnBlocked, type ShowMeta } from './store/shows';
+import { readShow, writeShow, listMyTypes, saveMyType, deleteMyType, setOnBlocked, type ShowMeta } from './store/shows';
 import { isBackup, makeBackup, readBackup, restoreShows, type Restored } from './store/backup';
-import { askToKeep } from './store/keepStorage';
 import { ui } from './ui/ui.svelte';
 import { copyClip, readClip } from './store/clipboard';
 import { bundle, isZip, storedOf, unbundle } from './store/bundle';
 import { History, hashText } from './app/history';
 import { Versions, versionWhen, whySaid } from './app/versions.svelte';
-import { deleteVersions, readVersion } from './store/versions';
+import { readVersion } from './store/versions';
 import { compareShows, type Comparison } from './model/compare';
 import { NOTE_MAX, RUN_MAX, notesCsv, notesHtml, notesText } from './model/notes';
 import { MIDI_CLOCK, CURRENT_SHOW, FILE_SAVED, HELD, LEFT_IN_LIVE, LIVING_ROOM, LAST_PLAYED, OUTPUT_LOCKED_LIVE, OUTPUT_TAB, PLAYING_TAB, SCHEDULE_LOOKED, UNDO_TAB, WAS_ARMED } from './store/kept';
 import { getModel, getSong, putModel, putSong } from './store/audio';
 import { moveCueRefs, prune, prunedText } from './model/prune';
-import { stageSvg } from './ui/thumb';
 import { cueLooks } from './engine/cuelook';
 import { DEFAULT_MARK_DELAY } from './engine/markMoves';
 import { cellLookAt, resolveValues } from './engine/resolve';
@@ -95,6 +93,9 @@ import type { BurstAttr, TimelineAction, TimelineItem } from './model/timeline';
 import { curvesAt, firstLook, nextPlayed, spanOf, keepSongUp, levelsAt, pickSong, songIndex, songName, songsOf, stateAt, burstSecs, burstsAt, isLightBurst } from './model/timeline';
 import * as rec from './app/recording.svelte';
 import { newId } from './app/ids';
+import * as store from './app/persist.svelte';
+import { KEY, KEY_ID, PRETTY_MAX, freshShow, textSum } from './app/persist.svelte';
+export { PRETTY_MAX };
 
 
 // per mode name: old cell -> new cell (null: gone); cells not in it stay where they are
@@ -107,10 +108,7 @@ type KeptSlot = NonNullable<Venue['kept']>[string][string];
 export interface TypeEdits { names?: Record<string, string>; channels?: Record<string, Record<number, number | null>> }
 const selKey = (ids: string[]) => [...ids].sort().join('\n');
 
-const KEY = 'luxdmx.seq.show';
 const FPS = 40;
-// a show file bigger than this (compact) is downloaded compact, not laid out for reading
-export const PRETTY_MAX = 1_000_000;
 const UNDO_DEPTH = 1000;            // undo steps kept (patches: a step is what changed, app/history.ts)
 const UNDO_BYTES = 30_000_000;      // and never more than this much text in the undo history
 const UNDO_KEPT_BYTES = 1_500_000;  // what of it survives a reload of the tab (sessionStorage)
@@ -170,7 +168,6 @@ export { newId };
 // was open (it carries that show's id). One this version can't read (made by a newer version, or
 // damaged) is left exactly where it is, and the app starts a new show next to it instead of
 // saving over it.
-const KEY_ID = 'luxdmx.seq.show.id';
 let loadError = '';
 let fromLocal = false;
 function loadShow(): Show {
@@ -188,9 +185,6 @@ function loadShow(): Show {
   }
   return freshShow();
 }
-// A new show: the standard presets, and effects that move every head the same way (shows from before
-// keep moving theirs as they were made)
-function freshShow() { const s = emptyShow(); addStandardPresets(s); s.settings.stageMoves = true; s.meta.id = newId('show'); return s; }
 const storedId = () => (loadError ? null : CURRENT_SHOW.get() || null);
 
 class App {
@@ -674,14 +668,14 @@ class App {
     untrack(() => { this.looksMemo = memo; });
     return m;
   });
-  private dirtyTimer: ReturnType<typeof setTimeout> | undefined;
+  dirtyTimer: ReturnType<typeof setTimeout> | undefined;
   // a click or a key may have changed the show and its save hasn't run yet (markDirty(…, false))
   savePending = false;
   // a save is booked (the timer above runs): the show may differ from lastSnap. Neither this nor
   // savePending: lastSnap is the show as it is (Record skips turning it into text once more)
   saveDue = false;
-  private writes = 0;
-  private channel: BroadcastChannel | null = null;
+  writes = 0;
+  channel: BroadcastChannel | null = null;
   readonly tabId = newId('t');
   loadError = loadError;
 
@@ -809,13 +803,13 @@ class App {
     } catch { /* no BroadcastChannel: fine */ }
   }
   otherTab = $state(false);
-  private otherTabs = new Set<string>();   // (the other tabs heard saving this show)
+  otherTabs = new Set<string>();   // (the other tabs heard saving this show)
   // (the channel may be closed by then: going away never throws)
-  private sayGone() { try { this.channel?.postMessage({ gone: true, tab: this.tabId }); } catch { /* closed */ } }
+  sayGone() { try { this.channel?.postMessage({ gone: true, tab: this.tabId }); } catch { /* closed */ } }
   // ...and the other tab's save is the newer one: what's in this tab is out of date, and its next
   // save would quietly drop what was done over there. The top bar offers to take that version.
   otherNewer = $state(false);
-  private otherSaves = 0;          // (saves heard from other tabs: one heard while a write was on its way still counts)
+  otherSaves = 0;          // (saves heard from other tabs: one heard while a write was on its way still counts)
   async takeOtherTab() {
     clearTimeout(this.dirtyTimer);
     this.pendingSave = null; clearTimeout(this.saveSoon); this.saveSoon = undefined;   // (this tab's version is the one let go)
@@ -1342,7 +1336,7 @@ class App {
   // played by hand stays). Catching up (just started, or the tablet slept) puts the look on at once,
   // without its fade or actions: the box has been holding a look all along.
   private schedAt = -1e9;
-  private schedLast = 0;            // when it last looked (ms since 1970); 0: not since the app started
+  schedLast = 0;            // when it last looked (ms since 1970); 0: not since the app started
   runSchedule(now = new Date()) {
     if (!this.started || this.coldPending) return;
     // One tab runs the timetable: the one holding the show's output. A second tab on the same show
@@ -1405,214 +1399,43 @@ class App {
     if (this.unseen || Object.keys(this.programmer).length || this.engine.liveEffects().length || Object.keys(this.live).length) return false;
     return this.saved && !this.savePending && !this.sfxArmed;
   }
-  markDirty(delay = 350, thread = true) {
-    if (thread) this.thread.showChanged();
-    if (!thread) this.savePending = true;
-    clearTimeout(this.dirtyTimer);
-    this.dirtyTimer = setTimeout(() => this.checkpoint(true), delay);
-    this.saveDue = true;
-  }
+  // (saving, the shows in this browser: the bodies are in app/persist.svelte.ts)
+  markDirty(delay = 350, thread = true) { return store.markDirty(this, delay, thread); }
   // Writing the show away (made into the file's text, the localStorage copy, the database) comes
   // after the next frame, not in the click that changed it: on a big show that's tens of ms, and
   // Record's card waited for it (R21-10). Saves made meanwhile are one write, of the newest. The top
   // bar says "…" from now until it's written. `now`: written straight away (and awaited).
   // Going away, hidden, frozen, or another show coming in: flushSave() writes what's waiting first.
-  private pendingSave: string | null = null;
-  private saveSoon: ReturnType<typeof setTimeout> | undefined;
-  private persist(json: string, now = false): Promise<void> {
-    this.saved = false;
-    this.pendingSave = json;
-    // (what the stored copy's text needs besides it, taken now, while the show is the one in it)
-    const s = this.show;
-    this.pendingHead = { json, cells: mayUseCells(json) && usesCells(s),
-      head: { format: s.format, formatVersion: s.formatVersion, minReaderVersion: s.minReaderVersion, requiredFeatures: s.requiredFeatures && [...s.requiredFeatures], meta: $state.snapshot(s.meta) as Show['meta'] } };
-    if (now) return this.flushSave();
-    if (this.saveSoon === undefined) {
-      // (after the frame the change is drawn in, when the page has a moment (a busy one: within a
-      // second); a hidden tab draws no frames: the timer then. Edits that come quicker than that are
-      // one write, of the newest.)
-      this.saveSoon = setTimeout(() => this.flushSave(), 1000);
-      if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => {
-        if (typeof requestIdleCallback === 'function') requestIdleCallback(() => this.flushSave(), { timeout: 1000 });
-        else setTimeout(() => this.flushSave(), 0);
-      });
-    }
-    return Promise.resolve();
-  }
-  flushSave(): Promise<void> {
-    clearTimeout(this.saveSoon); this.saveSoon = undefined;
-    const json = this.pendingSave;
-    if (json === null) return Promise.resolve();
-    this.pendingSave = null;
-    return this.writeNow(json);
-  }
-  private async writeNow(json: string) {
-    const n = ++this.writes;
-    this.saved = false;
-    const text = this.storedText(json);
-    // (the show it's of, taken with its text: after the wait below another show may be open, and its
-    // id got the old show's text, review 13)
-    const meta = this.metaOf();
-    const local = this.setLocal(text);
-    const seen = this.otherSaves;
-    if (this.otherNewer) this.keeping ??= this.keepOther();
-    if (this.keeping) await this.keeping;
-    try {
-      await writeShow(meta, text);
-      if (n === this.writes) { this.saved = true; this.saveFailed = false; this.savedAt = Date.now(); }    // an older write finishing late doesn't count
-      if (this.otherSaves === seen) this.otherNewer = false;    // (this one's is the newer now; the other tab hears so)
-      this.channel?.postMessage({ saved: meta.id, tab: this.tabId, sum: textSum(text) });
-      this.refreshShows();
-      void this.keepShows();
-    } catch {
-      // IndexedDB unavailable (private mode): the localStorage copy still holds the open show. Neither
-      // (the browser's storage full or blocked): nothing is kept, and that's said, not a "saving…"
-      // that never ends: a show file is the way out.
-      if (n !== this.writes) return;
-      this.saved = local; this.saveFailed = !local;
-      if (!local && !this.saidSaveFailed) {
-        this.saidSaveFailed = true;
-        ui.warn("This browser isn't keeping the show (its storage is full or blocked). Save it as a file: Shows, Save as file.", 12000);
-      }
-    }
-  }
+  pendingSave: string | null = null;
+  saveSoon: ReturnType<typeof setTimeout> | undefined;
+  private persist(json: string, now = false): Promise<void> { return store.persist(this, json, now); }
+  flushSave(): Promise<void> { return store.flushSave(this); }
   // The other tab saved this show after this one, and now this one saves over it: what was done there
   // stays, as a show of its own in Shows (one copy, the newest: it was just gone).
-  private keeping: Promise<void> | null = null;
-  private otherCopy: { show: string; id: string } | null = null;
-  private async keepOther() {
-    const of = this.showId;
-    try {
-      const text = await readShow(of);
-      if (!text) return;
-      const s = parseShow(text), first = this.otherCopy?.show !== of;
-      if (first) this.otherCopy = { show: of, id: newId('s') };
-      s.meta.name = `${s.meta.name || 'Untitled'} (from the other tab)`;
-      s.meta.id = newId('show');
-      await writeShow(this.metaOf(s, this.otherCopy!.id), serializeShow(s));
-      if (first) ui.toast(`This show was changed in another tab too. Yours is saved now, the other one is kept in Shows: "${s.meta.name}".`, 12000, { label: 'Open Shows', run: () => { ui.modal = 'shows'; } });
-    } catch { /* no store: the save itself says it */ }
-  }
+  keeping: Promise<void> | null = null;
+  otherCopy: { show: string; id: string } | null = null;
   // when the open show last really changed (a save alone isn't a change): written as meta.changed
   changedAt = new Date().toISOString();
-  // the show as its file text, with when it last changed (the show on screen keeps its old meta).
-  // A file to download is laid out for reading, unless the show is big (over a megabyte compact:
-  // a pixel wall with a colour per pixel; laid out it's three times that, and nobody reads it by hand).
-  fileText(show: Show = JSON.parse(JSON.stringify(this.show)), pretty = true): string {
-    show.meta.changed = this.changedAt;
-    return serializeShow(show, pretty && this.lastSnap.length < PRETTY_MAX);
-  }
+  fileText(show: Show = JSON.parse(JSON.stringify(this.show)), pretty = true): string { return store.fileText(this, show, pretty); }
   // What the browser keeps: compact, made from the save's text as it is (only the format fields and
   // the meta put in), not parsed and written out again; the long way when that can't be done.
-  private pendingHead: { json: string; cells: boolean; head: ShowHead } | null = null;
-  private storedText(json: string): string {
-    const h = this.pendingHead?.json === json ? this.pendingHead : null;
-    return (h && serializeFrom(json, h.head, h.cells, { changed: this.changedAt })) || this.fileText(JSON.parse(json), false);
-  }
+  pendingHead: { json: string; cells: boolean; head: ShowHead } | null = null;
   saveFailed = $state(false);
   savedAt = 0;                      // when this show was last saved (the save stamps a copy, the show on screen keeps its old meta)
-  // the show for paper: with when it was really last saved (it said when it was opened)
-  private forPaper(): Show {
-    const s = $state.snapshot(this.show) as Show;
-    if (this.savedAt) s.meta = { ...s.meta, modified: new Date(this.savedAt).toISOString() };
-    return s;
-  }
-  private saidSaveFailed = false;
-  // The quick copy, labelled with its show. If it doesn't fit, there's no copy at all rather than an
-  // old one (IndexedDB has the show either way).
-  private setLocal(text: string) {
-    try { localStorage.setItem(KEY_ID, this.showId); localStorage.setItem(KEY, text); return true; }
-    catch { try { localStorage.removeItem(KEY); localStorage.removeItem(KEY_ID); } catch { /* blocked */ } return false; }
-  }
-  private metaOf(show = this.show, id = this.showId): ShowMeta {
-    return {
-      id, name: show.meta.name || 'Untitled', modified: (show === this.show ? this.changedAt : show.meta.changed) || new Date().toISOString(), ...(show.meta.id ? { sid: show.meta.id } : {}), fixtures: show.fixtures.length,
-      cues: show.cueLists.reduce((n, l) => n + l.cues.length, 0), thumb: stageSvg(show.fixtures, this.fittedLook(), this.kinds, 160, 90, false, (id) => this.placesOf(id), (id) => this.caps(id).cells),
-    };
-  }
-  // The look without the masters, drawn the way each light can really show it (for pictures).
-  private fittedLook() {
-    const out: Record<string, Resolved> = {};
-    for (const [id, v] of Object.entries(this.look)) { const c = { ...v }; fitLook(c, this.caps(id), !!v.color); out[id] = c; }
-    return out;
-  }
-  async refreshShows() { try { this.shows = await listShows(); } catch { this.shows = []; } if (this.shows.length) void this.keepShows(); }
-  // the browser asked to keep the shows for good, once (store/keepStorage.ts)
-  async keepShows() { this.storageKept = await askToKeep(); }
-  // A show with nothing in it (the blank one a first start makes, a "New blank show" never used):
-  // left for another one, it goes, rather than sitting in the list as an empty "New show".
-  isBlank(): boolean {
-    const s = this.show, std = new Set(standardPresets(emptyShow()).map((p) => p.id));
-    return !s.fixtures.length && !s.groups.length && !s.effects.length && !s.pages.length && !s.outputs.devices.length
-      && s.cueLists.every((l) => !l.cues.length) && s.presets.every((p) => std.has(p.id)) && !s.timeline?.items?.length && !s.timeline?.audio
-      && !s.setlist && s.meta.name === emptyShow().meta.name;
-  }
-  async openShow(id: string) {
-    const blank = id !== this.showId && this.isBlank() ? this.showId : '';
-    if (!blank) this.checkpoint();             // the last edits of the open show first
-    const text = await readShow(id);
-    if (!text) throw new Error('that show is gone');
-    const notes: string[] = [];
-    const s = parseShow(text, notes);          // throws (and nothing changes) if it can't be read
-    this.replaceShow(s);
-    this.setShowId(id);
-    if (blank) { await dbDelete(blank).catch(() => {}); await this.refreshShows(); }
-    this.setLocal(text);
-    this.sayRepaired(notes);
-  }
-  // what loading a show had to put right (format.ts), said once: nothing is fixed silently
-  private sayRepaired(notes: string[]) {
-    if (!notes.length) return;
-    ui.toast(`Opened, with ${notes.length === 1 ? 'one thing' : `${notes.length} things`} put right: ${notes.slice(0, 3).join('; ')}${notes.length > 3 ? '; …' : ''}`, 10000);
-  }
-  // Save the current show first, then switch to a fresh one (blank or from a template).
-  async startShow(s: Show, saveCurrent = true) {
-    const blank = this.isBlank() ? this.showId : '';
-    if (saveCurrent && !blank) this.checkpoint(); else clearTimeout(this.dirtyTimer);
-    // (a name no other show here has: a template played twice is "Bar" and "Bar 2", not two "Bar"s)
-    const taken = new Set(this.shows.filter((x) => x.id !== blank).map((x) => x.name)), name = s.meta.name;
-    for (let n = 2; taken.has(s.meta.name); n++) s.meta.name = `${name} ${n}`;
-    if (!s.meta.id) s.meta.id = newId('show');      // (its own id, from now on in every file of it)
-    this.replaceShow(s);
-    this.setShowId(newId('s'));
-    await this.persist(this.lastSnap, true);
-    if (blank) { await dbDelete(blank).catch(() => {}); await this.refreshShows(); }
-  }
-  private setShowId(id: string) {
-    void this.flushSave();                     // (what waits is the old show's: written under its own id)
-    this.showId = id;
-    this.schedLast = Date.now();               // another show: its timetable goes on from now (no catching up)
-    // (this tab is on another show now: the others on the old one hear it's gone)
-    if (this.otherTabs.size) this.sayGone();
-    this.otherTab = false; this.otherNewer = false; this.otherTabs.clear();
-    CURRENT_SHOW.set(id);
-    this.versions.opened();
-  }
-  async duplicateShow(id: string) {
-    const text = id === this.showId ? this.fileText() : await readShow(id);
-    if (!text) return;
-    const s = parseShow(text);
-    s.meta.name = `${s.meta.name} (copy)`;
-    s.meta.id = newId('show');
-    await writeShow({ ...(this.shows.find((x) => x.id === id) ?? this.metaOf(s)), id: newId('s'), name: s.meta.name, modified: new Date().toISOString() }, serializeShow(s));
-    await this.refreshShows();
-  }
-  async renameShow(id: string, name: string) {
-    if (id === this.showId) { this.show.meta.name = name; this.checkpoint(); return; }
-    const text = await readShow(id);
-    const m = this.shows.find((x) => x.id === id);
-    if (!text || !m) return;
-    const s = parseShow(text); s.meta.name = name;
-    await writeShow({ ...m, name }, serializeShow(s));
-    await this.refreshShows();
-  }
-  // Deleting the open show switches to a new one without saving the deleted one again.
-  async deleteShow(id: string) {
-    await dbDelete(id);
-    await deleteVersions(id).catch(() => {});
-    if (id === this.showId) { await this.startShow(freshShow(), false); }
-    await this.refreshShows();
-  }
+  private forPaper(): Show { return store.forPaper(this); }
+  saidSaveFailed = false;
+  private setLocal(text: string) { return store.setLocal(this, text); }
+  private metaOf(show = this.show, id = this.showId): ShowMeta { return store.metaOf(this, show, id); }
+  refreshShows() { return store.refreshShows(this); }
+  keepShows() { return store.keepShows(this); }
+  isBlank(): boolean { return store.isBlank(this); }
+  openShow(id: string) { return store.openShow(this, id); }
+  private sayRepaired(notes: string[]) { return store.sayRepaired(this, notes); }
+  startShow(s: Show, saveCurrent = true) { return store.startShow(this, s, saveCurrent); }
+  private setShowId(id: string) { return store.setShowId(this, id); }
+  duplicateShow(id: string) { return store.duplicateShow(this, id); }
+  renameShow(id: string, name: string) { return store.renameShow(this, id, name); }
+  deleteShow(id: string) { return store.deleteShow(this, id); }
   modeOf(fixtureId: string) { return this.modes.get(fixtureId); }
   // where a ring's or a matrix's pixels are: the light's own wiring when it has one, else its type's
   // (by id: a card's picture asks for every light, and a find through the rig for each was a few
@@ -5349,7 +5172,7 @@ class App {
   // Another show is coming in (replaceShow): the engine's commands that stop the old one's lists
   // go to the output thread as they are, without the show (it's the old one still) and without a save.
   private replacing = false;
-  private replaceShow(s: Show) {
+  replaceShow(s: Show) {
     this.replacing = true; this.thread.holdShow = true;
     try { this.replaceShowNow(s); } finally { this.replacing = false; this.thread.holdShow = false; }
     // the output thread gets the show that's open now, at once (its text was just made for undo).
@@ -5397,14 +5220,6 @@ class App {
   }
 }
 
-// A quick fingerprint of a saved show (FNV-1a over the text): two tabs tell whether they hold the same.
-// (not counting when it was saved: a save stamps meta.modified, the show is the same)
-function textSum(text: string) {
-  const t = text.replace(/"modified":"[^"]*"/, '').replace(/,"changed":"[^"]*"/, '');   // (with its comma: the show on screen doesn't carry it, its saves do)
-  let h = 0x811c9dc5;
-  for (let i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 0x01000193);
-  return `${t.length}:${h >>> 0}`;
-}
 // (letters of any language stay: "Bühnenshow Größe" was saved as B_hnenshow_Gr_e)
 const fileName = (s: Show) => (s.meta.name || 'show').replace(/[^\p{L}\p{N}_-]+/gu, '_');
 // a show file's name with when it was saved ("Tour 2026-12-23 18.40"): two laptops' copies tell apart
