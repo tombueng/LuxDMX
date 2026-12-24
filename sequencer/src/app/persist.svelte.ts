@@ -82,7 +82,7 @@ export async function writeNow(app: App, json: string) {
   try {
     await writeShow(meta, text);
     if (n === app.writes) { app.saved = true; app.saveFailed = false; app.savedAt = Date.now(); }    // an older write finishing late doesn't count
-    if (app.otherSaves === seen) app.otherNewer = false;    // (app one's is the newer now; the other tab hears so)
+    if (app.otherSaves === seen) app.otherNewer = false;    // (this one's is the newer now; the other tab hears so)
     app.channel?.postMessage({ saved: meta.id, tab: app.tabId, sum: textSum(text) });
     refreshShows(app);
     void keepShows(app);
@@ -206,9 +206,12 @@ export function setShowId(app: App, id: string) {
   void flushSave(app);                     // (what waits is the old show's: written under its own id)
   app.showId = id;
   app.schedLast = Date.now();               // another show: its timetable goes on from now (no catching up)
-  // (app tab is on another show now: the others on the old one hear it's gone)
+  // (this tab is on another show now: the others on the old one hear it's gone)
   if (app.otherTabs.size) app.sayGone();
   app.otherTab = false; app.otherNewer = false; app.otherTabs.clear();
+  // (another tab playing the old show says nothing about this one: a second tab that started on the
+  // show playing next door and went to one of its own couldn't go on stage, review 32)
+  app.othersPlay = false;
   CURRENT_SHOW.set(id);
   app.versions.opened();
 }

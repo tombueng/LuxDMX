@@ -188,6 +188,9 @@ export const HELD = kept<Record<string, { v: number; at: number }>>('luxdmx.seq.
 export const OUTPUT_LOCKED_LIVE = kept('luxdmx.seq.output', 1, false, { 1: (o) => o === 'live' }, isBool);
 export const OUTPUT_TAB = kept<'live' | 'blind'>('luxdmx.seq.output', 1, 'blind', { 1: (o) => (o === 'live' ? 'live' : 'blind') }, oneOf('live', 'blind'), 'session');
 export const WAS_ARMED = kept('luxdmx.seq.wasArmed', 1, false, { 1: boolFromText }, isBool, 'session');
+// this tab handed the box over to another computer (R32-2): it sends nothing until it takes it back,
+// over a reload too
+export const BOX_HANDED = kept('luxdmx.seq.handedOver', 1, false, {}, isBool, 'session');
 export const LIVING_ROOM = kept<boolean>('luxdmx.seq.livingroom', 1, false, {}, (v) => typeof v === 'boolean');
 export const GENTLE_TRY = kept<boolean>('luxdmx.seq.gentletry', 1, true, {}, (v) => typeof v === 'boolean');
 export const PLAYING_TAB = kept<Record<string, unknown> | null>('luxdmx.seq.playing', 1, null, {}, (v) => v === null || isObj(v), 'session');

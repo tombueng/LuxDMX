@@ -119,6 +119,10 @@
     return !st.length ? 'none' : st.every((s) => s === 'ready') ? 'ready' : st.some((s) => s === 'denied' || s === 'blocked' || s === 'silent') ? 'denied'
       : st.some((s) => s === 'asking' || s === 'opening' || s === 'ready' || s === 'reconnecting') ? 'asking' : 'closed';
   });
+  // Hand the box over (R32-2): this laptop stops sending, another computer has the lights; and back
+  const anyReady = $derived((void app.bridgeRev, app.bridges.some((b) => b.state === 'ready')));
+  function handOver() { list = false; app.handOver(); }
+  function takeBack() { list = false; void app.takeBack(); }
   const boxesSaid = $derived(overall === 'none' ? 'none yet' : overall === 'ready' ? 'connected' : overall === 'denied' ? 'a problem' : overall === 'asking' ? 'not all connected' : 'not connected');
   // what a pill shows of a box, read now (`_rev`: called again whenever a box changed)
   function view(b: (typeof app.bridges)[number], _rev: number) {
@@ -138,7 +142,7 @@
       : v.state === 'ready' ? `${b.host}: ${v.fps} frames/s now (a still look only sends a heartbeat). Outputs universe ${v.outputs.filter((o) => o.en).map((o) => o.uni).join(', ')}${v.pixels.length ? `, pixel ports ${v.pixels.join(', ')}` : ''}` : hint[v.state] ?? b.host}>
       <span class="dot"></span>
       <b>{v.name || b.host}</b>
-      <span class="st">{v.link && v.state === 'silent' ? (v.access === 'denied' ? 'blocked by the browser' : 'not running') : v.link && v.state === 'ready' ? `connected · ${v.nodes.length} node${v.nodes.length === 1 ? '' : 's'}` : label[v.state]}</span>
+      <span class="st">{v.state === 'ready' && app.handedOver ? 'handed over' : v.link && v.state === 'silent' ? (v.access === 'denied' ? 'blocked by the browser' : 'not running') : v.link && v.state === 'ready' ? `connected · ${v.nodes.length} node${v.nodes.length === 1 ? '' : 's'}` : label[v.state]}</span>
       {#if v.link && v.state === 'ready' && !app.locked}
         <select class="proto" value={v.proto} aria-label="Send as" title="sACN counts universes from 1: universe 0 here goes out as sACN universe 1" onchange={(e) => app.setLinkProto((e.target as HTMLSelectElement).value as 'artnet' | 'sacn' | 'both')}>
           <option value="artnet">Art-Net</option><option value="sacn">sACN</option><option value="both">both</option></select>
@@ -213,6 +217,8 @@
         {#if getOpen && hasLink}{@render getPanel()}{/if}
         {#if !app.bridges.length}<p class="faint">No LuxDMX in this show yet. The app works without one; add your box to light the room.</p>{/if}
         {#if app.bridges.length && !app.locked}<button class="ghost rigbtn" onclick={() => { list = false; ui.modal = 'rig'; }}><Icon name="search" />The rig (RDM)…{#if rigAlert}<span class="alert">{rigAlert}</span>{/if}</button>{/if}
+        {#if app.handedOver}<button class="ghost rigbtn handbtn" onclick={takeBack} title="Send to the box again: your look fades in from dark"><Icon name="link" />Take the box back…</button>
+        {:else if anyReady && !app.locked}<button class="ghost rigbtn handbtn" onclick={handOver} title="Stop sending to the box at once, so another computer (a guest's) has the lights alone. The box lets go of this laptop within about 4 seconds."><Icon name="link" />Hand the box over</button>{/if}
         {#if app.bridges.length && !app.locked}<button class="ghost rigbtn" onclick={() => { list = false; ui.modal = 'houseDesk'; }}><Icon name="sliders" />Next to a house desk…{#if deskSaid}<span class="faint">{deskSaid}</span>{/if}</button>{/if}
         {#if !app.locked}{@render addForm()}{/if}
       </div>
@@ -223,6 +229,8 @@
 <div class="devices" bind:this={devEl}>
   {@render pills()}
   {#if app.bridges.length && !app.locked}<button class="ghost rigbtn" onclick={() => (ui.modal = 'rig')} title="The rig with RDM: find the real lights, check them against the patch, watch them"><Icon name="search" />Rig{#if rigAlert}<span class="alert">{rigAlert}</span>{/if}</button>{/if}
+  {#if app.handedOver}<button class="ghost rigbtn handbtn" onclick={takeBack} title="Send to the box again: your look fades in from dark"><Icon name="link" />Take it back</button>
+  {:else if anyReady && !app.locked}<button class="ghost rigbtn handbtn" onclick={handOver} title="Hand the box over: stop sending to it at once, so another computer (a guest's) has the lights alone. The box lets go of this laptop within about 4 seconds."><Icon name="link" />Hand over</button>{/if}
   {#if getOpen && hasLink}{@render getPanel()}{/if}
   {#if !app.locked}
   <span class="wrap">

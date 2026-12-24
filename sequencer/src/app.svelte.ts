@@ -63,6 +63,7 @@ import { MusicListener, type MusicState } from './input/audio';
 import { readShow, writeShow, listMyTypes, saveMyType, deleteMyType, setOnBlocked, type ShowMeta } from './store/shows';
 import { isBackup, makeBackup, readBackup, restoreShows, type Restored } from './store/backup';
 import { ui } from './ui/ui.svelte';
+import { newerText, sayCantOpen } from './ui/newerFile';
 import { copyClip, readClip } from './store/clipboard';
 import { bundle, isZip, storedOf, unbundle } from './store/bundle';
 import { History, hashText } from './app/history';
@@ -70,7 +71,8 @@ import { Versions, versionWhen, whySaid } from './app/versions.svelte';
 import { readVersion } from './store/versions';
 import { compareShows, type Comparison } from './model/compare';
 import { NOTE_MAX, RUN_MAX, notesCsv, notesHtml, notesText } from './model/notes';
-import { MIDI_CLOCK, CURRENT_SHOW, FILE_SAVED, HELD, LEFT_IN_LIVE, LIVING_ROOM, LAST_PLAYED, OUTPUT_LOCKED_LIVE, OUTPUT_TAB, PLAYING_TAB, SCHEDULE_LOOKED, UNDO_TAB, WAS_ARMED } from './store/kept';
+import { MIDI_CLOCK, CURRENT_SHOW, FILE_SAVED, HELD, LEFT_IN_LIVE, LIVING_ROOM, LAST_PLAYED, OUTPUT_LOCKED_LIVE, OUTPUT_TAB, PLAYING_TAB, SCHEDULE_LOOKED, UNDO_TAB, WAS_ARMED, BOX_HANDED } from './store/kept';
+import { Senders } from './app/boxShare.svelte';
 import { getModel, getSong, putModel, putSong } from './store/audio';
 import { moveCueRefs, prune, prunedText } from './model/prune';
 import { cueLooks } from './engine/cuelook';
@@ -132,6 +134,7 @@ const pingAfter = (() => {
 })();
 // (said when a box connects while blind; gone the moment you go on stage)
 const BLIND_TOAST = 'Connected. You are blind';
+const TAKE_BACK_S = 3;            // taking the box back fades the master in from dark over this (R32-2)
 const NO_OVER: Record<string, Record<string, number>> = {};
 const NO_LEVELS: Record<string, number> = {};
 const NO_GHOST: Record<string, Values> = {};
@@ -441,6 +444,9 @@ class App {
   recordedAside = false;                             // the last Record went into a play away from where it is (the programmer kept it)
   lowlight = $state(0.15);                            // stepping with Highlight on: the rest of the selection at this (0: as the cues have them)
   highlightSolo = $state(false);                      // ... and every other light dark (checking the patch)
+  // ... in this colour instead of full white (Check the patch walks red, green, blue: a light in
+  // another mode shows a wrong one, full white looked right in any mode, R32-9). Lights with cells stay white.
+  highlightTint = $state.raw<Values | null>(null);
   autoGo = $state(0);                                 // Live: GO by itself every this many bars (0 = off)
   autoHeld = $state(false);                          // a look picked by hand while Auto GO runs: it waits on it until GO
   private autoSkip = -1;                              // beat count before which Auto GO waits (a GO by hand just happened)
@@ -674,6 +680,12 @@ class App {
   writes = 0;
   channel: BroadcastChannel | null = null;
   readonly tabId = newId('t');
+  // ---- the box shared with another computer (R32-1, R32-2)
+  // handed over: this tab sends nothing to any box, until it takes it back (kept over a reload)
+  handedOver = $state(BOX_HANDED.get());
+  // the other windows of this browser that send to a box (app/boxShare.svelte.ts); one that asks
+  // this one to let go gets the box handed over
+  readonly senders = new Senders(this.tabId, (by) => this.handOver(by ? `Another window here ("${by.show || 'a show'}") took the box` : 'Another window here took the box'));
   loadError = loadError;
 
   constructor() {
@@ -683,6 +695,9 @@ class App {
     // waiting for a remote that's off (this tab was closed and opened again)
     this.remote.onJoin = (p, n) => ui.toast(`${p.dev} joined the remote${n > 1 ? ` (${n} phones now)` : ''}`, 5000, { label: 'Phones', run: () => (ui.modal = 'remote') });
     this.remote.onWaiting = () => ui.toast('A phone is waiting for the remote. Switch it on?', 10000, { label: 'Switch on', run: () => this.remote.start() });
+    // (someone on the box's network trying codes, R32-13: the four digits are all the phone page
+    // takes, so a new code and the shut-out are what this side can do)
+    this.remote.onGuessing = (g) => ui.warn(`Someone is guessing the phone remote's code: ${g.codes} wrong codes${g.phones > 1 ? ` from ${g.phones} phones` : ''} in the last minutes. ${g.until ? `No new phone gets in for ${Math.round((g.until - performance.now()) / 60000) || 1} min (the ones in stay); ` : 'That phone is ignored now; '}a new code shuts them out for good.`, 30000, { label: 'New code', run: () => this.remote.newCode() });
     if (DEFAULT_DEVICE && !this.show.outputs.devices.length) this.show.outputs.devices.push({ host: DEFAULT_DEVICE });
     this.bridges = this.show.outputs.devices.map((d) => this.makeBridge(d.host));
     this.currentList = this.show.cueLists[0]?.id ?? '';
@@ -771,9 +786,10 @@ class App {
       const playing = !this.quiet;
       void (async () => {
         if (playing && !(await ui.confirm(`Open "${f.name}"?`, 'The show playing now stops (it stays in Shows).', 'Open it', false))) return;
-        this.importShow(f).then((r) => this.sayImported(r, ' (the show you had is still in Shows)'), (x) => ui.toast((x as Error).message, 6000));
+        this.importShow(f).then((r) => this.sayImported(r, ' (the show you had is still in Shows)'), (x) => sayCantOpen(x));
       })();
     });
+    this.senders.start();
     // Two tabs on the same show would overwrite each other's saves: say so.
     try {
       this.channel = new BroadcastChannel('luxdmx-sequencer');
@@ -836,6 +852,8 @@ class App {
   private lastSent: Map<number, Uint8Array> | null = null;
   setOutput(o: 'live' | 'blind') {
     if (o === this.output) return;
+    // (handed over: nothing goes on stage by itself, a timetable or a restart neither; Take it back)
+    if (o === 'live' && this.handedOver) { this.sayHandedOver(); return; }
     if (o === 'blind') {
       // the stage keeps the look it had, but nothing runs on by itself while what you do doesn't
       // go out: fog, haze and the machines stop (a fog burst frozen here would never end), and the
@@ -857,12 +875,13 @@ class App {
     ui.toast('This show is playing in another tab. Close that one first: two tabs would both send to the box', 8000);
     return true;
   }
-  goLive(): boolean { if (this.otherTabPlays()) return false; this.setOutput('live'); return true; }
+  goLive(): boolean { if (this.otherTabPlays()) return false; this.setOutput('live'); return this.output === 'live'; }
   async askOnStage(): Promise<boolean> {
     if (this.output === 'live') return true;
+    if (this.handedOver) return this.takeBack();
     if (this.otherTabPlays()) return false;
     const n = this.bridges.length;
-    const ok = await ui.confirm('Send to the stage?', `From now on what you do here goes out to ${n === 1 ? 'the box' : n ? `${n} boxes` : 'the boxes you connect'} and the lights. Blind takes it back.${this.gatedMachines.length ? ' Confetti, flames, sparks, CO2 and winches stay safe until you arm them.' : ''}`, 'Go on stage', false);
+    const ok = await ui.confirm('Send to the stage?', `From now on what you do here goes out to ${n === 1 ? 'the box' : n ? `${n} boxes` : 'the boxes you connect'} and the lights. Blind takes it back.${this.gatedMachines.length ? ' Confetti, flames, sparks, CO2 and winches stay safe until you arm them.' : ''}${this.otherSendersSaid()}`, 'Go on stage', false);
     if (ok) this.setOutput('live');
     return ok;
   }
@@ -873,6 +892,41 @@ class App {
     ui.toast(`Blind: the stage here shows what you do, the lights keep the look they had${machines ? ' (fog, haze and the machines stop)' : ''}. Nothing new goes out.`, 6000);
   }
   private setFrozen(f: Map<number, Uint8Array> | null) { this.frozen = f; this.frozenDark = null; }
+  // Hand the box over (R32-2): this laptop stops sending to every box at once, so another computer
+  // (a guest's) has the lights alone once the box lets go of this one (after about 4 s without a
+  // frame from it). Blind wasn't that: it goes on sending the look it froze, and the house laptop
+  // held the box all night. The stage here goes on showing what you do, like Blind.
+  handOver(by = '') {
+    if (this.handedOver) return;
+    this.setOutput('blind');
+    this.setFrozen(null);                        // (nothing to send: not the look that was out either)
+    this.handedOver = true; BOX_HANDED.set(true);
+    const boxes = this.bridges.filter((b) => b.state === 'ready').map((b) => b.name || b.host);
+    ui.toast(`${by ? `${by}. ` : ''}Handed over: this laptop sends nothing to ${boxes.length ? boxes.join(', ') : 'the box'} now. The box lets go of it within about 4 seconds, then the other computer has the lights alone. Take it back at the top.`, 9000);
+  }
+  private sayHandedOver() {
+    ui.toast('Handed over: this laptop sends nothing to the box. Take it back first.', 6000, { label: 'Take it back', run: () => void this.takeBack() });
+  }
+  // Take the box back: asked (the other computer may still be sending), then on stage with the
+  // master faded up from dark, never a snap from the guest's look to ours.
+  async takeBack(): Promise<boolean> {
+    if (!this.handedOver) return true;
+    const ok = await ui.confirm('Take the box back?', `What you do here goes out again, faded in from dark over ${TAKE_BACK_S} seconds.${this.otherSendersSaid() || ' If the other computer still sends, the box gets both: ask them to stop (or hand it over) first.'}${this.gatedMachines.length ? ' Confetti, flames, sparks, CO2 and winches stay safe until you arm them.' : ''}`, 'Take it back', false);
+    if (!ok || !this.handedOver) return false;
+    this.handedOver = false; BOX_HANDED.remove();
+    const to = this.gmFade ? this.gmFade.to : this.grandMaster;
+    this.grandMaster = 0;
+    this.gmFade = { from: 0, to, start: performance.now(), dur: TAKE_BACK_S * 1000, last: 0 };
+    this.setOutput('live');
+    ui.toast(`Taken back: on stage, fading in over ${TAKE_BACK_S} seconds`, 4000);
+    return true;
+  }
+  // another window here sending to a box of this show, said in a question about going on stage
+  otherSendersSaid() {
+    const o = this.senders.on(this.bridges.map((b) => b.host));
+    if (!o.length) return '';
+    return ` Another window in this browser sends to ${o[0].hosts.filter((h) => this.bridges.some((b) => b.host === h)).join(', ')} now${o[0].show ? ` ("${o[0].show}")` : ''}: the box would get both. Hand it over there first.`;
+  }
   keepOutput() {
     OUTPUT_TAB.set(this.output);
     if (this.output === 'live' && this.show.pages.some((p) => p.locked)) OUTPUT_LOCKED_LIVE.set(true);
@@ -926,7 +980,7 @@ class App {
   private fogSafe(final = true) {
     // the output thread stops first: nothing from it may come after the safe look
     if (final) this.thread.final();
-    if (this.quiet) return;
+    if (this.quiet || this.handedOver) return;     // (handed over: the box is the other computer's)
     // (and the winches: their motion enable shut, their height where it is)
     const fog = this.show.fixtures.filter((f) => this.caps(f.id).fog || this.caps(f.id).sfx || isKinetic(this.modeOf(f.id)));
     if (!fog.length) return;
@@ -1530,7 +1584,7 @@ class App {
     if (un) live = {};
     if (this.highlight) for (const id of this.selected) {
       const cs = this.cellsPicked(id);
-      if (!cs.length) { live[id] = { ...live[id], intensity: 1, color: { r: 1, g: 1, b: 1 }, strobe: 0 }; continue; }
+      if (!cs.length) { live[id] = { ...live[id], intensity: 1, color: { r: 1, g: 1, b: 1 }, strobe: 0, ...(this.highlightTint ?? {}) }; continue; }
       // (the light dark, just its picked cells on top)
       const cells: Record<string, CellValues> = {};
       for (const k of cs) cells[k] = { intensity: 1, color: { r: 1, g: 1, b: 1 } };
@@ -1556,12 +1610,16 @@ class App {
     this.engine.ghost = this.ghostValues();
     // the output thread gets what changed (its own engine works out the frames that go out)
     // (blind with nothing frozen, a tab that started blind: the thread sends nothing either)
-    const blindOut = this.output === 'live' ? null : this.blindFrames();
-    this.thread.sync(this.engine, this.show, this.quiet || (this.output !== 'live' && !blindOut), blindOut, this.bridges,
+    const blindOut = this.output === 'live' || this.handedOver ? null : this.blindFrames();
+    // (handed over, R32-2: nothing at all, to any box)
+    const silent = this.quiet || this.handedOver || (this.output !== 'live' && !blindOut);
+    this.thread.sync(this.engine, this.show, silent, blindOut, this.bridges,
       this.show.outputs.devices.find((d) => d.host === LINK)?.proto ?? 'artnet');
     // (nothing from this page reaches a box: the thread serves every one that's there, or nothing goes
     // out; and how late the thread itself is)
-    const safe = this.quiet || (this.output !== 'live' && !blindOut) || this.bridges.every((b) => b.state !== 'ready' || this.thread.serves(b));
+    const safe = silent || this.bridges.every((b) => b.state !== 'ready' || this.thread.serves(b));
+    // (the other windows here hear which boxes this one sends to, R32-1)
+    this.senders.tick(performance.now(), silent ? [] : this.bridges.filter((b) => b.state === 'ready').map((b) => b.host), this.show.meta.name);
     load.outputSafe = safe;
     load.threadLate = this.thread.running && !this.thread.stats.quiet ? this.thread.stats.late : 0;
     // The screen's engine works a frame out when something shows it: the panels and the plan (every
@@ -1606,7 +1664,7 @@ class App {
       // live: this frame; blind: the look that was out when it went blind, nothing new
       const out = this.output === 'live' ? frames : this.blindFrames();
       // (not where the output thread sends: a late frame from here would put an older look back)
-      if (!this.quiet && out) for (const b of this.bridges) { if (this.thread.serves(b)) continue; for (const [uni, data] of out) b.send(uni, data, t); }
+      if (!this.quiet && !this.handedOver && out) for (const b of this.bridges) { if (this.thread.serves(b)) continue; for (const [uni, data] of out) b.send(uni, data, t); }
       if (this.output === 'live' && !this.quiet) this.lastSent = frames;
       // (what the pictures draw, after the frame has gone out: nothing the screen does comes before it)
       this.ledFrom = { stage: shows.stage, frames: shows.frames }; this.ledMemo = null;
@@ -4354,7 +4412,7 @@ class App {
     let b: Bridge | LinkOutput | undefined;
     const changed = () => {
       this.bridgeRev++;
-      if (b?.state === 'ready' && this.output === 'blind' && !this.toldBlind && !this.locked) {
+      if (b?.state === 'ready' && this.output === 'blind' && !this.toldBlind && !this.locked && !this.handedOver) {
         this.toldBlind = true;
         // (on a phone the button is a dot with no word on it: "Blind" named a button nobody could find)
         const narrow = typeof window !== 'undefined' && window.innerWidth < 880;
@@ -4580,7 +4638,7 @@ class App {
     }
     let s: Show;
     const notes: string[] = [];
-    try { s = parseShow(text, notes); } catch (e) { throw e instanceof FormatError ? e : new Error('could not read the file'); }
+    try { s = parseShow(text, notes); } catch (e) { throw e instanceof FormatError ? (e.needs ? new FormatError(newerText(file.name, e.needs), e.needs) : e) : new Error('could not read the file'); }
     // a show someone locked opens unlocked here (its PIN stays with it for locking again)
     for (const pg of s.pages) pg.locked = false;
     delete s.settings.lockPage;
@@ -4598,6 +4656,7 @@ class App {
     // can be told apart)
     const taken = new Set(this.shows.map((m) => m.name));
     if (taken.has(s.meta.name)) { let k = 2; while (taken.has(`${s.meta.name} (${k})`)) k++; s.meta.name = `${s.meta.name} (${k})`; }
+    await this.keepMyBoxes(s);
     await this.startShow(s);          // a show of its own in the browser, next to the one that was open
     this.openedFrom.set(this.showId, { sum: this.plainOf(text), changed: this.changedAt });
     // its own types (made by hand on another laptop) go into My fixtures here too, for the next show
@@ -4606,9 +4665,34 @@ class App {
     await this.rememberAll(theirs);
     // (with no song on it the Timeline is empty: its looks are on Live)
     if (this.view === 'timeline' && !s.timeline?.items.length) this.view = s.cueLists.some((l) => l.cues.length) ? 'live' : 'program';
-    this.sayRepaired(notes);
-    this.repaired = notes.length > 0;
+    // (what was put right in it is said with the "Opened" message, not instead of it: a toast of its
+    // own swallowed that the stage had just lost its box, R32-3)
+    this.openNotes = notes;
     return undefined;
+  }
+  // The boxes this laptop is using are this room's hardware: a show file names the boxes of the
+  // laptop it was made on (a guest's own box at home), and opening it closed the house box, the
+  // stage went dark while the top bar said On stage (R32-3). Asked when the file would let go of a
+  // box connected here: Keep my boxes (also what closing the question does) plays the file's show on
+  // the boxes here; Use the file's goes to the file's boxes, as before.
+  private openNotes: string[] = [];
+  private boxNote = '';
+  async keepMyBoxes(s: Show): Promise<'mine' | 'theirs' | ''> {
+    const named = new Set(s.outputs.devices.map((d) => d.host));
+    if (!named.size) return '';                      // (no boxes in it: the ones here stay anyway)
+    const here = this.bridges.filter((b) => b.state === 'ready' || b.state === 'reconnecting');
+    const lost = here.filter((b) => !named.has(b.host));
+    if (!lost.length) return '';
+    const nameOf = (b: Bridge) => (b.name ? `${b.name} (${b.host})` : b.host);
+    const list = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}` : xs[0]);
+    const theirs = [...named].filter((h) => !here.some((b) => b.host === h));
+    const c = await ui.choose('The file names other boxes',
+      `This laptop plays on ${list(here.map(nameOf))}. The file was made for ${list(theirs.length ? theirs : [...named])}. Keep my boxes plays the file's show on the boxes here. Use the file's lets go of ${list(lost.map(nameOf))}: the lights on ${lost.length > 1 ? 'them' : 'it'} stop getting anything.`,
+      'Keep my boxes', "Use the file's");
+    if (c === 'other') return 'theirs';
+    s.outputs.devices = JSON.parse(JSON.stringify(this.show.outputs.devices));
+    this.boxNote = ` on ${list(here.map(nameOf))}${theirs.length ? ` (the file's ${theirs.length > 1 ? 'boxes' : 'box'} ${list(theirs)} left out)` : ''}`;
+    return 'mine';
   }
   // What of a show's bundle didn't fit in this browser's store (its songs, its 3D venue): said at once,
   // as a warning that stays next to the "Opened" message that follows
@@ -4663,13 +4747,15 @@ class App {
     if (c !== 'other') { ui.toast('Nothing opened: the show here is as it was', 4000); this.repaired = true; return 'skip'; }
     s.meta.name = here.name;
     if (!s.meta.id && here.sid) s.meta.id = here.sid;          // (a file from before ids: the one here keeps its id)
+    if (here.id === this.showId) await this.keepMyBoxes(s);
     // (the one here, kept as a version of it first: Versions brings it back)
     if (mine) await this.versions.keep(here.id, here.id === this.showId ? (this.checkpoint(), this.lastSnap) : mine, 'replace', 'Before a file replaced it');
     if (here.id === this.showId) { this.replaceShow(s); this.lastSnap = JSON.stringify(this.show); await this.persist(this.lastSnap, true); }
     else { await writeShow(this.metaOf(s, here.id), serializeShow(JSON.parse(JSON.stringify(s)), false)); await this.openShow(here.id); }
     await this.refreshShows();
     this.sayRepaired(notes);
-    if (!notes.length) ui.toast(`"${here.name}" replaced by the file's (last changed ${when(theirs)})`, 6000);
+    if (!notes.length) ui.toast(`"${here.name}" replaced by the file's (last changed ${when(theirs)})${this.boxNote}`, 6000);
+    this.boxNote = '';
     this.repaired = true;
     return 'replace';
   }
@@ -4683,11 +4769,16 @@ class App {
   private repaired = false;                 // (what was put right in the file is said: nothing over it)
   // A show file opened: on another laptop its box was one more grey dot at the top, and nothing lit
   sayOpened(more = '') {
-    if (this.repaired) { this.repaired = false; return; }
+    const notes = this.openNotes, box = this.boxNote;
+    this.openNotes = []; this.boxNote = '';
+    // (nothing connected: a warning of its own, in its row, whatever else is said: the stage losing
+    // its source was swallowed by a note about what was put right in the file, R32-3)
     const off = this.bridges.filter((b) => b.state === 'closed');
-    const said = `Opened "${this.show.meta.name}"${more}`;
-    if (!off.length || this.bridges.some((b) => b.state === 'ready')) ui.toast(said, 5000);
-    else ui.toast(`${said}. The lights don't get it yet: ${off.length > 1 ? `its ${off.length} boxes aren't` : `its box (${off[0].host}) isn't`} connected`, 12000, { label: 'Connect', run: () => off[0].open() });
+    if (off.length && !this.bridges.some((b) => b.state === 'ready'))
+      ui.warn(`The lights don't get "${this.show.meta.name}" yet: ${off.length > 1 ? `its ${off.length} boxes aren't` : `its box (${off[0].host}) isn't`} connected${this.output === 'live' ? ', so nothing goes out' : ''}`, 15000, { label: 'Connect', run: () => off[0].open() });
+    if (this.repaired) { this.repaired = false; return; }
+    const fixed = notes.length ? `, with ${notes.length === 1 ? 'one thing' : `${notes.length} things`} put right: ${notes.slice(0, 3).join('; ')}${notes.length > 3 ? '; …' : ''}` : '';
+    ui.toast(`Opened "${this.show.meta.name}"${more}${box}${fixed}`, notes.length || box ? 10000 : 5000);
   }
   newShow() { return this.startShow(freshShow()); }
   // A play or a list of looks: settled when a show comes in (older files: guessed once, from notes

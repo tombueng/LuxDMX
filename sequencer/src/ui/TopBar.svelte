@@ -77,6 +77,8 @@
   }
   // What goes to the stage (app.askOnStage asks first; blind is one click)
   function outputClick() { if (app.output === 'live') app.goBlind(); else void app.askOnStage(); }
+  // on stage, and no box takes it (none connected, or the ones there are closed)
+  const noBoxOut = $derived((void app.bridgeRev, app.output === 'live' && !app.bridges.some((b) => b.state === 'ready')));
   // Arming the machines that fire once or are dangerous: hold for a moment (a slip can't do it);
   // one click disarms. Only on stage (blind, nothing would go out). The click that ends the hold
   // that armed isn't a disarm; any new press is, however the hold ended (a finger slid off, a key).
@@ -257,9 +259,13 @@
        page locked for the service each only shows when it can make things safer or the page
        would otherwise do nothing (blind: put it on stage; armed: make them safe) -->
   {#if !app.locked || app.output !== 'live'}
-  <button class="out" class:onair={app.output === 'live'} aria-pressed={app.output === 'live'} onclick={outputClick} aria-label="On stage"
-          title={app.output === 'live' ? 'On stage: what you do goes out to the lights. Click for blind (they keep the look they have).' : 'Blind: you see it here, the lights don\'t get it. Click to send it to the stage.'}>
-    <span class="dot"></span><span class="txt">{app.output === 'live' ? 'On stage' : 'Blind'}</span><span class="short">{app.output === 'live' ? 'Live' : 'Blind'}</span>
+  <!-- (never "On stage" while nothing goes out: a show file had closed the house box and the bar
+       still said On stage, R32-3; handed over, it says so, R32-2) -->
+  <button class="out" class:onair={app.output === 'live'} class:nobox={noBoxOut} class:handed={app.handedOver} aria-pressed={app.output === 'live'} onclick={outputClick} aria-label="On stage"
+          title={app.handedOver ? 'Handed over: this laptop sends nothing to the box, another computer has the lights. Click to take it back (it fades in from dark).'
+            : noBoxOut ? 'On stage, but no box is connected: nothing reaches the lights. Connect a box (the boxes at the right), or click for blind.'
+            : app.output === 'live' ? 'On stage: what you do goes out to the lights. Click for blind (they keep the look they have).' : 'Blind: you see it here, the lights don\'t get it. Click to send it to the stage.'}>
+    <span class="dot"></span><span class="txt">{app.handedOver ? 'Handed over' : noBoxOut ? 'Not sent: no box' : app.output === 'live' ? 'On stage' : 'Blind'}</span><span class="short">{app.handedOver ? 'Off' : noBoxOut ? 'No box' : app.output === 'live' ? 'Live' : 'Blind'}</span>
   </button>
   {/if}
   {#if app.gatedMachines.length && (!app.locked || app.sfxArmed)}
@@ -339,6 +345,10 @@
   .out .dot { width: .6rem; height: .6rem; border-radius: 50%; background: #5b6676; box-shadow: inset 0 0 0 1px #0006; }
   .out.onair { color: #fff; background: #5a1418; border-color: #c4383f; }
   .out.onair .dot { background: #ff4d55; box-shadow: 0 0 8px #ff4d55; }
+  .out.onair.nobox { background: #3a2a10; border-color: var(--orange); }
+  .out.onair.nobox .dot { background: var(--orange); box-shadow: none; }
+  .out.handed { color: var(--text); border-color: var(--accent, #4aa3ff); background: #10283a; }
+  .out.handed .dot { background: transparent; box-shadow: inset 0 0 0 2px var(--accent, #4aa3ff); }
   .arm { display: inline-flex; align-items: center; gap: .3rem; border-radius: 999px; padding: .25rem .6rem; color: var(--muted); position: relative; overflow: hidden; }
   .arm.holding::before { content: ''; position: absolute; inset: 0; background: #ff8a1c55; transform-origin: left; animation: arm 1.2s linear forwards; }
   @keyframes arm { from { transform: scaleX(0); } to { transform: scaleX(1); } }
