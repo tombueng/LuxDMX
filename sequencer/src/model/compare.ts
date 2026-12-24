@@ -188,7 +188,17 @@ export function compareShows(before: Show, after: Show): Comparison {
     ['fixture types', before.fixtureTypes, after.fixtureTypes], ['venues', before.venues, after.venues],
   ];
   for (const [what, a, b] of rest) if (!same(a, b)) changes.push({ area: 'other', what: 'changed', title: what.replace(/^./, (c) => c.toUpperCase()), details: [] });
-  const { lockPage: _la, ...sa } = before.settings, { lockPage: _lb, ...sb } = after.settings;
+  const na = before.notes ?? [], nb = after.notes ?? [];
+  if (!same(na, nb)) {
+    const was = new Map(na.map((n) => [n.id, n])), d: string[] = [];
+    const added = nb.filter((n) => !was.has(n.id)).length, gone = na.filter((n) => !nb.some((m) => m.id === n.id)).length;
+    const ticked = nb.filter((n) => n.done && was.has(n.id) && !was.get(n.id)!.done).length;
+    if (added) d.push(`${added} new`);
+    if (ticked) d.push(`${ticked} ticked off`);
+    if (gone) d.push(`${gone} deleted`);
+    changes.push({ area: 'other', what: 'changed', title: 'The designer’s notes', details: d.length ? [d.join(', ')] : ['edited'] });
+  }
+  const { lockPage: _la, notesRun: _ra, ...sa } = before.settings, { lockPage: _lb, notesRun: _rb, ...sb } = after.settings;
   if (!same(sa, sb)) changes.push({ area: 'other', what: 'changed', title: 'Settings (tempo, stage, timetable and the like)', details: [] });
   if (before.meta.name !== after.meta.name) changes.push({ area: 'other', what: 'changed', title: 'The show’s name', details: [`“${before.meta.name}” → “${after.meta.name}”`] });
 

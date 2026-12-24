@@ -17,7 +17,7 @@ import { capsOf, channelMap, withSpans, headCellsOf, isFogTimer, isLooks, isPlay
 import { isWide, layoutOfLight, placesOfLight, spansOf } from './model/pixelLayout';
 import { ledOfLight, ledShown, unservedPixels } from './app/leds';
 import { clockSource, restAfter } from './app/clock';
-import { CELL_ATTRS, CELL_MOVES, type CellMove, type CellValues, type Channel, type Color, type NumAttr, type Cue, type CueList, type Effect, type Fixture, type Venue, type Group, type FixtureType, type Page, type Preset, type PresetRef, type PresetKind, type Resolved, type Show, type Values, type Widget } from './model/types';
+import { CELL_ATTRS, CELL_MOVES, type CellMove, type CellValues, type Channel, type Color, type NumAttr, type Cue, type CueList, type DesignerNote, type Effect, type Fixture, type Venue, type Group, type FixtureType, type Page, type Preset, type PresetRef, type PresetKind, type Resolved, type Show, type Values, type Widget } from './model/types';
 import { calMarks, opticsOf, type PanTilt } from './model/fixtureSetup';
 import { keepAims, keepFixedAims, keptNote, turnedNote, turnsToAim, type KeptAims } from './model/keepAim';
 import type { Rig } from './model/lineUp';
@@ -71,6 +71,7 @@ import { History, hashText } from './app/history';
 import { Versions, versionWhen, whySaid } from './app/versions.svelte';
 import { deleteVersions, readVersion } from './store/versions';
 import { compareShows, type Comparison } from './model/compare';
+import { NOTE_MAX, RUN_MAX, notesCsv, notesHtml, notesText } from './model/notes';
 import { MIDI_CLOCK, CURRENT_SHOW, FILE_SAVED, HELD, LEFT_IN_LIVE, LIVING_ROOM, LAST_PLAYED, OUTPUT_LOCKED_LIVE, OUTPUT_TAB, PLAYING_TAB, SCHEDULE_LOOKED, UNDO_TAB, WAS_ARMED } from './store/kept';
 import { getModel, getSong, putModel, putSong } from './store/audio';
 import { moveCueRefs, prune, prunedText } from './model/prune';
@@ -2030,6 +2031,69 @@ class App {
     if (!lists.some((l) => l.id === this.currentList)) this.currentList = lists[0]?.id ?? '';
     if (this.goList && !lists.some((l) => l.id === this.goList)) this.goList = '';
     if (this.page && !this.pages.some((p) => p.id === this.page)) this.page = '';
+  }
+
+  // ---- the designer's notes (R30-5, model/notes.ts): their own list in the show, never on Live
+  // The cue on stage, for a note: the list Live plays, its cue on stage (nothing playing: none)
+  noteCueNow(): { list: string; cue: string; label: string } | null {
+    const l = this.liveList, st = l ? this.engine.status(l.id) : undefined;
+    const c = l && st?.running ? l.cues[st.at] : undefined;
+    return l && c ? { list: l.id, cue: c.id, label: `${cueNumber(l, st!.at)} ${c.name}` } : null;
+  }
+  // A note taken (at the cue it was opened at): nothing on stage changes, it's one undo step
+  addNote(text: string, at: { list: string; cue: string; label: string } | null = this.noteCueNow()): DesignerNote | null {
+    const t = text.trim().slice(0, NOTE_MAX);
+    if (!t) return null;
+    this.checkpoint();
+    const run = this.show.settings.notesRun;
+    const n: DesignerNote = { id: newId('n'), at: new Date().toISOString(), text: t, ...(at ?? {}), ...(run ? { run } : {}) };
+    if (!this.show.notes) this.show.notes = [];
+    this.show.notes.push(n);
+    this.markDirty(0);
+    return n;
+  }
+  private noteOf(id: string) { return this.show.notes?.find((n) => n.id === id); }
+  tickNote(id: string, done: boolean) {
+    const n = this.noteOf(id);
+    if (!n || !!n.done === done) return;
+    this.checkpoint();
+    if (done) n.done = true; else delete n.done;
+    this.markDirty(0);
+  }
+  editNote(id: string, text: string) {
+    const n = this.noteOf(id), t = text.trim().slice(0, NOTE_MAX);
+    if (!n || !t || n.text === t) return;
+    this.checkpoint();
+    n.text = t;
+    this.markDirty(0);
+  }
+  deleteNote(id: string) {
+    const notes = this.show.notes, i = notes?.findIndex((n) => n.id === id) ?? -1;
+    if (!notes || i < 0) return;
+    this.checkpoint();
+    notes.splice(i, 1);
+    if (!notes.length) delete this.show.notes;
+    this.toastUndo('Note deleted');
+  }
+  // the run new notes are taken in ("Dress 2"); empty: none
+  setNotesRun(name: string) {
+    const r = name.trim().slice(0, RUN_MAX);
+    if ((this.show.settings.notesRun ?? '') === r) return;
+    this.checkpoint();
+    if (r) this.show.settings.notesRun = r; else delete this.show.settings.notesRun;
+    this.markDirty(0);
+  }
+  printNotes(list?: DesignerNote[]) {
+    const w = window.open('', '_blank');
+    if (!w) return false;
+    w.document.write(notesHtml(this.show, list));
+    w.document.close();
+    return true;
+  }
+  exportNotes(kind: 'text' | 'csv', list?: DesignerNote[]) {
+    const s = $state.snapshot(this.show) as Show;
+    if (kind === 'csv') download(new Blob(['\uFEFF' + notesCsv(s, list)], { type: 'text/csv;charset=utf-8' }), `${fileName(this.show)}-notes.csv`);
+    else download(new Blob([notesText(s, list)], { type: 'text/plain;charset=utf-8' }), `${fileName(this.show)}-notes.txt`);
   }
 
   // ---- versions (R30-3) and what changed (R30-4)

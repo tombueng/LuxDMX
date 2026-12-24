@@ -118,6 +118,8 @@
     const w = window.innerWidth / ui.zoom;          // (as wide as it looks: the interface size counts)
     const phone = w <= 900, tablet = w <= 1100;
     ui.openMenu(e, [
+      // (the note button doesn't fit the bar there: here, at the top)
+      ...(phone && !app.locked ? [{ label: 'Take a note (at the cue on stage)', icon: 'note', run: () => (ui.noteBox = { at: app.noteCueNow() }) }] : []),
       ...(phone ? [{ label: 'Undo', icon: 'undo', disabled: !app.canUndo, run: () => app.undo() }, { label: 'Redo', icon: 'redo', disabled: !app.canRedo, run: () => app.redo() }] : []),
       ...(tablet ? [{ label: app.music.on ? 'Stop following the music' : 'Follow the music', icon: 'music', run: () => void music() }, { sep: true }] : []),
       { label: 'Find anything…', icon: 'search', keys: 'Ctrl+K', run: () => (ui.modal = 'palette') },
@@ -132,7 +134,7 @@
       { label: 'Rig costs and parts list…', icon: 'grid', run: () => (ui.modal = 'bom') },
       { heading: 'Files and paper' },
       { label: 'Save the show as a file', icon: 'download', keys: 'Ctrl+Shift+S', run: () => app.exportShow() },
-      ...(!app.locked ? [{ label: 'Versions of this show (what changed, go back)…', icon: 'clock', run: () => (ui.modal = 'versions') }] : []),
+      ...(!app.locked ? [{ label: 'Versions of this show (what changed, go back)…', icon: 'clock', run: () => (ui.modal = 'versions') }, { label: `Notes (the designer's)${app.show.notes?.some((n) => !n.done) ? `: ${app.show.notes.filter((n) => !n.done).length} open` : ''}…`, icon: 'note', keys: 'Alt+N', run: () => (ui.modal = 'notes') }] : []),
       ...(canShareFiles ? [{ label: 'Send the show to another device…', icon: 'upload', run: () => void app.shareShow() }] : []),
       { label: 'Print the patch (addresses, DIP switches)', icon: 'printer', run: () => { if (!app.printPatch()) ui.toast('The browser blocked the new tab: allow popups for this page'); } },
       { label: 'Print a cue sheet', icon: 'printer', run: () => { if (!app.printCueSheet()) ui.toast('The browser blocked the new tab: allow popups for this page'); } },
@@ -191,6 +193,8 @@
     {#if !app.otherNewer || app.saveFailed}<span class="saved" class:dirty={!app.saved} class:failed={app.saveFailed} class:loose={app.saved && !app.saveFailed && app.storageKept === false}
       title={app.saveFailed ? "This browser isn't keeping the show (its storage is full or blocked): save it as a file" : !app.saved ? 'Saving…' : app.storageKept === false ? 'Saved in this browser. The browser may clear it one day: keep a copy (Shows, Save as file)' : 'Saved in this browser'}>{#if !app.saveFailed}<span class="tick" class:off={!app.saved}><Icon name="check" size={12} /></span>{/if}<span class="sw">{app.saveFailed ? 'not saved' : app.saved ? 'saved' : '…'}</span></span>{/if}
   </button>
+  <!-- (a designer's note at the cue on stage, one tap from anywhere during a run: R30-5) -->
+  <button class="ghost notebtn" onclick={() => (ui.noteBox = { at: app.noteCueNow() })} aria-label="Take a note (Alt+N)" title="A designer's note at the cue on stage (Alt+N). All of them: the menu, Notes"><Icon name="note" /></button>
 
   <!-- (the other tab's save is newer: a tap takes its version; a change here would save over it) -->
   {#if app.otherNewer}<button class="chip orange warn other" onclick={takeOther} title="Another tab saved this show after this one. A tap here takes that version. Going on here saves over it, and the other one is kept in Shows.">changed in another tab</button>
@@ -279,6 +283,9 @@
   .brand .logo { width: 22px; height: 22px; border-radius: 5px; margin-right: .4rem; flex: none; }
   .alpha { font-size: .62rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #1a1000; background: var(--orange); border-radius: 4px; padding: .05rem .3rem; vertical-align: .2em; }
   .show { background: none; border-color: transparent; max-width: 280px; min-width: 4.5rem; flex-shrink: 1 !important; overflow: hidden; }
+  .notebtn { padding: .3rem .35rem; flex-shrink: 0; color: var(--muted); }
+  /* (a phone, a tablet held upright: no room in the bar, it's the ⋯ menu's first item there) */
+  @media (max-width: 900px) { .notebtn { display: none; } }
   .show .name { overflow: hidden; text-overflow: ellipsis; font-weight: 650; min-width: 2.6em; }   /* (a chip beside it squeezed it to nothing) */
   .lockedname { display: inline-flex; align-items: center; gap: .35rem; padding: .32rem .6rem; color: var(--orange); }
   .lockedname .name { color: var(--text); }

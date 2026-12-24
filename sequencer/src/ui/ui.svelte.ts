@@ -18,6 +18,7 @@ import { DIM, HINTS, HOLD_UPDATES, STAGE_3D, ZOOM } from '../store/kept';
 class Ui {
   menu = $state<{ x: number; y: number; items: MenuItem[] } | null>(null);
   modal = $state<ModalName | null>(null);   // the one big dialog that's open
+  noteBox = $state<{ at: { list: string; cue: string; label: string } | null } | null>(null);   // a designer's note being taken (ui/NoteBox.svelte)
   askBox = $state(0);                         // counts up: the boxes' add form opens (ui/Devices.svelte)
   welcomeDemos = false;
   intro = $state(false);                      // the short intro over the demo show (ui/Intro.svelte)

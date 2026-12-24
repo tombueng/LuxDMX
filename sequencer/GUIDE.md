@@ -645,6 +645,19 @@ Three more demos come with their own room on the 3D stage:
   well. Going to a scene is a jump like any other: quiet, nothing fires, it holds there until GO.
   A phone remote says the scene too: the cue on stage with the scene it's in (*Act 1 · 2. Curtain up*),
   the next one with the scene it starts (*Scene 2 · 5. Night*).
+- **Notes from the house** (the designer's, during a run): the note button at the top (next to the
+  show's name; on a phone or a tablet held upright it's first in the ⋯ menu) or **Alt+N**, from any
+  view, Live too. A small box opens in the corner with the cue
+  that's on stage at that moment filled in (*at 14 Sunrise*) and the run (*Dress 2*); type
+  *warmer, 3 s slower, add SL side*, Enter. Nothing on stage stops or changes, GO goes on. Untick
+  the cue for a note about nothing in particular. **Notes** (the menu, or Ctrl+K "notes") has the
+  list: time, run, cue, text. Name the run there (**This run**), tick a note off when it's done,
+  show **Open ones only** or one run, double-click a note to change it, and the cue is a button that
+  picks that cue in its list (it doesn't play it; Enter on the card does). **Print** makes a page per
+  run with a tick box each, **Save as text** and **CSV** download them. They're kept in the show and
+  in its file, apart from a cue's own Note: that's the operator's standby text on Live and the phone,
+  the designer's notes are never shown there. A cue that's renumbered shows its new number in the
+  list; one that's gone shows what it was (*15 Calm (gone now)*). Each note is one Undo.
   Deleting five cues or more at once (Ctrl+A, Delete), or every cue of a list that's playing, asks
   first (*Delete 15 cues?*, *Delete all 15 cues of Service?*); one or a few go at once, as always, and
   Ctrl+Z brings any of them back.

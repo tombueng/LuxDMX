@@ -128,3 +128,68 @@ test('R30-4: compare with a file says what the file has that is different', asyn
   await expect(cmp).toContainText('Preset “Red”');
   await expect(cmp).toContainText('new');
 });
+
+test('R30-5: a note during a run from the top bar and Alt+N, at the cue on stage, the wire untouched; the list ticks off, filters, prints and saves; never on Live', async ({ page, context }) => {
+  await play(page);
+  await page.evaluate(() => (window as any).__luxdmx.jump('PL', 1));
+  await expect.poll(() => channels(0, 3)).toEqual([255, 255, 0]);
+  // the run's name, in Notes
+  await page.evaluate(() => { (window as any).__ui.modal = 'notes'; });
+  await page.getByRole('dialog', { name: 'Notes' }).getByLabel('This run').fill('Dress 2');
+  await page.getByRole('dialog', { name: 'Notes' }).getByLabel('This run').press('Tab');
+  await page.getByRole('dialog', { name: 'Notes' }).getByRole('button', { name: 'Close' }).click();
+  // one tap: the box opens docked with the cue on stage filled in
+  await page.locator('.top').getByRole('button', { name: 'Take a note (Alt+N)' }).click();
+  const box = page.getByRole('dialog', { name: 'Note' });
+  await expect(box).toContainText('at 2 Door');
+  await expect(box).toContainText('Dress 2');
+  await box.getByLabel('Note').fill('door slower, 3 s');
+  await box.getByLabel('Note').press('Enter');
+  await expect(box).toBeHidden();
+  await expect(page.getByText('Note taken at 2 Door (Dress 2)')).toBeVisible();
+  // GO to cue 3 and Alt+N on Live: that cue
+  await page.evaluate(() => (window as any).__luxdmx.go('PL'));
+  await expect.poll(() => channels(0, 3)).toEqual([255, 255, 255]);
+  await page.locator('.top').getByRole('tab', { name: 'Live' }).click();
+  await page.keyboard.press('Alt+n');
+  await expect(box).toContainText('at 3 Window');
+  await box.getByLabel('Note').fill('window: too cold');
+  await box.getByRole('button', { name: 'Add note' }).click();
+  await expect(box).toBeHidden();
+  // nothing on stage moved, and Live never shows the designer's notes
+  expect(await channels(0, 3)).toEqual([255, 255, 255]);
+  await expect(page.locator('main')).not.toContainText('window: too cold');
+  // the list: both, with their cues; tick one off, open ones only
+  await page.evaluate(() => { (window as any).__ui.modal = 'notes'; });
+  const notes = page.getByRole('dialog', { name: 'Notes' });
+  const rows = notes.getByRole('list', { name: "Designer's notes" }).locator('li');
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(0)).toContainText('2 Door');
+  await expect(rows.nth(0)).toContainText('Dress 2');
+  await expect(notes).toContainText('2 open of 2');
+  await notes.getByRole('checkbox', { name: 'Done: door slower, 3 s' }).check();
+  await expect(notes).toContainText('1 open of 2');
+  await notes.getByRole('checkbox', { name: 'Open ones only' }).check();
+  await expect(rows).toHaveCount(1);
+  await expect(rows.nth(0)).toContainText('window: too cold');
+  // saved as text, and a page to print
+  const dl = page.waitForEvent('download');
+  await notes.getByRole('button', { name: 'Save as text' }).click();
+  const file = await dl;
+  expect(file.suggestedFilename()).toMatch(/-notes\.txt$/);
+  const popup = context.waitForEvent('page');
+  await notes.getByRole('button', { name: 'Print' }).click();
+  const printed = await popup;
+  await printed.evaluate(() => { (window as any).print = () => {}; });
+  await expect(printed.locator('h1')).toHaveText(/^Notes: /);
+  await expect(printed.locator('body')).toContainText('window: too cold');
+  await printed.close();
+  // a note's cue: picked in the cue list, nothing goes on stage
+  await rows.nth(0).getByRole('button', { name: '3 Window' }).click();
+  await expect(notes).toBeHidden();
+  await expect(page.locator('#cueopt-k3')).toHaveAttribute('aria-selected', 'true');
+  expect(await channels(0, 3)).toEqual([255, 255, 255]);
+  // kept in the show: a reload has them
+  await page.reload();
+  await expect.poll(() => page.evaluate(() => (window as any).__luxdmx?.show?.notes?.map((n: any) => [n.text, n.label, n.run, !!n.done]))).toEqual([['door slower, 3 s', '2 Door', 'Dress 2', true], ['window: too cold', '3 Window', 'Dress 2', false]]);
+});
