@@ -40,7 +40,7 @@ describe('show format', () => {
     s.cueLists = [{ id: 'l', name: 'L', end: 'stop', cues: [{ id: 'c', name: 'c', fade: 0, advance: { mode: 'manual' }, values: { a: { cells: { 0: { intensity: 1 } } } } }] }];
     const out = JSON.parse(serializeShow(s));
     expect(out.requiredFeatures).toEqual(['cells']);
-    expect(out.formatVersion).toBe('1.5.0');
+    expect(out.formatVersion).toBe('1.6.0');
     expect(parseShow(JSON.stringify(out)).cueLists[0].cues[0].values.a.cells).toBeTruthy();   // (this version knows them)
     // a newer file keeps its version when saved here
     const newer: any = emptyShow(); newer.formatVersion = '1.6.0';

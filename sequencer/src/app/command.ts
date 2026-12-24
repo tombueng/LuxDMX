@@ -3,7 +3,8 @@
 import type { app as theApp } from '../app.svelte';
 import { parseCommand, type Command } from '../model/command';
 import { cueAt } from '../model/values';
-import { fmtNum, freezeNumbers, setNumber } from '../model/cuenum';
+import { cueNumber, fmtNum, freezeNumbers, setNumber } from '../model/cuenum';
+import { findScene, scenesOf } from '../model/scenes';
 import { trackedValues } from '../model/tracking';
 import { isPlay } from '../model/library';
 // (a new cue's id, as the app makes them: a copy is a cue of its own)
@@ -136,6 +137,13 @@ function commandAction(app: App, c: Command): Said | undefined {
     }
     case 'goto': case 'delete': case 'time': {
       if (!list) return needList();
+      // a scene of the play: its first cue, a quiet jump like any other
+      if (c.action === 'goto' && c.scene !== undefined) {
+        const s = findScene(list, c.scene);
+        if (!s) { const all = scenesOf(list); return { ok: false, said: all.length ? `${list.name} has no scene "${c.scene}". Its scenes: ${all.slice(0, 6).map((x) => x.name).join(', ')}${all.length > 6 ? ', …' : ''}` : `${list.name} has no scenes yet: a cue's settings, Starts a scene` }; }
+        app.jump(list.id, s.at);
+        return { ok: true, said: `${s.name}: cue ${cueNumber(list, s.at)} ${list.cues[s.at].name} in ${list.name}${app.safeNote(list.id)}` };
+      }
       const k = cueAt(list, c.cue!);
       if (k < 0) return { ok: false, said: `${list.name} has no cue ${fmtNum(c.cue!)}` };
       const q = list.cues[k];
@@ -183,7 +191,7 @@ function commandAction(app: App, c: Command): Said | undefined {
       app.redo();
       return { ok: true, said: app.stepSaid ? `Redone: ${app.stepSaid}` : 'Redone' };
     }
-    case 'help': return { ok: true, said: 'Try: 5 @ full · 1 thru 4 @ 50 (one digit is tens: @ 5 is 50 %, @ 05 is 5 %) · 1 - 3 · group 2 @ out · 1.3 thru 1.8 · record cue 5 · goto cue 5 · update · warmer 10 · dimmer 20 · next · clear · release all · undo' };
+    case 'help': return { ok: true, said: 'Try: 5 @ full · 1 thru 4 @ 50 (one digit is tens: @ 5 is 50 %, @ 05 is 5 %) · 1 - 3 · group 2 @ out · 1.3 thru 1.8 · record cue 5 · goto cue 5 · goto scene 4 · update · warmer 10 · dimmer 20 · next · clear · release all · undo' };
     case 'next': case 'prev': {
       app.stepSel(c.action === 'next' ? 1 : -1);
       const f = app.show.fixtures.find((x) => x.id === app.selected[0]), all = app.stepAll;

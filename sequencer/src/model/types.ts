@@ -288,6 +288,9 @@ export interface Cue {
   auto?: false;                     // Auto GO leaves it out (model/autoGo.ts)
   energy?: 'calm' | 'medium' | 'big';   // which looks Auto GO picks by the music's energy (none: by how big the look is, model/autoGo.ts)
   num?: number;                     // its number (20.5); none: its place in the list (see model/cuenum.ts)
+  // this cue starts a scene or an act of a play ("Scene 4: The forest"): a heading over it in the
+  // cue list, on Live and on the cue sheet; `goto scene 4` and Ctrl+K go to it (1.6.0)
+  scene?: string;
 }
 
 export interface CueList {

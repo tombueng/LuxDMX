@@ -115,6 +115,10 @@
       <p class="faint">Delay waits before the fade starts. Fade out is used for lights getting darker, e.g. a quick blackout but a slow fade up. Colour, Position and Beam can take times of their own (empty: the fade): a colour that changes at once while the heads take 4 s to move.</p>
     </details>
     {#if one}
+      <!-- (a play's scenes and acts: a heading over this cue in the list, on Live and on the cue sheet; goto scene 4) -->
+      <label title="Name a scene or an act that starts with this cue (Scene 4: The forest, Act 2). It shows as a heading in the cue list, on Live and on the cue sheet; goto scene 4 or Ctrl+K go to it. Empty: no scene starts here">Starts a scene
+        <input value={one.scene ?? ''} placeholder="e.g. Scene 4: The forest" maxlength="80" aria-label="Starts a scene"
+          onchange={(e) => { const v = (e.target as HTMLInputElement).value.trim().slice(0, 80); app.checkpoint(); if (v) one.scene = v; else delete one.scene; app.markDirty(0); }} /></label>
       <label class="note">Note <textarea rows="2" value={one.note ?? ''} oninput={(e) => (one.note = (e.target as HTMLTextAreaElement).value || undefined)} aria-label="Note"></textarea></label>
       <div class="sec">
         <div class="row"><span class="muted">When it starts, also:</span><button class="ghost" onclick={() => addAction(one)}><Icon name="plus" />action</button></div>

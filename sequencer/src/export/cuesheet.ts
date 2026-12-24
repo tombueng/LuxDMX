@@ -11,7 +11,7 @@ const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replac
 const cssStr = (s: string) => s.replace(/[\\"]/g, (c) => `\\${c}`).replace(/[<>\n]/g, ' ');
 const then = (a: Advance) => a.mode === 'manual' ? 'GO' : a.mode === 'wait' ? `auto after ${a.time} s` : a.mode === 'follow' ? (a.time ? `${a.time} s after the fade` : 'follows when the fade is done') : `after ${a.beats} beats`;
 
-interface Row { list: string; n: string; name: string; fade: string; then: string; lights: string; effects: string; actions: string; note: string }
+interface Row { list: string; n: string; name: string; fade: string; then: string; lights: string; effects: string; actions: string; note: string; scene: string }
 // The lights of a cue by their level ("Front 1, Front 2 @ 50 % · Back 1 @ full"): names alone
 // didn't say what the cue does with them. A level from a preset by the preset's name.
 function lightsOf(show: Show, values: Record<string, Values>): string {
@@ -71,6 +71,7 @@ function rows(show: Show, only?: string): Row[] {
       : a.do === 'goto' ? `play "${show.cueLists.find((l) => l.id === a.list)?.cues.find((x) => x.id === a.cue)?.name ?? '?'}" on ${lists.get(a.list) ?? '?'}`
       : `${{ start: 'start', go: 'GO on', release: 'fade out', stop: 'stop' }[a.do]} ${lists.get(a.list) ?? '?'}`).join(', '),
     note: c.note ?? '',
+    scene: c.scene ?? '',
   })); });
 }
 
@@ -81,10 +82,12 @@ export function cueSheetCsv(show: Show, decimal: '.' | ',' = '.'): string {
   const q = (s: string | number) => new RegExp(`["\n${sep}]`).test(String(s)) ? `"${String(s).replace(/"/g, '""')}"` : String(s);
   const num = (v: number | undefined) => (v === undefined ? '' : String(Math.round(v * 1000) / 1000).replace('.', decimal));
   const cues = show.cueLists.flatMap((l) => l.cues);
-  const head = ['List', 'Cue', 'Name', 'Fade (s)', 'Delay (s)', 'Fade out (s)', 'Then', 'Lights', 'Effects', 'Also', 'Note'];
+  // (a Scene column only when a cue starts one: a show without scenes writes the columns it always did)
+  const scenes = cues.some((c) => c.scene);
+  const head = ['List', 'Cue', 'Name', 'Fade (s)', 'Delay (s)', 'Fade out (s)', 'Then', 'Lights', 'Effects', 'Also', 'Note', ...(scenes ? ['Scene'] : [])];
   return [head, ...rows(show).map((r, i) => {
     const c = cues[i];
-    return [r.list, r.n.replace('.', decimal), r.name, num(c.fade), num(c.delay || undefined), num(c.fadeOut !== undefined && c.fadeOut !== c.fade ? c.fadeOut : undefined), r.then, r.lights, r.effects, r.actions, r.note];
+    return [r.list, r.n.replace('.', decimal), r.name, num(c.fade), num(c.delay || undefined), num(c.fadeOut !== undefined && c.fadeOut !== c.fade ? c.fadeOut : undefined), r.then, r.lights, r.effects, r.actions, r.note, ...(scenes ? [r.scene] : [])];
   })].map((r) => r.map(q).join(sep)).join('\r\n') + '\r\n';
 }
 
@@ -110,7 +113,7 @@ export function cueSheetHtml(show: Show, only?: string): string {
     <h2>${esc(l)}</h2>
     <table><colgroup>${cols.map(([, w]) => (w ? `<col style="width:${w}">` : '<col>')).join('')}</colgroup>
     <thead><tr>${cols.map(([h]) => `<th>${h}</th>`).join('')}</tr></thead><tbody>
-    ${rs.map((r) => `<tr><td class="n">${r.n}</td><td><b>${esc(r.name)}</b><div class="l">${esc(r.lights)}</div></td><td>${esc(r.fade)}</td>${thenCol ? `<td>${esc(r.then)}</td>` : ''}${fxCol ? `<td>${esc([r.effects, r.actions].filter(Boolean).join('; '))}</td>` : ''}<td class="note">${esc(r.note)}</td><td class="pen"></td></tr>`).join('')}
+    ${rs.map((r) => `${r.scene ? `<tr class="scene"><th colspan="${cols.length}" scope="colgroup">${esc(r.scene)}</th></tr>` : ''}<tr><td class="n">${r.n}</td><td><b>${esc(r.name)}</b><div class="l">${esc(r.lights)}</div></td><td>${esc(r.fade)}</td>${thenCol ? `<td>${esc(r.then)}</td>` : ''}${fxCol ? `<td>${esc([r.effects, r.actions].filter(Boolean).join('; '))}</td>` : ''}<td class="note">${esc(r.note)}</td><td class="pen"></td></tr>`).join('')}
     </tbody></table>`;
   }).join('');
   return `<!doctype html><html><head><meta charset="utf-8"><title>Cue sheet: ${esc(show.meta.name)}</title>
@@ -127,6 +130,7 @@ export function cueSheetHtml(show: Show, only?: string): string {
   th { font-size: 9pt; text-transform: uppercase; letter-spacing: .05em; color: #555; }
   .n { font-weight: 700; font-size: 12pt; } .pen { border-left: 1px dotted #bbb; } .l { color: #666; font-size: 9pt; } .note { font-style: italic; }
   tr { break-inside: avoid; }
+  tr.scene th { font-size: 11pt; text-transform: none; letter-spacing: 0; color: #111; padding-top: .8rem; border-bottom: 1.5px solid #111; break-after: avoid; }
   @media screen { body { max-width: 60rem; } .print { position: fixed; top: 1rem; right: 1rem; font: inherit; padding: .4rem 1rem; } }
   @media print { .print { display: none; } body { margin: 0; } }
 </style></head><body>

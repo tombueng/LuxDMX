@@ -171,7 +171,7 @@
         "values": { "type": "object", "additionalProperties": { "$ref": "#/$defs/values" } },
         "fade": { "type": "number", "minimum": 0, "maximum": 3600 }, "fadeOut": { "type": "number", "minimum": 0, "maximum": 3600 }, "fadeBeats": { "type": "number", "minimum": 0, "maximum": 256, "description": "the fade in beats at the tempo playing, used instead of fade" }, "energy": { "enum": ["calm", "medium", "big"], "description": "what kind of look for Auto GO by the music's energy" }, "delay": { "type": "number", "minimum": 0, "maximum": 3600 },
         "advance": { "$ref": "#/$defs/advance" }, "effects": { "type": "array", "items": { "type": "string" } },
-        "actions": { "type": "array", "items": { "$ref": "#/$defs/cueAction" } }, "note": { "type": "string" }, "num": { "type": "number", "exclusiveMinimum": 0 }, "times": { "type": "object", "properties": { "color": { "type": "number", "minimum": 0 }, "position": { "type": "number", "minimum": 0 }, "beam": { "type": "number", "minimum": 0 } } }
+        "actions": { "type": "array", "items": { "$ref": "#/$defs/cueAction" } }, "note": { "type": "string" }, "num": { "type": "number", "exclusiveMinimum": 0 }, "scene": { "type": "string", "minLength": 1, "maxLength": 80, "description": "this cue starts a scene or an act of a play, with that name (1.6.0)" }, "times": { "type": "object", "properties": { "color": { "type": "number", "minimum": 0 }, "position": { "type": "number", "minimum": 0 }, "beam": { "type": "number", "minimum": 0 } } }
       }
     },
     "cueList": {

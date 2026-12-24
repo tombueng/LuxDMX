@@ -62,3 +62,40 @@ export function setNumber(list: CueList, cue: Cue, v: number): string | undefine
   list.cues.splice(0, list.cues.length, ...rest);
   return undefined;
 }
+
+// The numbers don't go up down the list any more (a cue moved keeps its number: 1, 3, 2).
+export function outOfOrder(list: CueList): boolean {
+  for (let i = 1; i < list.cues.length; i++) if (cueNum(list, i) <= cueNum(list, i - 1)) return true;
+  return false;
+}
+// Numbers that fit again with as few changed as can be: the longest run of cues whose numbers go up
+// keeps them, the others get numbers in between their neighbours (3 moved before 2 becomes 1.5).
+// `moved`: cues to change first when two ways change as many (the ones just moved, not the cue
+// they were put in front of). What changed, in list order; nothing changes when it's in order.
+export function fitNumbers(list: CueList, moved: Set<string> = new Set()): { id: string; from: number; to: number }[] {
+  const n = list.cues.length, nums = list.cues.map((_, i) => cueNum(list, i));
+  if (!outOfOrder(list)) return [];
+  // the heaviest run that goes up (a cue that wasn't moved weighs a little more)
+  const w = list.cues.map((c) => (moved.has(c.id) ? 1 : 1.001));
+  const best = new Array<number>(n).fill(0), prev = new Array<number>(n).fill(-1);
+  for (let i = 0; i < n; i++) {
+    best[i] = w[i];
+    for (let j = 0; j < i; j++) if (nums[j] < nums[i] && best[j] + w[i] > best[i] + 1e-9) { best[i] = best[j] + w[i]; prev[i] = j; }
+  }
+  let end = 0;
+  for (let i = 1; i < n; i++) if (best[i] > best[end] + 1e-9) end = i;
+  const keep = new Set<number>();
+  for (let i = end; i >= 0; i = prev[i]) keep.add(i);
+  freezeNumbers(list);
+  const out: { id: string; from: number; to: number }[] = [];
+  for (let i = 0; i < n;) {
+    if (keep.has(i)) { i++; continue; }
+    let j = i;
+    while (j < n && !keep.has(j)) j++;
+    const lo = i > 0 ? nums[i - 1] : 0, hi = j < n ? nums[j] : undefined;
+    const fresh = spread(lo, hi, j - i);
+    for (let k = i; k < j; k++) { const c = list.cues[k]; out.push({ id: c.id, from: nums[k], to: fresh[k - i] }); c.num = fresh[k - i]; }
+    i = j;
+  }
+  return out;
+}

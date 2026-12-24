@@ -51,7 +51,7 @@ import { FogDuty, dutyOf } from './model/fogDuty';
 import { steadyPulse } from './input/tempo';
 import { MidiIn } from './app/midi.svelte';
 import { describeChange } from './model/diff';
-import { cueNum, cueNumber, freezeNumbers, numbersFor, renumber } from './model/cuenum';
+import { cueNum, cueNumber, fitNumbers, freezeNumbers, numbersFor, outOfOrder, renumber } from './model/cuenum';
 import { cuesSaid, reach, trackedValues } from './model/tracking';
 import { rawCellMap, rawCells, rawType, rawTypes } from './model/raw';
 import { BEAM_ATTRS, dropCellKeys, groupFlash, keepLinks, refsIn, splitCell, stripResolved, toHsv, trimCells, withProgrammer } from './model/values';
@@ -1208,6 +1208,10 @@ class App {
       const at = cold ? new Date(p.at ?? Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
       // (a cold start has no box connected yet: says so, the red bar has the button)
       const unsent = cold && !this.bridges.some((b) => b.state === 'ready') ? '. Connect the box to send it' : '';
+      // A play that sat on its last cue (last night's bows) isn't picked up silently: the next
+      // performance is offered, everything off and the play before cue 1 (R29-10). A reload mid-show
+      // still carries on as it was.
+      if (g && gs && isPlay(g) && g.end !== 'loop' && g.cues.length > 1 && gs[1] === g.cues.length - 1) { queueMicrotask(() => void this.offerNextShow(g, cold, at)); return; }
       queueMicrotask(() => ui.toast(cold ? `Back on as it was at ${at}${say}${unsent}` : `Picked up where it was${say}${editing ? `. ${editing}` : ''}`, 6000));
     } else if (editing) queueMicrotask(() => ui.toast(editing, 5000));
   }
@@ -3401,6 +3405,19 @@ class App {
     if (!parts.length && off && !lit) return 'Off';
     return parts.join(' + ');
   }
+  // the cues moved last (the numbers that don't fit any more are theirs to change first)
+  lastMoved: { list: string; ids: string[] } | null = null;
+  // Numbers that go up again after a move, as few changed as can be (3 moved before 2 becomes 1.5,
+  // every other cue keeps its number). What changed; one step to undo.
+  fitCueNumbers(listId: string): { id: string; from: number; to: number }[] {
+    const l = this.show.cueLists.find((x) => x.id === listId);
+    if (!l || !outOfOrder(l)) return [];
+    this.checkpoint();
+    const moved = new Set(this.lastMoved?.list === listId ? this.lastMoved.ids : []);
+    const out = fitNumbers(l, moved);
+    this.markDirty(0);
+    return out;
+  }
   // The list numbered 1, 2, 3 again (after cues went in between: 20.5...).
   renumberCues(listId: string) {
     const l = this.show.cueLists.find((x) => x.id === listId);
@@ -3436,6 +3453,7 @@ class App {
     // "GO 47" stays cue 47 after a cut at the tech. Only Renumber renumbers, R22-2)
     if (order.some((c, i) => c !== l.cues[i])) freezeNumbers(l);
     l.cues = order;
+    this.lastMoved = { list: l.id, ids: moving.map((c) => c.id) };
     // (in a play the moved cues and the one after the gap can look different now: said, with the way
     // to keep their looks, R22-5)
     if (before) this.noteReach(l, 'move', before, [], null, false);
@@ -3673,7 +3691,7 @@ class App {
     if (!n || !l) return '';
     const at = n.changed.map((id) => l.cues.findIndex((c) => c.id === id)).filter((i) => i >= 0).sort((a, b) => a - b);
     if (!at.length) return '';
-    const what = cuesSaid(at.map((i) => cueNumber(l, i)), at), one = at.length === 1, cap = what[0].toUpperCase() + what.slice(1);
+    const what = cuesSaid(at.map((i) => cueNumber(l, i)), at, at.map((i) => l.cues[i].name)), one = at.length === 1, cap = what[0].toUpperCase() + what.slice(1);
     if (n.kind === 'delete') return `${cap} ${one ? 'changes' : 'change'}: ${one ? 'it loses' : 'they lose'} what the deleted cue tracked into ${one ? 'it' : 'them'}`;
     if (n.kind === 'move') return `${cap} ${one ? 'looks' : 'look'} different now`;
     return `It tracks on into ${what}`;
@@ -4705,6 +4723,49 @@ class App {
     this.engine.releaseAll(); this.onStage(() => { this.programmer = {}; this.stopAllEffects(); }); this.highlight = false;
     this.autoGo = 0;                  // or it starts the list again on the next bar
     this.releaseHolds();
+  }
+  // The lists playing besides `except` (the play GO steps), by name: From the top and Ready for the
+  // next performance say them (a bubble machine's list ran on after From the top, review 29).
+  othersOn(except?: string): CueList[] {
+    return this.show.cueLists.filter((l) => l.id !== except && this.engine.isOn(l.id));
+  }
+  // Those lists let go with their release time (From the top's "Stop them").
+  releaseOthers(except?: string): number {
+    const ls = this.othersOn(except);
+    if (ls.length) this.keepMoment();
+    for (const l of ls) this.engine.release(l.id);
+    return ls.length;
+  }
+  // Ready for the next performance (R29-10): the same known state every time, whatever last night
+  // left. Every list stopped at once (the play too, so GO starts it at its first cue), effects and
+  // held buttons let go, fog stopped from Live forgotten, the programmer empty, blackout off, the
+  // grand, list and group masters full, Auto GO off, the song paused at its top. The stage is dark
+  // and the play GO steps waits before cue 1. Backspace on Live puts back what was on. What it did,
+  // in words; '' when there's no show to get ready.
+  readyForShow(): string {
+    const l = this.liveList;
+    this.keepMoment();
+    for (const x of this.show.cueLists) { this.engine.stop(x.id); this.engine.setMaster(x.id, 1); }
+    this.onStage(() => { this.programmer = {}; });
+    this.engine.stopAllEffects(); this.liveFx = [];
+    this.releaseHolds();
+    this.holds.clear(); this.live = {}; this.hazeStopped = []; this.hazeStopAt = null;
+    this.highlight = false;
+    this.autoGo = 0; this.autoHeld = false;
+    this.blackout = false;
+    this.gmFade = null; this.grandMaster = 1; this.fadedOut = false;
+    this.groupMasters = {};
+    if (this.show.timeline) this.timeline.reset();
+    if (l) { this.currentList = l.id; this.cueSel = []; }
+    if (!l || !l.cues.length) return 'Everything is off: the stage is dark, nothing plays';
+    return `Ready for the next performance: everything off and dark, ${l.name} waits before ${cueNumber(l, 0)}. ${l.cues[0].name}. GO starts it`;
+  }
+  // (after a reload or a cold start on the play's last cue: the next performance, or as it was)
+  private async offerNextShow(g: CueList, cold: boolean, at: string) {
+    const last = g.cues.length - 1, others = this.othersOn(g.id).map((l) => l.name);
+    const still = others.length ? ` ${others.join(', ')} ${others.length > 1 ? 'are' : 'is'} still on too.` : '';
+    const how = await ui.choose(cold ? `Back on as it was at ${at}` : 'The show ended here', `${g.name} is on its last cue, ${cueNumber(g, last)}. ${g.cues[last].name}.${still} Get ready for the next performance: everything off and dark, ${g.name} waits before ${cueNumber(g, 0)}. ${g.cues[0].name}, GO starts it.`, 'Ready for the next performance', 'Leave it as it is');
+    if (how === 'ok') ui.toast(this.readyForShow(), 6000);
   }
   // Let go of every held button (flash, fog), e.g. when the live page goes away.
   releaseHolds() {

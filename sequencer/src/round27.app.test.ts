@@ -345,7 +345,7 @@ describe('R27 file format 1.3.0', () => {
     app.saveVenue('House');
     const text = app.fileText();
     const j = JSON.parse(text);
-    expect(j.formatVersion).toBe('1.5.0');
+    expect(j.formatVersion).toBe('1.6.0');
     expect(j.venues.find((v: any) => v.id === a).kept.p['c:q1']).toEqual({ was: { intensity: 1, color: { r: 1, g: 0, b: 0 } }, now: { intensity: 1 } });
     expect(validate(j)).toBe(true);
     const notes: string[] = [];
