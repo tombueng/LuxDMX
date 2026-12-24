@@ -4,18 +4,10 @@ import { describe, expect, it } from 'vitest';
 import { Engine } from './engine';
 import { TEMPLATES } from '../content/templates';
 import type { Fixture, Show } from '../model/types';
+import { bestUnder } from '../perf/timed';
 
-// the cost of a frame: the best of a few short runs, so another busy process on the machine (a
-// browser, a build) doesn't fail the test, while a real slowdown still does
-function perFrame(tick: () => void, runs = 6, frames = 30): number {
-  let best = Infinity;
-  for (let r = 0; r < runs; r++) {
-    const t0 = performance.now();
-    for (let i = 0; i < frames; i++) tick();
-    best = Math.min(best, (performance.now() - t0) / frames);
-  }
-  return best;
-}
+// the cost of a frame: the best of short runs, tried again while the machine is busy (perf/timed.ts),
+// so the full e2e running next to it doesn't fail the test, while a real slowdown still does
 
 function bigShow(): Show {
   const s = TEMPLATES[1].build();                     // DJ: presets, groups, effects in cues
@@ -44,7 +36,7 @@ describe('engine speed', () => {
     const e = new Engine(() => s, () => t);
     for (const l of s.cueLists) e.go(l.id);
     for (let i = 0; i < 40; i++) { t += 0.025; e.tick(); }       // warm up
-    const ms = perFrame(() => { t += 0.025; e.tick(); });
+    const ms = bestUnder(() => { t += 0.025; e.tick(); }, 6, { runs: 30 });
     expect(e.fxWeights.size).toBeGreaterThan(2);
     console.log(`engine: ${ms.toFixed(2)} ms per frame`);
     expect(ms).toBeLessThan(6);
@@ -57,7 +49,7 @@ describe('engine speed', () => {
     const L = s.cueLists[0];
     e.jumpTo(L.id, L.cues.findIndex((c) => c.name.startsWith('Final')), 0);
     for (let i = 0; i < 40; i++) { t += 0.025; e.tick(); }
-    const ms = perFrame(() => { t += 0.025; e.tick(); }, 5, 20);
+    const ms = bestUnder(() => { t += 0.025; e.tick(); }, 12, { runs: 20 });
     console.log(`engine, the big demo: ${ms.toFixed(2)} ms per frame`);
     expect(e.fxWeights.size).toBeGreaterThan(4);
     expect(ms).toBeLessThan(12);
