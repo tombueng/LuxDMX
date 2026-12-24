@@ -32,8 +32,8 @@ class Ui {
   patchTab = $state<'patch' | 'channels' | 'leds' | 'mounting'>('patch');   // the tab it opens on
   // First steps (ui/Basics.svelte, R32-10/11): finding the box, box to light, nothing lights up, the words
   basicsTab = $state<'box' | 'wiring' | 'dark' | 'words'>('words');
-  basicsWord = $state('');
-  fitFrom = $state('');                      // the show whose rig a guest's show is fitted onto (ui/FitRig.svelte, R32-5)                    // the word it opens on (a tooltip's "more")
+  basicsWord = $state('');                    // the word it opens on (a tooltip's "more")
+  fitFrom = $state('');                       // the show whose rig a guest's show is fitted onto (ui/FitRig.svelte, R32-5)
   replace = $state<string | null>(null);     // a light another one takes the place of (ui/ReplaceLight.svelte)
   patchMany = $state<string[] | null>(null); // ...or the lights patched together
   replaceMany = $state<string[] | null>(null); // several lights swapped for another model at once (ui/ReplaceMany.svelte)

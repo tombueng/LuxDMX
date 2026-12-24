@@ -35,7 +35,7 @@ html.sun {
   --text: #07090c; --muted: #2f3640; --faint: #3c434d;
   --green: #0a6b22; --orange: #9a4700; --pink: #a3106b; --blue: #0b54c4; --cyan: #006b7a; --violet: #5a32c0;
   --accent: var(--orange); --focus: #0040b8;
-  --on-orange: #fff; --on-green: #fff; --on-pink: #fff;
+  --on-orange: #fff; --on-orange-soft: #fff; --on-green: #fff; --on-pink: #fff;
   --warn-bg: #ffecc7; --info-bg: #d9e9ff; --alarm-bg: #ffd9ee; --ok-bg: #d6f5dc;
   /* (the light words of the dark screen: Record's pink, blind's blue, a note's amber, a hazard) */
   --pink-ink: #a3106b; --blue-ink: #0b4fb8; --warm-ink: #7a4300; --hot-ink: #b3261e; --mist-ink: #2f4a63; --violet-ink: #5a32c0;

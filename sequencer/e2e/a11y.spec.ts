@@ -168,7 +168,7 @@ test('focus after a dialog closes: on the main view after the welcome, in the fi
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => document.activeElement?.tagName)).not.toBe('BODY');
   // Add fixtures from the keyboard's point of view: the dialog closes, focus is in the list
-  await page.locator('.fl').getByRole('button', { name: /Add/ }).first().click();
+  await openLibrary(page);                                          // (an empty show: through These are my lights)
   const dlg = page.getByRole('dialog', { name: 'Add fixtures' });
   await dlg.locator('[data-type="gen-rgb"]').click();
   await dlg.getByLabel('How many').fill('3');
@@ -191,7 +191,7 @@ test('focus after a dialog closes: on the main view after the welcome, in the fi
 
 test('Add fixtures by keyboard: arrows between the types, Enter picks one and goes to How many, Enter there adds', async ({ page }) => {
   await openConnected(page);
-  await page.locator('.fl').getByRole('button', { name: /Add/ }).first().click();
+  await openLibrary(page);
   const dlg = page.getByRole('dialog', { name: 'Add fixtures' });
   const cards = dlg.locator('.tcard');
   await cards.first().focus();

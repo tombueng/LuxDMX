@@ -139,7 +139,7 @@ test('R32-11 nothing lights up: what the app sees with a fix beside it, Go on st
   await row(/^.*Blind/).getByRole('button', { name: 'Go on stage' }).click();
   await page.getByRole('dialog', { name: 'Send to the stage?' }).getByRole('button', { name: 'Go on stage' }).click();
   await expect(row('On stage')).not.toHaveClass(/bad/);
-  expect(await channels(0, 2)).toEqual([0, 0]);
+  await expect.poll(() => channels(0, 2)).toEqual([0, 0]);          // (on stage, the master still down)
   await row('grand master').getByRole('button', { name: 'Master to full' }).click();
   await expect.poll(() => channels(0, 2)).toEqual([255, 255]);
   await expect(row('Master at 100')).not.toHaveClass(/bad/);
