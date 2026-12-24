@@ -812,7 +812,15 @@ Three more demos come with their own room on the 3D stage:
   loses the Wi-Fi lets go of whatever it held within a second and a half, and says which link is
   down. For a phone that comes back every week (the pastor's), tick "Keep it on with this code":
   the remote is on again after a restart, same code, so the bookmark on the phone keeps working.
-  While the show is locked, phones get only the locked page, and its masters are greyed there too.
+  While the show is locked, phones get only the locked page, and its masters are greyed there too
+  (a tempo tapped on the phone waits too, like Tap on the laptop).
+  **Someone trying codes**: the box passes every phone's message to the laptop, wrong codes too, so
+  the laptop counts them. A phone that tries five different wrong codes is ignored from then on (even
+  with the right one); twelve different wrong codes from any phones in ten minutes and no new phone
+  gets in for a minute (twice as long each time it happens again; the phones already in stay). A
+  warning says so, with **New code**, which shuts them out for good. A phone still on an old code, or
+  on another laptop's remote at the same box, isn't counted as guessing. The code stays four digits:
+  the phone page on the box takes only four, a longer one needs a firmware update.
 - **A set list**: one cue list per song. In Live, a cue list button set to "Make GO play it" (or
   the list menu on the GO bar) picks the song Space plays. Give a list a tempo (list settings,
   Tempo) and picking the song sets the show to it, so the chases are right from the first beat.
@@ -888,6 +896,26 @@ Three more demos come with their own room on the 3D stage:
   moving heads. The honest best: one universe (one output) for the house desk, one for you, nothing
   shared. The settings are saved with the show, so check them at the next venue (the boxes' list
   says *Next to a house desk… priority, shared* while something is set).
+- **Hand the box over** (a guest's laptop takes the stage): the boxes at the top (**Hand over**, or
+  in the boxes' list on a smaller screen), or Ctrl+K "hand over". This laptop stops sending to every
+  box at once, so the box lets go of it after about 4 seconds without a frame and the other computer
+  has the lights alone. Blind isn't that: it keeps sending the look it froze, so the house laptop
+  still holds the box. Handed over, the top bar says **Handed over** and a blue bar says so too;
+  what you do shows on the stage here only (Blackout as well), nothing goes on stage by itself (a
+  timetable, a restart), and a reload of the tab stays handed over. **Take it back** (the top bar's
+  button, the bar, the boxes, Ctrl+K) asks first, then goes on stage with the master faded up from
+  dark over 3 seconds, never a snap from the guest's look to yours. Ask the guest to stop first: if
+  their laptop still sends, the box gets both.
+- **Two computers, one box**: two laptops sending to the same box fight. The box merges them (HTP:
+  your look stays mixed under theirs and your Blackout does nothing; LTP: the newest frame wins and the
+  lights flicker between the two shows). What the app sees is only this browser: two windows or tabs
+  of the app here sending to the same box get a red bar (*Another window sends to … too*) with **Hand
+  it over** and **Take it** (that window hands it over and says so), and the *Send to the stage?*
+  question names the other window. Another laptop, or another browser on this one (Chrome and
+  Firefox, the app and the box's own page), isn't seen: the box knows how many send to it, but its
+  bridge page doesn't pass that on yet. That needs a firmware update (the sender count in the bridge
+  page, and senders counted per connection, not per address, so two browsers on one laptop count as
+  two). Until then: agree who sends, and use **Hand the box over** at the changeover.
 - **Edit off stage** (Program, next to Update, or right-click a cue): change a look while another one
   plays. Program shows the look you're changing, the lights go on with what's on stage, also when you
   go to Live and press GO. *Save it* stores it (U does the same while you edit off stage, never the
@@ -1160,6 +1188,10 @@ Three more demos come with their own room on the 3D stage:
   then it waits, and the next start is on the new version anyway. A second tab waits too while
   another one plays (the update would pull the files out from under the playing tab).
   **Which version runs** is at the bottom of the ⋯ menu (*This version:* its date and commit).
+  **A show file from a newer version** (a guest's laptop is up to date) doesn't open here: it says
+  what to do (update this one, best after the show, or open it on the laptop it was made on) with
+  the button that does it, **Update now**, or **Stop staying, update now** while this laptop stays on
+  its version (it switches that off first). Nothing here changes.
   **Stay on this version** (⋯ menu) is for a tour on one version you've tested: nothing goes in by
   itself until you switch it off, not after a restart either, and the menu says when a newer one is
   out. **Update now** (or *Look for an update now*) fetches it and puts it in right then, also while
@@ -1326,9 +1358,18 @@ Three more demos come with their own room on the 3D stage:
   step, Home and End jump to the first and last, a light clicked on the stage or in the list is the one checked,
   Auto walks the rig by itself; if a different light comes on, fix the address right there
   (type it, or click the switches the way they're set on the fixture).
-  Say what came on: **This one** ticks it off and goes on, **Another one** lets the two change
+  Say what came on: **This one** ticks it off and goes on (a colour light first walks its colours,
+  below), **Another one** lets the two change
   addresses in the show (so nobody climbs up to set them again), **Nothing** says where to look
   first and keeps the light on the list of those still dark. Close it and go on later.
+  **The colours**: full white comes on in nearly every mode of a cheap PAR, so a light left in its 3
+  or 4 channel mode passed and the first red look came out dark or yellow. After **This one** a light
+  with red, green and blue shows each on its own, then its white, amber and UV if it has them, then
+  white with its dimmer at a quarter, and asks *does it look like this?* each time (**Yes** goes on;
+  after the last it's ticked off). **No, something else**: it's most likely in another mode; it names
+  the mode the show has (its channels in order) and what the light's display usually shows for it
+  (7CH, d007), offers the type's other modes (the light stays as it's set, the show follows) and its
+  Channels tab, or **Note it, go on**, which lists it under *Colours wrong (mode?)*.
   A light on a universe no connected box sends says so at the top (it can't come on), and the
   fixture list marks that universe's chip "no box" in pink. An address outside 1 to 512 is said
   and the old one kept. The Channels tab names a light's addresses as "addresses 8 to 14 (universe 0)".
@@ -2129,6 +2170,15 @@ name. Lists, cues or effects a file's buttons, timeline moments or look between 
 doesn't have are taken off when it opens, and that's said. Copy and paste works between shows too (cues find their
 lights by name).
 
+**A file that names other boxes** (a guest's show, made at home with their own box): the boxes this
+laptop is using are this room's, and a file never takes them away by itself. When a box is connected
+here and the file doesn't name it, it asks: **Keep my boxes** (also what closing the question does)
+plays the file's show on the boxes here and leaves the file's out (the *Opened* message says which);
+**Use the file's** lets go of the boxes here, and a warning says the lights don't get it until its box
+is connected. What was put right in a file is said in the same message, never instead of that
+warning. The top bar never says *On stage* while no box takes it: then it says **Not sent: no box**
+(on a phone *No box*).
+
 **Back up all shows** (Shows, or Ctrl+K "backup") saves every show in this browser in one
 `luxdmx-backup-<date>.zip`, with My fixtures. Each show is in it as an ordinary show file, so one
 can be opened on its own too. **Open a backup…** brings them back: a show that isn't here comes
@@ -2184,7 +2234,8 @@ a tap there takes the other tab's version (what you changed in this one since is
 made there instead saves over the other tab's work. That version isn't lost then: it's kept in
 Shows as "(from the other tab)", only the newest one. Better still, close one of the two. The
 second tab starts blind and can't go on stage while the first one plays (both would send to the
-box): it says to close that one first.
+box): it says to close that one first. Two tabs on two different shows sending to the same box get
+the red bar of *Two computers, one box* (Things that help at a gig).
 
 **Coming from QLC+?** Open your `.qxw` in the show manager. Fixtures come over with their QLC+
 definitions (dimmer packs become single dimmers), fixture groups become groups, scenes become cues,
