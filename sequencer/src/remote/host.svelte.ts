@@ -36,6 +36,13 @@ const GONE_MS = 5000;              // a phone not heard from for this long is go
 export const BUDGET = 1200;
 const OUT_GAP_MS = 22;             // at most one message this often: a phone's queue on the box is 4 deep (and the box takes 50/s)
 const MAX_PAGES = 24;              // pages a phone gets (the layout message stays small)
+// Someone guessing the code (R32-13): the box passes every phone's message to the laptop, wrong codes
+// too, so they're counted here. Different codes, not messages: a phone on an old code, or on another
+// laptop's remote at the same box, says one code again and again.
+export const GUESS_WINDOW_MS = 10 * 60_000;
+export const GUESSES_PER_PHONE = 5;        // this many different wrong codes: that phone is ignored from now on
+export const GUESSES_ALL = 12;             // from all phones together (a new phone id per try): no new phones for a while
+export const SHUT_MS = 60_000;             // the first "no new phones" spell, twice as long each time after (at most 30 min)
 
 // remote -> host
 const FROM_PHONE = new Set(['hello', 'down', 'up', 'tap', 'alive', 'fader', 'burst', 'go', 'back', 'bo', 'bpm', 'bye']);
@@ -65,6 +72,15 @@ export class RemoteHost {
   waiting = -1e9;                              // when a phone last asked while this was off (ms)
   onJoin: ((p: PhoneInfo, n: number) => void) | null = null;
   onWaiting: (() => void) | null = null;
+  // someone is guessing the code: how many different wrong codes from how many phones, and until when
+  // no new phone gets in (performance.now() ms; 0: only the guessing phones are shut out)
+  onGuessing: ((g: { codes: number; phones: number; until: number }) => void) | null = null;
+  guessed = $state(0);                         // wrong codes counted lately (the dialog says so)
+  private wrong: { rid: string; code: string; at: number }[] = [];
+  private shut = new Set<string>();            // phones that guessed: ignored
+  private shutUntil = -1e9;                    // no new phone until then
+  private shutFor = SHUT_MS;
+  private oldCodes = new Set<string>();        // this tab's earlier codes (a phone still on one isn't guessing)
   private seen = new Map<string, Phone>();
   private removed = new Map<string, number>(); // phones sent away: ignored, and told again now and then (ms)
   private known = new Set<string>();          // phones seen this session (one back from a locked screen isn't new)
@@ -157,11 +173,34 @@ export class RemoteHost {
     this.save();
     this.codeLock?.(); this.codeLock = undefined; this.codeLocked = '';
   }
+  // Wrong codes while on: counted, different codes within GUESS_WINDOW_MS. Too many from one phone
+  // shuts it out; too many from all of them shuts new phones out, longer each time it happens.
+  private wrongCode(rid: string, code: unknown) {
+    if (!this.on || typeof code !== 'string' || !code || this.oldCodes.has(code)) return;
+    const now = performance.now();
+    this.wrong = this.wrong.filter((w) => now - w.at < GUESS_WINDOW_MS);
+    if (!this.wrong.some((w) => w.rid === rid && w.code === code)) this.wrong.push({ rid, code, at: now });
+    const codes = new Set(this.wrong.map((w) => w.code)), mine = new Set(this.wrong.filter((w) => w.rid === rid).map((w) => w.code));
+    this.guessed = codes.size;
+    const phones = new Set(this.wrong.map((w) => w.rid)).size;
+    let said = false;
+    if (mine.size >= GUESSES_PER_PHONE && !this.shut.has(rid)) { this.shut.add(rid); said = true; }
+    if (codes.size >= GUESSES_ALL && now >= this.shutUntil) {
+      this.shutUntil = now + this.shutFor; this.shutFor = Math.min(this.shutFor * 2, 30 * 60_000);
+      this.wrong = [];                      // (counted afresh after this spell)
+      said = true;
+    }
+    if (said) this.onGuessing?.({ codes: codes.size, phones, until: now < this.shutUntil ? this.shutUntil : 0 });
+  }
   // A new code: phones that had the old one are out (and let go of what they held).
   newCode() {
     this.releaseAll();
     this.sendNow({ k: 'bye' });
     this.forgetPhones();
+    if (this.code) this.oldCodes.add(this.code);
+    // (a new code is the way out of guessing: what was counted is gone with the old one, and the
+    // phones that come with the new code get in at once)
+    this.wrong = []; this.guessed = 0; this.shutUntil = -1e9; this.shutFor = SHUT_MS;
     this.code = newCode(this.code);
     this.save();
     if (this.on) void this.holdCode().then((got) => { if (!got && this.on) this.newCode(); });
@@ -187,8 +226,12 @@ export class RemoteHost {
   handle(b: Bridge, d: unknown) {
     if (!d || typeof d !== 'object') return;
     const m = d as Record<string, unknown>;
-    if (m.host === 1 || m.code !== this.code || typeof m.rid !== 'string' || !FROM_PHONE.has(m.k as string)) return;
+    if (m.host === 1 || typeof m.rid !== 'string' || !FROM_PHONE.has(m.k as string)) return;
+    if (m.code !== this.code) { this.wrongCode(m.rid, m.code); return; }
     const rid = m.rid, now = performance.now(), prev = this.seen.get(rid);
+    // (a phone that guessed, even with the right code at last; and while guessing goes on, no phone
+    // this tab hasn't seen yet)
+    if (this.shut.has(rid) || (now < this.shutUntil && !prev && !this.known.has(rid))) return;
     if (!this.on) {
       // a phone still has our code (this tab was closed and opened again): say so here
       if (m.k === 'hello' && now - this.waiting > 30000) { this.waiting = now; this.onWaiting?.(); }
@@ -237,8 +280,9 @@ export class RemoteHost {
       case 'back': { const l = this.app.liveList; if (l && this.stepping()) this.app.back(l.id); break; }
       // the state the phone wants (a repeat can't undo it); an older phone page just toggles
       case 'bo': this.app.setBlackout(typeof m.on === 'boolean' ? m.on : !this.app.blackout); break;
-      // a tempo the phone tapped out itself (taps timed there, not across the Wi-Fi)
-      case 'bpm': if (typeof m.v === 'number' && m.v >= 40 && m.v <= 240) { this.app.show.settings.bpm = Math.round(m.v); this.app.markDirty(); } break;
+      // a tempo the phone tapped out itself (taps timed there, not across the Wi-Fi); not while
+      // locked for the show, like Tap on the laptop (review 32)
+      case 'bpm': if (this.app.locked) break; if (typeof m.v === 'number' && m.v >= 40 && m.v <= 240) { this.app.show.settings.bpm = Math.round(m.v); this.app.markDirty(); } break;
     }
     // a press: the phone sees the result soon (a fader drag doesn't speed the updates up)
     if (m.k !== 'alive' && m.k !== 'fader') this.last = Math.min(this.last, now - STATE_MS + PRESS_MS);
