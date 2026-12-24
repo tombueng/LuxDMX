@@ -220,6 +220,35 @@ goes to the show and doesn't switch views; from the keyboard the focus stays on 
 Buttons that work as a choice of one (the stage's size and what it's for in These are my lights, the console's Faders for,
 the effect editor's direction, Rent or buy, the shapes and pictures of a pixel light, how a beam is measured) are one Tab stop:
 the arrow keys move to the next one and pick it, round the end, Home and End the first and the last.
+**F6** (and **Shift+F6** back) hops from one part of the page to the next: the top bar, the lights' lists, the stage, the
+programmer, the cues and the cue's settings in Program; the page bar, the GO strip and the buttons on Live; the console's
+sections. It lands on what you were on last in that part (else its first control), so going from the cue settings back to the
+fixture list is two or three presses, not a hundred Tabs. Rows of like buttons are one Tab stop too, with the arrows inside:
+the cue lists over the deck (a tablist), copy / cut / paste, the stage's group chips, All / None / Invert / Odd / Even, the
+plan's names and numbers, the programmer's parts, its Off / 25 / 50 / 75 / Full and the colour swatches. **Lights in this cue**
+(in the cue's settings) is one list: the arrows pick a light, Delete takes it out of the cue (Undo in the message); each says
+its level and colour. A tour of the Program view with a play's cue picked went from 164 Tabs to 52.
+
+Colours are said in words, not only shown: the swatch picked says so (pressed), a preset not named after its colour says it too
+("Night (deep blue)"), the colour wheel reads "Amber (red 100 %, green 65 %, blue 10 %)", the programmer writes the selection's
+colours beside Colour ("amber", "blue and red"), each light in *Lights in this cue* says its level and colour, and the printed
+cue sheet has them beside the levels ("Cyc 1–8 @ full, deep blue"). The names are the swatches' own (red, orange, amber,
+yellow, green, cyan, blue, deep blue, purple, magenta, pink, warm white, white, cool white), *pale* ones for washed-out
+colours; brightness is the intensity's, so a dim red is still red.
+
+A cue card reads as a sentence to a screen reader: number and name, the scene it starts, the fade, what follows (waits for GO,
+next after 2 s...), how many lights and their colours ("colour mostly deep blue"), the effects it runs, a machine or winch it
+fires, the standby note, and on stage or next. Its picture has the colours as its text. The cue list tabs over the deck say
+which list is open, how many cues it has, and *playing* in words (not only the green dot).
+
+**High Contrast** (Windows' contrast themes, forced colours): everything that was only a fill or a glow gets a frame in the
+theme's highlight colour and a mark that isn't colour. Buttons that are on, picked tabs and options are framed and underlined;
+the cue on stage on Live has a thick frame and a ▶ before its number, next a dashed frame; holding a row fills a bar along its
+bottom; picked cue cards are framed dashed, the live one solid; Blackout on is the theme's mark colour with a thick frame,
+and round the whole screen an 8 px frame and a big BLACKOUT. The colour swatches, the wheel, the list dots and the colours
+of the cue pictures keep their real colours (they *are* colour), each with a ring that shows on any ground.
+
+The printed sheets (cue sheet, patch, handover, parts list) say they're English, so a screen reader reads them in the right voice.
 On a touch screen the help says what a finger does: *tap*, *double tap* and *hold* instead of click, double-click and
 right-click, **+ Add** instead of Shift (it follows the hand in use: a laptop's touch screen gets them while you touch it).
 A double tap does what a double-click does everywhere (a cue card goes to its cue, a tab or a name is renamed); under the
@@ -601,6 +630,8 @@ Three more demos come with their own room on the 3D stage:
   Scene 4 (or "4. …"; with no number in the names, the fourth one), `goto scene forest` by a word of
   its name, `goto act 2` too; Ctrl+K finds the scenes by name, and the cues by their standby note as
   well. Going to a scene is a jump like any other: quiet, nothing fires, it holds there until GO.
+  A phone remote says the scene too: the cue on stage with the scene it's in (*Act 1 · 2. Curtain up*),
+  the next one with the scene it starts (*Scene 2 · 5. Night*).
   Deleting five cues or more at once (Ctrl+A, Delete), or every cue of a list that's playing, asks
   first (*Delete 15 cues?*, *Delete all 15 cues of Service?*); one or a few go at once, as always, and
   Ctrl+Z brings any of them back.
