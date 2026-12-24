@@ -6,6 +6,7 @@
   import Icon from './Icon.svelte';
   import { app } from '../app.svelte';
   import { storedOf } from '../store/bundle';
+  import { songSizes } from '../store/audio';
   import { ui, focusSelect } from './ui.svelte';
   import { START_WITH } from '../store/kept';
   import { playDemo } from './opening';
@@ -22,19 +23,24 @@
   let start = $state(START_WITH.get());
 
   $effect(() => { app.refreshShows(); });
-  // What the songs take here, and what nothing uses any more (R33-10): looked at when the dialog
-  // opens and after a show is deleted or space is freed. With the browser's own count when it has one.
-  let space = $state<{ songs: number; bytes: number; unused: string[]; unusedBytes: number } | null>(null);
+  // What the songs take here (R33-10): looked at when the dialog opens and after a show is deleted
+  // or space is freed, with the browser's own count when it has one. Which of them nothing uses is
+  // only worked out on Free up space (it reads every show and version here: not on every opening).
+  let space = $state<{ songs: number; bytes: number } | null>(null);
   let usage = $state<{ usage: number; quota: number } | null>(null);
   async function lookSpace() {
-    try { space = await app.songSpace(); } catch { space = null; }
+    try { const s = await songSizes(); space = { songs: s.size, bytes: [...s.values()].reduce((a, b) => a + b, 0) }; } catch { space = null; }
     try { const e = await navigator.storage?.estimate?.(); usage = e?.usage !== undefined && e.quota ? { usage: e.usage, quota: e.quota } : null; } catch { usage = null; }
   }
   $effect(() => { void app.shows; void lookSpace(); });
   const mb = (b: number) => (b >= 1e9 ? `${(b / 1e9).toFixed(1)} GB` : `${Math.max(0.1, b / 1e6).toFixed(b < 1e7 ? 1 : 0)} MB`);
+  let freeing = $state(false);
   async function free() {
-    if (!space?.unused.length) return;
-    if (!(await ui.confirm('Free up space?', `${space.unused.length} song file${space.unused.length === 1 ? '' : 's'} (${mb(space.unusedBytes)}) that no show here uses any more, nor any version of one, go from this browser for good. Show files you saved with their songs keep them.`, 'Free up space', false))) return;
+    freeing = true;
+    let s;
+    try { s = await app.songSpace(); } catch (e) { ui.warn(`Nothing was freed: a show or a version here couldn't be read (${(e as Error).message})`, 8000); return; } finally { freeing = false; }
+    if (!s.unused.length) { ui.toast('Every song kept here is used by a show (or a version of one): nothing to free', 5000); return; }
+    if (!(await ui.confirm('Free up space?', `${s.unused.length} song file${s.unused.length === 1 ? '' : 's'} (${mb(s.unusedBytes)}) that no show here uses any more, nor any version of one, go from this browser for good. Show files you saved with their songs keep them.`, 'Free up space', false))) return;
     await app.freeSongSpace();
     await lookSpace();
   }
@@ -115,10 +121,10 @@
     {#if app.storageKept === false}<span class="keepnote" role="note">The browser may clear these one day: keep a backup.</span>{/if}
   </div>
   {#if space?.songs || usage}
-    <p class="space" role="note" aria-label="Storage">
-      {#if space?.songs}Songs kept here: {mb(space.bytes)} ({space.songs} file{space.songs === 1 ? '' : 's'}){/if}{#if space?.songs && usage} · {/if}{#if usage}everything of the app: {mb(usage.usage)} of about {mb(usage.quota)} the browser allows{/if}
-      {#if space?.unused.length}<button class="ghost" onclick={free} title="Song files no show here uses any more (nor a version of one): they go from this browser">Free up {mb(space.unusedBytes)}</button>{/if}
-    </p>
+    <div class="space" role="group" aria-label="Storage">
+      <span>{#if space?.songs}Songs kept here: {mb(space.bytes)} ({space.songs} file{space.songs === 1 ? '' : 's'}){/if}{#if space?.songs && usage} · {/if}{#if usage}everything of the app: {mb(usage.usage)} of about {mb(usage.quota)} the browser allows{/if}</span>
+      {#if space?.songs}<button class="ghost" onclick={free} disabled={freeing} title="Song files no show here uses any more (nor a version of one): they go from this browser, after a question">Free up space…</button>{/if}
+    </div>
   {/if}
   <div class="grid">
     {#each app.shows as s (s.id)}

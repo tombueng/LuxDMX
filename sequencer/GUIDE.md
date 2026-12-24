@@ -2297,9 +2297,9 @@ browser: 3 of 25*. One file holds up to 4 GB of songs; past that it says so (sav
 
 **How much the songs take** is under **In this browser** in Shows: *Songs kept here: 412 MB (25
 files)*, and what the browser holds for the whole app of what it allows. Every song file loaded is
-kept until nothing uses it: **Free up 38 MB** (there when some aren't used) asks, then frees the song
-files that no show here names, no version of any show, and not the open show or one of its Undo
-steps. Deleting a show frees its songs that no other show uses. Files you saved with their songs keep
+kept until nothing uses it: **Free up space…** looks for song files that no show here names, no
+version of any show, and not the open show or one of its Undo steps, says how many and how big
+(*1 song file (38 MB) …*) and frees them when you say so (or says there's nothing to free). Deleting a show frees its songs that no other show uses. Files you saved with their songs keep
 them.
 
 **Songs are kept by what they are, not by their file's name.** Two pieces whose files are both
