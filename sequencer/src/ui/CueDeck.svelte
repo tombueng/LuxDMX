@@ -92,6 +92,15 @@
   const updateTarget = $derived.by(() => { void liveCue; void app.cueSel; void app.unseen; return list ? app.updateTarget()?.cue : undefined; });
   const updateElsewhere = $derived(!app.unseen && !!updateTarget && !!liveCue && updateTarget.id !== liveCue.id);
   function update(on?: Cue) { sayEdit(app.update(on && list ? { list: list.id, cue: on.id } : undefined)); }
+  // A part cue: the selected lights of the cue with a fade and delay of their own (R30-7)
+  async function part(c: Cue) {
+    const two = (v: string) => v.trim().split(/[\s,;]+/).map(Number);
+    const ok = (v: string) => { const n = two(v); return n.length >= 1 && n.length <= 2 && n.every((x) => Number.isFinite(x) && x >= 0) ? '' : 'Type the fade, and the delay if you want one, in seconds: 3 1'; };
+    const v = await ui.ask(`Make a part cue of "${c.name}"`, `${c.fade} 0`, { label: 'Fade, then delay (seconds)', ok: 'Make it', body: `The selected lights move into a new cue right after it that starts with it, with this fade and delay. One GO runs both.`, check: ok });
+    if (v === null || ok(v)) return;
+    const [fade, delay = 0] = two(v);
+    sayEdit(app.makePart(list!.id, c.id, fade, delay));
+  }
   const copy = async () => { const n = await app.copyCues(); if (n) ui.toast(`Copied ${n} cue${n > 1 ? 's' : ''}`); };
   const cut = async () => { const n = await app.cutCues(); if (n && !saidTracked(`Cut ${n} cue${n > 1 ? 's' : ''}`)) ui.toast(`Cut ${n} cue${n > 1 ? 's' : ''}`); };
   const paste = async () => { const n = await app.pasteCues(); if (n) saidPasted(n); else ui.toast('Nothing to paste'); };
@@ -133,6 +142,7 @@
       { label: 'Edit off stage', icon: 'edit', run: () => editUnseen(list!.id, id) },
       { label: 'Update with my changes', icon: 'update', run: () => update(list!.cues[i]) },
       { label: 'Rename', icon: 'edit', keys: 'F2', run: () => (renaming = id) },
+      { label: 'Make a part cue…', icon: 'fade', disabled: app.cueSel.length !== 1, run: () => part(list!.cues[i]) },
       { sep: true },
       { label: 'Copy', icon: 'copy', keys: 'Ctrl+C', run: copy },
       { label: 'Cut', icon: 'cut', keys: 'Ctrl+X', run: cut },

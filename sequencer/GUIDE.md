@@ -584,6 +584,19 @@ Three more demos come with their own room on the 3D stage:
   tracked. A copy brings only the cue's own values, so in a play it may look different where it goes:
   a paste says how many lights differ, with **As it played** (the look the cue had where it was copied,
   every light, like a desk's copy with status); typed, `copy cue 5 at cue 100.5 status`.
+- **Part cues: two times in one cue.** A cue has one fade (and its colour, position and beam times)
+  for every light in it. For "the sunset over 4 s, the side light 1 s later and quicker", split it: a
+  cue that goes on to the next one at once (*Next cue: wait 0 s* in its settings), and that next cue
+  with the side light, its own fade and its own delay. One GO runs both; the first keeps fading
+  while the second starts. Worked example, cue 14 *Sunset* (4 s, the wash and the side light):
+  select the side light, right-click cue 14, **Make a part cue…**, type `1 1` (fade 1 s, delay 1 s),
+  *Make it*. Cue 14 now has the wash and *wait 0*, the new cue 14.5 *Sunset (part)* has the side
+  light, fade 1, delay 1, and whatever cue 14 did after it (a GO, a follow). GO into 14: the wash
+  comes up over 4 s, the side light starts at 1 s and is up at 2 s, and the play waits on 14.5 for
+  the next GO. It asks for lights the cue sets, and not all of them; one Ctrl+Z takes it back; made
+  on the cue on stage, the stage stays as it is. The part is a cue of its own: it shows on Live's
+  list and the cue sheet, and a jump (or Back) onto 14 lands there and holds (the part waits for GO,
+  as any follow does in a rehearsal jump).
 - **A play** (the Theatre template, or "Run as a play" in a list's settings, which also makes it the
   list GO and Space play on Live; with no list picked for GO a play comes before a list of looks): a GO from any button,
   key, pad or phone is protected against a nervous double press (a second one within 0.3 s on the

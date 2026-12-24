@@ -3527,6 +3527,32 @@ class App {
     if (!parts.length && off && !lit) return 'Off';
     return parts.join(' + ');
   }
+  // A part cue (R30-7): two times in one cue ("the side light 3 s slower"). The selected lights the cue
+  // sets move into a new cue right after it with its own fade and delay; the cue goes on to it at once
+  // (wait 0), so one GO runs both, side by side, and the part takes the cue's own advance (a GO, a
+  // follow) after it. Nothing changes on stage: a cue on stage keeps its look until the next GO.
+  makePart(listId: string, cueId: string, fade: number, delay = 0): EditResult {
+    const l = this.show.cueLists.find((x) => x.id === listId), i = l ? l.cues.findIndex((c) => c.id === cueId) : -1, c = l?.cues[i];
+    if (!l || !c) return { ok: false, said: 'Pick the cue first' };
+    const sets = Object.keys(c.values), fids = this.selected.filter((f) => sets.includes(f));
+    if (!fids.length) return { ok: false, said: `Select the lights for the part first: lights "${c.name}" sets (${sets.length})` };
+    if (fids.length === sets.length && !c.effects?.length) return { ok: false, said: `That's every light in "${c.name}": select only the ones for the part` };
+    this.checkpoint();
+    const st = this.engine.status(l.id);
+    if (st.running && !st.releasing && st.cue === c.id) this.engine.keepLook(l.id, fids);
+    const part: Cue = { id: newId('c'), name: `${c.name} (part)`, values: Object.fromEntries(fids.map((f) => [f, c.values[f]])), fade: Math.max(0, fade), advance: c.advance };
+    if (delay > 0) part.delay = delay;
+    for (const f of fids) delete c.values[f];
+    c.advance = { mode: 'wait', time: 0 };
+    numbersFor(l, i + 1, [part]);
+    l.cues.splice(i + 1, 0, part);
+    this.cueSel = [part.id];
+    this.thread.showChanged();
+    this.markDirty(0);
+    this.engine.refresh(l.id);
+    const k = fids.length, n = cueNumber(l, i + 1);
+    return { ok: true, undo: true, list: l.id, cue: part.id, said: `Part cue ${n} made: ${k === 1 ? '1 light' : `${k} lights`} with a ${part.fade} s fade${delay > 0 ? ` after ${delay} s` : ''}, started by "${c.name}" (it goes on at once)` };
+  }
   // the cues moved last (the numbers that don't fit any more are theirs to change first)
   lastMoved: { list: string; ids: string[] } | null = null;
   // Numbers that go up again after a move, as few changed as can be (3 moved before 2 becomes 1.5,

@@ -168,3 +168,35 @@ test('R30-6: Update preset from one of the two lights that use it changes only t
   await page.waitForTimeout(500);
   expect(await channels(0, 2)).toEqual([230, 128]);
 });
+
+test('R30-7: Make a part cue: the side light gets its own fade and delay, one GO runs both on the wire', async ({ page }) => {
+  await openConnected(page);
+  await patch(page, 'gen-dimmer', 2, 0, 'D');
+  await page.evaluate(() => {
+    const a = (window as any).__luxdmx, ids = a.show.fixtures.map((f: any) => f.id);
+    a.show.cueLists.push({ id: 'PL', name: 'Play', end: 'stop', play: true, record: 'changes', cues: [
+      { id: 'k0', name: 'Dark', values: { [ids[0]]: { intensity: 0 }, [ids[1]]: { intensity: 0 } }, fade: 0, advance: { mode: 'manual' } },
+      { id: 'k1', name: 'Sunset', values: { [ids[0]]: { intensity: 1 }, [ids[1]]: { intensity: 1 } }, fade: 4, advance: { mode: 'manual' } },
+    ] });
+    a.currentList = 'PL'; a.checkpoint();
+    a.jump('PL', 0);
+    a.selected = [ids[1]];
+  });
+  await page.locator('#cueopt-k1').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Make a part cue…' }).click();
+  const dlg = page.getByRole('dialog', { name: 'Make a part cue of "Sunset"' });
+  await dlg.getByRole('textbox').fill('1 1');
+  await dlg.getByRole('button', { name: 'Make it' }).click();
+  await expect(page.locator('.toast')).toContainText('made: 1 light with a 1 s fade after 1 s, started by "Sunset"');
+  await expect(page.locator('.deck .card')).toHaveCount(3);
+  expect(await page.evaluate(() => (window as any).__luxdmx.show.cueLists.find((l: any) => l.id === 'PL').cues.map((c: any) => [c.name, c.advance.mode, c.fade, c.delay ?? 0]))).toEqual([['Dark', 'manual', 0, 0], ['Sunset', 'wait', 4, 0], ['Sunset (part)', 'manual', 1, 1]]);
+  await expect.poll(() => channels(0, 2)).toEqual([0, 0]);
+  const t0 = Date.now();
+  await page.evaluate(() => { const a = (window as any).__luxdmx; a.lastGo = { id: '', at: -1e9 }; a.go('PL'); });
+  await expect.poll(() => channels(0, 2), { timeout: 8000 }).toEqual([255, 255]);
+  const firstUp = async (ch: number) => (await history(0, ch)).find(([t, v]) => t >= t0 && v > 5)![0] - t0;
+  const full = async (ch: number) => (await history(0, ch)).find(([t, v]) => t >= t0 && v === 255)![0] - t0;
+  expect(await firstUp(2)).toBeGreaterThan(800);              // the side light waits its 1 s
+  expect(await full(2)).toBeLessThan(await full(1));          // and is up before the 4 s wash
+  expect(await full(1)).toBeGreaterThan(3500);
+});
