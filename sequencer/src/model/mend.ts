@@ -9,7 +9,7 @@ import { validEntry } from './schedule';
 import { cleanLayout, MAX_PIXELS } from './pixelLayout';
 import { cleanCurve } from './ledCurve';
 import { AROUND_MAX, cleanCrowd, cleanLevels, cleanSections, validItem, validTimeline } from './timeline';
-import { NUM_ATTRS, type Cue, type FixtureType, type Show } from './types';
+import { NUM_ATTRS, PAPER_FIELDS, PAPER_MAX, type Cue, type FixtureType, type Show } from './types';
 import { isGated, safeDefault, SAFE_WHAT } from './safety';
 import { mendPiece, mendSeq, type RigPiece } from './rigPieces';
 import { prune, prunedText } from './prune';
@@ -495,6 +495,13 @@ function mendFixture(f: Obj, note: Note): boolean {
   if (typeof f.typeId !== 'string') { note(`${where}: no fixture type, left out`); return false; }
   if (f.universe === undefined) { f.universe = 0; note(`${where}: no universe, now 0`); }
   if (f.absent !== undefined && f.absent !== true) delete f.absent;      // (only true means not here tonight)
+  // (the paperwork: words, trimmed and capped; a number is taken as its text, anything else dropped)
+  for (const k of PAPER_FIELDS) {
+    const v = f[k];
+    if (v === undefined) continue;
+    const t = typeof v === 'string' ? v.trim() : typeof v === 'number' && Number.isFinite(v) ? String(v) : '';
+    if (t) f[k] = t.slice(0, PAPER_MAX[k]); else delete f[k];
+  }
   for (const [k, lo, hi] of [['universe', 0, 32767], ['address', 1, 512]] as const) {
     const v = f[k], n = Math.round(numIn(v, -Infinity, Infinity));
     // (kept, with its part in every look: on the nearest address it could have, not here tonight until it gets a real one)

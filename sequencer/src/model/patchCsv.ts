@@ -6,9 +6,10 @@
 // step (app.applyPatchPlan).
 //
 // A row is matched to a light here by its name (else by its number): its universe, address, mode,
-// type and groups change to the row's. A row with a name that isn't here is a new light, of a type
+// type and groups change to the row's, and the paperwork (purpose, position, gel, circuit, notes,
+// R36-9) when the file has those columns (an empty cell clears it). A row with a name that isn't here is a new light, of a type
 // this show, My fixtures or the built-in ones have. Lights that aren't in the file stay as they are.
-import type { Fixture, FixtureMode, FixtureType, Show } from './types';
+import { PAPER_FIELDS, PAPER_MAX, type Fixture, type FixtureMode, type FixtureType, type PaperField, type Show } from './types';
 import { modeOf } from './library';
 import { spansOf } from './pixelLayout';
 
@@ -16,14 +17,18 @@ import { spansOf } from './pixelLayout';
 export function patchCsv(show: Show, typeOf: (id: string) => FixtureType | undefined, decimal: '.' | ',' = '.'): string {
   const sep = decimal === ',' ? ';' : ',';
   const q = (s: string | number) => (new RegExp(`["\r\n${sep}]`).test(String(s)) || /^\s|\s$/.test(String(s)) ? `"${String(s).replace(/"/g, '""')}"` : String(s));
-  const head = ['No', 'Name', 'Maker', 'Type', 'Mode', 'Universe', 'Address', 'Groups', 'Channels'];
+  // (the paperwork's columns only when a light has some: a plain patch stays as it was)
+  const paper = PAPER_FIELDS.filter((k) => show.fixtures.some((f) => f[k]));
+  const head = ['No', 'Name', 'Maker', 'Type', 'Mode', 'Universe', 'Address', 'Groups', 'Channels', ...paper.map((k) => PAPER_HEAD[k])];
   const groupsOf = (id: string) => show.groups.filter((g) => !g.auto && g.fixtures.includes(id)).map((g) => g.name).join(', ');
   const rows = [...show.fixtures].sort((a, b) => (a.num ?? 1e9) - (b.num ?? 1e9)).map((f) => {
     const t = typeOf(f.typeId), m = modeOf(t, f.mode);
-    return [f.num ?? '', f.name, t?.manufacturer ?? '', t?.model ?? f.typeId, m?.name ?? f.mode, f.universe, f.address, groupsOf(f.id), m?.channels.length ?? ''];
+    return [f.num ?? '', f.name, t?.manufacturer ?? '', t?.model ?? f.typeId, m?.name ?? f.mode, f.universe, f.address, groupsOf(f.id), m?.channels.length ?? '', ...paper.map((k) => f[k] ?? '')];
   });
   return [head, ...rows].map((r) => r.map(q).join(sep)).join('\r\n') + '\r\n';
 }
+
+export const PAPER_HEAD: Record<PaperField, string> = { purpose: 'Purpose', position: 'Position', gel: 'Gel', circuit: 'Circuit', notes: 'Notes' };
 
 // ---------------------------------------------------------------- in: the cells
 // A CSV's rows of cells: quotes ("a ""b"", c"), line breaks inside quotes, \r\n or \n, a byte-order
@@ -52,7 +57,7 @@ export function parseCsv(text: string): string[][] {
 }
 
 // ---------------------------------------------------------------- in: the columns
-export type Column = 'num' | 'name' | 'maker' | 'type' | 'mode' | 'universe' | 'address' | 'groups' | 'channels';
+export type Column = 'num' | 'name' | 'maker' | 'type' | 'mode' | 'universe' | 'address' | 'groups' | 'channels' | PaperField;
 // what a heading is called in the spreadsheets people have (lower case, no spaces or dots)
 const NAMES: Record<Column, string[]> = {
   num: ['no', 'nr', 'num', 'number', 'fixtureno', 'fixturenumber', 'channel', 'chan', 'id', '#'],
@@ -62,8 +67,14 @@ const NAMES: Record<Column, string[]> = {
   mode: ['mode', 'personality', 'dmxmode', 'chmode', 'modus'],
   universe: ['universe', 'uni', 'univ', 'u', 'line', 'port', 'universum'],
   address: ['address', 'addr', 'dmx', 'dmxaddress', 'start', 'startaddress', 'adresse', 'patch'],
-  groups: ['group', 'groups', 'position', 'gruppe', 'gruppen'],
+  groups: ['group', 'groups', 'gruppe', 'gruppen'],
   channels: ['channels', 'chans', 'footprint', 'width', 'dmxchannels', 'kanäle', 'kanaele'],
+  // (the paperwork, R36-9: a Position column is where it hangs, not a group any more)
+  purpose: ['purpose', 'focus', 'use', 'function', 'zweck'],
+  position: ['position', 'pos', 'hangingposition', 'location', 'bar', 'pipe', 'hang', 'ort'],
+  gel: ['gel', 'colour', 'color', 'filter', 'gelcolour', 'gelcolor', 'farbe', 'farbfilter'],
+  circuit: ['circuit', 'circ', 'dimmer', 'dim', 'stromkreis'],
+  notes: ['notes', 'note', 'comment', 'comments', 'remarks', 'bemerkung', 'notiz'],
 };
 const key = (s: string) => s.toLowerCase().replace(/[\s._\-()]/g, '');
 export function columnsOf(head: string[]): Partial<Record<Column, number>> {
@@ -77,7 +88,7 @@ export function columnsOf(head: string[]): Partial<Record<Column, number>> {
   return out;
 }
 
-export interface PatchRow { line: number; num?: number; name: string; maker: string; type: string; mode: string; universe?: number; address?: number; groups?: string[]; bad: string[] }
+export interface PatchRow { line: number; num?: number; name: string; maker: string; type: string; mode: string; universe?: number; address?: number; groups?: string[]; paper?: Partial<Record<PaperField, string>>; bad: string[] }
 // The rows as read, each with what can't be read in it (said, not guessed). "1.101", "1/101" or
 // "1:101" in the address column is universe 1, address 101 (how some desks write it).
 export function readPatchCsv(text: string): { rows: PatchRow[]; problem: string } {
@@ -85,8 +96,8 @@ export function readPatchCsv(text: string): { rows: PatchRow[]; problem: string 
   if (!cells.length) return { rows: [], problem: 'The file is empty' };
   const cols = columnsOf(cells[0]);
   if (cols.name === undefined && cols.num === undefined) return { rows: [], problem: 'No column says which light a row is: a "Name" (or "No") heading in the first row is needed' };
-  if (cols.address === undefined && cols.universe === undefined && cols.mode === undefined && cols.type === undefined && cols.groups === undefined)
-    return { rows: [], problem: 'No column the patch has: headings like Name, Type, Mode, Universe, Address, Group in the first row' };
+  if (cols.address === undefined && cols.universe === undefined && cols.mode === undefined && cols.type === undefined && cols.groups === undefined && !PAPER_FIELDS.some((k) => cols[k] !== undefined))
+    return { rows: [], problem: 'No column the patch has: headings like Name, Type, Mode, Universe, Address, Group, Purpose, Position, Gel in the first row' };
   const at = (r: string[], c: Column) => (cols[c] === undefined ? '' : (r[cols[c]!] ?? '').trim());
   const rows = cells.slice(1).map((r, i): PatchRow => {
     const bad: string[] = [];
@@ -100,10 +111,12 @@ export function readPatchCsv(text: string): { rows: PatchRow[]; problem: string 
     const both = /^(\d+)\s*[./:]\s*(\d+)$/.exec(adrS);
     if (both && !uniS) { uniS = both[1]; adrS = both[2]; }
     const g = at(r, 'groups');
+    const paper: Partial<Record<PaperField, string>> = {};
+    for (const k of PAPER_FIELDS) if (cols[k] !== undefined) paper[k] = at(r, k).slice(0, PAPER_MAX[k]);
     return {
       line: i + 2, num: int(at(r, 'num'), 'The number', 1, 99999), name: at(r, 'name'), maker: at(r, 'maker'), type: at(r, 'type'), mode: at(r, 'mode'),
       universe: int(uniS, 'The universe', 0, 32767), address: int(adrS, 'The address', 1, 512),
-      groups: cols.groups === undefined ? undefined : g.split(/\s*[,;|/]\s*/).filter(Boolean), bad,
+      groups: cols.groups === undefined ? undefined : g.split(/\s*[,;|/]\s*/).filter(Boolean), ...(Object.keys(paper).length ? { paper } : {}), bad,
     };
   });
   return { rows, problem: '' };
@@ -118,6 +131,7 @@ export interface PlanItem {
   warn?: string;                   // done, but look at it ("overlaps Front 2 at 5")
   fixture?: string;                // the light here it changes
   typeId?: string; mode?: string; universe?: number; address?: number; groups?: string[]; rename?: string;
+  paper?: Partial<Record<PaperField, string>>;   // the paperwork the file has ('' clears it)
 }
 // `known`: every type a row may name (the show's, My fixtures, the built-in ones), the show's first
 export function planPatch(rows: PatchRow[], show: Show, known: FixtureType[]): PlanItem[] {
@@ -186,14 +200,19 @@ export function planPatch(rows: PatchRow[], show: Show, known: FixtureType[]): P
         if (out.length) parts.push(`out of ${out.join(', ')}`);
       }
       if (f.absent && (r.universe !== undefined || r.address !== undefined)) parts.push('back in the patch');
+      for (const k of PAPER_FIELDS) {
+        const v = r.paper?.[k];
+        if (v === undefined || v === (f[k] ?? '')) continue;
+        parts.push(v ? `${k} ${f[k] ? `${f[k]} to ` : ''}${v}` : `no ${k}`);
+      }
     }
     where.set(id, { name: r.name || f!.name, universe, address, mode });
     keyOf.set(items.length, id);
     items.push({
       line: r.line, name: label, kind: !f ? 'new' : parts.length ? 'change' : 'same',
-      said: !f ? `New: ${t.manufacturer === 'Generic' ? t.model : `${t.manufacturer} ${t.model}`}, ${mode?.name ?? ''}, universe ${universe} at ${address}${groups?.length ? `, in ${groups.join(', ')}` : ''}` : parts.length ? parts.join(', ').replace(/^./, (c) => c.toUpperCase()) : 'As it is',
+      said: !f ? `New: ${t.manufacturer === 'Generic' ? t.model : `${t.manufacturer} ${t.model}`}, ${mode?.name ?? ''}, universe ${universe} at ${address}${groups?.length ? `, in ${groups.join(', ')}` : ''}${PAPER_FIELDS.filter((k) => r.paper?.[k]).map((k) => `, ${k} ${r.paper![k]}`).join('')}` : parts.length ? parts.join(', ').replace(/^./, (c) => c.toUpperCase()) : 'As it is',
       ...(modeWarn ? { warn: modeWarn } : {}),
-      fixture: f?.id, typeId: t.id, mode: mode?.name, universe, address, groups, ...(f && r.name && r.name !== f.name ? { rename: r.name } : {}),
+      fixture: f?.id, typeId: t.id, mode: mode?.name, universe, address, groups, ...(f && r.name && r.name !== f.name ? { rename: r.name } : {}), ...(r.paper ? { paper: r.paper } : {}),
     });
   }
   // two lights on the same channels, once everything is where the file puts it: said on the row

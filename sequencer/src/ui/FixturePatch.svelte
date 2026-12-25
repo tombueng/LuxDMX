@@ -17,7 +17,18 @@
   import { typeLabel } from '../model/library';
   import { modeChange } from '../model/fixtureSetup';
   import { MAX_NUM } from '../model/numbers';
-  import type { FixtureType } from '../model/types';
+  import { PAPER_FIELDS, PAPER_MAX, type FixtureType, type PaperField } from '../model/types';
+  const PAPER_LABEL: Record<PaperField, string> = { purpose: 'Purpose', position: 'Position', gel: 'Gel', circuit: 'Circuit', notes: 'Notes' };
+  const PAPER_HINT: Record<PaperField, string> = { purpose: 'e.g. DS wash, area 3', position: 'e.g. FOH bar', gel: 'e.g. L201', circuit: 'e.g. 12', notes: '' };
+  // (one undo step each; empty takes it away)
+  function setPaper(k: PaperField, v: string) {
+    if (!f) return;
+    const t = v.trim().slice(0, PAPER_MAX[k]);
+    if (t === (f[k] ?? '')) return;
+    app.checkpoint();
+    if (t) f[k] = t; else delete f[k];
+    app.markDirty(0);
+  }
 
   let { id, onclose }: { id: string; onclose: () => void } = $props();
   const f = $derived(app.show.fixtures.find((x) => x.id === id));
@@ -113,6 +124,14 @@
       {#if app.kinds[f.id] === 'mover'}
         <p class="wide faint small">How it hangs, invert, swap and the offsets: <button class="ghost link" onclick={() => (tab = 'mounting')}>Mounting</button></p>
       {/if}
+      <!-- the paperwork (R36-9): words for the hookup and the magic sheet, nothing on the wire -->
+      <fieldset class="wide paper"><legend>Paperwork <span class="faint">(for the hookup and the magic sheet, optional)</span></legend>
+        {#each PAPER_FIELDS as k (k)}
+          <label class:wide={k === 'notes' || k === 'purpose'}>{PAPER_LABEL[k]}
+            {#if k === 'notes'}<textarea rows="2" maxlength={PAPER_MAX[k]} value={f[k] ?? ''} aria-label="Light's notes" onchange={(e) => setPaper(k, (e.target as HTMLTextAreaElement).value)}></textarea>
+            {:else}<input maxlength={PAPER_MAX[k]} value={f[k] ?? ''} placeholder={PAPER_HINT[k]} aria-label="Light's {PAPER_LABEL[k].toLowerCase()}" onchange={(e) => setPaper(k, (e.target as HTMLInputElement).value)} />{/if}</label>
+        {/each}
+      </fieldset>
       <FixtureSetupRdm id={f.id} />
     </div>
     {:else if tab === 'channels'}
@@ -144,4 +163,7 @@
   .link { padding: 0; color: var(--accent); text-decoration: underline; font-size: inherit; min-height: 0; min-width: 0; }
   .end { justify-content: flex-end; }
   .done { margin-top: .8rem; }
+  .paper { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem .9rem; border: 1px solid var(--line); border-radius: 7px; padding: .4rem .7rem .6rem; margin: 0; }
+  .paper legend { font-size: .85rem; color: var(--text); padding: 0 .3rem; }
+  .paper textarea { width: 100%; color: var(--text); font: inherit; resize: vertical; }
 </style>

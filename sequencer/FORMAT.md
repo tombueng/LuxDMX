@@ -229,6 +229,11 @@ the deck, by its kind, under its 2D place):
   effect, nothing goes out to it, and its address is free for another light (no clash). Left out otherwise.
   An effect's elements leave absent lights out (a chase over 8 with 2 absent has 6 elements, see Effects),
   so the result depends only on the show and which lights are absent.
+- `purpose`, `position`, `gel`, `circuit`, `notes` (optional text, 1.13.0): the paperwork, words for
+  the channel hookup and the magic sheet, nothing on the wire: what the light is for ("DS wash, area
+  3"), where it hangs ("FOH bar"), its gel ("L201"), the dimmer or circuit it's on, and a note. Each
+  1 to 60 characters (`notes` up to 400), trimmed; empty is left out. A reader mends a number to its
+  text and drops anything else.
 
   Its own up is where a standing moving head's base faces (and a fixed light's beam); front is +z.
   Hanging is `roll: 180`.

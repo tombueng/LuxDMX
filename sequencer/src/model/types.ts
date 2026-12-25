@@ -217,7 +217,20 @@ export interface Fixture {
   // and current model); unset: what the box's pixel port says, or a port as it comes
   led?: { gamma?: number; bright?: number; maxMa?: number; maPerCh?: number; idleMa?: number };
   absent?: true;                    // not here tonight (another venue's rig): kept in every look, sent nothing, its address free for others
+  // Paperwork (R36-9), words for the hookup and the magic sheet, nothing on the wire: what it's for
+  // ("DS wash, area 3"), where it hangs ("FOH bar"), its gel ("L201"), the dimmer or circuit it's on
+  // and a note. Each 1..60 characters (notes 1..400).
+  purpose?: string;
+  position?: string;
+  gel?: string;
+  circuit?: string;
+  notes?: string;
 }
+
+// (the paperwork fields, in the order the patch, the CSV and the hookup have them)
+export const PAPER_FIELDS = ['purpose', 'position', 'gel', 'circuit', 'notes'] as const;
+export type PaperField = typeof PAPER_FIELDS[number];
+export const PAPER_MAX: Record<PaperField, number> = { purpose: 60, position: 60, gel: 60, circuit: 60, notes: 400 };
 
 export interface Hung { p: { x: number; y: number; z: number }; rot: { yaw: number; pitch: number; roll: number } }
 

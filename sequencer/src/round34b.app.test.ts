@@ -34,7 +34,7 @@ describe('R34-11 the patch as a spreadsheet', () => {
     expect(parseCsv('a,"two\nlines",c')).toEqual([['a', 'two\nlines', 'c']]);
   });
   it('finds the columns by what people call them, in any order', () => {
-    expect(columnsOf(['Fixture', 'Manufacturer', 'Model', 'Univ', 'DMX', 'Position'])).toEqual({ name: 0, maker: 1, type: 2, universe: 3, address: 4, groups: 5 });
+    expect(columnsOf(['Fixture', 'Manufacturer', 'Model', 'Univ', 'DMX', 'Group'])).toEqual({ name: 0, maker: 1, type: 2, universe: 3, address: 4, groups: 5 });
     expect(columnsOf(['Name', 'Fixture', 'Start address'])).toMatchObject({ name: 0, type: 1, address: 2 });
     expect(readPatchCsv('Colour,Size\nred,3').problem).toMatch(/Name/);
     expect(readPatchCsv('Name,Fun\nP1,yes').problem).toMatch(/headings like/);

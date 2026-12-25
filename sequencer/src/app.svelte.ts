@@ -21,7 +21,7 @@ import { capsOf, channelMap, withSpans, headCellsOf, isFogTimer, isLooks, isPlay
 import { isWide, layoutOfLight, placesOfLight, spansOf } from './model/pixelLayout';
 import { ledOfLight, ledShown, unservedPixels } from './app/leds';
 import { clockSource, engineNow, moveEngineClock, restAfter } from './app/clock';
-import { CELL_ATTRS, CELL_MOVES, type CellMove, type CellValues, type Channel, type Color, type NumAttr, type Cue, type CueList, type DesignerNote, type Effect, type Fixture, type Venue, type Group, type FixtureType, type Page, type Preset, type PresetRef, type PresetKind, type Resolved, type Show, type Values, type Widget } from './model/types';
+import { CELL_ATTRS, CELL_MOVES, type CellMove, type CellValues, type Channel, type Color, type NumAttr, type Cue, type CueList, type DesignerNote, type Effect, type Fixture, type Venue, type Group, type FixtureType, type PaperField, type Page, type Preset, type PresetRef, type PresetKind, type Resolved, type Show, type Values, type Widget } from './model/types';
 import { calMarks, opticsOf, type PanTilt } from './model/fixtureSetup';
 import { keepAims, keepFixedAims, keptNote, turnedNote, turnsToAim, type KeptAims } from './model/keepAim';
 import type { Rig } from './model/lineUp';
@@ -43,6 +43,7 @@ import { toQxw } from './export/qxw';
 import { cueSheetCsv, cueSheetHtml } from './export/cuesheet';
 import { handoverHtml, keysFor, looksOf, type Handover } from './export/handover';
 import { patchSheetHtml } from './export/patchsheet';
+import { hookupHtml, magicSheetHtml, type HookupBy } from './export/hookup';
 import { pictureColors } from './content/pictureColors';
 import { aimsOf, starterLooks } from './content/looks';
 import { findFixture, findQlc } from './library/catalog';
@@ -5089,6 +5090,9 @@ class App {
     this.markDirty(0);
   }
   printPatch() { return openPaper(patchSheetHtml(this.forPaper())); }
+  // The theatre paperwork (R36-9, export/hookup.ts): the channel hookup and the magic sheet
+  printHookup(by: HookupBy = 'number') { return openPaper(hookupHtml(this.forPaper(), by)); }
+  printMagicSheet() { return openPaper(magicSheetHtml(this.forPaper())); }
   // The patch as a spreadsheet and back (model/patchCsv.ts, R34-11): out as CSV the way this browser
   // writes numbers (a German one gets ';'); in: read, shown row by row (ui/PatchCsv.svelte), applied as
   // one undo step
@@ -5119,7 +5123,7 @@ class App {
       if (!t) continue;
       if (it.kind === 'new') {
         const id = newId('f'), at = spots[added];
-        this.show.fixtures.push({ id, name: it.name, typeId: t.id, mode: modeOf(t, it.mode ?? '')?.name ?? '', universe: it.universe!, address: it.address!, x: at.x, y: at.y });
+        this.show.fixtures.push({ id, name: it.name, typeId: t.id, mode: modeOf(t, it.mode ?? '')?.name ?? '', universe: it.universe!, address: it.address!, x: at.x, y: at.y, ...Object.fromEntries(Object.entries(it.paper ?? {}).filter(([, v]) => v)) });
         touched.push({ id, groups: it.groups }); added++;
         continue;
       }
@@ -5129,6 +5133,7 @@ class App {
       f.universe = it.universe!; f.address = it.address!;
       if (f.absent) delete f.absent;
       if (it.rename) f.name = it.rename;
+      for (const [k, v] of Object.entries(it.paper ?? {}) as [PaperField, string][]) { if (v) f[k] = v; else delete f[k]; }
       touched.push({ id: f.id, groups: it.groups }); changed++;
     }
     // the groups the file names: each light in exactly those of the groups made by hand (new ones made)

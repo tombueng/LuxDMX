@@ -2689,12 +2689,25 @@ switches drawn for fixtures that set their address with little switches (the fix
 shows them too). Show files can be
 checked against `schema/luxdmx-show.schema.json`.
 
+**The theatre paperwork** (R36-9): a light's patch dialog has a **Paperwork** box, all optional,
+nothing of it goes on the wire: **Purpose** ("DS wash, area 3"), **Position** ("FOH bar"), **Gel**
+("L201"), **Circuit** (the dimmer or circuit it's on) and **Notes**. Each change is one undo step.
+The menu then prints the **channel hookup** by light number, by position or by purpose (every light
+with its number, purpose, position, gel, circuit, address and type, a note under its name; by
+position or purpose a heading per bar or purpose, the ones with none last) and a **magic sheet**
+(landscape: the plan from above, upstage at the top, each light a circle with its number and its
+purpose beside it, and under it the lights listed by purpose with their gels, for finding channel 23
+in a dark rehearsal). Ctrl+K "hookup" or "magic" finds them too. A cue's **Script page** (its
+settings, or `cue 5 page 34`) gets a Page column on the cue sheet and in its CSV.
+
 **The patch as a spreadsheet** (the menu ⋯, top right, or Ctrl+K "csv"): **Save the patch as CSV**
-writes one row per light (No, Name, Maker, Type, Mode, Universe, Address, Groups, Channels), the
+writes one row per light (No, Name, Maker, Type, Mode, Universe, Address, Groups, Channels, and
+Purpose, Position, Gel, Circuit and Notes when any light has them), the
 universe as the app numbers it (sACN is one higher, see Universes). **Open a CSV…** reads one back:
 the first row says what the columns are (any order, and what spreadsheets call them: Fixture or Label
-for the name, Manufacturer, Model, Personality, Univ, DMX or Start for the address, Position or Group,
-German headings too), a comma, a semicolon or a tab between the cells. A row finds its light by its
+for the name, Manufacturer, Model, Personality, Univ, DMX or Start for the address, Group, and the
+paperwork: Purpose or Focus, Position, Pipe or Bar, Gel, Colour or Filter, Circuit or Dimmer, Notes or
+Comments; German headings too; a Position column is where a light hangs now, not a group), a comma, a semicolon or a tab between the cells. A row finds its light by its
 name (else by its No); a name that isn't here is a new light, of a type this show, My fixtures or the
 built-in ones have (the library online isn't asked: add one light of a new model once, then open the
 file again). "1.101" in the address column is universe 1, address 101. Before anything changes the
@@ -2703,7 +2716,8 @@ Back, out of Front), As it is, or Left out with the reason (a type that isn't he
 isn't one, an address that runs past 512); a mode that isn't there (the first one then) and lights
 that would share channels are said on their row. With a Groups column each light ends up in exactly
 the groups it lists (new ones are made, the app's own groups aren't touched); without one the groups
-stay. Lights that aren't in the file stay as they are. **Apply** is one step: Ctrl+Z takes the whole
+stay. A paperwork column fills in that field for every row (an empty cell clears it; "purpose
+DS wash to DS wash, area 3", "no gel"); without the column it stays. Lights that aren't in the file stay as they are. **Apply** is one step: Ctrl+Z takes the whole
 file back. Desks' own formats (MA2 XML, ChamSys, Avolites, Onyx) don't come in or go out; MVR and
 QLC+ do (above).
 

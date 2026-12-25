@@ -155,6 +155,10 @@
     cmd('DMX output: every channel, live (monitor)', 'grid', () => (ui.modal = 'monitor'));
     cmd('Hand over to somebody else: what plays, the keys, lock it, print it', 'printer', () => (ui.modal = 'handover'), undefined, 'handover stand-in operator replacement card sheet');
     cmd('Print the patch: addresses and DIP switches', 'printer', () => app.printPatch(), undefined, 'dip setup sheet paper');
+    cmd('Print the channel hookup by light number', 'printer', () => app.printHookup('number'), undefined, 'hookup theatre paperwork purpose position gel circuit');
+    cmd('Print the channel hookup by position', 'printer', () => app.printHookup('position'), undefined, 'hookup theatre paperwork bar');
+    cmd('Print the channel hookup by purpose', 'printer', () => app.printHookup('purpose'), undefined, 'hookup theatre paperwork focus');
+    cmd('Print a magic sheet: the plan with light numbers and purposes', 'printer', () => app.printMagicSheet(), undefined, 'magic sheet plan theatre paperwork');
     cmd('The patch as a spreadsheet (CSV in and out)', 'grid', () => (ui.modal = 'patchCsv'), undefined, 'csv excel import export patch list spreadsheet');
     cmd('Print the sheet for the client of an installation', 'printer', () => app.printInstallSheet(), undefined, 'install installation client handover hand over power cut timetable contact sheet paper bar shop');
     cmd('My looks: looks kept for every show, put one in…', 'palette', () => (ui.modal = 'myLooks'), undefined, 'my looks library favourite favorite scene keep save reuse other show template look warm');

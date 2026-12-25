@@ -267,3 +267,60 @@ describe('R36-12 the command line\'s cue words', () => {
     expect(run('help').said).toMatch(/cue 5 time 3\/5 · cue 5 follow 2 · cue 5 note "standby fly 3" · cue 5 scene "Act 2" · cue 5 block · cue 5 page 34 · next 14 · hold · note warmer please/);
   });
 });
+
+describe('R36-9 the paperwork: purpose, position, gel, circuit, notes; hookup and magic sheet', () => {
+  async function rig() {
+    const h = await freshApp(), { app } = h;
+    play(app, false);
+    Object.assign(app.show.fixtures.find((f: any) => f.id === 'L')!, { num: 1, purpose: 'DS wash, area 3', position: 'FOH bar', gel: 'L201', circuit: '12', notes: 'barn doors taped' });
+    Object.assign(app.show.fixtures.find((f: any) => f.id === 'R')!, { num: 2, purpose: 'Special: the chair', position: 'LX 1' });
+    return h;
+  }
+  it('the file keeps them and mends what is wrong', async () => {
+    const { app } = await rig();
+    const back = parseShow(serializeShow(app.show));
+    expect(back.fixtures.find((f) => f.id === 'L')).toMatchObject({ purpose: 'DS wash, area 3', position: 'FOH bar', gel: 'L201', circuit: '12', notes: 'barn doors taped' });
+    const raw = JSON.parse(serializeShow(app.show));
+    Object.assign(raw.fixtures.find((f: any) => f.id === 'L'), { purpose: '  ', gel: 201, circuit: { no: 1 }, position: 'x'.repeat(80) });
+    const m = parseShow(JSON.stringify(raw)).fixtures.find((f) => f.id === 'L')!;
+    expect(m.purpose).toBeUndefined(); expect(m.gel).toBe('201'); expect(m.circuit).toBeUndefined(); expect(m.position).toHaveLength(60);
+  });
+  it('out as CSV columns only when a light has some; back in fills, changes and clears them', async () => {
+    const { app } = await rig();
+    const { patchCsv, readPatchCsv, planPatch, columnsOf } = await import('./model/patchCsv');
+    const csv = patchCsv(app.show, (id) => app.types.get(id));
+    const lines = csv.split('\r\n');
+    expect(lines[0]).toBe('No,Name,Maker,Type,Mode,Universe,Address,Groups,Channels,Purpose,Position,Gel,Circuit,Notes');
+    expect(lines[1]).toMatch(/,"DS wash, area 3",FOH bar,L201,12,barn doors taped$/);
+    expect(columnsOf(['Name', 'Focus', 'Pipe', 'Colour', 'Dimmer', 'Remarks'])).toEqual({ name: 0, purpose: 1, position: 2, gel: 3, circuit: 4, notes: 5 });
+    const plan = planPatch(readPatchCsv('Name,Purpose,Position,Gel\nLeft,DS wash area 3,FOH bar,\nRight,Special: the chair,LX 2,R02\n').rows, app.show, [...app.types.values()]);
+    expect(plan.map((p) => [p.kind, p.said])).toEqual([
+      ['change', 'Purpose DS wash, area 3 to DS wash area 3, no gel'],
+      ['change', 'Position LX 1 to LX 2, gel R02'],
+    ]);
+    app.applyPatchPlan(plan);
+    const L = app.show.fixtures.find((f: any) => f.id === 'L')!, R = app.show.fixtures.find((f: any) => f.id === 'R')!;
+    expect([L.purpose, L.gel, L.circuit, R.position, R.gel]).toEqual(['DS wash area 3', undefined, '12', 'LX 2', 'R02']);
+    app.undo();
+    expect(app.show.fixtures.find((f: any) => f.id === 'L')!.gel).toBe('L201');
+    // (a plain patch has no paperwork columns)
+    for (const f of app.show.fixtures as any[]) for (const k of ['purpose', 'position', 'gel', 'circuit', 'notes']) delete f[k];
+    expect(patchCsv(app.show, (id) => app.types.get(id)).split('\r\n')[0]).toBe('No,Name,Maker,Type,Mode,Universe,Address,Groups,Channels');
+  });
+  it('the hookup by number, by position and by purpose; the magic sheet; no script in either', async () => {
+    const { app } = await rig();
+    const { hookupHtml, magicSheetHtml } = await import('./export/hookup');
+    const byNum = hookupHtml(app.show, 'number');
+    expect(byNum).toContain('Channel hookup by light number');
+    expect(byNum).toMatch(/<td class="n">1<\/td><td><b>Left<\/b><div class="note">barn doors taped<\/div><\/td><td>DS wash, area 3<\/td><td>FOH bar<\/td><td>L201<\/td><td>12<\/td><td class="a">1<\/td>/);
+    expect(byNum.indexOf('>Left<')).toBeLessThan(byNum.indexOf('>Right<'));
+    const byPos = hookupHtml(app.show, 'position');
+    expect(byPos).toContain('<h2>FOH bar</h2>'); expect(byPos).toContain('<h2>LX 1</h2>');
+    expect(byPos.indexOf('<h2>FOH bar</h2>')).toBeLessThan(byPos.indexOf('<h2>LX 1</h2>'));
+    expect(hookupHtml(app.show, 'purpose')).toContain('<h2>Special: the chair</h2>');
+    const magic = magicSheetHtml(app.show);
+    expect(magic).toContain('>1</text>'); expect(magic).toContain('>DS wash, area 3</text>');
+    expect(magic).toContain('<li><b>DS wash, area 3</b>: 1 Left (L201)</li>');
+    for (const h of [byNum, byPos, magic]) { expect(h).not.toMatch(/<script|onclick=|javascript:/i); expect(h).toContain('<button class="print">Print</button>'); }
+  });
+});
