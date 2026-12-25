@@ -85,8 +85,9 @@ export type CrowdAction = { do: 'crowd'; mood: CrowdMood; level: number } | { do
 export interface CrowdItem { id: string; at: number; do: CrowdAction; len?: number }
 export const CROWD_MOODS: CrowdMood[] = ['chatter', 'cheer'];
 export const CHEER_MAX = 30;     // seconds a cheer lasts at most (a crowd mood's change: 60)
-// a part of the song: where it starts (seconds) and, for a demo song, how hard it hits (0..1)
-export interface TimelineSection { name: string; at: number; energy?: number }
+// a part of the song: where it starts (seconds) and, for a demo song, how hard it hits (0..1);
+// `bpm`: the song's tempo from this part on (a tempo change, R33-7: model/tempomap.ts)
+export interface TimelineSection { name: string; at: number; energy?: number; bpm?: number }
 export interface Timeline {
   name?: string;           // the song's name in the set (unset: its file's name)
   // a file kept in this browser (store: its key); a demo song also says which (catalog: its id, to
@@ -189,9 +190,11 @@ export function cleanSections(v: unknown): TimelineSection[] | undefined {
   const out: TimelineSection[] = [];
   for (const x of v) {
     if (!x || typeof x !== 'object') continue;
-    const { name, at, energy } = x as TimelineSection;
+    const { name, at, energy, bpm } = x as TimelineSection;
     if (typeof name !== 'string' || !name.trim() || name.length > 40 || !Number.isFinite(at) || at < 0) continue;
-    out.push(Number.isFinite(energy) && energy! >= 0 && energy! <= 1 ? { name, at, energy } : { name, at });
+    const p: TimelineSection = Number.isFinite(energy) && energy! >= 0 && energy! <= 1 ? { name, at, energy } : { name, at };
+    if (typeof bpm === 'number' && Number.isFinite(bpm) && bpm >= 20 && bpm <= 300) p.bpm = bpm;
+    out.push(p);
   }
   out.sort((a, b) => a.at - b.at);
   return out.filter((x, i) => !i || x.at > out[i - 1].at);

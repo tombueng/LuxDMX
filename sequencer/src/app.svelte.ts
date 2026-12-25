@@ -46,6 +46,7 @@ import { toDxf } from './export/dxf';
 import { fromMvrFile, mvrSaid, type MvrReport } from './import/mvr';
 import { onMidi, onMidiClock, onMidiInputs } from './input/midi';
 import { MidiClock } from './input/midiClock';
+import { beatAt, bpmAt, playedItems, timeOfBeat } from './model/tempomap';
 import { FogDuty } from './model/fogDuty';
 import { steadyPulse } from './input/tempo';
 import { MidiIn } from './app/midi.svelte';
@@ -1078,10 +1079,10 @@ class App {
   private midiClock = new MidiClock();
   clockIn(b: number, at: number, pos?: number) {
     if (!MIDI_CLOCK.get()) { if (this.midiBpm !== null) this.midiBpm = null; return; }
-    if (b === 0xfa) { this.midiClock.start(); return; }
-    if (b === 0xfb) { this.midiClock.continue(); return; }
-    if (b === 0xfc) { this.midiClock.stop(); return; }
-    if (b === 0xf2) { if (pos !== undefined) this.midiClock.position(pos); return; }
+    if (b === 0xfa) { this.midiClock.start(); this.songFromClock('start'); return; }
+    if (b === 0xfb) { this.midiClock.continue(); this.songFromClock('continue'); return; }
+    if (b === 0xfc) { this.midiClock.stop(); this.songFromClock('stop'); return; }
+    if (b === 0xf2) { if (pos !== undefined) { this.midiClock.position(pos); this.songFromClock('position', pos); } return; }
     if (b !== 0xf8) return;
     const r = this.midiClock.tick(at);
     if (r.bpm !== undefined && (this.midiBpm === null || Math.abs(r.bpm - this.midiBpm) >= 0.1)) this.midiBpm = r.bpm;
@@ -1096,6 +1097,19 @@ class App {
       }
     }
   }
+  // The followed clock's transport drives the song on the Timeline too (R33-5: the music played from
+  // a DAW or another player, the lights here on its time): Start plays the song from its first
+  // downbeat (the DAW's bar 1), Stop pauses it, Song Position goes to that beat (the song's tempo
+  // changes counted, R33-7) and Continue plays on from there. Only a song with something on it.
+  private songFromClock(what: 'start' | 'continue' | 'stop' | 'position', p16 = 0) {
+    const tl = this.show.timeline, P = this.timeline;
+    if (!tl || (!tl.items.length && !tl.audio && !tl.demo)) return;
+    const at = (beat: number) => timeOfBeat(tl, beat) ?? beat * 60 / (this.midiBpm ?? this.show.settings.bpm);
+    if (what === 'stop') P.pause();
+    else if (what === 'start') P.playFrom(at(0));
+    else if (what === 'continue') { if (!P.playing) void P.play(false); }
+    else P.seek(at(p16 / 4));
+  }
   get tempoSource(): 'clock' | 'music' | 'song' | 'show' {
     if (this.midiBpm !== null) return 'clock';
     if (this.music.on && this.music.bpm > 0) return 'music';
@@ -1107,7 +1121,8 @@ class App {
     switch (this.tempoSource) {
       case 'clock': return this.midiBpm!;
       case 'music': return Math.round(this.music.bpm * 10) / 10;
-      case 'song': return this.show.timeline!.bpm!;
+      // (the part of the song it's in: a song can change tempo at a part, R33-7)
+      case 'song': return bpmAt(this.show.timeline, this.timeline.clock) ?? this.show.timeline!.bpm!;
       default: return this.show.settings.bpm;
     }
   }
@@ -1579,7 +1594,7 @@ class App {
     const tl = this.show.timeline, tb = tl?.bpm;
     // (the clock, not the position: counting in, it runs before the song's start, and the beats with it)
     if (this.tempoSource === 'song' && tl && tb !== undefined)
-      this.engine.syncBeats((this.timeline.clock - (tl.offset ?? 0)) * tb / 60);
+      this.engine.syncBeats(beatAt(tl, this.timeline.clock) ?? (this.timeline.clock - (tl.offset ?? 0)) * tb / 60);
     // Otherwise the output thread's beat clock is steered onto this page's once a second (glided,
     // either way): they started at different moments, so the effects on the wire ran up to half a
     // beat off Auto GO and the steps the stage here shows.
@@ -4932,11 +4947,13 @@ class App {
   putTimelineState(t: number, soft = false, playing = false) {
     const tl = this.show.timeline;
     if (!tl?.items.length) return;
-    const bpm = tl.bpm;
+    // (the tempo of the part t is in, and the beats counted through the song's tempo changes, R33-7)
+    const bpm = bpmAt(tl, t);
     // (listening to the music: the beat is the room's, not the file's)
-    const beat = this.tempoSource === 'music' || this.tempoSource === 'clock' ? undefined : (t - (tl.offset ?? 0)) * (bpm !== undefined && this.songBpm(bpm) ? bpm : this.show.settings.bpm) / 60;
-    if (beat !== undefined) this.engine.bpm = bpm !== undefined && this.songBpm(bpm) ? bpm : this.show.settings.bpm;
-    this.engine.locate(t, { soft, beat });
+    const beat = this.tempoSource === 'music' || this.tempoSource === 'clock' ? undefined : bpm !== undefined ? beatAt(tl, t)! : (t - (tl.offset ?? 0)) * this.show.settings.bpm / 60;
+    if (beat !== undefined) this.engine.bpm = bpm ?? this.show.settings.bpm;
+    // (a cue that fades in counts on the song: its seconds at the tempo where it's placed, R33-8)
+    this.engine.locate(t, { soft, beat, items: playedItems(tl) });
     this.liveFx = this.engine.liveEffects();
     if (this.engine.blackout !== this.bo) this.blackout = this.engine.blackout;
     for (const id of [...this.holds.keys()]) if (id.startsWith('tl:')) this.fogOff(id);

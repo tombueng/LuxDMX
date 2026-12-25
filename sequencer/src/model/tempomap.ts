@@ -1,0 +1,99 @@
+// A song's tempo over time (R33-7): from its first downbeat (`offset`) at its `bpm`, and from each
+// part with a tempo of its own (`sections[].bpm`) at that one. A ballet piece slows down for the
+// adagio, a medley changes at each song: the grid, Snap, fades in counts, Next part's beat and the
+// effects' beat follow each part's tempo. Plain functions of the song, so the same song time always
+// gives the same beat (the determinism rule): the player, the engine, the ruler and the tests agree.
+//
+// The beats are counted on from one part to the next: a part's start is a beat (the nearest whole
+// beat of the tempo before it), so the bar numbers go on across a change and a part that starts on a
+// bar line keeps the bars on the bar lines.
+import type { Timeline, TimelineItem } from './timeline';
+
+type Song = Pick<Timeline, 'bpm' | 'offset' | 'sections'>;
+export const saneBpm = (b: unknown): b is number => typeof b === 'number' && Number.isFinite(b) && b >= 20 && b <= 300;
+
+export interface TempoPart { at: number; beat: number; bpm: number }
+// (the last song worked out, kept: the ruler and the tick ask many times a frame)
+let lastFor: unknown, lastKey = '', last: TempoPart[] = [];
+// The tempo's parts in time order: the first from the first downbeat; none when the song has no
+// tempo (no steady beat was found, R33-7: it goes by seconds)
+export function tempoParts(tl: Song | undefined): TempoPart[] {
+  if (!tl || !saneBpm(tl.bpm)) return [];
+  const off = Number.isFinite(tl.offset) ? tl.offset! : 0;
+  const key = `${tl.bpm}|${off}|${(tl.sections ?? []).map((s) => (saneBpm(s.bpm) ? `${s.at}:${s.bpm}` : '')).join(',')}`;
+  if (tl === lastFor && key === lastKey) return last;
+  const out: TempoPart[] = [{ at: off, beat: 0, bpm: tl.bpm }];
+  // (a part at or before the first downbeat has the song's own tempo: the BPM field is that one)
+  for (const s of tl.sections ?? []) {
+    const p = out[out.length - 1];
+    if (!saneBpm(s.bpm) || !Number.isFinite(s.at) || s.at <= p.at + 1e-6) continue;
+    const beat = Math.max(p.beat + 1, Math.round(p.beat + ((s.at - p.at) * p.bpm) / 60));
+    out.push({ at: s.at, beat, bpm: s.bpm });
+  }
+  lastFor = tl; lastKey = key; last = out;
+  return out;
+}
+const partAtTime = (ps: TempoPart[], t: number) => { let k = 0; for (let i = 1; i < ps.length; i++) if (ps[i].at <= t + 1e-9) k = i; else break; return ps[k]; };
+const partAtBeat = (ps: TempoPart[], b: number) => { let k = 0; for (let i = 1; i < ps.length; i++) if (ps[i].beat <= b + 1e-9) k = i; else break; return ps[k]; };
+// the song's tempo at t (undefined: it has none)
+export function bpmAt(tl: Song | undefined, t: number): number | undefined {
+  const ps = tempoParts(tl);
+  return ps.length ? partAtTime(ps, t).bpm : undefined;
+}
+// beats from the first downbeat at t (below 0 before it); undefined without a tempo
+export function beatAt(tl: Song | undefined, t: number): number | undefined {
+  const ps = tempoParts(tl);
+  if (!ps.length) return undefined;
+  const p = partAtTime(ps, t);
+  return p.beat + ((t - p.at) * p.bpm) / 60;
+}
+// when beat b comes (seconds on the song's clock); undefined without a tempo
+export function timeOfBeat(tl: Song | undefined, b: number): number | undefined {
+  const ps = tempoParts(tl);
+  if (!ps.length) return undefined;
+  const p = partAtBeat(ps, b);
+  return p.at + ((b - p.beat) * 60) / p.bpm;
+}
+// a beat's length at t in seconds (0: no tempo)
+export const beatLenAt = (tl: Song | undefined, t: number) => { const b = bpmAt(tl, t); return b ? 60 / b : 0; };
+// The song's next beat after t; no tempo: t itself
+export function nextBeat(tl: Song | undefined, t: number): number {
+  const b = beatAt(tl, t);
+  return b === undefined ? t : timeOfBeat(tl, Math.floor(b + 1e-6) + 1)!;
+}
+// Snap t to the song's grid, `div` beats a step (1 a beat, 4 a bar); never below `min`. A song
+// without a tempo snaps by time, to a tenth of a second.
+export function snapSong(tl: Song | undefined, t: number, div = 1, min = 0): number {
+  const b = beatAt(tl, t);
+  if (b === undefined) return Math.max(min, Math.round(t * 10) / 10);
+  return Math.max(min, timeOfBeat(tl, Math.round(b / div) * div)!);
+}
+// The beat `n` steps (of `div` beats) from t, on the grid: the arrows move a cue a beat or a bar
+// whatever tempo the part it's in has
+export function stepBeats(tl: Song | undefined, t: number, n: number, div = 1): number {
+  const b = beatAt(tl, t);
+  if (b === undefined) return t + n * 0.5;
+  return timeOfBeat(tl, Math.round(b / div) * div + n * div)!;
+}
+
+// A cue on a song that fades in counts (`fadeBeats`, "over 8 counts", R33-8): its seconds at the
+// tempo where it's placed. The action as the engine gets it (seconds); the same objects when there's
+// nothing to work out.
+export function fadeOfItem(tl: Song | undefined, i: TimelineItem): number | undefined {
+  const a = i.do;
+  if (a.do !== 'goto') return undefined;
+  if (a.fadeBeats !== undefined && a.fadeBeats >= 0) { const bpm = bpmAt(tl, i.at); if (bpm) return (a.fadeBeats * 60) / bpm; }
+  return a.fade;
+}
+export function playedAction(tl: Song | undefined, i: TimelineItem): TimelineItem['do'] {
+  const a = i.do;
+  if (a.do !== 'goto' || a.fadeBeats === undefined) return a;
+  const { fadeBeats: _b, ...rest } = a;
+  const f = fadeOfItem(tl, i);
+  return f === undefined ? rest : { ...rest, fade: f };
+}
+export function playedItems(tl: (Song & { items: TimelineItem[] }) | undefined): TimelineItem[] {
+  const its = tl?.items ?? [];
+  if (!its.some((i) => i.do.do === 'goto' && i.do.fadeBeats !== undefined)) return its;
+  return its.map((i) => (i.do.do === 'goto' && i.do.fadeBeats !== undefined ? { ...i, do: playedAction(tl, i) } : i));
+}

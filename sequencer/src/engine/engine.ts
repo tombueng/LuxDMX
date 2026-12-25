@@ -694,7 +694,8 @@ export class Engine {
       case 'master': this.setMaster(a.list, a.level); break;
       case 'goto': {
         const i = a.list === from ? -1 : this.list(a.list)?.cues.findIndex((c) => c.id === a.cue) ?? -1;
-        if (i >= 0) this.jumpTo(a.list, i, a.fade);
+        // (in counts: at the tempo now; the timeline hands its own over in seconds, model/tempomap.ts)
+        if (i >= 0) this.jumpTo(a.list, i, a.fadeBeats !== undefined && a.fadeBeats >= 0 && this.bpm > 0 ? a.fadeBeats * 60 / this.bpm : a.fade);
         break;
       }
       case 'blackout': this.blackout = a.on; break;
