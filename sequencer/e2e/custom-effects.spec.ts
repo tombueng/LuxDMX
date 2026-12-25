@@ -29,7 +29,7 @@ const pixels = async () => { const c = await channels(0, 90); return Array.from(
 async function audit(page: Page, what: string, where = '.ed') {
   // (colours mid-transition aren't what anyone reads: wait for them to settle, like a11y.spec)
   await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running' || (a.effect?.getComputedTiming().iterations ?? 1) === Infinity), undefined, { timeout: 3000 }).catch(() => {});
-  await page.addScriptTag({ content: AXE });
+  await page.evaluate(AXE);   // (through DevTools: the page's CSP allows no inline script tag, R34-2)
   const r = await page.evaluate(async (sel) => {
     const res = await (window as any).axe.run(document.querySelector(sel), { resultTypes: ['violations'] });
     return res.violations.map((v: any) => `${v.id} (${v.impact}): ${v.nodes.slice(0, 3).map((n: any) => n.target.join(' ')).join(' | ')}`);
