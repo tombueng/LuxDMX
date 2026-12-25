@@ -735,6 +735,17 @@ Three more demos come with their own room on the 3D stage:
   mid-scene started an effect), no Blinder, Drop or Tempo; Release all and Fade out want holding, and
   so does Release on the GO bar (a tap says so); no Auto GO or Tap there. The
   house lights get GO and Back. Any page can have one (Edit, Add, "A whole cue list").
+- **Hold a running fade** ("stop, that's the level"): **Hold** on the GO bar of a play (or **H** on
+  Live, unless a button of the page has H) freezes every running fade where it is: the cue fading in,
+  a list fading out, a wait or a follow counting down. The button turns orange and says it's held
+  (*aria-pressed*), and it's said: *Hold: the fades stop where they are. Hold again and they go on; GO
+  goes to the next cue from here*. **Hold again** and every fade carries on from exactly where it
+  stopped, as if the pause hadn't been (a 10 s fade held at 4 s takes its other 6 s). **GO** while
+  held goes to the next cue from the look on stage (that cue's fade starts from there) and lets the
+  other lists go on; Back, a jump and As it was do the same. Effects keep running while held (they
+  aren't fades), and so do the master's fades. The page and the box hold at the same moment, so the
+  wire shows exactly what the picture shows. Handy in plotting: hold where it looks right, then
+  Record or Update stores the levels you see (while a fade runs they store where it's going).
 - **The next cue, loaded** (tonight 15 to 17 are cut): pick which cue the next GO plays without
   touching the stage. On Live, **Pick next…** under Next on the GO bar lists the cues; on the play's
   list, **N** on a row (or its menu: right-click, the Menu key, Shift+F10: *GO plays 18. Storm next*).

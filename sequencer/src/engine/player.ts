@@ -112,6 +112,7 @@ export interface PlayerStatus {
   stamp: number;          // order of its last cue, for latest-takes-precedence
   holding: boolean;       // jumped onto by hand (or Back) in a play: its follow or wait waits for GO
   loaded?: string;        // the cue GO (or a follow) plays next instead of the one after it (R36-6), by id
+  paused?: boolean;       // its fades and waits held where they are (Hold, R36-11)
 }
 
 export class ListPlayer {
@@ -205,6 +206,20 @@ export class ListPlayer {
   // cut"), by id: set by hand, gone once any cue comes on (that GO, a follow, Back, a jump) or the
   // list stops. Nothing on stage changes when it's set.
   loaded = '';
+  // Hold (R36-11): since when its fades, its release and its wait or follow stand still (null: they
+  // run). Everything it shows is worked out at that moment until it goes on; going on moves every
+  // clock it has on by how long it stood (shift), so a fade carries on from where it stopped.
+  private paused: number | null = null;
+  private clk(now: number) { return this.paused ?? now; }
+  pause(now: number) { if (this.running && this.paused === null) this.paused = now; }
+  resume(now: number) {
+    if (this.paused === null) return;
+    const by = Math.max(0, now - this.paused);
+    this.paused = null;
+    this.shift(by);
+    this.weight = { ...this.weight, start: this.weight.start + by };
+  }
+  get isPaused() { return this.paused !== null; }
 
   // each light's mode, as the engine had it last frame: raw numbers on its program channels jump (R35-1)
   modes?: Map<string, FixtureMode | undefined>;
@@ -212,6 +227,7 @@ export class ListPlayer {
 
   // ---- what the list shows
   look(now: number): Record<string, Resolved> {
+    now = this.clk(now);
     const out: Record<string, Resolved> = {};
     for (const [id, tr] of Object.entries(this.tracks)) {
       const t = t01(now, tr.at, tr.fade), td = t01(now, tr.at, tr.fadeOut);
@@ -236,7 +252,8 @@ export class ListPlayer {
   // not over yet)
   fading(fid: string, now: number): boolean {
     const tr = this.tracks[fid];
-    if (!this.running || !tr) return false;
+    // (held, R36-11: the level it stands at is the one wanted, "hold it there, record that")
+    if (!this.running || !tr || this.paused !== null) return false;
     const tm = tr.times, end = Math.max(tr.fade, tr.fadeOut, tm?.color ?? 0, tm?.position ?? 0, tm?.beam ?? 0);
     return now < tr.at + end;
   }
@@ -253,26 +270,26 @@ export class ListPlayer {
   markedIds() { return this.running ? Object.keys(this.tracks).filter((id) => this.tracks[id].mark) : []; }
   // ...and the ones it would have, but another list lit them at the GO (light id: that list's name)
   markHeld: Record<string, string> = {};
-  weightAt(now: number) { return this.running ? rampAt(this.weight, now) : 0; }
+  weightAt(now: number) { return this.running ? rampAt(this.weight, this.clk(now)) : 0; }
   // The cue's effects, crossfading with the cue: new ones fade in, gone ones fade out.
   effects(now: number): Map<string, number> {
     const out = new Map<string, number>();
     if (!this.running) return out;
-    const t = this.fadeT(now, this.fade);
+    const t = this.fadeT(this.clk(now), this.fade);
     for (const id of this.fxTo) out.set(id, this.fxFrom.includes(id) ? 1 : t);
     for (const id of this.fxFrom) if (!this.fxTo.includes(id) && t < 1) out.set(id, 1 - t);
     return out;
   }
-  progress(now: number) { return this.fadeT(now, longestFade({ fade: this.fade, fadeOut: this.fadeOut, times: this.times })); }
+  progress(now: number) { return this.fadeT(this.clk(now), longestFade({ fade: this.fade, fadeOut: this.fadeOut, times: this.times })); }
   // How firmly this list sets a light's level now, 0..1 (before the list's weight and master): a
   // light it only just took over is still fading in, so whatever lit it before (an effect) has to
   // fade out at the same pace, or it goes dark first.
-  hold(fid: string, now: number) { const tr = this.tracks[fid]; return tr?.taken ? t01(now, tr.at, tr.fade) : 1; }
+  hold(fid: string, now: number) { const tr = this.tracks[fid]; return tr?.taken ? t01(this.clk(now), tr.at, tr.fade) : 1; }
   // How much of this list's colour, position and so on shows over what's underneath (times its weight).
-  blend(fid: string, now: number) { const tr = this.tracks[fid]; return tr?.blend === undefined ? 1 : tr.blend * (1 - t01(now, tr.at, tr.fadeOut)); }
+  blend(fid: string, now: number) { const tr = this.tracks[fid]; return tr?.blend === undefined ? 1 : tr.blend * (1 - t01(this.clk(now), tr.at, tr.fadeOut)); }
   status(now: number): PlayerStatus {
     return { running: this.running, index: this.index, at: this.gone ? -1 : this.index, progress: this.progress(now), releasing: this.releasing, weight: this.weightAt(now), master: this.master, flashing: this.flashing, stamp: this.stamp, cue: this.running && !this.gone ? this.cueId : '', holding: this.running && this.holding,
-      ...(this.loaded ? { loaded: this.loaded } : {}) };
+      ...(this.loaded ? { loaded: this.loaded } : {}), ...(this.paused !== null && this.running ? { paused: true } : {}) };
   }
 
   private fadeT(now: number, dur: number) {
@@ -323,6 +340,8 @@ export class ListPlayer {
     const cue = list.cues[i];
     if (!cue) return undefined;
     this.loaded = '';
+    // (held: it goes on from the look it stood at, the new cue fades from there)
+    this.resume(now);
     // (played for real now: no longer a flash; the flash's let-go killed a list GO'd while it was held)
     this.flashing = false;
     // a list fading out (released): what's visible is its look times its fading weight; a look
@@ -538,7 +557,7 @@ export class ListPlayer {
 
   stop() {
     this.running = false; this.releasing = false; this.flashing = false; this.holding = false;
-    this.index = -1; this.cueId = ''; this.gone = false; this.loaded = ''; this.tracks = {}; this.fxFrom = []; this.fxTo = []; this.keptFx = []; this.played = []; this.markHeld = {}; this.blind = null;
+    this.index = -1; this.cueId = ''; this.gone = false; this.loaded = ''; this.paused = null; this.tracks = {}; this.fxFrom = []; this.fxTo = []; this.keptFx = []; this.played = []; this.markHeld = {}; this.blind = null;
   }
 
   // When the cue on stage moves on by itself (Infinity: it waits for a GO)
@@ -554,7 +573,7 @@ export class ListPlayer {
   }
   // When update() next has something to do: an auto-advance, a release that's over (Infinity: nothing)
   nextDue(list: CueList, bpm: number): number {
-    if (!this.running) return Infinity;
+    if (!this.running || this.paused !== null) return Infinity;
     if (this.releasing) return this.weight.start + this.weight.dur;
     const cue = list.cues[this.index];
     return this.flashing || this.held || this.holding || !cue ? Infinity : this.dueOf(cue, bpm);
@@ -562,7 +581,7 @@ export class ListPlayer {
   // One time round a list that loops by itself, in seconds (0: it doesn't, or its cues do more than
   // light: their actions have to happen each time)
   loopTime(list: CueList, bpm: number): number {
-    if (!this.running || this.releasing || this.held || this.holding || list.end !== 'loop' || !list.cues.length) return 0;
+    if (!this.running || this.paused !== null || this.releasing || this.held || this.holding || list.end !== 'loop' || !list.cues.length) return 0;
     const was = this.cueAt;
     let sum = 0;
     this.cueAt = 0;
@@ -575,7 +594,7 @@ export class ListPlayer {
 
   // Keeps auto-advance and releases moving. Returns the cue index to jump to, or -1.
   update(list: CueList, now: number, bpm: number): number {
-    if (!this.running) return -1;
+    if (!this.running || this.paused !== null) return -1;
     if (this.releasing && now >= this.weight.start + this.weight.dur) { this.stop(); return -1; }
     if (this.releasing || this.flashing || this.held || this.holding) return -1;
     const cue = list.cues[this.index];

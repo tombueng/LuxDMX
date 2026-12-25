@@ -103,6 +103,9 @@
     <button class="go" onclick={() => app.go(list.id)} disabled={!list.cues.length} title="Next cue in {list.name} (Space)" aria-keyshortcuts="Space">
       <span class="gol">GO <Icon name="play" size={20} /></span><span class="gon">{list.name}</span></button>
     <button class="back" onclick={() => app.back(list.id)} disabled={!st?.running || st.index <= 0} title="Previous cue" aria-label="Back"><Icon name="back" size={18} /></button>
+    <!-- Hold (R36-11): the running fades stand still; again and they go on, GO goes to the next cue from there -->
+    {#if play || app.fadesHeld}<button class="hold" class:on={app.fadesHeld} aria-pressed={app.fadesHeld} onclick={() => { const r = app.holdFades(); ui.toast(r.said, 4000); }} aria-keyshortcuts="H"
+      title={app.fadesHeld ? 'Held: the fades stand where they are. Hold (H) again and they go on; GO goes to the next cue from here' : 'Hold the running fades where they are (H). Hold again and they go on'}><Icon name="pause" size={16} /><span class="hl">Hold</span></button>{/if}
     {#if !app.locked || app.canPutBack}<button class="before" onclick={() => app.putBack()} disabled={!app.canPutBack || app.timeline.playing} title="A wrong press? The stage back to how it was before it (Backspace)" aria-label="As it was before"><Icon name="undo" size={18} /></button>{/if}
     {/if}
     <div class="info">
@@ -194,6 +197,10 @@
   :global(html.sun) .gon { opacity: 1; font-size: .84rem; }
   :global(html.sun) .bo { font-size: 1.1rem; padding: .5rem 1.3rem; border-width: 2px; }        /* (the darker green of the booth: the list's name at full, it stays readable) */
   .back, .before { padding: .4rem .8rem; }
+  .hold { padding: .4rem .7rem; gap: .3rem; font-weight: 650; }
+  .hold.on { background: var(--orange); border-color: var(--orange); color: #111; }
+  @media (max-width: 700px) { .hold .hl { display: none; } }
+  @media (forced-colors: active) { .hold.on { forced-color-adjust: none; background: Mark; color: MarkText; border: 3px solid MarkText; } }
   .before.big { min-width: 7.5rem; justify-content: center; gap: .35rem; font-weight: 600; }
   /* (one width whatever the cues are called: Release and Auto GO after it stay where the hand is, a
      long name is cut short with …, the whole name in its tooltip) */

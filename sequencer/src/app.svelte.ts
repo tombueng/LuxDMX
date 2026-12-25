@@ -1642,6 +1642,8 @@ class App {
     const st: Record<string, PlayerStatus> = {};
     for (const l of this.show.cueLists) st[l.id] = this.engine.status(l.id);
     this.status = st;
+    const held = Object.values(st).some((x) => x.paused);
+    if (held !== this.fadesHeld) this.fadesHeld = held;
     // (a fog stop lasts until a cue that fogs comes on: looked at against the same copy of where the
     // lists are that it was taken from, so a reload's or a lowered panel rate's older copy can't end it)
     if (this.hazeStopAt) this.hazeNext();
@@ -4443,6 +4445,7 @@ class App {
     const now = performance.now();
     if (id === this.lastGo.id && now - this.lastGo.at < GO_GUARD_MS) return;
     this.lastGo = { id, at: now };
+    this.unhold();
     this.keepMoment();
     this.played(id);
     this.followSel = true;
@@ -4472,7 +4475,7 @@ class App {
     if (list && this.hazeStopAt) this.hazeStopAt[list] = '\u0000';
     if (this.fadedOut && !(this.gmFade && this.gmFade.to !== 0)) this.fadeOut(2);
   }
-  back(id = this.currentList) { this.keepMoment(); this.played(id); this.followSel = true; this.engine.back(id, this.backTime()); }
+  back(id = this.currentList) { this.unhold(); this.keepMoment(); this.played(id); this.followSel = true; this.engine.back(id, this.backTime()); }
   // How long Back and "As it was" take (R36-2): the show's back time, 1 s unless set; 'cue' gives
   // Back the earlier cue's own fade (undefined), "As it was" then the 1 s (it puts back several lists)
   backTime(forPutBack = false): number | undefined {
@@ -4567,6 +4570,20 @@ class App {
       tl.items = [...tl.items];
     });
   }
+  // Hold (R36-11): every running fade, release and wait stands still where it is; Hold again and they
+  // go on from there. GO, Back or a jump end it (that list moves on from the look it stood at, the
+  // others go on). Effects keep running. What it said.
+  fadesHeld = $state(false);
+  holdFades(): { ok: boolean; said: string } {
+    if (this.fadesHeld) { this.engine.holdFades(false); this.fadesHeld = false; return { ok: true, said: 'The fades go on from where they stopped' }; }
+    const on = this.show.cueLists.filter((l) => { const x = this.engine.status(l.id); return x.running; });
+    if (!on.length) return { ok: false, said: 'Nothing is playing to hold' };
+    this.engine.holdFades(true); this.fadesHeld = true;
+    const mid = on.filter((l) => { const x = this.engine.status(l.id); return x.releasing || x.progress < 1; });
+    return { ok: true, said: `Hold: ${mid.length ? 'the fades stop where they are' : 'nothing is fading, the waits stop'}. Hold again and they go on; GO goes to the next cue from here` };
+  }
+  // (GO, Back or a jump while held: every list goes on, that one with its new cue)
+  private unhold() { if (this.fadesHeld) { this.engine.holdFades(false); this.fadesHeld = false; } }
   // The cue GO plays next, without touching the stage (R36-6: "15 to 17 are cut tonight"): picking the
   // one that's loaded again, or the one that's next anyway, goes back to the one after. What it said.
   loadNext(id: string, i: number): { ok: boolean; said: string } {
@@ -4587,6 +4604,7 @@ class App {
   }
   // (a jump by hand is for getting there: the cue's states, no confetti or sparks from it)
   jump(id: string, i: number) {
+    this.unhold();
     this.keepMoment(); this.played(id); this.followSel = true; this.engine.jumpTo(id, i, undefined, 'safe'); this.engine.holdHere(id);
     this.holdAuto(id);
   }
@@ -4621,6 +4639,7 @@ class App {
   private saidBefore() { const b = this.moments.peek(this.moment()); this.beforeSaid = b ? momentSaid(this.show, b) : ''; }
   putBack() {
     if (this.timeline.playing) { ui.toast('While a song plays, its looks come by its clock: pause it first', 3000); return; }
+    this.unhold();
     const now = this.moment(), p = this.pressed;
     // (only the master moved since the last press: that comes back, the look stays)
     if (p && Math.abs(p.gm - now.gm) > 0.005 && sameBut(p, now)) { this.toMoment({ ...now, gm: p.gm }, this.backTime(true)); ui.toast(`The master is back at ${Math.round(p.gm * 100)} %`, 3000); return; }

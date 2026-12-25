@@ -151,3 +151,62 @@ describe('R36-6 the next cue, loaded', () => {
     expect(COMMANDS).toContain('loadNext');
   });
 });
+
+describe('R36-11 hold a running fade', () => {
+  // a dimmer: dark, then a 10 s sunrise that follows on after 2 s into a blackout
+  async function sunrise() {
+    const h = await freshApp(), { app } = h;
+    app.show.fixtures.push({ id: 'A', name: 'A', typeId: 'gen-dimmer', mode: '', universe: 0, address: 1, x: 0.2, y: 0.3 } as any);
+    app.show.cueLists.push({ id: 'S', name: 'Play', end: 'stop', play: true, cues: [
+      q('d', { A: { intensity: 0 } }, { fade: 0, name: 'Dark' }),
+      q('u', { A: { intensity: 1 } }, { fade: 10, name: 'Sunrise', advance: { mode: 'follow', time: 2 } }),
+      q('x', { A: { intensity: 0 } }, { fade: 0, name: 'Out' }),
+    ] } as any);
+    app.currentList = 'S'; app.checkpoint();
+    app.go('S'); h.tick(20); app.go('S');
+    return h;
+  }
+  const lvl = (app: App) => app.look.A?.intensity ?? 0;
+  it('Hold stops the fade where it is, the wire too; Hold again goes on from there', async () => {
+    const { app, tick, sent } = await sunrise();
+    tick(secs(4));
+    expect(app.holdFades().said).toBe('Hold: the fades stop where they are. Hold again and they go on; GO goes to the next cue from here');
+    tick(1);
+    const at = lvl(app);
+    expect(at).toBeGreaterThan(0.38); expect(at).toBeLessThan(0.43);
+    expect(app.fadesHeld).toBe(true);
+    expect(app.engine.status('S').paused).toBe(true);
+    tick(secs(30));                                            // (its follow would have gone long ago)
+    expect(lvl(app)).toBe(at);
+    expect(app.engine.status('S').cue).toBe('u');
+    const wire = sent[sent.length - 1].data[0];
+    expect(Math.abs(wire - Math.round(at * 255))).toBeLessThanOrEqual(1);
+    expect(app.holdFades().said).toBe('The fades go on from where they stopped');
+    tick(secs(3));
+    expect(lvl(app)).toBeGreaterThan(0.68); expect(lvl(app)).toBeLessThan(0.73);   // (4 s + 3 s of 10)
+    tick(secs(3.1));
+    expect(lvl(app)).toBe(1);
+    tick(secs(2.1));                                           // its follow, 2 s after the fade
+    expect(app.engine.status('S').cue).toBe('x');
+  });
+  it('GO while held goes to the next cue from the held look; Record and Update take the held level', async () => {
+    let { app, tick } = await sunrise();
+    tick(secs(5)); app.holdFades(); tick(secs(2));
+    app.go('S'); tick(1);
+    expect(app.fadesHeld).toBe(false);
+    expect(app.engine.status('S').cue).toBe('x');
+    // what Record and Update take a light from: mid-fade where it's going (full), held where it stands
+    ({ app, tick } = await sunrise());
+    tick(secs(5));
+    expect(app.engine.settled(['A']).A?.intensity).toBe(1);
+    app.holdFades(); tick(5);
+    expect(app.engine.settled(['A']).A).toBeUndefined();
+    expect(lvl(app)).toBeGreaterThan(0.45); expect(lvl(app)).toBeLessThan(0.55);
+  });
+  it('nothing playing: says so; the thread gets the same command', async () => {
+    const { app } = await freshApp();
+    expect(app.holdFades()).toEqual({ ok: false, said: 'Nothing is playing to hold' });
+    const { COMMANDS } = await import('./output/commands');
+    expect(COMMANDS).toContain('holdFades');
+  });
+});

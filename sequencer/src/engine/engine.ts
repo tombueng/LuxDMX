@@ -223,6 +223,14 @@ export class Engine {
     if (i >= 0) this.jumpTo(id, i);
     else if (l.end === 'release') p.release(l, this.now());
   }
+  // Hold (R36-11): every list's fades, releases and waits stand still where they are (on), or go on
+  // from there (off). Effects keep running, a GO or a jump on a list ends its hold. One moment for the
+  // page's engine and the output thread's: the command carries it.
+  holdFades(on: boolean) {
+    const now = this.now();
+    for (const p of this.players.values()) { if (on) p.pause(now); else p.resume(now); }
+  }
+  fadesHeld() { for (const p of this.players.values()) if (p.running && p.isPaused) return true; return false; }
   // The cue GO plays next (R36-6), by its id ('' or one that isn't in the list: the one after it
   // again). The stage doesn't change; that GO plays it as programmed (its fade, actions, follow).
   loadNext(id: string, cue: string) {

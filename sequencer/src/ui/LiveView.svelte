@@ -472,13 +472,15 @@
     // a key nothing on this page has plays it on the first other page that has it, as MIDI does
     // (B stays Blackout unless this page took it: another page's B mustn't take that away)
     const has = keyOf(e.key), mine = page?.widgets.find(has);
-    const w = mine ?? (e.key.toLowerCase() === 'b' || e.key === 'Backspace' ? undefined : pageWith(pages, page?.id, has)?.widgets.find(has));
+    const w = mine ?? (e.key.toLowerCase() === 'b' || e.key.toLowerCase() === 'h' || e.key === 'Backspace' ? undefined : pageWith(pages, page?.id, has)?.widgets.find(has));
     // B is blackout (the button on the GO bar), unless a button of this page took B for itself
     if (!w && e.key.toLowerCase() === 'b' && !e.repeat) {
       e.preventDefault();
       if (app.locked && !app.blackout) { ui.toast('Locked for the show: hold the Blackout button to black out', 3000); return; }
       app.pressBlackout(e.timeStamp); return;
     }
+    // H holds the running fades (R36-11), unless a button of this page took H for itself
+    if (!w && e.key.toLowerCase() === 'h' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); const r = app.holdFades(); ui.toast(r.said, 4000); return; }
     // (a wrong press: the stage as it was before it; a staff page too, locked or not: it never
     // changes the show. Touch only means touch only.)
     if (!w && e.key === 'Backspace' && !(app.locked && app.show.settings.lockTouch)) { e.preventDefault(); if (!e.repeat) app.putBack(); return; }
