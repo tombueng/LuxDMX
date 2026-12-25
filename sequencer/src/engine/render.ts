@@ -3,7 +3,7 @@
 // The show talks in colours and positions; this is the only place that knows about emitters,
 // colour wheels, fine channels and shutter ranges.
 import { byShutter, shutAt } from '../model/library';
-import { isHeld } from '../model/safety';
+import { isHeld, isMachine, safeDefault } from '../model/safety';
 import type { Channel, ChannelRange, Color, Fixture, FixtureMode, Resolved } from '../model/types';
 import { topLevel } from './resolve';
 
@@ -116,6 +116,7 @@ interface Plan {
   slots: (ChannelRange[] | undefined)[];   // gobo slots
   hasCells: boolean;                        // channels that belong to cells (a pixel light)
   cellN: number;                            // its cells (the highest a channel names, + 1)
+  def: number[];                            // per channel: what it sits at when nothing sets it (model/safety.ts safeDefault)
 }
 const plans = new WeakMap<FixtureMode, Plan>();
 function planOf(m: FixtureMode): Plan {
@@ -125,6 +126,7 @@ function planOf(m: FixtureMode): Plan {
   // Attributes that have a fine channel here go out as 16 bit (coarse = high byte); everything
   // else is a plain rounded byte.
   const sixteen = new Set(ch.filter((c) => c.fine).map((c) => c.attr));
+  const machine = isMachine(m);
   p = {
     hasMaster: ch.some((c) => c.attr === 'intensity' && c.cell === undefined),
     cellDim: new Set(ch.filter((c) => c.attr === 'intensity' && c.cell !== undefined).map((c) => c.cell!)),
@@ -143,6 +145,8 @@ function planOf(m: FixtureMode): Plan {
     slots: ch.map((c) => (SLOTTED.has(c.attr) ? slotsOf(c) : undefined)),
     hasCells: ch.some((c) => c.cell !== undefined),
     cellN: ch.reduce((n, c) => (c.cell === undefined ? n : Math.max(n, c.cell + 1)), 0),
+    // (never fog, a strobe, a machine's fire or program from a default alone, R34-1)
+    def: ch.map((c) => safeDefault(c, machine)),
   };
   plans.set(m, p);
   return p;
@@ -216,7 +220,7 @@ export function renderFixture(f: Fixture, m: FixtureMode, v: Resolved, out: Uint
     const raw = raws?.[i];
     // (never a winch's height: a raw number fades in from 0, its top; its height is set as a height)
     if (raw !== undefined && !isHeld(c.attr)) { out[at] = Math.max(0, Math.min(255, Math.round(raw))); continue; }
-    if (P.fixed[i]) { out[at] = c.default ?? 0; continue; }
+    if (P.fixed[i]) { out[at] = P.def[i]; continue; }
     const hi = P.hi[i];
     let e = E0, o = 0, k = k0, color = color0, ci = dim;
     if (c.cell !== undefined) {
@@ -254,7 +258,7 @@ export function renderFixture(f: Fixture, m: FixtureMode, v: Resolved, out: Uint
       case 'colorWheel': d = nearestSlot(c, P.mixes ? WHITE : color); break;
       case 'pan': d = level(c, hi, c.cell !== undefined ? headAxis(f, P, v, cells?.[c.cell] ?? cvs?.[c.cell], false) : pan); break;
       case 'tilt': d = level(c, hi, c.cell !== undefined ? headAxis(f, P, v, cells?.[c.cell] ?? cvs?.[c.cell], true) : tilt); break;
-      case 'strobe': d = strobe > 0 ? level(c, hi, strobe) : (c.default ?? 0); break;   // 0 = the channel's 'no strobe' value
+      case 'strobe': d = strobe > 0 ? level(c, hi, strobe) : P.def[i]; break;   // 0 = the channel's 'no strobe' value (a default that strobes doesn't count)
       case 'shutter': {
         const open = P.open[i], st = P.strobe[i];
         if (P.shut[i] !== undefined && (P.hasCells ? topLevel(v) : own) <= 0.002) d = P.shut[i];
@@ -292,7 +296,7 @@ export function renderFixture(f: Fixture, m: FixtureMode, v: Resolved, out: Uint
         break;
       }
     }
-    out[at] = d ?? c.default ?? 0;
+    out[at] = d ?? P.def[i];
   }
 }
 
@@ -362,7 +366,7 @@ export function rawLook(f: Fixture, m: FixtureMode, v: Resolved, bytes: ArrayLik
         set(f.swapPanTilt ? (attr === 'pan' ? 'tilt' : 'pan') : attr, cue);
         break;
       }
-      case 'strobe': if (i >= 0) set('strobe', b(i) === (chs[i].default ?? 0) ? 0 : cont('strobe')); break;
+      case 'strobe': if (i >= 0) set('strobe', b(i) === P.def[i] ? 0 : cont('strobe')); break;
       case 'shutter': {
         const r = i >= 0 ? rangeOf(i) : undefined;
         if (r?.kind === 'strobe') set('strobe', Math.max(0.05, (b(i) - r.from) / Math.max(1, r.to - r.from)));

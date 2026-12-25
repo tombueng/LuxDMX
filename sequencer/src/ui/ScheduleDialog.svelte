@@ -169,6 +169,7 @@
         <p>Tap a day to have it on that day only; tap more days to add them. A new time takes the days of the one above it.</p>
         <p>Right-click a row (or hold it) to duplicate it or make it every day again.</p>
         <p>A party in the same room tonight? <b>Pause</b> skips tonight's times (or 3 hours), or switches the timetable off; right-click the next-up chip in Live does the same.</p>
+        <p>After a power cut the lights wait for this page: open the app again and tap Connect (the browser needs a tap before it may reach the box); then it plays what should be on now. A look the box plays by itself after a power cut is a job for the box's own software, not there yet. An installation that must come back with nobody there: LuxDMX Link on a small computer that stays on connects without a tap. Hand over to somebody else (Live) prints a sheet that says all this for the client.</p>
         <p>"At sunset" moves with the seasons: a shop window or the church's floodlights come on at dusk all year. The sun is worked out here for the show's place (no internet needed).</p>
       </Help>
     </div>

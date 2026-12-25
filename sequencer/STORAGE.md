@@ -19,18 +19,58 @@ The rules:
 
 | What | Where | Version | Brought up to date by |
 |---|---|---|---|
-| Shows (the open one and the saved ones) | IndexedDB `luxdmx-sequencer`, stores `shows` and `meta`; a copy of the open one in `luxdmx.seq.show` | `formatVersion` in the show (1.3.0); the database's own version (3) | `format.ts` `MIGRATIONS` (shows), `shows.ts` `onupgradeneeded` (the database) |
+| Shows (the open one and the saved ones; a `meta` record has the list's name, last change, counts, picture, and since R34-10 `client` and `created` when the show has them: a record from before simply has none) | IndexedDB `luxdmx-sequencer`, stores `shows` and `meta`; a copy of the open one in `luxdmx.seq.show` | `formatVersion` in the show (1.3.0); the database's own version (3) | `format.ts` `MIGRATIONS` (shows), `shows.ts` `onupgradeneeded` (the database) |
 | Versions of each show (R30-3) | IndexedDB `luxdmx-versions` (a database of its own), stores `meta` (the list, index `show`) and `data` (the show's text, gzip'd by `CompressionStream` where the browser has it, else as text); up to 40 a show or 10 MB stored, the oldest go first (a pinned one, `pinned: true` in its meta, never goes and isn't counted: the house version of guest mode, R32-4); deleted with the show; not in files or backups | the database's version (1); each version's text has its own `formatVersion` | `versions.ts` `onupgradeneeded` (the database), `format.ts` (a version from an older format, when it's compared or brought back) |
-| My fixture types | IndexedDB `luxdmx-sequencer`, store `types` | as in a show's `fixtureTypes` | `format.ts` (they are read like a show's types) |
+| My looks (R34-9): looks kept for every show, by kind, group and place, never by fixture id | localStorage `luxdmx.seq.mylooks` | `{"v": 1}`; each look is mended as it's read (`lookLib.ts` `mendLook`: one that can't be used is left out) | `kept.ts` |
+| My fixture types (what goes in: types made or imported here, a show file's own only after **Keep in My fixtures**, a backup's; R34-8) | IndexedDB `luxdmx-sequencer`, store `types` | as in a show's `fixtureTypes` | `format.ts` (they are read like a show's types) |
 | Songs of shows, beat models | IndexedDB `luxdmx-audio` (`songs`, `models`); a song's key is a fingerprint of its bytes (`sha256-…`/`h53-…`, R33-1), older ones `<show id>:<file name>` | the database's version (2) | `audio.ts` `onupgradeneeded`; an old song key is moved to its content key when the song is first played (`player.svelte.ts` `rekey`, the old entry stays until nothing names it). A song file nothing names (no show, no version of any show, not the open show or its Undo steps) is freed by Shows' **Free up space…** and when a show is deleted (`songSweep.ts`; nothing is freed if a show or version can't be read) |
 | Songs kept for offline | Cache Storage `luxdmx-songs` | the cache's name | `songCache.ts` |
 | The app itself, for offline | Cache Storage `luxdmx-sequencer-<build>` | the build | `public/sw.js` (the old builds' copies go) |
-| Settings, views, the last of each panel | localStorage `luxdmx.seq.*` | `{"v": n}` per key | `kept.ts` |
+| Settings, views, the last of each panel (among them `luxdmx.seq.showsort`, how Shows is sorted, `luxdmx.seq.backupnudge`, until when the backup nudge is put off, and `luxdmx.seq.backupnudgeSaid`, when the start last said it) | localStorage `luxdmx.seq.*` | `{"v": n}` per key | `kept.ts` |
 | Undo of the open show | in memory (up to 1000 steps, 30 MB); the newest (up to 300 steps, 1.5 MB) in sessionStorage `luxdmx.seq.undo` for a reload of the tab | the show's `formatVersion` inside, `v: 2` for patch steps | `app/history.ts` (whole-text steps from before are made into patches) |
 | A show file | `<name> <date> <hh.mm>.luxdmx.json` (its `meta.id` says which show it is) | `formatVersion` | `format.ts` |
 | A show with its songs | `.luxdmx.zip` | `manifest.json` `version` (1) | `bundle.ts` |
-| Every show of a browser (a backup) | `luxdmx-backup-<date>.zip`: `shows/*.luxdmx.json`, `my-fixtures.json` | `backup.json` `version` (1) | `backup.ts` (each show file by `format.ts`) |
+| Every show of a browser (a backup) | `luxdmx-backup-<date>.zip`: `shows/*.luxdmx.json`, `my-fixtures.json`, `my-looks.json` (when there are any; a backup from before has none) | `backup.json` `version` (1) | `backup.ts` (each show file by `format.ts`) |
 | An effect add-on | `.luxdmx-effect.json` | `version` in it | `addons/package.ts` |
+| Looks on their own (My looks, Save as a file) | `<name>.luxdmx-looks.json`, several: `my-looks-<n>.luxdmx-looks.json` | `version` in it (1) | `lookLib.ts` `readLooksFile` |
+| Fixture types on their own (My fixtures, Save as a file) | `<maker model>.luxdmx-types.json`, several: `my-fixtures-<n>.luxdmx-types.json` | `version` in it (1) | `typesFile.ts` (each type by `mend.ts`) |
+
+## How big a file may be
+
+What the app opens has limits (`store/zipLimits.ts`), so a damaged file or one made to crash the tab
+is refused with a message that says which part and why, instead of freezing the editor (R34-5):
+
+| What | At most |
+|---|---|
+| A show file, a QLC+ workspace, an MVR scene `.xml` (read whole) | 64 MB |
+| A fixture file (`.qxf`, an Open Fixture Library `.json`) | 8 MB |
+| A `.gdtf` (only its `description.xml` is unpacked, its 3D models stay packed) | 256 MB |
+| An `.mvr` or a backup (read whole) | 1 GB |
+| A show with its songs (`.luxdmx.zip`, read in slices) | any size (4 GB of songs when saving) |
+| Files in one zip | 5000 |
+| One file in a zip, unpacked: a show | 64 MB |
+| My fixtures in a backup, an MVR's own types | 32 MB |
+| A GDTF's `description.xml` | 16 MB |
+| An MVR's `GeneralSceneDescription.xml`; a `.gdtf` inside an MVR | 64 MB each |
+| A manifest (`manifest.json`, `backup.json`) | 1 MB |
+| A packed song or venue in a bundle (stored ones, as the app writes them, aren't unpacked) | 1 GB |
+| Everything unpacked from one zip | 1 GB |
+| Packed : unpacked, for a file over 1 MB | 1 : 200 |
+
+The sizes are read from the zip's directory before anything is unpacked; only the files the app
+reads are unpacked (a GDTF's models, an MVR's 3D files, anything a manifest doesn't name stay as
+they are), in 16 KB steps that count, and stop at the size the directory said: a directory that
+lies doesn't get further.
+
+A bundle's songs go into the store under their content key worked out again from the bytes, never
+the key the manifest names (R34-4); a song or venue under an older key (`<show>:<file>`) is never
+written over a different file kept under it: the bundle's goes in under a key of its own and the
+show it came with is told (`store/bundle.ts` `keepBundled`, `remapStore`).
+
+Fixture types from outside a show file (My fixtures as they're read, a backup's, an MVR's own types,
+an imported or downloaded fixture file, the library's cached ones) are mended one by one
+(`model/mend.ts` `mendFixtureType`): what can't be used is left out and said; a broken one kept
+in My fixtures is listed in Add fixtures with **Forget it**; a mended one is written back once.
 
 ## The pattern for a setting
 

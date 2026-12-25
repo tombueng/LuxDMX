@@ -74,7 +74,8 @@ describe('Record in a play that is not running', () => {
 });
 
 describe('a show opened from a file', () => {
-  it('brings its own fixture types into My fixtures', async () => {
+  // (since R34-8 only when asked: Keep in My fixtures, offered in a warning after the open)
+  it('brings its own fixture types into My fixtures when asked', async () => {
     const { app } = await freshApp();
     const store = await import('./store/shows');
     const saved: string[] = [];
@@ -86,6 +87,9 @@ describe('a show opened from a file', () => {
     show.fixtureTypes = [t];
     show.fixtures = [{ id: 'x', name: 'Bar', typeId: t.id, mode: '3 ch', universe: 0, address: 1, x: 0.5, y: 0.5 }];
     await app.importShow(new File([JSON.stringify(show)], 'other.luxdmx.json', { type: 'application/json' }));
+    expect(saved).toEqual([]);
+    expect(app.typesOffer.types.map((x: { id: string }) => x.id)).toEqual(['user:strip10']);
+    await app.keepFileTypes();
     expect(saved).toEqual(['user:strip10']);
   });
 });

@@ -6,7 +6,7 @@ const show = (id: string, name: string, extra = ''): BackupShow => ({ id, name, 
 
 describe('backup of every show', () => {
   it('round trip: each show by its id, two of one name both kept, My fixtures along', () => {
-    const b = makeBackup({ shows: [show('s1', 'Bar'), show('s2', 'Bar'), show('s3', 'Wedding / big')], types: [{ id: 't1', manufacturer: 'Me', model: 'Par' } as never] }, '2026-12-21T10:00:00Z');
+    const b = makeBackup({ shows: [show('s1', 'Bar'), show('s2', 'Bar'), show('s3', 'Wedding / big')], types: [{ id: 't1', manufacturer: 'Me', model: 'Par', modes: [{ name: '1ch', channels: [{ name: 'Dim', attr: 'intensity' }] }] } as never] }, '2026-12-21T10:00:00Z');
     expect(isBackup(b)).toBe(true);
     const r = readBackup(b);
     expect(r.shows.map((s) => [s.id, s.name])).toEqual([['s1', 'Bar'], ['s2', 'Bar'], ['s3', 'Wedding / big']]);

@@ -3,7 +3,7 @@
 // uses fluid), once (confetti: used up when it fires) and hazard (flames, sparks, CO2: dangerous).
 // Once and hazard only reach the wire while a person has armed the machines (app.sfxArmed); the
 // 2D and 3D stages show them either way. Scrubbing a timeline never fires a moment at all.
-import type { ChannelAttr, Cue, CueAction, FixtureMode, Show } from './types';
+import type { Channel, ChannelAttr, Cue, CueAction, FixtureMode, Show } from './types';
 
 export type Risk = 'light' | 'atmosphere' | 'once' | 'hazard';
 export const ATTR_RISK: Partial<Record<ChannelAttr, Risk>> = {
@@ -57,6 +57,40 @@ export function enableValue(ranges?: { from: number; to: number; label: string }
   const off = !inYes(0) ? 0 : safe ? mid(safe) : 0;
   return yes.length && !inYes(off) ? { on: mid(yes[0]), off } : { off };
 }
+
+// What a channel sits at when nothing asks for anything (R34-1). Its own default, except where that
+// would put something dangerous out with no look, button or effect asking: fog, haze and bubbles, a
+// machine's fire, confetti and its enable sit at 0; a strobe only at a default its ranges call off
+// or open (else where such a range starts, else 0); a shutter never at a default inside its strobe
+// range; a machine's own programs only at their off. A type's default (somebody else's show file, an
+// OFL defaultValue, a GDTF Default) can never fog the room or strobe past the strobe limit. The
+// engine sends this (engine/render.ts) and mend puts it into the type, saying so (model/mend.ts).
+export const ATMOSPHERE: ChannelAttr[] = ['fog', 'haze', 'bubbles'];
+const QUIET = /\b(off|open|no\s*(strobe|function|effect)|none|nothing|closed?|stop(ped)?|standby|idle|disabled?|blackout|manual|normal)\b/i;
+const FLASHY = /strob|puls|flash|random|lightning|blink/i;
+const quiet = (r: { label: string; kind?: string }) => r.kind === 'open' || r.kind === 'closed' || (r.kind !== 'strobe' && QUIET.test(r.label));
+// a machine program's off: its first range when that says so ("Off", "No function"), else 0
+export const PROGRAM_QUIET = /\b(off|no\s*function|none|nothing|closed?|stop(ped)?|standby|idle|disabled?|blackout|no\s*effect|manual)\b/i;
+export const programOff = (c: Pick<Channel, 'ranges'>) => (c.ranges?.[0]?.from === 0 && PROGRAM_QUIET.test(c.ranges[0].label ?? '') ? c.ranges[0].to : 0);
+export function safeDefault(c: Channel, machine: boolean): number {
+  const d = c.default ?? 0;
+  if (d === 0) return 0;
+  if ((ATMOSPHERE as string[]).includes(c.attr) || isGated(c.attr) || c.attr === 'enable') return 0;
+  const inside = c.ranges?.find((r) => d >= r.from && d <= r.to);
+  if (c.attr === 'strobe') {
+    if (inside && quiet(inside)) return d;
+    return c.ranges?.find(quiet)?.from ?? 0;
+  }
+  if (c.attr === 'shutter') {
+    if (!inside || !(inside.kind === 'strobe' || (FLASHY.test(inside.label) && !quiet(inside)))) return d;
+    const q = c.ranges?.find((r) => r.kind === 'open') ?? c.ranges?.find(quiet);
+    return q ? Math.round((q.from + q.to) / 2) : 0;
+  }
+  if (machine && (MACHINE_PROGRAMS as readonly string[]).includes(c.attr)) return d <= programOff(c) ? d : 0;
+  return d;
+}
+// the words for a channel whose default was taken back, for mend's note
+export const SAFE_WHAT: Partial<Record<string, string>> = { fog: 'fog', haze: 'haze', bubbles: 'bubbles', confetti: 'confetti', flame: 'flame', sparks: 'sparks', co2: 'CO2', enable: 'safety', strobe: 'strobe', shutter: 'shutter', effectMacro: 'program', colorMacro: 'colour program' };
 
 const ORDER: Risk[] = ['light', 'atmosphere', 'once', 'hazard'];
 // the most serious of a fixture's attributes (`still`: leaving out what moves a winch, to tell a

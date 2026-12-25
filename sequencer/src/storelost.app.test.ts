@@ -30,13 +30,15 @@ describe('R30-13 what did not fit is said', () => {
     expect(app.show.meta.name).toBe('Hamlet');
     expect(ui.said).toContain("2 songs didn't fit in this browser: the cues and the timeline that play them will be silent; the 3D venue didn't fit");
   });
-  it('a show file with fixture types of its own that My fixtures can\'t keep: said, the show opens with them', async () => {
+  it('a show file with fixture types of its own that My fixtures can\'t keep (asked to keep them): said, the show opens with them', async () => {
     const { app, emptyShow, serializeShow, ui } = await fullStore();
     const s = emptyShow('Tour');
     s.fixtureTypes = [{ id: 't-own', manufacturer: 'Me', model: 'Box PAR', source: 'user', modes: [{ name: '1ch', channels: [{ name: 'Dimmer', attr: 'intensity' }] }] } as any];
     await app.importShow(new File([serializeShow(s)], 'Tour.luxdmx.json', { type: 'application/json' }));
     expect(app.show.meta.name).toBe('Tour');
     expect(app.show.fixtureTypes?.[0]?.model).toBe('Box PAR');
+    // (since R34-8 a file's types go into My fixtures only when asked: Keep in My fixtures)
+    await app.keepFileTypes();
     expect(ui.said).toContain(`"Box PAR" couldn't go into My fixtures here`);
   });
 });

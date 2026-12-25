@@ -1,16 +1,19 @@
 // Every show in this browser in one .zip (luxdmx-backup-<date>.zip): each show file as it always
 // is (shows/<name>.luxdmx.json, opened on its own too), "My fixtures" (the fixture types made or
-// imported here) and a manifest with each show's id, so opening the backup again knows which show
+// imported here), "My looks" (R34-9, my-looks.json, when there are any) and a manifest with each show's id, so opening the backup again knows which show
 // is which. A browser can clear its storage (Safari after seven days unvisited, Chrome when the disk
 // is short): this is the one file that brings everything back.
-import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
+import { strFromU8, strToU8, zipSync, type Zippable } from 'fflate';
 import type { FixtureType } from '../model/types';
+import { mendFixtureTypes } from '../model/mend';
+import { mendLook, type MyLook } from '../model/lookLib';
+import { ENTRY_LIMITS, unzipSafe, ZipLimitError } from './zipLimits';
 
 export interface BackupShow { id: string; name: string; json: string }
-export interface Backup { shows: BackupShow[]; types: FixtureType[]; made?: string }
-interface Manifest { format: 'luxdmx-backup'; version: 1; made: string; shows: { id: string; name: string; file: string }[]; types?: string }
+export interface Backup { shows: BackupShow[]; types: FixtureType[]; looks?: MyLook[]; made?: string; notes?: string[] }
+interface Manifest { format: 'luxdmx-backup'; version: 1; made: string; shows: { id: string; name: string; file: string }[]; types?: string; looks?: string }
 
-const MANIFEST = 'backup.json', TYPES = 'my-fixtures.json';
+const MANIFEST = 'backup.json', TYPES = 'my-fixtures.json', LOOKS = 'my-looks.json';
 // (a name a zip takes anywhere: no slashes, nothing odd)
 const safe = (n: string) => n.replace(/[^\p{L}\p{N}_\- ()]+/gu, '_').slice(0, 80) || 'show';
 
@@ -25,24 +28,39 @@ export function makeBackup(b: Backup, made = new Date().toISOString()): Uint8Arr
     man.shows.push({ id: s.id, name: s.name, file });
   }
   if (b.types.length) { files[TYPES] = strToU8(JSON.stringify(b.types, null, 1)); man.types = TYPES; }
+  if (b.looks?.length) { files[LOOKS] = strToU8(JSON.stringify(b.looks, null, 1)); man.looks = LOOKS; }
   files[MANIFEST] = strToU8(JSON.stringify(man, null, 1));
   return zipSync(files);
 }
 
-export const isBackup = (bytes: Uint8Array) => { try { return !!unzipSync(bytes, { filter: (f) => f.name === MANIFEST })[MANIFEST]; } catch { return false; } };
+export const isBackup = (bytes: Uint8Array) => { try { return !!unzipSafe(bytes, (n) => (n === MANIFEST ? ENTRY_LIMITS.manifest : undefined))[MANIFEST]; } catch { return false; } };
 
-// what's in a backup (anything else: an error that says what it is)
+// what's in a backup (anything else: an error that says what it is). Only what the manifest names is
+// unpacked, each within its limit (store/zipLimits.ts, R34-5); My fixtures come mended, one by one:
+// a broken one is left out, said in `notes` (it stopped Add fixtures for good, R34-3).
 export function readBackup(bytes: Uint8Array): Backup {
-  let files: Record<string, Uint8Array>;
-  try { files = unzipSync(bytes); } catch { throw new Error('could not read the file (a damaged .zip?)'); }
+  const unzip = (cap: (n: string) => number | undefined) => {
+    try { return unzipSafe(bytes, cap); } catch (e) { throw e instanceof ZipLimitError ? e : new Error('could not read the file (a damaged .zip?)'); }
+  };
+  const head = unzip((n) => (n === MANIFEST || n === 'manifest.json' ? ENTRY_LIMITS.manifest : undefined));
   let man: Manifest | undefined;
-  try { man = files[MANIFEST] ? (JSON.parse(strFromU8(files[MANIFEST])) as Manifest) : undefined; } catch { man = undefined; }
-  if (man?.format !== 'luxdmx-backup') throw new Error(files['manifest.json'] ? 'this is one show with its songs, not a backup: open it with "Open a show file"' : 'this .zip is not a LuxDMX backup');
+  try { man = head[MANIFEST] ? (JSON.parse(strFromU8(head[MANIFEST])) as Manifest) : undefined; } catch { man = undefined; }
+  if (man?.format !== 'luxdmx-backup') throw new Error(head['manifest.json'] ? 'this is one show with its songs, not a backup: open it with "Open a show file"' : 'this .zip is not a LuxDMX backup');
   if (man.version > 1) throw new Error('this backup was made by a newer version of the app: update it first');
-  const shows = (man.shows ?? []).filter((s) => typeof s.id === 'string' && files[s.file]).map((s) => ({ id: s.id, name: String(s.name ?? 'Untitled'), json: strFromU8(files[s.file]) }));
-  let types: FixtureType[] = [];
-  try { types = man.types && files[man.types] ? (JSON.parse(strFromU8(files[man.types])) as FixtureType[]).filter((t) => t && typeof t.id === 'string') : []; } catch { types = []; }
-  return { shows, types, made: man.made };
+  const named = new Set((Array.isArray(man.shows) ? man.shows : []).map((s) => s?.file).filter((f): f is string => typeof f === 'string'));
+  const typesFile = typeof man.types === 'string' ? man.types : undefined, looksFile = typeof man.looks === 'string' ? man.looks : undefined;
+  const files = unzip((n) => (named.has(n) ? ENTRY_LIMITS.show : n === typesFile || n === looksFile ? ENTRY_LIMITS.types : undefined));
+  const shows = (Array.isArray(man.shows) ? man.shows : []).filter((s) => s && typeof s.id === 'string' && typeof s.file === 'string' && files[s.file]).map((s) => ({ id: s.id, name: String(s.name ?? 'Untitled'), json: strFromU8(files[s.file]) }));
+  let raw: unknown = [];
+  const notes: string[] = [];
+  try { raw = typesFile && files[typesFile] ? JSON.parse(strFromU8(files[typesFile])) : []; } catch { notes.push('My fixtures in the backup couldn\'t be read: left out'); }
+  const types = mendFixtureTypes(raw, notes);
+  // (My looks, each one that can be used; a backup from before has none)
+  let looksRaw: unknown = [];
+  try { looksRaw = looksFile && files[looksFile] ? JSON.parse(strFromU8(files[looksFile])) : []; } catch { notes.push('My looks in the backup couldn\'t be read: left out'); }
+  const all = Array.isArray(looksRaw) ? looksRaw : [], looks = all.map(mendLook).filter((l): l is MyLook => !!l);
+  if (looks.length < all.length) notes.push(`${all.length - looks.length} of My looks in the backup couldn't be used, left out`);
+  return { shows, types, ...(looks.length ? { looks } : {}), made: man.made, ...(notes.length ? { notes } : {}) };
 }
 
 // Putting a backup back, never over a show without asking: one that's here already (the same id, or

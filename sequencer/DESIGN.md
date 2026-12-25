@@ -113,6 +113,12 @@ export default effect({
   fixture, merge (HTP/LTP), map to channels through the patch, write one 512-byte buffer per
   universe, send the universes that changed.
 - Pure TypeScript with no DOM, so it's unit-testable and the export renderer is the same code.
+- A channel nothing drives sits at its *safe* default (`model/safety.ts` `safeDefault`): a type's
+  own default, but never above off on fog, haze, bubbles, a machine's fire, confetti or enable, a
+  strobe only at a default its ranges call off or open, a shutter never in its strobe range, a
+  machine's program only at its off. The output sends that (`engine/render.ts`), and mend puts
+  it into the type when it comes in, saying so. Fog and strobes come only from looks, buttons and
+  effects, which the strobe limit, the fog limit and Arm already watch (R34-1).
 
 ## Talking to LuxDMX
 
@@ -147,6 +153,52 @@ while LuxDMX speaks plain http, which a browser won't mix.
   What was playing (cue lists in play order, hand-started effects, masters, blackout, the view,
   the GO list, Auto GO and ♪; never held flashes) comes back from sessionStorage when the reload
   is less than a minute old.
+
+## Content-Security-Policy and the shared origin
+
+The page carries a Content-Security-Policy as a `<meta>` in `index.html` (GitHub Pages can't send
+headers). It's defence in depth: names from show files are escaped everywhere today, and if one
+ever slips through, no script from it runs. What it allows, and why:
+
+| Directive | Allows | For |
+|---|---|---|
+| `default-src` | `'self'` | everything not named below |
+| `script-src` | `'self'` | the app's own modules only: no inline script, no `eval`, nothing from another site |
+| `style-src` | `'self' 'unsafe-inline'` | Svelte and three.js set `style` attributes; CSS can't run code |
+| `img-src` | `'self' data: blob:` | stage pictures and thumbnails (data: URLs), textures out of a 3D venue (blob:) |
+| `font-src` | `'self' data:` | |
+| `media-src` | `'self' blob: data: https: http://127.0.0.1:* http://localhost:*` | songs played from the catalogue's hosts and our mirror, a video or song picked from the disk (blob:) |
+| `connect-src` | `'self' https: blob: data: ws://127.0.0.1:* ws://localhost:* http://127.0.0.1:* http://localhost:*` | the fixture libraries (jsDelivr, raw.githubusercontent.com), song downloads, add-on repositories (any https address you type), the LuxDMX Link on `ws://127.0.0.1:47920`, a server on this computer |
+| `worker-src` | `'self' blob:` | the output thread, song analysis and the crowd as workers; the 40 Hz clock and the video encoder as blob workers; the service worker |
+| `manifest-src` | `'self'` | |
+| `frame-src`, `object-src` | `'none'` | nothing is framed or embedded |
+| `base-uri`, `form-action` | `'self'` | |
+
+The box isn't in it: the app reaches a box only through the box's own `/bridge` popup (a window of
+its own on the box's origin, outside this policy) and `postMessage`. The printed sheets (cue sheet,
+patch, handover, notes, parts list) open in a tab written by the app, which runs under the same
+policy, so their Print button is wired from the app (`export/paper.ts`), not an `onclick`.
+`frame-ancestors` (who may frame the app) only works as an HTTP header, not in a `<meta>`: GitHub
+Pages can't send one, so it isn't set.
+
+**The shared origin (not solved by the app).** The app runs at
+`https://tombueng.github.io/LuxDMX/sequencer/`, and its origin is `https://tombueng.github.io`,
+which every GitHub Pages site of that account shares, now and later. A CSP doesn't help there:
+
+- The box's `/bridge` keeps its allow-list by origin. Once a user allowed the sequencer, any page
+  under `tombueng.github.io` can open the box's `/bridge` and send it DMX frames. Arming the
+  machines lives in the app (`app.sfxArmed`), so such a page could send raw frames to a flame or
+  a winch; the box doesn't gate anything itself.
+- Everything the app keeps (shows with client names and PIN hashes, My fixtures, songs) is in the
+  origin's IndexedDB and localStorage, readable and writable by those pages, and its
+  BroadcastChannels (`luxdmx-sequencer`, `luxdmx-senders`) take messages from any of them.
+
+What fixes it: an origin of the app's own, a custom domain or subdomain on Pages (for example
+`app.luxdmx.org`), with one move of the stored shows through a backup (Back up all shows, then
+Open a backup on the new address); and on the firmware side, a `/bridge` allow-list by full origin
+(not the github.io one), and the box knowing which channels are machines and holding them at
+their safe value until it is armed itself, which no page can get past. Both are hosting and
+firmware work, not in the app.
 
 ## A phone as a remote
 

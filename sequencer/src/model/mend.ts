@@ -9,7 +9,8 @@ import { validEntry } from './schedule';
 import { cleanLayout, MAX_PIXELS } from './pixelLayout';
 import { cleanCurve } from './ledCurve';
 import { AROUND_MAX, cleanCrowd, cleanLevels, cleanSections, validItem, validTimeline } from './timeline';
-import { NUM_ATTRS, type Cue, type Show } from './types';
+import { NUM_ATTRS, type Cue, type FixtureType, type Show } from './types';
+import { isGated, safeDefault, SAFE_WHAT } from './safety';
 import { mendPiece, mendSeq, type RigPiece } from './rigPieces';
 import { prune, prunedText } from './prune';
 import { rowIdOk, type BomOwn } from './bom';
@@ -23,6 +24,8 @@ export function mendShow(s: any, notes: string[], d: Show): Show {
   if (!isObj(s.meta)) s.meta = {};
   for (const k of ['name', 'created', 'modified', 'app', 'id', 'changed']) if (s.meta[k] !== undefined && (typeof s.meta[k] !== 'string' || ((k === 'id' || k === 'changed') && !s.meta[k]))) delete s.meta[k];
   if (s.meta.changed !== undefined && Number.isNaN(Date.parse(s.meta.changed))) delete s.meta.changed;
+  // who it's for (1.9.0): words, at most 120 characters, or none
+  if (s.meta.client !== undefined) { if (typeof s.meta.client === 'string' && s.meta.client.trim()) s.meta.client = s.meta.client.trim().slice(0, 120); else delete s.meta.client; }
   s.meta = { ...d.meta, ...s.meta };
   s.outputs = { devices: [], ...(isObj(s.outputs) ? s.outputs : {}) };
   s.outputs.devices = objects(s.outputs.devices, 'Devices', note).filter((x) => typeof x.host === 'string');
@@ -229,6 +232,8 @@ function mendSettings(st: Obj, note: Note) {
   // the band's name: words, at most 60 characters, or none (their picture)
   if (st.bandName !== undefined) { if (typeof st.bandName === 'string' && st.bandName.trim()) st.bandName = st.bandName.trim().slice(0, 60); else delete st.bandName; }
   for (const k of ['lockPin', 'lockPage']) if (st[k] !== undefined && typeof st[k] !== 'string') delete st[k];
+  // who to call (1.9.0, the install handover): words, at most 500 characters, or none
+  if (st.contact !== undefined) { if (typeof st.contact === 'string' && st.contact.trim()) st.contact = st.contact.trim().slice(0, 500); else delete st.contact; }
   if (st.lockTouch !== undefined && st.lockTouch !== true) delete st.lockTouch;
   if (st.quiet !== undefined && st.quiet !== true) delete st.quiet;
   // the PIN kept as its hash (model/pin.ts): a show from before that kept the digits gets it now
@@ -379,8 +384,18 @@ function mendType(t: Obj, note: Note) {
   const where = `Fixture type "${t.model ?? t.id}"`;
   for (const k of ['manufacturer', 'model']) if (typeof t[k] !== 'string') t[k] = k === 'model' ? t.id : '';
   t.modes = objects(t.modes, `${where}, modes`, note);
-  t.modes.forEach((m: Obj, i: number) => {
-    if (typeof m.name !== 'string') m.name = `Mode ${i + 1}`;
+  t.modes.forEach((m: Obj, i: number) => { if (typeof m.name !== 'string') m.name = `Mode ${i + 1}`; });
+  // (a light has at most a universe of channels; more only as pixels, whole ones on each universe
+  // (model/pixelLayout.ts spansOf), and never past MAX_MODE_CHANNELS: a 3000-channel dimmer mode was
+  // taken, R34-12)
+  t.modes = t.modes.filter((m: Obj) => {
+    const n = Array.isArray(m.channels) ? m.channels.length : 0;
+    const cells = n > 512 && (m.channels as unknown[]).some((c) => isObj(c) && typeof c.cell === 'number');
+    if (n <= 512 || (cells && n <= MAX_MODE_CHANNELS)) return true;
+    note(`${where}: mode "${m.name}" has ${n} channels, ${cells ? `more than the ${MAX_MODE_CHANNELS} a pixel light can have` : 'more than one universe (512) and no pixels to split it by'}: left out`);
+    return false;
+  });
+  t.modes.forEach((m: Obj) => {
     m.channels = objects(m.channels, `${where}, mode "${m.name}"`, note);
     for (const c of m.channels) {
       if (typeof c.attr !== 'string') c.attr = 'raw';
@@ -402,6 +417,15 @@ function mendType(t: Obj, note: Note) {
         c.ranges = rs.filter((r) => r.from !== undefined && r.to !== undefined);
       }
     }
+    // (a default that would fog the room, strobe or fire a machine with nothing asking: off, said, R34-1)
+    const machine = m.channels.some((c: Obj) => isGated(c.attr)), off = new Set<string>();
+    for (const c of m.channels) {
+      const safe = safeDefault(c as never, machine);
+      if (safe === (c.default ?? 0)) continue;
+      off.add(SAFE_WHAT[c.attr] ?? c.attr);
+      if (safe) c.default = safe; else delete c.default;
+    }
+    if (off.size) note(`${where}: its ${[...off].join(' and ')} channel${off.size > 1 ? 's' : ''} had a default that would ${off.has('fog') || off.has('haze') ? 'fog the room' : 'put it on'} with nothing asking; ${off.size > 1 ? 'they sit' : 'it sits'} at off now (a look, a button or an effect still sets ${off.size > 1 ? 'them' : 'it'})`);
     // (after its channels: a cell written "3", or one brought into range, counts as it ends up)
     if (m.layout !== undefined) {
       // (its shape has to fit its pixels; without one it's still a strip)
@@ -420,6 +444,32 @@ function mendType(t: Obj, note: Note) {
       if (t.physical.dims !== undefined) { const d = dimsOf(t.physical.dims); if (d) t.physical.dims = d; else { note(`${where}: size ${shown(t.physical.dims)} can't be right, left out`); delete t.physical.dims; } }
     }
   }
+}
+
+// The most channels one light's mode may have: 32 universes, a 4096-pixel matrix of RGBW
+export const MAX_MODE_CHANNELS = 16384;
+
+// One fixture type on its own, from anywhere that isn't a show file: My fixtures as this browser
+// keeps them, a backup's, an MVR's own types, an imported or downloaded fixture file (R34-3). Mended
+// as a show's types are (the safe defaults too), plus: an id of its own, and at least one mode with
+// channels. What can't be used: undefined, with a note (a broken one stopped Add fixtures for good).
+export function mendFixtureType(x: unknown, notes: string[]): FixtureType | undefined {
+  const note = noteTo(notes);
+  if (!isObj(x) || typeof x.id !== 'string' || !x.id) { note('A fixture type without an id of its own couldn\'t be read: left out'); return undefined; }
+  let t: Obj;
+  try { t = JSON.parse(JSON.stringify(x)); } catch { note(`Fixture type "${String(x.model ?? x.id)}" couldn't be read: left out`); return undefined; }
+  if (t.source !== undefined && typeof t.source !== 'string') delete t.source;
+  mendType(t, note);
+  const empty = t.modes.filter((m: Obj) => !m.channels.length).length;
+  t.modes = t.modes.filter((m: Obj) => m.channels.length);
+  if (!t.modes.length) { note(`Fixture type "${t.model}" has no mode with channels in it: left out`); return undefined; }
+  if (empty) note(`Fixture type "${t.model}": ${plural(empty, 'mode', 'modes')} without channels left out`);
+  return t as FixtureType;
+}
+// The same for a list of them (each one's own: a broken one doesn't take the rest with it)
+export function mendFixtureTypes(xs: unknown, notes: string[]): FixtureType[] {
+  if (!Array.isArray(xs)) { if (xs !== undefined) noteTo(notes)('The fixture types couldn\'t be read (not a list): left out'); return []; }
+  return xs.flatMap((x) => { const t = mendFixtureType(x, notes); return t ? [t] : []; });
 }
 
 // A fixture is left out when it can't say where it is: a universe (0..32767) and an address

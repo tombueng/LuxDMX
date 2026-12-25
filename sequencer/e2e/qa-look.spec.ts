@@ -775,7 +775,7 @@ test.describe('in a German browser', () => {
     await page.evaluate(() => { const a = (window as any).__luxdmx; a.show.meta.name = 'Bühnenshow Größe'; a.selectAll(); a.set({ intensity: 0.5 }); a.record(undefined, { fade: 2.5 }); a.show.cueLists[0].cues[0].name = 'Größe; Übung'; a.markDirty(0); });
     // the CSV: ';', 2,5, a byte-order mark, the umlauts in the name of the file too
     await page.locator('.top').getByRole('button', { name: 'More' }).click();
-    const [dl] = await Promise.all([page.waitForEvent('download'), page.locator('.ctx').getByRole('menuitem', { name: /CSV/ }).click()]);
+    const [dl] = await Promise.all([page.waitForEvent('download'), page.locator('.ctx').getByRole('menuitem', { name: 'Cue sheet as CSV (spreadsheet)' }).click()]);
     expect(dl.suggestedFilename()).toBe('Bühnenshow_Größe-cues.csv');
     const csv = await (await import('node:fs')).promises.readFile((await dl.path())!, 'utf8');
     expect(csv.charCodeAt(0)).toBe(0xfeff);

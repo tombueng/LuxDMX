@@ -226,9 +226,9 @@ test('Escape in the wizard keeps what was found; Escape in the editor asks first
   await expect(ed.getByLabel('Channel 3 function')).toHaveValue('green');
 });
 
-// A show from another laptop with a type made there: after opening it, the type is in My fixtures
-// for the next show too (review 11)
-test('a show opened from a file brings its own types into My fixtures', async ({ page }) => {
+// A show from another laptop with a type made there: after opening it and Keep in My fixtures, the
+// type is in My fixtures for the next show too (review 11; asked since R34-8)
+test('a show opened from a file brings its own types into My fixtures when asked', async ({ page }) => {
   await openConnected(page);
   await page.evaluate(async () => {
     const a = (window as any).__luxdmx;
@@ -237,6 +237,11 @@ test('a show opened from a file brings its own types into My fixtures', async ({
     s.meta.name = 'From the other laptop'; delete s.meta.id; s.fixtureTypes = [t];
     s.fixtures = [{ id: 'x', name: 'Bar', typeId: t.id, mode: '3 ch', universe: 0, address: 1, x: 0.5, y: 0.5 }];
     await a.importShow(new File([JSON.stringify(s)], 'other.luxdmx.json', { type: 'application/json' }));
+  });
+  await page.locator('.toast').getByRole('button', { name: 'Keep in My fixtures' }).click();
+  await expect(page.locator('.toast')).toContainText('"Strip Bar 10" is in My fixtures now');
+  await page.evaluate(async () => {
+    const a = (window as any).__luxdmx;
     await a.newShow();
   });
   await openAdd(page);

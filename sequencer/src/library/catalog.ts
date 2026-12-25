@@ -6,6 +6,7 @@
 import type { FixtureType } from '../model/types';
 import { fromOfl, oflUrl } from '../import/ofl';
 import { fromQxf, qlcUrl } from '../import/qxf';
+import { readFixture } from '../import/file';
 
 export interface Entry {
   source: 'ofl' | 'qlc';
@@ -174,15 +175,18 @@ export async function keepForOffline(list: Entry[], step?: (done: number, of: nu
 
 export async function fetchType(e: Entry): Promise<FixtureType> {
   const what = `${e.manufacturer} ${e.name}`;
+  // (mended as every type from outside is, also when it comes from this browser's cache: safe
+  // defaults, sizes, a mode with channels; a file it can't read said in words, R34-3 / R34-12)
   if (e.source === 'ofl') {
     const r = await libFetch(oflUrl(e.key, commits.ofl || undefined), what);
     if (!r.ok) throw new Error(`couldn't load ${what} (${r.status})`);
-    return fromOfl(e.key, await r.json(), e.manufacturer);
+    const j = await r.json().catch(() => { throw new Error(`${what}: the library sent something that isn't a fixture file`); });
+    return readFixture(() => fromOfl(e.key, j, e.manufacturer), what, 'Open Fixture Library');
   }
   const r = await libFetch(qlcUrl(e.key, commits.qlc || undefined), what);
   if (!r.ok) throw new Error(`couldn't load ${what} (${r.status})`);
-  const t = fromQxf(await r.text(), e.key);
-  return { ...t, id: `qlc:${e.key}` };
+  const x = await r.text();
+  return readFixture(() => ({ ...fromQxf(x, e.key), id: `qlc:${e.key}` }), what, 'QLC+');
 }
 
 // A fixture by maker and model as another program names it (an MVR file's "Maker@Model"): the same

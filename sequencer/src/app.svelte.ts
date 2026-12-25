@@ -6,6 +6,11 @@
 import { planToWorld, roomFor } from './stage3d/geometry';
 import { reconcile } from './model/reconcile';
 import { placeNew } from './model/place';
+import { patchCsv, planPatch, readPatchCsv, type PlanItem } from './model/patchCsv';
+import { typesFileText } from './store/typesFile';
+import { installSheetHtml, type InstallSheet } from './export/installSheet';
+import { widgetFace } from './ui/widgetFace';
+import { fitLook as fitMyLook, lookFrom, looksFileText, mendLook, type MyLook } from './model/lookLib';
 import { freezeGroupNumbers, nextGroupNumber } from './model/groupnum';
 import { focusEntry, focusOf, hangOf, putFocus, putHang, putRoom, roomOf, sameHang } from './model/venueKeep';
 import { positionsToPresets, type PositionPass } from './model/positionPresets';
@@ -65,17 +70,20 @@ import { isBackup, makeBackup, readBackup, restoreShows, type Restored } from '.
 import { ui } from './ui/ui.svelte';
 import { newerText, sayCantOpen } from './ui/newerFile';
 import { copyClip, readClip } from './store/clipboard';
-import { bundle, isZip, storedOf, unbundle, zipList } from './store/bundle';
+import { bundle, isZip, keepBundled, remapStore, storedOf, unbundle, zipList } from './store/bundle';
+import { FILE_LIMITS, tooBig } from './store/zipLimits';
+import { mendFixtureType } from './model/mend';
 import { History, hashText } from './app/history';
 import { Versions, versionWhen, whySaid } from './app/versions.svelte';
 import { readVersion } from './store/versions';
 import { compareShows, type Comparison } from './model/compare';
 import { NOTE_MAX, RUN_MAX, notesCsv, notesHtml, notesText } from './model/notes';
-import { MIDI_CLOCK, CURRENT_SHOW, FILE_SAVED, HELD, LEFT_IN_LIVE, LIVING_ROOM, LAST_PLAYED, OUTPUT_LOCKED_LIVE, OUTPUT_TAB, PLAYING_TAB, SCHEDULE_LOOKED, UNDO_TAB, WAS_ARMED, BOX_HANDED, DEMO_SHOW } from './store/kept';
+import { openPaper } from './export/paper';
+import { MIDI_CLOCK, CURRENT_SHOW, FILE_SAVED, HELD, LEFT_IN_LIVE, LIVING_ROOM, LAST_PLAYED, OUTPUT_LOCKED_LIVE, OUTPUT_TAB, PLAYING_TAB, SCHEDULE_LOOKED, UNDO_TAB, WAS_ARMED, BOX_HANDED, DEMO_SHOW, MY_LOOKS } from './store/kept';
 import { Senders } from './app/boxShare.svelte';
 import { Guest } from './app/guest.svelte';
 import { fitLosses } from './model/fitRig';
-import { getModel, getSong, putModel, putSong } from './store/audio';
+import { contentKey, getModel, getSong, isContentKey, putModel, putSong } from './store/audio';
 import { moveCueRefs, prune, prunedText } from './model/prune';
 import { cueLooks } from './engine/cuelook';
 import { DEFAULT_MARK_DELAY } from './engine/markMoves';
@@ -1508,6 +1516,7 @@ class App {
   private setShowId(id: string) { return store.setShowId(this, id); }
   duplicateShow(id: string) { return store.duplicateShow(this, id); }
   renameShow(id: string, name: string) { return store.renameShow(this, id, name); }
+  setClient(id: string, client: string) { return store.setClient(this, id, client); }
   deleteShow(id: string) { return store.deleteShow(this, id); }
   modeOf(fixtureId: string) { return this.modes.get(fixtureId); }
   // where a ring's or a matrix's pixels are: the light's own wiring when it has one, else its type's
@@ -1994,13 +2003,7 @@ class App {
     if (r) this.show.settings.notesRun = r; else delete this.show.settings.notesRun;
     this.markDirty(0);
   }
-  printNotes(list?: DesignerNote[]) {
-    const w = window.open('', '_blank');
-    if (!w) return false;
-    w.document.write(notesHtml(this.show, list));
-    w.document.close();
-    return true;
-  }
+  printNotes(list?: DesignerNote[]) { return openPaper(notesHtml(this.show, list), true); }
   exportNotes(kind: 'text' | 'csv', list?: DesignerNote[]) {
     const s = $state.snapshot(this.show) as Show;
     if (kind === 'csv') download(new Blob(['\uFEFF' + notesCsv(s, list)], { type: 'text/csv;charset=utf-8' }), `${fileName(this.show)}-notes.csv`);
@@ -3114,7 +3117,24 @@ class App {
   }
   // My fixtures: types from outside the built-in set are kept in the browser for other shows.
   myTypes = $state.raw<FixtureType[]>([]);
-  async refreshMyTypes() { try { this.myTypes = await listMyTypes(); } catch { this.myTypes = []; } }
+  // Each one mended as it's read (R34-3): one put right is kept that way (written back, said once);
+  // one that can't be used (a backup's `modes: "nope"` stopped Add fixtures for good) is left out of
+  // the list and kept in `brokenTypes`, where Add fixtures offers to forget it.
+  brokenTypes = $state.raw<{ id: string; name: string }[]>([]);
+  async refreshMyTypes() {
+    let raw: unknown[] = [];
+    try { raw = await listMyTypes(); } catch { this.myTypes = []; return; }
+    const ok: FixtureType[] = [], broken: { id: string; name: string }[] = [], notes: string[] = [];
+    for (const x of raw) {
+      const before = notes.length, t = mendFixtureType(x, notes), o = (x ?? {}) as Record<string, unknown>;
+      if (!t) { if (typeof o.id === 'string') broken.push({ id: o.id, name: String(o.model ?? o.id) }); continue; }
+      ok.push(t);
+      if (notes.length > before) saveMyType(t).catch(() => { /* it's mended again next time */ });
+    }
+    this.myTypes = ok;
+    this.brokenTypes = broken;
+    if (notes.length) ui.warn(`My fixtures: ${notes.slice(0, 3).join('; ')}${notes.length > 3 ? '; …' : ''}`, 12000);
+  }
   // (said when it can't be kept: a full or blocked store kept nothing and said nothing, R30-13)
   remember(t: FixtureType) { if (t.source !== 'generic') saveMyType(t).then(() => this.refreshMyTypes(), () => ui.warn(`"${t.model}" couldn't go into My fixtures (this browser's storage is full or blocked). It's still in this show`, 10000)); }
   // Fixture types into My fixtures, each tried (one that won't go doesn't stop the rest): how many went in.
@@ -3127,7 +3147,135 @@ class App {
     if (lost) ui.warn(`${lost === 1 ? `"${types.find((t) => !this.myTypes.some((m) => m.id === t.id))?.model ?? 'A fixture type'}"` : `${lost} fixture types`} couldn't go into My fixtures here (this browser's storage is full or blocked). ${lost === 1 ? "It's" : "They're"} still in the show`, 12000);
     return ok;
   }
+  // ---- My looks (R34-9, model/lookLib.ts): looks kept across shows in this browser (localStorage),
+  // put into another show on its lights
+  myLooks = $state.raw<MyLook[]>(readMyLooks());
+  private putLooks(l: MyLook[]): boolean {
+    if (!MY_LOOKS.set(l)) { ui.warn("My looks couldn't be kept: this browser's storage is full or blocked. Save them as a file (My looks, Save all as a file)", 12000); return false; }
+    this.myLooks = l;
+    return true;
+  }
+  keepLook(values: Record<string, Values>, name: string, fade = 0): MyLook | undefined {
+    const look = lookFrom($state.snapshot(this.show) as Show, $state.snapshot(values) as Record<string, Values>, (id) => this.types.get(id), { id: newId('look'), name, fade });
+    if (!look.lights.length) { ui.toast('Nothing to keep: no light in it shows anything a look can carry (fog and machines stay out)', 5000); return undefined; }
+    if (!this.putLooks([...this.myLooks, look])) return undefined;
+    ui.toast(`"${look.name}" is in My looks: ${look.lights.length} light${look.lights.length === 1 ? '' : 's'}. Any show here can put it on its own lights (My looks)`, 6000);
+    return look;
+  }
+  keepCueLook(listId: string, cueId: string) {
+    const c = this.show.cueLists.find((l) => l.id === listId)?.cues.find((x) => x.id === cueId);
+    return c ? this.keepLook(c.values, c.name, c.fade) : undefined;
+  }
+  renameLook(id: string, name: string) { if (name.trim()) this.putLooks(this.myLooks.map((l) => (l.id === id ? { ...l, name: name.trim().slice(0, 80) } : l))); }
+  forgetLook(id: string) { this.putLooks(this.myLooks.filter((l) => l.id !== id)); }
+  // looks from a file (or a backup): one with the id of one here takes its place
+  addLooks(looks: MyLook[]): number {
+    const ids = new Set(looks.map((l) => l.id));
+    return this.putLooks([...this.myLooks.filter((l) => !ids.has(l.id)), ...looks]) ? looks.length : 0;
+  }
+  exportLooks(ids: string[]) {
+    const looks = this.myLooks.filter((l) => ids.includes(l.id));
+    if (!looks.length) return;
+    download(new Blob([looksFileText(looks)], { type: 'application/json' }), `${looks.length === 1 ? looks[0].name.replace(/[^\p{L}\p{N}_-]+/gu, '_') : `my-looks-${looks.length}`}.luxdmx-looks.json`);
+  }
+  // a kept look on this show's lights: each light's values from the look light it plays (fitted to
+  // what it can show), and the lights it has nothing for
+  lookHere(id: string): { values: Record<string, Values>; none: string[] } | undefined {
+    const look = this.myLooks.find((l) => l.id === id);
+    if (!look) return undefined;
+    const { map, none } = fitMyLook(look, $state.snapshot(this.show) as Show, (t) => this.types.get(t));
+    const values: Record<string, Values> = {};
+    for (const [fid, i] of Object.entries(map)) {
+      const src = look.lights[i], v: Values = JSON.parse(JSON.stringify(src.values)), cells = v.cells, c = this.caps(fid);
+      this.fitValues(v, c);
+      // (only what this light can show: a cue that names a colour for a dimmer reads as if it had one)
+      const can: Record<string, boolean> = { color: c.color, white: c.white, amber: c.amber, uv: c.uv, cct: c.cct, pan: c.position, tilt: c.position, strobe: c.strobe, zoom: c.beam, focus: c.beam, iris: c.beam, frost: c.beam, intensity: true };
+      for (const k of Object.keys(v)) if (can[k] === false) delete (v as Record<string, unknown>)[k];
+      if (cells && src.cells > 1 && c.cells === src.cells) v.cells = cells;
+      if (Object.keys(v).length) values[fid] = v;
+    }
+    return { values, none };
+  }
+  // ...as a new cue at the end of a list (the one open in Program, else the one GO plays; none: a
+  // new list "My looks"); one undo step
+  insertLook(id: string, listId?: string): { list: string; cue: string; lights: number; none: string[] } | undefined {
+    const look = this.myLooks.find((l) => l.id === id), here = this.lookHere(id);
+    if (!look || !here || this.guest.refuse('record')) return undefined;
+    if (!Object.keys(here.values).length) { ui.toast(`None of this show's lights can play "${look.name}"`, 5000); return undefined; }
+    this.checkpoint();
+    let l = this.show.cueLists.find((x) => x.id === (listId ?? this.currentList)) ?? this.liveList ?? this.show.cueLists.find((x) => !isFogTimer(x));
+    if (!l) { this.show.cueLists.push({ id: newId('l'), name: 'My looks', cues: [], end: 'stop', play: false }); l = this.show.cueLists[this.show.cueLists.length - 1]; }
+    const cue = { id: newId('c'), name: look.name, values: here.values, fade: look.fade, advance: { mode: 'manual' as const } };
+    l.cues.push(cue);
+    this.currentList = l.id;
+    this.markDirty(0);
+    return { list: l.id, cue: cue.id, lights: Object.keys(here.values).length, none: here.none };
+  }
+  // ...into the programmer, to look at it (and record or update from there)
+  lookToProgrammer(id: string): number {
+    const here = this.lookHere(id);
+    if (!here) return 0;
+    this.programmer = here.values;
+    this.selected = Object.keys(here.values);
+    return this.selected.length;
+  }
+  // A show file's own types that My fixtures doesn't have (R34-8): in that show only, offered once in a
+  // warning that stays a while (Keep in My fixtures). The manager (ui/MyFixtures.svelte) has them too.
+  typesOffer = $state.raw<{ show: string; types: FixtureType[] }>({ show: '', types: [] });
+  offerFileTypes(s: Show) {
+    const known = new Set(this.myTypes.map((t) => t.id));
+    const theirs = (s.fixtureTypes ?? []).filter((t) => t.source !== 'generic' && !known.has(t.id));
+    this.typesOffer = { show: s.meta.name, types: theirs.map((t) => JSON.parse(JSON.stringify(t))) };
+    if (!theirs.length) return;
+    const names = theirs.slice(0, 3).map((t) => t.model).join(', ') + (theirs.length > 3 ? ', …' : '');
+    ui.warn(`"${s.meta.name}" brings ${theirs.length === 1 ? 'a fixture type' : `${theirs.length} fixture types`} of its own (${names}): in this show only, My fixtures stays as it was`, 20000, { label: 'Keep in My fixtures', run: () => void this.keepFileTypes() });
+  }
+  async keepFileTypes(): Promise<number> {
+    const { types } = this.typesOffer;
+    this.typesOffer = { show: '', types: [] };
+    const known = new Set(this.myTypes.map((t) => t.id)), n = await this.rememberAll(types.filter((t) => !known.has(t.id)));
+    if (n) ui.toast(`${n === 1 ? `"${types[0].model}" is` : `${n} fixture types are`} in My fixtures now: Add fixtures offers ${n === 1 ? 'it' : 'them'} in every show here`, 5000);
+    return n;
+  }
+  // My fixtures kept by hand (ui/MyFixtures.svelte): renamed, imported. A rename is My fixtures' copy
+  // only: the shows that use the type keep theirs (a show file is whole by itself).
+  async renameMyType(id: string, model: string, manufacturer?: string) {
+    const t = this.myTypes.find((x) => x.id === id);
+    if (!t || !model.trim()) return;
+    await saveMyType({ ...t, model: model.trim().slice(0, 120), ...(manufacturer !== undefined ? { manufacturer: manufacturer.trim().slice(0, 120) } : {}) });
+    await this.refreshMyTypes();
+  }
+  async addMyTypes(types: FixtureType[]): Promise<number> { return this.rememberAll(types); }
+  // one or several of My fixtures as a file (store/typesFile.ts): a single one named after it
+  exportMyTypes(ids: string[]) {
+    const types = this.myTypes.filter((t) => ids.includes(t.id));
+    if (!types.length) return;
+    const one = types.length === 1 ? `${types[0].manufacturer} ${types[0].model}`.trim().replace(/[^\p{L}\p{N}_-]+/gu, '_') : `my-fixtures-${types.length}`;
+    download(new Blob([typesFileText(types)], { type: 'application/json' }), `${one}.luxdmx-types.json`);
+  }
+  // which shows here use each of My fixtures (by its id, among the show's own types and its lights)
+  async typeUse(): Promise<Map<string, { shows: string[]; lights: number }>> {
+    await this.refreshShows();
+    const out = new Map<string, { shows: string[]; lights: number }>();
+    const count = (name: string, show: { fixtureTypes?: { id: string }[]; fixtures?: { typeId: string }[] }) => {
+      for (const t of this.myTypes) {
+        const lights = (show.fixtures ?? []).filter((f) => f.typeId === t.id || f.typeId.startsWith(`${t.id}#`)).length;
+        if (!lights && !(show.fixtureTypes ?? []).some((x) => x.id === t.id)) continue;
+        const u = out.get(t.id) ?? { shows: [], lights: 0 };
+        u.shows.push(name); u.lights += lights; out.set(t.id, u);
+      }
+    };
+    count(this.show.meta.name || 'Untitled', this.show);
+    for (const m of this.shows) {
+      if (m.id === this.showId) continue;
+      const txt = await readShow(m.id).catch(() => undefined);
+      if (!txt) continue;
+      try { count(m.name, JSON.parse(txt)); } catch { /* unreadable: not counted */ }
+    }
+    return out;
+  }
   async forgetMyType(id: string) { await deleteMyType(id); await this.refreshMyTypes(); }
+  async forgetBrokenTypes() { for (const b of this.brokenTypes) await deleteMyType(b.id).catch(() => { /* tried */ }); await this.refreshMyTypes(); }
   // `cellMaps`: per mode, where each old cell went (a run of cells taken out of the editor moves the
   // ones after it down): the looks of its lights follow, so a recorded rim stays on the rim.
   saveType(t: FixtureType, cellMaps?: CellMaps, edits?: TypeEdits) {
@@ -4614,14 +4762,15 @@ class App {
     let types: FixtureType[] = [];
     try { types = await listMyTypes(); } catch { /* none kept here */ }
     const name = `luxdmx-backup-${new Date().toISOString().slice(0, 10)}.zip`;
-    download(new Blob([makeBackup({ shows, types }) as Uint8Array<ArrayBuffer>], { type: 'application/zip' }), name);
+    download(new Blob([makeBackup({ shows, types, looks: this.myLooks }) as Uint8Array<ArrayBuffer>], { type: 'application/zip' }), name);
     this.markFileSaved(shows.map((x) => x.id));
-    ui.toast(`Saved ${name}: ${shows.length} show${shows.length === 1 ? '' : 's'}${types.length ? ` and ${types.length} of My fixtures` : ''}. Shows, "Open a backup" brings them back, here or on another computer.`, 8000);
+    ui.toast(`Saved ${name}: ${shows.length} show${shows.length === 1 ? '' : 's'}${types.length ? `, ${types.length} of My fixtures` : ''}${this.myLooks.length ? `, ${this.myLooks.length} of My looks` : ''}. Shows, "Open a backup" brings them back, here or on another computer.`, 8000);
     return { shows: shows.length, types: types.length, name };
   }
   // A backup put back. A show that's here already is asked about (Replace it, Keep both, or left as
   // it is): never written over without a yes. My fixtures it has that aren't here come in.
   async restoreBackup(file: File | Uint8Array): Promise<Restored> {
+    if (!(file instanceof Uint8Array) && file.size > FILE_LIMITS.zip) throw new Error(tooBig(file.size, FILE_LIMITS.zip, 'a backup'));
     const bytes = file instanceof Uint8Array ? file : new Uint8Array(await file.arrayBuffer());
     const b = readBackup(bytes);                                    // (throws, saying why, for anything else)
     clearTimeout(this.dirtyTimer); this.checkpoint();
@@ -4655,23 +4804,21 @@ class App {
     });
     const known = new Set(this.myTypes.map((t) => t.id)), theirs = b.types.filter((t) => !known.has(t.id));
     const typesIn = await this.rememberAll(theirs);
+    // (My looks that aren't here come in; one of the same id here stays as it is)
+    const looksIn = (b.looks ?? []).filter((l) => !this.myLooks.some((m) => m.id === l.id));
+    if (looksIn.length) this.addLooks(looksIn);
     await this.refreshShows();
     const n = (a: string[]) => a.length, parts = [
       n(r.added) && `${n(r.added)} added`, n(r.replaced) && `${n(r.replaced)} replaced`, n(r.copies) && `${n(r.copies)} kept as a copy`,
-      n(r.same) && `${n(r.same)} already here as they are`, n(r.skipped) && `${n(r.skipped)} left out`, typesIn && `${typesIn} of My fixtures added`,
+      n(r.same) && `${n(r.same)} already here as they are`, n(r.skipped) && `${n(r.skipped)} left out`, typesIn && `${typesIn} of My fixtures added`, looksIn.length && `${looksIn.length} of My looks added`,
     ].filter(Boolean);
     ui.toast(`Backup opened: ${parts.join(', ') || 'nothing in it'}.`, 7000);
+    if (b.notes?.length) ui.warn(`From the backup's My fixtures: ${b.notes.slice(0, 3).join('; ')}${b.notes.length > 3 ? '; …' : ''}`, 12000);
     return r;
   }
   // The cue sheet, in a new tab ready to print (or save as PDF from the print dialog).
   // (`only`: one list's sheet, from its own menu: the show's other lists left out)
-  printCueSheet(only?: string) {
-    const w = window.open('', '_blank');
-    if (!w) return false;
-    w.document.write(cueSheetHtml(this.forPaper(), only));
-    w.document.close();
-    return true;
-  }
+  printCueSheet(only?: string) { return openPaper(cueSheetHtml(this.forPaper(), only)); }
   // For whoever takes over: what's on, what's next, the keys, the looks (ui/HandOver.svelte)
   handover(): Handover {
     const l = this.liveList, s = l ? this.engine.status(l.id) : undefined, at = s?.running ? s.index : -1;
@@ -4684,19 +4831,89 @@ class App {
     return { now: s?.running && s.at >= 0 ? name(s.at) : '', next: name(next), list: l?.name, also, keys: keysFor(this.livePage), songs: songsOf(this.show).map((t, i) => ({ name: songName(t, i), secs: t.duration, up: i === songIndex(this.show) })), looks: looksOf(this.show, l?.id, keyOf), pin: !!this.show.settings.lockPin, autoGo: this.autoGo,
       boxes: this.bridges.map((b) => ({ name: b.name ? `${b.name} (${b.host})` : b.host, ok: b.state === 'ready' })) };
   }
-  printHandover() {
-    const w = window.open('', '_blank');
-    if (!w) return false;
-    w.document.write(handoverHtml(this.forPaper(), this.handover()));
-    w.document.close();
-    return true;
+  printHandover() { return openPaper(handoverHtml(this.forPaper(), this.handover())); }
+  // For the client of an installation (R34-7, export/installSheet.ts): their buttons, the timetable,
+  // a power cut, where the app and the box are, the lock, who to call (settings.contact)
+  installSheet(): InstallSheet {
+    const what = (w: Widget): string => w.type === 'cue' ? 'puts this look on' : w.type === 'list' ? (w.action === 'toggle' ? 'on, and tap again for off' : w.action === 'go' ? 'the next look' : w.action === 'flash' ? 'while held' : w.action === 'release' ? 'fades it out' : 'starts it')
+      : w.type === 'cuelist' ? 'the looks one after the other (GO)' : w.type === 'preset' ? 'this colour or position, tap again to take it off' : w.type === 'effect' ? 'a moving effect, on and off'
+      : w.type === 'fog' ? 'fog while held (it stops by itself)' : w.type === 'group' ? 'flashes while held' : w.type === 'fader' ? 'a slider: drag it up and down'
+      : w.type === 'song' ? 'the music' : w.type === 'special' ? ({ blackout: 'everything dark, tap again to come back', releaseAll: 'lets every look go', fadeOut: 'fades everything out', blinder: 'very bright while held', drop: 'a big moment while held', stopEffects: 'stops the moving effects', tap: 'the tempo: tap along', one: 'one look at a time', nextPage: 'the next page of buttons', prevPage: 'the page before' } as Record<string, string>)[w.do] ?? '' : '';
+    const pages = this.show.pages.map((p) => ({ name: p.name, buttons: p.widgets.filter((w) => w.type !== 'label').map((w) => ({ label: widgetFace(this, w).label, key: w.key ?? '', what: what(w) })).filter((b) => b.label && b.label !== '(missing)') }));
+    const l = this.liveList, keyOf = (cue: string) => this.livePage?.widgets.find((w) => w.type === 'cue' && w.cue === cue)?.key;
+    const boxes = this.show.outputs.devices.map((d) => { if (d.host === 'link') return 'LuxDMX Link on this computer'; const b = this.bridges.find((x) => x.host === d.host); return b?.name ? `${b.name} (${d.host})` : d.host; });
+    const address = typeof location === 'undefined' ? '' : `${location.origin}${location.pathname}`;
+    return { pages, looks: looksOf(this.show, l?.id, keyOf).map((x) => ({ key: x.key, name: x.name })), schedule: this.show.settings.schedule ?? [], scheduleOff: !!this.show.settings.scheduleOff, place: this.place,
+      address, boxes, pin: !!this.show.settings.lockPin, contact: this.show.settings.contact ?? '', client: this.show.meta.client ?? '' };
   }
-  printPatch() {
-    const w = window.open('', '_blank');
-    if (!w) return false;
-    w.document.write(patchSheetHtml(this.forPaper()));
-    w.document.close();
-    return true;
+  printInstallSheet() { return openPaper(installSheetHtml(this.forPaper(), this.installSheet())); }
+  // who to call, printed on that sheet (an undo step; empty: none)
+  setContact(text: string) {
+    const c = text.trim().slice(0, 500);
+    if ((this.show.settings.contact ?? '') === c) return;
+    this.checkpoint();
+    if (c) this.show.settings.contact = c; else delete this.show.settings.contact;
+    this.markDirty(0);
+  }
+  printPatch() { return openPaper(patchSheetHtml(this.forPaper())); }
+  // The patch as a spreadsheet and back (model/patchCsv.ts, R34-11): out as CSV the way this browser
+  // writes numbers (a German one gets ';'); in: read, shown row by row (ui/PatchCsv.svelte), applied as
+  // one undo step
+  exportPatchCsv() {
+    const decimal = (1.5).toLocaleString().includes(',') ? ',' : '.';
+    download(new Blob(['\uFEFF' + patchCsv($state.snapshot(this.show) as Show, (id) => this.types.get(id), decimal)], { type: 'text/csv;charset=utf-8' }), `${fileName(this.show)}-patch.csv`);
+  }
+  patchPlan(text: string): { items: PlanItem[]; problem: string } {
+    const r = readPatchCsv(text);
+    if (r.problem) return { items: [], problem: r.problem };
+    const known = [...this.types.values(), ...this.myTypes.filter((t) => !this.types.has(t.id))];
+    return { items: planPatch(r.rows, $state.snapshot(this.show) as Show, known), problem: '' };
+  }
+  applyPatchPlan(items: PlanItem[]): { added: number; changed: number } {
+    const todo = items.filter((it) => it.kind === 'new' || it.kind === 'change');
+    if (!todo.length || this.guest.refuse('patch')) return { added: 0, changed: 0 };
+    this.checkpoint();
+    const typeHere = (id: string) => {
+      const t = this.types.get(id) ?? this.myTypes.find((x) => x.id === id);
+      return !t ? undefined : t.source === 'generic' || this.types.has(t.id) ? t : this.types.get(this.addType(t, false));
+    };
+    const fresh = todo.filter((it) => it.kind === 'new');
+    const spots = placeNew(this.show.fixtures, fresh.length);
+    let added = 0, changed = 0;
+    const touched: { id: string; groups?: string[] }[] = [];
+    for (const it of todo) {
+      const t = typeHere(it.typeId!);
+      if (!t) continue;
+      if (it.kind === 'new') {
+        const id = newId('f'), at = spots[added];
+        this.show.fixtures.push({ id, name: it.name, typeId: t.id, mode: modeOf(t, it.mode ?? '')?.name ?? '', universe: it.universe!, address: it.address!, x: at.x, y: at.y });
+        touched.push({ id, groups: it.groups }); added++;
+        continue;
+      }
+      const f = this.show.fixtures.find((x) => x.id === it.fixture);
+      if (!f) continue;
+      if (f.typeId !== t.id || (modeOf(t, f.mode)?.name ?? '') !== (it.mode ?? modeOf(t, f.mode)?.name ?? '')) this.swapType(f, t, it.mode ?? '');
+      f.universe = it.universe!; f.address = it.address!;
+      if (f.absent) delete f.absent;
+      if (it.rename) f.name = it.rename;
+      touched.push({ id: f.id, groups: it.groups }); changed++;
+    }
+    // the groups the file names: each light in exactly those of the groups made by hand (new ones made)
+    const norm = (n: string) => n.trim().toLowerCase();
+    for (const { id, groups } of touched) {
+      if (!groups) continue;
+      for (const g of this.show.groups) if (!g.auto && g.fixtures.includes(id) && !groups.some((n) => norm(n) === norm(g.name))) g.fixtures = g.fixtures.filter((x) => x !== id);
+      for (const n of groups) {
+        let g = this.show.groups.find((x) => !x.auto && norm(x.name) === norm(n));
+        if (!g) { g = { id: newId('g'), name: n, fixtures: [] }; this.show.groups.push(g); g = this.show.groups[this.show.groups.length - 1]; }
+        if (!g.fixtures.includes(id)) g.fixtures.push(id);
+      }
+    }
+    numberFixtures(this.show.fixtures);
+    if (added) this.aimStandard();
+    this.engine.refresh();
+    this.markDirty(0);
+    return { added, changed };
   }
   // (as this browser writes numbers: a German one gets ';' and 2,5; with the byte-order mark a
   // spreadsheet reads it as UTF-8, umlauts and all)
@@ -4737,27 +4954,32 @@ class App {
       // whole, R33-10; an MVR or a backup is, they're small)
       const names = await zipList(file).then((l) => new Set(l.keys()), () => new Set<string>());
       const mvr = /\.mvr$/i.test(file.name) || names.has('GeneralSceneDescription.xml');
+      // (an MVR or a backup is read whole: within a limit; a show with its songs in slices, any size)
+      if ((mvr || names.has('backup.json')) && file.size > FILE_LIMITS.zip) throw new Error(tooBig(file.size, FILE_LIMITS.zip, mvr ? 'an MVR file' : 'a backup'));
       if (mvr) return this.openMvr(new Uint8Array(await file.arrayBuffer()), file.name);
       if (names.has('backup.json')) { const bytes = new Uint8Array(await file.arrayBuffer()); if (isBackup(bytes)) { await this.restoreBackup(bytes); return { backup: true }; } }      // (every show: put back, asking about each one here already)
       const b = await unbundle(file);
       // (each tried; what didn't fit is said once, after the show is open: a song that isn't here is a
-      // cue that plays nothing on the night, R30-13)
-      let lost = 0, model = false;
-      for (const [k, s] of b.songs.entries()) {
-        if (b.songs.length > 1) ui.toast(`Putting the songs into this browser: ${k + 1} of ${b.songs.length}`, 60000);
-        await putSong(s.key, s.blob).catch(() => { lost++; });
-      }
+      // cue that plays nothing on the night, R30-13. Each kept under what it is, never over another
+      // show's song or venue, R34-4: the show then names them as they're kept)
+      const k = await keepBundled(b, { contentKey, isContentKey, getSong, putSong, getModel, putModel,
+        step: (i, of) => { if (of > 1) ui.toast(`Putting the songs into this browser: ${i + 1} of ${of}`, 60000); } });
       if (b.songs.length > 1) ui.untoast('Putting the songs');
-      if (b.model) await putModel(b.model.key, b.model.blob).catch(() => { model = true; });
-      if (lost || model) { this.storeLost = { songs: lost, model }; this.sayStoreLost(); }
+      if (k.lost || k.model) { this.storeLost = { songs: k.lost, model: k.model }; this.sayStoreLost(); }
+      if (k.wrong) ui.warn(`${k.wrong === 1 ? 'A song' : `${k.wrong} songs`} in the file named another recording than the one in it: kept as ${k.wrong === 1 ? 'the music it is' : 'the music they are'}, nothing kept here was replaced`, 12000);
+      b.json = remapStore(b.json, k.remap);
       file = new File([b.json], file.name.replace(/\.zip$/i, '.json'), { type: 'application/json' });
     }
+    if (file.size > FILE_LIMITS.show) throw new Error(tooBig(file.size, FILE_LIMITS.show, 'a show file'));
     const text = await file.text();
     if (/<GeneralSceneDescription[\s>]/.test(text.slice(0, 2000))) return this.openMvr(text, file.name);
     if (/\.qxw$/i.test(file.name) || /<Workspace[\s>]/.test(text.slice(0, 500))) {
-      const { show, report } = await fromQxw(text, findQlc, file.name.replace(/\.qxw$/i, ''));
+      const { show: raw, report } = await fromQxw(text, findQlc, file.name.replace(/\.qxw$/i, ''));
+      // (read as a show file is: everything mended, its types' defaults safe, R34-1 / R34-3)
+      const notes: string[] = [], show = parseShow(serializeShow(raw, false), notes);
       addStandardPresets(show);
       await this.startShow(show);
+      if (notes.length) ui.warn(`From the QLC+ workspace, put right: ${notes.slice(0, 3).join('; ')}${notes.length > 3 ? '; …' : ''}`, 12000);
       return report;
     }
     let s: Show;
@@ -4788,10 +5010,9 @@ class App {
     await this.startShow(s);          // a show of its own in the browser, next to the one that was open
     this.fitOffer = was.rig && s.fixtures.length && was.rig !== s.fixtures.map((f) => `${f.typeId}@${f.universe}.${f.address}`).join() && this.shows.some((m) => m.id === was.id && m.id !== this.showId) ? was.id : '';
     this.openedFrom.set(this.showId, { sum: this.plainOf(text), changed: this.changedAt });
-    // its own types (made by hand on another laptop) go into My fixtures here too, for the next show
-    const known = new Set(this.myTypes.map((t) => t.id));
-    const theirs = (s.fixtureTypes ?? []).filter((t) => t.source !== 'generic' && !known.has(t.id));
-    await this.rememberAll(theirs);
+    // its own types (made by hand on another laptop, a colleague's, a client's) stay in the show; My
+    // fixtures takes them only when asked (R34-8: forty types from one file went in without a word)
+    this.offerFileTypes(s);
     // (with no song on it the Timeline is empty: its looks are on Live)
     if (this.view === 'timeline' && !s.timeline?.items.length) this.view = s.cueLists.some((l) => l.cues.length) ? 'live' : 'program';
     // (what was put right in it is said with the "Opened" message, not instead of it: a toast of its
@@ -4892,7 +5113,9 @@ class App {
     return 'replace';
   }
   private async openMvr(src: Uint8Array | string, name: string): Promise<MvrReport> {
-    const { show, report } = await fromMvrFile(src, findFixture, name.replace(/\.(mvr|xml)$/i, '') || 'MVR rig');
+    const { show: raw, report } = await fromMvrFile(src, findFixture, name.replace(/\.(mvr|xml)$/i, '') || 'MVR rig');
+    // (read as a show file is: everything mended, its types' defaults safe, R34-1 / R34-3)
+    const show = parseShow(serializeShow(raw, false), report.notes);
     addStandardPresets(show);
     await this.startShow(show);
     if (this.view === 'timeline') this.view = 'program';
@@ -5180,6 +5403,8 @@ class App {
 }
 
 // (letters of any language stay: "Bühnenshow Größe" was saved as B_hnenshow_Gr_e)
+// My looks as kept, each mended (one that can't be used is left out, the rest stay)
+function readMyLooks(): MyLook[] { return MY_LOOKS.get().map(mendLook).filter((l): l is MyLook => !!l); }
 const fileName = (s: Show) => (s.meta.name || 'show').replace(/[^\p{L}\p{N}_-]+/gu, '_');
 // a show file's name with when it was saved ("Tour 2026-12-23 18.40"): two laptops' copies tell apart
 const p2 = (n: number) => String(n).padStart(2, '0');

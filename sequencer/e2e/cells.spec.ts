@@ -214,7 +214,7 @@ test('an effect on picked cells, a group of them, its flash just them; Take out;
   const file = info.outputPath('cells.luxdmx.json'); await dl.saveAs(file);
   const json = JSON.parse(fs.readFileSync(file, 'utf8'));
   expect(json.requiredFeatures).toEqual(['cells']);
-  expect(json.formatVersion).toBe('1.8.0');
+  expect(json.formatVersion).toBe('1.9.0');
 });
 
 test('cells with a dimmer of their own (a 4-lite blinder): a picked lamp alone at full', async ({ page }) => {

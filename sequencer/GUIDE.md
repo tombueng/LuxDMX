@@ -179,8 +179,22 @@ graphics driver, a VM: it drew one frame a second and GO came late); the 3D butt
    15 to 23 looks, so there's something to try at once; delete what you don't own. Most sit on
    universe 0; the bigger ones put pixel bars and rings on universes of their own (1, 10 and up) and
    the curtains on 15, so a one-output box lights the main rig and the rest waits for more outputs. Types you make or
-   import are kept in the browser under **My fixtures**, so the next show has them too (so are the
-   own types of a show file opened here, made on another laptop). Lights
+   import are kept in the browser under **My fixtures**, so the next show has them too. A show file
+   opened here (a colleague's, a client's, one made on another laptop) keeps its own types in that
+   show only: a warning says how many it brought, with **Keep in My fixtures** if you want them for
+   every show (My fixtures doesn't fill up with forty "Par (2)"s from files you only looked at).
+   **My fixtures…** (the menu ⋯, Ctrl+K "my fixtures", or **Manage…** beside My fixtures in Add)
+   lists them with a search, which shows in this browser use each one (and how many lights), and per
+   type **Rename**, **Save as a file** and **Forget** (said first when shows use it: they keep their
+   own copy and play as before, only Add stops offering it). Tick several to save them in one file
+   or forget them together; **Save all as a file** is My fixtures alone (the backup has the shows
+   too). **Bring in a file…** takes such a file (`.luxdmx-types.json`, FORMAT.md) or any fixture file
+   (GDTF, QLC+, Open Fixture Library); a type with the id of one here takes its place. Each one is checked as it's read:
+   one that's broken (a damaged backup, a hand-edited file) is left out of the list, and Add says
+   so with **Forget it**, instead of not opening at all. A fixture file that can't be read says why
+   in words ("this Open Fixture Library file has something in it that isn't where a fixture file
+   has it"), and a mode of more than 512 channels is only taken from a pixel light (whole pixels on
+   each universe, at most 16384 channels); any other is left out, said. Lights
    added to a show that already has looks can **play along like one that's there** ("In the
    looks: like PAR 3" in the Add dialog, suggested for a light of the same type or kind): they get
    its part in every look, its groups and its effects. Otherwise they stay dark until you set them.
@@ -1103,6 +1117,20 @@ Three more demos come with their own room on the 3D stage:
   on too (GO doesn't step through those), the songs of the set and the keys that work on that
   page. From there you lock the page, dim the screen for a dark booth, print it as a sheet with all
   the looks, or save the show (with its songs, when it has any) for their laptop.
+- **An installation handed over to the client** (a bar, a shop, a church; R34-7): the same dialog
+  has **Print the sheet for the client** (also Ctrl+K "install"), written for people who know
+  nothing about lighting: their buttons page by page with what each does (or the looks, when no page
+  has buttons), the timetable as a table (times, sunset ones with today's time, the days, what
+  happens) and how to skip tonight or pause it, what to do after a power cut or a restart (open the
+  app, tap Connect; the timetable then puts on what should be on), the app's address with a QR code
+  and the boxes' addresses, the lock, and who to call. It's honest about the power cut: today the
+  lights need the page open and one tap; after a power cut the box starts with nothing to send. A
+  look the box plays by itself at power-on is a job for the box's firmware, not there yet; until
+  then LuxDMX Link on a small always-on computer is the way for an install that must come back with
+  nobody there (it connects without a tap). It also says plainly that the padlock (with or without a
+  PIN) is a child lock, not security: anybody who knows the `#unlock` link from this guide opens it.
+  **Who to call** is a text field above the button, kept in the show (`settings.contact`, FORMAT.md),
+  so the next print and the show file have it too.
 - **Lock it for the service** (the padlock on a live page: a tap asks with a PIN or without): only playing is left, no Program, no
   editing, no tempo, no page menu, no rig (RDM). Unlocking takes holding the padlock for a second, so a stray tap
   can't do it. The show keeps only a hash of the PIN, so the show file doesn't give it away (it
@@ -1286,7 +1314,15 @@ Three more demos come with their own room on the 3D stage:
   rotation, and Effect speed are sliders. Files from GDTF, the Open Fixture Library and QLC+ bring
   them in: a second gobo wheel is Gobo 2 (its rotation goes with it), effect and colour programs
   are what they are. Effect machines are still found by their own words, so a flame projector's
-  fire channel filed as an "effect" still waits for Arm. A matrix panel from GDTF (its pixels'
+  fire channel filed as an "effect" still waits for Arm. A **channel's default** never turns on
+  anything dangerous: a fog, haze or bubbles channel, a machine's fire, confetti or safety channel
+  sits at 0 when nothing asks for it, a strobe only at a default its ranges call off or open, a
+  machine's own program at its off, whatever the type says (a colleague's show file, an OFL
+  `defaultValue`, a GDTF `Default`, a type you typed in yourself). Such a default is taken back when
+  the type comes in, and the message says so (*its strobe and fog channels had a default that would
+  fog the room with nothing asking; they sit at off now*); the output does the same for any type
+  that slipped past that, so the strobe limit and the fog limit hold for defaults too. A look, a
+  button or an effect still fogs and strobes as always. A matrix panel from GDTF (its pixels'
   places in the file) or the Open Fixture Library (its pixel grid) comes in laid out as a grid, wired
   the way the file says, so the cell picker's Top and Bottom, pixel effects and the pictures see a
   panel and not one long row.
@@ -2289,6 +2325,25 @@ name. Lists, cues or effects a file's buttons, timeline moments or look between 
 doesn't have are taken off when it opens, and that's said. Copy and paste works between shows too (cues find their
 lights by name).
 
+**My looks** (the menu ⋯, Ctrl+K "my looks"): your own looks for every show in this browser, the
+"Warm bar", "Shop window night" or "First dance" you'd otherwise build again for each client. A
+cue's menu has **Keep in My looks (for other shows)**, and My looks has **Keep the programmer as a
+look** (also Ctrl+K while the programmer holds something). A look is kept by what each of its lights
+is (a colour light, a head, a bar, a dimmer), the groups it was in and where it stood on the plan,
+with what it showed: level, colour (presets looked up), white, amber, UV, colour temperature, where a
+head points, zoom, focus, iris, frost, strobe, and a pixel light's single cells. Gobos, prisms, a
+light's own programs and raw channels stay behind (the same number is another gobo on another light),
+and so do fog, haze and the effect machines: a look from the library never fogs or fires anything.
+**Put in** adds it as the last cue of the list picked at the top (Put into; a show with no list gets
+a list "My looks"), one Ctrl+Z; the eye button puts it in the programmer instead, to look at it and
+Record it where you want. Each row says how it lands here ("on 8 lights here, nothing for 1"). It
+lands by group name first (the look's Front onto this show's Front, any case), then by kind the way
+**Play it on another show's rig** fits a guest's lights (PARs on PARs, a near kind when there's none:
+a PAR's level for a dimmer), spread over all of them left to right in rows: two PARs in the look and
+eight here, the left four get the left one. A light only gets what it can show. Rename, forget,
+**Save as a file** (one, the picked ones or all: `.luxdmx-looks.json`, FORMAT.md) and **Bring in a
+file…** are there too; a backup of all shows carries My looks as well.
+
 **A file that names other boxes** (a guest's show, made at home with their own box): the boxes this
 laptop is using are this room's, and a file never takes them away by itself. When a box is connected
 here and the file doesn't name it, it asks: **Keep my boxes** (also what closing the question does)
@@ -2300,7 +2355,7 @@ warning. The top bar never says *On stage* while no box takes it: then it says *
 (on a phone *No box*).
 
 **Back up all shows** (Shows, or Ctrl+K "backup") saves every show in this browser in one
-`luxdmx-backup-<date>.zip`, with My fixtures. Each show is in it as an ordinary show file, so one
+`luxdmx-backup-<date>.zip`, with My fixtures and My looks. Each show is in it as an ordinary show file, so one
 can be opened on its own too. **Open a backup…** brings them back: a show that isn't here comes
 in as it is; one that is (the same show, or another of that name) is asked about first: **Keep
 both** adds the backup's as "(from the backup)", **Replace it** puts it in place of the one here,
@@ -2315,6 +2370,17 @@ or iPhone: put the page on the Home Screen, then Safari keeps it). **Got it** or
 it isn't said again in this browser. A show's card says **changed since it was saved as a file** once it has been
 saved as a file (or in a backup) and changed after that.
 
+Many shows for many clients: each card can say who the show is for or where it plays (the people
+button on the card, **Client or venue**: "Hotel Krone, bar"; kept in the show file, `meta.client`,
+so it goes along with it). With two shows or more, Shows has a search (names and clients) and
+**Sort** by last changed, name or client (clients A to Z, the shows without one last); this browser
+keeps the sort. A gentle word about backups, too: when a show with lights or looks has had changes
+that are in no file for two weeks (never saved as a file or in a backup and made that long ago, or
+saved that long ago and changed since), Shows says which ones above the list, with **Back up all
+shows** and **Not now** (a week's quiet). When the app starts it says it once as well, at most once a
+day, and only in a quiet moment: never while a list or a song plays, on Live, on a locked page, for a
+guest or over a dialog.
+
 A show file only names its songs: their audio stays in the browser that loaded them (Save as file
 says so). **Save with its songs** (in Shows, when the show has songs of its own) writes one
 `.luxdmx.zip` with the show and every song's audio, and your own 3D venue if there is one. Open
@@ -2327,6 +2393,18 @@ fixtures there: they stay in the show, the warning names them. Saving and openin
 whole file in memory (a recital with 25 WAVs is a gigabyte or more, too much for a tablet): saving
 says how far it is (*Packing the songs: 40% of 980 MB*), opening says *Putting the songs into this
 browser: 3 of 25*. One file holds up to 4 GB of songs; past that it says so (save the songs as mp3).
+Each song goes in under what it is (a fingerprint of its music), worked out again from the file,
+so a file can't replace a song another show plays by naming it: a song whose name says otherwise
+goes in as the music it is, and the warning says so. A 3D venue or an old song already here under
+the same name with other contents is never written over either; the file's goes in beside it.
+
+**How big a file may be.** A show file, a QLC+ workspace or an MVR scene opens up to 64 MB, a
+fixture file up to 8 MB, a GDTF up to 256 MB, an MVR or a backup up to 1 GB (a show with its songs
+any size, up to the 4 GB above). Inside a zip each file may unpack to what such a file can be (a
+show 64 MB, My fixtures 32 MB, a GDTF's description 16 MB), at most 1 GB together, and nothing
+packed more than 200 times smaller than it unpacks (real files pack 5 to 30 times). A file past
+that isn't opened, and the message says which part and why: those are damaged files or files made
+to crash the app (a 150 KB "show" that unpacks to 150 MB). STORAGE.md has the numbers.
 
 **How much the songs take** is under **In this browser** in Shows: *Songs kept here: 412 MB (25
 files)*, and what the browser holds for the whole app of what it allows. Every song file loaded is
@@ -2441,6 +2519,24 @@ gives the setup sheet for the venue: every fixture by universe and address, its 
 switches drawn for fixtures that set their address with little switches (the fixture's edit row
 shows them too). Show files can be
 checked against `schema/luxdmx-show.schema.json`.
+
+**The patch as a spreadsheet** (the menu ⋯, top right, or Ctrl+K "csv"): **Save the patch as CSV**
+writes one row per light (No, Name, Maker, Type, Mode, Universe, Address, Groups, Channels), the
+universe as the app numbers it (sACN is one higher, see Universes). **Open a CSV…** reads one back:
+the first row says what the columns are (any order, and what spreadsheets call them: Fixture or Label
+for the name, Manufacturer, Model, Personality, Univ, DMX or Start for the address, Position or Group,
+German headings too), a comma, a semicolon or a tab between the cells. A row finds its light by its
+name (else by its No); a name that isn't here is a new light, of a type this show, My fixtures or the
+built-in ones have (the library online isn't asked: add one light of a new model once, then open the
+file again). "1.101" in the address column is universe 1, address 101. Before anything changes the
+dialog lists every row with what it does: New, the changes (universe 0 to 1, address 2 to 5, into
+Back, out of Front), As it is, or Left out with the reason (a type that isn't here, a number that
+isn't one, an address that runs past 512); a mode that isn't there (the first one then) and lights
+that would share channels are said on their row. With a Groups column each light ends up in exactly
+the groups it lists (new ones are made, the app's own groups aren't touched); without one the groups
+stay. Lights that aren't in the file stay as they are. **Apply** is one step: Ctrl+Z takes the whole
+file back. Desks' own formats (MA2 XML, ChamSys, Avolites, Onyx) don't come in or go out; MVR and
+QLC+ do (above).
 
 **Rig costs and parts list** (Ctrl+K "costs", "bom" or "parts list"; the menu ⋯, top right; or
 Shows): what the rig of this show would take and cost, as an estimate. The lights by type, each

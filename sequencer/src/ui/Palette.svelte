@@ -152,6 +152,11 @@
     cmd('DMX output: every channel, live (monitor)', 'grid', () => (ui.modal = 'monitor'));
     cmd('Hand over to somebody else: what plays, the keys, lock it, print it', 'printer', () => (ui.modal = 'handover'), undefined, 'handover stand-in operator replacement card sheet');
     cmd('Print the patch: addresses and DIP switches', 'printer', () => app.printPatch(), undefined, 'dip setup sheet paper');
+    cmd('The patch as a spreadsheet (CSV in and out)', 'grid', () => (ui.modal = 'patchCsv'), undefined, 'csv excel import export patch list spreadsheet');
+    cmd('Print the sheet for the client of an installation', 'printer', () => app.printInstallSheet(), undefined, 'install installation client handover hand over power cut timetable contact sheet paper bar shop');
+    cmd('My looks: looks kept for every show, put one in…', 'palette', () => (ui.modal = 'myLooks'), undefined, 'my looks library favourite favorite scene keep save reuse other show template look warm');
+    if (Object.keys(app.programmer).length) cmd('Keep the programmer as a look in My looks', 'plus', async () => { const n = await ui.ask('Keep the programmer as a look', 'Warm bar'); if (n) app.keepLook(app.programmer, n, 0); }, undefined, 'my looks keep save library programmer');
+    cmd('My fixtures: the types kept in this browser…', 'folder', () => (ui.modal = 'myFixtures'), undefined, 'my fixtures types library manage rename delete forget export import share colleague');
     cmd('MIDI controller: use pads and faders (learn them in Live, Edit)', 'live', () => { app.view = 'live'; ui.toast('In Live: MIDI (top) switches it on; Edit, pick a button, Learn, then touch the pad', 6000); });
     cmd('Colours from a picture', 'image', () => colorsFromPicture(), undefined, 'poster photo album cover image palette flyer');
     if (s.fixtures.length) cmd('Check the patch: light one fixture at a time', 'sun', () => (ui.modal = 'patchCheck'));

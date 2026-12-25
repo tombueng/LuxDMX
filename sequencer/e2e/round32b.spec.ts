@@ -12,7 +12,7 @@ const app = <T>(page: Page, f: (a: any) => T) => page.evaluate((src) => (0, eval
 const AXE = fs.readFileSync(new URL('../node_modules/axe-core/axe.min.js', import.meta.url), 'utf8');
 async function contrast(page: Page) {
   await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running' || (a.effect?.getComputedTiming().iterations ?? 1) === Infinity), undefined, { timeout: 3000 }).catch(() => {});
-  await page.addScriptTag({ content: AXE });
+  await page.evaluate(AXE);   // (through DevTools: the page's CSP allows no inline script tag, R34-2)
   return page.evaluate(async () => (await (window as any).axe.run(document, { resultTypes: ['violations'] })).violations.map((v: any) => `${v.id}: ${v.nodes.slice(0, 4).map((n: any) => `${n.target.join(' ')} ${n.any?.[0]?.message ?? ''}`).join(' | ')}`));
 }
 

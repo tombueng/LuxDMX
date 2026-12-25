@@ -20,6 +20,9 @@ export const test = base.extend<{ pageErrors: void }>({
     page.on('dialog', (d) => (d.type() === 'beforeunload' ? d.accept() : d.dismiss()));
     // Svelte's dev warnings (state misuse, ownership) count too: they're bugs waiting to happen.
     page.on('console', (m) => { if (m.type() === 'warning' && m.text().includes('[svelte]')) errors.push(m.text()); });
+    // ...and anything the page's Content-Security-Policy refused (index.html, R34-2): a CSP breaks
+    // things quietly (a worker, a song, a fixture library that never loads), every spec watches it
+    page.on('console', (m) => { if (/Content Security Policy/i.test(m.text())) errors.push(`CSP: ${m.text()}`); });
     await use();
     expect(errors, 'uncaught errors in the page').toEqual([]);
   }, { auto: true }],

@@ -12,7 +12,9 @@
 //   - <SceneObject>s whose geometry is one of our deck boxes ("deck_<w>x<d>x<h>mm.glb") -> your
 //     stage decks (turned a quarter in the file: w and d swap)
 // What's not taken: other scene objects, video screens, projectors, supports, focus points (counted).
-import { strFromU8, unzipSync } from 'fflate';
+import { strFromU8 } from 'fflate';
+import { ENTRY_LIMITS, unzipSafe, ZipLimitError } from '../store/zipLimits';
+import { mendFixtureType, mendFixtureTypes } from '../model/mend';
 import type { Fixture, FixtureType, Show } from '../model/types';
 import { emptyShow } from '../model/format';
 import { GENERIC, bestMode } from '../model/library';
@@ -28,6 +30,7 @@ export interface MvrReport {
   exact: number;              // as the type it is (this show's own, a .gdtf in the file, the library)
   guessed: number;            // a generic type picked by its name
   guessedNames: string[];     // (which types those were)
+  notes: string[];            // what was put right in the file's own types (R34-3)
   trusses: number;
   towers: number;
   decks: number;
@@ -105,7 +108,10 @@ export async function fromMvrFile(src: Uint8Array | string, resolve: MvrResolver
   let xml: string, files: Record<string, Uint8Array> = {};
   if (typeof src === 'string') xml = src;
   else {
-    try { files = unzipSync(src); } catch { throw new Error('could not read the file (a damaged .mvr?)'); }
+    // (only what's read: the scene, the show's own types, the .gdtf files; its 3D models stay packed.
+    // Each within its limit, R34-5)
+    const cap = (n: string) => (/(^|\/)GeneralSceneDescription\.xml$/i.test(n) ? ENTRY_LIMITS.scene : n === TYPES_FILE ? ENTRY_LIMITS.types : /\.gdtf$/i.test(n) ? ENTRY_LIMITS.gdtf : undefined);
+    try { files = unzipSafe(src, cap); } catch (e) { throw e instanceof ZipLimitError ? e : new Error('could not read the file (a damaged .mvr?)'); }
     const gsd = files['GeneralSceneDescription.xml'] ?? Object.entries(files).find(([k]) => /(^|\/)GeneralSceneDescription\.xml$/i.test(k))?.[1];
     if (!gsd) throw new Error('this .mvr has no GeneralSceneDescription.xml');
     xml = strFromU8(gsd);
@@ -113,12 +119,15 @@ export async function fromMvrFile(src: Uint8Array | string, resolve: MvrResolver
   const root = parseXml(xml).documentElement;
   if (root.localName !== 'GeneralSceneDescription') throw new Error('not an MVR scene (GeneralSceneDescription)');
   const scene = kid(root, 'Scene');
-  const report: MvrReport = { kind: 'mvr', fixtures: 0, exact: 0, guessed: 0, guessedNames: [], trusses: 0, towers: 0, decks: 0, lengthGuessed: 0, unpatched: 0, skipped: {} };
+  const report: MvrReport = { kind: 'mvr', fixtures: 0, exact: 0, guessed: 0, guessedNames: [], notes: [], trusses: 0, towers: 0, decks: 0, lengthGuessed: 0, unpatched: 0, skipped: {} };
   const show = emptyShow(name);
   // the show's own types, when the file was written here
   let own: MvrTypes | undefined;
   try { own = files[TYPES_FILE] ? JSON.parse(strFromU8(files[TYPES_FILE])) as MvrTypes : undefined; } catch { own = undefined; }
   if (own?.format !== 'luxdmx-mvr-types') own = undefined;
+  // (its own types mended as any type from outside is: a broken one is left out, the light then
+  // found as any other, R34-3; what was put right goes into the report)
+  if (own) { own.types = mendFixtureTypes(own.types, report.notes); if (!own.spec || typeof own.spec !== 'object') own.spec = {}; }
   const fileByName = new Map(Object.entries(files).map(([k, v]) => [k.split('/').pop()!.toLowerCase(), v]));
 
   const cache = new Map<string, Promise<{ t: FixtureType; exact: boolean }>>();
@@ -130,7 +139,7 @@ export async function fromMvrFile(src: Uint8Array | string, resolve: MvrResolver
         if (t) return { t, exact: true };
       }
       const g = spec && fileByName.get(spec.toLowerCase());
-      if (g) { try { return { t: fromGdtf(g, spec), exact: true }; } catch { /* a broken .gdtf: on to the library */ } }
+      if (g) { try { const t = mendFixtureType(fromGdtf(g, spec), report.notes); if (t) return { t, exact: true }; } catch { /* a broken .gdtf: on to the library */ } }
       const { maker, model } = specWords(spec);
       const nn = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '');
       if (/^generic$/i.test(maker)) { const t = GENERIC.find((x) => nn(x.model) === nn(model)); if (t) return { t, exact: true }; }
@@ -239,5 +248,6 @@ export function mvrSaid(r: MvrReport): string {
     (r.guessed ? ` (${r.guessed} as a generic type guessed from the name: ${r.guessedNames.slice(0, 4).join(', ')}${r.guessedNames.length > 4 ? '…' : ''})` : '') +
     (rig ? `, ${rig}${r.lengthGuessed ? ` (${r.lengthGuessed} without a length: 3 m)` : ''}` : '') +
     (r.unpatched ? `. ${r.unpatched} had no address: given the next free ones` : '') +
-    (skipped ? `. Not imported: ${skipped}` : '');
+    (skipped ? `. Not imported: ${skipped}` : '') +
+    (r.notes?.length ? `. Put right: ${r.notes.slice(0, 3).join('; ')}${r.notes.length > 3 ? ` and ${r.notes.length - 3} more` : ''}` : '');
 }

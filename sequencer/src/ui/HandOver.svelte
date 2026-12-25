@@ -15,6 +15,8 @@
     setTimeout(() => (document.activeElement as HTMLElement | null)?.blur?.(), 60);
   } }
   const withSongs = $derived(storedOf(app.show).songs.length > 0);
+  // for the client of an installation (R34-7): who to call, on their sheet
+  let contact = $state(app.show.settings.contact ?? '');
 </script>
 
 <Modal title="Hand over to somebody else" {onclose}>
@@ -36,6 +38,13 @@
       <button onclick={() => { if (!app.printHandover()) ui.toast('The browser blocked the window: allow pop-ups for this page'); }}><Icon name="printer" />Print this sheet</button><span class="faint">With all the looks, their keys and what to do when it goes dark.</span>
       <button onclick={() => (withSongs ? app.exportShowWithSongs() : app.exportShow())}><Icon name="download" />{withSongs ? 'The show with its songs' : 'The show as a file'}</button><span class="faint">For their own laptop: dropped on this app there, it opens on the looks.</span>
     </div>
+    <section class="inst" aria-label="An installation">
+      <h3>Handing an installation over to the client</h3>
+      <p class="faint">A sheet for the bar, shop or church that keeps it: their buttons, the timetable and how to pause it, what to do after a power cut, where the app and the box are, that the lock is a child lock, and who to call.</p>
+      <label class="col">Who to call (printed on the sheet)
+        <textarea bind:value={contact} rows="2" maxlength="500" placeholder="Questions: your name, company, phone" onchange={() => app.setContact(contact)} disabled={app.locked}></textarea></label>
+      <div class="row"><button onclick={() => { app.setContact(contact); if (!app.printInstallSheet()) ui.toast('The browser blocked the window: allow pop-ups for this page'); }}><Icon name="printer" />Print the sheet for the client</button></div>
+    </section>
     <div class="row end"><button class="primary" onclick={onclose}>Done</button></div>
   </div>
 </Modal>
@@ -46,5 +55,7 @@
   dl { display: grid; grid-template-columns: auto 1fr; gap: .35rem .8rem; margin: 0; align-items: baseline; } dd { margin: 0; }
   .do { display: grid; grid-template-columns: auto 1fr; gap: .5rem .8rem; align-items: center; } .do button { justify-content: flex-start; } .do span { font-size: .85rem; }
   .ok { color: var(--green); } .warn { color: var(--orange); }
+  .inst { border-top: 1px solid var(--line); padding-top: .6rem; display: flex; flex-direction: column; gap: .45rem; } .inst h3 { margin: 0; font-size: 1rem; }
+  .col { display: flex; flex-direction: column; gap: .25rem; font-size: .88rem; } textarea { font: inherit; resize: vertical; }
   @media (max-width: 480px) { .do { grid-template-columns: 1fr; } }
 </style>

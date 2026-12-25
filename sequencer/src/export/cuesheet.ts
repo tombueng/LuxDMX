@@ -139,7 +139,7 @@ export function cueSheetHtml(show: Show, only?: string): string {
   @media screen { body { max-width: 60rem; } .print { position: fixed; top: 1rem; right: 1rem; font: inherit; padding: .4rem 1rem; } }
   @media print { .print { display: none; } body { margin: 0; } }
 </style></head><body>
-<button class="print" onclick="print()">Print</button>
+<button class="print">Print</button>
 <h1>${esc(show.meta.name)}</h1><div class="sub">Cue sheet, ${printedAt(show)} · ${show.fixtures.length} fixtures · ${cueCount(all, lists)}</div>
 ${tables || '<p>No cues yet.</p>'}
 </body></html>`;

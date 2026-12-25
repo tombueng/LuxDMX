@@ -45,7 +45,7 @@ test.afterAll(() => { link?.kill(); artSock?.close(); sacnSock?.close(); });
 
 const AXE = fs.readFileSync(new URL('../node_modules/axe-core/axe.min.js', import.meta.url), 'utf8');
 async function audit(page: Page) {
-  await page.addScriptTag({ content: AXE });
+  await page.evaluate(AXE);   // (through DevTools: the page's CSP allows no inline script tag, R34-2)
   return page.evaluate(async () => {
     const res = await (window as any).axe.run(document, { resultTypes: ['violations'] });
     return res.violations.map((v: any) => `${v.id} (${v.impact}): ${v.nodes.slice(0, 3).map((n: any) => n.target.join(' ')).join(' | ')}`);

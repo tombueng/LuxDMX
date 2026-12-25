@@ -79,5 +79,5 @@ export function notesHtml(s: Pick<Show, 'notes' | 'cueLists' | 'meta'>, list = s
 body{font:13px system-ui,sans-serif;margin:1.5cm;color:#000}h1{font-size:18px}h2{font-size:15px;margin-top:1.2em}
 table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #999;padding:4px 6px;text-align:left;vertical-align:top}
 td:first-child{width:1.5em;font-size:15px}td:nth-child(2){white-space:nowrap;width:7em}td:nth-child(3){width:12em}.done td{color:#666}.done td:last-child{text-decoration:line-through}
-</style></head><body><h1>Notes: ${esc(s.meta.name)}</h1>${body || '<p>No notes.</p>'}<script>onload=()=>print()</script></body></html>`;
+</style></head><body><h1>Notes: ${esc(s.meta.name)}</h1>${body || '<p>No notes.</p>'}</body></html>`;
 }

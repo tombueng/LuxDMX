@@ -144,6 +144,7 @@
       { label: 'Update with my changes', icon: 'update', run: () => update(list!.cues[i]) },
       { label: 'Rename', icon: 'edit', keys: 'F2', run: () => (renaming = id) },
       { label: 'Make a part cue…', icon: 'fade', disabled: app.cueSel.length !== 1, run: () => part(list!.cues[i]) },
+      { label: 'Keep in My looks (for other shows)', icon: 'palette', disabled: app.cueSel.length !== 1, run: () => app.keepCueLook(list!.id, id) },
       { sep: true },
       { label: 'Copy', icon: 'copy', keys: 'Ctrl+C', run: copy },
       { label: 'Cut', icon: 'cut', keys: 'Ctrl+X', run: cut },

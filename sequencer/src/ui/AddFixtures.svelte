@@ -149,7 +149,7 @@
 
   // ---- the built-in and this show's types, and mine from other shows
   const type = $derived(app.types.get(typeId) ?? app.myTypes.find((t) => t.id === typeId) ?? (libType?.id === typeId ? libType : undefined));
-  $effect(() => { if (type && !type.modes.some((m) => m.name === mode)) mode = type.modes[0].name; });
+  $effect(() => { if (type && !type.modes.some((m) => m.name === mode)) mode = type.modes[0]?.name ?? ''; });
   const width = $derived(modeOf(type, mode)?.channels.length ?? 1);
   const nextFree = $derived(app.nextFree(universe, width));
   const wideSpans = $derived(spansOf({ universe: 0, address: 1 }, modeOf(type, mode)).length);
@@ -160,12 +160,15 @@
     // (the others by where their channels really are: a big matrix runs on over universes, whole pixels each)
     return app.show.fixtures.filter((f) => !f.absent && spansOf(f, app.modeOf(f.id)).some((s) => s.universe === universe && s.at < a1 && a0 - 1 < s.at + s.count)).map((f) => f.name);
   });
-  const allTypes = $derived([...GENERIC.filter((t) => !t.id.startsWith('gen-bar') || t.id === 'gen-bar8' || t.id === 'gen-bar12'), ...app.show.fixtureTypes]);
+  // (only types that can be drawn and added: one broken type, from a backup or an old store, kept this
+  // dialog from opening at all, R34-3. Everything is mended on the way in; this is the last guard)
+  const usable = (t: FixtureType) => !!t && Array.isArray(t.modes) && t.modes.length > 0 && t.modes.every((m) => m && Array.isArray(m.channels));
+  const allTypes = $derived([...GENERIC.filter((t) => !t.id.startsWith('gen-bar') || t.id === 'gen-bar8' || t.id === 'gen-bar12'), ...app.show.fixtureTypes.filter(usable)]);
   // rings and matrices in a row of their own: down in a long list nobody finds them
   const shapeTypes = $derived(allTypes.filter((t) => t.modes[0]?.layout));
   const shownTypes = $derived(allTypes.filter((t) => !t.modes[0]?.layout));
   // My fixtures from other shows (the ones this show has already are listed with the rest).
-  const mine = $derived(app.myTypes.filter((t) => !app.show.fixtureTypes.some((x) => x.id === t.id)));
+  const mine = $derived(app.myTypes.filter((t) => usable(t) && !app.show.fixtureTypes.some((x) => x.id === t.id)));
   // the built-in ones a search finds ("generic moving head", "gobo", "strobe"): by their name, what
   // they are and their channels, at the start of a word ("robe" isn't a strobe)
   const builtIn = $derived.by(() => {
@@ -335,7 +338,9 @@
     if (fileInput) fileInput.value = '';
     if (!f) return;
     err = '';                                   // (the last file's problem isn't this one's)
-    try { pick(app.addType(await importFixtureFile(f))); } catch (e) { err = (e as Error).message; }
+    const notes: string[] = [];
+    try { pick(app.addType(await importFixtureFile(f, notes))); } catch (e) { err = (e as Error).message; return; }
+    if (notes.length) ui.toast(`${f.name}, put right: ${notes.slice(0, 3).join('; ')}${notes.length > 3 ? '; …' : ''}`, 10000);
   }
   // the tile under the pointer or the keyboard plays at full speed
   let hot = $state('');
@@ -424,8 +429,11 @@
       {:else}
         <p class="hint">Not sure which it is? The channel table in the manual ("CH1 dimmer, CH2 red…") tells you. Or type its maker:</p>
         <div class="makers">{#each POPULAR_MAKERS as m (m)}<button class="sm" onclick={() => { q = m + ' '; searchBox?.focus(); }}>{m}</button>{/each}</div>
+        {#if app.brokenTypes.length}
+          <p class="warn broken" role="status">{app.brokenTypes.length === 1 ? `"${app.brokenTypes[0].name}" in My fixtures is broken` : `${app.brokenTypes.length} fixture types in My fixtures are broken`} (from a damaged backup or file) and can't be used. <button class="sm" onclick={() => app.forgetBrokenTypes()}>Forget {app.brokenTypes.length === 1 ? 'it' : 'them'}</button></p>
+        {/if}
         {#if mine.length}
-          <h3 class="mh">My fixtures <span class="faint">(made or imported before, kept in this browser)</span></h3>
+          <h3 class="mh">My fixtures <span class="faint">(made or imported before, kept in this browser)</span> <button class="ghost link sm" onclick={() => (ui.modal = 'myFixtures')}>Manage…</button></h3>
           <div class="types mine">{#each mine as t (t.id)}{@render typeCard(t, true)}{/each}</div>
         {/if}
         <!-- (the usual lights first: dimmers, PARs, heads; the pixel rings and matrices after them) -->
@@ -553,6 +561,7 @@
   .link { padding: 0; color: var(--accent); text-decoration: underline; font-size: inherit; min-height: 0; min-width: 0; }
   .small { font-size: .78rem; margin: -.25rem 0 0; }
   .err { color: var(--pink); }
+  .broken { color: var(--pink); margin: 6px 0; }
   .keepoff, .keepn { margin-left: .6rem; font-size: .8rem; font-weight: 400; }
   .offline { margin: .4rem 0; padding: .45rem .7rem; border-radius: 8px; background: color-mix(in srgb, var(--orange) 14%, transparent); }
   .tcard.away { opacity: .45; cursor: not-allowed; }
