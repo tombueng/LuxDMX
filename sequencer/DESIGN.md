@@ -103,6 +103,18 @@ model, change a mode: the show still works.
   back over ten seconds). `'cue'` gives Back the old behaviour; "As it was" then uses 1 s, since it
   can restore several lists. It's a fade passed to `Engine.back` / `toMoment`, so it's the same on
   the page and in the output thread.
+- **Load next and Hold** (R36-6, R36-11): both are engine commands (`loadNext`, `holdFades` in
+  `output/commands.ts`), so the page's engine and the output thread apply them at the same moment
+  and the wire matches the picture. A loaded cue is a field of the list's player that `nextIndex`
+  reads first; a jump, Back or stopping the list clears it, and it isn't saved (a reload forgets it).
+  Hold freezes each running player's clock: everything it shows (look, weight, progress, the wait
+  before a follow) is worked out at the moment it stood, and going on shifts all its times by how
+  long it stood, so a fade carries on where it stopped. GO, Back, a jump and As it was end it.
+  Effects aren't held. While held a light isn't "fading", so Record and Update take the level you
+  see rather than where the fade was going.
+- **What's on stage in words** (R36-7, `model/stageSaid.ts`): a pure function of the fixtures, the
+  groups and the drawn look, so it's the same in the panel, the W key and tests. Not a live region
+  (it would talk over every fade); the read-only plans are `role="img"` pointing to it.
 - **Timeline shows** (later): tracks over time, cues and effects as clips, for installations and
   pre-programmed shows.
 

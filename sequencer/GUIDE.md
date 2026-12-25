@@ -318,8 +318,8 @@ group with something lit ("Front: all 6 on, at about 70 %, amber"; "Back: 2 of 4
 deep blue"), the lit lights in no group by number and name, what's off, and the effects running.
 Each light counts in its first group (your own groups before the ones the app made from the
 patch), levels go in round tens, colours by name (what the light looks like: a white light asked
-for purple says white). A screen reader always has it (the heading keys get there); **In words** in
-the stage's top row puts it on screen too (saved per browser). It isn't read out by itself, it
+for purple says white). A screen reader always has it (the heading keys get there); **In words** beside
+2D and 3D puts it on screen too (saved per browser). It isn't read out by itself, it
 changes with every fade; **W** on Live says it once. On Live (and on the timeline) the plan is one
 picture, *The stage plan, 40 lights: in words under What's on stage*, with no tab stop and no
 button per light, so Tab goes from the GO bar straight to the page's buttons; Program's plan is
