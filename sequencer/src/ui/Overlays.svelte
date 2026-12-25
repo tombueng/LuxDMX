@@ -112,6 +112,27 @@
   // A finger held on something that has no menu of its own: its help (the title a mouse sees on
   // hover) in a bubble above it, in a finger's words. A tap anywhere puts it away.
   let tip = $state<{ text: string; x: number; y: number; below: boolean } | null>(null);
+  // The message box: where the focus came from (Alt+M, F6, Tab), so it goes back there once the
+  // message's button is pressed, the message goes, or Escape (R36-5)
+  let boxEl = $state<HTMLDivElement>();
+  let cameFrom: HTMLElement | null = null;
+  function back() {
+    const to = cameFrom; cameFrom = null;
+    ui.holdToast(false);
+    if (boxEl?.contains(document.activeElement)) (to?.isConnected ? to : document.querySelector<HTMLElement>('main.view'))?.focus({ preventScroll: true });
+  }
+  // (the message went by itself while the focus was in it: back where it was)
+  // (and with nothing left in it, nothing holds the next message: the pointer may still be where the
+  // box was, the pointer over it only counts once it moves there)
+  $effect(() => { if (!ui.toastText && !ui.warns.length) { if (boxEl?.contains(document.activeElement)) back(); else ui.holdToast(false); } });
+  // Alt+M: to the last message's button (brought back for a minute after it went; R36-5)
+  function messageKey(e: KeyboardEvent) {
+    if (!e.altKey || e.ctrlKey || e.metaKey || e.code !== 'KeyM' || e.repeat || document.querySelector('[aria-modal="true"]')) return;
+    e.preventDefault();
+    const at = document.activeElement as HTMLElement | null;
+    if (at && !boxEl?.contains(at)) cameFrom = at;
+    if (!ui.messageAction()) ui.toast('No message with a button just now', 2500);
+  }
   let tipTimer: ReturnType<typeof setTimeout> | undefined;
   function held(e: MouseEvent) {
     const touch = !!press;
@@ -132,7 +153,7 @@
 <svelte:window onpointerdowncapture={down} onpointermovecapture={move} onpointerupcapture={up} onpointercancelcapture={up}
                oncontextmenu={held} ondblclickcapture={nativeDouble} onclick={clicked}
                onclickcapture={(e) => { if (swallowClick) { swallowClick = false; e.stopPropagation(); e.preventDefault(); } }}
-               onkeydowncapture={menuKeys} onblur={() => ui.closeMenu()} onresize={clampMenu} />
+               onkeydowncapture={menuKeys} onkeydown={messageKey} onblur={() => ui.closeMenu()} onresize={clampMenu} />
 
 {#if ui.menu}
   <div class="ctx" role="menu" style="left:{ui.menu.x + shift.x}px;top:{ui.menu.y + shift.y}px" bind:this={menuEl}>
@@ -160,16 +181,26 @@
 {#if tip}
   <div class="holdtip" class:below={tip.below} role="tooltip" style="left:{tip.x}px;top:{tip.y}px">{tip.text}</div>
 {/if}
-{#if ui.toastText || ui.warns.length}
-  <div class="toast" class:stack={ui.warns.length > 0} style={toastAt}>
+<!-- The messages (R36-5): the box and its two live regions are always there, empty and out of
+     sight when there's nothing to say, so a screen reader hears a message as it's filled in (a
+     region made together with its words is often not read). Warnings in the assertive one, the
+     ordinary message in the polite one. Over it with the pointer, or the focus in it, it stays. -->
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions (the pointer over it holds it; nothing to press on the box itself) -->
+<div class="toast" class:empty={!ui.toastText && !ui.warns.length} class:stack={ui.warns.length > 0} style={ui.toastText || ui.warns.length ? toastAt : undefined}
+     role="region" aria-label="Messages" bind:this={boxEl}
+     onpointermove={(e) => { if (e.movementX || e.movementY) ui.holdToast(true); }} onpointerleave={() => { if (!boxEl?.contains(document.activeElement)) ui.holdToast(false); }}
+     onfocusin={(e) => { const from = e.relatedTarget as HTMLElement | null; if (from && !boxEl?.contains(from)) cameFrom = from; ui.holdToast(true); }}
+     onfocusout={(e) => { if (!boxEl?.contains(e.relatedTarget as Node | null)) { ui.holdToast(false); if (e.relatedTarget) cameFrom = null; } }}
+     onkeydown={(e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); back(); } }}>
+  <div class="tws" role="alert">
     {#each ui.warns as w (w.id)}
-      <div class="tw" role="alert"><Icon name="warn" size={14} /><span>{say(w.text)}</span>
-        {#if w.action}<button class="primary sm" onclick={() => { const a = w.action; ui.dropWarn(w.id); a?.run(); }}>{w.action.label}</button>{/if}
-        <button class="ghost sm x" aria-label="Dismiss" title="Dismiss" onclick={() => ui.dropWarn(w.id)}><Icon name="close" size={12} /></button></div>
+      <div class="tw"><Icon name="warn" size={14} /><span>{say(w.text)}</span>
+        {#if w.action}<button class="primary sm" onclick={() => { const a = w.action; ui.dropWarn(w.id); back(); a?.run(); }}>{w.action.label}</button>{/if}
+        <button class="ghost sm x" aria-label="Dismiss" title="Dismiss" onclick={() => { ui.dropWarn(w.id); if (!ui.warns.length && !ui.toastText) back(); }}><Icon name="close" size={12} /></button></div>
     {/each}
-    {#if ui.toastText}
-      <div class="tr" role="status"><span>{say(ui.toastText)}</span>
-        {#if ui.toastAction}<button class="primary sm" onclick={() => { const a = ui.toastAction; ui.toastText = ''; ui.toastAction = null; a?.run(); }}>{ui.toastAction.label}</button>{/if}</div>
-    {/if}
   </div>
-{/if}
+  <div class="tr" role="status">
+    {#if ui.toastText}<span>{say(ui.toastText)}</span>
+      {#if ui.toastAction}<button class="primary sm" aria-keyshortcuts="Alt+M" onclick={() => { const a = ui.toastAction; ui.toastText = ''; ui.toastAction = null; back(); a?.run(); }}>{ui.toastAction.label}</button>{/if}{/if}
+  </div>
+</div>

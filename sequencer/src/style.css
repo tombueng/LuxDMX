@@ -148,6 +148,14 @@ h2 { font-size: .76rem; text-transform: uppercase; letter-spacing: .08em; color:
 .toast { position: fixed; top: 3.9rem; left: 50%; transform: translateX(-50%); animation: toast-in .16s ease-out; background: var(--panel2); border: 1px solid var(--line2); border-radius: 1.1rem;   /* (a pill when one line; two lines on a phone were a round blob with the words past its edge) */ padding: .4rem .5rem .4rem 1rem; box-shadow: var(--shadow); z-index: 90; font-size: .9rem; display: flex; align-items: center; gap: .7rem; max-width: min(720px, 94vw); }
 .toast button.sm { padding: .15rem .7rem; border-radius: 999px; }
 .toast .tr, .toast .tw { display: flex; align-items: center; gap: .7rem; }
+/* (the two regions stay in the page when empty, never display: none, or a reader loses them: an empty
+   one just takes no room) */
+.toast .tws { display: flex; flex-direction: column; gap: .35rem; }
+.toast .tws:empty { margin-right: -.7rem; }
+.toast.stack .tws:empty { margin: 0 0 -.35rem; }
+.toast.stack .tr:empty { border-top: 0; padding-top: 0; margin-top: -.35rem; }
+/* (nothing to say: the box stays, out of sight, so its live regions are there before the words, R36-5) */
+.toast.empty { position: fixed; width: 1px; height: 1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; box-shadow: none; animation: none; }
 /* a warning above the ordinary message: its own row, orange, with a way to close it */
 .toast.stack { flex-direction: column; align-items: stretch; gap: .35rem; border-radius: .9rem; padding-left: .7rem; }
 .toast .tw { color: var(--orange, #ffb347); }

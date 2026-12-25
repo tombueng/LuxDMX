@@ -109,8 +109,8 @@ test('a warning stays when an ordinary toast follows: in its own row (role=alert
   await expect(toast.getByRole('alert')).toContainText('The DMX output hit a problem (a test)');
   await expect(toast.getByRole('status')).toContainText('Locked for the show');
   await page.waitForTimeout(3300);                                              // the ordinary one goes, the warning stays
-  await expect(toast.getByRole('status')).toHaveCount(0);
+  await expect(toast.getByRole('status')).toHaveText('');                        // (the region stays, empty, R36-5)
   await expect(toast.getByRole('alert')).toBeVisible();
   await toast.getByRole('button', { name: 'Dismiss' }).click();
-  await expect(toast).toHaveCount(0);
+  await expect(toast).toHaveClass(/empty/);
 });
