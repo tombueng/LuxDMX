@@ -69,11 +69,12 @@ export function snapSong(tl: Song | undefined, t: number, div = 1, min = 0): num
   return Math.max(min, timeOfBeat(tl, Math.round(b / div) * div)!);
 }
 // The beat `n` steps (of `div` beats) from t, on the grid: the arrows move a cue a beat or a bar
-// whatever tempo the part it's in has
+// whatever tempo the part it's in has. From the nearest beat, never the nearest bar: Shift on a cue
+// on beat 2 goes to beat 2 of the next bar, not back to a bar line first.
 export function stepBeats(tl: Song | undefined, t: number, n: number, div = 1): number {
   const b = beatAt(tl, t);
   if (b === undefined) return t + n * 0.5;
-  return timeOfBeat(tl, Math.round(b / div) * div + n * div)!;
+  return timeOfBeat(tl, Math.round(b) + n * div)!;
 }
 
 // A cue on a song that fades in counts (`fadeBeats`, "over 8 counts", R33-8): its seconds at the

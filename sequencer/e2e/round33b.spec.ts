@@ -311,3 +311,35 @@ test.describe('a phone held sideways', () => {
     expect(svg.height).toBeGreaterThan(150);
   });
 });
+
+// A regression from the tempo per part: Shift stepped back to the bar line first (beat 1 went to 4, not 5)
+test('R33-7 the arrows on a show timeline without a song: a beat, Shift a bar from where it is, half a second outside the song', async ({ page }) => {
+  await openConnected(page);
+  await page.evaluate(() => {
+    const a = (window as any).__luxdmx;
+    a.show.timeline = { duration: 240, bpm: 120, tail: 10, items: [] };   // (the show's own timeline: no song file)
+    a.checkpoint();
+  });
+  await page.locator('.top .modes').getByRole('tab', { name: 'Timeline' }).click();
+  await page.locator('.tlv .chips button').first().click();
+  const clip = page.locator('.tlv .it').first();
+  await expect(clip).toBeVisible();
+  const at = () => page.evaluate(() => (window as any).__luxdmx.show.timeline.items[0].at);
+  await page.evaluate(() => { (window as any).__luxdmx.show.timeline.items[0].at = 0; });
+  await clip.focus();
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(at).toBeCloseTo(0.5, 3);                 // a beat at 120 BPM
+  await page.keyboard.press('Shift+ArrowRight');
+  await expect.poll(at).toBeCloseTo(2.5, 3);                 // beat 1 to beat 5: a bar from where it is
+  await page.keyboard.press('Shift+ArrowLeft');
+  await expect.poll(at).toBeCloseTo(0.5, 3);
+  await page.keyboard.press('ArrowLeft');
+  await expect.poll(at).toBeCloseTo(0, 3);
+  // after the song's end there's no beat: half a second, Shift too
+  await page.evaluate(() => { (window as any).__luxdmx.show.timeline.items[0].at = 241; });
+  await clip.focus();
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(at).toBeCloseTo(241.5, 3);
+  await page.keyboard.press('Shift+ArrowRight');
+  await expect.poll(at).toBeCloseTo(242, 3);
+});

@@ -31,6 +31,17 @@ describe('a tempo per part (R33-7)', () => {
     expect(stepBeats(tl, 16.5, -1)).toBe(16);               // back into the 120 part: half a second
     expect(nextBeat(tl, 20.2)).toBe(20.5);
   });
+  it('Shift steps a bar from the beat the cue is on, not from a bar line (a show timeline without a song too)', () => {
+    const show: Timeline = { duration: 240, bpm: 120, items: [] };     // (what a show without a song has)
+    expect(stepBeats(show, 0, 1)).toBe(0.5);
+    expect(stepBeats(show, 0.5, 1, 4)).toBe(2.5);                      // beat 1 to beat 5, not back to beat 4
+    expect(stepBeats(show, 2.5, -1, 4)).toBe(0.5);
+    expect(stepBeats(show, 1.27, 1)).toBe(2);                          // (off the grid: from the nearest beat)
+    const tl = ballet();
+    expect(stepBeats(tl, 17.5, 1, 4)).toBe(21.5);                      // a bar in the adagio is 4 s
+    expect(stepBeats(tl, 15, 1, 4)).toBe(17.5);                        // across the change: 3 beats at 120, 1 at 60
+    expect(stepBeats(undefined, 3, 1, 4)).toBe(3.5);                   // no tempo: half a second
+  });
   it('a part that starts between two beats starts the grid there, on the nearest whole beat', () => {
     const tl: Timeline = { duration: 30, bpm: 120, offset: 0, items: [], sections: [{ name: 'A', at: 0 }, { name: 'B', at: 4.2, bpm: 90 }] };
     expect(tempoParts(tl)[1]).toEqual({ at: 4.2, beat: 8, bpm: 90 });
