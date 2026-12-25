@@ -112,7 +112,7 @@
     {/if}
     <div class="grid">
       <label>Fade <span><NumField value={inBeats ? sel[0].fadeBeats : sel[0].fade} max={inBeats ? 256 : 600} step={inBeats ? 1 : 0.5} label="Fade" onset={(v) => setFade(v ?? 0)} />
-        <select class="unit" value={inBeats ? 'beats' : 's'} onchange={(e) => fadeUnit((e.target as HTMLSelectElement).value)} aria-label="Fade in" title="Seconds, or beats at the tempo (a fade of 4 beats is one bar, whatever the music's speed)"><option value="s">s</option><option value="beats">beats</option></select></span></label>
+        <select class="unit" value={inBeats ? 'beats' : 's'} onchange={(e) => fadeUnit((e.target as HTMLSelectElement).value)} aria-label="Fade unit" title="Seconds, or beats at the tempo (a fade of 4 beats is one bar, whatever the music's speed)"><option value="s">s</option><option value="beats">beats</option></select></span></label>
       <label>Then <select value={sel[0].advance.mode} onchange={(e) => setAdvance((e.target as HTMLSelectElement).value as Advance['mode'])} aria-label="Next cue">
         <!-- (short: the longest was cut off in the inspector, "next cue N seconds aft…") -->
         <!-- (the number is the field below: no literal "N" in the words) -->

@@ -1,5 +1,6 @@
 <script lang="ts">
   import GoboIcon from './GoboIcon.svelte';
+  import { scrollHow } from './reveal';
   import { CCW_WORDS, wheelPatterns } from '../stage3d/gobos';
   import { levelOf } from '../engine/cuelook';
   import { tick } from 'svelte';
@@ -59,7 +60,7 @@
       const d = document.getElementById('pg-all-ch') as HTMLDetailsElement | null;
       if (d && !d.open) { const opened = new Promise((r) => d.addEventListener('toggle', r, { once: true })); d.open = true; await opened; await tick(); }
     }
-    document.getElementById(id)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    document.getElementById(id)?.scrollIntoView({ block: 'start', behavior: scrollHow() });
   }
   // (Find anything's "All channels": there once it's drawn. A request left in ui rather than a call:
   // Find switches to Program first, and this panel isn't there yet to be called. Taken once, cleared here.)

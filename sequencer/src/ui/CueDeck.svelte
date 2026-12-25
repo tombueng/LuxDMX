@@ -193,6 +193,10 @@
       e.preventDefault();
       const n = Math.max(0, Math.min(ids.length - 1, cur + (e.key === 'ArrowRight' ? 1 : -1)));
       app.selectCue(ids[n], e.shiftKey ? 'range' : 'only');
+    } else if ((e.key === 'Home' || e.key === 'End') && !e.altKey && !e.ctrlKey && !e.metaKey) {
+      // (the first or the last card, as a listbox has it; Shift takes the cards on the way, R36-13)
+      e.preventDefault();
+      app.selectCue(ids[e.key === 'Home' ? 0 : ids.length - 1], e.shiftKey ? 'range' : 'only');
     } else if (e.key === 'Enter' && cur >= 0) { e.preventDefault(); app.jump(list.id, cur); }
     else listKeys({ copy, cut, paste, duplicate: dup, del, all: () => { app.cueSel = [...ids]; } })(e);
   }

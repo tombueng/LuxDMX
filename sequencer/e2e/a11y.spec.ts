@@ -38,8 +38,15 @@ test('a play on the live page (the cue list panel) and the phone remote dialog',
   await page.locator('.top .show').click();
   await startTemplate(page, 'Theatre');
   await page.locator('.top .modes').getByRole('tab', { name: 'Live' }).click();
-  await page.keyboard.press('Space');
+  // a few GOs, so rows are done (R36-8: done rows were 2.5 to 3.6:1), in every look of the screen
+  for (let i = 0; i < 4; i++) { await page.keyboard.press('Space'); await page.waitForTimeout(350); }   // (past the double-press guard)
+  await expect(page.locator('.cl li.done').first()).toBeVisible();
   await audit(page, 'theatre live');
+  await page.evaluate(() => (window as any).__ui.setDim(true));
+  await audit(page, 'theatre live, dim');
+  await page.evaluate(() => (window as any).__ui.setSun(true));
+  await audit(page, 'theatre live, sun');
+  await page.evaluate(() => (window as any).__ui.setSun(false));
   await page.locator('.live').getByRole('button', { name: 'Phone as a remote' }).click();
   await page.getByRole('dialog', { name: 'Phone as a remote' }).getByRole('button', { name: 'Switch the phone remote on' }).click();
   await audit(page, 'remote dialog');

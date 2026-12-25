@@ -4589,7 +4589,11 @@ class App {
   private pressed: Moment | null = null;       // (how it was right after that press)
   // (how it was, in a few words: a staff page says "Before: Welcome" under Now, review 28)
   beforeSaid = $state('');
+  // every press that changes the stage counts up (R36-4: a cue that comes after a press is said in
+  // full on Live, one that follows by itself briefly)
+  pressSeq = $state(0);
   keepMoment() {
+    untrack(() => this.pressSeq++);   // (not a dependency of whoever presses)
     if (this.timeline.playing) return;
     const m = this.moment();
     this.moments.push(m); this.canPutBack = true;

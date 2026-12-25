@@ -253,7 +253,7 @@ test('a fade in beats: 4 beats is a bar at the tempo, on the wire, and the card 
   await page.evaluate(() => { (window as any).__luxdmx.show.settings.bpm = 96; });
   await cues(page).nth(1).click();
   const insp = page.locator('.insp');
-  await insp.getByLabel('Fade in').selectOption('beats');
+  await insp.getByLabel('Fade unit').selectOption('beats');
   await insp.getByLabel('Fade', { exact: true }).fill('4');
   await insp.getByLabel('Fade', { exact: true }).blur();
   expect(await page.evaluate(() => (window as any).__luxdmx.show.cueLists[0].cues[1].fadeBeats)).toBe(4);

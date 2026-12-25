@@ -15,6 +15,7 @@
   import { isFogTimer, isPlay } from '../model/library';
   import { HOLD_MS } from '../app.svelte';
   import { isMachineList } from '../content/busking';
+  import { goSaid } from '../model/cueSaid';
 
   // the songs to pick for GO: not the fog timers
   const BO_HOLD = 400;
@@ -46,6 +47,23 @@
     if (!st?.running) return list.cues[0];
     const i = st.index + 1 < list.cues.length ? st.index + 1 : list.end === 'loop' ? 0 : -1;
     return i >= 0 ? list.cues[i] : undefined;
+  });
+  // Said to a screen reader (R36-4), once per change of the cue on stage: after a press (GO, Back, a
+  // jump) the cue, the next one with its standby, and whether it follows by itself; a cue that came
+  // by itself (a follow) just its number and name. The words on the bar are no live region any more
+  // (each GO read "Now" only, and the next cue never).
+  let said = $state(''), saidKey = '', saidSeq = -1;
+  $effect(() => {
+    const key = list && st?.running && !st.releasing ? `${list.id}:${st.at}:${st.stamp}` : list ? `${list.id}:off` : '';
+    const seq = app.pressSeq;
+    if (key === saidKey) return;
+    const first = saidKey === '';
+    saidKey = key;
+    if (first || !list) return;                        // (opening Live says nothing)
+    const num = (c: typeof now) => (c ? cueNumber(list, list.cues.indexOf(c)) : '');
+    if (!now) { said = st?.releasing ? `${list.name} fades out.` : ''; return; }
+    if (seq !== saidSeq && stepping) { saidSeq = seq; said = goSaid({ num: num(now), cue: now }, next ? { num: num(next), cue: next } : undefined, !!st?.holding); }
+    else said = `Now ${num(now)}. ${now.name}.`;
   });
   // Picked with the mouse or a finger: the keyboard goes back to the page (the look keys, Space and B
   // were dead until something else was clicked). With the arrow keys it stays in the field.
@@ -84,8 +102,9 @@
           </select>
         {:else}<span class="muted">{list.name}</span>{/if}
       </div>
-      <!-- (said when it changes: a GO from the keyboard says which cue is up) -->
-      <div class="now" role="status" title={now ? `${cueNumber(list, st!.index)}. ${now.name}` : undefined}><span class="faint">Now</span> <b>{now ? `${cueNumber(list, st!.index)}. ${now.name}` : '(nothing)'}</b></div>
+      <!-- (said once per change of cue, R36-4: Now, Next with its standby, follows by itself) -->
+      <div class="sr-only" role="status" data-testid="go-said">{said}</div>
+      <div class="now" title={now ? `${cueNumber(list, st!.index)}. ${now.name}` : undefined}><span class="faint">Now</span> <b>{now ? `${cueNumber(list, st!.index)}. ${now.name}` : '(nothing)'}</b></div>
       <!-- (a staff page: a wrong look pressed, what was on before, and the way back next to it) -->
       {#if !stepping && app.beforeSaid}<div class="nxt was" data-testid="before"><span class="faint">Before</span> {app.beforeSaid}</div>{/if}
       {#if stepping}<div class="nxt" class:end={atEnd} title={next ? `${cueNumber(list, list.cues.indexOf(next))}. ${next.name}` : undefined}><span class="faint">Next</span> {next ? `${cueNumber(list, list.cues.indexOf(next))}. ${next.name}` : 'end of the list'}{#if atEnd}<button class="ghost sm top" onclick={() => fromTop(list)} title="Programmed to the end? Cue 1 with its fade, no blackout first. Other lists that play stay on (it says which); for a performance: Next performance">From the top</button>{#if !app.locked}<button class="ghost sm top" onclick={() => void readyAsk()} title="Ready for the next performance: everything off and dark, every other list stopped, the masters full, this list waits before its cue 1 (asked first)">Next performance…</button>{/if}{/if}{#if next && now && now.advance.mode !== 'manual'}{' '}{#if st?.holding}<span class="auto-next holding" title="Jumped onto by hand: it stays here. GO plays on to the next cue.">held here, GO plays on</span>{:else}<span class="auto-next">goes by itself</span>{/if}{/if}</div>{/if}

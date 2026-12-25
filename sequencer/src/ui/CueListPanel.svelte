@@ -9,6 +9,7 @@
   import { revealAhead } from './reveal';
   import { ui } from './ui.svelte';
   import type { Advance, Widget } from '../model/types';
+  import { fadeSaid, goesOnSaid } from '../model/cueSaid';
 
   let { w, editing = false, selected = false, onselect, onmenu }: { w: Widget & { type: 'cuelist' }; editing?: boolean; selected?: boolean; onselect?: (e: MouseEvent) => void; onmenu?: (e: MouseEvent) => void } = $props();
 
@@ -39,6 +40,7 @@
     (rowsEl?.children[to]?.querySelector('.row') as HTMLElement | null)?.focus();
   }
 
+  let armedSr: { i: number; at: number } | null = null;
   let holding = $state(-1);
   let keyHold = false, toldAt = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -79,7 +81,7 @@
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions (in edit mode a click selects the panel) -->
 <section class="cl" class:editing class:selected aria-label="Cue list {list?.name ?? ''}" onclick={editing ? onselect : undefined}
          oncontextmenu={(e) => { e.preventDefault(); onmenu?.(e); }} onkeydown={() => {}}>
-  <header><b>{list?.name ?? '(its list is gone)'}</b><span class="faint">{editing ? 'the cues of this list' : 'hold a cue to jump to it'}</span></header>
+  <header><h2 class="clh">{list?.name ?? '(its list is gone)'}</h2><span class="faint">{editing ? 'the cues of this list' : 'hold a cue to jump to it'}</span></header>
   {#if list}
     <ol bind:this={rowsEl}>
       {#each list.cues as c, i (c.id)}
@@ -87,12 +89,13 @@
             aria-current={i === live ? 'step' : undefined}>
           {#if c.scene}<div class="scenehd" role="heading" aria-level="3">{c.scene}</div>{/if}
           <button class="row" tabindex={editing || i !== focusAt ? -1 : 0}
-            aria-label="{cueNumber(list, i)}. {c.name}{i === live ? ', on stage' : i === next ? ', next' : ''}{c.note ? `. ${c.note}` : ''}. Hold, or hold Enter, to jump to it"
+            aria-label="{cueNumber(list, i)}. {c.name}{i === live ? ', on stage' : i === next ? ', next' : live >= 0 && i < live ? ', done' : ''}. {fadeSaid(c)}{goesOnSaid(c) ? `, ${goesOnSaid(c)}` : ''}{c.note ? `. ${c.note}` : ''}. {app.locked ? 'Hold, or hold Enter, to jump to it (a screen reader: press it twice)' : 'Hold, or hold Enter, to jump to it'}"
             onpointerdown={(e) => down(e, i)} onpointerup={up} onpointerleave={up} onpointercancel={up}
             onclick={(e) => { if (spaceClick) { spaceClick = false; return; }
-              // (a click without a pointer or our Enter: a screen reader's. Unlocked it jumps, as it
-              // always did; on a page locked for the show it wants the hold like everybody else)
-              if (e.detail === 0 && !editing && list) { if (app.locked) tell(i); else app.jump(list.id, i); } }}
+              // (a click without a pointer or our Enter: a screen reader's, which can't hold. Unlocked it
+              // jumps, as it always did; on a page locked for the show the lock allows a jump, so it
+              // takes a second press on the same row within 4 s, R36-13, as the hold does for a finger)
+              if (e.detail === 0 && !editing && list) { if (!app.locked) app.jump(list.id, i); else if (armedSr?.i === i && Date.now() - armedSr.at < 4000) { armedSr = null; app.jump(list.id, i); } else { armedSr = { i, at: Date.now() }; toldAt = 0; ui.toast(`Jump to ${cueNumber(list, i)}. ${list.cues[i]?.name ?? ''}? Press it again to jump`, 4000); } } }}
             onkeydown={(e) => rowKeys(e, i)} onkeyup={(e) => keyUp(e, i)} onblur={lost}>
           <span class="n">{cueNumber(list, i)}</span>
           <span class="nm">{c.name}{#if i === next}<span class="tag">next</span>{/if}</span>
@@ -112,6 +115,7 @@
   .cl.editing { outline: 1px dashed var(--line2); outline-offset: 2px; cursor: pointer; }
   .cl.selected { outline: 2px solid var(--accent); outline-offset: 2px; }
   header { display: flex; align-items: baseline; gap: .6rem; padding: .5rem .8rem; border-bottom: 1px solid var(--line); }
+  .clh { font-size: 1rem; font-weight: 700; margin: 0; letter-spacing: 0; text-transform: none; color: var(--text); }
   /* (no scroll anchoring: a note added to the first cue made the browser scroll down by its height,
      hiding that cue's name) */
   ol { list-style: none; margin: 0; padding: .25rem; max-height: min(52vh, 520px); overflow: auto; overflow-anchor: none; }
@@ -133,7 +137,11 @@
   li.live { background: color-mix(in srgb, var(--green) 16%, transparent); box-shadow: inset 4px 0 0 var(--green); }
   li.live .n, li.live .nm { color: var(--text); }
   li.next { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--green) 45%, transparent); }
-  li.done { opacity: .55; }
+  /* done: quieter, never under 4.5:1 (it was opacity .55: 2.5 to 3.6:1, R36-8). The name loses its
+     weight, the words go to the muted colour each scheme already keeps readable, a tick before the number */
+  li.done .nm { font-weight: 450; color: var(--muted); }
+  li.done .note { color: var(--muted); }
+  li.done .n::before { content: '✓ '; font-size: .8em; }
   .prog { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--green); }
   /* holding a row: it fills up, and jumps when full */
   li.holding::after { content: ''; position: absolute; inset: 0; background: color-mix(in srgb, var(--orange) 22%, transparent); transform-origin: left; animation: fill var(--hold) linear forwards; pointer-events: none; }
@@ -144,7 +152,6 @@
     li.live { outline: 4px solid Highlight; outline-offset: -4px; }
     li.live .n::before { content: '▶ '; }
     li.next { outline: 2px dashed CanvasText; outline-offset: -2px; }
-    li.done { opacity: 1; }
     li.done .nm { font-weight: 400; }
     .tag { border-color: CanvasText; }
     .prog { forced-color-adjust: none; background: Highlight; height: 5px; }

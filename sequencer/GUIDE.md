@@ -295,6 +295,22 @@ next after 2 s...), how many lights and their colours ("colour mostly deep blue"
 fires, the standby note, and on stage or next. Its picture has the colours as its text. The cue list tabs over the deck say
 which list is open, how many cues it has, and *playing* in words (not only the green dot).
 
+**Live with a screen reader** (R36): Space is GO wherever the focus is, Enter presses the focused
+button (see the live page below). Each GO says, once: the cue that's up, the next one with its
+standby note, and whether it follows by itself ("Now 2. Curtain up. Next 3. Scene 1, standby:
+House lights out. It follows by itself in 5 s."); a cue that comes by itself only says its number
+and name. The play's rows read what the eyes get: number, name, on stage / next / done, the fade
+and what follows ("fade 3 s, the next follows 2 s after its fade"), and the standby note. The GO
+strip (*Playback*) and the play's list are headings, so the heading keys jump there; the scene
+headings are a level under the list's. A screen reader in browse mode sends Enter as a click and
+can't hold it: on an unlocked page that jumps to the row, as before; on a page locked for the show
+the first press asks ("Jump to 5. Storm? Press it again to jump") and a second press on the same
+row within 4 s jumps, which is what the lock allows a finger with the hold. Done rows stay
+readable (4.5:1 and more in every mode, a tick before the number) and lists scroll without the
+glide when the system asks for less motion. In the cue deck Home and End go to the first and the
+last card (Shift takes the ones on the way). The seconds/beats choice beside a cue's Fade is
+called *Fade unit*.
+
 **High Contrast** (Windows' contrast themes, forced colours): everything that was only a fill or a glow gets a frame in the
 theme's highlight colour and a mark that isn't colour. Buttons that are on, picked tabs and options are framed and underlined;
 the cue on stage on Live has a thick frame and a ▶ before its number, next a dashed frame; holding a row fills a bar along its
