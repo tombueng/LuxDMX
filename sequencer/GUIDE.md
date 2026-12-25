@@ -232,7 +232,11 @@ graphics driver, a VM: it drew one frame a second and GO came late); the 3D butt
    clock, and its tempo is the show's while it runs (the Tap button says *clock*; a tap does nothing
    then). Start puts the chases on its beat one. While it runs it alone moves the beat (♪ hearing
    the PA a few ms later doesn't tug it). When the clock stops for a second the show's own tempo
-   is back; the show's saved tempo is never changed by it.
+   is back; the show's saved tempo is never changed by it. Its transport drives the song on the
+   Timeline too (when the song has something on it): **Start** plays the song from its first
+   downbeat (the DAW's bar 1 is the song's), **Stop** pauses it, **Song Position** goes to that
+   beat (with the song's tempo changes counted) and **Continue** plays on from there. So the
+   music can come from the DAW or another player and the lights keep to its place.
    **Hold to fire** (in a button's settings): it goes only when held a moment (400 ms, tile, key or
    pad), so a foot brushing the pedal or a stray tap on the tablet doesn't put the blinders on. A tap
    says to hold it. A foot switch's program change fires at once anyway.
@@ -1509,7 +1513,12 @@ Three more demos come with their own room on the 3D stage:
   doubles it), the first downbeat stays. **P** (or
   **Part** in the transport, or a right-click on the ruler) starts a part at the bar line nearest
   the playhead, named after the one before it ("Chorus 2"); double-click a part on the ruler to
-  rename it, right-click it to move it to the playhead or remove it. **Loop this part** (in that
+  rename it, right-click it to move it to the playhead or remove it. **Tempo from here…** in that
+  menu gives the part a tempo of its own (a ballet's adagio, a medley's next song): from its start
+  the grid, Snap, the arrows, fades in counts, Next part's beat and the effects go at it, the bar
+  numbers carry on, and the ruler shows it next to the part's name ("Adagio 60 BPM"). Empty: the
+  tempo before it goes on. The first part's tempo is the song's own (the BPM field); ½ and ×2
+  change the parts' tempos with it. **Loop this part** (in that
   menu, or **L** for the part the playhead is in) plays it over and over while you work on its
   looks: at its end it jumps back to its start (a jump, so no moment fires on the way back). A
   cyan band on the ruler and a "Looping" chip in the transport show it; the chip's × or L again
@@ -1521,7 +1530,10 @@ Three more demos come with their own room on the 3D stage:
   because the machines are safe, the Live page says so ("Confetti at 2:41 · safe").
   Drag a cue, an effect or a moment (confetti, flames, sparks, CO2, bubbles,
   fog, a strobe or blinder hit, blackout; the machines only those your rig has) onto the tracks, or tap it to put it at the playhead (tap several in a row: they go a bar apart).
-  **Snap** (in the transport) says what a drag lands on: the beat, the bar, or nothing. Besides the
+  **Snap** (in the transport) says what a drag lands on: the beat, the bar, a tenth of a second, or
+  nothing. It's kept per song in this browser. A song in which no steady beat was found has no
+  beat grid: the ruler shows seconds, BPM is empty, Snap goes by time (to 0.1 s) and a *No beat:
+  by time* chip says so (type its tempo if it has one). Besides the
   machines the moments have **Blackout**, **Blackout off** and **Everything off**.
   **Light this song for me** (under the song) places your own looks on the song's parts: quiet ones
   on the intro, the breaks and the end, middle ones on the verses, the same big one on every chorus
@@ -1532,8 +1544,16 @@ Three more demos come with their own room on the 3D stage:
   left out while there are enough whole ones. In a set the song ends on a quiet look, a single song
   in the dark. Everything it places is an ordinary cue to drag, change or delete, and it asks before
   it replaces anything you changed.
-  Right-click a cue on the song: **Fades in** sets its fade for this spot only, **Change this look**
+  Right-click a cue on the song: **Fades in** sets its fade for this spot only, **Fades in counts**
+  the same in beats at the song's tempo there (1, 2, 4, 8, 16, 32: "8 counts (5.2 s)"; the same cue
+  in a slower part fades for longer), **Change this look**
   (or a double-click) opens it in Program with the song standing there: change the lights, Update.
+  A cue whose look fades in beats says its counts and the seconds they are at that spot.
+  **Exactly on a hit**: zoom in (up to 2000 px a second) and the waveform gets finer with it, down
+  to a millisecond. The menu's **At 1:23.45…** takes a typed time: minutes and seconds
+  (*1:23.45*), seconds (*83.45s*) or bar and beat (*17.3*, bar 17 beat 3). **Nudge 10 ms**,
+  **Nudge a frame** (1/40 s) and **Nudge a beat** step it with − and + and stay open, for a finger.
+  On the keyboard **,** and **.** nudge 10 ms, with Shift a frame. Nudges are never snapped.
   The line behind the cues shows how long each look stays.
   What's placed drags along the beat grid and onto the song's parts (Alt: free), or moves with the
   arrow keys once it has the focus (a beat, Shift a bar); an effect bar's end (or Alt+arrows) makes it longer,
@@ -1562,6 +1582,16 @@ Three more demos come with their own room on the 3D stage:
   armed (the chip in the transport says which; a strobe, blinder, fog or bubble hit fires on Safe
   too); flames, CO2 and sparks carry a hazard mark on the tracks, confetti a 1×.
   Let go while it was playing and it plays on from there. Space plays and pauses; the volume stays with this browser.
+  **Sync** (next to the volume) is for a speaker that plays late: a Bluetooth box or the hall's
+  mixer puts the music 150 to 300 ms behind, and every hit comes early on stage. *Lights later*
+  in ms (−10 / +10, or typed; below 0 the lights come earlier) moves only the sound: it runs that
+  far ahead of the song's clock, the lights keep to the clock, so the same moment of the song is
+  always the same stage. **Find it by ear**: Start the clicks, tap the big button on each click as
+  you hear it, and *Use* what it found. It's this device's (kept in this browser), and changing it
+  while the song plays doesn't make the lights jump.
+  **On a phone**: Fit never squeezes a song under 6 px a second (it scrolls instead), two fingers
+  pinch to zoom round them and pan along the song, one finger on an empty track scrolls it, and
+  the parts on the ruler are 44 px high. Hold a cue for its menu: the nudges and At… are there.
   **Rec presses** (in the transport, or **R** on the Timeline) records what you press while the song
   plays: go to Live and press your looks (tiles, their keys, MIDI pads, GO, Space), hold Blinder or
   Drop, flash or switch an effect, hit Blackout, and each lands on the song where you pressed it (by
@@ -2017,7 +2047,10 @@ Three more demos come with their own room on the 3D stage:
   left is shown on hover (a selected light always shows its name). A curtain or a drop is a line
   across the stage with its name at one end; names of the lights along it may sit on the line. A
   crowded plan writes its names a size smaller when that fits more of them. On a narrow plan the symbols
-  get smaller so neighbours keep apart. Zoom with the wheel or a pinch (on a laptop also +); the
+  get smaller so neighbours keep apart. On a touch screen every light takes a tap within 44 px of
+  it (an invisible area round its symbol, under the other lights' own drawings, so a tap on a
+  symbol is always that light); the drawing doesn't change. A phone held sideways shows the plan
+  in a pane of its own with its tools in one row. Zoom with the wheel or a pinch (on a laptop also +); the
   zoom figure next to it fits the whole stage again. New lights land clear of the ones there: a
   row of their own where the stage has room, else each on the freest spot.
 - **A light's patch** (double-click it in the list, or "Name, address, mode…" in its menu): name,
