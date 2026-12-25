@@ -89,6 +89,18 @@ model, change a mode: the show still works.
   still wins, clamped to the ceiling), so Blackout (which already drops live machine values)
   pauses it, `fogSafe` zeroes it on blind and page close, Release all / Ready / another show switch
   it off. Lists and Timeline songs haze as made: the ceiling is for live hands, not for programming.
+- **Keys on Live** (R36-1): Space is GO and nothing else on Live, wherever the focus is (`liveSpace`
+  in `ui.svelte.ts`, switched on by LiveView outside Edit), also on a button reached by Tab: a
+  keyboard or screen reader operator who learned "Space is GO" must never black out a scene because
+  the focus happened to sit on Blackout or an effect. Enter presses the focused control there (held
+  on a tile it holds it, locked Blackout wants Enter held). The padlock, menus and dialogs keep
+  their own Space; Program, the Timeline and the Console keep the usual "Space presses what you
+  tabbed to".
+- **Back time** (R36-2, `settings.backTime`): Back and "As it was" put the stage back in the show's
+  back time (1 s unless set) instead of the earlier cue's own fade (a wrong GO into a blackout came
+  back over ten seconds). `'cue'` gives Back the old behaviour; "As it was" then uses 1 s, since it
+  can restore several lists. It's a fade passed to `Engine.back` / `toMoment`, so it's the same on
+  the page and in the output thread.
 - **Timeline shows** (later): tracks over time, cues and effects as clips, for installations and
   pre-programmed shows.
 

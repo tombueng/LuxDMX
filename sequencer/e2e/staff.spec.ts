@@ -44,8 +44,8 @@ test('locked with a PIN: no master, no Release, Blackout by holding, the phone d
   await expect.poll(() => page.evaluate(() => (window as any).__luxdmx.blackout)).toBe(true);
   await bo.click();
   await expect.poll(() => page.evaluate(() => (window as any).__luxdmx.blackout)).toBe(false);
-  // from the keyboard: Space held on it does the same
-  await bo.focus(); await page.keyboard.down(' '); await page.waitForTimeout(550); await page.keyboard.up(' ');
+  // from the keyboard: Enter held on it does the same (Space is GO on Live, R36-1)
+  await bo.focus(); await page.keyboard.down('Enter'); await page.waitForTimeout(550); await page.keyboard.up('Enter');
   await expect.poll(() => page.evaluate(() => (window as any).__luxdmx.blackout)).toBe(true);
   await bo.click();
   await expect.poll(() => page.evaluate(() => (window as any).__luxdmx.blackout)).toBe(false);

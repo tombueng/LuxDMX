@@ -86,7 +86,7 @@ test('R28-5 + R28-7: the locked staff page says what was on before, Backspace an
   await d.getByRole('list', { name: 'Faders that work while locked' }).getByLabel('Grand master').check();
   await d.getByRole('button', { name: /^Make the page with/ }).click();
   await lockPage(page);
-  const strip = page.getByRole('group', { name: 'Playback' });
+  const strip = page.getByRole('region', { name: 'Playback' });
   await expect(strip.getByRole('button', { name: 'As it was' })).toBeDisabled();
   await page.keyboard.press('1');
   await expect.poll(() => status(page)).toBe('Welcome');

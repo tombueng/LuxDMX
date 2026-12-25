@@ -23,7 +23,7 @@
   import LiveChips from './LiveChips.svelte';
   import { fogTimer as makeFogTimer } from './actions';
   import { app, newId } from '../app.svelte';
-  import { dialogOpen, isShortcut, spaceIsGo, spaceTypes, tablist, typesText, ui } from './ui.svelte';
+  import { dialogOpen, isShortcut, liveSpace, spaceIsGo, spaceTypes, tablist, typesText, ui } from './ui.svelte';
   import { saidRecorded } from './recorded';
   import type { Widget } from '../model/types';
   import { MIDI_CLOCK, PAD_LIGHTS } from '../store/kept';
@@ -443,10 +443,14 @@
     grip.addEventListener('pointerup', up);
     grip.addEventListener('pointercancel', cancel);
   }
-  // Keyboard: a widget's key presses it (held keys hold flash and fog), Space is GO.
+  // Keyboard: a widget's key presses it (held keys hold flash and fog), Space is GO, always (R36-1:
+  // also on a button reached by Tab; Enter presses that one).
+  $effect(() => { liveSpace.on = app.view === 'live' && !app.editPage; return () => { liveSpace.on = false; }; });
   let keyToldAt = 0;
   function keydown(e: KeyboardEvent) {
     if (app.view !== 'live' || app.editPage || dialogOpen() || isShortcut(e)) return;
+    // (Enter ticks a tick box here: Space, which does it elsewhere, is GO on Live)
+    if (e.key === 'Enter' && !e.repeat && (e.target as HTMLElement).matches?.('input[type=checkbox], input[type=radio]')) { e.preventDefault(); (e.target as HTMLElement).click(); return; }
     // (B takes the room dark from a list that has the focus too: it's the one key that always works)
     if (typesText(e.target) && !(e.code === 'Space' && !spaceTypes(e.target)) && !((e.target as HTMLElement).tagName === 'SELECT' && e.key.toLowerCase() === 'b' && !e.repeat)) return;   // (a fader, e.g. the master, takes no keys: the page's work there)
     if (e.key === 'Enter' && (e.target as HTMLElement).closest?.('.tile')) return;   // Enter presses the focused button

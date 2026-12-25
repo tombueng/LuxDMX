@@ -298,9 +298,14 @@ if (typeof window !== 'undefined') {
 export const isShortcut = (e: KeyboardEvent) => e.metaKey || ((e.ctrlKey || e.altKey)
   && !(e.key.length === 1 && (e.getModifierState?.('AltGraph') || (e.ctrlKey && e.altKey) || (e.altKey && !e.ctrlKey && !/^[a-z0-9]$/i.test(e.key)))));
 const PRESSABLE = 'button, summary, a[href], [role="tab"], [role="button"], [role="switch"], [role="checkbox"], [role="menuitem"], input[type="checkbox"], input[type="radio"]';
+// On Live (R36-1) Space is GO and only GO, wherever the focus is: tabbed onto Blackout, an effect,
+// Release or a message's button, Space mid-scene blacked out the stage or started the strobe, and a
+// screen reader user is always "tabbing". Enter presses the focused control there. The padlock, a
+// menu and a dialog keep their own Space. LiveView switches it on while Live is the view (not in Edit).
+export const liveSpace = { on: false };
 export const spaceIsGo = (e: KeyboardEvent) => e.code === 'Space' && !e.repeat
   && !(e.target as HTMLElement).closest?.('.ctx, .lockbtn, .dip, .gp .main, [data-own-space]')
-  && !(tabbing && (e.target as HTMLElement).matches?.(PRESSABLE));
+  && !(tabbing && !liveSpace.on && (e.target as HTMLElement).matches?.(PRESSABLE));
 // A key aimed at a control inside a list row (a DIP switch, a "DIP switches" toggle, a button in
 // an edit row) is that control's, not the list's: Backspace on a switch mustn't delete the light.
 const insideControl = (e: KeyboardEvent) => {

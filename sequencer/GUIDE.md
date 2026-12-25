@@ -818,7 +818,7 @@ Three more demos come with their own room on the 3D stage:
   a house lights list and the Grand master for it, a group or list called House ticked to begin with,
   on phones too), on stage there's no Blind button and the machines can't be armed (an ARMED one can
   still be made safe), so arm them before you lock, the staff page of looks has no GO to step into "All off", Blackout takes holding a
-  moment (off is a tap; held Space or Enter works too), and the phone dialog only shows how many
+  moment (off is a tap; held Enter works too, Space stays GO), and the phone dialog only shows how many
   phones are on. Holding the padlock asks for the PIN (a wrong one asks again). Forgot it? Open the app's address with
   `#unlock` on the end and confirm: the show unlocks and the PIN is gone. A locked show sent to
   another device opens unlocked there.
@@ -1219,6 +1219,11 @@ Three more demos come with their own room on the 3D stage:
   your layout, keys and MIDI; a new look goes on it next to the others, and a list, an effect or a
   group made later shows as "2 new in the show" at the top: one tap puts them on the page (Undo
   takes them off). In Edit a finger moves a control by its grip, the keyboard with Alt+arrows.
+  **Space on Live is GO, and only GO**, wherever the focus is: also on Blackout, Release, an effect
+  or a message's button you got to with Tab (a screen reader moves the focus all the time; Space
+  there blacked out the stage mid-scene). **Enter presses the focused button** (held on a tile it
+  holds it, Enter ticks a tick box); the padlock, a menu and a dialog keep their own Space. In
+  Program, the Timeline and the Console a button you tabbed to still takes Space as usual.
   Space is GO also right after touching the GO bar's list picker or a number field (they let go of
   the focus). In Program, while a play is on stage, Space goes on with the play whatever list the
   deck shows (said once); the deck's own GO button plays the deck's list.

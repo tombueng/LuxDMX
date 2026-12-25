@@ -67,10 +67,11 @@
 </script>
 
 {#if list}
-  <div class="strip" class:looks={!stepping} role="group" aria-label="Playback">
+  <div class="strip" class:looks={!stepping} role="region" aria-label="Playback">
+    <h2 class="sr-only">Playback</h2>
     <!-- a staff page of looks is tapped, not stepped through: no GO into "All off", no Next, no Auto GO -->
     {#if stepping}
-    <button class="go" onclick={() => app.go(list.id)} disabled={!list.cues.length} title="Next cue in {list.name} (Space)">
+    <button class="go" onclick={() => app.go(list.id)} disabled={!list.cues.length} title="Next cue in {list.name} (Space)" aria-keyshortcuts="Space">
       <span class="gol">GO <Icon name="play" size={20} /></span><span class="gon">{list.name}</span></button>
     <button class="back" onclick={() => app.back(list.id)} disabled={!st?.running || st.index <= 0} title="Previous cue" aria-label="Back"><Icon name="back" size={18} /></button>
     {#if !app.locked || app.canPutBack}<button class="before" onclick={() => app.putBack()} disabled={!app.canPutBack || app.timeline.playing} title="A wrong press? The stage back to how it was before it (Backspace)" aria-label="As it was before"><Icon name="undo" size={18} /></button>{/if}
@@ -131,14 +132,15 @@
 <!-- Blackout. On a page locked for the service it takes holding a moment to switch on (a stray tap
      behind the bar mustn't take the room dark); off is always one tap. -->
 {#snippet bo()}
-  <button class="bo" class:on={app.blackout} aria-pressed={app.blackout} class:arming={boArm > 0} style="--hold:{BO_HOLD}ms" title={app.locked ? 'Hold to black out, tap to come back' : 'Blackout (B)'}
+  <button class="bo" class:on={app.blackout} aria-pressed={app.blackout} class:arming={boArm > 0} style="--hold:{BO_HOLD}ms" title={app.locked ? 'Hold to black out, tap to come back' : 'Blackout (B)'} aria-keyshortcuts="B"
     onclick={() => { if (boFired) { boFired = false; return; }       // (the click that ends a hold that fired, or a key handled below)
       if (!app.locked || app.blackout) app.pressBlackout(); else ui.toast('Hold Blackout a moment to black out', 2500); }}
     onpointerdown={() => { boFired = false; if (app.locked && !app.blackout) { boArm = setTimeout(() => { boArm = 0; boFired = true; app.setBlackout(true); }, BO_HOLD) as unknown as number; } }}
     onpointerup={boStop} onpointerleave={boStop} onpointercancel={boStop}
     onkeydown={(e) => {
-      if (!app.locked || (e.key !== 'Enter' && e.key !== ' ')) return;
-      // locked: held Enter or Space blacks out, a press brings it back; a key's repeat does nothing
+      if (!app.locked || e.key !== 'Enter') return;
+      // locked: held Enter blacks out, a press brings it back; a key's repeat does nothing (Space
+      // is GO on Live, also here, R36-1)
       e.preventDefault(); e.stopPropagation(); boFired = true;
       if (e.repeat || boArm) return;
       if (app.blackout) app.setBlackout(false);
