@@ -1,11 +1,29 @@
 // @vitest-environment happy-dom
 // Round 34, batch B (review 34: a rental company / installer with many shows for many clients):
-// R34-11 the patch as a CSV, out and back in (tolerant columns, a preview, one undo step).
-import { describe, expect, it } from 'vitest';
+// R34-11 the patch as a CSV, out and back in (tolerant columns, a preview, one undo step);
+// R34-8 a show file's own types stay in the show unless kept, My fixtures managed, types as a file.
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { freshApp, smallShow } from './app.harness';
 import { parseCsv, columnsOf, readPatchCsv, planPatch, patchCsv } from './model/patchCsv';
 import { typeMap } from './model/library';
-import type { Show } from './model/types';
+import type { FixtureType, Show } from './model/types';
+import { readTypesFile, typesFileText } from './store/typesFile';
+
+afterEach(() => { vi.doUnmock('./store/shows'); });
+// the browser's store for My fixtures and the shows, in memory
+function memStore(shows: Record<string, string> = {}) {
+  const types = new Map<string, unknown>();
+  vi.doMock('./store/shows', async (orig) => ({ ...(await orig<object>()),
+    listMyTypes: async () => [...types.values()], saveMyType: async (t: { id: string }) => { types.set(t.id, JSON.parse(JSON.stringify(t))); }, deleteMyType: async (id: string) => { types.delete(id); },
+    listShows: async () => Object.keys(shows).map((id) => ({ id, name: JSON.parse(shows[id]).meta.name, modified: '2026-01-01T00:00:00Z', fixtures: 0, cues: 0, thumb: '' })),
+    readShow: async (id: string) => shows[id], writeShow: async () => {} }));
+  return types;
+}
+const BAR: FixtureType = { id: 'user:bar7', manufacturer: 'Stairville', model: 'Bar 7', source: 'user', modes: [{ name: '7ch', channels: [{ name: 'D', attr: 'intensity' }, { name: 'R', attr: 'red' }, { name: 'G', attr: 'green' }, { name: 'B', attr: 'blue' }, { name: 'S', attr: 'strobe', default: 255 }, { name: 'M', attr: 'control' }, { name: 'Sp', attr: 'raw' }] }] };
+function fileWith(types: FixtureType[], name = 'Colleague show') {
+  return JSON.stringify({ format: 'luxdmx-show', formatVersion: '1.8.0', minReaderVersion: '1.0.0', requiredFeatures: [], meta: { name, created: '2026-01-01T00:00:00Z', modified: '2026-01-01T00:00:00Z', id: `id-${name}` },
+    fixtureTypes: types, fixtures: types.map((t, i) => ({ id: `f${i}`, name: t.model, typeId: t.id, mode: t.modes[0].name, universe: 0, address: 1 + i * 10, x: 0.5, y: 0.5 })), groups: [], presets: [], effects: [], pages: [], cueLists: [], outputs: { devices: [] }, settings: { bpm: 120 }, extensions: {} });
+}
 
 describe('R34-11 the patch as a spreadsheet', () => {
   it('reads cells the way spreadsheets write them: quotes, a semicolon or tab, a byte-order mark, blank lines', () => {
@@ -77,5 +95,49 @@ describe('R34-11 the patch as a spreadsheet', () => {
     app.applyPatchPlan(p.items);
     expect(app.show.fixtureTypes.some((t: any) => t.id === 'user:bar')).toBe(true);
     expect(planPatch([], app.show, [])).toEqual([]);
+  });
+});
+
+describe('R34-8 My fixtures: asked, managed, shared', () => {
+  it('a colleague\'s file keeps its 40 types in the show; Keep in My fixtures takes them, mended', async () => {
+    const store = memStore();
+    const { app } = await freshApp();
+    const many = Array.from({ length: 40 }, (_, i) => ({ ...BAR, id: `user:t${i}`, model: `Par ${i}` }));
+    await app.importShow(new File([fileWith(many)], 'Colleague show.luxdmx.json', { type: 'application/json' }));
+    expect(store.size).toBe(0);
+    expect(app.myTypes).toEqual([]);
+    expect(app.show.fixtureTypes).toHaveLength(40);          // (the show has them all the same)
+    expect(app.typesOffer.types).toHaveLength(40);
+    expect(await app.keepFileTypes()).toBe(40);
+    expect(app.myTypes).toHaveLength(40);
+    // (kept as the show had them, defaults made safe on the way in: the strobe default taken back)
+    expect(app.myTypes[0].modes[0].channels[4].default ?? 0).toBe(0);
+    expect(app.typesOffer.types).toEqual([]);
+    // the same file again: nothing new to offer
+    await app.importShow(new File([fileWith(many, 'Second')], 'Second.luxdmx.json', { type: 'application/json' }));
+    expect(app.typesOffer.types).toEqual([]);
+  });
+  it('which shows use a type, rename (My fixtures only), forget', async () => {
+    const store = memStore({ s1: fileWith([BAR], 'Bar gig'), s2: fileWith([], 'Empty one') });
+    const { app } = await freshApp();
+    await app.addMyTypes([BAR, { ...BAR, id: 'user:other', model: 'Other' }]);
+    expect(app.myTypes.map((t: FixtureType) => t.model)).toEqual(['Bar 7', 'Other']);
+    const use = await app.typeUse();
+    expect(use.get('user:bar7')).toEqual({ shows: ['Bar gig'], lights: 1 });
+    expect(use.get('user:other')).toBeUndefined();
+    await app.renameMyType('user:bar7', '  Bar 7 (rental stock)  ');
+    expect((store.get('user:bar7') as FixtureType).model).toBe('Bar 7 (rental stock)');
+    await app.forgetMyType('user:other');
+    expect([...store.keys()]).toEqual(['user:bar7']);
+  });
+  it('a types file: out and back in, mended, generic and broken ones left out and said', () => {
+    const text = typesFileText([BAR]);
+    expect(JSON.parse(text)).toMatchObject({ format: 'luxdmx-types', version: 1 });
+    const notes: string[] = [];
+    const back = readTypesFile(JSON.stringify({ format: 'luxdmx-types', version: 1, types: [BAR, { id: 'user:x', modes: 'nope' }, { id: 'gen-dimmer', source: 'generic', model: 'Dimmer', manufacturer: 'Generic', modes: [{ name: '1', channels: [{ name: 'D', attr: 'intensity' }] }] }, BAR] }), notes);
+    expect(back.map((t) => t.id)).toEqual(['user:bar7']);
+    expect(notes.join('; ')).toMatch(/3 of its types couldn't be used/);
+    expect(() => readTypesFile('{"format":"luxdmx-show"}')).toThrow(/isn't a LuxDMX fixture types file/);
+    expect(() => readTypesFile('nope')).toThrow(/readable JSON/);
   });
 });

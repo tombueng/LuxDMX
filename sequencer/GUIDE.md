@@ -179,8 +179,17 @@ graphics driver, a VM: it drew one frame a second and GO came late); the 3D butt
    15 to 23 looks, so there's something to try at once; delete what you don't own. Most sit on
    universe 0; the bigger ones put pixel bars and rings on universes of their own (1, 10 and up) and
    the curtains on 15, so a one-output box lights the main rig and the rest waits for more outputs. Types you make or
-   import are kept in the browser under **My fixtures**, so the next show has them too (so are the
-   own types of a show file opened here, made on another laptop). Each one is checked as it's read:
+   import are kept in the browser under **My fixtures**, so the next show has them too. A show file
+   opened here (a colleague's, a client's, one made on another laptop) keeps its own types in that
+   show only: a warning says how many it brought, with **Keep in My fixtures** if you want them for
+   every show (My fixtures doesn't fill up with forty "Par (2)"s from files you only looked at).
+   **My fixtures…** (the menu ⋯, Ctrl+K "my fixtures", or **Manage…** beside My fixtures in Add)
+   lists them with a search, which shows in this browser use each one (and how many lights), and per
+   type **Rename**, **Save as a file** and **Forget** (said first when shows use it: they keep their
+   own copy and play as before, only Add stops offering it). Tick several to save them in one file
+   or forget them together; **Save all as a file** is My fixtures alone (the backup has the shows
+   too). **Bring in a file…** takes such a file (`.luxdmx-types.json`, FORMAT.md) or any fixture file
+   (GDTF, QLC+, Open Fixture Library); a type with the id of one here takes its place. Each one is checked as it's read:
    one that's broken (a damaged backup, a hand-edited file) is left out of the list, and Add says
    so with **Forget it**, instead of not opening at all. A fixture file that can't be read says why
    in words ("this Open Fixture Library file has something in it that isn't where a fixture file

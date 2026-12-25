@@ -433,7 +433,7 @@
           <p class="warn broken" role="status">{app.brokenTypes.length === 1 ? `"${app.brokenTypes[0].name}" in My fixtures is broken` : `${app.brokenTypes.length} fixture types in My fixtures are broken`} (from a damaged backup or file) and can't be used. <button class="sm" onclick={() => app.forgetBrokenTypes()}>Forget {app.brokenTypes.length === 1 ? 'it' : 'them'}</button></p>
         {/if}
         {#if mine.length}
-          <h3 class="mh">My fixtures <span class="faint">(made or imported before, kept in this browser)</span></h3>
+          <h3 class="mh">My fixtures <span class="faint">(made or imported before, kept in this browser)</span> <button class="ghost link sm" onclick={() => (ui.modal = 'myFixtures')}>Manage…</button></h3>
           <div class="types mine">{#each mine as t (t.id)}{@render typeCard(t, true)}{/each}</div>
         {/if}
         <!-- (the usual lights first: dimmers, PARs, heads; the pixel rings and matrices after them) -->

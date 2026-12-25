@@ -1055,6 +1055,19 @@ presses a button, a control moves a fader). By `type`:
 A show without pages gets a page generated from its contents; it's only written to the file once
 someone edits it.
 
+## Fixture types on their own (.luxdmx-types.json)
+
+One or several fixture types for another browser or a colleague (My fixtures, **Save as a file**):
+
+```json
+{ "format": "luxdmx-types", "version": 1, "types": [ { "id": "user:par7", "manufacturer": "Stairville", "model": "Par 7", "source": "user", "modes": [ ... ] } ] }
+```
+
+`types` holds fixture types exactly as a show's `fixtureTypes` does (Fixture types, above). A reader
+mends each one as it mends a show's types and leaves out what it can't use (and built-in `generic`
+ones, which every app has); unknown fields are kept like everywhere. A newer `version` is read as
+far as it goes.
+
 ## A show with its songs (.luxdmx.zip)
 
 "Save with its songs" writes a plain zip:

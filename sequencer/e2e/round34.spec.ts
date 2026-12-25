@@ -57,7 +57,9 @@ test('R34-1 a fresh tab: the colleague\'s file opens with the defaults taken bac
   // the PAR at 10 %, the open strobe at its quiet default: frames arrived
   await expect.poll(async () => { const c = await channels(1, 32); return [c[0], c[30]]; }).toEqual([26, 5]);
   await nothingDangerous();
-  // (the file's types as they went into My fixtures: taken back there too)
+  // (the file's types as they go into My fixtures when kept: taken back there too)
+  await page.locator('.toast').getByRole('button', { name: 'Keep in My fixtures' }).click();
+  await expect.poll(() => page.evaluate(() => (window as any).__luxdmx.myTypes.length)).toBe(4);
   const mine = await page.evaluate(() => (window as any).__luxdmx.myTypes.find((t: any) => t.id === 'user:par')?.modes[0].channels.map((c: any) => c.default ?? 0));
   expect(mine).toEqual([255, 0, 0]);
 });

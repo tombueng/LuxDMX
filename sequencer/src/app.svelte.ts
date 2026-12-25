@@ -7,6 +7,7 @@ import { planToWorld, roomFor } from './stage3d/geometry';
 import { reconcile } from './model/reconcile';
 import { placeNew } from './model/place';
 import { patchCsv, planPatch, readPatchCsv, type PlanItem } from './model/patchCsv';
+import { typesFileText } from './store/typesFile';
 import { freezeGroupNumbers, nextGroupNumber } from './model/groupnum';
 import { focusEntry, focusOf, hangOf, putFocus, putHang, putRoom, roomOf, sameHang } from './model/venueKeep';
 import { positionsToPresets, type PositionPass } from './model/positionPresets';
@@ -3142,6 +3143,61 @@ class App {
     if (lost) ui.warn(`${lost === 1 ? `"${types.find((t) => !this.myTypes.some((m) => m.id === t.id))?.model ?? 'A fixture type'}"` : `${lost} fixture types`} couldn't go into My fixtures here (this browser's storage is full or blocked). ${lost === 1 ? "It's" : "They're"} still in the show`, 12000);
     return ok;
   }
+  // A show file's own types that My fixtures doesn't have (R34-8): in that show only, offered once in a
+  // warning that stays a while (Keep in My fixtures). The manager (ui/MyFixtures.svelte) has them too.
+  typesOffer = $state.raw<{ show: string; types: FixtureType[] }>({ show: '', types: [] });
+  offerFileTypes(s: Show) {
+    const known = new Set(this.myTypes.map((t) => t.id));
+    const theirs = (s.fixtureTypes ?? []).filter((t) => t.source !== 'generic' && !known.has(t.id));
+    this.typesOffer = { show: s.meta.name, types: theirs.map((t) => JSON.parse(JSON.stringify(t))) };
+    if (!theirs.length) return;
+    const names = theirs.slice(0, 3).map((t) => t.model).join(', ') + (theirs.length > 3 ? ', …' : '');
+    ui.warn(`"${s.meta.name}" brings ${theirs.length === 1 ? 'a fixture type' : `${theirs.length} fixture types`} of its own (${names}): in this show only, My fixtures stays as it was`, 20000, { label: 'Keep in My fixtures', run: () => void this.keepFileTypes() });
+  }
+  async keepFileTypes(): Promise<number> {
+    const { types } = this.typesOffer;
+    this.typesOffer = { show: '', types: [] };
+    const known = new Set(this.myTypes.map((t) => t.id)), n = await this.rememberAll(types.filter((t) => !known.has(t.id)));
+    if (n) ui.toast(`${n === 1 ? `"${types[0].model}" is` : `${n} fixture types are`} in My fixtures now: Add fixtures offers ${n === 1 ? 'it' : 'them'} in every show here`, 5000);
+    return n;
+  }
+  // My fixtures kept by hand (ui/MyFixtures.svelte): renamed, imported. A rename is My fixtures' copy
+  // only: the shows that use the type keep theirs (a show file is whole by itself).
+  async renameMyType(id: string, model: string, manufacturer?: string) {
+    const t = this.myTypes.find((x) => x.id === id);
+    if (!t || !model.trim()) return;
+    await saveMyType({ ...t, model: model.trim().slice(0, 120), ...(manufacturer !== undefined ? { manufacturer: manufacturer.trim().slice(0, 120) } : {}) });
+    await this.refreshMyTypes();
+  }
+  async addMyTypes(types: FixtureType[]): Promise<number> { return this.rememberAll(types); }
+  // one or several of My fixtures as a file (store/typesFile.ts): a single one named after it
+  exportMyTypes(ids: string[]) {
+    const types = this.myTypes.filter((t) => ids.includes(t.id));
+    if (!types.length) return;
+    const one = types.length === 1 ? `${types[0].manufacturer} ${types[0].model}`.trim().replace(/[^\p{L}\p{N}_-]+/gu, '_') : `my-fixtures-${types.length}`;
+    download(new Blob([typesFileText(types)], { type: 'application/json' }), `${one}.luxdmx-types.json`);
+  }
+  // which shows here use each of My fixtures (by its id, among the show's own types and its lights)
+  async typeUse(): Promise<Map<string, { shows: string[]; lights: number }>> {
+    await this.refreshShows();
+    const out = new Map<string, { shows: string[]; lights: number }>();
+    const count = (name: string, show: { fixtureTypes?: { id: string }[]; fixtures?: { typeId: string }[] }) => {
+      for (const t of this.myTypes) {
+        const lights = (show.fixtures ?? []).filter((f) => f.typeId === t.id || f.typeId.startsWith(`${t.id}#`)).length;
+        if (!lights && !(show.fixtureTypes ?? []).some((x) => x.id === t.id)) continue;
+        const u = out.get(t.id) ?? { shows: [], lights: 0 };
+        u.shows.push(name); u.lights += lights; out.set(t.id, u);
+      }
+    };
+    count(this.show.meta.name || 'Untitled', this.show);
+    for (const m of this.shows) {
+      if (m.id === this.showId) continue;
+      const txt = await readShow(m.id).catch(() => undefined);
+      if (!txt) continue;
+      try { count(m.name, JSON.parse(txt)); } catch { /* unreadable: not counted */ }
+    }
+    return out;
+  }
   async forgetMyType(id: string) { await deleteMyType(id); await this.refreshMyTypes(); }
   async forgetBrokenTypes() { for (const b of this.brokenTypes) await deleteMyType(b.id).catch(() => { /* tried */ }); await this.refreshMyTypes(); }
   // `cellMaps`: per mode, where each old cell went (a run of cells taken out of the editor moves the
@@ -4852,10 +4908,9 @@ class App {
     await this.startShow(s);          // a show of its own in the browser, next to the one that was open
     this.fitOffer = was.rig && s.fixtures.length && was.rig !== s.fixtures.map((f) => `${f.typeId}@${f.universe}.${f.address}`).join() && this.shows.some((m) => m.id === was.id && m.id !== this.showId) ? was.id : '';
     this.openedFrom.set(this.showId, { sum: this.plainOf(text), changed: this.changedAt });
-    // its own types (made by hand on another laptop) go into My fixtures here too, for the next show
-    const known = new Set(this.myTypes.map((t) => t.id));
-    const theirs = (s.fixtureTypes ?? []).filter((t) => t.source !== 'generic' && !known.has(t.id));
-    await this.rememberAll(theirs);
+    // its own types (made by hand on another laptop, a colleague's, a client's) stay in the show; My
+    // fixtures takes them only when asked (R34-8: forty types from one file went in without a word)
+    this.offerFileTypes(s);
     // (with no song on it the Timeline is empty: its looks are on Live)
     if (this.view === 'timeline' && !s.timeline?.items.length) this.view = s.cueLists.some((l) => l.cues.length) ? 'live' : 'program';
     // (what was put right in it is said with the "Opened" message, not instead of it: a toast of its
