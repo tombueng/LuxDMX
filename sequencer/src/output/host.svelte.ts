@@ -187,6 +187,11 @@ export class OutputThread {
   // (Link: only once the thread's own socket to it is up; till then the page sends, as it did)
   serves(b: Bridge) { return this.running && (b.host === LINK ? this.stats.link : this.boxes.get(b)?.mode === 'port'); }
 
-  // The page is going: the thread stops at once (the page sends the safe look itself).
-  final() { this.w?.terminate(); this.w = null; }
+  // The page is going: the thread stops at once. With the page's safe look it sends that first on
+  // the boxes' channels and ends itself (the page sends it to the boxes' windows too: whichever gets
+  // there, it's the last look; R35-7).
+  final(frames?: Map<number, Uint8Array>) {
+    if (frames && this.w) { this.post({ t: 'bye', frames: [...frames] }); this.w = null; return; }
+    this.w?.terminate(); this.w = null;
+  }
 }

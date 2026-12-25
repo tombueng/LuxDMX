@@ -997,17 +997,19 @@ class App {
     this.thread.inputsNow(this.engine);                 // (the output thread too, at once)
   }
   private fogSafe(final = true) {
-    // the output thread stops first: nothing from it may come after the safe look
-    if (final) this.thread.final();
-    if (this.quiet || this.handedOver) return;     // (handed over: the box is the other computer's)
+    // (the output thread stops first: nothing from it may come after the safe look. With the safe
+    // look it sends that itself, last on the boxes' channels, then ends: output/host.svelte.ts final)
+    const stop = (off?: Map<number, Uint8Array>) => { if (final) this.thread.final(off); };
+    if (this.quiet || this.handedOver) { stop(); return; }     // (handed over: the box is the other computer's)
     // (and the winches: their motion enable shut, their height where it is)
-    const fog = this.show.fixtures.filter((f) => this.caps(f.id).fog || this.caps(f.id).sfx || isKinetic(this.modeOf(f.id)));
-    if (!fog.length) return;
+    const fog = this.show.fixtures.filter((f) => this.caps(f.id).fog || this.caps(f.id).sfx || isKinetic(this.modeOf(f.id)) || isLaser(this.modeOf(f.id)));
+    if (!fog.length) { stop(); return; }
     const t = performance.now();
     // (blind: the frozen look goes out again, its machines off; nothing new)
     if (this.output === 'blind') {
-      if (!this.frozen) return;
+      if (!this.frozen) { stop(); return; }
       const off = this.zeroed(this.frozen, atmosAndMachines);
+      stop(off);
       for (const b of this.bridges) { if (b.sendFinal && final) b.sendFinal(off, t); else for (const [uni, data] of off) b.send(uni, data, t); }
       return;
     }
@@ -1017,6 +1019,7 @@ class App {
     // (frozen, not going: a plain frame, the box's window keeps its channel from the output thread,
     // and the thread is told too; a 'bye' would have shut that channel for good)
     if (!final) { this.thread.inputsNow(this.engine); for (const b of this.bridges) for (const [uni, data] of off) b.send(uni, data, t); return; }
+    stop(off);
     for (const b of this.bridges) { if (b.sendFinal) b.sendFinal(off, t); else for (const [uni, data] of off) b.send(uni, data, t); }
   }
 
