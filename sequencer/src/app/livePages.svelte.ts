@@ -283,12 +283,11 @@ export function consoleFader(app: App, to: string, v: number) {
 
 export function setFader(app: App, w: Widget, v: number) {
   if (w.type !== 'fader' || lockedOut(app, w)) return;
-  // (the tempo goes to the output thread as it is, not in the show: only a save then)
-  if (w.target === 'bpm') app.markDirty(350, false);
-  else if (w.target === 'effect') app.markDirty();
+  if (w.target === 'effect') app.markDirty();
   v = Math.max(0, Math.min(1, v));
   if (w.target === 'grand') app.grandMaster = v;
-  else if (w.target === 'bpm') app.show.settings.bpm = Math.round(40 + v * 160);
+  // (the tempo goes to the output thread as it is, not in the show; saved, but no undo step, R35-6)
+  else if (w.target === 'bpm') app.setLiveTempo(40 + v * 160, false);
   // (the middle as made; a quarter to four times as fast, nothing to twice as big; near the middle it
   // snaps to it, a fader's centre detent)
   else if (w.target === 'fxSpeed') app.fxSpeed = Math.abs(v - 0.5) < 0.03 ? 1 : 4 ** (2 * v - 1);

@@ -31,6 +31,7 @@ const LAYOUT_CHECK_MS = 1000;      // how often the layout is looked at for chan
 const LAYOUT_MS = 10000;           // the layout again now and then: a phone that missed a part catches up
 export const HOLD_MS = 1500;       // a held button without word from its phone lets go after this
 const GONE_MS = 5000;              // a phone not heard from for this long is gone
+const RELAY_S = 0.04;              // a phone's message on its way here (Wi-Fi, the box, its bridge page): about this
 // bytes of JSON per message: one TCP segment (~1.4 KB) with room to spare; the box takes up to 4 KB
 // in pieces too, but a small message lost costs less
 export const BUDGET = 1200;
@@ -282,7 +283,9 @@ export class RemoteHost {
       case 'bo': this.app.setBlackout(typeof m.on === 'boolean' ? m.on : !this.app.blackout); break;
       // a tempo the phone tapped out itself (taps timed there, not across the Wi-Fi); not while
       // locked for the show, like Tap on the laptop (review 32)
-      case 'bpm': if (this.app.locked) break; if (typeof m.v === 'number' && m.v >= 40 && m.v <= 240) { this.app.show.settings.bpm = Math.round(m.v); this.app.markDirty(); } break;
+      // As Tap on the laptop (R35-2, app.tapTempo): the music or a clock may have the tempo; it isn't
+      // an undo step. The last tap was a moment ago: the message's way here (RELAY_S).
+      case 'bpm': if (this.app.locked) break; if (typeof m.v === 'number' && m.v >= 40 && m.v <= 240) this.app.tapTempo(m.v, now / 1000 - RELAY_S); break;
     }
     // a press: the phone sees the result soon (a fader drag doesn't speed the updates up)
     if (m.k !== 'alive' && m.k !== 'fader') this.last = Math.min(this.last, now - STATE_MS + PRESS_MS);

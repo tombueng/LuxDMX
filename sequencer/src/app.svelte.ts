@@ -488,8 +488,13 @@ class App {
   setOne(at = performance.now() / 1000) {
     const src = this.tempoSource;
     if (src === 'song') { ui.toast('The song playing has its own bars', 2000); return; }
-    if (src === 'clock' && this.oneBy === 'clock') { ui.toast('The MIDI clock says where the 1 is (its Start)', 2500); return; }
-    const ago = Math.max(0, performance.now() / 1000 - at);
+    if (src === 'clock' && this.midiClock.started) { ui.toast('The MIDI clock says where the 1 is (its Start)', 2500); return; }
+    let ago = Math.max(0, performance.now() / 1000 - at);
+    // (a clock with no Start: its tick nearest the press is the 1, every 24th a beat from there, R35-3)
+    if (src === 'clock') {
+      const t = this.midiClock.phase(at * 1000, true);
+      if (t !== undefined) { ago = Math.max(0, (performance.now() - t) / 1000); this.engine.alignBeat(ago); }
+    }
     // (the show's own tempo: a press on the 1 is a beat too, as a tap is)
     if (src === 'show') this.engine.alignBeat(ago);
     this.engine.setBeatIs(0, ago);
@@ -1056,7 +1061,8 @@ class App {
     if (id !== this.goList) this.autoHeld = false;        // (a new GO list starts without a held look)
     this.goList = id;
     const l = this.show.cueLists.find((x) => x.id === id);
-    if (l?.bpm && l.bpm !== this.show.settings.bpm) { this.show.settings.bpm = l.bpm; this.markDirty(0); }
+    // (a song picked for GO mid-gig: its tempo is live, no undo step, R35-6)
+    if (l?.bpm && l.bpm !== this.show.settings.bpm) this.setLiveTempo(l.bpm);
   }
   // A fog timer is never it, not even as the first list (made before any look): GO would start the fog.
   // Worked out once per change of the show (or of the GO list): looking at every cue's values
@@ -1096,12 +1102,14 @@ class App {
     if (r.bpm !== undefined && (this.midiBpm === null || Math.abs(r.bpm - this.midiBpm) >= 0.1)) this.midiBpm = r.bpm;
     // (on the tick's own moment, not when the page got to it; the beat's place in the song from
     // Start or Song Position: the DAW's 1 is the 1 here, and its phrases)
+    // (no Start, DJ software's clock just running: every 24th tick from its first, or from the tick
+    // The 1 or a tap put the beat on, R35-3; the bars from The 1 stay the DJ's)
     if (r.beat && this.tempoSource === 'clock') {
       const ago = Math.max(0, (performance.now() - at) / 1000);
       this.engine.alignBeat(ago);
       if (r.n !== undefined) {
         if (this.engine.setBeatIs(r.n, ago)) this.autoRebar();
-        if (this.oneBy !== 'clock') { this.oneBy = 'clock'; this.oneWhy = ''; this.oneSure = 1; }
+        if (!r.free && this.oneBy !== 'clock') { this.oneBy = 'clock'; this.oneWhy = ''; this.oneSure = 1; }
       }
     }
   }
@@ -1752,6 +1760,8 @@ class App {
   keySaved = '';
   holdUndo = false;                 // a drag in progress (the 3D gizmo): one undo step for all of it, at the end
   checkpoint(fromTimer = false) {
+    // (a tempo set live a moment ago goes into the step it's in first: never a step of its own)
+    if (this.liveBpm !== null) this.keepLiveTempo();
     // (before an action: what it changes comes right after this, so the output thread gets the show
     // with the next frame; from the save timer the text made here is the show as it is)
     if (!fromTimer) this.thread.showChanged();
@@ -2020,7 +2030,8 @@ class App {
   keepVersionNow(label?: string) {
     this.checkpoint();
     // (asked for and not kept, the browser's storage full or blocked: said, not a button that did nothing)
-    return this.versions.keep(this.showId, this.lastSnap, 'hand', label || undefined).then((m) => {
+    // (pinned: kept by hand, it never goes for the limits, R35-6; Unpin lets it go like the others)
+    return this.versions.keep(this.showId, this.lastSnap, 'hand', label || undefined, true).then((m) => {
       if (!m) ui.warn("Couldn't keep a version: this browser's storage is full or blocked. Save the show as a file to be safe: Shows, Save as file.", 10000);
       return m;
     });
@@ -4633,25 +4644,78 @@ class App {
   // last few (input/tempo.ts): a tap far off the rest is left out; a pause of 2 s starts a new run.
   tap(at = performance.now() / 1000) {
     const src = this.tempoSource;
-    if (src === 'clock') { ui.toast('The tempo comes from the MIDI clock now', 2000); return; }
+    if (src === 'clock') { this.clockTap(at); return; }
     if (src === 'song') { ui.toast('The song playing sets the tempo now', 2000); return; }
     const now = at, last = this.tapTimes[this.tapTimes.length - 1];
     if (last !== undefined && (now - last > 2 || now < last)) this.tapTimes = [];
     this.tapTimes = [...this.tapTimes, now].slice(-8);
     const p = steadyPulse(this.tapTimes);
     if (!p) return;
+    this.tapped(p.period, p.last, this.tapTimes.length);
+  }
+  // The phone's Tap (R35-2): the phone times its taps itself and sends their tempo (from the third
+  // tap on, remote/host.svelte.ts); `at`: when its last tap was (s, here: when it came, less the
+  // way over the box). The same rules as every Tap here: it went straight into the saved tempo
+  // while ♪ or a clock had it, and made an undo step each run.
+  tapTempo(bpm: number, at: number) {
+    const src = this.tempoSource;
+    if (src === 'clock') { this.clockTap(at); return; }
+    if (src === 'song') { ui.toast('The song playing sets the tempo now', 2000); return; }
+    this.tapped(60 / bpm, at, 4);
+  }
+  // a run of taps, `period` s apart, the last at `last` (s), `n` of them
+  private tapped(period: number, last: number, n: number) {
     if (this.music.on) {
       // (four taps or more say a tempo; two or three only where the beat is)
-      const period = this.tapTimes.length >= 4 ? p.period : undefined;
-      this.listener.tap(p.last, period);
-      if (this.music.bpm) ui.toast(period ? `Tapped ${Math.round(60 / period)} BPM: the music goes on from there` : 'The beat is on your taps now', 2000);
+      const p = n >= 4 ? period : undefined;
+      this.listener.tap(last, p);
+      if (this.music.bpm) ui.toast(p ? `Tapped ${Math.round(60 / p)} BPM: the music goes on from there` : 'The beat is on your taps now', 2000);
       return;
     }
-    this.show.settings.bpm = Math.round(Math.max(20, Math.min(300, 60 / p.period)));
-    this.markDirty(3000);                  // (a run of taps is one undo step, not one each)
+    this.setLiveTempo(60 / period);
     // (and where the beat falls: on the taps, as with the microphone; it set only the speed, the
     // chases' steps landed anywhere between the taps)
-    this.engine.alignBeat(Math.max(0, performance.now() / 1000 - p.last));
+    this.engine.alignBeat(Math.max(0, performance.now() / 1000 - last));
+  }
+  // A tap while a MIDI clock has the tempo (R35-3): a clock with a Start (a DAW) says where the beat
+  // is, so nothing changes; one without (DJ software's clock just running) gets the beat on its
+  // tick nearest the tap, every 24th from there
+  private clockTap(at: number) {
+    const t = this.midiClock.started ? undefined : this.midiClock.phase(at * 1000, false);
+    if (t === undefined) { ui.toast('The tempo comes from the MIDI clock now', 2000); return; }
+    this.engine.alignBeat(Math.max(0, (performance.now() - t) / 1000));
+    ui.toast('The tempo comes from the MIDI clock: the beat is on your tap now', 2000);
+  }
+  // A tempo set live (Tap here or on the phone, the Tempo fader on Live, a song's tempo picked for
+  // GO): the show keeps it (saved, the output thread has it), but it's no undo step and makes no
+  // version (R35-6: one gig of taps was 164 undo steps and 27 of the 40 versions, the hand-kept
+  // ones pushed out). The undo step it would have been in gets the new tempo instead, so Undo of
+  // the next edit doesn't take the tempo back with it. Written a moment later (a fader's drag is
+  // one write), and before any step is made.
+  private liveBpm: number | null = null;
+  private liveBpmTimer: ReturnType<typeof setTimeout> | undefined;
+  setLiveTempo(bpm: number, thread = true) {
+    bpm = Math.round(Math.max(20, Math.min(300, bpm)));
+    if (thread) this.thread.showChanged();
+    if (bpm === this.show.settings.bpm && this.liveBpm === null) return;
+    this.show.settings.bpm = bpm;
+    this.liveBpm = bpm;
+    clearTimeout(this.liveBpmTimer);
+    this.liveBpmTimer = setTimeout(() => this.keepLiveTempo(), 350);
+  }
+  private keepLiveTempo() {
+    clearTimeout(this.liveBpmTimer);
+    const bpm = this.liveBpm;
+    this.liveBpm = null;
+    if (bpm === null || !this.lastSnap) return;
+    let top: Show;
+    try { top = JSON.parse(this.lastSnap) as Show; } catch { return; }
+    if (top.settings?.bpm === bpm) return;
+    top.settings.bpm = bpm;
+    const json = JSON.stringify(top);
+    this.lastSnap = json;                     // (the step it's in, made again with it: history.retop)
+    this.persist(json);
+    this.saveUndo();
   }
 
   // ---- devices

@@ -12,7 +12,7 @@ import type { app as theApp } from './app.svelte';
 // this list is where to look (and the tests that use it).
 type Loose<T> = { -readonly [K in keyof T]: any };
 // (tick and frame by their shape: one frame each, no count; app.tick(2) was one frame in a test)
-type Reached = 'publish' | 'uiN' | 'pbAt' | 'pbSaved' | 'savePlayback' | 'applyPlayback' | 'saveUndo'
+type Reached = 'publish' | 'listener' | 'midiClock' | 'uiN' | 'pbAt' | 'pbSaved' | 'savePlayback' | 'applyPlayback' | 'saveUndo'
   | 'lastGo' | 'moments' | 'songAt' | 'firesMachines';
 export type App = Loose<typeof theApp> & { [K in Reached]: any } & { tick(): void; frame(): void };
 // (for a function that takes the real app: runCommand, widgetFace...)

@@ -132,7 +132,7 @@ describe('on stage', () => {
     app.removeDevice('10.0.0.9'); app.checkpoint(); expect(hosts()).not.toContain('10.0.0.9');
     app.undo(); expect(hosts()).toContain('10.0.0.9');
   }, 60000);
-  it('Release switches Auto GO off and offers the way back; a run of taps is one step', async () => {
+  it('Release switches Auto GO off and offers the way back; a run of taps is no undo step (R35-6)', async () => {
     const { app } = await freshApp(), { ui } = await import('./ui/ui.svelte');
     const { buildDemo } = await import('./content/demo');
     app.replaceShow(buildDemo()); app.checkpoint();
@@ -146,7 +146,8 @@ describe('on stage', () => {
       const depth = app.history.undoDepth;
       for (let i = 0; i < 8; i++) { app.tap(); vi.advanceTimersByTime(700 + (i % 3) * 30); }
       vi.advanceTimersByTime(5000);
-      expect(app.history.undoDepth).toBe(depth + 1);
+      expect(app.history.undoDepth).toBe(depth);
+      expect(JSON.parse(app.lastSnap).settings.bpm).toBe(app.show.settings.bpm);   // (saved all the same)
     } finally { vi.useRealTimers(); }
   }, 60000);
 });
