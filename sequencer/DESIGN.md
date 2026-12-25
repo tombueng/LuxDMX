@@ -361,7 +361,9 @@ window, lower quality, hardware acceleration); it never turns the 3D's frame rat
 The phone layout's hits bar (R35-8): Live at 700 px and narrower puts the page's Autopilot,
 Blinder, Drop, a fog or haze button and Blackout in a fixed bar at the bottom (the same tiles,
 the same holds), padded by the safe-area insets, and pads the page by the bar's height so the last
-row scrolls clear of it. Not while the page is edited.
+row scrolls clear of it. Not while the page is edited. A play (R36-10) gets GO and Back there instead
+(a theatre tablet rests where the bar is, so no Fog and no one-tap Blackout under the hand);
+Blackout stays once, in the GO strip, with the lock's hold.
 
 ## Browser extras
 

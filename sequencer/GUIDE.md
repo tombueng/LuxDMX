@@ -332,6 +332,9 @@ On a phone (Live, 700 px wide and narrower) the hits stay at the bottom of the s
 **Autopilot** (when the page has one), **Blinder**, **Drop**, the fog or **Haze** button and **Blackout**, each at least
 44 px, above the phone's home bar. They're the page's own buttons (holding works, keys and Tab reach them), the page
 scrolls so its last row is clear of the bar, and the bar steps aside while you edit the page.
+In a play (GO plays a play) the bar holds **GO** and **Back** instead: a hand holding a tablet rests
+there, so nothing in it fogs or blacks out in one tap. Blackout is then only in the GO strip at the
+top, once, and wants holding on a page locked for the show, as everywhere on Live.
 On a tablet or phone a dialog doesn't open with the focus in a field to type in, so the on-screen keyboard doesn't cover its
 buttons: a tap on the field brings it up (a question that's only there to be typed into, a name or a PIN, still opens in its
 field). With the keyboard up the dialog fits in what's left of the screen, its row of buttons at the foot stays in sight, and

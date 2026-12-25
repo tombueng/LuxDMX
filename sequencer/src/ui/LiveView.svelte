@@ -505,6 +505,9 @@
     const rank = (w: Widget) => (w.type === 'special' && (w.do === 'blinder' || w.do === 'drop') ? 0 : w.type === 'fog' || (w.type === 'special' && w.do === 'haze') ? 1 : -1);
     const big = ws.map((w, i) => [rank(w), i, w] as const).filter(([r]) => r >= 0).sort((a, b) => a[0] - b[0] || a[1] - b[1]).slice(0, 3).map(([, , w]) => w);
     const l = app.liveList, ap = ws.find((w) => w.type === 'special' && w.do === 'autopilot');
+    // A play (R36-10): GO and Back under the thumb, nothing that fogs or blacks out in one tap where a
+    // hand holding a tablet rests. Blackout stays once, in the GO strip (a hold there when locked).
+    if (page.go !== false && l && isPlay(l)) return [{ id: 'bar-go', type: 'list', list: l.id, action: 'go', label: 'GO' }, { id: 'bar-back', type: 'list', list: l.id, action: 'back', label: 'Back' }];
     const canAuto = page.go !== false && !!l && !isPlay(l) && l.cues.length > 1 && (!app.locked || app.autopilot);
     return [...(ap ? [ap] : canAuto ? [BAR_AUTO] : []), ...big, ...(app.locked ? [] : [BAR_BO])];
   });
