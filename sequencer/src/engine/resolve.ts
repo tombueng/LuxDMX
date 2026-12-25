@@ -145,7 +145,9 @@ export const TIME_FAMILY: Partial<Record<string, 'color' | 'position' | 'beam'>>
   goboShake: 'beam', goboScroll: 'beam', gobo2Shake: 'beam', gobo2Scroll: 'beam',
 };
 // `tBy`: how far each family is (a cue with times of its own); not given: `t` for all
-export function lerpResolved(a: Resolved, b: Resolved, t: number, tIntensity = t, tDown?: number, tBy?: { color: number; position: number; beam: number }): Resolved {
+// `snap`: channels set by number that jump at the start instead of fading (a light's program or mode
+// channel: 120 Sound active fading to 0 walked through Auto, R35-1; engine.ts rawSnaps)
+export function lerpResolved(a: Resolved, b: Resolved, t: number, tIntensity = t, tDown?: number, tBy?: { color: number; position: number; beam: number }, snap?: ReadonlySet<string>): Resolved {
   const out: Resolved = { ...a };
   const tColor = tBy ? tBy.color : t;
   // (only what b sets: a cue names a few of the 41, not all of them)
@@ -167,7 +169,7 @@ export function lerpResolved(a: Resolved, b: Resolved, t: number, tIntensity = t
     out.raw = { ...(a.raw ?? {}) };
     for (const [ch, v] of Object.entries(b.raw)) {
       const from = a.raw?.[ch] ?? 0;      // nothing underneath: fade from zero (a list fading in or out)
-      out.raw[ch] = Math.round(from + (v - from) * t);
+      out.raw[ch] = snap?.has(ch) ? (t > 0 ? v : from) : Math.round(from + (v - from) * t);
     }
   }
   // (done fading, nothing underneath with cells of its own: just b's cells, shared, nothing worked out)

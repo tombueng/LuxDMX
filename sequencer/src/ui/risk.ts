@@ -2,7 +2,7 @@
 // the show. cueRisk reads every value of every light in a cue: for a deck of tiles on a 300-light
 // rig that was a quarter of a second on every render of Live.
 import { untrack } from 'svelte';
-import { cueRisk, isMachine, listRisk, MACHINE_PROGRAMS, MARK_SHORT, MARK_TITLE, riskOf, type MachineOf, type Mark, type Risk } from '../model/safety';
+import { cueRisk, isLaser, isMachine, isProgramChannel, listRisk, machineRisk, MACHINE_PROGRAMS, MARK_SHORT, MARK_TITLE, riskOf, type MachineOf, type Mark, type Risk } from '../model/safety';
 import { modeOf, typeMap } from '../model/library';
 import type { Cue, CueList, Show } from '../model/types';
 
@@ -10,14 +10,14 @@ import type { Cue, CueList, Show } from '../model/types';
 export function machines(show: Show): MachineOf {
   const types = typeMap(show);
   const modeFor = (fid: string) => { const f = show.fixtures.find((x) => x.id === fid); return f ? modeOf(types.get(f.typeId), f.mode) : undefined; };
-  const of: MachineOf = (fid) => { const m = modeFor(fid); return isMachine(m) ? riskOf(m!.channels.map((c) => c.attr)) : undefined; };
+  const of: MachineOf = (fid) => { const m = modeFor(fid); return isMachine(m) ? machineRisk(m!) : undefined; };
   // (a channel set by number: its own risk, or the machine's when it's one of its programs)
   of.channel = (fid, ch) => {
     const m = modeFor(fid), c = m?.channels[ch];
     if (!c) return undefined;
     const own = riskOf([c.attr]);
     if (own !== 'light') return own;
-    return isMachine(m) && (MACHINE_PROGRAMS as readonly string[]).includes(c.attr) ? riskOf(m!.channels.map((x) => x.attr)) : undefined;
+    return isMachine(m) && ((MACHINE_PROGRAMS as readonly string[]).includes(c.attr) || (isLaser(m) && isProgramChannel(c))) ? machineRisk(m!) : undefined;
   };
   return of;
 }
@@ -30,13 +30,13 @@ const machinesAt = (show: Show, rev: number) => (mach && mach.show === show && m
 function fastMachines(show: Show): MachineOf {
   const types = typeMap(show), byId = new Map(show.fixtures.map((f) => [f.id, f]));
   const modeFor = (fid: string) => { const f = byId.get(fid); return f ? modeOf(types.get(f.typeId), f.mode) : undefined; };
-  const of: MachineOf = (fid) => { const m = modeFor(fid); return isMachine(m) ? riskOf(m!.channels.map((c) => c.attr)) : undefined; };
+  const of: MachineOf = (fid) => { const m = modeFor(fid); return isMachine(m) ? machineRisk(m!) : undefined; };
   of.channel = (fid, ch) => {
     const m = modeFor(fid), c = m?.channels[ch];
     if (!c) return undefined;
     const own = riskOf([c.attr]);
     if (own !== 'light') return own;
-    return isMachine(m) && (MACHINE_PROGRAMS as readonly string[]).includes(c.attr) ? riskOf(m!.channels.map((x) => x.attr)) : undefined;
+    return isMachine(m) && ((MACHINE_PROGRAMS as readonly string[]).includes(c.attr) || (isLaser(m) && isProgramChannel(c))) ? machineRisk(m!) : undefined;
   };
   return of;
 }

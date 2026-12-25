@@ -33,8 +33,8 @@ export interface Face {
 }
 
 const GLYPH_LIST: Record<string, string> = { go: 'play', back: 'back', release: 'stop', flash: 'bolt', toggle: 'loop', solo: 'eye', select: 'note' };
-const GLYPH_SPECIAL: Record<string, string> = { blackout: 'moon', releaseAll: 'stop', tap: 'note', one: 'note', stopEffects: 'stop', blinder: 'sun', drop: 'effect', fadeOut: 'fade', nextPage: 'right', prevPage: 'left' };
-export const SPECIAL_NAME: Record<string, string> = { blackout: 'Blackout', releaseAll: 'Release all', tap: 'Tap', one: 'The 1', stopEffects: 'Stop effects', blinder: 'Blinder', drop: 'Drop', fadeOut: 'Fade out', nextPage: 'Next page', prevPage: 'Previous page' };
+const GLYPH_SPECIAL: Record<string, string> = { blackout: 'moon', releaseAll: 'stop', tap: 'note', one: 'note', stopEffects: 'stop', blinder: 'sun', drop: 'effect', fadeOut: 'fade', nextPage: 'right', prevPage: 'left', autopilot: 'loop', energy: 'effect', haze: 'fog' };
+export const SPECIAL_NAME: Record<string, string> = { blackout: 'Blackout', releaseAll: 'Release all', tap: 'Tap', one: 'The 1', stopEffects: 'Stop effects', blinder: 'Blinder', drop: 'Drop', fadeOut: 'Fade out', nextPage: 'Next page', prevPage: 'Previous page', autopilot: 'Autopilot', energy: 'Energy', haze: 'Haze' };
 const ACTION: Record<string, string> = { go: 'GO', back: 'BACK', toggle: 'ON / OFF', flash: 'FLASH', release: 'RELEASE', solo: 'SOLO', select: 'SONG' };
 
 export const holdsWhilePressed = (w: Widget) => (w.type === 'list' && w.action === 'flash') || (w.type === 'effect' && w.action === 'flash') || w.type === 'fog' || w.type === 'group'
@@ -47,6 +47,7 @@ export function faderValue(app: App, w: Widget, fresh = false): number {
   if (w.target === 'bpm') return (app.show.settings.bpm - 40) / 160;
   if (w.target === 'fxSpeed') return (Math.log(app.fxSpeed) / Math.log(4) + 1) / 2;
   if (w.target === 'fxSize') return app.fxSize / 2;
+  if (w.target === 'haze') return app.hazeLevel / Math.max(0.05, app.hazeMax);
   // (as on the console: a list that isn't playing sits at 0, its fader starts it)
   if (w.target === 'list') { if (!w.ref) return 1; const s = fresh ? app.engine.status(w.ref) : app.status[w.ref]; return s?.running && !s.releasing ? s.master : 0; }
   if (w.target === 'group') return w.ref ? app.groupMasters[w.ref] ?? 1 : 1;
@@ -60,6 +61,13 @@ export const SONG_NAME: Record<string, string> = { play: 'Play', next: 'Next son
 // (a phone gets the name once with the layout: one that doesn't change while it plays)
 export const SONG_STILL: Record<string, { label: string; glyph: string }> = {
   play: { label: 'Play / pause', glyph: 'play' }, next: { label: 'Next song', glyph: 'note' }, part: { label: 'Next part', glyph: 'right' } };
+// the autopilot's small line: off, or how often and by what (the music, its own tempo, a clock)
+export const MOOD_SAID: Record<string, string> = { music: 'by the music', steady: 'every look in turn', calm: 'calm', big: 'party' };
+export function autopilotSub(app: App): string {
+  if (!app.autopilot) return 'off · tap to start';
+  const by = app.tempoSource === 'music' ? '♪' : app.tempoSource === 'clock' ? 'clock' : app.tempoSource === 'song' ? 'song' : `${Math.round(app.bpm)} BPM`;
+  return `${app.autoHeld ? 'waits on a look' : `every ${app.autoEvery} bar${app.autoEvery === 1 ? '' : 's'}`} · ${by}`;
+}
 // the key and MIDI badge
 const keyOf = (w: Widget) => `${w.key ?? ''}${w.midi ? `${w.key ? ' · ' : ''}${w.midi.kind === 'note' ? 'N' : 'CC'}${w.midi.num}` : ''}`;
 function songFace(app: App, w: Widget & { type: 'song' }): Face {
@@ -123,13 +131,17 @@ export function widgetFace(app: App, w: Widget, manyLists = false, now = perform
     : w.type === 'fog' || w.type === 'group' || (w.type === 'special' && (w.do === 'blinder' || w.do === 'drop')) ? !!app.fogUntil[w.id]
     : w.type === 'special' && w.do === 'blackout' ? app.blackout
     : w.type === 'special' && w.do === 'fadeOut' ? app.fadedOut
+    : w.type === 'special' && w.do === 'autopilot' ? app.autopilot
+    : w.type === 'special' && w.do === 'energy' ? app.autopilot && app.moodNow !== 'steady'
+    : w.type === 'special' && w.do === 'haze' ? app.hazeOn
     : false;
   const label = w.label || (w.type === 'group' ? grp?.name : w.type === 'preset' ? pre?.name : w.type === 'list' ? list?.name : w.type === 'cue' ? cue?.name : w.type === 'effect' ? fx?.name
-    : w.type === 'fader' ? (w.target === 'grand' ? 'Grand master' : w.target === 'bpm' ? 'Tempo' : w.target === 'fxSpeed' ? 'FX speed' : w.target === 'fxSize' ? 'FX size' : w.target === 'group' ? grp?.name : list?.name ?? fx?.name)
+    : w.type === 'fader' ? (w.target === 'grand' ? 'Grand master' : w.target === 'bpm' ? 'Tempo' : w.target === 'fxSpeed' ? 'FX speed' : w.target === 'fxSize' ? 'FX size' : w.target === 'haze' ? 'Haze level' : w.target === 'group' ? grp?.name : list?.name ?? fx?.name)
     : w.type === 'special' ? SPECIAL_NAME[w.do] : w.type === 'cuelist' ? list?.name : '') || (w.type === 'label' ? '' : '(missing)');
   const glyph = w.type === 'list' ? GLYPH_LIST[w.action] : w.type === 'group' ? 'bolt' : w.type === 'fog' ? 'fog' : w.type === 'preset' ? (pre?.kind === 'color' ? 'palette' : pre?.kind === 'position' ? 'position' : 'sun') : w.type === 'special' ? GLYPH_SPECIAL[w.do] : undefined;
   const color = w.color ?? list?.color ?? (w.type === 'effect' ? '#ffaa1c' : w.type === 'fog' ? '#8a94a3' : w.type === 'group' ? '#36d6e7' : w.type === 'preset' ? presetHex(pre)
-    : w.type === 'special' && w.do === 'blackout' ? '#f33abc' : w.type === 'special' && w.do === 'fadeOut' ? '#9a6bff' : w.type === 'special' && (w.do === 'blinder' || w.do === 'drop') ? '#f5f7fa' : '#45d85c');
+    : w.type === 'special' && w.do === 'blackout' ? '#f33abc' : w.type === 'special' && w.do === 'fadeOut' ? '#9a6bff' : w.type === 'special' && (w.do === 'blinder' || w.do === 'drop') ? '#f5f7fa' : (w.type === 'special' && w.do === 'haze') || (w.type === 'fader' && w.target === 'haze') ? '#8a94a3'
+    : w.type === 'special' && w.do === 'energy' ? '#ffaa1c' : w.type === 'special' && w.do === 'autopilot' ? '#36d6e7' : '#45d85c');
   const left = w.type === 'fog' && app.fogUntil[w.id] ? Math.max(0, (app.fogUntil[w.id] - now) / 1000) : 0;
 
   let sub = '', bar: number | undefined;
@@ -153,6 +165,9 @@ export function widgetFace(app: App, w: Widget, manyLists = false, now = perform
     sub = f ? (f.to === 0 ? 'fading out' : 'coming back') : app.fadedOut ? 'out · tap to come back' : `${w.seconds ?? 5} sec to black`;   // (the face writes it in capitals: "5 S" read oddly)
     if (f) bar = Math.max(0, Math.min(1, f.to === 0 ? 1 - g / Math.max(0.01, f.from) : g / Math.max(0.01, f.to)));
   }
+  else if (w.type === 'special' && w.do === 'autopilot') sub = autopilotSub(app);
+  else if (w.type === 'special' && w.do === 'energy') sub = MOOD_SAID[app.moodNow] + (app.moodNow === 'music' && app.music.on && app.music.section !== 'none' ? ` · ${app.music.section}` : '');
+  else if (w.type === 'special' && w.do === 'haze') sub = !app.hazers.length ? 'no hazer in the show' : `${app.hazeOn ? (app.blackout ? 'paused · blackout' : 'on') : 'off'} · ${Math.round(app.hazeLevel * 100)} %`;
   else if (w.type === 'special' && w.do === 'one') sub = `beat ${app.barBeat + 1} of 4${app.oneBy ? '' : ' · press on a 1'}`;
   else if (w.type === 'special') sub = w.do === 'tap' ? `${Math.round(app.bpm)} BPM${app.midiBpm !== null ? ' · clock' : ''}` : w.do === 'blackout' ? (app.blackout ? 'ON' : '') : w.do === 'blinder' ? 'HOLD · all white' : w.do === 'drop' ? `HOLD · white, strobe${app.show.fixtures.some((f) => app.caps(f.id).fog) ? ', fog' : ''}` : '';
   if (missing) sub = 'its target is gone';
@@ -165,7 +180,7 @@ export function widgetFace(app: App, w: Widget, manyLists = false, now = perform
   if (bar !== undefined) face.bar = bar;
   if (w.type === 'fader') {
     const v = faderValue(app, w);
-    face.fader = { v, text: w.target === 'bpm' ? `${app.bpm} BPM` : w.target === 'fxSpeed' ? `${app.fxSpeed >= 1 ? +app.fxSpeed.toFixed(1) : `1/${+(1 / app.fxSpeed).toFixed(1)}`}×` : w.target === 'fxSize' ? `${Math.round(app.fxSize * 100)}%` : `${Math.round(v * 100)}%` };
+    face.fader = { v, text: w.target === 'haze' ? `${Math.round(app.hazeLevel * 100)}%` : w.target === 'bpm' ? `${app.bpm} BPM` : w.target === 'fxSpeed' ? `${app.fxSpeed >= 1 ? +app.fxSpeed.toFixed(1) : `1/${+(1 / app.fxSpeed).toFixed(1)}`}×` : w.target === 'fxSize' ? `${Math.round(app.fxSize * 100)}%` : `${Math.round(v * 100)}%` };
     // (a MIDI fader not caught up yet: where the hardware is, so you know which way to move it)
     if (app.pickupAt?.id === w.id) face.sub = `MIDI at ${Math.round(app.pickupAt.v * 100)}%: move it to ${Math.round(v * 100)}% to take over`;
   }

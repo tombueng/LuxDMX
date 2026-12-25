@@ -12,7 +12,7 @@
 
   let { onclose }: { onclose: () => void } = $props();
   const list = $derived(app.liveList);
-  const lamps = $derived(app.show.fixtures.filter((f) => app.kinds[f.id] !== 'fog' && app.kinds[f.id] !== 'sfx').length);
+  const lamps = $derived(app.show.fixtures.filter((f) => app.kinds[f.id] !== 'fog' && app.kinds[f.id] !== 'sfx' && app.kinds[f.id] !== 'laser').length);
   // quiet to big; what isn't a look (all off, smoke, machines) is in neither half
   const sorted = $derived(list ? looksFor(app.show, list, lamps, machines(app.show)).map((c) => c.id) : []);
   const calm = $derived(sorted.slice(0, Math.ceil(sorted.length / 2))), big = $derived(sorted.slice(Math.floor(sorted.length / 2)));
@@ -47,10 +47,10 @@
       <div class="all" role="group" aria-label="Looks of {list.name}">
         {#each list.cues as c, i (c.id)}
           <div class="lk"><label><input type="checkbox" checked={c.auto !== false} onchange={(e) => { const v = (e.target as HTMLInputElement).checked; set((id) => (id === c.id ? v : list.cues.find((x) => x.id === id)!.auto !== false)); }} /> <span class="faint">{cueNumber(list, i)}.</span> {c.name}</label>
-            {#if app.autoEnergy}<select value={energyOf(c) ?? ''} onchange={(e) => setEnergy(c, (e.target as HTMLSelectElement).value)} aria-label="Energy of {c.name}" title="When the music is like this, Auto GO picks it"><option value="">never by the energy</option><option value="calm">calm</option><option value="medium">medium</option><option value="big">big</option></select>{/if}</div>
+            {#if app.autoEnergy || app.autoMood}<select value={energyOf(c) ?? ''} onchange={(e) => setEnergy(c, (e.target as HTMLSelectElement).value)} aria-label="Energy of {c.name}" title="When the music is like this, Auto GO picks it"><option value="">never by the energy</option><option value="calm">calm</option><option value="medium">medium</option><option value="big">big</option></select>{/if}</div>
         {/each}
       </div>
-      {#if app.autoEnergy}
+      {#if app.autoEnergy || app.autoMood}
         <p class="faint">By the energy: calm looks in a breakdown, medium ones in the groove and the build, big ones from the drop on. Each look's energy is set by how big it is; change it here.</p>
         <label class="hit"><input type="checkbox" checked={app.autoHit} onchange={(e) => (app.autoHit = (e.target as HTMLInputElement).checked)} /> On a drop, the Drop's hit too for a bar (white, strobe{app.show.fixtures.some((f) => app.caps(f.id).fog) ? ', fog' : ''}: within the strobe and fog limits)</label>
       {/if}

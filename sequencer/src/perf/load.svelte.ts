@@ -13,6 +13,8 @@ export const LEVEL_NAME = ['Low', 'Medium', 'High'] as const;
 const PERIOD = 25;                                // ms between output frames (40 a second)
 const LATE = 10;                                  // a frame this much later than due is late
 const WINDOW = 5000;                              // the display and the governor look back this far
+export const LAG_WINDOW = 60_000;                 // input lag: the presses of the last minute
+export const LAG_SLOW = 100;                      // ms: from here a press feels late (said, with what helps)
 
 export class Load {
   // the quality chosen (the most the drawing may do)
@@ -41,6 +43,39 @@ export class Load {
   worst = $state(0);                              // the longest gap between two output frames (ms)
   late = $state(0);                               // output frames late in the last WINDOW
   get lowered() { return this.level < this.quality || this.level2d < this.quality || this.uiEvery > 1; }
+  // Input lag (R35-9): from a press (the event's own time) to the next frame on screen, the last
+  // LAG_WINDOW. With a slow graphics card the main thread sits blocked in the 3D's drawing, which
+  // `cpu` can't see (it times only the page's own work): "Busy 25 %" while a Blinder took a third
+  // of a second to land. Shown, with what helps; the 3D's frame rate is never lowered for it.
+  lag = $state(0);                                // ms, the typical press of late (the 75th percentile)
+  lagWorst = $state(0);                           // ms, the slowest of them
+  lagCount = $state(0);                           // presses measured in the window
+  /** presses take long enough to notice (a few of them, the typical one 100 ms or more) */
+  get slowInput() { return this.lagCount >= 3 && this.lag >= LAG_SLOW; }
+  private lags: [number, number][] = [];          // [when, ms]
+  private lagWaiting = false;
+  /** a press happened at `ts` (an event's timeStamp, on performance.now()'s clock) */
+  pressed(ts: number) {
+    if (this.lagWaiting || typeof requestAnimationFrame === 'undefined' || (typeof document !== 'undefined' && document.hidden)) return;
+    this.lagWaiting = true;
+    // the frame after it: requestAnimationFrame runs just before the paint, a message posted from
+    // there runs just after it
+    requestAnimationFrame(() => {
+      const ch = new MessageChannel();
+      ch.port1.onmessage = () => { this.lagWaiting = false; ch.port1.close(); this.lagged(performance.now() - ts); };
+      ch.port2.postMessage(0);
+    });
+  }
+  /** a press took `ms` to show (exported for the tests) */
+  lagged(ms: number, now = performance.now()) {
+    if (!(ms >= 0) || ms > 10_000 || (typeof document !== 'undefined' && document.hidden)) return;   // (a hidden tab draws nothing: not lag)
+    this.lags.push([now, ms]);
+    while (this.lags.length && (now - this.lags[0][0] > LAG_WINDOW || this.lags.length > 60)) this.lags.shift();
+    const v = this.lags.map((x) => x[1]).sort((a, b) => a - b);
+    this.lag = Math.round(v[Math.min(v.length - 1, Math.floor(v.length * 0.75))]);
+    this.lagWorst = Math.round(v[v.length - 1]);
+    this.lagCount = v.length;
+  }
 
   private ticks: number[] = [];                   // when each output frame ran
   private work: [number, number][] = [];          // [when, ms] of the page's own work
@@ -118,5 +153,12 @@ export class Load {
   }
 }
 export const load = new Load();
+// every press and key on the page (passive, first): its time to the next frame
+export function watchInput(target: Window = window) {
+  const f = (e: Event) => load.pressed(e.timeStamp);
+  target.addEventListener('pointerdown', f, { capture: true, passive: true });
+  target.addEventListener('keydown', f, { capture: true, passive: true });
+  return () => { target.removeEventListener('pointerdown', f, { capture: true }); target.removeEventListener('keydown', f, { capture: true }); };
+}
 // (dev builds: the measuring scripts and tests read it)
 if (import.meta.env?.DEV && typeof window !== 'undefined') (window as unknown as { __luxload: Load }).__luxload = load;

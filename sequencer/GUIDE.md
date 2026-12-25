@@ -243,8 +243,14 @@ graphics driver, a VM: it drew one frame a second and GO came late); the 3D butt
    brushed) is no press. Foot switches that send a program change learn too (a press each time). A
    pad that isn't on a button yet is said once, never for a device nothing was learned from.
    **Follow the MIDI clock** (in the MIDI menu): a DAW, a drum machine or the band's sequencer sends
-   clock, and its tempo is the show's while it runs (the Tap button says *clock*; a tap does nothing
-   then). Start puts the chases on its beat one. While it runs it alone moves the beat (♪ hearing
+   clock, and its tempo is the show's while it runs (the Tap button says *clock*; a tap doesn't
+   change the tempo then). Start puts the chases on its beat one. DJ software often sends the clock
+   with no Start at all: the tempo is right, but nobody said where the beat is, so the app counts
+   every 24th tick from the first one as a beat, which can be a fraction of a beat off the music.
+   Press **The 1** on a 1 (or Tap on a beat, here or on the phone): the clock's tick nearest your
+   press becomes the beat (with The 1 also the 1 of the bar), and the beat stays on the clock's
+   ticks from then on, so it doesn't drift. A clock with a Start (a DAW) already says where the beat
+   is; there a press changes nothing and says so. While it runs it alone moves the beat (♪ hearing
    the PA a few ms later doesn't tug it). When the clock stops for a second the show's own tempo
    is back; the show's saved tempo is never changed by it. Its transport drives the song on the
    Timeline too (when the song has something on it): **Start** plays the song from its first
@@ -306,6 +312,10 @@ above it, in those words; a tap puts it away. Inside These are my lights and the
 44 px: the links, the Not sure box, the steppers, the Fine boxes, the arrows and the bins.
 On a phone the On stage switch says **Blind** in a word too (it was a grey dot), and from 385 px wide the show's name has
 its saved tick.
+On a phone (Live, 700 px wide and narrower) the hits stay at the bottom of the screen in a bar of their own: the
+**Autopilot** (when the page has one), **Blinder**, **Drop**, the fog or **Haze** button and **Blackout**, each at least
+44 px, above the phone's home bar. They're the page's own buttons (holding works, keys and Tab reach them), the page
+scrolls so its last row is clear of the bar, and the bar steps aside while you edit the page.
 On a tablet or phone a dialog doesn't open with the focus in a field to type in, so the on-screen keyboard doesn't cover its
 buttons: a tap on the field brings it up (a question that's only there to be typed into, a name or a PIN, still opens in its
 field). With the keyboard up the dialog fits in what's left of the screen, its row of buttons at the foot stays in sight, and
@@ -418,7 +428,7 @@ Three more demos come with their own room on the 3D stage:
   "enabled" value while armed, 0 while safe, so Arm opens both locks and one click shuts both. A
   machine's own programs (a flame projector's "Auto 1", a colour program on a spark machine) wait
   for Arm the same way, are cut off after the machine's longest time, never start from a jump, and
-  go to 0 with the rest when the output goes blind, the page closes or a frame fails. A cue that
+  go to their off with the rest when the output goes blind, the page closes or a frame fails. A cue that
   fires one by its channel number ("All channels") is marked like any other. A pyro device found
   over RDM that no library knows comes in with every channel waiting for Arm, until you tell its
   channels apart. On the box, set the output these machines are on to blackout on signal loss: a
@@ -428,6 +438,26 @@ Three more demos come with their own room on the 3D stage:
   can set off smoke detectors), "1×" for what fires once (confetti), "⚠" for the dangerous ones (flames, sparks, CO2),
   filled red while the machines are armed. Cues, live buttons, phone buttons and timeline
   items that fire one carry a mark (⚠, or 1× for confetti).
+- **Dark means dark.** Blackout, the grand master at 0, a group's master at 0 and going blind put
+  every light that runs a program of its own (a derby's "Sound active", a moving head's "Auto",
+  a colour macro, a laser's mode) to its off or manual range, at once: the masters only dim light,
+  so a light on its own program used to keep dancing through Blackout. Its off is the range its
+  channel calls off, none, blackout, closed or stop (else manual or DMX); 0 when nothing says. A
+  channel set by number (a raw value) that is a program jumps from one look to the next and never
+  fades through the programs between, so Release all goes straight from Sound to off, never through
+  Auto.
+- **Lasers.** A laser (an Open Fixture Library or QLC+ file filed as a laser, the built-in *DJ
+  laser*, or *It's a laser* ticked in the fixture editor) is treated like a machine: it shines only
+  while the machines are armed, waits for an off after arming like a flame, and one click on ARMED,
+  Blackout, the grand master at 0 or Blind put its mode to off and its colours and shutter to dark.
+  It's ⚠ in the fixture list, never part of a look the app makes, and *These are my lights* has a row
+  for lasers that gives them a *Laser* list of their own (its mode on Sound active) for Live. Unlike a
+  flame it isn't cut off after a few seconds. What the app can't do: make a laser eye-safe (that's
+  the laser, its power and where it points), know an off range a fixture file doesn't name (then it
+  sends 0, which on some lasers is a program: check the manual), or stop a laser running on its own
+  sound mode with no DMX connected. Use the laser's key switch and interlock, keep beams above the
+  audience, follow the local rules for show lasers. The 3D stage draws a laser as a box, no beams.
+  A GDTF laser comes in as an ordinary light: tick *It's a laser* in the editor.
 - **Winches (kinetics).** A winch's height (how far down its load is) moves only while the machines
   are armed, like a flame. Made safe (one click on ARMED, Blind, another show, closing the page, a
   reload) it stays where it was last sent, never 0: 0 is its top, and a winch sent there would run
@@ -504,7 +534,13 @@ Three more demos come with their own room on the 3D stage:
   blur and moving bits), and come back up after a few calm seconds. The chip in the stage's header says in a word how the page
   is doing: **Smooth**, **Busy: 84%** once the page works 80 % of its time or more or the drawing has given way, and
   **⚠ Late frames** when some DMX frames went out late because the computer was busy (its dot green, orange, red; the
-  numbers are in its title); open, it shows the output's frames a second and its longest gap, the graphics card's time
+  numbers are in its title), and **Slow to react: 180 ms** when presses take 100 ms or more to show
+  on the screen (measured from each press or key to the next frame drawn, the typical one of the
+  last minute). With a slow graphics card the page can be stuck in drawing the 3D stage while its
+  own work looks small, so "Busy" alone didn't say it. Open, it says plainly what helps: the stage
+  in 2D or hidden, a smaller 3D window, a lower drawing quality, and hardware acceleration in the
+  browser's settings. The 3D's frame rate is never lowered for it by itself; the first time it's
+  clearly slow (150 ms) a message says so once, at a moment when no other message is showing (it never wipes one that says what just went wrong). Open, it also shows the output's frames a second and its longest gap, the graphics card's time
   per 3D frame (where the browser says), and the **drawing quality** slider (Low, Medium, High:
   the most it may draw; High until you pick another, kept in this browser).
 - **Follow the music** (the ♪ in the top bar): the microphone listens for the kick drum and sets
@@ -541,8 +577,8 @@ Three more demos come with their own room on the 3D stage:
   Song Position and Continue go on from where it says (bar 5 beat 2 is the 2 of a bar), so the 1
   pressed by hand then just says so.
   **Sections** while it listens: *groove*, *breakdown* (the kick gone for two bars), *build* (no
-  kick, getting louder) and *drop* (the kick back hard after one of those). Said on the Auto GO
-  energy button. The input unplugged while listening: ♪ goes off and says so (with **Listen again**), the tempo
+  kick, getting louder) and *drop* (the kick back hard after one of those). Said on the Autopilot's
+  Energy pick and button. The input unplugged while listening: ♪ goes off and says so (with **Listen again**), the tempo
   goes back to the show's, and the sound effects play at full again.
 - **Sound effects**: "Sound pulse" makes lights pulse with the bass, "VU meter" fills a pixel bar
   (or a row of PARs) with the loudness. Both listen through ♪ (without it they just sit at full).
@@ -719,6 +755,19 @@ Three more demos come with their own room on the 3D stage:
   Off on a fog or haze machine stops its fog too; a cue recorded while haze runs from
   an earlier cue doesn't take the haze with it; and Live shows "Fog on · Stop" while a cue keeps a
   machine running (it stops until the next cue).
+- **A hazer is not a fog machine.** A fog machine makes thick fog in bursts, a hazer (a light with a
+  haze channel and no fog channel) is made to run low for hours. So a show with a hazer gets
+  **Haze** on its Live page (and on the phone remote): a tap switches it on at the show's level
+  for the night, it runs until you switch it off, and **Haze level** next to it sets that level
+  (25 % to begin with, kept with the show, no undo step for each move). The hazer's fan runs at half
+  while it does. Its limit is how thick, not how long: a live button never hazes past **60 %**
+  (the Haze level's top, and a hazer held up on a Fog button), changed with Ctrl+K "haze limit";
+  the fog limit's seconds don't count it. Blackout pauses it (it comes back with the lights), going
+  blind sends nothing, Release all and Ready for the next performance switch it off, closing the
+  page puts it to 0 with the machines, and a reload carries it on (a cold start, the laptop
+  switched on again, leaves it off and says so: nothing starts by itself on open). A show whose
+  own list already hazes the hazer (the templates' "Haze") keeps that list's button instead. The
+  Drop's burst fogs the fog machines only.
 - **Looks and plays.** In a list of looks (moods, a bar's or a church's buttons: picked by hand)
   a look sets the lights it names and leaves the rest as they are: "Hall" lights the hall, the
   church stays as it was (an effect on the church's lights keeps going too), and its card shows
@@ -854,7 +903,7 @@ Three more demos come with their own room on the 3D stage:
   phone. It gets the live page's buttons, faders, GO and Blackout, playing the show on this
   computer, so you can walk into the room with it. The page comes from your LuxDMX (no app on the
   phone, works without internet; the phone has to be on the box's network). It can only play, not
-  edit. The Blinder, Drop and fog buttons sit right above GO on the phone, Blackout takes holding
+  edit. The Autopilot, its Energy and Haze (with its level) are buttons there like any other. The Blinder, Drop and fog buttons sit right above GO on the phone, Blackout takes holding
   it a moment, and the phone keeps its screen on while it plays. The laptop says when a phone
   joins, lists them, and can take one off (a guest who scanned the code). A phone that locks or
   loses the Wi-Fi lets go of whatever it held within a second and a half, and says which link is
@@ -1032,18 +1081,31 @@ Three more demos come with their own room on the 3D stage:
   Ctrl+Z takes the new cue out again.
 - **Another show while this one lights the stage**: it asks. *Open it blind* keeps the lights as they
   are until you send the new show to the stage, *On stage* goes dark until you play something.
-- **Auto GO** (Live, next to GO): steps through the list on its own every 1 to 32 bars, on the
+- **Autopilot** (Live, on the GO bar; the first button on a DJ's Live page; on a phone also in the
+  bar at the bottom and on the phone remote): one tap and the looks change by themselves on the
+  beat. It plays the first look if nothing is on, changes every 4 bars, and listens to the music
+  (♪) when the browser lets it, or runs on the show's own tempo when it can't (no microphone, or
+  pressed on the phone before the laptop's microphone was ever allowed); a MIDI clock or a song
+  that's playing keeps the tempo as always. It says in one line what it does. Tap again and it
+  stops, the look stays. It never starts by itself: a DJ show opens dark with it off, and a reload
+  only carries on an autopilot that was already running. Next to it while it runs: how often
+  (**Auto GO**, every 1 to 32 bars), its **Energy** and which looks (*all*). Energy: *by the music*
+  (with ♪: calm looks in a breakdown, big ones on the drop, below), *every look in turn*, *calm*
+  (only the calm looks, twice as many bars between changes: dinner) or *party* (the big looks, half
+  as many bars). The **Energy** button on the page and the phone goes round by the music, calm,
+  party.
+- **Auto GO** (Live, next to GO, in the Autopilot's group): steps through the list on its own every 1 to 32 bars, on the
   beat, and starts over at the end. The bars count from **the 1** (see Follow the music: your press,
   the MIDI clock's Start, or the music's own guess; a song on the timeline knows its first
-  downbeat). A party on autopilot.
-  **energy** (the button beside it, with ♪ on): it goes by what the music does. In a breakdown a
+  downbeat). The Autopilot is Auto GO with the music's energy and a first look in one tap.
+  **By the music** (the Energy pick beside it, with ♪ on): it goes by what the music does. In a breakdown a
   calm look on the next bar, and twice the bars between changes (a slow calm wash); in a build and
   after a drop half of them; on the drop itself a big look on its first kick, not a bar later, and
   the drop is taken as bar one. Which looks are calm, medium or big: the *all* list, per look (a
   DJ's show from These are my lights has them set; untagged looks go by how bright and busy they
   are). Ticked there too: *On a drop, the Drop's hit too for a bar*. The music only decides what
   is picked when a change is due, the same music plays the same looks. Until ♪ hears something,
-  Auto GO goes as before.
+  every look in turn.
   A GO by hand in between doesn't get stepped over half a second later: the next automatic one
   waits for the bar after. A look picked by hand (the first dance) stays: Auto GO *waits* on it
   (said next to it) until the next GO. The screen stays on while Live shows and while anything runs by
@@ -1053,9 +1115,12 @@ Three more demos come with their own room on the 3D stage:
   dinner and *The big ones* for the party. GO by hand still plays every look.
   **Release** switches it off too, and the message offers the way back to the look that was on.
   The tempo can also be typed in: Ctrl+K "tempo" (or "tap"); on Live the key for Tap is **N**.
-  Every Tap does the same thing from wherever it's pressed: it sets the show's tempo, or, while ♪
-  listens, it corrects the music (see Follow the music) without touching the show's saved tempo;
-  while a song plays or a MIDI clock runs it says so and changes nothing.
+  Every Tap does the same thing from wherever it's pressed, the phone remote's too: it sets the
+  show's tempo, or, while ♪ listens, it corrects the music (see Follow the music) without touching
+  the show's saved tempo; while a song plays or a MIDI clock with a Start runs it says so on the
+  laptop and changes nothing (a clock with no Start: it puts the beat on the clock's nearest tick,
+  see Follow the MIDI clock). A tapped tempo is saved with the show but makes no Undo step and no
+  version: a night of taps doesn't bury your edits.
   On a phone **Tap** is right beside it, with the tempo on it: tap along with the song. Every Tap
   (the GO bar's, the top bar's, a Live button, its key, a MIDI pad) counts the moment your finger
   comes down, timed by the press itself, not when a busy page got round to it. (The phone remote
@@ -1087,7 +1152,8 @@ Three more demos come with their own room on the 3D stage:
   minutes** unless you set another (type "60 / 5", or 0 for no limit). Every press counts, the Fog
   button held, the Drop's burst, a MIDI pad, pressed again and again: over the limit a press is cut
   short (*Fog for 3.0 s only*) or held back (*Fog holds back ... Again in 2 min*), and the button says
-  *rests N s* until it can again. Fog timers and Timeline songs fog as they were made.
+  *rests N s* until it can again. Fog timers and Timeline songs fog as they were made. Hazers
+  aren't counted: they have the haze limit (above, A hazer is not a fog machine).
 - **Blackout** puts a pink frame round the whole screen while it's on, so it's never missed. In
   Live it's the button on the GO bar (and B on the keyboard); elsewhere the top bar's. Whichever
   you pressed (also Ctrl+K "Blackout on", the console's `blackout`, the phone remote, or Enter held
@@ -2440,7 +2506,10 @@ again** if you'd rather have them found from the sound anew (Undo puts yours bac
 **Versions: the show as it was yesterday.** The app keeps older copies of each show by itself,
 in this browser: the show as it opened, at the first change of each session; every 15 minutes
 while you edit; and before something big (a file or a backup replacing it, **Renumber this list**,
-going back to a version). **Keep a version now** keeps one by hand, before the dress say. Open them
+going back to a version). **Keep a version now** keeps one by hand, before the dress say, and
+that one is pinned: the limit below never drops it (**Unpin** lets it go like the others). Only real
+edits make versions: tapping the tempo all night, the Tempo fader on Live or a song's tempo picked
+for GO don't (they're saved with the show, but they're no Undo steps either). Open them
 from Shows (**Versions of this show…**), the menu (*Versions of this show (what changed, go
 back)…*) or Ctrl+K "versions". Each one says when, why, and how many lights and cues it had.
 - **What changed** lists what's different now: cues new, gone or changed, and for a changed one
@@ -2456,7 +2525,7 @@ back)…*) or Ctrl+K "versions". Each one says when, why, and how many lights an
   is never a loss. The boxes, the show's name and a lock's PIN stay as they are now.
 
 They're kept in this browser's IndexedDB, packed small (a 500 KB play is about 30 KB): up to 40 a
-show or 10 MB, the oldest go first; deleting the show deletes its versions. They aren't in a show
+show or 10 MB, the oldest go first (pinned ones never, and they don't count); deleting the show deletes its versions. They aren't in a show
 file or a backup. A browser that doesn't let the app keep them (some private windows) keeps them
 only while the page is open, and the dialog says so.
 

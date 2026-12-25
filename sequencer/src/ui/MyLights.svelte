@@ -43,6 +43,8 @@
     row({ key: 'bar', icon: 'bar', what: 'LED bars', hint: 'A row of LEDs you control one by one', name: 'Bar', kinds: ['bar'], count: 0, max: 512, spots: ['floor', 'floorfront', 'back', 'front'],
       types: ['gen-bar8', 'gen-bar12', 'gen-bar16', 'gen-bar24'] }),
     row({ key: 'strobe', icon: 'bolt', what: 'Strobes', hint: 'Flash only. For their own button, never in a look', name: 'Strobe', kinds: ['strobe'], count: 0, max: 512, spots: ['back', 'front'], types: ['gen-strobe'] }),
+    // (a laser: never in a look, a button of its own on Live that runs its Sound active, only while armed, R35-1)
+    row({ key: 'laser', icon: 'laser', what: 'Lasers', hint: 'A button of their own on Live, never in a look. They only shine while you hold Arm', name: 'Laser', kinds: ['laser'], count: 0, max: 16, spots: ['back', 'front', 'floor'], types: ['gen-laser'] }),
     row({ key: 'fog', icon: 'fog', what: 'Fog or haze', hint: 'Makes the beams show', name: 'Fog', kinds: ['fog'], count: 0, max: 16, spots: ['floor', 'floorfront'], types: ['gen-fog', 'gen-hazer', 'gen-haze1'] }),
   ]);
   let sizeId = $state('medium');
@@ -110,7 +112,7 @@
     return (Object.keys(at) as (keyof typeof at)[]).flatMap((l) => { const xs = across(line[l].map((x) => x.n)); return line[l].flatMap((x, k) => xs[k].map((v, i) => ({ id: `${l}${x.r.key}${i}`, x: v, y: at[l], key: x.r.key }))); });
   });
   const H = $derived(Math.max(24, Math.min(70, (92 * size.d) / size.w)));
-  const COLOR: Record<string, string> = { par: 'var(--orange)', head: 'var(--cyan)', bar: 'var(--violet)', strobe: '#fff', fog: 'var(--muted)' };
+  const COLOR: Record<string, string> = { par: 'var(--orange)', head: 'var(--cyan)', bar: 'var(--violet)', strobe: '#fff', fog: 'var(--muted)', laser: '#3ddc6a' };
 
   let made = $state<{ play?: boolean; dj?: boolean; looks: number; lights: typeof patch.lights; heads: string[]; lamps: string[]; unsure: { what: string; ids: string[] }[] } | null>(null), working = $state(false), err = $state('');
   async function make() {
@@ -121,7 +123,7 @@
       const lights = patch.lights, looks = await startMyRig(haves, size, name, purpose);
       const ids = app.show.fixtures.map((f) => f.id);
       const unsure = unsureRows.map((u) => ({ what: u.what, ids: app.show.fixtures.filter((f) => f.typeId === u.type).map((f) => f.id) })).filter((u) => u.ids.length);
-      made = { play: forPlay, dj: purpose === 'dj', looks, lights, heads: ids.filter((i) => app.caps(i).position), lamps: ids.filter((i) => app.kinds[i] !== 'fog' && app.kinds[i] !== 'sfx'), unsure };
+      made = { play: forPlay, dj: purpose === 'dj', looks, lights, heads: ids.filter((i) => app.caps(i).position), lamps: ids.filter((i) => app.kinds[i] !== 'fog' && app.kinds[i] !== 'sfx' && app.kinds[i] !== 'laser'), unsure };
       ui.stage3d = draws3dFast();      // (a computer that draws 3D in software starts in 2D)
     } catch (e) { err = (e as Error).message; } finally { working = false; }
   }

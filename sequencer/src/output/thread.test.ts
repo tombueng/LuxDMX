@@ -113,3 +113,31 @@ it('an e2e moving the engine clock on (app/clock.ts): a 10 s fade on the wire is
   expect(sent.at(-1)).toBe(255);                        // over
   vi.useRealTimers();
 });
+
+it('the page going (bye, R35-7): its safe look last on every box channel, then the channels shut and nothing more', async () => {
+  vi.resetModules();
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+  const sent: number[][] = [];
+  let closed = 0, ended = 0;
+  const g = globalThis as unknown as { self: unknown; postMessage: unknown; close: unknown };
+  g.self = globalThis; g.postMessage = () => {}; g.close = () => { ended++; };
+  await import('./thread');
+  const say = (data: unknown) => (globalThis as unknown as { onmessage: (e: { data: unknown }) => void }).onmessage({ data });
+  const s = emptyShow();
+  s.fixtures.push({ id: 'fl', name: 'Flame', typeId: 'gen-flame', mode: '', universe: 0, address: 1, x: 0.5, y: 0.5 } as never);
+  const port = { postMessage: (m: { data?: Uint8Array }) => { if (m.data) sent.push([...m.data.slice(0, 2)]); }, close() { closed++; } };
+  say({ t: 'init', origin: performance.timeOrigin });
+  say({ t: 'show', json: JSON.stringify(s) });
+  say({ t: 'policy', quiet: false, blind: null });
+  say({ t: 'port', key: 'box', port, outputs: [{ en: true, uni: 0 }] });
+  say({ t: 'inputs', v: { armed: true, live: { fl: { flame: 1 } } } });
+  vi.advanceTimersByTime(200);
+  const before = sent.length;
+  say({ t: 'bye', frames: [[0, new Uint8Array(512)]] });
+  expect(sent.length).toBe(before + 1);
+  expect(sent.at(-1)).toEqual([0, 0]);
+  expect([closed, ended]).toEqual([1, 1]);
+  vi.advanceTimersByTime(500);
+  expect(sent.length).toBe(before + 1);                  // (nothing after it)
+  vi.useRealTimers();
+});

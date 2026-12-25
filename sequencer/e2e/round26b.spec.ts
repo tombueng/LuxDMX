@@ -157,9 +157,10 @@ test.describe('the music\'s energy (set-128 as the microphone)', () => {
     await openConnected(page);
     await djShow(page);
     await page.locator('.strip').getByLabel('Auto GO').selectOption('2');
-    const energy = page.locator('.strip').getByRole('button', { name: /^energy/ });
-    await energy.click();
-    await expect(energy).toHaveAttribute('aria-pressed', 'true');
+    const energy = page.locator('.strip').getByLabel('Energy', { exact: true });
+    await energy.selectOption('music');
+    await expect(energy).toHaveValue('music');
+    await expect.poll(() => page.evaluate(() => (window as any).__luxdmx.autoEnergy)).toBe(true);
     // the log, in the page: what the music does and which look is on, every 10 ms, for one loop of the track and a half
     const log = page.evaluate((secs) => new Promise<{ t: number; sec: string; e: string; one: string }[]>((res) => {
       const a = (window as any).__luxdmx, out: { t: number; sec: string; e: string; one: string }[] = [], t0 = performance.now();

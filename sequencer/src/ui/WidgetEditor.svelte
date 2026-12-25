@@ -66,7 +66,7 @@
       const [t, ref] = (e.target as HTMLSelectElement).value.split(':');
       w.target = t as typeof w.target; w.ref = ref;
     }}>
-      <option value="grand">Grand master</option><option value="bpm">Tempo</option><option value="fxSpeed">FX speed (every effect)</option><option value="fxSize">FX size (every effect)</option>
+      <option value="grand">Grand master</option><option value="bpm">Tempo</option><option value="fxSpeed">FX speed (every effect)</option><option value="fxSize">FX size (every effect)</option>{#if app.hazers.length || w.target === 'haze'}<option value="haze">Haze level (the hazers, all night)</option>{/if}
       <optgroup label="Cue list level">{#each app.show.cueLists as l (l.id)}<option value="list:{l.id}">{l.name}</option>{/each}</optgroup>
       <optgroup label="Effect level">{#each app.show.effects as e (e.id)}<option value="effect:{e.id}">{e.name}</option>{/each}</optgroup>
       <!-- (a group's level: the dance floor, the shelves; the first fader a bar owner reaches for, and it wasn't there) -->
@@ -113,7 +113,9 @@
       <option value="tap">Tap the tempo</option><option value="one">The 1 (press on the first beat of a bar)</option><option value="stopEffects">Stop effects (the cues' own too, until the next cue)</option>
       <option value="blinder">Blinder: every light white while held</option><option value="drop">Drop: white, strobes and a fog burst while held</option>
       <option value="fadeOut">Fade out to black (and back in on the next press)</option>
-      <option value="nextPage">Next page (PageDown does it too)</option><option value="prevPage">Previous page (PageUp)</option></select></label>
+      <option value="nextPage">Next page (PageDown does it too)</option><option value="prevPage">Previous page (PageUp)</option>
+      <option value="autopilot">Autopilot on / off (the looks by themselves, with the music)</option><option value="energy">The autopilot's energy (by the music, calm, party)</option>
+      <option value="haze">Haze on / off (the hazers at their level, all night)</option></select></label>
     {#if w.do === 'drop'}
       <!-- (a strobe hit without smoke: the Drop fogged every time, review 17) -->
       <label class="check"><input type="checkbox" checked={!w.noFog} onchange={(e) => { if ((e.target as HTMLInputElement).checked) delete w.noFog; else w.noFog = true; }} /> With a fog burst</label>

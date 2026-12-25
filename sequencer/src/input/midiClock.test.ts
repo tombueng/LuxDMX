@@ -13,10 +13,23 @@ describe('MIDI clock', () => {
     const r = c.tick(30 * (60000 / 120 / 24) + 80);
     expect(r.bpm).toBe(120);
   });
-  it('Start makes the next tick beat one, then every 24th; no Start, no beats', () => {
+  it('Start makes the next tick beat one, then every 24th; no Start: every 24th from the first tick of the run (R35-3)', () => {
     const c = new MidiClock(); c.start();
     expect(feed(c, 120, 73).beats).toEqual([0, 24, 48, 72]);
-    expect(feed(new MidiClock(), 120, 73).beats).toEqual([]);
+    expect(feed(new MidiClock(), 120, 73).beats).toEqual([0, 24, 48, 72]);
+  });
+  it('no Start: a press puts the beat on the tick nearest it (The 1: and numbers the beats from it); a Start can\'t be moved (R35-3)', () => {
+    const g = 500 / 24, c = new MidiClock();
+    const run = (from: number, n: number) => { const out: { i: number; n?: number }[] = []; for (let i = from; i < from + n; i++) { const r = c.tick(i * g); if (r.beat) out.push({ i, ...(r.n !== undefined ? { n: r.n } : {}) }); } return out; };
+    run(0, 30);
+    expect(c.phase(37.4 * g, false)).toBeCloseTo(37 * g, 6);       // a tap a bit after tick 37 (in the future: counted on)
+    expect(run(30, 50).map((x) => x.i)).toEqual([37, 61]);
+    expect(c.phase(70.6 * g, true)).toBeCloseTo(71 * g, 6);        // The 1 near tick 71
+    expect(run(80, 60)).toEqual([{ i: 95, n: 1 }, { i: 119, n: 2 }]);
+    c.phase(126 * g, false);                                       // a tap after it: the beat moves, the 1's bars stay
+    expect(run(140, 30)).toEqual([{ i: 150, n: 3 }]);
+    c.start();
+    expect(c.phase(171 * g, true)).toBeUndefined();
   });
   it('a pause starts over; a quiet clock is said', () => {
     const c = new MidiClock(); feed(c, 120, 30);

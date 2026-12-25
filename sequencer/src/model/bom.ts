@@ -370,7 +370,7 @@ export function bomOf(show: Show, opts: BomOpts = {}): Bom {
   const cables = dmx.length + power.length;
   const rigMin = hung.length * 15 + (lights.length - hung.length) * 8 + cables * 2 + Math.ceil(feeds / 6) * 30 + Math.ceil(unis.length / 2) * 15;
   const trussMin = trussM * 12 + towers.length * 45 + hoists * 30 + corners.length * 5 + decks.length * 10;
-  const focusMin = lights.filter((l) => l.k === 'mover').length * 10 + lights.filter((l) => l.k !== 'mover' && l.k !== 'fog' && l.k !== 'sfx').length * 4;
+  const focusMin = lights.filter((l) => l.k === 'mover').length * 10 + lights.filter((l) => l.k !== 'mover' && l.k !== 'fog' && l.k !== 'sfx' && l.k !== 'laser').length * 4;
   const h = (min: number) => Math.round((min / 60) * 2) / 2;    // (to the half hour)
   const crew = (key: string, item: string, hours: number, note?: string) => { if (hours > 0) rows.push({ group: 'crew', key, id: key, item, ...(note ? { note } : {}), qty: hours, unit: 'h', rent: rate, buy: rate }); };
   crew('crew.rig', 'Rigging the lights (hanging, safeties, cabling)', h(rigMin), `${lights.length} lights, ${cables} cables`);

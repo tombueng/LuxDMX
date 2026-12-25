@@ -130,7 +130,7 @@ describe('format 1.5.0', () => {
     const s = parseShow(JSON.stringify(old));
     expect(s.settings.quiet).toBeUndefined();
     expect(s.pages[0].widgets[0].whileLocked).toBeUndefined();
-    expect(JSON.parse(serializeShow(s)).formatVersion).toBe('1.9.0');
+    expect(JSON.parse(serializeShow(s)).formatVersion).toBe('1.11.0');
     const church = JSON.parse(serializeShow(template('Church')));
     expect(church.settings.quiet).toBe(true);
     church.pages = [{ id: 'p', name: 'P', widgets: [{ id: 'f', type: 'fader', target: 'grand', whileLocked: true }] }];

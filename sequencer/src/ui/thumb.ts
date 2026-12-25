@@ -67,7 +67,7 @@ export function stageSvg(fixtures: Fixture[], looks: Record<string, Resolved>, k
       parts.push(`<circle cx="${x}" cy="${y}" r="${(r * 0.85).toFixed(1)}" fill="none" stroke="#5a6472" stroke-width="1.3" stroke-dasharray="2.2 1.8"/>`);
       continue;
     }
-    if (kinds[f.id] === 'fog' || kinds[f.id] === 'sfx') {
+    if (kinds[f.id] === 'fog' || kinds[f.id] === 'sfx' || kinds[f.id] === 'laser') {
       const fog = l?.fog ?? l?.haze ?? 0;
       if (fog > 0.02) parts.push(`<circle cx="${x}" cy="${y}" r="${(r * 2.6).toFixed(1)}" fill="#cfd8e3" opacity="${(0.25 * fog).toFixed(2)}"/>`);
       parts.push(`<rect x="${(+x - r).toFixed(1)}" y="${(+y - r * 0.6).toFixed(1)}" width="${(r * 2).toFixed(1)}" height="${(r * 1.2).toFixed(1)}" rx="1.2" fill="#1c232d" stroke="#3b4450" stroke-width="0.6"/>`);

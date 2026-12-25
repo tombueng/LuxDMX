@@ -20,6 +20,11 @@ export default defineConfig({
     launchOptions: {
       executablePath: process.env.CHROME ||
         `${process.env.HOME}/.cache/ms-playwright/chromium_headless_shell-1243/chrome-headless-shell-linux64/chrome-headless-shell`,
+      // The box's bridge window in a process of its own, as a real box's is (another site than the
+      // app). The headless shell otherwise put it in the app's renderer: with the 3D stage open the
+      // wire dropped to 9-12 frames a second, measuring the harness, not the app (R35-7). The fake
+      // box is on localhost for this (e2e/helpers.ts FAKE), the app on 127.0.0.1.
+      args: ['--site-per-process'],
     },
   },
   webServer: [

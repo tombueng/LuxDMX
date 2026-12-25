@@ -55,7 +55,9 @@ test('every template plays on the box: its first look on the wire, a button per 
     // the effect machines, each a button; fog or haze; Blinder and Drop unless it's a play
     const machines = page.locator('.live [data-widget^="sfx-"]');
     await expect(machines, name).toHaveCount(rig.machines);
-    await expect(page.locator('.live [data-widget="fog"]'), name).toHaveCount(1);
+    // (a hazer alone gets Haze instead of a held Fog since R35-5, or the template's own Haze list
+    // when that already hazes it: Church has only a hazer and that list)
+    expect(await page.locator('.live').getByRole('button', { name: /^(Fog|Haze)\b/ }).count(), name).toBeGreaterThan(0);
     await expect(page.locator('.live [data-widget="blinder"], .live [data-widget="drop"]'), name).toHaveCount(name === 'Theatre' ? 0 : 2);
     // the first look (GO), on the wire
     await page.keyboard.press('Space');

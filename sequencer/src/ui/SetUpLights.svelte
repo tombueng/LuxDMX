@@ -24,7 +24,7 @@
 
   let { ids, onclose }: { ids: string[]; onclose: () => void } = $props();
   const kind = (x: string) => app.kinds[x] ?? 'other';
-  const lights = $derived(ids.map((x) => app.show.fixtures.find((f) => f.id === x)).filter((f): f is Fixture => !!f && kind(f.id) !== 'fog' && kind(f.id) !== 'sfx'));
+  const lights = $derived(ids.map((x) => app.show.fixtures.find((f) => f.id === x)).filter((f): f is Fixture => !!f && kind(f.id) !== 'fog' && kind(f.id) !== 'sfx' && kind(f.id) !== 'laser'));
   $effect(() => { if (!lights.length) onclose(); });
   const heads = $derived(lights.filter((f) => kind(f.id) === 'mover'));
   const room = $derived(roomFor(app.show.settings.stage3d));

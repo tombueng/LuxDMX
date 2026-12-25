@@ -19,7 +19,12 @@ export const HELD: ChannelAttr[] = ['hoist'];
 export const isHeld = (a: string) => (HELD as string[]).includes(a);
 // A machine that waits for Arm (it has a gated channel): its own programs (built-in effects and
 // colour programs) can fire it too, so they wait for Arm as well, and mark a cue as it does.
-export const isMachine = (m: FixtureMode | undefined) => !!m && m.channels.some((c) => isGated(c.attr));
+// A laser (R35-1) is one too: it waits for Arm like a flame, its own programs and modes (Auto,
+// Sound active) with it, but runs as long as a look keeps it (no time limit) and is never in a look
+// by itself. Its type's modes say so (`laser`: an OFL or QLC+ "Laser", the library's, or ticked in
+// the type's editor).
+export const isLaser = (m: FixtureMode | undefined) => !!m?.laser;
+export const isMachine = (m: FixtureMode | undefined) => !!m && (!!m.laser || m.channels.some((c) => isGated(c.attr)));
 // a winch (its LED ball is still a light: it isn't a machine in the lists, only on the wire)
 export const isKinetic = (m: FixtureMode | undefined) => !!m && m.channels.some((c) => isHeld(c.attr));
 // A winch's own programs and control channels (a wave program, homing, a reset) move it too: while
@@ -72,6 +77,67 @@ const quiet = (r: { label: string; kind?: string }) => r.kind === 'open' || r.ki
 // a machine program's off: its first range when that says so ("Off", "No function"), else 0
 export const PROGRAM_QUIET = /\b(off|no\s*function|none|nothing|closed?|stop(ped)?|standby|idle|disabled?|blackout|no\s*effect|manual)\b/i;
 export const programOff = (c: Pick<Channel, 'ranges'>) => (c.ranges?.[0]?.from === 0 && PROGRAM_QUIET.test(c.ranges[0].label ?? '') ? c.ranges[0].to : 0);
+// A light's own programs and modes (R35-1): its built-in effects and colour programs, and a channel
+// by number whose ranges say Auto or Sound active next to an off (a laser's or a party light's mode
+// channel). Blackout, a master at 0 and the safe frames put them at their off at once (masters only
+// scale what makes light: a laser on Sound active kept scanning through Blackout), and they jump
+// from one value to the next instead of fading through the programs in between.
+const OFF_STRONG = /\b(off|no\s*function|none|nothing|closed?|stop(ped)?|standby|idle|disabled?|blackout|no\s*effect|dark)\b/i;
+const OFF_WEAK = /\b(manual|dmx)\b/i;
+// (never "Lamp off", a reset or the power: a discharge lamp switched off takes minutes to strike again)
+const NOT_PROGRAM = /\b(lamp|reset|power|fan|motor)\b/i;
+const AUTOISH = /\b(auto|sound|music|programs?|programmes?|macros?|show|chase|random|jump|fade)\b/i;
+const offIn = (r: { label: string; kind?: string }, re: RegExp) => r.kind !== 'strobe' && !NOT_PROGRAM.test(r.label) && (r.kind === 'closed' || re.test(r.label));
+export function isProgramChannel(c: Pick<Channel, 'attr' | 'ranges' | 'fine'>): boolean {
+  if (c.fine) return false;
+  if ((MACHINE_PROGRAMS as readonly string[]).includes(c.attr)) return true;
+  return (c.attr === 'raw' || c.attr === 'control') && !!c.ranges?.some((r) => AUTOISH.test(r.label) && !NOT_PROGRAM.test(r.label)) && c.ranges.some((r) => offIn(r, OFF_STRONG));
+}
+// Its off: 0 when 0 is in a range that says off (or nothing says anything), else the middle of the
+// first range that says off ("Laser off", "Blackout", "No function", closed), then one that says
+// manual or DMX (no program running)
+export function programSafe(c: Pick<Channel, 'ranges'>): number {
+  const rs = c.ranges ?? [];
+  for (const re of [OFF_STRONG, OFF_WEAK]) {
+    const offs = rs.filter((r) => offIn(r, re));
+    if (!offs.length) continue;
+    if (offs.some((r) => r.from <= 0)) return 0;
+    return Math.round((offs[0].from + offs[0].to) / 2);
+  }
+  return 0;
+}
+// A light's program and mode channels (R35-1, model/safety.ts isProgramChannel) and their off, per mode
+const programsOf = new WeakMap<FixtureMode, { i: number; safe: number }[]>();
+export function programChannels(m: FixtureMode): { i: number; safe: number }[] {
+  let g = programsOf.get(m);
+  if (!g) { g = m.channels.flatMap((c, i) => (isProgramChannel(c) ? [{ i, safe: programSafe(c) }] : [])); programsOf.set(m, g); }
+  return g;
+}
+// (as a set of channel keys: raw numbers on them jump, never fade, resolve.ts lerpResolved)
+const snapOf = new WeakMap<FixtureMode, ReadonlySet<string> | null>();
+export function rawSnaps(m: FixtureMode | undefined): ReadonlySet<string> | undefined {
+  if (!m) return undefined;
+  let s = snapOf.get(m);
+  if (s === undefined) { const p = programChannels(m); s = p.length ? new Set(p.map((x) => String(x.i))) : null; snapOf.set(m, s); }
+  return s ?? undefined;
+}
+
+// A laser's channels that make it shine, for the gate and the safe frames: its programs and modes,
+// a dimmer, a shutter (and the light's colour channels, mixed beams). Its pattern, size or speed
+// don't light it by themselves; but a laser that names no off anywhere gets all its programs gated.
+export const LASER_LIGHT = ['intensity', 'red', 'green', 'blue', 'white', 'amber', 'uv', 'shutter', 'strobe'];
+export function laserGated(m: FixtureMode): { i: number; safe: number }[] {
+  const programs = m.channels.flatMap((c, i) => (isProgramChannel(c) ? [{ i, c }] : []));
+  const withOff = programs.filter(({ c }) => c.ranges?.some((r) => offIn(r, OFF_STRONG)));
+  return [
+    ...(withOff.length ? withOff : programs).map(({ i, c }) => ({ i, safe: programSafe(c) })),
+    ...m.channels.flatMap((c, i) => (!c.fine && LASER_LIGHT.includes(c.attr) ? [{ i, safe: c.attr === 'shutter' ? closedOf(c) : 0 }] : [])),
+  ];
+}
+// (a shutter's closed value: its closed range's middle, else 0)
+const closedOf = (c: Pick<Channel, 'ranges'>) => { const r = c.ranges?.find((x) => x.kind === 'closed' || /\bclosed?\b/i.test(x.label)); return r ? Math.round((r.from + r.to) / 2) : 0; };
+// what a machine fixture risks, for its rows and marks (a laser: dangerous, it can hurt eyes)
+export const machineRisk = (m: FixtureMode): Risk => (m.laser ? 'hazard' : riskOf(m.channels.map((c) => c.attr)));
 export function safeDefault(c: Channel, machine: boolean): number {
   const d = c.default ?? 0;
   if (d === 0) return 0;
@@ -86,7 +152,7 @@ export function safeDefault(c: Channel, machine: boolean): number {
     const q = c.ranges?.find((r) => r.kind === 'open') ?? c.ranges?.find(quiet);
     return q ? Math.round((q.from + q.to) / 2) : 0;
   }
-  if (machine && (MACHINE_PROGRAMS as readonly string[]).includes(c.attr)) return d <= programOff(c) ? d : 0;
+  if (machine && (MACHINE_PROGRAMS as readonly string[]).includes(c.attr)) return d <= programOff(c) ? d : programSafe(c);
   return d;
 }
 // the words for a channel whose default was taken back, for mend's note
@@ -135,7 +201,7 @@ export function listRisk(show: Pick<Show, 'cueLists'>, id: string, machineOf?: M
 // for Arm as well, but nothing goes bang, and a play's every scene change moves one)
 export type Mark = '' | 'once' | 'hazard' | 'winch';
 export const MARK_TITLE: Record<Exclude<Mark, ''>, string> = {
-  hazard: 'Fires a machine (flames, sparks or CO2): only while armed',
+  hazard: 'Fires a machine (flames, sparks or CO2) or runs a laser: only while armed',
   once: 'Fires confetti (once): only while armed',
   winch: 'Moves scenery on a winch (a curtain, a drop, a hoist): only while armed',
 };
@@ -153,5 +219,5 @@ export const RISK_HINT: Record<Risk, string> = {
   light: 'Safe to try as often as you like.',
   atmosphere: 'Repeatable. Fog can set off smoke detectors and uses fluid.',
   once: 'Used up when it fires (confetti). Only fires while the machines are armed.',
-  hazard: 'Flames, sparks or CO2. Only fires while the machines are armed, and never from scrubbing the timeline.',
+  hazard: 'Flames, sparks, CO2 or a laser. Only fires while the machines are armed, and never from scrubbing the timeline.',
 };

@@ -5,7 +5,7 @@ import { emptyShow } from '../model/format';
 import { addStandardPresets } from '../content/presets';
 import { aimsOf, djLooks, starterLooks } from '../content/looks';
 import { caps as capsOf, kindOf, modeOf, typeMap } from '../model/library';
-import { myRig, type Have } from '../content/myRig';
+import { laserList, myRig, type Have } from '../content/myRig';
 import type { StageSize } from '../stage3d/geometry';
 import { quietRoom } from '../content/quiet';
 
@@ -30,11 +30,15 @@ export async function startMyRig(haves: Have[], size: Partial<StageSize>, name: 
   const types = typeMap(s), byId = new Map(s.fixtures.map((f) => [f.id, f])), aim = aimsOf(s);
   const rigCaps = (id: string) => {
     const f = byId.get(id)!, m = modeOf(types.get(f.typeId), f.mode), c = capsOf(m), k = kindOf(m);
-    return { color: c.color, position: c.position, cct: c.cct, aim: aim(id), cells: c.cells > 1, light: k !== 'fog' && k !== 'strobe' && k !== 'sfx' && (c.intensity || c.color || c.white || c.cct) };
+    return { color: c.color, position: c.position, cct: c.cct, aim: aim(id), cells: c.cells > 1, light: k !== 'fog' && k !== 'strobe' && k !== 'sfx' && k !== 'laser' && (c.intensity || c.color || c.white || c.cct) };
   };
   const { list, effects } = dj ? djLooks(s, rigCaps, newId, 'Looks') : starterLooks(s, rigCaps, newId, 'Looks');
-  if (dj) { s.settings.stage3d = { ...(s.settings.stage3d ?? {}), act: 'dj' }; s.settings.strobeMax = DJ_STROBE_MAX; }
+  // (and the Autopilot first on its Live page: one tap and the looks follow the music, R35-4)
+  if (dj) { s.settings.stage3d = { ...(s.settings.stage3d ?? {}), act: 'dj' }; s.settings.strobeMax = DJ_STROBE_MAX; s.settings.autopilot = true; }
   s.cueLists.push(list); s.effects.push(...effects);
+  // (the lasers: a button of their own, never in a look, R35-1)
+  const laser = laserList(s, newId);
+  if (laser) s.cueLists.push(laser);
   const P = play ? { id: newId('l'), name: 'The play', cues: [], end: 'stop' as const, play: true, record: 'changes' as const } : undefined;
   if (P) { s.cueLists.unshift(P); s.settings.stage3d = { ...(s.settings.stage3d ?? {}), act: 'none' }; quietRoom(s); }
   await app.startShow(s);

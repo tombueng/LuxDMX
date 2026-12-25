@@ -411,6 +411,8 @@ export const TEMPLATES: Template[] = [
       placeIn(done, 'club');
       // (a new DJ show: the strobe at most half its fastest, a kinder start; Find anything changes it)
       done.settings.strobeMax = 0.5;
+      // (and its Live page starts with the Autopilot, R35-4)
+      done.settings.autopilot = true;
       return done;
     },
   },

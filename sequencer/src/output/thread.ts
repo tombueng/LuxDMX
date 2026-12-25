@@ -29,7 +29,8 @@ export type ToThread =
   | { t: 'outputs'; key: string; outputs: { en: boolean; uni: number }[]; pixels?: number[] }
   | { t: 'box'; key: string; fps: number; drops: number }
   | { t: 'drop'; key: string }
-  | { t: 'link'; on: boolean; url: string; proto: LinkProto };
+  | { t: 'link'; on: boolean; url: string; proto: LinkProto }
+  | { t: 'bye'; frames: [number, Uint8Array][] };   // the page is going: its safe look, then nothing more
 export type FromThread =
   | { t: 'held'; held: Record<string, number> }
   | { t: 'stats'; rate: number; worst: number; late: number; quiet: boolean; link: boolean; paced?: Record<string, Paced> }
@@ -232,6 +233,21 @@ self.onmessage = (e: MessageEvent<ToThread>) => {
       break;
     }
     case 'drop': { const p = ports.get(m.key); p?.port.close(); ports.delete(m.key); break; }
+    // The page is going (pagehide): its safe look (fog and the machines off) out on every box's
+    // channel, after every frame this thread sent, then the channels shut and the thread ends. The
+    // page's own 'bye' to the box's window doesn't get there when that window runs in another
+    // process (a real box always does: another site) and the page is torn down right after: Chromium
+    // drops it, and the last thing the box had was the look before (a flame at full, R35-7).
+    case 'bye': {
+      for (const p of ports.values()) {
+        for (const [uni, data] of m.frames) if (!p.outputs.length || p.outputs.some((o) => o.en && o.uni === uni)) p.port.postMessage(dmxMessage(uni, data));
+        p.port.close();
+      }
+      ports.clear();
+      if (link.on) for (const [uni, data] of m.frames) linkSend(uni, data, performance.now());
+      self.close();
+      break;
+    }
     case 'link':
       link.on = m.on; link.url = m.url; link.proto = m.proto;
       if (m.on) linkOpen(); else { clearTimeout(link.retry); link.ws?.close(); link.ws = null; link.ready = false; }

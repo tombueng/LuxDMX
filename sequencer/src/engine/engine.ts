@@ -9,7 +9,7 @@
 //   - the programmer (what you're editing) on top
 //   - then the effects (from cues, or started by hand), then the live layer (fog buttons), then
 //     the grand master and blackout
-import { isHeld, enableValue, isGated, isMachine, MACHINE_PROGRAMS, MAX_ON, KINETIC_CTL, kineticOff } from '../model/safety';
+import { isHeld, enableValue, isGated, isLaser, isMachine, isProgramChannel, laserGated, programChannels, programSafe, rawSnaps, MACHINE_PROGRAMS, MAX_ON, KINETIC_CTL, kineticOff } from '../model/safety';
 import { FOGGY, type Cue, type CueAction, type CueList, type Effect, type FixtureMode, type Preset, type Resolved, type Show, type Values, type Fixture } from '../model/types';
 import { byShutter, headCellsOf, shutAt, capsOf, isLooks, isPlay, modeOf, typeMap } from '../model/library';
 import { isWide, placesOfLight, spansOf } from '../model/pixelLayout';
@@ -63,7 +63,9 @@ function smokeChannels(m: FixtureMode | undefined, r: Resolved): { i: number }[]
 }
 // which channels of a mode wait for the machines to be armed, and the longest each may stay on
 // (worked out once per mode)
-const gatedOf = new WeakMap<FixtureMode, { i: number; max: number; off: number }[]>();
+// (`safe`: what it's sent while safe: 0, or a program's off when that isn't at 0, model/safety.ts programSafe)
+interface Gated { i: number; max: number; off: number; safe: number }
+const gatedOf = new WeakMap<FixtureMode, Gated[]>();
 // a machine's own safety / enable channels and the value that enables it (model/safety.ts)
 const enableOf = new WeakMap<FixtureMode, { i: number; on: number; off: number }[]>();
 function enableChannels(m: FixtureMode | undefined): { i: number; on: number; off: number }[] {
@@ -104,21 +106,27 @@ function heldGroups(m: FixtureMode): HeldGroup[] {
 const heldKey = (id: string, g: HeldGroup) => `${id}:hoist${g.cell !== undefined ? `@${g.cell}` : ''}${g.slot ? `#${g.slot}` : ''}`;
 // `off`: the highest value that's still off (0; for a machine's program, its first range when it
 // says so, "Off" or "No function": a first range "Auto 1" is a program, not off)
-function gatedChannels(m: FixtureMode | undefined): { i: number; max: number; off: number }[] {
+// A laser (R35-1): its programs and modes (the one that says "Laser off" when it has one), a dimmer,
+// colour and shutter channels, with no time limit: it runs as long as a look keeps it, armed.
+function gatedChannels(m: FixtureMode | undefined): Gated[] {
   if (!m) return [];
   let g = gatedOf.get(m);
   // (a machine's own programs too: a flame projector's "Auto 1" fires it as surely as its fire channel)
   if (!g) {
     const machine = isMachine(m);
-    // (a program may run as long as the machine's longest: a spark machine's show program like its sparks)
-    const longest = Math.max(5, ...m.channels.filter((c) => isGated(c.attr)).map((c) => MAX_ON[c.attr] ?? 5));
-    g = m.channels.flatMap((c, i) => (isGated(c.attr) ? [{ i, max: MAX_ON[c.attr] ?? 5, off: 0 }]
-      : machine && (MACHINE_PROGRAMS as readonly string[]).includes(c.attr) ? [{ i, max: longest, off: c.ranges?.[0]?.from === 0 && PROGRAM_OFF.test(c.ranges[0].label ?? '') ? c.ranges[0].to : 0 }] : []));
+    const offOf = (c: FixtureMode['channels'][number]) => (c.ranges?.[0]?.from === 0 && PROGRAM_OFF.test(c.ranges[0].label ?? '') ? c.ranges[0].to : 0);
+    if (isLaser(m)) {
+      g = laserGated(m).map(({ i, safe }) => { const c = m.channels[i]; return { i, max: Infinity, off: (MACHINE_PROGRAMS as readonly string[]).includes(c.attr) || isProgramChannel(c) ? Math.max(offOf(c), safe) : safe, safe }; });
+    } else {
+      // (a program may run as long as the machine's longest: a spark machine's show program like its sparks)
+      const longest = Math.max(5, ...m.channels.filter((c) => isGated(c.attr)).map((c) => MAX_ON[c.attr] ?? 5));
+      g = m.channels.flatMap((c, i) => (isGated(c.attr) ? [{ i, max: MAX_ON[c.attr] ?? 5, off: 0, safe: 0 }]
+        : machine && (MACHINE_PROGRAMS as readonly string[]).includes(c.attr) ? [{ i, max: longest, off: offOf(c), safe: programSafe(c) }] : []));
+    }
     gatedOf.set(m, g);
   }
   return g;
 }
-
 export const GENTLE_LEVEL = 0.5, GENTLE_STROBE = 0.25;
 export class Engine {
   readonly players = new Map<string, ListPlayer>();
@@ -663,7 +671,7 @@ export class Engine {
         else plainLvl = Math.max(plainLvl, v.intensity ?? 0);
         const { intensity: _i, fog: _f, haze: _h, confetti: _c, bubbles: _b, flame: _fl, sparks: _s, co2: _co, ...ltp } = v;
         if (this.jumped.has(p.id) && ltp.hoist !== undefined) delete ltp.hoist;
-        s = lerpResolved(s, ltp, p.weightAt(now) * p.blend(fid, now));
+        s = lerpResolved(s, ltp, p.weightAt(now) * p.blend(fid, now), undefined, undefined, undefined, ltp.raw ? rawSnaps(modes.get(fid)) : undefined);
       }
       s.intensity = lvl;
       if (rec) { for (let k = 0; k < n; k++) if (rec[k] < plainLvl) rec[k] = plainLvl; s.cellLvl = rec; }
@@ -812,6 +820,7 @@ export class Engine {
     for (const { p } of order) {
       const w = p.weightAt(now);
       if (w <= 0) continue;
+      p.modes = modes;
       const look = p.look(now), quiet = this.jumped.has(p.id), master = this.masterOf(p);
       for (const [fid, v] of Object.entries(look)) {
         if (!stage[fid]) continue;
@@ -846,7 +855,7 @@ export class Engine {
           ltp.cellVals = Object.fromEntries(Object.entries(ltp.cellVals).map(([k, c]) => { const { hoist: _h, ...r } = c; return [k, r]; }));
         // (and a machine's own programs: a jump on the timeline never starts a flame program)
         if (quiet && (ltp.effectMacro !== undefined || ltp.colorMacro !== undefined) && isMachine(modes.get(fid))) { delete ltp.effectMacro; delete ltp.colorMacro; }
-        stage[fid] = lerpResolved(stage[fid], ltp, w * p.blend(fid, now));
+        stage[fid] = lerpResolved(stage[fid], ltp, w * p.blend(fid, now), undefined, undefined, undefined, ltp.raw ? rawSnaps(modes.get(fid)) : undefined);
       }
     }
     for (const [fid, m] of Object.entries(smoke)) Object.assign(stage[fid], m);
@@ -871,7 +880,7 @@ export class Engine {
         if (g) {
           const t = (now - g.at) / pFade;
           if (t >= 1 || t < 0) this.progFrom.delete(f.id);
-          else { const m = lerpResolved(g.from, s, t); Object.assign(s, m); s.intensity = m.intensity ?? s.intensity; }
+          else { const m = lerpResolved(g.from, s, t, t, undefined, undefined, s.raw ? rawSnaps(modes.get(f.id)) : undefined); Object.assign(s, m); s.intensity = m.intensity ?? s.intensity; }
         }
         this.progOut[f.id] = { ...s, color: s.color && { ...s.color } };
       }
@@ -982,8 +991,11 @@ export class Engine {
       }
       if (raw) s.raw = raw;
     }
+    // (the lights the masters put dark: their own programs go off below, R35-1)
+    let dark: Set<string> | undefined;
     for (const f of show.fixtures) {
       const s = stage[f.id], gm = gm0 * (byGroup?.get(f.id) ?? 1);
+      if (gm <= 0.002) (dark ??= new Set()).add(f.id);
       const cm = byCell?.get(f.id);
       if (cm) {
         // (cell levels to scale: the light's own for every cell when it has none of its own yet)
@@ -1056,6 +1068,11 @@ export class Engine {
       if (!buf) { buf = new Uint8Array(512); frames.set(ov.universe, buf); }
       ov.values.forEach((v, i) => { if (ov.address - 1 + i < 512) buf![ov.address - 1 + i] = v; });
     }
+    // Dark means dark (R35-1): Blackout, the grand master or a light's group master at 0 put its own
+    // programs and modes (a laser's or a derby's Sound active, a PAR's colour program) at their off at
+    // once, and a laser's dimmer, colour and shutter with them; the masters alone only scale what
+    // makes light. Over the channel wizard and anything patched on top, like the machines below.
+    if (dark) for (const f of here) if (dark.has(f.id)) { const m = modes.get(f.id); if (m) this.darken(f, m, frames); }
     // the machines last: a light (or the wizard) on a machine's address mustn't fire it. Their own
     // safety / enable channels follow the arming (the person's Arm opens both locks), written
     // before any gate: an enable patched over another machine's fire channel can't fire it either
@@ -1081,6 +1098,17 @@ export class Engine {
     // (a light not here tonight shows dark: nothing went out to it)
     for (const f of show.fixtures) if (f.absent && stage[f.id]) stage[f.id] = { ...stage[f.id], intensity: 0 };
     return { frames, stage, look };
+  }
+
+  // a light put dark by the masters: its programs at their off, a laser's light channels too
+  private darken(f: Fixture, m: FixtureMode, frames: Map<number, Uint8Array>) {
+    const put = [...programChannels(m), ...(isLaser(m) ? laserGated(m) : [])];
+    if (!put.length) return;
+    for (const s of spansOf(f, m)) {
+      const b = frames.get(s.universe);
+      if (!b) continue;
+      for (const { i, safe } of put) if (i >= s.from && i < s.from + s.count) { const at = s.at + i - s.from; if (at >= 0 && at < 512) b[at] = safe; }
+    }
   }
 
   // A winch on the wire, last of all (over raw numbers and the channel wizard too):
@@ -1179,17 +1207,17 @@ export class Engine {
   }
   // The machines on the wire (the stage keeps showing them): 0 while safe; armed, a shot needs its
   // channel to have been off first, and ends after its longest time on.
-  private gate(id: string, base: number, gated: { i: number; max: number; off: number }[], buf: Uint8Array, now: number) {
-    for (const { i, max, off } of gated) {
+  private gate(id: string, base: number, gated: Gated[], buf: Uint8Array, now: number) {
+    for (const { i, max, off, safe } of gated) {
       const at = base + i;
       if (at < 0 || at >= 512) continue;
       const key = `${id}:${i}`;
-      if (!this.armed) { buf[at] = 0; this.shots.delete(key); continue; }
+      if (!this.armed) { buf[at] = safe; this.shots.delete(key); continue; }
       const since = this.shots.get(key);
-      if (buf[at] <= off) this.shots.set(key, -1);
-      else if (since === undefined) buf[at] = 0;                        // on since before arming, or cut: waits for an off
+      if (buf[at] <= off || buf[at] === safe) this.shots.set(key, -1);
+      else if (since === undefined) buf[at] = safe;                     // on since before arming, or cut: waits for an off
       else if (since < 0) this.shots.set(key, now);                     // a shot starts
-      else if (now - since > max) { buf[at] = 0; this.shots.delete(key); }   // on too long: cut
+      else if (now - since > max) { buf[at] = safe; this.shots.delete(key); }   // on too long: cut
     }
   }
 

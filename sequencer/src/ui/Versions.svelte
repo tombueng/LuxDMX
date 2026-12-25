@@ -59,11 +59,11 @@
   </div>
   {#if err}<p class="err" role="alert">{err}</p>{/if}
   {#if open?.key === 'file'}<CompareList comparison={open.c} since={open.since} onjump={onclose} />{/if}
-  <p class="faint store">{#if app.versions.memoryOnly}This browser doesn't let the app keep them: they're kept only while this page is open.{:else}{app.versions.list.length} kept in this browser, {size(versionsBytes(app.versions.list))} (up to {MAX_PER_SHOW} or {MAX_BYTES_PER_SHOW / 1e6} MB a show; the oldest go first, pinned ones never). Deleting the show deletes them too.{/if}</p>
+  <p class="faint store">{#if app.versions.memoryOnly}This browser doesn't let the app keep them: they're kept only while this page is open.{:else}{app.versions.list.length} kept in this browser, {size(versionsBytes(app.versions.list))} (up to {MAX_PER_SHOW} or {MAX_BYTES_PER_SHOW / 1e6} MB a show; the oldest go first, pinned ones never: those kept by hand are pinned). Deleting the show deletes them too.{/if}</p>
   <ul class="list" aria-label="Versions">
     {#each app.versions.list as v (v.id)}
       <li>
-        <div class="when">{#if v.pinned}<span class="chip orange pin" title="Pinned: it never goes for the limits (the house version, for guest mode)"><Icon name="lock" size={11} />pinned</span> {/if}<b>{versionWhen(v.at)}</b> <span class="faint">{whySaid(v)} · {v.fixtures} light{v.fixtures === 1 ? '' : 's'} · {v.cues} cue{v.cues === 1 ? '' : 's'}{v.name !== app.show.meta.name ? ` · “${v.name}”` : ''}</span></div>
+        <div class="when">{#if v.pinned}<span class="chip orange pin" title="Pinned: it never goes for the limits (one kept by hand, or the house version for guest mode)"><Icon name="lock" size={11} />pinned</span> {/if}<b>{versionWhen(v.at)}</b> <span class="faint">{whySaid(v)} · {v.fixtures} light{v.fixtures === 1 ? '' : 's'} · {v.cues} cue{v.cues === 1 ? '' : 's'}{v.name !== app.show.meta.name ? ` · “${v.name}”` : ''}</span></div>
         <div class="toolbar">
           <button aria-expanded={open?.key === v.id} aria-label="What changed since {versionWhen(v.at)}" onclick={() => changes(v.id, v.at)}>What changed</button>
           <button disabled={busy} aria-label="Go back to the version of {versionWhen(v.at)}" onclick={() => back(v.id, v.at)}>Go back to this</button>

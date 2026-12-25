@@ -25,7 +25,7 @@
   const t = $derived(f ? app.types.get(f.typeId) : undefined);
   const room = $derived(roomFor(app.show.settings.stage3d));
   const mover = $derived(kind === 'mover');
-  const machine = $derived(kind === 'fog' || kind === 'sfx');
+  const machine = $derived(kind === 'fog' || kind === 'sfx' || kind === 'laser');
   // a bar or a strip without a ring or matrix layout: its face across and its depth can be set too
   const plainBar = $derived(kind === 'bar' && !app.modeOf(id)?.layout);
   const barCells = $derived(new Set(app.modeOf(id)?.channels.map((c) => c.cell).filter((c) => c !== undefined)).size || 1);
@@ -36,7 +36,7 @@
   const asComes = $derived(plainBar ? { h: BAR_FACE, d: BAR_DEPTH } : fixedLook ? FIXED_SIZE[fixedLook] : undefined);
   // a winch (kinetics): its soft limits are set here
   const winch = $derived(!!app.modeOf(id)?.channels.some((c) => c.attr === 'hoist'));
-  const sortOf = (k: string) => (k === 'mover' ? 'mover' : k === 'fog' || k === 'sfx' ? 'machine' : 'fixed');
+  const sortOf = (k: string) => (k === 'mover' ? 'mover' : k === 'fog' || k === 'sfx' || k === 'laser' ? 'machine' : 'fixed');
   const fx = (x: string) => app.show.fixtures.find((g) => g.id === x);
   const r1 = (v: number) => Math.round(v * 10) / 10 + 0;
 

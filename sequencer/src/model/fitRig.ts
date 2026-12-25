@@ -12,7 +12,7 @@ export interface FitLight { id: string; name: string; kind: FixtureKind; x: numb
 // the kinds that can stand in for one, nearest first (its own first)
 export const NEAR: Record<FixtureKind, FixtureKind[]> = {
   par: ['par', 'bar', 'dimmer', 'strobe'], bar: ['bar', 'par', 'dimmer'], mover: ['mover', 'par'], dimmer: ['dimmer', 'par', 'bar'],
-  strobe: ['strobe', 'par', 'bar'], fog: ['fog'], sfx: ['sfx'], other: ['other'],
+  strobe: ['strobe', 'par', 'bar'], fog: ['fog'], sfx: ['sfx'], laser: ['laser'], other: ['other'],
 };
 // (rows, then left to right: a front row and a back row of PARs meet row by row)
 export const byPlace = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.round(a.y * 3) - Math.round(b.y * 3) || a.x - b.x;

@@ -2,7 +2,7 @@
 // installs over to people who know nothing about lighting. The patch as a spreadsheet, out and back in
 // with a preview and one undo (R34-11).
 import type { Page } from '@playwright/test';
-import { channels, fresh, openConnected, resetFake, test, expect } from './helpers';
+import { FAKE, channels, fresh, openConnected, resetFake, test, expect } from './helpers';
 
 test.beforeEach(async () => { await resetFake(); });
 
@@ -164,7 +164,7 @@ test('R34-10 Shows: who each show is for, a search over names and clients, sorte
   // the client is in the show's file too
   const file = await page.evaluate(() => JSON.parse((window as any).__luxdmx.fileText()));
   expect(file.meta.client).toBe('Bakery Huber');
-  expect(file.formatVersion).toBe('1.9.0');
+  expect(file.formatVersion).toBe('1.11.0');
   // the sort is kept over a reload
   await page.reload();
   await page.locator('.top .show').click();
@@ -231,7 +231,7 @@ test('R34-7 the sheet for the client: who to call kept in the show, their button
   expect(text).toContain('Skip tonight');
   expect(text).toContain('tap Connect');
   expect(text).toContain('LuxDMX Link');
-  expect(text).toContain(`127.0.0.1:${process.env.FAKE_PORT ?? 8199}`);
+  expect(text).toContain(FAKE);
   expect(text).toContain('The lock is a child lock, not security');
   expect(text).toContain('Lichtverleih Maier, 0171 2345678');
   await expect(sheet.locator('svg')).toHaveCount(1);

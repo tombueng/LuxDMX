@@ -65,6 +65,7 @@
     t.physical = p;
   }
   const num = (e: Event) => (e.target as HTMLInputElement).valueAsNumber;
+  function setLaser(on: boolean) { for (const m of t.modes) { if (on) m.laser = true; else delete m.laser; } }
   // a channel still called "Channel 3" takes the name of what it does ("Red")
   function named(c: Channel) { if (/^Channel \d+$/.test(c.name) && c.attr !== 'raw') c.name = (ATTR_LABEL[c.attr] ?? c.name).split(' (')[0]; }
   function addChannel() { mode.channels.push({ name: `Channel ${mode.channels.length + 1}`, attr: 'raw' }); }
@@ -80,7 +81,7 @@
       'They go to the mode most like it when you save, and the addresses after them may need a look.', 'Delete mode'))) return;
     t.modes.splice(mi, 1); mi = 0;
   }
-  function addMode() { t.modes.push({ name: `Mode ${t.modes.length + 1}`, channels: [] }); mi = t.modes.length - 1; }
+  function addMode() { t.modes.push({ name: `Mode ${t.modes.length + 1}`, channels: [], ...(t.modes.some((m) => m.laser) ? { laser: true as const } : {}) }); mi = t.modes.length - 1; }
   function addRange(c: Channel) {
     const last = c.ranges?.[c.ranges.length - 1];
     if (!c.ranges) c.ranges = [];
@@ -297,6 +298,11 @@
         <label title="The beam's opening angle, narrowest and widest (the same twice without a zoom)">Beam ° <input type="number" min="0.5" max="180" step="0.5" value={t.physical?.beamDeg?.[0] ?? ''} placeholder="?" aria-label="Beam, narrowest" onchange={(e) => setBeam(0, num(e))} /> to <input type="number" min="0.5" max="180" step="0.5" value={t.physical?.beamDeg?.[1] ?? ''} placeholder="?" aria-label="Beam, widest" onchange={(e) => setBeam(1, num(e))} /></label>
         <span class="faint">From the data sheet, for the 3D stage. Not there? A patched light's Mounting tab measures the beam and checks which way it turns.</span>
       </div>
+      <!-- (a laser: every mode says so; it waits for Arm like the machines, R35-1) -->
+      <div class="row phys" role="group" aria-label="Laser">
+        <label title="A laser waits for Arm like a flame or a confetti cannon, and Blackout puts its mode to off"><input type="checkbox" checked={t.modes.some((m) => m.laser)} onchange={(e) => setLaser((e.target as HTMLInputElement).checked)} /> It's a laser</label>
+        <span class="faint">Then it only shines while the machines are armed, and Blackout, the grand master at 0 and Blind put its mode to off.</span>
+      </div>
     {/if}
     <div class="row foot">
       <button onclick={addChannel}>+ Channel</button>
@@ -347,6 +353,7 @@
     /* (!important: style.css's 38 px rule for fields outweighs a scoped selector) */
     td input:not([type=checkbox]), td select, td button, .foot button, .row button, .row select, .row input:not([type=checkbox]), .phys input:not([type=checkbox]), .modes button { min-height: 44px !important; }
     .tools .x, .range .x { min-width: 44px; min-height: 44px !important; }
+    .phys label:has(> input[type=checkbox]) { min-height: 44px; display: inline-flex; align-items: center; gap: .4rem; }
     .range input:not([type=checkbox]), .range select, .range button, .cellsbox input:not([type=checkbox]):not([type=radio]), .cellsbox select, .cellsbox button { min-height: 44px !important; }
   }
 </style>

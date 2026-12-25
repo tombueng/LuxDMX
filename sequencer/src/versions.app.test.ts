@@ -91,13 +91,16 @@ describe('versions of a show', () => {
     expect(JSON.stringify(app.show)).toBe(before);
   });
 
-  it('at most 40 a show, the oldest go first; deleting them goes for all of them', async () => {
+  it('at most 40 a show, the oldest go first (kept by hand: pinned, never, R35-6); deleting them goes for all of them', async () => {
     const { app } = await freshApp();
     smallShow(app);
-    for (let i = 0; i < 45; i++) { app.show.cueLists[0].cues[0].fade = i; await app.keepVersionNow(`v${i}`); }
-    expect(app.versions.list.length).toBe(40);
-    expect(app.versions.list[0].label).toBe('v44');
-    expect(app.versions.list.at(-1).label).toBe('v5');
+    await app.keepVersionNow('mine');
+    for (let i = 0; i < 45; i++) { app.show.cueLists[0].cues[0].fade = i; app.checkpoint(); await app.versions.keep(app.showId, app.lastSnap, 'timed', `v${i}`); }
+    const auto = app.versions.list.filter((v: { pinned?: true }) => !v.pinned);
+    expect(auto.length).toBe(40);
+    expect(auto[0].label).toBe('v44');
+    expect(auto.at(-1).label).toBe('v5');
+    expect(app.versions.list.filter((v: { pinned?: true }) => v.pinned).map((v: { label?: string }) => v.label)).toEqual(['mine']);
     // (deleteShow calls this after the show's own record; no IndexedDB for shows here)
     const { listVersions, deleteVersions } = await import('./store/versions');
     await deleteVersions(app.showId);

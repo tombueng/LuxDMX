@@ -97,7 +97,7 @@
   const seen = $derived(ui.patchSeen?.show === app.showId ? ui.patchSeen.seen : {});
   const mark = (id: string, v: Seen | undefined) => { const n: Record<string, Seen> = { ...seen }; if (v) n[id] = v; else delete n[id]; ui.patchSeen = { show: app.showId, seen: n }; };
   // (fog machines aren't lit here: nothing to say about them)
-  const walk = $derived(order.filter((x) => !app.caps(x.id).fog && app.kinds[x.id] !== 'sfx'));
+  const walk = $derived(order.filter((x) => !app.caps(x.id).fog && app.kinds[x.id] !== 'sfx' && app.kinds[x.id] !== 'laser'));
   const ok = $derived(walk.filter((x) => seen[x.id] === 'right').length), dark = $derived(walk.filter((x) => seen[x.id] === 'nothing'));
   const wrongColours = $derived(walk.filter((x) => seen[x.id] === 'mode'));
   let other = $state(false);                     // "another one came on": which one?

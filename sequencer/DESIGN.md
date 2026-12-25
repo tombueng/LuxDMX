@@ -74,6 +74,21 @@ model, change a mode: the show still works.
   them (intensity HTP, everything else latest takes precedence). Tap tempo / BPM for speed.
 - **Chasers and loops**: a cue list can loop, ping-pong, or follow a step time; loop start and end
   markers on the timeline.
+- **Autopilot** (R35-4): not a second engine, one switch over what was there: Auto GO (every 4
+  bars unless set), the music's energy when ♪ can listen (`navigator.permissions` says the
+  microphone is allowed, or the press was on this screen so the browser may ask), else the show's
+  own tempo, and the first look if the list isn't playing. `autoMood` (calm / party / every look in
+  turn) pins the energy by hand: calm takes breakdown looks at twice the bars, party drop looks at
+  half. It never starts on open: a DJ show (`settings.autopilot`) only puts the button first on its
+  Live page; a reload carries on what ran (the playback snapshot), a cold start doesn't.
+- **Haze** (R35-5): a hazer (a `haze` channel, no `fog` channel) runs for hours, a fog machine in
+  bursts, so they get different limits. Fog machines keep the fog limit (seconds in minutes, every
+  press counted); a hazer gets a level (`settings.haze.level`) and a ceiling (`settings.haze.max`,
+  60 %) for anything live, and no time limit. The Haze button's state is playback, not show: it's
+  added to the live layer each frame (`withHaze`, under the holds, so a held Fog button on a hazer
+  still wins, clamped to the ceiling), so Blackout (which already drops live machine values)
+  pauses it, `fogSafe` zeroes it on blind and page close, Release all / Ready / another show switch
+  it off. Lists and Timeline songs haze as made: the ceiling is for live hands, not for programming.
 - **Timeline shows** (later): tracks over time, cues and effects as clips, for installations and
   pre-programmed shows.
 
@@ -119,6 +134,31 @@ export default effect({
   machine's program only at its off. The output sends that (`engine/render.ts`), and mend puts
   it into the type when it comes in, saying so. Fog and strobes come only from looks, buttons and
   effects, which the strobe limit, the fog limit and Arm already watch (R34-1).
+- Masters scale light (intensity, colour, shutter), not a fixture's own programs, so a light whose
+  master is 0 (Blackout, the grand master, its group's) also gets every program channel (an
+  `effectMacro`/`colorMacro`, or a raw channel whose ranges name both an automatic program and an
+  off) put to its off value in the same frame (`engine.ts` `darken`, `model/safety.ts`
+  `programSafe`); `output/safe.ts` does the same for the frames sent when going blind, disarming or
+  the page closing. A raw program channel snaps in crossfades (`lerpResolved`'s `snap`), so no fade
+  passes through other programs (R35-1).
+- Lasers (`modes[].laser`, R35-1) are gated like machines (`isMachine`): their program channels and
+  light channels (`laserGated`) send their safe value until armed, and after arming until the look
+  has been off once; no time cut. The app can't guarantee a laser is eye-safe, only that DMX tells
+  it to be off while safe or dark.
+- A MIDI clock with no Start (R35-3): `input/midiClock.ts` counts a beat every 24 ticks from the
+  run's first tick; The 1 or a tap rephases to the tick nearest the press (`phase()`), so the beat
+  always sits on the clock's grid. Chosen over guessing the phase automatically: without Start
+  nothing in the clock says where the beat is. A clock with Start or Song Position can't be
+  rephased.
+- Tempo set live (Tap, the phone, the Tempo fader, a list's tempo on GO) goes through
+  `app.setLiveTempo`: saved and patched into the current Undo step (`history.retop`), never a step
+  or a version of its own (R35-6). The phone's Tap goes through `app.tapTempo`, the same rules as
+  the laptop's Tap (R35-2).
+- The page's last look as it goes (pagehide: fog and the machines off) goes two ways: to the box's
+  window (`bye`) and through the output thread's channel (`thread.ts` `bye`: after every frame the
+  thread sent, then the channel shuts and the thread ends). A real box's window is another site, so
+  another process, and Chromium drops the window message when the page is torn down right after;
+  the channel's message gets there (found with the e2e box in its own process, R35-7).
 
 ## Talking to LuxDMX
 
@@ -201,6 +241,11 @@ their safe value until it is armed itself, which no page can get past. Both are 
 firmware work, not in the app.
 
 ## A phone as a remote
+
+The phone page draws what the laptop sends generically (a label, a sub line, a glyph from a fixed
+set, on/off, a fader's value), so new live buttons need no firmware: the Autopilot, its Energy and
+Haze with its level (R35) went out as specials and a fader with existing glyphs (`loop`, `effect`,
+`fog`).
 
 The show stays on the laptop; a phone plays its live page through the box. The box serves the
 phone's page itself (`/remote`, plain JS, ~14 KB gzipped): no popup, no https, no app. Phones are
@@ -290,6 +335,21 @@ The app renders the show (effects included) into the box's own format: keyframe 
 then only the channels that changed, compressed in ~4 KB blocks. The box stores it (128 KB on every
 board, megabytes on 16 MB S3 boards), plays it as the lowest-priority source, and falls back to it
 when the console goes away. The box never needs to know about fixtures or effects.
+
+## Input lag (R35-9)
+
+The load chip used to judge the page by how much of each frame it worked. With a slow graphics card
+the page can be idle while the browser waits on the 3D frame, and presses still take a quarter of a
+second to show. So every press and key (`watchInput`, capture phase, passive) is timed from its
+event's own timestamp to the frame after the next paint (rAF, then a message-channel hop), one at
+a time; the typical one (p75) of the last minute is the chip's **Slow to react** at 100 ms and
+more, with the worst one beside it. It only says what helps (2D or hidden stage, smaller 3D
+window, lower quality, hardware acceleration); it never turns the 3D's frame rate down by itself.
+
+The phone layout's hits bar (R35-8): Live at 700 px and narrower puts the page's Autopilot,
+Blinder, Drop, a fog or haze button and Blackout in a fixed bar at the bottom (the same tiles,
+the same holds), padded by the safe-area insets, and pads the page by the bar's height so the last
+row scrolls clear of it. Not while the page is edited.
 
 ## Browser extras
 

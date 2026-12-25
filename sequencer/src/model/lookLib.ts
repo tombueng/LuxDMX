@@ -23,7 +23,7 @@ export interface MyLook { id: string; name: string; made: string; from: string; 
 // what a look carries from light to light (numbers 0..1 that mean the same on any light that has them)
 export const CARRY = ['intensity', 'white', 'amber', 'uv', 'cct', 'pan', 'tilt', 'strobe', 'zoom', 'focus', 'iris', 'frost'] as const;
 const CELL_KEYS = [...CELL_ATTRS, ...CELL_MOVES] as const;
-const LEFT_OUT: FixtureKind[] = ['fog', 'sfx'];
+const LEFT_OUT: FixtureKind[] = ['fog', 'sfx', 'laser'];
 const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const isColor = (c: unknown): c is Color => !!c && typeof c === 'object' && ['r', 'g', 'b'].every((k) => num((c as Record<string, unknown>)[k]));
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v));

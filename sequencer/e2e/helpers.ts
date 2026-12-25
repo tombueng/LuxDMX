@@ -29,7 +29,9 @@ export const test = base.extend<{ pageErrors: void }>({
 });
 export { expect };
 
-export const FAKE = `127.0.0.1:${process.env.FAKE_PORT ?? 8199}`;
+// (localhost: another site than the app's 127.0.0.1, so with --site-per-process (playwright.config.ts)
+// the box's bridge window gets a process of its own, as a real box's does, R35-7)
+export const FAKE = `localhost:${process.env.FAKE_PORT ?? 8199}`;
 
 export async function frames(host = FAKE): Promise<Record<string, { ch: number[]; count: number; first: number; last: number; prio?: number }>> {
   return (await fetch(`http://${host}/frames.json`)).json();
