@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { openPaper } from '../export/paper';
   import { radios } from './radios';
   // Rig costs and parts list: what the show's rig takes (lights, truss and rigging, cables, crew),
   // with rough pro prices to rent or to buy (model/bom.ts). Prices and quantities can be typed over
@@ -83,10 +84,7 @@
     catch { ui.toast('Copying isn\'t allowed here: use CSV instead'); }
   }
   function print() {
-    const w = window.open('', '_blank');
-    if (!w) { ui.toast('The browser blocked the new tab: allow popups for this page'); return; }
-    w.document.write(bomSheetHtml(app.show, bom, mode, okDays, okRate));
-    w.document.close();
+    if (!openPaper(bomSheetHtml(app.show, bom, mode, okDays, okRate))) ui.toast('The browser blocked the new tab: allow popups for this page');
   }
 </script>
 

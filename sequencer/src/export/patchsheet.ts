@@ -66,7 +66,7 @@ export function patchSheetHtml(show: Show): string {
   @media screen { body { max-width: 60rem; } .print { position: fixed; top: 1rem; right: 1rem; font: inherit; padding: .4rem 1rem; } }
   @media print { .print { display: none; } body { margin: 0; } }
 </style></head><body>
-<button class="print" onclick="print()">Print</button>
+<button class="print">Print</button>
 <h1>${esc(show.meta.name)}</h1><div class="sub">Patch${venue ? ` at ${esc(venue)}` : ''}, ${printedAt(show)} · ${here.length} fixtures${away.length ? ` (${away.length} not here tonight)` : ''}</div>
 ${tables || '<p>No fixtures yet.</p>'}
 ${away.length ? `<h2>Not here tonight</h2><p>${away.map((f) => esc(f.name)).join(', ')}</p>` : ''}

@@ -37,7 +37,7 @@ export function handoverHtml(show: Show, h: Handover): string {
   table { border-collapse: collapse; width: 100%; } td { padding: .25rem .5rem .25rem 0; border-bottom: 1px solid #ccc; vertical-align: top; } td:first-child { width: 7rem; } tr { break-inside: avoid; }
   .print { position: fixed; top: 1rem; right: 1rem; font: inherit; padding: .4rem 1rem; } @media print { .print { display: none; } body { margin: 0; } }
 </style></head><body>
-<button class="print" onclick="print()">Print</button>
+<button class="print">Print</button>
 <h1>${esc(show.meta.name)}</h1><div class="sub">Handover, ${printedAt(show)}</div>
 ${h.list ? `<p>Space plays <b>${esc(h.list)}</b>.</p>` : ''}<p class="big">On now: <b>${esc(h.now || 'nothing')}</b></p><p class="big">Next: <b>${esc(h.next || 'end of the list')}</b></p>
 ${h.also?.length ? `<p>Also playing: ${h.also.map(esc).join(', ')}</p>` : ''}

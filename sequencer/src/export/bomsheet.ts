@@ -26,7 +26,7 @@ export function bomSheetHtml(show: Show, b: Bom, mode: 'rent' | 'buy', days: num
   small { display: block; font-size: .78rem; } .n { text-align: right; white-space: nowrap; }
   tr.g th { background: #eee; border-top: 2px solid #999; } tfoot td { font-weight: 600; border-top: 2px solid #999; }
   .print { position: fixed; top: 1rem; right: 1rem; font: inherit; padding: .4rem 1rem; } @media print { .print { display: none; } body { margin: 0; } tr { break-inside: avoid; } }
-  </style></head><body><button class="print" onclick="print()">Print</button>
+  </style></head><body><button class="print">Print</button>
   <h1>${esc(show.meta.name)}: rig costs and parts list</h1>
   <p>Equipment ${how}, crew at ${eur(rate)} an hour. ${esc(printedAt(show))}</p>
   <p class="faint">An estimate: rough net prices of professional gear in EUR, not a quote. ${b.metres.truss ? `${b.metres.truss} m of truss, ` : ''}${b.metres.dmx} m of DMX and ${b.metres.power} m of power cable, ${b.universes} universe${b.universes === 1 ? '' : 's'}, ${b.feeds} power feed${b.feeds === 1 ? '' : 's'}.</p>
