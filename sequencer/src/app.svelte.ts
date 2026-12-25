@@ -21,7 +21,7 @@ import { capsOf, channelMap, withSpans, headCellsOf, isFogTimer, isLooks, isPlay
 import { isWide, layoutOfLight, placesOfLight, spansOf } from './model/pixelLayout';
 import { ledOfLight, ledShown, unservedPixels } from './app/leds';
 import { clockSource, engineNow, moveEngineClock, restAfter } from './app/clock';
-import { CELL_ATTRS, CELL_MOVES, type CellMove, type CellValues, type Channel, type Color, type NumAttr, type Cue, type CueList, type DesignerNote, type Effect, type Fixture, type Venue, type Group, type FixtureType, type Page, type Preset, type PresetRef, type PresetKind, type Resolved, type Show, type Values, type Widget } from './model/types';
+import { CELL_ATTRS, CELL_MOVES, type CellMove, type CellValues, type Channel, type Color, type NumAttr, type Cue, type CueList, type DesignerNote, type Effect, type Fixture, type Venue, type Group, type FixtureType, type PaperField, type Page, type Preset, type PresetRef, type PresetKind, type Resolved, type Show, type Values, type Widget } from './model/types';
 import { calMarks, opticsOf, type PanTilt } from './model/fixtureSetup';
 import { keepAims, keepFixedAims, keptNote, turnedNote, turnsToAim, type KeptAims } from './model/keepAim';
 import type { Rig } from './model/lineUp';
@@ -43,6 +43,7 @@ import { toQxw } from './export/qxw';
 import { cueSheetCsv, cueSheetHtml } from './export/cuesheet';
 import { handoverHtml, keysFor, looksOf, type Handover } from './export/handover';
 import { patchSheetHtml } from './export/patchsheet';
+import { hookupHtml, magicSheetHtml, type HookupBy } from './export/hookup';
 import { pictureColors } from './content/pictureColors';
 import { aimsOf, starterLooks } from './content/looks';
 import { findFixture, findQlc } from './library/catalog';
@@ -58,7 +59,7 @@ import { steadyPulse } from './input/tempo';
 import { MidiIn } from './app/midi.svelte';
 import { describeChange } from './model/diff';
 import { cueNumber, fitNumbers, freezeNumbers, numbersFor, outOfOrder, renumber } from './model/cuenum';
-import { trackedValues } from './model/tracking';
+import { cuesSaid, trackedValues } from './model/tracking';
 import { rawCellMap, rawCells, rawType, rawTypes } from './model/raw';
 import { BEAM_ATTRS, dropCellKeys, groupFlash, refsIn, splitCell, toHsv, trimCells } from './model/values';
 import { current, passed, validEntry, whenSaid, type ScheduleEntry } from './model/schedule';
@@ -161,6 +162,9 @@ function keptHeld(): Record<string, { v: number; at: number }> {
 }
 const hasLocks = () => typeof navigator !== 'undefined' && !!(navigator as unknown as { locks?: LockManager }).locks?.request;
 const COLD_WITHIN = 3 * 3600_000;   // ms: a tablet restarted during the evening, not the next morning (the box may have been off)
+// Back and "As it was" (R36-2): seconds, unless the show sets its own `settings.backTime`
+export const BACK_TIME = 1;
+export const backTimeSaid = (b: number | 'cue' | undefined) => b === 'cue' ? "the cue's own fade" : `${b ?? BACK_TIME} s`;
 const GO_GUARD_MS = 300;     // a second GO this soon on the same list is a double press (a beat at 200 BPM still gets through)
 // the Drop's hit Auto GO fires on a drop ("by the energy", its hit ticked): a bar long, then let go
 // (deleting this many cues at once asks first, review 28)
@@ -1639,6 +1643,8 @@ class App {
     const st: Record<string, PlayerStatus> = {};
     for (const l of this.show.cueLists) st[l.id] = this.engine.status(l.id);
     this.status = st;
+    const held = Object.values(st).some((x) => x.paused);
+    if (held !== this.fadesHeld) this.fadesHeld = held;
     // (a fog stop lasts until a cue that fogs comes on: looked at against the same copy of where the
     // lists are that it was taken from, so a reload's or a lowered panel rate's older copy can't end it)
     if (this.hazeStopAt) this.hazeNext();
@@ -3911,7 +3917,7 @@ class App {
   setRecordChanges(list: CueList, on: boolean) { return rec.setRecordChanges(this, list, on); }
   // The last edit to a play that changed other cues than the one it was on: which, and what they had
   // (so Cue only can put them back while nothing else changed since: `rev`).
-  trackNote: { list: string; kind: 'update' | 'record' | 'delete' | 'move' | 'paste'; changed: string[]; before: Pick<Cue, 'id' | 'values'>[]; skip: string[]; fids: string[] | null; rev: number } | null = null;
+  trackNote: { list: string; kind: 'update' | 'record' | 'delete' | 'move' | 'paste'; changed: string[]; before: Pick<Cue, 'id' | 'values'>[]; skip: string[]; fids: string[] | null; rev: number; block?: string } | null = null;
   private trackFrom(list: CueList, changing?: string, fids?: string[]): Pick<Cue, 'id' | 'values'>[] | null { return rec.trackFrom(this, list, changing, fids); }
   private noteReach(list: CueList, kind: NonNullable<typeof this.trackNote>['kind'], before: Pick<Cue, 'id' | 'values'>[], skip: string[], fids: string[] | null, cueOnly: boolean, save = true) { return rec.noteReach(this, list, kind, before, skip, fids, cueOnly, save); }
   noteTracked(list: CueList, kind: NonNullable<typeof this.trackNote>['kind'], before: Pick<Cue, 'id' | 'values'>[], skip: string[], fids: string[] | null, cueOnly: boolean) { return rec.noteTracked(this, list, kind, before, skip, fids, cueOnly); }
@@ -4440,14 +4446,16 @@ class App {
     const now = performance.now();
     if (id === this.lastGo.id && now - this.lastGo.at < GO_GUARD_MS) return;
     this.lastGo = { id, at: now };
+    this.unhold();
     this.keepMoment();
     this.played(id);
     this.followSel = true;
     // (a list fading out on its last cue: GO brings it back from the top, it doesn't just finish going)
     const st = this.engine.status(id), l = this.show.cueLists.find((x) => x.id === id);
-    if (st.releasing && l && l.end !== 'loop' && st.index >= l.cues.length - 1) { this.engine.start(id); return; }
-    // (at the end of a list that stops there GO does nothing, on purpose: said, it was silent)
-    if (st.running && l && l.end === 'stop' && l.cues.length && st.index >= l.cues.length - 1) {
+    if (st.releasing && !st.loaded && l && l.end !== 'loop' && st.index >= l.cues.length - 1) { this.engine.start(id); return; }
+    // (at the end of a list that stops there GO does nothing, on purpose: said, it was silent; a cue
+    // loaded for the next GO plays)
+    if (st.running && !st.loaded && l && l.end === 'stop' && l.cues.length && st.index >= l.cues.length - 1) {
       ui.toast(`That was the last cue of ${l.name}. From the top (on the GO bar) goes to cue 1 with its fade; Release lets it go.`, 4500);
       return;
     }
@@ -4468,7 +4476,25 @@ class App {
     if (list && this.hazeStopAt) this.hazeStopAt[list] = '\u0000';
     if (this.fadedOut && !(this.gmFade && this.gmFade.to !== 0)) this.fadeOut(2);
   }
-  back(id = this.currentList) { this.keepMoment(); this.played(id); this.followSel = true; this.engine.back(id); }
+  back(id = this.currentList) { this.unhold(); this.keepMoment(); this.played(id); this.followSel = true; this.engine.back(id, this.backTime()); }
+  // How long Back and "As it was" take (R36-2): the show's back time, 1 s unless set; 'cue' gives
+  // Back the earlier cue's own fade (undefined), "As it was" then the 1 s (it puts back several lists)
+  backTime(forPutBack = false): number | undefined {
+    const b = this.show.settings.backTime;
+    return b === 'cue' ? (forPutBack ? BACK_TIME : undefined) : typeof b === 'number' ? b : BACK_TIME;
+  }
+  // "back time 2", "back time cue", empty for the default: what it says, or null when it can't be read
+  setBackTime(v: string): string | null {
+    const t = v.trim().toLowerCase().replace(/\s*s(ec(onds?)?)?$/, '');
+    const s = this.show.settings;
+    if (t === 'cue' || t === 'fade') { this.checkpoint(); s.backTime = 'cue'; this.markDirty(0); return `Back takes the earlier cue's own fade again ("As it was": ${BACK_TIME} s)`; }
+    const n = t === '' ? BACK_TIME : Number(t.replace(',', '.'));
+    if (!Number.isFinite(n) || n < 0 || n > 60) return null;
+    this.checkpoint();
+    if (n === BACK_TIME) delete s.backTime; else s.backTime = Math.round(n * 10) / 10;
+    this.markDirty(0);
+    return `Back and "As it was" take ${backTimeSaid(s.backTime)}`;
+  }
   // A look pressed by hand while a song plays on the same list: the song's next look there takes it
   // back by its clock (the show stays the same at every moment). Said, with the way to keep it: the
   // press was gone two seconds later and nothing said why. (Once in a while, not at every tap.)
@@ -4545,8 +4571,41 @@ class App {
       tl.items = [...tl.items];
     });
   }
+  // Hold (R36-11): every running fade, release and wait stands still where it is; Hold again and they
+  // go on from there. GO, Back or a jump end it (that list moves on from the look it stood at, the
+  // others go on). Effects keep running. What it said.
+  fadesHeld = $state(false);
+  holdFades(): { ok: boolean; said: string } {
+    if (this.fadesHeld) { this.engine.holdFades(false); this.fadesHeld = false; return { ok: true, said: 'The fades go on from where they stopped' }; }
+    const on = this.show.cueLists.filter((l) => { const x = this.engine.status(l.id); return x.running; });
+    if (!on.length) return { ok: false, said: 'Nothing is playing to hold' };
+    this.engine.holdFades(true); this.fadesHeld = true;
+    const mid = on.filter((l) => { const x = this.engine.status(l.id); return x.releasing || x.progress < 1; });
+    return { ok: true, said: `Hold: ${mid.length ? 'the fades stop where they are' : 'nothing is fading, the waits stop'}. Hold again and they go on; GO goes to the next cue from here` };
+  }
+  // (GO, Back or a jump while held: every list goes on, that one with its new cue)
+  private unhold() { if (this.fadesHeld) { this.engine.holdFades(false); this.fadesHeld = false; } }
+  // The cue GO plays next, without touching the stage (R36-6: "15 to 17 are cut tonight"): picking the
+  // one that's loaded again, or the one that's next anyway, goes back to the one after. What it said.
+  loadNext(id: string, i: number): { ok: boolean; said: string } {
+    const l = this.show.cueLists.find((x) => x.id === id), c = l?.cues[i];
+    if (!l || !c) return { ok: false, said: l ? `${l.name} has no such cue` : 'No cue list to play yet' };
+    const st = this.engine.status(id), on = st.running && !st.releasing ? st.index : -1;
+    const after = on >= 0 ? (on + 1 < l.cues.length ? on + 1 : l.end === 'loop' ? 0 : -1) : 0, afterSaid = after >= 0 ? `${cueNumber(l, after)}. ${l.cues[after].name}` : 'the end of the list';
+    if (st.loaded === c.id || (!st.loaded && i === after)) {
+      const was = !!st.loaded;
+      this.engine.loadNext(id, '');
+      return { ok: true, said: was ? `Next is ${afterSaid} again, the cue after the one on stage` : `${cueNumber(l, i)}. ${c.name} is next anyway` };
+    }
+    if (i === after) { this.engine.loadNext(id, ''); return { ok: true, said: `Next is ${afterSaid} again, the cue after the one on stage` }; }
+    this.engine.loadNext(id, c.id);
+    const skip = on >= 0 && i > on + 1 ? l.cues.slice(on + 1, i).map((_, k) => on + 1 + k) : [];
+    const how = skip.length ? `, it skips ${cuesSaid(skip.map((k) => cueNumber(l, k)), skip)}` : on >= 0 && i <= on ? ', back in the list' : '';
+    return { ok: true, said: `Next: ${cueNumber(l, i)}. ${c.name}, loaded${how}. The stage stays as it is; GO plays it` };
+  }
   // (a jump by hand is for getting there: the cue's states, no confetti or sparks from it)
   jump(id: string, i: number) {
+    this.unhold();
     this.keepMoment(); this.played(id); this.followSel = true; this.engine.jumpTo(id, i, undefined, 'safe'); this.engine.holdHere(id);
     this.holdAuto(id);
   }
@@ -4568,7 +4627,11 @@ class App {
   private pressed: Moment | null = null;       // (how it was right after that press)
   // (how it was, in a few words: a staff page says "Before: Welcome" under Now, review 28)
   beforeSaid = $state('');
+  // every press that changes the stage counts up (R36-4: a cue that comes after a press is said in
+  // full on Live, one that follows by itself briefly)
+  pressSeq = $state(0);
   keepMoment() {
+    untrack(() => this.pressSeq++);   // (not a dependency of whoever presses)
     if (this.timeline.playing) return;
     const m = this.moment();
     this.moments.push(m); this.canPutBack = true;
@@ -4577,15 +4640,17 @@ class App {
   private saidBefore() { const b = this.moments.peek(this.moment()); this.beforeSaid = b ? momentSaid(this.show, b) : ''; }
   putBack() {
     if (this.timeline.playing) { ui.toast('While a song plays, its looks come by its clock: pause it first', 3000); return; }
+    this.unhold();
     const now = this.moment(), p = this.pressed;
     // (only the master moved since the last press: that comes back, the look stays)
-    if (p && Math.abs(p.gm - now.gm) > 0.005 && sameBut(p, now)) { this.toMoment({ ...now, gm: p.gm }); ui.toast(`The master is back at ${Math.round(p.gm * 100)} %`, 3000); return; }
+    if (p && Math.abs(p.gm - now.gm) > 0.005 && sameBut(p, now)) { this.toMoment({ ...now, gm: p.gm }, this.backTime(true)); ui.toast(`The master is back at ${Math.round(p.gm * 100)} %`, 3000); return; }
     const m = this.moments.pop(now);
     if (!m) { this.canPutBack = false; this.beforeSaid = ''; ui.toast('Nothing to put back: this is how it was', 2500); return; }
-    this.toMoment(m);
+    const t = this.backTime(true);
+    this.toMoment(m, t);
     this.pressed = this.moment();
     this.saidBefore();
-    ui.toast(`Back as it was: ${momentSaid(this.show, m)}`, 5000, { label: 'No, the other way', run: () => { this.moments.push(this.moment()); this.canPutBack = true; this.toMoment(now); this.saidBefore(); } });
+    ui.toast(`Back as it was: ${momentSaid(this.show, m)}`, 5000, { label: 'No, the other way', run: () => { this.moments.push(this.moment()); this.canPutBack = true; this.toMoment(now, t); this.saidBefore(); } });
   }
   private firesMachines(e: Effect) { return ((e.group ? this.show.groups.find((g) => g.id === e.group)?.fixtures : e.fixtures) ?? []).some((f) => this.isMachineFx(f)); }
   private toMoment(m: Moment, fade = 0.5) {
@@ -5025,6 +5090,9 @@ class App {
     this.markDirty(0);
   }
   printPatch() { return openPaper(patchSheetHtml(this.forPaper())); }
+  // The theatre paperwork (R36-9, export/hookup.ts): the channel hookup and the magic sheet
+  printHookup(by: HookupBy = 'number') { return openPaper(hookupHtml(this.forPaper(), by)); }
+  printMagicSheet() { return openPaper(magicSheetHtml(this.forPaper())); }
   // The patch as a spreadsheet and back (model/patchCsv.ts, R34-11): out as CSV the way this browser
   // writes numbers (a German one gets ';'); in: read, shown row by row (ui/PatchCsv.svelte), applied as
   // one undo step
@@ -5055,7 +5123,7 @@ class App {
       if (!t) continue;
       if (it.kind === 'new') {
         const id = newId('f'), at = spots[added];
-        this.show.fixtures.push({ id, name: it.name, typeId: t.id, mode: modeOf(t, it.mode ?? '')?.name ?? '', universe: it.universe!, address: it.address!, x: at.x, y: at.y });
+        this.show.fixtures.push({ id, name: it.name, typeId: t.id, mode: modeOf(t, it.mode ?? '')?.name ?? '', universe: it.universe!, address: it.address!, x: at.x, y: at.y, ...Object.fromEntries(Object.entries(it.paper ?? {}).filter(([, v]) => v)) });
         touched.push({ id, groups: it.groups }); added++;
         continue;
       }
@@ -5065,6 +5133,7 @@ class App {
       f.universe = it.universe!; f.address = it.address!;
       if (f.absent) delete f.absent;
       if (it.rename) f.name = it.rename;
+      for (const [k, v] of Object.entries(it.paper ?? {}) as [PaperField, string][]) { if (v) f[k] = v; else delete f[k]; }
       touched.push({ id: f.id, groups: it.groups }); changed++;
     }
     // the groups the file names: each light in exactly those of the groups made by hand (new ones made)

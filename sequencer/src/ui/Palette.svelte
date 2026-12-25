@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { askStrobeMax, askProgFade, askFogDuty, askHazeMax } from './limits';
+  import { askStrobeMax, askProgFade, askFogDuty, askHazeMax, askBackTime, backTimeSaid } from './limits';
   import { hazeMaxOf } from '../model/haze';
   import { dutyOf } from '../model/fogDuty';
   import { cueNumber } from '../model/cuenum';
@@ -122,6 +122,7 @@
     cmd(app.show.settings.moveAim === 'with' ? 'Moved heads keep their beams on the same spots (now they move with the light)' : 'Moved heads take their beams with them (now they stay on the same spots)', 'mover',
       () => { app.checkpoint(); if (app.show.settings.moveAim === 'with') delete app.show.settings.moveAim; else app.show.settings.moveAim = 'with'; app.markDirty(0); ui.toast(app.show.settings.moveAim === 'with' ? 'A head you move takes its beams with it' : 'A head you move keeps its beams on the same spots', 3000); },
       undefined, 'move drag truss shift aim beam spot keep follow pivot reference point stay');
+    cmd(`Back time: ${backTimeSaid(app.show.settings.backTime)} (change)…`, 'back', () => void askBackTime(), undefined, 'back time wrong go undo previous cue fade as it was backspace seconds');
     cmd(app.show.settings.progFade ? `Programmer fade: ${app.show.settings.progFade} s (change)…` : 'Programmer fade…', 'sliders', () => void askProgFade(), undefined, 'programmer fade time glide clear palette smooth soft change');
     // (the tempo typed in; tapping is the Tap button or N on Live)
     cmd(`Tempo: ${app.show.settings.bpm} BPM (type it in)…`, 'music', () => void setTempo(), undefined, 'tempo bpm speed beat tap clock');
@@ -154,6 +155,10 @@
     cmd('DMX output: every channel, live (monitor)', 'grid', () => (ui.modal = 'monitor'));
     cmd('Hand over to somebody else: what plays, the keys, lock it, print it', 'printer', () => (ui.modal = 'handover'), undefined, 'handover stand-in operator replacement card sheet');
     cmd('Print the patch: addresses and DIP switches', 'printer', () => app.printPatch(), undefined, 'dip setup sheet paper');
+    cmd('Print the channel hookup by light number', 'printer', () => app.printHookup('number'), undefined, 'hookup theatre paperwork purpose position gel circuit');
+    cmd('Print the channel hookup by position', 'printer', () => app.printHookup('position'), undefined, 'hookup theatre paperwork bar');
+    cmd('Print the channel hookup by purpose', 'printer', () => app.printHookup('purpose'), undefined, 'hookup theatre paperwork focus');
+    cmd('Print a magic sheet: the plan with light numbers and purposes', 'printer', () => app.printMagicSheet(), undefined, 'magic sheet plan theatre paperwork');
     cmd('The patch as a spreadsheet (CSV in and out)', 'grid', () => (ui.modal = 'patchCsv'), undefined, 'csv excel import export patch list spreadsheet');
     cmd('Print the sheet for the client of an installation', 'printer', () => app.printInstallSheet(), undefined, 'install installation client handover hand over power cut timetable contact sheet paper bar shop');
     cmd('My looks: looks kept for every show, put one in…', 'palette', () => (ui.modal = 'myLooks'), undefined, 'my looks library favourite favorite scene keep save reuse other show template look warm');

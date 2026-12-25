@@ -295,6 +295,37 @@ next after 2 s...), how many lights and their colours ("colour mostly deep blue"
 fires, the standby note, and on stage or next. Its picture has the colours as its text. The cue list tabs over the deck say
 which list is open, how many cues it has, and *playing* in words (not only the green dot).
 
+**Live with a screen reader** (R36): Space is GO wherever the focus is, Enter presses the focused
+button (see the live page below). Each GO says, once: the cue that's up, the next one with its
+standby note, and whether it follows by itself ("Now 2. Curtain up. Next 3. Scene 1, standby:
+House lights out. It follows by itself in 5 s."); a cue that comes by itself only says its number
+and name. The play's rows read what the eyes get: number, name, on stage / next / done, the fade
+and what follows ("fade 3 s, the next follows 2 s after its fade"), and the standby note. The GO
+strip (*Playback*) and the play's list are headings, so the heading keys jump there; the scene
+headings are a level under the list's. A screen reader in browse mode sends Enter as a click and
+can't hold it: on an unlocked page that jumps to the row, as before; on a page locked for the show
+the first press asks ("Jump to 5. Storm? Press it again to jump") and a second press on the same
+row within 4 s jumps, which is what the lock allows a finger with the hold. Done rows stay
+readable (4.5:1 and more in every mode, a tick before the number) and lists scroll without the
+glide when the system asks for less motion. In the cue deck Home and End go to the first and the
+last card (Shift takes the ones on the way). The seconds/beats choice beside a cue's Fade is
+called *Fade unit*.
+
+**What's on stage, in words** (R36-7): under the stage (Program, Live, Console, the timeline) a
+section *What's on stage* says the look as text: one line for the whole stage ("12 of 40 lights on,
+amber and deep blue", "The stage is dark", in a blackout what's there without it), then a line per
+group with something lit ("Front: all 6 on, at about 70 %, amber"; "Back: 2 of 4 on, 30 % to 50 %,
+deep blue"), the lit lights in no group by number and name, what's off, and the effects running.
+Each light counts in its first group (your own groups before the ones the app made from the
+patch), levels go in round tens, colours by name (what the light looks like: a white light asked
+for purple says white). A screen reader always has it (the heading keys get there); **In words** beside
+2D and 3D puts it on screen too (saved per browser). It isn't read out by itself, it
+changes with every fade; **W** on Live says it once. On Live (and on the timeline) the plan is one
+picture, *The stage plan, 40 lights: in words under What's on stage*, with no tab stop and no
+button per light, so Tab goes from the GO bar straight to the page's buttons; Program's plan is
+still the one you select and move lights on. The 3D stage's picture points to the same words.
+When the stage is hidden on Live the words are still there for a screen reader.
+
 **High Contrast** (Windows' contrast themes, forced colours): everything that was only a fill or a glow gets a frame in the
 theme's highlight colour and a mark that isn't colour. Buttons that are on, picked tabs and options are framed and underlined;
 the cue on stage on Live has a thick frame and a ▶ before its number, next a dashed frame; holding a row fills a bar along its
@@ -316,6 +347,9 @@ On a phone (Live, 700 px wide and narrower) the hits stay at the bottom of the s
 **Autopilot** (when the page has one), **Blinder**, **Drop**, the fog or **Haze** button and **Blackout**, each at least
 44 px, above the phone's home bar. They're the page's own buttons (holding works, keys and Tab reach them), the page
 scrolls so its last row is clear of the bar, and the bar steps aside while you edit the page.
+In a play (GO plays a play) the bar holds **GO** and **Back** instead: a hand holding a tablet rests
+there, so nothing in it fogs or blacks out in one tap. Blackout is then only in the GO strip at the
+top, once, and wants holding on a page locked for the show, as everywhere on Live.
 On a tablet or phone a dialog doesn't open with the focus in a field to type in, so the on-screen keyboard doesn't cover its
 buttons: a tap on the field brings it up (a question that's only there to be typed into, a name or a PIN, still opens in its
 field). With the keyboard up the dialog fits in what's left of the screen, its row of buttons at the foot stays in sight, and
@@ -668,6 +702,18 @@ Three more demos come with their own room on the 3D stage:
   tracked. A copy brings only the cue's own values, so in a play it may look different where it goes:
   a paste says how many lights differ, with **As it played** (the look the cue had where it was copied,
   every light, like a desk's copy with status); typed, `copy cue 5 at cue 100.5 status`.
+- **Block cues: tracking stops at the top of a scene.** Tick **Block: tracking stops here** in a cue's
+  settings (or type `cue 20 block`, `cue 20 block off`) and an edit before it tracks up to it and no
+  further: an Update in Act 1 that would have run on into Act 2 says *It tracks on into cues 13 to 19,
+  up to the block at cue 20*, and cue 20 and everything after it keep their look. What would have
+  tracked in is written into the block (so its card may say it sets more lights afterwards), and a
+  light the edit brought up that had no level before goes out again at the block. Deleting, moving or
+  putting in a cue stops there the same way. Naming a scene (*Starts a scene* in the cue settings, or
+  `cue 20 scene "Act 2"`) makes that cue a block; untick it if you want the scene to track. The cards
+  and Live's rows show a **B**, the cue sheet says *block* and its CSV has a Block column. Playing a
+  block changes nothing: it's about edits, the look on stage is the same. The Theatre template's play
+  tracks like this: its cues keep only what they change, each scene starts on a block, and it looks on
+  stage exactly as it always did.
 - **Part cues: two times in one cue.** A cue has one fade (and its colour, position and beam times)
   for every light in it. For "the sunset over 4 s, the side light 1 s later and quicker", split it: a
   cue that goes on to the next one at once (*Next cue: wait 0 s* in its settings), and that next cue
@@ -704,6 +750,29 @@ Three more demos come with their own room on the 3D stage:
   mid-scene started an effect), no Blinder, Drop or Tempo; Release all and Fade out want holding, and
   so does Release on the GO bar (a tap says so); no Auto GO or Tap there. The
   house lights get GO and Back. Any page can have one (Edit, Add, "A whole cue list").
+- **Hold a running fade** ("stop, that's the level"): **Hold** on the GO bar of a play (or **H** on
+  Live, unless a button of the page has H, or `hold` on the command line) freezes every running fade where it is: the cue fading in,
+  a list fading out, a wait or a follow counting down. The button turns orange and says it's held
+  (*aria-pressed*), and it's said: *Hold: the fades stop where they are. Hold again and they go on; GO
+  goes to the next cue from here*. **Hold again** and every fade carries on from exactly where it
+  stopped, as if the pause hadn't been (a 10 s fade held at 4 s takes its other 6 s). **GO** while
+  held goes to the next cue from the look on stage (that cue's fade starts from there) and lets the
+  other lists go on; Back, a jump and As it was do the same. Effects keep running while held (they
+  aren't fades), and so do the master's fades. The page and the box hold at the same moment, so the
+  wire shows exactly what the picture shows. Handy in plotting: hold where it looks right, then
+  Record or Update stores the levels you see (while a fade runs they store where it's going).
+- **The next cue, loaded** (tonight 15 to 17 are cut): pick which cue the next GO plays without
+  touching the stage. On Live, **Pick next…** under Next on the GO bar lists the cues; on the play's
+  list, **N** on a row (or its menu: right-click, the Menu key, Shift+F10: *GO plays 18. Storm next*);
+  on the command line `next 18`.
+  The GO bar's Next says *18. Storm* with **loaded**, the row says *next, loaded*, the cues it skips
+  are crossed out (a screen reader hears *skipped*), and it's said: *Next: 18. Storm, loaded, it skips
+  cues 15 to 17. The stage stays as it is; GO plays it*. That GO plays 18 as programmed (its fade, its
+  actions, a follow after it), and from there the play goes on as usual; a follow cue on stage that
+  goes on by itself goes to 18 too. Picking the loaded cue again (or the one that's next anyway) puts it back to the cue
+  after the one on stage. Back, a jump and the list stopping forget it. It
+  works on the last cue too (GO then plays the loaded cue instead of saying it's the end). Not kept
+  over a reload: a reload lands on the cue on stage with the next one after it.
 - **Cue numbers like the script's**: a cue recorded or pasted between 20 and 21 is 20.5. In a play, Record goes after the card you
   picked when that isn't the cue on stage (card 12 picked: 12.5; the play stays where it is), else
   after the cue on stage; the
@@ -818,7 +887,7 @@ Three more demos come with their own room on the 3D stage:
   a house lights list and the Grand master for it, a group or list called House ticked to begin with,
   on phones too), on stage there's no Blind button and the machines can't be armed (an ARMED one can
   still be made safe), so arm them before you lock, the staff page of looks has no GO to step into "All off", Blackout takes holding a
-  moment (off is a tap; held Space or Enter works too), and the phone dialog only shows how many
+  moment (off is a tap; held Enter works too, Space stays GO), and the phone dialog only shows how many
   phones are on. Holding the padlock asks for the PIN (a wrong one asks again). Forgot it? Open the app's address with
   `#unlock` on the end and confirm: the show unlocks and the PIN is gone. A locked show sent to
   another device opens unlocked there.
@@ -1164,8 +1233,15 @@ Three more demos come with their own room on the 3D stage:
   controller unplugged, an effect that can't run, the sound or the music input gone) sits in its
   own orange row above the ordinary messages, read out at once by a screen reader, and the next
   "Recorded" or "Saved" doesn't push it away. It goes after its time, or with its ×.
+- **Messages with a button** (Cue only, Undo, Keep it running): the pointer over the message or the
+  keyboard in it keeps it there until you leave it. **Alt+M** puts the focus on the last message's
+  button, and brings that message back for a minute after it went; F6 reaches the message box too
+  while it has a button, and Escape (or pressing the button) puts the focus back where it was. On
+  Live, Enter presses it (Space stays GO). A screen reader hears every message: the box and its
+  two live regions (warnings read at once, the rest politely) are always on the page, empty and out
+  of sight when there's nothing to say.
 - **A wrong press** on Live: **Backspace**, or the curved arrow next to Back, brings the stage back
-  to how it was before it, over half a second: the looks, the effects, what you tapped by hand, the
+  to how it was before it, over the back time (below, 1 s unless set): the looks, the effects, what you tapped by hand, the
   master, Auto GO and Blackout. If you only moved the master since, just the
   master goes back. Press it again to go back further (the last twelve). It never
   changes the show (that's Ctrl+Z), and flames, confetti and sparks never fire from it. Fog you
@@ -1178,6 +1254,12 @@ Three more demos come with their own room on the 3D stage:
   to keep it: the song looks the same at every moment however often you play it.
   Ctrl+Z on Live doesn't take cues out of the show (three of them took the finale out of a play
   mid-show): it says to do that in Program. Other steps, a button added to the page say, undo as usual.
+- **Back after a wrong GO** (the Back arrow, `back`, a Back button, the phone's Back) goes to the
+  cue before in the show's **back time**: 1 s unless you set it (Ctrl+K "Back time", or type
+  `back time 2`), so GO into the blackout by mistake and Back has the scene up again in a second,
+  not creeping up for the earlier cue's ten seconds. *As it was* (Backspace) takes the same time.
+  Set it to `cue` and Back takes the earlier cue's own fade, as it did before 1.12.0; *As it was*
+  then takes 1 s (it can put several lists back at once, so no single cue's fade fits).
 - **Somebody else takes over**: **Hand over to somebody else…** (the padlock's menu on Live, or
   Ctrl+K) says which list Space and GO play, what plays, what comes next, every other list that's
   on too (GO doesn't step through those), the songs of the set and the keys that work on that
@@ -1219,6 +1301,11 @@ Three more demos come with their own room on the 3D stage:
   your layout, keys and MIDI; a new look goes on it next to the others, and a list, an effect or a
   group made later shows as "2 new in the show" at the top: one tap puts them on the page (Undo
   takes them off). In Edit a finger moves a control by its grip, the keyboard with Alt+arrows.
+  **Space on Live is GO, and only GO**, wherever the focus is: also on Blackout, Release, an effect
+  or a message's button you got to with Tab (a screen reader moves the focus all the time; Space
+  there blacked out the stage mid-scene). **Enter presses the focused button** (held on a tile it
+  holds it, Enter ticks a tick box); the padlock, a menu and a dialog keep their own Space. In
+  Program, the Timeline and the Console a button you tabbed to still takes Space as usual.
   Space is GO also right after touching the GO bar's list picker or a number field (they let go of
   the focus). In Program, while a play is on stage, Space goes on with the play whatever list the
   deck shows (said once); the deck's own GO button plays the deck's list.
@@ -1247,6 +1334,7 @@ Three more demos come with their own room on the 3D stage:
   | `cue 5 delay 2`, `cue 5 time 3 delay 0.5` | seconds the cue waits before its fade starts (`wait` works too); `delay 0` starts it at once again |
   | `copy cue 1 at cue 10`, `move cue 3 to 9.5` | a copy of cue 1 as cue 10; cue 3 renumbered (it moves to where 9.5 goes); a number that's taken is said |
   | `go`, `back`, `release`, `go 2` | the list Live plays, or list 2 (GO on the last cue and Back on the first say so) |
+  | `back time 2`, `back time cue` | how long Back and "As it was" take to put the stage back after a wrong GO (1 s unless set; `cue`: Back takes the earlier cue's own fade; `back time` alone: 1 s again) |
   | `release all`, `off` | everything lets go |
   | `next`, `prev`, `clear`, `undo`, `blackout`, `highlight`, `lowlight` | as the buttons (`clear` with nothing set lets go of the selection, as on MA; `undo` says what it undid: the last change to the show) |
 
@@ -1266,6 +1354,18 @@ Three more demos come with their own room on the 3D stage:
     taken as 1 %. What didn't work stays to be read, and the next thing typed replaces it. Typing anywhere on the console goes to the command line, ↑ brings back the last
     one; the keypad keeps a phone's own keyboard down (⌫ rubs out the last digit or word, Esc empties
     the line).
+  - **Cue words for a play** (as a theatre designer types them): `cue 5 note "standby fly 3"` (the
+    standby; `cue 5 note off` takes it away), `cue 5 follow 2` (goes on by itself 2 s after its fade;
+    `cue 5 follow` right when it's done, `cue 5 follow off` waits for GO again), `cue 5 scene "Act 2"`
+    (starts a scene and becomes a block; `cue 5 act 2` is *Act 2*, `cue 5 scene off`), `cue 5 block` /
+    `cue 5 block off` (tracking stops there, see Block cues), `cue 5 page 34` (the script page),
+    `cue 5 time 3/5` (up in 3 s, down in 5; `cue 5 up 3` and `cue 5 down 5` one at a time),
+    `record cue 12.5 empty` (a cue that sets nothing: a GO point for a sound cue or a part to fill
+    later with `update cue 12.5`; a name in quotes works too), `next 14` (GO plays 14 next, the stage
+    stays; `next 14` again or `next off` back to the one after, see The next cue, loaded), `hold`
+    (holds the running fades, again goes on), and `note warmer please` (a designer's note at the cue
+    on stage, into Notes, never shown on Live). Each answers in words and is one Undo; `help` lists
+    them. `next` on its own still steps through the selection.
   - **Next / Prev** step through the selection one light at a time; with Highlight on each one
     lights up in turn while the rest of the selection stays faintly on (**Lowlight**, 15 %), **All**
     brings the whole selection back; with one light selected they go to the next light by number.
@@ -2589,12 +2689,25 @@ switches drawn for fixtures that set their address with little switches (the fix
 shows them too). Show files can be
 checked against `schema/luxdmx-show.schema.json`.
 
+**The theatre paperwork** (R36-9): a light's patch dialog has a **Paperwork** box, all optional,
+nothing of it goes on the wire: **Purpose** ("DS wash, area 3"), **Position** ("FOH bar"), **Gel**
+("L201"), **Circuit** (the dimmer or circuit it's on) and **Notes**. Each change is one undo step.
+The menu then prints the **channel hookup** by light number, by position or by purpose (every light
+with its number, purpose, position, gel, circuit, address and type, a note under its name; by
+position or purpose a heading per bar or purpose, the ones with none last) and a **magic sheet**
+(landscape: the plan from above, upstage at the top, each light a circle with its number and its
+purpose beside it, and under it the lights listed by purpose with their gels, for finding channel 23
+in a dark rehearsal). Ctrl+K "hookup" or "magic" finds them too. A cue's **Script page** (its
+settings, or `cue 5 page 34`) gets a Page column on the cue sheet and in its CSV.
+
 **The patch as a spreadsheet** (the menu ⋯, top right, or Ctrl+K "csv"): **Save the patch as CSV**
-writes one row per light (No, Name, Maker, Type, Mode, Universe, Address, Groups, Channels), the
+writes one row per light (No, Name, Maker, Type, Mode, Universe, Address, Groups, Channels, and
+Purpose, Position, Gel, Circuit and Notes when any light has them), the
 universe as the app numbers it (sACN is one higher, see Universes). **Open a CSV…** reads one back:
 the first row says what the columns are (any order, and what spreadsheets call them: Fixture or Label
-for the name, Manufacturer, Model, Personality, Univ, DMX or Start for the address, Position or Group,
-German headings too), a comma, a semicolon or a tab between the cells. A row finds its light by its
+for the name, Manufacturer, Model, Personality, Univ, DMX or Start for the address, Group, and the
+paperwork: Purpose or Focus, Position, Pipe or Bar, Gel, Colour or Filter, Circuit or Dimmer, Notes or
+Comments; German headings too; a Position column is where a light hangs now, not a group), a comma, a semicolon or a tab between the cells. A row finds its light by its
 name (else by its No); a name that isn't here is a new light, of a type this show, My fixtures or the
 built-in ones have (the library online isn't asked: add one light of a new model once, then open the
 file again). "1.101" in the address column is universe 1, address 101. Before anything changes the
@@ -2603,7 +2716,8 @@ Back, out of Front), As it is, or Left out with the reason (a type that isn't he
 isn't one, an address that runs past 512); a mode that isn't there (the first one then) and lights
 that would share channels are said on their row. With a Groups column each light ends up in exactly
 the groups it lists (new ones are made, the app's own groups aren't touched); without one the groups
-stay. Lights that aren't in the file stay as they are. **Apply** is one step: Ctrl+Z takes the whole
+stay. A paperwork column fills in that field for every row (an empty cell clears it; "purpose
+DS wash to DS wash, area 3", "no gel"); without the column it stays. Lights that aren't in the file stay as they are. **Apply** is one step: Ctrl+Z takes the whole
 file back. Desks' own formats (MA2 XML, ChamSys, Avolites, Onyx) don't come in or go out; MVR and
 QLC+ do (above).
 

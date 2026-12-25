@@ -108,7 +108,9 @@ describe('the templates', () => {
     expect(curtain.p3!.z).toBeCloseTo(THEATRE.curtainZ); expect(flys.every((f) => f.p3!.y > ROOMS.theatre.ceiling - 1)).toBe(true);
     // (the drops at the back, behind where the actors play, in front of the cyc)
     expect(flys.every((f) => f.p3!.z < -10 && f.p3!.z > THEATRE.cycZ)).toBe(true);
-    const show = s.cueLists.find((l) => l.name === 'Show')!, at = (name: string, id: string) => (show.cues.find((c) => c.name === name)!.values[id] as { hoist?: number } | undefined)?.hoist;
+    // (the play tracks: a cue keeps only what changes, so where a cloth is comes from the cues before too)
+    const { trackedValues } = await import('../model/tracking');
+    const show = s.cueLists.find((l) => l.name === 'Show')!, at = (name: string, id: string) => (trackedValues(show.cues, show.cues.findIndex((c) => c.name === name))[id] as { hoist?: number } | undefined)?.hoist;
     expect(at('Preset', curtain.id)).toBe(0); expect(at('Scene 1', curtain.id)).toBe(1);
     expect(at('Preset', flys[0].id)).toBe(1);                // (the first scene's drop set behind the closed curtain)
     expect(at('Scene 1', flys[0].id)).toBe(1); expect(at('Night', flys[2].id)).toBe(1); expect(at('Night', flys[0].id)).toBe(0);

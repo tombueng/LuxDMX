@@ -1,7 +1,7 @@
 // Limits a show keeps whatever a look, a flash or a pad asks: a group never brighter than so much
 // (blinders at 60 % in a small pub), and the fastest strobe any light may do (a photosensitive
 // audience). Asked as a percentage; empty or 100 takes the limit away. One Undo each.
-import { app } from '../app.svelte';
+import { app, BACK_TIME } from '../app.svelte';
 import { ui } from './ui.svelte';
 import { dutyOf, FOG_DUTY } from '../model/fogDuty';
 import { HAZE_MAX, hazeMaxOf } from '../model/haze';
@@ -50,6 +50,21 @@ export async function askProgFade() {
   if (!(n > 0)) delete s.progFade; else s.progFade = n;
   app.markDirty(0);
   ui.toast(s.progFade ? `The programmer fades over ${s.progFade} s` : 'The programmer changes at once again', 3000);
+}
+
+// Back time (R36-2): how long Back and "As it was" take to put the stage back after a wrong GO. 1 s
+// unless set (Back used to take the earlier cue's whole fade: ten seconds of the stage creeping up).
+// "cue": Back takes that cue's own fade again.
+export { backTimeSaid } from '../app.svelte';
+export async function askBackTime() {
+  const s = app.show.settings;
+  const v = await ui.ask('Back time', s.backTime === undefined ? '' : String(s.backTime), {
+    label: 'Seconds (0 to 60), or cue', ok: 'Set the back time', empty: true,
+    check: (x) => { const t = x.trim().toLowerCase().replace(/\s*s$/, ''); return t === '' || t === 'cue' || (Number.isFinite(Number(t)) && Number(t) >= 0 && Number(t) <= 60) ? '' : 'Seconds from 0 to 60, or "cue" for the cue\'s own fade (empty: 1 s)'; },
+    body: `How long Back (and "As it was", Backspace) takes to put the stage back after a wrong GO. Empty: ${BACK_TIME} s. "cue": Back takes the earlier cue's own fade, "As it was" ${BACK_TIME} s.` });
+  if (v === null) return;
+  const said = app.setBackTime(v);
+  if (said) ui.toast(said, 3000);
 }
 
 // How much a fog machine may fog from the live buttons (Fog, the Drop's burst, a MIDI pad): at most

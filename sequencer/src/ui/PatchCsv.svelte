@@ -38,7 +38,7 @@
 
 <Modal title="The patch as a spreadsheet" {onclose} wide>
   <div class="pc">
-    <p class="faint">Out: every light as a row (number, name, maker, type, mode, universe, address, groups), for Excel, Numbers or LibreOffice. In: a CSV with a heading row: a light is found by its name (or number), a name that isn't here is a new light. Nothing changes before you press Apply, and Ctrl+Z takes it back.</p>
+    <p class="faint">Out: every light as a row (number, name, maker, type, mode, universe, address, groups, and purpose, position, gel, circuit and notes when lights have them), for Excel, Numbers or LibreOffice. In: a CSV with a heading row: a light is found by its name (or number), a name that isn't here is a new light; a Purpose, Position, Gel, Circuit or Notes column fills in its paperwork. Nothing changes before you press Apply, and Ctrl+Z takes it back.</p>
     <div class="row">
       <button onclick={() => app.exportPatchCsv()} disabled={!app.show.fixtures.length}><Icon name="download" />Save the patch as CSV</button>
       <button class="primary" onclick={() => input.click()} disabled={app.locked}><Icon name="upload" />Open a CSV…</button>

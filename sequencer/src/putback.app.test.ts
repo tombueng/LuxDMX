@@ -5,7 +5,7 @@ import { freshApp } from './app.harness';
 
 async function rig() {
   const { app } = await freshApp(), { buildDemo } = await import('./content/demo');
-  app.replaceShow(buildDemo()); app.checkpoint();
+  app.replaceShow(buildDemo()); app.show.settings.backTime = 0.5; app.checkpoint();   // (half a second, as before R36-2: out() waits 0.7 s)
   const [a, b] = app.show.fixtures.filter((f: { id: string }) => app.caps(f.id).color && app.caps(f.id).intensity).map((f: { id: string }) => f.id);
   const on = (r: number, g: number, bl: number) => ({ intensity: 1, color: { r, g, b: bl } });
   const l = app.newList('Moods');

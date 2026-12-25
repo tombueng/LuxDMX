@@ -383,13 +383,15 @@ export class RemoteHost {
     const l = this.app.liveList, st = l ? this.app.status[l.id] : undefined;
     if (!l) return null;
     const now = st?.running ? l.cues[st.at] : undefined;
-    const ni = !l.cues.length ? -1 : !st?.running ? 0 : st.index + 1 < l.cues.length ? st.index + 1 : l.end === 'loop' ? 0 : -1;
+    // (a cue loaded for the next GO, R36-6, is what's next)
+    const li = st?.loaded ? l.cues.findIndex((c) => c.id === st.loaded) : -1;
+    const ni = !l.cues.length ? -1 : li >= 0 ? li : !st?.running ? 0 : st.index + 1 < l.cues.length ? st.index + 1 : l.end === 'loop' ? 0 : -1;
     const next = ni >= 0 ? l.cues[ni] : undefined;
     return {
       // (a play's scenes, the phone's page as it is: the scene before the cue on stage, and before the
       // next cue when it starts a new one, "Scene 4 · 12. Storm")
       list: clip(l.name, 40), now: now ? clip(`${inScene(l, st!.index)}${cueNumber(l, st!.index)}. ${now.name}`, 80) : '',
-      next: next ? clip(`${next.scene ? `${next.scene} · ` : ''}${cueNumber(l, ni)}. ${next.name}`, 80) : '',
+      next: next ? clip(`${next.scene ? `${next.scene} · ` : ''}${cueNumber(l, ni)}. ${next.name}${li >= 0 ? ' (loaded)' : ''}`, 80) : '',
       note: clip(next?.note ?? '', 80), canGo: this.stepping() && l.cues.length > 0, canBack: this.stepping() && !!st?.running && st.index > 0, bpm: this.app.bpm,
       ...(this.stepping() ? {} : { step: 0 }), ...(this.app.locked ? { locked: 1 } : {}),
     };

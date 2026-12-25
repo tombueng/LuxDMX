@@ -34,8 +34,9 @@ const copy = (t: Track): Track => { const o: Track = {}; for (const k in t) o[k]
 
 export interface Reach {
   changed: string[];       // the cues (ids, in the play's order now) that look different after the edit
-  pinned: number;          // values written back (pin only)
+  pinned: number;          // values written back (pin, and at a block)
   lost: number;            // values that had nothing before them to go back to (pin only)
+  block?: string;          // the block it stopped at (its id): what would have tracked in was written into it
 }
 
 // `before` and `after`: the play's cues before and after the edit (the same cue objects where they
@@ -43,16 +44,21 @@ export interface Reach {
 // updated, the new one, the pasted ones): not counted, not pinned. `fids`: only these lights (the
 // ones the edit touched; null: every light). `pin`: write the old values into the cues of `after`
 // that changed (the first one usually puts the rest right too), as "Cue only" does.
+// A block (cue.block, R36-3) is pinned always: the edit tracks up to it, never into it or past it. A
+// light the edit brought up that had no level before goes out again there (the block's look is
+// what it was: that light was dark in it).
 export function reach(before: readonly Pick<Cue, 'id' | 'values'>[], after: Cue[], skip: ReadonlySet<string>, fids: Set<string> | null, pin = false): Reach {
   const was = new Map<string, Track>();
   let st: Track = {};
   for (const c of before) { step(st, c, fids); was.set(c.id, copy(st)); }
   st = {};
   const out: Reach = { changed: [], pinned: 0, lost: 0 };
+  let pinning = pin;
   for (const c of after) {
     step(st, c, fids);
     const w = was.get(c.id);
     if (!w || skip.has(c.id)) continue;
+    const block = !pinning && c.block === true;
     let diff = false;
     const fix: Record<string, Record<string, unknown>> = {};
     for (const fid of new Set([...Object.keys(w), ...Object.keys(st)])) {
@@ -60,13 +66,15 @@ export function reach(before: readonly Pick<Cue, 'id' | 'values'>[], after: Cue[
       for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) {
         if (same(a[k], b[k])) continue;
         diff = true;
-        if (a[k] === undefined) out.lost++;
-        else (fix[fid] ??= {})[k] = a[k];
+        if (a[k] !== undefined) (fix[fid] ??= {})[k] = a[k];
+        else if (block && k === 'intensity') (fix[fid] ??= {})[k] = 0;
+        else out.lost++;
       }
     }
     if (!diff) continue;
-    out.changed.push(c.id);
-    if (!pin) continue;
+    if (block) { out.block = c.id; pinning = true; }
+    else out.changed.push(c.id);
+    if (!pinning) continue;
     for (const fid in fix) {
       const v: Record<string, unknown> = { ...(c.values[fid] ? JSON.parse(JSON.stringify(c.values[fid])) : {}) };
       for (const k in fix[fid]) {
@@ -115,4 +123,31 @@ export function cuesSaid(nums: string[], at: number[], names?: string[]): string
   if (run) return `cues ${nums[0]} to ${nums[nums.length - 1]}`;
   if (nums.length <= 3) return `cues ${nums.slice(0, -1).join(', ')} and ${nums[nums.length - 1]}`;
   return `cues ${nums.slice(0, 3).join(', ')} and ${nums.length - 3} more`;
+}
+
+// A play whose every cue sets every light (written out as looks), made to track: each cue keeps only
+// what changes from the look before it, so a change made early carries on as a designer expects and
+// the cards say how much a cue really does. Fog, haze, the machines and single cells stay as each
+// cue had them (they don't track). Every cue plays exactly as before: its tracked look is the same.
+export function onlyChanges(cues: Cue[]): void {
+  const looks = cues.map((_, i) => trackedValues(cues, i));
+  for (let i = cues.length - 1; i >= 0; i--) {
+    const c = cues[i], was = i > 0 ? looks[i - 1] : {}, out: Record<string, Values> = {};
+    for (const fid in c.values) {
+      const v = c.values[fid] as Record<string, unknown>, p = (was[fid] ?? {}) as Record<string, unknown>, keep: Record<string, unknown> = {};
+      for (const k in v) {
+        if (v[k] === undefined) continue;
+        if (SKIP.has(k)) { keep[k] = v[k]; continue; }
+        if (k === 'raw') {
+          const r = v.raw as Record<string, number>, pr = (p.raw ?? {}) as Record<string, number>, kr: Record<string, number> = {};
+          for (const ch in r) if (r[ch] !== pr[ch]) kr[ch] = r[ch];
+          if (Object.keys(kr).length) keep.raw = kr;
+          continue;
+        }
+        if (!same(v[k], p[k])) keep[k] = v[k];
+      }
+      if (Object.keys(keep).length) out[fid] = keep as Values;
+    }
+    c.values = out;
+  }
 }

@@ -56,7 +56,7 @@
   // stage or next
   function cardSaid(c: Cue, i: number, cur: boolean, next: boolean, risk: string): string {
     const n = Object.keys(c.values).length;
-    return [`${cueNumber(list!, i)} ${c.name}`, c.scene ? `starts ${c.scene}` : '',
+    return [`${cueNumber(list!, i)} ${c.name}`, c.scene ? `starts ${c.scene}` : '', c.block ? 'block, tracking stops here' : '', c.page ? `script page ${c.page}` : '',
       `fade ${c.fadeBeats !== undefined ? `${c.fadeBeats} beats` : `${c.fade} s`}`, advTitle(c.advance).replace(/^./, (x) => x.toLowerCase()),
       n ? `sets ${n} light${n > 1 ? 's' : ''}` : c.effects?.length ? 'only runs effects' : 'sets nothing, the look before carries on',
       colours[i] ? `colour ${colours[i]}` : '', c.effects?.length ? `runs ${fxNames(c.effects)}` : '',
@@ -193,6 +193,10 @@
       e.preventDefault();
       const n = Math.max(0, Math.min(ids.length - 1, cur + (e.key === 'ArrowRight' ? 1 : -1)));
       app.selectCue(ids[n], e.shiftKey ? 'range' : 'only');
+    } else if ((e.key === 'Home' || e.key === 'End') && !e.altKey && !e.ctrlKey && !e.metaKey) {
+      // (the first or the last card, as a listbox has it; Shift takes the cards on the way, R36-13)
+      e.preventDefault();
+      app.selectCue(ids[e.key === 'Home' ? 0 : ids.length - 1], e.shiftKey ? 'range' : 'only');
     } else if (e.key === 'Enter' && cur >= 0) { e.preventDefault(); app.jump(list.id, cur); }
     else listKeys({ copy, cut, paste, duplicate: dup, del, all: () => { app.cueSel = [...ids]; } })(e);
   }
@@ -368,7 +372,7 @@
         {#each list.cues as c, i (c.id)}
           {@const cur = st?.running && st.at === i}
           {@const sel = app.cueSel.includes(c.id)}
-          {@const next = !!st?.running && st.index + 1 === i}
+          {@const next = st?.loaded ? st.loaded === c.id : !!st?.running && st.index + 1 === i}
           {@const n = Object.keys(c.values).length}
           {@const risk = cueMarkOf(app.show, c, app.showRev)}
           <!-- svelte-ignore a11y_click_events_have_key_events (the listbox handles the keys) -->
@@ -402,6 +406,8 @@
             <div class="chips">
               <span class="chip" title="Fades in {c.fadeBeats !== undefined ? `${c.fadeBeats} beats (at the tempo)` : `${c.fade} s`}">{c.fadeBeats !== undefined ? `${c.fadeBeats} b` : `${c.fade} s`}</span>
               <span class="chip" class:blue={c.advance.mode !== 'manual'} title={advTitle(c.advance)}>{adv(c.advance)}</span>
+              <!-- (a block, R36-3: an edit before it stops here) -->
+              {#if c.block}<span class="chip block" title="Block: an Update or a change before this cue tracks up to it and stops here">B</span>{/if}
               <!-- (the standby note is what a volunteer looks for first: it comes before the machines and actions) -->
               {#if c.note}<span class="chip notechip" title={c.note}><Icon name="note" size={11} /></span>{/if}
               {#if risk === 'hazard'}<span class="chip orange" title={MARK_TITLE.hazard}><Icon name="warn" size={11} /><span class="bt">machine</span></span>
@@ -474,6 +480,7 @@
   .rn { flex: 1; min-width: 0; padding: .05rem .3rem; font-size: .85rem; }
   .pic > .look { width: 100%; height: auto; display: block; }
   .meta { display: flex; gap: .35rem; align-items: baseline; min-width: 0; }
+  .chip.block { font-weight: 800; color: var(--cyan); border-color: currentColor; }
   .num { font-weight: 800; color: var(--muted); font-variant-numeric: tabular-nums; }
   .name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
   .chips { display: flex; gap: .2rem; flex-wrap: nowrap; align-items: center; overflow: hidden; height: 1.3rem; }

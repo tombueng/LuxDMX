@@ -9,7 +9,7 @@ import { validEntry } from './schedule';
 import { cleanLayout, MAX_PIXELS } from './pixelLayout';
 import { cleanCurve } from './ledCurve';
 import { AROUND_MAX, cleanCrowd, cleanLevels, cleanSections, validItem, validTimeline } from './timeline';
-import { NUM_ATTRS, type Cue, type FixtureType, type Show } from './types';
+import { NUM_ATTRS, PAPER_FIELDS, PAPER_MAX, type Cue, type FixtureType, type Show } from './types';
 import { isGated, safeDefault, SAFE_WHAT } from './safety';
 import { mendPiece, mendSeq, type RigPiece } from './rigPieces';
 import { prune, prunedText } from './prune';
@@ -260,6 +260,8 @@ function mendSettings(st: Obj, note: Note) {
   if (st.recordChanges !== undefined && typeof st.recordChanges !== 'boolean') delete st.recordChanges;
   if (st.moveAim !== undefined && st.moveAim !== 'with') delete st.moveAim;
   if (st.progFade !== undefined && !(typeof st.progFade === 'number' && st.progFade > 0 && st.progFade <= 10)) delete st.progFade;
+  // (the back time, 1.12.0: seconds from 0 to 60, or 'cue'; anything else, the default 1 s)
+  if (st.backTime !== undefined && !(st.backTime === 'cue' || (typeof st.backTime === 'number' && st.backTime >= 0 && st.backTime <= 60))) delete st.backTime;
   if (st.strobeMax !== undefined && !(typeof st.strobeMax === 'number' && st.strobeMax >= 0 && st.strobeMax < 1)) delete st.strobeMax;
   // (a fog limit: seconds in a window of a minute to an hour; anything else, the default)
   if (st.fogDuty !== undefined && !(isObj(st.fogDuty) && typeof st.fogDuty.on === 'number' && st.fogDuty.on >= 0 && st.fogDuty.on <= 600 && typeof st.fogDuty.per === 'number' && st.fogDuty.per >= 60 && st.fogDuty.per <= 3600)) delete st.fogDuty;
@@ -493,6 +495,13 @@ function mendFixture(f: Obj, note: Note): boolean {
   if (typeof f.typeId !== 'string') { note(`${where}: no fixture type, left out`); return false; }
   if (f.universe === undefined) { f.universe = 0; note(`${where}: no universe, now 0`); }
   if (f.absent !== undefined && f.absent !== true) delete f.absent;      // (only true means not here tonight)
+  // (the paperwork: words, trimmed and capped; a number is taken as its text, anything else dropped)
+  for (const k of PAPER_FIELDS) {
+    const v = f[k];
+    if (v === undefined) continue;
+    const t = typeof v === 'string' ? v.trim() : typeof v === 'number' && Number.isFinite(v) ? String(v) : '';
+    if (t) f[k] = t.slice(0, PAPER_MAX[k]); else delete f[k];
+  }
   for (const [k, lo, hi] of [['universe', 0, 32767], ['address', 1, 512]] as const) {
     const v = f[k], n = Math.round(numIn(v, -Infinity, Infinity));
     // (kept, with its part in every look: on the nearest address it could have, not here tonight until it gets a real one)
@@ -666,6 +675,9 @@ function mendCue(c: Obj, cw: string, note: Note, bad: { n: number }) {
   if (c.note !== undefined && typeof c.note !== 'string') delete c.note;
   // (a scene that starts here: a name, trimmed and not too long; anything else is no scene)
   if (c.scene !== undefined) { const t = typeof c.scene === 'string' ? c.scene.trim().slice(0, 80) : ''; if (t) c.scene = t; else delete c.scene; }
+  // (a block, 1.13.0: true or nothing; the script page: a short text, "12", "34a")
+  if (c.block !== undefined && c.block !== true) delete c.block;
+  if (c.page !== undefined) { const t = typeof c.page === 'string' || typeof c.page === 'number' ? String(c.page).trim().slice(0, 20) : ''; if (t) c.page = t; else delete c.page; }
 }
 // A cue from the clipboard, mended like one from a file (a cue without its `advance` threw on every
 // frame while it was on stage): undefined when it's no cue at all

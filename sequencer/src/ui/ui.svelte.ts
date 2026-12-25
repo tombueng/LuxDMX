@@ -13,7 +13,7 @@ export interface MenuItem {
 }
 
 export type ModalName = 'welcome' | 'myLights' | 'shows' | 'addFixtures' | 'gallery' | 'effects' | 'shortcuts' | 'palette' | 'guide' | 'monitor' | 'fogTimer' | 'patchCheck' | 'remote' | 'schedule' | 'rig' | 'handover' | 'bom' | 'houseDesk' | 'versions' | 'notes' | 'basics' | 'guest' | 'fitRig' | 'patchCsv' | 'myFixtures' | 'myLooks';
-import { DIM, SUN, HINTS, HOLD_UPDATES, STAGE_3D, ZOOM } from '../store/kept';
+import { DIM, SUN, HINTS, HOLD_UPDATES, STAGE_3D, STAGE_WORDS, ZOOM } from '../store/kept';
 
 class Ui {
   menu = $state<{ x: number; y: number; items: MenuItem[] } | null>(null);
@@ -72,6 +72,10 @@ class Ui {
   // the change that's tearing it down: the 3D stage closing because 2D was picked would read "3D")
   private s3now = this.s3;
   get stage3dNow() { return this.s3now; }
+  // What's on stage in words, on screen under the stage (saved per browser, R36-7)
+  private sw = $state(STAGE_WORDS.get());
+  get stageWords() { return this.sw; }
+  set stageWords(v: boolean) { this.sw = v; STAGE_WORDS.set(v); }
   // a video of the 3D stage is being taken (Stage3D.svelte): the layout stays as it is meanwhile, so
   // a window that gets narrower or wider doesn't swap the stage out and end the take
   recording = $state(false);
@@ -161,8 +165,39 @@ class Ui {
   toast(text: string, ms = 2200, action?: { label: string; run: () => unknown }) {
     this.toastText = text;
     this.toastAction = action ?? null;
+    if (action) this.lastAction = { text, action, at: Date.now() };
     clearTimeout(this.toastTimer);
-    this.toastTimer = setTimeout(() => { this.toastText = ''; this.toastAction = null; }, action ? Math.max(ms, 6000) : ms);
+    this.toastMs = action ? Math.max(ms, 6000) : ms;
+    if (!this.toastHeld) this.toastTimer = setTimeout(() => this.toastGone(), this.toastMs);
+  }
+  private toastMs = 2200;
+  private toastGone() { this.toastText = ''; this.toastAction = null; }
+  // The pointer over the message or the focus in it (R36-5, WCAG 2.2.1): it stays while it's being
+  // read or reached; let go, it goes a few seconds later.
+  private toastHeld = false;
+  holdToast(on: boolean) {
+    if (on === this.toastHeld) return;
+    this.toastHeld = on;
+    clearTimeout(this.toastTimer);
+    if (!on && this.toastText) this.toastTimer = setTimeout(() => this.toastGone(), Math.max(3000, Math.min(this.toastMs, 6000)));
+    for (const t of this.warnTimers.values()) clearTimeout(t);
+    this.warnTimers.clear();
+    if (!on) for (const w of this.warns) { const id = w.id; this.warnTimers.set(id, setTimeout(() => this.dropWarn(id), 6000)); }
+  }
+  // The last message that had a button (Cue only, Undo, Keep it running): Alt+M brings it back for a
+  // while after it went, with the focus on its button (R36-5: it was gone in 6 s, 76 Tabs away).
+  private lastAction: { text: string; action: { label: string; run: () => unknown }; at: number } | null = null;
+  messageAction(): boolean {
+    const el = () => document.querySelector<HTMLElement>('.toast .tw button.primary, .toast .tr button');
+    if (!el()) {
+      const w = this.warns.find((x) => x.action);
+      const l = this.lastAction;
+      if (!w && !(l && Date.now() - l.at < 60000)) return false;
+      if (!w && l) { this.toastText = l.text; this.toastAction = l.action; }
+    }
+    this.holdToast(true);
+    queueMicrotask(() => requestAnimationFrame(() => el()?.focus()));
+    return true;
   }
   // A warning (the DMX output broke, a MIDI controller unplugged, an effect left out): in its own row
   // above the ordinary message, announced at once (role=alert), and no ordinary toast that follows
@@ -177,7 +212,7 @@ class Ui {
     const id = ++this.warnN;
     this.warns = [...this.warns, { id, text, action: action ?? null }].slice(-3);
     for (const k of [...this.warnTimers.keys()]) if (!this.warns.some((w) => w.id === k)) { clearTimeout(this.warnTimers.get(k)); this.warnTimers.delete(k); }
-    this.warnTimers.set(id, setTimeout(() => this.dropWarn(id), action ? Math.max(ms, 6000) : ms));
+    if (!this.toastHeld) this.warnTimers.set(id, setTimeout(() => this.dropWarn(id), action ? Math.max(ms, 6000) : ms));
   }
   dropWarn(id: number) {
     clearTimeout(this.warnTimers.get(id)); this.warnTimers.delete(id);
@@ -191,6 +226,7 @@ class Ui {
     if (prefix) for (const w of this.warns) if (w.text.startsWith(prefix)) this.dropWarn(w.id);
     if (!this.toastText.startsWith(prefix)) return;
     clearTimeout(this.toastTimer); this.toastText = ''; this.toastAction = null;
+    if (this.lastAction?.text.startsWith(prefix)) this.lastAction = null;
   }
 }
 export const ui = new Ui();
@@ -242,7 +278,10 @@ function panes(): HTMLElement[] {
   if (!shown) return top ? [top] : [];
   const inner = [...shown.querySelectorAll<HTMLElement>('[data-zone], aside[aria-label], section[aria-label], .panel, .strip, .deck')]
     .filter((el) => el.offsetParent !== null && (el.hasAttribute('data-zone') || !el.parentElement?.closest('[data-zone], aside[aria-label], section[aria-label], .panel, .strip, .deck')));
-  return [...(top ? [top] : []), ...(inner.length ? inner : [view!])];
+  // (the message box, while it has a button: Cue only, Undo, R36-5; last, after the view's parts)
+  const msg = document.querySelector<HTMLElement>('.toast:not(.empty)');
+  const withMsg = msg?.querySelector('button') ? [msg] : [];
+  return [...(top ? [top] : []), ...(inner.length ? inner : [view!]), ...withMsg];
 }
 if (typeof window !== 'undefined') {
   window.addEventListener('keydown', (e) => {
@@ -298,9 +337,14 @@ if (typeof window !== 'undefined') {
 export const isShortcut = (e: KeyboardEvent) => e.metaKey || ((e.ctrlKey || e.altKey)
   && !(e.key.length === 1 && (e.getModifierState?.('AltGraph') || (e.ctrlKey && e.altKey) || (e.altKey && !e.ctrlKey && !/^[a-z0-9]$/i.test(e.key)))));
 const PRESSABLE = 'button, summary, a[href], [role="tab"], [role="button"], [role="switch"], [role="checkbox"], [role="menuitem"], input[type="checkbox"], input[type="radio"]';
+// On Live (R36-1) Space is GO and only GO, wherever the focus is: tabbed onto Blackout, an effect,
+// Release or a message's button, Space mid-scene blacked out the stage or started the strobe, and a
+// screen reader user is always "tabbing". Enter presses the focused control there. The padlock, a
+// menu and a dialog keep their own Space. LiveView switches it on while Live is the view (not in Edit).
+export const liveSpace = { on: false };
 export const spaceIsGo = (e: KeyboardEvent) => e.code === 'Space' && !e.repeat
   && !(e.target as HTMLElement).closest?.('.ctx, .lockbtn, .dip, .gp .main, [data-own-space]')
-  && !(tabbing && (e.target as HTMLElement).matches?.(PRESSABLE));
+  && !(tabbing && !liveSpace.on && (e.target as HTMLElement).matches?.(PRESSABLE));
 // A key aimed at a control inside a list row (a DIP switch, a "DIP switches" toggle, a button in
 // an edit row) is that control's, not the list's: Backspace on a switch mustn't delete the light.
 const insideControl = (e: KeyboardEvent) => {

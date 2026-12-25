@@ -12,7 +12,7 @@ const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replac
 const cssStr = (s: string) => s.replace(/[\\"]/g, (c) => `\\${c}`).replace(/[<>\n]/g, ' ');
 const then = (a: Advance) => a.mode === 'manual' ? 'GO' : a.mode === 'wait' ? `auto after ${a.time} s` : a.mode === 'follow' ? (a.time ? `${a.time} s after the fade` : 'follows when the fade is done') : `after ${a.beats} beats`;
 
-interface Row { list: string; n: string; name: string; fade: string; then: string; lights: string; effects: string; actions: string; note: string; scene: string }
+interface Row { list: string; n: string; name: string; fade: string; then: string; lights: string; effects: string; actions: string; note: string; scene: string; block: boolean; page: string }
 // The lights of a cue by their level ("Front 1, Front 2 @ 50 % · Back 1 @ full"): names alone
 // didn't say what the cue does with them. A level from a preset by the preset's name. Their colour
 // in words beside it ("Cyc 1–8 @ full, deep blue"): a colour-blind teacher, and a kid reading the
@@ -77,6 +77,8 @@ function rows(show: Show, only?: string): Row[] {
       : `${{ start: 'start', go: 'GO on', release: 'fade out', stop: 'stop' }[a.do]} ${lists.get(a.list) ?? '?'}`).join(', '),
     note: c.note ?? '',
     scene: c.scene ?? '',
+    block: !!c.block,
+    page: c.page ?? '',
   })); });
 }
 
@@ -88,11 +90,12 @@ export function cueSheetCsv(show: Show, decimal: '.' | ',' = '.'): string {
   const num = (v: number | undefined) => (v === undefined ? '' : String(Math.round(v * 1000) / 1000).replace('.', decimal));
   const cues = show.cueLists.flatMap((l) => l.cues);
   // (a Scene column only when a cue starts one: a show without scenes writes the columns it always did)
-  const scenes = cues.some((c) => c.scene);
-  const head = ['List', 'Cue', 'Name', 'Fade (s)', 'Delay (s)', 'Fade out (s)', 'Then', 'Lights', 'Effects', 'Also', 'Note', ...(scenes ? ['Scene'] : [])];
+  // (and Block and Page the same way, R36-3 and R36-9)
+  const scenes = cues.some((c) => c.scene), blocks = cues.some((c) => c.block), pages = cues.some((c) => c.page);
+  const head = ['List', 'Cue', 'Name', 'Fade (s)', 'Delay (s)', 'Fade out (s)', 'Then', 'Lights', 'Effects', 'Also', 'Note', ...(scenes ? ['Scene'] : []), ...(blocks ? ['Block'] : []), ...(pages ? ['Page'] : [])];
   return [head, ...rows(show).map((r, i) => {
     const c = cues[i];
-    return [r.list, r.n.replace('.', decimal), r.name, num(c.fade), num(c.delay || undefined), num(c.fadeOut !== undefined && c.fadeOut !== c.fade ? c.fadeOut : undefined), r.then, r.lights, r.effects, r.actions, r.note, ...(scenes ? [r.scene] : [])];
+    return [r.list, r.n.replace('.', decimal), r.name, num(c.fade), num(c.delay || undefined), num(c.fadeOut !== undefined && c.fadeOut !== c.fade ? c.fadeOut : undefined), r.then, r.lights, r.effects, r.actions, r.note, ...(scenes ? [r.scene] : []), ...(blocks ? [r.block ? 'block' : ''] : []), ...(pages ? [r.page] : [])];
   })].map((r) => r.map(q).join(sep)).join('\r\n') + '\r\n';
 }
 
@@ -112,13 +115,14 @@ export function cueSheetHtml(show: Show, only?: string): string {
   // empty Effects column in a dimmer play took the room the standby line wrapped in; a blank column
   // to pencil the changes in at tech)
   const tables = lists.map((l) => {
-    const rs = all.filter((r) => r.list === l), thenCol = rs.some((r) => r.then !== 'GO'), fxCol = rs.some((r) => r.effects || r.actions);
-    const cols = [['#', '2.6rem'], ['Cue', '30%'], ['Fade', '8%'], ...(thenCol ? [['Then', '11%']] : []), ...(fxCol ? [['Effects / also', '14%']] : []), ['Note', ''], ['Changes', '13%']];
+    const rs = all.filter((r) => r.list === l), thenCol = rs.some((r) => r.then !== 'GO'), fxCol = rs.some((r) => r.effects || r.actions), pageCol = rs.some((r) => r.page);
+    // (the script page the stage manager calls it from, when any cue has one, R36-9)
+    const cols = [['#', '2.6rem'], ...(pageCol ? [['Page', '3.4rem']] : []), ['Cue', '30%'], ['Fade', '8%'], ...(thenCol ? [['Then', '11%']] : []), ...(fxCol ? [['Effects / also', '14%']] : []), ['Note', ''], ['Changes', '13%']];
     return `
     <h2>${esc(l)}</h2>
     <table><colgroup>${cols.map(([, w]) => (w ? `<col style="width:${w}">` : '<col>')).join('')}</colgroup>
     <thead><tr>${cols.map(([h]) => `<th>${h}</th>`).join('')}</tr></thead><tbody>
-    ${rs.map((r) => `${r.scene ? `<tr class="scene"><th colspan="${cols.length}" scope="colgroup">${esc(r.scene)}</th></tr>` : ''}<tr><td class="n">${r.n}</td><td><b>${esc(r.name)}</b><div class="l">${esc(r.lights)}</div></td><td>${esc(r.fade)}</td>${thenCol ? `<td>${esc(r.then)}</td>` : ''}${fxCol ? `<td>${esc([r.effects, r.actions].filter(Boolean).join('; '))}</td>` : ''}<td class="note">${esc(r.note)}</td><td class="pen"></td></tr>`).join('')}
+    ${rs.map((r) => `${r.scene ? `<tr class="scene"><th colspan="${cols.length}" scope="colgroup">${esc(r.scene)}</th></tr>` : ''}<tr><td class="n">${r.n}</td>${pageCol ? `<td class="pg">${esc(r.page)}</td>` : ''}<td><b>${esc(r.name)}</b>${r.block ? ' <span class="blk">block</span>' : ''}<div class="l">${esc(r.lights)}</div></td><td>${esc(r.fade)}</td>${thenCol ? `<td>${esc(r.then)}</td>` : ''}${fxCol ? `<td>${esc([r.effects, r.actions].filter(Boolean).join('; '))}</td>` : ''}<td class="note">${esc(r.note)}</td><td class="pen"></td></tr>`).join('')}
     </tbody></table>`;
   }).join('');
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Cue sheet: ${esc(show.meta.name)}</title>
@@ -135,6 +139,8 @@ export function cueSheetHtml(show: Show, only?: string): string {
   th { font-size: 9pt; text-transform: uppercase; letter-spacing: .05em; color: #555; }
   .n { font-weight: 700; font-size: 12pt; } .pen { border-left: 1px dotted #bbb; } .l { color: #666; font-size: 9pt; } .note { font-style: italic; }
   tr { break-inside: avoid; }
+  .blk { font-size: 8pt; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; border: 1px solid #111; border-radius: 3px; padding: 0 .25rem; }
+  .pg { font-size: 10pt; }
   tr.scene th { font-size: 11pt; text-transform: none; letter-spacing: 0; color: #111; padding-top: .8rem; border-bottom: 1.5px solid #111; break-after: avoid; }
   @media screen { body { max-width: 60rem; } .print { position: fixed; top: 1rem; right: 1rem; font: inherit; padding: .4rem 1rem; } }
   @media print { .print { display: none; } body { margin: 0; } }

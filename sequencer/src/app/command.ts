@@ -3,7 +3,7 @@
 import type { app as theApp } from '../app.svelte';
 import { parseCommand, type Command } from '../model/command';
 import { cueAt } from '../model/values';
-import { cueNumber, fmtNum, freezeNumbers, setNumber } from '../model/cuenum';
+import { cueNum, cueNumber, fmtNum, freezeNumbers, numbersFor, setNumber } from '../model/cuenum';
 import { findScene, scenesOf } from '../model/scenes';
 import { trackedValues } from '../model/tracking';
 import { isPlay } from '../model/library';
@@ -92,6 +92,7 @@ function commandAction(app: App, c: Command): Said | undefined {
       // for the cue's number being taken: a second "record cue 12" said nothing to record)
       const into = c.list ? list : app.liveList ?? app.list;
       if (c.cue !== undefined && into) { const k = cueAt(into, c.cue); if (k >= 0) return { ok: false, said: `${into.name} has cue ${fmtNum(c.cue)} (${into.cues[k].name}): update cue ${fmtNum(c.cue)}, or another number` }; }
+      if (c.empty) return recordEmpty(app, into, c);
       if (!app.record(into?.id, { num: c.cue, fade: c.time, name: c.label, cueOnly: c.cueOnly })) return { ok: false, said: 'Nothing to record yet' };
       const l = into ?? app.list;
       return { ok: true, said: `Recorded${c.cue !== undefined ? ` cue ${fmtNum(c.cue)}` : ''} into ${l?.name ?? 'a new list'}${c.cueOnly ? ' (cue only)' : ''}${app.recordedAside ? ' (the play stays where it is; Clear lets go of your changes)' : ''}${reachSaid(app, 'record cue only')}` };
@@ -157,19 +158,35 @@ function commandAction(app: App, c: Command): Said | undefined {
         app.markDirty(0);
         return { ok: true, said: `Deleted cue ${fmtNum(c.cue!)} ${q.name}${c.cueOnly ? ' (cue only: the next cue keeps its look)' : ''} (Undo brings it back)${reachSaid(app, `delete cue ${fmtNum(c.cue!)} cue only`)}` };
       }
-      if (c.time !== undefined) q.fade = c.time;
+      if (c.time !== undefined) { q.fade = c.time; delete q.fadeBeats; }
+      if (c.fadeOut !== undefined) { if (c.fadeOut !== q.fade) q.fadeOut = c.fadeOut; else delete q.fadeOut; }
       if (c.delay !== undefined) { if (c.delay > 0) q.delay = c.delay; else delete q.delay; }
       app.markDirty(0);
-      const said = [c.time !== undefined ? `fades in ${fmtNum(c.time)} s` : '', c.delay !== undefined ? (c.delay > 0 ? `waits ${fmtNum(c.delay)} s first` : 'starts at once') : ''].filter(Boolean).join(', ');
+      const said = [c.time !== undefined ? (c.fadeOut !== undefined ? `fades up in ${fmtNum(c.time)} s, down in ${fmtNum(c.fadeOut)} s` : `fades in ${fmtNum(c.time)} s`) : '', c.delay !== undefined ? (c.delay > 0 ? `waits ${fmtNum(c.delay)} s first` : 'starts at once') : ''].filter(Boolean).join(', ');
       return { ok: true, said: `Cue ${fmtNum(c.cue!)} ${said}` };
     }
     // (GO on the last cue and Back on the first did nothing and said they had)
     case 'go': {
       if (!list) return needList();
       const st = app.engine.status(list.id);
-      if (st.running && !st.releasing && list.end === 'stop' && list.cues.length && st.index >= list.cues.length - 1) return { ok: false, said: `${list.name} is on its last cue: release lets it go, then GO starts it again` };
+      if (st.running && !st.releasing && !st.loaded && list.end === 'stop' && list.cues.length && st.index >= list.cues.length - 1) return { ok: false, said: `${list.name} is on its last cue: release lets it go, then GO starts it again` };
       app.go(list.id); return { ok: true, said: `GO ${list.name}${app.safeNote(list.id)}` };
     }
+    case 'cueset': return cueSet(app, c, list);
+    case 'load': {
+      if (!list) return needList();
+      if (c.cue === undefined) { const st = app.engine.status(list.id); if (!st.loaded) return { ok: false, said: 'No cue is loaded: GO plays the one after the cue on stage' }; const k = list.cues.findIndex((x) => x.id === st.loaded); return app.loadNext(list.id, k); }
+      const k = cueAt(list, c.cue);
+      if (k < 0) return { ok: false, said: `${list.name} has no cue ${fmtNum(c.cue)}` };
+      return app.loadNext(list.id, k);
+    }
+    case 'hold': return app.holdFades();
+    case 'dnote': {
+      const n = app.addNote(c.value ?? '');
+      if (!n) return { ok: false, said: 'note what? note warmer please' };
+      return { ok: true, said: `Noted${n.label ? ` at ${n.label}` : ''}: ${n.text} (in Notes, never on Live)` };
+    }
+    case 'backtime': { const said = app.setBackTime(c.value ?? ''); return said ? { ok: true, said } : { ok: false, said: 'back time takes seconds from 0 to 60, or "cue"' }; }
     case 'back': {
       if (!list) return needList();
       const st = app.engine.status(list.id);
@@ -191,7 +208,7 @@ function commandAction(app: App, c: Command): Said | undefined {
       app.redo();
       return { ok: true, said: app.stepSaid ? `Redone: ${app.stepSaid}` : 'Redone' };
     }
-    case 'help': return { ok: true, said: 'Try: 5 @ full · 1 thru 4 @ 50 (one digit is tens: @ 5 is 50 %, @ 05 is 5 %) · 1 - 3 · group 2 @ out · 1.3 thru 1.8 · record cue 5 · goto cue 5 · goto scene 4 · update · warmer 10 · dimmer 20 · next · clear · release all · undo' };
+    case 'help': return { ok: true, said: HELP };
     case 'next': case 'prev': {
       app.stepSel(c.action === 'next' ? 1 : -1);
       const f = app.show.fixtures.find((x) => x.id === app.selected[0]), all = app.stepAll;
@@ -199,6 +216,50 @@ function commandAction(app: App, c: Command): Said | undefined {
     }
   }
   return undefined;
+}
+
+// (what help says: the words a light and a cue take, kept in step with GUIDE's command table)
+export const HELP = 'Try: 5 @ full · 1 thru 4 @ 50 (one digit is tens: @ 5 is 50 %, @ 05 is 5 %) · 1 - 3 · group 2 @ out · 1.3 thru 1.8 · record cue 5 · record cue 5.5 empty · goto cue 5 · goto scene 4 · update · cue 5 time 3/5 · cue 5 follow 2 · cue 5 note "standby fly 3" · cue 5 scene "Act 2" · cue 5 block · cue 5 page 34 · next 14 · hold · note warmer please · back time 2 · warmer 10 · dimmer 20 · next · clear · release all · undo';
+
+// "cue 5 note ...", "cue 5 follow 2", "cue 5 scene ...", "cue 5 block", "cue 5 page 34", "cue 5 up 3",
+// "cue 5 down 5" (R36-12): that cue's field, one undo step, said back
+function cueSet(app: App, c: Command, list: App['liveList']): Said {
+  if (!list) return { ok: false, said: 'No cue list to play yet: select lights, set them, record' };
+  const k = cueAt(list, c.cue!);
+  if (k < 0) return { ok: false, said: `${list.name} has no cue ${fmtNum(c.cue!)}` };
+  const q = list.cues[k], s = c.set!, n = `Cue ${fmtNum(c.cue!)}`, said: string[] = [];
+  app.checkpoint();
+  if (s.note !== undefined) { if (s.note) { q.note = s.note; said.push(`${n}'s note: ${s.note}`); } else { delete q.note; said.push(`${n} has no note now`); } }
+  if (s.page !== undefined) { if (s.page) { q.page = s.page; said.push(`${n} is on page ${s.page}`); } else { delete q.page; said.push(`${n} has no script page now`); } }
+  if (s.follow !== undefined) {
+    if (s.follow === null) { q.advance = { mode: 'manual' }; said.push(`${n} waits for GO`); }
+    else { q.advance = { mode: 'follow', time: s.follow }; const next = list.cues[k + 1]; said.push(`${n} goes on by itself ${s.follow ? `${fmtNum(s.follow)} s after its fade` : 'when its fade is done'}${next ? ` into ${cueNumber(list, k + 1)}. ${next.name}` : ''}`); }
+  }
+  if (s.scene !== undefined) {
+    if (s.scene === null) { delete q.scene; said.push(`${n} starts no scene now${q.block ? ' (still a block: cue ' + fmtNum(c.cue!) + ' block off lets tracking through)' : ''}`); }
+    else { const fresh = !q.scene; q.scene = s.scene; if (fresh) q.block = true; said.push(`${n} starts ${s.scene}${q.block ? ', a block: tracking stops there' : ''}`); }
+  }
+  if (s.block !== undefined) { if (s.block) { q.block = true; said.push(`${n} is a block: an edit before it tracks up to it and stops`); } else { delete q.block; said.push(`${n} isn't a block now: edits track through it`); } }
+  if (s.fade !== undefined) { q.fade = s.fade; delete q.fadeBeats; said.push(`${n} fades up in ${fmtNum(s.fade)} s`); }
+  if (s.fadeOut !== undefined) { if (s.fadeOut !== q.fade) q.fadeOut = s.fadeOut; else delete q.fadeOut; said.push(`${n} fades down in ${fmtNum(s.fadeOut)} s`); }
+  app.markDirty(0);
+  return { ok: true, said: said.join('. ') };
+}
+
+// "record cue 12.5 empty" (R36-12): a cue that sets nothing, a GO point for sound or a part to fill
+// later; in a play the look before carries on through it, so nothing on stage changes
+function recordEmpty(app: App, into: App['liveList'], c: Command): Said {
+  if (!into) return { ok: false, said: 'No cue list yet: record a look first, then the empty cue goes in it' };
+  app.checkpoint();
+  const st = app.engine.status(into.id);
+  let at = isPlay(into) && st.running && st.index >= 0 && st.index < into.cues.length - 1 ? st.index + 1 : into.cues.length;
+  if (c.cue !== undefined) { freezeNumbers(into); const k = into.cues.findIndex((_, i) => cueNum(into, i) > c.cue!); at = k < 0 ? into.cues.length : k; }
+  const cue = { id: newId('c'), name: c.label || 'Empty', values: {}, fade: c.time ?? 0, advance: { mode: 'manual' as const } };
+  if (c.cue !== undefined) (cue as { num?: number }).num = c.cue; else numbersFor(into, at, [cue]);
+  into.cues.splice(at, 0, cue);
+  if (!c.label) into.cues[at].name = `Cue ${cueNumber(into, at)}`;
+  app.markDirty(0);
+  return { ok: true, said: `Cue ${cueNumber(into, at)} in ${into.name}: empty, it sets nothing (the look before it carries on). Fill it later with update cue ${cueNumber(into, at)}` };
 }
 
 // How far the last edit tracked into the cues after it, for the reply; with what to type to keep it

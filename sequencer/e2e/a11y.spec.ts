@@ -38,8 +38,15 @@ test('a play on the live page (the cue list panel) and the phone remote dialog',
   await page.locator('.top .show').click();
   await startTemplate(page, 'Theatre');
   await page.locator('.top .modes').getByRole('tab', { name: 'Live' }).click();
-  await page.keyboard.press('Space');
+  // a few GOs, so rows are done (R36-8: done rows were 2.5 to 3.6:1), in every look of the screen
+  for (let i = 0; i < 4; i++) { await page.keyboard.press('Space'); await page.waitForTimeout(350); }   // (past the double-press guard)
+  await expect(page.locator('.cl li.done').first()).toBeVisible();
   await audit(page, 'theatre live');
+  await page.evaluate(() => (window as any).__ui.setDim(true));
+  await audit(page, 'theatre live, dim');
+  await page.evaluate(() => (window as any).__ui.setSun(true));
+  await audit(page, 'theatre live, sun');
+  await page.evaluate(() => (window as any).__ui.setSun(false));
   await page.locator('.live').getByRole('button', { name: 'Phone as a remote' }).click();
   await page.getByRole('dialog', { name: 'Phone as a remote' }).getByRole('button', { name: 'Switch the phone remote on' }).click();
   await audit(page, 'remote dialog');
@@ -212,7 +219,7 @@ test('Add fixtures by keyboard: arrows between the types, Enter picks one and go
 });
 
 // From a keyboard-only walk through the app (round 8 of the QA).
-test('keyboard: Space presses a Live button reached by Tab; focus that falls goes on from its part of the app', async ({ page }) => {
+test('keyboard: on Live Space stays GO on a button reached by Tab, Enter presses it; focus that falls goes on from its part of the app', async ({ page }) => {
   await openConnected(page);
   await patch(page, 'gen-dimmer', 2, 0, 'D');
   const a = (fn: string) => page.evaluate(fn);
@@ -223,8 +230,11 @@ test('keyboard: Space presses a Live button reached by Tab; focus that falls goe
   await tile.focus();
   await page.keyboard.press('Tab'); await page.keyboard.press('Shift+Tab');   // (got there by keys)
   await expect(tile).toBeFocused();
+  const at = () => page.evaluate(() => { const a = (window as any).__luxdmx; const l = a.show.cueLists[0]; return l.cues.findIndex((c: any) => c.id === a.engine.status(l.id).cue); });
   await page.keyboard.press('Space');
-  await expect.poll(() => page.evaluate(() => { const a = (window as any).__luxdmx; const l = a.show.cueLists[0]; return l.cues.findIndex((c: any) => c.id === a.engine.status(l.id).cue); })).toBe(2);   // (cue 3, not GO's cue 2)
+  await expect.poll(at).toBe(1);                                            // (GO's cue 2, not the tile's cue 3: R36-1)
+  await page.keyboard.press('Enter');
+  await expect.poll(at).toBe(2);                                            // (Enter presses the tile: cue 3)
   // Program: Record from the programmer's bar takes its button away; Tab goes on in the programmer
   await page.locator('.top .modes').getByRole('tab', { name: 'Program' }).click();
   await a(`(() => { const a = window.__luxdmx; a.selectAll(); a.set({ intensity: 0.3 }); })()`);

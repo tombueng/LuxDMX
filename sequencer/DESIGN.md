@@ -66,7 +66,9 @@ model, change a mode: the show still works.
 ## Playback
 
 - **Cue lists with tracking**: a cue only stores what changes, values carry over until changed.
-  Small to store, and it's how theatre and touring desks work. A "block" cue resets tracking.
+  Small to store, and it's how theatre and touring desks work. A "block" cue stops tracking: an edit
+  before it tracks up to it and is written into it there, so it and the cues after it keep their look
+  (`cue.block`, model/tracking.ts reach). Playback never looks at it: blocks change edits, not output.
 - **Timing**: fade and delay per cue, overridable per attribute (colour snaps, intensity fades 3 s,
   position moves in 5 s), with easing curves. Timing can fan across a group (each fixture starts a
   bit later) using the same spread idea as effects.
@@ -89,6 +91,30 @@ model, change a mode: the show still works.
   still wins, clamped to the ceiling), so Blackout (which already drops live machine values)
   pauses it, `fogSafe` zeroes it on blind and page close, Release all / Ready / another show switch
   it off. Lists and Timeline songs haze as made: the ceiling is for live hands, not for programming.
+- **Keys on Live** (R36-1): Space is GO and nothing else on Live, wherever the focus is (`liveSpace`
+  in `ui.svelte.ts`, switched on by LiveView outside Edit), also on a button reached by Tab: a
+  keyboard or screen reader operator who learned "Space is GO" must never black out a scene because
+  the focus happened to sit on Blackout or an effect. Enter presses the focused control there (held
+  on a tile it holds it, locked Blackout wants Enter held). The padlock, menus and dialogs keep
+  their own Space; Program, the Timeline and the Console keep the usual "Space presses what you
+  tabbed to".
+- **Back time** (R36-2, `settings.backTime`): Back and "As it was" put the stage back in the show's
+  back time (1 s unless set) instead of the earlier cue's own fade (a wrong GO into a blackout came
+  back over ten seconds). `'cue'` gives Back the old behaviour; "As it was" then uses 1 s, since it
+  can restore several lists. It's a fade passed to `Engine.back` / `toMoment`, so it's the same on
+  the page and in the output thread.
+- **Load next and Hold** (R36-6, R36-11): both are engine commands (`loadNext`, `holdFades` in
+  `output/commands.ts`), so the page's engine and the output thread apply them at the same moment
+  and the wire matches the picture. A loaded cue is a field of the list's player that `nextIndex`
+  reads first; a jump, Back or stopping the list clears it, and it isn't saved (a reload forgets it).
+  Hold freezes each running player's clock: everything it shows (look, weight, progress, the wait
+  before a follow) is worked out at the moment it stood, and going on shifts all its times by how
+  long it stood, so a fade carries on where it stopped. GO, Back, a jump and As it was end it.
+  Effects aren't held. While held a light isn't "fading", so Record and Update take the level you
+  see rather than where the fade was going.
+- **What's on stage in words** (R36-7, `model/stageSaid.ts`): a pure function of the fixtures, the
+  groups and the drawn look, so it's the same in the panel, the W key and tests. Not a live region
+  (it would talk over every fade); the read-only plans are `role="img"` pointing to it.
 - **Timeline shows** (later): tracks over time, cues and effects as clips, for installations and
   pre-programmed shows.
 
@@ -349,7 +375,9 @@ window, lower quality, hardware acceleration); it never turns the 3D's frame rat
 The phone layout's hits bar (R35-8): Live at 700 px and narrower puts the page's Autopilot,
 Blinder, Drop, a fog or haze button and Blackout in a fixed bar at the bottom (the same tiles,
 the same holds), padded by the safe-area insets, and pads the page by the bar's height so the last
-row scrolls clear of it. Not while the page is edited.
+row scrolls clear of it. Not while the page is edited. A play (R36-10) gets GO and Back there instead
+(a theatre tablet rests where the bar is, so no Fog and no one-tap Blackout under the hand);
+Blackout stays once, in the GO strip, with the lock's hold.
 
 ## Browser extras
 

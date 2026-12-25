@@ -210,8 +210,10 @@ test('a list\'s own cue sheet: from its tab\'s menu, that list only, with each l
 test('a scene change that flies a drop is marked as a winch, not as a machine that fires; the battle\'s sparks still say machine', async ({ page }) => {
   await theatre(page);
   const card = (n: string) => page.locator('.deck .card', { has: page.locator('.name', { hasText: new RegExp(`^${n}$`) }) });
-  await expect(card('Forest').locator('.chip.winch')).toHaveAttribute('title', /Moves scenery on a winch/);
-  await expect(card('Forest').locator('.chip.orange')).toHaveCount(0);
+  // (Night flies the stars in: the play tracks since R36-3, the Forest keeps the drop Scene 1 set)
+  await expect(card('Night').locator('.chip.winch')).toHaveAttribute('title', /Moves scenery on a winch/);
+  await expect(card('Night').locator('.chip.orange')).toHaveCount(0);
+  await expect(card('Forest').locator('.chip.winch')).toHaveCount(0);
   await expect(card('Battle').locator('.chip.orange')).toHaveAttribute('title', /Fires a machine/);
   await expect(card('Battle').locator('.chip.winch')).toHaveCount(0);
   // (the preset shuts the curtain and sets the first drop: a winch too)

@@ -15,6 +15,7 @@
   import { isFogTimer, isPlay } from '../model/library';
   import { HOLD_MS } from '../app.svelte';
   import { isMachineList } from '../content/busking';
+  import { goSaid } from '../model/cueSaid';
 
   // the songs to pick for GO: not the fog timers
   const BO_HOLD = 400;
@@ -43,10 +44,38 @@
     if (!list?.cues.length) return undefined;
     // (Auto GO on: what it plays next, which may be further on)
     if (app.autoGo > 0) { const i = autoNext(list, st?.running && !st.releasing ? st.index : -1); return i >= 0 ? list.cues[i] : undefined; }
+    // (a cue loaded for the next GO, R36-6)
+    const ld = st?.loaded ? list.cues.find((c) => c.id === st.loaded) : undefined;
+    if (ld) return ld;
     if (!st?.running) return list.cues[0];
     const i = st.index + 1 < list.cues.length ? st.index + 1 : list.end === 'loop' ? 0 : -1;
     return i >= 0 ? list.cues[i] : undefined;
   });
+  // Said to a screen reader (R36-4), once per change of the cue on stage: after a press (GO, Back, a
+  // jump) the cue, the next one with its standby, and whether it follows by itself; a cue that came
+  // by itself (a follow) just its number and name. The words on the bar are no live region any more
+  // (each GO read "Now" only, and the next cue never).
+  let said = $state(''), saidKey = '', saidSeq = -1;
+  $effect(() => {
+    const key = list && st?.running && !st.releasing ? `${list.id}:${st.at}:${st.stamp}` : list ? `${list.id}:off` : '';
+    const seq = app.pressSeq;
+    if (key === saidKey) return;
+    const first = saidKey === '';
+    saidKey = key;
+    if (first || !list) return;                        // (opening Live says nothing)
+    const num = (c: typeof now) => (c ? cueNumber(list, list.cues.indexOf(c)) : '');
+    if (!now) { said = st?.releasing ? `${list.name} fades out.` : ''; return; }
+    if (seq !== saidSeq && stepping) { saidSeq = seq; said = goSaid({ num: num(now), cue: now }, next ? { num: num(next), cue: next } : undefined, !!st?.holding); }
+    else said = `Now ${num(now)}. ${now.name}.`;
+  });
+  // which cue GO plays next, picked from a menu (R36-6; a finger can't right-click a row): the stage
+  // stays as it is; picking the loaded one again goes back to the one after
+  const loaded = $derived(!!st?.loaded && next?.id === st.loaded);
+  function pickNext(e: MouseEvent) {
+    if (!list) return;
+    const l = list, on = st?.running ? st.index : -1;
+    ui.openMenu(e, l.cues.map((c, i) => ({ label: `${cueNumber(l, i)}. ${c.name}${i === on ? ' (on stage)' : ''}${c.id === st?.loaded ? ' ✓' : ''}`, run: () => { const r = app.loadNext(l.id, i); ui.toast(r.said, 5000); } })));
+  }
   // Picked with the mouse or a finger: the keyboard goes back to the page (the look keys, Space and B
   // were dead until something else was clicked). With the arrow keys it stays in the field.
   let picking = $state(false);
@@ -67,12 +96,16 @@
 </script>
 
 {#if list}
-  <div class="strip" class:looks={!stepping} role="group" aria-label="Playback">
+  <div class="strip" class:looks={!stepping} role="region" aria-label="Playback">
+    <h2 class="sr-only">Playback</h2>
     <!-- a staff page of looks is tapped, not stepped through: no GO into "All off", no Next, no Auto GO -->
     {#if stepping}
-    <button class="go" onclick={() => app.go(list.id)} disabled={!list.cues.length} title="Next cue in {list.name} (Space)">
+    <button class="go" onclick={() => app.go(list.id)} disabled={!list.cues.length} title="Next cue in {list.name} (Space)" aria-keyshortcuts="Space">
       <span class="gol">GO <Icon name="play" size={20} /></span><span class="gon">{list.name}</span></button>
     <button class="back" onclick={() => app.back(list.id)} disabled={!st?.running || st.index <= 0} title="Previous cue" aria-label="Back"><Icon name="back" size={18} /></button>
+    <!-- Hold (R36-11): the running fades stand still; again and they go on, GO goes to the next cue from there -->
+    {#if play || app.fadesHeld}<button class="hold" class:on={app.fadesHeld} aria-pressed={app.fadesHeld} onclick={() => { const r = app.holdFades(); ui.toast(r.said, 4000); }} aria-keyshortcuts="H"
+      title={app.fadesHeld ? 'Held: the fades stand where they are. Hold (H) again and they go on; GO goes to the next cue from here' : 'Hold the running fades where they are (H). Hold again and they go on'}><Icon name="pause" size={16} /><span class="hl">Hold</span></button>{/if}
     {#if !app.locked || app.canPutBack}<button class="before" onclick={() => app.putBack()} disabled={!app.canPutBack || app.timeline.playing} title="A wrong press? The stage back to how it was before it (Backspace)" aria-label="As it was before"><Icon name="undo" size={18} /></button>{/if}
     {/if}
     <div class="info">
@@ -83,11 +116,13 @@
           </select>
         {:else}<span class="muted">{list.name}</span>{/if}
       </div>
-      <!-- (said when it changes: a GO from the keyboard says which cue is up) -->
-      <div class="now" role="status" title={now ? `${cueNumber(list, st!.index)}. ${now.name}` : undefined}><span class="faint">Now</span> <b>{now ? `${cueNumber(list, st!.index)}. ${now.name}` : '(nothing)'}</b></div>
+      <!-- (said once per change of cue, R36-4: Now, Next with its standby, follows by itself) -->
+      <div class="sr-only" role="status" data-testid="go-said">{said}</div>
+      <div class="now" title={now ? `${cueNumber(list, st!.index)}. ${now.name}` : undefined}><span class="faint">Now</span> <b>{now ? `${cueNumber(list, st!.index)}. ${now.name}` : '(nothing)'}</b></div>
       <!-- (a staff page: a wrong look pressed, what was on before, and the way back next to it) -->
       {#if !stepping && app.beforeSaid}<div class="nxt was" data-testid="before"><span class="faint">Before</span> {app.beforeSaid}</div>{/if}
-      {#if stepping}<div class="nxt" class:end={atEnd} title={next ? `${cueNumber(list, list.cues.indexOf(next))}. ${next.name}` : undefined}><span class="faint">Next</span> {next ? `${cueNumber(list, list.cues.indexOf(next))}. ${next.name}` : 'end of the list'}{#if atEnd}<button class="ghost sm top" onclick={() => fromTop(list)} title="Programmed to the end? Cue 1 with its fade, no blackout first. Other lists that play stay on (it says which); for a performance: Next performance">From the top</button>{#if !app.locked}<button class="ghost sm top" onclick={() => void readyAsk()} title="Ready for the next performance: everything off and dark, every other list stopped, the masters full, this list waits before its cue 1 (asked first)">Next performance…</button>{/if}{/if}{#if next && now && now.advance.mode !== 'manual'}{' '}{#if st?.holding}<span class="auto-next holding" title="Jumped onto by hand: it stays here. GO plays on to the next cue.">held here, GO plays on</span>{:else}<span class="auto-next">goes by itself</span>{/if}{/if}</div>{/if}
+      {#if stepping}<div class="nxt" class:end={atEnd} title={next ? `${cueNumber(list, list.cues.indexOf(next))}. ${next.name}` : undefined}><span class="faint">Next</span> {next ? `${cueNumber(list, list.cues.indexOf(next))}. ${next.name}` : 'end of the list'}{#if atEnd}<button class="ghost sm top" onclick={() => fromTop(list)} title="Programmed to the end? Cue 1 with its fade, no blackout first. Other lists that play stay on (it says which); for a performance: Next performance">From the top</button>{#if !app.locked}<button class="ghost sm top" onclick={() => void readyAsk()} title="Ready for the next performance: everything off and dark, every other list stopped, the masters full, this list waits before its cue 1 (asked first)">Next performance…</button>{/if}{/if}{#if loaded}{' '}<span class="auto-next loaded" title="Loaded by hand: GO plays it, whatever comes before it. Pick it again to go back to the cue after the one on stage">loaded</span>{/if}{#if next && now && now.advance.mode !== 'manual'}{' '}{#if st?.holding}<span class="auto-next holding" title="Jumped onto by hand: it stays here. GO plays on to the next cue.">held here, GO plays on</span>{:else}<span class="auto-next">goes by itself</span>{/if}{/if}</div>{/if}
+      {#if stepping && play && list.cues.length > 1}<button class="ghost sm pick" onclick={pickNext} aria-haspopup="menu" title="Pick the cue GO plays next (the stage stays as it is). On the command line: next 14">{loaded ? 'Next: loaded…' : 'Pick next…'}</button>{/if}
       <!-- the next cue's note is the standby ("when the lamp goes off"): its own line, readable in a dark booth -->
       {#if next?.note}<div class="standby" title={next.note}>{next.note}</div>{/if}
       {#each over as l (l.id)}{@const c = l.cues[app.status[l.id]?.at ?? -1]}<div class="over" role="status">Also on over the play: <b>{l.name}</b>{c ? ` (${c.name})` : ''} <button class="ghost sm" onclick={() => app.release(l.id)} aria-label="Let go of {l.name}">Let go</button></div>{/each}
@@ -131,14 +166,15 @@
 <!-- Blackout. On a page locked for the service it takes holding a moment to switch on (a stray tap
      behind the bar mustn't take the room dark); off is always one tap. -->
 {#snippet bo()}
-  <button class="bo" class:on={app.blackout} aria-pressed={app.blackout} class:arming={boArm > 0} style="--hold:{BO_HOLD}ms" title={app.locked ? 'Hold to black out, tap to come back' : 'Blackout (B)'}
+  <button class="bo" class:on={app.blackout} aria-pressed={app.blackout} class:arming={boArm > 0} style="--hold:{BO_HOLD}ms" title={app.locked ? 'Hold to black out, tap to come back' : 'Blackout (B)'} aria-keyshortcuts="B"
     onclick={() => { if (boFired) { boFired = false; return; }       // (the click that ends a hold that fired, or a key handled below)
       if (!app.locked || app.blackout) app.pressBlackout(); else ui.toast('Hold Blackout a moment to black out', 2500); }}
     onpointerdown={() => { boFired = false; if (app.locked && !app.blackout) { boArm = setTimeout(() => { boArm = 0; boFired = true; app.setBlackout(true); }, BO_HOLD) as unknown as number; } }}
     onpointerup={boStop} onpointerleave={boStop} onpointercancel={boStop}
     onkeydown={(e) => {
-      if (!app.locked || (e.key !== 'Enter' && e.key !== ' ')) return;
-      // locked: held Enter or Space blacks out, a press brings it back; a key's repeat does nothing
+      if (!app.locked || e.key !== 'Enter') return;
+      // locked: held Enter blacks out, a press brings it back; a key's repeat does nothing (Space
+      // is GO on Live, also here, R36-1)
       e.preventDefault(); e.stopPropagation(); boFired = true;
       if (e.repeat || boArm) return;
       if (app.blackout) app.setBlackout(false);
@@ -161,6 +197,10 @@
   :global(html.sun) .gon { opacity: 1; font-size: .84rem; }
   :global(html.sun) .bo { font-size: 1.1rem; padding: .5rem 1.3rem; border-width: 2px; }        /* (the darker green of the booth: the list's name at full, it stays readable) */
   .back, .before { padding: .4rem .8rem; }
+  .hold { padding: .4rem .7rem; gap: .3rem; font-weight: 650; }
+  .hold.on { background: var(--orange); border-color: var(--orange); color: #111; }
+  @media (max-width: 700px) { .hold .hl { display: none; } }
+  @media (forced-colors: active) { .hold.on { forced-color-adjust: none; background: Mark; color: MarkText; border: 3px solid MarkText; } }
   .before.big { min-width: 7.5rem; justify-content: center; gap: .35rem; font-weight: 600; }
   /* (one width whatever the cues are called: Release and Auto GO after it stay where the hand is, a
      long name is cut short with …, the whole name in its tooltip) */
@@ -195,6 +235,8 @@
   .standby { grid-column: 2; color: var(--orange); font-size: .95rem; line-height: 1.25; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; }
   .auto-next { font-size: .75rem; color: var(--cyan); border: 1px solid currentColor; border-radius: 999px; padding: 0 .4rem; margin-left: .2rem; }
   .auto-next.holding { color: var(--orange); }
+  .auto-next.loaded { color: var(--orange); font-weight: 700; }
+  .pick { grid-column: 2; justify-self: start; padding: 0 .45rem; min-height: 0; font-size: .78rem; }
   .empty { align-self: center; font-size: .85rem; padding-left: .3rem; }
   .bo { position: relative; overflow: hidden; }
   /* (on a locked page it takes a hold: said on the button, a tap did nothing visible) */

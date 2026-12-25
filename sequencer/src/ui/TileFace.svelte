@@ -104,9 +104,9 @@
     buzz();
     onfire(true); onfire(false);
   }
-  // Keyboard: Enter presses the focused button (and holds it while held). Space stays GO, always.
-  // Enter presses it, and Space too when it was reached by Tab (Space only did nothing on a tile;
-  // clicked with the mouse, Space stays GO, as everywhere)
+  // Keyboard: Enter presses the focused button (and holds it while held). On Live Space stays GO,
+  // always, also on a tile reached by Tab (R36-1: Space on a tabbed strobe tile started it mid-scene);
+  // in Edit, or outside Live, Space presses a tile reached by Tab
   function key(e: KeyboardEvent, isDown: boolean) {
     if (editing || (e.key !== 'Enter' && e.key !== ' ')) return;
     if (e.key === ' ' && spaceIsGo(e)) return;

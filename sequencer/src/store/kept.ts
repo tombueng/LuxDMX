@@ -133,6 +133,8 @@ export const SEL_PANEL_OPEN = kept('luxdmx.seq.sel3d', 1, true, { 1: (o) => o !=
 export const CAM_3D = kept<Record<string, unknown> | null>('luxdmx.seq.cam3d', 1, null, {}, (v) => v === null || isObj(v), 'session');
 // the views
 export const STAGE_3D = kept('luxdmx.seq.stage3d', 1, false, { 1: boolFromText }, isBool);
+// What's on stage in words shown under the stage (R36-7; for a screen reader it's there either way)
+export const STAGE_WORDS = kept('luxdmx.seq.stagewords', 1, false, { 1: boolFromText }, isBool);
 export const HINTS = kept('luxdmx.seq.hints', 1, true, { 1: onUnless('0') }, isBool);
 export const ZOOM = kept('luxdmx.seq.zoom', 1, 1, { 1: clamp(0.7, 1.6, 1) }, isNum);
 // The screen dimmed for a dark booth (style.css html.dim), this browser's: the booth laptop keeps it

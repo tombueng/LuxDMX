@@ -1,10 +1,10 @@
 # The LuxDMX show format
 
 A show is one JSON file, usually named `<name>.luxdmx.json`. This document describes format
-version **1.11.0** (1.1.0 specified effects and live pages; 1.2.0 added single cells of pixel
+version **1.13.0** (1.1.0 specified effects and live pages; 1.2.0 added single cells of pixel
 lights in cues, presets, groups and effects, fixture numbers, a cue's own times for colour,
 position and beam, the console's MIDI controls, `settings.recordChanges`, a type's `physical` and
-RDM ids, and new attributes; 1.3.0 added `meta.id`, `meta.changed` and the venues' fuller `kept`; 1.4.0 added a venue's hang, room and focus, `outputs.priority`, `outputs.yield`, a song's `skip` and the set list's saved `orders`; 1.5.0 added `settings.quiet` and a live fader's `whileLocked`; 1.6.0 added a cue's `scene`; 1.7.0 added the designer's `notes` and `settings.notesRun`; 1.8.0 added a song part's own tempo (`sections[].bpm`) and a song cue's fade in counts (`fadeBeats` on a timeline `goto`); 1.9.0 added `meta.client` and `settings.contact`; 1.10.0 added `modes[].laser`; 1.11.0 added `settings.haze`, `settings.autopilot`, the `autopilot`, `energy` and `haze` specials and the `haze` fader. A 1.0.0 reader opens newer files and keeps what it doesn't know untouched; a show with
+RDM ids, and new attributes; 1.3.0 added `meta.id`, `meta.changed` and the venues' fuller `kept`; 1.4.0 added a venue's hang, room and focus, `outputs.priority`, `outputs.yield`, a song's `skip` and the set list's saved `orders`; 1.5.0 added `settings.quiet` and a live fader's `whileLocked`; 1.6.0 added a cue's `scene`; 1.7.0 added the designer's `notes` and `settings.notesRun`; 1.8.0 added a song part's own tempo (`sections[].bpm`) and a song cue's fade in counts (`fadeBeats` on a timeline `goto`); 1.9.0 added `meta.client` and `settings.contact`; 1.10.0 added `modes[].laser`; 1.11.0 added `settings.haze`, `settings.autopilot`, the `autopilot`, `energy` and `haze` specials and the `haze` fader; 1.12.0 added `settings.backTime`; 1.13.0 added a cue's `block` and `page` and a light's `purpose`, `position`, `gel`, `circuit` and `notes`. A 1.0.0 reader opens newer files and keeps what it doesn't know untouched; a show with
 cells says so in `requiredFeatures`, so an older reader refuses it instead of playing it wrong). The TypeScript types in `src/model/types.ts` are the same thing in code.
 
 The format is open: read it, write it, generate it from a script. Nothing in it is encrypted or
@@ -19,7 +19,7 @@ allows unknown fields everywhere, like readers must).
 ```json
 {
   "format": "luxdmx-show",
-  "formatVersion": "1.11.0",
+  "formatVersion": "1.12.0",
   "minReaderVersion": "1.0.0",
   "requiredFeatures": [],
   ...
@@ -85,7 +85,7 @@ allows unknown fields everywhere, like readers must).
 | `pages` | Page[] | live control pages: see Pages |
 | `venues`, `venue` | Venue[], string | the rig per venue and the one picked last: see Fixtures, Venues |
 | `outputs` | object | `devices`: `[{ "host": "192.168.1.50" }]`, the LuxDMX boxes to send to; `{ "host": "link", "proto": "sacn" }` is LuxDMX Link on this computer, sending `artnet` (the default), `sacn` or `both` to any node; `priority` (optional, 1.4.0): the show's sACN priority by universe, `{ "0": 150 }` (1 to 200; a universe not in it: 100), sent with every frame to a box (which merges by it) and by Link as the sACN priority; `yield` (optional, 1.4.0): per universe, the first channel left to another source such as a house desk, `{ "0": 200, "3": 1 }`: frames for that universe carry only the channels below it, and `1` means nothing is sent on that universe at all (a box in HTP then leaves the rest to the other source) |
-| `settings` | object | `bpm`: tempo for beat-based cues and effects; `stage`: `{ image, opacity }`, a picture (data: URL) drawn under the stage; `marks`: the stage's marks, below; `stage3d.views`: camera views saved with the show, `{ name, p, t }` with where the camera stands and what it looks at in metres; `stage3d.rig`: your own truss pieces, towers and stage decks on the 3D stage (see The 3D stage's venue); `strobeMax`: the fastest strobe any light may do, 0 to 1 of its range (not set: no limit); `quiet` (optional, `true`, 1.5.0): a quiet room, a service or a play: the Live page the app makes from the show puts Blinder, Drop and strobing group flashes on no key (they stay as buttons), so nothing that flashes or fogs sits next to Enter; the Church and Theatre templates and *These are my lights* for a play start with it and a strobe limit of 0.2 (not set: the keys as they always were); `fogDuty` (optional): `{ "on": 30, "per": 300 }`, the fog machines' share of the time, at most `on` seconds (0 to 600) of fog in any `per` seconds (60 to 3600); not set: 30 in 300; `on` 0 (or as long as `per`): no limit; `progFade`: seconds (up to 10) a light the programmer changes takes to get there (not set: at once); `moveAim`: `"with"` lets a moved head's beams move with it (not set: they stay on their spots); `haze` (optional, 1.11.0): `{ "level": 0.25, "max": 0.6 }`, the hazers' own model: `level` (0 to 1) is what the Haze button runs them at all night (not set: 0.25), `max` (0.05 to 1) the most a live button hazes (the Haze fader's top, a hazer held up on a Fog button; not set: 0.6); no time limit, `fogDuty` is for fog machines (a hazer is a fixture with a `haze` channel and no `fog` channel); `autopilot` (optional, `true`, 1.11.0): the Live page the app makes starts with the Autopilot and its Energy (a DJ's show; it never starts by itself); not set: no such buttons; `contact` (optional, 1.9.0): who to call about an installation, free text up to 500 characters ("Questions: Lichtverleih Maier, 0171 2345678"), printed on the install handover (not set: none); `bomPrices`, `bom`: the rig's parts list priced your way, see Rig costs below |
+| `settings` | object | `bpm`: tempo for beat-based cues and effects; `stage`: `{ image, opacity }`, a picture (data: URL) drawn under the stage; `marks`: the stage's marks, below; `stage3d.views`: camera views saved with the show, `{ name, p, t }` with where the camera stands and what it looks at in metres; `stage3d.rig`: your own truss pieces, towers and stage decks on the 3D stage (see The 3D stage's venue); `strobeMax`: the fastest strobe any light may do, 0 to 1 of its range (not set: no limit); `quiet` (optional, `true`, 1.5.0): a quiet room, a service or a play: the Live page the app makes from the show puts Blinder, Drop and strobing group flashes on no key (they stay as buttons), so nothing that flashes or fogs sits next to Enter; the Church and Theatre templates and *These are my lights* for a play start with it and a strobe limit of 0.2 (not set: the keys as they always were); `fogDuty` (optional): `{ "on": 30, "per": 300 }`, the fog machines' share of the time, at most `on` seconds (0 to 600) of fog in any `per` seconds (60 to 3600); not set: 30 in 300; `on` 0 (or as long as `per`): no limit; `progFade`: seconds (up to 10) a light the programmer changes takes to get there (not set: at once); `backTime` (optional, 1.12.0): seconds (0 to 60) Back and "As it was" (Backspace) take to put the stage back after a wrong GO, or `"cue"` for Back to take the earlier cue's own fade ("As it was" then takes 1 s); not set: 1 s (before 1.12.0 Back took the earlier cue's fade and "As it was" half a second); `moveAim`: `"with"` lets a moved head's beams move with it (not set: they stay on their spots); `haze` (optional, 1.11.0): `{ "level": 0.25, "max": 0.6 }`, the hazers' own model: `level` (0 to 1) is what the Haze button runs them at all night (not set: 0.25), `max` (0.05 to 1) the most a live button hazes (the Haze fader's top, a hazer held up on a Fog button; not set: 0.6); no time limit, `fogDuty` is for fog machines (a hazer is a fixture with a `haze` channel and no `fog` channel); `autopilot` (optional, `true`, 1.11.0): the Live page the app makes starts with the Autopilot and its Energy (a DJ's show; it never starts by itself); not set: no such buttons; `contact` (optional, 1.9.0): who to call about an installation, free text up to 500 characters ("Questions: Lichtverleih Maier, 0171 2345678"), printed on the install handover (not set: none); `bomPrices`, `bom`: the rig's parts list priced your way, see Rig costs below |
 | `notes` | DesignerNote[] | optional (1.7.0): the designer's notes from the runs, see Designer's notes below |
 | `timeline`, `setlist` | object | the song that's up, and the other songs of the set: see The timeline, The set list |
 | `extensions` | object | anything else, under reverse-domain keys |
@@ -229,6 +229,11 @@ the deck, by its kind, under its 2D place):
   effect, nothing goes out to it, and its address is free for another light (no clash). Left out otherwise.
   An effect's elements leave absent lights out (a chase over 8 with 2 absent has 6 elements, see Effects),
   so the result depends only on the show and which lights are absent.
+- `purpose`, `position`, `gel`, `circuit`, `notes` (optional text, 1.13.0): the paperwork, words for
+  the channel hookup and the magic sheet, nothing on the wire: what the light is for ("DS wash, area
+  3"), where it hangs ("FOH bar"), its gel ("L201"), the dimmer or circuit it's on, and a note. Each
+  1 to 60 characters (`notes` up to 400), trimmed; empty is left out. A reader mends a number to its
+  text and drops anything else.
 
   Its own up is where a standing moving head's base faces (and a fixed light's beam); front is +z.
   Hanging is `roll: 180`.
@@ -470,6 +475,14 @@ whose cues advance on their own, a theatre show is a list you step through with 
   on Live's whole-list panel and on the printed cue sheet, and `goto scene 4` or Ctrl+K go to the cue
   (a quiet jump, as any jump by hand). It changes nothing in how the list plays. Not set: no heading
   (a file from before opens and plays exactly as it did). An empty or non-text value is dropped.
+- `block: true` (optional, 1.13.0): a block. Tracking stops here: when an edit to an earlier cue (an
+  update, a cue put in, deleted or moved) would change what tracks into this cue, the app writes the
+  values this cue had into it instead, so this cue and every cue after it keep their look; a light the
+  edit brought up that had no level here before gets intensity 0 written in. It changes nothing in
+  how the list plays (a reader that doesn't know it plays the file right). The app sets it when a
+  scene is named on a cue. Anything other than `true` is dropped.
+- `page` (optional, text up to 20 characters, 1.13.0): the script page the cue is called from
+  (`"34"`, `"12a"`), on the cue sheet. Empty: dropped.
 - `auto: false` (optional): Auto GO leaves this cue out. GO by hand, waits and follows play it as usual.
 - `effects` lists effect ids that run while the cue is on stage. They fade in with the cue's fade,
   and fade out with the fade of the next cue that doesn't list them (or with the release).

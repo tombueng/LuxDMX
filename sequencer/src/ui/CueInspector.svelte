@@ -112,7 +112,7 @@
     {/if}
     <div class="grid">
       <label>Fade <span><NumField value={inBeats ? sel[0].fadeBeats : sel[0].fade} max={inBeats ? 256 : 600} step={inBeats ? 1 : 0.5} label="Fade" onset={(v) => setFade(v ?? 0)} />
-        <select class="unit" value={inBeats ? 'beats' : 's'} onchange={(e) => fadeUnit((e.target as HTMLSelectElement).value)} aria-label="Fade in" title="Seconds, or beats at the tempo (a fade of 4 beats is one bar, whatever the music's speed)"><option value="s">s</option><option value="beats">beats</option></select></span></label>
+        <select class="unit" value={inBeats ? 'beats' : 's'} onchange={(e) => fadeUnit((e.target as HTMLSelectElement).value)} aria-label="Fade unit" title="Seconds, or beats at the tempo (a fade of 4 beats is one bar, whatever the music's speed)"><option value="s">s</option><option value="beats">beats</option></select></span></label>
       <label>Then <select value={sel[0].advance.mode} onchange={(e) => setAdvance((e.target as HTMLSelectElement).value as Advance['mode'])} aria-label="Next cue">
         <!-- (short: the longest was cut off in the inspector, "next cue N seconds aft…") -->
         <!-- (the number is the field below: no literal "N" in the words) -->
@@ -138,7 +138,14 @@
       <!-- (a play's scenes and acts: a heading over this cue in the list, on Live and on the cue sheet; goto scene 4) -->
       <label title="Name a scene or an act that starts with this cue (Scene 4: The forest, Act 2). It shows as a heading in the cue list, on Live and on the cue sheet; goto scene 4 or Ctrl+K go to it. Empty: no scene starts here">Starts a scene
         <input value={one.scene ?? ''} placeholder="e.g. Scene 4: The forest" maxlength="80" aria-label="Starts a scene"
-          onchange={(e) => { const v = (e.target as HTMLInputElement).value.trim().slice(0, 80); app.checkpoint(); if (v) one.scene = v; else delete one.scene; app.markDirty(0); }} /></label>
+          onchange={(e) => { const v = (e.target as HTMLInputElement).value.trim().slice(0, 80); app.checkpoint(); if (v && !one.scene) one.block = true; if (v) one.scene = v; else delete one.scene; app.markDirty(0); }} /></label>
+      <!-- (a block, R36-3: an edit before it tracks up to it and stops; a new scene gets one) -->
+      <label class="chk" title="A block: an Update or a change before this cue tracks up to it and stops there, so this cue and the ones after it keep their look. A cue that starts a scene gets one when the scene is named">
+        <input type="checkbox" checked={!!one.block} onchange={(e) => { app.checkpoint(); if ((e.target as HTMLInputElement).checked) one.block = true; else delete one.block; app.markDirty(0); }} />
+        Block: tracking stops here</label>
+      <label title="The script page this cue is called from: on the cue sheet and its card">Script page
+        <input class="page" value={one.page ?? ''} placeholder="e.g. 34" maxlength="20" aria-label="Script page"
+          onchange={(e) => { const v = (e.target as HTMLInputElement).value.trim().slice(0, 20); app.checkpoint(); if (v) one.page = v; else delete one.page; app.markDirty(0); }} /></label>
       <label class="note">Note <textarea rows="2" value={one.note ?? ''} oninput={(e) => (one.note = (e.target as HTMLTextAreaElement).value || undefined)} aria-label="Note"></textarea></label>
       <div class="sec">
         <div class="row"><span class="muted">When it starts, also:</span><button class="ghost" onclick={() => addAction(one)}><Icon name="plus" />action</button></div>
@@ -211,6 +218,9 @@
   label span { display: flex; align-items: center; gap: .25rem; color: var(--muted); }
   label :global(input) { width: 100%; }
   .note textarea { resize: vertical; }
+  label.chk { flex-direction: row; align-items: center; gap: .4rem; }
+  label.chk input { width: auto; }
+  input.page { max-width: 8rem; }
   .sec { display: flex; flex-direction: column; gap: .3rem; }
   .act { display: flex; gap: .25rem; align-items: center; flex-wrap: wrap; }
   .fixtures { display: flex; flex-wrap: wrap; gap: .2rem; }

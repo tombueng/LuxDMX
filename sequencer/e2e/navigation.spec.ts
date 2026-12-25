@@ -192,7 +192,7 @@ test('Space on a menu item presses the item, it never fires GO', async ({ page }
   await expect(page.locator('.deck .card.cur')).toHaveCount(0);
 });
 
-test('Space: tabbed to a button it presses that button; after a click it is GO again', async ({ page }) => {
+test('Space on Live: tabbed to Blackout it is still GO, Enter presses Blackout; after a click it is GO', async ({ page }) => {
   await openConnected(page);
   await page.locator('.top .show').click();
   await startTemplate(page, 'Bar');
@@ -200,16 +200,18 @@ test('Space: tabbed to a button it presses that button; after a click it is GO a
   const idx = () => page.evaluate(() => { const a = (window as any).__luxdmx; const st = a.engine.status(a.liveList.id); return st.running ? st.index : -1; });
   const bo = () => page.evaluate(() => (window as any).__luxdmx.blackout);
   const before = await idx();
-  // keyboard: Tab onto Blackout (from the button before it), Space presses it
+  // keyboard: Tab onto Blackout (from the button before it): Space is GO there too (R36-1), Enter presses it
   const blackout = page.locator('.strip').getByRole('button', { name: /Blackout/ });
   await blackout.focus();
   await page.keyboard.press('Shift+Tab'); await page.keyboard.press('Tab');
   await expect(blackout).toBeFocused();
   await page.keyboard.press('Space');
+  await expect.poll(idx).not.toBe(before);
+  expect(await bo()).toBe(false);
+  await page.keyboard.press('Enter');
   await expect.poll(bo).toBe(true);
-  expect(await idx()).toBe(before);
   await page.waitForTimeout(350);   // (a second Blackout this soon is a double tap)
-  await page.keyboard.press('Space');                                    // and off again
+  await page.keyboard.press('Enter');                                    // and off again
   await expect.poll(bo).toBe(false);
   // a click on a look, then Space: GO
   await page.locator('.live .tile.cue').first().click();
