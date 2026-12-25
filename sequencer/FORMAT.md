@@ -186,9 +186,15 @@ line runs back.
 
 A mode with more than 512 channels runs on over the following universes from its `universe` and
 `address`, with whole pixels on each: `floor(room / size) * size` channels, where `size` is its
-channels per cell (3: 170 pixels a universe, 4: 128).
+channels per cell (3: 170 pixels a universe, 4: 128). Only a pixel mode (channels with a `cell`)
+may have more than 512, and none more than 16384; a reader leaves any other mode out, with a note.
 
-- `default` is the DMX value sent when nothing drives the channel. `cell` (0-based) marks which
+- `default` is the DMX value sent when nothing drives the channel. Never something dangerous: a
+  reader takes back (with a note) and an app never sends a default above 0 on `fog`, `haze`,
+  `bubbles`, `confetti`, `flame`, `sparks`, `co2` or `enable`; on `strobe` only a default inside a
+  range whose label says it's off or open (else that range's start, else 0); on `shutter` never one
+  inside its strobe range (its open range's middle instead); on a machine's `effectMacro` /
+  `colorMacro` only up to its off range (model/safety.ts `safeDefault`). `cell` (0-based) marks which
   pixel of a multi-cell fixture a channel belongs to. `span: [from, to]` is the DMX range the
   attribute moves through when it only owns part of the channel (an iris on 0..191 with effects
   above): value 0 sends `from`, 1 sends `to`.

@@ -180,7 +180,12 @@ graphics driver, a VM: it drew one frame a second and GO came late); the 3D butt
    universe 0; the bigger ones put pixel bars and rings on universes of their own (1, 10 and up) and
    the curtains on 15, so a one-output box lights the main rig and the rest waits for more outputs. Types you make or
    import are kept in the browser under **My fixtures**, so the next show has them too (so are the
-   own types of a show file opened here, made on another laptop). Lights
+   own types of a show file opened here, made on another laptop). Each one is checked as it's read:
+   one that's broken (a damaged backup, a hand-edited file) is left out of the list, and Add says
+   so with **Forget it**, instead of not opening at all. A fixture file that can't be read says why
+   in words ("this Open Fixture Library file has something in it that isn't where a fixture file
+   has it"), and a mode of more than 512 channels is only taken from a pixel light (whole pixels on
+   each universe, at most 16384 channels); any other is left out, said. Lights
    added to a show that already has looks can **play along like one that's there** ("In the
    looks: like PAR 3" in the Add dialog, suggested for a light of the same type or kind): they get
    its part in every look, its groups and its effects. Otherwise they stay dark until you set them.
@@ -1286,7 +1291,15 @@ Three more demos come with their own room on the 3D stage:
   rotation, and Effect speed are sliders. Files from GDTF, the Open Fixture Library and QLC+ bring
   them in: a second gobo wheel is Gobo 2 (its rotation goes with it), effect and colour programs
   are what they are. Effect machines are still found by their own words, so a flame projector's
-  fire channel filed as an "effect" still waits for Arm. A matrix panel from GDTF (its pixels'
+  fire channel filed as an "effect" still waits for Arm. A **channel's default** never turns on
+  anything dangerous: a fog, haze or bubbles channel, a machine's fire, confetti or safety channel
+  sits at 0 when nothing asks for it, a strobe only at a default its ranges call off or open, a
+  machine's own program at its off, whatever the type says (a colleague's show file, an OFL
+  `defaultValue`, a GDTF `Default`, a type you typed in yourself). Such a default is taken back when
+  the type comes in, and the message says so (*its strobe and fog channels had a default that would
+  fog the room with nothing asking; they sit at off now*); the output does the same for any type
+  that slipped past that, so the strobe limit and the fog limit hold for defaults too. A look, a
+  button or an effect still fogs and strobes as always. A matrix panel from GDTF (its pixels'
   places in the file) or the Open Fixture Library (its pixel grid) comes in laid out as a grid, wired
   the way the file says, so the cell picker's Top and Bottom, pixel effects and the pictures see a
   panel and not one long row.
@@ -2327,6 +2340,18 @@ fixtures there: they stay in the show, the warning names them. Saving and openin
 whole file in memory (a recital with 25 WAVs is a gigabyte or more, too much for a tablet): saving
 says how far it is (*Packing the songs: 40% of 980 MB*), opening says *Putting the songs into this
 browser: 3 of 25*. One file holds up to 4 GB of songs; past that it says so (save the songs as mp3).
+Each song goes in under what it is (a fingerprint of its music), worked out again from the file,
+so a file can't replace a song another show plays by naming it: a song whose name says otherwise
+goes in as the music it is, and the warning says so. A 3D venue or an old song already here under
+the same name with other contents is never written over either; the file's goes in beside it.
+
+**How big a file may be.** A show file, a QLC+ workspace or an MVR scene opens up to 64 MB, a
+fixture file up to 8 MB, a GDTF up to 256 MB, an MVR or a backup up to 1 GB (a show with its songs
+any size, up to the 4 GB above). Inside a zip each file may unpack to what such a file can be (a
+show 64 MB, My fixtures 32 MB, a GDTF's description 16 MB), at most 1 GB together, and nothing
+packed more than 200 times smaller than it unpacks (real files pack 5 to 30 times). A file past
+that isn't opened, and the message says which part and why: those are damaged files or files made
+to crash the app (a 150 KB "show" that unpacks to 150 MB). STORAGE.md has the numbers.
 
 **How much the songs take** is under **In this browser** in Shows: *Songs kept here: 412 MB (25
 files)*, and what the browser holds for the whole app of what it allows. Every song file loaded is

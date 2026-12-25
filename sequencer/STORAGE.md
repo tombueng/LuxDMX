@@ -32,6 +32,43 @@ The rules:
 | Every show of a browser (a backup) | `luxdmx-backup-<date>.zip`: `shows/*.luxdmx.json`, `my-fixtures.json` | `backup.json` `version` (1) | `backup.ts` (each show file by `format.ts`) |
 | An effect add-on | `.luxdmx-effect.json` | `version` in it | `addons/package.ts` |
 
+## How big a file may be
+
+What the app opens has limits (`store/zipLimits.ts`), so a damaged file or one made to crash the tab
+is refused with a message that says which part and why, instead of freezing the editor (R34-5):
+
+| What | At most |
+|---|---|
+| A show file, a QLC+ workspace, an MVR scene `.xml` (read whole) | 64 MB |
+| A fixture file (`.qxf`, an Open Fixture Library `.json`) | 8 MB |
+| A `.gdtf` (only its `description.xml` is unpacked, its 3D models stay packed) | 256 MB |
+| An `.mvr` or a backup (read whole) | 1 GB |
+| A show with its songs (`.luxdmx.zip`, read in slices) | any size (4 GB of songs when saving) |
+| Files in one zip | 5000 |
+| One file in a zip, unpacked: a show | 64 MB |
+| My fixtures in a backup, an MVR's own types | 32 MB |
+| A GDTF's `description.xml` | 16 MB |
+| An MVR's `GeneralSceneDescription.xml`; a `.gdtf` inside an MVR | 64 MB each |
+| A manifest (`manifest.json`, `backup.json`) | 1 MB |
+| A packed song or venue in a bundle (stored ones, as the app writes them, aren't unpacked) | 1 GB |
+| Everything unpacked from one zip | 1 GB |
+| Packed : unpacked, for a file over 1 MB | 1 : 200 |
+
+The sizes are read from the zip's directory before anything is unpacked; only the files the app
+reads are unpacked (a GDTF's models, an MVR's 3D files, anything a manifest doesn't name stay as
+they are), in 16 KB steps that count, and stop at the size the directory said: a directory that
+lies doesn't get further.
+
+A bundle's songs go into the store under their content key worked out again from the bytes, never
+the key the manifest names (R34-4); a song or venue under an older key (`<show>:<file>`) is never
+written over a different file kept under it: the bundle's goes in under a key of its own and the
+show it came with is told (`store/bundle.ts` `keepBundled`, `remapStore`).
+
+Fixture types from outside a show file (My fixtures as they're read, a backup's, an MVR's own types,
+an imported or downloaded fixture file, the library's cached ones) are mended one by one
+(`model/mend.ts` `mendFixtureType`): what can't be used is left out and said; a broken one kept
+in My fixtures is listed in Add fixtures with **Forget it**; a mended one is written back once.
+
 ## The pattern for a setting
 
 ```ts
