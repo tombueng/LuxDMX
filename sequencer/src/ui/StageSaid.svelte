@@ -10,14 +10,14 @@
   const said = $derived(stageSaid(app.show.fixtures, app.show.groups, app.blackout ? app.look : app.drawn, { blackout: app.blackout, effects: fxOn }));
 </script>
 
-<section class="said" class:sr-only={!ui.stageWords} aria-labelledby="{id}-h">
+<section class="stagesaid" class:sr-only={!ui.stageWords} aria-labelledby="{id}-h">
   <h3 id="{id}-h">What's on stage</h3>
   <p id={id}>{said.head}.</p>
   {#if said.lines.length}<ul>{#each said.lines as l, i (i)}<li>{l}</li>{/each}</ul>{/if}
 </section>
 
 <style>
-  .said { font-size: .82rem; color: var(--muted); padding: .35rem .5rem; border-top: 1px solid var(--line); max-height: 9rem; overflow-y: auto; }
+  .stagesaid { font-size: .82rem; color: var(--muted); padding: .35rem .5rem; border-top: 1px solid var(--line); max-height: 9rem; overflow-y: auto; }
   h3 { font-size: .8rem; margin: 0 0 .15rem; color: var(--text); }
   p { margin: 0 0 .15rem; color: var(--text); }
   ul { margin: 0; padding-left: 1.1rem; }
