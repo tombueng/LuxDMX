@@ -29,6 +29,8 @@
   import { MIDI_CLOCK, PAD_LIGHTS } from '../store/kept';
   import { padLights } from './padLights';
   import MidiWalk from './MidiWalk.svelte';
+  import StageSaid from './StageSaid.svelte';
+  import { stageSaid } from '../model/stageSaid';
   import { enableMidi, midiCanLight, midiReady, midiSupported, onMidiInputs } from '../input/midi';
   import { SONG_NAME } from './widgetFace';
   // (the phone bar's own Autopilot and Blackout when the page has none: ids of their own, never saved)
@@ -65,6 +67,12 @@
   // (a phone's own: the laptop's "show the stage" put a 3D stage above the buttons on the phone, the
   // Blinder and Drop a long scroll down; on a phone the stage is hidden unless shown there)
   const onPhone = typeof window !== 'undefined' && window.innerWidth <= 760;
+  // (W: what's on stage, said once in the toast's live region; the same words as What's on stage)
+  function sayStage() {
+    const fx = Object.entries(app.fx).filter(([, v]) => v > 0.05).map(([k]) => app.show.effects.find((x) => x.id === k)?.name).filter((n): n is string => !!n);
+    const r = stageSaid(app.show.fixtures, app.show.groups, app.blackout ? app.look : app.drawn, { blackout: app.blackout, effects: fx, max: 4 });
+    ui.toast([r.head, ...r.lines].join('. '), 8000);
+  }
   let showStage = $state((onPhone ? saved.stagePhone : saved.stage) ?? (typeof window === 'undefined' || window.innerWidth > 1100));
   let tile = $state(saved.tile ?? 130);
   $effect(() => { LIVE_VIEW.set({ ...LIVE_VIEW.get(), [onPhone ? 'stagePhone' : 'stage']: showStage, tile }); });
@@ -472,13 +480,15 @@
     // a key nothing on this page has plays it on the first other page that has it, as MIDI does
     // (B stays Blackout unless this page took it: another page's B mustn't take that away)
     const has = keyOf(e.key), mine = page?.widgets.find(has);
-    const w = mine ?? (e.key.toLowerCase() === 'b' || e.key.toLowerCase() === 'h' || e.key === 'Backspace' ? undefined : pageWith(pages, page?.id, has)?.widgets.find(has));
+    const w = mine ?? (e.key.toLowerCase() === 'b' || e.key.toLowerCase() === 'h' || e.key.toLowerCase() === 'w' || e.key === 'Backspace' ? undefined : pageWith(pages, page?.id, has)?.widgets.find(has));
     // B is blackout (the button on the GO bar), unless a button of this page took B for itself
     if (!w && e.key.toLowerCase() === 'b' && !e.repeat) {
       e.preventDefault();
       if (app.locked && !app.blackout) { ui.toast('Locked for the show: hold the Blackout button to black out', 3000); return; }
       app.pressBlackout(e.timeStamp); return;
     }
+    // W says what's on stage once, in words (R36-7)
+    if (!w && e.key.toLowerCase() === 'w' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); sayStage(); return; }
     // H holds the running fades (R36-11), unless a button of this page took H for itself
     if (!w && e.key.toLowerCase() === 'h' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); const r = app.holdFades(); ui.toast(r.said, 4000); return; }
     // (a wrong press: the stage as it was before it; a staff page too, locked or not: it never
@@ -641,7 +651,8 @@
   {/if}
 
   <div class="body" class:with-stage={showStage} class:editing={app.editPage}>
-    {#if showStage}<div class="stagebox">{#if shown || ui.stage3d}<StageView compact readonly blindChip={false} />{/if}</div>{/if}
+    {#if showStage}<div class="stagebox">{#if shown || ui.stage3d}<StageView compact readonly blindChip={false} />{/if}</div>
+    {:else}<StageSaid />{/if}
     <div class="grid" data-zone style="--tile:{tile}px" role="list">
       <!-- (on a phone: what to do while editing, above the controls; elsewhere it's in the bar) -->
       {#if app.editPage && !selected && narrow}

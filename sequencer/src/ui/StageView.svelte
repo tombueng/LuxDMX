@@ -19,6 +19,7 @@
   import { machineryOf, type Machinery } from '../model/library';
   import { bestLabels, type At } from './stageLabels';
   import StageSymbol from './StageSymbol.svelte';
+  import StageSaid from './StageSaid.svelte';
   import { cellAt } from './shapeImage';
 
   // compact: no toolbar. readonly: only to look at (the Live page): zoom and pan, no selecting or moving.
@@ -375,6 +376,8 @@
       <p>{say('Click a light to select it, Shift or Ctrl to add more, or drag a box around several. Drag a selected light to move it to where it hangs. Group chips select a whole group.')}</p>
     </Help>
     {#if app.selected.length && !readonly}<span class="chip">{app.selected.length} selected</span>{/if}
+    <!-- what's on stage in words, under it (for a screen reader it's there either way, R36-7) -->
+    <button class="ghost words" class:on={ui.stageWords} aria-pressed={ui.stageWords} onclick={() => (ui.stageWords = !ui.stageWords)} title="What's on stage in words, under the stage: by group, level and colour">In words</button>
     <!-- the page's load, the DMX output's timing and the drawing quality -->
     <LoadMeter />
     <span class="grow"></span>
@@ -430,9 +433,12 @@
     <!-- (not drawn under the 3D stage: hundreds of lights updated every frame for nobody) -->
     {#if !ui.stage3d}
     <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions (an application region: the stage handles its own keys) -->
-    <svg bind:this={svg} viewBox={vb} preserveAspectRatio="none" role="application" aria-label="Stage" aria-describedby="stage-keys" tabindex="0" onkeydown={stageKey}
+    <!-- (Live and the timeline only look: one picture, no tab stop, its lights not a hundred buttons;
+         the words are under What's on stage, R36-7) -->
+    <svg bind:this={svg} viewBox={vb} preserveAspectRatio="none" role={readonly ? 'img' : 'application'} aria-label={readonly ? `The stage plan, ${app.show.fixtures.length} light${app.show.fixtures.length === 1 ? '' : 's'}: in words under What's on stage` : 'Stage'}
+         aria-describedby={readonly ? 'stage-said' : 'stage-keys stage-said'} tabindex={readonly ? undefined : 0} onkeydown={stageKey}
          onwheel={wheel} onpointerdown={downBg} onpointermove={(e) => { moveBg(e); moveFixture(e); }} onpointerup={upBg} onpointercancel={upBg} oncontextmenu={bgMenu}>
-      <desc id="stage-keys">Arrow keys move the selected lights (Shift: bigger steps). Ctrl+A selects every light, Escape none, Delete removes the selected. Drag on the floor to select with a box.</desc>
+      {#if !readonly}<desc id="stage-keys">Arrow keys move the selected lights (Shift: bigger steps). Ctrl+A selects every light, Escape none, Delete removes the selected. Drag on the floor to select with a box.</desc>{/if}
       <defs>
         <radialGradient id="floor" cx="50%" cy="0%" r="90%"><stop offset="0" stop-color="#1c2533" /><stop offset="1" stop-color="#090c11" /></radialGradient>
         <filter id="glow" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation="9" /></filter>
@@ -502,7 +508,7 @@
         {@const sel = !readonly && app.selected.includes(f.id)}
         {@const x = f.x * W}
         {@const y = f.y * H}
-        <g class="fx" data-name={f.name} role="button" tabindex="-1" aria-label={f.name} aria-pressed={sel}
+        <g class="fx" data-name={f.name} role={readonly ? 'presentation' : 'button'} tabindex={readonly ? undefined : -1} aria-label={readonly ? undefined : f.name} aria-pressed={readonly ? undefined : sel}
            class:dropping={dropFx === f.id} class:clash={clashes.has(f.id)} class:absent={!!f.absent} oncontextmenu={(e) => fxMenu(e, f.id)}
            ondragover={(e) => { if (isPreset(e)) { e.preventDefault(); dropFx = f.id; } }} ondragleave={() => { if (dropFx === f.id) dropFx = null; }} ondrop={(e) => presetDrop(e, f.id)}
            onpointerdown={(e) => downFixture(e, f.id)} onpointerup={(e) => upFixture(e, f.id)} onpointercancel={endDrag}>
@@ -540,6 +546,7 @@
       </div>
     {/if}
   </div>
+  <StageSaid />
 </div>
 
 <style>
@@ -550,6 +557,8 @@
   /* (finger sized where there's a finger) */
   @media (pointer: coarse) { .dims button { min-height: 44px; min-width: 44px; } }
   .three { position: absolute; inset: 0; z-index: 3; display: flex; }
+  .words { padding: .05rem .5rem; font-size: .78rem; min-height: 0; }
+  @media (pointer: coarse) { .words { min-height: 44px; } }
   .loading { margin: auto; }
   .head { margin-bottom: .35rem; flex-wrap: wrap; }
   /* (never wider than the panel: with many groups All, None and Invert ended up under the Programmer) */

@@ -311,6 +311,21 @@ glide when the system asks for less motion. In the cue deck Home and End go to t
 last card (Shift takes the ones on the way). The seconds/beats choice beside a cue's Fade is
 called *Fade unit*.
 
+**What's on stage, in words** (R36-7): under the stage (Program, Live, Console, the timeline) a
+section *What's on stage* says the look as text: one line for the whole stage ("12 of 40 lights on,
+amber and deep blue", "The stage is dark", in a blackout what's there without it), then a line per
+group with something lit ("Front: all 6 on, at about 70 %, amber"; "Back: 2 of 4 on, 30 % to 50 %,
+deep blue"), the lit lights in no group by number and name, what's off, and the effects running.
+Each light counts in its first group (your own groups before the ones the app made from the
+patch), levels go in round tens, colours by name (what the light looks like: a white light asked
+for purple says white). A screen reader always has it (the heading keys get there); **In words** in
+the stage's top row puts it on screen too (saved per browser). It isn't read out by itself, it
+changes with every fade; **W** on Live says it once. On Live (and on the timeline) the plan is one
+picture, *The stage plan, 40 lights: in words under What's on stage*, with no tab stop and no
+button per light, so Tab goes from the GO bar straight to the page's buttons; Program's plan is
+still the one you select and move lights on. The 3D stage's picture points to the same words.
+When the stage is hidden on Live the words are still there for a screen reader.
+
 **High Contrast** (Windows' contrast themes, forced colours): everything that was only a fill or a glow gets a frame in the
 theme's highlight colour and a mark that isn't colour. Buttons that are on, picked tabs and options are framed and underlined;
 the cue on stage on Live has a thick frame and a ▶ before its number, next a dashed frame; holding a row fills a bar along its

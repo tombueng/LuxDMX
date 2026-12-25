@@ -2222,7 +2222,8 @@
 {#if shownNow}
 <div class="s3" class:narrow={tier === 'narrow'} bind:this={host} bind:clientWidth={() => hostW, (v) => { if (v > 0) hostW = v; }}>
   <!-- the canvas comes from the world (built here, or handed on from the last view: see the top) -->
-  <div class="cv" bind:this={cvHost}></div>
+  <!-- (the picture's words are under What's on stage, R36-7) -->
+  <div class="cv" bind:this={cvHost} role="img" aria-label="The stage in 3D: in words under What's on stage" aria-describedby="stage-said"></div>
   {#if meas && measSaid}<div class="meas" bind:this={measLabel} role="status"><b>{measSaid.big}</b><span>{measSaid.small}</span></div>{/if}
   <div class="top">
     <div class="tools" class:tight={tier === 'mid' && step >= 1} role="toolbar" aria-label="3D stage" bind:this={toolsEl}>

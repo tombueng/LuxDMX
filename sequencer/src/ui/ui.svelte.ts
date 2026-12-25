@@ -13,7 +13,7 @@ export interface MenuItem {
 }
 
 export type ModalName = 'welcome' | 'myLights' | 'shows' | 'addFixtures' | 'gallery' | 'effects' | 'shortcuts' | 'palette' | 'guide' | 'monitor' | 'fogTimer' | 'patchCheck' | 'remote' | 'schedule' | 'rig' | 'handover' | 'bom' | 'houseDesk' | 'versions' | 'notes' | 'basics' | 'guest' | 'fitRig' | 'patchCsv' | 'myFixtures' | 'myLooks';
-import { DIM, SUN, HINTS, HOLD_UPDATES, STAGE_3D, ZOOM } from '../store/kept';
+import { DIM, SUN, HINTS, HOLD_UPDATES, STAGE_3D, STAGE_WORDS, ZOOM } from '../store/kept';
 
 class Ui {
   menu = $state<{ x: number; y: number; items: MenuItem[] } | null>(null);
@@ -72,6 +72,10 @@ class Ui {
   // the change that's tearing it down: the 3D stage closing because 2D was picked would read "3D")
   private s3now = this.s3;
   get stage3dNow() { return this.s3now; }
+  // What's on stage in words, on screen under the stage (saved per browser, R36-7)
+  private sw = $state(STAGE_WORDS.get());
+  get stageWords() { return this.sw; }
+  set stageWords(v: boolean) { this.sw = v; STAGE_WORDS.set(v); }
   // a video of the 3D stage is being taken (Stage3D.svelte): the layout stays as it is meanwhile, so
   // a window that gets narrower or wider doesn't swap the stage out and end the take
   recording = $state(false);
