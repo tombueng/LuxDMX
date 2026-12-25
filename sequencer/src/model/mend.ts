@@ -260,6 +260,8 @@ function mendSettings(st: Obj, note: Note) {
   if (st.recordChanges !== undefined && typeof st.recordChanges !== 'boolean') delete st.recordChanges;
   if (st.moveAim !== undefined && st.moveAim !== 'with') delete st.moveAim;
   if (st.progFade !== undefined && !(typeof st.progFade === 'number' && st.progFade > 0 && st.progFade <= 10)) delete st.progFade;
+  // (the back time, 1.12.0: seconds from 0 to 60, or 'cue'; anything else, the default 1 s)
+  if (st.backTime !== undefined && !(st.backTime === 'cue' || (typeof st.backTime === 'number' && st.backTime >= 0 && st.backTime <= 60))) delete st.backTime;
   if (st.strobeMax !== undefined && !(typeof st.strobeMax === 'number' && st.strobeMax >= 0 && st.strobeMax < 1)) delete st.strobeMax;
   // (a fog limit: seconds in a window of a minute to an hour; anything else, the default)
   if (st.fogDuty !== undefined && !(isObj(st.fogDuty) && typeof st.fogDuty.on === 'number' && st.fogDuty.on >= 0 && st.fogDuty.on <= 600 && typeof st.fogDuty.per === 'number' && st.fogDuty.per >= 60 && st.fogDuty.per <= 3600)) delete st.fogDuty;

@@ -161,6 +161,9 @@ function keptHeld(): Record<string, { v: number; at: number }> {
 }
 const hasLocks = () => typeof navigator !== 'undefined' && !!(navigator as unknown as { locks?: LockManager }).locks?.request;
 const COLD_WITHIN = 3 * 3600_000;   // ms: a tablet restarted during the evening, not the next morning (the box may have been off)
+// Back and "As it was" (R36-2): seconds, unless the show sets its own `settings.backTime`
+export const BACK_TIME = 1;
+export const backTimeSaid = (b: number | 'cue' | undefined) => b === 'cue' ? "the cue's own fade" : `${b ?? BACK_TIME} s`;
 const GO_GUARD_MS = 300;     // a second GO this soon on the same list is a double press (a beat at 200 BPM still gets through)
 // the Drop's hit Auto GO fires on a drop ("by the energy", its hit ticked): a bar long, then let go
 // (deleting this many cues at once asks first, review 28)
@@ -4468,7 +4471,25 @@ class App {
     if (list && this.hazeStopAt) this.hazeStopAt[list] = '\u0000';
     if (this.fadedOut && !(this.gmFade && this.gmFade.to !== 0)) this.fadeOut(2);
   }
-  back(id = this.currentList) { this.keepMoment(); this.played(id); this.followSel = true; this.engine.back(id); }
+  back(id = this.currentList) { this.keepMoment(); this.played(id); this.followSel = true; this.engine.back(id, this.backTime()); }
+  // How long Back and "As it was" take (R36-2): the show's back time, 1 s unless set; 'cue' gives
+  // Back the earlier cue's own fade (undefined), "As it was" then the 1 s (it puts back several lists)
+  backTime(forPutBack = false): number | undefined {
+    const b = this.show.settings.backTime;
+    return b === 'cue' ? (forPutBack ? BACK_TIME : undefined) : typeof b === 'number' ? b : BACK_TIME;
+  }
+  // "back time 2", "back time cue", empty for the default: what it says, or null when it can't be read
+  setBackTime(v: string): string | null {
+    const t = v.trim().toLowerCase().replace(/\s*s(ec(onds?)?)?$/, '');
+    const s = this.show.settings;
+    if (t === 'cue' || t === 'fade') { this.checkpoint(); s.backTime = 'cue'; this.markDirty(0); return `Back takes the earlier cue's own fade again ("As it was": ${BACK_TIME} s)`; }
+    const n = t === '' ? BACK_TIME : Number(t.replace(',', '.'));
+    if (!Number.isFinite(n) || n < 0 || n > 60) return null;
+    this.checkpoint();
+    if (n === BACK_TIME) delete s.backTime; else s.backTime = Math.round(n * 10) / 10;
+    this.markDirty(0);
+    return `Back and "As it was" take ${backTimeSaid(s.backTime)}`;
+  }
   // A look pressed by hand while a song plays on the same list: the song's next look there takes it
   // back by its clock (the show stays the same at every moment). Said, with the way to keep it: the
   // press was gone two seconds later and nothing said why. (Once in a while, not at every tap.)
@@ -4579,13 +4600,14 @@ class App {
     if (this.timeline.playing) { ui.toast('While a song plays, its looks come by its clock: pause it first', 3000); return; }
     const now = this.moment(), p = this.pressed;
     // (only the master moved since the last press: that comes back, the look stays)
-    if (p && Math.abs(p.gm - now.gm) > 0.005 && sameBut(p, now)) { this.toMoment({ ...now, gm: p.gm }); ui.toast(`The master is back at ${Math.round(p.gm * 100)} %`, 3000); return; }
+    if (p && Math.abs(p.gm - now.gm) > 0.005 && sameBut(p, now)) { this.toMoment({ ...now, gm: p.gm }, this.backTime(true)); ui.toast(`The master is back at ${Math.round(p.gm * 100)} %`, 3000); return; }
     const m = this.moments.pop(now);
     if (!m) { this.canPutBack = false; this.beforeSaid = ''; ui.toast('Nothing to put back: this is how it was', 2500); return; }
-    this.toMoment(m);
+    const t = this.backTime(true);
+    this.toMoment(m, t);
     this.pressed = this.moment();
     this.saidBefore();
-    ui.toast(`Back as it was: ${momentSaid(this.show, m)}`, 5000, { label: 'No, the other way', run: () => { this.moments.push(this.moment()); this.canPutBack = true; this.toMoment(now); this.saidBefore(); } });
+    ui.toast(`Back as it was: ${momentSaid(this.show, m)}`, 5000, { label: 'No, the other way', run: () => { this.moments.push(this.moment()); this.canPutBack = true; this.toMoment(now, t); this.saidBefore(); } });
   }
   private firesMachines(e: Effect) { return ((e.group ? this.show.groups.find((g) => g.id === e.group)?.fixtures : e.fixtures) ?? []).some((f) => this.isMachineFx(f)); }
   private toMoment(m: Moment, fade = 0.5) {

@@ -87,7 +87,7 @@ describe('the master and Backspace', () => {
     app.jump(l.id, 0); await Promise.resolve();
     app.jump(l.id, 1); await Promise.resolve();
     app.grandMaster = 0.3; app.putBack();
-    await new Promise((r) => setTimeout(r, 700)); app.frame();
+    await new Promise((r) => setTimeout(r, 1200)); app.frame();             // (the back time, 1 s since R36-2)
     expect(app.engine.status(l.id).cue).toBe(l.cues[1].id);
     expect(app.grandMaster).toBeGreaterThan(0.95);
     app.putBack(); expect(app.engine.status(l.id).cue).toBe(l.cues[0].id);

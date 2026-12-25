@@ -18,7 +18,7 @@ export interface Command {
   steps?: Step[];
   base?: 'new' | 'current';
   level?: Level;            // on what was said, or on the selection
-  action?: 'clear' | 'record' | 'go' | 'back' | 'release' | 'releaseall' | 'blackout' | 'highlight' | 'lowlight' | 'update' | 'next' | 'prev' | 'goto' | 'delete' | 'time' | 'undo' | 'redo' | 'help' | 'label' | 'copy' | 'move';
+  action?: 'backtime' | 'clear' | 'record' | 'go' | 'back' | 'release' | 'releaseall' | 'blackout' | 'highlight' | 'lowlight' | 'update' | 'next' | 'prev' | 'goto' | 'delete' | 'time' | 'undo' | 'redo' | 'help' | 'label' | 'copy' | 'move';
   list?: number;            // which list (from 1); none: the one Live plays
   cue?: number;             // a cue by its number (goto, record, update, delete, time)
   time?: number;            // a fade in seconds (cue 5 time 3, record cue 5 time 3)
@@ -30,6 +30,7 @@ export interface Command {
   label?: string;           // a cue's name, in quotes (record cue 5 "Verse", cue 5 "Chorus"), or after "label"
   cueOnly?: boolean;        // "cue only" (record, update, delete in a play): the cues after it look as they did
   status?: boolean;         // "copy cue 5 at cue 9 status": the copy takes the look cue 5 plays with, not only its own values
+  value?: string;           // "back time 2" / "back time cue": what was typed after it
   shift?: { by: 'warmer' | 'cooler' | 'brighter' | 'dimmer'; pct: number };   // "warmer 10", "group 2 dimmer 20": from where each light is, in per cent
   error?: string;
 }
@@ -146,6 +147,13 @@ function actionOf(t: string[]): Command {
 }
 
 export function parseCommand(text: string): Command {
+  // the back time (R36-2): "back time 2", "back time cue" (the cue's own fade), "back time" alone: 1 s
+  const bt = /^\s*back\s*time\b\s*(.*)$/i.exec(text);
+  if (bt) {
+    const v = bt[1].trim().toLowerCase().replace(/\s*s(ec(onds?)?)?$/, '');
+    if (v !== '' && v !== 'cue' && !(Number.isFinite(Number(v.replace(',', '.'))) && Number(v.replace(',', '.')) >= 0 && Number(v.replace(',', '.')) <= 60)) return { error: 'back time takes seconds from 0 to 60, or "cue": back time 2' };
+    return { action: 'backtime', value: v };
+  }
   // a scene of a play: "goto scene 4", "go to act 2", "scene forest" (by its name or its place, the
   // words kept as typed; "list 2" in front for another list)
   const sc = /^\s*(?:(?:list|l)\s+(\d+)\s+)?(?:(?:goto|go\s*to|go)\s+)?(scene|sc|act)\b\s*(.*)$/i.exec(text);

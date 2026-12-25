@@ -1164,8 +1164,15 @@ Three more demos come with their own room on the 3D stage:
   controller unplugged, an effect that can't run, the sound or the music input gone) sits in its
   own orange row above the ordinary messages, read out at once by a screen reader, and the next
   "Recorded" or "Saved" doesn't push it away. It goes after its time, or with its ×.
+- **Messages with a button** (Cue only, Undo, Keep it running): the pointer over the message or the
+  keyboard in it keeps it there until you leave it. **Alt+M** puts the focus on the last message's
+  button, and brings that message back for a minute after it went; F6 reaches the message box too
+  while it has a button, and Escape (or pressing the button) puts the focus back where it was. On
+  Live, Enter presses it (Space stays GO). A screen reader hears every message: the box and its
+  two live regions (warnings read at once, the rest politely) are always on the page, empty and out
+  of sight when there's nothing to say.
 - **A wrong press** on Live: **Backspace**, or the curved arrow next to Back, brings the stage back
-  to how it was before it, over half a second: the looks, the effects, what you tapped by hand, the
+  to how it was before it, over the back time (below, 1 s unless set): the looks, the effects, what you tapped by hand, the
   master, Auto GO and Blackout. If you only moved the master since, just the
   master goes back. Press it again to go back further (the last twelve). It never
   changes the show (that's Ctrl+Z), and flames, confetti and sparks never fire from it. Fog you
@@ -1178,6 +1185,12 @@ Three more demos come with their own room on the 3D stage:
   to keep it: the song looks the same at every moment however often you play it.
   Ctrl+Z on Live doesn't take cues out of the show (three of them took the finale out of a play
   mid-show): it says to do that in Program. Other steps, a button added to the page say, undo as usual.
+- **Back after a wrong GO** (the Back arrow, `back`, a Back button, the phone's Back) goes to the
+  cue before in the show's **back time**: 1 s unless you set it (Ctrl+K "Back time", or type
+  `back time 2`), so GO into the blackout by mistake and Back has the scene up again in a second,
+  not creeping up for the earlier cue's ten seconds. *As it was* (Backspace) takes the same time.
+  Set it to `cue` and Back takes the earlier cue's own fade, as it did before 1.12.0; *As it was*
+  then takes 1 s (it can put several lists back at once, so no single cue's fade fits).
 - **Somebody else takes over**: **Hand over to somebody else…** (the padlock's menu on Live, or
   Ctrl+K) says which list Space and GO play, what plays, what comes next, every other list that's
   on too (GO doesn't step through those), the songs of the set and the keys that work on that
@@ -1252,6 +1265,7 @@ Three more demos come with their own room on the 3D stage:
   | `cue 5 delay 2`, `cue 5 time 3 delay 0.5` | seconds the cue waits before its fade starts (`wait` works too); `delay 0` starts it at once again |
   | `copy cue 1 at cue 10`, `move cue 3 to 9.5` | a copy of cue 1 as cue 10; cue 3 renumbered (it moves to where 9.5 goes); a number that's taken is said |
   | `go`, `back`, `release`, `go 2` | the list Live plays, or list 2 (GO on the last cue and Back on the first say so) |
+  | `back time 2`, `back time cue` | how long Back and "As it was" take to put the stage back after a wrong GO (1 s unless set; `cue`: Back takes the earlier cue's own fade; `back time` alone: 1 s again) |
   | `release all`, `off` | everything lets go |
   | `next`, `prev`, `clear`, `undo`, `blackout`, `highlight`, `lowlight` | as the buttons (`clear` with nothing set lets go of the selection, as on MA; `undo` says what it undid: the last change to the show) |
 

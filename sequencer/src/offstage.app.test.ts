@@ -76,7 +76,7 @@ describe('R30-2 Save of an off-stage edit that tracks into the cue on stage', ()
     run(0.5);
     expect(out()).toEqual([255, 255, 255]);
     // Back: the cue before it as it is now
-    app.back('Q'); run(0.2);
+    app.back('Q'); run(1.1);                                   // (the back time, 1 s since R36-2)
     expect(out()).toEqual([77, 255, 0]);
     go(); run(0.2);
     expect(out()).toEqual([77, 255, 255]);

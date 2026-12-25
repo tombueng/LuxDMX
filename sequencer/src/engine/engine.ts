@@ -223,13 +223,15 @@ export class Engine {
     if (i >= 0) this.jumpTo(id, i);
     else if (l.end === 'release') p.release(l, this.now());
   }
-  back(id: string) {
+  // `fade`: the back time (R36-2: a wrong GO undone in the show's back time, 1 s unless set, not in
+  // the earlier cue's own 10 s); not given: that cue's own fade
+  back(id: string, fade?: number) {
     const l = this.list(id), p = this.player(id);
     if (l) p.sync(l);
     // (the cue as the list builds it from the top, as its card shows it: what only the cue after it
     // switched on goes out, in a list of looks too)
     // (the cue's states again, the house lights where it has them; no machine fires going back)
-    if (p.running && p.index > 0) { this.jumpTo(id, p.index - 1, undefined, 'safe', false, true); this.holdHere(id); }
+    if (p.running && p.index > 0) { this.jumpTo(id, p.index - 1, fade, 'safe', false, true); this.holdHere(id); }
   }
   // A jump by hand or Back in a play lands and stays: the cue's follow or wait waits for GO, which
   // plays on to the next cue as it would have (a rehearsal sits on the follow cue to look at it, it

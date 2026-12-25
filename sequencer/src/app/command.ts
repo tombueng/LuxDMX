@@ -170,6 +170,7 @@ function commandAction(app: App, c: Command): Said | undefined {
       if (st.running && !st.releasing && list.end === 'stop' && list.cues.length && st.index >= list.cues.length - 1) return { ok: false, said: `${list.name} is on its last cue: release lets it go, then GO starts it again` };
       app.go(list.id); return { ok: true, said: `GO ${list.name}${app.safeNote(list.id)}` };
     }
+    case 'backtime': { const said = app.setBackTime(c.value ?? ''); return said ? { ok: true, said } : { ok: false, said: 'back time takes seconds from 0 to 60, or "cue"' }; }
     case 'back': {
       if (!list) return needList();
       const st = app.engine.status(list.id);
@@ -191,7 +192,7 @@ function commandAction(app: App, c: Command): Said | undefined {
       app.redo();
       return { ok: true, said: app.stepSaid ? `Redone: ${app.stepSaid}` : 'Redone' };
     }
-    case 'help': return { ok: true, said: 'Try: 5 @ full · 1 thru 4 @ 50 (one digit is tens: @ 5 is 50 %, @ 05 is 5 %) · 1 - 3 · group 2 @ out · 1.3 thru 1.8 · record cue 5 · goto cue 5 · goto scene 4 · update · warmer 10 · dimmer 20 · next · clear · release all · undo' };
+    case 'help': return { ok: true, said: 'Try: 5 @ full · 1 thru 4 @ 50 (one digit is tens: @ 5 is 50 %, @ 05 is 5 %) · 1 - 3 · group 2 @ out · 1.3 thru 1.8 · record cue 5 · goto cue 5 · goto scene 4 · update · back time 2 · warmer 10 · dimmer 20 · next · clear · release all · undo' };
     case 'next': case 'prev': {
       app.stepSel(c.action === 'next' ? 1 : -1);
       const f = app.show.fixtures.find((x) => x.id === app.selected[0]), all = app.stepAll;
