@@ -540,7 +540,7 @@ Three more demos come with their own room on the 3D stage:
   own work looks small, so "Busy" alone didn't say it. Open, it says plainly what helps: the stage
   in 2D or hidden, a smaller 3D window, a lower drawing quality, and hardware acceleration in the
   browser's settings. The 3D's frame rate is never lowered for it by itself; the first time it's
-  clearly slow (150 ms) a message says so once. Open, it also shows the output's frames a second and its longest gap, the graphics card's time
+  clearly slow (150 ms) a message says so once, at a moment when no other message is showing (it never wipes one that says what just went wrong). Open, it also shows the output's frames a second and its longest gap, the graphics card's time
   per 3D frame (where the browser says), and the **drawing quality** slider (Low, Medium, High:
   the most it may draw; High until you pick another, kept in this browser).
 - **Follow the music** (the ♪ in the top bar): the microphone listens for the kick drum and sets

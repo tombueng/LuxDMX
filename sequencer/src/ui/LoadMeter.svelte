@@ -23,9 +23,10 @@
   // presses that take long to show (R35-9): said plainly, with what helps; never lowered for it
   const slow = $derived(load.slowInput);
   const is3d = $derived(ui.stage3d);
-  // (once a session, when it's clearly bad: the chip is small, a show at a slow computer starts badly)
+  // (once a session, when it's clearly bad: the chip is small, a show at a slow computer starts badly;
+  // it waits for a free moment, it's never worth wiping a message that says what just went wrong)
   let told = false;
-  $effect(() => { if (!told && slow && load.lagCount >= 5 && load.lag >= 150) { told = true; ui.toast(`Buttons react slowly on this computer (about ${load.lag} ms). The chip at the top says what helps.`, 7000); } });
+  $effect(() => { if (!told && slow && load.lagCount >= 5 && load.lag >= 150 && !ui.toastText && !ui.warns.length) { told = true; ui.toast(`Buttons react slowly on this computer (about ${load.lag} ms). The chip at the top says what helps.`, 7000); } });
 </script>
 
 <span class="lm">
