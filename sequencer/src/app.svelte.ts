@@ -65,17 +65,20 @@ import { isBackup, makeBackup, readBackup, restoreShows, type Restored } from '.
 import { ui } from './ui/ui.svelte';
 import { newerText, sayCantOpen } from './ui/newerFile';
 import { copyClip, readClip } from './store/clipboard';
-import { bundle, isZip, storedOf, unbundle, zipList } from './store/bundle';
+import { bundle, isZip, keepBundled, remapStore, storedOf, unbundle, zipList } from './store/bundle';
+import { FILE_LIMITS, tooBig } from './store/zipLimits';
+import { mendFixtureType } from './model/mend';
 import { History, hashText } from './app/history';
 import { Versions, versionWhen, whySaid } from './app/versions.svelte';
 import { readVersion } from './store/versions';
 import { compareShows, type Comparison } from './model/compare';
 import { NOTE_MAX, RUN_MAX, notesCsv, notesHtml, notesText } from './model/notes';
+import { openPaper } from './export/paper';
 import { MIDI_CLOCK, CURRENT_SHOW, FILE_SAVED, HELD, LEFT_IN_LIVE, LIVING_ROOM, LAST_PLAYED, OUTPUT_LOCKED_LIVE, OUTPUT_TAB, PLAYING_TAB, SCHEDULE_LOOKED, UNDO_TAB, WAS_ARMED, BOX_HANDED, DEMO_SHOW } from './store/kept';
 import { Senders } from './app/boxShare.svelte';
 import { Guest } from './app/guest.svelte';
 import { fitLosses } from './model/fitRig';
-import { getModel, getSong, putModel, putSong } from './store/audio';
+import { contentKey, getModel, getSong, isContentKey, putModel, putSong } from './store/audio';
 import { moveCueRefs, prune, prunedText } from './model/prune';
 import { cueLooks } from './engine/cuelook';
 import { DEFAULT_MARK_DELAY } from './engine/markMoves';
@@ -1994,13 +1997,7 @@ class App {
     if (r) this.show.settings.notesRun = r; else delete this.show.settings.notesRun;
     this.markDirty(0);
   }
-  printNotes(list?: DesignerNote[]) {
-    const w = window.open('', '_blank');
-    if (!w) return false;
-    w.document.write(notesHtml(this.show, list));
-    w.document.close();
-    return true;
-  }
+  printNotes(list?: DesignerNote[]) { return openPaper(notesHtml(this.show, list), true); }
   exportNotes(kind: 'text' | 'csv', list?: DesignerNote[]) {
     const s = $state.snapshot(this.show) as Show;
     if (kind === 'csv') download(new Blob(['\uFEFF' + notesCsv(s, list)], { type: 'text/csv;charset=utf-8' }), `${fileName(this.show)}-notes.csv`);
@@ -3114,7 +3111,24 @@ class App {
   }
   // My fixtures: types from outside the built-in set are kept in the browser for other shows.
   myTypes = $state.raw<FixtureType[]>([]);
-  async refreshMyTypes() { try { this.myTypes = await listMyTypes(); } catch { this.myTypes = []; } }
+  // Each one mended as it's read (R34-3): one put right is kept that way (written back, said once);
+  // one that can't be used (a backup's `modes: "nope"` stopped Add fixtures for good) is left out of
+  // the list and kept in `brokenTypes`, where Add fixtures offers to forget it.
+  brokenTypes = $state.raw<{ id: string; name: string }[]>([]);
+  async refreshMyTypes() {
+    let raw: unknown[] = [];
+    try { raw = await listMyTypes(); } catch { this.myTypes = []; return; }
+    const ok: FixtureType[] = [], broken: { id: string; name: string }[] = [], notes: string[] = [];
+    for (const x of raw) {
+      const before = notes.length, t = mendFixtureType(x, notes), o = (x ?? {}) as Record<string, unknown>;
+      if (!t) { if (typeof o.id === 'string') broken.push({ id: o.id, name: String(o.model ?? o.id) }); continue; }
+      ok.push(t);
+      if (notes.length > before) saveMyType(t).catch(() => { /* it's mended again next time */ });
+    }
+    this.myTypes = ok;
+    this.brokenTypes = broken;
+    if (notes.length) ui.warn(`My fixtures: ${notes.slice(0, 3).join('; ')}${notes.length > 3 ? '; …' : ''}`, 12000);
+  }
   // (said when it can't be kept: a full or blocked store kept nothing and said nothing, R30-13)
   remember(t: FixtureType) { if (t.source !== 'generic') saveMyType(t).then(() => this.refreshMyTypes(), () => ui.warn(`"${t.model}" couldn't go into My fixtures (this browser's storage is full or blocked). It's still in this show`, 10000)); }
   // Fixture types into My fixtures, each tried (one that won't go doesn't stop the rest): how many went in.
@@ -3128,6 +3142,7 @@ class App {
     return ok;
   }
   async forgetMyType(id: string) { await deleteMyType(id); await this.refreshMyTypes(); }
+  async forgetBrokenTypes() { for (const b of this.brokenTypes) await deleteMyType(b.id).catch(() => { /* tried */ }); await this.refreshMyTypes(); }
   // `cellMaps`: per mode, where each old cell went (a run of cells taken out of the editor moves the
   // ones after it down): the looks of its lights follow, so a recorded rim stays on the rim.
   saveType(t: FixtureType, cellMaps?: CellMaps, edits?: TypeEdits) {
@@ -4622,6 +4637,7 @@ class App {
   // A backup put back. A show that's here already is asked about (Replace it, Keep both, or left as
   // it is): never written over without a yes. My fixtures it has that aren't here come in.
   async restoreBackup(file: File | Uint8Array): Promise<Restored> {
+    if (!(file instanceof Uint8Array) && file.size > FILE_LIMITS.zip) throw new Error(tooBig(file.size, FILE_LIMITS.zip, 'a backup'));
     const bytes = file instanceof Uint8Array ? file : new Uint8Array(await file.arrayBuffer());
     const b = readBackup(bytes);                                    // (throws, saying why, for anything else)
     clearTimeout(this.dirtyTimer); this.checkpoint();
@@ -4661,17 +4677,12 @@ class App {
       n(r.same) && `${n(r.same)} already here as they are`, n(r.skipped) && `${n(r.skipped)} left out`, typesIn && `${typesIn} of My fixtures added`,
     ].filter(Boolean);
     ui.toast(`Backup opened: ${parts.join(', ') || 'nothing in it'}.`, 7000);
+    if (b.notes?.length) ui.warn(`From the backup's My fixtures: ${b.notes.slice(0, 3).join('; ')}${b.notes.length > 3 ? '; …' : ''}`, 12000);
     return r;
   }
   // The cue sheet, in a new tab ready to print (or save as PDF from the print dialog).
   // (`only`: one list's sheet, from its own menu: the show's other lists left out)
-  printCueSheet(only?: string) {
-    const w = window.open('', '_blank');
-    if (!w) return false;
-    w.document.write(cueSheetHtml(this.forPaper(), only));
-    w.document.close();
-    return true;
-  }
+  printCueSheet(only?: string) { return openPaper(cueSheetHtml(this.forPaper(), only)); }
   // For whoever takes over: what's on, what's next, the keys, the looks (ui/HandOver.svelte)
   handover(): Handover {
     const l = this.liveList, s = l ? this.engine.status(l.id) : undefined, at = s?.running ? s.index : -1;
@@ -4684,20 +4695,8 @@ class App {
     return { now: s?.running && s.at >= 0 ? name(s.at) : '', next: name(next), list: l?.name, also, keys: keysFor(this.livePage), songs: songsOf(this.show).map((t, i) => ({ name: songName(t, i), secs: t.duration, up: i === songIndex(this.show) })), looks: looksOf(this.show, l?.id, keyOf), pin: !!this.show.settings.lockPin, autoGo: this.autoGo,
       boxes: this.bridges.map((b) => ({ name: b.name ? `${b.name} (${b.host})` : b.host, ok: b.state === 'ready' })) };
   }
-  printHandover() {
-    const w = window.open('', '_blank');
-    if (!w) return false;
-    w.document.write(handoverHtml(this.forPaper(), this.handover()));
-    w.document.close();
-    return true;
-  }
-  printPatch() {
-    const w = window.open('', '_blank');
-    if (!w) return false;
-    w.document.write(patchSheetHtml(this.forPaper()));
-    w.document.close();
-    return true;
-  }
+  printHandover() { return openPaper(handoverHtml(this.forPaper(), this.handover())); }
+  printPatch() { return openPaper(patchSheetHtml(this.forPaper())); }
   // (as this browser writes numbers: a German one gets ';' and 2,5; with the byte-order mark a
   // spreadsheet reads it as UTF-8, umlauts and all)
   exportCsv() {
@@ -4737,27 +4736,32 @@ class App {
       // whole, R33-10; an MVR or a backup is, they're small)
       const names = await zipList(file).then((l) => new Set(l.keys()), () => new Set<string>());
       const mvr = /\.mvr$/i.test(file.name) || names.has('GeneralSceneDescription.xml');
+      // (an MVR or a backup is read whole: within a limit; a show with its songs in slices, any size)
+      if ((mvr || names.has('backup.json')) && file.size > FILE_LIMITS.zip) throw new Error(tooBig(file.size, FILE_LIMITS.zip, mvr ? 'an MVR file' : 'a backup'));
       if (mvr) return this.openMvr(new Uint8Array(await file.arrayBuffer()), file.name);
       if (names.has('backup.json')) { const bytes = new Uint8Array(await file.arrayBuffer()); if (isBackup(bytes)) { await this.restoreBackup(bytes); return { backup: true }; } }      // (every show: put back, asking about each one here already)
       const b = await unbundle(file);
       // (each tried; what didn't fit is said once, after the show is open: a song that isn't here is a
-      // cue that plays nothing on the night, R30-13)
-      let lost = 0, model = false;
-      for (const [k, s] of b.songs.entries()) {
-        if (b.songs.length > 1) ui.toast(`Putting the songs into this browser: ${k + 1} of ${b.songs.length}`, 60000);
-        await putSong(s.key, s.blob).catch(() => { lost++; });
-      }
+      // cue that plays nothing on the night, R30-13. Each kept under what it is, never over another
+      // show's song or venue, R34-4: the show then names them as they're kept)
+      const k = await keepBundled(b, { contentKey, isContentKey, getSong, putSong, getModel, putModel,
+        step: (i, of) => { if (of > 1) ui.toast(`Putting the songs into this browser: ${i + 1} of ${of}`, 60000); } });
       if (b.songs.length > 1) ui.untoast('Putting the songs');
-      if (b.model) await putModel(b.model.key, b.model.blob).catch(() => { model = true; });
-      if (lost || model) { this.storeLost = { songs: lost, model }; this.sayStoreLost(); }
+      if (k.lost || k.model) { this.storeLost = { songs: k.lost, model: k.model }; this.sayStoreLost(); }
+      if (k.wrong) ui.warn(`${k.wrong === 1 ? 'A song' : `${k.wrong} songs`} in the file named another recording than the one in it: kept as ${k.wrong === 1 ? 'the music it is' : 'the music they are'}, nothing kept here was replaced`, 12000);
+      b.json = remapStore(b.json, k.remap);
       file = new File([b.json], file.name.replace(/\.zip$/i, '.json'), { type: 'application/json' });
     }
+    if (file.size > FILE_LIMITS.show) throw new Error(tooBig(file.size, FILE_LIMITS.show, 'a show file'));
     const text = await file.text();
     if (/<GeneralSceneDescription[\s>]/.test(text.slice(0, 2000))) return this.openMvr(text, file.name);
     if (/\.qxw$/i.test(file.name) || /<Workspace[\s>]/.test(text.slice(0, 500))) {
-      const { show, report } = await fromQxw(text, findQlc, file.name.replace(/\.qxw$/i, ''));
+      const { show: raw, report } = await fromQxw(text, findQlc, file.name.replace(/\.qxw$/i, ''));
+      // (read as a show file is: everything mended, its types' defaults safe, R34-1 / R34-3)
+      const notes: string[] = [], show = parseShow(serializeShow(raw, false), notes);
       addStandardPresets(show);
       await this.startShow(show);
+      if (notes.length) ui.warn(`From the QLC+ workspace, put right: ${notes.slice(0, 3).join('; ')}${notes.length > 3 ? '; …' : ''}`, 12000);
       return report;
     }
     let s: Show;
@@ -4892,7 +4896,9 @@ class App {
     return 'replace';
   }
   private async openMvr(src: Uint8Array | string, name: string): Promise<MvrReport> {
-    const { show, report } = await fromMvrFile(src, findFixture, name.replace(/\.(mvr|xml)$/i, '') || 'MVR rig');
+    const { show: raw, report } = await fromMvrFile(src, findFixture, name.replace(/\.(mvr|xml)$/i, '') || 'MVR rig');
+    // (read as a show file is: everything mended, its types' defaults safe, R34-1 / R34-3)
+    const show = parseShow(serializeShow(raw, false), report.notes);
     addStandardPresets(show);
     await this.startShow(show);
     if (this.view === 'timeline') this.view = 'program';

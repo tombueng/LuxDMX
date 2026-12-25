@@ -82,7 +82,7 @@ describe('R21-5 a backup of every show, and back', () => {
     const h = await freshApp();
     smallShow(h.app); h.app.show.meta.name = 'Club'; h.app.checkpoint(); await settle();
     db.set('s-old', { id: 's-old', name: 'Wedding', modified: '2026-01-01T00:00:00Z', fixtures: 0, cues: 0, thumb: '', json: JSON.stringify({ ...JSON.parse(db.get(h.app.showId)!.json), meta: { name: 'Wedding' } }) });
-    types = [{ id: 'my-par', manufacturer: 'Me', model: 'Par', modes: [] } as never];
+    types = [{ id: 'my-par', manufacturer: 'Me', model: 'Par', modes: [{ name: '1ch', channels: [{ name: 'Dim', attr: 'intensity' }] }] } as never];
     const r = await h.app.backupAll();
     expect(r).toMatchObject({ shows: 2, types: 1 });
     expect(saved!.name).toMatch(/^luxdmx-backup-\d{4}-\d\d-\d\d\.zip$/);

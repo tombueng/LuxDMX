@@ -23,10 +23,12 @@ const COLOR_ATTR: Record<string, ChannelAttr> = {
 };
 
 interface Resolved { key: string; ch: Json; fineIndex: number; pixel?: string; pixelIndex?: number }
+const ownOnly = (o: unknown): Record<string, Json> => Object.assign(Object.create(null), o && typeof o === 'object' && !Array.isArray(o) ? o : {});
 
 export function fromOfl(key: string, j: Json, manufacturer: string): FixtureType {
-  const wheels: Record<string, Json> = j.wheels ?? {};
-  const avail: Record<string, Json> = { ...(j.availableChannels ?? {}) };
+  // (own keys only: a channel named "constructor" or "toString" is a name, not Object's own, R34-12)
+  const wheels: Record<string, Json> = ownOnly(j.wheels);
+  const avail: Record<string, Json> = ownOnly(j.availableChannels);
   const pixels = pixelKeys(j.matrix);
   const groups = Object.keys(j.matrix?.pixelGroups ?? {});
 

@@ -4,7 +4,8 @@
 // channel functions/sets that become our labelled ranges. GDTF names fog, haze, fans and blowers;
 // flames, sparks, CO2 and confetti come under made-up or general attributes, so effect machines
 // are named from their own words in machines.ts.
-import { unzipSync, strFromU8 } from 'fflate';
+import { strFromU8 } from 'fflate';
+import { ENTRY_LIMITS, unzipSafe, ZipLimitError } from '../store/zipLimits';
 import type { Channel, ChannelAttr, ChannelRange, FixtureMode, FixtureType } from '../model/types';
 import { kid, kids, num, parseXml } from './xml';
 import { machineAttrs, machineSpan, needsSpan, type ChannelFacts } from './machines';
@@ -75,7 +76,8 @@ export function xyYToHex(s: string): string | undefined {
 
 export function fromGdtf(bytes: Uint8Array, ref?: string): FixtureType {
   let files: Record<string, Uint8Array>;
-  try { files = unzipSync(bytes); } catch { throw new Error('not a GDTF file (not a zip)'); }
+  // (only its description, within its limit: its 3D models and pictures stay packed, R34-5)
+  try { files = unzipSafe(bytes, (n) => (n === 'description.xml' ? ENTRY_LIMITS.gdtfDescription : undefined)); } catch (e) { throw e instanceof ZipLimitError ? e : new Error('not a GDTF file (not a zip)'); }
   const desc = files['description.xml'];
   if (!desc) throw new Error('not a GDTF file (no description.xml)');
   return fromGdtfXml(strFromU8(desc), ref);

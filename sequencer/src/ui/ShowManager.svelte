@@ -11,6 +11,7 @@
   import { START_WITH } from '../store/kept';
   import { playDemo } from './opening';
   import { leaveStage } from './leave';
+  import { FILE_LIMITS, tooBig } from '../store/zipLimits';
   import { isNewer, updateForNewer, updateLabel } from './newerFile';
 
   let { onclose }: { onclose: () => void } = $props();
@@ -61,6 +62,7 @@
     newer = false;
     // (a damaged file is said first, before any question about the stage for a file that won't open)
     if (/\.json$/i.test(f.name) || f.type === 'application/json') {
+      if (f.size > FILE_LIMITS.show) { err = `"${f.name}" can't be opened: ${tooBig(f.size, FILE_LIMITS.show, 'a show file')}. The show on stage is untouched.`; return; }
       try { JSON.parse(await f.text()); } catch { err = `"${f.name}" can't be opened: it's damaged or not a show file (it isn't readable JSON). The show on stage is untouched.`; return; }
     }
     if (!await leaveStage()) return;

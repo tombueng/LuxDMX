@@ -9,7 +9,8 @@
 // read into memory, only once through for its checksum), and read the same way: the directory at
 // its end first, then each file as a slice of the picked file. Everything is stored uncompressed (a
 // song is compressed already). Zips from before (fflate's zipSync, a deflated show file) still open.
-import { inflateSync, strFromU8, strToU8 } from 'fflate';
+import { strFromU8, strToU8 } from 'fflate';
+import { checkEntries, dirEntries, ENTRY_LIMITS, inflateCapped, ZipLimitError, type ZipEntry } from './zipLimits';
 import { songsOf } from '../model/timeline';
 import type { Show } from '../model/types';
 
@@ -122,8 +123,9 @@ export async function bundle(json: string, show: Show, get: { song: (key: string
 
 export const isZip = (head: Uint8Array) => head[0] === 0x50 && head[1] === 0x4b && head[2] === 3 && head[3] === 4;
 
-// ---- reading: the directory at the end, then each file as a slice
-interface Listed { name: string; method: number; csize: number; offset: number }
+// ---- reading: the directory at the end, then each file as a slice. What it says about each file's
+// size is checked before anything is unpacked, and the unpacking counts (store/zipLimits.ts, R34-5)
+type Listed = ZipEntry;
 const damaged = () => new Error('could not read the file (a damaged .zip?)');
 export async function zipList(file: Blob): Promise<Map<string, Listed>> {
   const tail = Math.min(file.size, 22 + 0xffff), at = file.size - tail;
@@ -133,24 +135,15 @@ export async function zipList(file: Blob): Promise<Map<string, Listed>> {
   if (e < 0) throw damaged();
   const n = ev.getUint16(e + 10, true), size = ev.getUint32(e + 12, true), off = ev.getUint32(e + 16, true);
   if (off === LIMIT || size === LIMIT || off + size > file.size) throw damaged();
-  const dir = new Uint8Array(await file.slice(off, off + size).arrayBuffer()), dv = new DataView(dir.buffer);
-  const out = new Map<string, Listed>();
-  for (let i = 0, k = 0; k < n; k++) {
-    if (i + 46 > dir.length || dv.getUint32(i, true) !== 0x02014b50) throw damaged();
-    const method = dv.getUint16(i + 10, true), csize = dv.getUint32(i + 20, true), nl = dv.getUint16(i + 28, true), xl = dv.getUint16(i + 30, true), cl = dv.getUint16(i + 32, true), offset = dv.getUint32(i + 42, true);
-    const name = strFromU8(dir.subarray(i + 46, i + 46 + nl));
-    if (csize === LIMIT || offset === LIMIT) throw damaged();
-    out.set(name, { name, method, csize, offset });
-    i += 46 + nl + xl + cl;
-  }
-  return out;
+  const dir = new Uint8Array(await file.slice(off, off + size).arrayBuffer());
+  return new Map(dirEntries(dir, n).map((x) => [x.name, x]));
 }
 async function blobOf(file: Blob, f: Listed): Promise<Blob> {
   const h = new DataView(await file.slice(f.offset, f.offset + 30).arrayBuffer());
   if (h.byteLength < 30 || h.getUint32(0, true) !== 0x04034b50) throw damaged();
   const start = f.offset + 30 + h.getUint16(26, true) + h.getUint16(28, true), data = file.slice(start, start + f.csize);
   if (f.method === 0) return data;
-  if (f.method === 8) return new Blob([inflateSync(new Uint8Array(await data.arrayBuffer())) as Uint8Array<ArrayBuffer>]);
+  if (f.method === 8) return new Blob([inflateCapped(new Uint8Array(await data.arrayBuffer()), f.usize, f.name) as Uint8Array<ArrayBuffer>]);
   throw damaged();
 }
 const textOf = async (file: Blob, f: Listed) => strFromU8(new Uint8Array(await (await blobOf(file, f)).arrayBuffer()));
@@ -160,19 +153,76 @@ const textOf = async (file: Blob, f: Listed) => strFromU8(new Uint8Array(await (
 export async function unbundle(src: Blob | Uint8Array): Promise<Unbundled> {
   const file = src instanceof Blob ? src : new Blob([src as Uint8Array<ArrayBuffer>]);
   let list: Map<string, Listed>;
-  try { list = await zipList(file); } catch { throw damaged(); }
+  try { list = await zipList(file); } catch (e) { throw e instanceof ZipLimitError ? e : damaged(); }
+  // (the manifest first, within its limit; then the show and the songs it names, within theirs,
+  // all of them checked before any is unpacked)
+  const m = list.get(MANIFEST);
+  if (m) checkEntries([m], () => ENTRY_LIMITS.manifest);
   let man: Manifest | undefined;
-  try { const m = list.get(MANIFEST); man = m ? (JSON.parse(await textOf(file, m)) as Manifest) : undefined; } catch { man = undefined; }
+  try { man = m ? (JSON.parse(await textOf(file, m)) as Manifest) : undefined; } catch (e) { if (e instanceof ZipLimitError) throw e; man = undefined; }
   // (a zip without our manifest: a show file inside it is still opened, on its own)
   const showName = man?.show && list.has(man.show) ? man.show : [...list.keys()].find((n) => /\.json$/i.test(n) && n !== MANIFEST);
   if (!showName) throw new Error('there is no show in this .zip');
+  const media = new Set([...(Array.isArray(man?.songs) ? man.songs : []).map((s) => s?.file), man?.model?.file].filter((f): f is string => typeof f === 'string'));
+  checkEntries([...list.values()], (n) => (n === showName ? ENTRY_LIMITS.show : media.has(n) ? (list.get(n)?.method === 0 ? Infinity : ENTRY_LIMITS.media) : undefined));   // (a stored song is as big as it is: read in slices, never unpacked)
   let json: string;
-  try { json = await textOf(file, list.get(showName)!); } catch { throw damaged(); }
+  try { json = await textOf(file, list.get(showName)!); } catch (e) { throw e instanceof ZipLimitError ? e : damaged(); }
   const songs: Unbundled['songs'] = [];
-  for (const s of man?.songs ?? []) {
-    const f = typeof s.key === 'string' ? list.get(s.file) : undefined;
+  for (const s of Array.isArray(man?.songs) ? man.songs : []) {
+    const f = s && typeof s.key === 'string' && typeof s.file === 'string' ? list.get(s.file) : undefined;
     if (f) songs.push({ key: s.key, blob: await blobOf(file, f) });
   }
-  const mf = man?.model ? list.get(man.model.file) : undefined;
+  const mf = man?.model && typeof man.model.key === 'string' ? list.get(man.model.file) : undefined;
   return { json, songs, model: mf && man?.model ? { key: man.model.key, blob: await blobOf(file, mf) } : undefined };
+}
+
+// Putting a bundle's songs and venue into this browser's store, never over something else (R34-4).
+// A song's key is a fingerprint of its music (store/audio.ts contentKey): it's worked out again from
+// the bytes, and the song is kept under that, whatever the file says (a file naming another
+// recording's key replaced that recording in every show that plays it). A key from before content
+// keys, and the venue's (`<show>:<file name>`): never written over a different file kept under it;
+// then it goes in under a key of its own. `remap`: the keys the show has to be told (its old key: the
+// one it's kept under now); `wrong`: songs whose key named different music (said).
+export interface KeepDeps {
+  contentKey: (b: Blob) => Promise<string>;
+  isContentKey: (k: string) => boolean;
+  getSong: (k: string) => Promise<Blob | undefined>; putSong: (k: string, b: Blob) => Promise<void>;
+  getModel: (k: string) => Promise<Blob | undefined>; putModel: (k: string, b: Blob) => Promise<void>;
+  step?: (i: number, of: number) => void;
+}
+export interface Kept { remap: Map<string, string>; lost: number; model: boolean; wrong: number }
+export async function keepBundled(u: Pick<Unbundled, 'songs' | 'model'>, d: KeepDeps): Promise<Kept> {
+  const r: Kept = { remap: new Map(), lost: 0, model: false, wrong: 0 };
+  const same = async (a: Blob, b: Blob) => a.size === b.size && (await d.contentKey(a)) === (await d.contentKey(b));
+  for (const [i, s] of u.songs.entries()) {
+    d.step?.(i, u.songs.length);
+    try {
+      let key = s.key;
+      if (d.isContentKey(s.key)) {
+        key = await d.contentKey(s.blob);
+        // (a key of the same kind that doesn't match: the file named somebody else's music. One of
+        // the other kind, made where the browser works the fingerprint out another way, is fine)
+        if (key !== s.key && key.split('-')[0] === s.key.split('-')[0]) r.wrong++;
+      } else {
+        const old = await d.getSong(s.key).catch(() => undefined);
+        if (old && !(await same(old, s.blob))) key = await d.contentKey(s.blob);
+      }
+      if (key !== s.key) r.remap.set(s.key, key);
+      await d.putSong(key, s.blob);
+    } catch { r.lost++; }
+  }
+  if (u.model) {
+    try {
+      const m = u.model, old = await d.getModel(m.key).catch(() => undefined);
+      let key = m.key;
+      if (old && !(await same(old, m.blob))) { key = `${m.key}#${(await d.contentKey(m.blob)).slice(0, 20)}`; r.remap.set(m.key, key); }
+      await d.putModel(key, m.blob);
+    } catch { r.model = true; }
+  }
+  return r;
+}
+// the show file with its songs' and venue's keys as they're kept here (`store` wherever it is)
+export function remapStore(json: string, remap: Map<string, string>): string {
+  if (!remap.size) return json;
+  try { return JSON.stringify(JSON.parse(json, (k, v) => (k === 'store' && typeof v === 'string' && remap.has(v) ? remap.get(v) : v))); } catch { return json; }
 }

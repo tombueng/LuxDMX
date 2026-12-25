@@ -54,7 +54,7 @@ export async function fromQxw(xml: string, resolve: QxfResolver, name = 'QLC+ wo
   for (const q of qfixtures) {
     const qid = num(text(kid(q, 'ID')), -1), fname = text(kid(q, 'Name')) || `Fixture ${qid}`;
     const man = text(kid(q, 'Manufacturer')), model = text(kid(q, 'Model')), modeName = text(kid(q, 'Mode'));
-    const universe = num(text(kid(q, 'Universe'))), address = num(text(kid(q, 'Address'))) + 1, channels = Math.max(1, num(text(kid(q, 'Channels')), 1));
+    const universe = num(text(kid(q, 'Universe'))), address = num(text(kid(q, 'Address'))) + 1, channels = Math.max(1, Math.min(512, num(text(kid(q, 'Channels')), 1)));   // (a light has a universe at most: "Channels 100000" made 100000, R34-12)
     report.fixtures++;
     if (man === 'Generic' && (model === 'Generic' || model === 'Dimmer')) {
       // A dimmer pack: one dimmer per channel, so each can be set on its own.
