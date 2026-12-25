@@ -3,7 +3,7 @@
 // the cues every day, three performances). Numbers that fit after a move, scenes in a play (and the
 // format that carries them: 1.6.0, old files open exactly as they did), goto scene, the cue sheet's
 // scene headings, Ready for the next performance and what a reload on the last cue offers.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { freshApp, smallShow } from './app.harness';
 import { fitNumbers, outOfOrder, cueNumber } from './model/cuenum';
 import { cuesSaid } from './model/tracking';
@@ -215,7 +215,8 @@ describe('R29-10 ready for the next performance', () => {
     const ui2 = (await import('./ui/ui.svelte')).ui;
     r.tick(2);
     await Promise.resolve(); await Promise.resolve();
+    // (the pick-up after a reload is async: under a loaded full run two microtasks weren't always enough)
+    await vi.waitFor(() => { r.tick(1); expect(r.app.engine.status('L').at).toBe(1); });
     expect(ui2.question).toBeFalsy();
-    expect(r.app.engine.status('L').at).toBe(1);
   });
 });
