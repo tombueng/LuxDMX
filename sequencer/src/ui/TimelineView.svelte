@@ -27,11 +27,17 @@
   import TimelineLevel from './TimelineLevel.svelte';
   import { CURVE_KNOBS } from '../model/timeline';
   import { LIVE_KNOBS } from '../engine/knobs';
-  import { addSong, removeSong, AROUND_MAX, CHEER_MAX, clockOf, snap, songIndex, songName, songsOf, spanOf, type CrowdAction, type CrowdItem, type TimelineAction, type TimelineItem, type TimelineSection } from '../model/timeline';
+  import { addSong, removeSong, AROUND_MAX, CHEER_MAX, clockOf, songIndex, songName, songsOf, spanOf, type CrowdAction, type CrowdItem, type TimelineAction, type TimelineItem, type TimelineSection } from '../model/timeline';
   import { sectionStarts } from '../timeline/beat';
   import { CATALOG } from '../timeline/catalog';
   import { progressSaid } from '../timeline/songPicker';
-  import { gridOf, peaksPath as wavePath } from '../timeline/ruler';
+  import { gridOfSong, peaksPath as wavePath } from '../timeline/ruler';
+  import { wavePathOf } from '../timeline/peaks';
+  import { beatLenAt, bpmAt, fadeOfItem, saneBpm, snapSong, stepBeats } from '../model/tempomap';
+  import { clockFine, parseWhen } from '../timeline/when';
+  import { cueFade } from '../engine/player';
+  import { SNAPS } from '../store/kept';
+  import TimelineSync from './TimelineSync.svelte';
   import { creditOf } from '../timeline/download';
   import { SURE, type SongAnalysis } from '../timeline/analyze';
   import { analyzeAudio } from '../timeline/songAnalysis';
@@ -57,7 +63,14 @@
 
   const tl = $derived(app.show.timeline);
   const songLen = $derived(tl?.duration ?? 0);                                  // (what the player says too)
-  const barS = $derived((60 / (tl?.bpm ?? app.show.settings.bpm)) * 4);       // a bar, in seconds
+  // A song file in which no steady beat was found has no tempo (R33-7): its grid and Snap go by
+  // time, never the show's 120 BPM, and it says so. Anything else without a tempo of its own (an
+  // empty timeline, a file from before) is on the show's.
+  const noBeat = $derived(!!tl?.audio && !saneBpm(tl.bpm));
+  const song = $derived(tl && !noBeat && !saneBpm(tl.bpm) ? { ...tl, bpm: app.show.settings.bpm } : tl);
+  // a beat and a bar where the playhead is (each part at its own tempo; no beat: half a second, 2 s)
+  const beatHere = $derived(beatLenAt(song, P.position) || 0.5);
+  const barS = $derived(beatHere * 4);
   const items = $derived(tl?.items ?? []);
   const crowd = $derived(tl?.crowd ?? []);
   // the show's span on the song's clock: from the start of the time before the song to the end of
@@ -90,7 +103,9 @@
   // shorter song put in afterwards leaves cues after its end: Fit still shows them)
   const shownTo = $derived(Math.max(span.to, ...(tl?.items ?? []).map((i) => i.at + (i.len ?? 0) + 1)));
   // (32 px kept at the end: a thing placed at the very end still shows a bit of its name)
-  const fit = $derived(Math.max(2, (width - 40) / Math.max(10, shownTo - span.from)));
+  // (a phone: never under 6 px a second, R33-11. A 4 minute piece fitted into 250 px was a second a
+  // pixel, a finger landed seconds off: it scrolls instead)
+  const fit = $derived(Math.max(width < 500 ? 6 : 2, (width - 40) / Math.max(10, shownTo - span.from)));
   // Another song, shorter than where things were placed: say so, and offer to bring them in (they'd
   // never fire: the show's ending, its "all off", would be lost after the song)
   let lastDur = -1, lastShow = '';
@@ -113,7 +128,22 @@
   const x = (t: number) => (t - span.from) * scale;
   const inSpan = (t: number) => Math.max(span.from, Math.min(span.to, t));
   const tAt = (clientX: number) => { const r = tracks!.getBoundingClientRect(); return inSpan((clientX - r.left + tracks!.scrollLeft) / scale + span.from); };
-  let snapTo = $state<'bar' | 'beat' | 'off'>('beat');
+  // Snap, kept per song in this browser (R33-7): a song without a beat starts on time (a tenth of a
+  // second), never on a beat grid it hasn't got
+  type SnapTo = 'bar' | 'beat' | 'sec' | 'off';
+  const songKey = $derived(tl ? tl.audio?.store ?? (tl.demo ? 'demo' : tl.id ?? songName(tl)) : '');
+  let snapPick = $state<SnapTo | null>(null);
+  let snapFor = '';
+  $effect.pre(() => { const k = songKey; if (k !== snapFor) { snapFor = k; const v = SNAPS.get()[k]; snapPick = v === 'bar' || v === 'beat' || v === 'sec' || v === 'off' ? v : null; } });
+  const snapTo = $derived<SnapTo>(snapPick === null ? (noBeat ? 'sec' : 'beat') : noBeat && (snapPick === 'bar' || snapPick === 'beat') ? 'sec' : snapPick);
+  function setSnap(v: SnapTo) {
+    snapPick = v;
+    if (!songKey) return;
+    const all = { ...SNAPS.get(), [songKey]: v }, keys = Object.keys(all);
+    // (the last 300 songs: a school's whole year is a few dozen)
+    for (const k of keys.slice(0, Math.max(0, keys.length - 300))) delete all[k];
+    SNAPS.set(all);
+  }
   const sn = (t: number, free = false) => {
     const song = songLen;
     if (free || snapTo === 'off') return inSpan(Math.round(t * 20) / 20);
@@ -123,22 +153,29 @@
     // (before and after the song there's no beat: half seconds)
     if (t < 0 || t > song) return inSpan(Math.round(t * 2) / 2);
     const near = sections.find((s) => Math.abs(s.at - t) * scale < 8);
-    return near ? near.at : Math.min(song, snap(t, tl?.bpm ?? app.show.settings.bpm, snapTo === 'bar' ? 4 : 1, tl?.offset ?? 0));
+    if (near) return near.at;
+    if (snapTo === 'sec') return Math.min(song, Math.max(0, Math.round(t * 10) / 10));
+    return Math.min(song, snapSong(snapTl, t, snapTo === 'bar' ? 4 : 1));
   };
-  // the grid: bars (and beats when there's room)
-  const grid = $derived(gridOf(tl?.bpm ?? app.show.settings.bpm, songLen, scale, tl?.offset ?? 0));
+  // (the grid Snap goes by: the song's tempo (each part's), none for a song without a beat)
+  const snapTl = $derived(noBeat ? undefined : song);
+  // the grid: bars (and beats when there's room), through the song's tempo changes; a song without a
+  // beat: seconds
+  const grid = $derived(gridOfSong(snapTl, songLen, scale));
   // the song's parts: the demo beat's own, the ones a demo song came with, the ones found in a song
   // file of your own, or set by hand
-  const sections = $derived.by((): { name: string; at: number; end: number; energy?: number }[] => {
+  const sections = $derived.by((): { name: string; at: number; end: number; energy?: number; bpm?: number }[] => {
     if (!tl) return [];
     if (tl.demo && !tl.audio && !tl.sections?.length) return sectionStarts();
     const s = tl.sections ?? [], d = songLen;
-    return s.map((x, i) => ({ name: x.name, at: x.at, end: Math.max(x.at, s[i + 1]?.at ?? d), energy: x.energy }));
+    return s.map((x, i) => ({ name: x.name, at: x.at, end: Math.max(x.at, s[i + 1]?.at ?? d), energy: x.energy, ...(saneBpm(x.bpm) ? { bpm: x.bpm } : {}) }));
   });
+  // (zoomed right in, a hit can be put on to the hundredth: 2000 px a second, R33-6)
+  const MAX_PPS = 2000;
   function zoom(f: number, at?: number) {
     const anchor = at ?? (tracks ? tracks.scrollLeft + tracks.clientWidth / 2 : 0), t = anchor / scale;
-    pps = Math.max(2, Math.min(240, scale * f));
-    queueMicrotask(() => { if (tracks) tracks.scrollLeft = t * scale - (anchor - tracks.scrollLeft); });
+    pps = Math.max(2, Math.min(MAX_PPS, scale * f));
+    queueMicrotask(() => { if (tracks) { tracks.scrollLeft = t * scale - (anchor - tracks.scrollLeft); viewLeft = tracks.scrollLeft; } });
   }
   // the time before and after the song (seconds): what's placed there can't be cut off by it.
   // Hands back what it is now (the field shows that).
@@ -167,6 +204,59 @@
   // follow the playhead while it plays (from what's known: reading the scroll position each frame
   // would make the browser lay the page out again every frame)
   let scrolled = 0;
+  // where the tracks are scrolled to, for the waveform drawn at the zoom's resolution (R33-6): only
+  // the stretch in view and a screen either side, worked out again a screen further on
+  let viewLeft = $state(0);
+  const waveChunk = $derived(Math.floor(viewLeft / Math.max(200, width)));
+  const wave = $derived.by(() => {
+    const f = P.fine, d = P.duration || 0;
+    if (!f || !d) return null;
+    const w = Math.max(200, width), a = Math.max(0, (waveChunk - 1) * w / scale + span.from), b = Math.min(d, (waveChunk + 3) * w / scale + span.from);
+    if (b <= a) return { left: 0, right: 0, path: '' };
+    return { left: a, right: b, path: wavePathOf(f, a, b, scale) };
+  });
+  // ---- by finger (R33-11): two fingers pinch to zoom round them and pan the song; one finger on an
+  // empty track scrolls along it (the lanes scroll up and down as ever)
+  const fingers = new Map<number, { x: number; y: number }>();
+  let pinch: { d: number; pps: number; mid: number; left: number } | null = null;
+  let swipe: { id: number; x: number; left: number } | null = null;
+  function fingerDown(e: PointerEvent) {
+    if (e.pointerType !== 'touch' || !tracks) return;
+    fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (fingers.size === 2) {
+      // (the first finger's drag or scrub is dropped: two fingers are for the view)
+      if (drag?.moved) { sortCrowd(); app.markDirty(0); }
+      drag = null; swipe = null;
+      if (scrubbing) { scrubbing = false; scrubEnd(); }
+      const [a, b] = [...fingers.values()], r = tracks.getBoundingClientRect();
+      pinch = { d: Math.max(20, Math.abs(a.x - b.x)), pps: scale, mid: (a.x + b.x) / 2 - r.left, left: tracks.scrollLeft };
+      e.stopPropagation();
+    } else if (fingers.size === 1 && !(e.target as Element).closest('.it, .playhead, .ruler, .sub')) {
+      swipe = { id: e.pointerId, x: e.clientX, left: tracks.scrollLeft };
+    }
+  }
+  function fingerMove(e: PointerEvent) {
+    if (e.pointerType !== 'touch' || !tracks || !fingers.has(e.pointerId)) return;
+    fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pinch && fingers.size >= 2) {
+      e.stopPropagation(); e.preventDefault();
+      const [a, b] = [...fingers.values()], r = tracks.getBoundingClientRect(), mid = (a.x + b.x) / 2 - r.left;
+      const k = Math.max(2, Math.min(MAX_PPS, pinch.pps * Math.max(20, Math.abs(a.x - b.x)) / pinch.d));
+      // (the time that was under the fingers' middle stays under it, wherever they've moved)
+      const t = (pinch.left + pinch.mid) / pinch.pps;
+      pps = k;
+      const left = Math.max(0, t * k - mid);
+      queueMicrotask(() => { if (tracks) { tracks.scrollLeft = left; viewLeft = scrolled = tracks.scrollLeft; } });
+    } else if (swipe && swipe.id === e.pointerId) {
+      tracks.scrollLeft = swipe.left - (e.clientX - swipe.x);
+    }
+  }
+  function fingerUp(e: PointerEvent) {
+    if (e.pointerType !== 'touch') return;
+    fingers.delete(e.pointerId);
+    if (fingers.size < 2) pinch = null;
+    if (swipe?.id === e.pointerId) swipe = null;
+  }
   $effect(() => {
     if (!shown) return;
     const px = x(at);
@@ -281,22 +371,57 @@
     else { it.at = inSpan(t); if (it.len !== undefined) it.len = lenFor(it, it.len); }
   }
   // The keyboard's way to move one (there was none): arrows, a beat (with Shift a bar; a bar each
-  // when it snaps to bars; half a second with snap off or outside the song)
+  // when it snaps to bars; half a second with snap off or outside the song, a tenth by time on a song
+  // without a beat). Each part at its own tempo: a beat in the adagio is a slower one.
   // (with Alt, a bar's (or a crowd change's) end instead: longer or shorter by the same step)
+  // Fine steps for a hit (R33-6): , and . move it 10 ms, with Shift a frame (1/40 s, the show's tick)
   function itemKey(e: KeyboardEvent, id: string) {
-    if ((e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || e.ctrlKey || e.metaKey || !tl) return;
+    if (!tl || e.ctrlKey || e.metaKey) return;
+    if ((e.code === 'Comma' || e.code === 'Period') && !e.altKey) {
+      e.preventDefault(); e.stopPropagation();
+      nudge(id, (e.shiftKey ? FRAME : 0.01) * (e.code === 'Period' ? 1 : -1));
+      return;
+    }
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
     const it = placed(id);
     if (!it || (e.altKey && it.len === undefined)) return;
     e.preventDefault(); e.stopPropagation();
-    const song = songLen, beat = barS / 4;
-    const inSong = it.at >= 0 && it.at <= song && snapTo !== 'off';
-    const step = (inSong ? beat * (snapTo === 'bar' || e.shiftKey ? 4 : 1) : 0.5) * (e.key === 'ArrowRight' ? 1 : -1);
+    const dir = e.key === 'ArrowRight' ? 1 : -1;
+    if (e.altKey) {
+      const beat = beatLenAt(snapTl, it.at + it.len!) || 0.5;
+      app.checkpoint();
+      it.len = lenFor(it, Math.round((it.len! + beat * (snapTo === 'bar' || e.shiftKey ? 4 : 1) * dir) * 1000) / 1000);
+      sortCrowd(); app.markDirty(0);
+      return;
+    }
+    moveBy(id, 'beat', dir, e.shiftKey);
+  }
+  const FRAME = 1 / 40;
+  // one step of a kind ('beat': a beat, or a bar with Shift or Snap to the bar; on the song's grid)
+  function moveBy(id: string, kind: 'beat' | 'frame' | 'ms', dir: number, bar = false) {
+    const it = placed(id);
+    if (!it) return;
+    if (kind !== 'beat') { nudge(id, (kind === 'frame' ? FRAME : 0.01) * dir); return; }
+    const inSong = it.at >= 0 && it.at <= songLen && snapTo !== 'off';
+    const to = !inSong ? it.at + 0.5 * dir : snapTo === 'sec' ? it.at + 0.1 * dir : stepBeats(snapTl, it.at, dir, snapTo === 'bar' || bar ? 4 : 1);
+    putAt(it, to);
+  }
+  // a fine step, never snapped (the hit is where it is)
+  function nudge(id: string, by: number) { const it = placed(id); if (it) putAt(it, it.at + by); }
+  function putAt(it: Placed, to: number) {
     app.checkpoint();
-    if (e.altKey) it.len = lenFor(it, Math.round((it.len! + step) * 1000) / 1000);
-    else it.at = inSpan(Math.round((it.at + step) * 1000) / 1000);
+    it.at = inSpan(Math.round(to * 1000) / 1000);
     if (it.len !== undefined) it.len = lenFor(it, it.len);
     sortCrowd();
     app.markDirty(0);
+  }
+  // A time typed for it (R33-6): 1:23.45, 83.45s, or bar.beat on a song with a beat
+  async function typeAt(it: Placed) {
+    const v = await ui.ask('Put it at', clockFine(it.at), { label: 'When', ok: 'Put it there', hint: snapTl ? '1:23.45 (minutes:seconds), 83.45s, or 17.3 for bar 17, beat 3' : '1:23.45 (minutes:seconds) or 83.45s',
+      check: (x) => { const r = parseWhen(x, snapTl); return 'why' in r ? r.why || 'Type a time' : r.t < span.from - 1e-6 || r.t > span.to + 1e-6 ? `That's outside the show (${clockOf(span.from, false)} to ${clockOf(span.to, false)})` : ''; } });
+    if (v === null) return;
+    const r = parseWhen(v, snapTl);
+    if ('t' in r && placed(it.id)) putAt(it, r.t);
   }
   function itemUp() {
     if (drag?.moved) { sortCrowd(); app.markDirty(0); }
@@ -322,23 +447,48 @@
     const { list, cue } = it.do;
     // (the fade done: at the cue's own moment the stage still shows the look before)
     if (P.playing) P.toggle();
-    jump(Math.min(it.at + (it.do.fade ?? ownFade(it)) + 0.05, (stays.get(it.id) ?? Infinity) - 0.05));
+    jump(Math.min(it.at + (fadeOfItem(snapTl, it) ?? ownFade(it)) + 0.05, (stays.get(it.id) ?? Infinity) - 0.05));
     app.currentList = list; app.cueSel = [cue]; app.view = 'program';
     const c = app.show.cueLists.find((l) => l.id === list)?.cues.find((x) => x.id === cue);
     ui.toast(`"${c?.name ?? 'The look'}" is on stage: select lights, change them, then Update. It changes wherever the song plays it`, 9000, { label: 'Back to the song', run: () => (app.view = 'timeline') });
   }
-  // how long it fades in here: the look's own time, or one for this spot (0: at once, on the drop)
+  // how long it fades in here: the look's own time, or one for this spot (0: at once, on the drop),
+  // in seconds or in counts at the song's tempo there ("over 8 counts", R33-8)
   const FADES = [0, 0.2, 0.4, 0.8, 1.5, 2, 3, 5, 8, 12];
-  const ownFade = (it: TimelineItem) => { const a = it.do; return a.do === 'goto' ? app.show.cueLists.find((l) => l.id === a.list)?.cues.find((c) => c.id === a.cue)?.fade ?? 0 : 0; };
-  const fadeSaid = (it: TimelineItem) => { const f = it.do.do === 'goto' ? it.do.fade : undefined; return f === undefined ? `${ownFade(it)} s` : f ? `${f} s here` : 'at once'; };
+  const COUNTS = [0, 1, 2, 4, 8, 16, 32];
+  const cueOf = (it: TimelineItem) => { const a = it.do; return a.do === 'goto' ? app.show.cueLists.find((l) => l.id === a.list)?.cues.find((c) => c.id === a.cue) : undefined; };
+  // (the look's own: a fade in beats is its seconds at the tempo where it's placed)
+  const ownFade = (it: TimelineItem) => { const c = cueOf(it); return c ? cueFade(c, bpmAt(snapTl, it.at)) : 0; };
+  const secs = (v: number) => `${Math.round(v * 10) / 10} s`;
+  const countsSaid = (n: number, bpm: number | undefined) => `${n} count${n === 1 ? '' : 's'}${bpm ? ` (${secs((n * 60) / bpm)})` : ''}`;
+  function fadeSaid(it: TimelineItem) {
+    if (it.do.do !== 'goto') return '';
+    const a = it.do, bpm = bpmAt(snapTl, it.at);
+    if (a.fadeBeats !== undefined) return a.fadeBeats ? `${countsSaid(a.fadeBeats, bpm)} here` : 'at once';
+    if (a.fade !== undefined) return a.fade ? `${a.fade} s here` : 'at once';
+    const c = cueOf(it);
+    return c?.fadeBeats !== undefined && bpm ? countsSaid(c.fadeBeats, bpm) : secs(ownFade(it));
+  }
   function setFade(it: TimelineItem, d: number) {
     if (it.do.do !== 'goto') return;
     app.checkpoint();
-    const now = it.do.fade ?? ownFade(it);
+    const now = fadeOfItem(snapTl, it) ?? ownFade(it);
+    delete it.do.fadeBeats;
     if (!d) delete it.do.fade;
     else it.do.fade = d > 0 ? FADES.find((f) => f > now + 1e-6) ?? FADES[FADES.length - 1] : [...FADES].reverse().find((f) => f < now - 1e-6) ?? 0;
     app.markDirty(0);
   }
+  // in counts: 1, 2, 4, 8, 16, 32 (0: at once); `fade` keeps the same in seconds at the tempo there
+  function setCounts(it: TimelineItem, d: number) {
+    const bpm = bpmAt(snapTl, it.at);
+    if (it.do.do !== 'goto' || !bpm) return;
+    app.checkpoint();
+    const now = it.do.fadeBeats ?? ((fadeOfItem(snapTl, it) ?? ownFade(it)) * bpm) / 60;
+    const n = d > 0 ? COUNTS.find((k) => k > now + 1e-6) ?? COUNTS[COUNTS.length - 1] : [...COUNTS].reverse().find((k) => k < now - 1e-6) ?? 0;
+    if (n) { it.do.fadeBeats = n; it.do.fade = Math.round(((n * 60) / bpm) * 1000) / 1000; } else { delete it.do.fadeBeats; it.do.fade = 0; }
+    app.markDirty(0);
+  }
+  const countsNow = (it: TimelineItem) => { const a = it.do, bpm = bpmAt(snapTl, it.at); if (a.do !== 'goto' || !bpm) return ''; const n = a.fadeBeats ?? Math.round(((fadeOfItem(snapTl, it) ?? ownFade(it)) * bpm) / 60 * 10) / 10; return a.fadeBeats !== undefined ? fadeSaid(it) : `≈ ${countsSaid(n, undefined)}`; };
   // until when each look stays: to the list's next one (drawn under the cues: between two of them it
   // looked as if nothing was on)
   const stays = $derived.by(() => {
@@ -353,10 +503,18 @@
   });
   function itemMenu(e: MouseEvent, it: Placed) {
     e.preventDefault(); sel = it.id;
+    const goto = !isCrowd(it) && it.do.do === 'goto', ti = it as TimelineItem;
+    const beat = snapTo === 'sec' || snapTo === 'off' || it.at < 0 || it.at > songLen ? 'Nudge 0.1 s' : snapTo === 'bar' ? 'Nudge a bar' : 'Nudge a beat';
     ui.openMenu(e, [
       { label: `Go to ${clockOf(it.at)}`, icon: 'play', run: () => jump(it.at) },
-      ...(!isCrowd(it) && it.do.do === 'goto' ? [{ label: 'Change this look', icon: 'edit', run: () => changeLook(it as TimelineItem) },
-        { stepper: { value: () => fadeSaid(it as TimelineItem), minus: () => setFade(it as TimelineItem, -1), plus: () => setFade(it as TimelineItem, 1), reset: () => setFade(it as TimelineItem, 0) }, label: 'Fades in' }] : []),
+      // (exactly on the hit, R33-6: typed, or in fine steps; a finger has no keys)
+      { label: `At ${clockFine(it.at)}…`, icon: 'clock', run: () => typeAt(it) },
+      { stepper: { value: () => clockFine(placed(it.id)?.at ?? it.at), minus: () => nudge(it.id, -0.01), plus: () => nudge(it.id, 0.01) }, label: 'Nudge 10 ms' },
+      { stepper: { value: () => clockFine(placed(it.id)?.at ?? it.at), minus: () => nudge(it.id, -FRAME), plus: () => nudge(it.id, FRAME) }, label: 'Nudge a frame' },
+      { stepper: { value: () => clockFine(placed(it.id)?.at ?? it.at), minus: () => moveBy(it.id, 'beat', -1), plus: () => moveBy(it.id, 'beat', 1) }, label: beat },
+      ...(goto ? [{ label: 'Change this look', icon: 'edit', run: () => changeLook(ti) },
+        { stepper: { value: () => fadeSaid(ti), minus: () => setFade(ti, -1), plus: () => setFade(ti, 1), reset: () => setFade(ti, 0) }, label: 'Fades in' },
+        ...(bpmAt(snapTl, it.at) ? [{ stepper: { value: () => countsNow(ti), minus: () => setCounts(ti, -1), plus: () => setCounts(ti, 1), reset: () => setFade(ti, 0) }, label: 'Fades in counts' }] : [])] : []),
       ...(isCrowd(it) ? [{ stepper: { value: () => `${Math.round(it.do.level * 100)} %`, minus: () => crowdLevel(it, -0.25), plus: () => crowdLevel(it, 0.25),
         minusOff: () => it.do.level <= 0, plusOff: () => it.do.level >= 1 }, label: 'How loud' }] : []),
       { label: 'Duplicate at the playhead', icon: 'duplicate', run: () => (isCrowd(it) ? placeCrowd(structuredClone($state.snapshot(it.do)) as CrowdAction, sn(P.position), it.len ?? 0)
@@ -501,8 +659,31 @@
   function tempoTimes(k: number) {
     const t = app.timeline.ensure(), v = Math.round((t.bpm ?? app.show.settings.bpm) * k * 10) / 10;
     if (!(v >= 40 && v <= 240)) { ui.toast(`${v} BPM is out of reach (40 to 240)`); return; }
-    app.checkpoint(); t.bpm = v; app.markDirty(0);
+    app.checkpoint(); t.bpm = v;
+    // (the parts with a tempo of their own: the same, so the changes stay changes)
+    for (const x of t.sections ?? []) if (saneBpm(x.bpm)) x.bpm = Math.max(20, Math.min(300, Math.round(x.bpm * k * 10) / 10));
+    app.markDirty(0);
     ui.toast(`${v} BPM now`, 2500);
+  }
+  // A part with a tempo of its own (R33-7): from its start on the grid, Snap, fades in counts, Next
+  // part's beat and the effects go at it. The first part's is the song's own (the BPM field). Empty:
+  // the tempo before it goes on.
+  async function partTempo(at: number) {
+    const T = app.timeline.ensure(), s0 = sections.find((x) => x.at === at);
+    if (!s0) return;
+    const first = at <= (T.offset ?? 0) + 0.05;
+    const now = first ? T.bpm : sections.find((x) => x.at === at)?.bpm;
+    const v = await ui.ask(`Tempo from "${s0.name}" on`, now ? String(now) : '', { label: 'BPM', ok: 'Set', empty: !first,
+      hint: first ? "The song's tempo at its start" : 'Leave it empty for the tempo before it',
+      check: (x) => (!x.trim() && !first) || (Number(x.replace(',', '.')) >= 40 && Number(x.replace(',', '.')) <= 240) ? '' : '40 to 240 BPM' });
+    if (v === null) return;
+    const n = Math.round(Number(v.replace(',', '.')) * 10) / 10;
+    app.checkpoint();
+    if (first) { if (n) T.bpm = n; app.markDirty(0); return; }
+    const p = ownParts().find((x) => x.at === at);
+    if (p) { if (v.trim() && n) p.bpm = n; else delete p.bpm; }
+    app.markDirty(0);
+    ui.toast(v.trim() ? `${n} BPM from "${s0.name}" on` : `"${s0.name}" goes on at the tempo before it`, 3500);
   }
   // ---- the song's parts by hand: P (or Add a part) starts one at the bar line nearest the playhead,
   // named after the one before it ("Chorus 2"); on the ruler a double-click renames one, a right-click
@@ -522,8 +703,8 @@
     return n ? `${base} ${n + 1}` : base;
   }
   function addPart(t = P.position) {
-    const T = app.timeline.ensure(), bpm = T.bpm ?? app.show.settings.bpm, bar = (60 / bpm) * 4;
-    let at = Math.round(snap(t, bpm, 4, T.offset ?? 0) * 100) / 100;
+    const T = app.timeline.ensure(), bar = (beatLenAt(snapTl, t) || 0.5) * 4;
+    let at = Math.round(snapSong(snapTl, t, 4) * 100) / 100;
     if (at >= T.duration - 0.05) at = Math.max(0, Math.round((at - bar) * 100) / 100);
     const cur = app.show.timeline?.sections?.length ? app.show.timeline.sections : sections.map((x) => ({ name: x.name, at: x.at }));
     const same = cur.find((x) => Math.abs(x.at - at) < 0.05);
@@ -562,8 +743,7 @@
   // A part's start moved to the playhead (on the bar, as a new part is): there was no way to
   // move one but removing it and adding it again
   function movePart(at: number) {
-    const T = app.timeline.ensure(), bpm = T.bpm ?? app.show.settings.bpm;
-    const to = Math.round(snap(P.position, bpm, 4, T.offset ?? 0) * 100) / 100;
+    const to = Math.round(snapSong(snapTl, P.position, 4) * 100) / 100;
     const list = ownParts(), s = list.find((x) => x.at === at);
     if (!s || Math.abs(s.at - to) < 0.05) return;
     const other = list.find((x) => x !== s && Math.abs(x.at - to) < 0.05);
@@ -573,12 +753,13 @@
     list.sort((a, b) => a.at - b.at);
     app.markDirty(0);
   }
-  function partMenu(e: MouseEvent, s: { name: string; at: number; end: number }) {
+  function partMenu(e: MouseEvent, s: { name: string; at: number; end: number; bpm?: number }) {
     e.preventDefault(); e.stopPropagation();
     ui.openMenu(e, [
       { label: `Go to ${s.name}`, icon: 'play', run: () => jump(s.at) },
       { label: 'Rename…', icon: 'edit', run: () => renamePart(s.at) },
       { label: `Move it to the playhead (${clockOf(P.position, false)})`, icon: 'right', disabled: Math.abs(P.position - s.at) < 0.05, run: () => movePart(s.at) },
+      ...(noBeat ? [] : [{ label: `Tempo from here… (${s.at <= (tl?.offset ?? 0) + 0.05 ? song?.bpm ?? '' : s.bpm ?? 'as before'}${s.bpm || s.at <= (tl?.offset ?? 0) + 0.05 ? ' BPM' : ''})`, icon: 'clock', run: () => partTempo(s.at) }]),
       looping(s) ? { label: 'Stop looping it', icon: 'loop', keys: 'L', run: () => (P.loop = null) } : { label: 'Loop this part', icon: 'loop', keys: 'L', run: () => loopPart(s) },
       { sep: true },
       { label: 'Remove this part', icon: 'trash', danger: true, run: () => removePart(s.at) },
@@ -660,7 +841,7 @@
         <p>A song file of your own: its tempo, first downbeat and parts are found from the sound (check them: BPM, and the parts on the ruler). P or <b>+ Part</b> starts a part at the bar line nearest the playhead; on the ruler a double-click renames a part, a right-click removes it.</p>
         <p>Before and after the song: give the show time before the song starts (an intro, the band walking on) and after it ends (the cheer, the house lights up). Things go there like anywhere else; Play from the start begins at the very start, and the song comes in at its own 0:00.</p>
         <p>The crowd: Chatter, Cheering, Roar and Quiet change how the crowd sounds from there on, over the length of the bar; a Cheer! swells up and dies away. Right-click one for how loud. The crowd's own volume sits next to the song's.</p>
-        <p>Space plays and pauses, Home goes back to the very start, the arrows a bar, P adds a part, L loops the part the playhead is in (right-click a part: Loop this part; L again or its chip's × stops it), R arms Record presses (then the looks you press on Live while the song plays land on it where you pressed them), Del removes what's selected, the wheel zooms (Shift+wheel scrolls sideways). A song stays in this browser; the show file only names it.</p>
+        <p>Space plays and pauses, Home goes back to the very start, the arrows a bar, P adds a part, L loops the part the playhead is in (right-click a part: Loop this part; L again or its chip's × stops it), R arms Record presses (then the looks you press on Live while the song plays land on it where you pressed them), Del removes what's selected, on a cue , and . nudge it 10 ms (Shift: a frame), the wheel zooms (Shift+wheel scrolls sideways; on a touch screen two fingers pinch and pan). Sync puts the lights later than a late speaker. A song stays in this browser; the show file only names it.</p>
         <p>A gig: put every song in the set list, in order, each with its own file and cues (the lights, cues and effects are the whole set's). On Live, Next song gets the next one ready without the lights going dark, and Play from the start comes in on the first downbeat.</p>
       </Help>
     </div>
@@ -694,17 +875,20 @@
       <button class="primary play" onclick={() => P.toggle()} aria-label={P.playing ? 'Pause' : 'Play'} title="Play / pause (Space)"><Icon name={P.playing ? 'stop' : 'play'} />{P.playing ? 'Pause' : 'Play'}</button>
       <span class="clock" role="timer" aria-label="Position">{clockOf(at)} <span class="faint">/ {clockOf(songLen || span.to, false)}</span></span>
       <!-- (a found tempo has its tenth: shown whole, as the top bar shows it while the song plays) -->
-      <label class="bpm">BPM <input type="number" min="40" max="240" step="0.1" value={Math.round((tl?.bpm ?? app.show.settings.bpm) * 10) / 10} aria-label="Timeline BPM"
-        onchange={(e) => { const v = (e.target as HTMLInputElement).valueAsNumber; if (v >= 40 && v <= 240) { app.timeline.ensure().bpm = v; app.markDirty(0); } }} /></label>
+      <!-- (no beat found: empty, not the show's 120 it doesn't have, R33-7) -->
+      <label class="bpm" title={tl?.sections?.some((x) => saneBpm(x.bpm)) ? "The song's tempo at its start; parts with a tempo of their own show it on the ruler (right-click a part: Tempo from here)" : undefined}>BPM <input type="number" min="40" max="240" step="0.1" value={noBeat ? '' : Math.round((song?.bpm ?? app.show.settings.bpm) * 10) / 10} placeholder={noBeat ? 'none' : undefined} aria-label="Timeline BPM"
+        onchange={(e) => { const v = (e.target as HTMLInputElement).valueAsNumber; if (v >= 40 && v <= 240) { app.checkpoint(); app.timeline.ensure().bpm = v; app.markDirty(0); } }} /></label>
       <!-- (a found tempo can be twice or half the felt one: a slow song with fast hi-hats; one tap puts it right) -->
       <span class="octave"><button class="ghost" onclick={() => tempoTimes(0.5)} aria-label="Half the tempo" title="Half the tempo: the song feels half as fast as this">½</button><button class="ghost" onclick={() => tempoTimes(2)} aria-label="Twice the tempo" title="Twice the tempo">×2</button></span>
       <span class="vol"><button class="ghost snd" class:off={!P.soundHere} aria-pressed={P.soundHere} onclick={() => P.setSoundHere(!P.soundHere)} aria-label="Sound here"
         title={P.soundHere ? "The song plays out of this device. Click for no sound here (a band playing live): the song's clock runs on" : 'No sound here: the song runs silently (a video of the 3D stage still gets it). Click for sound here'}><Icon name="music" size={14} /></button><input
         type="range" min="0" max="1" step="0.05" value={P.volume} use:asPercent={P.volume} oninput={(e) => P.setVolume(+(e.target as HTMLInputElement).value)} aria-label="Volume" title="How loud the song is (this browser)" /></span>
+      <TimelineSync />
       {#if crowd.length}<span class="vol crowdvol"><button class="ghost snd" class:off={!P.crowdOn} aria-pressed={P.crowdOn} onclick={() => P.setCrowd(P.crowdVolume, !P.crowdOn)} aria-label="Crowd sound"
         title={P.crowdOn ? 'The crowd cheers along with the song. Click to leave it out' : 'No crowd sound. Click to hear the crowd again'}>Crowd</button><input
         type="range" min="0" max="1" step="0.05" value={P.crowdVolume} use:asPercent={P.crowdVolume} oninput={(e) => P.setCrowd(+(e.target as HTMLInputElement).value, true)} aria-label="Crowd volume" title="How loud the crowd is against the song (this browser)" /></span>{/if}
-      <label>Snap <select bind:value={snapTo} aria-label="Snap"><option value="bar">to the bar</option><option value="beat">to the beat</option><option value="off">off</option></select></label>
+      <label>Snap <select value={snapTo} onchange={(e) => setSnap((e.target as HTMLSelectElement).value as SnapTo)} aria-label="Snap"><option value="bar" disabled={noBeat}>to the bar</option><option value="beat" disabled={noBeat}>to the beat</option><option value="sec">to 0.1 s</option><option value="off">off</option></select></label>
+      {#if noBeat}<span class="chip nobeat" role="status" title="No steady beat was found in this song, so there's no beat grid: the ruler shows seconds and cues snap to a tenth of a second. Type its tempo in BPM if it has one">No beat: by time</span>{/if}
       <button class="ghost recp" class:on={app.recPresses} aria-pressed={app.recPresses} onclick={() => app.setRecPresses(!app.recPresses)} aria-label="Record presses"
         title="Record presses (R): while the song plays, the looks you press (Live tiles, their keys, pads, GO), Blinder and Drop held, effects flashed or switched and Blackout go onto the song where you pressed them. One Ctrl+Z takes a whole take back"><span class="rdot"></span>Rec presses</button>
       <button class="ghost" onclick={() => addPart()} aria-label="Add a part here" title="A new part of the song starts at the bar line nearest the playhead (P)"><Icon name="plus" size={14} />Part</button>
@@ -730,7 +914,8 @@
         {/each}
       </div>
       <!-- svelte-ignore a11y_no_static_element_interactions (drops from the palette; every item is a button of its own) -->
-      <div class="tracks" bind:this={tracks} bind:clientWidth={() => width, (v) => { if (v > 0) width = v; }} onscroll={() => (scrolled = tracks!.scrollLeft)} ondragover={over} ondragleave={() => (dropAt = null)} ondrop={drop} onwheel={wheel}>
+      <div class="tracks" bind:this={tracks} bind:clientWidth={() => width, (v) => { if (v > 0) width = v; }} onscroll={() => (viewLeft = scrolled = tracks!.scrollLeft)} ondragover={over} ondragleave={() => (dropAt = null)} ondrop={drop} onwheel={wheel}
+        onpointerdowncapture={fingerDown} onpointermovecapture={fingerMove} onpointerupcapture={fingerUp} onpointercancelcapture={fingerUp}>
         <!-- (fitted: exactly the view's width, nothing to scroll) -->
         <div class="inner" style="width:{Math.max(width, x(shownTo) + (pps ? 40 : 0))}px">
           {#each around as a (a.cls)}<span class="shade {a.cls}" style="left:{x(a.from)}px;width:{x(a.to) - x(a.from)}px" aria-hidden="true"></span>{/each}
@@ -740,14 +925,15 @@
               <button class="span {a.cls}" style="left:{x(a.from)}px;width:{Math.max(6, x(a.to) - x(a.from) - 1)}px" onpointerdown={(e) => e.stopPropagation()} onclick={() => jump(a.from)}
                 title="{a.name}: {clockOf(a.from, false)} to {clockOf(a.to, false)}. Click to go there." aria-label="Go to {a.name} ({clockOf(a.from, false)})">{a.name}</button>
             {/each}
-            {#each grid as g (g.t)}<span class="tick" class:bar={g.bar} style="left:{x(g.t)}px">{#if g.label}{g.n}{/if}</span>{/each}
+            {#each grid as g (g.t)}<span class="tick" class:bar={g.bar} style="left:{x(g.t)}px">{#if g.label}{g.text ?? g.n}{/if}</span>{/each}
             {#each sections as s, i (s.at)}
               <button class="sec" style="left:{x(s.at)}px;width:{Math.max(6, (s.end - s.at) * scale - 1)}px;--mix:{Math.round(8 + (s.energy ?? (i % 2 ? 0.25 : 0.5)) * 30)}%"
                 onpointerdown={(e) => e.stopPropagation()} onclick={() => jump(s.at)} ondblclick={() => renamePart(s.at)} oncontextmenu={(e) => partMenu(e, s)}
-                title="{s.name}: {clockOf(s.at, false)} to {clockOf(s.end, false)}. Click to go there, double-click to rename, right-click for more." aria-label="Go to {s.name} ({clockOf(s.at, false)})">{s.name}</button>
+                title="{s.name}: {clockOf(s.at, false)} to {clockOf(s.end, false)}{s.bpm ? `, ${s.bpm} BPM from here` : ''}. Click to go there, double-click to rename, right-click for more." aria-label="Go to {s.name} ({clockOf(s.at, false)})">{s.name}{#if s.bpm}<span class="sbpm"> {s.bpm} BPM</span>{/if}</button>
             {/each}
             {#if P.loop}<span class="loopband" style="left:{x(P.loop.from)}px;width:{Math.max(6, (P.loop.to - P.loop.from) * scale)}px" aria-hidden="true"></span>{/if}
-            <svg class="wave" style="left:{x(0)}px" width={(P.duration || 240) * scale} height="44" aria-hidden="true"><path d={peaksPath} /></svg>
+            {#if wave}<svg class="wave fine" style="left:{x(wave.left)}px" width={Math.max(1, (wave.right - wave.left) * scale)} height="44" aria-hidden="true" data-level={P.fine?.levelFor(scale)}><path d={wave.path} /></svg>
+            {:else}<svg class="wave" style="left:{x(0)}px" width={(P.duration || 240) * scale} height="44" aria-hidden="true"><path d={peaksPath} /></svg>{/if}
           </div>
           {#each lanes as ln (ln.id)}
             <div class="lane" style="--c:{ln.color}">
@@ -846,6 +1032,8 @@
     background: color-mix(in srgb, var(--accent) var(--mix), #0b0f15); color: var(--text); font-size: .66rem; line-height: 16px; text-align: left;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; z-index: 1; }
   .sec:hover { filter: brightness(1.3); }
+  .sec .sbpm { color: var(--cyan); font-weight: 600; }
+  .chip.nobeat { cursor: default; color: var(--muted); border-style: dashed; }
   /* the part that loops: a band under its name on the ruler, and its chip in the transport */
   .loopband { position: absolute; top: 31px; height: 4px; background: var(--cyan); border-radius: 2px; pointer-events: none; }
   .chip.looping { display: inline-flex; align-items: center; gap: .3rem; color: var(--cyan); border-color: var(--cyan); cursor: default; }
@@ -900,4 +1088,13 @@
   }
   /* (a tablet: the level openers were 38x13 px, the tempo halves 24 wide, Sound here 20 high) */
   @media (pointer: coarse) { .nl .open, .octave button, .vol .snd { min-height: 36px; min-width: 36px; } }
+  /* (a finger: the song's parts and the time around it 44 px high on a taller ruler, R33-11; they
+     were 16 px. The tracks take one finger along them, two to zoom and pan) */
+  @media (pointer: coarse) {
+    .ruler, .nr { height: 106px; }
+    .sec, .span { height: 44px; line-height: 44px; font-size: .74rem; }
+    .loopband { top: 59px; }
+    .wave { top: 61px; }
+    .tracks { touch-action: pan-y; }
+  }
 </style>
