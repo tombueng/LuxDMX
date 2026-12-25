@@ -34,17 +34,19 @@ describe('the winch mark', () => {
     const { cueMarkOf, listMarkOf } = await import('./ui/risk');
     app.replaceShow(TEMPLATES.find((t) => t.name === 'Theatre')!.build()); app.checkpoint();
     const show = app.show.cueLists.find((l: any) => l.name === 'Show'), cue = (n: string) => show.cues.find((c: any) => c.name === n);
-    expect(cueMarkOf(app.show, cue('Forest'), app.showRev)).toBe('winch');
+    // (the play tracks: Forest keeps the drop where Scene 1 put it, Night flies the next one)
+    expect(cueMarkOf(app.show, cue('Night'), app.showRev)).toBe('winch');
     expect(cueMarkOf(app.show, cue('Battle'), app.showRev)).toBe('hazard');          // (CO2 and sparks on the charge)
     expect(cueMarkOf(app.show, cue('Finale'), app.showRev)).toBe('hazard');
     expect(listMarkOf(app.show, show, app.showRev)).toBe('hazard');
     const { cueRiskOf } = await import('./ui/risk');
-    expect(cueRiskOf(app.show, cue('Forest'), app.showRev)).toBe('hazard');          // (the wire still waits for Arm)
+    expect(cueRiskOf(app.show, cue('Night'), app.showRev)).toBe('hazard');           // (the wire still waits for Arm)
     // a list of nothing but the curtain: winch
     const curtain = app.show.fixtures.find((f: any) => f.name === 'House curtain');
     app.checkpoint(); show.cues.push({ ...cue('Forest'), id: 'only-curtain', name: 'Only the curtain', values: { [curtain.id]: { hoist: 1 } }, actions: [] }); app.checkpoint();
     expect(cueMarkOf(app.show, cue('Only the curtain'), app.showRev)).toBe('winch');
-    expect(cueMarkOf(app.show, cue('Bows'), app.showRev)).toBe('winch');
+    expect(cueMarkOf(app.show, cue('End'), app.showRev)).toBe('winch');             // (the curtain comes in)
+    expect(cueMarkOf(app.show, cue('Bows'), app.showRev)).toBe('');                 // (it's open already: the play tracks, Bows doesn't move it)
   }, 60000);
 });
 

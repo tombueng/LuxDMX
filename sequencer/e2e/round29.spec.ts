@@ -136,6 +136,8 @@ test('R29-8: a cue moved keeps its number, the bar over the cards fits it (one U
 
 test('R29-9: a scene starts at a cue: heading on the card, on Live and on the cue sheet; goto scene and Ctrl+K go there quietly; notes are found', async ({ page }) => {
   await theatre(page);
+  // (the Theatre names its own scenes now: taken off, this is about naming one)
+  await page.evaluate(() => { const a = (window as any).__luxdmx; for (const c of a.show.cueLists[0].cues) { delete c.scene; delete c.block; } a.markDirty(0); });
   await cues(page).nth(3).click();
   const field = page.getByLabel('Starts a scene');
   await field.fill('Scene 2: The forest');

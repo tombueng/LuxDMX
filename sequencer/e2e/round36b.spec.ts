@@ -88,6 +88,7 @@ test('R36-6 the next cue loaded: N on a row, said and shown, GO plays it on the 
   await consoleTab(page);
   await command(page, 'next 4');
   await expect(said(page)).toContainText('Next: 4. Act 2 top, loaded, it skips cues 2 to 3');
+  await page.waitForTimeout(350);                          // (the GO above was a moment ago: a double press)
   await command(page, 'go');
   await expect.poll(async () => (await status(page)).index).toBe(3);
   await expect.poll(wire).toEqual([128, 204]);

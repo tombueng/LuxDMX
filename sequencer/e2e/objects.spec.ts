@@ -380,7 +380,7 @@ test('the read-only plans (Timeline, Live) pan with the middle button even when 
   await openConnected(page);
   await patch(page, 'gen-rgb', 4, 0, 'P');
   await page.locator('.top .modes').getByRole('tab', { name: 'Timeline' }).click();
-  const svg = page.locator('.tlv svg[aria-label="Stage"]');
+  const svg = page.locator('.tlv svg[role="img"]');                 // (a read-only plan is one picture, R36-7)
   await expect(svg).toBeVisible();
   const b = (await svg.boundingBox())!;
   await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);

@@ -365,6 +365,8 @@
     <div class="dims" role="group" aria-label="View" use:roving>
       <button class="ghost" class:on={!ui.stage3d} aria-pressed={!ui.stage3d} onclick={() => (ui.stage3d = false)}>2D</button>
       <button class="ghost" class:on={ui.stage3d} aria-pressed={ui.stage3d} onclick={() => (ui.stage3d = true)} title="The stage in 3D: beams, truss, the band; move, turn and aim lights">3D</button>
+      <!-- what's on stage in words, under it (for a screen reader it's there either way, R36-7) -->
+      <button class="ghost" class:on={ui.stageWords} aria-pressed={ui.stageWords} onclick={() => (ui.stageWords = !ui.stageWords)} title="What's on stage in words, under the stage: by group, level and colour">In words</button>
     </div>
     <!-- (a few lights and nothing on them yet: a show on them at once, to show somebody) -->
     <!-- (a few lights, the tinkerer's: a big rig has its own looks and no room in this row; Ctrl+K has it too) -->
@@ -376,8 +378,6 @@
       <p>{say('Click a light to select it, Shift or Ctrl to add more, or drag a box around several. Drag a selected light to move it to where it hangs. Group chips select a whole group.')}</p>
     </Help>
     {#if app.selected.length && !readonly}<span class="chip">{app.selected.length} selected</span>{/if}
-    <!-- what's on stage in words, under it (for a screen reader it's there either way, R36-7) -->
-    <button class="ghost words" class:on={ui.stageWords} aria-pressed={ui.stageWords} onclick={() => (ui.stageWords = !ui.stageWords)} title="What's on stage in words, under the stage: by group, level and colour">In words</button>
     <!-- the page's load, the DMX output's timing and the drawing quality -->
     <LoadMeter />
     <span class="grow"></span>
@@ -557,8 +557,6 @@
   /* (finger sized where there's a finger) */
   @media (pointer: coarse) { .dims button { min-height: 44px; min-width: 44px; } }
   .three { position: absolute; inset: 0; z-index: 3; display: flex; }
-  .words { padding: .05rem .5rem; font-size: .78rem; min-height: 0; }
-  @media (pointer: coarse) { .words { min-height: 44px; } }
   .loading { margin: auto; }
   .head { margin-bottom: .35rem; flex-wrap: wrap; }
   /* (never wider than the panel: with many groups All, None and Invert ended up under the Programmer) */

@@ -17,7 +17,7 @@
 </section>
 
 <style>
-  .stagesaid { font-size: .82rem; color: var(--muted); padding: .35rem .5rem; border-top: 1px solid var(--line); max-height: 9rem; overflow-y: auto; }
+  .stagesaid { font-size: .82rem; color: var(--muted); padding: .35rem .5rem; border-top: 1px solid var(--line); }
   h3 { font-size: .8rem; margin: 0 0 .15rem; color: var(--text); }
   p { margin: 0 0 .15rem; color: var(--text); }
   ul { margin: 0; padding-left: 1.1rem; }

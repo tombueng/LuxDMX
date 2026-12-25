@@ -62,7 +62,7 @@ test('a cue sheet to print, and as CSV', async ({ page }) => {
   const [dl] = await Promise.all([page.waitForEvent('download'), page.locator('.ctx').getByRole('menuitem', { name: 'Cue sheet as CSV (spreadsheet)' }).click()]);
   const csv = await (await import('node:fs')).promises.readFile((await dl.path())!, 'utf8');
   expect(csv.charCodeAt(0)).toBe(0xfeff);                                         // (UTF-8 for a spreadsheet: umlauts)
-  expect(csv.slice(1).split('\r\n')[0]).toBe('List,Cue,Name,Fade (s),Delay (s),Fade out (s),Then,Lights,Effects,Also,Note');
+  expect(csv.slice(1).split('\r\n')[0]).toBe('List,Cue,Name,Fade (s),Delay (s),Fade out (s),Then,Lights,Effects,Also,Note,Scene,Block');   // (the Theatre's scenes start with a block)
   expect(csv).toContain('Show,1,Preset,3,,,GO');
 });
 

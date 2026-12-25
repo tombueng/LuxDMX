@@ -103,7 +103,7 @@
             aria-current={i === live ? 'step' : undefined}>
           {#if c.scene}<div class="scenehd" role="heading" aria-level="3">{c.scene}</div>{/if}
           <button class="row" tabindex={editing || i !== focusAt ? -1 : 0}
-            aria-label="{cueNumber(list, i)}. {c.name}{i === live ? ', on stage' : i === next ? ', next' : live >= 0 && i < live ? ', done' : ''}{i === loadedAt ? ', loaded' : loadedAt > live && live >= 0 && i > live && i < loadedAt ? ', skipped' : ''}{c.block ? ', block' : ''}. {fadeSaid(c)}{goesOnSaid(c) ? `, ${goesOnSaid(c)}` : ''}{c.note ? `. ${c.note}` : ''}. {app.locked ? 'Hold, or hold Enter, to jump to it (a screen reader: press it twice)' : 'Hold, or hold Enter, to jump to it'}; N plays it next" aria-keyshortcuts="N"
+            aria-label="{cueNumber(list, i)}. {c.name}{i === live ? ', on stage' : i === next ? ', next' : live >= 0 && i < live ? ', done' : ''}{i === loadedAt ? ', loaded' : loadedAt > live && live >= 0 && i > live && i < loadedAt ? ', skipped' : ''}{c.block ? ', block' : ''}. {fadeSaid(c)}{goesOnSaid(c) ? `, ${goesOnSaid(c)}` : ''}{c.note ? `. ${c.note}` : ''}. N plays it next. {app.locked ? 'Hold, or hold Enter, to jump to it (a screen reader: press it twice)' : 'Hold, or hold Enter, to jump to it'}" aria-keyshortcuts="N"
             onpointerdown={(e) => down(e, i)} onpointerup={up} onpointerleave={up} onpointercancel={up}
             onclick={(e) => { if (spaceClick) { spaceClick = false; return; }
               // (a click without a pointer or our Enter: a screen reader's, which can't hold. Unlocked it
