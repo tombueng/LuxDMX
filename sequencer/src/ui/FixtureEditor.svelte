@@ -353,6 +353,7 @@
     /* (!important: style.css's 38 px rule for fields outweighs a scoped selector) */
     td input:not([type=checkbox]), td select, td button, .foot button, .row button, .row select, .row input:not([type=checkbox]), .phys input:not([type=checkbox]), .modes button { min-height: 44px !important; }
     .tools .x, .range .x { min-width: 44px; min-height: 44px !important; }
+    .phys label:has(> input[type=checkbox]) { min-height: 44px; display: inline-flex; align-items: center; gap: .4rem; }
     .range input:not([type=checkbox]), .range select, .range button, .cellsbox input:not([type=checkbox]):not([type=radio]), .cellsbox select, .cellsbox button { min-height: 44px !important; }
   }
 </style>
