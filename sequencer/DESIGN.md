@@ -74,6 +74,21 @@ model, change a mode: the show still works.
   them (intensity HTP, everything else latest takes precedence). Tap tempo / BPM for speed.
 - **Chasers and loops**: a cue list can loop, ping-pong, or follow a step time; loop start and end
   markers on the timeline.
+- **Autopilot** (R35-4): not a second engine, one switch over what was there: Auto GO (every 4
+  bars unless set), the music's energy when ♪ can listen (`navigator.permissions` says the
+  microphone is allowed, or the press was on this screen so the browser may ask), else the show's
+  own tempo, and the first look if the list isn't playing. `autoMood` (calm / party / every look in
+  turn) pins the energy by hand: calm takes breakdown looks at twice the bars, party drop looks at
+  half. It never starts on open: a DJ show (`settings.autopilot`) only puts the button first on its
+  Live page; a reload carries on what ran (the playback snapshot), a cold start doesn't.
+- **Haze** (R35-5): a hazer (a `haze` channel, no `fog` channel) runs for hours, a fog machine in
+  bursts, so they get different limits. Fog machines keep the fog limit (seconds in minutes, every
+  press counted); a hazer gets a level (`settings.haze.level`) and a ceiling (`settings.haze.max`,
+  60 %) for anything live, and no time limit. The Haze button's state is playback, not show: it's
+  added to the live layer each frame (`withHaze`, under the holds, so a held Fog button on a hazer
+  still wins, clamped to the ceiling), so Blackout (which already drops live machine values)
+  pauses it, `fogSafe` zeroes it on blind and page close, Release all / Ready / another show switch
+  it off. Lists and Timeline songs haze as made: the ceiling is for live hands, not for programming.
 - **Timeline shows** (later): tracks over time, cues and effects as clips, for installations and
   pre-programmed shows.
 
@@ -227,6 +242,11 @@ firmware work, not in the app.
 
 ## A phone as a remote
 
+The phone page draws what the laptop sends generically (a label, a sub line, a glyph from a fixed
+set, on/off, a fader's value), so new live buttons need no firmware: the Autopilot, its Energy and
+Haze with its level (R35) went out as specials and a fader with existing glyphs (`loop`, `effect`,
+`fog`).
+
 The show stays on the laptop; a phone plays its live page through the box. The box serves the
 phone's page itself (`/remote`, plain JS, ~14 KB gzipped): no popup, no https, no app. Phones are
 where popups and background tabs work worst, so the phone talks to `/ws` directly.
@@ -315,6 +335,21 @@ The app renders the show (effects included) into the box's own format: keyframe 
 then only the channels that changed, compressed in ~4 KB blocks. The box stores it (128 KB on every
 board, megabytes on 16 MB S3 boards), plays it as the lowest-priority source, and falls back to it
 when the console goes away. The box never needs to know about fixtures or effects.
+
+## Input lag (R35-9)
+
+The load chip used to judge the page by how much of each frame it worked. With a slow graphics card
+the page can be idle while the browser waits on the 3D frame, and presses still take a quarter of a
+second to show. So every press and key (`watchInput`, capture phase, passive) is timed from its
+event's own timestamp to the frame after the next paint (rAF, then a message-channel hop), one at
+a time; the typical one (p75) of the last minute is the chip's **Slow to react** at 100 ms and
+more, with the worst one beside it. It only says what helps (2D or hidden stage, smaller 3D
+window, lower quality, hardware acceleration); it never turns the 3D's frame rate down by itself.
+
+The phone layout's hits bar (R35-8): Live at 700 px and narrower puts the page's Autopilot,
+Blinder, Drop, a fog or haze button and Blackout in a fixed bar at the bottom (the same tiles,
+the same holds), padded by the safe-area insets, and pads the page by the bar's height so the last
+row scrolls clear of it. Not while the page is edited.
 
 ## Browser extras
 
