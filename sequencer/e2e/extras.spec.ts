@@ -59,7 +59,7 @@ test('a cue sheet to print, and as CSV', async ({ page }) => {
   // (for the stage manager: a blank column to pencil changes in)
   await expect(sheet.locator('table').first().locator('th', { hasText: 'Changes' })).toHaveCount(1);
   await page.locator('.top').getByRole('button', { name: 'More' }).click();
-  const [dl] = await Promise.all([page.waitForEvent('download'), page.locator('.ctx').getByRole('menuitem', { name: /CSV/ }).click()]);
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.locator('.ctx').getByRole('menuitem', { name: 'Cue sheet as CSV (spreadsheet)' }).click()]);
   const csv = await (await import('node:fs')).promises.readFile((await dl.path())!, 'utf8');
   expect(csv.charCodeAt(0)).toBe(0xfeff);                                         // (UTF-8 for a spreadsheet: umlauts)
   expect(csv.slice(1).split('\r\n')[0]).toBe('List,Cue,Name,Fade (s),Delay (s),Fade out (s),Then,Lights,Effects,Also,Note');
