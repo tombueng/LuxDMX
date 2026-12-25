@@ -294,6 +294,12 @@ export interface Cue {
   // this cue starts a scene or an act of a play ("Scene 4: The forest"): a heading over it in the
   // cue list, on Live and on the cue sheet; `goto scene 4` and Ctrl+K go to it (1.6.0)
   scene?: string;
+  // a block (1.13.0): tracking stops here. An edit before it (Update, a cue put in or deleted) changes
+  // the cues up to it, not this one or the ones after: what would have tracked in is written into it
+  // (model/tracking.ts reach). A cue that starts a scene gets it when the scene is named.
+  block?: true;
+  // the script page the cue is called from ("34", "12a"), on the cue sheet and in its card (1.13.0)
+  page?: string;
 }
 
 export interface CueList {

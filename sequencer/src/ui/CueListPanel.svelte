@@ -89,7 +89,7 @@
             aria-current={i === live ? 'step' : undefined}>
           {#if c.scene}<div class="scenehd" role="heading" aria-level="3">{c.scene}</div>{/if}
           <button class="row" tabindex={editing || i !== focusAt ? -1 : 0}
-            aria-label="{cueNumber(list, i)}. {c.name}{i === live ? ', on stage' : i === next ? ', next' : live >= 0 && i < live ? ', done' : ''}. {fadeSaid(c)}{goesOnSaid(c) ? `, ${goesOnSaid(c)}` : ''}{c.note ? `. ${c.note}` : ''}. {app.locked ? 'Hold, or hold Enter, to jump to it (a screen reader: press it twice)' : 'Hold, or hold Enter, to jump to it'}"
+            aria-label="{cueNumber(list, i)}. {c.name}{i === live ? ', on stage' : i === next ? ', next' : live >= 0 && i < live ? ', done' : ''}{c.block ? ', block' : ''}. {fadeSaid(c)}{goesOnSaid(c) ? `, ${goesOnSaid(c)}` : ''}{c.note ? `. ${c.note}` : ''}. {app.locked ? 'Hold, or hold Enter, to jump to it (a screen reader: press it twice)' : 'Hold, or hold Enter, to jump to it'}"
             onpointerdown={(e) => down(e, i)} onpointerup={up} onpointerleave={up} onpointercancel={up}
             onclick={(e) => { if (spaceClick) { spaceClick = false; return; }
               // (a click without a pointer or our Enter: a screen reader's, which can't hold. Unlocked it
@@ -98,7 +98,7 @@
               if (e.detail === 0 && !editing && list) { if (!app.locked) app.jump(list.id, i); else if (armedSr?.i === i && Date.now() - armedSr.at < 4000) { armedSr = null; app.jump(list.id, i); } else { armedSr = { i, at: Date.now() }; toldAt = 0; ui.toast(`Jump to ${cueNumber(list, i)}. ${list.cues[i]?.name ?? ''}? Press it again to jump`, 4000); } } }}
             onkeydown={(e) => rowKeys(e, i)} onkeyup={(e) => keyUp(e, i)} onblur={lost}>
           <span class="n">{cueNumber(list, i)}</span>
-          <span class="nm">{c.name}{#if i === next}<span class="tag">next</span>{/if}</span>
+          <span class="nm">{c.name}{#if c.block}<span class="blk" title="Block: tracking stops here">B</span>{/if}{#if i === next}<span class="tag">next</span>{/if}</span>
           <span class="fd">{c.fadeBeats !== undefined ? `${c.fadeBeats} b` : `${c.fade} s`}</span>
           <span class="th">{then(c.advance)}</span>
           {#if c.note}<span class="note">{c.note}</span>{/if}
@@ -132,6 +132,7 @@
   .note { grid-area: note; color: var(--orange); font-size: .9rem; margin-top: .15rem; }
   .tag { margin-left: .5rem; font-size: .7rem; text-transform: uppercase; letter-spacing: .08em; color: var(--green); border: 1px solid var(--green); border-radius: 999px; padding: 0 .4rem; vertical-align: .1em; }
   /* a scene or an act starts here: a heading over its first cue */
+  .blk { margin-left: .35rem; font-size: .68rem; font-weight: 800; color: var(--cyan); border: 1px solid currentColor; border-radius: 3px; padding: 0 .2rem; vertical-align: .1em; }
   .scenehd { padding: .5rem .6rem .15rem; font-size: .78rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--cyan); border-top: 1px solid var(--line); }
   li:first-child .scenehd { border-top: 0; }
   li.live { background: color-mix(in srgb, var(--green) 16%, transparent); box-shadow: inset 4px 0 0 var(--green); }

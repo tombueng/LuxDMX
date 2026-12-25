@@ -668,6 +668,9 @@ function mendCue(c: Obj, cw: string, note: Note, bad: { n: number }) {
   if (c.note !== undefined && typeof c.note !== 'string') delete c.note;
   // (a scene that starts here: a name, trimmed and not too long; anything else is no scene)
   if (c.scene !== undefined) { const t = typeof c.scene === 'string' ? c.scene.trim().slice(0, 80) : ''; if (t) c.scene = t; else delete c.scene; }
+  // (a block, 1.13.0: true or nothing; the script page: a short text, "12", "34a")
+  if (c.block !== undefined && c.block !== true) delete c.block;
+  if (c.page !== undefined) { const t = typeof c.page === 'string' || typeof c.page === 'number' ? String(c.page).trim().slice(0, 20) : ''; if (t) c.page = t; else delete c.page; }
 }
 // A cue from the clipboard, mended like one from a file (a cue without its `advance` threw on every
 // frame while it was on stage): undefined when it's no cue at all

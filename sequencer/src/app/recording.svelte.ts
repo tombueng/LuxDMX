@@ -340,7 +340,7 @@ export function noteReach(app: App, list: CueList, kind: NonNullable<typeof app.
   const r = reach(before, list.cues, new Set(skip), fids ? new Set(fids) : null, cueOnly);
   app.trackNote = null;
   if (cueOnly || !r.changed.length) return;
-  app.trackNote = { list: list.id, kind, changed: r.changed, before, skip, fids, rev: -1 };
+  app.trackNote = { list: list.id, kind, changed: r.changed, before, skip, fids, rev: -1, ...(r.block ? { block: r.block } : {}) };
   if (save) { app.checkpoint(); stampNote(app); }
 }
 
@@ -357,9 +357,11 @@ export function trackSaid(app: App): string {
   const at = n.changed.map((id) => l.cues.findIndex((c) => c.id === id)).filter((i) => i >= 0).sort((a, b) => a - b);
   if (!at.length) return '';
   const what = cuesSaid(at.map((i) => cueNumber(l, i)), at, at.map((i) => l.cues[i].name)), one = at.length === 1, cap = what[0].toUpperCase() + what.slice(1);
-  if (n.kind === 'delete') return `${cap} ${one ? 'changes' : 'change'}: ${one ? 'it loses' : 'they lose'} what the deleted cue tracked into ${one ? 'it' : 'them'}`;
-  if (n.kind === 'move') return `${cap} ${one ? 'looks' : 'look'} different now`;
-  return `It tracks on into ${what}`;
+  // (and where a block stopped it, R36-3)
+  const bk = n.block ? l.cues.findIndex((c) => c.id === n.block) : -1, stop = bk >= 0 ? `, up to the block at cue ${cueNumber(l, bk)}` : '';
+  if (n.kind === 'delete') return `${cap} ${one ? 'changes' : 'change'}: ${one ? 'it loses' : 'they lose'} what the deleted cue tracked into ${one ? 'it' : 'them'}${stop}`;
+  if (n.kind === 'move') return `${cap} ${one ? 'looks' : 'look'} different now${stop}`;
+  return `It tracks on into ${what}${stop}`;
 }
 
 // "Cue only" after the fact: the cues the last edit changed look as they did before it (its values

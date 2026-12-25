@@ -161,7 +161,7 @@ describe('R34-10 many shows: client, search and sort, a backup nudge', () => {
     // an old file without them: the same file but its version
     const old = JSON.parse(fileWith([BAR]));
     const again = JSON.parse(serializeShow(parseShow(JSON.stringify(old))));
-    expect(again.formatVersion).toBe('1.12.0');
+    expect(again.formatVersion).toBe('1.13.0');
     expect(again.meta.client).toBeUndefined();
     expect(again.settings.contact).toBeUndefined();
   });

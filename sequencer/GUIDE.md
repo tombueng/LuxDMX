@@ -687,6 +687,18 @@ Three more demos come with their own room on the 3D stage:
   tracked. A copy brings only the cue's own values, so in a play it may look different where it goes:
   a paste says how many lights differ, with **As it played** (the look the cue had where it was copied,
   every light, like a desk's copy with status); typed, `copy cue 5 at cue 100.5 status`.
+- **Block cues: tracking stops at the top of a scene.** Tick **Block: tracking stops here** in a cue's
+  settings and an edit before it tracks up to it and no
+  further: an Update in Act 1 that would have run on into Act 2 says *It tracks on into cues 13 to 19,
+  up to the block at cue 20*, and cue 20 and everything after it keep their look. What would have
+  tracked in is written into the block (so its card may say it sets more lights afterwards), and a
+  light the edit brought up that had no level before goes out again at the block. Deleting, moving or
+  putting in a cue stops there the same way. Naming a scene (*Starts a scene* in the cue settings)
+  makes that cue a block; untick it if you want the scene to track. The cards
+  and Live's rows show a **B**, the cue sheet says *block* and its CSV has a Block column. Playing a
+  block changes nothing: it's about edits, the look on stage is the same. The Theatre template's play
+  tracks like this: its cues keep only what they change, each scene starts on a block, and it looks on
+  stage exactly as it always did.
 - **Part cues: two times in one cue.** A cue has one fade (and its colour, position and beam times)
   for every light in it. For "the sunset over 4 s, the side light 1 s later and quicker", split it: a
   cue that goes on to the next one at once (*Next cue: wait 0 s* in its settings), and that next cue

@@ -1,10 +1,10 @@
 # The LuxDMX show format
 
 A show is one JSON file, usually named `<name>.luxdmx.json`. This document describes format
-version **1.12.0** (1.1.0 specified effects and live pages; 1.2.0 added single cells of pixel
+version **1.13.0** (1.1.0 specified effects and live pages; 1.2.0 added single cells of pixel
 lights in cues, presets, groups and effects, fixture numbers, a cue's own times for colour,
 position and beam, the console's MIDI controls, `settings.recordChanges`, a type's `physical` and
-RDM ids, and new attributes; 1.3.0 added `meta.id`, `meta.changed` and the venues' fuller `kept`; 1.4.0 added a venue's hang, room and focus, `outputs.priority`, `outputs.yield`, a song's `skip` and the set list's saved `orders`; 1.5.0 added `settings.quiet` and a live fader's `whileLocked`; 1.6.0 added a cue's `scene`; 1.7.0 added the designer's `notes` and `settings.notesRun`; 1.8.0 added a song part's own tempo (`sections[].bpm`) and a song cue's fade in counts (`fadeBeats` on a timeline `goto`); 1.9.0 added `meta.client` and `settings.contact`; 1.10.0 added `modes[].laser`; 1.11.0 added `settings.haze`, `settings.autopilot`, the `autopilot`, `energy` and `haze` specials and the `haze` fader; 1.12.0 added `settings.backTime`. A 1.0.0 reader opens newer files and keeps what it doesn't know untouched; a show with
+RDM ids, and new attributes; 1.3.0 added `meta.id`, `meta.changed` and the venues' fuller `kept`; 1.4.0 added a venue's hang, room and focus, `outputs.priority`, `outputs.yield`, a song's `skip` and the set list's saved `orders`; 1.5.0 added `settings.quiet` and a live fader's `whileLocked`; 1.6.0 added a cue's `scene`; 1.7.0 added the designer's `notes` and `settings.notesRun`; 1.8.0 added a song part's own tempo (`sections[].bpm`) and a song cue's fade in counts (`fadeBeats` on a timeline `goto`); 1.9.0 added `meta.client` and `settings.contact`; 1.10.0 added `modes[].laser`; 1.11.0 added `settings.haze`, `settings.autopilot`, the `autopilot`, `energy` and `haze` specials and the `haze` fader; 1.12.0 added `settings.backTime`; 1.13.0 added a cue's `block` and `page` and a light's `purpose`, `position`, `gel`, `circuit` and `notes`. A 1.0.0 reader opens newer files and keeps what it doesn't know untouched; a show with
 cells says so in `requiredFeatures`, so an older reader refuses it instead of playing it wrong). The TypeScript types in `src/model/types.ts` are the same thing in code.
 
 The format is open: read it, write it, generate it from a script. Nothing in it is encrypted or
@@ -470,6 +470,14 @@ whose cues advance on their own, a theatre show is a list you step through with 
   on Live's whole-list panel and on the printed cue sheet, and `goto scene 4` or Ctrl+K go to the cue
   (a quiet jump, as any jump by hand). It changes nothing in how the list plays. Not set: no heading
   (a file from before opens and plays exactly as it did). An empty or non-text value is dropped.
+- `block: true` (optional, 1.13.0): a block. Tracking stops here: when an edit to an earlier cue (an
+  update, a cue put in, deleted or moved) would change what tracks into this cue, the app writes the
+  values this cue had into it instead, so this cue and every cue after it keep their look; a light the
+  edit brought up that had no level here before gets intensity 0 written in. It changes nothing in
+  how the list plays (a reader that doesn't know it plays the file right). The app sets it when a
+  scene is named on a cue. Anything other than `true` is dropped.
+- `page` (optional, text up to 20 characters, 1.13.0): the script page the cue is called from
+  (`"34"`, `"12a"`), on the cue sheet. Empty: dropped.
 - `auto: false` (optional): Auto GO leaves this cue out. GO by hand, waits and follows play it as usual.
 - `effects` lists effect ids that run while the cue is on stage. They fade in with the cue's fade,
   and fade out with the fade of the next cue that doesn't list them (or with the release).

@@ -66,7 +66,9 @@ model, change a mode: the show still works.
 ## Playback
 
 - **Cue lists with tracking**: a cue only stores what changes, values carry over until changed.
-  Small to store, and it's how theatre and touring desks work. A "block" cue resets tracking.
+  Small to store, and it's how theatre and touring desks work. A "block" cue stops tracking: an edit
+  before it tracks up to it and is written into it there, so it and the cues after it keep their look
+  (`cue.block`, model/tracking.ts reach). Playback never looks at it: blocks change edits, not output.
 - **Timing**: fade and delay per cue, overridable per attribute (colour snaps, intensity fades 3 s,
   position moves in 5 s), with easing curves. Timing can fan across a group (each fixture starts a
   bit later) using the same spread idea as effects.

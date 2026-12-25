@@ -1,0 +1,102 @@
+// @vitest-environment happy-dom
+// Round 36 batch B (a theatre designer plotting a play with the director, then handing it to a
+// volunteer; a blind designer too): block cues, the next cue loaded, hold, the command line's cue
+// words, what's on stage in words, and the paperwork (hookup, magic sheet, script pages).
+import { afterEach, describe, it, expect, vi } from 'vitest';
+import { freshApp as fresh, type App } from './app.harness';
+import { runCommand } from './app/command';
+import { trackedValues } from './model/tracking';
+import { parseShow, serializeShow } from './model/format';
+import { cueSheetCsv, cueSheetHtml } from './export/cuesheet';
+import type { Cue } from './model/types';
+
+afterEach(() => { vi.useRealTimers(); });
+async function freshApp() {
+  vi.useFakeTimers({ toFake: ['performance'] });
+  const r = await fresh();
+  return { ...r, tick: (n = 1) => { for (let i = 0; i < n; i++) { vi.advanceTimersByTime(25); r.app.tick(); } } };
+}
+const BLUE = { r: 0, g: 0, b: 1 }, WARM = { r: 1, g: 0.6, b: 0.2 };
+const q = (id: string, values: Cue['values'], extra: Partial<Cue> = {}): Cue => ({ id, name: id, values, fade: 2, advance: { mode: 'manual' }, ...extra });
+// a play that records only changes: two RGB lights, Act 2 starts at cue 4
+function play(app: App, block = true) {
+  app.show.fixtures.push(
+    { id: 'L', name: 'Left', typeId: 'gen-drgb', mode: '', universe: 0, address: 1, x: 0.2, y: 0.3 } as any,
+    { id: 'R', name: 'Right', typeId: 'gen-drgb', mode: '', universe: 0, address: 10, x: 0.8, y: 0.3 } as any,
+  );
+  app.show.cueLists.push({ id: 'P', name: 'Play', end: 'stop', play: true, record: 'changes', cues: [
+    q('c1', { L: { intensity: 0.5, color: BLUE }, R: { intensity: 0.5, color: BLUE } }, { name: 'Preset' }),
+    q('c2', { L: { intensity: 0.6 } }, { name: 'Scene 1' }),
+    q('c3', { R: { intensity: 0.7 } }, { name: 'Lunch' }),
+    q('c4', { L: { intensity: 0.8 } }, { name: 'Act 2 top', scene: 'Act 2', ...(block ? { block: true as const } : {}) }),
+    q('c5', { R: { intensity: 0.9 } }, { name: 'Night' }),
+    q('c6', { L: { intensity: 0.2 } }, { name: 'End' }),
+  ] } as any);
+  app.currentList = 'P'; app.checkpoint();
+}
+const P = (app: App) => app.show.cueLists.find((l: any) => l.id === 'P');
+const colourAt = (app: App, i: number, f = 'L') => trackedValues(P(app).cues, i)[f]?.color;
+
+describe('R36-3 block cues', () => {
+  it('an Update in act 1 tracks up to the block at the top of act 2 and stops there', async () => {
+    const { app, tick } = await freshApp();
+    play(app);
+    app.jump('P', 1); tick();
+    app.selected = ['L']; app.set({ color: WARM }); tick();
+    const r = app.updateOnStage(P(app));
+    expect(r.ok).toBe(true);
+    expect(r.tracks).toBe('It tracks on into cue 3, up to the block at cue 4');
+    expect([0, 1, 2, 3, 4, 5].map((i) => colourAt(app, i))).toEqual([BLUE, WARM, WARM, BLUE, BLUE, BLUE]);
+    // (what would have tracked in is written into the block)
+    expect(P(app).cues[3].values.L.color).toEqual(BLUE);
+    // without the block it ran on to the end (as before)
+    const b = await freshApp(); play(b.app, false);
+    b.app.jump('P', 1); b.tick(); b.app.selected = ['L']; b.app.set({ color: WARM }); b.tick();
+    expect(b.app.updateOnStage(P(b.app)).tracks).toBe('It tracks on into cues 3 to 6');
+    expect(colourAt(b.app, 5)).toEqual(WARM);
+  });
+  it('a light first brought up before the block goes out at the block; deleting a cue stops there too', async () => {
+    const { app, tick } = await freshApp();
+    play(app);
+    app.show.fixtures.push({ id: 'S', name: 'Special', typeId: 'gen-dimmer', mode: '', universe: 0, address: 20, x: 0.5, y: 0.5 } as any);
+    app.jump('P', 2); tick();
+    app.selected = ['S']; app.set({ intensity: 1 }); tick();
+    app.updateOnStage(P(app));
+    expect([2, 3, 4].map((i) => trackedValues(P(app).cues, i).S?.intensity)).toEqual([1, 0, 0]);
+    // delete cue 2 (it set L to 0.6 and R warm): cue 3 changes, the block and after it don't
+    P(app).cues[1].values.R = { color: WARM }; app.checkpoint();
+    const before = [3, 4, 5].map((i) => trackedValues(P(app).cues, i));
+    expect(runCommand(app as any, 'delete cue 2').said).toMatch(/Cue 3 changes: it loses what the deleted cue tracked into it, up to the block at cue 4/);
+    expect([2, 3, 4].map((i) => trackedValues(P(app).cues, i))).toEqual(before);
+    expect(colourAt(app, 1, 'R')).toEqual(BLUE);
+  });
+  it('the cue sheet and the CSV say block and the script page', async () => {
+    const { app } = await freshApp();
+    play(app, false);
+    const l = P(app);
+    l.cues[2].page = '34';
+    l.cues[3].block = true;
+    const html = cueSheetHtml(app.show as any, 'P');
+    expect(html).toContain('<span class="blk">block</span>');
+    expect(html).toContain('<th>Page</th>');
+    expect(html).toContain('<td class="pg">34</td>');
+    const csv = cueSheetCsv(app.show as any).split('\r\n');
+    expect(csv[0]).toMatch(/,Scene,Block,Page$/);
+    expect(csv[4]).toMatch(/,Act 2,block,$/);
+    expect(csv[3]).toMatch(/,,,34$/);
+  });
+  it('the format keeps block and page; mend drops what they can\'t be', async () => {
+    const { app } = await freshApp();
+    play(app);
+    P(app).cues[1].page = '12a';
+    const back = parseShow(serializeShow(app.show as any));
+    expect(back.cueLists.find((l) => l.id === 'P')!.cues[3].block).toBe(true);
+    expect(back.cueLists.find((l) => l.id === 'P')!.cues[1].page).toBe('12a');
+    const bad: any = JSON.parse(serializeShow(app.show as any));
+    bad.cueLists.find((l: any) => l.id === 'P').cues[3].block = 'yes';
+    bad.cueLists.find((l: any) => l.id === 'P').cues[1].page = '   ';
+    const m = parseShow(JSON.stringify(bad)).cueLists.find((l) => l.id === 'P')!;
+    expect(m.cues[3].block).toBeUndefined();
+    expect(m.cues[1].page).toBeUndefined();
+  });
+});
