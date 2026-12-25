@@ -53,6 +53,8 @@
   let byHand = false;
   const picked = () => { byHand = true; };
   const letGo = (e: Event) => { if (byHand) (e.target as HTMLElement).blur(); byHand = false; };
+  // the autopilot's button: on (the first look if nothing plays, ♪ when it can listen) or off, said
+  async function autopilot() { const m = await app.setAutopilot(!app.autopilot); if (m) ui.toast(m, 5000); }
   async function readyAsk() { if (await askReady()) ui.toast(app.readyForShow(), 6000); }
   // From the top: the play to its cue 1, and what else still plays said, with one tap to let it go
   // (the bubble machine's list ran on after it, review 29)
@@ -93,16 +95,19 @@
     </div>
     {#if !app.locked && stepping}<button onclick={(e) => { if (!play || !e.detail) app.release(list.id); }} onpointerdown={relDown} onpointerup={relUp} onpointerleave={() => { if (play && relTimer && !relDone) { clearTimeout(relTimer); relTimer = undefined; } }} disabled={!st?.running} title={play ? 'Hold to fade the play out' : 'Fade this list out'}>Release</button>{/if}
     {#if stepping && ((!app.locked && !play) || app.autoGo > 0)}
-    <label class="auto" class:on={app.autoGo > 0} title="GO by itself every few bars, on the beat (with ♪ follow the music, on the music's beat)">
-      <span>Auto GO</span>
+    <!-- The autopilot (R35-4): one button, Auto GO by the music's energy when ♪ listens, on its own
+         tempo when it can't; how often and which energy next to it once it runs -->
+    <div class="auto" class:on={app.autoGo > 0} role="group" aria-label="Autopilot" title="The looks change by themselves on the beat (with ♪ they follow the music, else the show's tempo)">
+      <button class="ghost ap" aria-pressed={app.autoGo > 0} onclick={() => void autopilot()} title={app.autoGo > 0 ? 'Autopilot on: tap to stop it (the look stays)' : 'Autopilot: one tap and the looks change by themselves, following the music when ♪ can listen'}><Icon name="loop" size={15} />Autopilot</button>
       <select value={String(app.autoGo)} onpointerdown={picked} onchange={(e) => { app.autoGo = +(e.target as HTMLSelectElement).value; app.autoHeld = false; letGo(e); }} aria-label="Auto GO">
         <option value="0">off</option>{#each [1, 2, 4, 8, 16, 32] as b (b)}<option value={String(b)}>every {b} bar{b > 1 ? 's' : ''}</option>{/each}
       </select>
       {#if app.autoGo > 0 && app.autoHeld}<span class="held" role="status" title="A look picked by hand: Auto GO waits on it. GO goes on.">waits</span>{/if}
-      {#if app.autoGo > 0 && !app.locked}<button class="ghost energy" class:on={app.autoEnergy} aria-pressed={app.autoEnergy} onclick={() => app.setAutoEnergy(!app.autoEnergy)}
-        title={app.autoEnergy ? `By the music's energy (♪): ${app.music.on ? SAID[app.music.section] : 'once ♪ listens'}. Every ${app.autoEvery} bar${app.autoEvery === 1 ? '' : 's'} now.` : 'Follow the energy of the music (♪): calm looks and slower in a breakdown, big looks and quicker after the drop'}>energy{#if app.autoEnergy && app.music.on && app.music.section !== 'none'}<small> · {app.music.section}</small>{/if}</button>{/if}
+      {#if app.autoGo > 0 && !app.locked}<select class="energy" class:on={app.moodNow !== 'steady'} value={app.moodNow} onpointerdown={picked} onchange={(e) => { app.setMood((e.target as HTMLSelectElement).value as 'music'); if (app.moodNow === 'music' && !app.music.on) ui.toast('By the music needs ♪ (follow the music). Until it listens, every look in turn', 4000); letGo(e); }} aria-label="Energy"
+        title={app.moodNow === 'music' ? `By the music's energy (♪): ${app.music.on ? SAID[app.music.section] : 'once ♪ listens'}. Every ${app.autoEvery} bar${app.autoEvery === 1 ? '' : 's'} now.` : app.moodNow === 'calm' ? 'Calm: only the calm looks, half as often (dinner)' : app.moodNow === 'big' ? 'Party: the big looks, twice as often' : 'Every look it plays in turn, at the same pace'}>
+        <option value="music">by the music{app.moodNow === 'music' && app.music.on && app.music.section !== 'none' ? ` · ${app.music.section}` : ''}</option><option value="steady">every look in turn</option><option value="calm">calm</option><option value="big">party</option></select>{/if}
       {#if app.autoGo > 0 && !app.locked && list.cues.length > 1}<button class="ghost which" onclick={() => (picking = true)} aria-label="Which looks it plays: {autoCount(list)} of {list.cues.length}" title="Which looks it goes through">{autoCount(list) === list.cues.length ? 'all' : `${autoCount(list)} of ${list.cues.length}`}</button>{/if}
-    </label>
+    </div>
     {/if}
     <!-- (a phone: the page's own Tap is two screens down, and the tempo is what Auto GO and the chases go by) -->
     {#if !app.locked && stepping && !play}<button class="tap" onpointerdown={(e) => { e.preventDefault(); app.tap(e.timeStamp / 1000); }} onclick={(e) => { if (!e.detail) app.tap(); }} aria-label="Tap the tempo, now {Math.round(app.bpm)} BPM{app.midiBpm !== null ? ' from the MIDI clock' : ''}" title={app.midiBpm !== null ? 'The tempo comes from the MIDI clock (a tap does nothing while it runs)' : undefined}>{app.midiBpm !== null ? 'Clock' : 'Tap'} <b>{Math.round(app.bpm)}</b></button>{/if}
@@ -170,8 +175,10 @@
   .auto { display: inline-flex; align-items: center; gap: .35rem; font-size: .8rem; color: var(--muted); border: 1px solid var(--line); border-radius: var(--radius-s); padding: 0 .3rem 0 .5rem; }
   .auto.on { border-color: var(--green); color: var(--green); }
   .which { padding: .1rem .4rem; min-height: 0; align-self: stretch; text-decoration: underline; color: inherit; }
-  .energy { padding: .1rem .4rem; min-height: 0; align-self: stretch; color: inherit; font-size: .78rem; }
+  .energy { border: 0; background: none; padding: .2rem; color: inherit; font-size: .78rem; }
   .energy.on { color: var(--green); }
+  .ap { padding: .1rem .45rem; min-height: 0; align-self: stretch; color: inherit; font-weight: 650; gap: .3rem; }
+  .auto.on .ap { color: var(--green); }
   .auto select { border: 0; background: none; padding: .2rem; }
   .bo.on { background: var(--pink); border-color: var(--pink); color: var(--on-pink); }
   /* Phones: GO, Back and Blackout on the first row, what's on and the rest on the second. */

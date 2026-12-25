@@ -117,7 +117,7 @@ export function ownPages(app: App) {
 export function lockedOut(app: App, w: Widget) {
   // (every level fader alike: an effect's went on working while a list's was greyed; one that whoever
   // locked it ticked "Works while locked" stays in reach: the house lights for the video, review 28)
-  return locked(app) && ((w.type === 'fader' && !w.whileLocked && (w.target === 'grand' || w.target === 'list' || w.target === 'bpm' || w.target === 'fxSpeed' || w.target === 'fxSize' || w.target === 'effect' || w.target === 'group'))
+  return locked(app) && ((w.type === 'fader' && !w.whileLocked && (w.target === 'grand' || w.target === 'list' || w.target === 'bpm' || w.target === 'fxSpeed' || w.target === 'fxSize' || w.target === 'effect' || w.target === 'group' || w.target === 'haze'))
     || (w.type === 'special' && (w.do === 'fadeOut' || w.do === 'releaseAll' || w.do === 'tap' || w.do === 'one' || w.do === 'blackout')));
 }
 
@@ -233,11 +233,16 @@ export function fireNow(app: App, w: Widget, down: boolean, at?: number) {
           ...strobes.map((f) => [f.id, { intensity: 1, ...(own.length ? {} : { color: { r: 1, g: 1, b: 1 } }), strobe: 0.85 }]),
         ]));
         app.fogUntil = { ...app.fogUntil, [w.id]: performance.now() + GROUP_FLASH_MAX * 1000 };
-        const fog = app.show.fixtures.filter((f) => app.caps(f.id).fog).map((f) => f.id);
+        // (the fog machines: a hazer goes on at its own level, R35-5)
+        const fog = app.show.fixtures.filter((f) => app.caps(f.id).fog && !app.caps(f.id).hazer).map((f) => f.id);
         if (w.do === 'drop' && fog.length && !w.noFog) fogOn(app, `${w.id}:fog`, fog, 1, 10);
         return;
       }
       if (!down) return;
+      // the autopilot, its energy, the haze for the night (R35-4, R35-5): a tap each, said
+      if (w.do === 'autopilot') { void app.setAutopilot(!app.autopilot, false).then((m) => { if (m) ui.toast(m, 5000); }); return; }
+      if (w.do === 'energy') { ui.toast(app.nextMood(), 3500); return; }
+      if (w.do === 'haze') { const m = app.setHaze(!app.hazeOn); if (m) ui.toast(m, 4000); return; }
       if (w.do === 'blackout') { if (app.pressBlackout(at)) app.pressToSong('special', { do: 'blackout', on: app.blackout }, at); }
       else if (w.do === 'fadeOut') app.pressFadeOut(w.seconds ?? 5, at);
       else if (w.do === 'releaseAll') app.onStage(() => { app.releaseAll(); if (app.onlyTapped) app.programmer = {}; });   // (the colours tapped on Live too)
@@ -296,6 +301,8 @@ export function setFader(app: App, w: Widget, v: number) {
   else if (w.target === 'list' && w.ref) consoleFader(app, `list:${w.ref}`, v);
   else if (w.target === 'effect') { const fx = app.show.effects.find((e) => e.id === w.ref); if (fx) fx.params = { ...fx.params, level: v }; }
   else if (w.target === 'group' && w.ref) app.groupMasters = { ...app.groupMasters, [w.ref]: v };
+  // (the haze for the night: the fader's whole travel is up to the limit)
+  else if (w.target === 'haze') app.setHazeLevel(v * app.hazeMax);
 }
 
 export function holdOn(app: App, widget: string, values: Record<string, Values>) {
@@ -330,7 +337,8 @@ export function fogOn(app: App, widget: string, fixtures: string[], level: numbe
   let secs = Math.max(0.5, Math.min(MAX_FOG, Number.isFinite(maxSeconds) ? maxSeconds : 10));
   // the machines' share of the time (show settings, 30 s in 5 min unless set): a press over it is
   // held back or cut short, and says so (the duty counts every press, review 26)
-  const machines = fixtures.filter((id) => app.caps(id).fog), d = dutyOf(app.show.settings.fogDuty), now = performance.now();
+  // (a hazer isn't counted: its limit is how thick, not how long, R35-5)
+  const machines = fixtures.filter((id) => app.caps(id).fog && !app.caps(id).hazer), d = dutyOf(app.show.settings.fogDuty), now = performance.now();
   if (machines.length && d) {
     const a = app.fogDuty.allow(machines, now, secs, d);
     if (a.secs <= 0) {
@@ -343,7 +351,8 @@ export function fogOn(app: App, widget: string, fixtures: string[], level: numbe
     app.fogDuty.start(machines, now, now + secs * 1000);
     app.fogBy.set(widget, machines);
   }
-  holdOn(app, widget, Object.fromEntries(fixtures.map((id) => [id, app.caps(id).fog ? { fog: level, haze: level } : { intensity: level }])));
+  // (a hazer held up: at most the haze limit, however thick the button asks)
+  holdOn(app, widget, Object.fromEntries(fixtures.map((id) => [id, app.caps(id).hazer ? { haze: Math.min(level, app.hazeMax) } : app.caps(id).fog ? { fog: level, haze: level } : { intensity: level }])));
   app.fogUntil = { ...app.fogUntil, [widget]: now + secs * 1000 };
 }
 

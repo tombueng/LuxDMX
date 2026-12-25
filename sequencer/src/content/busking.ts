@@ -61,6 +61,12 @@ export function buskingPage(show: Show, go = '') {
     w.push({ id: 'song-play', type: 'song', do: 'play', size: 2, key: ',' }, { id: 'song-next', type: 'song', do: 'next', size: 2, key: '.' },
       { id: 'song-part', type: 'song', do: 'part', key: '-' });
   }
+  // A DJ's show: the autopilot first, one tap and the looks follow the music (R35-4); never on by
+  // itself, the tap starts it
+  if (main && !play && show.settings.autopilot && main.cues.length > 1) {
+    w.push({ id: 'h-auto', type: 'label', label: 'Autopilot' });
+    w.push({ id: 'autopilot', type: 'special', do: 'autopilot', size: 2 }, { id: 'energy', type: 'special', do: 'energy' });
+  }
   if (main) {
     if (!play) w.push({ id: 'h-looks', type: 'label', label: main.name });   // (the list panel has its own)
     // GO, Back and Release for it live in the strip at the top of the live view.
@@ -97,6 +103,8 @@ export function buskingPage(show: Show, go = '') {
     w.push({ id: 'stopfx', type: 'special', do: 'stopEffects', label: 'Stop effects' });
   }
   const fog = show.fixtures.filter((f) => caps(modeOf(types.get(f.typeId), f.mode)).fog).map((f) => f.id);
+  const isHazer = (id: string) => { const f = show.fixtures.find((x) => x.id === id); return !!f && caps(modeOf(types.get(f.typeId), f.mode)).hazer; };
+  const hazes = (l: CueList, id: string) => l.cues.some((c) => typeof c.values[id]?.haze === 'number' && (c.values[id].haze as number) > 0);
   if (fog.length || (!play && show.groups.length) || timers.length || (!play && show.fixtures.length > 1)) {
     w.push({ id: 'h-sfx', type: 'label', label: 'Flash and fog' });
     // A flash button per group (a strobe group strobes while held).
@@ -111,9 +119,12 @@ export function buskingPage(show: Show, go = '') {
     const kindIn = (id: string) => { const f = show.fixtures.find((x) => x.id === id); return f ? kindOf(modeOf(types.get(f.typeId), f.mode)) : 'other'; };
     const flashes = (g: (typeof show.groups)[number]) => !(g.fixtures.length > 0 && g.fixtures.every((id) => ['laser', 'sfx'].includes(kindIn(id))));
     if (!play) show.groups.forEach((g, i) => flashes(g) && w.push({ id: `flash-${g.id}`, type: 'group', group: g.id, level: 1, ...(strobes(g) ? { strobe: 0.8 } : {}), ...(flashKeys[i] && !(quiet && strobes(g)) ? { key: flashKeys[i] } : {}) }));
-    // a hazer is a hazer: "Haze" when that's all there is
-    const hazers = fog.every((id) => modeOf(types.get(show.fixtures.find((f) => f.id === id)!.typeId), show.fixtures.find((f) => f.id === id)!.mode)?.channels.some((c) => c.attr === 'haze'));
-    if (fog.length) w.push({ id: 'fog', type: 'fog', fixtures: fog, level: 1, burst: 3, max: 10, label: hazers ? 'Haze' : 'Fog', ...(play ? {} : { key: 'v' }) });
+    // A fog machine fogs while held, in bursts. A hazer is a hazer (R35-5): Haze on or off at a level
+    // for the night, and its fader; not when a list of the show already hazes it (a template's
+    // "Haze", the toggle below).
+    const fogM = fog.filter((id) => !isHazer(id)), hz = fog.filter(isHazer).filter((id) => !timers.some((l) => hazes(l, id)));
+    if (fogM.length) w.push({ id: 'fog', type: 'fog', fixtures: fogM, level: 1, burst: 3, max: 10, label: 'Fog', ...(play ? {} : { key: 'v' }) });
+    if (hz.length) w.push({ id: 'haze', type: 'special', do: 'haze', ...(play || fogM.length ? {} : { key: 'v' }) }, { id: 'haze-level', type: 'fader', target: 'haze' });
     // the DJ's big moments: everything white, and white + strobe + fog, while held
     if (!play && show.fixtures.length > 1) w.push({ id: 'blinder', type: 'special', do: 'blinder', label: show.groups.some((g) => /blind/i.test(g.name)) ? 'All white' : 'Blinder', ...(quiet ? { hold: true as const } : { key: ';' }) });   // (a Blinder group has a button by that name right there)
     // (every light can strobe now: one with no strobe channel blinks its level)

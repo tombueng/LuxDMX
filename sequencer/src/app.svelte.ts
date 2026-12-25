@@ -53,6 +53,7 @@ import { onMidi, onMidiClock, onMidiInputs } from './input/midi';
 import { MidiClock } from './input/midiClock';
 import { beatAt, bpmAt, playedItems, timeOfBeat } from './model/tempomap';
 import { FogDuty } from './model/fogDuty';
+import { HAZE_FAN, hazeLevelOf, hazeMaxOf } from './model/haze';
 import { steadyPulse } from './input/tempo';
 import { MidiIn } from './app/midi.svelte';
 import { describeChange } from './model/diff';
@@ -199,6 +200,11 @@ function loadShow(): Show {
 }
 const storedId = () => (loadError ? null : CURRENT_SHOW.get() || null);
 
+// May the page listen without asking (the microphone allowed before)? The autopilot switched on
+// from a phone mustn't leave a microphone question on the laptop that nobody looks at.
+async function micAllowed(): Promise<boolean> {
+  try { return (await navigator.permissions?.query({ name: 'microphone' as PermissionName }))?.state === 'granted'; } catch { return false; }
+}
 class App {
   show = $state<Show>(rawTypes(loadShow()));
   showId = $state(storedId() ?? newId('s'));
@@ -518,7 +524,7 @@ class App {
   }
   // Auto GO by the energy: the drop gets a big look on the drop (and the Drop's hit, when ticked)
   private musicDrop(_ago: number) {
-    if (this.tempoSource !== 'music' || !(this.autoGo > 0) || !this.autoEnergy || this.autoHeld || this.livePage?.go === false) return;
+    if (this.tempoSource !== 'music' || !(this.autoGo > 0) || !this.autoEnergy || this.autoMood || this.autoHeld || this.livePage?.go === false) return;
     const l = this.liveList;
     if (!l || l.cues.length < 2) return;
     this.autoStep(l, 'big');
@@ -539,16 +545,68 @@ class App {
   private autoSoon = -1;                               // a bar: on the next one, a change for the section heard
   private autoEveryWas = 0;
   /** the energy Auto GO goes by now (none followed: the middle) */
-  get energyNow(): Energy { return !this.autoEnergy || !this.music.on ? 'medium' : sectionEnergy(this.music.section); }
+  get energyNow(): Energy { return this.autoMood || (!this.autoEnergy || !this.music.on ? 'medium' : sectionEnergy(this.music.section)); }
+  // the energy Auto GO picks its looks by now; none: every ticked look in turn (by the music with ♪
+  // off is that too: no section heard, nothing to go by)
+  get autoWant(): Energy | undefined { return this.autoMood || (this.autoEnergy && this.music.on ? this.energyNow : undefined); }
+  // ---- the Autopilot (R35-4): Auto GO, by the music's energy when ♪ listens, on its own tempo when
+  // it can't, in one control. `autoMood`: calm (dinner: the calm looks, slower) or big (party: the
+  // big ones, quicker) over whatever the music does; '' follows the music. Kept with the playback.
+  autoMood = $state<'' | 'calm' | 'big'>('');
+  get autopilot() { return this.autoGo > 0; }
+  // the bars between changes it starts with (the Auto GO pick still sets any)
+  static AUTOPILOT_BARS = 4;
+  /** on or off; what to say (one line). `here`: pressed on this computer (♪ may ask for the microphone) */
+  async setAutopilot(on: boolean, here = true): Promise<string> {
+    if (!on) {
+      if (!this.autopilot) return '';
+      this.autoGo = 0; this.autoHeld = false;
+      return 'Autopilot off: the look stays, GO is yours again';
+    }
+    const l = this.liveList;
+    if (this.livePage?.go === false) return 'This page is tapped, not stepped: no autopilot here';
+    if (!l || l.cues.length < 2) return 'The autopilot needs two looks or more in the list GO plays';
+    if (l && isPlay(l)) return `${l.name} runs as a play: GO steps it, no autopilot`;
+    if (!this.autopilot) { this.autoGo = App.AUTOPILOT_BARS; this.autoHeld = false; }
+    this.autoEnergy = true;
+    // one tap starts it: the first look now if nothing plays (lights never start by themselves on open)
+    const st = this.engine.status(l.id);
+    if (!st.running || st.releasing) this.go(l.id);
+    this.autoRebar();
+    // ♪: when the browser lets it listen without asking (asked only from this computer's own press)
+    let ear = '';
+    if (this.tempoSource === 'clock') ear = ', on the MIDI clock';
+    else if (this.tempoSource === 'song') ear = ', on the song';
+    else if (!this.music.on) {
+      const may = here || (await micAllowed());
+      if (may) { try { await this.followMusic(true); } catch { /* no microphone: its own tempo */ } }
+      ear = this.music.on ? ', following the music (♪)' : `, on its own tempo (${Math.round(this.show.settings.bpm)} BPM; ♪ at the top to follow the music)`;
+    } else ear = ', following the music (♪)';
+    const mood = this.autoMood === 'calm' ? ' Calm: the calm looks, slower.' : this.autoMood === 'big' ? ' Party: the big looks, quicker.' : '';
+    return `Autopilot on: a new look every ${this.autoGo} bar${this.autoGo === 1 ? '' : 's'}${ear}.${mood}${this.blackout ? ' Blackout is still on.' : ''}${this.output !== 'live' ? ' Blind: only this screen shows it.' : ''}`;
+  }
+  /** the autopilot's energy: by the music ('' with energy), steady (all looks in turn), calm or party */
+  setMood(m: 'music' | 'steady' | 'calm' | 'big') {
+    this.autoMood = m === 'calm' || m === 'big' ? m : '';
+    if (m === 'music') this.autoEnergy = true; else if (m === 'steady') this.autoEnergy = false;
+    this.autoRebar();
+  }
+  get moodNow(): 'music' | 'steady' | 'calm' | 'big' { return this.autoMood || (this.autoEnergy ? 'music' : 'steady'); }
+  /** the phone's and a tile's Energy: round by the music, calm, party */
+  nextMood(): string {
+    const m = this.moodNow, to = m === 'music' || m === 'steady' ? 'calm' : m === 'calm' ? 'big' : 'music';
+    this.setMood(to);
+    return to === 'calm' ? 'Energy: calm (the calm looks, slower)' : to === 'big' ? 'Energy: party (the big looks, quicker)' : this.music.on ? 'Energy: by the music' : 'Energy: by the music once ♪ listens; until then every look in turn';
+  }
   /** bars between Auto GO's changes now: its own, halved after the drop and in a build, doubled in a breakdown */
-  get autoEvery() { return this.autoEnergy && this.music.on ? autoEveryFor(this.autoGo, this.music.section) : this.autoGo; }
+  get autoEvery() { return this.autoMood ? autoEveryFor(this.autoGo, this.autoMood === 'calm' ? 'breakdown' : 'drop') : this.autoEnergy && this.music.on ? autoEveryFor(this.autoGo, this.music.section) : this.autoGo; }
   // (the bars counted anew: a moved 1, a new pace. No GO for that alone)
   private autoRebar() { const e = this.autoEvery; this.autoEveryWas = e; this.autoBar = e > 0 ? this.autoBarNow(e) : -1; }
   // Auto GO's bar now, `every` bars each. In a build a quarter of a beat late: the drop comes on a
   // 1, and is heard a few ms after it; the change on that 1 waits for it (a medium look flashed for
   // a frame, then the drop's big one).
   private autoBarNow(every: number) {
-    const late = this.autoEnergy && this.music.on && this.music.section === 'build' ? 0.25 : 0;
+    const late = !this.autoMood && this.autoEnergy && this.music.on && this.music.section === 'build' ? 0.25 : 0;
     return Math.floor((this.engine.beatCount - this.downbeatNow - late) / (4 * every));
   }
   // one step of Auto GO on `l`: the next look it plays (of the energy wanted, when it follows it)
@@ -1224,7 +1282,7 @@ class App {
       if (this.engine.isFaderOut(l.id)) fo.push(l.id);
     }
     const state = JSON.stringify({ id: this.showId, lists, ...(Object.keys(lm).length ? { lm } : {}), ...(fo.length ? { fo } : {}), fx: this.engine.liveEffects().filter((id) => !held.has(id)), gm: this.grandMaster, ...this.gmSaved(), ...(this.fxSpeed !== 1 ? { fs: this.fxSpeed } : {}), ...(this.fxSize !== 1 ? { fz: this.fxSize } : {}), ...(Object.values(this.groupMasters).some((v) => v < 1) ? { gms: this.groupMasters } : {}), bo: this.blackout,
-      view: this.view, autoGo: this.autoGo, ...(this.autoHeld ? { autoHeld: true } : {}), ...(this.autoEnergy ? { autoEnergy: true } : {}), ...(this.autoHit ? { autoHit: true } : {}), music: this.music.on, goList: this.goList, quiet: this.quiet, hz: this.hazeStopAt ? this.hazeStopped : undefined,
+      view: this.view, autoGo: this.autoGo, ...(this.autoHeld ? { autoHeld: true } : {}), ...(this.autoEnergy ? { autoEnergy: true } : {}), ...(this.autoHit ? { autoHit: true } : {}), music: this.music.on, goList: this.goList, quiet: this.quiet, hz: this.hazeStopAt ? this.hazeStopped : undefined, ...(this.hazeOn ? { haze: 1 } : {}), ...(this.autoMood ? { mood: this.autoMood } : {}),
       live: this.output === 'live' ? 1 : undefined, ...this.handMade() });
     if (state === this.pbSaved && now - this.pbStamped < (this.timeline.playing ? 1000 : 5000)) return;
     this.pbSaved = state; this.pbStamped = now;
@@ -1275,7 +1333,7 @@ class App {
   private resumePlayback() {
     if (this.wasArmed && this.gatedMachines.length) ui.toast('The reload made the machines safe: confetti, flames, sparks and CO2 send nothing, winches stay where they were, until you hold Arm again.', 8000);
     this.wasArmed = false;
-    type Saved = { id: string; lists: [string, number, number, number?, (string | number)[]?, number?, number?, number?][]; fx: string[]; gm: number; gms?: unknown; bo: boolean; at?: number; view?: 'program' | 'live'; autoGo?: number; autoHeld?: boolean; autoEnergy?: boolean; autoHit?: boolean; music?: boolean; goList?: string; quiet?: boolean; hz?: string[]; live?: number };
+    type Saved = { id: string; lists: [string, number, number, number?, (string | number)[]?, number?, number?, number?][]; fx: string[]; gm: number; gms?: unknown; bo: boolean; at?: number; view?: 'program' | 'live'; autoGo?: number; autoHeld?: boolean; autoEnergy?: boolean; autoHit?: boolean; music?: boolean; goList?: string; quiet?: boolean; hz?: string[]; live?: number; haze?: number; mood?: string };
     let p = PLAYING_TAB.get() as Saved | null;
     PLAYING_TAB.remove();
     this.started = true;
@@ -1328,7 +1386,7 @@ class App {
   fxSpeed = $state(1);               // the FX speed fader (1: as made), the live page's
   fxSize = $state(1);                // the FX size fader
   othersPlay = $state(false);        // another tab plays this show (this one stays quiet)
-  private applyPlayback(p: { id: string; lists: [string, number, number, number?, (string | number)[]?, number?, number?, number?][]; fx: string[]; gm: number; gms?: unknown; bo: boolean; at?: number; view?: 'program' | 'live'; autoGo?: number; autoHeld?: boolean; autoEnergy?: boolean; autoHit?: boolean; music?: boolean; goList?: string; quiet?: boolean; hz?: string[]; live?: number }, cold: boolean) {
+  private applyPlayback(p: { id: string; lists: [string, number, number, number?, (string | number)[]?, number?, number?, number?][]; fx: string[]; gm: number; gms?: unknown; bo: boolean; at?: number; view?: 'program' | 'live'; autoGo?: number; autoHeld?: boolean; autoEnergy?: boolean; autoHit?: boolean; music?: boolean; goList?: string; quiet?: boolean; hz?: string[]; live?: number; haze?: number; mood?: string }, cold: boolean) {
     // A cold start of a show that was playing on stage carries on on stage (a bar's tablet switched
     // off and on mustn't leave the chase frozen until someone finds the button); the machines stay
     // safe. A tab that was blind, or wasn't playing anything, starts blind.
@@ -1396,6 +1454,10 @@ class App {
     if (p.autoGo) this.autoGo = p.autoGo;
     if (p.autoGo && p.autoHeld) this.autoHeld = true;          // (the first dance still waits after a reload)
     this.autoEnergy = !!p.autoEnergy; this.autoHit = !!p.autoHit;
+    this.autoMood = p.mood === 'calm' || p.mood === 'big' ? p.mood : '';
+    // the haze goes on after a reload (the room stays as it was); a cold start leaves it off and
+    // says so: nothing starts by itself on open (R35-5)
+    if (p.haze && this.hazers.length) { if (cold) ui.toast('The haze was on: tap Haze on Live to start it again', 8000); else this.hazeOn = true; }
     if (p.music && !cold) this.followMusic(true).catch(() => ui.toast('Following the music needs the microphone again: tap ♪ at the top', 6000));
     // the show goes on, so does its output (a tab that hadn't played anything stays quiet)
     if (!p.quiet) this.quiet = false;
@@ -1620,6 +1682,8 @@ class App {
     // beat off Auto GO and the steps the stage here shows.
     else if (performance.now() - this.beatSyncAt > 1000) { this.beatSyncAt = performance.now(); this.engine.steerBeats(this.engine.beatTarget); }
     let live = $state.snapshot(this.live) as Record<string, Values>;
+    // the haze for the night (R35-5): under every held button, paused by Blackout
+    if (this.hazeOn && !this.blackout) live = this.withHaze(live);
     // (picked cells: just them, the rest of their light dark, so they're easy to find)
     // (Highlight while a look is changed off stage: there too)
     const onStage = live;
@@ -1700,7 +1764,7 @@ class App {
     // anything plays after a fresh start: the box keeps holding the look it had (a tablet switched
     // off and on again mustn't black out the bar it was lighting).
     if (this.quiet && ([...this.engine.players.values()].some((p) => p.running) || Object.keys(this.engine.programmer).length || this.engine.liveEffects().length
-      || Object.keys(this.live).length || this.testOverlay || this.settingUp || (this.highlight && !un) || this.blackout || this.grandMaster < 1)) this.quiet = false;
+      || Object.keys(this.live).length || this.hazeOn || this.testOverlay || this.settingUp || (this.highlight && !un) || this.blackout || this.grandMaster < 1)) this.quiet = false;
     if (!this.quiet && this.outLockFor !== this.showId) void this.takeOutput();
     if (frames && shows) {
       // live: this frame; blind: the look that was out when it went blind, nothing new
@@ -1730,11 +1794,11 @@ class App {
       const l = this.liveList;
       // (not right after a GO by hand: the next one waits for the bar after, staying on the beat)
       // (a breakdown heard: a calm look on the next bar, not after the bars counted so far)
-      const sec = this.autoEnergy && this.music.on ? this.music.section : 'none', bar1 = Math.floor((this.engine.beatCount - this.downbeatNow) / 4);
+      const sec = this.autoEnergy && !this.autoMood && this.music.on ? this.music.section : 'none', bar1 = Math.floor((this.engine.beatCount - this.downbeatNow) / 4);
       if (sec !== this.autoSection) { if (sec === 'breakdown' && this.autoSection !== 'none') this.autoSoon = bar1; this.autoSection = sec; }
       const ok = !!l && l.cues.length > 1 && this.engine.beatCount >= this.autoSkip && !this.autoHeld;   // (one look has nowhere to go)
       if (this.autoSoon >= 0 && bar1 > this.autoSoon) { this.autoSoon = -1; if (ok) { this.autoStep(l!, this.energyNow); this.autoBar = -1; } }
-      else if (this.autoBar >= 0 && every === this.autoEveryWas && bar !== this.autoBar && ok) this.autoStep(l!, this.autoEnergy ? this.energyNow : undefined);
+      else if (this.autoBar >= 0 && every === this.autoEveryWas && bar !== this.autoBar && ok) this.autoStep(l!, this.autoWant);
       this.autoBar = bar; this.autoEveryWas = every;
     } else this.autoBar = -1;
     // (the drop's hit, a bar long)
@@ -1764,7 +1828,7 @@ class App {
   holdUndo = false;                 // a drag in progress (the 3D gizmo): one undo step for all of it, at the end
   checkpoint(fromTimer = false) {
     // (a tempo set live a moment ago goes into the step it's in first: never a step of its own)
-    if (this.liveBpm !== null) this.keepLiveTempo();
+    if (this.liveBpm !== null || this.liveHaze !== null) this.keepLiveTempo();
     // (before an action: what it changes comes right after this, so the output thread gets the show
     // with the next frame; from the save timer the text made here is the show as it is)
     if (!fromTimer) this.thread.showChanged();
@@ -2965,7 +3029,41 @@ class App {
   // Fog and haze machines making fog right now that no held fog button is behind (a cue left them
   // on): Live says so, with a way to stop them.
   get hazing(): string[] {
-    return this.fogIds.filter((id) => !this.live[id] && ((this.stage[id]?.fog ?? 0) > 0.01 || (this.stage[id]?.haze ?? 0) > 0.01));
+    return this.fogIds.filter((id) => !this.live[id] && !(this.hazeOn && this.hazerIds.includes(id)) && ((this.stage[id]?.fog ?? 0) > 0.01 || (this.stage[id]?.haze ?? 0) > 0.01));
+  }
+  // ---- Haze for the night (R35-5, model/haze.ts): the hazers at the show's level while it's on,
+  // as long as nobody switches it off. Not the fog limit's (that's for fog bursts): its own, how thick.
+  // Off with Release all, Ready for the next performance, another show; paused by Blackout; nothing
+  // goes out blind; the page closing puts the hazers to 0 with the machines (fogSafe).
+  hazeOn = $state(false);
+  private hazerIds = $derived(this.show.fixtures.filter((f) => this.caps(f.id).hazer).map((f) => f.id));
+  get hazers(): string[] { return this.hazerIds; }
+  get hazeLevel(): number { return hazeLevelOf(this.show.settings.haze); }
+  get hazeMax(): number { return hazeMaxOf(this.show.settings.haze); }
+  private withHaze(live: Record<string, Values>): Record<string, Values> {
+    const v = this.hazeLevel;
+    for (const id of this.hazerIds) live[id] = { haze: v, fan: HAZE_FAN, ...live[id] };
+    return live;
+  }
+  /** the haze on or off; what to say about it ('' when there's nothing to say) */
+  setHaze(on: boolean): string {
+    if (on && !this.hazers.length) return 'No hazer in this show (a fog machine fogs from its Fog button)';
+    if (on === this.hazeOn) return '';
+    this.hazeOn = on;
+    if (!on) return 'Haze off';
+    const pct = Math.round(this.hazeLevel * 100);
+    return this.output !== 'live' ? `Haze at ${pct} %: blind, so nothing goes out yet (the stage here shows it)`
+      : this.blackout ? `Haze at ${pct} %, once Blackout is off` : `Haze at ${pct} %, all night until you switch it off`;
+  }
+  /** the level for the night (kept with the show, no undo step: a fader's drag, as the tempo), within the limit */
+  setHazeLevel(v: number) {
+    const lv = Math.round(Math.max(0, Math.min(this.hazeMax, v)) * 100) / 100;
+    if (lv === this.hazeLevel) return;
+    this.show.settings.haze = { ...this.show.settings.haze, level: lv };
+    this.thread.showChanged();
+    this.liveHaze = lv;
+    clearTimeout(this.liveBpmTimer);
+    this.liveBpmTimer = setTimeout(() => this.keepLiveTempo(), 350);
   }
   // (the fog and haze machines: worked out when the lights change, not on every frame: going
   // through all of the festival's 233 lights for them was 13 ms a read)
@@ -4574,6 +4672,7 @@ class App {
     this.keepMoment();
     this.engine.releaseAll(); this.onStage(() => { this.programmer = {}; this.stopAllEffects(); }); this.highlight = false;
     this.autoGo = 0;                  // or it starts the list again on the next bar
+    this.hazeOn = false;              // (the haze too: everything stops, as a Haze list did)
     this.releaseHolds();
   }
   // The lists playing besides `except` (the play GO steps), by name: From the top and Ready for the
@@ -4603,7 +4702,7 @@ class App {
     this.releaseHolds();
     this.holds.clear(); this.live = {}; this.hazeStopped = []; this.hazeStopAt = null;
     this.highlight = false;
-    this.autoGo = 0; this.autoHeld = false;
+    this.autoGo = 0; this.autoHeld = false; this.hazeOn = false;
     this.blackout = false;
     this.gmFade = null; this.grandMaster = 1; this.fadedOut = false;
     this.groupMasters = {};
@@ -4706,15 +4805,18 @@ class App {
     clearTimeout(this.liveBpmTimer);
     this.liveBpmTimer = setTimeout(() => this.keepLiveTempo(), 350);
   }
+  // (the haze's level set on its fader is the same kind of thing: kept, no step, R35-5)
+  private liveHaze: number | null = null;
   private keepLiveTempo() {
     clearTimeout(this.liveBpmTimer);
-    const bpm = this.liveBpm;
-    this.liveBpm = null;
-    if (bpm === null || !this.lastSnap) return;
+    const bpm = this.liveBpm, hz = this.liveHaze;
+    this.liveBpm = null; this.liveHaze = null;
+    if ((bpm === null && hz === null) || !this.lastSnap) return;
     let top: Show;
     try { top = JSON.parse(this.lastSnap) as Show; } catch { return; }
-    if (top.settings?.bpm === bpm) return;
-    top.settings.bpm = bpm;
+    if ((bpm === null || top.settings?.bpm === bpm) && (hz === null || top.settings?.haze?.level === hz)) return;
+    if (bpm !== null) top.settings.bpm = bpm;
+    if (hz !== null) top.settings.haze = { ...top.settings.haze, level: hz };
     const json = JSON.stringify(top);
     this.lastSnap = json;                     // (the step it's in, made again with it: history.retop)
     this.persist(json);
@@ -5447,6 +5549,7 @@ class App {
     for (const w of Object.keys(this.fogUntil)) this.fogOff(w);
     this.holds.clear(); this.live = {}; this.groupMasters = {};   // (another show's groups: their masters at full)
     this.hazeStopAt = null;                                         // (another show's lists: its fog stop is gone with its holds)
+    this.hazeOn = false; this.autoMood = '';                         // (another show's haze and autopilot energy: off, R35-5)
     this.page = ''; this.editPage = false; this.highlight = false;
     // The boxes are your hardware, not part of a look: a show without any keeps the ones you have,
     // and a box that stays connected isn't asked again.

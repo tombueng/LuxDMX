@@ -4,6 +4,7 @@
 import { app } from '../app.svelte';
 import { ui } from './ui.svelte';
 import { dutyOf, FOG_DUTY } from '../model/fogDuty';
+import { HAZE_MAX, hazeMaxOf } from '../model/haze';
 
 const pct = (v: string) => { const n = Number(v.trim().replace(/%$/, '')); return v.trim() === '' ? 100 : Number.isFinite(n) && n >= 0 && n <= 100 ? n : NaN; };
 const check = (v: string) => (Number.isNaN(pct(v)) ? 'A percentage from 0 to 100 (empty: no limit)' : '');
@@ -74,4 +75,23 @@ export async function askFogDuty() {
   app.markDirty(0);
   const now = dutyOf(s.fogDuty);
   ui.toast(now ? `Fog: at most ${now.on} s in ${now.per % 60 ? `${now.per} s` : `${now.per / 60} min`}` : 'No fog limit now: a press fogs as long as its button says', 3500);
+}
+
+// How thick a hazer may haze from the live buttons (the Haze level's top, a hazer held up on a Fog
+// button): a percentage, R35-5. A hazer runs for hours, so its limit is the level, not seconds.
+export async function askHazeMax() {
+  const s = app.show.settings, cur = Math.round(hazeMaxOf(s.haze) * 100);
+  const v = await ui.ask('Haze at most', String(cur), {
+    label: 'Percent', ok: 'Set the limit', digits: true,
+    check: (x) => (/^\d+$/.test(x.trim()) && +x >= 5 && +x <= 100 ? '' : '5 to 100'),
+    body: `The most the Haze button, its level and a hazer held up on a Fog button haze, all night long (${Math.round(HAZE_MAX * 100)} unless you set it). A room filled to the ceiling is what the smoke detector notices; lists and songs on the Timeline haze as they're made.` });
+  if (v === null) return;
+  const n = Math.round(Number(v.trim())) / 100;
+  app.checkpoint();
+  const { max: _m, ...rest } = s.haze ?? {};
+  s.haze = n === HAZE_MAX ? rest : { ...rest, max: n };
+  if (s.haze.level !== undefined && s.haze.level > n) s.haze.level = n;
+  if (!Object.keys(s.haze).length) delete s.haze;
+  app.markDirty(0);
+  ui.toast(`Haze: at most ${Math.round(n * 100)} %`, 3000);
 }

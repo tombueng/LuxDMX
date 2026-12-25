@@ -106,7 +106,8 @@ describe('the templates', () => {
         const kinds = MACHINES.filter((m) => s.fixtures.some((f) => attrsOf(s, f.id).includes(m)));
         expect(machineButtons).toHaveLength(kinds.length);
         for (const b of machineButtons) expect(isMachineList(s.cueLists.find((l) => l.id === b.list)!)).toBe(true);
-        expect(w.some((x) => x.type === 'fog')).toBe(true);
+        // (a fog machine: its Fog button; a hazer that no list hazes: Haze and its level, R35-5)
+        expect(w.some((x) => x.type === 'fog' || (x.type === 'special' && x.do === 'haze') || (x.type === 'list' && x.id.startsWith('tog-')))).toBe(true);
         if (!play) {
           expect(w.some((x) => x.type === 'special' && x.do === 'blinder')).toBe(true);
           expect(w.some((x) => x.type === 'special' && x.do === 'drop')).toBe(true);

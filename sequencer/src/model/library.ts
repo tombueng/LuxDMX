@@ -333,6 +333,8 @@ export function caps(m: FixtureMode | undefined) {
     strobe: has('strobe', 'shutter'),
     beam: has('gobo', 'prism', 'zoom', 'focus', 'iris', 'frost'),
     fog: has('fog', 'haze'),
+    // a hazer (haze, no fog channel): runs at a level all night, not in bursts, and the fog limit isn't its (R35-5)
+    hazer: has('haze') && !has('fog'),
     sfx: has('confetti', 'bubbles', 'flame', 'sparks', 'co2'),
     cells: m ? Math.max(0, ...m.channels.map((c) => (c.cell ?? -1) + 1)) : 0,
     // cells that are heads of their own (a moving bar): those with a pan or tilt channel of their own

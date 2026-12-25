@@ -263,6 +263,16 @@ function mendSettings(st: Obj, note: Note) {
   if (st.strobeMax !== undefined && !(typeof st.strobeMax === 'number' && st.strobeMax >= 0 && st.strobeMax < 1)) delete st.strobeMax;
   // (a fog limit: seconds in a window of a minute to an hour; anything else, the default)
   if (st.fogDuty !== undefined && !(isObj(st.fogDuty) && typeof st.fogDuty.on === 'number' && st.fogDuty.on >= 0 && st.fogDuty.on <= 600 && typeof st.fogDuty.per === 'number' && st.fogDuty.per >= 60 && st.fogDuty.per <= 3600)) delete st.fogDuty;
+  // (the hazers' level and limit, 1.11.0: a number out of range goes, the default takes its place)
+  if (st.haze !== undefined) {
+    if (!isObj(st.haze)) delete st.haze;
+    else {
+      if (st.haze.level !== undefined && !(typeof st.haze.level === 'number' && st.haze.level >= 0 && st.haze.level <= 1)) delete st.haze.level;
+      if (st.haze.max !== undefined && !(typeof st.haze.max === 'number' && st.haze.max >= 0.05 && st.haze.max <= 1)) delete st.haze.max;
+      if (!Object.keys(st.haze).length) delete st.haze;
+    }
+  }
+  if (st.autopilot !== undefined && st.autopilot !== true) delete st.autopilot;
   // the parts list's own prices (model/bom.ts): ids it knows (a part's key, a light type's
   // "type:<id>", a crew row), each a rent and/or a buy price in EUR from 0 to a million, own: true
   // (you have it), a quantity of its own (0 to 100000; the crew's rows only that); the rest goes

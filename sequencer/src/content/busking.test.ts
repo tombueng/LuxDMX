@@ -76,13 +76,26 @@ describe('the effect machines', () => {
 });
 
 describe('fog or haze', () => {
-  it('a hazer is "Haze" on the generated page, a fog machine "Fog"', () => {
+  it('a hazer gets Haze on/off and its level on the generated page (R35-5), a fog machine a Fog button', () => {
     const s = emptyShow();
     s.fixtures = [{ id: 'h', name: 'Hazer', typeId: 'gen-hazer', mode: '', universe: 0, address: 1, x: 0.5, y: 0.5 }];
     s.cueLists = [list('m', [cue('a', {})])];
-    expect(buskingPage(s).widgets.find((w) => w.type === 'fog')?.label).toBe('Haze');
-    s.fixtures[0].typeId = 'gen-fog';
-    expect(buskingPage(s).widgets.find((w) => w.type === 'fog')?.label).toBe('Fog');
+    const kinds = () => buskingPage(s).widgets.filter((w) => w.type === 'fog' || (w.type === 'special' && w.do === 'haze') || (w.type === 'fader' && w.target === 'haze')).map((w) => `${w.type}:${w.key ?? ''}`);
+    expect(kinds()).toEqual(['special:v', 'fader:']);
+    // both: Fog holds (key V), Haze switches
+    s.fixtures.push({ id: 'f', name: 'Fog', typeId: 'gen-fog', mode: '', universe: 0, address: 5, x: 0.5, y: 0.5 });
+    expect(kinds()).toEqual(['fog:v', 'special:', 'fader:']);
+    expect(buskingPage(s).widgets.find((w) => w.type === 'fog')).toMatchObject({ label: 'Fog', fixtures: ['f'] });
+    // a list of the show hazes it already (a template's Haze): its toggle, no second Haze
+    s.cueLists.push(list('H', [cue('h1', { h: { haze: 0.3 } })]));
+    expect(kinds()).toEqual(['fog:v']);
+  });
+  it('a DJ show starts its page with the Autopilot and its Energy (R35-4)', () => {
+    const s = emptyShow();
+    s.cueLists = [list('m', [cue('a', {}), cue('b', {})])];
+    expect(buskingPage(s).widgets.some((w) => w.type === 'special' && w.do === 'autopilot')).toBe(false);
+    s.settings.autopilot = true;
+    expect(buskingPage(s).widgets.slice(0, 3).map((w) => (w.type === 'special' ? w.do : w.type))).toEqual(['label', 'autopilot', 'energy']);
   });
 });
 
