@@ -7,6 +7,8 @@ export const ICONS: Record<string, string> = {
   sfx: '<path d="M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M5.6 18.4l2.8-2.8M15.6 8.4l2.8-2.8"/><circle cx="12" cy="12" r="2"/>',
   mover: '<path d="M6 20h12M9 20v-4M15 20v-4"/><path d="M5 9a7 7 0 0 1 14 0v3a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3z"/><circle cx="12" cy="10" r="2.5"/>',
   bar: '<rect x="2" y="9" width="20" height="6" rx="1.5"/><path d="M7 9v6M12 9v6M17 9v6"/>',
+  // a laser: its box and the beams fanning out
+  laser: '<rect x="2" y="10" width="6" height="5" rx="1"/><path d="M8 12.5 22 4M8 12.5 22 10M8 12.5 22 15M8 12.5 22 21"/>',
   fog: '<path d="M6 17h11a4 4 0 0 0 0-8 6 6 0 0 0-11.3 1.5A3.5 3.5 0 0 0 6 17z"/><path d="M5 21h6M14 21h5"/>',
   strobe: '<path d="M13 2 5 14h6l-1 8 8-12h-6z"/>',
   dimmer: '<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/>',

@@ -224,7 +224,7 @@
         {@const lc = lookColor(l)}
         {@const kind = app.kinds[f.id] ?? 'other'}
         {@const t = app.types.get(f.typeId)}
-        {@const risk = riskOf(app.modeOf(f.id)?.channels.map((c) => c.attr) ?? [])}
+        {@const risk = app.modeOf(f.id)?.laser ? 'hazard' : riskOf(app.modeOf(f.id)?.channels.map((c) => c.attr) ?? [])}
         <!-- svelte-ignore a11y_click_events_have_key_events (the listbox handles the keys) -->
         <li class="oitem" class:sel={app.selected.includes(f.id)} class:clash={clash.has(f.id) || pastEnd.has(f.id)} class:absent={!!f.absent} role="option" id="fixopt-{f.id}" aria-selected={app.selected.includes(f.id)} data-id={f.id}
             class:drop-before={dropAt?.index === i && !dropAt.after} class:drop-after={dropAt?.index === i && dropAt.after}

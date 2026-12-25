@@ -93,7 +93,7 @@ export function keepAims(show: Show, programmer: Record<string, Values>, before:
 // or further than REACH is left as it was: there's no spot to keep.
 export const REACH = 25, STEEP = 0.4;   // (m; sine of the angle below level: about 24 degrees)
 // (the machines, fog and effects, aren't aimed at a spot)
-export const turnsToAim = (k: FixtureKind) => k !== 'mover' && k !== 'fog' && k !== 'sfx';
+export const turnsToAim = (k: FixtureKind) => k !== 'mover' && k !== 'fog' && k !== 'sfx' && k !== 'laser';
 const axisOf = (rot: Rot): V3 => toWorld({ x: 0, y: 1, z: 0 }, rot);
 // where a fixed light's beam (from p along dir) lands on the floor or a deck; undefined if it doesn't
 // come down within REACH

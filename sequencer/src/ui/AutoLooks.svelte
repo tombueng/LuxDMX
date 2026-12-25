@@ -12,7 +12,7 @@
 
   let { onclose }: { onclose: () => void } = $props();
   const list = $derived(app.liveList);
-  const lamps = $derived(app.show.fixtures.filter((f) => app.kinds[f.id] !== 'fog' && app.kinds[f.id] !== 'sfx').length);
+  const lamps = $derived(app.show.fixtures.filter((f) => app.kinds[f.id] !== 'fog' && app.kinds[f.id] !== 'sfx' && app.kinds[f.id] !== 'laser').length);
   // quiet to big; what isn't a look (all off, smoke, machines) is in neither half
   const sorted = $derived(list ? looksFor(app.show, list, lamps, machines(app.show)).map((c) => c.id) : []);
   const calm = $derived(sorted.slice(0, Math.ceil(sorted.length / 2))), big = $derived(sorted.slice(Math.floor(sorted.length / 2)));

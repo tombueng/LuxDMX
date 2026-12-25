@@ -84,6 +84,8 @@ export function fromOfl(key: string, j: Json, manufacturer: string): FixtureType
     if (span) ch.span = span; else delete ch.span;
   });
   for (const m of modes) secondWheels(m.channels, (c) => wheelOf.get(c));
+  // (a laser: it waits for Arm like a machine, model/safety.ts isLaser)
+  if ((j.categories ?? []).includes('Laser')) for (const m of modes) m.laser = true;
   // A grid of pixels (a matrix panel): its cells laid out as the file draws them, so pictures,
   // the cell picker and pixel effects see a panel, not one long row.
   const grid = gridOf(j.matrix);

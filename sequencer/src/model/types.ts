@@ -71,6 +71,7 @@ export interface FixtureMode {
   name: string;
   channels: Channel[];
   layout?: PixelLayout;   // a ring or a matrix (`cell` says which pixel a channel belongs to)
+  laser?: true;           // a laser (every mode of a laser type says so): waits for Arm like a machine (1.10.0)
 }
 
 export interface FixtureType {

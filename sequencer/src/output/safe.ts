@@ -2,7 +2,7 @@
 // own safety / enable channel at its safe value, which isn't always 0. The page and the output
 // thread use the same rule.
 import { byShutter, shutAt } from '../model/library';
-import { enableValue, isGated, isKinetic, isMachine, KINETIC_CTL, kineticOff, MACHINE_PROGRAMS } from '../model/safety';
+import { enableValue, isGated, isKinetic, isLaser, isMachine, KINETIC_CTL, kineticOff, laserGated, MACHINE_PROGRAMS, programChannels, programSafe } from '../model/safety';
 import type { Fixture, FixtureMode } from '../model/types';
 
 export const ATMOS_AND_MACHINES = ['fog', 'haze', 'confetti', 'bubbles', 'flame', 'sparks', 'co2', 'enable'];
@@ -17,16 +17,24 @@ export function zeroedFrames(frames: Map<number, Uint8Array>, fixtures: Fixture[
   for (const f of fixtures) {
     const m = modeOf(f), d = out.get(f.universe);
     if (!m || !d || f.absent) continue;              // (not here tonight: its channels may be another light's)
-    const dark = which('intensity') && byShutter(m);      // (no dimmer: its shutter goes dark)
+    const blackout = which('intensity'), dark = blackout && byShutter(m);      // (no dimmer: its shutter goes dark)
     const programs = machinesToo && isMachine(m), winch = machinesToo && isKinetic(m);
+    // (a laser: everything that makes it shine at its off; a blackout frame: every light's own
+    // programs and modes at their off too, a derby on Sound active kept running, R35-1)
+    const off = new Map<number, number>((machinesToo || blackout) && isLaser(m) ? laserGated(m).map((x) => [x.i, x.safe]) : []);
+    if (blackout) for (const { i, safe } of programChannels(m)) if (!off.has(i)) off.set(i, safe);
     m.channels.forEach((c, i) => {
       const at = f.address - 1 + i;
       if (at < 0 || at >= 512) return;
       // (a winch's own programs and control channels: at their off, they'd move it)
       if (dark) { const shut = shutAt(c); if (shut !== undefined) { d[at] = shut; return; } }
       if (winch && KINETIC_CTL.includes(c.attr)) { d[at] = kineticOff(c); return; }
-      if (!(which(c.attr) || (programs && (MACHINE_PROGRAMS as readonly string[]).includes(c.attr)))) return;
-      d[at] = c.attr === 'enable' ? enableValue(c.ranges).off : 0;
+      const ls = off.get(i);
+      if (ls !== undefined) { d[at] = ls; return; }
+      const program = programs && (MACHINE_PROGRAMS as readonly string[]).includes(c.attr);
+      if (!(which(c.attr) || program)) return;
+      // (a program at its off: 0 unless its ranges put the off elsewhere)
+      d[at] = c.attr === 'enable' ? enableValue(c.ranges).off : program ? programSafe(c) : 0;
     });
   }
   return out;

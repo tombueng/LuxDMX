@@ -34,7 +34,7 @@ import { looksFor } from './content/lightSong';
 import type { OneGuess, OneWhy } from './input/downbeat';
 import { openFresh, openUnseen, type Unseen } from './app/unseen';
 import type { EditResult } from './app/edit';
-import { cueRisk, isGated, isHeld, isKinetic, isMachine, listRisk } from './model/safety';
+import { cueRisk, isGated, isHeld, isKinetic, isLaser, isMachine, listRisk } from './model/safety';
 import { machines, plainFrom } from './ui/risk';
 import { addStandardPresets } from './content/presets';
 import { isMachineList } from './content/busking';
@@ -555,7 +555,7 @@ class App {
   }
   /** each look's energy for Auto GO: its own (cue.energy), or by how big it is among the list's looks */
   energyOf(l: CueList): (c: Cue) => Energy | undefined {
-    const lamps = this.show.fixtures.filter((f) => this.kinds[f.id] !== 'fog' && this.kinds[f.id] !== 'sfx').length;
+    const lamps = this.show.fixtures.filter((f) => this.kinds[f.id] !== 'fog' && this.kinds[f.id] !== 'sfx' && this.kinds[f.id] !== 'laser').length;
     const sorted = looksFor(this.show, l, lamps, machines(this.show)).map((c) => c.id);
     return (c) => c.energy ?? bySize(sorted, c.id);
   }
@@ -901,7 +901,7 @@ class App {
   }
   goBlind() {
     if (this.output === 'blind') return;
-    const machines = this.show.fixtures.some((f) => this.caps(f.id).fog || this.caps(f.id).sfx);
+    const machines = this.show.fixtures.some((f) => this.caps(f.id).fog || this.caps(f.id).sfx || isLaser(this.modeOf(f.id)));
     this.setOutput('blind');
     ui.toast(`Blind: the stage here shows what you do, the lights keep the look they had${machines ? ' (fog, haze and the machines stop)' : ''}. Nothing new goes out.`, 6000);
   }
@@ -971,7 +971,7 @@ class App {
   }
   // the show's machines that wait for arming
   // (and the winches: they move only while armed)
-  get gatedMachines() { return this.show.fixtures.filter((f) => this.modes.get(f.id)?.channels.some((c) => isGated(c.attr) || isHeld(c.attr))); }
+  get gatedMachines() { return this.show.fixtures.filter((f) => { const m = this.modes.get(f.id); return !!m?.laser || !!m?.channels.some((c) => isGated(c.attr) || isHeld(c.attr)); }); }
   // a copy of these frames with these attributes made safe (output/safe.ts)
   private zeroed(frames: Map<number, Uint8Array>, which: (attr: string) => boolean) {
     return zeroedFrames(frames, this.show.fixtures, (f) => this.modes.get(f.id), which);
@@ -3842,7 +3842,7 @@ class App {
     // (not strobes, not the machines: a strobe at 85 % in "Warm wash" could flash at the room;
     // they're for their own buttons)
     const aims = aimsOf(this.show);
-    const caps = (id: string) => { const c = this.caps(id), k = this.kinds[id]; return { color: c.color, position: c.position, cct: c.cct, aim: aims(id), light: !c.fog && k !== 'strobe' && k !== 'sfx' && !this.isMachineFx(id) && (c.intensity || c.color || c.white || c.cct) }; };
+    const caps = (id: string) => { const c = this.caps(id), k = this.kinds[id]; return { color: c.color, position: c.position, cct: c.cct, aim: aims(id), light: !c.fog && k !== 'strobe' && k !== 'sfx' && k !== 'laser' && !this.isMachineFx(id) && (c.intensity || c.color || c.white || c.cct) }; };
     if (!this.show.fixtures.some((f) => caps(f.id).light)) return 0;
     this.checkpoint();
     this.aimStandard();        // (Stage and Audience on where the heads hang now: the looks go by them, R27-1)
@@ -4080,7 +4080,7 @@ class App {
   private presetKeys(p: Preset) { return [...new Set([...Object.keys(p.values), ...Object.values(p.perFixture ?? {}).flatMap((v) => Object.keys(v))])].filter((k) => k !== 'raw' && k !== 'cells') as (keyof Values)[]; }
   private presetLights(p: Preset, group?: string): string[] {
     const ids = group ? this.show.groups.find((g) => g.id === group)?.fixtures ?? [] : this.show.fixtures.map((f) => f.id);
-    return ids.filter((id) => { const k = this.kinds[id], c = this.caps(id); return k !== 'fog' && k !== 'sfx' && (p.kind === 'color' ? c.color || c.white || c.cct : p.kind === 'position' ? c.position : p.kind === 'intensity' ? c.intensity : true); });
+    return ids.filter((id) => { const k = this.kinds[id], c = this.caps(id); return k !== 'fog' && k !== 'sfx' && k !== 'laser' && (p.kind === 'color' ? c.color || c.white || c.cct : p.kind === 'position' ? c.position : p.kind === 'intensity' ? c.intensity : true); });
   }
   presetIsOn(id: string, group?: string): boolean {
     const p = this.show.presets.find((x) => x.id === id), ids = p ? this.presetLights(p, group) : [];

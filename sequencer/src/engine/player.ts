@@ -7,7 +7,8 @@
 // names and leaves the rest as it is ("Hall" lights the hall, the church stays as it was).
 // On top sits a weight (0..1): it's how releasing fades the whole list back to what's underneath,
 // and how a flash snaps it in and out. The mixer (engine.ts) combines all lists.
-import { CELL_ATTRS, FOGGY, type CellAttr, type Cue, type CueList, type CueTimes, type Preset, type Resolved } from '../model/types';
+import { CELL_ATTRS, FOGGY, type CellAttr, type Cue, type CueList, type CueTimes, type FixtureMode, type Preset, type Resolved } from '../model/types';
+import { rawSnaps } from '../model/safety';
 import { isLooks } from '../model/library';
 import { lerpResolved, overlay, resolveValues, topLevel } from './resolve';
 import { isDark, markDelayOf, marksAt, marksMoves } from './markMoves';
@@ -200,6 +201,8 @@ export class ListPlayer {
   played: string[] = [];
   get exactNow() { return this.exact; }
 
+  // each light's mode, as the engine had it last frame: raw numbers on its program channels jump (R35-1)
+  modes?: Map<string, FixtureMode | undefined>;
   constructor(readonly id: string) {}
 
   // ---- what the list shows
@@ -219,7 +222,7 @@ export class ListPlayer {
         continue;
       }
       const down = (tr.to.intensity ?? tr.from.intensity ?? 0) < (tr.from.intensity ?? 0);
-      const r = lerpResolved(tr.from, tr.to, t, down ? td : t, td, tBy);   // (each cell by its own direction)
+      const r = lerpResolved(tr.from, tr.to, t, down ? td : t, td, tBy, tr.to.raw ? rawSnaps(this.modes?.get(id)) : undefined);   // (each cell by its own direction)
       out[id] = tr.mark ? withMark(tr.mark, r, now, false) : r;
     }
     return out;

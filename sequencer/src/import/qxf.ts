@@ -114,6 +114,8 @@ export function fromQxf(xml: string, ref?: string): FixtureType {
   }
   // The machines: what their channels fire or make, and a level that sends 0 for off.
   const chans = [...byName.values()];
+  // (a laser: it waits for Arm like a machine, model/safety.ts isLaser)
+  const laser = text(kid(root, 'Type')) === 'Laser';
   const attrs = machineAttrs(classOf(text(kid(root, 'Type'))), `${manufacturer} ${model}`,
     chans.map((ch) => ({ name: ch.name, attr: ch.attr, caps: (rangesOf.get(ch.name) ?? []).map((r) => r.label) })));
   chans.forEach((ch, i) => {
@@ -135,7 +137,7 @@ export function fromQxf(xml: string, ref?: string): FixtureType {
       for (const c of kids(h, 'Channel')) { const i = Math.round(num(text(c))); if (channels[i]) channels[i].cell = cell; }
     });
     secondWheels(channels);   // (a second gobo wheel: gobo2)
-    return { name: m.getAttribute('Name') ?? 'Default', channels };
+    return { name: m.getAttribute('Name') ?? 'Default', channels, ...(laser ? { laser: true as const } : {}) };
   });
 
   const focus = kid(kid(root, 'Physical'), 'Focus'), lens = kid(kid(root, 'Physical'), 'Lens');

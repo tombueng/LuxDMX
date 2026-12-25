@@ -75,7 +75,7 @@
         <p>Set the new light to <b>address {f.address}</b>{#if t && t.modes.length > 1}, mode <b>{f.mode}</b>{/if}, and plug it in where the old one was.</p>
         <DipSwitch address={f.address} />
         {#if app.output !== 'live'}<p class="faint">You're blind: the lights don't get anything now.</p>
-        {:else if !app.caps(id).fog && app.kinds[id] !== 'sfx'}<button class:on={lit} aria-pressed={lit} onclick={() => light(!lit)}>{lit ? 'Stop' : 'Does it light up? Full white'}</button>{/if}
+        {:else if !app.caps(id).fog && app.kinds[id] !== 'sfx' && app.kinds[id] !== 'laser'}<button class:on={lit} aria-pressed={lit} onclick={() => light(!lit)}>{lit ? 'Stop' : 'Does it light up? Full white'}</button>{/if}
         {#if app.kinds[id] === 'mover'}<p class="faint">A head never hangs quite like the old one: <button class="ghost link" onclick={() => { light(false); onclose(); setThemUp([id], 'marks'); }}>line it up on marks</button>, and it points where the others do.</p>{/if}
         <div class="row end"><button onclick={() => { light(false); app.undo(); onclose(); }}>Undo</button><button class="primary" onclick={onclose}>Done</button></div>
       {/if}

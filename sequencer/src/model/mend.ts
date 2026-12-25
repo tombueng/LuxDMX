@@ -395,6 +395,10 @@ function mendType(t: Obj, note: Note) {
     note(`${where}: mode "${m.name}" has ${n} channels, ${cells ? `more than the ${MAX_MODE_CHANNELS} a pixel light can have` : 'more than one universe (512) and no pixels to split it by'}: left out`);
     return false;
   });
+  // a laser (1.10.0): `true` or nothing, and every mode of the type, since one of its modes says so
+  // (a laser in another mode is still a laser)
+  const laser = t.modes.some((m: Obj) => m.laser === true);
+  t.modes.forEach((m: Obj) => { if (laser) m.laser = true; else delete m.laser; });
   t.modes.forEach((m: Obj) => {
     m.channels = objects(m.channels, `${where}, mode "${m.name}"`, note);
     for (const c of m.channels) {
@@ -418,7 +422,7 @@ function mendType(t: Obj, note: Note) {
       }
     }
     // (a default that would fog the room, strobe or fire a machine with nothing asking: off, said, R34-1)
-    const machine = m.channels.some((c: Obj) => isGated(c.attr)), off = new Set<string>();
+    const machine = m.laser === true || m.channels.some((c: Obj) => isGated(c.attr)), off = new Set<string>();
     for (const c of m.channels) {
       const safe = safeDefault(c as never, machine);
       if (safe === (c.default ?? 0)) continue;

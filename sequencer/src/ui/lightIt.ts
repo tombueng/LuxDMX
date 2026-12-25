@@ -18,7 +18,7 @@ export async function lightIt(sections: TimelineSection[] | undefined, way = son
   if (!app.show.fixtures.length) { ui.toast('No lights yet: add them first', 6000, { label: 'These are my lights', run: () => (ui.modal = 'myLights') }); return; }
   const { lightSong, looksFor, movesOf } = await import('../content/lightSong');
   if (app.showId !== showId) return;
-  const lamps = app.show.fixtures.filter((f) => !['fog', 'sfx', 'strobe'].includes(app.kinds[f.id])).length, risk = machines(app.show);
+  const lamps = app.show.fixtures.filter((f) => !['fog', 'sfx', 'laser', 'strobe'].includes(app.kinds[f.id])).length, risk = machines(app.show);
   const usable = (l: (typeof app.show.cueLists)[number] | undefined) => (l ? looksFor(app.show, l, lamps, risk) : []);
   const best = () => { const own = usable(app.list); if (own.length > 1) return { list: app.list!, looks: own }; return app.show.cueLists.map((list) => ({ list, looks: usable(list) })).sort((a, b) => b.looks.length - a.looks.length)[0]; };
   let b = best(), made = 0;

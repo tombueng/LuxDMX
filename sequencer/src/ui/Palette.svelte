@@ -140,7 +140,7 @@
     }, undefined, 'group groups make new set');
     // (things that were only on a menu somewhere: "calibrate", "aim", "channels" found nothing)
     const heads = app.selected.filter((x) => app.kinds[x] === 'mover'), movers = app.show.fixtures.filter((f) => app.kinds[f.id] === 'mover').map((f) => f.id);
-    const lamps = (app.selected.length ? app.selected : app.show.fixtures.map((f) => f.id)).filter((x) => app.kinds[x] !== 'fog' && app.kinds[x] !== 'sfx');
+    const lamps = (app.selected.length ? app.selected : app.show.fixtures.map((f) => f.id)).filter((x) => app.kinds[x] !== 'fog' && app.kinds[x] !== 'sfx' && app.kinds[x] !== 'laser');
     if (lamps.length) cmd(app.selected.length ? `Set up the ${lamps.length > 1 ? `${lamps.length} selected lights` : 'selected light'}…` : 'Set up the lights…', 'wizard', () => setThemUp(lamps), undefined, 'set up setup commission check address blink hang mount beam angle size');
     if (movers.length) cmd(heads.length > 1 ? `Line the ${heads.length} heads up on marks…` : heads.length ? 'Line the head up on marks…' : 'Line the moving heads up on marks…', 'position',
       () => setThemUp(heads.length ? heads : movers, 'marks'), undefined, 'calibrate focus marks pan tilt offset hung where it points aim sync together');

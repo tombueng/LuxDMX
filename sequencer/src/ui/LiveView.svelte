@@ -320,7 +320,7 @@
   // colours, positions and effects per group, to play by hand over the looks
   function byHand() {
     app.ownPages();
-    const p = mixPage(app.show, newId('pg'), (f) => { const c = app.caps(f), k = app.kinds[f]; return { color: c.color, position: c.position, lamp: k !== 'fog' && k !== 'sfx' }; });
+    const p = mixPage(app.show, newId('pg'), (f) => { const c = app.caps(f), k = app.kinds[f]; return { color: c.color, position: c.position, lamp: k !== 'fog' && k !== 'sfx' && k !== 'laser' }; });
     if (!p.widgets.length) { ui.toast('Nothing for it yet: add lights, and presets for them, in Program'); return; }
     app.checkpoint();
     app.show.pages.push(p);

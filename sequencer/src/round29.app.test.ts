@@ -113,7 +113,7 @@ describe('R29-9 scenes in a play', () => {
     const opened = parseShow(text);
     expect(opened.cueLists[0].cues[0].scene).toBeUndefined();
     const written = JSON.parse(serializeShow(opened));
-    expect(written.formatVersion).toBe('1.9.0');
+    expect(written.formatVersion).toBe('1.10.0');
     expect(written.cueLists).toEqual(old.cueLists);
   });
   it('the schema takes a scene', async () => {

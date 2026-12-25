@@ -28,7 +28,7 @@
         {@const chip = { kind: 'cue', list: l.id, cue: c.id } as Chip}
         {@const risk = cueMarkOf(app.show, c, app.showRev)}
         <button class="chip" class:risky={!!risk} draggable="true" ondragstart={(e) => drag(e, chip)} onclick={() => ontap(chip)}
-                title="{cueNumber(l, i)}. {c.name}: drag onto the timeline, or tap: at the playhead{risk === 'hazard' ? '. Fires a machine (flames, sparks or CO2) while armed' : risk === 'once' ? '. Fires confetti while armed' : risk === 'winch' ? '. Moves a winch (scenery) while armed' : ''}">{#if risk === 'hazard'}<Icon name="warn" size={11} />{:else if risk === 'once'}1× {:else if risk === 'winch'}⇅ {/if}<span class="t">{cueNumber(l, i)}. {c.name}</span></button>
+                title="{cueNumber(l, i)}. {c.name}: drag onto the timeline, or tap: at the playhead{risk === 'hazard' ? '. Fires a machine (flames, sparks or CO2) or runs a laser while armed' : risk === 'once' ? '. Fires confetti while armed' : risk === 'winch' ? '. Moves a winch (scenery) while armed' : ''}">{#if risk === 'hazard'}<Icon name="warn" size={11} />{:else if risk === 'once'}1× {:else if risk === 'winch'}⇅ {/if}<span class="t">{cueNumber(l, i)}. {c.name}</span></button>
       {/each}
       {#if !l.cues.length}<span class="faint">No cues yet</span>{/if}
     </div>

@@ -86,6 +86,11 @@
   {@const on = ((l as Record<string, number> | undefined)?.[at] ?? 0) > 0.02}
   <rect x={x - size * 0.8} y={y - size * 0.5} width={size * 1.6} height={size} rx="5" fill={on ? '#3a2a10' : '#1a2029'} stroke={sel ? 'var(--orange)' : on ? 'var(--orange)' : '#4a5463'} stroke-width={(sel ? 2.5 : 1.2) * px} />
   <text x={x} y={y + size * 0.16} text-anchor="middle" class="glyph" font-size={size * 0.4}>{({ confetti: 'CONF', bubbles: 'BUBL', flame: 'FIRE', sparks: 'SPRK', co2: 'CO2' })[at]}</text>
+{:else if kind === 'laser'}
+  <!-- a laser: a box, green while a look runs its program or a mode (it only goes out armed) -->
+  {@const on = (l?.effectMacro ?? 0) > 0.02 || Object.values(l?.raw ?? {}).some((v) => v > 0)}
+  <rect x={x - size * 0.8} y={y - size * 0.5} width={size * 1.6} height={size} rx="5" fill={on ? '#0f2a14' : '#1a2029'} stroke={sel ? 'var(--orange)' : on ? '#3ddc6a' : '#4a5463'} stroke-width={(sel ? 2.5 : 1.2) * px} />
+  <text x={x} y={y + size * 0.16} text-anchor="middle" class="glyph" font-size={size * 0.4}>LASR</text>
 {:else if kind === 'fog'}
   {@const fog = l?.fog ?? l?.haze ?? 0}
   {@const hazer = !!app.modeOf(f.id)?.channels.some((ch) => ch.attr === 'haze') && !app.modeOf(f.id)?.channels.some((ch) => ch.attr === 'fog')}

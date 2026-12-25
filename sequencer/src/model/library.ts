@@ -11,6 +11,16 @@ function gen(id: string, model: string, channels: Channel[]): FixtureType {
   return { id, manufacturer: 'Generic', model, source: 'generic', modes: [{ name: `${channels.length} ch`, channels }] };
 }
 
+function laser(): FixtureType {
+  const t = gen('gen-laser', 'DJ laser (mode, pattern, colour, speed: 4 ch)', [
+    ch('Mode', 'effectMacro', { ranges: [{ from: 0, to: 49, label: 'Laser off' }, { from: 50, to: 99, label: 'Auto' }, { from: 100, to: 149, label: 'Sound active' }, { from: 150, to: 255, label: 'DMX' }] }),
+    ch('Pattern', 'raw', { ranges: [{ from: 0, to: 255, label: 'Patterns (DMX mode)' }] }),
+    ch('Colour', 'colorMacro', { ranges: [{ from: 0, to: 63, label: 'Red', color: '#ff0000' }, { from: 64, to: 127, label: 'Green', color: '#00ff00' }, { from: 128, to: 191, label: 'Yellow', color: '#ffff00' }, { from: 192, to: 255, label: 'Red and green' }] }),
+    ch('Speed', 'effectSpeed')]);
+  t.modes[0].laser = true;
+  return t;
+}
+
 function pixelBar(cells: number): FixtureType {
   const channels: Channel[] = [];
   for (let c = 0; c < cells; c++)
@@ -150,6 +160,9 @@ export const GENERIC: FixtureType[] = [
   gen('gen-flame', 'Flame projector', [ch('Flame', 'flame')]),
   gen('gen-sparks', 'Cold spark machine', [ch('Height', 'sparks')]),
   gen('gen-co2', 'CO2 jet', [ch('Jet', 'co2')]),
+  // a DJ laser as most of them come (OFL "Laser"): a mode channel (off, auto, sound active, DMX), its
+  // patterns, colours and their speed. It waits for Arm like the machines (model/safety.ts isLaser).
+  laser(),
   gen('gen-blinder2', 'Blinder, 2-lite', [I]),
   gen('gen-wash', 'Wash moving head, 16-bit + zoom (14 ch)', [
     ch('Pan', 'pan', { default: 128 }), ch('Pan fine', 'pan', { fine: true }), ch('Tilt', 'tilt', { default: 128 }), ch('Tilt fine', 'tilt', { fine: true }),
@@ -347,16 +360,18 @@ export function capsOf(m: FixtureMode | undefined) {
 }
 
 // What kind of thing a fixture is, for its icon and how the stage draws it.
-export type FixtureKind = 'mover' | 'bar' | 'fog' | 'sfx' | 'strobe' | 'par' | 'dimmer' | 'other';
+export type FixtureKind = 'mover' | 'bar' | 'fog' | 'sfx' | 'laser' | 'strobe' | 'par' | 'dimmer' | 'other';
 // The name a light of this type gets when it's added ("PAR", "Head", "Flame"): a library type by its model
 export function lightName(t: FixtureType | undefined): string {
   const m = modeOf(t, ''), k = kindOf(m), c = caps(m);
   if (t && t.source !== 'generic') return t.model;
-  return k === 'mover' ? 'Head' : k === 'bar' ? 'Bar' : k === 'fog' ? (m?.channels.some((x) => x.attr === 'haze') ? 'Hazer' : 'Fog') : k === 'sfx' ? typeLabel(t!).split(' ')[0]
+  return k === 'laser' ? 'Laser' : k === 'mover' ? 'Head' : k === 'bar' ? 'Bar' : k === 'fog' ? (m?.channels.some((x) => x.attr === 'haze') ? 'Hazer' : 'Fog') : k === 'sfx' ? typeLabel(t!).split(' ')[0]
     : k === 'strobe' ? 'Strobe' : k === 'dimmer' ? 'Dimmer' : !c.color && c.cct ? 'White' : 'PAR';
 }
 export function kindOf(m: FixtureMode | undefined): FixtureKind {
   if (!m) return 'other';
+  // (a laser first: one that pans or has a dimmer is still a laser)
+  if (m.laser) return 'laser';
   const c = capsOf(m);
   if (c.position || c.heads) return 'mover';
   if (c.cells > 1) return 'bar';
@@ -368,5 +383,5 @@ export function kindOf(m: FixtureMode | undefined): FixtureKind {
   return 'other';
 }
 export const KIND_LABEL: Record<FixtureKind, string> = {
-  mover: 'Moving head', bar: 'Pixel bar', fog: 'Fog / haze', sfx: 'Effect machine', strobe: 'Strobe', par: 'Colour light', dimmer: 'Dimmer', other: 'Other',
+  mover: 'Moving head', bar: 'Pixel bar', fog: 'Fog / haze', sfx: 'Effect machine', laser: 'Laser', strobe: 'Strobe', par: 'Colour light', dimmer: 'Dimmer', other: 'Other',
 };

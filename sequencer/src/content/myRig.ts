@@ -1,8 +1,9 @@
 // "These are my lights": what someone has (four PARs, two heads, a bar) made into a show: each light
 // where such a light usually is on a stage of that size, addressed one after another, a group and a
 // couple of effects per kind. The looks come from content/looks.ts, the Live page builds itself.
-import type { Effect, Fixture, FixtureType, Group, Show } from '../model/types';
-import { caps, kindOf, modeOf } from '../model/library';
+import type { CueList, Effect, Fixture, FixtureType, Group, Show, Values } from '../model/types';
+import { caps, kindOf, modeOf, typeMap } from '../model/library';
+import { isProgramChannel } from '../model/safety';
 import { numberFixtures } from '../model/numbers';
 import { aimRot, customRoom, groundAt, nearestTruss, stageSize, TRUSS_HANG, worldToPlan, type StageSize } from '../stage3d/geometry';
 
@@ -117,4 +118,27 @@ export function myRig(show: Show, haves: Have[], size: Partial<StageSize>, newId
       show.effects.push(e);
     }
   });
+}
+
+// The lasers' own button (R35-1): a list "Laser" with one cue that puts each laser on its Sound active
+// (else its Auto), never in a look. On Live it's a button under Effect machines: a tap turns it on,
+// a tap off, and it only shines while the machines are armed. A laser whose channels name neither
+// gets nothing here (its own programming, by hand). Undefined: no laser to run.
+const SOUND = /\b(sound|music)\b/i, AUTO = /\bauto\b/i;
+export function laserList(show: Show, newId: (prefix: string) => string): CueList | undefined {
+  const types = typeMap(show), values: Record<string, Values> = {};
+  for (const f of show.fixtures) {
+    const m = modeOf(types.get(f.typeId), f.mode);
+    if (!m?.laser) continue;
+    for (const re of [SOUND, AUTO]) {
+      const i = m.channels.findIndex((c) => isProgramChannel(c) && c.ranges?.some((r) => re.test(r.label)));
+      if (i < 0) continue;
+      const c = m.channels[i], rs = c.ranges ?? [], k = rs.findIndex((r) => re.test(r.label));
+      // (a program channel by its slot, as a look stores it; one set by number by its range's middle)
+      values[f.id] = c.attr === 'effectMacro' || c.attr === 'colorMacro' ? { [c.attr]: rs.length > 1 ? k / (rs.length - 1) : 0 } : { raw: { [i]: Math.round((rs[k].from + rs[k].to) / 2) } };
+      break;
+    }
+  }
+  if (!Object.keys(values).length) return undefined;
+  return { id: newId('l'), name: 'Laser', end: 'stop', releaseTime: 0, cues: [{ id: newId('c'), name: 'Laser on', values, fade: 0, advance: { mode: 'manual' } }] };
 }

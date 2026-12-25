@@ -107,7 +107,10 @@ export function buskingPage(show: Show, go = '') {
     // (a quiet room, a service: nothing that strobes, whites out or fogs on a key, where a brushed
     // key mid-prayer sets it off; ' sat right next to Enter. Buttons still, to press on purpose, review 28)
     const quiet = !!show.settings.quiet;
-    if (!play) show.groups.forEach((g, i) => w.push({ id: `flash-${g.id}`, type: 'group', group: g.id, level: 1, ...(strobes(g) ? { strobe: 0.8 } : {}), ...(flashKeys[i] && !(quiet && strobes(g)) ? { key: flashKeys[i] } : {}) }));
+    // (a group of only lasers or machines has nothing to flash: a laser runs from its own button, R35-1)
+    const kindIn = (id: string) => { const f = show.fixtures.find((x) => x.id === id); return f ? kindOf(modeOf(types.get(f.typeId), f.mode)) : 'other'; };
+    const flashes = (g: (typeof show.groups)[number]) => !(g.fixtures.length > 0 && g.fixtures.every((id) => ['laser', 'sfx'].includes(kindIn(id))));
+    if (!play) show.groups.forEach((g, i) => flashes(g) && w.push({ id: `flash-${g.id}`, type: 'group', group: g.id, level: 1, ...(strobes(g) ? { strobe: 0.8 } : {}), ...(flashKeys[i] && !(quiet && strobes(g)) ? { key: flashKeys[i] } : {}) }));
     // a hazer is a hazer: "Haze" when that's all there is
     const hazers = fog.every((id) => modeOf(types.get(show.fixtures.find((f) => f.id === id)!.typeId), show.fixtures.find((f) => f.id === id)!.mode)?.channels.some((c) => c.attr === 'haze'));
     if (fog.length) w.push({ id: 'fog', type: 'fog', fixtures: fog, level: 1, burst: 3, max: 10, label: hazers ? 'Haze' : 'Fog', ...(play ? {} : { key: 'v' }) });

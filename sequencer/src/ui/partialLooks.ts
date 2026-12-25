@@ -8,7 +8,7 @@ import type { Show } from '../model/types';
 type App = typeof theApp;
 type Partials = ReturnType<typeof partialOf>;
 let at: { rev: number; show: string; plain: Show; lists: Map<string, Partials> } | null = null;
-export const lampOf = (app: App) => (id: string) => app.kinds[id] !== 'fog' && app.kinds[id] !== 'sfx';
+export const lampOf = (app: App) => (id: string) => app.kinds[id] !== 'fog' && app.kinds[id] !== 'sfx' && app.kinds[id] !== 'laser';
 export function partials(app: App, listId: string): Partials {
   const rev = app.showRev;                       // (read: a tile follows the show)
   return untrack(() => {

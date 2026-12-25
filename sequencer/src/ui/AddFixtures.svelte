@@ -252,7 +252,7 @@
     // (a mode with a dimmer, as Replace and My lights pick: the first is often the short one, no fades)
     if (given) mode = bestMode(given).name ?? '';
     // People own PARs in fours, heads in pairs, and one fog machine.
-    count = k === 'fog' || k === 'sfx' || k === 'strobe' ? 1 : k === 'mover' ? 2 : k === 'bar' ? 2 : 4;
+    count = k === 'fog' || k === 'sfx' || k === 'laser' || k === 'strobe' ? 1 : k === 'mover' ? 2 : k === 'bar' ? 2 : 4;
     // a ring or a matrix: one, called what it is
     const shape = modeOf(t, '')?.layout;
     if (shape) { count = 1; if (t?.source === 'generic') name = shape.kind === 'matrix' ? 'Matrix' : shape.rings.length > 1 ? 'Disc' : 'Ring'; }
@@ -325,7 +325,7 @@
         const called = name.trim() || 'Fixture', g = app.show.groups.find((x) => x.name === called);
         if (g) g.fixtures = [...g.fixtures, ...app.selected]; else app.show.groups.push({ id: newId('g'), name: called, fixtures: [...app.selected], num: nextGroupNumber(app.show.groups) });
       }
-      const addedLamps = app.selected.filter((x) => app.kinds[x] !== 'fog' && app.kinds[x] !== 'sfx');
+      const addedLamps = app.selected.filter((x) => app.kinds[x] !== 'fog' && app.kinds[x] !== 'sfx' && app.kinds[x] !== 'laser');
       ui.toast(cues ? `Added ${n} × ${name}. In your ${cues} look${cues === 1 ? '' : 's'} they do what ${src!.name} does (Ctrl+Z takes it back)` : `Added ${n} × ${name}${split}${n < want ? `; ${want - n} didn't fit` : ''}`, 8000, addedLamps.length ? { label: n > 1 ? 'Set them up' : 'Set it up', run: () => setThemUp(addedLamps) } : undefined);
       onclose();
       // (the keyboard goes on in the fixture list, the new lights selected there: Ctrl+A, the
