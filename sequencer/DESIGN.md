@@ -119,6 +119,31 @@ export default effect({
   machine's program only at its off. The output sends that (`engine/render.ts`), and mend puts
   it into the type when it comes in, saying so. Fog and strobes come only from looks, buttons and
   effects, which the strobe limit, the fog limit and Arm already watch (R34-1).
+- Masters scale light (intensity, colour, shutter), not a fixture's own programs, so a light whose
+  master is 0 (Blackout, the grand master, its group's) also gets every program channel (an
+  `effectMacro`/`colorMacro`, or a raw channel whose ranges name both an automatic program and an
+  off) put to its off value in the same frame (`engine.ts` `darken`, `model/safety.ts`
+  `programSafe`); `output/safe.ts` does the same for the frames sent when going blind, disarming or
+  the page closing. A raw program channel snaps in crossfades (`lerpResolved`'s `snap`), so no fade
+  passes through other programs (R35-1).
+- Lasers (`modes[].laser`, R35-1) are gated like machines (`isMachine`): their program channels and
+  light channels (`laserGated`) send their safe value until armed, and after arming until the look
+  has been off once; no time cut. The app can't guarantee a laser is eye-safe, only that DMX tells
+  it to be off while safe or dark.
+- A MIDI clock with no Start (R35-3): `input/midiClock.ts` counts a beat every 24 ticks from the
+  run's first tick; The 1 or a tap rephases to the tick nearest the press (`phase()`), so the beat
+  always sits on the clock's grid. Chosen over guessing the phase automatically: without Start
+  nothing in the clock says where the beat is. A clock with Start or Song Position can't be
+  rephased.
+- Tempo set live (Tap, the phone, the Tempo fader, a list's tempo on GO) goes through
+  `app.setLiveTempo`: saved and patched into the current Undo step (`history.retop`), never a step
+  or a version of its own (R35-6). The phone's Tap goes through `app.tapTempo`, the same rules as
+  the laptop's Tap (R35-2).
+- The page's last look as it goes (pagehide: fog and the machines off) goes two ways: to the box's
+  window (`bye`) and through the output thread's channel (`thread.ts` `bye`: after every frame the
+  thread sent, then the channel shuts and the thread ends). A real box's window is another site, so
+  another process, and Chromium drops the window message when the page is torn down right after;
+  the channel's message gets there (found with the e2e box in its own process, R35-7).
 
 ## Talking to LuxDMX
 

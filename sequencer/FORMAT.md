@@ -1,10 +1,10 @@
 # The LuxDMX show format
 
 A show is one JSON file, usually named `<name>.luxdmx.json`. This document describes format
-version **1.9.0** (1.1.0 specified effects and live pages; 1.2.0 added single cells of pixel
+version **1.10.0** (1.1.0 specified effects and live pages; 1.2.0 added single cells of pixel
 lights in cues, presets, groups and effects, fixture numbers, a cue's own times for colour,
 position and beam, the console's MIDI controls, `settings.recordChanges`, a type's `physical` and
-RDM ids, and new attributes; 1.3.0 added `meta.id`, `meta.changed` and the venues' fuller `kept`; 1.4.0 added a venue's hang, room and focus, `outputs.priority`, `outputs.yield`, a song's `skip` and the set list's saved `orders`; 1.5.0 added `settings.quiet` and a live fader's `whileLocked`; 1.6.0 added a cue's `scene`; 1.7.0 added the designer's `notes` and `settings.notesRun`; 1.8.0 added a song part's own tempo (`sections[].bpm`) and a song cue's fade in counts (`fadeBeats` on a timeline `goto`); 1.9.0 added `meta.client` and `settings.contact`. A 1.0.0 reader opens newer files and keeps what it doesn't know untouched; a show with
+RDM ids, and new attributes; 1.3.0 added `meta.id`, `meta.changed` and the venues' fuller `kept`; 1.4.0 added a venue's hang, room and focus, `outputs.priority`, `outputs.yield`, a song's `skip` and the set list's saved `orders`; 1.5.0 added `settings.quiet` and a live fader's `whileLocked`; 1.6.0 added a cue's `scene`; 1.7.0 added the designer's `notes` and `settings.notesRun`; 1.8.0 added a song part's own tempo (`sections[].bpm`) and a song cue's fade in counts (`fadeBeats` on a timeline `goto`); 1.9.0 added `meta.client` and `settings.contact`; 1.10.0 added `modes[].laser`. A 1.0.0 reader opens newer files and keeps what it doesn't know untouched; a show with
 cells says so in `requiredFeatures`, so an older reader refuses it instead of playing it wrong). The TypeScript types in `src/model/types.ts` are the same thing in code.
 
 The format is open: read it, write it, generate it from a script. Nothing in it is encrypted or
@@ -19,7 +19,7 @@ allows unknown fields everywhere, like readers must).
 ```json
 {
   "format": "luxdmx-show",
-  "formatVersion": "1.9.0",
+  "formatVersion": "1.10.0",
   "minReaderVersion": "1.0.0",
   "requiredFeatures": [],
   ...
@@ -136,6 +136,11 @@ or `changed`, or a `changed` that isn't a time, is left out.
   3D stage draws it. `travel` and `hoistSpeed`, for a winch:
   how far its load goes from the top down (metres, 0.1 to 100) and its top speed (metres a second,
   0.01 to 10); the 3D stage moves it so (4 m and 0.4 m/s when not said).
+- `modes[].laser` (optional, `true`, 1.10.0): the fixture is a laser. Every mode of a laser type
+  says so (a reader that finds it on one mode puts it on all). An app treats it like an effect
+  machine: its program channels (`effectMacro`, `colorMacro`, a raw channel with an off range) and
+  its light channels send their off value until the machines are armed, and on Blackout, a master
+  at 0 or Blind. Not set: not a laser (files from before 1.10.0 read as they were).
 - `rdm` (optional): what the real fixture says it is over RDM, so a light found on the line is
   patched with this type: `maker` (its ESTA manufacturer id), `model` (its device model id) and
   `modes`, its RDM personalities by number (`{ "1": "6 ch" }`, the name of this type's mode).

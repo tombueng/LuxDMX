@@ -243,8 +243,14 @@ graphics driver, a VM: it drew one frame a second and GO came late); the 3D butt
    brushed) is no press. Foot switches that send a program change learn too (a press each time). A
    pad that isn't on a button yet is said once, never for a device nothing was learned from.
    **Follow the MIDI clock** (in the MIDI menu): a DAW, a drum machine or the band's sequencer sends
-   clock, and its tempo is the show's while it runs (the Tap button says *clock*; a tap does nothing
-   then). Start puts the chases on its beat one. While it runs it alone moves the beat (♪ hearing
+   clock, and its tempo is the show's while it runs (the Tap button says *clock*; a tap doesn't
+   change the tempo then). Start puts the chases on its beat one. DJ software often sends the clock
+   with no Start at all: the tempo is right, but nobody said where the beat is, so the app counts
+   every 24th tick from the first one as a beat, which can be a fraction of a beat off the music.
+   Press **The 1** on a 1 (or Tap on a beat, here or on the phone): the clock's tick nearest your
+   press becomes the beat (with The 1 also the 1 of the bar), and the beat stays on the clock's
+   ticks from then on, so it doesn't drift. A clock with a Start (a DAW) already says where the beat
+   is; there a press changes nothing and says so. While it runs it alone moves the beat (♪ hearing
    the PA a few ms later doesn't tug it). When the clock stops for a second the show's own tempo
    is back; the show's saved tempo is never changed by it. Its transport drives the song on the
    Timeline too (when the song has something on it): **Start** plays the song from its first
@@ -418,7 +424,7 @@ Three more demos come with their own room on the 3D stage:
   "enabled" value while armed, 0 while safe, so Arm opens both locks and one click shuts both. A
   machine's own programs (a flame projector's "Auto 1", a colour program on a spark machine) wait
   for Arm the same way, are cut off after the machine's longest time, never start from a jump, and
-  go to 0 with the rest when the output goes blind, the page closes or a frame fails. A cue that
+  go to their off with the rest when the output goes blind, the page closes or a frame fails. A cue that
   fires one by its channel number ("All channels") is marked like any other. A pyro device found
   over RDM that no library knows comes in with every channel waiting for Arm, until you tell its
   channels apart. On the box, set the output these machines are on to blackout on signal loss: a
@@ -428,6 +434,26 @@ Three more demos come with their own room on the 3D stage:
   can set off smoke detectors), "1×" for what fires once (confetti), "⚠" for the dangerous ones (flames, sparks, CO2),
   filled red while the machines are armed. Cues, live buttons, phone buttons and timeline
   items that fire one carry a mark (⚠, or 1× for confetti).
+- **Dark means dark.** Blackout, the grand master at 0, a group's master at 0 and going blind put
+  every light that runs a program of its own (a derby's "Sound active", a moving head's "Auto",
+  a colour macro, a laser's mode) to its off or manual range, at once: the masters only dim light,
+  so a light on its own program used to keep dancing through Blackout. Its off is the range its
+  channel calls off, none, blackout, closed or stop (else manual or DMX); 0 when nothing says. A
+  channel set by number (a raw value) that is a program jumps from one look to the next and never
+  fades through the programs between, so Release all goes straight from Sound to off, never through
+  Auto.
+- **Lasers.** A laser (an Open Fixture Library or QLC+ file filed as a laser, the built-in *DJ
+  laser*, or *It's a laser* ticked in the fixture editor) is treated like a machine: it shines only
+  while the machines are armed, waits for an off after arming like a flame, and one click on ARMED,
+  Blackout, the grand master at 0 or Blind put its mode to off and its colours and shutter to dark.
+  It's ⚠ in the fixture list, never part of a look the app makes, and *These are my lights* has a row
+  for lasers that gives them a *Laser* list of their own (its mode on Sound active) for Live. Unlike a
+  flame it isn't cut off after a few seconds. What the app can't do: make a laser eye-safe (that's
+  the laser, its power and where it points), know an off range a fixture file doesn't name (then it
+  sends 0, which on some lasers is a program: check the manual), or stop a laser running on its own
+  sound mode with no DMX connected. Use the laser's key switch and interlock, keep beams above the
+  audience, follow the local rules for show lasers. The 3D stage draws a laser as a box, no beams.
+  A GDTF laser comes in as an ordinary light: tick *It's a laser* in the editor.
 - **Winches (kinetics).** A winch's height (how far down its load is) moves only while the machines
   are armed, like a flame. Made safe (one click on ARMED, Blind, another show, closing the page, a
   reload) it stays where it was last sent, never 0: 0 is its top, and a winch sent there would run
@@ -1053,9 +1079,12 @@ Three more demos come with their own room on the 3D stage:
   dinner and *The big ones* for the party. GO by hand still plays every look.
   **Release** switches it off too, and the message offers the way back to the look that was on.
   The tempo can also be typed in: Ctrl+K "tempo" (or "tap"); on Live the key for Tap is **N**.
-  Every Tap does the same thing from wherever it's pressed: it sets the show's tempo, or, while ♪
-  listens, it corrects the music (see Follow the music) without touching the show's saved tempo;
-  while a song plays or a MIDI clock runs it says so and changes nothing.
+  Every Tap does the same thing from wherever it's pressed, the phone remote's too: it sets the
+  show's tempo, or, while ♪ listens, it corrects the music (see Follow the music) without touching
+  the show's saved tempo; while a song plays or a MIDI clock with a Start runs it says so on the
+  laptop and changes nothing (a clock with no Start: it puts the beat on the clock's nearest tick,
+  see Follow the MIDI clock). A tapped tempo is saved with the show but makes no Undo step and no
+  version: a night of taps doesn't bury your edits.
   On a phone **Tap** is right beside it, with the tempo on it: tap along with the song. Every Tap
   (the GO bar's, the top bar's, a Live button, its key, a MIDI pad) counts the moment your finger
   comes down, timed by the press itself, not when a busy page got round to it. (The phone remote
@@ -2440,7 +2469,10 @@ again** if you'd rather have them found from the sound anew (Undo puts yours bac
 **Versions: the show as it was yesterday.** The app keeps older copies of each show by itself,
 in this browser: the show as it opened, at the first change of each session; every 15 minutes
 while you edit; and before something big (a file or a backup replacing it, **Renumber this list**,
-going back to a version). **Keep a version now** keeps one by hand, before the dress say. Open them
+going back to a version). **Keep a version now** keeps one by hand, before the dress say, and
+that one is pinned: the limit below never drops it (**Unpin** lets it go like the others). Only real
+edits make versions: tapping the tempo all night, the Tempo fader on Live or a song's tempo picked
+for GO don't (they're saved with the show, but they're no Undo steps either). Open them
 from Shows (**Versions of this show…**), the menu (*Versions of this show (what changed, go
 back)…*) or Ctrl+K "versions". Each one says when, why, and how many lights and cues it had.
 - **What changed** lists what's different now: cues new, gone or changed, and for a changed one
@@ -2456,7 +2488,7 @@ back)…*) or Ctrl+K "versions". Each one says when, why, and how many lights an
   is never a loss. The boxes, the show's name and a lock's PIN stay as they are now.
 
 They're kept in this browser's IndexedDB, packed small (a 500 KB play is about 30 KB): up to 40 a
-show or 10 MB, the oldest go first; deleting the show deletes its versions. They aren't in a show
+show or 10 MB, the oldest go first (pinned ones never, and they don't count); deleting the show deletes its versions. They aren't in a show
 file or a backup. A browser that doesn't let the app keep them (some private windows) keeps them
 only while the page is open, and the dialog says so.
 
