@@ -210,3 +210,60 @@ describe('R36-11 hold a running fade', () => {
     expect(COMMANDS).toContain('holdFades');
   });
 });
+
+describe('R36-12 the command line\'s cue words', () => {
+  it('note, follow, scene, block, page, up and down on a cue; each one undo', async () => {
+    const { app } = await freshApp();
+    play(app, false);
+    const run = (t: string) => runCommand(app as any, t);
+    const c = (i: number) => P(app).cues[i];
+    expect(run('cue 3 note "standby fly 3"').said).toBe('Cue 3\'s note: standby fly 3');
+    expect(c(2).note).toBe('standby fly 3');
+    expect(run('cue 3 note off').said).toBe('Cue 3 has no note now');
+    expect(c(2).note).toBeUndefined();
+    expect(run('cue 5 follow 2').said).toBe('Cue 5 goes on by itself 2 s after its fade into 6. End');
+    expect(c(4).advance).toEqual({ mode: 'follow', time: 2 });
+    expect(run('cue 5 follow off').said).toBe('Cue 5 waits for GO');
+    expect(run('cue 5 scene "Act 3"').said).toBe('Cue 5 starts Act 3, a block: tracking stops there');
+    expect(c(4).scene).toBe('Act 3'); expect(c(4).block).toBe(true);
+    expect(run('cue 2 act 1').said).toMatch(/^Cue 2 starts Act 1/);
+    expect(run('cue 5 block off').said).toBe('Cue 5 isn\'t a block now: edits track through it');
+    expect(c(4).block).toBeUndefined();
+    expect(run('cue 4 block').said).toMatch(/^Cue 4 is a block/);
+    expect(run('cue 3 page 34').said).toBe('Cue 3 is on page 34');
+    expect(c(2).page).toBe('34');
+    expect(run('cue 2 time 3/5').said).toBe('Cue 2 fades up in 3 s, down in 5 s');
+    expect([c(1).fade, c(1).fadeOut]).toEqual([3, 5]);
+    expect(run('cue 2 up 4').said).toBe('Cue 2 fades up in 4 s');
+    expect(run('cue 2 down 1').said).toBe('Cue 2 fades down in 1 s');
+    expect([c(1).fade, c(1).fadeOut]).toEqual([4, 1]);
+    app.undo();
+    expect(c(1).fadeOut).toBe(5);
+    expect(run('cue 9 note hi').said).toBe('Play has no cue 9');
+    expect(run('cue 2 follow soon').ok).toBe(false);
+  });
+  it('record cue 12.5 empty, next 14, hold and a designer\'s note', async () => {
+    const { app, tick } = await freshApp();
+    play(app);
+    const run = (t: string) => runCommand(app as any, t);
+    const n = P(app).cues.length;
+    expect(run('record cue 2.5 empty').said).toBe('Cue 2.5 in Play: empty, it sets nothing (the look before it carries on). Fill it later with update cue 2.5');
+    expect(P(app).cues.length).toBe(n + 1);
+    expect(P(app).cues[2]).toMatchObject({ num: 2.5, values: {}, name: 'Cue 2.5' });
+    expect(run('record cue 2.5 empty').ok).toBe(false);                   // (the number is taken)
+    expect(run('record cue 7 "Sound: thunder" empty').ok).toBe(true);
+    expect(P(app).cues[P(app).cues.length - 1].name).toBe('Sound: thunder');
+    app.go('P'); tick(5);
+    expect(run('next 5').said).toMatch(/^Next: 5\. Night, loaded, it skips cues 2 to 4/);
+    expect(app.engine.status('P').loaded).toBe('c5');
+    expect(run('next off').said).toMatch(/^Next is 2\. Scene 1 again/);
+    expect(run('next off').ok).toBe(false);
+    expect(run('hold').said).toMatch(/^Hold: /);
+    expect(app.fadesHeld).toBe(true);
+    expect(run('hold').said).toBe('The fades go on from where they stopped');
+    expect(run('note warmer please').said).toBe('Noted at 1 Preset: warmer please (in Notes, never on Live)');
+    expect(app.show.notes[0].text).toBe('warmer please');
+    expect(run('next').said).toMatch(/Left|Right/);                         // (on its own it still steps the selection)
+    expect(run('help').said).toMatch(/cue 5 time 3\/5 · cue 5 follow 2 · cue 5 note "standby fly 3" · cue 5 scene "Act 2" · cue 5 block · cue 5 page 34 · next 14 · hold · note warmer please/);
+  });
+});

@@ -284,6 +284,7 @@
         <p>The app as a small lighting desk. Type, or use the keypad:</p>
         <p><b>5 @ full</b> light 5 at full · <b>1 thru 4 @ 50</b> four lights at half · <b>@ 5</b> is 50 %, <b>@ 05</b> is 5 % · <b>1 - 3</b> is light 1 without 3 · <b>group 2 @ out</b> · <b>1.3 thru 1.8</b> cells 3 to 8 of light 1 · <b>5 pan 90 tilt -45</b> a head aimed in degrees from the middle.</p>
         <p><b>record</b> a new cue in the list Live plays, <b>record cue 5</b>, <b>update</b>, <b>goto cue 5</b>, <b>cue 5 time 3</b>, <b>cue 5 delay 2</b>, <b>go</b>, <b>back</b>, <b>clear</b>, <b>next</b> / <b>prev</b> one light of the selection at a time.</p>
+        <p>For a play: <b>cue 5 time 3/5</b> up and down, <b>cue 5 follow 2</b>, <b>cue 5 note "standby fly 3"</b>, <b>cue 5 scene "Act 2"</b>, <b>cue 5 block</b>, <b>cue 5 page 34</b>, <b>record cue 12.5 empty</b>, <b>next 14</b> (GO plays 14 next), <b>hold</b>, <b>note warmer please</b> (a designer's note). <b>help</b> lists them.</p>
         <p>The numbers are the lights' own (grey, in front of their names in the fixture list; on the plan with its # button). The faders under the encoders set a light's level, or scale a group (its master). Space is GO.</p>
       </Help>
     </div>

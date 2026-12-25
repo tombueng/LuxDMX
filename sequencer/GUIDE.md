@@ -688,13 +688,13 @@ Three more demos come with their own room on the 3D stage:
   a paste says how many lights differ, with **As it played** (the look the cue had where it was copied,
   every light, like a desk's copy with status); typed, `copy cue 5 at cue 100.5 status`.
 - **Block cues: tracking stops at the top of a scene.** Tick **Block: tracking stops here** in a cue's
-  settings and an edit before it tracks up to it and no
+  settings (or type `cue 20 block`, `cue 20 block off`) and an edit before it tracks up to it and no
   further: an Update in Act 1 that would have run on into Act 2 says *It tracks on into cues 13 to 19,
   up to the block at cue 20*, and cue 20 and everything after it keep their look. What would have
   tracked in is written into the block (so its card may say it sets more lights afterwards), and a
   light the edit brought up that had no level before goes out again at the block. Deleting, moving or
-  putting in a cue stops there the same way. Naming a scene (*Starts a scene* in the cue settings)
-  makes that cue a block; untick it if you want the scene to track. The cards
+  putting in a cue stops there the same way. Naming a scene (*Starts a scene* in the cue settings, or
+  `cue 20 scene "Act 2"`) makes that cue a block; untick it if you want the scene to track. The cards
   and Live's rows show a **B**, the cue sheet says *block* and its CSV has a Block column. Playing a
   block changes nothing: it's about edits, the look on stage is the same. The Theatre template's play
   tracks like this: its cues keep only what they change, each scene starts on a block, and it looks on
@@ -736,7 +736,7 @@ Three more demos come with their own room on the 3D stage:
   so does Release on the GO bar (a tap says so); no Auto GO or Tap there. The
   house lights get GO and Back. Any page can have one (Edit, Add, "A whole cue list").
 - **Hold a running fade** ("stop, that's the level"): **Hold** on the GO bar of a play (or **H** on
-  Live, unless a button of the page has H) freezes every running fade where it is: the cue fading in,
+  Live, unless a button of the page has H, or `hold` on the command line) freezes every running fade where it is: the cue fading in,
   a list fading out, a wait or a follow counting down. The button turns orange and says it's held
   (*aria-pressed*), and it's said: *Hold: the fades stop where they are. Hold again and they go on; GO
   goes to the next cue from here*. **Hold again** and every fade carries on from exactly where it
@@ -748,7 +748,8 @@ Three more demos come with their own room on the 3D stage:
   Record or Update stores the levels you see (while a fade runs they store where it's going).
 - **The next cue, loaded** (tonight 15 to 17 are cut): pick which cue the next GO plays without
   touching the stage. On Live, **Pick next…** under Next on the GO bar lists the cues; on the play's
-  list, **N** on a row (or its menu: right-click, the Menu key, Shift+F10: *GO plays 18. Storm next*).
+  list, **N** on a row (or its menu: right-click, the Menu key, Shift+F10: *GO plays 18. Storm next*);
+  on the command line `next 18`.
   The GO bar's Next says *18. Storm* with **loaded**, the row says *next, loaded*, the cues it skips
   are crossed out (a screen reader hears *skipped*), and it's said: *Next: 18. Storm, loaded, it skips
   cues 15 to 17. The stage stays as it is; GO plays it*. That GO plays 18 as programmed (its fade, its
@@ -1338,6 +1339,18 @@ Three more demos come with their own room on the 3D stage:
     taken as 1 %. What didn't work stays to be read, and the next thing typed replaces it. Typing anywhere on the console goes to the command line, ↑ brings back the last
     one; the keypad keeps a phone's own keyboard down (⌫ rubs out the last digit or word, Esc empties
     the line).
+  - **Cue words for a play** (as a theatre designer types them): `cue 5 note "standby fly 3"` (the
+    standby; `cue 5 note off` takes it away), `cue 5 follow 2` (goes on by itself 2 s after its fade;
+    `cue 5 follow` right when it's done, `cue 5 follow off` waits for GO again), `cue 5 scene "Act 2"`
+    (starts a scene and becomes a block; `cue 5 act 2` is *Act 2*, `cue 5 scene off`), `cue 5 block` /
+    `cue 5 block off` (tracking stops there, see Block cues), `cue 5 page 34` (the script page),
+    `cue 5 time 3/5` (up in 3 s, down in 5; `cue 5 up 3` and `cue 5 down 5` one at a time),
+    `record cue 12.5 empty` (a cue that sets nothing: a GO point for a sound cue or a part to fill
+    later with `update cue 12.5`; a name in quotes works too), `next 14` (GO plays 14 next, the stage
+    stays; `next 14` again or `next off` back to the one after, see The next cue, loaded), `hold`
+    (holds the running fades, again goes on), and `note warmer please` (a designer's note at the cue
+    on stage, into Notes, never shown on Live). Each answers in words and is one Undo; `help` lists
+    them. `next` on its own still steps through the selection.
   - **Next / Prev** step through the selection one light at a time; with Highlight on each one
     lights up in turn while the rest of the selection stays faintly on (**Lowlight**, 15 %), **All**
     brings the whole selection back; with one light selected they go to the next light by number.

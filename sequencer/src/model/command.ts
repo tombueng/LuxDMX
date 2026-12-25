@@ -18,10 +18,16 @@ export interface Command {
   steps?: Step[];
   base?: 'new' | 'current';
   level?: Level;            // on what was said, or on the selection
-  action?: 'backtime' | 'clear' | 'record' | 'go' | 'back' | 'release' | 'releaseall' | 'blackout' | 'highlight' | 'lowlight' | 'update' | 'next' | 'prev' | 'goto' | 'delete' | 'time' | 'undo' | 'redo' | 'help' | 'label' | 'copy' | 'move';
+  action?: 'backtime' | 'clear' | 'record' | 'go' | 'back' | 'release' | 'releaseall' | 'blackout' | 'highlight' | 'lowlight' | 'update' | 'next' | 'prev' | 'goto' | 'delete' | 'time' | 'undo' | 'redo' | 'help' | 'label' | 'copy' | 'move'
+    | 'cueset' | 'load' | 'hold' | 'dnote';
   list?: number;            // which list (from 1); none: the one Live plays
   cue?: number;             // a cue by its number (goto, record, update, delete, time)
   time?: number;            // a fade in seconds (cue 5 time 3, record cue 5 time 3)
+  fadeOut?: number;         // up and down: "cue 5 time 3/5" fades up in 3 s, down in 5
+  empty?: boolean;          // "record cue 12.5 empty": a cue that sets nothing (a GO point to fill later)
+  // "cue 5 note ...", "cue 5 follow 2", "cue 5 scene "Act 3"", "cue 5 block", "cue 5 page 34",
+  // "cue 5 up 3" / "cue 5 down 5": what changes on that cue (null: taken away; follow null: wait for GO)
+  set?: { note?: string | null; follow?: number | null; scene?: string | null; block?: boolean; page?: string | null; fade?: number; fadeOut?: number };
   delay?: number;           // seconds before the fade starts (cue 5 delay 2, cue 5 time 3 delay 1)
   to?: number;              // copy cue 1 at cue 10, move cue 3 to cue 9: the new number
   aim?: { pan?: number; tilt?: number };   // degrees from the middle (pan 30, tilt -45), on what was said or the selection
@@ -46,7 +52,7 @@ const WORDS: Record<string, string> = {
   goto: 'goto', cue: 'cue', q: 'cue', time: 'time', delay: 'delay', wait: 'delay', delete: 'delete', del: 'delete',
   pan: 'pan', tilt: 'tilt', odd: 'odd', even: 'even', '/': '/',
   undo: 'undo', oops: 'undo', redo: 'redo', help: 'help', '?': 'help', copy: 'copy', cp: 'copy', move: 'move', mv: 'move',
-  only: 'only', status: 'status', warmer: 'warmer', cooler: 'cooler', colder: 'cooler', brighter: 'brighter', dimmer: 'dimmer', darker: 'dimmer',
+  only: 'only', status: 'status', empty: 'empty', warmer: 'warmer', cooler: 'cooler', colder: 'cooler', brighter: 'brighter', dimmer: 'dimmer', darker: 'dimmer',
   // (desk words from MA and Eos: store is record, fade is time, a fixture or channel number is just
   // the number, "release all" and "off" let go of everything; lowlight as the panel's button)
   store: 'record', sto: 'record', fade: 'time', lowlight: 'lowlight', ll: 'lowlight', off: 'releaseall', releaseall: 'releaseall',
@@ -90,8 +96,8 @@ const SHIFTS = ['warmer', 'cooler', 'brighter', 'dimmer'];
 const ACTS = ['clear', 'record', 'go', 'back', 'release', 'releaseall', 'blackout', 'highlight', 'lowlight', 'update', 'next', 'prev', 'goto', 'delete', 'undo', 'redo', 'help', 'copy', 'move'];
 const PLAIN = ['clear', 'releaseall', 'blackout', 'highlight', 'lowlight', 'next', 'prev', 'undo', 'redo', 'help'];
 function actionOf(t: string[]): Command {
-  let action: string | undefined, list: number | undefined, cue: number | undefined, time: number | undefined, delay: number | undefined, to: number | undefined, i = 0;
-  let cueOnly = false, status = false;
+  let action: string | undefined, list: number | undefined, cue: number | undefined, time: number | undefined, delay: number | undefined, to: number | undefined, fadeOut: number | undefined, i = 0;
+  let cueOnly = false, status = false, empty = false;
   // (a number, "2.5" too)
   const num = () => { if (!isNum(t[i])) return undefined; let s = t[i++]; if (t[i] === '.' && isNum(t[i + 1])) { s += `.${t[i + 1]}`; i += 2; } return +s; };
   while (i < t.length) {
@@ -107,7 +113,13 @@ function actionOf(t: string[]): Command {
       const n = num(); if (n === undefined || !(n > 0)) return { error: `${action} cue ${cue} to what number? ${action} cue ${cue} at cue 10` }; to = n; continue;
     }
     if (w === 'delay' || w === 'wait') { const n = num(); if (n === undefined || n > 3600) return { error: 'delay takes seconds (2, 0.5)' }; delay = n; continue; }
-    if (w === 'time') { const n = num(); if (n === undefined || n > 3600) return { error: 'time takes seconds (3, 0.5)' }; time = n; continue; }
+    if (w === 'time') {
+      const n = num(); if (n === undefined || n > 3600) return { error: 'time takes seconds (3, 0.5)' }; time = n;
+      // (up and down, as on a desk: "time 3/5")
+      if (t[i] === '/') { i++; const d = num(); if (d === undefined || d > 3600) return { error: 'time 3/5: up in 3 s, down in 5 s' }; fadeOut = d; }
+      continue;
+    }
+    if (w === 'empty') { empty = true; continue; }
     if (ACTS.includes(w) && !action) {
       action = w;
       // (a number straight after: "go 2" is list 2, "goto 5" cue 5)
@@ -135,7 +147,11 @@ function actionOf(t: string[]): Command {
   if (delay !== undefined && action !== 'time') return { error: `"delay" goes with a cue: cue 5 delay 2${action === 'record' ? ' (after it is recorded)' : ''}` };
   if (cueOnly && !['record', 'update', 'delete', 'copy'].includes(action)) return { error: '"cue only" goes with record, update, delete or copy: update cue only' };
   if (status && action !== 'copy') return { error: '"status" goes with copy: copy cue 5 at cue 9 status' };
+  if (empty && action !== 'record') return { error: '"empty" goes with record: record cue 12.5 empty' };
+  if (fadeOut !== undefined && action !== 'time') return { error: '"time 3/5" goes with a cue: cue 5 time 3/5' };
   const c: Command = { action: action as Command['action'] };
+  if (empty) c.empty = true;
+  if (fadeOut !== undefined) c.fadeOut = fadeOut;
   if (cueOnly) c.cueOnly = true;
   if (status) c.status = true;
   if (list !== undefined) c.list = list;
@@ -146,7 +162,48 @@ function actionOf(t: string[]): Command {
   return c;
 }
 
+// What a cue gets from "cue 5 note ...", "cue 5 follow 2" and the like (R36-12); undefined: not one of those
+const CUE_SET = /^\s*(?:(?:list|l)\s+(\d+)\s+)?(?:cue|q)\s*(\d{1,5}(?:[.,]\d{1,3})?)\s+(note|follow|scene|act|block|unblock|page|up|down|fade\s*out)\b\s*(.*)$/i;
+const unquote = (v: string) => v.trim().replace(/^["“„]([^"“”„]*)["“”]?$/, '$1').trim();
+const OFF = /^(off|none|clear|-)$/i;
+function cueSet(text: string): Command | undefined {
+  const m = CUE_SET.exec(text);
+  if (!m) return undefined;
+  const cue = Number(m[2].replace(',', '.')), what = m[3].toLowerCase().replace(/\s+/g, ''), rest = m[4].trim(), list = m[1] ? Number(m[1]) : undefined;
+  if (!(cue > 0)) return { error: 'cue takes a number (5, 2.5)' };
+  const at = list ? { list } : {};
+  const secs = (v: string) => { const n = Number(v.replace(/\s*s$/i, '').replace(',', '.')); return v !== '' && Number.isFinite(n) && n >= 0 && n <= 3600 ? n : undefined; };
+  switch (what) {
+    case 'note': { const v = unquote(rest); return { action: 'cueset', cue, ...at, set: { note: !v || OFF.test(v) ? null : v.slice(0, 500) } }; }
+    case 'page': { const v = unquote(rest); return { action: 'cueset', cue, ...at, set: { page: !v || OFF.test(v) ? null : v.slice(0, 20) } }; }
+    case 'follow': {
+      if (/^(off|go|manual)$/i.test(rest)) return { action: 'cueset', cue, ...at, set: { follow: null } };
+      const n = rest === '' ? 0 : secs(rest);
+      return n === undefined ? { error: `follow takes seconds after its fade: cue ${m[2]} follow 2 (follow off: it waits for GO)` } : { action: 'cueset', cue, ...at, set: { follow: n } };
+    }
+    case 'scene': case 'act': {
+      const v = unquote(rest);
+      if (OFF.test(v)) return { action: 'cueset', cue, ...at, set: { scene: null } };
+      if (!v) return { error: `which scene? cue ${m[2]} scene "Act 2"` };
+      return { action: 'cueset', cue, ...at, set: { scene: (what === 'act' && !/^act\b/i.test(v) ? `Act ${v}` : v).slice(0, 80) } };
+    }
+    case 'block': if (rest && !/^(on|off)$/i.test(rest)) return { error: `cue ${m[2]} block, or cue ${m[2]} block off` }; return { action: 'cueset', cue, ...at, set: { block: !/^off$/i.test(rest) } };
+    case 'unblock': return { action: 'cueset', cue, ...at, set: { block: false } };
+    case 'up': { const n = secs(rest); return n === undefined ? { error: `up takes seconds: cue ${m[2]} up 3` } : { action: 'cueset', cue, ...at, set: { fade: n } }; }
+    default: { const n = secs(rest); return n === undefined ? { error: `down takes seconds: cue ${m[2]} down 5` } : { action: 'cueset', cue, ...at, set: { fadeOut: n } }; }
+  }
+}
+
 export function parseCommand(text: string): Command {
+  const cs = cueSet(text); if (cs) return cs;
+  // hold the running fades where they are, or let them go on (R36-11)
+  if (/^\s*(hold|pause)\s*$/i.test(text)) return { action: 'hold' };
+  // the cue GO plays next (R36-6): "next 14", "next cue 14", "load cue 14"; "next off" back to the one after
+  const ld = /^\s*(?:next|load)\s+(?:cue\s*)?(\d{1,5}(?:[.,]\d{1,3})?|off|clear)\s*$/i.exec(text);
+  if (ld) return /^(off|clear)$/i.test(ld[1]) ? { action: 'load' } : { action: 'load', cue: Number(ld[1].replace(',', '.')) };
+  // a designer's note at the cue on stage (R36-12): "note warmer please"
+  const dn = /^\s*note\s+(.+)$/i.exec(text);
+  if (dn) return { action: 'dnote', value: unquote(dn[1]) };
   // the back time (R36-2): "back time 2", "back time cue" (the cue's own fade), "back time" alone: 1 s
   const bt = /^\s*back\s*time\b\s*(.*)$/i.exec(text);
   if (bt) {
