@@ -242,3 +242,63 @@ test('R34-7 the sheet for the client: who to call kept in the show, their button
   // in the show's file too
   expect(await page.evaluate(() => JSON.parse((window as any).__luxdmx.fileText()).settings.contact)).toBe('Lichtverleih Maier, 0171 2345678');
 });
+
+// ---------------------------------------------------------------- R34-9 My looks
+test('R34-9 a cue kept in My looks, put into another show on its own lights by group and kind, on the wire, one undo; a file of it back in', async ({ page }) => {
+  await openConnected(page);
+  // show A: two RGB PARs in "Front" (amber left, blue right), a fog machine fogging in the same cue
+  await page.evaluate(() => {
+    const a = (window as any).__luxdmx;
+    a.show.meta.name = 'Hotel bar';
+    a.show.fixtures.push({ id: 'a1', name: 'Front L', typeId: 'gen-rgb', mode: '', universe: 0, address: 1, x: 0.2, y: 0.3 }, { id: 'a2', name: 'Front R', typeId: 'gen-rgb', mode: '', universe: 0, address: 4, x: 0.8, y: 0.3 }, { id: 'fg', name: 'Fog', typeId: 'gen-fog', mode: '', universe: 0, address: 20, x: 0.5, y: 0.9 });
+    a.show.groups.push({ id: 'g', name: 'Front', fixtures: ['a1', 'a2'] });
+    a.show.cueLists.push({ id: 'L', name: 'Moods', end: 'stop', cues: [{ id: 'c1', name: 'Warm bar', fade: 0, advance: { mode: 'manual' }, values: { a1: { intensity: 1, color: { r: 1, g: 0.5, b: 0 } }, a2: { intensity: 1, color: { r: 0, g: 0, b: 1 } }, fg: { fog: 1 } } }] });
+    a.currentList = 'L';
+    a.checkpoint(); a.markDirty(0);
+  });
+  await page.locator('.top .modes').getByRole('tab', { name: 'Program' }).click();
+  await page.locator('.deck .card').first().click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Keep in My looks (for other shows)' }).click();
+  await expect(page.locator('.toast')).toContainText('"Warm bar" is in My looks: 2 lights');
+  // show B: four RGBW PARs in a row, the left two in "front", a fog machine
+  await page.evaluate(async () => {
+    const a = (window as any).__luxdmx;
+    await a.newShow();
+    a.show.meta.name = 'Wedding';
+    for (let i = 0; i < 4; i++) a.show.fixtures.push({ id: `p${i}`, name: `PAR ${i + 1}`, typeId: 'gen-rgbw', mode: '', universe: 1, address: 1 + i * 4, x: 0.15 + i * 0.23, y: 0.4 });
+    a.show.fixtures.push({ id: 'fog', name: 'Fog', typeId: 'gen-fog', mode: '', universe: 1, address: 30, x: 0.5, y: 0.9 });
+    a.show.groups.push({ id: 'g', name: 'front', fixtures: ['p0', 'p1'] });
+    a.show.cueLists.push({ id: 'M', name: 'Dinner', end: 'stop', cues: [] });
+    a.currentList = 'M';
+    a.checkpoint(); a.markDirty(0);
+  });
+  await menu(page, /My looks \(looks for every show\)/);
+  const d = page.getByRole('dialog', { name: 'My looks' });
+  const row = d.locator('tr', { hasText: 'Warm bar' });
+  await expect(row).toContainText('2 colours, from Hotel bar');
+  await expect(row).toContainText('on 4 lights here');
+  await d.getByLabel('Put into which list').selectOption({ label: 'Dinner' });
+  // a file of it, for later
+  const [dl] = await Promise.all([page.waitForEvent('download'), row.getByRole('button', { name: 'Save Warm bar as a file' }).click()]);
+  expect(dl.suggestedFilename()).toBe('Warm_bar.luxdmx-looks.json');
+  const file = (await (await dl.createReadStream()).toArray()).map(String).join('');
+  await row.getByRole('button', { name: 'Put Warm bar into the show' }).click();
+  await expect(d).toBeHidden();
+  await expect(page.locator('.toast')).toContainText('"Warm bar" is the last cue of Dinner now, on 4 lights');
+  // on the wire: the front pair amber and blue (by group), the row behind as left and right, no fog
+  await page.evaluate(() => (window as any).__luxdmx.go('M'));
+  await expect.poll(async () => (await channels(1, 16)).join()).toBe('255,128,0,0,0,0,255,0,255,128,0,0,0,0,255,0');
+  expect(await channels(1, 30).then((c) => c[29])).toBe(0);
+  // one undo
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => (window as any).__luxdmx.undo());
+  expect(await page.evaluate(() => (window as any).__luxdmx.show.cueLists.find((l: any) => l.id === 'M').cues.length)).toBe(0);
+  // forget it, bring the file back
+  await menu(page, /My looks \(looks for every show\)/);
+  await d.locator('tr', { hasText: 'Warm bar' }).getByRole('button', { name: 'Forget Warm bar' }).click();
+  await page.getByRole('dialog', { name: 'Forget "Warm bar"?' }).getByRole('button', { name: 'Forget it' }).click();
+  await expect(d.locator('tr', { hasText: 'Warm bar' })).toHaveCount(0);
+  await d.getByLabel('Looks file').setInputFiles({ name: 'Warm_bar.luxdmx-looks.json', mimeType: 'application/json', buffer: Buffer.from(file) });
+  await expect(d.locator('tr', { hasText: 'Warm bar' })).toContainText('on 4 lights here');
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('luxdmx.seq.mylooks')!).data.length)).toBe(1);
+});

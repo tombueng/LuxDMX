@@ -10,6 +10,7 @@ import { patchCsv, planPatch, readPatchCsv, type PlanItem } from './model/patchC
 import { typesFileText } from './store/typesFile';
 import { installSheetHtml, type InstallSheet } from './export/installSheet';
 import { widgetFace } from './ui/widgetFace';
+import { fitLook as fitMyLook, lookFrom, looksFileText, mendLook, type MyLook } from './model/lookLib';
 import { freezeGroupNumbers, nextGroupNumber } from './model/groupnum';
 import { focusEntry, focusOf, hangOf, putFocus, putHang, putRoom, roomOf, sameHang } from './model/venueKeep';
 import { positionsToPresets, type PositionPass } from './model/positionPresets';
@@ -78,7 +79,7 @@ import { readVersion } from './store/versions';
 import { compareShows, type Comparison } from './model/compare';
 import { NOTE_MAX, RUN_MAX, notesCsv, notesHtml, notesText } from './model/notes';
 import { openPaper } from './export/paper';
-import { MIDI_CLOCK, CURRENT_SHOW, FILE_SAVED, HELD, LEFT_IN_LIVE, LIVING_ROOM, LAST_PLAYED, OUTPUT_LOCKED_LIVE, OUTPUT_TAB, PLAYING_TAB, SCHEDULE_LOOKED, UNDO_TAB, WAS_ARMED, BOX_HANDED, DEMO_SHOW } from './store/kept';
+import { MIDI_CLOCK, CURRENT_SHOW, FILE_SAVED, HELD, LEFT_IN_LIVE, LIVING_ROOM, LAST_PLAYED, OUTPUT_LOCKED_LIVE, OUTPUT_TAB, PLAYING_TAB, SCHEDULE_LOOKED, UNDO_TAB, WAS_ARMED, BOX_HANDED, DEMO_SHOW, MY_LOOKS } from './store/kept';
 import { Senders } from './app/boxShare.svelte';
 import { Guest } from './app/guest.svelte';
 import { fitLosses } from './model/fitRig';
@@ -3146,6 +3147,78 @@ class App {
     if (lost) ui.warn(`${lost === 1 ? `"${types.find((t) => !this.myTypes.some((m) => m.id === t.id))?.model ?? 'A fixture type'}"` : `${lost} fixture types`} couldn't go into My fixtures here (this browser's storage is full or blocked). ${lost === 1 ? "It's" : "They're"} still in the show`, 12000);
     return ok;
   }
+  // ---- My looks (R34-9, model/lookLib.ts): looks kept across shows in this browser (localStorage),
+  // put into another show on its lights
+  myLooks = $state.raw<MyLook[]>(readMyLooks());
+  private putLooks(l: MyLook[]): boolean {
+    if (!MY_LOOKS.set(l)) { ui.warn("My looks couldn't be kept: this browser's storage is full or blocked. Save them as a file (My looks, Save all as a file)", 12000); return false; }
+    this.myLooks = l;
+    return true;
+  }
+  keepLook(values: Record<string, Values>, name: string, fade = 0): MyLook | undefined {
+    const look = lookFrom($state.snapshot(this.show) as Show, $state.snapshot(values) as Record<string, Values>, (id) => this.types.get(id), { id: newId('look'), name, fade });
+    if (!look.lights.length) { ui.toast('Nothing to keep: no light in it shows anything a look can carry (fog and machines stay out)', 5000); return undefined; }
+    if (!this.putLooks([...this.myLooks, look])) return undefined;
+    ui.toast(`"${look.name}" is in My looks: ${look.lights.length} light${look.lights.length === 1 ? '' : 's'}. Any show here can put it on its own lights (My looks)`, 6000);
+    return look;
+  }
+  keepCueLook(listId: string, cueId: string) {
+    const c = this.show.cueLists.find((l) => l.id === listId)?.cues.find((x) => x.id === cueId);
+    return c ? this.keepLook(c.values, c.name, c.fade) : undefined;
+  }
+  renameLook(id: string, name: string) { if (name.trim()) this.putLooks(this.myLooks.map((l) => (l.id === id ? { ...l, name: name.trim().slice(0, 80) } : l))); }
+  forgetLook(id: string) { this.putLooks(this.myLooks.filter((l) => l.id !== id)); }
+  // looks from a file (or a backup): one with the id of one here takes its place
+  addLooks(looks: MyLook[]): number {
+    const ids = new Set(looks.map((l) => l.id));
+    return this.putLooks([...this.myLooks.filter((l) => !ids.has(l.id)), ...looks]) ? looks.length : 0;
+  }
+  exportLooks(ids: string[]) {
+    const looks = this.myLooks.filter((l) => ids.includes(l.id));
+    if (!looks.length) return;
+    download(new Blob([looksFileText(looks)], { type: 'application/json' }), `${looks.length === 1 ? looks[0].name.replace(/[^\p{L}\p{N}_-]+/gu, '_') : `my-looks-${looks.length}`}.luxdmx-looks.json`);
+  }
+  // a kept look on this show's lights: each light's values from the look light it plays (fitted to
+  // what it can show), and the lights it has nothing for
+  lookHere(id: string): { values: Record<string, Values>; none: string[] } | undefined {
+    const look = this.myLooks.find((l) => l.id === id);
+    if (!look) return undefined;
+    const { map, none } = fitMyLook(look, $state.snapshot(this.show) as Show, (t) => this.types.get(t));
+    const values: Record<string, Values> = {};
+    for (const [fid, i] of Object.entries(map)) {
+      const src = look.lights[i], v: Values = JSON.parse(JSON.stringify(src.values)), cells = v.cells, c = this.caps(fid);
+      this.fitValues(v, c);
+      // (only what this light can show: a cue that names a colour for a dimmer reads as if it had one)
+      const can: Record<string, boolean> = { color: c.color, white: c.white, amber: c.amber, uv: c.uv, cct: c.cct, pan: c.position, tilt: c.position, strobe: c.strobe, zoom: c.beam, focus: c.beam, iris: c.beam, frost: c.beam, intensity: true };
+      for (const k of Object.keys(v)) if (can[k] === false) delete (v as Record<string, unknown>)[k];
+      if (cells && src.cells > 1 && c.cells === src.cells) v.cells = cells;
+      if (Object.keys(v).length) values[fid] = v;
+    }
+    return { values, none };
+  }
+  // ...as a new cue at the end of a list (the one open in Program, else the one GO plays; none: a
+  // new list "My looks"); one undo step
+  insertLook(id: string, listId?: string): { list: string; cue: string; lights: number; none: string[] } | undefined {
+    const look = this.myLooks.find((l) => l.id === id), here = this.lookHere(id);
+    if (!look || !here || this.guest.refuse('record')) return undefined;
+    if (!Object.keys(here.values).length) { ui.toast(`None of this show's lights can play "${look.name}"`, 5000); return undefined; }
+    this.checkpoint();
+    let l = this.show.cueLists.find((x) => x.id === (listId ?? this.currentList)) ?? this.liveList ?? this.show.cueLists.find((x) => !isFogTimer(x));
+    if (!l) { this.show.cueLists.push({ id: newId('l'), name: 'My looks', cues: [], end: 'stop', play: false }); l = this.show.cueLists[this.show.cueLists.length - 1]; }
+    const cue = { id: newId('c'), name: look.name, values: here.values, fade: look.fade, advance: { mode: 'manual' as const } };
+    l.cues.push(cue);
+    this.currentList = l.id;
+    this.markDirty(0);
+    return { list: l.id, cue: cue.id, lights: Object.keys(here.values).length, none: here.none };
+  }
+  // ...into the programmer, to look at it (and record or update from there)
+  lookToProgrammer(id: string): number {
+    const here = this.lookHere(id);
+    if (!here) return 0;
+    this.programmer = here.values;
+    this.selected = Object.keys(here.values);
+    return this.selected.length;
+  }
   // A show file's own types that My fixtures doesn't have (R34-8): in that show only, offered once in a
   // warning that stays a while (Keep in My fixtures). The manager (ui/MyFixtures.svelte) has them too.
   typesOffer = $state.raw<{ show: string; types: FixtureType[] }>({ show: '', types: [] });
@@ -4689,9 +4762,9 @@ class App {
     let types: FixtureType[] = [];
     try { types = await listMyTypes(); } catch { /* none kept here */ }
     const name = `luxdmx-backup-${new Date().toISOString().slice(0, 10)}.zip`;
-    download(new Blob([makeBackup({ shows, types }) as Uint8Array<ArrayBuffer>], { type: 'application/zip' }), name);
+    download(new Blob([makeBackup({ shows, types, looks: this.myLooks }) as Uint8Array<ArrayBuffer>], { type: 'application/zip' }), name);
     this.markFileSaved(shows.map((x) => x.id));
-    ui.toast(`Saved ${name}: ${shows.length} show${shows.length === 1 ? '' : 's'}${types.length ? ` and ${types.length} of My fixtures` : ''}. Shows, "Open a backup" brings them back, here or on another computer.`, 8000);
+    ui.toast(`Saved ${name}: ${shows.length} show${shows.length === 1 ? '' : 's'}${types.length ? `, ${types.length} of My fixtures` : ''}${this.myLooks.length ? `, ${this.myLooks.length} of My looks` : ''}. Shows, "Open a backup" brings them back, here or on another computer.`, 8000);
     return { shows: shows.length, types: types.length, name };
   }
   // A backup put back. A show that's here already is asked about (Replace it, Keep both, or left as
@@ -4731,10 +4804,13 @@ class App {
     });
     const known = new Set(this.myTypes.map((t) => t.id)), theirs = b.types.filter((t) => !known.has(t.id));
     const typesIn = await this.rememberAll(theirs);
+    // (My looks that aren't here come in; one of the same id here stays as it is)
+    const looksIn = (b.looks ?? []).filter((l) => !this.myLooks.some((m) => m.id === l.id));
+    if (looksIn.length) this.addLooks(looksIn);
     await this.refreshShows();
     const n = (a: string[]) => a.length, parts = [
       n(r.added) && `${n(r.added)} added`, n(r.replaced) && `${n(r.replaced)} replaced`, n(r.copies) && `${n(r.copies)} kept as a copy`,
-      n(r.same) && `${n(r.same)} already here as they are`, n(r.skipped) && `${n(r.skipped)} left out`, typesIn && `${typesIn} of My fixtures added`,
+      n(r.same) && `${n(r.same)} already here as they are`, n(r.skipped) && `${n(r.skipped)} left out`, typesIn && `${typesIn} of My fixtures added`, looksIn.length && `${looksIn.length} of My looks added`,
     ].filter(Boolean);
     ui.toast(`Backup opened: ${parts.join(', ') || 'nothing in it'}.`, 7000);
     if (b.notes?.length) ui.warn(`From the backup's My fixtures: ${b.notes.slice(0, 3).join('; ')}${b.notes.length > 3 ? '; …' : ''}`, 12000);
@@ -5327,6 +5403,8 @@ class App {
 }
 
 // (letters of any language stay: "Bühnenshow Größe" was saved as B_hnenshow_Gr_e)
+// My looks as kept, each mended (one that can't be used is left out, the rest stay)
+function readMyLooks(): MyLook[] { return MY_LOOKS.get().map(mendLook).filter((l): l is MyLook => !!l); }
 const fileName = (s: Show) => (s.meta.name || 'show').replace(/[^\p{L}\p{N}_-]+/gu, '_');
 // a show file's name with when it was saved ("Tour 2026-12-23 18.40"): two laptops' copies tell apart
 const p2 = (n: number) => String(n).padStart(2, '0');

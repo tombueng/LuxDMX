@@ -1068,6 +1068,26 @@ mends each one as it mends a show's types and leaves out what it can't use (and 
 ones, which every app has); unknown fields are kept like everywhere. A newer `version` is read as
 far as it goes.
 
+## Looks on their own (.luxdmx-looks.json)
+
+My looks (looks kept for every show in a browser) as a file, **Save as a file** in My looks:
+
+```json
+{ "format": "luxdmx-looks", "version": 1, "looks": [ {
+  "id": "look1", "name": "Warm bar", "made": "2026-12-25T10:00:00Z", "from": "Hotel Krone", "fade": 3,
+  "lights": [ { "name": "Front L", "kind": "par", "x": 0.2, "y": 0.3, "groups": ["Front"], "cells": 0,
+                "values": { "intensity": 1, "color": { "r": 1, "g": 0.5, "b": 0 } } } ] } ] }
+```
+
+A look names no fixture ids: each of its lights is described by `kind` (`par`, `mover`, `bar`,
+`strobe`, `dimmer`, `other`), the names of the `groups` it was in, its place on the plan (`x`, `y`,
+0 to 1) and how many `cells` it had, with `values` as in a cue (Values, above) but only plain numbers
+and colours of `intensity`, `white`, `amber`, `uv`, `cct`, `pan`, `tilt`, `strobe`, `zoom`, `focus`,
+`iris`, `frost`, `color` and single `cells` (no presets, no `raw`, no wheel slots, no fog or machine
+attributes). `fade` is seconds (0 to 60). A reader leaves out what it can't use (a light of kind
+`fog` or `sfx`, values outside 0 to 1 are brought into range, a look with no light left goes).
+A backup of all shows (`luxdmx-backup-<date>.zip`, STORAGE.md) carries them as `my-looks.json`, named by `looks` in its `backup.json`.
+
 ## A show with its songs (.luxdmx.zip)
 
 "Save with its songs" writes a plain zip:

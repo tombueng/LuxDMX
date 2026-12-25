@@ -139,7 +139,7 @@
       { label: app.remote.on ? `Phone as a remote (${app.remote.phones} connected)` : 'Phone as a remote…', icon: 'phone', run: () => (ui.modal = 'remote') },
       { label: 'Timetable (looks by the clock)…', icon: 'clock', run: () => (ui.modal = 'schedule') },
       { label: 'Rig costs and parts list…', icon: 'grid', run: () => (ui.modal = 'bom') },
-      ...(!app.locked ? [{ label: 'My fixtures (the types kept in this browser)…', icon: 'folder', run: () => (ui.modal = 'myFixtures') }] : []),
+      ...(!app.locked ? [{ label: 'My fixtures (the types kept in this browser)…', icon: 'folder', run: () => (ui.modal = 'myFixtures') }, { label: 'My looks (looks for every show)…', icon: 'palette', run: () => (ui.modal = 'myLooks') }] : []),
       { heading: 'Files and paper' },
       { label: 'Save the show as a file', icon: 'download', keys: 'Ctrl+Shift+S', run: () => app.exportShow() },
       ...(!app.locked ? [{ label: 'Versions of this show (what changed, go back)…', icon: 'clock', run: () => (ui.modal = 'versions') }, { label: `Notes (the designer's)${app.show.notes?.some((n) => !n.done) ? `: ${app.show.notes.filter((n) => !n.done).length} open` : ''}…`, icon: 'note', keys: 'Alt+N', run: () => (ui.modal = 'notes') }] : []),

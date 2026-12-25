@@ -236,3 +236,92 @@ describe('R34-7 the install handover for the client', () => {
     expect(bare).toContain('Call: <span class="line">');
   });
 });
+
+describe('R34-9 My looks: kept across shows, put on another show\'s lights', () => {
+  // a show with a front of 2 RGB PARs (group Front), a head, a fog machine; a look on all of them
+  async function source() {
+    const r = await freshApp();
+    const { app } = r;
+    app.show.meta.name = 'Bar A';
+    app.show.fixtures.push(
+      { id: 'a1', name: 'Front L', typeId: 'gen-rgb', mode: '', universe: 0, address: 1, x: 0.2, y: 0.3 },
+      { id: 'a2', name: 'Front R', typeId: 'gen-rgb', mode: '', universe: 0, address: 4, x: 0.8, y: 0.3 },
+      { id: 'h1', name: 'Head', typeId: 'gen-mover8', mode: '', universe: 0, address: 10, x: 0.5, y: 0.7 },
+      { id: 'fg', name: 'Fog', typeId: 'gen-fog', mode: '', universe: 0, address: 20, x: 0.5, y: 0.9 },
+    );
+    app.show.groups.push({ id: 'g', name: 'Front', fixtures: ['a1', 'a2'] });
+    app.show.presets.push({ id: 'pr', name: 'Amber', kind: 'color', values: { color: { r: 1, g: 0.5, b: 0 } } });
+    app.show.cueLists.push({ id: 'L', name: 'Moods', end: 'stop', cues: [{ id: 'c1', name: 'Warm bar', fade: 3, advance: { mode: 'manual' }, values: {
+      a1: { intensity: 1, color: { preset: 'pr' } }, a2: { intensity: 0.5, color: { r: 0, g: 0, b: 1 } }, h1: { intensity: 0.8, pan: 0.25, tilt: 0.6, gobo: 0.3, raw: { 5: 200 } }, fg: { fog: 1 } } }] });
+    app.checkpoint();
+    return r;
+  }
+  it('kept by kind, group and place, presets looked up, no fog, no gobo or raw', async () => {
+    const { app } = await source();
+    const look = app.keepCueLook('L', 'c1');
+    expect(look.name).toBe('Warm bar');
+    expect(look.fade).toBe(3);
+    expect(look.from).toBe('Bar A');
+    expect(look.lights.map((l: any) => [l.name, l.kind, l.groups])).toEqual([['Front L', 'par', ['Front']], ['Front R', 'par', ['Front']], ['Head', 'mover', []]]);
+    expect(look.lights[0].values).toEqual({ intensity: 1, color: { r: 1, g: 0.5, b: 0 } });
+    expect(look.lights[2].values).toEqual({ intensity: 0.8, pan: 0.25, tilt: 0.6 });
+    // kept in this browser: a new app (another show) has it
+    const { app: b } = await freshApp({ keepStorage: true });
+    expect(b.myLooks.map((l: any) => l.name)).toEqual(['Warm bar']);
+  });
+  it('another show: by group name, then by kind spread over all, fog never; one undo step; into the programmer', async () => {
+    const { app } = await source();
+    const look = app.keepCueLook('L', 'c1');
+    const { app: b } = await freshApp({ keepStorage: true });
+    await b.newShow();
+    // 8 PARs: 2 in a group "front" (other case), 6 in a row behind; an RGBW bar; a fog machine
+    for (let i = 0; i < 8; i++) b.show.fixtures.push({ id: `p${i}`, name: `PAR ${i + 1}`, typeId: i < 2 ? 'gen-rgb' : 'gen-drgbw', mode: '', universe: 0, address: 1 + i * 5, x: i < 2 ? 0.3 + i * 0.4 : (i - 2) / 5, y: i < 2 ? 0.2 : 0.6 });
+    b.show.fixtures.push({ id: 'fog', name: 'Fog', typeId: 'gen-fog', mode: '', universe: 0, address: 100, x: 0.5, y: 0.9 });
+    b.show.groups.push({ id: 'gf', name: 'front', fixtures: ['p0', 'p1'] });
+    b.show.cueLists.push({ id: 'M', name: 'Main', end: 'stop', cues: [] });
+    b.checkpoint();
+    const here = b.lookHere(look.id);
+    // the group: left gets the left one (amber, full), right the right one (blue, half)
+    expect(here.values.p0).toEqual({ intensity: 1, color: { r: 1, g: 0.5, b: 0 } });
+    expect(here.values.p1).toEqual({ intensity: 0.5, color: { r: 0, g: 0, b: 1 } });
+    // the row behind: left half from the left PAR, right half from the right one
+    expect([2, 3, 4, 5, 6, 7].map((i) => here.values[`p${i}`].intensity)).toEqual([1, 1, 1, 0.5, 0.5, 0.5]);
+    expect(here.values.fog).toBeUndefined();
+    expect(here.none).toEqual([]);
+    const r = b.insertLook(look.id, 'M');
+    expect(r).toMatchObject({ list: 'M', lights: 8 });
+    const cue = b.show.cueLists[0].cues[0];
+    expect([cue.name, cue.fade, Object.keys(cue.values).length]).toEqual(['Warm bar', 3, 8]);
+    b.undo();
+    expect(b.show.cueLists[0].cues).toEqual([]);
+    expect(b.lookToProgrammer(look.id)).toBe(8);
+    expect(Object.keys(b.programmer)).toHaveLength(8);
+    // a show with no list: a list "My looks" is made for it
+    const { app: c } = await freshApp({ keepStorage: true });
+    await c.newShow();
+    c.show.fixtures.push({ id: 'd', name: 'Dim', typeId: 'gen-dimmer', mode: '', universe: 0, address: 1, x: 0.5, y: 0.5 });
+    c.checkpoint();
+    const r2 = c.insertLook(look.id);
+    expect(c.show.cueLists.map((l: any) => l.name)).toEqual(['My looks']);
+    expect(c.show.cueLists[0].cues[0].values.d).toEqual({ intensity: 1 });       // (a dimmer: the PAR's level, no colour)
+    expect(r2.lights).toBe(1);
+  });
+  it('a looks file: out and in, mended; a backup carries them', async () => {
+    const { app } = await source();
+    const look = app.keepCueLook('L', 'c1');
+    const { looksFileText, readLooksFile, mendLook } = await import('./model/lookLib');
+    const notes: string[] = [];
+    const back = readLooksFile(looksFileText([look, { id: 'x', name: 'bad', lights: 'no' } as any, { ...look, id: 'fogonly', lights: [{ kind: 'fog', values: { fog: 1 } }] }]), notes);
+    expect(back.map((l) => l.id)).toEqual([look.id]);
+    expect(notes[0]).toMatch(/2 of its looks couldn't be used/);
+    expect(mendLook({ id: 'h', name: 'H', lights: [{ kind: 'par', x: 9, values: { intensity: 7, fog: 1, color: { r: 2, g: 0, b: 0 } } }] })!.lights[0]).toMatchObject({ x: 1, values: { intensity: 1, color: { r: 1, g: 0, b: 0 } } });
+    expect(() => readLooksFile('{"format":"luxdmx-types"}')).toThrow(/isn't a LuxDMX looks file/);
+    app.forgetLook(look.id);
+    expect(app.myLooks).toEqual([]);
+    expect(app.addLooks(back)).toBe(1);
+    const { makeBackup, readBackup } = await import('./store/backup');
+    const b = readBackup(makeBackup({ shows: [], types: [], looks: app.myLooks }));
+    expect(b.looks?.map((l) => l.name)).toEqual(['Warm bar']);
+    expect(readBackup(makeBackup({ shows: [], types: [] })).looks).toBeUndefined();
+  });
+});

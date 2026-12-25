@@ -195,6 +195,8 @@ export const FILE_SAVED = kept<Record<string, string>>('luxdmx.seq.filesaved', 1
 export const SHOW_SORT = kept<'changed' | 'name' | 'client'>('luxdmx.seq.showsort', 1, 'changed', {}, oneOf('changed', 'name', 'client'));
 // the backup nudge (ui/backupNudge.ts) put off until then (ms since 1970; 0: not put off)
 export const BACKUP_NUDGE = kept('luxdmx.seq.backupnudge', 1, 0, {}, isNum);
+// My looks (R34-9, model/lookLib.ts): looks kept for every show in this browser, each mended as it's read
+export const MY_LOOKS = kept<unknown[]>('luxdmx.seq.mylooks', 1, [], {}, Array.isArray);
 // ...and when the start last said it (it says it at most once a day)
 export const BACKUP_NUDGE_SAID = kept('luxdmx.seq.backupnudgeSaid', 1, 0, {}, isNum);
 export const HELD = kept<Record<string, { v: number; at: number }>>('luxdmx.seq.held', 1, {}, {}, isObj);

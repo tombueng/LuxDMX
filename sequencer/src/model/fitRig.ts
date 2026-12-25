@@ -10,12 +10,12 @@ import { capsOf, kindOf, modeOf, type FixtureKind } from './library';
 export interface FitLight { id: string; name: string; kind: FixtureKind; x: number; y: number }
 
 // the kinds that can stand in for one, nearest first (its own first)
-const NEAR: Record<FixtureKind, FixtureKind[]> = {
+export const NEAR: Record<FixtureKind, FixtureKind[]> = {
   par: ['par', 'bar', 'dimmer', 'strobe'], bar: ['bar', 'par', 'dimmer'], mover: ['mover', 'par'], dimmer: ['dimmer', 'par', 'bar'],
   strobe: ['strobe', 'par', 'bar'], fog: ['fog'], sfx: ['sfx'], other: ['other'],
 };
 // (rows, then left to right: a front row and a back row of PARs meet row by row)
-const byPlace = (a: FitLight, b: FitLight) => Math.round(a.y * 3) - Math.round(b.y * 3) || a.x - b.x;
+export const byPlace = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.round(a.y * 3) - Math.round(b.y * 3) || a.x - b.x;
 
 export function fitLights(s: Show, typeOf: (id: string) => FixtureType | undefined): FitLight[] {
   return s.fixtures.map((f) => ({ id: f.id, name: f.name, kind: kindOf(modeOf(typeOf(f.typeId), f.mode)), x: f.x, y: f.y }));

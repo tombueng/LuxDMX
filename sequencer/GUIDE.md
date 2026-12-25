@@ -2325,6 +2325,25 @@ name. Lists, cues or effects a file's buttons, timeline moments or look between 
 doesn't have are taken off when it opens, and that's said. Copy and paste works between shows too (cues find their
 lights by name).
 
+**My looks** (the menu ⋯, Ctrl+K "my looks"): your own looks for every show in this browser, the
+"Warm bar", "Shop window night" or "First dance" you'd otherwise build again for each client. A
+cue's menu has **Keep in My looks (for other shows)**, and My looks has **Keep the programmer as a
+look** (also Ctrl+K while the programmer holds something). A look is kept by what each of its lights
+is (a colour light, a head, a bar, a dimmer), the groups it was in and where it stood on the plan,
+with what it showed: level, colour (presets looked up), white, amber, UV, colour temperature, where a
+head points, zoom, focus, iris, frost, strobe, and a pixel light's single cells. Gobos, prisms, a
+light's own programs and raw channels stay behind (the same number is another gobo on another light),
+and so do fog, haze and the effect machines: a look from the library never fogs or fires anything.
+**Put in** adds it as the last cue of the list picked at the top (Put into; a show with no list gets
+a list "My looks"), one Ctrl+Z; the eye button puts it in the programmer instead, to look at it and
+Record it where you want. Each row says how it lands here ("on 8 lights here, nothing for 1"). It
+lands by group name first (the look's Front onto this show's Front, any case), then by kind the way
+**Play it on another show's rig** fits a guest's lights (PARs on PARs, a near kind when there's none:
+a PAR's level for a dimmer), spread over all of them left to right in rows: two PARs in the look and
+eight here, the left four get the left one. A light only gets what it can show. Rename, forget,
+**Save as a file** (one, the picked ones or all: `.luxdmx-looks.json`, FORMAT.md) and **Bring in a
+file…** are there too; a backup of all shows carries My looks as well.
+
 **A file that names other boxes** (a guest's show, made at home with their own box): the boxes this
 laptop is using are this room's, and a file never takes them away by itself. When a box is connected
 here and the file doesn't name it, it asks: **Keep my boxes** (also what closing the question does)
@@ -2336,7 +2355,7 @@ warning. The top bar never says *On stage* while no box takes it: then it says *
 (on a phone *No box*).
 
 **Back up all shows** (Shows, or Ctrl+K "backup") saves every show in this browser in one
-`luxdmx-backup-<date>.zip`, with My fixtures. Each show is in it as an ordinary show file, so one
+`luxdmx-backup-<date>.zip`, with My fixtures and My looks. Each show is in it as an ordinary show file, so one
 can be opened on its own too. **Open a backup…** brings them back: a show that isn't here comes
 in as it is; one that is (the same show, or another of that name) is asked about first: **Keep
 both** adds the backup's as "(from the backup)", **Replace it** puts it in place of the one here,
