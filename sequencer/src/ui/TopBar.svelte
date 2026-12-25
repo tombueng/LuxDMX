@@ -144,6 +144,7 @@
       ...(!app.locked ? [{ label: 'Versions of this show (what changed, go back)…', icon: 'clock', run: () => (ui.modal = 'versions') }, { label: `Notes (the designer's)${app.show.notes?.some((n) => !n.done) ? `: ${app.show.notes.filter((n) => !n.done).length} open` : ''}…`, icon: 'note', keys: 'Alt+N', run: () => (ui.modal = 'notes') }] : []),
       ...(canShareFiles ? [{ label: 'Send the show to another device…', icon: 'upload', run: () => void app.shareShow() }] : []),
       { label: 'Print the patch (addresses, DIP switches)', icon: 'printer', run: () => { if (!app.printPatch()) ui.toast('The browser blocked the new tab: allow popups for this page'); } },
+      ...(!app.locked ? [{ label: 'The patch as a spreadsheet (CSV in and out)…', icon: 'grid', run: () => (ui.modal = 'patchCsv') }] : []),
       { label: 'Print a cue sheet', icon: 'printer', run: () => { if (!app.printCueSheet()) ui.toast('The browser blocked the new tab: allow popups for this page'); } },
       { label: 'Cue sheet as CSV (spreadsheet)', icon: 'download', run: () => app.exportCsv() },
       { label: 'The rig as MVR (Vectorworks, grandMA3, Capture)', icon: 'download', disabled: !app.show.fixtures.length, run: () => app.exportMvr() },

@@ -152,6 +152,7 @@
     cmd('DMX output: every channel, live (monitor)', 'grid', () => (ui.modal = 'monitor'));
     cmd('Hand over to somebody else: what plays, the keys, lock it, print it', 'printer', () => (ui.modal = 'handover'), undefined, 'handover stand-in operator replacement card sheet');
     cmd('Print the patch: addresses and DIP switches', 'printer', () => app.printPatch(), undefined, 'dip setup sheet paper');
+    cmd('The patch as a spreadsheet (CSV in and out)', 'grid', () => (ui.modal = 'patchCsv'), undefined, 'csv excel import export patch list spreadsheet');
     cmd('MIDI controller: use pads and faders (learn them in Live, Edit)', 'live', () => { app.view = 'live'; ui.toast('In Live: MIDI (top) switches it on; Edit, pick a button, Learn, then touch the pad', 6000); });
     cmd('Colours from a picture', 'image', () => colorsFromPicture(), undefined, 'poster photo album cover image palette flyer');
     if (s.fixtures.length) cmd('Check the patch: light one fixture at a time', 'sun', () => (ui.modal = 'patchCheck'));

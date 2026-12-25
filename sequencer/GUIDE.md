@@ -2467,6 +2467,24 @@ switches drawn for fixtures that set their address with little switches (the fix
 shows them too). Show files can be
 checked against `schema/luxdmx-show.schema.json`.
 
+**The patch as a spreadsheet** (the menu ⋯, top right, or Ctrl+K "csv"): **Save the patch as CSV**
+writes one row per light (No, Name, Maker, Type, Mode, Universe, Address, Groups, Channels), the
+universe as the app numbers it (sACN is one higher, see Universes). **Open a CSV…** reads one back:
+the first row says what the columns are (any order, and what spreadsheets call them: Fixture or Label
+for the name, Manufacturer, Model, Personality, Univ, DMX or Start for the address, Position or Group,
+German headings too), a comma, a semicolon or a tab between the cells. A row finds its light by its
+name (else by its No); a name that isn't here is a new light, of a type this show, My fixtures or the
+built-in ones have (the library online isn't asked: add one light of a new model once, then open the
+file again). "1.101" in the address column is universe 1, address 101. Before anything changes the
+dialog lists every row with what it does: New, the changes (universe 0 to 1, address 2 to 5, into
+Back, out of Front), As it is, or Left out with the reason (a type that isn't here, a number that
+isn't one, an address that runs past 512); a mode that isn't there (the first one then) and lights
+that would share channels are said on their row. With a Groups column each light ends up in exactly
+the groups it lists (new ones are made, the app's own groups aren't touched); without one the groups
+stay. Lights that aren't in the file stay as they are. **Apply** is one step: Ctrl+Z takes the whole
+file back. Desks' own formats (MA2 XML, ChamSys, Avolites, Onyx) don't come in or go out; MVR and
+QLC+ do (above).
+
 **Rig costs and parts list** (Ctrl+K "costs", "bom" or "parts list"; the menu ⋯, top right; or
 Shows): what the rig of this show would take and cost, as an estimate. The lights by type, each
 priced by what it is (a spot, wash or beam head, a moving bar, an LED PAR, a white light, a blinder,

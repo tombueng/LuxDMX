@@ -6,6 +6,7 @@
 import { planToWorld, roomFor } from './stage3d/geometry';
 import { reconcile } from './model/reconcile';
 import { placeNew } from './model/place';
+import { patchCsv, planPatch, readPatchCsv, type PlanItem } from './model/patchCsv';
 import { freezeGroupNumbers, nextGroupNumber } from './model/groupnum';
 import { focusEntry, focusOf, hangOf, putFocus, putHang, putRoom, roomOf, sameHang } from './model/venueKeep';
 import { positionsToPresets, type PositionPass } from './model/positionPresets';
@@ -4697,6 +4698,65 @@ class App {
   }
   printHandover() { return openPaper(handoverHtml(this.forPaper(), this.handover())); }
   printPatch() { return openPaper(patchSheetHtml(this.forPaper())); }
+  // The patch as a spreadsheet and back (model/patchCsv.ts, R34-11): out as CSV the way this browser
+  // writes numbers (a German one gets ';'); in: read, shown row by row (ui/PatchCsv.svelte), applied as
+  // one undo step
+  exportPatchCsv() {
+    const decimal = (1.5).toLocaleString().includes(',') ? ',' : '.';
+    download(new Blob(['\uFEFF' + patchCsv($state.snapshot(this.show) as Show, (id) => this.types.get(id), decimal)], { type: 'text/csv;charset=utf-8' }), `${fileName(this.show)}-patch.csv`);
+  }
+  patchPlan(text: string): { items: PlanItem[]; problem: string } {
+    const r = readPatchCsv(text);
+    if (r.problem) return { items: [], problem: r.problem };
+    const known = [...this.types.values(), ...this.myTypes.filter((t) => !this.types.has(t.id))];
+    return { items: planPatch(r.rows, $state.snapshot(this.show) as Show, known), problem: '' };
+  }
+  applyPatchPlan(items: PlanItem[]): { added: number; changed: number } {
+    const todo = items.filter((it) => it.kind === 'new' || it.kind === 'change');
+    if (!todo.length || this.guest.refuse('patch')) return { added: 0, changed: 0 };
+    this.checkpoint();
+    const typeHere = (id: string) => {
+      const t = this.types.get(id) ?? this.myTypes.find((x) => x.id === id);
+      return !t ? undefined : t.source === 'generic' || this.types.has(t.id) ? t : this.types.get(this.addType(t, false));
+    };
+    const fresh = todo.filter((it) => it.kind === 'new');
+    const spots = placeNew(this.show.fixtures, fresh.length);
+    let added = 0, changed = 0;
+    const touched: { id: string; groups?: string[] }[] = [];
+    for (const it of todo) {
+      const t = typeHere(it.typeId!);
+      if (!t) continue;
+      if (it.kind === 'new') {
+        const id = newId('f'), at = spots[added];
+        this.show.fixtures.push({ id, name: it.name, typeId: t.id, mode: modeOf(t, it.mode ?? '')?.name ?? '', universe: it.universe!, address: it.address!, x: at.x, y: at.y });
+        touched.push({ id, groups: it.groups }); added++;
+        continue;
+      }
+      const f = this.show.fixtures.find((x) => x.id === it.fixture);
+      if (!f) continue;
+      if (f.typeId !== t.id || (modeOf(t, f.mode)?.name ?? '') !== (it.mode ?? modeOf(t, f.mode)?.name ?? '')) this.swapType(f, t, it.mode ?? '');
+      f.universe = it.universe!; f.address = it.address!;
+      if (f.absent) delete f.absent;
+      if (it.rename) f.name = it.rename;
+      touched.push({ id: f.id, groups: it.groups }); changed++;
+    }
+    // the groups the file names: each light in exactly those of the groups made by hand (new ones made)
+    const norm = (n: string) => n.trim().toLowerCase();
+    for (const { id, groups } of touched) {
+      if (!groups) continue;
+      for (const g of this.show.groups) if (!g.auto && g.fixtures.includes(id) && !groups.some((n) => norm(n) === norm(g.name))) g.fixtures = g.fixtures.filter((x) => x !== id);
+      for (const n of groups) {
+        let g = this.show.groups.find((x) => !x.auto && norm(x.name) === norm(n));
+        if (!g) { g = { id: newId('g'), name: n, fixtures: [] }; this.show.groups.push(g); g = this.show.groups[this.show.groups.length - 1]; }
+        if (!g.fixtures.includes(id)) g.fixtures.push(id);
+      }
+    }
+    numberFixtures(this.show.fixtures);
+    if (added) this.aimStandard();
+    this.engine.refresh();
+    this.markDirty(0);
+    return { added, changed };
+  }
   // (as this browser writes numbers: a German one gets ';' and 2,5; with the byte-order mark a
   // spreadsheet reads it as UTF-8, umlauts and all)
   exportCsv() {
