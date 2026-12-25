@@ -7,6 +7,8 @@ export interface ShowMeta {
   name: string;
   modified: string;      // ISO time: when the show last changed (not only saved)
   sid?: string;          // the show's own id (meta.id), the same on another laptop
+  client?: string;       // who it's for, the venue (meta.client, R34-10)
+  created?: string;      // ISO time it was made (meta.created): for the backup nudge (none in records from before)
   fixtures: number;
   cues: number;
   thumb: string;         // SVG markup of the stage

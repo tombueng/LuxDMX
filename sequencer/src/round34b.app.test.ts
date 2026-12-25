@@ -1,13 +1,15 @@
 // @vitest-environment happy-dom
 // Round 34, batch B (review 34: a rental company / installer with many shows for many clients):
 // R34-11 the patch as a CSV, out and back in (tolerant columns, a preview, one undo step);
-// R34-8 a show file's own types stay in the show unless kept, My fixtures managed, types as a file.
+// R34-8 a show file's own types stay in the show unless kept, My fixtures managed, types as a file;
+// R34-10 who a show is for (meta.client), the backup nudge.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { freshApp, smallShow } from './app.harness';
 import { parseCsv, columnsOf, readPatchCsv, planPatch, patchCsv } from './model/patchCsv';
 import { typeMap } from './model/library';
 import type { FixtureType, Show } from './model/types';
 import { readTypesFile, typesFileText } from './store/typesFile';
+import { parseShow, serializeShow } from './model/format';
 
 afterEach(() => { vi.doUnmock('./store/shows'); });
 // the browser's store for My fixtures and the shows, in memory
@@ -139,5 +141,46 @@ describe('R34-8 My fixtures: asked, managed, shared', () => {
     expect(notes.join('; ')).toMatch(/3 of its types couldn't be used/);
     expect(() => readTypesFile('{"format":"luxdmx-show"}')).toThrow(/isn't a LuxDMX fixture types file/);
     expect(() => readTypesFile('nope')).toThrow(/readable JSON/);
+  });
+});
+
+describe('R34-10 many shows: client, search and sort, a backup nudge', () => {
+  it('who a show is for: kept in the file (1.9.0), mended, in the list record; an old file opens and saves as it was', async () => {
+    const { app } = await freshApp();
+    await app.setClient(app.showId, '  Hotel Krone, bar  ');
+    expect(app.show.meta.client).toBe('Hotel Krone, bar');
+    expect((app as any).metaOf().client).toBe('Hotel Krone, bar');
+    app.undo();
+    expect(app.show.meta.client).toBeUndefined();
+    const notes: string[] = [];
+    const s = parseShow(JSON.stringify({ ...JSON.parse(fileWith([])), meta: { name: 'X', created: '2026-01-01T00:00:00Z', modified: '2026-01-01T00:00:00Z', client: 42 }, settings: { bpm: 120, contact: '   ' } }), notes);
+    expect(s.meta.client).toBeUndefined();
+    expect(s.settings.contact).toBeUndefined();
+    const long = parseShow(JSON.stringify({ ...JSON.parse(fileWith([])), meta: { name: 'X', created: '2026-01-01T00:00:00Z', modified: '2026-01-01T00:00:00Z', client: 'c'.repeat(300) }, settings: { bpm: 120, contact: 'k'.repeat(900) } }));
+    expect([long.meta.client!.length, long.settings.contact!.length]).toEqual([120, 500]);
+    // an old file without them: the same file but its version
+    const old = JSON.parse(fileWith([BAR]));
+    const again = JSON.parse(serializeShow(parseShow(JSON.stringify(old))));
+    expect(again.formatVersion).toBe('1.9.0');
+    expect(again.meta.client).toBeUndefined();
+    expect(again.settings.contact).toBeUndefined();
+  });
+  it('the nudge: shows with changes in no file for two weeks, never empty ones; put off for a week', async () => {
+    const { atRisk, nudgeText, nudgeOff, putOff } = await import('./ui/backupNudge');
+    const day = 864e5, now = Date.parse('2026-12-25T12:00:00Z');
+    const m = (id: string, modified: number, created?: number, fixtures = 3) => ({ id, name: id, modified: new Date(modified).toISOString(), ...(created ? { created: new Date(created).toISOString() } : {}), fixtures, cues: 1, thumb: '' });
+    const shows = [
+      m('never old', now - 1 * day, now - 20 * day), m('never new', now - 1 * day, now - 3 * day), m('empty', now - 30 * day, now - 30 * day, 0),
+      m('saved old changed', now - 2 * day), m('saved old same', now - 30 * day), m('saved new changed', now - 1 * day), m('no created', now - 15 * day),
+    ].map((x) => (x.name === 'empty' ? { ...x, cues: 0 } : x));
+    const saved = { 'saved old changed': new Date(now - 20 * day).toISOString(), 'saved old same': new Date(now - 20 * day).toISOString(), 'saved new changed': new Date(now - 3 * day).toISOString() };
+    const r = atRisk(shows, saved, now);
+    expect(r.map((x) => x.id)).toEqual(['never old', 'saved old changed', 'no created']);
+    expect(nudgeText(r)).toBe('3 shows ("never old", "saved old changed", "no created") have had changes in no file for over 14 days: they\'re only in this browser. A backup keeps them if this laptop goes');
+    expect(nudgeText(r.slice(0, 1))).toMatch(/^"never old" has had changes/);
+    expect(nudgeOff(now)).toBe(false);
+    putOff(7, now);
+    expect(nudgeOff(now + 6 * day)).toBe(true);
+    expect(nudgeOff(now + 8 * day)).toBe(false);
   });
 });

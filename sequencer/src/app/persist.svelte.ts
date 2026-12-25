@@ -143,6 +143,7 @@ export function setLocal(app: App, text: string) {
 export function metaOf(app: App, show = app.show, id = app.showId): ShowMeta {
   return {
     id, name: show.meta.name || 'Untitled', modified: (show === app.show ? app.changedAt : show.meta.changed) || new Date().toISOString(), ...(show.meta.id ? { sid: show.meta.id } : {}), fixtures: show.fixtures.length,
+    ...(show.meta.client ? { client: show.meta.client } : {}), ...(show.meta.created ? { created: show.meta.created } : {}),
     cues: show.cueLists.reduce((n, l) => n + l.cues.length, 0), thumb: stageSvg(show.fixtures, fittedLook(app), app.kinds, 160, 90, false, (id) => app.placesOf(id), (id) => app.caps(id).cells),
   };
 }
@@ -230,6 +231,19 @@ export async function duplicateShow(app: App, id: string) {
   await refreshShows(app);
 }
 
+// who a show is for (meta.client, R34-10): the open one as a step of its own, another one in its store
+export async function setClient(app: App, id: string, client: string) {
+  const c = client.trim().slice(0, 120);
+  if (id === app.showId) { app.checkpoint(); if (c) app.show.meta.client = c; else delete app.show.meta.client; app.markDirty(0); return; }
+  const text = await readShow(id);
+  const m = app.shows.find((x) => x.id === id);
+  if (!text || !m) return;
+  const s = parseShow(text);
+  if (c) s.meta.client = c; else delete s.meta.client;
+  const { client: _was, ...rest } = m;
+  await writeShow({ ...rest, ...(c ? { client: c } : {}) }, serializeShow(s));
+  await refreshShows(app);
+}
 export async function renameShow(app: App, id: string, name: string) {
   if (id === app.showId) { app.show.meta.name = name; app.checkpoint(); return; }
   const text = await readShow(id);

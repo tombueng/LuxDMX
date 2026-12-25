@@ -24,6 +24,8 @@ export function mendShow(s: any, notes: string[], d: Show): Show {
   if (!isObj(s.meta)) s.meta = {};
   for (const k of ['name', 'created', 'modified', 'app', 'id', 'changed']) if (s.meta[k] !== undefined && (typeof s.meta[k] !== 'string' || ((k === 'id' || k === 'changed') && !s.meta[k]))) delete s.meta[k];
   if (s.meta.changed !== undefined && Number.isNaN(Date.parse(s.meta.changed))) delete s.meta.changed;
+  // who it's for (1.9.0): words, at most 120 characters, or none
+  if (s.meta.client !== undefined) { if (typeof s.meta.client === 'string' && s.meta.client.trim()) s.meta.client = s.meta.client.trim().slice(0, 120); else delete s.meta.client; }
   s.meta = { ...d.meta, ...s.meta };
   s.outputs = { devices: [], ...(isObj(s.outputs) ? s.outputs : {}) };
   s.outputs.devices = objects(s.outputs.devices, 'Devices', note).filter((x) => typeof x.host === 'string');
@@ -230,6 +232,8 @@ function mendSettings(st: Obj, note: Note) {
   // the band's name: words, at most 60 characters, or none (their picture)
   if (st.bandName !== undefined) { if (typeof st.bandName === 'string' && st.bandName.trim()) st.bandName = st.bandName.trim().slice(0, 60); else delete st.bandName; }
   for (const k of ['lockPin', 'lockPage']) if (st[k] !== undefined && typeof st[k] !== 'string') delete st[k];
+  // who to call (1.9.0, the install handover): words, at most 500 characters, or none
+  if (st.contact !== undefined) { if (typeof st.contact === 'string' && st.contact.trim()) st.contact = st.contact.trim().slice(0, 500); else delete st.contact; }
   if (st.lockTouch !== undefined && st.lockTouch !== true) delete st.lockTouch;
   if (st.quiet !== undefined && st.quiet !== true) delete st.quiet;
   // the PIN kept as its hash (model/pin.ts): a show from before that kept the digits gets it now

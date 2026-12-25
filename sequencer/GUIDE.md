@@ -2337,6 +2337,17 @@ or iPhone: put the page on the Home Screen, then Safari keeps it). **Got it** or
 it isn't said again in this browser. A show's card says **changed since it was saved as a file** once it has been
 saved as a file (or in a backup) and changed after that.
 
+Many shows for many clients: each card can say who the show is for or where it plays (the people
+button on the card, **Client or venue**: "Hotel Krone, bar"; kept in the show file, `meta.client`,
+so it goes along with it). With two shows or more, Shows has a search (names and clients) and
+**Sort** by last changed, name or client (clients A to Z, the shows without one last); this browser
+keeps the sort. A gentle word about backups, too: when a show with lights or looks has had changes
+that are in no file for two weeks (never saved as a file or in a backup and made that long ago, or
+saved that long ago and changed since), Shows says which ones above the list, with **Back up all
+shows** and **Not now** (a week's quiet). When the app starts it says it once as well, at most once a
+day, and only in a quiet moment: never while a list or a song plays, on Live, on a locked page, for a
+guest or over a dialog.
+
 A show file only names its songs: their audio stays in the browser that loaded them (Save as file
 says so). **Save with its songs** (in Shows, when the show has songs of its own) writes one
 `.luxdmx.zip` with the show and every song's audio, and your own 3D venue if there is one. Open

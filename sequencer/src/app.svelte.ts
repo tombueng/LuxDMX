@@ -1513,6 +1513,7 @@ class App {
   private setShowId(id: string) { return store.setShowId(this, id); }
   duplicateShow(id: string) { return store.duplicateShow(this, id); }
   renameShow(id: string, name: string) { return store.renameShow(this, id, name); }
+  setClient(id: string, client: string) { return store.setClient(this, id, client); }
   deleteShow(id: string) { return store.deleteShow(this, id); }
   modeOf(fixtureId: string) { return this.modes.get(fixtureId); }
   // where a ring's or a matrix's pixels are: the light's own wiring when it has one, else its type's

@@ -13,9 +13,26 @@
   import { leaveStage } from './leave';
   import { FILE_LIMITS, tooBig } from '../store/zipLimits';
   import { isNewer, updateForNewer, updateLabel } from './newerFile';
+  import { SHOW_SORT } from '../store/kept';
+  import { atRisk, nudgeOff, nudgeText, putOff } from './backupNudge';
 
   let { onclose }: { onclose: () => void } = $props();
   let renaming = $state<string | null>(null);
+  // many shows for many clients (R34-10): a search over name and client, three ways to sort, who
+  // each show is for
+  let q = $state('');
+  let sort = $state(SHOW_SORT.get());
+  let clienting = $state<string | null>(null);
+  let client = $state('');
+  const words = $derived(q.trim().toLowerCase().split(/\s+/).filter(Boolean));
+  const shown = $derived.by(() => {
+    const l = app.shows.filter((s) => { const t = `${s.name} ${s.client ?? ''}`.toLowerCase(); return words.every((w) => t.includes(w)); });
+    const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
+    return sort === 'name' ? l.sort(byName) : sort === 'client' ? l.sort((a, b) => (a.client ? 0 : 1) - (b.client ? 0 : 1) || (a.client ?? '').localeCompare(b.client ?? '', undefined, { sensitivity: 'base' }) || byName(a, b)) : l;
+  });
+  let snoozed = $state(nudgeOff());
+  const risky = $derived(snoozed ? [] : atRisk(app.shows, app.fileSaved));
+  async function setClient() { const id = clienting; clienting = null; if (id) await app.setClient(id, client); }
   let name = $state('');
   let fileInput: HTMLInputElement;
   let err = $state('');
@@ -116,6 +133,9 @@
   </select> <button class="ghost link" onclick={() => { onclose(); void playDemo(true); }}>Play the demo with its intro</button></label>
 
   <h2>In this browser</h2>
+  {#if risky.length}
+    <p class="nudge" role="note">{nudgeText(risky)}. <button class="sm primary" onclick={() => app.backupAll()}>Back up all shows</button> <button class="sm ghost" onclick={() => { putOff(); snoozed = true; }}>Not now</button></p>
+  {/if}
   <div class="row backup">
     <button onclick={() => app.backupAll()} title="Every show here, and My fixtures, in one .zip: keep it somewhere safe"><Icon name="download" />Back up all shows</button>
     <button onclick={() => backupInput.click()} title="Bring back the shows of a backup: one that's here already is asked about first"><Icon name="upload" />Open a backup…</button>
@@ -128,8 +148,17 @@
       {#if space?.songs}<button class="ghost" onclick={free} disabled={freeing} title="Song files no show here uses any more (nor a version of one): they go from this browser, after a question">Free up space…</button>{/if}
     </div>
   {/if}
+  {#if app.shows.length > 1}
+    <div class="row find">
+      <input type="search" bind:value={q} placeholder="Search names and clients" aria-label="Search shows" />
+      <label>Sort <select value={sort} onchange={(e) => { sort = (e.currentTarget as HTMLSelectElement).value as typeof sort; SHOW_SORT.set(sort); }} aria-label="Sort shows">
+        <option value="changed">last changed</option><option value="name">name</option><option value="client">client</option>
+      </select></label>
+      {#if words.length}<span class="faint">{shown.length} of {app.shows.length}</span>{/if}
+    </div>
+  {/if}
   <div class="grid">
-    {#each app.shows as s (s.id)}
+    {#each shown as s (s.id)}
       <div class="card" class:cur={s.id === app.showId}>
         <!-- (the picture opens it too, for a mouse; the keyboard and a screen reader have the name: twenty "Open"s read badly) -->
         <button class="pic" onclick={() => open(s.id)} title="Open" tabindex="-1" aria-hidden="true"><img src={svgImage(s.thumb)} alt="" draggable="false" /></button>
@@ -141,16 +170,21 @@
           <!-- svelte-ignore a11y_autofocus -->
           <button class="title" data-show={s.id} autofocus={s.id === app.showId} ondblclick={() => startRename(s.id, s.name)} onclick={() => open(s.id)}>{s.name}</button>
         {/if}
+        {#if clienting === s.id}
+          <form onsubmit={(e) => { e.preventDefault(); void setClient(); }} class="row"><!-- svelte-ignore a11y_autofocus -->
+            <input bind:value={client} autofocus placeholder="Client or venue" onblur={() => void setClient()} onkeydown={(e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); clienting = null; } }} aria-label="Client or venue, {s.name}" style="flex:1" maxlength="120" /></form>
+        {:else if s.client}<div class="client">{s.client}</div>{/if}
         <div class="faint">{s.fixtures} fixtures · {s.cues} cues · {ago(s.modified)}{s.id === app.showId ? ' · open now' : ''}</div>
         {#if unsaved(s.id, s.modified)}<div class="faint since" title="Changed since it was last saved as a file">changed since it was saved as a file ({ago(unsaved(s.id, s.modified))})</div>{/if}
         <div class="toolbar">
           <button class="ghost" title="Rename" aria-label="Rename {s.name}" onclick={() => startRename(s.id, s.name)}><Icon name="edit" /></button>
+          <button class="ghost" title="Client or venue" aria-label="Client or venue of {s.name}" onclick={() => { clienting = s.id; client = s.client ?? ''; }}><Icon name="group" /></button>
           <button class="ghost" title="Duplicate" aria-label="Duplicate {s.name}" onclick={() => app.duplicateShow(s.id)}><Icon name="duplicate" /></button>
           <button class="ghost danger" title="Delete" aria-label="Delete {s.name}" onclick={async () => { if (await ui.confirm(`Delete "${s.name}"?`, 'It goes from this browser for good, with its songs no other show here uses (files you saved are not affected). This can\'t be undone.')) app.deleteShow(s.id); }}><Icon name="trash" /></button>
         </div>
       </div>
     {/each}
-    {#if !app.shows.length}<p class="muted">Nothing saved yet.</p>{/if}
+    {#if !app.shows.length}<p class="muted">Nothing saved yet.</p>{:else if !shown.length}<p class="muted">No show's name or client has "{q}".</p>{/if}
   </div>
 </Modal>
 
@@ -161,6 +195,9 @@
   .backup { margin: 0 0 .6rem; flex-wrap: wrap; align-items: center; }
   .keepnote { font-size: .82rem; color: var(--muted); }
   .since { font-style: italic; }
+  .client { font-size: .85rem; color: var(--text); }
+  .find { margin: 0 0 .6rem; align-items: center; gap: .6rem; } .find input { flex: 1; max-width: 22rem; } .find label { font-size: .85rem; color: var(--muted); display: flex; gap: .35rem; align-items: center; }
+  .nudge { border: 1px solid var(--orange); border-radius: var(--radius); padding: .45rem .6rem; margin: 0 0 .6rem; font-size: .88rem; }
   .space { font-size: .82rem; color: var(--muted); margin: -.2rem 0 .6rem; display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: .7rem; }
   .card { border: 1px solid var(--line); border-radius: var(--radius); padding: .45rem; background: var(--bg2); display: flex; flex-direction: column; gap: .25rem; }

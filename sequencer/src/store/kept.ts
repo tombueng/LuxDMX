@@ -191,6 +191,12 @@ export const KEEP_NOTE_SEEN = kept('luxdmx.seq.keepnote', 1, false, {}, isBool);
 // when each show was last saved as a file (or in a backup), by show id: its card says when it
 // changed since (ui/ShowManager.svelte)
 export const FILE_SAVED = kept<Record<string, string>>('luxdmx.seq.filesaved', 1, {}, {}, isObj);
+// Shows: how the list is sorted (R34-10)
+export const SHOW_SORT = kept<'changed' | 'name' | 'client'>('luxdmx.seq.showsort', 1, 'changed', {}, oneOf('changed', 'name', 'client'));
+// the backup nudge (ui/backupNudge.ts) put off until then (ms since 1970; 0: not put off)
+export const BACKUP_NUDGE = kept('luxdmx.seq.backupnudge', 1, 0, {}, isNum);
+// ...and when the start last said it (it says it at most once a day)
+export const BACKUP_NUDGE_SAID = kept('luxdmx.seq.backupnudgeSaid', 1, 0, {}, isNum);
 export const HELD = kept<Record<string, { v: number; at: number }>>('luxdmx.seq.held', 1, {}, {}, isObj);
 export const OUTPUT_LOCKED_LIVE = kept('luxdmx.seq.output', 1, false, { 1: (o) => o === 'live' }, isBool);
 export const OUTPUT_TAB = kept<'live' | 'blind'>('luxdmx.seq.output', 1, 'blind', { 1: (o) => (o === 'live' ? 'live' : 'blind') }, oneOf('live', 'blind'), 'session');

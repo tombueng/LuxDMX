@@ -117,3 +117,87 @@ test('R34-8 a colleague\'s file keeps its types in that show; My fixtures asks, 
   await d.getByRole('button', { name: 'Done' }).click();
   await expect(d).toBeHidden();
 });
+
+// ---------------------------------------------------------------- R34-10 many shows
+// three shows for clients, saved; `oldOne`: the first made 20 days ago and never in a file
+async function threeShows(page: Page, oldOne = false) {
+  await page.evaluate(async (old) => {
+    const a = (window as any).__luxdmx;
+    const mk = async (name: string, client: string, created?: string) => {
+      a.show.meta.name = name;
+      if (created) a.show.meta.created = created;
+      a.show.fixtures.push({ id: 'p1', name: 'P1', typeId: 'gen-dimmer', mode: '', universe: 0, address: 1, x: 0.3, y: 0.3 });
+      a.checkpoint(); a.markDirty(0); await a.flushSave();
+      if (client) await a.setClient(a.showId, client);
+      await a.flushSave();
+    };
+    await mk('Zeta bar', 'Hotel Krone', old ? new Date(Date.now() - 20 * 864e5).toISOString() : undefined);
+    await a.newShow(); await mk('Alpha wedding', '');
+    await a.newShow(); await mk('Mid shop', 'Bakery Huber');
+    await a.refreshShows();
+  }, oldOne);
+}
+const names = (d: ReturnType<Page['getByRole']>) => d.locator('.card button.title').allInnerTexts();
+
+test('R34-10 Shows: who each show is for, a search over names and clients, sorted by name, client or last change (kept)', async ({ page }) => {
+  await fresh(page);
+  await threeShows(page);
+  await page.locator('.top .show').click();
+  const d = page.getByRole('dialog', { name: 'Shows' });
+  await expect(d.locator('.card')).toHaveCount(3);
+  expect(await names(d)).toEqual(['Mid shop', 'Alpha wedding', 'Zeta bar']);
+  await expect(d.locator('.card', { hasText: 'Zeta bar' }).locator('.client')).toHaveText('Hotel Krone');
+  // a client set from the card
+  await d.getByRole('button', { name: 'Client or venue of Alpha wedding' }).click();
+  await d.getByLabel('Client or venue, Alpha wedding').fill('Schloss Elmau');
+  await d.getByLabel('Client or venue, Alpha wedding').press('Enter');
+  await expect(d.locator('.card', { hasText: 'Alpha wedding' }).locator('.client')).toHaveText('Schloss Elmau');
+  // the search finds a client
+  await d.getByLabel('Search shows').fill('krone');
+  expect(await names(d)).toEqual(['Zeta bar']);
+  await expect(d.locator('.find')).toContainText('1 of 3');
+  await d.getByLabel('Search shows').fill('');
+  await d.getByLabel('Sort shows').selectOption('name');
+  expect(await names(d)).toEqual(['Alpha wedding', 'Mid shop', 'Zeta bar']);
+  await d.getByLabel('Sort shows').selectOption('client');
+  expect(await names(d)).toEqual(['Mid shop', 'Zeta bar', 'Alpha wedding']);         // (Bakery, Hotel, Schloss)
+  // the client is in the show's file too
+  const file = await page.evaluate(() => JSON.parse((window as any).__luxdmx.fileText()));
+  expect(file.meta.client).toBe('Bakery Huber');
+  expect(file.formatVersion).toBe('1.9.0');
+  // the sort is kept over a reload
+  await page.reload();
+  await page.locator('.top .show').click();
+  await expect(page.getByRole('dialog', { name: 'Shows' }).getByLabel('Sort shows')).toHaveValue('client');
+});
+
+test('R34-10 a show with changes in no file for 20 days: Shows says so with Back up all shows; once a day at the start; Not now quiets it', async ({ page }) => {
+  await fresh(page);
+  await threeShows(page, true);
+  await page.locator('.top .show').click();
+  const d = page.getByRole('dialog', { name: 'Shows' });
+  await expect(d.locator('.nudge')).toContainText('"Zeta bar" has had changes in no file for over 14 days');
+  // the start says it too, in a quiet moment, a while after the app opened
+  await page.keyboard.press('Escape');
+  await expect(d).toBeHidden();
+  await page.reload();
+  await expect(page.locator('.toast')).toContainText('"Zeta bar" has had changes in no file for over 14 days', { timeout: 25_000 });
+  // (once a day: when it was said is kept)
+  expect(await page.evaluate(() => Date.now() - JSON.parse(localStorage.getItem('luxdmx.seq.backupnudgeSaid')!).data < 60e3)).toBe(true);
+  // a backup: the nudge is gone
+  await page.locator('.top .show').click();
+  await expect(d.locator('.nudge')).toBeVisible();
+  const [dl] = await Promise.all([page.waitForEvent('download'), d.locator('.nudge').getByRole('button', { name: 'Back up all shows' }).click()]);
+  expect(dl.suggestedFilename()).toMatch(/^luxdmx-backup-/);
+  await expect(d.locator('.nudge')).toHaveCount(0);
+  // Not now: quiet for a week (a show made old again)
+  await page.evaluate(() => localStorage.removeItem('luxdmx.seq.backupnudge'));
+  await page.evaluate(() => { const k = 'luxdmx.seq.filesaved', v = JSON.parse(localStorage.getItem(k)!); for (const id of Object.keys(v.data)) v.data[id] = new Date(Date.now() - 30 * 864e5).toISOString(); localStorage.setItem(k, JSON.stringify(v)); });
+  await page.evaluate(async () => { const a = (window as any).__luxdmx; a.show.fixtures[0].x = 0.7; a.checkpoint(); a.markDirty(0); await a.flushSave(); });
+  await page.reload();
+  await page.locator('.top .show').click();
+  await expect(d.locator('.nudge')).toContainText('in no file for over 14 days');
+  await d.locator('.nudge').getByRole('button', { name: 'Not now' }).click();
+  await expect(d.locator('.nudge')).toHaveCount(0);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('luxdmx.seq.backupnudge')!).data > Date.now() + 6 * 864e5)).toBe(true);
+});

@@ -13,6 +13,7 @@
   import { ui } from './ui/ui.svelte';
   import Intro from './ui/Intro.svelte';
   import { onMount, tick, untrack } from 'svelte';
+  import { nudgeOff, nudgeText, risky, saidToday, sayingNow } from './ui/backupNudge';
   type View = typeof app.view;
   // A view is built the first time it's opened and stays (hidden) when another one is shown, so
   // going back to it is instant and it is as it was left: the timeline's scroll, the live page,
@@ -47,6 +48,19 @@
     };
     later(1500, next);
     return () => { gone = true; clearTimeout(timer); };
+  });
+  // The backup nudge (R34-10), once a while after the start: only in a quiet moment (nothing playing,
+  // not on Live, not locked, no guest, no dialog), and not again for a week after Not now
+  onMount(() => {
+    const t = window.setTimeout(async () => {
+      if (nudgeOff() || saidToday() || app.locked || app.guest.on || app.view === 'live' || ui.modal || !app.quietForUpdate()) return;
+      await app.refreshShows();
+      const r = risky(app.shows);
+      if (!r.length) return;
+      sayingNow();
+      ui.warn(`${nudgeText(r)}.`, 20000, { label: 'Back up now', run: () => void app.backupAll() });
+    }, 12000);
+    return () => clearTimeout(t);
   });
   onMount(() => {
     if (app.loadError) ui.warn(app.loadError, 12000);
