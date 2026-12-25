@@ -618,7 +618,7 @@ test('the GO bar holds still: Release and Auto GO stay where they are whatever t
   // (a long name and a short one, side by side)
   await page.evaluate(() => { const l = (window as any).__luxdmx.show.cueLists[0]; l.cues[0].name = 'X'; l.cues[1].name = 'A very long name for the intro with the thunder and the rain'; });
   await page.locator('.top .modes').getByRole('tab', { name: 'Live' }).click();
-  const strip = page.getByRole('group', { name: 'Playback' }), release = strip.getByRole('button', { name: 'Release' }), auto = strip.getByLabel('Auto GO');
+  const strip = page.getByRole('region', { name: 'Playback' }), release = strip.getByRole('button', { name: 'Release' }), auto = strip.getByLabel('Auto GO');
   const xs: number[] = [], ax: number[] = [];
   const titles: string[] = [];
   for (let i = 0; i < 4; i++) {

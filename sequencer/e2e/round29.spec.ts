@@ -43,7 +43,7 @@ for (const locked of [false, true]) {
     // from the keyboard on a row: a short Enter says how, a held Enter jumps
     const row = panel(page).locator('li').nth(5).locator('.row');
     await row.focus();
-    await expect(row).toHaveAttribute('aria-label', /Hold, or hold Enter, to jump to it$/);
+    await expect(row).toHaveAttribute('aria-label', /Hold, or hold Enter, to jump to it( \(a screen reader: press it twice\))?$/);
     await page.keyboard.press('Enter');
     await page.waitForTimeout(400);
     expect(await at(page)).toBe(2);
