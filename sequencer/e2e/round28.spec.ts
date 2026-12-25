@@ -103,6 +103,12 @@ test('a laptop at a quarter of its speed, 16 pixel universes: timers and clicks 
   await go(page);
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+  // (the box's window runs in its own process now, as on a real box (R35-7): a slow laptop is slow
+  // there too, so it gets the same quarter speed)
+  const others = page.context().pages().filter((p) => p !== page);
+  const boxes = await Promise.all(others.map(async (p) => {
+    const c = await page.context().newCDPSession(p); await c.send('Emulation.setCPUThrottlingRate', { rate: 4 }); return c;
+  }));
   try {
     await page.waitForTimeout(3000);
     // the page's own timers: a 0 ms timer every 250 ms for 5 s, how late each came
@@ -121,9 +127,9 @@ test('a laptop at a quarter of its speed, 16 pixel universes: timers and clicks 
     const f1 = await frames();
     const rate = (u: number) => ((f1[u]?.count ?? 0) - (f0[u]?.count ?? 0)) / 4;
     console.log(`frames a second: universe 0 ${rate(0)}, strips ${[1, 8, 16].map(rate).join(' / ')}`);
-    // (the box's little window shares this page's thread here, so it gets what the page leaves:
-    // the strips give way, down to a look a second, universe 0 keeps going; it got 0.2 a second
-    // before, every universe the same)
+    // (the box's little window at a quarter speed too can't take every frame: the strips give way,
+    // down to a look a second, universe 0 keeps going; it got 0.2 a second before, every universe
+    // the same)
     const paced = await page.evaluate(() => Object.values((window as any).__luxdmx.thread.paced)[0] as { every: number; plain: number; pixel: number });
     expect(paced.every).toBeGreaterThan(1);
     expect(paced.plain).toBeGreaterThan(paced.pixel);
@@ -138,5 +144,6 @@ test('a laptop at a quarter of its speed, 16 pixel universes: timers and clicks 
     expect(Date.now() - t0).toBeLessThan(5000);
   } finally {
     await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 }).catch(() => {});
+    for (const c of boxes) await c.send('Emulation.setCPUThrottlingRate', { rate: 1 }).catch(() => {});
   }
 });
