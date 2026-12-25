@@ -31,7 +31,11 @@
   import MidiWalk from './MidiWalk.svelte';
   import { enableMidi, midiCanLight, midiReady, midiSupported, onMidiInputs } from '../input/midi';
   import { SONG_NAME } from './widgetFace';
+  // (the phone bar's own Autopilot and Blackout when the page has none: ids of their own, never saved)
+  const BAR_AUTO: Widget = { id: 'bar-autopilot', type: 'special', do: 'autopilot' };
+  const BAR_BO: Widget = { id: 'bar-blackout', type: 'special', do: 'blackout' };
   import { setContext, untrack } from 'svelte';
+  import { isPlay } from '../model/library';
 
   // App.svelte keeps this view while another is shown. Hidden, it rests: the stage isn't drawn
   // (the 3D one hands its world on), its keys are the shown view's, the screen may dim; leaving it
@@ -486,6 +490,20 @@
   }
   let winW = $state(typeof window === 'undefined' ? 1200 : window.innerWidth);
   const narrow = $derived(winW <= 560);
+  // A phone (R35-8): the hits in a bar along the bottom, always in reach of a thumb, as on the phone
+  // remote: the Autopilot, Blinder, Drop, Fog or Haze, Blackout. The same controls as on the page
+  // (the same ids: pressed here, lit there too). The page keeps room for it under its last button.
+  const phoneBar = $derived(winW <= 700 && built && !app.editPage && !!page);
+  let hitsH = $state(0);   // (the bar's own height: the page is padded by it, so its last row scrolls clear)
+  const hits = $derived.by((): Widget[] => {
+    if (!phoneBar || !page) return [];
+    const ws = page.widgets;
+    const rank = (w: Widget) => (w.type === 'special' && (w.do === 'blinder' || w.do === 'drop') ? 0 : w.type === 'fog' || (w.type === 'special' && w.do === 'haze') ? 1 : -1);
+    const big = ws.map((w, i) => [rank(w), i, w] as const).filter(([r]) => r >= 0).sort((a, b) => a[0] - b[0] || a[1] - b[1]).slice(0, 3).map(([, , w]) => w);
+    const l = app.liveList, ap = ws.find((w) => w.type === 'special' && w.do === 'autopilot');
+    const canAuto = page.go !== false && !!l && !isPlay(l) && l.cues.length > 1 && (!app.locked || app.autopilot);
+    return [...(ap ? [ap] : canAuto ? [BAR_AUTO] : []), ...big, ...(app.locked ? [] : [BAR_BO])];
+  });
   function soundHere() {
     const on = !app.timeline.soundHere;
     app.timeline.setSoundHere(on);
@@ -538,7 +556,7 @@
 {/if}
 <svelte:window bind:innerWidth={winW} onkeydown={(e) => { keydown(e); editKeys(e); }} onkeyup={keyup} onblur={() => { for (const w of held.values()) app.fireWidget(w, false); held.clear(); }} />
 
-<div class="live">
+<div class="live" class:has-hits={hits.length > 0} style:--hits-h={hits.length ? `${hitsH}px` : undefined}>
   <ReadyBar />
   <div class="keepwrap"><KeepNote /></div>
   <div class="bar row" data-zone class:unlocking={unlockAt > 0} style="--hold:{HOLD_MS}ms">
@@ -641,6 +659,12 @@
         <div class="empty">This page is empty. {app.editPage ? 'Add controls with the Add button.' : 'Press Edit to add buttons and faders.'}</div>
       {/if}
     </div>
+    {#if hits.length}
+      <!-- (the phone's hits, fixed at the bottom; Tab reaches them after the page's buttons) -->
+      <div class="hits" role="group" aria-label="Hits" bind:offsetHeight={hitsH}>
+        {#each hits as w (w.id)}<div class="hit"><WidgetTile {w} /></div>{/each}
+      </div>
+    {/if}
     {#if app.editPage && shown && selected}
       <!-- Floats over the page (the buttons don't move), on the side away from the one being changed. -->
       <div class="float" class:left={editLeft}>
@@ -724,5 +748,16 @@
   /* sized like the buttons next to them */
   /* fingers: the Stop and the next-up chip as big as the buttons next to them */
   .pickl { display: flex; flex-direction: column; gap: .5rem; width: min(380px, 100%); } .pickl p { margin: 0; } .pickl ul.fad { max-height: 22vh; } .pickl ul { list-style: none; margin: 0; padding: 0; max-height: 50vh; overflow: auto; display: flex; flex-direction: column; gap: .15rem; } .pickl .ck { display: flex; gap: .4rem; align-items: center; }
+  /* the phone's hits (R35-8): along the bottom, 44 px and more to a target, above the home bar */
+  .hits { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; display: flex; gap: .35rem; padding: .35rem max(.4rem, env(safe-area-inset-right)) max(.4rem, env(safe-area-inset-bottom)) max(.4rem, env(safe-area-inset-left));
+    background: color-mix(in srgb, var(--bg, #0b0f15) 92%, transparent); border-top: 1px solid var(--line2); box-shadow: 0 -8px 24px #0008; }
+  .hit { flex: 1 1 0; min-width: 0; display: grid; }
+  .hits :global(.tile) { min-height: 56px; padding: .3rem .4rem; justify-content: center; align-items: center; text-align: center; }
+  .hits :global(.tile:has(> .glyph)) { padding-top: .3rem; }
+  .hits :global(.tile .glyph), .hits :global(.tile .key), .hits :global(.tile .burst) { display: none; }
+  .hits :global(.tile .t) { font-size: .85rem; }
+  .hits :global(.tile .sub) { font-size: .62rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+  /* (the page's last buttons stay above it) */
+  .live.has-hits { padding-bottom: calc(var(--hits-h, 4.8rem) + .4rem); scroll-padding-bottom: calc(var(--hits-h, 4.8rem) + .4rem); }
   .keepwrap { padding: .4rem .6rem 0; } .keepwrap:empty { display: none; }
 </style>
