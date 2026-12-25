@@ -58,7 +58,7 @@ import { steadyPulse } from './input/tempo';
 import { MidiIn } from './app/midi.svelte';
 import { describeChange } from './model/diff';
 import { cueNumber, fitNumbers, freezeNumbers, numbersFor, outOfOrder, renumber } from './model/cuenum';
-import { trackedValues } from './model/tracking';
+import { cuesSaid, trackedValues } from './model/tracking';
 import { rawCellMap, rawCells, rawType, rawTypes } from './model/raw';
 import { BEAM_ATTRS, dropCellKeys, groupFlash, refsIn, splitCell, toHsv, trimCells } from './model/values';
 import { current, passed, validEntry, whenSaid, type ScheduleEntry } from './model/schedule';
@@ -4448,9 +4448,10 @@ class App {
     this.followSel = true;
     // (a list fading out on its last cue: GO brings it back from the top, it doesn't just finish going)
     const st = this.engine.status(id), l = this.show.cueLists.find((x) => x.id === id);
-    if (st.releasing && l && l.end !== 'loop' && st.index >= l.cues.length - 1) { this.engine.start(id); return; }
-    // (at the end of a list that stops there GO does nothing, on purpose: said, it was silent)
-    if (st.running && l && l.end === 'stop' && l.cues.length && st.index >= l.cues.length - 1) {
+    if (st.releasing && !st.loaded && l && l.end !== 'loop' && st.index >= l.cues.length - 1) { this.engine.start(id); return; }
+    // (at the end of a list that stops there GO does nothing, on purpose: said, it was silent; a cue
+    // loaded for the next GO plays)
+    if (st.running && !st.loaded && l && l.end === 'stop' && l.cues.length && st.index >= l.cues.length - 1) {
       ui.toast(`That was the last cue of ${l.name}. From the top (on the GO bar) goes to cue 1 with its fade; Release lets it go.`, 4500);
       return;
     }
@@ -4565,6 +4566,24 @@ class App {
       if (it.do.do === 'burst') it.do = { ...it.do, seconds: burstSecs(held) }; else it.len = Math.max(0.5, held);
       tl.items = [...tl.items];
     });
+  }
+  // The cue GO plays next, without touching the stage (R36-6: "15 to 17 are cut tonight"): picking the
+  // one that's loaded again, or the one that's next anyway, goes back to the one after. What it said.
+  loadNext(id: string, i: number): { ok: boolean; said: string } {
+    const l = this.show.cueLists.find((x) => x.id === id), c = l?.cues[i];
+    if (!l || !c) return { ok: false, said: l ? `${l.name} has no such cue` : 'No cue list to play yet' };
+    const st = this.engine.status(id), on = st.running && !st.releasing ? st.index : -1;
+    const after = on >= 0 ? (on + 1 < l.cues.length ? on + 1 : l.end === 'loop' ? 0 : -1) : 0, afterSaid = after >= 0 ? `${cueNumber(l, after)}. ${l.cues[after].name}` : 'the end of the list';
+    if (st.loaded === c.id || (!st.loaded && i === after)) {
+      const was = !!st.loaded;
+      this.engine.loadNext(id, '');
+      return { ok: true, said: was ? `Next is ${afterSaid} again, the cue after the one on stage` : `${cueNumber(l, i)}. ${c.name} is next anyway` };
+    }
+    if (i === after) { this.engine.loadNext(id, ''); return { ok: true, said: `Next is ${afterSaid} again, the cue after the one on stage` }; }
+    this.engine.loadNext(id, c.id);
+    const skip = on >= 0 && i > on + 1 ? l.cues.slice(on + 1, i).map((_, k) => on + 1 + k) : [];
+    const how = skip.length ? `, it skips ${cuesSaid(skip.map((k) => cueNumber(l, k)), skip)}` : on >= 0 && i <= on ? ', back in the list' : '';
+    return { ok: true, said: `Next: ${cueNumber(l, i)}. ${c.name}, loaded${how}. The stage stays as it is; GO plays it` };
   }
   // (a jump by hand is for getting there: the cue's states, no confetti or sparks from it)
   jump(id: string, i: number) {

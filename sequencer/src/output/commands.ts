@@ -4,5 +4,5 @@ import type { Engine } from '../engine/engine';
 
 export const COMMANDS = ['go', 'back', 'jumpTo', 'holdHere', 'start', 'refresh', 'toggle', 'release', 'stop', 'releaseAll', 'flash', 'alignBeat', 'syncBeats', 'steerBeats', 'releaseFlashes',
   'setMaster', 'wake', 'faderReleased', 'jumpQuiet', 'restore', 'locate', 'actQuiet', 'backdate', 'forget', 'startEffect', 'stopEffect', 'toggleEffect', 'flashEffect', 'takeLiveEffects',
-  'giveBackEffects', 'stopAllEffects', 'muteCueEffects', 'act', 'keepLook', 'letKeptGo'] as const satisfies readonly (keyof Engine)[];
+  'giveBackEffects', 'stopAllEffects', 'muteCueEffects', 'act', 'keepLook', 'letKeptGo', 'loadNext'] as const satisfies readonly (keyof Engine)[];
 export type Command = (typeof COMMANDS)[number];

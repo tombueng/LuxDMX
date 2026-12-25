@@ -223,6 +223,13 @@ export class Engine {
     if (i >= 0) this.jumpTo(id, i);
     else if (l.end === 'release') p.release(l, this.now());
   }
+  // The cue GO plays next (R36-6), by its id ('' or one that isn't in the list: the one after it
+  // again). The stage doesn't change; that GO plays it as programmed (its fade, actions, follow).
+  loadNext(id: string, cue: string) {
+    const l = this.list(id);
+    if (!l) return;
+    this.player(id).loaded = cue && l.cues.some((c) => c.id === cue) ? cue : '';
+  }
   // `fade`: the back time (R36-2: a wrong GO undone in the show's back time, 1 s unless set, not in
   // the earlier cue's own 10 s); not given: that cue's own fade
   back(id: string, fade?: number) {

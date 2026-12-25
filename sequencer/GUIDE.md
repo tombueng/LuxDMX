@@ -735,6 +735,17 @@ Three more demos come with their own room on the 3D stage:
   mid-scene started an effect), no Blinder, Drop or Tempo; Release all and Fade out want holding, and
   so does Release on the GO bar (a tap says so); no Auto GO or Tap there. The
   house lights get GO and Back. Any page can have one (Edit, Add, "A whole cue list").
+- **The next cue, loaded** (tonight 15 to 17 are cut): pick which cue the next GO plays without
+  touching the stage. On Live, **Pick next…** under Next on the GO bar lists the cues; on the play's
+  list, **N** on a row (or its menu: right-click, the Menu key, Shift+F10: *GO plays 18. Storm next*).
+  The GO bar's Next says *18. Storm* with **loaded**, the row says *next, loaded*, the cues it skips
+  are crossed out (a screen reader hears *skipped*), and it's said: *Next: 18. Storm, loaded, it skips
+  cues 15 to 17. The stage stays as it is; GO plays it*. That GO plays 18 as programmed (its fade, its
+  actions, a follow after it), and from there the play goes on as usual; a follow cue on stage that
+  goes on by itself goes to 18 too. Picking the loaded cue again (or the one that's next anyway) puts it back to the cue
+  after the one on stage. Back, a jump and the list stopping forget it. It
+  works on the last cue too (GO then plays the loaded cue instead of saying it's the end). Not kept
+  over a reload: a reload lands on the cue on stage with the next one after it.
 - **Cue numbers like the script's**: a cue recorded or pasted between 20 and 21 is 20.5. In a play, Record goes after the card you
   picked when that isn't the cue on stage (card 12 picked: 12.5; the play stays where it is), else
   after the cue on stage; the

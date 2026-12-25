@@ -44,6 +44,9 @@
     if (!list?.cues.length) return undefined;
     // (Auto GO on: what it plays next, which may be further on)
     if (app.autoGo > 0) { const i = autoNext(list, st?.running && !st.releasing ? st.index : -1); return i >= 0 ? list.cues[i] : undefined; }
+    // (a cue loaded for the next GO, R36-6)
+    const ld = st?.loaded ? list.cues.find((c) => c.id === st.loaded) : undefined;
+    if (ld) return ld;
     if (!st?.running) return list.cues[0];
     const i = st.index + 1 < list.cues.length ? st.index + 1 : list.end === 'loop' ? 0 : -1;
     return i >= 0 ? list.cues[i] : undefined;
@@ -65,6 +68,14 @@
     if (seq !== saidSeq && stepping) { saidSeq = seq; said = goSaid({ num: num(now), cue: now }, next ? { num: num(next), cue: next } : undefined, !!st?.holding); }
     else said = `Now ${num(now)}. ${now.name}.`;
   });
+  // which cue GO plays next, picked from a menu (R36-6; a finger can't right-click a row): the stage
+  // stays as it is; picking the loaded one again goes back to the one after
+  const loaded = $derived(!!st?.loaded && next?.id === st.loaded);
+  function pickNext(e: MouseEvent) {
+    if (!list) return;
+    const l = list, on = st?.running ? st.index : -1;
+    ui.openMenu(e, l.cues.map((c, i) => ({ label: `${cueNumber(l, i)}. ${c.name}${i === on ? ' (on stage)' : ''}${c.id === st?.loaded ? ' ✓' : ''}`, run: () => { const r = app.loadNext(l.id, i); ui.toast(r.said, 5000); } })));
+  }
   // Picked with the mouse or a finger: the keyboard goes back to the page (the look keys, Space and B
   // were dead until something else was clicked). With the arrow keys it stays in the field.
   let picking = $state(false);
@@ -107,7 +118,8 @@
       <div class="now" title={now ? `${cueNumber(list, st!.index)}. ${now.name}` : undefined}><span class="faint">Now</span> <b>{now ? `${cueNumber(list, st!.index)}. ${now.name}` : '(nothing)'}</b></div>
       <!-- (a staff page: a wrong look pressed, what was on before, and the way back next to it) -->
       {#if !stepping && app.beforeSaid}<div class="nxt was" data-testid="before"><span class="faint">Before</span> {app.beforeSaid}</div>{/if}
-      {#if stepping}<div class="nxt" class:end={atEnd} title={next ? `${cueNumber(list, list.cues.indexOf(next))}. ${next.name}` : undefined}><span class="faint">Next</span> {next ? `${cueNumber(list, list.cues.indexOf(next))}. ${next.name}` : 'end of the list'}{#if atEnd}<button class="ghost sm top" onclick={() => fromTop(list)} title="Programmed to the end? Cue 1 with its fade, no blackout first. Other lists that play stay on (it says which); for a performance: Next performance">From the top</button>{#if !app.locked}<button class="ghost sm top" onclick={() => void readyAsk()} title="Ready for the next performance: everything off and dark, every other list stopped, the masters full, this list waits before its cue 1 (asked first)">Next performance…</button>{/if}{/if}{#if next && now && now.advance.mode !== 'manual'}{' '}{#if st?.holding}<span class="auto-next holding" title="Jumped onto by hand: it stays here. GO plays on to the next cue.">held here, GO plays on</span>{:else}<span class="auto-next">goes by itself</span>{/if}{/if}</div>{/if}
+      {#if stepping}<div class="nxt" class:end={atEnd} title={next ? `${cueNumber(list, list.cues.indexOf(next))}. ${next.name}` : undefined}><span class="faint">Next</span> {next ? `${cueNumber(list, list.cues.indexOf(next))}. ${next.name}` : 'end of the list'}{#if atEnd}<button class="ghost sm top" onclick={() => fromTop(list)} title="Programmed to the end? Cue 1 with its fade, no blackout first. Other lists that play stay on (it says which); for a performance: Next performance">From the top</button>{#if !app.locked}<button class="ghost sm top" onclick={() => void readyAsk()} title="Ready for the next performance: everything off and dark, every other list stopped, the masters full, this list waits before its cue 1 (asked first)">Next performance…</button>{/if}{/if}{#if loaded}{' '}<span class="auto-next loaded" title="Loaded by hand: GO plays it, whatever comes before it. Pick it again to go back to the cue after the one on stage">loaded</span>{/if}{#if next && now && now.advance.mode !== 'manual'}{' '}{#if st?.holding}<span class="auto-next holding" title="Jumped onto by hand: it stays here. GO plays on to the next cue.">held here, GO plays on</span>{:else}<span class="auto-next">goes by itself</span>{/if}{/if}</div>{/if}
+      {#if stepping && play && list.cues.length > 1}<button class="ghost sm pick" onclick={pickNext} aria-haspopup="menu" title="Pick the cue GO plays next (the stage stays as it is). On the command line: next 14">{loaded ? 'Next: loaded…' : 'Pick next…'}</button>{/if}
       <!-- the next cue's note is the standby ("when the lamp goes off"): its own line, readable in a dark booth -->
       {#if next?.note}<div class="standby" title={next.note}>{next.note}</div>{/if}
       {#each over as l (l.id)}{@const c = l.cues[app.status[l.id]?.at ?? -1]}<div class="over" role="status">Also on over the play: <b>{l.name}</b>{c ? ` (${c.name})` : ''} <button class="ghost sm" onclick={() => app.release(l.id)} aria-label="Let go of {l.name}">Let go</button></div>{/each}
@@ -216,6 +228,8 @@
   .standby { grid-column: 2; color: var(--orange); font-size: .95rem; line-height: 1.25; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; }
   .auto-next { font-size: .75rem; color: var(--cyan); border: 1px solid currentColor; border-radius: 999px; padding: 0 .4rem; margin-left: .2rem; }
   .auto-next.holding { color: var(--orange); }
+  .auto-next.loaded { color: var(--orange); font-weight: 700; }
+  .pick { grid-column: 2; justify-self: start; padding: 0 .45rem; min-height: 0; font-size: .78rem; }
   .empty { align-self: center; font-size: .85rem; padding-left: .3rem; }
   .bo { position: relative; overflow: hidden; }
   /* (on a locked page it takes a hold: said on the button, a tap did nothing visible) */

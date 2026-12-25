@@ -397,7 +397,7 @@
       {#each pshown as l, i (l.id)}
         {@const s = st(l.id)}
         {@const risk = riskOf(l)}
-        {@const nextCue = s?.running ? l.cues[s.index + 1] ?? (l.end === 'loop' ? l.cues[0] : undefined) : l.cues[0]}
+        {@const nextCue = (s?.loaded ? l.cues.find((c) => c.id === s.loaded) : undefined) ?? (s?.running ? l.cues[s.index + 1] ?? (l.end === 'loop' ? l.cues[0] : undefined) : l.cues[0])}
         <div class="strip pb" class:on={s?.running && !s?.releasing} data-list={l.name} style="--c:{l.color ?? 'var(--green)'}">
           <span class="num">{pbank * PPER + i + 1}</span>
           {@render midiBtn(`list:${l.id}`, l.name)}

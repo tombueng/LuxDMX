@@ -372,7 +372,7 @@
         {#each list.cues as c, i (c.id)}
           {@const cur = st?.running && st.at === i}
           {@const sel = app.cueSel.includes(c.id)}
-          {@const next = !!st?.running && st.index + 1 === i}
+          {@const next = st?.loaded ? st.loaded === c.id : !!st?.running && st.index + 1 === i}
           {@const n = Object.keys(c.values).length}
           {@const risk = cueMarkOf(app.show, c, app.showRev)}
           <!-- svelte-ignore a11y_click_events_have_key_events (the listbox handles the keys) -->

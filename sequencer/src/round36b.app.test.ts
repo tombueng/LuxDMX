@@ -16,6 +16,7 @@ async function freshApp() {
   const r = await fresh();
   return { ...r, tick: (n = 1) => { for (let i = 0; i < n; i++) { vi.advanceTimersByTime(25); r.app.tick(); } } };
 }
+const secs = (s: number) => Math.round(s * 40);
 const BLUE = { r: 0, g: 0, b: 1 }, WARM = { r: 1, g: 0.6, b: 0.2 };
 const q = (id: string, values: Cue['values'], extra: Partial<Cue> = {}): Cue => ({ id, name: id, values, fade: 2, advance: { mode: 'manual' }, ...extra });
 // a play that records only changes: two RGB lights, Act 2 starts at cue 4
@@ -98,5 +99,55 @@ describe('R36-3 block cues', () => {
     const m = parseShow(JSON.stringify(bad)).cueLists.find((l) => l.id === 'P')!;
     expect(m.cues[3].block).toBeUndefined();
     expect(m.cues[1].page).toBeUndefined();
+  });
+});
+
+describe('R36-6 the next cue, loaded', () => {
+  it('GO plays the loaded cue with its own fade; the stage stays until then; picking it again undoes it', async () => {
+    const { app, tick } = await freshApp();
+    play(app);
+    app.go('P'); tick(20); app.go('P'); tick(200);
+    expect(app.engine.status('P').cue).toBe('c2');
+    const look = JSON.stringify(app.look);
+    const r = app.loadNext('P', 4);
+    expect(r.said).toBe('Next: 5. Night, loaded, it skips cues 3 to 4. The stage stays as it is; GO plays it');
+    tick(20);
+    expect(JSON.stringify(app.look)).toBe(look);
+    expect(app.engine.status('P').loaded).toBe('c5');
+    // picked again: back to the one after
+    expect(app.loadNext('P', 4).said).toBe('Next is 3. Lunch again, the cue after the one on stage');
+    expect(app.engine.status('P').loaded).toBeUndefined();
+    app.loadNext('P', 4);
+    tick(20); app.go('P'); tick(1);
+    expect(app.engine.status('P').cue).toBe('c5');
+    expect(app.engine.status('P').loaded).toBeUndefined();
+    // (its own 2 s fade: half way after a second)
+    tick(39);
+    expect(app.look.R.intensity).toBeGreaterThan(0.65); expect(app.look.R.intensity).toBeLessThan(0.85);
+    tick(20); app.go('P'); tick(10);
+    expect(app.engine.status('P').cue).toBe('c6');
+  });
+  it('a follow goes to the loaded cue; Back forgets it; on the last cue GO plays it', async () => {
+    const { app, tick } = await freshApp();
+    play(app);
+    P(app).cues[1].advance = { mode: 'follow', time: 1 };
+    app.go('P'); tick(20);
+    app.go('P'); tick(5);
+    app.loadNext('P', 5);
+    tick(secs(4));
+    expect(app.engine.status('P').cue).toBe('c6');
+    // the last cue: GO plays a cue loaded back in the list
+    expect(app.loadNext('P', 0).said).toBe('Next: 1. Preset, loaded, back in the list. The stage stays as it is; GO plays it');
+    tick(20); app.go('P'); tick(5);
+    expect(app.engine.status('P').cue).toBe('c1');
+    tick(20); app.go('P'); tick(20);
+    app.loadNext('P', 4);
+    app.back('P'); tick(5);
+    expect(app.engine.status('P').cue).toBe('c1');
+    expect(app.engine.status('P').loaded).toBeUndefined();
+  });
+  it('the page\'s engine and the output thread\'s play the same: loadNext is one of the commands sent', async () => {
+    const { COMMANDS } = await import('./output/commands');
+    expect(COMMANDS).toContain('loadNext');
   });
 });
