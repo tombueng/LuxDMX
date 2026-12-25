@@ -128,7 +128,7 @@ h2 { font-size: .76rem; text-transform: uppercase; letter-spacing: .08em; color:
 /* context menu */
 .ctx { position: fixed; z-index: 80; min-width: 15rem; width: max-content; max-width: 22rem; background: var(--panel2); border: 1px solid var(--line2); border-radius: var(--radius-s); box-shadow: var(--shadow); padding: .25rem; }
 .ctx button { width: 100%; justify-content: flex-start; background: none; border: 0; padding: .35rem .5rem; border-radius: 5px; white-space: normal; text-align: left; }
-@media (pointer: coarse) { .ctx button { min-height: 44px; } }
+@media (pointer: coarse) { .ctx button { min-height: 44px; } .ctx .step .sb { min-width: 44px; } }
 .ctx button:hover:not(:disabled) { background: #ffffff10; }
 .ctx .k { margin-left: auto; color: var(--faint); font-size: .76rem; }
 .ctx hr { border: 0; border-top: 1px solid var(--line); margin: .2rem 0; }
