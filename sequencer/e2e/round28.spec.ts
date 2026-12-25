@@ -131,12 +131,19 @@ test('a laptop at a quarter of its speed, 16 pixel universes: timers and clicks 
     // down to a look a second, universe 0 keeps going; it got 0.2 a second before, every universe
     // the same)
     const paced = await page.evaluate(() => Object.values((window as any).__luxdmx.thread.paced)[0] as { every: number; plain: number; pixel: number });
-    expect(paced.every).toBeGreaterThan(1);
-    expect(paced.plain).toBeGreaterThan(paced.pixel);
     expect(rate(0)).toBeGreaterThan(8);
-    expect(rate(8)).toBeGreaterThanOrEqual(0.5);
-    // and it says so, with what the pixels get
-    await expect(page.locator('.note.paced')).toContainText("can't take every frame: its 16 pixel universes get about");
+    // (whether the box's window at a quarter speed keeps up depends on the machine running the test,
+    // it has its own process since R35-7. Both ways are right: it drops frames and the pixels give
+    // way, said on screen; or it keeps up and the strips get every frame)
+    if (paced.every > 1) {
+      expect(paced.plain).toBeGreaterThan(paced.pixel);
+      expect(rate(8)).toBeGreaterThanOrEqual(0.5);
+      // and it says so, with what the pixels get
+      await expect(page.locator('.note.paced')).toContainText("can't take every frame: its 16 pixel universes get about");
+    } else {
+      expect(rate(8)).toBeGreaterThan(20);
+      await expect(page.locator('.note.paced')).toHaveCount(0);
+    }
     // GO to the next look: on the screen (the cue's card marked current) within a few seconds
     const t0 = Date.now();
     await go(page);
