@@ -171,6 +171,11 @@ export const VOLUME = kept('luxdmx.seq.volume', 1, 0.8, { 1: clamp(0, 1, 0.8) },
 export const SOUND_HERE = kept('luxdmx.seq.sound', 1, true, { 1: onUnless('off') }, isBool);
 export const CROWD_VOLUME = kept('luxdmx.seq.crowdVol', 1, 0.8, { 1: clamp(0, 1, 0.8) }, isNum);
 export const CROWD_ON = kept('luxdmx.seq.crowd', 1, true, { 1: onUnless('off') }, isBool);
+// how much later the lights come than this device's sound (ms; below 0: earlier): a Bluetooth
+// speaker plays the music 150-300 ms late, so every hit was early on stage (R33-5). This device's.
+export const LIGHTS_LAG = kept('luxdmx.seq.lightsLag', 1, 0, {}, (v) => isNum(v) && Math.abs(v as number) <= 2000);
+// Snap on the Timeline, per song (R33-7): by the song's key (its music's, or its name)
+export const SNAPS = kept<Record<string, string>>('luxdmx.seq.snaps', 1, {}, {}, isObj);
 // effects and add-ons
 export const AUTHOR = kept<string>('luxdmx.seq.author', 1, '', {}, isStr);
 export const ADDONS_IMPORTED = kept<unknown[]>('luxdmx.seq.addons.imported', 1, [], {}, Array.isArray);

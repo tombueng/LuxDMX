@@ -1,10 +1,10 @@
 # The LuxDMX show format
 
 A show is one JSON file, usually named `<name>.luxdmx.json`. This document describes format
-version **1.7.0** (1.1.0 specified effects and live pages; 1.2.0 added single cells of pixel
+version **1.8.0** (1.1.0 specified effects and live pages; 1.2.0 added single cells of pixel
 lights in cues, presets, groups and effects, fixture numbers, a cue's own times for colour,
 position and beam, the console's MIDI controls, `settings.recordChanges`, a type's `physical` and
-RDM ids, and new attributes; 1.3.0 added `meta.id`, `meta.changed` and the venues' fuller `kept`; 1.4.0 added a venue's hang, room and focus, `outputs.priority`, `outputs.yield`, a song's `skip` and the set list's saved `orders`; 1.5.0 added `settings.quiet` and a live fader's `whileLocked`; 1.6.0 added a cue's `scene`; 1.7.0 added the designer's `notes` and `settings.notesRun`. A 1.0.0 reader opens newer files and keeps what it doesn't know untouched; a show with
+RDM ids, and new attributes; 1.3.0 added `meta.id`, `meta.changed` and the venues' fuller `kept`; 1.4.0 added a venue's hang, room and focus, `outputs.priority`, `outputs.yield`, a song's `skip` and the set list's saved `orders`; 1.5.0 added `settings.quiet` and a live fader's `whileLocked`; 1.6.0 added a cue's `scene`; 1.7.0 added the designer's `notes` and `settings.notesRun`; 1.8.0 added a song part's own tempo (`sections[].bpm`) and a song cue's fade in counts (`fadeBeats` on a timeline `goto`). A 1.0.0 reader opens newer files and keeps what it doesn't know untouched; a show with
 cells says so in `requiredFeatures`, so an older reader refuses it instead of playing it wrong). The TypeScript types in `src/model/types.ts` are the same thing in code.
 
 The format is open: read it, write it, generate it from a script. Nothing in it is encrypted or
@@ -19,7 +19,7 @@ allows unknown fields everywhere, like readers must).
 ```json
 {
   "format": "luxdmx-show",
-  "formatVersion": "1.7.0",
+  "formatVersion": "1.8.0",
   "minReaderVersion": "1.0.0",
   "requiredFeatures": [],
   ...
@@ -481,7 +481,7 @@ whose cues advance on their own, a theatre show is a list you step through with 
 | `stop` | `list` | stop that list at once |
 | `master` | `list`, `level` | set that list's level (0 to 1) |
 | `blackout` | `on` | blackout on or off |
-| `goto` | `list`, `cue`, `fade` | play that cue (by id) of that list, whatever it was on (house lights up at the interval); `fade` (optional, seconds) fades it in that fast instead of the cue's own |
+| `goto` | `list`, `cue`, `fade`, `fadeBeats` | play that cue (by id) of that list, whatever it was on (house lights up at the interval); `fade` (optional, seconds) fades it in that fast instead of the cue's own; `fadeBeats` (optional, 1.8.0) in beats instead, at the tempo then (on a song: the song's tempo where it's placed) |
 | `song` | `song`, `part` | play a song of the set with its timeline: `song` (optional) is its place in the set counted from 0 (`songsOf`: `setlist.before`, `timeline`, `setlist.after`; unset: the song that's up; moving, adding or removing songs in the app keeps it on its song, and a removed song takes the action with it), `part` (optional) the name of one of its `sections` to start at (unset or not found: its start). Only when the cue is played (GO, a follow-on), never from a jump by hand or from the song's own moments. A reader that doesn't know it ignores it |
 
 How a cue plays depends on the list. In a play (`play: true`; a file without `play` is a play
@@ -644,7 +644,13 @@ prices to buy (left out: to rent). Out of range numbers are brought into range o
 
 - `audio` (optional): `{ "name", "duration", "store" }`, a song kept in the browser that made the
   show (`store` is its key there); another browser asks for the file, unless the show came in a
-  `.luxdmx.zip` with its songs (below). `demo: true`: the app's own
+  `.luxdmx.zip` with its songs (below). Since round 33 the key is a fingerprint of the file's
+  bytes (`sha256-<32 hex>`, or `h53-<…>` on a page without Web Crypto), so two files of the same
+  name are two keys and the same recording is one; older shows have `<show id>:<file name>`, still
+  read (and moved to the new key the first time the song is played). `store` missing while `name`
+  is set: the song's file was kept under a key another song of the set kept (it has to be loaded
+  again). `duration` is the length the song was made on: a kept file more than a second off isn't
+  played under it. `demo: true`: the app's own
   demo beat instead. Neither: silent, its own clock.
 - A song picked from the app's demo songs also has `audio.catalog` (its id in the app's list, so
   another browser can download it again) and `audio.credit` (`"Title" by Artist, CC BY`: the
@@ -652,8 +658,20 @@ prices to buy (left out: to rent). Out of range numbers are brought into range o
 - `sections` (optional): the song's parts, `[{ "name": "Chorus", "at": 52.3, "energy": 0.9 }, ...]`:
   a name (1 to 40 characters), where it starts (seconds) and, if known, how hard it hits (0..1).
   Drawn on the ruler; things snap to them. A reader keeps the ones that make sense, in time order,
-  one per moment. The demo beat has its own and needs none here.
-- `bpm` and `offset` (seconds before the first beat) draw the grid things snap to.
+  one per moment. The demo beat has its own and needs none here. A part's `bpm` (optional, 20 to
+  300, 1.8.0) is a tempo change: the song goes at that tempo from the part's start on (a part at
+  or before the first beat has the song's own `bpm`, its own is ignored). Not there: the tempo
+  before it goes on. A `bpm` that isn't a tempo is left out, the part stays.
+- `bpm` and `offset` (seconds before the first beat) draw the grid things snap to, and the beat
+  clock effects and fades in beats go by while the song plays. With tempo changes the beats are
+  counted on from part to part: a part with a tempo starts on the nearest whole beat of the tempo
+  before it, and from there each beat is its own tempo's length (`src/model/tempomap.ts`). So the
+  same song time is always the same beat. A song without `bpm` (no steady beat was found in its
+  file) has no beat grid: things snap by time.
+- A `goto` item's `fadeBeats` (optional, 0 to 256, 1.8.0): the cue fades in over that many beats
+  ("over 8 counts") at the song's tempo where the item is placed, instead of `fade`; `fade` holds
+  the same in seconds at that tempo, for a reader that knows only seconds. The same cue placed in
+  a slower part fades for longer.
 - An item's `do` is a cue action (see above), `{ "do": "effect", "effect", "on" }` (with `len`: it
   runs that long; with `curves`, `[{ "knob": "speed", "pts": [[0, 4], [0.5, 16], [1, 4]] }]`, its
   knobs change along the bar: each point is where along the bar (0 its start,
@@ -1045,3 +1063,10 @@ someone edits it.
 
 Opening one puts every file into the browser's store under its `key`, then opens the show file.
 A zip without a manifest that holds a `.json` show file is opened as that show alone.
+
+Since round 33 every entry is stored (method 0, the show file and the manifest too), with its size
+and CRC-32 in the local header (no data descriptors), UTF-8 names, no zip64: any zip tool reads it,
+and so does an older app. The app writes it as a Blob of parts (the songs are the browser's own Blobs,
+read once for their checksums) and reads it from its central directory, each file a slice of the
+picked file, so neither is held in memory whole. Bundles from before (fflate's `zipSync`, the show
+file deflated) open as they always did. At most 4 GB in all.

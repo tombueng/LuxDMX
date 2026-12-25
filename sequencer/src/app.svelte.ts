@@ -41,12 +41,12 @@ import { patchSheetHtml } from './export/patchsheet';
 import { pictureColors } from './content/pictureColors';
 import { aimsOf, starterLooks } from './content/looks';
 import { findFixture, findQlc } from './library/catalog';
-import { unzipSync } from 'fflate';
 import { mvrArchive } from './export/mvr';
 import { toDxf } from './export/dxf';
 import { fromMvrFile, mvrSaid, type MvrReport } from './import/mvr';
 import { onMidi, onMidiClock, onMidiInputs } from './input/midi';
 import { MidiClock } from './input/midiClock';
+import { beatAt, bpmAt, playedItems, timeOfBeat } from './model/tempomap';
 import { FogDuty } from './model/fogDuty';
 import { steadyPulse } from './input/tempo';
 import { MidiIn } from './app/midi.svelte';
@@ -65,7 +65,7 @@ import { isBackup, makeBackup, readBackup, restoreShows, type Restored } from '.
 import { ui } from './ui/ui.svelte';
 import { newerText, sayCantOpen } from './ui/newerFile';
 import { copyClip, readClip } from './store/clipboard';
-import { bundle, isZip, storedOf, unbundle } from './store/bundle';
+import { bundle, isZip, storedOf, unbundle, zipList } from './store/bundle';
 import { History, hashText } from './app/history';
 import { Versions, versionWhen, whySaid } from './app/versions.svelte';
 import { readVersion } from './store/versions';
@@ -92,6 +92,8 @@ import { Bridge, listen } from './output/bridge';
 import { LINK, LinkOutput } from './output/link';
 import { RemoteHost } from './remote/host.svelte';
 import { TimelinePlayer } from './timeline/player.svelte';
+import { missingText } from './timeline/missing';
+import { songSpace, sweepSongs } from './store/songSweep';
 import type { BurstAttr, TimelineAction, TimelineItem } from './model/timeline';
 import { curvesAt, firstLook, nextPlayed, spanOf, keepSongUp, levelsAt, pickSong, songIndex, songName, songsOf, stateAt, burstSecs, burstsAt, isLightBurst } from './model/timeline';
 import * as rec from './app/recording.svelte';
@@ -1077,10 +1079,10 @@ class App {
   private midiClock = new MidiClock();
   clockIn(b: number, at: number, pos?: number) {
     if (!MIDI_CLOCK.get()) { if (this.midiBpm !== null) this.midiBpm = null; return; }
-    if (b === 0xfa) { this.midiClock.start(); return; }
-    if (b === 0xfb) { this.midiClock.continue(); return; }
-    if (b === 0xfc) { this.midiClock.stop(); return; }
-    if (b === 0xf2) { if (pos !== undefined) this.midiClock.position(pos); return; }
+    if (b === 0xfa) { this.midiClock.start(); this.songFromClock('start'); return; }
+    if (b === 0xfb) { this.midiClock.continue(); this.songFromClock('continue'); return; }
+    if (b === 0xfc) { this.midiClock.stop(); this.songFromClock('stop'); return; }
+    if (b === 0xf2) { if (pos !== undefined) { this.midiClock.position(pos); this.songFromClock('position', pos); } return; }
     if (b !== 0xf8) return;
     const r = this.midiClock.tick(at);
     if (r.bpm !== undefined && (this.midiBpm === null || Math.abs(r.bpm - this.midiBpm) >= 0.1)) this.midiBpm = r.bpm;
@@ -1095,6 +1097,19 @@ class App {
       }
     }
   }
+  // The followed clock's transport drives the song on the Timeline too (R33-5: the music played from
+  // a DAW or another player, the lights here on its time): Start plays the song from its first
+  // downbeat (the DAW's bar 1), Stop pauses it, Song Position goes to that beat (the song's tempo
+  // changes counted, R33-7) and Continue plays on from there. Only a song with something on it.
+  private songFromClock(what: 'start' | 'continue' | 'stop' | 'position', p16 = 0) {
+    const tl = this.show.timeline, P = this.timeline;
+    if (!tl || (!tl.items.length && !tl.audio && !tl.demo)) return;
+    const at = (beat: number) => timeOfBeat(tl, beat) ?? beat * 60 / (this.midiBpm ?? this.show.settings.bpm);
+    if (what === 'stop') P.pause();
+    else if (what === 'start') P.playFrom(at(0));
+    else if (what === 'continue') { if (!P.playing) void P.play(false); }
+    else P.seek(at(p16 / 4));
+  }
   get tempoSource(): 'clock' | 'music' | 'song' | 'show' {
     if (this.midiBpm !== null) return 'clock';
     if (this.music.on && this.music.bpm > 0) return 'music';
@@ -1106,7 +1121,8 @@ class App {
     switch (this.tempoSource) {
       case 'clock': return this.midiBpm!;
       case 'music': return Math.round(this.music.bpm * 10) / 10;
-      case 'song': return this.show.timeline!.bpm!;
+      // (the part of the song it's in: a song can change tempo at a part, R33-7)
+      case 'song': return bpmAt(this.show.timeline, this.timeline.clock) ?? this.show.timeline!.bpm!;
       default: return this.show.settings.bpm;
     }
   }
@@ -1244,6 +1260,7 @@ class App {
     let p = PLAYING_TAB.get() as Saved | null;
     PLAYING_TAB.remove();
     this.started = true;
+    this.musicReady();
     // A reload of this tab (or a crashed tab coming back). A duplicated tab gets a copy of the
     // session storage too, and must not start a second copy of the show.
     if (!reloaded() || !p || p.id !== this.showId || !(Date.now() - (p.at ?? 0) < RESUME_WITHIN)) p = null;
@@ -1577,7 +1594,7 @@ class App {
     const tl = this.show.timeline, tb = tl?.bpm;
     // (the clock, not the position: counting in, it runs before the song's start, and the beats with it)
     if (this.tempoSource === 'song' && tl && tb !== undefined)
-      this.engine.syncBeats((this.timeline.clock - (tl.offset ?? 0)) * tb / 60);
+      this.engine.syncBeats(beatAt(tl, this.timeline.clock) ?? (this.timeline.clock - (tl.offset ?? 0)) * tb / 60);
     // Otherwise the output thread's beat clock is steered onto this page's once a second (glided,
     // either way): they started at different moments, so the effects on the wire ran up to half a
     // beat off Auto GO and the steps the stage here shows.
@@ -4545,11 +4562,27 @@ class App {
   // The show and its songs (and its own 3D venue) in one .zip, for another computer (store/bundle.ts)
   async exportShowWithSongs() {
     const json = this.fileText();
-    const b = await bundle(json, this.show, { song: getSong, model: getModel }), name = `${datedName(this.show)}.luxdmx.zip`;
+    // (the songs are gone through once for their checksums, never all held at once: R33-10; a
+    // gigabyte of WAVs takes a while, so how far it is is said)
+    let said = -1;
+    const progress = (done: number, total: number) => { const p = total ? Math.floor((done / total) * 100) : 100; if (p !== said && (p - said >= 5 || p === 100)) { said = p; ui.toast(`Packing the songs: ${p}% of ${(total / 1e6).toFixed(0)} MB`, 60000); } };
+    let b: Awaited<ReturnType<typeof bundle>>;
+    try { b = await bundle(json, this.show, { song: getSong, model: getModel }, progress); } catch (e) { ui.warn(`Couldn't save it with its songs: ${(e as Error).message}`, 10000); return; }
+    const name = `${datedName(this.show)}.luxdmx.zip`;
     download(b.blob, name);
     this.markFileSaved([this.showId]);
     const mb = (b.blob.size / 1e6).toFixed(1);
     ui.toast(`Saved ${name} (${mb} MB) with ${b.songs} song${b.songs === 1 ? '' : 's'} in it. On another computer: "Open a show file" and pick it.${b.missing.length ? ` Not in this browser, so not in it: ${b.missing.join(', ')}.` : ''}`, 9000);
+  }
+  // The songs kept in this browser (R33-10): how much they take, and freeing the ones nothing names
+  // any more (no show here, no version, not the open show or its Undo steps: store/songSweep.ts)
+  private inUseTexts(): string[] { return [JSON.stringify(this.show), this.history.top, ...this.history.texts()]; }
+  songSpace() { return songSpace(this.inUseTexts()); }
+  async freeSongSpace(quiet = false): Promise<{ removed: number; bytes: number } | undefined> {
+    let r: { removed: number; bytes: number };
+    try { r = await sweepSongs(this.inUseTexts()); } catch (e) { if (!quiet) ui.warn(`Nothing was freed: a show or a version here couldn't be read (${(e as Error).message})`, 8000); return undefined; }
+    if (r.removed || !quiet) ui.toast(r.removed ? `Freed ${(r.bytes / 1e6).toFixed(1)} MB: ${r.removed} song file${r.removed === 1 ? '' : 's'} no show here uses any more` : 'Every song kept here is used by a show (or a version of one)', 5000);
+    return r;
   }
   // To the tablet (or anyone): the device's share sheet with the show file (Nearby Share, AirDrop,
   // mail, a messenger); where there's none (most desktop browsers), the download.
@@ -4700,16 +4733,21 @@ class App {
     // (a show with its songs: they go into this browser's store, the show opens as from its file;
     // an MVR is a zip too, with its scene description at the top)
     if (isZip(new Uint8Array(await file.slice(0, 4).arrayBuffer()))) {
-      const bytes = new Uint8Array(await file.arrayBuffer());
-      let mvr = /\.mvr$/i.test(file.name);
-      if (!mvr) try { mvr = 'GeneralSceneDescription.xml' in unzipSync(bytes, { filter: (f) => f.name === 'GeneralSceneDescription.xml' }); } catch { /* unbundle says it's damaged */ }
-      if (mvr) return this.openMvr(bytes, file.name);
-      if (isBackup(bytes)) { await this.restoreBackup(bytes); return { backup: true }; }      // (every show: put back, asking about each one here already)
-      const b = unbundle(bytes);
+      // (its directory first, from the end of the file: a show with 25 WAVs is never read in
+      // whole, R33-10; an MVR or a backup is, they're small)
+      const names = await zipList(file).then((l) => new Set(l.keys()), () => new Set<string>());
+      const mvr = /\.mvr$/i.test(file.name) || names.has('GeneralSceneDescription.xml');
+      if (mvr) return this.openMvr(new Uint8Array(await file.arrayBuffer()), file.name);
+      if (names.has('backup.json')) { const bytes = new Uint8Array(await file.arrayBuffer()); if (isBackup(bytes)) { await this.restoreBackup(bytes); return { backup: true }; } }      // (every show: put back, asking about each one here already)
+      const b = await unbundle(file);
       // (each tried; what didn't fit is said once, after the show is open: a song that isn't here is a
       // cue that plays nothing on the night, R30-13)
       let lost = 0, model = false;
-      for (const s of b.songs) await putSong(s.key, s.blob).catch(() => { lost++; });
+      for (const [k, s] of b.songs.entries()) {
+        if (b.songs.length > 1) ui.toast(`Putting the songs into this browser: ${k + 1} of ${b.songs.length}`, 60000);
+        await putSong(s.key, s.blob).catch(() => { lost++; });
+      }
+      if (b.songs.length > 1) ui.untoast('Putting the songs');
       if (b.model) await putModel(b.model.key, b.model.blob).catch(() => { model = true; });
       if (lost || model) { this.storeLost = { songs: lost, model }; this.sayStoreLost(); }
       file = new File([b.json], file.name.replace(/\.zip$/i, '.json'), { type: 'application/json' });
@@ -4909,11 +4947,13 @@ class App {
   putTimelineState(t: number, soft = false, playing = false) {
     const tl = this.show.timeline;
     if (!tl?.items.length) return;
-    const bpm = tl.bpm;
+    // (the tempo of the part t is in, and the beats counted through the song's tempo changes, R33-7)
+    const bpm = bpmAt(tl, t);
     // (listening to the music: the beat is the room's, not the file's)
-    const beat = this.tempoSource === 'music' || this.tempoSource === 'clock' ? undefined : (t - (tl.offset ?? 0)) * (bpm !== undefined && this.songBpm(bpm) ? bpm : this.show.settings.bpm) / 60;
-    if (beat !== undefined) this.engine.bpm = bpm !== undefined && this.songBpm(bpm) ? bpm : this.show.settings.bpm;
-    this.engine.locate(t, { soft, beat });
+    const beat = this.tempoSource === 'music' || this.tempoSource === 'clock' ? undefined : bpm !== undefined ? beatAt(tl, t)! : (t - (tl.offset ?? 0)) * this.show.settings.bpm / 60;
+    if (beat !== undefined) this.engine.bpm = bpm ?? this.show.settings.bpm;
+    // (a cue that fades in counts on the song: its seconds at the tempo where it's placed, R33-8)
+    this.engine.locate(t, { soft, beat, items: playedItems(tl) });
     this.liveFx = this.engine.liveEffects();
     if (this.engine.blackout !== this.bo) this.blackout = this.engine.blackout;
     for (const id of [...this.holds.keys()]) if (id.startsWith('tl:')) this.fogOff(id);
@@ -4944,6 +4984,22 @@ class App {
     for (const id of this.holds.keys()) if (id === 'tl:strobe' || id === 'tl:blinder') this.fogUntil = { ...this.fogUntil, [id]: performance.now() + GROUP_FLASH_MAX * 1000 };
   }
   parkLevels() { this.parked = { at: this.timeline.position, stamps: new Map(this.show.cueLists.map((l) => [l.id, this.engine.status(l.id).stamp])) }; }
+  // The song that's up looked for at once when a show opens (not only when the Timeline is shown):
+  // Live says before Play when its music isn't here, and the decode is done before the tap
+  private musicReady() { setTimeout(() => { if (this.show.timeline) void this.timeline.prepare(); }, 0); }
+  // Play on a song whose music isn't on this device (R33-2): said, and asked, wherever Play was
+  // pressed (Live, a pedal, a play's cue). Find the music picks the file (it becomes the song's
+  // music, ui/findMusic.ts); Play without music runs the lights on the song's clock.
+  musicMissing(fresh: boolean) {
+    const tl = this.show.timeline;
+    if (!tl?.audio) return;
+    const name = songName(tl, songIndex(this.show));
+    void ui.choose(`No music for "${name}"`, `${missingText(name, this.timeline.missingWhy, tl.audio.duration)} Without it the lights still run on the song's clock, in silence.`, 'Find the music…', 'Play without music')
+      .then((r) => {
+        if (r === 'ok') void import('./ui/findMusic').then((m) => m.pickMusic());
+        else if (r === 'other' && this.show.timeline === tl) this.timeline.playSilent(fresh);
+      });
+  }
   timelineOver() { this.parked = null; this.ghosts = []; for (const id of ['tl:strobe', 'tl:blinder']) if (this.holds.has(id)) this.fogOff(id); }
 
   // ---- the set list (model/timeline.ts): the songs of a gig in one show. Going to another song is
@@ -5116,6 +5172,7 @@ class App {
     this.rev++;
     if (s.pages.some((p) => p.locked)) this.view = 'live';     // a show locked for the service opens on its page
     this.keepOutput();
+    this.musicReady();
     // pictures of Picture effects unpacked now, in the background (not on the frame they first run:
     // a big one takes tens of milliseconds, a DMX frame or two)
     setTimeout(() => { for (const e of s.effects) if (e.kind === 'picture' && typeof e.params.picture === 'string' && e.params.picture) pictureOf(paramsOf('picture', e.params)); }, 0);

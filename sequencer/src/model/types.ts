@@ -258,8 +258,10 @@ export type CueAction =
   | { do: 'start' | 'stop' | 'release' | 'go'; list: string }
   | { do: 'master'; list: string; level: number }
   // play that cue of the list (house lights up, whatever they were on); `fade`: seconds it fades in
-  // here instead of the cue's own (on the Timeline: a hard change on the drop)
-  | { do: 'goto'; list: string; cue: string; fade?: number }
+  // here instead of the cue's own (on the Timeline: a hard change on the drop); `fadeBeats`: in counts
+  // instead, at the song's tempo where it's placed ("over 8 counts", R33-8; `fade` then the same in
+  // seconds for whoever reads only those)
+  | { do: 'goto'; list: string; cue: string; fade?: number; fadeBeats?: number }
   | { do: 'blackout'; on: boolean }
   | { do: 'off' }                                  // everything off: every list fades out, effects stop (not a blackout: the next look comes up)
   // play a song of the set with its timeline (its timed cues and effects run over the play): `song`

@@ -34,7 +34,11 @@
   type Side = (typeof TABS)[number]['id'];
 
   let width = $state(typeof window !== 'undefined' ? window.innerWidth : 1400);
-  const fits = $derived(width <= 760 ? 'phone' : width <= 1100 ? 'tablet' : 'desktop');
+  let height = $state(typeof window !== 'undefined' ? window.innerHeight : 900);
+  // (a phone held sideways is tablet-wide but only 375 high: the tablet's cues row took nearly all
+  // of it and the plan was a sliver with lights past its edge. It gets the phone's panes, one at a
+  // time, the plan filling its pane, R33-13)
+  const fits = $derived(width <= 760 || (width <= 1100 && height <= 500) ? 'phone' : width <= 1100 ? 'tablet' : 'desktop');
   // (while a video of the 3D stage is taken, the layout it started in: see ui.recording)
   let kept = $state<'phone' | 'tablet' | 'desktop'>('desktop');
   $effect(() => { if (!ui.recording) kept = fits; });
@@ -93,7 +97,7 @@
   function record() { saidRecorded(app.record()); }
 </script>
 
-<svelte:window bind:innerWidth={width} onkeydown={keys} />
+<svelte:window bind:innerWidth={width} bind:innerHeight={height} onkeydown={keys} />
 
 {#snippet sideTabs(withSet: boolean)}
   <div class="tabs" class:five={withSet} role="tablist" aria-label="Panels" use:tablist>

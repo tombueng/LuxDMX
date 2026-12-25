@@ -8,7 +8,7 @@ import { isObj, mendShow } from './mend';
 export { mendPastedCue } from './mend';
 
 export const FORMAT = 'luxdmx-show';
-export const FORMAT_VERSION = '1.7.0';
+export const FORMAT_VERSION = '1.8.0';
 export const MIN_READER = '1.0.0';
 // 'cells': cues, presets, groups or effects with single cells of pixel lights (a reader that
 // doesn't know them would play those looks wrong: it must refuse the file)
@@ -58,6 +58,10 @@ const MIGRATIONS: { from: string; to: string; run: (s: any) => any }[] = [
   // 1.7.0 added the designer's `notes` and `settings.notesRun`: new and optional, nothing to change
   // (a show without notes has no `notes` at all)
   { from: '1.6.0', to: '1.7.0', run: (s) => s },
+  // 1.8.0 added a song part's own tempo (`sections[].bpm`, a tempo change) and a song cue's fade in
+  // counts (`fadeBeats` on a timeline goto): new and optional, nothing to change (a song without
+  // them has one tempo and fades in seconds, as before)
+  { from: '1.7.0', to: '1.8.0', run: (s) => s },
 ];
 
 // `notes`, when given, collects what had to be mended to open the file, in plain words (see mend).

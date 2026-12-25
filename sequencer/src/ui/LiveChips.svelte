@@ -49,9 +49,16 @@
     return next && next.at - songAt <= 90 ? next : undefined;
   });
   const songs = $derived(app.plain ? songsOf(app.plain) : []), cur = $derived(app.plain ? songIndex(app.plain) : 0);
+  // (a song whose music isn't on this device, R33-2: marked in the set and on the song's chip)
+  const noMusic = (s: (typeof songs)[number], i: number) => {
+    if (i === cur) return !!app.timeline.missing && !!s.audio;
+    const k = app.timeline.stored;
+    return !!k && !!s.audio && !s.audio.catalog && (!s.audio.store || !k.has(s.audio.store));
+  };
+  const curNoMusic = $derived(!!app.timeline.missing && !!app.show.timeline?.audio && app.timeline.soundHere && !app.timeline.silentAllowed);
   function setMenu(e: MouseEvent) {
     ui.openMenu(e, [{ heading: 'The set: its first look comes on, Play starts it' },
-      ...songs.map((s, i) => ({ label: `${i + 1}. ${songName(s, i)}${i === cur ? ' (up now)' : s.skip ? ' (not tonight)' : ''}`, icon: i === cur ? 'check' : 'music', run: async () => {
+      ...songs.map((s, i) => ({ label: `${i + 1}. ${songName(s, i)}${i === cur ? ' (up now)' : s.skip ? ' (not tonight)' : ''}${noMusic(s, i) ? ' · no music here' : ''}`, icon: i === cur ? 'check' : 'music', run: async () => {
         if (app.timeline.playing && !(await ui.confirm('Another song?', `"${songName(songs[cur], cur)}" is playing. It stops, and "${songName(s, i)}" is up.`, 'Stop it', false))) return;
         app.pickSong(i);
         ui.toast(`Up: ${songName(s, i)}. Its first look is on; Play starts it.`, 3000);
@@ -82,9 +89,9 @@
 {/if}
 {#if app.show.timeline?.items.length}
   <!-- the song show (Timeline): play and pause it from here too -->
-  <button class="chip nextup song" class:on={app.timeline.playing} onclick={() => app.timeline.toggle()} aria-label={app.timeline.playing ? 'Pause the timeline' : 'Play the timeline'}
-    title="The timeline: {app.timeline.playing ? 'pause' : 'play'} the song and what's on it">
-    <Icon name={app.timeline.playing ? 'stop' : 'play'} size={14} />{clockOf(songAt, false)}{#if !narrow}<span class="faint">&nbsp;/ {clockOf(app.timeline.duration, false)}</span>{/if}</button>
+  <button class="chip nextup song" class:on={app.timeline.playing} class:nomusic={curNoMusic} onclick={() => app.timeline.toggle()} aria-label={app.timeline.playing ? 'Pause the timeline' : `Play the timeline${curNoMusic ? ' (no music on this device)' : ''}`}
+    title="The timeline: {app.timeline.playing ? 'pause' : 'play'} the song and what's on it{curNoMusic ? '. Its music is not on this device: Play asks first' : ''}">
+    <Icon name={app.timeline.playing ? 'stop' : curNoMusic ? 'warn' : 'play'} size={14} />{clockOf(songAt, false)}{#if !narrow}<span class="faint">&nbsp;/ {clockOf(app.timeline.duration, false)}</span>{/if}</button>
 {/if}
 {#if app.recPresses && app.show.timeline}
   <!-- presses go onto the song while it plays (armed on the Timeline): a tap switches it off -->
@@ -95,6 +102,11 @@
 {#if songs.length > 1}
   <!-- the set: which song is up, and any other one a tap away (Next song only goes forward) -->
   <button class="chip nextup set" onclick={setMenu} aria-haspopup="menu" title="The set list: pick the song that's up"><Icon name="note" size={14} />{cur + 1}/{songs.length}{#if !narrow}&nbsp;{songName(songs[cur], cur)}{/if}</button>
+{/if}
+{#if app.timeline.playing && app.timeline.noSound}
+  <!-- playing, but nothing comes out (a speaker slow to wake, a call, the screen locked): one tap asks for the sound again (R33-3) -->
+  <button class="chip nextup nosound" onclick={() => app.timeline.soundOn()} title="The song plays, the lights follow it, but no sound comes out of this device. Tap to bring the sound back">
+    <Icon name="warn" size={14} />No sound: tap for Sound on</button>
 {/if}
 {#if app.show.timeline}
   <!-- the band plays live: no sound out of this device (the song's clock runs on) -->
@@ -133,6 +145,8 @@
   .chip.nextup.recp { color: var(--hot-ink, #ff6b6b); border-color: #ff6b6b66; } .rdot { width: .55rem; height: .55rem; border-radius: 50%; background: #ff6b6b; display: inline-block; margin-right: .3rem; }
   .chip.nextup.recp.on .rdot { animation: recblink 1s steps(2) infinite; } @keyframes recblink { 50% { opacity: .2; } }
   .chip.nextup.song { font-variant-numeric: tabular-nums; } .chip.nextup.song.on { color: var(--green); border-color: #45d85c66; }
+  .chip.nextup.nosound { color: var(--orange); border-color: var(--orange); font-weight: 650; }
+  .chip.nextup.song.nomusic { color: var(--orange); border-color: color-mix(in srgb, var(--orange) 45%, transparent); }
   .chip.nextup.sound[aria-pressed='true'] { color: var(--text); }
   .chip.nextup.sound.off { border-style: dashed; text-decoration: line-through; }
   .chip.nextup.fresh { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, transparent); }

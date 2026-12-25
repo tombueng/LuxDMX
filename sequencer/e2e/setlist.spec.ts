@@ -23,6 +23,11 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
+// (the band's song isn't in this browser: Play asks first, R33-2, and the lights go on without it)
+async function withoutMusic(page: Page) {
+  const q = page.getByRole('dialog', { name: 'No music for "Whiskey Therapy - Whiskey en el Hotel"' });
+  await q.getByRole('button', { name: 'Play without music' }).click();
+}
 // The band's show, and a second song added to its set on the Timeline screen: named, with the
 // Chorus look on its start; then the first one picked again
 async function gig(page: Page) {
@@ -70,6 +75,7 @@ test('a set of two songs: Next song with a key while the first plays, the wire n
 
   // the first song from its start, with its key: its first look (Walk-in, the front at 40 %)
   await page.keyboard.press(',');
+  await withoutMusic(page);
   await expect.poll(() => app(page, (a) => a.timeline.playing)).toBe(true);
   await expect(play).toContainText('Pause');
   await expect.poll(() => channels(0, 1), { timeout: 5000 }).toEqual([102]);
@@ -117,6 +123,7 @@ test('Next part, armed: the confetti it jumps over sends 0 on the wire; played i
   await expect(part).toContainText('Instrumental');
   const t0 = Date.now();
   await page.keyboard.press(',');
+  await withoutMusic(page);
   await expect.poll(() => app(page, (a) => a.timeline.position)).toBeGreaterThan(17.2);
   await page.keyboard.press('-');
   // on the next beat it's in the Instrumental, the confetti at 20 s jumped over

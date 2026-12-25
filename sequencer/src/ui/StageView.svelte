@@ -306,6 +306,9 @@
     const near = fx.map((f) => { let d = Infinity; for (const o of fx) if (o !== f) d = Math.min(d, Math.hypot((o.x - f.x) * box.w, (o.y - f.y) * box.h)); return d; }).sort((a, b) => a - b);
     return near[Math.floor(near.length / 4)];
   });
+  // half the 44 px a finger needs, in drawing units (touch screens only)
+  // (the plan's margin round what's in view counted: a drawing unit is that much smaller on screen)
+  const hitHalf = $derived(coarse ? 22 * px * (1 + 2 * EDGE) : 0);
   const size = $derived(Math.max(coarse ? 16 : 11, Math.min(22, 200 / Math.sqrt(app.show.fixtures.length + 3), room * 0.42)) * px * Math.sqrt(view.k));
   // A pixel bar's half length: 2.2 symbols, but not into the next light along its row (four bars
   // in a row on a narrow plan ran together into one)
@@ -479,6 +482,19 @@
           {/if}
         {/if}
       {/each}
+      <!-- A finger: an invisible 44 px hit area round each light, under every light's own drawing, so a
+           tap on a symbol is always that light and the room round it goes to the nearest one drawn
+           there. The drawing stays as it is (R33-13: machines were 24x15 px to hit, strips 33x16). -->
+      {#if hitHalf}
+        <g class="hits">
+          {#each app.show.fixtures as f (f.id)}
+            {@const hw = Math.max(hitHalf, halfW(f.id))}
+            <!-- svelte-ignore a11y_no_static_element_interactions (the light's own symbol is the button; this only widens where a finger finds it) -->
+            <rect class="hit" data-hit={f.name} x={f.x * W - hw} y={f.y * H - hitHalf} width={2 * hw} height={2 * hitHalf} fill="none" pointer-events="all"
+              oncontextmenu={(e) => fxMenu(e, f.id)} onpointerdown={(e) => downFixture(e, f.id)} onpointerup={(e) => upFixture(e, f.id)} onpointercancel={endDrag} />
+          {/each}
+        </g>
+      {/if}
       {#each app.show.fixtures as f (f.id)}
         {@const l = app.drawn[f.id]}
         {@const c = cssOf.get(f.id)!}
@@ -490,7 +506,7 @@
            class:dropping={dropFx === f.id} class:clash={clashes.has(f.id)} class:absent={!!f.absent} oncontextmenu={(e) => fxMenu(e, f.id)}
            ondragover={(e) => { if (isPreset(e)) { e.preventDefault(); dropFx = f.id; } }} ondragleave={() => { if (dropFx === f.id) dropFx = null; }} ondrop={(e) => presetDrop(e, f.id)}
            onpointerdown={(e) => downFixture(e, f.id)} onpointerup={(e) => upFixture(e, f.id)} onpointercancel={endDrag}>
-          <StageSymbol {f} {l} {c} {kind} {sel} {x} {y} {size} {px} {blur} {moving} mc={machines.get(f.id)} barW={barHalf.get(f.id)} />
+<StageSymbol {f} {l} {c} {kind} {sel} {x} {y} {size} {px} {blur} {moving} mc={machines.get(f.id)} barW={barHalf.get(f.id)} />
           <!-- (on one channel with another light: on the wire they are one, said by a red ring) -->
           {#if clashes.has(f.id)}<circle class="clashring" cx={x} cy={y} r={size * 0.75} fill="none" stroke-width={px * 2.5} stroke-dasharray="{px * 5} {px * 3}" pointer-events="none" />{/if}
           <title>{f.num ? `${f.num} ` : ''}{f.name} · {oneUni ? `address ${f.address}` : `universe ${f.universe}, address ${f.address}`}{clashes.has(f.id) ? ' · shares channels with another light' : ''}{stacks.has(f.id) ? ` · ${stacks.get(f.id)!.length - 1} more on this spot: click again for the next` : ''}</title>
@@ -543,6 +559,13 @@
   /* (a small basis: it takes the row's free room and scrolls in it, instead of wrapping the tools) */
   .grps { display: flex; gap: .25rem; align-items: center; overflow-x: auto; min-width: 5rem; flex: 1 1 8rem; scrollbar-width: thin; padding-bottom: 1px; }
   .area { position: relative; flex: 1; min-height: 0; }
+  /* (a phone held sideways, 375 px high: the tools in one row that scrolls, and the plan never a
+     sliver under them; it was 15 px high with lights past its edge, R33-13) */
+  @media (max-height: 500px) {
+    .head { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }
+    .head > :global(*) { flex-shrink: 0; }
+    .area { min-height: max(200px, 60vh); }
+  }
   /* (a phone pinches: the button took a toolbar row of its own) */
   @media (max-width: 760px) { .zoomin { display: none; } }
   svg { width: 100%; height: 100%; display: block; touch-action: none; user-select: none; }

@@ -5,13 +5,15 @@
 // clock runs from the start of the time before the song (`start`, below 0) to the end of the time
 // after it (`end`); the song itself plays from 0 to its `duration`.
 import type { Show } from '../model/types';
-import { due, spanOf, type Timeline, type TimelineAction, type TimelineItem } from '../model/timeline';
+import { due, songName, songsOf, spanOf, type Timeline, type TimelineAction, type TimelineItem } from '../model/timeline';
 import { CrowdSound } from '../audio/crowd';
 import { ui } from '../ui/ui.svelte';
 import { DEMO_BPM, DEMO_SECONDS, demoPeaks, playDemo } from './beat';
 import { beatAfter, partAfter, partsOf, startOf, type Part } from './gig';
-import { getSong, putSong } from '../store/audio';
-import { CROWD_ON, CROWD_VOLUME, SOUND_HERE, VOLUME } from '../store/kept';
+import { contentKey, getSong, isContentKey, putSong, songKeys } from '../store/audio';
+import { CROWD_ON, CROWD_VOLUME, LIGHTS_LAG, SOUND_HERE, VOLUME } from '../store/kept';
+import { playedAction } from '../model/tempomap';
+import { SongPeaks } from './peaks';
 
 export interface TimelineHost {
   readonly show: Show;
@@ -25,16 +27,37 @@ export interface TimelineHost {
   timelinePaused?(): void;            // stopped in the middle: the stage stays the song's there
   timelineOver?(): void;              // at its end, or put back to its start: nothing of it goes on
   songEnded?(): void;                 // the song played to its end by itself
+  // Play pressed on a song whose music isn't here (R33-2): asked what to do (find the file, or play
+  // the lights without it); playSilent(fresh) goes on without it
+  musicMissing?(fresh: boolean): void;
 }
 
 // a song picked for one show that arrived after another was opened
 export class ShowChanged extends Error { constructor() { super('another show is open now'); } }
+// a file that was looked at and not taken (its length didn't fit, and the answer was no)
+export class Declined extends Error { constructor() { super('not taken'); } }
 
 export class TimelinePlayer {
   playing = $state(false);
   position = $state(0);
   peaks = $state.raw<number[]>([]);
+  // the song's waveform at the zoom's resolution (R33-6; null: the demo beat, no song)
+  fine = $state.raw<SongPeaks | null>(null);
   missing = $state('');               // a song this browser doesn't have (opened on another computer)
+  // why it's missing, when it isn't simply not here: the file kept under its key is another length
+  // than the song (another recording: never played under it, R33-1), or it shared a file name
+  // with an earlier song of the set and that one kept the file
+  missingWhy = $state('');
+  // the keys of the songs this browser keeps (null: not looked yet): which songs of the set have
+  // no music here, said on Live before one of them is up (R33-2). Looked at again with prepare().
+  stored = $state.raw<Set<string> | null>(null);
+  private async lookStored() { try { this.stored = await songKeys(); } catch { /* no store here: nothing said */ } }
+  // the songs of the set (not the one up) whose music isn't on this device
+  get setMissing(): Timeline[] {
+    const k = this.stored;
+    if (!k) return [];
+    return songsOf(this.app.show).filter((t) => t !== this.tl && t.audio && !t.audio.catalog && (!t.audio.store || !k.has(t.audio.store)));
+  }
   // how loud (0..1), kept per browser
   volume = $state(VOLUME.get());
   // "The band plays live": no sound out of this browser's speakers (kept per browser). The song's
@@ -64,7 +87,11 @@ export class TimelinePlayer {
   private perfClock = false;          // the AudioContext won't run (no sound device, a policy): the page's clock
   private last = 0;
 
-  constructor(private app: TimelineHost) { this.crowd.setVolume(this.crowdVolume, this.crowdOn); }
+  constructor(private app: TimelineHost) {
+    this.crowd.setVolume(this.crowdVolume, this.crowdOn);
+    // (back to the page after a call, the lock screen, another app: the sound asked back, R33-3)
+    if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') this.askSoundBack(); });
+  }
   get tl(): Timeline | undefined { return this.app.show.timeline; }
   // the song's length; the show on the timeline runs from `start` (0, or below 0 with time before
   // the song) to `end` (the song's end, or later with time after it)
@@ -85,23 +112,36 @@ export class TimelinePlayer {
   // then, it isn't put on that one). `fresh`: another song than before, so the last one's tempo,
   // first downbeat and parts go with it (in the same undo step). Hands back the decoded song (a file
   // of your own: its tempo and parts are found from it).
-  async loadFile(f: File, forShow = this.app.showId, fresh = false): Promise<AudioBuffer> {
+  // `accept`: asked with the decoded song before it's taken (a length that doesn't fit). `kept`
+  // after it: the song kept its tempo, first downbeat and parts (not fresh, or the very same
+  // recording loaded again).
+  kept = false;
+  async loadFile(f: File, forShow = this.app.showId, fresh = false, accept?: (buf: AudioBuffer) => Promise<boolean>): Promise<AudioBuffer> {
     const ctx = this.audio(), data = await f.arrayBuffer();
     if (!ctx) throw new Error('This browser can\'t play sound here');
     const buf = await ctx.decodeAudioData(data.slice(0));
+    // (kept under what it is, R33-1: two files called "Track 1.mp3" are two songs)
+    const key = await contentKey(data);
     if (this.app.showId !== forShow) throw new ShowChanged();
+    if (accept && !(await accept(buf))) throw new Declined();
+    if (this.app.showId !== forShow) throw new ShowChanged();
+    if (fresh && this.tl?.audio?.store === key) fresh = false;
+    this.kept = !fresh;
     this.stop();
-    const tl = this.ensure(), key = `${this.app.showId}:${f.name}`;
+    const tl = this.ensure();
     this.app.checkpoint();
+    // (its music given back under another file name: the song keeps the name it has in the set)
+    if (!fresh && !tl.name?.trim() && tl.audio?.name && tl.audio.name !== f.name) tl.name = songName(tl);
     tl.audio = { name: f.name, duration: buf.duration, store: key };
     delete tl.demo;
     if (fresh) { delete tl.sections; delete tl.bpm; delete tl.offset; }
     tl.duration = buf.duration;
     this.buffer = buf; this.bufferFor = key;
-    this.peaks = peaksOf(buf, 1600);
-    this.missing = '';
+    this.peaks = peaksOf(buf, 1600); this.fine = new SongPeaks(buf);
+    this.missing = ''; this.missingWhy = '';
     this.app.markDirty(0);
     try { await putSong(key, f); } catch { /* it plays now; next time it asks for the file again */ }
+    void this.lookStored();
     return buf;
   }
   useDemo() {
@@ -110,7 +150,7 @@ export class TimelinePlayer {
     this.app.checkpoint();
     delete tl.audio; tl.demo = true; tl.duration = DEMO_SECONDS; tl.bpm = DEMO_BPM; tl.offset = 0;
     this.buffer = undefined; this.bufferFor = '';
-    this.peaks = demoPeaks(1600); this.missing = '';
+    this.peaks = demoPeaks(1600); this.fine = null; this.missing = ''; this.missingWhy = '';
     this.app.markDirty(0);
   }
   // the song of the show that's open (after a show is opened or the view comes up)
@@ -119,6 +159,7 @@ export class TimelinePlayer {
     // (at the top: the playhead where Play starts, before the song when there's time before it)
     if (this.top && !this.playing && this.position === 0) this.position = this.start;
     if (this.tl?.crowd?.length) this.crowd.prepare();
+    void this.lookStored();
     const key = this.tl?.demo ? 'demo' : this.tl?.audio?.store ?? '';
     if (this.loading && this.loadingFor === key) return this.loading;
     this.loadingFor = key;
@@ -127,29 +168,65 @@ export class TimelinePlayer {
   }
   private async load() {
     const tl = this.tl;
-    if (!tl) { this.peaks = []; this.buffer = undefined; this.bufferFor = ''; return; }
-    if (tl.demo) { if (!this.peaks.length || this.bufferFor) { this.peaks = demoPeaks(1600); this.bufferFor = ''; this.buffer = undefined; } return; }
-    if (!tl.audio?.store) { this.peaks = []; this.buffer = undefined; this.bufferFor = ''; return; }
+    this.missingWhy = '';
+    if (!tl) { this.peaks = []; this.fine = null; this.buffer = undefined; this.bufferFor = ''; return; }
+    if (tl.demo) { if (!this.peaks.length || this.bufferFor) { this.peaks = demoPeaks(1600); this.fine = null; this.bufferFor = ''; this.buffer = undefined; } return; }
+    // (a song with a file but no key: it shared a file name with an earlier song, which kept it)
+    if (!tl.audio?.store) { this.peaks = []; this.fine = null; this.buffer = undefined; this.bufferFor = ''; if (tl.audio?.name) { this.missing = tl.audio.name; this.missingWhy = 'shared'; } return; }
     const key = tl.audio.store;
     if (this.bufferFor === key) return;
     // (the song before isn't this show's: never played under it while this one loads or is missing)
     this.buffer = undefined; this.bufferFor = '';
+    // A key from before R33-1 (`<show>:<file name>`) that two songs of the set name: the file under
+    // it is whichever was loaded last. The first song keeps it (if its length fits); the others
+    // have to be given their music again.
+    const old = !isContentKey(key), sharing = old ? songsOf(this.app.show).filter((t) => t.audio?.store === key) : [];
+    if (sharing.length > 1 && sharing[0] !== tl) { this.missing = tl.audio.name; this.missingWhy = 'shared'; this.peaks = []; this.fine = null; return; }
     try {
       const blob = await getSong(key);
       if (this.tl?.audio?.store !== key) return;            // another show meanwhile
-      if (!blob) { this.missing = tl.audio.name; this.peaks = []; return; }
+      if (!blob) { this.missing = tl.audio.name; this.peaks = []; this.fine = null; return; }
       const ac = this.audio();
       if (!ac) { this.missing = tl.audio.name; return; }
       const buf = await ac.decodeAudioData(await blob.arrayBuffer());
       if (this.tl?.audio?.store !== key) return;
-      this.buffer = buf; this.bufferFor = key; this.peaks = peaksOf(buf, 1600); this.missing = '';
+      // another recording than the song was made on (more than a second longer or shorter): not
+      // played under its cues, said (R33-1)
+      const want = tl.audio.duration;
+      if (Number.isFinite(want) && want > 0 && Math.abs(buf.duration - want) > 1) {
+        this.missing = tl.audio.name; this.missingWhy = `length:${buf.duration}`; this.peaks = []; this.fine = null; return;
+      }
+      this.buffer = buf; this.bufferFor = key; this.peaks = peaksOf(buf, 1600); this.fine = new SongPeaks(buf); this.missing = '';
+      if (old) await this.rekey(tl, key, blob, sharing);
     } catch { if (this.tl?.audio?.store === key) this.missing = tl.audio.name; }
+  }
+  // An old key becomes the song's content key (the file is stored once more under it; the old entry
+  // stays for versions and other shows that name it, until Free up space finds nobody does). Songs
+  // that shared the old key lose it: they're "music missing" and say why. Not an undo step.
+  private async rekey(tl: Timeline, old: string, blob: Blob, sharing: Timeline[]) {
+    let key: string;
+    try { key = await contentKey(blob); await putSong(key, blob); } catch { return; }
+    if (this.tl !== tl || tl.audio?.store !== old) return;
+    tl.audio.store = key; this.bufferFor = key;
+    const others = sharing.filter((t) => t !== tl && t.audio?.store === old);
+    for (const t of others) delete t.audio!.store;
+    this.app.markDirty(0);
+    if (others.length) {
+      const all = songsOf(this.app.show), name = (t: Timeline) => `"${songName(t, all.indexOf(t))}"`;
+      ui.warn(`${others.map(name).join(' and ')} had a file of the same name as ${name(tl)} ("${tl.audio.name}"), and this browser kept only one of them. ${name(tl)} keeps it; load the music for ${others.length > 1 ? 'the others' : 'the other one'} again.`, 15000);
+    }
   }
   // the song, decoded (after prepare()); undefined for the demo beat or a missing file. For a render
   // (render/audio.ts): the mix is made from it, not from what the speakers play.
   get song(): AudioBuffer | undefined { return this.tl?.audio && this.bufferFor === this.tl.audio.store ? this.buffer : undefined; }
   // (undefined: this browser can't make sound here; the show plays on the page's clock)
-  private audio(): AudioContext | undefined { try { return (this.ctx ??= new AudioContext()); } catch { return undefined; } }
+  private audio(): AudioContext | undefined {
+    if (this.ctx) return this.ctx;
+    try { this.ctx = new AudioContext(); } catch { return undefined; }
+    const ctx = this.ctx;
+    try { ctx.addEventListener?.('statechange', () => this.onState(ctx)); } catch { /* an old browser: watchSound still notices */ }
+    return ctx;
+  }
   // Every sound goes into the bus: the speakers get it at the volume, a recording at full (a muted
   // laptop still records the song).
   private bus: GainNode | undefined;
@@ -190,6 +267,38 @@ export class TimelinePlayer {
     if (this.gain) this.gain.gain.value = on ? this.volume : 0;
     SOUND_HERE.set(on);
   }
+  // The lights later (ms; below 0 earlier) than the sound out of this device (R33-5: a Bluetooth
+  // speaker or the hall's mixer plays the music late). Only the sound moves: it runs that far ahead
+  // of the song's clock, and the lights follow the clock as ever, so the same song time is always the
+  // same stage. Kept per browser (the speaker is this device's). Changed while playing: the sound
+  // comes in again where it belongs, the lights don't jump.
+  lag = $state(LIGHTS_LAG.get());
+  private get lagS() { return this.lag / 1000; }
+  // what this device says its own sound takes to come out (ms; 0: unknown, or no sound yet)
+  get reportedLatency() { const c = this.ctx, l = c ? (c.outputLatency || 0) + (c.baseLatency || 0) : 0; return l > 0.005 ? Math.round(l * 1000) : 0; }
+  setLag(ms: number) {
+    const v = Math.round(Math.max(-500, Math.min(1000, Number.isFinite(ms) ? ms : 0)));
+    if (v === this.lag) return;
+    this.lag = v; LIGHTS_LAG.set(v);
+    const ctx = this.ctx;
+    if (!this.playing || this.perfClock || !ctx || ctx.state !== 'running') return;
+    try { this.stopSound?.(); } catch { /* gone */ }
+    this.stopSound = this.sound(ctx, this.now());
+  }
+
+  // "Tap on the click" (R33-5): `n` clicks out of this device's speaker, `period` s apart, and when
+  // each one was sent on the page's clock (performance.now() ms), against which the taps are timed
+  async clickTrack(period = 0.8, n = 24): Promise<{ at: number[]; stop: () => void } | undefined> {
+    const ctx = this.audio();
+    if (!ctx) return undefined;
+    if (ctx.state !== 'running') await Promise.race([ctx.resume().catch(() => undefined), new Promise((r) => setTimeout(r, 600))]);
+    if (ctx.state !== 'running') return undefined;
+    this.out();
+    const c0 = ctx.currentTime + 0.4, times = Array.from({ length: n }, (_, k) => c0 + k * period);
+    const shift = performance.now() - ctx.currentTime * 1000;
+    const stop = clicks(ctx, this.gain!, times);
+    return { at: times.map((t) => t * 1000 + shift), stop };
+  }
 
   // ---- transport
   // `fresh`: Play pressed (a moment placed right where it starts happens); a restart after a
@@ -201,12 +310,21 @@ export class TimelinePlayer {
     // start it's the song from the top: what's on the start happens.)
     if (this.landed > this.start + 1e-6 && Math.abs(this.position - this.landed) < 1e-6) fresh = false;
     this.landed = Number.NaN;
+    // (the sound woken in the press itself, before anything is waited for: a phone's browser lets a
+    // page start sound only inside the tap, and the song's read and decode come after it, R33-3)
+    this.wake();
     const go = (this.starting = ++this.token);
     this.ensure();
     await this.prepare();
     if (this.starting !== go) return;                       // paused (or another show) meanwhile
+    // (the music isn't here: never a silent show unasked, R33-2. With no sound out of this device
+    // the band plays it, nothing is missing)
+    if (this.missing && this.tl?.audio && this.soundHere && !this.silentOk.has(this.tl)) {
+      this.starting = 0;
+      if (this.app.musicMissing) { this.app.musicMissing(fresh); return; }
+    }
     const ctx = this.audio();
-    if (ctx) await Promise.race([ctx.resume().catch(() => undefined), new Promise((r) => setTimeout(r, 400))]);
+    if (ctx && ctx.state !== 'running') await Promise.race([ctx.resume().catch(() => undefined), new Promise((r) => setTimeout(r, 400))]);
     if (this.starting !== go) return;
     this.starting = 0;
     const tl = this.ensure();                               // (this show's, as it is now)
@@ -221,24 +339,19 @@ export class TimelinePlayer {
     const top = fresh && atTop ? startOf(tl, this.app.show.setlist?.countIn) : undefined;
     const from = top ? Math.min(span.from < 0 ? span.from : top.from, top.from) : this.position;
     this.top = false;
-    // no running audio clock: the show still plays, on the page's own clock (and silently)
+    // No running audio clock yet (a sound device slow to wake, a browser waiting for a tap): the
+    // show starts on the page's own clock, silently, and the sound comes in where the song is as
+    // soon as the device runs (bringBack); said if it hasn't after a moment. Never silent for good.
     this.perfClock = !ctx || ctx.state !== 'running';
     this.ctxSeen = { at: -1, perf: performance.now() }; this.soundLost = false;
     if (!ctx || this.perfClock) {
       this.stopSound = undefined; this.startedAt = performance.now() / 1000 - from;
     } else {
       const now = ctx.currentTime, stops: (() => void)[] = [];
-      if (this.buffer && tl.audio) {
-        const src = ctx.createBufferSource(); src.buffer = this.buffer; src.connect(this.out());
-        if (from < 0) src.start(now - from, 0); else src.start(0, from);     // (counting in: it comes in after the clicks)
-        stops.push(() => { try { src.stop(); } catch { /* already */ } src.disconnect(); });
-      } else if (tl.demo) stops.push(playDemo(ctx, this.out(), from));
+      const snd = this.sound(ctx, from, now);
+      if (snd) stops.push(snd);
       // (the clicks are for the band: the speakers, not a recording of the stage)
-      if (top?.clicks.length) { this.out(); stops.push(clicks(ctx, this.gain!, top.clicks.map((c) => now + c - from))); }
-      // the crowd: on the same clock, into the same bus (only when the song has one)
-      if (tl.crowd?.length) {
-        try { this.crowd.start(ctx, this.out(), from); stops.push(() => this.crowd.stop()); } catch { /* no crowd here: the show plays on */ }
-      }
+      if (top?.clicks.length) { this.out(); stops.push(clicks(ctx, this.gain!, top.clicks.map((c) => now + c - from - this.lagS).filter((c) => c >= now - 1e-3))); }
       this.stopSound = stops.length ? () => { for (const s of stops) s(); } : undefined;
       this.startedAt = now - from;                    // (silent: the context's clock all the same)
     }
@@ -250,18 +363,95 @@ export class TimelinePlayer {
     this.last = top ? Math.min(from, 0) - 1e-3 : fresh ? from - 1e-3 : from;
     this.clock = from; this.position = Math.max(span.from, from);
     this.playing = true;
+    if (ctx && this.perfClock) this.waitSound();
   }
+  // The song's sound from song time `from` on (the file or the demo beat, and the crowd), into the
+  // bus; how to stop it. `now`: the context's time that is song time `from`.
+  // (the sound runs `lagS` ahead of the lights' clock, R33-5: what plays at `now` is song time
+  // from + lagS, so it comes out of a late speaker when the lights get there)
+  private sound(ctx: AudioContext, from: number, now = ctx.currentTime): (() => void) | undefined {
+    const tl = this.tl, stops: (() => void)[] = [];
+    if (!tl) return undefined;
+    const a0 = from + this.lagS;
+    if (this.buffer && tl.audio) {
+      const src = ctx.createBufferSource(); src.buffer = this.buffer; src.connect(this.out());
+      if (a0 < 0) src.start(now - a0, 0); else src.start(0, a0);     // (counting in: it comes in after the clicks)
+      stops.push(() => { try { src.stop(); } catch { /* already */ } src.disconnect(); });
+    } else if (tl.demo) stops.push(playDemo(ctx, this.out(), a0));
+    // the crowd: on the same clock, into the same bus (only when the song has one)
+    if (tl.crowd?.length) {
+      try { this.crowd.start(ctx, this.out(), a0); stops.push(() => this.crowd.stop()); } catch { /* no crowd here: the show plays on */ }
+    }
+    return stops.length ? () => { for (const s of stops) s(); } : undefined;
+  }
+
+  // ---- the sound staying with the song (R33-3)
+  // The lights follow the song's clock whatever the sound does (the determinism rule); the sound
+  // is brought back to where that clock is, never the other way round.
+  noSound = $state(false);            // playing, but nothing comes out of the speakers: said, with Sound on
+  private quietTimer: ReturnType<typeof setTimeout> | undefined;
+  private wake() { const ctx = this.audio(); if (ctx && ctx.state !== 'running') void ctx.resume().catch(() => undefined); }
+  // playing on the page's clock while the device wakes: a tap anywhere asks again (the browser
+  // wants one), and it's said if no sound has come within a moment and a half
+  private waitSound() {
+    this.ctxMark = this.ctx?.currentTime ?? 0;
+    this.listenTaps(true);
+    clearTimeout(this.quietTimer);
+    this.quietTimer = setTimeout(() => {
+      if (!this.playing || !this.perfClock || !this.soundHere || this.noSound) return;
+      this.noSound = true;
+      ui.warn('No sound yet (the speaker is slow to wake, or the browser wants a tap first). The lights go on with the song; tap Sound on.', 15000, { label: 'Sound on', run: () => this.soundOn() });
+    }, 1500);
+  }
+  // Sound on (a tap: the browser lets the page start sound now)
+  soundOn() {
+    const ctx = this.audio();
+    if (!ctx) return;
+    void ctx.resume().then(() => this.bringBack(), () => undefined);
+    setTimeout(() => { if (this.playing && this.perfClock && ctx.state !== 'running') ui.toast('The sound is still held back: check the speaker or Bluetooth, then tap Sound on again', 6000); }, 1500);
+  }
+  private askSoundBack() { const ctx = this.ctx; if (ctx && this.playing && this.perfClock) void ctx.resume().then(() => this.bringBack(), () => undefined); }
+  private onState(ctx: AudioContext) {
+    if (ctx !== this.ctx || !this.playing) return;
+    if (ctx.state === 'running') { this.bringBack(); return; }
+    // (suspended or interrupted mid-song: asked back at once; watchSound moves the show onto the
+    // page's clock meanwhile)
+    if (ctx.state !== 'closed') void ctx.resume().catch(() => undefined);
+  }
+  private tapsOn = false;
+  private onTap = () => { if (!this.playing || !this.perfClock) { this.listenTaps(false); return; } this.askSoundBack(); };
+  private listenTaps(on: boolean) {
+    if (typeof addEventListener === 'undefined' || on === this.tapsOn) return;
+    this.tapsOn = on;
+    for (const n of ['pointerdown', 'keydown'] as const) { if (on) addEventListener(n, this.onTap, true); else removeEventListener(n, this.onTap, true); }
+  }
+  // the device runs again: the sound comes in where the song's clock is now
+  private bringBack() {
+    const ctx = this.ctx;
+    if (!this.playing || !this.perfClock || !ctx || ctx.state !== 'running') return;
+    const pos = this.now();
+    try { this.stopSound?.(); } catch { /* gone */ }
+    this.perfClock = false;
+    this.startedAt = ctx.currentTime - pos;
+    this.ctxSeen = { at: -1, perf: performance.now() };
+    this.stopSound = this.sound(ctx, pos);
+    const said = this.noSound || this.soundLost;
+    this.soundQuiet();
+    if (said) this.sayBack();
+  }
+  private soundQuiet() { this.noSound = false; this.soundLost = false; clearTimeout(this.quietTimer); this.listenTaps(false); }
   pause() {
     this.starting = 0; this.token++;
     this.pending = null; this.count = 0; this.countTo = -Infinity;
     if (!this.playing) return;
+    this.soundQuiet();
     this.position = Math.max(this.start, Math.min(this.end, this.now()));
     this.stopSound?.(); this.stopSound = undefined;
     this.playing = false;
     this.app.timelinePaused?.();
   }
   // another song is up: stopped at its very start, nothing waiting (and no part of the last one looping)
-  reset() { this.pause(); this.position = this.start; this.clock = this.position; this.landed = Number.NaN; this.missing = ''; this.top = true; this.loop = null; this.app.timelineOver?.(); }
+  reset() { this.pause(); this.position = this.start; this.clock = this.position; this.landed = Number.NaN; this.missing = ''; this.missingWhy = ''; this.top = true; this.loop = null; this.app.timelineOver?.(); }
   // A part of the song played over and over while it's worked on (Loop this part): at its end, back
   // to its start, as a jump (the stage as it is there, no moment fires on the way back). Only when
   // playing reaches its end: a jump past it plays on from there. Not kept with the show.
@@ -275,13 +465,23 @@ export class TimelinePlayer {
     this.position = Math.max(this.start, Math.min(this.end, pos));
     this.top = false;
     if (!playing || this.position >= this.end - 0.05) { this.putState(this.position); return; }
-    void this.play(false).then(() => {
-      if (!this.perfClock) return;
-      const wake = () => { removeEventListener('pointerdown', wake, true); removeEventListener('keydown', wake, true); if (this.playing && this.perfClock) { this.pause(); void this.play(false); } };
-      addEventListener('pointerdown', wake, true); addEventListener('keydown', wake, true);
-    });
+    // (the first touch brings the sound in where the song is: waitSound)
+    void this.play(false);
   }
   toggle() { if (this.playing) this.pause(); else void this.play(); }
+  // Played from t as if Play were pressed there (a MIDI Start, R33-5): what's placed right at t happens
+  playFrom(t: number) {
+    this.pause();
+    this.position = Math.max(this.start, Math.min(this.end, t));
+    this.top = false; this.landed = Number.NaN;
+    void this.play(true);
+  }
+  // The song that's up plays without its music this time (asked for: Play without music). Lights
+  // and moments on the song's clock as ever. Kept until the show is opened again.
+  private silentOk = new WeakSet<object>();
+  private silentRev = $state(0);      // (the set above isn't reactive: this is, for what shows it)
+  get silentAllowed() { void this.silentRev; return !!this.tl && this.silentOk.has(this.tl); }
+  playSilent(fresh = true) { const tl = this.tl; if (!tl) return; this.silentOk.add(tl); this.silentRev++; void this.play(fresh); }
   // A jump (a click on the ruler, Home, End, the arrows): the stage as it would be there, the same
   // from either side: cues as far into their fades, effects at their step, blackout, a strobe or a
   // blinder that's going on. No confetti, flames, sparks, CO2 or fog burst fires from jumping (the
@@ -325,9 +525,13 @@ export class TimelinePlayer {
   // cues with it, while it still said playing. Noticed within about 300 ms: the show goes on on the
   // page's clock from where it was, silently, and says so; review 16)
   private ctxSeen = { at: -1, perf: 0 };
+  private ctxMark = 0;                // the context's clock when the show went onto the page's
   private watchSound() {
     const ctx = this.ctx;
-    if (this.perfClock || !ctx) return;
+    // (on the page's clock: once the context's clock really moves again, the sound comes back. A
+    // missed statechange, or a device that came back without one)
+    if (this.perfClock) { if (ctx && ctx.state === 'running' && ctx.currentTime - this.ctxMark > 0.1) this.bringBack(); return; }
+    if (!ctx) return;
     const p = performance.now();
     if (ctx.currentTime !== this.ctxSeen.at) { this.ctxSeen = { at: ctx.currentTime, perf: p }; if (ctx.state === 'running') return; }
     if (ctx.state === 'running' && p - this.ctxSeen.perf < 300) return;
@@ -336,10 +540,14 @@ export class TimelinePlayer {
     this.stopSound = undefined;
     this.perfClock = true;
     this.startedAt = p / 1000 - pos;
-    this.soundLost = true;
-    ui.warn('The sound stopped (the audio device went away?). The show goes on on the laptop\'s clock; pause and Play brings the sound back once it\'s there', 12000);
+    this.soundLost = true; this.noSound = this.soundHere; this.ctxMark = ctx.currentTime;
+    this.listenTaps(true);
+    void ctx.resume().catch(() => undefined);
+    if (this.soundHere) ui.warn('The sound stopped (a call, the screen locked, another app took it, or the speaker went away). The lights go on with the song, and the sound comes back by itself when it can; or tap Sound on.', 15000, { label: 'Sound on', run: () => this.soundOn() });
   }
   soundLost = $state(false);
+  // (the warnings about it go, and it's said that it's back)
+  private sayBack() { ui.untoast('No sound yet'); ui.untoast('The sound stopped'); ui.toast('The sound is back', 2500); }
   // where the song was at a moment on the page's clock (performance.now() ms; a key's or a tap's own
   // time): a press handled late still lands where it was pressed. Playing only.
   get runs() { return this.token; }        // (counts every start and stop: one play of the song is one value)
@@ -360,7 +568,7 @@ export class TimelinePlayer {
     // over doesn't happen, like any jump)
     const p = this.pending;
     if (p && t >= p.at) {
-      for (const i of due(tl.items, this.last, p.at)) this.app.doTimeline(i.do, false);
+      for (const i of due(tl.items, this.last, p.at)) this.app.doTimeline(playedAction(tl, i), false);
       this.pending = null;
       this.seek(Math.min(this.end, p.to.at + (t - p.at)));
       return;
@@ -368,19 +576,19 @@ export class TimelinePlayer {
     const lp = this.loop;
     if (lp && this.last < lp.to && t >= lp.to) {
       // (what's placed before its end plays; what starts the next part doesn't)
-      for (const i of due(tl.items, this.last, lp.to - 1e-3)) this.app.doTimeline(i.do, false);
+      for (const i of due(tl.items, this.last, lp.to - 1e-3)) this.app.doTimeline(playedAction(tl, i), false);
       this.seek(lp.from + Math.min(t - lp.to, 0.2));
       return;
     }
-    for (const i of due(tl.items, this.last, t)) this.app.doTimeline(i.do, false);
+    for (const i of due(tl.items, this.last, t)) this.app.doTimeline(playedAction(tl, i), false);
     this.last = t; this.clock = t;
     this.count = t < this.countTo ? Math.max(1, this.countN - Math.ceil((this.countTo - t) * (tl.bpm ?? 120) / 60 - 1e-6) + 1) : 0;
     const span = spanOf(tl);
     this.position = Math.max(span.from, Math.min(t, span.to));
-    if (tl.crowd?.length) { try { this.crowd.update(tl.crowd, t, this.ctx?.currentTime ?? 0); } catch { /* the crowd never stops the show */ } }
+    if (tl.crowd?.length) { try { this.crowd.update(tl.crowd, t + this.lagS, this.ctx?.currentTime ?? 0); } catch { /* the crowd never stops the show */ } }
     if (t >= span.to) {
       // the show is over: effect bars that would run on past it stop with it
-      for (const i of due(tl.items, t, Number.POSITIVE_INFINITY)) if (i.do.do === 'effect' && !i.do.on) this.app.doTimeline(i.do, false);
+      for (const i of due(tl.items, t, Number.POSITIVE_INFINITY)) if (i.do.do === 'effect' && !i.do.on) this.app.doTimeline(playedAction(tl, i), false);
       this.pause(); this.position = span.to;
       this.app.timelineOver?.();
       this.app.songEnded?.();

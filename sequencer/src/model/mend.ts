@@ -162,6 +162,7 @@ function mendAction(a: Obj, where: string, note: Note): boolean {
   if (a.do === 'goto') {
     if (typeof a.cue !== 'string') { note(`${where}: a "play this cue" without its cue was left out`); return false; }
     fixNum(a, 'fade', 0, 3600, where, note);
+    fixNum(a, 'fadeBeats', 0, 256, where, note);
   }
   if (a.do === 'master') fixNum(a, 'level', 0, 1, where, note, 1);
   if (a.do === 'song') { fixNum(a, 'song', 0, 999, where, note, undefined, true); if (a.part !== undefined && typeof a.part !== 'string') { note(`${where}: a song's part ${shown(a.part)} isn't a name, left out (from its start)`); delete a.part; } }

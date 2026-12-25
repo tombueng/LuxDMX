@@ -7,6 +7,18 @@
   import { app } from '../app.svelte';
   import { ui } from './ui.svelte';
   import { readyBar } from './readyBar';
+  import { songIndex, songName, songsOf } from '../model/timeline';
+  import { missingReason } from '../timeline/missing';
+  import { pickMusic } from './findMusic';
+
+  // The song that's up has no music on this device (another laptop, the browser cleared it, a file
+  // that turned out to be another recording): said here, where the volunteer is, before Play (R33-2).
+  // Other songs of the set without music are named too, so it's found before the show, not on it.
+  const P = app.timeline;
+  const noMusic = $derived(!app.locked && !!P.missing && !!app.show.timeline?.audio && P.soundHere && !P.silentAllowed);
+  const others = $derived(app.locked || !P.soundHere ? [] : P.setMissing);
+  const curName = $derived(songName(app.show.timeline, songIndex(app.show)));
+  const othersSaid = $derived.by(() => { const all = songsOf(app.show); return others.map((t) => `"${songName(t, all.indexOf(t))}"`).join(', '); });
 
   const r = $derived((void app.bridgeRev, void app.status, readyBar(app)));
   const show = $derived(r.show), what = $derived(r.what), label = $derived(r.label);
@@ -28,6 +40,19 @@
   });
 </script>
 
+{#if noMusic}
+  <div class="ready music" role="alert">
+    <Icon name="warn" />
+    <span><b>No music for "{curName}" on this device.</b> {missingReason(P.missingWhy, app.show.timeline?.audio?.duration)}</span>
+    <button class="primary" onclick={() => pickMusic()}>Find the music…</button>
+    <button onclick={() => P.playSilent()}>Play without music</button>
+  </div>
+{:else if others.length}
+  <div class="ready music soft" role="status">
+    <Icon name="warn" />
+    <span><b>{others.length === 1 ? 'A song of the set has' : `${others.length} songs of the set have`} no music on this device:</b> {othersSaid}. Each one asks when it's up.</span>
+  </div>
+{/if}
 {#if show}
   {#key called}
     <div class="ready" class:call={called > 0} role="status">
@@ -42,6 +67,8 @@
   .ready { display: flex; align-items: center; gap: .6rem; padding: .4rem .9rem; background: var(--warn-bg); border-bottom: 1px solid var(--orange); flex-wrap: wrap; }
   .ready > :global(svg) { color: var(--orange); flex: none; }
   .ready span { flex: 1; min-width: 12rem; }
+  .music.soft { background: none; border-bottom-color: var(--line2); }
+  .music.soft > :global(svg) { color: var(--muted); }
   .call { animation: call .5s ease-out 2; }
   @keyframes call { 50% { background: #6a4410; } }
 </style>

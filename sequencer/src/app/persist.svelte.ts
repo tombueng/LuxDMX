@@ -246,4 +246,6 @@ export async function deleteShow(app: App, id: string) {
   await deleteVersions(id).catch((e) => console.warn('LuxDMX: the deleted show\'s versions could not be removed', e));     // (they just take room)
   if (id === app.showId) { await startShow(app, freshShow(), false); }
   await refreshShows(app);
+  // (its songs that no other show, version or Undo step names go too, R33-10)
+  await app.freeSongSpace(true);
 }
