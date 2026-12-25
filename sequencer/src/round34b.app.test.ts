@@ -184,3 +184,55 @@ describe('R34-10 many shows: client, search and sort, a backup nudge', () => {
     expect(nudgeOff(now + 8 * day)).toBe(false);
   });
 });
+
+describe('R34-7 the install handover for the client', () => {
+  it('their buttons, the timetable with sunset and days, the power cut said honestly, the address and boxes, the child lock, who to call', async () => {
+    const { app } = await freshApp();
+    smallShow(app);
+    app.show.pages = [{ id: 'pg', name: 'Bar', widgets: [
+      { id: 'w1', type: 'cue', list: 'L', cue: 'c1', key: 'q' }, { id: 'w2', type: 'special', do: 'blackout' }, { id: 'w3', type: 'fader', target: 'grand' }, { id: 'w4', type: 'label', label: 'Hello' },
+    ] }];
+    app.show.settings.schedule = [
+      { id: 's1', at: '17:00', do: { do: 'goto', list: 'L', cue: 'c1' }, days: [1, 2, 3, 4, 5] },
+      { id: 's2', at: '18:00', sun: 'set', offset: 30, do: { do: 'goto', list: 'L', cue: 'c2' } },
+      { id: 's3', at: '02:00', days: [6, 0], do: { do: 'off' } },
+    ];
+    app.show.settings.place = { lat: 48.1, lon: 11.6 };
+    app.show.outputs.devices = [{ host: '192.168.1.40' }, { host: 'link' }];
+    app.show.meta.client = 'Hotel <Krone>';
+    app.setContact('  Lichtverleih Maier\n0171 2345678 ');
+    expect(app.show.settings.contact).toBe('Lichtverleih Maier\n0171 2345678');
+    app.undo();
+    expect(app.show.settings.contact).toBeUndefined();
+    app.setContact('Lichtverleih Maier\n0171 2345678');
+    app.show.settings.lockPin = 'h1:00000000000000';
+    const h = app.installSheet();
+    expect(h.pages[0].buttons).toEqual([
+      { label: 'Warm', key: 'q', what: 'puts this look on' }, { label: 'Blackout', key: '', what: 'everything dark, tap again to come back' }, { label: 'Grand master', key: '', what: 'a slider: drag it up and down' }]);
+    expect(h.boxes).toEqual(['192.168.1.40', 'LuxDMX Link on this computer']);
+    const { installSheetHtml, daysSaid, whenSaid } = await import('./export/installSheet');
+    expect([daysSaid([1, 2, 3, 4, 5]), daysSaid([6, 0]), daysSaid(), daysSaid([5, 1])]).toEqual(['Monday to Friday', 'weekends', 'every day', 'Mo Fr']);
+    expect(whenSaid(app.show.settings.schedule[1], h.place, new Date('2026-06-21T12:00:00'))).toMatch(/^30 min after sunset \(today 2\d:\d\d\)$/);
+    const html = installSheetHtml(app.show, h, new Date('2026-06-21T12:00:00'));
+    expect(html).toContain('Your lights: ');
+    expect(html).toContain('Hotel &lt;Krone&gt;');                // (escaped)
+    expect(html).not.toContain('<Krone>');
+    expect(html).toContain('<kbd>Q</kbd>');
+    expect(html).toMatch(/<b>17:00<\/b><\/td><td[^>]*>Monday to Friday<\/td><td>play 1\. Warm \(Moods\)/);
+    expect(html).toContain('weekends');
+    expect(html).toContain('Skip tonight');
+    expect(html).toContain('after a power cut the box starts with nothing to send');
+    expect(html).toContain('LuxDMX Link');
+    expect(html).toContain('The lock is a child lock, not security');
+    expect(html).toContain('type the PIN');
+    expect(html).toContain('Lichtverleih Maier<br>0171 2345678');
+    expect(html).toContain('<svg');                                // (the address as a QR code)
+    expect(html).not.toMatch(/<script|onclick=/);                  // (the CSP: nothing inline that runs)
+    // no buttons and no timetable: the looks of the list, no clock part, a line to write a number on
+    app.show.pages = []; app.show.settings.schedule = []; app.setContact(''); delete app.show.settings.lockPin;
+    const bare = installSheetHtml(app.show, app.installSheet());
+    expect(bare).toContain('tap a look');
+    expect(bare).not.toContain('By the clock');
+    expect(bare).toContain('Call: <span class="line">');
+  });
+});

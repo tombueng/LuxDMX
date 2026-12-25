@@ -8,6 +8,8 @@ import { reconcile } from './model/reconcile';
 import { placeNew } from './model/place';
 import { patchCsv, planPatch, readPatchCsv, type PlanItem } from './model/patchCsv';
 import { typesFileText } from './store/typesFile';
+import { installSheetHtml, type InstallSheet } from './export/installSheet';
+import { widgetFace } from './ui/widgetFace';
 import { freezeGroupNumbers, nextGroupNumber } from './model/groupnum';
 import { focusEntry, focusOf, hangOf, putFocus, putHang, putRoom, roomOf, sameHang } from './model/venueKeep';
 import { positionsToPresets, type PositionPass } from './model/positionPresets';
@@ -4754,6 +4756,29 @@ class App {
       boxes: this.bridges.map((b) => ({ name: b.name ? `${b.name} (${b.host})` : b.host, ok: b.state === 'ready' })) };
   }
   printHandover() { return openPaper(handoverHtml(this.forPaper(), this.handover())); }
+  // For the client of an installation (R34-7, export/installSheet.ts): their buttons, the timetable,
+  // a power cut, where the app and the box are, the lock, who to call (settings.contact)
+  installSheet(): InstallSheet {
+    const what = (w: Widget): string => w.type === 'cue' ? 'puts this look on' : w.type === 'list' ? (w.action === 'toggle' ? 'on, and tap again for off' : w.action === 'go' ? 'the next look' : w.action === 'flash' ? 'while held' : w.action === 'release' ? 'fades it out' : 'starts it')
+      : w.type === 'cuelist' ? 'the looks one after the other (GO)' : w.type === 'preset' ? 'this colour or position, tap again to take it off' : w.type === 'effect' ? 'a moving effect, on and off'
+      : w.type === 'fog' ? 'fog while held (it stops by itself)' : w.type === 'group' ? 'flashes while held' : w.type === 'fader' ? 'a slider: drag it up and down'
+      : w.type === 'song' ? 'the music' : w.type === 'special' ? ({ blackout: 'everything dark, tap again to come back', releaseAll: 'lets every look go', fadeOut: 'fades everything out', blinder: 'very bright while held', drop: 'a big moment while held', stopEffects: 'stops the moving effects', tap: 'the tempo: tap along', one: 'one look at a time', nextPage: 'the next page of buttons', prevPage: 'the page before' } as Record<string, string>)[w.do] ?? '' : '';
+    const pages = this.show.pages.map((p) => ({ name: p.name, buttons: p.widgets.filter((w) => w.type !== 'label').map((w) => ({ label: widgetFace(this, w).label, key: w.key ?? '', what: what(w) })).filter((b) => b.label && b.label !== '(missing)') }));
+    const l = this.liveList, keyOf = (cue: string) => this.livePage?.widgets.find((w) => w.type === 'cue' && w.cue === cue)?.key;
+    const boxes = this.show.outputs.devices.map((d) => { if (d.host === 'link') return 'LuxDMX Link on this computer'; const b = this.bridges.find((x) => x.host === d.host); return b?.name ? `${b.name} (${d.host})` : d.host; });
+    const address = typeof location === 'undefined' ? '' : `${location.origin}${location.pathname}`;
+    return { pages, looks: looksOf(this.show, l?.id, keyOf).map((x) => ({ key: x.key, name: x.name })), schedule: this.show.settings.schedule ?? [], scheduleOff: !!this.show.settings.scheduleOff, place: this.place,
+      address, boxes, pin: !!this.show.settings.lockPin, contact: this.show.settings.contact ?? '', client: this.show.meta.client ?? '' };
+  }
+  printInstallSheet() { return openPaper(installSheetHtml(this.forPaper(), this.installSheet())); }
+  // who to call, printed on that sheet (an undo step; empty: none)
+  setContact(text: string) {
+    const c = text.trim().slice(0, 500);
+    if ((this.show.settings.contact ?? '') === c) return;
+    this.checkpoint();
+    if (c) this.show.settings.contact = c; else delete this.show.settings.contact;
+    this.markDirty(0);
+  }
   printPatch() { return openPaper(patchSheetHtml(this.forPaper())); }
   // The patch as a spreadsheet and back (model/patchCsv.ts, R34-11): out as CSV the way this browser
   // writes numbers (a German one gets ';'); in: read, shown row by row (ui/PatchCsv.svelte), applied as

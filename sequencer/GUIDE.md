@@ -1117,6 +1117,20 @@ Three more demos come with their own room on the 3D stage:
   on too (GO doesn't step through those), the songs of the set and the keys that work on that
   page. From there you lock the page, dim the screen for a dark booth, print it as a sheet with all
   the looks, or save the show (with its songs, when it has any) for their laptop.
+- **An installation handed over to the client** (a bar, a shop, a church; R34-7): the same dialog
+  has **Print the sheet for the client** (also Ctrl+K "install"), written for people who know
+  nothing about lighting: their buttons page by page with what each does (or the looks, when no page
+  has buttons), the timetable as a table (times, sunset ones with today's time, the days, what
+  happens) and how to skip tonight or pause it, what to do after a power cut or a restart (open the
+  app, tap Connect; the timetable then puts on what should be on), the app's address with a QR code
+  and the boxes' addresses, the lock, and who to call. It's honest about the power cut: today the
+  lights need the page open and one tap; after a power cut the box starts with nothing to send. A
+  look the box plays by itself at power-on is a job for the box's firmware, not there yet; until
+  then LuxDMX Link on a small always-on computer is the way for an install that must come back with
+  nobody there (it connects without a tap). It also says plainly that the padlock (with or without a
+  PIN) is a child lock, not security: anybody who knows the `#unlock` link from this guide opens it.
+  **Who to call** is a text field above the button, kept in the show (`settings.contact`, FORMAT.md),
+  so the next print and the show file have it too.
 - **Lock it for the service** (the padlock on a live page: a tap asks with a PIN or without): only playing is left, no Program, no
   editing, no tempo, no page menu, no rig (RDM). Unlocking takes holding the padlock for a second, so a stray tap
   can't do it. The show keeps only a hash of the PIN, so the show file doesn't give it away (it

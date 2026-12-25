@@ -201,3 +201,44 @@ test('R34-10 a show with changes in no file for 20 days: Shows says so with Back
   await expect(d.locator('.nudge')).toHaveCount(0);
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('luxdmx.seq.backupnudge')!).data > Date.now() + 6 * 864e5)).toBe(true);
 });
+
+// ---------------------------------------------------------------- R34-7 the install handover
+test('R34-7 the sheet for the client: who to call kept in the show, their buttons, the timetable, the power cut, the child lock; Print works under the CSP', async ({ page, context }) => {
+  await openConnected(page);
+  await twoDimmers(page);
+  await page.evaluate(() => {
+    const a = (window as any).__luxdmx;
+    a.show.meta.client = 'Hotel Krone';
+    a.show.pages = [{ id: 'pg', name: 'Bar', widgets: [{ id: 'w1', type: 'cue', list: 'L', cue: 'k1', key: 'w' }, { id: 'w2', type: 'special', do: 'blackout' }] }];
+    a.show.settings.schedule = [{ id: 's1', at: '17:00', days: [1, 2, 3, 4, 5], do: { do: 'goto', list: 'L', cue: 'k1' } }];
+    a.checkpoint(); a.markDirty(0);
+  });
+  await page.getByRole('tab', { name: 'Live' }).click();
+  await page.locator('.live .lockbtn').click();
+  await page.getByRole('menuitem', { name: /Hand over/ }).click();
+  const d = page.getByRole('dialog', { name: 'Hand over to somebody else' });
+  await d.getByLabel('Who to call (printed on the sheet)').fill('Lichtverleih Maier, 0171 2345678');
+  const popup = context.waitForEvent('page');
+  await d.getByRole('button', { name: 'Print the sheet for the client' }).click();
+  const sheet = await popup;
+  // kept in the show (one undo step)
+  expect(await page.evaluate(() => (window as any).__luxdmx.show.settings.contact)).toBe('Lichtverleih Maier, 0171 2345678');
+  await expect(sheet.locator('h1')).toHaveText(/Your lights: /);
+  const text = await sheet.locator('body').innerText();
+  expect(text).toContain('Hotel Krone');
+  expect(text).toMatch(/W\s+Warm\s+puts this look on/);
+  expect(text).toMatch(/17:00\s+Monday to Friday\s+play 1\. Warm \(Moods\)/);
+  expect(text).toContain('Skip tonight');
+  expect(text).toContain('tap Connect');
+  expect(text).toContain('LuxDMX Link');
+  expect(text).toContain(`127.0.0.1:${process.env.FAKE_PORT ?? 8199}`);
+  expect(text).toContain('The lock is a child lock, not security');
+  expect(text).toContain('Lichtverleih Maier, 0171 2345678');
+  await expect(sheet.locator('svg')).toHaveCount(1);
+  await sheet.evaluate(() => { (window as any).__printed = 0; (window as any).print = () => { (window as any).__printed++; }; });
+  await sheet.getByRole('button', { name: 'Print' }).click();
+  await expect.poll(() => sheet.evaluate(() => (window as any).__printed)).toBe(1);
+  await sheet.close();
+  // in the show's file too
+  expect(await page.evaluate(() => JSON.parse((window as any).__luxdmx.fileText()).settings.contact)).toBe('Lichtverleih Maier, 0171 2345678');
+});
