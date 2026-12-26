@@ -423,6 +423,22 @@ bottom, a row centred on the stage, squeezed to fit; lying across: pitch 90, one
 and a pixel light's `pxPerUni` caps each span in `spansOf` (so channelAt, the box's universes and
 the patch check follow).
 
+## Longer video on the pixels (R39-8)
+
+A video used to be 8 s at 12 frames a second, 64 frames of 160 x 120, read by seeking a <video>
+element on the page. Now `engine/video.worker.ts` reads it with mediabunny (lazy, the same module
+the 3D recorder uses) over WebCodecs: a CanvasSink at the size the effect plays on
+(`app.pixelSizeOf`: its surface, its biggest matrix, its strips as a wall; at least 16, at most
+160 x 120), the frames at the middle of each frame time, packed there too. `videoPlan` keeps
+memory bounded: never more than 32 MB of frames unpacked (they stay unpacked on the page and in
+the output thread) nor 2400 frames; 40 frames a second (the output rate) when the whole clip fits
+at that, else 25 and a shorter part. `packVideo` halves the frame rate until the text is under
+2 MB instead of shrinking the picture below the lights. The frame times go in the show as runs
+(`25*1600`, only past 64 frames). A browser without WebCodecs, or a codec it can't decode in a
+worker, falls back to the old seek-and-draw on the page with the same plan. Playback didn't change:
+the Picture effect picks the frame by time from the frame times, so the page, the output thread
+and a render agree.
+
 ## The plan at 500 lights (R39-6)
 
 The 2D plan draws each light as SVG (StageSymbol) with a beam, a pool and a glow. At 512 heads with

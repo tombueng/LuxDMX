@@ -1706,14 +1706,20 @@ Three more demos come with their own room on the 3D stage:
     is shown right under the field, where it is, and the lights keep the last formula that
     worked. A formula can only light pixels: it's read by the app itself, never run as code, so a
     show from someone else is safe to open.
-  - **Picture**: load a PNG, JPG, WebP, an animated GIF or a short video (MP4, WebM, whatever the
-    browser plays: its first 8 seconds at up to 12 frames a second, 64 at most). On a ring, a disc
+  - **Picture**: load a PNG, JPG, WebP, an animated GIF or a video (MP4, WebM, whatever the
+    browser decodes). A video is read away from the page (the output keeps running) at the size of
+    the lights it plays on (a surface, a matrix, a wall of strips; 160 × 120 at most), at 25 frames
+    a second, or 40 (the output's rate) when its frames are small, for up to a minute: a 32 × 16
+    wall keeps a whole minute at 40, the biggest picture about 19 seconds at 25 (32 MB of frames at
+    most, so the page and the output stay light; a show keeps about 2 MB of it). The editor says
+    what it kept ("1600 frames · 40 s ... 40 a second", and "the first 19 s of 48 s" when it's cut).
+    The same moment is always the same frame. On a ring, a disc
     or a matrix the picture lies where the LEDs really are, its middle filling the shape (a wide
     one loses its sides). On a strip or a row of PARs the picture
     scrolls through the lights, one row of it at a time (a pass per round), and a GIF plays its
     frames at its own pace (Speed stretches or squeezes it). On several pixel bars it shows as a
     wall, one row of the picture per bar. "On the lights" picks line or wall yourself. Pictures
-    are scaled down to at most 160 × 120 and 64 frames and kept in the show (so it travels with
+    and GIFs are scaled down to at most 160 × 120 and 64 frames and kept in the show (so it travels with
     the file); the editor says how big.
 - **Setting up at the venue**: **Check the patch** (under the fixture list) lights one fixture at
   a time at full white, the others dark, with its name, address and DIP switches on screen. Arrows

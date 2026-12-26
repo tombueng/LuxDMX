@@ -1055,13 +1055,19 @@ show keeps the whole program, so it plays wherever the show is opened.
 pic1:<w>x<h>:<ms of frame 1>,<ms of frame 2>,...:<base64>
 ```
 
-`w` x `h` is at most 160 x 120, at most 64 frames (a still picture has one, with time `0`; an
-animation's frames last at least 20 ms each). The base64 is a zlib stream (RFC 1950) of the frames'
+`w` x `h` is at most 160 x 120, at most 64 frames for a picture or a GIF and 2400 for a video, and
+never more than 32 MB of frames unpacked (`w·h·3·frames`; a reader refuses one past that, it would
+have to keep it in memory): a still picture has one, with time `0`; an animation's frames last at
+least 20 ms each. A run of frames of the same time may be written `<ms>*<count>` (1.16.0): a
+video's 1600 frames of 25 ms are `25*1600`. The app writes runs only past 64 frames, so a picture
+or a GIF reads in an older app as before; a 1.15.0 reader refuses a picture with runs (it shows
+the sample), as it would one with more than 64 frames. The base64 is a zlib stream (RFC 1950) of the frames'
 RGB bytes, row by row, one frame after the other, filtered: in the first frame every byte is
 stored as its difference to the byte 3 before (the same colour of the pixel before; the first
 pixel as it is), in every later frame as its difference to the same byte of the frame before, all
 mod 256. See-through parts of a GIF are black (off). The app keeps a packed picture under about
-400 KB by scaling it down.
+400 KB by scaling it down, a video under about 2 MB by keeping fewer frames a second (not a
+smaller picture than the lights).
 
 The picture's columns lie along the lights, pixel `cx = x·(w-1)` (bilinear between pixels). The
 round position `r = frac(t / speed)` (with `bounce`, `tri(r)`) picks the moment:
