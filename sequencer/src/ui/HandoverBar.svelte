@@ -1,7 +1,8 @@
 <script lang="ts">
   // What changed since the normal version (R38-8, app/rota.svelte.ts): "14 changes since "Normal
   // Sunday" (Sun 21 Dec, by Anna)", with What changed and Back to it. `where`: the bar at the top of
-  // the page (with Got it, for this session), or a line in Shows or Versions.
+  // the page (with Got it, for this session), or a line in Shows or Versions. Not for the Sunday
+  // volunteer on play only: it's for the person in charge.
   import Icon from './Icon.svelte';
   import { app } from '../app.svelte';
   import { ui } from './ui.svelte';
@@ -10,7 +11,7 @@
 
   let { where = 'bar', onwhat }: { where?: 'bar' | 'shows' | 'versions'; onwhat?: (id: string, at: string) => void } = $props();
   const s = $derived(app.rota.since);
-  const shown = $derived(!!s && s.count > 0 && !app.locked && (where !== 'bar' || app.rota.hidden !== s.id));
+  const shown = $derived(!!s && s.count > 0 && !app.locked && !app.playOnly && (where !== 'bar' || app.rota.hidden !== s.id));
   const changes = $derived(s ? `${s.count} change${s.count === 1 ? '' : 's'}` : '');
   const when = $derived(s ? `${versionWhen(s.at)}${s.names.length ? `, by ${namesSaid(s.names)}` : ''}` : '');
   function what() {

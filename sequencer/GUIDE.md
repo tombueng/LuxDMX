@@ -1154,6 +1154,8 @@ Three more demos come with their own room on the 3D stage:
   patch stays as it is. Ask Tom for changes.* It comes back after a restart. The person in charge
   ends it with the **Play only** chip, the padlock or the ⋯ menu (**End play only…**) and the PIN; a
   wrong PIN changes nothing. Nothing is kept or put back when it ends, because nothing could change.
+  Versions and the *changes since "Normal Sunday"* line are for the person in charge: they don't
+  show while it's on.
 - **Lock, guest mode or play only: which one?**
   - **Lock** (the padlock, *For staff*): for someone who should only press a few looks. One page of
     big buttons, no GO, Blackout takes holding. A bar or a shop's staff, a kids' room.

@@ -91,7 +91,7 @@
 {:else if ui.modal === 'handover'}<Lazy of={L.HandOver} modal onclose={close} />
 {:else if ui.modal === 'schedule'}<Lazy of={L.ScheduleDialog} modal onclose={close} />
 {:else if ui.modal === 'bom'}<Lazy of={L.BomDialog} modal onclose={close} />
-{:else if ui.modal === 'versions' && !app.locked}<Lazy of={L.Versions} modal onclose={close} />
+{:else if ui.modal === 'versions' && !app.locked && !app.playOnly}<Lazy of={L.Versions} modal onclose={close} />
 {:else if ui.modal === 'notes' && !app.locked}<Lazy of={L.Notes} modal onclose={close} />
 {:else if ui.modal === 'houseDesk' && !app.locked}<Lazy of={L.HouseDesk} modal onclose={close} />
 <!-- (not on a page locked for the service: scanning and patching from the rig change the show) -->
