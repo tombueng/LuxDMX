@@ -9,6 +9,7 @@ package main
 import (
 	"crypto/rand"
 	"encoding/binary"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"net"
@@ -37,6 +38,7 @@ const (
 	respAckTimer = 0x01
 
 	pidStatusMessages  = 0x0030
+	pidStatusIDDesc    = 0x0031
 	pidDeviceInfo      = 0x0060
 	pidModelDesc       = 0x0080
 	pidMfgLabel        = 0x0081
@@ -49,7 +51,32 @@ const (
 	pidSensorValue     = 0x0201
 	pidDeviceHours     = 0x0400
 	pidIdentify        = 0x1000
+
+	// manufacturer PIDs a page may GET (op "get", 1.5.0): E1.20 keeps 0x8000..0xFFDF for them
+	pidMfgFirst = 0x8000
+	pidMfgLast  = 0xFFDF
+
+	// NACK reasons (E1.20 table A-17) said in words
+	nrWriteProtect = 0x0004
+
+	// sensors read per light: a pyro node has 28 (it was 16 before 1.5.0)
+	maxSensors = 64
+	// status messages kept per light, newest last
+	maxMessages = 16
 )
+
+// A light said no (NACK), and why (its reason code)
+type nackErr struct{ reason int }
+
+func (e nackErr) Error() string {
+	switch e.reason {
+	case nrWriteProtect:
+		return "refused (NACK write protect)"
+	case -1:
+		return "refused (NACK)"
+	}
+	return fmt.Sprintf("refused (NACK 0x%04X)", e.reason)
+}
 
 // UID: a light's RDM id, maker (2 bytes) and device (4)
 type UID [6]byte
@@ -183,7 +210,18 @@ type rdmSensor struct {
 	Hi    int    `json:"hi"`
 	Type  int    `json:"type"`
 	Unit  string `json:"unit"`
-	num   int
+	Num   int    `json:"num"` // its sensor number (1.5.0: the page tells them apart by it)
+}
+
+// a status message as the light said it, with its text (STATUS_ID_DESCRIPTION) and when it was read
+type rdmMsg struct {
+	N    int    `json:"n"`
+	Type int    `json:"type"`
+	ID   int    `json:"id"`
+	D1   int    `json:"d1"`
+	D2   int    `json:"d2"`
+	Text string `json:"text"`
+	At   int64  `json:"at"` // ms since 1970
 }
 type rdmDev struct {
 	UID       string      `json:"uid"`
@@ -206,9 +244,12 @@ type rdmDev struct {
 	StID      int         `json:"stId"`
 	StCount   int         `json:"stCount"`
 	Hours     *uint32     `json:"hours,omitempty"`
+	Messages  []rdmMsg    `json:"messages,omitempty"` // the last status messages, oldest first (1.5.0)
 	Node      string      `json:"node"` // the Art-Net node it's on
 	uid       UID
 	sensors   int
+	msgN      int
+	idText    map[int]string // STATUS_ID_DESCRIPTION, asked once per id
 }
 
 // units of SENSOR_DEFINITION (E1.20 table A-13), the ones lights use
@@ -321,7 +362,10 @@ func (c *rdmCtl) ask(node string, portAddr int, to UID, cc byte, pid uint16, pd 
 			time.Sleep(200 * time.Millisecond)
 			continue
 		}
-		return nil, fmt.Errorf("refused (NACK %v)", got.pd)
+		if len(got.pd) >= 2 {
+			return nil, nackErr{int(binary.BigEndian.Uint16(got.pd))}
+		}
+		return nil, nackErr{-1}
 	}
 	return nil, fmt.Errorf("no answer")
 }
@@ -376,12 +420,12 @@ func (c *rdmCtl) readInfo(d *rdmDev, full bool) bool {
 		modes = append(modes, rdmMode{N: int(v[0]), Footprint: int(binary.BigEndian.Uint16(v[1:])), Name: text(v[3:])})
 	}
 	sensors := []rdmSensor{}
-	for i := 0; i < d.sensors && i < 16; i++ {
+	for i := 0; i < d.sensors && i < maxSensors; i++ {
 		v, err := c.get(d, pidSensorDef, []byte{byte(i)})
 		if err != nil || len(v) < 13 {
 			continue
 		}
-		sensors = append(sensors, rdmSensor{num: i, Type: int(v[1]), Unit: sensorUnits[v[2]], Name: text(v[13:])})
+		sensors = append(sensors, rdmSensor{Num: i, Type: int(v[1]), Unit: sensorUnits[v[2]], Name: text(v[13:])})
 	}
 	c.mu.Lock()
 	if len(modes) > 0 {
@@ -398,7 +442,7 @@ func (c *rdmCtl) readHealth(d *rdmDev) {
 	ss := append([]rdmSensor{}, d.Sensors...)
 	c.mu.Unlock()
 	for i, s := range ss {
-		v, err := c.get(d, pidSensorValue, []byte{byte(s.num)})
+		v, err := c.get(d, pidSensorValue, []byte{byte(s.Num)})
 		if err != nil || len(v) < 9 {
 			continue
 		}
@@ -407,6 +451,29 @@ func (c *rdmCtl) readHealth(d *rdmDev) {
 	}
 	st, err := c.get(d, pidStatusMessages, []byte{0x02}) // advisories and worse
 	h, err2 := c.get(d, pidDeviceHours, nil)
+	// each message kept with its text (a light that has none: its id); asked once per id
+	msgs := []rdmMsg{}
+	if err == nil {
+		for o := 0; o+9 <= len(st); o += 9 {
+			m := rdmMsg{Type: int(st[o+2]), ID: int(binary.BigEndian.Uint16(st[o+3:])), D1: int(int16(binary.BigEndian.Uint16(st[o+5:]))), D2: int(int16(binary.BigEndian.Uint16(st[o+7:]))), At: time.Now().UnixMilli()}
+			c.mu.Lock()
+			t, known := d.idText[m.ID]
+			c.mu.Unlock()
+			if !known {
+				if v, e := c.get(d, pidStatusIDDesc, []byte{byte(m.ID >> 8), byte(m.ID)}); e == nil {
+					t = text(v)
+				}
+				c.mu.Lock()
+				if d.idText == nil {
+					d.idText = map[int]string{}
+				}
+				d.idText[m.ID] = t
+				c.mu.Unlock()
+			}
+			m.Text = t
+			msgs = append(msgs, m)
+		}
+	}
 	c.mu.Lock()
 	d.Sensors = ss
 	if err == nil {
@@ -414,6 +481,14 @@ func (c *rdmCtl) readHealth(d *rdmDev) {
 		if len(st) >= 9 {
 			last := st[len(st)/9*9-9:]
 			d.StType, d.StID = int(last[2]), int(binary.BigEndian.Uint16(last[3:]))
+		}
+		for _, m := range msgs {
+			d.msgN++
+			m.N = d.msgN
+			d.Messages = append(d.Messages, m)
+		}
+		if len(d.Messages) > maxMessages {
+			d.Messages = append([]rdmMsg{}, d.Messages[len(d.Messages)-maxMessages:]...)
 		}
 	}
 	if err2 == nil && len(h) >= 4 {
@@ -520,6 +595,7 @@ func (c *rdmCtl) list() map[string]any {
 	for _, d := range c.devs {
 		x := *d
 		x.Sensors = append([]rdmSensor{}, d.Sensors...)
+		x.Messages = append([]rdmMsg(nil), d.Messages...)
 		devs = append(devs, x)
 	}
 	sort.Slice(devs, func(i, j int) bool { return devs[i].UID < devs[j].UID })
@@ -542,12 +618,22 @@ type rdmReq struct {
 	Addr  int         `json:"addr"`
 	Mode  int         `json:"mode"`
 	Label string      `json:"label"`
+	PID   int         `json:"pid"` // op "get": a manufacturer PID (0x8000..0xFFDF)
 }
 
 func (c *rdmCtl) handle(q rdmReq) map[string]any {
 	reply := func(ok bool, status int, data any) map[string]any {
 		id, _ := q.ID.Int64()
 		return map[string]any{"type": "rdm", "id": id, "ok": ok, "status": status, "data": data}
+	}
+	// (refused or not answered: why, in words, and a NACK's reason code, where the page reads them)
+	failed := func(err error) map[string]any {
+		r := reply(false, 502, map[string]any{"ok": false, "error": err.Error()})
+		r["error"] = err.Error()
+		if n, ok := err.(nackErr); ok && n.reason >= 0 {
+			r["nack"] = n.reason
+		}
+		return r
 	}
 	switch q.Op {
 	case "list":
@@ -595,11 +681,22 @@ func (c *rdmCtl) handle(q rdmReq) map[string]any {
 			d.Label = l
 			c.mu.Unlock()
 		}
+	case "get":
+		// a manufacturer PID's GET, its data as hex (a pyro node's PYRO_STATUS, 0x8001): only those,
+		// a page can't read or set anything else this way
+		if q.PID < pidMfgFirst || q.PID > pidMfgLast {
+			return reply(false, 400, map[string]any{"ok": false, "error": "only manufacturer PIDs (0x8000-0xFFDF)"})
+		}
+		v, e := c.get(d, uint16(q.PID), nil)
+		if e != nil {
+			return failed(e)
+		}
+		return reply(true, 200, map[string]any{"ok": true, "op": "get", "pid": q.PID, "hex": hex.EncodeToString(v)})
 	default:
 		return reply(false, 400, nil)
 	}
 	if err != nil {
-		return reply(false, 502, map[string]any{"ok": false, "error": err.Error()})
+		return failed(err)
 	}
 	c.readInfo(d, false) // (its address and mode as the light now says)
 	return reply(true, 200, map[string]any{"ok": true, "op": q.Op})

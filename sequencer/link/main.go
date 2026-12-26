@@ -20,12 +20,12 @@ import (
 	"time"
 )
 
-const version = "1.4.0"
+const version = "1.5.0"
 
 type Route struct {
 	Uni   int    `json:"uni"`
 	Proto string `json:"proto"` // artnet, sacn, both
-	To    string `json:"to"`    // auto, broadcast, multicast, or an address (ip or ip:port)
+	To    string `json:"to"`    // auto, broadcast, multicast, nodes (1.5.0), or an address (ip or ip:port)
 }
 
 type Link struct {
@@ -44,6 +44,10 @@ type Link struct {
 	artPort int
 	artTo   *net.UDPAddr // everything Art-Net to this one address (-to), instead of finding nodes
 	sacnTo  *net.UDPAddr // sACN to this address instead of the multicast groups (-sacn-to)
+	// where else ArtPoll goes (-poll: a node on this computer, for tests), and the port nodes take
+	// sACN on when it's sent to them one by one (route "nodes", -sacn-node-port)
+	pollTo       *net.UDPAddr
+	sacnNodePort int
 	// RDM over Art-Net (rdm.go): the controller, the port nodes listen on, how long a light has to
 	// answer, how long the nodes get to search their lines
 	rdm       *rdmCtl
@@ -57,7 +61,7 @@ type Link struct {
 
 func newLink(artPort int, allowed []string) (*Link, error) {
 	l := &Link{nodes: map[string]Node{}, routes: map[int]Route{}, seqArt: map[int]byte{}, seqSacn: map[int]byte{}, clients: map[*wsConn]client{}, sent: map[int]int{}, fps: map[int]int{}, allowed: allowed, artPort: artPort,
-		nodePort: 6454, rdmWait: 800 * time.Millisecond, rdmSearch: 2500 * time.Millisecond,
+		nodePort: 6454, sacnNodePort: 5568, rdmWait: 800 * time.Millisecond, rdmSearch: 2500 * time.Millisecond,
 		pixels: map[string]*pixelInfo{}, httpc: &http.Client{Timeout: 1500 * time.Millisecond}}
 	l.rdm = newRdm(l)
 	rand.Read(l.cid[:])
@@ -116,6 +120,9 @@ func lookupBroadcasts() []*net.UDPAddr {
 }
 
 func (l *Link) poll() {
+	if l.pollTo != nil {
+		l.art.WriteToUDP(artPoll(), l.pollTo)
+	}
 	if l.artTo != nil { // pointed at one address: nothing to find, nothing on the networks
 		return
 	}
@@ -245,8 +252,28 @@ func (l *Link) send(uni int, prio byte, data []byte) {
 		r = Route{Uni: uni, Proto: "artnet", To: "auto"}
 	}
 	var targets []*net.UDPAddr
+	// "nodes" (1.5.0, a pyro node's universe): only unicast to the nodes that said they play it, Art-Net
+	// and sACN alike; never broadcast or multicast, not even to -to (a node takes its safety only
+	// from unicast). No node known: nothing goes out.
+	var nodeIPs []string
+	if r.To == "nodes" {
+		ips := map[string]bool{}
+		for _, n := range l.nodes {
+			for _, u := range n.Universes {
+				if u == uni && !ips[n.IP] {
+					ips[n.IP] = true
+					nodeIPs = append(nodeIPs, n.IP)
+				}
+			}
+		}
+		sort.Strings(nodeIPs)
+	}
 	if r.Proto != "sacn" {
 		switch {
+		case r.To == "nodes":
+			for _, ip := range nodeIPs {
+				targets = append(targets, &net.UDPAddr{IP: net.ParseIP(ip), Port: l.nodePort})
+			}
 		case l.artTo != nil:
 			targets = []*net.UDPAddr{l.artTo}
 		case r.To == "broadcast":
@@ -260,7 +287,7 @@ func (l *Link) send(uni int, prio byte, data []byte) {
 				for _, u := range n.Universes {
 					if u == uni && !ips[n.IP] {
 						ips[n.IP] = true
-						targets = append(targets, &net.UDPAddr{IP: net.ParseIP(n.IP), Port: 6454})
+						targets = append(targets, &net.UDPAddr{IP: net.ParseIP(n.IP), Port: l.nodePort})
 					}
 				}
 			}
@@ -281,7 +308,16 @@ func (l *Link) send(uni int, prio byte, data []byte) {
 			l.art.WriteToUDP(p, t)
 		}
 	}
-	if r.Proto == "sacn" || r.Proto == "both" {
+	if (r.Proto == "sacn" || r.Proto == "both") && r.To == "nodes" {
+		u := uni + 1
+		if prio > 200 {
+			prio = 200
+		}
+		p := sacn(l.cid, "LuxDMX Link", u, prio, ss, data)
+		for _, ip := range nodeIPs {
+			l.sacnOut.WriteToUDP(p, &net.UDPAddr{IP: net.ParseIP(ip), Port: l.sacnNodePort})
+		}
+	} else if r.Proto == "sacn" || r.Proto == "both" {
 		u := uni + 1 // sACN counts universes from 1 (Art-Net 0 = sACN 1, as LuxDMX does)
 		to := sacnGroup(u)
 		if l.sacnTo != nil {
