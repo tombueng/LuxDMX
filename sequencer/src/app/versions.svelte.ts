@@ -7,17 +7,22 @@
 // Writing one never holds anything up: it's made from the step's text (already there) and
 // written in the background.
 import { hashText } from './history';
-import { listVersions, pinVersion, putVersion, memoryOnly, type VersionMeta, type VersionWhy } from '../store/versions';
+import { listVersions, makeRoom, pinVersion, putVersion, memoryOnly, type VersionMeta, type VersionWhy } from '../store/versions';
+import { ui } from '../ui/ui.svelte';
 
 export const EVERY_MS = 15 * 60_000;
 
 export class Versions {
   list = $state.raw<VersionMeta[]>([]);          // the open show's, newest first
   memoryOnly = $state(false);
+  // versions the browser refused (full) since the last one that went in (R38-5): the Versions dialog
+  // says it, and the first automatic one that fails is said once in this page
+  failed = $state(0);
+  private failSaid = false;
   private sessionKept = new Set<string>();        // shows that got their "as it opened" this page
   private lastAt = new Map<string, number>();     // per show: when the last one was kept (ms)
   private writing: Promise<unknown> = Promise.resolve();
-  constructor(private openShow: () => string) {}
+  constructor(private openShow: () => string, private listed?: (show: string, list: VersionMeta[]) => void) {}
 
   // A step was made in a show: `before` is its text before the change
   stepped(show: string, before: string) {
@@ -31,7 +36,22 @@ export class Versions {
     const run = async () => {
       let name = '', cues = 0, fixtures = 0;
       try { const s = JSON.parse(text); name = s.meta?.name ?? ''; fixtures = s.fixtures?.length ?? 0; cues = (s.cueLists ?? []).reduce((n: number, l: { cues: unknown[] }) => n + l.cues.length, 0); } catch { return undefined; }
-      const m = await putVersion({ id: `v${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`, show, at: new Date().toISOString(), why, label, name, cues, fixtures, sum: hashText(text), ...(pinned ? { pinned: true as const } : {}) }, text).catch((e) => { console.warn('LuxDMX: a version of the show could not be kept', e); return undefined; });
+      const meta = { id: `v${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`, show, at: new Date().toISOString(), why, label, name, cues, fixtures, sum: hashText(text), ...(pinned ? { pinned: true as const } : {}) };
+      let m: VersionMeta | undefined;
+      try { m = await putVersion(meta, text); }
+      catch (e) {
+        // (full: the oldest automatic versions go, and it's tried once more; said either way, R38-5)
+        const dropped = await makeRoom().catch(() => 0);
+        if (dropped) m = await putVersion(meta, text).catch(() => undefined);
+        if (m) ui.toast(`The browser's storage was full: ${dropped} of the oldest automatic versions went to make room`, 6000);
+        else {
+          console.warn('LuxDMX: a version of the show could not be kept', e);
+          this.failed++;
+          // (the ones asked for (by hand, before going back, the house version) are said where they were asked)
+          if (!this.failSaid && ['session', 'timed', 'renumber'].includes(why)) { this.failSaid = true; ui.warn("Versions of the show can't be kept now: the browser's storage is full. Back up all shows (Shows) and free some space there.", 15000); }
+        }
+      }
+      if (m) this.failed = 0;
       if (why !== 'session' && why !== 'timed') this.lastAt.set(show, Date.now());
       if (show === this.openShow()) await this.refresh();
       return m;
@@ -49,7 +69,7 @@ export class Versions {
   async refresh() {
     const show = this.openShow();
     const l = await listVersions(show).catch(() => []);
-    if (show === this.openShow()) this.list = l;
+    if (show === this.openShow()) { this.list = l; this.listed?.(show, l); }
     this.memoryOnly = memoryOnly;
   }
   // (another show is open: its list)

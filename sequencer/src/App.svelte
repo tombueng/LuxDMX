@@ -69,11 +69,15 @@
   });
   onMount(() => {
     if (app.loadError) ui.warn(app.loadError, 12000);
+    app.sayLost();              // (the browser cleared the saved shows: said at once, R38-2)
+    // (installed as an app: the browser may well keep the shows for good now, asked again, R38-7)
+    const installed = () => void app.keepShows('install');
+    window.addEventListener('appinstalled', installed);
     // the way out of a forgotten PIN: the app's address with #unlock (opened, or typed onto the open tab)
     const unlock = () => { if (location.hash === '#unlock') { history.replaceState(null, '', location.pathname + location.search); void app.unlockByLink(); } };
     unlock();
     window.addEventListener('hashchange', unlock);
-    return () => window.removeEventListener('hashchange', unlock);
+    return () => { window.removeEventListener('hashchange', unlock); window.removeEventListener('appinstalled', installed); };
   });
   // a new selection (or picked cells): the 3D frame round the lights is back, to show what it is
   // (an effect on purpose: every way of selecting does it, the app's setters don't know about the 3D;

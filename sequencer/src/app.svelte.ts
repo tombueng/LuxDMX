@@ -72,6 +72,9 @@ import { readVersion } from './store/versions';
 import { compareShows, type Comparison } from './model/compare';
 import { NOTE_MAX, RUN_MAX, notesCsv, notesHtml, notesText } from './model/notes';
 import { openPaper } from './export/paper';
+import { LOST } from './store/kept';
+import { pickBackup } from './ui/pickBackup';
+import { countStart, type Moment as KeepMoment } from './store/keepStorage';
 import { MIDI_CLOCK, CURRENT_SHOW, FILE_SAVED, HELD, LEFT_IN_LIVE, LIVING_ROOM, OUTPUT_LOCKED_LIVE, OUTPUT_TAB, SCHEDULE_LOOKED, UNDO_TAB, WAS_ARMED, BOX_HANDED, MY_LOOKS } from './store/kept';
 import { Senders } from './app/boxShare.svelte';
 import { Guest } from './app/guest.svelte';
@@ -685,7 +688,7 @@ class App {
   // The undo history (app/history.ts): the show's text now (lastSnap) and patches back and forward
   readonly history = new History(UNDO_DEPTH, UNDO_BYTES);
   // Older copies of the show, kept by themselves (app/versions.svelte.ts, store/versions.ts)
-  readonly versions = new Versions(() => this.showId);
+  readonly versions = new Versions(() => this.showId, (show, list) => { if (this.clearedChecked) store.notePinned(show, list.filter((v) => v.pinned).map((v) => v.label ?? `${whySaid(v).toLowerCase()} ${versionWhen(v.at)}`)); });
   // Undo starts from the show as it is now (another show, a demo that has just set itself up)
   forgetUndo() { this.history.reset(JSON.stringify(this.show)); this.canUndo = false; this.canRedo = false; }
   private recentUnis = new Map<number, number>();   // universe -> last time something was patched/driven there
@@ -753,6 +756,12 @@ class App {
   readonly guest = new Guest(this);
   readonly senders = new Senders(this.tabId, (by) => this.handOver(by ? `Another window here ("${by.show || 'a show'}") took the box` : 'Another window here took the box'));
   loadError = loadError;
+  // what the browser cleared, found at a start (R38-2): said then, and in Shows until it's
+  // acknowledged or a backup is opened
+  lost = $state<{ at: string; shows: string[]; pinned: string[]; open?: string } | null>(LOST.get());
+  clearedChecked = false;          // (the start compared the store with what it had: listings note it again from then on)
+  forgetLost() { this.lost = null; LOST.set(null); }
+  sayLost() { if (this.lost) ui.warn(store.lostText(this.lost), 60000, { label: 'Open a backup…', run: () => pickBackup() }); }
 
   constructor() {
     plainFrom(() => this.plain);       // (the cards' risk marks, all at once from the plain copy)
@@ -1204,6 +1213,8 @@ class App {
   // Startup, before the screen is drawn: the show from IndexedDB if it has one newer than the quick
   // localStorage copy (or there was no usable copy), so that copy can never overwrite it.
   async init() {
+    await store.checkCleared(this, fromLocal);        // (before anything is written: what the browser cleared, R38-2)
+    countStart(); void this.keepShows('start');       // (asked again every few starts, R38-7)
     void this.guest.load();                 // (guest mode after a reload: the house version it guards)
     setOutputs(() => this.show.outputs);   // (what goes out from the page: the show's sACN priority, what's left to a house desk)
     let stored: string | undefined;
@@ -1366,13 +1377,19 @@ class App {
   // the meta put in), not parsed and written out again; the long way when that can't be done.
   pendingHead: { json: string; cells: boolean; head: ShowHead } | null = null;
   saveFailed = $state(false);
+  // the store refused the last save and only the quick copy in localStorage has it (R38-1): not
+  // saved, and kept aside before another show opens
+  quickOnly = $state(false);
+  retryTimer: ReturnType<typeof setTimeout> | undefined;
+  keepAsideShows() { return store.keepAsideShows(this); }
+  retryKeep() { return store.retryKeep(this); }
   savedAt = 0;                      // when this show was last saved (the save stamps a copy, the show on screen keeps its old meta)
   forPaper(): Show { return store.forPaper(this); }
   saidSaveFailed = false;
   private setLocal(text: string) { return store.setLocal(this, text); }
   metaOf(show = this.show, id = this.showId): ShowMeta { return store.metaOf(this, show, id); }
   refreshShows() { return store.refreshShows(this); }
-  keepShows() { return store.keepShows(this); }
+  keepShows(moment?: KeepMoment) { return store.keepShows(this, moment); }
   isBlank(): boolean { return store.isBlank(this); }
   openShow(id: string) { return store.openShow(this, id); }
   sayRepaired(notes: string[]) { return store.sayRepaired(this, notes); }
@@ -1909,7 +1926,10 @@ class App {
   // The show goes back to a version: one undo step, and the show as it is now kept as a version
   // first. The boxes, the show's own id and name, and a lock's PIN stay as they are now (they're
   // this computer's and this show's, not its history).
-  async restoreVersion(id: string, said?: string, undone?: () => void): Promise<boolean> {
+  async restoreVersion(id: string, said?: string | ((kept: boolean) => string), undone?: () => void, ending = false): Promise<boolean> {
+    // (guest mode: the house show isn't taken back to another version by a guest, R38-3; ending guest
+    // mode does exactly that, with the PIN)
+    if (!ending && this.guest.refuseHouse(this.showId, 'taken back to another version')) return false;
     const v = this.versions.list.find((x) => x.id === id);
     const text = await readVersion(id);
     if (!text) { ui.warn('That version is gone from this browser', 6000); return false; }
@@ -1917,7 +1937,17 @@ class App {
     try { back = parseShow(text); } catch (e) { ui.warn(`That version can't be opened (${(e as Error).message})`, 8000); return false; }
     this.checkpoint();
     const when = v ? versionWhen(v.at) : 'that version';
-    void this.versions.keep(this.showId, this.lastSnap, 'restore', `Before going back to ${when}`);
+    // (the show as it is now kept first, and only said when it really was: a full store kept nothing
+    // and the toast said it had, R38-5)
+    const kept = !!(await this.versions.keep(this.showId, this.lastSnap, 'restore', `Before going back to ${when}`));
+    let file = false;
+    if (!kept) {
+      const c = await ui.choose("Couldn't keep the show as it is now",
+        "The browser's storage is full, so the show as it is now can't be kept as a version before going back. Undo would be the only way back to it, and Undo is gone when the tab closes. Save it as a file first?",
+        'Save as file, then go back', 'Go back anyway');
+      if (c === null) return false;
+      if (c === 'ok') { this.exportShow(); file = true; }
+    }
     back.outputs.devices = $state.snapshot(this.show.outputs.devices) as Show['outputs']['devices'];
     back.meta = { ...($state.snapshot(this.show.meta) as Show['meta']) };
     if (this.show.settings.lockPin) back.settings.lockPin = this.show.settings.lockPin; else delete back.settings.lockPin;
@@ -1927,7 +1957,9 @@ class App {
     this.pointAtWhatIs();
     this.engine.refresh();
     this.checkpoint();
-    ui.toast(said ?? `Back to the version of ${when}${v ? ` (${whySaid(v).toLowerCase()})` : ''}. The show as it was is kept as a version, and Undo takes this back`, 8000, { label: 'Undo', run: () => { this.undo(); undone?.(); } });
+    const how = kept ? 'The show as it was is kept as a version' : file ? 'The show as it was is in your downloads (not in Versions: the storage is full)' : "The show as it was couldn't be kept (the storage is full)";
+    const line = typeof said === 'function' ? said(kept) : said ?? `Back to the version of ${when}${v ? ` (${whySaid(v).toLowerCase()})` : ''}. ${how}, and Undo takes this back`;
+    ui.toast(line, 8000, { label: 'Undo', run: () => { this.undo(); undone?.(); } });
     return true;
   }
   // One bridge per box in the show; boxes that stay keep their connection.
@@ -4588,7 +4620,7 @@ class App {
   freeSongSpace(quiet = false): Promise<{ removed: number; bytes: number } | undefined> { return files.freeSongSpace(this, quiet); }
   shareShow() { return files.shareShow(this); }
   markFileSaved(ids: string[]) { return files.markFileSaved(this, ids); }
-  backupAll() { return files.backupAll(this); }
+  backupAll(o?: { media?: boolean }) { return files.backupAll(this, o); }
   restoreBackup(file: File | Uint8Array): Promise<Restored> { return files.restoreBackup(this, file); }
   printCueSheet(only?: string) { return files.printCueSheet(this, only); }
   handover(): Handover { return files.handover(this); }

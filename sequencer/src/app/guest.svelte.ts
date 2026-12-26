@@ -29,8 +29,18 @@ export class Guest {
   state = $state<GuestKept | null>(GUEST.get());
   private base: Show | null = null;                 // the house show as it was pinned (read from its version)
   private loading: Promise<void> | null = null;
+  // the house version isn't in this browser any more (cleared, or a private window's memory-only
+  // versions after a reload, R38-4): the show as it is guarded from now on, and End always ends
+  missing = $state(false);
   constructor(private app: App) {}
   get on() { return !!this.state; }
+  // the house show of guest mode (it can't be deleted, renamed or replaced while a guest is on, R38-3)
+  isHouse(id: string) { return !!this.state && this.state.house === id; }
+  refuseHouse(id: string, what: string): boolean {
+    if (!this.isHouse(id)) return false;
+    ui.toast(`Guest mode: the house show "${this.state!.houseName}" can't be ${what}. The house operator ends guest mode (the padlock on Live, or the Guest chip at the top).`, 6000);
+    return true;
+  }
   // a guest may do this (no guest: everything)
   may(what: keyof GuestRules) { return !this.state || this.state.rules[what]; }
   // ...and if not, it's said where it was tried
@@ -43,7 +53,12 @@ export class Guest {
   load(): Promise<void> {
     const g = this.state;
     if (!g || this.base) return Promise.resolve();
-    this.loading ??= readVersion(g.version).then((t) => { if (t && this.state?.version === g.version) this.base = JSON.parse(t) as Show; }).catch(() => undefined).finally(() => { this.loading = null; });
+    this.loading ??= readVersion(g.version).catch(() => undefined).then((t) => {
+      if (this.state?.version !== g.version) return;
+      if (t) { this.base = JSON.parse(t) as Show; this.missing = false; return; }
+      this.missing = true;
+      ui.warn(`Guest mode is on, but the house version "${g.label}" isn't in this browser any more (the browser cleared it). The show as it is now is what guest mode protects; End guest mode with the PIN puts nothing back.`, 20000);
+    }).finally(() => { this.loading = null; });
     return this.loading;
   }
 
@@ -55,6 +70,8 @@ export class Guest {
     if (app.locked) { ui.toast('Unlock the page first'); return false; }
     app.checkpoint();
     const text = app.lastSnap;
+    // (versions only in memory, a private window: the house version is gone with a reload, R38-4)
+    if (app.versions.memoryOnly) ui.warn("This browser keeps versions only while the page is open (a private window?): after a reload guest mode can't put the house show back. Save the show as a file first (Shows, Save as file).", 12000);
     let version = reuse ?? '';
     if (version) await app.versions.pin(version, true, label);
     else {
@@ -65,7 +82,7 @@ export class Guest {
     const base = reuse ? await readVersion(reuse).then((t) => (t ? JSON.parse(t) as Show : null)).catch(() => null) : JSON.parse(text) as Show;
     if (!base) { ui.warn('That house version is gone from this browser', 6000); return false; }
     const g: GuestKept = { house: app.showId, houseName: app.show.meta.name, version, label, rules: { ...rules }, lists: base.cueLists.map((l) => l.id), at: new Date().toISOString(), ...(pin ? { pin: pinHash(pin) } : {}) };
-    this.base = base;
+    this.base = base; this.missing = false;
     this.state = g; GUEST.set(g);
     if (rules.record) {
       const mine = app.show.cueLists.find((l) => l.name === 'Guest' && !g.lists.includes(l.id)) ?? app.newList('Guest');
@@ -87,8 +104,13 @@ export class Guest {
   // The step's check: the show's text after a change, with what a guest may not change put back as
   // the house had it. Null when nothing had to be (or there's no guest, or it's not the house show).
   guard(json: string): { json: string; said: string[] } | null {
-    const g = this.state, base = this.base;
-    if (!g || !base || this.app.showId !== g.house) return null;
+    const g = this.state;
+    if (!g || this.app.showId !== g.house) return null;
+    // (the house version gone: the show as it was before this change is the house's from now on,
+    // so the guard stays on, R38-4)
+    if (!this.base && this.missing && this.app.lastSnap) this.base = JSON.parse(this.app.lastSnap) as Show;
+    const base = this.base;
+    if (!base) return null;
     const s = JSON.parse(json) as Show, said: string[] = [];
     if (!g.rules.patch) {
       const key = (f: Show['fixtures'][number]) => `${f.id}|${f.typeId}|${f.mode}|${f.universe}|${f.address}`;
@@ -138,15 +160,23 @@ export class Guest {
       if (!app.shows.some((s) => s.id === g.house)) { ui.warn(`The house show "${g.houseName}" is gone from this browser: guest mode ends, nothing to put back`, 10000); this.clear(); return true; }
       await app.openShow(g.house);
     }
+    // (the house version isn't here any more: guest mode ends all the same, the show stays as it is,
+    // R38-4; before, End said "That version is gone" and guest mode went on for good)
+    const text = await readVersion(g.version).catch(() => undefined);
+    if (!text) {
+      ui.warn(`Guest mode ended. The house version "${g.label}" isn't in this browser any more (the browser cleared it), so nothing was put back: the show stays as it is now.`, 15000);
+      this.clear();
+      return true;
+    }
     // (Undo of the end: the guest's show again, and guest mode with it)
     const was = g;
-    const ok = await app.restoreVersion(g.version, `Guest mode ended: back to "${g.label}" (pinned ${versionWhen(g.at)}). The guest's show is kept in Versions; Undo takes this back`,
-      () => { this.state = was; GUEST.set(was); this.base = null; void this.load(); });
+    const ok = await app.restoreVersion(g.version, (kept) => `Guest mode ended: back to "${g.label}" (pinned ${versionWhen(g.at)}). ${kept ? "The guest's show is kept in Versions" : "The guest's show couldn't be kept in Versions (the storage is full)"}; Undo takes this back`,
+      () => { this.state = was; GUEST.set(was); this.base = null; void this.load(); }, true);
     if (!ok) return false;
     this.clear();
     return true;
   }
-  clear() { this.state = null; this.base = null; GUEST.set(null); }
+  clear() { this.state = null; this.base = null; this.missing = false; GUEST.set(null); }
 }
 
 export const guestPinOk = (v: string) => (!v ? '' : /\D/.test(v) ? 'Digits only' : v.length < 3 || v.length > 8 ? 'A PIN is 3 to 8 digits' : '');
