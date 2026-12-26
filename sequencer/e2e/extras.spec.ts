@@ -355,10 +355,12 @@ test('a universe no box sends: marked in the list and said in Check the patch; a
   await page.locator('.fl').getByRole('button', { name: 'Check the patch' }).click();
   const dlg = page.getByRole('dialog', { name: 'Check the patch' });
   await expect(dlg.locator('h3')).toHaveText('D');
-  await expect(dlg.locator('.nobox')).toHaveCount(0);
+  // (D itself is played: no note about it; the summary of the lights no box plays is there since R39-7)
+  await expect(dlg.locator('.nobox', { hasText: 'No connected box sends' })).toHaveCount(0);
+  await expect(dlg.getByTestId('patch-unplayed')).toContainText('Far');
   await dlg.getByRole('button', { name: 'This one' }).click();
   await expect(dlg.locator('h3')).toHaveText('Far');
-  await expect(dlg.locator('.nobox')).toContainText('No connected box sends universe 5');
+  await expect(dlg.locator('.nobox', { hasText: 'No connected box sends' })).toContainText('No connected box sends universe 5');
   const a = dlg.getByLabel('Address of Far');
   await a.fill('600'); await a.press('Enter');
   await expect(dlg.locator('.err')).toContainText('Addresses go from 1 to 512: kept 1.');
