@@ -102,7 +102,16 @@ graphics driver, a VM: it drew one frame a second and GO came late); the 3D butt
    box's own page, and it's what carries the DMX (a browser page can't send Art-Net itself).
    The pill next to the box says how it's going; "no answer" means the address is wrong or the
    box's firmware is too old for the sequencer (it needs v1.0.293 or newer: update it from its
-   web page).
+   web page). When it doesn't connect, a card under the top bar says what went wrong and what to do
+   next, in words (not only in the pill's tooltip, which a touch screen never shows): **No answer**
+   (the same Wi-Fi as the box? the address, with *Open its page* to try it; a little window with an
+   error in it can be closed; the box's firmware), **the browser stopped the box's little window**
+   (where the pop-up switch is in the address bar, then **Try again**), or **Deny** pressed in it
+   (**Try again** and choose Allow). **Try again**, **Can't find your box?** and × (put away until
+   that box has trouble again) are big enough for a finger. An address with leading zeros, as some
+   routers list it (`192.168.010.020`), is read as the decimal it means (`192.168.10.20`): the
+   browser would have opened another box. One like that kept in a show from before says *address
+   can't be opened* on its pill: remove it and add it again.
    **Any other Art-Net or sACN node** (or a LuxDMX without the popup): pick "Art-Net / sACN from
    this computer" under `+`. That needs **LuxDMX Link**, a small helper on this computer (a browser
    can't send Art-Net itself). If it isn't running, **Get Link** on the pill offers the download

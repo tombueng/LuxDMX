@@ -3,6 +3,7 @@
   // bridge page (a popup, because only a page from the box itself may talk to it). + adds a box.
   import { untrack } from 'svelte';
   import Icon from './Icon.svelte';
+  import BoxTrouble from './BoxTrouble.svelte';
   import { app } from '../app.svelte';
   import { cleanHost } from '../model/host';
   import { rig } from '../rdm/rig.svelte';
@@ -20,12 +21,13 @@
   $effect(() => { if (ui.askBox === asked) return; asked = ui.askBox; setTimeout(() => { if (compact && !list) toggleList(); open = true; }, 0); });
   const label: Record<string, string> = {
     closed: 'not connected', opening: 'opening…', asking: 'allow it in the popup', ready: 'connected',
-    denied: 'denied', blocked: 'popup blocked', silent: 'no answer', reconnecting: 'reconnecting…',
+    denied: 'denied', blocked: 'popup blocked', silent: 'no answer', reconnecting: 'reconnecting…', badaddress: 'address can\'t be opened',
   };
   const hint: Record<string, string> = {
     silent: 'The box did not answer. Check the address (the one you open its web page with) and that its firmware is new enough to have the sequencer bridge (update it from its web page).',
     blocked: 'The browser blocked the popup: allow popups for this page, then Connect again.',
     denied: 'The box\'s popup said no. Connect again and choose Allow.',
+    badaddress: 'The browser can\'t open this address as it\'s written (leading zeros?). Remove it and add it again like 192.168.1.50.',
   };
   const linkHint = 'LuxDMX Link isn\'t running on this computer. Get Link offers the download; once it runs, the app finds it by itself.';
   // Chrome on a page from the internet asks before it may reach this computer (Local Network
@@ -116,7 +118,7 @@
     void app.bridgeRev;
     const st = app.bridges.map((b) => b.state);
     // green only when every box is connected; a problem anywhere wins; some connected = orange
-    return !st.length ? 'none' : st.every((s) => s === 'ready') ? 'ready' : st.some((s) => s === 'denied' || s === 'blocked' || s === 'silent') ? 'denied'
+    return !st.length ? 'none' : st.every((s) => s === 'ready') ? 'ready' : st.some((s) => s === 'denied' || s === 'blocked' || s === 'silent' || s === 'badaddress') ? 'denied'
       : st.some((s) => s === 'asking' || s === 'opening' || s === 'ready' || s === 'reconnecting') ? 'asking' : 'closed';
   });
   // Hand the box over (R32-2): this laptop stops sending, another computer has the lights; and back
@@ -243,6 +245,7 @@
   {/if}
 </div>
 {/if}
+<BoxTrouble />
 
 <style>
   .devices { display: flex; gap: .35rem; align-items: center; flex-wrap: wrap; }
@@ -250,7 +253,7 @@
   .dot { width: .55rem; height: .55rem; border-radius: 50%; background: var(--muted); }
   .ready .dot { background: var(--green); box-shadow: 0 0 6px var(--green); }
   .asking .dot, .opening .dot { background: var(--orange); animation: blink 1s infinite; }
-  .denied .dot, .blocked .dot, .silent .dot { background: var(--pink); }
+  .denied .dot, .blocked .dot, .silent .dot, .badaddress .dot { background: var(--pink); }
   .st { color: var(--muted); font-size: .78rem; }
   .ready .st { color: var(--green); }
   .sm { padding: .05rem .5rem; font-size: .8rem; }

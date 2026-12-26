@@ -2,7 +2,23 @@
 // name), or [an IPv6 address]; with a port or without. What isn't one is said in plain words
 // before it's added, rather than a browser error page coming up on Connect.
 // what's typed, without the http:// (any case: a tablet's keyboard writes "Http://") and a path
-export const cleanHost = (raw: string) => raw.trim().replace(/^https?:\/\//i, '').replace(/\/.*$/, '');
+// An IPv4 address written with leading zeros (192.168.010.020, as some routers' lists and notes
+// have it) is read as the decimal it means: 192.168.10.20. The browser would read 010 as octal
+// (8) and open another box, and 08 not at all (R37-5).
+export const cleanHost = (raw: string) => {
+  const h = raw.trim().replace(/^https?:\/\//i, '').replace(/\/.*$/, '');
+  const v4 = /^(\d+(?:\.\d+){3})(:\d+)?$/.exec(h);
+  return v4 ? v4[1].split('.').map((x) => String(parseInt(x, 10))).join('.') + (v4[2] ?? '') : h;
+};
+// the address as the browser opens it: http://<host>, or '' when it can't, or when it would open
+// another address than the one written (a leading-zero octet in an address kept from before)
+export function originOf(host: string): string {
+  try {
+    const u = new URL(`http://${host}`), name = host.replace(/:\d+$/, '');
+    if (/^\d+(\.\d+){3}$/.test(name) && u.hostname !== name) return '';
+    return u.origin;
+  } catch { return ''; }
+}
 export function hostProblem(raw: string): string | undefined {
   const host = cleanHost(raw);
   if (!host) return 'Type the box\'s address first.';
