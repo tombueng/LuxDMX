@@ -87,7 +87,11 @@
   // popup that hung or shows an error page never answers, and the bar had no button for good, review 16)
   const STUCK_MS = 10000;
   const stuck = (b: { state: string; reconnAt: number }) => (void now, b.state === 'reconnecting' && Date.now() - b.reconnAt >= STUCK_MS);
-  $effect(() => { void app.bridgeRev; if (!app.bridges.some((b) => b.state === 'reconnecting')) return; const t = setInterval(() => (now = Date.now()), 2000); return () => clearInterval(t); });
+  // (on whether any box is reconnecting at all, not on bridgeRev: a box's window still posting its
+  // stats every second while the box itself is gone bumped that each second, the effect ran again
+  // and cleared the 2 s clock before it ever ticked, so the button never came, R37-3)
+  const anyReconnecting = $derived((void app.bridgeRev, app.bridges.some((b) => b.state === 'reconnecting')));
+  $effect(() => { if (!anyReconnecting) return; const t = setInterval(() => (now = Date.now()), 2000); return () => clearInterval(t); });
   const back = $derived((void app.bridgeRev, void now, app.bridges.filter((b) => b.state === 'ready' && b.backAt && Date.now() - b.backAt < BACK_MS && !b.slow)));
   $effect(() => { if (!back.length) return; const t = setTimeout(() => (now = Date.now()), Math.max(200, BACK_MS - (Date.now() - Math.max(...back.map((b) => b.backAt))) + 50)); return () => clearTimeout(t); });
 </script>

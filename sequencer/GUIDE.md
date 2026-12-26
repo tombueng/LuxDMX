@@ -906,7 +906,9 @@ Three more demos come with their own room on the 3D stage:
 - **When the lights stop getting anything** (the box's Wi-Fi drops, someone closes the box's little
   window, or it stops answering) a red bar says so at the top, with Reconnect when a tap can fix it.
   While the box's window is trying again by itself there's no button; after 10 seconds of that it
-  comes (a window that hung or shows an error page never gets there alone, Reconnect opens it afresh).
+  comes, with **Nothing lights up?** (a window that hung or shows an error page never gets there
+  alone, Reconnect opens it afresh; nor a box gone from the network while its window stays open and
+  keeps reporting, a router restarting or a new address after a power cut).
   The same box added again at a new address (another venue's router gave it another one) is no
   alarm: a blue note says where it is now, and **Forget the old address** takes the old entry out of
   the show. Nor is a box whose universes another connected box plays.
