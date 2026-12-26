@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { across, myRig, patchOf, SIZES, type Have } from './myRig';
+import { across, fitRig, myRig, patchOf, SIZES, type Have } from './myRig';
 import { GENERIC } from '../model/library';
 import { emptyShow } from '../model/format';
 
@@ -58,5 +58,30 @@ describe('these are my lights', () => {
       myRig(up, [have('gen-bar16', 2, 'Bar', 'front')], size, id);
       for (const f of up.fixtures) { expect(f.p3!.y).toBeCloseTo(size.trussY - 0.35, 5); expect(f.rot!.pitch).toBeGreaterThan(90); }   // (hung, shining down)
     }
+  });
+  it('512 heads: in rows on trusses one behind the other, on a stage that grows to fit them, none on top of another (R39-7)', () => {
+    const medium = SIZES[1].size, s = emptyShow();
+    const fit = fitRig([have('gen-mover16', 512, 'Head', 'both')], medium);
+    expect(fit.grew).toBe(true);
+    expect(fit.size.w).toBeGreaterThan(medium.w);
+    expect(fit.size.trusses).toBe(4);
+    myRig(s, [have('gen-mover16', 512, 'Head', 'both')], medium, id);
+    expect(s.settings.stage3d?.size).toEqual(fit.size);
+    // (the places on the plan: none shared, none closer than a head takes)
+    const rows = new Map<number, number[]>();
+    for (const f of s.fixtures) rows.set(f.y, [...(rows.get(f.y) ?? []), f.x]);
+    expect(rows.size).toBe(fit.rows.front + fit.rows.back);
+    expect(rows.size).toBeGreaterThan(2);
+    for (const xs of rows.values()) {
+      xs.sort((a, b) => a - b);
+      for (let i = 1; i < xs.length; i++) expect((xs[i] - xs[i - 1]) * fit.size.w).toBeGreaterThan(0.4);
+    }
+    expect(new Set(s.fixtures.map((f) => `${f.x}/${f.y}`)).size).toBe(512);
+    // a rig that fits is left as it was: one row on each truss
+    const small = fitRig([have('gen-drgbsms', 8, 'PAR', 'front'), have('gen-mover16', 4, 'Head', 'back')], medium);
+    expect(small).toMatchObject({ grew: false, size: medium, rows: { front: 1, back: 1, floor: 0, floorfront: 0 } });
+    // 24 PARs on a 6 m front truss: two rows (the back truss takes the second), the stage as it was
+    const two = fitRig([have('gen-drgbsms', 24, 'PAR', 'front')], medium);
+    expect(two).toMatchObject({ grew: false, rows: { front: 2 } });
   });
 });

@@ -61,6 +61,56 @@ export function across(kinds: number[]): number[][] {
   return out;
 }
 
+// ---- a big rig on the stage (R39-7: 512 heads sat on one line of a 6 m stage, one grey bar)
+// How much of a truss (or the floor's edge) a light takes, in metres, with room to hang it
+const ROOM_EACH: Partial<Record<ReturnType<typeof kindOf>, number>> = { par: 0.3, dimmer: 0.3, mover: 0.45, bar: 1.1, strobe: 0.4, fog: 0.6, laser: 0.4 };
+const roomOf = (h: Have) => ROOM_EACH[kindOf(modeOf(h.type, h.mode ?? ''))] ?? 0.35;
+type Line = 'front' | 'back' | 'floor' | 'floorfront';
+const LINES: Line[] = ['front', 'back', 'floor', 'floorfront'];
+// (a line's lights, by what each has: `both` half at the front, the rest at the back)
+function lineCounts(haves: Have[]): Record<Line, { h: Have; n: number }[]> {
+  const out: Record<Line, { h: Have; n: number }[]> = { front: [], back: [], floor: [], floorfront: [] };
+  for (const h of haves) {
+    if (h.spot === 'both') { const n = Math.ceil(h.count / 2); out.front.push({ h, n }); if (h.count > n) out.back.push({ h, n: h.count - n }); }
+    else out[h.spot].push({ h, n: h.count });
+  }
+  return out;
+}
+export interface RigFit {
+  size: Required<StageSize>;         // the stage they fit on (as given, or wider, deeper, more trusses)
+  rows: Record<Line, number>;        // rows on each line (on the trusses from the back and the front, on the floor)
+  grew: boolean;                     // the stage had to grow
+  gap: number;                       // metres between neighbours on the tightest row (Infinity: none share one)
+  per: number;                       // most lights on one row
+}
+// How these lights fit on that stage: as many as fit on a row of a line, the rest on more rows
+// (trusses one behind the other from the back and the front, rows on the floor). Too many even so:
+// the stage grows, wider (up to 40 m), deeper, up to 4 trusses. A rig that fits is left as it is.
+export function fitRig(haves: Have[], given: Partial<StageSize>): RigFit {
+  const s0 = stageSize(given), lines = lineCounts(haves);
+  const need = Object.fromEntries(LINES.map((l) => [l, lines[l].reduce((m, x) => m + x.n * roomOf(x.h), 0)])) as Record<Line, number>;
+  const rowsAt = (w: number, l: Line) => (need[l] > 0 ? Math.ceil(need[l] / (0.84 * w) - 1e-9) : 0);
+  const hung = (w: number) => rowsAt(w, 'front') + rowsAt(w, 'back');
+  let w = s0.w;
+  while (w < 40 && (hung(w) > Math.max(2, s0.trusses) && hung(w) > 2 || rowsAt(w, 'floor') > 2 || rowsAt(w, 'floorfront') > 2)) w = Math.min(40, w + 1);
+  const rows = Object.fromEntries(LINES.map((l) => [l, rowsAt(w, l)])) as Record<Line, number>;
+  const allRows = LINES.reduce((m, l) => m + rows[l], 0);
+  const trusses = s0.trusses === 0 ? 0 : Math.max(s0.trusses, Math.min(4, hung(w)));
+  // (deeper with the width, and with room for the rows: about 0.8 m each)
+  let d = s0.d;
+  if (w > s0.w) d = Math.max(d, Math.min(25, Math.round(s0.d * w / s0.w * 2) / 2));
+  if (allRows > 4) d = Math.max(d, Math.min(25, Math.round(allRows * 0.8 + 2)));
+  const size = stageSize({ ...s0, w, d, trusses });
+  let gap = Infinity, per = 0;
+  for (const l of LINES) {
+    const n = lines[l].reduce((m, x) => m + x.n, 0);
+    if (!n || !rows[l]) continue;
+    const most = Math.ceil(n / rows[l]);
+    per = Math.max(per, most);
+    if (most > 1) gap = Math.min(gap, (0.84 * w) / (most - 1));
+  }
+  return { size, rows, grew: size.w !== s0.w || size.d !== s0.d || size.trusses !== s0.trusses, gap, per };
+}
 const EFFECTS: Partial<Record<ReturnType<typeof kindOf>, [string, string, Record<string, unknown>][]>> = {
   mover: [['circle', 'circle', { size: 0.25, speed: 4 }], ['sweep', 'pan', { size: 0.3, speed: 8 }]],
   par: [['chase', 'chase', { speed: 1, low: 0.15 }], ['rainbow', 'rainbow', { speed: 8 }]],
@@ -68,9 +118,11 @@ const EFFECTS: Partial<Record<ReturnType<typeof kindOf>, [string, string, Record
 };
 
 // Into an empty show. The caller adds the presets and the looks (they need the app).
-export function myRig(show: Show, haves: Have[], size: Partial<StageSize>, newId: (prefix: string) => string): void {
+export function myRig(show: Show, haves: Have[], given: Partial<StageSize>, newId: (prefix: string) => string): void {
+  // (a rig too big for one row of each line: more rows, on a stage that fits them, R39-7)
+  const fit = fitRig(haves, given), size = fit.size;
   const room = customRoom(size), z = room.truss, back = z[0]?.z ?? -room.D / 2, front = z[z.length - 1]?.z ?? room.D / 2;
-  show.settings.stage3d = { ...show.settings.stage3d, room: 'custom', size: stageSize(size) };
+  show.settings.stage3d = { ...show.settings.stage3d, room: 'custom', size };
   const { lights } = patchOf(haves);
   const fx: Fixture[] = lights.map((p) => {
     const h = haves[p.have];
@@ -84,25 +136,39 @@ export function myRig(show: Show, haves: Have[], size: Partial<StageSize>, newId
     if (s === 'both') { const n = Math.ceil(l.length / 2); lines.front.push(l.slice(0, n)); lines.back.push(l.slice(n)); } else lines[s].push(l);
   });
   const at = { front, back, floor: -room.D / 2 + room.zc + 0.7, floorfront: room.D / 2 + room.zc - 0.3 };
+  // each row's depth: the hung rows evenly from the back truss to the front one (the back line's
+  // from the back, the front line's from the front; two rows are the two trusses, as always), the
+  // floor's rows 0.7 m apart from their edge inwards
+  const R = fit.rows.back + fit.rows.front, step = R > 1 ? (front - back) / (R - 1) : 0;
+  const rowZ = (line: keyof typeof lines, r: number) => line === 'back' ? (R > 1 ? back + r * step : back) : line === 'front' ? (R > 1 ? front - r * step : front)
+    : line === 'floor' ? at.floor + r * 0.7 : at.floorfront - r * 0.7;
   for (const line of Object.keys(lines) as (keyof typeof lines)[]) {
-    const xs = across(lines[line].map((l) => l.length));
-    lines[line].forEach((l, k) => l.forEach((f, i) => {
-      f.x = Math.round(xs[k][i] * 1000) / 1000;
-      f.y = Math.round(worldToPlan(0, at[line], room).y * 1000) / 1000;
+    // (each kind's lights split evenly over the rows, the kinds mixed on each row as before)
+    const nr = Math.max(1, fit.rows[line]);
+    for (let r = 0; r < nr; r++) {
+      const sub = lines[line].map((l) => l.filter((_, i) => Math.floor((i * nr) / l.length) === r));
+      const xs = across(sub.map((l) => l.length)), zr = rowZ(line, r);
+      sub.forEach((l, k) => l.forEach((f, i) => place(line, f, xs[k][i], zr)));
+    }
+  }
+  function place(line: keyof typeof lines, f: Fixture, xAcross: number, zAt: number) {
+    {
+      f.x = Math.round(xAcross * 1000) / 1000;
+      f.y = Math.round(worldToPlan(0, zAt, room).y * 1000) / 1000;
       const kind = kindOf(modeOf(show.fixtureTypes.find((t) => t.id === f.typeId) ?? haves[lights[fx.indexOf(f)].have].type, f.mode));
       // (heads and PARs hang unless told: on the floor they stand, and look up)
       if (line.startsWith('floor') && (kind === 'mover' || kind === 'par' || kind === 'strobe')) {
         const x = (f.x - 0.5) * room.W;
-        f.p3 = { x, y: groundAt(x, at[line], room), z: at[line] };
+        f.p3 = { x, y: groundAt(x, zAt, room), z: zAt };
         // (from the front edge up at who stands on the stage, from behind it up and out past them)
         f.rot = kind === 'mover' ? { yaw: 0, pitch: 0, roll: 0 } : line === 'floorfront' ? { yaw: 180, pitch: 55, roll: 0 } : { yaw: 0, pitch: 25, roll: 0 };
       }
       // (a bar stands by itself: up there it hangs, shining down on the stage)
       if (!line.startsWith('floor') && kind === 'bar') {
-        const x = (f.x - 0.5) * room.W, p = { x, y: nearestTruss(at[line], room).y - TRUSS_HANG, z: at[line] };
+        const x = (f.x - 0.5) * room.W, p = { x, y: nearestTruss(zAt, room).y - TRUSS_HANG, z: zAt };
         f.p3 = p; f.rot = aimRot(p, { x, y: groundAt(x, room.zc, room), z: room.zc + (line === 'front' ? -0.3 : 0.6) });
       }
-    }));
+    }
   }
   show.fixtures.push(...fx);
   numberFixtures(show.fixtures);

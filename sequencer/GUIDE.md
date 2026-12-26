@@ -84,7 +84,9 @@ and what you find goes to all of that kind; it starts from a usual layout and **
 ends it where the light stops doing anything new. No box connected yet? Its address and **Add
 LuxDMX** are right there in the wizard, or **Type them in from the manual instead** goes to the
 channel table), where they are, and how big the stage is.
-**Make my show** puts them in their places, gives them addresses one after another (or from the
+**Make my show** puts them in their places (more than fit on one row of a truss go in rows, one
+truss behind the other from the back and the front, up to four; still too many and the stage
+grows, wider and deeper, which the dialog says before you make it, and the picture shows the rows), gives them addresses one after another (or from the
 **From address** you type; lights that would share a channel or not fit are said), and makes a group and two
 effects per kind and ten looks. Strobes stay out of the looks, they get a button of their own on
 Live. **What is it for**: *Looks for a band* (or a party: washes, splits, a party look), *Looks for a
@@ -1624,10 +1626,17 @@ Three more demos come with their own room on the 3D stage:
   real one, turns and mirrors it, and finds the wiring from three LEDs you click. Over 170 RGB pixels (128 RGBW) a light runs on over the next universes, whole pixels on
   each, the way a LuxDMX box's pixel port reads it: patch it on the universe the port starts at.
   A box tells the app what its ports listen on and only gets those universes. If a line under the
-  top bar says "No box plays universe ..." (lights with cells are on it), set a pixel port (or, for a
-  DMX pixel bar, a DMX output) to that universe, or update the box: one on v1.0.293 or older
-  doesn't say, and only gets its DMX universes.
-  Don't put them on a universe a DMX output listens to (the template starts at 10). On the 2D and
+  top bar says "No box plays universe ...", the lights it names (any light, pixel or not) get
+  nothing: set a pixel port or a DMX output to that universe, or move them; the patch check says it
+  too. A box on v1.0.293 or older doesn't say what its pixel ports listen on, and only gets its DMX
+  universes: update it.
+  Add fixtures puts a new pixel light on the first free universes of the box's pixel port, and a
+  DMX light on a DMX output. Pixel data on a universe a DMX output plays is said in red in the
+  dialog (with **Use universe N** for the pixel port), Add asks first, and the line under the top
+  bar says it until you tap **Move it to universe N, the pixel port**: every DMX light on that line
+  would get LED colours as its channels (a fog machine or a strobe too). A box with no pixel port set
+  up only gets a quiet note (a strip on a DMX pixel decoder is fine there). A DMX light on a pixel
+  port's universe is said the same way: no DMX line plays it. On the 2D and
   3D stage they're drawn as what they are.
   - **Their effects** (Effects, Add, Rings and matrices) know where every LED is, so wiring order
     doesn't matter: Eye (wakes up, looks round, gets angry, falls asleep), Reactor, Supernova and
@@ -2489,7 +2498,8 @@ Three more demos come with their own room on the 3D stage:
   a head from then on (Aim, 3D, presets), and **Save and line it up on marks** goes straight on to the
   marks in Set up lights.
 - **Several at once** go in even rows, numbered left to right, and become a group with their name
-  (**Make them a group** in Add fixtures), so one tap selects them.
+  (**Make them a group** in Add fixtures), so one tap selects them. Up to 512 in one go (How many
+  says so past that; add the rest in a second go).
 - **Big rigs**: past a dozen lights the fixture list gets a filter (name, type, group, or an
   address: "25" finds whatever sits on channel 25). Add fixtures works from the keyboard: it opens
   in its search box, Enter takes the first tile you see (the built-in ones come first; "6-in-1" finds

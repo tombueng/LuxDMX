@@ -13,6 +13,7 @@
   import { ui } from './ui.svelte';
   import { untrack } from 'svelte';
   import { checkSteps } from '../model/colourCheck';
+  import { someNames, uniRanges } from '../model/portCheck';
 
   let { onclose }: { onclose: () => void } = $props();
   const order = $derived(app.show.fixtures.filter((x) => !x.absent).sort((a, b) => a.universe - b.universe || a.address - b.address));
@@ -30,6 +31,9 @@
   const overlap = $derived(f ? app.show.fixtures.filter((x) => x.id !== f.id && !x.absent && x.universe === f.universe && x.address <= f.address + n - 1 && f.address <= x.address + (app.modeOf(x.id)?.channels.length ?? 1) - 1).map((x) => x.name) : []);
 
   const reached = $derived(!!f && app.bridges.some((b) => b.state === 'ready' && b.reaches(f.universe)));
+  // every light no connected box plays, and the ones on the wrong kind of port (R39-4, R39-7)
+  const unplayed = $derived((void app.bridgeRev, app.unplayed()));
+  const wrongHere = $derived((void app.bridgeRev, f ? app.misplaced().find((w) => w.id === f.id) : undefined));
 
   $effect(() => { if (f) { app.selected = [f.id]; app.highlight = true; } });
   // the dialog sits in a corner, the stage stays usable: a light clicked there becomes the one
@@ -148,6 +152,8 @@
         <p class="blindnote">You're blind: the lights don't get this. <button onclick={() => void app.askOnStage()}>Send to the stage…</button></p>
       {/if}
       <!-- (said before the light is looked at: "nothing came on" sent people up a ladder for a cable that was fine) -->
+      {#if unplayed.lights.length}<p class="blindnote nobox" data-testid="patch-unplayed">{unplayed.lights.length} of the {order.length} lights are on universe {uniRanges(unplayed.unis)}, which no connected box plays: {someNames(unplayed.lights.map((x) => x.name))} can't come on.</p>{/if}
+      {#if wrongHere}<p class="blindnote nobox" data-testid="patch-wrong-port">{wrongHere.pixel ? `${f.name} sends pixel data on universe ${uniRanges(wrongHere.unis)}, a DMX output of the box: the DMX lights on that line get LED colours. Its pixel port is where it belongs.` : `${f.name} is on universe ${uniRanges(wrongHere.unis)}, the box's pixel port: no DMX line plays it. Give it a universe a DMX output plays.`}</p>{/if}
       {#if !reached && app.bridges.some((b) => b.state === 'ready')}<p class="blindnote nobox">No connected box sends universe {f.universe}: this light can't come on. Give it the universe a box sends (most use 0), or set a box's output to {f.universe}.</p>{/if}
       <div class="big">
         <span class="k">{i + 1} / {order.length}</span>

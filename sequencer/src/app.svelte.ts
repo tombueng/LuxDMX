@@ -18,6 +18,7 @@ import { mendPastedCue, parseShow, serializeShow, FORMAT_VERSION, type ShowHead 
 import { capsOf, channelMap, withSpans, headCellsOf, isFogTimer, isLooks, isPlay, kindOf, lightName, modeOf, typeMap, type FixtureKind } from './model/library';
 import { isWide, layoutOfLight, placesOfLight, spansOf } from './model/pixelLayout';
 import { ledOfLight, ledShown, unservedPixels } from './app/leds';
+import { boxUnis, misplaced, unplayed, type BoxUnis } from './model/portCheck';
 import { clockSource, engineNow, moveEngineClock, restAfter } from './app/clock';
 import { CELL_ATTRS, CELL_MOVES, type CellMove, type CellValues, type Channel, type Color, type NumAttr, type Cue, type CueList, type DesignerNote, type Effect, type Fixture, type Venue, type Group, type FixtureType, type Page, type Preset, type PresetRef, type PresetKind, type Resolved, type Show, type Values, type Widget } from './model/types';
 import { calMarks, opticsOf, type PanTilt } from './model/fixtureSetup';
@@ -2079,6 +2080,17 @@ class App {
   ledOf(id: string) { const f = this.show.fixtures.find((x) => x.id === id); return f ? ledOfLight(this, f) : undefined; }
   ledShown(stage: Record<string, Resolved>, frames: Map<number, Uint8Array>) { return ledShown(this, stage, frames); }
   unservedPixels() { return unservedPixels(this); }
+  // ---- which kind of port plays each universe (model/portCheck.ts, R39-4, R39-7)
+  // what the connected boxes play, DMX outputs and pixel ports (null: no box says)
+  boxUnis(): BoxUnis | null { return boxUnis(this.bridges); }
+  // lights on the wrong kind of port: a pixel light on a DMX output, a DMX light on a pixel port
+  misplaced() { return misplaced(this.show.fixtures, (f) => this.modeOf(f.id), (f) => this.types.get(f.typeId), this.boxUnis()); }
+  // every light on a universe no connected box plays (none connected: nothing to say)
+  unplayed() {
+    const up = this.bridges.filter((b) => b.state === 'ready');
+    if (!up.length) return { unis: [] as number[], lights: [] as Fixture[] };
+    return unplayed(this.show.fixtures, (f) => this.modeOf(f.id), (u) => up.some((b) => b.reaches(u)));
+  }
   // nothing patched on these universes
   universesFree(universe: number, n: number): boolean {
     return !this.show.fixtures.some((f) => spansOf(f, this.modeOf(f.id)).some((s) => s.universe >= universe && s.universe < universe + n));
