@@ -4980,7 +4980,7 @@ class App {
     if (!tl.items.length && !tl.audio && !tl.demo) { ui.toast(`${songName(tl, songIndex(this.show))} has no file and no cues to play: its look is on, Next song goes on with the set`, 3500); return; }
     this.timeline.toggle();
   }
-  // Next part: on the next beat, a jump to the next part of the song (a longer solo, a chorus
+  // Next part: on the next bar line, a jump to the next part of the song (a longer solo, a chorus
   // left out). Nothing it jumps over fires.
   nextPart() {
     const tl = this.show.timeline;

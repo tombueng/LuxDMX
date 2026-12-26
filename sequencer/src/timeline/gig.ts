@@ -3,7 +3,7 @@
 // player, the live buttons and the tests agree.
 import type { Timeline, TimelineItem } from '../model/timeline';
 import { sectionStarts } from './beat';
-import { nextBeat } from '../model/tempomap';
+import { nextBar, nextBeat } from '../model/tempomap';
 
 const beatOf = (tl: Timeline) => (tl.bpm !== undefined && Number.isFinite(tl.bpm) && tl.bpm >= 20 && tl.bpm <= 300 ? 60 / tl.bpm : 0);
 const offsetOf = (tl: Timeline) => (Number.isFinite(tl.offset) ? Math.max(0, tl.offset!) : 0);
@@ -42,3 +42,6 @@ export function partAt(parts: Part[], t: number): Part | undefined {
 // The next beat of the song after t (its grid starts at the first downbeat, each part at its own
 // tempo, R33-7). No tempo: t itself.
 export const beatAfter = (tl: Timeline, t: number): number => nextBeat(tl, t);
+// The next bar line of the song after t (the 1 of the next bar, R40-6): where Next part jumps, so a
+// backing track lands on a downbeat with the band. No tempo: t itself.
+export const barAfter = (tl: Timeline, t: number): number => nextBar(tl, t);

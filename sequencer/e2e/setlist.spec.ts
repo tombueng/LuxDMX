@@ -2,7 +2,7 @@
 // Timeline screen from a band's real show (data/gig-song.luxdmx.json); on Live, Play with a key,
 // Next song with a key while the first plays: the wire never goes dark between the songs, the
 // next one's first look comes up, nothing fires; a MIDI pad learned on Play starts the second.
-// Next part, armed, skips a confetti moment (0 on the wire), played into it fires. Sound here
+// Next part (on the next bar line), armed, skips a confetti moment (0 on the wire), played into it fires. Sound here
 // off: the song's clock runs on.
 import fs from 'node:fs';
 import { readFile } from 'node:fs/promises';
@@ -126,8 +126,8 @@ test('Next part, armed: the confetti it jumps over sends 0 on the wire; played i
   await withoutMusic(page);
   await expect.poll(() => app(page, (a) => a.timeline.position)).toBeGreaterThan(17.2);
   await page.keyboard.press('-');
-  // on the next beat it's in the Instrumental, the confetti at 20 s jumped over
-  await expect.poll(() => app(page, (a) => a.timeline.position), { timeout: 3000 }).toBeGreaterThan(42.88);
+  // on the next bar line it's in the Instrumental (R40-6), the confetti at 20 s jumped over
+  await expect.poll(() => app(page, (a) => a.timeline.position), { timeout: 6000 }).toBeGreaterThan(42.88);
   expect(await app(page, (a) => a.timeline.position)).toBeLessThan(45);
   await page.waitForTimeout(600);
   const shot = (await history(0, addr)).filter(([at]) => at >= t0).map(([, v]) => v);

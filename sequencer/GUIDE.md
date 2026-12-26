@@ -1819,7 +1819,7 @@ Three more demos come with their own room on the 3D stage:
   the playhead, named after the one before it ("Chorus 2"); double-click a part on the ruler to
   rename it, right-click it to move it to the playhead or remove it. **Tempo from here…** in that
   menu gives the part a tempo of its own (a ballet's adagio, a medley's next song): from its start
-  the grid, Snap, the arrows, fades in counts, Next part's beat and the effects go at it, the bar
+  the grid, Snap, the arrows, fades in counts, Next part's bar line and the effects go at it, the bar
   numbers carry on, and the ruler shows it next to the part's name ("Adagio 60 BPM"). Empty: the
   tempo before it goes on. The first part's tempo is the song's own (the BPM field); ½ and ×2
   change the parts' tempos with it. **Loop this part** (in that
@@ -1971,8 +1971,10 @@ Three more demos come with their own room on the 3D stage:
   stay as they are and nothing goes dark (a nervous double tap skips one song, not two). Play
   from the start begins a beat before the song's first downbeat, so pressed on the drummer's
   "four" the song's "one" comes with the band's (with a count-in the clicks come first and the
-  song comes in on its first downbeat). **Next part** waits for the next beat and jumps to the
-  next part of the song (a chorus left out, a solo cut short; pause to hold a longer solo, then
+  song comes in on its first downbeat). **Next part** waits for the next bar line (the 1 of the
+  next bar, counted from the song's first downbeat in 4/4) and jumps to the next part of the song, so
+  a backing track played from here comes in on a 1 with the band (the tile says "on the bar" while it
+  waits; a song without a tempo jumps at once) (a chorus left out, a solo cut short; pause to hold a longer solo, then
   Next part): it's a jump, so a moment in between never fires and a cue it lands on keeps its
   machines quiet. A song without parts uses its cues as parts. **Sound here** (Live's header, the
   ⋯ menu on a phone, the note next to the volume on the Timeline): off when the band plays live,

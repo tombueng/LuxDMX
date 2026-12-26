@@ -9,7 +9,7 @@ import { due, songName, songsOf, spanOf, type Timeline, type TimelineAction, typ
 import { CrowdSound } from '../audio/crowd';
 import { ui } from '../ui/ui.svelte';
 import { DEMO_BPM, DEMO_SECONDS, demoPeaks, playDemo } from './beat';
-import { beatAfter, partAfter, partsOf, startOf, type Part } from './gig';
+import { barAfter, partAfter, partsOf, startOf, type Part } from './gig';
 import { contentKey, getSong, isContentKey, putSong, songKeys } from '../store/audio';
 import { CROWD_ON, CROWD_VOLUME, LIGHTS_LAG, SOUND_HERE, VOLUME } from '../store/kept';
 import { playedAction } from '../model/tempomap';
@@ -70,7 +70,7 @@ export class TimelinePlayer {
   crowdVolume = $state(CROWD_VOLUME.get());
   crowdOn = $state(CROWD_ON.get());
   count = $state(0);                  // counting in: the click it's on (1, 2, 3, 4), else 0
-  // Next part, waiting for its beat: when (on the song's clock) and where to
+  // Next part, waiting for the next bar line: when (on the song's clock) and where to
   pending = $state<{ at: number; to: Part } | null>(null);
   clock = 0;                          // the song's clock as the last tick had it (below 0 while counting in)
   private countTo = -Infinity;        // the first downbeat a count-in leads to
@@ -594,7 +594,7 @@ export class TimelinePlayer {
     if (!tl) { this.pause(); return; }
     this.watchSound();
     const t = this.now();
-    // Next part, its beat come: what's placed before the beat plays, then the jump (what it jumps
+    // Next part, its bar line come: what's placed before it plays, then the jump (what it jumps
     // over doesn't happen, like any jump)
     const p = this.pending;
     if (p && t >= p.at) {
@@ -624,8 +624,9 @@ export class TimelinePlayer {
       this.app.songEnded?.();
     }
   }
-  // Next part: on the song's next beat (at once while it's stopped), a jump to the start of the part
-  // after the one it's in; pressed again while it waits, the part after that. What it jumps over
+  // Next part: on the song's next bar line (at once while it's stopped), a jump to the start of the
+  // part after the one it's in, so the song (and a backing track played here) comes in on a 1 with
+  // the band, not two beats off (R40-6; it waited for the next beat before); pressed again while it waits, the part after that. What it jumps over
   // never fires. Undefined: there's no part after it. `cueName`: what a cue placed on a song
   // without parts is called.
   nextPart(cueName?: (i: TimelineItem) => string): Part | undefined {
@@ -634,7 +635,7 @@ export class TimelinePlayer {
     // (in the time before the song: the song's first part; counting in: the one after it)
     const to = partAfter(partsOf(tl, cueName), this.pending?.to.at ?? (this.playing ? Math.max(this.start, this.now()) : this.position));
     if (!to) return undefined;
-    if (this.playing) this.pending = { at: this.pending?.at ?? beatAfter(tl, this.now()), to };
+    if (this.playing) this.pending = { at: this.pending?.at ?? barAfter(tl, this.now()), to };
     else this.seek(to.at);
     return to;
   }

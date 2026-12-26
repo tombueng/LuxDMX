@@ -90,7 +90,7 @@ function songFace(app: App, w: Widget & { type: 'song' }): Face {
     const cue = (it: { do: { do: string; list?: string; cue?: string } }) => app.show.cueLists.find((l) => l.id === it.do.list)?.cues.find((c) => c.id === it.do.cue)?.name ?? '';
     const to = P.pending?.to ?? partAfter(partsOf(tl, cue), P.position);
     on = !!P.pending;
-    sub = to ? `${to.name || clockOf(to.at, false)}${P.pending ? ' · on the beat' : ''}` : 'last part';
+    sub = to ? `${to.name || clockOf(to.at, false)}${P.pending ? ' · on the bar' : ''}` : 'last part';
   }
   const color = w.color ?? (w.do === 'play' ? '#45d85c' : w.do === 'next' ? '#6aa2ff' : '#9a6bff');
   const face: Face = { id: w.id, type: w.type, label, color, glyph, sub: tl ? sub : 'no song on the timeline yet', on, missing: !tl, wide: w.size === 2, holds: false };

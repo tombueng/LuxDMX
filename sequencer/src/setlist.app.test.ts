@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // A gig in one show (the set list): Next song is not another show, so nothing goes dark, haze and
 // the lists running stay, the machines stay as armed or safe as they were, and nothing fires; Play
-// from the start comes in on the band's "one"; Next part jumps on the next beat and never fires
+// from the start comes in on the band's "one"; Next part jumps on the next bar line and never fires
 // what it jumps over; a moment fires only when the song plays into it; Sound here off mutes the
 // speakers while the clock (and a recording) go on.
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
@@ -129,6 +129,26 @@ describe('Next song is not another show', () => {
     expect(fired).toEqual(['confetti']);
     await run(100);
     expect(Math.max(...on(sent, n, CONFETTI))).toBe(255);
+    app.timeline.pause();
+  });
+
+  it('Next part pressed on beat 2 waits for the next bar line, not the next beat: the song lands on a 1 (R40-6)', async () => {
+    const { app, run } = await gig();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'setInterval', 'performance', 'Date'] });
+    onTestFinished(() => { vi.useRealTimers(); });
+    app.timeline.seek(2.6);                                          // in the Verse, beat 4.2 from the downbeat at 0.5 s
+    await app.timeline.play();
+    app.nextPart();
+    // the next beat would be 2.75 s (beat 2 of the bar), the next bar line is 4.5 s (beat 8)
+    expect(app.timeline.pending?.to.name).toBe('Solo');
+    expect(app.timeline.pending?.at).toBeCloseTo(4.5, 6);
+    await run(500);
+    expect(app.timeline.position).toBeGreaterThan(2.9);               // past the beat at 2.75 s, no jump there
+    expect(app.timeline.position).toBeLessThan(4);                    // still in the Verse
+    await run(2500, () => app.timeline.pending === null);
+    // landed in the Solo as far in as it waited past the bar: on its 1, give or take a frame
+    expect(app.timeline.position).toBeGreaterThanOrEqual(4);
+    expect(app.timeline.position).toBeLessThan(4.1);
     app.timeline.pause();
   });
 
