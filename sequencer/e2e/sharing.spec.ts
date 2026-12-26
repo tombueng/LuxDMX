@@ -53,7 +53,7 @@ test('lights on another universe (the hall next to the church) aren\'t put into 
   const type = await page.evaluate(() => (window as any).__luxdmx.show.fixtures[0].typeId);
   await dlg.locator(`[data-type="${type}"]`).click();
   await expect(dlg.getByLabel('In the looks')).not.toHaveValue('');      // same universe: suggested
-  await dlg.getByLabel('Universe').fill('1');
+  await dlg.getByLabel('Universe', { exact: true }).fill('1');
   await expect(dlg.getByLabel('In the looks')).toHaveValue('');          // another universe: not yet
 });
 

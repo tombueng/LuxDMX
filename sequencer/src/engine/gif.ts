@@ -4,7 +4,7 @@
 // animation at full size: each frame goes to `onFrame` as soon as it's drawn (and is scaled down
 // there), the decoder reuses one canvas. The app loads this file only when a picture is picked.
 import { zlibSync } from 'fflate';
-import { PICTURE_LIMITS } from './custom';
+import { PICTURE_LIMITS, writeTimes } from './custom';
 
 export class PictureError extends Error {}
 
@@ -205,7 +205,7 @@ export function packPicture(w: number, h: number, frames: Uint8Array[], delays: 
   const z = zlibSync(raw, { level: 9 });
   let bin = '';
   for (let i = 0; i < z.length; i += 0x8000) bin += String.fromCharCode(...z.subarray(i, i + 0x8000));
-  return `pic1:${w}x${h}:${(frames.length > 1 ? delays : [0]).map((d) => Math.round(d)).join(',')}:${btoa(bin)}`;
+  return `pic1:${w}x${h}:${writeTimes((frames.length > 1 ? delays : [0]).map((d) => Math.round(d)))}:${btoa(bin)}`;
 }
 
 // A long animation keeps at most `max` frames: every second one goes (its time added to the one

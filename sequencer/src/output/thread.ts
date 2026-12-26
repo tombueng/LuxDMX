@@ -38,7 +38,7 @@ export type FromThread =
 // a box whose pixel universes give way (output/pace.ts): every n-th frame, and what went out last
 // second (frames a second for each plain universe and each pixel universe, on average)
 export interface Paced { every: number; plain: number; pixel: number; pixels: number }
-export interface Inputs { programmer: Record<string, Values>; live: Record<string, Values>; fxOver: Engine['fxOver']; levelOver: Engine['levelOver']; grandMaster: number; gentle: number; blackout: boolean; bpm: number; sound: number; fxSpeed: number; fxSize: number; overlay: Engine['overlay']; armed: boolean; groupMasters: Record<string, number>; heldSeed: Record<string, number> }
+export interface Inputs { programmer: Record<string, Values>; live: Record<string, Values>; fxOver: Engine['fxOver']; fxPhase: Engine['fxPhase']; bpmAt: number; levelOver: Engine['levelOver']; grandMaster: number; gentle: number; blackout: boolean; bpm: number; sound: number; fxSpeed: number; fxSize: number; overlay: Engine['overlay']; armed: boolean; groupMasters: Record<string, number>; heldSeed: Record<string, number> }
 
 const PERIOD = 25, LATE = 10;
 // The page says something at least once a second (the beat's sync). Not heard from for this long
@@ -202,7 +202,8 @@ self.onmessage = (e: MessageEvent<ToThread>) => {
       for (const p of ports.values()) p.pix = pixelOnly(pixelUnis, p.pixels);
       break;
     }
-    case 'inputs': Object.assign(engine, m.v); break;
+    // (a tempo with the moment it changed on the page: R39-9)
+    case 'inputs': { const { bpm, bpmAt, ...v } = m.v; Object.assign(engine, v); if (bpm !== undefined) engine.setBpm(bpm, bpmAt); break; }
     case 'call':
       if (!COMMAND.has(m.m)) break;
       // The page's beat count as it was when it was said: on here by how long the message took (a

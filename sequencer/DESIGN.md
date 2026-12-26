@@ -56,7 +56,11 @@ model, change a mode: the show still works.
 - **Patch**: fixture instance = type + mode + universe + address + a name + a position on the stage.
   Universes map to output targets (see "Several nodes").
 - **Groups**: ordered selections. The order matters for effects (spread runs along it); a group can
-  also carry a 2D layout for matrix effects.
+  also carry a 2D layout for matrix effects. Inside one light with cells the order is where each
+  cell sits, not its data order (R39-3): a ring's or a matrix's LEDs by their column (round a ring
+  by their angle), a bar or a library strip from its right end when it's `reversed`. The engine
+  works that out once per effect setup (`slotsOf` in model/pixelLayout.ts) and runEffect counts
+  along it; their dice (twinkles, sparks) go by the same place, so a mirrored strip mirrors them too.
 - **Palettes** (presets): named colour / position / beam looks per fixture. Cues reference palettes,
   so changing the "blue" palette changes every cue that uses it. This is the thing that makes big
   shows editable.
@@ -145,6 +149,27 @@ export default effect({
 - **User scripts**: same API, written in the app or loaded from a file. They run in a Web Worker
   with a time budget per frame, no DOM, no network. A broken script stops its effect, not the show.
 - Deterministic: same `t`, same output. That makes scrubbing, preview and export identical.
+  The page's engine (2D/3D), the output thread (the wire), a jump on the timeline and a render
+  each tick at their own moments, so nothing may depend on when a frame happens to fall (R39):
+  - An effect's clock starts at the moment its source came on, never at the first frame that saw
+    it: a cue's start (`cueAt + delay`, which a command carries to the thread), a button's press,
+    a timeline item's own time (`engine.atMoment`: the app does a bar or a cue the song passed
+    between two frames as of its own time, as `locate()` does). A tempo effect counts from the
+    whole beat it came on in, or the next one when it came on less than a tenth of a beat before
+    it (`beatAnchor`: a GO aimed at the beat lands a few ms early and waits for that beat).
+  - The beat clock is a line through time, not a count that frames add to: a tempo change
+    (`setBpm(bpm, at)`, the thread gets the moment with it), a song's sync and a nudge (a tap, the
+    thread steered onto the page) start a new line where the old one is at that moment; a nudge
+    glides at half a beat per beat as a function of time.
+  - An effect bar whose Speed changes along it: its phase is the curve's own sum of 1/speed from
+    the bar's start in closed form (`model/timeline.ts` `curvePhase`, `model/tempomap.ts`
+    `phasesAt`, through the song's tempo parts), not added up frame by frame. The FX speed fader
+    by hand is live and goes on from where the effect is when it moves.
+  - The one exception: while the show stands (the song stopped on a place, a list on hold),
+    effects keep running from where that moment has them.
+  - Still open: a crossfade that takes over a light an effect is moving starts from that light as
+    the engine's last frame showed it, so during such a fade the page and the wire (and played vs
+    jumped) can differ by a step of the effect.
 
 ## Engine
 
@@ -378,6 +403,70 @@ the same holds), padded by the safe-area insets, and pads the page by the bar's 
 row scrolls clear of it. Not while the page is edited. A play (R36-10) gets GO and Back there instead
 (a theatre tablet rests where the bar is, so no Fog and no one-tap Blackout under the hand);
 Blackout stays once, in the GO strip, with the lock's hold.
+
+## A surface: several lights as one picture (R39-5)
+
+A group's `surface` places each light's own pixel grid (`lightGrid`: its places, a strip one row)
+on one canvas, turned and mirrored (`model/pixelSurface.ts`). The engine's setup for a pixel effect
+on that group then hands every cell a place on the whole surface in the same Places shape a matrix
+has (gx, gy, gw, gh, x, y), so every shape effect, text, picture and video draws across it with no
+change of its own, and the output thread, the page and an offline render (they all run the same
+engine on the show's JSON) give the same frame for the same moment. A wall of 16 standing strips
+of 32 gives exactly the frame of a 32 x 16 matrix (unit test). `surfaceFromPlan` lays it out from
+where the lights hang: their hung position and facing in the room (or the plan), projected on the
+front or the top plane (the one they spread over), the best of the eight turns for each light,
+centres clustered into columns and rows. Surfaces are cached by their text (32), rebuilt when the
+group or its lights' modes change.
+
+Strips added together are laid out by `layStrips` (standing: yaw 90, roll 90, cell 0 at the
+bottom, a row centred on the stage, squeezed to fit; lying across: pitch 90, one above the other),
+and a pixel light's `pxPerUni` caps each span in `spansOf` (so channelAt, the box's universes and
+the patch check follow).
+
+## Longer video on the pixels (R39-8)
+
+A video used to be 8 s at 12 frames a second, 64 frames of 160 x 120, read by seeking a <video>
+element on the page. Now `engine/video.worker.ts` reads it with mediabunny (lazy, the same module
+the 3D recorder uses) over WebCodecs: a CanvasSink at the size the effect plays on
+(`app.pixelSizeOf`: its surface, its biggest matrix, its strips as a wall; at least 16, at most
+160 x 120), the frames at the middle of each frame time, packed there too. `videoPlan` keeps
+memory bounded: never more than 32 MB of frames unpacked (they stay unpacked on the page and in
+the output thread) nor 2400 frames; 40 frames a second (the output rate) when the whole clip fits
+at that, else 25 and a shorter part. `packVideo` halves the frame rate until the text is under
+2 MB instead of shrinking the picture below the lights. The frame times go in the show as runs
+(`25*1600`, only past 64 frames). A browser without WebCodecs, or a codec it can't decode in a
+worker, falls back to the old seek-and-draw on the page with the same plan. Playback didn't change:
+the Picture effect picks the frame by time from the frame times, so the page, the output thread
+and a render agree.
+
+## The plan at 500 lights (R39-6)
+
+The 2D plan draws each light as SVG (StageSymbol) with a beam, a pool and a glow. At 512 heads with
+an effect running that was 8000 DOM changes a second and the browser's style, layout and paint
+blocked the page in tasks of 100 ms and more, half of every second (27 fps), while the app's own
+timed work said 35 %. From `PLAN_CANVAS_FROM` (150) lights the plan paints every light on one
+canvas (`ui/planCanvas.ts`, a foreignObject over the view box, under the labels) once per frame it
+shows; the SVG keeps each light's invisible hit rectangle (role, name, pressed state, title, the
+pointer and drag handlers, the preset drop), the labels and the selected lights' own symbols (24 at
+most, so their pixels can still be Alt-clicked). Per-light things that don't change from frame to
+frame (kind, places, machine, bar width) are kept until the show's revision changes. Small rigs stay
+SVG (the e2e read `.px` and `data-cell` there).
+
+The load chip now counts long tasks too (`watchLongTasks`, PerformanceObserver 'longtask'): the busy
+figure is the bigger of the page's own work and the time blocked in them over 5 s, and a quarter
+blocked is Busy on its own. On the page the engine keeps each effect's setup while the show's
+revision and the effect's knobs stay the same (it rebuilt them every frame), and "What's on stage"
+is worked out four times a second instead of every frame.
+
+Measured with 48 and 512 heads (My lights, Warm wash + Head circle, 2D, 3 x 6 s, headless Chromium):
+
+| | 48 heads before | 48 after | 512 before | 512 after |
+| --- | --- | --- | --- | --- |
+| frames a second | 60 | 60 | 27-28 | 57-58 |
+| long tasks in 6 s | 0 | 0 | 40-42 (max 98-111 ms) | 0 |
+| main thread blocked | 0 % | 0 % | 45-48 % | 0 % |
+| DOM changes a second | 1700-3100 | 1700-3200 | 7700-8200 | 1-3 |
+| a click on a light (Event Timing) | 16-48 ms | 24-32 ms | 40-96 ms | 24-56 ms |
 
 ## Browser extras
 

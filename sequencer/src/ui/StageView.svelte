@@ -21,6 +21,7 @@
   import StageSymbol from './StageSymbol.svelte';
   import StageSaid from './StageSaid.svelte';
   import { cellAt } from './shapeImage';
+  import { drawPlan, forgetPlanLights, hitHalfOf, PLAN_CANVAS_FROM, type PlanLight } from './planCanvas';
 
   // compact: no toolbar. readonly: only to look at (the Live page): zoom and pan, no selecting or moving.
   // blindChip: says "Blind: only here" itself (the Live page has its own, one you can press)
@@ -29,6 +30,8 @@
   // the moving bits (fog puffs breathing, a strobe flashing): only at the best quality, they make the
   // browser redraw the whole plan every frame
   const moving = $derived(load.level2d > 1);
+  // (a big rig: drawn on one canvas, R39-6, see paintPlan)
+  const big = $derived(app.show.fixtures.length >= PLAN_CANVAS_FROM);
   let { compact = false, readonly = false, blindChip = true }: { compact?: boolean; readonly?: boolean; blindChip?: boolean } = $props();
   // The drawing is H units high and as wide as the panel's shape (so it fills it, no letterbox).
   // `px` is how many drawing units one screen pixel is: labels and symbols are sized in screen
@@ -128,6 +131,7 @@
     }
     guides = g;
     for (const id of drag.ids) app.moveFixture(id, drag.orig[id].x + dx, drag.orig[id].y + dy);
+    if (big) nudged++;
   }
   // (a drag the browser broke off, a finger taken for a scroll: the undo step closes all the same)
   function endDrag() { if (drag?.moved) { app.holdUndo = false; app.markDirty(0); } drag = null; guides = {}; }
@@ -160,16 +164,18 @@
     if (!e.repeat) app.checkpoint();                   // each press is an undo step (a held key, one)
     const step = e.shiftKey ? 0.05 : 0.01;
     for (const f of app.show.fixtures) if (app.selected.includes(f.id)) app.moveFixture(f.id, f.x + d[0] * step, f.y + d[1] * step);
+    if (big) nudged++;
     app.markDirty();
   }
   // ---- zoom and pan: wheel or pinch zooms around the pointer, middle button or two fingers pan.
   // (a margin round what's in view, the same share each way so nothing stretches: a light at the very
   // edge of the plan, its label and a machine's chip, stays whole instead of half cut off)
   const EDGE = 0.035;
-  const vb = $derived.by(() => {
+  const vbn = $derived.by(() => {
     const w = W / view.k, h = H / view.k, mx = w * EDGE, my = h * EDGE;
-    return `${(view.x - mx).toFixed(1)} ${(view.y - my).toFixed(1)} ${(w + 2 * mx).toFixed(1)} ${(h + 2 * my).toFixed(1)}`;
+    return { x: +(view.x - mx).toFixed(1), y: +(view.y - my).toFixed(1), w: +(w + 2 * mx).toFixed(1), h: +(h + 2 * my).toFixed(1) };
   });
+  const vb = $derived(`${vbn.x} ${vbn.y} ${vbn.w} ${vbn.h}`);
   function zoomAt(px: number, py: number, k: number) {     // px, py in stage units (0..W, 0..H)
     k = Math.max(1, Math.min(8, k));
     const x = px - (px - view.x) * view.k / k, y = py - (py - view.y) * view.k / k;
@@ -338,7 +344,8 @@
   });
   const css = (l: Resolved | undefined) => lookColor(l);
   // each light's colour on the plan, once a frame (the glows, the beams and the symbols all use it)
-  const cssOf = $derived(new Map(app.show.fixtures.map((f) => [f.id, css(app.drawn[f.id])])));
+  // (a big rig's canvas works its colours out itself: not this map of 512 every frame, R39-6)
+  const cssOf = $derived(big ? new Map<string, { css: string; glow: number }>() : new Map(app.show.fixtures.map((f) => [f.id, css(app.drawn[f.id])])));
   // one universe: addresses as plain numbers ("73", not "0.73", which reads like a decimal)
   const oneUni = $derived(new Set(app.show.fixtures.map((f) => f.universe)).size <= 1);
 
@@ -356,6 +363,51 @@
     : { at: new Map<string, At | null>(), fs: 12 * lpx });
   const labelAt = $derived(placed.at);
   const clashes = $derived(app.clashing());
+
+  // ---- a big rig on one canvas (R39-6): from PLAN_CANVAS_FROM lights the symbols are painted in one
+  // go each frame (ui/planCanvas.ts) instead of hundreds of SVG elements the browser restyles; the SVG
+  // keeps each light's hit area (click, drag, menu, its name for a screen reader), the labels, and the
+  // selected lights' own symbols (up to SEL_SYMBOLS of them: their pixels can be Alt-clicked as before).
+  const SEL_SYMBOLS = 24;
+  const selSymbols = $derived(!readonly && app.selected.length <= SEL_SYMBOLS);
+  let planCv = $state<HTMLCanvasElement>();
+  let paintAt = 0, nudged = $state(0);
+  let planStatic: { key: string; of: Map<string, Omit<PlanLight, 'f' | 'l' | 'sel'>> } = { key: '', of: new Map() };
+  const planOf = (f: Fixture) => { const kind = app.kinds[f.id] ?? 'other'; return { kind, at: kind === 'bar' ? app.placesOf(f.id) : undefined, mc: machines.get(f.id), barW: barHalf.get(f.id) }; };
+  $effect(() => {
+    if (!big || !planCv || ui.stage3d) return;
+    // (what the picture shows: the frame's looks, the view, where the lights are, the selection)
+    // (where the lights are: the show's revision, and a drag or a nudge here as it happens)
+    void app.drawn; void vbn; void box; void size; void px; void blur; void barHalf; void machines; void app.selected; void app.rev; void nudged;
+    if (!paintAt) paintAt = requestAnimationFrame(paintPlan);
+  });
+  $effect(() => () => { if (paintAt) cancelAnimationFrame(paintAt); paintAt = 0; });
+  function paintPlan() {
+    paintAt = 0;
+    const cv = planCv, ctx = cv?.getContext('2d');
+    if (!cv || !ctx) return;
+    const dpr = typeof devicePixelRatio === 'number' ? Math.min(2, devicePixelRatio) : 1;
+    const cw = Math.max(1, Math.round(box.w * dpr)), chh = Math.max(1, Math.round(box.h * dpr));
+    if (cv.width !== cw) cv.width = cw;
+    if (cv.height !== chh) cv.height = chh;
+    const drawn = app.drawn, sel = new Set(readonly ? [] : app.selected), list: PlanLight[] = [];
+    // (what doesn't change from frame to frame, kept while the show and the view stay as they are)
+    const sk = `${app.rev}|${app.show.fixtures.length}|${size}`;
+    if (planStatic.key !== sk) planStatic = { key: sk, of: new Map() };
+    for (const f of app.show.fixtures) {
+      let st = planStatic.of.get(f.id);
+      if (!st) {
+        const p = planOf(f), m = p.kind === 'sfx' || p.kind === 'fog' ? app.modeOf(f.id) : undefined;
+        st = { kind: p.kind, at: p.at, cells: p.kind === 'bar' ? app.caps(f.id).cells : 1, mc: p.mc, barW: p.barW,
+          sfx: p.kind === 'sfx' ? (['confetti', 'bubbles', 'flame', 'sparks', 'co2'] as const).find((a) => m?.channels.some((ch) => ch.attr === a)) : undefined,
+          hazer: p.kind === 'fog' ? !!m?.channels.some((ch) => ch.attr === 'haze') && !m?.channels.some((ch) => ch.attr === 'fog') : undefined };
+        planStatic.of.set(f.id, st);
+      }
+      list.push({ f, ...st, l: drawn[f.id], sel: sel.has(f.id) });
+    }
+    drawPlan(ctx, list, { W, H, vx: vbn.x, vy: vbn.y, vw: vbn.w, vh: vbn.h, size, px, blur });
+    if (list.length < app.show.fixtures.length + 8) forgetPlanLights(new Set(app.show.fixtures.map((f) => f.id)));
+  }
 </script>
 
 <div class="panel stage-wrap" data-marks="show">
@@ -461,7 +513,11 @@
       <!-- Light on the floor first (under everything, names included): a soft pool in front of each
            lit PAR or bar (all blurred in one go), the beam of each moving head. -->
       <!-- (not at the lowest quality: blurring is the expensive part of drawing the plan) -->
-      {#if blur}
+      {#if big}
+        <!-- (a big rig: every light painted on one canvas over the floor, R39-6) -->
+        <foreignObject x={vbn.x} y={vbn.y} width={vbn.w} height={vbn.h} pointer-events="none"><canvas bind:this={planCv} class="plancv" data-lights={app.show.fixtures.length}></canvas></foreignObject>
+      {/if}
+      {#if blur && !big}
       <g filter="url(#pool)" pointer-events="none">
         {#each app.show.fixtures as f (f.id)}
           {@const k = app.kinds[f.id]}
@@ -474,7 +530,7 @@
         {/each}
       </g>
       {/if}
-      {#each app.show.fixtures as f (f.id)}
+      {#each big ? [] : app.show.fixtures as f (f.id)}
         {@const k = app.kinds[f.id]}
         {#if k === 'mover'}
           {@const l = app.drawn[f.id]}
@@ -501,6 +557,24 @@
           {/each}
         </g>
       {/if}
+      {#if big}
+        {#each app.show.fixtures as f (f.id)}
+          {@const sel = !readonly && app.selected.includes(f.id)}
+          {@const hh = hitHalfOf(planOf(f), size)}
+          {@const x = f.x * W}
+          {@const y = f.y * H}
+          <g class="fx" data-name={f.name} role={readonly ? 'presentation' : 'button'} tabindex={readonly ? undefined : -1} aria-label={readonly ? undefined : f.name} aria-pressed={readonly ? undefined : sel}
+             class:dropping={dropFx === f.id} class:clash={clashes.has(f.id)} class:absent={!!f.absent} oncontextmenu={(e) => fxMenu(e, f.id)}
+             ondragover={(e) => { if (isPreset(e)) { e.preventDefault(); dropFx = f.id; } }} ondragleave={() => { if (dropFx === f.id) dropFx = null; }} ondrop={(e) => presetDrop(e, f.id)}
+             onpointerdown={(e) => downFixture(e, f.id)} onpointerup={(e) => upFixture(e, f.id)} onpointercancel={endDrag}>
+            <rect class="hitbox" x={x - hh[0]} y={y - hh[1]} width={2 * hh[0]} height={2 * hh[1]} fill="transparent" />
+            <!-- (the selected ones as their own symbols over the picture: their pixels can be picked) -->
+            {#if sel && selSymbols}<StageSymbol {f} l={app.drawn[f.id]} c={css(app.drawn[f.id])} kind={app.kinds[f.id] ?? 'other'} {sel} {x} {y} {size} {px} blur={false} moving={false} mc={machines.get(f.id)} barW={barHalf.get(f.id)} />{/if}
+            {#if clashes.has(f.id)}<circle class="clashring" cx={x} cy={y} r={size * 0.75} fill="none" stroke-width={px * 2.5} stroke-dasharray="{px * 5} {px * 3}" pointer-events="none" />{/if}
+            <title>{f.num ? `${f.num} ` : ''}{f.name} · {oneUni ? `address ${f.address}` : `universe ${f.universe}, address ${f.address}`}{clashes.has(f.id) ? ' · shares channels with another light' : ''}{stacks.has(f.id) ? ` · ${stacks.get(f.id)!.length - 1} more on this spot: click again for the next` : ''}</title>
+          </g>
+        {/each}
+      {:else}
       {#each app.show.fixtures as f (f.id)}
         {@const l = app.drawn[f.id]}
         {@const c = cssOf.get(f.id)!}
@@ -518,6 +592,7 @@
           <title>{f.num ? `${f.num} ` : ''}{f.name} · {oneUni ? `address ${f.address}` : `universe ${f.universe}, address ${f.address}`}{clashes.has(f.id) ? ' · shares channels with another light' : ''}{stacks.has(f.id) ? ` · ${stacks.get(f.id)!.length - 1} more on this spot: click again for the next` : ''}</title>
         </g>
       {/each}
+      {/if}
       <!-- names and addresses on top of every light, beam and glow, with a dark halo -->
       <g class="labels" pointer-events="none">
         {#each app.show.fixtures as f (f.id)}
@@ -587,6 +662,7 @@
   .dims line { stroke: #ffffff2e; stroke-width: 1; vector-effect: non-scaling-stroke; }
   .dims text { fill: var(--faint); opacity: .8; }
   .beam { filter: blur(2px); }
+  .plancv { display: block; width: 100%; height: 100%; }
   /* over the 3D stage too (it sits at z-index 3) */
   .tplbtn { font-size: .85rem; color: var(--muted); padding: .2rem .45rem; }
   .empty { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 4; display: flex; align-items: center; gap: .7rem; flex-wrap: wrap; justify-content: center;

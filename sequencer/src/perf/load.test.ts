@@ -66,3 +66,20 @@ describe('the drawing gives way to the DMX output', () => {
     localStorage.removeItem('luxdmx.seq.quality');
   });
 });
+
+describe('long tasks count as busy (R39-6)', () => {
+  it('the main thread blocked: the busy figure says so, though the page\'s own work is small', () => {
+    const l = new Load(); l.setQuality(2);
+    let t = run(l, 0, 3000, 25);
+    expect(l.blocked).toBe(0);
+    // 100 ms tasks, one every 250 ms: 40 % of the time blocked
+    for (let k = 0; k < 20; k++) l.longTask(t + k * 250, 100);
+    t = run(l, t, t + 5000, 25);
+    expect(l.blocked).toBeGreaterThanOrEqual(35);
+    expect(l.own).toBeLessThan(15);
+    expect(l.cpu).toBe(l.blocked);
+    // five calm seconds later: gone
+    run(l, t, t + 6000, 25);
+    expect(l.blocked).toBe(0);
+  });
+});

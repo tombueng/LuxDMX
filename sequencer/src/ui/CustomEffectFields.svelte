@@ -13,6 +13,7 @@
   import { TEXT_MAX } from '../engine/fxkit';
   import { EFFECT_MAP } from '../engine/effects';
   import { ui } from './ui.svelte';
+  import { app } from '../app.svelte';
 
   let { fx, p, set }: { fx: Effect; p: EffectParams; set: (k: string, v: unknown) => void } = $props();
   const uid = $props.id();
@@ -43,7 +44,9 @@
   let canvas = $state<HTMLCanvasElement>();
   let busy = $state(false);
   let loadErr = $state('');
-  let from = $state<{ id: string; name: string; w: number; h: number; frames: number } | null>(null);
+  let from = $state<{ id: string; name: string; w: number; h: number; frames: number; video?: { fps: number; seconds: number; length: number; cut: boolean; via?: string } } | null>(null);
+  let progress = $state(0);
+  const secs = (n: number) => (n >= 10 ? `${Math.round(n)} s` : `${Math.round(n * 10) / 10} s`);
   const kb = (n: number) => (n < 1000 ? `${n} bytes` : n < 10_000 ? `${(n / 1000).toFixed(1)} KB` : `${Math.round(n / 1000)} KB`);
   // "48 × 32 px · 24 frames · 2.4 s · 210 KB in the show (from 480 × 320, 120 frames)"
   const size = $derived.by(() => {
@@ -51,6 +54,9 @@
     const parts = [`${pic.w} × ${pic.h} px`];
     if (anim) parts.push(`${pic.frames.length} frames`, `${own} s`);
     parts.push(`${kb(p.picture.length)} in the show`);
+    const v = from && from.id === fx.id ? from.video : undefined;
+    // (a video: its frames a second, and how much of the clip that is when it's cut, R39-8)
+    if (v) return parts.join(' · ') + ` (${v.fps} a second${v.cut ? `, the first ${secs(v.seconds)} of ${secs(v.length)}` : ''}, from ${from!.w} × ${from!.h})`;
     const f = from && from.id === fx.id && (from.w !== pic.w || from.frames !== pic.frames.length) ? from : null;
     return parts.join(' · ') + (f ? ` (from ${f.w} × ${f.h}${f.frames > 1 ? `, ${f.frames} frames` : ''})` : '');
   });
@@ -61,13 +67,19 @@
     try {
       try {
         const video = await import('../engine/video');
-        const r = video.isVideo(file) ? await video.loadVideo(file) : await gif.loadPicture(file);
+        progress = 0;
+        // (a video at the size of the lights it plays on: a 32 x 16 wall gets a minute, R39-8)
+        const vid = video.isVideo(file) ? await video.loadVideo(file, app.pixelSizeOf(fx), (d) => (progress = d)) : undefined;
+        const r = vid ?? await gif.loadPicture(file);
         if (fx.id !== id) return;                // another effect is open by now: not for that one
         set('picture', r.packed);
         // an animation plays at its own pace to start with (Speed then stretches or squeezes it)
         if (r.frames > 1) { set('speed', Math.max(0.1, Math.round(r.ms / 100) / 10)); set('tempo', false); }
         else { set('speed', undefined); set('tempo', undefined); }
-        from = { id: fx.id, name: file.name, ...r.from };
+        // (saved and sent to the output now: the click that picked the file was seconds ago, its own
+        // save long done, and a video takes a while)
+        app.markDirty(0);
+        from = { id: fx.id, name: file.name, ...r.from, ...(vid ? { video: { fps: vid.fps, seconds: vid.seconds, length: vid.length, cut: vid.cut, via: vid.via } } : {}) };
       } catch (e) {
         loadErr = e instanceof gif.PictureError ? e.message : 'That picture could not be read (PNG, JPG, WebP, GIF, or a video)';
         ui.toast(loadErr);
@@ -151,16 +163,16 @@
       <div class="about">
         {#if !p.picture}
           <b>The sample sunset</b>
-          <span class="faint">Load your own: a PNG, JPG, WebP, an animated GIF, or a short video (its first {VIDEO.seconds} seconds).</span>
+          <span class="faint">Load your own: a PNG, JPG, WebP, an animated GIF, or a video (up to {VIDEO.seconds} seconds of it, at the lights' size).</span>
         {:else if pic}
           <b>{from && from.id === fx.id ? from.name : anim ? 'Your GIF' : 'Your picture'}</b>
-          <span class="faint" data-testid="picture-size">{size}</span>
+          <span class="faint" data-testid="picture-size" data-via={from && from.id === fx.id ? from.video?.via : undefined}>{size}</span>
         {:else}
           <b class="err">This picture can't be read</b>
           <span class="faint">Load it again, or another one.</span>
         {/if}
         <div class="row">
-          <button onclick={() => input?.click()} disabled={busy}><Icon name="image" />{busy ? 'Reading…' : p.picture ? 'Another picture…' : 'Load a picture or GIF…'}</button>
+          <button onclick={() => input?.click()} disabled={busy}><Icon name="image" />{busy ? (progress > 0 ? `Reading… ${Math.round(progress * 100)} %` : 'Reading…') : p.picture ? 'Another picture…' : 'Load a picture or GIF…'}</button>
           {#if p.picture}<button class="ghost" onclick={() => { set('picture', undefined); set('speed', undefined); set('tempo', undefined); }}>Remove</button>{/if}
         </div>
       </div>
@@ -179,7 +191,7 @@
       {:else}
         <span>On a line it scrolls through once every {p.speed} {p.tempo ? 'beats' : 's'}; on a wall it stands still.</span>
       {/if}
-      <span>Pictures are kept at {PICTURE_LIMITS.w} × {PICTURE_LIMITS.h} px and {PICTURE_LIMITS.frames} frames at most.</span>
+      <span>Pictures are kept at {PICTURE_LIMITS.w} × {PICTURE_LIMITS.h} px and {PICTURE_LIMITS.frames} frames at most. A video at the lights' size (up to {PICTURE_LIMITS.w} × {PICTURE_LIMITS.h}), {VIDEO.fps} frames a second ({VIDEO.fastFps} on small lights), up to {VIDEO.seconds} s: a big picture keeps a shorter part ({Math.round(VIDEO.bytes / 1048576)} MB of frames at most).</span>
     </p>
   </div>
 {/if}

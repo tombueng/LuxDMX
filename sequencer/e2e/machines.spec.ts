@@ -17,7 +17,7 @@ async function importFile(page: Page, file: string, mode?: string) {
   await addDialog(page).locator('input[type=file]').setInputFiles(`${DATA}/${file}`);
   if (mode) await addDialog(page).getByLabel('Mode', { exact: true }).selectOption({ label: mode });
   await addDialog(page).getByLabel('How many').fill('1');
-  await addDialog(page).getByLabel('Universe').fill('0');
+  await addDialog(page).getByLabel('Universe', { exact: true }).fill('0');
   await addDialog(page).getByRole('button', { name: /^Add \d+ × / }).click();
   await expect(addDialog(page)).toBeHidden();
 }
@@ -105,7 +105,7 @@ test('a home-made fixture with a Flame channel is gated the same way', async ({ 
   await page.getByLabel('Mode name').fill('2 ch');
   await page.getByRole('button', { name: 'Save type' }).click();
   await addDialog(page).getByLabel('How many').fill('1');
-  await addDialog(page).getByLabel('Universe').fill('0');
+  await addDialog(page).getByLabel('Universe', { exact: true }).fill('0');
   await addDialog(page).getByRole('button', { name: /^Add \d+ × / }).click();
   await expect(addDialog(page)).toBeHidden();
   expect(await patched(page)).toEqual([{ address: 1, attrs: ['control', 'flame'] }]);

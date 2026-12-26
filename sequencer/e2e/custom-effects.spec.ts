@@ -5,7 +5,7 @@
 // in investigations/sequencer-agents/B-custom/ to look at.
 import fs from 'node:fs';
 import type { Page } from '@playwright/test';
-import { openConnected, resetFake, patch, channels, history, pixelPorts, selectAll, tab, test, expect } from './helpers';
+import { openConnected, resetFake, patch, channels, history, pixelPorts, selectAll, skipClock, tab, test, expect } from './helpers';
 import { encodeGif, encodePng } from '../src/engine/gif.testkit';
 
 const AXE = fs.readFileSync(new URL('../node_modules/axe-core/axe.min.js', import.meta.url), 'utf8');
@@ -179,4 +179,33 @@ test('a video on an LED matrix: its frames where the LEDs are, red and then blue
   const all = async (want: 'r' | 'b') => { const c = await channels(12, 192); let n = 0; for (let i = 0; i < 64; i++) { const [r, , b] = c.slice(i * 3, i * 3 + 3); if (want === 'r' ? r > 150 && b < 60 : b > 150 && r < 60) n++; } return n; };
   await expect.poll(() => all('r'), { timeout: 6000, intervals: [50] }).toBe(64);
   await expect.poll(() => all('b'), { timeout: 6000, intervals: [50] }).toBe(64);
+});
+
+test('a long video (R39-8): 40 s on an 8 x 8 matrix, all of it at 40 frames a second, decoded off the page; the same moment the same frame', async ({ page }) => {
+  test.setTimeout(120_000);
+  await pixelPorts([[12, 1]]);
+  await openConnected(page);
+  await patch(page, 'gen-matrix8x8', 1, 12, 'Matrix');
+  await selectAll(page);
+  await addEffect(page, 'picture');
+  await page.locator('.ep li.oitem').first().click();
+  // 10 s red, 10 s green, 10 s blue, 10 s white (test/fixtures/video/four-colours-40s.webm)
+  await ed(page).getByLabel('Picture, GIF or video file').setInputFiles('test/fixtures/video/four-colours-40s.webm');
+  const size = ed(page).getByTestId('picture-size');
+  // the lights' size (8 x 8, at least 16 on a side, the video's shape: 16 x 12), the whole clip, at the output's rate
+  await expect(size).toContainText('1600 frames', { timeout: 60_000 });
+  await expect(size).toContainText('40 s');
+  await expect(size).toContainText('40 a second');
+  await expect(size).toContainText('from 64 × 48');
+  await expect(size).toHaveAttribute('data-via', 'worker');
+  const p = await page.evaluate(() => { const e = (window as any).__luxdmx.show.effects[0]; return { head: e.params.picture.split(':').slice(0, 3).join(':'), speed: e.params.speed }; });
+  expect(p.head).toBe('pic1:16x12:25*1600');
+  expect(p.speed).toBe(40);
+  // on the wire, by the engine's clock: red now, green 12 s on, blue 10 s after that
+  const all = async (want: [number, number, number]) => { const c = await channels(12, 192); let n = 0; for (let i = 0; i < 64; i++) { const px = c.slice(i * 3, i * 3 + 3); if (px.every((v, k) => (want[k] ? v > 150 : v < 60))) n++; } return n; };
+  await expect.poll(() => all([1, 0, 0]), { timeout: 6000 }).toBeGreaterThan(40);
+  await skipClock(page, 12);
+  await expect.poll(() => all([0, 1, 0]), { timeout: 6000 }).toBeGreaterThan(40);
+  await skipClock(page, 10);
+  await expect.poll(() => all([0, 0, 1]), { timeout: 6000 }).toBeGreaterThan(40);
 });

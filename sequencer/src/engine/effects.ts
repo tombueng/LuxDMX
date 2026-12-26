@@ -201,7 +201,10 @@ function shuffled(n: number, seed: number): number[] {
 // `where`: each element's light and place on it (from the engine; one row of lights otherwise);
 // `clock`: beats and seconds since the effect started (from total and the speed otherwise).
 // `at`, `cell`: its place on a ring or a matrix.
-export interface Where { u: number; row: number; rows: number; at?: Places; cell?: number }
+// `v`, `nv`: its place along the whole row of lights, of `nv` (the LEDs of a ring or a matrix by
+// where they sit, a bar that runs the other way from its right end: R39-3); none: the order given
+// `pv`: which LED it is by where it sits, for the effects' dice (a mirrored strip's sparkles mirror too)
+export interface Where { u: number; row: number; rows: number; at?: Places; cell?: number; v?: number; nv?: number; pv?: number }
 const elem: Elem = { phase: 0, x: 0, cycle: 0, total: 0, k: 0, m: 1, seed: 0, u: 0, row: 0, rows: 1, beats: 0, secs: 0, sx: 0, sy: 0, rad: 0, ang: 0,
   lane: 0, lanes: 1, gx: 0, gy: 0, gw: 1, gh: 1, first: true, cell: 0, cells: 1, onShape: false, sw: 1, sh: 1 };
 export function runEffect(def: EffectDef, p: EffectParams, n: number, total: number, seed = 1, where?: Where[], clock?: { beats: number; secs: number }): FxOut[] {
@@ -212,11 +215,13 @@ export function runEffect(def: EffectDef, p: EffectParams, n: number, total: num
   if (clock) clock = { beats: wrapClock(clock.beats), secs: wrapClock(clock.secs) };
   const cycle = frac(total);
   const out: FxOut[] = [];
-  const order = p.direction === 'random' ? shuffled(n, seed) : undefined;
+  // (the effects along a row: by where each LED is, when the engine says; the pictures use x and y)
+  const nv = !def.shape && where?.length ? where[0].nv : undefined;
+  const order = p.direction === 'random' ? shuffled(nv ?? n, seed) : undefined;
   const beats = clock?.beats ?? total * p.speed, secs = clock?.secs ?? (p.tempo ? total * p.speed * 0.5 : total * p.speed);
   const flip = !!def.shape && !def.noFlip && p.direction === 'backward', zoom = def.zoom ? Math.max(0.1, p.size) : 1;
   for (let i = 0; i < n; i++) {
-    const { k, m } = arrange(i, n, p, seed, order);
+    const { k, m } = nv !== undefined ? arrange(where![i].v ?? 0, nv, p, seed, order) : arrange(i, n, p, seed, order);
     // Bounce: the cycle runs there and back, landing on the first and last element.
     const cyc = p.direction === 'bounce' ? tri(cycle) * (m > 1 ? (m - 1) / m : 0) : cycle;
     const x = m > 1 ? k / m : 0;
@@ -234,7 +239,7 @@ export function runEffect(def: EffectDef, p: EffectParams, n: number, total: num
     // (one element object for all of them, filled in for each: a new one per pixel per frame was
     // most of the garbage on a pixel wall, review 28. The effects read it, none keeps it.)
     const e = elem;
-    e.phase = phase; e.x = xx; e.cycle = cyc; e.total = total; e.k = k; e.m = m; e.seed = (seed * 131 + i) | 0; e.u = w?.u ?? xx; e.row = w?.row ?? 0; e.rows = w?.rows ?? 1;
+    e.phase = phase; e.x = xx; e.cycle = cyc; e.total = total; e.k = k; e.m = m; e.seed = (seed * 131 + (nv !== undefined ? w?.pv ?? i : i)) | 0; e.u = w?.u ?? xx; e.row = w?.row ?? 0; e.rows = w?.rows ?? 1;
     e.beats = beats; e.secs = secs; e.sx = sx; e.sy = sy; e.rad = rad; e.ang = ang;
     e.lane = at ? at.lane[ci] : 0; e.lanes = at ? at.lanes : 1; e.gx = gx; e.gy = at ? at.gy[ci] : 0; e.gw = at ? at.gw : m; e.gh = at ? at.gh : 1;
     e.first = at ? at.first[ci] === 1 : k === 0; e.cell = w?.cell ?? i; e.cells = at ? at.n : n; e.onShape = !!at; e.sw = at ? shapeW(at) : 1; e.sh = at ? shapeH(at) : 1;

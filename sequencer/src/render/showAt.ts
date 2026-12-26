@@ -3,9 +3,9 @@
 // never hears of it: a render can run while the show goes on. It starts from the look as it is
 // (the lists playing, the effects on, the masters), then the timeline's state at the start point,
 // as Play does: from the top, lists the song has no cue for yet keep what they have.
-import { beatAt, bpmAt, playedAction, playedItems } from '../model/tempomap';
+import { beatAt, bpmAt, phasesAt, playedAction, playedItems, tempoParts } from '../model/tempomap';
 import { Engine } from '../engine/engine';
-import { burstSecs, burstsAt, due, type BurstAttr, type Timeline, type TimelineAction } from '../model/timeline';
+import { burstSecs, burstsAt, curvesAt, due, type BurstAttr, type Timeline, type TimelineAction } from '../model/timeline';
 import type { Resolved, Show, Values } from '../model/types';
 
 export interface ShowAtHost {
@@ -41,7 +41,7 @@ export class ShowAt {
       // (the song's tempo where it starts: a song can change tempo at a part, R33-7)
       const bpm = bpmAt(tl, from) ?? host.show.settings.bpm;
       e.bpm = bpm;
-      e.locate(from, { items: playedItems(tl), soft: top, beat: beatAt(tl, from) ?? (from - (tl.offset ?? 0)) * bpm / 60 });
+      e.locate(from, { items: playedItems(tl), soft: top, beat: beatAt(tl, from) ?? (from - (tl.offset ?? 0)) * bpm / 60, tempo: bpmAt(tl, from) ? tempoParts(tl) : undefined });
       for (const b of burstsAt(tl.items, from)) this.hold(b.attr, b.left);
     }
     // (a moment placed right at the start happens too)
@@ -54,9 +54,14 @@ export class ShowAt {
     this.t = t;
     const tl = this.tl;
     if (tl) {
-      for (const i of due(tl.items, this.last, t)) this.act(playedAction(tl, i));
+      // (each at its own moment, as the live show and a jump do it, R39-1)
+      for (const i of due(tl.items, this.last, t)) this.engine.atMoment(i.at, () => this.act(playedAction(tl, i)));
       const bpm = bpmAt(tl, t);
-      if (bpm) { this.engine.bpm = bpm; this.engine.syncBeats(beatAt(tl, t)!); }
+      if (bpm) { this.engine.setBpm(bpm, t); this.engine.syncBeats(beatAt(tl, t)!); }
+      // the effect bars' curves where the song is, and how far a bar with a Speed curve has got (R39-2)
+      const curved = tl.items.some((i) => i.curves);
+      this.engine.fxOver = curved ? curvesAt(tl.items, t) : {};
+      this.engine.fxPhase = curved ? phasesAt(tl, t, this.host.show.settings.bpm) : {};
     }
     this.last = t;
     // bursts (fog, confetti, a blinder hit): on top while they last, as the live show holds them

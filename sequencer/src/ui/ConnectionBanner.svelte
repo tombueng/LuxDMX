@@ -12,19 +12,49 @@
   import { draws3dFast } from '../perf/gpu';
   import { capsOf } from '../model/library';
   import { STRIP_PICTURE } from './stripImage';
+  import { spansOf } from '../model/pixelLayout';
+  import { pixelRun, someNames, uniRanges } from '../model/portCheck';
+  import type { Fixture } from '../model/types';
 
   // (when: app.alarmed. Locked for the service: from the start, the timetable may play into nothing
   // at 09:30; after a restart that picked the show up: once something plays; never in a second tab)
   const lost = $derived((void app.bridgeRev, void app.status, app.bridges.filter((b) => app.alarmed(b))));
   // (the same box answering at a new address: the old one is a leftover, one tap forgets it)
   const moved = $derived((void app.bridgeRev, app.locked ? [] : app.bridges.flatMap((b) => { const to = app.movedTo(b); return to ? [{ b, to }] : []; })));
-  // Pixel lights no connected box says it plays: they'd stay dark without a word. Quieter than the
-  // above (a show with more pixel universes than this box has is fine to rehearse), and it can be
-  // waved away until the list changes.
-  const unserved = $derived((void app.bridgeRev, app.locked ? [] : app.unservedPixels()));
+  // Lights no connected box plays, every kind (R39-7: only pixel lights were said, and 384 of 512
+  // heads stayed dark without a word): which universes, how many lights, which. Quieter than the
+  // above (a show with more universes than this box has is fine to rehearse), and it can be waved
+  // away until the list changes.
+  const NONE = { unis: [] as number[], lights: [] as Fixture[] };
+  const unserved = $derived((void app.bridgeRev, app.locked ? NONE : app.unplayed()));
   let waved = $state('');
-  const unservedKey = $derived(unserved.join());
-  const unservedText = $derived(unserved.length > 6 ? `${unserved.slice(0, 6).join(', ')} and ${unserved.length - 6} more` : unserved.join(', '));
+  const unservedKey = $derived(`${unserved.unis.join()}|${unserved.lights.length}`);
+  const unservedText = $derived(uniRanges(unserved.unis));
+  const unservedCells = $derived(unserved.lights.some((f) => capsOf(app.modeOf(f.id)).cells > 1));
+  // Lights on the wrong kind of port (R39-4): a pixel light on a universe the box sends out of a DMX
+  // output (LED colours down a DMX line: the DMX lights there flash and move, fog and strobes too),
+  // said loud; a DMX light on a universe only a pixel port plays, quieter.
+  const wrong = $derived((void app.bridgeRev, app.locked ? [] : app.misplaced()));
+  // (loud while the box has a pixel port for them; without one it may feed a DMX pixel decoder on
+  // purpose: said quietly, and it can be waved away)
+  const hasPort = $derived((void app.bridgeRev, !!app.boxUnis()?.pixel.size));
+  const pixelOnDmx = $derived(wrong.filter((w) => w.pixel));
+  let wavedPx = $state('');
+  const pxKey = $derived(pixelOnDmx.map((w) => `${w.id}:${w.unis.join('.')}`).join());
+  const dmxOnPixel = $derived(wrong.filter((w) => !w.pixel));
+  const portBox = $derived((void app.bridgeRev, app.bridges.find((b) => b.state === 'ready' && (b.outputs.length || b.pixels.length))));
+  // where a pixel light belongs: the first free universes on the box's pixel port, for its size
+  function pixelHome(id: string): number | undefined {
+    const u = app.boxUnis(), f = app.show.fixtures.find((x) => x.id === id);
+    if (!u || !f) return undefined;
+    const m = app.modeOf(id), need = Math.max(1, spansOf({ universe: 0, address: 1 }, m).length), w = m?.channels.length ?? 1;
+    return pixelRun(u, need, (x, n) => (n > 1 || w > 512 ? app.universesFree(x, n) : app.nextFree(x, w) > 0));
+  }
+  function moveHome(id: string, to: number) {
+    app.repatch([id], { universe: to, start: 1 });
+    const f = app.show.fixtures.find((x) => x.id === id);
+    ui.toast(`${f?.name ?? 'It'} is on universe ${to} now, the pixel port (Ctrl+Z takes it back)`, 5000);
+  }
   // On stage, something plays, and there's no box at all: a first show looked as if it went out
   const noBox = $derived((void app.bridgeRev, app.output === 'live' && !app.bridges.length && !app.quiet && Object.values(app.status).some((s) => s?.running)));
   // Another window of this browser sends to a box of ours while this one does too (R32-1): the box
@@ -170,10 +200,32 @@
     <span><b>{nameOf(b)} is back</b> since {since(b.backAt)}: the lights get everything again.</span>
   </div>
 {/each}
-{#if unserved.length && waved !== unservedKey}
+{#if hasPort}
+  {#each pixelOnDmx as w (w.id)}
+    {@const home = pixelHome(w.id)}
+    <div class="lost" role="alert" data-testid="pixel-on-dmx">
+      <Icon name="warn" />
+      <span><b>Pixel data on a DMX line</b>: {w.name} is on universe {uniRanges(w.unis)}, which {portBox ? (portBox.name || portBox.host) : 'the box'} sends out of its DMX output{w.unis.length > 1 ? 's' : ''}. Every DMX light there gets LED colours as its channels: they flash and move, a fog machine or a strobe can go off.{home === undefined ? " The pixel port has no room for it: make it bigger in the box's settings." : ''}</span>
+      {#if home !== undefined}<button class="primary" onclick={() => moveHome(w.id, home)}>Move it to universe {home}, the pixel port</button>{/if}
+    </div>
+  {/each}
+{:else if pixelOnDmx.length && wavedPx !== pxKey}
+  <div class="note" role="status" data-testid="pixel-on-dmx">
+    <Icon name="warn" />
+    <span><b>{someNames(pixelOnDmx.map((w) => w.name))} on a DMX output</b>: universe {uniRanges(pixelOnDmx.flatMap((w) => w.unis))} goes down a DMX line. Fine for a DMX pixel decoder; any other DMX light on that line gets LED colours as its channels. A strip on the box's own LED pin needs a pixel port, in the box's settings.</span>
+    <button class="ghost" onclick={() => (wavedPx = pxKey)}>OK</button>
+  </div>
+{/if}
+{#if dmxOnPixel.length}
+  <div class="note" role="status" data-testid="dmx-on-pixel">
+    <Icon name="warn" />
+    <span><b>{someNames(dmxOnPixel.map((w) => w.name))} on the pixel port</b>: universe {uniRanges(dmxOnPixel.flatMap((w) => w.unis))} only goes to {portBox ? (portBox.name || portBox.host) : 'the box'}'s LED pins, no DMX line plays it, so {dmxOnPixel.length > 1 ? 'they get' : 'it gets'} nothing. Give {dmxOnPixel.length > 1 ? 'them' : 'it'} a universe a DMX output plays.</span>
+  </div>
+{/if}
+{#if unserved.unis.length && waved !== unservedKey}
   <div class="note" role="status" data-testid="pixels-unserved">
     <Icon name="warn" />
-    <span><b>No box plays universe {unservedText}</b>: set a box's DMX output or pixel port to it, in the box's settings. (Lights with cells are on it. A box on v1.0.293 or older doesn't say what its ports listen to: update it.)</span>
+    <span><b>No box plays universe {unservedText}</b>: {unserved.lights.length} light{unserved.lights.length === 1 ? '' : 's'} there get{unserved.lights.length === 1 ? 's' : ''} nothing ({someNames(unserved.lights.map((f) => f.name))}). Set a box's DMX output or pixel port to {unserved.unis.length > 1 ? 'them' : 'it'}, in the box's settings, or move those lights.{unservedCells ? " (A box on v1.0.293 or older doesn't say what its pixel ports listen to: update it.)" : ''}</span>
     <button class="ghost" onclick={() => (waved = unservedKey)}>OK</button>
   </div>
 {/if}

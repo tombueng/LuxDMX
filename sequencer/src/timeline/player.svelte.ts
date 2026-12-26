@@ -20,7 +20,8 @@ export interface TimelineHost {
   readonly showId: string;
   checkpoint(): void;
   markDirty(delay?: number): void;
-  doTimeline(a: TimelineAction, catchUp: boolean): void;
+  // (`ago`: how long ago it was due, seconds: done as of that moment, R39-1)
+  doTimeline(a: TimelineAction, catchUp: boolean, ago?: number): void;
   // the stage as it is at t. soft: lists without a cue there keep what they have (playing from the
   // top: never a dark moment); playing: the song goes on from there at once
   putTimelineState(t: number, soft?: boolean, playing?: boolean): void;
@@ -597,7 +598,7 @@ export class TimelinePlayer {
     // over doesn't happen, like any jump)
     const p = this.pending;
     if (p && t >= p.at) {
-      for (const i of due(tl.items, this.last, p.at)) this.app.doTimeline(playedAction(tl, i), false);
+      for (const i of due(tl.items, this.last, p.at)) this.app.doTimeline(playedAction(tl, i), false, t - i.at);
       this.pending = null;
       this.seek(Math.min(this.end, p.to.at + (t - p.at)));
       return;
@@ -605,11 +606,11 @@ export class TimelinePlayer {
     const lp = this.loop;
     if (lp && this.last < lp.to && t >= lp.to) {
       // (what's placed before its end plays; what starts the next part doesn't)
-      for (const i of due(tl.items, this.last, lp.to - 1e-3)) this.app.doTimeline(playedAction(tl, i), false);
+      for (const i of due(tl.items, this.last, lp.to - 1e-3)) this.app.doTimeline(playedAction(tl, i), false, t - i.at);
       this.seek(lp.from + Math.min(t - lp.to, 0.2));
       return;
     }
-    for (const i of due(tl.items, this.last, t)) this.app.doTimeline(playedAction(tl, i), false);
+    for (const i of due(tl.items, this.last, t)) this.app.doTimeline(playedAction(tl, i), false, t - i.at);
     this.last = t; this.clock = t;
     this.count = t < this.countTo ? Math.max(1, this.countN - Math.ceil((this.countTo - t) * (tl.bpm ?? 120) / 60 - 1e-6) + 1) : 0;
     const span = spanOf(tl);

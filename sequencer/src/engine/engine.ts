@@ -12,7 +12,8 @@
 import { isHeld, enableValue, isGated, isLaser, isMachine, isProgramChannel, laserGated, programChannels, programSafe, rawSnaps, MACHINE_PROGRAMS, MAX_ON, KINETIC_CTL, kineticOff } from '../model/safety';
 import { FOGGY, type Cue, type CueAction, type CueList, type Effect, type FixtureMode, type Preset, type Resolved, type Show, type Values, type Fixture } from '../model/types';
 import { byShutter, headCellsOf, shutAt, capsOf, isLooks, isPlay, modeOf, typeMap } from '../model/library';
-import { isWide, placesOfLight, spansOf } from '../model/pixelLayout';
+import { isSplit, placesOfLight, slotsOf, spansOf } from '../model/pixelLayout';
+import { surfaceOf } from '../model/pixelSurface';
 // The level blink of a strobe on a light with no strobe channel: `half` frames on, `half` off, so
 // every flash is the same length on the wire. The rate (0..1) picks how many: 1 frame each (20 Hz)
 // is too much for anybody, so 2 (10 Hz) at full, up to 10 (2 Hz) slow. `t`: seconds since the strobe's
@@ -28,6 +29,7 @@ import { ListPlayer, rampAt, type PlayerStatus, type Ramp } from './player';
 import { isDark } from './markMoves';
 import { lerpResolved, resolveValues, spreadCells, stripCells } from './resolve';
 import { due as dueItems, type TimelineItem } from '../model/timeline';
+import { beatAnchor, beatInParts, type TempoPart } from '../model/tempomap';
 import { DARK, fitLook, renderFixture, level } from './render';
 import { stageMoveOf, type StageMove } from './stageMoves';
 import { EFFECT_MAP, applyFx, hash, paramsOf, runEffect, type EffectDef, type EffectParams, type Target } from './effects';
@@ -140,6 +142,10 @@ export class Engine {
   // effects' knobs as the timeline's curves have them right now (an effect's id: its knobs), over the
   // effects' own values; nothing in the show changes
   fxOver: Record<string, Record<string, number>> = {};
+  // ...and how far an effect bar whose Speed changes along it has got (model/timeline.ts phasesAt):
+  // `s` in seconds at speed 1, `b` in beats at speed 1, summed over the curve from the bar's start.
+  // `held`: the song stands there (the effect runs on from that point at the speed there)
+  fxPhase: Record<string, { s: number; b: number; held?: boolean }> = {};
   // lists' levels as the timeline has them right now (a list's id: 0..1), times their masters
   levelOver: Record<string, number> = {};
   grandMaster = 1;
@@ -164,7 +170,20 @@ export class Engine {
   // master for just them (a light in two groups: both)
   groupMasters: Record<string, number> = {};
   blackout = false;
-  bpm = 120;
+  // The tempo. Set it with its moment where there is one (setBpm): the beats up to then count at the
+  // old tempo, from then at the new one, whichever frame gets there first (R39-9: a change counted
+  // from the frame before, so the same moment sat 0.026 beat apart on two frame phases).
+  get bpm() { return this.tempo; }
+  set bpm(v: number) { this.setBpm(v); }
+  setBpm(v: number, at = this.now()) {
+    if (!Number.isFinite(v) || v === this.tempo) return;
+    if (this.clockOn) this.rebase(Math.max(at, this.bAt));
+    this.tempo = v; this.tempoAt = at;
+  }
+  /** when the tempo last changed (for the output thread: the same moment there) */
+  get bpmAt() { return this.tempoAt; }
+  private tempo = 120;
+  private tempoAt = 0;
   live: Record<string, Values> = {};          // fog buttons and the like: on top, never recorded
   // What only the pictures show: a moment of the machines the playhead was put on (a flame in the 3D
   // view, never on the wire: frames don't have it)
@@ -203,11 +222,19 @@ export class Engine {
   private fxMuted = new Map<string, Ramp>();
   private mutedFor = new Map<string, string>();       // each running list's cue, when the mutes were set
   private cueFx = new Set<string>();          // effects running from a cue, last frame
-  private fxSince = new Map<string, { beats: number; seconds: number; speed?: number; tempo?: boolean }>();
-  private beats = 0;
-  private seconds = 0;
-  private last = -1;
-  private beatsSetAt = -1;     // (when a song last set the beat clock: the next frame counts on from there)
+  // Each running effect's clock: the moment it came on (`at`, seconds on the engine's clock) and the
+  // beat it counts from. Set from when its cue or button came on, not from the first frame that saw
+  // it, so the page's engine, the output thread, a jump and a render agree on every frame (R39-1).
+  private fxSince = new Map<string, FxClock>();
+  // The beat clock is a line through time, not a count frames add to: beats at `t` are
+  // bBase + (t - bAt) * bpm / 60, plus the glide of a nudge (a tap, the thread steered onto the
+  // page's beat) at half a beat per beat. A tempo change, a sync or a nudge starts a new line where
+  // the old one is at that moment. So the beat at a moment is the same whatever frames came before.
+  private beats = 0;           // (as of the last frame)
+  private clockOn = false;
+  private bBase = 0;
+  private bAt = 0;
+  private nudgeAt = 0;
 
   // (its clock: the page's, or a moment of the song while locate() goes through it)
   private playAt: number | null = null;
@@ -357,17 +384,31 @@ export class Engine {
   // song's beat go along with the effects. Only the tempo's owner calls this (app.svelte.ts).
   alignBeat(ago = 0) {
     if (!Number.isFinite(ago)) ago = 0;
+    this.rebase(this.now());
     const was = this.beatsNow(), x = ago * this.bpm / 60, cur = was + this.nudge;
     this.nudge = Math.round(cur - x) + x - was;
   }
-  private nudge = 0;
-  // the beat count at this moment (beats is as of the last frame, or of the song's last sync)
-  private beatsNow() {
-    const from = this.beatsSetAt > this.last ? this.beatsSetAt : this.last;
-    return this.beats + (from < 0 ? 0 : (this.now() - from) * this.bpm / 60);
+  private nudge = 0;             // (the glide still to go as of nudgeAt)
+  private glide(t: number) {
+    if (!this.nudge) return 0;
+    const most = Math.max(0, t - this.nudgeAt) * this.bpm / 60 * 0.5;
+    return Math.sign(this.nudge) * Math.min(Math.abs(this.nudge), most);
   }
+  /** the beat count at moment `t` (seconds on the engine's clock) */
+  beatAt(t: number) { return this.clockOn ? this.bBase + (t - this.bAt) * this.bpm / 60 + this.glide(t) : this.bBase; }
+  // a new line from where the old one is at `at` (the glide done by then counted in)
+  private rebase(at: number) {
+    if (!this.clockOn) { this.clockOn = true; this.bAt = at; this.nudgeAt = at; return; }
+    const g = this.glide(at);
+    this.bBase += (at - this.bAt) * this.bpm / 60 + g;
+    this.bAt = at;
+    this.nudge -= g; this.nudgeAt = at;
+    if (Math.abs(this.nudge) < 1e-6) this.nudge = 0;
+  }
+  // the beat count at this moment
+  private beatsNow() { return this.beatAt(this.now()); }
   /** where the beat clock is heading: the count now with the glide still to go */
-  get beatTarget() { return this.beatsNow() + this.nudge; }
+  get beatTarget() { const now = this.now(); return this.beatAt(now) + this.nudge - this.glide(now); }
   // The beat clock onto `b` (as it is now), glided like alignBeat when it's a small step either way;
   // more than half a beat is a jump (another place in the song). The output thread is kept on the
   // page's beat with this: it took no step back under a tenth of a beat, and sat that far ahead.
@@ -375,6 +416,7 @@ export class Engine {
     if (!Number.isFinite(b)) return;
     const d = b - this.beatsNow();
     if (Math.abs(d) > 0.5) { this.syncBeats(b); return; }
+    this.rebase(this.now());
     this.nudge = d;
   }
   // A song playing on the timeline: the beat clock is the song's (beat 0 on its first downbeat), so
@@ -382,9 +424,10 @@ export class Engine {
   // effects' count from there.
   syncBeats(b: number) {
     if (!Number.isFinite(b)) return;
-    if (Math.abs(b - this.beats) > 0.5) { this.fxSince.clear(); this.nudge = 0; }
-    this.beats = b;
-    this.beatsSetAt = this.now();
+    const now = this.now();
+    if (Math.abs(b - this.beatAt(now)) > 0.5) { this.fxSince.clear(); this.nudge = 0; }
+    this.rebase(now);
+    this.bBase = b; this.beats = b;
   }
   get beatCount() { return this.beats; }
   // Where bar one is: the beat count of a 1 (a bar starts every 4 beats from it, a phrase every 8,
@@ -480,6 +523,16 @@ export class Engine {
   }
   private liveWeight(id: string) { const r = this.liveFx.get(id); return r ? rampAt(r, this.now()) : 0; }
 
+  // Something that was due at `at` (a timeline item the song passed between two frames): done as of
+  // that moment, as a jump to there does it (locate), not as of the frame that noticed it (R39-1: a
+  // cue's scrolling text sat a column further played than jumped to). The commands in it go to the
+  // output thread with that moment. At most a quarter second back (a page that hung for longer).
+  atMoment<T>(at: number, f: () => T): T {
+    const was = this.playAt, now = this.now();
+    this.playAt = Number.isFinite(at) ? Math.min(now, Math.max(now - 0.25, at)) : now;
+    try { return f(); } finally { this.playAt = was; }
+  }
+
   // ---- a place in the song
   // The stage exactly as it would be at `t` had the song been played to there: the timeline's lists,
   // effects and blackout worked out from the top each time, every cue, follow-on and effect at its
@@ -488,8 +541,9 @@ export class Engine {
   // keeps chasing). Lists and effects the timeline doesn't touch stay as they are. What it puts on
   // is quiet (`jumped`): nothing here fires a machine.
   // `soft` (played from the top): a list without a cue yet keeps what it has, a blackout is only
-  // ended. `beat`: the song's beat at `t` (none: the beat clock is somebody else's).
-  locate(t: number, o: { soft?: boolean; beat?: number; items?: TimelineItem[] } = {}) {
+  // ended. `beat`: the song's beat at `t` (none: the beat clock is somebody else's). `tempo`: the
+  // song's tempo parts (plain data: this goes to the output thread too), for the beat an effect came on at.
+  locate(t: number, o: { soft?: boolean; beat?: number; tempo?: readonly TempoPart[]; items?: TimelineItem[] } = {}) {
     const show = this.getShow(), items = o.items ?? show.timeline?.items ?? [];
     if (!items.length || !Number.isFinite(t)) return;
     const real = this.now(), base = real - t;
@@ -497,12 +551,11 @@ export class Engine {
     const fx = new Set(items.flatMap((i) => (i.do.do === 'effect' ? [i.do.effect] : [])));
     const ev = this.lately(dueItems(items.filter((i) => i.do.do !== 'burst'), -Infinity, t));
     // the beat clock on the song's; effects that run anyway (by hand) stay at the step they're at
-    const beat = o.beat ?? this.beats;
+    const beatWas = this.beatAt(real), beat = o.beat ?? beatWas;
     if (o.beat !== undefined) {
-      for (const s of this.fxSince.values()) s.beats = Math.round(s.beats + beat - this.beats);
-      this.beats = beat; this.beatsSetAt = real;
+      for (const s of this.fxSince.values()) s.beats = Math.round(s.beats + beat - beatWas);
+      this.rebase(real); this.bBase = beat; this.beats = beat;
     }
-    const secs = this.seconds + (this.last < 0 ? 0 : Math.max(0, real - this.last));
     for (const id of lists) {
       const p = this.players.get(id);
       if (!p || (o.soft && !ev.some((i) => 'list' in i.do && i.do.list === id))) continue;
@@ -557,8 +610,8 @@ export class Engine {
     if (blackout && o.soft && this.blackout) this.blackout = boWas;
     for (const id of lists) if (this.players.get(id)?.running) this.jumped.add(id);
     for (const id of [...this.fxSince.keys()]) if (fx.has(id)) this.fxSince.delete(id);
-    // (their clocks, as tick() would have started them: from the whole beat they came on in)
-    for (const [id, at] of since) this.fxSince.set(id, { beats: Math.floor(beat - (real - at) * this.bpm / 60 + 1e-3), seconds: secs - (real - at) });
+    // (their clocks, as tick() starts them: from the moment they came on, the beat of the song then)
+    for (const [id, at] of since) this.fxSince.set(id, { at, beats: beatAnchor((o.tempo ? beatInParts(o.tempo, at - base) : undefined) ?? beat - (real - at) * this.bpm / 60) });
     this.strobeFrom = base;
   }
   // What still matters of what was placed, so a long song is there at once: of a list that only goes
@@ -770,24 +823,20 @@ export class Engine {
   // still does (this page's engine, on a frame the screen doesn't show: Auto GO and the beat shown
   // keep their time). The next tick() goes on from here.
   advance(now = this.now()) {
-    // The effect clocks: seconds, and beats at the tempo (so a tempo change doesn't jump).
-    // (by the clock, not capped: a page busy for half a second lost that half second here while the
-    // output thread's clock went on, and the stage and Auto GO ran half a beat off the effects on
-    // the wire from then on)
-    const dt = this.last < 0 ? 0 : Math.max(0, now - this.last);
-    // (the beat set from a song since the last frame: on from that moment, not by the whole frame. It
-    // ran a frame ahead of the song, and with uneven frames back and forth: tempo effects stepped
-    // two on, one back, on a busy page)
-    const beatDt = this.beatsSetAt > this.last ? Math.max(0, now - this.beatsSetAt) : dt;
-    this.last = now;
-    this.seconds += dt;
-    this.beats += beatDt * this.bpm / 60;
-    if (this.nudge) {
-      const most = beatDt * this.bpm / 60 * 0.5, step = Math.sign(this.nudge) * Math.min(Math.abs(this.nudge), most);
-      this.beats += step; this.nudge -= step;
-      if (Math.abs(this.nudge) < 1e-6) this.nudge = 0;
+    // (the beat clock is a line through time: the beat at this moment, whatever frames came before;
+    // the first frame starts it)
+    if (!this.clockOn) this.rebase(now);
+    // (a clock that went back, a test's stand-in for it: the clocks go on from where they were
+    // instead of back. A real one never does.)
+    else if (now < this.prevNow) {
+      const back = this.prevNow - now;
+      this.bAt -= back; this.nudgeAt -= back;
+      for (const c of this.fxSince.values()) c.at -= back;
     }
+    this.prevNow = now;
+    this.beats = this.beatAt(now);
   }
+  private prevNow = -Infinity;
   tick(): Frame {
     const now = this.now();
     this.advance(now);
@@ -1062,8 +1111,8 @@ export class Engine {
       const m = modes.get(f.id);
       if (!m) continue;
       fitLook(stage[f.id], capsOf(m), colored.has(f.id) || !!this.live[f.id]?.color);
-      // too big for one universe: drawn on its own, then whole pixels per universe
-      if (isWide(m)) {
+      // too big for one universe (or split by its own pixels a universe): drawn on its own, then whole pixels per universe
+      if (isSplit(f, m)) {
         let all = wide.get(m);
         if (!all) { all = new Uint8Array(m.channels.length); wide.set(m, all); }
         renderFixture(f, m, stage[f.id], all, 0);
@@ -1247,19 +1296,66 @@ export class Engine {
   // knobs change; on the page, where the show changes in place, every frame. (All of it every frame
   // was 0.3 ms of the thread's 4.)
   private fxSetups = new WeakMap<Effect, FxSetup>();
+  // The page's show changes in place: there a setup is kept while the show's revision (`revOf`, the
+  // app's, up with every saved change) and the effect's own knobs stay the same (512 heads: the
+  // setup of every effect every frame was a sixth of the page's engine, R39-6). Unset: every frame.
+  revOf?: () => number;
+  private pageSetups = new Map<string, { pk: string; setup: FxSetup }>();
   private setupOf(show: Show, e: Effect, def: EffectDef, modes: Map<string, FixtureMode | undefined>, lights: () => Map<string, Fixture>): FxSetup {
     const over = this.fxOver[e.id], key = over ? JSON.stringify(over) : '';
     const had = this.cacheTracks ? this.fxSetups.get(e) : undefined;
     if (had && had.key === key && had.modes === modes) return had;
+    const rev = this.cacheTracks ? undefined : this.revOf?.();
+    const pk = rev === undefined ? undefined : `${rev}|${key}|${paramsSig(e.params)}|${e.kind}|${e.group ?? ''}|${(e.fixtures ?? []).join(',')}|${(e.cells ?? []).join(',')}|${show.settings.stageMoves ? 1 : 0}|${show.fixtures.length}|${groupSig(show, e.group)}`;
+    if (pk !== undefined) { const h = this.pageSetups.get(e.id); if (h && h.pk === pk && h.setup.modes === modes) return h.setup; }
     const p = paramsOf(e.kind, over ? { ...e.params, ...over } : e.params);
     const targets = effectTargets(show, e, def, p, modes);
     // each element's light and its place on it (pixel shows and pictures use them)
     const rowOf = new Map<string, number>(), lightOf = lights();
     for (const t of targets) if (!rowOf.has(t.fixture)) rowOf.set(t.fixture, rowOf.size);
-    const where = targets.map((t) => {
-      const m = modes.get(t.fixture)!, n = t.cell === undefined ? 1 : capsOf(m).cells;
-      return { u: n > 1 ? t.cell! / (n - 1) : 0.5, row: rowOf.get(t.fixture)!, rows: rowOf.size, at: t.cell === undefined ? undefined : placesOfLight(lightOf.get(t.fixture) ?? {}, m), cell: t.cell };
+    const where: FxSetup['where'] = targets.map((t) => {
+      const m = modes.get(t.fixture)!, n = t.cell === undefined ? 1 : capsOf(m).cells, l = lightOf.get(t.fixture);
+      const at = t.cell === undefined ? undefined : placesOfLight(l ?? {}, m);
+      // (a bar or a library strip hung the other way: its cells counted from its right end, R39-3)
+      const back = !at && n > 1 && l?.reversed === true, c = back ? n - 1 - t.cell! : t.cell!;
+      return { u: n > 1 ? c / (n - 1) : 0.5, row: rowOf.get(t.fixture)!, rows: rowOf.size, at, cell: t.cell, ...(back ? { back } : {}) };
     });
+    // A group that is one surface (R39-5): every LED of its lights a place on one picture, as on a
+    // matrix, so text and pictures run across the wall and the pixel shows go along its columns.
+    // (only an effect on the LEDs themselves: one that lights each strip as a whole stays per light)
+    const grp = e.group ? show.groups.find((g) => g.id === e.group) : undefined;
+    const surf = grp?.surface && targets.length && targets.every((t) => t.cell !== undefined || capsOf(modes.get(t.fixture)).cells <= 1) && def.category !== 'move'
+      ? surfaceOf(grp, lightOf, modes) : undefined;
+    if (surf) {
+      const at = surf.places, nv = at.gw;
+      targets.forEach((t, i) => {
+        const c = (surf.first.get(t.fixture) ?? 0) + Math.min((surf.cells.get(t.fixture) ?? 1) - 1, t.cell ?? 0), k = at.gx[c];
+        where[i] = { u: nv > 1 ? k / (nv - 1) : 0.5, row: at.gh - 1 - at.gy[c], rows: at.gh, at, cell: c, v: k, nv, pv: k * at.gh + at.gy[c] };
+      });
+    }
+    // Along the row of lights: each LED of a ring or a matrix by where it sits, not its data order
+    // (a rainbow goes across a zigzag panel, a mirrored strip runs the other way), a reversed bar from
+    // its right end (R39-3). Only where there is one of those: otherwise the order is the targets'.
+    else if (where.some((w) => w.at || w.back)) {
+      const span = new Map<string, number>(), off = new Map<string, number>();
+      targets.forEach((t, i) => { const w = where[i]; span.set(t.fixture, w.at ? slotsOf(w.at).n : t.cell === undefined ? 1 : Math.max(span.get(t.fixture) ?? 0, capsOf(modes.get(t.fixture)).cells)); });
+      let nv = 0, np = 0;
+      const offP = new Map<string, number>();
+      for (const id of rowOf.keys()) { off.set(id, nv); nv += span.get(id) ?? 1; offP.set(id, np); np += Math.max(1, capsOf(modes.get(id)).cells); }
+      targets.forEach((t, i) => {
+        const w = where[i], o = off.get(t.fixture)!, op = offP.get(t.fixture)!;
+        if (w.at) {
+          const s = slotsOf(w.at), c = t.cell!, k = s.slot[c] ?? 0;
+          w.u = s.n > 1 ? k / (s.n - 1) : 0.5; w.v = o + k;
+          // (each LED its own: along it, then up a column; round a ring its place is its own already)
+          w.pv = op + (w.at.round ? k : k * w.at.gh + w.at.gy[c]);
+        } else {
+          const c = t.cell === undefined ? 0 : Math.round(w.u * (span.get(t.fixture)! - 1));
+          w.v = o + c; w.pv = op + c;
+        }
+        w.nv = nv;
+      });
+    }
     let turn: Map<string, StageMove> | undefined;
     if (def.category === 'move' && show.settings.stageMoves) {
       turn = new Map();
@@ -1268,6 +1364,7 @@ export class Engine {
     }
     const setup = { key, modes, p, targets, where, turn };
     if (this.cacheTracks) this.fxSetups.set(e, setup);
+    if (pk !== undefined) { this.pageSetups.set(e.id, { pk, setup }); if (this.pageSetups.size > show.effects.length + 32) this.pageSetups.clear(); }
     return setup;
   }
 
@@ -1314,22 +1411,47 @@ export class Engine {
     for (const { e, def, p, f, setup: { targets, where, turn } } of run) {
       if (fxLim <= 0 && FLASHERS.has(def.id)) continue;
       let since = this.fxSince.get(e.id);
-      // Tempo effects count from the last whole beat, so their steps land on the beat (and on the
-      // music's kicks when the beat clock follows a microphone).
-      if (!since) { since = { beats: Math.floor(this.beats), seconds: this.seconds }; this.fxSince.set(e.id, since); }
-      // (its speed changed while it runs: on from where it is, not from where it would be had it
-      // always run at the new speed: the heads snapped across the room, review 17)
-      if (since.speed !== undefined && (since.speed !== p.speed || since.tempo !== !!p.tempo) && p.speed > 0) {
-        const was = (since.tempo ? this.beats - since.beats : this.seconds - since.seconds) / since.speed;
-        if (p.tempo) since.beats = this.beats - was * p.speed; else since.seconds = this.seconds - was * p.speed;
+      // The effect's clock starts when its cue or its button came on (R39-1), not at the first frame
+      // that sees it: the page's frames and the output thread's fall at other moments. Tempo effects
+      // count from the whole beat it came on in, so their steps land on the beat (and on the music's
+      // kicks when the beat clock follows a microphone); see beatAnchor.
+      if (!since) { const at = this.fxStart(e.id, players, now); since = { at, beats: beatAnchor(this.beatAt(at)) }; this.fxSince.set(e.id, since); }
+      // An effect bar whose Speed changes along it (a timeline curve): how far it has got is the
+      // curve's own sum from the bar's start (fxPhase, R39-2), the same played, jumped to or rendered.
+      // The FX speed fader on top of it goes on from where it is when it moves.
+      const ph = this.fxPhase[e.id];
+      let total: number;
+      // (puts its clock where it has got to `v` rounds now, at the speed it runs at)
+      const from = (v: number) => { if (p.tempo) since.beats = this.beats - v * p.speed; else since.at = now - v * p.speed; since.speed = p.speed; since.tempo = !!p.tempo; };
+      if (ph && !ph.held) {
+        const run = p.tempo ? ph.b : ph.s;
+        if (since.fx !== undefined && since.fx !== this.fxSpeed) since.off = (since.off ?? 0) + run * (since.fx - this.fxSpeed);
+        since.fx = this.fxSpeed; since.pk = undefined;
+        total = run * this.fxSpeed + (since.off ?? 0);
+      } else {
+        // (the song stopped on a bar, `held`: from where the bar has it there, then on at its speed
+        // there, as effects run on while the song stands; the bar's phase gone, its end or the song
+        // stopped: on from where it got to)
+        if (ph) { const key = `${ph.s}|${ph.b}`; if (since.pk !== key) { from((p.tempo ? ph.b : ph.s) * this.fxSpeed); since.pk = key; } }
+        else if (since.fx !== undefined && since.last !== undefined && p.speed > 0) from(since.last);
+        since.fx = undefined; since.off = undefined;
+        // (its speed changed while it runs: on from where it is, not from where it would be had it
+        // always run at the new speed: the heads snapped across the room, review 17)
+        if (since.speed !== undefined && (since.speed !== p.speed || since.tempo !== !!p.tempo) && p.speed > 0) {
+          const was = (since.tempo ? this.beats - since.beats : now - since.at) / since.speed;
+          if (p.tempo) since.beats = this.beats - was * p.speed; else since.at = now - was * p.speed;
+        }
+        since.speed = p.speed; since.tempo = !!p.tempo;
+        total = (p.tempo ? this.beats - since.beats : now - since.at) / p.speed;
       }
-      since.speed = p.speed; since.tempo = !!p.tempo;
-      let total = (p.tempo ? this.beats - since.beats : this.seconds - since.seconds) / p.speed;
+      // (came on a moment before the beat it counts from: it waits at its start for that beat)
+      total = Math.max(0, total);
+      since.last = total;
       if (fxLim < 1 && FLASHERS.has(def.id)) {
         const hz = (p.tempo ? this.bpm / 60 : 1) / p.speed, max = fxLim * FLASH_HZ;
         if (hz > max) total *= max / hz;
       }
-      const clock = { beats: this.beats - since.beats, secs: this.seconds - since.seconds };
+      const clock = { beats: Math.max(0, this.beats - since.beats), secs: Math.max(0, now - since.at) };
       // one effect that can't run (a formula, a picture, a value from a file) stops itself, never
       // the frame: everything else goes on going out (the app says which one, from `broken`)
       try {
@@ -1344,11 +1466,37 @@ export class Engine {
     for (const id of this.fxSince.keys()) if (!w.has(id)) this.fxSince.delete(id);
     this.fxWeights = w;
   }
+  // When effect `id` came on: its button's press (by hand, the timeline's bar), its cue's start (the
+  // earliest of them when both); none known (a cue it was carried over from): now.
+  private fxStart(id: string, players: ListPlayer[], now: number) {
+    let at = Infinity;
+    const r = this.liveFx.get(id);
+    if (r && r.to > 0) at = r.start;
+    for (const p of players) { if (!p.running) continue; const f = p.fxOn(now); if (f.ids.includes(id)) at = Math.min(at, f.since); }
+    return Number.isFinite(at) && at <= now ? at : now;
+  }
 }
 
+// An effect's knobs as a short key: a long text (a picture, a program) by its length and ends, not
+// copied every frame
+function groupSig(show: Show, id: string | undefined): string {
+  const g = id ? show.groups.find((x) => x.id === id) : undefined;
+  return g ? `${g.fixtures.join(',')}/${(g.cells ?? []).join(',')}/${g.surface ? JSON.stringify(g.surface) : ''}` : '';
+}
+function paramsSig(p: Record<string, unknown>): string {
+  let out = '';
+  for (const k in p) { const v = p[k]; out += typeof v === 'string' && v.length > 96 ? `${k}=${v.length}:${v.slice(0, 32)}${v.slice(-32)};` : `${k}=${JSON.stringify(v)};`; }
+  return out;
+}
+
+// An effect's clock: when it came on (seconds on the engine's clock), the beat it counts from; the
+// speed it ran at last frame (a change goes on from where it is); with a curve's phase, the FX speed
+// fader's last value and what its moves added (`off`)
+// (`pk`: the held phase it was put on last; `last`: the rounds it had got to last frame)
+interface FxClock { at: number; beats: number; speed?: number; tempo?: boolean; fx?: number; off?: number; pk?: string; last?: number }
 interface FxSetup {
   key: string; modes: Map<string, FixtureMode | undefined>; p: EffectParams; targets: Target[]; turn?: Map<string, StageMove>;
-  where: { u: number; row: number; rows: number; at: ReturnType<typeof placesOfLight> | undefined; cell: number | undefined }[];
+  where: { u: number; row: number; rows: number; at: ReturnType<typeof placesOfLight> | undefined; cell: number | undefined; back?: boolean; v?: number; nv?: number; pv?: number }[];
 }
 
 // Values on top of a look: like Object.assign, but channel-by-channel for raw values (setting one

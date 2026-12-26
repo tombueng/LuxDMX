@@ -14,7 +14,7 @@
   import { bestMode, GENERIC, kindOf, modeOf, typeLabel, type FixtureKind } from '../model/library';
   import type { Entry } from '../library/catalog';
   import type { FixtureType } from '../model/types';
-  import { patchOf, SIZES, SPOT_LABEL, across, type Have, type Spot } from '../content/myRig';
+  import { fitRig, patchOf, SIZES, SPOT_LABEL, across, type Have, type Spot } from '../content/myRig';
   import ModelFinder from './ModelFinder.svelte';
   import ManualOrder from './ManualOrder.svelte';
   import { leaveStage } from './leave';
@@ -105,11 +105,22 @@
   }
 
   // the little picture: seen from the audience, the back on top
+  // (a big rig: in rows, on a stage that fits them, R39-7; as content/myRig.ts places them)
+  const fit = $derived(fitRig(haves, size));
   const dots = $derived.by(() => {
     const at = { back: 0.16, floor: 0.36, floorfront: 0.66, front: 0.86 };
     const line: Record<keyof typeof at, { r: Row; n: number }[]> = { back: [], floor: [], floorfront: [], front: [] };
     for (const r of rowsIn) if (r.spot === 'both') { const n = Math.ceil(r.count / 2); line.front.push({ r, n }); if (r.count > n) line.back.push({ r, n: r.count - n }); } else line[r.spot].push({ r, n: r.count });
-    return (Object.keys(at) as (keyof typeof at)[]).flatMap((l) => { const xs = across(line[l].map((x) => x.n)); return line[l].flatMap((x, k) => xs[k].map((v, i) => ({ id: `${l}${x.r.key}${i}`, x: v, y: at[l], key: x.r.key }))); });
+    const R = fit.rows.back + fit.rows.front, step = R > 1 ? 0.7 / (R - 1) : 0;
+    const yOf = (l: keyof typeof at, k: number) => l === 'back' ? (R > 1 ? 0.16 + k * step : 0.16) : l === 'front' ? (R > 1 ? 0.86 - k * step : 0.86) : l === 'floor' ? 0.36 + k * 0.06 : 0.66 - k * 0.06;
+    return (Object.keys(at) as (keyof typeof at)[]).flatMap((l) => {
+      const nr = Math.max(1, fit.rows[l]);
+      return Array.from({ length: nr }, (_, k) => {
+        const sub = line[l].map((x) => ({ r: x.r, idx: Array.from({ length: x.n }, (_, i) => i).filter((i) => Math.floor((i * nr) / x.n) === k) }));
+        const xs = across(sub.map((x) => x.idx.length));
+        return sub.flatMap((x, j) => x.idx.map((i, m) => ({ id: `${l}${x.r.key}${i}`, x: xs[j][m], y: yOf(l, k), key: x.r.key })));
+      }).flat();
+    });
   });
   const H = $derived(Math.max(24, Math.min(70, (92 * size.d) / size.w)));
   const COLOR: Record<string, string> = { par: 'var(--orange)', head: 'var(--cyan)', bar: 'var(--violet)', strobe: '#fff', fog: 'var(--muted)', laser: '#3ddc6a' };
@@ -237,6 +248,8 @@
           <label>lights hang at <input type="number" min="2.5" max="15" step="0.1" value={size.trussY} onchange={(e) => typed('trussY', e)} aria-label="Height of the lights in metres" /> m over the floor</label>
           <label><input type="checkbox" checked={size.riser} onchange={(e) => { size.riser = (e.target as HTMLInputElement).checked; fits(); }} /> The stage is raised ({DECK} m)</label>
         </div>
+ {#if fit.grew}<p class="warn" data-testid="rig-grew">{total} lights don't fit on {size.w} × {size.d} m{size.trusses ? ` with ${size.trusses} truss${size.trusses === 1 ? '' : 'es'}` : ''}: Make my show puts them in rows on {fit.size.w} × {fit.size.d} m{fit.size.trusses ? `, ${fit.size.trusses} trusses` : ''}. Change the size here if your stage is different.</p>
+ {:else if fit.per > 1 && fit.gap < 0.25}<p class="faint" data-testid="rig-tight">The rows are tight: {Math.round(fit.gap * 100)} cm from light to light.</p>{/if}
  {#if over < 2}<p class="warn">That's only {over} m over the stage: people would bump into them.</p>{/if}
         <svg viewBox="0 0 100 {H + 16}" role="img" aria-label="{total} lights on the stage, seen from above">
           <rect x="4" y="5" width="92" height={H} rx="2" fill="var(--panel2)" stroke="var(--line2)" stroke-width=".5" />

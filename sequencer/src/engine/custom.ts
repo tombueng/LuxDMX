@@ -51,24 +51,32 @@ const formula: EffectDef = {
 
 // A picture as the effect keeps it: RGB frames (w x h, row by row) and each frame's time.
 export interface Picture { w: number; h: number; frames: Uint8Array[]; delays: number[]; ends: number[]; total: number }
-// What a picture may be at most once packed into a show (gif.ts scales it down to fit).
+// What a picture or a GIF may be at most once packed into a show (gif.ts scales it down to fit).
 export const PICTURE_LIMITS = { w: 160, h: 120, frames: 64, chars: 400_000 };
-// a video for a Picture: frames a second taken off it, and how many of its first seconds (engine/video.ts)
-export const VIDEO = { fps: 12, seconds: 8 };
+// A video for a Picture (engine/video.ts, R39-8): taken off at `fps` (up to `fastFps`, the output's
+// rate, when the frames are small enough), its first `seconds` at most, at the size of the lights
+// it plays on (160 x 120 at most). Its frames together never more than `bytes` unpacked (memory: it's
+// kept unpacked on the page and in the output thread) nor `frames`, nor `chars` packed in the show:
+// a big picture plays a shorter part of the clip. A 32 x 16 wall: a minute at 40 frames a second; a
+// 160 x 120 one: 19 seconds at 25.
+export const VIDEO = { fps: 25, fastFps: 40, seconds: 60, frames: 2400, bytes: 32 * 1024 * 1024, chars: 2_000_000 };
 
 // The packed form in `params.picture` (FORMAT.md, "The Picture effect"):
 //   pic1:<w>x<h>:<ms of frame 1>,<ms of frame 2>,...:<base64 of zlib of the frames' RGB bytes>
+// A run of frames of the same time may be written `<ms>*<count>` (1.16.0: a video's 1500 frames of
+// 40 ms are `40*1500`); the packer writes runs only past 64 frames, so a picture or a GIF reads in an
+// older app as it did.
 // The first frame's bytes are stored as the difference to the pixel before (same colour channel),
 // every later frame's as the difference to the frame before (mod 256), which packs flat areas and
 // still backgrounds down to almost nothing. gif.ts packs (packPicture), this unpacks.
 export function unpackPicture(s: string): Picture {
   // (the biggest one the format allows is about 5 MB of text; anything far bigger isn't one)
   if (s.length > 6_000_000) throw new Error('not a picture');
-  const m = /^pic1:(\d{1,3})x(\d{1,3}):([\d,]{1,640}):([A-Za-z0-9+/=]+)$/.exec(s);
+  const m = /^pic1:(\d{1,3})x(\d{1,3}):([\d,*]{1,20000}):([A-Za-z0-9+/=]+)$/.exec(s);
   if (!m) throw new Error('not a picture');
-  const w = +m[1], h = +m[2], delays = m[3].split(',').map(Number);
-  const n = delays.length;
-  if (!w || !h || w > PICTURE_LIMITS.w || h > PICTURE_LIMITS.h || n > PICTURE_LIMITS.frames || delays.some((d) => !Number.isFinite(d))) throw new Error('not a picture');
+  const w = +m[1], h = +m[2], delays = framesTimes(m[3]);
+  const n = delays?.length ?? 0;
+  if (!delays || !w || !h || w > PICTURE_LIMITS.w || h > PICTURE_LIMITS.h || n > VIDEO.frames || w * h * 3 * n > VIDEO.bytes) throw new Error('not a picture');
   const size = w * h * 3, want = size * n;
   const bin = atob(m[4]), z = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) z[i] = bin.charCodeAt(i);
@@ -79,6 +87,26 @@ export function unpackPicture(s: string): Picture {
   for (let i = size; i < want; i++) raw[i] = (raw[i] + raw[i - size]) & 255;
   const frames = Array.from({ length: n }, (_, f) => raw.subarray(f * size, (f + 1) * size));
   return timed(w, h, frames, delays);
+}
+// The frame times as written: `40,40,80` or runs `40*1500,80`; undefined when it isn't that or says
+// more frames than a picture may have (a run can't make a huge list)
+export function framesTimes(t: string): number[] | undefined {
+  const out: number[] = [];
+  for (const part of t.split(',')) {
+    const r = /^(\d{1,6})(?:\*(\d{1,5}))?$/.exec(part);
+    if (!r) return undefined;
+    const k = r[2] === undefined ? 1 : +r[2];
+    if (k < 1 || out.length + k > VIDEO.frames) return undefined;
+    for (let i = 0; i < k; i++) out.push(+r[1]);
+  }
+  return out;
+}
+// ...and written: runs only past a GIF's 64 frames (see above)
+export function writeTimes(ds: number[]): string {
+  if (ds.length <= PICTURE_LIMITS.frames) return ds.join(',');
+  const out: string[] = [];
+  for (let i = 0; i < ds.length;) { let k = 1; while (i + k < ds.length && ds[i + k] === ds[i]) k++; out.push(k > 1 ? `${ds[i]}*${k}` : String(ds[i])); i += k; }
+  return out.join(',');
 }
 // Frame times: an animation's frames at least 20 ms each (a 0 would make it endless).
 export function timed(w: number, h: number, frames: Uint8Array[], delays: number[]): Picture {
@@ -121,8 +149,8 @@ export function samplePicture(): Picture {
 // Unpacked pictures by their packed text, the one used last at the end. Every picture of a show
 // stays unpacked (seven Picture effects running or previewed must not unpack again every frame,
 // about 80 ms a frame), up to `PIC_CACHE.bytes` of frames and text together; past that the one
-// used longest ago goes. The biggest picture the format allows is 160 x 120 x 3 bytes x 64 frames
-// = 3.7 MB, so 64 MB holds 17 of those, or about a thousand stills.
+// used longest ago goes. The biggest picture or GIF is 160 x 120 x 3 bytes x 64 frames = 3.7 MB, so
+// 64 MB holds 17 of those, or about a thousand stills; the biggest video (VIDEO.bytes) is half of it.
 export const PIC_CACHE = { bytes: 64 * 1024 * 1024, entries: 256 };
 const pics = new Map<string, Picture | null>();
 let picBytes = 0;

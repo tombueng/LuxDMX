@@ -37,7 +37,7 @@ async function importOfl(page: Page, name: string, j: object, at: number) {
   const dlg = page.getByRole('dialog', { name: 'Add fixtures' });
   await dlg.locator('input[type=file]').setInputFiles({ name: `${name}.json`, mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(j)) });
   await dlg.getByLabel('How many').fill('1');
-  await dlg.getByLabel('Universe').fill('0');
+  await dlg.getByLabel('Universe', { exact: true }).fill('0');
   const addr = dlg.getByLabel('Address', { exact: true });
   if (await addr.isVisible()) await addr.fill(String(at));
   await dlg.getByRole('button', { name: /^Add \d+ × / }).click();

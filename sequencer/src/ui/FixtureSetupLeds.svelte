@@ -173,10 +173,19 @@
     for (const x of ids) { const g = fx(x); if (g) g.led = { ...(g.led ?? {}), [k]: val }; }
     app.markDirty(0);
   }
+  // ---- a bar or a library strip without a ring or a matrix: which way it runs (R39-3)
+  const cells = $derived(app.caps(id).cells);
+  const line = $derived(!at && cells > 1);
+  const rev = $derived(!!f && f.reversed === true);
+  function setRev(on: boolean) {
+    app.checkpoint();
+    for (const x of ids) { const g = fx(x); if (!g) continue; if (on) g.reversed = true; else delete g.reversed; }
+    app.markDirty(0);
+  }
   function resetLed() { app.checkpoint(); for (const x of ids) { const g = fx(x); if (g) delete g.led; } app.markDirty(0); }
 </script>
 
-{#if f && ((at && layout) || led)}
+{#if f && ((at && layout) || led || line)}
 <div class="leds" class:only={!at}>
   {#if at && layout}
   <div class="pic">
@@ -205,6 +214,14 @@
     {#if same.length > 1}
       <label class="inl">Set up <select value={scope} aria-label="Set up" onchange={(e) => (scope = sel(e) as 'one' | 'type')}>
         <option value="one">{f.name} only</option><option value="type">All {same.length} of this type</option></select></label>
+    {/if}
+
+    {#if line}
+    <section aria-labelledby="led-way-h">
+      <h3 id="led-way-h">Which way it runs</h3>
+      <label class="ck"><input type="checkbox" checked={rev} onchange={(e) => setRev((e.target as HTMLInputElement).checked)} data-testid="led-reversed" /> It runs the other way: {led ? 'LED' : 'cell'} 1 is at the right</label>
+      <p class="faint small">As you look at it from the front. Effects run along it that way and the stage draws it so; the DMX stays the same.</p>
+    </section>
     {/if}
 
     {#if at && layout}

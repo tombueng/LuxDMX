@@ -16,10 +16,13 @@ import { DEFAULT_PRIO, setOutputs } from './output/wire';
 import { cleanHost, hostProblem } from './model/host';
 import { mendPastedCue, parseShow, serializeShow, FORMAT_VERSION, type ShowHead } from './model/format';
 import { capsOf, channelMap, withSpans, headCellsOf, isFogTimer, isLooks, isPlay, kindOf, lightName, modeOf, typeMap, type FixtureKind } from './model/library';
-import { isWide, layoutOfLight, placesOfLight, spansOf } from './model/pixelLayout';
+import { isSplit, layoutOfLight, placesOfLight, pxPerUniOf, spansOf } from './model/pixelLayout';
+import { layStrips, surfaceFromPlan, type StripLay } from './model/surfaceFromPlan';
+import { SURFACE_MAX, surfaceOf } from './model/pixelSurface';
 import { ledOfLight, ledShown, unservedPixels } from './app/leds';
+import { boxUnis, misplaced, unplayed, type BoxUnis } from './model/portCheck';
 import { clockSource, engineNow, moveEngineClock, restAfter } from './app/clock';
-import { CELL_ATTRS, CELL_MOVES, type CellMove, type CellValues, type Channel, type Color, type NumAttr, type Cue, type CueList, type DesignerNote, type Effect, type Fixture, type Venue, type Group, type FixtureType, type Page, type Preset, type PresetRef, type PresetKind, type Resolved, type Show, type Values, type Widget } from './model/types';
+import { CELL_ATTRS, CELL_MOVES, type CellMove, type CellValues, type Channel, type Color, type NumAttr, type Cue, type CueList, type DesignerNote, type Effect, type Fixture, type Venue, type Group, type SurfacePlace, type FixtureType, type Page, type Preset, type PresetRef, type PresetKind, type Resolved, type Show, type Values, type Widget } from './model/types';
 import { calMarks, opticsOf, type PanTilt } from './model/fixtureSetup';
 import { keepAims, keepFixedAims, keptNote, turnedNote, turnsToAim, type KeptAims } from './model/keepAim';
 import type { Rig } from './model/lineUp';
@@ -45,7 +48,7 @@ import { aimsOf, starterLooks } from './content/looks';
 import type { MvrReport } from './import/mvr';
 import { onMidi, onMidiClock, onMidiInputs } from './input/midi';
 import { MidiClock } from './input/midiClock';
-import { beatAt, bpmAt, playedItems, timeOfBeat } from './model/tempomap';
+import { beatAt, bpmAt, phasesAt, playedItems, tempoParts, timeOfBeat } from './model/tempomap';
 import { FogDuty } from './model/fogDuty';
 import { hazeLevelOf, hazeMaxOf } from './model/haze';
 import { steadyPulse } from './input/tempo';
@@ -144,6 +147,7 @@ const BLIND_TOAST = 'Connected. You are blind';
 const TAKE_BACK_S = 3;            // taking the box back fades the master in from dark over this (R32-2)
 const NO_OVER: Record<string, Record<string, number>> = {};
 const NO_LEVELS: Record<string, number> = {};
+const NO_PHASE: Record<string, { s: number; b: number; held?: boolean }> = {};
 const NO_GHOST: Record<string, Values> = {};
 // where the winches were last sent armed (held there over a reload): { "fixture:hoist": { v: byte,
 // at: ms } }, anything else isn't kept
@@ -649,6 +653,8 @@ class App {
     // cues, R22-8)
     e.onSong = (a) => { if (!this.songing) queueMicrotask(() => this.cueSong(a)); };
     e.heldSeed = Object.fromEntries(Object.entries(keptHeld()).map(([k, x]) => [k, x.v]));
+    // (its effects' setups kept while the show stays as it is: R39-6)
+    e.revOf = () => this.rev;
     return e;
   })();
   // The winches' held places, kept for a reload: what this tab sent armed, each with when it was
@@ -1532,7 +1538,11 @@ class App {
     // object while nothing changes, so the output thread isn't told again)
     const song = this.show.timeline;
     const inSong = this.timeline.playing || !!this.parked;
-    this.engine.fxOver = inSong && song?.items.some((i) => i.curves) ? curvesAt(song.items, this.timeline.position) : NO_OVER;
+    const curved = inSong && !!song?.items.some((i) => i.curves);
+    this.engine.fxOver = curved ? curvesAt(song!.items, this.timeline.position) : NO_OVER;
+    // (and how far a bar whose Speed changes along it has got there, from the curve: the same frame
+    // played, jumped to or rendered, R39-2; the song standing there: from that point on at its speed)
+    this.engine.fxPhase = curved ? this.phases(song!, this.timeline.position, !this.timeline.playing) : NO_PHASE;
     let levels = inSong && song?.levels ? levelsAt(song.levels, this.timeline.position) : NO_LEVELS;
     if (!this.timeline.playing && this.parked && levels !== NO_LEVELS) levels = Object.fromEntries(Object.entries(levels).filter(([id]) => this.parked!.stamps.get(id) === this.engine.status(id).stamp));
     this.engine.levelOver = levels;
@@ -1983,16 +1993,22 @@ class App {
   }
 
   // ---- patch
-  addFixtures(typeId: string, mode: string, count: number, universe: number, name: string, start?: number): string {
+  // opts.pxPerUni: pixels its controller takes a universe (R39-11); opts.lay: strips or bars put up
+  // together, side by side standing up (a wall) or one above the other, `gap` metres apart (R39-10)
+  addFixtures(typeId: string, mode: string, count: number, universe: number, name: string, start?: number, opts: { pxPerUni?: number; lay?: StripLay; gap?: number } = {}): string {
     this.checkpoint();
     const t = this.types.get(typeId);
     if (!t) return 'unknown fixture type';
     if (t.source !== 'generic' && !this.show.fixtureTypes.some((x) => x.id === t.id)) this.show.fixtureTypes.push(rawType(JSON.parse(JSON.stringify(t))));
     const m0 = modeOf(t, mode), width = m0?.channels.length ?? 1;
-    const need = isWide(m0) ? spansOf({ universe: 0, address: 1 }, m0).length : 0;
+    const ppu = pxPerUniOf({ pxPerUni: opts.pxPerUni }, m0);
+    const need = isSplit({ pxPerUni: ppu }, m0) ? spansOf({ universe: 0, address: 1, pxPerUni: ppu }, m0).length : 0;
     let nextUni = universe;
     // On the stage clear of the lights already there (a row of their own, or the freest spots)
-    const spots = placeNew(this.show.fixtures, count);
+    const spots0 = placeNew(this.show.fixtures, count);
+    // (strips put up together: in a row on the plan where placeNew found room, standing or stacked in 3D)
+    const laid = opts.lay && count > 1 ? layStrips(this.show, count, capsOf(m0).cells, opts.lay, opts.gap ?? 0.3, spots0.reduce((a, p) => a + p.y, 0) / spots0.length) : undefined;
+    const spots = laid ?? spots0;
     // more of a name already there carry on its numbering (Front 7 to 12, not a second Front 1)
     const same = new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?: (\\d+))?$`);
     const taken = this.show.fixtures.map((f) => same.exec(f.name)).filter((m): m is RegExpExecArray => !!m).map((m) => Number(m[1] ?? 1));
@@ -2019,6 +2035,7 @@ class App {
       this.show.fixtures.push({
         id: newId('f'), name: count > 1 || taken.length ? `${name} ${first + i}` : name, typeId, mode: modeOf(t, mode)?.name ?? mode,
         universe: need ? nextUni : uni, address, x: spots[i].x, y: spots[i].y,
+        ...(ppu ? { pxPerUni: ppu } : {}), ...(laid ? { p3: laid[i].p3, rot: laid[i].rot } : {}),
       });
       if (need) nextUni += need;
     }
@@ -2074,6 +2091,17 @@ class App {
   ledOf(id: string) { const f = this.show.fixtures.find((x) => x.id === id); return f ? ledOfLight(this, f) : undefined; }
   ledShown(stage: Record<string, Resolved>, frames: Map<number, Uint8Array>) { return ledShown(this, stage, frames); }
   unservedPixels() { return unservedPixels(this); }
+  // ---- which kind of port plays each universe (model/portCheck.ts, R39-4, R39-7)
+  // what the connected boxes play, DMX outputs and pixel ports (null: no box says)
+  boxUnis(): BoxUnis | null { return boxUnis(this.bridges); }
+  // lights on the wrong kind of port: a pixel light on a DMX output, a DMX light on a pixel port
+  misplaced() { return misplaced(this.show.fixtures, (f) => this.modeOf(f.id), (f) => this.types.get(f.typeId), this.boxUnis()); }
+  // every light on a universe no connected box plays (none connected: nothing to say)
+  unplayed() {
+    const up = this.bridges.filter((b) => b.state === 'ready');
+    if (!up.length) return { unis: [] as number[], lights: [] as Fixture[] };
+    return unplayed(this.show.fixtures, (f) => this.modeOf(f.id), (u) => up.some((b) => b.reaches(u)));
+  }
   // nothing patched on these universes
   universesFree(universe: number, n: number): boolean {
     return !this.show.fixtures.some((f) => spansOf(f, this.modeOf(f.id)).some((s) => s.universe >= universe && s.universe < universe + n));
@@ -2604,6 +2632,53 @@ class App {
     g.num = nextGroupNumber(this.show.groups);
     this.show.groups.push(g);
     return g.id;
+  }
+  // A group as one surface (R39-5): on, laid out from where its lights hang; off, each light alone.
+  // `fromPlan` lays an existing surface out again from the stage. One undo step each.
+  setSurface(id: string, on: boolean) {
+    const g = this.show.groups.find((x) => x.id === id);
+    if (!g || on === !!g.surface) return;
+    this.checkpoint();
+    if (on) g.surface = { at: surfaceFromPlan(this.show, g, (f) => this.modeOf(f)) }; else delete g.surface;
+    this.markDirty(0);
+  }
+  surfaceFromPlan(id: string) {
+    const g = this.show.groups.find((x) => x.id === id);
+    if (!g) return;
+    this.checkpoint();
+    g.surface = { at: surfaceFromPlan(this.show, g, (f) => this.modeOf(f)) };
+    this.markDirty(0);
+  }
+  // The pixels an effect plays on as one picture (a video is taken off at this size, R39-8): its
+  // group's surface, else its biggest ring or matrix, else its pixel lights as a wall (their cells
+  // across, a row each); undefined when none of its lights has cells
+  pixelSizeOf(e: Effect): { w: number; h: number } | undefined {
+    const g = e.group ? this.show.groups.find((x) => x.id === e.group) : undefined;
+    if (g?.surface) {
+      const s = surfaceOf(g, new Map(this.show.fixtures.filter((f) => g.fixtures.includes(f.id)).map((f) => [f.id, f])), this.modes);
+      return s.w && s.h ? { w: s.w, h: s.h } : undefined;
+    }
+    let w = 0, h = 0, rows = 0, len = 0;
+    for (const id of g ? g.fixtures : e.fixtures ?? []) {
+      const at = this.placesOf(id);
+      if (at && at.gh > 1) { w = Math.max(w, at.gw); h = Math.max(h, at.gh); continue; }
+      const c = this.caps(id).cells;
+      if (c > 1) { rows++; len = Math.max(len, c); }
+    }
+    if (rows) { w = Math.max(w, len); h = Math.max(h, rows); }
+    return w && h ? { w, h } : undefined;
+  }
+  // one light's place on a group's surface, by hand (columns and rows from the top left)
+  placeOnSurface(id: string, fixture: string, p: SurfacePlace) {
+    const g = this.show.groups.find((x) => x.id === id);
+    if (!g?.surface || !g.fixtures.includes(fixture)) return;
+    const q: SurfacePlace = { x: Math.max(0, Math.min(SURFACE_MAX - 1, Math.round(p.x))), y: Math.max(0, Math.min(SURFACE_MAX - 1, Math.round(p.y))) };
+    if (p.turn) q.turn = p.turn;
+    if (p.flip) q.flip = true;
+    if (JSON.stringify(g.surface.at[fixture] ?? null) === JSON.stringify(q)) return;
+    this.checkpoint();
+    g.surface.at[fixture] = q;
+    this.markDirty(0);
   }
   selectGroup(id: string, add = false) {
     const g = this.show.groups.find((x) => x.id === id);
@@ -3673,6 +3748,12 @@ class App {
     this.checkpoint();
     const def = EFFECT_MAP.get(kind);
     if (!def) return undefined;
+    // (exactly a surface's lights selected, no cells picked: on that group, so it runs across them as
+    // one picture, R39-5; on the lights by themselves each would play it alone)
+    if (!target.group && !(this.picking && Object.values(this.cellSel)[0]?.length)) {
+      const sel = new Set(target.fixtures ?? []), surf = this.show.groups.find((g) => g.surface && g.fixtures.length === sel.size && g.fixtures.every((id) => sel.has(id)));
+      if (surf) target = { group: surf.id };
+    }
     const fixtures = target.group ? undefined : this.show.fixtures.map((f) => f.id).filter((id) => target.fixtures?.includes(id));
     // Named after what it runs on (two chases on the live page shouldn't both say "Chase"): the
     // group, a group with exactly those lights, or what their names share ("Strip A 1".."Strip A
@@ -4583,10 +4664,11 @@ class App {
       if (this.music.bpm) ui.toast(p ? `Tapped ${Math.round(60 / p)} BPM: the music goes on from there` : 'The beat is on your taps now', 2000);
       return;
     }
-    this.setLiveTempo(60 / period);
+    const ago = Math.max(0, performance.now() / 1000 - last);
+    this.setLiveTempo(60 / period, true, this.engine.now() - ago);
     // (and where the beat falls: on the taps, as with the microphone; it set only the speed, the
     // chases' steps landed anywhere between the taps)
-    this.engine.alignBeat(Math.max(0, performance.now() / 1000 - last));
+    this.engine.alignBeat(ago);
   }
   // A tap while a MIDI clock has the tempo (R35-3): a clock with a Start (a DAW) says where the beat
   // is, so nothing changes; one without (DJ software's clock just running) gets the beat on its
@@ -4605,11 +4687,14 @@ class App {
   // one write), and before any step is made.
   private liveBpm: number | null = null;
   liveBpmTimer: ReturnType<typeof setTimeout> | undefined;
-  setLiveTempo(bpm: number, thread = true) {
+  // `at`: when it was set (the last tap; seconds on the engine's clock): the beats count at the old
+  // tempo up to then, here and on the wire (R39-9); none: now
+  setLiveTempo(bpm: number, thread = true, at?: number) {
     bpm = Math.round(Math.max(20, Math.min(300, bpm)));
     if (thread) this.thread.showChanged();
     if (bpm === this.show.settings.bpm && this.liveBpm === null) return;
     this.show.settings.bpm = bpm;
+    if (this.tempoSource === 'show') this.engine.setBpm(bpm, at);
     this.liveBpm = bpm;
     clearTimeout(this.liveBpmTimer);
     this.liveBpmTimer = setTimeout(() => this.keepLiveTempo(), 350);
@@ -4738,13 +4823,22 @@ class App {
     return changed;
   }
   // ---- the timeline (timeline/player.svelte.ts plays the song and calls these on its clock)
-  doTimeline(a: TimelineAction, _catchUp: boolean) {
+  // `ago`: how long ago the song passed it (between two frames): the engine does it as of that moment,
+  // as a jump to there would (R39-1), so a cue's fade and its effects are where a jump puts them
+  private phases(song: NonNullable<Show['timeline']>, t: number, held: boolean) {
+    const ph = phasesAt(song, t, this.show.settings.bpm);
+    if (!Object.keys(ph).length) return NO_PHASE;
+    if (held) for (const v of Object.values(ph)) (v as { held?: boolean }).held = true;
+    return ph as Record<string, { s: number; b: number; held?: boolean }>;
+  }
+  doTimeline(a: TimelineAction, _catchUp: boolean, ago = 0) {
+    const at = this.engine.now() - Math.max(0, ago);
     // (on the song's beat: at once, not faded in over 0.4 s as by hand, its first beat came in soft and late)
-    if (a.do === 'effect') { if (a.on) this.engine.startEffect(a.effect, 0); else this.engine.stopEffect(a.effect, 0.1); this.liveFx = this.engine.liveEffects(); return; }
+    if (a.do === 'effect') { this.engine.atMoment(at, () => { if (a.on) this.engine.startEffect(a.effect, 0); else this.engine.stopEffect(a.effect, 0.1); }); this.liveFx = this.engine.liveEffects(); return; }
     if (a.do === 'burst') { this.burst(a.attr, a.seconds); return; }
     if (a.do === 'goto' || a.do === 'start' || a.do === 'go') this.played(a.list);
     this.songing = true;
-    try { this.engine.act(a); } finally { this.songing = false; }
+    try { this.engine.atMoment(at, () => this.engine.act(a)); } finally { this.songing = false; }
     if (a.do === 'blackout') this.blackout = a.on;
   }
   // The stage as the timeline has it at a point: the same whichever way the playhead came there (a
@@ -4764,7 +4858,8 @@ class App {
     const beat = this.tempoSource === 'music' || this.tempoSource === 'clock' ? undefined : bpm !== undefined ? beatAt(tl, t)! : (t - (tl.offset ?? 0)) * this.show.settings.bpm / 60;
     if (beat !== undefined) this.engine.bpm = bpm ?? this.show.settings.bpm;
     // (a cue that fades in counts on the song: its seconds at the tempo where it's placed, R33-8)
-    this.engine.locate(t, { soft, beat, items: playedItems(tl) });
+    // (the song's beat at the moment each effect came on: through its tempo changes too)
+    this.engine.locate(t, { soft, beat, tempo: beat !== undefined && bpm !== undefined ? tempoParts(tl) : undefined, items: playedItems(tl) });
     this.liveFx = this.engine.liveEffects();
     if (this.engine.blackout !== this.bo) this.blackout = this.engine.blackout;
     for (const id of [...this.holds.keys()]) if (id.startsWith('tl:')) this.fogOff(id);

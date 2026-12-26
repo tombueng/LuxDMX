@@ -126,7 +126,7 @@ test('a strip of your own: 144 LEDs over 2.4 m, its colours in WS2812 order (GRB
   await maker.getByRole('button', { name: 'Save' }).click();
   await expect(maker).toBeHidden();
   await add.getByLabel('How many').fill('1');
-  await add.getByLabel('Universe').fill('5');
+  await add.getByLabel('Universe', { exact: true }).fill('5');
   await add.getByRole('button', { name: /^Add \d+ × / }).click();
   await expect(add).toBeHidden();
   const t = await page.evaluate(() => (window as any).__luxdmx.show.fixtureTypes[0]);
@@ -178,7 +178,7 @@ test('a ring of your own, worked out from its total, on the wire', async ({ page
   await maker.getByRole('button', { name: 'Save' }).click();
   await expect(maker).toBeHidden();
   await add.getByLabel('How many').fill('1');
-  await add.getByLabel('Universe').fill('5');
+  await add.getByLabel('Universe', { exact: true }).fill('5');
   await add.getByRole('button', { name: /^Add \d+ × / }).click();
   await expect(add).toBeHidden();
   await expect(page.locator('.stage-wrap .fx [data-shape="144"] canvas')).toHaveCount(1);
@@ -352,7 +352,8 @@ test('a box gets what it plays and nothing else; when nothing plays a pixel ligh
   expect(Object.keys(await frames()).map(Number).filter((u) => u >= 20)).toEqual([]);      // not sent at all
   const note = page.getByTestId('pixels-unserved');
   await expect(note).toContainText('No box plays universe 20, 21');
-  await expect(note).toContainText("set a box's DMX output or pixel port to it");
+  await expect(note).toContainText("Set a box's DMX output or pixel port to them");
+  await expect(note).toContainText('1 light there gets nothing (Elsewhere)');
   // patched where the port listens, the note goes
   await page.evaluate(() => { const a = (window as any).__luxdmx; a.show.fixtures[1].universe = 10; a.markDirty(0); });
   await expect(note).toHaveCount(0);
@@ -525,11 +526,12 @@ test("the stage draws a disc as its LEDs light: at the box's brightness 150 a di
   await expect.poll(() => litPixels(page)).toBe(241);
 });
 
-test('a pixel strip has the LEDs tab for how its LEDs light, without a wiring to set', async ({ page }) => {
+test('a pixel strip has the LEDs tab for how its LEDs light and which way it runs, without a ring\'s wiring to set', async ({ page }) => {
   await openConnected(page);
   await patch(page, 'gen-strip60', 1, 12, 'Strip');
   const dlg = await ledsTab(page, 'Strip');
   await expect(dlg.getByRole('heading', { name: 'How the LEDs light' })).toBeVisible();
+  await expect(dlg.getByRole('heading', { name: 'Which way it runs' })).toBeVisible();
   await expect(dlg.getByRole('heading', { name: "How it's wired" })).toHaveCount(0);
   await expect(dlg.getByTestId('led-from')).toContainText('As a LuxDMX pixel port comes');
   await dlg.getByLabel('Gamma').fill('1');

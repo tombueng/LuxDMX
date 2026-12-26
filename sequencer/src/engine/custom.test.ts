@@ -151,12 +151,12 @@ describe('in the engine, on the wire', () => {
     const cols = 'RGBWY'.repeat(6);
     const { e, at } = engineFor(strip('picture', { picture: pack([[cols, 'K'.repeat(30)]]), speed: 8, tempo: false }));
     e.startEffect('fx');
-    // (it runs from the first frame after the start: 25 ms later)
-    let buf = at(0.5).frames.get(0)!;           // 0.475 s in: the first row, moving on to the second
-    expect([buf[0], buf[1], buf[2]]).toEqual([225, 0, 0]);
-    buf = at(4.025).frames.get(0)!;             // half a round: the second row (black)
+    // (it runs from the moment it was started, R39-1)
+    let buf = at(0.5).frames.get(0)!;           // 0.5 s in: the first row, moving on to the second
+    expect([buf[0], buf[1], buf[2]]).toEqual([223, 0, 0]);
+    buf = at(4).frames.get(0)!;                 // half a round: the second row (black)
     expect(Math.max(...buf.slice(0, 90))).toBe(0);
-    buf = at(8.025).frames.get(0)!;             // a whole round: the first row again
+    buf = at(8).frames.get(0)!;                 // a whole round: the first row again
     expect([...buf.slice(0, 15)]).toEqual([255, 0, 0, 0, 255, 0, 0, 0, 255, 255, 255, 255, 255, 255, 0]);
   });
 });

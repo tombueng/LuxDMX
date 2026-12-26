@@ -367,6 +367,10 @@ export type FixtureKind = 'mover' | 'bar' | 'fog' | 'sfx' | 'laser' | 'strobe' |
 export function lightName(t: FixtureType | undefined): string {
   const m = modeOf(t, ''), k = kindOf(m), c = caps(m);
   if (t && t.source !== 'generic') return t.model;
+  // (a pixel strip is a strip, not a "Bar", R39-10; a ring, a disc or a matrix by what it is)
+  const lay = m?.layout;
+  if (k === 'bar' && t?.id.startsWith('gen-strip')) return 'Strip';
+  if (k === 'bar' && lay) return lay.kind === 'matrix' ? 'Matrix' : lay.rings.length > 1 ? 'Disc' : 'Ring';
   return k === 'laser' ? 'Laser' : k === 'mover' ? 'Head' : k === 'bar' ? 'Bar' : k === 'fog' ? (m?.channels.some((x) => x.attr === 'haze') ? 'Hazer' : 'Fog') : k === 'sfx' ? typeLabel(t!).split(' ')[0]
     : k === 'strobe' ? 'Strobe' : k === 'dimmer' ? 'Dimmer' : !c.color && c.cct ? 'White' : 'PAR';
 }

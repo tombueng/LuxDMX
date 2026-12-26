@@ -28,6 +28,7 @@ class Ui {
   monitorUni = 0;                            // the universe the DMX monitor opens on
   fogFor: string[] | undefined;              // the machines a fog timer starts with (all when unset)
   patch = $state<string | null>(null);       // the fixture whose patch dialog is open
+  surface = $state<string | null>(null);     // the group whose surface dialog is open (ui/SurfaceDialog.svelte, R39-5)
   mountAll = false;      // its Mounting tab opens for the whole selection
   patchTab = $state<'patch' | 'channels' | 'leds' | 'mounting'>('patch');   // the tab it opens on
   // the Channels tab opened to put one channel right (Check the patch's "that's not what it did", R37-6):

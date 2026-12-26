@@ -7,7 +7,7 @@
 // The beats are counted on from one part to the next: a part's start is a beat (the nearest whole
 // beat of the tempo before it), so the bar numbers go on across a change and a part that starts on a
 // bar line keeps the bars on the bar lines.
-import type { Timeline, TimelineItem } from './timeline';
+import { curvePhase, MIN_SPEED, type Timeline, type TimelineItem } from './timeline';
 
 type Song = Pick<Timeline, 'bpm' | 'offset' | 'sections'>;
 export const saneBpm = (b: unknown): b is number => typeof b === 'number' && Number.isFinite(b) && b >= 20 && b <= 300;
@@ -35,6 +35,12 @@ export function tempoParts(tl: Song | undefined): TempoPart[] {
 }
 const partAtTime = (ps: TempoPart[], t: number) => { let k = 0; for (let i = 1; i < ps.length; i++) if (ps[i].at <= t + 1e-9) k = i; else break; return ps[k]; };
 const partAtBeat = (ps: TempoPart[], b: number) => { let k = 0; for (let i = 1; i < ps.length; i++) if (ps[i].beat <= b + 1e-9) k = i; else break; return ps[k]; };
+// the beat at t from a song's tempo parts (plain data, so it goes to the output thread as it is)
+export function beatInParts(ps: readonly TempoPart[], t: number): number | undefined {
+  if (!ps.length) return undefined;
+  const p = partAtTime(ps as TempoPart[], t);
+  return p.beat + ((t - p.at) * p.bpm) / 60;
+}
 // the song's tempo at t (undefined: it has none)
 export function bpmAt(tl: Song | undefined, t: number): number | undefined {
   const ps = tempoParts(tl);
@@ -97,4 +103,48 @@ export function playedItems(tl: (Song & { items: TimelineItem[] }) | undefined):
   const its = tl?.items ?? [];
   if (!its.some((i) => i.do.do === 'goto' && i.do.fadeBeats !== undefined)) return its;
   return its.map((i) => (i.do.do === 'goto' && i.do.fadeBeats !== undefined ? { ...i, do: playedAction(tl, i) } : i));
+}
+
+// The beat a tempo effect counts from, for one that came on at beat count `b`: the whole beat it came
+// on in, or the next one when it came on just before it (a GO aimed at the beat lands a few ms early:
+// it waits for that beat instead of starting a step on). Every engine works it out from the same
+// moment, so the page, the wire, a jump and a render agree (R39-1).
+export const EARLY_BEAT = 0.1;
+export const beatAnchor = (b: number) => Math.floor(b + EARLY_BEAT);
+
+// How far each effect bar with a Speed curve has got at `t` (R39-2): its rounds so far at speed 1,
+// summed over the curve from the bar's start, in seconds (`s`) and in beats (`b`, through the song's
+// tempo parts; a song without a tempo at `bpm`). A tempo effect counts from the whole beat its bar
+// came on in, as every effect does (beatAnchor). Worked out from `t` alone, so a moment of the bar is
+// the same frame played through, jumped to or rendered. On for a moment past the bar's end (the
+// effect's fade out), at the curve's last speed.
+export const PHASE_TAIL = 0.5;
+export function phasesAt(tl: (Song & { items: readonly TimelineItem[] }) | undefined, t: number, bpm = 120): Record<string, { s: number; b: number }> {
+  const out: Record<string, { s: number; b: number }> = {};
+  if (!tl) return out;
+  const ps = tempoParts(tl), off = Number.isFinite(tl.offset) ? tl.offset! : 0;
+  const parts = ps.length ? ps : [{ at: off, beat: 0, bpm }];
+  const beatOf = (x: number) => { const p = partAtTime(parts, x); return p.beat + ((x - p.at) * p.bpm) / 60; };
+  for (const i of tl.items) {
+    const c = i.curves?.find((k) => k.knob === 'speed');
+    if (!c || i.do.do !== 'effect' || !i.do.on || !i.len || i.len <= 0 || t < i.at || t >= i.at + i.len + PHASE_TAIL) continue;
+    const end = Math.min(t, i.at + i.len), f = (end - i.at) / i.len, past = Math.max(0, t - (i.at + i.len));
+    const last = Math.max(MIN_SPEED, c.pts[c.pts.length - 1][1]), first = Math.max(MIN_SPEED, c.pts[0][1]);
+    const s = i.len * curvePhase(c, 0, f) + past / last;
+    // (beats: piece by piece between the tempo changes inside the bar)
+    const b0 = beatOf(i.at);
+    let b = (b0 - beatAnchor(b0)) / first, from = i.at;
+    for (let k = 0; k <= parts.length; k++) {
+      const to = Math.min(end, k < parts.length ? parts[k].at : Infinity);
+      if (to > from) {
+        const bp = partAtTime(parts, from).bpm;
+        b += i.len * curvePhase(c, (from - i.at) / i.len, (to - i.at) / i.len) * bp / 60;
+        from = to;
+      }
+      if (from >= end) break;
+    }
+    if (past > 0) b += past * partAtTime(parts, i.at + i.len).bpm / 60 / last;
+    out[i.do.effect] = { s, b };
+  }
+  return out;
 }

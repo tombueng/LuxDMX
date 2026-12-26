@@ -213,6 +213,12 @@ export interface Fixture {
   // a ring or a matrix wired or hung differently from its type: its own layout, with the same
   // number of pixels (model/pixelLayout.ts; the light's LEDs tab sets it)
   layout?: PixelLayout;
+  // a light with cells and no ring or matrix (a pixel bar, a strip from the library) hung or wired
+  // the other way round: its first cell at the right as you look at it (R39-3; the LEDs tab sets it)
+  reversed?: true;
+  // how many pixels its controller takes on each universe (1.16.0, R39-11: 170 RGB / 128 RGBW as
+  // most do, some are set to 168, 150, 128 or one row a universe); unset: as many whole pixels as fit
+  pxPerUni?: number;
   // how its LEDs really light, set by hand (model/ledCurve.ts: gamma, brightness 0..255, power cap
   // and current model); unset: what the box's pixel port says, or a port as it comes
   led?: { gamma?: number; bright?: number; maxMa?: number; maPerCh?: number; idleMa?: number };
@@ -246,7 +252,13 @@ export interface Group {
   auto?: boolean;         // made by the app from the patch (rebuilt when the patch changes)
   num?: number;           // its number on the console ("group 5"): stays when the list is reordered (model/groupnum.ts)
   max?: number;           // never brighter than this (0..1): blinders at 60 % in a small room, whatever a look or a flash asks
+  // one surface (1.16.0, R39-5): its lights' LEDs are one picture, each light where `at` puts it
+  // (model/pixelSurface.ts); effects on the group draw across all of them. Unset: each light alone.
+  surface?: { at: Record<string, SurfacePlace> };
 }
+// Where a light sits on a surface: its top left LED's column and row (from the top left, in LEDs),
+// turned clockwise by `turn` and mirrored left to right (`flip`) first, as you look at it.
+export interface SurfacePlace { x: number; y: number; turn?: 90 | 180 | 270; flip?: true }
 
 export type PresetKind = 'color' | 'position' | 'beam' | 'intensity';
 

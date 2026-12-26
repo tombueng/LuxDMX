@@ -274,3 +274,22 @@ test('R35-1 a laser in These are my lights: a row of its own that says it waits 
   await expect(mine).toContainText('Lasers');
   await expect(mine).toContainText('They only shine while you hold Arm');
 });
+
+test('512 heads on a medium stage: the dialog says they need a bigger one, and they go in rows on four trusses (R39-7)', async ({ page }) => {
+  test.setTimeout(150_000);
+  await fresh(page);
+  await page.evaluate(async () => { const { ui } = await import('/src/ui/ui.svelte.ts' as string); ui.modal = 'myLights'; });
+  const d = page.getByRole('dialog', { name: 'These are my lights' });
+  await d.getByLabel('How many LED PARs').fill('0');
+  await d.getByLabel('How many Moving heads').fill('512');
+  await d.getByLabel('How many Moving heads').blur();
+  await d.getByRole('radio', { name: /Medium/ }).click();
+  await expect(d.getByTestId('rig-grew')).toContainText("512 lights don't fit on 6 × 4 m with 2 trusses: Make my show puts them in rows on 40 ×");
+  await d.getByRole('button', { name: 'Make my show' }).click();
+  await expect(page.getByRole('dialog', { name: 'Your show is ready' })).toBeVisible({ timeout: 60000 });
+  const s = await page.evaluate(() => { const a = (window as any).__luxdmx; return { size: a.show.settings.stage3d?.size, at: a.show.fixtures.map((f: any) => `${f.x}/${f.y}`), rows: new Set(a.show.fixtures.map((f: any) => f.y)).size }; });
+  expect(s.size).toMatchObject({ w: 40, trusses: 4 });
+  expect(s.at.length).toBe(512);
+  expect(new Set(s.at).size).toBe(512);
+  expect(s.rows).toBeGreaterThan(2);
+});

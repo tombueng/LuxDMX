@@ -84,7 +84,9 @@ and what you find goes to all of that kind; it starts from a usual layout and **
 ends it where the light stops doing anything new. No box connected yet? Its address and **Add
 LuxDMX** are right there in the wizard, or **Type them in from the manual instead** goes to the
 channel table), where they are, and how big the stage is.
-**Make my show** puts them in their places, gives them addresses one after another (or from the
+**Make my show** puts them in their places (more than fit on one row of a truss go in rows, one
+truss behind the other from the back and the front, up to four; still too many and the stage
+grows, wider and deeper, which the dialog says before you make it, and the picture shows the rows), gives them addresses one after another (or from the
 **From address** you type; lights that would share a channel or not fit are said), and makes a group and two
 effects per kind and ten looks. Strobes stay out of the looks, they get a button of their own on
 Live. **What is it for**: *Looks for a band* (or a party: washes, splits, a party look), *Looks for a
@@ -590,9 +592,12 @@ Three more demos come with their own room on the 3D stage:
   pictures give way at once: they update every other frame, then draw simpler (the 3D stage with
   fewer frames a second and no glow, never fewer pixels than the screen has; the plan without its
   blur and moving bits), and come back up after a few calm seconds. The chip in the stage's header says in a word how the page
-  is doing: **Smooth**, **Busy: 84%** once the page works 80 % of its time or more or the drawing has given way, and
+  is doing: **Smooth**, **Busy: 84%** once the page works 80 % of its time or more, the drawing has given way, or the
+  page was blocked a quarter of the time by long tasks (50 ms and more without a chance to answer a press: the
+  browser's own drawing counts too, not only the app's work; open, it shows both), and
   **⚠ Late frames** when some DMX frames went out late because the computer was busy (its dot green, orange, red; the
-  numbers are in its title), and **Slow to react: 180 ms** when presses take 100 ms or more to show
+  numbers are in its title; not in the few seconds after you add or remove lights while nothing is lit: that's
+  the output taking the new patch in, not late output), and **Slow to react: 180 ms** when presses take 100 ms or more to show
   on the screen (measured from each press or key to the next frame drawn, the typical one of the
   last minute). With a slow graphics card the page can be stuck in drawing the 3D stage while its
   own work looks small, so "Busy" alone didn't say it. Open, it says plainly what helps: the stage
@@ -1623,11 +1628,30 @@ Three more demos come with their own room on the 3D stage:
   LEDs in data order, to compare with the real one. Once it's patched, its **LEDs** tab (double-click it in the list) has a test picture for the
   real one, turns and mirrors it, and finds the wiring from three LEDs you click. Over 170 RGB pixels (128 RGBW) a light runs on over the next universes, whole pixels on
   each, the way a LuxDMX box's pixel port reads it: patch it on the universe the port starts at.
+  A controller that takes fewer a universe (168, 150, a matrix one row each): **Pixels a universe**
+  in Add fixtures or the light's patch, "as many as fit" (170 RGB, 128 RGBW) until you change it;
+  the output and the patch check go by it.
+  **Several strips at once** (Add fixtures, a strip and How many over 1): they're called "Strip 1",
+  "Strip 2"..., and **Put them up** hangs them standing side by side as a wall (the default), one
+  above the other lying across, or on the plan as usual; **Apart** is the gap between them (30 cm).
+  With "Make them a group", **one surface for the effects** (on until you untick it) makes the group
+  one picture: text, pictures, video and the pixel shows run across all of them instead of each
+  playing them alone. Any group can be one: its menu in Groups, **Make it one surface (pixel map)...**
+  (then **Surface (pixel map)...**): it's laid out from where the lights hang, the preview shows the
+  picture, and each light's column, row, turn and mirror can be set by hand ("Lay out from the stage
+  again" goes back). An effect added to exactly a surface's lights goes on that group.
   A box tells the app what its ports listen on and only gets those universes. If a line under the
-  top bar says "No box plays universe ..." (lights with cells are on it), set a pixel port (or, for a
-  DMX pixel bar, a DMX output) to that universe, or update the box: one on v1.0.293 or older
-  doesn't say, and only gets its DMX universes.
-  Don't put them on a universe a DMX output listens to (the template starts at 10). On the 2D and
+  top bar says "No box plays universe ...", the lights it names (any light, pixel or not) get
+  nothing: set a pixel port or a DMX output to that universe, or move them; the patch check says it
+  too. A box on v1.0.293 or older doesn't say what its pixel ports listen on, and only gets its DMX
+  universes: update it.
+  Add fixtures puts a new pixel light on the first free universes of the box's pixel port, and a
+  DMX light on a DMX output. Pixel data on a universe a DMX output plays is said in red in the
+  dialog (with **Use universe N** for the pixel port), Add asks first, and the line under the top
+  bar says it until you tap **Move it to universe N, the pixel port**: every DMX light on that line
+  would get LED colours as its channels (a fog machine or a strobe too). A box with no pixel port set
+  up only gets a quiet note (a strip on a DMX pixel decoder is fine there). A DMX light on a pixel
+  port's universe is said the same way: no DMX line plays it. On the 2D and
   3D stage they're drawn as what they are.
   - **Their effects** (Effects, Add, Rings and matrices) know where every LED is, so wiring order
     doesn't matter: Eye (wakes up, looks round, gets angry, falls asleep), Reactor, Supernova and
@@ -1682,14 +1706,20 @@ Three more demos come with their own room on the 3D stage:
     is shown right under the field, where it is, and the lights keep the last formula that
     worked. A formula can only light pixels: it's read by the app itself, never run as code, so a
     show from someone else is safe to open.
-  - **Picture**: load a PNG, JPG, WebP, an animated GIF or a short video (MP4, WebM, whatever the
-    browser plays: its first 8 seconds at up to 12 frames a second, 64 at most). On a ring, a disc
+  - **Picture**: load a PNG, JPG, WebP, an animated GIF or a video (MP4, WebM, whatever the
+    browser decodes). A video is read away from the page (the output keeps running) at the size of
+    the lights it plays on (a surface, a matrix, a wall of strips; 160 × 120 at most), at 25 frames
+    a second, or 40 (the output's rate) when its frames are small, for up to a minute: a 32 × 16
+    wall keeps a whole minute at 40, the biggest picture about 19 seconds at 25 (32 MB of frames at
+    most, so the page and the output stay light; a show keeps about 2 MB of it). The editor says
+    what it kept ("1600 frames · 40 s ... 40 a second", and "the first 19 s of 48 s" when it's cut).
+    The same moment is always the same frame. On a ring, a disc
     or a matrix the picture lies where the LEDs really are, its middle filling the shape (a wide
     one loses its sides). On a strip or a row of PARs the picture
     scrolls through the lights, one row of it at a time (a pass per round), and a GIF plays its
     frames at its own pace (Speed stretches or squeezes it). On several pixel bars it shows as a
     wall, one row of the picture per bar. "On the lights" picks line or wall yourself. Pictures
-    are scaled down to at most 160 × 120 and 64 frames and kept in the show (so it travels with
+    and GIFs are scaled down to at most 160 × 120 and 64 frames and kept in the show (so it travels with
     the file); the editor says how big.
 - **Setting up at the venue**: **Check the patch** (under the fixture list) lights one fixture at
   a time at full white, the others dark, with its name, address and DIP switches on screen. Arrows
@@ -1835,7 +1865,8 @@ Three more demos come with their own room on the 3D stage:
   The **Effects** track opens (its ▸): a row for each knob its effects have (speed, size, spread...)
   with a line over every bar at that knob's value. Drag the line up or down to change the effect's
   own value; double-click it (or Alt+click) for a point there, and the knob follows a **curve**
-  along that bar: drag the points, double-click one to take it away. A cue
+  along that bar: drag the points, double-click one to take it away. A Speed curve plays the same
+  whether you play up to a moment, jump there or render from there. A cue
   list's track opens too, into its **level** over the song: a dashed line at full until you click in
   the row, which puts a point there (one point: that level all song long; more: straight lines
   between them, snapped to the beat, Alt: free). Drag the points, double-click one to take it away.
@@ -2229,7 +2260,10 @@ Three more demos come with their own room on the 3D stage:
   smaller one, a singer and a guitar in a corner of a pub. Your lights hang on its trusses and the plan is that stage (a quarter across the
   plan is a quarter of its width), so **Measure** gives real distances. It's kept with the show.
   The plan (2D) shows the stage's width and depth on its edges, with a tick a metre (a longer one
-  every 5): the hall's 14 x 9 m, the pub's, or your own stage's.
+  every 5): the hall's 14 x 9 m, the pub's, or your own stage's. A big rig (150 lights and more) is
+  painted on the plan in one go each frame instead of a shape per light, so 500 heads keep it
+  smooth; you click, drag, right-click and Alt-click lights as ever, the names stay, and the lights
+  you select are drawn on their own over it (beams are plain there, no blur).
   **Band name**: your band's name on the
   backdrop, the banners, the screens and the kick drum (painted in the style of the band picture
   that's there by default; leave it empty for the picture; in the club and at the party it's on
@@ -2373,7 +2407,14 @@ Three more demos come with their own room on the 3D stage:
   and rows, the corner the data starts in, along the rows or the columns, zigzag; or the LEDs per
   ring, the direction and the angle. It's the light's own wiring (two of the same panel can hang
   differently); **Set up: All N of this type** gives them all the same, **Back to the type's
-  wiring** drops it. Effects, the stage and the 3D stage follow it.
+  wiring** drops it. Effects, the stage and the 3D stage follow it: the pictures, and the pixel
+  shows that run along a light too (Rainbow, Chase, Meteor rain, Flames, Dual scanner, Theatre
+  chase, Plasma and the rest go by where each LED is, so a rainbow goes across a zigzag panel
+  column by column and a mirrored strip runs the other way).
+  - **Which way it runs** (a pixel bar, a strip from the library: lights with cells but no ring or
+    matrix): **It runs the other way** for one hung the other way round, its first cell at the
+    right as you look at it. Effects run along it from there and the 2D and 3D stage draw it so;
+    the DMX stays the same. With **Set up: All N of this type** it goes for all of them.
   - **How the LEDs light** (also for a pixel strip): WS2812 pixels on a LuxDMX box go through its
     gamma and brightness and are rounded to 8 bits, so the low end of a fade is simply off (at
     brightness 150, everything below DMX 25), and over its power cap everything is dimmed together.
@@ -2488,7 +2529,8 @@ Three more demos come with their own room on the 3D stage:
   a head from then on (Aim, 3D, presets), and **Save and line it up on marks** goes straight on to the
   marks in Set up lights.
 - **Several at once** go in even rows, numbered left to right, and become a group with their name
-  (**Make them a group** in Add fixtures), so one tap selects them.
+  (**Make them a group** in Add fixtures), so one tap selects them. Up to 512 in one go (How many
+  says so past that; add the rest in a second go).
 - **Big rigs**: past a dozen lights the fixture list gets a filter (name, type, group, or an
   address: "25" finds whatever sits on channel 25). Add fixtures works from the keyboard: it opens
   in its search box, Enter takes the first tile you see (the built-in ones come first; "6-in-1" finds
@@ -2528,6 +2570,9 @@ Three more demos come with their own room on the 3D stage:
   once: brightness is highest-wins, everything else is latest-wins. House lights on their own
   list, a fog timer on another, the show on a third.
 - **Effects** are chases, rainbows, circles, fire, lightning... They follow the tempo (Tap).
+  An effect starts counting when its look or its button came on, so the stage on screen and the
+  lights on the wire are on the same step. One that follows the tempo starts on the beat: a GO a
+  hair before the beat (you aimed for it) waits for that beat.
   Moving heads have 28 moves: Circle, Figure eight, Pan and Tilt sweep, Fan, Cross, Swing and
   Ballyhoo, shapes drawn with the beam (Square, Triangle, Star, Heart, Spiral, Flower, Knot,
   Upright eight, Spirograph), sweeps with a character (Bounce, Zigzag, Searchlight, Wipers, Head

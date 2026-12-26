@@ -5,6 +5,7 @@
   import { load, LEVEL_NAME, type Level } from '../perf/load.svelte';
   import { app } from '../app.svelte';
   import { dismiss, ui } from './ui.svelte';
+  import { untrack } from 'svelte';
 
   let open = $state(false);
   // the DMX output's timing: the output thread's own (output/thread.ts), or this page's frames when
@@ -14,12 +15,19 @@
   // the output's state in a word: on time, a few late frames, or struggling
   // (not in the first seconds: the page warming up made "⚠ late" the first thing on an empty stage)
   const born = performance.now();
-  const ok = $derived(out.late === 0 || performance.now() - born < 8000 ? 'ok' : out.late <= 3 ? 'some' : 'late');
+  // (nor right after lights were added or taken out, nothing lit on stage: the output thread taking the
+  // new patch in is a hiccup nobody sees, not late output; "Late frames" after adding 20 strips, R39-10)
+  const GRACE = 6000;
+  let patchedAt = 0;
+  $effect(() => { void app.show.fixtures.length; patchedAt = performance.now(); });
+  const dark = () => untrack(() => { for (const id in app.stageNow) { const st = app.stageNow[id]; if ((st.intensity ?? 0) > 0.004 || st.cells?.some((c) => (c.intensity ?? 0) > 0.004)) return false; } return true; });
+  const ok = $derived(out.late === 0 || performance.now() - born < 8000 || (performance.now() - patchedAt < GRACE && dark()) ? 'ok' : out.late <= 3 ? 'some' : 'late');
   const sending = $derived(app.bridges.length > 0);
   // the chip in a word a first-timer reads (review 25: "84% ▾" said nothing): Smooth, Busy with the
   // number once the page works hard or draws simpler, Late when frames go out late; the numbers in
   // its title and in the box it opens
-  const busy = $derived(load.lowered || load.cpu >= 80);
+  // (the main thread blocked a quarter of the time in long tasks is busy too, whatever the page's own share, R39-6)
+  const busy = $derived(load.lowered || load.cpu >= 80 || load.blocked >= 25);
   // presses that take long to show (R35-9): said plainly, with what helps; never lowered for it
   const slow = $derived(load.slowInput);
   const is3d = $derived(ui.stage3d);
@@ -44,6 +52,8 @@
         <dd class="faint">{threaded && load.outputSafe ? 'On a thread of its own: drawing can\'t hold it up (it gives way when the thread itself runs late).' : threaded ? 'On a thread of its own; a box on older firmware still gets its frames from this page, so drawing gives way to it.' : 'Sent by this page (no thread here): drawing gives way to it.'}</dd>
         <dt>This page</dt>
         <dd>{load.cpu}% of its time</dd>
+        <dt></dt>
+        <dd class="faint" data-testid="load-split">its own work {load.own}%, blocked {load.blocked}% (long tasks: drawing and everything else that holds a press up)</dd>
         <dt>A tap shows</dt>
         <dd class:some={slow}>{load.lagCount ? `after ${load.lag} ms${load.lagWorst > load.lag ? ` (slowest ${load.lagWorst} ms)` : ''}` : 'press something to see'}</dd>
         <dt>Graphics card</dt>

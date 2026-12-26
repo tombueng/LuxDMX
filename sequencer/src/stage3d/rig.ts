@@ -35,7 +35,7 @@ export type Sfx = 'confetti' | 'bubbles' | 'flame' | 'sparks' | 'co2';
 // (barLen: a bar's or a strip's length in metres when it says, barFace its lit face across and
 // barDepth its body's depth (lightSize.ts has them as they come); scale: a light drawn bigger or
 // smaller, its own size against its kind's; scaleY / scaleZ: a fixed light's own depth and face over that)
-export interface RigFixture { id: string; name: string; kind: FixtureKind; look: Look; cells: number; p: V3; rot: Rot; optics: Optics; sfx?: Sfx; fog?: boolean; hazer?: boolean; shape?: Places; size?: number; barLen?: number; barFace?: number; barDepth?: number; scale?: number; scaleY?: number; scaleZ?: number; profile?: Profile;
+export interface RigFixture { id: string; name: string; kind: FixtureKind; look: Look; cells: number; p: V3; rot: Rot; optics: Optics; sfx?: Sfx; fog?: boolean; hazer?: boolean; shape?: Places; size?: number; barLen?: number; barFace?: number; barDepth?: number; reversed?: boolean; scale?: number; scaleY?: number; scaleZ?: number; profile?: Profile;
   gobos?: GoboWheel[]; prism?: { ranges?: Ranges; rot?: Ranges }; anim?: { rot?: Ranges };
   // more than two axes: endless pan / tilt (their turning channels' ranges; null: a channel without
   // ranges), a third axis (roll: how far it turns), and its endless turning
@@ -836,7 +836,8 @@ export class Rig {
           const cv = cellLookAt(v, i, f.cells) ?? v;
           const cl = lightOf(cv, t);
           addCell(cl);
-          const cp = CP.set(-L / 2 + (L * (i + 0.5)) / f.cells, 0.012, 0).applyMatrix4(base);
+          // (hung the other way round: cell 1 at its right end, R39-3)
+          const cp = CP.set(-L / 2 + (L * ((f.reversed ? f.cells - 1 - i : i) + 0.5)) / f.cells, 0.012, 0).applyMatrix4(base);
           const cc = cl > 0.01 ? C2.copy(col).multiplyScalar(0.5 + cl * 1.3) : isSel ? sel : off;
           // (a cell a square up to 7 cm; on a wider face as wide as the face, as long as there's room)
           const d = Math.min((L / f.cells) * 0.86, f.barFace ? face * 0.8 : 0.07), across = f.barFace ? face * 0.8 : d;

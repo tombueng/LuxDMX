@@ -12,7 +12,7 @@
   import FixtureSetupLeds from './FixtureSetupLeds.svelte';
   import FixtureSetupRdm from './FixtureSetupRdm.svelte';
   import { app } from '../app.svelte';
-  import { isWide, sharesChannels, spansOf } from '../model/pixelLayout';
+  import { isSplit, layoutOfLight, perPixel, pxPerUniChoices, sharesChannels, spansOf } from '../model/pixelLayout';
   import { tablist, ui } from './ui.svelte';
   import { typeLabel } from '../model/library';
   import { modeChange } from '../model/fixtureSetup';
@@ -39,8 +39,17 @@
   // (every mode's count: a spot with a 9 and an 11 channel mode says 9/11)
   const typeName = (x: FixtureType) => (/\bch\b/.test(typeLabel(x)) ? typeLabel(x) : `${typeLabel(x)} (${[...new Set(x.modes.map((m) => m.channels.length))].join('/')} ch)`);
   const overlap = $derived(f ? app.show.fixtures.filter((x) => x.id !== f.id && sharesChannels(f, app.modeOf(f.id), x, app.modeOf(x.id))).map((x) => x.name) : []);
-  const wide = $derived(f && isWide(app.modeOf(f.id)) ? spansOf(f, app.modeOf(f.id)) : null);
+  const wide = $derived(f && isSplit(f, app.modeOf(f.id)) ? spansOf(f, app.modeOf(f.id)) : null);
   const free = $derived(f ? app.nextFree(f.universe, n) : 0);
+  // pixels its controller takes a universe (R39-11): the usual numbers for its pixels, as many as fit unless set
+  const ppu = $derived(f ? pxPerUniChoices(app.modeOf(f.id), layoutOfLight(f, app.modeOf(f.id))) : []);
+  function setPpu(v: string) {
+    if (!f) return;
+    const k = Number(v), most = Math.floor(512 / perPixel(app.modeOf(f.id)));
+    app.checkpoint();
+    if (!k || k === most) delete f.pxPerUni; else f.pxPerUni = k;
+    app.markDirty(0);
+  }
   // the lights after it that it runs into, moved up just enough (model/fixtureSetup.ts)
   const makeRoom = $derived(f && overlap.length ? modeChange(app.show.fixtures.map((x) => ({ id: x.id, name: x.name, universe: x.universe, address: x.address, channels: app.modeOf(x.id)?.channels.length ?? 1 })), f.id, n) : undefined);
   // (opened from a light's menu on its Mounting tab, or from anywhere else on the patch)
@@ -75,7 +84,8 @@
     app.toastUndo(`Moved ${moves.map((mv) => `${mv.name} to ${mv.to}`).join(', ')}`);
   }
   // (a ring or a matrix gets a tab for its LEDs: which way it's wired, a test picture)
-  const shaped = $derived(!!app.placesOf(id) || !!app.ledOf(id));
+  // (a ring, a matrix, a pixel light; a bar too: which way it runs, R39-3)
+  const shaped = $derived(!!app.placesOf(id) || !!app.ledOf(id) || app.caps(id).cells > 1);
   const TABS = $derived([['patch', 'Patch'], ['channels', 'Channels'], ...(shaped ? [['leds', 'LEDs']] : []), ['mounting', 'Mounting']] as [typeof tab, string][]);
 </script>
 
@@ -99,8 +109,14 @@
       <label><Term t="Address" /> <span class="addr"><input type="number" min="1" max="512" value={f.address} aria-label="Fixture address" onkeydown={(e) => { if (e.key === 'Escape') (e.target as HTMLInputElement).value = String(f.address); }}
         onchange={(e) => { const v = (e.target as HTMLInputElement).valueAsNumber; if (Number.isFinite(v)) setAddress(Math.round(v)); }} />
         <span class="faint">{wide ? `${wide.length} universes` : n > 1 ? `uses ${f.address} to ${f.address + n - 1}` : 'one channel'}</span></span></label>
+      {#if ppu.length}
+        <label class="wide" title="How many pixels your controller takes on each universe before it goes on to the next one. A LuxDMX pixel port and most controllers take as many as fit (170 RGB, 128 RGBW); some are set to 168, 150 or one row each.">Pixels a universe
+          <select aria-label="Pixels a universe" value={String(f.pxPerUni ?? Math.floor(512 / perPixel(app.modeOf(f.id))))} onchange={(e) => setPpu((e.target as HTMLSelectElement).value)}>
+            {#each ppu as c (c.n)}<option value={String(c.n)}>{c.label}</option>{/each}
+          </select></label>
+      {/if}
       {#if wide}
-        <p class="faint wide" role="status">Too big for one universe, so it runs on over universes {wide[0].universe} to {wide[wide.length - 1].universe} with whole pixels on each. Set a box's pixel port to start at universe {wide[0].universe}.</p>
+        <p class="faint wide" role="status">{f.pxPerUni && n <= 512 ? `${f.pxPerUni} pixels a universe` : 'Too big for one universe'}, so it runs on over universes {wide[0].universe} to {wide[wide.length - 1].universe} with whole pixels on each{f.pxPerUni ? ` (${f.pxPerUni} on each)` : ''}. Set a box's pixel port to start at universe {wide[0].universe}.</p>
       {:else if f.address + n - 1 > 512}
         <p class="err wide" role="status">Its last {f.address + n - 1 - 512} channel{f.address + n - 1 - 512 > 1 ? 's run' : ' runs'} past 512, the end of the universe: {f.address + n - 1 - 512 > 1 ? 'they do' : 'it does'} nothing.
           {#if free > 0}<button class="ghost link" onclick={() => setAddress(free)}>Move it to {free}</button>{/if}</p>

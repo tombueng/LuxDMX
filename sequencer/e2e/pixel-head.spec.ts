@@ -13,7 +13,7 @@ async function openEditor(page: Page) {
 async function patchSelected(page: Page, count: number, universe = 0) {
   const dlg = addDialog(page);
   await dlg.getByLabel('How many').fill(String(count));
-  await dlg.getByLabel('Universe').fill(String(universe));
+  await dlg.getByLabel('Universe', { exact: true }).fill(String(universe));
   await dlg.getByRole('button', { name: /^Add \d+ × / }).click();
   await expect(dlg).toBeHidden();
 }

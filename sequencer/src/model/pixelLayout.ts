@@ -140,6 +140,27 @@ export function layoutOfLight(f: { layout?: PixelLayout }, m: FixtureMode | unde
   if (!base) return undefined;
   return f.layout && layoutCells(f.layout) === base.n ? f.layout : m!.layout;
 }
+// Where each LED sits along its light, for the effects that run along a row of lights (a rainbow,
+// a chase, Fire 2012: R39-3). On a matrix or a strip it's its column: the rows go together, left to
+// right as you look at it, however it's wired. On a ring it's round from the top, clockwise as you
+// look at it, the rim's ring first. `n`: how many places there are along it.
+const slotsMade = new WeakMap<Places, { slot: Uint16Array; n: number }>();
+export function slotsOf(at: Places): { slot: Uint16Array; n: number } {
+  const had = slotsMade.get(at);
+  if (had) return had;
+  const slot = new Uint16Array(at.n);
+  let n = 0;
+  if (!at.round) { for (let i = 0; i < at.n; i++) slot[i] = at.gx[i]; n = at.gw; }
+  else {
+    const per = new Array<number>(at.lanes).fill(0), off = new Array<number>(at.lanes).fill(0);
+    for (let i = 0; i < at.n; i++) per[at.lane[i]]++;
+    for (let l = at.lanes - 1; l >= 0; l--) { off[l] = n; n += per[l]; }
+    for (let i = 0; i < at.n; i++) { const c = per[at.lane[i]]; slot[i] = off[at.lane[i]] + (Math.round(at.ang[i] * c) % c); }
+  }
+  const out = { slot, n: Math.max(1, n) };
+  slotsMade.set(at, out);
+  return out;
+}
 export function placesOfLight(f: { layout?: PixelLayout }, m: FixtureMode | undefined): Places | undefined {
   const base = placesOf(m);
   return base && f.layout && layoutCells(f.layout) === base.n ? placesFor(f.layout) : base;
@@ -286,18 +307,45 @@ export function ringsFor(total: number, rings: number): number[] {
 
 // A light with more channels than a universe has runs on over the next ones, with whole pixels on
 // each: 170 RGB or 128 RGBW, the way a LuxDMX box's pixel port and most pixel controllers read it.
+// Some controllers are set to fewer a universe (168, 150, 128, one matrix row each): a light's own
+// `pxPerUni` says so (R39-11), and then even a strip shorter than a universe may run over several.
 export interface Span { universe: number; at: number; from: number; count: number }
 export const isWide = (m: FixtureMode | undefined) => !!m && m.channels.length > 512;
+type Patched = { universe: number; address: number; pxPerUni?: number };
+// (channels a pixel: the mode's channels over its cells; 1 for a mode without cells)
+export function perPixel(m: FixtureMode | undefined): number {
+  const n = m?.channels.length ?? 1, cells = m ? m.channels.reduce((a, c) => Math.max(a, (c.cell ?? -1) + 1), 0) : 0;
+  const p0 = cells > 0 ? Math.max(1, Math.round(n / cells)) : 1;
+  return p0 > 512 ? 1 : p0;
+}
+// The pixels a universe a light really gets: its own number when it has cells and the number fits a
+// universe, else none (as many as fit)
+export function pxPerUniOf(f: { pxPerUni?: number }, m: FixtureMode | undefined): number | undefined {
+  const k = f.pxPerUni;
+  if (!k || !m || !m.channels.some((c) => c.cell !== undefined)) return undefined;
+  const per = perPixel(m);
+  return Number.isInteger(k) && k >= 1 && k * per <= 512 ? k : undefined;
+}
+// What a controller may take a universe, for a light with `per` channels a pixel: the usual
+// numbers that fit (170, 168, 150, 128, 100, 64), one row each on a matrix wired along its rows
+export function pxPerUniChoices(m: FixtureMode | undefined, layout?: PixelLayout): { n: number; label: string }[] {
+  if (!m || !m.channels.some((c) => c.cell !== undefined)) return [];
+  const per = perPixel(m), most = Math.floor(512 / per), out: { n: number; label: string }[] = [];
+  for (const n of [170, 168, 150, 128, 100, 64]) if (n <= most && !out.some((x) => x.n === n)) out.push({ n, label: `${n}${n === most ? ' (as many as fit)' : ''}` });
+  if (layout?.kind === 'matrix') { const row = layout.vertical ? layout.rows : layout.cols; if (row <= most && !out.some((x) => x.n === row)) out.push({ n: row, label: `${row} (one ${layout.vertical ? 'column' : 'row'} each)` }); }
+  return out.sort((a, b) => b.n - a.n);
+}
+// over more than one universe: too big for one, or split by its own pixels a universe
+export const isSplit = (f: { pxPerUni?: number }, m: FixtureMode | undefined) => isWide(m) || (!!m && pxPerUniOf(f, m) !== undefined && m.channels.length > pxPerUniOf(f, m)! * perPixel(m));
 
-export function spansOf(f: { universe: number; address: number }, m: FixtureMode | undefined): Span[] {
+export function spansOf(f: Patched, m: FixtureMode | undefined): Span[] {
   const n = m?.channels.length ?? 1;
-  if (!isWide(m)) return [{ universe: f.universe, at: f.address - 1, from: 0, count: n }];
-  const cells = m!.channels.reduce((a, c) => Math.max(a, (c.cell ?? -1) + 1), 0);
+  if (!isSplit(f, m)) return [{ universe: f.universe, at: f.address - 1, from: 0, count: n }];
   // (a pixel that couldn't fit in a universe, a mode with a few cells over 600 channels, is no
   // pixel to keep whole: channel by channel then. Else this looped for ever, the page and the
   // output thread with it)
-  const p0 = cells > 0 ? Math.max(1, Math.round(n / cells)) : 1, per = p0 > 512 ? 1 : p0;
-  const whole = (room: number) => Math.floor(room / per) * per;
+  const per = perPixel(m), cap = (pxPerUniOf(f, m) ?? Infinity) * per;
+  const whole = (room: number) => Math.floor(Math.min(room, cap) / per) * per;
   const out: Span[] = [];
   let from = 0, u = f.universe, at = f.address - 1;
   while (from < n) {
@@ -308,13 +356,13 @@ export function spansOf(f: { universe: number; address: number }, m: FixtureMode
   return out;
 }
 // Which universe and channel (0-based) one of a light's channels lands on.
-export function channelAt(f: { universe: number; address: number }, m: FixtureMode | undefined, i: number): { universe: number; at: number } {
-  if (!isWide(m)) return { universe: f.universe, at: f.address - 1 + i };
+export function channelAt(f: Patched, m: FixtureMode | undefined, i: number): { universe: number; at: number } {
+  if (!isSplit(f, m)) return { universe: f.universe, at: f.address - 1 + i };
   for (const s of spansOf(f, m)) if (i < s.from + s.count) return { universe: s.universe, at: s.at + i - s.from };
   return { universe: f.universe, at: f.address - 1 + i };
 }
 // Do two lights use a channel in common?
-export function sharesChannels(a: { universe: number; address: number; absent?: true }, ma: FixtureMode | undefined, b: { universe: number; address: number; absent?: true }, mb: FixtureMode | undefined): boolean {
+export function sharesChannels(a: Patched & { absent?: true }, ma: FixtureMode | undefined, b: Patched & { absent?: true }, mb: FixtureMode | undefined): boolean {
   if (a.absent || b.absent) return false;          // (a light not here tonight holds no channels)
   const sb = spansOf(b, mb);
   return spansOf(a, ma).some((x) => sb.some((y) => x.universe === y.universe && x.at < y.at + y.count && y.at < x.at + x.count));

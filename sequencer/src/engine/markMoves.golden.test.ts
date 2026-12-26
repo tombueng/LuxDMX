@@ -3,6 +3,8 @@
 // before move in black existed. Its play is run through GO by GO, Back, a jump, a GO in the middle
 // of a fade, with every DMX frame every 50 ms hashed. GOLDEN is that hash worked out with the code
 // from before move in black (commit bb9e4f0). The same run with markMoves: false gives it too.
+// (R39-1 moved it once: the cues' effects count from the cue's start now, not from the first frame
+// after it. With the effects taken out the hash is the same as before that change.)
 // (LUXDMX_GOLDEN=1 writes the show file when it's missing and prints the hash)
 import { describe, expect, it } from 'vitest';
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
@@ -11,7 +13,7 @@ import { Engine } from './engine';
 import type { Show } from '../model/types';
 
 const FILE = resolve(__dirname, '../../test/fixtures/shows/theatre-r23.luxdmx.json');
-const GOLDEN = '16081253';
+const GOLDEN = 'd5179042';
 
 async function oldShow(): Promise<Show> {
   if (!existsSync(FILE) && process.env.LUXDMX_GOLDEN) {
