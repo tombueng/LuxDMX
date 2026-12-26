@@ -43,6 +43,15 @@ export const LEAD_S = 1.5;
 // ... and after a gap shorter than REVALID_GAP_S (a pause, then Play): this long (REVALID_S and two
 // frames at 40 fps to spare)
 export const SHORT_LEAD_S = 0.15;
+// A shot whose edge would reach the wire more than this after its moment is skipped ("late"), never
+// sent late: one frame at the node's slowest rate (MIN_FPS). A page or a thread that was busy over
+// the moment loses the shot, it doesn't fire it a moment later than the show said.
+export const PYRO_LATE_S = 0.05;
+// The output thread drops the safety and the key to 0 by itself when the page hasn't said anything
+// for this long (a stalled or frozen page can't take Stop, Pause, Blackout or Blind, so the gate
+// closes at once): the page talks to the thread every frame (25 ms, up to ~125 ms after a slow one).
+// The machines' own limit (fog, haze) is longer, output/thread.ts PAGE_SILENT_MS.
+export const PYRO_PAGE_SILENT_S = 0.25;
 export const NO_FRAME_S = 2;             // node: no frame for this long, DMX fires are refused
 export const MIN_FPS = 20;               // what the node needs to see at least (we send every frame, 40)
 export const SENDER_S = 2;               // node (v0.2): a sender with a frame this recent must send a valid safety too
@@ -189,7 +198,7 @@ export function shotsSaid(shots: readonly PyroShot[], name: (id: string) => stri
 }
 
 // ---- why a shot didn't fire (the engine's answer, kept with the run)
-export type PyroSkip = 'early' | 'disarmed' | 'blind' | 'blackout' | 'link' | 'page' | 'nonode' | 'jumped' | 'notplayed' | 'stopped';
+export type PyroSkip = 'early' | 'disarmed' | 'blind' | 'blackout' | 'link' | 'page' | 'nonode' | 'jumped' | 'notplayed' | 'stopped' | 'late' | 'stalled' | 'again' | 'other' | 'oldlink';
 export const SKIP_SAID: Record<PyroSkip, string> = {
   early: `the safety wasn't up long enough before it (${LEAD_S} s, ${SHORT_LEAD_S} s after a short pause)`,
   disarmed: 'Arm was off',
@@ -201,7 +210,23 @@ export const SKIP_SAID: Record<PyroSkip, string> = {
   jumped: 'skipped: before the point the show was jumped or resumed to',
   notplayed: 'its cue wasn\'t played',
   stopped: 'the show stopped before it',
+  late: 'it came too late (the page or the output was busy over its moment): never fired late',
+  stalled: 'the page stalled over its moment: the output never fires on its own',
+  again: 'already fired this run (a jack fires once per run)',
+  other: 'another window is sending to the pyro nodes',
+  oldlink: 'LuxDMX Link 1.6.0 or newer is needed for pyro',
 };
+
+// ---- a jack used by more than one cue or moment (fires once per run: the second is skipped)
+export interface JackUse { fixture: string; jack: number; where: string[] }
+export function jackUses(show: { cueLists: readonly { id: string; name: string; cues: readonly { id: string; name?: string; pyro?: PyroShot[] }[] }[]; timeline?: { items: readonly { id: string; at: number; do: { do: string; shots?: PyroShot[] } }[] } }): Map<string, JackUse> {
+  const out = new Map<string, JackUse>();
+  const add = (s: PyroShot, where: string) => { const k = `${s.fixture}:${s.jack}`; const u = out.get(k) ?? { fixture: s.fixture, jack: s.jack, where: [] }; u.where.push(where); out.set(k, u); };
+  for (const l of show.cueLists) l.cues.forEach((c, i) => { for (const s of cleanShots(c.pyro)) add(s, `${l.name}, cue ${i + 1}${c.name ? ` ${c.name}` : ''}`); });
+  for (const i of show.timeline?.items ?? []) if (i.do.do === 'pyro') for (const s of cleanShots(i.do.shots)) add(s, `the song at ${Math.floor(i.at / 60)}:${(i.at % 60).toFixed(1).padStart(4, '0')}`);
+  for (const [k, u] of out) if (u.where.length < 2) out.delete(k);
+  return out;
+}
 
 // ---- a song's pyro moments for one play from `from` (`fresh`: Play pressed there, so a moment right
 // at `from` happens): which are still to come and which count as skipped (before the start point:

@@ -61,6 +61,18 @@ export function linkFrame(uni: number, data: Uint8Array) {
 }
 // what Link sends each universe as (it picks the nodes for Art-Net, the multicast group for sACN)
 export type LinkProto = 'artnet' | 'sacn' | 'both';
-// (`nodes`: the universes of pyro nodes, Link 1.5.0 on: only unicast to the nodes that answered ArtPoll
-// with it, Art-Net and sACN alike, never broadcast or multicast; a node ignores those for its safety)
-export const linkRoutes = (unis: Iterable<number>, proto: LinkProto, nodes: ReadonlySet<number> = new Set()) => JSON.stringify({ type: 'routes', routes: [...unis].map((uni) => ({ uni, proto, to: nodes.has(uni) ? 'nodes' : 'auto' })) });
+// (`nodes`: the universes of pyro nodes, Link 1.6.0 on: asking for them (Link hands each to one
+// connection at a time), and only unicast to the nodes that answered ArtPoll with it, never broadcast
+// or multicast; a node ignores those for its safety. One protocol only: Art-Net, or sACN when the
+// device is set to sACN alone, never both (two senders at the node, every jack would fire twice))
+export const pyroProto = (proto: LinkProto): 'artnet' | 'sacn' => (proto === 'sacn' ? 'sacn' : 'artnet');
+export const linkRoutes = (unis: Iterable<number>, proto: LinkProto, nodes: ReadonlySet<number> = new Set()) => JSON.stringify({ type: 'routes', routes: [...unis].map((uni) => (nodes.has(uni) ? { uni, proto: pyroProto(proto), to: 'nodes' } : { uni, proto, to: 'auto' })) });
+// Link from this version on is given pyro universes (one sender per universe, one protocol)
+export const LINK_PYRO = '1.6.0';
+// version v at least `than` (an empty or unreadable one isn't)
+export function linkNewEnough(v: string | undefined, than: string): boolean {
+  if (!v || !/^\d+(\.\d+)*$/.test(v)) return false;
+  const a = v.split('.').map(Number), b = than.split('.').map(Number);
+  for (let i = 0; i < 3; i++) if ((a[i] ?? 0) !== (b[i] ?? 0)) return (a[i] ?? 0) > (b[i] ?? 0);
+  return true;
+}

@@ -43,6 +43,9 @@ export class OutputThread {
   onBroken?: (why: string) => void;
   // the pyro as the thread sends it: its safety, and every shot it was asked for (app/pyro.svelte.ts)
   onPyro?: (safety: boolean, log: PyroResult[]) => void;
+  // Link's answer to the thread about the pyro universes (ours, another window's, too old a Link)
+  pyroClaim = { ok: false, other: false, old: false };
+  onClaim?: () => void;
   // the winches' heights as the output thread holds them (what's on the wire)
   held: Record<string, number> | null = null;
   onHeld?: () => void;
@@ -71,6 +74,7 @@ export class OutputThread {
   private post(m: ToThread, transfer: Transferable[] = []) { try { this.w?.postMessage(m, transfer); } catch (e) { console.warn(`output thread: ${m.t} not sent`, e); } }
   private heard(m: FromThread) {
     this.heardAt = performance.now();
+    this.heardOnce = true;
     if (m.t === 'stats') {
       this.stats = { rate: m.rate, worst: m.worst, late: m.late, quiet: m.quiet, link: m.link };
       this.songSteps = m.songSteps ?? 0;
@@ -81,7 +85,20 @@ export class OutputThread {
     else if (m.t === 'broken') { this.final(); this.onBroken?.(m.why); }
     else if (m.t === 'held') { this.held = m.held; this.onHeld?.(); }
     else if (m.t === 'pyro') this.onPyro?.(m.safety, m.log);
+    else if (m.t === 'claim') { this.pyroClaim = { ok: m.ok, other: m.other, old: m.old }; this.onClaim?.(); }
   }
+  // Who sends the pyro universes to Link: the output thread whenever there is one (from its start, and
+  // whatever its socket is doing: nothing goes to the nodes then, rather than from two senders at
+  // once); the page only without a thread (no Workers, or the thread broke and was ended, which
+  // closes its socket so Link lets go of the universes). Never both: it switches the moment the
+  // thread is gone, not on a stats message. (From the thread's first word on, which it says in its
+  // first frame: a Worker that never runs at all leaves it to the page. Link hands each pyro
+  // universe to one socket at a time, so even the hand-over can't put two senders on a node.)
+  get pyroSends() { return !!this.w && this.heardOnce; }
+  private heardOnce = false;
+  // this window holds the pyro lock (app/pyro.svelte.ts): the thread may ask Link for the universes
+  private mineSent: string | null = null;
+  pyroMine(on: boolean, other: boolean) { const k = `${on}:${other}`; if (k !== this.mineSent) { this.mineSent = k; this.post({ t: 'pyroMine', on, other }); } }
 
   // Every command to the page's engine goes to the thread's too, once (not the ones a command makes
   // itself), with the moment it was given: a fade starts at the same time in both.
@@ -143,12 +160,12 @@ export class OutputThread {
   // `songItem`: the timeline item whose commands are being given right now (app.doTimeline).
   songItem: string | null = null;
   private songSent: { run: number; items: unknown } | null = null;
-  song(s: { run: number; playing: boolean; pos: number; at: number; rate: number; done: number; items: unknown; played: () => TimelineItem[] } | null) {
+  song(s: { run: number; seg?: number; playing: boolean; pos: number; at: number; rate: number; done: number; items: unknown; played: () => TimelineItem[] } | null) {
     if (!this.w) return;
     if (!s) { if (this.songSent) { this.songSent = null; this.post({ t: 'song', run: -1, playing: false, pos: 0, at: 0, rate: 1, done: 0 }); } return; }
     const fresh = !this.songSent || this.songSent.run !== s.run || this.songSent.items !== s.items;
     this.songSent = { run: s.run, items: s.items };
-    this.post({ t: 'song', run: s.run, playing: s.playing, pos: s.pos, at: s.at, rate: s.rate, done: s.done, ...(fresh ? { items: $state.snapshot(s.played()) as TimelineItem[] } : {}) });
+    this.post({ t: 'song', run: s.run, seg: s.seg, playing: s.playing, pos: s.pos, at: s.at, rate: s.rate, done: s.done, ...(fresh ? { items: $state.snapshot(s.played()) as TimelineItem[] } : {}) });
   }
 
   // Arming, Blackout, the master: at once, not with the next frame (disarming must reach the output
@@ -184,6 +201,9 @@ export class OutputThread {
     this.boxesNow(bridges, t);
     const lk = bridges.some((b) => b.host === LINK) ? `on:${linkProto}` : 'off';
     if (lk !== this.linkKey) { this.linkKey = lk; this.post({ t: 'link', on: lk !== 'off', url: LINK_URL, proto: linkProto }); }
+    // (every frame, whatever changed or not: the thread's pyro gate shuts PYRO_SILENT_MS after the
+    // page's last word)
+    this.post({ t: 'alive' });
   }
   private blindSent: Map<number, Uint8Array> | null = null;
 

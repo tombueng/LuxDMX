@@ -35,7 +35,7 @@
       "warnings": { "type": "array", "items": { "type": "string", "maxLength": 300 } },
       "shots": { "type": "array", "items": { "type": "object", "required": ["key", "fixture", "jack", "label", "state"], "properties": {
         "key": { "type": "string" }, "fixture": { "type": "string" }, "jack": { "type": "integer", "minimum": 1, "maximum": 24 }, "label": { "type": "string" }, "at": { "type": "number" },
-        "state": { "enum": ["due", "fired", "skipped"] }, "why": { "enum": ["early", "disarmed", "blind", "blackout", "link", "page", "nonode", "jumped", "notplayed", "stopped"] }, "firedAt": { "type": "string" },
+        "state": { "enum": ["due", "fired", "skipped"] }, "why": { "enum": ["early", "disarmed", "blind", "blackout", "link", "page", "nonode", "jumped", "notplayed", "stopped", "late", "stalled", "again", "other", "oldlink"] }, "firedAt": { "type": "string" },
         "went": { "enum": ["yes", "no", "unknown"] }, "after": { "enum": ["none", "ok", "open", "short", "fired", "unknown"] } } } } } } },
     "timeline": { "type": "object", "required": ["duration", "items"], "properties": {
       "name": { "type": "string", "maxLength": 80 }, "skip": { "const": true, "description": "not tonight: kept in the set with its cues, Next song passes over it (1.4.0)" }, "id": { "type": "string", "minLength": 1, "description": "the song's own id, for the saved set orders (1.4.0)" },

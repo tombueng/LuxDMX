@@ -904,8 +904,11 @@ node unicast at 20 a second or more, and fire only from a GO or the timeline pla
 ```
 
 - `kind`: `list` or `song`; `source`: the list's id or the song's; `name`; `started`, `ended`: ISO times.
-- `shots[]`: `state` `due`, `fired` (sent) or `skipped` with `why` (`early`, `blind`, `disarmed`,
-  `blackout`, `link`, `page`, `nonode`, `jumped`, `notplayed`, `stopped`); `at`: the song's seconds for a song's shot; after the run
+- `shots[]`: `state` `due`, `fired` (a frame with it went to Link) or `skipped` with `why` (`early`,
+  `blind`, `disarmed`, `blackout`, `link`, `page`, `nonode`, `jumped`, `notplayed`, `stopped`, `late`
+  (it would have gone out more than 50 ms after its moment), `stalled` (the page stalled over it),
+  `again` (its jack fired already in the run), `other` (another window had the pyro nodes), `oldlink`
+  (a Link older than 1.6.0); a reader that doesn't know a reason drops it and keeps the shot); `at`: the song's seconds for a song's shot; after the run
   `went` (`yes`, `no`, `unknown`) and `after` (what the jack said: `none`, `ok`, `open`, `short`,
   `fired`, `unknown`).
 - `checked`: the nodes were asked after the run; `warnings`: what the app warned about at its start;

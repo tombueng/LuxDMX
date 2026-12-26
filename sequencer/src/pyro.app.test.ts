@@ -16,9 +16,9 @@ async function pyroApp(opts: { pyroFirst?: boolean; armed?: boolean } = {}) {
   const app = r.app as App;
   const wire: Frame[] = [];
   const link: any = {
-    state: 'ready', host: 'link', version: '1.5.0', pixels: [], outputs: [], lostAt: 0,
+    state: 'ready', host: 'link', version: '1.6.0', pyroOk: true, pixels: [], outputs: [], lostAt: 0,
     wants: () => true, reaches() { return true; },
-    send: (uni: number, data: Uint8Array) => { if (uni === 100) wire.push({ t: performance.now(), d: [...data.slice(0, 26)] }); },
+    send: (uni: number, data: Uint8Array) => { if (uni === 100) wire.push({ t: performance.now(), d: [...data.slice(0, 26)] }); return true; },
     relay() {}, close() {}, open() {}, rdm: async () => ({ ok: false, error: 'timeout' }),
   };
   app.bridges = [link];
@@ -253,10 +253,116 @@ describe('before and after', () => {
     expect(run.warnings.some((w: string) => /no RDM answer/.test(w))).toBe(true);
     expect(h.last()[0]).toBe(SAFETY_ON);
   });
-  it('an old Link is said', async () => {
+  it('an old Link (before 1.6.0) gets no pyro at all: said, no safety, every shot skipped "oldlink"', async () => {
+    for (const v of ['1.4.0', '1.5.0', '']) {
+      const h = await pyroApp();
+      h.link.version = v;
+      const w = await h.app.pyro.warnBefore({ shots: [], name: 'x' } as any);
+      expect(w.some((x: string) => x.startsWith('LuxDMX Link 1.6.0 needed for pyro'))).toBe(true);
+      h.app.go('L'); h.secs(2); h.app.go('L'); h.secs(1);
+      expect(h.wire.some((f) => f.d[0] > 0)).toBe(false); expect(anyFire(h.wire)).toBe(false);
+      expect(h.app.engine.pyro.log.map((r: any) => r.why)).toEqual(['oldlink']);
+    }
+  });
+  it('a jack on two cues: warned before the run, and the editor says so', async () => {
     const h = await pyroApp();
-    h.link.version = '1.4.0';
-    const w = await h.app.pyro.warnBefore({ shots: [], name: 'x' } as any);
-    expect(w.some((x: string) => /1\.4\.0 is too old/.test(x))).toBe(true);
+    h.app.show.cueLists[0].cues[2].pyro = [{ fixture: 'N', jack: 1 }];
+    h.app.checkpoint();
+    const w = await h.app.pyro.warnBefore({ shots: [{ key: 'cue:L:c2', fixture: 'N', jack: 1, label: 'c2' }], name: 'x' } as any);
+    expect(w.some((x: string) => /J1 of Front node is on 2 cues or moments .*fires once a run/.test(x))).toBe(true);
+  });
+});
+
+describe('the review (PY-5..PY-12): late, twice, the song window, delay, skips said', () => {
+  async function song(items: { at: number; jack: number }[]) {
+    const h = await pyroApp();
+    h.app.show.timeline = { duration: 60, items: items.map((x, i) => ({ id: `p${i}`, at: x.at, lane: 'special', do: { do: 'pyro', shots: [{ fixture: 'N', jack: x.jack }] } })) };
+    h.app.checkpoint();
+    const play = async (fresh = true) => { await h.app.timeline.play(fresh); for (let i = 0; i < 50 && !h.app.timeline.playing; i++) await new Promise((r) => setTimeout(r, 5)); };
+    return { ...h, play };
+  }
+  const said = (h: { app: App }) => h.app.engine.pyro.log.map((r: any) => `${r.key}:${r.ok ? 'fired' : r.why}`);
+  it('PY-5: the page busy 170 ms over a song moment: skipped "late", nothing sent late', async () => {
+    const h = await song([{ at: 4, jack: 5 }]);
+    await h.play(); h.secs(3.95);
+    vi.advanceTimersByTime(170);
+    h.secs(1);
+    expect(h.fired(5).length).toBe(0);
+    expect(said(h)).toEqual(['song:p0:late']);
+    expect(h.app.pyro.runs.song.shots[0]).toMatchObject({ state: 'skipped', why: 'late' });
+  });
+  it('PY-6: the page busy 600 ms over it: skipped, never "fired" with nothing on the wire', async () => {
+    const h = await song([{ at: 4, jack: 6 }, { at: 30, jack: 7 }]);
+    await h.play(); h.secs(3.9);
+    vi.advanceTimersByTime(600);
+    h.secs(1);
+    expect(h.fired(6).length).toBe(0);
+    expect(said(h)).toEqual(['song:p0:late']);
+  });
+  it('a shot is "fired" only when the frame with it went to Link: Link refusing frames, nothing counts', async () => {
+    const h = await pyroApp();
+    h.app.go('L'); h.secs(2);
+    h.link.send = () => false;                                              // (nothing taken)
+    h.app.go('L'); h.secs(1);
+    expect(said(h)).toEqual(['cue:L:c2:late']);
+  });
+  it('PY-7: the same jack fires once a run (Back and GO under a song\'s safety): the second skipped "again"', async () => {
+    const h = await song([{ at: 50, jack: 9 }]);
+    await h.play(); h.secs(0.5);
+    h.app.go('L'); h.secs(2); h.app.go('L'); h.secs(1);
+    const first = h.fired(1).length;
+    expect(first).toBeGreaterThan(3);
+    h.app.back('L'); h.tick(); h.app.go('L'); h.secs(1);
+    expect(h.fired(1).length).toBe(first);
+    expect(said(h).filter((x: string) => x.startsWith('cue:L:c2'))).toEqual(['cue:L:c2:fired', 'cue:L:c2:again']);
+  });
+  it('PY-8: the song\'s safety goes down after its last pyro moment and the pulse, not at the song\'s end', async () => {
+    const h = await song([{ at: 3, jack: 1 }]);
+    await h.play(); h.secs(3.2);
+    expect(h.last()[0]).toBe(SAFETY_ON);
+    h.secs(0.5);
+    expect(h.last()[0]).toBe(0); expect(h.last()[1]).toBe(0);
+    h.secs(6); expect(h.wire.slice(-200).every((f) => f.d[0] === 0)).toBe(true);
+    expect(h.app.timeline.playing).toBe(true);
+  });
+  it('PY-9: a cue\'s delay: its pyro at the GO plus the delay, the lead counted to then (even the first cue)', async () => {
+    const h = await pyroApp();
+    h.app.show.cueLists[0].cues[1].delay = 2; h.app.checkpoint();
+    h.app.go('L'); h.secs(2);
+    const goAt = performance.now();
+    h.app.go('L'); h.secs(3);
+    const j = h.fired(1);
+    expect(Math.abs(j[0].t - goAt - 2000)).toBeLessThanOrEqual(F);
+    const f = await pyroApp({ pyroFirst: true });
+    f.app.show.cueLists[0].cues[0].delay = LEAD_S + 0.5; f.app.checkpoint();
+    const at = performance.now();
+    f.app.go('L'); f.secs(3);
+    expect(f.fired(1).length).toBeGreaterThan(3);
+    expect(Math.abs(f.fired(1)[0].t - at - (LEAD_S + 0.5) * 1000)).toBeLessThanOrEqual(F);
+  });
+  it('PY-10: GO bringing a list back from the top while it fades out: its first cue\'s shot said "early"', async () => {
+    const h = await pyroApp({ pyroFirst: true });
+    h.app.show.cueLists[0].end = 'release'; h.app.checkpoint();
+    h.app.go('L'); h.secs(2); h.app.go('L'); h.secs(1); h.app.go('L'); h.tick();   // (past the last cue: it fades out)
+    expect(h.app.engine.status('L').releasing).toBe(true);
+    h.app.go('L'); h.secs(0.5);
+    expect(said(h).filter((x: string) => x.startsWith('cue:L:c2')).at(-1)).toBe('cue:L:c2:early');
+  });
+  it('PY-12: a moment added while the song plays: its skip goes into the run and is said', async () => {
+    const h = await song([{ at: 3, jack: 1 }]);
+    await h.play(); h.secs(4);
+    h.app.show.timeline.items.push({ id: 'late', at: 5, lane: 'special', do: { do: 'pyro', shots: [{ fixture: 'N', jack: 2 }] } });
+    h.app.checkpoint(); h.secs(2);
+    expect(h.fired(2).length).toBe(0);
+    expect(h.app.pyro.runs.song.shots.find((s: any) => s.key === 'song:late')).toMatchObject({ state: 'skipped', why: 'early' });
+  });
+  it('another window has the pyro (the lock is another tab\'s, or Link says so): no safety, nothing fires, said', async () => {
+    const h = await pyroApp();
+    h.link.claimOther = true; h.link.pyroOk = false;
+    h.app.go('L'); h.secs(2); h.app.go('L'); h.secs(1);
+    expect(h.wire.some((f) => f.d[0] > 0)).toBe(false); expect(anyFire(h.wire)).toBe(false);
+    expect(said(h)).toEqual(['cue:L:c2:other']);
+    const { ui } = await import('./ui/ui.svelte');
+    expect(ui.said).toContain('another window is sending to the pyro nodes');
   });
 });

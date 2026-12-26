@@ -7,7 +7,7 @@ import Ajv2020 from 'ajv/dist/2020';
 import {
   cleanShots, DEFAULT_UNIVERSE, FIRE_CH, FIRE_HIGH, FIRE_LOW, FIRE_ON, FOOTPRINT, fromHex, healthOf, isOpenFireworks, isWriteProtect, JACKS, KEY_CH, KEY_ON,
   LEAD_S, MIN_FPS, NR_WRITE_PROTECT, openFireworksType, parsePyroStatus, PULSE_S, pyroUsable, REVALID_GAP_S, REVALID_S, SAFETY_CH, SAFETY_ON, SAFETY_STABLE_S,
-  SAFETY_WINDOW, SHORT_LEAD_S, shotsSaid, overlaps, tooManyNodes, defaultAddress, NODES_PER_FIRE, songPlan, songWindowFrom, writeNode, PID_PYRO_STATUS, RDM_MODEL,
+  SAFETY_WINDOW, SHORT_LEAD_S, PYRO_LATE_S, jackUses, shotsSaid, overlaps, tooManyNodes, defaultAddress, NODES_PER_FIRE, songPlan, songWindowFrom, writeNode, PID_PYRO_STATUS, RDM_MODEL,
 } from './pyro';
 import { PyroRun } from '../engine/pyro';
 import { applyResult, checkRun, cleanRuns, finishRun, keepRuns, markSkipped, newRun, notOff, RUNS_MAX } from './pyroRuns';
@@ -142,10 +142,15 @@ describe('shots and the song\'s plan', () => {
 const F = 1 / 40;
 function rig(gate = { live: true, link: true, page: true }) {
   const p = new PyroRun(); p.enabled = true; p.gate = gate;
-  const n = node(), frames = () => { const m = new Map<number, Uint8Array>(); p.write(m, [n], () => MODE, t); return m.get(100)!; };
+  // (frames(): the frame as it goes out, handed to the output: this rig is the sender)
+  const n = node(), frames = () => { const m = new Map<number, Uint8Array>(); p.write(m, [n], () => MODE, t); p.handed(m); return m.get(100)!; };
   let t = 0;
   const step = (s: number, armed = true, blackout = false) => { const end = t + s - 1e-9; while (t < end) { t += F; p.frame(t, armed, blackout); } };
-  const fire = (jacks: number[], armed = true, blackout = false) => p.fire('k', jacks.map((j) => ({ fixture: 'N', jack: j })), t, armed, blackout, (id) => (id === 'N' ? { f: n, m: MODE } : undefined));
+  // (a shot taken in has no result until it's on the wire: `ok: true` here means taken in, not skipped)
+  const fire = (jacks: number[], armed = true, blackout = false, at = t, key = 'k') => {
+    const r = p.fire(key, jacks.map((j) => ({ fixture: 'N', jack: j })), at, armed, blackout, (id) => (id === 'N' ? { f: n, m: MODE } : undefined));
+    return jacks.map((j) => r.find((x) => x.jack === j) ?? { ok: true as const, jack: j, why: undefined });
+  };
   return { p, frames, step, fire, now: () => t, set: (x: number) => { t = x; } };
 }
 
@@ -230,9 +235,69 @@ describe('the engine\'s safety and shots (engine/pyro.ts)', () => {
     r.p.open('w', r.now()); r.step(0.3);
     expect(r.fire([1])[0].why).toBe('early');                                // (the full lead, not the short one)
   });
+  it('a shot counts as fired only once a frame with it at 255 went out (handed), never on the asking', () => {
+    const r = rig(); r.p.open('w', r.now()); r.step(LEAD_S + 0.1);
+    r.fire([4]);
+    expect(r.p.log.filter((x) => x.ok)).toEqual([]);                         // (asked, not out yet)
+    r.step(F); r.frames();
+    expect(r.p.log.filter((x) => x.ok).map((x) => x.jack)).toEqual([4]);
+  });
+  it('a pulse that never reached the output (nothing handed) is skipped "late", not kept for later', () => {
+    const r = rig(); r.p.open('w', r.now()); r.step(LEAD_S + 0.1);
+    r.fire([5]);
+    r.step(0.3);                                                             // (frames worked out, none sent)
+    expect(r.p.log.map((x) => `${x.jack}:${x.ok ? 'fired' : x.why}`)).toEqual(['5:late']);
+    r.frames(); expect(r.frames()[FIRE_CH + 4]).toBe(0);
+  });
+  it('a shot asked for more than PYRO_LATE_S after its moment: "late", never sent', () => {
+    const r = rig(); r.p.open('w', r.now()); r.step(LEAD_S + 0.5);
+    r.p.realNow = () => r.now();
+    expect(r.fire([6], true, false, r.now() - PYRO_LATE_S - 0.02)[0].why).toBe('late');
+    expect(r.fire([7], true, false, r.now() - PYRO_LATE_S + 0.04)[0].ok).toBe(true);    // (within a frame: fires)
+    r.step(F); expect(r.frames()[FIRE_CH + 6]).toBe(FIRE_ON); expect(r.frames()[FIRE_CH + 5]).toBe(0);
+  });
+  it('a jack fires once per run: a second shot on it is skipped "again" until the run is forgotten', () => {
+    const r = rig(); r.p.open('w', r.now()); r.step(LEAD_S + 0.1);
+    r.fire([1], true, false, r.now(), 'cue:L:c2'); r.step(F); r.frames(); r.step(0.5);
+    expect(r.fire([1], true, false, r.now(), 'cue:L:c2')[0].why).toBe('again');
+    expect(r.fire([1], true, false, r.now(), 'song:x')[0].why).toBe('again');       // (another run too: it's spent)
+    r.p.forget('list:L');
+    expect(r.fire([1], true, false, r.now(), 'cue:L:c2')[0].ok).toBe(true);
+    // (a skipped shot doesn't spend its jack)
+    const q = rig(); q.p.open('w', q.now()); q.step(0.2);
+    expect(q.fire([2])[0].why).toBe('early'); q.step(LEAD_S); expect(q.fire([2])[0].ok).toBe(true);
+  });
+  it('a shot for later (a cue\'s delay): decided at its moment, the lead counted to then', () => {
+    const r = rig(); r.p.open('w', r.now()); r.step(F);
+    expect(r.fire([8], true, false, r.now() + 2)[0].ok).toBe(true);                // (2 s after the GO: the lead's there by then)
+    for (let i = 0; i < 70; i++) { r.step(F); expect(r.frames()[FIRE_CH + 7]).toBe(0); }
+    let high = 0; for (let i = 0; i < 20; i++) { r.step(F); if (r.frames()[FIRE_CH + 7] === FIRE_ON) high++; }
+    expect(high).toBeGreaterThan(3);
+    expect(r.p.log.map((x) => `${x.jack}:${x.ok ? 'fired' : x.why}`)).toEqual(['8:fired']);
+    // (its window shut before the moment: skipped "stopped", nothing goes)
+    const q = rig(); q.p.open('list:L', q.now()); q.step(F);
+    q.fire([9], true, false, q.now() + 2, 'cue:L:c3'); q.step(1); q.p.close('list:L'); q.step(1.5); q.frames();
+    expect(q.p.log.map((x) => `${x.jack}:${x.ok ? 'fired' : x.why}`)).toEqual(['9:stopped']);
+  });
+  it('why a shot is skipped: another window sending, an old Link', () => {
+    const r = rig(); r.p.open('w', r.now()); r.step(LEAD_S + 0.1);
+    r.p.gate = { live: true, link: true, page: true, other: true }; expect(r.fire([1])[0].why).toBe('other');
+    r.p.gate = { live: true, link: true, page: true, oldLink: true }; expect(r.fire([1])[0].why).toBe('oldlink');
+    r.step(F); expect(r.p.safety).toBe(false);
+  });
   it('a window opened for later (a song) brings the safety up only then', () => {
     const r = rig(); r.p.open('song', r.now() + 2); r.step(1.9);
     expect(r.p.safety).toBe(false); r.step(0.2); expect(r.p.safety).toBe(true);
+  });
+});
+
+describe('a jack on more than one cue or moment (it fires once a run)', () => {
+  it('found across cue lists and the song, with where', () => {
+    const show = { cueLists: [{ id: 'L', name: 'Show', cues: [{ id: 'a', name: 'Bang', pyro: [{ fixture: 'N', jack: 1 }] }, { id: 'b', pyro: [{ fixture: 'N', jack: 2 }] }] }],
+      timeline: { items: [{ id: 'p', at: 62.5, do: { do: 'pyro', shots: [{ fixture: 'N', jack: 1 }] } }, { id: 'q', at: 3, do: { do: 'goto', shots: undefined } }] } };
+    const u = jackUses(show);
+    expect([...u.keys()]).toEqual(['N:1']);
+    expect(u.get('N:1')!.where).toEqual(['Show, cue 1 Bang', 'the song at 1:02.5']);
   });
 });
 

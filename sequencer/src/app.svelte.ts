@@ -1693,7 +1693,10 @@ class App {
       // live: this frame; blind: the look that was out when it went blind, nothing new
       const out = this.output === 'live' ? frames : this.blindFrames();
       // (not where the output thread sends: a late frame from here would put an older look back)
-      if (!this.quiet && !this.handedOver && out) for (const b of this.bridges) { if (this.thread.serves(b)) continue; for (const [uni, data] of out) b.send(uni, data, t); }
+      // (the pyro universes handed to Link from here: a shot counts as fired once it's out, engine/pyro.ts)
+      const handed = new Map<number, Uint8Array>(), pu = this.pyro.universes;
+      if (!this.quiet && !this.handedOver && out) for (const b of this.bridges) { if (this.thread.serves(b)) continue; for (const [uni, data] of out) { const went = b.send(uni, data, t) as unknown; if (went === true && b.host === LINK && pu.has(uni)) handed.set(uni, data); } }
+      if (out === frames && !this.thread.pyroSends) this.engine.pyro.handed(handed);
       if (this.output === 'live' && !this.quiet) this.lastSent = frames;
       // (what the pictures draw, after the frame has gone out: nothing the screen does comes before it)
       this.ledFrom = { stage: shows.stage, frames: shows.frames }; this.ledMemo = null;
@@ -4825,7 +4828,7 @@ class App {
       }
     };
     // LuxDMX Link on this computer: Art-Net / sACN to any node (output/link.ts)
-    const out = host === LINK ? new LinkOutput(changed, () => this.show.outputs.devices.find((d) => d.host === LINK)?.proto, () => this.pyro.universes) : new Bridge(host, changed);
+    const out = host === LINK ? new LinkOutput(changed, () => this.show.outputs.devices.find((d) => d.host === LINK)?.proto, () => this.pyro.universes, () => !this.thread.pyroSends && this.pyro.mine) : new Bridge(host, changed);
     b = out;
     out.onRelay = (d) => this.remote.handle(out, d);
     return out;
@@ -4949,7 +4952,7 @@ class App {
   // runs, and up to where this page has done what's due. Every frame while it plays.
   private songToThread() {
     const P = this.timeline, tl = this.show.timeline;
-    this.thread.song(P.playing && tl?.items.length ? { run: P.runs, playing: true, pos: P.clock, at: this.engine.now(), rate: P.rate, done: P.clock, items: tl.items, played: () => playedItems(tl) } : null);
+    this.thread.song(P.playing && tl?.items.length ? { run: P.runs, seg: P.segment, playing: true, pos: P.clock, at: this.engine.now(), rate: P.rate, done: P.clock, items: tl.items, played: () => playedItems(tl) } : null);
   }
   // The stage as the timeline has it at a point: the same whichever way the playhead came there (a
   // jump, a drag back or forth, playing from the middle). Each list on its cue, as far into its fade

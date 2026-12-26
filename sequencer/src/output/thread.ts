@@ -17,7 +17,8 @@ import { isPixelType } from '../model/ledCurve';
 import { spansOf } from '../model/pixelLayout';
 import type { Fixture, FixtureMode, Show, Values } from '../model/types';
 import { due as dueItems, type TimelineItem } from '../model/timeline';
-import { isPyro } from '../model/pyro';
+import { isPyro, PYRO_PAGE_SILENT_S } from '../model/pyro';
+import { linkNewEnough, LINK_PYRO } from './wire';
 import type { PyroResult } from '../engine/pyro';
 
 export type ToThread =
@@ -26,7 +27,7 @@ export type ToThread =
   | { t: 'show'; json: string }          // (as text: parsed here, not on the page)
   | { t: 'inputs'; v: Partial<Inputs> }
   | { t: 'call'; m: Command; a: unknown[]; at: number; item?: string }   // (item: a song item's command, R40-8)
-  | { t: 'song'; run: number; playing: boolean; pos: number; at: number; rate: number; done: number; items?: TimelineItem[] }
+  | { t: 'song'; run: number; seg?: number; playing: boolean; pos: number; at: number; rate: number; done: number; items?: TimelineItem[] }
   | { t: 'jumped'; op: 'add' | 'delete' | 'clear'; id?: string }
   | { t: 'policy'; quiet: boolean; blind: [number, Uint8Array][] | null }
   | { t: 'port'; key: string; port: MessagePort; outputs: { en: boolean; uni: number }[]; pixels?: number[] }
@@ -34,13 +35,18 @@ export type ToThread =
   | { t: 'box'; key: string; fps: number; drops: number }
   | { t: 'drop'; key: string }
   | { t: 'link'; on: boolean; url: string; proto: LinkProto }
+  | { t: 'alive' }                       // (every frame of the page: it's there, R40 pyro gate)
+  | { t: 'pyroMine'; on: boolean; other: boolean }   // (this window may send to the pyro nodes: it holds the lock; other: another tab does)
   | { t: 'bye'; frames: [number, Uint8Array][] };   // the page is going: its safe look, then nothing more
 export type FromThread =
   | { t: 'held'; held: Record<string, number> }
   | { t: 'stats'; rate: number; worst: number; late: number; quiet: boolean; link: boolean; paced?: Record<string, Paced>; songSteps?: number }
   | { t: 'broken'; why: string }
   // the pyro as it goes out (engine/pyro.ts): the safety now, and the shots asked for since the last one
-  | { t: 'pyro'; safety: boolean; log: PyroResult[] };
+  | { t: 'pyro'; safety: boolean; log: PyroResult[] }
+  // Link's answer about the pyro universes: all ours (ok), or another window holds one (other), or
+  // Link is too old to be given any (old)
+  | { t: 'claim'; ok: boolean; other: boolean; old: boolean };
 // a box whose pixel universes give way (output/pace.ts): every n-th frame, and what went out last
 // second (frames a second for each plain universe and each pixel universe, on average)
 export interface Paced { every: number; plain: number; pixel: number; pixels: number }
@@ -51,6 +57,9 @@ const PERIOD = 25, LATE = 10;
 // (frozen, or gone without a word): fog, haze and the machines go off on the wire, the look stays.
 // Their time limits (a held fog button, a flash) live on the page: without it they'd run on.
 export const PAGE_SILENT_MS = 5000;
+// The pyro's gate is much shorter: not heard from for PYRO_PAGE_SILENT_S (model/pyro.ts), the safety
+// and the key go to 0 here by themselves (the page can't take Stop, Pause, Blackout or Blind then).
+export const PYRO_SILENT_MS = PYRO_PAGE_SILENT_S * 1000;
 let heardAt = performance.now();
 const post = (m: FromThread, transfer: Transferable[] = []) => (self as unknown as Worker).postMessage(m, transfer);
 
@@ -66,6 +75,7 @@ const engine = new Engine(() => show ?? EMPTY, now);
 setOutputs(() => show?.outputs);  // (the sACN priority and what's left to a house desk: the show's)
 engine.cacheTracks = true;        // (the show here is a fresh copy after every edit)
 engine.pyro.enabled = true;       // (this is the engine whose frames go out: its pyro runs, engine/pyro.ts)
+engine.pyro.realNow = pageNow;    // (how late a shot is asked for: against the clock, not the command's moment)
 engine.wantLook = false;          // (nothing records here)
 let modes = new Map<string, FixtureMode | undefined>();
 // The universes with a pyro node (model/pyro.ts): sent every frame to Link, not only on a change (the
@@ -87,28 +97,68 @@ const newPort = (port: MessagePort, outputs: Port['outputs'], pixels: number[] =
 // LuxDMX Link: a socket of its own (Link takes frames from any of its pages; the page's socket shows
 // the nodes and the state)
 let pageId = '';                  // the page's, for Link (output/link.ts PAGE_ID)
-const link = { on: false, url: '', proto: 'artnet' as LinkProto, ws: null as WebSocket | null, ready: false, unis: new Set<number>(), sentProto: '', sent: new Map() as Sent, retry: 0 };
+// The pyro universes (Link 1.6.0 on): Link hands each to one connection at a time, the first to ask
+// (route "nodes") until it lets go or goes. This thread asks for them while its page holds the pyro
+// lock (`pyroMine`, app/pyro.svelte.ts) and sends a pyro universe only while Link says it's ours;
+// refused (another window has it, or our page's own socket for a moment), it asks again every
+// CLAIM_RETRY_MS. A Link older than 1.6.0 gets no pyro universe at all.
+const CLAIM_RETRY_MS = 100;
+const link = { on: false, url: '', proto: 'artnet' as LinkProto, ws: null as WebSocket | null, ready: false, version: '', unis: new Set<number>(), sentProto: '', sent: new Map() as Sent, retry: 0,
+  claimed: new Set<number>(), other: false, askedAt: -1e9, said: '' };
+let pyroMine = false, pyroOtherTab = false;
 function linkOpen() {
   if (!link.on || (link.ws && link.ws.readyState <= 1)) return;
   let ws: WebSocket;
   try { ws = new WebSocket(link.url); } catch { link.retry = setTimeout(linkOpen, 2500) as unknown as number; return; }
   ws.binaryType = 'arraybuffer';
-  link.ws = ws; link.ready = false;
+  link.ws = ws; link.ready = false; link.claimed.clear(); link.other = false;
   // (the page's id too: Link counts this connection and the page's own as one page)
-  ws.onmessage = (e) => { if (typeof e.data === 'string' && e.data.includes('"hello"')) { link.ready = true; link.sent.clear(); if (pageId) ws.send(JSON.stringify({ type: 'page', id: pageId })); linkRoutes(); } };
-  ws.onclose = () => { if (link.ws === ws) { link.ws = null; link.ready = false; engine.pyro.gate = { ...engine.pyro.gate, link: false }; if (link.on) link.retry = setTimeout(linkOpen, 2500) as unknown as number; } };
+  ws.onmessage = (e) => {
+    if (typeof e.data !== 'string') return;
+    let m: { type?: string; version?: string; uni?: number; ok?: boolean; page?: string };
+    try { m = JSON.parse(e.data); } catch { return; }
+    if (m.type === 'hello') { link.ready = true; link.version = m.version ?? ''; link.sent.clear(); link.claimed.clear(); if (pageId) ws.send(JSON.stringify({ type: 'page', id: pageId })); linkRoutes(); tellClaim(); }
+    else if (m.type === 'claim' && typeof m.uni === 'number') {
+      if (m.ok) { link.claimed.add(m.uni); link.other = false; }
+      else { link.claimed.delete(m.uni); link.other = m.page !== pageId; }
+      tellClaim();
+    } else if (m.type === 'free' && pyroMine && pyroUnis.has(m.uni as number)) linkRoutes();
+  };
+  ws.onclose = () => { if (link.ws === ws) { link.ws = null; link.ready = false; link.claimed.clear(); engine.pyro.gate = { ...engine.pyro.gate, link: false }; tellClaim(); if (link.on) link.retry = setTimeout(linkOpen, 2500) as unknown as number; } };
 }
+const linkOld = () => link.ready && !linkNewEnough(link.version, LINK_PYRO);
+// the pyro universes we ask Link for (none for an old Link, none while another window holds the lock)
+const pyroAsk = () => (pyroMine && link.ready && !linkOld() ? pyroUnis : new Set<number>());
+const pyroOurs = () => [...pyroUnis].every((u) => link.claimed.has(u));
 function linkRoutes() {
   if (!link.ready || link.ws?.readyState !== 1) return;
   link.sentProto = link.proto;
-  link.ws.send(routesOf(link.unis, link.proto, pyroUnis));
+  link.askedAt = performance.now();
+  const ask = pyroAsk();
+  // (a pyro universe we don't ask for isn't in the routes at all: nothing of it goes from here)
+  link.ws.send(routesOf(new Set([...[...link.unis].filter((u) => !pyroUnis.has(u)), ...ask]), link.proto, ask));
+  // (what we don't ask for any more isn't ours: Link let it go with these routes)
+  for (const u of link.claimed) if (!ask.has(u)) link.claimed.delete(u);
 }
-function linkSend(uni: number, data: Uint8Array, t: number) {
-  if (!link.ready || link.ws?.readyState !== 1) return;
+function tellClaim() {
+  const c = { t: 'claim' as const, ok: pyroUnis.size > 0 && pyroOurs() && link.ready, other: link.other, old: linkOld() };
+  const k = JSON.stringify(c);
+  if (k !== link.said) { link.said = k; post(c); }
+}
+// (true: handed to Link)
+function linkSend(uni: number, data: Uint8Array, t: number): boolean {
+  if (!link.ready || link.ws?.readyState !== 1) return false;
   if (link.proto !== link.sentProto) linkRoutes();
+  if (pyroUnis.has(uni)) {
+    // (a pyro universe: only while Link says it's ours, every frame, the node wants a steady stream)
+    if (!pyroMine || !link.claimed.has(uni)) return false;
+    if (!link.unis.has(uni)) link.unis.add(uni);
+    link.sent.set(uni, { data: data.slice(), at: t }); link.ws.send(linkFrame(uni, data));
+    return true;
+  }
   if (!link.unis.has(uni)) { link.unis.add(uni); linkRoutes(); }
-  if (pyroUnis.has(uni)) { link.sent.set(uni, { data: data.slice(), at: t }); link.ws.send(linkFrame(uni, data)); }
-  else if (due(link.sent, uni, data, t)) link.ws.send(linkFrame(uni, data));
+  if (due(link.sent, uni, data, t)) { link.ws.send(linkFrame(uni, data)); return true; }
+  return false;
 }
 
 // The plain universes first, then the pixel-only ones, each on its turn while the box falls behind
@@ -127,8 +177,10 @@ function send(frames: Map<number, Uint8Array>, t: number) {
       if (pass) { p.n.pixel++; p.n.pu.add(uni); } else { p.n.plain++; p.n.lu.add(uni); p.plain++; }
     }
   }
-  if (link.on) for (const [uni, data] of frames) linkSend(uni, data, t);
+  if (link.on) for (const [uni, data] of frames) if (linkSend(uni, data, t) && pyroUnis.has(uni)) handed.set(uni, data);
 }
+// the pyro universes handed to Link in this frame (engine/pyro.ts handed: a shot is fired once it's out)
+const handed = new Map<number, Uint8Array>();
 // what went out to each box over the last stretch (said with the stats), counted afresh
 function pacedNow(span: number): Record<string, Paced> | undefined {
   let out: Record<string, Paced> | undefined;
@@ -174,7 +226,7 @@ function tellPyro() {
 // own commands for them, coming late once it runs again, are skipped. The page stays the source of
 // truth; this only bridges the stall.
 export const SONG_STALL = 0.1;
-let song: { run: number; playing: boolean; pos: number; at: number; rate: number; done: number; items: TimelineItem[]; stepped: number; applied: Map<string, number> } | null = null;
+let song: { run: number; seg: number; playing: boolean; pos: number; at: number; rate: number; done: number; items: TimelineItem[]; stepped: number; applied: Map<string, number> } | null = null;
 let songSteps = 0;                                     // (how many items this thread did itself: the tests ask)
 function stepSong() {
   const s = song;
@@ -189,9 +241,10 @@ function stepSong() {
     at = s.at + (i.at - s.pos) / s.rate;
     try {
       if (a.do === 'effect') { if (a.on) engine.startEffect(a.effect, 0); else engine.stopEffect(a.effect, 0.1); }
-      // (a pyro moment the song played past while the page stalled: it's the song playing, so it fires
-      // on time here, by its item's id; the page's own late command for it is skipped)
-      else if (a.do === 'pyro') engine.pyroFire(`song:${i.id}`, a.shots);
+      // (a pyro moment the song played past while the page stalled: never fired from here, this thread
+      // doesn't know where the song really goes (a loop, Next part, a clock that stopped): noted as
+      // skipped, and the page's own late command for it is skipped too)
+      else if (a.do === 'pyro') engine.pyro.note(`song:${i.id}`, a.shots, at, 'stalled');
       else engine.act(a);
     } catch { /* the page does it when it's back */ } finally { at = null; }
     s.applied.set(i.id, i.at);
@@ -208,7 +261,10 @@ function frame() {
   const t0 = performance.now();
   let frames: Map<number, Uint8Array> | null;
   // the pyro's gate as this thread sends (engine/pyro.ts): on stage, Link's socket up, the page heard from
-  engine.pyro.gate = { live: !blind, link: link.on && link.ready, page: t0 - heardAt <= PAGE_SILENT_MS, out: !quiet };
+  // (and the pyro universes ours at Link, this window holding the pyro lock; the page heard from
+  // lately, PYRO_SILENT_MS, not the machines' 5 s)
+  if (pyroMine && link.ready && !linkOld() && pyroUnis.size && !pyroOurs() && t0 - link.askedAt > CLAIM_RETRY_MS) linkRoutes();
+  engine.pyro.gate = { live: !blind, link: link.on && link.ready && pyroMine && pyroOurs(), page: t0 - heardAt <= PYRO_SILENT_MS, out: !quiet, other: (!pyroMine && pyroOtherTab) || link.other, oldLink: linkOld() };
   stepSong();
   try { frames = engine.tick().frames; failing = false; tellHeld(); } catch (e) {
     // a frame that throws: the look that went out, fog and the machines off; said once
@@ -222,7 +278,10 @@ function frame() {
     for (const [u, w] of recent) { if (frames.has(u)) continue; if (t0 - w > 2000) recent.delete(u); else frames.set(u, new Uint8Array(512)); }
     if (!failing) last = frames;
     const out = blind ?? frames;
+    handed.clear();
     if (!quiet) send(out, t0);
+    // (only this frame's own: a frozen Blind look never counts as a shot that went out)
+    if (out === frames) engine.pyro.handed(handed);
   }
   tellPyro();
   ticks.push(t0); while (ticks.length && t0 - ticks[0] > 5000) ticks.shift();
@@ -260,7 +319,7 @@ self.onmessage = (e: MessageEvent<ToThread>) => {
       const types = typeMap(s);
       modes = new Map(s.fixtures.map((f: Fixture) => [f.id, modeIn(types.get(f.typeId), f.mode)]));
       pixelUnis = s.fixtures.filter((f) => !f.absent).map((f) => { const m = modes.get(f.id); return { universes: spansOf(f, m).map((x) => x.universe), pixel: isPixelType(types.get(f.typeId), m) }; });
-      { const pu = new Set(s.fixtures.filter((f) => !f.absent && isPyro(modes.get(f.id))).map((f) => f.universe)); if ([...pu].join() !== [...pyroUnis].join()) { pyroUnis = pu; linkRoutes(); } }
+      { const pu = new Set(s.fixtures.filter((f) => !f.absent && isPyro(modes.get(f.id))).map((f) => f.universe)); if ([...pu].join() !== [...pyroUnis].join()) { pyroUnis = pu; linkRoutes(); tellClaim(); } }
       for (const p of ports.values()) p.pix = pixelOnly(pixelUnis, p.pixels);
       break;
     }
@@ -268,7 +327,9 @@ self.onmessage = (e: MessageEvent<ToThread>) => {
     case 'inputs': { const { bpm, bpmAt, ...v } = m.v; Object.assign(engine, v); if (bpm !== undefined) engine.setBpm(bpm, bpmAt); break; }
     case 'song': {
       if (!m.playing) { song = null; break; }
-      if (!song || song.run !== m.run) song = { run: m.run, playing: true, pos: m.pos, at: m.at, rate: m.rate, done: m.done, items: m.items ?? song?.items ?? [], stepped: m.done, applied: new Map() };
+      // (another play, or the same play jumped: a seek, a loop, a followed clock resynced backwards,
+      // PY-11: what this thread did or stepped before belongs to the stretch before)
+      if (!song || song.run !== m.run || song.seg !== (m.seg ?? 0)) song = { run: m.run, seg: m.seg ?? 0, playing: true, pos: m.pos, at: m.at, rate: m.rate, done: m.done, items: m.items ?? song?.items ?? [], stepped: m.done, applied: new Map() };
       else {
         song.pos = m.pos; song.at = m.at; song.rate = m.rate; song.done = m.done;
         if (m.items) song.items = m.items;
@@ -324,9 +385,11 @@ self.onmessage = (e: MessageEvent<ToThread>) => {
       self.close();
       break;
     }
+    case 'alive': break;
+    case 'pyroMine': pyroOtherTab = m.other; if (m.on !== pyroMine) { pyroMine = m.on; linkRoutes(); tellClaim(); } break;
     case 'link':
       link.on = m.on; link.url = m.url; link.proto = m.proto;
-      if (m.on) linkOpen(); else { clearTimeout(link.retry); link.ws?.close(); link.ws = null; link.ready = false; }
+      if (m.on) linkOpen(); else { clearTimeout(link.retry); link.ws?.close(); link.ws = null; link.ready = false; link.claimed.clear(); tellClaim(); }
       break;
   }
 };

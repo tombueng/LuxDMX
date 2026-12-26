@@ -4,7 +4,7 @@
 // the internet, like the app on GitHub Pages, Chrome first asks whether the site may reach devices
 // on the local network: see `access`.) Frames go out as the LuxDMX bridge takes them ('D' frames).
 import { Bridge, portsOf } from './bridge';
-import { due, linkFrame, linkRoutes, type LinkProto } from './wire';
+import { due, linkFrame, linkNewEnough, linkRoutes, LINK_PYRO, type LinkProto } from './wire';
 import type { PortInfo } from '../model/ledCurve';
 import type { RdmReply, RdmRequest } from '../rdm/types';
 
@@ -35,7 +35,9 @@ export class LinkOutput extends Bridge {
 
   // wantedProto: what the show says to send as (it follows Undo and a show switch)
   // pyroUnis: the universes of the show's pyro nodes (sent every frame, unicast to their nodes only)
-  constructor(changed: () => void, private wantedProto: () => LinkProto | undefined = () => undefined, private pyroUnis: () => ReadonlySet<number> = () => new Set()) {
+  // pyroMine: this page sends them (no output thread, and this window holds the pyro lock): only
+  // then are they asked for and sent; otherwise nothing of them goes from this socket
+  constructor(changed: () => void, private wantedProto: () => LinkProto | undefined = () => undefined, private pyroUnis: () => ReadonlySet<number> = () => new Set(), private pyroMine: () => boolean = () => false) {
     super(LINK, changed);
     this.name = 'This computer (Art-Net / sACN)';
     this.usesWindow = false;
@@ -56,12 +58,18 @@ export class LinkOutput extends Bridge {
       try { m = JSON.parse(e.data); } catch { return; }
       // (a node that answers with no outputs says universes: null)
       const fix = (ns?: LinkNode[]) => (ns ?? []).map((n) => ({ ...n, universes: n.universes ?? [], pixelPorts: portsOf(n.pixelPorts) }));
-      if (m.type === 'hello') { this.version = m.version ?? ''; this.nodes = fix(m.nodes); this.sent.clear(); ws.send(JSON.stringify({ type: 'page', id: PAGE_ID })); this.routes(); this.set('ready'); }
+      if (m.type === 'hello') { this.version = m.version ?? ''; this.nodes = fix(m.nodes); this.sent.clear(); this.claimed.clear(); ws.send(JSON.stringify({ type: 'page', id: PAGE_ID })); this.routes(); this.set('ready'); }
+      // (Link 1.6: a pyro universe ours, or another connection's; let go by somebody: ask again)
+      else if (m.type === 'claim' && typeof (m as { uni?: number }).uni === 'number') {
+        const c = m as { uni: number; ok?: boolean; page?: string };
+        if (c.ok) { this.claimed.add(c.uni); this.claimOther = false; } else { this.claimed.delete(c.uni); this.claimOther = c.page !== PAGE_ID; }
+        this.changedNow();
+      } else if (m.type === 'free') { if (this.pyroMine()) this.routes(); }
       else if (m.type === 'nodes') { this.nodes = fix(m.nodes); this.changedNow(); }
       else if (m.type === 'stats') { this.fps = Math.max(0, ...Object.values(m.fps ?? {}), 0); this.changedNow(); }
       else if (m.type === 'rdm') this.rdmAnswer(m as Parameters<Bridge['rdmAnswer']>[0]);
     };
-    ws.onclose = () => { if (this.ws !== ws) return; this.ws = null; this.set(this.state === 'ready' || this.state === 'reconnecting' ? 'reconnecting' : 'silent'); if (this.state === 'silent') void this.askAccess(); this.later(); };
+    ws.onclose = () => { if (this.ws !== ws) return; this.ws = null; this.claimed.clear(); this.set(this.state === 'ready' || this.state === 'reconnecting' ? 'reconnecting' : 'silent'); if (this.state === 'silent') void this.askAccess(); this.later(); };
   }
   private async askAccess() {
     if (typeof navigator === 'undefined' || !navigator.permissions?.query) return;
@@ -86,22 +94,42 @@ export class LinkOutput extends Bridge {
   reaches(uni: number) { return this.proto !== 'artnet' || this.nodes.some((n) => n.universes.includes(uni)); }
   // what it sends as: always what the show says now
   get proto(): LinkProto { return this.wantedProto() ?? 'artnet'; }
+  // ---- the pyro universes (Link 1.6.0 on hands each to one connection at a time)
+  private claimed = new Set<number>();
+  claimOther = false;                       // another window holds one of them
+  private askedAt = -1e9;
+  // Link too old to be given a pyro universe (it would send it where it shouldn't, PY-13)
+  get pyroOld() { return this.state === 'ready' && !linkNewEnough(this.version, LINK_PYRO); }
+  // every pyro universe of the show ours at Link (this socket sends them)
+  get pyroOk() { return this.state === 'ready' && !this.pyroOld && [...this.pyroUnis()].every((u) => this.claimed.has(u)); }
+  private pyroAsk() { return this.pyroMine() && !this.pyroOld ? this.pyroUnis() : new Set<number>(); }
   private routes() {
     if (this.ws?.readyState !== 1) return;
     this.sentProto = this.proto;
-    const p = this.pyroUnis();
-    this.sentNodes = [...p].join();
-    this.ws.send(linkRoutes(this.universes, this.proto, p));
+    const p = this.pyroUnis(), ask = this.pyroAsk();
+    this.sentNodes = [...ask].join();
+    this.askedAt = performance.now();
+    // (a pyro universe this socket doesn't send isn't in its routes at all)
+    this.ws.send(linkRoutes(new Set([...[...this.universes].filter((u) => !p.has(u)), ...ask]), this.proto, ask));
+    for (const u of this.claimed) if (!ask.has(u)) this.claimed.delete(u);
   }
   private sentNodes = '';
-  send(uni: number, data: Uint8Array, now = performance.now()) {
-    if (this.state !== 'ready' || this.ws?.readyState !== 1) return;
-    const p = this.pyroUnis();
-    if (this.proto !== this.sentProto || [...p].join() !== this.sentNodes) this.routes();       // (Undo, another show, a node patched)
+  // (true: the frame went to Link)
+  send(uni: number, data: Uint8Array, now = performance.now()): boolean {
+    if (this.state !== 'ready' || this.ws?.readyState !== 1) return false;
+    const p = this.pyroUnis(), ask = this.pyroAsk();
+    if (this.proto !== this.sentProto || [...ask].join() !== this.sentNodes) this.routes();       // (Undo, another show, a node patched, the lock)
+    else if (ask.size && ![...ask].every((u) => this.claimed.has(u)) && now - this.askedAt > 100) this.routes();   // (refused: asked again)
+    if (p.has(uni)) {
+      // (a pyro node's universe: only while it's ours, every frame, the node wants a steady stream)
+      if (!ask.has(uni) || !this.claimed.has(uni)) return false;
+      this.universes.add(uni);
+      this.sent.set(uni, { data: data.slice(), at: now }); this.ws.send(linkFrame(uni, data));
+      return true;
+    }
     if (!this.universes.has(uni)) { this.universes.add(uni); this.routes(); }
-    // (a pyro node's universe: every frame, the node wants a steady stream)
-    if (p.has(uni)) { this.sent.set(uni, { data: data.slice(), at: now }); this.ws.send(linkFrame(uni, data)); }
-    else if (due(this.sent, uni, data, now)) this.ws.send(linkFrame(uni, data));
+    if (due(this.sent, uni, data, now)) { this.ws.send(linkFrame(uni, data)); return true; }
+    return false;
   }
   relay() { /* phones come through a LuxDMX box's page, not Link */ }
   // RDM over Art-Net: Link asks the nodes (ArtTodRequest, ArtRdm); a Link without it never answers
