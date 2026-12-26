@@ -37,7 +37,9 @@ export class Load {
   // drawing gives way to it all the same (both run on the same computer)
   threadLate = 0;
   // the display (updated twice a second)
-  cpu = $state(0);                                // % of the main thread the page's own work took
+  cpu = $state(0);                                // % of the main thread busy: the page's own work, or (more) the long tasks blocking it
+  own = $state(0);                                // % of it the page's own work took (its timed frames)
+  blocked = $state(0);                            // % of it in long tasks (50 ms and more: the browser's style, layout and paint counted, R39-6)
   gpu = $state<number | null>(null);              // ms of graphics card time per 3D frame (null: can't tell)
   rate = $state(0);                               // output frames a second
   worst = $state(0);                              // the longest gap between two output frames (ms)
@@ -80,6 +82,7 @@ export class Load {
   private ticks: number[] = [];                   // when each output frame ran
   private work: [number, number][] = [];          // [when, ms] of the page's own work
   private gpuMs: number[] = [];
+  private longs: [number, number][] = [];         // [when it ended, ms] of each long task
   private calmSince = 0;
   private shownAt = 0;
   private lastStep = 0;
@@ -100,11 +103,16 @@ export class Load {
   }
   // other work on the main thread: a 3D frame, the pictures' update
   did(ms: number, t = performance.now()) { this.work.push([t, ms]); }
+  // a long task on the main thread (PerformanceObserver 'longtask': 50 ms or more with no chance to
+  // answer a press). The page's own timed work misses what the browser does for it (restyling 512
+  // SVG symbols took half of every second while "Busy 32 %" said the page was fine, R39-6).
+  longTask(start: number, ms: number) { this.longs.push([start + ms, ms]); if (this.longs.length > 400) this.longs.shift(); }
   gpuTime(ms: number) { this.gpuMs.push(ms); if (this.gpuMs.length > 60) this.gpuMs.shift(); }
 
   private trim(now: number) {
     while (this.ticks.length && now - this.ticks[0] > WINDOW) this.ticks.shift();
     while (this.work.length && now - this.work[0][0] > WINDOW) this.work.shift();
+    while (this.longs.length && now - this.longs[0][0] > WINDOW) this.longs.shift();
   }
   // late frames in the last `ms`
   private lateIn(now: number, ms: number) {
@@ -148,11 +156,23 @@ export class Load {
     this.worst = Math.round(worst);
     this.late = this.lateIn(now, WINDOW);
     const from = this.work.length ? this.work[0][0] : now, busy = this.work.reduce((s, w) => s + w[1], 0);
-    this.cpu = Math.min(100, Math.round((busy / Math.max(1000, now - from)) * 100));
+    this.own = Math.min(100, Math.round((busy / Math.max(1000, now - from)) * 100));
+    // (the long tasks of the last WINDOW, the part inside it of one that began before)
+    let lt = 0;
+    for (const [end, ms] of this.longs) lt += Math.min(ms, Math.max(0, end - (now - WINDOW)));
+    this.blocked = Math.min(100, Math.round((lt / WINDOW) * 100));
+    this.cpu = Math.max(this.own, this.blocked);
     this.gpu = this.gpuMs.length ? Math.round((this.gpuMs.reduce((a, b) => a + b, 0) / this.gpuMs.length) * 10) / 10 : null;
   }
 }
 export const load = new Load();
+// the main thread's long tasks into the busy figure (where the browser reports them: Chromium)
+export function watchLongTasks() {
+  if (typeof PerformanceObserver === 'undefined' || !PerformanceObserver.supportedEntryTypes?.includes('longtask')) return () => {};
+  const po = new PerformanceObserver((l) => { for (const e of l.getEntries()) load.longTask(e.startTime, e.duration); });
+  po.observe({ type: 'longtask', buffered: false });
+  return () => po.disconnect();
+}
 // every press and key on the page (passive, first): its time to the next frame
 export function watchInput(target: Window = window) {
   const f = (e: Event) => load.pressed(e.timeStamp);

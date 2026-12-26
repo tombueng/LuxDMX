@@ -1296,10 +1296,18 @@ export class Engine {
   // knobs change; on the page, where the show changes in place, every frame. (All of it every frame
   // was 0.3 ms of the thread's 4.)
   private fxSetups = new WeakMap<Effect, FxSetup>();
+  // The page's show changes in place: there a setup is kept while the show's revision (`revOf`, the
+  // app's, up with every saved change) and the effect's own knobs stay the same (512 heads: the
+  // setup of every effect every frame was a sixth of the page's engine, R39-6). Unset: every frame.
+  revOf?: () => number;
+  private pageSetups = new Map<string, { pk: string; setup: FxSetup }>();
   private setupOf(show: Show, e: Effect, def: EffectDef, modes: Map<string, FixtureMode | undefined>, lights: () => Map<string, Fixture>): FxSetup {
     const over = this.fxOver[e.id], key = over ? JSON.stringify(over) : '';
     const had = this.cacheTracks ? this.fxSetups.get(e) : undefined;
     if (had && had.key === key && had.modes === modes) return had;
+    const rev = this.cacheTracks ? undefined : this.revOf?.();
+    const pk = rev === undefined ? undefined : `${rev}|${key}|${paramsSig(e.params)}|${e.kind}|${e.group ?? ''}|${(e.fixtures ?? []).join(',')}|${(e.cells ?? []).join(',')}|${show.settings.stageMoves ? 1 : 0}|${show.fixtures.length}|${groupSig(show, e.group)}`;
+    if (pk !== undefined) { const h = this.pageSetups.get(e.id); if (h && h.pk === pk && h.setup.modes === modes) return h.setup; }
     const p = paramsOf(e.kind, over ? { ...e.params, ...over } : e.params);
     const targets = effectTargets(show, e, def, p, modes);
     // each element's light and its place on it (pixel shows and pictures use them)
@@ -1356,6 +1364,7 @@ export class Engine {
     }
     const setup = { key, modes, p, targets, where, turn };
     if (this.cacheTracks) this.fxSetups.set(e, setup);
+    if (pk !== undefined) { this.pageSetups.set(e.id, { pk, setup }); if (this.pageSetups.size > show.effects.length + 32) this.pageSetups.clear(); }
     return setup;
   }
 
@@ -1466,6 +1475,18 @@ export class Engine {
     for (const p of players) { if (!p.running) continue; const f = p.fxOn(now); if (f.ids.includes(id)) at = Math.min(at, f.since); }
     return Number.isFinite(at) && at <= now ? at : now;
   }
+}
+
+// An effect's knobs as a short key: a long text (a picture, a program) by its length and ends, not
+// copied every frame
+function groupSig(show: Show, id: string | undefined): string {
+  const g = id ? show.groups.find((x) => x.id === id) : undefined;
+  return g ? `${g.fixtures.join(',')}/${(g.cells ?? []).join(',')}/${g.surface ? JSON.stringify(g.surface) : ''}` : '';
+}
+function paramsSig(p: Record<string, unknown>): string {
+  let out = '';
+  for (const k in p) { const v = p[k]; out += typeof v === 'string' && v.length > 96 ? `${k}=${v.length}:${v.slice(0, 32)}${v.slice(-32)};` : `${k}=${JSON.stringify(v)};`; }
+  return out;
 }
 
 // An effect's clock: when it came on (seconds on the engine's clock), the beat it counts from; the

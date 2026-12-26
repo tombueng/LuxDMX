@@ -653,6 +653,8 @@ class App {
     // cues, R22-8)
     e.onSong = (a) => { if (!this.songing) queueMicrotask(() => this.cueSong(a)); };
     e.heldSeed = Object.fromEntries(Object.entries(keptHeld()).map(([k, x]) => [k, x.v]));
+    // (its effects' setups kept while the show stays as it is: R39-6)
+    e.revOf = () => this.rev;
     return e;
   })();
   // The winches' held places, kept for a reload: what this tab sent armed, each with when it was

@@ -6,7 +6,7 @@ import './style.css';
 import { BUILD, keepUpToDate } from './pwa';
 import { migrateKept } from './store/kept';
 import { engineShift } from './app/clock';
-import { watchInput } from './perf/load.svelte';
+import { watchInput, watchLongTasks } from './perf/load.svelte';
 
 // Dev builds expose the app state for debugging and the e2e tests' introspection (and the UI's
 // state: a module imported again by its path after a hot reload is another copy).
@@ -16,6 +16,7 @@ if (import.meta.env.DEV || import.meta.env.VITE_EXPOSE === '1') Object.assign(wi
 
 // how long a press takes to show (the load chip says it when it's slow, R35-9)
 watchInput();
+watchLongTasks();
 
 // every setting kept in the browser in its newest form (store/kept.ts), before anything uses them
 migrateKept();

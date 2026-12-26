@@ -423,6 +423,35 @@ bottom, a row centred on the stage, squeezed to fit; lying across: pitch 90, one
 and a pixel light's `pxPerUni` caps each span in `spansOf` (so channelAt, the box's universes and
 the patch check follow).
 
+## The plan at 500 lights (R39-6)
+
+The 2D plan draws each light as SVG (StageSymbol) with a beam, a pool and a glow. At 512 heads with
+an effect running that was 8000 DOM changes a second and the browser's style, layout and paint
+blocked the page in tasks of 100 ms and more, half of every second (27 fps), while the app's own
+timed work said 35 %. From `PLAN_CANVAS_FROM` (150) lights the plan paints every light on one
+canvas (`ui/planCanvas.ts`, a foreignObject over the view box, under the labels) once per frame it
+shows; the SVG keeps each light's invisible hit rectangle (role, name, pressed state, title, the
+pointer and drag handlers, the preset drop), the labels and the selected lights' own symbols (24 at
+most, so their pixels can still be Alt-clicked). Per-light things that don't change from frame to
+frame (kind, places, machine, bar width) are kept until the show's revision changes. Small rigs stay
+SVG (the e2e read `.px` and `data-cell` there).
+
+The load chip now counts long tasks too (`watchLongTasks`, PerformanceObserver 'longtask'): the busy
+figure is the bigger of the page's own work and the time blocked in them over 5 s, and a quarter
+blocked is Busy on its own. On the page the engine keeps each effect's setup while the show's
+revision and the effect's knobs stay the same (it rebuilt them every frame), and "What's on stage"
+is worked out four times a second instead of every frame.
+
+Measured with 48 and 512 heads (My lights, Warm wash + Head circle, 2D, 3 x 6 s, headless Chromium):
+
+| | 48 heads before | 48 after | 512 before | 512 after |
+| --- | --- | --- | --- | --- |
+| frames a second | 60 | 60 | 27-28 | 57-58 |
+| long tasks in 6 s | 0 | 0 | 40-42 (max 98-111 ms) | 0 |
+| main thread blocked | 0 % | 0 % | 45-48 % | 0 % |
+| DOM changes a second | 1700-3100 | 1700-3200 | 7700-8200 | 1-3 |
+| a click on a light (Event Timing) | 16-48 ms | 24-32 ms | 40-96 ms | 24-56 ms |
+
 ## Browser extras
 
 - Web MIDI: a cheap MIDI fader box becomes a desk (and covers the old MIDI request, #20).

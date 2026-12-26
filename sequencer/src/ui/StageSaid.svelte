@@ -5,9 +5,14 @@
   import { app } from '../app.svelte';
   import { stageSaid } from '../model/stageSaid';
   import { ui } from './ui.svelte';
+  import { untrack } from 'svelte';
   let { id = 'stage-said' }: { id?: string } = $props();
   const fxOn = $derived(Object.entries(app.fx).filter(([, w]) => w > 0.05).map(([k]) => app.show.effects.find((e) => e.id === k)?.name).filter((n): n is string => !!n));
-  const said = $derived(stageSaid(app.show.fixtures, app.show.groups, app.blackout ? app.look : app.drawn, { blackout: app.blackout, effects: fxOn }));
+  // (worked out four times a second, not every frame: it's read, not watched, and on 512 lights it was
+  // a good part of the page's work, R39-6)
+  let beat = $state(0);
+  $effect(() => { const t = setInterval(() => beat++, 250); return () => clearInterval(t); });
+  const said = $derived.by(() => { void beat; void app.blackout; void app.rev; return untrack(() => stageSaid(app.show.fixtures, app.show.groups, app.blackout ? app.look : app.drawn, { blackout: app.blackout, effects: fxOn })); });
 </script>
 
 <section class="stagesaid" class:sr-only={!ui.stageWords} aria-labelledby="{id}-h">

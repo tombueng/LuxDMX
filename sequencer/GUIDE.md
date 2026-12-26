@@ -592,9 +592,12 @@ Three more demos come with their own room on the 3D stage:
   pictures give way at once: they update every other frame, then draw simpler (the 3D stage with
   fewer frames a second and no glow, never fewer pixels than the screen has; the plan without its
   blur and moving bits), and come back up after a few calm seconds. The chip in the stage's header says in a word how the page
-  is doing: **Smooth**, **Busy: 84%** once the page works 80 % of its time or more or the drawing has given way, and
+  is doing: **Smooth**, **Busy: 84%** once the page works 80 % of its time or more, the drawing has given way, or the
+  page was blocked a quarter of the time by long tasks (50 ms and more without a chance to answer a press: the
+  browser's own drawing counts too, not only the app's work; open, it shows both), and
   **⚠ Late frames** when some DMX frames went out late because the computer was busy (its dot green, orange, red; the
-  numbers are in its title), and **Slow to react: 180 ms** when presses take 100 ms or more to show
+  numbers are in its title; not in the few seconds after you add or remove lights while nothing is lit: that's
+  the output taking the new patch in, not late output), and **Slow to react: 180 ms** when presses take 100 ms or more to show
   on the screen (measured from each press or key to the next frame drawn, the typical one of the
   last minute). With a slow graphics card the page can be stuck in drawing the 3D stage while its
   own work looks small, so "Busy" alone didn't say it. Open, it says plainly what helps: the stage
@@ -2251,7 +2254,10 @@ Three more demos come with their own room on the 3D stage:
   smaller one, a singer and a guitar in a corner of a pub. Your lights hang on its trusses and the plan is that stage (a quarter across the
   plan is a quarter of its width), so **Measure** gives real distances. It's kept with the show.
   The plan (2D) shows the stage's width and depth on its edges, with a tick a metre (a longer one
-  every 5): the hall's 14 x 9 m, the pub's, or your own stage's.
+  every 5): the hall's 14 x 9 m, the pub's, or your own stage's. A big rig (150 lights and more) is
+  painted on the plan in one go each frame instead of a shape per light, so 500 heads keep it
+  smooth; you click, drag, right-click and Alt-click lights as ever, the names stay, and the lights
+  you select are drawn on their own over it (beams are plain there, no blur).
   **Band name**: your band's name on the
   backdrop, the banners, the screens and the kick drum (painted in the style of the band picture
   that's there by default; leave it empty for the picture; in the club and at the party it's on

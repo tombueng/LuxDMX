@@ -26,7 +26,8 @@
   // the chip in a word a first-timer reads (review 25: "84% ▾" said nothing): Smooth, Busy with the
   // number once the page works hard or draws simpler, Late when frames go out late; the numbers in
   // its title and in the box it opens
-  const busy = $derived(load.lowered || load.cpu >= 80);
+  // (the main thread blocked a quarter of the time in long tasks is busy too, whatever the page's own share, R39-6)
+  const busy = $derived(load.lowered || load.cpu >= 80 || load.blocked >= 25);
   // presses that take long to show (R35-9): said plainly, with what helps; never lowered for it
   const slow = $derived(load.slowInput);
   const is3d = $derived(ui.stage3d);
@@ -51,6 +52,8 @@
         <dd class="faint">{threaded && load.outputSafe ? 'On a thread of its own: drawing can\'t hold it up (it gives way when the thread itself runs late).' : threaded ? 'On a thread of its own; a box on older firmware still gets its frames from this page, so drawing gives way to it.' : 'Sent by this page (no thread here): drawing gives way to it.'}</dd>
         <dt>This page</dt>
         <dd>{load.cpu}% of its time</dd>
+        <dt></dt>
+        <dd class="faint" data-testid="load-split">its own work {load.own}%, blocked {load.blocked}% (long tasks: drawing and everything else that holds a press up)</dd>
         <dt>A tap shows</dt>
         <dd class:some={slow}>{load.lagCount ? `after ${load.lag} ms${load.lagWorst > load.lag ? ` (slowest ${load.lagWorst} ms)` : ''}` : 'press something to see'}</dd>
         <dt>Graphics card</dt>
