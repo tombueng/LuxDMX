@@ -372,7 +372,8 @@ export class TimelinePlayer {
     const atTop = this.position <= span.from + 1e-6 || (this.top && this.position === 0);
     // (following a clock: where the clock is by now, no count-in: the DAW counts; R40-1. After a
     // reload: where the song is by now, not where it was when the reload began, R40-9)
-    const top = fresh && atTop && !this.ext ? startOf(tl, this.app.show.setlist?.countIn) : undefined;
+    const top = fresh && atTop && !this.ext && !this.plain ? startOf(tl, this.app.show.setlist?.countIn) : undefined;
+    this.plain = false;
     const due = this.resumeFrom ? Math.min(span.to, this.resumeFrom.pos + Math.max(0, performance.now() - this.resumeFrom.at) / 1000) : NaN;
     this.resumeFrom = null;
     const from = this.ext ? Math.max(span.from, Math.min(span.to, this.extNow())) : top ? Math.min(span.from < 0 ? span.from : top.from, top.from) : Number.isFinite(due) ? due : this.position;
@@ -515,12 +516,15 @@ export class TimelinePlayer {
   }
   toggle() { if (this.playing) this.pause(); else void this.play(); }
   // Played from t as if Play were pressed there (a MIDI Start, R33-5): what's placed right at t happens
-  playFrom(t: number) {
+  // `plain`: from exactly there, no count-in and no beat before the downbeat (the DAW counts in)
+  playFrom(t: number, plain = false) {
     this.pause();
     this.position = Math.max(this.start, Math.min(this.end, t));
     this.top = false; this.landed = Number.NaN;
+    this.plain = plain;
     void this.play(true);
   }
+  private plain = false;
   // The song that's up plays without its music this time (asked for: Play without music). Lights
   // and moments on the song's clock as ever. Kept until the show is opened again.
   private silentOk = new WeakSet<object>();

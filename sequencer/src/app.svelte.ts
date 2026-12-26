@@ -1218,7 +1218,7 @@ class App {
   private songToFollow() { const tl = this.show.timeline; return !!tl && (tl.items.length > 0 || !!tl.audio || !!tl.demo); }
   private clockBpm() { return this.midiBpm ?? this.show.settings.bpm; }
   // The DAW's beat `beat` (from its bar 1): that song up and that place in it, playing or not
-  private followFrom(beat: number, at: number, how: 'start' | 'continue' | 'position') {
+  private followFrom(beat: number, _at: number, how: 'start' | 'continue' | 'position') {
     const P = this.timeline, songs = songsOf(this.show);
     if (this.dawBase < 0 || this.dawBase >= songs.length) this.dawBase = songIndex(this.show);
     const place = dawPlace(songs, this.dawBase, beat, this.clockBpm());
@@ -1230,10 +1230,11 @@ class App {
       if (how !== 'position') ui.toast(`The DAW is past the end of the set (${songName(tl, place.i)} is the last song): the lights stay on its end`, 5000);
       return;
     }
-    P.chase(place.t, at, this.chaseRate(place.t), this.tickMax());
-    if (how === 'start') P.playFrom(place.t);
-    else if (how === 'continue') { if (P.playing) P.resyncTo(place.t); else { P.seek(place.t); void P.play(false); } }
-    else P.seek(place.t);
+    // (on its own clock from there until the clock's first tick says where it is: a DAW that sends
+    // Start but no clock still plays the song, as before)
+    if (how === 'start') { P.unfollow(); P.playFrom(place.t, true); }
+    else if (how === 'continue') { if (P.playing) P.resyncTo(place.t); else { P.unfollow(); P.seek(place.t); void P.play(false); } }
+    else { P.unfollow(); P.seek(place.t); }
   }
   // how fast the song runs between two ticks: the clock's tempo against the song's there
   private chaseRate(t: number) { const sb = bpmAt(this.show.timeline, t); return sb && this.midiBpm ? this.midiBpm / sb : 1; }

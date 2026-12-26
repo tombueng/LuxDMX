@@ -169,7 +169,8 @@ export default effect({
     a beat from its last Start or Song Position, `timeline/daw.ts` `dawPlace` through the set),
     set at every tick (`player.chase`); between ticks it runs on at the clock's tempo for at most
     a tick and a half, so a clock that stalls stalls the song. More than 0.1 s from where the song
-    is, it's a jump (`resyncTo`, a `locate`). The same ticks always give the same stage.
+    is, it's a jump (`resyncTo`, a `locate`). The same ticks always give the same stage. Until the
+    first tick after Start or Continue the song runs on its own clock (transport with no clock).
   - The song after a reload or a crash: the stage is the song's for that moment before the first
     frame (`resumeAt` locates at once), and it plays on from where it is when it really starts
     (`resumeFrom`), not from where it was when the page began loading (R40-9). A cold start does the

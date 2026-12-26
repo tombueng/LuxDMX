@@ -290,7 +290,10 @@ graphics driver, a VM: it drew one frame a second and GO came late); the 3D butt
    click on the ruler, the stage as it is there and nothing in between fired. A chip on Live says
    **Following the clock**, **Re-synced to the clock** for a moment after such a jump, and **Clock
    lost: waiting** when the clock went quiet mid-song (the song waits where it left off and goes on
-   with it). With Sound here on the song's own sound is kept within a few frames of the clock.
+   with it). With Sound here on the song's own sound is kept within a few frames of the clock. Until
+   the first tick after a Start or Continue the song runs on its own clock (a DAW that sends only
+   Start and Stop still plays the song, as before), and Start plays from the downbeat exactly, no
+   count-in (the DAW counts).
    **One arrangement with the whole set** (the usual Ableton way): the DAW's bar 1 is the first
    downbeat of the song that was up at its Start (or the one picked since, by hand or by MIDI), and
    the songs after it follow one after the other in tonight's order, each as long as it is from its
