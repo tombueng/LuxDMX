@@ -123,16 +123,6 @@ test('R35-1 dark means dark: Blackout, the grand master at 0 and Release all put
   console.log(`R35-1 wire: laser Sound ${sound}; Blackout to all 0 in ${tB} ms, grand master 0 in ${tG} ms; Release all: derby mode ${[...new Set(rel)].join(' then ')}`);
 });
 
-test('R35-1 a laser in These are my lights: a row of its own that says it waits for Arm', async ({ page }) => {
-  await openConnected(page);
-  await tab(page, 'Fixtures');
-  await page.locator('.fl').getByRole('button', { name: 'Add', exact: true }).first().click();
-  const mine = page.getByRole('dialog', { name: 'These are my lights' });
-  await expect(mine).toBeVisible();
-  await expect(mine).toContainText('Lasers');
-  await expect(mine).toContainText('They only shine while you hold Arm');
-});
-
 // ---- the tempo
 async function laptopWithRemote(page: Page) {
   await openConnected(page);

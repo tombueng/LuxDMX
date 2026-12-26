@@ -17,44 +17,8 @@ async function contrast(page: Page) {
 }
 
 // (the other specs open on the last show: here the app opens as a first visitor's does)
-const asVisitor = (page: Page) => page.addInitScript(() => { if (!sessionStorage.getItem('intro.e2e')) { sessionStorage.setItem('intro.e2e', '1'); localStorage.removeItem('luxdmx.seq.startwith'); } });
 
-test('R32-8 the way to a show of one\'s own stays in the top bar after the intro, until it\'s picked; Add in an empty show opens These are my lights, the library one click on', async ({ page }) => {
-  test.setTimeout(180_000);
-  await asVisitor(page);
-  await page.route(/jamendo\.com/, (r) => r.abort());
-  await page.goto('/');
-  const intro = page.getByRole('status', { name: 'Intro' });
-  await expect(intro).toBeVisible({ timeout: 60000 });
-  await expect.poll(() => app(page, (a) => a.show.fixtures.length), { timeout: 20000 }).toBeGreaterThan(100);
-  // (during the intro its own button; one, not two)
-  await expect(page.getByRole('button', { name: /Start my own show|My show/ })).toHaveCount(1);
-  await intro.getByRole('button', { name: 'End the intro' }).click();
-  await expect(intro).toBeHidden();
-  const chip = page.locator('.top').getByRole('button', { name: /Start my own show|My show/ });
-  await expect(chip).toBeVisible();
-  // (still there a while later: nothing takes it away but a choice)
-  await page.locator('.top .modes').getByRole('tab', { name: 'Program' }).click();
-  await expect(chip).toBeVisible();
-  await chip.click();
-  const mine = page.getByRole('dialog', { name: 'These are my lights' });
-  await expect(mine).toBeVisible({ timeout: 15000 });
-  expect(await app(page, (a) => a.show.fixtures.length)).toBe(0);
-  await expect(chip).toHaveCount(0);
-  // the words have their meaning on them (R32-11): a count of PARs shows Channels and From address
-  await mine.getByRole('button', { name: /^One more: .*PAR/ }).first().click();
-  await expect(mine.locator('.term[title^="Channel:"]').first()).toBeVisible();
-  await expect(mine.locator('.term[title^="Address:"]').first()).toBeVisible();
-  // closed, the empty show's Add opens it again; the library is one click from there
-  await page.keyboard.press('Escape');
-  await expect(mine).toBeHidden();
-  await page.getByRole('tab', { name: 'Fixtures' }).click();
-  await page.locator('.fl').getByRole('button', { name: 'Add', exact: true }).first().click();
-  await expect(mine).toBeVisible();
-  await mine.getByRole('button', { name: 'One by one from the library instead' }).click();
-  await expect(page.getByRole('dialog', { name: 'Add fixtures' })).toBeVisible();
-});
-
+// (R32-8, the way to a show of one's own in the top bar: in first-steps.spec, with the rest of the first visit, R37-10)
 test('R32-7 bright for the sun: a light screen with black words and a bigger GO, kept after a reload, axe clean on Live and Program; Dim and Sun never together', async ({ page }) => {
   test.setTimeout(180_000);                                   // (axe over Live and Program twice: slow on a busy machine)
   await openConnected(page);

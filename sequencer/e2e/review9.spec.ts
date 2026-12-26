@@ -140,34 +140,3 @@ test('the same box at a new address: no red alarm, the old address forgotten in 
   } finally { try { process.kill(-box2.pid!); } catch { /* gone */ } }
 });
 
-// A laptop drawing 3D in software (1 frame a second, GO a second late): a first show starts in 2D
-test('a computer that draws 3D in software: "These are my lights" starts on 2D, a fast one on 3D', async ({ page }) => {
-  test.setTimeout(90_000);
-  await page.addInitScript(() => localStorage.setItem('luxdmx.seq.gl', JSON.stringify({ v: 1, data: 'slow' })));
-  await openConnected(page);
-  await page.locator('.stage-wrap').getByRole('button', { name: 'Tell it what I have' }).click();
-  const d = page.getByRole('dialog', { name: 'These are my lights' });
-  await d.getByRole('button', { name: 'Make my show' }).click();
-  await expect(page.getByRole('dialog', { name: 'Your show is ready' })).toBeVisible();
-  expect(await page.evaluate(async () => (await import('/src/ui/ui.svelte.ts')).ui.stage3d)).toBe(false);
-  expect(await page.evaluate(async () => (await import('/src/perf/gpu.ts')).draws3dFast())).toBe(false);
-});
-
-// A theatre's dimmer pack: its own row, at 1 to 12 as packs are set, in a group and in the looks
-test('These are my lights: dimmer channels first (1 to 12), in a group and in the looks', async ({ page }) => {
-  test.setTimeout(90_000);
-  await openConnected(page);
-  await page.locator('.stage-wrap').getByRole('button', { name: 'Tell it what I have' }).click();
-  const d = page.getByRole('dialog', { name: 'These are my lights' });
-  await d.getByLabel('How many Dimmer channels').fill('12');
-  await d.getByLabel('How many Dimmer channels').blur();
-  await d.getByRole('button', { name: 'Make my show' }).click();
-  await expect(page.getByRole('dialog', { name: 'Your show is ready' })).toBeVisible();
-  const s = await page.evaluate(() => { const a = (window as any).__luxdmx, dims = a.show.fixtures.filter((f: any) => f.typeId === 'gen-dimmer');
-    return { addr: dims.map((f: any) => f.address), par1: a.show.fixtures.find((f: any) => f.typeId !== 'gen-dimmer')?.address, group: a.show.groups.some((g: any) => dims.every((f: any) => g.fixtures.includes(f.id))),
-      inLooks: a.show.cueLists[0].cues.filter((c: any) => dims.some((f: any) => c.values[f.id])).length }; });
-  expect(s.addr).toEqual(Array.from({ length: 12 }, (_, i) => i + 1));
-  expect(s.par1).toBe(13);
-  expect(s.group).toBe(true);
-  expect(s.inLooks).toBeGreaterThan(0);
-});

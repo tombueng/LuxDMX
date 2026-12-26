@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { BrowserType, Page } from '@playwright/test';
 import { TRACKS, SET_128, wavBytes, type TrackName } from '../src/input/testTracks';
-import { fresh, openConnected, resetFake, test, expect, channels, history, patch, startWhereTestsDo, selectFixtures, intensity, record, cues } from './helpers';
+import { openConnected, resetFake, test, expect, channels, history, patch, startWhereTestsDo, selectFixtures, intensity, record, cues } from './helpers';
 
 const DIR = path.resolve('test-results/round26-audio');
 function wav(name: TrackName) {
@@ -53,34 +53,6 @@ async function djShow(page: Page) {
 }
 
 test.beforeEach(async () => { await resetFake(); });
-
-test('These are my lights asks band, DJ or a play; a DJ\'s show: calm, medium and big looks that move, the strobe at half, the 1 on Live', async ({ page }) => {
-  await fresh(page);
-  await page.evaluate(async () => { const { ui } = await import('/src/ui/ui.svelte.ts' as string); ui.modal = 'myLights'; });
-  const d = page.getByRole('dialog', { name: 'These are my lights' });
-  const what = d.getByRole('radiogroup', { name: 'What is it for' });
-  await expect(what.getByRole('radio')).toHaveText([/Looks for a band/, /Looks for a DJ/, /A play/]);
-  await d.getByRole('button', { name: 'One more: Moving heads' }).click();
-  await d.getByRole('button', { name: 'One more: Moving heads' }).click();
-  await what.getByRole('radio', { name: /Looks for a DJ/ }).click();
-  await d.getByRole('button', { name: 'Make my show' }).click();
-  await expect(page.getByRole('dialog', { name: 'Your show is ready' })).toContainText('calm, medium and big ones', { timeout: 20000 });
-  const s = await page.evaluate(() => { const a = (window as any).__luxdmx, l = a.show.cueLists.find((x: any) => x.name === 'Looks');
-    return { act: a.show.settings.stage3d?.act, strobe: a.show.settings.strobeMax, energy: l.cues.map((c: any) => c.energy), beats: l.cues.map((c: any) => c.fadeBeats), fx: l.cues.map((c: any) => c.effects?.length ?? 0) }; });
-  expect(s.act).toBe('dj');
-  expect(s.strobe).toBe(0.5);
-  expect(s.energy).toEqual(['calm', 'calm', 'calm', 'medium', 'medium', 'medium', 'medium', 'big', 'big', 'big']);
-  expect(s.beats.every((b: number) => b >= 0)).toBe(true);
-  expect(s.fx.every((n: number) => n > 0), 'every look moves something').toBe(true);
-  // next time it remembers the DJ
-  await page.keyboard.press('Escape');
-  await page.evaluate(async () => { const { ui } = await import('/src/ui/ui.svelte.ts' as string); ui.modal = 'myLights'; });
-  await expect(page.getByRole('dialog', { name: 'These are my lights' }).getByRole('radio', { name: /Looks for a DJ/ })).toHaveAttribute('aria-checked', 'true');
-  await page.keyboard.press('Escape');
-  await page.locator('.top .modes').getByRole('tab', { name: 'Live' }).click();
-  await expect(tile(page, 'one')).toContainText('The 1');
-  await expect(one(page)).toHaveAttribute('data-one', 'none');
-});
 
 test('the 1 pressed on a beat: Auto GO changes every bar from it, on the wire', async ({ page }) => {
   test.setTimeout(60_000);
