@@ -526,6 +526,8 @@ Three more demos come with their own room on the 3D stage:
   can set off smoke detectors), "1×" for what fires once (confetti), "⚠" for the dangerous ones (flames, sparks, CO2),
   filled red while the machines are armed. Cues, live buttons, phone buttons and timeline
   items that fire one carry a mark (⚠, or 1× for confetti).
+- **Pyro (OpenFireworks nodes).** Real pyro, fired by cues and the timeline only, with its own
+  safety protocol and a report after the show. It has a section of its own: [Pyro](#pyro-openfireworks-nodes).
 - **Dark means dark.** Blackout, the grand master at 0, a group's master at 0 and going blind put
   every light that runs a program of its own (a derby's "Sound active", a moving head's "Auto",
   a colour macro, a laser's mode) to its off or manual range, at once: the masters only dim light,
@@ -2580,6 +2582,79 @@ Three more demos come with their own room on the 3D stage:
   the page goes on in the view you're in.
 - **Universe numbers**: counted from 0 as Art-Net does (Add fixtures, a light's patch). sACN counts
   from 1, so next to the field it says the sACN number too: universe 0 here is sACN universe 1.
+
+## Pyro (OpenFireworks nodes)
+
+The app can fire the jacks of an OpenFireworks ignition node (24 jacks, a
+fleet of them on one universe) from cues and from the timeline. This is real pyrotechnics, so the
+rules are strict and mostly about what *doesn't* fire. The node's side is its interface doc
+(draft v0.2a); this is what the app does with it.
+
+**Patching.** Library > *OpenFireworks Node (24 ch)*, 26 channels: 1 safety, 2 key, 3 to 26 fire
+J1 to J24. It goes on universe 100 by default (Art-Net 100, sACN 101), not 0, so a light universe
+never lands on it. Easier: scan the rig (RDM). The nodes answer behind their fleet master (one IP,
+one universe, every node its own UID and start address) and are recognised by their maker's name
+*OpenFireworks* plus model 1, not by the prototype maker id alone. *Patch the new lights* puts each
+one where it is. The node's own default is 1 + (node number - 1) x 26, so 19 nodes fit one
+universe. Two nodes whose 26 channels overlap are both ignored by the node: the app warns about it
+in the pyro panel and before a run. DMX is **off** on a new node: type `dmx on` in its console
+first, else nothing you send counts.
+
+You need LuxDMX Link 1.5.0 or newer (the box in the browser can't do it). Link sends a pyro
+universe only unicast, to the node(s) that said they play it, never broadcast or multicast, even
+with `-to` set. With an older Link the pyro universe goes nowhere and the app tells you.
+
+**Cues.** In a cue's inspector, *Pyro*: pick a node and toggle the jacks that fire when that cue
+is GO'd. Several jacks, several nodes, all in the same frame. On the timeline, the *Pyro* chip
+puts a pyro moment on the special lane. One moment that fires jacks on more than 5 nodes gets a
+warning: the fleet sends at most 5 nodes per fire command, so the rest may come a bit late.
+
+**What fires, and when.** Only these: a GO on a cue list (the deck button, a key, MIDI, the phone)
+on a cue that has pyro, an Auto GO or follow that continues a list a GO started, and a timeline
+playing through a pyro moment. Never: busking, flash buttons, effects, faders, the programmer,
+presets, releasing a blackout, loading or reloading a show, resuming, jumping to a cue, scrubbing
+or seeking the timeline, rendering, the 3D preview, or anything in Blind. A cue that can't fire in
+time is skipped and said so, never fired late.
+
+**The safety protocol.** While a run with pyro ahead is going, the app holds channel 1 at 178 and
+channel 2 at 90 (the key) on every node, from at least 1.5 s before the first pyro cue. A fire is
+0 to 255 for 200 ms (at least 3 frames), then 0. Frames go out steadily at 40 a second. The first
+cue of a list can't fire on the GO that starts the list (the safety needs its 1.5 s first), and on
+the timeline a pyro moment less than 1.5 s after play is skipped. After a short pause (under 10 s),
+the node takes the safety back after a few frames, so the app waits 150 ms after resuming before
+it fires. Safety and key go to 0 in the same frame on Stop, Pause, the list's end, Release,
+Blackout, Blind, disarming the machines, losing Link and closing the page.
+
+The safety is only up while the output is **live** and the machines are **armed** (hold Arm, like
+for flames). Arming the *node* is a different thing and the app never does it: that's in the
+node's own web page or over USB, by the person responsible (owner's decision, 2026-12-26). While a
+node is armed it also refuses a new address or name over RDM; the app says "the node is armed:
+disarm it in its own page to change the address".
+
+**Before a run** the app warns (it doesn't stop you) when a node isn't ARMED, a jack a cue fires
+doesn't say *match ok*, a node didn't answer RDM, two nodes share channels, a pyro cue comes too
+soon after the start, a moment uses more than 5 nodes, or Link is too old. About 1.5 s after the
+safety goes up it asks each node whether it sees it (PYRO_STATUS byte 30). If one doesn't: "doesn't
+see your safety: DMX off on the node (dmx on in its console), wrong universe or address, or not
+reachable".
+
+**Live status.** The pyro panel (More > Pyro, there once a node is patched) shows the safety as the app sends it, and per node
+its state (SAFE, ARMED, FAULT, SEQ RUNNING), VSYS and VFIRE, temperature, the anomaly count (and how
+many came during the run going on), and J1 to J24 in colour: no plug, match ok, open, short,
+fired, unknown. *Ask the nodes* reads them again (one PYRO_STATUS per node, sensors as fallback for
+anything that doesn't have it).
+
+**After the show** (the list stops or the song ends) the app asks the nodes again and checks every
+shot: sent and the jack says fired, sent but the jack doesn't, skipped and why (too early,
+blind, not armed, blackout, Link gone, jumped over). The panel shows it, a toast names the ones
+that didn't go off, and the last 20 runs are kept with the show (`pyroRuns` in the file).
+
+**What the app checks, and what it can't.** It checks its own side: what it sends, when, and what
+the nodes report back. It can't see the rack, the wiring, whether a match is the right one, or who
+is standing where. It can't arm or disarm a node and won't ever. A node that isn't reachable at
+all only shows up as "no answer". The firmware notes say a node only takes part about 1 s after a
+master change, and an unreachable node can hold the next fire up to 1 s before it's dropped: the
+app can't see either from here. Keep a person with a hand on the node's own disarm.
 
 ## The ideas, in one minute
 

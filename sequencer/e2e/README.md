@@ -5,6 +5,9 @@ serves the real `/bridge` and `/remote` pages from the firmware, passes `/ws` re
 like the box does, and records every DMX frame it receives, with a
 timestamp, so the tests assert what a box would get (fade times and effect periods are measured
 from the frame history, not read from the UI). `hw.spec.ts` runs the same paths against a real box.
+`pyro.spec.ts` brings its own: a Link built from `link/` (on port 47931, so an installed Link is left
+alone) and a stand-in OpenFireworks fleet (`test/fake-openfireworks.mjs`, HTTP 8291, UDP 16470 to
+16473, all on 127.0.0.1) whose fire log the tests read. It needs Go to build Link.
 
 ```sh
 npx playwright test                                   # everything against the fake box

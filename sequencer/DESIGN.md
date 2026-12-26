@@ -367,6 +367,54 @@ where popups and background tabs work worst, so the phone talks to `/ws` directl
 - The laptop keeps the code for 12 hours across tabs, switches the remote back on after a reload
   of its tab (not in a copy of it), and says so when a phone is waiting for a remote that's off.
 
+## Pyro: the safety design (OpenFireworks nodes)
+
+Real pyrotechnics, so the design starts from what must never happen. The node's interface is its
+own doc (draft v0.2a); the numbers all live in `src/model/pyro.ts` (and the same ones in
+`test/fake-openfireworks.mjs`), nowhere else.
+
+**One writer.** Exactly one function puts values on a pyro node's channels: `writeNode` in
+`model/pyro.ts`. `PyroRun.write` (engine/pyro.ts) calls it for every pyro fixture after the look is
+built, so the look, effects, faders, presets and raw channel values never reach those channels.
+`output/safe.ts` calls it with "safety off, nothing firing" for the zeroed frames (Blind, page
+close, a failed frame). A source scan in `model/pyro.test.ts` fails when anything else writes there.
+
+**What may fire.** A shot is opened only by `PyroRun.fire`, called from two places: a cue list's
+GO (`engine.go` with `by: 'go'`, or an Auto GO / follow that continues a list a GO started:
+`pyroLists`), and a timeline pyro item played at its moment (`doTimelineNow`, with the item's id as
+the key so the output thread and the page can't both fire it). Jumps, seeks, scrubs, resumes,
+loading a show, renders and the 3D preview never call it; a pyro moment jumped over is logged as
+`jumped`. A fire that would come too late (the safety not up long enough) is skipped (`early`),
+never queued.
+
+**The safety window.** `PyroRun` keeps windows (a list in motion, a song segment with pyro ahead)
+and a gate: output live (not Blind), Link connected, the page open, the output awake, the machines
+armed (`app.sfxArmed`), no blackout. The safety channel is 178 and the key 90 only while a window is
+open and every gate is open; otherwise 0 and 0 in the same frame. `upSince` is the frame time the
+safety really went up on the wire; a fire needs `LEAD_S` (1.5 s) since then, or `SHORT_LEAD_S`
+(150 ms, what the firmware recommends) if it had been valid less than `REVALID_GAP_S` (10 s) before.
+A fire is 255 for `PULSE_S` (200 ms, at least 3 frames at 40 fps), then 0.
+
+**Where it runs.** The output thread (a Worker) runs the same engine and sends every frame, so a
+busy page doesn't stall the pulse or the safety; the page forwards GOs as commands. The thread
+tells the page each fire and skip (`{t:'pyro'}`), which builds the run record. The page closing
+(`pagehide`) disarms and sends zeroed frames; the thread's gate shuts when the page stops talking.
+
+**Link.** A pyro universe is routed `to: 'nodes'` (Link 1.5.0): unicast to the nodes whose
+ArtPollReply lists that universe, Art-Net and sACN, never broadcast or multicast, not to `-to`.
+The node ignores broadcast and multicast for safety and fire, so a light universe sent to everyone
+can't reach it; a node that doesn't see our safety then shows in PYRO_STATUS byte 30 and the app
+warns. An older Link doesn't know `nodes` and sends that universe nowhere (not broadcast).
+
+**What the app never does.** Arm a node (owner's decision, 2026-12-26: only the node's web page or
+USB). Fire from busking or anything but a GO or the timeline. Fire late. Hold the safety up in
+Blind, in blackout, while disarmed or without Link.
+
+**What it can't know.** Whether the node actually fired (only what the jack reports after), the
+mesh latency to each node (not compensated, out of scope), the node's own sequence mode (SEQ
+RUNNING is shown, not handled), the 1 s a node needs after a master change, or a fire the fleet
+dropped after its 1 s queue limit (that only shows as a jack that didn't go and the anomaly count).
+
 ## Several nodes
 
 - Every universe in the patch has a target: a LuxDMX (through its bridge) or, later, any Art-Net

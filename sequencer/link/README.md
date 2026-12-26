@@ -128,6 +128,12 @@ uninstall, the status page, the Host and origin checks) and `e2e/link.spec.ts` i
   It can set a light's address, mode and label and switch its identify on and off. Any Art-Net node
   that does RDM works (a LuxDMX box does). Its controller id is from the range kept for private use
   (7FF0:xxxxxxxx). sACN has no RDM, so a node reached only over sACN isn't scanned.
+- For a pyro node (OpenFireworks, 1.5.0 on): it reads up to 64 sensors per light (16 before; the
+  node has 28) and says each one's number, keeps the last 16 status messages with their text
+  (STATUS_ID_DESCRIPTION, asked once per id), reads a manufacturer PID on request (the node's
+  PYRO_STATUS, 0x8001) and says why a light refused a SET (the NACK reason; while a pyro node is
+  armed it refuses a new address or name with write protect). A pyro universe goes only unicast to
+  the nodes that play it (route `nodes`, below), never broadcast or multicast.
 
 ## Safety
 
@@ -154,6 +160,9 @@ uninstall, the status page, the Host and origin checks) and `e2e/link.spec.ts` i
 | `-allow` | | more page origins, comma separated |
 | `-to` | | all Art-Net to this one address (ip or ip:port) instead of finding nodes |
 | `-sacn-to` | | sACN to this address instead of multicast |
+| `-poll` | | also send ArtPoll to this address (ip or ip:port), even with `-to` (1.5.0; a node on this computer, for tests) |
+| `-node-port` | 6454 | the Art-Net port the nodes listen on: RDM and the unicast frames go there (1.5.0; tests) |
+| `-sacn-node-port` | 5568 | the port a node takes sACN on when it's sent to it alone, route `nodes` (1.5.0; tests) |
 
 ## The protocol (for other pages)
 
@@ -162,7 +171,7 @@ WebSocket `ws://127.0.0.1:47920/ws`. Binary messages are DMX frames as the LuxDM
 Text messages are JSON: Link sends `{"type":"hello","version","nodes"}`, `{"type":"nodes","nodes"}`
 when the list changes (a node: `ip`, `short`, `long`, `universes`, `proto`, and from 1.4.0 a LuxDMX
 box's `pixelPorts`), and `{"type":"stats","fps":{"<universe>":n}}` once a second. The page may send
-`{"type":"routes","routes":[{"uni":0,"proto":"artnet|sacn|both","to":"auto|broadcast|multicast|<ip>"}]}`
+`{"type":"routes","routes":[{"uni":0,"proto":"artnet|sacn|both","to":"auto|broadcast|multicast|nodes|<ip>"}]}`
 and `{"type":"poll"}`. Since 1.2.0 also `{"type":"page","id":"<any id, up to 64 characters>"}`:
 connections that give the same id count as one page on Link's own page (the sequencer opens two,
 one from the page and one from its DMX output thread). Older Links ignore it. Since 1.3.0, RDM:
@@ -170,5 +179,20 @@ one from the page and one from its DMX output thread). Older Links ignore it. Si
 answered with `{"type":"rdm","id","ok","status","data"}`; `data` of `list` is shaped like a LuxDMX
 box's `/rdm.json` (`busy`, `scanned`, `discStage`, `discFound`, `rdmLines`, `devices`). Older Links
 don't answer (the sequencer says Link needs an update).
+
+Since 1.5.0:
+
+- `"to":"nodes"` (a pyro node's universe): Art-Net unicast to each node whose ArtPollReply lists
+  that universe, at `-node-port`, and sACN (with `both` or `sacn`) unicast to the same nodes at
+  `-sacn-node-port`. Never broadcast, never multicast, `-to` and `-sacn-to` don't apply. No node
+  known for that universe: nothing is sent. An older Link doesn't know `nodes` and sends that
+  universe nowhere.
+- A light in `devices` has `sensors[].num` (its sensor number) and `messages`, its last status
+  messages oldest first: `[{"n","type","id","d1","d2","text","at"}]` (`n` counts up per light,
+  `at` in ms since 1970, `text` from STATUS_ID_DESCRIPTION or empty).
+- `op:"get"` with `"pid"`: a GET of a manufacturer PID (0x8000 to 0xFFDF only, anything else is a
+  400), answered with `data: {"ok":true,"op":"get","pid","hex":"<parameter data as hex>"}`.
+- A light that refuses (NACK) answers `ok:false` with `error` in words (`refused (NACK write
+  protect)` for reason 0x0004, else `refused (NACK 0x....)`) and `nack`, the reason code.
 
 `GET /info.json` (CORS for the allowed origins) answers `{"app":"luxdmx-link","version","nodes","pages"}`.
