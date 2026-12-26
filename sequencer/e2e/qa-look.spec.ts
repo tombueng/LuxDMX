@@ -36,6 +36,7 @@ test('the effect library: with PARs selected the ring and matrix pictures come l
   await tab(page, 'Effects');
   await page.getByRole('button', { name: 'Open the effect library' }).click();
   const lib = page.getByRole('dialog', { name: 'Add an effect' });
+  await expect(lib.locator('.body h2').first()).toBeVisible();   // (the library loads when opened)
   const h = await lib.locator('.body h2').allTextContents();
   expect(h.slice(-2)).toEqual(['Rings and matrices', 'Add-ons']);
   expect(h[0]).toBe('Colour');
