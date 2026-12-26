@@ -38,7 +38,8 @@ class Ui {
   basicsWord = $state('');                    // the word it opens on (a tooltip's "more")
   versionOpen = $state('');                   // the version whose What changed Versions opens with (the start's "changes since", R38-8)
   guestKind = $state<'volunteer' | 'guest' | ''>('');   // what the guest dialog opens on (R38-9; '' : by the show)
-  fitFrom = $state('');                       // the show whose rig a guest's show is fitted onto (ui/FitRig.svelte, R32-5)
+  fitFrom = $state('');
+  patchFrom = $state('');                     // the show whose patch Bring the patch over offers (ui/PatchFrom.svelte, R38-10)                       // the show whose rig a guest's show is fitted onto (ui/FitRig.svelte, R32-5)
   replace = $state<string | null>(null);     // a light another one takes the place of (ui/ReplaceLight.svelte)
   patchMany = $state<string[] | null>(null); // ...or the lights patched together
   replaceMany = $state<string[] | null>(null); // several lights swapped for another model at once (ui/ReplaceMany.svelte)

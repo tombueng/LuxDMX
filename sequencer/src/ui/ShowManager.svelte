@@ -150,12 +150,18 @@
     <button onclick={() => app.exportDxf()} title="The plan from above as a DXF drawing in metres: a circle and a label per light, the trusses, the stage edge"><Icon name="download" />Plan as DXF</button>{/if}
     <!-- (a guest's show on the house lights: their lights mapped onto the house show's, R32-5) -->
     {#if !app.locked && !app.playOnly && app.show.fixtures.length && app.shows.some((x) => x.id !== app.showId && x.fixtures > 0)}<button onclick={() => { ui.fitFrom = ''; ui.modal = 'fitRig'; }} title="A guest's show on the house lights: each of its lights onto one of another show's (by kind and place, a table to change), the looks carried over"><Icon name="link" />Play it on another show's rig…</button>{/if}
+    <!-- (a seasonal copy takes the main show's patch, R38-10) -->
+    {#if !app.locked && !app.playOnly && app.shows.some((x) => x.id !== app.showId && x.fixtures > 0)}<button onclick={() => { ui.patchFrom = ''; ui.modal = 'patchFrom'; }} title="For a copy of another show (Christmas from Sunday): take that show's lights, addresses and groups; the cues stay"><Icon name="link" />Bring the patch over…</button>{/if}
     {#if app.show.fixtures.length}<button onclick={() => (ui.modal = 'bom')} title="What the rig of this show costs to rent or to buy, with truss, cables and crew: a parts list to export"><Icon name="grid" />Rig costs and parts list</button>{/if}
     <input type="file" accept=".json,application/json,.qxw,.zip,application/zip,.mvr,.xml" bind:this={fileInput} onchange={load} hidden />
     {#if err}<span class="err">{err}</span>{#if newer}<button class="primary" onclick={() => void updateForNewer()}>{updateLabel()}</button>{/if}{/if}
   </div>
 
   <HandoverBar where="shows" />
+  {#if app.variants.main?.n && !app.playOnly}
+    <!-- (the open show is a copy, and its main show has patch changes it hasn't got, R38-10) -->
+    <p class="nudge variant" role="note">“{app.variants.main.name}” has {app.variants.main.n} patch change{app.variants.main.n === 1 ? '' : 's'} this copy hasn't got. <button class="sm primary" onclick={() => { ui.patchFrom = app.variants.main?.id ?? ''; ui.modal = 'patchFrom'; }}>See them and bring them over…</button></p>
+  {/if}
   {#if app.playOnly}<p class="nudge" role="note">Play only: shows can be opened and saved as files here, not changed, copied, deleted or brought in. {app.guest.endHow()}</p>{:else}
   <label class="opens">When the app opens: <select value={start} onchange={(e) => { start = (e.currentTarget as HTMLSelectElement).value as typeof start; START_WITH.set(start); }} aria-label="When the app opens">
     <option value="mine">my show (the demo until I have one)</option><option value="demo">always the demo show</option><option value="empty">an empty show</option><option value="last">what was open last</option>
@@ -217,6 +223,7 @@
           <form onsubmit={(e) => { e.preventDefault(); void setClient(); }} class="row"><!-- svelte-ignore a11y_autofocus -->
             <input bind:value={client} autofocus placeholder="Client or venue" onblur={() => void setClient()} onkeydown={(e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); clienting = null; } }} aria-label="Client or venue, {s.name}" style="flex:1" maxlength="120" /></form>
         {:else if s.client}<div class="client">{s.client}</div>{/if}
+        {#if s.id === app.showId && app.show.meta.basedOn}<div class="faint based">copy of “{app.show.meta.basedOn.name}”</div>{/if}
         <div class="faint">{s.fixtures} fixtures · {s.cues} cues · {ago(s.modified)}{s.id === app.showId ? ' · open now' : ''}</div>
         {#if unsaved(s.id, s.modified)}<div class="faint since" title="Changed since it was last saved as a file">changed since it was saved as a file ({ago(unsaved(s.id, s.modified))})</div>{/if}
         <div class="toolbar">

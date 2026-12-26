@@ -69,6 +69,8 @@ import { mendFixtureType } from './model/mend';
 import { History, hashText } from './app/history';
 import { Versions, versionWhen, whySaid } from './app/versions.svelte';
 import { Rota } from './app/rota.svelte';
+import { Variants } from './app/variants.svelte';
+import { basedOnOf, type PatchPlan } from './model/variant';
 import { readVersion } from './store/versions';
 import { compareShows, type Comparison } from './model/compare';
 import { NOTE_MAX, RUN_MAX, notesCsv, notesHtml, notesText } from './model/notes';
@@ -693,6 +695,8 @@ class App {
     { who: () => this.rota.name, newSession: () => this.rota.newSession() });
   // Handing over between volunteers: who's on today, and what changed since the normal version (R38-8)
   readonly rota = new Rota(this);
+  // A seasonal copy and its main show here: how far their patches are apart (R38-10)
+  readonly variants = new Variants(this);
   // somebody clicked or typed: a long gap before it starts a new session (R38-8)
   activity(now = Date.now()) { this.versions.touch(now); this.rota.touch(now); }
   // Undo starts from the show as it is now (another show, a demo that has just set itself up)
@@ -2336,6 +2340,56 @@ class App {
     this.engine.refresh();
     this.markDirty(0);
     return { carried, left, lost, added };
+  }
+  // A seasonal copy takes its main show's patch (R38-10, model/variant.ts; ui/PatchFrom.svelte): the
+  // main show's lights as they're set up there (another type or mode refits their looks as a type
+  // change does), its lights this copy hasn't (dark in the looks), the ones it got from the main show
+  // and the main show no longer has go (with their part of the looks), its groups. The copy's own
+  // lights and its cues, presets, lists and pages stay. One Undo; `meta.basedOn` says they're alike now.
+  bringPatch(main: Show, plan: PatchPlan): { changed: number; added: number; removed: number; groups: number } {
+    this.checkpoint();
+    const mf = new Map(main.fixtures.map((f) => [f.id, f]));
+    const typeIds = new Map<string, string>();
+    const typeHere = (id: string) => {
+      if (!typeIds.has(id)) { const t = main.fixtureTypes.find((x) => x.id === id) ?? this.types.get(id); typeIds.set(id, !t ? '' : t.source === 'generic' || this.show.fixtureTypes.some((x) => x.id === t.id) ? t.id : this.addType(t, false)); }
+      return typeIds.get(id)!;
+    };
+    let changed = 0;
+    for (const id of plan.changed) {
+      const f = this.show.fixtures.find((x) => x.id === id), h = mf.get(id);
+      if (!f || !h) continue;
+      const tid = typeHere(h.typeId), to = tid ? this.types.get(tid) : undefined;
+      if (!to) continue;
+      if (f.typeId !== tid || f.mode !== h.mode) this.swapType(f, to, h.mode, false);
+      const rec = f as unknown as Record<string, unknown>, from = JSON.parse(JSON.stringify(h)) as Record<string, unknown>;
+      for (const k of Object.keys(rec)) if (k !== 'id' && k !== 'typeId' && k !== 'mode' && !(k in from)) delete rec[k];
+      for (const [k, v] of Object.entries(from)) if (k !== 'id' && k !== 'typeId' && k !== 'mode') rec[k] = v;
+      changed++;
+    }
+    for (const id of plan.removed) this.removeFixture(id);
+    let added = 0;
+    for (const h of plan.added) {
+      const tid = typeHere(h.typeId);
+      if (!tid) continue;
+      const c = JSON.parse(JSON.stringify(h)) as Fixture;
+      c.typeId = tid;
+      if (this.show.fixtures.some((x) => x.id === c.id)) c.id = newId('f');
+      this.show.fixtures.push(c); added++;
+    }
+    for (const g of plan.groups) {
+      const fixtures = g.fixtures.filter((id) => this.show.fixtures.some((f) => f.id === id));
+      const i = this.show.groups.findIndex((x) => x.id === g.id), n = { ...JSON.parse(JSON.stringify(g)), fixtures } as Group;
+      if (i >= 0) this.show.groups[i] = n; else this.show.groups.push(n);
+    }
+    numberFixtures(this.show.fixtures);
+    this.show.meta.basedOn = basedOnOf(main);
+    this.prune();
+    this.pointAtWhatIs();
+    this.sayOutOfRange();
+    this.engine.refresh();
+    this.markDirty(0);
+    void this.variants.look();
+    return { changed, added, removed: plan.removed.length, groups: plan.groups.length };
   }
   // A light that becomes another kind (a PAR replaced by a flame projector) gets that kind's name, so
   // "Armed: PAR 4 can fire now" doesn't name a PAR. Another PAR for a PAR keeps its name.

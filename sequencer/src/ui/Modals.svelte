@@ -40,6 +40,7 @@
     PatchCsv: lazy(() => import('./PatchCsv.svelte')),
     MyFixtures: lazy(() => import('./MyFixtures.svelte')),
     MyLooks: lazy(() => import('./MyLooks.svelte')),
+    PatchFrom: lazy(() => import('./PatchFrom.svelte')),
   };
   import { app } from '../app.svelte';
   import { ui } from './ui.svelte';
@@ -78,6 +79,7 @@
 {:else if ui.modal === 'guide'}<Lazy of={L.Guide} modal onclose={close} />
 {:else if ui.modal === 'basics'}<Lazy of={L.Basics} modal onclose={close} />
 {:else if ui.modal === 'guest' && !app.locked}<Lazy of={L.GuestDialog} modal onclose={close} />
+{:else if ui.modal === 'patchFrom' && !app.locked && !app.playOnly}<Lazy of={L.PatchFrom} modal onclose={close} />
 {:else if ui.modal === 'fitRig' && !app.locked}<Lazy of={L.FitRig} modal onclose={close} />
 {:else if ui.modal === 'patchCsv' && !app.locked}<Lazy of={L.PatchCsv} modal onclose={close} />
 {:else if ui.modal === 'myFixtures' && !app.locked}<Lazy of={L.MyFixtures} modal onclose={close} />

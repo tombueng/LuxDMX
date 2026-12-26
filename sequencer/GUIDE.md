@@ -2569,6 +2569,24 @@ name. Lists, cues or effects a file's buttons, timeline moments or look between 
 doesn't have are taken off when it opens, and that's said. Copy and paste works between shows too (cues find their
 lights by name).
 
+**A seasonal copy that keeps up** (the Christmas or Easter service made from the Sunday one): make
+it with **Duplicate** on the Sunday show's card. The copy remembers what it's a copy of (its card says
+*copy of "Sunday service"*), and when the Sunday show's patch changes later (an address fixed, a
+light replaced or added, a group changed), the copy says so when it opens (*"Sunday service" has 2
+patch changes this copy hasn't got*, with **Look…**) and Shows says it on top while it's open, with
+**See them and bring them over…**. **Bring the patch over** (also a button in Shows, and Ctrl+K
+"variant") lists what would change first, in the words of What changed (*Light 2 D 2: address 0.2 →
+0.10*, a new light, one gone), then **Bring 2 changes over** takes the Sunday show's patch: its lights
+as they're set up there (address, mode, type, name, number, place, setup; another type or mode
+refits their looks like a type change does), the lights it has and the copy hasn't (dark in the
+copy's looks), the ones it no longer has (only those the copy got from it) and its groups. The copy's
+own lights (the tree) and all its cues, looks, lists and pages stay as they are. One Undo takes it
+back. For a copy made before this (or from another show altogether) pick the show in **From**: it
+works the same, except that lights only that show has always come in (the copy can't tell a light
+it left out on purpose; Undo, or delete it again). Lights are matched by their own ids, which
+Duplicate and Keep both keep; a show built separately with the same names isn't matched. Cue changes
+aren't brought over (yet): copy and paste cues between the shows for that.
+
 **My looks** (the menu ⋯, Ctrl+K "my looks"): your own looks for every show in this browser, the
 "Warm bar", "Shop window night" or "First dance" you'd otherwise build again for each client. A
 cue's menu has **Keep in My looks (for other shows)**, and My looks has **Keep the programmer as a

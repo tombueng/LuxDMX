@@ -10,6 +10,7 @@ import { deleteVersions } from '../store/versions';
 import { CURRENT_SHOW, LOST, SHOWS_HERE } from '../store/kept';
 import { stageSvg } from '../ui/thumb';
 import { newId } from './ids';
+import { basedOnOf } from '../model/variant';
 import type { app as theApp } from '../app.svelte';
 
 type App = typeof theApp;
@@ -337,6 +338,7 @@ export function setShowId(app: App, id: string) {
   app.othersPlay = false;
   CURRENT_SHOW.set(id);
   app.versions.opened();
+  void app.variants.look(true);
 }
 
 export async function duplicateShow(app: App, id: string) {
@@ -344,6 +346,8 @@ export async function duplicateShow(app: App, id: string) {
   const text = id === app.showId ? fileText(app) : await readBest(id);
   if (!text) return;
   const s = parseShow(text);
+  // (a copy says what it's a copy of: it can take the main show's patch later, R38-10)
+  if (s.meta.id) s.meta.basedOn = basedOnOf(s);
   s.meta.name = `${s.meta.name} (copy)`;
   s.meta.id = newId('show');
   await writeShow({ ...(app.shows.find((x) => x.id === id) ?? metaOf(app, s)), id: newId('s'), name: s.meta.name, modified: new Date().toISOString() }, serializeShow(s));
