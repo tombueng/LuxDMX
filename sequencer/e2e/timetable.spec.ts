@@ -1,7 +1,7 @@
 // The timetable (the bar persona): looks by the clock, a tablet switched on later picking up what
 // should be on, and the next change on the Live header. Measured on the engine and the wire.
 import type { Page } from '@playwright/test';
-import { openConnected, resetFake, channels, test, expect, startTemplate } from './helpers';
+import { openConnected, resetFake, channels, stored, test, expect, startTemplate } from './helpers';
 
 test.beforeEach(async () => { await resetFake(); });
 
@@ -43,7 +43,9 @@ test('a time that comes plays its look; a later one shows as next; switched on l
   await page.locator('.top .modes').getByRole('tab', { name: 'Live' }).click();
   await expect(page.locator('.live .chip.nextup')).toContainText(second);    // (by the real clock it's still a minute away)
   // the tablet is switched off and on again (a fresh start, not a reload): the look comes back by itself
-  await page.waitForTimeout(800);
+  // (once what plays is kept: it's written with the show's save, no fixed wait; T-1)
+  await stored(page);
+  await expect.poll(() => page.evaluate(() => { const id = (window as any).__luxdmx.showId, d = JSON.parse(localStorage.getItem(`luxdmx.seq.lastplay.${id}`) ?? '{}').data; return !!d?.lists?.some((l: any[]) => l[1] === 1); })).toBe(true);
   await page.goto('about:blank');
   await page.goto('/');
   await expect.poll(() => live(page), { timeout: 10000 }).toBe(second);

@@ -1382,19 +1382,25 @@ class App {
   // without its fade or actions: the box has been holding a look all along.
   private schedAt = -1e9;
   schedLast = 0;            // when it last looked (ms since 1970); 0: not since the app started
+  private schedWant: Date | null = null;
   runSchedule(now = new Date()) {
     if (!this.started || this.coldPending) return;
     // One tab runs the timetable: the one holding the show's output. A second tab on the same show
     // only watches, and takes over once the first is closed (its red bar then works again too).
     if (hasLocks() && !(this.outLock && this.outLockFor === this.showId)) {
+      // (a look asked for while the lock is still being asked for isn't lost: the newest one runs
+      // once it's there; a busy machine took long enough for a whole minute's change to be dropped)
+      if (!this.schedWant || now.getTime() > this.schedWant.getTime()) this.schedWant = now;
       if (this.schedAsking) return;
       this.schedAsking = true;
       const was = this.othersPlay;
       void this.takeOutput().then((got) => {
         this.schedAsking = false;
         this.othersPlay = !got;
+        const want = this.schedWant ?? now;
+        this.schedWant = null;
         // taking over: from where the other tab got to (what it played isn't played again)
-        if (got) { if (was) this.schedLast = 0; this.runSchedule(now); }
+        if (got) { if (was) this.schedLast = 0; this.runSchedule(want); }
       });
       return;
     }
