@@ -1130,7 +1130,15 @@ Three more demos come with their own room on the 3D stage:
   house version back as one step and keeps the guest's show in Versions (*Before going back to …*);
   on stage stays as it was. **Undo** on its message brings the guest's show and guest mode back. A
   reload or a power cut comes back in guest mode. Versions has **Pin** and **Unpin** for any version;
-  the one guest mode comes back to can't be unpinned while it's on.
+  the one guest mode comes back to can't be unpinned while it's on. The house show is protected
+  everywhere while a guest is on: its card in Shows has no Delete and no Rename (an orange *house
+  show* chip instead), deleting another show never takes the house version with it, a backup or a
+  show file of it only offers **Keep both** (never Replace it), and **Go back to this** in Versions
+  is refused for it. If the browser cleared the house version (Chrome short of disk, a private window
+  reloaded), guest mode says so at the start and guards the show as it is from then on; **End guest
+  mode** with the PIN always ends it, says nothing could be put back, and leaves the show as it is.
+  In a private window, starting guest mode warns that the house version lasts only while the page is
+  open.
 - **A guest's show on the house rig**: their file has their lights at their addresses, the house has
   its own. Open their file (Shows, **Open a show file…**): when it has other lights than the show that
   was open, the *Opened* message asks *play it on that rig?* with **Fit it to the rig here…**. Also in
@@ -2514,7 +2522,15 @@ Shows are saved in the browser as you go (the show manager lists them, with a pi
 stage). The top bar says **…** for the moment a save is on its way and **saved** once it's
 written (on a tablet a green tick by the show's name, the word for a screen reader); the write comes right after the change is drawn, so a Record on a long list shows its card
 first (closing or reloading the tab writes what's waiting at once). If the browser won't keep it (its storage full, or blocked), the top bar says **not saved**
-in red: save the show as a file then. To move a show to another computer or keep a backup, save it as a file: that's an open,
+in red: save the show as a file then. **saved** only ever means the browser's own store has it. When
+that store is full but the small quick copy still fits (the usual case: it's counted separately), the
+top bar still says **not saved**, and a warning says the changes are only in a quick copy, with **Back
+up all shows** right there: back up, then free some space in Shows (old shows, songs nothing uses).
+Opening another show then doesn't lose them: the show is kept aside under its own name (*"Sunday
+service" is kept aside*), its card stays in Shows, a backup has it, and opening it again brings it
+back as it was. It goes back into the store by itself as soon as there's room (a show deleted, space
+freed, the next edit, or a minute later). If there isn't even room to keep it aside, opening another
+show asks first: **Save as file, then go on** or **Stay on this show**. To move a show to another computer or keep a backup, save it as a file: that's an open,
 documented JSON format, see [FORMAT.md](FORMAT.md). **Send to another device** (Shows, or the More
 menu on a tablet or phone) hands the file to the share sheet (Nearby Share, AirDrop, mail) where
 there is one, and downloads it where there isn't. On the other side, "Open a show file", or just
@@ -2560,20 +2576,50 @@ warning. The top bar never says *On stage* while no box takes it: then it says *
 (on a phone *No box*).
 
 **Back up all shows** (Shows, or Ctrl+K "backup") saves every show in this browser in one
-`luxdmx-backup-<date>.zip`, with My fixtures and My looks. Each show is in it as an ordinary show file, so one
-can be opened on its own too. **Open a backup…** brings them back: a show that isn't here comes
+`luxdmx-backup-<date>.zip`, with My fixtures and My looks, the pinned versions of each show (the
+house version of guest mode, every version kept by hand), the settings that matter on a show day
+(**Stay on this version**, **Dim**, **Bright for the sun**, what the app opens on) and which show was
+open. The tick beside it, **with the songs and 3D venues (about … MB)**, puts the songs' audio and
+your own 3D venues in too (off by default: they're megabytes). Each show is in it as an ordinary show
+file, so one can be opened on its own too. A show the backup can't read from this browser isn't
+skipped quietly: a warning names it (*Not in the backup: "Bar" couldn't be read*), and its card
+doesn't count as backed up. **Open a backup…** brings them back: a show that isn't here comes
 in as it is; one that is (the same show, or another of that name) is asked about first: **Keep
 both** adds the backup's as "(from the backup)", **Replace it** puts it in place of the one here,
 Cancel leaves that one out. A show that's the same as the backup's goes by without a question, and
-nothing is ever written over unasked. A backup dropped on the window or picked in "Open a show
-file" is put back the same way. A browser can clear what it keeps (Safari after seven days
-without a visit, Chrome when the disk is short): the app asks it once to keep the shows for good,
-and if it won't, Shows says so next to the backup buttons ("The browser may clear these one day:
-keep a backup"), the top bar's tick is orange with that in its title, and it's said once where
-you'll see it, on **Your show is ready** and on Live, with **Save a copy** right there (on an iPad
-or iPhone: put the page on the Home Screen, then Safari keeps it). **Got it** or a copy saved and
-it isn't said again in this browser. A show's card says **changed since it was saved as a file** once it has been
+nothing is ever written over unasked. The pinned versions go back to their shows, the settings are
+set as they were (the message says which: *Stay on this version on, Dim on*), the songs and venues
+go back into the browser, and when the app was on a blank show (a wiped browser starts with one) the
+show that was open opens in its place. An older backup opens as it always did, and the message says
+it has no versions or settings in it. A backup dropped on the window or picked in "Open a show
+file" is put back the same way.
+
+A browser can clear what it keeps: Safari after seven days without a visit (unless the app is on
+the Home Screen, or in the Dock on a Mac), Chrome when the disk is short. The app asks it to keep the
+shows for good, and asks again at the moments that change its answer: Chrome and Safari never show a
+question for it, they decide by how much the site is used, so a first visit is nearly always a no
+and a month of Sundays later can be a yes. It asks at the first start, then every few starts or few
+days, when the app is installed, when the browser was found to have cleared things, and when Shows
+is opened (at most once an hour); never again once Firefox was told no. Shows says where it stands,
+in its storage line: *Kept for good* or *Not kept for good: this browser may clear these one day*,
+with **Ask the browser again**, and on Safari the seven-day rule in plain words. When it won't keep
+them, Shows also says so next to the backup buttons ("The browser may clear these one day: keep a
+backup"), the top bar's tick is orange with that in its title, and a note says it where you'll see
+it, on **Your show is ready** and on Live, with **Back up all shows** right there (on an iPad or
+iPhone: put the page on the Home Screen, then Safari keeps it). **Got it** puts it off for a week; it
+comes back when a show has had changes in no file for two weeks (the backup nudge below), so the
+next volunteer on the booth laptop sees it too. A show's card says **changed since it was saved as a file** once it has been
 saved as a file (or in a backup) and changed after that.
+
+**When the browser cleared it anyway.** Chrome clears a site's store (shows, versions, songs) when
+the disk runs short, and the small quick copy of the open show survives it, so the open show comes
+back and everything looks fine. The app notices: at the start it compares what the store has with
+what it had last time, and when shows are missing that nobody deleted here it says so, plainly and
+until you've seen it: *This browser cleared what the app had saved … Gone from here: the show "Bar",
+the versions of every show, the pinned version "Normal Sunday" and the songs kept here. The open show
+"Sunday service" came back from its quick copy. Open a backup file to bring the rest back*, with
+**Open a backup…** on the warning and in Shows (**Got it** there once you've dealt with it; opening a
+backup does that too).
 
 Many shows for many clients: each card can say who the show is for or where it plays (the people
 button on the card, **Client or venue**: "Hotel Krone, bar"; kept in the show file, `meta.client`,
@@ -2661,11 +2707,18 @@ back)…*) or Ctrl+K "versions". Each one says when, why, and how many lights an
   what did the designer change on the other laptop last night.
 - **Go back to this** puts the show back as it was in that version, as one Undo. The show as it
   was a moment ago is kept as a version first (*Before going back to today 14:02*), so going back
-  is never a loss. The boxes, the show's name and a lock's PIN stay as they are now.
+  is never a loss. The boxes, the show's name and a lock's PIN stay as they are now. When the
+  browser's storage is full and it can't be kept, it asks first (*Couldn't keep the show as it is
+  now*): **Save as file, then go back**, **Go back anyway** (Undo is then the only way back, and it
+  goes with the tab) or Cancel; the message after it never claims a version that wasn't kept. The
+  same for a file or a backup replacing a show: it asks before replacing one it couldn't keep.
 
 They're kept in this browser's IndexedDB, packed small (a 500 KB play is about 30 KB): up to 40 a
-show or 10 MB, the oldest go first (pinned ones never, and they don't count); deleting the show deletes its versions. They aren't in a show
-file or a backup. A browser that doesn't let the app keep them (some private windows) keeps them
+show or 10 MB, the oldest go first (pinned ones never, and they don't count); deleting the show deletes its versions. When the
+store is full, the oldest automatic versions of every show go first to make room (half of them,
+never a pinned one or one kept by hand), and that's said; when even that doesn't help, a warning
+says versions can't be kept now, and the dialog counts the ones that couldn't. They aren't in a show
+file; a backup has the pinned ones. A browser that doesn't let the app keep them (some private windows) keeps them
 only while the page is open, and the dialog says so.
 
 **The same show in two tabs** (a bookmark opened twice): the last tab to save wins. The top bar

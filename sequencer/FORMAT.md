@@ -1104,7 +1104,7 @@ and colours of `intensity`, `white`, `amber`, `uv`, `cct`, `pan`, `tilt`, `strob
 `iris`, `frost`, `color` and single `cells` (no presets, no `raw`, no wheel slots, no fog or machine
 attributes). `fade` is seconds (0 to 60). A reader leaves out what it can't use (a light of kind
 `fog` or `sfx`, values outside 0 to 1 are brought into range, a look with no light left goes).
-A backup of all shows (`luxdmx-backup-<date>.zip`, STORAGE.md) carries them as `my-looks.json`, named by `looks` in its `backup.json`.
+A backup of all shows (`luxdmx-backup-<date>.zip`, STORAGE.md) carries them as `my-looks.json`, named by `looks` in its `backup.json`. Since R38-6 a backup also carries each show's pinned versions (ordinary show files under `versions/`), a few browser settings and, when asked for, the songs and 3D venues; its manifest is described in STORAGE.md (*A backup's manifest*). The show format itself didn't change for that (still 1.13.0).
 
 ## A show with its songs (.luxdmx.zip)
 
