@@ -34,6 +34,14 @@ describe('the JSON Schema', () => {
     bad.meta.basedOn = { name: 'Sunday service', at: 'x' };
     expect(validate(bad)).toBe(false);
   });
+  it('accepts a light that runs the other way (reversed, 1.15.0) and refuses reversed: false', () => {
+    const s: any = TEMPLATES[0].build();
+    s.fixtures[0].reversed = true;
+    expect(check(s)).toEqual([]);
+    const bad = JSON.parse(serializeShow(JSON.parse(JSON.stringify(s))));
+    bad.fixtures[0].reversed = false;
+    expect(validate(bad)).toBe(false);
+  });
   it('rejects what a reader can not play', () => {
     const s: any = TEMPLATES[0].build();
     s.fixtures[0].address = 600;

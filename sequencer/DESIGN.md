@@ -56,7 +56,11 @@ model, change a mode: the show still works.
 - **Patch**: fixture instance = type + mode + universe + address + a name + a position on the stage.
   Universes map to output targets (see "Several nodes").
 - **Groups**: ordered selections. The order matters for effects (spread runs along it); a group can
-  also carry a 2D layout for matrix effects.
+  also carry a 2D layout for matrix effects. Inside one light with cells the order is where each
+  cell sits, not its data order (R39-3): a ring's or a matrix's LEDs by their column (round a ring
+  by their angle), a bar or a library strip from its right end when it's `reversed`. The engine
+  works that out once per effect setup (`slotsOf` in model/pixelLayout.ts) and runEffect counts
+  along it; their dice (twinkles, sparks) go by the same place, so a mirrored strip mirrors them too.
 - **Palettes** (presets): named colour / position / beam looks per fixture. Cues reference palettes,
   so changing the "blue" palette changes every cue that uses it. This is the thing that makes big
   shows editable.

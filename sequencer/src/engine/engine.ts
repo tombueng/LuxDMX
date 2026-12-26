@@ -12,7 +12,7 @@
 import { isHeld, enableValue, isGated, isLaser, isMachine, isProgramChannel, laserGated, programChannels, programSafe, rawSnaps, MACHINE_PROGRAMS, MAX_ON, KINETIC_CTL, kineticOff } from '../model/safety';
 import { FOGGY, type Cue, type CueAction, type CueList, type Effect, type FixtureMode, type Preset, type Resolved, type Show, type Values, type Fixture } from '../model/types';
 import { byShutter, headCellsOf, shutAt, capsOf, isLooks, isPlay, modeOf, typeMap } from '../model/library';
-import { isWide, placesOfLight, spansOf } from '../model/pixelLayout';
+import { isWide, placesOfLight, slotsOf, spansOf } from '../model/pixelLayout';
 // The level blink of a strobe on a light with no strobe channel: `half` frames on, `half` off, so
 // every flash is the same length on the wire. The rate (0..1) picks how many: 1 frame each (20 Hz)
 // is too much for anybody, so 2 (10 Hz) at full, up to 10 (2 Hz) slow. `t`: seconds since the strobe's
@@ -1304,10 +1304,36 @@ export class Engine {
     // each element's light and its place on it (pixel shows and pictures use them)
     const rowOf = new Map<string, number>(), lightOf = lights();
     for (const t of targets) if (!rowOf.has(t.fixture)) rowOf.set(t.fixture, rowOf.size);
-    const where = targets.map((t) => {
-      const m = modes.get(t.fixture)!, n = t.cell === undefined ? 1 : capsOf(m).cells;
-      return { u: n > 1 ? t.cell! / (n - 1) : 0.5, row: rowOf.get(t.fixture)!, rows: rowOf.size, at: t.cell === undefined ? undefined : placesOfLight(lightOf.get(t.fixture) ?? {}, m), cell: t.cell };
+    const where: FxSetup['where'] = targets.map((t) => {
+      const m = modes.get(t.fixture)!, n = t.cell === undefined ? 1 : capsOf(m).cells, l = lightOf.get(t.fixture);
+      const at = t.cell === undefined ? undefined : placesOfLight(l ?? {}, m);
+      // (a bar or a library strip hung the other way: its cells counted from its right end, R39-3)
+      const back = !at && n > 1 && l?.reversed === true, c = back ? n - 1 - t.cell! : t.cell!;
+      return { u: n > 1 ? c / (n - 1) : 0.5, row: rowOf.get(t.fixture)!, rows: rowOf.size, at, cell: t.cell, ...(back ? { back } : {}) };
     });
+    // Along the row of lights: each LED of a ring or a matrix by where it sits, not its data order
+    // (a rainbow goes across a zigzag panel, a mirrored strip runs the other way), a reversed bar from
+    // its right end (R39-3). Only where there is one of those: otherwise the order is the targets'.
+    if (where.some((w) => w.at || w.back)) {
+      const span = new Map<string, number>(), off = new Map<string, number>();
+      targets.forEach((t, i) => { const w = where[i]; span.set(t.fixture, w.at ? slotsOf(w.at).n : t.cell === undefined ? 1 : Math.max(span.get(t.fixture) ?? 0, capsOf(modes.get(t.fixture)).cells)); });
+      let nv = 0, np = 0;
+      const offP = new Map<string, number>();
+      for (const id of rowOf.keys()) { off.set(id, nv); nv += span.get(id) ?? 1; offP.set(id, np); np += Math.max(1, capsOf(modes.get(id)).cells); }
+      targets.forEach((t, i) => {
+        const w = where[i], o = off.get(t.fixture)!, op = offP.get(t.fixture)!;
+        if (w.at) {
+          const s = slotsOf(w.at), c = t.cell!, k = s.slot[c] ?? 0;
+          w.u = s.n > 1 ? k / (s.n - 1) : 0.5; w.v = o + k;
+          // (each LED its own: along it, then up a column; round a ring its place is its own already)
+          w.pv = op + (w.at.round ? k : k * w.at.gh + w.at.gy[c]);
+        } else {
+          const c = t.cell === undefined ? 0 : Math.round(w.u * (span.get(t.fixture)! - 1));
+          w.v = o + c; w.pv = op + c;
+        }
+        w.nv = nv;
+      });
+    }
     let turn: Map<string, StageMove> | undefined;
     if (def.category === 'move' && show.settings.stageMoves) {
       turn = new Map();
@@ -1435,7 +1461,7 @@ export class Engine {
 interface FxClock { at: number; beats: number; speed?: number; tempo?: boolean; fx?: number; off?: number; pk?: string; last?: number }
 interface FxSetup {
   key: string; modes: Map<string, FixtureMode | undefined>; p: EffectParams; targets: Target[]; turn?: Map<string, StageMove>;
-  where: { u: number; row: number; rows: number; at: ReturnType<typeof placesOfLight> | undefined; cell: number | undefined }[];
+  where: { u: number; row: number; rows: number; at: ReturnType<typeof placesOfLight> | undefined; cell: number | undefined; back?: boolean; v?: number; nv?: number; pv?: number }[];
 }
 
 // Values on top of a look: like Object.assign, but channel-by-channel for raw values (setting one

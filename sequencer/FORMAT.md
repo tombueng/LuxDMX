@@ -1,10 +1,10 @@
 # The LuxDMX show format
 
 A show is one JSON file, usually named `<name>.luxdmx.json`. This document describes format
-version **1.14.0** (1.1.0 specified effects and live pages; 1.2.0 added single cells of pixel
+version **1.15.0** (1.1.0 specified effects and live pages; 1.2.0 added single cells of pixel
 lights in cues, presets, groups and effects, fixture numbers, a cue's own times for colour,
 position and beam, the console's MIDI controls, `settings.recordChanges`, a type's `physical` and
-RDM ids, and new attributes; 1.3.0 added `meta.id`, `meta.changed` and the venues' fuller `kept`; 1.4.0 added a venue's hang, room and focus, `outputs.priority`, `outputs.yield`, a song's `skip` and the set list's saved `orders`; 1.5.0 added `settings.quiet` and a live fader's `whileLocked`; 1.6.0 added a cue's `scene`; 1.7.0 added the designer's `notes` and `settings.notesRun`; 1.8.0 added a song part's own tempo (`sections[].bpm`) and a song cue's fade in counts (`fadeBeats` on a timeline `goto`); 1.9.0 added `meta.client` and `settings.contact`; 1.10.0 added `modes[].laser`; 1.11.0 added `settings.haze`, `settings.autopilot`, the `autopilot`, `energy` and `haze` specials and the `haze` fader; 1.12.0 added `settings.backTime`; 1.13.0 added a cue's `block` and `page` and a light's `purpose`, `position`, `gel`, `circuit` and `notes`. 1.14.0 added `meta.basedOn` (a copy of another show that can take its patch). A 1.0.0 reader opens newer files and keeps what it doesn't know untouched; a show with
+RDM ids, and new attributes; 1.3.0 added `meta.id`, `meta.changed` and the venues' fuller `kept`; 1.4.0 added a venue's hang, room and focus, `outputs.priority`, `outputs.yield`, a song's `skip` and the set list's saved `orders`; 1.5.0 added `settings.quiet` and a live fader's `whileLocked`; 1.6.0 added a cue's `scene`; 1.7.0 added the designer's `notes` and `settings.notesRun`; 1.8.0 added a song part's own tempo (`sections[].bpm`) and a song cue's fade in counts (`fadeBeats` on a timeline `goto`); 1.9.0 added `meta.client` and `settings.contact`; 1.10.0 added `modes[].laser`; 1.11.0 added `settings.haze`, `settings.autopilot`, the `autopilot`, `energy` and `haze` specials and the `haze` fader; 1.12.0 added `settings.backTime`; 1.13.0 added a cue's `block` and `page` and a light's `purpose`, `position`, `gel`, `circuit` and `notes`. 1.14.0 added `meta.basedOn` (a copy of another show that can take its patch); 1.15.0 added a light's `reversed`. A 1.0.0 reader opens newer files and keeps what it doesn't know untouched; a show with
 cells says so in `requiredFeatures`, so an older reader refuses it instead of playing it wrong). The TypeScript types in `src/model/types.ts` are the same thing in code.
 
 The format is open: read it, write it, generate it from a script. Nothing in it is encrypted or
@@ -300,6 +300,11 @@ the deck, by its kind, under its 2D place):
 - `layout`: a ring or a matrix wired or hung differently from its type, the same shape as a mode's
   `layout` (below the channel list above). It counts only when it has as many pixels as the type's
   layout; one that doesn't is ignored and the type's is used. Optional, set by the light's LEDs tab.
+- `reversed` (optional, `true`, 1.15.0): a light with cells but no ring or matrix of its own (a
+  pixel bar, a strip from the library) hung or wired the other way round: its first cell is at the
+  right as you look at it. Effects run along it by where each cell is, and the stage draws it that
+  way; the DMX is the same. Ignored on a ring or a matrix (their wiring is `layout`). Set by the
+  light's LEDs tab.
 
 ### Venues
 

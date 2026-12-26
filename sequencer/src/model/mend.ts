@@ -539,6 +539,8 @@ function mendFixture(f: Obj, note: Note): boolean {
   // its own ring or matrix layout: well-formed or gone (whether it fits the type's pixels is
   // checked where it's used: one that doesn't is ignored, the type's counts)
   if (f.layout !== undefined) { const l = cleanLayout(f.layout); if (l) f.layout = l; else { delete f.layout; note(`${where}: its own LED layout can't be used, it has its type's`); } }
+  // the other way round: true or nothing
+  if (f.reversed !== undefined && f.reversed !== true) delete f.reversed;
   // how its LEDs light, set by hand: in range or gone (the box's or the usual then)
   if (f.led !== undefined) { const c = cleanCurve(f.led); if (c) f.led = c; else delete f.led; }
   // the real light it is (RDM): a well-formed UID or none

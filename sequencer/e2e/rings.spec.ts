@@ -526,11 +526,12 @@ test("the stage draws a disc as its LEDs light: at the box's brightness 150 a di
   await expect.poll(() => litPixels(page)).toBe(241);
 });
 
-test('a pixel strip has the LEDs tab for how its LEDs light, without a wiring to set', async ({ page }) => {
+test('a pixel strip has the LEDs tab for how its LEDs light and which way it runs, without a ring\'s wiring to set', async ({ page }) => {
   await openConnected(page);
   await patch(page, 'gen-strip60', 1, 12, 'Strip');
   const dlg = await ledsTab(page, 'Strip');
   await expect(dlg.getByRole('heading', { name: 'How the LEDs light' })).toBeVisible();
+  await expect(dlg.getByRole('heading', { name: 'Which way it runs' })).toBeVisible();
   await expect(dlg.getByRole('heading', { name: "How it's wired" })).toHaveCount(0);
   await expect(dlg.getByTestId('led-from')).toContainText('As a LuxDMX pixel port comes');
   await dlg.getByLabel('Gamma').fill('1');

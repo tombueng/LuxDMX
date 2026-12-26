@@ -140,6 +140,27 @@ export function layoutOfLight(f: { layout?: PixelLayout }, m: FixtureMode | unde
   if (!base) return undefined;
   return f.layout && layoutCells(f.layout) === base.n ? f.layout : m!.layout;
 }
+// Where each LED sits along its light, for the effects that run along a row of lights (a rainbow,
+// a chase, Fire 2012: R39-3). On a matrix or a strip it's its column: the rows go together, left to
+// right as you look at it, however it's wired. On a ring it's round from the top, clockwise as you
+// look at it, the rim's ring first. `n`: how many places there are along it.
+const slotsMade = new WeakMap<Places, { slot: Uint16Array; n: number }>();
+export function slotsOf(at: Places): { slot: Uint16Array; n: number } {
+  const had = slotsMade.get(at);
+  if (had) return had;
+  const slot = new Uint16Array(at.n);
+  let n = 0;
+  if (!at.round) { for (let i = 0; i < at.n; i++) slot[i] = at.gx[i]; n = at.gw; }
+  else {
+    const per = new Array<number>(at.lanes).fill(0), off = new Array<number>(at.lanes).fill(0);
+    for (let i = 0; i < at.n; i++) per[at.lane[i]]++;
+    for (let l = at.lanes - 1; l >= 0; l--) { off[l] = n; n += per[l]; }
+    for (let i = 0; i < at.n; i++) { const c = per[at.lane[i]]; slot[i] = off[at.lane[i]] + (Math.round(at.ang[i] * c) % c); }
+  }
+  const out = { slot, n: Math.max(1, n) };
+  slotsMade.set(at, out);
+  return out;
+}
 export function placesOfLight(f: { layout?: PixelLayout }, m: FixtureMode | undefined): Places | undefined {
   const base = placesOf(m);
   return base && f.layout && layoutCells(f.layout) === base.n ? placesFor(f.layout) : base;

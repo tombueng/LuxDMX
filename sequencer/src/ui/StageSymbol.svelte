@@ -63,21 +63,23 @@
 {:else if kind === 'bar'}
   {@const n = app.caps(f.id).cells}
   {@const bw = barW ?? size * 2.2}
+  <!-- (hung the other way round: cell 1 at the right, R39-3) -->
+  {@const pos = (i: number) => (f.reversed === true ? n - 1 - i : i)}
   <rect x={x - bw} y={y - size * 0.55} width={bw * 2} height={size * 1.1} rx="4" fill={c.css} opacity={c.glow * 0.4} filter={blur ? 'url(#glow)' : undefined} pointer-events="none" />
   <rect x={x - bw} y={y - size * 0.42} width={bw * 2} height={size * 0.84} rx="4" fill="#1a2029" stroke={sel ? 'var(--orange)' : '#4a5463'} stroke-width={(sel ? 2.5 : 1.2) * px} />
   <!-- its cells (a long pixel strip: the pixels touch, no gaps; a long one as one picture, the
        picked ones marked over it) -->
   {#if n > STRIP_PICTURE}
     <foreignObject class="px strip" data-cells={n} x={x - bw * 0.93} y={y - size * 0.28} width={bw * 1.86} height={size * 0.56}>
-      <canvas width={n} height="1" use:paintStrip={{ l, n }}></canvas>
+      <canvas width={n} height="1" use:paintStrip={{ l, n }} style={f.reversed === true ? 'transform: scaleX(-1)' : undefined}></canvas>
     </foreignObject>
     {#each [...picked] as i (i)}
-      <rect class="px picked" data-cell={i} x={x - bw * 0.93 + (i * bw * 1.86) / n} y={y - size * 0.28} width={Math.max(0.5, (bw * 1.86) / n)} height={size * 0.56} fill="none" />
+      <rect class="px picked" data-cell={i} x={x - bw * 0.93 + (pos(i) * bw * 1.86) / n} y={y - size * 0.28} width={Math.max(0.5, (bw * 1.86) / n)} height={size * 0.56} fill="none" />
     {/each}
   {:else}
     {#each Array(n) as _, i (i)}
       {@const cc = lookColor(cellLookAt(l, i, n))}
-      <rect class="px" class:picked={sel && picked.has(i)} data-cell={i} x={x - bw * 0.93 + (i * bw * 1.86) / n} y={y - size * 0.28} width={Math.max(0.5, (bw * 1.86) / n - (n > 24 ? 0 : 2))} height={size * 0.56} rx={n > 24 ? 0 : 2} fill={cc.glow > 0.02 ? cc.css : '#232a35'} />
+      <rect class="px" class:picked={sel && picked.has(i)} data-cell={i} x={x - bw * 0.93 + (pos(i) * bw * 1.86) / n} y={y - size * 0.28} width={Math.max(0.5, (bw * 1.86) / n - (n > 24 ? 0 : 2))} height={size * 0.56} rx={n > 24 ? 0 : 2} fill={cc.glow > 0.02 ? cc.css : '#232a35'} />
     {/each}
   {/if}
 {:else if kind === 'sfx'}

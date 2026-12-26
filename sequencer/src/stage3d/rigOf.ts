@@ -77,7 +77,7 @@ export function rigFixtureFull(f: Fixture, m: Mode, k: FixtureKind, t: FixtureTy
   return {
     id: f.id, name: f.name, kind: k, look, cells: Math.max(1, c.cells), ...(profile ? { profile } : {}), sfx, fog: c.fog, hazer: c.fog && has('haze') && !has('fog'),
     p: f.p3 ? { ...f.p3 } : shape ? shapeStanding(def.p, shape).p : def.p, rot: f.rot ? { ...f.rot } : shape ? shapeStanding(def.p, shape).rot : def.rot, shape,
-    size: shape && w ? w / Math.max(1e-6, shapeW(shape)) : size, ...(!shape && k === 'bar' ? { ...(w ? { barLen: w } : {}), ...(dims?.h ? { barFace: dims.h } : {}), ...(dims?.d ? { barDepth: dims.d } : {}) } : w && !shape && !cloth ? { scale: s1 } : {}),
+    size: shape && w ? w / Math.max(1e-6, shapeW(shape)) : size, ...(!shape && k === 'bar' ? { ...(w ? { barLen: w } : {}), ...(f.reversed === true ? { reversed: true } : {}), ...(dims?.h ? { barFace: dims.h } : {}), ...(dims?.d ? { barDepth: dims.d } : {}) } : w && !shape && !cloth ? { scale: s1 } : {}),
     ...(fixed && dims?.h ? { scaleZ: dims.h / fixed.h } : {}), ...(fixed && dims?.d ? { scaleY: dims.d / fixed.d } : {}),
     // (the light's own pan / tilt range first, then its type's; swapped when it says so)
     optics: { ...opticsOf(f, t), swap: !!f.swapPanTilt },

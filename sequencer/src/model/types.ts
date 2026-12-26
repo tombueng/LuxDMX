@@ -213,6 +213,9 @@ export interface Fixture {
   // a ring or a matrix wired or hung differently from its type: its own layout, with the same
   // number of pixels (model/pixelLayout.ts; the light's LEDs tab sets it)
   layout?: PixelLayout;
+  // a light with cells and no ring or matrix (a pixel bar, a strip from the library) hung or wired
+  // the other way round: its first cell at the right as you look at it (R39-3; the LEDs tab sets it)
+  reversed?: true;
   // how its LEDs really light, set by hand (model/ledCurve.ts: gamma, brightness 0..255, power cap
   // and current model); unset: what the box's pixel port says, or a port as it comes
   led?: { gamma?: number; bright?: number; maxMa?: number; maPerCh?: number; idleMa?: number };

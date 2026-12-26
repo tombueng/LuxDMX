@@ -2383,7 +2383,14 @@ Three more demos come with their own room on the 3D stage:
   and rows, the corner the data starts in, along the rows or the columns, zigzag; or the LEDs per
   ring, the direction and the angle. It's the light's own wiring (two of the same panel can hang
   differently); **Set up: All N of this type** gives them all the same, **Back to the type's
-  wiring** drops it. Effects, the stage and the 3D stage follow it.
+  wiring** drops it. Effects, the stage and the 3D stage follow it: the pictures, and the pixel
+  shows that run along a light too (Rainbow, Chase, Meteor rain, Flames, Dual scanner, Theatre
+  chase, Plasma and the rest go by where each LED is, so a rainbow goes across a zigzag panel
+  column by column and a mirrored strip runs the other way).
+  - **Which way it runs** (a pixel bar, a strip from the library: lights with cells but no ring or
+    matrix): **It runs the other way** for one hung the other way round, its first cell at the
+    right as you look at it. Effects run along it from there and the 2D and 3D stage draw it so;
+    the DMX stays the same. With **Set up: All N of this type** it goes for all of them.
   - **How the LEDs light** (also for a pixel strip): WS2812 pixels on a LuxDMX box go through its
     gamma and brightness and are rounded to 8 bits, so the low end of a fade is simply off (at
     brightness 150, everything below DMX 25), and over its power cap everything is dimmed together.

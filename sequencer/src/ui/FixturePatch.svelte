@@ -75,7 +75,8 @@
     app.toastUndo(`Moved ${moves.map((mv) => `${mv.name} to ${mv.to}`).join(', ')}`);
   }
   // (a ring or a matrix gets a tab for its LEDs: which way it's wired, a test picture)
-  const shaped = $derived(!!app.placesOf(id) || !!app.ledOf(id));
+  // (a ring, a matrix, a pixel light; a bar too: which way it runs, R39-3)
+  const shaped = $derived(!!app.placesOf(id) || !!app.ledOf(id) || app.caps(id).cells > 1);
   const TABS = $derived([['patch', 'Patch'], ['channels', 'Channels'], ...(shaped ? [['leds', 'LEDs']] : []), ['mounting', 'Mounting']] as [typeof tab, string][]);
 </script>
 
