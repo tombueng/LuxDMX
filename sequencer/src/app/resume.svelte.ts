@@ -8,7 +8,7 @@ import { cueNumber } from '../model/cuenum';
 import { ui } from '../ui/ui.svelte';
 import { LAST_PLAYED, PLAYING_TAB } from '../store/kept';
 import { longestFade } from '../engine/player';
-import { pickSong, songIndex, songsOf } from '../model/timeline';
+import { clockOf, pickSong, songIndex, songName, songsOf } from '../model/timeline';
 import type { app as theApp } from '../app.svelte';
 
 type App = typeof theApp;
@@ -53,10 +53,13 @@ export function savePlayback(app: App, now: number) {
   const saved = JSON.stringify({ ...JSON.parse(state), at: Date.now() });
   // (a reload also picks the song up where it was: only this tab's copy says where)
   // (and which song of the set: the show itself may not be saved yet after a Next song)
-  const tl = app.timeline.playing || app.timeline.position > 0 ? { pos: Math.round(app.timeline.position * 100) / 100, playing: app.timeline.playing, song: songIndex(app.show) } : undefined;
+  // (by its place in the set and its name: a set reordered since finds it by name)
+  const k = songIndex(app.show);
+  const tl = app.timeline.playing || app.timeline.position > 0 ? { pos: Math.round(app.timeline.position * 100) / 100, playing: app.timeline.playing, song: k, name: songName(app.show.timeline, k) } : undefined;
   PLAYING_TAB.set(tl ? { ...JSON.parse(saved), tl } : JSON.parse(saved));
-  // and for a cold start (the tablet switched off and on again): this show's, in localStorage
-  if (!app.quiet) LAST_PLAYED.of(app.showId).set(JSON.parse(saved));
+  // and for a cold start (the tablet switched off and on again, the browser restarted): this show's,
+  // in localStorage, the song too (R40-5: the cues came back, the song sat at 0:00)
+  if (!app.quiet) LAST_PLAYED.of(app.showId).set(tl ? { ...JSON.parse(saved), tl } : JSON.parse(saved));
 }
 
 // Fade out on its way (out, or back in): where it's going and in how many ms, so a reload carries
@@ -105,17 +108,10 @@ export function resumePlayback(app: App) {
   // this show was last open comes back silently if that was this evening and no other tab is
   // playing it right now (they're asked). The box has been holding that look,
   // so the same look goes out, and a fog button or the master work on it, not on black.
-  if (p) {
-    app.applyPlayback(p, false);
-    // the song goes on from where it would be by now (silently until the page is touched, if the
-    // browser wants a click before it plays sound)
-    const tl = (p as { tl?: { pos: number; playing: boolean; song?: number } }).tl;
-    if (tl && Number.isInteger(tl.song) && tl.song !== songIndex(app.show) && tl.song! >= 0 && tl.song! < songsOf(app.show).length) { pickSong(app.show, tl.song!); app.markDirty(0); }
-    if (tl && Number.isFinite(tl.pos)) app.timeline.resumeAt(tl.pos + (tl.playing ? Math.max(0, Math.min(RESUME_WITHIN, Date.now() - (p.at ?? Date.now()))) / 1000 : 0), tl.playing);
-    return;
-  }
+  // (the song goes on from where it would be by now, in applyPlayback)
+  if (p) { app.applyPlayback(p, false); return; }
   const q = LAST_PLAYED.of(app.showId).get() as Saved | null;
-  if (!q || q.id !== app.showId || !(Date.now() - (q.at ?? 0) < COLD_WITHIN) || q.quiet || !(q.lists.length || q.fx.length)) return;
+  if (!q || q.id !== app.showId || !(Date.now() - (q.at ?? 0) < COLD_WITHIN) || q.quiet || !(q.lists.length || q.fx.length || songWas(q)?.playing)) return;
   // another tab may be playing this show right now (a second tab): then this one stays quiet. The
   // tab that sends holds the show's output lock; without Web Locks the other tabs are asked.
   app.coldPending = true; app.othersPlay = false;
@@ -123,6 +119,33 @@ export function resumePlayback(app: App) {
   const go = () => { app.coldPending = false; if (!app.othersPlay && app.showId === id && app.quiet) app.applyPlayback(q!, true); };
   if (hasLocks()) app.takeOutput().then((got) => { if (!got) app.othersPlay = true; go(); });
   else { app.channel?.postMessage({ playing: app.showId, tab: app.tabId }); setTimeout(go, 300); }
+}
+
+// The song as it was saved (what was up, where, playing or not; R40-5)
+type SongWas = { pos: number; playing: boolean; song?: number; name?: string };
+const songWas = (p: unknown): SongWas | undefined => {
+  const t = (p as { tl?: unknown })?.tl as SongWas | undefined;
+  return t && typeof t === 'object' && Number.isFinite(t.pos) && typeof t.playing === 'boolean' ? t : undefined;
+};
+// The song that was up, where it is by now: playing, it played on while the page was gone, so it's
+// that much further (a reload, a crash, the browser restarted mid-song); stopped, where it stood.
+// The stage is the song's for that moment before the next frame (resumeAt, R40-9), so the look from
+// before the page went never goes out again after the tap that connects the box. Past the song's
+// end: its end, and the look between songs if the set has one. Says what it did ('' nothing).
+function resumeSong(app: App, t: SongWas | undefined, at: number | undefined, cold: boolean): string {
+  if (!t) return '';
+  const songs = songsOf(app.show);
+  let i = Number.isInteger(t.song) && t.song! >= 0 && t.song! < songs.length ? t.song! : -1;
+  // (the set reordered since, or the song renamed: by its name, then its place)
+  if (t.name && (i < 0 || songName(songs[i], i) !== t.name)) { const k = songs.findIndex((x, n) => songName(x, n) === t.name); if (k >= 0) i = k; }
+  if (i < 0) return '';
+  if (i !== songIndex(app.show)) { pickSong(app.show, i); app.markDirty(0); }
+  const P = app.timeline, name = songName(app.show.timeline, i);
+  const gone = t.playing ? Math.max(0, Math.min(cold ? COLD_WITHIN : RESUME_WITHIN, Date.now() - (at ?? Date.now()))) / 1000 : 0;
+  const pos = t.pos + gone;
+  if (t.playing && pos >= P.end - 0.05) { P.resumeAt(P.end, false); app.songEnded(); return `"${name}" played to its end meanwhile`; }
+  P.resumeAt(pos, t.playing);
+  return t.playing ? `"${name}" playing on at ${clockOf(Math.max(0, pos), false)}, where it is by now` : `"${name}" stopped at ${clockOf(Math.max(0, pos), false)}`;
 }
 
 export function takeOutput(app: App): Promise<boolean> {
@@ -211,11 +234,17 @@ export function applyPlayback(app: App, p: { id: string; lists: [string, number,
   // the haze goes on after a reload (the room stays as it was); a cold start leaves it off and
   // says so: nothing starts by itself on open (R35-5)
   if (p.haze && app.hazers.length) { if (cold) ui.toast('The haze was on: tap Haze on Live to start it again', 8000); else app.hazeOn = true; }
+  // the song, where it is by now (after the lists: it puts the lists it plays where it has them)
+  const song = resumeSong(app, songWas(p), p.at, cold);
   if (p.music && !cold) app.followMusic(true).catch(() => ui.toast('Following the music needs the microphone again: tap ♪ at the top', 6000));
   // the show goes on, so does its output (a tab that hadn't played anything stays quiet)
   if (!p.quiet) app.quiet = false;
   app.coldStart = cold;
-  if (p.lists.length || p.fx.length) {
+  if (song) {
+    const at = cold ? new Date(p.at ?? Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+    const unsent = cold && !app.bridges.some((b) => b.state === 'ready') ? '. Connect the box to send it' : '';
+    queueMicrotask(() => ui.toast(cold ? `Back on as it was at ${at}: ${song}${unsent}` : `Picked up where it was: ${song}${editing ? `. ${editing}` : ''}`, 6000));
+  } else if (p.lists.length || p.fx.length) {
     const l = app.show.cueLists.find((x) => x.id === p!.lists[0]?.[0]);
     // said for the list GO plays (the show, not the house lights that happened to start last)
     const g = app.liveList, gs = g ? p.lists.find(([id]) => id === g.id) : undefined;

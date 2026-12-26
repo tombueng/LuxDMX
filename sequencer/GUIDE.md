@@ -985,7 +985,12 @@ Three more demos come with their own room on the 3D stage:
   same bar asks for the one tap that connects the box again while the show is locked or picked
   up. A tablet switched off and on again (within 3 hours, and only if no other tab is playing the
   show) puts back what was playing, at once, so the box gets the same look it has been holding and
-  nothing dips. With nothing to put back
+  nothing dips. A song that was playing on the Timeline comes back too: the song that was up,
+  playing on where it would be by now (a browser that restarted 20 s into the second chorus picks
+  up 20 s further on, the cue for that moment on stage before the tap that connects the box, so the
+  box never gets the look from before the restart), and Play pauses it rather than starting it over.
+  A song that would have ended meanwhile stands at its end (and the look between songs, if the set
+  has one). After a crash and Reload the same: the first frame is the song's cue for now. With nothing to put back
   it sends nothing until something plays. A reload keeps a waiting cue's countdown where it was.
   Left alone for weeks (a shop or Halloween window): a browser restart needs that one tap before
   the timetable reaches the box again (browsers only open the box's window from a tap). Until
@@ -1810,7 +1815,7 @@ Three more demos come with their own room on the 3D stage:
   and ♪, and the box popups reconnect by themselves, no click. A phone remote carries on too. Only
   a reload of that tab within ten minutes (a tab that crashed and was reloaded a little later
   included: the song carries on where it would be by now); a copy of the tab starts dark, and opening the app fresh
-  puts back what was playing only within 3 hours (see "When the lights stop getting anything").
+  puts back what was playing (the song too, where it would be by now) only within 3 hours (see "When the lights stop getting anything").
 - **Undo says what it undid** ("Undone: light “Par 3” removed"). It goes back up to 1000 steps (a
   step keeps only what changed, so a big play gets them all), and the last 300 or so survive a
   reload of the tab. The boxes aren't part of it: undo never takes one away.
