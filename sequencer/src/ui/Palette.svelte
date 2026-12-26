@@ -69,6 +69,8 @@
     cmd('Add fixtures…', 'plus', () => (ui.modal = 'addFixtures'), undefined, 'add lights light lamps par patch new');
     cmd('Add an effect…', 'effect', () => (ui.modal = 'effects'));
     if (!app.locked) { if (app.guest.on) cmd('End guest mode: the house version back…', 'unlock', () => void app.guest.end(), undefined, 'guest end house version festival'); else cmd('Guest mode: what a guest may do, a house version to come back to…', 'lock', () => (ui.modal = 'guest'), undefined, 'guest festival band visiting lighting operator house version restrict permissions'); }
+    // (handing over between volunteers, R38-8)
+    if (!app.locked) cmd(app.rota.name ? `Who's on today: ${app.rota.name}…` : "Who's on today…", 'group', () => void app.rota.ask(), undefined, 'who is on today name volunteer handover rota author versions changed by');
     if (!app.locked && app.show.fixtures.length && app.shows.some((s) => s.id !== app.showId && s.fixtures > 0)) cmd("Play this show on another show's rig (a guest's show on the house lights)…", 'link', () => { ui.fitFrom = ''; ui.modal = 'fitRig'; }, undefined, 'fit map guest house rig patch venue onto lights swap translate import');
     // (first steps for a beginner, R32-10/11)
     cmd('Find my box on the network…', 'link', () => ui.basics('box'), undefined, 'box address ip find network dmx-gateway local wifi setup cannot connect not found');

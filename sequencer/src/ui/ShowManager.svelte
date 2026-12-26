@@ -19,6 +19,7 @@
   import { safariClears } from '../store/keepStorage';
   import { lostText } from '../app/persist.svelte';
   import { pickBackup } from './pickBackup';
+  import HandoverBar from './HandoverBar.svelte';
 
   let { onclose }: { onclose: () => void } = $props();
   let renaming = $state<string | null>(null);
@@ -153,6 +154,7 @@
     {#if err}<span class="err">{err}</span>{#if newer}<button class="primary" onclick={() => void updateForNewer()}>{updateLabel()}</button>{/if}{/if}
   </div>
 
+  <HandoverBar where="shows" />
   <label class="opens">When the app opens: <select value={start} onchange={(e) => { start = (e.currentTarget as HTMLSelectElement).value as typeof start; START_WITH.set(start); }} aria-label="When the app opens">
     <option value="mine">my show (the demo until I have one)</option><option value="demo">always the demo show</option><option value="empty">an empty show</option><option value="last">what was open last</option>
   </select> <button class="ghost link" onclick={() => { onclose(); void playDemo(true, true); }}>Play the demo with its intro</button></label>

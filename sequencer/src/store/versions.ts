@@ -20,6 +20,8 @@ export interface VersionMeta {
   size: number;            // bytes stored
   sum: string;             // a fingerprint of the text (the same show twice in a row isn't kept twice)
   pinned?: true;           // a pinned one (the house version, R32-4): never goes for the limits below
+  by?: string;             // who was on when it was kept ("who's on today", R38-8), when a name was given
+  normal?: true;           // the normal one ("Normal Sunday", R38-8): what the start compares the show with; one per show, pinned
 }
 interface DataRec { id: string; enc: 'gzip' | 'text'; data: ArrayBuffer | string }
 
@@ -117,13 +119,35 @@ export async function pinVersion(id: string, on: boolean, label?: string): Promi
   const m = d ? await req(d.transaction('meta', 'readonly').objectStore('meta').get(id) as IDBRequest<VersionMeta | undefined>) : mem.meta.get(id);
   if (!m) return undefined;
   const n: VersionMeta = { ...m, ...(label !== undefined ? { label } : {}) };
-  if (on) n.pinned = true; else delete n.pinned;
+  // (unpinned, it can go for the limits: so it's not the normal one any more, R38-8)
+  if (on) n.pinned = true; else { delete n.pinned; delete n.normal; }
   if (!d) { mem.meta.set(id, n); return n; }
   const t = d.transaction('meta', 'readwrite');
   t.objectStore('meta').put(n);
   await done(t);
   return n;
 }
+// Change what a version says about itself (its name, who made it); undefined: it's gone
+export async function editVersion(id: string, f: (m: VersionMeta) => VersionMeta): Promise<VersionMeta | undefined> {
+  const d = await db();
+  const m = d ? await req(d.transaction('meta', 'readonly').objectStore('meta').get(id) as IDBRequest<VersionMeta | undefined>) : mem.meta.get(id);
+  if (!m) return undefined;
+  const n = f({ ...m });
+  if (!d) { mem.meta.set(id, n); return n; }
+  const t = d.transaction('meta', 'readwrite');
+  t.objectStore('meta').put(n);
+  await done(t);
+  return n;
+}
+// The normal version of a show (R38-8): this one, pinned and named; no other of the show is any more
+export async function setNormal(show: string, id: string, label: string): Promise<VersionMeta | undefined> {
+  for (const v of (await listVersions(show)).filter((x) => x.normal && x.id !== id)) await editVersion(v.id, (m) => { delete m.normal; return m; });
+  return editVersion(id, (m) => ({ ...m, label, pinned: true, normal: true }));
+}
+// The one the start compares the show with: the one made the normal one, or else the house version
+// of guest mode (the newest of either)
+export const normalOf = (list: VersionMeta[]): VersionMeta | undefined => list.find((v) => v.normal) ?? list.find((v) => v.pinned && v.why === 'house');
+
 // (`keep`: one that stays whatever show it's of, the house version guest mode comes back to, R38-3)
 export async function deleteVersions(show: string, keep?: string): Promise<void> {
   const ids = (await listVersions(show)).map((v) => v.id).filter((id) => id !== keep);

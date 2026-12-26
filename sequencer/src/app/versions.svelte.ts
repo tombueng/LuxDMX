@@ -1,16 +1,20 @@
 // When the app keeps an older copy of the show by itself (R30-3), and the list of them for the
 // open show. The copies themselves: store/versions.ts. Kept:
-// - when a session starts: the show as it opened, at the first change made in this page;
+// - when a session starts: the show as it opened, at the first change made in this page, or the
+//   first change after IDLE_MS without anybody touching the page (a booth laptop left open all week:
+//   each Sunday is a session of its own, R38-8);
 // - every EVERY_MS of editing: the show as it was before the change that comes after that time;
 // - before something big: Replace (a file or a backup over this show), Renumber, going back to a
 //   version (the show as it is now first), and by hand (Keep a version now).
 // Writing one never holds anything up: it's made from the step's text (already there) and
 // written in the background.
 import { hashText } from './history';
-import { listVersions, makeRoom, pinVersion, putVersion, memoryOnly, type VersionMeta, type VersionWhy } from '../store/versions';
+import { editVersion, listVersions, makeRoom, pinVersion, putVersion, setNormal, memoryOnly, type VersionMeta, type VersionWhy } from '../store/versions';
 import { ui } from '../ui/ui.svelte';
 
 export const EVERY_MS = 15 * 60_000;
+// this long without a click or a key: the next change starts a new session (R38-8)
+export const IDLE_MS = 12 * 3_600_000;
 
 export class Versions {
   list = $state.raw<VersionMeta[]>([]);          // the open show's, newest first
@@ -22,11 +26,35 @@ export class Versions {
   private sessionKept = new Set<string>();        // shows that got their "as it opened" this page
   private lastAt = new Map<string, number>();     // per show: when the last one was kept (ms)
   private writing: Promise<unknown> = Promise.resolve();
-  constructor(private openShow: () => string, private listed?: (show: string, list: VersionMeta[]) => void) {}
+  private lastActive = Date.now();                // the last click, key or change in this page
+  private mine: string[] = [];                    // versions kept this session (a name given later goes on them)
+  constructor(private openShow: () => string, private listed?: (show: string, list: VersionMeta[]) => void,
+    private opts: { who?: () => string; newSession?: () => void } = {}) {}
+
+  // Somebody touched the page (a click, a key, a change): after IDLE_MS of nothing, a new session
+  // starts here, so the next change keeps the show as it was again (R38-8)
+  touch(now = Date.now()) {
+    if (now - this.lastActive >= IDLE_MS) { this.sessionKept.clear(); this.lastAt.clear(); this.mine = []; this.opts.newSession?.(); }
+    this.lastActive = now;
+  }
+  // a change was made to this show in this session
+  edited(show: string) { return this.sessionKept.has(show); }
+  // A name given now ("who's on today"): it goes on the versions kept this session without one
+  async stamp(by: string) {
+    for (const id of this.mine) await editVersion(id, (m) => (m.by ? m : { ...m, by })).catch(() => undefined);
+    await this.refresh();
+  }
+  // Make a version the normal one ("Normal Sunday"): pinned, named, the start compares with it
+  async setNormal(id: string, label: string) {
+    const m = await setNormal(this.openShow(), id, label).catch(() => undefined);
+    await this.refresh();
+    return m;
+  }
 
   // A step was made in a show: `before` is its text before the change
   stepped(show: string, before: string) {
     const now = Date.now();
+    this.touch(now);
     if (!this.sessionKept.has(show)) { this.sessionKept.add(show); this.lastAt.set(show, now); void this.keep(show, before, 'session'); return; }
     if (now - (this.lastAt.get(show) ?? 0) >= EVERY_MS) { this.lastAt.set(show, now); void this.keep(show, before, 'timed'); }
   }
@@ -36,7 +64,8 @@ export class Versions {
     const run = async () => {
       let name = '', cues = 0, fixtures = 0;
       try { const s = JSON.parse(text); name = s.meta?.name ?? ''; fixtures = s.fixtures?.length ?? 0; cues = (s.cueLists ?? []).reduce((n: number, l: { cues: unknown[] }) => n + l.cues.length, 0); } catch { return undefined; }
-      const meta = { id: `v${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`, show, at: new Date().toISOString(), why, label, name, cues, fixtures, sum: hashText(text), ...(pinned ? { pinned: true as const } : {}) };
+      const by = this.opts.who?.() || '';
+      const meta = { id: `v${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`, show, at: new Date().toISOString(), why, label, name, cues, fixtures, sum: hashText(text), ...(pinned ? { pinned: true as const } : {}), ...(by ? { by } : {}) };
       let m: VersionMeta | undefined;
       try { m = await putVersion(meta, text); }
       catch (e) {
@@ -51,7 +80,7 @@ export class Versions {
           if (!this.failSaid && ['session', 'timed', 'renumber'].includes(why)) { this.failSaid = true; ui.warn("Versions of the show can't be kept now: the browser's storage is full. Back up all shows (Shows) and free some space there.", 15000); }
         }
       }
-      if (m) this.failed = 0;
+      if (m) { this.failed = 0; if (m.id === meta.id) this.mine.push(m.id); }
       if (why !== 'session' && why !== 'timed') this.lastAt.set(show, Date.now());
       if (show === this.openShow()) await this.refresh();
       return m;

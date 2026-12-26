@@ -68,6 +68,7 @@ import { copyClip, readClip } from './store/clipboard';
 import { mendFixtureType } from './model/mend';
 import { History, hashText } from './app/history';
 import { Versions, versionWhen, whySaid } from './app/versions.svelte';
+import { Rota } from './app/rota.svelte';
 import { readVersion } from './store/versions';
 import { compareShows, type Comparison } from './model/compare';
 import { NOTE_MAX, RUN_MAX, notesCsv, notesHtml, notesText } from './model/notes';
@@ -688,7 +689,12 @@ class App {
   // The undo history (app/history.ts): the show's text now (lastSnap) and patches back and forward
   readonly history = new History(UNDO_DEPTH, UNDO_BYTES);
   // Older copies of the show, kept by themselves (app/versions.svelte.ts, store/versions.ts)
-  readonly versions = new Versions(() => this.showId, (show, list) => { if (this.clearedChecked) store.notePinned(show, list.filter((v) => v.pinned).map((v) => v.label ?? `${whySaid(v).toLowerCase()} ${versionWhen(v.at)}`)); });
+  readonly versions = new Versions(() => this.showId, (show, list) => { if (this.clearedChecked) store.notePinned(show, list.filter((v) => v.pinned).map((v) => v.label ?? `${whySaid(v).toLowerCase()} ${versionWhen(v.at)}`)); void this.rota.look(); },
+    { who: () => this.rota.name, newSession: () => this.rota.newSession() });
+  // Handing over between volunteers: who's on today, and what changed since the normal version (R38-8)
+  readonly rota = new Rota(this);
+  // somebody clicked or typed: a long gap before it starts a new session (R38-8)
+  activity(now = Date.now()) { this.versions.touch(now); this.rota.touch(now); }
   // Undo starts from the show as it is now (another show, a demo that has just set itself up)
   forgetUndo() { this.history.reset(JSON.stringify(this.show)); this.canUndo = false; this.canRedo = false; }
   private recentUnis = new Map<number, number>();   // universe -> last time something was patched/driven there
@@ -835,6 +841,8 @@ class App {
     };
     for (const ev of ['input', 'change', 'pointerup', 'keyup', 'drop'])
       window.addEventListener(ev, (e) => { if (!plays(e)) this.markDirty(350, false); }, { capture: true, passive: true });
+    // (any click or key, playing too: a booth laptop left open all week starts a new session on Sunday, R38-8)
+    for (const ev of ['pointerdown', 'keydown']) window.addEventListener(ev, () => this.activity(), { capture: true, passive: true });
     // Closing the tab: save what's pending (the localStorage part is immediate). No "leave the
     // page?" question: a reload picks the show up where it was, the box holds the look meanwhile,
     // and fog goes to 0 first (fogSafe).
@@ -1664,7 +1672,7 @@ class App {
     this.changedAt = new Date().toISOString();
     const before = this.lastSnap;
     this.history.push(json);
-    if (before) this.versions.stepped(this.showId, before);
+    if (before) { this.versions.stepped(this.showId, before); this.rota.changed(); this.rota.maybeAsk(); }
     this.progMark = JSON.stringify(this.programmer);
     this.rev++;
     this.canUndo = true; this.canRedo = false;

@@ -12,6 +12,7 @@
   import Modals from './ui/Modals.svelte';
   import ConnectionBanner from './ui/ConnectionBanner.svelte';
   import UnseenBar from './ui/UnseenBar.svelte';
+  import HandoverBar from './ui/HandoverBar.svelte';
   import { app } from './app.svelte';
   import { ui } from './ui/ui.svelte';
   import Intro from './ui/Intro.svelte';
@@ -116,6 +117,7 @@
   <TopBar />
   <ConnectionBanner />
   <UnseenBar />
+  <HandoverBar />
   <!-- menus and messages sit in the main region too (they float, but a screen reader finds them) -->
   <main class="view" id="main" tabindex="-1" aria-label={app.view === 'program' ? 'Program' : app.view === 'timeline' ? 'Timeline' : app.view === 'console' ? 'Console' : 'Live'}>
     {#if open.has('program')}<div class="pane" class:laying={laying === 'program'} hidden={app.view !== 'program'} inert={app.view !== 'program'}><ProgramView /></div>{/if}

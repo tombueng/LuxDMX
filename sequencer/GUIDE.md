@@ -2703,6 +2703,25 @@ back)…*) or Ctrl+K "versions". Each one says when, why, and how many lights an
   lists, the patch (new lights, addresses, types, a light moved), groups, and a line for the rest
   (effects, live pages, the song, settings). A cue that's in the show now is a button: it's picked
   in its list on Program, nothing goes on stage.
+- **Make it the normal one** (on any version; a name is asked, *Normal Sunday* for a church or a
+  play, *The normal show* otherwise): the version the next person compares with. It's pinned and
+  has a green *normal* chip; one per show (making another one normal takes the chip off the old one,
+  and **Unpin** takes it off too). Guest mode's house version counts as the normal one when none
+  was made. While the show differs from it, the top of the page says so at the start:
+  **14 changes since "Normal Sunday"** (*Sun 21 Dec, by Anna*), with **What changed** (Versions
+  opens with that comparison), **Back to Normal Sunday** (asked first; the show as it is now is kept
+  as a version, one Undo) and **Got it** (away until the next session). Shows and Versions say the
+  same line. It's the handover for a rota: five volunteers, one booth laptop, and the one on this
+  Sunday sees what last week's person did before the pastor does.
+- **Who's on today** (at the top of Versions, or Ctrl+K "who"): an optional name. It goes on the
+  versions kept while it's set (*Kept by hand · by Anna*), also on the ones kept earlier in the same
+  session, and the *changes since* line says who changed the show (*by Anna and Ben*). It's never
+  required: the app asks once a session, in a quiet message with **Say who…**, and only where names
+  help (a show with a normal version, or versions that already have names). This browser keeps it
+  until 12 hours go by without anybody touching the page.
+- **A tab left open all week** (a booth laptop that sleeps with the app open): after 12 hours
+  without a click or a key, the next change keeps *As it opened that session* again, as a reload
+  would, and the name is asked for again. So each Sunday has its own starting point in the list.
 - **Compare with a file…** does the same against a show file (`.json`, or a `.zip` with its songs):
   what did the designer change on the other laptop last night.
 - **Go back to this** puts the show back as it was in that version, as one Undo. The show as it

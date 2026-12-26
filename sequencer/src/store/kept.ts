@@ -226,6 +226,10 @@ export const WAS_ARMED = kept('luxdmx.seq.wasArmed', 1, false, { 1: boolFromText
 export interface GuestKept { house: string; houseName: string; version: string; label: string; rules: { record: boolean; patch: boolean; boxes: boolean; lists: boolean; safety: boolean }; pin?: string; lists: string[]; at: string }
 const isGuest = (v: unknown) => v === null || (isObj(v) && typeof (v as GuestKept).house === 'string' && typeof (v as GuestKept).version === 'string' && isObj((v as GuestKept).rules) && Array.isArray((v as GuestKept).lists));
 export const GUEST = kept<GuestKept | null>('luxdmx.seq.guest', 1, null, {}, isGuest);
+// who's on today (R38-8): a name, and when somebody last touched the page; gone after 12 hours of nothing
+export const WHO_ON = kept<{ name: string; at: number } | null>('luxdmx.seq.whoOn', 1, null, {}, (v) => v === null || (isObj(v) && typeof (v as { name?: unknown }).name === 'string' && isNum((v as { at?: unknown }).at)));
+// ...and per show, who changed it when (the newest change of each name), for "changes since Normal Sunday, by Anna"
+export const EDITED_BY = keptFamily<{ name: string; at: string }[]>('luxdmx.seq.editedBy.', 1, [], {}, (v) => Array.isArray(v) && v.every((x) => isObj(x) && typeof (x as { name?: unknown }).name === 'string' && typeof (x as { at?: unknown }).at === 'string'));
 export const BOX_HANDED = kept('luxdmx.seq.handedOver', 1, false, {}, isBool, 'session');
 export const LIVING_ROOM = kept<boolean>('luxdmx.seq.livingroom', 1, false, {}, (v) => typeof v === 'boolean');
 export const GENTLE_TRY = kept<boolean>('luxdmx.seq.gentletry', 1, true, {}, (v) => typeof v === 'boolean');
