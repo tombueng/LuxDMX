@@ -1677,7 +1677,7 @@ Three more demos come with their own room on the 3D stage:
   Channels tab, or **Note it, go on**, which lists it under *Did something else (mode or channels?)*.
   **Not only the colours**: then, one part at a time, what else the light does: a light without red,
   green and blue its dimmer at a quarter, a moving head's colour wheel on a colour, a gobo in the
-  beam, pan a quarter turn to one side, tilt a quarter up or down (*Step 5 of 6: does it do this?*).
+  beam, pan a quarter turn to one side, tilt a quarter up or down (*Step 5 of 6: does it do this?*). A plain dimmer with one channel has nothing more to ask: coming on was it.
   A head that spins when it should change colour is caught here. With the mode right and still
   wrong, the channel list is: **Fix channel N in the channel list…** opens that light's Channels
   tab already editing, that channel's row marked and its *Does* in focus, with a note on what it

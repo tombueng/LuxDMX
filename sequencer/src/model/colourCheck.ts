@@ -43,9 +43,11 @@ export function checkSteps(m: FixtureMode | undefined): CheckStep[] {
   const at = (a: string) => m.channels.findIndex((c) => c.attr === a && c.cell === undefined && !c.fine);
   const out: CheckStep[] = colourSteps(m).map((s) => ({ ...s, ch: at(COLOUR_ATTR[s.key] ?? s.key), what: s.key === 'dim' ? 'the dimmer' : s.label.split(' (')[0].toLowerCase(), colour: true }));
   const off = { white: 0, amber: 0, uv: 0 };
-  // a light without RGB (a head with a colour wheel, a plain dimmer): its dimmer at a quarter
+  // a light without RGB (a head with a colour wheel): its dimmer at a quarter. Not for a light with
+  // nothing but a dimmer: coming on already showed its one channel works
   const dim = at('intensity');
-  if (!out.length && dim >= 0) out.push({ key: 'dim', label: 'Dimmed to about a quarter, nothing else changes', look: { intensity: 0.25 }, swatch: '#5c5c62', ch: dim, what: 'the dimmer', colour: false });
+  const more = m.channels.filter((c) => c.cell === undefined && !c.fine).length > 1;
+  if (!out.length && dim >= 0 && more) out.push({ key: 'dim', label: 'Dimmed to about a quarter, nothing else changes', look: { intensity: 0.25 }, swatch: '#5c5c62', ch: dim, what: 'the dimmer', colour: false });
   // the colour wheel on a colour that isn't white (the engine picks the slot nearest the colour asked)
   const wheel = at('colorWheel');
   // (only a light that doesn't mix its colours: one with RGB or CMY keeps its wheel open for them)

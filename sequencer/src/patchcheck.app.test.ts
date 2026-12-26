@@ -33,11 +33,11 @@ describe('R37-6 Check the patch walks what a light does', () => {
     expect(s[1].look.color).toEqual({ r: 1, g: 32 / 255, b: 32 / 255 });
     expect(s[2].look.gobo).toBe(0.5);                    // (Star, the second of three slots)
   });
-  it('a PAR is as before (red, green, blue, dimmer; colourSteps unchanged); a dimmer gets its dimmer; a pixel bar nothing', async () => {
+  it('a PAR is as before (red, green, blue, dimmer; colourSteps unchanged); a plain dimmer nothing (coming on showed it), a pixel bar nothing', async () => {
     const { app } = await freshApp();
     expect(keys(app.types.get('gen-drgbsms').modes[0])).toEqual(['red', 'green', 'blue', 'dim']);
     expect(colourSteps(app.types.get('gen-drgbsms').modes[0]).map((s) => s.key)).toEqual(['red', 'green', 'blue', 'dim']);
-    expect(keys(app.types.get('gen-dimmer').modes[0])).toEqual(['dim']);
+    expect(keys(app.types.get('gen-dimmer').modes[0])).toEqual([]);
     expect(keys(app.types.get('gen-bar12').modes[0])).toEqual([]);
   });
   it('a light mixing its colours keeps its wheel out of it (CMY profile: no wheel step), but its gobo and moves are walked', async () => {
