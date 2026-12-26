@@ -16,7 +16,7 @@ import { playedItems } from '../model/tempomap';
 import { clockOf, type TimelineItem } from '../model/timeline';
 import type { Fixture, Show } from '../model/types';
 import type { PyroResult } from '../engine/pyro';
-import { isOpenFireworks, isPyro, JACK_SAID, LEAD_S, NODE_STATE_SAID, pyroUsable, REVALID_GAP_S, SHORT_LEAD_S, songPlan, songWindowFrom, type JackState, type NodeHealth, type PyroShot, type SongPyroItem } from '../model/pyro';
+import { isOpenFireworks, isPyro, JACK_SAID, LEAD_S, NODE_STATE_SAID, NODES_PER_FIRE, overlaps, pyroUsable, REVALID_GAP_S, SEEN_CHECK_S, SHORT_LEAD_S, songPlan, songWindowFrom, tooManyNodes, type JackState, type NodeHealth, type PyroShot, type SongPyroItem } from '../model/pyro';
 import { applyResult, checkRun, finishRun, keepRuns, markSkipped, newRun, notOff, type PyroRunRecord } from '../model/pyroRuns';
 
 type App = typeof theApp;
@@ -75,7 +75,7 @@ export class PyroDesk {
     const byThread = this.threadSends();
     if (!byThread) for (const r of fresh) this.result(r);
     const s = byThread ? this.threadSafety : a.engine.pyro.safety;
-    if (s !== this.safety) this.safety = s;
+    if (s !== this.safety) { this.safety = s; if (s) this.seenCheck(); }
     // a list's run ends when the list stops or fades out
     for (const [k, run] of Object.entries(this.runs)) {
       if (run.kind !== 'list') continue;
@@ -172,6 +172,8 @@ export class PyroDesk {
     setTimeout(async () => {
       try { await rig.pyroAll(); } catch { /* no RDM: unknown then */ }
       checkRun(run, (f, j) => this.jack(f, j));
+      // (and how many anomalies each node counted during it)
+      for (const [id, n] of Object.entries(this.anomaliesNow(run))) run.anomalies = { ...run.anomalies, [id]: { from: run.anomalies?.[id]?.from ?? n, to: n } };
       this.last = { ...run };
       keep();
       this.sayAfter(run);
@@ -183,6 +185,34 @@ export class PyroDesk {
     const fired = run.shots.filter((s) => s.state === 'fired').length;
     const text = bad.length ? `Pyro, ${run.name}: ${bad.length} of ${run.shots.length} shot${run.shots.length > 1 ? 's' : ''} didn't go off (${fired} fired, ${n} cue${n > 1 ? 's' : ''}).` : `Pyro, ${run.name}: all ${fired} shots fired${run.checked ? ', the jacks say fired' : ''}.`;
     (bad.length ? ui.warn : ui.toast).call(ui, text, 12000, { label: 'Pyro report', run: () => (ui.modal = 'pyro') });
+  }
+
+  // ---- the safety went up: does each node of the runs see it? PYRO_STATUS byte 30 should be 1 by
+  // SEEN_CHECK_S later (a node that only has sensors can't say: not checked)
+  private seenTimer: ReturnType<typeof setTimeout> | undefined;
+  private seenCheck() {
+    clearTimeout(this.seenTimer);
+    this.seenTimer = setTimeout(async () => {
+      if (!this.safety) return;
+      const ids = new Set(Object.values(this.runs).flatMap((r) => r.shots.map((s) => s.fixture)));
+      if (!ids.size) return;
+      try { await rig.pyroAll(); } catch { return; }
+      if (!this.safety) return;
+      for (const f of this.nodes.filter((x) => ids.has(x.id))) {
+        const h = this.health(f);
+        if (h?.valid !== false) continue;
+        const text = `${f.name} doesn't see your safety: DMX off on the node (dmx on in its console), wrong universe or address, or not reachable`;
+        for (const r of Object.values(this.runs)) if (r.shots.some((s) => s.fixture === f.id) && !r.warnings?.includes(text)) r.warnings = [...(r.warnings ?? []), text];
+        this.runs = { ...this.runs };
+        ui.warn(`Pyro: ${text}`, 20000, { label: 'Pyro', run: () => (ui.modal = 'pyro') });
+      }
+    }, SEEN_CHECK_S * 1000 + 300);
+  }
+  // each node's anomaly count when a run starts (PYRO_STATUS byte 31), for its change in the run
+  private anomaliesNow(run: PyroRunRecord) {
+    const out: Record<string, number> = {};
+    for (const id of new Set(run.shots.map((s) => s.fixture))) { const f = this.app.show.fixtures.find((x) => x.id === id), a = f ? this.health(f)?.anomalies : undefined; if (a !== undefined) out[id] = a; }
+    return out;
   }
 
   // ---- before a run: what would keep it from firing, said (never blocks). `first`: seconds to the
@@ -199,6 +229,12 @@ export class PyroDesk {
     const nodes = used.map((id) => a.show.fixtures.find((f) => f.id === id)).filter((f): f is Fixture => !!f);
     if (nodes.length < used.length) out.push('a shot is on a node that isn\'t in the patch any more');
     for (const f of nodes) if (!pyroUsable(a.modeOf(f.id))) out.push(`${f.name} isn't patched as a 26-channel OpenFireworks node`);
+    // (two nodes on the same channels: the node ignores both, v0.2a)
+    for (const [x, y] of overlaps(this.nodes)) out.push(`${x} and ${y} share channels: the nodes ignore both, neither fires. Give each its own 26 channels`);
+    // (more than NODES_PER_FIRE nodes in one moment: the fleet may split it, the rest comes late)
+    const byKey = new Map<string, PyroShot[]>();
+    for (const s of run.shots) byKey.set(s.key, [...(byKey.get(s.key) ?? []), s]);
+    for (const [k, ss] of byKey) if (tooManyNodes(ss)) out.push(`${run.shots.find((s) => s.key === k)?.label}: jacks on more than ${NODES_PER_FIRE} nodes at once, the fleet may split it and fire some of them late`);
     // the nodes themselves, freshly asked (RDM through Link)
     if (link?.state === 'ready') { try { await rig.pyroAll(); } catch { /* said below */ } }
     for (const f of nodes) {
@@ -209,6 +245,8 @@ export class PyroDesk {
       for (const s of bad.slice(0, 6)) out.push(`J${s.jack} of ${f.name} (${s.label}): ${JACK_SAID[h.jacks[s.jack - 1] ?? 'unknown']}, not "match ok"`);
       if (bad.length > 6) out.push(`and ${bad.length - 6} more jacks of ${f.name} not "match ok"`);
     }
+    const an = this.anomaliesNow(run);
+    if (Object.keys(an).length) run.anomalies = Object.fromEntries(Object.entries(an).map(([k, v]) => [k, { from: v, to: v }]));
     if (out.length) { run.warnings = out; this.runs = { ...this.runs }; ui.warn(`Pyro: ${out[0]}${out.length > 1 ? ` (and ${out.length - 1} more)` : ''}`, 15000, { label: 'Pyro', run: () => (ui.modal = 'pyro') }); }
     return out;
   }

@@ -1,5 +1,5 @@
 // The OpenFireworks pyro ignition node (24 jacks) and how the sequencer talks to it. Built to the
-// node's interface, draft v0.2 (2026-12-26): /home/tomb/feuerwerk/docs/DMX_RDM_INTERFACE.md (the
+// node's interface, draft v0.2a (2026-12-26): /home/tomb/feuerwerk/docs/DMX_RDM_INTERFACE.md (the
 // firmware's side; never edited from here). Every value the owner may still change is a named
 // constant in this one file, so a change of the interface is a change of one line here (what's still
 // open is in ~/DMX/investigations/pyro/interface-notes.md; the mesh latency and SEQ RUNNING are left
@@ -67,8 +67,19 @@ export const SENSOR_VSYS = 0, SENSOR_VFIRE = 1, SENSOR_TEMP = 2, SENSOR_STATE = 
 // 0 state, 1-2 VSYS mV, 3-4 VFIRE mV, 5 temp °C signed, 6-29 J1..J24, 30 safety valid, 31 anomalies
 export const PID_PYRO_STATUS = 0x8001;
 export const PYRO_STATUS_LEN = 32;
-// RDM NACK reason while ARMED for a SET of the address or the label (v0.2)
-export const NR_WRITE_PROTECT = 0x0008;
+// RDM NACK reason while ARMED for a SET of the address or the label (v0.2a: E1.20 table A-17 0x0004;
+// 0x0008 is NR_PACKET_SIZE_UNSUPPORTED)
+export const NR_WRITE_PROTECT = 0x0004;
+// PYRO_STATUS byte 30 (the safety as the node sees it) should be 1 this long after ours went up; the
+// node drops it 0.5 s after the last frame. Not 1 then: the node doesn't see our safety (DMX off on
+// the node, which is its default; a wrong universe or address; not reachable)
+export const SEEN_CHECK_S = 1.5;
+export const SEEN_DROP_S = 0.5;
+// the fleet master sends fire to at most this many nodes per mesh command: a moment on more nodes may
+// be split and come late (v0.2a firmware notes)
+export const NODES_PER_FIRE = 5;
+// where the fleet's nodes sit by default: node n at 1 + (n - 1) x 26 (19 fit one universe)
+export const defaultAddress = (n: number) => 1 + (Math.max(1, Math.floor(n)) - 1) * FOOTPRINT;
 // sensor 3, the node's state
 export const NODE_STATE = ['safe', 'armed', 'fault', 'seq'] as const;
 export type NodeState = (typeof NODE_STATE)[number];
@@ -142,6 +153,18 @@ export function healthOf(d: PyroRdm): NodeHealth {
   const jacks = Array.from({ length: JACKS }, (_, i) => { const v = sensor(d, SENSOR_J1 + i)?.value; return v === undefined ? undefined : JACK_STATE[v] ?? 'unknown'; });
   return { state: st === undefined ? undefined : NODE_STATE[st] ?? undefined, vsys: sensor(d, SENSOR_VSYS)?.value, vfire: sensor(d, SENSOR_VFIRE)?.value, temp: sensor(d, SENSOR_TEMP)?.value, jacks, from: 'sensors' };
 }
+
+// Pyro nodes whose 26 channels overlap in the patch: the node ignores both (v0.2a), so neither fires
+export function overlaps(nodes: readonly { id: string; name: string; universe: number; address: number }[]): [string, string][] {
+  const out: [string, string][] = [];
+  for (let i = 0; i < nodes.length; i++) for (let k = i + 1; k < nodes.length; k++) {
+    const a = nodes[i], b = nodes[k];
+    if (a.universe === b.universe && a.address < b.address + FOOTPRINT && b.address < a.address + FOOTPRINT) out.push([a.name, b.name]);
+  }
+  return out;
+}
+// the moments that fire jacks on more nodes than one fire command reaches (may be split, late)
+export const tooManyNodes = (shots: readonly PyroShot[]) => new Set(shots.map((s) => s.fixture)).size > NODES_PER_FIRE;
 
 // ---- a shot: jack n of a node (a fixture of the show)
 export interface PyroShot { fixture: string; jack: number }

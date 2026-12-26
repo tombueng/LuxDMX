@@ -14,7 +14,8 @@ export interface PyroRunShot {
   went?: 'yes' | 'no' | 'unknown';   // after the run: the jack said fired / didn't / nobody could ask
   after?: JackState;      // what the jack said then
 }
-export interface PyroRunRecord { id: string; kind: 'song' | 'list'; source: string; name: string; started: string; ended?: string; shots: PyroRunShot[]; warnings?: string[]; checked?: true }
+// anomalies: each node's count (PYRO_STATUS byte 31) at the start and after the run, by fixture id
+export interface PyroRunRecord { id: string; kind: 'song' | 'list'; source: string; name: string; started: string; ended?: string; shots: PyroRunShot[]; warnings?: string[]; checked?: true; anomalies?: Record<string, { from: number; to: number }> }
 export const RUNS_MAX = 20;
 
 export function newRun(kind: PyroRunRecord['kind'], source: string, name: string, shots: (PyroShot & { key: string; label: string; at?: number })[], warnings: string[], now = new Date()): PyroRunRecord {
@@ -83,6 +84,10 @@ export function cleanRuns(v: unknown): PyroRunRecord[] | undefined {
     if (typeof x.ended === 'string') rec.ended = x.ended;
     if (Array.isArray(x.warnings)) { const w = x.warnings.filter((s) => typeof s === 'string').map((s) => s.slice(0, 300)); if (w.length) rec.warnings = w; }
     if (x.checked === true) rec.checked = true;
+    if (x.anomalies && typeof x.anomalies === 'object') {
+      const a = Object.fromEntries(Object.entries(x.anomalies).filter(([, v]) => v && Number.isInteger(v.from) && Number.isInteger(v.to) && v.from >= 0 && v.to >= 0 && v.from <= 255 && v.to <= 255).map(([k, v]) => [k, { from: v.from, to: v.to }]));
+      if (Object.keys(a).length) rec.anomalies = a;
+    }
     out.push(rec);
   }
   return out.length ? keepRuns(out) : undefined;

@@ -8,7 +8,7 @@
   import Icon from './Icon.svelte';
   import { app } from '../app.svelte';
   import { rig } from '../rdm/rig.svelte';
-  import { JACK_SAID, JACKS, NODE_STATE_SAID, type JackState } from '../model/pyro';
+  import { JACK_SAID, JACKS, NODE_STATE_SAID, overlaps, type JackState } from '../model/pyro';
   import { notOff, shotWhy, type PyroRunRecord } from '../model/pyroRuns';
 
   let { onclose }: { onclose: () => void } = $props();
@@ -18,6 +18,9 @@
   const runs = $derived([...(app.show.pyroRuns ?? [])].reverse());
   const shown = $derived<PyroRunRecord | null>(runs.find((r) => r.id === picked) ?? P.last ?? runs[0] ?? null);
   const live = $derived(Object.values(P.runs));
+  const clash = $derived(overlaps(P.nodes));
+  // a node's anomalies since the run going on started
+  const since = (fid: string, now?: number) => { const a = live.find((r) => r.anomalies?.[fid])?.anomalies?.[fid]; return a && now !== undefined && now > a.from ? now - a.from : 0; };
   const ready = $derived((app.bridgeRev, app.bridges.some((b) => b.state === 'ready')));
   async function refresh() { busy = true; try { await rig.pyroAll(); } finally { busy = false; } }
   $effect(() => { if (ready && P.has) void refresh(); });
@@ -41,6 +44,7 @@
       <p class="hint">No pyro node in the show. Add one with Add fixtures (OpenFireworks Node (24 ch), it starts on universe 100), or patch it from the rig check.</p>
     {/if}
 
+    {#each clash as [x, y] (x + y)}<p class="warns" role="alert">{x} and {y} share channels: the nodes ignore both, neither fires.</p>{/each}
     {#each P.nodes as f (f.id)}
       {@const h = P.health(f)}
       {@const d = P.device(f)}
@@ -51,7 +55,7 @@
           <span class="mono faint">{f.universe}.{f.address}</span>
           {#if h?.state}<span class="state {h.state}">{NODE_STATE_SAID[h.state]}</span>{:else}<span class="state none">no answer</span>{/if}
           {#if h}<span>VSYS {v(h.vsys)}</span><span>VFIRE {v(h.vfire)}</span>{#if h.temp !== undefined}<span>{h.temp} °C</span>{/if}
-            {#if h.anomalies}<span class="warn">{h.anomalies} anomal{h.anomalies === 1 ? 'y' : 'ies'} since it started</span>{/if}
+            {#if h.anomalies}<span class="warn" data-anomalies={h.anomalies}>{h.anomalies} anomal{h.anomalies === 1 ? 'y' : 'ies'} since it started{#if since(f.id, h.anomalies)}, {since(f.id, h.anomalies)} in this run{/if}</span>{/if}
             {#if h.valid !== undefined}<span class="faint">node's safety: {h.valid ? 'valid' : 'not valid'}</span>{/if}{/if}
         </header>
         <div class="jacks" role="list" aria-label="Jacks of {f.name}">
@@ -97,6 +101,7 @@
           {/each}
         </tbody>
       </table>
+      {#each Object.entries(shown.anomalies ?? {}) as [fid, a] (fid)}{#if a.to > a.from}<p class="warn">{P.name(fid)} counted {a.to - a.from} anomal{a.to - a.from === 1 ? 'y' : 'ies'} during it (see the node's event log).</p>{/if}{/each}
       {#if shown.warnings?.length}<details><summary>Warnings at its start</summary><ul>{#each shown.warnings as w, i (i)}<li>{w}</li>{/each}</ul></details>{/if}
     {/if}
   </div>

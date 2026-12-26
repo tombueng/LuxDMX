@@ -7,7 +7,7 @@ import Ajv2020 from 'ajv/dist/2020';
 import {
   cleanShots, DEFAULT_UNIVERSE, FIRE_CH, FIRE_HIGH, FIRE_LOW, FIRE_ON, FOOTPRINT, fromHex, healthOf, isOpenFireworks, isWriteProtect, JACKS, KEY_CH, KEY_ON,
   LEAD_S, MIN_FPS, NR_WRITE_PROTECT, openFireworksType, parsePyroStatus, PULSE_S, pyroUsable, REVALID_GAP_S, REVALID_S, SAFETY_CH, SAFETY_ON, SAFETY_STABLE_S,
-  SAFETY_WINDOW, SHORT_LEAD_S, shotsSaid, songPlan, songWindowFrom, writeNode, PID_PYRO_STATUS, RDM_MODEL,
+  SAFETY_WINDOW, SHORT_LEAD_S, shotsSaid, overlaps, tooManyNodes, defaultAddress, NODES_PER_FIRE, songPlan, songWindowFrom, writeNode, PID_PYRO_STATUS, RDM_MODEL,
 } from './pyro';
 import { PyroRun } from '../engine/pyro';
 import { applyResult, checkRun, cleanRuns, finishRun, keepRuns, markSkipped, newRun, notOff, RUNS_MAX } from './pyroRuns';
@@ -95,10 +95,28 @@ describe('RDM: a node is told by its maker\'s name and model, never by 0x7FF0 al
     expect(h.jacks.slice(0, 3)).toEqual(['ok', 'short', undefined]);
   });
   it('write protect: by the NACK code or by Link\'s words', () => {
+    expect(NR_WRITE_PROTECT).toBe(0x0004);
     expect(isWriteProtect({ ok: false, nack: NR_WRITE_PROTECT })).toBe(true);
+    expect(isWriteProtect({ ok: false, nack: 0x0008 })).toBe(false);
     expect(isWriteProtect({ ok: false, error: 'refused (NACK write protect)' })).toBe(true);
     expect(isWriteProtect({ ok: false, error: 'timeout' })).toBe(false);
-    expect(isWriteProtect({ ok: true, nack: 8 })).toBe(false);
+    expect(isWriteProtect({ ok: true, nack: 4 })).toBe(false);
+  });
+});
+
+describe('the fleet (v0.2a): addresses, overlaps, nodes per moment', () => {
+  it('node n sits at 1 + (n - 1) x 26 by default; 19 fit a universe', () => {
+    expect([1, 2, 3].map(defaultAddress)).toEqual([1, 27, 53]); expect(defaultAddress(19) + FOOTPRINT - 1).toBeLessThanOrEqual(512);
+  });
+  it('two nodes on shared channels are found (the node ignores both)', () => {
+    const n = (name: string, address: number, universe = 100) => ({ id: name, name, address, universe });
+    expect(overlaps([n('A', 1), n('B', 27), n('C', 53)])).toEqual([]);
+    expect(overlaps([n('A', 1), n('B', 26)])).toEqual([['A', 'B']]);
+    expect(overlaps([n('A', 1), n('B', 1, 101)])).toEqual([]);
+  });
+  it('a moment on more than 5 nodes is said (one fire command reaches 5)', () => {
+    const shots = (k: number) => Array.from({ length: k }, (_, i) => ({ fixture: `n${i}`, jack: 1 }));
+    expect(NODES_PER_FIRE).toBe(5); expect(tooManyNodes(shots(5))).toBe(false); expect(tooManyNodes(shots(6))).toBe(true);
   });
 });
 
