@@ -222,12 +222,12 @@ test('R32-9 Check the patch walks red, green, blue and the dimmer: a wrong colou
   await dlg.getByRole('button', { name: 'Yes', exact: true }).click();
   await expect.poll(() => channels(0, 4)).toEqual([255, 0, 255, 0]);
   // green came out as something else: the mode, said
-  await dlg.getByRole('button', { name: 'No, something else' }).click();
+  await dlg.getByRole('button', { name: "No, that's not what it did" }).click();
   await expect(dlg.getByTestId('wrong-mode')).toContainText('It\'s most likely in another mode. The show has it in');
   await expect(dlg.getByTestId('wrong-mode')).toContainText('the mode with 7 channels');
   await dlg.getByRole('button', { name: 'Note it, go on' }).click();
   await expect(dlg.locator('h3')).toHaveText('PAR 2');
-  await expect(dlg.getByRole('status')).toContainText('Colours wrong (mode?): PAR 1');
+  await expect(dlg.getByRole('status')).toContainText('Did something else (mode or channels?): PAR 1');
   // the second one: all four right
   await dlg.getByRole('button', { name: 'This one' }).click();
   for (const want of [[255, 255, 0, 0], [255, 0, 255, 0], [255, 0, 0, 255]]) {

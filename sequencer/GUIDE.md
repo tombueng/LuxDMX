@@ -35,7 +35,7 @@ welcome instead, which says the demos have strobes, blinders and music and start
 **Play the show**; and a strobe on the 2D plan is a steady glow with a dashed ring, not a flash.
 
 **New to lighting? First steps** (How it works, *New to this?*; the ⋯ menu, *First steps*; Ctrl+K
-"glossary", "wiring", "find my box", "nothing lights up"). Four pages:
+"glossary", "wiring", "find my box", "nothing lights up", "wrong channels", "moving head spins"). Five pages:
 - **Find the box**: where its address is shown (the box's display, the router's list of devices
   under *dmx-gateway*), that a brand new box first opens its own Wi-Fi, **LuxDMX-setup** (no
   password: join it, pick your network, and the box is `dmx-gateway.local` from then on), and that
@@ -56,6 +56,14 @@ welcome instead, which says the demos have strobes, blinders and music and start
   room can tell (address and mode, the light's own DMX mode and not Auto or Sound, the cable out to
   in, the terminator, the box's output). The connection bar (*Nothing lights up?* next to Reconnect)
   and Check the patch (after *Nothing*) link to it.
+- **Does the wrong thing**: the light reacts, but not as it should (it moves when you touch the
+  colour, spins, flashes, shows a pattern). The three usual reasons: another mode on the light than
+  in the show, a channel list that doesn't match this light (from a library or a manual for another
+  version), or a manual's table one channel off. **Check the patch, part by part** from there, and
+  **The channels of …** for the light picked on the stage (its Channels tab: a slider per channel
+  that sends to the real light). Ctrl+K finds it by the symptom ("wrong channels", "light does the
+  wrong thing", "moving head spins", "manual is wrong"); with one light picked, Ctrl+K also has
+  **Find out the channels of …**. Nothing lights up and Check the patch link to it.
 - **Words**: DMX, address, universe, channel, mode, fixture, PAR, cue, preset, group, effect, fade,
   GO, blind, on stage, patch, Record, Release, terminator and more, one or two lines each, with a
   search. The same words have a dotted line where they're labels (the Address, Universe, Mode and
@@ -1663,10 +1671,19 @@ Three more demos come with their own room on the 3D stage:
   or 4 channel mode passed and the first red look came out dark or yellow. After **This one** a light
   with red, green and blue shows each on its own, then its white, amber and UV if it has them, then
   white with its dimmer at a quarter, and asks *does it look like this?* each time (**Yes** goes on;
-  after the last it's ticked off). **No, something else**: it's most likely in another mode; it names
+  after the last it's ticked off). **No, that's not what it did**: it's most likely in another mode; it names
   the mode the show has (its channels in order) and what the light's display usually shows for it
   (7CH, d007), offers the type's other modes (the light stays as it's set, the show follows) and its
-  Channels tab, or **Note it, go on**, which lists it under *Colours wrong (mode?)*.
+  Channels tab, or **Note it, go on**, which lists it under *Did something else (mode or channels?)*.
+  **Not only the colours**: then, one part at a time, what else the light does: a light without red,
+  green and blue its dimmer at a quarter, a moving head's colour wheel on a colour, a gobo in the
+  beam, pan a quarter turn to one side, tilt a quarter up or down (*Step 5 of 6: does it do this?*).
+  A head that spins when it should change colour is caught here. With the mode right and still
+  wrong, the channel list is: **Fix channel N in the channel list…** opens that light's Channels
+  tab already editing, that channel's row marked and its *Does* in focus, with a note on what it
+  should have done (move its slider under Try to see what it really does, check the ones next to it
+  for a list that's one off). Saved, the lights get a copy of the type with it; the library's own
+  stays as it was. **A light does the wrong thing** opens that page of First steps.
   A light on a universe no connected box sends says so at the top (it can't come on), and the
   fixture list marks that universe's chip "no box" in pink. An address outside 1 to 512 is said
   and the old one kept. The Channels tab names a light's addresses as "addresses 8 to 14 (universe 0)".

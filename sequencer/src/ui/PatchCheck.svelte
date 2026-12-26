@@ -12,7 +12,7 @@
   import { typeLabel } from '../model/library';
   import { ui } from './ui.svelte';
   import { untrack } from 'svelte';
-  import { colourSteps } from '../model/colourCheck';
+  import { checkSteps } from '../model/colourCheck';
 
   let { onclose }: { onclose: () => void } = $props();
   const order = $derived(app.show.fixtures.filter((x) => !x.absent).sort((a, b) => a.universe - b.universe || a.address - b.address));
@@ -73,8 +73,10 @@
   }
   // ---- the colours (R32-9): after This one, a colour light walks red, green, blue (white, amber, UV
   // if it has them, then its dimmer), asked each time "does it look like this?". Full white comes on
-  // in nearly any mode; a light in the wrong one gets a colour wrong here.
-  const steps = $derived(f ? colourSteps(app.modeOf(f.id)) : []);
+  // in nearly any mode; a light in the wrong one gets a colour wrong here. Then (R37-6) what else it
+  // does, one part at a time: a head's colour wheel, a gobo, pan, tilt ("my head spins when I touch
+  // colour"). "That's not what it did" offers the mode and that channel, to fix in the channel list.
+  const steps = $derived(f ? checkSteps(app.modeOf(f.id)) : []);
   let colour = $state(-1);                       // the step on show (-1: none, the light is full white)
   let wrongMode = $state(false);                 // "No": what to do about the mode
   const tintTo = (k: number) => { colour = k; app.highlightTint = k >= 0 ? steps[k]?.look ?? null : null; };
@@ -82,6 +84,15 @@
   $effect(() => () => { app.highlightTint = null; });
   const modes = $derived(t && f ? t.modes.filter((m) => m.name !== app.modeOf(f.id)?.name) : []);
   const chanList = $derived(f ? (app.modeOf(f.id)?.channels ?? []).map((c) => c.name).join(', ') : '');
+  // the channel the step on show moves, to put right in the channel list (as a copy of a library type)
+  function fixChannel() {
+    const st = steps[colour];
+    if (!f || !st) return;
+    const id = f.id;
+    mark(id, 'mode');
+    onclose();
+    ui.patchTab = 'channels'; ui.patchFix = { id, ch: st.ch, wanted: st.what }; ui.patch = id;
+  }
   function looksRight() { if (colour + 1 < steps.length) tintTo(colour + 1); else { tintTo(-1); if (f) mark(f.id, 'right'); onward(); } }
   // another mode picked here (the one the light is in): the colours from the start
   function pickMode(name: string) {
@@ -131,7 +142,7 @@
 <Modal title="Check the patch" {onclose} dock>
   {#if f}
     <div class="pc">
-      <p class="faint">Each light goes full white in turn. If a different one lights up, its address is off. Then the colours, one by one: a light in the wrong mode gets one of them wrong. {say('Click a light on the stage or in the list to check that one.')}</p>
+      <p class="faint">Each light goes full white in turn. If a different one lights up, its address is off. Then the colours one by one, and a moving head's wheels, pan and tilt: a light in the wrong mode, or with a wrong channel list, gets one of them wrong. {say('Click a light on the stage or in the list to check that one.')}</p>
       {#if app.output !== 'live'}
         <!-- blind, nothing would light: said, with the way out -->
         <p class="blindnote">You're blind: the lights don't get this. <button onclick={() => void app.askOnStage()}>Send to the stage…</button></p>
@@ -148,25 +159,30 @@
         {#if addrBad}<span class="err">Addresses go from 1 to 512: kept {f.address}.</span>{/if}
         <DipSwitch address={f.address} onchange={(a) => { app.checkpoint(); f.address = a; app.markDirty(0); }} />
         {#if overlap.length}<span class="err">Shares channels with {overlap.join(', ')}</span>{/if}
-        {#if seen[f.id]}<span class="was" class:bad={seen[f.id] !== 'right'}><Icon name={seen[f.id] === 'right' ? 'check' : 'close'} size={14} />{seen[f.id] === 'right' ? 'came on, colours right' : seen[f.id] === 'mode' ? 'colours wrong: another mode?' : 'nothing came on'}</span>{/if}
+        {#if seen[f.id]}<span class="was" class:bad={seen[f.id] !== 'right'}><Icon name={seen[f.id] === 'right' ? 'check' : 'close'} size={14} />{seen[f.id] === 'right' ? (steps.some((s) => !s.colour) ? 'came on, did what it should' : 'came on, colours right') : seen[f.id] === 'mode' ? 'did something else: mode or channels?' : 'nothing came on'}</span>{/if}
         {#if app.caps(f.id).fog}<span class="faint">A fog or haze machine isn't switched on here (it would fill the room): check it with the Fog button on the live page.</span>{/if}
       </div>
       {#if colour >= 0 && steps[colour]}
         {@const st = steps[colour]}
-        <div class="colours" role="group" aria-label="Colours">
-          <span class="q">Colour {colour + 1} of {steps.length}: does it look like this?</span>
-          <span class="swatch" style:background={st.swatch} aria-hidden="true"></span>
+        {@const chan = app.modeOf(f.id)?.channels[st.ch]}
+        <div class="colours" role="group" aria-label={st.colour ? 'Colours' : 'What it does'}>
+          <span class="q">{st.colour ? 'Colour' : 'Step'} {colour + 1} of {steps.length}: does it {st.colour ? 'look like this' : 'do this'}?</span>
+          {#if st.swatch}<span class="swatch" style:background={st.swatch} aria-hidden="true"></span>{/if}
           <b class="cname">{st.label}</b>
           {#if !wrongMode}
             <div class="row saw">
               <button class="primary" onclick={looksRight}><Icon name="check" />Yes</button>
-              <button onclick={() => (wrongMode = true)}>No, something else</button>
+              <button onclick={() => (wrongMode = true)}>No, that's not what it did</button>
             </div>
           {:else}
             <div class="help" data-testid="wrong-mode">
-              <p><b>It's most likely in another mode.</b> The show has it in "{app.modeOf(f.id)?.name}" ({n} channel{n === 1 ? '' : 's'}: {chanList}). In another mode the same channels mean other things, so a colour comes out wrong or not at all.</p>
+              {#if st.colour}<p><b>It's most likely in another mode.</b> The show has it in "{app.modeOf(f.id)?.name}" ({n} channel{n === 1 ? '' : 's'}: {chanList}). In another mode the same channels mean other things, so a colour comes out wrong or not at all.</p>
+              {:else}<p><b>Another mode, or a channel list that doesn't match this light.</b> The show has it in "{app.modeOf(f.id)?.name}" ({n} channel{n === 1 ? '' : 's'}: {chanList}). In another mode the same channels mean other things: it moves when it should change colour, spins, flashes.</p>{/if}
               <p>On the light's menu, pick the mode with {n} channels (its display often says {n}CH or d{String(n).padStart(3, '0')}).{modes.length ? ' Or keep the light as it is and pick its mode here:' : ''}</p>
               {#if modes.length}<div class="row">{#each modes as m (m.name)}<button class="sm" onclick={() => pickMode(m.name)}>{m.name} ({m.channels.length} ch)</button>{/each}</div>{/if}
+              <p>Mode right and still wrong? Then the channel list is (from a library or a manual for another version of the light; a manual's table one channel off is common). Channel {st.ch + 1}{chan ? ` (${chan.name})` : ''} should be {st.what}: set what it really does.</p>
+              <div class="row"><button class="sm primary" onclick={fixChannel}>Fix channel {st.ch + 1} in the channel list…</button>
+                <button class="sm ghost" onclick={() => { onclose(); ui.basics('wrong'); }}>A light does the wrong thing</button></div>
               <div class="row">
                 <button class="sm" onclick={() => { const id = f!.id; onclose(); ui.patchTab = 'channels'; ui.patch = id; }}>Its channels…</button>
                 <button class="sm" onclick={() => (wrongMode = false)}>Look again</button>
@@ -203,7 +219,7 @@
         {/if}
       {/if}
       {#if ok + dark.length + wrongColours.length}
-        <p class="sum" role="status">{ok === walk.length ? `All ${ok} came on as they should.` : `${ok} of ${walk.length} came on.`}{#if wrongColours.length}{' '}Colours wrong (mode?): {#each wrongColours as x, k (x.id)}{k ? ', ' : ''}<button class="link" onclick={() => { auto = false; curId = x.id; }}>{x.name}</button>{/each}.{/if}{#if dark.length}{' '}Nothing yet: {#each dark as x, k (x.id)}{k ? ', ' : ''}<button class="link" onclick={() => { auto = false; curId = x.id; }}>{x.name}</button>{/each}.{/if}
+        <p class="sum" role="status">{ok === walk.length ? `All ${ok} came on as they should.` : `${ok} of ${walk.length} came on.`}{#if wrongColours.length}{' '}Did something else (mode or channels?): {#each wrongColours as x, k (x.id)}{k ? ', ' : ''}<button class="link" onclick={() => { auto = false; curId = x.id; }}>{x.name}</button>{/each}.{/if}{#if dark.length}{' '}Nothing yet: {#each dark as x, k (x.id)}{k ? ', ' : ''}<button class="link" onclick={() => { auto = false; curId = x.id; }}>{x.name}</button>{/each}.{/if}
           <button class="link" onclick={() => { ui.patchSeen = null; }}>Start over</button></p>
       {/if}
       <label class="ck"><input type="checkbox" bind:checked={solo} /> The other lights dark</label>
