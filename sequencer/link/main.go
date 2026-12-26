@@ -20,12 +20,25 @@ import (
 	"time"
 )
 
-const version = "1.5.0"
+const version = "1.6.0"
 
 type Route struct {
 	Uni   int    `json:"uni"`
 	Proto string `json:"proto"` // artnet, sacn, both
 	To    string `json:"to"`    // auto, broadcast, multicast, nodes (1.5.0), or an address (ip or ip:port)
+}
+
+// A pyro universe (route "nodes", 1.6.0): one page connection sends it at a time. The node treats
+// every Art-Net or sACN source address as one sender and Link sends everything from one socket, so
+// two pages (or a page and its output thread) on one Link would be ONE sender at the node, their
+// frames interleaved: a 255 from one and a 0 from the other is a new rising edge every frame, and a
+// second console at safety 0 wouldn't keep the node shut ("lowest wins" needs two senders). So the
+// first connection to ask for a universe with "nodes" holds it until its routes leave it out or it
+// goes; anybody else asking is told no (with who holds it), and their frames of that universe are
+// dropped, whatever their routes say.
+type claim struct {
+	c     *wsConn
+	proto string // artnet or sacn: one protocol for a pyro universe, never both
 }
 
 type Link struct {
@@ -38,8 +51,9 @@ type Link struct {
 	seqArt  map[int]byte
 	seqSacn map[int]byte
 	clients map[*wsConn]client
-	sent    map[int]int // frames sent per universe since the last stats
-	fps     map[int]int // frames per universe in the last second (the status page shows them)
+	claims  map[int]claim // the pyro universes and who sends them (1.6.0)
+	sent    map[int]int   // frames sent per universe since the last stats
+	fps     map[int]int   // frames per universe in the last second (the status page shows them)
 	allowed []string
 	artPort int
 	artTo   *net.UDPAddr // everything Art-Net to this one address (-to), instead of finding nodes
@@ -60,7 +74,7 @@ type Link struct {
 }
 
 func newLink(artPort int, allowed []string) (*Link, error) {
-	l := &Link{nodes: map[string]Node{}, routes: map[int]Route{}, seqArt: map[int]byte{}, seqSacn: map[int]byte{}, clients: map[*wsConn]client{}, sent: map[int]int{}, fps: map[int]int{}, allowed: allowed, artPort: artPort,
+	l := &Link{nodes: map[string]Node{}, routes: map[int]Route{}, seqArt: map[int]byte{}, seqSacn: map[int]byte{}, clients: map[*wsConn]client{}, claims: map[int]claim{}, sent: map[int]int{}, fps: map[int]int{}, allowed: allowed, artPort: artPort,
 		nodePort: 6454, sacnNodePort: 5568, rdmWait: 800 * time.Millisecond, rdmSearch: 2500 * time.Millisecond,
 		pixels: map[string]*pixelInfo{}, httpc: &http.Client{Timeout: 1500 * time.Millisecond}}
 	l.rdm = newRdm(l)
@@ -245,16 +259,126 @@ func union(a, b []int) []int {
 	return out
 }
 
+// What a pyro universe goes out as: Art-Net, or sACN when that's all the page sends; never both (a
+// node sees an Art-Net and an sACN stream as two senders, and each would fire the jack).
+func nodesProto(p string) string {
+	if p == "sacn" {
+		return "sacn"
+	}
+	return "artnet"
+}
+
+// The routes a connection sends (it replaces the ones before, as it always did); its "nodes" routes
+// are claims: granted when nobody else holds that universe, refused (said) when somebody does, let go
+// when its routes leave them out. What to tell it, and which universes it let go.
+type claimReply struct {
+	Type   string `json:"type"` // "claim"
+	Uni    int    `json:"uni"`
+	OK     bool   `json:"ok"`
+	Page   string `json:"page,omitempty"`   // refused: the page id of the connection that holds it
+	Origin string `json:"origin,omitempty"` // ... and where it's from
+}
+
+func (l *Link) setRoutes(c *wsConn, routes []Route) (replies []claimReply, freed []int) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.routes = map[int]Route{}
+	want := map[int]string{}
+	for _, r := range routes {
+		if r.To == "nodes" {
+			want[r.Uni] = nodesProto(r.Proto)
+			continue
+		}
+		l.routes[r.Uni] = r
+	}
+	for uni, h := range l.claims {
+		if _, ok := want[uni]; h.c == c && !ok {
+			delete(l.claims, uni)
+			freed = append(freed, uni)
+		}
+	}
+	unis := make([]int, 0, len(want))
+	for u := range want {
+		unis = append(unis, u)
+	}
+	sort.Ints(unis)
+	for _, uni := range unis {
+		if h, ok := l.claims[uni]; ok && h.c != c {
+			hc := l.clients[h.c]
+			replies = append(replies, claimReply{Type: "claim", Uni: uni, OK: false, Page: hc.Page, Origin: hc.Origin})
+			continue
+		}
+		l.claims[uni] = claim{c: c, proto: want[uni]}
+		replies = append(replies, claimReply{Type: "claim", Uni: uni, OK: true})
+	}
+	sort.Ints(freed)
+	return
+}
+
+// a connection gone: what it held is free
+func (l *Link) release(c *wsConn) (freed []int) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for uni, h := range l.claims {
+		if h.c == c {
+			delete(l.claims, uni)
+			freed = append(freed, uni)
+		}
+	}
+	sort.Ints(freed)
+	return
+}
+
+// tell the others a pyro universe is free (they may ask again)
+func (l *Link) tellFree(except *wsConn, freed []int) {
+	if len(freed) == 0 {
+		return
+	}
+	l.mu.Lock()
+	cs := make([]*wsConn, 0, len(l.clients))
+	for c := range l.clients {
+		if c != except {
+			cs = append(cs, c)
+		}
+	}
+	l.mu.Unlock()
+	for _, uni := range freed {
+		b, _ := json.Marshal(map[string]any{"type": "free", "uni": uni})
+		for _, c := range cs {
+			l.write(c, b)
+		}
+	}
+}
+
+// A frame from a connection: a pyro universe somebody else holds is dropped (true: it went on)
+func (l *Link) frameFrom(c *wsConn, uni int, prio byte, data []byte) bool {
+	l.mu.Lock()
+	h, held := l.claims[uni]
+	l.mu.Unlock()
+	if held && h.c != c {
+		return false
+	}
+	l.send(uni, prio, data)
+	return true
+}
+
 func (l *Link) send(uni int, prio byte, data []byte) {
 	l.mu.Lock()
 	r, ok := l.routes[uni]
 	if !ok {
 		r = Route{Uni: uni, Proto: "artnet", To: "auto"}
 	}
+	// (a pyro universe held by a connection: to its nodes, in the one protocol it asked for)
+	if h, held := l.claims[uni]; held {
+		r = Route{Uni: uni, Proto: h.proto, To: "nodes"}
+	}
+	if r.To == "nodes" {
+		r.Proto = nodesProto(r.Proto)
+	}
 	var targets []*net.UDPAddr
-	// "nodes" (1.5.0, a pyro node's universe): only unicast to the nodes that said they play it, Art-Net
-	// and sACN alike; never broadcast or multicast, not even to -to (a node takes its safety only
-	// from unicast). No node known: nothing goes out.
+	// "nodes" (a pyro node's universe, 1.5.0; one protocol and one sender from 1.6.0): only unicast to
+	// the nodes that said they play it; never broadcast or multicast, not even to -to (a node takes its
+	// safety only from unicast). No node known: nothing goes out.
 	var nodeIPs []string
 	if r.To == "nodes" {
 		ips := map[string]bool{}
@@ -308,7 +432,7 @@ func (l *Link) send(uni int, prio byte, data []byte) {
 			l.art.WriteToUDP(p, t)
 		}
 	}
-	if (r.Proto == "sacn" || r.Proto == "both") && r.To == "nodes" {
+	if r.Proto == "sacn" && r.To == "nodes" {
 		u := uni + 1
 		if prio > 200 {
 			prio = 200
@@ -391,7 +515,13 @@ func (l *Link) serveWS(w http.ResponseWriter, r *http.Request) {
 	l.mu.Lock()
 	l.clients[c] = client{Origin: r.Header.Get("Origin"), Since: time.Now().Unix()}
 	l.mu.Unlock()
-	defer func() { l.mu.Lock(); delete(l.clients, c); l.mu.Unlock(); c.close() }()
+	defer func() {
+		l.mu.Lock()
+		delete(l.clients, c)
+		l.mu.Unlock()
+		c.close()
+		l.tellFree(c, l.release(c))
+	}()
 	hello, _ := json.Marshal(map[string]any{"type": "hello", "app": "luxdmx-link", "version": version, "nodes": l.nodeList()})
 	l.write(c, hello)
 	for {
@@ -408,7 +538,7 @@ func (l *Link) serveWS(w http.ResponseWriter, r *http.Request) {
 			if prio == 0 {
 				prio = 100
 			}
-			l.send(int(binary.LittleEndian.Uint16(p[2:]))&0x7fff, prio, p[6:])
+			l.frameFrom(c, int(binary.LittleEndian.Uint16(p[2:]))&0x7fff, prio, p[6:])
 			continue
 		}
 		// RDM: answered by itself (a scan or a light takes a while), with the request's id
@@ -425,12 +555,12 @@ func (l *Link) serveWS(w http.ResponseWriter, r *http.Request) {
 		}
 		switch m.Type {
 		case "routes":
-			l.mu.Lock()
-			l.routes = map[int]Route{}
-			for _, r := range m.Routes {
-				l.routes[r.Uni] = r
+			replies, freed := l.setRoutes(c, m.Routes)
+			for _, r := range replies {
+				b, _ := json.Marshal(r)
+				l.write(c, b)
 			}
-			l.mu.Unlock()
+			l.tellFree(c, freed)
 		case "poll":
 			l.poll()
 		case "page":

@@ -248,8 +248,8 @@ func TestNackSaid(t *testing.T) {
 	}
 }
 
-// a pyro node's universe ("nodes"): unicast to the nodes that play it, Art-Net and sACN, never to
-// the broadcast address or -to, never multicast; no node known: nothing at all
+// a pyro node's universe ("nodes"): unicast to the nodes that play it, Art-Net or sACN (one of them),
+// never to the broadcast address or -to, never multicast; no node known: nothing at all
 func TestNodesRouteOnlyUnicast(t *testing.T) {
 	listen := func() (*net.UDPConn, chan []byte) {
 		c, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
@@ -305,13 +305,18 @@ func TestNodesRouteOnlyUnicast(t *testing.T) {
 	l.send(100, 100, data)
 	none(nodeCh, "the node port")
 	none(otherCh, "-to")
-	// the node said it plays 100: Art-Net and sACN to it alone
+	// the node said it plays 100: to it alone, Art-Net ("both" too: one protocol, 1.6.0) ...
 	l.nodes["127.0.0.1/0"] = Node{IP: "127.0.0.1", Universes: []int{100}, Seen: time.Now().Unix()}
 	l.send(100, 100, data)
 	p := got(nodeCh, "the node (Art-Net)")
 	if binary.LittleEndian.Uint16(p[8:]) != 0x5000 || p[14] != 100 || p[18] != 178 || p[19] != 90 {
 		t.Fatalf("ArtDmx: %x", p[:24])
 	}
+	none(sacnCh, "the node's sACN port (both = Art-Net alone)")
+	// ... or sACN, unicast to it
+	l.routes[100] = Route{Uni: 100, Proto: "sacn", To: "nodes"}
+	l.send(100, 100, data)
+	none(nodeCh, "the node's Art-Net port (sacn alone)")
 	s := got(sacnCh, "the node (sACN)")
 	if binary.BigEndian.Uint16(s[113:]) != 101 {
 		t.Fatalf("sACN universe %d", binary.BigEndian.Uint16(s[113:]))
@@ -346,5 +351,163 @@ func TestPollAlsoToOneAddress(t *testing.T) {
 	n, _, err := c.ReadFromUDP(b)
 	if err != nil || n < 10 || binary.LittleEndian.Uint16(b[8:]) != 0x2000 {
 		t.Fatalf("ArtPoll: %v %x", err, b[:n])
+	}
+}
+
+// 1.6.0: a pyro universe ("nodes") from one connection at a time. The first to ask holds it until
+// its routes leave it out or it goes; another asking is refused with who holds it, and its frames of
+// that universe never go out (two pages behind one Link are one sender at the node: interleaved,
+// a 255 and a 0 would be a new edge every frame). And one protocol only, never Art-Net and sACN.
+func TestPyroUniverseOneSender(t *testing.T) {
+	c, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	got := make(chan []byte, 256)
+	go func() {
+		b := make([]byte, 1500)
+		for {
+			n, _, err := c.ReadFromUDP(b)
+			if err != nil {
+				return
+			}
+			got <- append([]byte{}, b[:n]...)
+		}
+	}()
+	count := func() (n int, last []byte) {
+		for {
+			select {
+			case p := <-got:
+				n++
+				last = p
+			case <-time.After(150 * time.Millisecond):
+				return
+			}
+		}
+	}
+	l, err := newLink(0, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.art.Close()
+	l.nodePort = c.LocalAddr().(*net.UDPAddr).Port
+	l.nodes["127.0.0.1/0"] = Node{IP: "127.0.0.1", Universes: []int{100}, Seen: time.Now().Unix()}
+	a, b := &wsConn{}, &wsConn{}
+	l.clients[a] = client{Origin: "http://a", Page: "page-a"}
+	l.clients[b] = client{Origin: "http://b", Page: "page-b"}
+	nodes := []Route{{Uni: 100, Proto: "artnet", To: "nodes"}, {Uni: 0, Proto: "artnet", To: "auto"}}
+	r, _ := l.setRoutes(a, nodes)
+	if len(r) != 1 || !r[0].OK {
+		t.Fatalf("first to ask: %+v", r)
+	}
+	r, _ = l.setRoutes(b, nodes)
+	if len(r) != 1 || r[0].OK || r[0].Page != "page-a" || r[0].Origin != "http://a" {
+		t.Fatalf("second to ask: %+v", r)
+	}
+	on, off := make([]byte, 26), make([]byte, 26)
+	on[0], on[1], on[2] = 178, 90, 255
+	off[0], off[1] = 178, 90
+	// a's frames go; b's of the same universe (its J1 at 0) never do, whatever its routes say
+	for i := 0; i < 5; i++ {
+		if !l.frameFrom(a, 100, 100, on) {
+			t.Fatal("the holder's frame was dropped")
+		}
+		if l.frameFrom(b, 100, 100, off) {
+			t.Fatal("another connection's frame of a held universe went out")
+		}
+	}
+	if n, last := count(); n != 5 || last[20] != 255 {
+		t.Fatalf("%d frames at the node, last J1 %d", n, last[20])
+	}
+	// b without "nodes" for it (an "auto" route): still dropped while a holds it
+	l.setRoutes(b, []Route{{Uni: 100, Proto: "artnet", To: "auto"}})
+	if l.frameFrom(b, 100, 100, off) {
+		t.Fatal("an auto route got round the hold")
+	}
+	// a lets go (its routes leave it out): free, said; b asks again and has it
+	_, freed := l.setRoutes(a, []Route{{Uni: 0, Proto: "artnet", To: "auto"}})
+	if len(freed) != 1 || freed[0] != 100 {
+		t.Fatalf("freed %v", freed)
+	}
+	if r, _ = l.setRoutes(b, nodes); !r[0].OK {
+		t.Fatalf("after it was let go: %+v", r)
+	}
+	if l.frameFrom(a, 100, 100, on) {
+		t.Fatal("the old holder still sends")
+	}
+	// b goes: free again
+	if f := l.release(b); len(f) != 1 || f[0] != 100 {
+		t.Fatalf("released %v", f)
+	}
+	if r, _ = l.setRoutes(a, nodes); !r[0].OK {
+		t.Fatalf("after the holder went: %+v", r)
+	}
+	count()
+}
+
+// "both" for a pyro universe: Art-Net alone (Art-Net and sACN would be two senders at the node,
+// each firing the jack); "sacn": sACN alone, unicast to the node
+func TestPyroUniverseOneProtocol(t *testing.T) {
+	listen := func() (*net.UDPConn, chan []byte) {
+		c, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ch := make(chan []byte, 64)
+		go func() {
+			b := make([]byte, 1500)
+			for {
+				n, _, err := c.ReadFromUDP(b)
+				if err != nil {
+					return
+				}
+				ch <- append([]byte{}, b[:n]...)
+			}
+		}()
+		t.Cleanup(func() { c.Close() })
+		return c, ch
+	}
+	art, artCh := listen()
+	sacnC, sacnCh := listen()
+	l, err := newLink(0, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { l.art.Close() })
+	l.nodePort = art.LocalAddr().(*net.UDPAddr).Port
+	l.sacnNodePort = sacnC.LocalAddr().(*net.UDPAddr).Port
+	l.nodes["127.0.0.1/0"] = Node{IP: "127.0.0.1", Universes: []int{100}, Seen: time.Now().Unix()}
+	n := func(ch chan []byte) (k int) {
+		for {
+			select {
+			case <-ch:
+				k++
+			case <-time.After(150 * time.Millisecond):
+				return
+			}
+		}
+	}
+	a := &wsConn{}
+	l.clients[a] = client{Page: "p"}
+	data := make([]byte, 26)
+	for _, tc := range []struct {
+		proto     string
+		art, sacn int
+	}{{"both", 3, 0}, {"artnet", 3, 0}, {"sacn", 0, 3}} {
+		l.setRoutes(a, []Route{{Uni: 100, Proto: tc.proto, To: "nodes"}})
+		for i := 0; i < 3; i++ {
+			l.frameFrom(a, 100, 100, data)
+		}
+		if ga, gs := n(artCh), n(sacnCh); ga != tc.art || gs != tc.sacn {
+			t.Fatalf("%s: %d Art-Net, %d sACN frames at the node", tc.proto, ga, gs)
+		}
+	}
+	// (and a "nodes" route set straight, as before 1.6.0 in the routes table: "both" is Art-Net too)
+	l.setRoutes(a, nil)
+	l.routes[100] = Route{Uni: 100, Proto: "both", To: "nodes"}
+	l.send(100, 100, data)
+	if ga, gs := n(artCh), n(sacnCh); ga != 1 || gs != 0 {
+		t.Fatalf("route both: %d Art-Net, %d sACN", ga, gs)
 	}
 }

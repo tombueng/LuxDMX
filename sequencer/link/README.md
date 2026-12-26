@@ -133,7 +133,10 @@ uninstall, the status page, the Host and origin checks) and `e2e/link.spec.ts` i
   (STATUS_ID_DESCRIPTION, asked once per id), reads a manufacturer PID on request (the node's
   PYRO_STATUS, 0x8001) and says why a light refused a SET (the NACK reason; while a pyro node is
   armed it refuses a new address or name with write protect). A pyro universe goes only unicast to
-  the nodes that play it (route `nodes`, below), never broadcast or multicast.
+  the nodes that play it (route `nodes`, below), never broadcast or multicast. From 1.6.0 it goes
+  from one page connection at a time (the first to ask; the others are told no) and in one protocol
+  (Art-Net, or sACN when that's all the page asked for, never both): the node takes every source
+  address as one sender, and Link sends everything from one socket.
 
 ## Safety
 
@@ -185,8 +188,9 @@ Since 1.5.0:
 - `"to":"nodes"` (a pyro node's universe): Art-Net unicast to each node whose ArtPollReply lists
   that universe, at `-node-port`, and sACN (with `both` or `sacn`) unicast to the same nodes at
   `-sacn-node-port`. Never broadcast, never multicast, `-to` and `-sacn-to` don't apply. No node
-  known for that universe: nothing is sent. An older Link doesn't know `nodes` and sends that
-  universe nowhere.
+  known for that universe: nothing is sent. (1.4.0 doesn't know `nodes`: it takes it for an
+  address and sends to the unspecified one, this computer or `-to`. The sequencer gives a Link
+  older than 1.6.0 no pyro universe at all.)
 - A light in `devices` has `sensors[].num` (its sensor number) and `messages`, its last status
   messages oldest first: `[{"n","type","id","d1","d2","text","at"}]` (`n` counts up per light,
   `at` in ms since 1970, `text` from STATUS_ID_DESCRIPTION or empty).
@@ -194,5 +198,17 @@ Since 1.5.0:
   400), answered with `data: {"ok":true,"op":"get","pid","hex":"<parameter data as hex>"}`.
 - A light that refuses (NACK) answers `ok:false` with `error` in words (`refused (NACK write
   protect)` for reason 0x0004, else `refused (NACK 0x....)`) and `nack`, the reason code.
+
+Since 1.6.0 (pyro universes, one sender each):
+
+- A `"to":"nodes"` route asks for that universe. The first connection to ask holds it until its
+  routes leave it out or it disconnects. Link answers each ask with
+  `{"type":"claim","uni":100,"ok":true}`, or, when another connection holds it,
+  `{"type":"claim","uni":100,"ok":false,"page":"<its page id>","origin":"<its origin>"}`. While a
+  universe is held, frames of it from any other connection are dropped, whatever their routes say.
+  When it's let go, the other connections get `{"type":"free","uni":100}` and may ask again.
+- A `nodes` universe goes out in one protocol: `sacn` as sACN, anything else (`artnet`, `both`)
+  as Art-Net. Two protocols would be two senders at the node, and each would fire a jack.
+- The routes of one connection still replace the routing table for the other universes, as before.
 
 `GET /info.json` (CORS for the allowed origins) answers `{"app":"luxdmx-link","version","nodes","pages"}`.
