@@ -1,7 +1,7 @@
 // These are my lights: how many of what, and there's a show to play. From the empty stage, with an
 // address of its own and a model from the library; the looks light the stage on Live.
 import type { Page } from '@playwright/test';
-import { test, expect, openConnected, selectAll, full, record, startTemplate, fresh } from './helpers';
+import { test, expect, openConnected, selectAll, full, record, startTemplate, fresh, tab } from './helpers';
 
 const show = (page: Page) => page.evaluate(() => { const a = (window as any).__luxdmx; return {
   lights: a.show.fixtures.map((f: any) => [f.name, f.universe, f.address]), groups: a.show.groups.map((g: any) => g.name),
@@ -202,4 +202,75 @@ test('512 moving heads: typed in and kept, all of them made, no two on the same 
   const heads = await page.evaluate(() => (window as any).__luxdmx.show.fixtures.filter((f: any) => /^Head/.test(f.name)).map((f: any) => [f.universe, f.address]));
   expect(heads).toHaveLength(512);
   expect(new Set(heads.map(([u, a]: number[]) => `${u}:${a}`)).size).toBe(512);
+});
+
+// ---- from the round specs (review 9, round 26, round 35), here with the rest of These are my lights (R37-10)
+// A laptop drawing 3D in software (1 frame a second, GO a second late): a first show starts in 2D
+test('a computer that draws 3D in software: "These are my lights" starts on 2D, a fast one on 3D', async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.addInitScript(() => localStorage.setItem('luxdmx.seq.gl', JSON.stringify({ v: 1, data: 'slow' })));
+  await openConnected(page);
+  await page.locator('.stage-wrap').getByRole('button', { name: 'Tell it what I have' }).click();
+  const d = page.getByRole('dialog', { name: 'These are my lights' });
+  await d.getByRole('button', { name: 'Make my show' }).click();
+  await expect(page.getByRole('dialog', { name: 'Your show is ready' })).toBeVisible();
+  expect(await page.evaluate(async () => (await import('/src/ui/ui.svelte.ts')).ui.stage3d)).toBe(false);
+  expect(await page.evaluate(async () => (await import('/src/perf/gpu.ts')).draws3dFast())).toBe(false);
+});
+
+// A theatre's dimmer pack: its own row, at 1 to 12 as packs are set, in a group and in the looks
+test('These are my lights: dimmer channels first (1 to 12), in a group and in the looks', async ({ page }) => {
+  test.setTimeout(90_000);
+  await openConnected(page);
+  await page.locator('.stage-wrap').getByRole('button', { name: 'Tell it what I have' }).click();
+  const d = page.getByRole('dialog', { name: 'These are my lights' });
+  await d.getByLabel('How many Dimmer channels').fill('12');
+  await d.getByLabel('How many Dimmer channels').blur();
+  await d.getByRole('button', { name: 'Make my show' }).click();
+  await expect(page.getByRole('dialog', { name: 'Your show is ready' })).toBeVisible();
+  const s = await page.evaluate(() => { const a = (window as any).__luxdmx, dims = a.show.fixtures.filter((f: any) => f.typeId === 'gen-dimmer');
+    return { addr: dims.map((f: any) => f.address), par1: a.show.fixtures.find((f: any) => f.typeId !== 'gen-dimmer')?.address, group: a.show.groups.some((g: any) => dims.every((f: any) => g.fixtures.includes(f.id))),
+      inLooks: a.show.cueLists[0].cues.filter((c: any) => dims.some((f: any) => c.values[f.id])).length }; });
+  expect(s.addr).toEqual(Array.from({ length: 12 }, (_, i) => i + 1));
+  expect(s.par1).toBe(13);
+  expect(s.group).toBe(true);
+  expect(s.inLooks).toBeGreaterThan(0);
+});
+
+test('These are my lights asks band, DJ or a play; a DJ\'s show: calm, medium and big looks that move, the strobe at half, the 1 on Live', async ({ page }) => {
+  await fresh(page);
+  await page.evaluate(async () => { const { ui } = await import('/src/ui/ui.svelte.ts' as string); ui.modal = 'myLights'; });
+  const d = page.getByRole('dialog', { name: 'These are my lights' });
+  const what = d.getByRole('radiogroup', { name: 'What is it for' });
+  await expect(what.getByRole('radio')).toHaveText([/Looks for a band/, /Looks for a DJ/, /A play/]);
+  await d.getByRole('button', { name: 'One more: Moving heads' }).click();
+  await d.getByRole('button', { name: 'One more: Moving heads' }).click();
+  await what.getByRole('radio', { name: /Looks for a DJ/ }).click();
+  await d.getByRole('button', { name: 'Make my show' }).click();
+  await expect(page.getByRole('dialog', { name: 'Your show is ready' })).toContainText('calm, medium and big ones', { timeout: 20000 });
+  const s = await page.evaluate(() => { const a = (window as any).__luxdmx, l = a.show.cueLists.find((x: any) => x.name === 'Looks');
+    return { act: a.show.settings.stage3d?.act, strobe: a.show.settings.strobeMax, energy: l.cues.map((c: any) => c.energy), beats: l.cues.map((c: any) => c.fadeBeats), fx: l.cues.map((c: any) => c.effects?.length ?? 0) }; });
+  expect(s.act).toBe('dj');
+  expect(s.strobe).toBe(0.5);
+  expect(s.energy).toEqual(['calm', 'calm', 'calm', 'medium', 'medium', 'medium', 'medium', 'big', 'big', 'big']);
+  expect(s.beats.every((b: number) => b >= 0)).toBe(true);
+  expect(s.fx.every((n: number) => n > 0), 'every look moves something').toBe(true);
+  // next time it remembers the DJ
+  await page.keyboard.press('Escape');
+  await page.evaluate(async () => { const { ui } = await import('/src/ui/ui.svelte.ts' as string); ui.modal = 'myLights'; });
+  await expect(page.getByRole('dialog', { name: 'These are my lights' }).getByRole('radio', { name: /Looks for a DJ/ })).toHaveAttribute('aria-checked', 'true');
+  await page.keyboard.press('Escape');
+  await page.locator('.top .modes').getByRole('tab', { name: 'Live' }).click();
+  await expect(page.locator('.live [data-widget="one"]')).toContainText('The 1');
+  await expect(page.locator('.go-strip, .strip').getByRole('button', { name: 'This is the 1' }).first()).toHaveAttribute('data-one', 'none');
+});
+
+test('R35-1 a laser in These are my lights: a row of its own that says it waits for Arm', async ({ page }) => {
+  await openConnected(page);
+  await tab(page, 'Fixtures');
+  await page.locator('.fl').getByRole('button', { name: 'Add', exact: true }).first().click();
+  const mine = page.getByRole('dialog', { name: 'These are my lights' });
+  await expect(mine).toBeVisible();
+  await expect(mine).toContainText('Lasers');
+  await expect(mine).toContainText('They only shine while you hold Arm');
 });

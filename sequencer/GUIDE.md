@@ -22,13 +22,20 @@ opens** picks **my show** (the default: yours, the demo until there is one), **a
 empty show**, or **what was open last**. A reload always opens what was open, a show
 locked for the night or kept on stage never gets another one, and a demo you didn't change is
 replaced by the next visit's rather than piling up (one you changed stays in your shows).
-**Play the demo with its intro** in Shows shows it again. With **less motion** asked for on the
+The demo starts at once, without waiting for its song (7 MB): it opens with the half minute before
+the song (the house lights, the crowd waiting) and the song comes in where the show is as soon as
+it's down (the Timeline says *♪ "Ready To Go" coming down…* meanwhile). Once it's in this browser
+the demo starts with it straight away. Offline, with data saver on or on a 2G line it plays on the
+demo beat instead (made here, nothing to download). Whatever you do while the song comes (your own
+show, an edit, a box connected, going on stage) is never touched by it: it only goes on the demo as
+it came, and the demo never replaces a show. **Play the demo with its intro** in Shows shows it
+again (on stage it asks first, as opening any other show does). With **less motion** asked for on the
 device (the system's *reduce motion* setting) nothing plays by itself: the first visit opens the
 welcome instead, which says the demos have strobes, blinders and music and start when you press
 **Play the show**; and a strobe on the 2D plan is a steady glow with a dashed ring, not a flash.
 
 **New to lighting? First steps** (How it works, *New to this?*; the ⋯ menu, *First steps*; Ctrl+K
-"glossary", "wiring", "find my box", "nothing lights up"). Four pages:
+"glossary", "wiring", "find my box", "nothing lights up", "wrong channels", "moving head spins"). Five pages:
 - **Find the box**: where its address is shown (the box's display, the router's list of devices
   under *dmx-gateway*), that a brand new box first opens its own Wi-Fi, **LuxDMX-setup** (no
   password: join it, pick your network, and the box is `dmx-gateway.local` from then on), and that
@@ -49,6 +56,14 @@ welcome instead, which says the demos have strobes, blinders and music and start
   room can tell (address and mode, the light's own DMX mode and not Auto or Sound, the cable out to
   in, the terminator, the box's output). The connection bar (*Nothing lights up?* next to Reconnect)
   and Check the patch (after *Nothing*) link to it.
+- **Does the wrong thing**: the light reacts, but not as it should (it moves when you touch the
+  colour, spins, flashes, shows a pattern). The three usual reasons: another mode on the light than
+  in the show, a channel list that doesn't match this light (from a library or a manual for another
+  version), or a manual's table one channel off. **Check the patch, part by part** from there, and
+  **The channels of …** for the light picked on the stage (its Channels tab: a slider per channel
+  that sends to the real light). Ctrl+K finds it by the symptom ("wrong channels", "light does the
+  wrong thing", "moving head spins", "manual is wrong"); with one light picked, Ctrl+K also has
+  **Find out the channels of …**. Nothing lights up and Check the patch link to it.
 - **Words**: DMX, address, universe, channel, mode, fixture, PAR, cue, preset, group, effect, fade,
   GO, blind, on stage, patch, Record, Release, terminator and more, one or two lines each, with a
   search. The same words have a dotted line where they're labels (the Address, Universe, Mode and
@@ -95,7 +110,16 @@ graphics driver, a VM: it drew one frame a second and GO came late); the 3D butt
    box's own page, and it's what carries the DMX (a browser page can't send Art-Net itself).
    The pill next to the box says how it's going; "no answer" means the address is wrong or the
    box's firmware is too old for the sequencer (it needs v1.0.293 or newer: update it from its
-   web page).
+   web page). When it doesn't connect, a card under the top bar says what went wrong and what to do
+   next, in words (not only in the pill's tooltip, which a touch screen never shows): **No answer**
+   (the same Wi-Fi as the box? the address, with *Open its page* to try it; a little window with an
+   error in it can be closed; the box's firmware), **the browser stopped the box's little window**
+   (where the pop-up switch is in the address bar, then **Try again**), or **Deny** pressed in it
+   (**Try again** and choose Allow). **Try again**, **Can't find your box?** and × (put away until
+   that box has trouble again) are big enough for a finger. An address with leading zeros, as some
+   routers list it (`192.168.010.020`), is read as the decimal it means (`192.168.10.20`): the
+   browser would have opened another box. One like that kept in a show from before says *address
+   can't be opened* on its pill: remove it and add it again.
    **Any other Art-Net or sACN node** (or a LuxDMX without the popup): pick "Art-Net / sACN from
    this computer" under `+`. That needs **LuxDMX Link**, a small helper on this computer (a browser
    can't send Art-Net itself). If it isn't running, **Get Link** on the pill offers the download
@@ -899,7 +923,9 @@ Three more demos come with their own room on the 3D stage:
 - **When the lights stop getting anything** (the box's Wi-Fi drops, someone closes the box's little
   window, or it stops answering) a red bar says so at the top, with Reconnect when a tap can fix it.
   While the box's window is trying again by itself there's no button; after 10 seconds of that it
-  comes (a window that hung or shows an error page never gets there alone, Reconnect opens it afresh).
+  comes, with **Nothing lights up?** (a window that hung or shows an error page never gets there
+  alone, Reconnect opens it afresh; nor a box gone from the network while its window stays open and
+  keeps reporting, a router restarting or a new address after a power cut).
   The same box added again at a new address (another venue's router gave it another one) is no
   alarm: a blue note says where it is now, and **Forget the old address** takes the old entry out of
   the show. Nor is a box whose universes another connected box plays.
@@ -1446,8 +1472,12 @@ Three more demos come with their own room on the 3D stage:
   it's online: a library that doesn't answer within 8 seconds counts as offline, the dialog says
   so and greys the tiles, and *Try the internet again* asks it once more.
 - **Songs offline**: a song of the catalog played once while online stays in this browser and plays
-  offline later. Play one of the demos' or templates' songs and all of them come down in the
-  background (ten songs, about 80 MB), so every demo plays at the venue.
+  offline later. The demos' and templates' songs all together (eleven songs, about 100 MB) only
+  come down when you ask: **Shows**, **Keep the demo songs (… MB)** under *In this browser* (it says
+  how many are missing and their size, and counts them down as they come), or **Keep them** on the
+  note that offers them once after a demo has played with its song. That note never comes on a
+  mobile or data-saving connection (Shows says so beside its button: better on Wi-Fi at home).
+  Then every demo plays at the venue.
 - **Updates come by themselves.** The app looks for a new version when it starts, every half hour
   and when you come back to it. A new one comes down in the background and goes in at a quiet
   moment (nothing playing, nothing held in the programmer, the show saved, nobody at the keys for a
@@ -1641,10 +1671,19 @@ Three more demos come with their own room on the 3D stage:
   or 4 channel mode passed and the first red look came out dark or yellow. After **This one** a light
   with red, green and blue shows each on its own, then its white, amber and UV if it has them, then
   white with its dimmer at a quarter, and asks *does it look like this?* each time (**Yes** goes on;
-  after the last it's ticked off). **No, something else**: it's most likely in another mode; it names
+  after the last it's ticked off). **No, that's not what it did**: it's most likely in another mode; it names
   the mode the show has (its channels in order) and what the light's display usually shows for it
   (7CH, d007), offers the type's other modes (the light stays as it's set, the show follows) and its
-  Channels tab, or **Note it, go on**, which lists it under *Colours wrong (mode?)*.
+  Channels tab, or **Note it, go on**, which lists it under *Did something else (mode or channels?)*.
+  **Not only the colours**: then, one part at a time, what else the light does: a light without red,
+  green and blue its dimmer at a quarter, a moving head's colour wheel on a colour, a gobo in the
+  beam, pan a quarter turn to one side, tilt a quarter up or down (*Step 5 of 6: does it do this?*). A plain dimmer with one channel has nothing more to ask: coming on was it.
+  A head that spins when it should change colour is caught here. With the mode right and still
+  wrong, the channel list is: **Fix channel N in the channel list…** opens that light's Channels
+  tab already editing, that channel's row marked and its *Does* in focus, with a note on what it
+  should have done (move its slider under Try to see what it really does, check the ones next to it
+  for a list that's one off). Saved, the lights get a copy of the type with it; the library's own
+  stays as it was. **A light does the wrong thing** opens that page of First steps.
   A light on a universe no connected box sends says so at the top (it can't come on), and the
   fixture list marks that universe's chip "no box" in pink. An address outside 1 to 512 is said
   and the old one kept. The Channels tab names a light's addresses as "addresses 8 to 14 (universe 0)".

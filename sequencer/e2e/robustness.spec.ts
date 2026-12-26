@@ -1,7 +1,7 @@
 // Things that must not go wrong in front of an audience (from the independent code review):
 // a show from a newer version is never overwritten, deleting the open show deletes it, a blackout
 // cue holds, a held flash can't stay on, undo brings a box back with its connection.
-import { FAKE, jumpTo, openConnected, resetFake, patch, channels, selectAll, intensity, record, cues, fresh, go, test, expect, addDevice, fixturesOnStage, welcomeDialog, showBoxes, boxReady, startTemplate, keptValue } from './helpers';
+import { FAKE, jumpTo, openConnected, resetFake, patch, channels, selectAll, intensity, record, cues, fresh, go, test, expect, addDevice, fixturesOnStage, welcomeDialog, showBoxes, boxReady, startTemplate, keptValue, stored } from './helpers';
 
 test.beforeEach(async () => { await resetFake(); });
 
@@ -32,7 +32,7 @@ test('deleting the show that is open deletes it', async ({ page }) => {
   await m.getByRole('button', { name: 'Delete Sunday service' }).click();
   await page.getByRole('dialog', { name: 'Delete "Sunday service"?' }).getByRole('button', { name: 'Delete' }).click();
   await expect(m.locator('.card .title', { hasText: 'Sunday service' })).toHaveCount(0);
-  await page.waitForTimeout(800);
+  await stored(page);
   await page.reload();
   // (what opens instead is a new, empty show: the welcome comes up for it)
   await expect(welcomeDialog(page)).toBeVisible();
@@ -89,7 +89,7 @@ test('open a show from the manager and reload: it stays that show (no overwrite)
     await startTemplate(page, t);
   }
   await expect(page.locator('.top .show .name')).toHaveText('Cinema');
-  await page.waitForTimeout(600);
+  await stored(page);
   await page.locator('.top .show').click();
   await m.locator('.card').filter({ has: page.locator('.title', { hasText: /^Sunday service$/ }) }).locator('.pic').click();
   await expect(page.locator('.top .show .name')).toHaveText('Sunday service');
@@ -113,7 +113,7 @@ test('a show too big for the quick copy still comes back whole after a reload', 
   await page.getByRole('dialog', { name: 'Shows' }).getByRole('button', { name: /^Rename Band night/ }).click();
   await page.getByRole('dialog', { name: 'Shows' }).getByLabel('Show name').fill('Big gig');
   await page.getByRole('dialog', { name: 'Shows' }).getByLabel('Show name').press('Enter');
-  await page.waitForTimeout(800);
+  await stored(page);
   expect(await page.evaluate(() => localStorage.getItem('luxdmx.seq.show'))).toBeNull();   // no stale copy left behind
   await page.reload();
   await expect(page.locator('.top .show .name')).toHaveText('Big gig');
@@ -177,9 +177,9 @@ test('Highlight goes off with Release all', async ({ page }) => {
 test('undo survives a reload', async ({ page }) => {
   await openConnected(page);
   await patch(page, 'gen-dimmer', 2, 0, 'D');
-  await page.waitForTimeout(600);
+  await stored(page);
   await patch(page, 'gen-dimmer', 1, 0, 'E');
-  await page.waitForTimeout(800);
+  await stored(page);
   await page.reload();
   await expect(fixturesOnStage(page)).toHaveCount(3);
   await page.locator('body').press('Control+z');
@@ -254,7 +254,7 @@ test('a reload keeps the hands-off show going: the page, the song GO plays, Auto
 test('a change made by a click is saved within a second, with no further click (a browser killed then keeps it)', async ({ page }) => {
   await openConnected(page);
   await patch(page, 'gen-dimmer', 3, 0, 'D');                   // adding takes a checkpoint first, then the change
-  await page.waitForTimeout(1200);
+  await stored(page);
   const saved = await page.evaluate(() => {
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i)!, v = localStorage.getItem(k) ?? '';
@@ -374,7 +374,7 @@ test('the box off the network mid-show: said loudly, GO still counts, and the lo
 test('two tabs on one show: the out-of-date one says "changed in another tab" and takes that version on a tap', async ({ page, context }) => {
   await fresh(page);
   await patch(page, 'gen-dimmer', 2, 0, 'D');
-  await page.waitForTimeout(800);                                             // (saved)
+  await stored(page);                                             // (saved)
   const b = await context.newPage();
   await b.goto('/');
   await expect(fixturesOnStage(b)).toHaveCount(2);
@@ -411,7 +411,7 @@ test('two tabs on one show: the out-of-date one says "changed in another tab" an
 test('two tabs on one show: saving over the other tab keeps its version as a show of its own', async ({ page, context }) => {
   await fresh(page);
   await patch(page, 'gen-dimmer', 2, 0, 'D');
-  await page.waitForTimeout(800);
+  await stored(page);
   const b = await context.newPage();
   await b.goto('/');
   await expect(fixturesOnStage(b)).toHaveCount(2);
@@ -423,7 +423,7 @@ test('two tabs on one show: saving over the other tab keeps its version as a sho
   await expect.poll(shows).toEqual([5]);
   expect(await fixturesOnStage(page).count()).toBe(3);                        // (this tab's own show is as it was)
   await patch(page, 'gen-dimmer', 1, 0, 'More A');
-  await page.waitForTimeout(1000);
+  await stored(page);
   expect(await shows()).toEqual([5]);                                         // (one copy, not one a save)
   await b.close();
 });
@@ -469,7 +469,7 @@ test('a big rig stays quick: Record and adding lights take moments, not seconds'
     for (let i = 0; i < 40; i++) { a.set({ intensity: ((i % 10) + 1) / 10 }); a.record(undefined, { fade: 0 }); }
   });
   await expect(cues(page)).toHaveCount(40);
-  await page.waitForTimeout(1000);
+  await stored(page);
   await page.evaluate(() => (window as any).__luxdmx.set({ intensity: 0.33 }));
   const t = Date.now();
   await record(page);
@@ -498,7 +498,7 @@ test('a long list: Record makes the show into text once, the card comes first, "
   });
   await expect(cues(page)).toHaveCount(300);
   await expect(page.locator('.top .saved')).toHaveText('saved');
-  await page.waitForTimeout(800);                                             // (the save timers have run)
+  await stored(page);                                             // (the save timers have run)
   await page.evaluate(() => {
     const w = window as any, a = w.__luxdmx, real = JSON.stringify;
     w.__texts = 0; w.__said = [];
@@ -585,7 +585,7 @@ test('two tabs: no false alarm, the alarm goes when the change is undone, an unr
   await patch(page, 'gen-dimmer', 2, 0, 'D');
   // a show from an older app (the file says this one's name, the live show still the old)
   await page.evaluate(() => { const a = (window as any).__luxdmx; a.show.meta.app = 'LuxDMX Sequencer 0.1'; a.checkpoint(); });
-  await page.waitForTimeout(800);
+  await stored(page);
   const chip = page.locator('.top').getByRole('button', { name: 'changed in another tab' });
   const b = await context.newPage();
   await b.goto('/');

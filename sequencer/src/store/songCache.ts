@@ -1,8 +1,10 @@
 // The catalog's songs kept for offline (the browser's Cache Storage, a cache of its own the app's
-// updates leave alone). A song played once online is kept; the demos' and the templates' songs all
-// come down in the background as soon as one of them is used, so every demo plays at a venue
-// without internet. Where the browser has no Cache Storage (a page from a plain-http address) this
-// does nothing and the songs come down each time, as before.
+// updates leave alone). A song played once online is kept. The demos' and the templates' songs all
+// come down only when asked for (Shows: Keep the demo songs, or the toast offering it once after a
+// demo played with its song, never on a mobile or data-saving line; R37-2: they used to come down
+// by themselves, 100 MB on a first visit), so every demo plays at a venue without internet. Where
+// the browser has no Cache Storage (a page from a plain-http address) this does nothing and the
+// songs come down each time, as before.
 
 import { askToKeep } from './keepStorage';
 
@@ -31,13 +33,15 @@ export async function keptIds(ids: string[]): Promise<Set<string>> {
   const out = new Set<string>();
   if (!ok()) return out;
   try {
-    const c = await caches.open(SONG_CACHE);
-    for (const id of ids) if (await c.match(keyOf(id))) out.add(id);
+    // (one look at the cache's list: a match per song took seconds on a busy page)
+    const have = new Set((await (await caches.open(SONG_CACHE)).keys()).map((r) => r.url));
+    for (const id of ids) if (have.has(keyOf(id))) out.add(id);
   } catch { /* none, then */ }
   return out;
 }
 
-// The demos' and the templates' songs, one after the other in the background, those not kept yet.
+// The demos' and the templates' songs, one after the other in the background, those not kept yet
+// (asked for: ui/startDemo.ts keepTheDemoSongs).
 // `get`: how a song comes down (the catalog's download, which keeps it). Stops when offline.
 let busy: Promise<void> | null = null;
 export function keepDemoSongs(ids: string[], get: (id: string) => Promise<unknown>): Promise<void> {

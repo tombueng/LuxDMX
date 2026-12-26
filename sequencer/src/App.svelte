@@ -2,9 +2,12 @@
   import { isFogTimer } from './model/library';
   import TopBar from './ui/TopBar.svelte';
   import ProgramView from './ui/ProgramView.svelte';
+  // (the views are in the start: their keys (Space, GO, the pads) must work the moment a view is
+  // open; the dialogs are fetched when first opened, ui/lazy.svelte.ts, R37-7)
   import LiveView from './ui/LiveView.svelte';
   import TimelineView from './ui/TimelineView.svelte';
   import ConsoleView from './ui/ConsoleView.svelte';
+  import { warmParts } from './ui/lazy.svelte';
   import Overlays from './ui/Overlays.svelte';
   import Modals from './ui/Modals.svelte';
   import ConnectionBanner from './ui/ConnectionBanner.svelte';
@@ -47,6 +50,8 @@
       });
     };
     later(1500, next);
+    // (and the dialogs not fetched yet, one at a time in quiet moments)
+    warmParts();
     return () => { gone = true; clearTimeout(timer); };
   });
   // The backup nudge (R34-10), once a while after the start: only in a quiet moment (nothing playing,

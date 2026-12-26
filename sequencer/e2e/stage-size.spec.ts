@@ -2,7 +2,7 @@
 // how high); the 3D stage builds that room, the lights hang on its trusses, and it's kept with the
 // show.
 import type { Page } from '@playwright/test';
-import { openConnected, patch, test, expect, startTemplate, cues } from './helpers';
+import { openConnected, patch, test, expect, startTemplate, cues, stored } from './helpers';
 
 const venue = (page: Page) => page.evaluate(() => (window as any).__stage3d?.venue?.());
 const where = (page: Page, name: string) => page.evaluate((name) => { const a = (window as any).__luxdmx; return (window as any).__stage3d.where(a.show.fixtures.find((f: any) => f.name === name).id); }, name);
@@ -42,7 +42,7 @@ test('your own stage at its size: the room is built for it, heads hang on its tr
   await expect.poll(async () => (await where(page, 'Bar')).y, { timeout: 10000 }).toBeCloseTo(0, 2);
   // kept with the show, also after a reload (the loader used to drop a room it didn't know)
   await expect.poll(() => page.evaluate(() => (window as any).__luxdmx.show.settings.stage3d)).toMatchObject({ room: 'custom', size: { w: 6, d: 4, riser: false, trussY: 4.5, trusses: 1 } });
-  await page.waitForTimeout(1200);                                           // (saved)
+  await stored(page);
   await page.reload();
   await expect.poll(() => page.evaluate(() => (window as any).__luxdmx?.show.settings.stage3d), { timeout: 20000 }).toMatchObject({ room: 'custom', size: { w: 6, d: 4 } });
   await expect.poll(async () => (await venue(page))?.key, { timeout: 45000 }).toBe('custom:6:4:0:4.5:1');

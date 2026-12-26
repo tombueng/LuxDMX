@@ -67,7 +67,6 @@ test('the look as it is, rendered: an MP4 at the size and rate asked for, frame 
 });
 
 test('the song from the playhead, with its sound, straight into the file the browser asked for; Stop stops a render and saves nothing', async ({ page }) => {
-  test.setTimeout(480_000);                 // (two 1080p renders: on a busy machine the first alone took the 240 s)
   // a save dialog that hands back a file (the bytes land here, in the page)
   await page.addInitScript(() => {
     (window as any).__saved = null;
@@ -96,11 +95,13 @@ test('the song from the playhead, with its sound, straight into the file the bro
   await p.getByRole('radio', { name: /The song, from the playhead/ }).check();
   await p.getByLabel('Seconds to render').fill('1.2');             // (a short clip with its sound: it went on to the song's end)
   await expect(p.getByRole('radio', { name: /The look as it is, no sound/ })).toBeVisible();
+  // (small: the size is the first test's, here the song, its sound and the file, R37-9)
+  await page.evaluate(() => (window as any).__stage3d.renderAt(320, 180));
   await p.getByRole('button', { name: 'Render 1080p' }).click();
   await expect.poll(() => page.evaluate(() => (window as any).__saved?.name ?? ''), { timeout: 200_000 }).toMatch(/ 3D 1080p .*\.mp4$/);
   const bytes = new Uint8Array(await page.evaluate(() => (window as any).__saved.bytes));
   const file = await readBack(bytes);
-  expect([file.w, file.h]).toEqual([1920, 1080]);
+  expect([file.w, file.h]).toEqual([320, 180]);
   expect(file.frames).toBe(36);                                   // 1.2 s at 30
   expect(file.sound).not.toBeNull();                              // the demo beat
   expect(file.sound!.secs).toBeCloseTo(1.2, 1);
@@ -127,7 +128,6 @@ test('the song from the playhead, with its sound, straight into the file the bro
 });
 
 test('the crowd is in the render\'s sound: chatting before the song as the show has it; switched off, silence there', async ({ page }) => {
-  test.setTimeout(480_000);
   await page.addInitScript(() => {
     (window as any).__saved = null;
     (window as any).showSaveFilePicker = async (o: { suggestedName: string }) => ({ name: o.suggestedName, createWritable: async () => new WritableStream({ close() { (window as any).__saved = { name: o.suggestedName }; } }) });
@@ -141,6 +141,8 @@ test('the crowd is in the render\'s sound: chatting before the song as the show 
     a.timeline.setCrowd(0.8, true); a.timeline.seek(-8);
   });
   await open3d(page);
+  // (the sound is what's checked: rendered small, 1080p in software took minutes, R37-9)
+  await page.evaluate(() => (window as any).__stage3d.renderAt(320, 180));
   const render = async () => {
     await page.evaluate(() => { (window as any).__saved = null; });
     const p = await panel(page);
@@ -275,6 +277,8 @@ test('render from a saved view: the camera starts there', async ({ page }) => {
   await p.getByLabel('Seconds to render').fill('1');
   await p.getByRole('radio', { name: /The look as it is/ }).check();
   await p.getByLabel('Render from').selectOption('Table 12');
+  // (the camera is what's checked: rendered small, R37-9)
+  await page.evaluate(() => (window as any).__stage3d.renderAt(320, 180));
   await Promise.all([page.waitForEvent('download', { timeout: 200_000 }), p.getByRole('button', { name: 'Render 1080p' }).click()]);
   const c = await page.evaluate(() => (window as any).__stage3d.cam());
   expect(Math.hypot(...c.p.map((v: number, i: number) => v - at.p[i]))).toBeLessThan(0.05);

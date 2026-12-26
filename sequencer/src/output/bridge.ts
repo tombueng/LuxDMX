@@ -6,13 +6,15 @@
 import type { RdmReply, RdmRequest } from '../rdm/types';
 import type { PortInfo } from '../model/ledCurve';
 import { BOX_INFO, BOX_NAME } from '../store/kept';
+import { originOf } from '../model/host';
 
 import { cut, dmxMessage, due, prioOf, yieldOf, type Sent } from './wire';
 
 // silent: the popup opened but nothing answered for a while (wrong address, or a box whose
 // firmware has no /bridge yet). It keeps trying.
 // reconnecting: the popup is there, its socket to the box dropped (Wi-Fi); it reconnects by itself.
-export type BridgeState = 'closed' | 'opening' | 'asking' | 'ready' | 'denied' | 'blocked' | 'silent' | 'reconnecting';
+// ('badaddress': an address the browser can't open as written, R37-5)
+export type BridgeState = 'closed' | 'opening' | 'asking' | 'ready' | 'denied' | 'blocked' | 'silent' | 'reconnecting' | 'badaddress';
 
 export interface BoxOutput { en: boolean; uni: number }
 
@@ -60,7 +62,9 @@ export class Bridge {
   page = 0;
 
   constructor(readonly host: string, private changed: () => void) {
-    this.origin = 'http://' + host;
+    // (as the browser writes it: lower case, no :80. A name typed in capitals never matched the
+    // replies' origin; a leading-zero address kept from before opens nothing, open() says so)
+    this.origin = originOf(host) || 'http://' + host;
     // its name from the last time (a tablet switched on again says "the bar's box", not an address)
     this.name = BOX_NAME.of(host).get();
   }
@@ -68,7 +72,10 @@ export class Bridge {
   // Must run from a click: browsers only allow popups from user gestures.
   open() {
     // Not 'noopener': the bridge needs window.opener to know who is talking to it.
-    this.win = window.open(this.origin + '/bridge', 'luxdmx-' + this.host, 'width=440,height=320');
+    if (!originOf(this.host)) { this.set('badaddress'); return; }
+    // (never an uncaught error from a click: an address the browser refuses is said, R37-5)
+    try { this.win = window.open(this.origin + '/bridge', 'luxdmx-' + this.host, 'width=440,height=320'); }
+    catch { this.win = null; this.set('badaddress'); return; }
     if (!this.win) { this.set('blocked'); return; }
     this.set('opening');
     const since = performance.now();

@@ -35,6 +35,11 @@ export default defineConfig({
   base: './',
   plugins: [svelte(), holdWhileBusy(), serviceWorker()],
   define: { 'import.meta.env.VITE_BUILD': JSON.stringify(BUILD) },
+  // Everything the start needs in one file (R37-7): the views and dialogs that aren't on the first
+  // screen are fetched when wanted (ui/lazy.svelte.ts), and what they share with the start would else
+  // come as a dozen small files, each a round trip on a slow line. (`$initial`: statically imported
+  // from the entry.)
+  build: { rolldownOptions: { output: { codeSplitting: { groups: [{ name: 'start', tags: ['$initial'] }] } } } },
   // Its own dependency cache per dev server (the e2e runs start their own on other ports): servers
   // sharing one rebuild it under each other's feet and a lazy chunk (the 3D stage) fails to load.
   ...(process.env.VITE_CACHE_DIR ? { cacheDir: process.env.VITE_CACHE_DIR } : {}),

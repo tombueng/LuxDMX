@@ -895,7 +895,7 @@
       <span class="grow"></span>
       {#if P.loop}<span class="chip looping" role="status"><Icon name="loop" size={13} />Looping {P.loop.name}<button class="ghost x" onclick={() => (P.loop = null)} aria-label="Stop looping {P.loop.name}" title="Stop looping (L)">×</button></span>{/if}
       <span class="chip armed" class:on={app.sfxArmed} title="Moments only fire while playing forward; confetti, flames, sparks and CO2 only with the machines armed (the button at the top)">{app.sfxArmed ? 'Machines armed' : 'Machines safe'}</span>
-      {#if tl?.audio}<span class="faint name" title={tl.audio.name}>♪ {tl.audio.name}</span>{:else if tl?.demo}<span class="faint name">♪ demo beat</span>{/if}
+      {#if tl?.audio}<span class="faint name" title={tl.audio.name}>♪ {tl.audio.name}</span>{:else if tl?.demo}<span class="faint name">♪ demo beat</span>{:else if P.coming?.show === app.showId}<span class="faint name coming" role="status">♪ "{P.coming.title}" coming down…</span>{/if}
       <button class="ghost" onclick={() => zoom(0.8)} aria-label="Zoom out"><Icon name="search" size={14} />−</button>
       <button class="ghost" onclick={() => (pps = 0)} title="The whole song">Fit</button>
       <button class="ghost" onclick={() => zoom(1.25)} aria-label="Zoom in"><Icon name="search" size={14} />+</button>

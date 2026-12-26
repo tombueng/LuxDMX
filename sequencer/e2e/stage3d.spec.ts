@@ -380,3 +380,23 @@ test('nobody on stage: the next view takes the room as it is, the camera where i
     expect(Math.hypot(...after.cam.map((v, i) => v - before.cam[i])), tab).toBeLessThan(0.05);
   }
 });
+
+// R37-13: whether the graphics are drawn in software (fewer people in the crowd then) is read from
+// the 3D stage's own WebGL context. A throwaway context only to ask took about a second on the main
+// thread on exactly those machines (SwiftShader here, llvmpipe on an old laptop).
+test('no WebGL context but the renderers\' own, and the stage still knows it draws in software', async ({ page }) => {
+  await page.addInitScript(() => {
+    const real = HTMLCanvasElement.prototype.getContext, w = window as any;
+    w.__glOther = 0;
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, kind: string, ...rest: unknown[]) {
+      // (three.js's WebGLRenderer, the 3D stage's and the fixture picture's, is the only one that should ask)
+      if ((kind === 'webgl' || kind === 'webgl2') && !/WebGLRenderer/.test(new Error().stack ?? '')) w.__glOther++;
+      return (real as any).call(this, kind, ...rest);
+    } as typeof real;
+  });
+  await openConnected(page);
+  await open3d(page);                           // (an empty show: the room and its crowd are built all the same)
+  // (the headless shell draws with SwiftShader: software, said by the stage's own context)
+  expect(await page.evaluate(async () => (await import('/src/perf/gpu.ts' as string)).softwareGL())).toBe(true);
+  expect(await page.evaluate(() => (window as any).__glOther)).toBe(0);
+});

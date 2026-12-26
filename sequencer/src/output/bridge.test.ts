@@ -108,3 +108,26 @@ describe('Bridge', () => {
     expect(b.slow).toBe('');                       // (not connected: that's the red bar's)
   });
 });
+
+// R37-5: an address the browser can't open as written (leading zeros kept from before, or one
+// window.open refuses) is said on the pill; never an uncaught error from the click
+describe('an address the browser can\'t open', () => {
+  afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+  it('leading zeros: not opened at all (it would be another box), said as a bad address', () => {
+    const open = vi.spyOn(window, 'open');
+    const b = new Bridge('192.168.010.020', () => {});
+    expect(() => b.open()).not.toThrow();
+    expect(b.state).toBe('badaddress');
+    expect(open).not.toHaveBeenCalled();
+  });
+  it('window.open throwing: said, not thrown', () => {
+    vi.spyOn(window, 'open').mockImplementation(() => { throw new SyntaxError('Unable to open a window with invalid URL'); });
+    const b = new Bridge('192.168.1.50', () => {});
+    expect(() => b.open()).not.toThrow();
+    expect(b.state).toBe('badaddress');
+  });
+  it('the origin replies are matched against is the browser\'s own spelling', () => {
+    expect(new Bridge('DMX-Gateway.local', () => {}).origin).toBe('http://dmx-gateway.local');
+    expect(new Bridge('localhost:8276', () => {}).origin).toBe('http://localhost:8276');
+  });
+});

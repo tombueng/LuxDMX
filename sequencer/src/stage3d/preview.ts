@@ -7,6 +7,7 @@
 // others share what time is left of the frame (fewer when the page is busy: perf/load).
 // Loaded only when a preview is shown (three.js is big).
 import * as THREE from 'three';
+import { rendererIs } from '../perf/gpu';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
@@ -57,6 +58,7 @@ function setup(): boolean {
   try {
     const canvas = document.createElement('canvas');
     renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'low-power' });
+    rendererIs(renderer.getContext());
     canvas.addEventListener('webglcontextlost', () => { lost = true; stop(); });
   } catch { lost = true; return false; }
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.1;

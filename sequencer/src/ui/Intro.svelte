@@ -21,7 +21,7 @@
   // them under 20 s)
   const secs = (t: string) => Math.max(3, Math.min(5.5, t.split(' ').length * 0.25));
 
-  let i = $state(0), ring = $state<{ x: number; y: number; w: number; h: number } | null>(null);
+  let i = $state(0), shown = $state(false), ring = $state<{ x: number; y: number; w: number; h: number } | null>(null);
   // low over the stage's picture, like subtitles over a film (else low in the window)
   let at = $state('');
   let start = $state(START_WITH.get());
@@ -35,18 +35,32 @@
     INTRO_SEEN.set(true);
     i = 0;
     let gone = false, timer = 0;
+    // where it sits and what it rings, measured again while it runs: the demo opens at once now
+    // (R37-2), and the 3D stage and the top bar are still settling when the first line comes
+    const place = () => {
+      const el = LINES[i].at ? document.querySelector<HTMLElement>(LINES[i].at!) : null, r = el?.getBoundingClientRect();
+      ring = r && r.width ? { x: r.left - 4, y: r.top - 4, w: r.width + 8, h: r.height + 8 } : null;
+      const st = (document.querySelector('.s3') ?? document.querySelector('.stage-wrap'))?.getBoundingClientRect();
+      at = st && st.height > 200 ? `left:${st.left + st.width / 2}px;bottom:${window.innerHeight - st.bottom + 16}px;max-width:min(46rem, ${st.width - 32}px)` : '';
+    };
     const show = (k: number) => {
       if (gone) return;
       if (k >= LINES.length) { ui.intro = false; return; }
       i = k;
-      const el = LINES[k].at ? document.querySelector<HTMLElement>(LINES[k].at!) : null, r = el?.getBoundingClientRect();
-      ring = r && r.width ? { x: r.left - 4, y: r.top - 4, w: r.width + 8, h: r.height + 8 } : null;
-      const st = (document.querySelector('.s3') ?? document.querySelector('.stage-wrap'))?.getBoundingClientRect();
-      at = st && st.height > 200 ? `left:${st.left + st.width / 2}px;bottom:${window.innerHeight - st.bottom + 16}px;max-width:min(46rem, ${st.width - 32}px)` : '';
+      place();
       timer = window.setTimeout(() => show(k + 1), secs(LINES[k].text) * 1000);
     };
-    show(0);
-    return () => { gone = true; clearTimeout(timer); ring = null; };
+    // (the first line once the 3D stage it sits over is there, 4 s at most)
+    const t0 = performance.now();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => { if (shown) place(); }) : null;
+    const wait = () => {
+      if (gone) return;
+      const s3 = document.querySelector('.s3');
+      if (s3 || !ui.stage3d || performance.now() - t0 > 4000) { if (s3) ro?.observe(s3); shown = true; show(0); } else timer = window.setTimeout(wait, 100);
+    };
+    wait();
+    const again = window.setInterval(() => { if (shown) place(); }, 300);
+    return () => { gone = true; shown = false; clearTimeout(timer); clearInterval(again); ro?.disconnect(); ring = null; };
   });
   function choose(e: Event) {
     start = (e.target as HTMLSelectElement).value as typeof start;
@@ -54,7 +68,7 @@
   }
 </script>
 
-{#if ui.intro}
+{#if ui.intro && shown}
   {#if ring}<div class="ring" style="left:{ring.x}px;top:{ring.y}px;width:{ring.w}px;height:{ring.h}px" aria-hidden="true"></div>{/if}
   <div class="intro" style={at} role="status" aria-live="polite" aria-label="Intro">
     {#key i}<p class="line">{LINES[i].text}</p>{/key}

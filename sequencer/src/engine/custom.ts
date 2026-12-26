@@ -53,6 +53,8 @@ const formula: EffectDef = {
 export interface Picture { w: number; h: number; frames: Uint8Array[]; delays: number[]; ends: number[]; total: number }
 // What a picture may be at most once packed into a show (gif.ts scales it down to fit).
 export const PICTURE_LIMITS = { w: 160, h: 120, frames: 64, chars: 400_000 };
+// a video for a Picture: frames a second taken off it, and how many of its first seconds (engine/video.ts)
+export const VIDEO = { fps: 12, seconds: 8 };
 
 // The packed form in `params.picture` (FORMAT.md, "The Picture effect"):
 //   pic1:<w>x<h>:<ms of frame 1>,<ms of frame 2>,...:<base64 of zlib of the frames' RGB bytes>

@@ -5,7 +5,7 @@
   // channel does can be changed right here, for all lights of the type or only for this one (a copy
   // of the type). A ring or a matrix shows one pixel's channels, standing for all of them. Its other
   // modes say plainly what picking one does: the channel count, and which lights after it move.
-  import { onDestroy } from 'svelte';
+  import { onDestroy, onMount, tick } from 'svelte';
   import { app } from '../app.svelte';
   import { ui } from './ui.svelte';
   import { ATTR_GROUPS, ATTR_LABEL } from './attrs';
@@ -27,7 +27,21 @@
   const chans = $derived(draft ?? m?.channels ?? []);
   const dirty = $derived(!!draft && !!m && JSON.stringify($state.snapshot(draft)) !== JSON.stringify(m.channels));
   function edit() { if (m) draft = JSON.parse(JSON.stringify(m.channels)); }
-  function cancel() { draft = null; openRanges = null; }
+  function cancel() { draft = null; openRanges = null; fixing = null; }
+  // Opened to put one channel right (Check the patch: "that's not what it did", R37-6): editing at
+  // once, that channel's row marked and its "Does" in focus, said what it should have done
+  let fixing = $state<{ ch: number; wanted: string } | null>(null);
+  onMount(() => {
+    const fx = ui.patchFix;
+    if (!fx || fx.id !== id) return;
+    ui.patchFix = null;
+    edit();
+    fixing = { ch: fx.ch, wanted: fx.wanted };
+    void tick().then(() => {
+      const sel = document.querySelector<HTMLSelectElement>(`.chan tr[data-ch="${fx.ch + 1}"] select`);
+      sel?.scrollIntoView({ block: 'center' }); sel?.focus();
+    });
+  });
 
   // ---- a ring or a matrix: each pixel has the same channels, so one pixel stands for all of them
   const cellOf = $derived(chans.map((c) => c.cell));
@@ -88,7 +102,7 @@
       if (c.ranges && !c.ranges.length) delete c.ranges;
     }
     app.toastUndo(app.changeChannels(id, channels, only));
-    draft = null; openRanges = null;
+    draft = null; openRanges = null; fixing = null;
   }
   // Changes not saved when it goes (Done, the dialog closed, another tab): saved, for all the lights
   // of the type as Save does (Undo takes them back). "Throw the changes away" is how to drop them.
@@ -138,6 +152,9 @@
     {#if !app.caps(id).position && !app.caps(id).fog && !machine && m.channels.length >= 4}<p class="faint small">Does it move? <button class="ghost link" onclick={() => (ui.panTiltFind = id)}>Find pan and tilt…</button></p>{/if}
     {#if pixels}<p class="faint small">{plural(cells, 'pixel')} with the same channels: each row stands for that channel on every pixel, and its slider sets all of them.</p>{/if}
 
+    {#if draft && fixing}
+      <p class="fixnote" role="note">Channel {fixing.ch + 1} should be {fixing.wanted}, and the light did something else. Move its slider under <b>Try</b> to see what it really does, then pick that under <b>Does</b> (a channel that's off by one: check the ones next to it too). Then Save{t?.source === 'user' ? '' : ': your lights get a copy of the type with it, the library\'s own stays as it was'}.</p>
+    {/if}
     <div class="tw">
       <table aria-label="The channels of {m.name}">
         <thead><tr><th scope="col">Ch</th><th scope="col">DMX</th><th scope="col">Name</th><th scope="col">Does</th>{#if draft}<th scope="col" title="Low byte of a 16-bit pair">Fine</th>{/if}<th scope="col">Default</th><th scope="col">Slots / ranges</th><th scope="col">Try</th></tr></thead>
@@ -145,7 +162,7 @@
           {#each rows as r (r.i)}
             {@const c = chans[r.i]}
             {@const h = held(r.i)}
-            <tr class:fine={!!fineOf[r.i]} class:held={h !== undefined} data-ch={r.i + 1}>
+            <tr class:fine={!!fineOf[r.i]} class:held={h !== undefined} class:fix={fixing?.ch === r.i} data-ch={r.i + 1}>
               <td class="n">{r.i + 1}{#if r.all.length > 1}<small class="faint"> ×{r.all.length}</small>{/if}</td>
               <td class="n">{where(r.i)}</td>
               {#if draft}
@@ -246,6 +263,8 @@
   .num, .try .v, .range input[type=number] { width: calc(3ch + 2.9em); min-width: calc(3ch + 2.9em); padding-inline: .3rem; }
   tr.fine td { color: var(--muted); }
   tr.held { background: #ffaa1c14; }
+  tr.fix { outline: 2px solid var(--orange); outline-offset: -2px; }
+  .fixnote { margin: 0 0 .5rem; padding: .45rem .6rem; border-left: 3px solid var(--orange); background: color-mix(in srgb, var(--orange) 10%, transparent); border-radius: var(--radius-s); }
   .rg { display: flex; flex-wrap: wrap; gap: .2rem .4rem; }
   .slot { white-space: nowrap; padding: .05rem .3rem; font-size: .8rem; min-height: 0; }
   .slot i { display: inline-block; width: .75em; height: .75em; border-radius: 50%; margin-right: .25em; vertical-align: -.05em; border: 1px solid #fff4; }

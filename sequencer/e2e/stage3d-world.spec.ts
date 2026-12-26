@@ -23,8 +23,8 @@ test('a new world after the last one went: the crowd light, the mirror ball\'s d
   const eye = page.locator('.live').getByRole('button', { name: 'Show the stage' });
   if ((await eye.getAttribute('aria-pressed')) === 'true') await eye.click();
   await expect(page.locator('.live .stagebox')).toHaveCount(0);
-  await expect.poll(() => page.evaluate(async () => (await import('/src/stage3d/Stage3D.svelte')).keptWorld()), { timeout: 10000 }).toBe(true);
-  await page.evaluate(async () => (await import('/src/stage3d/Stage3D.svelte')).freeKeptWorld());
+  await expect.poll(() => page.evaluate(async () => (await import('/src/stage3d/Stage3D.svelte')).keptHooks!.waiting()), { timeout: 10000 }).toBe(true);
+  await page.evaluate(async () => (await import('/src/stage3d/Stage3D.svelte')).keptHooks!.free());
   // back to Program: a new world, and its parts are its own
   await tabs.getByRole('tab', { name: 'Program' }).click();
   await expect.poll(() => page.evaluate(() => { const s = (window as any).__stage3d; return !!s?.internals && !s.internals.renderer.__old; }), { timeout: 45000 }).toBe(true);

@@ -74,6 +74,8 @@
     cmd('Find my box on the network…', 'link', () => ui.basics('box'), undefined, 'box address ip find network dmx-gateway local wifi setup cannot connect not found');
     cmd('From box to light: cables, terminator, addresses…', 'help', () => ui.basics('wiring'), undefined, 'wiring cable xlr chain terminator address daisy basics how dmx works');
     cmd('Nothing lights up: a checklist…', 'help', () => ui.basics('dark'), undefined, 'dark nothing works no light troubleshoot checklist not working');
+    // (from the symptom, R37-6: "my moving head spins when I touch colour" found nothing)
+    cmd('A light does the wrong thing (wrong channels, wrong mode)…', 'help', () => ui.basics('wrong'), undefined, 'wrong channels channel list does something else wrong thing misbehaves moving head spins spinning turns moves when i touch colour color gobo flashes manual is wrong table off by one mode personality dmx chart my light');
     cmd('Words: DMX, universe, mode, channel…', 'help', () => ui.basics('words'), undefined, 'glossary words terms dictionary dmx universe address mode channel fixture cue preset meaning');
     cmd('Next to a house desk: sACN priority, channels it keeps…', 'link', () => (ui.modal = 'houseDesk'), undefined, 'house desk priority sacn merge htp ltp share universe console venue festival');
     // (a guest's laptop takes over the stage: this one lets go of the box entirely, R32-2)
@@ -166,7 +168,8 @@
     cmd('My fixtures: the types kept in this browser…', 'folder', () => (ui.modal = 'myFixtures'), undefined, 'my fixtures types library manage rename delete forget export import share colleague');
     cmd('MIDI controller: use pads and faders (learn them in Live, Edit)', 'live', () => { app.view = 'live'; ui.toast('In Live: MIDI (top) switches it on; Edit, pick a button, Learn, then touch the pad', 6000); });
     cmd('Colours from a picture', 'image', () => colorsFromPicture(), undefined, 'poster photo album cover image palette flyer');
-    if (s.fixtures.length) cmd('Check the patch: light one fixture at a time', 'sun', () => (ui.modal = 'patchCheck'));
+    if (s.fixtures.length) cmd('Check the patch: light one fixture at a time', 'sun', () => (ui.modal = 'patchCheck'), undefined, 'colours wheel gobo pan tilt each part does it do what it should wrong channels');
+    if (app.selected.length === 1) { const f = s.fixtures.find((x) => x.id === app.selected[0]); if (f) cmd(`Find out the channels of ${f.name}…`, 'sliders', () => { ui.patchTab = 'channels'; ui.patch = f.id; }, undefined, 'channel list manual what does each channel do try slider dmx chart'); }
     cmd('The rig with RDM: find the real lights, check and fix them against the patch, watch them', 'search', () => (ui.modal = 'rig'), undefined, 'rdm scan discover rig devices health monitor address mode personality identify');
     cmd('Keyboard shortcuts', 'help', () => (ui.modal = 'shortcuts'), '?');
     cmd('How it works (a short guide)', 'help', () => (ui.modal = 'guide'));

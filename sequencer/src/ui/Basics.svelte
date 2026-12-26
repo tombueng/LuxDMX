@@ -15,7 +15,10 @@
   import { LinkOutput } from '../output/link';
 
   let { onclose }: { onclose: () => void } = $props();
-  const TABS = [['box', 'Find the box'], ['wiring', 'Box to light'], ['dark', 'Nothing lights up'], ['words', 'Words']] as const;
+  const TABS = [['box', 'Find the box'], ['wiring', 'Box to light'], ['dark', 'Nothing lights up'], ['wrong', 'Does the wrong thing'], ['words', 'Words']] as const;
+  // ---- a light does the wrong thing (R37-6): the light picked (or the only one), for its channels
+  const picked = $derived(app.selected.length === 1 ? app.show.fixtures.find((x) => x.id === app.selected[0]) : app.show.fixtures.length === 1 ? app.show.fixtures[0] : undefined);
+  function channelsOf(id: string) { onclose(); ui.patchTab = 'channels'; ui.patch = id; }
 
   // ---- find the box
   const linkNodes = $derived((void app.bridgeRev, app.bridges.flatMap((b) => (b instanceof LinkOutput && b.state === 'ready' ? b.nodes : []))));
@@ -117,7 +120,23 @@
         <li><b>A terminator</b> in the last light, and no microphone cable on a long run.</li>
         <li><b>The box's output</b> plays the universe the lights are on (the box's own settings page).</li>
       </ol>
-      <div class="row"><button class="ghost" onclick={() => (ui.basicsTab = 'wiring')}>Box to light, step by step</button><button class="ghost" onclick={() => (ui.basicsTab = 'box')}>Find the box</button></div>
+      <div class="row"><button class="ghost" onclick={() => (ui.basicsTab = 'wiring')}>Box to light, step by step</button><button class="ghost" onclick={() => (ui.basicsTab = 'box')}>Find the box</button><button class="ghost" onclick={() => (ui.basicsTab = 'wrong')}>It lights, but does the wrong thing</button></div>
+    </section>
+
+  {:else if ui.basicsTab === 'wrong'}
+    <section aria-label="A light does the wrong thing">
+      <p>The light reacts, but not the way it should: it moves when you touch the colour, spins, flashes, shows the wrong colour or a pattern nobody asked for. That's almost never the light being broken.</p>
+      <h3>The three usual reasons</h3>
+      <ol>
+        <li><b>Another mode.</b> Most lights have several (3, 7, 12 channels...), and in each the channels mean different things. The light's own menu and the show have to say the same one: the patch says how many channels the show expects, the light's display often shows it as <b>7CH</b> or <b>d007</b>.</li>
+        <li><b>The channel list doesn't match the light.</b> What the show thinks each channel does comes from a library or a manual, and it can be wrong for yours (another version of the same model). <b>Check the patch</b> walks each part of every light: the colours, a moving head's colour wheel, gobo, pan and tilt. <i>No, that's not what it did</i> leads straight to that channel, to set what it really does. The library's type stays as it is, your lights get a copy.</li>
+        <li><b>The manual's table is one off.</b> Some count channels from 0, or leave one out. If everything happens one channel early or late (the colour moves the head, the dimmer changes the colour), that's it: in the channel list, every channel one along.</li>
+      </ol>
+      <div class="row">
+        <button onclick={() => { ui.modal = 'patchCheck'; }} disabled={!app.show.fixtures.length}><Icon name="sun" />Check the patch, part by part</button>
+        {#if picked}<button class="ghost" onclick={() => channelsOf(picked.id)}>The channels of {picked.name}…</button>{:else if app.show.fixtures.length}<span class="faint">Pick the light on the stage to open its channels from here.</span>{/if}
+      </div>
+      <p class="faint">Its channels (the light's patch, the Channels tab) have a slider for each one that sends to the real light: hold the manual next to it and go through them one by one.</p>
     </section>
 
   {:else}

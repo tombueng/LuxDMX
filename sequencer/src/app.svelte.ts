@@ -6,22 +6,20 @@
 import { planToWorld, roomFor } from './stage3d/geometry';
 import { reconcile } from './model/reconcile';
 import { placeNew } from './model/place';
-import { patchCsv, planPatch, readPatchCsv, type PlanItem } from './model/patchCsv';
-import { typesFileText } from './store/typesFile';
-import { installSheetHtml, type InstallSheet } from './export/installSheet';
-import { widgetFace } from './ui/widgetFace';
-import { fitLook as fitMyLook, lookFrom, looksFileText, mendLook, type MyLook } from './model/lookLib';
+import { type PlanItem } from './model/patchCsv';
+import type { InstallSheet } from './export/installSheet';
+import { mendLook, type MyLook } from './model/lookLib';
 import { freezeGroupNumbers, nextGroupNumber } from './model/groupnum';
 import { focusEntry, focusOf, hangOf, putFocus, putHang, putRoom, roomOf, sameHang } from './model/venueKeep';
 import { positionsToPresets, type PositionPass } from './model/positionPresets';
 import { DEFAULT_PRIO, setOutputs } from './output/wire';
 import { cleanHost, hostProblem } from './model/host';
-import { mendPastedCue, parseShow, serializeShow, FormatError, FORMAT_VERSION, type ShowHead } from './model/format';
+import { mendPastedCue, parseShow, serializeShow, FORMAT_VERSION, type ShowHead } from './model/format';
 import { capsOf, channelMap, withSpans, headCellsOf, isFogTimer, isLooks, isPlay, kindOf, lightName, modeOf, typeMap, type FixtureKind } from './model/library';
 import { isWide, layoutOfLight, placesOfLight, spansOf } from './model/pixelLayout';
 import { ledOfLight, ledShown, unservedPixels } from './app/leds';
 import { clockSource, engineNow, moveEngineClock, restAfter } from './app/clock';
-import { CELL_ATTRS, CELL_MOVES, type CellMove, type CellValues, type Channel, type Color, type NumAttr, type Cue, type CueList, type DesignerNote, type Effect, type Fixture, type Venue, type Group, type FixtureType, type PaperField, type Page, type Preset, type PresetRef, type PresetKind, type Resolved, type Show, type Values, type Widget } from './model/types';
+import { CELL_ATTRS, CELL_MOVES, type CellMove, type CellValues, type Channel, type Color, type NumAttr, type Cue, type CueList, type DesignerNote, type Effect, type Fixture, type Venue, type Group, type FixtureType, type Page, type Preset, type PresetRef, type PresetKind, type Resolved, type Show, type Values, type Widget } from './model/types';
 import { calMarks, opticsOf, type PanTilt } from './model/fixtureSetup';
 import { keepAims, keepFixedAims, keptNote, turnedNote, turnsToAim, type KeptAims } from './model/keepAim';
 import type { Rig } from './model/lineUp';
@@ -38,23 +36,18 @@ import { cueRisk, isGated, isHeld, isKinetic, isLaser, isMachine, listRisk } fro
 import { machines, plainFrom } from './ui/risk';
 import { addStandardPresets } from './content/presets';
 import { isMachineList } from './content/busking';
-import { fromQxw, type QxwReport } from './import/qxw';
-import { toQxw } from './export/qxw';
-import { cueSheetCsv, cueSheetHtml } from './export/cuesheet';
-import { handoverHtml, keysFor, looksOf, type Handover } from './export/handover';
-import { patchSheetHtml } from './export/patchsheet';
-import { hookupHtml, magicSheetHtml, type HookupBy } from './export/hookup';
+import type { QxwReport } from './import/qxw';
+import { type Handover } from './export/handover';
+import { type HookupBy } from './export/hookup';
 import { pictureColors } from './content/pictureColors';
 import { aimsOf, starterLooks } from './content/looks';
-import { findFixture, findQlc } from './library/catalog';
-import { mvrArchive } from './export/mvr';
-import { toDxf } from './export/dxf';
-import { fromMvrFile, mvrSaid, type MvrReport } from './import/mvr';
+// (the importers and the exports for other programs, fetched when used: they aren't needed at the start, R37-7)
+import type { MvrReport } from './import/mvr';
 import { onMidi, onMidiClock, onMidiInputs } from './input/midi';
 import { MidiClock } from './input/midiClock';
 import { beatAt, bpmAt, playedItems, timeOfBeat } from './model/tempomap';
 import { FogDuty } from './model/fogDuty';
-import { HAZE_FAN, hazeLevelOf, hazeMaxOf } from './model/haze';
+import { hazeLevelOf, hazeMaxOf } from './model/haze';
 import { steadyPulse } from './input/tempo';
 import { MidiIn } from './app/midi.svelte';
 import { describeChange } from './model/diff';
@@ -67,13 +60,11 @@ import { guessPlace, type Place } from './model/sun';
 import { actionText } from './model/actions';
 import { cctColor, fitLook, slotsOf, tintColor, whiteTemperature } from './engine/render';
 import { MusicListener, type MusicState } from './input/audio';
-import { readShow, writeShow, listMyTypes, saveMyType, deleteMyType, setOnBlocked, type ShowMeta } from './store/shows';
-import { isBackup, makeBackup, readBackup, restoreShows, type Restored } from './store/backup';
+import { readShow, listMyTypes, saveMyType, setOnBlocked, type ShowMeta } from './store/shows';
+import { type Restored } from './store/backup';
 import { ui } from './ui/ui.svelte';
-import { newerText, sayCantOpen } from './ui/newerFile';
+import { sayCantOpen } from './ui/newerFile';
 import { copyClip, readClip } from './store/clipboard';
-import { bundle, isZip, keepBundled, remapStore, storedOf, unbundle, zipList } from './store/bundle';
-import { FILE_LIMITS, tooBig } from './store/zipLimits';
 import { mendFixtureType } from './model/mend';
 import { History, hashText } from './app/history';
 import { Versions, versionWhen, whySaid } from './app/versions.svelte';
@@ -81,11 +72,10 @@ import { readVersion } from './store/versions';
 import { compareShows, type Comparison } from './model/compare';
 import { NOTE_MAX, RUN_MAX, notesCsv, notesHtml, notesText } from './model/notes';
 import { openPaper } from './export/paper';
-import { MIDI_CLOCK, CURRENT_SHOW, FILE_SAVED, HELD, LEFT_IN_LIVE, LIVING_ROOM, LAST_PLAYED, OUTPUT_LOCKED_LIVE, OUTPUT_TAB, PLAYING_TAB, SCHEDULE_LOOKED, UNDO_TAB, WAS_ARMED, BOX_HANDED, DEMO_SHOW, MY_LOOKS } from './store/kept';
+import { MIDI_CLOCK, CURRENT_SHOW, FILE_SAVED, HELD, LEFT_IN_LIVE, LIVING_ROOM, OUTPUT_LOCKED_LIVE, OUTPUT_TAB, SCHEDULE_LOOKED, UNDO_TAB, WAS_ARMED, BOX_HANDED, MY_LOOKS } from './store/kept';
 import { Senders } from './app/boxShare.svelte';
 import { Guest } from './app/guest.svelte';
 import { fitLosses } from './model/fitRig';
-import { contentKey, getModel, getSong, isContentKey, putModel, putSong } from './store/audio';
 import { moveCueRefs, prune, prunedText } from './model/prune';
 import { cueLooks } from './engine/cuelook';
 import { DEFAULT_MARK_DELAY } from './engine/markMoves';
@@ -97,13 +87,12 @@ import { Engine, GENTLE_LEVEL, LIGHT, type Frame } from './engine/engine';
 import { load } from './perf/load.svelte';
 import { atmosAndMachines, machinesSafe, zeroedFrames } from './output/safe';
 import { OutputThread } from './output/host.svelte';
-import { longestFade, type PlayerStatus } from './engine/player';
+import { type PlayerStatus } from './engine/player';
 import { Bridge, listen } from './output/bridge';
 import { LINK, LinkOutput } from './output/link';
 import { RemoteHost } from './remote/host.svelte';
 import { TimelinePlayer } from './timeline/player.svelte';
 import { missingText } from './timeline/missing';
-import { songSpace, sweepSongs } from './store/songSweep';
 import type { BurstAttr, TimelineAction, TimelineItem } from './model/timeline';
 import { curvesAt, firstLook, nextPlayed, spanOf, keepSongUp, levelsAt, pickSong, songIndex, songName, songsOf, stateAt, burstSecs, burstsAt, isLightBurst } from './model/timeline';
 import * as rec from './app/recording.svelte';
@@ -111,6 +100,12 @@ import { newId } from './app/ids';
 import * as store from './app/persist.svelte';
 import { KEY, KEY_ID, PRETTY_MAX, freshShow, textSum } from './app/persist.svelte';
 import * as live from './app/livePages.svelte';
+import * as files from './app/files.svelte';
+import * as resume from './app/resume.svelte';
+import { hasLocks, reloaded } from './app/resume.svelte';
+import * as mine from './app/myLooks.svelte';
+import * as hazing from './app/haze.svelte';
+import { download, fileName } from './app/files.svelte';
 import { GROUP_FLASH_MAX, HOLD_MS, MAX_FOG } from './app/livePages.svelte';
 export { HOLD_MS, MAX_FOG };
 export { PRETTY_MAX };
@@ -131,14 +126,6 @@ const UNDO_DEPTH = 1000;            // undo steps kept (patches: a step is what 
 const UNDO_BYTES = 30_000_000;      // and never more than this much text in the undo history
 const UNDO_KEPT_BYTES = 1_500_000;  // what of it survives a reload of the tab (sessionStorage)
 const UNDO_KEPT_STEPS = 300;
-// ms: a reload, not a tab restored hours later (a few minutes: a tab that crashed after hours and was
-// reloaded 90 s later came back with its cues but the song stopped at 0, review 16)
-const RESUME_WITHIN = 10 * 60_000;
-// Is this page a reload of its tab? (Not a new tab opened from another, nor a duplicated one: those
-// get a copy of the tab's session storage, and must start afresh. Unknown: as a reload.)
-function reloaded() {
-  try { const nav = (performance.getEntriesByType?.('navigation')[0] as PerformanceNavigationTiming | undefined)?.type; return !nav || nav === 'reload'; } catch { return true; }
-}
 // runs after the current task and the screen updates it caused (a message to ourselves)
 const pingAfter = (() => {
   if (typeof MessageChannel === 'undefined') return (f: () => void) => setTimeout(f, 0);
@@ -160,8 +147,6 @@ function keptHeld(): Record<string, { v: number; at: number }> {
     return e && typeof e.v === 'number' && e.v >= 0 && e.v <= 255 ? [[k, { v: e.v, at: typeof e.at === 'number' ? e.at : 0 }]] : [];
   }));
 }
-const hasLocks = () => typeof navigator !== 'undefined' && !!(navigator as unknown as { locks?: LockManager }).locks?.request;
-const COLD_WITHIN = 3 * 3600_000;   // ms: a tablet restarted during the evening, not the next morning (the box may have been off)
 // Back and "As it was" (R36-2): seconds, unless the show sets its own `settings.backTime`
 export const BACK_TIME = 1;
 export const backTimeSaid = (b: number | 'cue' | undefined) => b === 'cue' ? "the cue's own fade" : `${b ?? BACK_TIME} s`;
@@ -638,7 +623,7 @@ class App {
   // press. Moving the master by hand meanwhile ends the fade. `last`: what the fade itself set.
   gmFade = $state<{ from: number; to: number; start: number; dur: number; last: number } | null>(null);
   fadedOut = $state(false);                           // faded out and not back yet
-  private gmBefore = 1;
+  gmBefore = 1;
   // Blackout belongs to the engine (cue actions switch it too); this mirrors it for the UI.
   private bo = $state(false);
   get blackout() { return this.bo; }
@@ -1261,232 +1246,34 @@ class App {
     else if (this.view !== 'live' && this.view !== 'console' && has) LEFT_IN_LIVE.set(l.filter((x) => x !== this.showId));
   }
 
-  // ---- a reload in the middle of a show picks up where it was
+  // ---- a reload in the middle of a show picks up where it was (app/resume.svelte.ts)
   // What's playing goes into sessionStorage (this tab only) a couple of times a second; a reload,
   // or Chrome bringing the tab back after a crash, starts the same cues again (without their fades
   // and actions, the lights are already there) and the box popups reconnect by themselves.
-  private pbSaved = '';
-  private pbAt = 0;
-  // Held things (a flash, a strobe pad) are never saved: after a reload nobody is holding them.
-  // Lists go in the order they were last played, so latest-takes-precedence comes out the same.
-  private savePlayback(now: number) {
-    if (!this.started || now - this.pbAt < 400) return;
-    this.pbAt = now;
-    const lists = this.show.cueLists.map((l) => [l.id, this.status[l.id]] as const)
-      .filter(([, s]) => s?.running && !s.releasing && !s.flashing).sort(([, a], [, b]) => a!.stamp - b!.stamp)
-      .map(([id, s]) => [id, s!.index, s!.master, Math.round(this.engine.startedAgo(id) * 10) / 10, this.engine.history(id), this.engine.exactNow(id) ? 1 : 0, Math.round(this.engine.timedBy(id) * 100) / 100, s!.holding ? 1 : 0]);
-    const held = new Set(this.engine.heldEffects());
-    // (the level of a list that isn't playing too: pulled down in Program or on a fader, it comes
-    // back at that level after the reload; one its fader let go comes back at full on GO, as before)
-    const inLists = new Set(lists.map(([id]) => id as string)), lm: Record<string, number> = {}, fo: string[] = [];
-    for (const l of this.show.cueLists) {
-      if (inLists.has(l.id)) continue;
-      const m = this.engine.status(l.id).master;
-      if (m < 1) lm[l.id] = Math.round(m * 1000) / 1000;
-      if (this.engine.isFaderOut(l.id)) fo.push(l.id);
-    }
-    const state = JSON.stringify({ id: this.showId, lists, ...(Object.keys(lm).length ? { lm } : {}), ...(fo.length ? { fo } : {}), fx: this.engine.liveEffects().filter((id) => !held.has(id)), gm: this.grandMaster, ...this.gmSaved(), ...(this.fxSpeed !== 1 ? { fs: this.fxSpeed } : {}), ...(this.fxSize !== 1 ? { fz: this.fxSize } : {}), ...(Object.values(this.groupMasters).some((v) => v < 1) ? { gms: this.groupMasters } : {}), bo: this.blackout,
-      view: this.view, autoGo: this.autoGo, ...(this.autoHeld ? { autoHeld: true } : {}), ...(this.autoEnergy ? { autoEnergy: true } : {}), ...(this.autoHit ? { autoHit: true } : {}), music: this.music.on, goList: this.goList, quiet: this.quiet, hz: this.hazeStopAt ? this.hazeStopped : undefined, ...(this.hazeOn ? { haze: 1 } : {}), ...(this.autoMood ? { mood: this.autoMood } : {}),
-      live: this.output === 'live' ? 1 : undefined, ...this.handMade() });
-    if (state === this.pbSaved && now - this.pbStamped < (this.timeline.playing ? 1000 : 5000)) return;
-    this.pbSaved = state; this.pbStamped = now;
-    // `at`: a reload comes back within seconds; a tab restored the next morning must not
-    // start last night's show (and a duplicated tab mustn't either: the key is read once).
-    const saved = JSON.stringify({ ...JSON.parse(state), at: Date.now() });
-    // (a reload also picks the song up where it was: only this tab's copy says where)
-    // (and which song of the set: the show itself may not be saved yet after a Next song)
-    const tl = this.timeline.playing || this.timeline.position > 0 ? { pos: Math.round(this.timeline.position * 100) / 100, playing: this.timeline.playing, song: songIndex(this.show) } : undefined;
-    PLAYING_TAB.set(tl ? { ...JSON.parse(saved), tl } : JSON.parse(saved));
-    // and for a cold start (the tablet switched off and on again): this show's, in localStorage
-    if (!this.quiet) LAST_PLAYED.of(this.showId).set(JSON.parse(saved));
-  }
-  private pbStamped = 0;
-  // Fade out on its way (out, or back in): where it's going and in how many ms, so a reload carries
-  // it on (or lands there when the time's up); and the level the next press brings back.
-  private gmSaved(): { gf?: [number, number]; gb?: number } {
-    const f = this.gmFade, now = performance.now(), out: { gf?: [number, number]; gb?: number } = {};
-    if (f) out.gf = [Math.round(f.to * 1000) / 1000, Math.max(0, Math.round(f.start + f.dur - now))];
-    if (this.gmBefore !== 1 && (f || this.fadedOut)) out.gb = Math.round(this.gmBefore * 1000) / 1000;
-    return out;
-  }
-  // What a hand set and nobody recorded: the colours on stage, and a look being changed off stage.
-  // A reload lost them (the stage went back to the cues, the edit was gone).
-  private handMade(): { prog?: Record<string, Values>; un?: { list: string; cue: string; fresh?: 1; values: Record<string, Values>; fx: string[] } } {
-    const u = this.unseen, stage = u ? (u.shown ? u.aside : this.programmer) : this.programmer, edit = u ? (u.shown ? this.programmer : u.aside) : undefined;
-    const out: ReturnType<App['handMade']> = {};
-    if (Object.keys(stage).length) out.prog = $state.snapshot(stage) as Record<string, Values>;
-    if (u) out.un = { list: u.list, cue: u.cue, ...(u.fresh ? { fresh: 1 as const } : {}), values: $state.snapshot(edit) as Record<string, Values>, fx: u.engine.liveEffects() };
-    return out;
-  }
-  private takeHandMade(p: ReturnType<App['handMade']>, cold: boolean): string {
-    const fx = new Set(this.show.fixtures.map((f) => f.id)), mine = (v?: Record<string, Values>) => Object.fromEntries(Object.entries(v ?? {}).filter(([id]) => fx.has(id)));
-    if (p.prog) this.onStage(() => { this.programmer = mine(p.prog); });
-    // (the edit only on a reload of this tab: the next morning it isn't somebody's work in hand)
-    const u = p.un, l = u && this.show.cueLists.find((x) => x.id === u.list), c = l?.cues.find((x) => x.id === u!.cue);
-    if (cold || !u || (!c && !u.fresh) || this.show.pages.some((x) => x.locked)) return '';
-    if (u.fresh) this.newUnseen(l ? u.list : this.currentList); else this.editUnseen(u.list, u.cue);
-    this.programmer = mine(u.values);
-    for (const id of u.fx) if (this.show.effects.some((e) => e.id === id)) this.toggleEffect(id);
-    return c ? `Still changing "${c.name}" off stage, as before the reload` : 'Still building a new look off stage, as before the reload';
-  }
-  private started = false;          // the saved state was read (ticks before that mustn't overwrite it)
+  pbSaved = '';
+  pbAt = 0;
+  savePlayback(now: number) { return resume.savePlayback(this, now); }
+  pbStamped = 0;
+  gmSaved(): { gf?: [number, number]; gb?: number } { return resume.gmSaved(this); }
+  handMade(): { prog?: Record<string, Values>; un?: { list: string; cue: string; fresh?: 1; values: Record<string, Values>; fx: string[] } } { return resume.handMade(this); }
+  takeHandMade(p: ReturnType<App['handMade']>, cold: boolean): string { return resume.takeHandMade(this, p, cold); }
+  started = false;          // the saved state was read (ticks before that mustn't overwrite it)
   quiet = true;                     // fresh start, nothing played yet: nothing goes out (see tick)
   coldStart = $state(false);        // picked up what was playing after a cold start: the lights are expected to be on
   // (read before anything disarms: the start opens the show, and that makes them safe)
-  private wasArmed = WAS_ARMED.get() && reloaded();
-  private resumePlayback() {
-    if (this.wasArmed && this.gatedMachines.length) ui.toast('The reload made the machines safe: confetti, flames, sparks and CO2 send nothing, winches stay where they were, until you hold Arm again.', 8000);
-    this.wasArmed = false;
-    type Saved = { id: string; lists: [string, number, number, number?, (string | number)[]?, number?, number?, number?][]; fx: string[]; gm: number; gms?: unknown; bo: boolean; at?: number; view?: 'program' | 'live'; autoGo?: number; autoHeld?: boolean; autoEnergy?: boolean; autoHit?: boolean; music?: boolean; goList?: string; quiet?: boolean; hz?: string[]; live?: number; haze?: number; mood?: string };
-    let p = PLAYING_TAB.get() as Saved | null;
-    PLAYING_TAB.remove();
-    this.started = true;
-    this.musicReady();
-    // A reload of this tab (or a crashed tab coming back). A duplicated tab gets a copy of the
-    // session storage too, and must not start a second copy of the show.
-    if (!reloaded() || !p || p.id !== this.showId || !(Date.now() - (p.at ?? 0) < RESUME_WITHIN)) p = null;
-    // A cold start (the tablet switched off and on, the browser restarted): what was playing when
-    // this show was last open comes back silently if that was this evening and no other tab is
-    // playing it right now (they're asked). The box has been holding that look,
-    // so the same look goes out, and a fog button or the master work on it, not on black.
-    if (p) {
-      this.applyPlayback(p, false);
-      // the song goes on from where it would be by now (silently until the page is touched, if the
-      // browser wants a click before it plays sound)
-      const tl = (p as { tl?: { pos: number; playing: boolean; song?: number } }).tl;
-      if (tl && Number.isInteger(tl.song) && tl.song !== songIndex(this.show) && tl.song! >= 0 && tl.song! < songsOf(this.show).length) { pickSong(this.show, tl.song!); this.markDirty(0); }
-      if (tl && Number.isFinite(tl.pos)) this.timeline.resumeAt(tl.pos + (tl.playing ? Math.max(0, Math.min(RESUME_WITHIN, Date.now() - (p.at ?? Date.now()))) / 1000 : 0), tl.playing);
-      return;
-    }
-    const q = LAST_PLAYED.of(this.showId).get() as Saved | null;
-    if (!q || q.id !== this.showId || !(Date.now() - (q.at ?? 0) < COLD_WITHIN) || q.quiet || !(q.lists.length || q.fx.length)) return;
-    // another tab may be playing this show right now (a second tab): then this one stays quiet. The
-    // tab that sends holds the show's output lock; without Web Locks the other tabs are asked.
-    this.coldPending = true; this.othersPlay = false;
-    const id = this.showId;
-    const go = () => { this.coldPending = false; if (!this.othersPlay && this.showId === id && this.quiet) this.applyPlayback(q!, true); };
-    if (hasLocks()) this.takeOutput().then((got) => { if (!got) this.othersPlay = true; go(); });
-    else { this.channel?.postMessage({ playing: this.showId, tab: this.tabId }); setTimeout(go, 300); }
-  }
+  wasArmed = WAS_ARMED.get() && reloaded();
+  resumePlayback() { return resume.resumePlayback(this); }
   // One tab plays a show to the box at a time: the one sending holds a lock named after the show (a
   // closed or crashed tab lets go of it by itself). False: another tab holds it.
-  private outLock?: () => void;
-  private outLockFor = '';            // (the show it was asked for)
-  private takeOutput(): Promise<boolean> {
-    if (this.outLock && this.outLockFor === this.showId) return Promise.resolve(true);   // (already ours)
-    this.outLock?.(); this.outLock = undefined;
-    this.outLockFor = this.showId;
-    if (!hasLocks()) return Promise.resolve(true);
-    return new Promise((ok) => {
-      (navigator as unknown as { locks: LockManager }).locks.request(`luxdmx.out.${this.showId}`, { ifAvailable: true }, (lock) => {
-        if (!lock) { ok(false); return; }
-        ok(true);
-        return new Promise<void>((done) => (this.outLock = done));
-      }).catch(() => ok(true));
-    });
-  }
-  private coldPending = false;      // a cold start is asking the other tabs (the timetable waits)
-  private schedAsking = false;      // the timetable is asking for the output (see runSchedule)
+  outLock?: () => void;
+  outLockFor = '';            // (the show it was asked for)
+  takeOutput(): Promise<boolean> { return resume.takeOutput(this); }
+  coldPending = false;      // a cold start is asking the other tabs (the timetable waits)
+  schedAsking = false;      // the timetable is asking for the output (see runSchedule)
   fxSpeed = $state(1);               // the FX speed fader (1: as made), the live page's
   fxSize = $state(1);                // the FX size fader
   othersPlay = $state(false);        // another tab plays this show (this one stays quiet)
-  private applyPlayback(p: { id: string; lists: [string, number, number, number?, (string | number)[]?, number?, number?, number?][]; fx: string[]; gm: number; gms?: unknown; bo: boolean; at?: number; view?: 'program' | 'live'; autoGo?: number; autoHeld?: boolean; autoEnergy?: boolean; autoHit?: boolean; music?: boolean; goList?: string; quiet?: boolean; hz?: string[]; live?: number; haze?: number; mood?: string }, cold: boolean) {
-    // A cold start of a show that was playing on stage carries on on stage (a bar's tablet switched
-    // off and on mustn't leave the chase frozen until someone finds the button); the machines stay
-    // safe. A tab that was blind, or wasn't playing anything, starts blind.
-    if (cold && p.live) this.setOutput('live');
-    const gone = Math.max(0, (Date.now() - (p.at ?? Date.now())) / 1000);
-    for (const [id, index, master, ago, history, exact, timed, holding] of p.lists) {
-      const l = this.show.cueLists.find((x) => x.id === id);
-      if (!l || index < 0 || index >= l.cues.length) continue;
-      // a list of looks: the looks played before it too, by cue (each set only what it names; a look
-      // moved or deleted since is found by its id, or left out)
-      for (const h of (history ?? []).slice(0, -1)) {
-        const k = typeof h === 'string' ? l.cues.findIndex((c) => c.id === h) : -1;
-        if (k >= 0) this.engine.jumpTo(id, k, 0, false);
-      }
-      // A cue still fading in when the page went (F5 3 s into a 10 s sunrise) fades on from where it
-      // would be by now, from the cue played before it (just put back above), as if nothing had
-      // happened: it snapped to the end, R22-3. `timed`: how it was timed (-1 its own times, else
-      // the fade it was given). A cold start, and a cue that's there already, land at once as before.
-      const cue = l.cues[index], since = typeof ago === 'number' && ago > 0 ? ago + gone : 0;
-      const total = typeof timed !== 'number' ? 0 : timed < 0 ? (cue.delay ?? 0) + longestFade(cue, this.bpm) : timed;
-      const fading = !cold && !exact && total > since;
-      this.engine.jumpTo(id, index, fading ? (timed! < 0 ? undefined : timed) : 0, false, !!exact);
-      this.engine.setMaster(id, master);
-      if (holding) this.engine.holdHere(id);          // (a cue jumped onto in a play still waits for GO)
-      // its wait or follow carries on (plus the time the reload took), not from the top
-      if (!cold && since > 0) this.engine.backdate(id, since);
-    }
-    // the levels of the lists that weren't playing (and which of them their fader let go)
-    { const q = p as { lm?: unknown; fo?: unknown };
-      if (q.lm && typeof q.lm === 'object') for (const [id, v] of Object.entries(q.lm as Record<string, unknown>)) if (typeof v === 'number' && v >= 0 && v <= 1 && this.show.cueLists.some((l) => l.id === id) && !this.engine.isOn(id)) this.engine.setMaster(id, v);
-      if (Array.isArray(q.fo)) for (const id of q.fo) if (typeof id === 'string' && this.show.cueLists.some((l) => l.id === id) && !this.engine.isOn(id)) this.engine.faderReleased(id); }
-    for (const id of p.fx) if (this.show.effects.some((e) => e.id === id)) this.engine.startEffect(id);
-    if (typeof p.gm === 'number') { this.grandMaster = p.gm; this.fadedOut = p.gm < 0.01; }
-    // a Fade out (or back in) that was on its way goes on from where it would be by now, or is there
-    { const q = p as { gf?: unknown; gb?: unknown };
-      if (typeof q.gb === 'number' && q.gb > 0.01 && q.gb <= 1) this.gmBefore = q.gb;
-      const gf = Array.isArray(q.gf) && q.gf.length === 2 && q.gf.every((x) => typeof x === 'number' && Number.isFinite(x)) ? q.gf as [number, number] : null;
-      if (gf && typeof p.gm === 'number') {
-        const to = Math.max(0, Math.min(1, gf[0])), left = Math.max(0, gf[1]), gone = Math.max(0, Date.now() - (p.at ?? Date.now()));
-        this.fadedOut = to < 0.01;
-        if (gone >= left) { this.grandMaster = to; this.gmFade = null; }
-        else {
-          const from = p.gm + (to - p.gm) * (gone / Math.max(1, left)), now = performance.now();
-          this.grandMaster = from;
-          this.gmFade = { from, to, start: now, dur: left - gone, last: from };
-        }
-      } }
-    { const q = p as { fs?: unknown; fz?: unknown }; this.fxSpeed = typeof q.fs === 'number' && q.fs >= 0.25 && q.fs <= 4 ? q.fs : 1; this.fxSize = typeof q.fz === 'number' && q.fz >= 0 && q.fz <= 2 ? q.fz : 1; }
-    // (the groups' masters too: a house-lights group pulled down stays down)
-    if (p.gms && typeof p.gms === 'object') this.groupMasters = Object.fromEntries(Object.entries(p.gms as Record<string, unknown>).filter(([id, v]) => typeof v === 'number' && v >= 0 && v <= 1 && this.show.groups.some((g) => g.id === id))) as Record<string, number>;
-    if (p.bo) this.blackout = true;
-    // fog stopped from Live stays stopped (until a cue that fogs those machines, as before)
-    const hz = (p.hz ?? []).filter((id) => this.show.fixtures.some((f) => f.id === id));
-    if (hz.length) {
-      this.holdOn('haze-stop', Object.fromEntries(hz.map((id) => [id, { fog: 0, haze: 0 }])));
-      this.hazeStopped = hz;
-      this.hazeStopAt = Object.fromEntries(this.show.cueLists.map((l) => [l.id, this.engine.status(l.id).cue]));
-    }
-    // the hands-off parts too: the page you were on, Auto GO, listening to the music (the browser
-    // remembers the microphone permission; if it asks again, the toast says so)
-    // (a show locked for the service opens in Live whatever this tab was on)
-    if (p.view) this.view = this.show.pages.some((x) => x.locked) ? 'live' : p.view;
-    const editing = this.takeHandMade(p as ReturnType<App['handMade']>, cold);
-    if (p.goList && this.show.cueLists.some((l) => l.id === p!.goList)) this.goList = p.goList;     // the song Auto GO and GO play
-    if (p.autoGo) this.autoGo = p.autoGo;
-    if (p.autoGo && p.autoHeld) this.autoHeld = true;          // (the first dance still waits after a reload)
-    this.autoEnergy = !!p.autoEnergy; this.autoHit = !!p.autoHit;
-    this.autoMood = p.mood === 'calm' || p.mood === 'big' ? p.mood : '';
-    // the haze goes on after a reload (the room stays as it was); a cold start leaves it off and
-    // says so: nothing starts by itself on open (R35-5)
-    if (p.haze && this.hazers.length) { if (cold) ui.toast('The haze was on: tap Haze on Live to start it again', 8000); else this.hazeOn = true; }
-    if (p.music && !cold) this.followMusic(true).catch(() => ui.toast('Following the music needs the microphone again: tap ♪ at the top', 6000));
-    // the show goes on, so does its output (a tab that hadn't played anything stays quiet)
-    if (!p.quiet) this.quiet = false;
-    this.coldStart = cold;
-    if (p.lists.length || p.fx.length) {
-      const l = this.show.cueLists.find((x) => x.id === p!.lists[0]?.[0]);
-      // said for the list GO plays (the show, not the house lights that happened to start last)
-      const g = this.liveList, gs = g ? p.lists.find(([id]) => id === g.id) : undefined;
-      const say = g && gs ? `: ${g.name}, ${cueNumber(g, gs[1])}. ${g.cues[gs[1]]?.name}` : l ? `: ${l.name}, ${l.cues[p!.lists[0][1]]?.name}` : '';
-      const at = cold ? new Date(p.at ?? Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
-      // (a cold start has no box connected yet: says so, the red bar has the button)
-      const unsent = cold && !this.bridges.some((b) => b.state === 'ready') ? '. Connect the box to send it' : '';
-      // A play that sat on its last cue (last night's bows) isn't picked up silently: the next
-      // performance is offered, everything off and the play before cue 1 (R29-10). A reload mid-show
-      // still carries on as it was.
-      // (on it, not on its way there: a reload during the last cue's fade carries on like any other)
-      if (g && gs && isPlay(g) && g.end !== 'loop' && g.cues.length > 1 && gs[1] === g.cues.length - 1) {
-        const c = g.cues[gs[1]], ago = gs[3], timed = gs[6];
-        const since = typeof ago === 'number' && ago > 0 ? ago + gone : Infinity;
-        const total = typeof timed !== 'number' ? 0 : timed < 0 ? (c.delay ?? 0) + longestFade(c, this.bpm) : timed;
-        if (cold || since >= total) { queueMicrotask(() => void this.offerNextShow(g, cold, at)); return; }
-      }
-      queueMicrotask(() => ui.toast(cold ? `Back on as it was at ${at}${say}${unsent}` : `Picked up where it was${say}${editing ? `. ${editing}` : ''}`, 6000));
-    } else if (editing) queueMicrotask(() => ui.toast(editing, 5000));
-  }
+  applyPlayback(p: { id: string; lists: [string, number, number, number?, (string | number)[]?, number?, number?, number?][]; fx: string[]; gm: number; gms?: unknown; bo: boolean; at?: number; view?: 'program' | 'live'; autoGo?: number; autoHeld?: boolean; autoEnergy?: boolean; autoHit?: boolean; music?: boolean; goList?: string; quiet?: boolean; hz?: string[]; live?: number; haze?: number; mood?: string }, cold: boolean) { return resume.applyPlayback(this, p, cold); }
 
   // ---- the timetable (model/schedule.ts), looked at every few seconds while the app is open.
   // It plays the latest entry whose time came since it last looked. When it last looked is kept per
@@ -1580,15 +1367,15 @@ class App {
   pendingHead: { json: string; cells: boolean; head: ShowHead } | null = null;
   saveFailed = $state(false);
   savedAt = 0;                      // when this show was last saved (the save stamps a copy, the show on screen keeps its old meta)
-  private forPaper(): Show { return store.forPaper(this); }
+  forPaper(): Show { return store.forPaper(this); }
   saidSaveFailed = false;
   private setLocal(text: string) { return store.setLocal(this, text); }
-  private metaOf(show = this.show, id = this.showId): ShowMeta { return store.metaOf(this, show, id); }
+  metaOf(show = this.show, id = this.showId): ShowMeta { return store.metaOf(this, show, id); }
   refreshShows() { return store.refreshShows(this); }
   keepShows() { return store.keepShows(this); }
   isBlank(): boolean { return store.isBlank(this); }
   openShow(id: string) { return store.openShow(this, id); }
-  private sayRepaired(notes: string[]) { return store.sayRepaired(this, notes); }
+  sayRepaired(notes: string[]) { return store.sayRepaired(this, notes); }
   startShow(s: Show, saveCurrent = true) { return store.startShow(this, s, saveCurrent); }
   private setShowId(id: string) { return store.setShowId(this, id); }
   duplicateShow(id: string) { return store.duplicateShow(this, id); }
@@ -2290,7 +2077,7 @@ class App {
   // them is picked again: each venue keeps its own version of the looks of a light that's another
   // model there, and a venue round trip loses nothing (R27-3, R27-4). `then`: runs after the new type
   // is on (a venue puts back its own version there), before what's kept is worked out.
-  private swapType(f: Fixture, t: FixtureType, mode: string, rename = false, then?: () => void) {
+  swapType(f: Fixture, t: FixtureType, mode: string, rename = false, then?: () => void) {
     const before = this.lightSnap(f), was = this.kindNow(f), oldType = f.typeId, oldMode = f.mode;
     this.retype(f, t, mode);
     if (rename) this.nameForKind(f, was, t);
@@ -2522,7 +2309,7 @@ class App {
   // Values made for another kind of light, for this one: raw channels go (another layout), and a
   // white comes over the way this one makes it (a colour temperature as that white on an RGB PAR, a
   // whitish colour as a temperature on a white-only light).
-  private fitValues(v: Values, c: { color: boolean; cct: boolean }) {
+  fitValues(v: Values, c: { color: boolean; cct: boolean }) {
     delete v.raw; delete v.cells;
     if (c.color && !c.cct && typeof v.cct === 'number') { if (!v.color) v.color = cctColor(v.cct); delete v.cct; }
     else if (c.cct && !c.color && v.cct === undefined && v.color && 'r' in v.color) { const w = whiteTemperature(v.color); if (w !== undefined) v.cct = w; delete v.color; }
@@ -3040,62 +2827,27 @@ class App {
   // ---- Haze for the night (R35-5, model/haze.ts): the hazers at the show's level while it's on,
   // as long as nobody switches it off. Not the fog limit's (that's for fog bursts): its own, how thick.
   // Off with Release all, Ready for the next performance, another show; paused by Blackout; nothing
-  // goes out blind; the page closing puts the hazers to 0 with the machines (fogSafe).
+  // goes out blind; the page closing puts the hazers to 0 with the machines (fogSafe). (app/haze.svelte.ts)
   hazeOn = $state(false);
-  private hazerIds = $derived(this.show.fixtures.filter((f) => this.caps(f.id).hazer).map((f) => f.id));
+  hazerIds = $derived(this.show.fixtures.filter((f) => this.caps(f.id).hazer).map((f) => f.id));
   get hazers(): string[] { return this.hazerIds; }
   get hazeLevel(): number { return hazeLevelOf(this.show.settings.haze); }
   get hazeMax(): number { return hazeMaxOf(this.show.settings.haze); }
-  private withHaze(live: Record<string, Values>): Record<string, Values> {
-    const v = this.hazeLevel;
-    for (const id of this.hazerIds) live[id] = { haze: v, fan: HAZE_FAN, ...live[id] };
-    return live;
-  }
+  withHaze(live: Record<string, Values>): Record<string, Values> { return hazing.withHaze(this, live); }
   /** the haze on or off; what to say about it ('' when there's nothing to say) */
-  setHaze(on: boolean): string {
-    if (on && !this.hazers.length) return 'No hazer in this show (a fog machine fogs from its Fog button)';
-    if (on === this.hazeOn) return '';
-    this.hazeOn = on;
-    if (!on) return 'Haze off';
-    const pct = Math.round(this.hazeLevel * 100);
-    return this.output !== 'live' ? `Haze at ${pct} %: blind, so nothing goes out yet (the stage here shows it)`
-      : this.blackout ? `Haze at ${pct} %, once Blackout is off` : `Haze at ${pct} %, all night until you switch it off`;
-  }
+  setHaze(on: boolean): string { return hazing.setHaze(this, on); }
   /** the level for the night (kept with the show, no undo step: a fader's drag, as the tempo), within the limit */
-  setHazeLevel(v: number) {
-    const lv = Math.round(Math.max(0, Math.min(this.hazeMax, v)) * 100) / 100;
-    if (lv === this.hazeLevel) return;
-    this.show.settings.haze = { ...this.show.settings.haze, level: lv };
-    this.thread.showChanged();
-    this.liveHaze = lv;
-    clearTimeout(this.liveBpmTimer);
-    this.liveBpmTimer = setTimeout(() => this.keepLiveTempo(), 350);
-  }
+  setHazeLevel(v: number) { return hazing.setHazeLevel(this, v); }
   // (the fog and haze machines: worked out when the lights change, not on every frame: going
   // through all of the festival's 233 lights for them was 13 ms a read)
-  private fogIds = $derived(this.show.fixtures.filter((f) => this.caps(f.id).fog).map((f) => f.id));
-  // Held off on the live layer until a cue that fogs one of them comes on (not in the programmer: a
-  // later haze cue still hazes, and a Record doesn't write "hazer off" into whatever cue it makes).
-  stopHaze() {
-    const ids = this.hazing;
-    this.holdOn('haze-stop', Object.fromEntries(ids.map((id) => [id, { fog: 0, haze: 0 }])));
-    this.hazeStopped = ids;
-    this.hazeStopAt = Object.fromEntries(this.show.cueLists.map((l) => [l.id, this.engine.status(l.id).cue]));
-  }
-  private letHazeGo() { this.holdOff('haze-stop'); this.hazeStopAt = null; }
+  fogIds = $derived(this.show.fixtures.filter((f) => this.caps(f.id).fog).map((f) => f.id));
+  stopHaze() { return hazing.stopHaze(this); }
+  letHazeGo() { return hazing.letHazeGo(this); }
   // the cue on stage of each list when fog was stopped, and which machines: the stop lasts until a
   // cue that fogs one of them comes on (by GO or by itself; a chase stepping or a release doesn't)
-  private hazeStopAt: Record<string, string> | null = null;
-  private hazeStopped: string[] = [];
-  private hazeNext() {
-    for (const l of this.show.cueLists) {
-      const cue = this.status[l.id]?.cue ?? '';
-      if (!this.hazeStopAt || cue === this.hazeStopAt[l.id]) continue;
-      this.hazeStopAt[l.id] = cue;
-      const c = cue ? l.cues.find((x) => x.id === cue) : undefined;
-      if (c && this.hazeStopped.some((id) => [c.values[id]?.fog, c.values[id]?.haze].some((v) => typeof v === 'number' && v > 0))) { this.letHazeGo(); return; }
-    }
-  }
+  hazeStopAt: Record<string, string> | null = null;
+  hazeStopped: string[] = [];
+  hazeNext() { return hazing.hazeNext(this); }
   clearProgrammer() { if (!this.unseen?.shown) this.keepMoment(); this.programmer = {}; }
   // Picking a colour for lights that are off would show nothing: switch them on too (picked cells:
   // the ones of them that are dark, unless the light's own level is set here; every cell picked is
@@ -3257,7 +3009,7 @@ class App {
   remember(t: FixtureType) { if (t.source !== 'generic') saveMyType(t).then(() => this.refreshMyTypes(), () => ui.warn(`"${t.model}" couldn't go into My fixtures (this browser's storage is full or blocked). It's still in this show`, 10000)); }
   // Fixture types into My fixtures, each tried (one that won't go doesn't stop the rest): how many went in.
   // The ones that didn't are said once (R30-13).
-  private async rememberAll(types: FixtureType[]): Promise<number> {
+  async rememberAll(types: FixtureType[]): Promise<number> {
     let ok = 0;
     for (const t of types) { try { await saveMyType(t); ok++; } catch { /* counted below */ } }
     if (types.length) await this.refreshMyTypes();
@@ -3266,134 +3018,29 @@ class App {
     return ok;
   }
   // ---- My looks (R34-9, model/lookLib.ts): looks kept across shows in this browser (localStorage),
-  // put into another show on its lights
+  // put into another show on its lights (app/myLooks.svelte.ts, with My fixtures)
   myLooks = $state.raw<MyLook[]>(readMyLooks());
-  private putLooks(l: MyLook[]): boolean {
-    if (!MY_LOOKS.set(l)) { ui.warn("My looks couldn't be kept: this browser's storage is full or blocked. Save them as a file (My looks, Save all as a file)", 12000); return false; }
-    this.myLooks = l;
-    return true;
-  }
-  keepLook(values: Record<string, Values>, name: string, fade = 0): MyLook | undefined {
-    const look = lookFrom($state.snapshot(this.show) as Show, $state.snapshot(values) as Record<string, Values>, (id) => this.types.get(id), { id: newId('look'), name, fade });
-    if (!look.lights.length) { ui.toast('Nothing to keep: no light in it shows anything a look can carry (fog and machines stay out)', 5000); return undefined; }
-    if (!this.putLooks([...this.myLooks, look])) return undefined;
-    ui.toast(`"${look.name}" is in My looks: ${look.lights.length} light${look.lights.length === 1 ? '' : 's'}. Any show here can put it on its own lights (My looks)`, 6000);
-    return look;
-  }
-  keepCueLook(listId: string, cueId: string) {
-    const c = this.show.cueLists.find((l) => l.id === listId)?.cues.find((x) => x.id === cueId);
-    return c ? this.keepLook(c.values, c.name, c.fade) : undefined;
-  }
-  renameLook(id: string, name: string) { if (name.trim()) this.putLooks(this.myLooks.map((l) => (l.id === id ? { ...l, name: name.trim().slice(0, 80) } : l))); }
-  forgetLook(id: string) { this.putLooks(this.myLooks.filter((l) => l.id !== id)); }
-  // looks from a file (or a backup): one with the id of one here takes its place
-  addLooks(looks: MyLook[]): number {
-    const ids = new Set(looks.map((l) => l.id));
-    return this.putLooks([...this.myLooks.filter((l) => !ids.has(l.id)), ...looks]) ? looks.length : 0;
-  }
-  exportLooks(ids: string[]) {
-    const looks = this.myLooks.filter((l) => ids.includes(l.id));
-    if (!looks.length) return;
-    download(new Blob([looksFileText(looks)], { type: 'application/json' }), `${looks.length === 1 ? looks[0].name.replace(/[^\p{L}\p{N}_-]+/gu, '_') : `my-looks-${looks.length}`}.luxdmx-looks.json`);
-  }
-  // a kept look on this show's lights: each light's values from the look light it plays (fitted to
-  // what it can show), and the lights it has nothing for
-  lookHere(id: string): { values: Record<string, Values>; none: string[] } | undefined {
-    const look = this.myLooks.find((l) => l.id === id);
-    if (!look) return undefined;
-    const { map, none } = fitMyLook(look, $state.snapshot(this.show) as Show, (t) => this.types.get(t));
-    const values: Record<string, Values> = {};
-    for (const [fid, i] of Object.entries(map)) {
-      const src = look.lights[i], v: Values = JSON.parse(JSON.stringify(src.values)), cells = v.cells, c = this.caps(fid);
-      this.fitValues(v, c);
-      // (only what this light can show: a cue that names a colour for a dimmer reads as if it had one)
-      const can: Record<string, boolean> = { color: c.color, white: c.white, amber: c.amber, uv: c.uv, cct: c.cct, pan: c.position, tilt: c.position, strobe: c.strobe, zoom: c.beam, focus: c.beam, iris: c.beam, frost: c.beam, intensity: true };
-      for (const k of Object.keys(v)) if (can[k] === false) delete (v as Record<string, unknown>)[k];
-      if (cells && src.cells > 1 && c.cells === src.cells) v.cells = cells;
-      if (Object.keys(v).length) values[fid] = v;
-    }
-    return { values, none };
-  }
-  // ...as a new cue at the end of a list (the one open in Program, else the one GO plays; none: a
-  // new list "My looks"); one undo step
-  insertLook(id: string, listId?: string): { list: string; cue: string; lights: number; none: string[] } | undefined {
-    const look = this.myLooks.find((l) => l.id === id), here = this.lookHere(id);
-    if (!look || !here || this.guest.refuse('record')) return undefined;
-    if (!Object.keys(here.values).length) { ui.toast(`None of this show's lights can play "${look.name}"`, 5000); return undefined; }
-    this.checkpoint();
-    let l = this.show.cueLists.find((x) => x.id === (listId ?? this.currentList)) ?? this.liveList ?? this.show.cueLists.find((x) => !isFogTimer(x));
-    if (!l) { this.show.cueLists.push({ id: newId('l'), name: 'My looks', cues: [], end: 'stop', play: false }); l = this.show.cueLists[this.show.cueLists.length - 1]; }
-    const cue = { id: newId('c'), name: look.name, values: here.values, fade: look.fade, advance: { mode: 'manual' as const } };
-    l.cues.push(cue);
-    this.currentList = l.id;
-    this.markDirty(0);
-    return { list: l.id, cue: cue.id, lights: Object.keys(here.values).length, none: here.none };
-  }
-  // ...into the programmer, to look at it (and record or update from there)
-  lookToProgrammer(id: string): number {
-    const here = this.lookHere(id);
-    if (!here) return 0;
-    this.programmer = here.values;
-    this.selected = Object.keys(here.values);
-    return this.selected.length;
-  }
+  putLooks(l: MyLook[]): boolean { return mine.putLooks(this, l); }
+  keepLook(values: Record<string, Values>, name: string, fade = 0): MyLook | undefined { return mine.keepLook(this, values, name, fade); }
+  keepCueLook(listId: string, cueId: string) { return mine.keepCueLook(this, listId, cueId); }
+  renameLook(id: string, name: string) { return mine.renameLook(this, id, name); }
+  forgetLook(id: string) { return mine.forgetLook(this, id); }
+  addLooks(looks: MyLook[]): number { return mine.addLooks(this, looks); }
+  exportLooks(ids: string[]) { return mine.exportLooks(this, ids); }
+  lookHere(id: string): { values: Record<string, Values>; none: string[] } | undefined { return mine.lookHere(this, id); }
+  insertLook(id: string, listId?: string): { list: string; cue: string; lights: number; none: string[] } | undefined { return mine.insertLook(this, id, listId); }
+  lookToProgrammer(id: string): number { return mine.lookToProgrammer(this, id); }
   // A show file's own types that My fixtures doesn't have (R34-8): in that show only, offered once in a
   // warning that stays a while (Keep in My fixtures). The manager (ui/MyFixtures.svelte) has them too.
   typesOffer = $state.raw<{ show: string; types: FixtureType[] }>({ show: '', types: [] });
-  offerFileTypes(s: Show) {
-    const known = new Set(this.myTypes.map((t) => t.id));
-    const theirs = (s.fixtureTypes ?? []).filter((t) => t.source !== 'generic' && !known.has(t.id));
-    this.typesOffer = { show: s.meta.name, types: theirs.map((t) => JSON.parse(JSON.stringify(t))) };
-    if (!theirs.length) return;
-    const names = theirs.slice(0, 3).map((t) => t.model).join(', ') + (theirs.length > 3 ? ', …' : '');
-    ui.warn(`"${s.meta.name}" brings ${theirs.length === 1 ? 'a fixture type' : `${theirs.length} fixture types`} of its own (${names}): in this show only, My fixtures stays as it was`, 20000, { label: 'Keep in My fixtures', run: () => void this.keepFileTypes() });
-  }
-  async keepFileTypes(): Promise<number> {
-    const { types } = this.typesOffer;
-    this.typesOffer = { show: '', types: [] };
-    const known = new Set(this.myTypes.map((t) => t.id)), n = await this.rememberAll(types.filter((t) => !known.has(t.id)));
-    if (n) ui.toast(`${n === 1 ? `"${types[0].model}" is` : `${n} fixture types are`} in My fixtures now: Add fixtures offers ${n === 1 ? 'it' : 'them'} in every show here`, 5000);
-    return n;
-  }
-  // My fixtures kept by hand (ui/MyFixtures.svelte): renamed, imported. A rename is My fixtures' copy
-  // only: the shows that use the type keep theirs (a show file is whole by itself).
-  async renameMyType(id: string, model: string, manufacturer?: string) {
-    const t = this.myTypes.find((x) => x.id === id);
-    if (!t || !model.trim()) return;
-    await saveMyType({ ...t, model: model.trim().slice(0, 120), ...(manufacturer !== undefined ? { manufacturer: manufacturer.trim().slice(0, 120) } : {}) });
-    await this.refreshMyTypes();
-  }
-  async addMyTypes(types: FixtureType[]): Promise<number> { return this.rememberAll(types); }
-  // one or several of My fixtures as a file (store/typesFile.ts): a single one named after it
-  exportMyTypes(ids: string[]) {
-    const types = this.myTypes.filter((t) => ids.includes(t.id));
-    if (!types.length) return;
-    const one = types.length === 1 ? `${types[0].manufacturer} ${types[0].model}`.trim().replace(/[^\p{L}\p{N}_-]+/gu, '_') : `my-fixtures-${types.length}`;
-    download(new Blob([typesFileText(types)], { type: 'application/json' }), `${one}.luxdmx-types.json`);
-  }
-  // which shows here use each of My fixtures (by its id, among the show's own types and its lights)
-  async typeUse(): Promise<Map<string, { shows: string[]; lights: number }>> {
-    await this.refreshShows();
-    const out = new Map<string, { shows: string[]; lights: number }>();
-    const count = (name: string, show: { fixtureTypes?: { id: string }[]; fixtures?: { typeId: string }[] }) => {
-      for (const t of this.myTypes) {
-        const lights = (show.fixtures ?? []).filter((f) => f.typeId === t.id || f.typeId.startsWith(`${t.id}#`)).length;
-        if (!lights && !(show.fixtureTypes ?? []).some((x) => x.id === t.id)) continue;
-        const u = out.get(t.id) ?? { shows: [], lights: 0 };
-        u.shows.push(name); u.lights += lights; out.set(t.id, u);
-      }
-    };
-    count(this.show.meta.name || 'Untitled', this.show);
-    for (const m of this.shows) {
-      if (m.id === this.showId) continue;
-      const txt = await readShow(m.id).catch(() => undefined);
-      if (!txt) continue;
-      try { count(m.name, JSON.parse(txt)); } catch { /* unreadable: not counted */ }
-    }
-    return out;
-  }
-  async forgetMyType(id: string) { await deleteMyType(id); await this.refreshMyTypes(); }
-  async forgetBrokenTypes() { for (const b of this.brokenTypes) await deleteMyType(b.id).catch(() => { /* tried */ }); await this.refreshMyTypes(); }
+  offerFileTypes(s: Show) { return mine.offerFileTypes(this, s); }
+  keepFileTypes(): Promise<number> { return mine.keepFileTypes(this); }
+  renameMyType(id: string, model: string, manufacturer?: string) { return mine.renameMyType(this, id, model, manufacturer); }
+  addMyTypes(types: FixtureType[]): Promise<number> { return mine.addMyTypes(this, types); }
+  exportMyTypes(ids: string[]) { return mine.exportMyTypes(this, ids); }
+  typeUse(): Promise<Map<string, { shows: string[]; lights: number }>> { return mine.typeUse(this); }
+  forgetMyType(id: string) { return mine.forgetMyType(this, id); }
+  forgetBrokenTypes() { return mine.forgetBrokenTypes(this); }
   // `cellMaps`: per mode, where each old cell went (a run of cells taken out of the editor moves the
   // ones after it down): the looks of its lights follow, so a recorded rim stays on the rim.
   saveType(t: FixtureType, cellMaps?: CellMaps, edits?: TypeEdits) {
@@ -4184,7 +3831,7 @@ class App {
     if (n) this.engine.refresh();
     return n;
   }
-  private aimStandard() { const ids = this.show.fixtures.map((f) => f.id); for (const p of this.show.presets) this.aimPreset(p, ids); }
+  aimStandard() { const ids = this.show.fixtures.map((f) => f.id); for (const p of this.show.presets) this.aimPreset(p, ids); }
   private aimPreset(p: Preset, ids: string[]) {
     const k = p.id === 'pp-stage' ? 'stage' : p.id === 'pp-audience' ? 'crowd' : undefined;
     if (!k || !p.auto) return;
@@ -4777,7 +4424,7 @@ class App {
     return `Ready for the next performance: everything off and dark, ${l.name} waits before ${cueNumber(l, 0)}. ${l.cues[0].name}. GO starts it`;
   }
   // (after a reload or a cold start on the play's last cue: the next performance, or as it was)
-  private async offerNextShow(g: CueList, cold: boolean, at: string) {
+  async offerNextShow(g: CueList, cold: boolean, at: string) {
     const last = g.cues.length - 1, others = this.othersOn(g.id).map((l) => l.name);
     const still = others.length ? ` ${others.join(', ')} ${others.length > 1 ? 'are' : 'is'} still on too.` : '';
     const how = await ui.choose(cold ? `Back on as it was at ${at}` : 'The show ended here', `${g.name} is on its last cue, ${cueNumber(g, last)}. ${g.cues[last].name}.${still} Get ready for the next performance: everything off and dark, ${g.name} waits before ${cueNumber(g, 0)}. ${g.cues[0].name}, GO starts it.`, 'Ready for the next performance', 'Leave it as it is');
@@ -4860,7 +4507,7 @@ class App {
   // the next edit doesn't take the tempo back with it. Written a moment later (a fader's drag is
   // one write), and before any step is made.
   private liveBpm: number | null = null;
-  private liveBpmTimer: ReturnType<typeof setTimeout> | undefined;
+  liveBpmTimer: ReturnType<typeof setTimeout> | undefined;
   setLiveTempo(bpm: number, thread = true) {
     bpm = Math.round(Math.max(20, Math.min(300, bpm)));
     if (thread) this.thread.showChanged();
@@ -4871,8 +4518,8 @@ class App {
     this.liveBpmTimer = setTimeout(() => this.keepLiveTempo(), 350);
   }
   // (the haze's level set on its fader is the same kind of thing: kept, no step, R35-5)
-  private liveHaze: number | null = null;
-  private keepLiveTempo() {
+  liveHaze: number | null = null;
+  keepLiveTempo() {
     clearTimeout(this.liveBpmTimer);
     const bpm = this.liveBpm, hz = this.liveHaze;
     this.liveBpm = null; this.liveHaze = null;
@@ -4933,450 +4580,56 @@ class App {
     this.show.outputs.devices = this.show.outputs.devices.filter((d) => d.host !== host);
   }
 
-  // ---- files
-  exportShow() {
-    // (its songs stay in this browser: said, with the way to take them along)
-    const n = storedOf(this.show).songs.length, name = `${datedName(this.show)}.luxdmx.json`;
-    ui.toast(`Saved ${name} in your downloads. On a tablet or another computer: open the app, "Open a show file" (or drop the file on it).${n ? ` Its song${n === 1 ? '' : 's'} (the audio) stay${n === 1 ? 's' : ''} in this browser: "Save with its songs" takes ${n === 1 ? 'it' : 'them'} along.` : ''}`, n ? 10000 : 6000);
-    download(new Blob([this.fileText()], { type: 'application/json' }), name);
-    this.markFileSaved([this.showId]);
-  }
-  // The show and its songs (and its own 3D venue) in one .zip, for another computer (store/bundle.ts)
-  async exportShowWithSongs() {
-    const json = this.fileText();
-    // (the songs are gone through once for their checksums, never all held at once: R33-10; a
-    // gigabyte of WAVs takes a while, so how far it is is said)
-    let said = -1;
-    const progress = (done: number, total: number) => { const p = total ? Math.floor((done / total) * 100) : 100; if (p !== said && (p - said >= 5 || p === 100)) { said = p; ui.toast(`Packing the songs: ${p}% of ${(total / 1e6).toFixed(0)} MB`, 60000); } };
-    let b: Awaited<ReturnType<typeof bundle>>;
-    try { b = await bundle(json, this.show, { song: getSong, model: getModel }, progress); } catch (e) { ui.warn(`Couldn't save it with its songs: ${(e as Error).message}`, 10000); return; }
-    const name = `${datedName(this.show)}.luxdmx.zip`;
-    download(b.blob, name);
-    this.markFileSaved([this.showId]);
-    const mb = (b.blob.size / 1e6).toFixed(1);
-    ui.toast(`Saved ${name} (${mb} MB) with ${b.songs} song${b.songs === 1 ? '' : 's'} in it. On another computer: "Open a show file" and pick it.${b.missing.length ? ` Not in this browser, so not in it: ${b.missing.join(', ')}.` : ''}`, 9000);
-  }
-  // The songs kept in this browser (R33-10): how much they take, and freeing the ones nothing names
-  // any more (no show here, no version, not the open show or its Undo steps: store/songSweep.ts)
-  private inUseTexts(): string[] { return [JSON.stringify(this.show), this.history.top, ...this.history.texts()]; }
-  songSpace() { return songSpace(this.inUseTexts()); }
-  async freeSongSpace(quiet = false): Promise<{ removed: number; bytes: number } | undefined> {
-    let r: { removed: number; bytes: number };
-    try { r = await sweepSongs(this.inUseTexts()); } catch (e) { if (!quiet) ui.warn(`Nothing was freed: a show or a version here couldn't be read (${(e as Error).message})`, 8000); return undefined; }
-    if (r.removed || !quiet) ui.toast(r.removed ? `Freed ${(r.bytes / 1e6).toFixed(1)} MB: ${r.removed} song file${r.removed === 1 ? '' : 's'} no show here uses any more` : 'Every song kept here is used by a show (or a version of one)', 5000);
-    return r;
-  }
-  // To the tablet (or anyone): the device's share sheet with the show file (Nearby Share, AirDrop,
-  // mail, a messenger); where there's none (most desktop browsers), the download.
-  async shareShow() {
-    const file = new File([this.fileText()], `${datedName(this.show)}.luxdmx.json`, { type: 'application/json' });
-    try {
-      if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file], title: this.show.meta.name }); this.markFileSaved([this.showId]); return; }
-    } catch (e) { if ((e as Error).name === 'AbortError') return; }     // (closed the sheet: nothing else)
-    this.exportShow();
-  }
-  // ---- backups: every show of this browser in one .zip, and back (store/backup.ts)
-  markFileSaved(ids: string[]) {
-    const at = new Date().toISOString(), m = { ...FILE_SAVED.get() };
-    for (const id of ids) m[id] = at;
-    // (shows that are gone from here drop out of the list)
-    for (const id of Object.keys(m)) if (!ids.includes(id) && id !== this.showId && !this.shows.some((x) => x.id === id)) delete m[id];
-    FILE_SAVED.set(m); this.fileSaved = m;
-  }
-  async backupAll() {
-    clearTimeout(this.dirtyTimer); this.checkpoint();
-    await this.refreshShows();
-    const metas = [...this.shows];
-    if (!metas.some((m) => m.id === this.showId)) metas.unshift(this.metaOf());
-    const shows = [];
-    for (const m of metas) {
-      const json = m.id === this.showId ? this.fileText(undefined, false) : await readShow(m.id).catch(() => undefined);
-      if (json) shows.push({ id: m.id, name: m.id === this.showId ? this.show.meta.name || 'Untitled' : m.name, json });
-    }
-    let types: FixtureType[] = [];
-    try { types = await listMyTypes(); } catch { /* none kept here */ }
-    const name = `luxdmx-backup-${new Date().toISOString().slice(0, 10)}.zip`;
-    download(new Blob([makeBackup({ shows, types, looks: this.myLooks }) as Uint8Array<ArrayBuffer>], { type: 'application/zip' }), name);
-    this.markFileSaved(shows.map((x) => x.id));
-    ui.toast(`Saved ${name}: ${shows.length} show${shows.length === 1 ? '' : 's'}${types.length ? `, ${types.length} of My fixtures` : ''}${this.myLooks.length ? `, ${this.myLooks.length} of My looks` : ''}. Shows, "Open a backup" brings them back, here or on another computer.`, 8000);
-    return { shows: shows.length, types: types.length, name };
-  }
-  // A backup put back. A show that's here already is asked about (Replace it, Keep both, or left as
-  // it is): never written over without a yes. My fixtures it has that aren't here come in.
-  async restoreBackup(file: File | Uint8Array): Promise<Restored> {
-    if (!(file instanceof Uint8Array) && file.size > FILE_LIMITS.zip) throw new Error(tooBig(file.size, FILE_LIMITS.zip, 'a backup'));
-    const bytes = file instanceof Uint8Array ? file : new Uint8Array(await file.arrayBuffer());
-    const b = readBackup(bytes);                                    // (throws, saying why, for anything else)
-    clearTimeout(this.dirtyTimer); this.checkpoint();
-    await this.refreshShows();
-    const have = this.shows.map((m) => ({ id: m.id, name: m.name, modified: m.modified }));
-    if (!have.some((h) => h.id === this.showId)) have.unshift({ id: this.showId, name: this.show.meta.name, modified: new Date().toISOString() });
-    // (the same show, both read as a show is (put right where needed): not counting when it was saved, or the boxes, which are this computer's hardware)
-    const plain = (t: string) => { try { const j = JSON.parse(serializeShow(parseShow(t), false)); delete j.outputs; if (j.meta) delete j.meta.modified; return textSum(JSON.stringify(j)); } catch { return t; } };
-    const when = (iso?: string) => (iso ? new Date(iso).toLocaleString() : 'an unknown day');
-    const r = await restoreShows(b.shows, {
-      have,
-      same: async (id, json) => { const here = id === this.showId ? this.fileText(undefined, false) : await readShow(id).catch(() => undefined); return !!here && plain(here) === plain(json); },
-      ask: async (s, here) => {
-        const c = await ui.choose(`"${s.name}" is here already`,
-          `The backup has a show ${here.id === s.id ? 'that is this one' : 'of the same name'}, as it was on ${when(b.made)}; the one here last changed ${when(have.find((h) => h.id === here.id)?.modified)}. Replace it puts the backup's in its place (the one here is kept in its Versions). Keep both adds the backup's as "${s.name} (from the backup)". Cancel leaves this one out.`,
-          'Keep both', 'Replace it');
-        return c === 'ok' ? 'both' : c === 'other' ? 'replace' : 'skip';
-      },
-      write: async (id, s) => {
-        const show = parseShow(s.json);
-        show.meta.name = s.name;
-        for (const pg of show.pages) pg.locked = false;
-        delete show.settings.lockPage;
-        // (the one here that the backup's goes over: kept as a version of it first)
-        const was = id === this.showId ? (this.checkpoint(), this.lastSnap) : await readShow(id).catch(() => undefined);
-        if (was) await this.versions.keep(id, was, 'replace', 'Before a backup replaced it');
-        if (id === this.showId) { this.replaceShow(show); this.lastSnap = JSON.stringify(this.show); await this.persist(this.lastSnap, true); return; }
-        await writeShow(this.metaOf(show, id), serializeShow(show, false));
-      },
-      newId: () => newId('s'),
-    });
-    const known = new Set(this.myTypes.map((t) => t.id)), theirs = b.types.filter((t) => !known.has(t.id));
-    const typesIn = await this.rememberAll(theirs);
-    // (My looks that aren't here come in; one of the same id here stays as it is)
-    const looksIn = (b.looks ?? []).filter((l) => !this.myLooks.some((m) => m.id === l.id));
-    if (looksIn.length) this.addLooks(looksIn);
-    await this.refreshShows();
-    const n = (a: string[]) => a.length, parts = [
-      n(r.added) && `${n(r.added)} added`, n(r.replaced) && `${n(r.replaced)} replaced`, n(r.copies) && `${n(r.copies)} kept as a copy`,
-      n(r.same) && `${n(r.same)} already here as they are`, n(r.skipped) && `${n(r.skipped)} left out`, typesIn && `${typesIn} of My fixtures added`, looksIn.length && `${looksIn.length} of My looks added`,
-    ].filter(Boolean);
-    ui.toast(`Backup opened: ${parts.join(', ') || 'nothing in it'}.`, 7000);
-    if (b.notes?.length) ui.warn(`From the backup's My fixtures: ${b.notes.slice(0, 3).join('; ')}${b.notes.length > 3 ? '; …' : ''}`, 12000);
-    return r;
-  }
-  // The cue sheet, in a new tab ready to print (or save as PDF from the print dialog).
-  // (`only`: one list's sheet, from its own menu: the show's other lists left out)
-  printCueSheet(only?: string) { return openPaper(cueSheetHtml(this.forPaper(), only)); }
-  // For whoever takes over: what's on, what's next, the keys, the looks (ui/HandOver.svelte)
-  handover(): Handover {
-    const l = this.liveList, s = l ? this.engine.status(l.id) : undefined, at = s?.running ? s.index : -1;
-    const keyOf = (cue: string) => this.livePage?.widgets.find((w) => w.type === 'cue' && w.cue === cue)?.key;
-    const name = (i: number) => (l && l.cues[i] ? `${cueNumber(l, i)}. ${l.cues[i].name}` : '');
-    const next = !l ? -1 : this.autoGo > 0 ? autoNext(l, at) : at + 1 < l.cues.length ? at + 1 : l.end === 'loop' ? 0 : -1;
-    // (every other list that plays, so nobody is told "nothing" while the play is on cue 5)
-    const also = this.show.cueLists.filter((x) => x.id !== l?.id && !isFogTimer(x) && !isMachineList(x, this.isMachineFx)).flatMap((x) => {
-      const st = this.engine.status(x.id); return st?.running && st.at >= 0 && x.cues[st.at] ? [`${x.name}: ${cueNumber(x, st.at)}. ${x.cues[st.at].name}`] : []; });
-    return { now: s?.running && s.at >= 0 ? name(s.at) : '', next: name(next), list: l?.name, also, keys: keysFor(this.livePage), songs: songsOf(this.show).map((t, i) => ({ name: songName(t, i), secs: t.duration, up: i === songIndex(this.show) })), looks: looksOf(this.show, l?.id, keyOf), pin: !!this.show.settings.lockPin, autoGo: this.autoGo,
-      boxes: this.bridges.map((b) => ({ name: b.name ? `${b.name} (${b.host})` : b.host, ok: b.state === 'ready' })) };
-  }
-  printHandover() { return openPaper(handoverHtml(this.forPaper(), this.handover())); }
-  // For the client of an installation (R34-7, export/installSheet.ts): their buttons, the timetable,
-  // a power cut, where the app and the box are, the lock, who to call (settings.contact)
-  installSheet(): InstallSheet {
-    const what = (w: Widget): string => w.type === 'cue' ? 'puts this look on' : w.type === 'list' ? (w.action === 'toggle' ? 'on, and tap again for off' : w.action === 'go' ? 'the next look' : w.action === 'flash' ? 'while held' : w.action === 'release' ? 'fades it out' : 'starts it')
-      : w.type === 'cuelist' ? 'the looks one after the other (GO)' : w.type === 'preset' ? 'this colour or position, tap again to take it off' : w.type === 'effect' ? 'a moving effect, on and off'
-      : w.type === 'fog' ? 'fog while held (it stops by itself)' : w.type === 'group' ? 'flashes while held' : w.type === 'fader' ? 'a slider: drag it up and down'
-      : w.type === 'song' ? 'the music' : w.type === 'special' ? ({ blackout: 'everything dark, tap again to come back', releaseAll: 'lets every look go', fadeOut: 'fades everything out', blinder: 'very bright while held', drop: 'a big moment while held', stopEffects: 'stops the moving effects', tap: 'the tempo: tap along', one: 'one look at a time', nextPage: 'the next page of buttons', prevPage: 'the page before' } as Record<string, string>)[w.do] ?? '' : '';
-    const pages = this.show.pages.map((p) => ({ name: p.name, buttons: p.widgets.filter((w) => w.type !== 'label').map((w) => ({ label: widgetFace(this, w).label, key: w.key ?? '', what: what(w) })).filter((b) => b.label && b.label !== '(missing)') }));
-    const l = this.liveList, keyOf = (cue: string) => this.livePage?.widgets.find((w) => w.type === 'cue' && w.cue === cue)?.key;
-    const boxes = this.show.outputs.devices.map((d) => { if (d.host === 'link') return 'LuxDMX Link on this computer'; const b = this.bridges.find((x) => x.host === d.host); return b?.name ? `${b.name} (${d.host})` : d.host; });
-    const address = typeof location === 'undefined' ? '' : `${location.origin}${location.pathname}`;
-    return { pages, looks: looksOf(this.show, l?.id, keyOf).map((x) => ({ key: x.key, name: x.name })), schedule: this.show.settings.schedule ?? [], scheduleOff: !!this.show.settings.scheduleOff, place: this.place,
-      address, boxes, pin: !!this.show.settings.lockPin, contact: this.show.settings.contact ?? '', client: this.show.meta.client ?? '' };
-  }
-  printInstallSheet() { return openPaper(installSheetHtml(this.forPaper(), this.installSheet())); }
-  // who to call, printed on that sheet (an undo step; empty: none)
-  setContact(text: string) {
-    const c = text.trim().slice(0, 500);
-    if ((this.show.settings.contact ?? '') === c) return;
-    this.checkpoint();
-    if (c) this.show.settings.contact = c; else delete this.show.settings.contact;
-    this.markDirty(0);
-  }
-  printPatch() { return openPaper(patchSheetHtml(this.forPaper())); }
-  // The theatre paperwork (R36-9, export/hookup.ts): the channel hookup and the magic sheet
-  printHookup(by: HookupBy = 'number') { return openPaper(hookupHtml(this.forPaper(), by)); }
-  printMagicSheet() { return openPaper(magicSheetHtml(this.forPaper())); }
-  // The patch as a spreadsheet and back (model/patchCsv.ts, R34-11): out as CSV the way this browser
-  // writes numbers (a German one gets ';'); in: read, shown row by row (ui/PatchCsv.svelte), applied as
-  // one undo step
-  exportPatchCsv() {
-    const decimal = (1.5).toLocaleString().includes(',') ? ',' : '.';
-    download(new Blob(['\uFEFF' + patchCsv($state.snapshot(this.show) as Show, (id) => this.types.get(id), decimal)], { type: 'text/csv;charset=utf-8' }), `${fileName(this.show)}-patch.csv`);
-  }
-  patchPlan(text: string): { items: PlanItem[]; problem: string } {
-    const r = readPatchCsv(text);
-    if (r.problem) return { items: [], problem: r.problem };
-    const known = [...this.types.values(), ...this.myTypes.filter((t) => !this.types.has(t.id))];
-    return { items: planPatch(r.rows, $state.snapshot(this.show) as Show, known), problem: '' };
-  }
-  applyPatchPlan(items: PlanItem[]): { added: number; changed: number } {
-    const todo = items.filter((it) => it.kind === 'new' || it.kind === 'change');
-    if (!todo.length || this.guest.refuse('patch')) return { added: 0, changed: 0 };
-    this.checkpoint();
-    const typeHere = (id: string) => {
-      const t = this.types.get(id) ?? this.myTypes.find((x) => x.id === id);
-      return !t ? undefined : t.source === 'generic' || this.types.has(t.id) ? t : this.types.get(this.addType(t, false));
-    };
-    const fresh = todo.filter((it) => it.kind === 'new');
-    const spots = placeNew(this.show.fixtures, fresh.length);
-    let added = 0, changed = 0;
-    const touched: { id: string; groups?: string[] }[] = [];
-    for (const it of todo) {
-      const t = typeHere(it.typeId!);
-      if (!t) continue;
-      if (it.kind === 'new') {
-        const id = newId('f'), at = spots[added];
-        this.show.fixtures.push({ id, name: it.name, typeId: t.id, mode: modeOf(t, it.mode ?? '')?.name ?? '', universe: it.universe!, address: it.address!, x: at.x, y: at.y, ...Object.fromEntries(Object.entries(it.paper ?? {}).filter(([, v]) => v)) });
-        touched.push({ id, groups: it.groups }); added++;
-        continue;
-      }
-      const f = this.show.fixtures.find((x) => x.id === it.fixture);
-      if (!f) continue;
-      if (f.typeId !== t.id || (modeOf(t, f.mode)?.name ?? '') !== (it.mode ?? modeOf(t, f.mode)?.name ?? '')) this.swapType(f, t, it.mode ?? '');
-      f.universe = it.universe!; f.address = it.address!;
-      if (f.absent) delete f.absent;
-      if (it.rename) f.name = it.rename;
-      for (const [k, v] of Object.entries(it.paper ?? {}) as [PaperField, string][]) { if (v) f[k] = v; else delete f[k]; }
-      touched.push({ id: f.id, groups: it.groups }); changed++;
-    }
-    // the groups the file names: each light in exactly those of the groups made by hand (new ones made)
-    const norm = (n: string) => n.trim().toLowerCase();
-    for (const { id, groups } of touched) {
-      if (!groups) continue;
-      for (const g of this.show.groups) if (!g.auto && g.fixtures.includes(id) && !groups.some((n) => norm(n) === norm(g.name))) g.fixtures = g.fixtures.filter((x) => x !== id);
-      for (const n of groups) {
-        let g = this.show.groups.find((x) => !x.auto && norm(x.name) === norm(n));
-        if (!g) { g = { id: newId('g'), name: n, fixtures: [] }; this.show.groups.push(g); g = this.show.groups[this.show.groups.length - 1]; }
-        if (!g.fixtures.includes(id)) g.fixtures.push(id);
-      }
-    }
-    numberFixtures(this.show.fixtures);
-    if (added) this.aimStandard();
-    this.engine.refresh();
-    this.markDirty(0);
-    return { added, changed };
-  }
-  // (as this browser writes numbers: a German one gets ';' and 2,5; with the byte-order mark a
-  // spreadsheet reads it as UTF-8, umlauts and all)
-  exportCsv() {
-    const decimal = (1.5).toLocaleString().includes(',') ? ',' : '.';
-    download(new Blob(['\uFEFF' + cueSheetCsv($state.snapshot(this.show) as Show, decimal)], { type: 'text/csv;charset=utf-8' }), `${fileName(this.show)}-cues.csv`);
-  }
-  // The show as a QLC+ workspace. Returns what couldn't go over.
-  exportQxw(): string[] {
-    const { xml, skipped } = toQxw($state.snapshot(this.show) as Show);
-    download(new Blob([xml], { type: 'application/xml' }), `${fileName(this.show)}.qxw`);
-    return skipped;
-  }
-  // The rig for CAD and the big desks: an MVR file (export/mvr.ts). Says how many went in.
-  exportMvr() {
-    const { bytes, lights, trusses, decks, absent } = mvrArchive($state.snapshot(this.show) as Show);
-    download(new Blob([bytes as Uint8Array<ArrayBuffer>], { type: 'application/octet-stream' }), `${fileName(this.show)}.mvr`);
-    return { lights, trusses, decks, absent };
-  }
-  // The plan from above as a DXF drawing (export/dxf.ts), metres
-  exportDxf() {
-    download(new Blob([toDxf($state.snapshot(this.show) as Show)], { type: 'application/dxf' }), `${fileName(this.show)}-plan.dxf`);
-  }
-  // What opening a file did, said: a QLC+ workspace's or an MVR rig's report, else "Opened ..."
-  sayImported(r: QxwReport | MvrReport | { backup: true } | undefined, more = '') {
-    if (!r) { this.sayOpened(more); return; }
-    if ('backup' in r) return;                                     // (the backup said what it did)
-    if ('kind' in r) { ui.toast(mvrSaid(r), 10000); return; }
-    const skipped = Object.entries(r.skipped).map(([k, n]) => `${n} ${k}`).join(', ');
-    ui.toast(`QLC+ workspace: ${r.fixtures} fixtures (${r.fromLibrary} from the library${r.unknown.length ? `, ${r.unknown.length} as raw channels` : ''}), ${r.scenes} scenes, ${r.lists} chasers, ${r.effects} EFX${skipped ? `. Not imported: ${skipped}` : ''}`, 9000);
-  }
-  // A show file, a QLC+ workspace or an MVR rig (converted; the report says what came over).
-  async importShow(file: File): Promise<QxwReport | MvrReport | { backup: true } | undefined> {
-    // (a show with its songs: they go into this browser's store, the show opens as from its file;
-    // an MVR is a zip too, with its scene description at the top)
-    if (isZip(new Uint8Array(await file.slice(0, 4).arrayBuffer()))) {
-      // (its directory first, from the end of the file: a show with 25 WAVs is never read in
-      // whole, R33-10; an MVR or a backup is, they're small)
-      const names = await zipList(file).then((l) => new Set(l.keys()), () => new Set<string>());
-      const mvr = /\.mvr$/i.test(file.name) || names.has('GeneralSceneDescription.xml');
-      // (an MVR or a backup is read whole: within a limit; a show with its songs in slices, any size)
-      if ((mvr || names.has('backup.json')) && file.size > FILE_LIMITS.zip) throw new Error(tooBig(file.size, FILE_LIMITS.zip, mvr ? 'an MVR file' : 'a backup'));
-      if (mvr) return this.openMvr(new Uint8Array(await file.arrayBuffer()), file.name);
-      if (names.has('backup.json')) { const bytes = new Uint8Array(await file.arrayBuffer()); if (isBackup(bytes)) { await this.restoreBackup(bytes); return { backup: true }; } }      // (every show: put back, asking about each one here already)
-      const b = await unbundle(file);
-      // (each tried; what didn't fit is said once, after the show is open: a song that isn't here is a
-      // cue that plays nothing on the night, R30-13. Each kept under what it is, never over another
-      // show's song or venue, R34-4: the show then names them as they're kept)
-      const k = await keepBundled(b, { contentKey, isContentKey, getSong, putSong, getModel, putModel,
-        step: (i, of) => { if (of > 1) ui.toast(`Putting the songs into this browser: ${i + 1} of ${of}`, 60000); } });
-      if (b.songs.length > 1) ui.untoast('Putting the songs');
-      if (k.lost || k.model) { this.storeLost = { songs: k.lost, model: k.model }; this.sayStoreLost(); }
-      if (k.wrong) ui.warn(`${k.wrong === 1 ? 'A song' : `${k.wrong} songs`} in the file named another recording than the one in it: kept as ${k.wrong === 1 ? 'the music it is' : 'the music they are'}, nothing kept here was replaced`, 12000);
-      b.json = remapStore(b.json, k.remap);
-      file = new File([b.json], file.name.replace(/\.zip$/i, '.json'), { type: 'application/json' });
-    }
-    if (file.size > FILE_LIMITS.show) throw new Error(tooBig(file.size, FILE_LIMITS.show, 'a show file'));
-    const text = await file.text();
-    if (/<GeneralSceneDescription[\s>]/.test(text.slice(0, 2000))) return this.openMvr(text, file.name);
-    if (/\.qxw$/i.test(file.name) || /<Workspace[\s>]/.test(text.slice(0, 500))) {
-      const { show: raw, report } = await fromQxw(text, findQlc, file.name.replace(/\.qxw$/i, ''));
-      // (read as a show file is: everything mended, its types' defaults safe, R34-1 / R34-3)
-      const notes: string[] = [], show = parseShow(serializeShow(raw, false), notes);
-      addStandardPresets(show);
-      await this.startShow(show);
-      if (notes.length) ui.warn(`From the QLC+ workspace, put right: ${notes.slice(0, 3).join('; ')}${notes.length > 3 ? '; …' : ''}`, 12000);
-      return report;
-    }
-    let s: Show;
-    const notes: string[] = [];
-    try { s = parseShow(text, notes); } catch (e) { throw e instanceof FormatError ? (e.needs ? new FormatError(newerText(file.name, e.needs), e.needs) : e) : new Error('could not read the file'); }
-    // a show someone locked opens unlocked here (its PIN stays with it for locking again)
-    for (const pg of s.pages) pg.locked = false;
-    delete s.settings.lockPage;
-    // (the same show already here (its id; a file from before ids by its name): the same as it is
-    // opens that one; else asked, as a backup does: Keep both, Replace it, or nothing. "Bar (2)",
-    // "Bar (3)" and a week-old copy as the newest show, without a word, R27-2)
-    await this.refreshShows();
-    const here = await this.sameShowHere(s);
-    if (here) {
-      const r = await this.askSameShow(s, here, notes);
-      if (r !== 'both') return undefined;            // (said what it did)
-      s.meta.id = newId('show');
-    }
-    // (one of that name already in Shows, the file opened again say: "Test truss (2)", so the two
-    // can be told apart)
-    const taken = new Set(this.shows.map((m) => m.name));
-    if (taken.has(s.meta.name)) { let k = 2; while (taken.has(`${s.meta.name} (${k})`)) k++; s.meta.name = `${s.meta.name} (${k})`; }
-    await this.keepMyBoxes(s);
-    // (a show with lights over one with lights, another rig: offered to fit it onto the rig here, R32-5)
-    const was = { id: this.guest.state?.house ?? this.showId, rig: this.show.fixtures.map((f) => `${f.typeId}@${f.universe}.${f.address}`).join() };
-    if (this.guest.state && this.guest.state.house !== this.showId) was.rig = 'house';
-    if (was.id === DEMO_SHOW.get()) was.rig = '';           // (the demo isn't a rig anybody has)
-    await this.startShow(s);          // a show of its own in the browser, next to the one that was open
-    this.fitOffer = was.rig && s.fixtures.length && was.rig !== s.fixtures.map((f) => `${f.typeId}@${f.universe}.${f.address}`).join() && this.shows.some((m) => m.id === was.id && m.id !== this.showId) ? was.id : '';
-    this.openedFrom.set(this.showId, { sum: this.plainOf(text), changed: this.changedAt });
-    // its own types (made by hand on another laptop, a colleague's, a client's) stay in the show; My
-    // fixtures takes them only when asked (R34-8: forty types from one file went in without a word)
-    this.offerFileTypes(s);
-    // (with no song on it the Timeline is empty: its looks are on Live)
-    if (this.view === 'timeline' && !s.timeline?.items.length) this.view = s.cueLists.some((l) => l.cues.length) ? 'live' : 'program';
-    // (what was put right in it is said with the "Opened" message, not instead of it: a toast of its
-    // own swallowed that the stage had just lost its box, R32-3)
-    this.openNotes = notes;
-    return undefined;
-  }
+  // ---- files: saving, backups, paperwork, exports and opening files (app/files.svelte.ts)
+  exportShow() { return files.exportShow(this); }
+  exportShowWithSongs() { return files.exportShowWithSongs(this); }
+  inUseTexts(): string[] { return files.inUseTexts(this); }
+  songSpace() { return files.songSpace(this); }
+  freeSongSpace(quiet = false): Promise<{ removed: number; bytes: number } | undefined> { return files.freeSongSpace(this, quiet); }
+  shareShow() { return files.shareShow(this); }
+  markFileSaved(ids: string[]) { return files.markFileSaved(this, ids); }
+  backupAll() { return files.backupAll(this); }
+  restoreBackup(file: File | Uint8Array): Promise<Restored> { return files.restoreBackup(this, file); }
+  printCueSheet(only?: string) { return files.printCueSheet(this, only); }
+  handover(): Handover { return files.handover(this); }
+  printHandover() { return files.printHandover(this); }
+  installSheet(): InstallSheet { return files.installSheet(this); }
+  printInstallSheet() { return files.printInstallSheet(this); }
+  setContact(text: string) { return files.setContact(this, text); }
+  printPatch() { return files.printPatch(this); }
+  printHookup(by: HookupBy = 'number') { return files.printHookup(this, by); }
+  printMagicSheet() { return files.printMagicSheet(this); }
+  exportPatchCsv() { return files.exportPatchCsv(this); }
+  patchPlan(text: string): { items: PlanItem[]; problem: string } { return files.patchPlan(this, text); }
+  applyPatchPlan(items: PlanItem[]): { added: number; changed: number } { return files.applyPatchPlan(this, items); }
+  exportCsv() { return files.exportCsv(this); }
+  exportQxw(): Promise<string[]> { return files.exportQxw(this); }
+  exportMvr() { return files.exportMvr(this); }
+  exportDxf() { return files.exportDxf(this); }
+  sayImported(r: QxwReport | MvrReport | { backup: true } | undefined, more = '') { return files.sayImported(this, r, more); }
+  importShow(file: File): Promise<QxwReport | MvrReport | { backup: true } | undefined> { return files.importShow(this, file); }
   // The boxes this laptop is using are this room's hardware: a show file names the boxes of the
   // laptop it was made on (a guest's own box at home), and opening it closed the house box, the
   // stage went dark while the top bar said On stage (R32-3). Asked when the file would let go of a
   // box connected here: Keep my boxes (also what closing the question does) plays the file's show on
   // the boxes here; Use the file's goes to the file's boxes, as before.
-  private openNotes: string[] = [];
-  private boxNote = '';
+  openNotes: string[] = [];
+  boxNote = '';
   fitOffer = '';                    // the show whose rig the file just opened could go onto (said with "Opened", R32-5)
-  takeBoxNote() { const n = this.boxNote; this.boxNote = ''; return n; }
-  async keepMyBoxes(s: Show): Promise<'mine' | 'theirs' | ''> {
-    const named = new Set(s.outputs.devices.map((d) => d.host));
-    if (!named.size) return '';                      // (no boxes in it: the ones here stay anyway)
-    const here = this.bridges.filter((b) => b.state === 'ready' || b.state === 'reconnecting');
-    const lost = here.filter((b) => !named.has(b.host));
-    if (!lost.length) return '';
-    const nameOf = (b: Bridge) => (b.name ? `${b.name} (${b.host})` : b.host);
-    const list = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}` : xs[0]);
-    const theirs = [...named].filter((h) => !here.some((b) => b.host === h));
-    // (a guest can't let go of the house's boxes: the file's show plays on them, said, R32-4)
-    const c = !this.guest.may('boxes') ? 'ok' : await ui.choose('The file names other boxes',
-      `This laptop plays on ${list(here.map(nameOf))}. The file was made for ${list(theirs.length ? theirs : [...named])}. Keep my boxes plays the file's show on the boxes here. Use the file's lets go of ${list(lost.map(nameOf))}: the lights on ${lost.length > 1 ? 'them' : 'it'} stop getting anything.`,
-      'Keep my boxes', "Use the file's");
-    if (c === 'other') return 'theirs';
-    s.outputs.devices = JSON.parse(JSON.stringify(this.show.outputs.devices));
-    this.boxNote = ` on ${list(here.map(nameOf))}${theirs.length ? ` (the file's ${theirs.length > 1 ? 'boxes' : 'box'} ${list(theirs)} left out)` : ''}`;
-    return 'mine';
-  }
+  takeBoxNote() { return files.takeBoxNote(this); }
+  keepMyBoxes(s: Show): Promise<'mine' | 'theirs' | ''> { return files.keepMyBoxes(this, s); }
   // What of a show's bundle didn't fit in this browser's store (its songs, its 3D venue): said at once,
   // as a warning that stays next to the "Opened" message that follows
-  private storeLost: { songs: number; model: boolean } | null = null;
-  private sayStoreLost() {
-    const l = this.storeLost;
-    this.storeLost = null;
-    if (!l) return;
-    const parts = [l.songs ? `${l.songs === 1 ? '1 song' : `${l.songs} songs`} didn't fit in this browser: the cues and the timeline that play ${l.songs === 1 ? 'it' : 'them'} will be silent` : '',
-      l.model ? `the 3D venue didn't fit: the stage shows without it` : ''].filter(Boolean);
-    ui.warn(`${parts.join('; ').replace(/^./, (c) => c.toUpperCase())}. Free some space (Shows: delete old ones, or the songs of shows you don't need) and open the file again`, 15000);
-  }
+  storeLost: { songs: number; model: boolean } | null = null;
+  sayStoreLost() { return files.sayStoreLost(this); }
   // the file each show here was opened from in this tab (its text as plainOf has it) and its last change then
-  private openedFrom = new Map<string, { sum: string; changed: string }>();
-  // A show in this browser that is the one in a file: by its id, or (a file from before ids) by its name
-  private async sameShowHere(s: Show): Promise<{ id: string; name: string; changed: string; sid?: string } | undefined> {
-    const cur = { id: this.showId, name: this.show.meta.name, changed: this.changedAt, sid: this.show.meta.id };
-    // (a blank show nothing was done in isn't one: a new file takes its place anyway)
-    const all = [...(this.isBlank() ? [] : [cur]), ...this.shows.filter((m) => m.id !== this.showId).map((m) => ({ id: m.id, name: m.name, changed: m.modified, sid: m.sid }))];
-    if (s.meta.id) {
-      const byId = all.find((m) => m.sid === s.meta.id);
-      if (byId) return byId;
-      // (stored before shows had ids: their text says which they are)
-      for (const m of all) if (!m.sid && m.id !== this.showId) { const t = await readShow(m.id).catch(() => undefined); if (t && JSON.parse(t)?.meta?.id === s.meta.id) return m; }
-      return undefined;
-    }
-    return all.find((m) => m.name === s.meta.name);
-  }
-  // the show as a show is, not counting when it was saved or changed, its name, or the boxes (this computer's)
-  private plainOf(t: string) { try { const j = JSON.parse(serializeShow(parseShow(t), false)); delete j.outputs; if (j.meta) { delete j.meta.modified; delete j.meta.changed; delete j.meta.name; delete j.meta.id; } return textSum(JSON.stringify(j)); } catch { return t; } }
-  // The file's show is here already: the same as it is opens that one; else Keep both / Replace it /
-  // nothing, with both days said and which is newer. 'both': the caller opens it as a show of its own.
-  private async askSameShow(s: Show, here: { id: string; name: string; changed: string; sid?: string }, notes: string[]): Promise<'both' | 'replace' | 'same' | 'skip'> {
-    const text = serializeShow(JSON.parse(JSON.stringify(s)), false);
-    const mine = here.id === this.showId ? this.fileText(undefined, false) : await readShow(here.id).catch(() => undefined);
-    const open = async () => { if (here.id !== this.showId) await this.openShow(here.id); };
-    // (the same: as text, or the very file this show was opened from, nothing changed since; opening
-    // a show puts small things right in it, so the text alone missed a file opened twice)
-    const sum = this.plainOf(text), from = this.openedFrom.get(here.id);
-    if (mine && (this.plainOf(mine) === sum || (from?.sum === sum && from.changed === here.changed))) {
-      await open();
-      ui.toast(`"${here.name}" is here already, just as in the file: that one is open`, 6000);
-      this.repaired = true;                      // (said: no "Opened" over it)
-      return 'same';
-    }
-    const when = (iso?: string) => (iso && !Number.isNaN(Date.parse(iso)) ? new Date(iso).toLocaleString([], { weekday: 'long', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'an unknown day');
-    const theirs = s.meta.changed || s.meta.modified, older = !!theirs && !!here.changed && Date.parse(theirs) < Date.parse(here.changed);
-    const c = await ui.choose(`"${here.name}" is here already`,
-      `The file is ${s.meta.id ? 'this show' : 'a show of the same name'}, last changed ${when(theirs)}. The one here last changed ${when(here.changed)}${older ? ': the file is older than the one here' : theirs && here.changed && Date.parse(theirs) > Date.parse(here.changed) ? ': the file is newer' : ''}. Replace it puts the file's in its place (the one here is kept in its Versions). Keep both adds the file's as a show of its own. Cancel opens nothing.`,
-      'Keep both', 'Replace it');
-    if (c === 'ok') return 'both';
-    if (c !== 'other') { ui.toast('Nothing opened: the show here is as it was', 4000); this.repaired = true; return 'skip'; }
-    s.meta.name = here.name;
-    if (!s.meta.id && here.sid) s.meta.id = here.sid;          // (a file from before ids: the one here keeps its id)
-    if (here.id === this.showId) await this.keepMyBoxes(s);
-    // (the one here, kept as a version of it first: Versions brings it back)
-    if (mine) await this.versions.keep(here.id, here.id === this.showId ? (this.checkpoint(), this.lastSnap) : mine, 'replace', 'Before a file replaced it');
-    if (here.id === this.showId) { this.replaceShow(s); this.lastSnap = JSON.stringify(this.show); await this.persist(this.lastSnap, true); }
-    else { await writeShow(this.metaOf(s, here.id), serializeShow(JSON.parse(JSON.stringify(s)), false)); await this.openShow(here.id); }
-    await this.refreshShows();
-    this.sayRepaired(notes);
-    if (!notes.length) ui.toast(`"${here.name}" replaced by the file's (last changed ${when(theirs)})${this.boxNote}`, 6000);
-    this.boxNote = '';
-    this.repaired = true;
-    return 'replace';
-  }
-  private async openMvr(src: Uint8Array | string, name: string): Promise<MvrReport> {
-    const { show: raw, report } = await fromMvrFile(src, findFixture, name.replace(/\.(mvr|xml)$/i, '') || 'MVR rig');
-    // (read as a show file is: everything mended, its types' defaults safe, R34-1 / R34-3)
-    const show = parseShow(serializeShow(raw, false), report.notes);
-    addStandardPresets(show);
-    await this.startShow(show);
-    if (this.view === 'timeline') this.view = 'program';
-    return report;
-  }
-  private repaired = false;                 // (what was put right in the file is said: nothing over it)
-  // A show file opened: on another laptop its box was one more grey dot at the top, and nothing lit
-  sayOpened(more = '') {
-    const notes = this.openNotes, box = this.boxNote;
-    this.openNotes = []; this.boxNote = '';
-    // (nothing connected: a warning of its own, in its row, whatever else is said: the stage losing
-    // its source was swallowed by a note about what was put right in the file, R32-3)
-    const off = this.bridges.filter((b) => b.state === 'closed');
-    if (off.length && !this.bridges.some((b) => b.state === 'ready'))
-      ui.warn(`The lights don't get "${this.show.meta.name}" yet: ${off.length > 1 ? `its ${off.length} boxes aren't` : `its box (${off[0].host}) isn't`} connected${this.output === 'live' ? ', so nothing goes out' : ''}`, 15000, { label: 'Connect', run: () => off[0].open() });
-    if (this.repaired) { this.repaired = false; return; }
-    const fixed = notes.length ? `, with ${notes.length === 1 ? 'one thing' : `${notes.length} things`} put right: ${notes.slice(0, 3).join('; ')}${notes.length > 3 ? '; …' : ''}` : '';
-    const fit = this.fitOffer;
-    this.fitOffer = '';
-    const fitName = fit ? this.shows.find((m) => m.id === fit)?.name : '';
-    ui.toast(`Opened "${this.show.meta.name}"${more}${box}${fixed}${fit ? `. Its lights aren't the ones of "${fitName}": play it on that rig?` : ''}`, fit ? 15000 : notes.length || box ? 10000 : 5000,
-      fit ? { label: 'Fit it to the rig here…', run: () => { ui.fitFrom = fit; ui.modal = 'fitRig'; } } : undefined);
-  }
+  openedFrom = new Map<string, { sum: string; changed: string }>();
+  sameShowHere(s: Show): Promise<{ id: string; name: string; changed: string; sid?: string } | undefined> { return files.sameShowHere(this, s); }
+  plainOf(t: string) { return files.plainOf(this, t); }
+  askSameShow(s: Show, here: { id: string; name: string; changed: string; sid?: string }, notes: string[]): Promise<'both' | 'replace' | 'same' | 'skip'> { return files.askSameShow(this, s, here, notes); }
+  openMvr(src: Uint8Array | string, name: string): Promise<MvrReport> { return files.openMvr(this, src, name); }
+  repaired = false;                 // (what was put right in the file is said: nothing over it)
+  sayOpened(more = '') { return files.sayOpened(this, more); }
   newShow() { return this.startShow(freshShow()); }
   // A play or a list of looks: settled when a show comes in (older files: guessed once, from notes
   // and follow-ons), so a note typed later doesn't turn looks into a play.
@@ -5447,7 +4700,7 @@ class App {
   parkLevels() { this.parked = { at: this.timeline.position, stamps: new Map(this.show.cueLists.map((l) => [l.id, this.engine.status(l.id).stamp])) }; }
   // The song that's up looked for at once when a show opens (not only when the Timeline is shown):
   // Live says before Play when its music isn't here, and the decode is done before the tap
-  private musicReady() { setTimeout(() => { if (this.show.timeline) void this.timeline.prepare(); }, 0); }
+  musicReady() { setTimeout(() => { if (this.show.timeline) void this.timeline.prepare(); }, 0); }
   // Play on a song whose music isn't on this device (R33-2): said, and asked, wherever Play was
   // pressed (Live, a pedal, a play's cue). Find the music picks the file (it becomes the song's
   // music, ui/findMusic.ts); Play without music runs the lights on the song's clock.
@@ -5641,20 +4894,7 @@ class App {
   }
 }
 
-// (letters of any language stay: "Bühnenshow Größe" was saved as B_hnenshow_Gr_e)
 // My looks as kept, each mended (one that can't be used is left out, the rest stay)
 function readMyLooks(): MyLook[] { return MY_LOOKS.get().map(mendLook).filter((l): l is MyLook => !!l); }
-const fileName = (s: Show) => (s.meta.name || 'show').replace(/[^\p{L}\p{N}_-]+/gu, '_');
-// a show file's name with when it was saved ("Tour 2026-12-23 18.40"): two laptops' copies tell apart
-const p2 = (n: number) => String(n).padStart(2, '0');
-const datedName = (s: Show, when = new Date()) => `${fileName(s)} ${when.getFullYear()}-${p2(when.getMonth() + 1)}-${p2(when.getDate())} ${p2(when.getHours())}.${p2(when.getMinutes())}`;
-function download(blob: Blob, name: string) {
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-}
-
 
 export const app = new App();

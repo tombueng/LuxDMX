@@ -79,8 +79,6 @@ export const midiCanLight = () => { let yes = false; access?.outputs?.forEach((o
 export function onMidi(f: Listener | null) { listener = f; }
 let clock: ((b: number, at: number, dev?: string, pos?: number) => void) | null = null;
 export function onMidiClock(f: typeof clock) { clock = f; }
-// (for the tests and the fake: bytes as if a device sent them)
-export const midiFeed = (bytes: number[], dev?: string, at?: number) => handle(new Uint8Array(bytes), dev, at);
 // The next note or control that arrives goes to f instead of the pages.
 export function learnMidi(f: ((m: MidiMsg) => void) | null) { learn = f; }
 // (a binding learned from one device answers only that device; one from before devices were kept, any)

@@ -8,7 +8,7 @@
 // (The app talks to the box over its web socket: Art-Net and sACN are the box's side, the same for
 // all of this; the wire is checked on the fake box.)
 import type { Page } from '@playwright/test';
-import { openConnected, fresh, resetFake, test, expect, channels, patch, selectAll, full, startTemplate } from './helpers';
+import { openConnected, fresh, resetFake, test, expect, channels, patch, selectAll, full, startTemplate, dialogsLoaded } from './helpers';
 
 test.beforeEach(async () => { await resetFake(); });
 
@@ -149,7 +149,7 @@ test('one show between two laptops: the day in the file name; the same file open
   expect(saved.meta.id).toBe(id);
   expect(saved.meta.changed).toBeTruthy();
   const open = async (show: unknown) => {
-    if (!(await shows.isVisible())) await page.locator('.top .show').click();
+    await dialogsLoaded(page); if (!(await shows.isVisible())) await page.locator('.top .show').click();
     await shows.locator('input[type=file]:not([aria-label="Backup file"])').setInputFiles({ name: 'tour.luxdmx.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(show)) });
   };
   const count = () => page.evaluate(async () => { const a = (window as any).__luxdmx; await a.refreshShows(); return a.shows.length; });

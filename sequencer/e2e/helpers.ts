@@ -54,6 +54,11 @@ export async function resetFake(host = FAKE) { await fetch(`http://${host}/reset
 export async function skipClock(page: Page, seconds: number) {
   await page.evaluate((s) => (window as unknown as { __luxdmxClock: { skip(s: number): number } }).__luxdmxClock.skip(s), seconds);
 }
+// The open show is in the browser's storage: no change waiting for its checkpoint, no write
+// waiting or under way (the top bar's "saved"). Instead of a sleep "for the save" (R37-9).
+export async function stored(page: Page, timeout = 10_000) {
+  await expect.poll(() => page.evaluate(() => { const a = (window as any).__luxdmx; return a.saved && !a.savePending && !a.saveDue && a.pendingSave === null && a.saveSoon === undefined; }), { timeout }).toBe(true);
+}
 // The wire says what the page's own frame says, channels `from` to `from + n - 1` of a universe (both
 // settled after a clock skip or a jump; mid fade they'd rarely agree, so a list's progress first)
 export async function wireLikePage(page: Page, uni: number, from: number, n: number, timeout = 10_000) {
@@ -98,10 +103,16 @@ async function goOn(page: Page, w: Locator) {
   if (await q.isVisible()) await q.getByRole('button', { name: 'On stage' }).click();
   await expect(w).toBeHidden();
 }
+// A dialog that's being fetched (its code loads when it's first opened, src/ui/lazy.svelte.ts) is
+// there in a moment: before asking "is it open?", wait for that moment
+export async function dialogsLoaded(page: Page) {
+  await expect(page.locator('.lazy.modal')).toHaveCount(0, { timeout: 15_000 });
+}
 // A new show from a template: Shows' New show… (when Shows is open) and the welcome's tile
 export async function startTemplate(page: Page, name: string, goingOn = true) {
   const shows = page.getByRole('dialog', { name: 'Shows' }), w = welcomeDialog(page);
-  if (!(await shows.isVisible()) && !(await w.isVisible())) await page.locator('.top .show').click();
+  await dialogsLoaded(page);
+  if (!(await shows.isVisible()) && !(await w.isVisible())) { await page.locator('.top .show').click(); await expect(shows).toBeVisible(); }
   if (await shows.isVisible()) await shows.getByRole('button', { name: 'New show…' }).click();
   await w.getByRole('button', { name: `Start ${name}`, exact: true }).click();
   if (goingOn) await goOn(page, w);
@@ -109,6 +120,7 @@ export async function startTemplate(page: Page, name: string, goingOn = true) {
 // A new empty show (Shows, New show…, Empty stage): Shows opened when it isn't
 export async function newBlankShow(page: Page) {
   const shows = page.getByRole('dialog', { name: 'Shows' });
+  await dialogsLoaded(page);
   if (!(await shows.isVisible())) await page.locator('.top .show').click();
   await shows.getByRole('button', { name: 'New show…' }).click();
   const w = welcomeDialog(page);
