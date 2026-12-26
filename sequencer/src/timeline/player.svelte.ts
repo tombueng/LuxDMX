@@ -401,6 +401,7 @@ export class TimelinePlayer {
     this.countN = top?.clicks.length ?? 0;
     this.last = top ? Math.min(from, 0) - 1e-3 : fresh ? from - 1e-3 : from;
     this.clock = from; this.position = Math.max(span.from, from);
+    this.segment++; this.segLast = this.last;
     this.playing = true;
     if (ctx && this.perfClock) this.waitSound();
   }
@@ -597,6 +598,12 @@ export class TimelinePlayer {
   soundLost = $state(false);
   // (the warnings about it go, and it's said that it's back)
   private sayBack() { ui.untoast('No sound yet'); ui.untoast('The sound stopped'); ui.toast('The sound is back', 2500); }
+  // One stretch of playing without a jump (a Play, a restart after a jump or a scrub, a resume after a
+  // reload, a jump to a followed clock): counts up with each, and from where on its items are due
+  // (`segLast`: the items after it). The pyro goes by it (app/pyro.svelte.ts): what's before it is
+  // skipped, never fired late.
+  segment = 0;
+  segLast = 0;
   // where the song was at a moment on the page's clock (performance.now() ms; a key's or a tap's own
   // time): a press handled late still lands where it was pressed. Playing only.
   get runs() { return this.token; }        // (counts every start and stop: one play of the song is one value)
@@ -642,6 +649,7 @@ export class TimelinePlayer {
     this.pending = null;
     this.putState(to, false, true);
     this.last = to; this.clock = to; this.position = to;
+    this.segment++; this.segLast = to;
     this.soundAt(to);
     this.resyncs++;
     this.follow = 'resynced';

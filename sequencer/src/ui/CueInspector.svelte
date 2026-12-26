@@ -3,6 +3,8 @@
   import { cueNum, cueNumber, takenBy, setNumber } from '../model/cuenum';
   import { ui } from './ui.svelte';
   import NumField from './NumField.svelte';
+  import PyroPick from './PyroPick.svelte';
+  import { LEAD_S } from '../model/pyro';
   // Details of the selected cue(s). With several selected, timing changes apply to all of them.
   import Icon from './Icon.svelte';
   import { app } from '../app.svelte';
@@ -178,6 +180,15 @@
           </div>
         {/each}
       </div>
+      {#if app.pyro.has || one.pyro?.length}
+        <!-- pyro (model/pyro.ts): the jacks this cue fires when a GO plays it (or its list follows on
+             to it after a GO); never from a jump, Auto GO, a fader or a page button -->
+        <div class="sec pyrosec">
+          <span class="muted">Pyro: fires when GO plays this cue</span>
+          <PyroPick shots={one.pyro ?? []} label="Pyro jacks of this cue" onchange={(s) => { app.checkpoint(); if (s.length) one.pyro = s; else delete one.pyro; app.markDirty(0); }} />
+          {#if one.pyro?.length && list && list.cues.indexOf(one) === 0}<p class="err small">The first cue of a list: its pyro is skipped (the safety goes up with a GO, {LEAD_S} s before a shot). Put a cue before it.</p>{/if}
+        </div>
+      {/if}
       <div class="sec">
         <span class="muted" id="cue-lights-lab">Lights in this cue ({Object.keys(one.values).length})</span>
         <!-- one Tab stop, not one Remove button per light (75 in a play's cue: 88 Tabs through the cue

@@ -61,4 +61,6 @@ export function linkFrame(uni: number, data: Uint8Array) {
 }
 // what Link sends each universe as (it picks the nodes for Art-Net, the multicast group for sACN)
 export type LinkProto = 'artnet' | 'sacn' | 'both';
-export const linkRoutes = (unis: Iterable<number>, proto: LinkProto) => JSON.stringify({ type: 'routes', routes: [...unis].map((uni) => ({ uni, proto, to: 'auto' })) });
+// (`nodes`: the universes of pyro nodes, Link 1.5.0 on: only unicast to the nodes that answered ArtPoll
+// with it, Art-Net and sACN alike, never broadcast or multicast; a node ignores those for its safety)
+export const linkRoutes = (unis: Iterable<number>, proto: LinkProto, nodes: ReadonlySet<number> = new Set()) => JSON.stringify({ type: 'routes', routes: [...unis].map((uni) => ({ uni, proto, to: nodes.has(uni) ? 'nodes' : 'auto' })) });

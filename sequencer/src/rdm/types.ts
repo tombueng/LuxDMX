@@ -4,7 +4,10 @@
 // to set (address, mode, label, identify). The same model whichever way we reach them: a LuxDMX box's
 // own RDM controller through its bridge page, or Art-Net nodes through LuxDMX Link.
 
-export interface RdmSensor { name: string; value: number; lo: number; hi: number; unit: string; type: number }
+export interface RdmSensor { name: string; value: number; lo: number; hi: number; unit: string; type: number; num?: number }   // num: its sensor number (Link 1.5 on)
+// a status message as the light said it (Link 1.5 on keeps the last ones, `n` counting up per light): its
+// type (E1.20 table A-4), id, its two data values and its text (STATUS_ID_DESCRIPTION), when it was read (ms)
+export interface RdmMessage { n: number; type: number; id: number; d1: number; d2: number; text: string; at: number }
 // a mode the device offers: its number (1..), name and channel count, when the device said
 export interface RdmMode { n: number; name: string; footprint: number }
 
@@ -27,6 +30,7 @@ export interface RdmDevice {
   sensors: RdmSensor[];
   status: { type: number; id: number; count: number };   // the last status message (type 0: none)
   hours?: number; lampHours?: number;
+  messages?: RdmMessage[];  // the last status messages, oldest first (Link 1.5 on)
 }
 
 // what a page asks a transport for, and what it answers
@@ -36,8 +40,10 @@ export type RdmRequest =
   | { op: 'identify'; uid: string; on: boolean }
   | { op: 'address'; uid: string; addr: number }
   | { op: 'mode'; uid: string; mode: number }
-  | { op: 'label'; uid: string; label: string };
-export interface RdmReply { ok: boolean; status?: number; data?: unknown; error?: 'timeout' | 'unreachable' | 'unsupported' | 'refused' | string }
+  | { op: 'label'; uid: string; label: string }
+  // a manufacturer PID's GET (Link 1.5 on: 0x8000..0xFFDF only), answered with its data as hex
+  | { op: 'get'; uid: string; pid: number };
+export interface RdmReply { ok: boolean; status?: number; data?: unknown; error?: 'timeout' | 'unreachable' | 'unsupported' | 'refused' | string; nack?: number }   // nack: the NACK reason code (Link 1.5 on)
 
 // how far a transport's scan has got
 export interface RdmScanState { busy: boolean; found: number; stage: 'idle' | 'search' | 'details' | 'done' }

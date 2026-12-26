@@ -4,6 +4,7 @@
 import { byShutter, shutAt } from '../model/library';
 import { enableValue, isGated, isKinetic, isLaser, isMachine, KINETIC_CTL, kineticOff, laserGated, MACHINE_PROGRAMS, programChannels, programSafe } from '../model/safety';
 import type { Fixture, FixtureMode } from '../model/types';
+import { isPyro, writeNode } from '../model/pyro';
 
 export const ATMOS_AND_MACHINES = ['fog', 'haze', 'confetti', 'bubbles', 'flame', 'sparks', 'co2', 'enable'];
 export const atmosAndMachines = (a: string) => ATMOS_AND_MACHINES.includes(a);
@@ -17,6 +18,9 @@ export function zeroedFrames(frames: Map<number, Uint8Array>, fixtures: Fixture[
   for (const f of fixtures) {
     const m = modeOf(f), d = out.get(f.universe);
     if (!m || !d || f.absent) continue;              // (not here tonight: its channels may be another light's)
+    // (a pyro node, in every frame made safe, whatever for: safety, key and every fire channel at 0,
+    // model/pyro.ts. A frozen look, a dark one, the page gone quiet: none of them keeps a node armed)
+    if (isPyro(m)) { writeNode(d, f.address - 1, false, new Set()); continue; }
     const blackout = which('intensity'), dark = blackout && byShutter(m);      // (no dimmer: its shutter goes dark)
     const programs = machinesToo && isMachine(m), winch = machinesToo && isKinetic(m);
     // (a laser: everything that makes it shine at its off; a blackout frame: every light's own

@@ -12,6 +12,7 @@ import { fetchType, loadCatalog } from '../library/catalog';
 import { sharesChannels } from '../model/pixelLayout';
 import { ui } from '../ui/ui.svelte';
 import type { Channel, FixtureType } from '../model/types';
+import { ARMED_NO_SET, FOOTPRINT, fromHex, healthOf, isOpenFireworks, isWriteProtect, openFireworksType, parsePyroStatus, PID_PYRO_STATUS, type NodeHealth } from '../model/pyro';
 
 export interface RigEvent { at: number; kind: 'found' | 'gone' | 'back' | 'status' | 'hot' | 'set' | 'error'; uid?: string; text: string }
 const HISTORY = 720;            // sensor readings kept per light (an hour at the watching rate)
@@ -155,7 +156,9 @@ class Rig {
     const b = this.boxOf(uid);
     if (!b) { this.log({ kind: 'error', uid, text: `${what}: its box isn't connected` }); return false; }
     const r = await b.rdm(req);
-    if (!r.ok) { this.log({ kind: 'error', uid, text: `${what}: ${r.status === 400 || r.status === 404 ? 'the box can\'t do that (an update brings it)' : 'no answer'}` }); return false; }
+    // (a pyro node that's armed refuses a new address or name, write protect: said as that, v0.2)
+    if (isWriteProtect(r)) { const text = req.op === 'label' ? ARMED_NO_SET.replace('the address', 'its name') : ARMED_NO_SET; this.log({ kind: 'error', uid, text: `${what}: ${text}` }); ui.toast(`${what[0].toUpperCase()}${what.slice(1)}: ${text}`, 9000); return false; }
+    if (!r.ok) { this.log({ kind: 'error', uid, text: `${what}: ${r.status === 400 || r.status === 404 ? 'the box can\'t do that (an update brings it)' : r.error?.startsWith('refused') ? `the light refused it (${r.error})` : 'no answer'}` }); return false; }
     this.log({ kind: 'set', uid, text: what });
     await new Promise((res) => setTimeout(res, 150));
     this.take(b, await b.rdm({ op: 'list' }));
@@ -165,6 +168,27 @@ class Rig {
   setAddress(uid: string, addr: number) { return this.set(uid, { op: 'address', uid, addr }, `Set ${this.names.get(uid) ?? uid} to address ${addr}`); }
   setMode(uid: string, mode: number) { const d = this.device(uid); return this.set(uid, { op: 'mode', uid, mode }, `Set ${this.names.get(uid) ?? uid} to ${d?.modeList?.find((m) => m.n === mode)?.name ?? `mode ${mode}`}`); }
   setLabel(uid: string, label: string) { return this.set(uid, { op: 'label', uid, label }, `Named ${uid} "${label}"`); }
+  // A pyro node's health (model/pyro.ts): PYRO_STATUS in one GET (v0.2) where its box can ask for it,
+  // else from its sensors as the last list had them. Undefined: not a node, or not found.
+  readonly pyroHealth = $state<Record<string, NodeHealth>>({});
+  async pyroStatus(uid: string): Promise<NodeHealth | undefined> {
+    const d = this.device(uid);
+    if (!d || !isOpenFireworks(d)) return undefined;
+    const b = this.boxOf(uid);
+    let h: NodeHealth | undefined;
+    if (b instanceof LinkOutput) { const r = await b.rdm({ op: 'get', uid, pid: PID_PYRO_STATUS }, 3000); if (r.ok) h = parsePyroStatus(fromHex((r.data as { hex?: string } | undefined)?.hex)); }
+    h ??= healthOf(this.device(uid) ?? d);
+    this.pyroHealth[uid] = h;
+    return h;
+  }
+  // every node's, after a fresh list (the after-show check, the Pyro panel)
+  async pyroAll(): Promise<number> {
+    if (!this.ports().length) return 0;
+    await this.refresh();
+    const nodes = this.devices.filter((d) => isOpenFireworks(d));
+    await Promise.all(nodes.map((d) => this.pyroStatus(d.uid)));
+    return nodes.length;
+  }
 
   // a fix, either way (to the light: RDM; to the show: the patch, one undo step)
   async apply(f: Fix) {
@@ -197,7 +221,10 @@ class Rig {
       if (!d || app.show.fixtures.some((f) => f.uid === uid)) continue;
       // a type of the show's own or one of yours with its RDM ids first (an imported GDTF, a plain
       // one you've since told what its channels do), then the library, then a plain one
-      const own = ownType(d);
+      // (an OpenFireworks node, by its maker's name and model: the built-in type, model/pyro.ts. Not
+      // by the maker id alone, 0x7FF0 is the prototype id everyone uses, Link's own controller too)
+      const ofw = isOpenFireworks(d) && d.footprint === FOOTPRINT ? openFireworksType() : undefined;
+      const own = ofw ? { typeId: ofw.id, mode: ofw.modes[0].name, name: `${ofw.manufacturer} ${ofw.model}` } : ownType(d);
       const g = own ? undefined : guessProfile(d, lib);
       let typeId = own?.typeId ?? '', mode = own?.mode ?? '';
       if (g) {

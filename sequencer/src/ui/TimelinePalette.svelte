@@ -50,6 +50,11 @@
       {@const chip = { kind: 'burst', attr: b.attr, s: b.s } as Chip}
       <button class="chip mo" draggable="true" ondragstart={(e) => drag(e, chip)} onclick={() => ontap(chip)} title="{b.label} for {b.s} s{ARMED_ONLY.includes(b.attr) ? ', only while armed' : ''}. Drag onto the timeline, or tap: at the playhead">{b.label}</button>
     {/each}
+    {#if app.pyro.nodes.length}
+      <!-- a pyro moment (model/pyro.ts): J1 of the first node, the jacks picked under the tracks once it's placed -->
+      {@const chip = { kind: 'act', a: { do: 'pyro', shots: [{ fixture: app.pyro.nodes[0].id, jack: 1 }] } as TimelineAction } as Chip}
+      <button class="chip mo pyro" draggable="true" ondragstart={(e) => drag(e, chip)} onclick={() => ontap(chip)} title="Pyro: jacks of a pyro node fire there, only while the song plays into it, on stage and armed. Pick its jacks under the tracks once it's placed. Drag onto the timeline, or tap: at the playhead">Pyro</button>
+    {/if}
     {#each [{ label: 'Blackout', a: { do: 'blackout', on: true } }, { label: 'Blackout off', a: { do: 'blackout', on: false } }, { label: 'Everything off', a: { do: 'off' } }] as m (m.label)}
       {@const chip = { kind: 'act', a: m.a as TimelineAction } as Chip}
       <button class="chip mo" draggable="true" ondragstart={(e) => drag(e, chip)} onclick={() => ontap(chip)} title="{m.label} at that moment. Drag onto the timeline, or tap: at the playhead">{m.label}</button>

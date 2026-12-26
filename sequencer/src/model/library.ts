@@ -2,6 +2,7 @@
 // channel table says which. Anything else: the Open Fixture Library, a QLC+ .qxf, or the wizard.
 import type { PixelLayout, Channel, ChannelAttr, FixtureMode, FixtureType, Show } from './types';
 import { layoutCells } from './pixelLayout';
+import { openFireworksType } from './pyro';
 
 const ch = (name: string, attr: ChannelAttr, extra: Partial<Channel> = {}): Channel => ({ name, attr, ...extra });
 const I = ch('Dimmer', 'intensity'), R = ch('Red', 'red'), G = ch('Green', 'green'), B = ch('Blue', 'blue');
@@ -163,6 +164,9 @@ export const GENERIC: FixtureType[] = [
   // a DJ laser as most of them come (OFL "Laser"): a mode channel (off, auto, sound active, DMX), its
   // patterns, colours and their speed. It waits for Arm like the machines (model/safety.ts isLaser).
   laser(),
+  // the OpenFireworks pyro ignition node (model/pyro.ts): its channels are only ever written by its
+  // safety protocol (engine/pyro.ts), from pyro cues; never by a look, a fader or an effect
+  openFireworksType(),
   gen('gen-blinder2', 'Blinder, 2-lite', [I]),
   gen('gen-wash', 'Wash moving head, 16-bit + zoom (14 ch)', [
     ch('Pan', 'pan', { default: 128 }), ch('Pan fine', 'pan', { fine: true }), ch('Tilt', 'tilt', { default: 128 }), ch('Tilt fine', 'tilt', { fine: true }),
@@ -367,6 +371,7 @@ export type FixtureKind = 'mover' | 'bar' | 'fog' | 'sfx' | 'laser' | 'strobe' |
 export function lightName(t: FixtureType | undefined): string {
   const m = modeOf(t, ''), k = kindOf(m), c = caps(m);
   if (t && t.source !== 'generic') return t.model;
+  if (m?.pyro) return 'Pyro';
   // (a pixel strip is a strip, not a "Bar", R39-10; a ring, a disc or a matrix by what it is)
   const lay = m?.layout;
   if (k === 'bar' && t?.id.startsWith('gen-strip')) return 'Strip';

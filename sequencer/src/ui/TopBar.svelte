@@ -148,6 +148,7 @@
       { heading: 'The rig' },
       { label: app.livingRoom ? 'Living room off: full brightness' : 'Living room: half brightness, slow strobes', icon: 'sun', run: () => app.setLivingRoom(!app.livingRoom) },
       { label: 'DMX output (every channel, live)', icon: 'grid', run: () => (ui.modal = 'monitor') },
+      ...(app.pyro.has ? [{ label: `Pyro (the nodes' jacks, the runs)${app.pyro.safety ? ': safety up' : ''}…`, icon: 'warn', run: () => (ui.modal = 'pyro') }] : []),
       { label: 'Check the patch (one light at a time)', icon: 'sun', disabled: !app.show.fixtures.length, run: () => (ui.modal = 'patchCheck') },
       { label: app.remote.on ? `Phone as a remote (${app.remote.phones} connected)` : 'Phone as a remote…', icon: 'phone', run: () => (ui.modal = 'remote') },
       { label: 'Timetable (looks by the clock)…', icon: 'clock', run: () => (ui.modal = 'schedule') },

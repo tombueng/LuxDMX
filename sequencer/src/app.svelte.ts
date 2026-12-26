@@ -115,6 +115,8 @@ import * as resume from './app/resume.svelte';
 import { hasLocks, reloaded } from './app/resume.svelte';
 import * as mine from './app/myLooks.svelte';
 import * as hazing from './app/haze.svelte';
+import { PyroDesk } from './app/pyro.svelte';
+import { isPyro } from './model/pyro';
 import { download, fileName } from './app/files.svelte';
 import { GROUP_FLASH_MAX, HOLD_MS, MAX_FOG } from './app/livePages.svelte';
 export { HOLD_MS, MAX_FOG };
@@ -571,7 +573,7 @@ class App {
     this.autoEnergy = true;
     // one tap starts it: the first look now if nothing plays (lights never start by themselves on open)
     const st = this.engine.status(l.id);
-    if (!st.running || st.releasing) this.go(l.id);
+    if (!st.running || st.releasing) this.go(l.id, 'auto');
     this.autoRebar();
     // ♪: when the browser lets it listen without asking (asked only from this computer's own press)
     let ear = '';
@@ -614,7 +616,7 @@ class App {
     const st = this.engine.status(l.id), at = st.running && !st.releasing ? st.index : -1;
     const i = want ? autoNextBy(l, at, want, this.energyOf(l)) : autoNext(l, at);
     if (i < 0 || i === at) return;
-    if (i === st.index + 1) this.engine.go(l.id); else this.engine.jumpTo(l.id, i);
+    if (i === st.index + 1) this.engine.go(l.id, 'auto'); else this.engine.jumpTo(l.id, i);
   }
   /** each look's energy for Auto GO: its own (cue.energy), or by how big it is among the list's looks */
   energyOf(l: CueList): (c: Cue) => Energy | undefined {
@@ -656,6 +658,8 @@ class App {
     e.heldSeed = Object.fromEntries(Object.entries(keptHeld()).map(([k, x]) => [k, x.v]));
     // (its effects' setups kept while the show stays as it is: R39-6)
     e.revOf = () => this.rev;
+    // (this page's engine runs the pyro protocol: it sends when the output thread doesn't, engine/pyro.ts)
+    e.pyro.enabled = true;
     return e;
   })();
   // The winches' held places, kept for a reload: what this tab sent armed, each with when it was
@@ -695,6 +699,8 @@ class App {
   // The DMX output on a thread of its own (output/thread.ts): its frames go out on time whatever
   // this page draws. This page's engine is its mirror, for the screen.
   readonly thread = new OutputThread();
+  // The pyro nodes' desk (app/pyro.svelte.ts): their song window, the runs' records, the warnings
+  readonly pyro: PyroDesk = new PyroDesk(this);
   // The undo history (app/history.ts): the show's text now (lastSnap) and patches back and forward
   readonly history = new History(UNDO_DEPTH, UNDO_BYTES);
   // Older copies of the show, kept by themselves (app/versions.svelte.ts, store/versions.ts)
@@ -799,6 +805,7 @@ class App {
     CURRENT_SHOW.set(this.showId);
     this.thread.start(this.engine, () => this.show);
     // (the thread's frame failing while this page's doesn't: said, its look went on with the machines off)
+    this.thread.onPyro = (s, log) => this.pyro.onThread(s, log);
     this.thread.onBroken = (why) => ui.warn(`The DMX output hit a problem (${why}): the page sends on its own now, the show goes on. A reload when there's a moment starts it afresh.`, 20000);
     // (a command right after an edit in a form, a GO clicked after changing a cue's action: the
     // save that's due runs first, so the thread has the edit; a GO from the keyboard comes before
@@ -1076,9 +1083,11 @@ class App {
     // (the output thread stops first: nothing from it may come after the safe look. With the safe
     // look it sends that itself, last on the boxes' channels, then ends: output/host.svelte.ts final)
     const stop = (off?: Map<number, Uint8Array>) => { if (final) this.thread.final(off); };
+    // (the pyro first, on both engines: every window shut, the safety at 0 from the next frame on)
+    this.engine.pyroCloseAll();
     if (this.quiet || this.handedOver) { stop(); return; }     // (handed over: the box is the other computer's)
-    // (and the winches: their motion enable shut, their height where it is)
-    const fog = this.show.fixtures.filter((f) => this.caps(f.id).fog || this.caps(f.id).sfx || isKinetic(this.modeOf(f.id)) || isLaser(this.modeOf(f.id)));
+    // (and the winches: their motion enable shut, their height where it is; a pyro node: safety 0)
+    const fog = this.show.fixtures.filter((f) => this.caps(f.id).fog || this.caps(f.id).sfx || isKinetic(this.modeOf(f.id)) || isLaser(this.modeOf(f.id)) || isPyro(this.modeOf(f.id)));
     if (!fog.length) { stop(); return; }
     const t = performance.now();
     // (blind: the frozen look goes out again, its machines off; nothing new)
@@ -1629,6 +1638,7 @@ class App {
     // the output thread gets what changed (its own engine works out the frames that go out)
     // (blind with nothing frozen, a tab that started blind: the thread sends nothing either)
     const blindOut = this.output === 'live' || this.handedOver ? null : this.blindFrames();
+    this.pyro.gate();
     // (handed over, R32-2: nothing at all, to any box)
     const silent = this.quiet || this.handedOver || (this.output !== 'live' && !blindOut);
     this.thread.sync(this.engine, this.show, silent, blindOut, this.bridges,
@@ -1676,7 +1686,8 @@ class App {
     // anything plays after a fresh start: the box keeps holding the look it had (a tablet switched
     // off and on again mustn't black out the bar it was lighting).
     if (this.quiet && ([...this.engine.players.values()].some((p) => p.running) || Object.keys(this.engine.programmer).length || this.engine.liveEffects().length
-      || Object.keys(this.live).length || this.hazeOn || this.testOverlay || this.settingUp || (this.highlight && !un) || this.blackout || this.grandMaster < 1)) this.quiet = false;
+      || Object.keys(this.live).length || this.hazeOn || this.testOverlay || this.settingUp || (this.highlight && !un) || this.blackout || this.grandMaster < 1
+      || this.engine.pyro.keys().length)) this.quiet = false;      // (a pyro window open: the nodes need the stream)
     if (!this.quiet && this.outLockFor !== this.showId) void this.takeOutput();
     if (frames && shows) {
       // live: this frame; blind: the look that was out when it went blind, nothing new
@@ -1724,6 +1735,7 @@ class App {
     this.remote.tick(t);
     this.timeline.tick();
     this.songToThread();
+    this.pyro.frame();
     if (t - this.schedAt > 5000) { this.schedAt = t; this.runSchedule(); }
     this.savePlayback(t);
   }
@@ -4345,7 +4357,8 @@ class App {
   // A second GO within GO_GUARD_MS on the same list is a nervous double press, not a wish for two
   // cues (Auto GO and follow cues don't come through here).
   private lastGo = { id: '', at: -1e9 };
-  go(id = this.currentList) {
+  // `by`: 'auto' the autopilot's first look (busking: never pyro, engine.go)
+  go(id = this.currentList, by: 'go' | 'auto' = 'go') {
     this.autoHeld = false;
     this.engine.wake(id);
     const now = performance.now();
@@ -4357,14 +4370,15 @@ class App {
     this.followSel = true;
     // (a list fading out on its last cue: GO brings it back from the top, it doesn't just finish going)
     const st = this.engine.status(id), l = this.show.cueLists.find((x) => x.id === id);
-    if (st.releasing && !st.loaded && l && l.end !== 'loop' && st.index >= l.cues.length - 1) { this.engine.start(id); return; }
+    if (st.releasing && !st.loaded && l && l.end !== 'loop' && st.index >= l.cues.length - 1) { this.engine.start(id, by === 'go'); return; }
     // (at the end of a list that stops there GO does nothing, on purpose: said, it was silent; a cue
     // loaded for the next GO plays)
     if (st.running && !st.loaded && l && l.end === 'stop' && l.cues.length && st.index >= l.cues.length - 1) {
       ui.toast(`That was the last cue of ${l.name}. From the top (on the GO bar) goes to cue 1 with its fade; Release lets it go.`, 4500);
       return;
     }
-    this.engine.go(id);
+    if (by === 'go') { this.pyro.gate(); this.pyro.listGo(id); }
+    this.engine.go(id, by);
     const now2 = this.engine.status(id).cue;
     if (now2) this.pressToSong(`list:${id}`, { do: 'goto', list: id, cue: now2 }, now);
   }
@@ -4811,7 +4825,7 @@ class App {
       }
     };
     // LuxDMX Link on this computer: Art-Net / sACN to any node (output/link.ts)
-    const out = host === LINK ? new LinkOutput(changed, () => this.show.outputs.devices.find((d) => d.host === LINK)?.proto) : new Bridge(host, changed);
+    const out = host === LINK ? new LinkOutput(changed, () => this.show.outputs.devices.find((d) => d.host === LINK)?.proto, () => this.pyro.universes) : new Bridge(host, changed);
     b = out;
     out.onRelay = (d) => this.remote.handle(out, d);
     return out;
@@ -4913,12 +4927,15 @@ class App {
   }
   doTimeline(a: TimelineAction, catchUp: boolean, ago = 0, item?: string) {
     // (the commands it gives go to the output thread with the item's id, R40-8)
-    if (item) { this.thread.songItem = item; try { this.doTimelineNow(a, ago); } finally { this.thread.songItem = null; } return; }
+    if (item) { this.thread.songItem = item; try { this.doTimelineNow(a, ago, item); } finally { this.thread.songItem = null; } return; }
     void catchUp;
     this.doTimelineNow(a, ago);
   }
-  private doTimelineNow(a: TimelineAction, ago: number) {
+  private doTimelineNow(a: TimelineAction, ago: number, item?: string) {
     const at = this.engine.now() - Math.max(0, ago);
+    // (a pyro moment: the song playing past it, as of the moment it did, by its item's id; the engines
+    // decide whether it fires, engine/pyro.ts. One the song played past without an id: nothing)
+    if (a.do === 'pyro') { if (item) this.engine.atMoment(at, () => this.engine.pyroFire(`song:${item}`, a.shots)); return; }
     // (on the song's beat: at once, not faded in over 0.4 s as by hand, its first beat came in soft and late)
     if (a.do === 'effect') { this.engine.atMoment(at, () => { if (a.on) this.engine.startEffect(a.effect, 0); else this.engine.stopEffect(a.effect, 0.1); }); this.liveFx = this.engine.liveEffects(); return; }
     if (a.do === 'burst') { this.burst(a.attr, a.seconds); return; }
@@ -4979,6 +4996,7 @@ class App {
   parked: { at: number; stamps: Map<string, number> } | null = null;
   // Paused: the same, and a strobe or blinder that was going on goes on (never longer than a held flash)
   timelinePaused() {
+    this.pyro.songPaused();              // (the pyro's safety down at once)
     this.parkLevels();
     for (const id of this.holds.keys()) if (id === 'tl:strobe' || id === 'tl:blinder') this.fogUntil = { ...this.fogUntil, [id]: performance.now() + GROUP_FLASH_MAX * 1000 };
   }
@@ -4999,7 +5017,7 @@ class App {
         else if (r === 'other' && this.show.timeline === tl) this.timeline.playSilent(fresh);
       });
   }
-  timelineOver() { this.parked = null; this.ghosts = []; for (const id of ['tl:strobe', 'tl:blinder']) if (this.holds.has(id)) this.fogOff(id); }
+  timelineOver() { this.pyro.songOver(); this.parked = null; this.ghosts = []; for (const id of ['tl:strobe', 'tl:blinder']) if (this.holds.has(id)) this.fogOff(id); }
 
   // ---- the set list (model/timeline.ts): the songs of a gig in one show. Going to another song is
   // not another show: the patch, the cues, haze, the lists running, Blind or On stage and whether the

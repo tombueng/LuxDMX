@@ -9,7 +9,10 @@ import type { PortInfo } from '../model/ledCurve';
 import type { RdmReply, RdmRequest } from '../rdm/types';
 
 export const LINK = 'link';
-export const LINK_URL = 'ws://127.0.0.1:47920/ws';
+// (dev builds only: an e2e points the app at a Link of its own on another port, so an installed
+// Link on this computer is left alone; e2e/pyro.spec.ts. A build for people always uses 47920)
+const devLink = import.meta.env?.DEV ? (globalThis as { __luxdmxLink?: unknown }).__luxdmxLink : undefined;
+export const LINK_URL = typeof devLink === 'string' && /^ws:\/\/127\.0\.0\.1:\d{2,5}\/ws$/.test(devLink) ? devLink : 'ws://127.0.0.1:47920/ws';
 // This page, to Link: its own connection and its output thread's say the same id, so Link's status
 // page counts one page (Link 1.2.0 on; an older Link ignores it)
 export const PAGE_ID = (() => { try { return crypto.randomUUID(); } catch { return Math.random().toString(36).slice(2); } })();
@@ -31,7 +34,8 @@ export class LinkOutput extends Bridge {
   private watching = false;
 
   // wantedProto: what the show says to send as (it follows Undo and a show switch)
-  constructor(changed: () => void, private wantedProto: () => LinkProto | undefined = () => undefined) {
+  // pyroUnis: the universes of the show's pyro nodes (sent every frame, unicast to their nodes only)
+  constructor(changed: () => void, private wantedProto: () => LinkProto | undefined = () => undefined, private pyroUnis: () => ReadonlySet<number> = () => new Set()) {
     super(LINK, changed);
     this.name = 'This computer (Art-Net / sACN)';
     this.usesWindow = false;
@@ -85,13 +89,19 @@ export class LinkOutput extends Bridge {
   private routes() {
     if (this.ws?.readyState !== 1) return;
     this.sentProto = this.proto;
-    this.ws.send(linkRoutes(this.universes, this.proto));
+    const p = this.pyroUnis();
+    this.sentNodes = [...p].join();
+    this.ws.send(linkRoutes(this.universes, this.proto, p));
   }
+  private sentNodes = '';
   send(uni: number, data: Uint8Array, now = performance.now()) {
     if (this.state !== 'ready' || this.ws?.readyState !== 1) return;
-    if (this.proto !== this.sentProto) this.routes();       // (Undo, another show)
+    const p = this.pyroUnis();
+    if (this.proto !== this.sentProto || [...p].join() !== this.sentNodes) this.routes();       // (Undo, another show, a node patched)
     if (!this.universes.has(uni)) { this.universes.add(uni); this.routes(); }
-    if (due(this.sent, uni, data, now)) this.ws.send(linkFrame(uni, data));
+    // (a pyro node's universe: every frame, the node wants a steady stream)
+    if (p.has(uni)) { this.sent.set(uni, { data: data.slice(), at: now }); this.ws.send(linkFrame(uni, data)); }
+    else if (due(this.sent, uni, data, now)) this.ws.send(linkFrame(uni, data));
   }
   relay() { /* phones come through a LuxDMX box's page, not Link */ }
   // RDM over Art-Net: Link asks the nodes (ArtTodRequest, ArtRdm); a Link without it never answers

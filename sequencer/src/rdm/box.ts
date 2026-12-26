@@ -1,6 +1,6 @@
 // What a LuxDMX box's RDM controller says (its /rdm.json, through the bridge page), in our model.
 // Anything missing or odd becomes a plain default: an older firmware says less, never breaks this.
-import { isUid, type RdmDevice, type RdmMode, type RdmScanState, type RdmSensor } from './types';
+import { isUid, type RdmDevice, type RdmMessage, type RdmMode, type RdmScanState, type RdmSensor } from './types';
 
 const num = (v: unknown, d = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
@@ -20,8 +20,11 @@ export function fromBox(via: string, j: unknown): { devices: RdmDevice[]; scan: 
     if (!isUid(d.uid)) continue;
     const sensors: RdmSensor[] = (Array.isArray(d.sensors) ? d.sensors : []).map((s) => {
       const x = s as Record<string, unknown>;
-      return { name: str(x.name) || 'Sensor', value: num(x.value), lo: num(x.lo), hi: num(x.hi), unit: str(x.unit), type: num(x.type) };
+      return { name: str(x.name) || 'Sensor', value: num(x.value), lo: num(x.lo), hi: num(x.hi), unit: str(x.unit), type: num(x.type), ...(typeof x.num === 'number' ? { num: x.num } : {}) };
     });
+    const messages: RdmMessage[] | undefined = Array.isArray(d.messages)
+      ? d.messages.map((m) => { const x = m as Record<string, unknown>; return { n: num(x.n), type: num(x.type), id: num(x.id), d1: num(x.d1), d2: num(x.d2), text: str(x.text), at: num(x.at) }; })
+      : undefined;
     const modeList: RdmMode[] | undefined = Array.isArray(d.modes)
       ? d.modes.map((m, i) => { const x = m as Record<string, unknown>; return { n: num(x.n, i + 1), name: str(x.name) || `Mode ${i + 1}`, footprint: num(x.footprint) }; })
       : undefined;
@@ -32,6 +35,7 @@ export function fromBox(via: string, j: unknown): { devices: RdmDevice[]; scan: 
       software: str(d.sw), softwareId: num(d.swVer), identify: !!d.identify, sensors,
       status: { type: num(d.stType), id: num(d.stId), count: num(d.stCount) },
       ...(typeof d.hours === 'number' ? { hours: d.hours } : {}), ...(typeof d.lampHours === 'number' ? { lampHours: d.lampHours } : {}),
+      ...(messages ? { messages } : {}),
     });
   }
   return { devices, scan, lines, available: o.available !== false };

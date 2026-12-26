@@ -6,6 +6,7 @@
 //
 // The thread only takes over the sending once it has said it's running; if it goes quiet, the page
 // sends again by itself. Without workers (unit tests, an old browser) nothing changes: the page sends.
+import type { PyroResult } from '../engine/pyro';
 import type { Engine } from '../engine/engine';
 import type { Bridge } from './bridge';
 import { LINK, LINK_URL, PAGE_ID } from './link';
@@ -40,6 +41,8 @@ export class OutputThread {
   // the boxes whose pixel universes give way (by host; output/pace.ts): how often, and what went out
   paced = $state.raw<Record<string, Paced>>({});
   onBroken?: (why: string) => void;
+  // the pyro as the thread sends it: its safety, and every shot it was asked for (app/pyro.svelte.ts)
+  onPyro?: (safety: boolean, log: PyroResult[]) => void;
   // the winches' heights as the output thread holds them (what's on the wire)
   held: Record<string, number> | null = null;
   onHeld?: () => void;
@@ -77,6 +80,7 @@ export class OutputThread {
     // the wire stayed on the last look until a reload, review 16)
     else if (m.t === 'broken') { this.final(); this.onBroken?.(m.why); }
     else if (m.t === 'held') { this.held = m.held; this.onHeld?.(); }
+    else if (m.t === 'pyro') this.onPyro?.(m.safety, m.log);
   }
 
   // Every command to the page's engine goes to the thread's too, once (not the ones a command makes

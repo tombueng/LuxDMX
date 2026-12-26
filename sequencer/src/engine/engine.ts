@@ -26,6 +26,8 @@ const FLASHERS = new Set(['strobe', 'lightning', 'blockStrobe']);
 const FLASH_HZ = 20;
 const SHOT_KEYS = new Set(['confetti', 'bubbles', 'flame', 'sparks', 'co2', 'fog', 'haze', 'fan']);
 import { ListPlayer, rampAt, type PlayerStatus, type Ramp } from './player';
+import { PyroRun } from './pyro';
+import { PULSE_S, type PyroShot } from '../model/pyro';
 import { isDark } from './markMoves';
 import { lerpResolved, resolveValues, spreadCells, stripCells } from './resolve';
 import { due as dueItems, type TimelineItem } from '../model/timeline';
@@ -241,15 +243,65 @@ export class Engine {
   readonly now: () => number;
   constructor(private getShow: () => Show, clock: () => number = () => performance.now() / 1000) { this.now = () => this.playAt ?? clock(); }
 
+  // The pyro protocol (engine/pyro.ts): switched on only in the page's engine and the output thread's
+  readonly pyro = new PyroRun();
+
   // ---- playback control (all by cue list id)
-  go(id: string) {
+  // `by`: 'go' a GO press (the GO button, Space, the phone's GO, a MIDI/OSC GO); 'auto' Auto GO and
+  // the autopilot stepping it (busking by the beat), 'action' another cue's or the song's or the
+  // timetable's action: those never fire pyro, and the list's follows after them neither
+  go(id: string, by: 'go' | 'auto' | 'action' = 'go') {
     const l = this.list(id), p = this.player(id);
     if (!l) return;
     p.sync(l);
     const i = p.nextIndex(l);
-    if (i >= 0) this.jumpTo(id, i);
+    if (i >= 0) { this.jumpTo(id, i); if (by === 'go') { this.pyroLists.add(id); this.playedCue(id, i); } }
     else if (l.end === 'release') p.release(l, this.now());
   }
+  // ---- pyro from cue playback: the one way a cue's jacks get fired (engine/pyro.ts fire). Only a GO
+  // given as itself or a follow / wait of the list (tick), never inside a jump (`safe`), a cue's own
+  // actions (`depth`) or going through the song (`replaying`: a Timeline jump, a resume, a render).
+  private pyroPlay() { return this.pyro.enabled && this.depth === 0 && this.safe === 0 && !this.replaying; }
+  // the lists a GO press put in motion: only their follows and waits play their pyro (a list a fader,
+  // a page button or Auto GO started plays its cues, never its jacks)
+  private readonly pyroLists = new Set<string>();
+  private hasPyroFrom(l: CueList, i: number) { for (let k = i; k < l.cues.length; k++) if (l.cues[k].pyro?.length) return true; return false; }
+  private playedCue(id: string, i: number) {
+    if (!this.pyroPlay() || !this.pyroLists.has(id)) return;
+    const l = this.list(id), cue = l?.cues[i];
+    if (!l || !cue) return;
+    // (the list's safety from this GO on, while it has pyro still to come: this cue's own shots are
+    // too soon after it, LEAD_S, and say so)
+    if (this.hasPyroFrom(l, i) || (l.end === 'loop' && this.hasPyroFrom(l, 0))) this.pyro.open(`list:${id}`, this.now());
+    if (cue.pyro?.length) this.firePyro(`cue:${id}:${cue.id}`, cue.pyro);
+  }
+  private firePyro(key: string, shots: readonly PyroShot[]) {
+    const show = this.getShow(), modes = this.modesOf(show);
+    this.pyro.fire(key, shots, this.now(), this.armed, this.blackout, (fid) => { const f = show.fixtures.find((x) => x.id === fid); return f ? { f, m: modes.get(fid) } : undefined; });
+  }
+  // Commands (output/commands.ts: the output thread does the same at the same moment): a Timeline
+  // moment's shots, as the song plays past it (app.doTimeline, thread.ts stepSong); a song's window
+  // (from: engine time the safety may go up from; null: closed, the safety down at once)
+  pyroFire(key: string, shots: PyroShot[]) { if (this.pyro.enabled && !this.replaying) this.firePyro(key, shots); }
+  // every window shut (the page going or frozen, Stop all): the safety at 0 from the next frame
+  pyroCloseAll() { this.pyro.closeAll(); }
+  pyroWindow(key: string, from: number | null) { if (from === null) this.pyro.close(key); else if (Number.isFinite(from)) this.pyro.open(key, from); }
+  // each frame: a list's window closes when the list stops, fades out, was jumped onto, or has no
+  // pyro still to come (once its last shot is through); then the safety for this moment
+  private pyroFrame(now: number) {
+    if (!this.pyro.enabled) return;
+    for (const key of this.pyro.keys()) {
+      if (!key.startsWith('list:')) continue;
+      const id = key.slice(5), p = this.players.get(id), l = this.list(id);
+      const on = !!p && !!l && p.running && !this.isReleasing(id) && !this.jumped.has(id) && this.pyroLists.has(id);
+      const ahead = on && (this.hasPyroFrom(l!, p!.index + 1) || (l!.end === 'loop' && this.hasPyroFrom(l!, 0)));
+      if (!on || (!ahead && !this.pyroPulsingList(id, now))) this.pyro.close(key);
+    }
+    // (a list that stopped or was jumped onto needs a GO again before its pyro plays)
+    for (const id of this.pyroLists) { const p = this.players.get(id); if (!p?.running || this.isReleasing(id) || this.jumped.has(id)) this.pyroLists.delete(id); }
+    this.pyro.frame(now, this.armed, this.blackout);
+  }
+  private pyroPulsingList(id: string, now: number) { return this.pyro.log.some((r) => r.ok && r.key.startsWith(`cue:${id}:`) && r.at + PULSE_S > now); }
   // Hold (R36-11): every list's fades, releases and waits stand still where they are (on), or go on
   // from there (off). Effects keep running, a GO or a jump on a list ends its hold. One moment for the
   // page's engine and the output thread's: the command carries it.
@@ -290,6 +342,8 @@ export class Engine {
     if (!l) return;
     if (fade !== undefined && !Number.isFinite(fade)) fade = undefined;     // (a word as a fade: the cue's own)
     this.jumped.delete(id);
+    // (any way onto a cue but a GO press, a follow of a GO'd list: no pyro from this list until a GO)
+    this.pyroLists.delete(id);
     this.wake(id);
     const cue = this.player(id).jump(l, i, this.now(), this.presetMap(), ++this.seq, fade, this.lastStage, exact, this.fxLights(), this.getShow().presets, asPlay, undefined, () => this.litElsewhere(id));
     // Actions can start lists whose cues start lists: a few levels deep is a show, more is a loop.
@@ -324,11 +378,16 @@ export class Engine {
     this.jumped.add(id);
   }
   // Start a list: from its first cue, or (restart: resume) where it was when it stopped.
-  start(id: string) {
+  // `go`: a GO press started it (GO on a list that had faded out): its pyro still to come gets the
+  // safety from now on; the cue it starts on fires nothing (too soon after the safety, LEAD_S).
+  // Started any other way (a fader, a page button, a cue's action): no pyro from it at all.
+  start(id: string, go = false) {
     const p = this.player(id), l = this.list(id);
     if (p.running && !this.isReleasing(id)) return;
     const at = l?.restart === 'resume' && p.lastIndex >= 0 && p.lastIndex < (l?.cues.length ?? 0) ? p.lastIndex : 0;
     this.jumpTo(id, at);
+    if (go) this.pyroLists.add(id);
+    if (go && l && this.pyroPlay() && (this.hasPyroFrom(l, at + 1) || (l.end === 'loop' && this.hasPyroFrom(l, 0)))) this.pyro.open(`list:${id}`, this.now());
   }
   // Move in black: the lights the cue on stage would move in black but leaves alone, because another
   // list or an effect lit them at the GO (light id: who lit it)
@@ -549,7 +608,8 @@ export class Engine {
     const real = this.now(), base = real - t;
     const { lists, masters, blackout } = this.drivenBy(items);
     const fx = new Set(items.flatMap((i) => (i.do.do === 'effect' ? [i.do.effect] : [])));
-    const ev = this.lately(dueItems(items.filter((i) => i.do.do !== 'burst'), -Infinity, t));
+    // (pyro never: a jump, a resume or a render goes through the song without firing anything)
+    const ev = this.lately(dueItems(items.filter((i) => i.do.do !== 'burst' && i.do.do !== 'pyro'), -Infinity, t));
     // the beat clock on the song's; effects that run anyway (by hand) stay at the step they're at
     const beatWas = this.beatAt(real), beat = o.beat ?? beatWas;
     if (o.beat !== undefined) {
@@ -598,7 +658,7 @@ export class Engine {
         runTo(at);
         step(at, () => {
           const a = i.do;
-          if (a.do === 'effect') { if (a.on) this.startEffect(a.effect, 0); else this.stopEffect(a.effect, 0.1); } else if (a.do !== 'burst') this.act(a);
+          if (a.do === 'effect') { if (a.on) this.startEffect(a.effect, 0); else this.stopEffect(a.effect, 0.1); } else if (a.do !== 'burst' && a.do !== 'pyro') this.act(a);
         }, i.do.do !== 'effect');
       }
       runTo(real);
@@ -693,7 +753,7 @@ export class Engine {
       seen.add(a.list);
       for (const c of all.get(a.list)!.cues) for (const x of c.actions ?? []) add(x);
     };
-    for (const i of items) if (i.do.do !== 'effect' && i.do.do !== 'burst') add(i.do);
+    for (const i of items) if (i.do.do !== 'effect' && i.do.do !== 'burst' && i.do.do !== 'pyro') add(i.do);
     return { lists, masters, blackout };
   }
   // What these lists have on stage, for a light the next cue takes over (locate: whole frames would
@@ -766,7 +826,7 @@ export class Engine {
   private actNow(a: CueAction, from: string) {
     switch (a.do) {
       case 'start': if (a.list !== from) this.start(a.list); break;
-      case 'go': if (a.list !== from) this.go(a.list); break;
+      case 'go': if (a.list !== from) this.go(a.list, 'action'); break;
       case 'stop': this.stop(a.list); break;
       case 'release': this.release(a.list); break;
       case 'master': this.setMaster(a.list, a.level); break;
@@ -853,7 +913,10 @@ export class Engine {
       // GO, or the timeline playing into it, wakes its machines)
       if (next >= 0) {
         // (and what its next cue starts is quiet too: the confetti list a follow-on started fired)
-        const q = this.jumped.has(id); this.jumpTo(id, next, undefined, q ? 'safe' : true); if (q) this.jumped.add(id);
+        const q = this.jumped.has(id), g = this.pyroLists.has(id); this.jumpTo(id, next, undefined, q ? 'safe' : true); if (q) this.jumped.add(id);
+        // (a follow or a wait of a list a GO put in motion is the list playing: its pyro fires; one the
+        // Timeline or a hand jumped onto doesn't, nor one a fader or a button started: playedCue)
+        if (g && !q) { this.pyroLists.add(id); this.playedCue(id, next); }
         // (the next cue counts from when it was due, not from the frame that noticed: a loop of
         // 1-beat cues ran 4 % slow and drifted off the beat, a frame late at every step)
         const late = now - p.dueAt;
@@ -1157,6 +1220,10 @@ export class Engine {
       if (m) this.hold(f, m, frames, stage[f.id], kin);
     }
     this.keepOrphans(show, modes, frames, kin);
+    // pyro last of all: its nodes' channels are the protocol's, whatever a look, an effect, a flash,
+    // the channel wizard or a light patched on top put there (engine/pyro.ts, model/pyro.ts writeNode)
+    this.pyroFrame(now);
+    this.pyro.write(frames, here, (f) => modes.get(f.id), now);
     // the frames are made: what the pictures show on top (a list's machines kept quiet by a jump, a
     // moment the playhead stands on)
     for (const [fid, m] of Object.entries(unsent)) for (const k of SMOKE) if (m[k] !== undefined) stage[fid][k] = Math.max(stage[fid][k] ?? 0, m[k]!);

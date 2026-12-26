@@ -17,6 +17,8 @@ import { isPixelType } from '../model/ledCurve';
 import { spansOf } from '../model/pixelLayout';
 import type { Fixture, FixtureMode, Show, Values } from '../model/types';
 import { due as dueItems, type TimelineItem } from '../model/timeline';
+import { isPyro } from '../model/pyro';
+import type { PyroResult } from '../engine/pyro';
 
 export type ToThread =
   | { t: 'init'; origin: number; page?: string; shift?: number }
@@ -36,7 +38,9 @@ export type ToThread =
 export type FromThread =
   | { t: 'held'; held: Record<string, number> }
   | { t: 'stats'; rate: number; worst: number; late: number; quiet: boolean; link: boolean; paced?: Record<string, Paced>; songSteps?: number }
-  | { t: 'broken'; why: string };
+  | { t: 'broken'; why: string }
+  // the pyro as it goes out (engine/pyro.ts): the safety now, and the shots asked for since the last one
+  | { t: 'pyro'; safety: boolean; log: PyroResult[] };
 // a box whose pixel universes give way (output/pace.ts): every n-th frame, and what went out last
 // second (frames a second for each plain universe and each pixel universe, on average)
 export interface Paced { every: number; plain: number; pixel: number; pixels: number }
@@ -61,8 +65,12 @@ const EMPTY = { fixtures: [], cueLists: [], effects: [], groups: [], presets: []
 const engine = new Engine(() => show ?? EMPTY, now);
 setOutputs(() => show?.outputs);  // (the sACN priority and what's left to a house desk: the show's)
 engine.cacheTracks = true;        // (the show here is a fresh copy after every edit)
+engine.pyro.enabled = true;       // (this is the engine whose frames go out: its pyro runs, engine/pyro.ts)
 engine.wantLook = false;          // (nothing records here)
 let modes = new Map<string, FixtureMode | undefined>();
+// The universes with a pyro node (model/pyro.ts): sent every frame to Link, not only on a change (the
+// node wants a steady stream, at least 20 a second), and only unicast to the nodes that play them
+let pyroUnis = new Set<number>();
 let quiet = true, blind: Map<number, Uint8Array> | null = null, failing = false;
 let last: Map<number, Uint8Array> | null = null;
 const recent = new Map<number, number>();
@@ -88,18 +96,19 @@ function linkOpen() {
   link.ws = ws; link.ready = false;
   // (the page's id too: Link counts this connection and the page's own as one page)
   ws.onmessage = (e) => { if (typeof e.data === 'string' && e.data.includes('"hello"')) { link.ready = true; link.sent.clear(); if (pageId) ws.send(JSON.stringify({ type: 'page', id: pageId })); linkRoutes(); } };
-  ws.onclose = () => { if (link.ws === ws) { link.ws = null; link.ready = false; if (link.on) link.retry = setTimeout(linkOpen, 2500) as unknown as number; } };
+  ws.onclose = () => { if (link.ws === ws) { link.ws = null; link.ready = false; engine.pyro.gate = { ...engine.pyro.gate, link: false }; if (link.on) link.retry = setTimeout(linkOpen, 2500) as unknown as number; } };
 }
 function linkRoutes() {
   if (!link.ready || link.ws?.readyState !== 1) return;
   link.sentProto = link.proto;
-  link.ws.send(routesOf(link.unis, link.proto));
+  link.ws.send(routesOf(link.unis, link.proto, pyroUnis));
 }
 function linkSend(uni: number, data: Uint8Array, t: number) {
   if (!link.ready || link.ws?.readyState !== 1) return;
   if (link.proto !== link.sentProto) linkRoutes();
   if (!link.unis.has(uni)) { link.unis.add(uni); linkRoutes(); }
-  if (due(link.sent, uni, data, t)) link.ws.send(linkFrame(uni, data));
+  if (pyroUnis.has(uni)) { link.sent.set(uni, { data: data.slice(), at: t }); link.ws.send(linkFrame(uni, data)); }
+  else if (due(link.sent, uni, data, t)) link.ws.send(linkFrame(uni, data));
 }
 
 // The plain universes first, then the pixel-only ones, each on its turn while the box falls behind
@@ -145,6 +154,16 @@ function tellHeld() {
   post({ t: 'held', held: h });
 }
 
+// the pyro as it went out: the safety when it changes, every shot asked for once
+let pyroSaid = 0, pyroSafety = false;
+function tellPyro() {
+  const p = engine.pyro, log = p.log.filter((r) => r.n > pyroSaid);
+  if (!log.length && p.safety === pyroSafety) return;
+  pyroSafety = p.safety;
+  if (log.length) pyroSaid = log[log.length - 1].n;
+  post({ t: 'pyro', safety: p.safety, log });
+}
+
 // ---- the song, while the page is stalled (R40-8)
 // The page steps the song's items (a cue, an effect bar, a blackout) as its song clock reaches them,
 // and its commands come here. A page stalled for seconds (a long task, a big dialog, a GC) stepped
@@ -170,6 +189,9 @@ function stepSong() {
     at = s.at + (i.at - s.pos) / s.rate;
     try {
       if (a.do === 'effect') { if (a.on) engine.startEffect(a.effect, 0); else engine.stopEffect(a.effect, 0.1); }
+      // (a pyro moment the song played past while the page stalled: it's the song playing, so it fires
+      // on time here, by its item's id; the page's own late command for it is skipped)
+      else if (a.do === 'pyro') engine.pyroFire(`song:${i.id}`, a.shots);
       else engine.act(a);
     } catch { /* the page does it when it's back */ } finally { at = null; }
     s.applied.set(i.id, i.at);
@@ -185,6 +207,8 @@ function frame() {
   if (!show) return;
   const t0 = performance.now();
   let frames: Map<number, Uint8Array> | null;
+  // the pyro's gate as this thread sends (engine/pyro.ts): on stage, Link's socket up, the page heard from
+  engine.pyro.gate = { live: !blind, link: link.on && link.ready, page: t0 - heardAt <= PAGE_SILENT_MS, out: !quiet };
   stepSong();
   try { frames = engine.tick().frames; failing = false; tellHeld(); } catch (e) {
     // a frame that throws: the look that went out, fog and the machines off; said once
@@ -200,6 +224,7 @@ function frame() {
     const out = blind ?? frames;
     if (!quiet) send(out, t0);
   }
+  tellPyro();
   ticks.push(t0); while (ticks.length && t0 - ticks[0] > 5000) ticks.shift();
   if (t0 - statAt > 500) {
     let worst = 0, late = 0;
@@ -235,6 +260,7 @@ self.onmessage = (e: MessageEvent<ToThread>) => {
       const types = typeMap(s);
       modes = new Map(s.fixtures.map((f: Fixture) => [f.id, modeIn(types.get(f.typeId), f.mode)]));
       pixelUnis = s.fixtures.filter((f) => !f.absent).map((f) => { const m = modes.get(f.id); return { universes: spansOf(f, m).map((x) => x.universe), pixel: isPixelType(types.get(f.typeId), m) }; });
+      { const pu = new Set(s.fixtures.filter((f) => !f.absent && isPyro(modes.get(f.id))).map((f) => f.universe)); if ([...pu].join() !== [...pyroUnis].join()) { pyroUnis = pu; linkRoutes(); } }
       for (const p of ports.values()) p.pix = pixelOnly(pixelUnis, p.pixels);
       break;
     }

@@ -51,6 +51,8 @@ export function prune(s: Show, can: (attr: string) => boolean = () => true, keep
       const a = i.do;
       if (a.do === 'effect') return effects.has(a.effect);
       if (a.do === 'burst') return !MACHINE_BURSTS.has(a.attr) || can(a.attr);
+      // (a pyro moment: the jacks of nodes still in the patch; none left, the moment goes)
+      if (a.do === 'pyro') { const keep = a.shots.filter((x) => fixtures.has(x.fixture)); if (keep.length !== a.shots.length) a.shots = keep; return keep.length > 0; }
       return actionOk(a);
     });
     n.moments += tl.items.length - k.length;
