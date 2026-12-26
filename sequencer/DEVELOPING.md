@@ -60,7 +60,7 @@ then the app, so a deployed site has the downloads next to it.
 | `src/remote/` | A phone as a remote, through the box. |
 | `src/store/` | IndexedDB: shows, songs and venue models, the clipboard. |
 | `link/` | LuxDMX Link (Go). |
-| `e2e/` | Playwright tests; `e2e/README.md` has the coverage table. |
+| `e2e/` | Playwright tests; `e2e/README.md` is the guide, `e2e/coverage/*.md` say what each spec proves, by area. |
 | `schema/` | The JSON schema of the show file. |
 
 ## A frame, start to end
@@ -366,7 +366,13 @@ fake box, and a line in GUIDE.md. New knobs go into `EffectParams` and `BASE` in
   whole app for tests that need one. happy-dom has no 2D canvas: code that paints must cope with
   `getContext('2d')` returning null.
 - Every feature gets an e2e test in `e2e/` (Playwright, the fake box records every frame:
-  `channels()`, `frames()`, `history()` in helpers.ts) and a row in `e2e/README.md`.
+  `channels()`, `frames()`, `history()` in helpers.ts) and a row in its area's `e2e/coverage/*.md`.
+- New tests go into topic files (`my-lights.spec.ts`, `src/<topic>.app.test.ts`), never into a new
+  `roundNN` / `reviewNN` file: the finding's number goes into the test's title (e2e/README.md,
+  Test names). Look for a test of the same thing first and extend it.
+- vitest runs the files side by side, so one slow file sets the wall time: a file over about 20 s
+  is split by topic (the camera crews' matrix: `stage3d/director.rooms-*.test.ts` with
+  `director.harness.ts`; undo: `undo.app`, `undo.patches.app`, `undo.bigplay.app`).
 - The 3D tests use the dev hook `window.__stage3d` (stats, screen positions, aim error, `hdr()`,
   `internals`). It only exists in dev builds.
 
@@ -374,7 +380,7 @@ fake box, and a line in GUIDE.md. New knobs go into `EffectParams` and `BASE` in
 
 With every change that a user can see: GUIDE.md (features, how-tos; README.md too when it's a
 highlight), FORMAT.md and the schema
-(file changes), e2e/README.md (coverage). (`content/whatsNew.ts` isn't a changelog: it finds the
+(file changes), e2e/coverage/*.md (what the tests prove). (`content/whatsNew.ts` isn't a changelog: it finds the
 lists and effects a hand-made live page doesn't have yet.)
 
 ## Traps we fell into
