@@ -9,7 +9,6 @@
 // untouched) and points the app at it (globalThis.__luxdmxLink, dev builds only). Nothing leaves
 // 127.0.0.1: Link polls only the fleet's address and sends to it alone.
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
-import fs from 'node:fs';
 import type { Page } from '@playwright/test';
 import { fresh, goLive, test, expect } from './helpers';
 
