@@ -10,7 +10,8 @@ const AXE = fs.readFileSync(new URL('../node_modules/axe-core/axe.min.js', impor
 async function audit(page: Page, what: string) {
   // contrast is measured on what's there: not halfway through a dialog's or toast's fade-in
   await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running' || (a.effect?.getComputedTiming().iterations ?? 1) === Infinity), undefined, { timeout: 3000 }).catch(() => {});
-  await page.evaluate(AXE);   // (through DevTools: the page's CSP allows no inline script tag, R34-2)
+  // (through DevTools: the page's CSP allows no inline script tag, R34-2; once a page, not once an audit)
+  if (!(await page.evaluate(() => !!(window as any).axe))) await page.evaluate(AXE);
   const r = await page.evaluate(async () => {
     const res = await (window as any).axe.run(document, { resultTypes: ['violations'] });
     return res.violations.map((v: any) => `${v.id} (${v.impact}): ${v.nodes.slice(0, 3).map((n: any) => n.target.join(' ')).join(' | ')}`);

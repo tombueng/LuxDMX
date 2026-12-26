@@ -34,7 +34,7 @@ test('a time that comes plays its look; a later one shows as next; switched on l
   await expect(dlg).toContainText('Next:');
   await page.keyboard.press('Escape');
   // editing it fired nothing; the clock passing the minute does (the app's own check, given that time)
-  await page.waitForTimeout(5500);
+  await page.evaluate(() => (window as any).__luxdmx.runSchedule(new Date()));   // (the app's own check, as it runs every 5 s)
   expect(await live(page)).not.toBe(second);
   await page.evaluate((t) => (window as any).__luxdmx.runSchedule(new Date(t)), soon.getTime() - soon.getSeconds() * 1000 + 3000);
   await expect.poll(() => live(page), { timeout: 8000 }).toBe(second);

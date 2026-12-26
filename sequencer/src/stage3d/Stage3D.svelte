@@ -23,14 +23,12 @@
     keptTimer = setTimeout(() => { kept?.free(); kept = null; }, 180_000);
   }
   function takeKept() { const w = kept; kept = null; clearTimeout(keptTimer); return w; }
-  // (for the tests: whether a world is waiting)
-  export const keptWorld = () => !!kept;
   // (and how many venue models were read from their files, all stages together)
   let modelReads = 0;
   export const countModelRead = () => ++modelReads;
   export const modelReadCount = () => modelReads;
-  // (and one let go now, as after its 3 minutes)
-  export const freeKeptWorld = () => { clearTimeout(keptTimer); kept?.free(); kept = null; };
+  // (for the e2e, in development only: whether a world is waiting, and one let go now as after its 3 minutes)
+  export const keptHooks = import.meta.env.DEV ? { waiting: () => !!kept, free: () => { clearTimeout(keptTimer); kept?.free(); kept = null; } } : null;
 </script>
 
 <script lang="ts">
@@ -604,6 +602,9 @@
       rendering: () => (rendering ? { ...rendering } : null),
       // (the last render's sound: how long, and how loud its first two seconds are, RMS)
       lastMix: () => lastMix,
+      // (the next renders at this size instead of the panel's: a test of the sound or the camera
+      // needn't encode 1080p in software, R37-9; null: the panel's again)
+      renderAt: (w: number | null, h = 0) => { testSize = w ? { w, h } : null; },
       // (where the light landed in the last frame: on the floor and the deck, or on walls)
       pools: () => ({ walls: rig?.wallPools ?? 0 }),
       // (how the toolbar fits: its tier by the width, and how many steps smaller it had to go)
@@ -1911,6 +1912,7 @@
   let rendering = $state<{ k: number; n: number; left?: number; codec: string; label: string; phase: 'sound' | 'frames' | 'saving' } | null>(null);
   let renderStop = false;
   let lastMix: { secs: number; rms: number } | null = null;
+  let testSize: { w: number; h: number } | null = null;        // (dev only: __stage3d.renderAt)
   // how loud a sound's first `secs` are (RMS over its channels)
   function rmsOf(b: AudioBuffer, secs: number) {
     const n = Math.min(b.length, Math.round(secs * b.sampleRate));
@@ -1944,7 +1946,7 @@
     // (from a saved view: the camera set there first, no flight in the first frames)
     const sv = rView ? app.show.settings.stage3d?.views?.find((v) => v.name === rView) : undefined;
     if (sv) { fly = null; camMode = null; lensBack(); camera.position.set(...sv.p); controls.target.set(...sv.t); controls.update(); }
-    const o = $state.snapshot(rOpts) as ROpts, size = RENDER_SIZES[o.size];
+    const o = $state.snapshot(rOpts) as ROpts, size = (import.meta.env.DEV && testSize) ? { ...RENDER_SIZES[o.size], ...testSize } : RENDER_SIZES[o.size];
     const big = tooBig(size.w, size.h, cardLimits(), size.label);
     if (big) { ui.toast(big, 9000); return; }
     const tl = app.show.timeline ? ($state.snapshot(app.show.timeline) as Timeline) : undefined;

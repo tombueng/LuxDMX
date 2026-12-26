@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import zlib from 'node:zlib';
 import { unzipSync } from 'fflate';
 import type { Page } from '@playwright/test';
-import { channels, fresh, openConnected, resetFake, startTemplate, startWhereTestsDo, test, expect } from './helpers';
+import { channels, fresh, openConnected, resetFake, startTemplate, startWhereTestsDo, test, expect, stored } from './helpers';
 
 test.beforeEach(async () => { await resetFake(); });
 
@@ -50,7 +50,7 @@ test('R33-1 two files of the same name are two songs, each plays its own; R33-9 
   const keys = await page.evaluate(() => { const a = (window as any).__luxdmx; return [a.show.setlist.before[0]?.audio?.store, a.show.timeline.audio.store]; });
   expect(keys[0]).not.toBe(keys[1]);
   // after a reload, song 1 plays its own 6 s, not song 2's 9 s
-  await page.waitForTimeout(1200);                                     // (the save)
+  await stored(page);
   await page.reload();
   await timelineTab(page).click();
   await set.locator('.setlist .pick').first().click();

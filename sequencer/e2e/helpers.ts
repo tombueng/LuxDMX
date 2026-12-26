@@ -54,6 +54,11 @@ export async function resetFake(host = FAKE) { await fetch(`http://${host}/reset
 export async function skipClock(page: Page, seconds: number) {
   await page.evaluate((s) => (window as unknown as { __luxdmxClock: { skip(s: number): number } }).__luxdmxClock.skip(s), seconds);
 }
+// The open show is in the browser's storage: no change waiting for its checkpoint, no write
+// waiting or under way (the top bar's "saved"). Instead of a sleep "for the save" (R37-9).
+export async function stored(page: Page, timeout = 10_000) {
+  await expect.poll(() => page.evaluate(() => { const a = (window as any).__luxdmx; return a.saved && !a.savePending && !a.saveDue && a.pendingSave === null && a.saveSoon === undefined; }), { timeout }).toBe(true);
+}
 // The wire says what the page's own frame says, channels `from` to `from + n - 1` of a universe (both
 // settled after a clock skip or a jump; mid fade they'd rarely agree, so a list's progress first)
 export async function wireLikePage(page: Page, uni: number, from: number, n: number, timeout = 10_000) {

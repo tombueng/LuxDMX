@@ -2,7 +2,7 @@
 // across a reload.
 import type { Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
-import { openConnected, resetFake, fixturesOnStage, cues, jumpTo, channels, fresh , test, expect, startTemplate, newBlankShow } from './helpers';
+import { openConnected, resetFake, fixturesOnStage, cues, jumpTo, channels, fresh , test, expect, startTemplate, newBlankShow, stored } from './helpers';
 
 const manager = (page: Page) => page.getByRole('dialog', { name: 'Shows' });
 async function openManager(page: Page) {
@@ -86,7 +86,7 @@ test('a template plays on the box, survives a reload, and the manager can rename
   await expect.poll(() => channels(0, 6), { timeout: 5000 }).toEqual([46, 46, 46, 46, 46, 46]);
 
   const lights = await page.evaluate(() => (window as any).__luxdmx.show.fixtures.length as number);
-  await page.waitForTimeout(800);                     // autosave
+  await stored(page);
   await page.reload();
   await expect(page.locator('.top .show .name')).toHaveText('Opening night');
   await expect(fixturesOnStage(page)).toHaveCount(lights);
