@@ -53,6 +53,8 @@
 
   const pages = $derived(app.pages);
   // locked for the service: the page it was locked on, and no other (also after a restart)
+  // nothing edited here: locked for the service, or play only for the Sunday volunteer (R38-9)
+  const noEdit = $derived(app.locked || app.playOnly);
   const lockedOn = $derived(app.locked ? pages.find((p) => p.id === app.show.settings.lockPage) : undefined);
   const page = $derived(lockedOn ?? pages.find((p) => p.id === app.page) ?? pages[0]);
   const PLAYS = ['cue', 'cuelist', 'list', 'effect', 'song', 'fog', 'group'];
@@ -152,6 +154,8 @@
   // `keys`: locked from the keyboard (the focus stays on the padlock; after a click Space is GO again)
   function lockMenu(e: MouseEvent) {
     const keys = e.detail === 0;
+    // (play only, the Sunday volunteer: only the way out for the person in charge, R38-9)
+    if (app.playOnly) { ui.openMenu(e, [{ heading: 'Play only' }, { label: 'End play only (the person in charge)…', icon: 'unlock', run: () => void app.guest.end() }]); return; }
     ui.openMenu(e, [
       { heading: 'Lock for the show: only playing' },
       { label: app.show.settings.lockPin ? 'Lock with the PIN…' : 'Lock with a PIN…', icon: 'lock', run: pinLock },
@@ -160,7 +164,8 @@
       { label: app.show.settings.lockTouch ? 'Locked, keys do nothing (touch only) ✓' : 'Locked, keys do nothing (touch only)', icon: 'keyboard', run: () => { if (app.show.settings.lockTouch) delete app.show.settings.lockTouch; else app.show.settings.lockTouch = true; app.markDirty(0); ui.toast(app.show.settings.lockTouch ? 'Locked, the keyboard\'s button keys do nothing: only taps (Space is still GO)' : 'Locked, the keys work again', 4000); } },
       // (between the two: a guest at the house laptop, with a house version to come back to, R32-4)
       { heading: 'A guest at this laptop' },
-      app.guest.on ? { label: 'End guest mode (the house version back)…', icon: 'unlock', run: () => void app.guest.end() } : { label: 'Guest mode…', icon: 'lock', run: () => (ui.modal = 'guest') },
+      app.guest.on ? { label: 'End guest mode (the house version back)…', icon: 'unlock', run: () => void app.guest.end() } : { label: 'Guest mode…', icon: 'lock', run: () => { ui.guestKind = 'guest'; ui.modal = 'guest'; } },
+      ...(!app.guest.on ? [{ label: 'Sunday volunteer: play only…', icon: 'lock', run: () => { ui.guestKind = 'volunteer'; ui.modal = 'guest'; } }] : []),
       // (a locked page still has the machines and Blackout on it: for staff, a page of just the looks)
       { sep: true },
       { label: forPlay() ? 'First, a page with just GO for the play (for staff)' : 'First, a page with just the looks (for staff)', icon: 'plus', run: looksOnly },
@@ -253,7 +258,7 @@
     if (id) queueMicrotask(() => document.querySelector<HTMLElement>(`.live .grid [data-widget="${CSS.escape(id)}"]`)?.focus({ preventScroll: true }));
   }
   function tileMenu(e: MouseEvent, w: Widget) {
-    if (page?.locked) return;
+    if (page?.locked || app.playOnly) return;
     const i = page?.widgets.findIndex((x) => x.id === w.id) ?? -1, n = page?.widgets.length ?? 0;
     ui.openMenu(e, [
       { label: 'Change this control…', icon: 'edit', run: () => { app.ownPages(); app.editPage = true; selW = w.id; } },
@@ -532,15 +537,17 @@
   const touchy = $derived(pointer.touch);
   function pageExtras(e: MouseEvent) {
     ui.openMenu(e, [
-      ...(midiSupported() && !app.locked ? [{ label: 'MIDI controller: learn this page…', icon: 'live', run: learnPage }] : []),
+      ...(app.playOnly ? [{ label: 'End play only (the person in charge)…', icon: 'unlock', run: () => void app.guest.end() }] : []),
+      ...(midiSupported() && !noEdit ? [{ label: 'MIDI controller: learn this page…', icon: 'live', run: learnPage }] : []),
       { label: showStage ? 'Hide the stage' : 'Show the stage', icon: 'eye', run: () => (showStage = !showStage) },
       { label: app.remote.on ? `Phone as a remote (${app.remote.phones} connected)` : 'Phone as a remote…', icon: 'phone', run: () => (ui.modal = 'remote') },
       { label: 'Timetable (looks by the clock)…', icon: 'clock', run: () => (ui.modal = 'schedule') },
       ...(app.show.timeline ? [{ label: app.timeline.soundHere ? 'No sound here (the band plays live)' : 'Sound here again', icon: 'music', run: soundHere }] : []),
-      ...(!app.locked ? [{ label: 'Ready for the next performance…', icon: 'stop', run: () => void readyAsk() }] : []),
-      ...(!app.locked ? [{ label: 'New page: colours and positions by group', icon: 'palette', run: byHand }, { label: 'New page with just the looks (for staff)', icon: 'plus', run: looksOnly },
+      ...(!noEdit ? [{ label: 'Ready for the next performance…', icon: 'stop', run: () => void readyAsk() }] : []),
+      ...(!noEdit ? [{ label: 'New page: colours and positions by group', icon: 'palette', run: byHand }, { label: 'New page with just the looks (for staff)', icon: 'plus', run: looksOnly },
         { label: 'Hand over to somebody else…', icon: 'printer', run: () => (ui.modal = 'handover') },
-        app.guest.on ? { label: 'End guest mode…', icon: 'unlock', run: () => void app.guest.end() } : { label: 'Guest mode…', icon: 'lock', run: () => (ui.modal = 'guest') },
+        app.guest.on ? { label: 'End guest mode…', icon: 'unlock', run: () => void app.guest.end() } : { label: 'Guest mode…', icon: 'lock', run: () => { ui.guestKind = 'guest'; ui.modal = 'guest'; } },
+        ...(!app.guest.on ? [{ label: 'Sunday volunteer: play only…', icon: 'lock', run: () => { ui.guestKind = 'volunteer'; ui.modal = 'guest'; } }] : []),
         { label: app.show.settings.lockPin ? 'Lock with the PIN…' : 'Lock with a PIN…', icon: 'lock', run: pinLock }] : []),
       { label: 'Full screen', icon: 'live', run: full },
       { label: 'How live pages work', icon: 'help', run: () => (ui.modal = 'guide') },
@@ -578,21 +585,26 @@
 <div class="live" class:has-hits={hits.length > 0} style:--hits-h={hits.length ? `${hitsH}px` : undefined}>
   <ReadyBar />
   <div class="keepwrap"><KeepNote /></div>
+  {#if app.playOnly}
+    <!-- (the Sunday volunteer: what this screen is for, and who to ask, R38-9) -->
+    <div class="playonly" role="status"><Icon name="lock" /><span><b>Play only.</b> GO (or Space) plays the next look, the buttons play the looks. Nothing in the show can be changed here.{#if app.guest.state?.boss}{' '}Ask {app.guest.state.boss} for changes.{/if}</span>
+      <button class="sm ghost" onclick={() => void app.guest.end()}>End play only…</button></div>
+  {/if}
   <div class="bar row" data-zone class:unlocking={unlockAt > 0} style="--hold:{HOLD_MS}ms">
     <div class="pages" role="tablist" aria-label="Pages" use:tablist>
       {#each tabs as p (p.id)}
-        <button role="tab" aria-selected={p.id === page?.id} class:cur={p.id === page?.id} onclick={() => { app.page = p.id; selW = null; }} oncontextmenu={(e) => { if (app.locked) e.preventDefault(); else pageMenu(e, p.id); }}
-                ondblclick={() => { if (!app.locked) void renamePage(p.id, p.name); }} title={say(`${p.name}: double-click to rename, right-click for more (move it, duplicate...)`)}>
+        <button role="tab" aria-selected={p.id === page?.id} class:cur={p.id === page?.id} onclick={() => { app.page = p.id; selW = null; }} oncontextmenu={(e) => { if (noEdit) e.preventDefault(); else pageMenu(e, p.id); }}
+                ondblclick={() => { if (!noEdit) void renamePage(p.id, p.name); }} title={say(`${p.name}: double-click to rename, right-click for more (move it, duplicate...)`)}>
           {#if p.locked}<Icon name="lock" size={12} />{/if}{p.name}</button>
       {/each}
     </div>
-    {#if !app.locked}<button class="ghost" onclick={newPageMenu} title="New page" aria-haspopup="menu" aria-label="New page"
+    {#if !noEdit}<button class="ghost" onclick={newPageMenu} title="New page" aria-haspopup="menu" aria-label="New page"
       oncontextmenu={(e) => { e.preventDefault(); newPageMenu(e); }}><Icon name="plus" /></button>{/if}
     <!-- (editing with nothing picked: what to do, here in the bar's free room: above the controls it
          pushed them all down as Edit was pressed, floating over them it covered some; on a phone,
          where the bar has no room, above the controls) -->
     <span class="grow">{#if app.editPage && !narrow}<button onclick={addMenu} aria-label="Add"><Icon name="plus" />Add</button>{/if}{#if app.editPage && !selected && !narrow}<span class="ehint">{#if touchy}Tap a control to change it, drag its <Icon name="grip" size={12} /> to move it, hold it for more{:else}Click a control to change it, drag to move it (or Alt+arrows){/if}, <b>Add</b> for new ones.</span>{#if fresh.length}<button class="chip" onclick={addNew} title="New in the show, not on a page yet: {freshNames}">Add the {fresh.length} new here</button>{/if}{/if}</span>
-    <LiveChips {narrow} {shown} {songAt} {fresh} {freshNames} onaddnew={addNew} onsound={soundHere} />
+    <LiveChips {narrow} {shown} {songAt} fresh={app.playOnly ? [] : fresh} {freshNames} onaddnew={addNew} onsound={soundHere} />
     {#if narrow}
       {#if app.remote.on}<span class="chip" class:green={app.remote.phones > 0} title={app.remote.phones ? 'Phones playing this show' : 'The phone remote is on; no phone is connected yet'}>{app.remote.phones} <Icon name="phone" size={14} /><span class="sr-only">phone{app.remote.phones === 1 ? '' : 's'} connected</span></span>{/if}
       <!-- a phone: the extras in one menu, so the padlock and Edit / Done always fit -->
@@ -604,7 +616,7 @@
       <p>Fog only runs while you hold it, and never longer than its maximum.</p>
       <p>Songs on the Timeline (a set list): Play, Next song and Next part come first (keys <b>,</b> <b>.</b> <b>-</b>, or a MIDI pedal). Next song never darkens the stage; Sound here switches the song off on this device when the band plays live.</p>
     </Help>
-    {#if midiSupported() && !app.locked}
+    {#if midiSupported() && !noEdit}
       <button class="ghost midi" class:green={midiNames.length > 0} onclick={midiMenu} aria-haspopup="menu" title={midiOn ? midiNames.join(', ') || 'No MIDI controller plugged in' : 'Use a MIDI controller (pads, faders) with this page'}>MIDI{midiOn ? ` · ${midiNames[0] ?? 'nothing plugged in'}` : ''}</button>
     {/if}
     <button class="ghost" class:on={app.remote.on} onclick={() => (ui.modal = 'remote')} title="Play this show from a phone" aria-label="Phone as a remote"><Icon name="phone" /><span>{app.remote.on ? `Phone · ${app.remote.phones}` : 'Phone'}</span></button>
@@ -634,7 +646,7 @@
     <!-- (on a phone Add sits by Done; elsewhere it's in the bar's free room with the hint, so pressing
          Edit moves none of the buttons on the right) -->
     {#if app.editPage && narrow}<button onclick={addMenu} aria-label="Add"><Icon name="plus" /></button>{/if}
-    {#if !app.locked}<button class="editbtn" class:on={app.editPage} onclick={edit}><Icon name="edit" />{app.editPage ? 'Done' : 'Edit'}</button>{/if}
+    {#if !noEdit}<button class="editbtn" class:on={app.editPage} onclick={edit}><Icon name="edit" />{app.editPage ? 'Done' : 'Edit'}</button>{/if}
   </div>
 
   {#if walking}<MidiWalk page={walking} names={midiNames} bind:at={walkAt} onclose={() => { walking = null; walkAt = null; }} />{/if}
@@ -645,7 +657,7 @@
       <Icon name="edit" size={16} />
       {#if app.onlyTapped}<span><b>{progHeld} light{progHeld > 1 ? 's keep' : ' keeps'}</b> what you tapped here, whatever look you play. Tap it again, or Clear, to let go.</span>
       {:else}<span><b>{progHeld} light{progHeld > 1 ? 's' : ''}</b> you changed in Program {progHeld > 1 ? 'override' : 'overrides'} the show here. Not recorded yet.</span>{/if}
-      {#if !app.locked}<button data-saves onclick={() => { const l = app.liveList; saidRecorded(app.record(l?.id), `Recorded into ${l?.name ?? app.list?.name ?? 'the cue list'}`, 'Nothing to record'); }}>Record</button>{/if}
+      {#if !noEdit}<button data-saves onclick={() => { const l = app.liveList; saidRecorded(app.record(l?.id), `Recorded into ${l?.name ?? app.list?.name ?? 'the cue list'}`, 'Nothing to record'); }}>Record</button>{/if}
       <button onclick={() => clearProgrammer('The show has its lights back')}>Clear</button>
     </div>
   {/if}
@@ -653,7 +665,7 @@
   <div class="body" class:with-stage={showStage} class:editing={app.editPage}>
     {#if showStage}<div class="stagebox">{#if shown || ui.stage3d}<StageView compact readonly blindChip={false} />{/if}</div>
     {:else}<StageSaid />{/if}
-    <div class="grid" data-zone style="--tile:{tile}px" role="list">
+    <div class="grid" data-zone style="--tile:{app.playOnly ? Math.max(tile, 180) : tile}px" role="list">
       <!-- (on a phone: what to do while editing, above the controls; elsewhere it's in the bar) -->
       {#if app.editPage && !selected && narrow}
         {#if fresh.length}<aside class="hint pick inflow">New in the show, not on a page yet: {freshNames}. <button class="ghost" onclick={addNew}>Add them here</button></aside>{/if}
@@ -661,7 +673,7 @@
       {/if}
       <!-- (a new show's page has only its masters: nothing said where the buttons would come from) -->
       <!-- (and only when the show has cues: with none the GO bar above already says what to do, it asked three times) -->
-      {#if built && page?.widgets.length && !playable && !app.editPage && !app.locked && app.show.cueLists.some((l) => l.cues.length)}
+      {#if built && page?.widgets.length && !playable && !app.editPage && !noEdit && app.show.cueLists.some((l) => l.cues.length)}
         <div class="empty">Nothing to play yet: your cues, effects and machines get their buttons here once you make them in Program.
           <button class="ghost link" onclick={() => (app.view = 'program')}>Go to Program</button></div>
       {/if}
@@ -722,6 +734,9 @@
      40 px over the heading under it on a phone) */
   .stagebox > :global(.stage-wrap) { min-height: 0; }
   .pick { align-self: start; padding: .8rem; border: 1px dashed var(--line2); border-radius: var(--radius); }
+  .playonly { display: flex; align-items: center; gap: .6rem; padding: .45rem .9rem; background: var(--info-bg); border-bottom: 1px solid var(--cyan); flex-wrap: wrap; font-size: 1rem; }
+  .playonly > :global(svg) { color: var(--cyan); flex: none; }
+  .playonly span { flex: 1; min-width: 14rem; }
   .grid { min-height: 0; overflow: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--tile), 1fr)); gap: .5rem; align-content: start; padding: 2px; }
   .cell { display: grid; position: relative; }
   .cell.wide { grid-column: span 2; }

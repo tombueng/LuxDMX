@@ -866,6 +866,7 @@ class App {
       e.preventDefault();
       const f = e.dataTransfer.files[0];
       if (handled || !f || !/\.(json|luxdmx|qxw|zip|mvr|xml)$/i.test(f.name) || this.locked) return;
+      if (this.guest.refuseImport()) return;
       const playing = !this.quiet;
       void (async () => {
         if (playing && !(await ui.confirm(`Open "${f.name}"?`, 'The show playing now stops (it stays in Shows).', 'Open it', false))) return;
@@ -1663,7 +1664,7 @@ class App {
         reconcile(this.show, rawTypes(JSON.parse(g.json) as Show), { moved: false });
         this.pointAtWhatIs(); this.engine.refresh();
         json = JSON.stringify(this.show);
-        ui.toast(`Guest mode: ${g.said.join('; ')}. The house operator ends guest mode (the padlock on Live, or the Guest chip at the top).`, 6000);
+        ui.toast(`${this.guest.word()}: ${g.said.join('; ')}. ${this.guest.endHow()}`, 6000);
       }
     }
     if (fromTimer) this.thread.showJsonIs(json, true);
@@ -4061,6 +4062,8 @@ class App {
   get pages(): Page[] { return live.pages(this); }
   generated: { show: Show; rev: number; go: string; pages: Page[] } | null = null;
   get locked() { return live.locked(this); }
+  // the Sunday volunteer's play only (R38-9, app/guest.svelte.ts): Live only, nothing edited
+  get playOnly() { return this.guest.playOnly; }
   lockShow(on: boolean) { return live.lockShow(this, on); }
   unlockByLink() { return live.unlockByLink(this); }
   pinLock(): Promise<boolean> { return live.pinLock(this); }

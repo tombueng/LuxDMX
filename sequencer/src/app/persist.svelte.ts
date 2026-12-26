@@ -340,6 +340,7 @@ export function setShowId(app: App, id: string) {
 }
 
 export async function duplicateShow(app: App, id: string) {
+  if (app.guest.playOnly && app.guest.refuseHouse(id, 'copied')) return;
   const text = id === app.showId ? fileText(app) : await readBest(id);
   if (!text) return;
   const s = parseShow(text);

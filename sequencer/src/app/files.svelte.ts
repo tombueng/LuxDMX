@@ -142,6 +142,8 @@ const quoted = (names: string[]) => { const q = names.map((n) => `"${n}"`); retu
 // A backup put back. A show that's here already is asked about (Replace it, Keep both, or left as
 // it is): never written over without a yes. My fixtures it has that aren't here come in.
 export async function restoreBackup(app: App, file: File | Uint8Array): Promise<Restored> {
+  // (play only, the Sunday volunteer: nothing comes in, R38-9)
+  if (app.guest.playOnly) throw new Error(`play only is on. ${app.guest.endHow()}`);
   if (!(file instanceof Uint8Array) && file.size > FILE_LIMITS.zip) throw new Error(tooBig(file.size, FILE_LIMITS.zip, 'a backup'));
   const bytes = file instanceof Uint8Array ? file : new Uint8Array(await file.arrayBuffer());
   const b = readBackup(bytes);                                    // (throws, saying why, for anything else)
@@ -389,6 +391,7 @@ export function sayImported(app: App, r: QxwReport | MvrReport | { backup: true 
 
 // A show file, a QLC+ workspace or an MVR rig (converted; the report says what came over).
 export async function importShow(app: App, file: File): Promise<QxwReport | MvrReport | { backup: true } | undefined> {
+  if (app.guest.playOnly) throw new Error(`Play only is on: no show files are opened here. ${app.guest.endHow()}`);
   // (a show with its songs: they go into this browser's store, the show opens as from its file;
   // an MVR is a zip too, with its scene description at the top)
   if (isZip(new Uint8Array(await file.slice(0, 4).arrayBuffer()))) {

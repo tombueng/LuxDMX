@@ -1110,7 +1110,7 @@ Three more demos come with their own room on the 3D stage:
   two). Until then: agree who sends, and use **Hand the box over** at the changeover.
 - **Guest mode** (a festival stage: a band's own lighting person at the house laptop): between full
   access and the locked staff page. The padlock on Live (*A guest at this laptop*, **Guest mode…**),
-  the ⋯ menu or Ctrl+K "guest". You tick what the guest may do: busking is always in (looks, colours,
+  the ⋯ menu or Ctrl+K "guest"; in the dialog, *A guest lighting person*. You tick what the guest may do: busking is always in (looks, colours,
   effects, the Live page); **Record their own cues and lists** (on by default; Record goes into a list
   *Guest* made for them, never into yours); **Change and delete the house's lists**, **Patch** (lights
   added or removed, their type, mode, universe, address), **The boxes and their outputs** (sACN
@@ -1139,6 +1139,29 @@ Three more demos come with their own room on the 3D stage:
   mode** with the PIN always ends it, says nothing could be put back, and leaves the show as it is.
   In a private window, starting guest mode warns that the house version lasts only while the page is
   open.
+- **Sunday volunteer: play only** (a church with a rota, a school play run by a parent): one
+  switch, nothing to tick. The person in charge opens it from the padlock on Live (**Sunday
+  volunteer: play only…**), the ⋯ menu or Ctrl+K "volunteer"; it's also the first choice in the guest
+  dialog (*A volunteer who plays the service*). **Who to ask for changes** (optional, *Tom*) and a **PIN to end it**.
+  From then on: Live only (no Program, Timeline or Console tab, no Edit, no Record, no Ctrl+K, no
+  designer's notes), bigger buttons (at least 180 px, whatever the size slider says), and a line at
+  the top of Live: *Play only. GO (or Space) plays the next look, the buttons play the looks. Nothing
+  in the show can be changed here. Ask Tom for changes.* The top bar has an orange **Play only**
+  chip. Shows still opens another show (the Christmas one) and saves files and backups, but has no
+  New show, Open a show file, Open a backup, Versions, Rename, Duplicate or Delete, and nothing
+  dropped on the window opens. It doesn't record: anything that would change the patch, the cue
+  lists, the boxes or the safety settings goes back as it was, on any show, with *Play only: the
+  patch stays as it is. Ask Tom for changes.* It comes back after a restart. The person in charge
+  ends it with the **Play only** chip, the padlock or the ⋯ menu (**End play only…**) and the PIN; a
+  wrong PIN changes nothing. Nothing is kept or put back when it ends, because nothing could change.
+- **Lock, guest mode or play only: which one?**
+  - **Lock** (the padlock, *For staff*): for someone who should only press a few looks. One page of
+    big buttons, no GO, Blackout takes holding. A bar or a shop's staff, a kids' room.
+  - **Play only**: for the volunteer who runs the whole service from the order of service. GO and
+    every look on Live, nothing they can break. The pastor's "no surprises" setting.
+  - **Guest mode**: for another lighting person who wants to do their own thing (a visiting band at
+    a festival). They can record their own cues and lists, the house's stay safe, and ending it puts
+    the house show back as it was.
 - **A guest's show on the house rig**: their file has their lights at their addresses, the house has
   its own. Open their file (Shows, **Open a show file…**): when it has other lights than the show that
   was open, the *Opened* message asks *play it on that rig?* with **Fit it to the rig here…**. Also in

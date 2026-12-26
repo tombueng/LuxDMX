@@ -17,7 +17,7 @@
   // The way to a show of one's own stays in sight while the untouched demo is open (the intro's own
   // button went with the intro after 20 s, R32-8). (ui.modal is read so it looks again after the
   // demo's id is kept, which isn't reactive)
-  const ownChip = $derived.by(() => { void ui.modal; void app.showId; void app.canUndo; return !ui.intro && !app.locked && inDemo(); });
+  const ownChip = $derived.by(() => { void ui.modal; void app.showId; void app.canUndo; return !ui.intro && !app.locked && !app.playOnly && inDemo(); });
   // a mode picked with the mouse or a finger: the focus goes into the view, not left on the tab
   // (a kid's next arrow key switched views from there). From the keyboard it stays on the tab.
   async function pickView(v: typeof app.view, e: MouseEvent) {
@@ -124,6 +124,19 @@
     // (a tablet held upright, up to 900 px, has them in here too)
     const w = window.innerWidth / ui.zoom;          // (as wide as it looks: the interface size counts)
     const phone = w <= 900, tablet = w <= 1100;
+    // (play only, the Sunday volunteer: the screen and the way out, nothing that edits, R38-9)
+    if (app.playOnly) {
+      ui.openMenu(e, [
+        { heading: 'Play only' },
+        { label: 'End play only (the person in charge)…', icon: 'unlock', run: () => void app.guest.end() },
+        { label: ui.dim ? 'Dim the screen (booth) ✓' : 'Dim the screen (booth)', icon: 'moon', run: () => ui.setDim(!ui.dim) },
+        { label: ui.sun ? 'Bright for the sun ✓' : 'Bright for the sun (daylight)', icon: 'sun', run: () => ui.setSun(!ui.sun) },
+        { label: 'Interface size', icon: 'search', stepper: { value: () => `${Math.round(ui.zoom * 100)}%`, minus: () => ui.setZoom(ui.zoom - 0.1), plus: () => ui.setZoom(ui.zoom + 0.1), reset: () => ui.setZoom(1), minusOff: () => ui.zoom <= 0.7, plusOff: () => ui.zoom >= 1.6 } },
+        { label: 'Print a cue sheet', icon: 'printer', run: () => { if (!app.printCueSheet()) ui.toast('The browser blocked the new tab: allow popups for this page'); } },
+        { label: 'How it works', icon: 'help', run: () => (ui.modal = 'guide') },
+      ]);
+      return;
+    }
     ui.openMenu(e, [
       // (the note button doesn't fit the bar there: here, at the top)
       ...(phone && !app.locked ? [{ label: 'Take a note (at the cue on stage)', icon: 'note', run: () => (ui.noteBox = { at: app.noteCueNow() }) }] : []),
@@ -153,7 +166,8 @@
       { label: 'The rig as MVR (Vectorworks, grandMA3, Capture)', icon: 'download', disabled: !app.show.fixtures.length, run: () => app.exportMvr() },
       { label: 'The plan as DXF (CAD drawing)', icon: 'download', disabled: !app.show.fixtures.length, run: () => app.exportDxf() },
       { heading: 'A guest at this laptop' },
-      app.guest.on ? { label: 'End guest mode (the house version back)…', icon: 'unlock', run: () => void app.guest.end() } : { label: 'Guest mode: what a guest may do, the house version…', icon: 'lock', run: () => (ui.modal = 'guest') },
+      app.guest.on ? { label: 'End guest mode (the house version back)…', icon: 'unlock', run: () => void app.guest.end() } : { label: 'Guest mode: what a guest may do, the house version…', icon: 'lock', run: () => { ui.guestKind = 'guest'; ui.modal = 'guest'; } },
+      ...(!app.guest.on ? [{ label: 'Sunday volunteer: play only…', icon: 'lock', run: () => { ui.guestKind = 'volunteer'; ui.modal = 'guest'; } }] : []),
       { heading: 'Help and view' },
       { label: 'What the 3D stage draws (gallery)', icon: 'image', run: () => (ui.modal = 'gallery') },
       { label: 'How it works', icon: 'help', run: () => (ui.modal = 'guide') },
@@ -209,19 +223,20 @@
       title={app.saveFailed ? (app.quickOnly ? "Not really saved: the browser's storage is full and only a quick copy has the changes. Back up all shows (Shows), then free some space" : "This browser isn't keeping the show (its storage is full or blocked): save it as a file")  : !app.saved ? 'Saving…' : app.storageKept === false ? 'Saved in this browser. The browser may clear it one day: keep a copy (Shows, Save as file)' : 'Saved in this browser'}>{#if !app.saveFailed}<span class="tick" class:off={!app.saved}><Icon name="check" size={12} /></span>{/if}<span class="sw">{app.saveFailed ? 'not saved' : app.saved ? 'saved' : '…'}</span></span>{/if}
   </button>
   <!-- (a designer's note at the cue on stage, one tap from anywhere during a run: R30-5) -->
-  <button class="ghost notebtn" onclick={() => (ui.noteBox = { at: app.noteCueNow() })} aria-label="Take a note (Alt+N)" title="A designer's note at the cue on stage (Alt+N). All of them: the menu, Notes"><Icon name="note" /></button>
+  {#if !app.playOnly}<button class="ghost notebtn" onclick={() => (ui.noteBox = { at: app.noteCueNow() })} aria-label="Take a note (Alt+N)" title="A designer's note at the cue on stage (Alt+N). All of them: the menu, Notes"><Icon name="note" /></button>{/if}
 
   <!-- (the other tab's save is newer: a tap takes its version; a change here would save over it) -->
   {#if app.otherNewer}<button class="chip orange warn other" onclick={takeOther} title="Another tab saved this show after this one. A tap here takes that version. Going on here saves over it, and the other one is kept in Shows.">changed in another tab</button>
   {:else if app.otherTab}<span class="chip orange warn" title="Another tab has this show open too. The last one to save wins (the other one is kept in Shows): close one of them.">open in another tab</span>{/if}
   <!-- (guest mode on: said all the time, a tap ends it, R32-4) -->
-  {#if app.guest.state}<button class="chip orange guestchip" onclick={() => void app.guest.end()} title="Guest mode: {app.guest.canSay()}. Click to end it: “{app.guest.state.label}” comes back{app.guest.state.pin ? ' (with the house PIN)' : ''}."><Icon name="lock" size={12} />Guest</button>{/if}
+  {#if app.guest.state && app.playOnly}<button class="chip orange guestchip" onclick={() => void app.guest.end()} title="Play only: {app.guest.canSay()}. For the person in charge: click to end it{app.guest.state.pin ? ' (with the PIN)' : ''}."><Icon name="lock" size={12} />Play only</button>
+  {:else if app.guest.state}<button class="chip orange guestchip" onclick={() => void app.guest.end()} title="Guest mode: {app.guest.canSay()}. Click to end it: “{app.guest.state.label}” comes back{app.guest.state.pin ? ' (with the house PIN)' : ''}."><Icon name="lock" size={12} />Guest</button>{/if}
   {#if ownChip}<button class="chip own" onclick={() => myOwnShow()} title="An empty stage and These are my lights: say what lights you have, the app makes the show. The demo stays under Shows."><Icon name="plus" size={13} /><span class="olong">Start my own show</span><span class="oshort">My show</span></button>{/if}
   <div class="modes" role="tablist" aria-label="Mode" use:tablist>
-    <button role="tab" aria-label="Program" aria-selected={app.view === 'program'} class:cur={app.view === 'program'} onclick={(e) => pickView('program', e)}><Icon name="program" /><span class="lbl">Program</span></button>
+    {#if !app.playOnly}<button role="tab" aria-label="Program" aria-selected={app.view === 'program'} class:cur={app.view === 'program'} onclick={(e) => pickView('program', e)}><Icon name="program" /><span class="lbl">Program</span></button>{/if}
     <button role="tab" aria-label="Live" aria-selected={app.view === 'live'} class:cur={app.view === 'live'} onclick={(e) => pickView('live', e)}><Icon name="live" /><span class="lbl">Live</span></button>
-    {#if !app.locked}<button role="tab" aria-label="Timeline" aria-selected={app.view === 'timeline'} class:cur={app.view === 'timeline'} onclick={(e) => pickView('timeline', e)} title="A song with your cues on it"><Icon name="music" /><span class="lbl">Timeline</span></button>{/if}
-    {#if !app.locked}<button role="tab" class="tconsole" aria-label="Console" aria-selected={app.view === 'console'} class:cur={app.view === 'console'} onclick={(e) => pickView('console', e)} title="Console: like a lighting desk, a command line, faders, encoders, playbacks"><Icon name="sliders" /><span class="lbl">Console</span></button>{/if}
+    {#if !app.locked && !app.playOnly}<button role="tab" aria-label="Timeline" aria-selected={app.view === 'timeline'} class:cur={app.view === 'timeline'} onclick={(e) => pickView('timeline', e)} title="A song with your cues on it"><Icon name="music" /><span class="lbl">Timeline</span></button>{/if}
+    {#if !app.locked && !app.playOnly}<button role="tab" class="tconsole" aria-label="Console" aria-selected={app.view === 'console'} class:cur={app.view === 'console'} onclick={(e) => pickView('console', e)} title="Console: like a lighting desk, a command line, faders, encoders, playbacks"><Icon name="sliders" /><span class="lbl">Console</span></button>{/if}
   </div>
   {/if}
 

@@ -58,10 +58,10 @@
   function key(e: KeyboardEvent) {
     const tag = (e.target as HTMLElement).tagName;
     const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (e.target as HTMLElement).isContentEditable;
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); if (!app.locked) ui.modal = ui.modal === 'palette' ? null : 'palette'; }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); if (!app.locked && !app.playOnly) ui.modal = ui.modal === 'palette' ? null : 'palette'; }
     else if (!typing && e.key === '?' && !ui.modal) { e.preventDefault(); ui.modal = 'shortcuts'; }
     // Alt+N: a designer's note at the cue on stage, from anywhere (not while typing, not locked)
-    else if (e.code === 'KeyN' && e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && !typing && !app.locked && !ui.noteBox) { e.preventDefault(); ui.noteBox = { at: app.noteCueNow() }; }
+    else if (e.code === 'KeyN' && e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && !typing && !app.locked && !app.playOnly && !ui.noteBox) { e.preventDefault(); ui.noteBox = { at: app.noteCueNow() }; }
   }
 </script>
 

@@ -10,6 +10,12 @@
 // (strobe limit, fog limit, the lock's PIN, the timetable). The boxes and the lock's PIN are also
 // refused where they're set, so nothing flickers there. A guest's own show (their file) is theirs:
 // only the boxes stay the house's there.
+//
+// Play only, the Sunday volunteer (R38-9): the same machinery with nothing allowed but playing, set up
+// by the person in charge with the same PIN. Live only (the other views, Edit, Record, the palette
+// out of reach), no show deleted, renamed, imported or replaced from Shows, big buttons, a line on
+// Live that says who to ask. Nothing is kept or put back: what a volunteer can't change stays as it
+// was before each change (the show's text before it), on whichever show is open.
 import type { Show } from '../model/types';
 import { GUEST, type GuestKept } from '../store/kept';
 import { readVersion } from '../store/versions';
@@ -23,6 +29,8 @@ export type GuestRules = GuestKept['rules'];
 export const GUEST_DEFAULT: GuestRules = { record: true, patch: false, boxes: false, lists: false, safety: false };
 // what's said when a guest tried one of them
 const SAID: Record<keyof GuestRules, string> = { patch: 'the patch stays as the house has it', boxes: 'the boxes stay as the house set them', lists: "the house's lists stay as they are", safety: 'the safety settings stay as the house set them', record: 'the cue lists stay as they are' };
+// ...and for the Sunday volunteer (play only, R38-9): no house, nothing of theirs
+const SAID_PLAY: Record<keyof GuestRules, string> = { patch: 'the patch stays as it is', boxes: 'the boxes stay as they are', lists: 'the cue lists stay as they are', safety: 'the safety settings stay as they are', record: 'nothing is recorded, the cue lists stay as they are' };
 const SAFETY = ['strobeMax', 'fogDuty', 'lockPin', 'schedule', 'scheduleOff', 'schedulePause'] as const;
 
 export class Guest {
@@ -34,25 +42,40 @@ export class Guest {
   missing = $state(false);
   constructor(private app: App) {}
   get on() { return !!this.state; }
+  // the Sunday volunteer's play only (R38-9)
+  get playOnly() { return this.state?.kind === 'volunteer'; }
+  // how a refusal starts and ends: "Guest mode: … The house operator ends guest mode (…)" or
+  // "Play only: … Ask Tom for changes."
+  word() { return this.playOnly ? 'Play only' : 'Guest mode'; }
+  endHow() { return this.playOnly ? (this.state?.boss ? `Ask ${this.state.boss} for changes.` : 'Ask the person in charge for changes.') : 'The house operator ends guest mode (the padlock on Live, or the Guest chip at the top).'; }
   // the house show of guest mode (it can't be deleted, renamed or replaced while a guest is on, R38-3)
   isHouse(id: string) { return !!this.state && this.state.house === id; }
   refuseHouse(id: string, what: string): boolean {
+    // (play only: no show is changed from Shows, R38-9)
+    if (this.playOnly) { ui.toast(`Play only: shows can't be ${what} here. ${this.endHow()}`, 6000); return true; }
     if (!this.isHouse(id)) return false;
-    ui.toast(`Guest mode: the house show "${this.state!.houseName}" can't be ${what}. The house operator ends guest mode (the padlock on Live, or the Guest chip at the top).`, 6000);
+    ui.toast(`Guest mode: the house show "${this.state!.houseName}" can't be ${what}. ${this.endHow()}`, 6000);
     return true;
   }
+  // nothing comes in from a file or a backup while it's play only
+  refuseImport(): boolean {
+    if (!this.playOnly) return false;
+    ui.toast(`Play only: no shows or backups are opened here. ${this.endHow()}`, 6000);
+    return true;
+  }
+  private said(what: keyof GuestRules) { return (this.playOnly ? SAID_PLAY : SAID)[what]; }
   // a guest may do this (no guest: everything)
   may(what: keyof GuestRules) { return !this.state || this.state.rules[what]; }
   // ...and if not, it's said where it was tried
   refuse(what: keyof GuestRules): boolean {
     if (this.may(what)) return false;
-    ui.toast(`Guest mode: ${SAID[what]}. The house operator ends guest mode (the padlock on Live, or the Guest chip at the top).`, 5000);
+    ui.toast(`${this.word()}: ${this.said(what)}. ${this.endHow()}`, 5000);
     return true;
   }
   // the house show as pinned, read once (after a reload from its version)
   load(): Promise<void> {
     const g = this.state;
-    if (!g || this.base) return Promise.resolve();
+    if (!g || this.base || g.kind === 'volunteer') return Promise.resolve();
     this.loading ??= readVersion(g.version).catch(() => undefined).then((t) => {
       if (this.state?.version !== g.version) return;
       if (t) { this.base = JSON.parse(t) as Show; this.missing = false; return; }
@@ -93,9 +116,27 @@ export class Guest {
     ui.toast(`Guest mode: ${this.canSay()}. "${label}" is kept to come back to: End guest mode puts it back.`, 9000);
     return true;
   }
+  // Play only for the Sunday volunteer (R38-9): set up by the person in charge, `boss` is who to ask
+  // for changes (optional), the PIN ends it. Live only from now on, also after a restart.
+  startVolunteer(boss: string, pin: string): boolean {
+    const app = this.app;
+    if (app.locked) { ui.toast('Unlock the page first'); return false; }
+    app.checkpoint();
+    const base = JSON.parse(app.lastSnap) as Show;
+    const b = boss.trim().slice(0, 40);
+    const g: GuestKept = { kind: 'volunteer', house: app.showId, houseName: app.show.meta.name, version: '', label: 'Play only', rules: { record: false, patch: false, boxes: false, lists: false, safety: false }, lists: base.cueLists.map((l) => l.id), at: new Date().toISOString(), ...(b ? { boss: b } : {}), ...(pin ? { pin: pinHash(pin) } : {}) };
+    this.base = null; this.missing = false;
+    this.state = g; GUEST.set(g);
+    app.editPage = false;
+    app.view = 'live';
+    app.forgetUndo();
+    ui.toast(`Play only: Live, GO and the looks, nothing in the show can be changed here.${pin ? ' The PIN ends it.' : ''}`, 7000);
+    return true;
+  }
   // what the guest may do, said in a line
   canSay(g = this.state) {
     if (!g) return '';
+    if (g.kind === 'volunteer') return 'play only: Live, GO and the looks; no recording, no patch, no shows changed or opened from files';
     const may = ['busk', ...(g.rules.record ? ['record their own cues'] : []), ...(g.rules.patch ? ['patch'] : []), ...(g.rules.lists ? ["change the house's lists"] : []), ...(g.rules.boxes ? ['change the boxes'] : []), ...(g.rules.safety ? ['change the safety settings'] : [])];
     const not = [...(!g.rules.patch ? ['patch'] : []), ...(!g.rules.lists ? ["the house's lists"] : []), ...(!g.rules.boxes ? ['boxes'] : []), ...(!g.rules.safety ? ['safety'] : [])];
     return `the guest can ${may.length > 1 ? `${may.slice(0, -1).join(', ')} and ${may[may.length - 1]}` : may[0]}${not.length ? `, not ${not.join(', ')}` : ''}`;
@@ -105,7 +146,10 @@ export class Guest {
   // the house had it. Null when nothing had to be (or there's no guest, or it's not the house show).
   guard(json: string): { json: string; said: string[] } | null {
     const g = this.state;
-    if (!g || this.app.showId !== g.house) return null;
+    if (!g) return null;
+    // (play only: on any show, what can't be changed stays as it was before this change, R38-9)
+    if (g.kind === 'volunteer') { if (this.app.lastSnap) this.base = JSON.parse(this.app.lastSnap) as Show; }
+    else if (this.app.showId !== g.house) return null;
     // (the house version gone: the show as it was before this change is the house's from now on,
     // so the guard stays on, R38-4)
     if (!this.base && this.missing && this.app.lastSnap) this.base = JSON.parse(this.app.lastSnap) as Show;
@@ -117,17 +161,17 @@ export class Guest {
       if (s.fixtures.map(key).join('\n') !== base.fixtures.map(key).join('\n')) {
         const now = new Map(s.fixtures.map((f) => [f.id, f]));
         s.fixtures = base.fixtures.map((b) => { const f = now.get(b.id); return f ? { ...f, typeId: b.typeId, mode: b.mode, universe: b.universe, address: b.address } : b; });
-        said.push(SAID.patch);
+        said.push(this.said('patch'));
       }
-      if (JSON.stringify(s.fixtureTypes) !== JSON.stringify(base.fixtureTypes)) { s.fixtureTypes = base.fixtureTypes; if (!said.includes(SAID.patch)) said.push(SAID.patch); }
+      if (JSON.stringify(s.fixtureTypes) !== JSON.stringify(base.fixtureTypes)) { s.fixtureTypes = base.fixtureTypes; if (!said.includes(this.said('patch'))) said.push(this.said('patch')); }
     }
     if (!g.rules.boxes && JSON.stringify(s.outputs) !== JSON.stringify(base.outputs)) {
       // (the boxes connected now stay: a show file's own were already left out, R32-3)
       s.outputs = { ...base.outputs, devices: this.app.show.outputs.devices.length ? JSON.parse(JSON.stringify(this.app.show.outputs.devices)) : base.outputs.devices };
-      if (JSON.stringify(s.outputs) !== JSON.stringify(JSON.parse(json).outputs)) said.push(SAID.boxes);
+      if (JSON.stringify(s.outputs) !== JSON.stringify(JSON.parse(json).outputs)) said.push(this.said('boxes'));
     }
     if (!g.rules.record) {
-      if (JSON.stringify(s.cueLists) !== JSON.stringify(base.cueLists)) { s.cueLists = base.cueLists; said.push(SAID.record); }
+      if (JSON.stringify(s.cueLists) !== JSON.stringify(base.cueLists)) { s.cueLists = base.cueLists; said.push(this.said('record')); }
     } else if (!g.rules.lists) {
       let changed = false;
       const lists = s.cueLists.filter((l) => !g.lists.includes(l.id));
@@ -135,13 +179,13 @@ export class Guest {
       const house = base.cueLists.filter((l) => g.lists.includes(l.id));
       for (const l of house) { const now = s.cueLists.find((x) => x.id === l.id); if (!now || JSON.stringify(now) !== JSON.stringify(l)) changed = true; }
       if (s.cueLists.slice(0, house.length).map((l) => l.id).join() !== house.map((l) => l.id).join()) changed = true;
-      if (changed) { s.cueLists = [...house, ...lists]; said.push(SAID.lists); }
+      if (changed) { s.cueLists = [...house, ...lists]; said.push(this.said('lists')); }
     }
     if (!g.rules.safety) {
       let changed = false;
       const st = s.settings as Record<string, unknown>, bs = base.settings as Record<string, unknown>;
       for (const k of SAFETY) if (JSON.stringify(st[k]) !== JSON.stringify(bs[k])) { changed = true; if (bs[k] === undefined) delete st[k]; else st[k] = bs[k]; }
-      if (changed) said.push(SAID.safety);
+      if (changed) said.push(this.said('safety'));
     }
     return said.length ? { json: JSON.stringify(s), said } : null;
   }
@@ -151,11 +195,15 @@ export class Guest {
   async end(): Promise<boolean> {
     const g = this.state, app = this.app;
     if (!g) return true;
+    const vol = g.kind === 'volunteer';
     if (g.pin) {
-      const pin = await ui.ask('End guest mode', '', { label: 'PIN', ok: 'End guest mode', digits: true, pin: true, body: `The house PIN puts "${g.label}" back.` });
+      const pin = vol ? await ui.ask('End play only', '', { label: 'PIN', ok: 'End play only', digits: true, pin: true, body: 'For the person in charge: the PIN set when play only was switched on.' })
+        : await ui.ask('End guest mode', '', { label: 'PIN', ok: 'End guest mode', digits: true, pin: true, body: `The house PIN puts "${g.label}" back.` });
       if (pin === null) return false;
-      if (!pinMatches(g.pin, pin)) { ui.toast('That isn\'t the PIN: guest mode goes on', 4000); return false; }
+      if (!pinMatches(g.pin, pin)) { ui.toast(vol ? "That isn't the PIN: play only goes on" : 'That isn\'t the PIN: guest mode goes on', 4000); return false; }
     }
+    // (play only: nothing to put back, the show is as it was)
+    if (vol) { this.clear(); ui.toast('Play only ended: the show can be changed again', 5000); return true; }
     if (app.showId !== g.house) {
       if (!app.shows.some((s) => s.id === g.house)) { ui.warn(`The house show "${g.houseName}" is gone from this browser: guest mode ends, nothing to put back`, 10000); this.clear(); return true; }
       await app.openShow(g.house);

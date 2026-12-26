@@ -223,7 +223,8 @@ export const WAS_ARMED = kept('luxdmx.seq.wasArmed', 1, false, { 1: boolFromText
 // over a reload too
 // guest mode (R32-4, app/guest.svelte.ts): who the house show is, its pinned version, what a guest may
 // do, the PIN's hash; null when there's no guest. This browser's (a power cut comes back in guest mode)
-export interface GuestKept { house: string; houseName: string; version: string; label: string; rules: { record: boolean; patch: boolean; boxes: boolean; lists: boolean; safety: boolean }; pin?: string; lists: string[]; at: string }
+// (kind 'volunteer': the Sunday volunteer's play only, R38-9: no house version, nothing to put back; boss: who to ask for changes)
+export interface GuestKept { house: string; houseName: string; version: string; label: string; rules: { record: boolean; patch: boolean; boxes: boolean; lists: boolean; safety: boolean }; pin?: string; lists: string[]; at: string; kind?: 'volunteer'; boss?: string }
 const isGuest = (v: unknown) => v === null || (isObj(v) && typeof (v as GuestKept).house === 'string' && typeof (v as GuestKept).version === 'string' && isObj((v as GuestKept).rules) && Array.isArray((v as GuestKept).lists));
 export const GUEST = kept<GuestKept | null>('luxdmx.seq.guest', 1, null, {}, isGuest);
 // who's on today (R38-8): a name, and when somebody last touched the page; gone after 12 hours of nothing

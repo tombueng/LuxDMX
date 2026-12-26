@@ -27,6 +27,8 @@
   const built = new Set<View>();
   let warm = $state<View[]>([]);
   const open = $derived.by(() => { built.add(app.view); for (const v of warm) built.add(v); return new Set(built); });
+  // play only, the Sunday volunteer (R38-9): Live and nothing else, never editing
+  $effect(() => { if (app.playOnly) { if (app.view !== 'live') app.view = 'live'; if (app.editPage) app.editPage = false; } });
   // (focus never stays in a view that went away: it goes to the page, as when it was taken down)
   $effect(() => {
     const v = app.view;
