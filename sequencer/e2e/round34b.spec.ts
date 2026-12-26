@@ -164,7 +164,7 @@ test('R34-10 Shows: who each show is for, a search over names and clients, sorte
   // the client is in the show's file too
   const file = await page.evaluate(() => JSON.parse((window as any).__luxdmx.fileText()));
   expect(file.meta.client).toBe('Bakery Huber');
-  expect(file.formatVersion).toBe('1.13.0');
+  expect(file.formatVersion).toBe('1.14.0');
   // the sort is kept over a reload
   await page.reload();
   await page.locator('.top .show').click();

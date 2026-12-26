@@ -12,7 +12,7 @@ export interface MenuItem {
   run?: () => unknown;
 }
 
-export type ModalName = 'welcome' | 'myLights' | 'shows' | 'addFixtures' | 'gallery' | 'effects' | 'shortcuts' | 'palette' | 'guide' | 'monitor' | 'fogTimer' | 'patchCheck' | 'remote' | 'schedule' | 'rig' | 'handover' | 'bom' | 'houseDesk' | 'versions' | 'notes' | 'basics' | 'guest' | 'fitRig' | 'patchCsv' | 'myFixtures' | 'myLooks';
+export type ModalName = 'welcome' | 'myLights' | 'shows' | 'addFixtures' | 'gallery' | 'effects' | 'shortcuts' | 'palette' | 'guide' | 'monitor' | 'fogTimer' | 'patchCheck' | 'remote' | 'schedule' | 'rig' | 'handover' | 'bom' | 'houseDesk' | 'versions' | 'notes' | 'basics' | 'guest' | 'fitRig' | 'patchCsv' | 'myFixtures' | 'myLooks' | 'patchFrom';
 import { DIM, SUN, HINTS, HOLD_UPDATES, STAGE_3D, STAGE_WORDS, ZOOM } from '../store/kept';
 
 class Ui {
@@ -36,7 +36,10 @@ class Ui {
   // First steps (ui/Basics.svelte, R32-10/11): finding the box, box to light, nothing lights up, the words
   basicsTab = $state<'box' | 'wiring' | 'dark' | 'wrong' | 'words'>('words');
   basicsWord = $state('');                    // the word it opens on (a tooltip's "more")
-  fitFrom = $state('');                       // the show whose rig a guest's show is fitted onto (ui/FitRig.svelte, R32-5)
+  versionOpen = $state('');                   // the version whose What changed Versions opens with (the start's "changes since", R38-8)
+  guestKind = $state<'volunteer' | 'guest' | ''>('');   // what the guest dialog opens on (R38-9; '' : by the show)
+  fitFrom = $state('');
+  patchFrom = $state('');                     // the show whose patch Bring the patch over offers (ui/PatchFrom.svelte, R38-10)                       // the show whose rig a guest's show is fitted onto (ui/FitRig.svelte, R32-5)
   replace = $state<string | null>(null);     // a light another one takes the place of (ui/ReplaceLight.svelte)
   patchMany = $state<string[] | null>(null); // ...or the lights patched together
   replaceMany = $state<string[] | null>(null); // several lights swapped for another model at once (ui/ReplaceMany.svelte)

@@ -68,10 +68,16 @@ import { copyClip, readClip } from './store/clipboard';
 import { mendFixtureType } from './model/mend';
 import { History, hashText } from './app/history';
 import { Versions, versionWhen, whySaid } from './app/versions.svelte';
+import { Rota } from './app/rota.svelte';
+import { Variants } from './app/variants.svelte';
+import { basedOnOf, type PatchPlan } from './model/variant';
 import { readVersion } from './store/versions';
 import { compareShows, type Comparison } from './model/compare';
 import { NOTE_MAX, RUN_MAX, notesCsv, notesHtml, notesText } from './model/notes';
 import { openPaper } from './export/paper';
+import { LOST } from './store/kept';
+import { pickBackup } from './ui/pickBackup';
+import { countStart, type Moment as KeepMoment } from './store/keepStorage';
 import { MIDI_CLOCK, CURRENT_SHOW, FILE_SAVED, HELD, LEFT_IN_LIVE, LIVING_ROOM, OUTPUT_LOCKED_LIVE, OUTPUT_TAB, SCHEDULE_LOOKED, UNDO_TAB, WAS_ARMED, BOX_HANDED, MY_LOOKS } from './store/kept';
 import { Senders } from './app/boxShare.svelte';
 import { Guest } from './app/guest.svelte';
@@ -685,7 +691,14 @@ class App {
   // The undo history (app/history.ts): the show's text now (lastSnap) and patches back and forward
   readonly history = new History(UNDO_DEPTH, UNDO_BYTES);
   // Older copies of the show, kept by themselves (app/versions.svelte.ts, store/versions.ts)
-  readonly versions = new Versions(() => this.showId);
+  readonly versions = new Versions(() => this.showId, (show, list) => { if (this.clearedChecked) store.notePinned(show, list.filter((v) => v.pinned).map((v) => v.label ?? `${whySaid(v).toLowerCase()} ${versionWhen(v.at)}`)); void this.rota.look(); },
+    { who: () => this.rota.name, newSession: () => this.rota.newSession() });
+  // Handing over between volunteers: who's on today, and what changed since the normal version (R38-8)
+  readonly rota = new Rota(this);
+  // A seasonal copy and its main show here: how far their patches are apart (R38-10)
+  readonly variants = new Variants(this);
+  // somebody clicked or typed: a long gap before it starts a new session (R38-8)
+  activity(now = Date.now()) { this.versions.touch(now); this.rota.touch(now); }
   // Undo starts from the show as it is now (another show, a demo that has just set itself up)
   forgetUndo() { this.history.reset(JSON.stringify(this.show)); this.canUndo = false; this.canRedo = false; }
   private recentUnis = new Map<number, number>();   // universe -> last time something was patched/driven there
@@ -753,6 +766,12 @@ class App {
   readonly guest = new Guest(this);
   readonly senders = new Senders(this.tabId, (by) => this.handOver(by ? `Another window here ("${by.show || 'a show'}") took the box` : 'Another window here took the box'));
   loadError = loadError;
+  // what the browser cleared, found at a start (R38-2): said then, and in Shows until it's
+  // acknowledged or a backup is opened
+  lost = $state<{ at: string; shows: string[]; pinned: string[]; open?: string } | null>(LOST.get());
+  clearedChecked = false;          // (the start compared the store with what it had: listings note it again from then on)
+  forgetLost() { this.lost = null; LOST.set(null); }
+  sayLost() { if (this.lost) ui.warn(store.lostText(this.lost), 60000, { label: 'Open a backup…', run: () => pickBackup() }); }
 
   constructor() {
     plainFrom(() => this.plain);       // (the cards' risk marks, all at once from the plain copy)
@@ -826,6 +845,8 @@ class App {
     };
     for (const ev of ['input', 'change', 'pointerup', 'keyup', 'drop'])
       window.addEventListener(ev, (e) => { if (!plays(e)) this.markDirty(350, false); }, { capture: true, passive: true });
+    // (any click or key, playing too: a booth laptop left open all week starts a new session on Sunday, R38-8)
+    for (const ev of ['pointerdown', 'keydown']) window.addEventListener(ev, () => this.activity(), { capture: true, passive: true });
     // Closing the tab: save what's pending (the localStorage part is immediate). No "leave the
     // page?" question: a reload picks the show up where it was, the box holds the look meanwhile,
     // and fog goes to 0 first (fogSafe).
@@ -849,6 +870,7 @@ class App {
       e.preventDefault();
       const f = e.dataTransfer.files[0];
       if (handled || !f || !/\.(json|luxdmx|qxw|zip|mvr|xml)$/i.test(f.name) || this.locked) return;
+      if (this.guest.refuseImport()) return;
       const playing = !this.quiet;
       void (async () => {
         if (playing && !(await ui.confirm(`Open "${f.name}"?`, 'The show playing now stops (it stays in Shows).', 'Open it', false))) return;
@@ -1204,6 +1226,8 @@ class App {
   // Startup, before the screen is drawn: the show from IndexedDB if it has one newer than the quick
   // localStorage copy (or there was no usable copy), so that copy can never overwrite it.
   async init() {
+    await store.checkCleared(this, fromLocal);        // (before anything is written: what the browser cleared, R38-2)
+    countStart(); void this.keepShows('start');       // (asked again every few starts, R38-7)
     void this.guest.load();                 // (guest mode after a reload: the house version it guards)
     setOutputs(() => this.show.outputs);   // (what goes out from the page: the show's sACN priority, what's left to a house desk)
     let stored: string | undefined;
@@ -1366,13 +1390,19 @@ class App {
   // the meta put in), not parsed and written out again; the long way when that can't be done.
   pendingHead: { json: string; cells: boolean; head: ShowHead } | null = null;
   saveFailed = $state(false);
+  // the store refused the last save and only the quick copy in localStorage has it (R38-1): not
+  // saved, and kept aside before another show opens
+  quickOnly = $state(false);
+  retryTimer: ReturnType<typeof setTimeout> | undefined;
+  keepAsideShows() { return store.keepAsideShows(this); }
+  retryKeep() { return store.retryKeep(this); }
   savedAt = 0;                      // when this show was last saved (the save stamps a copy, the show on screen keeps its old meta)
   forPaper(): Show { return store.forPaper(this); }
   saidSaveFailed = false;
   private setLocal(text: string) { return store.setLocal(this, text); }
   metaOf(show = this.show, id = this.showId): ShowMeta { return store.metaOf(this, show, id); }
   refreshShows() { return store.refreshShows(this); }
-  keepShows() { return store.keepShows(this); }
+  keepShows(moment?: KeepMoment) { return store.keepShows(this, moment); }
   isBlank(): boolean { return store.isBlank(this); }
   openShow(id: string) { return store.openShow(this, id); }
   sayRepaired(notes: string[]) { return store.sayRepaired(this, notes); }
@@ -1638,7 +1668,7 @@ class App {
         reconcile(this.show, rawTypes(JSON.parse(g.json) as Show), { moved: false });
         this.pointAtWhatIs(); this.engine.refresh();
         json = JSON.stringify(this.show);
-        ui.toast(`Guest mode: ${g.said.join('; ')}. The house operator ends guest mode (the padlock on Live, or the Guest chip at the top).`, 6000);
+        ui.toast(`${this.guest.word()}: ${g.said.join('; ')}. ${this.guest.endHow()}`, 6000);
       }
     }
     if (fromTimer) this.thread.showJsonIs(json, true);
@@ -1647,7 +1677,7 @@ class App {
     this.changedAt = new Date().toISOString();
     const before = this.lastSnap;
     this.history.push(json);
-    if (before) this.versions.stepped(this.showId, before);
+    if (before) { this.versions.stepped(this.showId, before); this.rota.changed(); this.rota.maybeAsk(); }
     this.progMark = JSON.stringify(this.programmer);
     this.rev++;
     this.canUndo = true; this.canRedo = false;
@@ -1909,7 +1939,10 @@ class App {
   // The show goes back to a version: one undo step, and the show as it is now kept as a version
   // first. The boxes, the show's own id and name, and a lock's PIN stay as they are now (they're
   // this computer's and this show's, not its history).
-  async restoreVersion(id: string, said?: string, undone?: () => void): Promise<boolean> {
+  async restoreVersion(id: string, said?: string | ((kept: boolean) => string), undone?: () => void, ending = false): Promise<boolean> {
+    // (guest mode: the house show isn't taken back to another version by a guest, R38-3; ending guest
+    // mode does exactly that, with the PIN)
+    if (!ending && this.guest.refuseHouse(this.showId, 'taken back to another version')) return false;
     const v = this.versions.list.find((x) => x.id === id);
     const text = await readVersion(id);
     if (!text) { ui.warn('That version is gone from this browser', 6000); return false; }
@@ -1917,7 +1950,17 @@ class App {
     try { back = parseShow(text); } catch (e) { ui.warn(`That version can't be opened (${(e as Error).message})`, 8000); return false; }
     this.checkpoint();
     const when = v ? versionWhen(v.at) : 'that version';
-    void this.versions.keep(this.showId, this.lastSnap, 'restore', `Before going back to ${when}`);
+    // (the show as it is now kept first, and only said when it really was: a full store kept nothing
+    // and the toast said it had, R38-5)
+    const kept = !!(await this.versions.keep(this.showId, this.lastSnap, 'restore', `Before going back to ${when}`));
+    let file = false;
+    if (!kept) {
+      const c = await ui.choose("Couldn't keep the show as it is now",
+        "The browser's storage is full, so the show as it is now can't be kept as a version before going back. Undo would be the only way back to it, and Undo is gone when the tab closes. Save it as a file first?",
+        'Save as file, then go back', 'Go back anyway');
+      if (c === null) return false;
+      if (c === 'ok') { this.exportShow(); file = true; }
+    }
     back.outputs.devices = $state.snapshot(this.show.outputs.devices) as Show['outputs']['devices'];
     back.meta = { ...($state.snapshot(this.show.meta) as Show['meta']) };
     if (this.show.settings.lockPin) back.settings.lockPin = this.show.settings.lockPin; else delete back.settings.lockPin;
@@ -1927,7 +1970,9 @@ class App {
     this.pointAtWhatIs();
     this.engine.refresh();
     this.checkpoint();
-    ui.toast(said ?? `Back to the version of ${when}${v ? ` (${whySaid(v).toLowerCase()})` : ''}. The show as it was is kept as a version, and Undo takes this back`, 8000, { label: 'Undo', run: () => { this.undo(); undone?.(); } });
+    const how = kept ? 'The show as it was is kept as a version' : file ? 'The show as it was is in your downloads (not in Versions: the storage is full)' : "The show as it was couldn't be kept (the storage is full)";
+    const line = typeof said === 'function' ? said(kept) : said ?? `Back to the version of ${when}${v ? ` (${whySaid(v).toLowerCase()})` : ''}. ${how}, and Undo takes this back`;
+    ui.toast(line, 8000, { label: 'Undo', run: () => { this.undo(); undone?.(); } });
     return true;
   }
   // One bridge per box in the show; boxes that stay keep their connection.
@@ -2295,6 +2340,56 @@ class App {
     this.engine.refresh();
     this.markDirty(0);
     return { carried, left, lost, added };
+  }
+  // A seasonal copy takes its main show's patch (R38-10, model/variant.ts; ui/PatchFrom.svelte): the
+  // main show's lights as they're set up there (another type or mode refits their looks as a type
+  // change does), its lights this copy hasn't (dark in the looks), the ones it got from the main show
+  // and the main show no longer has go (with their part of the looks), its groups. The copy's own
+  // lights and its cues, presets, lists and pages stay. One Undo; `meta.basedOn` says they're alike now.
+  bringPatch(main: Show, plan: PatchPlan): { changed: number; added: number; removed: number; groups: number } {
+    this.checkpoint();
+    const mf = new Map(main.fixtures.map((f) => [f.id, f]));
+    const typeIds = new Map<string, string>();
+    const typeHere = (id: string) => {
+      if (!typeIds.has(id)) { const t = main.fixtureTypes.find((x) => x.id === id) ?? this.types.get(id); typeIds.set(id, !t ? '' : t.source === 'generic' || this.show.fixtureTypes.some((x) => x.id === t.id) ? t.id : this.addType(t, false)); }
+      return typeIds.get(id)!;
+    };
+    let changed = 0;
+    for (const id of plan.changed) {
+      const f = this.show.fixtures.find((x) => x.id === id), h = mf.get(id);
+      if (!f || !h) continue;
+      const tid = typeHere(h.typeId), to = tid ? this.types.get(tid) : undefined;
+      if (!to) continue;
+      if (f.typeId !== tid || f.mode !== h.mode) this.swapType(f, to, h.mode, false);
+      const rec = f as unknown as Record<string, unknown>, from = JSON.parse(JSON.stringify(h)) as Record<string, unknown>;
+      for (const k of Object.keys(rec)) if (k !== 'id' && k !== 'typeId' && k !== 'mode' && !(k in from)) delete rec[k];
+      for (const [k, v] of Object.entries(from)) if (k !== 'id' && k !== 'typeId' && k !== 'mode') rec[k] = v;
+      changed++;
+    }
+    for (const id of plan.removed) this.removeFixture(id);
+    let added = 0;
+    for (const h of plan.added) {
+      const tid = typeHere(h.typeId);
+      if (!tid) continue;
+      const c = JSON.parse(JSON.stringify(h)) as Fixture;
+      c.typeId = tid;
+      if (this.show.fixtures.some((x) => x.id === c.id)) c.id = newId('f');
+      this.show.fixtures.push(c); added++;
+    }
+    for (const g of plan.groups) {
+      const fixtures = g.fixtures.filter((id) => this.show.fixtures.some((f) => f.id === id));
+      const i = this.show.groups.findIndex((x) => x.id === g.id), n = { ...JSON.parse(JSON.stringify(g)), fixtures } as Group;
+      if (i >= 0) this.show.groups[i] = n; else this.show.groups.push(n);
+    }
+    numberFixtures(this.show.fixtures);
+    this.show.meta.basedOn = basedOnOf(main);
+    this.prune();
+    this.pointAtWhatIs();
+    this.sayOutOfRange();
+    this.engine.refresh();
+    this.markDirty(0);
+    void this.variants.look();
+    return { changed, added, removed: plan.removed.length, groups: plan.groups.length };
   }
   // A light that becomes another kind (a PAR replaced by a flame projector) gets that kind's name, so
   // "Armed: PAR 4 can fire now" doesn't name a PAR. Another PAR for a PAR keeps its name.
@@ -4021,6 +4116,8 @@ class App {
   get pages(): Page[] { return live.pages(this); }
   generated: { show: Show; rev: number; go: string; pages: Page[] } | null = null;
   get locked() { return live.locked(this); }
+  // the Sunday volunteer's play only (R38-9, app/guest.svelte.ts): Live only, nothing edited
+  get playOnly() { return this.guest.playOnly; }
   lockShow(on: boolean) { return live.lockShow(this, on); }
   unlockByLink() { return live.unlockByLink(this); }
   pinLock(): Promise<boolean> { return live.pinLock(this); }
@@ -4588,7 +4685,7 @@ class App {
   freeSongSpace(quiet = false): Promise<{ removed: number; bytes: number } | undefined> { return files.freeSongSpace(this, quiet); }
   shareShow() { return files.shareShow(this); }
   markFileSaved(ids: string[]) { return files.markFileSaved(this, ids); }
-  backupAll() { return files.backupAll(this); }
+  backupAll(o?: { media?: boolean }) { return files.backupAll(this, o); }
   restoreBackup(file: File | Uint8Array): Promise<Restored> { return files.restoreBackup(this, file); }
   printCueSheet(only?: string) { return files.printCueSheet(this, only); }
   handover(): Handover { return files.handover(this); }

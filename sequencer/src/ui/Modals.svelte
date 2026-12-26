@@ -40,6 +40,7 @@
     PatchCsv: lazy(() => import('./PatchCsv.svelte')),
     MyFixtures: lazy(() => import('./MyFixtures.svelte')),
     MyLooks: lazy(() => import('./MyLooks.svelte')),
+    PatchFrom: lazy(() => import('./PatchFrom.svelte')),
   };
   import { app } from '../app.svelte';
   import { ui } from './ui.svelte';
@@ -58,10 +59,10 @@
   function key(e: KeyboardEvent) {
     const tag = (e.target as HTMLElement).tagName;
     const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (e.target as HTMLElement).isContentEditable;
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); if (!app.locked) ui.modal = ui.modal === 'palette' ? null : 'palette'; }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); if (!app.locked && !app.playOnly) ui.modal = ui.modal === 'palette' ? null : 'palette'; }
     else if (!typing && e.key === '?' && !ui.modal) { e.preventDefault(); ui.modal = 'shortcuts'; }
     // Alt+N: a designer's note at the cue on stage, from anywhere (not while typing, not locked)
-    else if (e.code === 'KeyN' && e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && !typing && !app.locked && !ui.noteBox) { e.preventDefault(); ui.noteBox = { at: app.noteCueNow() }; }
+    else if (e.code === 'KeyN' && e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && !typing && !app.locked && !app.playOnly && !ui.noteBox) { e.preventDefault(); ui.noteBox = { at: app.noteCueNow() }; }
   }
 </script>
 
@@ -78,6 +79,7 @@
 {:else if ui.modal === 'guide'}<Lazy of={L.Guide} modal onclose={close} />
 {:else if ui.modal === 'basics'}<Lazy of={L.Basics} modal onclose={close} />
 {:else if ui.modal === 'guest' && !app.locked}<Lazy of={L.GuestDialog} modal onclose={close} />
+{:else if ui.modal === 'patchFrom' && !app.locked && !app.playOnly}<Lazy of={L.PatchFrom} modal onclose={close} />
 {:else if ui.modal === 'fitRig' && !app.locked}<Lazy of={L.FitRig} modal onclose={close} />
 {:else if ui.modal === 'patchCsv' && !app.locked}<Lazy of={L.PatchCsv} modal onclose={close} />
 {:else if ui.modal === 'myFixtures' && !app.locked}<Lazy of={L.MyFixtures} modal onclose={close} />
@@ -89,7 +91,7 @@
 {:else if ui.modal === 'handover'}<Lazy of={L.HandOver} modal onclose={close} />
 {:else if ui.modal === 'schedule'}<Lazy of={L.ScheduleDialog} modal onclose={close} />
 {:else if ui.modal === 'bom'}<Lazy of={L.BomDialog} modal onclose={close} />
-{:else if ui.modal === 'versions' && !app.locked}<Lazy of={L.Versions} modal onclose={close} />
+{:else if ui.modal === 'versions' && !app.locked && !app.playOnly}<Lazy of={L.Versions} modal onclose={close} />
 {:else if ui.modal === 'notes' && !app.locked}<Lazy of={L.Notes} modal onclose={close} />
 {:else if ui.modal === 'houseDesk' && !app.locked}<Lazy of={L.HouseDesk} modal onclose={close} />
 <!-- (not on a page locked for the service: scanning and patching from the rig change the show) -->

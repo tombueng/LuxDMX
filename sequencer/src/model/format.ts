@@ -8,7 +8,7 @@ import { isObj, mendShow } from './mend';
 export { mendPastedCue } from './mend';
 
 export const FORMAT = 'luxdmx-show';
-export const FORMAT_VERSION = '1.13.0';
+export const FORMAT_VERSION = '1.14.0';
 export const MIN_READER = '1.0.0';
 // 'cells': cues, presets, groups or effects with single cells of pixel lights (a reader that
 // doesn't know them would play those looks wrong: it must refuse the file)
@@ -79,6 +79,9 @@ const MIGRATIONS: { from: string; to: string; run: (s: any) => any }[] = [
   // paperwork (`purpose`, `position`, `gel`, `circuit`, `notes`): new and optional, nothing to change
   // (a show without a block tracks through to the end as before)
   { from: '1.12.0', to: '1.13.0', run: (s) => s },
+  // 1.14.0 added `meta.basedOn` (a copy of another show, the patch brought over from it, R38-10): new
+  // and optional, nothing to change
+  { from: '1.13.0', to: '1.14.0', run: (s) => s },
 ];
 
 // `notes`, when given, collects what had to be mended to open the file, in plain words (see mend).

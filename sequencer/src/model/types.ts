@@ -394,7 +394,10 @@ export interface Show {
   requiredFeatures: string[];       // a reader that doesn't know one of these must refuse
   // id: the show's own id, the same on every laptop it goes to (a copy kept as well gets a new one);
   // modified: when it was last saved; changed: when something in it last changed (R27-2)
-  meta: { name: string; created: string; modified: string; app: string; id?: string; changed?: string; client?: string };   // client (1.9.0): who the show is for, the venue (Shows lists, searches and sorts by it)
+  meta: { name: string; created: string; modified: string; app: string; id?: string; changed?: string; client?: string;   // client (1.9.0): who the show is for, the venue (Shows lists, searches and sorts by it)
+    // basedOn (1.14.0): a copy of another show (the Christmas copy of "Sunday service", model/variant.ts):
+    // the main show's own id and name, when they were last alike, and the lights the main show had then
+    basedOn?: { id: string; name: string; at: string; lights?: string[] } };
   fixtureTypes: FixtureType[];      // every non-generic type the show uses, so it's self-contained
   fixtures: Fixture[];
   groups: Group[];

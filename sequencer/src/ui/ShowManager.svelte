@@ -16,6 +16,10 @@
   import { isNewer, updateForNewer, updateLabel } from './newerFile';
   import { SHOW_SORT } from '../store/kept';
   import { atRisk, nudgeOff, nudgeText, putOff } from './backupNudge';
+  import { safariClears } from '../store/keepStorage';
+  import { lostText } from '../app/persist.svelte';
+  import { pickBackup } from './pickBackup';
+  import HandoverBar from './HandoverBar.svelte';
 
   let { onclose }: { onclose: () => void } = $props();
   let renaming = $state<string | null>(null);
@@ -42,6 +46,15 @@
   let start = $state(START_WITH.get());
 
   $effect(() => { app.refreshShows(); });
+  // (Shows opened: a moment to ask the browser again to keep them for good, at most once an hour, R38-7)
+  $effect(() => { void app.keepShows('shows'); });
+  async function askKeep() {
+    const r = await app.keepShows('hand');
+    ui.toast(r ? 'The browser keeps these shows for good now' : r === false ? "The browser still says it may clear them. Browsers decide that by how much a site is used: installing the app (or putting it on the Home Screen) helps. A backup is the sure way." : "This browser doesn't say whether it keeps them: a backup is the sure way", 9000);
+  }
+  // the songs and 3D venues in the backup too (R38-6): they're megabytes, so a tick, with their size
+  let withMedia = $state(false);
+  const safari = safariClears();
   // What the songs take here (R33-10): looked at when the dialog opens and after a show is deleted
   // or space is freed, with the browser's own count when it has one. Which of them nothing uses is
   // only worked out on Free up space (it reads every show and version here: not on every opening).
@@ -125,43 +138,61 @@
 <Modal title="Shows" {onclose} wide>
   <p class="hint">Shows are saved in this browser automatically. Save one as a file to move it to another computer, or back them all up in one file.</p>
   <div class="row new">
-    <button class="primary" onclick={fresh}><Icon name="plus" />New show…</button>
-    <button onclick={() => fileInput.click()} title="A LuxDMX show (.json, or .zip with its songs), a QLC+ workspace (.qxw) or a rig from CAD or a desk (MVR: Vectorworks, grandMA3, Capture...)"><Icon name="upload" />Open a show file…</button>
+    <!-- (play only, the Sunday volunteer: no new shows, nothing opened from a file, R38-9) -->
+    {#if !app.playOnly}<button class="primary" onclick={fresh}><Icon name="plus" />New show…</button>{/if}
+    {#if !app.playOnly}<button onclick={() => fileInput.click()} title="A LuxDMX show (.json, or .zip with its songs), a QLC+ workspace (.qxw) or a rig from CAD or a desk (MVR: Vectorworks, grandMA3, Capture...)"><Icon name="upload" />Open a show file…</button>{/if}
     <button onclick={() => app.exportShow()}><Icon name="download" />Save as file</button>
-    {#if !app.locked}<button onclick={() => (ui.modal = 'versions')} title="Older copies of this show, kept by themselves: what changed since, and going back to one"><Icon name="clock" />Versions of this show…</button>{/if}
+    {#if !app.locked && !app.playOnly}<button onclick={() => (ui.modal = 'versions')} title="Older copies of this show, kept by themselves: what changed since, and going back to one"><Icon name="clock" />Versions of this show…</button>{/if}
     {#if storedOf(app.show).songs.length || storedOf(app.show).model}<button onclick={() => app.exportShowWithSongs()} title="The show and its songs' audio (and your own 3D venue) in one .zip, for another computer"><Icon name="download" />Save with its songs</button>{/if}
     <button onclick={() => app.shareShow()} title="The share sheet where there is one (tablet, phone), the download otherwise"><Icon name="upload" />Send to another device</button>
     <button onclick={async () => { const s = await app.exportQxw(); if (s.length) ui.toast(`Saved for QLC+. Not included: ${s.join(', ')}`, 8000); }} title="A QLC+ workspace: fixtures, a scene per cue, a chaser per cue list, moves as EFX"><Icon name="download" />Save for QLC+ (.qxw)</button>
     {#if app.show.fixtures.length}<button onclick={async () => { const r = await app.exportMvr(); ui.toast(`Saved as MVR: ${r.lights} light${r.lights === 1 ? '' : 's'}${r.trusses ? `, ${r.trusses} truss pieces` : ''}${r.decks ? `, ${r.decks} deck${r.decks === 1 ? '' : 's'}` : ''}${r.absent ? ` (${r.absent} not here tonight left out)` : ''}. Vectorworks, grandMA3, Capture and the like open it`, 7000); }} title="My Virtual Rig (.mvr): the lights with their places, turns, numbers and addresses, and the trusses, for Vectorworks, grandMA3, Capture, Depence..."><Icon name="download" />Save as MVR (CAD, desks)</button>
     <button onclick={() => app.exportDxf()} title="The plan from above as a DXF drawing in metres: a circle and a label per light, the trusses, the stage edge"><Icon name="download" />Plan as DXF</button>{/if}
     <!-- (a guest's show on the house lights: their lights mapped onto the house show's, R32-5) -->
-    {#if !app.locked && app.show.fixtures.length && app.shows.some((x) => x.id !== app.showId && x.fixtures > 0)}<button onclick={() => { ui.fitFrom = ''; ui.modal = 'fitRig'; }} title="A guest's show on the house lights: each of its lights onto one of another show's (by kind and place, a table to change), the looks carried over"><Icon name="link" />Play it on another show's rig…</button>{/if}
+    {#if !app.locked && !app.playOnly && app.show.fixtures.length && app.shows.some((x) => x.id !== app.showId && x.fixtures > 0)}<button onclick={() => { ui.fitFrom = ''; ui.modal = 'fitRig'; }} title="A guest's show on the house lights: each of its lights onto one of another show's (by kind and place, a table to change), the looks carried over"><Icon name="link" />Play it on another show's rig…</button>{/if}
+    <!-- (a seasonal copy takes the main show's patch, R38-10) -->
+    {#if !app.locked && !app.playOnly && app.shows.some((x) => x.id !== app.showId && x.fixtures > 0)}<button onclick={() => { ui.patchFrom = ''; ui.modal = 'patchFrom'; }} title="For a copy of another show (Christmas from Sunday): take that show's lights, addresses and groups; the cues stay"><Icon name="link" />Bring the patch over…</button>{/if}
     {#if app.show.fixtures.length}<button onclick={() => (ui.modal = 'bom')} title="What the rig of this show costs to rent or to buy, with truss, cables and crew: a parts list to export"><Icon name="grid" />Rig costs and parts list</button>{/if}
     <input type="file" accept=".json,application/json,.qxw,.zip,application/zip,.mvr,.xml" bind:this={fileInput} onchange={load} hidden />
     {#if err}<span class="err">{err}</span>{#if newer}<button class="primary" onclick={() => void updateForNewer()}>{updateLabel()}</button>{/if}{/if}
   </div>
 
+  <HandoverBar where="shows" />
+  {#if app.variants.main?.n && !app.playOnly}
+    <!-- (the open show is a copy, and its main show has patch changes it hasn't got, R38-10) -->
+    <p class="nudge variant" role="note">“{app.variants.main.name}” has {app.variants.main.n} patch change{app.variants.main.n === 1 ? '' : 's'} this copy hasn't got. <button class="sm primary" onclick={() => { ui.patchFrom = app.variants.main?.id ?? ''; ui.modal = 'patchFrom'; }}>See them and bring them over…</button></p>
+  {/if}
+  {#if app.playOnly}<p class="nudge" role="note">Play only: shows can be opened and saved as files here, not changed, copied, deleted or brought in. {app.guest.endHow()}</p>{:else}
   <label class="opens">When the app opens: <select value={start} onchange={(e) => { start = (e.currentTarget as HTMLSelectElement).value as typeof start; START_WITH.set(start); }} aria-label="When the app opens">
     <option value="mine">my show (the demo until I have one)</option><option value="demo">always the demo show</option><option value="empty">an empty show</option><option value="last">what was open last</option>
-  </select> <button class="ghost link" onclick={() => { onclose(); void playDemo(true, true); }}>Play the demo with its intro</button></label>
+  </select> <button class="ghost link" onclick={() => { onclose(); void playDemo(true, true); }}>Play the demo with its intro</button></label>{/if}
 
   <h2>In this browser</h2>
+  {#if app.lost}
+    <!-- (the browser cleared what was kept, R38-2: said here until it's acknowledged or a backup is opened) -->
+    <div class="lost" role="alert"><span>{lostText(app.lost)}</span>
+      <button class="sm primary" onclick={() => pickBackup()}><Icon name="upload" />Open a backup…</button> <button class="sm ghost" onclick={() => app.forgetLost()}>Got it</button></div>
+  {/if}
   {#if risky.length}
     <p class="nudge" role="note">{nudgeText(risky)}. <button class="sm primary" onclick={() => app.backupAll()}>Back up all shows</button> <button class="sm ghost" onclick={() => { putOff(); snoozed = true; }}>Not now</button></p>
   {/if}
   <div class="row backup">
-    <button onclick={() => app.backupAll()} title="Every show here, and My fixtures, in one .zip: keep it somewhere safe"><Icon name="download" />Back up all shows</button>
-    <button onclick={() => backupInput.click()} title="Bring back the shows of a backup: one that's here already is asked about first"><Icon name="upload" />Open a backup…</button>
+    <button onclick={() => app.backupAll({ media: withMedia })} title="Every show here, My fixtures, My looks, the pinned versions and the settings in one .zip: keep it somewhere safe"><Icon name="download" />Back up all shows</button>
+    {#if space?.songs}<label class="media"><input type="checkbox" bind:checked={withMedia} /> with the songs and 3D venues (about {mb(space.bytes)})</label>{/if}
+    {#if !app.playOnly}<button onclick={() => backupInput.click()} title="Bring back the shows of a backup: one that's here already is asked about first"><Icon name="upload" />Open a backup…</button>{/if}
     <input type="file" accept=".zip,application/zip" bind:this={backupInput} onchange={restore} hidden aria-label="Backup file" />
     {#if app.storageKept === false}<span class="keepnote" role="note">The browser may clear these one day: keep a backup.</span>{/if}
   </div>
-  {#if space?.songs || usage}
-    <div class="space" role="group" aria-label="Storage">
+  <div class="space" role="group" aria-label="Storage">
+    <!-- (the browser's answer, findable any time, with the way to ask again, R38-7) -->
+    {#if app.storageKept !== null || safari}<span class="kept">{#if app.storageKept === true}Kept for good: this browser won't clear these by itself.{:else if app.storageKept === false}Not kept for good: this browser may clear these one day. <button class="ghost link" onclick={askKeep}>Ask the browser again</button>{/if}
+      {#if safari} Safari clears a site's storage after seven days without a visit unless it's on the Home Screen (Share, then Add to Home Screen; on a Mac: File, Add to Dock).{/if}</span>{/if}
+    {#if space?.songs || usage}
       <span>{#if space?.songs}Songs kept here: {mb(space.bytes)} ({space.songs} file{space.songs === 1 ? '' : 's'}){/if}{#if space?.songs && usage} · {/if}{#if usage}everything of the app: {mb(usage.usage)} of about {mb(usage.quota)} the browser allows{/if}</span>
-      {#if space?.songs}<button class="ghost" onclick={free} disabled={freeing} title="Song files no show here uses any more (nor a version of one): they go from this browser, after a question">Free up space…</button>{/if}
-    </div>
-  {/if}
-  {#if demoSongs?.n}
+      {#if space?.songs && !app.playOnly}<button class="ghost" onclick={free} disabled={freeing} title="Song files no show here uses any more (nor a version of one): they go from this browser, after a question">Free up space…</button>{/if}
+    {/if}
+  </div>
+  {#if demoSongs?.n && !app.playOnly}
     <p class="demosongs" role="group" aria-label="Demo songs for offline">For a venue without internet: the demos' songs that aren't here yet ({demoSongs.n}, {mbOf(demoSongs.bytes)}).
       {#if keeping}<span role="status">Coming down: {keeping}</span>{:else}<button class="sm" onclick={keepDemo}>Keep the demo songs ({mbOf(demoSongs.bytes)})</button>{/if}
       {#if leanLine()}<span class="faint">This looks like a mobile or data-saving connection: better on Wi-Fi at home.</span>{/if}</p>
@@ -186,19 +217,23 @@
         {:else}
           <!-- (the dialog starts on the open show, not on New blank show: one stray Enter made a new show) -->
           <!-- svelte-ignore a11y_autofocus -->
-          <button class="title" data-show={s.id} autofocus={s.id === app.showId} ondblclick={() => startRename(s.id, s.name)} onclick={() => open(s.id)}>{s.name}</button>
+          <button class="title" data-show={s.id} autofocus={s.id === app.showId} ondblclick={() => { if (!app.guest.isHouse(s.id) && !app.playOnly) startRename(s.id, s.name); }} onclick={() => open(s.id)}>{s.name}</button>
         {/if}
         {#if clienting === s.id}
           <form onsubmit={(e) => { e.preventDefault(); void setClient(); }} class="row"><!-- svelte-ignore a11y_autofocus -->
             <input bind:value={client} autofocus placeholder="Client or venue" onblur={() => void setClient()} onkeydown={(e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); clienting = null; } }} aria-label="Client or venue, {s.name}" style="flex:1" maxlength="120" /></form>
         {:else if s.client}<div class="client">{s.client}</div>{/if}
+        {#if s.id === app.showId && app.show.meta.basedOn}<div class="faint based">copy of “{app.show.meta.basedOn.name}”</div>{/if}
         <div class="faint">{s.fixtures} fixtures · {s.cues} cues · {ago(s.modified)}{s.id === app.showId ? ' · open now' : ''}</div>
         {#if unsaved(s.id, s.modified)}<div class="faint since" title="Changed since it was last saved as a file">changed since it was saved as a file ({ago(unsaved(s.id, s.modified))})</div>{/if}
         <div class="toolbar">
+          <!-- (guest mode: the house show can't be renamed or deleted, R38-3) -->
+          {#if app.playOnly}<span class="chip orange house" title="Play only: shows aren't changed here"><Icon name="lock" size={11} />play only</span>
+          {:else if app.guest.isHouse(s.id)}<span class="chip orange house" title="Guest mode protects the house show: the house operator ends guest mode to change it"><Icon name="lock" size={11} />house show</span>{:else}
           <button class="ghost" title="Rename" aria-label="Rename {s.name}" onclick={() => startRename(s.id, s.name)}><Icon name="edit" /></button>
-          <button class="ghost" title="Client or venue" aria-label="Client or venue of {s.name}" onclick={() => { clienting = s.id; client = s.client ?? ''; }}><Icon name="group" /></button>
-          <button class="ghost" title="Duplicate" aria-label="Duplicate {s.name}" onclick={() => app.duplicateShow(s.id)}><Icon name="duplicate" /></button>
-          <button class="ghost danger" title="Delete" aria-label="Delete {s.name}" onclick={async () => { if (await ui.confirm(`Delete "${s.name}"?`, 'It goes from this browser for good, with its songs no other show here uses (files you saved are not affected). This can\'t be undone.')) app.deleteShow(s.id); }}><Icon name="trash" /></button>
+          <button class="ghost" title="Client or venue" aria-label="Client or venue of {s.name}" onclick={() => { clienting = s.id; client = s.client ?? ''; }}><Icon name="group" /></button>{/if}
+          {#if !app.playOnly}<button class="ghost" title="Duplicate" aria-label="Duplicate {s.name}" onclick={() => app.duplicateShow(s.id)}><Icon name="duplicate" /></button>{/if}
+          {#if !app.guest.isHouse(s.id) && !app.playOnly}<button class="ghost danger" title="Delete" aria-label="Delete {s.name}" onclick={async () => { if (await ui.confirm(`Delete "${s.name}"?`, 'It goes from this browser for good, with its songs no other show here uses (files you saved are not affected). This can\'t be undone.')) app.deleteShow(s.id); }}><Icon name="trash" /></button>{/if}
         </div>
       </div>
     {/each}
@@ -215,6 +250,11 @@
   .since { font-style: italic; }
   .client { font-size: .85rem; color: var(--text); }
   .find { margin: 0 0 .6rem; align-items: center; gap: .6rem; } .find input { flex: 1; max-width: 22rem; } .find label { font-size: .85rem; color: var(--muted); display: flex; gap: .35rem; align-items: center; }
+  .lost { border: 1px solid var(--red, #e5484d); border-radius: var(--radius); padding: .5rem .6rem; margin: 0 0 .6rem; font-size: .88rem; display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
+  .lost span { flex: 1; min-width: 16rem; }
+  .kept { flex-basis: 100%; }
+  .media { font-size: .82rem; color: var(--muted); display: flex; gap: .3rem; align-items: center; }
+  .house { align-self: center; }
   .nudge { border: 1px solid var(--orange); border-radius: var(--radius); padding: .45rem .6rem; margin: 0 0 .6rem; font-size: .88rem; }
   .space { font-size: .82rem; color: var(--muted); margin: -.2rem 0 .6rem; display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
   .demosongs { font-size: .82rem; color: var(--muted); margin: -.2rem 0 .6rem; display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }

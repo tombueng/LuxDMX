@@ -26,6 +26,12 @@ export function mendShow(s: any, notes: string[], d: Show): Show {
   if (s.meta.changed !== undefined && Number.isNaN(Date.parse(s.meta.changed))) delete s.meta.changed;
   // who it's for (1.9.0): words, at most 120 characters, or none
   if (s.meta.client !== undefined) { if (typeof s.meta.client === 'string' && s.meta.client.trim()) s.meta.client = s.meta.client.trim().slice(0, 120); else delete s.meta.client; }
+  // a copy of another show (1.14.0, R38-10): its id and name as words, a time, the lights as ids; else none
+  if (s.meta.basedOn !== undefined) {
+    const b = s.meta.basedOn;
+    if (!isObj(b) || typeof b.id !== 'string' || !b.id || typeof b.name !== 'string' || typeof b.at !== 'string' || Number.isNaN(Date.parse(b.at))) delete s.meta.basedOn;
+    else s.meta.basedOn = { id: b.id, name: b.name.slice(0, 200), at: b.at, ...(Array.isArray(b.lights) ? { lights: b.lights.filter((x: unknown) => typeof x === 'string') } : {}) };
+  }
   s.meta = { ...d.meta, ...s.meta };
   s.outputs = { devices: [], ...(isObj(s.outputs) ? s.outputs : {}) };
   s.outputs.devices = objects(s.outputs.devices, 'Devices', note).filter((x) => typeof x.host === 'string');

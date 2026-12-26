@@ -19,19 +19,21 @@ The rules:
 
 | What | Where | Version | Brought up to date by |
 |---|---|---|---|
-| Shows (the open one and the saved ones; a `meta` record has the list's name, last change, counts, picture, and since R34-10 `client` and `created` when the show has them: a record from before simply has none) | IndexedDB `luxdmx-sequencer`, stores `shows` and `meta`; a copy of the open one in `luxdmx.seq.show` | `formatVersion` in the show (1.3.0); the database's own version (3) | `format.ts` `MIGRATIONS` (shows), `shows.ts` `onupgradeneeded` (the database) |
-| Versions of each show (R30-3) | IndexedDB `luxdmx-versions` (a database of its own), stores `meta` (the list, index `show`) and `data` (the show's text, gzip'd by `CompressionStream` where the browser has it, else as text); up to 40 a show or 10 MB stored, the oldest go first (a pinned one, `pinned: true` in its meta, never goes and isn't counted: the house version of guest mode, R32-4, and since R35-6 every version kept by hand with *Keep a version now*). Versions come only from real edits: a tempo set live (Tap, the phone's Tap, the Tempo fader on Live, a song's tempo picked for GO) is saved with the show (`luxdmx.seq.show` and the `shows` store) and written into the Undo step it falls in, but makes no step and no version; deleted with the show; not in files or backups | the database's version (1); each version's text has its own `formatVersion` | `versions.ts` `onupgradeneeded` (the database), `format.ts` (a version from an older format, when it's compared or brought back) |
+| Shows (the open one and the saved ones; a `meta` record has the list's name, last change, counts, picture, and since R34-10 `client` and `created` when the show has them: a record from before simply has none; a seasonal copy's show text carries `meta.basedOn` since format 1.14.0, R38-10, FORMAT.md) | IndexedDB `luxdmx-sequencer`, stores `shows` and `meta`; a copy of the open one in `luxdmx.seq.show` | `formatVersion` in the show (1.3.0); the database's own version (3) | `format.ts` `MIGRATIONS` (shows), `shows.ts` `onupgradeneeded` (the database) |
+| Versions of each show (R30-3) | IndexedDB `luxdmx-versions` (a database of its own), stores `meta` (the list, index `show`) and `data` (the show's text, gzip'd by `CompressionStream` where the browser has it, else as text); up to 40 a show or 10 MB stored, the oldest go first (a pinned one, `pinned: true` in its meta, never goes and isn't counted: the house version of guest mode, R32-4, and since R35-6 every version kept by hand with *Keep a version now*). Versions come only from real edits: a tempo set live (Tap, the phone's Tap, the Tempo fader on Live, a song's tempo picked for GO) is saved with the show (`luxdmx.seq.show` and the `shows` store) and written into the Undo step it falls in, but makes no step and no version; deleted with the show (never the house version guest mode comes back to, R38-3); not in show files; the pinned ones are in a backup (R38-6). Since R38-8 a version's meta can say `by` (who was on when it was kept, "who's on today") and `normal: true` (the show's normal version, at most one a show, always pinned; unpinning takes it away); both optional, an older version without them reads as ever. When the store is full the oldest automatic ones (as it opened, while editing, before something big) of every show go first, half of them, never a pinned one or one kept by hand (`makeRoom`, R38-5) | the database's version (1); each version's text has its own `formatVersion` | `versions.ts` `onupgradeneeded` (the database), `format.ts` (a version from an older format, when it's compared or brought back) |
 | My looks (R34-9): looks kept for every show, by kind, group and place, never by fixture id | localStorage `luxdmx.seq.mylooks` | `{"v": 1}`; each look is mended as it's read (`lookLib.ts` `mendLook`: one that can't be used is left out) | `kept.ts` |
 | My fixture types (what goes in: types made or imported here, a show file's own only after **Keep in My fixtures**, a backup's; R34-8) | IndexedDB `luxdmx-sequencer`, store `types` | as in a show's `fixtureTypes` | `format.ts` (they are read like a show's types) |
 | Songs of shows, beat models | IndexedDB `luxdmx-audio` (`songs`, `models`); a song's key is a fingerprint of its bytes (`sha256-…`/`h53-…`, R33-1), older ones `<show id>:<file name>` | the database's version (2) | `audio.ts` `onupgradeneeded`; an old song key is moved to its content key when the song is first played (`player.svelte.ts` `rekey`, the old entry stays until nothing names it). A song file nothing names (no show, no version of any show, not the open show or its Undo steps) is freed by Shows' **Free up space…** and when a show is deleted (`songSweep.ts`; nothing is freed if a show or version can't be read) |
 | Songs kept for offline (a catalog song once played; the demos' songs all together only when asked for: Shows' *Keep the demo songs*, R37-2) | Cache Storage `luxdmx-songs` | the cache's name | `songCache.ts` |
 | The app itself, for offline (all of it, the parts opened later too; R37-7: the worker is registered once the page has loaded and is idle, the build's files are fetched without `cache: 'reload'`, so what the page loaded comes from the browser's own cache and isn't downloaded twice) | Cache Storage `luxdmx-sequencer-<build>` | the build | `public/sw.js`, `src/pwa.ts` (the old builds' copies go) |
+| Who's on today (R38-8): `luxdmx.seq.whoOn` a name and when somebody last touched the page (read as gone after 12 hours of nothing); `luxdmx.seq.editedBy.<show id>` who changed that show when (each name's newest change, the last 12 names), for *changes since "Normal Sunday", by Anna* | localStorage | `{"v": 1}` per key | `kept.ts` |
+| What the browser's storage did (R38): `luxdmx.seq.aside.<show id>` a show kept aside while the store is full (its meta and text, gone once the store takes it); `luxdmx.seq.showsHere` the shows the store had at its last listing, with their pinned versions' names (a start that finds some gone that weren't deleted here says the browser cleared them); `luxdmx.seq.lost` what was found cleared, until acknowledged or a backup is opened; `luxdmx.seq.persistAsked` when the browser was last asked to keep the shows for good and how many starts since (`luxdmx.seq.persist` keeps its last answer) | localStorage | `{"v": 1}` per key | `kept.ts` |
 | Settings, views, the last of each panel (among them `luxdmx.seq.showsort`, how Shows is sorted, `luxdmx.seq.backupnudge`, until when the backup nudge is put off, and `luxdmx.seq.backupnudgeSaid`, when the start last said it, and `luxdmx.seq.songsoffered`, the demo songs offered once for offline) | localStorage `luxdmx.seq.*` | `{"v": n}` per key | `kept.ts` |
 | Undo of the open show | in memory (up to 1000 steps, 30 MB); the newest (up to 300 steps, 1.5 MB) in sessionStorage `luxdmx.seq.undo` for a reload of the tab | the show's `formatVersion` inside, `v: 2` for patch steps | `app/history.ts` (whole-text steps from before are made into patches) |
 | What was playing, for a reload of the tab | sessionStorage `luxdmx.seq.playing` (written at most every 0.4 s while something runs): the lists with their cue, level and timing, effects, masters, Blackout, the view, Auto GO and its energy, ♪, and since R35 `haze: 1` while the Haze button's haze runs and `mood` (`calm` / `big` / `steady`) for the Autopilot's energy picked by hand | none: a field it doesn't know is skipped, one that's missing means off (an older tab's snapshot opens with the haze off and the energy by the music) | `app.svelte.ts` `applyPlayback`; a cold start (the tab opened again, not reloaded) plays nothing by itself and says what was on (the haze too) |
 | A show file | `<name> <date> <hh.mm>.luxdmx.json` (its `meta.id` says which show it is) | `formatVersion` | `format.ts` |
 | A show with its songs | `.luxdmx.zip` | `manifest.json` `version` (1) | `bundle.ts` |
-| Every show of a browser (a backup) | `luxdmx-backup-<date>.zip`: `shows/*.luxdmx.json`, `my-fixtures.json`, `my-looks.json` (when there are any; a backup from before has none) | `backup.json` `version` (1) | `backup.ts` (each show file by `format.ts`) |
+| Every show of a browser (a backup) | `luxdmx-backup-<date>.zip`: `shows/*.luxdmx.json`, `my-fixtures.json`, `my-looks.json` (when there are any; a backup from before has none); since R38-6 also `versions/<id>.luxdmx.json` (each show's pinned versions, their meta in the manifest), `settings.json`, `open` in the manifest, and when asked for `songs/` and `venues/` (see *A backup's manifest* below) | `backup.json` `version` (1: everything since is optional, so an older app still reads it and an older backup still opens) | `backup.ts` (each show file and version by `format.ts`) |
 | An effect add-on | `.luxdmx-effect.json` | `version` in it | `addons/package.ts` |
 | Looks on their own (My looks, Save as a file) | `<name>.luxdmx-looks.json`, several: `my-looks-<n>.luxdmx-looks.json` | `version` in it (1) | `lookLib.ts` `readLooksFile` |
 | Fixture types on their own (My fixtures, Save as a file) | `<maker model>.luxdmx-types.json`, several: `my-fixtures-<n>.luxdmx-types.json` | `version` in it (1) | `typesFile.ts` (each type by `mend.ts`) |
@@ -108,6 +110,65 @@ it is, with only the format fields (`format`, `formatVersion`, `minReaderVersion
 and parsing it and writing it out again was most of every save (70 ms an edit at 32 pixel
 universes). A text it can't do that with is made the long way (`serializeShow`). Downloaded files
 are laid out for reading unless they're over a megabyte compact (FORMAT.md).
+
+## When the browser's storage lets you down (review 38)
+
+The rule: **saved** in the top bar means the browser's store (IndexedDB) has the show, nothing less.
+
+- **The store full, localStorage with room** (R38-1): the quick copy (`luxdmx.seq.show`) still takes
+  the show, but the top bar says *not saved* and a warning says the changes are only in a quick copy,
+  with *Back up all shows*. That copy belongs to whichever show is open, so before another show opens
+  the show is put aside (`luxdmx.seq.aside.<id>`); Shows lists it, a backup has it, opening it reads it
+  from there. It goes into the store at the first chance: the next save, a show deleted, songs freed,
+  a retry a minute after the failure; each aside show is written back once a save works again. No
+  room to put it aside either: opening another show asks (save it as a file, or stay). A browser
+  with no IndexedDB at all (the store never opened) keeps the old behaviour: the quick copy is its store.
+- **The store cleared, localStorage kept** (R38-2): what Chrome does to a site that isn't kept for good
+  when the disk runs short. Every listing of the store notes its shows (and their pinned versions'
+  names) in `luxdmx.seq.showsHere`; the next start compares, before anything is written, and shows
+  missing that weren't deleted here (nor kept aside) are said, in a warning and in Shows, with *Open a
+  backup…*, until acknowledged.
+- **Guest mode** (R38-3, R38-4): the house show can't be deleted, renamed, replaced by a backup or a
+  file, or taken back to another version by a guest; deleting another show keeps the house version.
+  The house version gone (cleared, a private window's memory-only versions after a reload): the show
+  as it is becomes what's guarded, and End with the PIN always ends, keeping the show.
+- **The versions store full** (R38-5): oldest automatic versions make room first; a version that
+  still can't be kept is counted (`versions.failed`), said once for the automatic ones, and the steps
+  that promised one (Go back to this, a file or a backup replacing a show) ask before going on.
+- **Asking to keep the shows** (R38-7, `keepStorage.ts`): Chrome and Safari never prompt for
+  `persist()`, they decide by engagement, so it's asked again: first start, every 5 starts or 3 days,
+  standalone (installed) at most daily, on `appinstalled`, when the store was found cleared, Shows
+  opened (at most hourly), by hand. Never when `persistent-storage` is `denied` (Firefox remembers its
+  prompt's answer).
+
+### A backup's manifest
+
+`backup.json`, `format: "luxdmx-backup"`, `version: 1`. Every field after `shows` is optional; a
+reader ignores what it doesn't know, so backups go both ways between app versions.
+
+```json
+{
+ "format": "luxdmx-backup", "version": 1, "made": "2026-12-26T09:00:00.000Z",
+ "shows": [{ "id": "s1", "name": "Sunday service", "file": "shows/Sunday service.luxdmx.json" }],
+ "types": "my-fixtures.json", "looks": "my-looks.json",
+ "versions": [{ "file": "versions/v1.luxdmx.json", "meta": { "id": "v1", "show": "s1", "at": "…", "why": "hand", "label": "Normal Sunday", "pinned": true, "name": "Sunday service", "cues": 12, "fixtures": 20, "size": 0, "sum": "…" } }],
+ "settings": "settings.json",
+ "open": "s1",
+ "songs": [{ "key": "sha256-…", "file": "songs/1 Hymn.mp3", "name": "Hymn.mp3" }],
+ "models": [{ "key": "s1:chapel.glb", "file": "venues/1 chapel.glb", "name": "chapel.glb" }]
+}
+```
+
+- `versions`: each show's pinned versions (the house version, ones kept by hand), the version's text
+  as a show file. Put back under the show they belong to here now (a copy "(from the backup)" gets
+  them with ids of its own); one that's there already (its id, or the same text at the same time)
+  isn't put in twice.
+- `settings.json`: `holdUpdates` (Stay on this version), `dim`, `sun`, `startWith`; only these are
+  read, each of its own type, the rest left alone.
+- `open`: the show that was open; it opens after the restore when the app was on a blank show.
+- `songs`, `models`: only with *with the songs and 3D venues* ticked. Stored as they are (the zip
+  is then made of Blobs, `bundle.ts` `zipOf`); put back the way a show with its songs is
+  (`keepBundled`: a song goes in under the key its bytes give, the shows told about a new key).
 
 ## The box and the Link
 

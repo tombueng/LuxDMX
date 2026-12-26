@@ -26,6 +26,14 @@ describe('the JSON Schema', () => {
     s.notes = [{ id: 'n1', at: '2026-12-24T19:42:00.000Z', text: 'warmer', list: 'x', cue: 'y', label: '14 Sunrise', run: 'Dress 2', done: true }, { id: 'n2', at: '2026-12-24T19:43:00.000Z', text: 'no cue' }];
     expect(check(s)).toEqual([]);
   });
+  it('accepts a seasonal copy\'s basedOn (1.14.0) and refuses one without its id', () => {
+    const s: any = TEMPLATES[0].build();
+    s.meta.basedOn = { id: 'show-main', name: 'Sunday service', at: '2026-12-21T09:00:00.000Z', lights: ['f1', 'f2'] };
+    expect(check(s)).toEqual([]);
+    const bad = JSON.parse(serializeShow(JSON.parse(JSON.stringify(s))));
+    bad.meta.basedOn = { name: 'Sunday service', at: 'x' };
+    expect(validate(bad)).toBe(false);
+  });
   it('rejects what a reader can not play', () => {
     const s: any = TEMPLATES[0].build();
     s.fixtures[0].address = 600;

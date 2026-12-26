@@ -88,7 +88,7 @@ describe('R36-2 back time', () => {
   });
   it('the format: 1.13.0 keeps it, mend drops what it can\'t be', async () => {
     const { app } = await freshApp();
-    expect(FORMAT_VERSION).toBe('1.13.0');
+    expect(FORMAT_VERSION).toBe('1.14.0');
     app.show.settings.backTime = 1.5;
     expect(parseShow(serializeShow(app.show as any)).settings.backTime).toBe(1.5);
     app.show.settings.backTime = 'cue';

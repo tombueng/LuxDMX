@@ -22,20 +22,22 @@ import { findFixture, findQlc } from '../library/catalog';
 import type { MvrReport } from '../import/mvr';
 import { cueNumber } from '../model/cuenum';
 import { readShow, writeShow, listMyTypes } from '../store/shows';
-import { isBackup, makeBackup, readBackup, restoreShows, type Restored } from '../store/backup';
+import { isBackup, makeBackupBlob, readBackup, restoreShows, type Restored } from '../store/backup';
+import { addVersion, pinnedOf } from '../store/versions';
+import { holdUpdates } from '../pwa';
 import { ui } from '../ui/ui.svelte';
 import { newerText } from '../ui/newerFile';
-import { bundle, isZip, keepBundled, remapStore, storedOf, unbundle, zipList } from '../store/bundle';
+import { blobOf, bundle, isZip, keepBundled, remapStore, storedOf, unbundle, zipList } from '../store/bundle';
 import { FILE_LIMITS, tooBig } from '../store/zipLimits';
 import { openPaper, openPaperWhen } from '../export/paper';
-import { FILE_SAVED, DEMO_SHOW } from '../store/kept';
+import { FILE_SAVED, DEMO_SHOW, HOLD_UPDATES, START_WITH } from '../store/kept';
 import { contentKey, getModel, getSong, isContentKey, putModel, putSong } from '../store/audio';
 import { numberFixtures } from '../model/numbers';
 import { Bridge } from '../output/bridge';
 import { songSpace as spaceOfSongs, sweepSongs } from '../store/songSweep';
 import { songIndex, songName, songsOf } from '../model/timeline';
 import { newId } from './ids';
-import { textSum } from './persist.svelte';
+import { readBest, textSum } from './persist.svelte';
 import type { app as theApp } from '../app.svelte';
 
 type App = typeof theApp;
@@ -73,6 +75,7 @@ export function songSpace(app: App) { return spaceOfSongs(app.inUseTexts()); }
 export async function freeSongSpace(app: App, quiet = false): Promise<{ removed: number; bytes: number } | undefined> {
   let r: { removed: number; bytes: number };
   try { r = await sweepSongs(app.inUseTexts()); } catch (e) { if (!quiet) ui.warn(`Nothing was freed: a show or a version here couldn't be read (${(e as Error).message})`, 8000); return undefined; }
+  if (r.removed && !quiet) void app.retryKeep();          // (room again: the show not saved goes in, R38-1)
   if (r.removed || !quiet) ui.toast(r.removed ? `Freed ${(r.bytes / 1e6).toFixed(1)} MB: ${r.removed} song file${r.removed === 1 ? '' : 's'} no show here uses any more` : 'Every song kept here is used by a show (or a version of one)', 5000);
   return r;
 }
@@ -96,42 +99,84 @@ export function markFileSaved(app: App, ids: string[]) {
   FILE_SAVED.set(m); app.fileSaved = m;
 }
 
-export async function backupAll(app: App) {
+// `media`: the songs and 3D venues the shows use go in too (Shows' tick, with their size, R38-6)
+export async function backupAll(app: App, o: { media?: boolean } = {}) {
   clearTimeout(app.dirtyTimer); app.checkpoint();
   await app.refreshShows();
   const metas = [...app.shows];
   if (!metas.some((m) => m.id === app.showId)) metas.unshift(app.metaOf());
-  const shows = [];
+  const shows = [], left: string[] = [];
   for (const m of metas) {
-    const json = m.id === app.showId ? app.fileText(undefined, false) : await readShow(m.id).catch(() => undefined);
+    const json = m.id === app.showId ? app.fileText(undefined, false) : await readBest(m.id).catch(() => undefined);
     if (json) shows.push({ id: m.id, name: m.id === app.showId ? app.show.meta.name || 'Untitled' : m.name, json });
+    else left.push(m.name);        // (couldn't be read: said, and not marked as backed up, R38-11)
   }
   let types: FixtureType[] = [];
   try { types = await listMyTypes(); } catch { /* none kept here */ }
+  // (R38-6: the pinned versions, the settings of a show day, the open show; songs and venues when asked)
+  await app.versions.settled();
+  const versions = await pinnedOf(shows.map((x) => x.id)).catch(() => []);
+  const settings = { holdUpdates: HOLD_UPDATES.get(), dim: ui.dim, sun: ui.sun, startWith: START_WITH.get() };
+  const songs: { key: string; name: string; blob: Blob }[] = [], models: { key: string; name: string; blob: Blob }[] = [], missing: string[] = [];
+  if (o.media) {
+    const seen = new Set<string>();
+    for (const x of shows) {
+      let st: ReturnType<typeof storedOf>;
+      try { st = storedOf(JSON.parse(x.json) as Show); } catch { continue; }
+      for (const t of st.songs) { if (seen.has(t.key)) continue; seen.add(t.key); const b = await getSong(t.key).catch(() => undefined); if (b) songs.push({ key: t.key, name: t.name, blob: b }); else missing.push(t.name); }
+      if (st.model && !seen.has(st.model.key)) { seen.add(st.model.key); const b = await getModel(st.model.key).catch(() => undefined); if (b) models.push({ key: st.model.key, name: st.model.name, blob: b }); else missing.push(st.model.name); }
+    }
+  }
   const name = `luxdmx-backup-${new Date().toISOString().slice(0, 10)}.zip`;
-  download(new Blob([makeBackup({ shows, types, looks: app.myLooks }) as Uint8Array<ArrayBuffer>], { type: 'application/zip' }), name);
+  const blob = await makeBackupBlob({ shows, types, looks: app.myLooks, versions, settings, open: app.showId, songs, models });
+  download(blob, name);
   app.markFileSaved(shows.map((x) => x.id));
-  ui.toast(`Saved ${name}: ${shows.length} show${shows.length === 1 ? '' : 's'}${types.length ? `, ${types.length} of My fixtures` : ''}${app.myLooks.length ? `, ${app.myLooks.length} of My looks` : ''}. Shows, "Open a backup" brings them back, here or on another computer.`, 8000);
-  return { shows: shows.length, types: types.length, name };
+  const extra = [types.length && `${types.length} of My fixtures`, app.myLooks.length && `${app.myLooks.length} of My looks`, versions.length && `${versions.length} pinned version${versions.length === 1 ? '' : 's'}`,
+    songs.length && `${songs.length} song${songs.length === 1 ? '' : 's'}`, models.length && `${models.length} 3D venue${models.length === 1 ? '' : 's'}`].filter(Boolean);
+  ui.toast(`Saved ${name} (${(blob.size / 1e6).toFixed(1)} MB): ${shows.length} show${shows.length === 1 ? '' : 's'}${extra.length ? `, ${extra.join(', ')}` : ''} and the settings. Shows, "Open a backup" brings them back, here or on another computer.${missing.length ? ` Not in this browser, so not in it: ${missing.slice(0, 3).join(', ')}${missing.length > 3 ? '…' : ''}.` : ''}`, 9000);
+  if (left.length) ui.warn(`Not in the backup: ${quoted(left)} couldn't be read from this browser. Open ${left.length === 1 ? 'it' : 'each'} and save it as a file to keep ${left.length === 1 ? 'it' : 'them'}.`, 20000);
+  return { shows: shows.length, types: types.length, name, left, versions: versions.length, songs: songs.length, bytes: blob.size };
 }
+const quoted = (names: string[]) => { const q = names.map((n) => `"${n}"`); return q.length > 1 ? `${q.slice(0, -1).join(', ')} and ${q[q.length - 1]}` : q[0]; };
 
 // A backup put back. A show that's here already is asked about (Replace it, Keep both, or left as
 // it is): never written over without a yes. My fixtures it has that aren't here come in.
 export async function restoreBackup(app: App, file: File | Uint8Array): Promise<Restored> {
+  // (play only, the Sunday volunteer: nothing comes in, R38-9)
+  if (app.guest.playOnly) throw new Error(`play only is on. ${app.guest.endHow()}`);
   if (!(file instanceof Uint8Array) && file.size > FILE_LIMITS.zip) throw new Error(tooBig(file.size, FILE_LIMITS.zip, 'a backup'));
   const bytes = file instanceof Uint8Array ? file : new Uint8Array(await file.arrayBuffer());
   const b = readBackup(bytes);                                    // (throws, saying why, for anything else)
   clearTimeout(app.dirtyTimer); app.checkpoint();
   await app.refreshShows();
+  // (a blank show, the one a wiped browser starts with: the backup's open show takes its place, R38-6)
+  const blank = app.isBlank();
+  // (songs and venues first, R38-6: a song kept under another key here tells its shows the new one)
+  let songsIn = 0, mediaLost = 0;
+  const remap = new Map<string, string>();
+  if (b.media) {
+    const blob = new Blob([bytes as Uint8Array<ArrayBuffer>]), list = await zipList(blob).catch(() => new Map());
+    const get = async (m: { key: string; file: string }) => { const l = list.get(m.file); return l ? { key: m.key, blob: await blobOf(blob, l) } : undefined; };
+    const songs = (await Promise.all(b.media.songs.map(get))).filter((x): x is { key: string; blob: Blob } => !!x);
+    const deps = { contentKey, isContentKey, getSong, putSong, getModel, putModel };
+    const k = await keepBundled({ songs }, deps);
+    songsIn = songs.length - k.lost; mediaLost += k.lost;
+    for (const [a, c] of k.remap) remap.set(a, c);
+    for (const m of b.media.models) { const x = await get(m); if (!x) continue; const km = await keepBundled({ songs: [], model: x }, deps); if (km.model) mediaLost++; for (const [a, c] of km.remap) remap.set(a, c); }
+  }
+  const shows = remap.size ? b.shows.map((s) => ({ ...s, json: remapStore(s.json, remap) })) : b.shows;
   const have = app.shows.map((m) => ({ id: m.id, name: m.name, modified: m.modified }));
   if (!have.some((h) => h.id === app.showId)) have.unshift({ id: app.showId, name: app.show.meta.name, modified: new Date().toISOString() });
   // (the same show, both read as a show is (put right where needed): not counting when it was saved, or the boxes, which are this computer's hardware)
   const plain = (t: string) => { try { const j = JSON.parse(serializeShow(parseShow(t), false)); delete j.outputs; if (j.meta) delete j.meta.modified; return textSum(JSON.stringify(j)); } catch { return t; } };
   const when = (iso?: string) => (iso ? new Date(iso).toLocaleString() : 'an unknown day');
-  const r = await restoreShows(b.shows, {
+  const r = await restoreShows(shows, {
     have,
-    same: async (id, json) => { const here = id === app.showId ? app.fileText(undefined, false) : await readShow(id).catch(() => undefined); return !!here && plain(here) === plain(json); },
+    same: async (id, json) => { const here = id === app.showId ? app.fileText(undefined, false) : await readBest(id).catch(() => undefined); return !!here && plain(here) === plain(json); },
     ask: async (s, here) => {
+      // (guest mode: the house show isn't replaced by a backup's, only kept beside it, R38-3)
+      if (app.guest.isHouse(here.id))
+        return (await ui.confirm(`"${s.name}" is here already`, `It's the house show of guest mode: it can't be replaced while a guest is on. Keep both adds the backup's as "${s.name} (from the backup)"; Cancel leaves it out.`, 'Keep both', false)) ? 'both' : 'skip';
       const c = await ui.choose(`"${s.name}" is here already`,
         `The backup has a show ${here.id === s.id ? 'that is this one' : 'of the same name'}, as it was on ${when(b.made)}; the one here last changed ${when(have.find((h) => h.id === here.id)?.modified)}. Replace it puts the backup's in its place (the one here is kept in its Versions). Keep both adds the backup's as "${s.name} (from the backup)". Cancel leaves this one out.`,
         'Keep both', 'Replace it');
@@ -143,8 +188,10 @@ export async function restoreBackup(app: App, file: File | Uint8Array): Promise<
       for (const pg of show.pages) pg.locked = false;
       delete show.settings.lockPage;
       // (the one here that the backup's goes over: kept as a version of it first)
-      const was = id === app.showId ? (app.checkpoint(), app.lastSnap) : await readShow(id).catch(() => undefined);
-      if (was) await app.versions.keep(id, was, 'replace', 'Before a backup replaced it');
+      const was = id === app.showId ? (app.checkpoint(), app.lastSnap) : await readBest(id).catch(() => undefined);
+      // (kept, or asked: a full store kept nothing and the question said it would, R38-5)
+      if (was && !(await app.versions.keep(id, was, 'replace', 'Before a backup replaced it'))
+        && !(await ui.confirm(`Replace "${s.name}" anyway?`, `The browser's storage is full, so the one here can't be kept as a version first: replaced, it's gone (unless you have it in a file).`, 'Replace it anyway'))) return false;
       if (id === app.showId) { app.replaceShow(show); app.lastSnap = JSON.stringify(app.show); await app.persist(app.lastSnap, true); return; }
       await writeShow(app.metaOf(show, id), serializeShow(show, false));
     },
@@ -155,12 +202,36 @@ export async function restoreBackup(app: App, file: File | Uint8Array): Promise<
   // (My looks that aren't here come in; one of the same id here stays as it is)
   const looksIn = (b.looks ?? []).filter((l) => !app.myLooks.some((m) => m.id === l.id));
   if (looksIn.length) app.addLooks(looksIn);
+  // (the pinned versions, under the show each belongs to here now: a copy's get ids of their own, R38-6)
+  let versionsIn = 0;
+  for (const v of b.versions ?? []) {
+    const show = r.ids[v.meta.show];
+    if (!show) continue;
+    const meta = show === v.meta.show ? v.meta : { ...v.meta, show, id: `v${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}` };
+    if (await addVersion(meta, v.text).catch(() => false)) versionsIn++;
+  }
+  // (the settings of a show day, as they were)
+  const set: string[] = [];
+  const st = b.settings;
+  if (st) {
+    if (st.holdUpdates !== undefined && st.holdUpdates !== HOLD_UPDATES.get()) { await holdUpdates(st.holdUpdates); ui.holdUpdates = st.holdUpdates; set.push(`Stay on this version ${st.holdUpdates ? 'on' : 'off'}`); }
+    if (st.dim !== undefined && st.dim !== ui.dim) { ui.setDim(st.dim); set.push(`Dim ${st.dim ? 'on' : 'off'}`); }
+    if (st.sun !== undefined && st.sun !== ui.sun && !(st.sun && ui.dim)) { ui.setSun(st.sun); set.push(`Bright for the sun ${st.sun ? 'on' : 'off'}`); }
+    if (st.startWith && st.startWith !== START_WITH.get()) START_WITH.set(st.startWith as ReturnType<typeof START_WITH.get>);
+  }
   await app.refreshShows();
+  if (app.versions.list.length || versionsIn) await app.versions.refresh();
+  // (the show that was open when the backup was made, in place of a blank one)
+  const open = b.open ? r.ids[b.open] : undefined;
+  let opened = '';
+  if (blank && open && open !== app.showId && app.shows.some((m) => m.id === open)) { await app.openShow(open); opened = app.show.meta.name; }
+  if (r.added.length || r.replaced.length || r.copies.length || r.same.length) app.forgetLost();
   const n = (a: string[]) => a.length, parts = [
     n(r.added) && `${n(r.added)} added`, n(r.replaced) && `${n(r.replaced)} replaced`, n(r.copies) && `${n(r.copies)} kept as a copy`,
     n(r.same) && `${n(r.same)} already here as they are`, n(r.skipped) && `${n(r.skipped)} left out`, typesIn && `${typesIn} of My fixtures added`, looksIn.length && `${looksIn.length} of My looks added`,
+    versionsIn && `${versionsIn} pinned version${versionsIn === 1 ? '' : 's'} back`, songsIn && `${songsIn} song${songsIn === 1 ? '' : 's'} and venues back`, set.length && set.join(', '),
   ].filter(Boolean);
-  ui.toast(`Backup opened: ${parts.join(', ') || 'nothing in it'}.`, 7000);
+  ui.toast(`Backup opened: ${parts.join(', ') || 'nothing in it'}.${opened ? ` "${opened}" is open, as it was when the backup was made.` : ''}${b.older ? ' (An older backup: no versions or settings in it.)' : ''}${mediaLost ? ` ${mediaLost} song or venue file${mediaLost === 1 ? '' : 's'} didn't fit in this browser.` : ''}`, 9000);
   if (b.notes?.length) ui.warn(`From the backup's My fixtures: ${b.notes.slice(0, 3).join('; ')}${b.notes.length > 3 ? '; …' : ''}`, 12000);
   return r;
 }
@@ -320,6 +391,7 @@ export function sayImported(app: App, r: QxwReport | MvrReport | { backup: true 
 
 // A show file, a QLC+ workspace or an MVR rig (converted; the report says what came over).
 export async function importShow(app: App, file: File): Promise<QxwReport | MvrReport | { backup: true } | undefined> {
+  if (app.guest.playOnly) throw new Error(`Play only is on: no show files are opened here. ${app.guest.endHow()}`);
   // (a show with its songs: they go into this browser's store, the show opens as from its file;
   // an MVR is a zip too, with its scene description at the top)
   if (isZip(new Uint8Array(await file.slice(0, 4).arrayBuffer()))) {
@@ -380,7 +452,7 @@ export async function importShow(app: App, file: File): Promise<QxwReport | MvrR
   const was = { id: app.guest.state?.house ?? app.showId, rig: app.show.fixtures.map((f) => `${f.typeId}@${f.universe}.${f.address}`).join() };
   if (app.guest.state && app.guest.state.house !== app.showId) was.rig = 'house';
   if (was.id === DEMO_SHOW.get()) was.rig = '';           // (the demo isn't a rig anybody has)
-  await app.startShow(s);          // a show of its own in the browser, next to the one that was open
+  if (!await app.startShow(s)) return undefined;          // a show of its own in the browser, next to the one that was open (false: stayed, R38-1)
   app.fitOffer = was.rig && s.fixtures.length && was.rig !== s.fixtures.map((f) => `${f.typeId}@${f.universe}.${f.address}`).join() && app.shows.some((m) => m.id === was.id && m.id !== app.showId) ? was.id : '';
   app.openedFrom.set(app.showId, { sum: app.plainOf(text), changed: app.changedAt });
   // its own types (made by hand on another laptop, a colleague's, a client's) stay in the show; My
@@ -459,6 +531,11 @@ export async function askSameShow(app: App, s: Show, here: { id: string; name: s
   }
   const when = (iso?: string) => (iso && !Number.isNaN(Date.parse(iso)) ? new Date(iso).toLocaleString([], { weekday: 'long', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'an unknown day');
   const theirs = s.meta.changed || s.meta.modified, older = !!theirs && !!here.changed && Date.parse(theirs) < Date.parse(here.changed);
+  // (guest mode: the house show isn't replaced by a file's, only kept beside it, R38-3)
+  if (app.guest.isHouse(here.id)) {
+    if (await ui.confirm(`"${here.name}" is here already`, `It's the house show of guest mode: it can't be replaced while a guest is on. Keep both adds the file's as a show of its own; Cancel opens nothing.`, 'Keep both', false)) return 'both';
+    ui.toast('Nothing opened: the show here is as it was', 4000); app.repaired = true; return 'skip';
+  }
   const c = await ui.choose(`"${here.name}" is here already`,
     `The file is ${s.meta.id ? 'this show' : 'a show of the same name'}, last changed ${when(theirs)}. The one here last changed ${when(here.changed)}${older ? ': the file is older than the one here' : theirs && here.changed && Date.parse(theirs) > Date.parse(here.changed) ? ': the file is newer' : ''}. Replace it puts the file's in its place (the one here is kept in its Versions). Keep both adds the file's as a show of its own. Cancel opens nothing.`,
     'Keep both', 'Replace it');
@@ -468,7 +545,11 @@ export async function askSameShow(app: App, s: Show, here: { id: string; name: s
   if (!s.meta.id && here.sid) s.meta.id = here.sid;          // (a file from before ids: the one here keeps its id)
   if (here.id === app.showId) await app.keepMyBoxes(s);
   // (the one here, kept as a version of it first: Versions brings it back)
-  if (mine) await app.versions.keep(here.id, here.id === app.showId ? (app.checkpoint(), app.lastSnap) : mine, 'replace', 'Before a file replaced it');
+  // (kept, or asked: a full store kept nothing, R38-5)
+  if (mine && !(await app.versions.keep(here.id, here.id === app.showId ? (app.checkpoint(), app.lastSnap) : mine, 'replace', 'Before a file replaced it'))
+    && !(await ui.confirm(`Replace "${here.name}" anyway?`, `The browser's storage is full, so the one here can't be kept as a version first: replaced, it's gone (unless you have it in a file).`, 'Replace it anyway'))) {
+    ui.toast('Nothing opened: the show here is as it was', 4000); app.repaired = true; return 'skip';
+  }
   if (here.id === app.showId) { app.replaceShow(s); app.lastSnap = JSON.stringify(app.show); await app.persist(app.lastSnap, true); }
   else { await writeShow(app.metaOf(s, here.id), serializeShow(JSON.parse(JSON.stringify(s)), false)); await app.openShow(here.id); }
   await app.refreshShows();

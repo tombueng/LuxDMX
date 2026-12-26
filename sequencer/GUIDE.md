@@ -1110,7 +1110,7 @@ Three more demos come with their own room on the 3D stage:
   two). Until then: agree who sends, and use **Hand the box over** at the changeover.
 - **Guest mode** (a festival stage: a band's own lighting person at the house laptop): between full
   access and the locked staff page. The padlock on Live (*A guest at this laptop*, **Guest mode…**),
-  the ⋯ menu or Ctrl+K "guest". You tick what the guest may do: busking is always in (looks, colours,
+  the ⋯ menu or Ctrl+K "guest"; in the dialog, *A guest lighting person*. You tick what the guest may do: busking is always in (looks, colours,
   effects, the Live page); **Record their own cues and lists** (on by default; Record goes into a list
   *Guest* made for them, never into yours); **Change and delete the house's lists**, **Patch** (lights
   added or removed, their type, mode, universe, address), **The boxes and their outputs** (sACN
@@ -1130,7 +1130,40 @@ Three more demos come with their own room on the 3D stage:
   house version back as one step and keeps the guest's show in Versions (*Before going back to …*);
   on stage stays as it was. **Undo** on its message brings the guest's show and guest mode back. A
   reload or a power cut comes back in guest mode. Versions has **Pin** and **Unpin** for any version;
-  the one guest mode comes back to can't be unpinned while it's on.
+  the one guest mode comes back to can't be unpinned while it's on. The house show is protected
+  everywhere while a guest is on: its card in Shows has no Delete and no Rename (an orange *house
+  show* chip instead), deleting another show never takes the house version with it, a backup or a
+  show file of it only offers **Keep both** (never Replace it), and **Go back to this** in Versions
+  is refused for it. If the browser cleared the house version (Chrome short of disk, a private window
+  reloaded), guest mode says so at the start and guards the show as it is from then on; **End guest
+  mode** with the PIN always ends it, says nothing could be put back, and leaves the show as it is.
+  In a private window, starting guest mode warns that the house version lasts only while the page is
+  open.
+- **Sunday volunteer: play only** (a church with a rota, a school play run by a parent): one
+  switch, nothing to tick. The person in charge opens it from the padlock on Live (**Sunday
+  volunteer: play only…**), the ⋯ menu or Ctrl+K "volunteer"; it's also the first choice in the guest
+  dialog (*A volunteer who plays the service*). **Who to ask for changes** (optional, *Tom*) and a **PIN to end it**.
+  From then on: Live only (no Program, Timeline or Console tab, no Edit, no Record, no Ctrl+K, no
+  designer's notes), bigger buttons (at least 180 px, whatever the size slider says), and a line at
+  the top of Live: *Play only. GO (or Space) plays the next look, the buttons play the looks. Nothing
+  in the show can be changed here. Ask Tom for changes.* The top bar has an orange **Play only**
+  chip. Shows still opens another show (the Christmas one) and saves files and backups, but has no
+  New show, Open a show file, Open a backup, Versions, Rename, Duplicate or Delete, and nothing
+  dropped on the window opens. It doesn't record: anything that would change the patch, the cue
+  lists, the boxes or the safety settings goes back as it was, on any show, with *Play only: the
+  patch stays as it is. Ask Tom for changes.* It comes back after a restart. The person in charge
+  ends it with the **Play only** chip, the padlock or the ⋯ menu (**End play only…**) and the PIN; a
+  wrong PIN changes nothing. Nothing is kept or put back when it ends, because nothing could change.
+  Versions and the *changes since "Normal Sunday"* line are for the person in charge: they don't
+  show while it's on.
+- **Lock, guest mode or play only: which one?**
+  - **Lock** (the padlock, *For staff*): for someone who should only press a few looks. One page of
+    big buttons, no GO, Blackout takes holding. A bar or a shop's staff, a kids' room.
+  - **Play only**: for the volunteer who runs the whole service from the order of service. GO and
+    every look on Live, nothing they can break. The pastor's "no surprises" setting.
+  - **Guest mode**: for another lighting person who wants to do their own thing (a visiting band at
+    a festival). They can record their own cues and lists, the house's stay safe, and ending it puts
+    the house show back as it was.
 - **A guest's show on the house rig**: their file has their lights at their addresses, the house has
   its own. Open their file (Shows, **Open a show file…**): when it has other lights than the show that
   was open, the *Opened* message asks *play it on that rig?* with **Fit it to the rig here…**. Also in
@@ -2514,7 +2547,15 @@ Shows are saved in the browser as you go (the show manager lists them, with a pi
 stage). The top bar says **…** for the moment a save is on its way and **saved** once it's
 written (on a tablet a green tick by the show's name, the word for a screen reader); the write comes right after the change is drawn, so a Record on a long list shows its card
 first (closing or reloading the tab writes what's waiting at once). If the browser won't keep it (its storage full, or blocked), the top bar says **not saved**
-in red: save the show as a file then. To move a show to another computer or keep a backup, save it as a file: that's an open,
+in red: save the show as a file then. **saved** only ever means the browser's own store has it. When
+that store is full but the small quick copy still fits (the usual case: it's counted separately), the
+top bar still says **not saved**, and a warning says the changes are only in a quick copy, with **Back
+up all shows** right there: back up, then free some space in Shows (old shows, songs nothing uses).
+Opening another show then doesn't lose them: the show is kept aside under its own name (*"Sunday
+service" is kept aside*), its card stays in Shows, a backup has it, and opening it again brings it
+back as it was. It goes back into the store by itself as soon as there's room (a show deleted, space
+freed, the next edit, or a minute later). If there isn't even room to keep it aside, opening another
+show asks first: **Save as file, then go on** or **Stay on this show**. To move a show to another computer or keep a backup, save it as a file: that's an open,
 documented JSON format, see [FORMAT.md](FORMAT.md). **Send to another device** (Shows, or the More
 menu on a tablet or phone) hands the file to the share sheet (Nearby Share, AirDrop, mail) where
 there is one, and downloads it where there isn't. On the other side, "Open a show file", or just
@@ -2529,6 +2570,24 @@ that the file is older than the one here), **Keep both** (the file's as a show o
 name. Lists, cues or effects a file's buttons, timeline moments or look between songs point at but
 doesn't have are taken off when it opens, and that's said. Copy and paste works between shows too (cues find their
 lights by name).
+
+**A seasonal copy that keeps up** (the Christmas or Easter service made from the Sunday one): make
+it with **Duplicate** on the Sunday show's card. The copy remembers what it's a copy of (its card says
+*copy of "Sunday service"*), and when the Sunday show's patch changes later (an address fixed, a
+light replaced or added, a group changed), the copy says so when it opens (*"Sunday service" has 2
+patch changes this copy hasn't got*, with **Look…**) and Shows says it on top while it's open, with
+**See them and bring them over…**. **Bring the patch over** (also a button in Shows, and Ctrl+K
+"variant") lists what would change first, in the words of What changed (*Light 2 D 2: address 0.2 →
+0.10*, a new light, one gone), then **Bring 2 changes over** takes the Sunday show's patch: its lights
+as they're set up there (address, mode, type, name, number, place, setup; another type or mode
+refits their looks like a type change does), the lights it has and the copy hasn't (dark in the
+copy's looks), the ones it no longer has (only those the copy got from it) and its groups. The copy's
+own lights (the tree) and all its cues, looks, lists and pages stay as they are. One Undo takes it
+back. For a copy made before this (or from another show altogether) pick the show in **From**: it
+works the same, except that lights only that show has always come in (the copy can't tell a light
+it left out on purpose; Undo, or delete it again). Lights are matched by their own ids, which
+Duplicate and Keep both keep; a show built separately with the same names isn't matched. Cue changes
+aren't brought over (yet): copy and paste cues between the shows for that.
 
 **My looks** (the menu ⋯, Ctrl+K "my looks"): your own looks for every show in this browser, the
 "Warm bar", "Shop window night" or "First dance" you'd otherwise build again for each client. A
@@ -2560,20 +2619,50 @@ warning. The top bar never says *On stage* while no box takes it: then it says *
 (on a phone *No box*).
 
 **Back up all shows** (Shows, or Ctrl+K "backup") saves every show in this browser in one
-`luxdmx-backup-<date>.zip`, with My fixtures and My looks. Each show is in it as an ordinary show file, so one
-can be opened on its own too. **Open a backup…** brings them back: a show that isn't here comes
+`luxdmx-backup-<date>.zip`, with My fixtures and My looks, the pinned versions of each show (the
+house version of guest mode, every version kept by hand), the settings that matter on a show day
+(**Stay on this version**, **Dim**, **Bright for the sun**, what the app opens on) and which show was
+open. The tick beside it, **with the songs and 3D venues (about … MB)**, puts the songs' audio and
+your own 3D venues in too (off by default: they're megabytes). Each show is in it as an ordinary show
+file, so one can be opened on its own too. A show the backup can't read from this browser isn't
+skipped quietly: a warning names it (*Not in the backup: "Bar" couldn't be read*), and its card
+doesn't count as backed up. **Open a backup…** brings them back: a show that isn't here comes
 in as it is; one that is (the same show, or another of that name) is asked about first: **Keep
 both** adds the backup's as "(from the backup)", **Replace it** puts it in place of the one here,
 Cancel leaves that one out. A show that's the same as the backup's goes by without a question, and
-nothing is ever written over unasked. A backup dropped on the window or picked in "Open a show
-file" is put back the same way. A browser can clear what it keeps (Safari after seven days
-without a visit, Chrome when the disk is short): the app asks it once to keep the shows for good,
-and if it won't, Shows says so next to the backup buttons ("The browser may clear these one day:
-keep a backup"), the top bar's tick is orange with that in its title, and it's said once where
-you'll see it, on **Your show is ready** and on Live, with **Save a copy** right there (on an iPad
-or iPhone: put the page on the Home Screen, then Safari keeps it). **Got it** or a copy saved and
-it isn't said again in this browser. A show's card says **changed since it was saved as a file** once it has been
+nothing is ever written over unasked. The pinned versions go back to their shows, the settings are
+set as they were (the message says which: *Stay on this version on, Dim on*), the songs and venues
+go back into the browser, and when the app was on a blank show (a wiped browser starts with one) the
+show that was open opens in its place. An older backup opens as it always did, and the message says
+it has no versions or settings in it. A backup dropped on the window or picked in "Open a show
+file" is put back the same way.
+
+A browser can clear what it keeps: Safari after seven days without a visit (unless the app is on
+the Home Screen, or in the Dock on a Mac), Chrome when the disk is short. The app asks it to keep the
+shows for good, and asks again at the moments that change its answer: Chrome and Safari never show a
+question for it, they decide by how much the site is used, so a first visit is nearly always a no
+and a month of Sundays later can be a yes. It asks at the first start, then every few starts or few
+days, when the app is installed, when the browser was found to have cleared things, and when Shows
+is opened (at most once an hour); never again once Firefox was told no. Shows says where it stands,
+in its storage line: *Kept for good* or *Not kept for good: this browser may clear these one day*,
+with **Ask the browser again**, and on Safari the seven-day rule in plain words. When it won't keep
+them, Shows also says so next to the backup buttons ("The browser may clear these one day: keep a
+backup"), the top bar's tick is orange with that in its title, and a note says it where you'll see
+it, on **Your show is ready** and on Live, with **Back up all shows** right there (on an iPad or
+iPhone: put the page on the Home Screen, then Safari keeps it). **Got it** puts it off for a week; it
+comes back when a show has had changes in no file for two weeks (the backup nudge below), so the
+next volunteer on the booth laptop sees it too. A show's card says **changed since it was saved as a file** once it has been
 saved as a file (or in a backup) and changed after that.
+
+**When the browser cleared it anyway.** Chrome clears a site's store (shows, versions, songs) when
+the disk runs short, and the small quick copy of the open show survives it, so the open show comes
+back and everything looks fine. The app notices: at the start it compares what the store has with
+what it had last time, and when shows are missing that nobody deleted here it says so, plainly and
+until you've seen it: *This browser cleared what the app had saved … Gone from here: the show "Bar",
+the versions of every show, the pinned version "Normal Sunday" and the songs kept here. The open show
+"Sunday service" came back from its quick copy. Open a backup file to bring the rest back*, with
+**Open a backup…** on the warning and in Shows (**Got it** there once you've dealt with it; opening a
+backup does that too).
 
 Many shows for many clients: each card can say who the show is for or where it plays (the people
 button on the card, **Client or venue**: "Hotel Krone, bar"; kept in the show file, `meta.client`,
@@ -2657,15 +2746,41 @@ back)…*) or Ctrl+K "versions". Each one says when, why, and how many lights an
   lists, the patch (new lights, addresses, types, a light moved), groups, and a line for the rest
   (effects, live pages, the song, settings). A cue that's in the show now is a button: it's picked
   in its list on Program, nothing goes on stage.
+- **Make it the normal one** (on any version; a name is asked, *Normal Sunday* for a church or a
+  play, *The normal show* otherwise): the version the next person compares with. It's pinned and
+  has a green *normal* chip; one per show (making another one normal takes the chip off the old one,
+  and **Unpin** takes it off too). Guest mode's house version counts as the normal one when none
+  was made. While the show differs from it, the top of the page says so at the start:
+  **14 changes since "Normal Sunday"** (*Sun 21 Dec, by Anna*), with **What changed** (Versions
+  opens with that comparison), **Back to Normal Sunday** (asked first; the show as it is now is kept
+  as a version, one Undo) and **Got it** (away until the next session). Shows and Versions say the
+  same line. It's the handover for a rota: five volunteers, one booth laptop, and the one on this
+  Sunday sees what last week's person did before the pastor does.
+- **Who's on today** (at the top of Versions, or Ctrl+K "who"): an optional name. It goes on the
+  versions kept while it's set (*Kept by hand · by Anna*), also on the ones kept earlier in the same
+  session, and the *changes since* line says who changed the show (*by Anna and Ben*). It's never
+  required: the app asks once a session, in a quiet message with **Say who…**, and only where names
+  help (a show with a normal version, or versions that already have names). This browser keeps it
+  until 12 hours go by without anybody touching the page.
+- **A tab left open all week** (a booth laptop that sleeps with the app open): after 12 hours
+  without a click or a key, the next change keeps *As it opened that session* again, as a reload
+  would, and the name is asked for again. So each Sunday has its own starting point in the list.
 - **Compare with a file…** does the same against a show file (`.json`, or a `.zip` with its songs):
   what did the designer change on the other laptop last night.
 - **Go back to this** puts the show back as it was in that version, as one Undo. The show as it
   was a moment ago is kept as a version first (*Before going back to today 14:02*), so going back
-  is never a loss. The boxes, the show's name and a lock's PIN stay as they are now.
+  is never a loss. The boxes, the show's name and a lock's PIN stay as they are now. When the
+  browser's storage is full and it can't be kept, it asks first (*Couldn't keep the show as it is
+  now*): **Save as file, then go back**, **Go back anyway** (Undo is then the only way back, and it
+  goes with the tab) or Cancel; the message after it never claims a version that wasn't kept. The
+  same for a file or a backup replacing a show: it asks before replacing one it couldn't keep.
 
 They're kept in this browser's IndexedDB, packed small (a 500 KB play is about 30 KB): up to 40 a
-show or 10 MB, the oldest go first (pinned ones never, and they don't count); deleting the show deletes its versions. They aren't in a show
-file or a backup. A browser that doesn't let the app keep them (some private windows) keeps them
+show or 10 MB, the oldest go first (pinned ones never, and they don't count); deleting the show deletes its versions. When the
+store is full, the oldest automatic versions of every show go first to make room (half of them,
+never a pinned one or one kept by hand), and that's said; when even that doesn't help, a warning
+says versions can't be kept now, and the dialog counts the ones that couldn't. They aren't in a show
+file; a backup has the pinned ones. A browser that doesn't let the app keep them (some private windows) keeps them
 only while the page is open, and the dialog says so.
 
 **The same show in two tabs** (a bookmark opened twice): the last tab to save wins. The top bar

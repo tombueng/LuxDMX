@@ -1,10 +1,10 @@
 # The LuxDMX show format
 
 A show is one JSON file, usually named `<name>.luxdmx.json`. This document describes format
-version **1.13.0** (1.1.0 specified effects and live pages; 1.2.0 added single cells of pixel
+version **1.14.0** (1.1.0 specified effects and live pages; 1.2.0 added single cells of pixel
 lights in cues, presets, groups and effects, fixture numbers, a cue's own times for colour,
 position and beam, the console's MIDI controls, `settings.recordChanges`, a type's `physical` and
-RDM ids, and new attributes; 1.3.0 added `meta.id`, `meta.changed` and the venues' fuller `kept`; 1.4.0 added a venue's hang, room and focus, `outputs.priority`, `outputs.yield`, a song's `skip` and the set list's saved `orders`; 1.5.0 added `settings.quiet` and a live fader's `whileLocked`; 1.6.0 added a cue's `scene`; 1.7.0 added the designer's `notes` and `settings.notesRun`; 1.8.0 added a song part's own tempo (`sections[].bpm`) and a song cue's fade in counts (`fadeBeats` on a timeline `goto`); 1.9.0 added `meta.client` and `settings.contact`; 1.10.0 added `modes[].laser`; 1.11.0 added `settings.haze`, `settings.autopilot`, the `autopilot`, `energy` and `haze` specials and the `haze` fader; 1.12.0 added `settings.backTime`; 1.13.0 added a cue's `block` and `page` and a light's `purpose`, `position`, `gel`, `circuit` and `notes`. A 1.0.0 reader opens newer files and keeps what it doesn't know untouched; a show with
+RDM ids, and new attributes; 1.3.0 added `meta.id`, `meta.changed` and the venues' fuller `kept`; 1.4.0 added a venue's hang, room and focus, `outputs.priority`, `outputs.yield`, a song's `skip` and the set list's saved `orders`; 1.5.0 added `settings.quiet` and a live fader's `whileLocked`; 1.6.0 added a cue's `scene`; 1.7.0 added the designer's `notes` and `settings.notesRun`; 1.8.0 added a song part's own tempo (`sections[].bpm`) and a song cue's fade in counts (`fadeBeats` on a timeline `goto`); 1.9.0 added `meta.client` and `settings.contact`; 1.10.0 added `modes[].laser`; 1.11.0 added `settings.haze`, `settings.autopilot`, the `autopilot`, `energy` and `haze` specials and the `haze` fader; 1.12.0 added `settings.backTime`; 1.13.0 added a cue's `block` and `page` and a light's `purpose`, `position`, `gel`, `circuit` and `notes`. 1.14.0 added `meta.basedOn` (a copy of another show that can take its patch). A 1.0.0 reader opens newer files and keeps what it doesn't know untouched; a show with
 cells says so in `requiredFeatures`, so an older reader refuses it instead of playing it wrong). The TypeScript types in `src/model/types.ts` are the same thing in code.
 
 The format is open: read it, write it, generate it from a script. Nothing in it is encrypted or
@@ -75,7 +75,7 @@ allows unknown fields everywhere, like readers must).
 | Field | Type | Meaning |
 |---|---|---|
 | `format`, `formatVersion`, `minReaderVersion`, `requiredFeatures` | | see above |
-| `meta` | object | `name`, `created`, `modified` (ISO 8601 times: made, last saved), `app` (what wrote it), `id`, `changed` (below), `client` (optional, 1.9.0: who the show is for or where, "Hotel Krone, bar", up to 120 characters; Shows lists, searches and sorts by it; not set: none) |
+| `meta` | object | `name`, `created`, `modified` (ISO 8601 times: made, last saved), `app` (what wrote it), `id`, `changed` (below), `client` (optional, 1.9.0: who the show is for or where, "Hotel Krone, bar", up to 120 characters; Shows lists, searches and sorts by it; not set: none), `basedOn` (optional, 1.14.0: a copy of another show, below) |
 | `fixtureTypes` | FixtureType[] | every non-built-in type the show uses, so the file is self-contained |
 | `fixtures` | Fixture[] | the patch |
 | `groups` | Group[] | |
@@ -89,6 +89,19 @@ allows unknown fields everywhere, like readers must).
 | `notes` | DesignerNote[] | optional (1.7.0): the designer's notes from the runs, see Designer's notes below |
 | `timeline`, `setlist` | object | the song that's up, and the other songs of the set: see The timeline, The set list |
 | `extensions` | object | anything else, under reverse-domain keys |
+
+`meta.basedOn` (optional, 1.14.0) says the show is a copy of another one, a seasonal variant (the
+Christmas copy of "Sunday service"): `{ "id": "<the main show's meta.id>", "name": "Sunday service",
+"at": "<ISO 8601>", "lights": ["f1", "f2", …] }`. `at` is when the copy was made or last took the
+main show's patch, `lights` the ids of the main show's lights then (optional). Duplicate writes it;
+*Bring the patch over* (the app, R38-10) rewrites it. A reader that brings a patch over takes the main
+show's lights by id (their whole record: type, mode, universe, address, name, number, place, setup),
+adds the main show's lights the copy hasn't (unless they're in `lights`: the copy left them out on
+purpose), removes the copy's lights that are in `lights` but no longer in the main show (the copy's
+own lights, never in `lights`, stay), and takes the main show's groups (the copy's own lights in a
+group stay in it). Cues, presets, lists and pages are the copy's own and stay. An empty or broken
+`basedOn` (no id, no name, a time that isn't one) is left out; without `lights` nothing is removed.
+Older readers keep it untouched, like any field they don't know.
 
 `meta.id` (optional, added in 1.3.0) is the show's own id: any string, written once and kept in
 every file of that show, on every computer it goes to. A copy kept beside it ("Keep both",
@@ -1104,7 +1117,7 @@ and colours of `intensity`, `white`, `amber`, `uv`, `cct`, `pan`, `tilt`, `strob
 `iris`, `frost`, `color` and single `cells` (no presets, no `raw`, no wheel slots, no fog or machine
 attributes). `fade` is seconds (0 to 60). A reader leaves out what it can't use (a light of kind
 `fog` or `sfx`, values outside 0 to 1 are brought into range, a look with no light left goes).
-A backup of all shows (`luxdmx-backup-<date>.zip`, STORAGE.md) carries them as `my-looks.json`, named by `looks` in its `backup.json`.
+A backup of all shows (`luxdmx-backup-<date>.zip`, STORAGE.md) carries them as `my-looks.json`, named by `looks` in its `backup.json`. Since R38-6 a backup also carries each show's pinned versions (ordinary show files under `versions/`), a few browser settings and, when asked for, the songs and 3D venues; its manifest is described in STORAGE.md (*A backup's manifest*). The show format itself didn't change for that (it was 1.13.0 then).
 
 ## A show with its songs (.luxdmx.zip)
 

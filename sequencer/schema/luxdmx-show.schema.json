@@ -12,7 +12,7 @@
     "requiredFeatures": { "type": "array", "items": { "type": "string" } },
     "meta": {
       "type": "object",
-      "properties": { "name": { "type": "string" }, "created": { "type": "string" }, "modified": { "type": "string", "description": "when it was last saved" }, "app": { "type": "string" }, "client": { "type": "string", "maxLength": 120, "description": "who the show is for, the venue (1.9.0)" }, "id": { "type": "string", "minLength": 1, "description": "the show's own id, kept in every file of it on every computer (1.3.0)" }, "changed": { "type": "string", "description": "when something in the show last changed, ISO 8601 (1.3.0)" } }
+      "properties": { "name": { "type": "string" }, "created": { "type": "string" }, "modified": { "type": "string", "description": "when it was last saved" }, "app": { "type": "string" }, "client": { "type": "string", "maxLength": 120, "description": "who the show is for, the venue (1.9.0)" }, "id": { "type": "string", "minLength": 1, "description": "the show's own id, kept in every file of it on every computer (1.3.0)" }, "changed": { "type": "string", "description": "when something in the show last changed, ISO 8601 (1.3.0)" }, "basedOn": { "type": "object", "required": ["id", "name", "at"], "description": "a copy of another show (1.14.0): the main show's meta.id and name, when the patch was last alike (ISO 8601), and the main show's light ids then", "properties": { "id": { "type": "string", "minLength": 1 }, "name": { "type": "string" }, "at": { "type": "string" }, "lights": { "type": "array", "items": { "type": "string" } } } } }
     },
     "fixtureTypes": { "type": "array", "items": { "$ref": "#/$defs/fixtureType" } },
     "fixtures": { "type": "array", "items": { "$ref": "#/$defs/fixture" } },
