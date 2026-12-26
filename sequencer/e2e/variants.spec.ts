@@ -9,7 +9,8 @@ import { channels, openConnected, patch, resetFake, test, expect, stored, dialog
 test.beforeEach(async () => { await resetFake(); });
 const app = <T>(page: Page, f: (a: any) => T | Promise<T>) => page.evaluate((src) => (0, eval)(src)((window as any).__luxdmx), f.toString()) as Promise<T>;
 const manager = (page: Page) => page.getByRole('dialog', { name: 'Shows' });
-const card = (page: Page, name: string) => manager(page).locator('.card').filter({ has: page.locator('.title', { hasText: new RegExp(`^${name.replace(/[()]/g, '\\$&')}$`) }) });
+const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');   // (a show name as plain text in a RegExp)
+const card = (page: Page, name: string) => manager(page).locator('.card').filter({ has: page.locator('.title', { hasText: new RegExp(`^${esc(name)}$`) }) });
 async function openManager(page: Page) {
   await dialogsLoaded(page);
   if (!(await manager(page).isVisible())) await page.locator('.top .show').click();

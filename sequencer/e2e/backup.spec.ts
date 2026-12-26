@@ -12,7 +12,8 @@ async function openManager(page: Page) {
   await page.locator('.top .show').click();
   await expect(manager(page)).toBeVisible();
 }
-const card = (page: Page, name: string) => manager(page).locator('.card').filter({ has: page.locator('.title', { hasText: new RegExp(`^${name.replace(/[()]/g, '\\$&')}$`) }) });
+const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');   // (a show name as plain text in a RegExp)
+const card = (page: Page, name: string) => manager(page).locator('.card').filter({ has: page.locator('.title', { hasText: new RegExp(`^${esc(name)}$`) }) });
 // what the browser answers when asked to keep the storage for good (before the app starts)
 const storageSays = (page: Page, grants: boolean) => page.addInitScript((g) => {
   (window as any).__persistAsked = 0;
