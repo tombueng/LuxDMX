@@ -4,6 +4,7 @@
 import { app } from '../app.svelte';
 import { ui } from './ui.svelte';
 import { machines } from './risk';
+import { lightSong, looksFor, movesOf } from '../content/lightSong';
 import { isLit, litChanged, litWayOf } from '../content/litIds';
 import { songIndex, songsOf } from '../model/timeline';
 import type { TimelineSection } from '../model/timeline';
@@ -16,8 +17,6 @@ export async function lightIt(sections: TimelineSection[] | undefined, way = son
   const T = app.show.timeline, showId = app.showId;
   if (!T || !(T.duration > 0)) { ui.toast('Load a song first: yours, or a demo song'); return; }
   if (!app.show.fixtures.length) { ui.toast('No lights yet: add them first', 6000, { label: 'These are my lights', run: () => (ui.modal = 'myLights') }); return; }
-  const { lightSong, looksFor, movesOf } = await import('../content/lightSong');
-  if (app.showId !== showId) return;
   const lamps = app.show.fixtures.filter((f) => !['fog', 'sfx', 'laser', 'strobe'].includes(app.kinds[f.id])).length, risk = machines(app.show);
   const usable = (l: (typeof app.show.cueLists)[number] | undefined) => (l ? looksFor(app.show, l, lamps, risk) : []);
   const best = () => { const own = usable(app.list); if (own.length > 1) return { list: app.list!, looks: own }; return app.show.cueLists.map((list) => ({ list, looks: usable(list) })).sort((a, b) => b.looks.length - a.looks.length)[0]; };

@@ -6,10 +6,13 @@ import { leaveStage } from './leave';
 import { app } from '../app.svelte';
 import { ui } from './ui.svelte';
 import { DEMO_SHOW, INTRO_SEEN, OPENED, OUTPUT_LOCKED_LIVE, START_WITH } from '../store/kept';
-import { openDemo, songStillComing } from './startDemo';
+// (the demo's code and its song list are fetched only when the demo is wanted: a returning person
+// with their own show doesn't need them at the start, R37-7)
+const demoCode = () => import('./startDemo');
 
 export async function opening() {
-  if (OPENED.get()) { void songStillComing(); return; }
+  // (the opening demo's song still to come: only when the demo nobody touched is open, songStillComing)
+  if (OPENED.get()) { if (DEMO_SHOW.get() === app.showId && app.show.timeline && !app.show.timeline.audio) void demoCode().then((m) => m.songStillComing()); return; }
   OPENED.set(true);
   if (app.locked || OUTPUT_LOCKED_LIVE.get() || app.output === 'live') return;
   const how = START_WITH.get();
@@ -33,7 +36,11 @@ export const calm = () => typeof matchMedia !== 'undefined' && matchMedia('(pref
 // once, its song joining when it's down; not at all once something was done meanwhile (R37-1/2)
 export async function playDemo(intro: boolean, asked = false) {
   const was = DEMO_SHOW.get();
-  if (!await openDemo(!intro, asked)) return;
+  // (nothing done meanwhile, while its code came down: else it doesn't start, as in openDemo, R37-1)
+  const at = { id: app.showId, undo: app.canUndo, modal: ui.modal, boxes: app.bridges.length, out: app.output };
+  const code = await demoCode();
+  if (app.showId !== at.id || app.canUndo !== at.undo || ui.modal !== at.modal || app.bridges.length !== at.boxes || app.output !== at.out) return;
+  if (!await code.openDemo(!intro, asked)) return;
   // (the one from last time, nobody changed it: it goes, rather than a new copy every visit)
   if (was && was !== app.showId && app.shows.some((s) => s.id === was)) await app.deleteShow(was);
   DEMO_SHOW.set(app.showId);

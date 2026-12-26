@@ -5,8 +5,9 @@
   import type { Effect } from '../model/types';
   import type { EffectParams } from '../engine/effects';
   import { COLOR_FUNCTIONS, EXAMPLES, FUNCTIONS, VARIABLES, check } from '../engine/formula';
-  import { pictureOf, PICTURE_LIMITS, type Picture } from '../engine/custom';
-  import { VIDEO } from '../engine/video';
+  import { pictureOf, PICTURE_LIMITS, VIDEO, type Picture } from '../engine/custom';
+  // (the picture reader is part of the app anyway, the effect previews use it; the video reader is fetched when a video is loaded)
+  import * as gif from '../engine/gif';
   import Icon from './Icon.svelte';
   import { clock } from './clock.svelte';
   import { TEXT_MAX } from '../engine/fxkit';
@@ -58,7 +59,6 @@
     busy = true; loadErr = '';
     const id = fx.id;
     try {
-      const gif = await import('../engine/gif');
       try {
         const video = await import('../engine/video');
         const r = video.isVideo(file) ? await video.loadVideo(file) : await gif.loadPicture(file);

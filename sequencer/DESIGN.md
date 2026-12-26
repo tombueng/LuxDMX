@@ -385,6 +385,25 @@ Blackout stays once, in the GO strip, with the lock's hold.
 - Web Audio: beat detection for sound-to-light, tap tempo from the music.
 - Works offline once loaded (service worker), the show autosaves to IndexedDB, undo/redo.
 
+## How the code is cut (R37)
+
+- **What the first screen needs is one file.** Vite's build puts every module the start loads into
+  one chunk (`vite.config.ts`, `codeSplitting.groups` with `$initial`): on a slow phone the browser's
+  six connections made a waterfall of many small ones slower than one big one.
+- **The rest comes when it's opened.** Live, Timeline and Console, and every dialog but the plain
+  question, are `lazy(() => import(...))` parts (`src/ui/lazy.svelte.ts`) drawn through
+  `src/ui/Lazy.svelte`: a quiet "Loading…" after a quarter second if it's slow, and "didn't load (no
+  network?)" with Try again if it fails. A few seconds after the start the parts not fetched yet are
+  loaded one at a time when the page is idle (`warmParts`), so the first open is instant and the
+  service worker has them for offline anyway. Importers and exports (QLC+, MVR, DXF, the install
+  sheet with its QR code) are loaded when used. The demo's code only for the demo.
+- **`app.svelte.ts` is the App class and its state; the bodies live in `src/app/*.svelte.ts`.** A
+  method stays on the class as a one-line delegate (`exportShow() { return files.exportShow(this); }`)
+  and its body is a function taking the app (`files`, `myLooks`, `haze`, `resume`, `persist`,
+  `recording`, …). New code of any size goes into such a module, not into the class.
+- **Hooks for tests are dev only**: `window.__luxdmx`, `__stage3d`, `__luxdmxClock` and the like are
+  set under `import.meta.env.DEV`, so a production build leaves them out.
+
 ## Slices
 
 1. **MVP 1**: fixture library search + patch, groups, programmer (intensity, colour picker, pan/tilt),

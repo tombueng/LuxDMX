@@ -1,0 +1,55 @@
+// Haze for the night (R35-5, model/haze.ts), moved out of app.svelte.ts (R37-11): the hazers at the
+// show's level while it's on, as long as nobody switches it off. The app keeps its state and a
+// one-line method for each.
+import { type Values } from '../model/types';
+import { HAZE_FAN } from '../model/haze';
+import type { app as theApp } from '../app.svelte';
+
+type App = typeof theApp;
+
+export function withHaze(app: App, live: Record<string, Values>): Record<string, Values> {
+  const v = app.hazeLevel;
+  for (const id of app.hazerIds) live[id] = { haze: v, fan: HAZE_FAN, ...live[id] };
+  return live;
+}
+
+export function setHaze(app: App, on: boolean): string {
+  if (on && !app.hazers.length) return 'No hazer in this show (a fog machine fogs from its Fog button)';
+  if (on === app.hazeOn) return '';
+  app.hazeOn = on;
+  if (!on) return 'Haze off';
+  const pct = Math.round(app.hazeLevel * 100);
+  return app.output !== 'live' ? `Haze at ${pct} %: blind, so nothing goes out yet (the stage here shows it)`
+    : app.blackout ? `Haze at ${pct} %, once Blackout is off` : `Haze at ${pct} %, all night until you switch it off`;
+}
+
+export function setHazeLevel(app: App, v: number) {
+  const lv = Math.round(Math.max(0, Math.min(app.hazeMax, v)) * 100) / 100;
+  if (lv === app.hazeLevel) return;
+  app.show.settings.haze = { ...app.show.settings.haze, level: lv };
+  app.thread.showChanged();
+  app.liveHaze = lv;
+  clearTimeout(app.liveBpmTimer);
+  app.liveBpmTimer = setTimeout(() => app.keepLiveTempo(), 350);
+}
+
+// Held off on the live layer until a cue that fogs one of them comes on (not in the programmer: a
+// later haze cue still hazes, and a Record doesn't write "hazer off" into whatever cue it makes).
+export function stopHaze(app: App) {
+  const ids = app.hazing;
+  app.holdOn('haze-stop', Object.fromEntries(ids.map((id) => [id, { fog: 0, haze: 0 }])));
+  app.hazeStopped = ids;
+  app.hazeStopAt = Object.fromEntries(app.show.cueLists.map((l) => [l.id, app.engine.status(l.id).cue]));
+}
+
+export function letHazeGo(app: App) { app.holdOff('haze-stop'); app.hazeStopAt = null; }
+
+export function hazeNext(app: App) {
+  for (const l of app.show.cueLists) {
+    const cue = app.status[l.id]?.cue ?? '';
+    if (!app.hazeStopAt || cue === app.hazeStopAt[l.id]) continue;
+    app.hazeStopAt[l.id] = cue;
+    const c = cue ? l.cues.find((x) => x.id === cue) : undefined;
+    if (c && app.hazeStopped.some((id) => [c.values[id]?.fog, c.values[id]?.haze].some((v) => typeof v === 'number' && v > 0))) { app.letHazeGo(); return; }
+  }
+}

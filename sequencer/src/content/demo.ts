@@ -24,6 +24,9 @@ import type { CatalogHit, CatalogSong } from '../timeline/catalog';
 import { DEMO_BPM, DEMO_SECONDS, sectionStarts } from '../timeline/beat';
 import { DECK, D, TRUSS, W, aimAt, defaultPlace, faceBand, worldToPlan, type V3 } from '../stage3d/geometry';
 import { Builder, C, gobo, on, turn, profile, spotGobo, type Dress } from './templates';
+// (what a part of a song is, for its lights: its own module, content/partKind.ts)
+import { partKind, type PartKind } from './partKind';
+export { partKind };
 
 export const DEMO_NAME = 'We Are Not The Band: live';
 // seconds of show before the song starts and after it ends
@@ -393,22 +396,6 @@ export function buildDemo(song?: DemoSong) {
   const tl = songShow(tune, { show: L.id, moves: M.id, looks: at, move, effects: { ...e, scanner: scanWhite }, haze: { list: H.id, cue: H.cues[0].id } });
   s.timeline = song ? tl : { demo: true, duration: DEMO_SECONDS, bpm: DEMO_BPM, offset: 0, items: tl.items, lead: tl.lead, tail: tl.tail, crowd: tl.crowd };
   return b.done();
-}
-
-// What a part of a song is, for its lights: from its name (Intro, Verse, Pre-chorus, Chorus, Solo,
-// Break, Bridge, Instrumental, Outro, Drop, Build), else from how hard it hits.
-type PartKind = 'intro' | 'verse' | 'build' | 'chorus' | 'solo' | 'break' | 'inst' | 'outro';
-export function partKind(name: string, energy = 0.7): PartKind {
-  const n = name.toLowerCase();
-  if (n.startsWith('intro')) return 'intro';
-  if (n.startsWith('outro')) return 'outro';
-  if (/pre-?chorus|build/.test(n)) return 'build';
-  if (/chorus|drop|hook/.test(n)) return 'chorus';
-  if (n.startsWith('solo')) return 'solo';
-  if (/break|bridge/.test(n)) return 'break';
-  if (n.startsWith('verse')) return 'verse';
-  if (n.startsWith('instrumental')) return 'inst';
-  return energy >= 0.9 ? 'chorus' : energy < 0.5 ? 'break' : 'verse';
 }
 
 // The looks each kind of part takes turns with (going on through the list the next time that kind

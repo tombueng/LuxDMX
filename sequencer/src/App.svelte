@@ -2,9 +2,10 @@
   import { isFogTimer } from './model/library';
   import TopBar from './ui/TopBar.svelte';
   import ProgramView from './ui/ProgramView.svelte';
-  import LiveView from './ui/LiveView.svelte';
-  import TimelineView from './ui/TimelineView.svelte';
-  import ConsoleView from './ui/ConsoleView.svelte';
+  // (the other views are fetched when first opened, or warmed below before that: ui/lazy.svelte.ts, R37-7)
+  import Lazy from './ui/Lazy.svelte';
+  import { lazy, warmParts } from './ui/lazy.svelte';
+  const LiveView = lazy(() => import('./ui/LiveView.svelte')), TimelineView = lazy(() => import('./ui/TimelineView.svelte')), ConsoleView = lazy(() => import('./ui/ConsoleView.svelte'));
   import Overlays from './ui/Overlays.svelte';
   import Modals from './ui/Modals.svelte';
   import ConnectionBanner from './ui/ConnectionBanner.svelte';
@@ -37,16 +38,22 @@
     const idle = (f: () => void) => (window.requestIdleCallback ? window.requestIdleCallback(f, { timeout: 4000 }) : window.setTimeout(f, 300));
     let gone = false, timer = 0;
     const later = (ms: number, f: () => void) => { timer = window.setTimeout(() => idle(() => { if (!gone) f(); }), ms); };
-    const next = () => {
-      const v = (['program', 'live', 'timeline'] as const).find((x) => !open.has(x) && (x !== 'timeline' || !app.locked));
-      if (!v) return;
+    const lay = (v: View) => {
       warm = [...warm, v];
       later(600, () => {
         if (app.view !== v) laying = v;
         requestAnimationFrame(() => requestAnimationFrame(() => { laying = null; later(1200, next); }));
       });
     };
+    const next = () => {
+      const v = (['program', 'live', 'timeline'] as const).find((x) => !open.has(x) && (x !== 'timeline' || !app.locked));
+      if (!v) return;
+      // (its code fetched first, so it's the view that's laid out, not its "Loading…")
+      void (v === 'live' ? LiveView.load() : v === 'timeline' ? TimelineView.load() : Promise.resolve()).then(() => { if (!gone) lay(v); });
+    };
     later(1500, next);
+    // (and the dialogs and views not fetched yet, one at a time in quiet moments)
+    warmParts();
     return () => { gone = true; clearTimeout(timer); };
   });
   // The backup nudge (R34-10), once a while after the start: only in a quiet moment (nothing playing,
@@ -110,9 +117,9 @@
   <!-- menus and messages sit in the main region too (they float, but a screen reader finds them) -->
   <main class="view" id="main" tabindex="-1" aria-label={app.view === 'program' ? 'Program' : app.view === 'timeline' ? 'Timeline' : app.view === 'console' ? 'Console' : 'Live'}>
     {#if open.has('program')}<div class="pane" class:laying={laying === 'program'} hidden={app.view !== 'program'} inert={app.view !== 'program'}><ProgramView /></div>{/if}
-    {#if open.has('timeline')}<div class="pane" class:laying={laying === 'timeline'} hidden={app.view !== 'timeline'} inert={app.view !== 'timeline'}><TimelineView /></div>{/if}
-    {#if open.has('live')}<div class="pane" class:laying={laying === 'live'} hidden={app.view !== 'live'} inert={app.view !== 'live'}><LiveView /></div>{/if}
-    {#if open.has('console')}<div class="pane" class:laying={laying === 'console'} hidden={app.view !== 'console'} inert={app.view !== 'console'}><ConsoleView /></div>{/if}
+    {#if open.has('timeline')}<div class="pane" class:laying={laying === 'timeline'} hidden={app.view !== 'timeline'} inert={app.view !== 'timeline'}><Lazy of={TimelineView} /></div>{/if}
+    {#if open.has('live')}<div class="pane" class:laying={laying === 'live'} hidden={app.view !== 'live'} inert={app.view !== 'live'}><Lazy of={LiveView} /></div>{/if}
+    {#if open.has('console')}<div class="pane" class:laying={laying === 'console'} hidden={app.view !== 'console'} inert={app.view !== 'console'}><Lazy of={ConsoleView} /></div>{/if}
     <Overlays /></main>
 </div>
 <Modals />

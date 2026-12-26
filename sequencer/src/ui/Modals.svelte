@@ -2,40 +2,45 @@
   import { START_WITH, WELCOMED } from '../store/kept';
   // The big dialogs, one at a time, opened from anywhere (buttons, the command palette, keys).
   // Also the keys that open them: ? for the shortcuts, Ctrl+K for the command palette.
-  import ShowManager from './ShowManager.svelte';
-  import AddFixtures from './AddFixtures.svelte';
-  import EffectLibrary from './EffectLibrary.svelte';
-  import Shortcuts from './Shortcuts.svelte';
-  import Palette from './Palette.svelte';
   import Question from './Question.svelte';
-  import Guide from './Guide.svelte';
-  import Monitor from './Monitor.svelte';
-  import FogTimer from './FogTimer.svelte';
-  import PatchCheck from './PatchCheck.svelte';
-  import ReplaceLight from './ReplaceLight.svelte';
-  import FixturePatch from './FixturePatch.svelte';
-  import SetUpLights from './SetUpLights.svelte';
-  import PanTiltFinder from './PanTiltFinder.svelte';
-  import PatchMany from './PatchMany.svelte';
-  import RemoteDialog from './RemoteDialog.svelte';
-  import HandOver from './HandOver.svelte';
-  import ScheduleDialog from './ScheduleDialog.svelte';
-  import Welcome from './Welcome.svelte';
-  import MyLights from './MyLights.svelte';
-  import ReplaceMany from './ReplaceMany.svelte';
-  import Gallery from './Gallery.svelte';
-  import RigCheck from './RigCheck.svelte';
-  import BomDialog from './BomDialog.svelte';
-  import HouseDesk from './HouseDesk.svelte';
-  import Versions from './Versions.svelte';
-  import Notes from './Notes.svelte';
-  import NoteBox from './NoteBox.svelte';
-  import Basics from './Basics.svelte';
-  import GuestDialog from './GuestDialog.svelte';
-  import FitRig from './FitRig.svelte';
-  import PatchCsv from './PatchCsv.svelte';
-  import MyFixtures from './MyFixtures.svelte';
-  import MyLooks from './MyLooks.svelte';
+  // (each fetched when it's first opened, or in a quiet moment before that: ui/lazy.svelte.ts, R37-7)
+  import Lazy from './Lazy.svelte';
+  import { lazy } from './lazy.svelte';
+  const L = {
+    ShowManager: lazy(() => import('./ShowManager.svelte')),
+    AddFixtures: lazy(() => import('./AddFixtures.svelte')),
+    EffectLibrary: lazy(() => import('./EffectLibrary.svelte')),
+    Shortcuts: lazy(() => import('./Shortcuts.svelte')),
+    Palette: lazy(() => import('./Palette.svelte')),
+    Guide: lazy(() => import('./Guide.svelte')),
+    Monitor: lazy(() => import('./Monitor.svelte')),
+    FogTimer: lazy(() => import('./FogTimer.svelte')),
+    PatchCheck: lazy(() => import('./PatchCheck.svelte')),
+    ReplaceLight: lazy(() => import('./ReplaceLight.svelte')),
+    FixturePatch: lazy(() => import('./FixturePatch.svelte')),
+    SetUpLights: lazy(() => import('./SetUpLights.svelte')),
+    PanTiltFinder: lazy(() => import('./PanTiltFinder.svelte')),
+    PatchMany: lazy(() => import('./PatchMany.svelte')),
+    RemoteDialog: lazy(() => import('./RemoteDialog.svelte')),
+    HandOver: lazy(() => import('./HandOver.svelte')),
+    ScheduleDialog: lazy(() => import('./ScheduleDialog.svelte')),
+    Welcome: lazy(() => import('./Welcome.svelte')),
+    MyLights: lazy(() => import('./MyLights.svelte')),
+    ReplaceMany: lazy(() => import('./ReplaceMany.svelte')),
+    Gallery: lazy(() => import('./Gallery.svelte')),
+    RigCheck: lazy(() => import('./RigCheck.svelte')),
+    BomDialog: lazy(() => import('./BomDialog.svelte')),
+    HouseDesk: lazy(() => import('./HouseDesk.svelte')),
+    Versions: lazy(() => import('./Versions.svelte')),
+    Notes: lazy(() => import('./Notes.svelte')),
+    NoteBox: lazy(() => import('./NoteBox.svelte')),
+    Basics: lazy(() => import('./Basics.svelte')),
+    GuestDialog: lazy(() => import('./GuestDialog.svelte')),
+    FitRig: lazy(() => import('./FitRig.svelte')),
+    PatchCsv: lazy(() => import('./PatchCsv.svelte')),
+    MyFixtures: lazy(() => import('./MyFixtures.svelte')),
+    MyLooks: lazy(() => import('./MyLooks.svelte')),
+  };
   import { app } from '../app.svelte';
   import { ui } from './ui.svelte';
   import { onMount } from 'svelte';
@@ -62,38 +67,38 @@
 
 <svelte:window onkeydown={key} />
 
-{#if ui.modal === 'welcome'}<Welcome onclose={close} />
-{:else if ui.modal === 'myLights'}<MyLights onclose={close} />
-{:else if ui.modal === 'shows'}<ShowManager onclose={close} />
-{:else if ui.modal === 'addFixtures'}<AddFixtures onclose={close} />
-{:else if ui.modal === 'gallery'}<Gallery onclose={close} />
-{:else if ui.modal === 'effects'}<EffectLibrary onclose={close} onadded={(id) => { ui.fxSel = [id]; app.sideTab = 'effects'; }} />
-{:else if ui.modal === 'shortcuts'}<Shortcuts onclose={close} />
-{:else if ui.modal === 'palette'}<Palette onclose={close} />
-{:else if ui.modal === 'guide'}<Guide onclose={close} />
-{:else if ui.modal === 'basics'}<Basics onclose={close} />
-{:else if ui.modal === 'guest' && !app.locked}<GuestDialog onclose={close} />
-{:else if ui.modal === 'fitRig' && !app.locked}<FitRig onclose={close} />
-{:else if ui.modal === 'patchCsv' && !app.locked}<PatchCsv onclose={close} />
-{:else if ui.modal === 'myFixtures' && !app.locked}<MyFixtures onclose={close} />
-{:else if ui.modal === 'myLooks' && !app.locked}<MyLooks onclose={close} />
-{:else if ui.modal === 'monitor'}<Monitor onclose={close} />
-{:else if ui.modal === 'fogTimer'}<FogTimer onclose={close} />
-{:else if ui.modal === 'patchCheck'}<PatchCheck onclose={close} />
-{:else if ui.modal === 'remote'}<RemoteDialog onclose={close} />
-{:else if ui.modal === 'handover'}<HandOver onclose={close} />
-{:else if ui.modal === 'schedule'}<ScheduleDialog onclose={close} />
-{:else if ui.modal === 'bom'}<BomDialog onclose={close} />
-{:else if ui.modal === 'versions' && !app.locked}<Versions onclose={close} />
-{:else if ui.modal === 'notes' && !app.locked}<Notes onclose={close} />
-{:else if ui.modal === 'houseDesk' && !app.locked}<HouseDesk onclose={close} />
+{#if ui.modal === 'welcome'}<Lazy of={L.Welcome} modal onclose={close} />
+{:else if ui.modal === 'myLights'}<Lazy of={L.MyLights} modal onclose={close} />
+{:else if ui.modal === 'shows'}<Lazy of={L.ShowManager} modal onclose={close} />
+{:else if ui.modal === 'addFixtures'}<Lazy of={L.AddFixtures} modal onclose={close} />
+{:else if ui.modal === 'gallery'}<Lazy of={L.Gallery} modal onclose={close} />
+{:else if ui.modal === 'effects'}<Lazy of={L.EffectLibrary} modal onclose={close} onadded={(id: string) => { ui.fxSel = [id]; app.sideTab = 'effects'; }} />
+{:else if ui.modal === 'shortcuts'}<Lazy of={L.Shortcuts} modal onclose={close} />
+{:else if ui.modal === 'palette'}<Lazy of={L.Palette} modal onclose={close} />
+{:else if ui.modal === 'guide'}<Lazy of={L.Guide} modal onclose={close} />
+{:else if ui.modal === 'basics'}<Lazy of={L.Basics} modal onclose={close} />
+{:else if ui.modal === 'guest' && !app.locked}<Lazy of={L.GuestDialog} modal onclose={close} />
+{:else if ui.modal === 'fitRig' && !app.locked}<Lazy of={L.FitRig} modal onclose={close} />
+{:else if ui.modal === 'patchCsv' && !app.locked}<Lazy of={L.PatchCsv} modal onclose={close} />
+{:else if ui.modal === 'myFixtures' && !app.locked}<Lazy of={L.MyFixtures} modal onclose={close} />
+{:else if ui.modal === 'myLooks' && !app.locked}<Lazy of={L.MyLooks} modal onclose={close} />
+{:else if ui.modal === 'monitor'}<Lazy of={L.Monitor} modal onclose={close} />
+{:else if ui.modal === 'fogTimer'}<Lazy of={L.FogTimer} modal onclose={close} />
+{:else if ui.modal === 'patchCheck'}<Lazy of={L.PatchCheck} modal onclose={close} />
+{:else if ui.modal === 'remote'}<Lazy of={L.RemoteDialog} modal onclose={close} />
+{:else if ui.modal === 'handover'}<Lazy of={L.HandOver} modal onclose={close} />
+{:else if ui.modal === 'schedule'}<Lazy of={L.ScheduleDialog} modal onclose={close} />
+{:else if ui.modal === 'bom'}<Lazy of={L.BomDialog} modal onclose={close} />
+{:else if ui.modal === 'versions' && !app.locked}<Lazy of={L.Versions} modal onclose={close} />
+{:else if ui.modal === 'notes' && !app.locked}<Lazy of={L.Notes} modal onclose={close} />
+{:else if ui.modal === 'houseDesk' && !app.locked}<Lazy of={L.HouseDesk} modal onclose={close} />
 <!-- (not on a page locked for the service: scanning and patching from the rig change the show) -->
-{:else if ui.modal === 'rig' && !app.locked}<RigCheck onclose={close} />{/if}
-{#if ui.patch}<FixturePatch id={ui.patch} onclose={() => { ui.patch = null; ui.patchTab = 'patch'; }} />{/if}
-{#if ui.setUp}<SetUpLights ids={ui.setUp} onclose={() => (ui.setUp = null)} />{/if}
-{#if ui.panTiltFind}<PanTiltFinder id={ui.panTiltFind} onclose={() => (ui.panTiltFind = null)} />{/if}
-{#if ui.replace}<ReplaceLight id={ui.replace} onclose={() => (ui.replace = null)} />{/if}
-{#if ui.replaceMany}<ReplaceMany ids={ui.replaceMany} onclose={() => (ui.replaceMany = null)} />{/if}
-{#if ui.patchMany}<PatchMany ids={ui.patchMany} onclose={() => (ui.patchMany = null)} />{/if}
-{#if ui.noteBox && !app.locked}<NoteBox at={ui.noteBox.at} onclose={() => (ui.noteBox = null)} />{/if}
+{:else if ui.modal === 'rig' && !app.locked}<Lazy of={L.RigCheck} modal onclose={close} />{/if}
+{#if ui.patch}<Lazy of={L.FixturePatch} modal id={ui.patch} onclose={() => { ui.patch = null; ui.patchTab = 'patch'; }} />{/if}
+{#if ui.setUp}<Lazy of={L.SetUpLights} modal ids={ui.setUp} onclose={() => (ui.setUp = null)} />{/if}
+{#if ui.panTiltFind}<Lazy of={L.PanTiltFinder} modal id={ui.panTiltFind} onclose={() => (ui.panTiltFind = null)} />{/if}
+{#if ui.replace}<Lazy of={L.ReplaceLight} modal id={ui.replace} onclose={() => (ui.replace = null)} />{/if}
+{#if ui.replaceMany}<Lazy of={L.ReplaceMany} modal ids={ui.replaceMany} onclose={() => (ui.replaceMany = null)} />{/if}
+{#if ui.patchMany}<Lazy of={L.PatchMany} modal ids={ui.patchMany} onclose={() => (ui.patchMany = null)} />{/if}
+{#if ui.noteBox && !app.locked}<Lazy of={L.NoteBox} modal at={ui.noteBox.at} onclose={() => (ui.noteBox = null)} />{/if}
 {#if ui.question}{#key ui.question}<Question />{/key}{/if}

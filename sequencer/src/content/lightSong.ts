@@ -9,7 +9,7 @@ import { cueRisk, type MachineOf } from '../model/safety';
 import { isLooks } from '../model/library';
 import { ms } from './litIds';
 import { EFFECT_MAP } from '../engine/effects';
-import { partKind } from './demo';
+import { partKind } from './partKind';
 import type { PartKind } from './cueing';
 
 const WANT: Record<PartKind, number> = { outro: 0.1, intro: 0.15, break: 0.2, verse: 0.4, build: 0.6, inst: 0.6, solo: 0.85, chorus: 0.8 };

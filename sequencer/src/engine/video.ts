@@ -3,9 +3,9 @@
 // Picture effect's frames (64), from the first seconds of the clip: an LED matrix plays a short
 // loop, not a film. Nothing of the file leaves the computer.
 import { FrameKeeper, PictureError, fitSize, packFitting, shrink, type Loaded } from './gif';
-import { PICTURE_LIMITS } from './custom';
+import { PICTURE_LIMITS, VIDEO } from './custom';
 
-export const VIDEO = { fps: 12, seconds: 8 };
+export { VIDEO };
 export const isVideo = (f: Blob & { name?: string }) => /^video\//.test(f.type) || /\.(mp4|m4v|webm|mov|ogv|mkv)$/i.test(f.name ?? '');
 
 const once = (el: HTMLMediaElement, ok: string, ms = 8000) => new Promise<void>((resolve, reject) => {

@@ -1,6 +1,7 @@
 // Offline support: venues often have no internet. The app is kept here whole (every file of this
-// build, fetched when it's installed), so it starts without a network; fixture definitions from the
-// libraries are kept once used, in a cache of their own that an update doesn't clear. Nothing here sends anything.
+// build, fetched when it's installed; the page registers it once it has loaded and settled,
+// src/pwa.ts), so it starts without a network; fixture definitions from the libraries are kept
+// once used, in a cache of their own that an update doesn't clear. Nothing here sends anything.
 //
 // Updates: the build writes its id below, so every new build is a new worker. The browser fetches
 // it when the app looks for updates (src/pwa.ts: at the start, every half hour, when it comes back
@@ -31,7 +32,9 @@ self.addEventListener('install', (e) => {
   e.waitUntil(caches.has(HOLD_CACHE).then((held) => {
     if (held && self.registration.active) throw new Error('staying on the version that runs');
     // (each file on its own: one that's missing mustn't stop the rest from being kept)
-    return caches.open(CACHE).then((c) => Promise.all([...SHELL, ...PRECACHE].map((u) => c.add(new Request(u, { cache: 'reload' })).catch(() => {}))));
+    // (the build's files have their hash in the name, so the browser's own copy is the right one: the
+    // files the page has just loaded aren't fetched a second time. The page and its lists are fetched anew.)
+    return caches.open(CACHE).then((c) => Promise.all([...SHELL.map((u) => new Request(u, { cache: 'reload' })), ...PRECACHE.map((u) => new Request(u))].map((r) => c.add(r).catch(() => {}))));
   }));
 });
 self.addEventListener('activate', (e) => {

@@ -73,12 +73,19 @@ export function keepUpToDate(app: Updates) {
   // (the e2e's own pace: an update put in at once when it's quiet, looked at again sooner than every
   // 15 s while it waits, and how many times it waited, so a test sees it did instead of sleeping)
   type Knobs = { __luxdmxUpdateIdleMs?: number; __luxdmxUpdateRetryMs?: number; __luxdmxUpdateWaits?: number };
-  const knobs = window as unknown as Knobs;
+  // (only in a build for tests, VITE_EXPOSE=1 as offline.spec builds it: a real build has none of them, R37-12)
+  const knobs: Knobs = import.meta.env.DEV || import.meta.env.VITE_EXPOSE === '1' ? (window as unknown as Knobs) : {};
   const idleMs = () => knobs.__luxdmxUpdateIdleMs ?? IDLE_MS;
   let reloading = false, timer: ReturnType<typeof setTimeout> | undefined;
   const held = () => HOLD_UPDATES.get();
   void markHold(held());
-  navigator.serviceWorker.register('./sw.js').then((reg) => {
+  // (registered once the page has loaded and settled: on a first visit the worker fetches every file
+  // of the build to keep for offline, and that mustn't compete with the start, R37-7)
+  const settled = new Promise<void>((done) => {
+    const idle = () => (window.requestIdleCallback ? window.requestIdleCallback(() => done(), { timeout: 3000 }) : setTimeout(done, 1000));
+    if (document.readyState === 'complete') idle(); else addEventListener('load', idle, { once: true });
+  });
+  settled.then(() => navigator.serviceWorker.register('./sw.js')).then((reg) => {
     // (staying on this version: only asked which one is out, nothing fetched for it)
     const peek = () => fetch('./sw.js', { cache: 'no-store' }).then((r) => r.text()).then((t) => { const b = buildIn(t); if (b && b !== BUILD) app.ready?.(b); }).catch(() => { /* offline or server down: asked again on the next look */ });
     const look = () => { if (navigator.onLine === false) return; if (held()) { void peek(); return; } reg.update().catch(() => { /* offline or server down: the next look tries again */ }); };

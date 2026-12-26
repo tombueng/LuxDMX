@@ -7,7 +7,8 @@ import type { BurstAttr, CrowdAction, CrowdItem, Timeline, TimelineAction, Timel
 import type { Show } from '../model/types';
 import type { RoomId } from '../stage3d/geometry';
 import { BAR_S, DEMO_BPM, DEMO_SECONDS, sectionStarts } from '../timeline/beat';
-import { partKind, type DemoSong } from './demo';
+import { partKind } from './partKind';
+import type { DemoSong } from './demo';
 
 export type PartKind = ReturnType<typeof partKind>;
 // a part of the song as the cueing sees it: where it starts and ends (seconds), how many bars, what

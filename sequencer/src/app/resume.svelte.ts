@@ -1,0 +1,238 @@
+// A reload in the middle of a show picks up where it was (moved out of app.svelte.ts, R37-11): what
+// plays is kept every few seconds (the lists, the song, the grand master, a look being changed by
+// hand), read back after a reload or a cold start, with the other tabs asked first who has the box.
+// The app keeps its state and a one-line method for each.
+import { isPlay } from '../model/library';
+import { type Values } from '../model/types';
+import { cueNumber } from '../model/cuenum';
+import { ui } from '../ui/ui.svelte';
+import { LAST_PLAYED, PLAYING_TAB } from '../store/kept';
+import { longestFade } from '../engine/player';
+import { pickSong, songIndex, songsOf } from '../model/timeline';
+import type { app as theApp } from '../app.svelte';
+
+type App = typeof theApp;
+
+// ms: a reload, not a tab restored hours later (a few minutes: a tab that crashed after hours and was
+// reloaded 90 s later came back with its cues but the song stopped at 0, review 16)
+const RESUME_WITHIN = 10 * 60_000;
+// Is this page a reload of its tab? (Not a new tab opened from another, nor a duplicated one: those
+// get a copy of the tab's session storage, and must start afresh. Unknown: as a reload.)
+export function reloaded() {
+  try { const nav = (performance.getEntriesByType?.('navigation')[0] as PerformanceNavigationTiming | undefined)?.type; return !nav || nav === 'reload'; } catch { return true; }
+}
+export const hasLocks = () => typeof navigator !== 'undefined' && !!(navigator as unknown as { locks?: LockManager }).locks?.request;
+const COLD_WITHIN = 3 * 3600_000;   // ms: a tablet restarted during the evening, not the next morning (the box may have been off)
+
+
+// Held things (a flash, a strobe pad) are never saved: after a reload nobody is holding them.
+// Lists go in the order they were last played, so latest-takes-precedence comes out the same.
+export function savePlayback(app: App, now: number) {
+  if (!app.started || now - app.pbAt < 400) return;
+  app.pbAt = now;
+  const lists = app.show.cueLists.map((l) => [l.id, app.status[l.id]] as const)
+    .filter(([, s]) => s?.running && !s.releasing && !s.flashing).sort(([, a], [, b]) => a!.stamp - b!.stamp)
+    .map(([id, s]) => [id, s!.index, s!.master, Math.round(app.engine.startedAgo(id) * 10) / 10, app.engine.history(id), app.engine.exactNow(id) ? 1 : 0, Math.round(app.engine.timedBy(id) * 100) / 100, s!.holding ? 1 : 0]);
+  const held = new Set(app.engine.heldEffects());
+  // (the level of a list that isn't playing too: pulled down in Program or on a fader, it comes
+  // back at that level after the reload; one its fader let go comes back at full on GO, as before)
+  const inLists = new Set(lists.map(([id]) => id as string)), lm: Record<string, number> = {}, fo: string[] = [];
+  for (const l of app.show.cueLists) {
+    if (inLists.has(l.id)) continue;
+    const m = app.engine.status(l.id).master;
+    if (m < 1) lm[l.id] = Math.round(m * 1000) / 1000;
+    if (app.engine.isFaderOut(l.id)) fo.push(l.id);
+  }
+  const state = JSON.stringify({ id: app.showId, lists, ...(Object.keys(lm).length ? { lm } : {}), ...(fo.length ? { fo } : {}), fx: app.engine.liveEffects().filter((id) => !held.has(id)), gm: app.grandMaster, ...app.gmSaved(), ...(app.fxSpeed !== 1 ? { fs: app.fxSpeed } : {}), ...(app.fxSize !== 1 ? { fz: app.fxSize } : {}), ...(Object.values(app.groupMasters).some((v) => v < 1) ? { gms: app.groupMasters } : {}), bo: app.blackout,
+    view: app.view, autoGo: app.autoGo, ...(app.autoHeld ? { autoHeld: true } : {}), ...(app.autoEnergy ? { autoEnergy: true } : {}), ...(app.autoHit ? { autoHit: true } : {}), music: app.music.on, goList: app.goList, quiet: app.quiet, hz: app.hazeStopAt ? app.hazeStopped : undefined, ...(app.hazeOn ? { haze: 1 } : {}), ...(app.autoMood ? { mood: app.autoMood } : {}),
+    live: app.output === 'live' ? 1 : undefined, ...app.handMade() });
+  if (state === app.pbSaved && now - app.pbStamped < (app.timeline.playing ? 1000 : 5000)) return;
+  app.pbSaved = state; app.pbStamped = now;
+  // `at`: a reload comes back within seconds; a tab restored the next morning must not
+  // start last night's show (and a duplicated tab mustn't either: the key is read once).
+  const saved = JSON.stringify({ ...JSON.parse(state), at: Date.now() });
+  // (a reload also picks the song up where it was: only this tab's copy says where)
+  // (and which song of the set: the show itself may not be saved yet after a Next song)
+  const tl = app.timeline.playing || app.timeline.position > 0 ? { pos: Math.round(app.timeline.position * 100) / 100, playing: app.timeline.playing, song: songIndex(app.show) } : undefined;
+  PLAYING_TAB.set(tl ? { ...JSON.parse(saved), tl } : JSON.parse(saved));
+  // and for a cold start (the tablet switched off and on again): this show's, in localStorage
+  if (!app.quiet) LAST_PLAYED.of(app.showId).set(JSON.parse(saved));
+}
+
+// Fade out on its way (out, or back in): where it's going and in how many ms, so a reload carries
+// it on (or lands there when the time's up); and the level the next press brings back.
+export function gmSaved(app: App): { gf?: [number, number]; gb?: number } {
+  const f = app.gmFade, now = performance.now(), out: { gf?: [number, number]; gb?: number } = {};
+  if (f) out.gf = [Math.round(f.to * 1000) / 1000, Math.max(0, Math.round(f.start + f.dur - now))];
+  if (app.gmBefore !== 1 && (f || app.fadedOut)) out.gb = Math.round(app.gmBefore * 1000) / 1000;
+  return out;
+}
+
+// What a hand set and nobody recorded: the colours on stage, and a look being changed off stage.
+// A reload lost them (the stage went back to the cues, the edit was gone).
+export function handMade(app: App): { prog?: Record<string, Values>; un?: { list: string; cue: string; fresh?: 1; values: Record<string, Values>; fx: string[] } } {
+  const u = app.unseen, stage = u ? (u.shown ? u.aside : app.programmer) : app.programmer, edit = u ? (u.shown ? app.programmer : u.aside) : undefined;
+  const out: ReturnType<App['handMade']> = {};
+  if (Object.keys(stage).length) out.prog = $state.snapshot(stage) as Record<string, Values>;
+  if (u) out.un = { list: u.list, cue: u.cue, ...(u.fresh ? { fresh: 1 as const } : {}), values: $state.snapshot(edit) as Record<string, Values>, fx: u.engine.liveEffects() };
+  return out;
+}
+
+export function takeHandMade(app: App, p: ReturnType<App['handMade']>, cold: boolean): string {
+  const fx = new Set(app.show.fixtures.map((f) => f.id)), mine = (v?: Record<string, Values>) => Object.fromEntries(Object.entries(v ?? {}).filter(([id]) => fx.has(id)));
+  if (p.prog) app.onStage(() => { app.programmer = mine(p.prog); });
+  // (the edit only on a reload of this tab: the next morning it isn't somebody's work in hand)
+  const u = p.un, l = u && app.show.cueLists.find((x) => x.id === u.list), c = l?.cues.find((x) => x.id === u!.cue);
+  if (cold || !u || (!c && !u.fresh) || app.show.pages.some((x) => x.locked)) return '';
+  if (u.fresh) app.newUnseen(l ? u.list : app.currentList); else app.editUnseen(u.list, u.cue);
+  app.programmer = mine(u.values);
+  for (const id of u.fx) if (app.show.effects.some((e) => e.id === id)) app.toggleEffect(id);
+  return c ? `Still changing "${c.name}" off stage, as before the reload` : 'Still building a new look off stage, as before the reload';
+}
+
+export function resumePlayback(app: App) {
+  if (app.wasArmed && app.gatedMachines.length) ui.toast('The reload made the machines safe: confetti, flames, sparks and CO2 send nothing, winches stay where they were, until you hold Arm again.', 8000);
+  app.wasArmed = false;
+  type Saved = { id: string; lists: [string, number, number, number?, (string | number)[]?, number?, number?, number?][]; fx: string[]; gm: number; gms?: unknown; bo: boolean; at?: number; view?: 'program' | 'live'; autoGo?: number; autoHeld?: boolean; autoEnergy?: boolean; autoHit?: boolean; music?: boolean; goList?: string; quiet?: boolean; hz?: string[]; live?: number; haze?: number; mood?: string };
+  let p = PLAYING_TAB.get() as Saved | null;
+  PLAYING_TAB.remove();
+  app.started = true;
+  app.musicReady();
+  // A reload of this tab (or a crashed tab coming back). A duplicated tab gets a copy of the
+  // session storage too, and must not start a second copy of the show.
+  if (!reloaded() || !p || p.id !== app.showId || !(Date.now() - (p.at ?? 0) < RESUME_WITHIN)) p = null;
+  // A cold start (the tablet switched off and on, the browser restarted): what was playing when
+  // this show was last open comes back silently if that was this evening and no other tab is
+  // playing it right now (they're asked). The box has been holding that look,
+  // so the same look goes out, and a fog button or the master work on it, not on black.
+  if (p) {
+    app.applyPlayback(p, false);
+    // the song goes on from where it would be by now (silently until the page is touched, if the
+    // browser wants a click before it plays sound)
+    const tl = (p as { tl?: { pos: number; playing: boolean; song?: number } }).tl;
+    if (tl && Number.isInteger(tl.song) && tl.song !== songIndex(app.show) && tl.song! >= 0 && tl.song! < songsOf(app.show).length) { pickSong(app.show, tl.song!); app.markDirty(0); }
+    if (tl && Number.isFinite(tl.pos)) app.timeline.resumeAt(tl.pos + (tl.playing ? Math.max(0, Math.min(RESUME_WITHIN, Date.now() - (p.at ?? Date.now()))) / 1000 : 0), tl.playing);
+    return;
+  }
+  const q = LAST_PLAYED.of(app.showId).get() as Saved | null;
+  if (!q || q.id !== app.showId || !(Date.now() - (q.at ?? 0) < COLD_WITHIN) || q.quiet || !(q.lists.length || q.fx.length)) return;
+  // another tab may be playing this show right now (a second tab): then this one stays quiet. The
+  // tab that sends holds the show's output lock; without Web Locks the other tabs are asked.
+  app.coldPending = true; app.othersPlay = false;
+  const id = app.showId;
+  const go = () => { app.coldPending = false; if (!app.othersPlay && app.showId === id && app.quiet) app.applyPlayback(q!, true); };
+  if (hasLocks()) app.takeOutput().then((got) => { if (!got) app.othersPlay = true; go(); });
+  else { app.channel?.postMessage({ playing: app.showId, tab: app.tabId }); setTimeout(go, 300); }
+}
+
+export function takeOutput(app: App): Promise<boolean> {
+  if (app.outLock && app.outLockFor === app.showId) return Promise.resolve(true);   // (already ours)
+  app.outLock?.(); app.outLock = undefined;
+  app.outLockFor = app.showId;
+  if (!hasLocks()) return Promise.resolve(true);
+  return new Promise((ok) => {
+    (navigator as unknown as { locks: LockManager }).locks.request(`luxdmx.out.${app.showId}`, { ifAvailable: true }, (lock) => {
+      if (!lock) { ok(false); return; }
+      ok(true);
+      return new Promise<void>((done) => (app.outLock = done));
+    }).catch(() => ok(true));
+  });
+}
+
+export function applyPlayback(app: App, p: { id: string; lists: [string, number, number, number?, (string | number)[]?, number?, number?, number?][]; fx: string[]; gm: number; gms?: unknown; bo: boolean; at?: number; view?: 'program' | 'live'; autoGo?: number; autoHeld?: boolean; autoEnergy?: boolean; autoHit?: boolean; music?: boolean; goList?: string; quiet?: boolean; hz?: string[]; live?: number; haze?: number; mood?: string }, cold: boolean) {
+  // A cold start of a show that was playing on stage carries on on stage (a bar's tablet switched
+  // off and on mustn't leave the chase frozen until someone finds the button); the machines stay
+  // safe. A tab that was blind, or wasn't playing anything, starts blind.
+  if (cold && p.live) app.setOutput('live');
+  const gone = Math.max(0, (Date.now() - (p.at ?? Date.now())) / 1000);
+  for (const [id, index, master, ago, history, exact, timed, holding] of p.lists) {
+    const l = app.show.cueLists.find((x) => x.id === id);
+    if (!l || index < 0 || index >= l.cues.length) continue;
+    // a list of looks: the looks played before it too, by cue (each set only what it names; a look
+    // moved or deleted since is found by its id, or left out)
+    for (const h of (history ?? []).slice(0, -1)) {
+      const k = typeof h === 'string' ? l.cues.findIndex((c) => c.id === h) : -1;
+      if (k >= 0) app.engine.jumpTo(id, k, 0, false);
+    }
+    // A cue still fading in when the page went (F5 3 s into a 10 s sunrise) fades on from where it
+    // would be by now, from the cue played before it (just put back above), as if nothing had
+    // happened: it snapped to the end, R22-3. `timed`: how it was timed (-1 its own times, else
+    // the fade it was given). A cold start, and a cue that's there already, land at once as before.
+    const cue = l.cues[index], since = typeof ago === 'number' && ago > 0 ? ago + gone : 0;
+    const total = typeof timed !== 'number' ? 0 : timed < 0 ? (cue.delay ?? 0) + longestFade(cue, app.bpm) : timed;
+    const fading = !cold && !exact && total > since;
+    app.engine.jumpTo(id, index, fading ? (timed! < 0 ? undefined : timed) : 0, false, !!exact);
+    app.engine.setMaster(id, master);
+    if (holding) app.engine.holdHere(id);          // (a cue jumped onto in a play still waits for GO)
+    // its wait or follow carries on (plus the time the reload took), not from the top
+    if (!cold && since > 0) app.engine.backdate(id, since);
+  }
+  // the levels of the lists that weren't playing (and which of them their fader let go)
+  { const q = p as { lm?: unknown; fo?: unknown };
+    if (q.lm && typeof q.lm === 'object') for (const [id, v] of Object.entries(q.lm as Record<string, unknown>)) if (typeof v === 'number' && v >= 0 && v <= 1 && app.show.cueLists.some((l) => l.id === id) && !app.engine.isOn(id)) app.engine.setMaster(id, v);
+    if (Array.isArray(q.fo)) for (const id of q.fo) if (typeof id === 'string' && app.show.cueLists.some((l) => l.id === id) && !app.engine.isOn(id)) app.engine.faderReleased(id); }
+  for (const id of p.fx) if (app.show.effects.some((e) => e.id === id)) app.engine.startEffect(id);
+  if (typeof p.gm === 'number') { app.grandMaster = p.gm; app.fadedOut = p.gm < 0.01; }
+  // a Fade out (or back in) that was on its way goes on from where it would be by now, or is there
+  { const q = p as { gf?: unknown; gb?: unknown };
+    if (typeof q.gb === 'number' && q.gb > 0.01 && q.gb <= 1) app.gmBefore = q.gb;
+    const gf = Array.isArray(q.gf) && q.gf.length === 2 && q.gf.every((x) => typeof x === 'number' && Number.isFinite(x)) ? q.gf as [number, number] : null;
+    if (gf && typeof p.gm === 'number') {
+      const to = Math.max(0, Math.min(1, gf[0])), left = Math.max(0, gf[1]), gone = Math.max(0, Date.now() - (p.at ?? Date.now()));
+      app.fadedOut = to < 0.01;
+      if (gone >= left) { app.grandMaster = to; app.gmFade = null; }
+      else {
+        const from = p.gm + (to - p.gm) * (gone / Math.max(1, left)), now = performance.now();
+        app.grandMaster = from;
+        app.gmFade = { from, to, start: now, dur: left - gone, last: from };
+      }
+    } }
+  { const q = p as { fs?: unknown; fz?: unknown }; app.fxSpeed = typeof q.fs === 'number' && q.fs >= 0.25 && q.fs <= 4 ? q.fs : 1; app.fxSize = typeof q.fz === 'number' && q.fz >= 0 && q.fz <= 2 ? q.fz : 1; }
+  // (the groups' masters too: a house-lights group pulled down stays down)
+  if (p.gms && typeof p.gms === 'object') app.groupMasters = Object.fromEntries(Object.entries(p.gms as Record<string, unknown>).filter(([id, v]) => typeof v === 'number' && v >= 0 && v <= 1 && app.show.groups.some((g) => g.id === id))) as Record<string, number>;
+  if (p.bo) app.blackout = true;
+  // fog stopped from Live stays stopped (until a cue that fogs those machines, as before)
+  const hz = (p.hz ?? []).filter((id) => app.show.fixtures.some((f) => f.id === id));
+  if (hz.length) {
+    app.holdOn('haze-stop', Object.fromEntries(hz.map((id) => [id, { fog: 0, haze: 0 }])));
+    app.hazeStopped = hz;
+    app.hazeStopAt = Object.fromEntries(app.show.cueLists.map((l) => [l.id, app.engine.status(l.id).cue]));
+  }
+  // the hands-off parts too: the page you were on, Auto GO, listening to the music (the browser
+  // remembers the microphone permission; if it asks again, the toast says so)
+  // (a show locked for the service opens in Live whatever this tab was on)
+  if (p.view) app.view = app.show.pages.some((x) => x.locked) ? 'live' : p.view;
+  const editing = app.takeHandMade(p as ReturnType<App['handMade']>, cold);
+  if (p.goList && app.show.cueLists.some((l) => l.id === p!.goList)) app.goList = p.goList;     // the song Auto GO and GO play
+  if (p.autoGo) app.autoGo = p.autoGo;
+  if (p.autoGo && p.autoHeld) app.autoHeld = true;          // (the first dance still waits after a reload)
+  app.autoEnergy = !!p.autoEnergy; app.autoHit = !!p.autoHit;
+  app.autoMood = p.mood === 'calm' || p.mood === 'big' ? p.mood : '';
+  // the haze goes on after a reload (the room stays as it was); a cold start leaves it off and
+  // says so: nothing starts by itself on open (R35-5)
+  if (p.haze && app.hazers.length) { if (cold) ui.toast('The haze was on: tap Haze on Live to start it again', 8000); else app.hazeOn = true; }
+  if (p.music && !cold) app.followMusic(true).catch(() => ui.toast('Following the music needs the microphone again: tap ♪ at the top', 6000));
+  // the show goes on, so does its output (a tab that hadn't played anything stays quiet)
+  if (!p.quiet) app.quiet = false;
+  app.coldStart = cold;
+  if (p.lists.length || p.fx.length) {
+    const l = app.show.cueLists.find((x) => x.id === p!.lists[0]?.[0]);
+    // said for the list GO plays (the show, not the house lights that happened to start last)
+    const g = app.liveList, gs = g ? p.lists.find(([id]) => id === g.id) : undefined;
+    const say = g && gs ? `: ${g.name}, ${cueNumber(g, gs[1])}. ${g.cues[gs[1]]?.name}` : l ? `: ${l.name}, ${l.cues[p!.lists[0][1]]?.name}` : '';
+    const at = cold ? new Date(p.at ?? Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+    // (a cold start has no box connected yet: says so, the red bar has the button)
+    const unsent = cold && !app.bridges.some((b) => b.state === 'ready') ? '. Connect the box to send it' : '';
+    // A play that sat on its last cue (last night's bows) isn't picked up silently: the next
+    // performance is offered, everything off and the play before cue 1 (R29-10). A reload mid-show
+    // still carries on as it was.
+    // (on it, not on its way there: a reload during the last cue's fade carries on like any other)
+    if (g && gs && isPlay(g) && g.end !== 'loop' && g.cues.length > 1 && gs[1] === g.cues.length - 1) {
+      const c = g.cues[gs[1]], ago = gs[3], timed = gs[6];
+      const since = typeof ago === 'number' && ago > 0 ? ago + gone : Infinity;
+      const total = typeof timed !== 'number' ? 0 : timed < 0 ? (c.delay ?? 0) + longestFade(c, app.bpm) : timed;
+      if (cold || since >= total) { queueMicrotask(() => void app.offerNextShow(g, cold, at)); return; }
+    }
+    queueMicrotask(() => ui.toast(cold ? `Back on as it was at ${at}${say}${unsent}` : `Picked up where it was${say}${editing ? `. ${editing}` : ''}`, 6000));
+  } else if (editing) queueMicrotask(() => ui.toast(editing, 5000));
+}
