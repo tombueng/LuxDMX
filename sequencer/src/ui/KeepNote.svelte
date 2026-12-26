@@ -1,28 +1,33 @@
 <script lang="ts">
   // The browser may clear the shows one day (it said no to keeping them for good: Safari clears a
   // site after seven days without a visit, Chrome when the disk runs short). The Shows dialog said
-  // so, and nobody on a tablet opens it before the school play (review 25). Said once, where it's
-  // seen (Your show is ready, Live), with the copy right there; "Got it" or a copy saved and it
-  // isn't said again. On an iPad or iPhone: the Home Screen is what makes Safari keep it.
+  // so, and nobody on a tablet opens it before the school play (review 25). Said where it's seen
+  // (Your show is ready, Live), with the backup right there: the first time, and again whenever a
+  // show has gone two weeks with changes in no file (the backup nudge, R38-7: said once per browser
+  // was once for all five volunteers sharing the booth laptop). "Got it" puts it off for a week, a
+  // backup ends it until the next time. On an iPad or iPhone: the Home Screen is what makes Safari keep it.
   import Icon from './Icon.svelte';
   import { app } from '../app.svelte';
   import { KEEP_NOTE_SEEN } from '../store/kept';
+  import { atRisk, nudgeOff, putOff } from './backupNudge';
+  import { safariClears } from '../store/keepStorage';
 
   let seen = $state(KEEP_NOTE_SEEN.get());
-  const apple = typeof navigator !== 'undefined' && (/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.userAgent.includes('Macintosh') && navigator.maxTouchPoints > 1));
-  const installed = typeof matchMedia !== 'undefined' && matchMedia('(display-mode: standalone)').matches;
-  const show = $derived(!seen && app.storageKept === false && !app.locked && app.show.fixtures.length > 0);
-  function done() { seen = true; KEEP_NOTE_SEEN.set(true); }
-  function copy() { app.exportShow(); done(); }
+  let off = $state(nudgeOff());
+  const apple = safariClears();
+  const due = $derived(!seen || (!off && atRisk(app.shows, app.fileSaved).length > 0));
+  const show = $derived(due && app.storageKept === false && !app.locked && !app.guest.on && app.show.fixtures.length > 0);
+  function done() { seen = true; KEEP_NOTE_SEEN.set(true); putOff(); off = true; }
+  async function copy() { await app.backupAll(); done(); }
 </script>
 
 {#if show}
   <div class="keep" role="note">
     <Icon name="save" />
     <span>Your show is saved in this browser.
-      {#if apple && !installed}Safari clears it after a week without a visit, unless this page is on the Home Screen (Share, then Add to Home Screen). Keep a copy as a file too.
-      {:else}The browser may still clear it one day (when the disk runs short, say): keep a copy as a file.{/if}</span>
-    <button onclick={copy}><Icon name="download" />Save a copy</button>
+      {#if apple}Safari clears it after a week without a visit, unless this page is on the Home Screen (Share, then Add to Home Screen). Keep a backup file too.
+      {:else}The browser may still clear it one day (when the disk runs short, say): keep a backup file.{/if}</span>
+    <button onclick={copy}><Icon name="download" />Back up all shows</button>
     <button class="ghost" onclick={done}>Got it</button>
   </div>
 {/if}

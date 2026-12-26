@@ -16,6 +16,9 @@
   import { isNewer, updateForNewer, updateLabel } from './newerFile';
   import { SHOW_SORT } from '../store/kept';
   import { atRisk, nudgeOff, nudgeText, putOff } from './backupNudge';
+  import { safariClears } from '../store/keepStorage';
+  import { lostText } from '../app/persist.svelte';
+  import { pickBackup } from './pickBackup';
 
   let { onclose }: { onclose: () => void } = $props();
   let renaming = $state<string | null>(null);
@@ -42,6 +45,15 @@
   let start = $state(START_WITH.get());
 
   $effect(() => { app.refreshShows(); });
+  // (Shows opened: a moment to ask the browser again to keep them for good, at most once an hour, R38-7)
+  $effect(() => { void app.keepShows('shows'); });
+  async function askKeep() {
+    const r = await app.keepShows('hand');
+    ui.toast(r ? 'The browser keeps these shows for good now' : r === false ? "The browser still says it may clear them. Browsers decide that by how much a site is used: installing the app (or putting it on the Home Screen) helps. A backup is the sure way." : "This browser doesn't say whether it keeps them: a backup is the sure way", 9000);
+  }
+  // the songs and 3D venues in the backup too (R38-6): they're megabytes, so a tick, with their size
+  let withMedia = $state(false);
+  const safari = safariClears();
   // What the songs take here (R33-10): looked at when the dialog opens and after a show is deleted
   // or space is freed, with the browser's own count when it has one. Which of them nothing uses is
   // only worked out on Free up space (it reads every show and version here: not on every opening).
@@ -146,21 +158,30 @@
   </select> <button class="ghost link" onclick={() => { onclose(); void playDemo(true, true); }}>Play the demo with its intro</button></label>
 
   <h2>In this browser</h2>
+  {#if app.lost}
+    <!-- (the browser cleared what was kept, R38-2: said here until it's acknowledged or a backup is opened) -->
+    <div class="lost" role="alert"><span>{lostText(app.lost)}</span>
+      <button class="sm primary" onclick={() => pickBackup()}><Icon name="upload" />Open a backup…</button> <button class="sm ghost" onclick={() => app.forgetLost()}>Got it</button></div>
+  {/if}
   {#if risky.length}
     <p class="nudge" role="note">{nudgeText(risky)}. <button class="sm primary" onclick={() => app.backupAll()}>Back up all shows</button> <button class="sm ghost" onclick={() => { putOff(); snoozed = true; }}>Not now</button></p>
   {/if}
   <div class="row backup">
-    <button onclick={() => app.backupAll()} title="Every show here, and My fixtures, in one .zip: keep it somewhere safe"><Icon name="download" />Back up all shows</button>
+    <button onclick={() => app.backupAll({ media: withMedia })} title="Every show here, My fixtures, My looks, the pinned versions and the settings in one .zip: keep it somewhere safe"><Icon name="download" />Back up all shows</button>
+    {#if space?.songs}<label class="media"><input type="checkbox" bind:checked={withMedia} /> with the songs and 3D venues (about {mb(space.bytes)})</label>{/if}
     <button onclick={() => backupInput.click()} title="Bring back the shows of a backup: one that's here already is asked about first"><Icon name="upload" />Open a backup…</button>
     <input type="file" accept=".zip,application/zip" bind:this={backupInput} onchange={restore} hidden aria-label="Backup file" />
     {#if app.storageKept === false}<span class="keepnote" role="note">The browser may clear these one day: keep a backup.</span>{/if}
   </div>
-  {#if space?.songs || usage}
-    <div class="space" role="group" aria-label="Storage">
+  <div class="space" role="group" aria-label="Storage">
+    <!-- (the browser's answer, findable any time, with the way to ask again, R38-7) -->
+    {#if app.storageKept !== null || safari}<span class="kept">{#if app.storageKept === true}Kept for good: this browser won't clear these by itself.{:else if app.storageKept === false}Not kept for good: this browser may clear these one day. <button class="ghost link" onclick={askKeep}>Ask the browser again</button>{/if}
+      {#if safari} Safari clears a site's storage after seven days without a visit unless it's on the Home Screen (Share, then Add to Home Screen; on a Mac: File, Add to Dock).{/if}</span>{/if}
+    {#if space?.songs || usage}
       <span>{#if space?.songs}Songs kept here: {mb(space.bytes)} ({space.songs} file{space.songs === 1 ? '' : 's'}){/if}{#if space?.songs && usage} · {/if}{#if usage}everything of the app: {mb(usage.usage)} of about {mb(usage.quota)} the browser allows{/if}</span>
       {#if space?.songs}<button class="ghost" onclick={free} disabled={freeing} title="Song files no show here uses any more (nor a version of one): they go from this browser, after a question">Free up space…</button>{/if}
-    </div>
-  {/if}
+    {/if}
+  </div>
   {#if demoSongs?.n}
     <p class="demosongs" role="group" aria-label="Demo songs for offline">For a venue without internet: the demos' songs that aren't here yet ({demoSongs.n}, {mbOf(demoSongs.bytes)}).
       {#if keeping}<span role="status">Coming down: {keeping}</span>{:else}<button class="sm" onclick={keepDemo}>Keep the demo songs ({mbOf(demoSongs.bytes)})</button>{/if}
@@ -186,7 +207,7 @@
         {:else}
           <!-- (the dialog starts on the open show, not on New blank show: one stray Enter made a new show) -->
           <!-- svelte-ignore a11y_autofocus -->
-          <button class="title" data-show={s.id} autofocus={s.id === app.showId} ondblclick={() => startRename(s.id, s.name)} onclick={() => open(s.id)}>{s.name}</button>
+          <button class="title" data-show={s.id} autofocus={s.id === app.showId} ondblclick={() => { if (!app.guest.isHouse(s.id)) startRename(s.id, s.name); }} onclick={() => open(s.id)}>{s.name}</button>
         {/if}
         {#if clienting === s.id}
           <form onsubmit={(e) => { e.preventDefault(); void setClient(); }} class="row"><!-- svelte-ignore a11y_autofocus -->
@@ -195,10 +216,12 @@
         <div class="faint">{s.fixtures} fixtures · {s.cues} cues · {ago(s.modified)}{s.id === app.showId ? ' · open now' : ''}</div>
         {#if unsaved(s.id, s.modified)}<div class="faint since" title="Changed since it was last saved as a file">changed since it was saved as a file ({ago(unsaved(s.id, s.modified))})</div>{/if}
         <div class="toolbar">
+          <!-- (guest mode: the house show can't be renamed or deleted, R38-3) -->
+          {#if app.guest.isHouse(s.id)}<span class="chip orange house" title="Guest mode protects the house show: the house operator ends guest mode to change it"><Icon name="lock" size={11} />house show</span>{:else}
           <button class="ghost" title="Rename" aria-label="Rename {s.name}" onclick={() => startRename(s.id, s.name)}><Icon name="edit" /></button>
-          <button class="ghost" title="Client or venue" aria-label="Client or venue of {s.name}" onclick={() => { clienting = s.id; client = s.client ?? ''; }}><Icon name="group" /></button>
+          <button class="ghost" title="Client or venue" aria-label="Client or venue of {s.name}" onclick={() => { clienting = s.id; client = s.client ?? ''; }}><Icon name="group" /></button>{/if}
           <button class="ghost" title="Duplicate" aria-label="Duplicate {s.name}" onclick={() => app.duplicateShow(s.id)}><Icon name="duplicate" /></button>
-          <button class="ghost danger" title="Delete" aria-label="Delete {s.name}" onclick={async () => { if (await ui.confirm(`Delete "${s.name}"?`, 'It goes from this browser for good, with its songs no other show here uses (files you saved are not affected). This can\'t be undone.')) app.deleteShow(s.id); }}><Icon name="trash" /></button>
+          {#if !app.guest.isHouse(s.id)}<button class="ghost danger" title="Delete" aria-label="Delete {s.name}" onclick={async () => { if (await ui.confirm(`Delete "${s.name}"?`, 'It goes from this browser for good, with its songs no other show here uses (files you saved are not affected). This can\'t be undone.')) app.deleteShow(s.id); }}><Icon name="trash" /></button>{/if}
         </div>
       </div>
     {/each}
@@ -215,6 +238,11 @@
   .since { font-style: italic; }
   .client { font-size: .85rem; color: var(--text); }
   .find { margin: 0 0 .6rem; align-items: center; gap: .6rem; } .find input { flex: 1; max-width: 22rem; } .find label { font-size: .85rem; color: var(--muted); display: flex; gap: .35rem; align-items: center; }
+  .lost { border: 1px solid var(--red, #e5484d); border-radius: var(--radius); padding: .5rem .6rem; margin: 0 0 .6rem; font-size: .88rem; display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
+  .lost span { flex: 1; min-width: 16rem; }
+  .kept { flex-basis: 100%; }
+  .media { font-size: .82rem; color: var(--muted); display: flex; gap: .3rem; align-items: center; }
+  .house { align-self: center; }
   .nudge { border: 1px solid var(--orange); border-radius: var(--radius); padding: .45rem .6rem; margin: 0 0 .6rem; font-size: .88rem; }
   .space { font-size: .82rem; color: var(--muted); margin: -.2rem 0 .6rem; display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
   .demosongs { font-size: .82rem; color: var(--muted); margin: -.2rem 0 .6rem; display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
