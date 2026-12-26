@@ -17,16 +17,16 @@ const card = (page: Page, name: string) => manager(page).locator('.card').filter
 const storageSays = (page: Page, grants: boolean) => page.addInitScript((g) => {
   (window as any).__persistAsked = 0;
   Object.defineProperty(navigator, 'storage', { configurable: true, value: { ...navigator.storage, estimate: () => Promise.resolve({ usage: 0, quota: 1e9 }),
-    persisted: () => Promise.resolve(false), persist: () => { (window as any).__persistAsked++; return Promise.resolve(g); } } });
+    persisted: () => Promise.resolve(sessionStorage.getItem('__kept') === '1'), persist: () => { (window as any).__persistAsked++; if (g) sessionStorage.setItem('__kept', '1'); return Promise.resolve(g); } } });
 }, grants);
 
-test('the browser won\'t keep the shows for good: asked once, and the Shows dialog says so calmly, with the backup right there', async ({ page }) => {
+test('the browser won\'t keep the shows for good: asked, not again on a reload right after (R38-7: again at better moments, storage-safety.spec), and the Shows dialog says so calmly, with the backup right there', async ({ page }) => {
   await storageSays(page, false);
   await fresh(page);
   await openManager(page);
   await expect(manager(page).getByRole('note')).toHaveText('The browser may clear these one day: keep a backup.');
   await expect(manager(page).getByRole('button', { name: 'Back up all shows' })).toBeVisible();
-  // asked once in this browser: a reload doesn't ask again
+  // a reload right after doesn't ask again
   await page.reload();
   await expect(page.locator('.top .show')).toBeVisible();
   await page.waitForTimeout(500);

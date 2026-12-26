@@ -165,7 +165,7 @@ test('R25-5 Not sure about the channels, no box yet: the wizard says so in its w
 
 const storageSays = (page: Page, grants: boolean) => page.addInitScript((g) => {
   Object.defineProperty(navigator, 'storage', { configurable: true, value: { ...navigator.storage, estimate: () => Promise.resolve({ usage: 0, quota: 1e9 }),
-    persisted: () => Promise.resolve(false), persist: () => Promise.resolve(g) } });
+    persisted: () => Promise.resolve(sessionStorage.getItem('__kept') === '1'), persist: () => { if (g) sessionStorage.setItem('__kept', '1'); return Promise.resolve(g); } } });
 }, grants);
 
 test.describe('touch tablet', () => {
@@ -218,7 +218,7 @@ test.describe('touch tablet', () => {
     const done = page.getByRole('dialog', { name: 'Your show is ready' });
     const note = (on: import('@playwright/test').Locator) => on.getByRole('note').filter({ hasText: 'Your show is saved in this browser' });
     await expect(note(done)).toBeVisible();
-    await expect(note(done).getByRole('button', { name: 'Save a copy' })).toBeVisible();
+    await expect(note(done).getByRole('button', { name: 'Back up all shows' })).toBeVisible();
     await done.getByRole('button', { name: 'Try the looks' }).tap();
     // the tick, the word for a screen reader; orange-ish with what the browser may do in its title
     const saved = page.locator('.top .saved');
@@ -226,11 +226,11 @@ test.describe('touch tablet', () => {
     await expect(saved).toHaveText('saved');
     await expect(saved).toHaveClass(/loose/);
     await expect(saved).toHaveAttribute('title', /may clear it one day/);
-    // on Live, once: Save a copy saves the file, and it's not said again
+    // on Live: Back up all shows saves the backup (R38-7: every show, not just this one), and it's not said again
     const live = page.locator('.live');
     await expect(note(live)).toBeVisible();
-    const [dl] = await Promise.all([page.waitForEvent('download'), note(live).getByRole('button', { name: 'Save a copy' }).tap()]);
-    expect(dl.suggestedFilename()).toMatch(/\.luxdmx/);
+    const [dl] = await Promise.all([page.waitForEvent('download'), note(live).getByRole('button', { name: 'Back up all shows' }).tap()]);
+    expect(dl.suggestedFilename()).toMatch(/^luxdmx-backup-/);
     await expect(note(live)).toHaveCount(0);
     await page.reload();
     await expect(page.locator('.live')).toBeVisible();
