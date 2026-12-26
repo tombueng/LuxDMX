@@ -178,7 +178,7 @@ function jumpTo(s: Show, at: number, via?: number) {
   const tl = s.timeline!;
   if (via !== undefined) { e.locate(via, { beat: via * 2 }); t += 0.5; e.tick(); }
   t += 0.013;
-  e.locate(at, { beat: at * 2, beatOf: (x) => x * 2 });
+  e.locate(at, { beat: at * 2, tempo: [{ at: 0, beat: 0, bpm: 120 }] });
   e.fxOver = curvesAt(tl.items, at); e.fxPhase = phasesAt(tl, at, 120);
   return copy(e.tick().frames);
 }

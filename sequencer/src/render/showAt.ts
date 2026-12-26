@@ -3,7 +3,7 @@
 // never hears of it: a render can run while the show goes on. It starts from the look as it is
 // (the lists playing, the effects on, the masters), then the timeline's state at the start point,
 // as Play does: from the top, lists the song has no cue for yet keep what they have.
-import { beatAt, bpmAt, phasesAt, playedAction, playedItems } from '../model/tempomap';
+import { beatAt, bpmAt, phasesAt, playedAction, playedItems, tempoParts } from '../model/tempomap';
 import { Engine } from '../engine/engine';
 import { burstSecs, burstsAt, curvesAt, due, type BurstAttr, type Timeline, type TimelineAction } from '../model/timeline';
 import type { Resolved, Show, Values } from '../model/types';
@@ -41,7 +41,7 @@ export class ShowAt {
       // (the song's tempo where it starts: a song can change tempo at a part, R33-7)
       const bpm = bpmAt(tl, from) ?? host.show.settings.bpm;
       e.bpm = bpm;
-      e.locate(from, { items: playedItems(tl), soft: top, beat: beatAt(tl, from) ?? (from - (tl.offset ?? 0)) * bpm / 60, beatOf: bpmAt(tl, from) ? (x) => beatAt(tl, x) : undefined });
+      e.locate(from, { items: playedItems(tl), soft: top, beat: beatAt(tl, from) ?? (from - (tl.offset ?? 0)) * bpm / 60, tempo: bpmAt(tl, from) ? tempoParts(tl) : undefined });
       for (const b of burstsAt(tl.items, from)) this.hold(b.attr, b.left);
     }
     // (a moment placed right at the start happens too)

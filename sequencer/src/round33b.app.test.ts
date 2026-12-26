@@ -85,6 +85,19 @@ describe('round 33 batch B', () => {
     expect(P.playing).toBe(false);
   });
 
+  it('a jump on a song with a tempo: what goes to the output thread can be sent (a function in it could not, R39-1)', async () => {
+    const { app } = await freshApp();
+    song(app);
+    const sent: unknown[][] = [], was = app.engine.locate.bind(app.engine);
+    app.engine.locate = ((...a: unknown[]) => { sent.push(a); return (was as any)(...a); }) as any;
+    app.putTimelineState(20.5);
+    expect(sent.length).toBeGreaterThan(0);
+    // (the page's thread wrapper snapshots the state first: what it can't send is a function)
+    const fns = (v: unknown, seen = new Set<unknown>()): number => typeof v === 'function' ? 1 : v && typeof v === 'object' && !seen.has(v) ? (seen.add(v), Object.values(v).reduce((n: number, x) => n + fns(x, seen), 0)) : 0;
+    for (const a of sent) expect(fns(a)).toBe(0);
+    expect((sent[0][1] as any).tempo?.length).toBeGreaterThan(1);
+  });
+
   it('a part with its own tempo: the beat clock and a jump go by it; a song cue fading over 4 counts takes 4 s in the adagio', async () => {
     const { app } = await freshApp();
     song(app);

@@ -45,7 +45,7 @@ import { aimsOf, starterLooks } from './content/looks';
 import type { MvrReport } from './import/mvr';
 import { onMidi, onMidiClock, onMidiInputs } from './input/midi';
 import { MidiClock } from './input/midiClock';
-import { beatAt, bpmAt, phasesAt, playedItems, timeOfBeat } from './model/tempomap';
+import { beatAt, bpmAt, phasesAt, playedItems, tempoParts, timeOfBeat } from './model/tempomap';
 import { FogDuty } from './model/fogDuty';
 import { hazeLevelOf, hazeMaxOf } from './model/haze';
 import { steadyPulse } from './input/tempo';
@@ -4783,7 +4783,7 @@ class App {
     if (beat !== undefined) this.engine.bpm = bpm ?? this.show.settings.bpm;
     // (a cue that fades in counts on the song: its seconds at the tempo where it's placed, R33-8)
     // (the song's beat at the moment each effect came on: through its tempo changes too)
-    this.engine.locate(t, { soft, beat, beatOf: beat !== undefined && bpm !== undefined ? (x) => beatAt(tl, x) : undefined, items: playedItems(tl) });
+    this.engine.locate(t, { soft, beat, tempo: beat !== undefined && bpm !== undefined ? tempoParts(tl) : undefined, items: playedItems(tl) });
     this.liveFx = this.engine.liveEffects();
     if (this.engine.blackout !== this.bo) this.blackout = this.engine.blackout;
     for (const id of [...this.holds.keys()]) if (id.startsWith('tl:')) this.fogOff(id);

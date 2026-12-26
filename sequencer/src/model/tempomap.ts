@@ -35,6 +35,12 @@ export function tempoParts(tl: Song | undefined): TempoPart[] {
 }
 const partAtTime = (ps: TempoPart[], t: number) => { let k = 0; for (let i = 1; i < ps.length; i++) if (ps[i].at <= t + 1e-9) k = i; else break; return ps[k]; };
 const partAtBeat = (ps: TempoPart[], b: number) => { let k = 0; for (let i = 1; i < ps.length; i++) if (ps[i].beat <= b + 1e-9) k = i; else break; return ps[k]; };
+// the beat at t from a song's tempo parts (plain data, so it goes to the output thread as it is)
+export function beatInParts(ps: readonly TempoPart[], t: number): number | undefined {
+  if (!ps.length) return undefined;
+  const p = partAtTime(ps as TempoPart[], t);
+  return p.beat + ((t - p.at) * p.bpm) / 60;
+}
 // the song's tempo at t (undefined: it has none)
 export function bpmAt(tl: Song | undefined, t: number): number | undefined {
   const ps = tempoParts(tl);

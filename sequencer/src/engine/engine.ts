@@ -28,7 +28,7 @@ import { ListPlayer, rampAt, type PlayerStatus, type Ramp } from './player';
 import { isDark } from './markMoves';
 import { lerpResolved, resolveValues, spreadCells, stripCells } from './resolve';
 import { due as dueItems, type TimelineItem } from '../model/timeline';
-import { beatAnchor } from '../model/tempomap';
+import { beatAnchor, beatInParts, type TempoPart } from '../model/tempomap';
 import { DARK, fitLook, renderFixture, level } from './render';
 import { stageMoveOf, type StageMove } from './stageMoves';
 import { EFFECT_MAP, applyFx, hash, paramsOf, runEffect, type EffectDef, type EffectParams, type Target } from './effects';
@@ -540,9 +540,9 @@ export class Engine {
   // keeps chasing). Lists and effects the timeline doesn't touch stay as they are. What it puts on
   // is quiet (`jumped`): nothing here fires a machine.
   // `soft` (played from the top): a list without a cue yet keeps what it has, a blackout is only
-  // ended. `beat`: the song's beat at `t` (none: the beat clock is somebody else's). `beatOf`: the
-  // song's beat at any of its moments (its tempo map), for the beat an effect came on at.
-  locate(t: number, o: { soft?: boolean; beat?: number; beatOf?: (t: number) => number | undefined; items?: TimelineItem[] } = {}) {
+  // ended. `beat`: the song's beat at `t` (none: the beat clock is somebody else's). `tempo`: the
+  // song's tempo parts (plain data: this goes to the output thread too), for the beat an effect came on at.
+  locate(t: number, o: { soft?: boolean; beat?: number; tempo?: readonly TempoPart[]; items?: TimelineItem[] } = {}) {
     const show = this.getShow(), items = o.items ?? show.timeline?.items ?? [];
     if (!items.length || !Number.isFinite(t)) return;
     const real = this.now(), base = real - t;
@@ -610,7 +610,7 @@ export class Engine {
     for (const id of lists) if (this.players.get(id)?.running) this.jumped.add(id);
     for (const id of [...this.fxSince.keys()]) if (fx.has(id)) this.fxSince.delete(id);
     // (their clocks, as tick() starts them: from the moment they came on, the beat of the song then)
-    for (const [id, at] of since) this.fxSince.set(id, { at, beats: beatAnchor(o.beatOf?.(at - base) ?? beat - (real - at) * this.bpm / 60) });
+    for (const [id, at] of since) this.fxSince.set(id, { at, beats: beatAnchor((o.tempo ? beatInParts(o.tempo, at - base) : undefined) ?? beat - (real - at) * this.bpm / 60) });
     this.strobeFrom = base;
   }
   // What still matters of what was placed, so a long song is there at once: of a list that only goes
