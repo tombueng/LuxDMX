@@ -22,5 +22,3 @@ export function askToKeep(): Promise<boolean | null> {
     return ok;
   })();
 }
-// (tests: forget the one ask of this page)
-export const resetAsk = () => { asking = null; };

@@ -48,9 +48,6 @@ function askNewcomers(list: CueList, id: string): boolean {
   return true;
 }
 
-// the programmer sets haze (U says what that means in a play only then, not at every update of a hazy cue)
-export const hazeSet = () => Object.values(app.programmer).some((v) => typeof v.haze === 'number' && v.haze > 0);
-
 // Haze put into a cue of a play: it stops at the next GO (by design: haze one cue starts doesn't
 // drift on through the play). Said once, right then, with one tap to keep it running all show on a
 // list of its own (R22-10). False: no haze there, nothing said.

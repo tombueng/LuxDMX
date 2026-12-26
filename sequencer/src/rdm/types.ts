@@ -53,7 +53,6 @@ export interface RdmSource {
   at: number;               // when this was last read (ms)
 }
 
-export const uidMaker = (uid: string) => parseInt(uid.split(':')[0] ?? '0', 16) || 0;
 export const isUid = (s: unknown): s is string => typeof s === 'string' && /^[0-9A-Fa-f]{4}:[0-9A-Fa-f]{8}$/.test(s);
 // Status message types (E1.20 table A-4): what a light says is wrong
 export const STATUS_LEVEL = (t: number): 'ok' | 'advice' | 'warning' | 'error' =>
