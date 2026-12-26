@@ -156,7 +156,7 @@ test('a page blocked for 8 s mid-song: the wire still steps the song\'s cues on 
   const h = (await history(0, 1)).filter(([t]) => t >= a && t <= b);
   const off = h.filter(([t, v]) => { const exp = Math.floor((t - t0) / 2000) + 1, e = (t - t0) % 2000; return Math.abs(v - exp) > (e < 200 || e > 1800 ? 1 : 0); });
   expect(h.length).toBeGreaterThan(10);
-  expect(off.length).toBeLessThanOrEqual(1);                      // (before: 28 frames, 6.9 s, of the old cue)
+  expect(off.length).toBe(0);                                     // (before: 28 frames, 6.9 s, of the old cue)
   expect(Math.max(...h.map(([, v]) => v)) - Math.min(...h.map(([, v]) => v))).toBeGreaterThanOrEqual(3);
   expect(await page.evaluate(() => (window as any).__luxdmx.thread.songSteps)).toBeGreaterThanOrEqual(3);
   // after it, the page and the wire go on together: no cue twice, none back

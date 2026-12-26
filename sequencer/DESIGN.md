@@ -180,7 +180,9 @@ export default effect({
     frame, and its last done song time. When the page falls more than 0.1 s behind (a long task, a
     stall), the thread does what's due itself, each at its own moment, and skips them when the
     page's late commands for them arrive (by item id). The page stays the source of truth; the
-    thread only bridges the stall (R40-8).
+    thread only bridges the stall (R40-8). The page itself back from a stall reads the thread's
+    queued messages only after its first frame, so for 300 ms after a gap of its own it still counts
+    the thread as heard (`host.svelte.ts` `wokeAt`): it sent one frame of its stale look before.
   - The one exception: while the show stands (the song stopped on a place, a list on hold),
     effects keep running from where that moment has them.
   - Still open: a crossfade that takes over a light an effect is moving starts from that light as

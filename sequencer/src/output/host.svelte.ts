@@ -19,6 +19,7 @@ import type { TimelineItem } from '../model/timeline';
 const ASK_MS = 1500;           // a box's page that doesn't take a channel by then: the page sends to it
 const SHOW_EVERY_MS = 150;    // a show that keeps changing goes over at most this often
 const QUIET_MS = 1500;        // the thread not heard from for this long: the page sends again
+const WOKE_GRACE_MS = 300;    // the page back from a stall that long: the thread's messages read first
 
 export class OutputThread {
   private w: Worker | null = null;
@@ -43,8 +44,12 @@ export class OutputThread {
   held: Record<string, number> | null = null;
   onHeld?: () => void;
 
-  // it sends (it's running and was heard from lately)
-  get running() { return !!this.w && performance.now() - this.heardAt < QUIET_MS; }
+  // it sends (it's running and was heard from lately). The page itself just back from a stall (a
+  // long task) hasn't read the thread's messages yet: the thread counts as heard for a moment more,
+  // or the page sent one frame of its own stale look over the thread's (R40-8).
+  get running() { const now = performance.now(); return !!this.w && (now - this.heardAt < QUIET_MS || now - this.wokeAt < WOKE_GRACE_MS); }
+  private syncAt = 0;
+  private wokeAt = -1e9;
 
   private getShow: () => Show = () => ({}) as Show;
   start(engine: Engine, getShow: () => Show): boolean {
@@ -154,6 +159,8 @@ export class OutputThread {
   sync(engine: Engine, show: Show, quiet: boolean, blind: Map<number, Uint8Array> | null, bridges: Bridge[], linkProto: LinkProto) {
     if (!this.w) return;
     const t = performance.now();
+    if (t - this.syncAt > QUIET_MS) this.wokeAt = t;
+    this.syncAt = t;
     const v: Partial<Inputs> = {};
     for (const k of ['grandMaster', 'gentle', 'blackout', 'bpm', 'sound', 'armed', 'fxSpeed', 'fxSize'] as const) if (engine[k] !== this.prev[k]) { (v as Record<string, unknown>)[k] = engine[k]; this.prev[k] = engine[k]; }
     // (a new tempo with the moment it changed: the beats up to then at the old one there too, R39-9)
