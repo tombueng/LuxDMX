@@ -94,7 +94,9 @@ export function takeHandMade(app: App, p: ReturnType<App['handMade']>, cold: boo
 }
 
 export function resumePlayback(app: App) {
-  if (app.wasArmed && app.gatedMachines.length) ui.toast('The reload made the machines safe: confetti, flames, sparks and CO2 send nothing, winches stay where they were, until you hold Arm again.', 8000);
+  // (a warning, in its own row: the toast that says where the song was picked up comes right after
+  // and has the one ordinary slot; this one mustn't go under it, S-1)
+  if (app.wasArmed && app.gatedMachines.length) ui.warn('The reload made the machines safe: confetti, flames, sparks and CO2 send nothing, winches stay where they were, until you hold Arm again.', 10000);
   app.wasArmed = false;
   type Saved = { id: string; lists: [string, number, number, number?, (string | number)[]?, number?, number?, number?][]; fx: string[]; gm: number; gms?: unknown; bo: boolean; at?: number; view?: 'program' | 'live'; autoGo?: number; autoHeld?: boolean; autoEnergy?: boolean; autoHit?: boolean; music?: boolean; goList?: string; quiet?: boolean; hz?: string[]; live?: number; haze?: number; mood?: string };
   let p = PLAYING_TAB.get() as Saved | null;
