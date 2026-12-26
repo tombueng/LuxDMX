@@ -3,7 +3,7 @@
   // attribute controls don't cover (gobo shake, a macro, the lamp). Values set here go into the
   // programmer as raw channels and are recorded with the cue like everything else.
   import { app } from '../app.svelte';
-  import { channelAt, isWide } from '../model/pixelLayout';
+  import { channelAt, isSplit } from '../model/pixelLayout';
   import ValueEdit from './ValueEdit.svelte';
   import { ATTR_LABEL } from './attrs';
 
@@ -26,7 +26,7 @@
       <div class="chs">
         {#each mode.channels as c, i (i)}
           <div class="ch" class:held={held(i) !== undefined}>
-            <span class="muted n">{isWide(mode) ? `${where(i).universe}.${where(i).at + 1}` : first.address + i}</span>
+            <span class="muted n">{isSplit(first, mode) ? `${where(i).universe}.${where(i).at + 1}` : first.address + i}</span>
             <span class="name" title={ATTR_LABEL[c.attr] ?? c.attr}>{c.name}</span>
             {#if c.ranges?.length}
               <select aria-label="{c.name} range" onchange={(e) => { const r = c.ranges![+(e.target as HTMLSelectElement).value]; if (r) app.setRaw(i, Math.round((r.from + r.to) / 2)); }}>

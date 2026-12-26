@@ -133,9 +133,9 @@ test('R25-14 plain words: the load chip says Smooth, the output strip Sending / 
   await ed.getByRole('button', { name: 'Check them on the fixture…' }).click();
   const wiz = page.getByRole('dialog', { name: 'Find the channels' });
   await expect(wiz).not.toContainText('DMX mode');
-  await expect(wiz.getByLabel('Universe')).toHaveCount(0);
+  await expect(wiz.getByLabel('Universe', { exact: true })).toHaveCount(0);
   await wiz.getByRole('button', { name: 'On another output of the box?' }).click();
-  await expect(wiz.getByLabel('Universe')).toHaveValue('0');
+  await expect(wiz.getByLabel('Universe', { exact: true })).toHaveValue('0');
 });
 
 test.describe('touch tablet', () => {

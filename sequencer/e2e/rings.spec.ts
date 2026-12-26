@@ -126,7 +126,7 @@ test('a strip of your own: 144 LEDs over 2.4 m, its colours in WS2812 order (GRB
   await maker.getByRole('button', { name: 'Save' }).click();
   await expect(maker).toBeHidden();
   await add.getByLabel('How many').fill('1');
-  await add.getByLabel('Universe').fill('5');
+  await add.getByLabel('Universe', { exact: true }).fill('5');
   await add.getByRole('button', { name: /^Add \d+ × / }).click();
   await expect(add).toBeHidden();
   const t = await page.evaluate(() => (window as any).__luxdmx.show.fixtureTypes[0]);
@@ -178,7 +178,7 @@ test('a ring of your own, worked out from its total, on the wire', async ({ page
   await maker.getByRole('button', { name: 'Save' }).click();
   await expect(maker).toBeHidden();
   await add.getByLabel('How many').fill('1');
-  await add.getByLabel('Universe').fill('5');
+  await add.getByLabel('Universe', { exact: true }).fill('5');
   await add.getByRole('button', { name: /^Add \d+ × / }).click();
   await expect(add).toBeHidden();
   await expect(page.locator('.stage-wrap .fx [data-shape="144"] canvas')).toHaveCount(1);

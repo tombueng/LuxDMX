@@ -22,20 +22,20 @@ test('a new pixel light starts on the pixel port; on a DMX output it is said, as
   await openLibrary(page);
   await dlg(page).locator('[data-type="gen-matrix16x16"]').click();
   // (256 pixels on two universes: the first free ones of the pixel port)
-  await expect(dlg(page).getByLabel('Universe')).toHaveValue('10');
+  await expect(dlg(page).getByLabel('Universe', { exact: true })).toHaveValue('10');
   await expect(dlg(page).getByTestId('wrong-port')).toHaveCount(0);
   // on universe 0 (a DMX output): said in the dialog, and the way back is a button
-  await dlg(page).getByLabel('Universe').fill('0');
+  await dlg(page).getByLabel('Universe', { exact: true }).fill('0');
   const warn = dlg(page).getByTestId('wrong-port');
   // (the PAR has universe 0: the panel would go on the next free ones, 1 and 2, the DMX output 1)
   await expect(warn).toContainText("Universe 1 is");
   await expect(warn).toContainText('pixel data there makes every DMX light on that line flash and move');
   await expect(warn).toContainText('Its pixel port plays universe 10 to 33');
   await warn.getByRole('button', { name: 'Use universe 10' }).click();
-  await expect(dlg(page).getByLabel('Universe')).toHaveValue('10');
+  await expect(dlg(page).getByLabel('Universe', { exact: true })).toHaveValue('10');
   await expect(warn).toHaveCount(0);
   // Add there anyway: asked first; No keeps the dialog
-  await dlg(page).getByLabel('Universe').fill('0');
+  await dlg(page).getByLabel('Universe', { exact: true }).fill('0');
   await dlg(page).getByLabel('Name', { exact: true }).fill('Wall');
   await dlg(page).getByRole('button', { name: /^Add \d+ × / }).click();
   const ask = page.getByRole('dialog', { name: /^Put pixel data on .+'s DMX output\?$/ });
@@ -68,10 +68,10 @@ test('a DMX light on the pixel port: said in the dialog and on Live; picked afte
   await tab(page, 'Fixtures');
   await openLibrary(page);
   await dlg(page).locator('[data-type="gen-disc241"]').click();
-  await expect(dlg(page).getByLabel('Universe')).toHaveValue('10');
+  await expect(dlg(page).getByLabel('Universe', { exact: true })).toHaveValue('10');
   await dlg(page).locator('[data-type="gen-drgb"]').click();
-  await expect(dlg(page).getByLabel('Universe')).toHaveValue('0');
-  await dlg(page).getByLabel('Universe').fill('11');
+  await expect(dlg(page).getByLabel('Universe', { exact: true })).toHaveValue('0');
+  await dlg(page).getByLabel('Universe', { exact: true }).fill('11');
   await expect(dlg(page).getByTestId('wrong-port')).toContainText("pixel port, not a DMX output: a DMX light there gets nothing");
   await expect(dlg(page).getByTestId('wrong-port').getByRole('button', { name: 'Use universe 0' })).toBeVisible();
   await dlg(page).getByLabel('Name', { exact: true }).fill('PAR');

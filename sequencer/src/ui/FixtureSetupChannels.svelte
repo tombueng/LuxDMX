@@ -10,7 +10,7 @@
   import { ui } from './ui.svelte';
   import { ATTR_GROUPS, ATTR_LABEL } from './attrs';
   import { channelRows, modeChange, type PatchedLight } from '../model/fixtureSetup';
-  import { channelAt, isWide } from '../model/pixelLayout';
+  import { channelAt, isSplit } from '../model/pixelLayout';
   import type { Channel, ChannelAttr } from '../model/types';
 
   let { id }: { id: string } = $props();
@@ -126,12 +126,12 @@
     app.toastUndo(`${f.name} now in ${name}${moves.length ? `; ${moves.length} light${moves.length === 1 ? '' : 's'} after it moved up` : ''}`);
   }
   const num = (e: Event) => (e.target as HTMLInputElement).valueAsNumber;
-  const where = (i: number) => { if (!f) return ''; const w = channelAt(f, m, i); return isWide(m) ? `${w.universe}.${w.at + 1}` : `${w.at + 1}`; };
+  const where = (i: number) => { if (!f) return ''; const w = channelAt(f, m, i); return isSplit(f, m) ? `${w.universe}.${w.at + 1}` : `${w.at + 1}`; };
 </script>
 
 {#if f && m}
   <div class="chan">
-    <p class="sum"><b>{m.name}</b>: {plural(m.channels.length, 'channel')}, {m.channels.length > 1 && !isWide(m) ? `addresses ${f.address} to ${f.address + m.channels.length - 1}` : `address ${f.address}`} (universe {f.universe}){isWide(m) ? `, over ${new Set(m.channels.map((_, i) => channelAt(f, m, i).universe)).size} universes` : ''}.
+    <p class="sum"><b>{m.name}</b>: {plural(m.channels.length, 'channel')}, {m.channels.length > 1 && !isSplit(f, m) ? `addresses ${f.address} to ${f.address + m.channels.length - 1}` : `address ${f.address}`} (universe {f.universe}){isSplit(f, m) ? `, over ${new Set(m.channels.map((_, i) => channelAt(f, m, i).universe)).size} universes` : ''}.
       <span class="faint">Check it against the DMX table in the light's manual (the light must be set to the same mode). Every slider sends to the real light.</span></p>
 
     <div class="bar">

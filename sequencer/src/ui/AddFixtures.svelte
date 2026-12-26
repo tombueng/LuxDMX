@@ -11,7 +11,8 @@
   import FixtureEditor from './FixtureEditor.svelte';
   import { app, newId } from '../app.svelte';
   import { nextGroupNumber } from '../model/groupnum';
-  import { spansOf } from '../model/pixelLayout';
+  import { surfaceFromPlan } from '../model/surfaceFromPlan';
+  import { perPixel, pxPerUniChoices, spansOf } from '../model/pixelLayout';
   import PixelShapeMaker from './PixelShapeMaker.svelte';
   import { GENERIC, KIND_LABEL, bestMode, caps, kindOf, lightName, modeOf, typeLabel } from '../model/library';
   import { fetchType, isOffline, keepForOffline, keptFixtures, loadCatalog, POPULAR_MAKERS, sawOnline, search, type Entry } from '../library/catalog';
@@ -65,6 +66,11 @@
   // the most added in one go (the 512-head promise, R39-7: it was 96, cut without a word)
   const MAX_ADD = 512;
   let typeId = $state('gen-drgb');
+  // several strips or bars at once (R39-10): as they come on the plan, a wall standing side by side,
+  // or one above the other; how far apart (cm); one surface for the effects (R39-5)
+  let lay = $state<'plan' | 'wall' | 'rows'>('plan'), apart = $state(30), asSurface = $state(true);
+  // pixels the controller takes a universe (R39-11): as many as fit unless said
+  let ppu = $state(0);
   let count = $state(4), universe = $state(0), name = $state('PAR'), mode = $state('');
   let address = $state<number | null>(null);   // empty = next free
   let make = $state(false), shapeMaker = $state(false);
@@ -156,10 +162,13 @@
   $effect(() => { if (type && !type.modes.some((m) => m.name === mode)) mode = type.modes[0]?.name ?? ''; });
   const width = $derived(modeOf(type, mode)?.channels.length ?? 1);
   const nextFree = $derived(app.nextFree(universe, width));
-  const wideSpans = $derived(spansOf({ universe: 0, address: 1 }, modeOf(type, mode)).length);
+  const wideSpans = $derived(spansOf({ universe: 0, address: 1, pxPerUni: ppu || undefined }, modeOf(type, mode)).length);
+  // a light along a line (a strip, a bar: cells, no ring or matrix): several can go up together
+  const lineLight = $derived(!!type && kindOf(modeOf(type, mode)) === 'bar' && !modeOf(type, mode)?.layout);
   // ---- what the box plays where (R39-4): a pixel light goes on its pixel port, a DMX light on a DMX output
   const boxU = $derived((void app.bridgeRev, app.boxUnis()));
   const px = $derived(isPixelType(type, modeOf(type, mode)));
+  const ppuChoices = $derived(px ? pxPerUniChoices(modeOf(type, mode), modeOf(type, mode)?.layout) : []);
   // where these would go (each wide one on its own run of universes; smaller ones after what's
   // there, on over the next universes as they fill)
   const planned = $derived.by(() => {
@@ -280,6 +289,8 @@
     if (given) mode = bestMode(given).name ?? '';
     // People own PARs in fours, heads in pairs, and one fog machine.
     count = k === 'fog' || k === 'sfx' || k === 'laser' || k === 'strobe' ? 1 : k === 'mover' ? 2 : k === 'bar' ? 2 : 4;
+    // (strips go up as a wall unless asked otherwise; a batten of cells lies on the plan as before)
+    lay = t?.id.startsWith('gen-strip') ? 'wall' : 'plan'; ppu = 0;
     // a ring or a matrix: one, called what it is
     const shape = modeOf(t, '')?.layout;
     if (shape) { count = 1; if (t?.source === 'generic') name = shape.kind === 'matrix' ? 'Matrix' : shape.rings.length > 1 ? 'Disc' : 'Ring'; }
@@ -350,7 +361,8 @@
     else if (libType && libType.id === typeId && !app.show.fixtureTypes.some((t) => t.id === typeId)) id = app.addType(libType);
     const before = app.show.fixtures.length;
     const want = Math.max(1, Math.min(MAX_ADD, count | 0)), u = Math.max(0, universe | 0);
-    err = app.addFixtures(id, mode, want, u, name.trim() || 'Fixture', address && address > 0 ? address : undefined);
+    const laid = lineLight && want > 1 && lay !== 'plan' ? lay : undefined;
+    err = app.addFixtures(id, mode, want, u, name.trim() || 'Fixture', address && address > 0 ? address : undefined, { pxPerUni: ppu || undefined, lay: laid, gap: Math.max(1, apart | 0) / 100 });
     // (with no address typed, the ones that don't fit go on the next universe, as the dialog said:
     // 2 of 4 went in and the rest silently didn't, review 15; addFixtures does that itself now)
     const n = app.show.fixtures.length - before;
@@ -364,6 +376,9 @@
       if (grouped && n > 1 && !cues) {
         const called = name.trim() || 'Fixture', g = app.show.groups.find((x) => x.name === called);
         if (g) g.fixtures = [...g.fixtures, ...app.selected]; else app.show.groups.push({ id: newId('g'), name: called, fixtures: [...app.selected], num: nextGroupNumber(app.show.groups) });
+        // (put up together: one surface, laid out from where they now hang, R39-5)
+        const made = g ?? app.show.groups[app.show.groups.length - 1];
+        if (laid && asSurface) made.surface = { at: surfaceFromPlan(app.show, made, (x) => app.modeOf(x)) };
       }
       const addedLamps = app.selected.filter((x) => app.kinds[x] !== 'fog' && app.kinds[x] !== 'sfx' && app.kinds[x] !== 'laser');
       ui.toast(cues ? `Added ${n} × ${name}. In your ${cues} look${cues === 1 ? '' : 's'} they do what ${src!.name} does (Ctrl+Z takes it back)` : `Added ${n} × ${name}${split}${n < want ? `; ${want - n} didn't fit` : ''}`, 8000, addedLamps.length ? { label: n > 1 ? 'Set them up' : 'Set it up', run: () => setThemUp(addedLamps) } : undefined);
@@ -504,10 +519,25 @@
       {/if}
       <label>How many <input type="number" min="1" max={MAX_ADD} bind:value={count} aria-label="How many" /></label>
       {#if count > MAX_ADD}<p class="err" role="status">At most {MAX_ADD} at once: Add puts in {MAX_ADD}, then add the rest.</p>{/if}
+      {#if lineLight && count > 1}
+        <!-- (several strips: a wall standing side by side, or stacked, instead of flat in rows on the plan, R39-10) -->
+        <label>Put them up <select bind:value={lay} aria-label="Put them up">
+          <option value="wall">side by side, standing (a wall)</option>
+          <option value="rows">one above the other, lying across</option>
+          <option value="plan">on the plan as usual</option>
+        </select></label>
+        {#if lay !== 'plan'}<label>Apart <span class="addr"><input type="number" min="1" max="500" bind:value={apart} aria-label="Apart (cm)" /> cm</span></label>{/if}
+      {/if}
       <label>Name <input bind:value={name} aria-label="Name" /></label>
       <label title="The universe number of your LuxDMX output, counted from 0 as Art-Net does. sACN counts from 1: this is sACN universe {(universe || 0) + 1}">Universe <input type="number" min="0" max="32767" bind:value={universe} aria-label="Universe" /> <span class="faint sacn">sACN {(universe || 0) + 1}</span></label>
-      {#if width > 512}
-        <p class="faint">Too big for one universe, so each runs on over the next ones ({wideSpans} universes, whole pixels on each), from the first free ones at or after universe {universe}. Set your box's pixel port to the same universe.</p>
+      {#if ppuChoices.length}
+        <label title="How many pixels your controller takes on each universe before it goes on to the next. A LuxDMX pixel port and most controllers take as many as fit (170 RGB, 128 RGBW).">Pixels a universe
+          <select aria-label="Pixels a universe" value={String(ppu || Math.floor(512 / perPixel(modeOf(type, mode))))} onchange={(e) => { const v = +(e.target as HTMLSelectElement).value; ppu = v === Math.floor(512 / perPixel(modeOf(type, mode))) ? 0 : v; }}>
+            {#each ppuChoices as c (c.n)}<option value={String(c.n)}>{c.label}</option>{/each}
+          </select></label>
+      {/if}
+      {#if width > 512 || wideSpans > 1}
+        <p class="faint">{width > 512 && !ppu ? 'Too big for one universe' : `${ppu} pixels a universe`}, so each runs on over the next ones ({wideSpans} universes, whole pixels on each), from the first free ones at or after universe {universe}. Set your box's pixel port to the same universe.</p>
       {:else}
       <label>Start address <input type="number" min="1" max="512" bind:value={address} aria-label="Start address" placeholder={nextFree > 0 ? `next free: ${nextFree}` : 'universe full'} /></label>
       {#if address && address > 0 && address + count * width - 1 > 512}
@@ -543,6 +573,7 @@
         <p class="faint small">{like ? 'They get its part in every look, its groups and effects.' : 'Your looks leave them dark until you set them.'}</p>
       {/if}
       {#if count > 1 && !like}<label class="gr"><input type="checkbox" bind:checked={grouped} /> Make them a group</label>{/if}
+      {#if count > 1 && !like && grouped && lineLight && lay !== 'plan'}<label class="gr" title="Text, pictures and the pixel shows on the group run across all of them, not on each alone (the group's menu changes it)"><input type="checkbox" bind:checked={asSurface} /> …one surface for the effects</label>{/if}
       {#if err}<p class="err">{err}</p>{/if}
       <!-- (a long name ends in … inside the button, the whole of it on hover) -->
       {#if hidden}<button class="primary big" disabled title="Pick one of the lights found"><Icon name="plus" /><span class="what">Pick one of them first</span></button>

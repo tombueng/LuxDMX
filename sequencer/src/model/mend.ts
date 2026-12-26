@@ -7,6 +7,7 @@ import { isPinHash, pinHash } from './pin';
 import { MAX_NUM } from './numbers';
 import { validEntry } from './schedule';
 import { cleanLayout, MAX_PIXELS } from './pixelLayout';
+import { cleanSurface } from './pixelSurface';
 import { cleanCurve } from './ledCurve';
 import { AROUND_MAX, cleanCrowd, cleanLevels, cleanSections, validItem, validTimeline } from './timeline';
 import { NUM_ATTRS, PAPER_FIELDS, PAPER_MAX, type Cue, type FixtureType, type Show } from './types';
@@ -71,6 +72,11 @@ export function mendShow(s: any, notes: string[], d: Show): Show {
       const ok = Array.isArray(g.cells) ? g.cells.filter((x: unknown) => Number.isInteger(x) && (x as number) >= 0 && (x as number) < MAX_PIXELS) : [];
       if (ok.length < was) note(`Group ${String(g.name)}: ${was - ok.length} of its cells couldn't be read${ok.length ? ', left out' : ': a group of whole lights now'}`);
       if (ok.length) g.cells = ok; else delete g.cells;
+    }
+    // (one surface: places of its own lights, whole LEDs, quarter turns; none that can be read: each light alone)
+    if (g.surface !== undefined) {
+      const c = cleanSurface(g.surface, new Set(g.fixtures));
+      if (c) g.surface = c; else { note(`Group ${String(g.name)}: its surface can't be read, its lights play each on their own`); delete g.surface; }
     }
   }
   s.presets = withIds(s.presets, 'Presets', note);
@@ -541,6 +547,8 @@ function mendFixture(f: Obj, note: Note): boolean {
   if (f.layout !== undefined) { const l = cleanLayout(f.layout); if (l) f.layout = l; else { delete f.layout; note(`${where}: its own LED layout can't be used, it has its type's`); } }
   // the other way round: true or nothing
   if (f.reversed !== undefined && f.reversed !== true) delete f.reversed;
+  // pixels a universe: a whole number of them that fits, or as many as fit
+  if (f.pxPerUni !== undefined && !(Number.isInteger(f.pxPerUni) && f.pxPerUni >= 1 && f.pxPerUni <= 512)) { note(`${where}: ${String(f.pxPerUni)} pixels a universe can't be right, as many as fit`); delete f.pxPerUni; }
   // how its LEDs light, set by hand: in range or gone (the box's or the usual then)
   if (f.led !== undefined) { const c = cleanCurve(f.led); if (c) f.led = c; else delete f.led; }
   // the real light it is (RDM): a well-formed UID or none

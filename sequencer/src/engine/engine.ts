@@ -12,7 +12,8 @@
 import { isHeld, enableValue, isGated, isLaser, isMachine, isProgramChannel, laserGated, programChannels, programSafe, rawSnaps, MACHINE_PROGRAMS, MAX_ON, KINETIC_CTL, kineticOff } from '../model/safety';
 import { FOGGY, type Cue, type CueAction, type CueList, type Effect, type FixtureMode, type Preset, type Resolved, type Show, type Values, type Fixture } from '../model/types';
 import { byShutter, headCellsOf, shutAt, capsOf, isLooks, isPlay, modeOf, typeMap } from '../model/library';
-import { isWide, placesOfLight, slotsOf, spansOf } from '../model/pixelLayout';
+import { isSplit, placesOfLight, slotsOf, spansOf } from '../model/pixelLayout';
+import { surfaceOf } from '../model/pixelSurface';
 // The level blink of a strobe on a light with no strobe channel: `half` frames on, `half` off, so
 // every flash is the same length on the wire. The rate (0..1) picks how many: 1 frame each (20 Hz)
 // is too much for anybody, so 2 (10 Hz) at full, up to 10 (2 Hz) slow. `t`: seconds since the strobe's
@@ -1110,8 +1111,8 @@ export class Engine {
       const m = modes.get(f.id);
       if (!m) continue;
       fitLook(stage[f.id], capsOf(m), colored.has(f.id) || !!this.live[f.id]?.color);
-      // too big for one universe: drawn on its own, then whole pixels per universe
-      if (isWide(m)) {
+      // too big for one universe (or split by its own pixels a universe): drawn on its own, then whole pixels per universe
+      if (isSplit(f, m)) {
         let all = wide.get(m);
         if (!all) { all = new Uint8Array(m.channels.length); wide.set(m, all); }
         renderFixture(f, m, stage[f.id], all, 0);
@@ -1311,10 +1312,23 @@ export class Engine {
       const back = !at && n > 1 && l?.reversed === true, c = back ? n - 1 - t.cell! : t.cell!;
       return { u: n > 1 ? c / (n - 1) : 0.5, row: rowOf.get(t.fixture)!, rows: rowOf.size, at, cell: t.cell, ...(back ? { back } : {}) };
     });
+    // A group that is one surface (R39-5): every LED of its lights a place on one picture, as on a
+    // matrix, so text and pictures run across the wall and the pixel shows go along its columns.
+    // (only an effect on the LEDs themselves: one that lights each strip as a whole stays per light)
+    const grp = e.group ? show.groups.find((g) => g.id === e.group) : undefined;
+    const surf = grp?.surface && targets.length && targets.every((t) => t.cell !== undefined || capsOf(modes.get(t.fixture)).cells <= 1) && def.category !== 'move'
+      ? surfaceOf(grp, lightOf, modes) : undefined;
+    if (surf) {
+      const at = surf.places, nv = at.gw;
+      targets.forEach((t, i) => {
+        const c = (surf.first.get(t.fixture) ?? 0) + Math.min((surf.cells.get(t.fixture) ?? 1) - 1, t.cell ?? 0), k = at.gx[c];
+        where[i] = { u: nv > 1 ? k / (nv - 1) : 0.5, row: at.gh - 1 - at.gy[c], rows: at.gh, at, cell: c, v: k, nv, pv: k * at.gh + at.gy[c] };
+      });
+    }
     // Along the row of lights: each LED of a ring or a matrix by where it sits, not its data order
     // (a rainbow goes across a zigzag panel, a mirrored strip runs the other way), a reversed bar from
     // its right end (R39-3). Only where there is one of those: otherwise the order is the targets'.
-    if (where.some((w) => w.at || w.back)) {
+    else if (where.some((w) => w.at || w.back)) {
       const span = new Map<string, number>(), off = new Map<string, number>();
       targets.forEach((t, i) => { const w = where[i]; span.set(t.fixture, w.at ? slotsOf(w.at).n : t.cell === undefined ? 1 : Math.max(span.get(t.fixture) ?? 0, capsOf(modes.get(t.fixture)).cells)); });
       let nv = 0, np = 0;

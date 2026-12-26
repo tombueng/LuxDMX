@@ -1,10 +1,10 @@
 # The LuxDMX show format
 
 A show is one JSON file, usually named `<name>.luxdmx.json`. This document describes format
-version **1.15.0** (1.1.0 specified effects and live pages; 1.2.0 added single cells of pixel
+version **1.16.0** (1.1.0 specified effects and live pages; 1.2.0 added single cells of pixel
 lights in cues, presets, groups and effects, fixture numbers, a cue's own times for colour,
 position and beam, the console's MIDI controls, `settings.recordChanges`, a type's `physical` and
-RDM ids, and new attributes; 1.3.0 added `meta.id`, `meta.changed` and the venues' fuller `kept`; 1.4.0 added a venue's hang, room and focus, `outputs.priority`, `outputs.yield`, a song's `skip` and the set list's saved `orders`; 1.5.0 added `settings.quiet` and a live fader's `whileLocked`; 1.6.0 added a cue's `scene`; 1.7.0 added the designer's `notes` and `settings.notesRun`; 1.8.0 added a song part's own tempo (`sections[].bpm`) and a song cue's fade in counts (`fadeBeats` on a timeline `goto`); 1.9.0 added `meta.client` and `settings.contact`; 1.10.0 added `modes[].laser`; 1.11.0 added `settings.haze`, `settings.autopilot`, the `autopilot`, `energy` and `haze` specials and the `haze` fader; 1.12.0 added `settings.backTime`; 1.13.0 added a cue's `block` and `page` and a light's `purpose`, `position`, `gel`, `circuit` and `notes`. 1.14.0 added `meta.basedOn` (a copy of another show that can take its patch); 1.15.0 added a light's `reversed`. A 1.0.0 reader opens newer files and keeps what it doesn't know untouched; a show with
+RDM ids, and new attributes; 1.3.0 added `meta.id`, `meta.changed` and the venues' fuller `kept`; 1.4.0 added a venue's hang, room and focus, `outputs.priority`, `outputs.yield`, a song's `skip` and the set list's saved `orders`; 1.5.0 added `settings.quiet` and a live fader's `whileLocked`; 1.6.0 added a cue's `scene`; 1.7.0 added the designer's `notes` and `settings.notesRun`; 1.8.0 added a song part's own tempo (`sections[].bpm`) and a song cue's fade in counts (`fadeBeats` on a timeline `goto`); 1.9.0 added `meta.client` and `settings.contact`; 1.10.0 added `modes[].laser`; 1.11.0 added `settings.haze`, `settings.autopilot`, the `autopilot`, `energy` and `haze` specials and the `haze` fader; 1.12.0 added `settings.backTime`; 1.13.0 added a cue's `block` and `page` and a light's `purpose`, `position`, `gel`, `circuit` and `notes`. 1.14.0 added `meta.basedOn` (a copy of another show that can take its patch); 1.15.0 added a light's `reversed`; 1.16.0 added a group's `surface`, a light's `pxPerUni` and runs in a picture's frame times (`40*750`). A 1.0.0 reader opens newer files and keeps what it doesn't know untouched; a show with
 cells says so in `requiredFeatures`, so an older reader refuses it instead of playing it wrong). The TypeScript types in `src/model/types.ts` are the same thing in code.
 
 The format is open: read it, write it, generate it from a script. Nothing in it is encrypted or
@@ -206,6 +206,8 @@ A mode with more than 512 channels runs on over the following universes from its
 `address`, with whole pixels on each: `floor(room / size) * size` channels, where `size` is its
 channels per cell (3: 170 pixels a universe, 4: 128). Only a pixel mode (channels with a `cell`)
 may have more than 512, and none more than 16384; a reader leaves any other mode out, with a note.
+A light's `pxPerUni` (1.16.0, below) sets fewer pixels a universe: then it runs on over the next
+universe after that many pixels, even when its mode would fit in one.
 
 - `default` is the DMX value sent when nothing drives the channel. Never something dangerous: a
   reader takes back (with a note) and an app never sends a default above 0 on `fog`, `haze`,
@@ -305,6 +307,12 @@ the deck, by its kind, under its 2D place):
   right as you look at it. Effects run along it by where each cell is, and the stage draws it that
   way; the DMX is the same. Ignored on a ring or a matrix (their wiring is `layout`). Set by the
   light's LEDs tab.
+- `pxPerUni` (optional, a whole number 1 to 512, 1.16.0): a pixel light's pixels a universe, as its
+  controller takes them (170, 168, 150; 128 for RGBW; a matrix often one row or column each). From
+  `address` on its universe, then after every `pxPerUni` pixels from channel 1 of the next one.
+  Not set: as many whole pixels as fit (170 RGB, 128 RGBW), and only a mode over 512 channels runs
+  on. Ignored when it's as many as fit or more, or on a light without cells; mend drops a value
+  out of range. Set in the Add dialog and the light's patch.
 
 ### Venues
 
@@ -362,6 +370,25 @@ is reordered. A group without one counts by its place, after the numbers that ar
 from before has none: its groups are 1, 2, 3 in order).
 `max` (optional, 0 to under 1): its lights (or its cells) are never brighter than that, whatever
 a look, a flash or a master asks; not set is no limit.
+
+`surface` (optional, 1.16.0) makes its lights one picture for the effects (a pixel map): a wall of
+strips, panels side by side, a ring next to a matrix.
+
+```json
+"surface": { "at": { "f1": { "x": 0, "y": 0, "turn": 270 }, "f2": { "x": 1, "y": 0, "turn": 270 } } }
+```
+
+`at` has each light's place: `x`, `y` whole numbers 0 to 4095, the column and row of its top left
+pixel on the surface, counted from the top left. A light is its own grid of pixels first (a strip
+one row, cell 0 on the left; a matrix or a ring by where its LEDs are, a light without cells one
+pixel), mirrored left to right when `flip` is `true`, then turned clockwise by `turn` (90, 180 or
+270; a standing strip with cell 0 at the bottom is 270). The surface is as wide and high as what's
+placed on it. Pixel effects of the group (shapes, text, pictures, video, the pixel shows) draw on
+the whole surface and each light shows its part; effects that move heads ignore it, and so do
+effects on single cells. A light of the group not in `at` goes to the right of the others, at the
+top. Mend drops places of lights that aren't in the group and a surface it can't read (the
+lights then play each on their own, as without one). The app lays it out from where the lights
+hang (the 3D stage, the plan), and you can place and turn each by hand.
 
 ## Values
 

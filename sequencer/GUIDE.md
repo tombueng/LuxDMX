@@ -1625,6 +1625,18 @@ Three more demos come with their own room on the 3D stage:
   LEDs in data order, to compare with the real one. Once it's patched, its **LEDs** tab (double-click it in the list) has a test picture for the
   real one, turns and mirrors it, and finds the wiring from three LEDs you click. Over 170 RGB pixels (128 RGBW) a light runs on over the next universes, whole pixels on
   each, the way a LuxDMX box's pixel port reads it: patch it on the universe the port starts at.
+  A controller that takes fewer a universe (168, 150, a matrix one row each): **Pixels a universe**
+  in Add fixtures or the light's patch, "as many as fit" (170 RGB, 128 RGBW) until you change it;
+  the output and the patch check go by it.
+  **Several strips at once** (Add fixtures, a strip and How many over 1): they're called "Strip 1",
+  "Strip 2"..., and **Put them up** hangs them standing side by side as a wall (the default), one
+  above the other lying across, or on the plan as usual; **Apart** is the gap between them (30 cm).
+  With "Make them a group", **one surface for the effects** (on until you untick it) makes the group
+  one picture: text, pictures, video and the pixel shows run across all of them instead of each
+  playing them alone. Any group can be one: its menu in Groups, **Make it one surface (pixel map)...**
+  (then **Surface (pixel map)...**): it's laid out from where the lights hang, the preview shows the
+  picture, and each light's column, row, turn and mirror can be set by hand ("Lay out from the stage
+  again" goes back). An effect added to exactly a surface's lights goes on that group.
   A box tells the app what its ports listen on and only gets those universes. If a line under the
   top bar says "No box plays universe ...", the lights it names (any light, pixel or not) get
   nothing: set a pixel port or a DMX output to that universe, or move them; the patch check says it

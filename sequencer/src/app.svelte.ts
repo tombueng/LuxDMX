@@ -16,11 +16,13 @@ import { DEFAULT_PRIO, setOutputs } from './output/wire';
 import { cleanHost, hostProblem } from './model/host';
 import { mendPastedCue, parseShow, serializeShow, FORMAT_VERSION, type ShowHead } from './model/format';
 import { capsOf, channelMap, withSpans, headCellsOf, isFogTimer, isLooks, isPlay, kindOf, lightName, modeOf, typeMap, type FixtureKind } from './model/library';
-import { isWide, layoutOfLight, placesOfLight, spansOf } from './model/pixelLayout';
+import { isSplit, layoutOfLight, placesOfLight, pxPerUniOf, spansOf } from './model/pixelLayout';
+import { layStrips, surfaceFromPlan, type StripLay } from './model/surfaceFromPlan';
+import { SURFACE_MAX, surfaceOf } from './model/pixelSurface';
 import { ledOfLight, ledShown, unservedPixels } from './app/leds';
 import { boxUnis, misplaced, unplayed, type BoxUnis } from './model/portCheck';
 import { clockSource, engineNow, moveEngineClock, restAfter } from './app/clock';
-import { CELL_ATTRS, CELL_MOVES, type CellMove, type CellValues, type Channel, type Color, type NumAttr, type Cue, type CueList, type DesignerNote, type Effect, type Fixture, type Venue, type Group, type FixtureType, type Page, type Preset, type PresetRef, type PresetKind, type Resolved, type Show, type Values, type Widget } from './model/types';
+import { CELL_ATTRS, CELL_MOVES, type CellMove, type CellValues, type Channel, type Color, type NumAttr, type Cue, type CueList, type DesignerNote, type Effect, type Fixture, type Venue, type Group, type SurfacePlace, type FixtureType, type Page, type Preset, type PresetRef, type PresetKind, type Resolved, type Show, type Values, type Widget } from './model/types';
 import { calMarks, opticsOf, type PanTilt } from './model/fixtureSetup';
 import { keepAims, keepFixedAims, keptNote, turnedNote, turnsToAim, type KeptAims } from './model/keepAim';
 import type { Rig } from './model/lineUp';
@@ -1989,16 +1991,22 @@ class App {
   }
 
   // ---- patch
-  addFixtures(typeId: string, mode: string, count: number, universe: number, name: string, start?: number): string {
+  // opts.pxPerUni: pixels its controller takes a universe (R39-11); opts.lay: strips or bars put up
+  // together, side by side standing up (a wall) or one above the other, `gap` metres apart (R39-10)
+  addFixtures(typeId: string, mode: string, count: number, universe: number, name: string, start?: number, opts: { pxPerUni?: number; lay?: StripLay; gap?: number } = {}): string {
     this.checkpoint();
     const t = this.types.get(typeId);
     if (!t) return 'unknown fixture type';
     if (t.source !== 'generic' && !this.show.fixtureTypes.some((x) => x.id === t.id)) this.show.fixtureTypes.push(rawType(JSON.parse(JSON.stringify(t))));
     const m0 = modeOf(t, mode), width = m0?.channels.length ?? 1;
-    const need = isWide(m0) ? spansOf({ universe: 0, address: 1 }, m0).length : 0;
+    const ppu = pxPerUniOf({ pxPerUni: opts.pxPerUni }, m0);
+    const need = isSplit({ pxPerUni: ppu }, m0) ? spansOf({ universe: 0, address: 1, pxPerUni: ppu }, m0).length : 0;
     let nextUni = universe;
     // On the stage clear of the lights already there (a row of their own, or the freest spots)
-    const spots = placeNew(this.show.fixtures, count);
+    const spots0 = placeNew(this.show.fixtures, count);
+    // (strips put up together: in a row on the plan where placeNew found room, standing or stacked in 3D)
+    const laid = opts.lay && count > 1 ? layStrips(this.show, count, capsOf(m0).cells, opts.lay, opts.gap ?? 0.3, spots0.reduce((a, p) => a + p.y, 0) / spots0.length) : undefined;
+    const spots = laid ?? spots0;
     // more of a name already there carry on its numbering (Front 7 to 12, not a second Front 1)
     const same = new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?: (\\d+))?$`);
     const taken = this.show.fixtures.map((f) => same.exec(f.name)).filter((m): m is RegExpExecArray => !!m).map((m) => Number(m[1] ?? 1));
@@ -2025,6 +2033,7 @@ class App {
       this.show.fixtures.push({
         id: newId('f'), name: count > 1 || taken.length ? `${name} ${first + i}` : name, typeId, mode: modeOf(t, mode)?.name ?? mode,
         universe: need ? nextUni : uni, address, x: spots[i].x, y: spots[i].y,
+        ...(ppu ? { pxPerUni: ppu } : {}), ...(laid ? { p3: laid[i].p3, rot: laid[i].rot } : {}),
       });
       if (need) nextUni += need;
     }
@@ -2621,6 +2630,53 @@ class App {
     g.num = nextGroupNumber(this.show.groups);
     this.show.groups.push(g);
     return g.id;
+  }
+  // A group as one surface (R39-5): on, laid out from where its lights hang; off, each light alone.
+  // `fromPlan` lays an existing surface out again from the stage. One undo step each.
+  setSurface(id: string, on: boolean) {
+    const g = this.show.groups.find((x) => x.id === id);
+    if (!g || on === !!g.surface) return;
+    this.checkpoint();
+    if (on) g.surface = { at: surfaceFromPlan(this.show, g, (f) => this.modeOf(f)) }; else delete g.surface;
+    this.markDirty(0);
+  }
+  surfaceFromPlan(id: string) {
+    const g = this.show.groups.find((x) => x.id === id);
+    if (!g) return;
+    this.checkpoint();
+    g.surface = { at: surfaceFromPlan(this.show, g, (f) => this.modeOf(f)) };
+    this.markDirty(0);
+  }
+  // The pixels an effect plays on as one picture (a video is taken off at this size, R39-8): its
+  // group's surface, else its biggest ring or matrix, else its pixel lights as a wall (their cells
+  // across, a row each); undefined when none of its lights has cells
+  pixelSizeOf(e: Effect): { w: number; h: number } | undefined {
+    const g = e.group ? this.show.groups.find((x) => x.id === e.group) : undefined;
+    if (g?.surface) {
+      const s = surfaceOf(g, new Map(this.show.fixtures.filter((f) => g.fixtures.includes(f.id)).map((f) => [f.id, f])), this.modes);
+      return s.w && s.h ? { w: s.w, h: s.h } : undefined;
+    }
+    let w = 0, h = 0, rows = 0, len = 0;
+    for (const id of g ? g.fixtures : e.fixtures ?? []) {
+      const at = this.placesOf(id);
+      if (at && at.gh > 1) { w = Math.max(w, at.gw); h = Math.max(h, at.gh); continue; }
+      const c = this.caps(id).cells;
+      if (c > 1) { rows++; len = Math.max(len, c); }
+    }
+    if (rows) { w = Math.max(w, len); h = Math.max(h, rows); }
+    return w && h ? { w, h } : undefined;
+  }
+  // one light's place on a group's surface, by hand (columns and rows from the top left)
+  placeOnSurface(id: string, fixture: string, p: SurfacePlace) {
+    const g = this.show.groups.find((x) => x.id === id);
+    if (!g?.surface || !g.fixtures.includes(fixture)) return;
+    const q: SurfacePlace = { x: Math.max(0, Math.min(SURFACE_MAX - 1, Math.round(p.x))), y: Math.max(0, Math.min(SURFACE_MAX - 1, Math.round(p.y))) };
+    if (p.turn) q.turn = p.turn;
+    if (p.flip) q.flip = true;
+    if (JSON.stringify(g.surface.at[fixture] ?? null) === JSON.stringify(q)) return;
+    this.checkpoint();
+    g.surface.at[fixture] = q;
+    this.markDirty(0);
   }
   selectGroup(id: string, add = false) {
     const g = this.show.groups.find((x) => x.id === id);
@@ -3690,6 +3746,12 @@ class App {
     this.checkpoint();
     const def = EFFECT_MAP.get(kind);
     if (!def) return undefined;
+    // (exactly a surface's lights selected, no cells picked: on that group, so it runs across them as
+    // one picture, R39-5; on the lights by themselves each would play it alone)
+    if (!target.group && !(this.picking && Object.values(this.cellSel)[0]?.length)) {
+      const sel = new Set(target.fixtures ?? []), surf = this.show.groups.find((g) => g.surface && g.fixtures.length === sel.size && g.fixtures.every((id) => sel.has(id)));
+      if (surf) target = { group: surf.id };
+    }
     const fixtures = target.group ? undefined : this.show.fixtures.map((f) => f.id).filter((id) => target.fixtures?.includes(id));
     // Named after what it runs on (two chases on the live page shouldn't both say "Chase"): the
     // group, a group with exactly those lights, or what their names share ("Strip A 1".."Strip A

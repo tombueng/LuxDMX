@@ -41,6 +41,7 @@
     MyFixtures: lazy(() => import('./MyFixtures.svelte')),
     MyLooks: lazy(() => import('./MyLooks.svelte')),
     PatchFrom: lazy(() => import('./PatchFrom.svelte')),
+    SurfaceDialog: lazy(() => import('./SurfaceDialog.svelte')),
   };
   import { app } from '../app.svelte';
   import { ui } from './ui.svelte';
@@ -97,6 +98,7 @@
 <!-- (not on a page locked for the service: scanning and patching from the rig change the show) -->
 {:else if ui.modal === 'rig' && !app.locked}<Lazy of={L.RigCheck} modal onclose={close} />{/if}
 {#if ui.patch}<Lazy of={L.FixturePatch} modal id={ui.patch} onclose={() => { ui.patch = null; ui.patchTab = 'patch'; }} />{/if}
+{#if ui.surface && !app.locked}<Lazy of={L.SurfaceDialog} modal id={ui.surface} onclose={() => (ui.surface = null)} />{/if}
 {#if ui.setUp}<Lazy of={L.SetUpLights} modal ids={ui.setUp} onclose={() => (ui.setUp = null)} />{/if}
 {#if ui.panTiltFind}<Lazy of={L.PanTiltFinder} modal id={ui.panTiltFind} onclose={() => (ui.panTiltFind = null)} />{/if}
 {#if ui.replace}<Lazy of={L.ReplaceLight} modal id={ui.replace} onclose={() => (ui.replace = null)} />{/if}

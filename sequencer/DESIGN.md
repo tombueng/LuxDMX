@@ -404,6 +404,25 @@ row scrolls clear of it. Not while the page is edited. A play (R36-10) gets GO a
 (a theatre tablet rests where the bar is, so no Fog and no one-tap Blackout under the hand);
 Blackout stays once, in the GO strip, with the lock's hold.
 
+## A surface: several lights as one picture (R39-5)
+
+A group's `surface` places each light's own pixel grid (`lightGrid`: its places, a strip one row)
+on one canvas, turned and mirrored (`model/pixelSurface.ts`). The engine's setup for a pixel effect
+on that group then hands every cell a place on the whole surface in the same Places shape a matrix
+has (gx, gy, gw, gh, x, y), so every shape effect, text, picture and video draws across it with no
+change of its own, and the output thread, the page and an offline render (they all run the same
+engine on the show's JSON) give the same frame for the same moment. A wall of 16 standing strips
+of 32 gives exactly the frame of a 32 x 16 matrix (unit test). `surfaceFromPlan` lays it out from
+where the lights hang: their hung position and facing in the room (or the plan), projected on the
+front or the top plane (the one they spread over), the best of the eight turns for each light,
+centres clustered into columns and rows. Surfaces are cached by their text (32), rebuilt when the
+group or its lights' modes change.
+
+Strips added together are laid out by `layStrips` (standing: yaw 90, roll 90, cell 0 at the
+bottom, a row centred on the stage, squeezed to fit; lying across: pitch 90, one above the other),
+and a pixel light's `pxPerUni` caps each span in `spansOf` (so channelAt, the box's universes and
+the patch check follow).
+
 ## Browser extras
 
 - Web MIDI: a cheap MIDI fader box becomes a desk (and covers the old MIDI request, #20).

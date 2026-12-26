@@ -201,7 +201,7 @@ export async function patch(page: Page, typeId: string, count = 4, universe = 0,
   const dlg = page.getByRole('dialog', { name: 'Add fixtures' });
   await dlg.locator(`[data-type="${typeId}"]`).click();
   await dlg.getByLabel('How many').fill(String(count));
-  await dlg.getByLabel('Universe').fill(String(universe));
+  await dlg.getByLabel('Universe', { exact: true }).fill(String(universe));
   if (name) await dlg.getByLabel('Name', { exact: true }).fill(name);
   // (no group of them: the specs make the groups they talk about; first-steps.spec.ts has this one)
   const grouped = dlg.getByLabel('Make them a group');
