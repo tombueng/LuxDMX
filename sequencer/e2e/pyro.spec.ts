@@ -323,3 +323,24 @@ test('a dimmer patched over the node at 70 % and full: the node never sees a val
   expect(s.nodes[0].valid).toBe(false); expect(s.nodes[0].highFrames).toBe(0);
   expect(l.fires).toEqual([]);
 });
+
+test('a second sender on the universe with its safety at 0 keeps the node closed ("lowest wins"); gone for 2 s, the app\'s safety counts again', async ({ page }) => {
+  test.setTimeout(60_000);
+  await setNode({ n: 1, armed: true });
+  await open(page); await list(page); await arm(page);
+  // another console on this computer, sending universe 100 with everything at 0, 40 times a second
+  const dgram = await import('node:dgram');
+  const sock = dgram.createSocket('udp4');
+  const p = Buffer.alloc(18 + 52); p.write('Art-Net\0'); p.writeUInt16LE(0x5000, 8); p[11] = 14; p[14] = 100; p[17] = 52;
+  const other = setInterval(() => sock.send(p, OFW.art, '127.0.0.1'), F);
+  try {
+    await GO(page); await wait(2000); await GO(page); await wait(800);
+    const l = await log();
+    expect(l.fires).toEqual([]);
+    expect(l.refused.map((x) => `${x.node}:J${x.jack}:${x.why}`)).toEqual(['1:J1:safety not valid']);
+    expect((await state()).nodes[0].valid).toBe(false);
+  } finally { clearInterval(other); }
+  // the other one quiet for more than 2 s: only the app's sender counts, the safety is valid again
+  await expect.poll(async () => (await state()).nodes[0].valid, { timeout: 5000 }).toBe(true);
+  sock.close();
+});
