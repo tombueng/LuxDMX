@@ -65,6 +65,7 @@
   import { spotOf } from '../model/keepAim';
   import { fromWire, type Rig as LineRig } from '../model/lineUp';
   import { buildVenue } from './venue';
+  import { rendererIs } from '../perf/gpu';
   import { OwnRig, middleOf } from './ownRig';
   import { carriedBy, connectedSet, continueTruss, cornersOf, deckSize, freeEnd, hungOn, lowestDrop, moveRig, moveSet, setCentre, towersForEnds, trussTurn, turnSet, newDeck, newTower, newTruss, orderAlong, resizeRig, seqAfter, shifted, snapDeck, snapEnds, snapTurn, spreadAlong, towersUnder, trussLen, turnRig, unheld, withDeckSize, DECK_HEIGHTS, DECK_SIZES, TRUSS_LENGTHS, TURN_SNAP, type RigDeck, type RigPiece, type RigTruss } from '../model/rigPieces';
   import { Rig, type RigFixture } from './rig';
@@ -452,6 +453,7 @@
   function build() {
     canvas = document.createElement('canvas');
     renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    rendererIs(renderer.getContext());       // (the room asks whether it's software GL: this context says, no other made, R37-13)
     renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
     renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
     scene = new THREE.Scene();

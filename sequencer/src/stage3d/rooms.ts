@@ -7,6 +7,7 @@
 // same crowd as the hall's (crowd.ts: smaller, no flags), the DJ the one in dj.ts. Built once, then
 // everything that never moves is baked (gear.ts), as the hall is.
 import * as THREE from 'three';
+import { softwareGL } from '../perf/gpu';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { boothOn, D, DECK, DJ_BOOTH, ROOMS, type Room, type RoomId, type Seg } from './geometry';
@@ -46,19 +47,8 @@ export type DemoRoom = 'club' | 'party' | 'truss' | 'custom' | 'cinema' | 'bar' 
 export const isDemoRoom = (r: unknown): r is DemoRoom => r === 'club' || r === 'party' || r === 'truss' || r === 'custom' || r === 'cinema' || r === 'bar' || r === 'theatre' || r === 'church' || r === 'ballroom';
 
 // Is WebGL drawn in software here (no graphics chip: SwiftShader, llvmpipe)? Hundreds of people cost
-// a second a frame there.
-// (asked once a page: it made a WebGL2 context every time a room was built, up to three a build)
-let soft: boolean | undefined;
-export function softwareGL() { return (soft ??= askGL()); }
-function askGL() {
-  try {
-    const gl = document.createElement('canvas').getContext('webgl2');
-    if (!gl) return false;
-    const ext = gl.getExtension('WEBGL_debug_renderer_info'), name = String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
-    gl.getExtension('WEBGL_lose_context')?.loseContext();
-    return /swiftshader|llvmpipe|software/i.test(name);
-  } catch { return false; }
-}
+// a second a frame there. (perf/gpu.ts: read from the 3D stage's own renderer, R37-13)
+export { softwareGL };
 
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const merge = (parts: THREE.BufferGeometry[]) => mergeGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g)));
