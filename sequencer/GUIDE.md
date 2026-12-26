@@ -1835,7 +1835,8 @@ Three more demos come with their own room on the 3D stage:
   The **Effects** track opens (its ▸): a row for each knob its effects have (speed, size, spread...)
   with a line over every bar at that knob's value. Drag the line up or down to change the effect's
   own value; double-click it (or Alt+click) for a point there, and the knob follows a **curve**
-  along that bar: drag the points, double-click one to take it away. A cue
+  along that bar: drag the points, double-click one to take it away. A Speed curve plays the same
+  whether you play up to a moment, jump there or render from there. A cue
   list's track opens too, into its **level** over the song: a dashed line at full until you click in
   the row, which puts a point there (one point: that level all song long; more: straight lines
   between them, snapped to the beat, Alt: free). Drag the points, double-click one to take it away.
@@ -2528,6 +2529,9 @@ Three more demos come with their own room on the 3D stage:
   once: brightness is highest-wins, everything else is latest-wins. House lights on their own
   list, a fog timer on another, the show on a third.
 - **Effects** are chases, rainbows, circles, fire, lightning... They follow the tempo (Tap).
+  An effect starts counting when its look or its button came on, so the stage on screen and the
+  lights on the wire are on the same step. One that follows the tempo starts on the beat: a GO a
+  hair before the beat (you aimed for it) waits for that beat.
   Moving heads have 28 moves: Circle, Figure eight, Pan and Tilt sweep, Fan, Cross, Swing and
   Ballyhoo, shapes drawn with the beam (Square, Triangle, Star, Heart, Spiral, Flower, Knot,
   Upright eight, Spirograph), sweeps with a character (Bounce, Zigzag, Searchlight, Wipers, Head

@@ -145,6 +145,27 @@ export default effect({
 - **User scripts**: same API, written in the app or loaded from a file. They run in a Web Worker
   with a time budget per frame, no DOM, no network. A broken script stops its effect, not the show.
 - Deterministic: same `t`, same output. That makes scrubbing, preview and export identical.
+  The page's engine (2D/3D), the output thread (the wire), a jump on the timeline and a render
+  each tick at their own moments, so nothing may depend on when a frame happens to fall (R39):
+  - An effect's clock starts at the moment its source came on, never at the first frame that saw
+    it: a cue's start (`cueAt + delay`, which a command carries to the thread), a button's press,
+    a timeline item's own time (`engine.atMoment`: the app does a bar or a cue the song passed
+    between two frames as of its own time, as `locate()` does). A tempo effect counts from the
+    whole beat it came on in, or the next one when it came on less than a tenth of a beat before
+    it (`beatAnchor`: a GO aimed at the beat lands a few ms early and waits for that beat).
+  - The beat clock is a line through time, not a count that frames add to: a tempo change
+    (`setBpm(bpm, at)`, the thread gets the moment with it), a song's sync and a nudge (a tap, the
+    thread steered onto the page) start a new line where the old one is at that moment; a nudge
+    glides at half a beat per beat as a function of time.
+  - An effect bar whose Speed changes along it: its phase is the curve's own sum of 1/speed from
+    the bar's start in closed form (`model/timeline.ts` `curvePhase`, `model/tempomap.ts`
+    `phasesAt`, through the song's tempo parts), not added up frame by frame. The FX speed fader
+    by hand is live and goes on from where the effect is when it moves.
+  - The one exception: while the show stands (the song stopped on a place, a list on hold),
+    effects keep running from where that moment has them.
+  - Still open: a crossfade that takes over a light an effect is moving starts from that light as
+    the engine's last frame showed it, so during such a fade the page and the wire (and played vs
+    jumped) can differ by a step of the effect.
 
 ## Engine
 

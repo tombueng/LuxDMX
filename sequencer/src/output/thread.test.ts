@@ -141,3 +141,53 @@ it('the page going (bye, R35-7): its safe look last on every box channel, then t
   expect(sent.length).toBe(before + 1);                  // (nothing after it)
   vi.useRealTimers();
 });
+
+it('the wire and the page agree on an effect at every moment: GO just before the beat, a tempo change with its moment (R39-1, R39-9)', async () => {
+  vi.resetModules();
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+  const wire: { at: number; data: number[] }[] = [];
+  const g = globalThis as unknown as { self: unknown; postMessage: unknown };
+  g.self = globalThis; g.postMessage = () => {};
+  await import('./thread');
+  const { Engine } = await import('../engine/engine');
+  const say = (data: unknown) => (globalThis as unknown as { onmessage: (e: { data: unknown }) => void }).onmessage({ data });
+  const s = emptyShow();
+  for (let i = 0; i < 8; i++) s.fixtures.push({ id: `p${i}`, name: `P${i}`, typeId: 'gen-dimmer', mode: '', universe: 0, address: i + 1, x: i / 8, y: 0.5 } as never);
+  s.effects.push({ id: 'fx', name: 'Chase', kind: 'chase', fixtures: s.fixtures.map((f) => f.id), params: { tempo: true, speed: 4 } } as never);
+  s.cueLists.push({ id: 'L', name: 'L', end: 'stop', cues: [{ id: 'a', name: 'A', values: {}, fade: 0, effects: ['fx'], advance: { mode: 'manual' } }] } as never);
+  const port = { postMessage: (m: { data?: Uint8Array }) => { if (m.data) wire.push({ at: performance.now() / 1000, data: [...m.data.slice(0, 8)] }); }, close() {} };
+  let pageAt: number | null = null;
+  say({ t: 'init', origin: performance.timeOrigin });
+  say({ t: 'show', json: JSON.stringify(s) });
+  say({ t: 'policy', quiet: false, blind: null });
+  say({ t: 'port', key: 'box', port, outputs: [{ en: true, uni: 0 }] });
+  say({ t: 'call', m: 'syncBeats', a: [0], at: 0 });
+  const GO = 5.99, TEMPO = 8.013;              // 10 ms before beat 12; a new tempo between frames
+  let went = false, changed = false;
+  for (let ms = 1; ms <= 11000; ms++) {
+    vi.advanceTimersByTime(1);
+    const now = performance.now() / 1000;
+    // (as the page says them: the GO with its moment, the tempo with the moment it changed)
+    if (!went && now >= GO) { say({ t: 'call', m: 'go', a: ['L'], at: GO }); went = true; }
+    if (!changed && now >= TEMPO) { say({ t: 'inputs', v: { bpm: 140, bpmAt: TEMPO } }); changed = true; }
+  }
+  // each frame the thread sent (when something changed) against the page's engine for that same
+  // moment, a page whose own frames fall 12 ms after the thread's
+  const lit = (d: ArrayLike<number>) => Array.from(d).map((v) => (v > 127 ? 1 : 0)).join('');
+  let checked = 0;
+  for (const w of wire.filter((x) => x.at > 6 && x.at < 10.9)) {
+    const probe = new Engine(() => s, () => pageAt!);
+    pageAt = 0; probe.syncBeats(0);
+    let goneP = false, chP = false;
+    for (let t = 0.012; t < w.at; t += 0.025) { pageAt = t; if (!goneP && t >= GO) { pageAt = GO; probe.go('L'); goneP = true; pageAt = t; } if (!chP && t >= TEMPO) { probe.setBpm(140, TEMPO); chP = true; } probe.tick(); }
+    pageAt = w.at;
+    if (!goneP) probe.go('L');
+    if (!chP && w.at >= TEMPO) probe.setBpm(140, TEMPO);
+    const f = probe.tick().frames.get(0)!;
+    expect(lit(f.slice(0, 8)), `at ${w.at.toFixed(3)}`).toBe(lit(w.data));
+    expect([...f.slice(0, 8)], `at ${w.at.toFixed(3)}`).toEqual(w.data);
+    pageAt = null; checked++;
+  }
+  expect(checked).toBeGreaterThan(15);
+  vi.useRealTimers();
+});

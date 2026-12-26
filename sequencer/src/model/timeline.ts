@@ -31,6 +31,29 @@ function along(p: readonly (readonly [number, number])[], f: number): number {
   for (let i = 1; i < p.length; i++) if (f <= p[i][0]) { const [a, va] = p[i - 1], [b, vb] = p[i]; return b > a ? va + ((f - a) / (b - a)) * (vb - va) : vb; }
   return p[p.length - 1][1];
 }
+// The sum of 1 / value of a Speed curve from `f0` to `f1` along its bar (0..1), in closed form: how
+// many rounds an effect has gone through there, per second (or beat) of the bar at speed 1. The
+// speed is seconds (beats) a round, never below MIN_SPEED (as the effect itself takes it). R39-2.
+export const MIN_SPEED = 0.05;
+export function curvePhase(c: Curve, f0: number, f1: number): number {
+  if (!(f1 > f0)) return 0;
+  const p = c.pts, v = (x: number) => Math.max(MIN_SPEED, x);
+  // straight pieces [a, b] with the speed going from va to vb (before the first point and after the
+  // last one: flat)
+  const pieces: [number, number, number, number][] = [[-Infinity, p[0][0], v(p[0][1]), v(p[0][1])]];
+  for (let i = 1; i < p.length; i++) if (p[i][0] > p[i - 1][0]) pieces.push([p[i - 1][0], p[i][0], v(p[i - 1][1]), v(p[i][1])]);
+  pieces.push([p[p.length - 1][0], Infinity, v(p[p.length - 1][1]), v(p[p.length - 1][1])]);
+  let sum = 0;
+  for (const [a, b, va, vb] of pieces) {
+    const x0 = Math.max(f0, a), x1 = Math.min(f1, b);
+    if (!(x1 > x0)) continue;
+    if (va === vb || !Number.isFinite(a) || !Number.isFinite(b)) { sum += (x1 - x0) / (Number.isFinite(a) ? va : vb); continue; }
+    // (on this piece the speed is va + k (x - a): the sum of its 1 / speed is ln(end / start) / k)
+    const k = (vb - va) / (b - a), s0 = va + k * (x0 - a), s1 = va + k * (x1 - a);
+    sum += Math.log(s1 / s0) / k;
+  }
+  return sum;
+}
 // What the effect bars playing at `t` set their effects' knobs to: { effect id: { knob: value } }
 export function curvesAt(items: readonly TimelineItem[], t: number): Record<string, Record<string, number>> {
   const out: Record<string, Record<string, number>> = {};

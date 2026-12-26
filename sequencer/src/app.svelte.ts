@@ -45,7 +45,7 @@ import { aimsOf, starterLooks } from './content/looks';
 import type { MvrReport } from './import/mvr';
 import { onMidi, onMidiClock, onMidiInputs } from './input/midi';
 import { MidiClock } from './input/midiClock';
-import { beatAt, bpmAt, playedItems, timeOfBeat } from './model/tempomap';
+import { beatAt, bpmAt, phasesAt, playedItems, timeOfBeat } from './model/tempomap';
 import { FogDuty } from './model/fogDuty';
 import { hazeLevelOf, hazeMaxOf } from './model/haze';
 import { steadyPulse } from './input/tempo';
@@ -144,6 +144,7 @@ const BLIND_TOAST = 'Connected. You are blind';
 const TAKE_BACK_S = 3;            // taking the box back fades the master in from dark over this (R32-2)
 const NO_OVER: Record<string, Record<string, number>> = {};
 const NO_LEVELS: Record<string, number> = {};
+const NO_PHASE: Record<string, { s: number; b: number; held?: boolean }> = {};
 const NO_GHOST: Record<string, Values> = {};
 // where the winches were last sent armed (held there over a reload): { "fixture:hoist": { v: byte,
 // at: ms } }, anything else isn't kept
@@ -1532,7 +1533,11 @@ class App {
     // object while nothing changes, so the output thread isn't told again)
     const song = this.show.timeline;
     const inSong = this.timeline.playing || !!this.parked;
-    this.engine.fxOver = inSong && song?.items.some((i) => i.curves) ? curvesAt(song.items, this.timeline.position) : NO_OVER;
+    const curved = inSong && !!song?.items.some((i) => i.curves);
+    this.engine.fxOver = curved ? curvesAt(song!.items, this.timeline.position) : NO_OVER;
+    // (and how far a bar whose Speed changes along it has got there, from the curve: the same frame
+    // played, jumped to or rendered, R39-2; the song standing there: from that point on at its speed)
+    this.engine.fxPhase = curved ? this.phases(song!, this.timeline.position, !this.timeline.playing) : NO_PHASE;
     let levels = inSong && song?.levels ? levelsAt(song.levels, this.timeline.position) : NO_LEVELS;
     if (!this.timeline.playing && this.parked && levels !== NO_LEVELS) levels = Object.fromEntries(Object.entries(levels).filter(([id]) => this.parked!.stamps.get(id) === this.engine.status(id).stamp));
     this.engine.levelOver = levels;
@@ -4583,10 +4588,11 @@ class App {
       if (this.music.bpm) ui.toast(p ? `Tapped ${Math.round(60 / p)} BPM: the music goes on from there` : 'The beat is on your taps now', 2000);
       return;
     }
-    this.setLiveTempo(60 / period);
+    const ago = Math.max(0, performance.now() / 1000 - last);
+    this.setLiveTempo(60 / period, true, this.engine.now() - ago);
     // (and where the beat falls: on the taps, as with the microphone; it set only the speed, the
     // chases' steps landed anywhere between the taps)
-    this.engine.alignBeat(Math.max(0, performance.now() / 1000 - last));
+    this.engine.alignBeat(ago);
   }
   // A tap while a MIDI clock has the tempo (R35-3): a clock with a Start (a DAW) says where the beat
   // is, so nothing changes; one without (DJ software's clock just running) gets the beat on its
@@ -4605,11 +4611,14 @@ class App {
   // one write), and before any step is made.
   private liveBpm: number | null = null;
   liveBpmTimer: ReturnType<typeof setTimeout> | undefined;
-  setLiveTempo(bpm: number, thread = true) {
+  // `at`: when it was set (the last tap; seconds on the engine's clock): the beats count at the old
+  // tempo up to then, here and on the wire (R39-9); none: now
+  setLiveTempo(bpm: number, thread = true, at?: number) {
     bpm = Math.round(Math.max(20, Math.min(300, bpm)));
     if (thread) this.thread.showChanged();
     if (bpm === this.show.settings.bpm && this.liveBpm === null) return;
     this.show.settings.bpm = bpm;
+    if (this.tempoSource === 'show') this.engine.setBpm(bpm, at);
     this.liveBpm = bpm;
     clearTimeout(this.liveBpmTimer);
     this.liveBpmTimer = setTimeout(() => this.keepLiveTempo(), 350);
@@ -4738,13 +4747,22 @@ class App {
     return changed;
   }
   // ---- the timeline (timeline/player.svelte.ts plays the song and calls these on its clock)
-  doTimeline(a: TimelineAction, _catchUp: boolean) {
+  // `ago`: how long ago the song passed it (between two frames): the engine does it as of that moment,
+  // as a jump to there would (R39-1), so a cue's fade and its effects are where a jump puts them
+  private phases(song: NonNullable<Show['timeline']>, t: number, held: boolean) {
+    const ph = phasesAt(song, t, this.show.settings.bpm);
+    if (!Object.keys(ph).length) return NO_PHASE;
+    if (held) for (const v of Object.values(ph)) (v as { held?: boolean }).held = true;
+    return ph as Record<string, { s: number; b: number; held?: boolean }>;
+  }
+  doTimeline(a: TimelineAction, _catchUp: boolean, ago = 0) {
+    const at = this.engine.now() - Math.max(0, ago);
     // (on the song's beat: at once, not faded in over 0.4 s as by hand, its first beat came in soft and late)
-    if (a.do === 'effect') { if (a.on) this.engine.startEffect(a.effect, 0); else this.engine.stopEffect(a.effect, 0.1); this.liveFx = this.engine.liveEffects(); return; }
+    if (a.do === 'effect') { this.engine.atMoment(at, () => { if (a.on) this.engine.startEffect(a.effect, 0); else this.engine.stopEffect(a.effect, 0.1); }); this.liveFx = this.engine.liveEffects(); return; }
     if (a.do === 'burst') { this.burst(a.attr, a.seconds); return; }
     if (a.do === 'goto' || a.do === 'start' || a.do === 'go') this.played(a.list);
     this.songing = true;
-    try { this.engine.act(a); } finally { this.songing = false; }
+    try { this.engine.atMoment(at, () => this.engine.act(a)); } finally { this.songing = false; }
     if (a.do === 'blackout') this.blackout = a.on;
   }
   // The stage as the timeline has it at a point: the same whichever way the playhead came there (a
@@ -4764,7 +4782,8 @@ class App {
     const beat = this.tempoSource === 'music' || this.tempoSource === 'clock' ? undefined : bpm !== undefined ? beatAt(tl, t)! : (t - (tl.offset ?? 0)) * this.show.settings.bpm / 60;
     if (beat !== undefined) this.engine.bpm = bpm ?? this.show.settings.bpm;
     // (a cue that fades in counts on the song: its seconds at the tempo where it's placed, R33-8)
-    this.engine.locate(t, { soft, beat, items: playedItems(tl) });
+    // (the song's beat at the moment each effect came on: through its tempo changes too)
+    this.engine.locate(t, { soft, beat, beatOf: beat !== undefined && bpm !== undefined ? (x) => beatAt(tl, x) : undefined, items: playedItems(tl) });
     this.liveFx = this.engine.liveEffects();
     if (this.engine.blackout !== this.bo) this.blackout = this.engine.blackout;
     for (const id of [...this.holds.keys()]) if (id.startsWith('tl:')) this.fogOff(id);
