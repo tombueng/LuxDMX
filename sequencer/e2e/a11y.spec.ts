@@ -3,19 +3,22 @@
 // with the reason.
 import fs from 'node:fs';
 import type { Page } from '@playwright/test';
-import { lockPage, FAKE, fresh, openConnected, patch, test, expect, startTemplate, openLibrary } from './helpers';
+import { lockPage, FAKE, fresh, openConnected, patch, test, expect, startTemplate, openLibrary, dialogsLoaded } from './helpers';
 
 const AXE = fs.readFileSync(new URL('../node_modules/axe-core/axe.min.js', import.meta.url), 'utf8');
 
-async function audit(page: Page, what: string) {
+async function audit(page: Page, what: string, only?: string[]) {
+  await dialogsLoaded(page);   // (the dialog itself, not its "Loading…")
   // contrast is measured on what's there: not halfway through a dialog's or toast's fade-in
   await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running' || (a.effect?.getComputedTiming().iterations ?? 1) === Infinity), undefined, { timeout: 3000 }).catch(() => {});
   // (through DevTools: the page's CSP allows no inline script tag, R34-2; once a page, not once an audit)
   if (!(await page.evaluate(() => !!(window as any).axe))) await page.evaluate(AXE);
-  const r = await page.evaluate(async () => {
-    const res = await (window as any).axe.run(document, { resultTypes: ['violations'] });
+  const r = await page.evaluate(async (only) => {
+    // (the views not shown are kept in the page, hidden: nothing there to audit, and walking them was
+    // most of the time, R37-9)
+    const res = await (window as any).axe.run({ exclude: [['.pane[hidden]']] }, { resultTypes: ['violations'], ...(only ? { runOnly: { type: 'rule', values: only } } : {}) });
     return res.violations.map((v: any) => `${v.id} (${v.impact}): ${v.nodes.slice(0, 3).map((n: any) => n.target.join(' ')).join(' | ')}`);
-  });
+  }, only);
   expect(r, what).toEqual([]);
 }
 
@@ -35,6 +38,9 @@ test('live view', async ({ page }) => {
 });
 
 test('a play on the live page (the cue list panel) and the phone remote dialog', async ({ page }) => {
+  // (four audits of a big page: about 40 s on a busy machine, near the 60 s a test gets; the dim and
+  // sun looks only change colours, so there only the contrast is audited, R37-9)
+  test.setTimeout(120_000);
   await openConnected(page);
   await page.locator('.top .show').click();
   await startTemplate(page, 'Theatre');
@@ -44,9 +50,9 @@ test('a play on the live page (the cue list panel) and the phone remote dialog',
   await expect(page.locator('.cl li.done').first()).toBeVisible();
   await audit(page, 'theatre live');
   await page.evaluate(() => (window as any).__ui.setDim(true));
-  await audit(page, 'theatre live, dim');
+  await audit(page, 'theatre live, dim', ['color-contrast']);
   await page.evaluate(() => (window as any).__ui.setSun(true));
-  await audit(page, 'theatre live, sun');
+  await audit(page, 'theatre live, sun', ['color-contrast']);
   await page.evaluate(() => (window as any).__ui.setSun(false));
   await page.locator('.live').getByRole('button', { name: 'Phone as a remote' }).click();
   await page.getByRole('dialog', { name: 'Phone as a remote' }).getByRole('button', { name: 'Switch the phone remote on' }).click();
