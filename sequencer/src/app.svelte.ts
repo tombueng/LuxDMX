@@ -1716,6 +1716,7 @@ class App {
     if (showNow && shows && frames) { this.uiN = 0; this.shownRev = this.rev; this.publish(shows.stage, shows.look, frames); }
     this.remote.tick(t);
     this.timeline.tick();
+    this.songToThread();
     if (t - this.schedAt > 5000) { this.schedAt = t; this.runSchedule(); }
     this.savePlayback(t);
   }
@@ -4903,7 +4904,13 @@ class App {
     if (held) for (const v of Object.values(ph)) (v as { held?: boolean }).held = true;
     return ph as Record<string, { s: number; b: number; held?: boolean }>;
   }
-  doTimeline(a: TimelineAction, _catchUp: boolean, ago = 0) {
+  doTimeline(a: TimelineAction, catchUp: boolean, ago = 0, item?: string) {
+    // (the commands it gives go to the output thread with the item's id, R40-8)
+    if (item) { this.thread.songItem = item; try { this.doTimelineNow(a, ago); } finally { this.thread.songItem = null; } return; }
+    void catchUp;
+    this.doTimelineNow(a, ago);
+  }
+  private doTimelineNow(a: TimelineAction, ago: number) {
     const at = this.engine.now() - Math.max(0, ago);
     // (on the song's beat: at once, not faded in over 0.4 s as by hand, its first beat came in soft and late)
     if (a.do === 'effect') { this.engine.atMoment(at, () => { if (a.on) this.engine.startEffect(a.effect, 0); else this.engine.stopEffect(a.effect, 0.1); }); this.liveFx = this.engine.liveEffects(); return; }
@@ -4912,6 +4919,13 @@ class App {
     this.songing = true;
     try { this.engine.atMoment(at, () => this.engine.act(a)); } finally { this.songing = false; }
     if (a.do === 'blackout') this.blackout = a.on;
+  }
+  // The song as the output thread needs it to step the song's items itself while this page is
+  // stalled (R40-8): its items as played, where the song is at this engine moment and how fast it
+  // runs, and up to where this page has done what's due. Every frame while it plays.
+  private songToThread() {
+    const P = this.timeline, tl = this.show.timeline;
+    this.thread.song(P.playing && tl?.items.length ? { run: P.runs, playing: true, pos: P.clock, at: this.engine.now(), rate: P.rate, done: P.clock, items: tl.items, played: () => playedItems(tl) } : null);
   }
   // The stage as the timeline has it at a point: the same whichever way the playhead came there (a
   // jump, a drag back or forth, playing from the middle). Each list on its cue, as far into its fade

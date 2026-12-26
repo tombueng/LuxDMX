@@ -16,13 +16,15 @@ import { Pace, pixelOnly } from './pace';
 import { isPixelType } from '../model/ledCurve';
 import { spansOf } from '../model/pixelLayout';
 import type { Fixture, FixtureMode, Show, Values } from '../model/types';
+import { due as dueItems, type TimelineItem } from '../model/timeline';
 
 export type ToThread =
   | { t: 'init'; origin: number; page?: string; shift?: number }
   | { t: 'clock'; shift: number }        // (an e2e moved the engine clock on: app/clock.ts)
   | { t: 'show'; json: string }          // (as text: parsed here, not on the page)
   | { t: 'inputs'; v: Partial<Inputs> }
-  | { t: 'call'; m: Command; a: unknown[]; at: number }
+  | { t: 'call'; m: Command; a: unknown[]; at: number; item?: string }   // (item: a song item's command, R40-8)
+  | { t: 'song'; run: number; playing: boolean; pos: number; at: number; rate: number; done: number; items?: TimelineItem[] }
   | { t: 'jumped'; op: 'add' | 'delete' | 'clear'; id?: string }
   | { t: 'policy'; quiet: boolean; blind: [number, Uint8Array][] | null }
   | { t: 'port'; key: string; port: MessagePort; outputs: { en: boolean; uni: number }[]; pixels?: number[] }
@@ -33,7 +35,7 @@ export type ToThread =
   | { t: 'bye'; frames: [number, Uint8Array][] };   // the page is going: its safe look, then nothing more
 export type FromThread =
   | { t: 'held'; held: Record<string, number> }
-  | { t: 'stats'; rate: number; worst: number; late: number; quiet: boolean; link: boolean; paced?: Record<string, Paced> }
+  | { t: 'stats'; rate: number; worst: number; late: number; quiet: boolean; link: boolean; paced?: Record<string, Paced>; songSteps?: number }
   | { t: 'broken'; why: string };
 // a box whose pixel universes give way (output/pace.ts): every n-th frame, and what went out last
 // second (frames a second for each plain universe and each pixel universe, on average)
@@ -143,6 +145,39 @@ function tellHeld() {
   post({ t: 'held', held: h });
 }
 
+// ---- the song, while the page is stalled (R40-8)
+// The page steps the song's items (a cue, an effect bar, a blackout) as its song clock reaches them,
+// and its commands come here. A page stalled for seconds (a long task, a big dialog, a GC) stepped
+// nothing, and the wire kept the look from before the stall all that time (6.9 s of an 8 s stall).
+// So the page tells this thread every frame where the song is (`pos` at engine moment `at`, running
+// at `rate`) and up to where it has done what's due (`done`). When the song is more than STALL past
+// that, this thread does what's due itself, each at its own moment, and keeps their ids: the page's
+// own commands for them, coming late once it runs again, are skipped. The page stays the source of
+// truth; this only bridges the stall.
+export const SONG_STALL = 0.1;
+let song: { run: number; playing: boolean; pos: number; at: number; rate: number; done: number; items: TimelineItem[]; stepped: number; applied: Map<string, number> } | null = null;
+let songSteps = 0;                                     // (how many items this thread did itself: the tests ask)
+function stepSong() {
+  const s = song;
+  if (!s || !s.playing || !s.items.length) return;
+  const t = s.pos + (pageNow() - s.at) * s.rate;
+  if (t - s.done <= SONG_STALL) return;
+  const from = Math.max(s.done, s.stepped);
+  if (t <= from) return;
+  for (const i of dueItems(s.items, from, t)) {
+    const a = i.do;
+    if (a.do === 'burst' || a.do === 'song') continue;      // (bursts are the page's holds; a song is the page's)
+    at = s.at + (i.at - s.pos) / s.rate;
+    try {
+      if (a.do === 'effect') { if (a.on) engine.startEffect(a.effect, 0); else engine.stopEffect(a.effect, 0.1); }
+      else engine.act(a);
+    } catch { /* the page does it when it's back */ } finally { at = null; }
+    s.applied.set(i.id, i.at);
+    songSteps++;
+  }
+  s.stepped = t;
+}
+
 // ---- the clock
 const ticks: number[] = [];
 let statAt = 0, pacedAt = performance.now(), paced: Record<string, Paced> | undefined;
@@ -150,6 +185,7 @@ function frame() {
   if (!show) return;
   const t0 = performance.now();
   let frames: Map<number, Uint8Array> | null;
+  stepSong();
   try { frames = engine.tick().frames; failing = false; tellHeld(); } catch (e) {
     // a frame that throws: the look that went out, fog and the machines off; said once
     if (!failing) { failing = true; post({ t: 'broken', why: (e as Error)?.message ?? String(e) }); }
@@ -171,7 +207,7 @@ function frame() {
     const span = ticks.length > 1 ? ticks[ticks.length - 1] - ticks[0] : 0;
     // (what went to each box: counted over a second, said every other time)
     if (t0 - pacedAt >= 1000) { paced = pacedNow(t0 - pacedAt); pacedAt = t0; }
-    post({ t: 'stats', rate: span > 500 ? Math.round(((ticks.length - 1) / span) * 1000) : 0, worst: Math.round(worst), late, quiet, link: link.ready, ...(paced ? { paced } : {}) });
+    post({ t: 'stats', rate: span > 500 ? Math.round(((ticks.length - 1) / span) * 1000) : 0, worst: Math.round(worst), late, quiet, link: link.ready, ...(paced ? { paced } : {}), ...(songSteps ? { songSteps } : {}) });
     statAt = t0;
   }
 }
@@ -204,8 +240,21 @@ self.onmessage = (e: MessageEvent<ToThread>) => {
     }
     // (a tempo with the moment it changed on the page: R39-9)
     case 'inputs': { const { bpm, bpmAt, ...v } = m.v; Object.assign(engine, v); if (bpm !== undefined) engine.setBpm(bpm, bpmAt); break; }
+    case 'song': {
+      if (!m.playing) { song = null; break; }
+      if (!song || song.run !== m.run) song = { run: m.run, playing: true, pos: m.pos, at: m.at, rate: m.rate, done: m.done, items: m.items ?? song?.items ?? [], stepped: m.done, applied: new Map() };
+      else {
+        song.pos = m.pos; song.at = m.at; song.rate = m.rate; song.done = m.done;
+        if (m.items) song.items = m.items;
+        // (the page got past them: its commands for them came before this, and were skipped)
+        for (const [id, t] of song.applied) if (t <= m.done + 1e-9) song.applied.delete(id);
+      }
+      break;
+    }
     case 'call':
       if (!COMMAND.has(m.m)) break;
+      // (a song item this thread did itself while the page was stalled: done already, R40-8)
+      if (m.item && song?.applied.has(m.item)) { song.applied.delete(m.item); break; }
       // The page's beat count as it was when it was said: on here by how long the message took (a
       // page busy for a moment sent it late), glided onto when it's a small step either way (it took
       // no step back under a tenth of a beat, and the wire sat that far ahead of the page for good),

@@ -14,6 +14,7 @@ import type { LinkProto } from './wire';
 import { COMMANDS } from './commands';
 import { engineShift } from '../app/clock';
 import type { Show } from '../model/types';
+import type { TimelineItem } from '../model/timeline';
 
 const ASK_MS = 1500;           // a box's page that doesn't take a channel by then: the page sends to it
 const SHOW_EVERY_MS = 150;    // a show that keeps changing goes over at most this often
@@ -33,6 +34,8 @@ export class OutputThread {
   private linkKey = '';
   // the thread's own timing (shown by the load display)
   stats = $state({ rate: 0, worst: 0, late: 0, quiet: true, link: false });
+  // how many song items the thread did itself while the page was stalled (R40-8; for the tests)
+  songSteps = 0;
   // the boxes whose pixel universes give way (by host; output/pace.ts): how often, and what went out
   paced = $state.raw<Record<string, Paced>>({});
   onBroken?: (why: string) => void;
@@ -62,6 +65,7 @@ export class OutputThread {
     this.heardAt = performance.now();
     if (m.t === 'stats') {
       this.stats = { rate: m.rate, worst: m.worst, late: m.late, quiet: m.quiet, link: m.link };
+      this.songSteps = m.songSteps ?? 0;
       if (m.paced && JSON.stringify(m.paced) !== JSON.stringify(this.paced)) this.paced = m.paced;
     }
     // (broken: the page sends from now on, its own engine still runs; the thread held the box and
@@ -87,7 +91,7 @@ export class OutputThread {
             // (without settling it: the command may come in the middle of a change, a new show
             // stopping the old one's lists before it's there; the next frame sends it as it ends up)
             if (m !== 'syncBeats' && !this.holdShow) { this.beforeCommand?.(); this.flushShow(undefined, false); }
-            this.post({ t: 'call', m, a: $state.snapshot(a) as unknown[], at });
+            this.post({ t: 'call', m, a: $state.snapshot(a) as unknown[], at, ...(this.songItem ? { item: this.songItem } : {}) });
           }
         }
       };
@@ -122,6 +126,20 @@ export class OutputThread {
   showJsonIs(json: string, current = false) {
     if (current) this.showDirty = false;
     if (json !== this.showJson) { this.showJson = json; this.post({ t: 'show', json }); }
+  }
+
+  // The song playing on the timeline, for the thread to step its items itself while the page is
+  // stalled (R40-8, thread.ts `song`). Every frame while it plays; once when it stops. The items go
+  // over only when they're other ones (another song, an edit) or the song started again.
+  // `songItem`: the timeline item whose commands are being given right now (app.doTimeline).
+  songItem: string | null = null;
+  private songSent: { run: number; items: unknown } | null = null;
+  song(s: { run: number; playing: boolean; pos: number; at: number; rate: number; done: number; items: unknown; played: () => TimelineItem[] } | null) {
+    if (!this.w) return;
+    if (!s) { if (this.songSent) { this.songSent = null; this.post({ t: 'song', run: -1, playing: false, pos: 0, at: 0, rate: 1, done: 0 }); } return; }
+    const fresh = !this.songSent || this.songSent.run !== s.run || this.songSent.items !== s.items;
+    this.songSent = { run: s.run, items: s.items };
+    this.post({ t: 'song', run: s.run, playing: s.playing, pos: s.pos, at: s.at, rate: s.rate, done: s.done, ...(fresh ? { items: $state.snapshot(s.played()) as TimelineItem[] } : {}) });
   }
 
   // Arming, Blackout, the master: at once, not with the next frame (disarming must reach the output

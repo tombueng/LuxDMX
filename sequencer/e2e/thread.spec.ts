@@ -1,7 +1,8 @@
 // The DMX output on its own thread (output/thread.ts): the box's bridge page takes a channel from it,
 // and the frames come from there, on time while the page itself is busy (here: blocked outright,
 // 400 ms at a time, three times); the page and the thread work out the same look. A page that goes
-// away sends its safe look last: nothing from the thread comes after it.
+// away sends its safe look last: nothing from the thread comes after it. A page blocked for 8 s in
+// the middle of a song: the thread steps the song's cues itself, on time (R40-8).
 import { openConnected, patch, history, resetFake, test, expect } from './helpers';
 
 test.beforeEach(async () => { await resetFake(); });
@@ -123,4 +124,42 @@ test('one message on the wire at a time: the bridge waits for the box, and the n
   await wsTest({ ackDelay: 0, noAck: true });
   await page.evaluate(() => { const a = (window as any).__luxdmx; a.engine.release?.('F'); a.programmer = Object.fromEntries(a.show.fixtures.map((f: any) => [f.id, { intensity: 0.5 }])); });
   await expect.poll(async () => (await history(0, 1)).at(-1)?.[1], { timeout: 8000 }).toBe(128);
+});
+
+// (R40-8) the page's main thread blocked for 8 s in the middle of a song (a huge dialog, a GC, a
+// shader compile, only longer): the song's cues are stepped on the page, so before, the thread kept
+// sending the cue from before the block for 6.9 s. Now it steps them itself from the song's clock.
+test('a page blocked for 8 s mid-song: the wire still steps the song\'s cues on time (R40-8)', async ({ page }) => {
+  await openConnected(page, `localhost:${process.env.FAKE_PORT ?? 8199}`);
+  // a song with a cue every 2 s (cue k: channel 1 at k + 1), no file: the page's clock
+  await page.evaluate(async () => {
+    const a = (window as any).__luxdmx;
+    const { Builder } = await import(/* @vite-ignore */ `${location.origin}/src/content/templates.ts`);
+    const b = new Builder('Stall');
+    const ids = b.add('gen-dimmer', 1, 'D', 0.5);
+    const l = b.list('Song');
+    for (let k = 0; k < 120; k++) b.cue(l, `C${k}`, [[ids, { intensity: (k + 1) / 255 }]], { fade: 0 });
+    const s = b.done();
+    s.timeline = { name: 'Song', duration: 240, bpm: 120, offset: 0, items: l.cues.map((c: any, k: number) => ({ id: `i${k}`, at: 2 * k, lane: `list:${l.id}`, do: { do: 'goto', list: l.id, cue: c.id } })) };
+    await a.startShow(s);
+    (window as any).__ui.stage3d = false;
+  });
+  await expect.poll(() => page.evaluate(() => { const a = (window as any).__luxdmx; return a.thread.running && a.thread.serves(a.bridges[0]); }), { timeout: 10000 }).toBe(true);
+  await page.evaluate(() => (window as any).__luxdmx.timeline.playFrom(0));
+  await expect.poll(() => page.evaluate(() => (window as any).__luxdmx.timeline.clock), { timeout: 10000 }).toBeGreaterThan(2.5);
+  const t0 = await page.evaluate(() => Date.now() - (window as any).__luxdmx.timeline.clock * 1000);
+  const a = Date.now();
+  await page.evaluate(() => { const t = performance.now(); while (performance.now() - t < 8000) { /* blocked */ } });
+  const b = Date.now();
+  // every frame during the block is the cue for its moment (one within 150 ms of a change may be
+  // either side of it)
+  const h = (await history(0, 1)).filter(([t]) => t >= a && t <= b);
+  const off = h.filter(([t, v]) => { const exp = Math.floor((t - t0) / 2000) + 1, e = (t - t0) % 2000; return Math.abs(v - exp) > (e < 200 || e > 1800 ? 1 : 0); });
+  expect(h.length).toBeGreaterThan(10);
+  expect(off.length).toBeLessThanOrEqual(1);                      // (before: 28 frames, 6.9 s, of the old cue)
+  expect(Math.max(...h.map(([, v]) => v)) - Math.min(...h.map(([, v]) => v))).toBeGreaterThanOrEqual(3);
+  expect(await page.evaluate(() => (window as any).__luxdmx.thread.songSteps)).toBeGreaterThanOrEqual(3);
+  // after it, the page and the wire go on together: no cue twice, none back
+  await expect.poll(async () => { const c = (await history(0, 1)).filter(([t]) => t > b + 1500); if (!c.length) return false; const [t, v] = c.at(-1)!; return Math.abs(v - (Math.floor((t - t0) / 2000) + 1)) <= 1; }, { timeout: 8000 }).toBe(true);
+  await page.evaluate(() => (window as any).__luxdmx.timeline.pause());
 });

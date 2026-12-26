@@ -165,6 +165,21 @@ export default effect({
     the bar's start in closed form (`model/timeline.ts` `curvePhase`, `model/tempomap.ts`
     `phasesAt`, through the song's tempo parts), not added up frame by frame. The FX speed fader
     by hand is live and goes on from where the effect is when it moves.
+  - A followed MIDI clock (R40-1): the song's place is a function of the clock's tick count (24
+    a beat from its last Start or Song Position, `timeline/daw.ts` `dawPlace` through the set),
+    set at every tick (`player.chase`); between ticks it runs on at the clock's tempo for at most
+    a tick and a half, so a clock that stalls stalls the song. More than 0.1 s from where the song
+    is, it's a jump (`resyncTo`, a `locate`). The same ticks always give the same stage.
+  - The song after a reload or a crash: the stage is the song's for that moment before the first
+    frame (`resumeAt` locates at once), and it plays on from where it is when it really starts
+    (`resumeFrom`), not from where it was when the page began loading (R40-9). A cold start does the
+    same with the song kept in `luxdmx.seq.lastplay.<show>` (R40-5).
+  - The output thread steps the song's own items (`output/thread.ts` `song`): the page sends the
+    song's played items and a clock anchor (song time at an engine moment, and its rate) with each
+    frame, and its last done song time. When the page falls more than 0.1 s behind (a long task, a
+    stall), the thread does what's due itself, each at its own moment, and skips them when the
+    page's late commands for them arrive (by item id). The page stays the source of truth; the
+    thread only bridges the stall (R40-8).
   - The one exception: while the show stands (the song stopped on a place, a list on hold),
     effects keep running from where that moment has them.
   - Still open: a crossfade that takes over a light an effect is moving starts from that light as
@@ -243,7 +258,9 @@ while LuxDMX speaks plain http, which a browser won't mix.
   once nobody has claimed it for 4 s (the show may still be loading).
   What was playing (cue lists in play order, hand-started effects, masters, blackout, the view,
   the GO list, Auto GO and ♪; never held flashes) comes back from sessionStorage when the reload
-  is less than a minute old.
+  is less than ten minutes old, and the song with it where it is by now. A cold start (the
+  browser restarted, a new tab) puts back this evening's (3 h) from localStorage, the song too:
+  the song that was up, at the place it would be at by now if it played on (R40-5).
 
 ## Content-Security-Policy and the shared origin
 
