@@ -22,6 +22,9 @@ A fixed `waitForTimeout` is either too long (the run takes hours) or too short o
   (the song's position past a cue, the update having looked) and then check.
 - **The save**: `stored(page)` (helpers.ts) waits until the open show is in the browser's storage
   (no change waiting for its checkpoint, no write under way), instead of a sleep before a reload.
+- **A dialog on its way**: most dialogs load their code when first opened (a `.lazy.modal`
+  "Loading…" meanwhile). Before an instant `isVisible()` check on one, `dialogsLoaded(page)`
+  (helpers.ts) waits until none is loading; auto-waiting `expect`s and clicks need nothing.
 - **The engine clock**: `skipClock(page, seconds)` (helpers.ts) moves the cue engine's time on, on
   the page and in the output thread (`window.__luxdmxClock.skip`, `src/app/clock.ts`; there in a dev
   build, like `__luxdmx`). A 10 s fade, a wait or a follow is over at the next frame, effects jump
