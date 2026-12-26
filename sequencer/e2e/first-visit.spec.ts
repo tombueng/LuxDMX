@@ -1,0 +1,122 @@
+// The first visit on a slow line (R37-1, R37-2): the demo and its intro are there at once, the
+// demo's song (7 MB) comes down meanwhile and joins the show where it is. What the person does in
+// the meantime (a show of their own, a box, on stage) is never replaced or changed by the song
+// coming late. The other demos' songs (about 90 MB) only come down when asked for, never on a
+// data-saving line.
+import type { Page, Route } from '@playwright/test';
+import { test, expect, addDevice, connect } from './helpers';
+
+// (the other specs open on the last show: here the app opens as a visitor's does)
+const asVisitor = (page: Page) => page.addInitScript(() => { if (!sessionStorage.getItem('visit.e2e')) { sessionStorage.setItem('visit.e2e', '1'); localStorage.removeItem('luxdmx.seq.startwith'); } });
+const intro = (page: Page) => page.getByRole('status', { name: 'Intro' });
+const state = (page: Page) => page.evaluate(() => { const a = (window as any).__luxdmx; return {
+  id: a.showId as string, name: a.show.meta.name as string, lights: a.show.fixtures.length as number, playing: a.timeline.playing as boolean,
+  song: a.show.timeline?.audio?.catalog as string | undefined, demo: !!a.show.timeline?.demo, coming: !!a.timeline.coming, output: a.output as string }; });
+
+// The songs from this server's copy, the demo's own held back until the test lets it go (a slow
+// venue Wi-Fi); every song asked for is written down. Nothing from the internet.
+async function slowSong(page: Page) {
+  const asked: string[] = [];
+  let held: Route[] = [], open = false, fail = false;
+  await page.route((u) => u.hostname !== '127.0.0.1' && u.hostname !== 'localhost', (r) => r.abort());
+  await page.route(/\/songs\/[^/]+\.mp3/, async (r) => {
+    const name = new URL(r.request().url()).pathname.split('/').pop()!;
+    asked.push(name);
+    if (name !== 'ready-to-go.mp3' || open) { await (fail ? r.abort() : r.continue()); return; }
+    held.push(r);
+  });
+  const go = async (ok = true) => {
+    open = true; fail = !ok;
+    for (const r of held) await (ok ? r.continue() : r.abort()).catch(() => { /* the page that asked has gone (a reload) */ });
+    held = [];
+  };
+  return { asked, go, waiting: () => held.length };
+}
+
+test('the intro is there while the song is still coming; a show of my own made meanwhile stays when it lands', async ({ page }) => {
+  test.setTimeout(150_000);
+  await asVisitor(page);
+  const net = await slowSong(page);
+  const t0 = Date.now();
+  await page.goto('/');
+  await expect(intro(page)).toBeVisible({ timeout: 60000 });
+  test.info().annotations.push({ type: 'intro', description: `${Date.now() - t0} ms with the song held back` });
+  await expect.poll(() => net.waiting(), { timeout: 20000 }).toBe(1);
+  const demo = await state(page);
+  expect(demo).toMatchObject({ playing: true, coming: true, demo: false });
+  expect(demo.lights).toBeGreaterThan(200);
+  await expect(page.getByRole('status').filter({ hasText: '"Ready To Go" coming down' })).toBeVisible();
+  // my own show, from the intro's button, before the song is down
+  await intro(page).getByRole('button', { name: 'Start my own show' }).click();
+  const d = page.getByRole('dialog', { name: 'These are my lights' });
+  await d.getByRole('button', { name: 'Make my show' }).click();
+  await expect(page.getByRole('dialog', { name: 'Your show is ready' })).toBeVisible();
+  const mine = await state(page);
+  expect(mine.lights).toBe(4);
+  // the song lands: nothing changes (R37-1: it took this show away for the 233-light demo before)
+  await net.go();
+  await expect.poll(async () => (await state(page)).coming, { timeout: 30000 }).toBe(false);
+  expect(await state(page)).toMatchObject({ id: mine.id, name: mine.name, lights: 4 });
+  await expect(page.getByRole('dialog', { name: 'Your show is ready' })).toBeVisible();
+  expect(net.asked).toEqual(['ready-to-go.mp3']);
+});
+
+test('the song joins the demo as it came, where it is, also after a reload; the other demos\' songs only when asked, with their size', async ({ page }) => {
+  test.setTimeout(240_000);
+  await asVisitor(page);
+  const net = await slowSong(page);
+  await page.goto('/');
+  await expect(intro(page)).toBeVisible({ timeout: 60000 });
+  await expect.poll(() => net.waiting(), { timeout: 20000 }).toBe(1);
+  // a reload while it comes: asked for again, not lost (the demo would stay silent)
+  const id = (await state(page)).id;
+  await page.reload();
+  await expect.poll(async () => (await state(page)).id, { timeout: 30000 }).toBe(id);
+  await expect.poll(async () => (await state(page)).coming, { timeout: 20000 }).toBe(true);
+  await net.go();
+  await expect.poll(async () => (await state(page)).song, { timeout: 60000 }).toBe('ready-to-go');
+  expect(await state(page)).toMatchObject({ id, playing: true, coming: false, demo: false });
+  expect(await page.evaluate(() => (window as any).__luxdmx.canUndo)).toBe(false);
+  await expect(page.locator('.name', { hasText: '♪' }).first()).toBeVisible();
+  // offered once, with what it costs; nothing came down by itself
+  await expect(page.locator('.toast')).toContainText(/the other demos' songs \(\d+, \d+ MB\) can be kept/, { timeout: 30000 });
+  await expect(page.locator('.toast').getByRole('button', { name: /^Keep them \(\d+ MB\)$/ })).toBeVisible();
+  expect(net.asked.filter((n) => n !== 'ready-to-go.mp3')).toEqual([]);
+  await page.keyboard.press('Space');
+  await page.locator('.top .show').click();
+  const shows = page.getByRole('dialog', { name: 'Shows' });
+  await expect(shows.getByRole('group', { name: 'Demo songs for offline' })).toContainText(/For a venue without internet: the demos' songs that aren't here yet \(\d+, \d+ MB\)/, { timeout: 30000 });
+  await expect(shows.getByRole('button', { name: /^Keep the demo songs \(\d+ MB\)$/ })).toBeVisible();
+  expect(net.asked.filter((n) => n !== 'ready-to-go.mp3')).toEqual([]);
+});
+
+test('on stage while the song comes: the song not coming never swaps the show on the stage', async ({ page }) => {
+  test.setTimeout(180_000);
+  await asVisitor(page);
+  const net = await slowSong(page);
+  await page.goto('/');
+  await expect(intro(page)).toBeVisible({ timeout: 60000 });
+  await expect.poll(() => net.waiting(), { timeout: 20000 }).toBe(1);
+  await intro(page).getByRole('button', { name: 'End the intro' }).click();
+  await connect(page, await addDevice(page));
+  const before = await state(page);
+  expect(before.output).toBe('live');
+  await net.go(false);
+  await expect.poll(async () => (await state(page)).coming, { timeout: 60000 }).toBe(false);
+  expect(await state(page)).toMatchObject({ id: before.id, lights: before.lights, output: 'live', demo: false });
+});
+
+test('data saver on: the demo plays on the demo beat at once, no song comes down; Shows says so beside the songs', async ({ page }) => {
+  test.setTimeout(120_000);
+  await asVisitor(page);
+  await page.addInitScript(() => Object.defineProperty(navigator, 'connection', { value: { saveData: true, effectiveType: '4g' }, configurable: true }));
+  const net = await slowSong(page);
+  await page.goto('/');
+  await expect(intro(page)).toBeVisible({ timeout: 60000 });
+  expect(await state(page)).toMatchObject({ playing: true, demo: true, coming: false });
+  await intro(page).getByRole('button', { name: 'End the intro' }).click();
+  await page.locator('.top .show').click();
+  const shows = page.getByRole('dialog', { name: 'Shows' });
+  await expect(shows.getByRole('group', { name: 'Demo songs for offline' })).toContainText('mobile or data-saving connection', { timeout: 30000 });
+  expect(net.asked).toEqual([]);
+});

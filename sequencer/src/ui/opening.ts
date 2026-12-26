@@ -6,10 +6,10 @@ import { leaveStage } from './leave';
 import { app } from '../app.svelte';
 import { ui } from './ui.svelte';
 import { DEMO_SHOW, INTRO_SEEN, OPENED, OUTPUT_LOCKED_LIVE, START_WITH } from '../store/kept';
-import { DEMO_SONG, startDemo } from './startDemo';
+import { openDemo, songStillComing } from './startDemo';
 
 export async function opening() {
-  if (OPENED.get()) return;
+  if (OPENED.get()) { void songStillComing(); return; }
   OPENED.set(true);
   if (app.locked || OUTPUT_LOCKED_LIVE.get() || app.output === 'live') return;
   const how = START_WITH.get();
@@ -29,10 +29,11 @@ export async function opening() {
 // the system asks for less motion (prefers-reduced-motion)
 export const calm = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-// The big demo show playing, with the intro over it (the first visit, or asked for in Shows)
-export async function playDemo(intro: boolean) {
+// The big demo show playing, with the intro over it (the first visit, or asked for in Shows). At
+// once, its song joining when it's down; not at all once something was done meanwhile (R37-1/2)
+export async function playDemo(intro: boolean, asked = false) {
   const was = DEMO_SHOW.get();
-  await startDemo(DEMO_SONG, undefined, undefined, undefined, 'festival', !intro);
+  if (!await openDemo(!intro, asked)) return;
   // (the one from last time, nobody changed it: it goes, rather than a new copy every visit)
   if (was && was !== app.showId && app.shows.some((s) => s.id === was)) await app.deleteShow(was);
   DEMO_SHOW.set(app.showId);

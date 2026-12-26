@@ -10,6 +10,7 @@
   import { ui, focusSelect } from './ui.svelte';
   import { START_WITH } from '../store/kept';
   import { playDemo } from './opening';
+  import { demoSongsMissing, keepTheDemoSongs, leanLine, mbOf } from './startDemo';
   import { leaveStage } from './leave';
   import { FILE_LIMITS, tooBig } from '../store/zipLimits';
   import { isNewer, updateForNewer, updateLabel } from './newerFile';
@@ -61,6 +62,18 @@
     if (!(await ui.confirm('Free up space?', `${s.unused.length} song file${s.unused.length === 1 ? '' : 's'} (${mb(s.unusedBytes)}) that no show here uses any more, nor any version of one, go from this browser for good. Show files you saved with their songs keep them.`, 'Free up space', false))) return;
     await app.freeSongSpace();
     await lookSpace();
+  }
+  // The demos' and templates' songs for a venue without internet (R37-2): only when asked, with
+  // their size; a lean line (data saver, mobile) is said beside the button
+  let demoSongs = $state<{ n: number; bytes: number } | null>(null), keeping = $state('');
+  async function lookDemoSongs() { if (typeof caches === 'undefined') return; try { const m = await demoSongsMissing(); demoSongs = { n: m.ids.length, bytes: m.bytes }; } catch { demoSongs = null; } }
+  $effect(() => { void lookDemoSongs(); });
+  async function keepDemo() {
+    keeping = 'starting…';
+    const left = await keepTheDemoSongs((done, of) => { keeping = `${done} of ${of}`; });
+    keeping = '';
+    ui.toast(left ? `${left} of the demo songs didn't come down (offline, or their site blocked here): try again later.` : 'The demo songs are kept: every demo plays without internet now.', 5000);
+    await lookDemoSongs(); await lookSpace();
   }
   const ago = (iso: string) => {
     const s = (Date.now() - Date.parse(iso)) / 1000;
@@ -130,7 +143,7 @@
 
   <label class="opens">When the app opens: <select value={start} onchange={(e) => { start = (e.currentTarget as HTMLSelectElement).value as typeof start; START_WITH.set(start); }} aria-label="When the app opens">
     <option value="mine">my show (the demo until I have one)</option><option value="demo">always the demo show</option><option value="empty">an empty show</option><option value="last">what was open last</option>
-  </select> <button class="ghost link" onclick={() => { onclose(); void playDemo(true); }}>Play the demo with its intro</button></label>
+  </select> <button class="ghost link" onclick={() => { onclose(); void playDemo(true, true); }}>Play the demo with its intro</button></label>
 
   <h2>In this browser</h2>
   {#if risky.length}
@@ -147,6 +160,11 @@
       <span>{#if space?.songs}Songs kept here: {mb(space.bytes)} ({space.songs} file{space.songs === 1 ? '' : 's'}){/if}{#if space?.songs && usage} · {/if}{#if usage}everything of the app: {mb(usage.usage)} of about {mb(usage.quota)} the browser allows{/if}</span>
       {#if space?.songs}<button class="ghost" onclick={free} disabled={freeing} title="Song files no show here uses any more (nor a version of one): they go from this browser, after a question">Free up space…</button>{/if}
     </div>
+  {/if}
+  {#if demoSongs?.n}
+    <p class="demosongs" role="group" aria-label="Demo songs for offline">For a venue without internet: the demos' songs that aren't here yet ({demoSongs.n}, {mbOf(demoSongs.bytes)}).
+      {#if keeping}<span role="status">Coming down: {keeping}</span>{:else}<button class="sm" onclick={keepDemo}>Keep the demo songs ({mbOf(demoSongs.bytes)})</button>{/if}
+      {#if leanLine()}<span class="faint">This looks like a mobile or data-saving connection: better on Wi-Fi at home.</span>{/if}</p>
   {/if}
   {#if app.shows.length > 1}
     <div class="row find">
@@ -199,6 +217,7 @@
   .find { margin: 0 0 .6rem; align-items: center; gap: .6rem; } .find input { flex: 1; max-width: 22rem; } .find label { font-size: .85rem; color: var(--muted); display: flex; gap: .35rem; align-items: center; }
   .nudge { border: 1px solid var(--orange); border-radius: var(--radius); padding: .45rem .6rem; margin: 0 0 .6rem; font-size: .88rem; }
   .space { font-size: .82rem; color: var(--muted); margin: -.2rem 0 .6rem; display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+  .demosongs { font-size: .82rem; color: var(--muted); margin: -.2rem 0 .6rem; display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: .7rem; }
   .card { border: 1px solid var(--line); border-radius: var(--radius); padding: .45rem; background: var(--bg2); display: flex; flex-direction: column; gap: .25rem; }
   .card.cur { border-color: #45d85c88; }

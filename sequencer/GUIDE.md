@@ -22,7 +22,14 @@ opens** picks **my show** (the default: yours, the demo until there is one), **a
 empty show**, or **what was open last**. A reload always opens what was open, a show
 locked for the night or kept on stage never gets another one, and a demo you didn't change is
 replaced by the next visit's rather than piling up (one you changed stays in your shows).
-**Play the demo with its intro** in Shows shows it again. With **less motion** asked for on the
+The demo starts at once, without waiting for its song (7 MB): it opens with the half minute before
+the song (the house lights, the crowd waiting) and the song comes in where the show is as soon as
+it's down (the Timeline says *♪ "Ready To Go" coming down…* meanwhile). Once it's in this browser
+the demo starts with it straight away. Offline, with data saver on or on a 2G line it plays on the
+demo beat instead (made here, nothing to download). Whatever you do while the song comes (your own
+show, an edit, a box connected, going on stage) is never touched by it: it only goes on the demo as
+it came, and the demo never replaces a show. **Play the demo with its intro** in Shows shows it
+again (on stage it asks first, as opening any other show does). With **less motion** asked for on the
 device (the system's *reduce motion* setting) nothing plays by itself: the first visit opens the
 welcome instead, which says the demos have strobes, blinders and music and start when you press
 **Play the show**; and a strobe on the 2D plan is a steady glow with a dashed ring, not a flash.
@@ -1446,8 +1453,12 @@ Three more demos come with their own room on the 3D stage:
   it's online: a library that doesn't answer within 8 seconds counts as offline, the dialog says
   so and greys the tiles, and *Try the internet again* asks it once more.
 - **Songs offline**: a song of the catalog played once while online stays in this browser and plays
-  offline later. Play one of the demos' or templates' songs and all of them come down in the
-  background (ten songs, about 80 MB), so every demo plays at the venue.
+  offline later. The demos' and templates' songs all together (eleven songs, about 100 MB) only
+  come down when you ask: **Shows**, **Keep the demo songs (… MB)** under *In this browser* (it says
+  how many are missing and their size, and counts them down as they come), or **Keep them** on the
+  note that offers them once after a demo has played with its song. That note never comes on a
+  mobile or data-saving connection (Shows says so beside its button: better on Wi-Fi at home).
+  Then every demo plays at the venue.
 - **Updates come by themselves.** The app looks for a new version when it starts, every half hour
   and when you come back to it. A new one comes down in the background and goes in at a quiet
   moment (nothing playing, nothing held in the programmer, the show saved, nobody at the keys for a

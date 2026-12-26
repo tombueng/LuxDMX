@@ -144,6 +144,35 @@ export class TimelinePlayer {
     void this.lookStored();
     return buf;
   }
+  // The song coming in under a show that already runs (the demo the app opens on starts at once and
+  // its song comes down meanwhile, R37-2): no undo step, nothing stopped, the sound joins where the
+  // show is. `still`: asked once the song is decoded; false (the show was changed, another one
+  // opened, on stage) and nothing is put on it. True when the song went on.
+  // the song on its way for that show (said on the timeline while it comes down)
+  coming = $state<{ show: string; title: string } | null>(null);
+  async joinSong(f: File, forShow: string, still: () => boolean): Promise<boolean> {
+    const ctx = this.audio();
+    if (!ctx) return false;
+    const data = await f.arrayBuffer();
+    const buf = await ctx.decodeAudioData(data.slice(0));
+    const key = await contentKey(data);
+    if (this.app.showId !== forShow || !still()) return false;
+    const tl = this.ensure();
+    tl.audio = { name: f.name, duration: buf.duration, store: key };
+    delete tl.demo;
+    tl.duration = buf.duration;
+    this.buffer = buf; this.bufferFor = key;
+    this.peaks = peaksOf(buf, 1600); this.fine = new SongPeaks(buf);
+    this.missing = ''; this.missingWhy = '';
+    // (playing with the sound running: it comes in now, where the song's clock is. On the page's
+    // clock still, waiting for a tap: it comes in with the rest of the sound, bringBack)
+    if (this.playing && !this.perfClock && ctx.state === 'running') {
+      try { this.stopSound?.(); } catch { /* gone */ }
+      this.stopSound = this.sound(ctx, this.now());
+    }
+    try { await putSong(key, f); } catch { /* it plays now; next time it asks for the file again */ }
+    return true;
+  }
   useDemo() {
     this.stop();
     const tl = this.ensure();

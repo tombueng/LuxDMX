@@ -161,6 +161,8 @@ export const START_WITH = kept<'mine' | 'demo' | 'empty' | 'last'>('luxdmx.seq.s
 export const DEMO_SHOW = kept<string>('luxdmx.seq.demoshow', 1, '', {}, isStr);
 // the short intro over the demo, seen
 export const INTRO_SEEN = kept('luxdmx.seq.introseen', 1, false, {}, isBool);
+// the other demos' songs offered once for offline (R37-2: asked, with their size, never fetched unasked)
+export const SONGS_OFFERED = kept('luxdmx.seq.songsoffered', 1, false, {}, isBool);
 // this tab has opened already (a reload opens what was open)
 export const OPENED = kept('luxdmx.seq.opened', 1, false, {}, isBool, 'session');
 export const WELCOME_DEMOS_HIDDEN = kept('luxdmx.seq.welcomeDemos', 1, false, { 1: (o) => o === 'hidden' }, isBool);

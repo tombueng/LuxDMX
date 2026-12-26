@@ -1,8 +1,8 @@
 // The built app works without a network once it has been opened (venues often have no internet):
 // build, serve the build, let the service worker install, go offline, reload, and it still runs,
 // with the shows that were saved in the browser. It keeps itself up to date: a new build is put in
-// by itself at a quiet moment, never while something is held or playing. The demos' songs, once
-// one is used, are all kept for offline.
+// by itself at a quiet moment, never while something is held or playing. The demos' songs, asked
+// for (Keep the demo songs), are all kept for offline.
 import { spawn, execSync, type ChildProcess } from 'node:child_process';
 import type { Page } from '@playwright/test';
 import { test, expect, startTemplate, selectFixtures, full, welcome, welcomeDialog, demoTile } from './helpers';
@@ -164,7 +164,7 @@ test('an update waits while another tab plays', async ({ page, context }) => {
   await other.close();
 });
 
-test('a demo song used: all the demos\' songs are kept, and the templates play their own song offline', async ({ page, context }) => {
+test('Keep the demo songs: all the demos\' songs are kept, and the templates play their own song offline', async ({ page, context }) => {
   test.setTimeout(240_000);
   // (the artists' own sites aren't asked here: the songs come from this server's copies)
   await context.route((u) => u.hostname !== '127.0.0.1', (r) => r.abort());
@@ -173,12 +173,17 @@ test('a demo song used: all the demos\' songs are kept, and the templates play t
   await t.getByRole('button', { name: 'Play the show: Bar' }).click();
   await expect(w).toBeHidden({ timeout: 60000 });
   await expect(page.locator('.toast').first()).toContainText(/to ".+" by/, { timeout: 30000 });
-  // in the background, every demo's and template's song, kept
+  // nothing more came down by itself (R37-2: 100 MB unasked before); asked for in Shows, every
+  // demo's and template's song comes down in the background and is kept
   // (the Wedding's own song among them: "Hot Core")
+  await page.keyboard.press('Space');
+  await page.locator('.top .show').click();
+  const shows = page.getByRole('dialog', { name: 'Shows' });
+  await shows.getByRole('button', { name: /^Keep the demo songs \(\d+ MB\)$/ }).click({ timeout: 30000 });
+  await page.keyboard.press('Escape');
   const kept = () => page.evaluate(async () => { const c = await caches.open('luxdmx-songs'); return { n: (await c.keys()).length, wedding: !!(await c.match(new URL('./offline-songs/hot-core', location.href).href)) }; });
   await expect.poll(kept, { timeout: 150000, intervals: [2000] }).toMatchObject({ wedding: true });
   expect((await kept()).n).toBeGreaterThanOrEqual(8);
-  await page.keyboard.press('Space');
   await context.setOffline(true);
   await page.reload();
   await page.locator('.top .show').click();
