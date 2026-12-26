@@ -3,6 +3,7 @@
   // The big dialogs, one at a time, opened from anywhere (buttons, the command palette, keys).
   // Also the keys that open them: ? for the shortcuts, Ctrl+K for the command palette.
   import Question from './Question.svelte';
+  import Palette from './Palette.svelte';     // (typed into the moment Ctrl+K opens it: in the start)
   // (each fetched when it's first opened, or in a quiet moment before that: ui/lazy.svelte.ts, R37-7)
   import Lazy from './Lazy.svelte';
   import { lazy } from './lazy.svelte';
@@ -11,7 +12,6 @@
     AddFixtures: lazy(() => import('./AddFixtures.svelte')),
     EffectLibrary: lazy(() => import('./EffectLibrary.svelte')),
     Shortcuts: lazy(() => import('./Shortcuts.svelte')),
-    Palette: lazy(() => import('./Palette.svelte')),
     Guide: lazy(() => import('./Guide.svelte')),
     Monitor: lazy(() => import('./Monitor.svelte')),
     FogTimer: lazy(() => import('./FogTimer.svelte')),
@@ -74,7 +74,7 @@
 {:else if ui.modal === 'gallery'}<Lazy of={L.Gallery} modal onclose={close} />
 {:else if ui.modal === 'effects'}<Lazy of={L.EffectLibrary} modal onclose={close} onadded={(id: string) => { ui.fxSel = [id]; app.sideTab = 'effects'; }} />
 {:else if ui.modal === 'shortcuts'}<Lazy of={L.Shortcuts} modal onclose={close} />
-{:else if ui.modal === 'palette'}<Lazy of={L.Palette} modal onclose={close} />
+{:else if ui.modal === 'palette'}<Palette onclose={close} />
 {:else if ui.modal === 'guide'}<Lazy of={L.Guide} modal onclose={close} />
 {:else if ui.modal === 'basics'}<Lazy of={L.Basics} modal onclose={close} />
 {:else if ui.modal === 'guest' && !app.locked}<Lazy of={L.GuestDialog} modal onclose={close} />

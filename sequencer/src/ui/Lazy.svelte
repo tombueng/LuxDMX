@@ -6,12 +6,16 @@
   let { of, modal = false, ...rest }: { of: Part; modal?: boolean; [k: string]: unknown } = $props();
   $effect(() => { if (!of.component) void of.load(); });
   const C = $derived(of.component);
+  // (Escape while a dialog is still on its way closes it, as it would the dialog)
+  const close = $derived(modal && typeof rest.onclose === 'function' ? (rest.onclose as () => void) : null);
+  function key(e: KeyboardEvent) { if (e.key === 'Escape' && close && !C) { e.preventDefault(); close(); } }
 </script>
 
+<svelte:window onkeydown={key} />
 {#if C}<C {...rest} />
 {:else if of.failed}
   <div class="lazy" class:modal role="alert">This part of the app didn't load (no network?). <button onclick={() => void of.load()}>Try again</button>
-    {#if modal && typeof rest.onclose === 'function'}<button onclick={() => (rest.onclose as () => void)()}>Close</button>{/if}</div>
+    {#if close}<button onclick={close}>Close</button>{/if}</div>
 {:else}<div class="lazy wait" class:modal role="status">Loading…</div>{/if}
 
 <style>

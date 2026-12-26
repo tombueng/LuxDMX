@@ -103,10 +103,16 @@ async function goOn(page: Page, w: Locator) {
   if (await q.isVisible()) await q.getByRole('button', { name: 'On stage' }).click();
   await expect(w).toBeHidden();
 }
+// A dialog that's being fetched (its code loads when it's first opened, src/ui/lazy.svelte.ts) is
+// there in a moment: before asking "is it open?", wait for that moment
+export async function dialogsLoaded(page: Page) {
+  await expect(page.locator('.lazy.modal')).toHaveCount(0, { timeout: 15_000 });
+}
 // A new show from a template: Shows' New show… (when Shows is open) and the welcome's tile
 export async function startTemplate(page: Page, name: string, goingOn = true) {
   const shows = page.getByRole('dialog', { name: 'Shows' }), w = welcomeDialog(page);
-  if (!(await shows.isVisible()) && !(await w.isVisible())) await page.locator('.top .show').click();
+  await dialogsLoaded(page);
+  if (!(await shows.isVisible()) && !(await w.isVisible())) { await page.locator('.top .show').click(); await expect(shows).toBeVisible(); }
   if (await shows.isVisible()) await shows.getByRole('button', { name: 'New show…' }).click();
   await w.getByRole('button', { name: `Start ${name}`, exact: true }).click();
   if (goingOn) await goOn(page, w);
@@ -114,6 +120,7 @@ export async function startTemplate(page: Page, name: string, goingOn = true) {
 // A new empty show (Shows, New show…, Empty stage): Shows opened when it isn't
 export async function newBlankShow(page: Page) {
   const shows = page.getByRole('dialog', { name: 'Shows' });
+  await dialogsLoaded(page);
   if (!(await shows.isVisible())) await page.locator('.top .show').click();
   await shows.getByRole('button', { name: 'New show…' }).click();
   const w = welcomeDialog(page);
