@@ -84,11 +84,13 @@ export async function readVersion(id: string): Promise<string | undefined> {
   const r = d ? await req(d.transaction('data', 'readonly').objectStore('data').get(id) as IDBRequest<DataRec | undefined>) : mem.data.get(id);
   return r ? unpack(r) : undefined;
 }
-// Keep this text as a version; the oldest beyond the limits go. Returns what was kept (undefined:
-// the newest version is this very text already).
+// Keep this text as a version; the oldest beyond the limits go. Returns what was kept (the newest
+// version when it's this very text already); throws when the browser refused it (full).
 export async function putVersion(meta: Omit<VersionMeta, 'size'>, text: string): Promise<VersionMeta | undefined> {
   const have = await listVersions(meta.show);
-  if (have[0]?.sum === meta.sum && meta.why !== 'hand' && !meta.pinned) return undefined;
+  // (the same text as the newest: that one is the show as it is, nothing new written; it's returned,
+  // so "kept as a version" stays true, R38-5)
+  if (have[0]?.sum === meta.sum && meta.why !== 'hand' && !meta.pinned) return have[0];
   const gz = await pack(text);
   const rec: DataRec = gz ? { id: meta.id, enc: 'gzip', data: gz } : { id: meta.id, enc: 'text', data: text };
   const m: VersionMeta = { ...meta, size: gz ? gz.byteLength : text.length * 2 };
@@ -122,13 +124,55 @@ export async function pinVersion(id: string, on: boolean, label?: string): Promi
   await done(t);
   return n;
 }
-export async function deleteVersions(show: string): Promise<void> {
-  const ids = (await listVersions(show)).map((v) => v.id);
+// (`keep`: one that stays whatever show it's of, the house version guest mode comes back to, R38-3)
+export async function deleteVersions(show: string, keep?: string): Promise<void> {
+  const ids = (await listVersions(show)).map((v) => v.id).filter((id) => id !== keep);
   const d = await db();
   if (!d) { for (const id of ids) { mem.meta.delete(id); mem.data.delete(id); } return; }
   const t = d.transaction(['meta', 'data'], 'readwrite');
   for (const id of ids) { t.objectStore('meta').delete(id); t.objectStore('data').delete(id); }
   await done(t);
+}
+// For a backup (R38-6): every pinned version of these shows (the house version, the ones kept by hand)
+export async function pinnedOf(shows: string[]): Promise<{ meta: VersionMeta; text: string }[]> {
+  const out: { meta: VersionMeta; text: string }[] = [];
+  for (const show of shows) for (const m of (await listVersions(show)).filter((v) => v.pinned)) {
+    const text = await readVersion(m.id).catch(() => undefined);
+    if (text) out.push({ meta: m, text });
+  }
+  return out;
+}
+// ...and back: a version from a backup put in as it was (its time, its name, pinned), under the show
+// it belongs to here now; one that's here already (its id, or the same text kept at the same time) isn't
+// put in twice. True: it went in.
+export async function addVersion(meta: VersionMeta, text: string): Promise<boolean> {
+  const have = await listVersions(meta.show);
+  if (have.some((v) => v.id === meta.id || (v.at === meta.at && v.sum === meta.sum))) return false;
+  const gz = await pack(text);
+  const rec: DataRec = gz ? { id: meta.id, enc: 'gzip', data: gz } : { id: meta.id, enc: 'text', data: text };
+  const m: VersionMeta = { ...meta, size: gz ? gz.byteLength : text.length * 2 };
+  const d = await db();
+  if (!d) { mem.meta.set(m.id, m); mem.data.set(m.id, rec); return true; }
+  const t = d.transaction(['meta', 'data'], 'readwrite');
+  t.objectStore('meta').put(m); t.objectStore('data').put(rec);
+  await done(t);
+  return true;
+}
+
+// The store is full (R38-5): the oldest automatic versions of every show go (as it opened, while
+// editing, before something big), half of them, never a pinned one or one kept by hand. How many went.
+export const AUTOMATIC: VersionWhy[] = ['session', 'timed', 'renumber', 'restore', 'replace', 'import'];
+export async function makeRoom(): Promise<number> {
+  const d = await db();
+  const all = d ? await req(d.transaction('meta', 'readonly').objectStore('meta').getAll() as IDBRequest<VersionMeta[]>) : [...mem.meta.values()];
+  const auto = all.filter((v) => !v.pinned && AUTOMATIC.includes(v.why)).sort((a, b) => a.at.localeCompare(b.at));
+  const drop = auto.slice(0, Math.ceil(auto.length / 2)).map((v) => v.id);
+  if (!drop.length) return 0;
+  if (!d) { for (const id of drop) { mem.meta.delete(id); mem.data.delete(id); } return drop.length; }
+  const t = d.transaction(['meta', 'data'], 'readwrite');
+  for (const id of drop) { t.objectStore('meta').delete(id); t.objectStore('data').delete(id); }
+  await done(t);
+  return drop.length;
 }
 // what all versions of a show take in the browser
 export const versionsBytes = (list: VersionMeta[]) => list.reduce((n, v) => n + v.size, 0);

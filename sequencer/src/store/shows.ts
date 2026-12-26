@@ -17,6 +17,10 @@ interface Rec extends ShowMeta { json: string }
 
 const DB = 'luxdmx-sequencer', STORE = 'shows', TYPES = 'types', META = 'meta';
 let dbp: Promise<IDBDatabase> | null = null;
+// The database opened at least once in this page: a write failing after that is the store refusing
+// it (full, R38-1), not a browser without IndexedDB (where the quick copy in localStorage is the store)
+let opened = false;
+export const storeOpened = () => opened;
 // Called when another tab (an older version of the app) keeps the database from upgrading.
 export let onBlocked: () => void = () => {};
 export const setOnBlocked = (f: () => void) => { onBlocked = f; };
@@ -39,6 +43,7 @@ function db(): Promise<IDBDatabase> {
     req.onblocked = () => onBlocked();
     req.onsuccess = () => {
       const d = req.result;
+      opened = true;
       // A newer tab wants to upgrade: let it (this tab reopens on its next save).
       d.onversionchange = () => { d.close(); dbp = null; };
       resolve(d);

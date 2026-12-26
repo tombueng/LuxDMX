@@ -82,7 +82,9 @@ export function kept<T>(key: string, version: number, fallback: T, steps: Record
 export function keptFamily<T>(prefix: string, version: number, fallback: T, steps: Record<number, Step> = {}, ok: (v: unknown) => boolean = () => true, where: Where = 'local') {
   const e: Entry = { version, steps, fallback, ok, where };
   families.set(`${where}:${prefix}`, e);
-  return { prefix, of: (name: string) => handle<T>(prefix + name, e) };
+  // (members: the names that have a value now)
+  const members = () => { const st = store(where); try { return st ? Array.from({ length: st.length }, (_, i) => st.key(i) ?? '').filter((k) => k.startsWith(prefix) && k.length > prefix.length && !k.endsWith('.unreadable')).map((k) => k.slice(prefix.length)) : []; } catch { return []; } };
+  return { prefix, of: (name: string) => handle<T>(prefix + name, e), members };
 }
 
 // Everything kept, brought up to date: run once at the start, before anything reads
@@ -189,6 +191,16 @@ export const CURRENT_SHOW = kept<string>('luxdmx.seq.current', 1, '', {}, isStr)
 // what the browser said when asked to keep the shows for good (its persist()): asked
 // once, null until then (store/keepStorage.ts)
 export const STORAGE_KEPT = kept<boolean | null>('luxdmx.seq.persist', 1, null, {}, (v) => v === null || isBool(v));
+// a show kept aside (R38-1, store/aside.ts): its quick copy when the store was full and another show
+// opened, one per show id, gone when the store takes it again
+export const SHOW_ASIDE = keptFamily<{ meta: Record<string, unknown>; text: string; at: string } | null>('luxdmx.seq.aside.', 1, null, {}, (v) => v === null || (isObj(v) && typeof (v as { text?: unknown }).text === 'string' && isObj((v as { meta?: unknown }).meta)));
+// the shows (and their pinned versions' names) the store had when it was last listed (R38-2): a show
+// that's gone from the store next time, without being deleted here, was cleared by the browser
+export const SHOWS_HERE = kept<{ id: string; name: string; pinned?: string[] }[]>('luxdmx.seq.showsHere', 1, [], {}, (v) => Array.isArray(v) && v.every((x) => isObj(x) && typeof (x as { id?: unknown }).id === 'string'));
+// ...what was found cleared, until it's acknowledged or a backup is opened (Shows says it)
+export const LOST = kept<{ at: string; shows: string[]; pinned: string[]; open?: string } | null>('luxdmx.seq.lost', 1, null, {}, (v) => v === null || (isObj(v) && Array.isArray((v as { shows?: unknown }).shows)));
+// when the app last asked the browser to keep the shows for good, and how many starts since (R38-7)
+export const STORAGE_ASKED = kept<{ at: number; starts: number }>('luxdmx.seq.persistAsked', 1, { at: 0, starts: 0 }, {}, isObj);
 // the browser may clear them, said once where it's seen (ui/KeepNote.svelte): "Got it" or a copy
 // saved, and it isn't said again in this browser
 export const KEEP_NOTE_SEEN = kept('luxdmx.seq.keepnote', 1, false, {}, isBool);

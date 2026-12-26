@@ -79,7 +79,7 @@ function endRecord(n: number, size: number, offset: number): Uint8Array {
   return b;
 }
 // a zip of these files, as a Blob of parts (the files' own Blobs are only referenced)
-async function zipOf(files: { name: string; data: Blob }[], progress?: Progress): Promise<Blob> {
+export async function zipOf(files: { name: string; data: Blob }[], progress?: Progress): Promise<Blob> {
   const total = files.reduce((n, f) => n + f.data.size, 0);
   const parts: BlobPart[] = [], entries: Entry[] = [];
   let offset = 0, done = 0;
@@ -138,7 +138,7 @@ export async function zipList(file: Blob): Promise<Map<string, Listed>> {
   const dir = new Uint8Array(await file.slice(off, off + size).arrayBuffer());
   return new Map(dirEntries(dir, n).map((x) => [x.name, x]));
 }
-async function blobOf(file: Blob, f: Listed): Promise<Blob> {
+export async function blobOf(file: Blob, f: Listed): Promise<Blob> {
   const h = new DataView(await file.slice(f.offset, f.offset + 30).arrayBuffer());
   if (h.byteLength < 30 || h.getUint32(0, true) !== 0x04034b50) throw damaged();
   const start = f.offset + 30 + h.getUint16(26, true) + h.getUint16(28, true), data = file.slice(start, start + f.csize);
