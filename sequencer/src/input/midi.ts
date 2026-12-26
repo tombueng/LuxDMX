@@ -59,6 +59,8 @@ function handle(d: Uint8Array | null, dev?: string, at = performance.now()) {
   if (d && d.length === 1 && d[0] >= 0xf8) { clock?.(d[0], at, dev); return; }
   // (Song Position Pointer: where the song is, in sixteenths, before a Continue)
   if (d && d.length === 3 && d[0] === 0xf2) { clock?.(0xf2, at, dev, d[1] | (d[2] << 7)); return; }
+  // (Song Select: which song the DAW or the player has up, 0 the first; R40-3)
+  if (d && d.length >= 2 && d[0] === 0xf3) { clock?.(0xf3, at, dev, d[1] & 0x7f); return; }
   const m = parseMidi(d);
   if (!m) return;
   if (dev) m.dev = dev;

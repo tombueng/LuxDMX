@@ -40,6 +40,10 @@ export class MidiClock {
   }
   /** Start or Song Position came: the DAW says where the beat and the 1 are (phase() can't move it) */
   get started() { return this.running && this.ticks >= 0; }
+  /** Where the DAW is, in ticks from its bar 1 (24 a beat): the tick that comes next (after a Stop or
+   * a Song Position, where Continue goes on from), -1 when no Start or Song Position came yet. The
+   * song follows it (R40-1): the tick just handled by tick() is count - 1. */
+  get count() { return this.ticks; }
   /** A press at `t` ms says where the beat is (`one`: and that it's the 1): the tick nearest it is a
    * beat from now on. Returns that tick's time (ms), or undefined (no clock running, or it has a Start). */
   phase(t: number, one: boolean): number | undefined {

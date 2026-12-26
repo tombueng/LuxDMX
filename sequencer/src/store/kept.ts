@@ -153,6 +153,8 @@ export const GL_SAID = kept('luxdmx.seq.gl', 1, '', {}, (v): v is '' | 'fast' | 
 export const MIC_SENS = kept('luxdmx.seq.micSens', 1, 'normal', {}, (v): v is 'low' | 'normal' | 'high' => v === 'low' || v === 'normal' || v === 'high');   // how easily a beat is heard (a quiet room high, a loud club low)
 export const MIC_INPUT = kept('luxdmx.seq.micInput', 1, '', {}, (v): v is string => typeof v === 'string');   // the sound input the music is heard from ('' the browser's own)
 export const MIDI_CLOCK = kept('luxdmx.seq.midiClock', 1, false, {}, isBool);   // the tempo follows a MIDI clock (DAW, drum machine)
+// a Program Change picks song N of the set (R40-3): -1 off, 0 on any channel, 1..16 only on that channel
+export const MIDI_PC_SONG = kept('luxdmx.seq.midiPcSong', 1, -1, {}, (v) => Number.isInteger(v) && (v as number) >= -1 && (v as number) <= 16);
 export const PAD_LIGHTS = kept('luxdmx.seq.padLights', 1, false, {}, isBool);
 export const CONSOLE_STAGE = kept<boolean | null>('luxdmx.seq.console.stage', 1, null, { 1: (o) => (o === null ? null : boolFromText(o)) }, (v) => v === null || isBool(v));
 export const WELCOMED = kept<string>('luxdmx.seq.welcomed', 1, '', {}, isStr);

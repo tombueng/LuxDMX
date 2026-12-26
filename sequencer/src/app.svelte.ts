@@ -48,7 +48,8 @@ import { aimsOf, starterLooks } from './content/looks';
 import type { MvrReport } from './import/mvr';
 import { onMidi, onMidiClock, onMidiInputs } from './input/midi';
 import { MidiClock } from './input/midiClock';
-import { beatAt, bpmAt, phasesAt, playedItems, tempoParts, timeOfBeat } from './model/tempomap';
+import { dawPlace } from './timeline/daw';
+import { beatAt, bpmAt, phasesAt, playedItems, tempoParts } from './model/tempomap';
 import { FogDuty } from './model/fogDuty';
 import { hazeLevelOf, hazeMaxOf } from './model/haze';
 import { steadyPulse } from './input/tempo';
@@ -81,7 +82,7 @@ import { openPaper } from './export/paper';
 import { LOST } from './store/kept';
 import { pickBackup } from './ui/pickBackup';
 import { countStart, type Moment as KeepMoment } from './store/keepStorage';
-import { MIDI_CLOCK, CURRENT_SHOW, FILE_SAVED, HELD, LEFT_IN_LIVE, LIVING_ROOM, OUTPUT_LOCKED_LIVE, OUTPUT_TAB, SCHEDULE_LOOKED, UNDO_TAB, WAS_ARMED, BOX_HANDED, MY_LOOKS } from './store/kept';
+import { MIDI_CLOCK, MIDI_PC_SONG, CURRENT_SHOW, FILE_SAVED, HELD, LEFT_IN_LIVE, LIVING_ROOM, OUTPUT_LOCKED_LIVE, OUTPUT_TAB, SCHEDULE_LOOKED, UNDO_TAB, WAS_ARMED, BOX_HANDED, MY_LOOKS } from './store/kept';
 import { Senders } from './app/boxShare.svelte';
 import { Guest } from './app/guest.svelte';
 import { fitLosses } from './model/fitRig';
@@ -1170,11 +1171,13 @@ class App {
   midiBpm = $state<number | null>(null);
   private midiClock = new MidiClock();
   clockIn(b: number, at: number, pos?: number) {
-    if (!MIDI_CLOCK.get()) { if (this.midiBpm !== null) this.midiBpm = null; return; }
-    if (b === 0xfa) { this.midiClock.start(); this.songFromClock('start'); return; }
-    if (b === 0xfb) { this.midiClock.continue(); this.songFromClock('continue'); return; }
-    if (b === 0xfc) { this.midiClock.stop(); this.songFromClock('stop'); return; }
-    if (b === 0xf2) { if (pos !== undefined) { this.midiClock.position(pos); this.songFromClock('position', pos); } return; }
+    // (Song Select picks the song whether or not the clock is followed: it's said on purpose, R40-3)
+    if (b === 0xf3) { if (pos !== undefined) this.songFromMidi(pos, 'Song Select'); return; }
+    if (!MIDI_CLOCK.get()) { if (this.midiBpm !== null) this.midiBpm = null; this.unfollow(); return; }
+    if (b === 0xfa) { this.midiClock.start(); this.songFromClock('start', 0, at); return; }
+    if (b === 0xfb) { this.midiClock.continue(); this.songFromClock('continue', 0, at); return; }
+    if (b === 0xfc) { this.midiClock.stop(); this.songFromClock('stop', 0, at); return; }
+    if (b === 0xf2) { if (pos !== undefined) { this.midiClock.position(pos); this.songFromClock('position', pos, at); } return; }
     if (b !== 0xf8) return;
     const r = this.midiClock.tick(at);
     if (r.bpm !== undefined && (this.midiBpm === null || Math.abs(r.bpm - this.midiBpm) >= 0.1)) this.midiBpm = r.bpm;
@@ -1190,19 +1193,86 @@ class App {
         if (!r.free && this.oneBy !== 'clock') { this.oneBy = 'clock'; this.oneWhy = ''; this.oneSure = 1; }
       }
     }
+    // the song goes where the clock's ticks say, every tick (R40-1)
+    if (this.midiClock.started) this.chaseClock(this.midiClock.count - 1, at);
   }
   // The followed clock's transport drives the song on the Timeline too (R33-5: the music played from
   // a DAW or another player, the lights here on its time): Start plays the song from its first
   // downbeat (the DAW's bar 1), Stop pauses it, Song Position goes to that beat (the song's tempo
   // changes counted, R33-7) and Continue plays on from there. Only a song with something on it.
-  private songFromClock(what: 'start' | 'continue' | 'stop' | 'position', p16 = 0) {
-    const tl = this.show.timeline, P = this.timeline;
-    if (!tl || (!tl.items.length && !tl.audio && !tl.demo)) return;
-    const at = (beat: number) => timeOfBeat(tl, beat) ?? beat * 60 / (this.midiBpm ?? this.show.settings.bpm);
-    if (what === 'stop') P.pause();
-    else if (what === 'start') P.playFrom(at(0));
-    else if (what === 'continue') { if (!P.playing) void P.play(false); }
-    else P.seek(at(p16 / 4));
+  // Between them the song's place is the clock's: every tick says where the DAW is (chaseClock), so
+  // a track sped up for the night, a vamp looped in the DAW, a stall or a laptop that slept are
+  // followed, not only Start (R40-1). A place past the song's end goes on into the songs after it
+  // (timeline/daw.ts: one arrangement holding the whole set), never back to song 1 (R40-2).
+  // the song the DAW's bar 1 is (-1: the one that's up); Start, a pick by hand or by MIDI set it
+  private dawBase = -1;
+  private songFromClock(what: 'start' | 'continue' | 'stop' | 'position', p16 = 0, at = performance.now()) {
+    const P = this.timeline;
+    if (!this.songToFollow()) return;
+    if (what === 'stop') { P.pause(); P.unfollow(); return; }
+    if (what === 'start') { this.dawBase = songIndex(this.show); this.followFrom(0, at, 'start'); return; }
+    if (what === 'continue') { this.followFrom(Math.max(0, this.midiClock.count) / 24, at, 'continue'); return; }
+    // (a Song Position while it plays: a locate, it plays on from there; stopped, it waits there)
+    this.followFrom(p16 / 4, at, P.playing ? 'continue' : 'position');
+  }
+  private songToFollow() { const tl = this.show.timeline; return !!tl && (tl.items.length > 0 || !!tl.audio || !!tl.demo); }
+  private clockBpm() { return this.midiBpm ?? this.show.settings.bpm; }
+  // The DAW's beat `beat` (from its bar 1): that song up and that place in it, playing or not
+  private followFrom(beat: number, at: number, how: 'start' | 'continue' | 'position') {
+    const P = this.timeline, songs = songsOf(this.show);
+    if (this.dawBase < 0 || this.dawBase >= songs.length) this.dawBase = songIndex(this.show);
+    const place = dawPlace(songs, this.dawBase, beat, this.clockBpm());
+    if (place.i !== songIndex(this.show)) this.pickSong(place.i, true);
+    if (!this.songToFollow()) return;
+    const tl = this.show.timeline!;
+    if (place.past) {
+      P.unfollow(); P.seek(tl.duration);
+      if (how !== 'position') ui.toast(`The DAW is past the end of the set (${songName(tl, place.i)} is the last song): the lights stay on its end`, 5000);
+      return;
+    }
+    P.chase(place.t, at, this.chaseRate(place.t), this.tickMax());
+    if (how === 'start') P.playFrom(place.t);
+    else if (how === 'continue') { if (P.playing) P.resyncTo(place.t); else { P.seek(place.t); void P.play(false); } }
+    else P.seek(place.t);
+  }
+  // how fast the song runs between two ticks: the clock's tempo against the song's there
+  private chaseRate(t: number) { const sb = bpmAt(this.show.timeline, t); return sb && this.midiBpm ? this.midiBpm / sb : 1; }
+  // between two ticks the song runs on at most a tick and a half: a clock that stalls stalls it
+  private tickMax() { return 1.5 * 60 / this.clockBpm() / 24; }
+  // a tick of a clock that said where it is (Start or Song Position): the song there
+  private chaseClock(tick: number, at: number) {
+    const P = this.timeline;
+    if (!this.songToFollow() || tick < 0) return;
+    const songs = songsOf(this.show);
+    if (this.dawBase < 0 || this.dawBase >= songs.length) this.dawBase = songIndex(this.show);
+    const place = dawPlace(songs, this.dawBase, tick / 24, this.clockBpm());
+    if (place.past) { if (P.followed) { P.unfollow(); } return; }
+    // (the arrangement went on into the next song: that one up, playing from where the DAW is)
+    if (place.i !== songIndex(this.show)) { this.followFrom(tick / 24, at, 'continue'); return; }
+    P.chase(place.t, at, this.chaseRate(place.t), this.tickMax());
+  }
+  private unfollow() { if (this.timeline.followed) this.timeline.unfollow(); }
+  // Song Select n or a Program Change n (R40-3): song n + 1 of the set up (a not-tonight one too: the
+  // DAW asked for it), the DAW's bar 1 from now on; Start plays it. Said, so the operator sees it.
+  songFromMidi(n: number, by: string) {
+    const songs = songsOf(this.show);
+    if (!songs.length) { ui.toast(`${by} ${n + 1} came, but there's no song on the Timeline yet`, 4000); return; }
+    if (n < 0 || n >= songs.length) { ui.toast(`${by} asks for song ${n + 1}, the set has ${songs.length}: the song stays`, 5000); return; }
+    if (n !== songIndex(this.show)) this.pickSong(n);
+    this.dawBase = n;
+    this.midiPicked = { i: n, by, at: performance.now() };
+    const tl = songs[n];
+    ui.toast(`${by} ${n + 1}: ${songName(tl, n)} is up${tl.skip ? ' (not tonight in the set, picked all the same)' : ''}. Start in the DAW plays it`, 4000);
+  }
+  // the song MIDI picked last (shown on Live's set chip for a while)
+  midiPicked = $state<{ i: number; by: string; at: number } | null>(null);
+  // A Program Change from a pedal or the DAW's scene: song n + 1 when that's switched on (Live's MIDI
+  // menu) and no button on the pages learned that program (a learned one stays the button's)
+  pcPicksSong(m: { kind: string; ch: number; num: number }): boolean {
+    const c = MIDI_PC_SONG.get();
+    if (m.kind !== 'pc' || c < 0 || (c > 0 && m.ch !== c)) return false;
+    this.songFromMidi(m.num, 'Program');
+    return true;
   }
   get tempoSource(): 'clock' | 'music' | 'song' | 'show' {
     if (this.midiBpm !== null) return 'clock';
@@ -1431,6 +1501,8 @@ class App {
   // and it says so once.
   private tick() {
     if (this.midiBpm !== null && this.midiClock.quiet(performance.now())) this.midiBpm = null;
+    // (the followed clock gone quiet mid-song: the song waits where the clock left it, and says so)
+    if (this.timeline.followed && this.timeline.playing && this.timeline.follow === 'on' && this.midiClock.quiet(performance.now())) this.timeline.follow = 'lost';
     const t0 = performance.now();
     try { this.frame(); this.failing = false; } catch (e) {
       if (!this.failing) {
@@ -4916,9 +4988,12 @@ class App {
   // plays on the first cue placed for it, with that cue's fade, quiet like any jump); effects the
   // song before put on that this one doesn't start with fade out. Lists it doesn't play, haze,
   // fog and the blackout are left alone.
-  pickSong(i: number) {
+  // `byClock`: the followed clock went on into it (the DAW's bar 1 stays where it was); picked any
+  // other way, its first downbeat is the DAW's bar 1 from now on (R40-2)
+  pickSong(i: number, byClock = false) {
     const songs = songsOf(this.show);
     if (i < 0 || i >= songs.length) return;
+    if (!byClock) this.dawBase = i;
     const was = this.show.timeline;
     this.timeline.reset();
     // its tempo becomes the show's, file or not (a cover band without backing tracks stepped every

@@ -282,7 +282,32 @@ graphics driver, a VM: it drew one frame a second and GO came late); the 3D butt
    Timeline too (when the song has something on it): **Start** plays the song from its first
    downbeat (the DAW's bar 1 is the song's), **Stop** pauses it, **Song Position** goes to that
    beat (with the song's tempo changes counted) and **Continue** plays on from there. So the
-   music can come from the DAW or another player and the lights keep to its place.
+   music can come from the DAW or another player and the lights keep to its place. In between, the
+   song's place is the clock's, tick by tick (24 a beat, counted from the last Start or Song
+   Position): when the DAW's tempo isn't the song's (a track sped up 3 BPM for the night), when it
+   loops a vamp, stalls or skips, the lights go with it. A small jump is followed smoothly; one of
+   more than a few frames (a loop brace in the DAW that sends no Song Position) is a jump like a
+   click on the ruler, the stage as it is there and nothing in between fired. A chip on Live says
+   **Following the clock**, **Re-synced to the clock** for a moment after such a jump, and **Clock
+   lost: waiting** when the clock went quiet mid-song (the song waits where it left off and goes on
+   with it). With Sound here on the song's own sound is kept within a few frames of the clock.
+   **One arrangement with the whole set** (the usual Ableton way): the DAW's bar 1 is the first
+   downbeat of the song that was up at its Start (or the one picked since, by hand or by MIDI), and
+   the songs after it follow one after the other in tonight's order, each as long as it is from its
+   first downbeat to its end, rounded up to a whole bar of 4 (songs set as not tonight take no room).
+   So a Song Position at bar 33, past a 30-bar first song, is the second song's bar 3, and when the
+   DAW plays on past a song's end the next one comes up and plays from where the DAW is. Past the
+   last song the lights stay on its end (said); a Continue never starts song 1 again. Your songs
+   in the DAW must be in the same order and back to back on bar lines for this to line up; with one
+   DAW set per song, Start (or Song Select) puts each one on bar 1 anyway.
+   **Which song**: a **Song Select** from the DAW or a player picks song n of the set (Song Select 0,
+   shown as 1 by most DAWs, is the first, in the order of the set list as it is, not-tonight songs
+   counted), says so, and the DAW's Start then plays that song's lights. It works with the clock
+   followed or not. **Program Change picks the song** (the MIDI menu, off by default, kept in this
+   browser) does the same with a Program Change on any channel (Program 1 the first song), for a
+   pedal or a DAW scene that sends one; a program learned on a button stays that button's. Set
+   order changed tonight? The number is the place in the set list, so reorder it here too.
+   Timecode (MTC or LTC) isn't read; MIDI clock with Song Position is what syncs.
    **Hold to fire** (in a button's settings): it goes only when held a moment (400 ms, tile, key or
    pad), so a foot brushing the pedal or a stray tap on the tablet doesn't put the blinders on. A tap
    says to hold it. A foot switch's program change fires at once anyway.

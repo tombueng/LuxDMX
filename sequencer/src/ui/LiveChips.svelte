@@ -93,6 +93,13 @@
     title="The timeline: {app.timeline.playing ? 'pause' : 'play'} the song and what's on it{curNoMusic ? '. Its music is not on this device: Play asks first' : ''}">
     <Icon name={app.timeline.playing ? 'stop' : curNoMusic ? 'warn' : 'play'} size={14} />{clockOf(songAt, false)}{#if !narrow}<span class="faint">&nbsp;/ {clockOf(app.timeline.duration, false)}</span>{/if}</button>
 {/if}
+{#if app.timeline.follow}
+  <!-- the song follows a MIDI clock (R40-1): where it is comes from the DAW's ticks -->
+  {@const f = app.timeline.follow}
+  <span class="chip nextup clockf" class:warn={f !== 'on'} role="status" data-follow={f}
+    title={f === 'lost' ? 'The MIDI clock went quiet: the song waits where the clock left it and goes on with it when it comes back' : f === 'resynced' ? 'The song was somewhere else than the MIDI clock (a loop or a jump in the DAW): it jumped to where the clock is' : 'The song goes where the MIDI clock says, tick by tick: a tempo change, a loop or a stall in the DAW, the lights go with it'}>
+    <Icon name="clock" size={14} />{f === 'lost' ? 'Clock lost: waiting' : f === 'resynced' ? 'Re-synced to the clock' : narrow ? 'Clock' : 'Following the clock'}</span>
+{/if}
 {#if app.recPresses && app.show.timeline}
   <!-- presses go onto the song while it plays (armed on the Timeline): a tap switches it off -->
   <button class="chip nextup recp" class:on={app.timeline.playing} onclick={() => app.setRecPresses(false)} aria-label="Stop recording presses"
@@ -151,6 +158,7 @@
   .chip.nextup.sound.off { border-style: dashed; text-decoration: line-through; }
   .chip.nextup.fresh { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
   .chip.nextup.blind { color: var(--blue-ink, #9fc0ff); border-color: #6aa2ff66; }
+  .chip.nextup.clockf { color: var(--green); border-color: #45d85c66; } .chip.nextup.clockf.warn { color: var(--orange); border-color: color-mix(in srgb, var(--orange) 45%, transparent); }
   .chip.nextup.shot { color: var(--orange); border-color: color-mix(in srgb, var(--orange) 45%, transparent); }
   .bdot { width: .55rem; height: .55rem; border-radius: 50%; background: #5b6676; box-shadow: inset 0 0 0 1px #0006; }
   @media (pointer: coarse) { .chip.haze, .chip.nextup { min-height: 38px; } .chip.haze { padding-top: 0; padding-bottom: 0; } .chip.haze .stop { min-height: 38px; padding: .2rem .9rem; } }
