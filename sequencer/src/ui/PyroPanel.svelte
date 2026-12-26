@@ -16,8 +16,9 @@
   let busy = $state(false);
   let picked = $state<string | null>(null);
   const runs = $derived([...(app.show.pyroRuns ?? [])].reverse());
-  const shown = $derived<PyroRunRecord | null>(runs.find((r) => r.id === picked) ?? P.last ?? runs[0] ?? null);
   const live = $derived(Object.values(P.runs));
+  // (the run going on first, as it goes; else the last one kept)
+  const shown = $derived<PyroRunRecord | null>(runs.find((r) => r.id === picked) ?? live.find((r) => r.id === picked) ?? live[0] ?? P.last ?? runs[0] ?? null);
   const clash = $derived(overlaps(P.nodes));
   // a node's anomalies since the run going on started
   const since = (fid: string, now?: number) => { const a = live.find((r) => r.anomalies?.[fid])?.anomalies?.[fid]; return a && now !== undefined && now > a.from ? now - a.from : 0; };
