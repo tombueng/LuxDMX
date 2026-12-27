@@ -24,7 +24,7 @@ export function newWidget(show: Show, kind: NewKind, o: { list?: CueList; fog: s
 }
 
 export const songWidgets = (id: () => string): Widget[] =>
-  [{ id: id(), type: 'song', do: 'play', size: 2 }, { id: id(), type: 'song', do: 'next', size: 2 }, { id: id(), type: 'song', do: 'part' }];
+  [{ id: id(), type: 'song', do: 'play', size: 2 }, { id: id(), type: 'song', do: 'next', size: 2 }, { id: id(), type: 'song', do: 'part' }, { id: id(), type: 'song', do: 'hold' }];
 
 // what to say when there's nothing for it yet
 export const nothingFor = (kind: NewKind) => (kind === 'effect' ? 'Make an effect first (Program, Effects)' : kind === 'preset' ? 'Make a preset first (Program, Presets)' : kind === 'group' ? 'Make a group first (Program, Groups)' : 'Record some cues first');

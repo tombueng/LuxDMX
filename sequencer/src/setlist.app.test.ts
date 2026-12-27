@@ -207,7 +207,7 @@ describe('the set list on a live page', () => {
   it('the generated page has Play, Next song and Next part when the show has a song, with keys; a show without has none', async () => {
     const { app } = await gig();
     const w = buskingPage(app.show).widgets.filter((x) => x.type === 'song');
-    expect(w.map((x) => [(x as { do: string }).do, x.key, x.size])).toEqual([['play', ',', 2], ['next', '.', 2], ['part', '-', undefined]]);
+    expect(w.map((x) => [(x as { do: string }).do, x.key, x.size])).toEqual([['play', ',', 2], ['next', '.', 2], ['part', '-', undefined], ['hold', '=', undefined]]);
     delete app.show.timeline; delete app.show.setlist;
     expect(buskingPage(app.show).widgets.some((x) => x.type === 'song')).toBe(false);
   });

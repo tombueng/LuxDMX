@@ -18,7 +18,7 @@ import { playedItems } from '../model/tempomap';
 import { clockOf, type TimelineItem } from '../model/timeline';
 import type { Fixture, Show } from '../model/types';
 import { sourceOf, type PyroResult } from '../engine/pyro';
-import { CLOCK_QUIET_S, isOpenFireworks, isPyro, JACK_SAID, jackUses, LEAD_S, NODE_STATE_SAID, NODES_PER_FIRE, overlaps, PULSE_S, PYRO_LATE_S, pyroUsable, REVALID_GAP_S, SEEN_CHECK_S, SHORT_LEAD_S, SKIP_SAID, songPlan, songWindowFrom, tooManyNodes, type JackState, type NodeHealth, type PyroShot, type SongPyroItem } from '../model/pyro';
+import { isOpenFireworks, isPyro, JACK_SAID, jackUses, LEAD_S, NODE_STATE_SAID, NODES_PER_FIRE, overlaps, PULSE_S, PYRO_LATE_S, pyroUsable, REVALID_GAP_S, SEEN_CHECK_S, SHORT_LEAD_S, SKIP_SAID, songPlan, songWindowFrom, tooManyNodes, type JackState, type NodeHealth, type PyroShot, type SongPyroItem } from '../model/pyro';
 import { applyResult, checkRun, finishRun, keepRuns, markSkipped, newRun, notOff, type PyroRunRecord } from '../model/pyroRuns';
 
 type App = typeof theApp;
@@ -36,7 +36,7 @@ export const PYRO_LOCK = 'luxdmx-pyro';
 const LOCK_RETRY_MS = 1000, LOCK_KEEP_MS = 3000;
 // after its last pyro moment (and the pulse) the song's safety goes down, not at the song's end
 const SONG_AFTER_S = PULSE_S + PYRO_LATE_S + 0.1;
-export const CLOCK_QUIET_SAID = 'Pyro: the MIDI clock the song follows went quiet. The safety is down until it ticks again';
+export const CLOCK_QUIET_SAID = 'Pyro: the clock the song follows (MIDI clock or timecode) went quiet. The safety is down until it comes back';
 
 export class PyroDesk {
   constructor(private app: App) {}
@@ -48,6 +48,7 @@ export class PyroDesk {
   private threadSafety = false;
   private pageSeen = 0;
   private seg = -1;               // the timeline's play stretch the song's window is for
+  private holdRev = -1;           // ... and the hold it was worked out with (R40-7)
   private songWindow = false;
   private songLast = -1;          // the song's last pyro moment still to come in this stretch (song s)
 
@@ -177,14 +178,16 @@ export class PyroDesk {
   private songItems(): SongPyroItem[] {
     const tl = this.app.show.timeline;
     if (!tl?.items.length) return [];
-    return playedItems(tl).filter((i: TimelineItem) => i.do.do === 'pyro').map((i) => ({ id: i.id, at: i.at, shots: (i.do as { shots: PyroShot[] }).shots }));
+    // (a moment the song won't fire now, its part held or gone round: no safety for it, R40-7)
+    const P = this.app.timeline;
+    return playedItems(tl).filter((i: TimelineItem) => i.do.do === 'pyro' && !P.pyroHeldAt(i.at)).map((i) => ({ id: i.id, at: i.at, shots: (i.do as { shots: PyroShot[] }).shots }));
   }
   private clockQuiet = false;
   private song() {
     const P = this.app.timeline;
     if (!P.playing) { this.clockQuiet = false; if (this.songWindow) this.songPaused(); return; }
     // (a followed clock gone quiet: the safety down until it ticks again; then the window anew, PZ-8)
-    if (P.followed && this.app.clockSilent() > CLOCK_QUIET_S * 1000) {
+    if (P.followed && this.app.followQuiet()) {
       if (!this.clockQuiet) { this.clockQuiet = true; if (this.songWindow && this.runs.song) ui.warn(`${CLOCK_QUIET_SAID}.`, 12000, { label: 'Pyro', run: () => (ui.modal = 'pyro') }); }
       if (this.songWindow) this.closeSong();
       this.seg = -1;
@@ -193,8 +196,8 @@ export class PyroDesk {
     this.clockQuiet = false;
     // (its last moment and the pulse through: the safety down, as a list's after its last shot)
     if (this.songWindow && P.segment === this.seg && P.clock > this.songLast + SONG_AFTER_S) this.closeSong();
-    if (P.segment === this.seg) return;
-    this.seg = P.segment;
+    if (P.segment === this.seg && P.holdRev === this.holdRev) return;
+    this.seg = P.segment; this.holdRev = P.holdRev;
     const items = this.songItems();
     if (!items.length) { if (this.songWindow) this.closeSong(); return; }
     const plan = songPlan(items, P.segLast, false);
@@ -206,14 +209,23 @@ export class PyroDesk {
       this.runs = { ...this.runs, song: run };
       void this.warnBefore(run, plan.ahead[0] ? plan.ahead[0].at - P.clock : undefined);
     }
-    markSkipped(run, new Set(plan.skipped.map((i) => `song:${i.id}`)), 'jumped');
+    markSkipped(run, new Set(plan.skipped.map((i) => `song:${i.id}`)), P.segWhy);
     this.runs = { ...this.runs };
     const from = songWindowFrom(plan.ahead, P.clock);
     const e = this.app.engine;
     if (from === undefined) { this.closeSong(); return; }
     this.songLast = plan.ahead[plan.ahead.length - 1].at;
+    // (a jump while it plays, a part going round: the window anew when its next moment is a while
+    // off, so the safety isn't kept up over a held part; one coming right away keeps it up)
+    if (this.songWindow && from > P.clock + 0.05) this.closeSong();
     e.pyroWindow('song', e.now() + (from - P.clock) / (P.rate || 1));
     this.songWindow = true;
+  }
+  // a moment the song passed while its part was held or had gone round (R40-7): never fired, and
+  // in the run as held when it hadn't had its turn yet (the first time through it fired or not)
+  held(item: string) {
+    const run = this.runs.song;
+    if (run && markSkipped(run, new Set([`song:${item}`]), 'held')) this.runs = { ...this.runs };
   }
   private closeSong() { this.app.engine.pyroWindow('song', null); this.songWindow = false; }
   // (paused, stopped, at its end: the safety down at once; app.timelinePaused / timelineOver)

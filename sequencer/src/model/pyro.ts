@@ -213,7 +213,7 @@ export function shotsSaid(shots: readonly PyroShot[], name: (id: string) => stri
 }
 
 // ---- why a shot didn't fire (the engine's answer, kept with the run)
-export type PyroSkip = 'early' | 'disarmed' | 'blind' | 'blackout' | 'link' | 'page' | 'nonode' | 'jumped' | 'notplayed' | 'stopped' | 'late' | 'stalled' | 'again' | 'other' | 'oldlink' | 'gap' | 'clock';
+export type PyroSkip = 'early' | 'disarmed' | 'blind' | 'blackout' | 'link' | 'page' | 'nonode' | 'jumped' | 'notplayed' | 'stopped' | 'late' | 'stalled' | 'again' | 'other' | 'oldlink' | 'gap' | 'clock' | 'held' | 'slept';
 export const SKIP_SAID: Record<PyroSkip, string> = {
   early: `the safety wasn't up long enough before it (${LEAD_S} s, ${SHORT_LEAD_S} s after a short pause)`,
   disarmed: 'Arm was off',
@@ -231,7 +231,9 @@ export const SKIP_SAID: Record<PyroSkip, string> = {
   other: 'another window is sending to the pyro nodes',
   oldlink: 'LuxDMX Link 1.6.1 or newer is needed for pyro',
   gap: `the stream to the node had a gap over ${STREAM_RESET_S} s just before it (the page or the output stalled): the node needs the safety again for a moment first`,
-  clock: 'the MIDI clock the song follows had gone quiet: the safety was down',
+  clock: 'the clock the song follows (MIDI clock or timecode) had gone quiet: the safety was down',
+  held: 'its part was held or looped: a moment fires the first time through, never on a repeat',
+  slept: 'the computer slept over its moment: the song came back where it should be, nothing it slept over fires',
 };
 
 // ---- a jack used by more than one cue or moment (fires once per run: the second is skipped)

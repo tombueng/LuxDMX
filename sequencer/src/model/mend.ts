@@ -12,6 +12,7 @@ import { cleanLayout, MAX_PIXELS } from './pixelLayout';
 import { cleanSurface } from './pixelSurface';
 import { cleanCurve } from './ledCurve';
 import { AROUND_MAX, cleanCrowd, cleanLevels, cleanSections, validItem, validTimeline } from './timeline';
+import { parseTc } from '../input/mtc';
 import { NUM_ATTRS, PAPER_FIELDS, PAPER_MAX, type Cue, type FixtureType, type Show } from './types';
 import { isGated, safeDefault, SAFE_WHAT } from './safety';
 import { mendPiece, mendSeq, type RigPiece } from './rigPieces';
@@ -368,6 +369,7 @@ function mendSong(tl: unknown, where: string, note: Note, lists: ReadonlySet<str
   if (tl.demo !== undefined && typeof tl.demo !== 'boolean' && typeof tl.demo !== 'string') delete tl.demo;
   if (tl.skip !== undefined && tl.skip !== true) delete tl.skip;              // (not tonight: true or not there)
   if (tl.id !== undefined && (typeof tl.id !== 'string' || !tl.id)) delete tl.id;
+  if (tl.tc !== undefined && !tcOk(tl.tc)) { delete tl.tc; note(`${where}: its timecode start couldn't be read, left out`); }
   const a = tl.audio as Obj | undefined;
   if (a !== undefined) {
     if (!isObj(a)) { delete tl.audio; return true; }
@@ -377,6 +379,8 @@ function mendSong(tl: unknown, where: string, note: Note, lists: ReadonlySet<str
   }
   return true;
 }
+// a timecode start (R40-4): "HH:MM:SS:FF", read at 30 fps at most (the frames are the rig's)
+const tcOk = (v: unknown) => typeof v === 'string' && parseTc(v, 30) !== undefined;
 // The rest of the set: the songs that can be used, in order; without a timeline, one of them is up.
 // The look between songs names a cue; the count-in is 0 to 2 bars.
 function mendSetlist(s: Obj, note: Note, lists: ReadonlySet<string>) {
@@ -396,6 +400,7 @@ function mendSetlist(s: Obj, note: Note, lists: ReadonlySet<string>) {
   if (s.timeline === undefined) { const t = sl.after.shift() ?? sl.before.pop(); if (t) s.timeline = t; }
   if (sl.between !== undefined && !(isObj(sl.between) && typeof sl.between.list === 'string' && typeof sl.between.cue === 'string')) delete sl.between;
   fixNum(sl, 'countIn', 0, 2, 'The set list', note, undefined, true);
+  if (sl.tc !== undefined && !tcOk(sl.tc)) { delete sl.tc; note('The set list: its timecode start couldn\'t be read, left out'); }
   // saved set orders: a name and song ids each (ids no song has stay: that song may come back)
   if (sl.orders !== undefined) {
     const all: unknown[] = Array.isArray(sl.orders) ? sl.orders : [];
@@ -759,7 +764,7 @@ function mendPage(pg: Obj, note: Note) {
   pg.widgets = withIds(pg.widgets, `${where}, buttons`, note, false).filter((w) => typeof w.type === 'string');
   // a song button does one of three things; one that says something else is left out
   const songs = pg.widgets.length;
-  pg.widgets = pg.widgets.filter((w: Obj) => w.type !== 'song' || ['play', 'next', 'part'].includes(w.do));
+  pg.widgets = pg.widgets.filter((w: Obj) => w.type !== 'song' || ['play', 'next', 'part', 'hold'].includes(w.do));
   if (pg.widgets.length < songs) note(`${where}: ${plural(songs - pg.widgets.length, 'song button', 'song buttons')} that couldn't be read left out`);
   for (const w of pg.widgets) {
     const ww = `${where}, button "${w.label ?? w.id}"`;

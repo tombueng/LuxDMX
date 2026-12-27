@@ -101,7 +101,8 @@
     <!-- the set list (Timeline): a name that was only the old action's goes with it -->
     <label>Does <select value={w.do} aria-label="Song action" onchange={(e) => { if (w.label === SONG_NAME[w.do]) w.label = undefined; w.do = (e.target as HTMLSelectElement).value as typeof w.do; }}>
       <option value="play">Play / pause the song</option><option value="next">Next song: the next one up, ready to play</option>
-      <option value="part">Next part: on the next beat, on to the song's next part</option></select></label>
+      <option value="part">Next part: on the next bar line, on to the song's next part</option>
+      <option value="hold">Hold part: the part it's in goes round until pressed again (a vamp)</option></select></label>
     <p class="faint">The songs are the set list on the Timeline. Going to the next song never darkens the stage, and a jump to the next part never fires what it skips.</p>
   {:else if w.type === 'cuelist'}
     <label>Cue list <select bind:value={w.list} aria-label="Cue list">{#each app.show.cueLists as l (l.id)}<option value={l.id}>{l.name}</option>{/each}</select></label>

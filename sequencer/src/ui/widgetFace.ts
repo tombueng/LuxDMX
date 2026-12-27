@@ -57,10 +57,11 @@ export function faderValue(app: App, w: Widget, fresh = false): number {
 
 // The set list's buttons: Play / pause the song that's up, Next song, Next part. What they say
 // moves with the song (its name, where it is, the song after it, the part a jump goes to).
-export const SONG_NAME: Record<string, string> = { play: 'Play', next: 'Next song', part: 'Next part' };
+export const SONG_NAME: Record<string, string> = { play: 'Play', next: 'Next song', part: 'Next part', hold: 'Hold part' };
 // (a phone gets the name once with the layout: one that doesn't change while it plays)
 export const SONG_STILL: Record<string, { label: string; glyph: string }> = {
-  play: { label: 'Play / pause', glyph: 'play' }, next: { label: 'Next song', glyph: 'note' }, part: { label: 'Next part', glyph: 'right' } };
+  play: { label: 'Play / pause', glyph: 'play' }, next: { label: 'Next song', glyph: 'note' }, part: { label: 'Next part', glyph: 'right' },
+  hold: { label: 'Hold part', glyph: 'loop' } };
 // the autopilot's small line: off, or how often and by what (the music, its own tempo, a clock)
 export const MOOD_SAID: Record<string, string> = { music: 'by the music', steady: 'every look in turn', calm: 'calm', big: 'party' };
 export function autopilotSub(app: App): string {
@@ -85,6 +86,12 @@ function songFace(app: App, w: Widget & { type: 'song' }): Face {
     const songs = songsOf(app.show);
     const k = nextPlayed(app.show, i);           // (not tonight: passed over)
     sub = k >= 0 ? songName(songs[k], k) : 'that was the last one';
+  } else if (tl && w.do === 'hold') {
+    // held: which part, and how (round and round, or the lights only); let go: where it goes on to
+    const h = P.hold;
+    on = !!h;
+    if (h && !w.label) label = 'Holding';
+    sub = h ? `${h.name || clockOf(h.from, false)}${h.light ? ' · lights only' : ''}` : P.relocking ? 'back to the song on the bar' : P.pending ? `${P.pending.to.name || clockOf(P.pending.to.at, false)} · on the bar` : 'the part it\'s in, round';
   } else if (tl) {
     // (a song without parts: its cues are the parts)
     const cue = (it: { do: { do: string; list?: string; cue?: string } }) => app.show.cueLists.find((l) => l.id === it.do.list)?.cues.find((c) => c.id === it.do.cue)?.name ?? '';
@@ -92,7 +99,7 @@ function songFace(app: App, w: Widget & { type: 'song' }): Face {
     on = !!P.pending;
     sub = to ? `${to.name || clockOf(to.at, false)}${P.pending ? ' · on the bar' : ''}` : 'last part';
   }
-  const color = w.color ?? (w.do === 'play' ? '#45d85c' : w.do === 'next' ? '#6aa2ff' : '#9a6bff');
+  const color = w.color ?? (w.do === 'play' ? '#45d85c' : w.do === 'next' ? '#6aa2ff' : w.do === 'hold' ? '#f5a623' : '#9a6bff');
   const face: Face = { id: w.id, type: w.type, label, color, glyph, sub: tl ? sub : 'no song on the timeline yet', on, missing: !tl, wide: w.size === 2, holds: false };
   if (w.key || w.midi) face.key = keyOf(w);
   if (bar !== undefined) face.bar = bar;

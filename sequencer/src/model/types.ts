@@ -386,7 +386,7 @@ export type Widget = WidgetBase & (
   | { type: 'special'; do: 'blackout' | 'releaseAll' | 'tap' | 'one' | 'stopEffects' | 'blinder' | 'drop' | 'fadeOut' | 'nextPage' | 'prevPage' | 'autopilot' | 'energy' | 'haze'; seconds?: number; noFog?: true }   // seconds: fadeOut's time (5); noFog: a Drop without its fog burst; nextPage / prevPage: Live's next or previous page; autopilot / energy / haze (1.11.0): the autopilot on or off, its energy (a tap goes round), the haze on or off
   | { type: 'label' }
   | { type: 'cuelist'; list: string }                                  // a whole list, the way a play is run
-  | { type: 'song'; do: 'play' | 'next' | 'part' }                     // the set list: play / pause the song, next song, next part
+  | { type: 'song'; do: 'play' | 'next' | 'part' | 'hold' }            // the set list: play / pause the song, next song, next part, hold this part (1.18.0)
 );
 
 export interface Page {

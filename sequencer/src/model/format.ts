@@ -91,7 +91,8 @@ const MIGRATIONS: { from: string; to: string; run: (s: any) => any }[] = [
   { from: '1.15.0', to: '1.16.0', run: (s) => s },
   // 1.17.0 added pyro (OpenFireworks nodes, model/pyro.ts): a mode's `pyro`, a cue's `pyro` (the
   // jacks it fires), a Timeline moment `{ do: 'pyro', shots }` and the show's `pyroRuns` (what fired,
-  // what didn't): new and optional, nothing to change
+  // what didn't), and (R40-4, R40-7) the set's and a song's MIDI timecode start `tc` and the song
+  // button's `do: 'hold'`: new and optional, nothing to change
   { from: '1.16.0', to: '1.17.0', run: (s) => s },
 ];
 

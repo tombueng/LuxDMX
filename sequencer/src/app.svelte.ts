@@ -46,7 +46,7 @@ import { pictureColors } from './content/pictureColors';
 import { aimsOf, starterLooks } from './content/looks';
 // (the importers and the exports for other programs, fetched when used: they aren't needed at the start, R37-7)
 import type { MvrReport } from './import/mvr';
-import { onMidi, onMidiClock, onMidiInputs } from './input/midi';
+import { onMidi, onMidiClock, onMidiInputs, onMidiTimecode } from './input/midi';
 import { MidiClock } from './input/midiClock';
 import { dawPlace } from './timeline/daw';
 import { beatAt, bpmAt, phasesAt, playedItems, tempoParts } from './model/tempomap';
@@ -104,7 +104,7 @@ import { RemoteHost } from './remote/host.svelte';
 import { TimelinePlayer } from './timeline/player.svelte';
 import { missingText } from './timeline/missing';
 import type { BurstAttr, TimelineAction, TimelineItem } from './model/timeline';
-import { curvesAt, firstLook, nextPlayed, spanOf, keepSongUp, levelsAt, pickSong, songIndex, songName, songsOf, stateAt, burstSecs, burstsAt, isLightBurst } from './model/timeline';
+import { clockOf, curvesAt, firstLook, nextPlayed, spanOf, keepSongUp, levelsAt, pickSong, songIndex, songName, songsOf, stateAt, burstSecs, burstsAt, isLightBurst } from './model/timeline';
 import * as rec from './app/recording.svelte';
 import { newId } from './app/ids';
 import * as store from './app/persist.svelte';
@@ -116,7 +116,8 @@ import { hasLocks, reloaded } from './app/resume.svelte';
 import * as mine from './app/myLooks.svelte';
 import * as hazing from './app/haze.svelte';
 import { PyroDesk } from './app/pyro.svelte';
-import { isPyro } from './model/pyro';
+import { TimecodeIn, TC_QUIET_S } from './app/timecode.svelte';
+import { CLOCK_QUIET_S, isPyro } from './model/pyro';
 import { download, fileName } from './app/files.svelte';
 import { GROUP_FLASH_MAX, HOLD_MS, MAX_FOG } from './app/livePages.svelte';
 export { HOLD_MS, MAX_FOG };
@@ -701,6 +702,8 @@ class App {
   readonly thread = new OutputThread();
   // The pyro nodes' desk (app/pyro.svelte.ts): their song window, the runs' records, the warnings
   readonly pyro: PyroDesk = new PyroDesk(this);
+  // MIDI timecode from the playback rig (R40-4)
+  readonly tc: TimecodeIn = new TimecodeIn(this);
   // The undo history (app/history.ts): the show's text now (lastSnap) and patches back and forward
   readonly history = new History(UNDO_DEPTH, UNDO_BYTES);
   // Older copies of the show, kept by themselves (app/versions.svelte.ts, store/versions.ts)
@@ -818,6 +821,7 @@ class App {
     this.startClock();
     onMidi((m) => this.midiIn.take(m));
     onMidiClock((b, at, _dev, pos) => this.clockIn(b, at, pos));
+    onMidiTimecode((d, at) => this.tc.in(d, at));
     // A controller unplugged while a pad was down: what it held is let go.
     let inputs = 0, known: string[] = [];
     const everSeen = new Set<string>();
@@ -873,7 +877,10 @@ class App {
     // it got for as long as nothing comes, so fog and machines go to 0 first, and come back on resume
     // where they should be: a 5 s burst went on until the laptop woke, review 16)
     document.addEventListener('freeze', () => { void this.flushSave(); this.freezeSafe(); });
-    document.addEventListener('resume', () => this.thawed());
+    document.addEventListener('resume', () => { this.thawed(); this.timeline.wakeCheck(); });
+    // (back from a sleep: the song put where it should be before the next frame, R40-10)
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') this.timeline.wakeCheck(); });
+    window.addEventListener('pageshow', () => this.timeline.wakeCheck());
     window.addEventListener('beforeunload', () => { this.checkpoint(); void this.flushSave(); });
     // A file dropped next to a drop target would make the browser open it and leave the show.
     window.addEventListener('dragover', (e) => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault(); });
@@ -1181,6 +1188,9 @@ class App {
   private midiClock = new MidiClock();
   // how long the MIDI clock has been quiet, ms (app/pyro.svelte.ts: a followed clock gone quiet takes the safety down)
   clockSilent(now = performance.now()) { return this.midiClock.silentFor(now); }
+  // the clock the song follows has gone quiet long enough that nothing may fire (app/pyro.svelte.ts):
+  // timecode after TC_QUIET_S, a MIDI clock after CLOCK_QUIET_S
+  followQuiet(now = performance.now()) { return this.tc.owns(now) ? this.tc.silentFor(now) > TC_QUIET_S * 1000 : this.midiClock.silentFor(now) > CLOCK_QUIET_S * 1000; }
   clockIn(b: number, at: number, pos?: number) {
     // (Song Select picks the song whether or not the clock is followed: it's said on purpose, R40-3)
     if (b === 0xf3) { if (pos !== undefined) this.songFromMidi(pos, 'Song Select'); return; }
@@ -1191,6 +1201,7 @@ class App {
     if (b === 0xf2) { if (pos !== undefined) { this.midiClock.position(pos); this.songFromClock('position', pos, at); } return; }
     if (b !== 0xf8) return;
     const r = this.midiClock.tick(at);
+    // (timecode heard: it says where the song is, the clock only the tempo below, R40-4)
     if (r.bpm !== undefined && (this.midiBpm === null || Math.abs(r.bpm - this.midiBpm) >= 0.1)) this.midiBpm = r.bpm;
     // (on the tick's own moment, not when the page got to it; the beat's place in the song from
     // Start or Song Position: the DAW's 1 is the 1 here, and its phrases)
@@ -1205,7 +1216,7 @@ class App {
       }
     }
     // the song goes where the clock's ticks say, every tick (R40-1)
-    if (this.midiClock.started) this.chaseClock(this.midiClock.count - 1, at);
+    if (this.midiClock.started && !this.tc.owns()) this.chaseClock(this.midiClock.count - 1, at);
   }
   // The followed clock's transport drives the song on the Timeline too (R33-5: the music played from
   // a DAW or another player, the lights here on its time): Start plays the song from its first
@@ -1219,7 +1230,7 @@ class App {
   private dawBase = -1;
   private songFromClock(what: 'start' | 'continue' | 'stop' | 'position', p16 = 0, at = performance.now()) {
     const P = this.timeline;
-    if (!this.songToFollow()) return;
+    if (!this.songToFollow() || this.tc.owns()) return;
     if (what === 'stop') { P.pause(); P.unfollow(); return; }
     if (what === 'start') { this.dawBase = songIndex(this.show); this.followFrom(0, at, 'start'); return; }
     if (what === 'continue') { this.followFrom(Math.max(0, this.midiClock.count) / 24, at, 'continue'); return; }
@@ -1520,7 +1531,8 @@ class App {
   private tick() {
     if (this.midiBpm !== null && this.midiClock.quiet(performance.now())) this.midiBpm = null;
     // (the followed clock gone quiet mid-song: the song waits where the clock left it, and says so)
-    if (this.timeline.followed && this.timeline.playing && this.timeline.follow === 'on' && this.midiClock.quiet(performance.now())) this.timeline.follow = 'lost';
+    if (this.timeline.followed && this.timeline.playing && this.timeline.follow === 'on' && !this.tc.owns() && this.midiClock.quiet(performance.now())) this.timeline.follow = 'lost';
+    this.tc.frame();
     const t0 = performance.now();
     try { this.frame(); this.failing = false; } catch (e) {
       if (!this.failing) {
@@ -5104,9 +5116,34 @@ class App {
   nextPart() {
     const tl = this.show.timeline;
     if (!tl) { ui.toast('No song yet: put one on the Timeline', 3000); return; }
-    const to = this.timeline.nextPart((it) => (it.do.do === 'goto' ? this.cueLabel(it.do.list, it.do.cue) : ''));
+    // (a part held: Next part lets go of it, and the jump to the next part waits for the bar line)
+    if (this.timeline.hold) this.timeline.hold = null;
+    const to = this.timeline.nextPart(this.partCue);
     if (!to) ui.toast('That is the last part of this song', 2500);
   }
+  private partCue = (it: TimelineItem) => (it.do.do === 'goto' ? this.cueLabel(it.do.list, it.do.cue) : '');
+  // Hold this part (R40-7): the band vamps. Pressed: the part the song is in goes round until it's
+  // pressed again (following a DAW's clock: the lights hold their look, the DAW decides where the song
+  // is). Pressed again: on into the next part at the next bar line. Said either way.
+  holdPart() {
+    const tl = this.show.timeline;
+    if (!tl) { ui.toast('No song yet: put one on the Timeline', 3000); return; }
+    const r = this.timeline.toggleHold(this.partCue);
+    if (!r) return;
+    const name = r.part.name || clockOf(r.part.at, false);
+    if (r.held) ui.toast(r.light ? `Holding the lights on ${name}: the DAW's clock decides where the song is. Press again to go back to it on the next bar` : `Holding ${name}: it goes round until you press again`, 3500);
+    else ui.toast(r.light ? 'Let go: the lights go back to the song on the next bar' : this.timeline.pending ? `Let go: on into ${this.timeline.pending.to.name || 'the next part'} on the next bar` : 'Let go: the song plays on', 3000);
+  }
+  // The computer slept while the song played (R40-10): it's where it should be by now, said. Nothing
+  // it slept over fired (a pyro moment among it is noted as slept); the cue lists a GO started stay
+  // where they were, a fade or a wait going on from where it stood.
+  songSlept(lost: number, to: number, ended: boolean) {
+    const m = Math.floor(lost / 60), s = Math.round(lost % 60);
+    const away = m ? `${m} min ${s} s` : `${s} s`;
+    ui.warn(ended ? `The computer slept ${away}: the song would have ended by now, so it's at its end. Nothing it slept over fired.` : `The computer slept ${away}: the song went on to where it is now (${clockOf(to, false)}). Nothing it slept over fired.`, 12000);
+  }
+  // a pyro moment the song passed while a part was held or looped: noted in the run, never fired
+  pyroHeld(item: string) { this.pyro.held(item); }
   private cueLabel(list: string, cue: string) {
     const l = this.show.cueLists.find((x) => x.id === list), k = l?.cues.findIndex((c) => c.id === cue) ?? -1;
     return l && k >= 0 ? l.cues[k].name : '';
