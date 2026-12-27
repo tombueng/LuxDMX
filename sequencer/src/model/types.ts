@@ -379,7 +379,8 @@ export type Widget = WidgetBase & (
   | { type: 'list'; list: string; action: ListAction }                  // a cue list button
   | { type: 'cue'; list: string; cue: string }                          // go straight to one cue
   | { type: 'effect'; effect: string; action: 'toggle' | 'flash' }
-  | { type: 'fader'; target: 'grand' | 'list' | 'effect' | 'group' | 'bpm' | 'fxSpeed' | 'fxSize' | 'haze'; ref?: string }   // fxSpeed / fxSize: every effect slower or faster, smaller or bigger (the middle is as made); haze (1.11.0): the hazers' level for the night
+  | { type: 'fader'; target: 'grand' | 'list' | 'effect' | 'group' | 'bpm' | 'fxSpeed' | 'fxSize' | 'haze'; ref?: string; free?: true }   // free (1.18.0, fxSpeed only): any speed, not just 1/4, 1/2, 1, 2, 4 (off the beat)
+   // fxSpeed / fxSize: every effect slower or faster, smaller or bigger (the middle is as made); haze (1.11.0): the hazers' level for the night
   | { type: 'fog'; fixtures: string[]; level: number; burst: number; max: number }   // seconds
   | { type: 'group'; group: string; level: number; strobe?: number; white?: boolean }    // flash a group while held (white: a blinder)
   | { type: 'preset'; preset: string; group?: string }                  // a colour, a position...: on a group (or every light that can) until tapped again

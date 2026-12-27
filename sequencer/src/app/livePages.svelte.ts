@@ -294,8 +294,9 @@ export function setFader(app: App, w: Widget, v: number) {
   // (the tempo goes to the output thread as it is, not in the show; saved, but no undo step, R35-6)
   else if (w.target === 'bpm') app.setLiveTempo(40 + v * 160, false);
   // (the middle as made; a quarter to four times as fast, nothing to twice as big; near the middle it
-  // snaps to it, a fader's centre detent)
-  else if (w.target === 'fxSpeed') app.fxSpeed = Math.abs(v - 0.5) < 0.03 ? 1 : 4 ** (2 * v - 1);
+  // snaps to it, a fader's centre detent. FX speed in doublings, 1/4, 1/2, 1, 2, 4, so tempo effects
+  // stay on the beat (R41-3); one made free goes anywhere, off the beat)
+  else if (w.target === 'fxSpeed') app.fxSpeed = Math.abs(v - 0.5) < 0.03 ? 1 : w.free ? 4 ** (2 * v - 1) : 2 ** Math.round(4 * v - 2);
   else if (w.target === 'fxSize') app.fxSize = Math.abs(v - 0.5) < 0.03 ? 1 : 2 * v;
   // (a list's fader works as the console's: up from 0 starts the list, down to 0 lets it go)
   else if (w.target === 'list' && w.ref) consoleFader(app, `list:${w.ref}`, v);

@@ -207,7 +207,12 @@ export default effect({
   - An effect bar whose Speed changes along it: its phase is the curve's own sum of 1/speed from
     the bar's start in closed form (`model/timeline.ts` `curvePhase`, `model/tempomap.ts`
     `phasesAt`, through the song's tempo parts), not added up frame by frame. The FX speed fader
-    by hand is live and goes on from where the effect is when it moves.
+    by hand is live and goes on from where the effect is when it moves. A tempo effect off a bar
+    (R41-3) counts its rounds as (beats since it came on) / speed plus an offset: a change of FX
+    speed or of its own speed puts the step into the offset (no jump), and at a musical FX speed
+    (1/4, 1/2, 1, 2, 4) the offset's part that isn't whole rounds glides to 0 by the next bar line
+    (a line in beats, so a function of the beat). From that bar line on the effect is where the
+    beat grid has it, on the page and on the wire alike, whenever each saw the change.
   - A followed MIDI clock (R40-1): the song's place is a function of the clock's tick count (24
     a beat from its last Start or Song Position, `timeline/daw.ts` `dawPlace` through the set),
     set at every tick (`player.chase`); between ticks it runs on at the clock's tempo for at most

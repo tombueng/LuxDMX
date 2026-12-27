@@ -1418,6 +1418,7 @@ class App {
   takeOutput(): Promise<boolean> { return resume.takeOutput(this); }
   coldPending = false;      // a cold start is asking the other tabs (the timetable waits)
   schedAsking = false;      // the timetable is asking for the output (see runSchedule)
+  fxBeat = $state<'on' | 'gliding' | 'off'>('on');   // the tempo effects against the beat (engine.fxBeat, R41-3)
   fxSpeed = $state(1);               // the FX speed fader (1: as made), the live page's
   fxSize = $state(1);                // the FX size fader
   othersPlay = $state(false);        // another tab plays this show (this one stays quiet)
@@ -1711,6 +1712,7 @@ class App {
       }
       this.stageNow = shows.stage;
       this.sayFogHeld();
+      if (this.engine.fxBeat !== this.fxBeat) this.fxBeat = this.engine.fxBeat;
       // ---- what goes out from this page (a box the thread doesn't serve, older firmware), before the screen
       // A universe nothing drives any more (last fixture removed, wizard closed) gets zeros for a
       // couple of seconds, so the box doesn't keep showing the last value until its source timeout.

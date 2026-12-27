@@ -141,6 +141,9 @@ function gatedChannels(m: FixtureMode | undefined): Gated[] {
   return g;
 }
 export const GENTLE_LEVEL = 0.5, GENTLE_STROBE = 0.25;
+// The FX speeds that keep tempo effects on the beat (R41-3): a quarter to four times, in doublings
+export const FX_MUSICAL = [0.25, 0.5, 1, 2, 4] as const;
+export const musicalFx = (r: number) => FX_MUSICAL.some((m) => Math.abs(r - m) < 1e-6);
 export class Engine {
   readonly players = new Map<string, ListPlayer>();
   programmer: Record<string, Values> = {};
@@ -215,6 +218,9 @@ export class Engine {
   // bigger (1: as it was made; the speed with no jump, see runEffects)
   fxSpeed = 1;
   fxSize = 1;
+  // where the tempo effects are against the beat after FX speed moved (R41-3): on it, gliding back
+  // onto it by the next bar line, or off it (a free FX speed)
+  fxBeat: 'on' | 'gliding' | 'off' = 'on';
   // the strobe limit's backstop on the wire (engine/flashLimit.ts): when each light's last flash began
   readonly flashGate = new FlashGate();
   sound = 0;                                  // the music's loudness (0..1), when following it
@@ -1538,6 +1544,7 @@ export class Engine {
     // effect flashed 8 times a second with the limit at 0, review 14. At 0 they don't run at all;
     // else they flash at most the limit's share of FLASH_HZ)
     const fxHz = limitHz(show.settings.strobeMax, this.gentle > 0 ? GENTLE_STROBE : undefined);
+    let beat: 'on' | 'gliding' | 'off' = 'on';
     for (const { e, def, p, f, setup: { targets, where, turn } } of run) {
       if (fxHz <= 0 && FLASHERS.has(def.id)) continue;
       let since = this.fxSince.get(e.id);
@@ -1550,9 +1557,9 @@ export class Engine {
       // curve's own sum from the bar's start (fxPhase, R39-2), the same played, jumped to or rendered.
       // The FX speed fader on top of it goes on from where it is when it moves.
       const ph = this.fxPhase[e.id];
-      let total: number;
+      let total = 0;
       // (puts its clock where it has got to `v` rounds now, at the speed it runs at)
-      const from = (v: number) => { if (p.tempo) since.beats = this.beats - v * p.speed; else since.at = now - v * p.speed; since.speed = p.speed; since.tempo = !!p.tempo; };
+      const from = (v: number) => { if (p.tempo) since.beats = this.beats - v * p.speed; else since.at = now - v * p.speed; since.speed = p.speed; since.tempo = !!p.tempo; since.o = since.g0 = undefined; };
       if (ph && !ph.held) {
         const run = p.tempo ? ph.b : ph.s;
         if (since.fx !== undefined && since.fx !== this.fxSpeed) since.off = (since.off ?? 0) + run * (since.fx - this.fxSpeed);
@@ -1565,10 +1572,35 @@ export class Engine {
         if (ph) { const key = `${ph.s}|${ph.b}`; if (since.pk !== key) { from((p.tempo ? ph.b : ph.s) * this.fxSpeed); since.pk = key; } }
         else if (since.fx !== undefined && since.last !== undefined && p.speed > 0) from(since.last);
         since.fx = undefined; since.off = undefined;
+      }
+      if (ph && !ph.held) { /* the bar's curve: above */ }
+      else if (p.tempo && !ph && p.speed > 0) {
+        // A tempo effect off a bar (R41-3): its rounds are the beats since it came on over its speed
+        // (FX speed in it) plus an offset. A change of FX speed or of its own speed goes on from where
+        // it is (the offset takes the step), and at a musical FX speed (1/4, 1/2, 1, 2, 4) the offset
+        // glides to whole rounds by the next bar line: back on the beat. 2x for a build and back left
+        // every chase 88 ms ahead for good; at a free speed it stays where it is (off the beat, said).
+        const b = this.beats, grid = (b - since.beats) / p.speed;
+        if (since.speed === undefined) { since.o = 0; since.g0 = undefined; }
+        else if (since.speed !== p.speed || !since.tempo) {
+          const o = (since.last ?? 0) - grid;
+          if (musicalFx(this.fxSpeed)) {
+            const n = Math.round(o), bar = this.downbeat + 4 * Math.ceil((b - this.downbeat + 1e-9) / 4);
+            since.o = n; since.g0 = o - n; since.gb = b; since.ge = bar - b < 1 ? bar + 4 : bar;
+            if (Math.abs(since.g0) < 1e-9) since.g0 = undefined;
+          } else { since.o = o; since.g0 = undefined; }
+        }
+        since.speed = p.speed; since.tempo = true;
+        const g = since.g0 !== undefined && since.ge! > since.gb! ? since.g0 * Math.max(0, Math.min(1, (since.ge! - b) / (since.ge! - since.gb!))) : 0;
+        if (since.g0 !== undefined && b >= since.ge!) since.g0 = undefined;
+        total = grid + (since.o ?? 0) + g;
+        if (since.g0 !== undefined) { if (beat === 'on') beat = 'gliding'; }
+        else if (Math.abs((since.o ?? 0) - Math.round(since.o ?? 0)) > 1e-6) beat = 'off';
+      } else {
         // (its speed changed while it runs: on from where it is, not from where it would be had it
         // always run at the new speed: the heads snapped across the room, review 17)
         if (since.speed !== undefined && (since.speed !== p.speed || since.tempo !== !!p.tempo) && p.speed > 0) {
-          const was = (since.tempo ? this.beats - since.beats : now - since.at) / since.speed;
+          const was = since.tempo && since.last !== undefined ? since.last : (since.tempo ? this.beats - since.beats : now - since.at) / since.speed;
           if (p.tempo) since.beats = this.beats - was * p.speed; else since.at = now - was * p.speed;
         }
         since.speed = p.speed; since.tempo = !!p.tempo;
@@ -1599,6 +1631,7 @@ export class Engine {
     }
     for (const id of this.fxSince.keys()) if (!w.has(id)) this.fxSince.delete(id);
     this.fxWeights = w;
+    this.fxBeat = beat;
   }
   // When effect `id` came on: its button's press (by hand, the timeline's bar), its cue's start (the
   // earliest of them when both); none known (a cue it was carried over from): now.
@@ -1627,7 +1660,9 @@ function paramsSig(p: Record<string, unknown>): string {
 // speed it ran at last frame (a change goes on from where it is); with a curve's phase, the FX speed
 // fader's last value and what its moves added (`off`)
 // (`pk`: the held phase it was put on last; `last`: the rounds it had got to last frame)
-interface FxClock { at: number; beats: number; speed?: number; tempo?: boolean; fx?: number; off?: number; pk?: string; last?: number }
+// (a tempo effect off a bar, R41-3: `o` its offset in rounds from the beat grid, `g0` what of it still
+// glides away from `gb` to the bar line `ge`, in beats)
+interface FxClock { at: number; beats: number; speed?: number; tempo?: boolean; fx?: number; off?: number; pk?: string; last?: number; o?: number; g0?: number; gb?: number; ge?: number }
 interface FxSetup {
   key: string; modes: Map<string, FixtureMode | undefined>; p: EffectParams; targets: Target[]; turn?: Map<string, StageMove>;
   where: { u: number; row: number; rows: number; at: ReturnType<typeof placesOfLight> | undefined; cell: number | undefined; back?: boolean; v?: number; nv?: number; pv?: number }[];
