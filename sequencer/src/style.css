@@ -165,11 +165,20 @@ h2 { font-size: .76rem; text-transform: uppercase; letter-spacing: .08em; color:
 @keyframes toast-in { from { opacity: 0; transform: translate(-50%, -6px); } }
 @media (prefers-reduced-motion: reduce) { .toast { animation: none; } }
 
-/* Touch screens: everything a finger can hit is at least 38 px (Apple asks 44, which would cost
-   the stage too much room on a 10" tablet; 38 with the gaps around them taps reliably). */
+/* Touch screens: everything a finger can hit is at least 44 px high, as Apple asks (R42-12: it was 38,
+   to save room on a 10" tablet, and the top bar's mode switch, Tap, More, Find, the help "?" and the
+   Snap and BPM fields were under it). 44 wide too from a tablet up; a phone keeps 38 wide, its top bar
+   and the Live bar have no room for more (the gaps around them make up for it). */
 @media (pointer: coarse) {
-  button, select, [role="tab"], input:not([type=checkbox]):not([type=radio]):not([type=range]) { min-height: 38px; }
+  button, select, [role="tab"], input:not([type=checkbox]):not([type=radio]):not([type=range]) { min-height: 44px; }
+  button { min-width: 44px; }
+}
+@media (pointer: coarse) and (max-width: 480px) {
   button { min-width: 38px; }
+}
+@media (pointer: coarse) {
+  /* (a finger's long press opens the menu: no callout or text selection on what can be dragged with a mouse, R42-5) */
+  [draggable="true"] { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
   input[type=range] { min-height: 34px; }
   input[type=checkbox], input[type=radio] { width: 22px; height: 22px; }
   /* where a show is run (the Live bar, the GO strip, the cue list's transport): 44, as Apple asks */

@@ -16,4 +16,6 @@
   .tip { display: flex; align-items: flex-start; gap: .3rem; margin: 0; padding: .3rem .4rem .3rem .55rem; border-radius: var(--radius-s); background: #6aa2ff0d; border-left: 2px solid #6aa2ff55; }
   .x { margin-left: auto; padding: .25rem; min-width: 24px; min-height: 24px; flex: none; opacity: .6; }
   .x:hover { opacity: 1; }
+  /* (a finger: 44, the 24 px × was hard to hit, R42-12; it hangs into the padding so the hint doesn't grow) */
+  @media (pointer: coarse) { .x { min-width: 44px; min-height: 44px; margin: -.3rem -.4rem -.3rem auto; } }
 </style>

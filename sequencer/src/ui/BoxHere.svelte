@@ -29,7 +29,7 @@
     {/each}
   {:else}
     <form class="row" onsubmit={add}>
-      <label>Your box's address <input type="text" bind:value={host} placeholder="e.g. 192.168.1.50 or dmx-gateway.local" aria-label="LuxDMX address" autocomplete="off" spellcheck="false" /></label>
+      <label>Your box's address <input type="text" bind:value={host} placeholder="e.g. 192.168.1.50 or dmx-gateway.local" aria-label="LuxDMX address" autocomplete="off" spellcheck="false" autocapitalize="off" autocorrect="off" inputmode="url" /></label>
       <button class="primary" type="submit" disabled={!host.trim()}><Icon name="link" />Add LuxDMX</button>
       <button class="ghost" type="button" onclick={() => ui.basics('box')}>Can't find it?</button>
     </form>

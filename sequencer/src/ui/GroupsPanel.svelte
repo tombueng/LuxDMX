@@ -42,7 +42,7 @@
     app.toastUndo(n ? `Deleted "${name}". Its effects keep running on its lights, its flash buttons are gone.` : `Deleted "${name}"`);
   }
   function menu(e: MouseEvent, id: string) {
-    const g = app.show.groups.find((x) => x.id === id)!;
+    const g = app.show.groups.find((x) => x.id === id)!, gi = app.show.groups.indexOf(g);
     ui.openMenu(e, [
       { label: 'Select', icon: 'check', run: () => app.selectGroup(id) },
       { label: 'Add to selection', icon: 'plus', run: () => app.selectGroup(id, true) },
@@ -51,6 +51,9 @@
       // (its lights as one picture: text and pictures across a wall of strips, R39-5)
       { label: g.surface ? 'Surface (pixel map)…' : 'Make it one surface (pixel map)…', icon: 'grid', disabled: !g.fixtures.length, run: () => (ui.surface = id) },
       { label: 'Rename', icon: 'edit', run: () => (renaming = id) },
+      // (reordering without a drag: a finger's long press opens this menu, it doesn't drag, R42-5)
+      { label: 'Move up', icon: 'up', disabled: gi <= 0, run: () => app.moveGroup(id, gi - 1) },
+      { label: 'Move down', icon: 'down', disabled: gi >= app.show.groups.length - 1, run: () => app.moveGroup(id, gi + 1) },
       { label: g.max !== undefined ? `Never brighter than ${Math.round(g.max * 100)} %…` : 'Never brighter than…', icon: 'sliders', run: () => void askGroupMax(id) },
       { sep: true },
       { label: 'Delete group', icon: 'trash', danger: true, run: () => del(id) },
