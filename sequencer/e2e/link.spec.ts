@@ -169,12 +169,29 @@ test('the browser blocks this page from the local network: the pill says so, the
   await expect(pill).toContainText('blocked by the browser');
   await expect(pill).toHaveAttribute('title', /blocks this page from reaching programs on this computer/);
   const panel = page.getByRole('dialog', { name: 'Get LuxDMX Link' });
-  await expect(panel.getByTestId('link-blocked')).toContainText('Allow access to the local network');
+  // (Chrome's names for it, the new and the old: R42-11)
+  await expect(panel.getByTestId('link-blocked')).toContainText('Apps on device');
+  await expect(panel.getByTestId('link-blocked')).toContainText('Local network access');
   expect(await audit(page)).toEqual([]);
   // allowed in the site settings: found at once, no reload, and the panel goes
   await page.evaluate(() => (window as any).__allowLocalNetwork());
   await expect(pill).toContainText('connected', { timeout: 5000 });
   await expect(panel).toHaveCount(0);
+});
+
+// R42-11: Link runs and no node answers its ArtPoll (here it sends only to a test port, so none
+// does): said on the pill, not only in its hover title, with what to check
+test('0 nodes found: the pill says it, and a tap says what to check (firewall, Private network)', async ({ page }) => {
+  await addLink(page);
+  const pill = page.locator('.dev[data-box="link"]');
+  await expect(pill).toContainText('connected · 0 nodes');
+  await pill.getByTestId('link-no-nodes').click();
+  await expect.poll(() => page.evaluate(() => (window as any).__ui.said)).toContain('Windows Firewall lets LuxDMX Link in on Private networks');
+  // folded into the boxes button (a narrower window): the note itself on the pill
+  await page.setViewportSize({ width: 820, height: 900 });
+  const boxes = page.locator('.top').getByRole('button', { name: /LuxDMX boxes/ });
+  if (!(await page.locator('.pop.list').isVisible())) await boxes.click();
+  await expect(page.locator('.pop.list').getByTestId('link-no-nodes')).toContainText('not Public');
 });
 
 test('a Mac whose browser doesn\'t say which chip: both Mac files to pick from, with how to tell', async ({ page }) => {

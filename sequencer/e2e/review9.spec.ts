@@ -126,11 +126,12 @@ test('the same box at a new address: no red alarm, the old address forgotten in 
     await expect(page.locator('.lost[role="alert"]')).toBeVisible({ timeout: 10000 });
     const popup = (await addDevice(page, host2))!;
     await popup.locator('#allow').click();
-    await expect(page.locator('.dev.ready')).toHaveCount(1);
+    // (two boxes fold into the top bar's button here, and its list closes once the new one is through, R42-7)
+    await expect.poll(() => page.evaluate(() => (window as any).__luxdmx.bridges.filter((b: any) => b.state === 'ready').length)).toBe(1);
+    await expect(page.locator('.pop.list')).toHaveCount(0);
     await expect(page.locator('.lost[role="alert"]')).toHaveCount(0);
     const note = page.locator('.lost.moved');
     await expect(note).toContainText(`is at ${host2} now`);
-    await page.keyboard.press('Escape');                 // (the boxes' list from adding it)
     await note.getByRole('button', { name: 'Forget the old address' }).click();
     await expect(note).toHaveCount(0);
     expect(await page.evaluate(() => (window as any).__luxdmx.bridges.map((b: any) => b.host))).toEqual([host2]);

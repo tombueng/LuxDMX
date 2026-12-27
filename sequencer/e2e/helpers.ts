@@ -169,8 +169,14 @@ export async function connect(page: Page, opened?: Page | null) {
   // (the window Add opened, or Connect's)
   const popup = opened ?? (await Promise.all([page.waitForEvent('popup'), page.locator('.dev').getByRole('button', { name: 'Connect' }).click()]))[0];
   await popup.locator('#allow').click();
-  await expect(page.locator('.dev.ready')).toBeVisible();
-  if (compact) { await page.keyboard.press('Escape'); await expect(page.locator('.top .boxes.ready')).toBeVisible(); }
+  // (the boxes' list closes by itself once a box just added gets through, R42-7; one opened for
+  // Connect stays: closed here)
+  await expect(boxReady(page)).toBeVisible();
+  if (compact) {
+    await expect(page.locator('.top .boxes.ready')).toBeVisible();
+    if (await page.locator('.pop.list').isVisible()) await page.keyboard.press('Escape');
+    await expect(page.locator('.pop.list')).toBeHidden();
+  }
   await goLive(page);
   return popup;
 }

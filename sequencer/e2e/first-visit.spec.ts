@@ -53,6 +53,11 @@ test('the intro is there while the song is still coming; a show of my own made m
   await expect(page.getByRole('dialog', { name: 'Your show is ready' })).toBeVisible();
   const mine = await state(page);
   expect(mine.lights).toBe(4);
+  // nothing of the demo follows into it (R42-8): no "No sound yet ... Sound on" about the demo's
+  // song, and the GO bar's screen-reader line doesn't read the demo's cue
+  expect(mine.playing).toBe(false);
+  expect(await page.evaluate(() => (window as any).__ui.said)).not.toContain('No sound yet');
+  await expect(page.getByTestId('go-said').filter({ hasText: /Searchlights|House lights/ })).toHaveCount(0);
   // the song lands: nothing changes (R37-1: it took this show away for the 233-light demo before)
   await net.go();
   await expect.poll(async () => (await state(page)).coming, { timeout: 30000 }).toBe(false);
