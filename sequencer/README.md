@@ -71,6 +71,16 @@ play the show from big buttons, your phone or a song's timeline. No install, no 
 - **The DMX runs in its own thread**, so a busy page never makes the lights stutter. Works offline
   once it's loaded.
 
+## Which browsers
+
+Chrome or Edge 111, Safari 16.2 (iPadOS / iOS 16.2), Firefox 113, or newer. An older one gets a
+plain message saying so instead of a blank page (it needs CSS `color-mix()` and ES2022). On a
+computer Chrome or Edge is the one to use: Web MIDI, the box page as a small window, the screen kept
+awake. An iPad works too, with two things to know: the box page opens as a second tab, and the
+tablet stops a tab that isn't on screen, so for a show put the two side by side (Split View); and
+no browser on an iPad has MIDI. iPadOS 16.4 or newer keeps the screen awake on Live. The guide has
+the details (*Connect your LuxDMX*).
+
 ## The demo
 
 "Play the show" on the Festival stage tile of the welcome: 233 lights on 22 universes, playing
