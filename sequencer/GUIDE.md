@@ -1351,7 +1351,12 @@ Three more demos come with their own room on the 3D stage:
   minutes** unless you set another (type "60 / 5", or 0 for no limit). Every press counts, the Fog
   button held, the Drop's burst, a MIDI pad, pressed again and again: over the limit a press is cut
   short (*Fog for 3.0 s only*) or held back (*Fog holds back ... Again in 2 min*), and the button says
-  *rests N s* until it can again. Fog timers and Timeline songs fog as they were made. Hazers
+  *rests N s* until it can again. The limit holds on what goes out, whatever asks for the fog: a look
+  with fog in it left up, a fog timer, a Timeline song, an effect, the programmer, the buttons all
+  count in the same seconds per machine. Once a machine has had its share its fog channel gets 0
+  until a few seconds are free again (as the oldest fog leaves the window), Live's header says
+  **Fog held: at its limit** and a toast says it once (*Fog held back: 30 s in 5 min is its limit,
+  whatever asks for it*). A clock skipped while it fogs counts in full. Hazers
   aren't counted: they have the haze limit (above, A hazer is not a fog machine).
 - **Blackout** puts a pink frame round the whole screen while it's on, so it's never missed. In
   Live it's the button on the GO bar (and B on the keyboard); elsewhere the top bar's. Whichever

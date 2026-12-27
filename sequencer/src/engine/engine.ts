@@ -36,6 +36,7 @@ import { DARK, fitLook, renderFixture, level } from './render';
 import { stageMoveOf, type StageMove } from './stageMoves';
 import { EFFECT_MAP, applyFx, hash, paramsOf, runEffect, type EffectDef, type EffectParams, type Target } from './effects';
 import { FlashGate, blinkFloor, limitHz, strobeChannelShare } from './flashLimit';
+import { FogDuty, dutyOf, type Duty } from '../model/fogDuty';
 
 // fog, haze and the effect machines (FOGGY): highest wins across lists, like a level (a haze list
 // runs all night whatever the moods say; two lists firing confetti fire it)
@@ -113,6 +114,13 @@ const heldKey = (id: string, g: HeldGroup) => `${id}:hoist${g.cell !== undefined
 // says so, "Off" or "No function": a first range "Auto 1" is a program, not off)
 // A laser (R35-1): its programs and modes (the one that says "Laser off" when it has one), a dimmer,
 // colour and shutter channels, with no time limit: it runs as long as a look keeps it, armed.
+// a mode's fog channels (what the fog limit counts and holds: not a hazer's haze)
+const fogOf = new WeakMap<FixtureMode, number[]>(), NO_FOG: number[] = [];
+function fogChannels(m: FixtureMode): number[] {
+  let g = fogOf.get(m);
+  if (!g) { g = m.channels.flatMap((c, i) => (c.attr === 'fog' ? [i] : [])); fogOf.set(m, g); }
+  return g;
+}
 function gatedChannels(m: FixtureMode | undefined): Gated[] {
   if (!m) return [];
   let g = gatedOf.get(m);
@@ -1235,6 +1243,8 @@ export class Engine {
       if (m) this.hold(f, m, frames, stage[f.id], kin);
     }
     this.keepOrphans(show, modes, frames, kin);
+    // the fog machines' share of the time on the wire, whatever asked for the fog (R41-5)
+    this.fogCap(here, modes, frames, dutyOf(show.settings.fogDuty), now);
     // pyro last of all: its nodes' channels are the protocol's, whatever a look, an effect, a flash,
     // the channel wizard or a light patched on top put there (engine/pyro.ts, model/pyro.ts writeNode)
     this.pyroFrame(now);
@@ -1246,6 +1256,44 @@ export class Engine {
     // (a light not here tonight shows dark: nothing went out to it)
     for (const f of show.fixtures) if (f.absent && stage[f.id]) stage[f.id] = { ...stage[f.id], intensity: 0 };
     return { frames, stage, look };
+  }
+
+  // The fog limit on the wire (R41-5): each fog machine's time with its fog channel above 0 is
+  // counted from the frames (a look, a cue, a fog timer, an effect, a button, the timeline: all the
+  // same here), and when its share is used up the channel sends 0 until a few seconds of it are free
+  // again. A hazer (haze, no fog channel) isn't counted. Like the strobe gate it has memory (DESIGN.md).
+  readonly fogLedger = new FogDuty();
+  /** the machines the fog limit holds at 0 now while something asks for fog (for the app to say) */
+  readonly fogHeld = new Set<string>();
+  private fogRests = new Set<string>();             // used up, resting until some is free
+  private fogPrev = new Map<string, number>();     // fogging last frame: since when (ms)
+  private fogAt = -Infinity;
+  private fogCap(here: Fixture[], modes: Map<string, FixtureMode | undefined>, frames: Map<number, Uint8Array>, d: Duty | null, now: number) {
+    const ms = now * 1000;
+    if (ms < this.fogAt) { this.fogLedger.clear(); this.fogPrev.clear(); this.fogHeld.clear(); this.fogRests.clear(); }
+    const was = this.fogAt;
+    this.fogAt = ms;
+    for (const f of here) {
+      const m = modes.get(f.id), chs = m ? fogChannels(m) : NO_FOG;
+      if (!chs.length) continue;
+      const spans = spansOf(f, m!);
+      const at = (i: number) => { for (const sp of spans) if (i >= sp.from && i < sp.from + sp.count) { const b = frames.get(sp.universe), k = sp.at + i - sp.from; if (b && k >= 0 && k < 512) return { b, k }; } return undefined; };
+      let on = false;
+      for (const i of chs) { const p = at(i); if (p && p.b[p.k] > 0) on = true; }
+      // (it fogged up to this frame since the last one: a skipped clock counts in full)
+      const prev = this.fogPrev.has(f.id);
+      if (prev) this.fogLedger.mark(f.id, was, ms);
+      if (d) {
+        const used = this.fogLedger.used(f.id, ms, d.per);
+        // (used up: it rests until a few seconds of its share are free again)
+        if (this.fogRests.has(f.id)) { if (d.on - used >= Math.min(3, d.on / 4)) this.fogRests.delete(f.id); }
+        else if (on && used >= d.on) this.fogRests.add(f.id);
+      } else this.fogRests.delete(f.id);
+      if (on && this.fogRests.has(f.id)) { for (const i of chs) { const p = at(i); if (p) p.b[p.k] = 0; } on = false; this.fogHeld.add(f.id); }
+      else this.fogHeld.delete(f.id);
+      if (on && !prev) this.fogLedger.mark(f.id, ms, ms);
+      if (on) this.fogPrev.set(f.id, ms); else this.fogPrev.delete(f.id);
+    }
   }
 
   // a light put dark by the masters: its programs at their off, a laser's light channels too

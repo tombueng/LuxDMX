@@ -88,8 +88,10 @@ model, change a mode: the show still works.
   half. It never starts on open: a DJ show (`settings.autopilot`) only puts the button first on its
   Live page; a reload carries on what ran (the playback snapshot), a cold start doesn't.
 - **Haze** (R35-5): a hazer (a `haze` channel, no `fog` channel) runs for hours, a fog machine in
-  bursts, so they get different limits. Fog machines keep the fog limit (seconds in minutes, every
-  press counted); a hazer gets a level (`settings.haze.level`) and a ceiling (`settings.haze.max`,
+  bursts, so they get different limits. Fog machines keep the fog limit (seconds in minutes,
+  counted on the wire from every frame whatever asked for the fog, R41-5: `engine.ts` `fogCap`, a
+  `FogDuty` ledger per machine; the live buttons ask the page engine's ledger first so they can say
+  so, the output thread caps on its own frames); a hazer gets a level (`settings.haze.level`) and a ceiling (`settings.haze.max`,
   60 %) for anything live, and no time limit. The Haze button's state is playback, not show: it's
   added to the live layer each frame (`withHaze`, under the holds, so a held Fog button on a hazer
   still wins, clamped to the ceiling), so Blackout (which already drops live machine values)
@@ -237,7 +239,8 @@ export default effect({
     themselves stay stateless: a flasher faster than the limit runs on a grid of time from when it
     came on (`now - since.at`, 1 / limit plus a frame apart), not on the beat, so a tempo or FX
     speed change can't move it, and the gate only catches what nothing else shapes (a chase, a
-    tapped button, a beat that jumped).
+    tapped button, a beat that jumped). The fog limit's ledger (R41-5) is memory of the same kind:
+    a look with fog sends it for its share, then 0; a clock that goes back starts it afresh.
   - Still open: a crossfade that takes over a light an effect is moving starts from that light as
     the engine's last frame showed it, so during such a fade the page and the wire (and played vs
     jumped) can differ by a step of the effect.

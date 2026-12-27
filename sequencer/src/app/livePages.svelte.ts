@@ -336,11 +336,12 @@ export function fogOn(app: App, widget: string, fixtures: string[], level: numbe
   // (a time that isn't a number would never come: such a button fogs 10 s)
   let secs = Math.max(0.5, Math.min(MAX_FOG, Number.isFinite(maxSeconds) ? maxSeconds : 10));
   // the machines' share of the time (show settings, 30 s in 5 min unless set): a press over it is
-  // held back or cut short, and says so (the duty counts every press, review 26)
+  // held back or cut short, and says so (the duty counts every press, review 26). The count is the
+  // engine's, from the wire: a look's or a fog timer's fog has used the same share (R41-5)
   // (a hazer isn't counted: its limit is how thick, not how long, R35-5)
   const machines = fixtures.filter((id) => app.caps(id).fog && !app.caps(id).hazer), d = dutyOf(app.show.settings.fogDuty), now = performance.now();
   if (machines.length && d) {
-    const a = app.fogDuty.allow(machines, now, secs, d);
+    const a = app.engine.fogLedger.allow(machines, app.engine.now() * 1000, secs, d);
     if (a.secs <= 0) {
       app.fogRest = { ...app.fogRest, [widget.replace(/:fog$/, '')]: now + a.again * 1000 };
       if (now - app.fogSaid > 3000) { app.fogSaid = now; ui.toast(`Fog holds back: ${d.on} s in ${fmtPer(d.per)} is its limit. Again in ${fmtWait(a.again)}`, 4000); }
@@ -348,7 +349,6 @@ export function fogOn(app: App, widget: string, fixtures: string[], level: numbe
     }
     if (a.secs < secs - 0.05 && now - app.fogSaid > 3000) { app.fogSaid = now; ui.toast(`Fog for ${a.secs.toFixed(1)} s only: ${d.on} s in ${fmtPer(d.per)} is its limit`, 3500); }
     secs = a.secs;
-    app.fogDuty.start(machines, now, now + secs * 1000);
     app.fogBy.set(widget, machines);
   }
   // (a hazer held up: at most the haze limit, however thick the button asks)
@@ -360,7 +360,7 @@ export function fogBurst(app: App, w: Widget & { type: 'fog' }) { fogOn(app, w.i
 
 export function fogOff(app: App, widget: string) {
   const m = app.fogBy.get(widget);
-  if (m) { app.fogDuty.stop(m, performance.now()); app.fogBy.delete(widget); }
+  if (m) app.fogBy.delete(widget);
   holdOff(app, widget);
   const { [widget]: _gone, ...rest } = app.fogUntil;
   app.fogUntil = rest;

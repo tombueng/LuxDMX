@@ -50,7 +50,6 @@ import { onMidi, onMidiClock, onMidiInputs, onMidiTimecode } from './input/midi'
 import { MidiClock } from './input/midiClock';
 import { dawPlace } from './timeline/daw';
 import { beatAt, bpmAt, phasesAt, playedItems, tempoParts } from './model/tempomap';
-import { FogDuty } from './model/fogDuty';
 import { hazeLevelOf, hazeMaxOf } from './model/haze';
 import { steadyPulse } from './input/tempo';
 import { MidiIn } from './app/midi.svelte';
@@ -67,6 +66,7 @@ import { MusicListener, type MusicState } from './input/audio';
 import { readShow, listMyTypes, saveMyType, setOnBlocked, type ShowMeta } from './store/shows';
 import { type Restored } from './store/backup';
 import { ui } from './ui/ui.svelte';
+import { dutyOf } from './model/fogDuty';
 import { sayCantOpen } from './ui/newerFile';
 import { copyClip, readClip } from './store/clipboard';
 import { mendFixtureType } from './model/mend';
@@ -1685,6 +1685,7 @@ class App {
         shows = un.engine.tick();
       }
       this.stageNow = shows.stage;
+      this.sayFogHeld();
       // ---- what goes out from this page (a box the thread doesn't serve, older firmware), before the screen
       // A universe nothing drives any more (last fixture removed, wizard closed) gets zeros for a
       // couple of seconds, so the box doesn't keep showing the last value until its source timeout.
@@ -4359,8 +4360,21 @@ class App {
   capHold(id: string, down: boolean, letGo: () => void) { return live.capHold(this, id, down, letGo); }
   private expire(id: string) { return live.expire(this, id); }
   fogOn(widget: string, fixtures: string[], level: number, maxSeconds: number) { return live.fogOn(this, widget, fixtures, level, maxSeconds); }
-  // the fog machines' time (fogOn), what each press fogged, when a held-back button can again
-  fogDuty = new FogDuty();
+  // what each fog press fogged, when a held-back button can again (the time itself: engine.fogLedger)
+  // The fog machines the fog limit holds at 0 on the wire now, whatever asked (a look, a fog timer,
+  // R41-5): Live's chip says so, a toast when it starts.
+  fogCapped = $state(0);
+  private fogHeldSaid = -1e9;
+  private sayFogHeld() {
+    const n = this.engine.fogHeld.size;
+    if (n === this.fogCapped) return;
+    if (n && !this.fogCapped && performance.now() - this.fogHeldSaid > 3000) {
+      const d = dutyOf(this.show.settings.fogDuty);
+      this.fogHeldSaid = performance.now();
+      if (d) ui.toast(`Fog held back: ${d.on} s in ${d.per % 60 ? `${d.per} s` : `${d.per / 60} min`} is its limit, whatever asks for it (a look too)`, 5000);
+    }
+    this.fogCapped = n;
+  }
   fogBy = new Map<string, string[]>();
   fogSaid = -1e9;
   fogRest = $state.raw<Record<string, number>>({});
