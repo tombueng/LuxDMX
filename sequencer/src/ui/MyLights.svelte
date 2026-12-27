@@ -296,6 +296,9 @@
   .m { display: flex; flex-wrap: wrap; gap: .35rem .8rem; font-size: .86rem; } .m input { width: 4.3rem; }
   svg { width: 100%; display: block; } .nm { display: flex; gap: .5rem; align-items: center; font-size: .9rem; } .nm input { flex: 1; min-width: 0; }
   .foot { justify-content: flex-end; align-items: center; gap: .6rem; margin-top: .9rem; flex-wrap: wrap; } .foot .faint { margin-right: auto; }
+  /* Make my show always in sight: the dialog's body scrolls under its foot (1366x768, 1920x1080 at
+     150 %: it was under the fold with nothing pointing at it, R42-6) */
+  .foot { position: sticky; bottom: -.9rem; z-index: 2; background: var(--panel); padding: .55rem 0 .9rem; margin-bottom: -.9rem; border-top: 1px solid var(--line); box-shadow: 0 -8px 12px -10px #0008; }
   .warn { color: var(--orange); margin-top: .6rem; font-size: .9rem; }
   .link { padding: 0 .2rem; text-decoration: underline; border: 0; background: none; min-height: 0; }
   .done { display: flex; flex-direction: column; gap: .6rem; align-items: flex-start; } .big { font-size: 1.05rem; } .go { gap: .5rem; flex-wrap: wrap; }

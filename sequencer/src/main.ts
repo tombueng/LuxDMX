@@ -33,4 +33,7 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
 // The show comes from IndexedDB before the first frame is drawn (a few milliseconds).
 // (a start that fails part way still gets the screen up: what failed goes to the console, not nowhere)
 // (then the open show's versions: what changed since its normal one is said at the start, R38-8)
-export default app.init().catch((e) => console.error('LuxDMX: starting up went wrong part way', e)).then(() => { void app.versions.refresh(); void app.refreshShows().then(() => app.variants.look(true)); return mount(App, { target: document.getElementById('app')! }); });
+// A browser too old for the app (public/too-old.js said so in the page, R42-10): nothing starts,
+// the message stays.
+const tooOld = (window as Window & { __luxdmxTooOld?: string[] }).__luxdmxTooOld;
+export default tooOld ? Promise.resolve(undefined) : app.init().catch((e) => console.error('LuxDMX: starting up went wrong part way', e)).then(() => { void app.versions.refresh(); void app.refreshShows().then(() => app.variants.look(true)); return mount(App, { target: document.getElementById('app')! }); });
