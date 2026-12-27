@@ -10,11 +10,12 @@
   import { app } from '../app.svelte';
   import { KEEP_NOTE_SEEN } from '../store/kept';
   import { atRisk, nudgeOff, putOff } from './backupNudge';
-  import { safariClears } from '../store/keepStorage';
+  import { HOME_SCREEN_STEPS, safariClears } from '../store/keepStorage';
+  import { appleTouch } from '../app/platform';
 
   let seen = $state(KEEP_NOTE_SEEN.get());
   let off = $state(nudgeOff());
-  const apple = safariClears();
+  const apple = safariClears(), touch = appleTouch();
   const due = $derived(!seen || (!off && atRisk(app.shows, app.fileSaved).length > 0));
   const show = $derived(due && app.storageKept === false && !app.locked && !app.guest.on && app.show.fixtures.length > 0);
   function done() { seen = true; KEEP_NOTE_SEEN.set(true); putOff(); off = true; }
@@ -25,7 +26,8 @@
   <div class="keep" role="note">
     <Icon name="save" />
     <span>Your show is saved in this browser.
-      {#if apple}Safari clears it after a week without a visit, unless this page is on the Home Screen (Share, then Add to Home Screen). Keep a backup file too.
+      {#if apple && touch}Safari clears it after a week without a visit, unless this page is on the Home Screen. <span class="steps">{HOME_SCREEN_STEPS}</span> Keep the backup file too.
+      {:else if apple}Safari clears it after a week without a visit, unless this page is in the Dock (File, Add to Dock). Keep a backup file too.
       {:else}The browser may still clear it one day (when the disk runs short, say): keep a backup file.{/if}</span>
     <button onclick={copy}><Icon name="download" />Back up all shows</button>
     <button class="ghost" onclick={done}>Got it</button>
@@ -35,6 +37,7 @@
 <style>
   .keep { display: flex; align-items: center; gap: .6rem; padding: .45rem .8rem; border: 1px solid var(--line2); border-radius: var(--radius); background: var(--panel2); flex-wrap: wrap; font-size: .9rem; }
   .keep > :global(svg) { color: var(--muted); }
-  .keep span { flex: 1; min-width: 14rem; }
+  .keep > span { flex: 1; min-width: 14rem; }
+  .steps { display: block; margin-top: .2rem; color: var(--muted); }
   @media (pointer: coarse) { .keep button { min-height: 44px; } }
 </style>

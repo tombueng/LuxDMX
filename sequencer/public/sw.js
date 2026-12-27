@@ -15,7 +15,7 @@ const BUILD = 'dev';
 const PRECACHE = [];
 const PREFIX = 'luxdmx-sequencer-';
 const CACHE = PREFIX + BUILD;
-const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './luxdmx-logo.png', './favicon.png', './ofl/index.json', './qlc/index.json'];
+const SHELL = ['./', './index.html', './too-old.js', './manifest.webmanifest', './icon-192.png', './icon-512.png', './luxdmx-logo.png', './favicon.png', './ofl/index.json', './qlc/index.json'];
 const LIBRARIES = ['https://cdn.jsdelivr.net/gh/OpenLightingProject/', 'https://raw.githubusercontent.com/mcallegari/qlcplus/'];
 // fixture definitions picked from the libraries: a cache of their own that stays over updates (the
 // app keeps them there too, src/library/catalog.ts), so lights picked at home work at the venue

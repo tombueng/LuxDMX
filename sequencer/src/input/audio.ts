@@ -8,13 +8,15 @@ import { OnsetDetector, SILENT_RMS, type Onset, type Sensitivity } from './onset
 import { BeatTracker } from './beatTracker';
 import { EnergyTracker, type BeatInfo, type Section } from './energy';
 import { DownbeatGuess, type OneGuess } from './downbeat';
+import { HOW, kindOf } from '../app/platform';
 // The browser's words ("NotAllowedError: Permission denied", "Not supported") said plainly, with what to do
 export function micError(e: unknown): Error {
-  const n = (e as DOMException)?.name;
-  return new Error(n === 'NotAllowedError' || n === 'SecurityError' ? 'the browser said no to the microphone: click the icon left of the address, allow it, then tap ♪ again'
-    : n === 'NotFoundError' || n === 'OverconstrainedError' ? 'none is plugged in (or it is switched off in the computer\'s sound settings)'
-    : n === 'NotReadableError' ? 'another program is using it (a call, the DAW): close that or pick another input'
-    : n === 'NotSupportedError' ? 'this browser can\'t use one here (Chrome and Edge can, on https or this computer)'
+  const n = (e as DOMException)?.name, k = kindOf();
+  // (said the way this browser does it, R42-9: an iPad has no icon left of the address)
+  return new Error(n === 'NotAllowedError' || n === 'SecurityError' ? HOW.mic[k]
+    : n === 'NotFoundError' || n === 'OverconstrainedError' ? (k === 'desktop' ? 'none is plugged in (or it is switched off in the computer\'s sound settings)' : 'none was found (is another app using it?)')
+    : n === 'NotReadableError' ? (k === 'desktop' ? 'another program is using it (a call, the DAW): close that or pick another input' : 'another app is using it (a call, a recorder): close that and try again')
+    : n === 'NotSupportedError' ? (k === 'apple' ? 'this browser can\'t use one here: an iPad or iPhone allows it only on a page from https (the app\'s own address)' : k === 'android' ? 'this browser can\'t use one here (Chrome can, on https)' : 'this browser can\'t use one here (Chrome and Edge can, on https or this computer)')
     : (e as Error)?.message || 'it couldn\'t start');
 }
 // The sound inputs there are (names show once the microphone was allowed)

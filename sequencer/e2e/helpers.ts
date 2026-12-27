@@ -7,6 +7,10 @@ import { test as base, expect, type BrowserContext, type Locator, type Page } fr
 // (a first visit opens the stage demo; tests start on the last show, an empty stage after fresh().
 // For a page of the test's own, or a browser context it makes itself: a second laptop)
 export async function startWhereTestsDo(on: Page | BrowserContext) {
+  // (headless Chromium refuses the screen wake lock, which a real Chrome grants: a stand-in that grants it,
+  // so the "Screen may sleep" chip (R42-4) doesn't change every desktop layout. On the prototype, so a
+  // test can still take it away (tablet.spec noWake) or count it (live.spec))
+  await on.addInitScript(() => { try { Object.defineProperty(Navigator.prototype, 'wakeLock', { configurable: true, get: () => ({ request: async () => ({ released: false, type: 'screen', release: async () => {}, addEventListener() {}, removeEventListener() {} }) }) }); } catch { /* */ } });
   await on.addInitScript(() => { try { if (!localStorage.getItem('luxdmx.seq.startwith')) localStorage.setItem('luxdmx.seq.startwith', JSON.stringify({ v: 1, data: 'last' })); if (!localStorage.getItem('luxdmx.seq.gl')) localStorage.setItem('luxdmx.seq.gl', JSON.stringify({ v: 1, data: 'fast' })); } catch { /* storage blocked */ } });
 }
 export const test = base.extend<{ pageErrors: void }>({
@@ -169,8 +173,14 @@ export async function connect(page: Page, opened?: Page | null) {
   // (the window Add opened, or Connect's)
   const popup = opened ?? (await Promise.all([page.waitForEvent('popup'), page.locator('.dev').getByRole('button', { name: 'Connect' }).click()]))[0];
   await popup.locator('#allow').click();
-  await expect(page.locator('.dev.ready')).toBeVisible();
-  if (compact) { await page.keyboard.press('Escape'); await expect(page.locator('.top .boxes.ready')).toBeVisible(); }
+  // (the boxes' list closes by itself once a box just added gets through, R42-7; one opened for
+  // Connect stays: closed here)
+  await expect(boxReady(page)).toBeVisible();
+  if (compact) {
+    await expect(page.locator('.top .boxes.ready')).toBeVisible();
+    if (await page.locator('.pop.list').isVisible()) await page.keyboard.press('Escape');
+    await expect(page.locator('.pop.list')).toBeHidden();
+  }
   await goLive(page);
   return popup;
 }

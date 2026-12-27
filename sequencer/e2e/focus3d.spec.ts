@@ -117,7 +117,8 @@ test('Measure on the 3D stage: two points and how far apart; one light: how high
   const two = await said();
   const d = Math.hypot(two.b.p.x - two.a.p.x, two.b.p.y - two.a.p.y, two.b.p.z - two.a.p.z);
   expect(two.said.big).toBe(`${d.toFixed(2)} m`);
-  expect(two.said.small).toMatch(/^Head to the (deck|floor): \d+\.\d\d m across, \d+\.\d\d m down$/);
+  // (where the second click lands depends on how the camera frames the room: deck, floor or the back wall)
+  expect(two.said.small).toMatch(/^Head to the (deck|floor|wall): \d+\.\d\d m across, \d+\.\d\d m down$/);
   await expect(s3.locator('.meas')).toContainText(`${d.toFixed(2)} m`);
   // Esc clears; another tool too
   await page.keyboard.press('Escape');

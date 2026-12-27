@@ -15,6 +15,7 @@
   import { spansOf } from '../model/pixelLayout';
   import { pixelRun, someNames, uniRanges } from '../model/portCheck';
   import type { Fixture } from '../model/types';
+  import { boxPageIsTab, kindOf, SIDE_BY_SIDE } from '../app/platform';
 
   // (when: app.alarmed. Locked for the service: from the start, the timetable may play into nothing
   // at 09:30; after a restart that picked the show up: once something plays; never in a second tab)
@@ -65,6 +66,14 @@
   async function takeIt(tab: string) {
     if (await ui.confirm('Take the box from the other window?', 'It hands the box over and sends nothing from then on (it says so on its screen). The lights get only what you do here.', 'Take it', false)) app.senders.askToLetGo(tab);
   }
+  // R42-1: on a tablet or phone the box page is a tab, and a tab that isn't on screen is stopped.
+  // Its page gone silent there isn't "trying again by itself": it's asleep until it's on screen again.
+  const tabs = boxPageIsTab(), kind = kindOf();
+  const sideBySide = kind === 'desktop' ? '' : SIDE_BY_SIDE[kind];
+  const asleep = (b: Bridge) => tabs && b.state === 'reconnecting' && b.asleep;
+  // still connected, but its page is in the background (it said so, or its reports came slow)
+  const dozing = $derived((void app.bridgeRev, tabs && app.output === 'live' ? app.bridges.filter((b) => b.backgrounded) : []));
+  let howOpen = $state(false);
   const since = (t: number) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   // (two boxes left with the same name: which one, by its address too)
   const nameOf = (b: Bridge) => !b.name ? b.host : app.bridges.some((x) => x !== b && x.name === b.name) ? `${b.name} (${b.host})` : b.name;
@@ -159,16 +168,29 @@
 {#each lost as b (b.host)}
   <div class="lost" role="alert">
     <Icon name="warn" />
-    {#if b.lostAt > 0}
+    {#if b.lostAt > 0 && asleep(b)}
+      <span data-testid="box-asleep"><b>{headline(b)}</b> since {since(b.lostAt)}: <b>the box page is asleep.</b> {nameOf(b)}'s page is in another tab, and a {kind === 'apple' ? 'tablet' : 'tablet or phone'} stops a page that isn't on screen. Bring it back, or use Split View with the box page beside the app.</span>
+      <button class="primary big" onclick={() => b.open()}>Open the box page</button>
+      <button class="ghost" aria-expanded={howOpen} onclick={() => (howOpen = !howOpen)}>How?</button>
+      {#if howOpen}<p class="how">{sideBySide} After <b>Open the box page</b>, come back to this tab. No Split View? Run the show on a computer: there the box page is a small window that keeps running.</p>{/if}
+    {:else if b.lostAt > 0}
       <span><b>{headline(b)}</b> since {since(b.lostAt)}: {nameOf(b)}
-        {stuck(b) ? 'lost its connection, and trying again by itself hasn\'t helped. Reconnect opens its window afresh.' : b.state === 'reconnecting' ? 'lost its connection and is trying again by itself.' : b.state === 'closed' ? "isn't connected any more (its little window or tab was closed)." : 'is not answering.'}</span>
+        {stuck(b) ? 'lost its connection, and trying again by itself hasn\'t helped. Reconnect opens its box page afresh.' : b.state === 'reconnecting' ? 'lost its connection and is trying again by itself.' : b.state === 'closed' ? `isn't connected any more (its box page was closed${tabs ? ': its tab' : ''}).` : 'is not answering.'}</span>
     {:else}
       <span><b>The lights aren't getting this yet</b>: {nameOf(b)} isn't connected (after a restart it needs one tap).</span>
     {/if}
-    {#if (b.state !== 'reconnecting' || stuck(b)) && b.state !== 'opening'}<button class="primary" onclick={() => b.open()}>{b.lostAt > 0 ? 'Reconnect' : 'Connect'}</button>{/if}
+    {#if (b.state !== 'reconnecting' || stuck(b)) && b.state !== 'opening' && !asleep(b)}<button class="primary" onclick={() => b.open()}>{b.lostAt > 0 ? 'Reconnect' : 'Connect'}</button>{/if}
     <!-- (a beginner whose lights stay dark: what the app sees, and the room's steps, R32-11; not while it
          reconnects by itself, so a short drop doesn't make the banner taller than the green one after it) -->
     {#if !app.locked && (b.state !== 'reconnecting' || stuck(b)) && b.state !== 'opening'}<button class="ghost" onclick={() => ui.basics(b.lostAt > 0 ? 'dark' : 'box')}>{b.lostAt > 0 ? 'Nothing lights up?' : "Can't find it?"}</button>{/if}
+  </div>
+{/each}
+{#each dozing as b (b.host)}
+  <div class="lost slow" role="status" data-testid="box-dozing">
+    <Icon name="warn" />
+    <span><b>{nameOf(b)}'s box page is in the background</b>: this {kind === 'apple' ? 'tablet' : 'device'} may stop it any moment, and the lights with it. Put it beside the app (Split View).</span>
+    <button class="ghost" aria-expanded={howOpen} onclick={() => (howOpen = !howOpen)}>How?</button>
+    {#if howOpen}<p class="how">{sideBySide}</p>{/if}
   </div>
 {/each}
 {#each slow as { b, stalled, looks } (b.host)}
@@ -237,6 +259,9 @@
   .lost.moved { background: var(--info-bg); border-bottom-color: var(--accent, #4aa3ff); } .lost.moved > :global(svg) { color: var(--accent, #4aa3ff); }
   .lost.handed { background: var(--info-bg); border-bottom-color: var(--accent, #4aa3ff); } .lost.handed > :global(svg) { color: var(--accent, #4aa3ff); }
   .lost.back { background: var(--ok-bg); border-bottom-color: var(--green); } .lost.back > :global(svg) { color: var(--green); }
+  .lost .how { flex-basis: 100%; margin: 0; font-size: .88rem; line-height: 1.45; }
+  .lost .big { font-size: 1rem; padding: .5rem 1rem; }
+  @media (pointer: coarse) { .lost button, .note button { min-height: 44px; } }
   .lost span, .note span { flex: 1; min-width: 12rem; }
   .note { display: flex; align-items: center; gap: .6rem; padding: .3rem .9rem; border-bottom: 1px solid var(--line); color: var(--muted); font-size: .86rem; flex-wrap: wrap; }
   .note b { color: var(--text); font-weight: 600; }

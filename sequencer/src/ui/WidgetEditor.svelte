@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { how } from '../app/platform';
   import NumField from './NumField.svelte';
   import { SONG_NAME, SPECIAL_NAME } from './widgetFace';
   // Settings of the live control selected in Edit mode.
@@ -149,7 +150,7 @@
       <span class="lab">MIDI</span>
       {#if learning}<span class="learn">move a knob or hit a pad…</span><button class="ghost" onclick={() => { learning = false; learnMidi(null); }}>Cancel</button>
       {:else if w.midi}<span class="chip">{bindingLabel(w.midi)}</span><button class="ghost" onclick={learn}>Learn again</button><button class="ghost" aria-label="Forget MIDI" onclick={() => { delete w.midi; }}><Icon name="close" size={12} /></button>
-      {:else}<button onclick={learn} disabled={!midiSupported()} title={midiSupported() ? 'Press, then touch the control on your MIDI controller' : 'This browser has no Web MIDI (Chrome and Edge do)'}>Learn</button>{/if}
+      {:else}<button onclick={learn} disabled={!midiSupported()} title={midiSupported() ? 'Press, then touch the control on your MIDI controller' : how('midi')}>Learn</button>{/if}
     </div>
     {#if w.type !== 'fader'}<label class="ck"><input type="checkbox" checked={w.size === 2} onchange={(e) => (w.size = (e.target as HTMLInputElement).checked ? 2 : 1)} /> double width</label>{/if}
   {/if}

@@ -64,7 +64,7 @@ test.describe('tablet with touch', () => {
     expect(await measure()).toEqual([]);
     const topH = await page.locator('.top').evaluate((el) => el.getBoundingClientRect().height);
     console.log('top bar height at 1024 touch', topH);
-    expect(topH).toBeLessThan(60);                                        // one row
+    expect(topH).toBeLessThan(70);                                        // one row (44 px buttons since R42-12; two rows would be over 100)
     await page.locator('.top .modes').getByRole('tab', { name: 'Live' }).click();
     await expect(page.locator('.live')).toBeVisible();
     expect(await measure()).toEqual([]);

@@ -214,6 +214,8 @@ export const STORAGE_ASKED = kept<{ at: number; starts: number }>('luxdmx.seq.pe
 // the browser may clear them, said once where it's seen (ui/KeepNote.svelte): "Got it" or a copy
 // saved, and it isn't said again in this browser
 export const KEEP_NOTE_SEEN = kept('luxdmx.seq.keepnote', 1, false, {}, isBool);
+// the Home Screen app's first start said "your shows from Safari aren't here: open a backup" (R42-2)
+export const HOMESCREEN_SAID = kept('luxdmx.seq.homescreensaid', 1, false, {}, isBool);
 // when each show was last saved as a file (or in a backup), by show id: its card says when it
 // changed since (ui/ShowManager.svelte)
 export const FILE_SAVED = kept<Record<string, string>>('luxdmx.seq.filesaved', 1, {}, {}, isObj);

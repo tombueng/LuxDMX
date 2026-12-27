@@ -57,6 +57,17 @@ export class Bridge {
   heardAt = 0;
   private probedAt = 0;
   private probes = 0;
+  // R42-1: why it went quiet. asleep: its page stopped answering at all (on a tablet the box page is
+  // a tab, and a tab off screen is stopped: the lights hold or go dark, and "trying again by itself"
+  // never comes true). Not asleep while reconnecting: the page said its socket to the box dropped.
+  asleep = false;
+  // What its page says about itself, where its firmware says it (an older bridge page doesn't: null).
+  // hidden: the box page isn't on screen (a tab in the background, a minimised window).
+  pageHidden: boolean | null = null;
+  // the gaps between its stats (it says them every second; a page in the background gets its timers
+  // held back to one a minute, or stopped): the last few, in ms
+  gaps: number[] = [];
+  private statsAt = 0;
   // one more each time a page of the box says it's ready: a new one (its window reloaded) has none of
   // the old one's channel, the output thread is offered a new one (output/host.svelte.ts)
   page = 0;
@@ -111,7 +122,8 @@ export class Bridge {
 
   // Messages from our popup only (checked by the caller against source and origin).
   handle(m: any) {
-    this.heardAt = performance.now(); this.probes = 0;
+    this.heardAt = performance.now(); this.probes = 0; this.asleep = false;
+    if (typeof m.hidden === 'boolean') this.pageHidden = m.hidden;
     switch (m.type) {
       case 'asking': this.set('asking'); break;
       case 'ready':
@@ -128,8 +140,14 @@ export class Bridge {
         else if (m.ws === 'open' && this.state === 'reconnecting') this.set('ready');
         else if (m.ws === 'closed') this.set(this.win?.closed ? 'closed' : 'reconnecting');
         break;
-      case 'stats': this.fps = m.fps; this.drops = m.drops; this.recent = [...this.recent.slice(-4), { fps: m.fps, drops: m.drops }]; this.changed(); break;
+      case 'stats': {
+        const t = this.heardAt;
+        if (this.statsAt) this.gaps = [...this.gaps.slice(-3), t - this.statsAt];
+        this.statsAt = t;
+      }
+        this.fps = m.fps; this.drops = m.drops; this.recent = [...this.recent.slice(-4), { fps: m.fps, drops: m.drops }]; this.changed(); break;
       case 'relay': this.onRelay?.(m.data); break;
+      case 'visibility': this.changed(); break;
       case 'port': if (m.ok) { this.portTaken = true; this.changed(); } break;
       case 'rdm': this.rdmAnswer(m); break;
     }
@@ -174,6 +192,14 @@ export class Bridge {
     if (drops < 3) return '';
     return fps < 0.5 ? 'stalled' : fps < 10 ? 'slow' : '';
   }
+  // Its page is in the background, slowed or about to be stopped (R42-1): it said so (newer firmware),
+  // or its once-a-second stats came over 2.5 s apart twice running while it's still connected
+  get backgrounded(): boolean {
+    if (this.state !== 'ready') return false;
+    if (this.pageHidden !== null) return this.pageHidden;
+    const g = this.gaps.slice(-2);
+    return g.length === 2 && g.every((x) => x > 2500);
+  }
   get sentRate() { const r = this.recent.slice(-3); return r.length ? r.reduce((n, x) => n + x.fps, 0) / r.length : 0; }
 
   // Its window closed (the popup shut by hand): said at once, whoever sends to it (this page or the
@@ -188,7 +214,7 @@ export class Bridge {
     if (!this.usesWindow) return;
     if ((this.state === 'ready' || this.state === 'reconnecting') && (!this.win || this.win.closed)) { this.set('closed'); return; }
     if (this.state !== 'ready' || !this.win || now - this.heardAt < QUIET_MS || now - this.probedAt < PROBE_MS) return;
-    if (this.probes >= 2) { this.set('reconnecting'); return; }
+    if (this.probes >= 2) { this.asleep = true; this.set('reconnecting'); return; }
     this.probes++; this.probedAt = now;
     this.win.postMessage({ luxdmx: 1, type: 'hello' }, this.origin);
   }
@@ -228,7 +254,8 @@ export class Bridge {
     if (s !== 'ready') this.portTaken = false;
     if (this.state === 'ready' && s !== 'ready') this.lostAt = Date.now();
     else if (s === 'ready') { if (this.lostAt) this.backAt = Date.now(); this.lostAt = 0; }
-    if (s !== 'ready') this.recent = [];
+    if (s !== 'ready') { this.recent = []; this.gaps = []; this.statsAt = 0; }
+    if (s !== 'reconnecting') this.asleep = false;
     else { this.heardAt = performance.now(); this.probes = 0; }
     if (s === 'reconnecting' && this.state !== 'reconnecting') this.reconnAt = Date.now();
     this.state = s; this.changed();

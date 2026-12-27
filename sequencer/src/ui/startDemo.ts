@@ -55,10 +55,15 @@ async function offerTheDemoSongs() {
   if (SONGS_OFFERED.get() || leanLine() || typeof caches === 'undefined') return;
   const { ids, bytes } = await demoSongsMissing();
   if (!ids.length) return;
-  SONGS_OFFERED.set(true);
+  const id = app.showId;
   // (after the show has had its start: the toast about the show comes first)
   await new Promise((r) => setTimeout(r, 9000));
-  ui.toast(`For a venue without internet: the other demos' songs (${ids.length}, ${mbOf(bytes)}) can be kept in this browser.`, 12000, {
+  // (only while that demo is still open: it came up on Live in the person's own show, R42-8; asked
+  // another time then. A browser that doesn't say what line it's on (Safari): "on Wi-Fi" said)
+  if (app.showId !== id) return;
+  SONGS_OFFERED.set(true);
+  const unknownLine = typeof navigator === 'undefined' || !(navigator as Navigator & { connection?: unknown }).connection;
+  ui.toast(`For a venue without internet: the other demos' songs (${ids.length}, ${mbOf(bytes)}) can be kept in this browser${unknownLine ? ' (best on Wi-Fi, not on mobile data)' : ''}.`, 12000, {
     label: `Keep them (${mbOf(bytes)})`,
     run: async () => { ui.toast('The demo songs come down in the background…', 3000); const left = await keepTheDemoSongs(); ui.toast(left ? `${left} of the demo songs didn't come down: Shows, Keep the demo songs, tries again.` : 'The demo songs are kept: every demo plays without internet now.', 5000); },
   });

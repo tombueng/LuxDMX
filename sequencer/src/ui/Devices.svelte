@@ -8,9 +8,13 @@
   import { cleanHost } from '../model/host';
   import { rig } from '../rdm/rig.svelte';
   import { dismiss, ui } from './ui.svelte';
+  import { boxPageIsTab, kindOf, how, SIDE_BY_SIDE } from '../app/platform';
   import { LINK, type LinkOutput, type LinkFile, type LinkManifest, type Computer, linkManifest, thisComputer, downloadsFor, OS_NAME, archName, FIRST_RUN } from '../output/link';
 
   let host = $state('');
+  const tabs = boxPageIsTab(), kind = kindOf();
+  const sideBySide = kind === 'desktop' ? '' : SIDE_BY_SIDE[kind];
+  let sideOpen = $state(false);
   // while the rig is watched: how many lights to look at (not answering, a problem, a status message)
   const rigAlert = $derived(rig.watching ? rig.goneList.length + rig.check.issues || '' : '');
   // (next to a house desk: shown on its button when something's set, so it isn't forgotten at the next venue)
@@ -20,19 +24,24 @@
   let asked = untrack(() => ui.askBox);
   $effect(() => { if (ui.askBox === asked) return; asked = ui.askBox; setTimeout(() => { if (compact && !list) toggleList(); open = true; }, 0); });
   const label: Record<string, string> = {
-    closed: 'not connected', opening: 'opening…', asking: 'allow it in the popup', ready: 'connected',
-    denied: 'denied', blocked: 'popup blocked', silent: 'no answer', reconnecting: 'reconnecting…', badaddress: 'address can\'t be opened',
+    closed: 'not connected', opening: 'opening…', asking: 'allow it on the box page', ready: 'connected',
+    denied: 'denied', blocked: 'pop-up blocked', silent: 'no answer', reconnecting: 'reconnecting…', badaddress: 'address can\'t be opened',
   };
   const hint: Record<string, string> = {
     silent: 'The box did not answer. Check the address (the one you open its web page with) and that its firmware is new enough to have the sequencer bridge (update it from its web page).',
-    blocked: 'The browser blocked the popup: allow popups for this page, then Connect again.',
-    denied: 'The box\'s popup said no. Connect again and choose Allow.',
+    blocked: `The browser blocked the box page. ${how('popups')} Then Connect again.`,
+    denied: 'The box page said no. Connect again and choose Allow.',
     badaddress: 'The browser can\'t open this address as it\'s written (leading zeros?). Remove it and add it again like 192.168.1.50.',
   };
   const linkHint = 'LuxDMX Link isn\'t running on this computer. Get Link offers the download; once it runs, the app finds it by itself.';
   // Chrome on a page from the internet asks before it may reach this computer (Local Network
   // Access). Said no, Link can't be reached even when it runs: the pill says so, not "not running".
-  const linkBlocked = 'The browser blocks this page from reaching programs on this computer, so it can\'t find LuxDMX Link. Allow access to the local network in the site settings (the icon left of the address).';
+  // (Chrome's names for it: "Apps on device" (Chrome 145 on, for this computer) and "Local network
+  // access" (before, and for other devices on the network); both said, R42-11)
+  const linkBlocked = 'The browser blocks this page from reaching programs on this computer, so it can\'t find LuxDMX Link. In the site settings (the icon left of the address), allow "Apps on device" (older Chrome: "Local network access").';
+  // Link runs and no node answered its ArtPoll (R42-11): it sends to everyone, which may well work,
+  // but no light reacting is then nearly always the firewall or another network
+  const noNodes = '0 nodes found: Link sends to everyone on the network. No light reacts? Check the node is on and on the same network (the same router), and that Windows Firewall lets LuxDMX Link in on Private networks, with your network set to Private, not Public (Settings, Network & internet, Wi-Fi or Ethernet, Network profile).';
   const linkAccess = $derived((void app.bridgeRev, (app.bridges.find((b) => b.host === LINK) as LinkOutput | undefined)?.access ?? ''));
   // (the app from the internet, not this computer or the LAN: the browser may ask first)
   const publicPage = typeof location !== 'undefined' && !!location.hostname && !/^(localhost|127\.|\[::1\]|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(location.hostname);
@@ -77,8 +86,19 @@
     // and then Connect as well was a step nobody expected)
     const key = cleanHost(h);
     app.bridges.find((b) => b.host === key)?.open();
+    justAdded = key;
     setTimeout(() => document.querySelector<HTMLElement>(`[data-box="${CSS.escape(h)}"] button.primary`)?.focus(), 0);
   }
+  // The box just added got through: the boxes' list goes, it covered the bar's Go on stage and
+  // took the next click (on Blind) to close itself (R42-7)
+  let justAdded = '';
+  $effect(() => {
+    void app.bridgeRev;
+    if (!justAdded) return;
+    const b = app.bridges.find((x) => x.host === justAdded);
+    if (!b || ['denied', 'blocked', 'badaddress', 'closed'].includes(b.state)) { justAdded = ''; return; }
+    if (b.state === 'ready') { justAdded = ''; untrack(() => { list = false; open = false; }); }
+  });
   // (autofocus doesn't fire for a field that comes in later)
   const focusIt = (node: HTMLInputElement, on: boolean) => { if (on) queueMicrotask(() => node.focus()); };
   // On phones and tablets the boxes fold into one button with a status dot; the pills open under it.
@@ -144,13 +164,18 @@
       : v.state === 'ready' ? `${b.host}: ${v.fps} frames/s now (a still look only sends a heartbeat). Outputs universe ${v.outputs.filter((o) => o.en).map((o) => o.uni).join(', ')}${v.pixels.length ? `, pixel ports ${v.pixels.join(', ')}` : ''}` : hint[v.state] ?? b.host}>
       <span class="dot"></span>
       <b>{v.name || b.host}</b>
-      <span class="st">{v.state === 'ready' && app.handedOver ? 'handed over' : v.link && v.state === 'silent' ? (v.access === 'denied' ? 'blocked by the browser' : 'not running') : v.link && v.state === 'ready' ? `connected · ${v.nodes.length} node${v.nodes.length === 1 ? '' : 's'}` : label[v.state]}</span>
+      <span class="st" class:zero={v.link && v.state === 'ready' && !v.nodes.length}>{v.state === 'ready' && app.handedOver ? 'handed over' : v.link && v.state === 'silent' ? (v.access === 'denied' ? 'blocked by the browser' : 'not running') : v.link && v.state === 'ready' ? `connected · ${v.nodes.length} node${v.nodes.length === 1 ? '' : 's'}` : label[v.state]}</span>
       {#if v.link && v.state === 'ready' && !app.locked}
         <select class="proto" value={v.proto} aria-label="Send as" title="sACN counts universes from 1: universe 0 here goes out as sACN universe 1" onchange={(e) => app.setLinkProto((e.target as HTMLSelectElement).value as 'artnet' | 'sacn' | 'both')}>
           <option value="artnet">Art-Net</option><option value="sacn">sACN</option><option value="both">both</option></select>
       {/if}
       {#if v.state !== 'ready' && v.state !== 'reconnecting' && !v.alarmed && !v.link}<button class="primary sm" onclick={() => b.open()}>Connect</button>{/if}
       {#if v.link && v.state !== 'ready' && !app.locked}<button class="primary sm" data-popover-toggle aria-expanded={getOpen} onclick={() => (getOpen ? (getOpen = false) : openGet(true))}>Get Link</button>{/if}
+      {#if v.link && v.state === 'ready' && !v.nodes.length}
+        <!-- (said on the pill, not only in its hover title: a touch screen and most beginners never see that, R42-11) -->
+        {#if compact}<span class="zero-note" data-testid="link-no-nodes">{noNodes}</span>
+        {:else}<button class="ghost sm why" data-testid="link-no-nodes" onclick={() => ui.toast(noNodes, 14000)}>0 nodes: why?</button>{/if}
+      {/if}
       {#if !app.locked}<button class="ghost x" title="Remove this box from the show" aria-label="Remove {b.host}" onclick={() => app.removeDevice(b.host)}><Icon name="close" size={12} /></button>{/if}
     </span>
   {/each}
@@ -161,9 +186,9 @@
     <h2 class="title">Get LuxDMX Link</h2>
     <p class="hint">A small helper that sends Art-Net and sACN from this computer (a browser can't). Run it once: it installs itself just for you (no admin), starts when you log in, and this page finds it.</p>
     {#if linkAccess === 'denied'}
-      <p class="blocked" role="alert" data-testid="link-blocked">Already running it? This browser blocks the page from reaching programs on this computer. Allow access to the local network in the site settings (the icon left of the address); the page finds Link by itself then.</p>
+      <p class="blocked" role="alert" data-testid="link-blocked">Already running it? This browser blocks the page from reaching programs on this computer. In the site settings (the icon left of the address), allow <b>Apps on device</b> (older Chrome: <b>Local network access</b>); the page finds Link by itself then.</p>
     {:else if publicPage}
-      <p class="faint" data-testid="link-ask">Already running it? When the browser asks whether this site may reach devices on your local network, choose Allow.</p>
+      <p class="faint" data-testid="link-ask">Already running it? When the browser asks whether this site may use <b>apps on this device</b> (older Chrome: <b>devices on your local network</b>), choose Allow.</p>
     {/if}
     {#if !offer}
       <p class="faint">Looking up the downloads…</p>
@@ -200,7 +225,13 @@
     <!-- (where a beginner finds it: the box's display, its name out of the box; no "universes" here, R32-10) -->
     <p class="faint">The address of your LuxDMX, as you'd open its web page: the number on its display, or <b>dmx-gateway.local</b> out of the box.</p>
     <!-- focused, but not in the phone list: it would pop the keyboard up every time -->
-    <input placeholder="LuxDMX address, e.g. 192.168.1.50" bind:value={host} use:focusIt={!compact} aria-label="LuxDMX address" />
+    <input placeholder="LuxDMX address, e.g. 192.168.1.50" bind:value={host} use:focusIt={!compact} aria-label="LuxDMX address"
+           autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off" inputmode="url" enterkeyhint="go" />
+    {#if tabs}
+      <!-- (R42-1: on a tablet the box page is a second tab, and the tablet only keeps a page running while it's on screen) -->
+      <p class="tabnote" data-testid="box-tab-note">The box page opens in a <b>second tab</b>: tap Allow there, then come back to this tab. A {kind === 'apple' ? 'tablet' : 'tablet or phone'} only keeps a page running while it's on screen, so for the show put the two side by side (Split View). <button type="button" class="ghost linkish" aria-expanded={sideOpen} onclick={() => (sideOpen = !sideOpen)}>How?</button></p>
+      {#if sideOpen}<p class="faint">{sideBySide} LuxDMX Link is for computers; a tablet can't run it.</p>{/if}
+    {/if}
     <button type="submit" class="primary" disabled={!host.trim()}>Add LuxDMX</button>
     <button type="button" class="ghost" onclick={() => { open = false; list = false; ui.basics('box'); }}>Can't find your box?</button>
     <!-- any Art-Net or sACN node, through LuxDMX Link on this computer -->
@@ -255,6 +286,12 @@
   .asking .dot, .opening .dot { background: var(--orange); animation: blink 1s infinite; }
   .denied .dot, .blocked .dot, .silent .dot, .badaddress .dot { background: var(--pink); }
   .st { color: var(--muted); font-size: .78rem; }
+  .st.zero { color: var(--orange); font-weight: 650; }
+  .zero-note { flex-basis: 100%; order: 9; white-space: normal; font-size: .8rem; color: var(--text); padding: .2rem .3rem .3rem 0; line-height: 1.4; }
+  .dev:has(.zero-note) { flex-wrap: wrap; border-radius: var(--radius); }
+  .tabnote { margin: 0; font-size: .84rem; line-height: 1.45; }
+  .linkish { display: inline; padding: 0 .2rem; min-height: 0; text-decoration: underline; }
+  @media (pointer: coarse) { .linkish { min-height: 44px; padding: 0 .5rem; } .x, .sm, .proto { min-height: 44px; min-width: 44px; } input { min-height: 44px; } }
   .ready .st { color: var(--green); }
   .sm { padding: .05rem .5rem; font-size: .8rem; }
   .x { padding: .15rem; }

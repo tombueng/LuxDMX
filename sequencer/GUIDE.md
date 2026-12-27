@@ -10,6 +10,13 @@ wheels), you just don't have to learn a pro console to use them.
 
 ## Getting started
 
+**Browsers:** Chrome or Edge 111, Safari 16.2 (iPadOS / iOS 16.2), Firefox 113, or newer. An older
+one says *This browser is too old for the LuxDMX Sequencer* with the versions it needs (on an iPad:
+Settings, General, Software Update; an iPad Air 2 or mini 4 stays on iPadOS 15 and can't run it)
+instead of a blank page. A computer with Chrome or Edge has everything (Web MIDI, the box page as a
+small window); on an iPad, see *Connect your LuxDMX* for the box page as a second tab, and keep in
+mind no browser there has MIDI.
+
 **When the app opens** (a visit, not a reload) it opens your show. Until you have one it plays the
 big demo show on the 3D stage, and the first time a short intro runs over it like subtitles, under 20 seconds: that it's a demo show
 rendered live from the DMX it sends, so a show can be built and polished without the rig, and
@@ -108,15 +115,32 @@ graphics driver, a VM: it drew one frame a second and GO came late); the 3D butt
 
 1. **Connect your LuxDMX.** Top right, `+`, type the box's address (what you'd type to open its
    web page: the number on its display, or `dmx-gateway.local` out of the box; **Can't find your box?**
-   right there opens *Find the box*, see below), **Add LuxDMX** (it connects at once: **Connect** on its pill does it again later) and **Allow** in the popup. The popup has to stay open: it's the
-   box's own page, and it's what carries the DMX (a browser page can't send Art-Net itself).
+   right there opens *Find the box*, see below), **Add LuxDMX** (it connects at once: **Connect** on its pill does it again later) and **Allow** on the box page. The box page has to stay open: it's the
+   box's own page, and it's what carries the DMX (a browser page can't send Art-Net itself). On a
+   computer it's a small window; once the box is connected the boxes' list closes by itself, so
+   **Go on stage** and Blind are free for the next tap.
+   **On a tablet or phone** (an iPad, an Android tablet) the box page opens as a **second tab**: tap
+   Allow there, then come back to the app's tab (the add form says so before you add). A tablet
+   only keeps a page running while it's on screen, so with the box page in a tab behind the app the
+   lights stop or hold within a few seconds. For the show put the two **side by side**: on an iPad,
+   the three dots at the top of the screen, Split View (or drag the box page's tab to the edge of
+   the screen); on Android, Recent apps, the Chrome icon on its card, Split screen. When the box
+   page has gone to sleep the red bar says so (*the box page is asleep*), with **Open the box page**
+   and **How?** for the steps; it doesn't say "trying again by itself" there, because it can't.
+   When the app's own tab was off screen while it sent to the stage, coming back says how long, and
+   that the lights may have held their last look meanwhile. Nothing in a web page can keep a hidden
+   tab running for good (silent audio and Web Locks tricks are unreliable, and the app doesn't use
+   them). LuxDMX Link is for computers: a tablet can't run it. For a show without that worry, run
+   the sequencer on a computer and use the tablet as its remote (the box's phone page).
    The pill next to the box says how it's going; "no answer" means the address is wrong or the
    box's firmware is too old for the sequencer (it needs v1.0.293 or newer: update it from its
    web page). When it doesn't connect, a card under the top bar says what went wrong and what to do
    next, in words (not only in the pill's tooltip, which a touch screen never shows): **No answer**
-   (the same Wi-Fi as the box? the address, with *Open its page* to try it; a little window with an
-   error in it can be closed; the box's firmware), **the browser stopped the box's little window**
-   (where the pop-up switch is in the address bar, then **Try again**), or **Deny** pressed in it
+   (the same Wi-Fi as the box? the address, with *Open its page* to try it; a box page with an
+   error in it can be closed; the box's firmware), **the browser stopped the box page from opening**
+   (where the pop-up switch is: in Chrome on a computer the icon at the right end of the address bar;
+   on an iPad or iPhone Settings, Apps, Safari, Block Pop-ups, for every browser there; on Android
+   the "Pop-up blocked" bar at the bottom, Always show; then **Try again**), or **Deny** pressed in it
    (**Try again** and choose Allow). **Try again**, **Can't find your box?** and × (put away until
    that box has trouble again) are big enough for a finger. An address with leading zeros, as some
    routers list it (`192.168.010.020`), is read as the decimal it means (`192.168.10.20`): the
@@ -131,8 +155,15 @@ graphics driver, a VM: it drew one frame a second and GO came late); the 3D butt
    Open (macOS 15 and newer: System Settings, Privacy & Security, Open Anyway); on Linux, make it
    executable first. Then it finds the nodes on the network (ArtPoll) and sends Art-Net, sACN or
    both (the pill's menu). Its own page, http://127.0.0.1:47920, shows what it's doing and has a
-   Remove button. The app from the internet (GitHub Pages) in Chrome: the browser asks once
-   whether the site may reach devices on your local network. Choose Allow, or Link can't be
+   Remove button. On Windows, the first run also brings up **Windows Firewall**: tick **Private
+   networks** and Allow, and check your network is set to Private (Settings, Network & internet,
+   the Wi-Fi or Ethernet, Network profile), not Public: on a Public network the nodes' answers are
+   blocked and Link finds none. **0 nodes found** is said on the pill, not only in its tooltip (on a
+   computer "0 nodes: why?" with what to check, in the folded list the note itself): Link then sends
+   to everyone on the network, which may well work, and when no light reacts it's nearly always the
+   firewall or another network. The app from the internet (GitHub Pages) in Chrome: the browser asks once
+   whether the site may use **apps on this device** (Chrome 145 on; older Chrome said "devices on
+   your local network"). Choose Allow, or Link can't be
    found; the pill then says "blocked by the browser" and the site settings (the icon left of
    the address) let you allow it later. See `link/README.md`.
 2. **Add your lights** (Fixtures, Add). The dialog opens in its search box (on a tablet or phone a
@@ -261,7 +292,10 @@ graphics driver, a VM: it drew one frame a second and GO came late); the 3D butt
    bar, then **Learn this page**: it goes through the page button by button and you touch the pad or
    move the fader for each (Skip, Back, one Undo for all of it). **Light the pads** shows on the
    controller what's on. A single one: Edit, select the button, Learn, touch the pad. (Chrome and
-   Edge; Firefox and Safari have no Web MIDI.) A fader on the page picks up like a desk's: it moves
+   Edge on a computer, Chrome on Android; Firefox and Safari have no Web MIDI. **An iPad or iPhone
+   has none in any browser**: Chrome and Edge there are Safari underneath. There the bar has a
+   **MIDI?** button that says so, with the way round it: run the show on a computer for the
+   controller, the tablet as its remote.) A fader on the page picks up like a desk's: it moves
    only once the hardware reaches where it is on screen (the fader says "MIDI at 2%: move it to 100%"),
    so touching a fader that sits at the bottom doesn't black out the stage.
    A pad remembers the device it was learned from, so a keyboard or stage piano on the same
@@ -694,7 +728,9 @@ Three more demos come with their own room on the 3D stage:
   sound again they follow it, and the next track's beat is taken wherever it falls.
   **Right-click ♪** picks which input it listens to (the mixer's booth out on a USB interface rather
   than the laptop's mic), kept on this computer; one that isn't plugged in falls back to the browser's
-  own. When the browser says no to the microphone it says how to allow it again. The same menu sets
+  own. When the browser says no to the microphone it says how to allow it again, the way that
+  browser does it (on a computer the icon left of the address; on an iPad aA, Website Settings,
+  Microphone; on Android the icon left of the address, Permissions). The same menu sets
   how easily it **hears a beat**: *Easily* for a quiet input (a laptop mic across the room), *Normally*,
   or *Only the kick* (a loud club, the mic next to the PA, where every hi-hat was a beat). Kept too.
   **The 1** (the 1-2-3-4 next to Tap (on a screen under 900 px wide only while ♪ or a MIDI clock sets the tempo), on the GO bar, and a *The 1* tile on Live, key **/**): press
@@ -1003,8 +1039,12 @@ Three more demos come with their own room on the 3D stage:
   *Just GO for the play*: a page named after the play with its GO and its list. A laptop keyboard
   in reach of kids: the padlock's *Locked, keys do nothing (touch only)* makes the button keys do nothing
   while locked, only taps play (Space is still GO, Blackout still wants holding).
-- **When the lights stop getting anything** (the box's Wi-Fi drops, someone closes the box's little
-  window, or it stops answering) a red bar says so at the top, with Reconnect when a tap can fix it.
+- **When the lights stop getting anything** (the box's Wi-Fi drops, someone closes the box page,
+  or it stops answering) a red bar says so at the top, with Reconnect when a tap can fix it. On a
+  tablet or phone a box page that stopped answering is asleep (a tab off screen): the bar says so,
+  with **Open the box page** and the Split View steps (see *Connect your LuxDMX*), and an orange note
+  comes while it's still connected but in the background, when its reports come slow (or its page
+  says it's hidden, a box firmware that reports that).
   While the box's window is trying again by itself there's no button; after 10 seconds of that it
   comes, with **Nothing lights up?** (a window that hung or shows an error page never gets there
   alone, Reconnect opens it afresh; nor a box gone from the network while its window stays open and
@@ -1468,7 +1508,15 @@ Three more demos come with their own room on the 3D stage:
   number keys still play the first page's). The staff page (*Just the looks*) does the same, and
   its message says where the rest went. The GO bar shows what's on, what's next, and the next cue's note (a
   theatre standby: "when the lamp goes off"). While it's open the screen doesn't dim or lock (tablets and laptops
-  that allow it), and phones give a little tick under the finger. A page you made your own keeps
+  that allow it), and phones give a little tick under the finger. Where the browser can't or won't
+  (no screen wake lock: iPadOS before 16.4, a Home Screen app before iPadOS 18.4; refused: battery
+  saver, Low Power Mode) a quiet chip says **Screen may lock** (on a computer *Screen may sleep*, on a phone just the warning sign): a
+  tap says what to do, on a tablet **turn off auto-lock in Settings** for the show (iPad: Display &
+  Brightness, Auto-Lock, Never; Android: Display, Screen timeout) and keep it plugged in. On a tablet
+  that matters more than on a laptop: a locked screen stops the app and the box page with it.
+  **Full screen** is in the bar where the browser can do it; an iPhone or an older iPad can't put a
+  page into full screen at all, so the button isn't there and the ⋯ menu's Full screen says the way
+  that works: put the app on the Home Screen, opened from there it has the whole screen. A page you made your own keeps
   your layout, keys and MIDI; a new look goes on it next to the others, and a list, an effect or a
   group made later shows as "2 new in the show" at the top: one tap puts them on the page (Undo
   takes them off). In Edit a finger moves a control by its grip, the keyboard with Alt+arrows.
@@ -2018,7 +2066,13 @@ Three more demos come with their own room on the 3D stage:
   stop: they follow the song's clock, and the sound is brought back to where that clock is. A
   speaker slow to wake (Bluetooth, a phone): the song starts, and the sound comes in where the song
   is as soon as the device runs; if nothing comes within a second and a half it says *No sound yet*
-  with a **Sound on** button. A call, the screen locked, another app taking the sound, the USB
+  with a **Sound on** button (and it goes when the song stops or another show opens: it stayed over
+  My lights after the demo). **iPad and iPhone, Silent Mode**: there the browser's sound follows
+  the silent setting unless the page says it plays media; the app says so where Safari lets it
+  (Safari 16.4 / 17 on, `navigator.audioSession`), and the songs then play in Silent Mode too.
+  Where it can't (older iPads), nothing in the page can tell the sound is muted, so the first song
+  on an iPad or iPhone says once: *No sound? Silent Mode mutes the browser* (the bell in Control
+  Center, or the switch on the side). A call, the screen locked, another app taking the sound, the USB
   interface pulled: it says *The sound stopped* within a moment, and the sound comes back by itself
   when the device runs again (or when you come back to the page); a tap anywhere, or **Sound on**,
   asks for it again. On Live a *No sound: tap for Sound on* chip stays while it's off. Play wakes
@@ -2977,7 +3031,12 @@ with **Ask the browser again**, and on Safari the seven-day rule in plain words.
 them, Shows also says so next to the backup buttons ("The browser may clear these one day: keep a
 backup"), the top bar's tick is orange with that in its title, and a note says it where you'll see
 it, on **Your show is ready** and on Live, with **Back up all shows** right there (on an iPad or
-iPhone: put the page on the Home Screen, then Safari keeps it). **Got it** puts it off for a week; it
+iPhone: put the page on the Home Screen, then Safari keeps it). **The Home Screen app starts
+empty**: on an iPad or iPhone it keeps its own storage, apart from Safari's, so the shows you made
+in Safari aren't in it. The note walks you through carrying them over: 1. **Back up all shows**,
+in Safari. 2. Share, Add to Home Screen. 3. Open the LuxDMX icon, Shows, **Open a backup**, and
+pick that file. The Home Screen app's first start with none of your shows says the same, once,
+with **Open a backup** on the message. **Got it** puts it off for a week; it
 comes back when a show has had changes in no file for two weeks (the backup nudge below), so the
 next volunteer on the booth laptop sees it too. A show's card says **changed since it was saved as a file** once it has been
 saved as a file (or in a backup) and changed after that.

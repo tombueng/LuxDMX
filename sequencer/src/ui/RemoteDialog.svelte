@@ -82,7 +82,8 @@
         <div class="row"><Icon name="link" /> <span class="grow">{b.name || b.host}</span><button class="primary" onclick={() => b.open()}>Connect</button></div>
       {:else}
         <form class="row" onsubmit={(e) => { e.preventDefault(); if (host.trim()) { const bad = app.addDevice(host.trim()); if (bad) ui.toast(bad, 6000); else host = ''; } else ui.toast('Type your LuxDMX box\'s address first, like 192.168.1.50', 4000); }}>
-          <input bind:value={host} placeholder="its address, e.g. 192.168.1.50" aria-label="LuxDMX address" class="grow" />
+          <input bind:value={host} placeholder="its address, e.g. 192.168.1.50" aria-label="LuxDMX address" class="grow"
+                 autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off" inputmode="url" />
           <button class="primary">Add your LuxDMX</button>
         </form>
       {/each}

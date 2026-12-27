@@ -85,7 +85,7 @@ the topic's spec has one that checks the same thing already: extend it instead o
 Every test fails on an uncaught page error or a Svelte warning (`helpers.ts`), even when its own
 assertions pass. The welcome dialog comes up on every fresh start: `fresh()` closes it
 (`fresh(page, true)` keeps it), `welcome()` opens it again, `demo()` starts the big demo from it on
-the demo beat (a real song would come down from the internet). Touch tests use real touch events (CDP), the MIDI tests a fake Web MIDI input (raw bytes too: clock, Song Position, Song Select, MIDI timecode's quarter frames and full frames), the
+the demo beat (a real song would come down from the internet). Touch tests use real touch events (CDP); `tablet.spec` stands in for an iPad with Chromium, touch, an iPad's user agent and a Safari shim (there's no WebKit here: what only a real iPad shows is said in the spec's head), and puts the box page to sleep by pausing it in the debugger (CDP `Debugger.pause` on the popup, `Debugger.resume` wakes it); the MIDI tests a fake Web MIDI input (raw bytes too: clock, Song Position, Song Select, MIDI timecode's quarter frames and full frames), the
 music tests a 120 BPM kick drum file as Chrome's fake microphone (`scripts/make-test-audio.mjs`); `round26` makes its
 tracks at test time (`src/input/testTracks.ts`, into `test-results/round26-audio/`) and starts a browser of its own for each
 (the fake microphone's file is a launch option).

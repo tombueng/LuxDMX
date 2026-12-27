@@ -3,6 +3,7 @@
 // with its progress (one at a time, cancellable), kept in this browser like a file you load, its
 // tempo, first downbeat, parts and credit coming with it. The timeline view, its song picker and its
 // set list share one of these.
+import { audioForPlayback } from '../../app/platform';
 import { app } from '../../app.svelte';
 import { ui } from '../ui.svelte';
 import { clockOf } from '../../model/timeline';
@@ -27,7 +28,7 @@ export class Songs {
     this.listening = id;
     this.pv.timer = setTimeout(() => this.hush(), 15000);
     if (!s) {
-      try { this.pv.ctx ??= new AudioContext(); } catch { this.hush(); ui.toast("This browser can't play sound here", 3500); return; }
+      try { if (!this.pv.ctx) audioForPlayback(); this.pv.ctx ??= new AudioContext(); } catch { this.hush(); ui.toast("This browser can't play sound here", 3500); return; }
       const ctx = this.pv.ctx, g = ctx.createGain();
       g.gain.value = P.volume; g.connect(ctx.destination); void ctx.resume();
       const stop = playDemo(ctx, g, sectionStarts().find((x) => x.name === 'Drop')!.at - 2 * BAR_S);

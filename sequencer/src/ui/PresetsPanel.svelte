@@ -52,6 +52,7 @@
   function menu(e: MouseEvent, id: string) {
     const p = app.show.presets.find((x) => x.id === id)!;
     const uses = app.presetUses.get(id) ?? 0;
+    const all = app.show.presets, pi = all.indexOf(p);
     ui.openMenu(e, [
       { label: 'Put on the selected lights', icon: 'check', disabled: !app.selected.length, run: () => apply(id) },
       { label: 'Update from the selected lights', icon: 'update', disabled: !app.selected.length, run: () => {
@@ -61,6 +62,9 @@
       ...(p.kind === 'color' ? [{ label: 'Change colour…', icon: 'palette' as const, run: () => (colouring = { id, name: p.name, touched: false }) }] : []),
       { label: 'Rename', icon: 'edit', run: () => (renaming = id) },
       { label: 'Duplicate', icon: 'duplicate', run: () => app.duplicatePreset(id) },
+      // (reordering without a drag: a finger's long press opens this menu, it doesn't drag, R42-5)
+      { label: 'Move earlier', icon: 'left', disabled: pi <= 0, run: () => app.movePreset(id, all[pi - 1].id) },
+      { label: 'Move later', icon: 'right', disabled: pi >= all.length - 1, run: () => app.movePreset(id, all[pi + 2]?.id ?? null) },
       { sep: true },
       { label: uses ? `Delete (${uses} cue${uses > 1 ? 's keep' : ' keeps'} the look)` : 'Delete', icon: 'trash', danger: true, run: () => app.removePresets([p.id]) },
     ]);

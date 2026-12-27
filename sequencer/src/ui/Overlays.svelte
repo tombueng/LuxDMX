@@ -13,6 +13,11 @@
     viaKeys = false;
     if (tip && !(e.target as HTMLElement).closest?.('.holdtip')) tip = null;
     if (ui.menu && !(e.target as HTMLElement).closest('.ctx')) ui.closeMenu();
+    // A finger on something draggable (a cue card, a light, a group, a preset, a song): no native
+    // drag for it. iPad Safari lifts a draggable item on a long press and cancels the pointer, so
+    // "hold it for more" gave a ghost card, not the menu (R42-5). The mouse still drags; a finger
+    // reorders with the grips or the held menu's Move items. Put back when the finger lets go.
+    if (e.pointerType !== 'mouse') holdDrag(e.target);
     if (e.pointerType !== 'touch' || (e.target as HTMLElement).closest?.('[data-no-longpress]')) return;
     const p = { x: e.clientX, y: e.clientY, native: false, target: e.target, t: setTimeout(() => {
       if (!press || press.native) return;
@@ -22,6 +27,22 @@
     }, 550) };
     press = p;
   }
+  let heldDrag: HTMLElement[] = [];
+  function holdDrag(t: EventTarget | null) {
+    letDrag();
+    for (let el = (t as HTMLElement | null)?.closest?.<HTMLElement>('[draggable="true"]'); el; el = el.parentElement?.closest<HTMLElement>('[draggable="true"]') ?? null) {
+      el.draggable = false; el.dataset.dragHeld = '1'; heldDrag.push(el);
+    }
+  }
+  function letDrag() {
+    for (const el of heldDrag) if (el.dataset.dragHeld) { delete el.dataset.dragHeld; el.draggable = true; }
+    heldDrag = [];
+  }
+  const fingerUp = (e: PointerEvent) => { if (e.pointerType !== 'mouse' && heldDrag.length) setTimeout(letDrag, 0); };
+  $effect(() => {
+    window.addEventListener('pointerup', fingerUp, true); window.addEventListener('pointercancel', fingerUp, true);
+    return () => { window.removeEventListener('pointerup', fingerUp, true); window.removeEventListener('pointercancel', fingerUp, true); };
+  });
   // The menu from the keyboard (Menu key, Shift+F10, Enter on a ⋯ button): the first item gets the
   // focus, arrows move, Home/End jump, Enter runs, Escape closes and gives the focus back.
   let menuEl = $state<HTMLDivElement>();

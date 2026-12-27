@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { cueNumber } from '../model/cuenum';
   import type { CueList } from '../model/types';
   import { askReady } from './ready';
@@ -55,13 +56,16 @@
   // jump) the cue, the next one with its standby, and whether it follows by itself; a cue that came
   // by itself (a follow) just its number and name. The words on the bar are no live region any more
   // (each GO read "Now" only, and the next cue never).
-  let said = $state(''), saidKey = '', saidSeq = -1;
+  let said = $state(''), saidKey = '', saidSeq = -1, saidShow = untrack(() => app.showId);
   $effect(() => {
     const key = list && st?.running && !st.releasing ? `${list.id}:${st.at}:${st.stamp}` : list ? `${list.id}:off` : '';
     const seq = app.pressSeq;
     if (key === saidKey) return;
     const first = saidKey === '';
     saidKey = key;
+    // (another show: what was said about the last one goes, "Now 40. Searchlights." from the demo
+    // stayed in the region in a show of 4 PARs, R42-8)
+    if (app.showId !== saidShow) { saidShow = app.showId; said = ''; if (!first) return; }
     if (first || !list) return;                        // (opening Live says nothing)
     const num = (c: typeof now) => (c ? cueNumber(list, list.cues.indexOf(c)) : '');
     if (!now) { said = st?.releasing ? `${list.name} fades out.` : ''; return; }

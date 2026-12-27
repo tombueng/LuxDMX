@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { canFullscreen, how, standalone } from '../app/platform';
   import { askReady } from './ready';
   import { pointer, say } from './pointer.svelte';
   import { keyOf, pageWith } from '../app/pageFor';
@@ -573,13 +574,21 @@
         app.guest.on ? { label: 'End guest mode…', icon: 'unlock', run: () => void app.guest.end() } : { label: 'Guest mode…', icon: 'lock', run: () => { ui.guestKind = 'guest'; ui.modal = 'guest'; } },
         ...(!app.guest.on ? [{ label: 'Sunday volunteer: play only…', icon: 'lock', run: () => { ui.guestKind = 'volunteer'; ui.modal = 'guest'; } }] : []),
         { label: app.show.settings.lockPin ? 'Lock with the PIN…' : 'Lock with a PIN…', icon: 'lock', run: pinLock }] : []),
-      { label: 'Full screen', icon: 'live', run: full },
+      ...(fullOk || !standalone() ? [{ label: 'Full screen', icon: 'live', run: full }] : []),
       { label: 'How live pages work', icon: 'help', run: () => (ui.modal = 'guide') },
     ]);
   }
+  // (where the browser can't, an iPhone or an older iPad: said, with the way that does work, R42-9;
+  // it did nothing at all)
+  const fullOk = canFullscreen();
   function full() {
-    if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen?.().catch(() => { /* refused (an iframe, a phone): stays as it is */ });
+    if (!fullOk) { ui.toast(how('fullscreen'), 9000); return; }
+    const el = document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => void };
+    const d = document as Document & { webkitFullscreenElement?: Element; webkitExitFullscreen?: () => void };
+    if (document.fullscreenElement || d.webkitFullscreenElement) { if (document.exitFullscreen) void document.exitFullscreen().catch(() => {}); else d.webkitExitFullscreen?.(); return; }
+    if (el.requestFullscreen) el.requestFullscreen().catch(() => ui.toast(how('fullscreen'), 9000)); else el.webkitRequestFullscreen?.();
   }
+  function noMidi() { ui.toast(how('midi'), 10000); }
   // the song out of this device's speakers, or not (kept in this browser)
   // Del removes the selected control while editing.
   function editKeys(e: KeyboardEvent) {
@@ -640,7 +649,10 @@
       <p>Fog only runs while you hold it, and never longer than its maximum.</p>
       <p>Songs on the Timeline (a set list): Play, Next song, Next part and Hold part come first (keys <b>,</b> <b>.</b> <b>-</b> <b>=</b>, or a MIDI pedal). Next song never darkens the stage; Sound here switches the song off on this device when the band plays live.</p>
     </Help>
-    {#if midiSupported() && !noEdit}
+    {#if !midiSupported() && !noEdit && !narrow}
+      <!-- (no MIDI in this browser: said, not hidden: a band on an iPad never learnt why, R42-9) -->
+      <button class="ghost midi off" onclick={noMidi} title={how('midi')} data-testid="no-midi">MIDI?</button>
+    {:else if midiSupported() && !noEdit}
       <button class="ghost midi" class:green={midiNames.length > 0} onclick={midiMenu} aria-haspopup="menu" title={midiOn ? midiNames.join(', ') || 'No MIDI controller plugged in' : 'Use a MIDI controller (pads, faders) with this page'}>MIDI{midiOn ? ` · ${midiNames[0] ?? 'nothing plugged in'}` : ''}</button>
     {/if}
     <button class="ghost" class:on={app.remote.on} onclick={() => (ui.modal = 'remote')} title="Play this show from a phone" aria-label="Phone as a remote"><Icon name="phone" /><span>{app.remote.on ? `Phone · ${app.remote.phones}` : 'Phone'}</span></button>
@@ -666,7 +678,7 @@
     <button class="ghost" class:on={ui.dim} aria-pressed={ui.dim} onclick={() => ui.setDim(!ui.dim)} title={ui.dim ? 'Dimmed for the booth: back to full brightness' : 'Dim the screen for a dark booth (this browser keeps it)'} aria-label="Dim the screen"><Icon name="moon" /></button>
     <!-- (and the other way: a laptop in the afternoon sun at an open-air stage, R32-7) -->
     <button class="ghost" class:on={ui.sun} aria-pressed={ui.sun} onclick={() => ui.setSun(!ui.sun)} title={ui.sun ? 'Bright for the sun: back to the dark screen' : 'Bright for the sun: a light screen with black words and a bigger GO, for daylight (this browser keeps it)'} aria-label="Bright for the sun"><Icon name="sun" /></button>
-    {#if !narrow}<button class="ghost" onclick={full} title="Full screen" aria-label="Full screen"><Icon name="live" /></button>{/if}
+    {#if !narrow && fullOk}<button class="ghost" onclick={full} title="Full screen" aria-label="Full screen"><Icon name="live" /></button>{/if}
     <!-- (on a phone Add sits by Done; elsewhere it's in the bar's free room with the hint, so pressing
          Edit moves none of the buttons on the right) -->
     {#if app.editPage && narrow}<button onclick={addMenu} aria-label="Add"><Icon name="plus" /></button>{/if}

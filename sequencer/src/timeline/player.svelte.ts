@@ -16,6 +16,7 @@ import { CROWD_ON, CROWD_VOLUME, LIGHTS_LAG, SOUND_HERE, VOLUME } from '../store
 import { playedAction } from '../model/tempomap';
 import { SongPeaks } from './peaks';
 import { sleptFor, wallNow } from '../app/clock';
+import { appleTouch, audioForPlayback } from '../app/platform';
 
 export interface TimelineHost {
   readonly show: Show;
@@ -261,6 +262,8 @@ export class TimelinePlayer {
   // (undefined: this browser can't make sound here; the show plays on the page's clock)
   private audio(): AudioContext | undefined {
     if (this.ctx) return this.ctx;
+    // (the songs are media: on an iPad or iPhone they play in Silent Mode too, where it can be said, R42-3)
+    this.session = audioForPlayback();
     try { this.ctx = new AudioContext(); } catch { return undefined; }
     const ctx = this.ctx;
     try { ctx.addEventListener?.('statechange', () => this.onState(ctx)); } catch { /* an old browser: watchSound still notices */ }
@@ -409,6 +412,17 @@ export class TimelinePlayer {
     this.segment++; this.segLast = this.last; this.segWhy = 'jumped'; this.wallAt = null;
     this.playing = true;
     if (ctx && this.perfClock) this.waitSound();
+    if (ctx && this.soundHere) this.silentHint();
+  }
+  // An iPad or iPhone whose browser can't be told the songs are media: Silent Mode mutes them while
+  // the lights go on, and nothing in the page can see it (the sound device says it runs). Said once
+  // a visit, the first time a song plays with sound here (R42-3).
+  private session = false;
+  private silentSaid = false;
+  private silentHint() {
+    if (this.silentSaid || this.session || !appleTouch()) return;
+    this.silentSaid = true;
+    ui.toast('No sound? On an iPad or iPhone, Silent Mode mutes the browser: turn it off (the bell in Control Center, or the switch on the side), and check the volume.', 9000);
   }
   // The song's sound from song time `from` on (the file or the demo beat, and the crowd), into the
   // bus; how to stop it. `now`: the context's time that is song time `from`.
@@ -485,7 +499,9 @@ export class TimelinePlayer {
     this.soundQuiet();
     if (said) this.sayBack();
   }
-  private soundQuiet() { this.noSound = false; this.soundLost = false; clearTimeout(this.quietTimer); this.listenTaps(false); }
+  // (and its "No sound yet" goes: about a song that isn't playing any more, it stayed over My lights
+  // after the demo, R42-8)
+  private soundQuiet() { if (this.noSound) ui.untoast('No sound yet'); this.noSound = false; this.soundLost = false; clearTimeout(this.quietTimer); this.listenTaps(false); }
   pause() {
     this.starting = 0; this.token++;
     this.pending = null; this.count = 0; this.countTo = -Infinity; this.relock = null;

@@ -339,6 +339,32 @@ while LuxDMX speaks plain http, which a browser won't mix.
   is less than ten minutes old, and the song with it where it is by now. A cold start (the
   browser restarted, a new tab) puts back this evening's (3 h) from localStorage, the song too:
   the song that was up, at the place it would be at by now if it played on (R40-5).
+- **On a tablet or phone the box page is a tab, and a tab off screen is stopped (R42-1).** iPadOS
+  and Android open `window.open(..., 'width=440,height=320')` as a new tab, not a window. iOS
+  suspends a background tab within seconds (Android Chrome slows its timers, later freezes or
+  discards it), and with it the frames: the box holds the last one or the lights go dark. The app
+  can't keep that page running: nothing in a web page reliably keeps a hidden tab alive (a silent
+  audio loop, a Web Lock or a held WebSocket are all tried by people and all broken by some
+  version of iOS or Chrome), so the app doesn't try and says the truth instead. How it knows:
+  - its page stops answering at all (two hellos unanswered after 3 s of quiet, `Bridge.watch`):
+    `reconnecting` with `asleep` set, told apart from "its socket to the box dropped" (the page
+    says `status: closed`), which really does reconnect by itself. On a tablet (`app/platform.ts`
+    `boxPageIsTab`: an iPhone or iPad, the iPad by "Macintosh" with touch points, or Android) the
+    red bar then says *the box page is asleep*, with **Open the box page** (`window.open` with the
+    same name brings that tab to the front and reloads it; the box remembers the allow) and the
+    Split View steps. On a computer it keeps its old words, a hung window still gets Reconnect.
+  - while still connected: its once-a-second stats coming over 2.5 s apart twice running
+    (`Bridge.backgrounded`), or, from a bridge page that says it, `hidden: true` on any message
+    (`stats`, `status`, or a `{ type: 'visibility', hidden }` of its own): an orange note on a
+    tablet, before it stops.
+  - the app's own tab off screen on a tablet while it sends to the stage: on the way back it says
+    for how long, and that the lights may have held.
+  **Firmware, open:** the bridge page (`src/pages/bridge.html`) doesn't say its visibility yet:
+  adding `hidden: document.hidden` to its `stats` and a `visibility` message on
+  `visibilitychange` lets the app warn the moment the box tab goes to the background, not seconds
+  later from the gaps. And its "Keep this window open" could say "Go back to the sequencer tab,
+  and keep both on screen (Split View)" on a touch device. Both need the user's go (firmware
+  goes out to every box by OTA).
 
 ## Content-Security-Policy and the shared origin
 
@@ -349,7 +375,7 @@ ever slips through, no script from it runs. What it allows, and why:
 | Directive | Allows | For |
 |---|---|---|
 | `default-src` | `'self'` | everything not named below |
-| `script-src` | `'self'` | the app's own modules only: no inline script, no `eval`, nothing from another site |
+| `script-src` | `'self'` | the app's own modules only: no inline script, no `eval`, nothing from another site. The one classic script, `too-old.js` (R42-10: a browser too old for the app says so instead of a blank page; checks `structuredClone`, `Array.at`, `Object.hasOwn`, CSS `color-mix()`, `:has()` and container queries, then the app doesn't start), is a file for that reason |
 | `style-src` | `'self' 'unsafe-inline'` | Svelte and three.js set `style` attributes; CSS can't run code |
 | `img-src` | `'self' data: blob:` | stage pictures and thumbnails (data: URLs), textures out of a 3D venue (blob:) |
 | `font-src` | `'self' data:` | |
@@ -744,7 +770,16 @@ Measured with 48 and 512 heads (My lights, Warm wash + Head circle, 2D, 3 x 6 s,
 
 ## Browser extras
 
-- Web MIDI: a cheap MIDI fader box becomes a desk (and covers the old MIDI request, #20).
+- Web MIDI: a cheap MIDI fader box becomes a desk (and covers the old MIDI request, #20). Not on
+  an iPad or iPhone in any browser (all WebKit): said there, not hidden (R42-9).
+- Per platform (`app/platform.ts`, R42-9): the help that depends on the browser (where the pop-up
+  switch is, how to allow the microphone, MIDI, full screen) comes from one table for a computer,
+  Android and Apple touch devices. Only the words change, never what the app does.
+- iOS Silent Mode (R42-3): `navigator.audioSession.type = 'playback'` before the first
+  AudioContext (Safari 16.4 / 17), so the songs play with the switch on; without it the first song
+  on an Apple touch device says the switch may mute it (the page can't see that).
+- Screen wake lock (R42-4): asked for on Live and whenever something runs; missing or refused
+  shows a quiet chip with what to do (on a tablet: Auto-Lock off).
 - Web Audio: beat detection for sound-to-light, tap tempo from the music.
 - Works offline once loaded (service worker), the show autosaves to IndexedDB, undo/redo.
 

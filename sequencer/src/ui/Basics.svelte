@@ -28,7 +28,7 @@
     const known = have(h);
     if (!known) { const bad = app.addDevice(h); if (bad) { ui.toast(bad, 6000); return; } }
     have(h)?.open();
-    ui.toast(`Trying ${h}: a small window opens. It says Allow when the box is there; "no answer" on its pill means not under that name.`, 7000);
+    ui.toast(`Trying ${h}: the box page opens (a small window, or a tab on a tablet). It says Allow when the box is there; "no answer" on its pill means not under that name.`, 7000);
   }
   const stateOf = (h: string) => { void app.bridgeRev; const b = have(h); return !b ? '' : b.state === 'ready' ? 'found' : b.state === 'opening' || b.state === 'reconnecting' ? 'trying…' : 'no answer'; };
 
@@ -75,7 +75,7 @@
       <ul class="checklist">
         <li>This computer is on the <b>same network</b> as the box: not the guest Wi-Fi, no VPN.</li>
         <li>The box's Wi-Fi is <b>2.4 GHz</b> only; with a cable, the light on its network socket blinks.</li>
-        <li>The browser may block the box's little window: allow pop-ups for this page.</li>
+        <li>The browser may block the box page (a small window, a second tab on a tablet): allow pop-ups for this page.</li>
         <li>The box needs firmware <b>v1.0.293</b> or newer (update it from its own page).</li>
         <li>Power it off and on. Held <b>BOOT</b> while powering on brings the setup Wi-Fi back.</li>
         <li>Another Art-Net or sACN node instead of a LuxDMX: <b>+</b> at the top, <b>Art-Net / sACN from this computer</b> (needs LuxDMX Link).</li>
