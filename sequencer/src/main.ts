@@ -5,14 +5,14 @@ import { ui } from './ui/ui.svelte';
 import './style.css';
 import { BUILD, keepUpToDate } from './pwa';
 import { migrateKept } from './store/kept';
-import { engineShift } from './app/clock';
+import { engineShift, moveWallClock } from './app/clock';
 import { watchInput, watchLongTasks } from './perf/load.svelte';
 
 // Dev builds expose the app state for debugging and the e2e tests' introspection (and the UI's
 // state: a module imported again by its path after a hot reload is another copy).
 // (VITE_EXPOSE=1: a build for the profiler and the offline e2e, which drive it the same way)
 // (the e2e's own handles: the app, the screen's state, and the engine clock, app/clock.ts and e2e/README.md)
-if (import.meta.env.DEV || import.meta.env.VITE_EXPOSE === '1') Object.assign(window, { __luxdmx: app, __ui: ui, __luxdmxClock: { skip: (seconds: number) => app.skipClock(seconds), get shift() { return engineShift(); } } });
+if (import.meta.env.DEV || import.meta.env.VITE_EXPOSE === '1') Object.assign(window, { __luxdmx: app, __ui: ui, __luxdmxClock: { skip: (seconds: number) => app.skipClock(seconds), sleep: (seconds: number) => moveWallClock(seconds), get shift() { return engineShift(); } } });
 
 // how long a press takes to show (the load chip says it when it's slow, R35-9)
 watchInput();

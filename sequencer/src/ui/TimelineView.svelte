@@ -43,6 +43,8 @@
   import { analyzeAudio } from '../timeline/songAnalysis';
   import { findMusic } from './findMusic';
   import { missingText } from '../timeline/missing';
+  import PyroPick from './PyroPick.svelte';
+  import { shotsSaid, LEAD_S } from '../model/pyro';
 
   const P = app.timeline;
   // App.svelte keeps this view while another is shown. Hidden, it rests: the stage isn't drawn
@@ -279,6 +281,7 @@
     if (a.do === 'goto') { const l = app.show.cueLists.find((x) => x.id === a.list), k = l?.cues.findIndex((c) => c.id === a.cue) ?? -1; return l && k >= 0 ? `${cueNumber(l, k)}. ${l.cues[k].name}` : '(gone)'; }
     if (a.do === 'effect') return app.show.effects.find((e) => e.id === a.effect)?.name ?? '(gone)';
     if (a.do === 'burst') return burstLabel(a.attr);
+    if (a.do === 'pyro') return `Pyro: ${shotsSaid(a.shots, (id) => app.pyro.name(id))}`;
     if (a.do === 'blackout') return a.on ? 'Blackout' : 'Blackout off';
     if (a.do === 'off') return 'Everything off';
     if (a.do === 'release') return 'Fade out';
@@ -971,6 +974,15 @@
         </div>
       </div>
     </div>
+    {#if sel}{@const pi = tl?.items.find((i) => i.id === sel && i.do.do === 'pyro')}{#if pi && pi.do.do === 'pyro'}
+      {@const pa = pi.do}
+      <!-- the selected pyro moment's jacks (model/pyro.ts): fired only while the song plays into it -->
+      <div class="pyroedit" aria-label="Pyro moment at {clockOf(pi.at)}">
+        <b>Pyro at {clockOf(pi.at)}</b>
+        <PyroPick shots={pa.shots} label="Jacks of the pyro moment" onchange={(s) => { if (!s.length) return; app.checkpoint(); pa.shots = s; app.markDirty(0); }} />
+        <p class="faint">Fires only while the song plays into it, on stage with Arm on; never from a jump, a scrub or a resume (those count as skipped). The safety goes up {LEAD_S} s before it, so give it that much song after Play.</p>
+      </div>
+    {/if}{/if}
     {#if credit}<p class="credit">♪ {credit.text}{#if credit.s} · <a href={credit.s.licenseUrl} target="_blank" rel="noopener noreferrer">the licence</a> · <a href={credit.s.page} target="_blank" rel="noopener noreferrer">where it's from</a>{/if}</p>{/if}
     <!-- (with no cues there's nothing in the list to drag: it said so all the same) -->
     {#if !items.length && !lists.some((l) => l.cues.length)}<p class="hint empty">No cues yet: record some in Program, then put them on the tracks here. <button class="ghost link" onclick={() => (app.view = 'program')}>Go to Program</button></p>
@@ -981,6 +993,7 @@
 {#if picking}<TimelineSongPicker songs={songsDl} onclose={closePicker} onpicked={() => { picking = false; pps = 0; }} />{/if}
 
 <style>
+  .pyroedit { display: grid; gap: .3rem; padding: .4rem .55rem; border: 1px solid #f33abc66; border-radius: var(--radius); background: var(--panel); max-width: 34rem; }
   .stays { position: absolute; top: 50%; height: 4px; margin-top: -2px; border-radius: 2px; background: var(--c); opacity: .35; pointer-events: none; }
   .lightit { width: 100%; }
   .tlv { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(200px, 250px) minmax(0, 1fr); gap: .55rem; padding: .55rem; }

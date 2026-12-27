@@ -68,7 +68,8 @@ describe('a set list in a file', () => {
     const validate = new Ajv2020({ allErrors: true, strict: false }).compile(schema);
     const s = load({ timeline: song('Whiskey', [cue('a', 1, 'l1', 'c1')]), setlist: { before: [song('Ragazzi')], after: [song('Going to Hell')], between: { list: 'l1', cue: 'c1' }, countIn: 1 } });
     s.pages = [buskingPage(s)];
-    expect(s.pages[0].widgets.filter((w) => w.type === 'song').length).toBe(3);
+    expect(s.pages[0].widgets.filter((w) => w.type === 'song').length).toBe(4);
+    s.timeline!.tc = '01:00:00:00'; s.setlist!.tc = '00:59:00:00';     // (MIDI timecode starts, R40-4)
     const ok = validate(JSON.parse(serializeShow(s)));
     expect(ok ? [] : validate.errors!.map((e) => `${e.instancePath} ${e.message}`)).toEqual([]);
     // (and the schema says what can't be played)

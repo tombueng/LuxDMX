@@ -32,9 +32,9 @@ describe('a new control', () => {
     expect(newWidget(s, 'fog', o)).toMatchObject({ type: 'fog', fixtures: ['f1', 'f2'], max: 10 });
     expect(newWidget(s, 'cuelist', o)).toMatchObject({ type: 'cuelist', list: 'L' });
   });
-  it("the set list's three, each its own id", () => {
+  it("the set list's four (Hold part since R40-7), each its own id", () => {
     const w = songWidgets(id);
-    expect(w.map((x) => (x as { do: string }).do)).toEqual(['play', 'next', 'part']);
-    expect(new Set(w.map((x) => x.id)).size).toBe(3);
+    expect(w.map((x) => (x as { do: string }).do)).toEqual(['play', 'next', 'part', 'hold']);
+    expect(new Set(w.map((x) => x.id)).size).toBe(4);
   });
 });

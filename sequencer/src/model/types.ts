@@ -2,6 +2,8 @@ import type { ScheduleEntry } from './schedule';
 import type { Place } from './sun';
 import type { SetList, Timeline } from './timeline';
 import type { RigPiece, RigSeq } from './rigPieces';
+import type { PyroShot } from './pyro';
+import type { PyroRunRecord } from './pyroRuns';
 // The show model, v1. FORMAT.md documents every field; this file is the source of truth for the
 // types. Everything here is plain data, so a show saves as JSON exactly as it sits in memory, and
 // fields this version doesn't know (from a newer app) survive a load/save untouched.
@@ -72,6 +74,9 @@ export interface FixtureMode {
   channels: Channel[];
   layout?: PixelLayout;   // a ring or a matrix (`cell` says which pixel a channel belongs to)
   laser?: true;           // a laser (every mode of a laser type says so): waits for Arm like a machine (1.10.0)
+  // a pyro ignition node (1.17.0): the protocol it speaks ('openfireworks', model/pyro.ts). Its channels
+  // are written by the sequencer's pyro protocol only (engine/pyro.ts), never by looks or effects.
+  pyro?: 'openfireworks';
 }
 
 export interface FixtureType {
@@ -325,6 +330,9 @@ export interface Cue {
   block?: true;
   // the script page the cue is called from ("34", "12a"), on the cue sheet and in its card (1.13.0)
   page?: string;
+  // pyro (1.17.0): jacks of OpenFireworks nodes fired when this cue is played by its list's GO or a
+  // follow / wait (never by a jump, Back, a flash or the Timeline putting the list on it). model/pyro.ts
+  pyro?: PyroShot[];
 }
 
 export interface CueList {
@@ -378,7 +386,7 @@ export type Widget = WidgetBase & (
   | { type: 'special'; do: 'blackout' | 'releaseAll' | 'tap' | 'one' | 'stopEffects' | 'blinder' | 'drop' | 'fadeOut' | 'nextPage' | 'prevPage' | 'autopilot' | 'energy' | 'haze'; seconds?: number; noFog?: true }   // seconds: fadeOut's time (5); noFog: a Drop without its fog burst; nextPage / prevPage: Live's next or previous page; autopilot / energy / haze (1.11.0): the autopilot on or off, its energy (a tap goes round), the haze on or off
   | { type: 'label' }
   | { type: 'cuelist'; list: string }                                  // a whole list, the way a play is run
-  | { type: 'song'; do: 'play' | 'next' | 'part' }                     // the set list: play / pause the song, next song, next part
+  | { type: 'song'; do: 'play' | 'next' | 'part' | 'hold' }            // the set list: play / pause the song, next song, next part, hold this part (1.17.0)
 );
 
 export interface Page {
@@ -448,6 +456,9 @@ export interface Show {
   notes?: DesignerNote[];
   timeline?: Timeline;              // a song with cues, effects and moments on it (model/timeline.ts): the one that's up
   setlist?: SetList;                // the other songs of the set, before and after it, in order (model/timeline.ts)
+  // what the pyro did in the last runs (1.17.0, model/pyroRuns.ts): each run's shots, fired or why
+  // not, and whether the jack said "fired" afterwards. The newest last, at most 20.
+  pyroRuns?: PyroRunRecord[];
   extensions: Record<string, unknown>;
 }
 

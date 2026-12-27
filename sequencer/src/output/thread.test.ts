@@ -191,3 +191,52 @@ it('the wire and the page agree on an effect at every moment: GO just before the
   expect(checked).toBeGreaterThan(15);
   vi.useRealTimers();
 });
+
+it('the page stalled mid-song: the thread steps the song\'s cues itself, each at its own moment, and skips the page\'s late commands for them (R40-8)', async () => {
+  vi.resetModules();
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+  const sent: number[] = [];
+  const g = globalThis as unknown as { self: unknown; postMessage: unknown };
+  g.self = globalThis; g.postMessage = () => {};
+  await import('./thread');
+  const say = (data: unknown) => (globalThis as unknown as { onmessage: (e: { data: unknown }) => void }).onmessage({ data });
+  const s = emptyShow();
+  s.fixtures.push({ id: 'd', name: 'D', typeId: 'gen-dimmer', mode: '', universe: 0, address: 1, x: 0.5, y: 0.5 } as never);
+  // a list with a cue a second, cue k: dimmer at k + 1; the song steps through them
+  const cues = Array.from({ length: 10 }, (_, k) => ({ id: `c${k}`, name: `C${k}`, values: { d: { intensity: (k + 1) / 255 } }, fade: 0, advance: { mode: 'manual' } }));
+  s.cueLists.push({ id: 'S', name: 'Song', end: 'stop', cues } as never);
+  const items = cues.map((c, k) => ({ id: `i${k}`, at: k, lane: 'list:S', do: { do: 'goto', list: 'S', cue: c.id } }));
+  const port = { postMessage: (m: { data?: Uint8Array }) => { if (m.data) sent.push(m.data[0]); }, close() {} };
+  say({ t: 'init', origin: performance.timeOrigin });
+  say({ t: 'show', json: JSON.stringify(s) });
+  say({ t: 'policy', quiet: false, blind: null });
+  say({ t: 'port', key: 'box', port, outputs: [{ en: true, uni: 0 }] });
+  const now = () => performance.now() / 1000;
+  // the page plays the song from 0: its first cue, and a frame's word on where the song is
+  const t0 = now();
+  say({ t: 'call', m: 'act', a: [items[0].do], at: t0, item: 'i0' });
+  const beat = (done: number, withItems = false) => say({ t: 'song', run: 1, playing: true, pos: done, at: t0 + done, rate: 1, done, ...(withItems ? { items } : {}) });
+  beat(0, true);
+  for (let k = 0; k < 20; k++) { vi.advanceTimersByTime(25); beat((k + 1) * 0.025); }
+  expect(sent.at(-1)).toBe(1);
+  // the page stalls 4 s (nothing from it): the wire goes on through cues 1, 2, 3, 4 on time
+  const seen: number[] = [];
+  for (let k = 0; k < 160; k++) { vi.advanceTimersByTime(25); seen.push(sent.at(-1)!); }
+  expect(sent.at(-1)).toBe(5);                                  // 4.5 s into the song: cue 4
+  // (cue 2 came within a frame or two of 2 s: index of the first frame showing 3)
+  const at3 = seen.indexOf(3);
+  expect(Math.abs((0.5 + (at3 + 1) * 0.025) - 2)).toBeLessThan(0.15);
+  // the page comes back: its late commands for the cues the thread did change nothing (a jump
+  // back to cue 1 would show as 2)
+  for (const k of [1, 2, 3, 4]) say({ t: 'call', m: 'act', a: [items[k].do], at: now() - 0.25, item: `i${k}` });
+  beat(4.5);
+  vi.advanceTimersByTime(50);
+  expect(sent.at(-1)).toBe(5);
+  // and on: the page's own command for the next cue is applied as ever
+  vi.advanceTimersByTime(475);
+  say({ t: 'call', m: 'act', a: [items[5].do], at: now(), item: 'i5' });
+  beat(5);
+  vi.advanceTimersByTime(50);
+  expect(sent.at(-1)).toBe(6);
+  vi.useRealTimers();
+});

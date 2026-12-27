@@ -14,6 +14,7 @@
   import { surfaceFromPlan } from '../model/surfaceFromPlan';
   import { perPixel, pxPerUniChoices, spansOf } from '../model/pixelLayout';
   import PixelShapeMaker from './PixelShapeMaker.svelte';
+  import { DEFAULT_UNIVERSE, isPyro } from '../model/pyro';
   import { GENERIC, KIND_LABEL, bestMode, caps, kindOf, lightName, modeOf, typeLabel } from '../model/library';
   import { fetchType, isOffline, keepForOffline, keptFixtures, loadCatalog, POPULAR_MAKERS, sawOnline, search, type Entry } from '../library/catalog';
   import { ATTR_LABEL } from './attrs';
@@ -294,6 +295,9 @@
     // a ring or a matrix: one, called what it is
     const shape = modeOf(t, '')?.layout;
     if (shape) { count = 1; if (t?.source === 'generic') name = shape.kind === 'matrix' ? 'Matrix' : shape.rings.length > 1 ? 'Disc' : 'Ring'; }
+    // a pyro node: one, on a universe of its own (100 by default, Art-Net 100 / sACN 101), never in
+    // the lights' universe (model/pyro.ts DEFAULT_UNIVERSE)
+    if (isPyro(modeOf(t, ''))) { count = 1; universe = DEFAULT_UNIVERSE; address = null; return; }
     // (the box said where its pixel port is: a pixel light goes there, the first free universes on
     // it; a DMX light picked after one leaves the pixel port for a DMX output, R39-4)
     const u = app.boxUnis(), m = modeOf(t, given ? mode : '');

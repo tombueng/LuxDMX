@@ -9,28 +9,36 @@ import { due, songName, songsOf, spanOf, type Timeline, type TimelineAction, typ
 import { CrowdSound } from '../audio/crowd';
 import { ui } from '../ui/ui.svelte';
 import { DEMO_BPM, DEMO_SECONDS, demoPeaks, playDemo } from './beat';
-import { beatAfter, partAfter, partsOf, startOf, type Part } from './gig';
+import { barAfter, partAfter, partAt, partsOf, startOf, type Part } from './gig';
+import { beatAt, timeOfBeat } from '../model/tempomap';
 import { contentKey, getSong, isContentKey, putSong, songKeys } from '../store/audio';
 import { CROWD_ON, CROWD_VOLUME, LIGHTS_LAG, SOUND_HERE, VOLUME } from '../store/kept';
 import { playedAction } from '../model/tempomap';
 import { SongPeaks } from './peaks';
+import { sleptFor, wallNow } from '../app/clock';
 
 export interface TimelineHost {
   readonly show: Show;
   readonly showId: string;
   checkpoint(): void;
   markDirty(delay?: number): void;
-  // (`ago`: how long ago it was due, seconds: done as of that moment, R39-1)
-  doTimeline(a: TimelineAction, catchUp: boolean, ago?: number): void;
+  // (`ago`: how long ago it was due, seconds: done as of that moment, R39-1; `item`: the item's id,
+  // so the output thread knows the commands for one it did itself in a stall, R40-8)
+  doTimeline(a: TimelineAction, catchUp: boolean, ago?: number, item?: string): void;
   // the stage as it is at t. soft: lists without a cue there keep what they have (playing from the
   // top: never a dark moment); playing: the song goes on from there at once
   putTimelineState(t: number, soft?: boolean, playing?: boolean): void;
   timelinePaused?(): void;            // stopped in the middle: the stage stays the song's there
   timelineOver?(): void;              // at its end, or put back to its start: nothing of it goes on
   songEnded?(): void;                 // the song played to its end by itself
+  // the computer slept while the song played (R40-10): it went on to where it is now (`to`, or its
+  // end), `lost` seconds on; said
+  songSlept?(lost: number, to: number, ended: boolean): void;
   // Play pressed on a song whose music isn't here (R33-2): asked what to do (find the file, or play
   // the lights without it); playSilent(fresh) goes on without it
   musicMissing?(fresh: boolean): void;
+  // a pyro moment the song passed while a part was held or looped (R40-7): never handed on, noted
+  pyroHeld?(item: string): void;
 }
 
 // a song picked for one show that arrived after another was opened
@@ -70,7 +78,7 @@ export class TimelinePlayer {
   crowdVolume = $state(CROWD_VOLUME.get());
   crowdOn = $state(CROWD_ON.get());
   count = $state(0);                  // counting in: the click it's on (1, 2, 3, 4), else 0
-  // Next part, waiting for its beat: when (on the song's clock) and where to
+  // Next part, waiting for the next bar line: when (on the song's clock) and where to
   pending = $state<{ at: number; to: Part } | null>(null);
   clock = 0;                          // the song's clock as the last tick had it (below 0 while counting in)
   private countTo = -Infinity;        // the first downbeat a count-in leads to
@@ -335,6 +343,7 @@ export class TimelinePlayer {
   // jump or a scrub fires nothing at the spot it lands on
   async play(fresh = true) {
     if (this.playing || this.starting) return;
+    const press = fresh;
     // (right where a jump or a scrub landed: a moment there was jumped to, not played into. Play
     // goes on from just after it: Go to a CO2 moment, Space, doesn't fire the CO2. Back at the very
     // start it's the song from the top: what's on the start happens.)
@@ -359,15 +368,19 @@ export class TimelinePlayer {
     this.starting = 0;
     const tl = this.ensure();                               // (this show's, as it is now)
     const span = spanOf(tl);
-    if (this.position >= span.to - 0.05) { this.position = span.from; this.top = true; }
+    // (at the end: a press plays it again from the top; a restart after a jump, a reload or a
+    // Continue from the DAW stays there, never the song from the top, R40-2)
+    if (this.position >= span.to - 0.05) { if (!press) return; this.position = span.from; this.top = true; }
     // From the top (Play at the very start, after Next song, after the end): on the band's "one", a
     // beat before the first downbeat or after a bar of clicks (gig.ts). What's placed before that
     // point happens at the press, as if the silence played; nothing is released first (the look
     // that's up stays up: never a dark moment between songs). With time before the song, the show
     // starts there (the clicks, if any, still lead into the song).
     const atTop = this.position <= span.from + 1e-6 || (this.top && this.position === 0);
-    const top = fresh && atTop ? startOf(tl, this.app.show.setlist?.countIn) : undefined;
-    const from = top ? Math.min(span.from < 0 ? span.from : top.from, top.from) : this.position;
+    // (following a clock: where the clock is by now, no count-in: the DAW counts; R40-1)
+    const top = fresh && atTop && !this.ext && !this.plain ? startOf(tl, this.app.show.setlist?.countIn) : undefined;
+    this.plain = false;
+    const from = this.ext ? Math.max(span.from, Math.min(span.to, this.extNow())) : top ? Math.min(span.from < 0 ? span.from : top.from, top.from) : this.position;
     this.top = false;
     // No running audio clock yet (a sound device slow to wake, a browser waiting for a tap): the
     // show starts on the page's own clock, silently, and the sound comes in where the song is as
@@ -392,6 +405,7 @@ export class TimelinePlayer {
     this.countN = top?.clicks.length ?? 0;
     this.last = top ? Math.min(from, 0) - 1e-3 : fresh ? from - 1e-3 : from;
     this.clock = from; this.position = Math.max(span.from, from);
+    this.segment++; this.segLast = this.last; this.segWhy = 'jumped'; this.wallAt = null;
     this.playing = true;
     if (ctx && this.perfClock) this.waitSound();
   }
@@ -403,6 +417,7 @@ export class TimelinePlayer {
     const tl = this.tl, stops: (() => void)[] = [];
     if (!tl) return undefined;
     const a0 = from + this.lagS;
+    this.soundBuf = this.buffer && tl.audio ? this.buffer : undefined;
     if (this.buffer && tl.audio) {
       const src = ctx.createBufferSource(); src.buffer = this.buffer; src.connect(this.out());
       if (a0 < 0) src.start(now - a0, 0); else src.start(0, a0);     // (counting in: it comes in after the clicks)
@@ -472,40 +487,85 @@ export class TimelinePlayer {
   private soundQuiet() { this.noSound = false; this.soundLost = false; clearTimeout(this.quietTimer); this.listenTaps(false); }
   pause() {
     this.starting = 0; this.token++;
-    this.pending = null; this.count = 0; this.countTo = -Infinity;
+    this.pending = null; this.count = 0; this.countTo = -Infinity; this.relock = null;
     if (!this.playing) return;
     this.soundQuiet();
+    this.wallAt = null;
     this.position = Math.max(this.start, Math.min(this.end, this.now()));
     this.stopSound?.(); this.stopSound = undefined;
     this.playing = false;
     this.app.timelinePaused?.();
   }
   // another song is up: stopped at its very start, nothing waiting (and no part of the last one looping)
-  reset() { this.pause(); this.position = this.start; this.clock = this.position; this.landed = Number.NaN; this.missing = ''; this.missingWhy = ''; this.top = true; this.loop = null; this.app.timelineOver?.(); }
+  reset() { this.pause(); this.ext = null; this.follow = ''; this.position = this.start; this.clock = this.position; this.landed = Number.NaN; this.missing = ''; this.missingWhy = ''; this.top = true; this.loop = null; this.endHold(); this.app.timelineOver?.(); }
   // A part of the song played over and over while it's worked on (Loop this part): at its end, back
   // to its start, as a jump (the stage as it is there, no moment fires on the way back). Only when
   // playing reaches its end: a jump past it plays on from there. Not kept with the show.
   loop = $state<{ name: string; from: number; to: number } | null>(null);
   // (a show opened, another song file: Play starts from the top)
-  stop() { this.pause(); this.top = true; this.app.timelineOver?.(); }
+  stop() { this.pause(); this.ext = null; this.follow = ''; this.top = true; this.endHold(); this.app.timelineOver?.(); }
   // after a reload: where the song was (and going on if it was playing). Without a click on the
   // page the browser may keep it silent: the first touch brings the sound in where it is.
+  // The stage is the song's for now at once, before the first frame goes out (the lists put back
+  // from before the reload were what was on when it went: 1.4 s of that look after a crash, R40-9),
+  // and the song runs on from that moment, on the page's clock, without waiting for anything. It
+  // used to start through play(), which first reads the song and waits up to 0.4 s for the sound
+  // device: the stage stood on the resumed cue meanwhile, and when the song passed a cue in that
+  // window the box got a frame or two of the cue before (R40-9b). The sound comes in where the song
+  // is once the device runs and the file is read (bringBack, soundWith).
   resumeAt(pos: number, playing: boolean) {
     if (!this.tl) return;
     this.position = Math.max(this.start, Math.min(this.end, pos));
     this.top = false;
     if (!playing || this.position >= this.end - 0.05) { this.putState(this.position); return; }
-    // (the first touch brings the sound in where the song is: waitSound)
-    void this.play(false);
+    this.runFrom(this.position);
+  }
+  // Playing from `from` this very moment, on the page's own clock: what play() does once it has
+  // waited, minus the waiting (no count-in, nothing at the spot itself happens: it was jumped to).
+  private runFrom(from: number) {
+    this.starting = 0;
+    const go = ++this.token;
+    this.landed = Number.NaN; this.plain = false;
+    try { this.stopSound?.(); } catch { /* gone */ }
+    this.stopSound = undefined; this.soundBuf = undefined;
+    this.perfClock = true; this.startedAt = performance.now() / 1000 - from;
+    this.ctxSeen = { at: -1, perf: performance.now() }; this.soundLost = false;
+    this.putState(from, false, true);
+    this.countTo = -Infinity; this.countN = 0;
+    this.last = from; this.clock = from; this.position = from;
+    this.segment++; this.segLast = from; this.segWhy = 'jumped'; this.wallAt = null;
+    this.playing = true;
+    // the sound: woken (the first touch brings it in if the browser holds it back: waitSound)
+    const ctx = this.audio();
+    if (ctx) { this.wake(); this.waitSound(); }
+    // the song's file, read meanwhile: in where the song is by then. (No music here: it played
+    // without it before the reload, it goes on without it, nothing asked.)
+    void this.prepare().then(() => {
+      if (this.token !== go || !this.playing) return;
+      const tl = this.tl;
+      if (this.missing && tl?.audio) this.silentOk.add(tl);
+      this.soundWith();
+    }, () => undefined);
+  }
+  // The decoded song came after the sound had started without it: in, where the song is now.
+  private soundBuf: AudioBuffer | undefined;
+  private soundWith() {
+    const ctx = this.ctx;
+    if (!this.playing || this.perfClock || !ctx || ctx.state !== 'running' || !this.buffer || this.soundBuf === this.buffer) return;
+    try { this.stopSound?.(); } catch { /* gone */ }
+    this.stopSound = this.sound(ctx, this.now());
   }
   toggle() { if (this.playing) this.pause(); else void this.play(); }
   // Played from t as if Play were pressed there (a MIDI Start, R33-5): what's placed right at t happens
-  playFrom(t: number) {
+  // `plain`: from exactly there, no count-in and no beat before the downbeat (the DAW counts in)
+  playFrom(t: number, plain = false) {
     this.pause();
     this.position = Math.max(this.start, Math.min(this.end, t));
     this.top = false; this.landed = Number.NaN;
+    this.plain = plain;
     void this.play(true);
   }
+  private plain = false;
   // The song that's up plays without its music this time (asked for: Play without music). Lights
   // and moments on the song's clock as ever. Kept until the show is opened again.
   private silentOk = new WeakSet<object>();
@@ -578,13 +638,84 @@ export class TimelinePlayer {
   soundLost = $state(false);
   // (the warnings about it go, and it's said that it's back)
   private sayBack() { ui.untoast('No sound yet'); ui.untoast('The sound stopped'); ui.toast('The sound is back', 2500); }
+  // One stretch of playing without a jump (a Play, a restart after a jump or a scrub, a resume after a
+  // reload, a jump to a followed clock): counts up with each, and from where on its items are due
+  // (`segLast`: the items after it). The pyro goes by it (app/pyro.svelte.ts): what's before it is
+  // skipped, never fired late.
+  segment = 0;
+  segLast = 0;
+  segWhy: 'jumped' | 'slept' = 'jumped';  // why what's before segLast didn't play: a jump, or the computer slept (R40-10)
   // where the song was at a moment on the page's clock (performance.now() ms; a key's or a tap's own
   // time): a press handled late still lands where it was pressed. Playing only.
   get runs() { return this.token; }        // (counts every start and stop: one play of the song is one value)
   // (never past what the clock has played yet: a thing put there now would be played once more by
   // the next tick, a look pressed twice)
   timeAt(perfMs: number): number { return Math.max(this.start, Math.min(this.end, this.last, this.now() - Math.max(0, performance.now() - perfMs) / 1000)); }
-  private now() { return this.perfClock ? performance.now() / 1000 - this.startedAt : this.ctx ? this.ctx.currentTime - this.startedAt : this.position; }
+  private now() { return this.ext ? this.extNow() : this.ownNow(); }
+  // the player's own clock: the sound device's, or the page's
+  private ownNow() { return this.perfClock ? performance.now() / 1000 - this.startedAt : this.ctx ? this.ctx.currentTime - this.startedAt : this.position; }
+
+  // ---- following a clock from outside (R40-1)
+  // A followed MIDI clock says where the song is at every tick (app.chaseClock): the song's place is
+  // the clock's, a function of its tick count, not of how long it has been playing. Between two ticks
+  // it runs on at the clock's tempo, at most `max` seconds (a tick and a half): a clock that stalls
+  // stalls the song with it.
+  private ext: { pos: number; at: number; rate: number; max: number } | null = null;
+  get followed() { return !!this.ext; }
+  // how fast the song's clock runs against the page's (1, or the followed clock's tempo against the song's)
+  get rate() { return this.ext?.rate ?? 1; }
+  // what Live says: following the clock, it was somewhere else and the song jumped there, or it went
+  // quiet and the song waits for it
+  follow = $state<'' | 'on' | 'resynced' | 'lost'>('');
+  resyncs = 0;                        // (how often it jumped to the clock, for the tests and the chip)
+  private followTimer: ReturnType<typeof setTimeout> | undefined;
+  private extNow(p = performance.now()) { const e = this.ext!; return e.pos + Math.min(e.max, Math.max(0, (p - e.at) / 1000)) * e.rate; }
+  // the clock says the song is at `pos` at `at` (performance.now() ms). Further from where the song
+  // is than this, it's a jump (a loop in the DAW, a locate without a Song Position, the song having
+  // run on its own): the stage as it is there, nothing in between fired.
+  static readonly RESYNC = 0.1;
+  chase(pos: number, at: number, rate = 1, max = 0.03) {
+    const was = this.playing ? this.now() : NaN;
+    this.ext = { pos, at, rate: Number.isFinite(rate) && rate > 0 ? Math.min(4, rate) : 1, max };
+    if (this.follow !== 'resynced') this.follow = 'on';
+    if (!this.playing || !Number.isFinite(was)) return;
+    if (Math.abs(this.extNow() - was) > TimelinePlayer.RESYNC) this.resyncTo(this.extNow());
+  }
+  // playing: the song jumps to t (where the clock is) as a jump does, the sound with it; said
+  resyncTo(t: number) {
+    if (!this.playing) return;
+    const tl = this.tl;
+    if (!tl) return;
+    const to = Math.max(this.start, Math.min(this.end, t));
+    this.pending = null;
+    // (the lights holding their look, R40-7: they stay as they are, only the song's place moves)
+    if (!this.frozen) this.putState(to, false, true);
+    this.last = to; this.clock = to; this.position = to;
+    this.segment++; this.segLast = to; this.segWhy = 'jumped';
+    this.soundAt(to);
+    this.resyncs++;
+    this.follow = 'resynced';
+    clearTimeout(this.followTimer);
+    this.followTimer = setTimeout(() => { if (this.follow === 'resynced') this.follow = this.ext ? 'on' : ''; }, 3000);
+  }
+  // nothing to follow any more (Stop, the clock gone, following switched off): the song's own clock
+  // from where it is
+  unfollow() {
+    if (!this.ext) { this.follow = ''; return; }
+    const t = this.playing ? this.extNow() : this.position;
+    this.ext = null; this.follow = ''; clearTimeout(this.followTimer);
+    if (this.playing) { this.startedAt = this.perfClock || !this.ctx ? performance.now() / 1000 - t : this.ctx.currentTime - t; this.soundAt(t); }
+  }
+  // the sound from song time t on, now (a jump to the clock); the player's own clock moved with it
+  private soundAt(t: number) {
+    const ctx = this.ctx;
+    this.soundMovedAt = performance.now();
+    if (this.perfClock || !ctx || ctx.state !== 'running') { this.startedAt = performance.now() / 1000 - t; return; }
+    try { this.stopSound?.(); } catch { /* gone */ }
+    this.startedAt = ctx.currentTime - t;
+    this.stopSound = this.sound(ctx, t);
+  }
+  private soundMovedAt = -1e9;
 
   // every app tick: what's due since the last one
   tick() {
@@ -593,24 +724,51 @@ export class TimelinePlayer {
     const tl = this.tl;
     if (!tl) { this.pause(); return; }
     this.watchSound();
+    // the computer slept (R40-10): the wall clock went on, the song's own clock didn't
+    if (this.wakeCheck()) return;
     const t = this.now();
-    // Next part, its beat come: what's placed before the beat plays, then the jump (what it jumps
+    // (following a clock: the sound kept with it, brought back when it's more than a few frames off,
+    // at most once a second; the lights never wait for the sound)
+    if (this.ext && !this.perfClock && this.stopSound && performance.now() - this.soundMovedAt > 1000 && Math.abs(this.ownNow() - t) > 0.08) this.soundAt(t);
+    // Next part, its bar line come: what's placed before it plays, then the jump (what it jumps
     // over doesn't happen, like any jump)
-    const p = this.pending;
-    if (p && t >= p.at) {
-      for (const i of due(tl.items, this.last, p.at)) this.app.doTimeline(playedAction(tl, i), false, t - i.at);
-      this.pending = null;
-      this.seek(Math.min(this.end, p.to.at + (t - p.at)));
-      return;
+    // (a hold pressed on the song's own clock, then a DAW's clock taking over: the DAW decides where
+    // the song is, so the hold becomes the lights' own, R40-7)
+    if (this.hold && this.ext && !this.hold.light) { this.hold = { ...this.hold, light: true }; this.holdRev++; }
+    // the lights holding their look while a followed clock goes on (R40-7): nothing on the song
+    // happens, a pyro moment among it is noted as held; let go, on the bar line the stage is put where
+    // the song is by then, as a jump
+    if (this.frozen) {
+      if (this.relock !== null && t >= this.relock) {
+        this.relock = null; this.holdRev++;
+        const to = Math.max(this.start, Math.min(this.end, t));
+        this.putState(to, false, true);
+        this.last = to; this.clock = to; this.position = to;
+        this.segment++; this.segLast = to; this.segWhy = 'jumped';
+        return;
+      }
+      for (const i of due(tl.items, this.last, t)) if (i.do.do === 'pyro') this.app.pyroHeld?.(i.id);
+    } else {
+      const p = this.pending;
+      if (p && t >= p.at) {
+        for (const i of due(tl.items, this.last, p.at)) this.play1(tl, i, t);
+        this.pending = null;
+        this.jumpTo(Math.min(this.end, p.to.at + (t - p.at)));
+        return;
+      }
+      // a part going round (Hold this part on Live, or Loop this part on the Timeline)
+      const h = this.hold, lp = h && !h.light ? h : this.loop;
+      if (lp && this.last < lp.to && t >= lp.to) {
+        // (what's placed before its end plays; what starts the next part doesn't)
+        for (const i of due(tl.items, this.last, lp.to - 1e-3)) this.play1(tl, i, t);
+        this.wrapped.push({ from: lp.from, to: lp.to });
+        if (h && lp === h) this.holdWraps++;
+        this.holdRev++;
+        this.jumpTo(lp.from + Math.min(t - lp.to, 0.2));
+        return;
+      }
+      for (const i of due(tl.items, this.last, t)) this.play1(tl, i, t);
     }
-    const lp = this.loop;
-    if (lp && this.last < lp.to && t >= lp.to) {
-      // (what's placed before its end plays; what starts the next part doesn't)
-      for (const i of due(tl.items, this.last, lp.to - 1e-3)) this.app.doTimeline(playedAction(tl, i), false, t - i.at);
-      this.seek(lp.from + Math.min(t - lp.to, 0.2));
-      return;
-    }
-    for (const i of due(tl.items, this.last, t)) this.app.doTimeline(playedAction(tl, i), false, t - i.at);
     this.last = t; this.clock = t;
     this.count = t < this.countTo ? Math.max(1, this.countN - Math.ceil((this.countTo - t) * (tl.bpm ?? 120) / 60 - 1e-6) + 1) : 0;
     const span = spanOf(tl);
@@ -624,8 +782,122 @@ export class TimelinePlayer {
       this.app.songEnded?.();
     }
   }
-  // Next part: on the song's next beat (at once while it's stopped), a jump to the start of the part
-  // after the one it's in; pressed again while it waits, the part after that. What it jumps over
+  // ---- the computer slept (R40-10)
+  // A real OS sleep (a lid closed, the battery saver) stops the page's clock and the sound device's,
+  // so by its own clock the song would go on where it stopped. The rule: the song is where it would
+  // be by the wall clock, as if it had played on (the band's backing track did, or the audience's
+  // clock did): its place when it slept plus the time it slept, round its held or looped part, through
+  // a Next part that was waiting; past its end it's at its end, as having played out. Put there as a
+  // jump: nothing it slept over happens, a pyro moment among it is skipped (noted as slept). A song
+  // following a clock from outside isn't moved here: that clock says where it is.
+  private wallAt: { wall: number; pos: number } | null = null;
+  wakeCheck(): boolean {
+    if (!this.playing || this.ext) { this.wallAt = null; return false; }
+    const wall = wallNow(), pos = this.rawNow(), was = this.wallAt;
+    this.wallAt = { wall, pos };
+    if (!was) return false;
+    const lost = sleptFor(wall, was.wall, pos, was.pos);
+    if (!lost) return false;
+    this.slept(lost);
+    return true;
+  }
+  // the clock the song's own clock runs on, without its start (a seek or a resume moves the start,
+  // never this one): what stands still while the computer sleeps
+  private rawNow() { return this.perfClock || !this.ctx ? performance.now() / 1000 : this.ctx.currentTime; }
+  // where the song would be `lost` seconds on from t, had it played on (see above)
+  whereAfter(t: number, lost: number): number {
+    let to = t + lost;
+    const p = this.pending;
+    if (p && to >= p.at) to = p.to.at + (to - p.at);
+    const h = this.hold, lp = h && !h.light ? h : this.loop;
+    if (lp && lp.to - lp.from > 0.05 && t < lp.to + 1e-6 && to >= lp.to) to = lp.from + ((to - lp.from) % (lp.to - lp.from));
+    return to;
+  }
+  private slept(lost: number) {
+    const tl = this.tl;
+    if (!tl) return;
+    const t = this.clock, end = spanOf(tl).to;
+    const to = Math.min(end, this.whereAfter(t, lost));
+    this.pending = null;
+    this.putState(to, false, true);
+    this.last = to; this.clock = to; this.position = to;
+    this.segment++; this.segLast = to; this.segWhy = 'slept';
+    this.soundAt(to);
+    this.wallAt = { wall: wallNow(), pos: this.rawNow() };
+    const ended = to >= end - 1e-6;
+    this.app.songSlept?.(lost, to, ended);
+    // (played out meanwhile: the end, as when it plays to it, the next tick)
+  }
+
+  // A jump while it plays (Next part's bar line come, a part going round): the stage as it is there,
+  // the sound from there, playing on at once (no pause between: the safety of a pyro moment coming
+  // right after stays as it is). What it jumps over, or lands right on, doesn't happen.
+  private jumpTo(to: number) {
+    this.putState(to, false, true);
+    this.last = to; this.clock = to; this.position = Math.max(this.start, Math.min(this.end, to));
+    this.segment++; this.segLast = to; this.segWhy = 'jumped';
+    this.landed = Number.NaN;
+    this.soundAt(to);
+    this.wallAt = null;
+  }
+
+  // one thing on the song, played as the clock passes it. A pyro moment in a part that has gone
+  // round (held or looped) fires at most once: the first time through, never again on a repeat, and
+  // never from the jump back (R40-7)
+  private play1(tl: Timeline, i: TimelineItem, t: number) {
+    if (i.do.do === 'pyro' && this.pyroHeldAt(i.at)) { this.app.pyroHeld?.(i.id); return; }
+    this.app.doTimeline(playedAction(tl, i), false, t - i.at, i.id);
+  }
+  // a pyro moment at song time `at` won't fire now: the lights hold, or its part went round already
+  pyroHeldAt(at: number) { return this.frozen || this.wrapped.some((w) => at >= w.from - 1e-6 && at < w.to); }
+
+  // ---- Hold this part (R40-7): the band vamps
+  // On the song's own clock the part goes round: at its end (its start plus whole bars) back to its
+  // start, as a jump, the sound with it, until it's let go; let go, the song goes on into the next
+  // part at the next bar line (in the part's last bar: it simply plays on). Following a DAW's clock
+  // (MIDI clock or timecode) the DAW decides where the song is, so the hold is the lights' own: the
+  // look and the effects stay as they are (the effects on the beat), nothing on the song happens;
+  // let go, on the next bar line the stage is put where the song is by then. Not kept with the show.
+  hold = $state<{ name: string; from: number; to: number; light: boolean } | null>(null);
+  holdWraps = 0;                      // times round since it was held
+  holdRev = 0;                        // counts every change of the hold (the pyro's window looks again)
+  private relock: number | null = null;   // a lights-only hold let go: the bar line the stage goes back to the song on
+  private wrapped: { from: number; to: number }[] = [];   // the parts that went round in this run
+  get frozen() { return !!this.hold?.light || this.relock !== null; }
+  get relocking() { return this.relock !== null; }
+  // held now, or let go now; what it held (undefined: no song)
+  toggleHold(cueName?: (i: TimelineItem) => string): { held: boolean; part: Part; light: boolean } | undefined {
+    const tl = this.tl;
+    if (!tl) return undefined;
+    const h = this.hold;
+    if (h) { this.releaseHold(cueName); return { held: false, part: { name: h.name, at: h.from }, light: h.light }; }
+    const parts = partsOf(tl, cueName), at = this.playing ? Math.max(this.start, this.now()) : this.position;
+    const cur = partAt(parts, at), next = partAfter(parts, at);
+    const from = cur?.at ?? 0;
+    const to = holdEnd(tl, from, next?.at ?? tl.duration);
+    const light = !!this.ext;
+    this.pending = null;
+    this.relock = null;
+    this.hold = { name: cur?.name || (cur ? '' : 'the start'), from, to, light };
+    this.holdWraps = 0; this.holdRev++;
+    return { held: true, part: cur ?? { name: '', at: from }, light };
+  }
+  // let go: into the next part at the next bar line (see above)
+  releaseHold(cueName?: (i: TimelineItem) => string) {
+    const h = this.hold, tl = this.tl;
+    this.hold = null; this.holdRev++;
+    if (!h || !tl || !this.playing) return;
+    const t = this.now(), bar = barAfter(tl, t);
+    if (h.light) { this.relock = Math.max(t, bar); return; }
+    if (h.to >= this.duration - 0.05 || bar >= h.to - 0.05 || t >= h.to) return;
+    const next = partAfter(partsOf(tl, cueName), h.from);
+    this.pending = { at: bar, to: { name: next?.name ?? '', at: h.to } };
+  }
+  private endHold() { this.hold = null; this.relock = null; this.holdWraps = 0; this.wrapped = []; this.holdRev++; }
+
+  // Next part: on the song's next bar line (at once while it's stopped), a jump to the start of the
+  // part after the one it's in, so the song (and a backing track played here) comes in on a 1 with
+  // the band, not two beats off (R40-6; it waited for the next beat before); pressed again while it waits, the part after that. What it jumps over
   // never fires. Undefined: there's no part after it. `cueName`: what a cue placed on a song
   // without parts is called.
   nextPart(cueName?: (i: TimelineItem) => string): Part | undefined {
@@ -634,12 +906,21 @@ export class TimelinePlayer {
     // (in the time before the song: the song's first part; counting in: the one after it)
     const to = partAfter(partsOf(tl, cueName), this.pending?.to.at ?? (this.playing ? Math.max(this.start, this.now()) : this.position));
     if (!to) return undefined;
-    if (this.playing) this.pending = { at: this.pending?.at ?? beatAfter(tl, this.now()), to };
+    if (this.playing) this.pending = { at: this.pending?.at ?? barAfter(tl, this.now()), to };
     else this.seek(to.at);
     return to;
   }
   // the stage as the timeline says it is at t (its lists, effects, moments, blackout)
   private putState(t: number, soft = false, playing = false) { if (this.tl?.items.length) this.app.putTimelineState(t, soft, playing); }
+}
+
+// Where a held part goes round: its start plus whole bars (at least one), the nearest to where the
+// next part starts, so the song comes back on a downbeat. No tempo: the next part's start itself.
+export function holdEnd(tl: Timeline, from: number, to: number): number {
+  const b0 = beatAt(tl, from), b1 = beatAt(tl, to);
+  if (b0 === undefined || b1 === undefined) return to;
+  const bars = Math.max(1, Math.round((b1 - b0) / 4));
+  return Math.min(tl.duration, timeOfBeat(tl, b0 + bars * 4) ?? to);
 }
 
 // A count-in: a short click on each beat at these times (the first of each bar higher)

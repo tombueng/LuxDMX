@@ -162,7 +162,7 @@ function playTo(s: Show, to: number, step = 0.025, phase = 0) {
   let last = -1e-3;
   for (let pos = phase; ; pos = Math.min(to, pos + step)) {
     t = T0 + pos;
-    for (const i of due(tl.items, last, pos)) e.atMoment(T0 + i.at, () => { const a = i.do; if (a.do === 'effect') { if (a.on) e.startEffect(a.effect, 0); else e.stopEffect(a.effect, 0.1); } else if (a.do !== 'burst') e.act(a); });
+    for (const i of due(tl.items, last, pos)) e.atMoment(T0 + i.at, () => { const a = i.do; if (a.do === 'effect') { if (a.on) e.startEffect(a.effect, 0); else e.stopEffect(a.effect, 0.1); } else if (a.do !== 'burst' && a.do !== 'pyro') e.act(a); });
     last = pos;
     e.syncBeats(pos * (tl.bpm ?? 120) / 60);
     e.fxOver = curvesAt(tl.items, pos); e.fxPhase = phasesAt(tl, pos, 120);

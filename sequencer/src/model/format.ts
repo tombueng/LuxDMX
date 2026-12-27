@@ -8,7 +8,7 @@ import { isObj, mendShow } from './mend';
 export { mendPastedCue } from './mend';
 
 export const FORMAT = 'luxdmx-show';
-export const FORMAT_VERSION = '1.16.0';
+export const FORMAT_VERSION = '1.17.0';
 export const MIN_READER = '1.0.0';
 // 'cells': cues, presets, groups or effects with single cells of pixel lights (a reader that
 // doesn't know them would play those looks wrong: it must refuse the file)
@@ -89,6 +89,11 @@ const MIGRATIONS: { from: string; to: string; run: (s: any) => any }[] = [
   // (pixels its controller takes a universe, R39-11) and longer videos in a Picture (frame times as
   // runs, `40*750`): new and optional, nothing to change
   { from: '1.15.0', to: '1.16.0', run: (s) => s },
+  // 1.17.0 added pyro (OpenFireworks nodes, model/pyro.ts): a mode's `pyro`, a cue's `pyro` (the
+  // jacks it fires), a Timeline moment `{ do: 'pyro', shots }` and the show's `pyroRuns` (what fired,
+  // what didn't), and (R40-4, R40-7) the set's and a song's MIDI timecode start `tc` and the song
+  // button's `do: 'hold'`: new and optional, nothing to change
+  { from: '1.16.0', to: '1.17.0', run: (s) => s },
 ];
 
 // `notes`, when given, collects what had to be mended to open the file, in plain words (see mend).

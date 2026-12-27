@@ -167,6 +167,19 @@ describe('the timetable', () => {
     app.runSchedule(at(14, 0, 5));
     expect(app.engine.status('L').running).toBe(false);
   });
+  it('a time asked for while the output lock is still being asked for is not lost: the newest runs once it is there (T-1)', async () => {
+    const locks = installLocks();
+    try {
+      const { app } = await freshApp();
+      smallShow(app);
+      app.show.settings.schedule = [{ id: 'a', at: '10:00', do: { do: 'goto', list: 'L', cue: 'c1' } }, { id: 'b', at: '11:00', do: { do: 'goto', list: 'L', cue: 'c2' } }];
+      app.outLock?.(); app.outLock = undefined; app.outLockFor = '';
+      app.runSchedule(at(10, 30));                                    // (asks for the lock)
+      app.runSchedule(at(11, 0, 3));                                  // (while it's asking: dropped before)
+      await settle(20);
+      expect(app.engine.status('L').index).toBe(1);                  // 11:00 played
+    } finally { locks.uninstall(); }
+  });
   it('"everything off" fades everything out; the next look comes up (no blackout left on)', async () => {
     const { app, tick } = await freshApp();
     smallShow(app);

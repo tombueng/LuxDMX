@@ -93,6 +93,27 @@
     title="The timeline: {app.timeline.playing ? 'pause' : 'play'} the song and what's on it{curNoMusic ? '. Its music is not on this device: Play asks first' : ''}">
     <Icon name={app.timeline.playing ? 'stop' : curNoMusic ? 'warn' : 'play'} size={14} />{clockOf(songAt, false)}{#if !narrow}<span class="faint">&nbsp;/ {clockOf(app.timeline.duration, false)}</span>{/if}</button>
 {/if}
+{#if app.tc.state}
+  <!-- the song follows MIDI timecode (R40-4): where it is comes from the rig's timecode -->
+  {@const s = app.tc.state}
+  <span class="chip nextup clockf tcf" class:warn={s !== 'on' && s !== 'located'} role="status" data-tc={s}
+    title={s === 'lost' ? 'The timecode stopped: the song stands where it was and goes on when the timecode comes back' : s === 'free' ? 'A gap in the timecode: the song runs on by itself for a second, then stops' : s === 'outside' ? (app.tc.why === 'before' ? 'The timecode is before the set starts (MIDI menu: Timecode start of the set)' : app.tc.why === 'between' ? 'The timecode is between two songs' : 'The timecode is past the last song') : 'The song goes where the playback rig\'s MIDI timecode says'}>
+    <Icon name="clock" size={14} />TC {app.tc.shown}{#if s === 'lost'}&nbsp;· stopped{:else if s === 'free'}&nbsp;· freewheel{:else if s === 'outside'}&nbsp;· {app.tc.why === 'before' ? 'before the set' : app.tc.why === 'between' ? 'between songs' : 'after the set'}{/if}</span>
+{/if}
+{#if app.timeline.hold || app.timeline.relocking}
+  <!-- a part held for a vamp (R40-7): a tap lets go -->
+  {@const h = app.timeline.hold}
+  <button class="chip nextup held" class:on={!!h} onclick={() => app.holdPart()} disabled={!h} aria-label={h ? `Let go of ${h.name || 'the part'}` : 'Going back to the song on the bar'}
+    title={h ? (h.light ? 'The lights hold their look while the DAW goes on. Click to go back to the song on the next bar' : 'The part goes round until you let go. Click: on into the next part on the next bar') : 'The lights go back to the song on the next bar'}>
+    <Icon name="loop" size={14} />{h ? `Holding ${h.name || clockOf(h.from, false)}${h.light ? ' · lights' : ''}` : 'Back on the bar'}</button>
+{/if}
+{#if app.timeline.follow && !app.tc.state}
+  <!-- the song follows a MIDI clock (R40-1): where it is comes from the DAW's ticks -->
+  {@const f = app.timeline.follow}
+  <span class="chip nextup clockf" class:warn={f !== 'on'} role="status" data-follow={f}
+    title={f === 'lost' ? 'The MIDI clock went quiet: the song waits where the clock left it and goes on with it when it comes back' : f === 'resynced' ? 'The song was somewhere else than the MIDI clock (a loop or a jump in the DAW): it jumped to where the clock is' : 'The song goes where the MIDI clock says, tick by tick: a tempo change, a loop or a stall in the DAW, the lights go with it'}>
+    <Icon name="clock" size={14} />{f === 'lost' ? 'Clock lost: waiting' : f === 'resynced' ? 'Re-synced to the clock' : narrow ? 'Clock' : 'Following the clock'}</span>
+{/if}
 {#if app.recPresses && app.show.timeline}
   <!-- presses go onto the song while it plays (armed on the Timeline): a tap switches it off -->
   <button class="chip nextup recp" class:on={app.timeline.playing} onclick={() => app.setRecPresses(false)} aria-label="Stop recording presses"
@@ -151,6 +172,9 @@
   .chip.nextup.sound.off { border-style: dashed; text-decoration: line-through; }
   .chip.nextup.fresh { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
   .chip.nextup.blind { color: var(--blue-ink, #9fc0ff); border-color: #6aa2ff66; }
+  .chip.nextup.clockf { color: var(--green); border-color: #45d85c66; } .chip.nextup.clockf.warn { color: var(--orange); border-color: color-mix(in srgb, var(--orange) 45%, transparent); }
+  .chip.nextup.held { color: #f5a623; border-color: #f5a62366; } .chip.nextup.held:disabled { opacity: .8; }
+  .chip.nextup.tcf { font-variant-numeric: tabular-nums; }
   .chip.nextup.shot { color: var(--orange); border-color: color-mix(in srgb, var(--orange) 45%, transparent); }
   .bdot { width: .55rem; height: .55rem; border-radius: 50%; background: #5b6676; box-shadow: inset 0 0 0 1px #0006; }
   @media (pointer: coarse) { .chip.haze, .chip.nextup { min-height: 38px; } .chip.haze { padding-top: 0; padding-bottom: 0; } .chip.haze .stop { min-height: 38px; padding: .2rem .9rem; } }

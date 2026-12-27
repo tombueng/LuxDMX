@@ -1,7 +1,7 @@
 // Playing a song with a band: Play from the start comes in on the band's "one", the parts to jump
 // on to, and the beat a jump waits for.
 import { describe, expect, it } from 'vitest';
-import { beatAfter, partAfter, partAt, partsOf, startOf } from './gig';
+import { barAfter, beatAfter, partAfter, partAt, partsOf, startOf } from './gig';
 import { DEMO_SECONDS, sectionStarts } from './beat';
 import type { Timeline } from '../model/timeline';
 
@@ -55,5 +55,17 @@ describe('the beat a jump waits for', () => {
     expect(beatAfter(tl(), 4.5)).toBeCloseTo(5, 9);
     expect(beatAfter(tl({ offset: 0.25 }), 0)).toBeCloseTo(0.25, 9);
     expect(beatAfter(tl({ bpm: undefined }), 3.3)).toBe(3.3);                              // no tempo: at once
+  });
+});
+
+describe('the bar line Next part waits for (R40-6)', () => {
+  it('the 1 of the next bar from the first downbeat, never the beat it is on: pressed on beat 2 it waits three beats', () => {
+    // 120 BPM from 1.5 s: bars at 1.5, 3.5, 5.5 ...
+    expect(barAfter(tl(), 2.0)).toBeCloseTo(3.5, 9);          // beat 2 of bar 1 -> bar 2
+    expect(barAfter(tl(), 3.5)).toBeCloseTo(5.5, 9);          // on a 1: the next one
+    expect(barAfter(tl(), 0.2)).toBeCloseTo(1.5, 9);          // before the first downbeat: the downbeat
+    expect(barAfter(tl({ bpm: undefined }), 3.3)).toBe(3.3);  // no tempo: at once
+    // a part with its own tempo: the bars go on across it (60 BPM from 5.5 s: 4 s a bar)
+    expect(barAfter(tl({ sections: [{ name: 'Slow', at: 5.5, bpm: 60 }] }), 6)).toBeCloseTo(9.5, 9);
   });
 });

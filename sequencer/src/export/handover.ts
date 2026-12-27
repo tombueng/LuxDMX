@@ -11,7 +11,7 @@ const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replac
 // (a locked page blacks out only with its button held; a page of just the looks has no GO)
 export function keysFor(page: Page | undefined): [string, string][] {
   const out: [string, string][] = page?.go === false ? [] : [['Space', 'GO: the next look']];
-  for (const [d, said] of [['play', 'Play or pause the song'], ['next', 'The next song'], ['part', 'The next part of the song']] as const) {
+  for (const [d, said] of [['play', 'Play or pause the song'], ['next', 'The next song'], ['part', 'The next part of the song'], ['hold', 'Hold this part (a vamp), again to go on']] as const) {
     const w = page?.widgets.find((x) => x.type === 'song' && x.do === d);
     if (w?.key) out.push([w.key, said]);
   }

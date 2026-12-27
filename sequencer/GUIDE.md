@@ -282,7 +282,55 @@ graphics driver, a VM: it drew one frame a second and GO came late); the 3D butt
    Timeline too (when the song has something on it): **Start** plays the song from its first
    downbeat (the DAW's bar 1 is the song's), **Stop** pauses it, **Song Position** goes to that
    beat (with the song's tempo changes counted) and **Continue** plays on from there. So the
-   music can come from the DAW or another player and the lights keep to its place.
+   music can come from the DAW or another player and the lights keep to its place. In between, the
+   song's place is the clock's, tick by tick (24 a beat, counted from the last Start or Song
+   Position): when the DAW's tempo isn't the song's (a track sped up 3 BPM for the night), when it
+   loops a vamp, stalls or skips, the lights go with it. A small jump is followed smoothly; one of
+   more than a few frames (a loop brace in the DAW that sends no Song Position) is a jump like a
+   click on the ruler, the stage as it is there and nothing in between fired. A chip on Live says
+   **Following the clock**, **Re-synced to the clock** for a moment after such a jump, and **Clock
+   lost: waiting** when the clock went quiet mid-song (the song waits where it left off and goes on
+   with it). With Sound here on the song's own sound is kept within a few frames of the clock. Until
+   the first tick after a Start or Continue the song runs on its own clock (a DAW that sends only
+   Start and Stop still plays the song, as before), and Start plays from the downbeat exactly, no
+   count-in (the DAW counts).
+   **One arrangement with the whole set** (the usual Ableton way): the DAW's bar 1 is the first
+   downbeat of the song that was up at its Start (or the one picked since, by hand or by MIDI), and
+   the songs after it follow one after the other in tonight's order, each as long as it is from its
+   first downbeat to its end, rounded up to a whole bar of 4 (songs set as not tonight take no room).
+   So a Song Position at bar 33, past a 30-bar first song, is the second song's bar 3, and when the
+   DAW plays on past a song's end the next one comes up and plays from where the DAW is. Past the
+   last song the lights stay on its end (said); a Continue never starts song 1 again. Your songs
+   in the DAW must be in the same order and back to back on bar lines for this to line up; with one
+   DAW set per song, Start (or Song Select) puts each one on bar 1 anyway.
+   **Which song**: a **Song Select** from the DAW or a player picks song n of the set (Song Select 0,
+   shown as 1 by most DAWs, is the first, in the order of the set list as it is, not-tonight songs
+   counted), says so, and the DAW's Start then plays that song's lights. It works with the clock
+   followed or not. **Program Change picks the song** (the MIDI menu, off by default, kept in this
+   browser) does the same with a Program Change on any channel (Program 1 the first song), for a
+   pedal or a DAW scene that sends one; a program learned on a button stays that button's. Set
+   order changed tonight? The number is the place in the set list, so reorder it here too.
+   **Follow MIDI timecode** (the MIDI menu, off by default, kept in this browser): a playback rig
+   that sends MTC (Ableton with a timecode plugin, QLab, Reaper, a video server) says where it is in
+   hours, minutes, seconds and frames, and the song goes there, the same way it follows a clock:
+   running timecode plays the song from where it says (no count-in, the rig counts), and every
+   quarter frame keeps it there, so a rig that jumps, loops or is late a frame is followed. Which
+   song: the set starts at **Timecode start of the set** (the MIDI menu, 00:00:00:00 unless set),
+   the first song there and each next one right after the one before (its whole length, from the
+   file's start); **Timecode start of this song** puts the song that's up at a time of its own (the
+   songs after it follow on from it), for a rig with a song per hour (01:00:00:00, 02:00:00:00, ...).
+   A not-tonight song takes no room unless it has its own start. A timecode in another song puts
+   that one up. The rate (24, 25, 29.97 drop frame, 30) comes with the timecode; the starts you type
+   are in the rig's frames. A **full frame** (the rig located while it stands) puts the stage where
+   it says without playing; the browser asks for SysEx for those (a second question), and without it
+   only the running timecode is seen. A gap in the timecode: the song runs on by itself for a second
+   (**freewheel**), then it stops where it is (the look stays) and says so, and goes on when the
+   timecode comes back. Before the set's start, between two songs and after the last one the song
+   stands. A chip on Live shows the timecode (**TC 01:02:03:04**, and *freewheel*, *stopped* or
+   *before the set*). While the timecode is heard it owns the song's place; a MIDI clock followed
+   at the same time only gives the tempo. Pyro never fires on a freewheel: a quarter of a second
+   without timecode and the song's safety goes down. **LTC** (timecode as audio, from a sound
+   input) isn't read: send MTC (most rigs and interfaces can turn LTC into MTC).
    **Hold to fire** (in a button's settings): it goes only when held a moment (400 ms, tile, key or
    pad), so a foot brushing the pedal or a stray tap on the tablet doesn't put the blinders on. A tap
    says to hold it. A foot switch's program change fires at once anyway.
@@ -498,6 +546,8 @@ Three more demos come with their own room on the 3D stage:
   can set off smoke detectors), "1×" for what fires once (confetti), "⚠" for the dangerous ones (flames, sparks, CO2),
   filled red while the machines are armed. Cues, live buttons, phone buttons and timeline
   items that fire one carry a mark (⚠, or 1× for confetti).
+- **Pyro (OpenFireworks nodes).** Real pyro, fired by cues and the timeline only, with its own
+  safety protocol and a report after the show. It has a section of its own: [Pyro](#pyro-openfireworks-nodes).
 - **Dark means dark.** Blackout, the grand master at 0, a group's master at 0 and going blind put
   every light that runs a program of its own (a derby's "Sound active", a moving head's "Auto",
   a colour macro, a laser's mode) to its off or manual range, at once: the masters only dim light,
@@ -960,7 +1010,12 @@ Three more demos come with their own room on the 3D stage:
   same bar asks for the one tap that connects the box again while the show is locked or picked
   up. A tablet switched off and on again (within 3 hours, and only if no other tab is playing the
   show) puts back what was playing, at once, so the box gets the same look it has been holding and
-  nothing dips. With nothing to put back
+  nothing dips. A song that was playing on the Timeline comes back too: the song that was up,
+  playing on where it would be by now (a browser that restarted 20 s into the second chorus picks
+  up 20 s further on, the cue for that moment on stage before the tap that connects the box, so the
+  box never gets the look from before the restart), and Play pauses it rather than starting it over.
+  A song that would have ended meanwhile stands at its end (and the look between songs, if the set
+  has one). After a crash and Reload the same: the first frame is the song's cue for now, and the song runs on from that moment even while the speaker is still waking (its sound comes in where the song is). With nothing to put back
   it sends nothing until something plays. A reload keeps a waiting cue's countdown where it was.
   Left alone for weeks (a shop or Halloween window): a browser restart needs that one tap before
   the timetable reaches the box again (browsers only open the box's window from a tap). Until
@@ -1785,7 +1840,7 @@ Three more demos come with their own room on the 3D stage:
   and ♪, and the box popups reconnect by themselves, no click. A phone remote carries on too. Only
   a reload of that tab within ten minutes (a tab that crashed and was reloaded a little later
   included: the song carries on where it would be by now); a copy of the tab starts dark, and opening the app fresh
-  puts back what was playing only within 3 hours (see "When the lights stop getting anything").
+  puts back what was playing (the song too, where it would be by now) only within 3 hours (see "When the lights stop getting anything").
 - **Undo says what it undid** ("Undone: light “Par 3” removed"). It goes back up to 1000 steps (a
   step keeps only what changed, so a big play gets them all), and the last 300 or so survive a
   reload of the tab. The boxes aren't part of it: undo never takes one away.
@@ -1819,7 +1874,7 @@ Three more demos come with their own room on the 3D stage:
   the playhead, named after the one before it ("Chorus 2"); double-click a part on the ruler to
   rename it, right-click it to move it to the playhead or remove it. **Tempo from here…** in that
   menu gives the part a tempo of its own (a ballet's adagio, a medley's next song): from its start
-  the grid, Snap, the arrows, fades in counts, Next part's beat and the effects go at it, the bar
+  the grid, Snap, the arrows, fades in counts, Next part's bar line and the effects go at it, the bar
   numbers carry on, and the ruler shows it next to the part's name ("Adagio 60 BPM"). Empty: the
   tempo before it goes on. The first part's tempo is the song's own (the BPM field); ½ and ×2
   change the parts' tempos with it. **Loop this part** (in that
@@ -1971,14 +2026,39 @@ Three more demos come with their own room on the 3D stage:
   stay as they are and nothing goes dark (a nervous double tap skips one song, not two). Play
   from the start begins a beat before the song's first downbeat, so pressed on the drummer's
   "four" the song's "one" comes with the band's (with a count-in the clicks come first and the
-  song comes in on its first downbeat). **Next part** waits for the next beat and jumps to the
-  next part of the song (a chorus left out, a solo cut short; pause to hold a longer solo, then
+  song comes in on its first downbeat). **Next part** waits for the next bar line (the 1 of the
+  next bar, counted from the song's first downbeat in 4/4) and jumps to the next part of the song, so
+  a backing track played from here comes in on a 1 with the band (the tile says "on the bar" while it
+  waits; a song without a tempo jumps at once) (a chorus left out, a solo cut short; pause to hold a longer solo, then
   Next part): it's a jump, so a moment in between never fires and a cue it lands on keeps its
-  machines quiet. A song without parts uses its cues as parts. **Sound here** (Live's header, the
+  machines quiet. A song without parts uses its cues as parts. **Hold part** (a fourth button, key
+  `=` on the page Live makes, MIDI Learn for a pedal, on the phone too): the band vamps, so the part
+  the song is in goes round. At its end (its start plus whole bars, so it comes back on a 1) the
+  song jumps back to the part's start, lights and backing track together, until you press it again;
+  then the song goes on into the next part at the next bar line (pressed in the part's last bar it
+  simply plays on into it). A chip at the top says **Holding Verse** (a tap there lets go too), and
+  Next part lets go of it as well. Following a DAW's clock or timecode the DAW decides where the
+  song is, so the hold there is the lights' own: the look and the effects (on the beat) stay as they
+  are and nothing on the song happens while the DAW plays on (the chip says *lights*); let go, on
+  the next bar line the stage goes back to where the song is by then (a jump). Loop the DAW's part
+  too if the band vamps to the track. Pyro in a held part fires once, the first time through,
+  never on a repeat and never from the jump back; held by the lights only, a moment the DAW passes
+  meanwhile doesn't fire (the pyro report says *held*). Letting go mid-part jumps to the next part,
+  and a jump never fires a moment, not even one right on that part's start: let go in the part's
+  last bar to have it. **Sound here** (Live's header, the
   ⋯ menu on a phone, the note next to the volume on the Timeline): off when the band plays live,
   so nothing comes out of this device while the song's clock runs on and the lights follow it (a
   video of the 3D stage still gets the song). Kept in this browser. A phone remote gets the
-  three buttons too.
+  buttons too.
+  **The laptop slept** (a lid closed, the battery saver) while a song played: the computer's clocks
+  stop while it sleeps, so by its own clock the song would carry on where it stopped. When it wakes
+  the app sees the wall clock jumped (2 s or more ahead of the song's own clock) and puts the song
+  where it would be by now, as if it had played on: round a held part, through a Next part that was
+  waiting, at its end if it would have finished by then. It's a jump, so nothing it slept over
+  fires (pyro moments are in the report as *slept*), and it says so. Cue lists a GO started stay
+  where they were (a fade or a wait goes on from where it stood). A song following a DAW's clock or
+  timecode isn't moved by this: the next tick says where it is. The box held the last look meanwhile,
+  the machines went to 0 (see below).
 - **The stage in 3D** (2D / 3D above the stage): a hall with the stage and the band ("We Are Not
   The Band"), truss, PA, LED walls, backline and gear, the crew at work (monitors at the side of
   the stage, sound and lights at FOH, a camera, two follow spots), an audience of a few hundred
@@ -2545,6 +2625,157 @@ Three more demos come with their own room on the 3D stage:
   the page goes on in the view you're in.
 - **Universe numbers**: counted from 0 as Art-Net does (Add fixtures, a light's patch). sACN counts
   from 1, so next to the field it says the sACN number too: universe 0 here is sACN universe 1.
+
+## Pyro (OpenFireworks nodes)
+
+The app can fire the jacks of an OpenFireworks ignition node (24 jacks, a
+fleet of them on one universe) from cues and from the timeline. This is real pyrotechnics, so the
+rules are strict and mostly about what *doesn't* fire. The node's side is its interface doc
+(draft v0.2a); this is what the app does with it.
+
+**Patching.** Library > *OpenFireworks Node (24 ch)*, 26 channels: 1 safety, 2 key, 3 to 26 fire
+J1 to J24. It goes on universe 100 by default (Art-Net 100, sACN 101), not 0, so a light universe
+never lands on it. Easier: scan the rig (RDM). The nodes answer behind their fleet master (one IP,
+one universe, every node its own UID and start address) and are recognised by their maker's name
+*OpenFireworks* plus model 1, not by the prototype maker id alone. *Patch the new lights* puts each
+one where it is. The node's own default is 1 + (node number - 1) x 26, so 19 nodes fit one
+universe. Two nodes whose 26 channels overlap are both ignored by the node: the app warns about it
+in the pyro panel and before a run. DMX is **off** on a new node: type `dmx on` in its console
+first, else nothing you send counts.
+
+You need LuxDMX Link 1.6.1 or newer (the box in the browser can't do it). Link sends a pyro
+universe only unicast, to the node(s) that said they play it, never broadcast or multicast, even
+with `-to` set, and in one protocol: Art-Net, or sACN when the Link device is set to sACN alone.
+*Both* still means Art-Net for a pyro universe (Art-Net and sACN would be two senders at the node,
+and a jack could fire twice). And it's the **only** thing that reaches a node: a pyro universe goes
+out only from the window that holds it. Nobody holding it means nothing of it goes out at all, not
+even from another page that happens to have lights patched on universe 100, and no other route
+(an address of its own, `-to`) ever sends to a node's address. Link knows a node by its name
+(*OpenFireworks*, in its ArtPollReply or over RDM with model 1) and by the app telling it which
+universes its nodes are on (absent ones too). When a window lets go of a universe (disarmed a
+while, Link removed, the page closed), the node gets three frames of all zeros first, from the app
+and from Link itself if the window just vanished. An older Link gets no pyro universe at all:
+nothing goes to the nodes, every shot is skipped, and the app says "LuxDMX Link 1.6.1 needed for
+pyro" (1.6.0 isn't enough: it could still let a light page's universe 100 through).
+
+**One window at a time.** Only one window sends to the pyro nodes. A second tab (even with another
+show) or a second browser on the same Link is refused: it says "another window is sending to the
+pyro nodes" and nothing fires from it, its shots are skipped and said. The first window keeps the
+nodes until it's disarmed for a few seconds with no pyro going on, or closed. (A window takes them
+when you arm with nodes in the show, or when a run with pyro starts.) A refused window asks Link
+again now and then (sooner when Link says the nodes are free), without disturbing the routes of
+the window that has them. The browser's own lock between tabs needs a secure page (https or
+localhost); without it no tab counts as holding the nodes, and Link's one-window rule is the guard:
+nothing fires until Link has said the universe is this window's.
+
+**Cues.** In a cue's inspector, *Pyro*: pick a node and toggle the jacks that fire when that cue
+is GO'd. Several jacks, several nodes, all in the same frame. On the timeline, the *Pyro* chip
+puts a pyro moment on the special lane. One moment that fires jacks on more than 5 nodes gets a
+warning: the fleet sends at most 5 nodes per fire command, so the rest may come a bit late.
+A cue's *delay* counts for its pyro too: the jacks fire at the GO plus the delay, and the 1.5 s the
+safety needs are counted to then (so a first cue with a delay of 1.5 s or more can fire).
+A jack fires **once a run**: GO again on its cue (after Back, say), or a second cue or moment on
+the same jack, is skipped and said ("already fired this run"). The jack buttons mark a jack that's
+on another cue or moment too (a dashed outline and a line under them), and the warnings before a
+run list it. A new run (the list stopped and GO'd again, the song stopped and played again) may
+fire it again.
+
+**What fires, and when.** Only these: a GO on a cue list (the deck button, a key, MIDI, the phone)
+on a cue that has pyro, a cue's own follow or wait that continues a list a GO started, and a
+timeline playing through a pyro moment. Never: Auto GO and the autopilot (that's busking), flash
+buttons, effects, faders, the programmer, presets, releasing a blackout, loading or reloading a
+show, resuming, jumping to a cue, scrubbing or seeking the timeline, rendering, the 3D preview, or
+anything in Blind. A cue that can't fire in time is skipped and said so, never fired late: a shot
+asked for more than 50 ms after its moment (the page or the output busy over it) is skipped ("came
+too late"), and one that's in time goes out with the next output frame, so it's on the wire at most
+75 ms after its moment, or not at all. (An ordinary page frame running 30 or 40 ms late doesn't lose
+a song's moment.) A shot only counts as fired once the frame with it was handed to Link.
+GO on a list that's fading out after its last cue starts it from the top: that first cue's shots
+are skipped (too soon), and said.
+
+**The safety protocol.** While a run with pyro ahead is going, the app holds channel 1 at 178 and
+channel 2 at 90 (the key) on every node, from at least 1.5 s before the first pyro cue. On the
+timeline it goes down again right after the song's last pyro moment (and its 200 ms pulse), not at
+the end of the song; a list's goes down after its last pyro cue. A fire is
+0 to 255 for 200 ms (at least 3 frames), then 0. Frames go out steadily at 40 a second. The first
+cue of a list can't fire on the GO that starts the list (the safety needs its 1.5 s first), and on
+the timeline a pyro moment less than 1.5 s after play is skipped. After a short pause (under 10 s),
+the node takes the safety back after a few frames, so the app waits 150 ms after resuming before
+it fires. Safety and key go to 0 in the same frame on Stop, Pause, the list's end, Release,
+Blackout, Blind, disarming the machines, losing Link and closing the page.
+
+A **gap in the stream** counts like a pause. The node keeps its safety over up to 2 s without a
+frame, and resets after that (it then needs the safety again, and every fire channel at 0 before a
+new edge). So when nothing went out to the nodes for more than 1.8 s (the page or the output thread
+stalled, Link gone a moment), the next frame says safety 0, the safety comes up again, and a shot
+less than 150 ms after that (1.5 s if the safety was last valid 10 s or more before) is skipped and
+said ("the stream to the node had a gap"). Shorter gaps change nothing: a shot right after one
+fires, as the node would take it.
+
+**Following a MIDI clock or timecode.** A song that follows a DAW's clock waits where the clock left it when
+the ticks stop (a pulled cable, a crashed DAW: no Stop comes). After 0.5 s without a tick the
+safety goes down ("the clock the song follows went quiet"), and comes back up when the clock
+ticks again, with the short lead before the next shot. A real MIDI Stop pauses the song as before.
+Following MIDI timecode the song runs on by itself for a second over a gap (freewheel), but the
+safety goes down after 0.25 s without timecode, so nothing fires on a freewheel.
+
+**Holding a part** (Hold part on Live, for a vamp): a moment in the held part fires the first time
+the song plays through it and never again while the part goes round (not even an "already fired"
+try: the record says *held*), and never from the jump back to the part's start. The safety goes
+down over a held part with no moment still to come in it, and up again before the end of a pass
+when the next part's first moment is near, so letting go in the last bar fires it. Held by the
+lights only (following a DAW), nothing on the song fires until it's let go. **The laptop slept**
+mid-song: the song is put where it would be by now, and every moment it slept over is skipped
+(*slept*), never fired late.
+
+**A page that hangs.** The frames come from the output thread, which keeps going when the page is
+busy. But Stop, Pause, Blackout and Blind are pressed on the page, so the thread doesn't wait for
+it: when the page hasn't said anything for 250 ms (a long task, a frozen tab) the thread drops the
+safety and the key to 0 by itself, and a pyro moment the song reaches while the page is stalled is
+never fired from the thread (it doesn't know if the song would have looped or jumped there): it's
+skipped and said ("the page stalled"). A pressed Stop gets to the wire in the next frame when the
+page is fine; when it isn't, the safety is down at most about 300 ms after the page went quiet.
+
+The safety is only up while the output is **live** and the machines are **armed** (hold Arm, like
+for flames). Arming the *node* is a different thing and the app never does it: that's in the
+node's own web page or over USB, by the person responsible (owner's decision, 2026-12-26). While a
+node is armed it also refuses a new address or name over RDM; the app says "the node is armed:
+disarm it in its own page to change the address".
+
+**Before a run** the app warns (it doesn't stop you) when a node isn't ARMED, a jack a cue fires
+doesn't say *match ok*, a node didn't answer RDM, two nodes share channels, a pyro cue comes too
+soon after the start, a moment uses more than 5 nodes, a jack is on more than one cue or moment,
+another window has the nodes, or Link is too old. A jack a cue fires that already reads *fired*
+gets its own line: "J1 of Front node already fired: unplug and plug it in again, or restart the
+node (disarming doesn't reset it)". The node remembers a fired jack until the plug comes out or the
+node restarts, and refuses it again until then (an override in the node's own web page lets one
+more shot through), so a reloaded rack has to be replugged, not just disarmed and armed. About 1.5 s after the
+safety goes up it asks each node whether it sees it (PYRO_STATUS byte 30). If one doesn't: "doesn't
+see your safety: DMX off on the node (dmx on in its console), wrong universe or address, or not
+reachable".
+
+**Live status.** The pyro panel (More > Pyro, there once a node is patched) shows the safety as the app sends it, and per node
+its state (SAFE, ARMED, FAULT, SEQ RUNNING), VSYS and VFIRE, temperature, the anomaly count (and how
+many came during the run going on), and J1 to J24 in colour: no plug, match ok, open, short,
+fired, unknown. *Ask the nodes* reads them again (one PYRO_STATUS per node, sensors as fallback for
+anything that doesn't have it).
+
+**After the show** (the list stops or the song ends) the app asks the nodes again and checks every
+shot: sent and the jack says fired, sent but the jack doesn't, skipped and why (too early, too
+late, the page stalled, a gap in the stream, already fired this run, blind, not armed, blackout,
+Link gone or too old, another window, jumped over, held, slept over). A shot on a jack that read
+*fired* before the run counts as didn't go off with the reason (the node refused it: unplug and
+plug in again, or restart the node), not as fired because the jack still says fired. Once a run holds even when the output thread
+breaks mid-show and the page takes over sending (or the other way round): what one fired, the
+other knows. A moment added to the song while it plays goes into the record too. The panel shows it, a toast names the ones
+that didn't go off, and the last 20 runs are kept with the show (`pyroRuns` in the file).
+
+**What the app checks, and what it can't.** It checks its own side: what it sends, when, and what
+the nodes report back. It can't see the rack, the wiring, whether a match is the right one, or who
+is standing where. It can't arm or disarm a node and won't ever. A node that isn't reachable at
+all only shows up as "no answer". The firmware notes say a node only takes part about 1 s after a
+master change, and an unreachable node can hold the next fire up to 1 s before it's dropped: the
+app can't see either from here. Keep a person with a hand on the node's own disarm.
 
 ## The ideas, in one minute
 

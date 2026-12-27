@@ -67,6 +67,12 @@ export function nextBeat(tl: Song | undefined, t: number): number {
   const b = beatAt(tl, t);
   return b === undefined ? t : timeOfBeat(tl, Math.floor(b + 1e-6) + 1)!;
 }
+// The song's next bar line after t (`per` beats a bar, counted from the first downbeat: beat 0 is
+// bar 1's one, across tempo changes too); no tempo: t itself. Next part waits for it (R40-6).
+export function nextBar(tl: Song | undefined, t: number, per = 4): number {
+  const b = beatAt(tl, t);
+  return b === undefined ? t : timeOfBeat(tl, (Math.floor(b / per + 1e-6) + 1) * per)!;
+}
 // Snap t to the song's grid, `div` beats a step (1 a beat, 4 a bar); never below `min`. A song
 // without a tempo snaps by time, to a tenth of a second.
 export function snapSong(tl: Song | undefined, t: number, div = 1, min = 0): number {

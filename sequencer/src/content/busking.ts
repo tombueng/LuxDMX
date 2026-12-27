@@ -59,7 +59,7 @@ export function buskingPage(show: Show, go = '') {
   if (songsOf(show).length > 1 || songsOf(show).some((t) => t.items.length || t.audio || t.demo)) {
     w.push({ id: 'h-set', type: 'label', label: 'Set list' });
     w.push({ id: 'song-play', type: 'song', do: 'play', size: 2, key: ',' }, { id: 'song-next', type: 'song', do: 'next', size: 2, key: '.' },
-      { id: 'song-part', type: 'song', do: 'part', key: '-' });
+      { id: 'song-part', type: 'song', do: 'part', key: '-' }, { id: 'song-hold', type: 'song', do: 'hold', key: '=' });
   }
   // A DJ's show: the autopilot first, one tap and the looks follow the music (R35-4); never on by
   // itself, the tap starts it

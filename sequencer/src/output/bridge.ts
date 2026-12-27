@@ -212,11 +212,11 @@ export class Bridge {
       try { send(id); } catch { clearTimeout(timer); this.rdmWaiting.delete(id); done({ ok: false, error: 'unreachable' }); }
     });
   }
-  protected rdmAnswer(m: { id?: number; ok?: boolean; status?: number; data?: unknown; error?: string }) {
+  protected rdmAnswer(m: { id?: number; ok?: boolean; status?: number; data?: unknown; error?: string; nack?: number }) {
     const w = typeof m.id === 'number' ? this.rdmWaiting.get(m.id) : undefined;
     if (!w) return;
     clearTimeout(w.timer); this.rdmWaiting.delete(m.id!); this.rdmSilent = 0;
-    w.done({ ok: !!m.ok, ...(m.status !== undefined ? { status: m.status } : {}), ...(m.data !== undefined ? { data: m.data } : {}), ...(m.error ? { error: m.error } : {}) });
+    w.done({ ok: !!m.ok, ...(m.status !== undefined ? { status: m.status } : {}), ...(m.data !== undefined ? { data: m.data } : {}), ...(m.error ? { error: m.error } : {}), ...(typeof m.nack === 'number' ? { nack: m.nack } : {}) });
   }
 
   // A message for the other pages on this box; the box passes it on and never reads it.

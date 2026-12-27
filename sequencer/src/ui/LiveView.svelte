@@ -26,12 +26,12 @@
   import { dialogOpen, isShortcut, liveSpace, spaceIsGo, spaceTypes, tablist, typesText, ui } from './ui.svelte';
   import { saidRecorded } from './recorded';
   import type { Widget } from '../model/types';
-  import { MIDI_CLOCK, PAD_LIGHTS } from '../store/kept';
+  import { MIDI_CLOCK, MIDI_PC_SONG, MIDI_TC, PAD_LIGHTS } from '../store/kept';
   import { padLights } from './padLights';
   import MidiWalk from './MidiWalk.svelte';
   import StageSaid from './StageSaid.svelte';
   import { stageSaid } from '../model/stageSaid';
-  import { enableMidi, midiCanLight, midiReady, midiSupported, onMidiInputs } from '../input/midi';
+  import { enableMidi, midiCanLight, midiReady, midiSupported, midiSysex, onMidiInputs } from '../input/midi';
   import { SONG_NAME } from './widgetFace';
   // (the phone bar's own Autopilot and Blackout when the page has none: ids of their own, never saved)
   const BAR_AUTO: Widget = { id: 'bar-autopilot', type: 'special', do: 'autopilot' };
@@ -130,9 +130,26 @@
     { label: 'Learn this page: touch a pad for each button…', icon: 'live', run: learnPage },
     // (the DAW, a drum machine, the band's sequencer: their tempo, chases on their beats)
     { label: MIDI_CLOCK.get() ? "Don't follow the MIDI clock" : 'Follow the MIDI clock (tempo from the DAW or drum machine)', icon: 'clock', run: () => { const on = !MIDI_CLOCK.get(); MIDI_CLOCK.set(on); if (!on) app.midiBpm = null; ui.toast(on ? 'Following the MIDI clock: send clock from the DAW or drum machine (it shows as Clock next to GO)' : 'Back to the show\'s own tempo', 3500); } },
+    // (a DAW's scene or a pedal saying which song: Program 1 is the first song of the set, R40-3;
+    // Song Select always picks it)
+    { label: MIDI_PC_SONG.get() >= 0 ? "Program Change doesn't pick the song" : 'Program Change picks the song (Program 1 = the first of the set)', icon: 'note', run: () => { const on = MIDI_PC_SONG.get() < 0; MIDI_PC_SONG.set(on ? 0 : -1); ui.toast(on ? 'Program Change picks the song now: Program 1 the first of the set, 2 the second. One learned on a button stays that button\'s' : 'Program Change is for the buttons again (Song Select still picks the song)', 4500); } },
+    // (the playback rig's MIDI timecode says where the song is, R40-4; its full frames are SysEx,
+    // which the browser asks for on its own)
+    { label: MIDI_TC.get() ? "Don't follow MIDI timecode" : 'Follow MIDI timecode (MTC from the playback rig)', icon: 'clock', run: tcToggle },
+    ...(MIDI_TC.get() && app.show.timeline ? [
+      { label: `Timecode start of the set… (${app.show.setlist?.tc || '00:00:00:00'})`, icon: 'clock', run: () => void app.tc.askStart('set') },
+      { label: `Timecode start of this song…${app.show.timeline.tc ? ` (${app.show.timeline.tc})` : ''}`, icon: 'clock', run: () => void app.tc.askStart('song') },
+    ] : []),
     ...(midiCanLight() ? [{ label: PAD_LIGHTS.get() ? "Don't light the pads" : 'Light the pads of what\'s on', icon: 'star', run: () => padLights(!PAD_LIGHTS.get()) }] : []),
     ...(page?.widgets.some((w) => w.midi) ? [{ label: 'Forget this page\'s MIDI', icon: 'close', run: () => { app.checkpoint(); for (const w of page!.widgets) delete w.midi; app.markDirty(0); ui.toast('No pad or fader plays this page now', 5000, { label: 'Undo', run: () => app.undo() }); } }] : []),
   ];
+  async function tcToggle() {
+    const on = !MIDI_TC.get();
+    MIDI_TC.set(on);
+    if (!on) { app.tc.off(); ui.toast('The song runs on its own clock again', 3000); return; }
+    try { await enableMidi(true); } catch (e) { ui.toast((e as Error).message); return; }
+    ui.toast(midiSysex() ? 'Following MIDI timecode: the song goes where the rig\'s timecode says (Live shows it next to GO)' : 'Following MIDI timecode from its quarter frames. The browser gave no SysEx, so a locate while the rig stands isn\'t seen', 5000);
+  }
   async function midiMenu(e: MouseEvent) {
     const at = { clientX: e.clientX, clientY: e.clientY };
     if (midiOn || await midi()) ui.openMenu(at, midiItems());
@@ -614,7 +631,7 @@
       <p><b>Live</b> is for playing the show: big buttons that work with a mouse, a touch screen or the keyboard (the small letter on a button is its key, Space is GO).</p>
       <p>The first page is built from your show. Press <b>Edit</b> to make it your own: add buttons for cue lists (GO, on/off, flash, solo), single scenes, effects, faders and fog; drag to rearrange; more pages for more songs.</p>
       <p>Fog only runs while you hold it, and never longer than its maximum.</p>
-      <p>Songs on the Timeline (a set list): Play, Next song and Next part come first (keys <b>,</b> <b>.</b> <b>-</b>, or a MIDI pedal). Next song never darkens the stage; Sound here switches the song off on this device when the band plays live.</p>
+      <p>Songs on the Timeline (a set list): Play, Next song, Next part and Hold part come first (keys <b>,</b> <b>.</b> <b>-</b> <b>=</b>, or a MIDI pedal). Next song never darkens the stage; Sound here switches the song off on this device when the band plays live.</p>
     </Help>
     {#if midiSupported() && !noEdit}
       <button class="ghost midi" class:green={midiNames.length > 0} onclick={midiMenu} aria-haspopup="menu" title={midiOn ? midiNames.join(', ') || 'No MIDI controller plugged in' : 'Use a MIDI controller (pads, faders) with this page'}>MIDI{midiOn ? ` · ${midiNames[0] ?? 'nothing plugged in'}` : ''}</button>
@@ -741,10 +758,10 @@
   .cell { display: grid; position: relative; }
   .cell.wide { grid-column: span 2; }
   .cell.full { grid-column: 1 / -1; }
-  /* (a phone: the song's three buttons in one row, so the looks come up on the first screen) */
+  /* (a phone: the song's buttons (Play, Next song, Next part, Hold part) in one row, so the looks come up on the first screen) */
   @media (max-width: 560px) {
-    .grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
-    .cell { grid-column: span 3; } .cell.wide { grid-column: span 6; } .cell.song, .cell.song.wide { grid-column: span 2; }
+    .grid { grid-template-columns: repeat(12, minmax(0, 1fr)); }
+    .cell { grid-column: span 6; } .cell.wide { grid-column: span 12; } .cell.song, .cell.song.wide { grid-column: span 3; }
   }
   .cell.drop { box-shadow: -4px 0 0 var(--accent); border-radius: 12px; }
   .cell.dragging { opacity: .5; }

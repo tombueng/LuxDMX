@@ -29,6 +29,7 @@
     ReplaceMany: lazy(() => import('./ReplaceMany.svelte')),
     Gallery: lazy(() => import('./Gallery.svelte')),
     RigCheck: lazy(() => import('./RigCheck.svelte')),
+    PyroPanel: lazy(() => import('./PyroPanel.svelte')),
     BomDialog: lazy(() => import('./BomDialog.svelte')),
     HouseDesk: lazy(() => import('./HouseDesk.svelte')),
     Versions: lazy(() => import('./Versions.svelte')),
@@ -96,7 +97,8 @@
 {:else if ui.modal === 'notes' && !app.locked}<Lazy of={L.Notes} modal onclose={close} />
 {:else if ui.modal === 'houseDesk' && !app.locked}<Lazy of={L.HouseDesk} modal onclose={close} />
 <!-- (not on a page locked for the service: scanning and patching from the rig change the show) -->
-{:else if ui.modal === 'rig' && !app.locked}<Lazy of={L.RigCheck} modal onclose={close} />{/if}
+{:else if ui.modal === 'rig' && !app.locked}<Lazy of={L.RigCheck} modal onclose={close} />
+{:else if ui.modal === 'pyro'}<Lazy of={L.PyroPanel} modal onclose={close} />{/if}
 {#if ui.patch}<Lazy of={L.FixturePatch} modal id={ui.patch} onclose={() => { ui.patch = null; ui.patchTab = 'patch'; }} />{/if}
 {#if ui.surface && !app.locked}<Lazy of={L.SurfaceDialog} modal id={ui.surface} onclose={() => (ui.surface = null)} />{/if}
 {#if ui.setUp}<Lazy of={L.SetUpLights} modal ids={ui.setUp} onclose={() => (ui.setUp = null)} />{/if}

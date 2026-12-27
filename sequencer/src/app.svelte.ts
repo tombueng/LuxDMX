@@ -46,9 +46,10 @@ import { pictureColors } from './content/pictureColors';
 import { aimsOf, starterLooks } from './content/looks';
 // (the importers and the exports for other programs, fetched when used: they aren't needed at the start, R37-7)
 import type { MvrReport } from './import/mvr';
-import { onMidi, onMidiClock, onMidiInputs } from './input/midi';
+import { onMidi, onMidiClock, onMidiInputs, onMidiTimecode } from './input/midi';
 import { MidiClock } from './input/midiClock';
-import { beatAt, bpmAt, phasesAt, playedItems, tempoParts, timeOfBeat } from './model/tempomap';
+import { dawPlace } from './timeline/daw';
+import { beatAt, bpmAt, phasesAt, playedItems, tempoParts } from './model/tempomap';
 import { FogDuty } from './model/fogDuty';
 import { hazeLevelOf, hazeMaxOf } from './model/haze';
 import { steadyPulse } from './input/tempo';
@@ -81,7 +82,7 @@ import { openPaper } from './export/paper';
 import { LOST } from './store/kept';
 import { pickBackup } from './ui/pickBackup';
 import { countStart, type Moment as KeepMoment } from './store/keepStorage';
-import { MIDI_CLOCK, CURRENT_SHOW, FILE_SAVED, HELD, LEFT_IN_LIVE, LIVING_ROOM, OUTPUT_LOCKED_LIVE, OUTPUT_TAB, SCHEDULE_LOOKED, UNDO_TAB, WAS_ARMED, BOX_HANDED, MY_LOOKS } from './store/kept';
+import { MIDI_CLOCK, MIDI_PC_SONG, CURRENT_SHOW, FILE_SAVED, HELD, LEFT_IN_LIVE, LIVING_ROOM, OUTPUT_LOCKED_LIVE, OUTPUT_TAB, SCHEDULE_LOOKED, UNDO_TAB, WAS_ARMED, BOX_HANDED, MY_LOOKS } from './store/kept';
 import { Senders } from './app/boxShare.svelte';
 import { Guest } from './app/guest.svelte';
 import { fitLosses } from './model/fitRig';
@@ -103,7 +104,7 @@ import { RemoteHost } from './remote/host.svelte';
 import { TimelinePlayer } from './timeline/player.svelte';
 import { missingText } from './timeline/missing';
 import type { BurstAttr, TimelineAction, TimelineItem } from './model/timeline';
-import { curvesAt, firstLook, nextPlayed, spanOf, keepSongUp, levelsAt, pickSong, songIndex, songName, songsOf, stateAt, burstSecs, burstsAt, isLightBurst } from './model/timeline';
+import { clockOf, curvesAt, firstLook, nextPlayed, spanOf, keepSongUp, levelsAt, pickSong, songIndex, songName, songsOf, stateAt, burstSecs, burstsAt, isLightBurst } from './model/timeline';
 import * as rec from './app/recording.svelte';
 import { newId } from './app/ids';
 import * as store from './app/persist.svelte';
@@ -114,6 +115,9 @@ import * as resume from './app/resume.svelte';
 import { hasLocks, reloaded } from './app/resume.svelte';
 import * as mine from './app/myLooks.svelte';
 import * as hazing from './app/haze.svelte';
+import { PyroDesk } from './app/pyro.svelte';
+import { TimecodeIn, TC_QUIET_S } from './app/timecode.svelte';
+import { CLOCK_QUIET_S, isPyro } from './model/pyro';
 import { download, fileName } from './app/files.svelte';
 import { GROUP_FLASH_MAX, HOLD_MS, MAX_FOG } from './app/livePages.svelte';
 export { HOLD_MS, MAX_FOG };
@@ -570,7 +574,7 @@ class App {
     this.autoEnergy = true;
     // one tap starts it: the first look now if nothing plays (lights never start by themselves on open)
     const st = this.engine.status(l.id);
-    if (!st.running || st.releasing) this.go(l.id);
+    if (!st.running || st.releasing) this.go(l.id, 'auto');
     this.autoRebar();
     // ♪: when the browser lets it listen without asking (asked only from this computer's own press)
     let ear = '';
@@ -613,7 +617,7 @@ class App {
     const st = this.engine.status(l.id), at = st.running && !st.releasing ? st.index : -1;
     const i = want ? autoNextBy(l, at, want, this.energyOf(l)) : autoNext(l, at);
     if (i < 0 || i === at) return;
-    if (i === st.index + 1) this.engine.go(l.id); else this.engine.jumpTo(l.id, i);
+    if (i === st.index + 1) this.engine.go(l.id, 'auto'); else this.engine.jumpTo(l.id, i);
   }
   /** each look's energy for Auto GO: its own (cue.energy), or by how big it is among the list's looks */
   energyOf(l: CueList): (c: Cue) => Energy | undefined {
@@ -655,6 +659,8 @@ class App {
     e.heldSeed = Object.fromEntries(Object.entries(keptHeld()).map(([k, x]) => [k, x.v]));
     // (its effects' setups kept while the show stays as it is: R39-6)
     e.revOf = () => this.rev;
+    // (this page's engine runs the pyro protocol: it sends when the output thread doesn't, engine/pyro.ts)
+    e.pyro.enabled = true;
     return e;
   })();
   // The winches' held places, kept for a reload: what this tab sent armed, each with when it was
@@ -694,6 +700,10 @@ class App {
   // The DMX output on a thread of its own (output/thread.ts): its frames go out on time whatever
   // this page draws. This page's engine is its mirror, for the screen.
   readonly thread = new OutputThread();
+  // The pyro nodes' desk (app/pyro.svelte.ts): their song window, the runs' records, the warnings
+  readonly pyro: PyroDesk = new PyroDesk(this);
+  // MIDI timecode from the playback rig (R40-4)
+  readonly tc: TimecodeIn = new TimecodeIn(this);
   // The undo history (app/history.ts): the show's text now (lastSnap) and patches back and forward
   readonly history = new History(UNDO_DEPTH, UNDO_BYTES);
   // Older copies of the show, kept by themselves (app/versions.svelte.ts, store/versions.ts)
@@ -798,6 +808,7 @@ class App {
     CURRENT_SHOW.set(this.showId);
     this.thread.start(this.engine, () => this.show);
     // (the thread's frame failing while this page's doesn't: said, its look went on with the machines off)
+    this.thread.onPyro = (s, log) => this.pyro.onThread(s, log);
     this.thread.onBroken = (why) => ui.warn(`The DMX output hit a problem (${why}): the page sends on its own now, the show goes on. A reload when there's a moment starts it afresh.`, 20000);
     // (a command right after an edit in a form, a GO clicked after changing a cue's action: the
     // save that's due runs first, so the thread has the edit; a GO from the keyboard comes before
@@ -810,6 +821,7 @@ class App {
     this.startClock();
     onMidi((m) => this.midiIn.take(m));
     onMidiClock((b, at, _dev, pos) => this.clockIn(b, at, pos));
+    onMidiTimecode((d, at) => this.tc.in(d, at));
     // A controller unplugged while a pad was down: what it held is let go.
     let inputs = 0, known: string[] = [];
     const everSeen = new Set<string>();
@@ -865,7 +877,10 @@ class App {
     // it got for as long as nothing comes, so fog and machines go to 0 first, and come back on resume
     // where they should be: a 5 s burst went on until the laptop woke, review 16)
     document.addEventListener('freeze', () => { void this.flushSave(); this.freezeSafe(); });
-    document.addEventListener('resume', () => this.thawed());
+    document.addEventListener('resume', () => { this.thawed(); this.timeline.wakeCheck(); });
+    // (back from a sleep: the song put where it should be before the next frame, R40-10)
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') this.timeline.wakeCheck(); });
+    window.addEventListener('pageshow', () => this.timeline.wakeCheck());
     window.addEventListener('beforeunload', () => { this.checkpoint(); void this.flushSave(); });
     // A file dropped next to a drop target would make the browser open it and leave the show.
     window.addEventListener('dragover', (e) => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault(); });
@@ -1075,9 +1090,11 @@ class App {
     // (the output thread stops first: nothing from it may come after the safe look. With the safe
     // look it sends that itself, last on the boxes' channels, then ends: output/host.svelte.ts final)
     const stop = (off?: Map<number, Uint8Array>) => { if (final) this.thread.final(off); };
+    // (the pyro first, on both engines: every window shut, the safety at 0 from the next frame on)
+    this.engine.pyroCloseAll();
     if (this.quiet || this.handedOver) { stop(); return; }     // (handed over: the box is the other computer's)
-    // (and the winches: their motion enable shut, their height where it is)
-    const fog = this.show.fixtures.filter((f) => this.caps(f.id).fog || this.caps(f.id).sfx || isKinetic(this.modeOf(f.id)) || isLaser(this.modeOf(f.id)));
+    // (and the winches: their motion enable shut, their height where it is; a pyro node: safety 0)
+    const fog = this.show.fixtures.filter((f) => this.caps(f.id).fog || this.caps(f.id).sfx || isKinetic(this.modeOf(f.id)) || isLaser(this.modeOf(f.id)) || isPyro(this.modeOf(f.id)));
     if (!fog.length) { stop(); return; }
     const t = performance.now();
     // (blind: the frozen look goes out again, its machines off; nothing new)
@@ -1169,14 +1186,22 @@ class App {
   // listens (that goes to the music, see tap()), moved nothing behind the owner's back.
   midiBpm = $state<number | null>(null);
   private midiClock = new MidiClock();
+  // how long the MIDI clock has been quiet, ms (app/pyro.svelte.ts: a followed clock gone quiet takes the safety down)
+  clockSilent(now = performance.now()) { return this.midiClock.silentFor(now); }
+  // the clock the song follows has gone quiet long enough that nothing may fire (app/pyro.svelte.ts):
+  // timecode after TC_QUIET_S, a MIDI clock after CLOCK_QUIET_S
+  followQuiet(now = performance.now()) { return this.tc.owns(now) ? this.tc.silentFor(now) > TC_QUIET_S * 1000 : this.midiClock.silentFor(now) > CLOCK_QUIET_S * 1000; }
   clockIn(b: number, at: number, pos?: number) {
-    if (!MIDI_CLOCK.get()) { if (this.midiBpm !== null) this.midiBpm = null; return; }
-    if (b === 0xfa) { this.midiClock.start(); this.songFromClock('start'); return; }
-    if (b === 0xfb) { this.midiClock.continue(); this.songFromClock('continue'); return; }
-    if (b === 0xfc) { this.midiClock.stop(); this.songFromClock('stop'); return; }
-    if (b === 0xf2) { if (pos !== undefined) { this.midiClock.position(pos); this.songFromClock('position', pos); } return; }
+    // (Song Select picks the song whether or not the clock is followed: it's said on purpose, R40-3)
+    if (b === 0xf3) { if (pos !== undefined) this.songFromMidi(pos, 'Song Select'); return; }
+    if (!MIDI_CLOCK.get()) { if (this.midiBpm !== null) this.midiBpm = null; this.unfollow(); return; }
+    if (b === 0xfa) { this.midiClock.start(); this.songFromClock('start', 0, at); return; }
+    if (b === 0xfb) { this.midiClock.continue(); this.songFromClock('continue', 0, at); return; }
+    if (b === 0xfc) { this.midiClock.stop(); this.songFromClock('stop', 0, at); return; }
+    if (b === 0xf2) { if (pos !== undefined) { this.midiClock.position(pos); this.songFromClock('position', pos, at); } return; }
     if (b !== 0xf8) return;
     const r = this.midiClock.tick(at);
+    // (timecode heard: it says where the song is, the clock only the tempo below, R40-4)
     if (r.bpm !== undefined && (this.midiBpm === null || Math.abs(r.bpm - this.midiBpm) >= 0.1)) this.midiBpm = r.bpm;
     // (on the tick's own moment, not when the page got to it; the beat's place in the song from
     // Start or Song Position: the DAW's 1 is the 1 here, and its phrases)
@@ -1190,19 +1215,87 @@ class App {
         if (!r.free && this.oneBy !== 'clock') { this.oneBy = 'clock'; this.oneWhy = ''; this.oneSure = 1; }
       }
     }
+    // the song goes where the clock's ticks say, every tick (R40-1)
+    if (this.midiClock.started && !this.tc.owns()) this.chaseClock(this.midiClock.count - 1, at);
   }
   // The followed clock's transport drives the song on the Timeline too (R33-5: the music played from
   // a DAW or another player, the lights here on its time): Start plays the song from its first
   // downbeat (the DAW's bar 1), Stop pauses it, Song Position goes to that beat (the song's tempo
   // changes counted, R33-7) and Continue plays on from there. Only a song with something on it.
-  private songFromClock(what: 'start' | 'continue' | 'stop' | 'position', p16 = 0) {
-    const tl = this.show.timeline, P = this.timeline;
-    if (!tl || (!tl.items.length && !tl.audio && !tl.demo)) return;
-    const at = (beat: number) => timeOfBeat(tl, beat) ?? beat * 60 / (this.midiBpm ?? this.show.settings.bpm);
-    if (what === 'stop') P.pause();
-    else if (what === 'start') P.playFrom(at(0));
-    else if (what === 'continue') { if (!P.playing) void P.play(false); }
-    else P.seek(at(p16 / 4));
+  // Between them the song's place is the clock's: every tick says where the DAW is (chaseClock), so
+  // a track sped up for the night, a vamp looped in the DAW, a stall or a laptop that slept are
+  // followed, not only Start (R40-1). A place past the song's end goes on into the songs after it
+  // (timeline/daw.ts: one arrangement holding the whole set), never back to song 1 (R40-2).
+  // the song the DAW's bar 1 is (-1: the one that's up); Start, a pick by hand or by MIDI set it
+  private dawBase = -1;
+  private songFromClock(what: 'start' | 'continue' | 'stop' | 'position', p16 = 0, at = performance.now()) {
+    const P = this.timeline;
+    if (!this.songToFollow() || this.tc.owns()) return;
+    if (what === 'stop') { P.pause(); P.unfollow(); return; }
+    if (what === 'start') { this.dawBase = songIndex(this.show); this.followFrom(0, at, 'start'); return; }
+    if (what === 'continue') { this.followFrom(Math.max(0, this.midiClock.count) / 24, at, 'continue'); return; }
+    // (a Song Position while it plays: a locate, it plays on from there; stopped, it waits there)
+    this.followFrom(p16 / 4, at, P.playing ? 'continue' : 'position');
+  }
+  private songToFollow() { const tl = this.show.timeline; return !!tl && (tl.items.length > 0 || !!tl.audio || !!tl.demo); }
+  private clockBpm() { return this.midiBpm ?? this.show.settings.bpm; }
+  // The DAW's beat `beat` (from its bar 1): that song up and that place in it, playing or not
+  private followFrom(beat: number, _at: number, how: 'start' | 'continue' | 'position') {
+    const P = this.timeline, songs = songsOf(this.show);
+    if (this.dawBase < 0 || this.dawBase >= songs.length) this.dawBase = songIndex(this.show);
+    const place = dawPlace(songs, this.dawBase, beat, this.clockBpm());
+    if (place.i !== songIndex(this.show)) this.pickSong(place.i, true);
+    if (!this.songToFollow()) return;
+    const tl = this.show.timeline!;
+    if (place.past) {
+      P.unfollow(); P.seek(tl.duration);
+      if (how !== 'position') ui.toast(`The DAW is past the end of the set (${songName(tl, place.i)} is the last song): the lights stay on its end`, 5000);
+      return;
+    }
+    // (on its own clock from there until the clock's first tick says where it is: a DAW that sends
+    // Start but no clock still plays the song, as before)
+    if (how === 'start') { P.unfollow(); P.playFrom(place.t, true); }
+    else if (how === 'continue') { if (P.playing) P.resyncTo(place.t); else { P.unfollow(); P.seek(place.t); void P.play(false); } }
+    else { P.unfollow(); P.seek(place.t); }
+  }
+  // how fast the song runs between two ticks: the clock's tempo against the song's there
+  private chaseRate(t: number) { const sb = bpmAt(this.show.timeline, t); return sb && this.midiBpm ? this.midiBpm / sb : 1; }
+  // between two ticks the song runs on at most a tick and a half: a clock that stalls stalls it
+  private tickMax() { return 1.5 * 60 / this.clockBpm() / 24; }
+  // a tick of a clock that said where it is (Start or Song Position): the song there
+  private chaseClock(tick: number, at: number) {
+    const P = this.timeline;
+    if (!this.songToFollow() || tick < 0) return;
+    const songs = songsOf(this.show);
+    if (this.dawBase < 0 || this.dawBase >= songs.length) this.dawBase = songIndex(this.show);
+    const place = dawPlace(songs, this.dawBase, tick / 24, this.clockBpm());
+    if (place.past) { if (P.followed) { P.unfollow(); } return; }
+    // (the arrangement went on into the next song: that one up, playing from where the DAW is)
+    if (place.i !== songIndex(this.show)) { this.followFrom(tick / 24, at, 'continue'); return; }
+    P.chase(place.t, at, this.chaseRate(place.t), this.tickMax());
+  }
+  private unfollow() { if (this.timeline.followed) this.timeline.unfollow(); }
+  // Song Select n or a Program Change n (R40-3): song n + 1 of the set up (a not-tonight one too: the
+  // DAW asked for it), the DAW's bar 1 from now on; Start plays it. Said, so the operator sees it.
+  songFromMidi(n: number, by: string) {
+    const songs = songsOf(this.show);
+    if (!songs.length) { ui.toast(`${by} ${n + 1} came, but there's no song on the Timeline yet`, 4000); return; }
+    if (n < 0 || n >= songs.length) { ui.toast(`${by} asks for song ${n + 1}, the set has ${songs.length}: the song stays`, 5000); return; }
+    if (n !== songIndex(this.show)) this.pickSong(n);
+    this.dawBase = n;
+    this.midiPicked = { i: n, by, at: performance.now() };
+    const tl = songs[n];
+    ui.toast(`${by} ${n + 1}: ${songName(tl, n)} is up${tl.skip ? ' (not tonight in the set, picked all the same)' : ''}. Start in the DAW plays it`, 4000);
+  }
+  // the song MIDI picked last (shown on Live's set chip for a while)
+  midiPicked = $state<{ i: number; by: string; at: number } | null>(null);
+  // A Program Change from a pedal or the DAW's scene: song n + 1 when that's switched on (Live's MIDI
+  // menu) and no button on the pages learned that program (a learned one stays the button's)
+  pcPicksSong(m: { kind: string; ch: number; num: number }): boolean {
+    const c = MIDI_PC_SONG.get();
+    if (m.kind !== 'pc' || c < 0 || (c > 0 && m.ch !== c)) return false;
+    this.songFromMidi(m.num, 'Program');
+    return true;
   }
   get tempoSource(): 'clock' | 'music' | 'song' | 'show' {
     if (this.midiBpm !== null) return 'clock';
@@ -1312,19 +1405,25 @@ class App {
   // without its fade or actions: the box has been holding a look all along.
   private schedAt = -1e9;
   schedLast = 0;            // when it last looked (ms since 1970); 0: not since the app started
+  private schedWant: Date | null = null;
   runSchedule(now = new Date()) {
     if (!this.started || this.coldPending) return;
     // One tab runs the timetable: the one holding the show's output. A second tab on the same show
     // only watches, and takes over once the first is closed (its red bar then works again too).
     if (hasLocks() && !(this.outLock && this.outLockFor === this.showId)) {
+      // (a look asked for while the lock is still being asked for isn't lost: the newest one runs
+      // once it's there; a busy machine took long enough for a whole minute's change to be dropped)
+      if (!this.schedWant || now.getTime() > this.schedWant.getTime()) this.schedWant = now;
       if (this.schedAsking) return;
       this.schedAsking = true;
       const was = this.othersPlay;
       void this.takeOutput().then((got) => {
         this.schedAsking = false;
         this.othersPlay = !got;
+        const want = this.schedWant ?? now;
+        this.schedWant = null;
         // taking over: from where the other tab got to (what it played isn't played again)
-        if (got) { if (was) this.schedLast = 0; this.runSchedule(now); }
+        if (got) { if (was) this.schedLast = 0; this.runSchedule(want); }
       });
       return;
     }
@@ -1431,6 +1530,9 @@ class App {
   // and it says so once.
   private tick() {
     if (this.midiBpm !== null && this.midiClock.quiet(performance.now())) this.midiBpm = null;
+    // (the followed clock gone quiet mid-song: the song waits where the clock left it, and says so)
+    if (this.timeline.followed && this.timeline.playing && this.timeline.follow === 'on' && !this.tc.owns() && this.midiClock.quiet(performance.now())) this.timeline.follow = 'lost';
+    this.tc.frame();
     const t0 = performance.now();
     try { this.frame(); this.failing = false; } catch (e) {
       if (!this.failing) {
@@ -1550,6 +1652,7 @@ class App {
     // the output thread gets what changed (its own engine works out the frames that go out)
     // (blind with nothing frozen, a tab that started blind: the thread sends nothing either)
     const blindOut = this.output === 'live' || this.handedOver ? null : this.blindFrames();
+    this.pyro.gate();
     // (handed over, R32-2: nothing at all, to any box)
     const silent = this.quiet || this.handedOver || (this.output !== 'live' && !blindOut);
     this.thread.sync(this.engine, this.show, silent, blindOut, this.bridges,
@@ -1597,13 +1700,17 @@ class App {
     // anything plays after a fresh start: the box keeps holding the look it had (a tablet switched
     // off and on again mustn't black out the bar it was lighting).
     if (this.quiet && ([...this.engine.players.values()].some((p) => p.running) || Object.keys(this.engine.programmer).length || this.engine.liveEffects().length
-      || Object.keys(this.live).length || this.hazeOn || this.testOverlay || this.settingUp || (this.highlight && !un) || this.blackout || this.grandMaster < 1)) this.quiet = false;
+      || Object.keys(this.live).length || this.hazeOn || this.testOverlay || this.settingUp || (this.highlight && !un) || this.blackout || this.grandMaster < 1
+      || this.engine.pyro.keys().length)) this.quiet = false;      // (a pyro window open: the nodes need the stream)
     if (!this.quiet && this.outLockFor !== this.showId) void this.takeOutput();
     if (frames && shows) {
       // live: this frame; blind: the look that was out when it went blind, nothing new
       const out = this.output === 'live' ? frames : this.blindFrames();
       // (not where the output thread sends: a late frame from here would put an older look back)
-      if (!this.quiet && !this.handedOver && out) for (const b of this.bridges) { if (this.thread.serves(b)) continue; for (const [uni, data] of out) b.send(uni, data, t); }
+      // (the pyro universes handed to Link from here: a shot counts as fired once it's out, engine/pyro.ts)
+      const handed = new Map<number, Uint8Array>(), pu = this.pyro.universes;
+      if (!this.quiet && !this.handedOver && out) for (const b of this.bridges) { if (this.thread.serves(b)) continue; for (const [uni, data] of out) { const went = b.send(uni, data, t) as unknown; if (went === true && b.host === LINK && pu.has(uni)) handed.set(uni, data); } }
+      if (out === frames && !this.thread.pyroSends) this.engine.pyro.handed(handed);
       if (this.output === 'live' && !this.quiet) this.lastSent = frames;
       // (what the pictures draw, after the frame has gone out: nothing the screen does comes before it)
       this.ledFrom = { stage: shows.stage, frames: shows.frames }; this.ledMemo = null;
@@ -1644,6 +1751,8 @@ class App {
     if (showNow && shows && frames) { this.uiN = 0; this.shownRev = this.rev; this.publish(shows.stage, shows.look, frames); }
     this.remote.tick(t);
     this.timeline.tick();
+    this.songToThread();
+    this.pyro.frame();
     if (t - this.schedAt > 5000) { this.schedAt = t; this.runSchedule(); }
     this.savePlayback(t);
   }
@@ -4265,7 +4374,8 @@ class App {
   // A second GO within GO_GUARD_MS on the same list is a nervous double press, not a wish for two
   // cues (Auto GO and follow cues don't come through here).
   private lastGo = { id: '', at: -1e9 };
-  go(id = this.currentList) {
+  // `by`: 'auto' the autopilot's first look (busking: never pyro, engine.go)
+  go(id = this.currentList, by: 'go' | 'auto' = 'go') {
     this.autoHeld = false;
     this.engine.wake(id);
     const now = performance.now();
@@ -4277,14 +4387,15 @@ class App {
     this.followSel = true;
     // (a list fading out on its last cue: GO brings it back from the top, it doesn't just finish going)
     const st = this.engine.status(id), l = this.show.cueLists.find((x) => x.id === id);
-    if (st.releasing && !st.loaded && l && l.end !== 'loop' && st.index >= l.cues.length - 1) { this.engine.start(id); return; }
+    if (st.releasing && !st.loaded && l && l.end !== 'loop' && st.index >= l.cues.length - 1) { this.engine.start(id, by === 'go'); return; }
     // (at the end of a list that stops there GO does nothing, on purpose: said, it was silent; a cue
     // loaded for the next GO plays)
     if (st.running && !st.loaded && l && l.end === 'stop' && l.cues.length && st.index >= l.cues.length - 1) {
       ui.toast(`That was the last cue of ${l.name}. From the top (on the GO bar) goes to cue 1 with its fade; Release lets it go.`, 4500);
       return;
     }
-    this.engine.go(id);
+    if (by === 'go') { this.pyro.gate(); this.pyro.listGo(id); }
+    this.engine.go(id, by);
     const now2 = this.engine.status(id).cue;
     if (now2) this.pressToSong(`list:${id}`, { do: 'goto', list: id, cue: now2 }, now);
   }
@@ -4731,7 +4842,7 @@ class App {
       }
     };
     // LuxDMX Link on this computer: Art-Net / sACN to any node (output/link.ts)
-    const out = host === LINK ? new LinkOutput(changed, () => this.show.outputs.devices.find((d) => d.host === LINK)?.proto) : new Bridge(host, changed);
+    const out = host === LINK ? new LinkOutput(changed, () => this.show.outputs.devices.find((d) => d.host === LINK)?.proto, () => this.pyro.universes, () => !this.thread.pyroSends && this.pyro.asks, () => this.pyro.addresses) : new Bridge(host, changed);
     b = out;
     out.onRelay = (d) => this.remote.handle(out, d);
     return out;
@@ -4831,8 +4942,17 @@ class App {
     if (held) for (const v of Object.values(ph)) (v as { held?: boolean }).held = true;
     return ph as Record<string, { s: number; b: number; held?: boolean }>;
   }
-  doTimeline(a: TimelineAction, _catchUp: boolean, ago = 0) {
+  doTimeline(a: TimelineAction, catchUp: boolean, ago = 0, item?: string) {
+    // (the commands it gives go to the output thread with the item's id, R40-8)
+    if (item) { this.thread.songItem = item; try { this.doTimelineNow(a, ago, item); } finally { this.thread.songItem = null; } return; }
+    void catchUp;
+    this.doTimelineNow(a, ago);
+  }
+  private doTimelineNow(a: TimelineAction, ago: number, item?: string) {
     const at = this.engine.now() - Math.max(0, ago);
+    // (a pyro moment: the song playing past it, as of the moment it did, by its item's id; the engines
+    // decide whether it fires, engine/pyro.ts. One the song played past without an id: nothing)
+    if (a.do === 'pyro') { if (item) this.engine.atMoment(at, () => this.engine.pyroFire(`song:${item}`, a.shots)); return; }
     // (on the song's beat: at once, not faded in over 0.4 s as by hand, its first beat came in soft and late)
     if (a.do === 'effect') { this.engine.atMoment(at, () => { if (a.on) this.engine.startEffect(a.effect, 0); else this.engine.stopEffect(a.effect, 0.1); }); this.liveFx = this.engine.liveEffects(); return; }
     if (a.do === 'burst') { this.burst(a.attr, a.seconds); return; }
@@ -4840,6 +4960,13 @@ class App {
     this.songing = true;
     try { this.engine.atMoment(at, () => this.engine.act(a)); } finally { this.songing = false; }
     if (a.do === 'blackout') this.blackout = a.on;
+  }
+  // The song as the output thread needs it to step the song's items itself while this page is
+  // stalled (R40-8): its items as played, where the song is at this engine moment and how fast it
+  // runs, and up to where this page has done what's due. Every frame while it plays.
+  private songToThread() {
+    const P = this.timeline, tl = this.show.timeline;
+    this.thread.song(P.playing && tl?.items.length ? { run: P.runs, seg: P.segment, playing: true, pos: P.clock, at: this.engine.now(), rate: P.rate, done: P.clock, items: tl.items, played: () => playedItems(tl) } : null);
   }
   // The stage as the timeline has it at a point: the same whichever way the playhead came there (a
   // jump, a drag back or forth, playing from the middle). Each list on its cue, as far into its fade
@@ -4886,6 +5013,7 @@ class App {
   parked: { at: number; stamps: Map<string, number> } | null = null;
   // Paused: the same, and a strobe or blinder that was going on goes on (never longer than a held flash)
   timelinePaused() {
+    this.pyro.songPaused();              // (the pyro's safety down at once)
     this.parkLevels();
     for (const id of this.holds.keys()) if (id === 'tl:strobe' || id === 'tl:blinder') this.fogUntil = { ...this.fogUntil, [id]: performance.now() + GROUP_FLASH_MAX * 1000 };
   }
@@ -4906,7 +5034,7 @@ class App {
         else if (r === 'other' && this.show.timeline === tl) this.timeline.playSilent(fresh);
       });
   }
-  timelineOver() { this.parked = null; this.ghosts = []; for (const id of ['tl:strobe', 'tl:blinder']) if (this.holds.has(id)) this.fogOff(id); }
+  timelineOver() { this.pyro.songOver(); this.parked = null; this.ghosts = []; for (const id of ['tl:strobe', 'tl:blinder']) if (this.holds.has(id)) this.fogOff(id); }
 
   // ---- the set list (model/timeline.ts): the songs of a gig in one show. Going to another song is
   // not another show: the patch, the cues, haze, the lists running, Blind or On stage and whether the
@@ -4916,9 +5044,12 @@ class App {
   // plays on the first cue placed for it, with that cue's fade, quiet like any jump); effects the
   // song before put on that this one doesn't start with fade out. Lists it doesn't play, haze,
   // fog and the blackout are left alone.
-  pickSong(i: number) {
+  // `byClock`: the followed clock went on into it (the DAW's bar 1 stays where it was); picked any
+  // other way, its first downbeat is the DAW's bar 1 from now on (R40-2)
+  pickSong(i: number, byClock = false) {
     const songs = songsOf(this.show);
     if (i < 0 || i >= songs.length) return;
+    if (!byClock) this.dawBase = i;
     const was = this.show.timeline;
     this.timeline.reset();
     // its tempo becomes the show's, file or not (a cover band without backing tracks stepped every
@@ -4980,14 +5111,39 @@ class App {
     if (!tl.items.length && !tl.audio && !tl.demo) { ui.toast(`${songName(tl, songIndex(this.show))} has no file and no cues to play: its look is on, Next song goes on with the set`, 3500); return; }
     this.timeline.toggle();
   }
-  // Next part: on the next beat, a jump to the next part of the song (a longer solo, a chorus
+  // Next part: on the next bar line, a jump to the next part of the song (a longer solo, a chorus
   // left out). Nothing it jumps over fires.
   nextPart() {
     const tl = this.show.timeline;
     if (!tl) { ui.toast('No song yet: put one on the Timeline', 3000); return; }
-    const to = this.timeline.nextPart((it) => (it.do.do === 'goto' ? this.cueLabel(it.do.list, it.do.cue) : ''));
+    // (a part held: Next part lets go of it, and the jump to the next part waits for the bar line)
+    if (this.timeline.hold) this.timeline.hold = null;
+    const to = this.timeline.nextPart(this.partCue);
     if (!to) ui.toast('That is the last part of this song', 2500);
   }
+  private partCue = (it: TimelineItem) => (it.do.do === 'goto' ? this.cueLabel(it.do.list, it.do.cue) : '');
+  // Hold this part (R40-7): the band vamps. Pressed: the part the song is in goes round until it's
+  // pressed again (following a DAW's clock: the lights hold their look, the DAW decides where the song
+  // is). Pressed again: on into the next part at the next bar line. Said either way.
+  holdPart() {
+    const tl = this.show.timeline;
+    if (!tl) { ui.toast('No song yet: put one on the Timeline', 3000); return; }
+    const r = this.timeline.toggleHold(this.partCue);
+    if (!r) return;
+    const name = r.part.name || clockOf(r.part.at, false);
+    if (r.held) ui.toast(r.light ? `Holding the lights on ${name}: the DAW's clock decides where the song is. Press again to go back to it on the next bar` : `Holding ${name}: it goes round until you press again`, 3500);
+    else ui.toast(r.light ? 'Let go: the lights go back to the song on the next bar' : this.timeline.pending ? `Let go: on into ${this.timeline.pending.to.name || 'the next part'} on the next bar` : 'Let go: the song plays on', 3000);
+  }
+  // The computer slept while the song played (R40-10): it's where it should be by now, said. Nothing
+  // it slept over fired (a pyro moment among it is noted as slept); the cue lists a GO started stay
+  // where they were, a fade or a wait going on from where it stood.
+  songSlept(lost: number, to: number, ended: boolean) {
+    const m = Math.floor(lost / 60), s = Math.round(lost % 60);
+    const away = m ? `${m} min ${s} s` : `${s} s`;
+    ui.warn(ended ? `The computer slept ${away}: the song would have ended by now, so it's at its end. Nothing it slept over fired.` : `The computer slept ${away}: the song went on to where it is now (${clockOf(to, false)}). Nothing it slept over fired.`, 12000);
+  }
+  // a pyro moment the song passed while a part was held or looped: noted in the run, never fired
+  pyroHeld(item: string) { this.pyro.held(item); }
   private cueLabel(list: string, cue: string) {
     const l = this.show.cueLists.find((x) => x.id === list), k = l?.cues.findIndex((c) => c.id === cue) ?? -1;
     return l && k >= 0 ? l.cues[k].name : '';

@@ -5,11 +5,14 @@
 // (`lead`: an intro, the walk-on; things placed there have times below 0) and go on after it
 // (`tail`: the cheer, the house lights): the song keeps its own clock, 0 is where it starts.
 import type { CueAction } from './types';
+import { cleanShots, type PyroShot } from './pyro';
 
 // a moment of the effect machines (or every light): fog, confetti, flames, sparks, CO2, bubbles,
 // a strobe or a blinder hit, for so many seconds
 export type BurstAttr = 'fog' | 'confetti' | 'flame' | 'sparks' | 'co2' | 'bubbles' | 'strobe' | 'blinder';
-export type TimelineAction = CueAction | { do: 'effect'; effect: string; on: boolean } | { do: 'burst'; attr: BurstAttr; seconds: number };
+// pyro (1.17.0): jacks of OpenFireworks nodes fired when the song plays past the moment (model/pyro.ts);
+// never from a jump, a resume, scrubbing or a render
+export type TimelineAction = CueAction | { do: 'effect'; effect: string; on: boolean } | { do: 'burst'; attr: BurstAttr; seconds: number } | { do: 'pyro'; shots: PyroShot[] };
 export interface TimelineItem {
   id: string;
   at: number;              // seconds from the start of the song
@@ -128,6 +131,7 @@ export interface Timeline {
   levels?: Levels;         // a list's level over the song (its id: the points)
   skip?: true;             // not tonight: kept in the set with its cues, Next song passes over it (R27-9)
   id?: string;             // its own id, given when a set order is saved (the order names songs by it)
+  tc?: string;             // the MIDI timecode it starts at, "HH:MM:SS:FF" (R40-4, timeline/tc.ts); unset: after the song before it
 }
 // before and after the song: at most ten minutes each
 export const AROUND_MAX = 600;
@@ -232,6 +236,8 @@ export const validItem = (i: unknown): i is TimelineItem => {
   if (it.len !== undefined && !(Number.isFinite(it.len) && it.len >= 0)) return false;
   // (curves that can't be one go, the bar stays)
   if (it.curves !== undefined) { const cs = Array.isArray(it.curves) ? it.curves.map(cleanCurve).filter((c): c is Curve => !!c) : []; if (cs.length) it.curves = cs; else delete it.curves; }
+  // a pyro moment (1.17.0): its shots made clean (real jacks, each once); none left, no moment
+  if (a.do === 'pyro') { const s = cleanShots((a as { shots?: unknown }).shots); (a as { shots?: PyroShot[] }).shots = s; return s.length > 0; }
   // a moment says how long (its machines must stop by themselves)
   return a.do !== 'burst' || (typeof a.seconds === 'number' && Number.isFinite(a.seconds) && a.seconds > 0 && a.seconds <= 30);
 };
@@ -270,6 +276,7 @@ export interface SetList {
   after: Timeline[];       // and after it
   between?: { list: string; cue: string };   // the look a song that ends by itself goes to
   countIn?: number;        // bars of clicks before a song played from its start (0: none)
+  tc?: string;             // the MIDI timecode the set starts at, "HH:MM:SS:FF" (R40-4); unset: 00:00:00:00
   // set orders saved by name ("Tuesday set", "Festival 45 min"): the songs played, by id, in order;
   // the others aren't played with that order (R27-9)
   orders?: { name: string; songs: string[] }[];

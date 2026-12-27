@@ -6,6 +6,7 @@
 //
 // The thread only takes over the sending once it has said it's running; if it goes quiet, the page
 // sends again by itself. Without workers (unit tests, an old browser) nothing changes: the page sends.
+import type { PyroResult } from '../engine/pyro';
 import type { Engine } from '../engine/engine';
 import type { Bridge } from './bridge';
 import { LINK, LINK_URL, PAGE_ID } from './link';
@@ -14,10 +15,12 @@ import type { LinkProto } from './wire';
 import { COMMANDS } from './commands';
 import { engineShift } from '../app/clock';
 import type { Show } from '../model/types';
+import type { TimelineItem } from '../model/timeline';
 
 const ASK_MS = 1500;           // a box's page that doesn't take a channel by then: the page sends to it
 const SHOW_EVERY_MS = 150;    // a show that keeps changing goes over at most this often
 const QUIET_MS = 1500;        // the thread not heard from for this long: the page sends again
+const WOKE_GRACE_MS = 300;    // the page back from a stall that long: the thread's messages read first
 
 export class OutputThread {
   private w: Worker | null = null;
@@ -33,15 +36,26 @@ export class OutputThread {
   private linkKey = '';
   // the thread's own timing (shown by the load display)
   stats = $state({ rate: 0, worst: 0, late: 0, quiet: true, link: false });
+  // how many song items the thread did itself while the page was stalled (R40-8; for the tests)
+  songSteps = 0;
   // the boxes whose pixel universes give way (by host; output/pace.ts): how often, and what went out
   paced = $state.raw<Record<string, Paced>>({});
   onBroken?: (why: string) => void;
+  // the pyro as the thread sends it: its safety, and every shot it was asked for (app/pyro.svelte.ts)
+  onPyro?: (safety: boolean, log: PyroResult[]) => void;
+  // Link's answer to the thread about the pyro universes (ours, another window's, too old a Link)
+  pyroClaim = { ok: false, other: false, old: false };
+  onClaim?: () => void;
   // the winches' heights as the output thread holds them (what's on the wire)
   held: Record<string, number> | null = null;
   onHeld?: () => void;
 
-  // it sends (it's running and was heard from lately)
-  get running() { return !!this.w && performance.now() - this.heardAt < QUIET_MS; }
+  // it sends (it's running and was heard from lately). The page itself just back from a stall (a
+  // long task) hasn't read the thread's messages yet: the thread counts as heard for a moment more,
+  // or the page sent one frame of its own stale look over the thread's (R40-8).
+  get running() { const now = performance.now(); return !!this.w && (now - this.heardAt < QUIET_MS || now - this.wokeAt < WOKE_GRACE_MS); }
+  private syncAt = 0;
+  private wokeAt = -1e9;
 
   private getShow: () => Show = () => ({}) as Show;
   start(engine: Engine, getShow: () => Show): boolean {
@@ -60,15 +74,33 @@ export class OutputThread {
   private post(m: ToThread, transfer: Transferable[] = []) { try { this.w?.postMessage(m, transfer); } catch (e) { console.warn(`output thread: ${m.t} not sent`, e); } }
   private heard(m: FromThread) {
     this.heardAt = performance.now();
+    this.heardOnce = true;
     if (m.t === 'stats') {
       this.stats = { rate: m.rate, worst: m.worst, late: m.late, quiet: m.quiet, link: m.link };
+      this.songSteps = m.songSteps ?? 0;
       if (m.paced && JSON.stringify(m.paced) !== JSON.stringify(this.paced)) this.paced = m.paced;
     }
     // (broken: the page sends from now on, its own engine still runs; the thread held the box and
     // the wire stayed on the last look until a reload, review 16)
     else if (m.t === 'broken') { this.final(); this.onBroken?.(m.why); }
     else if (m.t === 'held') { this.held = m.held; this.onHeld?.(); }
+    else if (m.t === 'pyro') this.onPyro?.(m.safety, m.log);
+    else if (m.t === 'claim') { this.pyroClaim = { ok: m.ok, other: m.other, old: m.old }; this.onClaim?.(); }
   }
+  // Who sends the pyro universes to Link: the output thread whenever there is one (from its start, and
+  // whatever its socket is doing: nothing goes to the nodes then, rather than from two senders at
+  // once); the page only without a thread (no Workers, or the thread broke and was ended, which
+  // closes its socket so Link lets go of the universes). Never both: it switches the moment the
+  // thread is gone, not on a stats message. (From the thread's first word on, which it says in its
+  // first frame: a Worker that never runs at all leaves it to the page. Link hands each pyro
+  // universe to one socket at a time, so even the hand-over can't put two senders on a node.)
+  get pyroSends() { return !!this.w && this.heardOnce; }
+  private heardOnce = false;
+  // this window holds the pyro lock (app/pyro.svelte.ts): the thread may ask Link for the universes
+  private mineSent: string | null = null;
+  pyroMine(on: boolean, other: boolean) { const k = `${on}:${other}`; if (k !== this.mineSent) { this.mineSent = k; this.post({ t: 'pyroMine', on, other }); } }
+  // the jacks the page fired in the runs going on, as the thread takes over sending (PZ-2)
+  pyroSpent(spent: [string, string][]) { this.post({ t: 'pyroSpent', spent }); }
 
   // Every command to the page's engine goes to the thread's too, once (not the ones a command makes
   // itself), with the moment it was given: a fade starts at the same time in both.
@@ -87,7 +119,7 @@ export class OutputThread {
             // (without settling it: the command may come in the middle of a change, a new show
             // stopping the old one's lists before it's there; the next frame sends it as it ends up)
             if (m !== 'syncBeats' && !this.holdShow) { this.beforeCommand?.(); this.flushShow(undefined, false); }
-            this.post({ t: 'call', m, a: $state.snapshot(a) as unknown[], at });
+            this.post({ t: 'call', m, a: $state.snapshot(a) as unknown[], at, ...(this.songItem ? { item: this.songItem } : {}) });
           }
         }
       };
@@ -124,6 +156,20 @@ export class OutputThread {
     if (json !== this.showJson) { this.showJson = json; this.post({ t: 'show', json }); }
   }
 
+  // The song playing on the timeline, for the thread to step its items itself while the page is
+  // stalled (R40-8, thread.ts `song`). Every frame while it plays; once when it stops. The items go
+  // over only when they're other ones (another song, an edit) or the song started again.
+  // `songItem`: the timeline item whose commands are being given right now (app.doTimeline).
+  songItem: string | null = null;
+  private songSent: { run: number; items: unknown } | null = null;
+  song(s: { run: number; seg?: number; playing: boolean; pos: number; at: number; rate: number; done: number; items: unknown; played: () => TimelineItem[] } | null) {
+    if (!this.w) return;
+    if (!s) { if (this.songSent) { this.songSent = null; this.post({ t: 'song', run: -1, playing: false, pos: 0, at: 0, rate: 1, done: 0 }); } return; }
+    const fresh = !this.songSent || this.songSent.run !== s.run || this.songSent.items !== s.items;
+    this.songSent = { run: s.run, items: s.items };
+    this.post({ t: 'song', run: s.run, seg: s.seg, playing: s.playing, pos: s.pos, at: s.at, rate: s.rate, done: s.done, ...(fresh ? { items: $state.snapshot(s.played()) as TimelineItem[] } : {}) });
+  }
+
   // Arming, Blackout, the master: at once, not with the next frame (disarming must reach the output
   // the moment it's pressed).
   inputsNow(engine: Engine) {
@@ -136,6 +182,8 @@ export class OutputThread {
   sync(engine: Engine, show: Show, quiet: boolean, blind: Map<number, Uint8Array> | null, bridges: Bridge[], linkProto: LinkProto) {
     if (!this.w) return;
     const t = performance.now();
+    if (t - this.syncAt > QUIET_MS) this.wokeAt = t;
+    this.syncAt = t;
     const v: Partial<Inputs> = {};
     for (const k of ['grandMaster', 'gentle', 'blackout', 'bpm', 'sound', 'armed', 'fxSpeed', 'fxSize'] as const) if (engine[k] !== this.prev[k]) { (v as Record<string, unknown>)[k] = engine[k]; this.prev[k] = engine[k]; }
     // (a new tempo with the moment it changed: the beats up to then at the old one there too, R39-9)
@@ -155,6 +203,9 @@ export class OutputThread {
     this.boxesNow(bridges, t);
     const lk = bridges.some((b) => b.host === LINK) ? `on:${linkProto}` : 'off';
     if (lk !== this.linkKey) { this.linkKey = lk; this.post({ t: 'link', on: lk !== 'off', url: LINK_URL, proto: linkProto }); }
+    // (every frame, whatever changed or not: the thread's pyro gate shuts PYRO_SILENT_MS after the
+    // page's last word)
+    this.post({ t: 'alive' });
   }
   private blindSent: Map<number, Uint8Array> | null = null;
 

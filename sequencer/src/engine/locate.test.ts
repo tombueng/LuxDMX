@@ -44,7 +44,7 @@ class Rig {
     let last = from - 1e-3;
     for (let at = from; ; at = Math.min(to, at + 0.01)) {
       this.t = base + at;
-      for (const i of due(its, last, at)) { const a = i.do; if (a.do === 'effect') { if (a.on) this.e.startEffect(a.effect, 0); else this.e.stopEffect(a.effect, 0.1); } else if (a.do !== 'burst') this.e.act(a); }
+      for (const i of due(its, last, at)) { const a = i.do; if (a.do === 'effect') { if (a.on) this.e.startEffect(a.effect, 0); else this.e.stopEffect(a.effect, 0.1); } else if (a.do !== 'burst' && a.do !== 'pyro') this.e.act(a); }
       last = at;
       this.e.syncBeats(this.beat(at));
       const f = this.frame();

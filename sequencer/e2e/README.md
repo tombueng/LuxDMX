@@ -5,6 +5,16 @@ serves the real `/bridge` and `/remote` pages from the firmware, passes `/ws` re
 like the box does, and records every DMX frame it receives, with a
 timestamp, so the tests assert what a box would get (fade times and effect periods are measured
 from the frame history, not read from the UI). `hw.spec.ts` runs the same paths against a real box.
+`pyro.spec.ts` brings its own: a Link built from `link/` (on port 47931, so an installed Link is left
+alone) and a stand-in OpenFireworks fleet (`test/fake-openfireworks.mjs`, HTTP 8291, UDP 16470 to
+16473, all on 127.0.0.1) whose fire log the tests read. `pyro-senders.spec.ts` does the same on
+its own ports (Link 47933, fleet HTTP 8293, UDP 16490 to 16503), and `pyro-link.spec.ts` drives
+Link with plain WebSocket clients, no browser (Link 47937, fleet HTTP 8297, UDP 16510 to 16523). They
+need Go to build Link. The
+fleet's nodes start with DMX off, as real ones do: a test turns it on (`POST /node {dmx: true}`).
+Like the firmware, a fired jack stays "already fired" across runs and a disarm until it's unplugged
+(`POST /node {jack: [j, 0]}`) or the node restarts (`{restart: true}`); `{override: [j]}` is one more
+shot; a sender silent over 2 s comes back as new.
 
 ```sh
 npx playwright test                                   # everything against the fake box
@@ -32,6 +42,10 @@ A fixed `waitForTimeout` is either too long (the run takes hours) or too short o
   poll for the result, for example the list's `progress` at 1 and the wire at the new colour
   (`theatre.spec`). `wireLikePage(page, uni, from, n)` waits until the wire says what the page's own
   frame says. `window.__luxdmxClock.shift` says how far it has been moved.
+- **A sleep** (R40-10): `window.__luxdmxClock.sleep(seconds)` moves the wall clock on (`Date.now()`
+  as the song's sleep check reads it, `app/clock.ts` `wallNow`) while the page's and the sound
+  device's clocks don't, which is what a real OS sleep does to them; headless Chrome can't be put to
+  sleep. The song then jumps to where it would be by now (`clock-jump.spec`).
 - **Playwright's clock** (`page.clock.install()` before the page opens, then `fastForward`) for what
   the page times by `Date.now()` or its timers: an ask that runs out after 15 s (`focus3d.spec`), the
   timetable (`timetable.spec`). It doesn't reach the output thread or the frame worker.
@@ -71,7 +85,7 @@ the topic's spec has one that checks the same thing already: extend it instead o
 Every test fails on an uncaught page error or a Svelte warning (`helpers.ts`), even when its own
 assertions pass. The welcome dialog comes up on every fresh start: `fresh()` closes it
 (`fresh(page, true)` keeps it), `welcome()` opens it again, `demo()` starts the big demo from it on
-the demo beat (a real song would come down from the internet). Touch tests use real touch events (CDP), the MIDI tests a fake Web MIDI input, the
+the demo beat (a real song would come down from the internet). Touch tests use real touch events (CDP), the MIDI tests a fake Web MIDI input (raw bytes too: clock, Song Position, Song Select, MIDI timecode's quarter frames and full frames), the
 music tests a 120 BPM kick drum file as Chrome's fake microphone (`scripts/make-test-audio.mjs`); `round26` makes its
 tracks at test time (`src/input/testTracks.ts`, into `test-results/round26-audio/`) and starts a browser of its own for each
 (the fake microphone's file is a launch option).

@@ -18,8 +18,20 @@ export const midiReady = () => !!access;
 export function onMidiInputs(f: (names: string[]) => void) { watchers.add(f); f(inputs); return () => watchers.delete(f); }
 
 // Ask for MIDI (the browser may show a prompt). Resolves to the input names.
-export async function enableMidi(): Promise<string[]> {
+// `sysex`: SysEx too (a timecode's full frames, R40-4: the browser asks more sternly for it). Asked
+// for once MIDI is already on: asked again with it; refused, the MIDI there was stays.
+let sysexOn = false;
+export const midiSysex = () => sysexOn;
+export async function enableMidi(sysex = false): Promise<string[]> {
   if (!midiSupported()) throw new Error('This browser has no Web MIDI (Chrome and Edge do)');
+  if (sysex && !sysexOn) {
+    try {
+      const a = await navigator.requestMIDIAccess({ sysex: true });
+      if (access && access !== a) access.inputs.forEach((inp) => { inp.onmidimessage = null; });
+      access = a; sysexOn = true;
+      access.onstatechange = () => attach();
+    } catch { /* no SysEx: quarter frames only, said by whoever asked */ }
+  }
   if (!access) {
     // (the browser's own words were the message: "NotAllowedError: Permission denied" and the like)
     try { access = await navigator.requestMIDIAccess({ sysex: false }); }
@@ -59,6 +71,11 @@ function handle(d: Uint8Array | null, dev?: string, at = performance.now()) {
   if (d && d.length === 1 && d[0] >= 0xf8) { clock?.(d[0], at, dev); return; }
   // (Song Position Pointer: where the song is, in sixteenths, before a Continue)
   if (d && d.length === 3 && d[0] === 0xf2) { clock?.(0xf2, at, dev, d[1] | (d[2] << 7)); return; }
+  // (Song Select: which song the DAW or the player has up, 0 the first; R40-3)
+  if (d && d.length >= 2 && d[0] === 0xf3) { clock?.(0xf3, at, dev, d[1] & 0x7f); return; }
+  // (MIDI timecode: a quarter frame, or a SysEx (a full frame among them), R40-4)
+  if (d && d.length >= 2 && d[0] === 0xf1) { timecode?.(d, at); return; }
+  if (d && d.length > 0 && d[0] === 0xf0) { timecode?.(d, at); return; }
   const m = parseMidi(d);
   if (!m) return;
   if (dev) m.dev = dev;
@@ -79,6 +96,8 @@ export const midiCanLight = () => { let yes = false; access?.outputs?.forEach((o
 export function onMidi(f: Listener | null) { listener = f; }
 let clock: ((b: number, at: number, dev?: string, pos?: number) => void) | null = null;
 export function onMidiClock(f: typeof clock) { clock = f; }
+let timecode: ((d: Uint8Array, at: number) => void) | null = null;
+export function onMidiTimecode(f: typeof timecode) { timecode = f; }
 // The next note or control that arrives goes to f instead of the pages.
 export function learnMidi(f: ((m: MidiMsg) => void) | null) { learn = f; }
 // (a binding learned from one device answers only that device; one from before devices were kept, any)

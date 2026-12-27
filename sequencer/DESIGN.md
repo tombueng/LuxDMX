@@ -122,6 +122,47 @@ model, change a mode: the show still works.
 - **Timeline shows** (later): tracks over time, cues and effects as clips, for installations and
   pre-programmed shows.
 
+## The song's place: who says where it is (R40-4, R40-7, R40-10)
+
+The determinism rule for a song: the stage is a function of where the song is (`putTimelineState(t)`
+gives the same stage whichever way the playhead came there), so everything below is about one
+question, where the song is, and never about what's on stage. One answer at a time, in this order:
+
+- **A clock from outside** (`TimelinePlayer.chase`): a followed MIDI clock (R40-1: its tick count
+  from the last Start or Song Position, mapped into the set by `timeline/daw.ts`) or MIDI timecode
+  (R40-4: `input/mtc.ts` reads quarter frames and full frames, `timeline/tc.ts` maps seconds of
+  timecode into the set from `setlist.tc` and the songs' own `tc`). Between two messages the song
+  runs on at the clock's pace for at most `max` seconds: a tick and a half for a clock, `FREEWHEEL_S`
+  (1 s) for timecode, which then stops the song where it is (`app/timecode.svelte.ts`). Timecode
+  heard in the last 3 s owns the place; a MIDI clock then only gives the tempo. A message more than
+  `RESYNC` (0.1 s) from where the song is makes a jump.
+- **The song's own clock**: the sound device's, or the page's when there's no running sound.
+- **The wall clock, after a sleep** (R40-10): a real OS sleep stops `performance.now()` and the
+  AudioContext, so the song's own clock would carry on where it stopped. `wakeCheck` (every tick,
+  and on `resume`, `visibilitychange` and `pageshow`) compares the wall clock (`Date.now()`) with
+  the song's own clock since the last tick (not with `performance.now()`: where the page's clock
+  goes on through a sleep but the sound device's doesn't, the song's clock still stops); 2 s or more
+  ahead (`SLEPT_S`, under half a day: a clock set by hand) is a sleep. The rule: the song is where
+  it would be had it played on (`whereAfter`: its place plus the time slept, through a waiting
+  Next part, round a held or looped part, at most its end), put there as a jump (`segWhy` `slept`).
+  A song following a clock from outside is left alone: the next message says where. Cue lists a GO
+  started aren't moved: they wait for the operator anyway, and a fade or a wait goes on from where
+  it stood, as with Hold. Browsers fire no event for an OS sleep, so the jump is seen at the first
+  frame after waking; an e2e moves the wall clock instead (`__luxdmxClock.sleep`).
+
+**Holding a part** (R40-7) changes where the song goes next, not the rule. On the song's own clock
+the part goes round: `hold` is `{ from, to }` with `to` the part's start plus whole bars nearest the
+next part (`holdEnd`), and at `to` the song jumps back to `from` (`jumpTo`, no pause between, the
+overshoot kept so the beat stays even), the sound with it. Let go, the next bar line is a Next part
+to the part after (or nothing, in the part's last bar: it plays on through). Following a clock from
+outside the hold is the lights' own (`light`, chosen at the press, or when a clock takes over a held
+song): `frozen`, the song's place goes on with the clock but nothing on it is played and a jump from
+the clock doesn't put the stage there; let go, at the next bar line by the song's place (`relock`)
+the stage is put where the song is, as a jump. That's the choice for a DAW-driven show: the DAW
+decides the music, so looping the lights' timeline against it would put them somewhere the music
+isn't; holding the look is what a vamp over a DAW that plays on needs, and a DAW that loops its own
+part is followed anyway. Not kept with the show (the Timeline's Loop this part neither).
+
 ## Effects
 
 An effect is a small script: a pure function from time and position in the group to attribute values.
@@ -165,6 +206,28 @@ export default effect({
     the bar's start in closed form (`model/timeline.ts` `curvePhase`, `model/tempomap.ts`
     `phasesAt`, through the song's tempo parts), not added up frame by frame. The FX speed fader
     by hand is live and goes on from where the effect is when it moves.
+  - A followed MIDI clock (R40-1): the song's place is a function of the clock's tick count (24
+    a beat from its last Start or Song Position, `timeline/daw.ts` `dawPlace` through the set),
+    set at every tick (`player.chase`); between ticks it runs on at the clock's tempo for at most
+    a tick and a half, so a clock that stalls stalls the song. More than 0.1 s from where the song
+    is, it's a jump (`resyncTo`, a `locate`). The same ticks always give the same stage. Until the
+    first tick after Start or Continue the song runs on its own clock (transport with no clock).
+  - The song after a reload or a crash: the stage is the song's for that moment before the first
+    frame (`resumeAt` locates at once, R40-9), and the song runs on from that same moment on the
+    page's own clock (`runFrom`): nothing is awaited first. The sound joins where the song is once
+    the device runs and the file is read (`bringBack`, `soundWith`). It used to start through
+    `play()`, which reads the song and waits up to 0.4 s for the sound device; the stage stood on the
+    resumed cue meanwhile, and a cue the song passed in that window went out late, a frame or two
+    of the cue before whenever the box was taken back in it (R40-9b, about one crash in four). A
+    cold start does the same with the song kept in `luxdmx.seq.lastplay.<show>` (R40-5).
+  - The output thread steps the song's own items (`output/thread.ts` `song`): the page sends the
+    song's played items and a clock anchor (song time at an engine moment, and its rate) with each
+    frame, and its last done song time. When the page falls more than 0.1 s behind (a long task, a
+    stall), the thread does what's due itself, each at its own moment, and skips them when the
+    page's late commands for them arrive (by item id). The page stays the source of truth; the
+    thread only bridges the stall (R40-8). The page itself back from a stall reads the thread's
+    queued messages only after its first frame, so for 300 ms after a gap of its own it still counts
+    the thread as heard (`host.svelte.ts` `wokeAt`): it sent one frame of its stale look before.
   - The one exception: while the show stands (the song stopped on a place, a list on hold),
     effects keep running from where that moment has them.
   - Still open: a crossfade that takes over a light an effect is moving starts from that light as
@@ -243,7 +306,9 @@ while LuxDMX speaks plain http, which a browser won't mix.
   once nobody has claimed it for 4 s (the show may still be loading).
   What was playing (cue lists in play order, hand-started effects, masters, blackout, the view,
   the GO list, Auto GO and ♪; never held flashes) comes back from sessionStorage when the reload
-  is less than a minute old.
+  is less than ten minutes old, and the song with it where it is by now. A cold start (the
+  browser restarted, a new tab) puts back this evening's (3 h) from localStorage, the song too:
+  the song that was up, at the place it would be at by now if it played on (R40-5).
 
 ## Content-Security-Policy and the shared origin
 
@@ -346,6 +411,178 @@ where popups and background tabs work worst, so the phone talks to `/ws` directl
   so a silent looping video keeps the screen on (NoSleep.js).
 - The laptop keeps the code for 12 hours across tabs, switches the remote back on after a reload
   of its tab (not in a copy of it), and says so when a phone is waiting for a remote that's off.
+
+## Pyro: the safety design (OpenFireworks nodes)
+
+Real pyrotechnics, so the design starts from what must never happen. The node's interface is its
+own doc (draft v0.2a); the numbers all live in `src/model/pyro.ts` (and the same ones in
+`test/fake-openfireworks.mjs`), nowhere else.
+
+**One writer.** Exactly one function puts values on a pyro node's channels: `writeNode` in
+`model/pyro.ts`. `PyroRun.write` (engine/pyro.ts) calls it for every pyro fixture after the look is
+built, so the look, effects, faders, presets and raw channel values never reach those channels.
+`output/safe.ts` calls it with "safety off, nothing firing" for the zeroed frames (Blind, page
+close, a failed frame), and so do the zeros before a held pyro universe is let go (`zeros` in
+`output/thread.ts` and `output/link.ts`). A source scan in `model/pyro.test.ts` fails when anything
+else writes there.
+
+**What may fire.** A shot is opened only by `PyroRun.fire`, called from two places: a cue list's
+GO (`engine.go` with `by: 'go'`, or a cue's own follow or wait that continues a list a GO started:
+`pyroLists`; Auto GO and the autopilot go with `'auto'` and never fire), and a timeline pyro item
+played at its moment (`doTimelineNow`, with the item's id as the key so the output thread and the
+page can't both fire it). Jumps, seeks, scrubs, resumes, loading a show, renders and the 3D preview
+never call it; a pyro moment jumped over is logged as `jumped`. A cue's `delay` puts its shots at
+the GO plus the delay. The output thread never fires a song's moment on its own (below).
+
+**Deciding a shot.** Each jack is decided at its own moment, and skipped (logged with its reason,
+never queued for later) when: the gate is shut; the safety hasn't been up `LEAD_S` before the moment
+(`early`); it's asked for more than `PYRO_LATE_S` (50 ms, a frame at the node's slowest rate) after
+its moment (`late`, against the real clock, not the command's back-dated moment), or the output frame
+that would carry its edge is built more than `PYRO_LATE_S + PYRO_FRAME_S` (75 ms) after its moment
+(`late`, checked in every frame until it's out: lateness is the output frame's time against the
+shot's moment, so a page frame 30-40 ms late plus the thread's phase doesn't lose it, PZ-4); the
+stream to the nodes had a gap (`gap`, below); its jack fired already in this run (`again`: a jack
+fires once per run, `PyroRun.spent`; the page's `pyroForget` command clears a run's jacks when it
+ends). `spent` is carried across a hand-over between the output thread and the page (PZ-2): every
+`ok` the thread reports is spent on the page's engine too (`PyroRun.spend`), and when the thread
+takes over from the page, the page's are sent to it (`{t:'pyroSpent'}`, `spendAll`). A shot counts as fired only when a frame with its fire channel at 255
+was handed to Link: the sender calls `PyroRun.handed` with the frames that went (the output
+thread's `linkSend`, or the page's `LinkOutput.send` without a thread); a pulse that never got out
+is `late`, not "fired".
+
+**The safety window.** `PyroRun` keeps windows (a list in motion, a song segment with pyro ahead)
+and a gate: output live (not Blind), Link connected and the pyro universes ours there, this window
+holding the pyro lock, the page heard from, the output awake, the machines armed (`app.sfxArmed`),
+no blackout. The safety channel is 178 and the key 90 only while a window is open and every gate is
+open; otherwise 0 and 0 in the same frame. `upSince` is the frame time the safety really went up on
+the wire; a fire needs `LEAD_S` (1.5 s) since then, or `SHORT_LEAD_S` (150 ms, what the firmware
+recommends) if it had been valid less than `REVALID_GAP_S` (10 s) before ("valid" counts only frames
+that were handed to Link). A fire is 255 for
+`PULSE_S` (200 ms, at least 3 frames at 40 fps), then 0. A list's window closes after its last
+pyro cue's pulse; the song's after its last moment still to come plus the pulse (`SONG_AFTER_S`),
+not at the song's end.
+
+**Gaps in the stream.** The node keeps its safety and every sender's edge history over a gap of up
+to `NO_FRAME_S` (2 s, measured on arrival, checked every ~20 ms) and resets all of it after
+(firmware notes, "Gaps in the stream"). `PyroRun` keeps the frame time it last handed a pyro
+universe to Link (`handed`). More than `STREAM_RESET_S` (1.8 s, the node's 2 s less a margin for
+bunched frames) without one, the stream counts as dead: the safety is down in that frame (and goes
+out as 0, every fire 0), and once frames go again it rises anew and needs its lead again,
+`SHORT_LEAD_S` or `LEAD_S` by the last frame that was handed with it valid. A shot too soon after is
+skipped `gap` and said. The lead frames all carry the fire channels at 0, so after a node reset an
+edge always starts from 0. A gap up to 1.8 s changes nothing, as at the node.
+
+**A followed clock gone quiet.** A song following a MIDI clock waits where the clock left it when
+the ticks stop, and a pulled cable sends no Stop. After `CLOCK_QUIET_S` (0.5 s) without a tick
+(`MidiClock.silentFor`) the desk closes the song's window (safety and key 0 on both engines, the
+`pyroWindow` command) and says so; the next tick reopens it from where the song is, with the lead
+(PZ-8). Following MIDI timecode (R40-4) the same after `TC_QUIET_S` (0.25 s, `app.followQuiet`):
+the song freewheels for a second over a gap, but nothing fires on a freewheel.
+
+**Held, looped, slept.** A part going round (Hold part on Live, Loop this part on the Timeline,
+R40-7): a pyro moment in it is played the first time through only; once the part has gone round
+(`TimelinePlayer.wrapped`), its moments are never handed to the engines (`pyroHeldAt`, noted as
+`held` while still due), so there isn't even an `again` try, and the jump back fires nothing (a
+jump never does). The song's window is worked out again on every jump and every change of the hold
+(`holdRev`), without those moments: the safety goes down over a held part with nothing left in it,
+and rises `LEAD_S` before the next part's first moment near the end of each pass (a let-go in the
+last bar plays through into it). A window whose next moment is a while off is shut and opened anew
+after a jump while playing (the jump has no pause, so the old window would have stayed up). A
+lights-only hold (following a clock) hands nothing to the engines until it's let go, and its window
+has no moments. After a sleep (R40-10) the song's place is a jump: every moment it slept over is in
+the plan's skipped part, noted `slept`, never fired late (the late rule would skip it anyway).
+
+**Where it runs.** The output thread (a Worker) runs the same engine and sends every frame, so a
+busy page doesn't stall the pulse or the safety; the page forwards GOs as commands. The thread
+tells the page each fire and skip (`{t:'pyro'}`), which builds the run record. The page closing
+(`pagehide`) disarms and sends zeroed frames.
+
+**A stalled page.** Stop, Pause, Blackout, Blind, disarming and the phone remote are all handled on
+the page and reach the thread as commands (`pyroWindow`, `inputsNow`; Blind with the next page
+frame's `policy`), so a page that's fine gets them to the wire in the thread's next frame (25 ms).
+A page that's stalled can't send them, so the thread doesn't act on its own for long: the page says
+something every frame (`{t:'alive'}`), and when it has been silent for `PYRO_PAGE_SILENT_S` (250 ms)
+the thread's pyro gate shuts and the safety and key go to 0 by themselves (the machines' own limit,
+`PAGE_SILENT_MS`, stays 5 s). The song items the thread steps during a stall (R40-8) never include
+pyro: the thread doesn't know the loop end, a pending Next part or a followed clock that stopped,
+so a pyro moment there is noted as skipped (`stalled`) and the page's late command for it ignored.
+Worst cases, measured from the moment the page goes quiet: safety and key at 0 on the wire after
+at most 250 ms + one thread frame (25 ms) + the hop through Link (a few ms), so about 280 ms; a Stop
+pressed on a page that's working: the next thread frame, at most 25 ms plus the hop. A page whose
+frames come slower than every 250 ms (a frame of 200 ms and its 100 ms rest) shuts the gate too:
+the safety drops and comes back with the short lead, shots in between are skipped, never late.
+
+**One sender per node.** The node tells senders apart by IP and port, and Link sends everything from
+one socket, so two windows behind one Link would be one sender, their frames interleaved (a 255
+from one and a 0 from the other is a new edge every frame; a second console at safety 0 wouldn't
+keep the node shut). Three things keep it to one: (1) the page and its output thread never both
+send pyro: the thread sends it whenever there is one (`OutputThread.pyroSends`, from its first
+word on, not on a stats message), the page only without one; (2) a Web Lock `luxdmx-pyro` for the
+whole origin, on top of the per-show output lock: only the window holding it asks for the pyro
+universes (taken when Arm goes on with nodes in the show or a run starts, let go 3 s after neither;
+without Web Locks, an insecure page, no window holds it: `PyroDesk.asks` lets a window that wants it
+ask Link for the universes, and the gate opens only on Link's `claim ok`, PZ-7);
+(3) Link hands each pyro universe to one connection at a time (below), the backstop for a
+second browser or another site where the lock can't reach. Refused, the window says "another window
+is sending to the pyro nodes", its gate stays shut (`other`), and its shots are skipped and said.
+
+**Link.** A pyro universe is routed `to: 'nodes'` (Link 1.6.0 on): asking for it, and unicast to the
+nodes whose ArtPollReply lists that universe, never broadcast or multicast, not to `-to`, in one
+protocol (Art-Net; sACN only when the device is set to sACN alone, `pyroProto`). The first
+connection to ask holds it until its routes leave it out or it disconnects; anybody else asking gets
+`{type:'claim', ok:false, page, origin}`, and its frames of that universe are dropped whatever its
+routes say; when it's let go the others hear `{type:'free'}` and may ask again (the app also asks
+again while refused: with a claim alone, `{type:'claim', uni, proto}`, after 100 ms doubling to 2 s,
+never all its routes again, PZ-6). A pyro universe is sent from the app only while Link said it's
+ours. Link 1.6.1 keeps each connection's routes apart (the last one to name a universe wins, a
+connection's go with it), so a refused window can't change another's light routes.
+
+Link 1.6.1 sends nothing to an OpenFireworks node but the frames of a claimed universe from its
+holder (PZ-1). A universe is a pyro universe once anybody asked for it (`nodes` or a claim), a page
+said so (`{type:'pyro', unis}`, every pyro node's universe in the show, absent ones too, sent on
+each hello and change), or a node that plays it is an OpenFireworks node (its ArtPollReply short
+name, or RDM manufacturer label *OpenFireworks* with model 1); it stays one while Link runs.
+Nobody holding it: its frames are dropped, from anybody, as `auto` too. And no other route (`auto`
+to a node listing a light universe, an address route, `-to`) sends to a pyro node's address. When a
+holder lets go (its routes leave it out, or it disconnects), Link sends `ZERO_FRAMES` (3) frames of
+all zeros to the nodes first, the universe blocked meanwhile; the app sends its own 3 (the last
+frame with every node at 0) before routes that let go, before closing its socket when Link is
+switched off, and the page's safe look 3 times when it closes (PZ-5). The node ignores broadcast and
+multicast for safety and fire anyway; a node that doesn't see our safety shows in PYRO_STATUS byte
+30 and the app warns. A Link older than 1.6.1 is given no pyro universe at all (1.6.0 let an
+unclaimed pyro universe through as `auto`; 1.4.0 would send an unknown route to an address made of
+the word "nodes"), and the app says "LuxDMX Link 1.6.1 needed for pyro" and skips every shot
+(`oldlink`).
+
+**What the app never does.** Arm a node (owner's decision, 2026-12-26: only the node's web page or
+USB). Fire from busking or anything but a GO or the timeline. Fire late. Fire a jack twice in a run.
+Send a pyro universe from two windows, or in two protocols. Hold the safety up in Blind, in
+blackout, while disarmed, without Link, for longer than 250 ms after the page went quiet, or 0.5 s
+after a followed clock went quiet. Let go of a node with its last frame still saying 178/90.
+
+**Worst cases** (from the moment named to the frame on the wire, plus the hop through Link, a few ms):
+
+| What | Worst case |
+|---|---|
+| Stop, Pause, Blackout, Blind, disarm on a working page | next thread frame: 25 ms |
+| The page goes quiet (stalled, frozen) | safety 0 after `PYRO_PAGE_SILENT_S` + a frame: about 280 ms |
+| A followed MIDI clock goes quiet | safety 0 after `CLOCK_QUIET_S` + a page frame: about 530 ms (more if the page is slow, then the 280 ms above applies first) |
+| Followed MIDI timecode goes quiet | safety 0 after `TC_QUIET_S` + a page frame: about 280 ms |
+| Letting go of a pyro universe (lock, Link off, page closed, holder gone) | 3 zero frames before it's free, back to back |
+| A shot's edge after its moment | at most 75 ms (`PYRO_LATE_S` + `PYRO_FRAME_S`), else skipped |
+| A shot after a stream gap over 1.8 s | not before 150 ms of valid frames (1.5 s if last valid 10 s or more before), else skipped `gap` |
+| A shot after a gap up to 1.8 s | fires (the node keeps the safety up to 2 s) |
+| A refused window asking again | 100 ms, doubling to every 2 s; at once on `free` |
+
+**What it can't know.** Whether the node actually fired (only what the jack reports after), the
+mesh latency to each node (not compensated, out of scope), the node's own sequence mode (SEQ
+RUNNING is shown, not handled), the 1 s a node needs after a master change, or a fire the fleet
+dropped after its 1 s queue limit (that only shows as a jack that didn't go and the anomaly count).
+"Fired" in the record means handed to Link, not received: a UDP frame lost on the way isn't seen
+(the pulse is 8 frames, so one lost frame still leaves the edge). The stand-in fleet models the
+firmware notes: edges collected into a bit mask per node and sent per 40 ms batch (the same jack
+within one batch, from any sender, is one command), a second command for a jack that has fired
+refused as "already fired" unless the operator set an override, and the gap rules above.
 
 ## Several nodes
 

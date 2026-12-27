@@ -27,6 +27,9 @@ func main() {
 	allow := flag.String("allow", "", "more page origins that may use it, comma separated (e.g. http://192.168.1.10:8080)")
 	artTo := flag.String("to", "", "send all Art-Net to this address (ip or ip:port) instead of finding the nodes")
 	sacnTo := flag.String("sacn-to", "", "send sACN to this address (ip or ip:port) instead of multicast")
+	pollTo := flag.String("poll", "", "also send ArtPoll to this address (ip or ip:port), even with -to (a node on this computer, for tests)")
+	nodePort := flag.Int("node-port", 6454, "the Art-Net port the nodes listen on (RDM and the unicast frames go there)")
+	sacnNodePort := flag.Int("sacn-node-port", 5568, "the port a node takes sACN on when it's sent to it alone (a pyro node's universe)")
 	flag.Parse()
 
 	// Started with nothing (a double-click) it installs; any option for running (as people started
@@ -34,7 +37,7 @@ func main() {
 	running := *runHere
 	flag.Visit(func(f *flag.Flag) {
 		switch f.Name {
-		case "port", "artnet-port", "allow", "to", "sacn-to":
+		case "port", "artnet-port", "allow", "to", "sacn-to", "poll", "node-port", "sacn-node-port":
 			running = true
 		}
 	})
@@ -60,11 +63,17 @@ func main() {
 		}
 	default:
 		in.port = *port
-		run(in, *artPort, *allow, *artTo, *sacnTo)
+		run(in, *artPort, *allow, *artTo, *sacnTo, runOpts{pollTo: *pollTo, nodePort: *nodePort, sacnNodePort: *sacnNodePort})
 	}
 }
 
-func run(in *installer, artPort int, allow, artTo, sacnTo string) {
+// the options for tests and odd networks
+type runOpts struct {
+	pollTo                 string
+	nodePort, sacnNodePort int
+}
+
+func run(in *installer, artPort int, allow, artTo, sacnTo string, o runOpts) {
 	// the installed copy has no terminal (it starts at login): it writes its log next to itself
 	if samePath(filepath.Dir(in.self), in.p.dir()) {
 		f := filepath.Join(in.p.dir(), "link.log")
@@ -101,6 +110,15 @@ func run(in *installer, artPort int, allow, artTo, sacnTo string) {
 	}
 	if sacnTo != "" {
 		l.sacnTo = addrOf(sacnTo, 5568)
+	}
+	if o.pollTo != "" {
+		l.pollTo = addrOf(o.pollTo, 6454)
+	}
+	if o.nodePort > 0 && o.nodePort < 65536 {
+		l.nodePort = o.nodePort
+	}
+	if o.sacnNodePort > 0 && o.sacnNodePort < 65536 {
+		l.sacnNodePort = o.sacnNodePort
 	}
 	go l.listen()
 	go func() {

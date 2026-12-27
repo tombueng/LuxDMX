@@ -20,13 +20,45 @@ import (
 	"time"
 )
 
-const version = "1.4.0"
+const version = "1.6.1"
 
 type Route struct {
 	Uni   int    `json:"uni"`
 	Proto string `json:"proto"` // artnet, sacn, both
-	To    string `json:"to"`    // auto, broadcast, multicast, or an address (ip or ip:port)
+	To    string `json:"to"`    // auto, broadcast, multicast, nodes (1.5.0), or an address (ip or ip:port)
 }
+
+// A pyro universe (route "nodes", 1.6.0): one page connection sends it at a time. The node treats
+// every Art-Net or sACN source address as one sender and Link sends everything from one socket, so
+// two pages (or a page and its output thread) on one Link would be ONE sender at the node, their
+// frames interleaved: a 255 from one and a 0 from the other is a new rising edge every frame, and a
+// second console at safety 0 wouldn't keep the node shut ("lowest wins" needs two senders). So the
+// first connection to ask for a universe with "nodes" (or a "claim" message, 1.6.1) holds it until
+// its routes leave it out or it goes; anybody else asking is told no (with who holds it), and their
+// frames of that universe are dropped, whatever their routes say.
+//
+// 1.6.1: an OpenFireworks node gets nothing from Link but the frames of a claimed universe from its
+// holder. A universe is a pyro universe once anybody asked for it with "nodes" or a claim, a page
+// said so ("pyro"), or an OpenFireworks node plays it (its ArtPollReply short name, or RDM:
+// manufacturer label "OpenFireworks" and model 1). Nobody holds it: nothing of it goes out at all,
+// not as "auto", not broadcast, not to -to. And no other route sends to an OpenFireworks node's
+// address. Letting go (routes without it, a claim given back, the connection gone): Link itself
+// sends ZERO_FRAMES frames of all zeros to the nodes first (safety 0, key 0, every fire 0).
+type claim struct {
+	c       *wsConn
+	proto   string // artnet or sacn: one protocol for a pyro universe, never both
+	n       int    // the length of the holder's last frame (the zeros go out as long)
+	closing bool   // being let go: the zeros go out, nothing else does
+}
+
+// how many zero frames go to a pyro node when its universe is let go (the node takes the safety
+// down with the first; the others in case one is lost)
+const zeroFrames = 3
+
+// how an OpenFireworks node names itself (ArtPollReply short name, RDM manufacturer label) and its
+// RDM model id
+const pyroName = "OpenFireworks"
+const pyroModel = 1
 
 type Link struct {
 	mu      sync.Mutex
@@ -38,12 +70,24 @@ type Link struct {
 	seqArt  map[int]byte
 	seqSacn map[int]byte
 	clients map[*wsConn]client
-	sent    map[int]int // frames sent per universe since the last stats
-	fps     map[int]int // frames per universe in the last second (the status page shows them)
+	claims  map[int]claim // the pyro universes and who sends them (1.6.0)
+	// the routes each connection sent, and in which order (the last one to name a universe wins;
+	// before 1.6.1 one connection's routes replaced everybody's)
+	routesBy map[*wsConn]map[int]Route
+	routeSeq map[*wsConn]int
+	seq      int
+	pyroUnis map[int]bool    // universes known to be pyro (asked for, said by a page; never forgotten)
+	pyroIPs  map[string]bool // OpenFireworks nodes' addresses (by name or RDM; never forgotten)
+	sent    map[int]int   // frames sent per universe since the last stats
+	fps     map[int]int   // frames per universe in the last second (the status page shows them)
 	allowed []string
 	artPort int
 	artTo   *net.UDPAddr // everything Art-Net to this one address (-to), instead of finding nodes
 	sacnTo  *net.UDPAddr // sACN to this address instead of the multicast groups (-sacn-to)
+	// where else ArtPoll goes (-poll: a node on this computer, for tests), and the port nodes take
+	// sACN on when it's sent to them one by one (route "nodes", -sacn-node-port)
+	pollTo       *net.UDPAddr
+	sacnNodePort int
 	// RDM over Art-Net (rdm.go): the controller, the port nodes listen on, how long a light has to
 	// answer, how long the nodes get to search their lines
 	rdm       *rdmCtl
@@ -56,8 +100,8 @@ type Link struct {
 }
 
 func newLink(artPort int, allowed []string) (*Link, error) {
-	l := &Link{nodes: map[string]Node{}, routes: map[int]Route{}, seqArt: map[int]byte{}, seqSacn: map[int]byte{}, clients: map[*wsConn]client{}, sent: map[int]int{}, fps: map[int]int{}, allowed: allowed, artPort: artPort,
-		nodePort: 6454, rdmWait: 800 * time.Millisecond, rdmSearch: 2500 * time.Millisecond,
+	l := &Link{nodes: map[string]Node{}, routes: map[int]Route{}, seqArt: map[int]byte{}, seqSacn: map[int]byte{}, clients: map[*wsConn]client{}, claims: map[int]claim{}, routesBy: map[*wsConn]map[int]Route{}, routeSeq: map[*wsConn]int{}, pyroUnis: map[int]bool{}, pyroIPs: map[string]bool{}, sent: map[int]int{}, fps: map[int]int{}, allowed: allowed, artPort: artPort,
+		nodePort: 6454, sacnNodePort: 5568, rdmWait: 800 * time.Millisecond, rdmSearch: 2500 * time.Millisecond,
 		pixels: map[string]*pixelInfo{}, httpc: &http.Client{Timeout: 1500 * time.Millisecond}}
 	l.rdm = newRdm(l)
 	rand.Read(l.cid[:])
@@ -116,6 +160,9 @@ func lookupBroadcasts() []*net.UDPAddr {
 }
 
 func (l *Link) poll() {
+	if l.pollTo != nil {
+		l.art.WriteToUDP(artPoll(), l.pollTo)
+	}
 	if l.artTo != nil { // pointed at one address: nothing to find, nothing on the networks
 		return
 	}
@@ -158,6 +205,9 @@ func (l *Link) listen() {
 		}
 		changed := !had || fmt.Sprint(old.Universes) != fmt.Sprint(node.Universes) || old.Short != node.Short
 		l.nodes[key] = node
+		if strings.HasPrefix(strings.TrimSpace(node.Short), pyroName) {
+			l.pyroIPs[node.IP] = true
+		}
 		l.mu.Unlock()
 		if changed {
 			go l.tellNodes() // (not holding up the replies behind it)
@@ -238,11 +288,294 @@ func union(a, b []int) []int {
 	return out
 }
 
+// What a pyro universe goes out as: Art-Net, or sACN when that's all the page sends; never both (a
+// node sees an Art-Net and an sACN stream as two senders, and each would fire the jack).
+func nodesProto(p string) string {
+	if p == "sacn" {
+		return "sacn"
+	}
+	return "artnet"
+}
+
+// The routes a connection sends (it replaces the ones before, as it always did); its "nodes" routes
+// are claims: granted when nobody else holds that universe, refused (said) when somebody does, let go
+// when its routes leave them out. What to tell it, and which universes it let go.
+type claimReply struct {
+	Type   string `json:"type"` // "claim"
+	Uni    int    `json:"uni"`
+	OK     bool   `json:"ok"`
+	Page   string `json:"page,omitempty"`   // refused: the page id of the connection that holds it
+	Origin string `json:"origin,omitempty"` // ... and where it's from
+}
+
+func (l *Link) setRoutes(c *wsConn, routes []Route) (replies []claimReply, freed []int) {
+	want := map[int]string{}
+	mine := map[int]Route{}
+	for _, r := range routes {
+		if r.To == "nodes" {
+			want[r.Uni] = nodesProto(r.Proto)
+			continue
+		}
+		mine[r.Uni] = r
+	}
+	l.mu.Lock()
+	l.seq++
+	l.routesBy[c], l.routeSeq[c] = mine, l.seq
+	l.mergeRoutes()
+	for uni := range want {
+		l.pyroUnis[uni] = true
+	}
+	gone := []int{}
+	for uni, h := range l.claims {
+		if _, ok := want[uni]; h.c == c && !ok {
+			gone = append(gone, uni)
+		}
+	}
+	l.mu.Unlock()
+	freed = l.letGo(c, gone)
+	unis := make([]int, 0, len(want))
+	for u := range want {
+		unis = append(unis, u)
+	}
+	sort.Ints(unis)
+	for _, uni := range unis {
+		replies = append(replies, l.claimOne(c, uni, want[uni]))
+	}
+	return
+}
+
+// the routes in force: for each universe, the last connection's that named it (under l.mu)
+func (l *Link) mergeRoutes() {
+	l.routes = map[int]Route{}
+	at := map[int]int{}
+	for c, rs := range l.routesBy {
+		for uni, r := range rs {
+			if s, ok := at[uni]; !ok || l.routeSeq[c] > s {
+				l.routes[uni], at[uni] = r, l.routeSeq[c]
+			}
+		}
+	}
+}
+
+// one pyro universe asked for ("nodes" route, or a "claim" message: 1.6.1, a refused window asks
+// again with that alone, not with all its routes)
+func (l *Link) claimOne(c *wsConn, uni int, proto string) claimReply {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.pyroUnis[uni] = true
+	if h, ok := l.claims[uni]; ok && (h.c != c || h.closing) {
+		hc := l.clients[h.c]
+		return claimReply{Type: "claim", Uni: uni, OK: false, Page: hc.Page, Origin: hc.Origin}
+	}
+	n := 512
+	if h, ok := l.claims[uni]; ok {
+		n = h.n
+	}
+	l.claims[uni] = claim{c: c, proto: nodesProto(proto), n: n}
+	return claimReply{Type: "claim", Uni: uni, OK: true}
+}
+
+// Let go of these universes c holds: ZERO_FRAMES zero frames to their nodes first (nothing else of
+// them goes out meanwhile), then they're free. What was let go.
+func (l *Link) letGo(c *wsConn, unis []int) (freed []int) {
+	type z struct {
+		uni, n int
+		proto  string
+	}
+	zs := []z{}
+	l.mu.Lock()
+	for _, uni := range unis {
+		if h, ok := l.claims[uni]; ok && h.c == c && !h.closing {
+			h.closing = true
+			l.claims[uni] = h
+			zs = append(zs, z{uni, h.n, h.proto})
+		}
+	}
+	l.mu.Unlock()
+	for _, x := range zs {
+		for i := 0; i < zeroFrames; i++ {
+			l.sendNodes(x.uni, x.proto, 100, make([]byte, x.n))
+		}
+	}
+	l.mu.Lock()
+	for _, x := range zs {
+		if h, ok := l.claims[x.uni]; ok && h.c == c && h.closing {
+			delete(l.claims, x.uni)
+			freed = append(freed, x.uni)
+		}
+	}
+	l.mu.Unlock()
+	sort.Ints(freed)
+	return
+}
+
+// a connection gone: its routes go, what it held is let go (the zeros first)
+func (l *Link) release(c *wsConn) (freed []int) {
+	l.mu.Lock()
+	delete(l.routesBy, c)
+	delete(l.routeSeq, c)
+	l.mergeRoutes()
+	held := []int{}
+	for uni, h := range l.claims {
+		if h.c == c {
+			held = append(held, uni)
+		}
+	}
+	l.mu.Unlock()
+	return l.letGo(c, held)
+}
+
+// a page says which universes its pyro nodes are on (1.6.1): never sent by anybody but a holder
+func (l *Link) markPyro(unis []int) {
+	l.mu.Lock()
+	for _, u := range unis {
+		if u >= 0 && u < 32768 {
+			l.pyroUnis[u] = true
+		}
+	}
+	l.mu.Unlock()
+}
+
+// an OpenFireworks node found over RDM (rdm.go): its address gets nothing but claimed frames
+func (l *Link) markPyroIP(ip string) {
+	l.mu.Lock()
+	l.pyroIPs[ip] = true
+	l.mu.Unlock()
+}
+
+// an OpenFireworks node's address (under l.mu): found over RDM, or a node there names itself so
+func (l *Link) pyroAddr(ip string) bool {
+	if l.pyroIPs[ip] {
+		return true
+	}
+	for _, n := range l.nodes {
+		if n.IP == ip && strings.HasPrefix(strings.TrimSpace(n.Short), pyroName) {
+			return true
+		}
+	}
+	return false
+}
+
+// a pyro universe (under l.mu): asked for or said to be one, or an OpenFireworks node plays it
+func (l *Link) isPyro(uni int) bool {
+	if l.pyroUnis[uni] {
+		return true
+	}
+	for _, n := range l.nodes {
+		if !l.pyroAddr(n.IP) {
+			continue
+		}
+		for _, u := range n.Universes {
+			if u == uni {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// tell the others a pyro universe is free (they may ask again)
+func (l *Link) tellFree(except *wsConn, freed []int) {
+	if len(freed) == 0 {
+		return
+	}
+	l.mu.Lock()
+	cs := make([]*wsConn, 0, len(l.clients))
+	for c := range l.clients {
+		if c != except {
+			cs = append(cs, c)
+		}
+	}
+	l.mu.Unlock()
+	for _, uni := range freed {
+		b, _ := json.Marshal(map[string]any{"type": "free", "uni": uni})
+		for _, c := range cs {
+			l.write(c, b)
+		}
+	}
+}
+
+// A frame from a connection. A pyro universe goes out only from its holder, to its nodes (true: it
+// went on); nobody holds it, or somebody else does, or it's being let go: dropped.
+func (l *Link) frameFrom(c *wsConn, uni int, prio byte, data []byte) bool {
+	l.mu.Lock()
+	h, held := l.claims[uni]
+	pyro := held || l.isPyro(uni)
+	if held && h.c == c && !h.closing {
+		h.n = len(data)
+		l.claims[uni] = h
+	}
+	l.mu.Unlock()
+	if pyro {
+		if !held || h.c != c || h.closing {
+			return false
+		}
+		l.sendNodes(uni, h.proto, prio, data)
+		return true
+	}
+	l.send(uni, prio, data)
+	return true
+}
+
+// the nodes that play a universe (under l.mu), each address once, in order
+func (l *Link) nodesOf(uni int) []string {
+	ips := map[string]bool{}
+	out := []string{}
+	for _, n := range l.nodes {
+		for _, u := range n.Universes {
+			if u == uni && !ips[n.IP] {
+				ips[n.IP] = true
+				out = append(out, n.IP)
+			}
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// A pyro universe's frame (route "nodes", 1.5.0; one protocol and one sender from 1.6.0): only
+// unicast to the nodes that said they play it; never broadcast or multicast, not even to -to (a node
+// takes its safety only from unicast). No node known: nothing goes out.
+func (l *Link) sendNodes(uni int, proto string, prio byte, data []byte) {
+	l.mu.Lock()
+	ips := l.nodesOf(uni)
+	l.seqArt[uni] = l.seqArt[uni]%255 + 1
+	sa := l.seqArt[uni]
+	l.seqSacn[uni]++
+	ss := l.seqSacn[uni]
+	l.sent[uni]++
+	l.mu.Unlock()
+	if nodesProto(proto) == "sacn" {
+		if prio > 200 {
+			prio = 200
+		}
+		p := sacn(l.cid, "LuxDMX Link", uni+1, prio, ss, data)
+		for _, ip := range ips {
+			l.sacnOut.WriteToUDP(p, &net.UDPAddr{IP: net.ParseIP(ip), Port: l.sacnNodePort})
+		}
+		return
+	}
+	p := artDmx(uni, sa, data)
+	for _, ip := range ips {
+		l.art.WriteToUDP(p, &net.UDPAddr{IP: net.ParseIP(ip), Port: l.nodePort})
+	}
+}
+
+// A light universe's frame, as its route says. Never a pyro universe (frameFrom sends those to their
+// nodes, from the holder alone), and never to an OpenFireworks node's address (1.6.1).
 func (l *Link) send(uni int, prio byte, data []byte) {
 	l.mu.Lock()
+	if _, held := l.claims[uni]; held || l.isPyro(uni) {
+		l.mu.Unlock()
+		return
+	}
 	r, ok := l.routes[uni]
 	if !ok {
 		r = Route{Uni: uni, Proto: "artnet", To: "auto"}
+	}
+	if r.To == "nodes" { // (a "nodes" route goes only through a claim, frameFrom)
+		l.mu.Unlock()
+		return
 	}
 	var targets []*net.UDPAddr
 	if r.Proto != "sacn" {
@@ -255,13 +588,9 @@ func (l *Link) send(uni int, prio byte, data []byte) {
 			targets = []*net.UDPAddr{addrOf(r.To, 6454)}
 		default:
 			// each box once, however many of its outputs play this universe
-			ips := map[string]bool{}
-			for _, n := range l.nodes {
-				for _, u := range n.Universes {
-					if u == uni && !ips[n.IP] {
-						ips[n.IP] = true
-						targets = append(targets, &net.UDPAddr{IP: net.ParseIP(n.IP), Port: 6454})
-					}
+			for _, ip := range l.nodesOf(uni) {
+				if !l.pyroAddr(ip) {
+					targets = append(targets, &net.UDPAddr{IP: net.ParseIP(ip), Port: l.nodePort})
 				}
 			}
 			if len(targets) == 0 {
@@ -269,11 +598,31 @@ func (l *Link) send(uni int, prio byte, data []byte) {
 			}
 		}
 	}
+	// (an address of its own, or -to: not when it's a pyro node's)
+	keep := []*net.UDPAddr{} // (a new slice: broadcasts() is shared)
+	for _, t := range targets {
+		if !l.pyroAddr(t.IP.String()) {
+			keep = append(keep, t)
+		}
+	}
+	targets = keep
 	l.seqArt[uni] = l.seqArt[uni]%255 + 1
 	sa := l.seqArt[uni]
 	l.seqSacn[uni]++
 	ss := l.seqSacn[uni]
 	l.sent[uni]++
+	var sacnTo *net.UDPAddr
+	if r.Proto == "sacn" || r.Proto == "both" {
+		sacnTo = sacnGroup(uni + 1) // sACN counts universes from 1 (Art-Net 0 = sACN 1, as LuxDMX does)
+		if l.sacnTo != nil {
+			sacnTo = l.sacnTo
+		} else if r.To != "auto" && r.To != "multicast" && r.To != "" && r.To != "broadcast" {
+			sacnTo = addrOf(r.To, 5568)
+		}
+		if l.pyroAddr(sacnTo.IP.String()) {
+			sacnTo = nil
+		}
+	}
 	l.mu.Unlock()
 	if len(targets) > 0 {
 		p := artDmx(uni, sa, data)
@@ -281,18 +630,11 @@ func (l *Link) send(uni int, prio byte, data []byte) {
 			l.art.WriteToUDP(p, t)
 		}
 	}
-	if r.Proto == "sacn" || r.Proto == "both" {
-		u := uni + 1 // sACN counts universes from 1 (Art-Net 0 = sACN 1, as LuxDMX does)
-		to := sacnGroup(u)
-		if l.sacnTo != nil {
-			to = l.sacnTo
-		} else if r.To != "auto" && r.To != "multicast" && r.To != "" && r.To != "broadcast" {
-			to = addrOf(r.To, 5568)
-		}
+	if sacnTo != nil {
 		if prio > 200 { // (E1.31 allows 0 to 200)
 			prio = 200
 		}
-		l.sacnOut.WriteToUDP(sacn(l.cid, "LuxDMX Link", u, prio, ss, data), to)
+		l.sacnOut.WriteToUDP(sacn(l.cid, "LuxDMX Link", uni+1, prio, ss, data), sacnTo)
 	}
 }
 
@@ -301,6 +643,9 @@ type msg struct {
 	Type   string  `json:"type"`
 	Routes []Route `json:"routes,omitempty"`
 	ID     string  `json:"id,omitempty"` // "page": which page this connection is (1.2.0 on)
+	Uni    int     `json:"uni"`          // "claim": a pyro universe asked for alone (1.6.1)
+	Proto  string  `json:"proto,omitempty"`
+	Unis   []int   `json:"unis,omitempty"` // "pyro": the universes of the page's pyro nodes (1.6.1)
 }
 
 func (l *Link) tellNodes() {
@@ -355,7 +700,13 @@ func (l *Link) serveWS(w http.ResponseWriter, r *http.Request) {
 	l.mu.Lock()
 	l.clients[c] = client{Origin: r.Header.Get("Origin"), Since: time.Now().Unix()}
 	l.mu.Unlock()
-	defer func() { l.mu.Lock(); delete(l.clients, c); l.mu.Unlock(); c.close() }()
+	defer func() {
+		l.mu.Lock()
+		delete(l.clients, c)
+		l.mu.Unlock()
+		c.close()
+		l.tellFree(c, l.release(c))
+	}()
 	hello, _ := json.Marshal(map[string]any{"type": "hello", "app": "luxdmx-link", "version": version, "nodes": l.nodeList()})
 	l.write(c, hello)
 	for {
@@ -372,7 +723,7 @@ func (l *Link) serveWS(w http.ResponseWriter, r *http.Request) {
 			if prio == 0 {
 				prio = 100
 			}
-			l.send(int(binary.LittleEndian.Uint16(p[2:]))&0x7fff, prio, p[6:])
+			l.frameFrom(c, int(binary.LittleEndian.Uint16(p[2:]))&0x7fff, prio, p[6:])
 			continue
 		}
 		// RDM: answered by itself (a scan or a light takes a while), with the request's id
@@ -389,12 +740,17 @@ func (l *Link) serveWS(w http.ResponseWriter, r *http.Request) {
 		}
 		switch m.Type {
 		case "routes":
-			l.mu.Lock()
-			l.routes = map[int]Route{}
-			for _, r := range m.Routes {
-				l.routes[r.Uni] = r
+			replies, freed := l.setRoutes(c, m.Routes)
+			for _, r := range replies {
+				b, _ := json.Marshal(r)
+				l.write(c, b)
 			}
-			l.mu.Unlock()
+			l.tellFree(c, freed)
+		case "claim":
+			b, _ := json.Marshal(l.claimOne(c, m.Uni, m.Proto))
+			l.write(c, b)
+		case "pyro":
+			l.markPyro(m.Unis)
 		case "poll":
 			l.poll()
 		case "page":

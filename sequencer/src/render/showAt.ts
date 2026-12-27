@@ -78,6 +78,8 @@ export class ShowAt {
   private act(a: TimelineAction) {
     if (a.do === 'effect') { if (a.on) this.engine.startEffect(a.effect, 0); else this.engine.stopEffect(a.effect, 0.1); return; }
     if (a.do === 'burst') { this.hold(a.attr, burstSecs(a.seconds)); return; }
+    // (a render fires nothing: its engine's pyro is off anyway)
+    if (a.do === 'pyro') return;
     this.engine.act(a);
   }
   private hold(attr: BurstAttr, secs: number) {

@@ -128,6 +128,18 @@ uninstall, the status page, the Host and origin checks) and `e2e/link.spec.ts` i
   It can set a light's address, mode and label and switch its identify on and off. Any Art-Net node
   that does RDM works (a LuxDMX box does). Its controller id is from the range kept for private use
   (7FF0:xxxxxxxx). sACN has no RDM, so a node reached only over sACN isn't scanned.
+- For a pyro node (OpenFireworks, 1.5.0 on): it reads up to 64 sensors per light (16 before; the
+  node has 28) and says each one's number, keeps the last 16 status messages with their text
+  (STATUS_ID_DESCRIPTION, asked once per id), reads a manufacturer PID on request (the node's
+  PYRO_STATUS, 0x8001) and says why a light refused a SET (the NACK reason; while a pyro node is
+  armed it refuses a new address or name with write protect). A pyro universe goes only unicast to
+  the nodes that play it (route `nodes`, below), never broadcast or multicast. From 1.6.0 it goes
+  from one page connection at a time (the first to ask; the others are told no) and in one protocol
+  (Art-Net, or sACN when that's all the page asked for, never both): the node takes every source
+  address as one sender, and Link sends everything from one socket. From 1.6.1 nothing else ever
+  reaches a pyro node: a pyro universe nobody holds isn't sent at all (not as `auto` from a page
+  that has lights on it), no other route sends to a pyro node's address, and when a universe is let
+  go (or its page goes) Link sends three frames of zeros to its nodes first.
 
 ## Safety
 
@@ -154,6 +166,9 @@ uninstall, the status page, the Host and origin checks) and `e2e/link.spec.ts` i
 | `-allow` | | more page origins, comma separated |
 | `-to` | | all Art-Net to this one address (ip or ip:port) instead of finding nodes |
 | `-sacn-to` | | sACN to this address instead of multicast |
+| `-poll` | | also send ArtPoll to this address (ip or ip:port), even with `-to` (1.5.0; a node on this computer, for tests) |
+| `-node-port` | 6454 | the Art-Net port the nodes listen on: RDM and the unicast frames go there (1.5.0; tests) |
+| `-sacn-node-port` | 5568 | the port a node takes sACN on when it's sent to it alone, route `nodes` (1.5.0; tests) |
 
 ## The protocol (for other pages)
 
@@ -162,7 +177,7 @@ WebSocket `ws://127.0.0.1:47920/ws`. Binary messages are DMX frames as the LuxDM
 Text messages are JSON: Link sends `{"type":"hello","version","nodes"}`, `{"type":"nodes","nodes"}`
 when the list changes (a node: `ip`, `short`, `long`, `universes`, `proto`, and from 1.4.0 a LuxDMX
 box's `pixelPorts`), and `{"type":"stats","fps":{"<universe>":n}}` once a second. The page may send
-`{"type":"routes","routes":[{"uni":0,"proto":"artnet|sacn|both","to":"auto|broadcast|multicast|<ip>"}]}`
+`{"type":"routes","routes":[{"uni":0,"proto":"artnet|sacn|both","to":"auto|broadcast|multicast|nodes|<ip>"}]}`
 and `{"type":"poll"}`. Since 1.2.0 also `{"type":"page","id":"<any id, up to 64 characters>"}`:
 connections that give the same id count as one page on Link's own page (the sequencer opens two,
 one from the page and one from its DMX output thread). Older Links ignore it. Since 1.3.0, RDM:
@@ -170,5 +185,55 @@ one from the page and one from its DMX output thread). Older Links ignore it. Si
 answered with `{"type":"rdm","id","ok","status","data"}`; `data` of `list` is shaped like a LuxDMX
 box's `/rdm.json` (`busy`, `scanned`, `discStage`, `discFound`, `rdmLines`, `devices`). Older Links
 don't answer (the sequencer says Link needs an update).
+
+Since 1.5.0:
+
+- `"to":"nodes"` (a pyro node's universe): Art-Net unicast to each node whose ArtPollReply lists
+  that universe, at `-node-port`, and sACN (with `both` or `sacn`) unicast to the same nodes at
+  `-sacn-node-port`. Never broadcast, never multicast, `-to` and `-sacn-to` don't apply. No node
+  known for that universe: nothing is sent. (1.4.0 doesn't know `nodes`: it takes it for an
+  address and sends to the unspecified one, this computer or `-to`. The sequencer gives a Link
+  older than 1.6.1 no pyro universe at all.)
+- A light in `devices` has `sensors[].num` (its sensor number) and `messages`, its last status
+  messages oldest first: `[{"n","type","id","d1","d2","text","at"}]` (`n` counts up per light,
+  `at` in ms since 1970, `text` from STATUS_ID_DESCRIPTION or empty).
+- `op:"get"` with `"pid"`: a GET of a manufacturer PID (0x8000 to 0xFFDF only, anything else is a
+  400), answered with `data: {"ok":true,"op":"get","pid","hex":"<parameter data as hex>"}`.
+- A light that refuses (NACK) answers `ok:false` with `error` in words (`refused (NACK write
+  protect)` for reason 0x0004, else `refused (NACK 0x....)`) and `nack`, the reason code.
+
+Since 1.6.0 (pyro universes, one sender each):
+
+- A `"to":"nodes"` route asks for that universe. The first connection to ask holds it until its
+  routes leave it out or it disconnects. Link answers each ask with
+  `{"type":"claim","uni":100,"ok":true}`, or, when another connection holds it,
+  `{"type":"claim","uni":100,"ok":false,"page":"<its page id>","origin":"<its origin>"}`. While a
+  universe is held, frames of it from any other connection are dropped, whatever their routes say.
+  When it's let go, the other connections get `{"type":"free","uni":100}` and may ask again.
+- A `nodes` universe goes out in one protocol: `sacn` as sACN, anything else (`artnet`, `both`)
+  as Art-Net. Two protocols would be two senders at the node, and each would fire a jack.
+- (Before 1.6.1 the routes of one connection replaced the routing table for every universe.)
+
+Since 1.6.1 (nothing but the holder reaches a pyro node):
+
+- A universe is a pyro universe once any connection asked for it (`nodes` or a claim), a page said
+  so, or a node that plays it is an OpenFireworks node: its ArtPollReply short name starts with
+  `OpenFireworks`, or an RDM scan found a light there with manufacturer label `OpenFireworks` and
+  model 1. It stays one while Link runs. Nobody holding it: nothing of it is sent, from anybody,
+  whatever the route (`auto`, `broadcast`, an address, `-to`). Held: only the holder's frames go, to
+  its nodes, as above.
+- No route for another universe sends to a pyro node's address: `auto` skips it, an address route
+  or `-to` pointing at it is dropped. (Broadcast and multicast still reach the network as before;
+  the node ignores them for its safety.)
+- `{"type":"pyro","unis":[100,...]}`: the page's pyro universes (the sequencer sends every pyro
+  node's universe in the show, absent ones too, on each hello and when it changes).
+- `{"type":"claim","uni":100,"proto":"artnet|sacn"}`: ask for one pyro universe alone, without
+  sending all the routes again (the sequencer asks this way while refused). Answered like a
+  `nodes` route, `{"type":"claim",...}`.
+- Letting go of a held universe (routes without it, or the connection gone): three frames of all
+  zeros (as long as the holder's last frame) go to its nodes, in the protocol it was held in,
+  before anybody else can have it; nothing else of it goes out meanwhile.
+- Each connection's routes are kept apart: for a universe, the route of the connection that named it
+  last applies; a connection's routes go when it goes.
 
 `GET /info.json` (CORS for the allowed origins) answers `{"app":"luxdmx-link","version","nodes","pages"}`.
