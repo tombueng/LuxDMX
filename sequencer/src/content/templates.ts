@@ -410,8 +410,9 @@ export const TEMPLATES: Template[] = [
       for (const c of ml.cues) for (const id of [...strobe, ...sideStrobes]) c.values[id] ??= { intensity: 0 };
       const done = b.done();
       placeIn(done, 'club');
-      // (a new DJ show: the strobe at most half its fastest, a kinder start; Find anything changes it)
-      done.settings.strobeMax = 0.5;
+      // (a new DJ show: no light flashes more than 3 times a second, photosensitivity guidance, R41-2;
+      // Find anything changes it)
+      done.settings.strobeMax = 0.15;
       // (and its Live page starts with the Autopilot, R35-4)
       done.settings.autopilot = true;
       return done;

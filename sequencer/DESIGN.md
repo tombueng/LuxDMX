@@ -228,8 +228,16 @@ export default effect({
     thread only bridges the stall (R40-8). The page itself back from a stall reads the thread's
     queued messages only after its first frame, so for 300 ms after a gap of its own it still counts
     the thread as heard (`host.svelte.ts` `wokeAt`): it sent one frame of its stale look before.
-  - The one exception: while the show stands (the song stopped on a place, a list on hold),
-    effects keep running from where that moment has them.
+  - The exceptions: while the show stands (the song stopped on a place, a list on hold),
+    effects keep running from where that moment has them. And the strobe limit's gate (R41-2,
+    `engine/flashLimit.ts`): it remembers when each light's last flash began, so where it holds a
+    flash back, what a frame sends depends on the last 1 / limit seconds, not only on the moment.
+    Where nothing comes too soon it changes nothing. The page and the output thread run the same
+    gate on their own frames, so they can let a held flash through a frame apart. The effects
+    themselves stay stateless: a flasher faster than the limit runs on a grid of time from when it
+    came on (`now - since.at`, 1 / limit plus a frame apart), not on the beat, so a tempo or FX
+    speed change can't move it, and the gate only catches what nothing else shapes (a chase, a
+    tapped button, a beat that jumped).
   - Still open: a crossfade that takes over a light an effect is moving starts from that light as
     the engine's last frame showed it, so during such a fade the page and the wire (and played vs
     jumped) can differ by a step of the effect.

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { askStrobeMax, askProgFade, askFogDuty, askHazeMax, askBackTime, backTimeSaid } from './limits';
+  import { askStrobeMax, strobeHzSaid, askProgFade, askFogDuty, askHazeMax, askBackTime, backTimeSaid } from './limits';
   import { hazeMaxOf } from '../model/haze';
   import { dutyOf } from '../model/fogDuty';
   import { cueNumber } from '../model/cuenum';
@@ -121,7 +121,7 @@
     if (app.view !== 'console' && !app.locked) cmd('Console: like a lighting desk (command line, faders, encoders)', 'sliders', () => (app.view = 'console'));
     { const rl = app.list ?? app.liveList; if (rl) { const on = app.recordsChanges(rl); cmd(on ? `Record whole looks in ${rl.name} (each touched light as it looks)` : `Record only changes in ${rl.name} (what the programmer holds, as desks do)`, 'record', () => app.setRecordChanges(rl, !on), undefined, 'record mode only changes whole looks tracking track cue only block'); } }
     cmd(app.blackout ? 'Blackout off' : 'Blackout on', 'moon', () => app.setBlackout(!app.blackout));
-    cmd(app.show.settings.strobeMax !== undefined ? `Strobe limit: ${Math.round(app.show.settings.strobeMax * 100)} % (change)…` : 'Strobe limit…', 'sliders', () => void askStrobeMax(), undefined, 'strobe limit maximum photosensitive epilepsy safe slow flicker cap');
+    cmd(app.show.settings.strobeMax !== undefined ? `Strobe limit: ${strobeHzSaid(app.show.settings.strobeMax)} (change)…` : 'Strobe limit…', 'sliders', () => void askStrobeMax(), undefined, 'strobe limit maximum photosensitive epilepsy safe slow flicker cap');
     { const d = dutyOf(app.show.settings.fogDuty); cmd(d ? `Fog limit: ${d.on} s in ${d.per / 60} min (change)…` : 'Fog limit: none (change)…', 'sliders', () => void askFogDuty(), undefined, 'fog limit duty cycle smoke detector haze machine seconds per minutes'); }
     cmd(`Haze limit: ${Math.round(hazeMaxOf(app.show.settings.haze) * 100)} % at most (change)…`, 'sliders', () => void askHazeMax(), undefined, 'haze limit hazer level thick smoke detector percent');
     // (a head dragged or a truss shifted: its beams stay on their spots, or move with it)

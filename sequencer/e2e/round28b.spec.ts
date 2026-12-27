@@ -55,10 +55,10 @@ async function church(page: Page) {
 }
 const status = (page: Page) => page.evaluate(() => { const a = (window as any).__luxdmx; return a.status[a.show.cueLists[0].id]?.running ? a.show.cueLists[0].cues[a.status[a.show.cueLists[0].id].at].name : null; });
 
-test("R28-6: the Church starts quiet: Drop and All white on no key (the ' next to Enter does nothing), held to fire, a strobe limit of 20 %", async ({ page }) => {
+test("R28-6: the Church starts quiet: Drop and All white on no key (the ' next to Enter does nothing), held to fire, a strobe limit of 2 flashes a second", async ({ page }) => {
   await church(page);
   const s = await page.evaluate(() => (window as any).__luxdmx.show.settings);
-  expect([s.quiet, s.strobeMax]).toEqual([true, 0.2]);
+  expect([s.quiet, s.strobeMax]).toEqual([true, 0.1]);
   const drop = page.locator('.live .tile', { hasText: 'Drop' }), white = page.locator('.live .tile', { hasText: 'All white' });
   await expect(drop).toBeVisible();
   await expect(drop).not.toHaveAttribute('aria-keyshortcuts', /./);

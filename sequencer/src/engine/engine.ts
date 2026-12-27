@@ -20,10 +20,10 @@ import { surfaceOf } from '../model/pixelSurface';
 // clock started, rounded to its frame (a frame a few ms late is still that frame).
 export const OUT_FPS = 40;
 export const blinkHalf = (rate: number) => Math.max(2, Math.min(10, Math.round(10 / (1 + 4 * Math.max(0, Math.min(1, rate))))));
-export function blinkOff(t: number, rate: number) { const f = Math.round(t * OUT_FPS), h = blinkHalf(rate); return Math.floor(f / h) % 2 === 1; }
-// effects that flash a light's level (what the strobe limit holds back), and the fastest flash it means
+// (`floor`: the fewest frames each half takes under the strobe limit, blinkFloor)
+export function blinkOff(t: number, rate: number, floor = 0) { const f = Math.round(t * OUT_FPS), h = Math.max(floor, blinkHalf(rate)); return Math.floor(f / h) % 2 === 1; }
+// effects that flash a light's level (what the strobe limit holds back)
 const FLASHERS = new Set(['strobe', 'lightning', 'blockStrobe']);
-const FLASH_HZ = 20;
 const SHOT_KEYS = new Set(['confetti', 'bubbles', 'flame', 'sparks', 'co2', 'fog', 'haze', 'fan']);
 import { ListPlayer, rampAt, type PlayerStatus, type Ramp } from './player';
 import { PyroRun } from './pyro';
@@ -35,6 +35,7 @@ import { beatAnchor, beatInParts, type TempoPart } from '../model/tempomap';
 import { DARK, fitLook, renderFixture, level } from './render';
 import { stageMoveOf, type StageMove } from './stageMoves';
 import { EFFECT_MAP, applyFx, hash, paramsOf, runEffect, type EffectDef, type EffectParams, type Target } from './effects';
+import { FlashGate, blinkFloor, limitHz, strobeChannelShare } from './flashLimit';
 
 // fog, haze and the effect machines (FOGGY): highest wins across lists, like a level (a haze list
 // runs all night whatever the moods say; two lists firing confetti fire it)
@@ -206,6 +207,8 @@ export class Engine {
   // bigger (1: as it was made; the speed with no jump, see runEffects)
   fxSpeed = 1;
   fxSize = 1;
+  // the strobe limit's backstop on the wire (engine/flashLimit.ts): when each light's last flash began
+  readonly flashGate = new FlashGate();
   sound = 0;                                  // the music's loudness (0..1), when following it
   fxWeights = new Map<string, number>();      // how strongly each effect ran last frame
   readonly broken = new Map<string, string>(); // effects that threw (id -> why), for the app to say
@@ -1065,6 +1068,8 @@ export class Engine {
       last[fid] = c;
     }
     this.lastStage = last;
+    // the strobe limit in flashes a second (and the living room's slow flicker; Infinity: none)
+    const flashHz = limitHz(show.settings.strobeMax, this.gentle > 0 ? GENTLE_STROBE : undefined);
 
     // The live layer (held flash and fog buttons) wins, on pixel cells too.
     for (const [fid, v] of Object.entries(this.live)) {
@@ -1091,8 +1096,9 @@ export class Engine {
       // a strobing flash on a light with no strobe channel (a pixel strip, a plain PAR): its level
       // blinks instead, 2 to 10 times a second, counted in whole frames (40 a second): as many frames
       // on as off, always. By the clock it was 2-1-2-2-1 frames at 12 Hz, an uneven flicker (review 26).
-      const rate = typeof r.strobe === 'number' ? Math.min(r.strobe, show.settings.strobeMax ?? 1) : 0;
-      if (rate > 0.02 && !capsOf(modes.get(fid)).strobe && blinkOff(now - this.strobeFrom, rate)) { s.intensity = 0; if (s.cells) for (const c of s.cells) c.intensity = 0; if (s.cellLvl) s.cellLvl = new Float64Array(s.cellLvl.length); }
+      // (under the strobe limit each half lasts long enough for it, R41-2)
+      const rate = typeof r.strobe === 'number' && flashHz > 0 ? r.strobe : 0;
+      if (rate > 0.02 && !capsOf(modes.get(fid)).strobe && blinkOff(now - this.strobeFrom, rate, blinkFloor(flashHz, OUT_FPS))) { s.intensity = 0; if (s.cells) for (const c of s.cells) c.intensity = 0; if (s.cellLvl) s.cellLvl = new Float64Array(s.cellLvl.length); }
     }
     // Masters last, on everything that makes light: intensity, pixel cells, and raw channel
     // values on dimmer and emitter channels (set in "All channels").
@@ -1106,14 +1112,12 @@ export class Engine {
       if (g.cells?.length) for (const id of g.fixtures) { const m = ((byCell ??= new Map()).get(id) ?? new Map<number, number>()); for (const k of g.cells) m.set(k, (m.get(k) ?? 1) * k0); byCell.set(id, m); }
       else for (const id of g.fixtures) (byGroup ??= new Map()).set(id, (byGroup.get(id) ?? 1) * k0);
     }
-    // (living room: a strobe at most a slow flicker, whatever the look asks)
-    if (this.gentle > 0) for (const f of show.fixtures) { const s = stage[f.id]; if (s?.strobe) s.strobe = Math.min(s.strobe, GENTLE_STROBE); }
-    // (the show's strobe limit, for a photosensitive audience: no light strobes faster, whatever asks)
-    const sMax = show.settings.strobeMax;
-    if (sMax !== undefined && sMax < 1) for (const f of show.fixtures) { const s = stage[f.id]; if (s?.strobe) s.strobe = Math.min(s.strobe, sMax); }
+    // (the show's strobe limit, for a photosensitive audience, and the living room's slow flicker:
+    // a light's own strobe channel at most the part of its range that flashes that fast, R41-2)
+    const sLim = strobeChannelShare(flashHz);
+    if (sLim < 1) for (const f of show.fixtures) { const s = stage[f.id]; if (s?.strobe) s.strobe = Math.min(s.strobe, sLim); }
     // (also a strobe channel set by number in "All channels": it sent 255 under a limit of 20 %; a
     // shutter's number goes, the shutter then shows what the look says, within the limit)
-    const sLim = Math.min(sMax ?? 1, this.gentle > 0 ? GENTLE_STROBE : 1);
     if (sLim < 1) for (const f of show.fixtures) {
       const s = stage[f.id];
       if (!s?.raw) continue;
@@ -1172,6 +1176,11 @@ export class Engine {
         if (s.raw) { const m = modes.get(id); for (const [ch, v] of Object.entries(s.raw)) if (LIGHT.has(m?.channels[+ch]?.attr ?? '') && v > mx * 255) s.raw[ch] = Math.round(mx * 255); }
       }
     }
+
+    // The strobe limit on the wire (R41-2): no light starts a flash sooner than 1 / limit after its
+    // last, whatever made it (effects are shaped to it already; this holds back what still gets
+    // through: a chase, a tapped flash, a beat that jumped). Same code in the output thread.
+    this.flashGate.apply(stage, flashHz, now);
 
     // (a light not here tonight, the DJ's own PARs at a venue with house PARs: kept in every look, sent nothing)
     const here = show.fixtures.filter((f) => !f.absent);
@@ -1480,9 +1489,9 @@ export class Engine {
     // (the strobe limit and the living room cap hold for effects that flash the level too: the Strobe
     // effect flashed 8 times a second with the limit at 0, review 14. At 0 they don't run at all;
     // else they flash at most the limit's share of FLASH_HZ)
-    const fxLim = Math.min(show.settings.strobeMax ?? 1, this.gentle > 0 ? GENTLE_STROBE : 1);
+    const fxHz = limitHz(show.settings.strobeMax, this.gentle > 0 ? GENTLE_STROBE : undefined);
     for (const { e, def, p, f, setup: { targets, where, turn } } of run) {
-      if (fxLim <= 0 && FLASHERS.has(def.id)) continue;
+      if (fxHz <= 0 && FLASHERS.has(def.id)) continue;
       let since = this.fxSince.get(e.id);
       // The effect's clock starts when its cue or its button came on (R39-1), not at the first frame
       // that sees it: the page's frames and the output thread's fall at other moments. Tempo effects
@@ -1520,9 +1529,13 @@ export class Engine {
       // (came on a moment before the beat it counts from: it waits at its start for that beat)
       total = Math.max(0, total);
       since.last = total;
-      if (fxLim < 1 && FLASHERS.has(def.id)) {
-        const hz = (p.tempo ? this.bpm / 60 : 1) / p.speed, max = fxLim * FLASH_HZ;
-        if (hz > max) total *= max / hz;
+      // A flasher faster than the limit flashes on a grid of time from when it came on, a frame
+      // over 1 / limit apart: stateless, the same for any moment, whatever the tempo or FX speed did
+      // (its whole count scaled down by the ratio moved by rounds when the tempo moved an hour in:
+      // 50 ms double flashes under a 4 Hz limit, R41-2)
+      if (Number.isFinite(fxHz) && FLASHERS.has(def.id)) {
+        const hz = (p.tempo ? this.bpm / 60 : 1) / p.speed;
+        if (hz > fxHz) total = Math.max(0, now - since.at) / (1 / fxHz + 1 / OUT_FPS);
       }
       const clock = { beats: Math.max(0, this.beats - since.beats), secs: Math.max(0, now - since.at) };
       // one effect that can't run (a formula, a picture, a value from a file) stops itself, never

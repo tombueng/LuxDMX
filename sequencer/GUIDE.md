@@ -93,7 +93,7 @@ Live. **What is it for**: *Looks for a band* (or a party: washes, splits, a part
 DJ* or *A play*. For a DJ the ten looks are calm, medium and big ones (each says which, for Auto GO
 by the energy), the heads move in every one of them, there are chases and colour runs, the fades go
 in beats (a calm look fades in over 8, a big one hits in 1 or none), the strobe limit starts at
-half, and the 3D stage has a DJ at a booth in the middle instead of the band. *A play* also makes an
+3 flashes a second, and the 3D stage has a DJ at a booth in the middle instead of the band. *A play* also makes an
 empty list "The play" that runs as a play and is what GO plays on Live (Record puts each cue in with
 the next number), leaves the rock band and the crowd off the 3D stage and Blinder and Drop off the
 Live page; the ten looks are there to start your cues from. At the end it lists the address to set on each light (**Print** has the little switches too),
@@ -1034,11 +1034,21 @@ Three more demos come with their own room on the 3D stage:
   "programmer fade") sets how long what you change by hand takes to get there: a colour, a palette,
   Full or Clear glide over up to 10 s instead of jumping (empty or 0: at once, the default).
   **Strobe limit…** (Ctrl+K
-  "strobe") caps how fast any light strobes, as a share of its fastest, for a photosensitive
-  audience (0 is no strobe at all), also the effects that flash the level (Strobe, Lightning, Block
-  strobe: at 0 they don't run, else they slow down), and a strobe channel set by number in All channels (a shutter's
-  number there is ignored while a limit is set). Empty or 100 takes a limit away. A DJ's show (the
-  DJ / Party template, or These are my lights for a DJ) starts at 50 %. A quiet room starts at 20 %:
+  "strobe") is how many flashes a second any light may do, for a photosensitive audience. It's a
+  promise on what goes out: no light starts a flash sooner than 1 / limit seconds after its last one,
+  whatever made it (a Strobe effect, a fast chase, a flash button tapped quickly, Blackout tapped on
+  and off, a tempo that moved under an effect that has run all night). A flash here is a light's
+  level jumping up by a quarter or more after it went down; one that comes too soon stays down
+  until its time. The effects that flash the level (Strobe, Lightning, Block strobe) run at the limit
+  when they'd be faster (an even beat of flashes, no longer on the music), and at 0 not at all. A
+  light's own strobe channel is held to the part of its range that flashes that fast, assuming 1
+  flash a second at its slow end and 25 at its fast end (most do 20 to 30; one that goes faster
+  than that flashes faster in proportion, so check yours); a strobe channel set by number in All
+  channels too (a shutter's number there is ignored while a limit is set). **About 3 a second is
+  what photosensitivity guidance asks for**; a DJ's show (the DJ / Party template, or These are my
+  lights for a DJ) starts there. Anything faster asks once more and says why: only when you know
+  the room. 0 is no strobe at all (the other flashes then still keep 3 a second). Empty takes the
+  limit away. A quiet room starts at 2 a second:
   a new show from the **Church** or the **Theatre** template, or *These are my lights* for a play.
   Those shows are quiet in another way too: the Live page the app makes for them puts **Blinder**
   (or All white), **Drop** and the group flashes that strobe on no key (the `'` for Drop sat right next
@@ -1046,7 +1056,8 @@ Three more demos come with their own room on the 3D stage:
   doesn't white out the room. Shows you already have stay exactly as they were.
   Lights with no strobe channel (LED bars, most cheap PARs) strobe by blinking their level, locked to
   the 40 frames a second that go out: always as many frames on as off (2 and 2 at a Drop's strobe),
-  from 10 flashes a second at full down to 2, so the flashes are even instead of 2-1-2-2-1.
+  from 10 flashes a second at full down to 2, so the flashes are even instead of 2-1-2-2-1 (under a
+  strobe limit each half is long enough for it: 7 and 7 at 3 a second).
 - **Fade out** (on the generated live page, next to the masters): the end of a song, everything to
   black over 5 seconds; press again and it comes back, and so does the next look you play. Moving
   the grand master by hand takes over. A second press within 0.3 s is a double tap, not "back

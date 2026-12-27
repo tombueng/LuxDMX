@@ -193,11 +193,11 @@ describe('R26-13 + R26-5 a DJ\'s show from These are my lights', () => {
     ], { w: 6, d: 4, riser: true, trussY: 3.5, trusses: 2 }, 'Saturday', 'dj');
     return r;
   }
-  it('the DJ booth on the stage, the strobe at half, calm / medium / big looks that all move, fades in beats', async () => {
+  it('the DJ booth on the stage, the strobe at 3 a second (R41-2), calm / medium / big looks that all move, fades in beats', async () => {
     const { app } = await djShow();
     const s = app.show;
     expect(s.settings.stage3d.act).toBe('dj');
-    expect(s.settings.strobeMax).toBe(0.5);
+    expect(s.settings.strobeMax).toBe(0.15);
     const looks = s.cueLists.find((l: any) => l.name === 'Looks')!;
     const by = (e: string) => looks.cues.filter((c: Cue) => c.energy === e).length;
     expect([by('calm'), by('medium'), by('big')]).toEqual([3, 4, 3]);
