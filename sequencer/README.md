@@ -40,7 +40,7 @@ play the show from big buttons, your phone or a song's timeline. No install, no 
   cut out on their own.
 - **Pyro, carefully.** OpenFireworks ignition nodes (24 jacks each): jacks on cues and on the
   timeline, fired only by a GO or the song playing through, with the node's safety protocol, live
-  jack status and a report of what went off. The app never arms a node. Needs LuxDMX Link 1.5.0.
+  jack status and a report of what went off. The app never arms a node. Needs LuxDMX Link 1.6.0.
   See the guide's Pyro section.
 - **RDM rig check.** Finds the lights on the cable, compares them with your patch and fixes
   addresses and modes.

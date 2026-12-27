@@ -380,40 +380,93 @@ built, so the look, effects, faders, presets and raw channel values never reach 
 close, a failed frame). A source scan in `model/pyro.test.ts` fails when anything else writes there.
 
 **What may fire.** A shot is opened only by `PyroRun.fire`, called from two places: a cue list's
-GO (`engine.go` with `by: 'go'`, or an Auto GO / follow that continues a list a GO started:
-`pyroLists`), and a timeline pyro item played at its moment (`doTimelineNow`, with the item's id as
-the key so the output thread and the page can't both fire it). Jumps, seeks, scrubs, resumes,
-loading a show, renders and the 3D preview never call it; a pyro moment jumped over is logged as
-`jumped`. A fire that would come too late (the safety not up long enough) is skipped (`early`),
-never queued.
+GO (`engine.go` with `by: 'go'`, or a cue's own follow or wait that continues a list a GO started:
+`pyroLists`; Auto GO and the autopilot go with `'auto'` and never fire), and a timeline pyro item
+played at its moment (`doTimelineNow`, with the item's id as the key so the output thread and the
+page can't both fire it). Jumps, seeks, scrubs, resumes, loading a show, renders and the 3D preview
+never call it; a pyro moment jumped over is logged as `jumped`. A cue's `delay` puts its shots at
+the GO plus the delay. The output thread never fires a song's moment on its own (below).
+
+**Deciding a shot.** Each jack is decided at its own moment, and skipped (logged with its reason,
+never queued for later) when: the gate is shut; the safety hasn't been up `LEAD_S` before the moment
+(`early`); it would reach the wire more than `PYRO_LATE_S` (50 ms, a frame at the node's slowest
+rate) after its moment (`late`: checked when it's asked for, against the real clock, not the
+command's back-dated moment, and again in every frame until it's out); its jack fired already in
+this run (`again`: a jack fires once per run, `PyroRun.spent`; the page's `pyroForget` command clears
+a run's jacks when it ends). A shot counts as fired only when a frame with its fire channel at 255
+was handed to Link: the sender calls `PyroRun.handed` with the frames that went (the output
+thread's `linkSend`, or the page's `LinkOutput.send` without a thread); a pulse that never got out
+is `late`, not "fired".
 
 **The safety window.** `PyroRun` keeps windows (a list in motion, a song segment with pyro ahead)
-and a gate: output live (not Blind), Link connected, the page open, the output awake, the machines
-armed (`app.sfxArmed`), no blackout. The safety channel is 178 and the key 90 only while a window is
-open and every gate is open; otherwise 0 and 0 in the same frame. `upSince` is the frame time the
-safety really went up on the wire; a fire needs `LEAD_S` (1.5 s) since then, or `SHORT_LEAD_S`
-(150 ms, what the firmware recommends) if it had been valid less than `REVALID_GAP_S` (10 s) before.
-A fire is 255 for `PULSE_S` (200 ms, at least 3 frames at 40 fps), then 0.
+and a gate: output live (not Blind), Link connected and the pyro universes ours there, this window
+holding the pyro lock, the page heard from, the output awake, the machines armed (`app.sfxArmed`),
+no blackout. The safety channel is 178 and the key 90 only while a window is open and every gate is
+open; otherwise 0 and 0 in the same frame. `upSince` is the frame time the safety really went up on
+the wire; a fire needs `LEAD_S` (1.5 s) since then, or `SHORT_LEAD_S` (150 ms, what the firmware
+recommends) if it had been valid less than `REVALID_GAP_S` (10 s) before. A fire is 255 for
+`PULSE_S` (200 ms, at least 3 frames at 40 fps), then 0. A list's window closes after its last
+pyro cue's pulse; the song's after its last moment still to come plus the pulse (`SONG_AFTER_S`),
+not at the song's end.
 
 **Where it runs.** The output thread (a Worker) runs the same engine and sends every frame, so a
 busy page doesn't stall the pulse or the safety; the page forwards GOs as commands. The thread
 tells the page each fire and skip (`{t:'pyro'}`), which builds the run record. The page closing
-(`pagehide`) disarms and sends zeroed frames; the thread's gate shuts when the page stops talking.
+(`pagehide`) disarms and sends zeroed frames.
 
-**Link.** A pyro universe is routed `to: 'nodes'` (Link 1.5.0): unicast to the nodes whose
-ArtPollReply lists that universe, Art-Net and sACN, never broadcast or multicast, not to `-to`.
+**A stalled page.** Stop, Pause, Blackout, Blind, disarming and the phone remote are all handled on
+the page and reach the thread as commands (`pyroWindow`, `inputsNow`; Blind with the next page
+frame's `policy`), so a page that's fine gets them to the wire in the thread's next frame (25 ms).
+A page that's stalled can't send them, so the thread doesn't act on its own for long: the page says
+something every frame (`{t:'alive'}`), and when it has been silent for `PYRO_PAGE_SILENT_S` (250 ms)
+the thread's pyro gate shuts and the safety and key go to 0 by themselves (the machines' own limit,
+`PAGE_SILENT_MS`, stays 5 s). The song items the thread steps during a stall (R40-8) never include
+pyro: the thread doesn't know the loop end, a pending Next part or a followed clock that stopped,
+so a pyro moment there is noted as skipped (`stalled`) and the page's late command for it ignored.
+Worst cases, measured from the moment the page goes quiet: safety and key at 0 on the wire after
+at most 250 ms + one thread frame (25 ms) + the hop through Link (a few ms), so about 280 ms; a Stop
+pressed on a page that's working: the next thread frame, at most 25 ms plus the hop. A page whose
+frames come slower than every 250 ms (a frame of 200 ms and its 100 ms rest) shuts the gate too:
+the safety drops and comes back with the short lead, shots in between are skipped, never late.
+
+**One sender per node.** The node tells senders apart by IP and port, and Link sends everything from
+one socket, so two windows behind one Link would be one sender, their frames interleaved (a 255
+from one and a 0 from the other is a new edge every frame; a second console at safety 0 wouldn't
+keep the node shut). Three things keep it to one: (1) the page and its output thread never both
+send pyro: the thread sends it whenever there is one (`OutputThread.pyroSends`, from its first
+word on, not on a stats message), the page only without one; (2) a Web Lock `luxdmx-pyro` for the
+whole origin, on top of the per-show output lock: only the window holding it asks for the pyro
+universes (taken when Arm goes on with nodes in the show or a run starts, let go 3 s after neither);
+(3) Link 1.6.0 hands each pyro universe to one connection at a time (below), the backstop for a
+second browser or another site where the lock can't reach. Refused, the window says "another window
+is sending to the pyro nodes", its gate stays shut (`other`), and its shots are skipped and said.
+
+**Link.** A pyro universe is routed `to: 'nodes'` (Link 1.6.0): asking for it, and unicast to the
+nodes whose ArtPollReply lists that universe, never broadcast or multicast, not to `-to`, in one
+protocol (Art-Net; sACN only when the device is set to sACN alone, `pyroProto`). The first
+connection to ask holds it until its routes leave it out or it disconnects; anybody else asking gets
+`{type:'claim', ok:false, page, origin}`, and its frames of that universe are dropped whatever its
+routes say; when it's let go the others hear `{type:'free'}` and may ask again (the app also asks
+every 100 ms while refused). A pyro universe is sent from the app only while Link said it's ours.
 The node ignores broadcast and multicast for safety and fire, so a light universe sent to everyone
 can't reach it; a node that doesn't see our safety then shows in PYRO_STATUS byte 30 and the app
-warns. An older Link doesn't know `nodes` and sends that universe nowhere (not broadcast).
+warns. A Link older than 1.6.0 is given no pyro universe at all (1.4.0 would send an unknown route
+to an address made of the word "nodes", the unspecified address, i.e. this computer or `-to`), and
+the app says "LuxDMX Link 1.6.0 needed for pyro" and skips every shot (`oldlink`).
 
 **What the app never does.** Arm a node (owner's decision, 2026-12-26: only the node's web page or
-USB). Fire from busking or anything but a GO or the timeline. Fire late. Hold the safety up in
-Blind, in blackout, while disarmed or without Link.
+USB). Fire from busking or anything but a GO or the timeline. Fire late. Fire a jack twice in a run.
+Send a pyro universe from two windows, or in two protocols. Hold the safety up in Blind, in
+blackout, while disarmed, without Link, or for longer than 250 ms after the page went quiet.
 
 **What it can't know.** Whether the node actually fired (only what the jack reports after), the
 mesh latency to each node (not compensated, out of scope), the node's own sequence mode (SEQ
 RUNNING is shown, not handled), the 1 s a node needs after a master change, or a fire the fleet
 dropped after its 1 s queue limit (that only shows as a jack that didn't go and the anomaly count).
+"Fired" in the record means handed to Link, not received: a UDP frame lost on the way isn't seen
+(the pulse is 8 frames, so one lost frame still leaves the edge). The stand-in fleet batches edges
+per 40 ms and merges the same jack within one batch; whether the real master does that (an Art-Net
+and an sACN edge a millisecond apart, say) is for the firmware owner to confirm.
 
 ## Several nodes
 

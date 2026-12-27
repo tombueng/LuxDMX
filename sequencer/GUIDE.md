@@ -2600,30 +2600,60 @@ universe. Two nodes whose 26 channels overlap are both ignored by the node: the 
 in the pyro panel and before a run. DMX is **off** on a new node: type `dmx on` in its console
 first, else nothing you send counts.
 
-You need LuxDMX Link 1.5.0 or newer (the box in the browser can't do it). Link sends a pyro
+You need LuxDMX Link 1.6.0 or newer (the box in the browser can't do it). Link sends a pyro
 universe only unicast, to the node(s) that said they play it, never broadcast or multicast, even
-with `-to` set. With an older Link the pyro universe goes nowhere and the app tells you.
+with `-to` set, and in one protocol: Art-Net, or sACN when the Link device is set to sACN alone.
+*Both* still means Art-Net for a pyro universe (Art-Net and sACN would be two senders at the node,
+and a jack could fire twice). An older Link gets no pyro universe at all: nothing goes to the
+nodes, every shot is skipped, and the app says "LuxDMX Link 1.6.0 needed for pyro".
+
+**One window at a time.** Only one window sends to the pyro nodes. A second tab (even with another
+show) or a second browser on the same Link is refused: it says "another window is sending to the
+pyro nodes" and nothing fires from it, its shots are skipped and said. The first window keeps the
+nodes until it's disarmed for a few seconds with no pyro going on, or closed. (A window takes them
+when you arm with nodes in the show, or when a run with pyro starts.)
 
 **Cues.** In a cue's inspector, *Pyro*: pick a node and toggle the jacks that fire when that cue
 is GO'd. Several jacks, several nodes, all in the same frame. On the timeline, the *Pyro* chip
 puts a pyro moment on the special lane. One moment that fires jacks on more than 5 nodes gets a
 warning: the fleet sends at most 5 nodes per fire command, so the rest may come a bit late.
+A cue's *delay* counts for its pyro too: the jacks fire at the GO plus the delay, and the 1.5 s the
+safety needs are counted to then (so a first cue with a delay of 1.5 s or more can fire).
+A jack fires **once a run**: GO again on its cue (after Back, say), or a second cue or moment on
+the same jack, is skipped and said ("already fired this run"). The jack buttons mark a jack that's
+on another cue or moment too (a dashed outline and a line under them), and the warnings before a
+run list it. A new run (the list stopped and GO'd again, the song stopped and played again) may
+fire it again.
 
 **What fires, and when.** Only these: a GO on a cue list (the deck button, a key, MIDI, the phone)
-on a cue that has pyro, an Auto GO or follow that continues a list a GO started, and a timeline
-playing through a pyro moment. Never: busking, flash buttons, effects, faders, the programmer,
-presets, releasing a blackout, loading or reloading a show, resuming, jumping to a cue, scrubbing
-or seeking the timeline, rendering, the 3D preview, or anything in Blind. A cue that can't fire in
-time is skipped and said so, never fired late.
+on a cue that has pyro, a cue's own follow or wait that continues a list a GO started, and a
+timeline playing through a pyro moment. Never: Auto GO and the autopilot (that's busking), flash
+buttons, effects, faders, the programmer, presets, releasing a blackout, loading or reloading a
+show, resuming, jumping to a cue, scrubbing or seeking the timeline, rendering, the 3D preview, or
+anything in Blind. A cue that can't fire in time is skipped and said so, never fired late: if the
+page or the output was busy over the moment and the shot would go out more than 50 ms late, it's
+skipped ("came too late"). A shot only counts as fired once the frame with it was handed to Link.
+GO on a list that's fading out after its last cue starts it from the top: that first cue's shots
+are skipped (too soon), and said.
 
 **The safety protocol.** While a run with pyro ahead is going, the app holds channel 1 at 178 and
-channel 2 at 90 (the key) on every node, from at least 1.5 s before the first pyro cue. A fire is
+channel 2 at 90 (the key) on every node, from at least 1.5 s before the first pyro cue. On the
+timeline it goes down again right after the song's last pyro moment (and its 200 ms pulse), not at
+the end of the song; a list's goes down after its last pyro cue. A fire is
 0 to 255 for 200 ms (at least 3 frames), then 0. Frames go out steadily at 40 a second. The first
 cue of a list can't fire on the GO that starts the list (the safety needs its 1.5 s first), and on
 the timeline a pyro moment less than 1.5 s after play is skipped. After a short pause (under 10 s),
 the node takes the safety back after a few frames, so the app waits 150 ms after resuming before
 it fires. Safety and key go to 0 in the same frame on Stop, Pause, the list's end, Release,
 Blackout, Blind, disarming the machines, losing Link and closing the page.
+
+**A page that hangs.** The frames come from the output thread, which keeps going when the page is
+busy. But Stop, Pause, Blackout and Blind are pressed on the page, so the thread doesn't wait for
+it: when the page hasn't said anything for 250 ms (a long task, a frozen tab) the thread drops the
+safety and the key to 0 by itself, and a pyro moment the song reaches while the page is stalled is
+never fired from the thread (it doesn't know if the song would have looped or jumped there): it's
+skipped and said ("the page stalled"). A pressed Stop gets to the wire in the next frame when the
+page is fine; when it isn't, the safety is down at most about 300 ms after the page went quiet.
 
 The safety is only up while the output is **live** and the machines are **armed** (hold Arm, like
 for flames). Arming the *node* is a different thing and the app never does it: that's in the
@@ -2633,7 +2663,8 @@ disarm it in its own page to change the address".
 
 **Before a run** the app warns (it doesn't stop you) when a node isn't ARMED, a jack a cue fires
 doesn't say *match ok*, a node didn't answer RDM, two nodes share channels, a pyro cue comes too
-soon after the start, a moment uses more than 5 nodes, or Link is too old. About 1.5 s after the
+soon after the start, a moment uses more than 5 nodes, a jack is on more than one cue or moment,
+another window has the nodes, or Link is too old. About 1.5 s after the
 safety goes up it asks each node whether it sees it (PYRO_STATUS byte 30). If one doesn't: "doesn't
 see your safety: DMX off on the node (dmx on in its console), wrong universe or address, or not
 reachable".
@@ -2645,8 +2676,9 @@ fired, unknown. *Ask the nodes* reads them again (one PYRO_STATUS per node, sens
 anything that doesn't have it).
 
 **After the show** (the list stops or the song ends) the app asks the nodes again and checks every
-shot: sent and the jack says fired, sent but the jack doesn't, skipped and why (too early,
-blind, not armed, blackout, Link gone, jumped over). The panel shows it, a toast names the ones
+shot: sent and the jack says fired, sent but the jack doesn't, skipped and why (too early, too
+late, the page stalled, already fired this run, blind, not armed, blackout, Link gone or too old,
+another window, jumped over). A moment added to the song while it plays goes into the record too. The panel shows it, a toast names the ones
 that didn't go off, and the last 20 runs are kept with the show (`pyroRuns` in the file).
 
 **What the app checks, and what it can't.** It checks its own side: what it sends, when, and what
