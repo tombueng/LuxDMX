@@ -433,6 +433,13 @@ where popups and background tabs work worst, so the phone talks to `/ws` directl
   `bye`, is removed, re-joins, or the code changes; a held flash lets go after 30 s anyway (fog
   after its own maximum). The phone lets go itself when its page is hidden or loses focus, a key
   comes up anywhere, or the laptop goes quiet. A removed phone that keeps talking is told again.
+- What the phones get (R41-7, `settings.phones`, `remote/phoneRules.ts`): decided on the laptop,
+  the phone page being the box's. A guest phone's layout leaves out every control it may not have
+  (`phoneMay`: a cue or list button whose risk mark says it fires a machine or pyro, an effect or
+  group flash on a machine, a laser, a winch; the Grand master, Blackout, Fade out and Release all
+  unless ticked), and `widget()` only finds controls in that layout, so a raw message for one is
+  dropped; `bo` from a guest phone is dropped unless Blackout is ticked; GO and Back don't step
+  onto a cue with a machine mark. Separate from the lock: the laptop stays unlocked.
 - The phone tells the box link from the laptop link: the box's own status frames (10/s) are its
   heartbeat, so a socket that looks open after the Wi-Fi went is still "Can't reach the LuxDMX".
 - On the phone: the hold buttons (Blinder, Drop, fog, flashes) are pinned above GO; Blackout on

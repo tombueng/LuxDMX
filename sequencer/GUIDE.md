@@ -1105,6 +1105,14 @@ Three more demos come with their own room on the 3D stage:
   the remote is on again after a restart, same code, so the bookmark on the phone keeps working.
   While the show is locked, phones get only the locked page, and its masters are greyed there too
   (a tempo tapped on the phone waits too, like Tap on the laptop).
+  **What the phones get** (in the same dialog, without locking anything): pick the page they get
+  (a "For the DJ" page of your own), and tick **A guest phone** when it's the DJ's phone and not
+  yours: then it has the looks, flashes, Tap and the FX faders, but no Grand master, no Blackout,
+  no Fade out or Release all (tick the ones you do want it to have), and never a machine:
+  confetti, flames, sparks, CO2, a laser or a winch aren't on it armed or not, and its GO doesn't
+  step onto a cue that fires one. The phone's own Blackout button is still drawn (that page is the
+  box's) but does nothing on a guest phone unless Blackout is ticked. It's the show's setting, so
+  it's there next week too; nothing ticked is your own phone, everything on it, as before.
   **Someone trying codes**: the box passes every phone's message to the laptop, wrong codes too, so
   the laptop counts them. A phone that tries five different wrong codes is ignored from then on (even
   with the right one); twelve different wrong codes from any phones in ten minutes and no new phone

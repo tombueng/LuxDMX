@@ -8,6 +8,7 @@ import { mendNotes } from './notes';
 import { isPinHash, pinHash } from './pin';
 import { MAX_NUM } from './numbers';
 import { validEntry } from './schedule';
+import { mendRules } from '../remote/phoneRules';
 import { cleanLayout, MAX_PIXELS } from './pixelLayout';
 import { cleanSurface } from './pixelSurface';
 import { cleanCurve } from './ledCurve';
@@ -249,6 +250,8 @@ function mendSettings(st: Obj, note: Note) {
   // the band's name: words, at most 60 characters, or none (their picture)
   if (st.bandName !== undefined) { if (typeof st.bandName === 'string' && st.bandName.trim()) st.bandName = st.bandName.trim().slice(0, 60); else delete st.bandName; }
   for (const k of ['lockPin', 'lockPage']) if (st[k] !== undefined && typeof st[k] !== 'string') delete st[k];
+  // what the phones get (R41-7): only what means something, nothing at all is as before
+  if (st.phones !== undefined) { const r = mendRules(st.phones); if (r) st.phones = r; else delete st.phones; }
   // who to call (1.9.0, the install handover): words, at most 500 characters, or none
   if (st.contact !== undefined) { if (typeof st.contact === 'string' && st.contact.trim()) st.contact = st.contact.trim().slice(0, 500); else delete st.contact; }
   if (st.lockTouch !== undefined && st.lockTouch !== true) delete st.lockTouch;

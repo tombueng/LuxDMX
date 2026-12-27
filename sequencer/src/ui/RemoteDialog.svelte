@@ -7,6 +7,7 @@
   import qrcode from 'qrcode-generator';
   import { app } from '../app.svelte';
   import { ui } from './ui.svelte';
+  import { GUEST_PHONE, rulesSaid, type PhoneRules } from '../remote/phoneRules';
 
   let { onclose }: { onclose: () => void } = $props();
   const r = app.remote;
@@ -37,13 +38,44 @@
   // locked for the service: it only shows (no switching off, no new code, no taking phones off,
   // no code for a curious guest to read off the screen)
   const ro = $derived(app.locked);
+  // What the phones get (R41-7): a page, and a guest phone (the DJ's) without the masters and never
+  // the machines. The show's setting; the laptop isn't locked by it.
+  const rules = $derived(app.show.settings.phones);
+  function setRules(r: PhoneRules | undefined, said = true) {
+    app.checkpoint();
+    if (r && Object.keys(r).length) app.show.settings.phones = r; else delete app.show.settings.phones;
+    app.markDirty(0);
+    if (said) ui.toast(`Phones get ${rulesSaid(app.show.settings.phones, app.pages)}`, 3000);
+  }
+  const setPage = (id: string) => { const r: PhoneRules = { ...(rules ?? {}) }; if (id) r.page = id; else delete r.page; setRules(r); };
+  const setGuest = (on: boolean) => { const page = rules?.page; setRules(on ? { ...GUEST_PHONE, ...(page ? { page } : {}) } : page ? { page } : undefined); };
+  const allow = (k: 'gm' | 'blackout' | 'fadeOut', on: boolean) => { const r: PhoneRules = { ...(rules ?? {}) }; if (on) r[k] = true; else delete r[k]; setRules(r, false); };
   const ago = (t: number) => { const s = Math.round((Date.now() - t) / 1000); return s < 60 ? 'just now' : s < 3600 ? `${Math.round(s / 60)} min ago` : `${Math.round(s / 3600)} h ago`; };
 </script>
+
+{#snippet get()}
+  <fieldset class="get">
+    <legend>What the phones get</legend>
+    <label class="row">Page <select value={rules?.page ?? ''} aria-label="The live page phones get" onchange={(e) => setPage(e.currentTarget.value)}>
+      <option value="">Every live page</option>{#each app.pages as p (p.id)}<option value={p.id}>{p.name}</option>{/each}</select></label>
+    <label class="row"><input type="checkbox" checked={!!rules?.guest} onchange={(e) => setGuest(e.currentTarget.checked)} />
+      A guest phone (the DJ's): no machines, no pyro, and only the masters ticked below</label>
+    {#if rules?.guest}
+      <div class="allow">
+        <label><input type="checkbox" checked={!!rules.gm} onchange={(e) => allow('gm', e.currentTarget.checked)} />Grand master</label>
+        <label><input type="checkbox" checked={!!rules.blackout} onchange={(e) => allow('blackout', e.currentTarget.checked)} />Blackout</label>
+        <label><input type="checkbox" checked={!!rules.fadeOut} onchange={(e) => allow('fadeOut', e.currentTarget.checked)} />Fade out and Release all</label>
+      </div>
+      <p class="faint small">Confetti, flames, sparks, CO2, lasers and winches never go on a guest phone, armed or not, and its GO doesn't step onto a cue that fires one. The phone's own Blackout button does nothing unless Blackout is ticked.</p>
+    {/if}
+  </fieldset>
+{/snippet}
 
 <Modal title="Phone as a remote" {onclose}>
   <div class="rm">
     {#if ro}
       <p>{r.on ? `${r.phones} phone${r.phones === 1 ? '' : 's'} connected.` : 'The phone remote is off.'} Locked for the show: unlock to change this.</p>
+      {#if rules?.guest}<p class="faint">A guest phone: no machines{rules.gm ? '' : ', no Grand master'}{rules.blackout ? '' : ', no Blackout'}{rules.fadeOut ? '' : ', no Fade out'}.</p>{/if}
     {:else if !box}
       <p>The phone talks to this computer through your LuxDMX, so connect it first.</p>
       {#each app.bridges as b (b.host)}
@@ -58,6 +90,7 @@
     {:else if !r.on}
       <p>A phone on the box's network plays this show's live pages: its buttons, faders, GO and Blackout. It can't edit anything.</p>
       <button class="primary big" onclick={() => r.start()}><Icon name="phone" size={20} />Switch the phone remote on</button>
+      {@render get()}
     {:else}
       {#if showCode}
         <div class="pair">
@@ -82,6 +115,7 @@
           <p class="faint"><Icon name="phone" /> No phone yet</p>
         {/each}
       </div>
+      {@render get()}
       <label class="row keep" title="For a phone that comes back every week: the remote is on again after the tablet or browser restarts, with the same code">
         <input type="checkbox" checked={r.keep} onchange={(e) => r.setKeep((e.target as HTMLInputElement).checked)} />
         Keep it on with this code (after a restart too)</label>
@@ -111,4 +145,8 @@
   .grow { flex: 1; min-width: 0; }
   .end { justify-content: flex-end; gap: .5rem; }
   form.row { gap: .5rem; }
+  .get { border: 1px solid var(--line); border-radius: var(--radius-s); padding: .5rem .7rem; display: flex; flex-direction: column; gap: .45rem; margin: 0; }
+  .get legend { font-weight: 650; padding: 0 .3rem; }
+  .get .row { gap: .5rem; }
+  .allow { display: flex; gap: 1rem; flex-wrap: wrap; padding-left: 1.6rem; }
 </style>
