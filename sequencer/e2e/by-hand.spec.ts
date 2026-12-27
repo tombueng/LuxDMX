@@ -70,7 +70,8 @@ test("on a phone the song's buttons share a row and the first looks are on the f
   await page.getByRole('menuitem', { name: 'Hide the stage' }).click();      // (off by itself on a phone; this window was wide)
   await page.evaluate(() => { const a = (window as any).__luxdmx; a.show.timeline = { bpm: 120, duration: 60, items: [{ id: 'i1', at: 1, do: { do: 'goto', list: a.list.id, cue: a.list.cues[0].id } }] }; a.checkpoint(); });
   const song = page.locator('.live .cell.song');
-  await expect(song).toHaveCount(3);
+  // (Play, Next song, Next part, Hold part since R40-7)
+  await expect(song).toHaveCount(4);
   const ys = await song.evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().y)));
   expect(new Set(ys).size).toBe(1);
   const look = (await page.locator('.live').getByRole('button', { name: /^Verse/ }).first().boundingBox())!;

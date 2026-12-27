@@ -758,10 +758,10 @@
   .cell { display: grid; position: relative; }
   .cell.wide { grid-column: span 2; }
   .cell.full { grid-column: 1 / -1; }
-  /* (a phone: the song's three buttons in one row, so the looks come up on the first screen) */
+  /* (a phone: the song's buttons (Play, Next song, Next part, Hold part) in one row, so the looks come up on the first screen) */
   @media (max-width: 560px) {
-    .grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
-    .cell { grid-column: span 3; } .cell.wide { grid-column: span 6; } .cell.song, .cell.song.wide { grid-column: span 2; }
+    .grid { grid-template-columns: repeat(12, minmax(0, 1fr)); }
+    .cell { grid-column: span 6; } .cell.wide { grid-column: span 12; } .cell.song, .cell.song.wide { grid-column: span 3; }
   }
   .cell.drop { box-shadow: -4px 0 0 var(--accent); border-radius: 12px; }
   .cell.dragging { opacity: .5; }
