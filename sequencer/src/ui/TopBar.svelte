@@ -15,6 +15,7 @@
   import { tick } from 'svelte';
   import { inDemo, myOwnShow } from './opening';
   import { askLightsEarly, lightsEarlySaid } from './limits';
+  import { linkSaid } from '../app/deviceLinks';
   // The way to a show of one's own stays in sight while the untouched demo is open (the intro's own
   // button went with the intro after 20 s, R32-8). (ui.modal is read so it looks again after the
   // demo's id is kept, which isn't reactive)
@@ -163,6 +164,8 @@
       { label: 'Timetable (looks by the clock)…', icon: 'clock', run: () => (ui.modal = 'schedule') },
       { label: 'Rig costs and parts list…', icon: 'grid', run: () => (ui.modal = 'bom') },
       ...(!app.locked ? [{ label: 'My fixtures (the types kept in this browser)…', icon: 'folder', run: () => (ui.modal = 'myFixtures') }, { label: 'My looks (looks for every show)…', icon: 'palette', run: () => (ui.modal = 'myLooks') }] : []),
+      // (the devices' own pages, real links: on a phone the boxes' list is a tap further, so here too)
+      ...(app.devicePages.length ? [{ heading: 'Their own pages (a new tab)' }, ...app.devicePages.map((d) => ({ label: d.name, sub: linkSaid(d), href: d.url, icon: 'external' }))] : []),
       { heading: 'Files and paper' },
       { label: 'Save the show as a file', icon: 'download', keys: 'Ctrl+Shift+S', run: () => app.exportShow() },
       ...(!app.locked ? [{ label: 'Versions of this show (what changed, go back)…', icon: 'clock', run: () => (ui.modal = 'versions') }, { label: `Notes (the designer's)${app.show.notes?.some((n) => !n.done) ? `: ${app.show.notes.filter((n) => !n.done).length} open` : ''}…`, icon: 'note', keys: 'Alt+N', run: () => (ui.modal = 'notes') }] : []),

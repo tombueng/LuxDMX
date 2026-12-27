@@ -101,6 +101,7 @@ import { OutputThread } from './output/host.svelte';
 import { type PlayerStatus } from './engine/player';
 import { Bridge, listen } from './output/bridge';
 import { LINK, LinkOutput } from './output/link';
+import { deviceLinks, type DeviceLink } from './app/deviceLinks';
 import { RemoteHost } from './remote/host.svelte';
 import { TimelinePlayer } from './timeline/player.svelte';
 import { missingText } from './timeline/missing';
@@ -1030,6 +1031,14 @@ class App {
   boxIs(host: string, kind: 'handed' | 'blind' | 'black') { return this.boxScope[kind].includes(host); }
   // (`by`: what to call it in the message, the box's name or its address)
   boxLabel(b: Bridge) { return b.name && !this.bridges.some((x) => x !== b && x.name === b.name) ? b.name : b.name ? `${b.name} (${b.host})` : b.host; }
+  // The devices' own pages (app/deviceLinks.ts): the boxes, Link's nodes, a pyro fleet master.
+  // Not on a page locked for the show, in play only, or for a guest who may not touch the boxes:
+  // a box's page has its settings.
+  get devicePages(): DeviceLink[] {
+    void this.bridgeRev;
+    if (this.locked || this.playOnly || !this.guest.may('boxes')) return [];
+    return deviceLinks(this.bridges, LINK);
+  }
   private keepScope() {
     const hosts = new Set(this.bridges.map((b) => b.host)), s = this.boxScope;
     this.boxScope = { handed: s.handed.filter((h) => hosts.has(h)), blind: s.blind.filter((h) => hosts.has(h)), black: s.black.filter((h) => hosts.has(h)) };

@@ -48,7 +48,7 @@
   let menuEl = $state<HTMLDivElement>();
   let viaKeys = false;
   let returnTo: HTMLElement | null = null;
-  const items = () => [...(menuEl?.querySelectorAll<HTMLButtonElement>('button[role=menuitem]:not(:disabled)') ?? [])];
+  const items = () => [...(menuEl?.querySelectorAll<HTMLElement>('button[role=menuitem]:not(:disabled), a[role=menuitem]') ?? [])];
   $effect(() => {
     if (!ui.menu || !menuEl) return;
     returnTo = document.activeElement as HTMLElement | null;
@@ -95,7 +95,7 @@
   function closeMenu(refocus: boolean) { ui.closeMenu(); if (refocus) returnTo?.focus?.({ preventScroll: true }); returnTo = null; }
   function menuKeys(e: KeyboardEvent) {
     if (!ui.menu) { viaKeys = true; return; }
-    const list = items(), i = list.indexOf(document.activeElement as HTMLButtonElement);
+    const list = items(), i = list.indexOf(document.activeElement as HTMLElement);
     const to = e.key === 'ArrowDown' ? (i + 1) % list.length : e.key === 'ArrowUp' ? (i <= 0 ? list.length - 1 : i - 1)
       : e.key === 'Home' ? 0 : e.key === 'End' ? list.length - 1 : -1;
     if (to >= 0) { e.preventDefault(); e.stopPropagation(); list[to]?.focus(); }
@@ -160,7 +160,8 @@
     if (press) press.native = true;
     if (!touch || e.defaultPrevented) return;
     const t = e.target as HTMLElement;
-    if (!t?.closest || t.closest('input, textarea, select, [contenteditable]')) return;
+    // (a link: the browser's own menu for it, open in a new tab and the like, not its title in a bubble)
+    if (!t?.closest || t.closest('input, textarea, select, [contenteditable], a[href]')) return;
     const el = t.closest<HTMLElement>('[title]'), text = el?.getAttribute('title')?.trim();
     if (!el || !text) return;
     e.preventDefault();
@@ -189,6 +190,11 @@
           <button role="menuitem" class="sv" onclick={() => st.reset?.()} title="Back to normal" aria-label="{it.label}: {st.value()}, back to normal">{st.value()}</button>
           <button role="menuitem" class="sb" disabled={st.plusOff?.()} onclick={st.plus} aria-label="{it.label}: bigger">+</button>
         </div>
+      {:else if it.href}
+        <!-- (a real link: a middle-click or a long press opens it as the browser does; never with the opener or a referrer) -->
+        <a role="menuitem" class="ml" href={it.href} target="_blank" rel="noopener noreferrer" data-no-longpress onclick={() => setTimeout(() => closeMenu(false), 0)}>
+          {#if it.icon}<Icon name={it.icon} />{/if}<span class="mt">{it.label}{#if it.sub}<small>{it.sub}</small>{/if}</span>
+        </a>
       {:else}
         <button role="menuitem" class:danger={it.danger} disabled={it.disabled} onclick={() => { closeMenu(true); it.run?.(); }}>
           {#if it.icon}<Icon name={it.icon} />{/if}{it.label}

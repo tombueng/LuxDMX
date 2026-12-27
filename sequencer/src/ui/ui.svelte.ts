@@ -10,6 +10,9 @@ export interface MenuItem {
   // a "− value +" row (the interface size): the menu stays open while it's used
   stepper?: { value: () => string; minus: () => void; plus: () => void; minusOff?: () => boolean; plusOff?: () => boolean; reset?: () => void };
   run?: () => unknown;
+  // a link instead of a button (a device's own page): opens in a new tab, middle-click and long press work
+  href?: string;
+  sub?: string;           // a second, smaller line under the label (an address, a state)
 }
 
 export type ModalName = 'welcome' | 'myLights' | 'shows' | 'addFixtures' | 'gallery' | 'effects' | 'shortcuts' | 'palette' | 'guide' | 'monitor' | 'fogTimer' | 'patchCheck' | 'remote' | 'schedule' | 'rig' | 'handover' | 'bom' | 'houseDesk' | 'versions' | 'notes' | 'basics' | 'guest' | 'fitRig' | 'patchCsv' | 'myFixtures' | 'myLooks' | 'patchFrom' | 'mergeFrom' | 'pyro';
