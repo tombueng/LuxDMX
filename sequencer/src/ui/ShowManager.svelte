@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { appleTouch } from '../app/platform';
   // Every show saved in this browser, as cards with a picture of the stage.
   import { tick } from 'svelte';
   import { svgImage } from './thumb';
@@ -16,7 +17,7 @@
   import { isNewer, updateForNewer, updateLabel } from './newerFile';
   import { SHOW_SORT } from '../store/kept';
   import { atRisk, nudgeOff, nudgeText, putOff } from './backupNudge';
-  import { safariClears } from '../store/keepStorage';
+  import { HOME_SCREEN_STEPS, safariClears } from '../store/keepStorage';
   import { lostText } from '../app/persist.svelte';
   import { pickBackup } from './pickBackup';
   import HandoverBar from './HandoverBar.svelte';
@@ -186,7 +187,7 @@
   <div class="space" role="group" aria-label="Storage">
     <!-- (the browser's answer, findable any time, with the way to ask again, R38-7) -->
     {#if app.storageKept !== null || safari}<span class="kept">{#if app.storageKept === true}Kept for good: this browser won't clear these by itself.{:else if app.storageKept === false}Not kept for good: this browser may clear these one day. <button class="ghost link" onclick={askKeep}>Ask the browser again</button>{/if}
-      {#if safari} Safari clears a site's storage after seven days without a visit unless it's on the Home Screen (Share, then Add to Home Screen; on a Mac: File, Add to Dock).{/if}</span>{/if}
+      {#if safari} Safari clears a site's storage after seven days without a visit unless it's on the Home Screen (Share, then Add to Home Screen; on a Mac: File, Add to Dock).{#if appleTouch()} {HOME_SCREEN_STEPS}{/if}{/if}</span>{/if}
     {#if space?.songs || usage}
       <span>{#if space?.songs}Songs kept here: {mb(space.bytes)} ({space.songs} file{space.songs === 1 ? '' : 's'}){/if}{#if space?.songs && usage} · {/if}{#if usage}everything of the app: {mb(usage.usage)} of about {mb(usage.quota)} the browser allows{/if}</span>
       {#if space?.songs && !app.playOnly}<button class="ghost" onclick={free} disabled={freeing} title="Song files no show here uses any more (nor a version of one): they go from this browser, after a question">Free up space…</button>{/if}

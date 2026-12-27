@@ -15,6 +15,7 @@
   import type { Widget } from '../model/types';
   import { untrack } from 'svelte';
   import { dutyOf } from '../model/fogDuty';
+  import { kindOf } from '../app/platform';
 
   let { narrow, shown, songAt, fresh, freshNames, onaddnew, onsound }: {
     narrow: boolean; shown: boolean; songAt: number; fresh: Widget[]; freshNames: string; onaddnew: () => void; onsound: () => void;
@@ -75,6 +76,15 @@
   const schedOff = $derived(!!app.show.settings.scheduleOff && !!app.show.settings.schedule?.length);
   const pausedTill = $derived((void nowMs, app.schedulePausedUntil));
   const upcoming = $derived(app.show.settings.schedule?.length && !schedOff ? nextUp(app.show.settings.schedule, new Date(Math.max(nowMs, pausedTill)), app.place) : undefined);
+  // The screen-awake request didn't hold (R42-4): a quiet chip, a tap says what to do about it
+  const kind = kindOf();
+  const fixIt = kind === 'apple' ? 'turn off auto-lock: Settings, Display & Brightness, Auto-Lock, Never. Keep it plugged in'
+    : kind === 'android' ? 'turn off auto-lock: Settings, Display, Screen timeout, the longest. Keep it plugged in'
+    : 'set the screen and sleep to Never in the power settings, and keep it plugged in';
+  function awakeSaid() {
+    const why = ui.awakeFailed === 'none' ? "This browser can't keep the screen awake" : 'The browser said no to keeping the screen awake (battery saver or Low Power Mode?)';
+    ui.toast(`${why}: the screen may ${kind === 'desktop' ? 'sleep' : 'lock'} during the show${kind === 'desktop' ? '' : ', and the lights stop with this page'}. For the show, ${fixIt}.`, 12000);
+  }
   const upAt = $derived(upcoming ? `${String(upcoming.when.getHours()).padStart(2, '0')}:${String(upcoming.when.getMinutes()).padStart(2, '0')}` : '');
 </script>
 
@@ -82,6 +92,11 @@
   <!-- blind: said here too (on a phone the top bar only has a dot), one tap asks to go on stage -->
   <button class="chip nextup blind" onclick={() => void app.askOnStage()} title="Blind: you see it here, the lights don't get it. Click to send it to the stage.">
     <span class="bdot"></span>Blind{#if !narrow}: only here{/if}</button>
+{/if}
+{#if ui.awakeFailed}
+  <!-- (on a phone just the sign, the bar has no room: its name says it) -->
+  <button class="chip nextup awake" data-testid="awake-failed" onclick={awakeSaid} aria-label={narrow ? `Screen may ${kind === 'desktop' ? 'sleep' : 'lock'}` : undefined} title="The screen may {kind === 'desktop' ? 'sleep' : 'lock'} during the show: click for what to do">
+    <Icon name="warn" size={14} />{#if !narrow}{kind === 'desktop' ? 'Screen may sleep' : 'Screen may lock: turn off auto-lock'}{/if}</button>
 {/if}
 {#if shotAhead}
   <!-- a machine moment coming while they're safe -->
@@ -173,6 +188,7 @@
   .chip.nextup.recp { color: var(--hot-ink, #ff6b6b); border-color: #ff6b6b66; } .rdot { width: .55rem; height: .55rem; border-radius: 50%; background: #ff6b6b; display: inline-block; margin-right: .3rem; }
   .chip.nextup.recp.on .rdot { animation: recblink 1s steps(2) infinite; } @keyframes recblink { 50% { opacity: .2; } }
   .chip.nextup.song { font-variant-numeric: tabular-nums; } .chip.nextup.song.on { color: var(--green); border-color: #45d85c66; }
+  .chip.nextup.awake { color: var(--orange); border-color: color-mix(in srgb, var(--orange) 45%, transparent); }
   .chip.nextup.nosound { color: var(--orange); border-color: var(--orange); font-weight: 650; }
   .chip.nextup.song.nomusic { color: var(--orange); border-color: color-mix(in srgb, var(--orange) 45%, transparent); }
   .chip.nextup.sound[aria-pressed='true'] { color: var(--text); }

@@ -18,7 +18,7 @@ export function darkChecks(app: AppLike): Check[] {
   out.push(ready.length
     ? { id: 'box', ok: true, text: `Box connected: ${ready.map((b) => b.name || b.host).join(', ')}` }
     : closed.length
-      ? { id: 'box', ok: false, text: `The box isn't connected (${closed.map((b) => b.name || b.host).join(', ')}). Its little window has to stay open: it carries the DMX`, fix: { label: 'Connect', run: () => closed[0].open() } }
+      ? { id: 'box', ok: false, text: `The box isn't connected (${closed.map((b) => b.name || b.host).join(', ')}). Its box page (a small window, or a tab on a tablet) has to stay open: it carries the DMX`, fix: { label: 'Connect', run: () => closed[0].open() } }
       : { id: 'box', ok: false, text: 'No box in this show yet', fix: { label: 'Find my box', run: () => { ui.basicsTab = 'box'; } } });
   if (app.handedOver) out.push({ id: 'out', ok: false, text: 'Handed over: this laptop sends nothing, another computer has the box', fix: { label: 'Take it back', run: () => app.takeBack() } });
   else out.push(app.output === 'live'

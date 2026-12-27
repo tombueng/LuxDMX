@@ -32,6 +32,7 @@
 </script>
 
 <script lang="ts">
+  import { how } from '../app/platform';
   import { AMBIENT_3D, CAM_3D, GLOW_3D, HAZE_3D, RENDER_OPTS, SCREENS_LIVE, SEL_PANEL_OPEN, SPILL_3D, VIDEO_SIZE } from '../store/kept';
   // The stage in 3D: the venue, the lights as they are right now (beams in the haze, pools on the
   // deck, moving heads turning), the effect machines' confetti, bubbles, flames and sparks. Drag to
@@ -1846,7 +1847,9 @@
   }
 
   async function fullscreen() {
-    try { if (document.fullscreenElement) await document.exitFullscreen(); else await host!.requestFullscreen(); } catch { ui.toast('This browser won\'t go full screen here'); }
+    // (an iPhone, an older iPad: no full screen for a page at all; said with the way that works, R42-9)
+    if (!document.fullscreenElement && typeof host?.requestFullscreen !== 'function') { ui.toast(how('fullscreen'), 9000); return; }
+    try { if (document.fullscreenElement) await document.exitFullscreen(); else await host!.requestFullscreen(); } catch { ui.toast(how('fullscreen'), 9000); }
   }
   $effect(() => { GLOW_3D.set(glow); HAZE_3D.set(hazeAmt); AMBIENT_3D.set(ambient); SPILL_3D.set(spill); });
   const pickedName = $derived(app.selected.length === 1 ? app.show.fixtures.find((f) => f.id === app.selected[0])?.name : app.selected.length ? `${app.selected.length} lights` : '');

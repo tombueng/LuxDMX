@@ -18,6 +18,10 @@
   import Intro from './ui/Intro.svelte';
   import { onMount, tick, untrack } from 'svelte';
   import { nudgeOff, nudgeText, risky, saidToday, sayingNow } from './ui/backupNudge';
+  import { appleTouch, boxPageIsTab, standalone } from './app/platform';
+  import { HOME_SCREEN_EMPTY, offerBackupHere } from './ui/homeScreen';
+  import { pickBackup } from './ui/pickBackup';
+  import { DEMO_SHOW, HOMESCREEN_SAID } from './store/kept';
   type View = typeof app.view;
   // A view is built the first time it's opened and stays (hidden) when another one is shown, so
   // going back to it is instant and it is as it was left: the timeline's scroll, the live page,
@@ -70,6 +74,17 @@
     }, 12000);
     return () => clearTimeout(t);
   });
+  // The Home Screen app's first start with none of the person's shows (R42-2): Safari's aren't here
+  onMount(() => {
+    if (!appleTouch() || !standalone() || HOMESCREEN_SAID.get()) return;
+    const t = window.setTimeout(async () => {
+      await app.refreshShows();
+      if (!offerBackupHere({ apple: true, standalone: true, said: HOMESCREEN_SAID.get(), shows: app.shows, demoId: DEMO_SHOW.get() })) return;
+      HOMESCREEN_SAID.set(true);
+      ui.warn(HOME_SCREEN_EMPTY, 30000, { label: 'Open a backup', run: pickBackup });
+    }, 2500);
+    return () => clearTimeout(t);
+  });
   onMount(() => {
     if (app.loadError) ui.warn(app.loadError, 12000);
     app.sayLost();              // (the browser cleared the saved shows: said at once, R38-2)
@@ -101,12 +116,33 @@
     // Program view let the laptop sleep, and the box held the last frame, review 16)
     || (app.output === 'live' && Object.values(app.status).some((s) => s?.running)));
   $effect(() => {
-    if (!awake) return;
+    if (!awake) { ui.awakeFailed = ''; return; }
     let lock: WakeLockSentinel | null = null, gone = false;
-    const take = () => { if (!gone && document.visibilityState === 'visible') navigator.wakeLock?.request('screen').then((l) => { if (gone) l.release(); else lock = l; }).catch(() => { /* refused (battery saver, not visible): the screen may sleep, as without it */ }); };
+    // (said when it doesn't hold, R42-4: on a tablet that's Auto-Lock mid-show, and with it the app
+    // and the box page stopped. Only while the page is shown: hidden, every browser says no)
+    const take = () => {
+      if (gone || document.visibilityState !== 'visible') return;
+      if (!navigator.wakeLock?.request) { ui.awakeFailed = 'none'; return; }
+      navigator.wakeLock.request('screen').then((l) => { if (gone) { void l.release(); return; } lock = l; ui.awakeFailed = ''; })
+        .catch(() => { if (!gone && document.visibilityState === 'visible') ui.awakeFailed = 'refused'; });
+    };
     take();
     document.addEventListener('visibilitychange', take);
-    return () => { gone = true; document.removeEventListener('visibilitychange', take); lock?.release().catch(() => { /* already let go by the browser */ }); };
+    return () => { gone = true; ui.awakeFailed = ''; document.removeEventListener('visibilitychange', take); lock?.release().catch(() => { /* already let go by the browser */ }); };
+  });
+  // This page off screen on a tablet or phone while it was sending to the stage (R42-1): the tablet
+  // stops a page it doesn't show, and the lights held their last look meanwhile. Said on the way back.
+  onMount(() => {
+    if (!boxPageIsTab()) return;
+    let hiddenAt = 0;
+    const seen = () => {
+      if (document.visibilityState === 'hidden') { hiddenAt = app.output === 'live' && app.bridges.some((b) => b.state === 'ready' || b.state === 'reconnecting') ? Date.now() : 0; return; }
+      const s = hiddenAt ? Math.round((Date.now() - hiddenAt) / 1000) : 0;
+      hiddenAt = 0;
+      if (s >= 3) ui.warn(`This page was off screen for ${s} s: a tablet stops a page it doesn't show, and the lights may have held their last look meanwhile. For the show, keep this page and the box page on screen side by side (Split View).`, 15000);
+    };
+    document.addEventListener('visibilitychange', seen);
+    return () => document.removeEventListener('visibilitychange', seen);
   });
 </script>
 

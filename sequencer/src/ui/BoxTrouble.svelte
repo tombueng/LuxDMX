@@ -9,6 +9,8 @@
   import { app } from '../app.svelte';
   import { ui } from './ui.svelte';
   import { LINK } from '../output/link';
+  import { boxPageIsTab, how } from '../app/platform';
+  const tabs = boxPageIsTab();
 
   const TROUBLE = ['silent', 'blocked', 'denied', 'badaddress'];
   // host -> the state it was put away in
@@ -18,7 +20,7 @@
   // (a box that's fine again forgets it was put away: the next trouble is said again)
   $effect(() => { void app.bridgeRev; untrack(() => { for (const h of Object.keys(away)) { const b = app.bridges.find((x) => x.host === h); if (!b || b.state === 'ready') delete away[h]; } }); });
   const head = (state: string, name: string, host: string) => state === 'silent' ? `No answer from ${name}`
-    : state === 'blocked' ? `The browser stopped ${name}'s little window`
+    : state === 'blocked' ? `The browser stopped ${name}'s box page from opening`
     : state === 'denied' ? `${name} wasn't allowed to connect`
     : `${host} can't be opened as it's written`;
 </script>
@@ -30,18 +32,18 @@
         <h3><Icon name="warn" size={16} />{head(state, name, b.host)}</h3>
         {#if state === 'silent'}
           <ol>
-            <li>This computer has to be on the same network as the box: the same Wi-Fi, or a cable to the same router.</li>
+            <li>This {tabs ? 'tablet' : 'computer'} has to be on the same network as the box: the same Wi-Fi{tabs ? '' : ', or a cable to the same router'}.</li>
             <li>Check the address: the number on the box's display, or <b>dmx-gateway.local</b>. <a href={b.origin} target="_blank" rel="noopener">Open its page</a>: the box's own page should come up.</li>
-            <li>A small window that opened with an error in it (<i>This site can't be reached</i>) can be closed.</li>
+            <li>A box page that opened with an error in it (<i>This site can't be reached</i>, {tabs ? 'a tab' : 'a small window'}) can be closed.</li>
             <li>Its page comes up but this doesn't connect: the box's firmware may be too old. Update it from its page.</li>
           </ol>
         {:else if state === 'blocked'}
           <ol>
-            <li>Allow pop-ups for this page: the small icon at the right end of the address bar (a window with a red mark), then <i>Always allow</i>.</li>
-            <li>Then <b>Try again</b>: the box's little window opens and asks once.</li>
+            <li>{how('popups')}</li>
+            <li>Then <b>Try again</b>: the box page opens {tabs ? 'in a second tab' : 'in a small window'} and asks once.</li>
           </ol>
         {:else if state === 'denied'}
-          <ol><li><b>Try again</b> and choose <b>Allow</b> in the box's little window.</li></ol>
+          <ol><li><b>Try again</b> and choose <b>Allow</b> on the box page{tabs ? ' (it opens in a second tab: come back here after)' : ''}.</li></ol>
         {:else}
           <ol><li>Write it without leading zeros, like 192.168.1.50 (not 192.168.001.050): remove this one (× on its pill) and add it again.</li></ol>
         {/if}

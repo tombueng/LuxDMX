@@ -20,6 +20,9 @@ class Ui {
   modal = $state<ModalName | null>(null);   // the one big dialog that's open
   noteBox = $state<{ at: { list: string; cue: string; label: string } | null } | null>(null);   // a designer's note being taken (ui/NoteBox.svelte)
   askBox = $state(0);                         // counts up: the boxes' add form opens (ui/Devices.svelte)
+  // the screen-awake request (App.svelte, R42-4): 'none' this browser has none, 'refused' it said no
+  // (battery saver, Low Power Mode, a Home Screen app on an older iPad); '' it holds or isn't asked
+  awakeFailed = $state<'' | 'none' | 'refused'>('');
   welcomeDemos = false;
   intro = $state(false);                      // the short intro over the demo show (ui/Intro.svelte)
   welcomeNew = false;                         // the welcome opened for a new show (Shows, New show…): Empty stage makes one

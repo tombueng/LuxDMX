@@ -62,3 +62,6 @@ export function safariClears(): boolean {
   const apple = /iPad|iPhone|iPod/.test(ua) || (ua.includes('Macintosh') && navigator.maxTouchPoints > 1);
   return apple || (/Safari\//.test(ua) && !/Chrome|Chromium|CriOS|FxiOS|Edg|OPR|Firefox/.test(ua));
 }
+// The Home Screen app on an iPad or iPhone keeps its own storage, apart from Safari's: the shows made
+// in Safari aren't in it, and its first start looks like a first visit (R42-2). The way over: a backup.
+export const HOME_SCREEN_STEPS = 'The Home Screen app starts empty (it keeps its own storage, apart from Safari), so carry your shows over: 1. Back up all shows, here in Safari. 2. Share, Add to Home Screen. 3. Open the LuxDMX icon, then Shows, Open a backup, and pick that file.';

@@ -6,6 +6,8 @@
 export interface MidiMsg { kind: 'note' | 'cc' | 'pc'; ch: number; num: number; value: number; dev?: string; at?: number }   // value 0..1; at: when it came in (ms, performance.now()'s clock)
 export interface MidiBinding { kind: 'note' | 'cc' | 'pc'; ch: number; num: number; dev?: string }
 
+import { how, kindOf } from '../app/platform';
+
 type Listener = (m: MidiMsg) => void;
 let access: MIDIAccess | null = null;
 let listener: Listener | null = null;
@@ -23,7 +25,7 @@ export function onMidiInputs(f: (names: string[]) => void) { watchers.add(f); f(
 let sysexOn = false;
 export const midiSysex = () => sysexOn;
 export async function enableMidi(sysex = false): Promise<string[]> {
-  if (!midiSupported()) throw new Error('This browser has no Web MIDI (Chrome and Edge do)');
+  if (!midiSupported()) throw new Error(how('midi'));
   if (sysex && !sysexOn) {
     try {
       const a = await navigator.requestMIDIAccess({ sysex: true });
@@ -38,8 +40,8 @@ export async function enableMidi(sysex = false): Promise<string[]> {
     catch (e) {
       const n = (e as DOMException)?.name;
       throw new Error(n === 'NotAllowedError' || n === 'SecurityError'
-        ? 'MIDI is blocked for this page: allow it in the site settings (the icon left of the address), then try again'
-        : n === 'NotSupportedError' ? 'This browser has no Web MIDI here (Chrome and Edge do, on https or this computer)'
+        ? (kindOf() === 'android' ? 'MIDI is blocked for this page: tap the icon left of the address, Permissions, MIDI devices, Allow, then try again' : 'MIDI is blocked for this page: allow it in the site settings (the icon left of the address), then try again')
+        : n === 'NotSupportedError' ? how('midi')
         : "MIDI couldn't start here. Plug the controller in and try again");
     }
     access.onstatechange = () => attach();

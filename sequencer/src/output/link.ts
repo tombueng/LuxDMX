@@ -218,7 +218,7 @@ export function archName(f: LinkFile) {
 
 // The first time, in two lines: none of the builds is signed yet, so each system asks once.
 export const FIRST_RUN: Record<LinkOS, string> = {
-  windows: 'Open the file. Windows warns about an unknown app the first time: click More info, then Run anyway. (If the browser asks, keep the file.)',
+  windows: 'Open the file. Windows warns about an unknown app the first time: click More info, then Run anyway. (If the browser asks, keep the file.) Then Windows Firewall asks about LuxDMX Link: tick Private networks and Allow. Your home or venue network should be set to Private (Settings, Network & internet): on a Public one the nodes\' answers are blocked and Link finds 0 nodes.',
   macos: 'Open the zip, right-click LuxDMX Link, Open, and Open again (first time only). macOS 15 or newer: try once, then System Settings, Privacy & Security, Open Anyway.',
   linux: 'Make it executable (right-click, Properties, Allow executing as program, or chmod +x in a terminal), then run it.',
 };
