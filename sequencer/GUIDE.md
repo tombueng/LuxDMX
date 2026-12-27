@@ -277,7 +277,15 @@ graphics driver, a VM: it drew one frame a second and GO came late); the 3D butt
    press becomes the beat (with The 1 also the 1 of the bar), and the beat stays on the clock's
    ticks from then on, so it doesn't drift. A clock with a Start (a DAW) already says where the beat
    is; there a press changes nothing and says so. While it runs it alone moves the beat (♪ hearing
-   the PA a few ms later doesn't tug it). When the clock stops for a second the show's own tempo
+   the PA a few ms later doesn't tug it). The tempo is read from the last 8 beats of ticks, so the
+   millisecond or two that USB and a busy DJ laptop put on each tick doesn't make it jump (it shows
+   128.0 like the decks do, and moves when the decks really move: a tempo change is followed within
+   about two beats), and two ticks that arrive in one packet are still two ticks: the beat stays
+   put. **One input's clock is followed**: a DJ mixer and the DJ app both sending clock are two
+   clocks, not one at double speed. The first that sends is followed; the other is said once
+   (*Two MIDI clocks: following "...", leaving out "..."*). Under **MIDI clock from** in the same menu
+   pick the one to follow, or *The first input that sends clock* (kept in this browser). When the
+   followed one goes quiet for a second another one that sends takes over. When the clock stops for a second the show's own tempo
    is back; the show's saved tempo is never changed by it. Its transport drives the song on the
    Timeline too (when the song has something on it): **Start** plays the song from its first
    downbeat (the DAW's bar 1 is the song's), **Stop** pauses it, **Song Position** goes to that

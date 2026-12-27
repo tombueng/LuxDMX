@@ -82,7 +82,7 @@ import { openPaper } from './export/paper';
 import { LOST } from './store/kept';
 import { pickBackup } from './ui/pickBackup';
 import { countStart, type Moment as KeepMoment } from './store/keepStorage';
-import { MIDI_CLOCK, MIDI_PC_SONG, CURRENT_SHOW, FILE_SAVED, HELD, LEFT_IN_LIVE, LIVING_ROOM, OUTPUT_LOCKED_LIVE, OUTPUT_TAB, SCHEDULE_LOOKED, UNDO_TAB, WAS_ARMED, BOX_HANDED, MY_LOOKS } from './store/kept';
+import { MIDI_CLOCK, MIDI_CLOCK_DEV, MIDI_PC_SONG, CURRENT_SHOW, FILE_SAVED, HELD, LEFT_IN_LIVE, LIVING_ROOM, OUTPUT_LOCKED_LIVE, OUTPUT_TAB, SCHEDULE_LOOKED, UNDO_TAB, WAS_ARMED, BOX_HANDED, MY_LOOKS } from './store/kept';
 import { Senders } from './app/boxShare.svelte';
 import { Guest } from './app/guest.svelte';
 import { fitLosses } from './model/fitRig';
@@ -820,7 +820,7 @@ class App {
     this.thread.beforeCommand = () => { this.uiN = 1e9; if (this.savePending && !this.holdUndo && !this.replacing) this.checkpoint(true); };
     this.startClock();
     onMidi((m) => this.midiIn.take(m));
-    onMidiClock((b, at, _dev, pos) => this.clockIn(b, at, pos));
+    onMidiClock((b, at, dev, pos) => this.clockIn(b, at, pos, dev));
     onMidiTimecode((d, at) => this.tc.in(d, at));
     // A controller unplugged while a pad was down: what it held is let go.
     let inputs = 0, known: string[] = [];
@@ -1186,15 +1186,39 @@ class App {
   // listens (that goes to the music, see tap()), moved nothing behind the owner's back.
   midiBpm = $state<number | null>(null);
   private midiClock = new MidiClock();
+  // One input's clock is followed (R41-1): the one picked in Live's MIDI menu, or the first that
+  // sends (another may take over once it has been quiet a second). A DJ mixer's clock and the DJ
+  // app's are two clocks: counted as one they read 256 BPM. Another one sending clock is left out
+  // and said, once a while.
+  clockDev = $state<string | null>(null);
+  clockOthers = $state.raw<string[]>([]);
+  private clockOtherSaid = new Map<string, number>();
+  private clockFrom(dev: string, b: number, at: number): boolean {
+    const pick = MIDI_CLOCK_DEV.get();
+    if (pick ? dev === pick : this.clockDev === null || dev === this.clockDev || this.midiClock.silentFor(at) > 1000) {
+      if (this.clockDev !== dev) { if (this.clockDev !== null) this.midiClock = new MidiClock(); this.clockDev = dev; }
+      return true;
+    }
+    if (b === 0xf8) {
+      if (!this.clockOthers.includes(dev)) this.clockOthers = [...this.clockOthers, dev];
+      const said = this.clockOtherSaid.get(dev) ?? -1e9;
+      if (at - said > 60_000) {
+        this.clockOtherSaid.set(dev, at);
+        ui.toast(`Two MIDI clocks: following "${pick || this.clockDev || 'the first'}"${pick ? ' (picked)' : ''}, leaving out "${dev || 'another input'}". Pick the one in Live's MIDI menu`, 6000);
+      }
+    }
+    return false;
+  }
   // how long the MIDI clock has been quiet, ms (app/pyro.svelte.ts: a followed clock gone quiet takes the safety down)
   clockSilent(now = performance.now()) { return this.midiClock.silentFor(now); }
   // the clock the song follows has gone quiet long enough that nothing may fire (app/pyro.svelte.ts):
   // timecode after TC_QUIET_S, a MIDI clock after CLOCK_QUIET_S
   followQuiet(now = performance.now()) { return this.tc.owns(now) ? this.tc.silentFor(now) > TC_QUIET_S * 1000 : this.midiClock.silentFor(now) > CLOCK_QUIET_S * 1000; }
-  clockIn(b: number, at: number, pos?: number) {
+  clockIn(b: number, at: number, pos?: number, dev = '') {
     // (Song Select picks the song whether or not the clock is followed: it's said on purpose, R40-3)
     if (b === 0xf3) { if (pos !== undefined) this.songFromMidi(pos, 'Song Select'); return; }
     if (!MIDI_CLOCK.get()) { if (this.midiBpm !== null) this.midiBpm = null; this.unfollow(); return; }
+    if (!this.clockFrom(dev, b, at)) return;
     if (b === 0xfa) { this.midiClock.start(); this.songFromClock('start', 0, at); return; }
     if (b === 0xfb) { this.midiClock.continue(); this.songFromClock('continue', 0, at); return; }
     if (b === 0xfc) { this.midiClock.stop(); this.songFromClock('stop', 0, at); return; }
@@ -1202,7 +1226,8 @@ class App {
     if (b !== 0xf8) return;
     const r = this.midiClock.tick(at);
     // (timecode heard: it says where the song is, the clock only the tempo below, R40-4)
-    if (r.bpm !== undefined && (this.midiBpm === null || Math.abs(r.bpm - this.midiBpm) >= 0.1)) this.midiBpm = r.bpm;
+    // (the clock says a tempo only when it really moved: input/midiClock.ts, R41-1)
+    if (r.bpm !== undefined && r.bpm !== this.midiBpm) this.midiBpm = r.bpm;
     // (on the tick's own moment, not when the page got to it; the beat's place in the song from
     // Start or Song Position: the DAW's 1 is the 1 here, and its phrases)
     // (no Start, DJ software's clock just running: every 24th tick from its first, or from the tick

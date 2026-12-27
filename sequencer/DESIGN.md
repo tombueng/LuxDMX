@@ -274,7 +274,14 @@ export default effect({
   run's first tick; The 1 or a tap rephases to the tick nearest the press (`phase()`), so the beat
   always sits on the clock's grid. Chosen over guessing the phase automatically: without Start
   nothing in the clock says where the beat is. A clock with Start or Song Position can't be
-  rephased.
+  rephased. The tempo (R41-1) is a least squares line through the last 192 ticks (tick number
+  against time, `tickLine`), ticks more than 4 ms (or four times the median) off it dropped and
+  the line fitted again; when the last 48 ticks lean more than 1 BPM away the window starts again
+  from them (a real change). It's said in tenths, moved at once by 0.1 or more, or to another tenth
+  the line has kept for 24 ticks. A tick stamped at or before the last is a tick at the last one's
+  time (one USB packet): the count goes on, the beat isn't reset. Only one input's clock is
+  followed (`app.clockFrom`: the one picked, `luxdmx.seq.midiClockDev`, or the first that sends;
+  after a second of quiet another takes over), the others said and left out.
 - Tempo set live (Tap, the phone, the Tempo fader, a list's tempo on GO) goes through
   `app.setLiveTempo`: saved and patched into the current Undo step (`history.retop`), never a step
   or a version of its own (R35-6). The phone's Tap goes through `app.tapTempo`, the same rules as

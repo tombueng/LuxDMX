@@ -154,6 +154,8 @@ export const MIC_SENS = kept('luxdmx.seq.micSens', 1, 'normal', {}, (v): v is 'l
 export const MIC_INPUT = kept('luxdmx.seq.micInput', 1, '', {}, (v): v is string => typeof v === 'string');   // the sound input the music is heard from ('' the browser's own)
 export const MIDI_CLOCK = kept('luxdmx.seq.midiClock', 1, false, {}, isBool);   // the tempo follows a MIDI clock (DAW, drum machine)
 // a Program Change picks song N of the set (R40-3): -1 off, 0 on any channel, 1..16 only on that channel
+// which input's MIDI clock is followed (its name; '': the first that sends, R41-1)
+export const MIDI_CLOCK_DEV = kept<string>('luxdmx.seq.midiClockDev', 1, '', {}, isStr);
 export const MIDI_PC_SONG = kept('luxdmx.seq.midiPcSong', 1, -1, {}, (v) => Number.isInteger(v) && (v as number) >= -1 && (v as number) <= 16);
 // the song follows MIDI timecode (MTC) from the playback rig (R40-4)
 export const MIDI_TC = kept('luxdmx.seq.midiTc', 1, false, {}, isBool);
