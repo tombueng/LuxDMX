@@ -365,6 +365,30 @@ while LuxDMX speaks plain http, which a browser won't mix.
   later from the gaps. And its "Keep this window open" could say "Go back to the sequencer tab,
   and keep both on screen (Split View)" on a touch device. Both need the user's go (firmware
   goes out to every box by OTA).
+- **Two boxes, one name (R43-1).** Boxes out of the box share a name (*dmx-gateway*) and universes,
+  and the app has no stable id for a box (no MAC or chip id in `/info.json` or `ready`). So "moved to
+  another address" needs more than name and universes: the other entry was added after this one went
+  quiet (`boxAdded` against `lostAt` or the app's start), and the two were never connected at the
+  same time (`together`, pairs seen ready together). A box that gets nothing always alarms, whatever
+  another box covers. **Firmware, open:** a stable box id (the MAC or chip id) in `/info.json` and the
+  bridge's `ready` would let `movedTo` compare that instead.
+- **One box only (R43-4).** `boxScope` (`{ handed, blind, black }` of box addresses, this tab's,
+  sessionStorage) is applied each frame (`applyScope`): a handed-over box is dropped from the output
+  thread's ports and the page's send loop and from the senders' broadcast; a blind box gets
+  `heldLook`, its last frames with fog and machines put to 0; a dark box's universes get a level of
+  0 in the engine (`Inputs.uniLevels`, `"u:level,..."`, multiplied into each light's master like the
+  group masters), so pan, tilt and colour stay where they are. Back from handed over or blind fades
+  `uniLevels` up from 0 over the take-back time. A dark universe is dark for every box playing it.
+- **Nothing gets through (R43-3).** The bridge page's stats say how many looks a second went out; a
+  box that answers nothing gets one frame every `ACK_WAIT` (2 s), which reads as 1, 0, 1, 0. Four
+  reports averaging under 0.75 with drops is *stalled* (`Bridge.slow`, `stalledAt`), said as
+  *Nothing reaches the box*, and the box is treated like a blind one while it lasts: only the held
+  look goes to it, so what piles up on the way is that look. **Firmware, open:** the bridge page
+  itself, `src/pages/bridge.html`: with no answer for `ACK_WAIT` it sends the next frame anyway, so a
+  silent network fills the socket with frames that all land when it's back (10 looks in 2 ms in the
+  review's probe). It should keep at most one message unanswered, drop the socket and reconnect after
+  a few seconds without an answer (a fresh socket throws away what's queued), say acks and stalls in
+  its stats, and after a reconnect send only the newest frame per universe.
 
 ## Content-Security-Policy and the shared origin
 

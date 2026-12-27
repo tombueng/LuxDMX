@@ -68,6 +68,12 @@ before). A spec that starts its own box (another port) on `127.0.0.1` shares the
 again; use `localhost` for it when timing matters. Being in its own process showed a real bug:
 the page's last look as it closed never got to the box (DESIGN.md, Engine).
 
+Two boxes (`two-stages`, `tabs`): those specs start a second fake box themselves on `FAKE_PORT + 1`
+(`localhost`) and kill it by its process at the end, so keep that port free too. The fake box's
+`POST /ws/test` takes `{ "stall": ms }` besides `ackDelay`, `noAck` and `down`: its sockets aren't
+read for that long and nothing is closed, like a switch losing power, so what's sent meanwhile lands
+all at once afterwards.
+
 ## Test names
 
 Many specs (and `src/*.app.test.ts` files) are named after the review round that asked for them
