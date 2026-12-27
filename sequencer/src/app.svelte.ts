@@ -818,7 +818,9 @@ class App {
     // (and an engine command, GO, a flash, a fade: the screen shows it on the next frame, not up to
     // n frames later on a busy computer)
     this.thread.beforeCommand = () => { this.uiN = 1e9; if (this.savePending && !this.holdUndo && !this.replacing) this.checkpoint(true); };
-    this.startClock();
+    // (not in a browser too old for the app, R42-10: public/too-old.js said so and nothing starts, no
+    // frames that would only throw there)
+    if (!(globalThis as { __luxdmxTooOld?: string[] }).__luxdmxTooOld) this.startClock();
     onMidi((m) => this.midiIn.take(m));
     onMidiClock((b, at, dev, pos) => this.clockIn(b, at, pos, dev));
     onMidiTimecode((d, at) => this.tc.in(d, at));
