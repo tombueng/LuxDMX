@@ -7,7 +7,9 @@ timestamp, so the tests assert what a box would get (fade times and effect perio
 from the frame history, not read from the UI). `hw.spec.ts` runs the same paths against a real box.
 `pyro.spec.ts` brings its own: a Link built from `link/` (on port 47931, so an installed Link is left
 alone) and a stand-in OpenFireworks fleet (`test/fake-openfireworks.mjs`, HTTP 8291, UDP 16470 to
-16473, all on 127.0.0.1) whose fire log the tests read. It needs Go to build Link.
+16473, all on 127.0.0.1) whose fire log the tests read. `pyro-senders.spec.ts` does the same on
+its own ports (Link 47933, fleet HTTP 8293, UDP 16490 to 16503). They need Go to build Link. The
+fleet's nodes start with DMX off, as real ones do: a test turns it on (`POST /node {dmx: true}`).
 
 ```sh
 npx playwright test                                   # everything against the fake box

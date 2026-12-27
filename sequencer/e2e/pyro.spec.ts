@@ -1,4 +1,4 @@
-// Pyro, for real: the app sends through the real LuxDMX Link binary (built from link/, version 1.5.0)
+// Pyro, for real: the app sends through the real LuxDMX Link binary (built from link/, version 1.6.0)
 // to a stand-in OpenFireworks fleet (test/fake-openfireworks.mjs) that keeps the node's rules
 // (interface draft v0.2a) and logs every fire with its time and jack. Everything here asserts on
 // that log and on the frames the fleet saw: the right jacks at the right time (± a frame), nothing
@@ -20,9 +20,11 @@ let link: ChildProcess | undefined, fleet: ChildProcess | undefined;
 
 const ofw = (p: string) => `http://127.0.0.1:${OFW.http}${p}`;
 const state = async () => (await fetch(ofw('/state.json'))).json();
-const log = async (): Promise<{ fires: { at: number; node: number; jack: number }[]; refused: { at: number; node: number; jack: number; why: string }[]; changes: { at: number; node: number; safety: number | null; key: number | null }[] }> => (await fetch(ofw('/log.json'))).json();
+const log = async (): Promise<{ fires: { at: number; edge: number; node: number; jack: number }[]; refused: { at: number; node: number; jack: number; why: string }[]; changes: { at: number; node: number; safety: number | null; key: number | null }[] }> => (await fetch(ofw('/log.json'))).json();
 const setNode = (b: object) => fetch(ofw('/node'), { method: 'POST', body: JSON.stringify(b) });
-const reset = () => fetch(ofw('/reset'), { method: 'POST' });
+// (the fleet back to its defaults, DMX off on every node as on the real ones; then on, by hand, as
+// `dmx on` in the node's console: every test here wants the nodes to listen unless it says otherwise)
+const reset = async () => { await fetch(ofw('/reset'), { method: 'POST' }); await setNode({ n: 1, dmx: true }); await setNode({ n: 2, dmx: true }); };
 const up = async (url: string) => { try { return (await fetch(url)).ok; } catch { return false; } };
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -59,7 +61,7 @@ async function open(page: Page, nodes = true) {
   await page.getByRole('button', { name: 'Add a LuxDMX' }).click();
   await page.getByRole('button', { name: 'Art-Net / sACN from this computer' }).click();
   await expect.poll(() => A(page)(() => (window as any).__luxdmx.bridges.find((b: any) => b.host === 'link')?.state), { timeout: 10000 }).toBe('ready');
-  await expect.poll(() => A(page)(() => (window as any).__luxdmx.bridges.find((b: any) => b.host === 'link')?.version)).toBe('1.5.0');
+  await expect.poll(() => A(page)(() => (window as any).__luxdmx.bridges.find((b: any) => b.host === 'link')?.version)).toBe('1.6.0');
   await page.keyboard.press('Escape');
   await goLive(page);
   if (nodes) await A(page)(() => {
@@ -149,8 +151,10 @@ test('a cue list over Art-Net: safety and key up from the first GO, the right ja
   const rise = l.changes.find((c) => c.node === 1 && safetyOf(c))!;
   // (the first GO wakes the output: the safety can take a few frames; it has 1.5 s before any pyro)
   expect(rise.at - go1).toBeLessThanOrEqual(4 * F + 10);
-  expect(l.fires[0].at - go2).toBeGreaterThanOrEqual(0); expect(l.fires[0].at - go2).toBeLessThanOrEqual(2 * F + 10);
-  expect(l.fires[1].at - go3).toBeLessThanOrEqual(2 * F + 10); expect(Math.abs(l.fires[2].at - l.fires[1].at)).toBeLessThanOrEqual(F);
+  // (the edge as it came in; the fleet sends it on in its next 40 ms batch)
+  expect(l.fires[0].edge - go2).toBeGreaterThanOrEqual(0); expect(l.fires[0].edge - go2).toBeLessThanOrEqual(2 * F + 10);
+  expect(l.fires[1].edge - go3).toBeLessThanOrEqual(2 * F + 10); expect(Math.abs(l.fires[2].edge - l.fires[1].edge)).toBeLessThanOrEqual(F);
+  expect(l.fires[0].at - l.fires[0].edge).toBeLessThanOrEqual(45);
   // steady: at least 20 frames a second to the node
   const s = await state();
   expect(s.senders[0].frames).toBeGreaterThan(20 * 4);
@@ -247,7 +251,7 @@ test('a song from the top fires on time; paused briefly, the next pyro fires aft
   await wait(4000);
   let l = await log();
   expect(l.fires.map((f) => f.jack)).toEqual([4]);
-  expect(Math.abs(l.fires[0].at - (t0 + 3000))).toBeLessThanOrEqual(150);   // (the song's clock against the wall: ± a few frames)
+  expect(Math.abs(l.fires[0].edge - (t0 + 3000))).toBeLessThanOrEqual(150);   // (the song's clock against the wall: ± a few frames)
   // a pause of 2 s, then on: the node takes the safety back after 3 frames (it was valid < 10 s ago)
   await A(page)(() => (window as any).__luxdmx.timeline.pause()); await wait(2000);
   await A(page)(() => (window as any).__luxdmx.timeline.play(false)); await wait(4000);

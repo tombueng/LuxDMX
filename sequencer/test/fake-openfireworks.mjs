@@ -20,8 +20,13 @@
 //     senders told apart by IP + UDP port (+ the sACN CID)
 //   - a jack fires on a rising edge in one sender's own stream: below 26, then 128 or more, once per
 //     edge; a channel already high when the safety comes up is ignored until it was below 26 once
-//   - it fires only while the safety is valid, the node is ARMED and its DMX is on; no frame for 2 s:
-//     no fires until frames return; two nodes whose 26 channels overlap are both ignored
+//   - it fires only while the safety is valid, the node is ARMED and its DMX is on (DMX is OFF by
+//     default, as on the node: `dmx on`; a test turns it on with POST /node { dmx: true }); no frame
+//     for 2 s: no fires until frames return; two nodes whose 26 channels overlap are both ignored
+//   - the fire path: edges are collected and dispatched as one fleet command per 40 ms, a mask of jacks
+//     per node; the same jack again within one batch is the same bit, it goes once (logged as
+//     `merged`: whether the real master merges two near-simultaneous edges this way is the firmware
+//     owner's to confirm; the notes say "edges are collected and sent as one fleet command per 40 ms")
 //   - PYRO_STATUS byte 30 (safety as the node sees it) drops to 0 0.5 s after the last frame
 //   - while ARMED a SET of DMX_START_ADDRESS or DEVICE_LABEL gets NACK NR_WRITE_PROTECT (0x0004)
 //
@@ -34,9 +39,11 @@
 // HTTP:
 //   GET  /state.json   the nodes (address, label, armed, dmx, jacks, safety valid, anomalies), the
 //                      senders, frames counted (unicast, broadcast, multicast), safety's first rise
-//   GET  /log.json     { fires: [{ at, node, jack, sender }], refused: [{ at, node, jack, sender, why }],
+//   GET  /log.json     { fires: [{ at, edge, node, jack, sender }], refused: [{ at, node, jack, sender, why }],
+//                        merged: [{ at, node, jack, sender }] (an edge on a jack already in the batch),
 //                        changes: [{ at, node, sender, safety, key }] (each change of channels 1 and 2) }
-//                      (at: ms, this process's performance.now() + timeOrigin = wall clock ms)
+//                      (at: ms, this process's performance.now() + timeOrigin = wall clock ms; a fire's
+//                      `at` is when its batch went, `edge` when the rising edge came in)
 //   POST /reset        forget the log, the senders and the frames; nodes back to their defaults
 //   POST /node         { n, armed?, dmx?, address?, label?, jacks?: [24 states], jack?: [j, state] }
 //   POST /message      { n, id, d1?, d2? }  a status message queued on node n (taken by a GET)
@@ -47,7 +54,7 @@ import http from 'node:http';
 const SAFETY_LO = 153, SAFETY_HI = 204, KEY = 0x5a;
 const STABLE_MS = 1000, REVALID_GAP_MS = 10000, REVALID_FRAMES = 3, REVALID_MS = 100;
 const FIRE_LOW = 26, FIRE_HIGH = 128;
-const SENDER_MS = 2000, NO_FRAME_MS = 2000, SEEN_DROP_MS = 500, MAX_SENDERS = 4;
+const SENDER_MS = 2000, NO_FRAME_MS = 2000, SEEN_DROP_MS = 500, MAX_SENDERS = 4, BATCH_MS = 40;
 const FOOTPRINT = 26, JACKS = 24;
 const NR_WRITE_PROTECT = 0x0004, NR_UNKNOWN_PID = 0x0000, NR_FORMAT_ERROR = 0x0001;
 const MAKER = 0x7ff0, MODEL = 0x0001, CATEGORY = 0x0402, SENSORS = 28;
@@ -62,14 +69,14 @@ const now = () => performance.now();
 const wall = (t) => Math.round(performance.timeOrigin + t);
 
 // ---- the fleet
-let nodes, senders, fires, refused, counts, firstSafety, changes;
+let nodes, senders, fires, refused, counts, firstSafety, changes, merged, batch;
 function defaults() {
   nodes = Array.from({ length: NODES }, (_, i) => ({
     n: i + 1, uid: [0x7f, 0xf0, 0x00, 0x00, 0x10, i + 1], address: 1 + i * FOOTPRINT, label: `Node ${i + 1}`,
-    armed: false, dmx: true, identify: false, jacks: new Array(JACKS).fill(1), anomalies: 0, msgs: [],
+    armed: false, dmx: false, identify: false, jacks: new Array(JACKS).fill(1), anomalies: 0, msgs: [],
     valid: false, validSince: null, lastValid: -Infinity, lastFrame: -Infinity,
   }));
-  senders = new Map(); fires = []; refused = []; changes = []; counts = { unicast: 0, broadcast: 0, multicast: 0, sacn: 0 }; firstSafety = null;
+  senders = new Map(); fires = []; refused = []; changes = []; merged = []; batch = new Map(); counts = { unicast: 0, broadcast: 0, multicast: 0, sacn: 0 }; firstSafety = null;
 }
 defaults();
 const uidHex = (u) => u.map((b) => b.toString(16).padStart(2, '0')).join('').toUpperCase().replace(/^(.{4})/, '$1:');
@@ -114,11 +121,23 @@ function frame(key, prio, data) {
       const why = !node.dmx ? 'dmx off' : overlapping(node) ? 'overlap' : !node.valid ? 'safety not valid' : !node.armed ? 'not armed' : null;
       const rec = { at: wall(t), node: node.n, jack: j + 1, sender: key };
       if (why) { refused.push({ ...rec, why }); if (why === 'overlap') anomaly(node); continue; }
-      fires.push(rec);
-      node.jacks[j] = 4;                                                  // fired
+      // (into the next fleet command: a mask per node, the same jack twice is one bit)
+      const k = `${node.n}:${j + 1}`;
+      if (batch.has(k)) { merged.push(rec); continue; }
+      batch.set(k, rec);
     }
   }
 }
+// every 40 ms the batch goes out as one fleet command: each jack in it fires once
+setInterval(() => {
+  if (!batch.size) return;
+  const at = wall(now());
+  for (const rec of batch.values()) {
+    fires.push({ at, edge: rec.at, node: rec.node, jack: rec.jack, sender: rec.sender });
+    nodes.find((n) => n.n === rec.node).jacks[rec.jack - 1] = 4;          // fired
+  }
+  batch.clear();
+}, BATCH_MS);
 // the safety per node: every sender with a frame in the last 2 s (of the highest priority) valid
 function evaluate(t) {
   const live = [...senders.values()].filter((s) => t - s.last <= SENDER_MS);
@@ -310,7 +329,7 @@ http.createServer(async (req, res) => {
     return json({ universe: UNI, counts, firstSafety, nodes: nodes.map((n) => ({ n: n.n, uid: uidHex(n.uid), address: n.address, label: n.label, armed: n.armed, dmx: n.dmx, identify: n.identify, jacks: n.jacks, valid: n.valid, seen: seen(n), anomalies: n.anomalies, highFrames: n.highFrames ?? 0, lastFrameAgo: Math.round(t - n.lastFrame) })),
       senders: [...senders.values()].map((s) => ({ key: s.key, prio: s.prio, frames: s.frames, ago: Math.round(t - s.last) })) });
   }
-  if (req.method === 'GET' && url.pathname === '/log.json') return json({ fires, refused, changes });
+  if (req.method === 'GET' && url.pathname === '/log.json') return json({ fires, refused, merged, changes });
   if (req.method === 'POST' && url.pathname === '/reset') { defaults(); return json({ ok: true }); }
   if (req.method === 'POST' && url.pathname === '/node') {
     const b = await body(req), node = nodes.find((x) => x.n === b.n);
