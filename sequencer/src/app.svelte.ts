@@ -82,7 +82,7 @@ import { openPaper } from './export/paper';
 import { LOST } from './store/kept';
 import { pickBackup } from './ui/pickBackup';
 import { countStart, type Moment as KeepMoment } from './store/keepStorage';
-import { MIDI_CLOCK, MIDI_CLOCK_DEV, MIDI_PC_SONG, CURRENT_SHOW, FILE_SAVED, HELD, LEFT_IN_LIVE, LIVING_ROOM, OUTPUT_LOCKED_LIVE, OUTPUT_TAB, SCHEDULE_LOOKED, UNDO_TAB, WAS_ARMED, BOX_HANDED, MY_LOOKS } from './store/kept';
+import { LIGHTS_EARLY, MIDI_CLOCK, MIDI_CLOCK_DEV, MIDI_PC_SONG, CURRENT_SHOW, FILE_SAVED, HELD, LEFT_IN_LIVE, LIVING_ROOM, OUTPUT_LOCKED_LIVE, OUTPUT_TAB, SCHEDULE_LOOKED, UNDO_TAB, WAS_ARMED, BOX_HANDED, MY_LOOKS } from './store/kept';
 import { Senders } from './app/boxShare.svelte';
 import { Guest } from './app/guest.svelte';
 import { fitLosses } from './model/fitRig';
@@ -477,8 +477,8 @@ class App {
   music = $state.raw<MusicState & { on: boolean }>({ on: false, bpm: 0, confidence: 0, level: 0, beat: 0, silent: false, holding: false, tapped: 0, section: 'none', energy: 0 });
   hearsBeat(s: 'low' | 'normal' | 'high') { this.listener.setSensitivity(s); }
   private listener = (() => {
-    const l = new MusicListener((ago) => { if (this.tempoSource === 'music') this.engine.alignBeat(ago); }, (s) => { this.music = { ...s, on: this.listener.running }; if (this.oneBy === 'music') this.oneSure = this.listener.oneSure; }, () => this.hearLost());
-    l.onOne = (ago, g) => this.musicOne(ago, g);
+    const l = new MusicListener((ago) => { if (this.tempoSource === 'music') this.engine.alignBeat(ago + this.early()); }, (s) => { this.music = { ...s, on: this.listener.running }; if (this.oneBy === 'music') this.oneSure = this.listener.oneSure; }, () => this.hearLost());
+    l.onOne = (ago, g) => this.musicOne(ago + this.early(), g);
     l.onDrop = (ago) => this.musicDrop(ago);
     return l;
   })();
@@ -502,7 +502,7 @@ class App {
     // (a clock with no Start: its tick nearest the press is the 1, every 24th a beat from there, R35-3)
     if (src === 'clock') {
       const t = this.midiClock.phase(at * 1000, true);
-      if (t !== undefined) { ago = Math.max(0, (performance.now() - t) / 1000); this.engine.alignBeat(ago); }
+      if (t !== undefined) { ago = Math.max(0, (performance.now() - t) / 1000) + this.early(); this.engine.alignBeat(ago); }
     }
     // (the show's own tempo: a press on the 1 is a beat too, as a tap is)
     if (src === 'show') this.engine.alignBeat(ago);
@@ -1233,7 +1233,7 @@ class App {
     // (no Start, DJ software's clock just running: every 24th tick from its first, or from the tick
     // The 1 or a tap put the beat on, R35-3; the bars from The 1 stay the DJ's)
     if (r.beat && this.tempoSource === 'clock') {
-      const ago = Math.max(0, (performance.now() - at) / 1000);
+      const ago = Math.max(0, (performance.now() - at) / 1000) + this.early();
       this.engine.alignBeat(ago);
       if (r.n !== undefined) {
         if (this.engine.setBeatIs(r.n, ago)) this.autoRebar();
@@ -4825,10 +4825,20 @@ class App {
   // A tap while a MIDI clock has the tempo (R35-3): a clock with a Start (a DAW) says where the beat
   // is, so nothing changes; one without (DJ software's clock just running) gets the beat on its
   // tick nearest the tap, every 24th from there
+  // Lights earlier (R41-6), in s: a beat heard (♪), a MIDI clock's beat and timecode's place count as
+  // this much older than they are, so the beat line, which the page and the output thread both draw
+  // from, runs that far ahead of the sound. A tap or a beat pressed by hand isn't moved (you hear
+  // the room). The song followed (MIDI clock, timecode): timeline/player.svelte.ts extNow.
+  lightsEarlyMs = $state(LIGHTS_EARLY.get());
+  early() { return this.lightsEarlyMs / 1000; }
+  setLightsEarly(ms: number) {
+    const v = Math.round(Math.max(0, Math.min(300, Number.isFinite(ms) ? ms : 0)));
+    LIGHTS_EARLY.set(v); this.lightsEarlyMs = v;
+  }
   private clockTap(at: number) {
     const t = this.midiClock.started ? undefined : this.midiClock.phase(at * 1000, false);
     if (t === undefined) { ui.toast('The tempo comes from the MIDI clock now', 2000); return; }
-    this.engine.alignBeat(Math.max(0, (performance.now() - t) / 1000));
+    this.engine.alignBeat(Math.max(0, (performance.now() - t) / 1000) + this.early());
     ui.toast('The tempo comes from the MIDI clock: the beat is on your tap now', 2000);
   }
   // A tempo set live (Tap here or on the phone, the Tempo fader on Live, a song's tempo picked for

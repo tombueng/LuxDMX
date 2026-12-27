@@ -285,7 +285,17 @@ graphics driver, a VM: it drew one frame a second and GO came late); the 3D butt
    clocks, not one at double speed. The first that sends is followed; the other is said once
    (*Two MIDI clocks: following "...", leaving out "..."*). Under **MIDI clock from** in the same menu
    pick the one to follow, or *The first input that sends clock* (kept in this browser). When the
-   followed one goes quiet for a second another one that sends takes over. When the clock stops for a second the show's own tempo
+   followed one goes quiet for a second another one that sends takes over. **Lights earlier**
+   (same menu, ♪'s right-click menu, or Ctrl+K "lights earlier"): the sound takes a moment to get
+   from the decks through the PA to the dance floor, and the light takes its own (the box, the DMX
+   line, the lamp), and a strobe 50 ms after the kick looks late. Set how many ms the lights should
+   run ahead (0 to 300, 0 to start with): the beat heard by ♪, a MIDI clock's beat and MIDI
+   timecode's song all move that far ahead, chases and the beat shown alike. To measure it, put a
+   look on that flashes on the beat, film a speaker and a light together with a phone from the
+   dance floor (slow motion helps: 240 frames a second is 4 ms a frame) and count the frames from
+   the kick to the flash; 40 is a fair guess for a club. It's kept in this browser (the room's sound
+   chain, not the show's). Taps and the show's own tempo aren't moved: you tap to what you hear. A
+   song followed from a clock or timecode plays its own sound here that much ahead too. When the clock stops for a second the show's own tempo
    is back; the show's saved tempo is never changed by it. Its transport drives the song on the
    Timeline too (when the song has something on it): **Start** plays the song from its first
    downbeat (the DAW's bar 1 is the song's), **Stop** pauses it, **Song Position** goes to that

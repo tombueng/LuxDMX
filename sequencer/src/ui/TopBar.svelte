@@ -14,6 +14,7 @@
   $effect(() => fieldUndo());
   import { tick } from 'svelte';
   import { inDemo, myOwnShow } from './opening';
+  import { askLightsEarly, lightsEarlySaid } from './limits';
   // The way to a show of one's own stays in sight while the untouched demo is open (the intro's own
   // button went with the intro after 20 s, R32-8). (ui.modal is read so it looks again after the
   // demo's id is kept, which isn't reactive)
@@ -76,6 +77,8 @@
       ...ins.map((d) => ({ label: d.label, icon: d.id === cur ? 'check' : 'music', run: () => void pick(d.id) })),
       ...(ins.length && ins.every((d) => /^Input \d+$/.test(d.label)) ? [{ heading: 'Their names show once the microphone was allowed (tap ♪)' }] : []),
       // (a quiet room: the soft beats missed; a mic by the PA in a club: every hi-hat a beat)
+      // (what the sound and the light take to reach the room, R41-6)
+      { label: `Lights earlier: ${lightsEarlySaid()}…`, icon: 'clock', run: () => void askLightsEarly() },
       { heading: 'Hears a beat' },
       ...(['high', 'normal', 'low'] as const).map((s) => ({ label: { high: 'Easily (a quiet input: a laptop mic across the room)', normal: 'Normally', low: 'Only the kick (loud, next to the PA)' }[s], icon: MIC_SENS.get() === s ? 'check' : 'music', run: () => { app.hearsBeat(s); ui.toast(`Hears a beat: ${{ high: 'easily', normal: 'normally', low: 'only the kick' }[s]}`, 2500); } })),
     ]);

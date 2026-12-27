@@ -121,3 +121,18 @@ export async function askHazeMax() {
   app.markDirty(0);
   ui.toast(`Haze: at most ${Math.round(n * 100)} %`, 3000);
 }
+
+// Lights earlier by N ms (R41-6): for what the sound and the light take to reach the room. This
+// device's setting (the room's sound chain and the box), not the show's.
+export async function askLightsEarly() {
+  const v = await ui.ask('Lights earlier', String(app.lightsEarlyMs), {
+    label: 'Milliseconds (0 to 300)', ok: 'Set it', empty: true,
+    check: (x) => { const n = Number(x.trim().replace(/\s*ms$/i, '').replace(',', '.') || 0); return Number.isFinite(n) && n >= 0 && n <= 300 ? '' : 'Milliseconds, 0 to 300 (empty: 0)'; },
+    body: 'The beat heard (♪), a MIDI clock and MIDI timecode put this far ahead, so a flash on the kick lands on the kick as the room hears it. Film the stage and a speaker with a phone (slow motion if it has it) and count the frames between the kick and the flash; or start at 40. Taps and the show\'s own tempo aren\'t moved.' });
+  if (v === null) return;
+  const n = Number(v.trim().replace(/\s*ms$/i, '').replace(',', '.') || 0);
+  if (!Number.isFinite(n)) return;
+  app.setLightsEarly(n);
+  ui.toast(app.lightsEarlyMs ? `Lights ${app.lightsEarlyMs} ms ahead of the music and the clock` : 'Lights on the beat as heard (no lead)', 3000);
+}
+export const lightsEarlySaid = () => (app.lightsEarlyMs ? `${app.lightsEarlyMs} ms` : 'none');

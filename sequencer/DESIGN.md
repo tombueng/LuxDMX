@@ -287,6 +287,13 @@ export default effect({
   time (one USB packet): the count goes on, the beat isn't reset. Only one input's clock is
   followed (`app.clockFrom`: the one picked, `luxdmx.seq.midiClockDev`, or the first that sends;
   after a second of quiet another takes over), the others said and left out.
+- Lights earlier (R41-6, `luxdmx.seq.lightsEarly`, ms, 0 by default): an outside beat (♪'s onsets,
+  a MIDI clock's beat, The 1 against a clock) is handed to `alignBeat` / `setBeatIs` as that much
+  older than it is, and a song followed (MIDI clock, timecode) is that far further on
+  (`player.extNow`). So the lead is on the beat line itself: the page draws from it, the output
+  thread is steered onto it, a render from it, and the beat shown and the wire agree. Taps and the
+  show's own tempo have no lead. A setting of this browser, not the show: it's the room's sound
+  chain and the box, not the show's.
 - Tempo set live (Tap, the phone, the Tempo fader, a list's tempo on GO) goes through
   `app.setLiveTempo`: saved and patched into the current Undo step (`history.retop`), never a step
   or a version of its own (R35-6). The phone's Tap goes through `app.tapTempo`, the same rules as
