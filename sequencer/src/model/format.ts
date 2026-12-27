@@ -8,11 +8,17 @@ import { isObj, mendShow } from './mend';
 export { mendPastedCue } from './mend';
 
 export const FORMAT = 'luxdmx-show';
-export const FORMAT_VERSION = '1.18.0';
+export const FORMAT_VERSION = '1.19.0';
 export const MIN_READER = '1.0.0';
 // 'cells': cues, presets, groups or effects with single cells of pixel lights (a reader that
 // doesn't know them would play those looks wrong: it must refuse the file)
-export const KNOWN_FEATURES: string[] = ['cells'];
+// 'laser' (1.19.0, R43-7): a light whose mode is a laser (`modes[].laser`, 1.10.0): it stays dark
+// until Arm. A reader that doesn't know that plays the laser from its looks, unarmed.
+// 'pyro' (1.19.0, R43-7): a pyro ignition node in the patch (`modes[].pyro`) or a cue that fires
+// jacks (1.17.0): a reader that doesn't know the node's safety protocol must not drive its channels.
+// The rule (FORMAT.md): a field that makes something safer is a required feature, never just an
+// optional field an older reader may skip.
+export const KNOWN_FEATURES: string[] = ['cells', 'laser', 'pyro'];
 export const APP = 'LuxDMX Sequencer 0.2';
 
 export function semverCmp(a: string, b: string): number {
@@ -99,6 +105,10 @@ const MIGRATIONS: { from: string; to: string; run: (s: any) => any }[] = [
   // (the number stays; a light's own strobe channel is held a little slower than before): nothing
   // to change
   { from: '1.17.0', to: '1.18.0', run: (s) => s },
+  // 1.19.0 (R43-7): `laser` and `pyro` in `requiredFeatures` when the show has a laser or a pyro
+  // node (an older reader refuses it instead of playing a laser unarmed); no field changed, the
+  // writer puts them in by itself: nothing to change
+  { from: '1.18.0', to: '1.19.0', run: (s) => s },
 ];
 
 // `notes`, when given, collects what had to be mended to open the file, in plain words (see mend).
@@ -145,17 +155,18 @@ function stripProtoKeys(root: unknown): number {
 
 // Pretty for files people may open; compact (pretty: false) for the browser's storage.
 export function serializeShow(show: Show, pretty = true): string {
-  Object.assign(show, headOf(show, usesCells(show)));
+  Object.assign(show, headOf(show, usedFeatures(show)));
   show.meta.modified = new Date().toISOString();
   show.meta.app = APP;
   return JSON.stringify(show, null, pretty ? 2 : undefined);
 }
 // What every saved show says about its format, as serializeShow writes it
 export type ShowHead = Pick<Show, 'format' | 'formatVersion' | 'minReaderVersion' | 'requiredFeatures' | 'meta'>;
-function headOf(show: Omit<ShowHead, 'meta'>, cells: boolean): Omit<ShowHead, 'meta'> {
-  // what a reader must know to play it: cells, when the show has any (others it brought, kept)
-  const req = new Set((show.requiredFeatures ?? []).filter((f) => f !== 'cells'));
-  if (cells) req.add('cells');
+function headOf(show: Omit<ShowHead, 'meta'>, used: string[]): Omit<ShowHead, 'meta'> {
+  // what a reader must know to play it: the ones this show uses (cells, laser, pyro), and any
+  // other a newer file brought (kept as it was)
+  const req = new Set((show.requiredFeatures ?? []).filter((f) => !KNOWN_FEATURES.includes(f)));
+  for (const f of used) req.add(f);
   return {
     format: FORMAT,
     // (a newer file this version opened keeps its own numbers: a later app mustn't redo its upgrades)
@@ -165,12 +176,12 @@ function headOf(show: Omit<ShowHead, 'meta'>, cells: boolean): Omit<ShowHead, 'm
   };
 }
 // The same compact text as serializeShow(JSON.parse(json), false), from the show's compact text, its
-// format fields and meta as they are in it (`show`), and whether it uses cells (usesCells), without
+// format fields and meta as they are in it (`show`), the features it uses (usedFeatures), without
 // making the whole show into text again: only its format fields and its meta are put in (a big pixel
 // show is megabytes: parsing and writing it again was most of every save, review 28). `meta`: what
 // goes into the meta besides modified and app. Undefined when the text isn't laid out as expected
 // (the caller does it the long way).
-export function serializeFrom(json: string, show: ShowHead, cells: boolean, meta: Partial<Show['meta']> = {}): string | undefined {
+export function serializeFrom(json: string, show: ShowHead, used: string[], meta: Partial<Show['meta']> = {}): string | undefined {
   let out = json;
   const put = (key: string, was: unknown, now: unknown) => {
     const to = `"${key}":${JSON.stringify(now)}`;
@@ -185,7 +196,7 @@ export function serializeFrom(json: string, show: ShowHead, cells: boolean, meta
     if (from !== to) out = out.slice(0, at) + to + out.slice(at + from.length);
     return true;
   };
-  const head = headOf(show, cells) as unknown as Record<string, unknown>, own = show as unknown as Record<string, unknown>;
+  const head = headOf(show, used) as unknown as Record<string, unknown>, own = show as unknown as Record<string, unknown>;
   for (const k of ['format', 'formatVersion', 'minReaderVersion', 'requiredFeatures']) if (!put(k, own[k], head[k])) return undefined;
   if (!show.meta || !put('meta', show.meta, { ...show.meta, ...meta, modified: new Date().toISOString(), app: APP })) return undefined;
   return out;
@@ -193,6 +204,20 @@ export function serializeFrom(json: string, show: ShowHead, cells: boolean, meta
 
 // Could the show's text have single cells in it? (false: it has none, for sure; true: look, usesCells)
 export const mayUseCells = (json: string) => json.includes('"cells":{"') || /"cells":\[[^\]]/.test(json);
+// The required features the show uses, in KNOWN_FEATURES' order. `json`: the show's text when
+// there is one (cells are looked for only when it may have any: a big show is quicker that way).
+export function usedFeatures(s: Show, json?: string): string[] {
+  const out: string[] = [];
+  if ((json === undefined || mayUseCells(json)) && usesCells(s)) out.push('cells');
+  const types = new Map(s.fixtureTypes.map((t) => [t.id, t]));
+  const modeOf = (f: Show['fixtures'][number]) => { const t = types.get(f.typeId); return t?.modes.find((m) => m.name === f.mode) ?? t?.modes[0]; };
+  let laser = false, pyro = false;
+  for (const f of s.fixtures) { const m = modeOf(f); if (m?.laser) laser = true; if (m?.pyro) pyro = true; }
+  if (!pyro) pyro = s.cueLists.some((l) => l.cues.some((c) => !!c.pyro?.length));
+  if (laser) out.push('laser');
+  if (pyro) out.push('pyro');
+  return out;
+}
 // single cells anywhere that changes how the show plays
 export function usesCells(s: Show): boolean {
   const has = (v: { cells?: unknown } | undefined) => !!v?.cells && Object.keys(v.cells as object).length > 0;

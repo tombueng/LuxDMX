@@ -76,7 +76,7 @@ describe('R28-9 the output thread always gets the show that is open', () => {
 
 describe('R28-10 saving a big show', () => {
   it('the stored copy is made from the save text as it is: the same show as the long way, compact', async () => {
-    const { mayUseCells, parseShow, serializeFrom, serializeShow, usesCells } = await import('./model/format');
+    const { mayUseCells, parseShow, serializeFrom, serializeShow, usedFeatures } = await import('./model/format');
     const { app } = await freshApp();
     smallShow(app);
     app.show.cueLists[0].cues[0].values.p1 = { intensity: 1, cells: { 0: { color: { r: 1, g: 0, b: 0 } } } } as never;   // (cells: a required feature now)
@@ -85,7 +85,7 @@ describe('R28-10 saving a big show', () => {
     delete show.format; delete show.requiredFeatures;          // (a template's show has none of these yet)
     const bare = JSON.stringify(show);
     for (const [text, s] of [[json, JSON.parse(json)], [bare, show]] as const) {
-      const fast = serializeFrom(text, s, usesCells(s), { changed: '2026-12-23T20:00:00.000Z' })!;
+      const fast = serializeFrom(text, s, usedFeatures(s), { changed: '2026-12-23T20:00:00.000Z' })!;
       expect(fast, 'made the long way').toBeTruthy();
       const slow = serializeShow({ ...JSON.parse(text), meta: { ...JSON.parse(text).meta, changed: '2026-12-23T20:00:00.000Z' } }, false);
       const norm = (t: string) => { const o = JSON.parse(t); delete o.meta.modified; return o; };
@@ -95,7 +95,7 @@ describe('R28-10 saving a big show', () => {
     }
     // a text it can't place the fields in: undefined (the app does it the long way)
     const odd = { meta: { name: 'x' }, x: { meta: { name: 'x' } }, cueLists: [], presets: [], groups: [], effects: [] };
-    expect(serializeFrom(JSON.stringify(odd), odd as never, false)).toBeUndefined();
+    expect(serializeFrom(JSON.stringify(odd), odd as never, [])).toBeUndefined();
     expect([mayUseCells(json), mayUseCells(JSON.stringify(odd))]).toEqual([true, false]);
   });
   it('the browser keeps it compact; a download is laid out for reading, a big one compact', async () => {
