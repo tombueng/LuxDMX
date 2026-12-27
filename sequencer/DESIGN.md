@@ -377,7 +377,9 @@ own doc (draft v0.2a); the numbers all live in `src/model/pyro.ts` (and the same
 `model/pyro.ts`. `PyroRun.write` (engine/pyro.ts) calls it for every pyro fixture after the look is
 built, so the look, effects, faders, presets and raw channel values never reach those channels.
 `output/safe.ts` calls it with "safety off, nothing firing" for the zeroed frames (Blind, page
-close, a failed frame). A source scan in `model/pyro.test.ts` fails when anything else writes there.
+close, a failed frame), and so do the zeros before a held pyro universe is let go (`zeros` in
+`output/thread.ts` and `output/link.ts`). A source scan in `model/pyro.test.ts` fails when anything
+else writes there.
 
 **What may fire.** A shot is opened only by `PyroRun.fire`, called from two places: a cue list's
 GO (`engine.go` with `by: 'go'`, or a cue's own follow or wait that continues a list a GO started:
@@ -389,11 +391,16 @@ the GO plus the delay. The output thread never fires a song's moment on its own 
 
 **Deciding a shot.** Each jack is decided at its own moment, and skipped (logged with its reason,
 never queued for later) when: the gate is shut; the safety hasn't been up `LEAD_S` before the moment
-(`early`); it would reach the wire more than `PYRO_LATE_S` (50 ms, a frame at the node's slowest
-rate) after its moment (`late`: checked when it's asked for, against the real clock, not the
-command's back-dated moment, and again in every frame until it's out); its jack fired already in
-this run (`again`: a jack fires once per run, `PyroRun.spent`; the page's `pyroForget` command clears
-a run's jacks when it ends). A shot counts as fired only when a frame with its fire channel at 255
+(`early`); it's asked for more than `PYRO_LATE_S` (50 ms, a frame at the node's slowest rate) after
+its moment (`late`, against the real clock, not the command's back-dated moment), or the output frame
+that would carry its edge is built more than `PYRO_LATE_S + PYRO_FRAME_S` (75 ms) after its moment
+(`late`, checked in every frame until it's out: lateness is the output frame's time against the
+shot's moment, so a page frame 30-40 ms late plus the thread's phase doesn't lose it, PZ-4); the
+stream to the nodes had a gap (`gap`, below); its jack fired already in this run (`again`: a jack
+fires once per run, `PyroRun.spent`; the page's `pyroForget` command clears a run's jacks when it
+ends). `spent` is carried across a hand-over between the output thread and the page (PZ-2): every
+`ok` the thread reports is spent on the page's engine too (`PyroRun.spend`), and when the thread
+takes over from the page, the page's are sent to it (`{t:'pyroSpent'}`, `spendAll`). A shot counts as fired only when a frame with its fire channel at 255
 was handed to Link: the sender calls `PyroRun.handed` with the frames that went (the output
 thread's `linkSend`, or the page's `LinkOutput.send` without a thread); a pulse that never got out
 is `late`, not "fired".
@@ -404,10 +411,27 @@ holding the pyro lock, the page heard from, the output awake, the machines armed
 no blackout. The safety channel is 178 and the key 90 only while a window is open and every gate is
 open; otherwise 0 and 0 in the same frame. `upSince` is the frame time the safety really went up on
 the wire; a fire needs `LEAD_S` (1.5 s) since then, or `SHORT_LEAD_S` (150 ms, what the firmware
-recommends) if it had been valid less than `REVALID_GAP_S` (10 s) before. A fire is 255 for
+recommends) if it had been valid less than `REVALID_GAP_S` (10 s) before ("valid" counts only frames
+that were handed to Link). A fire is 255 for
 `PULSE_S` (200 ms, at least 3 frames at 40 fps), then 0. A list's window closes after its last
 pyro cue's pulse; the song's after its last moment still to come plus the pulse (`SONG_AFTER_S`),
 not at the song's end.
+
+**Gaps in the stream.** The node keeps its safety and every sender's edge history over a gap of up
+to `NO_FRAME_S` (2 s, measured on arrival, checked every ~20 ms) and resets all of it after
+(firmware notes, "Gaps in the stream"). `PyroRun` keeps the frame time it last handed a pyro
+universe to Link (`handed`). More than `STREAM_RESET_S` (1.8 s, the node's 2 s less a margin for
+bunched frames) without one, the stream counts as dead: the safety is down in that frame (and goes
+out as 0, every fire 0), and once frames go again it rises anew and needs its lead again,
+`SHORT_LEAD_S` or `LEAD_S` by the last frame that was handed with it valid. A shot too soon after is
+skipped `gap` and said. The lead frames all carry the fire channels at 0, so after a node reset an
+edge always starts from 0. A gap up to 1.8 s changes nothing, as at the node.
+
+**A followed clock gone quiet.** A song following a MIDI clock waits where the clock left it when
+the ticks stop, and a pulled cable sends no Stop. After `CLOCK_QUIET_S` (0.5 s) without a tick
+(`MidiClock.silentFor`) the desk closes the song's window (safety and key 0 on both engines, the
+`pyroWindow` command) and says so; the next tick reopens it from where the song is, with the lead
+(PZ-8).
 
 **Where it runs.** The output thread (a Worker) runs the same engine and sends every frame, so a
 busy page doesn't stall the pulse or the safety; the page forwards GOs as commands. The thread
@@ -436,37 +460,69 @@ keep the node shut). Three things keep it to one: (1) the page and its output th
 send pyro: the thread sends it whenever there is one (`OutputThread.pyroSends`, from its first
 word on, not on a stats message), the page only without one; (2) a Web Lock `luxdmx-pyro` for the
 whole origin, on top of the per-show output lock: only the window holding it asks for the pyro
-universes (taken when Arm goes on with nodes in the show or a run starts, let go 3 s after neither);
-(3) Link 1.6.0 hands each pyro universe to one connection at a time (below), the backstop for a
+universes (taken when Arm goes on with nodes in the show or a run starts, let go 3 s after neither;
+without Web Locks, an insecure page, no window holds it: `PyroDesk.asks` lets a window that wants it
+ask Link for the universes, and the gate opens only on Link's `claim ok`, PZ-7);
+(3) Link hands each pyro universe to one connection at a time (below), the backstop for a
 second browser or another site where the lock can't reach. Refused, the window says "another window
 is sending to the pyro nodes", its gate stays shut (`other`), and its shots are skipped and said.
 
-**Link.** A pyro universe is routed `to: 'nodes'` (Link 1.6.0): asking for it, and unicast to the
+**Link.** A pyro universe is routed `to: 'nodes'` (Link 1.6.0 on): asking for it, and unicast to the
 nodes whose ArtPollReply lists that universe, never broadcast or multicast, not to `-to`, in one
 protocol (Art-Net; sACN only when the device is set to sACN alone, `pyroProto`). The first
 connection to ask holds it until its routes leave it out or it disconnects; anybody else asking gets
 `{type:'claim', ok:false, page, origin}`, and its frames of that universe are dropped whatever its
 routes say; when it's let go the others hear `{type:'free'}` and may ask again (the app also asks
-every 100 ms while refused). A pyro universe is sent from the app only while Link said it's ours.
-The node ignores broadcast and multicast for safety and fire, so a light universe sent to everyone
-can't reach it; a node that doesn't see our safety then shows in PYRO_STATUS byte 30 and the app
-warns. A Link older than 1.6.0 is given no pyro universe at all (1.4.0 would send an unknown route
-to an address made of the word "nodes", the unspecified address, i.e. this computer or `-to`), and
-the app says "LuxDMX Link 1.6.0 needed for pyro" and skips every shot (`oldlink`).
+again while refused: with a claim alone, `{type:'claim', uni, proto}`, after 100 ms doubling to 2 s,
+never all its routes again, PZ-6). A pyro universe is sent from the app only while Link said it's
+ours. Link 1.6.1 keeps each connection's routes apart (the last one to name a universe wins, a
+connection's go with it), so a refused window can't change another's light routes.
+
+Link 1.6.1 sends nothing to an OpenFireworks node but the frames of a claimed universe from its
+holder (PZ-1). A universe is a pyro universe once anybody asked for it (`nodes` or a claim), a page
+said so (`{type:'pyro', unis}`, every pyro node's universe in the show, absent ones too, sent on
+each hello and change), or a node that plays it is an OpenFireworks node (its ArtPollReply short
+name, or RDM manufacturer label *OpenFireworks* with model 1); it stays one while Link runs.
+Nobody holding it: its frames are dropped, from anybody, as `auto` too. And no other route (`auto`
+to a node listing a light universe, an address route, `-to`) sends to a pyro node's address. When a
+holder lets go (its routes leave it out, or it disconnects), Link sends `ZERO_FRAMES` (3) frames of
+all zeros to the nodes first, the universe blocked meanwhile; the app sends its own 3 (the last
+frame with every node at 0) before routes that let go, before closing its socket when Link is
+switched off, and the page's safe look 3 times when it closes (PZ-5). The node ignores broadcast and
+multicast for safety and fire anyway; a node that doesn't see our safety shows in PYRO_STATUS byte
+30 and the app warns. A Link older than 1.6.1 is given no pyro universe at all (1.6.0 let an
+unclaimed pyro universe through as `auto`; 1.4.0 would send an unknown route to an address made of
+the word "nodes"), and the app says "LuxDMX Link 1.6.1 needed for pyro" and skips every shot
+(`oldlink`).
 
 **What the app never does.** Arm a node (owner's decision, 2026-12-26: only the node's web page or
 USB). Fire from busking or anything but a GO or the timeline. Fire late. Fire a jack twice in a run.
 Send a pyro universe from two windows, or in two protocols. Hold the safety up in Blind, in
-blackout, while disarmed, without Link, or for longer than 250 ms after the page went quiet.
+blackout, while disarmed, without Link, for longer than 250 ms after the page went quiet, or 0.5 s
+after a followed clock went quiet. Let go of a node with its last frame still saying 178/90.
+
+**Worst cases** (from the moment named to the frame on the wire, plus the hop through Link, a few ms):
+
+| What | Worst case |
+|---|---|
+| Stop, Pause, Blackout, Blind, disarm on a working page | next thread frame: 25 ms |
+| The page goes quiet (stalled, frozen) | safety 0 after `PYRO_PAGE_SILENT_S` + a frame: about 280 ms |
+| A followed MIDI clock goes quiet | safety 0 after `CLOCK_QUIET_S` + a page frame: about 530 ms (more if the page is slow, then the 280 ms above applies first) |
+| Letting go of a pyro universe (lock, Link off, page closed, holder gone) | 3 zero frames before it's free, back to back |
+| A shot's edge after its moment | at most 75 ms (`PYRO_LATE_S` + `PYRO_FRAME_S`), else skipped |
+| A shot after a stream gap over 1.8 s | not before 150 ms of valid frames (1.5 s if last valid 10 s or more before), else skipped `gap` |
+| A shot after a gap up to 1.8 s | fires (the node keeps the safety up to 2 s) |
+| A refused window asking again | 100 ms, doubling to every 2 s; at once on `free` |
 
 **What it can't know.** Whether the node actually fired (only what the jack reports after), the
 mesh latency to each node (not compensated, out of scope), the node's own sequence mode (SEQ
 RUNNING is shown, not handled), the 1 s a node needs after a master change, or a fire the fleet
 dropped after its 1 s queue limit (that only shows as a jack that didn't go and the anomaly count).
 "Fired" in the record means handed to Link, not received: a UDP frame lost on the way isn't seen
-(the pulse is 8 frames, so one lost frame still leaves the edge). The stand-in fleet batches edges
-per 40 ms and merges the same jack within one batch; whether the real master does that (an Art-Net
-and an sACN edge a millisecond apart, say) is for the firmware owner to confirm.
+(the pulse is 8 frames, so one lost frame still leaves the edge). The stand-in fleet models the
+firmware notes: edges collected into a bit mask per node and sent per 40 ms batch (the same jack
+within one batch, from any sender, is one command), a second command for a jack that has fired
+refused as "already fired" unless the operator set an override, and the gap rules above.
 
 ## Several nodes
 

@@ -2600,18 +2600,30 @@ universe. Two nodes whose 26 channels overlap are both ignored by the node: the 
 in the pyro panel and before a run. DMX is **off** on a new node: type `dmx on` in its console
 first, else nothing you send counts.
 
-You need LuxDMX Link 1.6.0 or newer (the box in the browser can't do it). Link sends a pyro
+You need LuxDMX Link 1.6.1 or newer (the box in the browser can't do it). Link sends a pyro
 universe only unicast, to the node(s) that said they play it, never broadcast or multicast, even
 with `-to` set, and in one protocol: Art-Net, or sACN when the Link device is set to sACN alone.
 *Both* still means Art-Net for a pyro universe (Art-Net and sACN would be two senders at the node,
-and a jack could fire twice). An older Link gets no pyro universe at all: nothing goes to the
-nodes, every shot is skipped, and the app says "LuxDMX Link 1.6.0 needed for pyro".
+and a jack could fire twice). And it's the **only** thing that reaches a node: a pyro universe goes
+out only from the window that holds it. Nobody holding it means nothing of it goes out at all, not
+even from another page that happens to have lights patched on universe 100, and no other route
+(an address of its own, `-to`) ever sends to a node's address. Link knows a node by its name
+(*OpenFireworks*, in its ArtPollReply or over RDM with model 1) and by the app telling it which
+universes its nodes are on (absent ones too). When a window lets go of a universe (disarmed a
+while, Link removed, the page closed), the node gets three frames of all zeros first, from the app
+and from Link itself if the window just vanished. An older Link gets no pyro universe at all:
+nothing goes to the nodes, every shot is skipped, and the app says "LuxDMX Link 1.6.1 needed for
+pyro" (1.6.0 isn't enough: it could still let a light page's universe 100 through).
 
 **One window at a time.** Only one window sends to the pyro nodes. A second tab (even with another
 show) or a second browser on the same Link is refused: it says "another window is sending to the
 pyro nodes" and nothing fires from it, its shots are skipped and said. The first window keeps the
 nodes until it's disarmed for a few seconds with no pyro going on, or closed. (A window takes them
-when you arm with nodes in the show, or when a run with pyro starts.)
+when you arm with nodes in the show, or when a run with pyro starts.) A refused window asks Link
+again now and then (sooner when Link says the nodes are free), without disturbing the routes of
+the window that has them. The browser's own lock between tabs needs a secure page (https or
+localhost); without it no tab counts as holding the nodes, and Link's one-window rule is the guard:
+nothing fires until Link has said the universe is this window's.
 
 **Cues.** In a cue's inspector, *Pyro*: pick a node and toggle the jacks that fire when that cue
 is GO'd. Several jacks, several nodes, all in the same frame. On the timeline, the *Pyro* chip
@@ -2630,9 +2642,11 @@ on a cue that has pyro, a cue's own follow or wait that continues a list a GO st
 timeline playing through a pyro moment. Never: Auto GO and the autopilot (that's busking), flash
 buttons, effects, faders, the programmer, presets, releasing a blackout, loading or reloading a
 show, resuming, jumping to a cue, scrubbing or seeking the timeline, rendering, the 3D preview, or
-anything in Blind. A cue that can't fire in time is skipped and said so, never fired late: if the
-page or the output was busy over the moment and the shot would go out more than 50 ms late, it's
-skipped ("came too late"). A shot only counts as fired once the frame with it was handed to Link.
+anything in Blind. A cue that can't fire in time is skipped and said so, never fired late: a shot
+asked for more than 50 ms after its moment (the page or the output busy over it) is skipped ("came
+too late"), and one that's in time goes out with the next output frame, so it's on the wire at most
+75 ms after its moment, or not at all. (An ordinary page frame running 30 or 40 ms late doesn't lose
+a song's moment.) A shot only counts as fired once the frame with it was handed to Link.
 GO on a list that's fading out after its last cue starts it from the top: that first cue's shots
 are skipped (too soon), and said.
 
@@ -2646,6 +2660,19 @@ the timeline a pyro moment less than 1.5 s after play is skipped. After a short 
 the node takes the safety back after a few frames, so the app waits 150 ms after resuming before
 it fires. Safety and key go to 0 in the same frame on Stop, Pause, the list's end, Release,
 Blackout, Blind, disarming the machines, losing Link and closing the page.
+
+A **gap in the stream** counts like a pause. The node keeps its safety over up to 2 s without a
+frame, and resets after that (it then needs the safety again, and every fire channel at 0 before a
+new edge). So when nothing went out to the nodes for more than 1.8 s (the page or the output thread
+stalled, Link gone a moment), the next frame says safety 0, the safety comes up again, and a shot
+less than 150 ms after that (1.5 s if the safety was last valid 10 s or more before) is skipped and
+said ("the stream to the node had a gap"). Shorter gaps change nothing: a shot right after one
+fires, as the node would take it.
+
+**Following a MIDI clock.** A song that follows a DAW's clock waits where the clock left it when
+the ticks stop (a pulled cable, a crashed DAW: no Stop comes). After 0.5 s without a tick the
+safety goes down ("the MIDI clock the song follows went quiet"), and comes back up when the clock
+ticks again, with the short lead before the next shot. A real MIDI Stop pauses the song as before.
 
 **A page that hangs.** The frames come from the output thread, which keeps going when the page is
 busy. But Stop, Pause, Blackout and Blind are pressed on the page, so the thread doesn't wait for
@@ -2677,8 +2704,10 @@ anything that doesn't have it).
 
 **After the show** (the list stops or the song ends) the app asks the nodes again and checks every
 shot: sent and the jack says fired, sent but the jack doesn't, skipped and why (too early, too
-late, the page stalled, already fired this run, blind, not armed, blackout, Link gone or too old,
-another window, jumped over). A moment added to the song while it plays goes into the record too. The panel shows it, a toast names the ones
+late, the page stalled, a gap in the stream, already fired this run, blind, not armed, blackout,
+Link gone or too old, another window, jumped over). Once a run holds even when the output thread
+breaks mid-show and the page takes over sending (or the other way round): what one fired, the
+other knows. A moment added to the song while it plays goes into the record too. The panel shows it, a toast names the ones
 that didn't go off, and the last 20 runs are kept with the show (`pyroRuns` in the file).
 
 **What the app checks, and what it can't.** It checks its own side: what it sends, when, and what
