@@ -8,6 +8,13 @@
 // the very first time, with nothing playing, it puts on what should be on now (`current`). Editing
 // an entry never fires it by itself: a time already past isn't "since the last look".
 //
+// A row after midnight can belong to the night it closes (R41-4, `night`): "Fr Sa, 04:00 everything
+// off" with it is Saturday 04:00 and Sunday 04:00, the ends of Friday's and Saturday's nights, which
+// is what a club means. Without it the days are the calendar days the time falls on (as before
+// 1.18.0: that row closed on Friday and Saturday mornings and never on Sunday). The timetable sets
+// it on a row with days whose time is before 06:00 (the edge Skip tonight uses), and a tap in the
+// row makes it "that morning" instead.
+//
 // An entry can go by the sun instead ("30 min after sunset"): its time moves with the date, for the
 // show's place (model/sun.ts). Its `at` is then kept at the day's time it was set on, which is what
 // an older app that doesn't know the sun plays.
@@ -20,6 +27,7 @@ export interface ScheduleEntry {
   sun?: 'rise' | 'set';  // by the sun instead (then `at` is only for older apps)
   offset?: number;     // minutes after (negative: before) sunrise or sunset
   days?: number[];     // 0 = Sunday ... 6 = Saturday; none or empty: every day
+  night?: true;        // (1.18.0) its days are the nights it ends: Fr = Friday night, Saturday's early hours
   do: CueAction;
 }
 
@@ -30,7 +38,13 @@ export const validEntry = (e: unknown): e is ScheduleEntry => !!e && typeof e ==
   && (!(e as ScheduleEntry).days || (Array.isArray((e as ScheduleEntry).days) && (e as ScheduleEntry).days!.every((d) => Number.isInteger(d) && d >= 0 && d <= 6)))
   && ((e as ScheduleEntry).sun === undefined || (e as ScheduleEntry).sun === 'rise' || (e as ScheduleEntry).sun === 'set')
   && ((e as ScheduleEntry).offset === undefined || (Number.isFinite((e as ScheduleEntry).offset) && Math.abs((e as ScheduleEntry).offset!) <= 720));
-const onDay = (e: ScheduleEntry, day: number) => !e.days?.length || e.days.includes(day);
+// (a night's row: the calendar day it falls on is the day after the night's)
+const onDay = (e: ScheduleEntry, day: number) => !e.days?.length || e.days.includes(e.night ? (day + 6) % 7 : day);
+/** before this minute of the day a row with days belongs to the night before, unless made "that morning" */
+export const NIGHT_EDGE = 6 * 60;
+const SHORT = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
+/** a night row's days said: "Fr, Sa nights" (none for a row that isn't one) */
+export const nightsSaid = (e: ScheduleEntry) => (e.night && e.days?.length ? `${e.days.map((d) => SHORT[d]).join(', ')} night${e.days.length > 1 ? 's' : ''}` : '');
 
 // The minute of the day an entry comes on `day` (by the sun: that day's sunrise or sunset there,
 // plus its offset). None when the sun doesn't rise or set that day (far north).

@@ -94,7 +94,7 @@ const MIGRATIONS: { from: string; to: string; run: (s: any) => any }[] = [
   // what didn't), and (R40-4, R40-7) the set's and a song's MIDI timecode start `tc` and the song
   // button's `do: 'hold'`: new and optional, nothing to change
   { from: '1.16.0', to: '1.17.0', run: (s) => s },
-  // 1.18.0 (R41): an FX speed fader's `free` (any speed, off the beat; without it the fader moves
+  // 1.18.0 (R41): a timetable row's `night` (its days are the nights it closes); an FX speed fader's `free` (any speed, off the beat; without it the fader moves
   // in doublings); the strobe limit `settings.strobeMax` read as a share of 20 flashes a second
   // (the number stays; a light's own strobe channel is held a little slower than before): nothing
   // to change

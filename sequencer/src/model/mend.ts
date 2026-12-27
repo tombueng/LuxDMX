@@ -257,6 +257,8 @@ function mendSettings(st: Obj, note: Note) {
   if (typeof st.lockPin === 'string') { if (!st.lockPin.trim()) delete st.lockPin; else if (!isPinHash(st.lockPin)) st.lockPin = pinHash(st.lockPin); }
   // a timetable written by hand: the entries that can run (one bad line mustn't stop the clock)
   if (st.schedule !== undefined) st.schedule = Array.isArray(st.schedule) ? st.schedule.filter(validEntry) : [];
+  // (a night's row, 1.18.0: only true; anything else is the calendar days, as before)
+  if (Array.isArray(st.schedule)) for (const e of st.schedule) if (e.night !== undefined && e.night !== true) delete e.night;
   // (a list's master set by a timetable entry: a level, else full: a word there went in as NaN and
   // the list went dark, as cue actions are mended too)
   if (st.schedule) st.schedule = st.schedule.filter((e: { do?: unknown }) => !isObj(e.do) || mendAction(e.do as Obj, 'The timetable', note));

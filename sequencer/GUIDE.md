@@ -958,7 +958,11 @@ Three more demos come with their own room on the 3D stage:
   the lists out; a blackout entry stays on until a "blackout off" (and any look tapped or played
   by the clock ends a blackout anyway). A new time takes the days of the one above it (another
   Sunday row for the church, not a daily one); right-click or hold a row to duplicate it or make
-  it every day again, Del removes the row you're in. A time can go by the sun too: "sunset, 30
+  it every day again, Del removes the row you're in. A club night past midnight: Fr and Sa at
+  22:00, then a row at 04:00 with the same days closes those nights, Saturday and Sunday at 04:00
+  (a row after midnight with days says **night**; tap it for **morning** if you really mean the
+  early hours of the days ticked, the way it went before). The next-up chip on Sunday at 03:55 then
+  says "in 5 min". A time can go by the sun too: "sunset, 30
   min after" moves with the seasons (a shop window or the church's floodlights at dusk all year).
   It's worked out in the app for the show's place: guessed from the time zone until you tap "Use
   this device's location" or type it in. A party tonight in the room the window show lights?
