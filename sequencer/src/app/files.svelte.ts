@@ -220,6 +220,8 @@ export async function restoreBackup(app: App, file: File | Uint8Array): Promise<
     if (st.startWith && st.startWith !== START_WITH.get()) START_WITH.set(st.startWith as ReturnType<typeof START_WITH.get>);
   }
   await app.refreshShows();
+  // (what came from the backup is in a file: no "changes in no file, back up now" about it, R43-8)
+  if (Object.keys(r.ids).length) app.markFileSaved([...new Set(Object.values(r.ids))]);
   if (app.versions.list.length || versionsIn) await app.versions.refresh();
   // (the show that was open when the backup was made, in place of a blank one)
   const open = b.open ? r.ids[b.open] : undefined;
@@ -448,13 +450,20 @@ export async function importShow(app: App, file: File): Promise<QxwReport | MvrR
   const taken = new Set(app.shows.map((m) => m.name));
   if (taken.has(s.meta.name)) { let k = 2; while (taken.has(`${s.meta.name} (${k})`)) k++; s.meta.name = `${s.meta.name} (${k})`; }
   await app.keepMyBoxes(s);
+  // (a file that names no box takes only the boxes connected in this tab, never one of the show
+  // before it that this tab isn't connected to: that may be the other stage's, R43-9)
+  const noBox = !s.outputs.devices.length, before = app.show.outputs.devices.map((d) => d.host);
   // (a show with lights over one with lights, another rig: offered to fit it onto the rig here, R32-5)
   const was = { id: app.guest.state?.house ?? app.showId, rig: app.show.fixtures.map((f) => `${f.typeId}@${f.universe}.${f.address}`).join() };
   if (app.guest.state && app.guest.state.house !== app.showId) was.rig = 'house';
   if (was.id === DEMO_SHOW.get()) was.rig = '';           // (the demo isn't a rig anybody has)
-  if (!await app.startShow(s)) return undefined;          // a show of its own in the browser, next to the one that was open (false: stayed, R38-1)
+  if (!await app.startShow(s, true, noBox ? { boxes: 'connected' } : {})) return undefined;          // a show of its own in the browser, next to the one that was open (false: stayed, R38-1)
+  app.noBoxFrom = noBox && !app.show.outputs.devices.length ? before : null;
   app.fitOffer = was.rig && s.fixtures.length && was.rig !== s.fixtures.map((f) => `${f.typeId}@${f.universe}.${f.address}`).join() && app.shows.some((m) => m.id === was.id && m.id !== app.showId) ? was.id : '';
   app.openedFrom.set(app.showId, { sum: app.plainOf(text), changed: app.changedAt });
+  // (the file it came from is its backup: no "changes in no file for 14 days, back up now" right
+  // after opening a show from a stick, R43-8)
+  app.markFileSaved([app.showId]);
   // its own types (made by hand on another laptop, a colleague's, a client's) stay in the show; My
   // fixtures takes them only when asked (R34-8: forty types from one file went in without a word)
   app.offerFileTypes(s);
@@ -526,6 +535,7 @@ export async function askSameShow(app: App, s: Show, here: { id: string; name: s
   if (mine && (app.plainOf(mine) === sum || (from?.sum === sum && from.changed === here.changed))) {
     await open();
     ui.toast(`"${here.name}" is here already, just as in the file: that one is open`, 6000);
+    app.markFileSaved([here.id]);             // (it's in that file, R43-8)
     app.repaired = true;                      // (said: no "Opened" over it)
     return 'same';
   }
@@ -553,6 +563,7 @@ export async function askSameShow(app: App, s: Show, here: { id: string; name: s
   if (here.id === app.showId) { app.replaceShow(s); app.lastSnap = JSON.stringify(app.show); await app.persist(app.lastSnap, true); }
   else { await writeShow(app.metaOf(s, here.id), serializeShow(JSON.parse(JSON.stringify(s)), false)); await app.openShow(here.id); }
   await app.refreshShows();
+  app.markFileSaved([here.id]);               // (it's what the file has, R43-8)
   app.sayRepaired(notes);
   if (!notes.length) ui.toast(`"${here.name}" replaced by the file's (last changed ${when(theirs)})${app.boxNote}`, 6000);
   app.boxNote = '';
@@ -579,6 +590,12 @@ export function sayOpened(app: App, more = '') {
   const off = app.bridges.filter((b) => b.state === 'closed');
   if (off.length && !app.bridges.some((b) => b.state === 'ready'))
     ui.warn(`The lights don't get "${app.show.meta.name}" yet: ${off.length > 1 ? `its ${off.length} boxes aren't` : `its box (${off[0].host}) isn't`} connected${app.output === 'live' ? ', so nothing goes out' : ''}`, 15000, { label: 'Connect', run: () => off[0].open() });
+  // (a file that names no box, nothing connected here: said, with the boxes the show before named
+  // to pick from, R43-9)
+  const nb = app.noBoxFrom;
+  app.noBoxFrom = null;
+  if (nb && !app.bridges.length)
+    ui.warn(`"${app.show.meta.name}" names no box, so the lights get nothing from it yet. Pick the box for it${nb.length ? ` (the show before played on ${nb.join(', ')})` : ''}.`, 15000, { label: 'Pick a box…', run: () => { ui.boxHints = nb; ui.askBox++; } });
   if (app.repaired) { app.repaired = false; return; }
   const fixed = notes.length ? `, with ${notes.length === 1 ? 'one thing' : `${notes.length} things`} put right: ${notes.slice(0, 3).join('; ')}${notes.length > 3 ? '; …' : ''}` : '';
   const fit = app.fitOffer;

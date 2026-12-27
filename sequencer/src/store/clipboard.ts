@@ -1,7 +1,8 @@
 // Cut / copy / paste for cues, fixtures and presets. Goes through the system clipboard as JSON, so
 // it works between shows and browser tabs; a copy kept here covers browsers that won't let a page
 // read the clipboard without asking.
-import type { FixtureType, Values } from '../model/types';
+import type { FixtureType, Preset, Values } from '../model/types';
+import type { LightOf } from '../model/bring';
 
 export type ClipKind = 'cues' | 'fixtures' | 'presets' | 'groups' | 'effects';
 export interface Clip {
@@ -12,6 +13,11 @@ export interface Clip {
   show?: string;                  // the show it was copied from
   names?: Record<string, string>; // fixture id -> name, so cues pasted into another show find their lights
   status?: Record<string, Values>[];   // cues from a play: each one's look as it played there (every light it had), for a paste as it played
+  // cues pasted into another show (R43-5): what each light is (id, address, type, name: found by
+  // those, not by the name alone), the presets the cues use (brought along), and the show's name
+  lights?: LightOf[];
+  presets?: Preset[];
+  showName?: string;
 }
 
 let local: Clip | null = null;
@@ -23,7 +29,7 @@ async function mayRead() {
   try { return (await navigator.permissions.query({ name: 'clipboard-read' as PermissionName })).state === 'granted'; } catch { return false; }
 }
 
-export async function copyClip(kind: ClipKind, items: unknown[], types?: FixtureType[], extra: Pick<Clip, 'show' | 'names' | 'status'> = {}) {
+export async function copyClip(kind: ClipKind, items: unknown[], types?: FixtureType[], extra: Pick<Clip, 'show' | 'names' | 'status' | 'lights' | 'presets' | 'showName'> = {}) {
   local = { luxdmxClipboard: 1, kind, items: JSON.parse(JSON.stringify(items)), types, ...extra };
   try { await within(navigator.clipboard.writeText(JSON.stringify(local)), 300); } catch { /* not allowed: the local copy is enough */ }
 }

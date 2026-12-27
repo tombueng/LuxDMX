@@ -143,7 +143,21 @@
   });
   // Hand the box over (R32-2): this laptop stops sending, another computer has the lights; and back
   const anyReady = $derived((void app.bridgeRev, app.bridges.some((b) => b.state === 'ready')));
-  function handOver() { list = false; app.handOver(); }
+  // (with two or more boxes, two stages: every box, or one of them, R43-4)
+  function handOver(e: MouseEvent) {
+    const one = app.oneBoxes.filter((b) => b.state === 'ready' && !app.boxIs(b.host, 'handed'));
+    if (app.oneBoxes.length < 2 || !one.length) { list = false; app.handOver(); return; }
+    ui.openMenu(e, [{ heading: 'Hand over' },
+      { label: 'Every box', icon: 'link', run: () => { list = false; app.handOver(); } },
+      ...one.map((b) => ({ label: `Only ${app.boxLabel(b)}`, icon: 'link', run: () => { list = false; void app.setBoxScope(b.host, 'handed', true); } }))]);
+  }
+  // (two boxes here with one name, or playing the same universes: said in the list, R43-1, R43-4)
+  const clash = $derived((void app.bridgeRev, app.boxClash()));
+  const clashSaid = $derived([
+    ...clash.names.map((n) => `Two boxes are called ${n.name} (${n.hosts.join(' and ')}): give one another name in its settings (Art-Net short name).`),
+    ...clash.shared.map((x) => `${x.hosts.join(' and ')} both play universe${x.unis.length > 1 ? 's' : ''} ${x.unis.join(', ')}: both get the same lights. Two stages? Set one box to other universes in its settings.`)]);
+  // what a box on its own is (R43-4): handed over, blind, dark
+  const heldSaid = (h: string) => app.boxIs(h, 'handed') ? 'handed over' : app.boxIs(h, 'blind') ? 'blind' : app.boxIs(h, 'black') ? 'blackout' : '';
   function takeBack() { list = false; void app.takeBack(); }
   const boxesSaid = $derived(overall === 'none' ? 'none yet' : overall === 'ready' ? 'connected' : overall === 'denied' ? 'a problem' : overall === 'asking' ? 'not all connected' : 'not connected');
   // what a pill shows of a box, read now (`_rev`: called again whenever a box changed)
@@ -164,7 +178,7 @@
       : v.state === 'ready' ? `${b.host}: ${v.fps} frames/s now (a still look only sends a heartbeat). Outputs universe ${v.outputs.filter((o) => o.en).map((o) => o.uni).join(', ')}${v.pixels.length ? `, pixel ports ${v.pixels.join(', ')}` : ''}` : hint[v.state] ?? b.host}>
       <span class="dot"></span>
       <b>{v.name || b.host}</b>
-      <span class="st" class:zero={v.link && v.state === 'ready' && !v.nodes.length}>{v.state === 'ready' && app.handedOver ? 'handed over' : v.link && v.state === 'silent' ? (v.access === 'denied' ? 'blocked by the browser' : 'not running') : v.link && v.state === 'ready' ? `connected · ${v.nodes.length} node${v.nodes.length === 1 ? '' : 's'}` : label[v.state]}</span>
+      <span class="st" class:zero={v.link && v.state === 'ready' && !v.nodes.length}>{v.state === 'ready' && app.handedOver ? 'handed over' : v.state === 'ready' && heldSaid(b.host) ? heldSaid(b.host) : v.link && v.state === 'silent' ? (v.access === 'denied' ? 'blocked by the browser' : 'not running') : v.link && v.state === 'ready' ? `connected · ${v.nodes.length} node${v.nodes.length === 1 ? '' : 's'}` : label[v.state]}</span>
       {#if v.link && v.state === 'ready' && !app.locked}
         <select class="proto" value={v.proto} aria-label="Send as" title="sACN counts universes from 1: universe 0 here goes out as sACN universe 1" onchange={(e) => app.setLinkProto((e.target as HTMLSelectElement).value as 'artnet' | 'sacn' | 'both')}>
           <option value="artnet">Art-Net</option><option value="sacn">sACN</option><option value="both">both</option></select>
@@ -176,6 +190,7 @@
         {#if compact}<span class="zero-note" data-testid="link-no-nodes">{noNodes}</span>
         {:else}<button class="ghost sm why" data-testid="link-no-nodes" onclick={() => ui.toast(noNodes, 14000)}>0 nodes: why?</button>{/if}
       {/if}
+      {#if !v.link && !app.locked && app.oneBoxes.length > 1}<button class="ghost x more" title="This box only: hand it over, blind, blackout" aria-label="{b.name || b.host} only" data-popover-toggle onclick={(e) => ui.openMenu(e, app.boxMenu(b))}><Icon name="more" size={12} /></button>{/if}
       {#if !app.locked}<button class="ghost x" title="Remove this box from the show" aria-label="Remove {b.host}" onclick={() => app.removeDevice(b.host)}><Icon name="close" size={12} /></button>{/if}
     </span>
   {/each}
@@ -227,6 +242,12 @@
     <!-- focused, but not in the phone list: it would pop the keyboard up every time -->
     <input placeholder="LuxDMX address, e.g. 192.168.1.50" bind:value={host} use:focusIt={!compact} aria-label="LuxDMX address"
            autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off" inputmode="url" enterkeyhint="go" />
+    {#if ui.boxHints.some((h) => !app.bridges.some((b) => b.host === h))}
+      <!-- (a show file that named no box: the boxes the show before played on, a tap fills the address, R43-9) -->
+      <p class="hints" role="group" aria-label="Boxes from the show before">
+        {#each ui.boxHints.filter((h) => !app.bridges.some((b) => b.host === h)) as h (h)}<button type="button" class="ghost sm" onclick={() => (host = h)}>{h === 'link' ? 'LuxDMX Link' : h}</button>{/each}
+      </p>
+    {/if}
     {#if tabs}
       <!-- (R42-1: on a tablet the box page is a second tab, and the tablet only keeps a page running while it's on screen) -->
       <p class="tabnote" data-testid="box-tab-note">The box page opens in a <b>second tab</b>: tap Allow there, then come back to this tab. A {kind === 'apple' ? 'tablet' : 'tablet or phone'} only keeps a page running while it's on screen, so for the show put the two side by side (Split View). <button type="button" class="ghost linkish" aria-expanded={sideOpen} onclick={() => (sideOpen = !sideOpen)}>How?</button></p>
@@ -249,6 +270,7 @@
     {#if list}
       <div class="pop list" class:right={listRight} use:dismiss={() => (list = false)}>
         {@render pills()}
+        {#each clashSaid as c (c)}<p class="clash" role="note"><Icon name="warn" size={14} />{c}</p>{/each}
         {#if getOpen && hasLink}{@render getPanel()}{/if}
         {#if !app.bridges.length}<p class="faint">No LuxDMX in this show yet. The app works without one; add your box to light the room.</p>{/if}
         {#if app.bridges.length && !app.locked}<button class="ghost rigbtn" onclick={() => { list = false; ui.modal = 'rig'; }}><Icon name="search" />The rig (RDM)…{#if rigAlert}<span class="alert">{rigAlert}</span>{/if}</button>{/if}
@@ -263,6 +285,7 @@
 
 <div class="devices" bind:this={devEl}>
   {@render pills()}
+  {#if clashSaid.length}<button class="ghost sm clashbtn" data-testid="box-clash" title={clashSaid.join(' ')} onclick={() => ui.warn(clashSaid.join(' '), 15000)}><Icon name="warn" size={14} />{clash.names.length ? 'Same name' : 'Same universes'}</button>{/if}
   {#if app.bridges.length && !app.locked}<button class="ghost rigbtn" onclick={() => (ui.modal = 'rig')} title="The rig with RDM: find the real lights, check them against the patch, watch them"><Icon name="search" />Rig{#if rigAlert}<span class="alert">{rigAlert}</span>{/if}</button>{/if}
   {#if app.handedOver}<button class="ghost rigbtn handbtn" onclick={takeBack} title="Send to the box again: your look fades in from dark"><Icon name="link" />Take it back</button>
   {:else if anyReady && !app.locked}<button class="ghost rigbtn handbtn" onclick={handOver} title="Hand the box over: stop sending to it at once, so another computer (a guest's) has the lights alone. The box lets go of this laptop within about 4 seconds."><Icon name="link" />Hand over</button>{/if}
@@ -299,6 +322,9 @@
   .rigbtn { display: inline-flex; gap: .3rem; align-items: center; font-size: .85rem; position: relative; }
   .rigbtn .alert { min-width: 1.1rem; padding: 0 .3rem; border-radius: 999px; background: var(--pink); color: #fff; font-size: .7rem; font-weight: 700; text-align: center; }
   .pop { position: absolute; right: 0; top: 2.2rem; z-index: 60; width: 300px; display: flex; flex-direction: column; gap: .4rem; padding: .7rem; background: var(--panel2); border: 1px solid var(--line2); border-radius: var(--radius); box-shadow: var(--shadow); }
+  .hints { display: flex; flex-wrap: wrap; gap: .3rem; margin: 0; }
+  .clash { display: flex; gap: .35rem; align-items: flex-start; margin: 0; font-size: .82rem; color: var(--orange); }
+  .clashbtn { color: var(--orange); }
   .boxes { gap: .25rem; padding: .3rem .45rem; position: relative; }
   @media (pointer: coarse) { .boxes { min-height: 44px; min-width: 44px; justify-content: center; } }
   .boxes .badge { position: absolute; right: 2px; top: 2px; min-width: 11px; height: 11px; border: 1.5px solid var(--bg2); font-size: 8px; line-height: 8px; font-weight: 800; color: #0b0f15; display: grid; place-items: center; }

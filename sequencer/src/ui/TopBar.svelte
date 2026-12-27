@@ -87,6 +87,12 @@
   function outputClick() { if (app.output === 'live') app.goBlind(); else void app.askOnStage(); }
   // on stage, and no box takes it (none connected, or the ones there are closed)
   const noBoxOut = $derived((void app.bridgeRev, app.output === 'live' && !app.bridges.some((b) => b.state === 'ready')));
+  // on stage, but not every box gets it (R43-1, R43-4): one went quiet (its red bar), or one is
+  // handed over, blind or dark on its own. Never a plain "On stage" then.
+  const part = $derived((void app.bridgeRev, void app.boxScope, noBoxOut ? [] : app.partOut()));
+  const partLost = $derived(part.some((p) => p.why === 'lost'));
+  const WHY = { lost: 'gets nothing (its red bar)', handed: 'handed over', blind: 'blind', black: 'blackout' } as const;
+  const partSaid = $derived(part.map((p) => `${p.name} ${WHY[p.why]}`).join('; '));
   // Arming the machines that fire once or are dangerous: hold for a moment (a slip can't do it);
   // one click disarms. Only on stage (blind, nothing would go out). The click that ends the hold
   // that armed isn't a disarm; any new press is, however the hold ended (a finger slid off, a key).
@@ -296,11 +302,12 @@
   {#if !app.locked || app.output !== 'live'}
   <!-- (never "On stage" while nothing goes out: a show file had closed the house box and the bar
        still said On stage, R32-3; handed over, it says so, R32-2) -->
-  <button class="out" class:onair={app.output === 'live'} class:nobox={noBoxOut} class:handed={app.handedOver} aria-pressed={app.output === 'live'} onclick={outputClick} aria-label="On stage"
+  <button class="out" class:onair={app.output === 'live'} class:nobox={noBoxOut || partLost} class:part={part.length && !partLost} class:handed={app.handedOver} aria-pressed={app.output === 'live'} onclick={outputClick} aria-label="On stage"
           title={app.handedOver ? 'Handed over: this laptop sends nothing to the box, another computer has the lights. Click to take it back (it fades in from dark).'
             : noBoxOut ? 'On stage, but no box is connected: nothing reaches the lights. Connect a box (the boxes at the right), or click for blind.'
+            : part.length ? `On stage, but not everywhere: ${partSaid}. Click for blind (every box).`
             : app.output === 'live' ? 'On stage: what you do goes out to the lights. Click for blind (they keep the look they have).' : 'Blind: you see it here, the lights don\'t get it. Click to send it to the stage.'}>
-    <span class="dot"></span><span class="txt">{app.handedOver ? 'Handed over' : noBoxOut ? 'Not sent: no box' : app.output === 'live' ? 'On stage' : 'Blind'}</span><span class="short">{app.handedOver ? 'Off' : noBoxOut ? 'No box' : app.output === 'live' ? 'Live' : 'Blind'}</span>
+    <span class="dot"></span><span class="txt">{app.handedOver ? 'Handed over' : noBoxOut ? 'Not sent: no box' : partLost ? 'Box lost' : part.length ? 'Partly on stage' : app.output === 'live' ? 'On stage' : 'Blind'}</span><span class="short">{app.handedOver ? 'Off' : noBoxOut ? 'No box' : partLost ? 'Lost' : part.length ? 'Part' : app.output === 'live' ? 'Live' : 'Blind'}</span>
   </button>
   {/if}
   {#if app.gatedMachines.length && (!app.locked || app.sfxArmed)}
@@ -382,6 +389,7 @@
   .out.onair .dot { background: #ff4d55; box-shadow: 0 0 8px #ff4d55; }
   .out.onair.nobox { background: var(--warn-bg); border-color: var(--orange); color: var(--text); }
   .out.onair.nobox .dot { background: var(--orange); box-shadow: none; }
+  .out.onair.part { border-color: var(--orange); }
   .chip.own { border-color: var(--orange); color: var(--text); white-space: nowrap; display: inline-flex; align-items: center; gap: .25rem; }
   .chip.own .oshort { display: none; }
   @media (max-width: 900px) { .chip.own .olong { display: none; } .chip.own .oshort { display: inline; } }

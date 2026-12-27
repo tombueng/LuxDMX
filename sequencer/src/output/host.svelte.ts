@@ -174,7 +174,7 @@ export class OutputThread {
   // the moment it's pressed).
   inputsNow(engine: Engine) {
     const v: Partial<Inputs> = {};
-    for (const k of ['grandMaster', 'gentle', 'blackout', 'armed'] as const) if (engine[k] !== this.prev[k]) { (v as Record<string, unknown>)[k] = engine[k]; this.prev[k] = engine[k]; }
+    for (const k of ['grandMaster', 'gentle', 'blackout', 'armed', 'uniLevels'] as const) if (engine[k] !== this.prev[k]) { (v as Record<string, unknown>)[k] = engine[k]; this.prev[k] = engine[k]; }
     if (Object.keys(v).length) this.post({ t: 'inputs', v });
   }
 
@@ -185,7 +185,7 @@ export class OutputThread {
     if (t - this.syncAt > QUIET_MS) this.wokeAt = t;
     this.syncAt = t;
     const v: Partial<Inputs> = {};
-    for (const k of ['grandMaster', 'gentle', 'blackout', 'bpm', 'sound', 'armed', 'fxSpeed', 'fxSize'] as const) if (engine[k] !== this.prev[k]) { (v as Record<string, unknown>)[k] = engine[k]; this.prev[k] = engine[k]; }
+    for (const k of ['grandMaster', 'gentle', 'blackout', 'uniLevels', 'bpm', 'sound', 'armed', 'fxSpeed', 'fxSize'] as const) if (engine[k] !== this.prev[k]) { (v as Record<string, unknown>)[k] = engine[k]; this.prev[k] = engine[k]; }
     // (a new tempo with the moment it changed: the beats up to then at the old one there too, R39-9)
     if (v.bpm !== undefined) v.bpmAt = engine.bpmAt;
     for (const k of ['programmer', 'live', 'fxOver', 'fxPhase', 'levelOver', 'overlay', 'groupMasters', 'heldSeed'] as const) {
@@ -213,9 +213,10 @@ export class OutputThread {
   // sends to it. A box that goes away, or comes back, is asked again.
   private boxesNow(bridges: Bridge[], t: number) {
     // (and a box whose page is a new one, its window reloaded: the old channel went with the old page)
-    for (const [b, s] of this.boxes) if (!bridges.includes(b) || b.state !== 'ready' || s.page !== b.page) { this.post({ t: 'drop', key: b.host }); s.port?.close(); this.boxes.delete(b); b.portTaken = false; }
+    // (a box handed over or blind on its own, R43-4: the page sends to it, the thread not)
+    for (const [b, s] of this.boxes) if (!bridges.includes(b) || b.state !== 'ready' || s.page !== b.page || b.held) { this.post({ t: 'drop', key: b.host }); s.port?.close(); this.boxes.delete(b); b.portTaken = false; }
     for (const b of bridges) {
-      if (b.host === LINK || b.state !== 'ready') continue;
+      if (b.host === LINK || b.state !== 'ready' || b.held) continue;
       // (to the thread a pixel port is one more thing that plays a universe)
       const outputs = JSON.stringify([...b.outputs.map((o) => ({ en: o.en, uni: o.uni })), ...b.pixels.map((uni) => ({ en: true, uni }))]), pixels = [...b.pixels];
       let s = this.boxes.get(b);

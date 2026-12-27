@@ -1,4 +1,4 @@
-import { emptyShow, mayUseCells, parseShow, serializeFrom, serializeShow, usesCells } from '../model/format';
+import { emptyShow, parseShow, serializeFrom, serializeShow, usedFeatures } from '../model/format';
 import { type Resolved, type Show } from '../model/types';
 import { addStandardPresets, standardPresets } from '../content/presets';
 import { fitLook } from '../engine/render';
@@ -7,7 +7,7 @@ import { allAside, asideIds, dropAside, getAside, putAside } from '../store/asid
 import { askToKeep, type Moment } from '../store/keepStorage';
 import { ui } from '../ui/ui.svelte';
 import { deleteVersions } from '../store/versions';
-import { CURRENT_SHOW, LOST, SHOWS_HERE } from '../store/kept';
+import { CURRENT_SHOW, LOST, SHOWS_HERE, TAB_SHOW } from '../store/kept';
 import { stageSvg } from '../ui/thumb';
 import { newId } from './ids';
 import { basedOnOf } from '../model/variant';
@@ -46,7 +46,7 @@ export function persist(app: App, json: string, now = false): Promise<void> {
   app.pendingSave = json;
   // (what the stored copy's text needs besides it, taken now, while the show is the one in it)
   const s = app.show;
-  app.pendingHead = { json, cells: mayUseCells(json) && usesCells(s),
+  app.pendingHead = { json, used: usedFeatures(s, json),
     head: { format: s.format, formatVersion: s.formatVersion, minReaderVersion: s.minReaderVersion, requiredFeatures: s.requiredFeatures && [...s.requiredFeatures], meta: $state.snapshot(s.meta) as Show['meta'] } };
   if (now) return flushSave(app);
   if (app.saveSoon === undefined) {
@@ -186,7 +186,7 @@ export function fileText(app: App, show: Show = JSON.parse(JSON.stringify(app.sh
 
 export function storedText(app: App, json: string): string {
   const h = app.pendingHead?.json === json ? app.pendingHead : null;
-  return (h && serializeFrom(json, h.head, h.cells, { changed: app.changedAt })) || fileText(app, JSON.parse(json), false);
+  return (h && serializeFrom(json, h.head, h.used, { changed: app.changedAt })) || fileText(app, JSON.parse(json), false);
 }
 
 // the show for paper: with when it was really last saved (it said when it was opened)
@@ -312,14 +312,14 @@ export function sayRepaired(app: App, notes: string[]) {
 }
 
 // Save the current show first, then switch to a fresh one (blank or from a template).
-export async function startShow(app: App, s: Show, saveCurrent = true) {
+export async function startShow(app: App, s: Show, saveCurrent = true, opt: { boxes?: 'connected' } = {}) {
   const blank = isBlank(app) ? app.showId : '';
   if (saveCurrent && !blank) { app.checkpoint(); if (!await leaveQuickOnly(app)) return false; } else clearTimeout(app.dirtyTimer);
   // (a name no other show here has: a template played twice is "Bar" and "Bar 2", not two "Bar"s)
   const taken = new Set(app.shows.filter((x) => x.id !== blank).map((x) => x.name)), name = s.meta.name;
   for (let n = 2; taken.has(s.meta.name); n++) s.meta.name = `${name} ${n}`;
   if (!s.meta.id) s.meta.id = newId('show');      // (its own id, from now on in every file of it)
-  app.replaceShow(s);
+  app.replaceShow(s, opt);
   setShowId(app, newId('s'));
   await persist(app, app.lastSnap, true);
   if (blank) { await dbDelete(blank).catch(() => { /* the empty one stays in the list: harmless */ }); await refreshShows(app); }
@@ -336,7 +336,7 @@ export function setShowId(app: App, id: string) {
   // (another tab playing the old show says nothing about this one: a second tab that started on the
   // show playing next door and went to one of its own couldn't go on stage, review 32)
   app.othersPlay = false;
-  CURRENT_SHOW.set(id);
+  CURRENT_SHOW.set(id); TAB_SHOW.set(id);          // (this tab's show over a reload, R43-2; a new tab's to start with)
   app.versions.opened();
   void app.variants.look(true);
 }

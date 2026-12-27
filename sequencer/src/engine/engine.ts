@@ -184,6 +184,19 @@ export class Engine {
   // master for just them (a light in two groups: both)
   groupMasters: Record<string, number> = {};
   blackout = false;
+  // One box's (one stage's) own master, by universe (R43-4): "0:0,1:0" blacks out the lights on
+  // universes 0 and 1 as Blackout does (programs off too), "2:0.5" is half way back up after taking
+  // that box back. A universe not named: 1. Text, so the output thread gets it like a number.
+  uniLevels = '';
+  private uniLvlOf = '';
+  private uniLvl = new Map<number, number>();
+  private uniLevel(u: number): number {
+    if (this.uniLvlOf !== this.uniLevels) {
+      this.uniLvlOf = this.uniLevels; this.uniLvl.clear();
+      for (const p of this.uniLevels.split(',')) { const [a, b] = p.split(':').map(Number); if (Number.isInteger(a) && Number.isFinite(b)) this.uniLvl.set(a, Math.max(0, Math.min(1, b))); }
+    }
+    return this.uniLvl.size ? (this.uniLvl.get(u) ?? 1) : 1;
+  }
   // The tempo. Set it with its moment where there is one (setBpm): the beats up to then count at the
   // old tempo, from then at the new one, whichever frame gets there first (R39-9: a change counted
   // from the frame before, so the same moment sat 0.026 beat apart on two frame phases).
@@ -1147,7 +1160,7 @@ export class Engine {
     // (the lights the masters put dark: their own programs go off below, R35-1)
     let dark: Set<string> | undefined;
     for (const f of show.fixtures) {
-      const s = stage[f.id], gm = gm0 * (byGroup?.get(f.id) ?? 1);
+      const s = stage[f.id], gm = gm0 * (byGroup?.get(f.id) ?? 1) * this.uniLevel(f.universe);
       if (gm <= 0.002) (dark ??= new Set()).add(f.id);
       const cm = byCell?.get(f.id);
       if (cm) {

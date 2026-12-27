@@ -16,7 +16,10 @@
 //   POST /pixels?ports=10:2,12:1   pixel ports on these universes (GET /pixels.json reads them);
 //                                  10:2:150:500 also says its brightness and power cap
 //   POST /ws/test       { ackDelay: ms } answer each message that much later, { noAck: true } never,
-//                       { down: ms } off the network that long: every socket dropped, none taken
+//                       { down: ms } off the network that long: every socket dropped, none taken,
+//                       { stall: ms } its sockets not read that long, nothing closed (a switch or the
+//                       Wi-Fi gone without a FIN or RST): what's sent meanwhile waits on the way and
+//                       comes in all at once afterwards (R43-3)
 //   GET  /ws/stats.json { acks, early }: answers sent, and messages that came before the answer to
 //                       the one before (the pages must wait: see the ack in the README)
 //   GET  /rdm.json, /rdm/discover, /rdm/identify, /rdm/setaddr, /rdm/setpers, /rdm/setlabel
@@ -71,7 +74,7 @@ function rdmState() {
     rdmLines: unis.map((u, i) => ({ line: i, uni: u })), outputs: unis.map((u, i) => ({ i, uni: u, merge: 1 })), devices: shown.map(rdmDev) };
 }
 let history = [];         // { t, uni, data }   (capped)
-let ackDelay = 0, noAck = false, wsStats = { acks: 0, early: 0 }, downUntil = 0;
+let ackDelay = 0, noAck = false, wsStats = { acks: 0, early: 0 }, downUntil = 0, stallUntil = 0;
 
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x');
@@ -119,7 +122,8 @@ const server = http.createServer((req, res) => {
     json(wsStats);
   } else if (url.pathname === '/ws/test' && req.method === 'POST') {
     let body = ''; req.on('data', (c) => { body += c; }); req.on('end', () => {
-      try { const m = JSON.parse(body || '{}'); if ('ackDelay' in m) ackDelay = +m.ackDelay || 0; if ('noAck' in m) noAck = !!m.noAck; if ('down' in m) { downUntil = Date.now() + (+m.down || 0); for (const c of wss.clients) c.terminate(); } } catch { /* ignore */ }
+      try { const m = JSON.parse(body || '{}'); if ('ackDelay' in m) ackDelay = +m.ackDelay || 0; if ('noAck' in m) noAck = !!m.noAck; if ('down' in m) { downUntil = Date.now() + (+m.down || 0); for (const c of wss.clients) c.terminate(); }
+        if (m.stall) { const ms = Number(m.stall); stallUntil = Date.now() + ms; for (const c of wss.clients) c._socket.pause(); setTimeout(() => { for (const c of wss.clients) c._socket.resume(); }, ms); } } catch { /* ignore */ }
       json({ ok: true });
     });
   } else if (url.pathname === '/rdm.json') {
@@ -182,6 +186,6 @@ wss.on('connection', (ws) => {
 
 // The box pushes a binary status frame to every /ws client ten times a second (the remote page uses
 // them as its "the box is there" heartbeat): a stand-in of the same shape.
-setInterval(() => { const f = Buffer.alloc(548); for (const c of wss.clients) if (c.readyState === 1) c.send(f); }, 100);
+setInterval(() => { if (Date.now() < stallUntil) return; const f = Buffer.alloc(548); for (const c of wss.clients) if (c.readyState === 1) c.send(f); }, 100);
 
 server.listen(port, '127.0.0.1', () => console.log(`fake LuxDMX on http://127.0.0.1:${port}, universes ${unis.join(',')}`));

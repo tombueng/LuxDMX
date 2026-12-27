@@ -198,6 +198,9 @@ export const ADDONS_IMPORTED = kept<unknown[]>('luxdmx.seq.addons.imported', 1, 
 export const ADDON_SOURCES = kept<string[]>('luxdmx.seq.addons.sources', 1, [], {}, (v) => Array.isArray(v) && v.every(isStr));
 // the show and its playing (the show itself carries its formatVersion: model/format.ts)
 export const CURRENT_SHOW = kept<string>('luxdmx.seq.current', 1, '', {}, isStr);
+// the show this tab has open (R43-2): a reload or a crash restore opens it, whatever another tab
+// opened since; CURRENT_SHOW is only what a new tab starts with
+export const TAB_SHOW = kept<string>('luxdmx.seq.tabShow', 1, '', {}, isStr, 'session');
 // what the browser said when asked to keep the shows for good (its persist()): asked
 // once, null until then (store/keepStorage.ts)
 export const STORAGE_KEPT = kept<boolean | null>('luxdmx.seq.persist', 1, null, {}, (v) => v === null || isBool(v));
@@ -244,6 +247,11 @@ export const WHO_ON = kept<{ name: string; at: number } | null>('luxdmx.seq.whoO
 // ...and per show, who changed it when (the newest change of each name), for "changes since Normal Sunday, by Anna"
 export const EDITED_BY = keptFamily<{ name: string; at: string }[]>('luxdmx.seq.editedBy.', 1, [], {}, (v) => Array.isArray(v) && v.every((x) => isObj(x) && typeof (x as { name?: unknown }).name === 'string' && typeof (x as { at?: unknown }).at === 'string'));
 export const BOX_HANDED = kept('luxdmx.seq.handedOver', 1, false, {}, isBool, 'session');
+// one box (one stage) handed over, blind or blacked out, the others going on (R43-4): box addresses
+// per state, this tab's, kept over its reloads (a reload doesn't take a stage back from its guest)
+export interface BoxScope { handed: string[]; blind: string[]; black: string[] }
+const isStrs = (v: unknown) => Array.isArray(v) && v.every((x) => typeof x === 'string');
+export const BOX_SCOPE = kept<BoxScope>('luxdmx.seq.boxScope', 1, { handed: [], blind: [], black: [] }, {}, (v) => isObj(v) && ['handed', 'blind', 'black'].every((k) => isStrs((v as Record<string, unknown>)[k])), 'session');
 export const LIVING_ROOM = kept<boolean>('luxdmx.seq.livingroom', 1, false, {}, (v) => typeof v === 'boolean');
 export const GENTLE_TRY = kept<boolean>('luxdmx.seq.gentletry', 1, true, {}, (v) => typeof v === 'boolean');
 export const PLAYING_TAB = kept<Record<string, unknown> | null>('luxdmx.seq.playing', 1, null, {}, (v) => v === null || isObj(v), 'session');
