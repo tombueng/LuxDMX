@@ -237,7 +237,7 @@ test('These are my lights: dimmer channels first (1 to 12), in a group and in th
   expect(s.inLooks).toBeGreaterThan(0);
 });
 
-test('These are my lights asks band, DJ or a play; a DJ\'s show: calm, medium and big looks that move, the strobe at half, the 1 on Live', async ({ page }) => {
+test('These are my lights asks band, DJ or a play; a DJ\'s show: calm, medium and big looks that move, the strobe at 3 a second, the 1 on Live', async ({ page }) => {
   await fresh(page);
   await page.evaluate(async () => { const { ui } = await import('/src/ui/ui.svelte.ts' as string); ui.modal = 'myLights'; });
   const d = page.getByRole('dialog', { name: 'These are my lights' });
@@ -251,7 +251,7 @@ test('These are my lights asks band, DJ or a play; a DJ\'s show: calm, medium an
   const s = await page.evaluate(() => { const a = (window as any).__luxdmx, l = a.show.cueLists.find((x: any) => x.name === 'Looks');
     return { act: a.show.settings.stage3d?.act, strobe: a.show.settings.strobeMax, energy: l.cues.map((c: any) => c.energy), beats: l.cues.map((c: any) => c.fadeBeats), fx: l.cues.map((c: any) => c.effects?.length ?? 0) }; });
   expect(s.act).toBe('dj');
-  expect(s.strobe).toBe(0.5);
+  expect(s.strobe).toBe(0.15);   // (3 flashes a second of 20, the safe DJ default since R41-2)
   expect(s.energy).toEqual(['calm', 'calm', 'calm', 'medium', 'medium', 'medium', 'medium', 'big', 'big', 'big']);
   expect(s.beats.every((b: number) => b >= 0)).toBe(true);
   expect(s.fx.every((n: number) => n > 0), 'every look moves something').toBe(true);
