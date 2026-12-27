@@ -95,7 +95,7 @@
 {/if}
 {#if ui.awakeFailed}
   <!-- (on a phone just the sign, the bar has no room: its name says it) -->
-  <button class="chip nextup awake" data-testid="awake-failed" onclick={awakeSaid} aria-label={narrow ? `Screen may ${kind === 'desktop' ? 'sleep' : 'lock'}` : undefined} title="The screen may {kind === 'desktop' ? 'sleep' : 'lock'} during the show: click for what to do">
+  <button class="chip awake" data-testid="awake-failed" onclick={awakeSaid} aria-label={narrow ? `Screen may ${kind === 'desktop' ? 'sleep' : 'lock'}` : undefined} title="The screen may {kind === 'desktop' ? 'sleep' : 'lock'} during the show: click for what to do">
     <Icon name="warn" size={14} />{#if !narrow}{kind === 'desktop' ? 'Screen may sleep' : 'Screen may lock: turn off auto-lock'}{/if}</button>
 {/if}
 {#if shotAhead}
@@ -180,7 +180,7 @@
 {/if}
 
 <style>
-  .chip.haze, .chip.nextup { font-size: .85rem; min-height: 29px; padding: .2rem .7rem; border-radius: 999px; display: inline-flex; gap: .35rem; align-items: center; background: none; }
+  .chip.haze, .chip.nextup, .chip.awake { font-size: .85rem; min-height: 29px; padding: .2rem .7rem; border-radius: 999px; display: inline-flex; gap: .35rem; align-items: center; background: none; }
   .chip.haze { border: 1px solid var(--orange); color: var(--orange); padding-right: .25rem; }
   .chip.haze .stop { min-height: 0; padding: .1rem .55rem; border-radius: 999px; border: 0; border-left: 1px solid #ffaa1c66; background: #ffaa1c1f; color: var(--orange); font-weight: 650; font-size: .8rem; }
   .chip.nextup { border: 1px solid var(--line2); color: var(--muted); }
@@ -188,7 +188,8 @@
   .chip.nextup.recp { color: var(--hot-ink, #ff6b6b); border-color: #ff6b6b66; } .rdot { width: .55rem; height: .55rem; border-radius: 50%; background: #ff6b6b; display: inline-block; margin-right: .3rem; }
   .chip.nextup.recp.on .rdot { animation: recblink 1s steps(2) infinite; } @keyframes recblink { 50% { opacity: .2; } }
   .chip.nextup.song { font-variant-numeric: tabular-nums; } .chip.nextup.song.on { color: var(--green); border-color: #45d85c66; }
-  .chip.nextup.awake { color: var(--orange); border-color: color-mix(in srgb, var(--orange) 45%, transparent); }
+  /* (its own class, not nextup: "what comes next" is the timetable's and the song's chip) */
+  .chip.awake { border: 1px solid color-mix(in srgb, var(--orange) 45%, transparent); color: var(--orange); }
   .chip.nextup.nosound { color: var(--orange); border-color: var(--orange); font-weight: 650; }
   .chip.nextup.song.nomusic { color: var(--orange); border-color: color-mix(in srgb, var(--orange) 45%, transparent); }
   .chip.nextup.sound[aria-pressed='true'] { color: var(--text); }
@@ -200,6 +201,6 @@
   .chip.nextup.tcf { font-variant-numeric: tabular-nums; }
   .chip.nextup.shot { color: var(--orange); border-color: color-mix(in srgb, var(--orange) 45%, transparent); }
   .bdot { width: .55rem; height: .55rem; border-radius: 50%; background: #5b6676; box-shadow: inset 0 0 0 1px #0006; }
-  @media (pointer: coarse) { .chip.haze, .chip.nextup { min-height: 38px; } .chip.haze { padding-top: 0; padding-bottom: 0; } .chip.haze .stop { min-height: 38px; padding: .2rem .9rem; } }
+  @media (pointer: coarse) { .chip.haze, .chip.nextup, .chip.awake { min-height: 38px; } .chip.haze { padding-top: 0; padding-bottom: 0; } .chip.haze .stop { min-height: 38px; padding: .2rem .9rem; } }
   @media (pointer: coarse) { .chip.sound { min-height: 36px; } }
 </style>

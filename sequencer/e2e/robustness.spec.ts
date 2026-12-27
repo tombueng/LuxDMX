@@ -674,7 +674,8 @@ test('two boxes, one gone: the bar names its universes and the box by its addres
     await openConnected(page);
     const popup = (await addDevice(page, host2))!;
     await popup.locator('#allow').click();
-    await expect(page.locator('.dev.ready')).toHaveCount(2);
+    // (two boxes fold into the top bar's button here, and its list closes once the new one is through, R42-7)
+    await expect.poll(() => page.evaluate(() => (window as any).__luxdmx.bridges.filter((b: any) => b.state === 'ready').length)).toBe(2);
     await fetch(`http://${FAKE}/ws/test`, { method: 'POST', body: JSON.stringify({ down: 6000 }) });
     const bar = page.locator('.lost[role="alert"]');
     await expect(bar).toContainText("Universes 0, 1 aren't getting anything", { timeout: 5000 });

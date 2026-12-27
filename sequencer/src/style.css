@@ -167,13 +167,14 @@ h2 { font-size: .76rem; text-transform: uppercase; letter-spacing: .08em; color:
 
 /* Touch screens: everything a finger can hit is at least 44 px high, as Apple asks (R42-12: it was 38,
    to save room on a 10" tablet, and the top bar's mode switch, Tap, More, Find, the help "?" and the
-   Snap and BPM fields were under it). 44 wide too from a tablet up; a phone keeps 38 wide, its top bar
-   and the Live bar have no room for more (the gaps around them make up for it). */
+   Snap and BPM fields were under it). On a phone (either way up) it stays 38: its top bar, the Live bar
+   and the plan have no room for more (the gaps around them make up for it). */
 @media (pointer: coarse) {
   button, select, [role="tab"], input:not([type=checkbox]):not([type=radio]):not([type=range]) { min-height: 44px; }
   button { min-width: 44px; }
 }
-@media (pointer: coarse) and (max-width: 480px) {
+@media (pointer: coarse) and (max-width: 480px), (pointer: coarse) and (max-height: 480px) {
+  button, select, [role="tab"], input:not([type=checkbox]):not([type=radio]):not([type=range]) { min-height: 38px; }
   button { min-width: 38px; }
 }
 @media (pointer: coarse) {
