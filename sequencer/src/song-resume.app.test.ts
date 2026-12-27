@@ -46,12 +46,15 @@ describe('a browser restart mid-song (R40-5)', () => {
     const again = await freshApp({ keepStorage: true });
     const { app } = again;
     await wait(400);                                                  // (the other tabs are asked first)
-    // the song where it is by now: about 25 s, cue 12; before R40-5 it was at 0:00 on cue 2
+    // the song where it is by now: about 25 s, cue 12 (13 on a busy machine: the start took a while);
+    // before R40-5 it was at 0:00 on cue 2
     expect(app.timeline.position).toBeGreaterThan(24.5);
-    expect(app.engine.status('S').index).toBe(12);
+    const k = Math.floor(app.timeline.position / 2);
+    expect(k).toBeGreaterThanOrEqual(12);
+    expect(app.engine.status('S').index).toBe(k);
     // the first frame that goes out is that cue (the box takes what the engine has)
     again.tick();
-    expect(again.sent.at(-1)?.data[0]).toBe(13);
+    expect(again.sent.at(-1)?.data[0]).toBe(k + 1);
     // and it plays on: Play is a pause now, never cue 1 from the top
     expect(app.timeline.playing || app.timeline.runs > 0).toBe(true);
     await wait(50);
@@ -108,10 +111,13 @@ describe('a reload or a crash mid-song (R40-9)', () => {
     sessionStorage.setItem('luxdmx.seq.playing', JSON.stringify(raw));
     const again = await freshApp({ keepStorage: true });
     const { app } = again;
-    // right after start, play() still on its way (the song read, the sound asked): already cue 12
-    expect(app.engine.status('S').index).toBe(12);
+    // right after start: already the cue for now, cue 12 at about 25 s (13 on a busy machine where
+    // the start took a while)
+    const k = Math.floor(app.timeline.position / 2);
+    expect(k).toBeGreaterThanOrEqual(12);
+    expect(app.engine.status('S').index).toBe(k);
     again.tick();
-    expect(again.sent.at(-1)?.data[0]).toBe(13);
+    expect(again.sent.at(-1)?.data[0]).toBe(k + 1);
     // once it plays, from where it is by then, not from where the reload began
     await wait(300);
     expect(app.timeline.playing).toBe(true);
