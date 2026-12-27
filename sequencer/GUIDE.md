@@ -2745,7 +2745,11 @@ disarm it in its own page to change the address".
 **Before a run** the app warns (it doesn't stop you) when a node isn't ARMED, a jack a cue fires
 doesn't say *match ok*, a node didn't answer RDM, two nodes share channels, a pyro cue comes too
 soon after the start, a moment uses more than 5 nodes, a jack is on more than one cue or moment,
-another window has the nodes, or Link is too old. About 1.5 s after the
+another window has the nodes, or Link is too old. A jack a cue fires that already reads *fired*
+gets its own line: "J1 of Front node already fired: unplug and plug it in again, or restart the
+node (disarming doesn't reset it)". The node remembers a fired jack until the plug comes out or the
+node restarts, and refuses it again until then (an override in the node's own web page lets one
+more shot through), so a reloaded rack has to be replugged, not just disarmed and armed. About 1.5 s after the
 safety goes up it asks each node whether it sees it (PYRO_STATUS byte 30). If one doesn't: "doesn't
 see your safety: DMX off on the node (dmx on in its console), wrong universe or address, or not
 reachable".
@@ -2759,7 +2763,9 @@ anything that doesn't have it).
 **After the show** (the list stops or the song ends) the app asks the nodes again and checks every
 shot: sent and the jack says fired, sent but the jack doesn't, skipped and why (too early, too
 late, the page stalled, a gap in the stream, already fired this run, blind, not armed, blackout,
-Link gone or too old, another window, jumped over, held, slept over). Once a run holds even when the output thread
+Link gone or too old, another window, jumped over, held, slept over). A shot on a jack that read
+*fired* before the run counts as didn't go off with the reason (the node refused it: unplug and
+plug in again, or restart the node), not as fired because the jack still says fired. Once a run holds even when the output thread
 breaks mid-show and the page takes over sending (or the other way round): what one fired, the
 other knows. A moment added to the song while it plays goes into the record too. The panel shows it, a toast names the ones
 that didn't go off, and the last 20 runs are kept with the show (`pyroRuns` in the file).

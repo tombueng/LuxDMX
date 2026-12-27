@@ -3,7 +3,8 @@
 // (interface draft v0.2a) and logs every fire with its time and jack. Everything here asserts on
 // that log and on the frames the fleet saw: the right jacks at the right time (± a frame), nothing
 // on a reload, a jump, a resume, in Blind, from a flash, a fader or a blackout released, the safety
-// down in one frame on Release and Stop, the warnings before and the report after.
+// down in one frame on Release and Stop, the warnings before and the report after, and a jack the
+// node already says fired (it refuses it until it's unplugged or restarted: PF-1).
 //
 // It runs its own Link on its own ports (never the one installed on this computer, which stays
 // untouched) and points the app at it (globalThis.__luxdmxLink, dev builds only). Nothing leaves
@@ -307,6 +308,46 @@ test('warnings before (not armed, a jack not ok, nodes overlapping, a node that 
   // overlap: node 2 moved onto node 1's channels, said in the panel
   await A(page)(() => { const a = (window as any).__luxdmx; a.show.fixtures.find((f: any) => f.id === 'N2').address = 10; a.markDirty(0); });
   await expect(panel).toContainText('share channels');
+});
+
+test('PF-1: a jack the node says already fired: warned before with what resets it, the node refuses it, the report says why; replugged it fires', async ({ page }) => {
+  test.setTimeout(120_000);
+  // J1 of node 1 fired in an earlier run (the node keeps that through disarm and re-arm)
+  await setNode({ n: 1, armed: true, jack: [1, 4] }); await setNode({ n: 2, armed: true });
+  await open(page); await list(page); await arm(page);
+  await scanRig(page); await page.keyboard.press('Escape');
+  const SAID = 'J1 of Front node already fired: unplug and plug it in again, or restart the node (disarming doesn\'t reset it)';
+  await GO(page);
+  await expect.poll(() => A(page)(() => (window as any).__luxdmx.pyro.runs['list:PL']?.warnings ?? []), { timeout: 10000 }).toContain(SAID);
+  await expect(page.locator('.toast')).toContainText('Pyro: ');
+  // (said in the pyro panel's "Before" list too, as it stands)
+  await A(page)(() => ((window as any).__ui.modal = 'pyro'));
+  await expect(page.getByRole('dialog', { name: /Pyro/ }).locator('.warns', { hasText: 'Before' })).toContainText(SAID);
+  await page.keyboard.press('Escape');
+  expect(await A(page)(() => (window as any).__luxdmx.pyro.runs['list:PL'].warnings.filter((w: string) => /not "match ok"/.test(w)))).toEqual([]);
+  // the run as it would be played: the app sends J1 (it warns, never blocks), the node refuses it
+  await wait(1500); await GO(page); await wait(800); await GO(page); await wait(1000);
+  let l = await log();
+  expect(l.fires.map((f) => `${f.node}:J${f.jack}`)).toEqual(['1:J2', '2:J1']);
+  expect(l.refused.map((x) => `${x.node}:J${x.jack}:${x.why}`)).toEqual(['1:J1:already fired']);
+  // after it: J1 didn't go off, and why; the jack still saying fired isn't taken for this run's shot
+  await A(page)(() => (window as any).__luxdmx.release('PL'));
+  await expect.poll(() => A(page)(() => (window as any).__luxdmx.show.pyroRuns?.at(-1)?.checked ?? false), { timeout: 15000 }).toBe(true);
+  expect(await A(page)(() => (window as any).__luxdmx.show.pyroRuns.at(-1).shots.map((s: any) => `J${s.jack}:${s.went}:${s.before ?? ''}`))).toEqual(['J1:no:fired', 'J2:yes:', 'J1:yes:']);
+  await expect(page.locator('.toast')).toContainText('1 of 3 shots didn\'t go off (2 fired, 2 cues). J1 of Front node had already fired before the run: the node refused it. Unplug and plug in again, or restart the node.');
+  await A(page)(() => ((window as any).__ui.modal = 'pyro'));
+  await expect(page.getByRole('dialog', { name: /Pyro/ }).locator('table.report tr[data-shot="N1:1"]')).toContainText('had already fired before the run');
+  await page.keyboard.press('Escape');
+  // unplugged and a fresh match in: no warning about it, and the next run fires it
+  await setNode({ n: 1, jack: [1, 0] }); await setNode({ n: 1, jack: [1, 1] });
+  await setNode({ n: 1, jack: [2, 0] }); await setNode({ n: 1, jack: [2, 1] }); await setNode({ n: 2, jack: [1, 0] }); await setNode({ n: 2, jack: [1, 1] });
+  // (the list was released: GO starts it from the top again, a new run)
+  await GO(page);
+  await expect.poll(() => A(page)(() => !!(window as any).__luxdmx.pyro.runs['list:PL']), { timeout: 5000 }).toBe(true);
+  await wait(1500); await GO(page); await wait(1000);
+  l = await log();
+  expect(l.fires.map((f) => `${f.node}:J${f.jack}`)).toEqual(['1:J2', '2:J1', '1:J1']);
+  expect(await A(page)(() => ((window as any).__luxdmx.pyro.runs['list:PL'].warnings ?? []).filter((w: string) => /already fired/.test(w)))).toEqual([]);
 });
 
 test('a dimmer patched over the node at 70 % and full: the node never sees a valid safety, nothing fires', async ({ page }) => {

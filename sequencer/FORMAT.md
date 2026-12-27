@@ -919,12 +919,13 @@ node unicast at 20 a second or more, and fire only from a GO or the timeline pla
   or timecode had gone quiet), `held` (its part was held or looped: it fires the first time through
   only), `slept` (the computer slept over it, R40-10); a reader that doesn't know a reason drops it and keeps the shot); `at`: the song's seconds for a song's shot; after the run
   `went` (`yes`, `no`, `unknown`) and `after` (what the jack said: `none`, `ok`, `open`, `short`,
-  `fired`, `unknown`).
+  `fired`, `unknown`); `before`: `fired` when the jack already said fired before the run (the node
+  refuses a fired jack until it's unplugged or restarted, so such a shot has `went` `no`).
 - `checked`: the nodes were asked after the run; `warnings`: what the app warned about at its start;
   `anomalies`: per node, its anomaly count (0 to 255) at the start and after.
 
 A reader mends what it can't use: a run missing its id, kind, source, name, start or shots is
-dropped, a shot with a bad jack or state is dropped, an unknown `why`, `went` or `after` is left
+dropped, a shot with a bad jack or state is dropped, an unknown `why`, `went`, `after` or `before` is left
 out, and more than 20 runs keeps the last 20.
 
 ## How several cue lists combine (for readers that play shows)

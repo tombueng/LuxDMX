@@ -267,6 +267,28 @@ describe('before and after', () => {
       expect(h.app.engine.pyro.log.map((r: any) => r.why)).toEqual(['oldlink']);
     }
   });
+  it('PF-1: a jack the node says already fired: warned before with what resets it; refused by the node, the report says why', async () => {
+    const h = await pyroApp();
+    // (J1 fired in an earlier run: the node keeps that until it's unplugged or restarted, firmware answers 2)
+    const jacks = Array.from({ length: 24 }, (_, i) => (i === 0 ? 'fired' : 'ok'));
+    h.app.pyro.health = () => ({ state: 'armed', jacks, from: 'status' });
+    h.app.go('L'); h.tick(2);
+    for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 0));
+    const run = h.app.pyro.runs['list:L'];
+    expect(run.warnings).toContain('J1 of Front node already fired: unplug and plug it in again, or restart the node (disarming doesn\'t reset it)');
+    expect(run.warnings.some((w: string) => /not "match ok"/.test(w))).toBe(false);
+    expect(run.shots.find((s: any) => s.jack === 1).before).toBe('fired');
+    // the run: the app sends J1 as asked (the node refuses it), J2 and J3 go off
+    h.secs(2); h.app.go('L'); h.secs(1); h.app.go('L'); h.secs(1);
+    expect(h.fired(1).length).toBeGreaterThan(0);
+    jacks[1] = 'fired'; jacks[2] = 'fired';
+    h.app.release('L'); h.tick(2);
+    await new Promise((r) => setTimeout(r, 2800));                    // (the jacks asked 2.5 s after)
+    const kept = h.app.show.pyroRuns.at(-1);
+    expect(kept.shots.map((s: any) => [s.jack, s.went])).toEqual([[1, 'no'], [2, 'yes'], [3, 'yes']]);
+    const { ui } = await import('./ui/ui.svelte');
+    expect(ui.said).toContain('Pyro, Show: 1 of 3 shots didn\'t go off (2 fired, 2 cues). J1 of Front node had already fired before the run: the node refused it. Unplug and plug in again, or restart the node.');
+  });
   it('a jack on two cues: warned before the run, and the editor says so', async () => {
     const h = await pyroApp();
     h.app.show.cueLists[0].cues[2].pyro = [{ fixture: 'N', jack: 1 }];

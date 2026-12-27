@@ -10,7 +10,7 @@ import {
   SAFETY_WINDOW, SHORT_LEAD_S, PYRO_LATE_S, PYRO_FRAME_S, STREAM_RESET_S, NO_FRAME_S, SAFETY_OFF, KEY_OFF, jackUses, shotsSaid, overlaps, tooManyNodes, defaultAddress, NODES_PER_FIRE, songPlan, songWindowFrom, writeNode, PID_PYRO_STATUS, RDM_MODEL,
 } from './pyro';
 import { PyroRun } from '../engine/pyro';
-import { applyResult, checkRun, cleanRuns, finishRun, keepRuns, markSkipped, newRun, notOff, RUNS_MAX } from './pyroRuns';
+import { applyResult, checkRun, cleanRuns, finishRun, keepRuns, markSkipped, newRun, notOff, refusedFired, RUNS_MAX, shotWhy } from './pyroRuns';
 import { parseShow, serializeShow, FORMAT_VERSION } from './format';
 import type { Fixture } from './types';
 
@@ -396,6 +396,21 @@ describe('the run records (model/pyroRuns.ts)', () => {
     expect(r.shots[1].went).toBe('no');
     expect(notOff(r).length).toBe(3);
     checkRun(r, () => 'fired'); expect(r.shots[1].went).toBe('yes'); expect(notOff(r).length).toBe(2);
+  });
+  it('PF-1: a shot sent to a jack that said fired before the run: refused by the node, it didn\'t go off, and why (whatever the jack says after)', () => {
+    const r = newRun('song', 's', 'Song', shots, []);
+    r.shots[0].before = 'fired';
+    applyResult(r, { key: 'song:a', fixture: 'N', jack: 1, ok: true });
+    applyResult(r, { key: 'song:b', fixture: 'N', jack: 2, ok: true });
+    finishRun(r, 'stopped');
+    checkRun(r, () => 'fired');
+    expect(r.shots.map((s) => s.went)).toEqual(['no', 'yes', undefined]);
+    expect(notOff(r).map((s) => s.jack)).toEqual([1, 3]);
+    expect(refusedFired(r).map((s) => s.jack)).toEqual([1]);
+    expect(shotWhy(r.shots[0])).toMatch(/^sent, but its jack had already fired before the run: the node refuses a jack that has fired until it's unplugged and plugged in again, or the node restarts \(disarming doesn't reset it\)$/);
+    // (kept in a file; anything else there left out)
+    const back = cleanRuns([{ ...r, shots: [r.shots[0], { ...r.shots[1], before: 'ok' }] }])![0].shots;
+    expect(back[0].before).toBe('fired'); expect(back[1].before).toBeUndefined();
   });
   it('at most 20 kept, the newest; a broken record left out of a file', () => {
     const many = Array.from({ length: 25 }, (_, i) => newRun('list', 'L', `run ${i}`, [], []));

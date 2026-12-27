@@ -18,8 +18,8 @@ import { playedItems } from '../model/tempomap';
 import { clockOf, type TimelineItem } from '../model/timeline';
 import type { Fixture, Show } from '../model/types';
 import { sourceOf, type PyroResult } from '../engine/pyro';
-import { isOpenFireworks, isPyro, JACK_SAID, jackUses, LEAD_S, NODE_STATE_SAID, NODES_PER_FIRE, overlaps, PULSE_S, PYRO_LATE_S, pyroUsable, REVALID_GAP_S, SEEN_CHECK_S, SHORT_LEAD_S, SKIP_SAID, songPlan, songWindowFrom, tooManyNodes, type JackState, type NodeHealth, type PyroShot, type SongPyroItem } from '../model/pyro';
-import { applyResult, checkRun, finishRun, keepRuns, markSkipped, newRun, notOff, type PyroRunRecord } from '../model/pyroRuns';
+import { isOpenFireworks, isPyro, JACK_SAID, shotsSaid, jackUses, LEAD_S, NODE_STATE_SAID, NODES_PER_FIRE, overlaps, PULSE_S, PYRO_LATE_S, pyroUsable, REVALID_GAP_S, SEEN_CHECK_S, SHORT_LEAD_S, SKIP_SAID, songPlan, songWindowFrom, tooManyNodes, type JackState, type NodeHealth, type PyroShot, type SongPyroItem } from '../model/pyro';
+import { applyResult, checkRun, finishRun, keepRuns, markSkipped, newRun, notOff, refusedFired, type PyroRunRecord } from '../model/pyroRuns';
 
 type App = typeof theApp;
 // Link from this version on is given a pyro node's universe (one sender at a time, one protocol,
@@ -303,8 +303,10 @@ export class PyroDesk {
   private sayAfter(run: PyroRunRecord) {
     const bad = notOff(run), n = new Set(run.shots.map((s) => s.key)).size;
     if (!run.shots.length) return;
-    const fired = run.shots.filter((s) => s.state === 'fired').length;
-    const text = bad.length ? `Pyro, ${run.name}: ${bad.length} of ${run.shots.length} shot${run.shots.length > 1 ? 's' : ''} didn't go off (${fired} fired, ${n} cue${n > 1 ? 's' : ''}).` : `Pyro, ${run.name}: all ${fired} shots fired${run.checked ? ', the jacks say fired' : ''}.`;
+    // (a shot sent to a jack that had fired before the run: refused by the node, said why, PF-1)
+    const refused = refusedFired(run), fired = run.shots.filter((s) => s.state === 'fired').length - refused.length;
+    const why = refused.length ? ` ${shotsSaid(refused, (id) => this.name(id))} had already fired before the run: the node refused ${refused.length > 1 ? 'them' : 'it'}. Unplug and plug in again, or restart the node.` : '';
+    const text = bad.length ? `Pyro, ${run.name}: ${bad.length} of ${run.shots.length} shot${run.shots.length > 1 ? 's' : ''} didn't go off (${fired} fired, ${n} cue${n > 1 ? 's' : ''}).${why}` : `Pyro, ${run.name}: all ${fired} shots fired${run.checked ? ', the jacks say fired' : ''}.`;
     (bad.length ? ui.warn : ui.toast).call(ui, text, 12000, { label: 'Pyro report', run: () => (ui.modal = 'pyro') });
   }
 
@@ -366,7 +368,14 @@ export class PyroDesk {
       const h = this.health(f);
       if (!h) { out.push(`${f.name}: no RDM answer, so its state and jacks can't be checked`); continue; }
       if (h.state !== 'armed') out.push(`${f.name} is ${h.state ? NODE_STATE_SAID[h.state] : 'in an unknown state'}, not ARMED: arm it in its own page`);
-      const bad = run.shots.filter((s) => s.fixture === f.id && h.jacks[s.jack - 1] !== 'ok');
+      // (a jack that fired before, in an earlier run or by hand: the node refuses it again until it's
+      // unplugged or the node restarts; disarming doesn't reset it. Kept with its shots, so the
+      // report after the run says why it didn't go off, PF-1)
+      // (only shots still to come: one this run fired while the node was being asked made it fired)
+      const spent = run.shots.filter((s) => s.fixture === f.id && s.state === 'due' && h.jacks[s.jack - 1] === 'fired');
+      for (const s of spent) s.before = 'fired';
+      for (const j of [...new Set(spent.map((s) => s.jack))]) out.push(`J${j} of ${f.name} already fired: unplug and plug it in again, or restart the node (disarming doesn't reset it)`);
+      const bad = run.shots.filter((s) => s.fixture === f.id && h.jacks[s.jack - 1] !== 'ok' && h.jacks[s.jack - 1] !== 'fired');
       for (const s of bad.slice(0, 6)) out.push(`J${s.jack} of ${f.name} (${s.label}): ${JACK_SAID[h.jacks[s.jack - 1] ?? 'unknown']}, not "match ok"`);
       if (bad.length > 6) out.push(`and ${bad.length - 6} more jacks of ${f.name} not "match ok"`);
     }
