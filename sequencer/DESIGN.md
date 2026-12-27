@@ -213,9 +213,13 @@ export default effect({
     is, it's a jump (`resyncTo`, a `locate`). The same ticks always give the same stage. Until the
     first tick after Start or Continue the song runs on its own clock (transport with no clock).
   - The song after a reload or a crash: the stage is the song's for that moment before the first
-    frame (`resumeAt` locates at once), and it plays on from where it is when it really starts
-    (`resumeFrom`), not from where it was when the page began loading (R40-9). A cold start does the
-    same with the song kept in `luxdmx.seq.lastplay.<show>` (R40-5).
+    frame (`resumeAt` locates at once, R40-9), and the song runs on from that same moment on the
+    page's own clock (`runFrom`): nothing is awaited first. The sound joins where the song is once
+    the device runs and the file is read (`bringBack`, `soundWith`). It used to start through
+    `play()`, which reads the song and waits up to 0.4 s for the sound device; the stage stood on the
+    resumed cue meanwhile, and a cue the song passed in that window went out late, a frame or two
+    of the cue before whenever the box was taken back in it (R40-9b, about one crash in four). A
+    cold start does the same with the song kept in `luxdmx.seq.lastplay.<show>` (R40-5).
   - The output thread steps the song's own items (`output/thread.ts` `song`): the page sends the
     song's played items and a clock anchor (song time at an engine moment, and its rate) with each
     frame, and its last done song time. When the page falls more than 0.1 s behind (a long task, a

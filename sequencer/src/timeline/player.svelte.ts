@@ -377,13 +377,10 @@ export class TimelinePlayer {
     // that's up stays up: never a dark moment between songs). With time before the song, the show
     // starts there (the clicks, if any, still lead into the song).
     const atTop = this.position <= span.from + 1e-6 || (this.top && this.position === 0);
-    // (following a clock: where the clock is by now, no count-in: the DAW counts; R40-1. After a
-    // reload: where the song is by now, not where it was when the reload began, R40-9)
+    // (following a clock: where the clock is by now, no count-in: the DAW counts; R40-1)
     const top = fresh && atTop && !this.ext && !this.plain ? startOf(tl, this.app.show.setlist?.countIn) : undefined;
     this.plain = false;
-    const due = this.resumeFrom ? Math.min(span.to, this.resumeFrom.pos + Math.max(0, performance.now() - this.resumeFrom.at) / 1000) : NaN;
-    this.resumeFrom = null;
-    const from = this.ext ? Math.max(span.from, Math.min(span.to, this.extNow())) : top ? Math.min(span.from < 0 ? span.from : top.from, top.from) : Number.isFinite(due) ? due : this.position;
+    const from = this.ext ? Math.max(span.from, Math.min(span.to, this.extNow())) : top ? Math.min(span.from < 0 ? span.from : top.from, top.from) : this.position;
     this.top = false;
     // No running audio clock yet (a sound device slow to wake, a browser waiting for a tap): the
     // show starts on the page's own clock, silently, and the sound comes in where the song is as
@@ -420,6 +417,7 @@ export class TimelinePlayer {
     const tl = this.tl, stops: (() => void)[] = [];
     if (!tl) return undefined;
     const a0 = from + this.lagS;
+    this.soundBuf = this.buffer && tl.audio ? this.buffer : undefined;
     if (this.buffer && tl.audio) {
       const src = ctx.createBufferSource(); src.buffer = this.buffer; src.connect(this.out());
       if (a0 < 0) src.start(now - a0, 0); else src.start(0, a0);     // (counting in: it comes in after the clicks)
@@ -510,18 +508,52 @@ export class TimelinePlayer {
   // page the browser may keep it silent: the first touch brings the sound in where it is.
   // The stage is the song's for now at once, before the first frame goes out (the lists put back
   // from before the reload were what was on when it went: 1.4 s of that look after a crash, R40-9),
-  // and the song plays on from where it is by the time it really starts (the song's read and the
-  // sound waking take a moment).
-  private resumeFrom: { pos: number; at: number } | null = null;
+  // and the song runs on from that moment, on the page's clock, without waiting for anything. It
+  // used to start through play(), which first reads the song and waits up to 0.4 s for the sound
+  // device: the stage stood on the resumed cue meanwhile, and when the song passed a cue in that
+  // window the box got a frame or two of the cue before (R40-9b). The sound comes in where the song
+  // is once the device runs and the file is read (bringBack, soundWith).
   resumeAt(pos: number, playing: boolean) {
     if (!this.tl) return;
     this.position = Math.max(this.start, Math.min(this.end, pos));
     this.top = false;
     if (!playing || this.position >= this.end - 0.05) { this.putState(this.position); return; }
-    this.putState(this.position, false, true);
-    this.resumeFrom = { pos: this.position, at: performance.now() };
-    // (the first touch brings the sound in where the song is: waitSound)
-    void this.play(false);
+    this.runFrom(this.position);
+  }
+  // Playing from `from` this very moment, on the page's own clock: what play() does once it has
+  // waited, minus the waiting (no count-in, nothing at the spot itself happens: it was jumped to).
+  private runFrom(from: number) {
+    this.starting = 0;
+    const go = ++this.token;
+    this.landed = Number.NaN; this.plain = false;
+    try { this.stopSound?.(); } catch { /* gone */ }
+    this.stopSound = undefined; this.soundBuf = undefined;
+    this.perfClock = true; this.startedAt = performance.now() / 1000 - from;
+    this.ctxSeen = { at: -1, perf: performance.now() }; this.soundLost = false;
+    this.putState(from, false, true);
+    this.countTo = -Infinity; this.countN = 0;
+    this.last = from; this.clock = from; this.position = from;
+    this.segment++; this.segLast = from; this.segWhy = 'jumped'; this.wallAt = null;
+    this.playing = true;
+    // the sound: woken (the first touch brings it in if the browser holds it back: waitSound)
+    const ctx = this.audio();
+    if (ctx) { this.wake(); this.waitSound(); }
+    // the song's file, read meanwhile: in where the song is by then. (No music here: it played
+    // without it before the reload, it goes on without it, nothing asked.)
+    void this.prepare().then(() => {
+      if (this.token !== go || !this.playing) return;
+      const tl = this.tl;
+      if (this.missing && tl?.audio) this.silentOk.add(tl);
+      this.soundWith();
+    }, () => undefined);
+  }
+  // The decoded song came after the sound had started without it: in, where the song is now.
+  private soundBuf: AudioBuffer | undefined;
+  private soundWith() {
+    const ctx = this.ctx;
+    if (!this.playing || this.perfClock || !ctx || ctx.state !== 'running' || !this.buffer || this.soundBuf === this.buffer) return;
+    try { this.stopSound?.(); } catch { /* gone */ }
+    this.stopSound = this.sound(ctx, this.now());
   }
   toggle() { if (this.playing) this.pause(); else void this.play(); }
   // Played from t as if Play were pressed there (a MIDI Start, R33-5): what's placed right at t happens

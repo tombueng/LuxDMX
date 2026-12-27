@@ -1015,7 +1015,7 @@ Three more demos come with their own room on the 3D stage:
   up 20 s further on, the cue for that moment on stage before the tap that connects the box, so the
   box never gets the look from before the restart), and Play pauses it rather than starting it over.
   A song that would have ended meanwhile stands at its end (and the look between songs, if the set
-  has one). After a crash and Reload the same: the first frame is the song's cue for now. With nothing to put back
+  has one). After a crash and Reload the same: the first frame is the song's cue for now, and the song runs on from that moment even while the speaker is still waking (its sound comes in where the song is). With nothing to put back
   it sends nothing until something plays. A reload keeps a waiting cue's countdown where it was.
   Left alone for weeks (a shop or Halloween window): a browser restart needs that one tap before
   the timetable reaches the box again (browsers only open the box's window from a tap). Until

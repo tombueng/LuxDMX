@@ -3,7 +3,8 @@
 // own copy gone) brings the song back with the cues, playing on where it is by now, the stage the
 // song's for now before anything goes out, and Play doesn't go to cue 1 (R40-5); after a reload
 // or a crash the song's look for now is on at once, not the one from before the page went, and the
-// song goes on from where it is when it really starts (R40-9).
+// song goes on from where it is when it really starts (R40-9), and from that very moment: a cue the
+// song passes while its sound is still waking goes out on time (R40-9b).
 import { describe, expect, it } from 'vitest';
 import { freshApp, smallShow } from './app.harness';
 import type { App } from './app.harness';
@@ -115,5 +116,39 @@ describe('a reload or a crash mid-song (R40-9)', () => {
     await wait(300);
     expect(app.timeline.playing).toBe(true);
     expect(app.timeline.position).toBeGreaterThan(25);
+  });
+
+  it('the song runs on from the first frame, even while the sound device is still waking (R40-9b)', async () => {
+    const first = await freshApp();
+    songShow(first.app);
+    first.app.timeline.seek(5);
+    await first.app.timeline.play(false);
+    first.tick(3);
+    first.app.savePlayback(performance.now() + 1e6);
+    first.app.timeline.pause();
+    // a sound device slow to wake (a headless browser, a Bluetooth speaker): play() waited up to
+    // 0.4 s for it after a reload, the stage stood on the resumed cue, and a cue the song passed in
+    // that time went out late (a frame or two of the cue before on the wire)
+    const Real = (globalThis as any).AudioContext;
+    (globalThis as any).AudioContext = class { state = 'suspended'; currentTime = 0; addEventListener() {} resume() { return new Promise(() => {}); } };
+    try {
+      // the crash: the song 0.25 s before its next cue by the time the page is back
+      const raw = JSON.parse(sessionStorage.getItem('luxdmx.seq.playing')!);
+      raw.data.tl.pos = 5; raw.data.at = Date.now() - 20_750;
+      sessionStorage.setItem('luxdmx.seq.playing', JSON.stringify(raw));
+      const T0 = raw.data.at - 5000;                                  // song time 0 on the wall clock
+      const again = await freshApp({ keepStorage: true });
+      const { app } = again;
+      // playing from the first frame, not once the sound has answered
+      expect(app.timeline.playing).toBe(true);
+      // past the next cue (the song's own moment, whatever the start took): the frame after the one
+      // in which the song stepped it (a frame goes out before the song's tick, as on the page)
+      const next = Math.ceil((Date.now() - T0) / 2000 + 1e-3) * 2000;
+      await wait(Math.max(0, T0 + next + 60 - Date.now()));
+      again.tick(2);
+      const cue = Math.floor((Date.now() - T0) / 2000);
+      expect(again.sent.at(-1)?.data[0]).toBe(cue + 1);
+      expect(app.engine.status('S').index).toBe(cue);
+    } finally { if (Real) (globalThis as any).AudioContext = Real; else delete (globalThis as any).AudioContext; }
   });
 });

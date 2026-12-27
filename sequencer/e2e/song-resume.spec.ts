@@ -5,7 +5,9 @@
 // the song comes back with the cues, playing on where it is by now, and after the one tap on
 // Connect the box gets that cue, never the one from before the restart; Play is a pause, not cue 1
 // (R40-5). A crash (CDP Page.crash) and the tab's Reload: the first frame after it is already the
-// song's cue for now, not 1.4 s of the look from before the crash (R40-9). (The app talks to the box
+// song's cue for now, not 1.4 s of the look from before the crash (R40-9), and every frame after it
+// too: the song runs on from the moment it's back, not once its sound has woken (a cue it passed
+// meanwhile went out up to 0.7 s late, a frame of the cue before: R40-9b). (The app talks to the box
 // over its web socket: Art-Net and sACN are the box's side, the same for both.)
 import type { Page } from '@playwright/test';
 import { history, openConnected, resetFake, test, expect } from './helpers';
@@ -38,7 +40,7 @@ const songAt = (page: Page) => page.evaluate(() => (window as any).__luxdmx.time
 async function wrong(t0: number, a: number, b = Date.now()) {
   const h = (await history(0, 1)).filter(([t]) => t >= a && t <= b);
   const off = h.filter(([t, v]) => { const exp = Math.floor((t - t0) / 2000) + 1, e = (t - t0) % 2000; return Math.abs(v - exp) > (e < 150 || e > 1850 ? 1 : 0); });
-  return { frames: h.length, wrong: off.length, first: h[0] };
+  return { frames: h.length, wrong: off.length, first: h[0], off: off.map(([t, v]) => ({ ms: t - a, v, exp: Math.floor((t - t0) / 2000) + 1, inCue: (t - t0) % 2000 })) };
 }
 
 test('R40-5 browser restart mid-song: the song comes back playing where it is by now; after Connect the box gets that cue, Play pauses', async ({ page, context }) => {
@@ -103,10 +105,11 @@ test('R40-9 a crash mid-song and the tab\'s Reload: the first frame after it is 
   const r = Date.now();
   await (bc as any).send('Target.sendMessageToTarget', { sessionId, message: JSON.stringify({ id: 1, method: 'Page.reload', params: {} }) });
   // frames again (the box's window stayed open and the reloaded app takes it back): from the first
-  // one, the song's cue for that moment (before R40-9: 9 frames, 1.4 s, of the crash-time cue)
+  // one, the song's cue for that moment (before R40-9: 9 frames, 1.4 s, of the crash-time cue; before
+  // R40-9b about one run in four had a frame of the cue before, 0.7 s after the song had passed it)
   await expect.poll(async () => (await wrong(t0, r)).frames, { timeout: 20000 }).toBeGreaterThan(12);
   const w = await wrong(t0, r);
-  expect(w.wrong).toBe(0);
+  expect(w.wrong, JSON.stringify(w.off)).toBe(0);
   expect(w.first[1]).toBeGreaterThan(4);                             // (past the crash-time cue)
   await bc.detach().catch(() => {});
 });
