@@ -1,5 +1,5 @@
 // Pyro, the review's cases (PY-1 to PY-9) for real: the app through a real LuxDMX Link (built from
-// link/, 1.6.0) to the stand-in fleet (test/fake-openfireworks.mjs), asserting on the fleet's fire
+// link/, 1.6.1) to the stand-in fleet (test/fake-openfireworks.mjs), asserting on the fleet's fire
 // log. Zero fires where none may come, exactly one where one is due:
 //   - the page stalled over a song's pyro moment (a long task on the main thread): nothing fires, the
 //     safety is down within the pyro's page-silence limit (PYRO_PAGE_SILENT_S) and a frame or two;
@@ -8,7 +8,8 @@
 //     first window's shot fires once;
 //   - Link's device set to "Both": one sender at the node (Art-Net), one fire per shot;
 //   - the same jack on Back and GO under a song's safety: once;
-//   - a cue's delay: the jack at the GO plus the delay.
+//   - a cue's delay: the jack at the GO plus the delay;
+//   - Link removed mid-run (PZ-5): the node's last values all 0, nothing after.
 // Its own Link and fleet on their own ports (the installed Link on 47920 is never touched).
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import type { Page } from '@playwright/test';
@@ -50,7 +51,7 @@ async function open(page: Page) {
   await page.getByRole('button', { name: 'Add a LuxDMX' }).click();
   await page.getByRole('button', { name: 'Art-Net / sACN from this computer' }).click();
   await expect.poll(() => A(page)(() => (window as any).__luxdmx.bridges.find((b: any) => b.host === 'link')?.state), { timeout: 10000 }).toBe('ready');
-  await expect.poll(() => A(page)(() => (window as any).__luxdmx.bridges.find((b: any) => b.host === 'link')?.version)).toBe('1.6.0');
+  await expect.poll(() => A(page)(() => (window as any).__luxdmx.bridges.find((b: any) => b.host === 'link')?.version)).toBe('1.6.1');
   await page.keyboard.press('Escape');
   await goLive(page);
   await A(page)(() => {
@@ -183,4 +184,23 @@ test('PY-9: a cue\'s delay: its jack at the GO plus the delay, once', async ({ p
   const l = await log();
   expect(l.fires.map((f) => `${f.node}:J${f.jack}`)).toEqual(['1:J1']);
   expect(Math.abs(l.fires[0].edge - go - 2000)).toBeLessThanOrEqual(2 * F + 15);
+});
+
+test('PZ-5: Link removed from the show mid-run (the safety up): the node\'s last values are safety 0, key 0, every fire 0', async ({ page }) => {
+  test.setTimeout(90_000);
+  await open(page); await arm(page);
+  await GO(page); await wait(2000);
+  let s = await state();
+  expect(s.nodes[0].last.slice(0, 2)).toEqual([178, 90]);
+  const n = s.counts.unicast;
+  await A(page)(() => (window as any).__luxdmx.removeDevice('link'));
+  await wait(600);
+  s = await state();
+  // (the window's zeros, then Link's own as the sockets go: at least three frames of zeros)
+  expect(s.counts.unicast - n).toBeGreaterThanOrEqual(3);
+  expect(s.nodes[0].last.every((v: number) => v === 0)).toBe(true);
+  const quiet = s.counts.unicast;
+  await wait(500);
+  expect((await state()).counts.unicast).toBe(quiet);                     // (and nothing after)
+  expect(await fired()).toEqual([]);
 });

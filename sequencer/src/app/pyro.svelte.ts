@@ -17,8 +17,8 @@ import { hasLocks } from './resume.svelte';
 import { playedItems } from '../model/tempomap';
 import { clockOf, type TimelineItem } from '../model/timeline';
 import type { Fixture, Show } from '../model/types';
-import type { PyroResult } from '../engine/pyro';
-import { isOpenFireworks, isPyro, JACK_SAID, jackUses, LEAD_S, NODE_STATE_SAID, NODES_PER_FIRE, overlaps, PULSE_S, PYRO_LATE_S, pyroUsable, REVALID_GAP_S, SEEN_CHECK_S, SHORT_LEAD_S, SKIP_SAID, songPlan, songWindowFrom, tooManyNodes, type JackState, type NodeHealth, type PyroShot, type SongPyroItem } from '../model/pyro';
+import { sourceOf, type PyroResult } from '../engine/pyro';
+import { CLOCK_QUIET_S, isOpenFireworks, isPyro, JACK_SAID, jackUses, LEAD_S, NODE_STATE_SAID, NODES_PER_FIRE, overlaps, PULSE_S, PYRO_LATE_S, pyroUsable, REVALID_GAP_S, SEEN_CHECK_S, SHORT_LEAD_S, SKIP_SAID, songPlan, songWindowFrom, tooManyNodes, type JackState, type NodeHealth, type PyroShot, type SongPyroItem } from '../model/pyro';
 import { applyResult, checkRun, finishRun, keepRuns, markSkipped, newRun, notOff, type PyroRunRecord } from '../model/pyroRuns';
 
 type App = typeof theApp;
@@ -36,6 +36,7 @@ export const PYRO_LOCK = 'luxdmx-pyro';
 const LOCK_RETRY_MS = 1000, LOCK_KEEP_MS = 3000;
 // after its last pyro moment (and the pulse) the song's safety goes down, not at the song's end
 const SONG_AFTER_S = PULSE_S + PYRO_LATE_S + 0.1;
+export const CLOCK_QUIET_SAID = 'Pyro: the MIDI clock the song follows went quiet. The safety is down until it ticks again';
 
 export class PyroDesk {
   constructor(private app: App) {}
@@ -51,15 +52,28 @@ export class PyroDesk {
   private songLast = -1;          // the song's last pyro moment still to come in this stretch (song s)
 
   // ---- the pyro lock (PYRO_LOCK): this window may send to the nodes
-  mine = $state(!hasLocks());     // (no Web Locks: nothing to share with, it's ours)
+  // Without Web Locks (an insecure http page, an older browser) there's no lock to share between
+  // the tabs, so none counts as held (PZ-7): a window that wants it may only ASK Link for the pyro
+  // universes (`asks`), and the gate opens only once Link's claim says they're ours. Link's one
+  // sender per universe is the real guard then; another window is said from Link's refusal.
+  mine = $state(false);
   other = $state(false);          // another window has it
+  private wants = false;
+  // this window may ask Link for the pyro universes: it holds the lock, or there are no locks and it wants it
+  get asks() { return hasLocks() ? this.mine : this.wants; }
   private lockFree: (() => void) | undefined;
   private lockAsking = false;
   private lockAskedAt = -1e9;
   private unwantedAt = -1;
   private lockNow(want: boolean) {
-    if (!hasLocks()) { this.mine = true; return; }
     const t = performance.now();
+    if (!hasLocks()) {
+      // (no lock: asking Link for as long as the lock would be held, the same moment more after)
+      this.mine = false;
+      if (want) { this.wants = true; this.unwantedAt = -1; }
+      else if (this.wants) { if (this.unwantedAt < 0) this.unwantedAt = t; if (t - this.unwantedAt > LOCK_KEEP_MS) { this.wants = false; this.unwantedAt = -1; } }
+      return;
+    }
     if (!want) {
       if (!this.mine) { this.other = false; return; }
       if (this.unwantedAt < 0) this.unwantedAt = t;
@@ -88,14 +102,18 @@ export class PyroDesk {
   private link() { return this.app.bridges.find((b) => b.host === LINK) as (ReturnType<App['bridges']['find']> & { state?: string; version?: string; pyroOk?: boolean; pyroOld?: boolean; claimOther?: boolean }) | undefined; }
 
   // ---- the show's nodes
-  private cache: { show: Show; rev: number; nodes: Fixture[]; unis: Set<number> } | null = null;
+  private cache: { show: Show; rev: number; nodes: Fixture[]; unis: Set<number>; at: Map<number, number[]> } | null = null;
   private scan() {
     const show = this.app.show, rev = this.app.rev;
     if (this.cache?.show === show && this.cache.rev === rev) return this.cache;
-    const nodes = show.fixtures.filter((f) => !f.absent && isPyro(this.app.modeOf(f.id)));
-    return (this.cache = { show, rev, nodes, unis: new Set(nodes.map((f) => f.universe)) });
+    const all = show.fixtures.filter((f) => isPyro(this.app.modeOf(f.id))), nodes = all.filter((f) => !f.absent);
+    const at = new Map<number, number[]>();
+    for (const f of all) at.set(f.universe, [...(at.get(f.universe) ?? []), f.address]);
+    return (this.cache = { show, rev, nodes, unis: new Set(nodes.map((f) => f.universe)), at });
   }
   get nodes(): Fixture[] { return this.scan().nodes; }
+  // every pyro node's universe and start addresses, absent ones too (Link is told; zeroed on letting go)
+  get addresses(): ReadonlyMap<number, readonly number[]> { return this.scan().at; }
   get universes(): ReadonlySet<number> { return this.scan().unis; }
   get has() { return this.nodes.length > 0; }
   name(id: string) { return this.app.show.fixtures.find((f) => f.id === id)?.name ?? 'a removed node'; }
@@ -113,14 +131,18 @@ export class PyroDesk {
   gate() {
     const a = this.app, link = this.link(), ready = link?.state === 'ready';
     const old = ready && !linkNewEnough(link?.version, LINK_PYRO);
-    a.engine.pyro.gate = { live: a.output === 'live' && !a.handedOver, link: ready && this.mine && link?.pyroOk === true, page: true, out: !a.quiet, other: (!this.mine && this.other) || !!link?.claimOther, oldLink: old };
+    a.engine.pyro.gate = { live: a.output === 'live' && !a.handedOver, link: ready && this.asks && link?.pyroOk === true, page: true, out: !a.quiet, other: (!this.asks && this.other) || !!link?.claimOther, oldLink: old };
   }
   // ... and after the song's tick: its window, the shots' results, the runs
   frame() {
     const a = this.app;
     const want = this.has && (a.engine.armed || Object.keys(this.runs).length > 0 || a.engine.pyro.keys().length > 0);
     this.lockNow(want);
-    a.thread.pyroMine(this.mine, this.other);
+    a.thread.pyroMine(this.asks, this.other);
+    // (the thread takes over sending: the jacks this page fired in the runs going on go with it, PZ-2)
+    const byThreadNow = this.threadSends();
+    if (byThreadNow && !this.wasThread) a.thread.pyroSpent(a.engine.pyro.spentNow());
+    this.wasThread = byThreadNow;
     if (!want) this.otherSaid = false;
     else if (a.thread.pyroSends ? a.thread.pyroClaim.other : this.link()?.claimOther) { if (!this.other) this.sayOther(); }
     if (!this.has && !Object.keys(this.runs).length && !this.songWindow) { this.pageSeen = a.engine.pyro.log.at(-1)?.n ?? this.pageSeen; return; }
@@ -142,8 +164,12 @@ export class PyroDesk {
   }
   onThread(safety: boolean, log: PyroResult[]) {
     this.threadSafety = safety;
+    // (what the thread fired is spent on this page's engine too: if the thread breaks and this page
+    // takes over mid-run, a jack still fires once a run, PZ-2)
+    for (const r of log) if (r.ok) this.app.engine.pyro.spend(r.fixture, r.jack, sourceOf(r.key));
     if (this.threadSends()) for (const r of log) this.result(r);
   }
+  private wasThread = false;
   // (the thread sends the pyro whenever there is one: output/host.svelte.ts pyroSends)
   private threadSends() { return this.app.thread.pyroSends; }
 
@@ -153,9 +179,18 @@ export class PyroDesk {
     if (!tl?.items.length) return [];
     return playedItems(tl).filter((i: TimelineItem) => i.do.do === 'pyro').map((i) => ({ id: i.id, at: i.at, shots: (i.do as { shots: PyroShot[] }).shots }));
   }
+  private clockQuiet = false;
   private song() {
     const P = this.app.timeline;
-    if (!P.playing) { if (this.songWindow) this.songPaused(); return; }
+    if (!P.playing) { this.clockQuiet = false; if (this.songWindow) this.songPaused(); return; }
+    // (a followed clock gone quiet: the safety down until it ticks again; then the window anew, PZ-8)
+    if (P.followed && this.app.clockSilent() > CLOCK_QUIET_S * 1000) {
+      if (!this.clockQuiet) { this.clockQuiet = true; if (this.songWindow && this.runs.song) ui.warn(`${CLOCK_QUIET_SAID}.`, 12000, { label: 'Pyro', run: () => (ui.modal = 'pyro') }); }
+      if (this.songWindow) this.closeSong();
+      this.seg = -1;
+      return;
+    }
+    this.clockQuiet = false;
     // (its last moment and the pulse through: the safety down, as a list's after its last shot)
     if (this.songWindow && P.segment === this.seg && P.clock > this.songLast + SONG_AFTER_S) this.closeSong();
     if (P.segment === this.seg) return;
@@ -211,7 +246,7 @@ export class PyroDesk {
     applyResult(this.runs[k], r);
     this.runs = { ...this.runs };
     if (!r.ok && r.why === 'early') this.sayEarly(r);
-    else if (!r.ok && r.why && ['late', 'stalled', 'again', 'other', 'oldlink'].includes(r.why)) this.saySkip(r);
+    else if (!r.ok && r.why && ['late', 'stalled', 'again', 'other', 'oldlink', 'gap'].includes(r.why)) this.saySkip(r);
   }
   private saySkip(r: PyroResult) {
     if (this.saidEarly.has(r.key)) return;

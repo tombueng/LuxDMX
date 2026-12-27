@@ -1179,6 +1179,8 @@ class App {
   // listens (that goes to the music, see tap()), moved nothing behind the owner's back.
   midiBpm = $state<number | null>(null);
   private midiClock = new MidiClock();
+  // how long the MIDI clock has been quiet, ms (app/pyro.svelte.ts: a followed clock gone quiet takes the safety down)
+  clockSilent(now = performance.now()) { return this.midiClock.silentFor(now); }
   clockIn(b: number, at: number, pos?: number) {
     // (Song Select picks the song whether or not the clock is followed: it's said on purpose, R40-3)
     if (b === 0xf3) { if (pos !== undefined) this.songFromMidi(pos, 'Song Select'); return; }
@@ -4828,7 +4830,7 @@ class App {
       }
     };
     // LuxDMX Link on this computer: Art-Net / sACN to any node (output/link.ts)
-    const out = host === LINK ? new LinkOutput(changed, () => this.show.outputs.devices.find((d) => d.host === LINK)?.proto, () => this.pyro.universes, () => !this.thread.pyroSends && this.pyro.mine) : new Bridge(host, changed);
+    const out = host === LINK ? new LinkOutput(changed, () => this.show.outputs.devices.find((d) => d.host === LINK)?.proto, () => this.pyro.universes, () => !this.thread.pyroSends && this.pyro.asks, () => this.pyro.addresses) : new Bridge(host, changed);
     b = out;
     out.onRelay = (d) => this.remote.handle(out, d);
     return out;

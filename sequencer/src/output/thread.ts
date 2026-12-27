@@ -11,13 +11,13 @@ import { Engine } from '../engine/engine';
 import { modeOf as modeIn, typeMap } from '../model/library';
 import { atmosAndMachines, zeroedFrames } from './safe';
 import { COMMANDS, type Command } from './commands';
-import { dmxMessage, due, linkFrame, linkRoutes as routesOf, setOutputs, type LinkProto, type Sent } from './wire';
+import { CLAIM_RETRY_MAX_MS, CLAIM_RETRY_MS, dmxMessage, due, linkClaim, linkFrame, linkPyro, linkRoutes as routesOf, setOutputs, ZERO_FRAMES, type LinkProto, type Sent } from './wire';
 import { Pace, pixelOnly } from './pace';
 import { isPixelType } from '../model/ledCurve';
 import { spansOf } from '../model/pixelLayout';
 import type { Fixture, FixtureMode, Show, Values } from '../model/types';
 import { due as dueItems, type TimelineItem } from '../model/timeline';
-import { isPyro, PYRO_PAGE_SILENT_S } from '../model/pyro';
+import { isPyro, PYRO_PAGE_SILENT_S, writeNode } from '../model/pyro';
 import { linkNewEnough, LINK_PYRO } from './wire';
 import type { PyroResult } from '../engine/pyro';
 
@@ -37,6 +37,7 @@ export type ToThread =
   | { t: 'link'; on: boolean; url: string; proto: LinkProto }
   | { t: 'alive' }                       // (every frame of the page: it's there, R40 pyro gate)
   | { t: 'pyroMine'; on: boolean; other: boolean }   // (this window may send to the pyro nodes: it holds the lock; other: another tab does)
+  | { t: 'pyroSpent'; spent: [string, string][] }    // (the jacks the page fired in the runs going on, as it hands over to this thread, PZ-2)
   | { t: 'bye'; frames: [number, Uint8Array][] };   // the page is going: its safe look, then nothing more
 export type FromThread =
   | { t: 'held'; held: Record<string, number> }
@@ -81,6 +82,8 @@ let modes = new Map<string, FixtureMode | undefined>();
 // The universes with a pyro node (model/pyro.ts): sent every frame to Link, not only on a change (the
 // node wants a steady stream, at least 20 a second), and only unicast to the nodes that play them
 let pyroUnis = new Set<number>();
+// every pyro node's universe and start addresses, absent ones too (told to Link, zeroed on letting go)
+let pyroAt = new Map<number, number[]>();
 let quiet = true, blind: Map<number, Uint8Array> | null = null, failing = false;
 let last: Map<number, Uint8Array> | null = null;
 const recent = new Map<number, number>();
@@ -100,11 +103,13 @@ let pageId = '';                  // the page's, for Link (output/link.ts PAGE_I
 // The pyro universes (Link 1.6.0 on): Link hands each to one connection at a time, the first to ask
 // (route "nodes") until it lets go or goes. This thread asks for them while its page holds the pyro
 // lock (`pyroMine`, app/pyro.svelte.ts) and sends a pyro universe only while Link says it's ours;
-// refused (another window has it, or our page's own socket for a moment), it asks again every
-// CLAIM_RETRY_MS. A Link older than 1.6.0 gets no pyro universe at all.
-const CLAIM_RETRY_MS = 100;
+// refused (another window has it, or our page's own socket for a moment), it asks again with a claim
+// alone (Link 1.6.1, never all its routes again), after CLAIM_RETRY_MS, doubling up to
+// CLAIM_RETRY_MAX_MS, and at once when Link says it's free. A Link older than 1.6.1 gets no pyro
+// universe at all. Letting one go (the lock, Link switched off, the page going): ZERO_FRAMES frames
+// with the nodes at 0 first (and Link sends its own when this socket goes).
 const link = { on: false, url: '', proto: 'artnet' as LinkProto, ws: null as WebSocket | null, ready: false, version: '', unis: new Set<number>(), sentProto: '', sent: new Map() as Sent, retry: 0,
-  claimed: new Set<number>(), other: false, askedAt: -1e9, said: '' };
+  claimed: new Set<number>(), other: false, askedAt: -1e9, wait: CLAIM_RETRY_MS, said: '', pyroSaid: '' };
 let pyroMine = false, pyroOtherTab = false;
 function linkOpen() {
   if (!link.on || (link.ws && link.ws.readyState <= 1)) return;
@@ -117,12 +122,12 @@ function linkOpen() {
     if (typeof e.data !== 'string') return;
     let m: { type?: string; version?: string; uni?: number; ok?: boolean; page?: string };
     try { m = JSON.parse(e.data); } catch { return; }
-    if (m.type === 'hello') { link.ready = true; link.version = m.version ?? ''; link.sent.clear(); link.claimed.clear(); if (pageId) ws.send(JSON.stringify({ type: 'page', id: pageId })); linkRoutes(); tellClaim(); }
+    if (m.type === 'hello') { link.ready = true; link.version = m.version ?? ''; link.sent.clear(); link.claimed.clear(); link.pyroSaid = ''; if (pageId) ws.send(JSON.stringify({ type: 'page', id: pageId })); linkRoutes(); tellClaim(); }
     else if (m.type === 'claim' && typeof m.uni === 'number') {
-      if (m.ok) { link.claimed.add(m.uni); link.other = false; }
+      if (m.ok) { link.claimed.add(m.uni); link.other = false; link.wait = CLAIM_RETRY_MS; }
       else { link.claimed.delete(m.uni); link.other = m.page !== pageId; }
       tellClaim();
-    } else if (m.type === 'free' && pyroMine && pyroUnis.has(m.uni as number)) linkRoutes();
+    } else if (m.type === 'free' && pyroAsk().has(m.uni as number)) { link.wait = CLAIM_RETRY_MS; claimAgain(); }
   };
   ws.onclose = () => { if (link.ws === ws) { link.ws = null; link.ready = false; link.claimed.clear(); engine.pyro.gate = { ...engine.pyro.gate, link: false }; tellClaim(); if (link.on) link.retry = setTimeout(linkOpen, 2500) as unknown as number; } };
 }
@@ -133,12 +138,32 @@ const pyroOurs = () => [...pyroUnis].every((u) => link.claimed.has(u));
 function linkRoutes() {
   if (!link.ready || link.ws?.readyState !== 1) return;
   link.sentProto = link.proto;
-  link.askedAt = performance.now();
+  link.askedAt = performance.now(); link.wait = CLAIM_RETRY_MS;
   const ask = pyroAsk();
+  // (Link 1.6.1: every pyro node's universe, so it never sends one but from its holder)
+  const ps = linkPyro([...pyroAt.keys()].sort((a, b) => a - b));
+  if (ps !== link.pyroSaid) { link.pyroSaid = ps; if (!linkOld()) link.ws.send(ps); }
+  // (one we hold and let go now: the nodes at 0 first, ZERO_FRAMES frames)
+  for (const u of link.claimed) if (!ask.has(u)) zeros(u);
   // (a pyro universe we don't ask for isn't in the routes at all: nothing of it goes from here)
   link.ws.send(routesOf(new Set([...[...link.unis].filter((u) => !pyroUnis.has(u)), ...ask]), link.proto, ask));
   // (what we don't ask for any more isn't ours: Link let it go with these routes)
   for (const u of link.claimed) if (!ask.has(u)) link.claimed.delete(u);
+}
+// refused: a claim alone for what isn't ours yet (PZ-6: never all the routes again), waiting longer each time
+function claimAgain() {
+  if (!link.ready || link.ws?.readyState !== 1) return;
+  link.askedAt = performance.now();
+  for (const u of pyroAsk()) if (!link.claimed.has(u)) link.ws.send(linkClaim(u, link.proto));
+}
+// a held pyro universe about to be let go: its last frame with every node at 0 (safety, key, every
+// fire), ZERO_FRAMES times, while it's still ours
+function zeros(uni: number) {
+  if (!link.claimed.has(uni) || link.ws?.readyState !== 1) return;
+  const b = (link.sent.get(uni)?.data ?? new Uint8Array(512)).slice();
+  for (const at of pyroAt.get(uni) ?? []) writeNode(b, at - 1, false, new Set());
+  for (let i = 0; i < ZERO_FRAMES; i++) link.ws.send(linkFrame(uni, b));
+  link.sent.set(uni, { data: b, at: performance.now() });
 }
 function tellClaim() {
   const c = { t: 'claim' as const, ok: pyroUnis.size > 0 && pyroOurs() && link.ready, other: link.other, old: linkOld() };
@@ -263,7 +288,7 @@ function frame() {
   // the pyro's gate as this thread sends (engine/pyro.ts): on stage, Link's socket up, the page heard from
   // (and the pyro universes ours at Link, this window holding the pyro lock; the page heard from
   // lately, PYRO_SILENT_MS, not the machines' 5 s)
-  if (pyroMine && link.ready && !linkOld() && pyroUnis.size && !pyroOurs() && t0 - link.askedAt > CLAIM_RETRY_MS) linkRoutes();
+  if (pyroMine && link.ready && !linkOld() && pyroUnis.size && !pyroOurs() && t0 - link.askedAt > link.wait) { claimAgain(); link.wait = Math.min(CLAIM_RETRY_MAX_MS, link.wait * 2); }
   engine.pyro.gate = { live: !blind, link: link.on && link.ready && pyroMine && pyroOurs(), page: t0 - heardAt <= PYRO_SILENT_MS, out: !quiet, other: (!pyroMine && pyroOtherTab) || link.other, oldLink: linkOld() };
   stepSong();
   try { frames = engine.tick().frames; failing = false; tellHeld(); } catch (e) {
@@ -319,7 +344,13 @@ self.onmessage = (e: MessageEvent<ToThread>) => {
       const types = typeMap(s);
       modes = new Map(s.fixtures.map((f: Fixture) => [f.id, modeIn(types.get(f.typeId), f.mode)]));
       pixelUnis = s.fixtures.filter((f) => !f.absent).map((f) => { const m = modes.get(f.id); return { universes: spansOf(f, m).map((x) => x.universe), pixel: isPixelType(types.get(f.typeId), m) }; });
-      { const pu = new Set(s.fixtures.filter((f) => !f.absent && isPyro(modes.get(f.id))).map((f) => f.universe)); if ([...pu].join() !== [...pyroUnis].join()) { pyroUnis = pu; linkRoutes(); tellClaim(); } }
+      {
+        const pf = s.fixtures.filter((f) => isPyro(modes.get(f.id)));
+        pyroAt = new Map();
+        for (const f of pf) pyroAt.set(f.universe, [...(pyroAt.get(f.universe) ?? []), f.address]);
+        const pu = new Set(pf.filter((f) => !f.absent).map((f) => f.universe));
+        if ([...pu].join() !== [...pyroUnis].join() || linkPyro([...pyroAt.keys()].sort((a, b) => a - b)) !== link.pyroSaid) { pyroUnis = pu; linkRoutes(); tellClaim(); }
+      }
       for (const p of ports.values()) p.pix = pixelOnly(pixelUnis, p.pixels);
       break;
     }
@@ -381,15 +412,18 @@ self.onmessage = (e: MessageEvent<ToThread>) => {
         p.port.close();
       }
       ports.clear();
-      if (link.on) for (const [uni, data] of m.frames) linkSend(uni, data, performance.now());
+      // (a pyro universe's safe look ZERO_FRAMES times: the node takes the safety down with the first)
+      if (link.on) for (const [uni, data] of m.frames) for (let i = 0; i < (pyroUnis.has(uni) ? ZERO_FRAMES : 1); i++) linkSend(uni, data, performance.now());
       self.close();
       break;
     }
     case 'alive': break;
     case 'pyroMine': pyroOtherTab = m.other; if (m.on !== pyroMine) { pyroMine = m.on; linkRoutes(); tellClaim(); } break;
+    case 'pyroSpent': engine.pyro.spendAll(m.spent); break;
     case 'link':
       link.on = m.on; link.url = m.url; link.proto = m.proto;
-      if (m.on) linkOpen(); else { clearTimeout(link.retry); link.ws?.close(); link.ws = null; link.ready = false; link.claimed.clear(); tellClaim(); }
+      // (switched off: the held pyro universes' nodes at 0 first, then the socket shut)
+      if (m.on) linkOpen(); else { clearTimeout(link.retry); for (const u of link.claimed) zeros(u); link.ws?.close(); link.ws = null; link.ready = false; link.claimed.clear(); tellClaim(); }
       break;
   }
 };

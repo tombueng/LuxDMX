@@ -7,7 +7,7 @@ import Ajv2020 from 'ajv/dist/2020';
 import {
   cleanShots, DEFAULT_UNIVERSE, FIRE_CH, FIRE_HIGH, FIRE_LOW, FIRE_ON, FOOTPRINT, fromHex, healthOf, isOpenFireworks, isWriteProtect, JACKS, KEY_CH, KEY_ON,
   LEAD_S, MIN_FPS, NR_WRITE_PROTECT, openFireworksType, parsePyroStatus, PULSE_S, pyroUsable, REVALID_GAP_S, REVALID_S, SAFETY_CH, SAFETY_ON, SAFETY_STABLE_S,
-  SAFETY_WINDOW, SHORT_LEAD_S, PYRO_LATE_S, jackUses, shotsSaid, overlaps, tooManyNodes, defaultAddress, NODES_PER_FIRE, songPlan, songWindowFrom, writeNode, PID_PYRO_STATUS, RDM_MODEL,
+  SAFETY_WINDOW, SHORT_LEAD_S, PYRO_LATE_S, PYRO_FRAME_S, STREAM_RESET_S, NO_FRAME_S, SAFETY_OFF, KEY_OFF, jackUses, shotsSaid, overlaps, tooManyNodes, defaultAddress, NODES_PER_FIRE, songPlan, songWindowFrom, writeNode, PID_PYRO_STATUS, RDM_MODEL,
 } from './pyro';
 import { PyroRun } from '../engine/pyro';
 import { applyResult, checkRun, cleanRuns, finishRun, keepRuns, markSkipped, newRun, notOff, RUNS_MAX } from './pyroRuns';
@@ -291,6 +291,89 @@ describe('the engine\'s safety and shots (engine/pyro.ts)', () => {
   });
 });
 
+// the second review (PZ-2..PZ-4): every frame handed to the output, as a sender does
+describe('the stream to the node, lateness, a jack across a hand-over (engine/pyro.ts, review 2)', () => {
+  // (live: a frame worked out AND handed every frame, the stream as the node sees it)
+  const sending = () => {
+    const r = rig();
+    const wire: { t: number; d: number[] }[] = [];
+    const live = (s: number) => { const end = r.now() + s - 1e-9; while (r.now() < end) { r.step(F); wire.push({ t: r.now(), d: [...r.frames().slice(0, FOOTPRINT)] }); } };
+    // (nothing at all for `s`: the page or the thread stalled, no frame worked out, none sent)
+    const stall = (s: number) => r.set(r.now() + s);
+    const said = () => r.p.log.map((x) => `${x.jack}:${x.ok ? 'fired' : x.why}`);
+    return { ...r, wire, live, stall, said };
+  };
+  it('PZ-3: the margin is under the node\'s own reset (2 s, checked every ~20 ms)', () => {
+    expect(STREAM_RESET_S).toBeLessThan(NO_FRAME_S - 0.1);
+  });
+  it('PZ-3: a gap up to STREAM_RESET_S: the node keeps its safety and edges, a shot right after fires', () => {
+    const r = sending(); r.p.open('w', r.now()); r.live(LEAD_S + 0.2);
+    r.stall(1.0); r.live(F);
+    expect(r.fire([1])[0].ok).toBe(true);
+    r.live(0.1);
+    expect(r.said()).toEqual(['1:fired']);
+  });
+  it('PZ-3: a gap over STREAM_RESET_S: a frame at safety 0, then up again; the next shot only after the short lead, else "gap"', () => {
+    const r = sending(); r.p.open('w', r.now()); r.live(LEAD_S + 0.2);
+    const from = r.wire.length;
+    r.stall(STREAM_RESET_S + 0.1);
+    // (a GO arriving with the first frame after it: the engine still thinks the safety is up)
+    expect(r.fire([1])[0].ok).toBe(true);
+    r.live(F);
+    expect(r.wire[from].d.slice(0, 2)).toEqual([SAFETY_OFF, KEY_OFF]);                       // (down, said to the node)
+    expect(r.wire[from].d.slice(FIRE_CH).every((v) => v === 0)).toBe(true);
+    r.live(SHORT_LEAD_S / 2);
+    expect(r.fire([2])[0].why).toBe('gap');
+    r.live(SHORT_LEAD_S);
+    expect(r.fire([3])[0].ok).toBe(true);
+    r.live(0.1);
+    expect(r.said()).toEqual(['1:gap', '2:gap', '3:fired']);
+    // every frame after the gap carries the fire channels at 0 until J3 (an edge, never a 255 straight away)
+    const first = r.wire.findIndex((f, i) => i >= from && f.d[FIRE_CH + 2] === FIRE_ON);
+    expect(first - from).toBeGreaterThanOrEqual(Math.round(SHORT_LEAD_S / F));
+    expect(r.wire.slice(from, first).every((f) => f.d.slice(FIRE_CH).every((v) => v === 0))).toBe(true);
+  });
+  it('PZ-3: frames worked out but none handed for over 10 s (Link refusing): the full lead after, not the short one', () => {
+    const r = sending(); r.p.open('w', r.now()); r.live(LEAD_S + 0.2);
+    r.step(REVALID_GAP_S + 0.5);                                              // (worked out, never sent)
+    r.live(0.5);
+    expect(r.fire([1])[0].why).toBe('gap');
+    r.live(LEAD_S); expect(r.fire([2])[0].ok).toBe(true);
+  });
+  it('PZ-4: a shot asked for 30-49 ms after its moment fires whatever the output frame\'s phase; 51 ms is late', () => {
+    for (const late of [0.03, 0.04, 0.049]) for (const phase of [0.001, 0.012, 0.024]) {
+      const r = sending(); r.p.open('w', r.now()); r.live(LEAD_S + 0.2);
+      r.set(r.now() + phase);
+      r.p.realNow = () => r.now();
+      expect(r.fire([1], true, false, r.now() - late)[0].ok).toBe(true);
+      r.set(r.now() + F - phase - 1e-6); r.wire.push({ t: r.now(), d: [] });
+      r.p.frame(r.now(), true, false); r.frames();
+      expect(r.said(), `late ${late} phase ${phase}`).toEqual(['1:fired']);
+    }
+    const r = sending(); r.p.open('w', r.now()); r.live(LEAD_S + 0.2);
+    r.p.realNow = () => r.now();
+    expect(r.fire([2], true, false, r.now() - PYRO_LATE_S - 0.001)[0].why).toBe('late');
+  });
+  it('PZ-4: decided in time but its output frame built more than PYRO_LATE_S + PYRO_FRAME_S after its moment: "late"', () => {
+    const r = sending(); r.p.open('w', r.now()); r.live(LEAD_S + 0.2);
+    r.p.realNow = () => r.now();
+    r.fire([1], true, false, r.now() - 0.02);
+    r.set(r.now() + PYRO_LATE_S + PYRO_FRAME_S - 0.02 + 0.005);               // (the output frame came too late)
+    r.p.frame(r.now(), true, false); r.frames();
+    expect(r.said()).toEqual(['1:late']);
+  });
+  it('PZ-2: a jack another engine fired (spend / spendAll) is "again" here, until the run is forgotten', () => {
+    const r = sending(); r.p.open('list:L', r.now()); r.live(LEAD_S + 0.2);
+    r.p.spend('N', 1, 'list:L');
+    r.p.spendAll([['N:2', 'song'], [5 as never, 'x']]);
+    expect(r.fire([1], true, false, r.now(), 'cue:L:c3')[0].why).toBe('again');
+    expect(r.fire([2], true, false, r.now(), 'song:p')[0].why).toBe('again');
+    expect(r.p.spentNow()).toEqual([['N:1', 'list:L'], ['N:2', 'song']]);
+    r.p.forget('list:L');
+    expect(r.fire([1], true, false, r.now(), 'cue:L:c3')[0].ok).toBe(true);
+  });
+});
+
 describe('a jack on more than one cue or moment (it fires once a run)', () => {
   it('found across cue lists and the song, with where', () => {
     const show = { cueLists: [{ id: 'L', name: 'Show', cues: [{ id: 'a', name: 'Bang', pyro: [{ fixture: 'N', jack: 1 }] }, { id: 'b', pyro: [{ fixture: 'N', jack: 2 }] }] }],
@@ -361,10 +444,14 @@ describe('one writer: nothing else puts a value on a node\'s channels', () => {
   // (the code, not its comments)
   const read = (f: string) => fs.readFileSync(f, 'utf8').split('\n').filter((l) => !/^\s*(\/\/|\*|<!--)/.test(l)).join('\n');
   const files = (d: string): string[] => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(`${d}/${e.name}`) : /\.(ts|svelte)$/.test(e.name) && !/\.test\.ts$/.test(e.name) ? [`${d}/${e.name}`] : []));
-  it('writeNode is called by engine/pyro.ts (the frame) and output/safe.ts (only ever down, safety off)', () => {
+  it('writeNode is called by engine/pyro.ts (the frame), and only ever down (safety off) by output/safe.ts and the zeros before a pyro universe is let go (output/thread.ts, output/link.ts)', () => {
     const callers = files('src').filter((f) => /\bwriteNode\(/.test(read(f)) && !f.endsWith('model/pyro.ts'));
-    expect(callers.sort()).toEqual(['src/engine/pyro.ts', 'src/output/safe.ts']);
+    expect(callers.sort()).toEqual(['src/engine/pyro.ts', 'src/output/link.ts', 'src/output/safe.ts', 'src/output/thread.ts']);
     expect(read('src/output/safe.ts')).toMatch(/writeNode\(d, f\.address - 1, false, new Set\(\)\)/);
+    for (const f of ['src/output/thread.ts', 'src/output/link.ts']) {
+      const calls = read(f).match(/writeNode\([^)]*\)/g) ?? [];
+      expect(calls).toEqual(['writeNode(b, at - 1, false, new Set()']);
+    }
   });
   it('FIRE_ON and SAFETY_ON are used only by the writer', () => {
     for (const k of ['FIRE_ON', 'SAFETY_ON', 'KEY_ON']) expect(files('src').filter((f) => new RegExp(`\\b${k}\\b`).test(read(f)))).toEqual(['src/model/pyro.ts']);

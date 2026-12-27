@@ -4,11 +4,13 @@
 // the internet, like the app on GitHub Pages, Chrome first asks whether the site may reach devices
 // on the local network: see `access`.) Frames go out as the LuxDMX bridge takes them ('D' frames).
 import { Bridge, portsOf } from './bridge';
-import { due, linkFrame, linkNewEnough, linkRoutes, LINK_PYRO, type LinkProto } from './wire';
+import { CLAIM_RETRY_MAX_MS, CLAIM_RETRY_MS, due, linkClaim, linkFrame, linkNewEnough, linkPyro, linkRoutes, LINK_PYRO, ZERO_FRAMES, type LinkProto } from './wire';
+import { writeNode } from '../model/pyro';
 import type { PortInfo } from '../model/ledCurve';
 import type { RdmReply, RdmRequest } from '../rdm/types';
 
 export const LINK = 'link';
+const NO_NODES: ReadonlyMap<number, readonly number[]> = new Map();
 // (dev builds only: an e2e points the app at a Link of its own on another port, so an installed
 // Link on this computer is left alone; e2e/pyro.spec.ts. A build for people always uses 47920)
 const devLink = import.meta.env?.DEV ? (globalThis as { __luxdmxLink?: unknown }).__luxdmxLink : undefined;
@@ -37,7 +39,9 @@ export class LinkOutput extends Bridge {
   // pyroUnis: the universes of the show's pyro nodes (sent every frame, unicast to their nodes only)
   // pyroMine: this page sends them (no output thread, and this window holds the pyro lock): only
   // then are they asked for and sent; otherwise nothing of them goes from this socket
-  constructor(changed: () => void, private wantedProto: () => LinkProto | undefined = () => undefined, private pyroUnis: () => ReadonlySet<number> = () => new Set(), private pyroMine: () => boolean = () => false) {
+  // pyroAt: every pyro node's universe and start addresses, absent ones too (told to Link, so it never
+  // sends them but from their holder; zeroed when one is let go)
+  constructor(changed: () => void, private wantedProto: () => LinkProto | undefined = () => undefined, private pyroUnis: () => ReadonlySet<number> = () => new Set(), private pyroMine: () => boolean = () => false, private pyroAt: () => ReadonlyMap<number, readonly number[]> = () => NO_NODES) {
     super(LINK, changed);
     this.name = 'This computer (Art-Net / sACN)';
     this.usesWindow = false;
@@ -58,13 +62,13 @@ export class LinkOutput extends Bridge {
       try { m = JSON.parse(e.data); } catch { return; }
       // (a node that answers with no outputs says universes: null)
       const fix = (ns?: LinkNode[]) => (ns ?? []).map((n) => ({ ...n, universes: n.universes ?? [], pixelPorts: portsOf(n.pixelPorts) }));
-      if (m.type === 'hello') { this.version = m.version ?? ''; this.nodes = fix(m.nodes); this.sent.clear(); this.claimed.clear(); ws.send(JSON.stringify({ type: 'page', id: PAGE_ID })); this.routes(); this.set('ready'); }
+      if (m.type === 'hello') { this.version = m.version ?? ''; this.nodes = fix(m.nodes); this.sent.clear(); this.claimed.clear(); this.pyroSaid = ''; this.atSent = null; ws.send(JSON.stringify({ type: 'page', id: PAGE_ID })); this.routes(); this.set('ready'); }
       // (Link 1.6: a pyro universe ours, or another connection's; let go by somebody: ask again)
       else if (m.type === 'claim' && typeof (m as { uni?: number }).uni === 'number') {
         const c = m as { uni: number; ok?: boolean; page?: string };
-        if (c.ok) { this.claimed.add(c.uni); this.claimOther = false; } else { this.claimed.delete(c.uni); this.claimOther = c.page !== PAGE_ID; }
+        if (c.ok) { this.claimed.add(c.uni); this.claimOther = false; this.wait = CLAIM_RETRY_MS; } else { this.claimed.delete(c.uni); this.claimOther = c.page !== PAGE_ID; }
         this.changedNow();
-      } else if (m.type === 'free') { if (this.pyroMine()) this.routes(); }
+      } else if (m.type === 'free') { if (this.pyroAsk().has((m as { uni?: number }).uni ?? -1)) { this.wait = CLAIM_RETRY_MS; this.claimAgain(); } }
       else if (m.type === 'nodes') { this.nodes = fix(m.nodes); this.changedNow(); }
       else if (m.type === 'stats') { this.fps = Math.max(0, ...Object.values(m.fps ?? {}), 0); this.changedNow(); }
       else if (m.type === 'rdm') this.rdmAnswer(m as Parameters<Bridge['rdmAnswer']>[0]);
@@ -84,7 +88,8 @@ export class LinkOutput extends Bridge {
   }
   private later() { if (this.wanted) this.retry = setTimeout(() => this.open(), 2500); }
   private changedNow() { this.set(this.state); }
-  close() { this.wanted = false; clearTimeout(this.retry); this.ws?.close(); this.ws = null; this.set('closed'); }
+  // (switched off: the held pyro universes' nodes at 0 first, ZERO_FRAMES frames, then the socket shut)
+  close() { this.wanted = false; clearTimeout(this.retry); for (const u of this.claimed) this.zeros(u); this.claimed.clear(); this.ws?.close(); this.ws = null; this.set('closed'); }
   owns() { return false; }
   adopt() { /* nothing to adopt: it isn't a window */ }
   // every universe goes to Link; it knows which nodes play which
@@ -98,6 +103,9 @@ export class LinkOutput extends Bridge {
   private claimed = new Set<number>();
   claimOther = false;                       // another window holds one of them
   private askedAt = -1e9;
+  private wait = CLAIM_RETRY_MS;      // how long a refused claim waits before it's asked again (doubling)
+  private pyroSaid = '';
+  private atSent: ReadonlyMap<number, readonly number[]> | null = null;
   // Link too old to be given a pyro universe (it would send it where it shouldn't, PY-13)
   get pyroOld() { return this.state === 'ready' && !linkNewEnough(this.version, LINK_PYRO); }
   // every pyro universe of the show ours at Link (this socket sends them)
@@ -108,18 +116,38 @@ export class LinkOutput extends Bridge {
     this.sentProto = this.proto;
     const p = this.pyroUnis(), ask = this.pyroAsk();
     this.sentNodes = [...ask].join();
-    this.askedAt = performance.now();
+    this.askedAt = performance.now(); this.wait = CLAIM_RETRY_MS;
+    // (Link 1.6.1: every pyro node's universe, so it never sends one but from its holder)
+    this.atSent = this.pyroAt();
+    const ps = linkPyro([...this.atSent.keys()].sort((a, b) => a - b));
+    if (ps !== this.pyroSaid) { this.pyroSaid = ps; if (!this.pyroOld) this.ws.send(ps); }
+    // (one we hold and let go now: its nodes at 0 first)
+    for (const u of this.claimed) if (!ask.has(u)) this.zeros(u);
     // (a pyro universe this socket doesn't send isn't in its routes at all)
     this.ws.send(linkRoutes(new Set([...[...this.universes].filter((u) => !p.has(u)), ...ask]), this.proto, ask));
     for (const u of this.claimed) if (!ask.has(u)) this.claimed.delete(u);
+  }
+  // refused: a claim alone for what isn't ours yet, never all the routes again (PZ-6)
+  private claimAgain() {
+    if (this.ws?.readyState !== 1) return;
+    this.askedAt = performance.now();
+    for (const u of this.pyroAsk()) if (!this.claimed.has(u)) this.ws.send(linkClaim(u, this.proto));
+  }
+  // a held pyro universe about to be let go: its last frame with every node at 0, ZERO_FRAMES times
+  private zeros(uni: number) {
+    if (!this.claimed.has(uni) || this.ws?.readyState !== 1) return;
+    const b = (this.sent.get(uni)?.data ?? new Uint8Array(512)).slice();
+    for (const at of this.pyroAt().get(uni) ?? []) writeNode(b, at - 1, false, new Set());
+    for (let i = 0; i < ZERO_FRAMES; i++) this.ws.send(linkFrame(uni, b));
+    this.sent.set(uni, { data: b, at: performance.now() });
   }
   private sentNodes = '';
   // (true: the frame went to Link)
   send(uni: number, data: Uint8Array, now = performance.now()): boolean {
     if (this.state !== 'ready' || this.ws?.readyState !== 1) return false;
     const p = this.pyroUnis(), ask = this.pyroAsk();
-    if (this.proto !== this.sentProto || [...ask].join() !== this.sentNodes) this.routes();       // (Undo, another show, a node patched, the lock)
-    else if (ask.size && ![...ask].every((u) => this.claimed.has(u)) && now - this.askedAt > 100) this.routes();   // (refused: asked again)
+    if (this.proto !== this.sentProto || [...ask].join() !== this.sentNodes || this.pyroAt() !== this.atSent) this.routes();       // (Undo, another show, a node patched, the lock)
+    else if (ask.size && ![...ask].every((u) => this.claimed.has(u)) && now - this.askedAt > this.wait) { this.claimAgain(); this.wait = Math.min(CLAIM_RETRY_MAX_MS, this.wait * 2); }   // (refused: asked again, a claim alone)
     if (p.has(uni)) {
       // (a pyro node's universe: only while it's ours, every frame, the node wants a steady stream)
       if (!ask.has(uni) || !this.claimed.has(uni)) return false;

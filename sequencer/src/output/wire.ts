@@ -67,8 +67,21 @@ export type LinkProto = 'artnet' | 'sacn' | 'both';
 // device is set to sACN alone, never both (two senders at the node, every jack would fire twice))
 export const pyroProto = (proto: LinkProto): 'artnet' | 'sacn' => (proto === 'sacn' ? 'sacn' : 'artnet');
 export const linkRoutes = (unis: Iterable<number>, proto: LinkProto, nodes: ReadonlySet<number> = new Set()) => JSON.stringify({ type: 'routes', routes: [...unis].map((uni) => (nodes.has(uni) ? { uni, proto: pyroProto(proto), to: 'nodes' } : { uni, proto, to: 'auto' })) });
-// Link from this version on is given pyro universes (one sender per universe, one protocol)
-export const LINK_PYRO = '1.6.0';
+// (Link 1.6.1: a refused window asks again for a pyro universe with a claim alone, not all its routes:
+// Link's routes are per connection now, but a claim every 100 ms needn't resend them)
+export const linkClaim = (uni: number, proto: LinkProto) => JSON.stringify({ type: 'claim', uni, proto: pyroProto(proto) });
+// (Link 1.6.1: the universes of the show's pyro nodes, absent ones too, said on every hello and change:
+// Link never sends one of them but from its holder, not even as a light universe another page plays)
+export const linkPyro = (unis: Iterable<number>) => JSON.stringify({ type: 'pyro', unis: [...unis] });
+// Link from this version on is given pyro universes (one sender per universe, one protocol; 1.6.1:
+// nothing else ever reaches a pyro node, zeros when a universe is let go, a claim alone to ask again)
+export const LINK_PYRO = '1.6.1';
+// how long a refused claim waits before it's asked again: doubling from the first to the last (a
+// "free" from Link asks at once)
+export const CLAIM_RETRY_MS = 100, CLAIM_RETRY_MAX_MS = 2000;
+// how many frames of safety 0, key 0 and every fire 0 go to a pyro universe before it's let go (the
+// lock let go, Link switched off, the page closing): the node takes the safety down with the first
+export const ZERO_FRAMES = 3;
 // version v at least `than` (an empty or unreadable one isn't)
 export function linkNewEnough(v: string | undefined, than: string): boolean {
   if (!v || !/^\d+(\.\d+)*$/.test(v)) return false;

@@ -16,7 +16,7 @@ async function pyroApp(opts: { pyroFirst?: boolean; armed?: boolean } = {}) {
   const app = r.app as App;
   const wire: Frame[] = [];
   const link: any = {
-    state: 'ready', host: 'link', version: '1.6.0', pyroOk: true, pixels: [], outputs: [], lostAt: 0,
+    state: 'ready', host: 'link', version: '1.6.1', pyroOk: true, pixels: [], outputs: [], lostAt: 0,
     wants: () => true, reaches() { return true; },
     send: (uni: number, data: Uint8Array) => { if (uni === 100) wire.push({ t: performance.now(), d: [...data.slice(0, 26)] }); return true; },
     relay() {}, close() {}, open() {}, rdm: async () => ({ ok: false, error: 'timeout' }),
@@ -37,6 +37,9 @@ async function pyroApp(opts: { pyroFirst?: boolean; armed?: boolean } = {}) {
   const last = () => wire[wire.length - 1]?.d ?? [];
   // the frames a jack was at 255 in, and when the first one went
   const fired = (j: number) => wire.filter((f) => f.d[FIRE_CH + j - 1] === FIRE_ON);
+  // (one frame first: armed, the window asks Link for the pyro universes in its frame; no Web Locks
+  // here, so nothing counts as this window's before that, PZ-7)
+  tick();
   return { app, wire, link, tick, secs, last, fired };
 }
 const anyFire = (wire: Frame[]) => wire.some((f) => f.d.slice(FIRE_CH).some((v) => v > 0));
@@ -253,12 +256,12 @@ describe('before and after', () => {
     expect(run.warnings.some((w: string) => /no RDM answer/.test(w))).toBe(true);
     expect(h.last()[0]).toBe(SAFETY_ON);
   });
-  it('an old Link (before 1.6.0) gets no pyro at all: said, no safety, every shot skipped "oldlink"', async () => {
-    for (const v of ['1.4.0', '1.5.0', '']) {
+  it('an old Link (before 1.6.1, 1.6.0 too) gets no pyro at all: said, no safety, every shot skipped "oldlink"', async () => {
+    for (const v of ['1.4.0', '1.5.0', '1.6.0', '']) {
       const h = await pyroApp();
       h.link.version = v;
       const w = await h.app.pyro.warnBefore({ shots: [], name: 'x' } as any);
-      expect(w.some((x: string) => x.startsWith('LuxDMX Link 1.6.0 needed for pyro'))).toBe(true);
+      expect(w.some((x: string) => x.startsWith('LuxDMX Link 1.6.1 needed for pyro'))).toBe(true);
       h.app.go('L'); h.secs(2); h.app.go('L'); h.secs(1);
       expect(h.wire.some((f) => f.d[0] > 0)).toBe(false); expect(anyFire(h.wire)).toBe(false);
       expect(h.app.engine.pyro.log.map((r: any) => r.why)).toEqual(['oldlink']);

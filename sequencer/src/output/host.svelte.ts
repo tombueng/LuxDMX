@@ -99,6 +99,8 @@ export class OutputThread {
   // this window holds the pyro lock (app/pyro.svelte.ts): the thread may ask Link for the universes
   private mineSent: string | null = null;
   pyroMine(on: boolean, other: boolean) { const k = `${on}:${other}`; if (k !== this.mineSent) { this.mineSent = k; this.post({ t: 'pyroMine', on, other }); } }
+  // the jacks the page fired in the runs going on, as the thread takes over sending (PZ-2)
+  pyroSpent(spent: [string, string][]) { this.post({ t: 'pyroSpent', spent }); }
 
   // Every command to the page's engine goes to the thread's too, once (not the ones a command makes
   // itself), with the moment it was given: a fade starts at the same time in both.

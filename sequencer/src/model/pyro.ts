@@ -47,6 +47,21 @@ export const SHORT_LEAD_S = 0.15;
 // sent late: one frame at the node's slowest rate (MIN_FPS). A page or a thread that was busy over
 // the moment loses the shot, it doesn't fire it a moment later than the show said.
 export const PYRO_LATE_S = 0.05;
+// ... and once asked for in time, its edge goes out with the next output frame: built at most this
+// much later (one frame at 40 fps). Lateness is measured from the shot's moment to the output frame
+// that carries it, so a page frame 30-40 ms late doesn't lose a song's moment (PZ-4); on the wire at
+// most PYRO_LATE_S + PYRO_FRAME_S (75 ms) after its moment, else skipped.
+export const PYRO_FRAME_S = 0.025;
+// A gap in the stream to the nodes longer than this (nothing handed to Link) counts as a resume: the
+// next shot needs the short lead again (PZ-3). The node keeps its safety and edges over a gap of up to
+// NO_FRAME_S (2 s, checked every ~20 ms) and resets after (firmware notes, "Gaps in the stream");
+// this is under that with a margin for frames bunched or late on the network.
+export const STREAM_RESET_S = 1.8;
+// A song following a MIDI clock: no tick for this long and the song's safety goes down (the song waits
+// where the clock left it; a pulled cable or a crashed DAW sends no Stop). Up again when the ticks
+// are, with the short lead before the next shot (PZ-8). A clock ticks 24 times a beat: at 10 BPM
+// that's 250 ms between ticks, so this is two missed ticks even at a crawl.
+export const CLOCK_QUIET_S = 0.5;
 // The output thread drops the safety and the key to 0 by itself when the page hasn't said anything
 // for this long (a stalled or frozen page can't take Stop, Pause, Blackout or Blind, so the gate
 // closes at once): the page talks to the thread every frame (25 ms, up to ~125 ms after a slow one).
@@ -198,7 +213,7 @@ export function shotsSaid(shots: readonly PyroShot[], name: (id: string) => stri
 }
 
 // ---- why a shot didn't fire (the engine's answer, kept with the run)
-export type PyroSkip = 'early' | 'disarmed' | 'blind' | 'blackout' | 'link' | 'page' | 'nonode' | 'jumped' | 'notplayed' | 'stopped' | 'late' | 'stalled' | 'again' | 'other' | 'oldlink';
+export type PyroSkip = 'early' | 'disarmed' | 'blind' | 'blackout' | 'link' | 'page' | 'nonode' | 'jumped' | 'notplayed' | 'stopped' | 'late' | 'stalled' | 'again' | 'other' | 'oldlink' | 'gap' | 'clock';
 export const SKIP_SAID: Record<PyroSkip, string> = {
   early: `the safety wasn't up long enough before it (${LEAD_S} s, ${SHORT_LEAD_S} s after a short pause)`,
   disarmed: 'Arm was off',
@@ -214,7 +229,9 @@ export const SKIP_SAID: Record<PyroSkip, string> = {
   stalled: 'the page stalled over its moment: the output never fires on its own',
   again: 'already fired this run (a jack fires once per run)',
   other: 'another window is sending to the pyro nodes',
-  oldlink: 'LuxDMX Link 1.6.0 or newer is needed for pyro',
+  oldlink: 'LuxDMX Link 1.6.1 or newer is needed for pyro',
+  gap: `the stream to the node had a gap over ${STREAM_RESET_S} s just before it (the page or the output stalled): the node needs the safety again for a moment first`,
+  clock: 'the MIDI clock the song follows had gone quiet: the safety was down',
 };
 
 // ---- a jack used by more than one cue or moment (fires once per run: the second is skipped)
