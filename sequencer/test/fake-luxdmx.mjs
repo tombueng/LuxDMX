@@ -82,6 +82,10 @@ const server = http.createServer((req, res) => {
   if (url.pathname === '/bridge' || url.pathname === '/remote') {
     res.writeHead(200, { 'Content-Type': 'text/html', 'Cache-Control': 'no-cache' });
     res.end(fs.readFileSync(url.pathname === '/bridge' ? BRIDGE : REMOTE, 'utf8'));
+  } else if (url.pathname === '/') {
+    // (the box's own web UI, as far as e2e/device-links.spec needs it: a page with its name)
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    res.end('<!doctype html><title>Fake LuxDMX</title><h1>Fake LuxDMX settings</h1>');
   } else if (url.pathname === '/favicon.ico') {
     // (a real box has one: without it every window of this one logged a red 404)
     res.writeHead(204); res.end();

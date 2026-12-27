@@ -1259,6 +1259,16 @@ Three more demos come with their own room on the 3D stage:
   button, the bar, the boxes, Ctrl+K) asks first, then goes on stage with the master faded up from
   dark over 3 seconds, never a snap from the guest's look to yours. Ask the guest to stop first: if
   their laptop still sends, the box gets both.
+- **A device's own page** (its settings, firmware, RDM): each box's pill at the top has a small
+  arrow-out-of-a-box link, *Open <box>'s page*, that opens `http://<its address>/` in a new tab.
+  With two boxes or more, or nodes LuxDMX Link found on the network, the arrow button next to the
+  boxes (**Their own pages**; in the boxes' list on a smaller screen) lists them all with address and
+  state. An OpenFireworks fleet master Link found is there as *OpenFireworks fleet master: arm the pyro
+  nodes there*, its page is where the nodes are armed. The ⋯ menu has the same list (a phone's bar has
+  no room), and Ctrl+K finds *Open <name>'s page*. They're real links: a middle-click or a long press
+  works as anywhere. Not shown on a page locked for the show, in play only, or to a guest who may not
+  touch the boxes (a box's page has its settings), and never on the phones' remote page. A node
+  without a web page just doesn't answer. An RDM light has no address of its own, so it has no link.
 - **Two stages, one laptop: one box only.** With two or more boxes in the show, **Hand over** asks
   *Every box* or *Only <box>*, and each box's ⋯ in the boxes' list has the box on its own: **Hand
   over this box** (the guest band on stage B gets it, stage A goes on), **Blind for this box** (it

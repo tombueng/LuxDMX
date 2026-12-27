@@ -411,7 +411,12 @@ ever slips through, no script from it runs. What it allows, and why:
 | `base-uri`, `form-action` | `'self'` | |
 
 The box isn't in it: the app reaches a box only through the box's own `/bridge` popup (a window of
-its own on the box's origin, outside this policy) and `postMessage`. The printed sheets (cue sheet,
+its own on the box's origin, outside this policy) and `postMessage`. The links to the devices' own
+pages (the top bar, `app/deviceLinks.ts`: a box at `http://<address>/`, a node Link found, an
+OpenFireworks fleet master) are plain `<a target=_blank rel="noopener noreferrer">`: a navigation
+to a new tab, which no directive here governs (there's no `navigate-to`, and browsers never shipped
+one) and which isn't mixed content either, so the app on https opens the box's http page fine. Only
+the origin goes in a link, never a user, a password, a path or a query. The printed sheets (cue sheet,
 patch, handover, notes, parts list) open in a tab written by the app, which runs under the same
 policy, so their Print button is wired from the app (`export/paper.ts`), not an `onclick`.
 `frame-ancestors` (who may frame the app) only works as an HTTP header, not in a `<meta>`: GitHub
