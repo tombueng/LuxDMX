@@ -348,3 +348,52 @@ test('a second sender on the universe with its safety at 0 keeps the node closed
   await expect.poll(async () => (await state()).nodes[0].valid, { timeout: 5000 }).toBe(true);
   sock.close();
 });
+
+test('a held part (R40-7): its moment fires once, never again round or from the jump back; let go in the last bar, the next part\'s moment fires', async ({ page }) => {
+  test.setTimeout(90_000);
+  await setNode({ n: 1, armed: true });
+  await open(page); await arm(page);
+  // 240 BPM (a bar is a second): Verse 4..8, Chorus 8; J6 at 6 s in the verse, J7 on the chorus' 1
+  await A(page)(() => {
+    const a = (window as any).__luxdmx;
+    a.show.timeline = { duration: 30, bpm: 240, offset: 0, sections: [{ name: 'Intro', at: 0 }, { name: 'Verse', at: 4 }, { name: 'Chorus', at: 8 }],
+      items: [{ id: 'p6', at: 6, lane: 'special', do: { do: 'pyro', shots: [{ fixture: 'N1', jack: 6 }] } }, { id: 'p7', at: 8, lane: 'special', do: { do: 'pyro', shots: [{ fixture: 'N1', jack: 7 }] } }] };
+    a.markDirty(0); a.checkpoint();
+  });
+  await A(page)(async () => { await (window as any).__luxdmx.timeline.play(true); });
+  await expect.poll(() => A(page)(() => (window as any).__luxdmx.timeline.clock), { timeout: 8000 }).toBeGreaterThan(4.5);
+  await A(page)(() => (window as any).__luxdmx.holdPart());
+  // round three times (4 s a pass)
+  await expect.poll(() => A(page)(() => (window as any).__luxdmx.timeline.holdWraps), { timeout: 20000 }).toBeGreaterThanOrEqual(3);
+  let l = await log();
+  expect(l.fires.map((f) => f.jack)).toEqual([6]);
+  expect(l.refused).toEqual([]);                                     // (not even a second try the node refused)
+  // let go in the verse's last bar: it plays on into the chorus, J7 on its 1
+  await expect.poll(() => A(page)(() => { const c = (window as any).__luxdmx.timeline.clock; return c > 7.05 && c < 7.6; }), { timeout: 8000, intervals: [20] }).toBe(true);
+  await A(page)(() => (window as any).__luxdmx.holdPart());
+  await wait(2000);
+  l = await log();
+  expect(l.fires.map((f) => f.jack)).toEqual([6, 7]);
+  await A(page)(() => (window as any).__luxdmx.timeline.stop());
+});
+
+test('the laptop slept over a moment (R40-10): the song goes on where it should be, the moment never fires, the report says slept', async ({ page }) => {
+  test.setTimeout(60_000);
+  await setNode({ n: 1, armed: true });
+  await open(page); await arm(page);
+  await A(page)(() => {
+    const a = (window as any).__luxdmx;
+    a.show.timeline = { duration: 60, items: [{ id: 'p8', at: 6, lane: 'special', do: { do: 'pyro', shots: [{ fixture: 'N1', jack: 8 }] } }, { id: 'p9', at: 20, lane: 'special', do: { do: 'pyro', shots: [{ fixture: 'N1', jack: 9 }] } }] };
+    a.markDirty(0); a.checkpoint();
+  });
+  await A(page)(async () => { await (window as any).__luxdmx.timeline.play(true); });
+  await expect.poll(() => A(page)(() => (window as any).__luxdmx.timeline.clock), { timeout: 8000 }).toBeGreaterThan(3);
+  await A(page)(() => (window as any).__luxdmxClock.sleep(8));        // 3 + 8: past J8 at 6
+  await expect.poll(() => A(page)(() => (window as any).__luxdmx.timeline.clock), { timeout: 3000 }).toBeGreaterThan(10.5);
+  await wait(500);
+  expect((await log()).fires).toEqual([]);
+  expect(await A(page)(() => (window as any).__luxdmx.pyro.runs.song.shots.find((s: any) => s.key === 'song:p8'))).toMatchObject({ state: 'skipped', why: 'slept' });
+  // the next one, played into after the sleep, fires
+  await expect.poll(async () => (await log()).fires.map((f) => f.jack), { timeout: 15000 }).toEqual([9]);
+  await A(page)(() => (window as any).__luxdmx.timeline.stop());
+});

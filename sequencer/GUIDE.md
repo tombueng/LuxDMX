@@ -310,7 +310,27 @@ graphics driver, a VM: it drew one frame a second and GO came late); the 3D butt
    browser) does the same with a Program Change on any channel (Program 1 the first song), for a
    pedal or a DAW scene that sends one; a program learned on a button stays that button's. Set
    order changed tonight? The number is the place in the set list, so reorder it here too.
-   Timecode (MTC or LTC) isn't read; MIDI clock with Song Position is what syncs.
+   **Follow MIDI timecode** (the MIDI menu, off by default, kept in this browser): a playback rig
+   that sends MTC (Ableton with a timecode plugin, QLab, Reaper, a video server) says where it is in
+   hours, minutes, seconds and frames, and the song goes there, the same way it follows a clock:
+   running timecode plays the song from where it says (no count-in, the rig counts), and every
+   quarter frame keeps it there, so a rig that jumps, loops or is late a frame is followed. Which
+   song: the set starts at **Timecode start of the set** (the MIDI menu, 00:00:00:00 unless set),
+   the first song there and each next one right after the one before (its whole length, from the
+   file's start); **Timecode start of this song** puts the song that's up at a time of its own (the
+   songs after it follow on from it), for a rig with a song per hour (01:00:00:00, 02:00:00:00, ...).
+   A not-tonight song takes no room unless it has its own start. A timecode in another song puts
+   that one up. The rate (24, 25, 29.97 drop frame, 30) comes with the timecode; the starts you type
+   are in the rig's frames. A **full frame** (the rig located while it stands) puts the stage where
+   it says without playing; the browser asks for SysEx for those (a second question), and without it
+   only the running timecode is seen. A gap in the timecode: the song runs on by itself for a second
+   (**freewheel**), then it stops where it is (the look stays) and says so, and goes on when the
+   timecode comes back. Before the set's start, between two songs and after the last one the song
+   stands. A chip on Live shows the timecode (**TC 01:02:03:04**, and *freewheel*, *stopped* or
+   *before the set*). While the timecode is heard it owns the song's place; a MIDI clock followed
+   at the same time only gives the tempo. Pyro never fires on a freewheel: a quarter of a second
+   without timecode and the song's safety goes down. **LTC** (timecode as audio, from a sound
+   input) isn't read: send MTC (most rigs and interfaces can turn LTC into MTC).
    **Hold to fire** (in a button's settings): it goes only when held a moment (400 ms, tile, key or
    pad), so a foot brushing the pedal or a stray tap on the tablet doesn't put the blinders on. A tap
    says to hold it. A foot switch's program change fires at once anyway.
@@ -2011,11 +2031,34 @@ Three more demos come with their own room on the 3D stage:
   a backing track played from here comes in on a 1 with the band (the tile says "on the bar" while it
   waits; a song without a tempo jumps at once) (a chorus left out, a solo cut short; pause to hold a longer solo, then
   Next part): it's a jump, so a moment in between never fires and a cue it lands on keeps its
-  machines quiet. A song without parts uses its cues as parts. **Sound here** (Live's header, the
+  machines quiet. A song without parts uses its cues as parts. **Hold part** (a fourth button, key
+  `=` on the page Live makes, MIDI Learn for a pedal, on the phone too): the band vamps, so the part
+  the song is in goes round. At its end (its start plus whole bars, so it comes back on a 1) the
+  song jumps back to the part's start, lights and backing track together, until you press it again;
+  then the song goes on into the next part at the next bar line (pressed in the part's last bar it
+  simply plays on into it). A chip at the top says **Holding Verse** (a tap there lets go too), and
+  Next part lets go of it as well. Following a DAW's clock or timecode the DAW decides where the
+  song is, so the hold there is the lights' own: the look and the effects (on the beat) stay as they
+  are and nothing on the song happens while the DAW plays on (the chip says *lights*); let go, on
+  the next bar line the stage goes back to where the song is by then (a jump). Loop the DAW's part
+  too if the band vamps to the track. Pyro in a held part fires once, the first time through,
+  never on a repeat and never from the jump back; held by the lights only, a moment the DAW passes
+  meanwhile doesn't fire (the pyro report says *held*). Letting go mid-part jumps to the next part,
+  and a jump never fires a moment, not even one right on that part's start: let go in the part's
+  last bar to have it. **Sound here** (Live's header, the
   ⋯ menu on a phone, the note next to the volume on the Timeline): off when the band plays live,
   so nothing comes out of this device while the song's clock runs on and the lights follow it (a
   video of the 3D stage still gets the song). Kept in this browser. A phone remote gets the
-  three buttons too.
+  buttons too.
+  **The laptop slept** (a lid closed, the battery saver) while a song played: the computer's clocks
+  stop while it sleeps, so by its own clock the song would carry on where it stopped. When it wakes
+  the app sees the wall clock jumped (2 s or more ahead of the song's own clock) and puts the song
+  where it would be by now, as if it had played on: round a held part, through a Next part that was
+  waiting, at its end if it would have finished by then. It's a jump, so nothing it slept over
+  fires (pyro moments are in the report as *slept*), and it says so. Cue lists a GO started stay
+  where they were (a fade or a wait goes on from where it stood). A song following a DAW's clock or
+  timecode isn't moved by this: the next tick says where it is. The box held the last look meanwhile,
+  the machines went to 0 (see below).
 - **The stage in 3D** (2D / 3D above the stage): a hall with the stage and the band ("We Are Not
   The Band"), truss, PA, LED walls, backline and gear, the crew at work (monitors at the side of
   the stage, sound and lights at FOH, a camera, two follow spots), an audience of a few hundred
@@ -2669,10 +2712,21 @@ less than 150 ms after that (1.5 s if the safety was last valid 10 s or more bef
 said ("the stream to the node had a gap"). Shorter gaps change nothing: a shot right after one
 fires, as the node would take it.
 
-**Following a MIDI clock.** A song that follows a DAW's clock waits where the clock left it when
+**Following a MIDI clock or timecode.** A song that follows a DAW's clock waits where the clock left it when
 the ticks stop (a pulled cable, a crashed DAW: no Stop comes). After 0.5 s without a tick the
-safety goes down ("the MIDI clock the song follows went quiet"), and comes back up when the clock
+safety goes down ("the clock the song follows went quiet"), and comes back up when the clock
 ticks again, with the short lead before the next shot. A real MIDI Stop pauses the song as before.
+Following MIDI timecode the song runs on by itself for a second over a gap (freewheel), but the
+safety goes down after 0.25 s without timecode, so nothing fires on a freewheel.
+
+**Holding a part** (Hold part on Live, for a vamp): a moment in the held part fires the first time
+the song plays through it and never again while the part goes round (not even an "already fired"
+try: the record says *held*), and never from the jump back to the part's start. The safety goes
+down over a held part with no moment still to come in it, and up again before the end of a pass
+when the next part's first moment is near, so letting go in the last bar fires it. Held by the
+lights only (following a DAW), nothing on the song fires until it's let go. **The laptop slept**
+mid-song: the song is put where it would be by now, and every moment it slept over is skipped
+(*slept*), never fired late.
 
 **A page that hangs.** The frames come from the output thread, which keeps going when the page is
 busy. But Stop, Pause, Blackout and Blind are pressed on the page, so the thread doesn't wait for
@@ -2705,7 +2759,7 @@ anything that doesn't have it).
 **After the show** (the list stops or the song ends) the app asks the nodes again and checks every
 shot: sent and the jack says fired, sent but the jack doesn't, skipped and why (too early, too
 late, the page stalled, a gap in the stream, already fired this run, blind, not armed, blackout,
-Link gone or too old, another window, jumped over). Once a run holds even when the output thread
+Link gone or too old, another window, jumped over, held, slept over). Once a run holds even when the output thread
 breaks mid-show and the page takes over sending (or the other way round): what one fired, the
 other knows. A moment added to the song while it plays goes into the record too. The panel shows it, a toast names the ones
 that didn't go off, and the last 20 runs are kept with the show (`pyroRuns` in the file).

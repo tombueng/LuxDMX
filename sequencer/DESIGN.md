@@ -122,6 +122,47 @@ model, change a mode: the show still works.
 - **Timeline shows** (later): tracks over time, cues and effects as clips, for installations and
   pre-programmed shows.
 
+## The song's place: who says where it is (R40-4, R40-7, R40-10)
+
+The determinism rule for a song: the stage is a function of where the song is (`putTimelineState(t)`
+gives the same stage whichever way the playhead came there), so everything below is about one
+question, where the song is, and never about what's on stage. One answer at a time, in this order:
+
+- **A clock from outside** (`TimelinePlayer.chase`): a followed MIDI clock (R40-1: its tick count
+  from the last Start or Song Position, mapped into the set by `timeline/daw.ts`) or MIDI timecode
+  (R40-4: `input/mtc.ts` reads quarter frames and full frames, `timeline/tc.ts` maps seconds of
+  timecode into the set from `setlist.tc` and the songs' own `tc`). Between two messages the song
+  runs on at the clock's pace for at most `max` seconds: a tick and a half for a clock, `FREEWHEEL_S`
+  (1 s) for timecode, which then stops the song where it is (`app/timecode.svelte.ts`). Timecode
+  heard in the last 3 s owns the place; a MIDI clock then only gives the tempo. A message more than
+  `RESYNC` (0.1 s) from where the song is makes a jump.
+- **The song's own clock**: the sound device's, or the page's when there's no running sound.
+- **The wall clock, after a sleep** (R40-10): a real OS sleep stops `performance.now()` and the
+  AudioContext, so the song's own clock would carry on where it stopped. `wakeCheck` (every tick,
+  and on `resume`, `visibilitychange` and `pageshow`) compares the wall clock (`Date.now()`) with
+  the song's own clock since the last tick (not with `performance.now()`: where the page's clock
+  goes on through a sleep but the sound device's doesn't, the song's clock still stops); 2 s or more
+  ahead (`SLEPT_S`, under half a day: a clock set by hand) is a sleep. The rule: the song is where
+  it would be had it played on (`whereAfter`: its place plus the time slept, through a waiting
+  Next part, round a held or looped part, at most its end), put there as a jump (`segWhy` `slept`).
+  A song following a clock from outside is left alone: the next message says where. Cue lists a GO
+  started aren't moved: they wait for the operator anyway, and a fade or a wait goes on from where
+  it stood, as with Hold. Browsers fire no event for an OS sleep, so the jump is seen at the first
+  frame after waking; an e2e moves the wall clock instead (`__luxdmxClock.sleep`).
+
+**Holding a part** (R40-7) changes where the song goes next, not the rule. On the song's own clock
+the part goes round: `hold` is `{ from, to }` with `to` the part's start plus whole bars nearest the
+next part (`holdEnd`), and at `to` the song jumps back to `from` (`jumpTo`, no pause between, the
+overshoot kept so the beat stays even), the sound with it. Let go, the next bar line is a Next part
+to the part after (or nothing, in the part's last bar: it plays on through). Following a clock from
+outside the hold is the lights' own (`light`, chosen at the press, or when a clock takes over a held
+song): `frozen`, the song's place goes on with the clock but nothing on it is played and a jump from
+the clock doesn't put the stage there; let go, at the next bar line by the song's place (`relock`)
+the stage is put where the song is, as a jump. That's the choice for a DAW-driven show: the DAW
+decides the music, so looping the lights' timeline against it would put them somewhere the music
+isn't; holding the look is what a vamp over a DAW that plays on needs, and a DAW that loops its own
+part is followed anyway. Not kept with the show (the Timeline's Loop this part neither).
+
 ## Effects
 
 An effect is a small script: a pure function from time and position in the group to attribute values.
@@ -431,7 +472,21 @@ edge always starts from 0. A gap up to 1.8 s changes nothing, as at the node.
 the ticks stop, and a pulled cable sends no Stop. After `CLOCK_QUIET_S` (0.5 s) without a tick
 (`MidiClock.silentFor`) the desk closes the song's window (safety and key 0 on both engines, the
 `pyroWindow` command) and says so; the next tick reopens it from where the song is, with the lead
-(PZ-8).
+(PZ-8). Following MIDI timecode (R40-4) the same after `TC_QUIET_S` (0.25 s, `app.followQuiet`):
+the song freewheels for a second over a gap, but nothing fires on a freewheel.
+
+**Held, looped, slept.** A part going round (Hold part on Live, Loop this part on the Timeline,
+R40-7): a pyro moment in it is played the first time through only; once the part has gone round
+(`TimelinePlayer.wrapped`), its moments are never handed to the engines (`pyroHeldAt`, noted as
+`held` while still due), so there isn't even an `again` try, and the jump back fires nothing (a
+jump never does). The song's window is worked out again on every jump and every change of the hold
+(`holdRev`), without those moments: the safety goes down over a held part with nothing left in it,
+and rises `LEAD_S` before the next part's first moment near the end of each pass (a let-go in the
+last bar plays through into it). A window whose next moment is a while off is shut and opened anew
+after a jump while playing (the jump has no pause, so the old window would have stayed up). A
+lights-only hold (following a clock) hands nothing to the engines until it's let go, and its window
+has no moments. After a sleep (R40-10) the song's place is a jump: every moment it slept over is in
+the plan's skipped part, noted `slept`, never fired late (the late rule would skip it anyway).
 
 **Where it runs.** The output thread (a Worker) runs the same engine and sends every frame, so a
 busy page doesn't stall the pulse or the safety; the page forwards GOs as commands. The thread
@@ -508,6 +563,7 @@ after a followed clock went quiet. Let go of a node with its last frame still sa
 | Stop, Pause, Blackout, Blind, disarm on a working page | next thread frame: 25 ms |
 | The page goes quiet (stalled, frozen) | safety 0 after `PYRO_PAGE_SILENT_S` + a frame: about 280 ms |
 | A followed MIDI clock goes quiet | safety 0 after `CLOCK_QUIET_S` + a page frame: about 530 ms (more if the page is slow, then the 280 ms above applies first) |
+| Followed MIDI timecode goes quiet | safety 0 after `TC_QUIET_S` + a page frame: about 280 ms |
 | Letting go of a pyro universe (lock, Link off, page closed, holder gone) | 3 zero frames before it's free, back to back |
 | A shot's edge after its moment | at most 75 ms (`PYRO_LATE_S` + `PYRO_FRAME_S`), else skipped |
 | A shot after a stream gap over 1.8 s | not before 150 ms of valid frames (1.5 s if last valid 10 s or more before), else skipped `gap` |

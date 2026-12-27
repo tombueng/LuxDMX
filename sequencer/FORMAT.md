@@ -4,7 +4,7 @@ A show is one JSON file, usually named `<name>.luxdmx.json`. This document descr
 version **1.17.0** (1.1.0 specified effects and live pages; 1.2.0 added single cells of pixel
 lights in cues, presets, groups and effects, fixture numbers, a cue's own times for colour,
 position and beam, the console's MIDI controls, `settings.recordChanges`, a type's `physical` and
-RDM ids, and new attributes; 1.3.0 added `meta.id`, `meta.changed` and the venues' fuller `kept`; 1.4.0 added a venue's hang, room and focus, `outputs.priority`, `outputs.yield`, a song's `skip` and the set list's saved `orders`; 1.5.0 added `settings.quiet` and a live fader's `whileLocked`; 1.6.0 added a cue's `scene`; 1.7.0 added the designer's `notes` and `settings.notesRun`; 1.8.0 added a song part's own tempo (`sections[].bpm`) and a song cue's fade in counts (`fadeBeats` on a timeline `goto`); 1.9.0 added `meta.client` and `settings.contact`; 1.10.0 added `modes[].laser`; 1.11.0 added `settings.haze`, `settings.autopilot`, the `autopilot`, `energy` and `haze` specials and the `haze` fader; 1.12.0 added `settings.backTime`; 1.13.0 added a cue's `block` and `page` and a light's `purpose`, `position`, `gel`, `circuit` and `notes`. 1.14.0 added `meta.basedOn` (a copy of another show that can take its patch); 1.15.0 added a light's `reversed`; 1.16.0 added a group's `surface`, a light's `pxPerUni` and runs in a picture's frame times (`40*750`); 1.17.0 added pyro: a mode's `pyro`, a cue's `pyro`, the timeline's `pyro` moments and the show's `pyroRuns`. A 1.0.0 reader opens newer files and keeps what it doesn't know untouched; a show with
+RDM ids, and new attributes; 1.3.0 added `meta.id`, `meta.changed` and the venues' fuller `kept`; 1.4.0 added a venue's hang, room and focus, `outputs.priority`, `outputs.yield`, a song's `skip` and the set list's saved `orders`; 1.5.0 added `settings.quiet` and a live fader's `whileLocked`; 1.6.0 added a cue's `scene`; 1.7.0 added the designer's `notes` and `settings.notesRun`; 1.8.0 added a song part's own tempo (`sections[].bpm`) and a song cue's fade in counts (`fadeBeats` on a timeline `goto`); 1.9.0 added `meta.client` and `settings.contact`; 1.10.0 added `modes[].laser`; 1.11.0 added `settings.haze`, `settings.autopilot`, the `autopilot`, `energy` and `haze` specials and the `haze` fader; 1.12.0 added `settings.backTime`; 1.13.0 added a cue's `block` and `page` and a light's `purpose`, `position`, `gel`, `circuit` and `notes`. 1.14.0 added `meta.basedOn` (a copy of another show that can take its patch); 1.15.0 added a light's `reversed`; 1.16.0 added a group's `surface`, a light's `pxPerUni` and runs in a picture's frame times (`40*750`); 1.17.0 added pyro: a mode's `pyro`, a cue's `pyro`, the timeline's `pyro` moments and the show's `pyroRuns`, and the set's and a song's MIDI timecode start (`tc`) and the song button's `hold`. A 1.0.0 reader opens newer files and keeps what it doesn't know untouched; a show with
 cells says so in `requiredFeatures`, so an older reader refuses it instead of playing it wrong). The TypeScript types in `src/model/types.ts` are the same thing in code.
 
 The format is open: read it, write it, generate it from a script. Nothing in it is encrypted or
@@ -833,6 +833,13 @@ others around it. The set in order is `before`, then `timeline`, then `after`:
   `[{ "name": "Tuesday set", "songs": ["song1", "song3", "song2"] }]`, the ids of the songs played
   with that order, in order. Picking one puts its songs first in that order (an id no song has is
   passed over) and makes every other song `skip`. The song that's up stays up.
+- `tc` (optional, 1.17.0): MIDI timecode, `"HH:MM:SS:FF"` (`;` or `.` before the frames are read
+  too; frames at the timecode's own rate). On `setlist`: where the set starts (unset: 00:00:00:00):
+  the first song there, each next one right after the one before, its whole `duration` from its 0.
+  On a song: where that song starts instead, the songs after it following on from it. A `skip` song
+  takes no room unless it has its own `tc`. A timecode that falls before the set, between two songs
+  or after the last one is outside it. A reader that doesn't follow timecode keeps both untouched;
+  one that can't read the text treats it as unset.
 
 ## Locking for the service
 
@@ -908,7 +915,9 @@ node unicast at 20 a second or more, and fire only from a GO or the timeline pla
   `blind`, `disarmed`, `blackout`, `link`, `page`, `nonode`, `jumped`, `notplayed`, `stopped`, `late`
   (it would have gone out more than 50 ms after its moment), `stalled` (the page stalled over it),
   `again` (its jack fired already in the run), `other` (another window had the pyro nodes), `oldlink`
-  (a Link older than 1.6.0); a reader that doesn't know a reason drops it and keeps the shot); `at`: the song's seconds for a song's shot; after the run
+  (a Link older than 1.6.0), `gap` (a gap in the stream just before it), `clock` (the followed clock
+  or timecode had gone quiet), `held` (its part was held or looped: it fires the first time through
+  only), `slept` (the computer slept over it, R40-10); a reader that doesn't know a reason drops it and keeps the shot); `at`: the song's seconds for a song's shot; after the run
   `went` (`yes`, `no`, `unknown`) and `after` (what the jack said: `none`, `ok`, `open`, `short`,
   `fired`, `unknown`).
 - `checked`: the nodes were asked after the run; `warnings`: what the app warned about at its start;
@@ -1165,7 +1174,7 @@ presses a button, a control moves a fader). By `type`:
 | `group` | `group`, `level`, `strobe`, `white` | flash a group while held (optionally strobing; `white`: full white, a blinder) |
 | `preset` | `preset`, `group` | a preset (a colour, a position...) on that group, or without `group` on every light that can do it, over what plays until it's pressed again; another of the same kind on the same lights replaces it |
 | `cuelist` | `list` | the whole list as rows (number, name, fade, what follows, note), the cue on stage lit; holding a row jumps to it |
-| `song` | `do` | the set list: `play` (play or pause the song that's up), `next` (the next song up, stopped at its start, its first look on), `part` (on the next beat, a jump to the next part of the song). A `do` that isn't one of these: left out |
+| `song` | `do` | the set list: `play` (play or pause the song that's up), `next` (the next song up, stopped at its start, its first look on), `part` (on the next bar line, a jump to the next part of the song), `hold` (1.17.0: the part the song is in goes round until pressed again, then on into the next part on the next bar line; following an outside clock the lights hold their look instead). A `do` that isn't one of these: left out |
 | `special` | `do`, `seconds`, `noFog` | `blackout`, `releaseAll`, `tap`, `one` (where the bar's 1 is: pressed on the first beat of a bar; an older app reads it as a button that does nothing), `stopEffects`, `blinder` (every light full white while held), `drop` (the blinder, strobes going and a fog burst, while held; `noFog: true` leaves the fog out), `fadeOut` (the grand master to 0 over `seconds`, default 5, and back on the next press), `nextPage` / `prevPage` (Live's next or previous page, round at the ends; an older app reads them as a button that does nothing), `autopilot` (1.11.0: the autopilot on or off: Auto GO every 4 bars by the music's energy when the music is followed, else on the show's tempo, the first look if nothing plays), `energy` (1.11.0: the autopilot's energy, a press goes round by the music, calm, party), `haze` (1.11.0: the hazers on or off at `settings.haze.level`; whether it's on is the playback's, never saved in the show) (an older app reads the 1.11.0 ones as buttons that do nothing) |
 | `label` | | a heading across the page |
 
