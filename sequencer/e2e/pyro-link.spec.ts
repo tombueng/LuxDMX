@@ -10,7 +10,12 @@
 //     go (PZ-6);
 //   - the fleet: a gap of 1.5 s keeps the safety (an edge right after fires), 2.5 s resets it (an
 //     edge right after is refused, the short re-validation first); a second pulse on a jack is
-//     refused "already fired" unless the jack has an override.
+//     refused "already fired" unless the jack has an override;
+//   - the fleet after the firmware's answers 2 (PF-1): "already fired" stays across runs and through
+//     disarm and re-arm, an override lets exactly one more shot through, unplugging the jack or
+//     restarting the node clears it; a sender silent over 2 s comes back as new (high from its first
+//     frame: no fire) while another kept the node going, up to 2 s it still counts in the safety;
+//     the ArtPollReply's short and long names.
 // Link's -to points at the fleet's own Art-Net port: no ArtPoll on the networks, nothing leaves
 // 127.0.0.1, and Link's "auto" for a light universe goes straight at the node (as it does on a real
 // network, where auto unicasts to every node that lists the universe): before 1.6.1 the light page
@@ -169,4 +174,100 @@ test('the fleet\'s coalescing: a second pulse on a jack is refused "already fire
   l = await log();
   expect(l.fires.map((f) => `J${f.jack}`)).toEqual(['J1', 'J1']);
   A.close();
+});
+
+test('PF-1, the fleet: "already fired" stays across runs and disarm/re-arm; an override is one more shot; unplugged or restarted it fires again', async () => {
+  test.setTimeout(90_000);
+  const A = await open('runs');
+  A.send(NODES); await known(); await wait(200);
+  let j = 0, s = 178;
+  const t = setInterval(() => A.send(frame(s, s ? 90 : 0, j)), 25);
+  const pulse = async () => { j = 255; await wait(150); j = 0; await wait(150); };
+  // (a run: the safety up for its 1.5 s, the pulse, the safety down)
+  const run = async () => { s = 178; await wait(1500); await pulse(); s = 0; await wait(300); };
+  const fires = async () => (await log()).fires.map((f) => `J${f.jack}`);
+  const refusals = async () => (await log()).refused.map((r) => r.why);
+  try {
+    await run();
+    expect(await fires()).toEqual(['J1']);
+    expect((await state()).nodes[0].jacks[0]).toBe(4);
+    // disarmed and armed again at the node: J1 still fired, the next run's pulse refused
+    await setNode({ n: 1, armed: false }); await wait(100); await setNode({ n: 1, armed: true });
+    await run();
+    expect(await fires()).toEqual(['J1']);
+    expect(await refusals()).toEqual(['already fired']);
+    expect((await state()).nodes[0]).toMatchObject({ fired: [1] });
+    // a jack set to anything but "no plug" while fired stays fired (the node's own memory)
+    await setNode({ n: 1, jack: [1, 1] });
+    expect((await state()).nodes[0].jacks[0]).toBe(4);
+    // the override: exactly one more shot, then refused again
+    await setNode({ n: 1, override: [1] });
+    await run(); await run();
+    expect(await fires()).toEqual(['J1', 'J1']);
+    expect(await refusals()).toEqual(['already fired', 'already fired']);
+    expect((await state()).nodes[0].override).toEqual([]);
+    // unplugged ("no plug") and a fresh match in: it fires again
+    await setNode({ n: 1, jack: [1, 0] }); await setNode({ n: 1, jack: [1, 1] });
+    expect((await state()).nodes[0]).toMatchObject({ fired: [], jacks: expect.arrayContaining([1]) });
+    await run();
+    expect(await fires()).toEqual(['J1', 'J1', 'J1']);
+    // a restart of the node clears it too (the spent match then reads open); armed again by hand
+    await setNode({ n: 1, restart: true });
+    expect((await state()).nodes[0]).toMatchObject({ fired: [], restarts: 1 });
+    expect((await state()).nodes[0].jacks[0]).toBe(2);
+    await run();
+    expect(await fires()).toEqual(['J1', 'J1', 'J1', 'J1']);
+  } finally { clearInterval(t); A.close(); }
+});
+
+test('PF-1, the fleet: a sender silent over 2 s comes back as new (an edge needs < 26 first) while another kept sending; up to 2 s it still counts', async () => {
+  test.setTimeout(60_000);
+  const dgram = await import('node:dgram');
+  // two consoles of their own (two UDP ports: two senders), straight at the fleet's Art-Net port
+  const art = (s: number, k: number, j1: number) => { const p = Buffer.alloc(18 + 26); p.write('Art-Net\0'); p.writeUInt16LE(0x5000, 8); p[11] = 14; p[14] = 100; p[17] = 26; p[18] = s; p[19] = k; p[20] = j1; return p; };
+  const X = dgram.createSocket('udp4'), Y = dgram.createSocket('udp4');
+  let xs = 178, xj = 0, xOn = true;
+  const tx = setInterval(() => { if (xOn) X.send(art(xs, 90, xj), OFW.art, '127.0.0.1'); }, 25);
+  const ty = setInterval(() => Y.send(art(178, 90, 0), OFW.art, '127.0.0.1'), 25);
+  const valid = async () => (await state()).nodes[0].valid as boolean;
+  const fires = async () => (await log()).fires.map((f) => `J${f.jack}`);
+  // (how often X came back as new: the fleet keys a sender by address and port)
+  const xReturns = async () => (await state()).senders.find((s: { key: string }) => s.key === `127.0.0.1:${X.address().port}`)?.returns as number;
+  try {
+    await wait(1500);
+    expect(await valid()).toBe(true);
+    // X at 0 and silent: for its first 2 s it still counts (the node is closed), then Y alone opens it
+    xs = 0; await wait(100); xOn = false;
+    await wait(1200);
+    expect(await valid()).toBe(false);
+    await expect.poll(valid, { timeout: 3000 }).toBe(true);
+    // a short silence (1.2 s) with J1 low before it: X keeps its edge history, high at once fires
+    xs = 178; xOn = true; await wait(1300);                           // (X's safety held again)
+    xOn = false; await wait(1200);
+    xj = 255; xOn = true; await wait(200); xj = 0; await wait(200);
+    expect(await fires()).toEqual(['J1']);
+    // silent 2.5 s while Y kept the node going: back as new, J1 high from its first frame is no edge
+    // (an override lets the jack fire once more, so only the edge rule can hold it)
+    await setNode({ n: 1, override: [1] });
+    const back = await xReturns();
+    xOn = false; await wait(2500);
+    xj = 255; xOn = true; await wait(300);
+    expect(await fires()).toEqual(['J1']);
+    expect(await xReturns()).toBe(back + 1);
+    // after a frame below 26 in its own stream, the edge counts again
+    xj = 0; await wait(150); xj = 255; await wait(200); xj = 0; await wait(100);
+    expect(await fires()).toEqual(['J1', 'J1']);
+  } finally { clearInterval(tx); clearInterval(ty); X.close(); Y.close(); }
+});
+
+test('PF-1, the fleet: its ArtPollReply says short name "OpenFireworks" exactly, long name "OpenFireworks fleet master #1 (1 nodes)"', async () => {
+  const dgram = await import('node:dgram');
+  const sock = dgram.createSocket('udp4');
+  const poll = Buffer.alloc(14); poll.write('Art-Net\0'); poll.writeUInt16LE(0x2000, 8); poll[11] = 14;
+  const reply = await new Promise<Buffer>((ok, no) => { sock.once('message', ok); sock.send(poll, OFW.art, '127.0.0.1'); setTimeout(() => no(new Error('no ArtPollReply')), 3000); });
+  sock.close();
+  expect(reply.readUInt16LE(8)).toBe(0x2100);
+  const str = (from: number, len: number) => { const b = reply.subarray(from, from + len), z = b.indexOf(0); return b.subarray(0, z < 0 ? len : z).toString('latin1'); };
+  expect(str(26, 18)).toBe('OpenFireworks');
+  expect(str(44, 64)).toBe('OpenFireworks fleet master #1 (1 nodes)');
 });

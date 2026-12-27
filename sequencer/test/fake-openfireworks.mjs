@@ -28,16 +28,24 @@
 //     nothing: the next valid frame is valid at once, the senders keep their edge history. Over 2 s
 //     everything is reset: the safety needs the short-gap rule (3 frames + 100 ms, valid < 10 s ago)
 //     or else 1 s, and every sender counts as new (a fire channel must be seen < 26 before an edge).
-//     A sender silent for 2 s drops out of the "all senders" check.
+//     A sender silent for 2 s drops out of the "all senders" check, loses its place (its slot is the
+//     first to go when a fifth sender comes) and comes back as new: its fire channels must be seen
+//     < 26 again before an edge fires, even while other senders kept the node busy. Up to 2 s it
+//     still counts in the check (firmware answers 2).
 //   - the fire path: pending fires are a bit mask per node, sent as one fleet command per 40 ms
 //     batch; edges on the same jack before the batch goes (from one sender or several) are ONE
 //     command (logged as `merged`). An edge after it went gives a second command, which the node
 //     refuses as "already fired" unless the jack has an override (POST /node { override: [j] }, the
-//     operator's web UI on the real node)
+//     operator's web UI on the real node), which lets exactly one more shot through
+//   - "already fired" stays across runs: disarm and re-arm don't clear it, a jack read as fired (4)
+//     stays fired. Only unplugging it (POST /node { jack: [j, 0] }, the jack reads "no plug") or a
+//     restart of the node (POST /node { restart: true }) clears it; a jack set to 4 by hand counts as
+//     fired too (firmware answers 2)
 //   - PYRO_STATUS byte 30 (safety as the node sees it) drops to 0 0.5 s after the last frame
 //   - while ARMED a SET of DMX_START_ADDRESS or DEVICE_LABEL gets NACK NR_WRITE_PROTECT (0x0004)
 //
-// Answers ArtPoll (one ArtPollReply for the master, Status1 bit 1 "RDM capable"), ArtTodRequest /
+// Answers ArtPoll (one ArtPollReply for the master, Status1 bit 1 "RDM capable", short name exactly
+// "OpenFireworks", long name "OpenFireworks fleet master #1 (<k> nodes)"), ArtTodRequest /
 // ArtTodControl (ArtTodData with every node), ArtRdm: DEVICE_INFO, SUPPORTED_PARAMETERS,
 // PARAMETER_DESCRIPTION (0x8001), DEVICE_MODEL_DESCRIPTION, MANUFACTURER_LABEL, DEVICE_LABEL
 // (GET/SET), SOFTWARE_VERSION_LABEL, DMX_START_ADDRESS (GET/SET), IDENTIFY_DEVICE (GET/SET),
@@ -52,9 +60,16 @@
 //                      (at: ms, this process's performance.now() + timeOrigin = wall clock ms; a fire's
 //                      `at` is when its batch went, `edge` when the rising edge came in)
 //   POST /reset        forget the log, the senders and the frames; nodes back to their defaults
-//   POST /node         { n, armed?, dmx?, address?, label?, jacks?: [24 states], jack?: [j, state], override?: [jacks] }
+//   POST /node         { n, armed?, dmx?, address?, label?, jacks?: [24 states], jack?: [j, state], override?: [jacks],
+//                        restart?: true }
+//                      (a jack set to 0 is unplugged: its "already fired" goes; a fired jack set to anything
+//                      else stays fired, as the node's own memory of it does. override adds one more shot
+//                      for each jack named, used up when it fires. restart: the node rebooted, its
+//                      "already fired" and overrides gone, its safety and edges new, a fired jack then
+//                      reads open: the match is spent)
 //   (state.json's nodes carry `last`: the node's 26 channels in the last frame it got, from any sender,
-//   and `resets`: how often a gap over 2 s reset it)
+//   `resets`: how often a gap over 2 s reset it, `fired`: the jacks it remembers as fired, `override`:
+//   the jacks with one more shot, `restarts`; a sender's `returns`: how often it came back after 2 s)
 //   POST /message      { n, id, d1?, d2? }  a status message queued on node n (taken by a GET)
 import dgram from 'node:dgram';
 import http from 'node:http';
@@ -98,9 +113,11 @@ const overlapping = (node) => nodes.some((o) => o !== node && o.address < node.a
 function frame(key, prio, data) {
   const t = now();
   let s = senders.get(key);
+  // (silent over 2 s: it lost its place, it's a new sender now, with no edge history)
+  if (s && t - s.last > SENDER_MS) { s.per = new Map(); s.returns = (s.returns ?? 0) + 1; }
   if (!s) {
     if (senders.size >= MAX_SENDERS) { const old = [...senders].sort((a, b) => a[1].last - b[1].last)[0]; senders.delete(old[0]); }
-    s = { key, prio, last: t, frames: 0, per: new Map() };
+    s = { key, prio, last: t, frames: 0, per: new Map(), returns: 0 };
     senders.set(key, s);
   }
   s.last = t; s.prio = prio; s.frames++;
@@ -152,6 +169,7 @@ setInterval(() => {
     const node = nodes.find((n) => n.n === rec.node);
     // (a second command for a jack that has fired: refused, unless the operator set an override)
     if (node.done.has(rec.jack) && !node.override.has(rec.jack)) { refused.push({ ...rec, at, why: 'already fired' }); continue; }
+    if (node.done.has(rec.jack)) node.override.delete(rec.jack);         // (the override's one more shot, used up)
     node.done.add(rec.jack);
     fires.push({ at, edge: rec.at, node: rec.node, jack: rec.jack, sender: rec.sender });
     node.jacks[rec.jack - 1] = 4;                                         // fired
@@ -200,7 +218,7 @@ function pollReply() {
   Buffer.from([127, 0, 0, 1]).copy(p, 10); p.writeUInt16LE(6454, 14);
   p[18] = (UNI >> 8) & 0x7f; p[19] = (UNI >> 4) & 0x0f;
   p[23] = 0x02;                                                           // Status1 bit 1: RDM capable
-  p.write('OpenFireworks', 26); p.write('OpenFireworks fleet master (fake)', 44);
+  p.write('OpenFireworks', 26); p.write(`OpenFireworks fleet master #1 (${nodes.length} nodes)`, 44);
   p.writeUInt16BE(1, 172); p[174] = 0x80; p[190] = UNI & 0x0f; p[200] = 0x00;   // one port, ST_NODE
   return p;
 }
@@ -340,6 +358,23 @@ bind(BCAST, (s) => onArt(s, true));
 bind(SACN, () => onSacn(false));
 bind(MCAST, () => onSacn(true));
 
+// A jack as the node reads it: unplugged (0) clears "already fired"; a fired one stays fired whatever
+// else it's set to (only the plug coming out, or a restart, clears it); 4 by hand counts as fired.
+function setJack(node, j, v) {
+  if (!(j >= 1 && j <= JACKS)) return;
+  if (v === 0) { node.done.delete(j); node.override.delete(j); node.jacks[j - 1] = 0; return; }
+  if (v === 4) node.done.add(j);
+  node.jacks[j - 1] = node.done.has(j) ? 4 : v;
+}
+// The node rebooted: what it remembered is gone (fired jacks, overrides, its safety and every
+// sender's edges for it); a spent match reads open.
+function restart(node) {
+  for (const j of node.done) node.jacks[j - 1] = 2;
+  node.done = new Set(); node.override = new Set();
+  for (const x of senders.values()) x.per.delete(node.n);
+  node.valid = false; node.validSince = null; node.lastValid = -Infinity; node.lastFrame = -Infinity; node.restarts = (node.restarts ?? 0) + 1;
+}
+
 // ---- HTTP
 const body = (req) => new Promise((r) => { let d = ''; req.on('data', (c) => (d += c)); req.on('end', () => { try { r(d ? JSON.parse(d) : {}); } catch { r({}); } }); });
 http.createServer(async (req, res) => {
@@ -347,8 +382,8 @@ http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://${HOST}`);
   if (req.method === 'GET' && url.pathname === '/state.json') {
     const t = now();
-    return json({ universe: UNI, counts, firstSafety, nodes: nodes.map((n) => ({ n: n.n, uid: uidHex(n.uid), address: n.address, label: n.label, armed: n.armed, dmx: n.dmx, identify: n.identify, jacks: n.jacks, valid: n.valid && t - n.lastFrame <= NO_FRAME_MS, seen: seen(n), anomalies: n.anomalies, highFrames: n.highFrames ?? 0, lastFrameAgo: Math.round(t - n.lastFrame), last: n.last, resets: n.resets })),
-      senders: [...senders.values()].map((s) => ({ key: s.key, prio: s.prio, frames: s.frames, ago: Math.round(t - s.last) })) });
+    return json({ universe: UNI, counts, firstSafety, nodes: nodes.map((n) => ({ n: n.n, uid: uidHex(n.uid), address: n.address, label: n.label, armed: n.armed, dmx: n.dmx, identify: n.identify, jacks: n.jacks, valid: n.valid && t - n.lastFrame <= NO_FRAME_MS, seen: seen(n), anomalies: n.anomalies, highFrames: n.highFrames ?? 0, lastFrameAgo: Math.round(t - n.lastFrame), last: n.last, resets: n.resets, fired: [...n.done].sort((a, b) => a - b), override: [...n.override].sort((a, b) => a - b), restarts: n.restarts ?? 0 })),
+      senders: [...senders.values()].map((s) => ({ key: s.key, prio: s.prio, frames: s.frames, ago: Math.round(t - s.last), returns: s.returns ?? 0 })) });
   }
   if (req.method === 'GET' && url.pathname === '/log.json') return json({ fires, refused, merged, changes });
   if (req.method === 'POST' && url.pathname === '/reset') { defaults(); return json({ ok: true }); }
@@ -359,9 +394,10 @@ http.createServer(async (req, res) => {
     if (typeof b.dmx === 'boolean') node.dmx = b.dmx;
     if (Number.isInteger(b.address)) node.address = b.address;
     if (typeof b.label === 'string') node.label = b.label;
-    if (Array.isArray(b.jacks) && b.jacks.length === JACKS) node.jacks = b.jacks.map(Number);
-    if (Array.isArray(b.jack)) node.jacks[b.jack[0] - 1] = b.jack[1];
-    if (Array.isArray(b.override)) node.override = new Set(b.override.map(Number));
+    if (b.restart === true) restart(node);
+    if (Array.isArray(b.jacks) && b.jacks.length === JACKS) b.jacks.forEach((v, j) => setJack(node, j + 1, Number(v)));
+    if (Array.isArray(b.jack)) setJack(node, Number(b.jack[0]), Number(b.jack[1]));
+    if (Array.isArray(b.override)) for (const j of b.override.map(Number)) node.override.add(j);
     return json({ ok: true });
   }
   if (req.method === 'POST' && url.pathname === '/message') {

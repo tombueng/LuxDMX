@@ -12,6 +12,9 @@ its own ports (Link 47933, fleet HTTP 8293, UDP 16490 to 16503), and `pyro-link.
 Link with plain WebSocket clients, no browser (Link 47937, fleet HTTP 8297, UDP 16510 to 16523). They
 need Go to build Link. The
 fleet's nodes start with DMX off, as real ones do: a test turns it on (`POST /node {dmx: true}`).
+Like the firmware, a fired jack stays "already fired" across runs and a disarm until it's unplugged
+(`POST /node {jack: [j, 0]}`) or the node restarts (`{restart: true}`); `{override: [j]}` is one more
+shot; a sender silent over 2 s comes back as new.
 
 ```sh
 npx playwright test                                   # everything against the fake box
