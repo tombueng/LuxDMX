@@ -21,12 +21,19 @@
 //   - a jack fires on a rising edge in one sender's own stream: below 26, then 128 or more, once per
 //     edge; a channel already high when the safety comes up is ignored until it was below 26 once
 //   - it fires only while the safety is valid, the node is ARMED and its DMX is on (DMX is OFF by
-//     default, as on the node: `dmx on`; a test turns it on with POST /node { dmx: true }); no frame
-//     for 2 s: no fires until frames return; two nodes whose 26 channels overlap are both ignored
-//   - the fire path: edges are collected and dispatched as one fleet command per 40 ms, a mask of jacks
-//     per node; the same jack again within one batch is the same bit, it goes once (logged as
-//     `merged`: whether the real master merges two near-simultaneous edges this way is the firmware
-//     owner's to confirm; the notes say "edges are collected and sent as one fleet command per 40 ms")
+//     default, as on the node: `dmx on`; a test turns it on with POST /node { dmx: true }); two
+//     nodes whose 26 channels overlap are both ignored
+//   - gaps in the stream (firmware notes, "Gaps in the stream"): the safety is evaluated only when a
+//     frame arrives. A gap of up to 2 s (no frame from any sender, checked on arrival) changes
+//     nothing: the next valid frame is valid at once, the senders keep their edge history. Over 2 s
+//     everything is reset: the safety needs the short-gap rule (3 frames + 100 ms, valid < 10 s ago)
+//     or else 1 s, and every sender counts as new (a fire channel must be seen < 26 before an edge).
+//     A sender silent for 2 s drops out of the "all senders" check.
+//   - the fire path: pending fires are a bit mask per node, sent as one fleet command per 40 ms
+//     batch; edges on the same jack before the batch goes (from one sender or several) are ONE
+//     command (logged as `merged`). An edge after it went gives a second command, which the node
+//     refuses as "already fired" unless the jack has an override (POST /node { override: [j] }, the
+//     operator's web UI on the real node)
 //   - PYRO_STATUS byte 30 (safety as the node sees it) drops to 0 0.5 s after the last frame
 //   - while ARMED a SET of DMX_START_ADDRESS or DEVICE_LABEL gets NACK NR_WRITE_PROTECT (0x0004)
 //
@@ -45,7 +52,9 @@
 //                      (at: ms, this process's performance.now() + timeOrigin = wall clock ms; a fire's
 //                      `at` is when its batch went, `edge` when the rising edge came in)
 //   POST /reset        forget the log, the senders and the frames; nodes back to their defaults
-//   POST /node         { n, armed?, dmx?, address?, label?, jacks?: [24 states], jack?: [j, state] }
+//   POST /node         { n, armed?, dmx?, address?, label?, jacks?: [24 states], jack?: [j, state], override?: [jacks] }
+//   (state.json's nodes carry `last`: the node's 26 channels in the last frame it got, from any sender,
+//   and `resets`: how often a gap over 2 s reset it)
 //   POST /message      { n, id, d1?, d2? }  a status message queued on node n (taken by a GET)
 import dgram from 'node:dgram';
 import http from 'node:http';
@@ -74,7 +83,8 @@ function defaults() {
   nodes = Array.from({ length: NODES }, (_, i) => ({
     n: i + 1, uid: [0x7f, 0xf0, 0x00, 0x00, 0x10, i + 1], address: 1 + i * FOOTPRINT, label: `Node ${i + 1}`,
     armed: false, dmx: false, identify: false, jacks: new Array(JACKS).fill(1), anomalies: 0, msgs: [],
-    valid: false, validSince: null, lastValid: -Infinity, lastFrame: -Infinity,
+    valid: false, validSince: null, lastValid: -Infinity, lastFrame: -Infinity, last: null, resets: 0,
+    done: new Set(), override: new Set(),                                 // (jacks fired once; jacks the operator lets fire again)
   }));
   senders = new Map(); fires = []; refused = []; changes = []; merged = []; batch = new Map(); counts = { unicast: 0, broadcast: 0, multicast: 0, sacn: 0 }; firstSafety = null;
 }
@@ -94,6 +104,11 @@ function frame(key, prio, data) {
     senders.set(key, s);
   }
   s.last = t; s.prio = prio; s.frames++;
+  // (a gap over 2 s since this node's last frame from anyone: all its state reset, every sender new)
+  for (const node of nodes) if (node.lastFrame > -Infinity && t - node.lastFrame > NO_FRAME_MS) {
+    for (const x of senders.values()) x.per.delete(node.n);
+    node.valid = false; node.resets++;
+  }
   for (const node of nodes) {
     let p = s.per.get(node.n);
     if (!p) { p = { since: null, run: 0, low: new Array(JACKS).fill(false) }; s.per.set(node.n, p); }
@@ -102,6 +117,7 @@ function frame(key, prio, data) {
     const ok = v(0) !== undefined && v(0) >= SAFETY_LO && v(0) <= SAFETY_HI && v(1) === KEY;
     if (ok) { if (p.since === null) { p.since = t; p.run = 0; } p.run++; } else { p.since = null; p.run = 0; }
     p.values = Array.from({ length: JACKS }, (_, j) => v(2 + j));
+    node.last = Array.from({ length: FOOTPRINT }, (_, i) => v(i) ?? null);
     // (every change of safety or key in a sender's stream, and every frame with a fire channel high)
     if (p.last?.[0] !== v(0) || p.last?.[1] !== v(1)) { changes.push({ at: wall(t), node: node.n, sender: key, safety: v(0) ?? null, key: v(1) ?? null }); if (changes.length > 5000) changes.shift(); }
     p.last = [v(0), v(1)];
@@ -118,7 +134,7 @@ function frame(key, prio, data) {
       if (x < FIRE_LOW) { p.low[j] = true; continue; }
       if (x < FIRE_HIGH || !p.low[j]) continue;
       p.low[j] = false;                                                   // (one edge, once)
-      const why = !node.dmx ? 'dmx off' : overlapping(node) ? 'overlap' : !node.valid ? 'safety not valid' : !node.armed ? 'not armed' : null;
+      const why = !node.dmx ? 'dmx off' : overlapping(node) ? 'overlap' : !node.valid ? 'safety not valid' : !node.armed ? 'not armed' : null;    // (valid: as of this frame, evaluated on its arrival)
       const rec = { at: wall(t), node: node.n, jack: j + 1, sender: key };
       if (why) { refused.push({ ...rec, why }); if (why === 'overlap') anomaly(node); continue; }
       // (into the next fleet command: a mask per node, the same jack twice is one bit)
@@ -133,8 +149,12 @@ setInterval(() => {
   if (!batch.size) return;
   const at = wall(now());
   for (const rec of batch.values()) {
+    const node = nodes.find((n) => n.n === rec.node);
+    // (a second command for a jack that has fired: refused, unless the operator set an override)
+    if (node.done.has(rec.jack) && !node.override.has(rec.jack)) { refused.push({ ...rec, at, why: 'already fired' }); continue; }
+    node.done.add(rec.jack);
     fires.push({ at, edge: rec.at, node: rec.node, jack: rec.jack, sender: rec.sender });
-    nodes.find((n) => n.n === rec.node).jacks[rec.jack - 1] = 4;          // fired
+    node.jacks[rec.jack - 1] = 4;                                         // fired
   }
   batch.clear();
 }, BATCH_MS);
@@ -144,8 +164,9 @@ function evaluate(t) {
   const top = Math.max(-1, ...live.map((s) => s.prio));
   const counted = live.filter((s) => s.prio === top);
   for (const node of nodes) {
-    const stale = t - node.lastFrame > NO_FRAME_MS;
-    let valid = !stale && node.dmx && !overlapping(node) && counted.length > 0;
+    // (evaluated on arrival only: between frames it stays as the last frame left it; the reset after a
+    // gap over 2 s happens with the next frame, frame() above)
+    let valid = node.dmx && !overlapping(node) && counted.length > 0;
     if (valid) for (const s of counted) {
       const p = s.per.get(node.n);
       if (!p || p.since === null) { valid = false; break; }
@@ -159,7 +180,7 @@ function evaluate(t) {
     if (valid) node.lastValid = t;
   }
 }
-setInterval(() => evaluate(now()), 10);
+// (no frame for 2 s: no fires until frames return; PYRO_STATUS byte 30 drops after 0.5 s)
 const seen = (node) => node.valid && now() - node.lastFrame <= SEEN_DROP_MS;
 
 // ---- Art-Net
@@ -326,7 +347,7 @@ http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://${HOST}`);
   if (req.method === 'GET' && url.pathname === '/state.json') {
     const t = now();
-    return json({ universe: UNI, counts, firstSafety, nodes: nodes.map((n) => ({ n: n.n, uid: uidHex(n.uid), address: n.address, label: n.label, armed: n.armed, dmx: n.dmx, identify: n.identify, jacks: n.jacks, valid: n.valid, seen: seen(n), anomalies: n.anomalies, highFrames: n.highFrames ?? 0, lastFrameAgo: Math.round(t - n.lastFrame) })),
+    return json({ universe: UNI, counts, firstSafety, nodes: nodes.map((n) => ({ n: n.n, uid: uidHex(n.uid), address: n.address, label: n.label, armed: n.armed, dmx: n.dmx, identify: n.identify, jacks: n.jacks, valid: n.valid && t - n.lastFrame <= NO_FRAME_MS, seen: seen(n), anomalies: n.anomalies, highFrames: n.highFrames ?? 0, lastFrameAgo: Math.round(t - n.lastFrame), last: n.last, resets: n.resets })),
       senders: [...senders.values()].map((s) => ({ key: s.key, prio: s.prio, frames: s.frames, ago: Math.round(t - s.last) })) });
   }
   if (req.method === 'GET' && url.pathname === '/log.json') return json({ fires, refused, merged, changes });
@@ -340,6 +361,7 @@ http.createServer(async (req, res) => {
     if (typeof b.label === 'string') node.label = b.label;
     if (Array.isArray(b.jacks) && b.jacks.length === JACKS) node.jacks = b.jacks.map(Number);
     if (Array.isArray(b.jack)) node.jacks[b.jack[0] - 1] = b.jack[1];
+    if (Array.isArray(b.override)) node.override = new Set(b.override.map(Number));
     return json({ ok: true });
   }
   if (req.method === 'POST' && url.pathname === '/message') {
