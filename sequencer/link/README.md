@@ -136,7 +136,10 @@ uninstall, the status page, the Host and origin checks) and `e2e/link.spec.ts` i
   the nodes that play it (route `nodes`, below), never broadcast or multicast. From 1.6.0 it goes
   from one page connection at a time (the first to ask; the others are told no) and in one protocol
   (Art-Net, or sACN when that's all the page asked for, never both): the node takes every source
-  address as one sender, and Link sends everything from one socket.
+  address as one sender, and Link sends everything from one socket. From 1.6.1 nothing else ever
+  reaches a pyro node: a pyro universe nobody holds isn't sent at all (not as `auto` from a page
+  that has lights on it), no other route sends to a pyro node's address, and when a universe is let
+  go (or its page goes) Link sends three frames of zeros to its nodes first.
 
 ## Safety
 
@@ -190,7 +193,7 @@ Since 1.5.0:
   `-sacn-node-port`. Never broadcast, never multicast, `-to` and `-sacn-to` don't apply. No node
   known for that universe: nothing is sent. (1.4.0 doesn't know `nodes`: it takes it for an
   address and sends to the unspecified one, this computer or `-to`. The sequencer gives a Link
-  older than 1.6.0 no pyro universe at all.)
+  older than 1.6.1 no pyro universe at all.)
 - A light in `devices` has `sensors[].num` (its sensor number) and `messages`, its last status
   messages oldest first: `[{"n","type","id","d1","d2","text","at"}]` (`n` counts up per light,
   `at` in ms since 1970, `text` from STATUS_ID_DESCRIPTION or empty).
@@ -209,6 +212,28 @@ Since 1.6.0 (pyro universes, one sender each):
   When it's let go, the other connections get `{"type":"free","uni":100}` and may ask again.
 - A `nodes` universe goes out in one protocol: `sacn` as sACN, anything else (`artnet`, `both`)
   as Art-Net. Two protocols would be two senders at the node, and each would fire a jack.
-- The routes of one connection still replace the routing table for the other universes, as before.
+- (Before 1.6.1 the routes of one connection replaced the routing table for every universe.)
+
+Since 1.6.1 (nothing but the holder reaches a pyro node):
+
+- A universe is a pyro universe once any connection asked for it (`nodes` or a claim), a page said
+  so, or a node that plays it is an OpenFireworks node: its ArtPollReply short name starts with
+  `OpenFireworks`, or an RDM scan found a light there with manufacturer label `OpenFireworks` and
+  model 1. It stays one while Link runs. Nobody holding it: nothing of it is sent, from anybody,
+  whatever the route (`auto`, `broadcast`, an address, `-to`). Held: only the holder's frames go, to
+  its nodes, as above.
+- No route for another universe sends to a pyro node's address: `auto` skips it, an address route
+  or `-to` pointing at it is dropped. (Broadcast and multicast still reach the network as before;
+  the node ignores them for its safety.)
+- `{"type":"pyro","unis":[100,...]}`: the page's pyro universes (the sequencer sends every pyro
+  node's universe in the show, absent ones too, on each hello and when it changes).
+- `{"type":"claim","uni":100,"proto":"artnet|sacn"}`: ask for one pyro universe alone, without
+  sending all the routes again (the sequencer asks this way while refused). Answered like a
+  `nodes` route, `{"type":"claim",...}`.
+- Letting go of a held universe (routes without it, or the connection gone): three frames of all
+  zeros (as long as the holder's last frame) go to its nodes, in the protocol it was held in,
+  before anybody else can have it; nothing else of it goes out meanwhile.
+- Each connection's routes are kept apart: for a universe, the route of the connection that named it
+  last applies; a connection's routes go when it goes.
 
 `GET /info.json` (CORS for the allowed origins) answers `{"app":"luxdmx-link","version","nodes","pages"}`.

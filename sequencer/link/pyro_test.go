@@ -300,22 +300,35 @@ func TestNodesRouteOnlyUnicast(t *testing.T) {
 	}
 	data := make([]byte, 512)
 	data[0], data[1] = 178, 90
+	a := &wsConn{}
+	l.clients[a] = client{Page: "p"}
+	claim := func(proto string) {
+		if r, _ := l.setRoutes(a, []Route{{Uni: 100, Proto: proto, To: "nodes"}}); len(r) != 1 || !r[0].OK {
+			t.Fatalf("claim: %+v", r)
+		}
+	}
 	// no node known yet: nothing anywhere
-	l.routes[100] = Route{Uni: 100, Proto: "both", To: "nodes"}
-	l.send(100, 100, data)
+	claim("both")
+	l.frameFrom(a, 100, 100, data)
 	none(nodeCh, "the node port")
 	none(otherCh, "-to")
 	// the node said it plays 100: to it alone, Art-Net ("both" too: one protocol, 1.6.0) ...
 	l.nodes["127.0.0.1/0"] = Node{IP: "127.0.0.1", Universes: []int{100}, Seen: time.Now().Unix()}
-	l.send(100, 100, data)
+	l.frameFrom(a, 100, 100, data)
 	p := got(nodeCh, "the node (Art-Net)")
 	if binary.LittleEndian.Uint16(p[8:]) != 0x5000 || p[14] != 100 || p[18] != 178 || p[19] != 90 {
 		t.Fatalf("ArtDmx: %x", p[:24])
 	}
 	none(sacnCh, "the node's sACN port (both = Art-Net alone)")
-	// ... or sACN, unicast to it
-	l.routes[100] = Route{Uni: 100, Proto: "sacn", To: "nodes"}
-	l.send(100, 100, data)
+	// ... or sACN, unicast to it (a new claim: the old one let go with its zeros, Art-Net)
+	l.setRoutes(a, nil)
+	for i := 0; i < zeroFrames; i++ {
+		if z := got(nodeCh, "a zero frame"); z[18] != 0 || z[19] != 0 {
+			t.Fatalf("zero frame: %x", z[18:22])
+		}
+	}
+	claim("sacn")
+	l.frameFrom(a, 100, 100, data)
 	none(nodeCh, "the node's Art-Net port (sacn alone)")
 	s := got(sacnCh, "the node (sACN)")
 	if binary.BigEndian.Uint16(s[113:]) != 101 {
@@ -324,8 +337,12 @@ func TestNodesRouteOnlyUnicast(t *testing.T) {
 	none(otherCh, "-to / multicast")
 	// a node playing another universe gets nothing of it
 	l.nodes["127.0.0.1/0"] = Node{IP: "127.0.0.1", Universes: []int{0}, Seen: time.Now().Unix()}
-	l.send(100, 100, data)
+	l.frameFrom(a, 100, 100, data)
 	none(nodeCh, "a node of another universe")
+	// a "nodes" route straight in the table, no claim (never from a page): nothing at all
+	l.routes[7] = Route{Uni: 7, Proto: "artnet", To: "nodes"}
+	l.send(7, 100, data)
+	none(otherCh, "a nodes route without a claim")
 	// ("auto" as before: -to when it's set)
 	l.routes[0] = Route{Uni: 0, Proto: "artnet", To: "auto"}
 	l.send(0, 100, data)
@@ -503,11 +520,15 @@ func TestPyroUniverseOneProtocol(t *testing.T) {
 			t.Fatalf("%s: %d Art-Net, %d sACN frames at the node", tc.proto, ga, gs)
 		}
 	}
-	// (and a "nodes" route set straight, as before 1.6.0 in the routes table: "both" is Art-Net too)
+	// let go: the zeros in the protocol it held (sACN), then nothing of it, whatever the table says
 	l.setRoutes(a, nil)
+	if ga, gs := n(artCh), n(sacnCh); ga != 0 || gs != zeroFrames {
+		t.Fatalf("let go: %d Art-Net, %d sACN zero frames", ga, gs)
+	}
 	l.routes[100] = Route{Uni: 100, Proto: "both", To: "nodes"}
 	l.send(100, 100, data)
-	if ga, gs := n(artCh), n(sacnCh); ga != 1 || gs != 0 {
-		t.Fatalf("route both: %d Art-Net, %d sACN", ga, gs)
+	l.frameFrom(a, 100, 100, data)
+	if ga, gs := n(artCh), n(sacnCh); ga != 0 || gs != 0 {
+		t.Fatalf("after it was let go: %d Art-Net, %d sACN", ga, gs)
 	}
 }

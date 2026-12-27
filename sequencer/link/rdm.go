@@ -411,6 +411,13 @@ func (c *rdmCtl) readInfo(d *rdmDev, full bool) bool {
 			c.mu.Unlock()
 		}
 	}
+	// an OpenFireworks node (1.6.1): its address gets nothing from Link but claimed frames
+	c.mu.Lock()
+	ofw, node := strings.TrimSpace(d.Mfg) == pyroName && d.Model == pyroModel, d.Node
+	c.mu.Unlock()
+	if ofw && node != "" {
+		c.l.markPyroIP(node)
+	}
 	modes := []rdmMode{}
 	for i := 1; i <= d.PersCount && i <= 32; i++ {
 		v, err := c.get(d, pidPersonalityDesc, []byte{byte(i)})
