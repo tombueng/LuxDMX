@@ -16,6 +16,9 @@ import { EFFECT_MAP, paramsOf, runEffect } from '../engine/effects';
 import { SONG_STILL, holdsWhilePressed, widgetFace, type Face } from '../ui/widgetFace';
 import type { app as theApp } from '../app.svelte';
 import { REMOTE_CODE, REMOTE_KEEP, REMOTE_TAB } from '../store/kept';
+import { phoneBlackout, phoneMay } from './phoneRules';
+import { isKinetic } from '../model/safety';
+import { cueMarkOf } from '../ui/risk';
 
 type App = typeof theApp;
 
@@ -277,10 +280,12 @@ export class RemoteHost {
       case 'fader': if (w && typeof m.v === 'number' && Number.isFinite(m.v)) this.app.setFader(w, m.v); break;
       case 'burst': if (w?.type === 'fog') this.app.fogBurst(w); break;
       // (a staff page of looks has no GO, on the phone either: one tap mustn't step into "All off")
-      case 'go': { const l = this.app.liveList; if (l && this.stepping()) this.app.go(l.id); break; }
-      case 'back': { const l = this.app.liveList; if (l && this.stepping()) this.app.back(l.id); break; }
+      // (a guest phone's GO and Back never step onto a cue that fires a machine, R41-7)
+      case 'go': { const l = this.app.liveList; if (l && this.stepping() && this.stepOk(l, 1)) this.app.go(l.id); break; }
+      case 'back': { const l = this.app.liveList; if (l && this.stepping() && this.stepOk(l, -1)) this.app.back(l.id); break; }
       // the state the phone wants (a repeat can't undo it); an older phone page just toggles
-      case 'bo': this.app.setBlackout(typeof m.on === 'boolean' ? m.on : !this.app.blackout); break;
+      // (not from a guest phone unless ticked, R41-7)
+      case 'bo': if (!phoneBlackout(this.app.show.settings.phones)) break; this.app.setBlackout(typeof m.on === 'boolean' ? m.on : !this.app.blackout); break;
       // a tempo the phone tapped out itself (taps timed there, not across the Wi-Fi); not while
       // locked for the show, like Tap on the laptop (review 32)
       // As Tap on the laptop (R35-2, app.tapTempo): the music or a clock may have the tempo; it isn't
@@ -430,11 +435,25 @@ export class RemoteHost {
   }
 
   private stepping() { return this.app.livePage?.go !== false; }
-  // the pages phones get: locked for the service, only the page it was locked on
-  private pages() {
-    const lp = this.app.locked ? this.app.show.settings.lockPage : undefined, only = lp ? this.app.pages.filter((p) => p.id === lp) : [];
-    return only.length ? only : this.app.pages;
+  private stepOk(l: CueList, by: number) {
+    if (!this.app.show.settings.phones?.guest) return true;
+    const st = this.app.engine.status(l.id), c = l.cues[(st.running ? st.index : -1) + by] ?? (by > 0 ? l.cues[0] : undefined);
+    return !c || !cueMarkOf(this.app.show, c, this.app.showRev);
   }
+  // the pages phones get: locked for the service, only the page it was locked on; else the page the
+  // show's phone setting names (R41-7, remote/phoneRules.ts), else all of them. On a guest phone
+  // without what it may not have (machines, pyro, the masters not ticked)
+  private pages(): Page[] {
+    const st = this.app.show.settings, rules = st.phones;
+    const lp = this.app.locked ? st.lockPage : undefined, only = lp ? this.app.pages.filter((p) => p.id === lp) : [];
+    const picked = !only.length && rules?.page ? this.app.pages.filter((p) => p.id === rules.page) : [];
+    const pages = only.length ? only : picked.length ? picked : this.app.pages;
+    if (!rules?.guest) return pages;
+    return pages.map((p) => ({ ...p, widgets: p.widgets.filter((w) => this.may(w)) }));
+  }
+  // (a machine: one gated on the wire, a laser, a winch)
+  private machine = (id: string) => this.app.isMachineFx(id) || isKinetic(this.app.modeOf(id));
+  private may(w: Widget) { return phoneMay(this.app.show.settings.phones, w, this.app.show, this.machine, widgetFace(this.app, w).risk); }
   private widget(id: string): Widget | undefined {
     for (const p of this.pages()) { const w = p.widgets.find((x) => x.id === id); if (w) return w; }
     return undefined;

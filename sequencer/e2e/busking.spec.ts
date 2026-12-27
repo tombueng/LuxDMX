@@ -113,12 +113,12 @@ test('FX speed and FX size faders on the generated page ride every effect', asyn
   await djShow(page);
   await to(page, 'Live');
   const sp = page.locator('.live [data-widget="fx-speed"]'), sz = page.locator('.live [data-widget="fx-size"]');
-  await expect(sp).toContainText('1×');                                               // the middle: as made
+  await expect(sp).toContainText('x1');                                               // the middle: as made
   await sp.focus(); await page.keyboard.press('End');
-  await expect(sp).toContainText('4×');
+  await expect(sp).toContainText('x4');
   await expect.poll(() => page.evaluate(() => (window as any).__luxdmx.engine.fxSpeed)).toBeCloseTo(4);
   await sp.press('Home');
-  await expect(sp).toContainText('1/4×');
+  await expect(sp).toContainText('quarter');
   await sz.focus(); await page.keyboard.press('End');
   await expect(sz).toContainText('200%');
   const speed = await page.evaluate(() => (window as any).__luxdmx.show.effects.map((e: any) => e.params.speed));

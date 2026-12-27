@@ -421,7 +421,7 @@ describe('the run records (model/pyroRuns.ts)', () => {
 
 describe('the file (1.17.0)', () => {
   const show = () => ({
-    format: 'luxdmx-show', formatVersion: '1.17.0', name: 'Pyro',
+    format: 'luxdmx-show', formatVersion: '1.18.0', name: 'Pyro',
     fixtureTypes: [], fixtures: [{ id: 'N', name: 'Node', typeId: 'ofw-node24', mode: '26 ch', universe: 100, address: 1, x: 0, y: 0 }],
     cueLists: [{ id: 'L', name: 'Show', end: 'stop', cues: [
       { id: 'c1', name: 'Intro', values: {}, fade: 0, advance: { mode: 'manual' } },
@@ -430,16 +430,16 @@ describe('the file (1.17.0)', () => {
     timeline: { duration: 60, items: [{ id: 'p1', at: 12, lane: 'special', do: { do: 'pyro', shots: [{ fixture: 'N', jack: 4 }] } }, { id: 'p2', at: 13, lane: 'special', do: { do: 'pyro', shots: [{ fixture: 'N', jack: 0 }] } }] },
     pyroRuns: [newRun('list', 'L', 'Show', [{ fixture: 'N', jack: 1, key: 'cue:L:c2', label: 'Show, cue 2 Bang' }], [])],
   });
-  it('mends a cue\'s and a moment\'s shots, keeps the runs, writes 1.17.0', () => {
+  it('mends a cue\'s and a moment\'s shots, keeps the runs, writes the current version', () => {
     const notes: string[] = [];
     const s = parseShow(JSON.stringify(show()), notes);
     expect(s.cueLists[0].cues[1].pyro).toEqual([{ fixture: 'N', jack: 1 }]);
     expect(s.timeline!.items.map((i) => i.id)).toEqual(['p1']);               // (a moment with no real jack goes)
     expect(s.pyroRuns?.length).toBe(1);
     expect(notes.some((n) => /pyro jack/.test(n))).toBe(true);
-    expect(FORMAT_VERSION).toBe('1.17.0');
+    expect(FORMAT_VERSION).toBe('1.18.0');
     const out = JSON.parse(serializeShow(s));
-    expect(out.formatVersion).toBe('1.17.0'); expect(out.cueLists[0].cues[1].pyro).toEqual([{ fixture: 'N', jack: 1 }]);
+    expect(out.formatVersion).toBe('1.18.0'); expect(out.cueLists[0].cues[1].pyro).toEqual([{ fixture: 'N', jack: 1 }]);
   });
   it('passes the schema; a pyro cue action and an unknown protocol are left out', () => {
     const s = parseShow(JSON.stringify(show()));

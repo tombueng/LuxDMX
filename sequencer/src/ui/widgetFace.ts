@@ -41,6 +41,11 @@ export const holdsWhilePressed = (w: Widget) => (w.type === 'list' && w.action =
   || (w.type === 'special' && (w.do === 'blinder' || w.do === 'drop'));
 
 // A fader's value, 0..1. `fresh`: this very moment (two quick key presses must add up), not the last frame's.
+// FX speed as music (R41-3): x1 as made, x2, x4, half, quarter; a free one as a number
+export function fxSpeedSaid(r: number): string {
+  const said: Record<string, string> = { '0.25': 'quarter', '0.5': 'half', '1': 'x1', '2': 'x2', '4': 'x4' };
+  return said[String(+r.toFixed(6))] ?? `x${+r.toFixed(1)}`;
+}
 export function faderValue(app: App, w: Widget, fresh = false): number {
   if (w.type !== 'fader') return 0;
   if (w.target === 'grand') return app.grandMaster;
@@ -187,7 +192,9 @@ export function widgetFace(app: App, w: Widget, manyLists = false, now = perform
   if (bar !== undefined) face.bar = bar;
   if (w.type === 'fader') {
     const v = faderValue(app, w);
-    face.fader = { v, text: w.target === 'haze' ? `${Math.round(app.hazeLevel * 100)}%` : w.target === 'bpm' ? `${app.bpm} BPM` : w.target === 'fxSpeed' ? `${app.fxSpeed >= 1 ? +app.fxSpeed.toFixed(1) : `1/${+(1 / app.fxSpeed).toFixed(1)}`}×` : w.target === 'fxSize' ? `${Math.round(app.fxSize * 100)}%` : `${Math.round(v * 100)}%` };
+    face.fader = { v, text: w.target === 'haze' ? `${Math.round(app.hazeLevel * 100)}%` : w.target === 'bpm' ? `${app.bpm} BPM` : w.target === 'fxSpeed' ? fxSpeedSaid(app.fxSpeed) : w.target === 'fxSize' ? `${Math.round(app.fxSize * 100)}%` : `${Math.round(v * 100)}%` };
+    // (FX speed off the beat, or on its way back to it by the next bar, R41-3)
+    if (w.target === 'fxSpeed' && app.fxBeat !== 'on') face.sub = app.fxBeat === 'off' ? 'off the beat' : 'back on the beat at the bar';
     // (a MIDI fader not caught up yet: where the hardware is, so you know which way to move it)
     if (app.pickupAt?.id === w.id) face.sub = `MIDI at ${Math.round(app.pickupAt.v * 100)}%: move it to ${Math.round(v * 100)}% to take over`;
   }

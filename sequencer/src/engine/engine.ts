@@ -20,10 +20,10 @@ import { surfaceOf } from '../model/pixelSurface';
 // clock started, rounded to its frame (a frame a few ms late is still that frame).
 export const OUT_FPS = 40;
 export const blinkHalf = (rate: number) => Math.max(2, Math.min(10, Math.round(10 / (1 + 4 * Math.max(0, Math.min(1, rate))))));
-export function blinkOff(t: number, rate: number) { const f = Math.round(t * OUT_FPS), h = blinkHalf(rate); return Math.floor(f / h) % 2 === 1; }
-// effects that flash a light's level (what the strobe limit holds back), and the fastest flash it means
+// (`floor`: the fewest frames each half takes under the strobe limit, blinkFloor)
+export function blinkOff(t: number, rate: number, floor = 0) { const f = Math.round(t * OUT_FPS), h = Math.max(floor, blinkHalf(rate)); return Math.floor(f / h) % 2 === 1; }
+// effects that flash a light's level (what the strobe limit holds back)
 const FLASHERS = new Set(['strobe', 'lightning', 'blockStrobe']);
-const FLASH_HZ = 20;
 const SHOT_KEYS = new Set(['confetti', 'bubbles', 'flame', 'sparks', 'co2', 'fog', 'haze', 'fan']);
 import { ListPlayer, rampAt, type PlayerStatus, type Ramp } from './player';
 import { PyroRun } from './pyro';
@@ -35,6 +35,8 @@ import { beatAnchor, beatInParts, type TempoPart } from '../model/tempomap';
 import { DARK, fitLook, renderFixture, level } from './render';
 import { stageMoveOf, type StageMove } from './stageMoves';
 import { EFFECT_MAP, applyFx, hash, paramsOf, runEffect, type EffectDef, type EffectParams, type Target } from './effects';
+import { FlashGate, blinkFloor, limitHz, strobeChannelShare } from './flashLimit';
+import { FogDuty, dutyOf, type Duty } from '../model/fogDuty';
 
 // fog, haze and the effect machines (FOGGY): highest wins across lists, like a level (a haze list
 // runs all night whatever the moods say; two lists firing confetti fire it)
@@ -112,6 +114,13 @@ const heldKey = (id: string, g: HeldGroup) => `${id}:hoist${g.cell !== undefined
 // says so, "Off" or "No function": a first range "Auto 1" is a program, not off)
 // A laser (R35-1): its programs and modes (the one that says "Laser off" when it has one), a dimmer,
 // colour and shutter channels, with no time limit: it runs as long as a look keeps it, armed.
+// a mode's fog channels (what the fog limit counts and holds: not a hazer's haze)
+const fogOf = new WeakMap<FixtureMode, number[]>(), NO_FOG: number[] = [];
+function fogChannels(m: FixtureMode): number[] {
+  let g = fogOf.get(m);
+  if (!g) { g = m.channels.flatMap((c, i) => (c.attr === 'fog' ? [i] : [])); fogOf.set(m, g); }
+  return g;
+}
 function gatedChannels(m: FixtureMode | undefined): Gated[] {
   if (!m) return [];
   let g = gatedOf.get(m);
@@ -132,6 +141,9 @@ function gatedChannels(m: FixtureMode | undefined): Gated[] {
   return g;
 }
 export const GENTLE_LEVEL = 0.5, GENTLE_STROBE = 0.25;
+// The FX speeds that keep tempo effects on the beat (R41-3): a quarter to four times, in doublings
+export const FX_MUSICAL = [0.25, 0.5, 1, 2, 4] as const;
+export const musicalFx = (r: number) => FX_MUSICAL.some((m) => Math.abs(r - m) < 1e-6);
 export class Engine {
   readonly players = new Map<string, ListPlayer>();
   programmer: Record<string, Values> = {};
@@ -206,6 +218,11 @@ export class Engine {
   // bigger (1: as it was made; the speed with no jump, see runEffects)
   fxSpeed = 1;
   fxSize = 1;
+  // where the tempo effects are against the beat after FX speed moved (R41-3): on it, gliding back
+  // onto it by the next bar line, or off it (a free FX speed)
+  fxBeat: 'on' | 'gliding' | 'off' = 'on';
+  // the strobe limit's backstop on the wire (engine/flashLimit.ts): when each light's last flash began
+  readonly flashGate = new FlashGate();
   sound = 0;                                  // the music's loudness (0..1), when following it
   fxWeights = new Map<string, number>();      // how strongly each effect ran last frame
   readonly broken = new Map<string, string>(); // effects that threw (id -> why), for the app to say
@@ -1065,6 +1082,8 @@ export class Engine {
       last[fid] = c;
     }
     this.lastStage = last;
+    // the strobe limit in flashes a second (and the living room's slow flicker; Infinity: none)
+    const flashHz = limitHz(show.settings.strobeMax, this.gentle > 0 ? GENTLE_STROBE : undefined);
 
     // The live layer (held flash and fog buttons) wins, on pixel cells too.
     for (const [fid, v] of Object.entries(this.live)) {
@@ -1091,8 +1110,9 @@ export class Engine {
       // a strobing flash on a light with no strobe channel (a pixel strip, a plain PAR): its level
       // blinks instead, 2 to 10 times a second, counted in whole frames (40 a second): as many frames
       // on as off, always. By the clock it was 2-1-2-2-1 frames at 12 Hz, an uneven flicker (review 26).
-      const rate = typeof r.strobe === 'number' ? Math.min(r.strobe, show.settings.strobeMax ?? 1) : 0;
-      if (rate > 0.02 && !capsOf(modes.get(fid)).strobe && blinkOff(now - this.strobeFrom, rate)) { s.intensity = 0; if (s.cells) for (const c of s.cells) c.intensity = 0; if (s.cellLvl) s.cellLvl = new Float64Array(s.cellLvl.length); }
+      // (under the strobe limit each half lasts long enough for it, R41-2)
+      const rate = typeof r.strobe === 'number' && flashHz > 0 ? r.strobe : 0;
+      if (rate > 0.02 && !capsOf(modes.get(fid)).strobe && blinkOff(now - this.strobeFrom, rate, blinkFloor(flashHz, OUT_FPS))) { s.intensity = 0; if (s.cells) for (const c of s.cells) c.intensity = 0; if (s.cellLvl) s.cellLvl = new Float64Array(s.cellLvl.length); }
     }
     // Masters last, on everything that makes light: intensity, pixel cells, and raw channel
     // values on dimmer and emitter channels (set in "All channels").
@@ -1106,14 +1126,12 @@ export class Engine {
       if (g.cells?.length) for (const id of g.fixtures) { const m = ((byCell ??= new Map()).get(id) ?? new Map<number, number>()); for (const k of g.cells) m.set(k, (m.get(k) ?? 1) * k0); byCell.set(id, m); }
       else for (const id of g.fixtures) (byGroup ??= new Map()).set(id, (byGroup.get(id) ?? 1) * k0);
     }
-    // (living room: a strobe at most a slow flicker, whatever the look asks)
-    if (this.gentle > 0) for (const f of show.fixtures) { const s = stage[f.id]; if (s?.strobe) s.strobe = Math.min(s.strobe, GENTLE_STROBE); }
-    // (the show's strobe limit, for a photosensitive audience: no light strobes faster, whatever asks)
-    const sMax = show.settings.strobeMax;
-    if (sMax !== undefined && sMax < 1) for (const f of show.fixtures) { const s = stage[f.id]; if (s?.strobe) s.strobe = Math.min(s.strobe, sMax); }
+    // (the show's strobe limit, for a photosensitive audience, and the living room's slow flicker:
+    // a light's own strobe channel at most the part of its range that flashes that fast, R41-2)
+    const sLim = strobeChannelShare(flashHz);
+    if (sLim < 1) for (const f of show.fixtures) { const s = stage[f.id]; if (s?.strobe) s.strobe = Math.min(s.strobe, sLim); }
     // (also a strobe channel set by number in "All channels": it sent 255 under a limit of 20 %; a
     // shutter's number goes, the shutter then shows what the look says, within the limit)
-    const sLim = Math.min(sMax ?? 1, this.gentle > 0 ? GENTLE_STROBE : 1);
     if (sLim < 1) for (const f of show.fixtures) {
       const s = stage[f.id];
       if (!s?.raw) continue;
@@ -1173,6 +1191,11 @@ export class Engine {
       }
     }
 
+    // The strobe limit on the wire (R41-2): no light starts a flash sooner than 1 / limit after its
+    // last, whatever made it (effects are shaped to it already; this holds back what still gets
+    // through: a chase, a tapped flash, a beat that jumped). Same code in the output thread.
+    this.flashGate.apply(stage, flashHz, now);
+
     // (a light not here tonight, the DJ's own PARs at a venue with house PARs: kept in every look, sent nothing)
     const here = show.fixtures.filter((f) => !f.absent);
     const frames = new Map<number, Uint8Array>();
@@ -1226,6 +1249,8 @@ export class Engine {
       if (m) this.hold(f, m, frames, stage[f.id], kin);
     }
     this.keepOrphans(show, modes, frames, kin);
+    // the fog machines' share of the time on the wire, whatever asked for the fog (R41-5)
+    this.fogCap(here, modes, frames, dutyOf(show.settings.fogDuty), now);
     // pyro last of all: its nodes' channels are the protocol's, whatever a look, an effect, a flash,
     // the channel wizard or a light patched on top put there (engine/pyro.ts, model/pyro.ts writeNode)
     this.pyroFrame(now);
@@ -1237,6 +1262,44 @@ export class Engine {
     // (a light not here tonight shows dark: nothing went out to it)
     for (const f of show.fixtures) if (f.absent && stage[f.id]) stage[f.id] = { ...stage[f.id], intensity: 0 };
     return { frames, stage, look };
+  }
+
+  // The fog limit on the wire (R41-5): each fog machine's time with its fog channel above 0 is
+  // counted from the frames (a look, a cue, a fog timer, an effect, a button, the timeline: all the
+  // same here), and when its share is used up the channel sends 0 until a few seconds of it are free
+  // again. A hazer (haze, no fog channel) isn't counted. Like the strobe gate it has memory (DESIGN.md).
+  readonly fogLedger = new FogDuty();
+  /** the machines the fog limit holds at 0 now while something asks for fog (for the app to say) */
+  readonly fogHeld = new Set<string>();
+  private fogRests = new Set<string>();             // used up, resting until some is free
+  private fogPrev = new Map<string, number>();     // fogging last frame: since when (ms)
+  private fogAt = -Infinity;
+  private fogCap(here: Fixture[], modes: Map<string, FixtureMode | undefined>, frames: Map<number, Uint8Array>, d: Duty | null, now: number) {
+    const ms = now * 1000;
+    if (ms < this.fogAt) { this.fogLedger.clear(); this.fogPrev.clear(); this.fogHeld.clear(); this.fogRests.clear(); }
+    const was = this.fogAt;
+    this.fogAt = ms;
+    for (const f of here) {
+      const m = modes.get(f.id), chs = m ? fogChannels(m) : NO_FOG;
+      if (!chs.length) continue;
+      const spans = spansOf(f, m!);
+      const at = (i: number) => { for (const sp of spans) if (i >= sp.from && i < sp.from + sp.count) { const b = frames.get(sp.universe), k = sp.at + i - sp.from; if (b && k >= 0 && k < 512) return { b, k }; } return undefined; };
+      let on = false;
+      for (const i of chs) { const p = at(i); if (p && p.b[p.k] > 0) on = true; }
+      // (it fogged up to this frame since the last one: a skipped clock counts in full)
+      const prev = this.fogPrev.has(f.id);
+      if (prev) this.fogLedger.mark(f.id, was, ms);
+      if (d) {
+        const used = this.fogLedger.used(f.id, ms, d.per);
+        // (used up: it rests until a few seconds of its share are free again)
+        if (this.fogRests.has(f.id)) { if (d.on - used >= Math.min(3, d.on / 4)) this.fogRests.delete(f.id); }
+        else if (on && used >= d.on) this.fogRests.add(f.id);
+      } else this.fogRests.delete(f.id);
+      if (on && this.fogRests.has(f.id)) { for (const i of chs) { const p = at(i); if (p) p.b[p.k] = 0; } on = false; this.fogHeld.add(f.id); }
+      else this.fogHeld.delete(f.id);
+      if (on && !prev) this.fogLedger.mark(f.id, ms, ms);
+      if (on) this.fogPrev.set(f.id, ms); else this.fogPrev.delete(f.id);
+    }
   }
 
   // a light put dark by the masters: its programs at their off, a laser's light channels too
@@ -1480,9 +1543,10 @@ export class Engine {
     // (the strobe limit and the living room cap hold for effects that flash the level too: the Strobe
     // effect flashed 8 times a second with the limit at 0, review 14. At 0 they don't run at all;
     // else they flash at most the limit's share of FLASH_HZ)
-    const fxLim = Math.min(show.settings.strobeMax ?? 1, this.gentle > 0 ? GENTLE_STROBE : 1);
+    const fxHz = limitHz(show.settings.strobeMax, this.gentle > 0 ? GENTLE_STROBE : undefined);
+    let beat: 'on' | 'gliding' | 'off' = 'on';
     for (const { e, def, p, f, setup: { targets, where, turn } } of run) {
-      if (fxLim <= 0 && FLASHERS.has(def.id)) continue;
+      if (fxHz <= 0 && FLASHERS.has(def.id)) continue;
       let since = this.fxSince.get(e.id);
       // The effect's clock starts when its cue or its button came on (R39-1), not at the first frame
       // that sees it: the page's frames and the output thread's fall at other moments. Tempo effects
@@ -1493,9 +1557,9 @@ export class Engine {
       // curve's own sum from the bar's start (fxPhase, R39-2), the same played, jumped to or rendered.
       // The FX speed fader on top of it goes on from where it is when it moves.
       const ph = this.fxPhase[e.id];
-      let total: number;
+      let total = 0;
       // (puts its clock where it has got to `v` rounds now, at the speed it runs at)
-      const from = (v: number) => { if (p.tempo) since.beats = this.beats - v * p.speed; else since.at = now - v * p.speed; since.speed = p.speed; since.tempo = !!p.tempo; };
+      const from = (v: number) => { if (p.tempo) since.beats = this.beats - v * p.speed; else since.at = now - v * p.speed; since.speed = p.speed; since.tempo = !!p.tempo; since.o = since.g0 = undefined; };
       if (ph && !ph.held) {
         const run = p.tempo ? ph.b : ph.s;
         if (since.fx !== undefined && since.fx !== this.fxSpeed) since.off = (since.off ?? 0) + run * (since.fx - this.fxSpeed);
@@ -1508,10 +1572,35 @@ export class Engine {
         if (ph) { const key = `${ph.s}|${ph.b}`; if (since.pk !== key) { from((p.tempo ? ph.b : ph.s) * this.fxSpeed); since.pk = key; } }
         else if (since.fx !== undefined && since.last !== undefined && p.speed > 0) from(since.last);
         since.fx = undefined; since.off = undefined;
+      }
+      if (ph && !ph.held) { /* the bar's curve: above */ }
+      else if (p.tempo && !ph && p.speed > 0) {
+        // A tempo effect off a bar (R41-3): its rounds are the beats since it came on over its speed
+        // (FX speed in it) plus an offset. A change of FX speed or of its own speed goes on from where
+        // it is (the offset takes the step), and at a musical FX speed (1/4, 1/2, 1, 2, 4) the offset
+        // glides to whole rounds by the next bar line: back on the beat. 2x for a build and back left
+        // every chase 88 ms ahead for good; at a free speed it stays where it is (off the beat, said).
+        const b = this.beats, grid = (b - since.beats) / p.speed;
+        if (since.speed === undefined) { since.o = 0; since.g0 = undefined; }
+        else if (since.speed !== p.speed || !since.tempo) {
+          const o = (since.last ?? 0) - grid;
+          if (musicalFx(this.fxSpeed)) {
+            const n = Math.round(o), bar = this.downbeat + 4 * Math.ceil((b - this.downbeat + 1e-9) / 4);
+            since.o = n; since.g0 = o - n; since.gb = b; since.ge = bar - b < 1 ? bar + 4 : bar;
+            if (Math.abs(since.g0) < 1e-9) since.g0 = undefined;
+          } else { since.o = o; since.g0 = undefined; }
+        }
+        since.speed = p.speed; since.tempo = true;
+        const g = since.g0 !== undefined && since.ge! > since.gb! ? since.g0 * Math.max(0, Math.min(1, (since.ge! - b) / (since.ge! - since.gb!))) : 0;
+        if (since.g0 !== undefined && b >= since.ge!) since.g0 = undefined;
+        total = grid + (since.o ?? 0) + g;
+        if (since.g0 !== undefined) { if (beat === 'on') beat = 'gliding'; }
+        else if (Math.abs((since.o ?? 0) - Math.round(since.o ?? 0)) > 1e-6) beat = 'off';
+      } else {
         // (its speed changed while it runs: on from where it is, not from where it would be had it
         // always run at the new speed: the heads snapped across the room, review 17)
         if (since.speed !== undefined && (since.speed !== p.speed || since.tempo !== !!p.tempo) && p.speed > 0) {
-          const was = (since.tempo ? this.beats - since.beats : now - since.at) / since.speed;
+          const was = since.tempo && since.last !== undefined ? since.last : (since.tempo ? this.beats - since.beats : now - since.at) / since.speed;
           if (p.tempo) since.beats = this.beats - was * p.speed; else since.at = now - was * p.speed;
         }
         since.speed = p.speed; since.tempo = !!p.tempo;
@@ -1520,9 +1609,13 @@ export class Engine {
       // (came on a moment before the beat it counts from: it waits at its start for that beat)
       total = Math.max(0, total);
       since.last = total;
-      if (fxLim < 1 && FLASHERS.has(def.id)) {
-        const hz = (p.tempo ? this.bpm / 60 : 1) / p.speed, max = fxLim * FLASH_HZ;
-        if (hz > max) total *= max / hz;
+      // A flasher faster than the limit flashes on a grid of time from when it came on, a frame
+      // over 1 / limit apart: stateless, the same for any moment, whatever the tempo or FX speed did
+      // (its whole count scaled down by the ratio moved by rounds when the tempo moved an hour in:
+      // 50 ms double flashes under a 4 Hz limit, R41-2)
+      if (Number.isFinite(fxHz) && FLASHERS.has(def.id)) {
+        const hz = (p.tempo ? this.bpm / 60 : 1) / p.speed;
+        if (hz > fxHz) total = Math.max(0, now - since.at) / (1 / fxHz + 1 / OUT_FPS);
       }
       const clock = { beats: Math.max(0, this.beats - since.beats), secs: Math.max(0, now - since.at) };
       // one effect that can't run (a formula, a picture, a value from a file) stops itself, never
@@ -1538,6 +1631,7 @@ export class Engine {
     }
     for (const id of this.fxSince.keys()) if (!w.has(id)) this.fxSince.delete(id);
     this.fxWeights = w;
+    this.fxBeat = beat;
   }
   // When effect `id` came on: its button's press (by hand, the timeline's bar), its cue's start (the
   // earliest of them when both); none known (a cue it was carried over from): now.
@@ -1566,7 +1660,9 @@ function paramsSig(p: Record<string, unknown>): string {
 // speed it ran at last frame (a change goes on from where it is); with a curve's phase, the FX speed
 // fader's last value and what its moves added (`off`)
 // (`pk`: the held phase it was put on last; `last`: the rounds it had got to last frame)
-interface FxClock { at: number; beats: number; speed?: number; tempo?: boolean; fx?: number; off?: number; pk?: string; last?: number }
+// (a tempo effect off a bar, R41-3: `o` its offset in rounds from the beat grid, `g0` what of it still
+// glides away from `gb` to the bar line `ge`, in beats)
+interface FxClock { at: number; beats: number; speed?: number; tempo?: boolean; fx?: number; off?: number; pk?: string; last?: number; o?: number; g0?: number; gb?: number; ge?: number }
 interface FxSetup {
   key: string; modes: Map<string, FixtureMode | undefined>; p: EffectParams; targets: Target[]; turn?: Map<string, StageMove>;
   where: { u: number; row: number; rows: number; at: ReturnType<typeof placesOfLight> | undefined; cell: number | undefined; back?: boolean; v?: number; nv?: number; pv?: number }[];

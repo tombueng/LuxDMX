@@ -136,6 +136,10 @@
       {#if w.type === 'fader'}
         <!-- (a page locked for the show greys every level fader; the house lights for the video may stay in reach, review 28) -->
         <label class="ck" title="On a page locked for the show this fader still works (the house lights, a master); every other level fader is greyed there"><input type="checkbox" checked={!!w.whileLocked} onchange={(e) => { app.checkpoint(); if ((e.target as HTMLInputElement).checked) w.whileLocked = true; else delete w.whileLocked; app.markDirty(0); }} /> Works while locked</label>
+        {#if w.target === 'fxSpeed'}
+          <!-- (FX speed in doublings keeps the chases on the beat; free goes anywhere, off the beat, R41-3) -->
+          <label class="ck" title="Unticked it moves in steps, quarter, half, x1, x2, x4, and the tempo effects stay on the beat (back on it by the next bar). Ticked any speed, and the chases fall between the kicks"><input type="checkbox" checked={!!w.free} onchange={(e) => { app.checkpoint(); if ((e.target as HTMLInputElement).checked) w.free = true; else delete w.free; app.markDirty(0); }} /> Any speed (off the beat)</label>
+        {/if}
       {:else}
       <label class="ck" title="It fires only when held a moment (tile, key or pad): a foot brushing the pedal or a stray tap doesn't set it off"><input type="checkbox" checked={!!w.hold} onchange={(e) => { app.checkpoint(); if ((e.target as HTMLInputElement).checked) w.hold = true; else delete w.hold; app.markDirty(0); }} /> Hold to fire</label>
       {/if}

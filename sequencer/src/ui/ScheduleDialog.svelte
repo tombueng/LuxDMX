@@ -7,7 +7,7 @@
   import { cueNumber } from '../model/cuenum';
   import { actionShort } from '../model/actions';
   import Help from './Help.svelte';
-  import { inWords, minuteOn, minutesOf, nextUp, timeOn, type ScheduleEntry } from '../model/schedule';
+  import { inWords, minuteOn, minutesOf, nextUp, nightsSaid, timeOn, NIGHT_EDGE, type ScheduleEntry } from '../model/schedule';
   import { sunTimes } from '../model/sun';
   import { hhmm, pauseItems } from './schedulePause';
   import { isFogTimer } from '../model/library';
@@ -37,6 +37,8 @@
     const h = ((last ? (minuteOn(last, new Date(), app.place) ?? minutesOf(last.at)) / 60 | 0 : new Date().getHours()) + 1) % 24;
     const e: ScheduleEntry = { id: newId('s'), at: `${String(h).padStart(2, '0')}:00`, do: l?.cues[0] ? { do: 'goto', list: l.id, cue: l.cues[0].id } : { do: 'blackout', on: true } };
     if (last?.days?.length) e.days = [...last.days];
+    // (after midnight with the row above's days: the end of those nights, R41-4)
+    if (e.days?.length && minutesOf(e.at) < NIGHT_EDGE) e.night = true;
     app.show.settings.schedule = [...entries, e];
     app.markDirty(0);
     focusTime(e.id);
@@ -85,18 +87,43 @@
   function toggleDay(e: ScheduleEntry, d: number) {
     const days = !e.days?.length ? [d] : e.days.includes(d) ? e.days.filter((x) => x !== d) : [...e.days, d];
     if (!days.length) { say(e.id, 'At least one day: tap the others to add them, or right-click for every day.'); return; }
+    const was = !!e.days?.length;
     e.days = days.length === 7 ? undefined : days.sort();
+    // (a time after midnight getting its first days: the end of those nights, R41-4)
+    if (!was && e.days?.length && !e.sun && minutesOf(e.at) < NIGHT_EDGE) e.night = true;
+    if (!e.days?.length) delete e.night;
     app.markDirty(0);
   }
   // the time is taken when you're done with the field (Chrome reports every digit typed)
   function setTime(e: ScheduleEntry, el: HTMLInputElement) {
+    const was = e.at;
     endTime();
     if (/^\d\d:\d\d$/.test(el.value) && el.value !== e.at) { app.checkpoint(); e.at = el.value; app.markDirty(0); }
+    nightOf(e, was);
+  }
+  // A row with days moved after midnight belongs to the nights it ends (Fr Sa 04:00: Saturday and
+  // Sunday 04:00, R41-4); back after 06:00 it's the calendar days again. Said in the row, with the
+  // way to have it the morning of those days instead.
+  let nightWas = new Map<string, string>();
+  function nightOf(e: ScheduleEntry, was: string) {
+    const from = nightWas.get(e.id) ?? was;
+    nightWas.delete(e.id);
+    const late = minutesOf(e.at) < NIGHT_EDGE, wasLate = minutesOf(from) < NIGHT_EDGE;
+    if (!e.days?.length || late === wasLate) return;
+    if (late && !e.night) { e.night = true; app.markDirty(0); say(e.id, `${e.at} closes the night it belongs to: ${nightsSaid(e)}. Tap "night" for the morning of those days instead.`); }
+    else if (!late && e.night) { delete e.night; app.markDirty(0); }
+  }
+  function toggleNight(e: ScheduleEntry) {
+    app.checkpoint();
+    if (e.night) delete e.night; else e.night = true;
+    app.markDirty(0);
+    say(e.id, e.night ? `${e.at} closes ${nightsSaid(e)}` : `${e.at} on the morning of the days ticked`);
   }
   // (while it's typed: "Next:" follows each whole time, and all of it is one undo step)
   let timing = false;
   function liveTime(e: ScheduleEntry, el: HTMLInputElement) {
     if (!/^\d\d:\d\d$/.test(el.value) || el.value === e.at) return;
+    if (!nightWas.has(e.id)) nightWas.set(e.id, e.at);
     if (!timing) { app.checkpoint(); app.holdUndo = true; timing = true; }
     e.at = el.value;
   }
@@ -167,6 +194,7 @@
         <p>It runs while this page is open: keep the tablet or laptop on and the tab open. Switched on again later, it plays what came while it was off, at once.</p>
         <p>Changing a time here never switches anything by itself. A look played by hand stays until the next time comes.</p>
         <p>Tap a day to have it on that day only; tap more days to add them. A new time takes the days of the one above it.</p>
+        <p>A time after midnight with days ticked closes those nights: Fr and Sa at 04:00 is Saturday and Sunday at 04:00, the end of Friday's and Saturday's nights (the row says <b>night</b>). Tap it for <b>morning</b>: the morning of the days ticked.</p>
         <p>Right-click a row (or hold it) to duplicate it or make it every day again.</p>
         <p>A party in the same room tonight? <b>Pause</b> skips tonight's times (or 3 hours), or switches the timetable off; right-click the next-up chip in Live does the same.</p>
         <p>After a power cut the lights wait for this page: open the app again and tap Connect (the browser needs a tap before it may reach the box); then it plays what should be on now. A look the box plays by itself after a power cut is a job for the box's own software, not there yet. An installation that must come back with nobody there: LuxDMX Link on a small computer that stays on connects without a tap. Hand over to somebody else (Live) prints a sheet that says all this for the client.</p>
@@ -190,6 +218,11 @@
               <span class="today" title="Today's time (it moves with the sun)">{timeOn(e, now, place) || 'not today'}</span>
             {:else}
               <input type="time" value={e.at} disabled={ro} aria-label="Time" data-entry-time oninput={(ev) => liveTime(e, ev.currentTarget)} onblur={(ev) => setTime(e, ev.currentTarget)} onkeydown={(ev) => { if (ev.key === 'Enter') setTime(e, ev.currentTarget); }} />
+              {#if e.days?.length && !e.sun && minutesOf(e.at) < NIGHT_EDGE}
+                <!-- after midnight: the end of the nights ticked, or the morning of those days (R41-4) -->
+                <button class="ghost nightb" class:on={!!e.night} disabled={ro} aria-pressed={!!e.night} onclick={() => toggleNight(e)}
+                  title={e.night ? `The end of the nights ticked: ${nightsSaid(e)}. Click for the morning of those days instead` : 'The morning of the days ticked. Click to make it the end of those nights (Fr: Friday night, early Saturday)'}>{e.night ? 'night' : 'morning'}</button>
+              {/if}
             {/if}
           </div>
           <!-- one segmented control; every day (none picked) is the quiet default -->
@@ -259,6 +292,8 @@
   .days.every .day { color: var(--text); }
   @media (pointer: coarse) { .day { min-height: 38px; min-width: 2.6rem; } }
   .grow { flex: 1; }
+  .nightb { font-size: .8rem; padding: .2rem .5rem; border: 1px solid var(--line); }
+  .nightb.on { color: var(--accent); border-color: var(--accent); }
   /* phones: time and ×, then the days across, then the choices full width */
   @media (max-width: 560px) {
     .ent { grid-template-columns: 1fr auto; }

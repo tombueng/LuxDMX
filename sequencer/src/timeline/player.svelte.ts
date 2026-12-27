@@ -20,6 +20,7 @@ import { sleptFor, wallNow } from '../app/clock';
 export interface TimelineHost {
   readonly show: Show;
   readonly showId: string;
+  early?(): number;            // the lights this many s ahead of a clock or timecode followed (R41-6)
   checkpoint(): void;
   markDirty(delay?: number): void;
   // (`ago`: how long ago it was due, seconds: done as of that moment, R39-1; `item`: the item's id,
@@ -669,7 +670,9 @@ export class TimelinePlayer {
   follow = $state<'' | 'on' | 'resynced' | 'lost'>('');
   resyncs = 0;                        // (how often it jumped to the clock, for the tests and the chip)
   private followTimer: ReturnType<typeof setTimeout> | undefined;
-  private extNow(p = performance.now()) { const e = this.ext!; return e.pos + Math.min(e.max, Math.max(0, (p - e.at) / 1000)) * e.rate; }
+  // (the lights a set time ahead of the clock or timecode followed, app.early, R41-6: the song's place,
+  // and so the beat drawn from it, page and output thread alike)
+  private extNow(p = performance.now()) { const e = this.ext!; return e.pos + (Math.min(e.max, Math.max(0, (p - e.at) / 1000)) + (this.app.early?.() ?? 0)) * e.rate; }
   // the clock says the song is at `pos` at `at` (performance.now() ms). Further from where the song
   // is than this, it's a jump (a loop in the DAW, a locate without a Song Position, the song having
   // run on its own): the stage as it is there, nothing in between fired.

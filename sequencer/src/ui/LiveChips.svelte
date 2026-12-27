@@ -14,6 +14,7 @@
   import { hhmm, pauseItems } from './schedulePause';
   import type { Widget } from '../model/types';
   import { untrack } from 'svelte';
+  import { dutyOf } from '../model/fogDuty';
 
   let { narrow, shown, songAt, fresh, freshNames, onaddnew, onsound }: {
     narrow: boolean; shown: boolean; songAt: number; fresh: Widget[]; freshNames: string; onaddnew: () => void; onsound: () => void;
@@ -86,6 +87,12 @@
   <!-- a machine moment coming while they're safe -->
   <span class="chip nextup shot" title="It won't fire: the machines are safe. Hold Arm (top right) if it should.">
     <Icon name="warn" size={14} />{shotAhead.what} at {clockOf(shotAhead.at, false)} · safe</span>
+{/if}
+{#if app.fogCapped}
+  <!-- the fog limit holds a machine at 0 (R41-5): a look, a fog timer or a button asked for more -->
+  {@const d = dutyOf(app.show.settings.fogDuty)}
+  <span class="chip nextup shot fogheld" role="status" title="The fog machines may fog {d ? `${d.on} s in any ${d.per / 60} min` : 'only so long'} (Find anything: Fog limit). Whatever asks for more, a look, a fog timer or a button, gets 0 on the wire until some of that time is free again.">
+    <Icon name="warn" size={14} />Fog held: {narrow ? 'limit' : 'at its limit'}</span>
 {/if}
 {#if app.show.timeline?.items.length}
   <!-- the song show (Timeline): play and pause it from here too -->

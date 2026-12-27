@@ -190,3 +190,48 @@ test.describe('the timetable on a tablet held upright', () => {
     await expect(days.nth(6)).toHaveClass(/on/);
   });
 });
+
+// R41-4: a club night past midnight. Fr + Sa, 22:00 the club look, a new row (it takes Fr + Sa) typed
+// to 04:00: the row says "night" (the end of Friday's and Saturday's nights), on Sunday 03:55 the chip
+// says "in 5 min" (it said "on Friday at 04:00") and at 04:00 on Sunday the look goes (it stayed on).
+test('R41-4: a club night: the 04:00 row closes Saturday night on Sunday morning; the chip says in 5 min', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2027, 0, 2, 21, 30));      // a Saturday evening
+  await openConnected(page);
+  await page.locator('.top .show').click();
+  await startTemplate(page, 'DJ / Party');
+  await page.locator('body').press('Control+k');
+  await page.getByRole('dialog', { name: 'Find anything' }).getByRole('combobox').fill('schedule');
+  await page.keyboard.press('Enter');
+  const dlg = page.getByRole('dialog', { name: 'Timetable' }), row = dlg.locator('.ent');
+  await dlg.getByRole('button', { name: 'Add a time' }).click();
+  await row.first().getByRole('button', { name: 'Fr' }).click();
+  await row.first().getByRole('button', { name: 'Sa' }).click();
+  await row.first().getByLabel('Time').fill('22:00');
+  await row.first().getByLabel('Time').press('Enter');
+  await dlg.getByRole('button', { name: 'Add a time' }).click();
+  await row.nth(1).getByLabel('Time').fill('04:00');
+  await row.nth(1).getByLabel('Time').press('Enter');
+  await expect(row.nth(1).getByRole('status')).toContainText('closes the night it belongs to: Fr, Sa nights');
+  await expect(row.nth(1).getByRole('button', { name: 'night' })).toHaveAttribute('aria-pressed', 'true');
+  await row.nth(1).getByRole('combobox', { name: 'What happens' }).selectOption('off');
+  expect(await page.evaluate(() => (window as any).__luxdmx.show.settings.schedule.map((e: any) => [e.at, e.days, e.night ?? false]))).toEqual([['22:00', [5, 6], false], ['04:00', [5, 6], true]]);
+  await page.keyboard.press('Escape');
+  await page.locator('.top .modes').getByRole('tab', { name: 'Live' }).click();
+  // the night, minute by minute (the app's own check): on at 22:00, off at 04:00 on Sunday (said
+  // by the timetable's toast; everything off then fades out)
+  const changes: string[] = [];
+  let was = await live(page);
+  for (let t = new Date(2027, 0, 2, 21, 59).getTime(); t <= new Date(2027, 0, 3, 3, 59).getTime(); t += 60e3) {
+    await page.evaluate((x) => (window as any).__luxdmx.runSchedule(new Date(x)), t);
+    const now = await live(page);
+    if (now !== was) { changes.push(`${hhmm(new Date(t))} ${now || 'off'}`); was = now; }
+  }
+  expect(changes, JSON.stringify(changes)).toHaveLength(1);
+  expect(changes[0]).toMatch(/^22:00 /);
+  expect(was).not.toBe('');                                          // still on at 03:59
+  await page.evaluate((x) => (window as any).__luxdmx.runSchedule(new Date(x)), new Date(2027, 0, 3, 4, 0, 3).getTime());
+  await expect.poll(() => live(page), { timeout: 10_000 }).toBe('');
+  // the chip on Sunday at 03:55
+  await page.clock.setFixedTime(new Date(2027, 0, 3, 3, 55));
+  await expect(page.locator('.live .chip.nextup', { hasText: 'Everything off' }).or(page.locator('.live .chip.nextup', { hasText: 'off' })).first()).toContainText('in 5 min', { timeout: 10_000 });
+});

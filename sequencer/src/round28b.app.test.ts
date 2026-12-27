@@ -45,15 +45,15 @@ describe('R28-5 a wrong press on the staff page', () => {
 
 describe('R28-6 quiet templates', () => {
   const keyed = (s: Show) => new Map(buskingPage(s).widgets.filter((w) => w.key).map((w) => [w.key!, w]));
-  it('the Church and the Theatre start quiet with a strobe limit of 20 %; the DJ show as it was', () => {
+  it('the Church and the Theatre start quiet with a strobe limit of 2 a second; the DJ show at 3 (R41-2)', () => {
     for (const name of ['Church', 'Theatre']) {
       const s = template(name);
       expect(s.settings.quiet, name).toBe(true);
-      expect(s.settings.strobeMax, name).toBe(0.2);
+      expect(s.settings.strobeMax, name).toBe(0.1);
     }
     const dj = template('DJ / Party');
     expect(dj.settings.quiet).toBeUndefined();
-    expect(dj.settings.strobeMax).toBe(0.5);
+    expect(dj.settings.strobeMax).toBe(0.15);
   });
   it("the church's Live page: Blinder and Drop on no key (held to fire), no strobing flash on a key; the looks keep 1, 2, 3", () => {
     const s = template('Church'), page = buskingPage(s).widgets, keys = keyed(s);
@@ -130,7 +130,7 @@ describe('format 1.5.0', () => {
     const s = parseShow(JSON.stringify(old));
     expect(s.settings.quiet).toBeUndefined();
     expect(s.pages[0].widgets[0].whileLocked).toBeUndefined();
-    expect(JSON.parse(serializeShow(s)).formatVersion).toBe('1.17.0');
+    expect(JSON.parse(serializeShow(s)).formatVersion).toBe('1.18.0');
     const church = JSON.parse(serializeShow(template('Church')));
     expect(church.settings.quiet).toBe(true);
     church.pages = [{ id: 'p', name: 'P', widgets: [{ id: 'f', type: 'fader', target: 'grand', whileLocked: true }] }];

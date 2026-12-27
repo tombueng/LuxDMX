@@ -8,6 +8,7 @@ import { mendNotes } from './notes';
 import { isPinHash, pinHash } from './pin';
 import { MAX_NUM } from './numbers';
 import { validEntry } from './schedule';
+import { mendRules } from '../remote/phoneRules';
 import { cleanLayout, MAX_PIXELS } from './pixelLayout';
 import { cleanSurface } from './pixelSurface';
 import { cleanCurve } from './ledCurve';
@@ -249,6 +250,8 @@ function mendSettings(st: Obj, note: Note) {
   // the band's name: words, at most 60 characters, or none (their picture)
   if (st.bandName !== undefined) { if (typeof st.bandName === 'string' && st.bandName.trim()) st.bandName = st.bandName.trim().slice(0, 60); else delete st.bandName; }
   for (const k of ['lockPin', 'lockPage']) if (st[k] !== undefined && typeof st[k] !== 'string') delete st[k];
+  // what the phones get (R41-7): only what means something, nothing at all is as before
+  if (st.phones !== undefined) { const r = mendRules(st.phones); if (r) st.phones = r; else delete st.phones; }
   // who to call (1.9.0, the install handover): words, at most 500 characters, or none
   if (st.contact !== undefined) { if (typeof st.contact === 'string' && st.contact.trim()) st.contact = st.contact.trim().slice(0, 500); else delete st.contact; }
   if (st.lockTouch !== undefined && st.lockTouch !== true) delete st.lockTouch;
@@ -257,6 +260,8 @@ function mendSettings(st: Obj, note: Note) {
   if (typeof st.lockPin === 'string') { if (!st.lockPin.trim()) delete st.lockPin; else if (!isPinHash(st.lockPin)) st.lockPin = pinHash(st.lockPin); }
   // a timetable written by hand: the entries that can run (one bad line mustn't stop the clock)
   if (st.schedule !== undefined) st.schedule = Array.isArray(st.schedule) ? st.schedule.filter(validEntry) : [];
+  // (a night's row, 1.18.0: only true; anything else is the calendar days, as before)
+  if (Array.isArray(st.schedule)) for (const e of st.schedule) if (e.night !== undefined && e.night !== true) delete e.night;
   // (a list's master set by a timetable entry: a level, else full: a word there went in as NaN and
   // the list went dark, as cue actions are mended too)
   if (st.schedule) st.schedule = st.schedule.filter((e: { do?: unknown }) => !isObj(e.do) || mendAction(e.do as Obj, 'The timetable', note));
@@ -772,6 +777,8 @@ function mendPage(pg: Obj, note: Note) {
     if (w.size !== undefined && w.size !== 1 && w.size !== 2) delete w.size;
     if (w.hold !== undefined && w.hold !== true) delete w.hold;
     if (w.whileLocked !== undefined && (w.whileLocked !== true || w.type !== 'fader')) delete w.whileLocked;
+    // (FX speed at any speed, 1.18.0: only on an FX speed fader)
+    if (w.free !== undefined && (w.free !== true || w.type !== 'fader' || w.target !== 'fxSpeed')) delete w.free;
     const m = w.midi;
     if (m !== undefined && isObj(m) && m.dev !== undefined && typeof m.dev !== 'string') delete m.dev;
     if (m !== undefined && !(isObj(m) && (m.kind === 'note' || m.kind === 'cc' || m.kind === 'pc') && Number.isInteger(m.ch) && m.ch >= 1 && m.ch <= 16 && Number.isInteger(m.num) && m.num >= 0 && m.num <= 127)) delete w.midi;

@@ -14,8 +14,9 @@ import { quietRoom } from '../content/quiet';
 // school's, a club's): an empty numbered list that runs as a play is the one GO plays, the looks are
 // there to record from, and the 3D stage has no rock band or crowd
 export type Purpose = 'band' | 'dj' | 'play';
-// (a DJ show's strobe at most this share of the fastest: a kinder start, changed under Find anything)
-export const DJ_STROBE_MAX = 0.5;
+// (a DJ show's lights flash at most 3 times a second, what photosensitivity guidance asks for, R41-2;
+// changed under Find anything. A share of 20 flashes a second, engine/flashLimit.ts)
+export const DJ_STROBE_MAX = 0.15;
 export async function startMyRig(haves: Have[], size: Partial<StageSize>, name: string, purpose: Purpose | boolean = 'band'): Promise<number> {
   const play = purpose === true || purpose === 'play', dj = purpose === 'dj';
   const s = emptyShow(name.trim() || 'My show');

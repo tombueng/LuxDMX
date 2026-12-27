@@ -88,8 +88,10 @@ model, change a mode: the show still works.
   half. It never starts on open: a DJ show (`settings.autopilot`) only puts the button first on its
   Live page; a reload carries on what ran (the playback snapshot), a cold start doesn't.
 - **Haze** (R35-5): a hazer (a `haze` channel, no `fog` channel) runs for hours, a fog machine in
-  bursts, so they get different limits. Fog machines keep the fog limit (seconds in minutes, every
-  press counted); a hazer gets a level (`settings.haze.level`) and a ceiling (`settings.haze.max`,
+  bursts, so they get different limits. Fog machines keep the fog limit (seconds in minutes,
+  counted on the wire from every frame whatever asked for the fog, R41-5: `engine.ts` `fogCap`, a
+  `FogDuty` ledger per machine; the live buttons ask the page engine's ledger first so they can say
+  so, the output thread caps on its own frames); a hazer gets a level (`settings.haze.level`) and a ceiling (`settings.haze.max`,
   60 %) for anything live, and no time limit. The Haze button's state is playback, not show: it's
   added to the live layer each frame (`withHaze`, under the holds, so a held Fog button on a hazer
   still wins, clamped to the ceiling), so Blackout (which already drops live machine values)
@@ -205,7 +207,12 @@ export default effect({
   - An effect bar whose Speed changes along it: its phase is the curve's own sum of 1/speed from
     the bar's start in closed form (`model/timeline.ts` `curvePhase`, `model/tempomap.ts`
     `phasesAt`, through the song's tempo parts), not added up frame by frame. The FX speed fader
-    by hand is live and goes on from where the effect is when it moves.
+    by hand is live and goes on from where the effect is when it moves. A tempo effect off a bar
+    (R41-3) counts its rounds as (beats since it came on) / speed plus an offset: a change of FX
+    speed or of its own speed puts the step into the offset (no jump), and at a musical FX speed
+    (1/4, 1/2, 1, 2, 4) the offset's part that isn't whole rounds glides to 0 by the next bar line
+    (a line in beats, so a function of the beat). From that bar line on the effect is where the
+    beat grid has it, on the page and on the wire alike, whenever each saw the change.
   - A followed MIDI clock (R40-1): the song's place is a function of the clock's tick count (24
     a beat from its last Start or Song Position, `timeline/daw.ts` `dawPlace` through the set),
     set at every tick (`player.chase`); between ticks it runs on at the clock's tempo for at most
@@ -228,8 +235,17 @@ export default effect({
     thread only bridges the stall (R40-8). The page itself back from a stall reads the thread's
     queued messages only after its first frame, so for 300 ms after a gap of its own it still counts
     the thread as heard (`host.svelte.ts` `wokeAt`): it sent one frame of its stale look before.
-  - The one exception: while the show stands (the song stopped on a place, a list on hold),
-    effects keep running from where that moment has them.
+  - The exceptions: while the show stands (the song stopped on a place, a list on hold),
+    effects keep running from where that moment has them. And the strobe limit's gate (R41-2,
+    `engine/flashLimit.ts`): it remembers when each light's last flash began, so where it holds a
+    flash back, what a frame sends depends on the last 1 / limit seconds, not only on the moment.
+    Where nothing comes too soon it changes nothing. The page and the output thread run the same
+    gate on their own frames, so they can let a held flash through a frame apart. The effects
+    themselves stay stateless: a flasher faster than the limit runs on a grid of time from when it
+    came on (`now - since.at`, 1 / limit plus a frame apart), not on the beat, so a tempo or FX
+    speed change can't move it, and the gate only catches what nothing else shapes (a chase, a
+    tapped button, a beat that jumped). The fog limit's ledger (R41-5) is memory of the same kind:
+    a look with fog sends it for its share, then 0; a clock that goes back starts it afresh.
   - Still open: a crossfade that takes over a light an effect is moving starts from that light as
     the engine's last frame showed it, so during such a fade the page and the wire (and played vs
     jumped) can differ by a step of the effect.
@@ -263,7 +279,21 @@ export default effect({
   run's first tick; The 1 or a tap rephases to the tick nearest the press (`phase()`), so the beat
   always sits on the clock's grid. Chosen over guessing the phase automatically: without Start
   nothing in the clock says where the beat is. A clock with Start or Song Position can't be
-  rephased.
+  rephased. The tempo (R41-1) is a least squares line through the last 192 ticks (tick number
+  against time, `tickLine`), ticks more than 4 ms (or four times the median) off it dropped and
+  the line fitted again; when the last 48 ticks lean more than 1 BPM away the window starts again
+  from them (a real change). It's said in tenths, moved at once by 0.1 or more, or to another tenth
+  the line has kept for 24 ticks. A tick stamped at or before the last is a tick at the last one's
+  time (one USB packet): the count goes on, the beat isn't reset. Only one input's clock is
+  followed (`app.clockFrom`: the one picked, `luxdmx.seq.midiClockDev`, or the first that sends;
+  after a second of quiet another takes over), the others said and left out.
+- Lights earlier (R41-6, `luxdmx.seq.lightsEarly`, ms, 0 by default): an outside beat (♪'s onsets,
+  a MIDI clock's beat, The 1 against a clock) is handed to `alignBeat` / `setBeatIs` as that much
+  older than it is, and a song followed (MIDI clock, timecode) is that far further on
+  (`player.extNow`). So the lead is on the beat line itself: the page draws from it, the output
+  thread is steered onto it, a render from it, and the beat shown and the wire agree. Taps and the
+  show's own tempo have no lead. A setting of this browser, not the show: it's the room's sound
+  chain and the box, not the show's.
 - Tempo set live (Tap, the phone, the Tempo fader, a list's tempo on GO) goes through
   `app.setLiveTempo`: saved and patched into the current Undo step (`history.retop`), never a step
   or a version of its own (R35-6). The phone's Tap goes through `app.tapTempo`, the same rules as
@@ -403,6 +433,13 @@ where popups and background tabs work worst, so the phone talks to `/ws` directl
   `bye`, is removed, re-joins, or the code changes; a held flash lets go after 30 s anyway (fog
   after its own maximum). The phone lets go itself when its page is hidden or loses focus, a key
   comes up anywhere, or the laptop goes quiet. A removed phone that keeps talking is told again.
+- What the phones get (R41-7, `settings.phones`, `remote/phoneRules.ts`): decided on the laptop,
+  the phone page being the box's. A guest phone's layout leaves out every control it may not have
+  (`phoneMay`: a cue or list button whose risk mark says it fires a machine or pyro, an effect or
+  group flash on a machine, a laser, a winch; the Grand master, Blackout, Fade out and Release all
+  unless ticked), and `widget()` only finds controls in that layout, so a raw message for one is
+  dropped; `bo` from a guest phone is dropped unless Blackout is ticked; GO and Back don't step
+  onto a cue with a machine mark. Separate from the lock: the laptop stays unlocked.
 - The phone tells the box link from the laptop link: the box's own status frames (10/s) are its
   heartbeat, so a socket that looks open after the Wi-Fi went is still "Can't reach the LuxDMX".
 - On the phone: the hold buttons (Blinder, Drop, fog, flashes) are pinned above GO; Blackout on

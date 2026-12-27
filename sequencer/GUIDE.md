@@ -93,7 +93,7 @@ Live. **What is it for**: *Looks for a band* (or a party: washes, splits, a part
 DJ* or *A play*. For a DJ the ten looks are calm, medium and big ones (each says which, for Auto GO
 by the energy), the heads move in every one of them, there are chases and colour runs, the fades go
 in beats (a calm look fades in over 8, a big one hits in 1 or none), the strobe limit starts at
-half, and the 3D stage has a DJ at a booth in the middle instead of the band. *A play* also makes an
+3 flashes a second, and the 3D stage has a DJ at a booth in the middle instead of the band. *A play* also makes an
 empty list "The play" that runs as a play and is what GO plays on Live (Record puts each cue in with
 the next number), leaves the rock band and the crowd off the 3D stage and Blinder and Drop off the
 Live page; the ten looks are there to start your cues from. At the end it lists the address to set on each light (**Print** has the little switches too),
@@ -277,7 +277,25 @@ graphics driver, a VM: it drew one frame a second and GO came late); the 3D butt
    press becomes the beat (with The 1 also the 1 of the bar), and the beat stays on the clock's
    ticks from then on, so it doesn't drift. A clock with a Start (a DAW) already says where the beat
    is; there a press changes nothing and says so. While it runs it alone moves the beat (♪ hearing
-   the PA a few ms later doesn't tug it). When the clock stops for a second the show's own tempo
+   the PA a few ms later doesn't tug it). The tempo is read from the last 8 beats of ticks, so the
+   millisecond or two that USB and a busy DJ laptop put on each tick doesn't make it jump (it shows
+   128.0 like the decks do, and moves when the decks really move: a tempo change is followed within
+   about two beats), and two ticks that arrive in one packet are still two ticks: the beat stays
+   put. **One input's clock is followed**: a DJ mixer and the DJ app both sending clock are two
+   clocks, not one at double speed. The first that sends is followed; the other is said once
+   (*Two MIDI clocks: following "...", leaving out "..."*). Under **MIDI clock from** in the same menu
+   pick the one to follow, or *The first input that sends clock* (kept in this browser). When the
+   followed one goes quiet for a second another one that sends takes over. **Lights earlier**
+   (same menu, ♪'s right-click menu, or Ctrl+K "lights earlier"): the sound takes a moment to get
+   from the decks through the PA to the dance floor, and the light takes its own (the box, the DMX
+   line, the lamp), and a strobe 50 ms after the kick looks late. Set how many ms the lights should
+   run ahead (0 to 300, 0 to start with): the beat heard by ♪, a MIDI clock's beat and MIDI
+   timecode's song all move that far ahead, chases and the beat shown alike. To measure it, put a
+   look on that flashes on the beat, film a speaker and a light together with a phone from the
+   dance floor (slow motion helps: 240 frames a second is 4 ms a frame) and count the frames from
+   the kick to the flash; 40 is a fair guess for a club. It's kept in this browser (the room's sound
+   chain, not the show's). Taps and the show's own tempo aren't moved: you tap to what you hear. A
+   song followed from a clock or timecode plays its own sound here that much ahead too. When the clock stops for a second the show's own tempo
    is back; the show's saved tempo is never changed by it. Its transport drives the song on the
    Timeline too (when the song has something on it): **Start** plays the song from its first
    downbeat (the DAW's bar 1 is the song's), **Stop** pauses it, **Song Position** goes to that
@@ -699,9 +717,15 @@ Three more demos come with their own room on the 3D stage:
 - **Big moments**: the generated live page has a **Blinder** (every light full white while held; **All white** where a group of your lights is called Blinder)
   and a **Drop** (white, strobes going and a fog burst of at most 10 s while held; no strobes in
   the rig: every light strobes; untick **With a fog burst** in its settings for a hit without smoke).
-  Next to Tempo it has **FX speed** and **FX size**: every running effect faster or slower (a
-  quarter to four times) and smaller or bigger (up to twice), the middle as the effects were made.
-  The heads go on from where they are, no jump; the effects themselves aren't changed, and a reload
+  Next to Tempo it has **FX speed** and **FX size**: every running effect faster or slower and
+  smaller or bigger (up to twice), the middle as the effects were made. FX speed moves in
+  doublings, **quarter**, **half**, **x1**, **x2**, **x4** (the fader says which), so the chases
+  stay on the music: the heads go on from where they are, no jump, and the tempo effects are back
+  on the beat by the next bar line (2x for a build and back used to leave every chase 88 ms ahead
+  of the kick for the rest of the night). While they find it the fader says *back on the beat at the
+  bar*. Want any speed? Tick **Any speed (off the beat)** in the fader's settings: then it's a
+  number (x1.4) and says *off the beat* while the chases fall between the kicks; back on x1 they
+  find the beat at the next bar. The effects themselves aren't changed, and a reload
   keeps where the faders were. Any fader can be one of them (its settings, Controls). Put either on a MIDI pad. A group flash can be white too (its
   button settings). A light without a strobe channel (a pixel strip, a cheap PAR) still strobes
   for "strobe while held" and Drop: its level blinks. Flashes, Blinder and Drop let
@@ -944,7 +968,11 @@ Three more demos come with their own room on the 3D stage:
   the lists out; a blackout entry stays on until a "blackout off" (and any look tapped or played
   by the clock ends a blackout anyway). A new time takes the days of the one above it (another
   Sunday row for the church, not a daily one); right-click or hold a row to duplicate it or make
-  it every day again, Del removes the row you're in. A time can go by the sun too: "sunset, 30
+  it every day again, Del removes the row you're in. A club night past midnight: Fr and Sa at
+  22:00, then a row at 04:00 with the same days closes those nights, Saturday and Sunday at 04:00
+  (a row after midnight with days says **night**; tap it for **morning** if you really mean the
+  early hours of the days ticked, the way it went before). The next-up chip on Sunday at 03:55 then
+  says "in 5 min". A time can go by the sun too: "sunset, 30
   min after" moves with the seasons (a shop window or the church's floodlights at dusk all year).
   It's worked out in the app for the show's place: guessed from the time zone until you tap "Use
   this device's location" or type it in. A party tonight in the room the window show lights?
@@ -1034,11 +1062,21 @@ Three more demos come with their own room on the 3D stage:
   "programmer fade") sets how long what you change by hand takes to get there: a colour, a palette,
   Full or Clear glide over up to 10 s instead of jumping (empty or 0: at once, the default).
   **Strobe limit…** (Ctrl+K
-  "strobe") caps how fast any light strobes, as a share of its fastest, for a photosensitive
-  audience (0 is no strobe at all), also the effects that flash the level (Strobe, Lightning, Block
-  strobe: at 0 they don't run, else they slow down), and a strobe channel set by number in All channels (a shutter's
-  number there is ignored while a limit is set). Empty or 100 takes a limit away. A DJ's show (the
-  DJ / Party template, or These are my lights for a DJ) starts at 50 %. A quiet room starts at 20 %:
+  "strobe") is how many flashes a second any light may do, for a photosensitive audience. It's a
+  promise on what goes out: no light starts a flash sooner than 1 / limit seconds after its last one,
+  whatever made it (a Strobe effect, a fast chase, a flash button tapped quickly, Blackout tapped on
+  and off, a tempo that moved under an effect that has run all night). A flash here is a light's
+  level jumping up by a quarter or more after it went down; one that comes too soon stays down
+  until its time. The effects that flash the level (Strobe, Lightning, Block strobe) run at the limit
+  when they'd be faster (an even beat of flashes, no longer on the music), and at 0 not at all. A
+  light's own strobe channel is held to the part of its range that flashes that fast, assuming 1
+  flash a second at its slow end and 25 at its fast end (most do 20 to 30; one that goes faster
+  than that flashes faster in proportion, so check yours); a strobe channel set by number in All
+  channels too (a shutter's number there is ignored while a limit is set). **About 3 a second is
+  what photosensitivity guidance asks for**; a DJ's show (the DJ / Party template, or These are my
+  lights for a DJ) starts there. Anything faster asks once more and says why: only when you know
+  the room. 0 is no strobe at all (the other flashes then still keep 3 a second). Empty takes the
+  limit away. A quiet room starts at 2 a second:
   a new show from the **Church** or the **Theatre** template, or *These are my lights* for a play.
   Those shows are quiet in another way too: the Live page the app makes for them puts **Blinder**
   (or All white), **Drop** and the group flashes that strobe on no key (the `'` for Drop sat right next
@@ -1046,7 +1084,8 @@ Three more demos come with their own room on the 3D stage:
   doesn't white out the room. Shows you already have stay exactly as they were.
   Lights with no strobe channel (LED bars, most cheap PARs) strobe by blinking their level, locked to
   the 40 frames a second that go out: always as many frames on as off (2 and 2 at a Drop's strobe),
-  from 10 flashes a second at full down to 2, so the flashes are even instead of 2-1-2-2-1.
+  from 10 flashes a second at full down to 2, so the flashes are even instead of 2-1-2-2-1 (under a
+  strobe limit each half is long enough for it: 7 and 7 at 3 a second).
 - **Fade out** (on the generated live page, next to the masters): the end of a song, everything to
   black over 5 seconds; press again and it comes back, and so does the next look you play. Moving
   the grand master by hand takes over. A second press within 0.3 s is a double tap, not "back
@@ -1066,6 +1105,14 @@ Three more demos come with their own room on the 3D stage:
   the remote is on again after a restart, same code, so the bookmark on the phone keeps working.
   While the show is locked, phones get only the locked page, and its masters are greyed there too
   (a tempo tapped on the phone waits too, like Tap on the laptop).
+  **What the phones get** (in the same dialog, without locking anything): pick the page they get
+  (a "For the DJ" page of your own), and tick **A guest phone** when it's the DJ's phone and not
+  yours: then it has the looks, flashes, Tap and the FX faders, but no Grand master, no Blackout,
+  no Fade out or Release all (tick the ones you do want it to have), and never a machine:
+  confetti, flames, sparks, CO2, a laser or a winch aren't on it armed or not, and its GO doesn't
+  step onto a cue that fires one. The phone's own Blackout button is still drawn (that page is the
+  box's) but does nothing on a guest phone unless Blackout is ticked. It's the show's setting, so
+  it's there next week too; nothing ticked is your own phone, everything on it, as before.
   **Someone trying codes**: the box passes every phone's message to the laptop, wrong codes too, so
   the laptop counts them. A phone that tries five different wrong codes is ignored from then on (even
   with the right one); twelve different wrong codes from any phones in ten minutes and no new phone
@@ -1340,7 +1387,12 @@ Three more demos come with their own room on the 3D stage:
   minutes** unless you set another (type "60 / 5", or 0 for no limit). Every press counts, the Fog
   button held, the Drop's burst, a MIDI pad, pressed again and again: over the limit a press is cut
   short (*Fog for 3.0 s only*) or held back (*Fog holds back ... Again in 2 min*), and the button says
-  *rests N s* until it can again. Fog timers and Timeline songs fog as they were made. Hazers
+  *rests N s* until it can again. The limit holds on what goes out, whatever asks for the fog: a look
+  with fog in it left up, a fog timer, a Timeline song, an effect, the programmer, the buttons all
+  count in the same seconds per machine. Once a machine has had its share its fog channel gets 0
+  until a few seconds are free again (as the oldest fog leaves the window), Live's header says
+  **Fog held: at its limit** and a toast says it once (*Fog held back: 30 s in 5 min is its limit,
+  whatever asks for it*). A clock skipped while it fogs counts in full. Hazers
   aren't counted: they have the haze limit (above, A hazer is not a fog machine).
 - **Blackout** puts a pink frame round the whole screen while it's on, so it's never missed. In
   Live it's the button on the GO bar (and B on the keyboard); elsewhere the top bar's. Whichever

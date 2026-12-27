@@ -50,7 +50,6 @@ import { onMidi, onMidiClock, onMidiInputs, onMidiTimecode } from './input/midi'
 import { MidiClock } from './input/midiClock';
 import { dawPlace } from './timeline/daw';
 import { beatAt, bpmAt, phasesAt, playedItems, tempoParts } from './model/tempomap';
-import { FogDuty } from './model/fogDuty';
 import { hazeLevelOf, hazeMaxOf } from './model/haze';
 import { steadyPulse } from './input/tempo';
 import { MidiIn } from './app/midi.svelte';
@@ -67,6 +66,7 @@ import { MusicListener, type MusicState } from './input/audio';
 import { readShow, listMyTypes, saveMyType, setOnBlocked, type ShowMeta } from './store/shows';
 import { type Restored } from './store/backup';
 import { ui } from './ui/ui.svelte';
+import { dutyOf } from './model/fogDuty';
 import { sayCantOpen } from './ui/newerFile';
 import { copyClip, readClip } from './store/clipboard';
 import { mendFixtureType } from './model/mend';
@@ -82,7 +82,7 @@ import { openPaper } from './export/paper';
 import { LOST } from './store/kept';
 import { pickBackup } from './ui/pickBackup';
 import { countStart, type Moment as KeepMoment } from './store/keepStorage';
-import { MIDI_CLOCK, MIDI_PC_SONG, CURRENT_SHOW, FILE_SAVED, HELD, LEFT_IN_LIVE, LIVING_ROOM, OUTPUT_LOCKED_LIVE, OUTPUT_TAB, SCHEDULE_LOOKED, UNDO_TAB, WAS_ARMED, BOX_HANDED, MY_LOOKS } from './store/kept';
+import { LIGHTS_EARLY, MIDI_CLOCK, MIDI_CLOCK_DEV, MIDI_PC_SONG, CURRENT_SHOW, FILE_SAVED, HELD, LEFT_IN_LIVE, LIVING_ROOM, OUTPUT_LOCKED_LIVE, OUTPUT_TAB, SCHEDULE_LOOKED, UNDO_TAB, WAS_ARMED, BOX_HANDED, MY_LOOKS } from './store/kept';
 import { Senders } from './app/boxShare.svelte';
 import { Guest } from './app/guest.svelte';
 import { fitLosses } from './model/fitRig';
@@ -477,8 +477,8 @@ class App {
   music = $state.raw<MusicState & { on: boolean }>({ on: false, bpm: 0, confidence: 0, level: 0, beat: 0, silent: false, holding: false, tapped: 0, section: 'none', energy: 0 });
   hearsBeat(s: 'low' | 'normal' | 'high') { this.listener.setSensitivity(s); }
   private listener = (() => {
-    const l = new MusicListener((ago) => { if (this.tempoSource === 'music') this.engine.alignBeat(ago); }, (s) => { this.music = { ...s, on: this.listener.running }; if (this.oneBy === 'music') this.oneSure = this.listener.oneSure; }, () => this.hearLost());
-    l.onOne = (ago, g) => this.musicOne(ago, g);
+    const l = new MusicListener((ago) => { if (this.tempoSource === 'music') this.engine.alignBeat(ago + this.early()); }, (s) => { this.music = { ...s, on: this.listener.running }; if (this.oneBy === 'music') this.oneSure = this.listener.oneSure; }, () => this.hearLost());
+    l.onOne = (ago, g) => this.musicOne(ago + this.early(), g);
     l.onDrop = (ago) => this.musicDrop(ago);
     return l;
   })();
@@ -502,7 +502,7 @@ class App {
     // (a clock with no Start: its tick nearest the press is the 1, every 24th a beat from there, R35-3)
     if (src === 'clock') {
       const t = this.midiClock.phase(at * 1000, true);
-      if (t !== undefined) { ago = Math.max(0, (performance.now() - t) / 1000); this.engine.alignBeat(ago); }
+      if (t !== undefined) { ago = Math.max(0, (performance.now() - t) / 1000) + this.early(); this.engine.alignBeat(ago); }
     }
     // (the show's own tempo: a press on the 1 is a beat too, as a tap is)
     if (src === 'show') this.engine.alignBeat(ago);
@@ -820,7 +820,7 @@ class App {
     this.thread.beforeCommand = () => { this.uiN = 1e9; if (this.savePending && !this.holdUndo && !this.replacing) this.checkpoint(true); };
     this.startClock();
     onMidi((m) => this.midiIn.take(m));
-    onMidiClock((b, at, _dev, pos) => this.clockIn(b, at, pos));
+    onMidiClock((b, at, dev, pos) => this.clockIn(b, at, pos, dev));
     onMidiTimecode((d, at) => this.tc.in(d, at));
     // A controller unplugged while a pad was down: what it held is let go.
     let inputs = 0, known: string[] = [];
@@ -1186,15 +1186,39 @@ class App {
   // listens (that goes to the music, see tap()), moved nothing behind the owner's back.
   midiBpm = $state<number | null>(null);
   private midiClock = new MidiClock();
+  // One input's clock is followed (R41-1): the one picked in Live's MIDI menu, or the first that
+  // sends (another may take over once it has been quiet a second). A DJ mixer's clock and the DJ
+  // app's are two clocks: counted as one they read 256 BPM. Another one sending clock is left out
+  // and said, once a while.
+  clockDev = $state<string | null>(null);
+  clockOthers = $state.raw<string[]>([]);
+  private clockOtherSaid = new Map<string, number>();
+  private clockFrom(dev: string, b: number, at: number): boolean {
+    const pick = MIDI_CLOCK_DEV.get();
+    if (pick ? dev === pick : this.clockDev === null || dev === this.clockDev || this.midiClock.silentFor(at) > 1000) {
+      if (this.clockDev !== dev) { if (this.clockDev !== null) this.midiClock = new MidiClock(); this.clockDev = dev; }
+      return true;
+    }
+    if (b === 0xf8) {
+      if (!this.clockOthers.includes(dev)) this.clockOthers = [...this.clockOthers, dev];
+      const said = this.clockOtherSaid.get(dev) ?? -1e9;
+      if (at - said > 60_000) {
+        this.clockOtherSaid.set(dev, at);
+        ui.toast(`Two MIDI clocks: following "${pick || this.clockDev || 'the first'}"${pick ? ' (picked)' : ''}, leaving out "${dev || 'another input'}". Pick the one in Live's MIDI menu`, 6000);
+      }
+    }
+    return false;
+  }
   // how long the MIDI clock has been quiet, ms (app/pyro.svelte.ts: a followed clock gone quiet takes the safety down)
   clockSilent(now = performance.now()) { return this.midiClock.silentFor(now); }
   // the clock the song follows has gone quiet long enough that nothing may fire (app/pyro.svelte.ts):
   // timecode after TC_QUIET_S, a MIDI clock after CLOCK_QUIET_S
   followQuiet(now = performance.now()) { return this.tc.owns(now) ? this.tc.silentFor(now) > TC_QUIET_S * 1000 : this.midiClock.silentFor(now) > CLOCK_QUIET_S * 1000; }
-  clockIn(b: number, at: number, pos?: number) {
+  clockIn(b: number, at: number, pos?: number, dev = '') {
     // (Song Select picks the song whether or not the clock is followed: it's said on purpose, R40-3)
     if (b === 0xf3) { if (pos !== undefined) this.songFromMidi(pos, 'Song Select'); return; }
     if (!MIDI_CLOCK.get()) { if (this.midiBpm !== null) this.midiBpm = null; this.unfollow(); return; }
+    if (!this.clockFrom(dev, b, at)) return;
     if (b === 0xfa) { this.midiClock.start(); this.songFromClock('start', 0, at); return; }
     if (b === 0xfb) { this.midiClock.continue(); this.songFromClock('continue', 0, at); return; }
     if (b === 0xfc) { this.midiClock.stop(); this.songFromClock('stop', 0, at); return; }
@@ -1202,13 +1226,14 @@ class App {
     if (b !== 0xf8) return;
     const r = this.midiClock.tick(at);
     // (timecode heard: it says where the song is, the clock only the tempo below, R40-4)
-    if (r.bpm !== undefined && (this.midiBpm === null || Math.abs(r.bpm - this.midiBpm) >= 0.1)) this.midiBpm = r.bpm;
+    // (the clock says a tempo only when it really moved: input/midiClock.ts, R41-1)
+    if (r.bpm !== undefined && r.bpm !== this.midiBpm) this.midiBpm = r.bpm;
     // (on the tick's own moment, not when the page got to it; the beat's place in the song from
     // Start or Song Position: the DAW's 1 is the 1 here, and its phrases)
     // (no Start, DJ software's clock just running: every 24th tick from its first, or from the tick
     // The 1 or a tap put the beat on, R35-3; the bars from The 1 stay the DJ's)
     if (r.beat && this.tempoSource === 'clock') {
-      const ago = Math.max(0, (performance.now() - at) / 1000);
+      const ago = Math.max(0, (performance.now() - at) / 1000) + this.early();
       this.engine.alignBeat(ago);
       if (r.n !== undefined) {
         if (this.engine.setBeatIs(r.n, ago)) this.autoRebar();
@@ -1393,6 +1418,7 @@ class App {
   takeOutput(): Promise<boolean> { return resume.takeOutput(this); }
   coldPending = false;      // a cold start is asking the other tabs (the timetable waits)
   schedAsking = false;      // the timetable is asking for the output (see runSchedule)
+  fxBeat = $state<'on' | 'gliding' | 'off'>('on');   // the tempo effects against the beat (engine.fxBeat, R41-3)
   fxSpeed = $state(1);               // the FX speed fader (1: as made), the live page's
   fxSize = $state(1);                // the FX size fader
   othersPlay = $state(false);        // another tab plays this show (this one stays quiet)
@@ -1685,6 +1711,8 @@ class App {
         shows = un.engine.tick();
       }
       this.stageNow = shows.stage;
+      this.sayFogHeld();
+      if (this.engine.fxBeat !== this.fxBeat) this.fxBeat = this.engine.fxBeat;
       // ---- what goes out from this page (a box the thread doesn't serve, older firmware), before the screen
       // A universe nothing drives any more (last fixture removed, wizard closed) gets zeros for a
       // couple of seconds, so the box doesn't keep showing the last value until its source timeout.
@@ -4359,8 +4387,21 @@ class App {
   capHold(id: string, down: boolean, letGo: () => void) { return live.capHold(this, id, down, letGo); }
   private expire(id: string) { return live.expire(this, id); }
   fogOn(widget: string, fixtures: string[], level: number, maxSeconds: number) { return live.fogOn(this, widget, fixtures, level, maxSeconds); }
-  // the fog machines' time (fogOn), what each press fogged, when a held-back button can again
-  fogDuty = new FogDuty();
+  // what each fog press fogged, when a held-back button can again (the time itself: engine.fogLedger)
+  // The fog machines the fog limit holds at 0 on the wire now, whatever asked (a look, a fog timer,
+  // R41-5): Live's chip says so, a toast when it starts.
+  fogCapped = $state(0);
+  private fogHeldSaid = -1e9;
+  private sayFogHeld() {
+    const n = this.engine.fogHeld.size;
+    if (n === this.fogCapped) return;
+    if (n && !this.fogCapped && performance.now() - this.fogHeldSaid > 3000) {
+      const d = dutyOf(this.show.settings.fogDuty);
+      this.fogHeldSaid = performance.now();
+      if (d) ui.toast(`Fog held back: ${d.on} s in ${d.per % 60 ? `${d.per} s` : `${d.per / 60} min`} is its limit, whatever asks for it (a look too)`, 5000);
+    }
+    this.fogCapped = n;
+  }
   fogBy = new Map<string, string[]>();
   fogSaid = -1e9;
   fogRest = $state.raw<Record<string, number>>({});
@@ -4784,10 +4825,20 @@ class App {
   // A tap while a MIDI clock has the tempo (R35-3): a clock with a Start (a DAW) says where the beat
   // is, so nothing changes; one without (DJ software's clock just running) gets the beat on its
   // tick nearest the tap, every 24th from there
+  // Lights earlier (R41-6), in s: a beat heard (♪), a MIDI clock's beat and timecode's place count as
+  // this much older than they are, so the beat line, which the page and the output thread both draw
+  // from, runs that far ahead of the sound. A tap or a beat pressed by hand isn't moved (you hear
+  // the room). The song followed (MIDI clock, timecode): timeline/player.svelte.ts extNow.
+  lightsEarlyMs = $state(LIGHTS_EARLY.get());
+  early() { return this.lightsEarlyMs / 1000; }
+  setLightsEarly(ms: number) {
+    const v = Math.round(Math.max(0, Math.min(300, Number.isFinite(ms) ? ms : 0)));
+    LIGHTS_EARLY.set(v); this.lightsEarlyMs = v;
+  }
   private clockTap(at: number) {
     const t = this.midiClock.started ? undefined : this.midiClock.phase(at * 1000, false);
     if (t === undefined) { ui.toast('The tempo comes from the MIDI clock now', 2000); return; }
-    this.engine.alignBeat(Math.max(0, (performance.now() - t) / 1000));
+    this.engine.alignBeat(Math.max(0, (performance.now() - t) / 1000) + this.early());
     ui.toast('The tempo comes from the MIDI clock: the beat is on your tap now', 2000);
   }
   // A tempo set live (Tap here or on the phone, the Tempo fader on Live, a song's tempo picked for

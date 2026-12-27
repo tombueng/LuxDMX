@@ -393,9 +393,9 @@ test('a group never brighter than its limit, on the wire; the strobe limit from 
   await page.keyboard.type('strobe limit');
   await page.getByRole('dialog', { name: 'Find anything' }).getByRole('option', { name: /^Strobe limit/ }).click();
   const s = page.getByRole('dialog', { name: 'Strobe at most' });
-  await s.getByLabel('Of the fastest (%)').fill('20');
+  await s.getByLabel('Flashes a second (0 to 20)').fill('3');
   await s.getByRole('button', { name: 'Set the limit' }).click();
-  expect(await page.evaluate(() => (window as any).__luxdmx.show.settings.strobeMax)).toBe(0.2);
+  expect(await page.evaluate(() => (window as any).__luxdmx.show.settings.strobeMax)).toBe(0.15);
 });
 
 // The strobe limit holds for a strobe channel set by number in All channels too (review 13: 255 went out)
@@ -428,7 +428,7 @@ test('the strobe limit at 0 stops the Strobe effect flashing', async ({ page }) 
   await page.keyboard.type('strobe limit');
   await page.getByRole('dialog', { name: 'Find anything' }).getByRole('option', { name: /^Strobe limit/ }).click();
   const s = page.getByRole('dialog', { name: 'Strobe at most' });
-  await s.getByLabel('Of the fastest (%)').fill('0');
+  await s.getByLabel('Flashes a second (0 to 20)').fill('0');
   await s.getByRole('button', { name: 'Set the limit' }).click();
   await page.waitForTimeout(1500);
   expect(await flashes()).toBe(0);                                      // held back
