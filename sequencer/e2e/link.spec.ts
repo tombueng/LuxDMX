@@ -17,11 +17,14 @@ let link: ChildProcess | undefined;
 const art: Buffer[] = [], sacn: Buffer[] = [];
 let artSock: dgram.Socket, sacnSock: dgram.Socket;
 
-const answers = async () => { try { return (await fetch('http://127.0.0.1:47920/info.json')).ok; } catch { return false; } };
+// (a port of its own, like e2e/pyro.spec.ts: the dev build reads __luxdmxLink, so an installed Link
+// on 47920 is left alone and this test runs even while it's there)
+const PORT = 47932;
+const answers = async () => { try { return (await fetch(`http://127.0.0.1:${PORT}/info.json`)).ok; } catch { return false; } };
 async function startLink() {
   // another Link here (an installed one) would get the frames and send them to the network: never
-  if (await answers()) throw new Error('a LuxDMX Link already runs on this computer (port 47920): stop it for this test');
-  link = spawn(BIN, ['-run', '-artnet-port', '16454', '-to', '127.0.0.1:16455', '-sacn-to', '127.0.0.1:15568'], { stdio: 'ignore' });
+  if (await answers()) throw new Error(`something already answers on port ${PORT}`);
+  link = spawn(BIN, ['-run', '-port', String(PORT), '-artnet-port', '16454', '-to', '127.0.0.1:16455', '-sacn-to', '127.0.0.1:15568'], { stdio: 'ignore' });
   for (let i = 0; i < 50 && !(await answers()); i++) await new Promise((r) => setTimeout(r, 100));
 }
 async function stopLink() {
@@ -30,9 +33,10 @@ async function stopLink() {
 }
 
 test.skip(!BIN, 'build LuxDMX Link first: node scripts/build-link.mjs --only linux-amd64');
-// (a screen wide enough for the connected Link pill on the top bar: at 1400 px the bar is full and
+// (a screen wide enough for the connected Link pill on the top bar: at 1700 px the bar is full by now and
 // the boxes fold into one button, which has its own test at the end)
-test.use({ viewport: { width: 1700, height: 900 } });
+test.use({ viewport: { width: 2000, height: 900 } });
+test.beforeEach(async ({ page }) => { await page.addInitScript((port) => { (globalThis as any).__luxdmxLink = `ws://127.0.0.1:${port}/ws`; }, PORT); });
 test.beforeAll(async () => {
   artSock = dgram.createSocket('udp4'); sacnSock = dgram.createSocket('udp4');
   artSock.on('message', (m) => { art.push(m); if (art.length > 400) art.shift(); });
@@ -81,12 +85,12 @@ test('Art-Net and sACN from this computer: the app finds Link by itself and the 
   // and it's kept with the show
   expect(await page.evaluate(() => (window as any).__luxdmx.show.outputs.devices.find((d: any) => d.host === 'link').proto)).toBe('sacn');
   // Link's own status page sees this page and what it sends
-  const status = await (await fetch('http://127.0.0.1:47920/')).text();
+  const status = await (await fetch(`http://127.0.0.1:${PORT}/`)).text();
   expect(status).toContain('LuxDMX Link is running');
   expect(status).toContain('Pages connected: 1');
   expect(status).toContain(new URL(page.url()).origin);
   // (frames per second as Link counted them in the last second: a still look is its heartbeat)
-  await expect.poll(async () => (await fetch('http://127.0.0.1:47920/')).text()).toMatch(/Sending: universe 0: \d+\/s/);
+  await expect.poll(async () => (await fetch(`http://127.0.0.1:${PORT}/`)).text()).toMatch(/Sending: universe 0: \d+\/s/);
 });
 
 test('Link stopped: the pill says it isn\'t running; started again: connected again by itself', async ({ page }) => {
@@ -151,15 +155,15 @@ test('not running: the app offers the download for this computer (Linux), and go
 // no, the WebSocket to Link fails as if it weren't running: here the browser's answer is 'denied'
 // and the connection to Link fails the same way, until it's allowed in the site settings.
 test('the browser blocks this page from the local network: the pill says so, the panel says how to allow it, allowed it connects', async ({ page }) => {
-  await page.addInitScript(() => {
+  await page.addInitScript((PORT) => {
     let blocked = true;
     const st = { state: 'denied', onchange: null as null | (() => void) };
     const q = navigator.permissions.query.bind(navigator.permissions);
     navigator.permissions.query = ((d: { name: string }) => (d.name === 'loopback-network' || d.name === 'local-network-access' ? Promise.resolve(st) : q(d as PermissionDescriptor))) as typeof navigator.permissions.query;
     const WS = window.WebSocket;
-    (window as any).WebSocket = class extends WS { constructor(u: string | URL, p?: string | string[]) { super(blocked && String(u).includes('127.0.0.1:47920') ? 'ws://127.0.0.1:9/' : u, p); } };
+    (window as any).WebSocket = class extends WS { constructor(u: string | URL, p?: string | string[]) { super(blocked && String(u).includes(`127.0.0.1:${PORT}`) ? 'ws://127.0.0.1:9/' : u, p); } };
     (window as any).__allowLocalNetwork = () => { blocked = false; st.state = 'granted'; st.onchange?.(); };
-  });
+  }, PORT);
   await addLink(page);
   const pill = page.locator('.dev[data-box="link"]');
   await expect(pill).toContainText('blocked by the browser');
