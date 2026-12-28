@@ -295,7 +295,7 @@
   /* a show's card: its picture on top, the name over it, the words and buttons below */
   .tile.pic { padding: 0; gap: 0; }
   .tile.pic::before { z-index: 2; }
-  .ph { position: relative; aspect-ratio: 16 / 9; overflow: hidden; background: radial-gradient(120% 90% at 50% 0%, color-mix(in srgb, var(--hue) 45%, #000) 0%, #07080b 70%); }
+  .ph { position: relative; flex: none; aspect-ratio: 16 / 9; overflow: hidden; background: radial-gradient(120% 90% at 50% 0%, color-mix(in srgb, var(--hue) 45%, #000) 0%, #07080b 70%); }
   .ph img { width: 100%; height: 100%; object-fit: cover; display: block; transform: scale(1.02); transition: transform 6s ease-out, filter .3s; filter: saturate(1.05); }
   .tile:hover .ph img, .tile:focus-within .ph img { transform: scale(1.1); filter: saturate(1.25) brightness(1.08); }
   @media (prefers-reduced-motion: reduce) { .ph img { transition: none; transform: none; } .tile:hover .ph img { transform: none; } }
@@ -306,7 +306,9 @@
   .cap .ic { width: 2rem; height: 2rem; background: color-mix(in srgb, var(--hue) 30%, rgba(0, 0, 0, .55)); color: #fff; backdrop-filter: blur(4px); }
   .badge { position: absolute; top: .6rem; left: .6rem; z-index: 1; padding: .2rem .55rem; border-radius: 999px; font-size: .74rem; font-weight: 600;
            color: #111; background: var(--hue); box-shadow: 0 2px 10px rgba(0, 0, 0, .5); }
-  .body { display: flex; flex-direction: column; gap: .4rem; padding: .65rem .85rem .75rem; flex: 1; }
+  /* (flex: 1 0 auto, not flex: 1: iOS Safari collapsed a 0% basis in a column under a picture, and the
+     card's overflow: hidden cut its buttons off, the demo row with the Test truss showed none) */
+  .body { display: flex; flex-direction: column; gap: .4rem; padding: .65rem .85rem .75rem; flex: 1 0 auto; }
   /* the festival: the whole row on a wide screen, picture beside the words */
   .tile.hero { grid-column: 1 / -1; }
   @media (min-width: 900px) {
@@ -320,7 +322,7 @@
   .th b { font-size: 1rem; color: var(--text); }
   .ic { display: grid; place-items: center; width: 2.3rem; height: 2.3rem; border-radius: 50%; flex: none;
         color: var(--hue); background: color-mix(in srgb, var(--hue) 16%, transparent); }
-  .blurb { margin: 0; color: var(--muted); font-size: .84rem; line-height: 1.4; flex: 1; }
+  .blurb { margin: 0; color: var(--muted); font-size: .84rem; line-height: 1.4; flex: 1 0 auto; }
   .music { display: flex; align-items: center; gap: .45rem; font-size: .84rem; color: var(--muted); }
   .music select { flex: 1; min-width: 0; width: 100%; }
   /* (one line, whatever the song: a line more under one tile put its row out of step) */
@@ -328,7 +330,8 @@
   .acts { display: flex; gap: .4rem; flex-wrap: wrap; margin-top: .15rem; }
   .acts button { min-height: 2.4rem; padding: .4rem .8rem; font-size: .9rem; display: inline-flex; align-items: center; justify-content: center; gap: .35rem; }
   .acts .primary { flex: 1 1 auto; }
-  .demos .acts { flex-direction: column; }   /* (side by side "Lights only" fell to a line of its own, half wide) */
+  /* (side by side "Lights only" fell to a line of its own, half wide; a grid, not a flex column, for the same Safari) */
+  .demos .acts { display: grid; grid-template-columns: minmax(0, 1fr); }
 
   .how { border-top: 1px solid var(--line); padding-top: .8rem; display: flex; flex-direction: column; gap: .5rem; }
   .how ol { margin: 0; padding-left: 1.2rem; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: .3rem 1.4rem; color: var(--muted); font-size: .84rem; }

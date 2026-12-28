@@ -278,3 +278,22 @@ test('the welcome leads with the festival stage, every time; each show card has 
   await expect(w2).toBeVisible();
   expect(await w2.evaluate(firstHeading)).toBe('Demo shows');
 });
+
+// iOS Safari showed no buttons on the demo row with the Test truss: the card body (flex: 1, a 0% basis
+// in a column under the picture) collapsed and the card's overflow cut the buttons off. Chromium never
+// did that, so this only guards the layout: every card's buttons inside the card, phone to wide.
+for (const [w, h] of [[390, 844], [820, 1180], [1180, 820], [1400, 900]]) {
+  test(`every card's buttons are inside the card at ${w}x${h} (New show)`, async ({ page }) => {
+    await page.setViewportSize({ width: w, height: h });
+    await fresh(page, true);
+    await page.evaluate(() => { const ui = (window as any).__ui; ui.welcomeNew = true; ui.modal = 'welcome'; });
+    const dlg = welcomeDialog(page);
+    await expect(dlg.getByRole('group', { name: 'Test truss' })).toBeVisible();
+    const cut = await page.evaluate(() => [...document.querySelectorAll('.welcome [role=group]')].flatMap((g) => {
+      const b = g.getBoundingClientRect();
+      return [...g.querySelectorAll('button')].filter((x) => { const r = x.getBoundingClientRect(); return r.height < 20 || r.bottom > b.bottom + 0.5 || r.right > b.right + 0.5; })
+        .map((x) => `${g.getAttribute('aria-label')}: ${(x.textContent || '').trim()}`);
+    }));
+    expect(cut).toEqual([]);
+  });
+}
