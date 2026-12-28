@@ -11,7 +11,7 @@ import type { Engine } from '../engine/engine';
 import type { Bridge } from './bridge';
 import { LINK, LINK_URL, PAGE_ID } from './link';
 import type { FromThread, Inputs, Paced, ToThread } from './thread';
-import type { LinkProto } from './wire';
+import { protoKey, type LinkProto, type LinkProtos } from './wire';
 import { COMMANDS } from './commands';
 import { engineShift } from '../app/clock';
 import type { Show } from '../model/types';
@@ -200,7 +200,7 @@ export class OutputThread {
   }
 
   // Each of the page's frames: what's set by hand, the show, what goes out at all, the boxes.
-  sync(engine: Engine, show: Show, quiet: boolean, blind: Map<number, Uint8Array> | null, bridges: Bridge[], linkProto: LinkProto) {
+  sync(engine: Engine, show: Show, quiet: boolean, blind: Map<number, Uint8Array> | null, bridges: Bridge[], linkProto: LinkProto, linkProtos: LinkProtos = {}) {
     if (!this.w) return;
     const t = performance.now();
     if (t - this.syncAt > QUIET_MS) this.wokeAt = t;
@@ -222,8 +222,8 @@ export class OutputThread {
     if (this.showDirty && t - this.showSentAt >= SHOW_EVERY_MS) { this.flushShow(show); this.showSentAt = t; }
     if (quiet !== this.quietSent || blind !== this.blindSent) { this.quietSent = quiet; this.blindSent = blind; this.post({ t: 'policy', quiet, blind: blind ? [...blind].map(([u, d]) => [u, d.slice()]) : null }); }
     this.boxesNow(bridges, t);
-    const lk = bridges.some((b) => b.host === LINK) ? `on:${linkProto}` : 'off';
-    if (lk !== this.linkKey) { this.linkKey = lk; this.post({ t: 'link', on: lk !== 'off', url: LINK_URL, proto: linkProto }); }
+    const lk = bridges.some((b) => b.host === LINK) ? `on:${protoKey(linkProto, linkProtos)}` : 'off';
+    if (lk !== this.linkKey) { this.linkKey = lk; this.post({ t: 'link', on: lk !== 'off', url: LINK_URL, proto: linkProto, protos: { ...linkProtos } }); }
     // (every frame, whatever changed or not: the thread's pyro gate shuts PYRO_SILENT_MS after the
     // page's last word)
     this.post({ t: 'alive' });

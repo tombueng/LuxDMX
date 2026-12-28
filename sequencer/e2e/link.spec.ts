@@ -93,6 +93,41 @@ test('Art-Net and sACN from this computer: the app finds Link by itself and the 
   await expect.poll(async () => (await fetch(`http://127.0.0.1:${PORT}/`)).text()).toMatch(/Sending: universe 0: \d+\/s/);
 });
 
+// R46-7: one universe as sACN, the rest as Art-Net (a node that only takes sACN next to Art-Net ones),
+// from the pill's "per universe…", kept with the show
+test('a universe of its own protocol: universe 1 as sACN while universe 0 stays Art-Net', async ({ page }) => {
+  await addLink(page);
+  await expect(page.locator('.dev[data-box="link"]')).toContainText('connected');
+  await goLive(page);
+  await patch(page, 'gen-dimmer', 2, 0, 'D');
+  await patch(page, 'gen-dimmer', 2, 1, 'E');
+  await selectAll(page); await full(page);
+  await expect.poll(() => lastArt(1)?.subarray(18, 20).toJSON().data, { timeout: 5000 }).toEqual([255, 255]);
+  await page.locator('.dev[data-box="link"]').getByLabel('Send as').selectOption('own');
+  const dlg = page.getByRole('dialog', { name: 'Send as, universe by universe' });
+  await expect(dlg.getByLabel('Universe 0 goes as')).toHaveValue('');
+  await dlg.getByLabel('Universe 1 goes as').selectOption('sacn');
+  await dlg.getByRole('button', { name: 'Done' }).click();
+  await expect(page.locator('.dev[data-box="link"]').getByLabel('Send as')).toHaveValue('artnet');
+  await expect(page.locator('.dev[data-box="link"]').getByRole('button', { name: '1 on their own' })).toBeVisible();
+  art.length = 0; sacn.length = 0;
+  // universe 1 as sACN universe 2, universe 0 still Art-Net, universe 1 no more Art-Net
+  await expect.poll(() => lastSacn(2)?.subarray(125, 128).toJSON().data, { timeout: 5000 }).toEqual([0, 255, 255]);
+  await expect.poll(() => lastArt(0)?.subarray(18, 20).toJSON().data, { timeout: 5000 }).toEqual([255, 255]);
+  art.length = 0;
+  await page.waitForTimeout(1200);                                       // (a heartbeat's time: nothing of universe 1 on Art-Net)
+  expect(lastArt(1)).toBeUndefined();
+  expect(lastSacn(1)).toBeUndefined();
+  expect(await page.evaluate(() => (window as any).__luxdmx.show.outputs.devices.find((d: any) => d.host === 'link').protos)).toEqual({ 1: 'sacn' });
+  // back like the rest
+  await page.locator('.dev[data-box="link"]').getByRole('button', { name: '1 on their own' }).click();
+  await dlg.getByLabel('Universe 1 goes as').selectOption('');
+  await dlg.getByRole('button', { name: 'Done' }).click();
+  art.length = 0;
+  await expect.poll(() => lastArt(1)?.subarray(18, 20).toJSON().data, { timeout: 5000 }).toEqual([255, 255]);
+  expect(await page.evaluate(() => (window as any).__luxdmx.show.outputs.devices.find((d: any) => d.host === 'link').protos)).toBeUndefined();
+});
+
 test('Link stopped: the pill says it isn\'t running; started again: connected again by itself', async ({ page }) => {
   await fresh(page);
   await page.getByRole('button', { name: 'Add a LuxDMX' }).click();

@@ -11,7 +11,7 @@ import { Engine } from '../engine/engine';
 import { modeOf as modeIn, typeMap } from '../model/library';
 import { atmosAndMachines, zeroedFrames } from './safe';
 import { COMMANDS, type Command } from './commands';
-import { CLAIM_RETRY_MAX_MS, CLAIM_RETRY_MS, dmxMessage, due, linkClaim, linkFrame, linkPyro, linkRoutes as routesOf, setOutputs, ZERO_FRAMES, type LinkProto, type Sent } from './wire';
+import { CLAIM_RETRY_MAX_MS, CLAIM_RETRY_MS, dmxMessage, due, linkClaim, linkFrame, linkPyro, linkRoutes as routesOf, protoKey, setOutputs, ZERO_FRAMES, type LinkProto, type LinkProtos, type Sent } from './wire';
 import { Pace, pixelOnly } from './pace';
 import { isPixelType } from '../model/ledCurve';
 import { spansOf } from '../model/pixelLayout';
@@ -37,7 +37,7 @@ export type ToThread =
   | { t: 'outputs'; key: string; outputs: { en: boolean; uni: number }[]; pixels?: number[] }
   | { t: 'box'; key: string; fps: number; drops: number }
   | { t: 'drop'; key: string }
-  | { t: 'link'; on: boolean; url: string; proto: LinkProto }
+  | { t: 'link'; on: boolean; url: string; proto: LinkProto; protos?: LinkProtos }
   | { t: 'alive' }                       // (every frame of the page: it's there, R40 pyro gate)
   | { t: 'pyroMine'; on: boolean; other: boolean }   // (this window may send to the pyro nodes: it holds the lock; other: another tab does)
   | { t: 'pyroSpent'; spent: [string, string][] }    // (the jacks the page fired in the runs going on, as it hands over to this thread, PZ-2)
@@ -111,7 +111,7 @@ let pageId = '';                  // the page's, for Link (output/link.ts PAGE_I
 // CLAIM_RETRY_MAX_MS, and at once when Link says it's free. A Link older than 1.6.1 gets no pyro
 // universe at all. Letting one go (the lock, Link switched off, the page going): ZERO_FRAMES frames
 // with the nodes at 0 first (and Link sends its own when this socket goes).
-const link = { on: false, url: '', proto: 'artnet' as LinkProto, ws: null as WebSocket | null, ready: false, version: '', unis: new Set<number>(), sentProto: '', sent: new Map() as Sent, retry: 0,
+const link = { on: false, url: '', proto: 'artnet' as LinkProto, protos: {} as LinkProtos, ws: null as WebSocket | null, ready: false, version: '', unis: new Set<number>(), sentProto: '', sent: new Map() as Sent, retry: 0,
   claimed: new Set<number>(), other: false, askedAt: -1e9, wait: CLAIM_RETRY_MS, said: '', pyroSaid: '' };
 let pyroMine = false, pyroOtherTab = false;
 function linkOpen() {
@@ -140,7 +140,7 @@ const pyroAsk = () => (pyroMine && link.ready && !linkOld() ? pyroUnis : new Set
 const pyroOurs = () => [...pyroUnis].every((u) => link.claimed.has(u));
 function linkRoutes() {
   if (!link.ready || link.ws?.readyState !== 1) return;
-  link.sentProto = link.proto;
+  link.sentProto = protoKey(link.proto, link.protos);
   link.askedAt = performance.now(); link.wait = CLAIM_RETRY_MS;
   const ask = pyroAsk();
   // (Link 1.6.1: every pyro node's universe, so it never sends one but from its holder)
@@ -149,7 +149,7 @@ function linkRoutes() {
   // (one we hold and let go now: the nodes at 0 first, ZERO_FRAMES frames)
   for (const u of link.claimed) if (!ask.has(u)) zeros(u);
   // (a pyro universe we don't ask for isn't in the routes at all: nothing of it goes from here)
-  link.ws.send(routesOf(new Set([...[...link.unis].filter((u) => !pyroUnis.has(u)), ...ask]), link.proto, ask));
+  link.ws.send(routesOf(new Set([...[...link.unis].filter((u) => !pyroUnis.has(u)), ...ask]), link.proto, ask, link.protos));
   // (what we don't ask for any more isn't ours: Link let it go with these routes)
   for (const u of link.claimed) if (!ask.has(u)) link.claimed.delete(u);
 }
@@ -176,7 +176,7 @@ function tellClaim() {
 // (true: handed to Link)
 function linkSend(uni: number, data: Uint8Array, t: number): boolean {
   if (!link.ready || link.ws?.readyState !== 1) return false;
-  if (link.proto !== link.sentProto) linkRoutes();
+  if (protoKey(link.proto, link.protos) !== link.sentProto) linkRoutes();
   if (pyroUnis.has(uni)) {
     // (a pyro universe: only while Link says it's ours, every frame, the node wants a steady stream)
     if (!pyroMine || !link.claimed.has(uni)) return false;
@@ -459,7 +459,7 @@ self.onmessage = (e: MessageEvent<ToThread>) => {
     case 'pyroMine': pyroOtherTab = m.other; if (m.on !== pyroMine) { pyroMine = m.on; linkRoutes(); tellClaim(); } break;
     case 'pyroSpent': engine.pyro.spendAll(m.spent); break;
     case 'link':
-      link.on = m.on; link.url = m.url; link.proto = m.proto;
+      link.on = m.on; link.url = m.url; link.proto = m.proto; link.protos = m.protos ?? {};
       // (switched off: the held pyro universes' nodes at 0 first, then the socket shut)
       if (m.on) linkOpen(); else { clearTimeout(link.retry); for (const u of link.claimed) zeros(u); link.ws?.close(); link.ws = null; link.ready = false; link.claimed.clear(); tellClaim(); }
       break;

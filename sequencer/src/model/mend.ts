@@ -40,6 +40,14 @@ export function mendShow(s: any, notes: string[], d: Show): Show {
   s.meta = { ...d.meta, ...s.meta };
   s.outputs = { devices: [], ...(isObj(s.outputs) ? s.outputs : {}) };
   s.outputs.devices = objects(s.outputs.devices, 'Devices', note).filter((x) => typeof x.host === 'string');
+  // (Link's protocol per universe, 1.21.0: a universe number and one of the three, else left out)
+  for (const d of s.outputs.devices as Record<string, unknown>[]) {
+    if (d.protos === undefined) continue;
+    const o = isObj(d.protos) ? d.protos : {};
+    if (!isObj(d.protos)) note("Link's protocol per universe couldn't be read, left out");
+    for (const [u, v] of Object.entries(o)) if (!/^\d+$/.test(u) || +u > 32767 || !['artnet', 'sacn', 'both'].includes(v as string)) { delete o[u]; note(`Universe ${u}: Link's protocol ${shown(v)} can't be right, left out`); }
+    if (Object.keys(o).length) d.protos = o; else delete d.protos;
+  }
   // (next to a house desk: a priority 1..200 and a first channel 1..512 per universe, else left out)
   for (const [k, lo, hi, what] of [['priority', 1, 200, 'sACN priority'], ['yield', 1, 512, 'channel left to the house desk']] as const) {
     const o = s.outputs[k];

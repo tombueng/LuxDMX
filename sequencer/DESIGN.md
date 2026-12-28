@@ -639,7 +639,8 @@ is sending to the pyro nodes", its gate stays shut (`other`), and its shots are 
 
 **Link.** A pyro universe is routed `to: 'nodes'` (Link 1.6.0 on): asking for it, and unicast to the
 nodes whose ArtPollReply lists that universe, never broadcast or multicast, not to `-to`, in one
-protocol (Art-Net; sACN only when the device is set to sACN alone, `pyroProto`). The first
+protocol (Art-Net; sACN only when the device is set to sACN alone, `pyroProto`; a protocol of its
+own for a universe, `protos`, R46-7, never applies to a pyro universe: `linkRoutes`). The first
 connection to ask holds it until its routes leave it out or it disconnects; anybody else asking gets
 `{type:'claim', ok:false, page, origin}`, and its frames of that universe are dropped whatever its
 routes say; when it's let go the others hear `{type:'free'}` and may ask again (the app also asks

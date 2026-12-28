@@ -8,7 +8,7 @@ import { isObj, mendShow } from './mend';
 export { mendPastedCue } from './mend';
 
 export const FORMAT = 'luxdmx-show';
-export const FORMAT_VERSION = '1.20.0';
+export const FORMAT_VERSION = '1.21.0';
 export const MIN_READER = '1.0.0';
 // 'cells': cues, presets, groups or effects with single cells of pixel lights (a reader that
 // doesn't know them would play those looks wrong: it must refuse the file)
@@ -114,6 +114,10 @@ const MIGRATIONS: { from: string; to: string; run: (s: any) => any }[] = [
   // An older file without the setting gets the default too (the busked show's Drop strobed 20 a
   // second); one that says a limit keeps it: nothing to change
   { from: '1.19.0', to: '1.20.0', run: (s) => s },
+  // 1.21.0 (R46-7): Link's `protos`, a protocol per universe (`outputs.devices[].protos`); a file
+  // without it sends every universe as `proto`, as it did: nothing to change. An older app leaves
+  // it out and sends them all as `proto`
+  { from: '1.20.0', to: '1.21.0', run: (s) => s },
 ];
 
 // `notes`, when given, collects what had to be mended to open the file, in plain words (see mend).

@@ -66,7 +66,12 @@ export type LinkProto = 'artnet' | 'sacn' | 'both';
 // or multicast; a node ignores those for its safety. One protocol only: Art-Net, or sACN when the
 // device is set to sACN alone, never both (two senders at the node, every jack would fire twice))
 export const pyroProto = (proto: LinkProto): 'artnet' | 'sacn' => (proto === 'sacn' ? 'sacn' : 'artnet');
-export const linkRoutes = (unis: Iterable<number>, proto: LinkProto, nodes: ReadonlySet<number> = new Set()) => JSON.stringify({ type: 'routes', routes: [...unis].map((uni) => (nodes.has(uni) ? { uni, proto: pyroProto(proto), to: 'nodes' } : { uni, proto, to: 'auto' })) });
+// (`own`, R46-7: a universe sent as another protocol than the rest; a pyro universe never: it goes
+// as `proto` says, one protocol only, whatever `own` says)
+export type LinkProtos = Readonly<Record<string, LinkProto>>;
+export const linkRoutes = (unis: Iterable<number>, proto: LinkProto, nodes: ReadonlySet<number> = new Set(), own: LinkProtos = {}) => JSON.stringify({ type: 'routes', routes: [...unis].map((uni) => (nodes.has(uni) ? { uni, proto: pyroProto(proto), to: 'nodes' } : { uni, proto: own[uni] ?? proto, to: 'auto' })) });
+// (what Link was told, as one key: a change of either sends the routes again)
+export const protoKey = (proto: LinkProto, own: LinkProtos = {}) => `${proto}${Object.keys(own).length ? ' ' + JSON.stringify(own) : ''}`;
 // (Link 1.6.1: a refused window asks again for a pyro universe with a claim alone, not all its routes:
 // Link's routes are per connection now, but a claim every 100 ms needn't resend them)
 export const linkClaim = (uni: number, proto: LinkProto) => JSON.stringify({ type: 'claim', uni, proto: pyroProto(proto) });

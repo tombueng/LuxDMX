@@ -160,7 +160,9 @@ graphics driver, a VM: it drew one frame a second and GO came late); the 3D butt
    first time Windows says "unknown app" (More info, Run anyway) and macOS wants a right-click,
    Open (macOS 15 and newer: System Settings, Privacy & Security, Open Anyway); on Linux, make it
    executable first. Then it finds the nodes on the network (ArtPoll) and sends Art-Net, sACN or
-   both (the pill's menu). Its own page, http://127.0.0.1:47920, shows what it's doing and has a
+   both (the pill's menu). A node that only takes sACN next to ones on Art-Net: **per universe…**
+   in that menu gives each universe of the show its own (or *like the rest*); the pill then says
+   *2 on their own*. A pyro node's universe always goes as one protocol, like the rest. Its own page, http://127.0.0.1:47920, shows what it's doing and has a
    Remove button. On Windows, the first run also brings up **Windows Firewall**: tick **Private
    networks** and Allow, and check your network is set to Private (Settings, Network & internet,
    the Wi-Fi or Ethernet, Network profile), not Public: on a Public network the nodes' answers are

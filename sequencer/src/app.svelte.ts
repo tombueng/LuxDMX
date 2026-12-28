@@ -1800,8 +1800,8 @@ class App {
     this.pyro.gate();
     // (handed over, R32-2: nothing at all, to any box)
     const silent = this.quiet || this.handedOver || (this.output !== 'live' && !blindOut);
-    this.thread.sync(this.engine, this.show, silent, blindOut, this.bridges,
-      this.show.outputs.devices.find((d) => d.host === LINK)?.proto ?? 'artnet');
+    const linkDev = this.show.outputs.devices.find((d) => d.host === LINK);
+    this.thread.sync(this.engine, this.show, silent, blindOut, this.bridges, linkDev?.proto ?? 'artnet', linkDev?.protos);
     // (nothing from this page reaches a box: the thread serves every one that's there, or nothing goes
     // out; and how late the thread itself is)
     const safe = silent || this.bridges.every((b) => b.state !== 'ready' || this.thread.serves(b));
@@ -5193,7 +5193,8 @@ class App {
       }
     };
     // LuxDMX Link on this computer: Art-Net / sACN to any node (output/link.ts)
-    const out = host === LINK ? new LinkOutput(changed, () => this.show.outputs.devices.find((d) => d.host === LINK)?.proto, () => this.pyro.universes, () => !this.thread.pyroSends && this.pyro.asks, () => this.pyro.addresses) : new Bridge(host, changed);
+    const linkDev = () => this.show.outputs.devices.find((d) => d.host === LINK);
+    const out = host === LINK ? new LinkOutput(changed, () => linkDev()?.proto, () => this.pyro.universes, () => !this.thread.pyroSends && this.pyro.asks, () => this.pyro.addresses, () => linkDev()?.protos) : new Bridge(host, changed);
     b = out;
     out.onRelay = (d) => this.remote.handle(out, d);
     return out;
@@ -5249,6 +5250,23 @@ class App {
     if (this.guest.refuse('boxes')) return;
     const d = this.show.outputs.devices.find((x) => x.host === LINK);
     if (d) { this.checkpoint(); d.proto = p; this.markDirty(0); }      // (Link's routes follow on the next frame)
+  }
+  // One universe sent as another protocol than the rest (R46-7; null: as the rest again). Never a
+  // pyro node's universe: that goes as one protocol only, the one Link sends the rest as (Art-Net
+  // unless that's sACN alone), so the node never gets the same frame twice.
+  setLinkProtoFor(uni: number, p: 'artnet' | 'sacn' | 'both' | null): boolean {
+    if (this.guest.refuse('boxes')) return false;
+    const d = this.show.outputs.devices.find((x) => x.host === LINK);
+    if (!d) return false;
+    if (p !== null && this.pyro.universes.has(uni)) { ui.toast(`Universe ${uni} has a pyro node: it goes as one protocol only, the same as the rest`, 6000); return false; }
+    const was = d.protos?.[uni];
+    if ((p ?? undefined) === was) return true;
+    this.checkpoint();
+    const own = { ...(d.protos ?? {}) };
+    if (p === null || p === (d.proto ?? 'artnet')) delete own[uni]; else own[uni] = p;
+    if (Object.keys(own).length) d.protos = own; else delete d.protos;
+    this.markDirty(0);
+    return true;
   }
   removeDevice(host: string) {
     if (this.guest.refuse('boxes')) return;
