@@ -199,6 +199,8 @@ test('a bar with no strobe channel on a Drop: as many frames on as off, every fl
   test.setTimeout(60_000);
   await openConnected(page);
   await patch(page, 'gen-bar8', 2, 0, 'Bar');
+  // (about the blink's rhythm with no limit, not the limit: every show has 3 a second since R45-2)
+  await page.evaluate(() => { (window as any).__luxdmx.show.settings.strobeMax = 1; });
   await page.locator('.top .modes').getByRole('tab', { name: 'Live' }).click();
   const drop = tile(page, 'drop');
   const box = (await drop.boundingBox())!;
