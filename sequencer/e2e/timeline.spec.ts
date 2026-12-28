@@ -537,6 +537,7 @@ test('a strobe or a blinder comes on when the playhead is put into it, from eith
     const a = (window as any).__luxdmx, l = a.show.cueLists[0], T = a.timeline.ensure();
     const id = a.show.fixtures[0].id;
     l.play = true;
+    a.show.settings.strobeMax = 1;   // (where a fade lands, not the strobe limit: a jump back and in again a third of a second apart is a flash the limit would hold)
     for (const [k, v] of [[0, 0], [1, 1]]) { l.cues[k].fade = 4; l.cues[k].advance = { mode: 'manual' }; l.cues[k].values = { [id]: { intensity: v } }; l.cues[k].effects = []; }
     T.items = [0, 1].map((k) => ({ id: `c${k}`, at: 1 + k * 10, lane: `list:${l.id}`, do: { do: 'goto', list: l.id, cue: l.cues[k].id } }));
     T.items.push({ id: 'bl', at: 30, lane: 'special', do: { do: 'burst', attr: 'blinder', seconds: 4 } });
