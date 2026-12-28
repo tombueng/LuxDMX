@@ -4,8 +4,8 @@
   // programmer as raw channels and are recorded with the cue like everything else.
   import { app } from '../app.svelte';
   import { channelAt, isSplit } from '../model/pixelLayout';
-  import ValueEdit from './ValueEdit.svelte';
   import { ATTR_LABEL } from './attrs';
+  import { isPyro } from '../model/pyro';
 
   const sel = $derived(app.show.fixtures.filter((f) => app.selected.includes(f.id)));
   // Only when every selected fixture has the same layout: then channel N means the same everywhere.
@@ -17,26 +17,34 @@
   const live = (i: number) => { if (!first) return 0; const w = where(i); return app.frames.get(w.universe)?.[w.at] ?? 0; };
   const held = (i: number) => app.programmer[first?.id ?? '']?.raw?.[String(i)];
   let open = $state(false);
+  // (an OpenFireworks node: its channels are the pyro protocol's, the app writes them (Safety 178 and Key 90
+  // before a pyro cue, the fire channels for its jacks), a value by hand never reaches the node: shown, not taken)
+  const pyro = $derived(!!mode && isPyro(mode));
+  const typed = (e: Event) => { const v = (e.target as HTMLInputElement).valueAsNumber; return Number.isFinite(v) ? Math.max(0, Math.min(255, Math.round(v))) : undefined; };
 </script>
 
 {#if sel.length}
   <details class="sec" id="pg-all-ch" bind:open>
     <summary>All channels {#if !same}<span class="muted">(select fixtures of one type)</span>{/if}</summary>
     {#if open && mode}
+      {#if pyro}<p class="note" role="note">A pyro node: the app sets these itself. Safety goes to 178 and Key to 90 from 1.5 s before a pyro cue, a fire channel goes up only when its cue fires. What you'd type here wouldn't reach the node, so these only show what goes out.</p>{/if}
       <div class="chs">
         {#each mode.channels as c, i (i)}
           <div class="ch" class:held={held(i) !== undefined}>
             <span class="muted n">{isSplit(first, mode) ? `${where(i).universe}.${where(i).at + 1}` : first.address + i}</span>
             <span class="name" title={ATTR_LABEL[c.attr] ?? c.attr}>{c.name}</span>
-            {#if c.ranges?.length}
+            {#if c.ranges?.length && !pyro}
               <select aria-label="{c.name} range" onchange={(e) => { const r = c.ranges![+(e.target as HTMLSelectElement).value]; if (r) app.setRaw(i, Math.round((r.from + r.to) / 2)); }}>
                 <option value="">{c.ranges.find((r) => r.from <= live(i) && live(i) <= r.to)?.label ?? '…'}</option>
                 {#each c.ranges as r, ri (ri)}<option value={ri}>{r.label} ({r.from}–{r.to})</option>{/each}
               </select>
             {/if}
-            <input type="range" min="0" max="255" value={live(i)} aria-label="{c.name} value"
+            <input type="range" min="0" max="255" value={held(i) ?? live(i)} aria-label="{c.name} value" disabled={pyro}
                    oninput={(e) => app.setRaw(i, +(e.target as HTMLInputElement).value)} />
-            <b class="v"><ValueEdit text={String(live(i))} value={live(i)} min={0} max={255} unit="DMX" label="{c.name} value" onset={(v) => app.setRaw(i, Math.round(v))} /></b>
+            <!-- (the DMX value, always shown and typed straight in: a channel that wants exactly 178 or 90) -->
+            <input class="v" type="number" min="0" max="255" step="1" inputmode="numeric" value={held(i) ?? live(i)} aria-label="{c.name} DMX value" disabled={pyro}
+                   onchange={(e) => { const v = typed(e); if (v !== undefined) app.setRaw(i, v); }}
+                   onkeydown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
             {#if held(i) !== undefined}<button class="x" title="Let go of this channel" onclick={() => app.setRaw(i, undefined)}>×</button>{/if}
           </div>
         {/each}
@@ -53,6 +61,7 @@
   .ch select { grid-column: 2 / 4; font-size: .78rem; padding: .1rem; }
   .ch input[type=range] { grid-column: 2; width: 100%; accent-color: var(--orange); padding: 0; }
   .n { grid-row: span 2; } .name { grid-column: 2 / 4; }
-  .v { min-width: 2rem; text-align: right; }
+  .v { width: 3.6rem; min-width: 3.6rem; text-align: right; font-variant-numeric: tabular-nums; padding: .1rem .25rem; }
+  .note { margin: 0 0 .4rem; font-size: .8rem; color: var(--muted); }
   .x { border: 0; background: none; color: var(--muted); padding: 0 .2rem; }
 </style>
