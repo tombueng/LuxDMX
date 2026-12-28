@@ -1,7 +1,7 @@
 // These are my lights: how many of what, and there's a show to play. From the empty stage, with an
 // address of its own and a model from the library; the looks light the stage on Live.
 import type { Page } from '@playwright/test';
-import { test, expect, openConnected, selectAll, full, record, startTemplate, fresh, tab } from './helpers';
+import { test, expect, openConnected, selectAll, full, record, startTemplate, fresh, tab, dimmerNeverFlashes } from './helpers';
 
 const show = (page: Page) => page.evaluate(() => { const a = (window as any).__luxdmx; return {
   lights: a.show.fixtures.map((f: any) => [f.name, f.universe, f.address]), groups: a.show.groups.map((g: any) => g.name),
@@ -148,6 +148,7 @@ test('not sure about the channels: found out on the first PAR, all four follow',
   await done.getByRole('button', { name: 'Find out the channels' }).click();
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   await page.getByRole('button', { name: "That's right" }).click();
+  await dimmerNeverFlashes(page);
   await page.getByRole('button', { name: 'Green', exact: true }).click();
   await page.getByRole('button', { name: 'Red', exact: true }).click();
   await page.getByRole('button', { name: "That's right" }).click();
