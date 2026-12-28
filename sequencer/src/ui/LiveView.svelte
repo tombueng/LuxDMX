@@ -22,6 +22,9 @@
   import KeepNote from './KeepNote.svelte';
   import GoStrip from './GoStrip.svelte';
   import LiveChips from './LiveChips.svelte';
+  import { keepLookNow, listenNow } from './keepLook';
+  import { engineNow } from '../app/clock';
+  import { padsSaid, smallPlan, SMALL_KNOBS, SMALL_PADS } from '../content/smallController';
   import { fogTimer as makeFogTimer } from './actions';
   import { app, newId } from '../app.svelte';
   import { dialogOpen, isShortcut, liveSpace, spaceIsGo, spaceTypes, tablist, typesText, ui } from './ui.svelte';
@@ -59,8 +62,10 @@
   const noEdit = $derived(app.locked || app.playOnly);
   const lockedOn = $derived(app.locked ? pages.find((p) => p.id === app.show.settings.lockPage) : undefined);
   const page = $derived(lockedOn ?? pages.find((p) => p.id === app.page) ?? pages[0]);
-  const PLAYS = ['cue', 'cuelist', 'list', 'effect', 'song', 'fog', 'group'];
+  const PLAYS = ['cue', 'cuelist', 'list', 'effect', 'song', 'fog', 'group', 'preset'];   // (a By hand page of colours and positions plays, R45-11)
   const playable = $derived(page?.widgets.some((w) => PLAYS.includes(w.type) || (w.type === 'fader' && (w.target === 'list' || w.target === 'effect'))) ?? false);
+  // (something on the page strobes: the strobe limit is said beside it, R45-2)
+  const strobes = $derived(page?.widgets.some((w) => (w.type === 'special' && (w.do === 'drop' || w.do === 'strobe')) || (w.type === 'group' && !!w.strobe)) ?? false);
   const tabs = $derived(lockedOn ? [lockedOn] : pages);
   let selW = $state<string | null>(null);
   let drag = $state<string | null>(null);
@@ -125,11 +130,34 @@
     if (page.locked) { ui.toast('This page is locked. Unlock it first (padlock).'); return; }
     app.ownPages();
     app.editPage = false; selW = null;
+    walkOnly = undefined;
     walking = page.id;
   }
+  // a small controller (R45-5): asked what goes on the pads, the page gets what it lacks, then pad
+  // after pad and knob after knob
+  let walkOnly = $state<string[] | undefined>(undefined);
+  async function learnSmall() {
+    if (!await midi() || !page) return;
+    if (page.locked) { ui.toast('This page is locked. Unlock it first (padlock).'); return; }
+    const pick = await ui.choose(`A small controller: ${SMALL_PADS} pads, ${SMALL_KNOBS} knobs`, `On the pads: ${padsSaid('moves')}. On the knobs: the Master, effect speed and size, the tempo, then your lists' levels. Whatever this page doesn't have yet is added to it. Skip any you don't want.`, 'Learn it like that', `Only looks on the pads (${padsSaid('looks')})`);
+    if (!pick) return;
+    const at = page.id;
+    app.ownPages();
+    const pg = app.show.pages.find((p) => p.id === at);
+    if (!pg) return;
+    const plan = smallPlan(app.show, pg.widgets, app.liveList, pick === 'ok' ? 'moves' : 'looks', (id) => app.isMachineFx(id));
+    if (plan.add.length) { app.checkpoint(); pg.widgets.push(...plan.add); app.markDirty(0); }
+    app.editPage = false; selW = null;
+    walkOnly = plan.order;
+    walking = at;
+  }
+  // (a pad that isn't on anything: the hint's Learn button asks here, R45-5)
+  let learnSeen = ui.learnAsk;
+  $effect(() => { if (ui.learnAsk !== learnSeen && shown && !app.locked) { learnSeen = ui.learnAsk; void learnSmall(); } });
   const midiItems = () => [
     { heading: midiNames.length ? midiNames.join(', ') : 'No controller plugged in yet' },
     { label: 'Learn this page: touch a pad for each button…', icon: 'live', run: learnPage },
+    { label: `Learn a small controller (${SMALL_PADS} pads, ${SMALL_KNOBS} knobs)…`, icon: 'live', run: learnSmall },
     // (the DAW, a drum machine, the band's sequencer: their tempo, chases on their beats)
     { label: MIDI_CLOCK.get() ? "Don't follow the MIDI clock" : 'Follow the MIDI clock (tempo from the DAW or drum machine)', icon: 'clock', run: () => { const on = !MIDI_CLOCK.get(); MIDI_CLOCK.set(on); if (!on) app.midiBpm = null; ui.toast(on ? 'Following the MIDI clock: send clock from the DAW or drum machine (it shows as Clock next to GO)' : 'Back to the show\'s own tempo', 3500); } },
     // (whose clock: the first input that sends, or one picked; a second one sending is left out, R41-1)
@@ -509,13 +537,18 @@
     }
     // a key nothing on this page has plays it on the first other page that has it, as MIDI does
     // (B stays Blackout unless this page took it: another page's B mustn't take that away)
-    const has = keyOf(e.key), mine = page?.widgets.find(has);
-    const w = mine ?? (e.key.toLowerCase() === 'b' || e.key.toLowerCase() === 'h' || e.key.toLowerCase() === 'w' || e.key === 'Backspace' ? undefined : pageWith(pages, page?.id, has)?.widgets.find(has));
+    // (Shift with a number: the 11th to the 20th look, by the key's place, whatever symbol the layout puts there, R45-3)
+    const k = e.shiftKey && /^Digit\d$/.test(e.code) ? `⇧${e.code.slice(5)}` : e.key;
+    const has = keyOf(k), mine = page?.widgets.find(has), own = ['b', 'h', 'w', 'p', 'm', 'k', 'backspace'].includes(k.toLowerCase());
+    const w = mine ?? (own ? undefined : pageWith(pages, page?.id, has)?.widgets.find(has));
     // B is blackout (the button on the GO bar), unless a button of this page took B for itself
     if (!w && e.key.toLowerCase() === 'b' && !e.repeat) {
       e.preventDefault();
       if (app.locked && !app.blackout) { ui.toast('Locked for the show: hold the Blackout button to black out', 3000); return; }
-      app.pressBlackout(e.timeStamp); return;
+      // (held: dark only while it's held, R45-12; a tap stays a toggle)
+      const t = engineNow() * 1000;   // (the engine's clock: performance.now in a show, stepped by the e2e clock hook)
+      if (app.pressBlackout(t, true) && app.blackout) boHold = t; else boHold = null;
+      return;
     }
     // W says what's on stage once, in words (R36-7)
     if (!w && e.key.toLowerCase() === 'w' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); sayStage(); return; }
@@ -523,14 +556,26 @@
     if (!w && e.key.toLowerCase() === 'h' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); const r = app.holdFades(); ui.toast(r.said, 4000); return; }
     // (a wrong press: the stage as it was before it; a staff page too, locked or not: it never
     // changes the show. Touch only means touch only.)
-    if (!w && e.key === 'Backspace' && !(app.locked && app.show.settings.lockTouch)) { e.preventDefault(); if (!e.repeat) app.putBack(); return; }
+    // P, M, K (R45-4, R45-3), unless a button of this page took the key: the Autopilot on or off, follow
+    // the music (♪) or not, keep what's on stage as a new look
+    const plainKey = !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey;
+    if (!w && plainKey && k.toLowerCase() === 'p' && !app.locked) { e.preventDefault(); void app.setAutopilot(!app.autopilot).then((m) => { if (m) ui.toast(m, 5000); }); return; }
+    if (!w && plainKey && k.toLowerCase() === 'm' && !app.locked) { e.preventDefault(); void listenNow(); return; }
+    if (!w && plainKey && k.toLowerCase() === 'k' && !noEdit) { e.preventDefault(); keepLookNow(); return; }
+    // (again: back to the one it came from, the last two in turn; Shift+Backspace walks further back, R45-9)
+    if (!w && e.key === 'Backspace' && !(app.locked && app.show.settings.lockTouch)) { e.preventDefault(); if (!e.repeat) app.putBack(e.shiftKey); return; }
     if (!w || e.repeat) return;
     e.preventDefault();
     if (app.locked && app.show.settings.lockTouch) { if (!keyToldAt || Date.now() - keyToldAt > 8000) { keyToldAt = Date.now(); ui.toast('Locked, touch only: tap the buttons', 2500); } return; }
     held.set(e.code, $state.snapshot(w) as Widget);   // by key position (Shift can't change it on the way up); a copy, so an edit meanwhile still lets go
     app.fireWidget(w, true, false, e.timeStamp);       // (when it was pressed: Tap times the tempo by it)
   }
+  // B held down (R45-12): the blackout it switched on goes again as it's let go; a tap stays a toggle
+  // (held longer than this: dark only while held; timed on the engine's clock, which the e2e clock hook steps)
+  const BO_HOLD_MS = 400;
+  let boHold: number | null = null;
   function keyup(e: KeyboardEvent) {
+    if (boHold !== null && e.key.toLowerCase() === 'b') { const long = engineNow() * 1000 - boHold >= BO_HOLD_MS; boHold = null; if (long && app.blackout) app.setBlackout(false); }
     const w = held.get(e.code);
     if (w) { held.delete(e.code); app.fireWidget(w, false); }
   }
@@ -637,7 +682,7 @@
          pushed them all down as Edit was pressed, floating over them it covered some; on a phone,
          where the bar has no room, above the controls) -->
     <span class="grow">{#if app.editPage && !narrow}<button onclick={addMenu} aria-label="Add"><Icon name="plus" />Add</button>{/if}{#if app.editPage && !selected && !narrow}<span class="ehint">{#if touchy}Tap a control to change it, drag its <Icon name="grip" size={12} /> to move it, hold it for more{:else}Click a control to change it, drag to move it (or Alt+arrows){/if}, <b>Add</b> for new ones.</span>{#if fresh.length}<button class="chip" onclick={addNew} title="New in the show, not on a page yet: {freshNames}">Add the {fresh.length} new here</button>{/if}{/if}</span>
-    <LiveChips {narrow} {shown} {songAt} fresh={app.playOnly ? [] : fresh} {freshNames} onaddnew={addNew} onsound={soundHere} />
+    <LiveChips {narrow} {shown} {songAt} fresh={app.playOnly ? [] : fresh} {freshNames} onaddnew={addNew} onsound={soundHere} {strobes} />
     {#if narrow}
       {#if app.remote.on}<span class="chip" class:green={app.remote.phones > 0} title={app.remote.phones ? 'Phones playing this show' : 'The phone remote is on; no phone is connected yet'}>{app.remote.phones} <Icon name="phone" size={14} /><span class="sr-only">phone{app.remote.phones === 1 ? '' : 's'} connected</span></span>{/if}
       <!-- a phone: the extras in one menu, so the padlock and Edit / Done always fit -->
@@ -685,7 +730,7 @@
     {#if !noEdit}<button class="editbtn" class:on={app.editPage} onclick={edit}><Icon name="edit" />{app.editPage ? 'Done' : 'Edit'}</button>{/if}
   </div>
 
-  {#if walking}<MidiWalk page={walking} names={midiNames} bind:at={walkAt} onclose={() => { walking = null; walkAt = null; }} />{/if}
+  {#if walking}<MidiWalk page={walking} names={midiNames} only={walkOnly} bind:at={walkAt} onclose={() => { walking = null; walkAt = null; }} />{/if}
   {#if built}<GoStrip />{/if}
   <!-- Changes made in Program that weren't recorded sit on top of everything: say so, one tap clears. -->
   {#if progHeld > 0}

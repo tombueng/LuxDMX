@@ -18,15 +18,20 @@ export class Moments {
     this.all.push(m);
     if (this.all.length > KEEP) this.all.shift();
   }
-  // the last one that's different from how it is now (presses that changed nothing are skipped)
-  pop(now: Moment): Moment | undefined {
-    let m = this.all.pop();
-    while (m && same(m, now)) m = this.all.pop();
+  // the last one that's different from how it is now (presses that changed nothing are skipped).
+  // `ok`: whether it may be taken (`first`: nothing is kept before it); not: null, and it stays
+  pop(now: Moment, ok?: (m: Moment, first: boolean) => boolean): Moment | undefined | null {
+    let i = this.all.length - 1;
+    while (i >= 0 && same(this.all[i], now)) i--;
+    if (i < 0) { this.all = []; return undefined; }
+    const m = this.all[i];
+    if (ok && !ok(m, i === 0)) { this.all.length = i + 1; return null; }
+    this.all.length = i;
     return m;
   }
   // the one pop would give, left where it is (what "Before" says on a staff page)
-  peek(now: Moment): Moment | undefined {
-    for (let i = this.all.length - 1; i >= 0; i--) if (!same(this.all[i], now)) return this.all[i];
+  peek(now: Moment, ok?: (m: Moment, first: boolean) => boolean): Moment | undefined {
+    for (let i = this.all.length - 1; i >= 0; i--) if (!same(this.all[i], now)) return !ok || ok(this.all[i], i === 0) ? this.all[i] : undefined;
     return undefined;
   }
   clear() { this.all = []; }
@@ -36,6 +41,9 @@ const key = (m: Moment) => JSON.stringify([m.lists.map((l) => `${l.list}/${l.his
 // the same but for the master
 export const sameBut = (a: Moment, b: Moment) => key({ ...a, gm: 1 }) === key({ ...b, gm: 1 });
 const same = (a: Moment | undefined, b: Moment) => !!a && key(a) === key(b);
+
+// nothing on at all: no list, no effect, nothing by hand, no blackout (how a night starts)
+export const isDarkStart = (m: Moment) => !m.lists.length && !m.fx.length && !Object.keys(m.programmer).length && !m.blackout;
 
 // what it was, in a few words
 export function momentSaid(show: Show, m: Moment): string {

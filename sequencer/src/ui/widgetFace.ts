@@ -33,12 +33,12 @@ export interface Face {
 }
 
 const GLYPH_LIST: Record<string, string> = { go: 'play', back: 'back', release: 'stop', flash: 'bolt', toggle: 'loop', solo: 'eye', select: 'note' };
-const GLYPH_SPECIAL: Record<string, string> = { blackout: 'moon', releaseAll: 'stop', tap: 'note', one: 'note', stopEffects: 'stop', blinder: 'sun', drop: 'effect', fadeOut: 'fade', nextPage: 'right', prevPage: 'left', autopilot: 'loop', energy: 'effect', haze: 'fog' };
-export const SPECIAL_NAME: Record<string, string> = { blackout: 'Blackout', releaseAll: 'Release all', tap: 'Tap', one: 'The 1', stopEffects: 'Stop effects', blinder: 'Blinder', drop: 'Drop', fadeOut: 'Fade out', nextPage: 'Next page', prevPage: 'Previous page', autopilot: 'Autopilot', energy: 'Energy', haze: 'Haze' };
+const GLYPH_SPECIAL: Record<string, string> = { blackout: 'moon', releaseAll: 'stop', tap: 'note', one: 'note', stopEffects: 'stop', blinder: 'sun', drop: 'effect', fadeOut: 'fade', nextPage: 'right', prevPage: 'left', autopilot: 'loop', energy: 'effect', haze: 'fog', strobe: 'bolt' };
+export const SPECIAL_NAME: Record<string, string> = { blackout: 'Blackout', releaseAll: 'Release all', tap: 'Tap', one: 'The 1', stopEffects: 'Stop effects', blinder: 'Blinder', drop: 'Drop', fadeOut: 'Fade out', nextPage: 'Next page', prevPage: 'Previous page', autopilot: 'Autopilot', energy: 'Energy', haze: 'Haze', strobe: 'Strobe' };
 const ACTION: Record<string, string> = { go: 'GO', back: 'BACK', toggle: 'ON / OFF', flash: 'FLASH', release: 'RELEASE', solo: 'SOLO', select: 'SONG' };
 
 export const holdsWhilePressed = (w: Widget) => (w.type === 'list' && w.action === 'flash') || (w.type === 'effect' && w.action === 'flash') || w.type === 'fog' || w.type === 'group'
-  || (w.type === 'special' && (w.do === 'blinder' || w.do === 'drop'));
+  || (w.type === 'special' && (w.do === 'blinder' || w.do === 'drop' || w.do === 'strobe'));
 
 // A fader's value, 0..1. `fresh`: this very moment (two quick key presses must add up), not the last frame's.
 // FX speed as music (R41-3): x1 as made, x2, x4, half, quarter; a free one as a number
@@ -140,7 +140,7 @@ export function widgetFace(app: App, w: Widget, manyLists = false, now = perform
     : w.type === 'cue' ? !!st?.running && st.at === cueIndex
     : w.type === 'preset' ? app.presetIsOn(w.preset, w.group)
     : w.type === 'effect' ? (app.fx[w.effect] ?? 0) > 0
-    : w.type === 'fog' || w.type === 'group' || (w.type === 'special' && (w.do === 'blinder' || w.do === 'drop')) ? !!app.fogUntil[w.id]
+    : w.type === 'fog' || w.type === 'group' || (w.type === 'special' && (w.do === 'blinder' || w.do === 'drop' || w.do === 'strobe')) ? !!app.fogUntil[w.id]
     : w.type === 'special' && w.do === 'blackout' ? app.blackout
     : w.type === 'special' && w.do === 'fadeOut' ? app.fadedOut
     : w.type === 'special' && w.do === 'autopilot' ? app.autopilot
@@ -152,7 +152,7 @@ export function widgetFace(app: App, w: Widget, manyLists = false, now = perform
     : w.type === 'special' ? SPECIAL_NAME[w.do] : w.type === 'cuelist' ? list?.name : '') || (w.type === 'label' ? '' : '(missing)');
   const glyph = w.type === 'list' ? GLYPH_LIST[w.action] : w.type === 'group' ? 'bolt' : w.type === 'fog' ? 'fog' : w.type === 'preset' ? (pre?.kind === 'color' ? 'palette' : pre?.kind === 'position' ? 'position' : 'sun') : w.type === 'special' ? GLYPH_SPECIAL[w.do] : undefined;
   const color = w.color ?? list?.color ?? (w.type === 'effect' ? '#ffaa1c' : w.type === 'fog' ? '#8a94a3' : w.type === 'group' ? '#36d6e7' : w.type === 'preset' ? presetHex(pre)
-    : w.type === 'special' && w.do === 'blackout' ? '#f33abc' : w.type === 'special' && w.do === 'fadeOut' ? '#9a6bff' : w.type === 'special' && (w.do === 'blinder' || w.do === 'drop') ? '#f5f7fa' : (w.type === 'special' && w.do === 'haze') || (w.type === 'fader' && w.target === 'haze') ? '#8a94a3'
+    : w.type === 'special' && w.do === 'blackout' ? '#f33abc' : w.type === 'special' && w.do === 'fadeOut' ? '#9a6bff' : w.type === 'special' && (w.do === 'blinder' || w.do === 'drop' || w.do === 'strobe') ? '#f5f7fa' : (w.type === 'special' && w.do === 'haze') || (w.type === 'fader' && w.target === 'haze') ? '#8a94a3'
     : w.type === 'special' && w.do === 'energy' ? '#ffaa1c' : w.type === 'special' && w.do === 'autopilot' ? '#36d6e7' : '#45d85c');
   const left = w.type === 'fog' && app.fogUntil[w.id] ? Math.max(0, (app.fogUntil[w.id] - now) / 1000) : 0;
 
@@ -167,6 +167,8 @@ export function widgetFace(app: App, w: Widget, manyLists = false, now = perform
     // (a look that leaves lights as they are looks different after different ones: how many it has)
     const part = cue && list ? partials(app, list.id).get(cue.id) : undefined;
     sub = manyLists ? list?.name ?? '' : part ? `${part.has} of ${part.has + part.left.length} lights` : '';
+    // (pressed, waiting for the beat or the bar line, R45-8)
+    if (app.armed?.w.id === w.id) sub = app.lookOn === 4 ? 'NEXT BAR' : 'NEXT BEAT';
   }
   else if (w.type === 'effect') sub = w.action === 'flash' ? 'FLASH' : '';
   else if (w.type === 'group') sub = `${w.strobe ? 'STROBE' : 'FLASH'} · ${grp?.fixtures.length ?? 0} light${grp?.fixtures.length === 1 ? '' : 's'}`;
@@ -181,7 +183,7 @@ export function widgetFace(app: App, w: Widget, manyLists = false, now = perform
   else if (w.type === 'special' && w.do === 'energy') sub = MOOD_SAID[app.moodNow] + (app.moodNow === 'music' && app.music.on && app.music.section !== 'none' ? ` · ${app.music.section}` : '');
   else if (w.type === 'special' && w.do === 'haze') sub = !app.hazers.length ? 'no hazer in the show' : `${app.hazeOn ? (app.blackout ? 'paused · blackout' : 'on') : 'off'} · ${Math.round(app.hazeLevel * 100)} %`;
   else if (w.type === 'special' && w.do === 'one') sub = `beat ${app.barBeat + 1} of 4${app.oneBy ? '' : ' · press on a 1'}`;
-  else if (w.type === 'special') sub = w.do === 'tap' ? `${Math.round(app.bpm)} BPM${app.midiBpm !== null ? ' · clock' : ''}` : w.do === 'blackout' ? (app.blackout ? 'ON' : '') : w.do === 'blinder' ? 'HOLD · all white' : w.do === 'drop' ? `HOLD · white, strobe${app.show.fixtures.some((f) => app.caps(f.id).fog) ? ', fog' : ''}` : '';
+  else if (w.type === 'special') sub = w.do === 'tap' ? `${Math.round(app.bpm)} BPM${app.midiBpm !== null ? ' · clock' : ''}` : w.do === 'blackout' ? (app.blackout ? 'ON' : '') : w.do === 'blinder' ? 'HOLD · all white' : w.do === 'drop' ? `HOLD · white, strobe${app.show.fixtures.some((f) => app.caps(f.id).fog) ? ', fog' : ''}` : w.do === 'strobe' ? 'HOLD · in its colours' : '';
   if (missing) sub = 'its target is gone';
   const inert = app.lockedOut(w);
   if (inert) sub = 'not while locked';

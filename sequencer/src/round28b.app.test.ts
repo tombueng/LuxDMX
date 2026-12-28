@@ -21,7 +21,7 @@ describe('R28-5 a wrong press on the staff page', () => {
     app.view = 'live';
     const tap = (cue: string) => app.fireWidget({ id: `w-${cue}`, type: 'cue', list: 'L', cue }, true);
     tap('c1'); await Promise.resolve();
-    expect(app.beforeSaid).toBe('nothing on');
+    expect(app.beforeSaid).toBe('');                     // (the dark the night started in: never put back, R45-9)
     app.show.pages[0].locked = true; app.show.settings.lockPage = 'staff';
     expect(app.locked).toBe(true);
     tap('c2'); await Promise.resolve();
@@ -30,8 +30,8 @@ describe('R28-5 a wrong press on the staff page', () => {
     app.putBack();
     expect(app.engine.status('L').cue).toBe('c1');
     expect(JSON.stringify(app.show)).toBe(show);
-    // (back at Warm, what was before that: nothing on)
-    expect(app.beforeSaid).toBe('nothing on');
+    // (back at Warm, and As it was again goes back to Late: the last two in turn, R45-9)
+    expect(app.beforeSaid).toBe('Late');
   });
   it('peek gives what pop would, and leaves it there', () => {
     const m = (cue: string) => ({ lists: [{ list: 'L', cue, exact: true, history: [] }], fx: [], programmer: {}, gm: 1, autoGo: 0, blackout: false });
@@ -130,7 +130,7 @@ describe('format 1.5.0', () => {
     const s = parseShow(JSON.stringify(old));
     expect(s.settings.quiet).toBeUndefined();
     expect(s.pages[0].widgets[0].whileLocked).toBeUndefined();
-    expect(JSON.parse(serializeShow(s)).formatVersion).toBe('1.19.0');
+    expect(JSON.parse(serializeShow(s)).formatVersion).toBe('1.20.0');
     const church = JSON.parse(serializeShow(template('Church')));
     expect(church.settings.quiet).toBe(true);
     church.pages = [{ id: 'p', name: 'P', widgets: [{ id: 'f', type: 'fader', target: 'grand', whileLocked: true }] }];

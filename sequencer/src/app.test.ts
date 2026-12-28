@@ -10,6 +10,7 @@ describe('a list of looks: a look sets what it names, the rest stays as it is', 
   it('"Hall" lights the hall and leaves the church as it was; Record leaves the untouched lights alone', async () => {
     const { app, tick } = await freshApp();
     smallShow(app);
+    app.show.settings.strobeMax = 1;      // (not about the strobe limit: none, on purpose; 3 a second is every show's default, R45-2)
     const L = app.show.cueLists[0];
     L.cues.push({ id: 'c3', name: 'Hall', values: { p2: { intensity: 0.8 } }, fade: 0, advance: { mode: 'manual' } });
     app.checkpoint();

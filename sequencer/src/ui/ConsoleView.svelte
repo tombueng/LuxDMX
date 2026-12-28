@@ -310,7 +310,7 @@
       <button onclick={() => step(1)} title="The next light (of the selection; one or none selected: by number)">Next ▶</button>
       {#if app.stepAll}<button onclick={() => { app.stepBack(); said = `${app.selected.length} selected again`; bad = false; }} title="The whole selection again">All {app.stepAll.length}</button>{/if}
       <button class:on={app.lowlight > 0} aria-pressed={app.lowlight > 0} disabled={!app.highlight} onclick={() => (app.lowlight = app.lowlight > 0 ? 0 : 0.15)} title="With Highlight on, stepping: the rest of the selection faintly on (15 %), so you see where they are">Lowlight</button>
-      <button onclick={() => app.undo()} disabled={!app.canUndo} title="Undo the last change to the show (a recorded cue, a patch change); Clear lets go of the programmer">Undo</button>
+      <button onclick={() => void app.stepAsked(false)} disabled={!app.canUndo} title="Undo the last change to the show (a recorded cue, a patch change); Clear lets go of the programmer">Undo</button>
     </div>
   </section>
 

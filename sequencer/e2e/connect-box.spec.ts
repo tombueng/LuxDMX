@@ -4,7 +4,7 @@
 // the browser, Deny pressed in it. And an address with leading zeros (192.168.010.020 on a router's
 // list) is read as the decimal it means, never as another box or an uncaught error.
 import type { Page } from '@playwright/test';
-import { test, expect, fresh, addDevice, FAKE, showBoxes } from './helpers';
+import { test, expect, fresh, addDevice, connect, FAKE, showBoxes } from './helpers';
 
 const card = (page: Page, host: string) => page.locator(`[data-box-trouble="${host}"]`);
 const port = FAKE.split(':')[1];
@@ -98,4 +98,22 @@ test('leading zeros: 127.000.000.001 is added as 127.0.0.1 and connects to that 
   const c = card(page, '127.000.000.010:9');
   await expect(c).toContainText('without leading zeros');
   await expect(c.getByRole('button', { name: 'Try again' })).toHaveCount(0);
+});
+
+// R45-10: "names no box" goes once a box connects and gets frames (it stayed up over a working show)
+test('a show that names no box: the warning goes once a box is connected', async ({ page }) => {
+  await fresh(page);
+  await page.evaluate(async () => {
+    const a = (window as any).__luxdmx;
+    const s = JSON.parse(JSON.stringify(a.show));
+    s.meta = { ...s.meta, name: 'Stage B', id: 'stage-b' }; s.outputs = { ...s.outputs, devices: [] };
+    s.fixtures = [{ id: 'f1', name: 'PAR', typeId: 'gen-dimmer', mode: '', universe: 0, address: 1, x: 0.5, y: 0.5 }];
+    await a.importShow(new File([JSON.stringify(s)], 'Stage B.luxdmx.json', { type: 'application/json' }));
+    a.sayOpened();
+  });
+  const warn = page.locator('.toast', { hasText: '"Stage B" names no box' });
+  await expect(warn).toBeVisible();
+  const opened = await addDevice(page);
+  await connect(page, opened);
+  await expect(warn).toHaveCount(0);
 });

@@ -4,6 +4,7 @@
 import type { Page } from '@playwright/test';
 import { channels, cues, full, go, openConnected, patch, record, resetFake, selectAll, swatch, tab, test, expect } from './helpers';
 import fs from 'node:fs';
+import { FORMAT_VERSION } from '../src/model/format';
 
 const picker = (page: Page) => page.locator('.prog #pg-cells');
 // where cell k is on the page (the picker draws on a canvas)
@@ -214,7 +215,7 @@ test('an effect on picked cells, a group of them, its flash just them; Take out;
   const file = info.outputPath('cells.luxdmx.json'); await dl.saveAs(file);
   const json = JSON.parse(fs.readFileSync(file, 'utf8'));
   expect(json.requiredFeatures).toEqual(['cells']);
-  expect(json.formatVersion).toBe('1.19.0');
+  expect(json.formatVersion).toBe(FORMAT_VERSION);
 });
 
 test('cells with a dimmer of their own (a 4-lite blinder): a picked lamp alone at full', async ({ page }) => {

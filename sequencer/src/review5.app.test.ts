@@ -19,6 +19,7 @@ describe('a light with a shutter and no dimmer', () => {
     const { app } = await freshApp(), { emptyShow } = await import('./model/format');
     const s = emptyShow('S'); s.fixtureTypes.push(head());
     s.fixtures.push({ id: 'h', name: 'H', typeId: 'short-head', mode: '4 ch', universe: 0, address: 1, x: 0.5, y: 0.5 } as never);
+    s.settings.strobeMax = 1;             // (not about the strobe limit: none, on purpose; 3 a second is every show's default, R45-2)
     app.replaceShow(s);
     const shutter = () => { app.frame(); return app.engine.tick().frames.get(0)![3]; };
     expect(app.caps('h').intensity).toBe(true);

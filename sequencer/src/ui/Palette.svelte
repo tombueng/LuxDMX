@@ -19,6 +19,7 @@
   import { KIND_LABEL } from '../model/library';
   import { colorsFromPicture, fogTimer, setThemUp } from './actions';
   import { showOff } from './showOff';
+  import { keepLookNow } from './keepLook';
   import { sayCantOpen } from './newerFile';
 
   let { onclose }: { onclose: () => void } = $props();
@@ -128,7 +129,7 @@
     { const rl = app.list ?? app.liveList; if (rl) { const on = app.recordsChanges(rl); cmd(on ? `Record whole looks in ${rl.name} (each touched light as it looks)` : `Record only changes in ${rl.name} (what the programmer holds, as desks do)`, 'record', () => app.setRecordChanges(rl, !on), undefined, 'record mode only changes whole looks tracking track cue only block'); } }
     cmd(app.blackout ? 'Blackout off' : 'Blackout on', 'moon', () => app.setBlackout(!app.blackout));
     cmd(`Lights earlier: ${lightsEarlySaid()} (change)…`, 'clock', () => void askLightsEarly(), undefined, 'latency lead ahead delay late lights early sync kick offset ms music clock timecode');
-    cmd(app.show.settings.strobeMax !== undefined ? `Strobe limit: ${strobeHzSaid(app.show.settings.strobeMax)} (change)…` : 'Strobe limit…', 'sliders', () => void askStrobeMax(), undefined, 'strobe limit maximum photosensitive epilepsy safe slow flicker cap');
+    cmd(`Strobe limit: ${strobeHzSaid(app.show.settings.strobeMax)} (change)…`, 'sliders', () => void askStrobeMax(), undefined, 'strobe limit maximum photosensitive epilepsy safe slow flicker cap');
     { const d = dutyOf(app.show.settings.fogDuty); cmd(d ? `Fog limit: ${d.on} s in ${d.per / 60} min (change)…` : 'Fog limit: none (change)…', 'sliders', () => void askFogDuty(), undefined, 'fog limit duty cycle smoke detector haze machine seconds per minutes'); }
     cmd(`Haze limit: ${Math.round(hazeMaxOf(app.show.settings.haze) * 100)} % at most (change)…`, 'sliders', () => void askHazeMax(), undefined, 'haze limit hazer level thick smoke detector percent');
     // (a head dragged or a truss shifted: its beams stay on their spots, or move with it)
@@ -163,8 +164,11 @@
     if (movers.length) cmd('Aim the heads at a spot (3D stage, Aim)', 'position', () => { app.view = 'program'; if (!heads.length) app.selected = movers; ui.stage3d = true; ui.toast('Aim (on the 3D stage\'s toolbar), then click where they should point', 5000); }, undefined, 'aim point target follow spot position');
     if (s.fixtures.length) cmd('All channels of the selected lights', 'grid', () => { app.view = 'program'; if (!app.selected.length) app.selectAll(); ui.progJump = 'pg-all'; }, undefined, 'channels raw dmx values every channel all');
     if (s.fixtures.length) cmd('Make starter looks for this rig (warm, cool, sunset, party...)', 'palette', () => { const n = app.makeStarterLooks(); if (n) { app.view = 'program'; app.toastUndo(`${n} starter looks for your rig`); } });
-    cmd('Undo', 'undo', () => app.undo(), 'Ctrl+Z');
-    cmd('Redo', 'redo', () => app.redo(), 'Ctrl+Shift+Z');
+    // (Live's busker moves, R45-3, R45-8: also where a phone has no K and no room on the GO bar)
+    if (s.fixtures.length && !app.locked && !app.playOnly) cmd("Keep what's on stage as a new look", 'plus', () => { app.view = 'live'; keepLookNow(); }, 'K', 'keep save stage look snapshot record live busk');
+    if (!app.locked) for (const [q, said] of [[0, 'now'], [4, 'on the next bar'], [1, 'on the next beat']] as const) if (app.lookOn !== q) cmd(`Looks on Live go ${said}`, 'clock', () => { app.setLookOn(q); ui.toast(`Looks pressed on Live go ${said}`, 3000); }, undefined, 'quantize quantise beat bar sync looks press');
+    cmd('Undo', 'undo', () => void app.stepAsked(false), 'Ctrl+Z');
+    cmd('Redo', 'redo', () => void app.stepAsked(true), 'Ctrl+Shift+Z');
     cmd('DMX output: every channel, live (monitor)', 'grid', () => (ui.modal = 'monitor'));
     cmd('Hand over to somebody else: what plays, the keys, lock it, print it', 'printer', () => (ui.modal = 'handover'), undefined, 'handover stand-in operator replacement card sheet');
     cmd('Print the patch: addresses and DIP switches', 'printer', () => app.printPatch(), undefined, 'dip setup sheet paper');

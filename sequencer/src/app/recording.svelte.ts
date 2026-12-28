@@ -381,3 +381,49 @@ export function cueOnly(app: App): number {
   app.engine.refresh(l.id);
   return r.pinned;
 }
+
+// Keep what's on stage now as a new look (R45-3, Live's K and its Keep button): every light as it
+// is (where a fade is going, as Record takes it), the effects running with it (the playing looks'
+// own and the ones switched on by hand, never one that fires a machine), the colours and positions
+// tapped over it. It goes at the end of the list Live's looks play (a list "Looks" when there's
+// none), named after what made it. Nothing on stage changes: no GO, no jump, the programmer stays.
+// One Undo. null: nothing to keep (no lights), or Live plays a play (its cues are recorded in Program).
+export function keepStage(app: App): { cue: Cue; list: CueList } | null {
+  const show = app.show, live = app.liveList;
+  if (live && isPlay(live)) return null;
+  const ids = show.fixtures.filter((f) => !app.caps(f.id).fog && !app.isMachineFx(f.id)).map((f) => f.id);
+  if (!ids.length) return null;
+  app.checkpoint();
+  const look = lookToRecord(app, app.engine), values: Record<string, Values> = {};
+  for (const id of ids) {
+    const s = look(id);
+    if (!s) continue;
+    values[id] = stripResolved(s, app.caps(id));
+    relink(app, id, values[id]);
+    trimCells(values[id], app.caps(id).cells);
+    rawCells(values[id]);
+  }
+  // what's playing now, and the effects with it
+  const on = show.cueLists.filter((l) => app.engine.isOn(l.id)).map((l) => ({ l, c: l.cues.find((c) => c.id === app.engine.status(l.id).cue) })).filter((x) => !!x.c);
+  const cueFx = new Set(on.flatMap((x) => x.c!.effects ?? [])), muted = new Set(app.engine.mutedCueEffects()), held = new Set(app.engine.heldEffects());
+  const machine = (eid: string) => { const e = show.effects.find((x) => x.id === eid); return !e || (e.group ? show.groups.find((g) => g.id === e.group)?.fixtures ?? [] : e.fixtures ?? []).some((f) => app.isMachineFx(f)); };
+  const fx = [...new Set([...[...cueFx].filter((e) => !muted.has(e)), ...app.engine.liveEffects()])].filter((e) => !machine(e) && !held.has(e));
+  const list = live ?? app.newList('Looks');
+  const extra = fx.filter((e) => !cueFx.has(e)).map((e) => show.effects.find((x) => x.id === e)?.name).filter(Boolean) as string[];
+  let name = [...on.filter((x) => x.l.id === list.id || on.length === 1).map((x) => x.c!.name), ...extra].join(' + ') || suggestName(app, values, fx) || 'Kept look';
+  if (name.length > 60) name = name.slice(0, 57) + '…';
+  const taken = new Set(list.cues.map((c) => c.name));
+  for (let n = 2, base = name; taken.has(name); n++) name = `${base} ${n}`;
+  const cue: Cue = { id: newId('c'), name, values, fade: 2, advance: { mode: 'manual' } };
+  if (fx.length) cue.effects = fx;
+  numbersFor(list, list.cues.length, [cue]);
+  list.cues.push(cue);
+  // (a page of your own with this list's looks gets a button for it too; the made-up one follows by itself)
+  for (const pg of show.pages) {
+    const last = pg.widgets.reduce((at, w, i) => (w.type === 'cue' && w.list === list.id ? i : at), -1);
+    if (last >= 0) pg.widgets.splice(last + 1, 0, { id: newId('w'), type: 'cue', list: list.id, cue: cue.id });
+  }
+  app.markDirty(0);
+  app.checkpoint();
+  return { cue, list };
+}

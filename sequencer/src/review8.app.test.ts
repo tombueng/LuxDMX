@@ -62,6 +62,7 @@ describe('limits that hold whatever asks', () => {
   it('a group never brighter than its limit, its other lights untouched; the show\'s strobe limit', async () => {
     const { app } = await freshApp();
     app.addFixtures('gen-drgbws', '', 2, 0, 'P');
+    app.show.settings.strobeMax = 1;      // (no limit to start from, on purpose: 3 a second is the default, R45-2)
     const [a, b] = app.show.fixtures.map((f: any) => f.id);
     app.show.groups.push({ id: 'gb', name: 'Blinders', fixtures: [a], max: 0.6 } as never);
     const out = () => { app.frame(); return [...app.engine.tick().frames.get(0)!.slice(0, 12)]; };

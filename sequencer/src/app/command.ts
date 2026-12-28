@@ -199,12 +199,15 @@ function commandAction(app: App, c: Command): Said | undefined {
     case 'highlight': app.highlight = !app.highlight; return { ok: true, said: app.highlight ? 'Highlight on' : 'Highlight off' };
     case 'undo': {
       if (!app.canUndo) return { ok: false, said: 'Nothing to undo' };
+      // (one that takes what's on stage out of the show asks first, as the arrow does, R45-1)
+      { const g = app.stepTakesStage(false); if (g) { void app.stepAsked(false); return { ok: true, said: `Asking first: that undo takes ${g} off the stage` }; } }
       app.undo();
       // (what it undid: the last change to the show, which may not be the last command)
       return { ok: true, said: app.stepSaid ? `Undone: ${app.stepSaid}` : 'Undone' };
     }
     case 'redo': {
       if (!app.canRedo) return { ok: false, said: 'Nothing to redo' };
+      { const g = app.stepTakesStage(true); if (g) { void app.stepAsked(true); return { ok: true, said: `Asking first: that redo takes ${g} off the stage` }; } }
       app.redo();
       return { ok: true, said: app.stepSaid ? `Redone: ${app.stepSaid}` : 'Redone' };
     }

@@ -6,6 +6,7 @@ import { freshApp } from './app.harness';
 
 async function show() {
   const r = await freshApp();
+  r.app.show.settings.strobeMax = 1;      // (not about the strobe limit: none, on purpose; 3 a second is every show's default, R45-2)
   r.app.show.fixtures.push(
     { id: 'a', name: 'A', typeId: 'gen-dimmer', mode: '', universe: 0, address: 1, x: 0.2, y: 0.3 },
     { id: 'b', name: 'B', typeId: 'gen-dimmer', mode: '', universe: 0, address: 2, x: 0.4, y: 0.3 },

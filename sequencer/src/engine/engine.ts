@@ -35,7 +35,7 @@ import { beatAnchor, beatInParts, type TempoPart } from '../model/tempomap';
 import { DARK, fitLook, renderFixture, level } from './render';
 import { stageMoveOf, type StageMove } from './stageMoves';
 import { EFFECT_MAP, applyFx, hash, paramsOf, runEffect, type EffectDef, type EffectParams, type Target } from './effects';
-import { FlashGate, blinkFloor, limitHz, strobeChannelShare } from './flashLimit';
+import { FlashGate, blinkFloor, limitHz, strobeChannelShare, strobeMaxOf } from './flashLimit';
 import { FogDuty, dutyOf, type Duty } from '../model/fogDuty';
 
 // fog, haze and the effect machines (FOGGY): highest wins across lists, like a level (a haze list
@@ -616,6 +616,8 @@ export class Engine {
     for (const id of ids) { const m = this.fxMuted.get(id); this.fxMuted.set(id, { from: m ? rampAt(m, this.now()) : 0, to: 1, start: this.now(), dur: FX_FADE }); }
     return ids;
   }
+  // the cue effects stopped by Stop effects now (not back yet)
+  mutedCueEffects(): string[] { return [...this.fxMuted].filter(([, m]) => m.to >= 1).map(([id]) => id); }
   private liveWeight(id: string) { const r = this.liveFx.get(id); return r ? rampAt(r, this.now()) : 0; }
 
   // Something that was due at `at` (a timeline item the song passed between two frames): done as of
@@ -1096,7 +1098,7 @@ export class Engine {
     }
     this.lastStage = last;
     // the strobe limit in flashes a second (and the living room's slow flicker; Infinity: none)
-    const flashHz = limitHz(show.settings.strobeMax, this.gentle > 0 ? GENTLE_STROBE : undefined);
+    const flashHz = limitHz(strobeMaxOf(show.settings.strobeMax), this.gentle > 0 ? GENTLE_STROBE : undefined);
 
     // The live layer (held flash and fog buttons) wins, on pixel cells too.
     for (const [fid, v] of Object.entries(this.live)) {
@@ -1559,7 +1561,7 @@ export class Engine {
     // (the strobe limit and the living room cap hold for effects that flash the level too: the Strobe
     // effect flashed 8 times a second with the limit at 0, review 14. At 0 they don't run at all;
     // else they flash at most the limit's share of FLASH_HZ)
-    const fxHz = limitHz(show.settings.strobeMax, this.gentle > 0 ? GENTLE_STROBE : undefined);
+    const fxHz = limitHz(strobeMaxOf(show.settings.strobeMax), this.gentle > 0 ? GENTLE_STROBE : undefined);
     let beat: 'on' | 'gliding' | 'off' = 'on';
     for (const { e, def, p, f, setup: { targets, where, turn } } of run) {
       if (fxHz <= 0 && FLASHERS.has(def.id)) continue;

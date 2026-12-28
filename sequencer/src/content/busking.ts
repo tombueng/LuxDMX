@@ -7,8 +7,15 @@ import { caps, isFogTimer, isLooks, isPlay, kindOf, modeOf, typeMap } from '../m
 import { songsOf } from '../model/timeline';
 import { isMachine } from '../model/safety';
 
-// Keys: the number row plays the looks, the letter rows the lists and effects.
-const NUM = [...'1234567890'], ROW1 = [...'qwertyuiop'], ROW2 = [...'asdfghjkl'], ROW3 = [...'zxcm'];
+// Keys: the number row plays the looks (Shift with it the 11th to the 20th, R45-3), the letter rows
+// the lists and effects. P, M, K and J are a busker's on every Live page (R45-4): P the Autopilot, M
+// follow the music (♪), K keep what's on stage as a look, J the Strobe in the lights' own colours;
+// B, H, W and N were taken before (Blackout, Hold, what's on stage in Words, Tap).
+const NUM = [...'1234567890'], ROW1 = [...'qwertyuio'], ROW2 = [...'asdfgl'], ROW3 = [...'zxc'];
+/** the keys of the looks in order: 1 to 0, then Shift+1 to Shift+0 (written ⇧1 … ⇧0, matched by the key's place, not its symbol) */
+export const LOOK_KEYS = [...NUM, ...NUM.map((d) => `⇧${d}`)];
+/** the By hand page's keys for its first row (R45-4): its colours on the Q row, its positions on the A row */
+export const MIX_COLOR_KEYS = [...'qwertyuio'], MIX_POS_KEYS = [...'asdfgl'];
 
 type ListLike = Pick<CueList, 'cues'>;
 // (a machine's own programs, built-in effects and colour programs, count as firing it)
@@ -62,10 +69,12 @@ export function buskingPage(show: Show, go = '') {
       { id: 'song-part', type: 'song', do: 'part', key: '-' }, { id: 'song-hold', type: 'song', do: 'hold', key: '=' });
   }
   // A DJ's show: the autopilot first, one tap and the looks follow the music (R35-4); never on by
-  // itself, the tap starts it
-  if (main && !play && show.settings.autopilot && main.cues.length > 1) {
+  // itself, the tap starts it. Any page of looks has it (R45-4), on P: a DJ's big, with its Energy,
+  // first; others after the looks (not in a quiet room: nothing changes by itself in a service)
+  const auto = !!main && !play && main.cues.length > 1;
+  if (auto && show.settings.autopilot) {
     w.push({ id: 'h-auto', type: 'label', label: 'Autopilot' });
-    w.push({ id: 'autopilot', type: 'special', do: 'autopilot', size: 2 }, { id: 'energy', type: 'special', do: 'energy' });
+    w.push({ id: 'autopilot', type: 'special', do: 'autopilot', size: 2, key: 'p' }, { id: 'energy', type: 'special', do: 'energy' });
   }
   if (main) {
     if (!play) w.push({ id: 'h-looks', type: 'label', label: main.name });   // (the list panel has its own)
@@ -73,9 +82,10 @@ export function buskingPage(show: Show, go = '') {
     // a play: the whole list (no number keys anywhere: a stray key mid-show mustn't jump it);
     // moods for busking: a button each, with keys
     if (play) w.push({ id: `cues-${main.id}`, type: 'cuelist', list: main.id });
-    else main.cues.slice(0, LOOKS_PER_PAGE).forEach((c, i) => w.push({ id: `cue-${c.id}`, type: 'cue', list: main.id, cue: c.id, ...(i < NUM.length ? { key: NUM[i] } : {}) }));
+    else main.cues.slice(0, LOOKS_PER_PAGE).forEach((c, i) => w.push({ id: `cue-${c.id}`, type: 'cue', list: main.id, cue: c.id, ...(i < LOOK_KEYS.length ? { key: LOOK_KEYS[i] } : {}) }));
     // (more than a page holds: the rest on the next pages, Looks 2..., buskingPages; said here, under them)
     if (!play && main.cues.length > LOOKS_PER_PAGE) w.push({ id: 'h-more', type: 'label', label: moreOn(main.cues.length - LOOKS_PER_PAGE) });
+    if (auto && !show.settings.autopilot && !show.settings.quiet) w.push({ id: 'autopilot', type: 'special', do: 'autopilot', key: 'p' });
   }
   // The big moments: a tap fires the machine for the few seconds its cue says (and a tap while it
   // runs stops it; one you recorded yourself that never ends goes off again the same way).
@@ -129,6 +139,8 @@ export function buskingPage(show: Show, go = '') {
     if (!play && show.fixtures.length > 1) w.push({ id: 'blinder', type: 'special', do: 'blinder', label: show.groups.some((g) => /blind/i.test(g.name)) ? 'All white' : 'Blinder', ...(quiet ? { hold: true as const } : { key: ';' }) });   // (a Blinder group has a button by that name right there)
     // (every light can strobe now: one with no strobe channel blinks its level)
     if (!play && show.fixtures.length > 1) w.push({ id: 'drop', type: 'special', do: 'drop', label: 'Drop', ...(quiet ? { hold: true as const } : { key: "'" }) });
+    // (a strobe that keeps the look's colours, R45-12: the Drop's is white)
+    if (!play && show.fixtures.length > 1) w.push({ id: 'strobe', type: 'special', do: 'strobe', label: 'Strobe', ...(quiet ? { hold: true as const } : { key: 'j' }) });
     timers.forEach((l) => w.push({ id: `tog-${l.id}`, type: 'list', list: l.id, action: 'toggle' }));
   }
   w.push({ id: 'h-masters', type: 'label', label: 'Masters' });
@@ -203,7 +215,7 @@ export function keepLooks(p: Page, keep: ReadonlySet<string>): Page {
     if (w.type === 'label') { head = w; continue; }
     if (w.type === 'cue' && !keep.has(w.cue)) continue;
     if (head) { out.push(head); head = null; }
-    if (w.type === 'cue') { const { key: _k, ...rest } = w; out.push(k < NUM.length ? { ...rest, key: NUM[k] } : rest); k++; }
+    if (w.type === 'cue') { const { key: _k, ...rest } = w; out.push(k < LOOK_KEYS.length ? { ...rest, key: LOOK_KEYS[k] } : rest); k++; }
     else out.push(w);
   }
   return { ...p, widgets: out };
@@ -218,7 +230,7 @@ export function looksPage(show: Show, id: string): Page {
   let k = 0;
   for (const l of lists) {
     if (lists.length > 1) w.push({ id: `${id}-h-${l.id}`, type: 'label', label: l.name });
-    for (const c of l.cues) { w.push({ id: `${id}-${c.id}`, type: 'cue', list: l.id, cue: c.id, ...(k < NUM.length ? { key: NUM[k] } : {}) }); k++; }
+    for (const c of l.cues) { w.push({ id: `${id}-${c.id}`, type: 'cue', list: l.id, cue: c.id, ...(k < LOOK_KEYS.length ? { key: LOOK_KEYS[k] } : {}) }); k++; }
   }
   return { id, name: 'Looks', widgets: w, go: false };   // tapped, not stepped (no GO into "All off")
 }
@@ -235,13 +247,18 @@ function whitesToo(all: Preset[]): Preset[] {
 // front. Tapped over whatever look is on; tapped again they let go. `can`: what a light can do.
 export function mixPage(show: Show, id: string, can: (fixture: string) => { color: boolean; position: boolean; lamp: boolean }): Page {
   const w: Widget[] = [], colours = whitesToo(show.presets.filter((p) => p.kind === 'color')), positions = show.presets.filter((p) => p.kind === 'position').slice(0, 8);
+  // (the first row gets keys, R45-4: its colours on the Q row, its positions on the A row)
+  let keyed = false;
   const row = (key: string, name: string, group: string | undefined, ids: string[]) => {
     const lamps = ids.map(can).filter((c) => c.lamp);
     const cs = lamps.some((c) => c.color) ? colours : [], ps = lamps.some((c) => c.position) ? positions : [], fx = group ? show.effects.filter((e) => e.group === group).slice(0, 6) : [];
     if (!cs.length && !ps.length && !fx.length) return;
+    const keys = !keyed;
+    keyed = true;
     w.push({ id: `${id}-${key}-h`, type: 'label', label: name });
     if (group) w.push({ id: `${id}-${key}-l`, type: 'fader', target: 'group', ref: group });
-    for (const p of [...cs, ...ps]) w.push({ id: `${id}-${key}-${p.id}`, type: 'preset', preset: p.id, ...(group ? { group } : {}) });
+    cs.forEach((p, i) => w.push({ id: `${id}-${key}-${p.id}`, type: 'preset', preset: p.id, ...(group ? { group } : {}), ...(keys && MIX_COLOR_KEYS[i] ? { key: MIX_COLOR_KEYS[i] } : {}) }));
+    ps.forEach((p, i) => w.push({ id: `${id}-${key}-${p.id}`, type: 'preset', preset: p.id, ...(group ? { group } : {}), ...(keys && MIX_POS_KEYS[i] ? { key: MIX_POS_KEYS[i] } : {}) }));
     for (const e of fx) w.push({ id: `${id}-${key}-${e.id}`, type: 'effect', effect: e.id, action: 'toggle' });
   };
   for (const g of show.groups.filter((g) => !g.cells?.length).slice(0, 12)) row(g.id, g.name, g.id, g.fixtures);

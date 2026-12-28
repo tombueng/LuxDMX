@@ -22,7 +22,10 @@ async function oldShow(): Promise<Show> {
     mkdirSync(dirname(FILE), { recursive: true });
     writeFileSync(FILE, JSON.stringify(s));
   }
-  return JSON.parse(readFileSync(FILE, 'utf8')) as Show;
+  const s = JSON.parse(readFileSync(FILE, 'utf8')) as Show;
+  // (recorded with no strobe limit, which a show without the setting had then: kept so, R45-2)
+  s.settings.strobeMax ??= 1;
+  return s;
 }
 
 // FNV-1a over every universe's frame, in order

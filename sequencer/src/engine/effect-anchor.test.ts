@@ -246,6 +246,7 @@ describe('an effect bar whose Speed changes along it (R39-2)', () => {
     const s = songRig(30, 40, curved);
     // (no cue effects: the bars' own effects are what's looked at)
     for (const c of s.cueLists[0].cues) c.effects = [];
+    s.settings.strobeMax = 1;          // (the chase at 4x flashes fast: the frames, not the strobe limit's memory, R45-2)
     return s;
   };
   it('played to t, jumped to t, jumped from later and two frame rates: the same frame', () => {

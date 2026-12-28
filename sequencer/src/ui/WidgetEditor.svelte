@@ -113,7 +113,7 @@
     <label>Does <select value={w.do} aria-label="Special action" onchange={(e) => { if (w.label === SPECIAL_NAME[w.do]) w.label = undefined; w.do = (e.target as HTMLSelectElement).value as typeof w.do; }}>
       <option value="blackout">Blackout on / off</option><option value="releaseAll">Release everything</option>
       <option value="tap">Tap the tempo</option><option value="one">The 1 (press on the first beat of a bar)</option><option value="stopEffects">Stop effects (the cues' own too, until the next cue)</option>
-      <option value="blinder">Blinder: every light white while held</option><option value="drop">Drop: white, strobes and a fog burst while held</option>
+      <option value="blinder">Blinder: every light white while held</option><option value="drop">Drop: white, strobes and a fog burst while held</option><option value="strobe">Strobe: the lights that are on strobe in their own colours while held</option>
       <option value="fadeOut">Fade out to black (and back in on the next press)</option>
       <option value="nextPage">Next page (PageDown does it too)</option><option value="prevPage">Previous page (PageUp)</option>
       <option value="autopilot">Autopilot on / off (the looks by themselves, with the music)</option><option value="energy">The autopilot's energy (by the music, calm, party)</option>

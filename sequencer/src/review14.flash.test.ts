@@ -20,7 +20,11 @@ function rig(strobeMax?: number) {
 
 describe('R14 strobe limit on flashing effects', () => {
   it('without a limit the Strobe effect flashes fast (control)', () => {
-    expect(rig().flashes()).toBeGreaterThan(10);
+    expect(rig(1).flashes()).toBeGreaterThan(10);
+  });
+  it('a show that says no limit gets 3 a second, the default (R45-2)', () => {
+    expect(rig().flashes()).toBeLessThanOrEqual(7);
+    expect(rig().flashes()).toBeGreaterThan(0);
   });
   it('with the limit at 0 it doesn\'t flash at all', () => {
     expect(rig(0).flashes()).toBe(0);

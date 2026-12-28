@@ -45,6 +45,7 @@ describe('living room', () => {
   it('every light at half at most and a strobe slow, until it is lifted; kept in this browser', async () => {
     const { app } = await freshApp();
     app.addFixtures('gen-drgbws', '', 1, 0, 'P');
+    app.show.settings.strobeMax = 1;      // (the living room's own slow strobe, not the show's limit: none, R45-2)
     const id = app.show.fixtures[0].id;
     const out = () => { app.frame(); return [...app.engine.tick().frames.get(0)!.slice(0, 6)]; };
     app.selected = [id]; app.set({ intensity: 1, strobe: 1 });

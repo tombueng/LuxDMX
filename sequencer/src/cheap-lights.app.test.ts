@@ -16,6 +16,7 @@ const ofl = (key: string, man: string) => fromOfl(key, JSON.parse(fs.readFileSyn
 
 async function rig() {
   const h = await freshApp();
+  h.app.show.settings.strobeMax = 1;      // (not about the strobe limit: none, on purpose; 3 a second is every show's default, R45-2)
   h.app.show.fixtureTypes.push(ofl('stage-right/stage-wash-7x10w-led-moving-head', 'Stage Right'), ofl('stairville/sonicpulse-led-bar-10', 'Stairville'));
   h.app.show.fixtures.push(
     { id: 'lx', name: 'Lixada', typeId: 'ofl:stage-right/stage-wash-7x10w-led-moving-head', mode: '9-channel', universe: 0, address: 1, x: 0.3, y: 0.2 },

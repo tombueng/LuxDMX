@@ -13,6 +13,8 @@ const list = (id: string, cues: Cue[], extra: Partial<CueList> = {}): CueList =>
 
 function rig(fixtures: Fixture[], lists: CueList[] = [], presets: Preset[] = []) {
   const show: Show = { ...emptyShow(), fixtures, cueLists: lists, presets };
+  // (not about the strobe limit: none, set on purpose; every show has 3 a second unless it says, R45-2)
+  show.settings.strobeMax = 1;
   let t = 0;
   const e = new Engine(() => show, () => t);
   return { show, e, at: (s: number) => { t = s; return e.tick(); }, ch: (s: number, n = 8, u = 0) => [...(e.tick(), (t = s, e.tick()).frames.get(u)!.slice(0, n))] };

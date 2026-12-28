@@ -128,6 +128,7 @@ describe('R34-1 a channel default never fogs, strobes or fires on its own', () =
     app.replaceShow(parseShow(JSON.stringify(hostile())));
     app.bridges = [box];
     app.show.cueLists[0].cues[0].values = { a: { intensity: 1, strobe: 0.5 }, c: { fog: 1 } };
+    app.show.settings.strobeMax = 1;      // (the channel's own value, not the strobe limit: none, R45-2)
     app.go('L'); tick(5);
     const d = last();
     expect(d[1]).toBeGreaterThan(100);

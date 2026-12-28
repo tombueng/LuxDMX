@@ -66,7 +66,8 @@ export class MidiIn {
     const any = this.app.show.pages.some((p) => p.widgets.some((w) => w.midi));
     if (m.dev && any && !this.app.show.pages.some((p) => p.widgets.some((w) => w.midi && (!w.midi.dev || w.midi.dev === m.dev)))) return;
     this.hinted = true;
-    ui.toast(`${m.kind === 'note' ? 'Pad' : m.kind === 'pc' ? 'Program' : 'Control'} ${m.num} isn't on a button of this page yet: Live, Edit, pick a button, Learn, then touch it.`, 5000);
+    // (it points to Learn: the whole controller in a minute, R45-5)
+    ui.toast(`${m.kind === 'note' ? 'Pad' : m.kind === 'pc' ? 'Program' : 'Control'} ${m.num} isn't on a button of this page yet. Learn puts your pads and knobs on GO, Blackout, the looks and the Master in a minute (or Edit, pick a button, Learn, touch it)`, 8000, { label: 'Learn…', run: () => { if (this.app.view !== 'live') this.app.view = 'live'; ui.learnAsk++; } });
   }
   // A console fader on a MIDI control. A fader or knob takes over only once it reaches where the
   // fader is (soft takeover: a controller sending its positions when plugged in, or after a bank

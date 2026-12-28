@@ -30,7 +30,7 @@ import type { Rig } from './model/lineUp';
 import type { RigPiece } from './model/rigPieces';
 import { EFFECT_MAP, hsv, paramsOf } from './engine/effects';
 import { pictureOf } from './engine/custom';
-import { momentSaid, Moments, sameBut, type Moment } from './app/moments';
+import { isDarkStart, momentSaid, Moments, sameBut, type Moment } from './app/moments';
 import { autoNext, autoNextBy, autoEveryFor, bySize, sectionEnergy, type Energy } from './model/autoGo';
 import { looksFor } from './content/lightSong';
 import type { OneGuess, OneWhy } from './input/downbeat';
@@ -83,7 +83,7 @@ import { openPaper } from './export/paper';
 import { LOST } from './store/kept';
 import { pickBackup } from './ui/pickBackup';
 import { countStart, type Moment as KeepMoment } from './store/keepStorage';
-import { LIGHTS_EARLY, MIDI_CLOCK, MIDI_CLOCK_DEV, MIDI_PC_SONG, CURRENT_SHOW, TAB_SHOW, FILE_SAVED, HELD, LEFT_IN_LIVE, LIVING_ROOM, OUTPUT_LOCKED_LIVE, OUTPUT_TAB, SCHEDULE_LOOKED, UNDO_TAB, WAS_ARMED, BOX_HANDED, BOX_SCOPE, MY_LOOKS } from './store/kept';
+import { LIGHTS_EARLY, MIDI_CLOCK, MIDI_CLOCK_DEV, MIDI_PC_SONG, CURRENT_SHOW, TAB_SHOW, FILE_SAVED, HELD, LEFT_IN_LIVE, LIVING_ROOM, OUTPUT_LOCKED_LIVE, OUTPUT_TAB, SCHEDULE_LOOKED, UNDO_TAB, WAS_ARMED, BOX_HANDED, BOX_SCOPE, MY_LOOKS, LOOK_ON } from './store/kept';
 import { Senders } from './app/boxShare.svelte';
 import { Guest } from './app/guest.svelte';
 import { fitLosses } from './model/fitRig';
@@ -166,6 +166,7 @@ function keptHeld(): Record<string, { v: number; at: number }> {
 // Back and "As it was" (R36-2): seconds, unless the show sets its own `settings.backTime`
 export const BACK_TIME = 1;
 export const backTimeSaid = (b: number | 'cue' | undefined) => b === 'cue' ? "the cue's own fade" : `${b ?? BACK_TIME} s`;
+const KEY_GUARD_MS = 60;    // (the keyboard's Blackout: keys don't bounce, R45-12)
 const GO_GUARD_MS = 300;     // a second GO this soon on the same list is a double press (a beat at 200 BPM still gets through)
 // the Drop's hit Auto GO fires on a drop ("by the energy", its hit ticked): a bar long, then let go
 // (deleting this many cues at once asks first, review 28)
@@ -215,6 +216,8 @@ const storedId = () => (loadError ? null : TAB_SHOW.get() || CURRENT_SHOW.get() 
 async function micAllowed(): Promise<boolean> {
   try { return (await navigator.permissions?.query({ name: 'microphone' as PermissionName }))?.state === 'granted'; } catch { return false; }
 }
+// (Backspace never goes back to the dark the night started in, R45-9)
+const notDarkStart = (m: Moment, first: boolean) => !(first && isDarkStart(m));
 class App {
   show = $state<Show>(rawTypes(loadShow()));
   showId = $state(storedId() ?? newId('s'));
@@ -1880,6 +1883,8 @@ class App {
     } else this.autoBar = -1;
     // (the drop's hit, a bar long)
     if (this.hitUntil >= 0 && this.engine.beatCount >= this.hitUntil) { this.hitUntil = -1; this.fireWidget(AUTO_DROP, false); }
+    // a look pressed "on the beat" or "on the bar" (R45-8): it goes at the first frame on or past it
+    if (this.armed && this.engine.beatCount >= this.armed.at - 1e-6) { const w = this.armed.w; this.armed = null; this.firingArmed = true; try { this.fireWidget(w, true, true); } finally { this.firingArmed = false; } }
     { const bb = (((Math.floor(this.engine.beatCount + 1e-6) - this.downbeatNow) % 4) + 4) % 4; if (bb !== this.barBeat) this.barBeat = bb; }
     const nowMs = performance.now();
     for (const [w, until] of Object.entries(this.fogUntil)) if (nowMs >= until) this.expire(w);
@@ -2027,6 +2032,57 @@ class App {
       return this.show.cueLists.some((l) => l.cues.some((c) => !then.has(c.id)));
     } catch { return false; }
   }
+  // What on stage the next undo (or redo) would take out of the show (R45-1): a list that plays, or
+  // the cue it plays. '' when nothing playing goes. Said in words: "Sunset" or the looks of "Starter looks".
+  stepTakesStage(redo = false): string {
+    const top = this.history.peek(redo);
+    if (top === undefined) return '';
+    // (a Record taken back in Program: its look goes back into the programmer, the stage stays)
+    if (!redo && this.view !== 'live' && this.recUndo?.snap === top) return '';
+    let then: Show;
+    try { then = JSON.parse(top) as Show; } catch { return ''; }
+    for (const l of this.show.cueLists) {
+      if (!this.engine.isOn(l.id)) continue;
+      const st = this.engine.status(l.id), tl = then.cueLists.find((x) => x.id === l.id);
+      const c = l.cues.find((x) => x.id === st.cue);
+      if (!tl) return c ? `"${c.name}" (and the whole list "${l.name}")` : `the list "${l.name}"`;
+      if (c && !tl.cues.some((x) => x.id === c.id)) return `"${c.name}"`;
+    }
+    return '';
+  }
+  // What a step took off the stage, to put back on a step right back (R45-1): the lists and the cues
+  // they played, and the show's text after that step (only a step from exactly there brings them back)
+  private stageGone: { lists: { list: string; cue: string }[]; snap: string } | null = null;
+  // Every Undo and Redo a person presses (the top bar's arrows, Ctrl+Z, the menu, the palette, the
+  // console) comes here (R45-1). On Live a step that takes cues out of the show isn't done (a wrong
+  // press there is Backspace); elsewhere a step that takes what's on stage out asks first, and a step
+  // right back puts it on stage again. A toast's own Undo and the code's own calls go to undo() / redo().
+  async stepAsked(redo = false): Promise<boolean> {
+    const plain = () => { if (redo) this.redo(); else this.undo(); return true; };
+    if (redo ? !this.canRedo : !this.canUndo) return plain();
+    // (Undo after a tweak takes the programmer back first: no show step in it)
+    if (!redo && this.view !== 'live' && JSON.stringify(this.programmer) !== this.progMark) return plain();
+    if (!redo && this.undoFloor !== null && this.lastSnap === this.undoFloor) return plain();
+    this.checkpoint();
+    if (this.view === 'live' && this.stepRemovesCues(redo)) {
+      ui.toast('That would take cues out of the show: do it in Program. A wrong press on Live: Backspace puts the stage back.', 5000);
+      return false;
+    }
+    const gone = this.stepTakesStage(redo);
+    if (!gone) return plain();
+    const top = this.history.peek(redo), verb = redo ? 'Redo' : 'Undo';
+    const ok = await ui.confirm(`${verb} takes ${gone} off the stage`,
+      `${gone[0].toUpperCase()}${gone.slice(1)} is on stage now, and this ${verb.toLowerCase()} takes it out of the show, so its lights go out. ${redo ? 'Undo' : 'Redo'} right after puts it back on stage.`,
+      `${verb} anyway`, true);
+    if (!ok) return false;
+    // (something changed while it asked: not this step any more)
+    this.checkpoint();
+    if (this.history.peek(redo) !== top) { ui.toast(`The show changed meanwhile: ${verb} again to see what it takes back`, 4000); return false; }
+    const lists = this.show.cueLists.filter((l) => this.engine.isOn(l.id)).map((l) => ({ list: l.id, cue: this.engine.status(l.id).cue }));
+    plain();
+    this.stageGone = { lists, snap: this.lastSnap };
+    return true;
+  }
   private step(redo: boolean) {
     const verb = redo ? 'Redone' : 'Undone';
     const now = this.plain;                  // the version being left, for saying what changed
@@ -2085,10 +2141,22 @@ class App {
     }
     // (a look on stage whose cue the step changed: the stage follows, as it did when it was changed)
     this.engine.refresh();
+    // (a step right back from one that took the stage away: what played is on stage again, R45-1)
+    let back2 = '';
+    const sg = this.stageGone;
+    if (sg && sg.snap === cur) {
+      this.stageGone = null;
+      for (const { list, cue } of sg.lists) {
+        const l = this.show.cueLists.find((x) => x.id === list), i = l?.cues.findIndex((c) => c.id === cue) ?? -1;
+        if (!l || i < 0 || this.engine.isOn(list)) continue;
+        this.engine.jumpTo(list, i, 0);
+        back2 ||= l.cues[i].name;
+      }
+    }
     this.syncBridges();
     this.persist(this.lastSnap);
     this.saveUndo();
-    if (said) ui.toast(`${verb}: ${said}`, 2500);
+    if (said || back2) ui.toast(`${verb}: ${said || 'the show as it was'}${back2 ? `, and "${back2}" is on stage again` : ''}`, back2 ? 5000 : 2500);
     this.stepSaid = said;
   }
   stepSaid = '';                    // what the last undo or redo did (the console's line says it)
@@ -4012,6 +4080,8 @@ class App {
     return also;
   }
   updateCue(id: string, listId = this.currentList, opt: { cueOnly?: boolean } = {}): boolean { return rec.updateCue(this, id, listId, opt); }
+  // what's on stage now as a new look (Live's K, R45-3): nothing on stage changes
+  keepStage() { return rec.keepStage(this); }
 
   // ---- tracking in a play (R22-4, R22-5): what Record keeps, how far an edit reaches, Cue only
   recordsChanges(list?: CueList): boolean { return rec.recordsChanges(this, list); }
@@ -4552,6 +4622,18 @@ class App {
   // a foot brushing the pedal or a stray tap doesn't put the blinders on; let go sooner: nothing, said
   holding = new Map<string, ReturnType<typeof setTimeout> | 'fired'>();
   fireWidget(w: Widget, down: boolean, instant = false, at?: number) { return live.fireWidget(this, w, down, instant, at); }
+  // Looks pressed on Live go at once, or on the next beat or bar line (R45-8): 0, 1 or 4 beats, kept
+  // in this browser. A look pressed then waits (`armed`, its tile says so) and goes at the first frame
+  // on or past that beat of the beat clock (the one the Autopilot and Next part count bars by).
+  lookOn = $state<0 | 1 | 4>(LOOK_ON.get());
+  armed = $state<{ w: Widget; at: number } | null>(null);
+  firingArmed = false;
+  setLookOn(q: 0 | 1 | 4) { this.lookOn = q; LOOK_ON.set(q); this.armed = null; }
+  // the beat a look pressed now waits for (the next 1 of the bar counted from the downbeat, or the next beat)
+  nextLookBeat(): number {
+    const q = this.lookOn || 1, one = this.downbeatNow, b = this.engine.beatCount;
+    return one + (Math.floor((b - one) / q + 1e-6) + 1) * q;
+  }
   consoleLevel(to: string): number { return live.consoleLevel(this, to); }
   consoleFader(to: string, v: number) { return live.consoleFader(this, to, v); }
   pickupAt = $state<{ id: string; v: number } | null>(null);     // a MIDI fader on the live page not caught up yet
@@ -4796,17 +4878,23 @@ class App {
     this.moments.push(m); this.canPutBack = true;
     queueMicrotask(() => { this.pressed = this.moment(); this.saidBefore(); });
   }
-  private saidBefore() { const b = this.moments.peek(this.moment()); this.beforeSaid = b ? momentSaid(this.show, b) : ''; }
-  putBack() {
+  private saidBefore() { const b = this.moments.peek(this.moment(), notDarkStart); this.beforeSaid = b ? momentSaid(this.show, b) : ''; }
+  // Backspace (and As it was): the stage as it was before the last press. Pressed again it comes back
+  // (R45-9): the last two looks in turn, a busker's A/B. `walk` (Shift+Backspace): further back, one
+  // press at a time. Never back into the dark the night started in: B is for that.
+  putBack(walk = false) {
     if (this.timeline.playing) { ui.toast('While a song plays, its looks come by its clock: pause it first', 3000); return; }
     this.unhold();
     const now = this.moment(), p = this.pressed;
     // (only the master moved since the last press: that comes back, the look stays)
     if (p && Math.abs(p.gm - now.gm) > 0.005 && sameBut(p, now)) { this.toMoment({ ...now, gm: p.gm }, this.backTime(true)); ui.toast(`The master is back at ${Math.round(p.gm * 100)} %`, 3000); return; }
-    const m = this.moments.pop(now);
+    const m = this.moments.pop(now, notDarkStart);
+    if (m === null) { ui.toast('Before that it was dark, as the night started: B blacks out', 3000); return; }
     if (!m) { this.canPutBack = false; this.beforeSaid = ''; ui.toast('Nothing to put back: this is how it was', 2500); return; }
     const t = this.backTime(true);
     this.toMoment(m, t);
+    // (the look it came from is the one before now: Backspace again goes back to it)
+    if (!walk) { this.moments.push(now); this.canPutBack = true; }
     this.pressed = this.moment();
     this.saidBefore();
     ui.toast(`Back as it was: ${momentSaid(this.show, m)}`, 5000, { label: 'No, the other way', run: () => { this.moments.push(this.moment()); this.canPutBack = true; this.toMoment(now, t); this.saidBefore(); } });
@@ -4853,13 +4941,15 @@ class App {
   // Blackout and Fade out pressed by hand (a tile, its key, B, a button): a second press within
   // GO_GUARD_MS is a double tap on a touch screen, not a wish to undo the first, as with GO.
   private lastPress: Record<'blackout' | 'fadeOut', number> = { blackout: -1e9, fadeOut: -1e9 };
-  private doubled(what: 'blackout' | 'fadeOut', at = performance.now()) {
-    if (Math.abs(at - this.lastPress[what]) < GO_GUARD_MS) return true;
+  private doubled(what: 'blackout' | 'fadeOut', at = performance.now(), guard = GO_GUARD_MS) {
+    if (Math.abs(at - this.lastPress[what]) < guard) return true;
     this.lastPress[what] = at;
     return false;
   }
-  pressBlackout(at?: number): boolean {
-    if (this.doubled('blackout', at)) return false;
+  // `key`: the keyboard's B, which doesn't bounce like a pad or a finger on glass: only a press 60 ms
+  // after the last counts double, so a blackout on the off-beat (on and off in 250 ms) gets through (R45-12)
+  pressBlackout(at?: number, key = false): boolean {
+    if (this.doubled('blackout', at, key ? KEY_GUARD_MS : GO_GUARD_MS)) return false;
     this.keepMoment();
     this.blackout = !this.blackout;
     return true;
@@ -5068,6 +5158,8 @@ class App {
     const changed = () => {
       this.bridgeRev++;
       if (b?.state === 'ready') { this.noteTogether(); this.sayTwins(); }
+      // (a box connected and getting frames: "names no box" and "the lights don't get" aren't true any more, R45-10)
+      if (b?.state === 'ready') { ui.untoast(`"${this.show.meta.name}" names no box`); ui.untoast(`The lights don't get "${this.show.meta.name}"`); }
       if (b?.state === 'ready' && this.output === 'blind' && !this.toldBlind && !this.locked && !this.handedOver) {
         this.toldBlind = true;
         // (on a phone the button is a dot with no word on it: "Blind" named a button nobody could find)

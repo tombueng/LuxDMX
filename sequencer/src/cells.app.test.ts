@@ -8,6 +8,7 @@ const RED = { r: 1, g: 0, b: 0 }, BLUE = { r: 0, g: 0, b: 1 };
 // a pixel bar of 8 RGB cells at 1 and a plain dimmer at 30
 async function barShow() {
   const r = await freshApp();
+  r.app.show.settings.strobeMax = 1;      // (not about the strobe limit: none, on purpose; 3 a second is every show's default, R45-2)
   r.app.show.fixtures.push(
     { id: 'b', name: 'Bar', typeId: 'gen-bar8', mode: '', universe: 0, address: 1, x: 0.3, y: 0.3 },
     { id: 'b2', name: 'Bar 2', typeId: 'gen-bar8', mode: '', universe: 0, address: 31, x: 0.5, y: 0.3 },

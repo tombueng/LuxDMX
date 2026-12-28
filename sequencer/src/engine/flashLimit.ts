@@ -6,7 +6,9 @@
 // and the output thread both run.
 //
 // The show stores the limit as `strobeMax`, a share of FLASH_HZ (20 flashes a second): 0.15 is 3 a
-// second, what photosensitivity guidance asks for. Not set: no limit.
+// second, what photosensitivity guidance asks for. Not set: that, the default for every show
+// (R45-2, format 1.20.0: a Drop on a key next to Enter strobed 20 a second in a show with no
+// setting); 1: no limit, set on purpose.
 
 /** the fastest flash the old share meant: strobeMax x FLASH_HZ is flashes a second */
 export const FLASH_HZ = 20;
@@ -17,7 +19,13 @@ export const STROBE_CH_HZ = 25;
 /** how far a light's level has to rise (0..1, after the masters) to count as a flash */
 export const FLASH_RISE = 0.25;
 
-/** flashes a second the show allows (Infinity: no limit) */
+/** the limit a show has when it says none (R45-2): SAFE_HZ */
+export const DEFAULT_STROBE_MAX = SAFE_HZ / FLASH_HZ;
+/** `strobeMax` for "no limit", set on purpose (not set is the default limit) */
+export const NO_STROBE_LIMIT = 1;
+/** the show's strobe limit as a share, the default when it says none */
+export const strobeMaxOf = (m: number | undefined): number => (typeof m === 'number' ? m : DEFAULT_STROBE_MAX);
+/** flashes a second for this share (undefined or 1 and over: no limit; the show's own goes through strobeMaxOf first) */
 export function limitHz(strobeMax: number | undefined, gentle?: number): number {
   const share = Math.min(strobeMax ?? 1, gentle !== undefined ? gentle : 1);
   return share >= 1 ? Infinity : Math.max(0, share) * FLASH_HZ;
