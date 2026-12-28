@@ -17,6 +17,7 @@
   import { venueOnStage } from './leave';
   import { fixtureActions, fixtureMenu, setThemUp } from './actions';
   import { whileShown } from './shown.svelte';
+  import { fixtureMatches, parseFixtureQuery } from '../model/fixtureFilter';
   import type { FixtureType } from '../model/types';
 
   let editType = $state<FixtureType | null>(null);
@@ -29,15 +30,12 @@
   const clash = $derived(app.clashing());
   const pastEnd = $derived(app.pastEnd());              // (its last channels past 512: cut off on the wire)
   const groupsOf = $derived(Object.fromEntries(app.show.fixtures.map((f) => [f.id, app.show.groups.filter((g) => g.fixtures.includes(f.id)).map((g) => g.name).join(', ')])));
-  // A big rig gets a filter: by name, type, group or address ("17" finds the light at 17).
+  // A big rig gets a filter: by name, type, group, address ("17" finds the light at 17, "2.17" or
+  // "u2 17" the one at 17 on universe 2, "u2" all of universe 2) or number ("#17"), model/fixtureFilter.ts
   let filter = $state('');
-  const shown = (f: { id: string; name: string; typeId: string; address: number; universe: number }) => {
-    const q = filter.trim().toLowerCase();
-    if (!q) return true;
-    if (/^\d+$/.test(q)) return f.address === +q || (f.address <= +q && +q < f.address + width(f.id));
-    const t = app.types.get(f.typeId);
-    return `${f.name} ${t ? typeLabel(t) : ''} ${groupsOf[f.id] ?? ''}`.toLowerCase().includes(q);
-  };
+  const query = $derived(parseFixtureQuery(filter));
+  const shown = (f: { id: string; name: string; typeId: string; address: number; universe: number; num?: number }) =>
+    fixtureMatches(query, f, width(f.id), () => { const t = app.types.get(f.typeId); return `${f.name} ${t ? typeLabel(t) : ''} ${groupsOf[f.id] ?? ''}`; });
   const oneUni = $derived(new Set(app.show.fixtures.map((f) => f.universe)).size <= 1);
   // each row's live colour (held while the view is hidden: hundreds of rows redrawn for nobody)
   const stage = whileShown(() => app.stage);
@@ -213,7 +211,7 @@
     </div>
   {:else}
     {#if app.show.fixtures.length > 12 || filter}
-      <input class="filter" type="search" bind:value={filter} placeholder="Filter: name, type or address" aria-label="Filter fixtures" />
+      <input class="filter" type="search" bind:value={filter} placeholder="Filter: name, type, 2.17 or #5" aria-label="Filter fixtures" />
     {/if}
     <ul class="olist" tabindex="0" role="listbox" aria-label="Fixtures" aria-multiselectable="true" bind:this={listEl}
         aria-activedescendant={app.selected.length && app.show.fixtures.some((f) => f.id === app.selected[app.selected.length - 1] && shown(f)) ? `fixopt-${app.selected[app.selected.length - 1]}` : undefined}

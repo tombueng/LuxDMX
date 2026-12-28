@@ -2853,7 +2853,9 @@ Three more demos come with their own room on the 3D stage:
   (**Make them a group** in Add fixtures), so one tap selects them. Up to 512 in one go (How many
   says so past that; add the rest in a second go).
 - **Big rigs**: past a dozen lights the fixture list gets a filter (name, type, group, or an
-  address: "25" finds whatever sits on channel 25). Add fixtures works from the keyboard: it opens
+  address: "25" finds whatever sits on channel 25 of any universe; "2.17", "2/17", "u2 17" or
+  "U2 · 17" as the list writes it, the light on universe 2 that channel 17 belongs to; "u2" all of
+  universe 2; "#17" light number 17, the number in front of its name). Add fixtures works from the keyboard: it opens
   in its search box, Enter takes the first tile you see (the built-in ones come first; "6-in-1" finds
   the 6-in-1 PAR), Enter again goes on to How many, also while a library light is still coming down; Down goes
   into the tiles, the arrows move between them. Lights that would share channels with others get the
