@@ -3031,7 +3031,10 @@ app can't see either from here. Keep a person with a hand on the node's own disa
   they differ (each head's own position): **Update from the selected lights** with only some of the
   lights that use it selected changes just those (the others stay as they were); with all of them it
   changes the shared value. The message counts it: *"Half" updated: 1 light changed in 1 cue. 1
-  other light using it stays as it was*, with Undo.
+  other light using it stays as it was*, with Undo. To see where one is used before you change it,
+  right-click it: **Select the 12 lights that use it** picks them (in any cue, its pixels too, or
+  in the programmer right now), and **Where it's used…** lists its cues, list by list, with how many
+  of each cue's lights have it; a click on one goes to that cue.
 - The **programmer** holds what you're changing right now. It sits on top of everything until you
   Record it into a cue or Clear it. (A pixel you gave a colour of its own keeps it under a colour effect; the
   rest of the light goes round with the effect.)

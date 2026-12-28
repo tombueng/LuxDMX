@@ -4461,6 +4461,15 @@ class App {
     if (!r.lights) return { ok: true, said: `"${name}" updated: the lights had it like that already` };
     return { ok: true, undo: true, said: `"${name}" updated: ${n(r.lights, 'light')} changed${r.cues ? ` in ${n(r.cues, 'cue')}` : ''}${r.kept ? `. ${n(r.kept, 'other light')} using it ${r.kept === 1 ? 'stays as it was' : 'stay as they were'}` : ''}` };
   }
+  // Where a preset is used (R46-10): the lights it's on (in cues and in the programmer, in the
+  // patch's order) and the cues, list by list, each with how many of its lights have it
+  presetUsedBy(pid: string): { lights: string[]; cues: { list: string; listName: string; cue: string; name: string; number: string; lights: number }[] } {
+    const users = this.presetUsers(pid), per = new Map<string, number>();
+    for (const cs of users.values()) for (const c of cs) per.set(c, (per.get(c) ?? 0) + 1);
+    const cues: { list: string; listName: string; cue: string; name: string; number: string; lights: number }[] = [];
+    for (const l of this.show.cueLists) l.cues.forEach((c, i) => { const n = per.get(c.id); if (n) cues.push({ list: l.id, listName: l.name, cue: c.id, name: c.name, number: cueNumber(l, i), lights: n }); });
+    return { lights: this.show.fixtures.filter((f) => users.has(f.id)).map((f) => f.id), cues };
+  }
   // the lights a preset is used for (in cues, their cells too, and in the programmer), and in which cues
   private presetUsers(pid: string): Map<string, Set<string>> {
     const out = new Map<string, Set<string>>();

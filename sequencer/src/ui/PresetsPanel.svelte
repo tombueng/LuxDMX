@@ -13,6 +13,7 @@
   import { ui } from './ui.svelte';
   import { sayEdit } from './recorded';
   import type { Color, PresetKind } from '../model/types';
+  import { tick } from 'svelte';
 
   const KINDS: { kind: PresetKind; label: string; hint: string }[] = [
     { kind: 'color', label: 'Colours', hint: 'For anything that does colour.' },
@@ -30,6 +31,22 @@
     colouring = null;
   }
   let renaming = $state<string | null>(null);
+  // Where a preset is used (R46-10)
+  let showing = $state<string | null>(null);
+  const used = $derived(showing ? app.presetUsedBy(showing) : null);
+  const showName = $derived(showing ? app.show.presets.find((p) => p.id === showing)?.name ?? '' : '');
+  const lightsWord = (n: number) => `${n} light${n === 1 ? '' : 's'}`;
+  function selectUsers(id: string) {
+    const ids = app.presetUsedBy(id).lights, name = app.show.presets.find((p) => p.id === id)?.name ?? '';
+    app.selected = ids;
+    ui.toast(ids.length ? `${lightsWord(ids.length)} selected: the ones that use "${name}" in a cue or right now` : `No light uses "${name}" yet`, 4000);
+  }
+  async function toCue(list: string, cue: string) {
+    showing = null;
+    app.currentList = list; app.cueSel = [cue]; app.view = 'program';
+    await tick();
+    document.querySelector<HTMLElement>(`.cards [data-id="${CSS.escape(cue)}"]`)?.scrollIntoView({ block: 'nearest' });
+  }
   let drag = $state<string | null>(null);
   let dropOn = $state<string | null>(null);
 
@@ -52,7 +69,7 @@
   function menu(e: MouseEvent, id: string) {
     const p = app.show.presets.find((x) => x.id === id)!;
     const uses = app.presetUses.get(id) ?? 0;
-    const all = app.show.presets, pi = all.indexOf(p);
+    const all = app.show.presets, pi = all.indexOf(p), lightsOn = app.presetUsedBy(id).lights.length;
     ui.openMenu(e, [
       { label: 'Put on the selected lights', icon: 'check', disabled: !app.selected.length, run: () => apply(id) },
       { label: 'Update from the selected lights', icon: 'update', disabled: !app.selected.length, run: () => {
@@ -60,6 +77,9 @@
         if (r.ok) sayEdit(app.presetSaid(p.name, r));
       } },
       ...(p.kind === 'color' ? [{ label: 'Change colour…', icon: 'palette' as const, run: () => (colouring = { id, name: p.name, touched: false }) }] : []),
+      // (where it's used, R46-10: its lights picked, its cues one click away)
+      { label: lightsOn ? `Select the ${lightsWord(lightsOn)} that use it` : 'No light uses it yet', icon: 'group', disabled: !lightsOn, run: () => selectUsers(id) },
+      { label: 'Where it\'s used…', icon: 'search', run: () => (showing = id) },
       { label: 'Rename', icon: 'edit', run: () => (renaming = id) },
       { label: 'Duplicate', icon: 'duplicate', run: () => app.duplicatePreset(id) },
       // (reordering without a drag: a finger's long press opens this menu, it doesn't drag, R42-5)
@@ -123,6 +143,20 @@
   {/if}
 </div>
 
+{#if showing && used}
+  <Modal title="Where {showName} is used" onclose={() => (showing = null)}>
+    <p class="muted" role="status">{used.cues.length ? `In ${used.cues.length} cue${used.cues.length === 1 ? '' : 's'}, on ${lightsWord(used.lights.length)}.` : used.lights.length ? `In no cue yet; on ${lightsWord(used.lights.length)} right now.` : 'No cue and no light uses it yet.'}</p>
+    {#if used.lights.length}<button class="sm" onclick={() => { const id = showing!; showing = null; selectUsers(id); }}><Icon name="group" />Select the {lightsWord(used.lights.length)}</button>{/if}
+    {#if used.cues.length}
+      <ul class="usedin" aria-label="Cues that use it">
+        {#each used.cues as c (c.cue)}
+          <li><button class="ghost" onclick={() => toCue(c.list, c.cue)} title="Go to this cue in {c.listName}"><span class="faint">{c.listName}</span> {c.number} {c.name} <span class="faint">· {lightsWord(c.lights)}</span></button></li>
+        {/each}
+      </ul>
+    {/if}
+  </Modal>
+{/if}
+
 {#if colouring && colPreset}
   {@const uses = app.presetUses.get(colouring.id) ?? 0}
   <Modal title="Change the colour of {colPreset.name}" onclose={coloured}>
@@ -136,6 +170,8 @@
 {/if}
 
 <style>
+  .usedin { list-style: none; margin: .5rem 0 0; padding: 0; max-height: 50vh; overflow: auto; }
+  .usedin button { width: 100%; text-align: left; }
   .pp { display: flex; flex-direction: column; gap: .5rem; height: 100%; min-height: 0; overflow: auto; }
   .head { flex-wrap: nowrap; }
   .pp.picover { box-shadow: inset 0 0 0 2px var(--accent); }
