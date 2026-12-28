@@ -61,12 +61,16 @@ export function fromOfl(key: string, j: Json, manufacturer: string): FixtureType
   const made: { ch: Channel; ranges: ChannelRange[]; facts: ChannelFacts }[] = [];
   const modes: FixtureMode[] = (j.modes ?? []).map((m: Json) => {
     const channels: Channel[] = [];
+    const segs = groupCells(m.channels ?? [], groups, j.matrix);
     for (const entry of expandMode(m.channels ?? [], pixels, groups, j.matrix)) {
       if (entry === null) { channels.push({ name: '(unused)', attr: 'raw' }); continue; }
       const r = resolve(entry);
       if (!r) { channels.push({ name: entry, attr: 'raw' }); continue; }
       const ranges: ChannelRange[] = [];
       const ch = convertChannel(entry, r, wheels, ranges);
+      // (a pixel group repeated in this mode, "Segment 3": that cell, R44-4)
+      const seg = r.pixel !== undefined ? segs?.get(r.pixel) : undefined;
+      if (seg !== undefined) ch.cell = seg;
       channels.push(ch);
       const list = caps(r.ch);
       made.push({ ch, ranges, facts: { name: entry, attr: ch.attr, caps: list.map((cap: Json) => capLabel(cap, wheels, r.key)),
@@ -291,6 +295,29 @@ export function gridOf(m: Json): { cols: number; rows: number } | undefined {
   }
   const [x = 1, y = 1, z = 1] = Array.isArray(m.pixelCount) ? m.pixelCount : [];
   return x > 1 && y > 1 && z === 1 ? { cols: x, rows: y } : undefined;
+}
+
+// A mode that repeats its channels over pixel groups ("Segment 1" .. "Segment 8" of a bar whose 24
+// LEDs go in threes, the Stairville SonicPulse's 39-channel mode): each group is a cell, in the order
+// the mode lists them, so a chase runs along the bar. Before, a group's channels had no cell and all
+// eight segments always showed the same colour (R44-4). Only when the mode repeats nothing per pixel
+// and its groups don't share a pixel (a "Master" group of all of them stays the whole light's).
+function groupCells(entries: Json[], groups: string[], matrix: Json): Map<string, number> | undefined {
+  const order: string[] = [];
+  for (const e of entries) {
+    if (!e || typeof e !== 'object' || e.insert !== 'matrixChannels') continue;
+    const keys: string[] = Array.isArray(e.repeatFor) ? e.repeatFor : e.repeatFor === 'eachPixelGroup' ? groups : [];
+    if (!keys.length || keys.some((k) => !groups.includes(k))) return undefined;   // (per pixel: the pixels are the cells)
+    for (const k of keys) if (!order.includes(k)) order.push(k);
+  }
+  if (order.length < 2) return undefined;
+  const seen = new Set<string>();
+  for (const g of order) {
+    const def = matrix?.pixelGroups?.[g];
+    if (!Array.isArray(def)) return undefined;         // ("all", or picked by a rule: may overlap)
+    for (const px of def) { const k = String(px); if (seen.has(k)) return undefined; seen.add(k); }
+  }
+  return new Map(order.map((g, i) => [g, i]));
 }
 
 function expandMode(entries: Json[], pixels: string[], groups: string[], _matrix: Json): (string | null)[] {

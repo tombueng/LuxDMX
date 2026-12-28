@@ -2,7 +2,7 @@
 // with the head's shape) and the channel wizard's "the rest are more of the same", then single
 // cells of the new head picked in the programmer. Measured on the wire (the fake box).
 import type { Page } from '@playwright/test';
-import { channels, full, openConnected, resetFake, selectAll, swatch, tab, test, expect, openLibrary } from './helpers';
+import { channels, full, openConnected, resetFake, selectAll, swatch, tab, test, expect, openLibrary, dimmerNeverFlashes } from './helpers';
 
 const addDialog = (page: Page) => page.getByRole('dialog', { name: 'Add fixtures' });
 async function openEditor(page: Page) {
@@ -105,7 +105,7 @@ test('the wizard: one LED found, the rest are more of the same', async ({ page }
   await wz.getByLabel('Start address').fill('20');
   await wz.getByLabel('Channels', { exact: true }).fill('14');          // 14 channels: a dimmer, 4 x RGB, one more
   await page.getByRole('button', { name: 'Start', exact: true }).click();
-  for (const a of ['Dimmer', 'Red', 'Green', 'Blue']) await page.getByRole('button', { name: a, exact: true }).click();
+  for (const a of ['Dimmer', 'Red', 'Green', 'Blue']) { await page.getByRole('button', { name: a, exact: true }).click(); if (a === 'Dimmer') await dimmerNeverFlashes(page); }
   await page.getByRole('button', { name: 'The rest are more of the same (cells)…' }).click();
   const rep = page.getByLabel('The rest are cells');
   await expect(rep.getByLabel('The cell starts at channel')).toHaveValue('2');        // where the colours began

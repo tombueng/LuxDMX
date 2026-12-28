@@ -81,6 +81,8 @@
     cmd('From box to light: cables, terminator, addresses…', 'help', () => ui.basics('wiring'), undefined, 'wiring cable xlr chain terminator address daisy basics how dmx works');
     cmd('Nothing lights up: a checklist…', 'help', () => ui.basics('dark'), undefined, 'dark nothing works no light troubleshoot checklist not working');
     // (from the symptom, R37-6: "my moving head spins when I touch colour" found nothing)
+    // (R44-12: someone brought a hardware desk; two controllers on one line flicker)
+    cmd('A DMX desk on the same line (two controllers, flicker)…', 'help', () => ui.basics('wiring'), undefined, 'desk hardware desk console controller pult two controllers both at once flicker flickers flickering jumps between y cable splitter merger ibiza showtec 16 channel buttons second source compare');
     cmd('A light does the wrong thing (wrong channels, wrong mode)…', 'help', () => ui.basics('wrong'), undefined, 'wrong channels channel list does something else wrong thing misbehaves moving head spins spinning turns moves when i touch colour color gobo flashes manual is wrong table off by one mode personality dmx chart my light');
     cmd('Words: DMX, universe, mode, channel…', 'help', () => ui.basics('words'), undefined, 'glossary words terms dictionary dmx universe address mode channel fixture cue preset meaning');
     cmd('Next to a house desk: sACN priority, channels it keeps…', 'link', () => (ui.modal = 'houseDesk'), undefined, 'house desk priority sacn merge htp ltp share universe console venue festival');

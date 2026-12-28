@@ -12,6 +12,7 @@
   import { channelRows, modeChange, type PatchedLight } from '../model/fixtureSetup';
   import { channelAt, isSplit } from '../model/pixelLayout';
   import type { Channel, ChannelAttr } from '../model/types';
+  import { respan } from '../model/library';
 
   let { id }: { id: string } = $props();
   const f = $derived(app.show.fixtures.find((x) => x.id === id));
@@ -86,6 +87,12 @@
   }
   function setFine(i: number, on: boolean) { if (draft?.[i]) { if (on) draft[i].fine = true; else delete draft[i].fine; } }
   let openRanges = $state<number | null>(null);
+  // the part of the channel it will use with these ranges, as Save works it out (R44-1)
+  function spanNow(c: Channel, was?: Channel): [number, number] | undefined {
+    const x = JSON.parse(JSON.stringify($state.snapshot(c))) as Channel;
+    respan(x, was);
+    return x.span;
+  }
   function addRange(c: Channel) {
     const last = c.ranges?.[c.ranges.length - 1];
     if (!c.ranges) c.ranges = [];
@@ -201,6 +208,10 @@
                   </div>
                 {/each}
                 <button onclick={() => addRange(c)}>+ Range</button>
+                {#if c.ranges?.length || c.span}
+                  {@const sp = spanNow(c, m?.channels[r.i])}
+                  {#if sp}<small class="faint span-now">Uses {sp[0]} to {sp[1]} of the channel (full sends {sp[1]})</small>{/if}
+                {/if}
               </td></tr>
             {/if}
           {/each}

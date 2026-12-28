@@ -11,7 +11,7 @@
 // 127.0.0.1: Link polls only the fleet's address and sends to it alone.
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import type { Page } from '@playwright/test';
-import { fresh, goLive, test, expect } from './helpers';
+import { fresh, goLive, test, expect, scanTheRig } from './helpers';
 
 const LINK_PORT = 47931, LINK_ART = 16480, SINK = 16489;
 const OFW = { http: 8291, art: 16470, sacn: 16471, bcast: 16472, mcast: 16473 };
@@ -94,7 +94,7 @@ async function scanRig(page: Page) {
   await page.locator('.top').getByRole('button', { name: 'Rig', exact: true }).or(page.locator('.top').getByRole('button', { name: /LuxDMX boxes/ })).first().click();
   if (!(await page.getByRole('dialog', { name: 'The rig (RDM)' }).isVisible())) await page.getByRole('button', { name: /The rig \(RDM\)/ }).click();
   const dlg = page.getByRole('dialog', { name: 'The rig (RDM)' });
-  await dlg.getByRole('button', { name: 'Scan the rig' }).click();
+  await scanTheRig(dlg);
   await expect(dlg.locator('li.row')).toHaveCount(2, { timeout: 30000 });
   await expect(dlg.getByRole('button', { name: /^Scan again/ })).toBeEnabled({ timeout: 30000 });
   return dlg;
@@ -109,7 +109,7 @@ test('the rig: both nodes behind one master found over RDM, patched by UID and a
   await page.locator('.top').getByRole('button', { name: 'Rig', exact: true }).or(page.locator('.top').getByRole('button', { name: /LuxDMX boxes/ })).first().click();
   if (!(await page.getByRole('dialog', { name: 'The rig (RDM)' }).isVisible())) await page.getByRole('button', { name: /The rig \(RDM\)/ }).click();
   const dlg = page.getByRole('dialog', { name: 'The rig (RDM)' });
-  await dlg.getByRole('button', { name: 'Scan the rig' }).click();
+  await scanTheRig(dlg);
   await expect(dlg.locator('li.row')).toHaveCount(2, { timeout: 30000 });
   await expect(dlg.locator('li.row[data-uid="7FF0:00001001"]')).toContainText('OpenFireworks');
   await dlg.getByRole('button', { name: /Patch the 2 new lights/ }).click();

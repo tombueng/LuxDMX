@@ -101,6 +101,13 @@
         <li><b>In the app</b>: connect the box (top right), then <b>Go on stage</b>. <b>Check them one by one</b> lights each in turn, so a light at the wrong address shows at once.</li>
       </ol>
       <p class="faint">Three lights of 7 channels: addresses 1, 8 and 15. Two lights at the same address do the same thing, which is fine for a pair.</p>
+      <h3 id="basics-desk">Someone's DMX desk on the same line</h3>
+      <p>One controller per DMX line. A desk and the box plugged into the same chain (a Y-cable, or the desk into a light's out) both talk at once: the lights flicker and jump between the two. The box can't hear the desk, so the app can't see it either.</p>
+      <ul>
+        <li><b>To try a light on the desk</b> ("does it work at all?"): take the box's cable out of the first light and plug the desk in instead. Or <b>Hand over</b> (the box goes quiet), then swap the cable. Back to the app: cable back in, connect, Go on stage.</li>
+        <li><b>Both at the same time</b> needs a DMX merger or a splitter/merger box between them, not a Y-cable.</li>
+        <li><b>A desk with 16-channel fixture buttons</b> (12 lights of 16 channels, the small Ibiza and Showtec ones): patch the lights at 1, 17, 33... (select them, <i>Patch the N selected…</i>, start 1, <i>Gap between them</i> 16 minus the light's channels: 7 for a 9-channel head) so desk button N is light N.</li>
+      </ul>
       <div class="row"><button onclick={() => { ui.modal = 'patchCheck'; }} disabled={!app.show.fixtures.length}><Icon name="sun" />Check them one by one</button></div>
     </section>
 

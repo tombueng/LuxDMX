@@ -255,3 +255,29 @@ export async function allLooksOnPage(page: Page) {
   await expect(d.or(page.locator('.toast', { hasText: 'just the looks' })).first()).toBeVisible();
   if (await d.isVisible()) await d.getByRole('button', { name: /^Make the page with/ }).click();
 }
+
+// Scan the rig and wait for that scan to have run (R43-F2): the button is "Scan the rig" or, when
+// the box or the Link still has a list from an earlier scan, "Scan again" (it can turn into that
+// right after the dialog opens). Watching aria-busy from before the click: a scan that's over by the
+// next poll still counts, and an old list never passes for a new scan.
+export async function scanTheRig(where: Locator) {
+  const btn = where.getByRole('button', { name: /^Scan (the rig|again)/ });
+  await expect(btn).toBeEnabled({ timeout: 30000 });
+  await btn.evaluate((b) => {
+    const w = window as unknown as { __scanSeen?: boolean };
+    w.__scanSeen = false;
+    new MutationObserver((_, o) => { if (b.getAttribute('aria-busy') === 'true') { w.__scanSeen = true; o.disconnect(); } }).observe(b, { attributes: true, attributeFilter: ['aria-busy'] });
+  });
+  await btn.click();
+  await expect.poll(() => btn.page().evaluate(() => (window as unknown as { __scanSeen?: boolean }).__scanSeen), { timeout: 30000 }).toBe(true);
+  // (over: the button is back, "Scan again" with lights found, "Scan the rig" with none)
+  await expect(btn).toHaveAttribute('aria-busy', 'false', { timeout: 30000 });
+  await expect(btn).toBeEnabled({ timeout: 30000 });
+}
+
+// The channel wizard's dimmer walk (R44-2): once over the whole channel at its real value; this
+// light never flashes, so up to the top and "It never flashes"
+export async function dimmerNeverFlashes(page: Page) {
+  await page.getByLabel('Test value').fill('255');
+  await page.getByRole('button', { name: /^It never flashes/ }).click();
+}

@@ -56,7 +56,13 @@ welcome instead, which says the demos have strobes, blinders and music and start
 - **Box to light**: a small drawing of the chain and the steps: power, one DMX cable (XLR) from the
   box's DMX out to the first light's in and on from light to light (up to 32, no Y-splits), a
   terminator (120 ohm) in the last light's out, each light's address and mode as the patch says,
-  then connect and Go on stage; **Check them one by one** from there.
+  then connect and Go on stage; **Check them one by one** from there. Below it, *Someone's DMX desk
+  on the same line*: one controller per DMX line (a desk and the box on one chain flicker, the
+  lights jump between the two, and the box can't hear the desk, so the app can't see it). To try a
+  light on the desk, take the box's cable out (or Hand over) and plug the desk in; both at once
+  needs a DMX merger or a splitter/merger, not a Y-cable; for a desk with 16-channel fixture buttons
+  patch the lights at 1, 17, 33... (*Patch the N selected…*, *Gap between them* 16 minus the light's
+  channels) so desk button N is light N. Ctrl+K finds it ("desk", "two controllers", "flicker").
 - **Nothing lights up**: what the app can see for itself, each with a tick or a cross and a button
   that fixes it (lights in the patch, the box connected, on stage or blind or handed over, the
   master and Blackout, whether a box plays the universes the lights are on), then what only the
@@ -169,7 +175,15 @@ graphics driver, a VM: it drew one frame a second and GO came late); the 3D butt
 2. **Add your lights** (Fixtures, Add). The dialog opens in its search box (on a tablet or phone a
    tap on it brings the keyboard up, see below): type a maker, a model
    or what it is ("cameo flat", "robin spot", "moving head", "gobo") and the tiles follow as you
-   type (ADJ finds American DJ, and with nothing found a word a letter off counts, "Stairvile"), the built-in types first (nothing to download), then the 2400+ of the Open Fixture
+   type (ADJ finds American DJ, and with nothing found a word a letter off counts, "Stairvile"; an
+   uplight is a battery PAR or a wash, a bar a batten or a strip, so "shehds battery uplight" finds
+   the Shehds PAR Light Battery; colour letters count in any order, "rgbwa+uv" finds an RGBAW+UV
+   one; and when nothing has every word, it shows the ones with most of them and says which word it
+   left out: "Nothing has all 3 words. These have 2 of them, without "battery"". A light sold under
+   another name is found by the name on its box too: "Lixada Mini Moving Head RGBW" is a tile that
+   says *same light as Stage Right Stage Wash 7x10W LED Moving Head* and picks that one, and an
+   Open Fixture Library file that only points to another light, opened with *Open a file*, picks
+   the light it points to, offline from this browser when it was kept), the built-in types first (nothing to download), then the 2400+ of the Open Fixture
    Library and QLC+ (the big button says **Pick one of them first** until you pick one of the lights
    found, so it never adds what was picked before the search). Every tile plays its light on the 3D stage's own models: a spot sweeps, runs
    its gobos turning and puts its prism in, a wash breathes its zoom through the colours, a PAR runs
@@ -201,10 +215,21 @@ graphics driver, a VM: it drew one frame a second and GO came late); the 3D butt
    done** stops early. A gobo wheel, a colour wheel and a shutter open into their values: move the
    slider, press **A new one starts at…** each time something else comes, and say what it is (a
    gobo by its picture, a colour, open, closed or strobe), or fill in so many slots of so many
-   values. Machines, smoke and winches get nothing from it. Under the table: how far it pans and
+   values. A dimmer gets one walk too (cheap lights often flash in the top part of their dimmer,
+   the Lixada's is 0-7 off, 8-134 dimmer, 135-239 strobe, 240-255 full): that channel then sends the
+   slider's real value (the colours stay gentle), you move it slowly to the top and press
+   **Flashing starts at…** where it starts to flash, or **Full and steady from…** where it jumps to
+   full; nothing on the way is **It never flashes**, which only works once the slider has been at
+   the top. Stopped early with **The rest is right, done**, a dimmer that wasn't walked is said.
+   When you **Save type** and **Add**, the Add dialog takes the start address (and universe) the
+   wizard tried it on, and one light, so the light you just set up is the one patched.
+   Machines, smoke and winches get nothing from it. Under the table: how far it pans and
    tilts and its beam angle, from the data sheet. Named ranges do more than label: a dimmer channel
    with "Dimmer 0-127" and "Strobe 128-255" uses its dimmer part only (full is 127, not a fast
-   strobe; the same from a GDTF file), and a colour wheel's slots named for a colour (Red, Dark blue,
+   strobe; the same from a GDTF file), its strobe part is what a strobe on that light uses when it
+   has no strobe channel of its own (under the strobe limit, and only while it's lit; dark it sits
+   at its Closed range), and when you change the ranges later the part it uses follows them (the
+   ranges editor says it: "Uses 8 to 127 of the channel (full sends 127)"), and a colour wheel's slots named for a colour (Red, Dark blue,
    CTO, UV, Open) get that colour, so a red look turns the wheel to red. On a wheel **+ Range** adds a
    slot. Editing a type your cues already use is safe:
    a mode you rename keeps its lights, channels you add, move or delete take what the cues set by
@@ -260,7 +285,11 @@ graphics driver, a VM: it drew one frame a second and GO came late); the 3D butt
    **Show it off** (in the stage's header while nothing is placed on the song yet, or Ctrl+K; never on a locked page): a
    little show on whatever is patched, right now. It makes looks if there are none, places them on
    the demo beat's parts (your own song if one is loaded), switches to 3D (on the small pub stage when it's a few lights and no room was picked) and plays. Undo takes the
-   looks off the song again, Pause stops it.
+   looks off the song again, Pause stops it. It's busy on purpose: a new look every 2 bars on the
+   big parts and every 4 on the others, the heads moving on every part but the intro and the outro,
+   and on the demo beat it starts two bars before the first drop. With moving heads or a pixel bar
+   and no band about (no band name, no band on the 3D stage) the looks it makes are the DJ's (heads
+   moving, chases along the bars), not the band's starter looks. Same lights, same show every time.
 3. **Select lights and set them** (on the stage Shift or Ctrl adds to the selection, lights on one spot of the plan (shelves above each other) come one after the other as you click again, in the fixture list Shift picks a range and Ctrl adds one; on a touch screen, **+ Add** on the stage adds) in the programmer on the right: intensity, colour (presets or
    the wheel), position for moving heads, and every other channel under "All channels". The
    number next to a slider takes a typed value too (click it: 37 %, a channel at 127). A channel
@@ -608,6 +637,14 @@ Three more demos come with their own room on the 3D stage:
   channel set by number (a raw value) that is a program jumps from one look to the next and never
   fades through the programs between, so Release all goes straight from Sound to off, never through
   Auto.
+  It's dark whatever mode the light is really in, too: every colour and white at 0 (red, green,
+  blue, white, amber, UV), a strobe at its no-strobe value, a shutter closed, and a combined
+  "dimmer / strobe" channel at its Closed range (the Lixada's 0-7, not 8, the bottom of its dimmer
+  part). So a battery uplight left in 6CH while the show has its 10CH mode goes dark with Blackout
+  as well: what the light reads as amber gets 0 like everything else. A light that's being tried in
+  the channel wizard goes dark with it (all its channels at 0) and comes back after. The fog
+  machines, the machines' arming and pyro keep their own rules (Blackout never touched fog, and it
+  still doesn't).
 - **Lasers.** A laser (an Open Fixture Library or QLC+ file filed as a laser, the built-in *DJ
   laser*, or *It's a laser* ticked in the fixture editor) is treated like a machine: it shines only
   while the machines are armed, waits for an off after arming like a flame, and one click on ARMED,
@@ -1054,7 +1091,10 @@ Three more demos come with their own room on the 3D stage:
   the show. Only a box added after the old address went quiet counts as that: two boxes that were
   connected together, or were both in the show already, are two boxes, even with the same name and
   universes (two stages with boxes straight out of the box). One of them going quiet gets its red bar
-  and the top bar says **Box lost**, never "it's at the other address now". A box that gets nothing
+  and the top bar says **Box lost**, never "it's at the other address now". With newer box firmware
+  each box says its own id (its factory MAC), and then that decides it: the same box at a new address
+  is said as moved even with another name or other universes, and another box never is, however
+  alike. Older firmware gets the rules above. A box that gets nothing
   is never covered by another box playing the same universes either: the red bar comes.
   Two boxes with the same name are said once when the second connects (*Two boxes here are called
   …*: give one another name in its settings, the Art-Net short name), and two boxes playing the same
@@ -1071,7 +1111,9 @@ Three more demos come with their own room on the 3D stage:
   had (fog and the machines off), so when the network is back the first thing through is that look
   and then the newest one, not the looks of the last seconds one after the other. (The box's own
   page still sends one stale frame every 2 seconds while it waits; a firmware update stops that, see
-  the open points in DESIGN.md.) When it's this computer that can't keep up (a 3D stage
+  the open points in DESIGN.md. With that newer firmware the box page says the stall itself, after 3
+  seconds without an answer, and since when: the bar comes sooner and stays one bar while the box
+  page opens a new connection every few seconds.) When it's this computer that can't keep up (a 3D stage
   on a laptop without much of a graphics card takes everything, the box's little window with it), it
   says **This computer is too busy** instead, with **Show the stage in 2D** and **Draw it simpler**.
   With a thousand or more pixels in short bars the plan, one shape per pixel, is the heavy view:
@@ -1693,7 +1735,7 @@ Three more demos come with their own room on the 3D stage:
   don't clear it). So pick your fixtures once while online, at home, and they're there at a venue
   without internet. Offline, the Add dialog says so up front ("Offline: only lights picked before
   and the generic ones"); the library tiles that were never picked are greyed out with *needs
-  internet*. The built-in generic types, your own, and the ones in your shows always work.
+  internet*, and above them it says how many of the ones found need the internet once. The built-in generic types, your own, and the ones in your shows always work.
   Quicker: search for your lights at home (a maker, "cameo flat") and press **Keep these for
   offline** above the results. All of them come down into the browser at once, so the first pick
   of any of them at the venue works without internet. A venue Wi-Fi without internet often says
@@ -1761,6 +1803,13 @@ Three more demos come with their own room on the 3D stage:
   dimmer or a head with only a colour wheel is left as it is. The console has the same as an encoder
   and as `warmer 10` / `cooler 20` on its command line, and `brighter 10` / `dimmer 20` for a share
   of each light's level.
+- **Amber and UV in a colour.** A colour goes out the way each light can make it: on an RGBW light
+  the white part of it on the white LED, and on a light with an amber LED (a 6-in-1 RGBWA+UV) the
+  warm part of an orange or a warm white on the amber, as you'd do by hand; the RGB(W) light next
+  to it makes the same colour from red and green. Amber set by hand (the programmer's Amber slider,
+  a look that says amber 0) is left as it says. UV on a light that has no UV shows as a deep violet
+  instead of nothing, so a UV look doesn't leave the RGBW lights dark. Not there yet: a trim per
+  type for "this cheap PAR's white is blue next to that one", and violet shared onto a UV LED.
 - **Odd and Even** (next to Invert above the stage, with two or more lights selected) keep every
   other one of the selection, in the order you picked them: odd red, even blue. The stage's
   right-click menu has **Every 3rd**. In the console: `1 thru 12 odd`, `group 2 even`, `1 thru 12 / 3`.

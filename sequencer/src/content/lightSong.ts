@@ -56,7 +56,10 @@ const dice = (a: number, b: number) => { const x = Math.sin(a * 127.1 + b * 311.
 export interface Lit { items: TimelineItem[]; looks: number; parts: number; found: boolean }
 // `way` 0: the plain one; 1, 2...: others with the same idea. `quietEnd`: in a set the band talks after
 // the song, so it ends on the quietest look, not in the dark
-export function lightSong(t: Timeline, list: string, looks: Cue[], moves: Effect[], way = 0, quietEnd = false): Lit {
+// `busy` (Show it off, R44-8): a look every 2 bars on the big parts and every 4 on the others, and
+// the heads move on every part but the intro and the outro: "look what my lights can do", not a
+// song lit for an evening
+export function lightSong(t: Timeline, list: string, looks: Cue[], moves: Effect[], way = 0, quietEnd = false, busy = false): Lit {
   const { parts, bar, found } = partsIn(t), n = looks.length, items: TimelineItem[] = [], used = new Array<number>(n).fill(0);
   let prev = -1, k = 0, hook = -1;
   const id = () => String(++k);                // (its whole name at the end: how many there are is in it)
@@ -79,8 +82,8 @@ export function lightSong(t: Timeline, list: string, looks: Cue[], moves: Effect
   let m = way;
   for (const p of parts) {
     const want = Math.max(0, Math.min(1, WANT[p.kind] + (p.energy !== undefined && Number.isFinite(p.energy) ? (p.energy - 0.7) * 0.3 : 0)));
-    const each = (BIG.includes(p.kind) ? 8 : 16) * bar;
-    for (let at = p.at, i = 0; i === 0 || at < p.end - 4 * bar + 0.01; at += each, i++) {
+    const each = (busy ? (BIG.includes(p.kind) ? 2 : 4) : BIG.includes(p.kind) ? 8 : 16) * bar;
+    for (let at = p.at, i = 0; i === 0 || at < p.end - (busy ? 2 : 4) * bar + 0.01; at += each, i++) {
       const first = i === 0;
       let look = p === last && first ? n - 1 : p.kind === 'chorus' && first && hook >= 0 ? hook : pick(want, prev);
       if (look === prev && n > 1) look = pick(want, prev);
@@ -88,7 +91,7 @@ export function lightSong(t: Timeline, list: string, looks: Cue[], moves: Effect
       put(at, look, BIG.includes(p.kind) ? (first ? 0 : 0.4) : p.kind === 'verse' || p.kind === 'build' ? 0.8 : undefined);
     }
     // (the heads move on the big parts, one move each, in turn)
-    if (moves.length && (p.kind === 'chorus' || p.kind === 'solo')) items.push({ id: id(), at: Math.round(p.at * 1000) / 1000, lane: 'fx', len: Math.round((p.end - p.at) * 1000) / 1000, do: { do: 'effect', effect: moves[m++ % moves.length].id, on: true } });
+    if (moves.length && (p.kind === 'chorus' || p.kind === 'solo' || (busy && p.kind !== 'intro' && p.kind !== 'outro'))) items.push({ id: id(), at: Math.round(p.at * 1000) / 1000, lane: 'fx', len: Math.round((p.end - p.at) * 1000) / 1000, do: { do: 'effect', effect: moves[m++ % moves.length].id, on: true } });
   }
   // the end: the lights go out as the music does
   const end = parts[parts.length - 1], out = Math.max(end.at + Math.min(bar, (end.end - end.at) / 2), t.duration - 4);

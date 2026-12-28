@@ -269,7 +269,13 @@ export default effect({
   `effectMacro`/`colorMacro`, or a raw channel whose ranges name both an automatic program and an
   off) put to its off value in the same frame (`engine.ts` `darken`, `model/safety.ts`
   `programSafe`); `output/safe.ts` does the same for the frames sent when going blind, disarming or
-  the page closing. A raw program channel snaps in crossfades (`lerpResolved`'s `snap`), so no fade
+  the page closing. The same light also gets `darkChannels` (`model/safety.ts`, R44-3): every
+  emitter 0, a dimmer at its `closed` range (else 0, never `span[0]`), a strobe at its safe
+  default, a shutter at its closed range (else its open one), so it's dark in any mode the light is
+  really in, not only the one the show thinks. CMY stays (0 is no filter; the dimmer carries it),
+  fog and the machines' channels aren't touched; the program and laser rules are written after it
+  and win. The channel wizard's test values go to 0 under a master at 0 too. A dimmer at 0 by a
+  look also sends its Closed range (`render.ts`, `Plan.closed`). A raw program channel snaps in crossfades (`lerpResolved`'s `snap`), so no fade
   passes through other programs (R35-1).
 - Lasers (`modes[].laser`, R35-1) are gated like machines (`isMachine`): their program channels and
   light channels (`laserGated`) send their safe value until armed, and after arming until the look
@@ -370,8 +376,13 @@ while LuxDMX speaks plain http, which a browser won't mix.
   another address" needs more than name and universes: the other entry was added after this one went
   quiet (`boxAdded` against `lostAt` or the app's start), and the two were never connected at the
   same time (`together`, pairs seen ready together). A box that gets nothing always alarms, whatever
-  another box covers. **Firmware, open:** a stable box id (the MAC or chip id) in `/info.json` and the
-  bridge's `ready` would let `movedTo` compare that instead.
+  another box covers. **Box id (R44-A):** newer firmware (branch `fix/bridge-stall-box-id`, not
+  merged yet) puts `boxId` (the factory MAC, 12 hex digits) in `/info.json` and the bridge's
+  `ready`. `Bridge.boxId` keeps it (`boxIdOf`: anything else is ''), and per address in localStorage
+  (`BOX_ID`), so an address from last time knows its box before it answers. In `movedTo` the id
+  settles it when both sides have one: the same id at another address is that box moved (whatever
+  its name or universes now), another id never is. Only when one of them says none (older
+  firmware, or `''`) do the round-43 rules above decide.
 - **One box only (R43-4).** `boxScope` (`{ handed, blind, black }` of box addresses, this tab's,
   sessionStorage) is applied each frame (`applyScope`): a handed-over box is dropped from the output
   thread's ports and the page's send loop and from the senders' broadcast; a blind box gets
@@ -388,7 +399,15 @@ while LuxDMX speaks plain http, which a browser won't mix.
   silent network fills the socket with frames that all land when it's back (10 looks in 2 ms in the
   review's probe). It should keep at most one message unanswered, drop the socket and reconnect after
   a few seconds without an answer (a fresh socket throws away what's queued), say acks and stalls in
-  its stats, and after a reconnect send only the newest frame per universe.
+  its stats, and after a reconnect send only the newest frame per universe. That's what the branch
+  `fix/bridge-stall-box-id` does (not merged yet): one message out at a time, the socket dropped and
+  opened again after 3 s without an answer, and its stats say `acks, unacked, silentMs, stalled,
+  since, reconnects`. The app (R44-A) takes `stalled` and `since` as they are when the page says
+  them (`Bridge.saysStall`; `stalledAt` is the page's `since`, the same clock), from the first
+  report, and keeps it through the page's own reconnect (`reconnecting` with `saysStall` is still
+  that stall: no red *lost* bar blinking on top, `alarmed` false then). A page that says
+  `stalled: false` is never taken for stalled from a trickle of frames; an older page (no `stalled`)
+  gets the inference above.
 
 ## Content-Security-Policy and the shared origin
 

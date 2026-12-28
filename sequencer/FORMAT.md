@@ -237,7 +237,11 @@ universe after that many pixels, even when its mode would fit in one.
   `colorMacro` only up to its off range (model/safety.ts `safeDefault`). `cell` (0-based) marks which
   pixel of a multi-cell fixture a channel belongs to. `span: [from, to]` is the DMX range the
   attribute moves through when it only owns part of the channel (an iris on 0..191 with effects
-  above): value 0 sends `from`, 1 sends `to`.
+  above): value 0 sends `from`, 1 sends `to`. A dimmer's span comes from its ranges when they have
+  a strobe or an effect in it (the dimmer part, never into the strobe), and since R44-1 it follows
+  them when they change: a type saved with other ranges gets its span worked out again (and loses
+  one that would reach into the strobe). A span set by hand on the same ranges stays. The file
+  format is the same (no new field, no migration); an older file's span is read as it is.
 
 ## Fixtures
 

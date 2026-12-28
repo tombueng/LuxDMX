@@ -75,6 +75,22 @@ Two boxes (`two-stages`, `tabs`, `device-links`): those specs start a second fak
 read for that long and nothing is closed, like a switch losing power, so what's sent meanwhile lands
 all at once afterwards.
 
+Older and newer box firmware (R44-A): the fake box acts as the firmware this worktree has until
+`POST /fw?new=1` (or `FAKE_FW=new` when it starts): then `/info.json` says a `boxId` (`fa4e` and the
+port in hex, or `&boxId=0123456789ab` for another, say two fakes as one box at two addresses) and
+`/bridge` is the bridge page that passes it on in `ready` and says `stalled`, `since` and the rest in
+its stats (`test/fixtures/bridge-boxid.html`, a copy of the firmware branch `fix/bridge-stall-box-id`
+until that's merged; the firmware's own page once it says `boxId`). `?new=0` and `/reset` go back.
+A page already open keeps the version it loaded. `box-id.spec` uses it; every other spec is on the
+older firmware.
+
+The RDM scan: `scanTheRig(dialog)` (helpers.ts) presses **Scan the rig** or **Scan again** (the
+dialog can open on a list from an earlier scan, from the Link or the box, and the button turns
+into *Scan again* right after it opens) and waits for that scan to have run (the button busy,
+then back), never for a list that was there before (R43-F2: PF-1 red under load). The channel
+wizard's dimmer walk: `dimmerNeverFlashes(page)` puts the slider at the top and presses *It never
+flashes* (R44-2).
+
 ## Test names
 
 Many specs (and `src/*.app.test.ts` files) are named after the review round that asked for them

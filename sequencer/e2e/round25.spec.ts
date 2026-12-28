@@ -4,7 +4,7 @@
 // mark; R25-5 the channel wizard without a box; R25-6 touch dialogs don't pop the keyboard up;
 // R25-8 saved, said quietly, and the storage note where it's seen.
 import type { CDPSession, Page } from '@playwright/test';
-import { addDevice, FAKE, fresh, openConnected, patch, resetFake, test, expect, openLibrary } from './helpers';
+import { addDevice, FAKE, fresh, openConnected, patch, resetFake, test, expect, openLibrary, dimmerNeverFlashes } from './helpers';
 
 test.beforeEach(async () => { await resetFake(); });
 
@@ -157,6 +157,7 @@ test('R25-5 Not sure about the channels, no box yet: the wizard says so in its w
   // the light does nothing new after its second channel: done with two
   await wiz.getByRole('button', { name: "That's right" }).click();
   if (await wiz.getByRole('button', { name: 'Next channel' }).isVisible()) await wiz.getByRole('button', { name: 'Next channel' }).click();
+  if (await wiz.getByRole('button', { name: /^It never flashes/ }).isVisible()) await dimmerNeverFlashes(page);
   await wiz.getByRole('button', { name: 'Nothing happens' }).click();
   await wiz.getByRole('button', { name: /^No more channels: it has 2$/ }).click();
   await expect(wiz).toBeHidden();

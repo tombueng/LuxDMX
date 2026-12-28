@@ -1,4 +1,4 @@
-// The fixture library: the Open Fixture Library (652 fixtures, MIT) and QLC+'s library (1781,
+// The fixture library: the Open Fixture Library (652 fixtures and 13 other names for some of them, MIT) and QLC+'s library (1781,
 // Apache-2.0), searched together from two small indexes shipped with the app (public/ofl,
 // public/qlc, built by scripts/). Picking one fetches that single fixture at the pinned commit and
 // converts it; the show then keeps its own copy, so nothing depends on the network afterwards, and
@@ -17,7 +17,12 @@ export interface Entry {
   modes?: [string, number, number?][];     // name, channels, its RDM personality (when known)
   rdm?: [number, number];                  // its RDM maker (ESTA) and model ids (when known)
   alt?: Entry;            // the same fixture in the other library (search results only)
+  // another name for a light in the library (an OFL redirect, R44-6): `key` is the light it is, this
+  // its own key, `same` that light's maker and name, `why` the library's reason
+  via?: { key: string; same: string; why?: string };
 }
+// what a tile says about an entry that is another name for a light
+export const viaSaid = (e: Entry) => (!e.via ? '' : e.via.why === 'FixtureRenamed' ? `now called ${e.via.same}` : `same light as ${e.via.same}`);
 
 let entries: Entry[] | null = null;
 let commits = { ofl: '', qlc: '' };
@@ -30,8 +35,9 @@ export async function loadCatalog(base = import.meta.env.BASE_URL): Promise<Entr
   ]);
   commits = { ofl: ofl.commit, qlc: qlc.commit };
   entries = [
-    ...ofl.fixtures.map((f: { k: string; n: string; m: string; c: string[]; modes: [string, number, number?][]; r?: [number, number] }) =>
-      ({ source: 'ofl', key: f.k, name: f.n, manufacturer: f.m, categories: f.c, modes: f.modes, ...(f.r ? { rdm: f.r } : {}) })),
+    ...ofl.fixtures.map((f: { k: string; n: string; m: string; c: string[]; modes: [string, number, number?][]; r?: [number, number]; to?: string; tn?: string; why?: string }) =>
+      ({ source: 'ofl', key: f.to ?? f.k, name: f.n, manufacturer: f.m, categories: f.c, modes: f.modes, ...(f.r ? { rdm: f.r } : {}),
+        ...(f.to ? { via: { key: f.k, same: f.tn ?? f.to, ...(f.why ? { why: f.why } : {}) } } : {}) })),
     ...qlc.fixtures.map((f: { k: string; n: string; m: string }) => ({ source: 'qlc', key: f.k, name: f.n, manufacturer: f.m })),
   ];
   return entries;
@@ -54,34 +60,119 @@ function nearly(w: string, t: string): boolean {
   }
   return miss + (w.length - i) + (t.length - j) <= 1;
 }
-export function search(all: Entry[], query: string, limit = 60): Entry[] {
-  const words = norm(query).split(' ').filter(Boolean);
-  if (!words.length) return [];
+// Words people use for a kind of light that the libraries call something else (R44-5): an uplight
+// is a battery PAR or a wash, a bar a batten or a strip. A word matches itself or one of these.
+const SYNONYMS: Record<string, string[]> = {
+  uplight: ['par', 'wash', 'battery', 'akku'], uplighter: ['par', 'wash', 'battery', 'akku'], akku: ['battery'], battery: ['akku'],
+  bar: ['batten', 'strip'], batten: ['bar', 'strip'], strip: ['bar', 'batten', 'tube'], tube: ['strip', 'bar'],
+  wash: ['par'], fog: ['smoke'], smoke: ['fog'], mover: ['moving'], movinghead: ['moving'], strobe: ['flash'], flash: ['strobe'],
+  derby: ['flower'], flower: ['derby'], blinder: ['audience'], spotlight: ['spot'], hazer: ['haze'],
+};
+// A set of colour letters, in any order ("RGBWA+UV" is the "RGBAW+UV" of another maker): the letters
+// sorted, UV said apart. Undefined: not one.
+function colourKey(t: string): string | undefined {
+  const m = /^([rgbwa]{3,6})(uv)?$/.exec(t);
+  if (!m || new Set(m[1]).size !== m[1].length) return undefined;
+  return [...m[1]].sort().join('') + (m[2] ? '+uv' : '');
+}
+// a haystack's colour sets, also the one written "rgbaw uv" (the "+" is a space after norm)
+function colourKeys(toks: string[]): Set<string> {
+  const out = new Set<string>();
+  toks.forEach((t, i) => { const k = colourKey(t); if (k) out.add(k); if (k && !k.endsWith('+uv') && toks[i + 1] === 'uv') out.add(`${k}+uv`); });
+  return out;
+}
+// how a word matches an entry: 3 itself, 2 a colour set in another order, 1 another word for it
+// (or one letter off, `fuzzy`), 0 not at all
+function wordHit(w: string, hay: string, toks: string[], colours: Set<string>, fuzzy: boolean): number {
+  if (hay.includes(w)) return 3;
+  const k = colourKey(w);
+  if (k && (colours.has(k) || (k.endsWith('+uv') && colours.has(k.slice(0, -3))))) return 2;
+  if (SYNONYMS[w]?.some((x) => toks.includes(x))) return 1;
+  if (fuzzy && toks.some((t) => nearly(w, t))) return 1;
+  return 0;
+}
+// what a search found, and when not every word could be matched, the words left out (said with the hits)
+export interface Found { hits: Entry[]; dropped: string[]; of: number }
+// Every word: the light names it (or says it another way, or one letter off). Nothing found for all
+// of them: nothing (ModelFinder says "none by that name"); Add fixtures asks searchFor, which goes on.
+export function search(all: Entry[], query: string, limit = 60): Entry[] { return searchFor(all, query, limit, false).hits; }
+function wordsOf(query: string): string[] {
+  // ("rgbwa uv": one colour set, as the haystack has it)
+  const words: string[] = [];
+  for (const w of norm(query).split(' ').filter(Boolean)) { const p = words[words.length - 1]; if (w === 'uv' && p && colourKey(p) && !p.endsWith('uv')) words[words.length - 1] = `${p}uv`; else words.push(w); }
+  return words;
+}
+export function searchFor(all: Entry[], query: string, limit = 60, partly = true): Found {
+  const words = wordsOf(query);
+  if (!words.length) return { hits: [], dropped: [], of: 0 };
   const first = searchWith(all, words, limit, false);
+  if (first.length) return { hits: first, dropped: [], of: words.length };
   // (nothing found: once more, a typo forgiven, "Stairvile par" finds the Stairville ones, review 15)
-  return first.length ? first : searchWith(all, words, limit, true);
+  const fuzzy = searchWith(all, words, limit, true);
+  if (fuzzy.length || !partly || words.length < 2) return { hits: fuzzy, dropped: [], of: words.length };
+  // Still nothing for all of them (R44-5). A word no light has at all ("zzz") is left out; then, when
+  // still nothing has all the others ("sonicpulse battery bar": no SonicPulse says battery), the
+  // words of the light that has the rarest of them (a model name says more than "bar"). The words
+  // left out are said with the hits.
+  const got = new Map<Entry, number[]>(), df = words.map(() => 0);
+  for (const e of all) {
+    const { hay, toks, colours } = hayOf(e);
+    const g = words.map((w) => wordHit(w, hay, toks, colours, true));
+    if (!g.some((x) => x > 0)) continue;
+    got.set(e, g);
+    g.forEach((x, i) => { if (x > 0) df[i]++; });
+  }
+  const some = words.filter((_, i) => df[i] > 0);
+  if (!some.length) return { hits: [], dropped: [], of: words.length };
+  let use = some;
+  if (some.length < words.length) {
+    const r = searchWith(all, some, limit, true);
+    if (r.length) return { hits: r, dropped: words.filter((w) => !some.includes(w)), of: words.length };
+  }
+  // (each word weighs by how rare it is; the best light's words are the search)
+  const idf = df.map((n) => (n ? Math.log(1 + all.length / n) : 0));
+  let best = -1;
+  for (const [, g] of got) {
+    const w = g.reduce((a, x, i) => a + (x > 0 ? (x / 3) * idf[i] : 0), 0);
+    if (w > best) { best = w; use = words.filter((_, i) => g[i] > 0); }
+  }
+  if (use.length < 2 && words.length > 2) return { hits: [], dropped: [], of: words.length };
+  const hits = searchWith(all, use, limit, true);
+  return { hits, dropped: hits.length ? words.filter((w) => !use.includes(w)) : [], of: words.length };
+}
+const hays = new WeakMap<Entry, { hay: string; toks: string[]; colours: Set<string> }>();
+function hayOf(e: Entry) {
+  let h = hays.get(e);
+  if (!h) {
+    const m0 = norm(e.manufacturer), alias = MAKER_ALIAS.find(([re]) => re.test(m0))?.[1];
+    const hay = norm(`${e.manufacturer} ${e.name}`) + (alias ? ` ${alias}` : ''), toks = hay.split(' ');
+    h = { hay, toks, colours: colourKeys(toks) };
+    hays.set(e, h);
+  }
+  return h;
 }
 function searchWith(all: Entry[], words: string[], limit: number, fuzzy: boolean): Entry[] {
   const scored: [number, Entry][] = [];
   for (const e of all) {
-    const m0 = norm(e.manufacturer), alias = MAKER_ALIAS.find(([re]) => re.test(m0))?.[1];
-    const hay = norm(`${e.manufacturer} ${e.name}`) + (alias ? ` ${alias}` : '');
-    const toks = fuzzy ? hay.split(' ') : [];
-    if (!words.every((w) => hay.includes(w) || (fuzzy && toks.some((t) => nearly(w, t))))) continue;
+    const { hay, toks, colours } = hayOf(e);
+    const got = words.map((w) => wordHit(w, hay, toks, colours, fuzzy));
+    if (got.some((x) => x === 0)) continue;
     const name = norm(e.name);
     let score = 0;
     if (name === words.join(' ')) score -= 100;
     if (name.startsWith(words[words.length - 1])) score -= 10;
     // (a whole word first, the maker most of all: "robe" is Robe before Robert Juliat, and a strobe,
-    // which only has it inside a word, comes last)
-    const tokens = hay.split(' '), maker = norm(e.manufacturer).split(' ');
-    for (const w of words) {
-      if (maker.includes(w)) score -= 30;
-      else if (tokens.includes(w)) score -= 20;
-      else if (tokens.some((t) => t.startsWith(w))) score -= 8;
+    // which only has it inside a word, comes last; another word for it after the word itself)
+    const maker = norm(e.manufacturer).split(' ');
+    words.forEach((w, i) => {
+      if (got[i] < 3) score += got[i] === 2 ? -15 : 5;
+      else if (maker.includes(w)) score -= 30;
+      else if (toks.includes(w)) score -= 20;
+      else if (toks.some((t) => t.startsWith(w))) score -= 8;
       else score += 15;
-    }
+    });
     if (e.source === 'ofl') score -= 1;            // richer descriptions: show them first on a tie
+    if (e.via) score += 2;                         // (the light under its own name before another name for it)
     scored.push([score + hay.length / 100, e]);
   }
   // A fixture in both libraries shows once: the Open Fixture Library one (it says more per mode),

@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { channels, expect, openConnected, patch, resetFake, selectAll, tab, test, openLibrary } from './helpers';
+import { channels, expect, openConnected, patch, resetFake, selectAll, tab, test, openLibrary, dimmerNeverFlashes } from './helpers';
 
 test.beforeEach(async ({ page }) => {
   await resetFake();
@@ -40,7 +40,15 @@ test('trying an unknown light starts gently: 40 % and a slow strobe, until Full 
   await ed.getByRole('button', { name: 'Check them on the fixture…' }).click();
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   await expect.poll(() => channels(0, 6)).toEqual([102, 102, 102, 102, 102, 0]);
-  for (let i = 0; i < 5; i++) await page.getByRole('button', { name: "That's right" }).click();
+  await page.getByRole('button', { name: "That's right" }).click();
+  // the dimmer's walk (R44-2): that channel at its real value, so its top (a strobe on cheap lights)
+  // is seen; the colours stay gentle. "It never flashes" only once it's been at the top
+  const never = page.getByRole('button', { name: 'It never flashes: next channel' });
+  await expect(never).toBeDisabled();
+  await page.getByLabel('Test value').fill('255');
+  await expect.poll(() => channels(0, 6)).toEqual([255, 102, 102, 102, 102, 0]);
+  await never.click();
+  for (let i = 0; i < 4; i++) await page.getByRole('button', { name: "That's right" }).click();
   await expect(page.getByText(/flashes, faster/)).toBeVisible();                   // (the strobe's turn)
   await page.getByLabel('Test value').fill('255');
   await expect.poll(() => channels(0, 6)).toEqual([102, 102, 102, 102, 102, 50]);
@@ -62,6 +70,7 @@ test('a type from a usual layout, checked on the light: right, something else, t
   // the dimmer tried: the light is white meanwhile, so there's something to see
   await expect.poll(() => channels(0, 6)).toEqual([255, 255, 255, 255, 255, 0]);
   await page.getByRole('button', { name: "That's right" }).click();
+  await dimmerNeverFlashes(page);
   await expect.poll(() => channels(0, 6)).toEqual([255, 255, 0, 0, 0, 0]);             // red: alone
   await page.getByRole('button', { name: 'Green', exact: true }).click();             // (it's green on this one)
   await page.getByRole('button', { name: 'Red', exact: true }).click();
@@ -212,7 +221,7 @@ test('Escape in the wizard keeps what was found; Escape in the editor asks first
   await ed.getByRole('button', { name: 'Find the channels on the fixture…' }).first().click();
   const wz = page.getByRole('dialog', { name: 'Find the channels' });
   await wz.getByRole('button', { name: 'Start', exact: true }).click();
-  for (const a of ['Dimmer', 'Red', 'Green']) await wz.getByRole('button', { name: a, exact: true }).click();
+  for (const a of ['Dimmer', 'Red', 'Green']) { await wz.getByRole('button', { name: a, exact: true }).click(); if (a === 'Dimmer') await dimmerNeverFlashes(page); }
   await expect(wz.getByRole('button', { name: 'Keep these 3, done' })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(wz).toBeHidden();

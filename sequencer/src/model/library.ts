@@ -1,6 +1,6 @@
 // Generic fixture types, built in. Most cheap hobby gear is one of these channel orders; the manual's
 // channel table says which. Anything else: the Open Fixture Library, a QLC+ .qxf, or the wizard.
-import type { PixelLayout, Channel, ChannelAttr, FixtureMode, FixtureType, Show } from './types';
+import type { PixelLayout, Channel, ChannelAttr, ChannelRange, FixtureMode, FixtureType, Show } from './types';
 import { layoutCells } from './pixelLayout';
 import { openFireworksType } from './pyro';
 
@@ -282,9 +282,38 @@ const SLOT_COLOURS: [RegExp, string][] = [
 export function slotColour(label: string): string | undefined { return SLOT_COLOURS.find(([re]) => re.test(label))?.[1]; }
 // A type made by hand, filled in where its ranges say more than its channels: the span of a channel
 // that shares its values, the colours of a wheel's slots named for one (in place; the type back)
-export function withSpans<T extends FixtureType>(t: T): T {
+// The part its ranges name for its job, whatever span it has now
+export const rangeSpan = (c: Channel) => spanFromRanges({ ...c, span: undefined });
+const sameSpan = (a?: [number, number], b?: [number, number]) => !!a && !!b && a[0] === b[0] && a[1] === b[1];
+// (a span that reaches into a range that flashes: full would strobe)
+const strobeIn = (c: Channel) => !!c.span && !!c.ranges?.some((r) => (r.kind === 'strobe' || /strob|flash|puls/i.test(r.label)) && r.from <= c.span![1] && r.to >= c.span![0]);
+// The span follows the ranges it came from (R44-1): named ranges changed ("0-127 dimmer, 128-255
+// strobe" put right on a "8-134 dimmer" channel), the span is worked out from them again, or goes
+// when they don't name one any more. A span that never came from the ranges (an importer's, set on
+// purpose) stays, unless the ranges now put a strobe inside it. `was`: the channel before the edit
+// (none: a new type, kept as it is unless its span reaches into a strobe). Before, a span once set
+// was never looked at again, and full sent 134 into the new "Strobe 128-255".
+export function respan(c: Channel, was?: Channel): void {
+  if (!SPAN_WORDS[c.attr]) return;
+  const sp = rangeSpan(c);
+  if (!was) {
+    if (!c.span) { if (sp) c.span = sp; }
+    else if (strobeIn(c)) { if (sp) c.span = sp; else delete c.span; }
+    return;
+  }
+  const same = was.attr === c.attr && JSON.stringify(was.ranges ?? []) === JSON.stringify(c.ranges ?? []);
+  if (same) { if (!c.span && sp) c.span = sp; return; }
+  if (sp) { c.span = sp; return; }
+  if (c.span && (!was.span || sameSpan(rangeSpan(was), was.span) || strobeIn(c))) delete c.span;
+}
+// `before`: the type as it was (its modes by name, else by place; channels by place), so an edit
+// to a channel's ranges moves its span with them
+export function withSpans<T extends FixtureType>(t: T, before?: FixtureType): T {
+  (t.modes ?? []).forEach((m, mi) => {
+    const bm = before?.modes?.find((x) => x.name === m.name) ?? before?.modes?.[mi];
+    (m.channels ?? []).forEach((c, ci) => respan(c, bm?.channels?.[ci]));
+  });
   for (const m of t.modes ?? []) for (const c of m.channels ?? []) {
-    const sp = spanFromRanges(c); if (sp) c.span = sp;
     if (c.attr === 'colorWheel' && c.ranges && !c.ranges.some((r) => r.color)) for (const r of c.ranges) {
       const col = slotColour(r.label);
       if (col && (r.kind === undefined || r.kind === 'other' || r.kind === 'slot')) { r.kind = 'slot'; r.color = col; }
@@ -323,6 +352,15 @@ export function shutAt(c: Channel): number | undefined {
   return c.ranges?.length && !c.ranges.some((x) => (x.kind === 'open' || x.kind === 'strobe') && x.from <= 0) ? 0 : undefined;
 }
 
+// A dimmer channel that strobes over part of its values ("8-134 dimmer, 135-239 strobe" on a cheap
+// head): its strobe range, when the light has no strobe or shutter channel of its own, so a strobe
+// from a look or the programmer uses it (R44-10). The whole light's dimmer only, not a cell's.
+export function dimStrobeOf(m: FixtureMode, c: Channel): ChannelRange | undefined {
+  if (c.attr !== 'intensity' || c.fine || c.cell !== undefined) return undefined;
+  const r = c.ranges?.find((x) => x.kind === 'strobe' && x.to > x.from);
+  return r && !m.channels.some((x) => x.attr === 'strobe' || x.attr === 'shutter') ? r : undefined;
+}
+
 // What a fixture can do, for showing the right controls.
 export function caps(m: FixtureMode | undefined) {
   const has = (...a: ChannelAttr[]) => !!m?.channels.some((c) => a.includes(c.attr));
@@ -334,7 +372,7 @@ export function caps(m: FixtureMode | undefined) {
     uv: has('uv'),
     cct: has('cct', 'warmWhite', 'coolWhite'),
     position: has('pan', 'tilt'),   // (a moving bar's heads too: their pan and tilt are cells')
-    strobe: has('strobe', 'shutter'),
+    strobe: has('strobe', 'shutter') || !!m?.channels.some((c) => dimStrobeOf(m, c)),
     beam: has('gobo', 'prism', 'zoom', 'focus', 'iris', 'frost'),
     fog: has('fog', 'haze'),
     // a hazer (haze, no fog channel): runs at a level all night, not in bursts, and the fog limit isn't its (R35-5)

@@ -53,9 +53,12 @@ export function restValues(chs: (Channel | undefined)[], i: number): number[] {
 // Gently, for a light nobody knows yet (in a living room, a strobe or a laser among them): what
 // makes light at 40 %, a channel not known yet at 40 % too, a strobe slow. `full`: as it is.
 export const GENTLE = 0.4, GENTLE_STROBE = 50;
-export function gentle(v: number[], chs: (Channel | undefined)[], step: number, full = false): number[] {
+// `real`: a channel sent as it is all the same (a dimmer's walk over its whole range, R44-2: at 40 %
+// the strobe half of a "dimmer / strobe" channel was never reached, the light looked like a plain dimmer)
+export function gentle(v: number[], chs: (Channel | undefined)[], step: number, full = false, real?: number): number[] {
   if (full) return v;
   return v.map((x, i) => {
+    if (i === real) return x;
     const a = chs[i]?.attr;
     if (chs[i]?.fine) return x;
     if (a === 'strobe') return Math.min(x, GENTLE_STROBE);
@@ -80,6 +83,13 @@ export function expectWords(c: Channel): string {
   };
   return w[c.attr] ?? '';
 }
+
+// ---- a dimmer's values (R44-2): where it's off, dims, flashes, is at full. To begin with the whole
+// channel dims; walked once to the top, a strobe or a full range found on the way is said there
+export const DIM_START: ChannelRange[] = [{ from: 0, to: 255, label: 'Dimmer', kind: 'other' }];
+// (nothing found on the way: a plain dimmer, no ranges)
+export const plainDimmer = (rs: ChannelRange[] | undefined) => !rs?.length || (rs.length === 1 && rs[0].from <= 0 && rs[0].to >= 255 && (rs[0].kind ?? 'other') === 'other');
+export const dimWalked = (c: Channel) => c.attr === 'intensity' && !c.fine && c.cell === undefined;
 
 // ---- a wheel's values
 export const kindFor = (a: ChannelAttr): ChannelRange['kind'] => (a === 'shutter' ? 'open' : 'slot');

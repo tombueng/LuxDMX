@@ -3,7 +3,7 @@
 // pinned commits hold), so this runs offline; values are read back from the fake LuxDMX.
 import type { Page } from '@playwright/test';
 import fs from 'node:fs';
-import { openConnected, channels, resetFake, selectAll, swatch, record, full, jumpTo, release, fixturesOnStage, tab, patch, test, expect, openLibrary } from './helpers';
+import { openConnected, channels, resetFake, selectAll, swatch, record, full, jumpTo, release, fixturesOnStage, tab, patch, test, expect, openLibrary, dimmerNeverFlashes } from './helpers';
 
 async function offlineLibraries(page: Page) {
   await page.route('https://cdn.jsdelivr.net/gh/OpenLightingProject/**', (r) => {
@@ -221,6 +221,7 @@ test('the channel wizard drives the real channels one by one', async ({ page }) 
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   await expect.poll(async () => (await channels(0, 12)).slice(9, 12)).toEqual([255, 0, 0]);     // channel 1 under test
   await page.getByRole('button', { name: 'Dimmer', exact: true }).click();
+  await dimmerNeverFlashes(page);
   await expect.poll(async () => (await channels(0, 12)).slice(9, 12)).toEqual([255, 255, 0]);   // dimmer stays up, channel 2 tested
   await page.getByLabel('Test value').fill('100');
   await expect.poll(async () => (await channels(0, 12))[10]).toBe(100);
@@ -584,6 +585,7 @@ test('the channel wizard: the fine one of the dimmer', async ({ page }) => {
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   await expect(page.getByRole('button', { name: /^The fine one of/ })).toHaveCount(0);     // nothing before it yet
   await page.getByRole('button', { name: 'Dimmer', exact: true }).click();
+  await dimmerNeverFlashes(page);
   await page.getByRole('button', { name: 'The fine one of Dimmer' }).click();
   await page.getByRole('button', { name: 'Red', exact: true }).click();
   await expect(page.getByLabel('Channel 2 function')).toHaveValue('intensity');
