@@ -5,7 +5,7 @@ import { app, BACK_TIME } from '../app.svelte';
 import { ui } from './ui.svelte';
 import { dutyOf, FOG_DUTY } from '../model/fogDuty';
 import { HAZE_MAX, hazeMaxOf } from '../model/haze';
-import { FLASH_HZ, SAFE_HZ } from '../engine/flashLimit';
+import { FLASH_HZ, NO_STROBE_LIMIT, SAFE_HZ, strobeMaxOf } from '../engine/flashLimit';
 
 const pct = (v: string) => { const n = Number(v.trim().replace(/%$/, '')); return v.trim() === '' ? 100 : Number.isFinite(n) && n >= 0 && n <= 100 ? n : NaN; };
 const check = (v: string) => (Number.isNaN(pct(v)) ? 'A percentage from 0 to 100 (empty: no limit)' : '');
@@ -26,15 +26,16 @@ export async function askGroupMax(id: string) {
 
 // The strobe limit in flashes a second (R41-2): no light starts a flash sooner than 1 / limit after
 // its last, whatever asks (engine/flashLimit.ts). Stored as a share of 20 a second (strobeMax).
-// Over 3 a second (photosensitivity guidance) it asks once more and says why.
-export const strobeHzSaid = (m: number | undefined) => (m === undefined ? '' : `${+(m * FLASH_HZ).toFixed(1)} a second`);
+// Over 3 a second (photosensitivity guidance) it asks once more and says why. Every show starts at 3
+// a second (R45-2): not set is that; "no limit" is stored as 1, on purpose.
+export const strobeHzSaid = (m: number | undefined) => { const v = strobeMaxOf(m); return v >= 1 ? 'no limit' : v <= 0 ? 'no strobe' : `${+(v * FLASH_HZ).toFixed(1)} a second`; };
 export async function askStrobeMax() {
-  const s = app.show.settings;
+  const s = app.show.settings, now = strobeMaxOf(s.strobeMax);
   const parse = (x: string) => { const t = x.trim().replace(/\s*(\/s|a second|hz)$/i, ''); if (t === '') return Infinity; const n = Number(t.replace(',', '.')); return Number.isFinite(n) && n >= 0 && n <= FLASH_HZ ? n : NaN; };
-  const v = await ui.ask('Strobe at most', s.strobeMax !== undefined ? String(+(s.strobeMax * FLASH_HZ).toFixed(1)) : '', {
+  const v = await ui.ask('Strobe at most', now < 1 ? String(+(now * FLASH_HZ).toFixed(1)) : '', {
     label: 'Flashes a second (0 to 20)', ok: 'Set the limit', empty: true,
     check: (x) => (Number.isNaN(parse(x)) ? 'Flashes a second, 0 to 20 (empty: no limit)' : ''),
-    body: `No light starts a flash sooner than this allows after its last one, whatever a look, an effect, a chase or a tapped button asks. ${SAFE_HZ} a second is what photosensitivity guidance asks for (a DJ show starts there). 0: no strobe at all. Empty or 20: no limit.` });
+    body: `No light starts a flash sooner than this allows after its last one, whatever a look, an effect, a chase, the Drop or a tapped button asks. ${SAFE_HZ} a second is what photosensitivity guidance asks for, and where every show starts. 0: no strobe at all. Empty or 20: no limit.` });
   if (v === null) return;
   const hz = parse(v);
   if (Number.isNaN(hz)) return;
@@ -42,9 +43,9 @@ export async function askStrobeMax() {
     `${Number.isFinite(hz) ? `${hz} flashes a second` : 'No limit'} is over what photosensitivity guidance asks for (about ${SAFE_HZ} a second). Flashing faster can bring on a seizure in someone with photosensitive epilepsy, and the audience isn't asked. Only when you know the room.`,
     Number.isFinite(hz) ? `Allow ${hz} a second` : 'Take the limit away', true))) return;
   app.checkpoint();
-  if (!Number.isFinite(hz) || hz >= FLASH_HZ) delete s.strobeMax; else s.strobeMax = Math.round(hz * 10) / 10 / FLASH_HZ;
+  if (!Number.isFinite(hz) || hz >= FLASH_HZ) s.strobeMax = NO_STROBE_LIMIT; else s.strobeMax = Math.round(hz * 10) / 10 / FLASH_HZ;
   app.markDirty(0);
-  ui.toast(s.strobeMax !== undefined ? (s.strobeMax > 0 ? `Lights flash at most ${strobeHzSaid(s.strobeMax)}` : 'No strobe at all now') : 'No strobe limit now', 3000);
+  ui.toast(s.strobeMax < 1 ? (s.strobeMax > 0 ? `Lights flash at most ${strobeHzSaid(s.strobeMax)}` : 'No strobe at all now') : 'No strobe limit now', 3000);
 }
 
 // How long the programmer takes to change a light: a Clear, a colour from a palette, an edit put

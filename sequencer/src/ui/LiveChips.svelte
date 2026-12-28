@@ -17,9 +17,15 @@
   import { dutyOf } from '../model/fogDuty';
   import { kindOf } from '../app/platform';
 
-  let { narrow, shown, songAt, fresh, freshNames, onaddnew, onsound }: {
-    narrow: boolean; shown: boolean; songAt: number; fresh: Widget[]; freshNames: string; onaddnew: () => void; onsound: () => void;
+  import { askStrobeMax, strobeHzSaid } from './limits';
+  import { strobeMaxOf } from '../engine/flashLimit';
+
+  let { narrow, shown, songAt, fresh, freshNames, onaddnew, onsound, strobes = false }: {
+    narrow: boolean; shown: boolean; songAt: number; fresh: Widget[]; freshNames: string; onaddnew: () => void; onsound: () => void; strobes?: boolean;
   } = $props();
+  // the strobe limit, on a page with something that strobes (R45-2): every show has one (3 a second
+  // unless set), a tap changes it; locked or play only it's only said
+  const strobeLim = $derived(strobeMaxOf(app.show.settings.strobeMax));
 
   // The timeline is playing towards a machine moment (confetti, flames, sparks, CO2) while they're
   // safe: said a minute and a half before it comes, so it isn't a surprise that nothing fires (or
@@ -172,6 +178,12 @@
   <button class="chip nextup" onclick={() => (ui.modal = 'schedule')} oncontextmenu={(e) => { e.preventDefault(); if (!app.locked) ui.openMenu(e, pauseItems()); }} title="The timetable, next: {upAt}{upcoming.entry.sun ? ` (${upcoming.entry.sun === 'set' ? 'sunset' : 'sunrise'})` : ''} {actionText(app.show, upcoming.entry.do)} (right-click to pause it)">
     <Icon name="clock" size={14} />{#if narrow}{upAt}{:else}{actionShort(app.show, upcoming.entry.do)} · {inWords(upcoming.when, new Date(nowMs)).replace(/^at /, '')}{/if}</button>
 {/if}
+{#if strobes}
+  {@const said = strobeLim >= 1 ? 'no limit' : strobeLim <= 0 ? 'none' : `≤ ${+(strobeLim * 20).toFixed(1)}/s`}
+  {#if app.locked || app.playOnly}<span class="chip nextup strobelim" class:open={strobeLim >= 1} role="status" title="Strobe limit: {strobeHzSaid(app.show.settings.strobeMax)}">Strobe {said}</span>
+  {:else}<button class="chip nextup strobelim" class:open={strobeLim >= 1} onclick={() => void askStrobeMax()} aria-label="Strobe limit: {strobeHzSaid(app.show.settings.strobeMax)}. Change it"
+    title="No light flashes faster than this, whatever the Drop, a strobe flash or an effect asks ({strobeHzSaid(app.show.settings.strobeMax)}; every show starts at 3 a second, photosensitivity guidance). Click to change it">Strobe {said}</button>{/if}
+{/if}
 {#if hazing.length}
   <span class="chip haze" title="A fog or haze machine is running from a cue">
     <Icon name="fog" size={14} />{#if !narrow}<span>{hazing.length > 1 ? `${hazing.length} fog machines on` : hazeOnly ? 'Haze on' : 'Fog on'}</span>{/if}
@@ -194,6 +206,7 @@
   .chip.nextup.song.nomusic { color: var(--orange); border-color: color-mix(in srgb, var(--orange) 45%, transparent); }
   .chip.nextup.sound[aria-pressed='true'] { color: var(--text); }
   .chip.nextup.sound.off { border-style: dashed; text-decoration: line-through; }
+  .chip.nextup.strobelim.open { color: var(--orange); border-color: color-mix(in srgb, var(--orange) 45%, transparent); }
   .chip.nextup.fresh { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
   .chip.nextup.blind { color: var(--blue-ink, #9fc0ff); border-color: #6aa2ff66; }
   .chip.nextup.clockf { color: var(--green); border-color: #45d85c66; } .chip.nextup.clockf.warn { color: var(--orange); border-color: color-mix(in srgb, var(--orange) 45%, transparent); }

@@ -46,6 +46,7 @@ describe('the engine', () => {
   const rig = () => {
     const s: Show = { ...emptyShow(), fixtures: [{ id: 'a', name: 'a', typeId: 'gen-dimmer', mode: '', universe: 0, address: 1, x: 0, y: 0 }],
       cueLists: [{ id: 'L', name: 'L', cues: [cue({ a: { intensity: 1 } })], end: 'stop' } as CueList] };
+    s.settings.strobeMax = 1;             // (not about the strobe limit: none, on purpose; 3 a second is every show's default, R45-2)
     const e = new Engine(() => s, () => 0);
     e.go('L');
     return { e, out: () => e.tick().frames.get(0)![0] };

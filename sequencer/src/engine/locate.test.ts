@@ -28,6 +28,8 @@ function rig(): Show {
   );
   s.effects.push({ id: 'fx', name: 'Pulse', kind: 'pulse', fixtures: ['p3', 'p4'], params: { tempo: true, speed: 4 } } as never);
   s.settings.bpm = 120;
+  // (not about the strobe limit: none, set on purpose; every show has 3 a second unless it says, R45-2)
+  s.settings.strobeMax = 1;
   s.timeline = { duration: 30, bpm: 120, offset: 0, items };
   return s;
 }
@@ -94,6 +96,7 @@ describe('a place in the song', () => {
     for (const d of DEMOS) {
       const show = d.build(CATALOG.find((c) => c.id === d.song) as never);
       if (!show.timeline?.items.length) continue;
+      show.settings.strobeMax = 1;           // (a jump's frame, not the strobe limit's memory, R45-2)
       const end = show.timeline.duration, spots = Array.from({ length: 12 }, (_, i) => ((i + 0.37) / 12) * end), r = new Rig(show);
       const fresh = spots.map((t) => new Rig(show).go(t));
       let ms = 0;

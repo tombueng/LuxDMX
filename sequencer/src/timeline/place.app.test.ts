@@ -15,6 +15,7 @@ async function setup() {
   smallShow(app);
   app.show.fixtures.push({ id: 'fl', name: 'Flame', typeId: 'gen-flame', mode: '', universe: 0, address: 10, x: 0.3, y: 0.9 });
   app.show.timeline = { duration: 20, bpm: 120, offset: 0, items: [goto('a', 1, 'c2'), moment('b', 5, 'blinder', 2), moment('c', 10, 'flame', 1), moment('d', 14, 'fog', 2)], levels: { L: [[0, 0.5], [20, 0.5]] } };
+  app.show.settings.strobeMax = 1;        // (not about the strobe limit: none, on purpose; 3 a second is every show's default, R45-2)
   app.checkpoint();
   app.armMachines(true);
   const at = (t: number) => { app.timeline.scrub(t); app.timeline.scrubEnd(t); h.tick(2); return h.sent.at(-1)?.data ?? []; };

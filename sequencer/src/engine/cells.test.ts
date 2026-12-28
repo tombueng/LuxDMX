@@ -21,6 +21,8 @@ const BAR4: FixtureType = { id: 't-bar4', manufacturer: 'X', model: 'Bar 4', sou
 
 function rig(fixtures: Fixture[], lists: CueList[] = [], presets: Preset[] = []) {
   const show: Show = { ...emptyShow(), fixtures, cueLists: lists, presets };
+  // (not about the strobe limit: none, set on purpose; every show has 3 a second unless it says, R45-2)
+  show.settings.strobeMax = 1;
   show.fixtureTypes.push(BAR4);
   let t = 0;
   const e = new Engine(() => show, () => t);

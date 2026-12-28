@@ -55,6 +55,7 @@ describe('R26-12 the strobe blink on lights with no strobe channel', () => {
     let t = 0;
     const s = emptyShow();
     s.fixtures = [{ id: 'b', name: 'B', typeId: 'gen-bar8', mode: '', universe: 0, address: 1, x: 0.5, y: 0.5 }];
+    s.settings.strobeMax = 1;             // (the blink's evenness at the Drop's own speed: no limit, R45-2)
     const e = new Engine(() => s, () => t);
     e.live = { b: { intensity: 1, color: { r: 1, g: 1, b: 1 }, strobe: 0.85 } };
     const lv: number[] = [];

@@ -290,6 +290,7 @@ describe('R32-9 Check the patch walks the colours', () => {
   it('the highlighted light shows the step\'s colour on the wire: red is red, not the white every mode shows', async () => {
     const { app, tick } = await freshApp();
     app.show.fixtures.push({ id: 'a', name: 'PAR 1', typeId: 'gen-drgbsms', mode: '', universe: 0, address: 1, x: 0.5, y: 0.5 } as never);
+    app.show.settings.strobeMax = 1;      // (not about the strobe limit: none, on purpose; 3 a second is every show's default, R45-2)
     app.rev++;
     app.selected = ['a']; app.highlight = true; app.highlightSolo = true;
     const wire = () => { for (let k = 0; k < 4; k++) tick(); return [...(app.frames.get(0) ?? [])].slice(0, 4); };

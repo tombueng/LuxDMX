@@ -3,7 +3,7 @@
 // after its last one, whatever made it, after an hour of running and with the tempo moving.
 import { describe, expect, it } from 'vitest';
 import { Engine, OUT_FPS } from './engine/engine';
-import { FlashGate, blinkFloor, limitHz, strobeChannelShare, SAFE_HZ } from './engine/flashLimit';
+import { FlashGate, blinkFloor, limitHz, strobeChannelShare, SAFE_HZ, strobeMaxOf } from './engine/flashLimit';
 import { emptyShow } from './model/format';
 import type { Show } from './model/types';
 import { DJ_STROBE_MAX } from './ui/myRigStart';
@@ -64,11 +64,13 @@ describe('R41-2 strobe limit: a hard gap between flashes', () => {
   });
   it('a fast chase on two lights is held to the limit per light', () => {
     const chase = { id: 'ch', name: 'Chase', kind: 'chase', fixtures: ['p0', 'p1'], params: { speed: 0.25, tempo: true, size: 1, spread: 1, level: 1 } } as Show['effects'][number];
-    const free = rig(undefined, [chase], 2), held = rig(0.15, [chase], 2);
+    const free = rig(1, [chase], 2), held = rig(0.15, [chase], 2), dflt = rig(undefined, [chase], 2);
     const fo = onsets(free, 10, 20), ho = onsets(held, 10, 20);
     expect(minGap(fo)).toBeLessThan(1 / 3);              // control: 4 a second each
     expect(minGap(ho)).toBeGreaterThanOrEqual(1 / 3 - 1e-6);
     expect(minGap(onsets(held, 30, 20, 1))).toBeGreaterThanOrEqual(1 / 3 - 1e-6);
+    // (a show that says nothing: the same 3 a second, the default for every show, R45-2)
+    expect(minGap(onsets(dflt, 10, 20))).toBeGreaterThanOrEqual(1 / 3 - 1e-6);
   });
   it('Blackout tapped on and off fast: the lights come back no sooner than the limit allows', () => {
     const r = rig(0.15, [], 1, { p0: { intensity: 1 } });
@@ -86,8 +88,8 @@ describe('R41-2 strobe limit: a hard gap between flashes', () => {
     expect(r.at(2.075)[0]).toBe(0);                     // 50 ms after: too soon
     expect(r.at(2.025 + 1 / 3 + 0.01)[0]).toBe(255);    // then on
   });
-  it('without a limit nothing is held (control)', () => {
-    const r = rig(undefined, [], 1, { p0: { intensity: 1 } });
+  it('without a limit (1, set on purpose) nothing is held (control)', () => {
+    const r = rig(1, [], 1, { p0: { intensity: 1 } });
     for (let k = 0; k < 40; k++) r.at(1 + k / OUT_FPS);
     r.e.blackout = true; r.at(2); r.e.blackout = false;
     expect(r.at(2.025)[0]).toBe(255);
@@ -99,6 +101,8 @@ describe('R41-2 strobe limit: a hard gap between flashes', () => {
     expect(limitHz(0.15)).toBeCloseTo(3);
     expect(limitHz(1)).toBe(Infinity);
     expect(limitHz(undefined, 0.25)).toBeCloseTo(5);
+    expect(limitHz(strobeMaxOf(undefined))).toBeCloseTo(3);   // (a show's own: not set is 3 a second, R45-2)
+    expect(limitHz(strobeMaxOf(1))).toBe(Infinity);
     expect(strobeChannelShare(3)).toBeCloseTo(2 / 24);
     expect(strobeChannelShare(Infinity)).toBe(1);
     expect(strobeChannelShare(0)).toBe(0);
