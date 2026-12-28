@@ -21,7 +21,7 @@
   import { bindingLabel, enableMidi, learnMidi, midiSupported, sameBinding } from '../input/midi';
   import Fader from './Fader.svelte';
   import { listRiskOf } from './risk';
-  import { isMachine, RISK_LABEL, RISK_SHORT } from '../model/safety';
+  import { isMachine, MARK_TITLE, RISK_LABEL, RISK_SHORT } from '../model/safety';
   import type { ChannelAttr, Color, NumAttr } from '../model/types';
   import { selection } from './selection.svelte';
   import StageView from './StageView.svelte';
@@ -403,7 +403,8 @@
           <span class="num">{pbank * PPER + i + 1}</span>
           {@render midiBtn(`list:${l.id}`, l.name)}
           <!-- (a short mark on a strip this narrow, the whole of it in its title) -->
-          {#if risk !== 'light'}<span class="chip risk {risk}" class:armed={app.sfxArmed && (risk === 'hazard' || risk === 'once')} aria-label="{RISK_LABEL[risk]}{risk === 'hazard' || risk === 'once' ? (app.sfxArmed ? ', armed' : ', safe') : ''}" title="{RISK_LABEL[risk]}{risk === 'hazard' || risk === 'once' ? (app.sfxArmed ? ': armed' : ': safe, not armed') : ''}">{RISK_SHORT[risk]}</span>{/if}
+          {#if l.cues.some((c) => c.pyro?.length)}<span class="chip risk hazard pyro" class:armed={app.sfxArmed} aria-label="Fires pyro{app.sfxArmed ? ', armed' : ', safe'}" title={MARK_TITLE.pyro}>pyro</span>
+          {:else if risk !== 'light'}<span class="chip risk {risk}" class:armed={app.sfxArmed && (risk === 'hazard' || risk === 'once')} aria-label="{RISK_LABEL[risk]}{risk === 'hazard' || risk === 'once' ? (app.sfxArmed ? ', armed' : ', safe') : ''}" title="{RISK_LABEL[risk]}{risk === 'hazard' || risk === 'once' ? (app.sfxArmed ? ': armed' : ': safe, not armed') : ''}">{RISK_SHORT[risk]}</span>{/if}
           <Fader label="{l.name} fader" height={vh <= 820 ? 76 : 130} dblFull={false} value={s?.running ? s.master : 0} onset={(v) => (v > 0.03 && !s?.running ? playing(l, () => app.playbackFader(l.id, v)) : app.playbackFader(l.id, v))} />
           <!-- (its cues, numbered: one tapped goes there, as the cue list window on a desk) -->
           <button class="name ghost" onclick={(e) => cuesOf(l, e)} title="{l.name}: its cues (pick one to go to it)" aria-label="Cues of {l.name}">{l.name}</button>

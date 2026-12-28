@@ -409,7 +409,8 @@ export type FixtureKind = 'mover' | 'bar' | 'fog' | 'sfx' | 'laser' | 'strobe' |
 export function lightName(t: FixtureType | undefined): string {
   const m = modeOf(t, ''), k = kindOf(m), c = caps(m);
   if (t && t.source !== 'generic') return t.model;
-  if (m?.pyro) return 'Pyro';
+  // (a pyro node by what it is, numbered by Add: "OpenFireworks 1"; "Pyro" read like any light, R47-10)
+  if (m?.pyro) return 'OpenFireworks';
   // (a pixel strip is a strip, not a "Bar", R39-10; a ring, a disc or a matrix by what it is)
   const lay = m?.layout;
   if (k === 'bar' && t?.id.startsWith('gen-strip')) return 'Strip';

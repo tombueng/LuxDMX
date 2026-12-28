@@ -28,7 +28,7 @@ export interface Face {
   fader?: { v: number; text: string };
   burst?: number;                 // fog: seconds of the burst button next to it
   fx?: { kind: string; params: Record<string, unknown>; bpm: number };   // an effect's preview
-  risk?: 'once' | 'hazard' | 'winch';  // it fires confetti (once), flames, sparks or CO2, or moves a winch (ui/risk.ts)
+  risk?: 'once' | 'hazard' | 'winch' | 'pyro';  // it fires confetti (once), flames, sparks or CO2, or moves a winch (ui/risk.ts)
   safe?: boolean;                 // on, but the machines aren't armed: nothing fires (it lit up as if it did)
 }
 

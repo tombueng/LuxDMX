@@ -301,7 +301,13 @@
     if (shape) { count = 1; if (t?.source === 'generic') name = shape.kind === 'matrix' ? 'Matrix' : shape.rings.length > 1 ? 'Disc' : 'Ring'; }
     // a pyro node: one, on a universe of its own (100 by default, Art-Net 100 / sACN 101), never in
     // the lights' universe (model/pyro.ts DEFAULT_UNIVERSE)
-    if (isPyro(modeOf(t, ''))) { count = 1; universe = DEFAULT_UNIVERSE; address = null; return; }
+    // (named with its number from the start, "OpenFireworks 1", R47-10)
+    if (isPyro(modeOf(t, ''))) {
+      count = 1; universe = DEFAULT_UNIVERSE; address = null;
+      const n = Math.max(0, ...app.show.fixtures.map((f) => Number(/^OpenFireworks (\d+)$/.exec(f.name)?.[1] ?? 0)));
+      name = `OpenFireworks ${n + 1}`;
+      return;
+    }
     // (the box said where its pixel port is: a pixel light goes there, the first free universes on
     // it; a DMX light picked after one leaves the pixel port for a DMX output, R39-4)
     const u = app.boxUnis(), m = modeOf(t, given ? mode : '');
@@ -388,8 +394,10 @@
         const made = g ?? app.show.groups[app.show.groups.length - 1];
         if (laid && asSurface) made.surface = { at: surfaceFromPlan(app.show, made, (x) => app.modeOf(x)) };
       }
-      const addedLamps = app.selected.filter((x) => app.kinds[x] !== 'fog' && app.kinds[x] !== 'sfx' && app.kinds[x] !== 'laser');
-      ui.toast(cues ? `Added ${n} × ${name}. In your ${cues} look${cues === 1 ? '' : 's'} they do what ${src!.name} does (Ctrl+Z takes it back)` : `Added ${n} × ${name}${split}${n < want ? `; ${want - n} didn't fit` : ''}`, 8000, addedLamps.length ? { label: n > 1 ? 'Set them up' : 'Set it up', run: () => setThemUp(addedLamps) } : undefined);
+      // (a lamp's aim and setup; never for a pyro node, which gets the way to fire it instead, R47-10)
+      const addedLamps = app.selected.filter((x) => app.kinds[x] !== 'fog' && app.kinds[x] !== 'sfx' && app.kinds[x] !== 'laser' && !isPyro(app.modeOf(x)));
+      const pyroAdded = app.selected.some((x) => isPyro(app.modeOf(x)));
+      ui.toast(cues ? `Added ${n} × ${name}. In your ${cues} look${cues === 1 ? '' : 's'} they do what ${src!.name} does (Ctrl+Z takes it back)` : `Added ${n} × ${name}${split}${n < want ? `; ${want - n} didn't fit` : ''}`, 8000, addedLamps.length ? { label: n > 1 ? 'Set them up' : 'Set it up', run: () => setThemUp(addedLamps) } : pyroAdded ? { label: 'How to fire it', run: () => (ui.modal = 'pyro') } : undefined);
       onclose();
       // (the keyboard goes on in the fixture list, the new lights selected there: Ctrl+A, the
       // arrows; the button that opened this may be gone, "Add your first lights")

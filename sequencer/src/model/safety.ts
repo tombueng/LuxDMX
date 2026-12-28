@@ -229,13 +229,17 @@ export function listRisk(show: Pick<Show, 'cueLists'>, id: string, machineOf?: M
 // What a card, a tile or a moment is marked with: confetti (1×), a machine that fires (flames,
 // sparks, CO2), or a winch that moves scenery (a curtain, a drop, a hoist: dangerous too, it waits
 // for Arm as well, but nothing goes bang, and a play's every scene change moves one)
-export type Mark = '' | 'once' | 'hazard' | 'winch';
+// 'pyro' (R47-9): a cue or a moment that fires jacks of a pyro node, above all the others
+export type Mark = '' | 'once' | 'hazard' | 'winch' | 'pyro';
 export const MARK_TITLE: Record<Exclude<Mark, ''>, string> = {
   hazard: 'Fires a machine (flames, sparks or CO2) or runs a laser: only while armed',
   once: 'Fires confetti (once): only while armed',
   winch: 'Moves scenery on a winch (a curtain, a drop, a hoist): only while armed',
+  pyro: 'Fires pyro (jacks of an OpenFireworks node): only from a GO, on stage, with Arm on',
 };
-export const MARK_SHORT: Record<Exclude<Mark, ''>, string> = { hazard: 'fires a machine', once: 'fires once', winch: 'moves a winch' };
+export const MARK_SHORT: Record<Exclude<Mark, ''>, string> = { hazard: 'fires a machine', once: 'fires once', winch: 'moves a winch', pyro: 'fires pyro' };
+// A pyro node in the patch (R47-9): not a harmless light, said on its row in words
+export const PYRO_CHIP = { short: 'pyro', label: 'Pyro node', hint: 'Its jacks fire real pyro: only from a GO on a cue or a moment that has them, on stage, with Arm on, and the node armed in its own page. Never from the programmer, a fader or a button.' };
 
 export const RISK_LABEL: Record<Risk, string> = {
   light: 'Light',

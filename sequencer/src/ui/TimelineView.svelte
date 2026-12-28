@@ -569,6 +569,7 @@
     if (isCrowd(i)) return '';
     const a = i.do;
     if (a.do === 'burst') return HAZARD.has(a.attr) ? 'hazard' : a.attr === 'confetti' ? 'once' : '';
+    if (a.do === 'pyro') return a.shots.length ? 'pyro' : '';
     if (a.do !== 'goto' && a.do !== 'start' && a.do !== 'go') return '';
     const l = app.show.cueLists.find((x) => x.id === a.list), c = a.do === 'goto' ? l?.cues.find((x) => x.id === a.cue) : undefined;
     return c ? cueMarkOf(app.show, c, app.showRev) : l && a.do !== 'goto' ? listMarkOf(app.show, l, app.showRev) : '';
@@ -950,7 +951,7 @@
                   ondblclick={() => { if (!isCrowd(it) && it.do.do === 'goto') changeLook(it); }}
                   aria-label="{label} at {clockOf(it.at)}{mark ? `, ${MARK_SHORT[mark]}` : ''}"
                   title="{label} at {clockOf(it.at)}{mark ? ` (${MARK_SHORT[mark]})` : ''}: drag (or the arrow keys) to move{it.len !== undefined ? ', its end (or Alt+arrows) for its length' : ''}, right-click for more">
-                  {#if mark === 'hazard'}<span class="mark hazard" aria-hidden="true"><Icon name="warn" size={12} /></span>{:else if mark === 'once'}<span class="mark once" aria-hidden="true">1×</span>{:else if mark === 'winch'}<span class="mark winch" aria-hidden="true">⇅</span>{/if}
+                  {#if mark === 'hazard' || mark === 'pyro'}<span class="mark hazard" class:pyro={mark === 'pyro'} aria-hidden="true"><Icon name="warn" size={12} /></span>{:else if mark === 'once'}<span class="mark once" aria-hidden="true">1×</span>{:else if mark === 'winch'}<span class="mark winch" aria-hidden="true">⇅</span>{/if}
                   <span class="t">{label}</span>
                   {#if it.len !== undefined}<!-- svelte-ignore a11y_no_static_element_interactions -->
                     <span class="end" onpointerdown={(e) => itemDown(e, it, true)}></span>{/if}
