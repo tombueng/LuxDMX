@@ -40,6 +40,13 @@ LuxDMX Link (the Art-Net / sACN helper) is in `link/` (Go, no dependencies):
 offers in "Get LuxDMX Link". `public/link/` isn't in git: `npm run build:release` builds Link and
 then the app, so a deployed site has the downloads next to it.
 
+The Open Fixture Library index (`public/ofl/index.json`, what the Add dialog searches) is built by
+`node scripts/build-ofl-index.mjs [commit]` from GitHub, or `--local <dir> <commit>` from a checkout
+of the library at that commit (no network). It counts a mode's channels as the light has them (a
+matrix mode's repeats expanded: the SonicPulse bar's 39), and keeps the library's redirects (a light
+under another brand or an old name) as entries of their own pointing to the light they are (`to`,
+`tn`, `why`), so the name on the box is found too (R44-4, R44-6).
+
 ## The layout
 
 | Folder | What's in it |

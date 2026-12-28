@@ -56,7 +56,13 @@ welcome instead, which says the demos have strobes, blinders and music and start
 - **Box to light**: a small drawing of the chain and the steps: power, one DMX cable (XLR) from the
   box's DMX out to the first light's in and on from light to light (up to 32, no Y-splits), a
   terminator (120 ohm) in the last light's out, each light's address and mode as the patch says,
-  then connect and Go on stage; **Check them one by one** from there.
+  then connect and Go on stage; **Check them one by one** from there. Below it, *Someone's DMX desk
+  on the same line*: one controller per DMX line (a desk and the box on one chain flicker, the
+  lights jump between the two, and the box can't hear the desk, so the app can't see it). To try a
+  light on the desk, take the box's cable out (or Hand over) and plug the desk in; both at once
+  needs a DMX merger or a splitter/merger, not a Y-cable; for a desk with 16-channel fixture buttons
+  patch the lights at 1, 17, 33... (*Patch the N selected…*, *Gap between them* 16 minus the light's
+  channels) so desk button N is light N. Ctrl+K finds it ("desk", "two controllers", "flicker").
 - **Nothing lights up**: what the app can see for itself, each with a tick or a cross and a button
   that fixes it (lights in the patch, the box connected, on stage or blind or handed over, the
   master and Blackout, whether a box plays the universes the lights are on), then what only the
@@ -279,7 +285,11 @@ graphics driver, a VM: it drew one frame a second and GO came late); the 3D butt
    **Show it off** (in the stage's header while nothing is placed on the song yet, or Ctrl+K; never on a locked page): a
    little show on whatever is patched, right now. It makes looks if there are none, places them on
    the demo beat's parts (your own song if one is loaded), switches to 3D (on the small pub stage when it's a few lights and no room was picked) and plays. Undo takes the
-   looks off the song again, Pause stops it.
+   looks off the song again, Pause stops it. It's busy on purpose: a new look every 2 bars on the
+   big parts and every 4 on the others, the heads moving on every part but the intro and the outro,
+   and on the demo beat it starts two bars before the first drop. With moving heads or a pixel bar
+   and no band about (no band name, no band on the 3D stage) the looks it makes are the DJ's (heads
+   moving, chases along the bars), not the band's starter looks. Same lights, same show every time.
 3. **Select lights and set them** (on the stage Shift or Ctrl adds to the selection, lights on one spot of the plan (shelves above each other) come one after the other as you click again, in the fixture list Shift picks a range and Ctrl adds one; on a touch screen, **+ Add** on the stage adds) in the programmer on the right: intensity, colour (presets or
    the wheel), position for moving heads, and every other channel under "All channels". The
    number next to a slider takes a typed value too (click it: 37 %, a channel at 127). A channel
@@ -1081,7 +1091,10 @@ Three more demos come with their own room on the 3D stage:
   the show. Only a box added after the old address went quiet counts as that: two boxes that were
   connected together, or were both in the show already, are two boxes, even with the same name and
   universes (two stages with boxes straight out of the box). One of them going quiet gets its red bar
-  and the top bar says **Box lost**, never "it's at the other address now". A box that gets nothing
+  and the top bar says **Box lost**, never "it's at the other address now". With newer box firmware
+  each box says its own id (its factory MAC), and then that decides it: the same box at a new address
+  is said as moved even with another name or other universes, and another box never is, however
+  alike. Older firmware gets the rules above. A box that gets nothing
   is never covered by another box playing the same universes either: the red bar comes.
   Two boxes with the same name are said once when the second connects (*Two boxes here are called
   …*: give one another name in its settings, the Art-Net short name), and two boxes playing the same
@@ -1098,7 +1111,9 @@ Three more demos come with their own room on the 3D stage:
   had (fog and the machines off), so when the network is back the first thing through is that look
   and then the newest one, not the looks of the last seconds one after the other. (The box's own
   page still sends one stale frame every 2 seconds while it waits; a firmware update stops that, see
-  the open points in DESIGN.md.) When it's this computer that can't keep up (a 3D stage
+  the open points in DESIGN.md. With that newer firmware the box page says the stall itself, after 3
+  seconds without an answer, and since when: the bar comes sooner and stays one bar while the box
+  page opens a new connection every few seconds.) When it's this computer that can't keep up (a 3D stage
   on a laptop without much of a graphics card takes everything, the box's little window with it), it
   says **This computer is too busy** instead, with **Show the stage in 2D** and **Draw it simpler**.
   With a thousand or more pixels in short bars the plan, one shape per pixel, is the heavy view:
