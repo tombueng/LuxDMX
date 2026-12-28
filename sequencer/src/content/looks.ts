@@ -84,7 +84,9 @@ export function starterLooks(show: Show, caps: (id: string) => RigCaps, newId: (
   const list: CueList = { id: newId('l'), name, cues: [], end: 'stop' };
   const effects: Effect[] = [];
   // the heads, left to right (a fan goes out from the middle by where each hangs), and their moves
-  const heads = fx.filter((f) => caps(f.id).position), hx = heads.map((f) => f.x), h0 = Math.min(...hx), h1 = Math.max(...hx);
+  // (by where they hang, left to right; two on the same spot by their order in the patch)
+  const heads = fx.filter((f) => caps(f.id).position);
+  const rank = new Map([...heads].map((f, i) => ({ f, i })).sort((a, b) => a.f.x - b.f.x || a.i - b.i).map(({ f }, k) => [f.id, heads.length > 1 ? k / (heads.length - 1) - 0.5 : 0]));
   const moves = new Map<string, string>();
   const moveFor = (k: keyof typeof HEAD_FX): string => {
     let id = moves.get(k);
@@ -109,7 +111,7 @@ export function starterLooks(show: Show, caps: (id: string) => RigCaps, newId: (
         Object.assign(v, aimValues(show, f.id, look.crowd ? c.aim?.crowd : c.aim?.stage, !!look.crowd, { pan: 0.5, tilt: look.tilt ?? 0.62 }));
         // (fanned out or crossed: each head a little to its side of where it aims, by where it hangs;
         // the pan only, the tilt stays on the venue's Stage or Audience)
-        const fan = look.heads?.fan, at = h1 > h0 ? (f.x - h0) / (h1 - h0) - 0.5 : 0;
+        const fan = look.heads?.fan, at = rank.get(f.id) ?? 0;
         if (fan && heads.length > 1) {
           const base = typeof v.pan === 'number' ? v.pan : c.aim?.[look.crowd ? 'crowd' : 'stage']?.pan ?? 0.5;
           v.pan = r3(base + fan * at * 2);

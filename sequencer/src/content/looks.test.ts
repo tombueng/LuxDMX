@@ -72,3 +72,16 @@ describe('starter looks with moving heads (R45-6)', () => {
     expect(strip(again.effects.map(({ id: _i, ...e }) => e))).toBe(strip(effects.map(({ id: _i, ...e }) => e)));
   });
 });
+
+describe('two heads hung on the same spot (R45-6)', () => {
+  it('still fan out, by their order in the patch', () => {
+    const show = emptyShow();
+    show.fixtures = [fx('h1', 0.5, 'head'), fx('h2', 0.5, 'head')];
+    addStandardPresets(show);
+    const caps = (_: string) => ({ color: true, position: true, cct: false, light: true, aim: { stage: { pan: 0.5, tilt: 0.3 }, crowd: { pan: 0.5, tilt: 0.7 } } });
+    let k = 0;
+    const { list } = starterLooks(show, caps, (p) => `${p}${++k}`);
+    const sun = list.cues.find((c) => c.name === 'Sunset')!;
+    expect(sun.values.h1.pan as number).toBeLessThan(sun.values.h2.pan as number);
+  });
+});
