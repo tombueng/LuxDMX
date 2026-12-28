@@ -5,7 +5,7 @@
 // RDM, the new lights get patched where they are (remembering which light they are), and while the
 // rig is watched a light that stops answering shows up in the log and on the boxes.
 import type { Page } from '@playwright/test';
-import { channels, openConnected, resetFake, patch, test, expect, FAKE, dialogsLoaded } from './helpers';
+import { channels, openConnected, resetFake, patch, test, expect, FAKE, dialogsLoaded, scanTheRig } from './helpers';
 
 test.beforeEach(async () => { await resetFake(); });
 const rdm = async () => (await fetch(`http://${FAKE}/rdm.json`)).json();
@@ -26,7 +26,7 @@ test('scan the rig, check it against the patch, fix it both ways, patch the new 
   await dialogsLoaded(page); if (!(await page.getByRole('dialog', { name: 'The rig (RDM)' }).isVisible())) await page.getByRole('button', { name: /The rig \(RDM\)/ }).click();
   const dlg = page.getByRole('dialog', { name: 'The rig (RDM)' });
   await expect(dlg).toBeVisible();
-  await dlg.getByRole('button', { name: 'Scan the rig' }).click();
+  await scanTheRig(dlg);
   await expect(dlg.locator('li.row')).toHaveCount(4, { timeout: 15000 });
   // (the names in one column: a short one doesn't sit further right than a long one)
   const lefts = await dlg.locator('li.row .who').evaluateAll((els) => els.map((e) => Math.round((e.firstElementChild ?? e).getBoundingClientRect().left)));
@@ -89,7 +89,7 @@ test("a box without RDM through its bridge page says so plainly", async ({ page 
   await page.keyboard.press('Enter');
   const dlg = page.getByRole('dialog', { name: 'The rig (RDM)' });
   await expect(dlg).toBeVisible();
-  await dlg.getByRole('button', { name: 'Scan the rig' }).click();
+  await scanTheRig(dlg);
   await expect(dlg.locator('.src.no')).toContainText('firmware has no RDM for the sequencer yet');
 });
 
@@ -107,7 +107,7 @@ test('a light found on the line is patched with the show\'s own type for its RDM
   await page.locator('.top').getByRole('button', { name: 'Rig', exact: true }).or(page.locator('.top').getByRole('button', { name: /LuxDMX boxes/ })).first().click();
   await dialogsLoaded(page); if (!(await page.getByRole('dialog', { name: 'The rig (RDM)' }).isVisible())) await page.getByRole('button', { name: /The rig \(RDM\)/ }).click();
   const dlg = page.getByRole('dialog', { name: 'The rig (RDM)' });
-  await dlg.getByRole('button', { name: 'Scan the rig' }).click();
+  await scanTheRig(dlg);
   await expect(dlg.locator('li.row')).toHaveCount(4, { timeout: 15000 });
   await dlg.getByRole('button', { name: /Patch the \d new lights/ }).click();
   await expect.poll(() => page.evaluate(() => (window as any).__luxdmx.show.fixtures.find((f: any) => f.uid === '4C55:00000010')?.typeId), { timeout: 30000 }).toBe('gdtf:LuxDMX Test/Head 11');
@@ -125,7 +125,7 @@ test('a pyro device nobody\'s library knows comes in with every channel waiting 
   await page.locator('.top').getByRole('button', { name: 'Rig', exact: true }).or(page.locator('.top').getByRole('button', { name: /LuxDMX boxes/ })).first().click();
   await dialogsLoaded(page); if (!(await page.getByRole('dialog', { name: 'The rig (RDM)' }).isVisible())) await page.getByRole('button', { name: /The rig \(RDM\)/ }).click();
   const dlg = page.getByRole('dialog', { name: 'The rig (RDM)' });
-  await dlg.getByRole('button', { name: 'Scan the rig' }).click();
+  await scanTheRig(dlg);
   await expect(dlg.locator('li.row')).toHaveCount(5, { timeout: 15000 });
   await dlg.getByRole('button', { name: /Patch the \d new lights/ }).click();
   await expect.poll(() => page.evaluate(() => { const a = (window as any).__luxdmx, f = a.show.fixtures.find((x: any) => x.uid === '7A70:00000001'); return f ? a.modeOf(f.id).channels.map((c: any) => [c.name, c.attr]) : null; }), { timeout: 30000 })
@@ -144,7 +144,7 @@ test('a light from the rig patched where other lights already are: it says so ri
   await page.locator('.top').getByRole('button', { name: 'Rig', exact: true }).or(page.locator('.top').getByRole('button', { name: /LuxDMX boxes/ })).first().click();
   await dialogsLoaded(page); if (!(await page.getByRole('dialog', { name: 'The rig (RDM)' }).isVisible())) await page.getByRole('button', { name: /The rig \(RDM\)/ }).click();
   const dlg = page.getByRole('dialog', { name: 'The rig (RDM)' });
-  await dlg.getByRole('button', { name: 'Scan the rig' }).click();
+  await scanTheRig(dlg);
   await expect(dlg.locator('li.row')).toHaveCount(4, { timeout: 15000 });
   await dlg.getByRole('button', { name: /Patch the \d new lights/ }).click();
   await expect(page.locator('.toast', { hasText: /where Already here is patched: they'd get the same channels/ })).toBeVisible({ timeout: 30000 });
