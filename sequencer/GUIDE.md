@@ -2683,7 +2683,15 @@ Three more demos come with their own room on the 3D stage:
   (**Set the light to 5** over RDM, or move the patch to where the light is), any of the light's
   own modes to pick, Identify, and Name it. Several selected (Enter, or "Patch the 6 selected…" in the
   menu): a universe for all, addresses one after the other from a start (with a gap if you like),
-  names numbered; it says where the run ends and what it would sit on. One Undo takes it back.
+  names numbered; it says where the run ends and what it would sit on. A run that doesn't fit
+  before 512 goes on to the next universe, whole lights, after what's patched there ("1 to 480 on
+  universe 5, then universes 6 and 7"), like Add does: nothing is left dark past 512. With only a
+  universe typed each light keeps its own address there, and the overlap with the lights already
+  on it is said just the same (**Start at N, the next free one** puts them after those). On an
+  overlap the button says **Patch them anyway**, and the toast after says how many now share
+  channels. **Numbered** picks the order addresses and names go in: as they are in the list (the
+  default), in the order you picked them, or left to right on the stage (a truss re-patched from
+  stage left); the dialog says which light comes first and which last. One Undo takes it back.
   Lights that share a channel with another one are pink in the fixture list and get a dashed red
   ring on the stage plan, so you see which two on the stage are really one light on the wire.
 - **A light's channels** (the patch's **Channels** tab): its mode channel by channel, to hold

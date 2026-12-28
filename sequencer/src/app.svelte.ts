@@ -18,6 +18,7 @@ import { mendPastedCue, parseShow, serializeShow, FORMAT_VERSION, type ShowHead 
 import { lightOf, matchLights, mergeInto, planPresets, presetRefs, remapRefs, type LightOf, type MergePlan } from './model/bring';
 import { capsOf, channelMap, withSpans, headCellsOf, isFogTimer, isLooks, isPlay, kindOf, lightName, modeOf, typeMap, type FixtureKind } from './model/library';
 import { isSplit, layoutOfLight, placesOfLight, pxPerUniOf, spansOf } from './model/pixelLayout';
+import { planRepatch, type RepatchOpts, type RepatchPlan } from './model/repatch';
 import { layStrips, surfaceFromPlan, type StripLay } from './model/surfaceFromPlan';
 import { SURFACE_MAX, surfaceOf } from './model/pixelSurface';
 import { ledOfLight, ledShown, unservedPixels } from './app/leds';
@@ -2379,20 +2380,21 @@ class App {
     return cues;
   }
   // Several lights patched in one go (a pixel run, the hall's bars): a universe for all, addresses
-  // one after the other from `start` (each after the last one's channels, plus `gap`), names
-  // numbered from `name`. Unset parts stay as they are. One undo step.
-  repatch(ids: string[], o: { universe?: number; start?: number; gap?: number; name?: string }) {
-    const list = this.show.fixtures.filter((f) => ids.includes(f.id));
-    if (!list.length) return;
+  // one after the other from `start` (each after the last one's channels, plus `gap`; one that
+  // doesn't fit before 512 goes on to the next universe), names numbered from `name`, in `order`.
+  // Unset parts stay as they are. One undo step. (model/repatch.ts: the dialog shows the same plan.)
+  // Lights that would share channels with others: nothing changes unless `overlap` says go on
+  // anyway (R46-2); what it did is returned, overlap and all, for the toast to say.
+  repatch(ids: string[], o: RepatchOpts & { overlap?: boolean }): RepatchPlan {
+    const plan = this.repatchPlan(ids, o);
+    if (plan.error || !plan.moves.length || (plan.clashing && !o.overlap)) return plan;
     this.checkpoint();
-    let at = o.start;
-    list.forEach((f, i) => {
-      if (o.universe !== undefined) f.universe = o.universe;
-      if (at !== undefined) { f.address = at; at += (this.modeOf(f.id)?.channels.length ?? 1) + (o.gap ?? 0); }
-      if (o.name) f.name = `${o.name} ${i + 1}`;
-    });
+    const by = new Map(this.show.fixtures.map((f) => [f.id, f]));
+    for (const m of plan.moves) { const f = by.get(m.id)!; f.universe = m.universe; f.address = m.address; f.name = m.name; }
     this.markDirty(0);
+    return plan;
   }
+  repatchPlan(ids: string[], o: RepatchOpts): RepatchPlan { return planRepatch(this.show.fixtures, ids, (f) => this.modeOf(f.id), o); }
   nextFree(universe: number, width: number): number {
     if (width > 512) return this.universesFree(universe, Math.ceil(width / 510)) ? 1 : -1;
     let end = 0;
