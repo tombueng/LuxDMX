@@ -783,6 +783,11 @@ swaps it in between two frames. So a frame is always from one whole version of t
 half of an edit. A command (a GO, Blind, a pyro window: anything but the beat's steering) first
 finishes what's pending, so a GO right after an edit plays the edited show, as before.
 
+**The fixture list's swatches** (R46-11) are taken from the stage 8 times a second (`FixtureList.svelte`
+`takeSwatches`), and a row is drawn again only when its own colour or level changed: every row on
+every frame was 173 rows at 40 to 60 Hz while a chase ran. The plan and the 3D still draw every
+frame; nothing they draw changed.
+
 Measured (review 46 probes, headless, 2 fake boxes, 8 universes at 40 Hz, ten renames a second apart):
 
 | | before | after |
@@ -793,6 +798,7 @@ Measured (review 46 probes, headless, 2 fake boxes, 8 universes at 40 Hz, ten re
 | a click in the fixture list: longest task | 488 ms | under 50 ms (none counted) |
 | Ctrl+Z after an edit (input to paint) | 1752 ms | 440 ms |
 | Record (input to paint) | 784 ms | 336 ms |
+| Program, 2D, three effects playing: frames a second, long tasks in 5 s | 39-43, 1-20 | 57, 0 |
 
 ## Busking safety and determinism (R45)
 
