@@ -5,7 +5,7 @@
 
 import type { RdmReply, RdmRequest } from '../rdm/types';
 import type { PortInfo } from '../model/ledCurve';
-import { BOX_INFO, BOX_NAME } from '../store/kept';
+import { BOX_ID, BOX_INFO, BOX_NAME } from '../store/kept';
 import { originOf } from '../model/host';
 
 import { cut, dmxMessage, due, prioOf, yieldOf, type Sent } from './wire';
@@ -32,6 +32,9 @@ export class Bridge {
   pixels: number[] = [];      // the universes its pixel ports listen on
   ports: PortInfo[] = [];     // and how each drives its LEDs (a box older than this doesn't say)
   name = '';
+  // R44-A: which box this is, whatever its address and name (its factory MAC as 12 hex digits, from
+  // newer firmware; '' when its page doesn't say). Kept from the last time like the name.
+  boxId = '';
   ip = '';             // the box's own address (what a phone can reach when the name doesn't resolve there)
   fps = 0;
   drops = 0;
@@ -83,6 +86,7 @@ export class Bridge {
     this.origin = originOf(host) || 'http://' + host;
     // its name from the last time (a tablet switched on again says "the bar's box", not an address)
     this.name = BOX_NAME.of(host).get();
+    this.boxId = BOX_ID.of(host).get();
   }
 
   // Must run from a click: browsers only allow popups from user gestures.
@@ -133,6 +137,8 @@ export class Bridge {
       case 'asking': this.set('asking'); break;
       case 'ready':
         this.outputs = m.outputs ?? []; this.pixels = Array.isArray(m.pixels) ? m.pixels.filter(Number.isInteger) : []; this.ports = portsOf(m.pixelPorts); this.name = m.name ?? ''; this.ip = typeof m.ip === 'string' ? m.ip : ''; this.sent.clear(); this.adopting = false;
+        // (an older box page says no boxId, or ''; then the last one known stays, it's still that box's)
+        { const id = boxIdOf(m.boxId); if (id) { this.boxId = id; BOX_ID.of(this.host).set(id); } }
         // kept for this tab: a popup taken back after a reload doesn't say it again
         BOX_INFO.of(this.host).set({ outputs: this.outputs, pixels: this.pixels, ports: this.ports, name: this.name, ip: this.ip });
         if (this.name) BOX_NAME.of(this.host).set(this.name);
@@ -151,7 +157,12 @@ export class Bridge {
         this.statsAt = t;
       }
         this.fps = m.fps; this.drops = m.drops; this.recent = [...this.recent.slice(-4), { fps: m.fps, drops: m.drops }];
-        { const st = this.slow === 'stalled'; if (st && !this.stalledAt) this.stalledAt = Date.now(); else if (!st) this.stalledAt = 0; }
+        // R44-A: newer box pages say it themselves (nothing answered for 3 s, and since when); an older
+        // one doesn't, and the stall is inferred from the frames as before
+        this.saysStall = typeof m.stalled === 'boolean' ? m.stalled : null;
+        if (Number.isInteger(m.reconnects)) this.reconnects = m.reconnects;
+        if (this.saysStall !== null) this.stalledAt = this.saysStall ? (Number.isFinite(m.since) && m.since > 0 ? m.since : this.stalledAt || Date.now()) : 0;
+        else { const st = this.slow === 'stalled'; if (st && !this.stalledAt) this.stalledAt = Date.now(); else if (!st) this.stalledAt = 0; }
         this.changed(); break;
       case 'relay': this.onRelay?.(m.data); break;
       case 'visibility': this.changed(); break;
@@ -194,7 +205,11 @@ export class Bridge {
   // while connected, and only from what its page has said lately.
   get slow(): '' | 'slow' | 'stalled' {
     // (not from its first second: the page warming up said "hardly answers" right after connecting)
-    if (this.state !== 'ready' || this.recent.length < 4) return '';
+    // (the page knows: a stall it says is one from its first second on, also while its new socket
+    // opens, and none it doesn't say is no stall; slow still comes from the frames)
+    if (this.saysStall && (this.state === 'ready' || this.state === 'reconnecting')) return 'stalled';
+    if (this.state !== 'ready') return '';
+    if (this.recent.length < 4) return '';
     const r = this.recent.slice(-3), fps = r.reduce((n, x) => n + x.fps, 0) / 3, drops = r.reduce((n, x) => n + x.drops, 0);
     // (only with frames it had to skip: an idle show sends next to nothing and is fine, it was said
     // to be "answering slowly")
@@ -202,8 +217,12 @@ export class Bridge {
     // (over four reports: a box that never answers gets one frame every 2 s, 1-0-1-0, a slow one
     // answering once a second 1-1-1-1)
     const four = this.recent.slice(-4).reduce((n, x) => n + x.fps, 0) / 4;
-    return four < 0.75 ? 'stalled' : fps < 10 ? 'slow' : '';
+    return four < 0.75 && this.saysStall === null ? 'stalled' : fps < 10 ? 'slow' : '';
   }
+  // what its page said of a stall at its last report (null: an older page, it doesn't say)
+  saysStall: boolean | null = null;
+  // sockets its page opened again since it loaded (newer firmware; 0 when it doesn't say)
+  reconnects = 0;
   // since when nothing has got through (Date.now(), 0: it does), from its page's reports
   stalledAt = 0;
   // Its page is in the background, slowed or about to be stopped (R42-1): it said so (newer firmware),
@@ -268,7 +287,12 @@ export class Bridge {
     if (s !== 'ready') this.portTaken = false;
     if (this.state === 'ready' && s !== 'ready') this.lostAt = Date.now();
     else if (s === 'ready') { if (this.lostAt) this.backAt = Date.now(); this.lostAt = 0; }
-    if (s !== 'ready') { this.recent = []; this.gaps = []; this.statsAt = 0; this.stalledAt = 0; }
+    if (s !== 'ready') {
+      this.recent = []; this.gaps = []; this.statsAt = 0;
+      // (newer firmware drops a stalled socket and opens a new one at once: that blip is the same
+      // stall going on, not a box lost and back, R44-A)
+      if (s !== 'reconnecting' || !this.saysStall) { this.stalledAt = 0; this.saysStall = null; }
+    }
     if (s !== 'reconnecting') this.asleep = false;
     else { this.heardAt = performance.now(); this.probes = 0; }
     if (s === 'reconnecting' && this.state !== 'reconnecting') this.reconnAt = Date.now();
@@ -306,4 +330,9 @@ export function listen(bridges: () => Bridge[], ready: () => boolean = () => tru
     unclaimed.delete(e.origin);
     try { (e.source as Window).close(); } catch { /* not ours to close */ }
   });
+}
+
+// a box's id as its page says it (R44-A): 12 hex digits, lower case; anything else is no id
+export function boxIdOf(v: unknown): string {
+  return typeof v === 'string' && /^[0-9a-f]{12}$/i.test(v) ? v.toLowerCase() : '';
 }

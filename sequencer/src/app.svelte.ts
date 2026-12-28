@@ -4499,12 +4499,20 @@ class App {
   // through), and never to a box that was connected at the same time as this one: two boxes as they
   // come out of the box have the same name (dmx-gateway) and the same universes, and a festival's
   // stage B going dark was taken for "moved to stage A's box" (R43-1).
+  // R44-A: a box that says its id (newer firmware, its factory MAC) settles it: the same id at a new
+  // address is that box moved, whatever its name now; another id is never it, however alike. Only
+  // when one of the two doesn't say (older firmware) do the name and universes decide, as before.
   movedTo(b: Bridge): Bridge | undefined {
-    if (b.state === 'ready' || !b.name) return undefined;
+    if (b.state === 'ready') return undefined;
+    if (b.boxId) {
+      const same = this.bridges.find((x) => x !== b && x.state === 'ready' && x.boxId === b.boxId);
+      if (same) return same;
+    }
+    if (!b.name) return undefined;
     // (by its name and what it plays: two boxes of the same make on different universes are two boxes)
     const unis = (x: Bridge) => [...new Set([...x.outputs.filter((o) => o.en).map((o) => o.uni), ...x.pixels])].sort((p, q) => p - q).join();
     const since = b.lostAt || this.startedAt;
-    return this.bridges.find((x) => x !== b && x.state === 'ready' && x.name === b.name && unis(x) === unis(b)
+    return this.bridges.find((x) => x !== b && x.state === 'ready' && !(b.boxId && x.boxId) && x.name === b.name && unis(x) === unis(b)
       && (this.boxAdded.get(x.host) ?? 0) > since && !this.sawTogether(x.host, b.host));
   }
   // Boxes connected at the same time in this tab (R43-1): two boxes then, whatever their names say,
@@ -4523,6 +4531,9 @@ class App {
     if (b.state === 'ready') return false;
     // (a red bar that stays on while every light works teaches you to ignore the red bar)
     if (this.movedTo(b)) return false;
+    // (its page says it's stalled and is opening a new socket: the "Nothing reaches" bar says it,
+    // not a second, red one blinking at every new try, R44-A)
+    if (b.saysStall && b.state === 'reconnecting') return false;
     // (a box that was live and went quiet is always said: another box playing the same universes
     // doesn't light this one's cables, two stages on two boxes with the same universes, R43-1)
     if (b.lostAt > 0) return true;

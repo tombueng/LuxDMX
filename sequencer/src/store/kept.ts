@@ -260,6 +260,8 @@ export const SCHEDULE_LOOKED = keptFamily('luxdmx.seq.sched.', 1, 0, { 1: numFro
 export const UNDO_TAB = kept<KeptUndo | null>('luxdmx.seq.undo', 1, null, {}, (v) => v === null || isObj(v), 'session');
 // boxes and phones
 export const BOX_NAME = keptFamily<string>('luxdmx.seq.boxname.', 1, '', {}, isStr);
+// which box an address was last time (R44-A: its boxId from the box page, the factory MAC; '' when it never said)
+export const BOX_ID = keptFamily<string>('luxdmx.seq.boxid.', 1, '', {}, isStr);
 export const BOX_INFO = keptFamily<Record<string, unknown> | null>('luxdmx.seq.box.', 1, null, {}, (v) => v === null || isObj(v), 'session');
 export const REMOTE_CODE = kept<{ code: string; at: number } | null>('luxdmx.seq.remote.code', 1, null, {}, (v) => v === null || isObj(v));
 export const REMOTE_KEEP = kept<{ code: string } | null>('luxdmx.seq.remote.keep', 1, null, {}, (v) => v === null || isObj(v));

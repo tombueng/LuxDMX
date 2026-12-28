@@ -25,6 +25,14 @@
 //   GET  /rdm.json, /rdm/discover, /rdm/identify, /rdm/setaddr, /rdm/setpers, /rdm/setlabel
 //                       the box's RDM controller, with a small made-up rig on the wire (RIG below)
 //   POST /rdm/test      { drop: uid } one light goes quiet, { back: uid } it answers again
+//   POST /fw?new=1      act as newer firmware (R44-A): /info.json says a boxId and /bridge is the
+//                       bridge page that says it in 'ready' and adds acks, unacked, silentMs,
+//                       stalled, since and reconnects to its stats (test/fixtures/bridge-boxid.html,
+//                       a copy of the firmware branch fix/bridge-stall-box-id until it's merged; the
+//                       firmware's own page once it says boxId). ?new=0 back to the older firmware.
+//                       &boxId=0123456789ab another id (two fakes as one box at two addresses);
+//                       the default is fa4e + the port in hex. FAKE_FW=new starts it that way;
+//                       /reset goes back to how it started. A page already open keeps its version.
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -33,11 +41,19 @@ import { WebSocketServer } from 'ws';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const BRIDGE = path.resolve(here, '../../src/pages/bridge.html');
+const BRIDGE_NEW = path.resolve(here, 'fixtures/bridge-boxid.html');
 const REMOTE = path.resolve(here, '../../src/pages/remote.html');
 // someone else's add-on repository, for the tests that add one as another source (/repo/...)
 const REPO = path.resolve(here, 'fixtures/addons-repo');
 const port = +(process.argv[2] || 8199);
 const unis = (process.argv[3] || '0,1').split(',').map(Number);
+const FW0 = process.env.FAKE_FW === 'new', ID0 = 'fa4e' + port.toString(16).padStart(8, '0');
+let fwNew = FW0, boxId = ID0;
+const bridgePage = () => {
+  if (!fwNew) return BRIDGE;
+  // (the firmware's own page once it knows boxId: then that's what's tested)
+  return fs.readFileSync(BRIDGE, 'utf8').includes('boxId') ? BRIDGE : BRIDGE_NEW;
+};
 
 let frames = new Map();   // uni -> { data, count, first, last }
 let pixelPorts = [];      // [universe, spans] of its enabled pixel ports
@@ -81,7 +97,7 @@ const server = http.createServer((req, res) => {
   const json = (o) => { res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(o)); };
   if (url.pathname === '/bridge' || url.pathname === '/remote') {
     res.writeHead(200, { 'Content-Type': 'text/html', 'Cache-Control': 'no-cache' });
-    res.end(fs.readFileSync(url.pathname === '/bridge' ? BRIDGE : REMOTE, 'utf8'));
+    res.end(fs.readFileSync(url.pathname === '/bridge' ? bridgePage() : REMOTE, 'utf8'));
   } else if (url.pathname === '/') {
     // (the box's own web UI, as far as e2e/device-links.spec needs it: a page with its name)
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
@@ -102,7 +118,12 @@ const server = http.createServer((req, res) => {
     pixelPorts = (url.searchParams.get('ports') ?? '').split(',').filter(Boolean).map((s) => s.split(':').map(Number));
     json({ ok: true });
   } else if (url.pathname === '/info.json') {
-    json({ version: 'fake', hostname: 'fake-luxdmx', artShort: 'Fake LuxDMX', ip: '127.0.0.1', outputs: unis.map((u) => ({ en: true, uni: u })) });
+    json({ version: 'fake', hostname: 'fake-luxdmx', artShort: 'Fake LuxDMX', ip: '127.0.0.1', outputs: unis.map((u) => ({ en: true, uni: u })), ...(fwNew ? { boxId } : {}) });
+  } else if (url.pathname === '/fw' && req.method === 'POST') {
+    if (url.searchParams.has('new')) fwNew = url.searchParams.get('new') === '1';
+    const id = url.searchParams.get('boxId');
+    if (id !== null) boxId = /^[0-9a-f]{12}$/.test(id) ? id : ID0;
+    json({ ok: true, new: fwNew, boxId });
   } else if (url.pathname.startsWith('/repo/')) {
     // (plain files, as any web server serves them, open to any page; nothing outside the folder)
     const f = path.resolve(REPO, '.' + url.pathname.slice('/repo'.length));
@@ -121,7 +142,7 @@ const server = http.createServer((req, res) => {
     frames = new Map(); history = []; ackDelay = 0; noAck = false; downUntil = 0; wsStats = { acks: 0, early: 0 }; for (const c of wss.clients) c.pending = false; rig = RIG();
     if (url.searchParams.get('pyro') === '1') rig.push({ uid: '7A70:00000001', uni: unis[0], addr: 100, model: 0x0042, mfg: 'Spark Co', modelName: 'Jet 2', label: '', cat: 0x0402,
       modes: [{ n: 1, name: '2 channel', footprint: 2 }], pers: 1, sw: '1.0', swVer: 0x0100 });
-    rdmScan = { busy: false, stage: 0, found: 0, scanned: false, at: 0 }; quiet = new Set(); json({ ok: true });
+    rdmScan = { busy: false, stage: 0, found: 0, scanned: false, at: 0 }; quiet = new Set(); fwNew = FW0; boxId = ID0; json({ ok: true });
   } else if (url.pathname === '/ws/stats.json') {
     json(wsStats);
   } else if (url.pathname === '/ws/test' && req.method === 'POST') {

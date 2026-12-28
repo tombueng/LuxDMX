@@ -76,7 +76,9 @@
   let howOpen = $state(false);
   const since = (t: number) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   // (two boxes left with the same name: which one, by its address too)
-  const nameOf = (b: Bridge) => !b.name ? b.host : app.bridges.some((x) => x !== b && x.name === b.name) ? `${b.name} (${b.host})` : b.name;
+  // (read again when any box changes: a second box of the same name connecting later makes "Fake
+  // LuxDMX" ambiguous on a bar that was already up, R44-A)
+  const nameOf = (b: Bridge) => (void app.bridgeRev, !b.name) ? b.host : app.bridges.some((x) => x !== b && x.name === b.name) ? `${b.name} (${b.host})` : b.name;
   // With another box still playing, it's only this box's universes that get nothing, not "the lights"
   const unisOf = (b: Bridge) => [...new Set([...b.outputs.filter((o) => o.en).map((o) => o.uni), ...b.pixels])].sort((x, y) => x - y);
   const othersFine = (b: Bridge) => app.bridges.some((x) => x !== b && x.state === 'ready');
