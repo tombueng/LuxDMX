@@ -16,9 +16,9 @@
   import PixelShapeMaker from './PixelShapeMaker.svelte';
   import { DEFAULT_UNIVERSE, isPyro } from '../model/pyro';
   import { GENERIC, KIND_LABEL, bestMode, caps, kindOf, lightName, modeOf, typeLabel } from '../model/library';
-  import { fetchType, isOffline, keepForOffline, keptFixtures, loadCatalog, POPULAR_MAKERS, sawOnline, search, type Entry } from '../library/catalog';
+  import { fetchType, isOffline, keepForOffline, keptFixtures, loadCatalog, POPULAR_MAKERS, sawOnline, searchFor, viaSaid, type Entry } from '../library/catalog';
   import { ATTR_LABEL } from './attrs';
-  import { importFixtureFile } from '../import/file';
+  import { FixtureRedirect, importFixtureFile } from '../import/file';
   import { ui } from './ui.svelte';
   import { setThemUp } from './actions';
   import type { FixtureType } from '../model/types';
@@ -102,7 +102,9 @@
   const keptOne = (e: Entry) => (fetched[ek(e)] || kept.has(ek(e)) ? e : e.alt && (fetched[ek(e.alt)] || kept.has(ek(e.alt))) ? e.alt : null);
   const away = (e: Entry) => !online && !keptOne(e);
   // (offline: the kept ones first)
-  const found = $derived(query ? search(all, q, 48) : []);
+  // (nothing has every word: the ones with the most, and the words left out, said over them, R44-5)
+  const searched = $derived(query ? searchFor(all, q, 48) : { hits: [] as Entry[], dropped: [] as string[], of: 0 });
+  const found = $derived(searched.hits);
   const results = $derived(online ? found : [...found.filter((e) => !away(e)), ...found.filter(away)]);
   let libType = $state.raw<FixtureType | null>(null);     // the library one picked (in the show once added)
   let chosen = $state.raw<Entry | null>(null);
@@ -132,6 +134,8 @@
   // Getting ready at home: the library lights found come down into this browser now, so they can be
   // picked at a venue without internet (each one picked is kept anyway, this does it for all found)
   const unkept = $derived(online ? results.filter((e) => !keptOne(e)) : []);
+  // (offline: the ones not kept can't be picked now; said as a count, not as "all kept", R44-11)
+  const awayN = $derived(online ? 0 : results.filter(away).length);
   let keeping = $state<{ done: number; of: number } | null>(null);
   async function keepThese() {
     const list = unkept;
@@ -398,7 +402,16 @@
     if (!f) return;
     err = '';                                   // (the last file's problem isn't this one's)
     const notes: string[] = [];
-    try { pick(app.addType(await importFixtureFile(f, notes))); } catch (e) { err = (e as Error).message; return; }
+    try { pick(app.addType(await importFixtureFile(f, notes))); } catch (e) {
+      // (a redirect: the light it points to, from the library; offline from this browser if it was kept)
+      if (e instanceof FixtureRedirect) {
+        const to = all.find((x) => x.source === 'ofl' && x.key === e.to && !x.via);
+        if (to) { ui.toast(`${f.name} points to ${to.manufacturer} ${to.name} (${e.reason === 'FixtureRenamed' ? 'the same light, renamed' : 'the same light under another name'}): that one is picked`, 8000); await choose(to); return; }
+      }
+      // (the light picked before isn't what this file was: no "Add 4 × PAR" left over it, R44-6)
+      typeId = ''; libType = null; chosen = null;
+      err = (e as Error).message; return;
+    }
     if (notes.length) ui.toast(`${f.name}, put right: ${notes.slice(0, 3).join('; ')}${notes.length > 3 ? '; …' : ''}`, 10000);
   }
   // the tile under the pointer or the keyboard plays at full speed
@@ -436,7 +449,7 @@
         <span class="kind">{e.categories?.[0] ?? 'Fixture'}</span>
         {#if !real}<span class="stand" title="A built-in one of its kind plays until this one has come down (pick it)">like this</span>{/if}
         {#if loading === e}<span class="stand">loading…</span>{/if}</span>
-      <span class="tt"><span class="man">{e.manufacturer}</span><b>{e.name}</b></span>
+      <span class="tt"><span class="man">{e.manufacturer}</span><b>{e.name}</b>{#if e.via}<span class="faint via">{viaSaid(e)}</span>{/if}</span>
       <span class="foot">
         {#if away(e)}<span class="chip">needs internet</span>{/if}
         {#if modesSaid(e)}<span class="chip">{modesSaid(e)}</span>{/if}
@@ -447,7 +460,7 @@
   </div>
 {/snippet}
 
-{#if make}<FixtureEditor onclose={() => (make = false)} onsaved={(id) => pick(id)} />
+{#if make}<FixtureEditor onclose={() => (make = false)} onsaved={(id, _maps, tried) => { pick(id); if (tried) { universe = tried.universe; address = tried.address; count = 1; } }} />
 {:else if shapeMaker}<PixelShapeMaker onclose={() => (shapeMaker = false)} onsaved={(id) => pick(id)} />
 {:else}
 <Modal title="Add fixtures" {onclose} wide xl top>
@@ -480,8 +493,10 @@
           <h3 class="mh">From the libraries <span class="faint">({results.length}{results.length === 48 ? '+' : ''} found; Open Fixture Library and QLC+)</span>
             {#if keeping}<span class="keepn" role="status">Keeping for offline… {keeping.done}/{keeping.of}</span>
             {:else if unkept.length}<button class="ghost keepoff" onclick={keepThese} title="Bring these {unkept.length} down into this browser now, so they can be picked at a venue without internet">Keep {unkept.length === 1 ? 'this one' : `these ${unkept.length}`} for offline</button>
+            {:else if !online && awayN}<span class="keepn faint">{awayN === results.length ? (awayN === 1 ? 'needs the internet once' : 'these need the internet once') : `${awayN} of these need the internet once`}</span>
             {:else}<span class="keepn faint">all kept for offline</span>{/if}</h3>
-          <div class="types results">{#each results as e (ek(e))}{@render libCard(e)}{/each}</div>
+          {#if searched.dropped.length}<p class="muted partly" role="status">Nothing has all {searched.of} words. These have {searched.of - searched.dropped.length} of them, without "{searched.dropped.join('", "')}".</p>{/if}
+          <div class="types results">{#each results as e (ek(e) + (e.via ? `~${e.via.key}` : ''))}{@render libCard(e)}{/each}</div>
         {:else if all.length && !builtIn.length}
           <p class="muted none">Nothing found for "{query}". Not every fixture is in a library: <button onclick={() => (make = true)}>Make my own…</button> makes one from its manual's channel table.</p>
         {/if}
@@ -614,6 +629,7 @@
   .tt b { font-size: .9rem; color: var(--text); line-height: 1.25; }
   .tt .faint { font-size: .78rem; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .man { font-size: .74rem; color: var(--muted); }
+  .partly { margin: .1rem 0 .45rem; font-size: .85rem; }
   .foot { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem; padding: .2rem .55rem .5rem; }
   .foot .chip { font-size: .7rem; padding: 0 .35rem; }
   .chip.can { color: var(--cyan); border-color: color-mix(in srgb, var(--cyan) 30%, transparent); background: color-mix(in srgb, var(--cyan) 8%, transparent); }

@@ -26,6 +26,14 @@ function said(e: unknown, kind: string): string {
   return raw ? `this ${kind} file has something in it that isn't where a fixture file has it (damaged, or written by a tool that does it its own way), so it can't be read` : e.message;
 }
 
+// An Open Fixture Library file that only points at another light ("redirectTo": a rebrand, or the
+// light renamed): its key ("stage-right/stage-wash-7x10w-led-moving-head"), for the library to load
+export class FixtureRedirect extends Error {
+  constructor(readonly to: string, readonly name: string, readonly reason?: string) {
+    super(`this file only points to another light in the Open Fixture Library (${to}), it has no channels of its own`);
+  }
+}
+
 export async function importFixtureFile(file: File, notes?: string[]): Promise<FixtureType> {
   const name = file.name.toLowerCase();
   if (name.endsWith('.gdtf')) {
@@ -38,6 +46,9 @@ export async function importFixtureFile(file: File, notes?: string[]): Promise<F
   if (name.endsWith('.qxf') || text.trimStart().startsWith('<')) return readFixture(() => fromQxf(text, file.name), file.name, 'QLC+', notes);
   let j: { name?: string; modes?: unknown };
   try { j = JSON.parse(text); } catch { throw new Error('not a fixture file (GDTF, QLC+ .qxf or Open Fixture Library .json)'); }
+  // (an Open Fixture Library redirect: the light under another name, it says which one it is, R44-6)
+  const to = (j as { redirectTo?: unknown } | null)?.redirectTo;
+  if (typeof to === 'string' && to.includes('/')) throw new FixtureRedirect(to, typeof j.name === 'string' ? j.name : file.name, (j as { reason?: string }).reason);
   if (!j || typeof j !== 'object' || typeof j.name !== 'string' || !Array.isArray(j.modes)) throw new Error('this JSON is not an Open Fixture Library fixture');
   const key = `user/${file.name.replace(/\.json$/i, '')}`;
   return readFixture(() => ({ ...fromOfl(key, j, 'Imported'), source: 'user', ref: file.name }), file.name, 'Open Fixture Library', notes);

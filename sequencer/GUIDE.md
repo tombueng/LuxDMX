@@ -169,7 +169,15 @@ graphics driver, a VM: it drew one frame a second and GO came late); the 3D butt
 2. **Add your lights** (Fixtures, Add). The dialog opens in its search box (on a tablet or phone a
    tap on it brings the keyboard up, see below): type a maker, a model
    or what it is ("cameo flat", "robin spot", "moving head", "gobo") and the tiles follow as you
-   type (ADJ finds American DJ, and with nothing found a word a letter off counts, "Stairvile"), the built-in types first (nothing to download), then the 2400+ of the Open Fixture
+   type (ADJ finds American DJ, and with nothing found a word a letter off counts, "Stairvile"; an
+   uplight is a battery PAR or a wash, a bar a batten or a strip, so "shehds battery uplight" finds
+   the Shehds PAR Light Battery; colour letters count in any order, "rgbwa+uv" finds an RGBAW+UV
+   one; and when nothing has every word, it shows the ones with most of them and says which word it
+   left out: "Nothing has all 3 words. These have 2 of them, without "battery"". A light sold under
+   another name is found by the name on its box too: "Lixada Mini Moving Head RGBW" is a tile that
+   says *same light as Stage Right Stage Wash 7x10W LED Moving Head* and picks that one, and an
+   Open Fixture Library file that only points to another light, opened with *Open a file*, picks
+   the light it points to, offline from this browser when it was kept), the built-in types first (nothing to download), then the 2400+ of the Open Fixture
    Library and QLC+ (the big button says **Pick one of them first** until you pick one of the lights
    found, so it never adds what was picked before the search). Every tile plays its light on the 3D stage's own models: a spot sweeps, runs
    its gobos turning and puts its prism in, a wash breathes its zoom through the colours, a PAR runs
@@ -1712,7 +1720,7 @@ Three more demos come with their own room on the 3D stage:
   don't clear it). So pick your fixtures once while online, at home, and they're there at a venue
   without internet. Offline, the Add dialog says so up front ("Offline: only lights picked before
   and the generic ones"); the library tiles that were never picked are greyed out with *needs
-  internet*. The built-in generic types, your own, and the ones in your shows always work.
+  internet*, and above them it says how many of the ones found need the internet once. The built-in generic types, your own, and the ones in your shows always work.
   Quicker: search for your lights at home (a maker, "cameo flat") and press **Keep these for
   offline** above the results. All of them come down into the browser at once, so the first pick
   of any of them at the venue works without internet. A venue Wi-Fi without internet often says
