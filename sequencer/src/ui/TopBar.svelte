@@ -150,7 +150,7 @@
     ui.openMenu(e, [
       // (the note button doesn't fit the bar there: here, at the top)
       ...(phone && !app.locked ? [{ label: 'Take a note (at the cue on stage)', icon: 'note', run: () => (ui.noteBox = { at: app.noteCueNow() }) }] : []),
-      ...(phone ? [{ label: 'Undo', icon: 'undo', disabled: !app.canUndo, run: () => app.undo() }, { label: 'Redo', icon: 'redo', disabled: !app.canRedo, run: () => app.redo() }] : []),
+      ...(phone ? [{ label: 'Undo', icon: 'undo', disabled: !app.canUndo, run: () => void app.stepAsked(false) }, { label: 'Redo', icon: 'redo', disabled: !app.canRedo, run: () => void app.stepAsked(true) }] : []),
       ...(tablet ? [{ label: app.music.on ? 'Stop following the music' : 'Follow the music', icon: 'music', run: () => void music() }, { sep: true }] : []),
       { label: 'Find anything…', icon: 'search', keys: 'Ctrl+K', run: () => (ui.modal = 'palette') },
       // (on a tablet or a phone the console's tab doesn't fit the bar: here, near the top)
@@ -205,12 +205,11 @@
       return;
     }
     // On Live, Ctrl+Z took the last recorded cue out of the play mid-show and froze the stage on its
-    // look: a step that takes cues out is for Program, a wrong press on Live is Backspace
+    // look: a step that takes cues out is for Program, a wrong press on Live is Backspace; in Program
+    // a step that takes what's on stage out asks first (app.stepAsked, R45-1: the arrows too)
     const undoKey = (e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 'z' || e.key.toLowerCase() === 'y');
     const redo = e.key.toLowerCase() === 'y' || e.shiftKey;
-    if (undoKey && app.view === 'live' && app.stepRemovesCues(redo)) { e.preventDefault(); ui.toast('That would take cues out of the show: do it in Program. A wrong press on Live: Backspace puts the stage back.', 5000); }
-    else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) app.redo(); else app.undo(); }
-    else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') { e.preventDefault(); app.redo(); }
+    if (undoKey) { e.preventDefault(); void app.stepAsked(redo); }
     else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
       e.preventDefault();
       if (e.shiftKey) app.exportShow();
@@ -293,8 +292,8 @@
     <span class="onewrap" class:need={app.tempoSource === 'music' || app.tempoSource === 'clock'}><BarOne /></span>
   </span>
   <div class="toolbar">
-    <button class="ghost" onclick={() => app.undo()} disabled={!app.canUndo} title="Undo (Ctrl+Z)" aria-label="Undo"><Icon name="undo" /></button>
-    <button class="ghost" onclick={() => app.redo()} disabled={!app.canRedo} title="Redo (Ctrl+Shift+Z)" aria-label="Redo"><Icon name="redo" /></button>
+    <button class="ghost" onclick={() => void app.stepAsked(false)} disabled={!app.canUndo} title="Undo (Ctrl+Z)" aria-label="Undo"><Icon name="undo" /></button>
+    <button class="ghost" onclick={() => void app.stepAsked(true)} disabled={!app.canRedo} title="Redo (Ctrl+Shift+Z)" aria-label="Redo"><Icon name="redo" /></button>
     <button class="ghost" onclick={() => (ui.modal = 'palette')} title="Find anything (Ctrl+K)" aria-label="Find anything"><Icon name="search" /></button>
     <button class="ghost" onclick={more} title="More" aria-label="More" aria-haspopup="menu" aria-expanded={!!ui.menu}><Icon name="more" /></button>
   </div>

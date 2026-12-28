@@ -164,6 +164,8 @@ export const MIDI_PC_SONG = kept('luxdmx.seq.midiPcSong', 1, -1, {}, (v) => Numb
 // the song follows MIDI timecode (MTC) from the playback rig (R40-4)
 export const MIDI_TC = kept('luxdmx.seq.midiTc', 1, false, {}, isBool);
 export const PAD_LIGHTS = kept('luxdmx.seq.padLights', 1, false, {}, isBool);
+// a look pressed on Live goes at once (0), on the next beat (1) or on the next bar line (4) (R45-8)
+export const LOOK_ON = kept<0 | 1 | 4>('luxdmx.seq.lookOn', 1, 0, {}, (v): v is 0 | 1 | 4 => v === 0 || v === 1 || v === 4);
 export const CONSOLE_STAGE = kept<boolean | null>('luxdmx.seq.console.stage', 1, null, { 1: (o) => (o === null ? null : boolFromText(o)) }, (v) => v === null || isBool(v));
 export const WELCOMED = kept<string>('luxdmx.seq.welcomed', 1, '', {}, isStr);
 // what the app opens on (a visit, not a reload): the person's own show, and the demo until there is
