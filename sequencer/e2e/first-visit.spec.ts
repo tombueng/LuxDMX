@@ -14,23 +14,43 @@ const state = (page: Page) => page.evaluate(() => { const a = (window as any).__
   song: a.show.timeline?.audio?.catalog as string | undefined, demo: !!a.show.timeline?.demo, coming: !!a.timeline.coming, output: a.output as string }; });
 
 // The songs from this server's copy, the demo's own held back until the test lets it go (a slow
-// venue Wi-Fi); every song asked for is written down. Nothing from the internet.
+// venue Wi-Fi); every song asked for is written down with its whole address. Nothing from the
+// internet. A song that gives no answer for 20 s is asked for again at its public copy
+// (timeline/download.ts STALL_MS): on a busy machine the steps before `go()` can take that long,
+// so the public copy is held as well and answered from this server's copy, and only this
+// server's asks are counted (R42-F1: the public one was counted as a second ask).
+const isLocal = (u: URL) => u.hostname === '127.0.0.1' || u.hostname === 'localhost';
 async function slowSong(page: Page) {
   const asked: string[] = [];
   let held: Route[] = [], open = false, fail = false;
-  await page.route((u) => u.hostname !== '127.0.0.1' && u.hostname !== 'localhost', (r) => r.abort());
-  await page.route(/\/songs\/[^/]+\.mp3/, async (r) => {
-    const name = new URL(r.request().url()).pathname.split('/').pop()!;
-    asked.push(name);
-    if (name !== 'ready-to-go.mp3' || open) { await (fail ? r.abort() : r.continue()); return; }
+  const songPath = /\/songs\/[^/]+\.mp3$/;
+  const answer = async (r: Route) => {
+    const u = new URL(r.request().url());
+    if (fail) return r.abort();
+    // this server's copy, for the public address too (no internet in tests). A checkout without the
+    // catalog songs (public/songs/ is gitignored) answers with its index page: then a small MP3 of
+    // the app's own stands in, a song is a song here (before, the public copy came from the internet)
+    const local = new URL(u.pathname.replace(/^.*\/songs\//, '/songs/'), page.url()).href;
+    let res = await r.fetch({ url: local });
+    if (!/audio|mpeg/.test(res.headers()['content-type'] ?? '')) res = await r.fetch({ url: new URL('/sounds/crowd/cheer-1.mp3', page.url()).href });
+    // (as the public host answers: a page on another origin may read it)
+    return r.fulfill({ response: res, headers: { ...res.headers(), 'access-control-allow-origin': '*' } });
+  };
+  await page.route((u) => !isLocal(u) && !songPath.test(u.pathname), (r) => r.abort());
+  await page.route((u) => songPath.test(u.pathname), async (r) => {
+    const u = new URL(r.request().url()), name = u.pathname.split('/').pop()!;
+    asked.push(u.href);
+    if (name !== 'ready-to-go.mp3' || open) { await answer(r); return; }
     held.push(r);
   });
   const go = async (ok = true) => {
     open = true; fail = !ok;
-    for (const r of held) await (ok ? r.continue() : r.abort()).catch(() => { /* the page that asked has gone (a reload) */ });
+    for (const r of held) await answer(r).catch(() => { /* the page that asked has gone (a reload) */ });
     held = [];
   };
-  return { asked, go, waiting: () => held.length };
+  // names asked for at this server (the public copy after a stall isn't a second ask)
+  const names = () => asked.filter((h) => isLocal(new URL(h))).map((h) => new URL(h).pathname.split('/').pop()!);
+  return { asked, names, go, waiting: () => held.length };
 }
 
 test('the intro is there while the song is still coming; a show of my own made meanwhile stays when it lands', async ({ page }) => {
@@ -63,7 +83,7 @@ test('the intro is there while the song is still coming; a show of my own made m
   await expect.poll(async () => (await state(page)).coming, { timeout: 30000 }).toBe(false);
   expect(await state(page)).toMatchObject({ id: mine.id, name: mine.name, lights: 4 });
   await expect(page.getByRole('dialog', { name: 'Your show is ready' })).toBeVisible();
-  expect(net.asked).toEqual(['ready-to-go.mp3']);
+  expect(net.names()).toEqual(['ready-to-go.mp3']);
 });
 
 test('the song joins the demo as it came, where it is, also after a reload; the other demos\' songs only when asked, with their size', async ({ page }) => {
@@ -86,13 +106,13 @@ test('the song joins the demo as it came, where it is, also after a reload; the 
   // offered once, with what it costs; nothing came down by itself
   await expect(page.locator('.toast')).toContainText(/the other demos' songs \(\d+, \d+ MB\) can be kept/, { timeout: 30000 });
   await expect(page.locator('.toast').getByRole('button', { name: /^Keep them \(\d+ MB\)$/ })).toBeVisible();
-  expect(net.asked.filter((n) => n !== 'ready-to-go.mp3')).toEqual([]);
+  expect(net.names().filter((n) => n !== 'ready-to-go.mp3')).toEqual([]);
   await page.keyboard.press('Space');
   await page.locator('.top .show').click();
   const shows = page.getByRole('dialog', { name: 'Shows' });
   await expect(shows.getByRole('group', { name: 'Demo songs for offline' })).toContainText(/For a venue without internet: the demos' songs that aren't here yet \(\d+, \d+ MB\)/, { timeout: 30000 });
   await expect(shows.getByRole('button', { name: /^Keep the demo songs \(\d+ MB\)$/ })).toBeVisible();
-  expect(net.asked.filter((n) => n !== 'ready-to-go.mp3')).toEqual([]);
+  expect(net.names().filter((n) => n !== 'ready-to-go.mp3')).toEqual([]);
 });
 
 test('on stage while the song comes: the song not coming never swaps the show on the stage', async ({ page }) => {

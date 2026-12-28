@@ -204,7 +204,14 @@
       {#if !ui.stage3d && pixelRig && draws3dFast()}<button class="primary" onclick={() => (ui.stage3d = true)}>Show the stage in 3D</button>{/if}
       {#if load.quality > 0}<button onclick={() => load.setQuality(0)}>Draw it simpler</button>{/if}
     {:else}
-      <span><b>{nameOf(b)} {stalled ? 'hardly answers' : 'answers slowly'}</b>: the lights get {stalled ? 'almost nothing' : looks}, the network to it is slow or busy (its Wi-Fi?). A cable, or the box nearer the router, helps.</span>
+      {#if stalled}
+        <!-- (R43-3: nothing gets through, it isn't "slow". Meanwhile the box is sent the look it had,
+             fog and machines off, so what comes through first when the link is back is never a look
+             from a while ago, and then the newest one) -->
+        <span data-testid="box-stalled"><b>Nothing reaches {nameOf(b)} right now</b>{b.stalledAt ? ` (since ${since(b.stalledAt)})` : ''}: it doesn't answer, the network to it is down or very busy (a switch, its Wi-Fi?). It keeps the look it had; when it answers again it gets the newest one.</span>
+      {:else}
+        <span><b>{nameOf(b)} answers slowly</b>: the lights get {looks}, the network to it is slow or busy (its Wi-Fi?). A cable, or the box nearer the router, helps.</span>
+      {/if}
     {/if}
   </div>
 {/each}

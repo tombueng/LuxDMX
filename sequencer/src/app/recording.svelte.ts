@@ -5,7 +5,7 @@ import type { EditResult } from './edit';
 import { cueNum, cueNumber, freezeNumbers, numbersFor } from '../model/cuenum';
 import { cuesSaid, reach } from '../model/tracking';
 import { rawCells } from '../model/raw';
-import { keepLinks, refsIn, stripResolved, trimCells, withProgrammer } from '../model/values';
+import { keepLinks, refsIn, keepUnknown, stripResolved, trimCells, withProgrammer } from '../model/values';
 import { resolveValues } from '../engine/resolve';
 import type { Engine } from '../engine/engine';
 import { newId } from './ids';
@@ -293,6 +293,7 @@ export function updateCue(app: App, id: string, listId = app.currentList, opt: {
     const old = c.values[fid] ?? {}, foggy = Object.fromEntries((['fog', 'haze'] as const).filter((k) => old[k] !== undefined).map((k) => [k, old[k]]));
     // (only changes: the programmer's values merged into what the cue had, the rest of it stays)
     const nv = recordsChanges(app, list) ? withProgrammer(JSON.parse(JSON.stringify(old)), app.programmer[fid]) : withProgrammer({ ...stripResolved(s, app.caps(fid)), ...foggy }, app.programmer[fid]);
+    keepUnknown(nv, old);                          // (what a newer app put there stays, R43-6)
     relink(app, fid, nv, [old]);
     trimCells(nv, app.caps(fid).cells);
     c.values[fid] = rawCells(nv);                  // (its cells outside the proxies, see rawCells)

@@ -9,7 +9,8 @@ from the frame history, not read from the UI). `hw.spec.ts` runs the same paths 
 alone) and a stand-in OpenFireworks fleet (`test/fake-openfireworks.mjs`, HTTP 8291, UDP 16470 to
 16473, all on 127.0.0.1) whose fire log the tests read. `pyro-senders.spec.ts` does the same on
 its own ports (Link 47933, fleet HTTP 8293, UDP 16490 to 16503), and `pyro-link.spec.ts` drives
-Link with plain WebSocket clients, no browser (Link 47937, fleet HTTP 8297, UDP 16510 to 16523). They
+Link with plain WebSocket clients, no browser (Link 47937, fleet HTTP 8297, UDP 16510 to 16523); `device-links.spec.ts` uses one for the fleet master's
+page (Link 47941, fleet HTTP 8295, UDP 16540 to 16549, the Link already built in `link/dist`). They
 need Go to build Link. The
 fleet's nodes start with DMX off, as real ones do: a test turns it on (`POST /node {dmx: true}`).
 Like the firmware, a fired jack stays "already fired" across runs and a disarm until it's unplugged
@@ -67,6 +68,12 @@ test checks it (a fade with the 3D stage open: about 32 changes a second on the 
 before). A spec that starts its own box (another port) on `127.0.0.1` shares the app's process
 again; use `localhost` for it when timing matters. Being in its own process showed a real bug:
 the page's last look as it closed never got to the box (DESIGN.md, Engine).
+
+Two boxes (`two-stages`, `tabs`, `device-links`): those specs start a second fake box themselves on `FAKE_PORT + 1`
+(`localhost`) and kill it by its process at the end, so keep that port free too. The fake box's
+`POST /ws/test` takes `{ "stall": ms }` besides `ackDelay`, `noAck` and `down`: its sockets aren't
+read for that long and nothing is closed, like a switch losing power, so what's sent meanwhile lands
+all at once afterwards.
 
 ## Test names
 

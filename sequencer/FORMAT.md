@@ -1,10 +1,10 @@
 # The LuxDMX show format
 
 A show is one JSON file, usually named `<name>.luxdmx.json`. This document describes format
-version **1.18.0** (1.1.0 specified effects and live pages; 1.2.0 added single cells of pixel
+version **1.19.0** (1.1.0 specified effects and live pages; 1.2.0 added single cells of pixel
 lights in cues, presets, groups and effects, fixture numbers, a cue's own times for colour,
 position and beam, the console's MIDI controls, `settings.recordChanges`, a type's `physical` and
-RDM ids, and new attributes; 1.3.0 added `meta.id`, `meta.changed` and the venues' fuller `kept`; 1.4.0 added a venue's hang, room and focus, `outputs.priority`, `outputs.yield`, a song's `skip` and the set list's saved `orders`; 1.5.0 added `settings.quiet` and a live fader's `whileLocked`; 1.6.0 added a cue's `scene`; 1.7.0 added the designer's `notes` and `settings.notesRun`; 1.8.0 added a song part's own tempo (`sections[].bpm`) and a song cue's fade in counts (`fadeBeats` on a timeline `goto`); 1.9.0 added `meta.client` and `settings.contact`; 1.10.0 added `modes[].laser`; 1.11.0 added `settings.haze`, `settings.autopilot`, the `autopilot`, `energy` and `haze` specials and the `haze` fader; 1.12.0 added `settings.backTime`; 1.13.0 added a cue's `block` and `page` and a light's `purpose`, `position`, `gel`, `circuit` and `notes`. 1.14.0 added `meta.basedOn` (a copy of another show that can take its patch); 1.15.0 added a light's `reversed`; 1.16.0 added a group's `surface`, a light's `pxPerUni` and runs in a picture's frame times (`40*750`); 1.17.0 added pyro: a mode's `pyro`, a cue's `pyro`, the timeline's `pyro` moments and the show's `pyroRuns`, and the set's and a song's MIDI timecode start (`tc`) and the song button's `hold`. 1.18.0 added an FX speed fader's `free`, a timetable row's `night`, `settings.phones`, and reads `settings.strobeMax` as a share of 20 flashes a second. A 1.0.0 reader opens newer files and keeps what it doesn't know untouched; a show with
+RDM ids, and new attributes; 1.3.0 added `meta.id`, `meta.changed` and the venues' fuller `kept`; 1.4.0 added a venue's hang, room and focus, `outputs.priority`, `outputs.yield`, a song's `skip` and the set list's saved `orders`; 1.5.0 added `settings.quiet` and a live fader's `whileLocked`; 1.6.0 added a cue's `scene`; 1.7.0 added the designer's `notes` and `settings.notesRun`; 1.8.0 added a song part's own tempo (`sections[].bpm`) and a song cue's fade in counts (`fadeBeats` on a timeline `goto`); 1.9.0 added `meta.client` and `settings.contact`; 1.10.0 added `modes[].laser`; 1.11.0 added `settings.haze`, `settings.autopilot`, the `autopilot`, `energy` and `haze` specials and the `haze` fader; 1.12.0 added `settings.backTime`; 1.13.0 added a cue's `block` and `page` and a light's `purpose`, `position`, `gel`, `circuit` and `notes`. 1.14.0 added `meta.basedOn` (a copy of another show that can take its patch); 1.15.0 added a light's `reversed`; 1.16.0 added a group's `surface`, a light's `pxPerUni` and runs in a picture's frame times (`40*750`); 1.17.0 added pyro: a mode's `pyro`, a cue's `pyro`, the timeline's `pyro` moments and the show's `pyroRuns`, and the set's and a song's MIDI timecode start (`tc`) and the song button's `hold`. 1.18.0 added an FX speed fader's `free`, a timetable row's `night`, `settings.phones`, and reads `settings.strobeMax` as a share of 20 flashes a second. 1.19.0 adds no field: a show with a laser or pyro says so in `requiredFeatures` (`laser`, `pyro`). A 1.0.0 reader opens newer files and keeps what it doesn't know untouched; a show with
 cells says so in `requiredFeatures`, so an older reader refuses it instead of playing it wrong). The TypeScript types in `src/model/types.ts` are the same thing in code.
 
 The format is open: read it, write it, generate it from a script. Nothing in it is encrypted or
@@ -32,9 +32,24 @@ allows unknown fields everywhere, like readers must).
 - `minReaderVersion` is the oldest format version that can still read this file correctly. A
   reader that's older than this must refuse the file and say so.
 - `requiredFeatures` lists features a reader must understand to play the show correctly. A reader
-  that doesn't know one of them must refuse the file. The one there is: `cells`, written when a
-  cue, a preset, a group or an effect uses single cells of pixel lights (`cells` in Values, Groups,
-  Effects). A file without any has none.
+  that doesn't know one of them must refuse the file. There are three:
+  - `cells`, written when a cue, a preset, a group or an effect uses single cells of pixel lights
+    (`cells` in Values, Groups, Effects);
+  - `laser` (1.19.0), written when a light's mode is a laser (`modes[].laser`): a reader from before
+    1.10.0 plays a laser as a plain light, with no arming and no stop at Blind;
+  - `pyro` (1.19.0), written when a light's mode is a pyro node (`modes[].pyro`) or a cue fires one
+    (a cue's `pyro`): a reader from before 1.17.0 sees the node as a plain light, and a cue's value, a
+    fader or a fan could put levels on its safety and fire channels without the protocol below.
+
+  A file without any has none. The rule since 1.19.0: **a field that makes something safer for people
+  is a required feature**, so a reader that doesn't know it refuses the show instead of playing it
+  without. Looked at and left out, with the reason: `settings.strobeMax` and `settings.fogDuty` are
+  in every reader since 1.0.0; `outputs.yield` (1.4.0) and `outputs.priority` decide which of two
+  consoles has the lights, which an older reader leaves to the box's merge as before; `settings.haze`
+  (1.11.0) caps a hazer's top (an older reader runs it as a fog machine, under `fogDuty`); a MIDI
+  mapping's or song button's `hold` and a fader's `whileLocked` guard against slips, not people.
+  A writer writes these from what the show uses (`format.ts` `usedFeatures`): one taken out goes
+  from the list at the next save; one it doesn't know (a newer app's) stays.
 - A writer keeps a newer `formatVersion` and `minReaderVersion` it found in the file (it doesn't
   write its own older numbers over them).
 - **Unknown fields must be kept.** A reader that finds a field it doesn't know (anywhere, at any
@@ -901,8 +916,10 @@ fader. They work in every view, not just on the console.
 ## Pyro
 
 1.17.0. A cue's `pyro`, a timeline `{ "do": "pyro" }` moment and a mode's `pyro` say which jacks of
-which OpenFireworks node fire where. A reader that doesn't know them fires nothing (the safe way
-round), so they're not in `requiredFeatures`. A reader that plays them must keep the node's safety
+which OpenFireworks node fire where. Since 1.19.0 a show with any says `pyro` in `requiredFeatures`:
+a reader from before 1.17.0 fires no jack itself, but it plays the node as a plain light, and a
+cue's level or a fader on its channels is DMX on its safety and fire channels without the protocol
+(see `requiredFeatures` above). A reader that plays them must keep the node's safety
 protocol (the node's interface doc, draft v0.2a; the app's numbers are in `src/model/pyro.ts`):
 safety 178 and key 90 from at least 1.5 s before the first fire, a fire 0 to 255 for at least
 100 ms then 0, both 0 at once on stop, pause, blind, blackout and losing the output, frames to the

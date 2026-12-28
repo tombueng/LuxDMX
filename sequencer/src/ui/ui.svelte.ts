@@ -10,15 +10,19 @@ export interface MenuItem {
   // a "− value +" row (the interface size): the menu stays open while it's used
   stepper?: { value: () => string; minus: () => void; plus: () => void; minusOff?: () => boolean; plusOff?: () => boolean; reset?: () => void };
   run?: () => unknown;
+  // a link instead of a button (a device's own page): opens in a new tab, middle-click and long press work
+  href?: string;
+  sub?: string;           // a second, smaller line under the label (an address, a state)
 }
 
-export type ModalName = 'welcome' | 'myLights' | 'shows' | 'addFixtures' | 'gallery' | 'effects' | 'shortcuts' | 'palette' | 'guide' | 'monitor' | 'fogTimer' | 'patchCheck' | 'remote' | 'schedule' | 'rig' | 'handover' | 'bom' | 'houseDesk' | 'versions' | 'notes' | 'basics' | 'guest' | 'fitRig' | 'patchCsv' | 'myFixtures' | 'myLooks' | 'patchFrom' | 'pyro';
+export type ModalName = 'welcome' | 'myLights' | 'shows' | 'addFixtures' | 'gallery' | 'effects' | 'shortcuts' | 'palette' | 'guide' | 'monitor' | 'fogTimer' | 'patchCheck' | 'remote' | 'schedule' | 'rig' | 'handover' | 'bom' | 'houseDesk' | 'versions' | 'notes' | 'basics' | 'guest' | 'fitRig' | 'patchCsv' | 'myFixtures' | 'myLooks' | 'patchFrom' | 'mergeFrom' | 'pyro';
 import { DIM, SUN, HINTS, HOLD_UPDATES, STAGE_3D, STAGE_WORDS, ZOOM } from '../store/kept';
 
 class Ui {
   menu = $state<{ x: number; y: number; items: MenuItem[] } | null>(null);
   modal = $state<ModalName | null>(null);   // the one big dialog that's open
   noteBox = $state<{ at: { list: string; cue: string; label: string } | null } | null>(null);   // a designer's note being taken (ui/NoteBox.svelte)
+  boxHints = $state<string[]>([]);            // boxes offered in the add form, a tap fills the address (R43-9)
   askBox = $state(0);                         // counts up: the boxes' add form opens (ui/Devices.svelte)
   // the screen-awake request (App.svelte, R42-4): 'none' this browser has none, 'refused' it said no
   // (battery saver, Low Power Mode, a Home Screen app on an older iPad); '' it holds or isn't asked
@@ -43,6 +47,7 @@ class Ui {
   versionOpen = $state('');                   // the version whose What changed Versions opens with (the start's "changes since", R38-8)
   guestKind = $state<'volunteer' | 'guest' | ''>('');   // what the guest dialog opens on (R38-9; '' : by the show)
   fitFrom = $state('');
+  mergeFrom = $state('');                     // the show Bring in from another show starts on (ui/MergeFrom.svelte, R43-10)
   patchFrom = $state('');                     // the show whose patch Bring the patch over offers (ui/PatchFrom.svelte, R38-10)                       // the show whose rig a guest's show is fitted onto (ui/FitRig.svelte, R32-5)
   replace = $state<string | null>(null);     // a light another one takes the place of (ui/ReplaceLight.svelte)
   patchMany = $state<string[] | null>(null); // ...or the lights patched together

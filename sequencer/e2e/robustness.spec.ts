@@ -14,6 +14,8 @@ test('a show this version cannot read is kept, and a new show opens next to it',
     if (sessionStorage.getItem('planted')) return;
     sessionStorage.setItem('planted', '1');
     localStorage.setItem('luxdmx.seq.show', t); localStorage.setItem('luxdmx.seq.show.id', 'sFUTURE'); localStorage.setItem('luxdmx.seq.current', 'sFUTURE');
+    // (this tab's show too: a reload opens the tab's own show, R43-2)
+    sessionStorage.setItem('luxdmx.seq.tabShow', JSON.stringify({ v: 1, data: 'sFUTURE' }));
   }, future);
   await page.reload();
   await expect(page.locator('.toast')).toContainText("can't be opened by this version");
@@ -134,6 +136,7 @@ test('a newer-version show in the browser database is not saved over either', as
       };
     });
     localStorage.setItem('luxdmx.seq.current', 'sF');
+    sessionStorage.setItem('luxdmx.seq.tabShow', JSON.stringify({ v: 1, data: 'sF' }));      // (this tab's show, R43-2)
     localStorage.removeItem('luxdmx.seq.show'); localStorage.removeItem('luxdmx.seq.show.id');
   });
   await page.reload();
@@ -623,7 +626,8 @@ test('a slow or stalled box is said; a box back stays in the same place, green; 
   await ws({ ackDelay: 0 });
   await expect(page.locator('.lost.slow')).toHaveCount(0, { timeout: 10000 });
   await ws({ noAck: true });
-  await expect(page.locator('.lost.slow')).toContainText(/answers slowly|hardly answers/, { timeout: 12000 });
+  // (no answer at all: its page sends one frame every 2 s into nothing, "Nothing reaches", R43-3)
+  await expect(page.getByTestId('box-stalled')).toContainText('Nothing reaches', { timeout: 12000 });
   await ws({ noAck: false });
   await expect(page.locator('.lost.slow')).toHaveCount(0, { timeout: 12000 });
   // off the network: red, the dot orange; back: green where the red was

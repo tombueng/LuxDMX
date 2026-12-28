@@ -1051,13 +1051,27 @@ Three more demos come with their own room on the 3D stage:
   keeps reporting, a router restarting or a new address after a power cut).
   The same box added again at a new address (another venue's router gave it another one) is no
   alarm: a blue note says where it is now, and **Forget the old address** takes the old entry out of
-  the show. Nor is a box whose universes another connected box plays.
+  the show. Only a box added after the old address went quiet counts as that: two boxes that were
+  connected together, or were both in the show already, are two boxes, even with the same name and
+  universes (two stages with boxes straight out of the box). One of them going quiet gets its red bar
+  and the top bar says **Box lost**, never "it's at the other address now". A box that gets nothing
+  is never covered by another box playing the same universes either: the red bar comes.
+  Two boxes with the same name are said once when the second connects (*Two boxes here are called
+  …*: give one another name in its settings, the Art-Net short name), and two boxes playing the same
+  universes too (*both get the same lights. Two stages? Set the second box to other universes*). The
+  boxes' list keeps saying it (**Same name**, **Same universes**) until it's fixed.
   Reloaded (F5 in it), the little window is taken back by itself within a few seconds. With two boxes it says
   which universes get nothing, and which box (by its address too when both have the same name).
   Once the box is back the bar turns green for 15 seconds, so a link that keeps dropping doesn't
   push the page up and down each time. Connected but **slow** (venue Wi-Fi: the lights get a look
   every second or so, a chase looks frozen) is said too, in orange, with how much gets through: a
-  cable, or the box nearer the router, helps. When it's this computer that can't keep up (a 3D stage
+  cable, or the box nearer the router, helps. When nothing gets through at all (a switch lost power,
+  the Wi-Fi went without closing anything, the box doesn't answer) it says **Nothing reaches the box
+  right now** with since when, and the top bar **Box lost**. Meanwhile the box is sent only the look it
+  had (fog and the machines off), so when the network is back the first thing through is that look
+  and then the newest one, not the looks of the last seconds one after the other. (The box's own
+  page still sends one stale frame every 2 seconds while it waits; a firmware update stops that, see
+  the open points in DESIGN.md.) When it's this computer that can't keep up (a 3D stage
   on a laptop without much of a graphics card takes everything, the box's little window with it), it
   says **This computer is too busy** instead, with **Show the stage in 2D** and **Draw it simpler**.
   With a thousand or more pixels in short bars the plan, one shape per pixel, is the heavy view:
@@ -1245,6 +1259,27 @@ Three more demos come with their own room on the 3D stage:
   button, the bar, the boxes, Ctrl+K) asks first, then goes on stage with the master faded up from
   dark over 3 seconds, never a snap from the guest's look to yours. Ask the guest to stop first: if
   their laptop still sends, the box gets both.
+- **A device's own page** (its settings, firmware, RDM): each box's pill at the top has a small
+  arrow-out-of-a-box link, *Open <box>'s page*, that opens `http://<its address>/` in a new tab.
+  With two boxes or more, or nodes LuxDMX Link found on the network, the arrow button next to the
+  boxes (**Their own pages**; in the boxes' list on a smaller screen) lists them all with address and
+  state. An OpenFireworks fleet master Link found is there as *OpenFireworks fleet master: arm the pyro
+  nodes there*, its page is where the nodes are armed. The ⋯ menu has the same list (a phone's bar has
+  no room), and Ctrl+K finds *Open <name>'s page*. They're real links: a middle-click or a long press
+  works as anywhere. Not shown on a page locked for the show, in play only, or to a guest who may not
+  touch the boxes (a box's page has its settings), and never on the phones' remote page. A node
+  without a web page just doesn't answer. An RDM light has no address of its own, so it has no link.
+- **Two stages, one laptop: one box only.** With two or more boxes in the show, **Hand over** asks
+  *Every box* or *Only <box>*, and each box's ⋯ in the boxes' list has the box on its own: **Hand
+  over this box** (the guest band on stage B gets it, stage A goes on), **Blind for this box** (it
+  keeps the look it had, the other stage follows what you do), **Blackout this box** (its lights dark,
+  the grand master and the other stage untouched). Its pill says *handed over*, *blind* or *blackout*,
+  and the top bar **Partly on stage** (hover it for which box and why). Back (**Take this box back…**,
+  asked first, or **On stage again**) fades its lights in from dark over 3 seconds. The plain Hand
+  over, Blind and Blackout still mean every box. A blackout darkens the box's universes: a second
+  box playing the same universes goes dark too, and the message says so (set the boxes to their own
+  universes, as the *Same universes* note asks). One box's blackout doesn't touch pyro: that goes
+  through Link and stops with the show's Blackout. A reload of the tab keeps what each box was.
 - **Two computers, one box**: two laptops sending to the same box fight. The box merges them (HTP:
   your look stays mixed under theirs and your Blackout does nothing; LTP: the newest frame wins and the
   lights flicker between the two shows). What the app sees is only this browser: two windows or tabs
@@ -2950,8 +2985,28 @@ the same, and otherwise asks, like a backup does: when each was last changed, wh
 that the file is older than the one here), **Keep both** (the file's as a show of its own),
 **Replace it** (the file's in its place; the one here is kept in its Versions) or Cancel (nothing opens). A file from before ids goes by its
 name. Lists, cues or effects a file's buttons, timeline moments or look between songs point at but
-doesn't have are taken off when it opens, and that's said. Copy and paste works between shows too (cues find their
-lights by name).
+doesn't have are taken off when it opens, and that's said. A show just opened from a file counts as
+saved in that file: no *changes in no file* nudge until you change something. A file that names no
+box doesn't take the box of the show before: it opens with the box this tab has connected, or with
+none and a note (*"Stage B" names no box*, with **Pick a box…**, which offers the box the show before
+played on). Fields a newer app put in the file (anywhere: on a light in a cue, a preset, a list) stay
+when you edit the show here and save it, an Update of a cue too.
+
+Copy and paste works between shows too. Cues find their lights by what they are: the same light
+(copied from a copy of this show), then the same address and type, then by name in order (two lights
+both called *Wash* stay two). The presets the cues use come along: the same preset here is used, one
+with the name taken but other values comes as *Red (Band)*; a preset the clip doesn't carry (copied
+in an older tab) is left out of the cue, never played as another preset with that id. What didn't fit
+is said under the list (*2 lights found only by name*, *its preset came along*, *a preset it uses
+isn't here*).
+
+**Bring in from another show** (Shows, or Ctrl+K "bring in"): a band's lists, effects and Live pages
+into the open show, the festival's house show. Pick the show, tick what comes; a Live page brings
+the lists and effects its buttons play, a list the effects its cues start, and with them the presets
+and groups they need (the same ones here are used, others come renamed). Their lights are found as in
+a paste. **What comes** and **What clashes** (lights of theirs that aren't here, cue actions to a list
+that doesn't come along, buttons for something that isn't here) are listed before anything changes.
+**Bring them in** adds it all as one step, **Undo** takes it back, and nothing plays until you start it.
 
 **A seasonal copy that keeps up** (the Christmas or Easter service made from the Sunday one): make
 it with **Duplicate** on the Sunday show's card. The copy remembers what it's a copy of (its card says

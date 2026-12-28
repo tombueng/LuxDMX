@@ -1,6 +1,7 @@
 <script lang="ts">
   import { askLightsEarly, lightsEarlySaid, askStrobeMax, strobeHzSaid, askProgFade, askFogDuty, askHazeMax, askBackTime, backTimeSaid } from './limits';
   import { hazeMaxOf } from '../model/haze';
+  import { openPage } from '../app/deviceLinks';
   import { dutyOf } from '../model/fogDuty';
   import { cueNumber } from '../model/cuenum';
   import { scenesOf } from '../model/scenes';
@@ -70,6 +71,7 @@
     cmd('Add an effect…', 'effect', () => (ui.modal = 'effects'));
     if (!app.locked) { if (app.guest.on) cmd('End guest mode: the house version back…', 'unlock', () => void app.guest.end(), undefined, 'guest end house version festival'); else cmd('Guest mode: what a guest may do, a house version to come back to…', 'lock', () => { ui.guestKind = 'guest'; ui.modal = 'guest'; }, undefined, 'guest festival band visiting lighting operator house version restrict permissions'); }
     if (!app.locked && !app.guest.on) cmd('Sunday volunteer: play only (Live only, nothing edited)…', 'lock', () => { ui.guestKind = 'volunteer'; ui.modal = 'guest'; }, undefined, 'sunday volunteer play only church service rota protect lock simple big buttons no editing pastor');
+    if (!app.locked && !app.playOnly && app.shows.some((s) => s.id !== app.showId)) cmd('Bring in from another show (lists, effects, Live pages)…', 'download', () => { ui.mergeFrom = ''; ui.modal = 'mergeFrom'; }, undefined, 'merge import band festival lists effects pages chases take over copy from other show');
     if (!app.locked && app.shows.some((s) => s.id !== app.showId && s.fixtures > 0)) cmd("Bring the patch over from another show (a seasonal copy)…", 'link', () => { ui.patchFrom = ''; ui.modal = 'patchFrom'; }, undefined, 'variant copy christmas easter seasonal main show patch sync update addresses fixed take over drift');
     // (handing over between volunteers, R38-8)
     if (!app.locked) cmd(app.rota.name ? `Who's on today: ${app.rota.name}…` : "Who's on today…", 'group', () => void app.rota.ask(), undefined, 'who is on today name volunteer handover rota author versions changed by');
@@ -85,6 +87,8 @@
     // (a guest's laptop takes over the stage: this one lets go of the box entirely, R32-2)
     if (app.handedOver) cmd('Take the box back (fades in from dark)…', 'link', () => void app.takeBack(), undefined, 'take back box resume send again handed over guest changeover');
     else if (!app.locked && app.bridges.some((b) => b.state === 'ready')) cmd('Hand the box over: stop sending, another computer takes the lights', 'link', () => app.handOver(), undefined, 'hand over handover release let go stop sending guest changeover another laptop computer box festival');
+    // (a device's own page in a new tab: its settings, the pyro fleet's arming)
+    for (const d of app.devicePages) out.push({ label: `Open ${d.name}'s page`, hint: d.address, icon: 'external', run: () => openPage(d), find: `web page ui settings browser tab ${d.kind === 'pyro' ? 'pyro arm fireworks' : d.kind === 'node' ? 'art-net node' : 'box luxdmx firmware'}` });
     if (app.show.cueLists.some((l) => l.cues.length)) cmd('Make positions into presets', 'position', () => app.positionsIntoPresets(), undefined, 'focus palette position preset venue refocus pan tilt');
     cmd(ui.sun ? 'Bright for the sun: off (the dark screen)' : 'Bright for the sun: light screen, black words, big GO', 'sun', () => ui.setSun(!ui.sun), undefined, 'daylight sunlight outdoor light theme bright contrast white');
     cmd(app.livingRoom ? 'Living room off: full brightness again' : 'Living room: half brightness, slow strobes (trying lights out at home)', 'sun', () => app.setLivingRoom(!app.livingRoom), undefined, 'gentle safe home dim cap limit strobe');

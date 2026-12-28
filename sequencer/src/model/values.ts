@@ -1,7 +1,7 @@
 // What the programmer and Record do with a light's values: cells split off and merged, what a cue
 // keeps of the stage, which presets values refer to. Plain functions over the show's data
 // (app.svelte.ts uses them).
-import { CELL_ATTRS, CELL_MOVES, type CellMove, type CellValues, type Color, type CueList, type Group, type Resolved, type Values } from './types';
+import { CELL_ATTRS, CELL_MOVES, NUM_ATTRS, type CellMove, type CellValues, type Color, type CueList, type Group, type Resolved, type Values } from './types';
 import type { caps } from './library';
 import { cueNum } from './cuenum';
 import { rawCellMap } from './raw';
@@ -22,6 +22,16 @@ export function trimCells(v: Values | undefined, n: number) {
 }
 // (a cue by its number in a list: its place, -1 if there's none)
 export const cueAt = (l: CueList, n: number) => l.cues.findIndex((_, i) => Math.abs(cueNum(l, i) - n) < 1e-9);
+
+// Fields a newer app put on a light's values that this version doesn't know (FORMAT.md: unknown
+// fields are kept, at any depth). Update writes a fresh values object from the stage: those go
+// over from the one it had, so an older laptop doesn't strip them from every cue it updates (R43-6).
+const KNOWN_VALUE_KEYS = new Set<string>([...NUM_ATTRS, 'color', 'raw', 'cells']);
+export function keepUnknown<T extends object>(into: T, from: object | undefined): T {
+  if (!from) return into;
+  for (const [k, x] of Object.entries(from)) if (!KNOWN_VALUE_KEYS.has(k) && !(k in into)) (into as Record<string, unknown>)[k] = JSON.parse(JSON.stringify(x));
+  return into;
+}
 
 // What a recorded cue keeps from the stage for one fixture: only the attributes it can do.
 export function stripResolved(s: Resolved, c: ReturnType<typeof caps>): Values {

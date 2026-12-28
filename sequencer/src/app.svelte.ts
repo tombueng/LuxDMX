@@ -15,6 +15,7 @@ import { positionsToPresets, type PositionPass } from './model/positionPresets';
 import { DEFAULT_PRIO, setOutputs } from './output/wire';
 import { cleanHost, hostProblem } from './model/host';
 import { mendPastedCue, parseShow, serializeShow, FORMAT_VERSION, type ShowHead } from './model/format';
+import { lightOf, matchLights, mergeInto, planPresets, presetRefs, remapRefs, type LightOf, type MergePlan } from './model/bring';
 import { capsOf, channelMap, withSpans, headCellsOf, isFogTimer, isLooks, isPlay, kindOf, lightName, modeOf, typeMap, type FixtureKind } from './model/library';
 import { isSplit, layoutOfLight, placesOfLight, pxPerUniOf, spansOf } from './model/pixelLayout';
 import { layStrips, surfaceFromPlan, type StripLay } from './model/surfaceFromPlan';
@@ -57,7 +58,7 @@ import { describeChange } from './model/diff';
 import { cueNumber, fitNumbers, freezeNumbers, numbersFor, outOfOrder, renumber } from './model/cuenum';
 import { cuesSaid, trackedValues } from './model/tracking';
 import { rawCellMap, rawCells, rawType, rawTypes } from './model/raw';
-import { BEAM_ATTRS, dropCellKeys, groupFlash, refsIn, splitCell, toHsv, trimCells } from './model/values';
+import { BEAM_ATTRS, dropCellKeys, groupFlash, keepUnknown, refsIn, splitCell, toHsv, trimCells } from './model/values';
 import { current, passed, validEntry, whenSaid, type ScheduleEntry } from './model/schedule';
 import { guessPlace, type Place } from './model/sun';
 import { actionText } from './model/actions';
@@ -65,7 +66,7 @@ import { cctColor, fitLook, slotsOf, tintColor, whiteTemperature } from './engin
 import { MusicListener, type MusicState } from './input/audio';
 import { readShow, listMyTypes, saveMyType, setOnBlocked, type ShowMeta } from './store/shows';
 import { type Restored } from './store/backup';
-import { ui } from './ui/ui.svelte';
+import { ui, type MenuItem } from './ui/ui.svelte';
 import { dutyOf } from './model/fogDuty';
 import { sayCantOpen } from './ui/newerFile';
 import { copyClip, readClip } from './store/clipboard';
@@ -82,7 +83,7 @@ import { openPaper } from './export/paper';
 import { LOST } from './store/kept';
 import { pickBackup } from './ui/pickBackup';
 import { countStart, type Moment as KeepMoment } from './store/keepStorage';
-import { LIGHTS_EARLY, MIDI_CLOCK, MIDI_CLOCK_DEV, MIDI_PC_SONG, CURRENT_SHOW, FILE_SAVED, HELD, LEFT_IN_LIVE, LIVING_ROOM, OUTPUT_LOCKED_LIVE, OUTPUT_TAB, SCHEDULE_LOOKED, UNDO_TAB, WAS_ARMED, BOX_HANDED, MY_LOOKS } from './store/kept';
+import { LIGHTS_EARLY, MIDI_CLOCK, MIDI_CLOCK_DEV, MIDI_PC_SONG, CURRENT_SHOW, TAB_SHOW, FILE_SAVED, HELD, LEFT_IN_LIVE, LIVING_ROOM, OUTPUT_LOCKED_LIVE, OUTPUT_TAB, SCHEDULE_LOOKED, UNDO_TAB, WAS_ARMED, BOX_HANDED, BOX_SCOPE, MY_LOOKS } from './store/kept';
 import { Senders } from './app/boxShare.svelte';
 import { Guest } from './app/guest.svelte';
 import { fitLosses } from './model/fitRig';
@@ -100,6 +101,7 @@ import { OutputThread } from './output/host.svelte';
 import { type PlayerStatus } from './engine/player';
 import { Bridge, listen } from './output/bridge';
 import { LINK, LinkOutput } from './output/link';
+import { deviceLinks, type DeviceLink } from './app/deviceLinks';
 import { RemoteHost } from './remote/host.svelte';
 import { TimelinePlayer } from './timeline/player.svelte';
 import { missingText } from './timeline/missing';
@@ -186,22 +188,27 @@ export { newId };
 // saving over it.
 let loadError = '';
 let fromLocal = false;
+let tabOnly = false;          // (the tab's show isn't the one localStorage names: see init)
 function loadShow(): Show {
   let text: string | null = null;
   try {
-    const cur = CURRENT_SHOW.get(), owner = localStorage.getItem(KEY_ID);
-    if (!owner || owner === cur) text = localStorage.getItem(KEY);
+    // (this tab's own show first, R43-2: a reload or a crash restore opens the show this tab had,
+    // not the one another tab opened last; CURRENT_SHOW is only what a new tab starts with. The quick
+    // copy only when it's that very show: another tab's would be saved under this one's id)
+    const tab = TAB_SHOW.get(), cur = tab || CURRENT_SHOW.get(), owner = localStorage.getItem(KEY_ID);
+    tabOnly = !!tab && tab !== CURRENT_SHOW.get();
+    if (owner ? owner === cur : !tab) text = localStorage.getItem(KEY);
   } catch { /* storage blocked */ }
   if (text) {
     try { const s = parseShow(text); fromLocal = true; if (!s.meta.id) s.meta.id = newId('show'); return s; } catch (e) {
       loadError = `The show that was open can't be opened by this version (${(e as Error).message}). It's still saved; this is a new show.`;
       try { localStorage.setItem(`${KEY}.unreadable`, text); } catch { /* keep going */ }
-      CURRENT_SHOW.remove();
+      CURRENT_SHOW.remove(); TAB_SHOW.remove();
     }
   }
   return freshShow();
 }
-const storedId = () => (loadError ? null : CURRENT_SHOW.get() || null);
+const storedId = () => (loadError ? null : TAB_SHOW.get() || CURRENT_SHOW.get() || null);
 
 // May the page listen without asking (the microphone allowed before)? The autopilot switched on
 // from a phone mustn't leave a microphone question on the laptop that nobody looks at.
@@ -805,7 +812,7 @@ class App {
     this.changedAt = this.show.meta.changed || this.show.meta.modified || this.changedAt;
     delete this.show.meta.changed;
     this.lastSnap = JSON.stringify(this.show);
-    CURRENT_SHOW.set(this.showId);
+    CURRENT_SHOW.set(this.showId); TAB_SHOW.set(this.showId);
     this.thread.start(this.engine, () => this.show);
     // (the thread's frame failing while this page's doesn't: said, its look went on with the machines off)
     this.thread.onPyro = (s, log) => this.pyro.onThread(s, log);
@@ -1014,6 +1021,100 @@ class App {
     this.handedOver = true; BOX_HANDED.set(true);
     const boxes = this.bridges.filter((b) => b.state === 'ready').map((b) => b.name || b.host);
     ui.toast(`${by ? `${by}. ` : ''}Handed over: this laptop sends nothing to ${boxes.length ? boxes.join(', ') : 'the box'} now. The box lets go of it within about 4 seconds, then the other computer has the lights alone. Take it back at the top.`, 9000);
+  }
+  // ---- one box at a time (R43-4): a festival's two stages, each with its box. Hand over, Blind
+  // and Blackout for one box only, the other stage goes on. The buttons at the top stay for every
+  // box; the one-box ones are in each box's menu (and Hand over asks which, with two or more boxes).
+  boxScope = $state(BOX_SCOPE.get());
+  // the boxes this can be done to on their own: two or more real boxes (LuxDMX Link is every node at once)
+  get oneBoxes(): Bridge[] { return this.bridges.filter((b) => b.host !== LINK); }
+  boxIs(host: string, kind: 'handed' | 'blind' | 'black') { return this.boxScope[kind].includes(host); }
+  // (`by`: what to call it in the message, the box's name or its address)
+  boxLabel(b: Bridge) { return b.name && !this.bridges.some((x) => x !== b && x.name === b.name) ? b.name : b.name ? `${b.name} (${b.host})` : b.host; }
+  // The devices' own pages (app/deviceLinks.ts): the boxes, Link's nodes, a pyro fleet master.
+  // Not on a page locked for the show, in play only, or for a guest who may not touch the boxes:
+  // a box's page has its settings.
+  get devicePages(): DeviceLink[] {
+    void this.bridgeRev;
+    if (this.locked || this.playOnly || !this.guest.may('boxes')) return [];
+    return deviceLinks(this.bridges, LINK);
+  }
+  private keepScope() {
+    const hosts = new Set(this.bridges.map((b) => b.host)), s = this.boxScope;
+    this.boxScope = { handed: s.handed.filter((h) => hosts.has(h)), blind: s.blind.filter((h) => hosts.has(h)), black: s.black.filter((h) => hosts.has(h)) };
+    BOX_SCOPE.set($state.snapshot(this.boxScope));
+    this.applyScope();
+  }
+  // what the boxes and the engine do with it: each box's own state, the universes a blacked out box
+  // plays at 0 (a box taken back fades in, uniFade)
+  private uniFade: { unis: number[]; start: number } | null = null;
+  private applyScope() {
+    let changed = false;
+    for (const b of this.bridges) {
+      // (nothing gets through to it, R43-3: it's sent the look it had, machines off, not each new look
+      // in turn: what its page sends without an answer piles up on the way and comes out all at once
+      // when the link is back. Back: the newest look)
+      const held = this.boxIs(b.host, 'handed') ? 'handed' : this.boxIs(b.host, 'blind') || (b.stalledAt > 0 && this.output === 'live') ? 'blind' : '';
+      if (held === b.held) continue;
+      // (the look it had, without fog, haze and the machines: as Blind does for every box)
+      if (held === 'blind') b.heldLook = this.lastSent ? new Map([...this.zeroed(this.lastSent, atmosAndMachines)].filter(([u]) => b.wants(u))) : null;
+      else b.heldLook = null;
+      b.held = held; changed = true;
+    }
+    const lv = new Map<number, number>();
+    for (const b of this.bridges) if (this.boxIs(b.host, 'black')) for (const u of [...b.outputs.filter((o) => o.en).map((o) => o.uni), ...b.pixels]) lv.set(u, 0);
+    const f = this.uniFade;
+    if (f) {
+      const k = Math.min(1, (performance.now() - f.start) / (TAKE_BACK_S * 1000));
+      for (const u of f.unis) if (!lv.has(u)) lv.set(u, Math.round(k * 100) / 100);
+      if (k >= 1) this.uniFade = null;
+    }
+    const text = [...lv].sort((a, b) => a[0] - b[0]).map(([u, v]) => `${u}:${v}`).join(',');
+    if (text !== this.engine.uniLevels) { this.engine.uniLevels = text; this.thread.inputsNow(this.engine); }
+    if (changed) this.bridgeRev++;
+  }
+  // One box handed over, blind or blacked out (`on`), or back. Handed over and blind send that box
+  // nothing new (handed: nothing at all, so a guest's laptop has it alone); back from either, it fades
+  // in from dark like Take it back does. Blackout of one box: its lights dark, as Blackout does.
+  async setBoxScope(host: string, kind: 'handed' | 'blind' | 'black', on: boolean): Promise<boolean> {
+    const b = this.bridges.find((x) => x.host === host);
+    if (!b || b.host === LINK || this.boxIs(host, kind) === on) return false;
+    const name = this.boxLabel(b);
+    if (!on && kind === 'handed' && !(await ui.confirm(`Take ${name} back?`, `What you do here goes out to ${name} again, faded in from dark over ${TAKE_BACK_S} seconds. If the other computer still sends to it, the box gets both: ask them to stop first. The other boxes stay as they are.`, 'Take it back', false))) return false;
+    const s = $state.snapshot(this.boxScope) as typeof this.boxScope;
+    s[kind] = on ? [...s[kind], host] : s[kind].filter((h) => h !== host);
+    // (handed over is more than blind: one of the two)
+    if (on && kind === 'handed') s.blind = s.blind.filter((h) => h !== host);
+    if (on && kind === 'blind') s.handed = s.handed.filter((h) => h !== host);
+    this.boxScope = s;
+    // (back from handed over or blind: its lights fade in from dark, never a snap from the look it had)
+    if (!on && kind !== 'black') this.uniFade = { unis: [...b.outputs.filter((o) => o.en).map((o) => o.uni), ...b.pixels], start: performance.now() };
+    this.keepScope();
+    const others = this.oneBoxes.filter((x) => x !== b).map((x) => this.boxLabel(x)).join(', ');
+    // (a blackout darkens the universes of the box: another box playing one of them goes dark as well)
+    const mine = new Set(b.outputs.filter((o) => o.en).map((o) => o.uni));
+    const shared = this.oneBoxes.filter((x) => x !== b && x.outputs.some((o) => o.en && mine.has(o.uni))).map((x) => this.boxLabel(x));
+    ui.toast(kind === 'handed' ? (on ? `Handed over: this laptop sends nothing to ${name} now (the box lets go within about 4 seconds). ${others || 'The other boxes'} go on as before.` : `${name} taken back: fading in over ${TAKE_BACK_S} seconds`)
+      : kind === 'blind' ? (on ? `${name} blind: it keeps the look it had, nothing new goes to it. ${others || 'The other boxes'} go on.` : `${name} on stage again, fading in over ${TAKE_BACK_S} seconds`)
+      : on ? `Blackout on ${name}: its lights are dark. ${shared.length ? `${shared.join(', ')} play${shared.length === 1 ? 's' : ''} the same universes, so ${shared.length === 1 ? 'its' : 'their'} lights go dark too (a blackout darkens universes).` : `${others || 'The other boxes'} go on.`}` : `Blackout off on ${name}`, on && kind === 'black' && shared.length ? 10000 : 6000);
+    return true;
+  }
+  // The menu of one box (its pill): with two or more boxes, what can be done to it alone
+  boxMenu(b: Bridge): MenuItem[] {
+    if (b.host === LINK || this.oneBoxes.length < 2 || this.locked) return [];
+    const h = b.host, name = this.boxLabel(b);
+    return [{ heading: `${name} only` },
+      this.boxIs(h, 'handed') ? { label: 'Take this box back…', icon: 'link', run: () => this.setBoxScope(h, 'handed', false) } : { label: 'Hand over this box', icon: 'link', disabled: this.handedOver, run: () => this.setBoxScope(h, 'handed', true) },
+      this.boxIs(h, 'blind') ? { label: 'On stage again', icon: 'eye', run: () => this.setBoxScope(h, 'blind', false) } : { label: 'Blind for this box', icon: 'eye', disabled: this.boxIs(h, 'handed') || this.output !== 'live', run: () => this.setBoxScope(h, 'blind', true) },
+      this.boxIs(h, 'black') ? { label: 'Blackout off for this box', icon: 'sun', run: () => this.setBoxScope(h, 'black', false) } : { label: 'Blackout this box', icon: 'sun', danger: true, run: () => this.setBoxScope(h, 'black', true) }];
+  }
+  // what the top bar says when not every box gets what you do (R43-1, R43-4): the boxes and why
+  partOut(): { host: string; name: string; why: 'lost' | 'handed' | 'blind' | 'black' }[] {
+    if (this.output !== 'live' || this.handedOver) return [];
+    return this.bridges.flatMap((b) => {
+      const why = this.alarmed(b) || b.stalledAt > 0 ? 'lost' as const : this.boxIs(b.host, 'handed') ? 'handed' as const : this.boxIs(b.host, 'blind') ? 'blind' as const : this.boxIs(b.host, 'black') ? 'black' as const : null;
+      return why ? [{ host: b.host, name: this.boxLabel(b), why }] : [];
+    });
   }
   private sayHandedOver() {
     ui.toast('Handed over: this laptop sends nothing to the box. Take it back first.', 6000, { label: 'Take it back', run: () => void this.takeBack() });
@@ -1375,6 +1476,10 @@ class App {
         this.setShowId(newId('s'));
       }
     }
+    // (this tab's show gone from the store and no quick copy of it: the site's data cleared, which
+    // keeps the tab's session, or the show deleted in another tab. A fresh show never takes its id:
+    // a backup or a file of that show would then find "this show" here already, R43-2)
+    if (!stored && !fromLocal && !loadError && tabOnly) this.setShowId(newId('s'));
     // Nothing better stored: this show goes into the list (a fresh one too). Settled first: that's
     // the show as it opens, not a change to undo.
     if (this.settlePlay()) this.lastSnap = JSON.stringify(this.show);
@@ -1521,7 +1626,7 @@ class App {
   fileText(show: Show = JSON.parse(JSON.stringify(this.show)), pretty = true): string { return store.fileText(this, show, pretty); }
   // What the browser keeps: compact, made from the save's text as it is (only the format fields and
   // the meta put in), not parsed and written out again; the long way when that can't be done.
-  pendingHead: { json: string; cells: boolean; head: ShowHead } | null = null;
+  pendingHead: { json: string; used: string[]; head: ShowHead } | null = null;
   saveFailed = $state(false);
   // the store refused the last save and only the quick copy in localStorage has it (R38-1): not
   // saved, and kept aside before another show opens
@@ -1539,7 +1644,7 @@ class App {
   isBlank(): boolean { return store.isBlank(this); }
   openShow(id: string) { return store.openShow(this, id); }
   sayRepaired(notes: string[]) { return store.sayRepaired(this, notes); }
-  startShow(s: Show, saveCurrent = true) { return store.startShow(this, s, saveCurrent); }
+  startShow(s: Show, saveCurrent = true, opt: { boxes?: 'connected' } = {}) { return store.startShow(this, s, saveCurrent, opt); }
   private setShowId(id: string) { return store.setShowId(this, id); }
   duplicateShow(id: string) { return store.duplicateShow(this, id); }
   renameShow(id: string, name: string) { return store.renameShow(this, id, name); }
@@ -1680,6 +1785,7 @@ class App {
     // the output thread gets what changed (its own engine works out the frames that go out)
     // (blind with nothing frozen, a tab that started blind: the thread sends nothing either)
     const blindOut = this.output === 'live' || this.handedOver ? null : this.blindFrames();
+    this.applyScope();                               // (one box handed over, blind or dark, R43-4)
     this.pyro.gate();
     // (handed over, R32-2: nothing at all, to any box)
     const silent = this.quiet || this.handedOver || (this.output !== 'live' && !blindOut);
@@ -1689,7 +1795,7 @@ class App {
     // out; and how late the thread itself is)
     const safe = silent || this.bridges.every((b) => b.state !== 'ready' || this.thread.serves(b));
     // (the other windows here hear which boxes this one sends to, R32-1)
-    this.senders.tick(performance.now(), silent ? [] : this.bridges.filter((b) => b.state === 'ready').map((b) => b.host), this.show.meta.name);
+    this.senders.tick(performance.now(), silent ? [] : this.bridges.filter((b) => b.state === 'ready' && b.held !== 'handed').map((b) => b.host), this.show.meta.name);
     load.outputSafe = safe;
     load.threadLate = this.thread.running && !this.thread.stats.quiet ? this.thread.stats.late : 0;
     // The screen's engine works a frame out when something shows it: the panels and the plan (every
@@ -1739,7 +1845,8 @@ class App {
       // (not where the output thread sends: a late frame from here would put an older look back)
       // (the pyro universes handed to Link from here: a shot counts as fired once it's out, engine/pyro.ts)
       const handed = new Map<number, Uint8Array>(), pu = this.pyro.universes;
-      if (!this.quiet && !this.handedOver && out) for (const b of this.bridges) { if (this.thread.serves(b)) continue; for (const [uni, data] of out) { const went = b.send(uni, data, t) as unknown; if (went === true && b.host === LINK && pu.has(uni)) handed.set(uni, data); } }
+      // (a box handed over on its own gets nothing, one blind on its own the look it had, R43-4)
+      if (!this.quiet && !this.handedOver && out) for (const b of this.bridges) { if (this.thread.serves(b) || b.held === 'handed') continue; const o = b.held === 'blind' ? b.heldLook : out; if (!o) continue; for (const [uni, data] of o) { const went = b.send(uni, data, t) as unknown; if (went === true && b.host === LINK && pu.has(uni)) handed.set(uni, data); } }
       if (out === frames && !this.thread.pyroSends) this.engine.pyro.handed(handed);
       if (this.output === 'live' && !this.quiet) this.lastSent = frames;
       // (what the pictures draw, after the frame has gone out: nothing the screen does comes before it)
@@ -2557,6 +2664,18 @@ class App {
     this.markDirty(0);
     void this.variants.look();
     return { changed, added, removed: plan.removed.length, groups: plan.groups.length };
+  }
+  // Bring in from another show (R43-10, model/bring.ts): its lists, effects and Live pages with the
+  // presets and groups they need, its lights found here by what they are. One Undo takes it back.
+  // Nothing plays: the lists come in stopped.
+  bringIn(theirs: Show, plan: MergePlan): { lists: number; effects: number; pages: number } {
+    if (this.guest.refuse('lists')) return { lists: 0, effects: 0, pages: 0 };
+    this.checkpoint();
+    mergeInto(this.show, JSON.parse(JSON.stringify({ ...plan, lights: undefined })) as MergePlan);
+    this.thread.showChanged();
+    this.engine.refresh();
+    this.markDirty(0);
+    return { lists: plan.lists.add.length, effects: plan.effects.add.length, pages: plan.pages.add.length };
   }
   // A light that becomes another kind (a PAR replaced by a flame projector) gets that kind's name, so
   // "Armed: PAR 4 can fire now" doesn't name a PAR. Another PAR for a PAR keeps its name.
@@ -3753,7 +3872,10 @@ class App {
     const names = Object.fromEntries(this.show.fixtures.map((f) => [f.id, f.name]));
     // (from a play: each cue's look as it plays there too, for a paste "as it played", R22-5)
     const status = l && isPlay(l) ? items.map((c) => trackedValues(l.cues, l.cues.indexOf(c))) : undefined;
-    if (items.length) await copyClip('cues', items, undefined, { show: this.showId, names, ...(status ? { status } : {}) });
+    // (for another show: what each light is, and the presets the cues use, R43-5)
+    const used = new Set(items.flatMap((c) => Object.keys(c.values))), refs = presetRefs(items.flatMap((c) => Object.values(c.values)));
+    const lights = this.show.fixtures.filter((f) => used.has(f.id)).map(lightOf), presets = this.show.presets.filter((p) => refs.has(p.id));
+    if (items.length) await copyClip('cues', items, undefined, { show: this.showId, names, lights, presets, showName: this.show.meta.name, ...(status ? { status } : {}) });
     return items.length;
   }
   async cutCues() { const n = await this.copyCues(); this.deleteCues(); return n; }
@@ -3769,20 +3891,37 @@ class App {
     const l = this.list ?? this.newList('Main');
     const sel = l.cues.map((c) => c.id).filter((id) => this.cueSel.includes(id));
     let at = sel.length ? l.cues.findIndex((c) => c.id === sel[sel.length - 1]) + 1 : l.cues.length;
-    // From another show: find the lights by name (ids mean nothing there); drop references to
-    // effects and lists this show doesn't have.
+    // From another show: each light found by what it is (the same light, then the same address and
+    // type, then the nth of its name to the nth here: two "Wash" stay two, R43-5); the presets the
+    // cues use come along (one here that is the same is used, else added, renamed when the name is
+    // taken) or are said missing, never another preset of this show played in their place. References
+    // to effects and lists this show doesn't have are dropped and said.
     const foreign = clip.show !== undefined && clip.show !== this.showId;
-    const byName = new Map(this.show.fixtures.map((f) => [f.name, f.id]));
     const known = new Set(this.show.fixtures.map((f) => f.id));
-    const target = (id: string) => (foreign ? byName.get(clip.names?.[id] ?? '\u0000') : known.has(id) ? id : undefined);
+    const theirLights: LightOf[] = clip.lights ?? Object.entries(clip.names ?? {}).map(([id, name]) => ({ id: `\u0000${id}`, name, universe: -1, address: -1, typeId: '' }));
+    const found = foreign ? matchLights(theirLights, this.show.fixtures.map(lightOf)) : null;
+    const lightMap = new Map([...(found?.map ?? [])].map(([k, v]) => [k.replace(/^\u0000/, ''), v]));
+    const target = (id: string) => (foreign ? lightMap.get(id) : known.has(id) ? id : undefined);
+    const items0 = (clip.items as unknown[]).map(mendPastedCue).filter((x): x is Cue => !!x);
+    const pre = foreign ? planPresets(presetRefs(items0.flatMap((c) => Object.values(c.values))), clip.presets ?? [], this.show.presets, lightMap, clip.showName ?? '') : null;
+    if (pre) this.show.presets.push(...pre.add);
+    const lostPresets = new Set<string>();
+    const ref = (p: string) => (pre ? pre.map.get(p) : p);
+    const herePresets = () => new Set(this.show.presets.map((p) => p.id));
     const fxIds = new Set(this.show.effects.map((e) => e.id)), listIds = new Set(this.show.cueLists.map((x) => x.id));
     const added: string[] = [], made: Cue[] = [];
     const lost = new Set<string>(); let lostFx = 0;
     // (mended like a file's: any tab or app can write the clipboard, and a cue without what comes
     // after it threw on every frame while it was on stage)
-    for (const c of (clip.items as unknown[]).map(mendPastedCue).filter((x): x is Cue => !!x)) {
+    const hp = herePresets();
+    for (const c of items0) {
       const values: Record<string, Values> = {};
-      for (const [id, v] of Object.entries(c.values)) { const t = target(id); if (t) values[t] = rawCells(v); else lost.add(clip.names?.[id] ?? id); }
+      for (const [id, v] of Object.entries(c.values)) {
+        const t = target(id);
+        if (!t) { lost.add(clip.names?.[id] ?? id); continue; }
+        // (a preset reference that can't be resolved here is left out: the light keeps what it has)
+        values[t] = rawCells(foreign ? remapRefs(v, ref, lostPresets) : remapRefs(v, (p) => (hp.has(p) ? p : undefined), lostPresets));
+      }
       const { num: _n, ...rest } = c;                                    // a number of its own, here
       const cue: Cue = { ...rest, id: newId('c'), values };
       if (cue.effects) { const n = cue.effects.length; cue.effects = cue.effects.filter((x) => fxIds.has(x)); lostFx += n - cue.effects.length; if (!cue.effects.length) delete cue.effects; }
@@ -3798,7 +3937,7 @@ class App {
     this.markDirty();
     if (before) {
       // (the look it had in the play it came from, for the lights there are here)
-      const status = clip.status?.map((st) => Object.fromEntries(Object.entries(st).flatMap(([id, v]) => { const t = target(id); return t ? [[t, rawCells(v)]] : []; })) as Record<string, Values>);
+      const status = clip.status?.map((st) => Object.fromEntries(Object.entries(st).flatMap(([id, v]) => { const t = target(id); return t ? [[t, rawCells(foreign ? remapRefs(v, ref) : v)]] : []; })) as Record<string, Values>);
       let differ = 0;
       if (status?.length === made.length) made.forEach((c, k) => {
         const now = trackedValues(l.cues, l.cues.indexOf(c));
@@ -3809,9 +3948,13 @@ class App {
     }
     // (said, not dropped quietly: a cue from another show that came over with half its lights looked
     // like a different cue)
-    const names = [...lost];
+    const names = [...lost], byName = [...(found?.by.values() ?? [])].filter((b) => b === 'name').length;
+    const gone = [...lostPresets].map((id) => clip.presets?.find((p) => p.id === id)?.name ?? id);
     this.cuePasteNote = [
       names.length ? `${names.length} of its light${names.length > 1 ? 's' : ''} ${names.length > 1 ? "aren't" : "isn't"} in this show (${names.slice(0, 3).join(', ')}${names.length > 3 ? ', …' : ''}), so ${names.length > 1 ? 'they were' : 'it was'} left out` : '',
+      byName ? `${byName === 1 ? '1 light' : `${byName} lights`} found only by name (another address or type here)` : '',
+      pre?.add.length ? `${pre.add.length === 1 ? 'its preset' : `${pre.add.length} of its presets`} came along (${pre.add.slice(0, 3).map((p) => `"${p.name}"`).join(', ')}${pre.add.length > 3 ? ', …' : ''}${pre.renamed.length ? `; renamed, the name was taken: ${pre.renamed.map((r) => `"${r.to}"`).join(', ')}` : ''})` : '',
+      gone.length ? `${gone.length === 1 ? 'a preset it uses' : `${gone.length} presets it uses`} (${gone.slice(0, 3).map((x) => `"${x}"`).join(', ')}) ${gone.length === 1 ? "isn't" : "aren't"} here: those values were left out` : '',
       lostFx ? `${lostFx === 1 ? 'an effect' : `${lostFx} effects`} of the other show too` : '',
     ].filter(Boolean).join('; ');
     return added.length;
@@ -4281,8 +4424,10 @@ class App {
     // mustn't fold the others onto it).
     const kept: Record<string, Values> = {};
     for (const [fid, v] of Object.entries(p.perFixture ?? {})) if (!ids.includes(fid)) kept[fid] = v;
+    const was = p.values;
     p.values = per[0][1];
     const own = Object.fromEntries(per.filter(([, v]) => JSON.stringify(v) !== JSON.stringify(p.values)));
+    keepUnknown(p.values, was);                    // (what a newer app put there stays, R43-6)
     const all = { ...kept, ...own };
     if (Object.keys(all).length) p.perFixture = all; else delete p.perFixture;
     delete p.auto;
@@ -4346,19 +4491,39 @@ class App {
   // restart and playing). The box's pill then leaves the button to the bar.
   // The same box back at another address (the DJ's box gets a new IP from every venue's router): it
   // answers there by the same name. The old entry isn't an alarm then, it's a leftover to forget.
+  // Only to an address added here after this one went quiet (or after the start, when it never got
+  // through), and never to a box that was connected at the same time as this one: two boxes as they
+  // come out of the box have the same name (dmx-gateway) and the same universes, and a festival's
+  // stage B going dark was taken for "moved to stage A's box" (R43-1).
   movedTo(b: Bridge): Bridge | undefined {
     if (b.state === 'ready' || !b.name) return undefined;
     // (by its name and what it plays: two boxes of the same make on different universes are two boxes)
     const unis = (x: Bridge) => [...new Set([...x.outputs.filter((o) => o.en).map((o) => o.uni), ...x.pixels])].sort((p, q) => p - q).join();
-    return this.bridges.find((x) => x !== b && x.state === 'ready' && x.name === b.name && unis(x) === unis(b));
+    const since = b.lostAt || this.startedAt;
+    return this.bridges.find((x) => x !== b && x.state === 'ready' && x.name === b.name && unis(x) === unis(b)
+      && (this.boxAdded.get(x.host) ?? 0) > since && !this.sawTogether(x.host, b.host));
   }
+  // Boxes connected at the same time in this tab (R43-1): two boxes then, whatever their names say,
+  // for the rest of the session. Kept by address pair.
+  private together = new Set<string>();
+  private pairKey = (a: string, b: string) => (a < b ? `${a}\n${b}` : `${b}\n${a}`);
+  sawTogether(a: string, b: string) { return this.together.has(this.pairKey(a, b)); }
+  private noteTogether() {
+    const r = this.bridges.filter((b) => b.state === 'ready');
+    for (let i = 0; i < r.length; i++) for (let k = i + 1; k < r.length; k++) this.together.add(this.pairKey(r[i].host, r[k].host));
+  }
+  // when each box was added in this tab (Date.now(); one the show had when it opened: not here)
+  private boxAdded = new Map<string, number>();
+  private startedAt = Date.now();
   alarmed(b: Bridge): boolean {
     if (b.state === 'ready') return false;
     // (a red bar that stays on while every light works teaches you to ignore the red bar)
     if (this.movedTo(b)) return false;
+    // (a box that was live and went quiet is always said: another box playing the same universes
+    // doesn't light this one's cables, two stages on two boxes with the same universes, R43-1)
+    if (b.lostAt > 0) return true;
     const unis = [...b.outputs.filter((o) => o.en).map((o) => o.uni), ...b.pixels];
     if (unis.length && unis.every((u) => this.bridges.some((x) => x !== b && x.state === 'ready' && x.wants(u)))) return false;
-    if (b.lostAt > 0) return true;
     const playing = Object.values(this.status).some((s) => s?.running);
     return ((this.locked && !this.othersPlay) || (playing && this.coldStart)) && b.state !== 'opening' && b.state !== 'asking';
   }
@@ -4887,6 +5052,7 @@ class App {
     let b: Bridge | LinkOutput | undefined;
     const changed = () => {
       this.bridgeRev++;
+      if (b?.state === 'ready') { this.noteTogether(); this.sayTwins(); }
       if (b?.state === 'ready' && this.output === 'blind' && !this.toldBlind && !this.locked && !this.handedOver) {
         this.toldBlind = true;
         // (on a phone the button is a dot with no word on it: "Blind" named a button nobody could find)
@@ -4910,7 +5076,41 @@ class App {
     if (!host || this.show.outputs.devices.some((d) => d.host === host)) return;
     this.checkpoint();
     this.show.outputs.devices.push({ host });
+    this.boxAdded.set(host, Date.now());
     this.bridges = [...this.bridges, this.makeBridge(host)];
+  }
+  // Two boxes connected here that can't be told apart, or that play the same universes (R43-1,
+  // R43-4): what the boxes' list and the bar say, worked out from the boxes that are connected now.
+  // `names`: a name two or more boxes have; `shared`: universes two or more boxes play.
+  boxClash(): { names: { name: string; hosts: string[] }[]; shared: { unis: number[]; hosts: string[] }[] } {
+    const r = this.bridges.filter((b) => b.state === 'ready' && b.host !== LINK);
+    const byName = new Map<string, string[]>();
+    for (const b of r) if (b.name) byName.set(b.name, [...(byName.get(b.name) ?? []), b.host]);
+    const names = [...byName].filter(([, h]) => h.length > 1).map(([name, hosts]) => ({ name, hosts }));
+    const unisOf = (x: Bridge) => [...new Set([...x.outputs.filter((o) => o.en).map((o) => o.uni), ...x.pixels])];
+    const shared: { unis: number[]; hosts: string[] }[] = [];
+    for (let i = 0; i < r.length; i++) for (let k = i + 1; k < r.length; k++) {
+      const a = unisOf(r[i]), both = unisOf(r[k]).filter((u) => a.includes(u)).sort((x, y) => x - y);
+      if (both.length) shared.push({ unis: both, hosts: [r[i].host, r[k].host] });
+    }
+    return { names, shared };
+  }
+  // said once a session for each pair, when it first happens: the list keeps saying it
+  private twinsSaid = new Set<string>();
+  private sayTwins() {
+    const c = this.boxClash();
+    for (const n of c.names) {
+      const key = `n:${n.hosts.join()}`;
+      if (this.twinsSaid.has(key)) continue;
+      this.twinsSaid.add(key);
+      ui.warn(`Two boxes here are called ${n.name} (${n.hosts.join(' and ')}): give one another name in its settings (Art-Net short name), so the app and you can tell them apart.`, 15000);
+    }
+    for (const x of c.shared) {
+      const key = `u:${x.hosts.join()}`;
+      if (this.twinsSaid.has(key)) continue;
+      this.twinsSaid.add(key);
+      ui.warn(`${x.hosts.join(' and ')} both play universe${x.unis.length > 1 ? 's' : ''} ${x.unis.join(', ')}: both get the same lights. Two stages? Set the second box to other universes in its settings.`, 15000);
+    }
   }
   // what LuxDMX Link sends: Art-Net, sACN or both (kept with the show)
   setLinkProto(p: 'artnet' | 'sacn' | 'both') {
@@ -4960,6 +5160,9 @@ class App {
   // box connected here: Keep my boxes (also what closing the question does) plays the file's show on
   // the boxes here; Use the file's goes to the file's boxes, as before.
   openNotes: string[] = [];
+  // a show file that names no box, opened with no box connected here (R43-9): the boxes the show
+  // before it named, offered to pick from (null: nothing to say)
+  noBoxFrom: string[] | null = null;
   boxNote = '';
   fitOffer = '';                    // the show whose rig the file just opened could go onto (said with "Opened", R32-5)
   takeBoxNote() { return files.takeBoxNote(this); }
@@ -5245,15 +5448,15 @@ class App {
   // Another show is coming in (replaceShow): the engine's commands that stop the old one's lists
   // go to the output thread as they are, without the show (it's the old one still) and without a save.
   private replacing = false;
-  replaceShow(s: Show) {
+  replaceShow(s: Show, opt: { boxes?: 'connected' } = {}) {
     this.replacing = true; this.thread.holdShow = true;
-    try { this.replaceShowNow(s); } finally { this.replacing = false; this.thread.holdShow = false; }
+    try { this.replaceShowNow(s, opt); } finally { this.replacing = false; this.thread.holdShow = false; }
     // the output thread gets the show that's open now, at once (its text was just made for undo).
     // (It got it with the next frame, unless a save of the old show came in between: then it kept
     // the old one until the next edit, the box dark and the screen saying Sending, review 28.)
     this.thread.showJsonIs(this.lastSnap, true);
   }
-  private replaceShowNow(s: Show) {
+  private replaceShowNow(s: Show, opt: { boxes?: 'connected' } = {}) {
     void this.flushSave();                     // the show going: its last save written first, as it is
     this.changedAt = s.meta.changed || s.meta.modified || new Date().toISOString();
     delete s.meta.changed;                     // (kept in changedAt, written with every save: the undo steps and the show as text don't carry it)
@@ -5276,7 +5479,10 @@ class App {
     this.page = ''; this.editPage = false; this.highlight = false;
     // The boxes are your hardware, not part of a look: a show without any keeps the ones you have,
     // and a box that stays connected isn't asked again.
-    if (!s.outputs.devices.length) s.outputs.devices = this.show.outputs.devices.length ? JSON.parse(JSON.stringify(this.show.outputs.devices)) : DEFAULT_DEVICE ? [{ host: DEFAULT_DEVICE }] : [];
+    // (a show file that names no box takes only the boxes connected in this tab: one this tab isn't
+    // connected to may be another stage's, played from the next tab or the next laptop, R43-9)
+    if (!s.outputs.devices.length && opt.boxes === 'connected') s.outputs.devices = this.bridges.filter((b) => b.state === 'ready' || b.state === 'reconnecting').map((b) => ({ host: b.host }));
+    else if (!s.outputs.devices.length) s.outputs.devices = this.show.outputs.devices.length ? JSON.parse(JSON.stringify(this.show.outputs.devices)) : DEFAULT_DEVICE ? [{ host: DEFAULT_DEVICE }] : [];
     const keep = new Set(s.outputs.devices.map((d) => d.host));
     for (const b of this.bridges) if (!keep.has(b.host)) b.close();
     this.engine.forget();

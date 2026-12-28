@@ -37,6 +37,11 @@ export class Bridge {
   drops = 0;
   reconnAt = 0;        // when it went to reconnecting (Date.now())
   lostAt = 0;          // when it stopped getting through, after having been live (0: it hasn't)
+  // this one box only (R43-4, app.svelte.ts boxScope): handed over (nothing goes to it) or blind
+  // (it gets the look it had, `heldLook`), while the other boxes go on. The page sends to it then,
+  // not the output thread (output/host.svelte.ts).
+  held: '' | 'handed' | 'blind' = '';
+  heldLook: Map<number, Uint8Array> | null = null;
   backAt = 0;          // when it came back after that (the red bar turns green for a while: see ConnectionBanner)
   // The last few seconds as its page counted them: frames sent a second, and frames it had to
   // replace because the box hadn't answered the one before. A link that's connected but slow or
@@ -145,7 +150,9 @@ export class Bridge {
         if (this.statsAt) this.gaps = [...this.gaps.slice(-3), t - this.statsAt];
         this.statsAt = t;
       }
-        this.fps = m.fps; this.drops = m.drops; this.recent = [...this.recent.slice(-4), { fps: m.fps, drops: m.drops }]; this.changed(); break;
+        this.fps = m.fps; this.drops = m.drops; this.recent = [...this.recent.slice(-4), { fps: m.fps, drops: m.drops }];
+        { const st = this.slow === 'stalled'; if (st && !this.stalledAt) this.stalledAt = Date.now(); else if (!st) this.stalledAt = 0; }
+        this.changed(); break;
       case 'relay': this.onRelay?.(m.data); break;
       case 'visibility': this.changed(); break;
       case 'port': if (m.ok) { this.portTaken = true; this.changed(); } break;
@@ -179,8 +186,10 @@ export class Bridge {
   // whether a universe reaches something real through it (a winch there is held until armed): what it plays
   reaches(uni: number) { return this.wants(uni); }
 
-  // 'stalled': under one frame in two seconds over 3 s (a still look alone sends about 4 a second for
-  // each universe; a box that never answers gets one every 2 to 4 s); 'slow': it had more to send
+  // 'stalled': nothing gets through. Its page sends the next frame without an answer only after 2 s
+  // (bridge.html ACK_WAIT), so a box that doesn't answer at all shows as under one frame a second
+  // with frames waiting (a still look alone sends about 4 a second for each universe, answered);
+  // R43-3: it was "answers slowly, about 1 look a second" while nothing reached the box. 'slow': it had more to send
   // than the box took (frames replaced) and got under 10 through a second, or under 2 at all. Only
   // while connected, and only from what its page has said lately.
   get slow(): '' | 'slow' | 'stalled' {
@@ -190,8 +199,13 @@ export class Bridge {
     // (only with frames it had to skip: an idle show sends next to nothing and is fine, it was said
     // to be "answering slowly")
     if (drops < 3) return '';
-    return fps < 0.5 ? 'stalled' : fps < 10 ? 'slow' : '';
+    // (over four reports: a box that never answers gets one frame every 2 s, 1-0-1-0, a slow one
+    // answering once a second 1-1-1-1)
+    const four = this.recent.slice(-4).reduce((n, x) => n + x.fps, 0) / 4;
+    return four < 0.75 ? 'stalled' : fps < 10 ? 'slow' : '';
   }
+  // since when nothing has got through (Date.now(), 0: it does), from its page's reports
+  stalledAt = 0;
   // Its page is in the background, slowed or about to be stopped (R42-1): it said so (newer firmware),
   // or its once-a-second stats came over 2.5 s apart twice running while it's still connected
   get backgrounded(): boolean {
@@ -254,7 +268,7 @@ export class Bridge {
     if (s !== 'ready') this.portTaken = false;
     if (this.state === 'ready' && s !== 'ready') this.lostAt = Date.now();
     else if (s === 'ready') { if (this.lostAt) this.backAt = Date.now(); this.lostAt = 0; }
-    if (s !== 'ready') { this.recent = []; this.gaps = []; this.statsAt = 0; }
+    if (s !== 'ready') { this.recent = []; this.gaps = []; this.statsAt = 0; this.stalledAt = 0; }
     if (s !== 'reconnecting') this.asleep = false;
     else { this.heardAt = performance.now(); this.probes = 0; }
     if (s === 'reconnecting' && this.state !== 'reconnecting') this.reconnAt = Date.now();

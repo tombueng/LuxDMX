@@ -9,6 +9,7 @@
   import { rig } from '../rdm/rig.svelte';
   import { dismiss, ui } from './ui.svelte';
   import { boxPageIsTab, kindOf, how, SIDE_BY_SIDE } from '../app/platform';
+  import { BOX_STATE, linkSaid, pageOf } from '../app/deviceLinks';
   import { LINK, type LinkOutput, type LinkFile, type LinkManifest, type Computer, linkManifest, thisComputer, downloadsFor, OS_NAME, archName, FIRST_RUN } from '../output/link';
 
   let host = $state('');
@@ -23,10 +24,7 @@
   // (asked for from elsewhere: the red bar, My lights)
   let asked = untrack(() => ui.askBox);
   $effect(() => { if (ui.askBox === asked) return; asked = ui.askBox; setTimeout(() => { if (compact && !list) toggleList(); open = true; }, 0); });
-  const label: Record<string, string> = {
-    closed: 'not connected', opening: 'opening…', asking: 'allow it on the box page', ready: 'connected',
-    denied: 'denied', blocked: 'pop-up blocked', silent: 'no answer', reconnecting: 'reconnecting…', badaddress: 'address can\'t be opened',
-  };
+  const label = BOX_STATE;
   const hint: Record<string, string> = {
     silent: 'The box did not answer. Check the address (the one you open its web page with) and that its firmware is new enough to have the sequencer bridge (update it from its web page).',
     blocked: `The browser blocked the box page. ${how('popups')} Then Connect again.`,
@@ -143,8 +141,28 @@
   });
   // Hand the box over (R32-2): this laptop stops sending, another computer has the lights; and back
   const anyReady = $derived((void app.bridgeRev, app.bridges.some((b) => b.state === 'ready')));
-  function handOver() { list = false; app.handOver(); }
+  // (with two or more boxes, two stages: every box, or one of them, R43-4)
+  function handOver(e: MouseEvent) {
+    const one = app.oneBoxes.filter((b) => b.state === 'ready' && !app.boxIs(b.host, 'handed'));
+    if (app.oneBoxes.length < 2 || !one.length) { list = false; app.handOver(); return; }
+    ui.openMenu(e, [{ heading: 'Hand over' },
+      { label: 'Every box', icon: 'link', run: () => { list = false; app.handOver(); } },
+      ...one.map((b) => ({ label: `Only ${app.boxLabel(b)}`, icon: 'link', run: () => { list = false; void app.setBoxScope(b.host, 'handed', true); } }))]);
+  }
+  // (two boxes here with one name, or playing the same universes: said in the list, R43-1, R43-4)
+  const clash = $derived((void app.bridgeRev, app.boxClash()));
+  const clashSaid = $derived([
+    ...clash.names.map((n) => `Two boxes are called ${n.name} (${n.hosts.join(' and ')}): give one another name in its settings (Art-Net short name).`),
+    ...clash.shared.map((x) => `${x.hosts.join(' and ')} both play universe${x.unis.length > 1 ? 's' : ''} ${x.unis.join(', ')}: both get the same lights. Two stages? Set one box to other universes in its settings.`)]);
+  // what a box on its own is (R43-4): handed over, blind, dark
+  const heldSaid = (h: string) => app.boxIs(h, 'handed') ? 'handed over' : app.boxIs(h, 'blind') ? 'blind' : app.boxIs(h, 'black') ? 'blackout' : '';
   function takeBack() { list = false; void app.takeBack(); }
+  // The devices' own pages (app/deviceLinks.ts): each box's pill has its link; with more than one
+  // device (or a node Link found, a pyro fleet master) the list of them all, every one a real link
+  const pages = $derived(app.devicePages);
+  const pagesMenu = $derived(pages.length > 1 || pages.some((d) => d.kind !== 'box'));
+  const pageItems = () => [{ heading: 'Their own pages (a new tab)' }, ...pages.map((d) => ({ label: d.name, sub: linkSaid(d), href: d.url, icon: 'external' }))];
+  const pageOfBox = (host: string) => (pages.length ? pageOf(host) : '');
   const boxesSaid = $derived(overall === 'none' ? 'none yet' : overall === 'ready' ? 'connected' : overall === 'denied' ? 'a problem' : overall === 'asking' ? 'not all connected' : 'not connected');
   // what a pill shows of a box, read now (`_rev`: called again whenever a box changed)
   function view(b: (typeof app.bridges)[number], _rev: number) {
@@ -164,7 +182,7 @@
       : v.state === 'ready' ? `${b.host}: ${v.fps} frames/s now (a still look only sends a heartbeat). Outputs universe ${v.outputs.filter((o) => o.en).map((o) => o.uni).join(', ')}${v.pixels.length ? `, pixel ports ${v.pixels.join(', ')}` : ''}` : hint[v.state] ?? b.host}>
       <span class="dot"></span>
       <b>{v.name || b.host}</b>
-      <span class="st" class:zero={v.link && v.state === 'ready' && !v.nodes.length}>{v.state === 'ready' && app.handedOver ? 'handed over' : v.link && v.state === 'silent' ? (v.access === 'denied' ? 'blocked by the browser' : 'not running') : v.link && v.state === 'ready' ? `connected · ${v.nodes.length} node${v.nodes.length === 1 ? '' : 's'}` : label[v.state]}</span>
+      <span class="st" class:zero={v.link && v.state === 'ready' && !v.nodes.length}>{v.state === 'ready' && app.handedOver ? 'handed over' : v.state === 'ready' && heldSaid(b.host) ? heldSaid(b.host) : v.link && v.state === 'silent' ? (v.access === 'denied' ? 'blocked by the browser' : 'not running') : v.link && v.state === 'ready' ? `connected · ${v.nodes.length} node${v.nodes.length === 1 ? '' : 's'}` : label[v.state]}</span>
       {#if v.link && v.state === 'ready' && !app.locked}
         <select class="proto" value={v.proto} aria-label="Send as" title="sACN counts universes from 1: universe 0 here goes out as sACN universe 1" onchange={(e) => app.setLinkProto((e.target as HTMLSelectElement).value as 'artnet' | 'sacn' | 'both')}>
           <option value="artnet">Art-Net</option><option value="sacn">sACN</option><option value="both">both</option></select>
@@ -176,6 +194,9 @@
         {#if compact}<span class="zero-note" data-testid="link-no-nodes">{noNodes}</span>
         {:else}<button class="ghost sm why" data-testid="link-no-nodes" onclick={() => ui.toast(noNodes, 14000)}>0 nodes: why?</button>{/if}
       {/if}
+      {#if !v.link && pageOfBox(b.host)}<a class="x page" href={pageOfBox(b.host)} target="_blank" rel="noopener noreferrer" data-no-longpress aria-label="Open {v.name || b.host}'s page"
+        title="{v.name || b.host}'s own page ({pageOfBox(b.host).replace(/^http:\/\/|\/$/g, '')}): its settings, firmware, RDM. Opens in a new tab"><Icon name="external" size={12} /></a>{/if}
+      {#if !v.link && !app.locked && app.oneBoxes.length > 1}<button class="ghost x more" title="This box only: hand it over, blind, blackout" aria-label="{b.name || b.host} only" data-popover-toggle onclick={(e) => ui.openMenu(e, app.boxMenu(b))}><Icon name="more" size={12} /></button>{/if}
       {#if !app.locked}<button class="ghost x" title="Remove this box from the show" aria-label="Remove {b.host}" onclick={() => app.removeDevice(b.host)}><Icon name="close" size={12} /></button>{/if}
     </span>
   {/each}
@@ -227,6 +248,12 @@
     <!-- focused, but not in the phone list: it would pop the keyboard up every time -->
     <input placeholder="LuxDMX address, e.g. 192.168.1.50" bind:value={host} use:focusIt={!compact} aria-label="LuxDMX address"
            autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off" inputmode="url" enterkeyhint="go" />
+    {#if ui.boxHints.some((h) => !app.bridges.some((b) => b.host === h))}
+      <!-- (a show file that named no box: the boxes the show before played on, a tap fills the address, R43-9) -->
+      <p class="hints" role="group" aria-label="Boxes from the show before">
+        {#each ui.boxHints.filter((h) => !app.bridges.some((b) => b.host === h)) as h (h)}<button type="button" class="ghost sm" onclick={() => (host = h)}>{h === 'link' ? 'LuxDMX Link' : h}</button>{/each}
+      </p>
+    {/if}
     {#if tabs}
       <!-- (R42-1: on a tablet the box page is a second tab, and the tablet only keeps a page running while it's on screen) -->
       <p class="tabnote" data-testid="box-tab-note">The box page opens in a <b>second tab</b>: tap Allow there, then come back to this tab. A {kind === 'apple' ? 'tablet' : 'tablet or phone'} only keeps a page running while it's on screen, so for the show put the two side by side (Split View). <button type="button" class="ghost linkish" aria-expanded={sideOpen} onclick={() => (sideOpen = !sideOpen)}>How?</button></p>
@@ -249,8 +276,15 @@
     {#if list}
       <div class="pop list" class:right={listRight} use:dismiss={() => (list = false)}>
         {@render pills()}
+        {#each clashSaid as c (c)}<p class="clash" role="note"><Icon name="warn" size={14} />{c}</p>{/each}
         {#if getOpen && hasLink}{@render getPanel()}{/if}
         {#if !app.bridges.length}<p class="faint">No LuxDMX in this show yet. The app works without one; add your box to light the room.</p>{/if}
+        {#if pagesMenu}
+          <div class="pages" role="group" aria-label="Their own pages">
+            <p class="ph">Their own pages (a new tab)</p>
+            {#each pages as d (d.url)}<a class="pg" href={d.url} target="_blank" rel="noopener noreferrer" data-no-longpress data-kind={d.kind}><Icon name="external" size={14} /><span><b>{d.name}</b><small>{linkSaid(d)}</small></span></a>{/each}
+          </div>
+        {/if}
         {#if app.bridges.length && !app.locked}<button class="ghost rigbtn" onclick={() => { list = false; ui.modal = 'rig'; }}><Icon name="search" />The rig (RDM)…{#if rigAlert}<span class="alert">{rigAlert}</span>{/if}</button>{/if}
         {#if app.handedOver}<button class="ghost rigbtn handbtn" onclick={takeBack} title="Send to the box again: your look fades in from dark"><Icon name="link" />Take the box back…</button>
         {:else if anyReady && !app.locked}<button class="ghost rigbtn handbtn" onclick={handOver} title="Stop sending to the box at once, so another computer (a guest's) has the lights alone. The box lets go of this laptop within about 4 seconds."><Icon name="link" />Hand the box over</button>{/if}
@@ -263,6 +297,8 @@
 
 <div class="devices" bind:this={devEl}>
   {@render pills()}
+  {#if clashSaid.length}<button class="ghost sm clashbtn" data-testid="box-clash" title={clashSaid.join(' ')} onclick={() => ui.warn(clashSaid.join(' '), 15000)}><Icon name="warn" size={14} />{clash.names.length ? 'Same name' : 'Same universes'}</button>{/if}
+  {#if pagesMenu}<button class="ghost rigbtn pagesbtn" aria-label="Their own pages" aria-haspopup="menu" data-popover-toggle title="The devices' own pages (their settings, the pyro arming): {pages.map((d) => d.name).join(', ')}" onclick={(e) => ui.openMenu(e, pageItems())}><Icon name="external" /></button>{/if}
   {#if app.bridges.length && !app.locked}<button class="ghost rigbtn" onclick={() => (ui.modal = 'rig')} title="The rig with RDM: find the real lights, check them against the patch, watch them"><Icon name="search" />Rig{#if rigAlert}<span class="alert">{rigAlert}</span>{/if}</button>{/if}
   {#if app.handedOver}<button class="ghost rigbtn handbtn" onclick={takeBack} title="Send to the box again: your look fades in from dark"><Icon name="link" />Take it back</button>
   {:else if anyReady && !app.locked}<button class="ghost rigbtn handbtn" onclick={handOver} title="Hand the box over: stop sending to it at once, so another computer (a guest's) has the lights alone. The box lets go of this laptop within about 4 seconds."><Icon name="link" />Hand over</button>{/if}
@@ -299,6 +335,20 @@
   .rigbtn { display: inline-flex; gap: .3rem; align-items: center; font-size: .85rem; position: relative; }
   .rigbtn .alert { min-width: 1.1rem; padding: 0 .3rem; border-radius: 999px; background: var(--pink); color: #fff; font-size: .7rem; font-weight: 700; text-align: center; }
   .pop { position: absolute; right: 0; top: 2.2rem; z-index: 60; width: 300px; display: flex; flex-direction: column; gap: .4rem; padding: .7rem; background: var(--panel2); border: 1px solid var(--line2); border-radius: var(--radius); box-shadow: var(--shadow); }
+  .hints { display: flex; flex-wrap: wrap; gap: .3rem; margin: 0; }
+  .clash { display: flex; gap: .35rem; align-items: flex-start; margin: 0; font-size: .82rem; color: var(--orange); }
+  .clashbtn { color: var(--orange); }
+  .page { display: inline-flex; align-items: center; color: var(--muted); border-radius: 999px; }
+  .page:hover, .page:focus-visible { color: var(--text); background: #ffffff10; }
+  .page:focus-visible, .pg:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+  @media (pointer: coarse) { .page { min-height: 44px; min-width: 44px; justify-content: center; } }
+  .pages { display: flex; flex-direction: column; gap: .15rem; border-top: 1px solid var(--line); padding-top: .4rem; }
+  .pages .ph { margin: 0 0 .1rem; font-size: .72rem; text-transform: uppercase; letter-spacing: .08em; color: var(--faint); font-weight: 650; }
+  .pg { display: flex; align-items: center; gap: .5rem; padding: .3rem .4rem; border-radius: var(--radius-s); color: var(--text); text-decoration: none; font-size: .85rem; }
+  .pg:hover, .pg:focus-visible { background: #ffffff10; }
+  .pg span { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+  .pg small { color: var(--muted); font-size: .76rem; }
+  @media (pointer: coarse) { .pg { min-height: 44px; } }
   .boxes { gap: .25rem; padding: .3rem .45rem; position: relative; }
   @media (pointer: coarse) { .boxes { min-height: 44px; min-width: 44px; justify-content: center; } }
   .boxes .badge { position: absolute; right: 2px; top: 2px; min-width: 11px; height: 11px; border: 1.5px solid var(--bg2); font-size: 8px; line-height: 8px; font-weight: 800; color: #0b0f15; display: grid; place-items: center; }
