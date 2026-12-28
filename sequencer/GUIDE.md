@@ -298,7 +298,11 @@ graphics driver, a VM: it drew one frame a second and GO came late); the 3D butt
    moving, chases along the bars), not the band's starter looks. Same lights, same show every time.
 3. **Select lights and set them** (on the stage Shift or Ctrl adds to the selection, lights on one spot of the plan (shelves above each other) come one after the other as you click again, in the fixture list Shift picks a range and Ctrl adds one; on a touch screen, **+ Add** on the stage adds) in the programmer on the right: intensity, colour (presets or
    the wheel), position for moving heads, and every other channel under "All channels". The
-   number next to a slider takes a typed value too (click it: 37 %, a channel at 127). A channel
+   number next to a slider takes a typed value too (click it: 37 %). Under "All channels" every
+   channel has its DMX value in a number field beside the slider, always shown: type 178, Enter, and
+   exactly 178 goes out (above 255 is 255). A pyro node's channels are shown there but can't be set:
+   the app writes them itself (Safety 178 and Key 90 from 1.5 s before a pyro cue, a fire channel
+   only when its cue fires), see Pyro. A channel
    set by hand under "All channels" shows on the stage plan and in 3D as what its value does (a
    pan byte turns the head, a gobo or colour wheel slot shows that slot, the shutter closes it),
    read back from the DMX the way a visualizer reads it; its × lets go of it again. With

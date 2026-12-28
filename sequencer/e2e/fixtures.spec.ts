@@ -389,8 +389,8 @@ test('exact values: the number next to a slider takes a typed value (intensity i
   await page.keyboard.type('37'); await page.keyboard.press('Enter');
   await expect.poll(() => channels(0, 1)).toEqual([94]);
   await page.getByText('All channels').click();
-  await page.locator('.prog').getByRole('button', { name: /^Red value: .*type a value/ }).click();
-  await page.keyboard.type('127'); await page.keyboard.press('Enter');
+  await page.locator('.prog').getByLabel('Red DMX value', { exact: true }).fill('127');
+  await page.keyboard.press('Enter');
   await expect.poll(async () => (await channels(0, 2))[1]).toBe(127);
 });
 
