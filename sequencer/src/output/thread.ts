@@ -20,11 +20,14 @@ import { due as dueItems, type TimelineItem } from '../model/timeline';
 import { isPyro, PYRO_PAGE_SILENT_S, writeNode } from '../model/pyro';
 import { linkNewEnough, LINK_PYRO } from './wire';
 import type { PyroResult } from '../engine/pyro';
+import { ShowFromParts, type ShowLayout } from './showParts';
 
 export type ToThread =
   | { t: 'init'; origin: number; page?: string; shift?: number }
   | { t: 'clock'; shift: number }        // (an e2e moved the engine clock on: app/clock.ts)
   | { t: 'show'; json: string }          // (as text: parsed here, not on the page)
+  // the show as pieces (app/showText.ts, R46-5): the ones this thread doesn't have yet, and how they fit
+  | { t: 'parts'; layout: ShowLayout; parts: [number, string][] }
   | { t: 'inputs'; v: Partial<Inputs> }
   | { t: 'call'; m: Command; a: unknown[]; at: number; item?: string }   // (item: a song item's command, R40-8)
   | { t: 'song'; run: number; seg?: number; playing: boolean; pos: number; at: number; rate: number; done: number; items?: TimelineItem[] }
@@ -324,10 +327,52 @@ function frame() {
 let next = performance.now();
 function loop() {
   frame();
+  // (the show's new pieces read between frames, a few ms at a time: a 5 MB show read in one go
+  // held the wire for 60 ms on every universe, R46-5)
+  takeShow(SHOW_SLICE_MS);
   next += PERIOD;
   const t = performance.now();
   if (next < t - PERIOD) next = t;                  // (asleep for a while: start again from now)
   setTimeout(loop, Math.max(0, next - t));
+}
+
+// ---- the show
+// It comes as pieces (app/showText.ts): only what changed, each parsed once, the rest kept as it was.
+// A message's pieces are read between frames, at most SHOW_SLICE_MS of parsing after each, and the
+// show is swapped for the new one in one go when they're all read (the frames until then are the
+// old show's, whole, never half of each). A command waits for nothing: what's still to read is
+// read first, so it finds the show the page had when it gave it (a list just made).
+const SHOW_SLICE_MS = 6;
+const fromParts = new ShowFromParts();
+let pending: { layout: ShowLayout; parts: [number, string][]; i: number; changed: Set<number> } | null = null;
+function takeShow(budget: number) {
+  const p = pending;
+  if (!p) return;
+  const t0 = performance.now();
+  while (p.i < p.parts.length) {
+    const part = p.parts[p.i++];
+    fromParts.take([part]); p.changed.add(part[0]);
+    if (p.i < p.parts.length && performance.now() - t0 > budget) return;
+  }
+  pending = null;
+  setShow(fromParts.build(p.layout, p.changed));
+}
+function setShow(s: Show) {
+  const was = show;
+  show = s;
+  // (the lights and their types the same objects: what's worked out from them stays)
+  if (was && was.fixtures === s.fixtures && was.fixtureTypes === s.fixtureTypes) return;
+  const types = typeMap(s);
+  modes = new Map(s.fixtures.map((f: Fixture) => [f.id, modeIn(types.get(f.typeId), f.mode)]));
+  pixelUnis = s.fixtures.filter((f) => !f.absent).map((f) => { const m = modes.get(f.id); return { universes: spansOf(f, m).map((x) => x.universe), pixel: isPixelType(types.get(f.typeId), m) }; });
+  {
+    const pf = s.fixtures.filter((f) => isPyro(modes.get(f.id)));
+    pyroAt = new Map();
+    for (const f of pf) pyroAt.set(f.universe, [...(pyroAt.get(f.universe) ?? []), f.address]);
+    const pu = new Set(pf.filter((f) => !f.absent).map((f) => f.universe));
+    if ([...pu].join() !== [...pyroUnis].join() || linkPyro([...pyroAt.keys()].sort((a, b) => a - b)) !== link.pyroSaid) { pyroUnis = pu; linkRoutes(); tellClaim(); }
+  }
+  for (const p of ports.values()) p.pix = pixelOnly(pixelUnis, p.pixels);
 }
 
 // ---- what the page says
@@ -338,22 +383,13 @@ self.onmessage = (e: MessageEvent<ToThread>) => {
   switch (m.t) {
     case 'init': mainOrigin = m.origin; pageId = m.page ?? ''; shift = m.shift ?? 0; loop(); break;
     case 'clock': shift = m.shift; break;
-    case 'show': {
-      const s: Show = JSON.parse(m.json);
-      show = s;
-      const types = typeMap(s);
-      modes = new Map(s.fixtures.map((f: Fixture) => [f.id, modeIn(types.get(f.typeId), f.mode)]));
-      pixelUnis = s.fixtures.filter((f) => !f.absent).map((f) => { const m = modes.get(f.id); return { universes: spansOf(f, m).map((x) => x.universe), pixel: isPixelType(types.get(f.typeId), m) }; });
-      {
-        const pf = s.fixtures.filter((f) => isPyro(modes.get(f.id)));
-        pyroAt = new Map();
-        for (const f of pf) pyroAt.set(f.universe, [...(pyroAt.get(f.universe) ?? []), f.address]);
-        const pu = new Set(pf.filter((f) => !f.absent).map((f) => f.universe));
-        if ([...pu].join() !== [...pyroUnis].join() || linkPyro([...pyroAt.keys()].sort((a, b) => a - b)) !== link.pyroSaid) { pyroUnis = pu; linkRoutes(); tellClaim(); }
-      }
-      for (const p of ports.values()) p.pix = pixelOnly(pixelUnis, p.pixels);
+    case 'show': pending = null; fromParts.reset(); setShow(JSON.parse(m.json)); break;
+    case 'parts':
+      if (pending) { pending.layout = m.layout; pending.parts.push(...m.parts); }
+      else pending = { layout: m.layout, parts: m.parts, i: 0, changed: new Set() };
+      // (the first show, nothing playing yet: at once)
+      if (!show) takeShow(Infinity);
       break;
-    }
     // (a tempo with the moment it changed on the page: R39-9)
     case 'inputs': { const { bpm, bpmAt, ...v } = m.v; Object.assign(engine, v); if (bpm !== undefined) engine.setBpm(bpm, bpmAt); break; }
     case 'song': {
@@ -383,6 +419,8 @@ self.onmessage = (e: MessageEvent<ToThread>) => {
         if (Number.isFinite(to)) engine.steerBeats(to);
         break;
       }
+      // (the show's pieces still to read first: the command is about the show the page has)
+      takeShow(Infinity);
       at = m.at;
       try { (engine as unknown as Record<string, (...a: unknown[]) => unknown>)[m.m](...m.a); } catch { /* the page's engine said what happened */ } finally { at = null; }
       break;

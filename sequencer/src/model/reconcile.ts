@@ -14,10 +14,14 @@ const ided = (a: unknown[]) => a.length > 0 && a.every((x) => plain(x) && typeof
 
 // `to` made equal to `from` where it can be (changed in place); what to put where `to` was.
 // `note.moved`: a field was added to a thing that was there, so the text of `to` may list its
-// fields in another order than `from`'s (everything else keeps `from`'s order)
-export function reconcile<T>(to: T, from: T, note: { moved: boolean } = { moved: false }): T {
+// fields in another order than `from`'s (everything else keeps `from`'s order). `note.same`: says
+// quickly that a thing of `to` is already `from` to the letter (the live show's pieces as text,
+// app/showText.ts: an undo on a big rig compared every cue through Svelte's proxies, R46-4)
+export interface ReconcileNote { moved: boolean; same?: (to: object, from: object) => boolean }
+export function reconcile<T>(to: T, from: T, note: ReconcileNote = { moved: false }): T {
   if (Object.is(to, from)) return to;
   if (to === null || from === null || typeof to !== 'object' || typeof from !== 'object') return from;
+  if (note.same?.(to, from)) return to;
   if (Array.isArray(to) && Array.isArray(from)) return reconcileArray(to, from, note) as T;
   if (plain(to) && plain(from)) {
     const t = to as Record<string, unknown>, f = from as Record<string, unknown>;
@@ -37,7 +41,7 @@ export function reconcile<T>(to: T, from: T, note: { moved: boolean } = { moved:
 // (kept when the same as text, else the new one)
 const same = (to: unknown, from: unknown) => (Object.is(to, from) || JSON.stringify(to) === JSON.stringify(from) ? to : from);
 
-function reconcileArray(to: unknown[], from: unknown[], note: { moved: boolean }): unknown[] {
+function reconcileArray(to: unknown[], from: unknown[], note: ReconcileNote): unknown[] {
   let out: unknown[];
   if (ided(from) && to.every((x) => plain(x) && typeof x.id === 'string')) {
     const was = new Map((to as { id: string }[]).map((x) => [x.id, x]));

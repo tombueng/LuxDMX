@@ -54,7 +54,7 @@ export function lockShow(app: App, on: boolean) {
 
 // The show saved as it is now without making an undo step of the change (the lock)
 export function quietSave(app: App) {
-  const json = JSON.stringify(app.show);
+  const json = app.showJson();
   app.thread.showChanged(); app.thread.showJsonIs(json);
   if (json === app.lastSnap) return;
   app.lastSnap = json; app.rev++;

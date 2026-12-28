@@ -179,7 +179,7 @@ export async function keepOther(app: App) {
 // the show as its file text, with when it last changed (the show on screen keeps its old meta).
 // A file to download is laid out for reading, unless the show is big (over a megabyte compact:
 // a pixel wall with a colour per pixel; laid out it's three times that, and nobody reads it by hand).
-export function fileText(app: App, show: Show = JSON.parse(JSON.stringify(app.show)), pretty = true): string {
+export function fileText(app: App, show: Show = JSON.parse(app.showJson()), pretty = true): string {
   show.meta.changed = app.changedAt;
   return serializeShow(show, pretty && app.lastSnap.length < PRETTY_MAX);
 }

@@ -18,6 +18,7 @@ import { mendPastedCue, parseShow, serializeShow, FORMAT_VERSION, type ShowHead 
 import { lightOf, matchLights, mergeInto, planPresets, presetRefs, remapRefs, type LightOf, type MergePlan } from './model/bring';
 import { capsOf, channelMap, withSpans, headCellsOf, isFogTimer, isLooks, isPlay, kindOf, lightName, modeOf, typeMap, type FixtureKind } from './model/library';
 import { isSplit, layoutOfLight, placesOfLight, pxPerUniOf, spansOf } from './model/pixelLayout';
+import { ShowText } from './app/showText';
 import { planRepatch, type RepatchOpts, type RepatchPlan } from './model/repatch';
 import { layStrips, surfaceFromPlan, type StripLay } from './model/surfaceFromPlan';
 import { SURFACE_MAX, surfaceOf } from './model/pixelSurface';
@@ -711,6 +712,10 @@ class App {
   // The DMX output on a thread of its own (output/thread.ts): its frames go out on time whatever
   // this page draws. This page's engine is its mirror, for the screen.
   readonly thread = new OutputThread();
+  // The show as text, piece by piece (app/showText.ts): what's unchanged isn't made again (R46-1).
+  // Always exactly JSON.stringify(this.show), at a fraction of the cost on a big show.
+  readonly showText = new ShowText(() => this.show);
+  showJson(): string { return this.showText.text(); }
   // The pyro nodes' desk (app/pyro.svelte.ts): their song window, the runs' records, the warnings
   readonly pyro: PyroDesk = new PyroDesk(this);
   // MIDI timecode from the playback rig (R40-4)
@@ -727,7 +732,7 @@ class App {
   // somebody clicked or typed: a long gap before it starts a new session (R38-8)
   activity(now = Date.now()) { this.versions.touch(now); this.rota.touch(now); }
   // Undo starts from the show as it is now (another show, a demo that has just set itself up)
-  forgetUndo() { this.history.reset(JSON.stringify(this.show)); this.canUndo = false; this.canRedo = false; }
+  forgetUndo() { this.history.reset(this.showJson()); this.canUndo = false; this.canRedo = false; }
   private recentUnis = new Map<number, number>();   // universe -> last time something was patched/driven there
   // The show's text as of the last step (what the next save compares with). Set from outside a step
   // (a quiet save, a show settled as it opens): the steps next to it are made again against it.
@@ -815,9 +820,9 @@ class App {
     this.currentList = this.show.cueLists[0]?.id ?? '';
     this.changedAt = this.show.meta.changed || this.show.meta.modified || this.changedAt;
     delete this.show.meta.changed;
-    this.lastSnap = JSON.stringify(this.show);
+    this.lastSnap = this.showJson();
     CURRENT_SHOW.set(this.showId); TAB_SHOW.set(this.showId);
-    this.thread.start(this.engine, () => this.show);
+    this.thread.start(this.engine, () => this.show, this.showText);
     // (the thread's frame failing while this page's doesn't: said, its look went on with the machines off)
     this.thread.onPyro = (s, log) => this.pyro.onThread(s, log);
     this.thread.onBroken = (why) => ui.warn(`The DMX output hit a problem (${why}): the page sends on its own now, the show goes on. A reload when there's a moment starts it afresh.`, 20000);
@@ -1486,7 +1491,7 @@ class App {
     if (!stored && !fromLocal && !loadError && tabOnly) this.setShowId(newId('s'));
     // Nothing better stored: this show goes into the list (a fresh one too). Settled first: that's
     // the show as it opens, not a change to undo.
-    if (this.settlePlay()) this.lastSnap = JSON.stringify(this.show);
+    if (this.settlePlay()) this.lastSnap = this.showJson();
     await this.persist(this.lastSnap, true);
     if (this.show.pages.some((p) => p.locked)) this.view = 'live';
     this.loadUndo();
@@ -1627,7 +1632,7 @@ class App {
   otherCopy: { show: string; id: string } | null = null;
   // when the open show last really changed (a save alone isn't a change): written as meta.changed
   changedAt = new Date().toISOString();
-  fileText(show: Show = JSON.parse(JSON.stringify(this.show)), pretty = true): string { return store.fileText(this, show, pretty); }
+  fileText(show: Show = JSON.parse(this.showJson()), pretty = true): string { return store.fileText(this, show, pretty); }
   // What the browser keeps: compact, made from the save's text as it is (only the format fields and
   // the meta put in), not parsed and written out again; the long way when that can't be done.
   pendingHead: { json: string; used: string[]; head: ShowHead } | null = null;
@@ -1922,14 +1927,14 @@ class App {
     clearTimeout(this.dirtyTimer);
     if (!fromTimer) this.dirtyTimer = setTimeout(() => this.checkpoint(true), 350);
     this.saveDue = !fromTimer;
-    let json = JSON.stringify(this.show);
+    let json = this.showJson();
     // (guest mode: what a guest may not change goes back as the house had it, said, R32-4)
     if (json !== this.lastSnap && this.guest.on) {
       const g = this.guest.guard(json);
       if (g) {
         reconcile(this.show, rawTypes(JSON.parse(g.json) as Show), { moved: false });
         this.pointAtWhatIs(); this.engine.refresh();
-        json = JSON.stringify(this.show);
+        json = this.showJson();
         ui.toast(`${this.guest.word()}: ${g.said.join('; ')}. ${this.guest.endHow()}`, 6000);
       }
     }
@@ -2010,7 +2015,7 @@ class App {
     this.checkpoint();
     const mark = this.lastSnap;
     ui.toast(text, 6000, { label: 'Undo', run: () => {
-      if (JSON.stringify(this.show) === mark && this.lastSnap === mark) this.undo();
+      if (this.showJson() === mark && this.lastSnap === mark) this.undo();
       else ui.toast('Something else changed since: Ctrl+Z steps back one change at a time', 4000);
     } });
   }
@@ -2116,14 +2121,14 @@ class App {
     try { said = verb === 'Undone' ? describeChange(back, now) : describeChange(now, back); } catch { /* only the message */ }
     // (only what differs changes: the rest keeps its identity, so only that is drawn again; the whole
     // show replaced took most of a second on a big rig, H8)
-    const lockedBack = back.pages.some((p) => p.locked) || !!back.settings.lockPage, note = { moved: false };
+    const lockedBack = back.pages.some((p) => p.locked) || !!back.settings.lockPage, note = { moved: false, same: (a: object, b: object) => this.showText.same(a, b) };
     reconcile(this.show, rawTypes(back), note);
     // (the lock as it is now, whatever the step had)
     for (const p of lockedNow ? this.ownPages() : this.show.pages) { if (lockedNow) p.locked = true; else delete p.locked; }
     if (lockedNow && lockPage) this.show.settings.lockPage = lockPage; else delete this.show.settings.lockPage;
     // (the show's text is the step's, unless the lock changed it or a field came back in another
     // place: making it again from the live show is most of the undo's time on a big rig)
-    this.lastSnap = lockedNow || lockedBack || note.moved || hw ? JSON.stringify(this.show) : prev;
+    this.lastSnap = lockedNow || lockedBack || note.moved || hw ? this.showJson() : prev;
     this.thread.showJsonIs(this.lastSnap, true);          // (that's the show: not made into text again)
     this.rev++;
     this.changedAt = new Date().toISOString();
@@ -4300,7 +4305,7 @@ class App {
     // (one step with the move: Ctrl+Z puts the lights back where they were, aims and all. The
     // toast's button keeps the move and takes the aims back. Two steps made "a drag is one undo"
     // two Ctrl+Z, round 20)
-    const moveJson = JSON.stringify(this.show);
+    const moveJson = this.showJson();
     const progWas = progNow(), k = keep(), note = keptNote(k);
     if (!k.changed && !k.turned) {
       if (note && heads.length) ui.toast(`${n1} couldn't stay on ${one ? 'its spot' : 'their spots'}: ${note}`, 8000);
@@ -4317,7 +4322,7 @@ class App {
     if (stepped) this.aimStep = { snap: mark, ...prog };
     const msg = k.changed ? said(k, note) : [turnedNote(k.turned), note].filter(Boolean).join('; ');
     ui.toast(msg, 10000, { label: 'Move with it', run: () => {
-      if (this.lastSnap !== mark || JSON.stringify(this.show) !== mark) return ui.toast('Something else changed since: Ctrl+Z steps back one change at a time', 4000);
+      if (this.lastSnap !== mark || this.showJson() !== mark) return ui.toast('Something else changed since: Ctrl+Z steps back one change at a time', 4000);
       if (!stepped) { this.putProgAims(prog.was); return; }
       // (the show as it was right after the move, as a step of its own: Ctrl+Z then brings the
       // kept aims back, once more the move)
@@ -4458,7 +4463,14 @@ class App {
   private presetUsers(pid: string): Map<string, Set<string>> {
     const out = new Map<string, Set<string>>();
     const uses = (v: Values) => refsIn(v).includes(pid);
-    for (const l of this.show.cueLists) for (const c of l.cues) for (const [f, v] of Object.entries(c.values)) if (uses(v)) { if (!out.has(f)) out.set(f, new Set()); out.get(f)!.add(c.id); }
+    // (from each cue's text, kept by showText: only the cues that name it read, R46-4; through the
+    // live show's proxies, every light of every cue was most of the Update on a big rig)
+    const named = `"preset":${JSON.stringify(pid)}`;
+    for (const l of this.show.cueLists) for (const c of l.cues) {
+      const t = this.showText.cueText(c);
+      if (!t.includes(named)) continue;
+      for (const [f, v] of Object.entries((JSON.parse(t) as Cue).values)) if (uses(v)) { if (!out.has(f)) out.set(f, new Set()); out.get(f)!.add(c.id); }
+    }
     for (const [f, v] of Object.entries(this.programmer)) if (uses(v) && !out.has(f)) out.set(f, new Set());
     return out;
   }

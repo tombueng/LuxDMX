@@ -147,12 +147,15 @@ test('U on a play: one save, no long compare after its keyup', async ({ page }) 
   await page.waitForTimeout(800);
   await page.evaluate(() => {
     const a = (window as any).__luxdmx, real = JSON.stringify, w = window as any;
-    w.__n = 0; w.__real = real;
-    JSON.stringify = ((v: unknown, ...r: unknown[]) => { if (v === a.show) w.__n++; return (real as any)(v, ...r); }) as any;
+    // (the show's text from its pieces, R46-1: counted at app.showJson; the live show through its proxies never)
+    w.__n = 0; w.__whole = 0; w.__real = real; w.__own = a.showJson;
+    a.showJson = () => { w.__n++; return w.__own.call(a); };
+    JSON.stringify = ((v: unknown, ...r: unknown[]) => { if (v === a.show) w.__whole++; return (real as any)(v, ...r); }) as any;
   });
   await page.keyboard.press('u');
   await page.waitForTimeout(900);                                         // (past the keyup's compare, had it been booked)
-  const n = await page.evaluate(() => { const w = window as any; JSON.stringify = w.__real; return w.__n as number; });
+  const [n, whole] = await page.evaluate(() => { const w = window as any; JSON.stringify = w.__real; w.__luxdmx.showJson = w.__own; return [w.__n, w.__whole] as number[]; });
   expect(n).toBe(1);
+  expect(whole).toBe(0);
   expect(JSON.stringify(await app(page, (a) => a.list.cues[10].values[a.show.fixtures[2].id].color))).toMatch(/blue|"b":1/);
 });

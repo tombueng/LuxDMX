@@ -22,6 +22,7 @@
   import { layoutKey, lookSvg, svgImage } from './thumb';
   import type { Advance, Cue, CueList } from '../model/types';
   import { whileShown } from './shown.svelte';
+  import { untrack } from 'svelte';
 
   const list = $derived(app.list);
   // what plays (held while the view is hidden; it's read again the moment it's shown)
@@ -54,8 +55,13 @@
   // R29-4): number and name, the scene it starts, the fade, what follows, the lights and their
   // colours, effects, the machines, the standby note (what a volunteer looks for first), then on
   // stage or next
+  // how many lights each cue sets, from the plain copy (R46-4: counted through the live show's
+  // proxies, every card's text read all of its cue's lights, 75 cards of 173 lights again after each
+  // Record; a cue the copy hasn't got yet is counted once, untracked)
+  const lightsIn = $derived(new Map((app.plain?.cueLists.find((l) => l.id === list?.id)?.cues ?? []).map((c) => [c.id, Object.keys(c.values).length])));
+  const lightsOf = (c: Cue) => lightsIn.get(c.id) ?? untrack(() => Object.keys(c.values).length);
   function cardSaid(c: Cue, i: number, cur: boolean, next: boolean, risk: string): string {
-    const n = Object.keys(c.values).length;
+    const n = lightsOf(c);
     return [`${cueNumber(list!, i)} ${c.name}`, c.scene ? `starts ${c.scene}` : '', c.block ? 'block, tracking stops here' : '', c.page ? `script page ${c.page}` : '',
       `fade ${c.fadeBeats !== undefined ? `${c.fadeBeats} beats` : `${c.fade} s`}`, advTitle(c.advance).replace(/^./, (x) => x.toLowerCase()),
       n ? `sets ${n} light${n > 1 ? 's' : ''}` : c.effects?.length ? 'only runs effects' : 'sets nothing, the look before carries on',
@@ -373,7 +379,7 @@
           {@const cur = st?.running && st.at === i}
           {@const sel = app.cueSel.includes(c.id)}
           {@const next = st?.loaded ? st.loaded === c.id : !!st?.running && st.index + 1 === i}
-          {@const n = Object.keys(c.values).length}
+          {@const n = lightsOf(c)}
           {@const risk = cueMarkOf(app.show, c, app.showRev)}
           <!-- svelte-ignore a11y_click_events_have_key_events (the listbox handles the keys) -->
           <div class="card" class:sel class:cur class:next
@@ -384,7 +390,7 @@
                onclick={(e) => click(e, c.id)} ondblclick={(e) => { if (!(e.target as HTMLElement).closest('.name')) app.jump(list.id, i); }} oncontextmenu={(e) => menu(e, c.id, i)}>
             {#if c.scene}<div class="scene" title="This cue starts {c.scene}"><Icon name="note" size={11} />{c.scene}</div>{/if}
             <!-- a cue that sets nothing shows the look that carries on into it, faded -->
-            <div class="pic" class:carry={!Object.keys(c.values).length && !c.effects?.length} title={say(!Object.keys(c.values).length && !c.effects?.length ? 'Sets nothing: the look before carries on (double-click to go to it)' : 'Double-click to go to this cue')}><img class="look" src={svgImage(thumbs[i])} alt={colours[i] ? `The look: ${colours[i]}` : 'The look: dark'} draggable="false" />
+            <div class="pic" class:carry={!n && !c.effects?.length} title={say(!n && !c.effects?.length ? 'Sets nothing: the look before carries on (double-click to go to it)' : 'Double-click to go to this cue')}><img class="look" src={svgImage(thumbs[i])} alt={colours[i] ? `The look: ${colours[i]}` : 'The look: dark'} draggable="false" />
               {#if c.effects?.length}
                 <span class="fxbadge" title="Runs: {fxNames(c.effects)}"><Icon name="effect" size={12} /><span class="bt">{fxNames(c.effects)}</span></span>
               {/if}

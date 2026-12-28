@@ -752,6 +752,48 @@ row scrolls clear of it. Not while the page is edited. A play (R36-10) gets GO a
 (a theatre tablet rests where the bar is, so no Fog and no one-tap Blackout under the hand);
 Blackout stays once, in the GO strip, with the lock's hold.
 
+## A big show and the output thread (R46-1, R46-4, R46-5)
+
+The show lives in a Svelte `$state`, so every read goes through a proxy. On the review's rig (173
+lights, 8 universes, 300 cues with every light, 4.9 MB as text) `JSON.stringify(app.show)` takes
+about 480 ms; the same show as a plain object, 31 ms. The app made that text after every click (to
+see whether anything changed), once more for the output thread, and the thread then parsed all
+4.9 MB between two frames: every edit held every universe for about 60 ms.
+
+**The text in pieces** (`app/showText.ts`). Each top-level part of the show, each cue list's own
+fields and each cue is a derived value holding its own text. It's made again only when something
+it read was written, so the text of an unchanged show is a walk over the pieces (a few ms) and the
+same string as last time (comparing it with the last save is instant); an edit costs the pieces it
+touched. `app.showJson()` is that text, exactly `JSON.stringify(app.show)` (tests in
+`show-text.app.test.ts`), and everything that used to stringify the live show uses it. The pieces
+are Svelte's own `derived`/`get` with no owner: a `$derived` made while an effect runs belongs to
+it and keeps its old value for good once that effect is gone, and a piece can be made anywhere (a
+checkpoint from inside an effect). Svelte is pinned, `svelte-internal.d.ts` types the few calls.
+
+Undo (`reconcile`) asks the pieces first: a cue or a part whose text is already the step's is left
+alone without walking into it. Update preset finds the cues using it from their texts. The cue
+deck counts each card's lights from the plain copy, not through the proxies.
+
+**The thread gets pieces** (`output/showParts.ts`, `thread.ts`). The page posts `{t:'parts'}`: the
+pieces the thread doesn't hold yet (new or changed text, by id) and the layout (which piece goes
+where). The thread parses them in slices of at most 6 ms after each frame it sent and only when
+all of them are in builds the new show from them: a new show object, with every list, cue and part
+that didn't change the very same object as before (the engine's caches keyed on them stay), then
+swaps it in between two frames. So a frame is always from one whole version of the show, never
+half of an edit. A command (a GO, Blind, a pyro window: anything but the beat's steering) first
+finishes what's pending, so a GO right after an edit plays the edited show, as before.
+
+Measured (review 46 probes, headless, 2 fake boxes, 8 universes at 40 Hz, ten renames a second apart):
+
+| | before | after |
+| --- | --- | --- |
+| longest gap on the wire during edits (25 ms beat) | 86-88 ms | 30-32 ms |
+| making the text of an unchanged show (checkpoint) | 482 ms | 17 ms |
+| checkpoint after a rename | 477 ms | 45 ms |
+| a click in the fixture list: longest task | 488 ms | under 50 ms (none counted) |
+| Ctrl+Z after an edit (input to paint) | 1752 ms | 440 ms |
+| Record (input to paint) | 784 ms | 336 ms |
+
 ## Busking safety and determinism (R45)
 
 - **One door for Undo and Redo a person presses** (`app.stepAsked`): the top bar's arrows, Ctrl+Z,

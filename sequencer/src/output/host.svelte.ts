@@ -16,6 +16,7 @@ import { COMMANDS } from './commands';
 import { engineShift } from '../app/clock';
 import type { Show } from '../model/types';
 import type { TimelineItem } from '../model/timeline';
+import type { ShowText } from '../app/showText';
 
 const ASK_MS = 1500;           // a box's page that doesn't take a channel by then: the page sends to it
 const SHOW_EVERY_MS = 150;    // a show that keeps changing goes over at most this often
@@ -58,8 +59,12 @@ export class OutputThread {
   private wokeAt = -1e9;
 
   private getShow: () => Show = () => ({}) as Show;
-  start(engine: Engine, getShow: () => Show): boolean {
+  // the show's pieces (app/showText.ts): the thread gets only the ones that changed (R46-5)
+  private text: ShowText | null = null;
+  private layoutSent = '';
+  start(engine: Engine, getShow: () => Show, text?: ShowText): boolean {
     this.getShow = getShow;
+    this.text = text ?? null;
     if (typeof Worker === 'undefined') return false;
     try { this.w = new Worker(new URL('./thread.ts', import.meta.url), { type: 'module' }); } catch { this.w = null; return false; }
     this.w.onmessage = (e: MessageEvent<FromThread>) => this.heard(e.data);
@@ -145,15 +150,31 @@ export class OutputThread {
   // another show is coming in (app.replaceShow): commands go without the show, which then follows
   holdShow = false;
   private flushShow(show = this.getShow(), settle = true) {
-    if (!this.showDirty && this.showJson) return;
+    if (!this.showDirty && this.sentOnce) return;
     if (settle) this.showDirty = false;
-    this.showJsonIs(JSON.stringify(show));
+    this.sendShow(show);
   }
-  // the show as the save wrote it (app.checkpoint): sent when it isn't what the thread has
-  // `current`: it's the show as it is right now (nothing changed since): no need to send it again
+  // the show is as it is now (app.checkpoint, Undo, Record): what changed goes over, if anything did.
+  // `current`: nothing changed since, no need to look again on the next frame. (`json`: the show's
+  // text, where there's no piece by piece copy of it)
   showJsonIs(json: string, current = false) {
     if (current) this.showDirty = false;
-    if (json !== this.showJson) { this.showJson = json; this.post({ t: 'show', json }); }
+    this.sendShow(undefined, json);
+  }
+  private sentOnce = false;
+  private sendShow(show = this.getShow(), json?: string) {
+    if (!this.w) return;
+    this.sentOnce = true;
+    if (!this.text) {
+      json ??= JSON.stringify(show);
+      if (json !== this.showJson) { this.showJson = json; this.post({ t: 'show', json }); }
+      return;
+    }
+    // (only the pieces it doesn't have, and how they fit: nothing at all when nothing changed)
+    const p = this.text.parts(), lay = JSON.stringify(p.layout);
+    if (!p.parts.length && lay === this.layoutSent) return;
+    this.layoutSent = lay;
+    this.post({ t: 'parts', layout: p.layout, parts: p.parts });
   }
 
   // The song playing on the timeline, for the thread to step its items itself while the page is
