@@ -18,8 +18,8 @@ import { playedItems } from '../model/tempomap';
 import { clockOf, type TimelineItem } from '../model/timeline';
 import type { Fixture, Show } from '../model/types';
 import { sourceOf, type PyroResult } from '../engine/pyro';
-import { isOpenFireworks, isPyro, JACK_SAID, shotsSaid, jackUses, LEAD_S, NODE_STATE_SAID, NODES_PER_FIRE, overlaps, PULSE_S, PYRO_LATE_S, pyroUsable, REVALID_GAP_S, SEEN_CHECK_S, SHORT_LEAD_S, SKIP_SAID, songPlan, songWindowFrom, tooManyNodes, type JackState, type NodeHealth, type PyroShot, type SongPyroItem } from '../model/pyro';
-import { applyResult, checkRun, finishRun, keepRuns, markSkipped, newRun, notOff, refusedFired, type PyroRunRecord } from '../model/pyroRuns';
+import { isOpenFireworks, isPyro, JACK_SAID, jackUses, LEAD_S, NODE_STATE_SAID, NODES_PER_FIRE, overlaps, PULSE_S, PYRO_LATE_S, pyroUsable, REVALID_GAP_S, SEEN_CHECK_S, SHORT_LEAD_S, SKIP_SAID, songPlan, songWindowFrom, tooManyNodes, type JackState, type NodeHealth, type PyroShot, type SongPyroItem } from '../model/pyro';
+import { afterSaid, applyResult, checkRun, finishRun, keepRuns, markCause, markSkipped, newRun, type PyroRunRecord } from '../model/pyroRuns';
 
 type App = typeof theApp;
 // Link from this version on is given a pyro node's universe (one sender at a time, one protocol,
@@ -300,14 +300,12 @@ export class PyroDesk {
       this.sayAfter(run);
     }, CHECK_MS);
   }
+  // After a run (R47-6, R47-7): "the jacks say fired" only when every node said so; a node that
+  // wasn't asked is said as that; what didn't go off is counted (sent, went off) with the reasons
   private sayAfter(run: PyroRunRecord) {
-    const bad = notOff(run), n = new Set(run.shots.map((s) => s.key)).size;
     if (!run.shots.length) return;
-    // (a shot sent to a jack that had fired before the run: refused by the node, said why, PF-1)
-    const refused = refusedFired(run), fired = run.shots.filter((s) => s.state === 'fired').length - refused.length;
-    const why = refused.length ? ` ${shotsSaid(refused, (id) => this.name(id))} had already fired before the run: the node refused ${refused.length > 1 ? 'them' : 'it'}. Unplug and plug in again, or restart the node.` : '';
-    const text = bad.length ? `Pyro, ${run.name}: ${bad.length} of ${run.shots.length} shot${run.shots.length > 1 ? 's' : ''} didn't go off (${fired} fired, ${n} cue${n > 1 ? 's' : ''}).${why}` : `Pyro, ${run.name}: all ${fired} shots fired${run.checked ? ', the jacks say fired' : ''}.`;
-    (bad.length ? ui.warn : ui.toast).call(ui, text, 12000, { label: 'Pyro report', run: () => (ui.modal = 'pyro') });
+    const a = afterSaid(run, (id) => this.name(id));
+    (a.warn ? ui.warn : ui.toast).call(ui, a.text, 12000, { label: 'Pyro report', run: () => (ui.modal = 'pyro') });
   }
 
   // ---- the safety went up: does each node of the runs see it? PYRO_STATUS byte 30 should be 1 by
@@ -325,7 +323,7 @@ export class PyroDesk {
         const h = this.health(f);
         if (h?.valid !== false) continue;
         const text = `${f.name} doesn't see your safety: DMX off on the node (dmx on in its console), wrong universe or address, or not reachable`;
-        for (const r of Object.values(this.runs)) if (r.shots.some((s) => s.fixture === f.id) && !r.warnings?.includes(text)) r.warnings = [...(r.warnings ?? []), text];
+        for (const r of Object.values(this.runs)) if (r.shots.some((s) => s.fixture === f.id)) { markCause(r, f.id, 'unseen'); if (!r.warnings?.includes(text)) r.warnings = [...(r.warnings ?? []), text]; }
         this.runs = { ...this.runs };
         ui.warn(`Pyro: ${text}`, 20000, { label: 'Pyro', run: () => (ui.modal = 'pyro') });
       }
@@ -366,8 +364,8 @@ export class PyroDesk {
     if (link?.state === 'ready') { try { await rig.pyroAll(); } catch { /* said below */ } }
     for (const f of nodes) {
       const h = this.health(f);
-      if (!h) { out.push(`${f.name}: no RDM answer, so its state and jacks can't be checked`); continue; }
-      if (h.state !== 'armed') out.push(`${f.name} is ${h.state ? NODE_STATE_SAID[h.state] : 'in an unknown state'}, not ARMED: arm it in its own page`);
+      if (!h) { markCause(run, f.id, 'noanswer'); out.push(link?.state === 'ready' ? `${f.name} wasn't found over RDM yet, so its state and jacks can't be checked: Ask the nodes in the Pyro panel (it scans the rig)` : `${f.name}: no RDM answer, so its state and jacks can't be checked`); continue; }
+      if (h.state !== 'armed') { markCause(run, f.id, 'notarmed'); out.push(`${f.name} is ${h.state ? NODE_STATE_SAID[h.state] : 'in an unknown state'}, not ARMED: arm it in its own page`); }
       // (a jack that fired before, in an earlier run or by hand: the node refuses it again until it's
       // unplugged or the node restarts; disarming doesn't reset it. Kept with its shots, so the
       // report after the run says why it didn't go off, PF-1)

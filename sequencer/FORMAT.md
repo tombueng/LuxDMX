@@ -1,10 +1,10 @@
 # The LuxDMX show format
 
 A show is one JSON file, usually named `<name>.luxdmx.json`. This document describes format
-version **1.21.0** (1.1.0 specified effects and live pages; 1.2.0 added single cells of pixel
+version **1.22.0** (1.1.0 specified effects and live pages; 1.2.0 added single cells of pixel
 lights in cues, presets, groups and effects, fixture numbers, a cue's own times for colour,
 position and beam, the console's MIDI controls, `settings.recordChanges`, a type's `physical` and
-RDM ids, and new attributes; 1.3.0 added `meta.id`, `meta.changed` and the venues' fuller `kept`; 1.4.0 added a venue's hang, room and focus, `outputs.priority`, `outputs.yield`, a song's `skip` and the set list's saved `orders`; 1.5.0 added `settings.quiet` and a live fader's `whileLocked`; 1.6.0 added a cue's `scene`; 1.7.0 added the designer's `notes` and `settings.notesRun`; 1.8.0 added a song part's own tempo (`sections[].bpm`) and a song cue's fade in counts (`fadeBeats` on a timeline `goto`); 1.9.0 added `meta.client` and `settings.contact`; 1.10.0 added `modes[].laser`; 1.11.0 added `settings.haze`, `settings.autopilot`, the `autopilot`, `energy` and `haze` specials and the `haze` fader; 1.12.0 added `settings.backTime`; 1.13.0 added a cue's `block` and `page` and a light's `purpose`, `position`, `gel`, `circuit` and `notes`. 1.14.0 added `meta.basedOn` (a copy of another show that can take its patch); 1.15.0 added a light's `reversed`; 1.16.0 added a group's `surface`, a light's `pxPerUni` and runs in a picture's frame times (`40*750`); 1.17.0 added pyro: a mode's `pyro`, a cue's `pyro`, the timeline's `pyro` moments and the show's `pyroRuns`, and the set's and a song's MIDI timecode start (`tc`) and the song button's `hold`. 1.18.0 added an FX speed fader's `free`, a timetable row's `night`, `settings.phones`, and reads `settings.strobeMax` as a share of 20 flashes a second. 1.19.0 adds no field: a show with a laser or pyro says so in `requiredFeatures` (`laser`, `pyro`). 1.20.0 reads a missing `settings.strobeMax` as 3 flashes a second (it was no limit), takes `1` for no limit, and adds the `strobe` special. 1.21.0 adds Link's `protos`, a protocol per universe. A 1.0.0 reader opens newer files and keeps what it doesn't know untouched; a show with
+RDM ids, and new attributes; 1.3.0 added `meta.id`, `meta.changed` and the venues' fuller `kept`; 1.4.0 added a venue's hang, room and focus, `outputs.priority`, `outputs.yield`, a song's `skip` and the set list's saved `orders`; 1.5.0 added `settings.quiet` and a live fader's `whileLocked`; 1.6.0 added a cue's `scene`; 1.7.0 added the designer's `notes` and `settings.notesRun`; 1.8.0 added a song part's own tempo (`sections[].bpm`) and a song cue's fade in counts (`fadeBeats` on a timeline `goto`); 1.9.0 added `meta.client` and `settings.contact`; 1.10.0 added `modes[].laser`; 1.11.0 added `settings.haze`, `settings.autopilot`, the `autopilot`, `energy` and `haze` specials and the `haze` fader; 1.12.0 added `settings.backTime`; 1.13.0 added a cue's `block` and `page` and a light's `purpose`, `position`, `gel`, `circuit` and `notes`. 1.14.0 added `meta.basedOn` (a copy of another show that can take its patch); 1.15.0 added a light's `reversed`; 1.16.0 added a group's `surface`, a light's `pxPerUni` and runs in a picture's frame times (`40*750`); 1.17.0 added pyro: a mode's `pyro`, a cue's `pyro`, the timeline's `pyro` moments and the show's `pyroRuns`, and the set's and a song's MIDI timecode start (`tc`) and the song button's `hold`. 1.18.0 added an FX speed fader's `free`, a timetable row's `night`, `settings.phones`, and reads `settings.strobeMax` as a share of 20 flashes a second. 1.19.0 adds no field: a show with a laser or pyro says so in `requiredFeatures` (`laser`, `pyro`). 1.20.0 reads a missing `settings.strobeMax` as 3 flashes a second (it was no limit), takes `1` for no limit, and adds the `strobe` special. 1.21.0 adds Link's `protos`, a protocol per universe. 1.22.0 adds a pyro run's shot's `cause`. A 1.0.0 reader opens newer files and keeps what it doesn't know untouched; a show with
 cells says so in `requiredFeatures`, so an older reader refuses it instead of playing it wrong). The TypeScript types in `src/model/types.ts` are the same thing in code.
 
 The format is open: read it, write it, generate it from a script. Nothing in it is encrypted or
@@ -951,12 +951,16 @@ node unicast at 20 a second or more, and fire only from a GO or the timeline pla
   only), `slept` (the computer slept over it, R40-10); a reader that doesn't know a reason drops it and keeps the shot); `at`: the song's seconds for a song's shot; after the run
   `went` (`yes`, `no`, `unknown`) and `after` (what the jack said: `none`, `ok`, `open`, `short`,
   `fired`, `unknown`); `before`: `fired` when the jack already said fired before the run (the node
-  refuses a fired jack until it's unplugged or restarted, so such a shot has `went` `no`).
+  refuses a fired jack until it's unplugged or restarted, so such a shot has `went` `no`); `cause`
+  (optional, 1.22.0): what kept it from going off, as the app knew it during the run, for the report's
+  reason: `notarmed` (its node wasn't ARMED when the run started), `unseen` (the node didn't see the
+  safety 1.5 s after it went up: DMX off on the node, a wrong universe or address), `noanswer` (the
+  node wasn't found over RDM, so it couldn't be asked; `went` is then `unknown`).
 - `checked`: the nodes were asked after the run; `warnings`: what the app warned about at its start;
   `anomalies`: per node, its anomaly count (0 to 255) at the start and after.
 
 A reader mends what it can't use: a run missing its id, kind, source, name, start or shots is
-dropped, a shot with a bad jack or state is dropped, an unknown `why`, `went`, `after` or `before` is left
+dropped, a shot with a bad jack or state is dropped, an unknown `why`, `went`, `after`, `before` or `cause` is left
 out, and more than 20 runs keeps the last 20.
 
 ## How several cue lists combine (for readers that play shows)

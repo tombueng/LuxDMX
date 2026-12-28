@@ -232,7 +232,7 @@ export const SKIP_SAID: Record<PyroSkip, string> = {
   stalled: 'the page stalled over its moment: the output never fires on its own',
   again: 'already fired this run (a jack fires once per run)',
   other: 'another window is sending to the pyro nodes',
-  oldlink: 'LuxDMX Link 1.6.1 or newer is needed for pyro',
+  oldlink: 'LuxDMX Link was too old: 1.6.1 or newer is needed for pyro (update it)',
   gap: `the stream to the node had a gap over ${STREAM_RESET_S} s just before it (the page or the output stalled): the node needs the safety again for a moment first`,
   clock: 'the clock the song follows (MIDI clock or timecode) had gone quiet: the safety was down',
   held: 'its part was held or looped: a moment fires the first time through, never on a repeat',

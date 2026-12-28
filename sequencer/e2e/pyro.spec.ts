@@ -334,7 +334,7 @@ test('PF-1: a jack the node says already fired: warned before with what resets i
   await A(page)(() => (window as any).__luxdmx.release('PL'));
   await expect.poll(() => A(page)(() => (window as any).__luxdmx.show.pyroRuns?.at(-1)?.checked ?? false), { timeout: 15000 }).toBe(true);
   expect(await A(page)(() => (window as any).__luxdmx.show.pyroRuns.at(-1).shots.map((s: any) => `J${s.jack}:${s.went}:${s.before ?? ''}`))).toEqual(['J1:no:fired', 'J2:yes:', 'J1:yes:']);
-  await expect(page.locator('.toast')).toContainText('1 of 3 shots didn\'t go off (2 fired, 2 cues). J1 of Front node had already fired before the run: the node refused it. Unplug and plug in again, or restart the node.');
+  await expect(page.locator('.toast')).toContainText('1 of 3 shots didn\'t go off (3 sent, 2 went off). J1 of Front node had already fired before the run: the node refused it. Unplug and plug in again, or restart the node.');
   await A(page)(() => ((window as any).__ui.modal = 'pyro'));
   await expect(page.getByRole('dialog', { name: /Pyro/ }).locator('table.report tr[data-shot="N1:1"]')).toContainText('had already fired before the run');
   await page.keyboard.press('Escape');

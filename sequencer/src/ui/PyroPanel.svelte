@@ -9,7 +9,7 @@
   import { app } from '../app.svelte';
   import { rig } from '../rdm/rig.svelte';
   import { JACK_SAID, JACKS, NODE_STATE_SAID, overlaps, type JackState } from '../model/pyro';
-  import { notOff, shotWhy, type PyroRunRecord } from '../model/pyroRuns';
+  import { notOff, runCount, shotWhy, type PyroRunRecord } from '../model/pyroRuns';
 
   let { onclose }: { onclose: () => void } = $props();
   const P = app.pyro;
@@ -89,7 +89,7 @@
       <div class="runs">
         {#each runs as r (r.id)}
           {@const bad = notOff(r).length}
-          <button class="ghost run" class:sel={shown?.id === r.id} onclick={() => (picked = r.id)}>{r.name} <small class="faint">{new Date(r.started).toLocaleString()}</small>{#if bad}<span class="warn">{bad} not off</span>{:else}<span class="ok">all fired</span>{/if}</button>
+          <button class="ghost run" class:sel={shown?.id === r.id} onclick={() => (picked = r.id)}>{r.name} <small class="faint">{new Date(r.started).toLocaleString()}</small>{#if bad}<span class="warn">{bad} not off</span>{:else if runCount(r).unknown}<span class="warn">not known</span>{:else}<span class="ok">all fired</span>{/if}</button>
         {/each}
       </div>
     {/if}
@@ -103,7 +103,8 @@
         </tbody>
       </table>
       {#each Object.entries(shown.anomalies ?? {}) as [fid, a] (fid)}{#if a.to > a.from}<p class="warn">{P.name(fid)} counted {a.to - a.from} anomal{a.to - a.from === 1 ? 'y' : 'ies'} during it (see the node's event log).</p>{/if}{/each}
-      {#if shown.warnings?.length}<details><summary>Warnings at its start</summary><ul>{#each shown.warnings as w, i (i)}<li>{w}</li>{/each}</ul></details>{/if}
+      <!-- (open when nothing of it went off: the reason is usually in there, R47-7) -->
+      {#if shown.warnings?.length}<details class="atstart" open={!shown.shots.some((s) => s.went === 'yes')}><summary>Warnings at its start</summary><ul>{#each shown.warnings as w, i (i)}<li>{w}</li>{/each}</ul></details>{/if}
     {/if}
   </div>
 </Modal>
