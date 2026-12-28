@@ -639,7 +639,8 @@ is sending to the pyro nodes", its gate stays shut (`other`), and its shots are 
 
 **Link.** A pyro universe is routed `to: 'nodes'` (Link 1.6.0 on): asking for it, and unicast to the
 nodes whose ArtPollReply lists that universe, never broadcast or multicast, not to `-to`, in one
-protocol (Art-Net; sACN only when the device is set to sACN alone, `pyroProto`). The first
+protocol (Art-Net; sACN only when the device is set to sACN alone, `pyroProto`; a protocol of its
+own for a universe, `protos`, R46-7, never applies to a pyro universe: `linkRoutes`). The first
 connection to ask holds it until its routes leave it out or it disconnects; anybody else asking gets
 `{type:'claim', ok:false, page, origin}`, and its frames of that universe are dropped whatever its
 routes say; when it's let go the others hear `{type:'free'}` and may ask again (the app also asks
@@ -751,6 +752,65 @@ the same holds), padded by the safe-area insets, and pads the page by the bar's 
 row scrolls clear of it. Not while the page is edited. A play (R36-10) gets GO and Back there instead
 (a theatre tablet rests where the bar is, so no Fog and no one-tap Blackout under the hand);
 Blackout stays once, in the GO strip, with the lock's hold.
+
+## A big show and the output thread (R46-1, R46-4, R46-5, R46-9, R46-11)
+
+The show lives in a Svelte `$state`, so every read goes through a proxy. On the review's rig (173
+lights, 8 universes, 300 cues with every light, 4.9 MB as text) `JSON.stringify(app.show)` takes
+about 480 ms; the same show as a plain object, 31 ms. The app made that text after every click (to
+see whether anything changed), once more for the output thread, and the thread then parsed all
+4.9 MB between two frames: every edit held every universe for about 60 ms.
+
+**The text in pieces** (`app/showText.ts`). Each top-level part of the show, each cue list's own
+fields and each cue is a derived value holding its own text. It's made again only when something
+it read was written, so the text of an unchanged show is a walk over the pieces (a few ms) and the
+same string as last time (comparing it with the last save is instant); an edit costs the pieces it
+touched. `app.showJson()` is that text, exactly `JSON.stringify(app.show)` (tests in
+`show-text.app.test.ts`), and everything that used to stringify the live show uses it. The pieces
+are Svelte's own `derived`/`get` with no owner: a `$derived` made while an effect runs belongs to
+it and keeps its old value for good once that effect is gone, and a piece can be made anywhere (a
+checkpoint from inside an effect). Svelte is pinned, `svelte-internal.d.ts` types the few calls.
+
+Undo (`reconcile`) asks the pieces first: a cue or a part whose text is already the step's is left
+alone without walking into it. Update preset finds the cues using it from their texts. The cue
+deck counts each card's lights from the plain copy, not through the proxies.
+
+**The thread gets pieces** (`output/showParts.ts`, `thread.ts`). The page posts `{t:'parts'}`: the
+pieces the thread doesn't hold yet (new or changed text, by id) and the layout (which piece goes
+where). The thread parses them in slices of at most 6 ms after each frame it sent and only when
+all of them are in builds the new show from them: a new show object, with every list, cue and part
+that didn't change the very same object as before (the engine's caches keyed on them stay), then
+swaps it in between two frames. So a frame is always from one whole version of the show, never
+half of an edit. A command (a GO, Blind, a pyro window: anything but the beat's steering) first
+finishes what's pending, so a GO right after an edit plays the edited show, as before.
+
+**A show as it opens** (R46-9): its text is made from the plain show before it becomes a `$state`
+(30 ms, not the 600 of the first walk through the proxies), and that's the undo history's top, the
+thread's first show (sent whole, `{t:'show'}`) and what the first checkpoint compares with; the
+pieces are made in the background after that (`ShowText.warm`, 6 ms at a time between frames, about
+two seconds on the big rig). A text asked for before that makes the rest itself.
+
+**Clicks that only pick** (R46-1) book no compare: a tab, a row of the fixture list, its filter, All
+and None on the stage (`data-selects`, next to `data-plays` and `data-saves`). Moving rows saves
+by itself (`moveFixtures`), not through the pointerup it ends with.
+
+**The fixture list's swatches** (R46-11) are taken from the stage 8 times a second (`FixtureList.svelte`
+`takeSwatches`), and a row is drawn again only when its own colour or level changed: every row on
+every frame was 173 rows at 40 to 60 Hz while a chase ran. The plan and the 3D still draw every
+frame; nothing they draw changed.
+
+Measured (review 46 probes, headless, 2 fake boxes, 8 universes at 40 Hz, ten renames a second apart):
+
+| | before | after |
+| --- | --- | --- |
+| longest gap on the wire during edits (25 ms beat) | 86-88 ms | 30-32 ms |
+| making the text of an unchanged show (checkpoint) | 482 ms | 17 ms |
+| checkpoint after a rename | 477 ms | 45 ms |
+| Ctrl+Z after an edit (input to paint) | 1752 ms | 440 ms |
+| Record (input to paint) | 784 ms | 336 ms |
+| Program, 2D, three effects playing: frames a second, long tasks in 5 s | 39-43, 1-20 | 57, 0 |
+| reload to the fixture list (long tasks meanwhile) | 6.4 s (4.7 s) | 3.2-3.8 s (2.9 s) |
+| a click on a light in the list: longest task | 488 ms | none over 50 ms |
 
 ## Busking safety and determinism (R45)
 

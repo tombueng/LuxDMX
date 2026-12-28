@@ -437,9 +437,9 @@ describe('the file (1.17.0)', () => {
     expect(s.timeline!.items.map((i) => i.id)).toEqual(['p1']);               // (a moment with no real jack goes)
     expect(s.pyroRuns?.length).toBe(1);
     expect(notes.some((n) => /pyro jack/.test(n))).toBe(true);
-    expect(FORMAT_VERSION).toBe('1.20.0');
+    expect(FORMAT_VERSION).toBe('1.21.0');
     const out = JSON.parse(serializeShow(s));
-    expect(out.formatVersion).toBe('1.20.0'); expect(out.cueLists[0].cues[1].pyro).toEqual([{ fixture: 'N', jack: 1 }]);
+    expect(out.formatVersion).toBe('1.21.0'); expect(out.cueLists[0].cues[1].pyro).toEqual([{ fixture: 'N', jack: 1 }]);
   });
   it('passes the schema; a pyro cue action and an unknown protocol are left out', () => {
     const s = parseShow(JSON.stringify(show()));

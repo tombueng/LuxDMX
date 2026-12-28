@@ -131,3 +131,41 @@ test('Clear lets go of what was set by hand, and its toast brings it back (Progr
   await toast.getByRole('button', { name: 'Undo' }).click();
   await expect.poll(() => channels(0, 2)).toEqual([255, 255]);
 });
+
+// R46-10: a preset says where it's used: its lights picked from its menu, its cues listed and one
+// click away
+test('where a preset is used: select its lights, and its cues one click away', async ({ page }) => {
+  await openConnected(page);
+  await patch(page, 'gen-drgb', 4, 0, 'PAR');
+  await page.evaluate(() => {
+    const a = (window as any).__luxdmx, f = a.show.fixtures.map((x: any) => x.id);
+    const red = a.show.presets.find((p: any) => p.name === 'Red').id, blue = a.show.presets.find((p: any) => p.name === 'Blue').id;
+    const l = a.newList('Songs');
+    // Red on PAR 1 and 2 in cue 1, on PAR 2 in cue 3; cue 2 is Blue
+    l.cues.push({ id: 'q1', name: 'Verse', values: { [f[0]]: { intensity: 1, color: { preset: red } }, [f[1]]: { intensity: 1, color: { preset: red } } }, fade: 0, advance: { mode: 'manual' } },
+      { id: 'q2', name: 'Chorus', values: { [f[2]]: { intensity: 1, color: { preset: blue } } }, fade: 0, advance: { mode: 'manual' } },
+      { id: 'q3', name: 'Outro', values: { [f[1]]: { intensity: 1, color: { preset: red } } }, fade: 0, advance: { mode: 'manual' } });
+    a.checkpoint();
+    a.selected = [];
+  });
+  await tab(page, 'Presets');
+  await tile(page, 'Red').click({ button: 'right' });
+  await menuItem(page, 'Select the 2 lights that use it').click();
+  await expect(page.locator('.toast', { hasText: '2 lights selected: the ones that use "Red"' })).toBeVisible();
+  expect(await page.evaluate(() => { const a = (window as any).__luxdmx; return a.selected.map((id: string) => a.show.fixtures.find((f: any) => f.id === id).name); })).toEqual(['PAR 1', 'PAR 2']);
+  // nobody uses Pink yet: said, nothing to pick
+  await tile(page, 'Pink').click({ button: 'right' });
+  await expect(menuItem(page, 'No light uses it yet')).toBeDisabled();
+  await page.keyboard.press('Escape');
+  // where it's used: two cues, the Outro a click away
+  await tile(page, 'Red').click({ button: 'right' });
+  await menuItem(page, 'Where it\'s used…').click();
+  const dlg = page.getByRole('dialog', { name: 'Where Red is used' });
+  await expect(dlg.getByRole('status')).toHaveText('In 2 cues, on 2 lights.');
+  const rows = dlg.getByRole('list', { name: 'Cues that use it' }).getByRole('button');
+  await expect(rows).toHaveText([/Songs 1 Verse · 2 lights/, /Songs 3 Outro · 1 light/]);
+  await rows.nth(1).click();
+  await expect(dlg).toBeHidden();
+  await expect.poll(() => page.evaluate(() => { const a = (window as any).__luxdmx; return [a.list.name, a.cueSel]; })).toEqual(['Songs', ['q3']]);
+  await expect(page.locator('.cards [data-id="q3"]')).toHaveAttribute('aria-selected', 'true');
+});

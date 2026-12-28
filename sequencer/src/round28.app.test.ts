@@ -3,6 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { freshApp, smallShow } from './app.harness';
 import { emptyShow } from './model/format';
+import { ShowFromParts } from './output/showParts';
 
 // The shows store (IndexedDB, which happy-dom hasn't got) as a map
 type Rec = { id: string; name: string; modified: string; json: string };
@@ -25,7 +26,12 @@ afterEach(() => { vi.doUnmock('./store/shows'); });
 // what the output thread was told: the shows it got, in order (by name)
 function threadSpy(app: any) {
   const shows: string[] = [];
-  app.thread.w = { postMessage: (m: any) => { if (m.t === 'show') shows.push(JSON.parse(m.json).meta.name); }, terminate() {} };
+  // (the show comes as its pieces, R46-5: put together as the thread does)
+  const parts = new ShowFromParts();
+  app.thread.w = { postMessage: (m: any) => {
+    if (m.t === 'show') shows.push(JSON.parse(m.json).meta.name);
+    if (m.t === 'parts') { parts.take(m.parts); shows.push(parts.build(m.layout, new Set(m.parts.map((p: any) => p[0]))).meta.name); }
+  }, terminate() {} };
   return shows;
 }
 const named = (name: string) => { const s = emptyShow(); s.meta.name = name; return s; };

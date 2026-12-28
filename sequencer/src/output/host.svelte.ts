@@ -11,11 +11,12 @@ import type { Engine } from '../engine/engine';
 import type { Bridge } from './bridge';
 import { LINK, LINK_URL, PAGE_ID } from './link';
 import type { FromThread, Inputs, Paced, ToThread } from './thread';
-import type { LinkProto } from './wire';
+import { protoKey, type LinkProto, type LinkProtos } from './wire';
 import { COMMANDS } from './commands';
 import { engineShift } from '../app/clock';
 import type { Show } from '../model/types';
 import type { TimelineItem } from '../model/timeline';
+import type { ShowText } from '../app/showText';
 
 const ASK_MS = 1500;           // a box's page that doesn't take a channel by then: the page sends to it
 const SHOW_EVERY_MS = 150;    // a show that keeps changing goes over at most this often
@@ -58,13 +59,19 @@ export class OutputThread {
   private wokeAt = -1e9;
 
   private getShow: () => Show = () => ({}) as Show;
-  start(engine: Engine, getShow: () => Show): boolean {
+  // the show's pieces (app/showText.ts): the thread gets only the ones that changed (R46-5)
+  private text: ShowText | null = null;
+  private layoutSent = '';
+  // (first: the show's text as it starts, sent whole)
+  start(engine: Engine, getShow: () => Show, text?: ShowText, first?: string): boolean {
     this.getShow = getShow;
+    this.text = text ?? null;
     if (typeof Worker === 'undefined') return false;
     try { this.w = new Worker(new URL('./thread.ts', import.meta.url), { type: 'module' }); } catch { this.w = null; return false; }
     this.w.onmessage = (e: MessageEvent<FromThread>) => this.heard(e.data);
     this.w.onerror = () => { this.w?.terminate(); this.w = null; };      // (the page goes on sending)
     this.post({ t: 'init', origin: performance.timeOrigin, page: PAGE_ID, shift: engineShift() });
+    if (first && this.text) this.sendWhole(first);
     this.wrap(engine);
     return true;
   }
@@ -145,15 +152,40 @@ export class OutputThread {
   // another show is coming in (app.replaceShow): commands go without the show, which then follows
   holdShow = false;
   private flushShow(show = this.getShow(), settle = true) {
-    if (!this.showDirty && this.showJson) return;
+    if (!this.showDirty && this.sentOnce) return;
     if (settle) this.showDirty = false;
-    this.showJsonIs(JSON.stringify(show));
+    this.sendShow(show);
   }
-  // the show as the save wrote it (app.checkpoint): sent when it isn't what the thread has
-  // `current`: it's the show as it is right now (nothing changed since): no need to send it again
-  showJsonIs(json: string, current = false) {
+  // the show is as it is now (app.checkpoint, Undo, Record): what changed goes over, if anything did.
+  // `current`: nothing changed since, no need to look again on the next frame. (`json`: the show's
+  // text, where there's no piece by piece copy of it)
+  // (whole: the thread gets the show as one text, not its pieces: a show just opened, R46-9)
+  showJsonIs(json: string, current = false, whole = false) {
     if (current) this.showDirty = false;
-    if (json !== this.showJson) { this.showJson = json; this.post({ t: 'show', json }); }
+    if (whole && this.text) this.sendWhole(json); else this.sendShow(undefined, json);
+  }
+  // (the show as one text: the thread reads it whole, and gets every piece with the next parts();
+  // made from the plain show, the page needn't walk its pieces for it)
+  private sendWhole(json: string) {
+    if (!this.w) return;
+    this.sentOnce = true; this.layoutSent = ''; this.showDirty = false;
+    this.text?.sentWhole();
+    this.post({ t: 'show', json });
+  }
+  private sentOnce = false;
+  private sendShow(show = this.getShow(), json?: string) {
+    if (!this.w) return;
+    this.sentOnce = true;
+    if (!this.text) {
+      json ??= JSON.stringify(show);
+      if (json !== this.showJson) { this.showJson = json; this.post({ t: 'show', json }); }
+      return;
+    }
+    // (only the pieces it doesn't have, and how they fit: nothing at all when nothing changed)
+    const p = this.text.parts(), lay = JSON.stringify(p.layout);
+    if (!p.parts.length && lay === this.layoutSent) return;
+    this.layoutSent = lay;
+    this.post({ t: 'parts', layout: p.layout, parts: p.parts });
   }
 
   // The song playing on the timeline, for the thread to step its items itself while the page is
@@ -179,7 +211,7 @@ export class OutputThread {
   }
 
   // Each of the page's frames: what's set by hand, the show, what goes out at all, the boxes.
-  sync(engine: Engine, show: Show, quiet: boolean, blind: Map<number, Uint8Array> | null, bridges: Bridge[], linkProto: LinkProto) {
+  sync(engine: Engine, show: Show, quiet: boolean, blind: Map<number, Uint8Array> | null, bridges: Bridge[], linkProto: LinkProto, linkProtos: LinkProtos = {}) {
     if (!this.w) return;
     const t = performance.now();
     if (t - this.syncAt > QUIET_MS) this.wokeAt = t;
@@ -201,8 +233,8 @@ export class OutputThread {
     if (this.showDirty && t - this.showSentAt >= SHOW_EVERY_MS) { this.flushShow(show); this.showSentAt = t; }
     if (quiet !== this.quietSent || blind !== this.blindSent) { this.quietSent = quiet; this.blindSent = blind; this.post({ t: 'policy', quiet, blind: blind ? [...blind].map(([u, d]) => [u, d.slice()]) : null }); }
     this.boxesNow(bridges, t);
-    const lk = bridges.some((b) => b.host === LINK) ? `on:${linkProto}` : 'off';
-    if (lk !== this.linkKey) { this.linkKey = lk; this.post({ t: 'link', on: lk !== 'off', url: LINK_URL, proto: linkProto }); }
+    const lk = bridges.some((b) => b.host === LINK) ? `on:${protoKey(linkProto, linkProtos)}` : 'off';
+    if (lk !== this.linkKey) { this.linkKey = lk; this.post({ t: 'link', on: lk !== 'off', url: LINK_URL, proto: linkProto, protos: { ...linkProtos } }); }
     // (every frame, whatever changed or not: the thread's pyro gate shuts PYRO_SILENT_MS after the
     // page's last word)
     this.post({ t: 'alive' });

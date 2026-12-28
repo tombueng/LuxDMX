@@ -160,7 +160,9 @@ graphics driver, a VM: it drew one frame a second and GO came late); the 3D butt
    first time Windows says "unknown app" (More info, Run anyway) and macOS wants a right-click,
    Open (macOS 15 and newer: System Settings, Privacy & Security, Open Anyway); on Linux, make it
    executable first. Then it finds the nodes on the network (ArtPoll) and sends Art-Net, sACN or
-   both (the pill's menu). Its own page, http://127.0.0.1:47920, shows what it's doing and has a
+   both (the pill's menu). A node that only takes sACN next to ones on Art-Net: **per universe…**
+   in that menu gives each universe of the show its own (or *like the rest*); the pill then says
+   *2 on their own*. A pyro node's universe always goes as one protocol, like the rest. Its own page, http://127.0.0.1:47920, shows what it's doing and has a
    Remove button. On Windows, the first run also brings up **Windows Firewall**: tick **Private
    networks** and Allow, and check your network is set to Private (Settings, Network & internet,
    the Wi-Fi or Ethernet, Network profile), not Public: on a Public network the nodes' answers are
@@ -2683,7 +2685,15 @@ Three more demos come with their own room on the 3D stage:
   (**Set the light to 5** over RDM, or move the patch to where the light is), any of the light's
   own modes to pick, Identify, and Name it. Several selected (Enter, or "Patch the 6 selected…" in the
   menu): a universe for all, addresses one after the other from a start (with a gap if you like),
-  names numbered; it says where the run ends and what it would sit on. One Undo takes it back.
+  names numbered; it says where the run ends and what it would sit on. A run that doesn't fit
+  before 512 goes on to the next universe, whole lights, after what's patched there ("1 to 480 on
+  universe 5, then universes 6 and 7"), like Add does: nothing is left dark past 512. With only a
+  universe typed each light keeps its own address there, and the overlap with the lights already
+  on it is said just the same (**Start at N, the next free one** puts them after those). On an
+  overlap the button says **Patch them anyway**, and the toast after says how many now share
+  channels. **Numbered** picks the order addresses and names go in: as they are in the list (the
+  default), in the order you picked them, or left to right on the stage (a truss re-patched from
+  stage left); the dialog says which light comes first and which last. One Undo takes it back.
   Lights that share a channel with another one are pink in the fixture list and get a dashed red
   ring on the stage plan, so you see which two on the stage are really one light on the wire.
 - **A light's channels** (the patch's **Channels** tab): its mode channel by channel, to hold
@@ -2845,7 +2855,9 @@ Three more demos come with their own room on the 3D stage:
   (**Make them a group** in Add fixtures), so one tap selects them. Up to 512 in one go (How many
   says so past that; add the rest in a second go).
 - **Big rigs**: past a dozen lights the fixture list gets a filter (name, type, group, or an
-  address: "25" finds whatever sits on channel 25). Add fixtures works from the keyboard: it opens
+  address: "25" finds whatever sits on channel 25 of any universe; "2.17", "2/17", "u2 17" or
+  "U2 · 17" as the list writes it, the light on universe 2 that channel 17 belongs to; "u2" all of
+  universe 2; "#17" light number 17, the number in front of its name). Add fixtures works from the keyboard: it opens
   in its search box, Enter takes the first tile you see (the built-in ones come first; "6-in-1" finds
   the 6-in-1 PAR), Enter again goes on to How many, also while a library light is still coming down; Down goes
   into the tiles, the arrows move between them. Lights that would share channels with others get the
@@ -3021,7 +3033,10 @@ app can't see either from here. Keep a person with a hand on the node's own disa
   they differ (each head's own position): **Update from the selected lights** with only some of the
   lights that use it selected changes just those (the others stay as they were); with all of them it
   changes the shared value. The message counts it: *"Half" updated: 1 light changed in 1 cue. 1
-  other light using it stays as it was*, with Undo.
+  other light using it stays as it was*, with Undo. To see where one is used before you change it,
+  right-click it: **Select the 12 lights that use it** picks them (in any cue, its pixels too, or
+  in the programmer right now), and **Where it's used…** lists its cues, list by list, with how many
+  of each cue's lights have it; a click on one goes to that cue.
 - The **programmer** holds what you're changing right now. It sits on top of everything until you
   Record it into a cue or Clear it. (A pixel you gave a colour of its own keeps it under a colour effect; the
   rest of the light goes round with the effect.)

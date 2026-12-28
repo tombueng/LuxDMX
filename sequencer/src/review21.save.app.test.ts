@@ -12,12 +12,15 @@ const stored = () => JSON.parse(localStorage.getItem(KEY) ?? 'null');
 async function quiet(app: any) {
   await vi.waitFor(() => { expect(app.saved).toBe(true); expect((app as any).saveDue).toBe(false); }, { timeout: 3000, interval: 20 });
 }
-// how often the whole show was turned into text while `fn` ran
+// how often the whole show was turned into text while `fn` ran (its text from the pieces,
+// app/showText.ts; the live show through its proxies never, R46-1)
 function texts(app: any, fn: () => void): number {
-  const real = JSON.stringify, show = app.show;
-  let n = 0;
-  const spy = vi.spyOn(JSON, 'stringify').mockImplementation(function (this: unknown, v: unknown, ...a: any[]) { if (v === show) n++; return real.call(JSON, v, ...a); } as typeof JSON.stringify);
-  try { fn(); } finally { spy.mockRestore(); }
+  const real = JSON.stringify, show = app.show, own = app.showJson;
+  let n = 0, whole = 0;
+  app.showJson = () => { n++; return own.call(app); };
+  const spy = vi.spyOn(JSON, 'stringify').mockImplementation(function (this: unknown, v: unknown, ...a: any[]) { if (v === show) whole++; return real.call(JSON, v, ...a); } as typeof JSON.stringify);
+  try { fn(); } finally { spy.mockRestore(); app.showJson = own; }
+  expect(whole, 'the live show made into text through its proxies').toBe(0);
   return n;
 }
 

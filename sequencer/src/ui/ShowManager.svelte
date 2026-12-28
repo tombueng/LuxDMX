@@ -18,7 +18,7 @@
   import { SHOW_SORT } from '../store/kept';
   import { atRisk, nudgeOff, nudgeText, putOff } from './backupNudge';
   import { HOME_SCREEN_STEPS, safariClears } from '../store/keepStorage';
-  import { lostText } from '../app/persist.svelte';
+  import { lostText, quickBigText } from '../app/persist.svelte';
   import { pickBackup } from './pickBackup';
   import HandoverBar from './HandoverBar.svelte';
 
@@ -174,6 +174,10 @@
     <!-- (the browser cleared what was kept, R38-2: said here until it's acknowledged or a backup is opened) -->
     <div class="lost" role="alert"><span>{lostText(app.lost)}</span>
       <button class="sm primary" onclick={() => pickBackup()}><Icon name="upload" />Open a backup…</button> <button class="sm ghost" onclick={() => app.forgetLost()}>Got it</button></div>
+  {/if}
+  {#if app.quickBig}
+    <!-- (the open show doesn't fit in the quick copy: nothing brings it back if the browser clears the store, R46-12) -->
+    <p class="nudge quickbig" role="note">{quickBigText(app.quickBig)} <button class="sm primary" onclick={() => app.backupAll()}>Back up all shows</button></p>
   {/if}
   {#if risky.length}
     <p class="nudge" role="note">{nudgeText(risky)}. <button class="sm primary" onclick={() => app.backupAll()}>Back up all shows</button> <button class="sm ghost" onclick={() => { putOff(); snoozed = true; }}>Not now</button></p>

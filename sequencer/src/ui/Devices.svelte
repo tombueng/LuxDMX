@@ -3,6 +3,7 @@
   // bridge page (a popup, because only a page from the box itself may talk to it). + adds a box.
   import { untrack } from 'svelte';
   import Icon from './Icon.svelte';
+  import Modal from './Modal.svelte';
   import BoxTrouble from './BoxTrouble.svelte';
   import { app } from '../app.svelte';
   import { cleanHost } from '../model/host';
@@ -13,6 +14,18 @@
   import { LINK, type LinkOutput, type LinkFile, type LinkManifest, type Computer, linkManifest, thisComputer, downloadsFor, OS_NAME, archName, FIRST_RUN } from '../output/link';
 
   let host = $state('');
+  // Link's protocol universe by universe (R46-7): the universes the show's lights are on, each as
+  // the rest or its own; a pyro node's universe stays as the rest
+  let perUni = $state(false);
+  const PROTO_NAME = { artnet: 'Art-Net', sacn: 'sACN', both: 'both' } as const;
+  const linkShow = $derived(app.show.outputs.devices.find((d) => d.host === LINK));
+  const ownProtos = $derived(Object.keys(linkShow?.protos ?? {}).length);
+  const showUnis = $derived([...new Set(app.show.fixtures.map((f) => f.universe))].sort((a, b) => a - b));
+  function sendAs(e: Event) {
+    const el = e.target as HTMLSelectElement, p = el.value;
+    if (p === 'own') { el.value = linkShow?.proto ?? 'artnet'; perUni = true; return; }
+    app.setLinkProto(p as 'artnet' | 'sacn' | 'both');
+  }
   const tabs = boxPageIsTab(), kind = kindOf();
   const sideBySide = kind === 'desktop' ? '' : SIDE_BY_SIDE[kind];
   let sideOpen = $state(false);
@@ -184,8 +197,9 @@
       <b>{v.name || b.host}</b>
       <span class="st" class:zero={v.link && v.state === 'ready' && !v.nodes.length}>{v.state === 'ready' && app.handedOver ? 'handed over' : v.state === 'ready' && heldSaid(b.host) ? heldSaid(b.host) : v.link && v.state === 'silent' ? (v.access === 'denied' ? 'blocked by the browser' : 'not running') : v.link && v.state === 'ready' ? `connected · ${v.nodes.length} node${v.nodes.length === 1 ? '' : 's'}` : label[v.state]}</span>
       {#if v.link && v.state === 'ready' && !app.locked}
-        <select class="proto" value={v.proto} aria-label="Send as" title="sACN counts universes from 1: universe 0 here goes out as sACN universe 1" onchange={(e) => app.setLinkProto((e.target as HTMLSelectElement).value as 'artnet' | 'sacn' | 'both')}>
-          <option value="artnet">Art-Net</option><option value="sacn">sACN</option><option value="both">both</option></select>
+        <select class="proto" value={v.proto} aria-label="Send as" title="sACN counts universes from 1: universe 0 here goes out as sACN universe 1" onchange={sendAs}>
+          <option value="artnet">Art-Net</option><option value="sacn">sACN</option><option value="both">both</option><option value="own">per universe…</option></select>
+        {#if ownProtos}<button class="ghost sm ownprotos" onclick={() => (perUni = true)} title="Universes Link sends as another protocol than the rest">{ownProtos} on their own</button>{/if}
       {/if}
       {#if v.state !== 'ready' && v.state !== 'reconnecting' && !v.alarmed && !v.link}<button class="primary sm" onclick={() => b.open()}>Connect</button>{/if}
       {#if v.link && v.state !== 'ready' && !app.locked}<button class="primary sm" data-popover-toggle aria-expanded={getOpen} onclick={() => (getOpen ? (getOpen = false) : openGet(true))}>Get Link</button>{/if}
@@ -314,7 +328,30 @@
 {/if}
 <BoxTrouble />
 
+{#if perUni && linkShow}
+  {@const rest = linkShow.proto ?? 'artnet'}
+  <Modal title="Send as, universe by universe" onclose={() => (perUni = false)}>
+    <p class="muted">LuxDMX Link sends every universe as {PROTO_NAME[rest]} (the pill's choice) unless one has its own here: a node that only takes sACN next to ones on Art-Net. sACN counts universes from 1: universe 0 here goes out as sACN universe 1.</p>
+    {#if showUnis.length}
+      <ul class="perUni" aria-label="Universes">
+        {#each showUnis as u (u)}
+          {@const own = linkShow.protos?.[u]}
+          <li><span>Universe {u}</span>
+            {#if app.pyro.universes.has(u)}<span class="faint">a pyro node: {PROTO_NAME[rest === 'sacn' ? 'sacn' : 'artnet']} only, like the rest</span>
+            {:else}<select aria-label="Universe {u} goes as" value={own ?? ''} onchange={(e) => { const v = (e.target as HTMLSelectElement).value; app.setLinkProtoFor(u, v ? v as 'artnet' | 'sacn' | 'both' : null); }}>
+              <option value="">like the rest ({PROTO_NAME[rest]})</option><option value="artnet">Art-Net</option><option value="sacn">sACN</option><option value="both">both</option></select>{/if}
+          </li>
+        {/each}
+      </ul>
+    {:else}<p>No lights patched yet.</p>{/if}
+    <div class="row"><span class="grow"></span><button class="primary" onclick={() => (perUni = false)}>Done</button></div>
+  </Modal>
+{/if}
+
 <style>
+  .perUni { list-style: none; margin: .5rem 0; padding: 0; max-height: 50vh; overflow: auto; display: grid; gap: .3rem; }
+  .perUni li { display: flex; gap: .6rem; align-items: center; justify-content: space-between; }
+  .ownprotos { font-size: .72rem; }
   .devices { display: flex; gap: .35rem; align-items: center; flex-wrap: wrap; }
   .dev { display: inline-flex; align-items: center; gap: .35rem; border: 1px solid var(--line); border-radius: 999px; padding: .12rem .2rem .12rem .55rem; font-size: .85rem; background: var(--panel); }
   .dot { width: .55rem; height: .55rem; border-radius: 50%; background: var(--muted); }

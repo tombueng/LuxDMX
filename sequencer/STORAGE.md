@@ -127,6 +127,17 @@ The rule: **saved** in the top bar means the browser's store (IndexedDB) has the
   a retry a minute after the failure; each aside show is written back once a save works again. No
   room to put it aside either: opening another show asks (save it as a file, or stay). A browser
   with no IndexedDB at all (the store never opened) keeps the old behaviour: the quick copy is its store.
+- **A show too big for the quick copy** (R46-12): localStorage holds about 5 M characters a site
+  (Chrome, Firefox; Safari about the same), and the quick copy is the open show's whole text. A
+  bigger show (the 173-light rig of review 46 is 4.9 MB) is still saved in IndexedDB, but its quick
+  copy is refused: the old copy is removed (never an older version left to be taken for it), a
+  warning says it once a show (*This show is too big for the browser's quick copy (5.3 MB, about 5
+  fit)…*, with *Back up all shows*) and Shows' *In this browser* says it for as long as it lasts
+  (`app.quickBig`). A text as long as one that was refused isn't tried again in that session (5 MB
+  written for nothing on every save); a shorter one is, and a show that fits again is said no more.
+  It stays in localStorage rather than moving to IndexedDB on purpose: the quick copy is what brings
+  the open show back when the browser clears IndexedDB (below), so it has to live elsewhere. Nothing
+  changes in what's stored, no migration.
 - **The store cleared, localStorage kept** (R38-2): what Chrome does to a site that isn't kept for good
   when the disk runs short. Every listing of the store notes its shows (and their pinned versions'
   names) in `luxdmx.seq.showsHere`; the next start compares, before anything is written, and shows

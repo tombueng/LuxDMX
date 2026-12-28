@@ -68,7 +68,7 @@ export async function exportShowWithSongs(app: App) {
 
 // The songs kept in this browser (R33-10): how much they take, and freeing the ones nothing names
 // any more (no show here, no version, not the open show or its Undo steps: store/songSweep.ts)
-export function inUseTexts(app: App): string[] { return [JSON.stringify(app.show), app.history.top, ...app.history.texts()]; }
+export function inUseTexts(app: App): string[] { return [app.showJson(), app.history.top, ...app.history.texts()]; }
 
 export function songSpace(app: App) { return spaceOfSongs(app.inUseTexts()); }
 
@@ -192,7 +192,7 @@ export async function restoreBackup(app: App, file: File | Uint8Array): Promise<
       // (kept, or asked: a full store kept nothing and the question said it would, R38-5)
       if (was && !(await app.versions.keep(id, was, 'replace', 'Before a backup replaced it'))
         && !(await ui.confirm(`Replace "${s.name}" anyway?`, `The browser's storage is full, so the one here can't be kept as a version first: replaced, it's gone (unless you have it in a file).`, 'Replace it anyway'))) return false;
-      if (id === app.showId) { app.replaceShow(show); app.lastSnap = JSON.stringify(app.show); await app.persist(app.lastSnap, true); return; }
+      if (id === app.showId) { app.replaceShow(show); app.lastSnap = app.showJson(); await app.persist(app.lastSnap, true); return; }
       await writeShow(app.metaOf(show, id), serializeShow(show, false));
     },
     newId: () => newId('s'),
@@ -560,7 +560,7 @@ export async function askSameShow(app: App, s: Show, here: { id: string; name: s
     && !(await ui.confirm(`Replace "${here.name}" anyway?`, `The browser's storage is full, so the one here can't be kept as a version first: replaced, it's gone (unless you have it in a file).`, 'Replace it anyway'))) {
     ui.toast('Nothing opened: the show here is as it was', 4000); app.repaired = true; return 'skip';
   }
-  if (here.id === app.showId) { app.replaceShow(s); app.lastSnap = JSON.stringify(app.show); await app.persist(app.lastSnap, true); }
+  if (here.id === app.showId) { app.replaceShow(s); app.lastSnap = app.showJson(); await app.persist(app.lastSnap, true); }
   else { await writeShow(app.metaOf(s, here.id), serializeShow(JSON.parse(JSON.stringify(s)), false)); await app.openShow(here.id); }
   await app.refreshShows();
   app.markFileSaved([here.id]);               // (it's what the file has, R43-8)

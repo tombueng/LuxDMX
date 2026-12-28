@@ -400,9 +400,10 @@ export interface Page {
 }
 
 // host: a LuxDMX box's address, or 'link' for LuxDMX Link on this computer (Art-Net / sACN to any
-// node); proto: what Link sends (Art-Net unless said)
+// node); proto: what Link sends (Art-Net unless said); protos (1.21.0, R46-7): a universe of its
+// own, `{ "3": "sacn" }`, the rest as `proto` (never a pyro node's universe: that goes as `proto`)
 export interface VenueModel { name: string; store: string; scale: number; x: number; y: number; z: number; yaw: number }
-export interface Device { host: string; proto?: 'artnet' | 'sacn' | 'both' }
+export interface Device { host: string; proto?: 'artnet' | 'sacn' | 'both'; protos?: Record<string, 'artnet' | 'sacn' | 'both'> }
 
 // A note of the designer's, taken during a run: when, the cue that was on stage then (its id, and
 // its number and name as they were, for when it's gone or renumbered), the run it was taken in

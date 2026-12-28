@@ -4,13 +4,14 @@
 // the internet, like the app on GitHub Pages, Chrome first asks whether the site may reach devices
 // on the local network: see `access`.) Frames go out as the LuxDMX bridge takes them ('D' frames).
 import { Bridge, portsOf } from './bridge';
-import { CLAIM_RETRY_MAX_MS, CLAIM_RETRY_MS, due, linkClaim, linkFrame, linkNewEnough, linkPyro, linkRoutes, LINK_PYRO, ZERO_FRAMES, type LinkProto } from './wire';
+import { CLAIM_RETRY_MAX_MS, CLAIM_RETRY_MS, due, linkClaim, linkFrame, linkNewEnough, linkPyro, linkRoutes, LINK_PYRO, protoKey, ZERO_FRAMES, type LinkProto, type LinkProtos } from './wire';
 import { writeNode } from '../model/pyro';
 import type { PortInfo } from '../model/ledCurve';
 import type { RdmReply, RdmRequest } from '../rdm/types';
 
 export const LINK = 'link';
 const NO_NODES: ReadonlyMap<number, readonly number[]> = new Map();
+const NO_PROTOS: LinkProtos = {};
 // (dev builds only: an e2e points the app at a Link of its own on another port, so an installed
 // Link on this computer is left alone; e2e/pyro.spec.ts. A build for people always uses 47920)
 const devLink = import.meta.env?.DEV ? (globalThis as { __luxdmxLink?: unknown }).__luxdmxLink : undefined;
@@ -35,13 +36,14 @@ export class LinkOutput extends Bridge {
   access: PermissionState | '' = '';
   private watching = false;
 
-  // wantedProto: what the show says to send as (it follows Undo and a show switch)
+  // wantedProto: what the show says to send as (it follows Undo and a show switch); wantedProtos:
+  // the universes it sends as another protocol (R46-7)
   // pyroUnis: the universes of the show's pyro nodes (sent every frame, unicast to their nodes only)
   // pyroMine: this page sends them (no output thread, and this window holds the pyro lock): only
   // then are they asked for and sent; otherwise nothing of them goes from this socket
   // pyroAt: every pyro node's universe and start addresses, absent ones too (told to Link, so it never
   // sends them but from their holder; zeroed when one is let go)
-  constructor(changed: () => void, private wantedProto: () => LinkProto | undefined = () => undefined, private pyroUnis: () => ReadonlySet<number> = () => new Set(), private pyroMine: () => boolean = () => false, private pyroAt: () => ReadonlyMap<number, readonly number[]> = () => NO_NODES) {
+  constructor(changed: () => void, private wantedProto: () => LinkProto | undefined = () => undefined, private pyroUnis: () => ReadonlySet<number> = () => new Set(), private pyroMine: () => boolean = () => false, private pyroAt: () => ReadonlyMap<number, readonly number[]> = () => NO_NODES, private wantedProtos: () => LinkProtos | undefined = () => undefined) {
     super(LINK, changed);
     this.name = 'This computer (Art-Net / sACN)';
     this.usesWindow = false;
@@ -99,6 +101,8 @@ export class LinkOutput extends Bridge {
   reaches(uni: number) { return this.proto !== 'artnet' || this.nodes.some((n) => n.universes.includes(uni)); }
   // what it sends as: always what the show says now
   get proto(): LinkProto { return this.wantedProto() ?? 'artnet'; }
+  get protos(): LinkProtos { return this.wantedProtos() ?? NO_PROTOS; }
+  private get protoKey() { return protoKey(this.proto, this.protos); }
   // ---- the pyro universes (Link 1.6.0 on hands each to one connection at a time)
   private claimed = new Set<number>();
   claimOther = false;                       // another window holds one of them
@@ -113,7 +117,7 @@ export class LinkOutput extends Bridge {
   private pyroAsk() { return this.pyroMine() && !this.pyroOld ? this.pyroUnis() : new Set<number>(); }
   private routes() {
     if (this.ws?.readyState !== 1) return;
-    this.sentProto = this.proto;
+    this.sentProto = this.protoKey;
     const p = this.pyroUnis(), ask = this.pyroAsk();
     this.sentNodes = [...ask].join();
     this.askedAt = performance.now(); this.wait = CLAIM_RETRY_MS;
@@ -124,7 +128,7 @@ export class LinkOutput extends Bridge {
     // (one we hold and let go now: its nodes at 0 first)
     for (const u of this.claimed) if (!ask.has(u)) this.zeros(u);
     // (a pyro universe this socket doesn't send isn't in its routes at all)
-    this.ws.send(linkRoutes(new Set([...[...this.universes].filter((u) => !p.has(u)), ...ask]), this.proto, ask));
+    this.ws.send(linkRoutes(new Set([...[...this.universes].filter((u) => !p.has(u)), ...ask]), this.proto, ask, this.protos));
     for (const u of this.claimed) if (!ask.has(u)) this.claimed.delete(u);
   }
   // refused: a claim alone for what isn't ours yet, never all the routes again (PZ-6)
@@ -146,7 +150,7 @@ export class LinkOutput extends Bridge {
   send(uni: number, data: Uint8Array, now = performance.now()): boolean {
     if (this.state !== 'ready' || this.ws?.readyState !== 1) return false;
     const p = this.pyroUnis(), ask = this.pyroAsk();
-    if (this.proto !== this.sentProto || [...ask].join() !== this.sentNodes || this.pyroAt() !== this.atSent) this.routes();       // (Undo, another show, a node patched, the lock)
+    if (this.protoKey !== this.sentProto || [...ask].join() !== this.sentNodes || this.pyroAt() !== this.atSent) this.routes();       // (Undo, another show, a node patched, the lock)
     else if (ask.size && ![...ask].every((u) => this.claimed.has(u)) && now - this.askedAt > this.wait) { this.claimAgain(); this.wait = Math.min(CLAIM_RETRY_MAX_MS, this.wait * 2); }   // (refused: asked again, a claim alone)
     if (p.has(uni)) {
       // (a pyro node's universe: only while it's ours, every frame, the node wants a steady stream)

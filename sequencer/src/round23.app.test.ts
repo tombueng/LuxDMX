@@ -321,13 +321,17 @@ describe('R22-11 U on a long play', () => {
     app.jump(id, 1); later(h, 11000);
     app.selected = [par]; app.set({ color: { r: 1, g: 0, b: 0 } }); h.tick();
     app.checkpoint(true);                                                    // (the edit's own save, as its timer does)
-    const show = app.show, real = JSON.stringify;
-    let n = 0;
-    vi.spyOn(JSON, 'stringify').mockImplementation(((v: unknown, ...a: unknown[]) => { if (v === show) n++; return (real as any)(v, ...a); }) as any);
+    const show = app.show, real = JSON.stringify, own = app.showJson;
+    let n = 0, whole = 0;
+    // (the show's text from its pieces, app/showText.ts; through the live show's proxies never, R46-1)
+    app.showJson = () => { n++; return own.call(app); };
+    vi.spyOn(JSON, 'stringify').mockImplementation(((v: unknown, ...a: unknown[]) => { if (v === show) whole++; return (real as any)(v, ...a); }) as any);
     app.keySaved = 'KeyU';
     expect(app.updateOnStage(list()).ok).toBe(true);
     window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyU', key: 'u' }));
+    app.showJson = own;
     expect(n).toBe(1);
+    expect(whole).toBe(0);
     expect(app.savePending).toBe(false);
     expect(list().cues[1].values[par].color).toMatchObject({ r: 1, g: 0, b: 0 });
     // one Undo step for it

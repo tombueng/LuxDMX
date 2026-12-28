@@ -505,8 +505,12 @@ test('a long list: Record makes the show into text once, the card comes first, "
   await page.evaluate(() => {
     const w = window as any, a = w.__luxdmx, real = JSON.stringify;
     w.__texts = 0; w.__said = [];
-    JSON.stringify = function (v: unknown, ...r: any[]) { if (v === a.show) w.__texts++; return (real as any).call(JSON, v, ...r); } as typeof JSON.stringify;
-    w.__restore = () => { JSON.stringify = real; };
+    // (the show's text comes from its pieces, R46-1: counted at app.showJson, and the live show
+    // through its proxies never)
+    const own = a.showJson; w.__whole = 0;
+    a.showJson = () => { w.__texts++; return own.call(a); };
+    JSON.stringify = function (v: unknown, ...r: any[]) { if (v === a.show) w.__whole++; return (real as any).call(JSON, v, ...r); } as typeof JSON.stringify;
+    w.__restore = () => { JSON.stringify = real; a.showJson = own; };
     new MutationObserver(() => w.__said.push(document.querySelector('.top .saved')?.textContent)).observe(document.querySelector('.top')!, { subtree: true, childList: true, characterData: true });
   });
   const t = Date.now();
@@ -514,8 +518,9 @@ test('a long list: Record makes the show into text once, the card comes first, "
   await expect(cues(page)).toHaveCount(301);
   await expect(page.locator('.top .saved')).toHaveText('saved');
   expect(Date.now() - t).toBeLessThan(3000);
-  const r = await page.evaluate(() => { const w = window as any; w.__restore(); return { texts: w.__texts, said: w.__said }; });
+  const r = await page.evaluate(() => { const w = window as any; w.__restore(); return { texts: w.__texts, whole: w.__whole, said: w.__said }; });
   expect(r.texts, 'the show made into text for one Record').toBe(1);
+  expect(r.whole, 'through the live show').toBe(0);
   expect(r.said).toContain('…');                                             // (said while on its way)
   await page.reload();
   await expect(cues(page)).toHaveCount(301);
@@ -688,7 +693,7 @@ test('two boxes, one gone: the bar names its universes and the box by its addres
   } finally { try { process.kill(-box2.pid!); } catch { /* gone */ } }
 });
 
-// Playing the show isn't editing it: GO, Space and a Live button don't book a compare of the whole
+// Playing the show isn't editing it, nor is picking: GO, Space, a Live button, a list row, a tab don't book a compare of the whole
 // show afterwards (on the big demo a tenth of a second after every GO); a click that may edit does.
 test('GO, Space and Live buttons book no save; a click that may edit does', async ({ page }) => {
   await openConnected(page);
@@ -707,6 +712,14 @@ test('GO, Space and Live buttons book no save; a click that may edit does', asyn
   expect(await pending()).toBe(false);
   await page.locator('.top .modes').getByRole('tab', { name: 'Program' }).click();
   await page.waitForTimeout(600);
+  // (only picking books nothing either, R46-1: a row of the fixture list, a side tab, All and None)
   await page.locator('.fl li.oitem').first().click();
+  await page.locator('.side .tabs').getByRole('tab', { name: 'Groups' }).click();
+  await page.locator('.side .tabs').getByRole('tab', { name: 'Fixtures' }).click();
+  await page.getByRole('button', { name: 'Select all' }).click();
+  await page.getByRole('button', { name: 'Select none' }).click();
+  expect(await pending()).toBe(false);
+  await page.evaluate(() => { const a = (window as any).__luxdmx; a.selected = [a.show.fixtures[0].id]; });
+  await page.locator('.prog .quick').getByRole('button', { name: 'Full' }).click();
   expect(await pending()).toBe(true);                                         // (a click that may change something)
 });

@@ -18,6 +18,8 @@ import { mendPastedCue, parseShow, serializeShow, FORMAT_VERSION, type ShowHead 
 import { lightOf, matchLights, mergeInto, planPresets, presetRefs, remapRefs, type LightOf, type MergePlan } from './model/bring';
 import { capsOf, channelMap, withSpans, headCellsOf, isFogTimer, isLooks, isPlay, kindOf, lightName, modeOf, typeMap, type FixtureKind } from './model/library';
 import { isSplit, layoutOfLight, placesOfLight, pxPerUniOf, spansOf } from './model/pixelLayout';
+import { ShowText } from './app/showText';
+import { planRepatch, type RepatchOpts, type RepatchPlan } from './model/repatch';
 import { layStrips, surfaceFromPlan, type StripLay } from './model/surfaceFromPlan';
 import { SURFACE_MAX, surfaceOf } from './model/pixelSurface';
 import { ledOfLight, ledShown, unservedPixels } from './app/leds';
@@ -190,6 +192,17 @@ export { newId };
 let loadError = '';
 let fromLocal = false;
 let tabOnly = false;          // (the tab's show isn't the one localStorage names: see init)
+// (the show as it's loaded, as text, made before it's a $state: the same text as through its
+// proxies, 30 ms instead of 600 on a 5 MB show; the pieces of that are made in the background, R46-9)
+// (what the constructor did to it first is done here: the box of a dev build, `meta.changed` kept aside)
+let firstText = '', firstChanged: string | undefined;
+function firstShow(): Show {
+  const s = rawTypes(loadShow());
+  if (DEFAULT_DEVICE && !s.outputs.devices.length) s.outputs.devices.push({ host: DEFAULT_DEVICE });
+  firstChanged = s.meta.changed; delete s.meta.changed;
+  firstText = JSON.stringify(s);
+  return s;
+}
 function loadShow(): Show {
   let text: string | null = null;
   try {
@@ -219,7 +232,7 @@ async function micAllowed(): Promise<boolean> {
 // (Backspace never goes back to the dark the night started in, R45-9)
 const notDarkStart = (m: Moment, first: boolean) => !(first && isDarkStart(m));
 class App {
-  show = $state<Show>(rawTypes(loadShow()));
+  show = $state<Show>(firstShow());
   showId = $state(storedId() ?? newId('s'));
   shows = $state<ShowMeta[]>([]);              // everything saved in this browser
   // the browser keeps the shows for good (true), may clear them one day (false), or can't say (null)
@@ -710,6 +723,10 @@ class App {
   // The DMX output on a thread of its own (output/thread.ts): its frames go out on time whatever
   // this page draws. This page's engine is its mirror, for the screen.
   readonly thread = new OutputThread();
+  // The show as text, piece by piece (app/showText.ts): what's unchanged isn't made again (R46-1).
+  // Always exactly JSON.stringify(this.show), at a fraction of the cost on a big show.
+  readonly showText = new ShowText(() => this.show);
+  showJson(): string { return this.showText.text(); }
   // The pyro nodes' desk (app/pyro.svelte.ts): their song window, the runs' records, the warnings
   readonly pyro: PyroDesk = new PyroDesk(this);
   // MIDI timecode from the playback rig (R40-4)
@@ -726,7 +743,7 @@ class App {
   // somebody clicked or typed: a long gap before it starts a new session (R38-8)
   activity(now = Date.now()) { this.versions.touch(now); this.rota.touch(now); }
   // Undo starts from the show as it is now (another show, a demo that has just set itself up)
-  forgetUndo() { this.history.reset(JSON.stringify(this.show)); this.canUndo = false; this.canRedo = false; }
+  forgetUndo(text = this.showJson()) { this.history.reset(text); this.canUndo = false; this.canRedo = false; }
   private recentUnis = new Map<number, number>();   // universe -> last time something was patched/driven there
   // The show's text as of the last step (what the next save compares with). Set from outside a step
   // (a quiet save, a show settled as it opens): the steps next to it are made again against it.
@@ -812,11 +829,12 @@ class App {
     if (DEFAULT_DEVICE && !this.show.outputs.devices.length) this.show.outputs.devices.push({ host: DEFAULT_DEVICE });
     this.bridges = this.show.outputs.devices.map((d) => this.makeBridge(d.host));
     this.currentList = this.show.cueLists[0]?.id ?? '';
-    this.changedAt = this.show.meta.changed || this.show.meta.modified || this.changedAt;
+    this.changedAt = firstChanged || this.show.meta.changed || this.show.meta.modified || this.changedAt;
     delete this.show.meta.changed;
-    this.lastSnap = JSON.stringify(this.show);
+    this.lastSnap = firstText || this.showJson();
     CURRENT_SHOW.set(this.showId); TAB_SHOW.set(this.showId);
-    this.thread.start(this.engine, () => this.show);
+    this.thread.start(this.engine, () => this.show, this.showText, this.lastSnap);
+    this.showText.warm();
     // (the thread's frame failing while this page's doesn't: said, its look went on with the machines off)
     this.thread.onPyro = (s, log) => this.pyro.onThread(s, log);
     this.thread.onBroken = (why) => ui.warn(`The DMX output hit a problem (${why}): the page sends on its own now, the show goes on. A reload when there's a moment starts it afresh.`, 20000);
@@ -870,7 +888,9 @@ class App {
       if (!t?.closest) return false;
       // (and a view's tab: switching views changes nothing in the show)
       // (or saves by itself: Record makes its own undo step, and its own save)
-      if (t.closest('[data-plays], [data-saves], button.go, button.bo, button.tile:not(.editing), .top .modes [role="tab"]')) return true;
+      // (or only picks: a tab, a row of the fixture list, the list's filter, All and None on the
+      // stage. On a 5 MB show the compare it booked was half a second after every such click, R46-1)
+      if (t.closest('[data-plays], [data-saves], [data-selects], [role="tab"], button.go, button.bo, button.tile:not(.editing)')) return true;
       return e.type === 'keyup' && (e as KeyboardEvent).code === 'Space' && !t.closest('input, textarea, select, [contenteditable]');
     };
     for (const ev of ['input', 'change', 'pointerup', 'keyup', 'drop'])
@@ -1485,7 +1505,7 @@ class App {
     if (!stored && !fromLocal && !loadError && tabOnly) this.setShowId(newId('s'));
     // Nothing better stored: this show goes into the list (a fresh one too). Settled first: that's
     // the show as it opens, not a change to undo.
-    if (this.settlePlay()) this.lastSnap = JSON.stringify(this.show);
+    if (this.settlePlay()) this.lastSnap = this.showJson();
     await this.persist(this.lastSnap, true);
     if (this.show.pages.some((p) => p.locked)) this.view = 'live';
     this.loadUndo();
@@ -1626,7 +1646,7 @@ class App {
   otherCopy: { show: string; id: string } | null = null;
   // when the open show last really changed (a save alone isn't a change): written as meta.changed
   changedAt = new Date().toISOString();
-  fileText(show: Show = JSON.parse(JSON.stringify(this.show)), pretty = true): string { return store.fileText(this, show, pretty); }
+  fileText(show: Show = JSON.parse(this.showJson()), pretty = true): string { return store.fileText(this, show, pretty); }
   // What the browser keeps: compact, made from the save's text as it is (only the format fields and
   // the meta put in), not parsed and written out again; the long way when that can't be done.
   pendingHead: { json: string; used: string[]; head: ShowHead } | null = null;
@@ -1634,6 +1654,8 @@ class App {
   // the store refused the last save and only the quick copy in localStorage has it (R38-1): not
   // saved, and kept aside before another show opens
   quickOnly = $state(false);
+  // the open show's text didn't fit in the quick copy, being that long (0: it fits, R46-12)
+  quickBig = $state(0);
   retryTimer: ReturnType<typeof setTimeout> | undefined;
   keepAsideShows() { return store.keepAsideShows(this); }
   retryKeep() { return store.retryKeep(this); }
@@ -1792,8 +1814,8 @@ class App {
     this.pyro.gate();
     // (handed over, R32-2: nothing at all, to any box)
     const silent = this.quiet || this.handedOver || (this.output !== 'live' && !blindOut);
-    this.thread.sync(this.engine, this.show, silent, blindOut, this.bridges,
-      this.show.outputs.devices.find((d) => d.host === LINK)?.proto ?? 'artnet');
+    const linkDev = this.show.outputs.devices.find((d) => d.host === LINK);
+    this.thread.sync(this.engine, this.show, silent, blindOut, this.bridges, linkDev?.proto ?? 'artnet', linkDev?.protos);
     // (nothing from this page reaches a box: the thread serves every one that's there, or nothing goes
     // out; and how late the thread itself is)
     const safe = silent || this.bridges.every((b) => b.state !== 'ready' || this.thread.serves(b));
@@ -1921,14 +1943,14 @@ class App {
     clearTimeout(this.dirtyTimer);
     if (!fromTimer) this.dirtyTimer = setTimeout(() => this.checkpoint(true), 350);
     this.saveDue = !fromTimer;
-    let json = JSON.stringify(this.show);
+    let json = this.showJson();
     // (guest mode: what a guest may not change goes back as the house had it, said, R32-4)
     if (json !== this.lastSnap && this.guest.on) {
       const g = this.guest.guard(json);
       if (g) {
         reconcile(this.show, rawTypes(JSON.parse(g.json) as Show), { moved: false });
         this.pointAtWhatIs(); this.engine.refresh();
-        json = JSON.stringify(this.show);
+        json = this.showJson();
         ui.toast(`${this.guest.word()}: ${g.said.join('; ')}. ${this.guest.endHow()}`, 6000);
       }
     }
@@ -2009,7 +2031,7 @@ class App {
     this.checkpoint();
     const mark = this.lastSnap;
     ui.toast(text, 6000, { label: 'Undo', run: () => {
-      if (JSON.stringify(this.show) === mark && this.lastSnap === mark) this.undo();
+      if (this.showJson() === mark && this.lastSnap === mark) this.undo();
       else ui.toast('Something else changed since: Ctrl+Z steps back one change at a time', 4000);
     } });
   }
@@ -2115,14 +2137,14 @@ class App {
     try { said = verb === 'Undone' ? describeChange(back, now) : describeChange(now, back); } catch { /* only the message */ }
     // (only what differs changes: the rest keeps its identity, so only that is drawn again; the whole
     // show replaced took most of a second on a big rig, H8)
-    const lockedBack = back.pages.some((p) => p.locked) || !!back.settings.lockPage, note = { moved: false };
+    const lockedBack = back.pages.some((p) => p.locked) || !!back.settings.lockPage, note = { moved: false, same: (a: object, b: object) => this.showText.same(a, b) };
     reconcile(this.show, rawTypes(back), note);
     // (the lock as it is now, whatever the step had)
     for (const p of lockedNow ? this.ownPages() : this.show.pages) { if (lockedNow) p.locked = true; else delete p.locked; }
     if (lockedNow && lockPage) this.show.settings.lockPage = lockPage; else delete this.show.settings.lockPage;
     // (the show's text is the step's, unless the lock changed it or a field came back in another
     // place: making it again from the live show is most of the undo's time on a big rig)
-    this.lastSnap = lockedNow || lockedBack || note.moved || hw ? JSON.stringify(this.show) : prev;
+    this.lastSnap = lockedNow || lockedBack || note.moved || hw ? this.showJson() : prev;
     this.thread.showJsonIs(this.lastSnap, true);          // (that's the show: not made into text again)
     this.rev++;
     this.changedAt = new Date().toISOString();
@@ -2379,20 +2401,21 @@ class App {
     return cues;
   }
   // Several lights patched in one go (a pixel run, the hall's bars): a universe for all, addresses
-  // one after the other from `start` (each after the last one's channels, plus `gap`), names
-  // numbered from `name`. Unset parts stay as they are. One undo step.
-  repatch(ids: string[], o: { universe?: number; start?: number; gap?: number; name?: string }) {
-    const list = this.show.fixtures.filter((f) => ids.includes(f.id));
-    if (!list.length) return;
+  // one after the other from `start` (each after the last one's channels, plus `gap`; one that
+  // doesn't fit before 512 goes on to the next universe), names numbered from `name`, in `order`.
+  // Unset parts stay as they are. One undo step. (model/repatch.ts: the dialog shows the same plan.)
+  // Lights that would share channels with others: nothing changes unless `overlap` says go on
+  // anyway (R46-2); what it did is returned, overlap and all, for the toast to say.
+  repatch(ids: string[], o: RepatchOpts & { overlap?: boolean }): RepatchPlan {
+    const plan = this.repatchPlan(ids, o);
+    if (plan.error || !plan.moves.length || (plan.clashing && !o.overlap)) return plan;
     this.checkpoint();
-    let at = o.start;
-    list.forEach((f, i) => {
-      if (o.universe !== undefined) f.universe = o.universe;
-      if (at !== undefined) { f.address = at; at += (this.modeOf(f.id)?.channels.length ?? 1) + (o.gap ?? 0); }
-      if (o.name) f.name = `${o.name} ${i + 1}`;
-    });
+    const by = new Map(this.show.fixtures.map((f) => [f.id, f]));
+    for (const m of plan.moves) { const f = by.get(m.id)!; f.universe = m.universe; f.address = m.address; f.name = m.name; }
     this.markDirty(0);
+    return plan;
   }
+  repatchPlan(ids: string[], o: RepatchOpts): RepatchPlan { return planRepatch(this.show.fixtures, ids, (f) => this.modeOf(f.id), o); }
   nextFree(universe: number, width: number): number {
     if (width > 512) return this.universesFree(universe, Math.ceil(width / 510)) ? 1 : -1;
     let end = 0;
@@ -2783,6 +2806,7 @@ class App {
     const rest = this.show.fixtures.filter((f) => !ids.includes(f.id));
     const at = Math.max(0, Math.min(rest.length, to - this.show.fixtures.slice(0, to).filter((f) => ids.includes(f.id)).length));
     this.show.fixtures = [...rest.slice(0, at), ...moving, ...rest.slice(at)];
+    this.markDirty(0);            // (saved itself: a row's pointerup books nothing, R46-1)
   }
   async copyFixtures(ids = this.selected) {
     const items = this.show.fixtures.filter((f) => ids.includes(f.id));
@@ -4298,7 +4322,7 @@ class App {
     // (one step with the move: Ctrl+Z puts the lights back where they were, aims and all. The
     // toast's button keeps the move and takes the aims back. Two steps made "a drag is one undo"
     // two Ctrl+Z, round 20)
-    const moveJson = JSON.stringify(this.show);
+    const moveJson = this.showJson();
     const progWas = progNow(), k = keep(), note = keptNote(k);
     if (!k.changed && !k.turned) {
       if (note && heads.length) ui.toast(`${n1} couldn't stay on ${one ? 'its spot' : 'their spots'}: ${note}`, 8000);
@@ -4315,7 +4339,7 @@ class App {
     if (stepped) this.aimStep = { snap: mark, ...prog };
     const msg = k.changed ? said(k, note) : [turnedNote(k.turned), note].filter(Boolean).join('; ');
     ui.toast(msg, 10000, { label: 'Move with it', run: () => {
-      if (this.lastSnap !== mark || JSON.stringify(this.show) !== mark) return ui.toast('Something else changed since: Ctrl+Z steps back one change at a time', 4000);
+      if (this.lastSnap !== mark || this.showJson() !== mark) return ui.toast('Something else changed since: Ctrl+Z steps back one change at a time', 4000);
       if (!stepped) { this.putProgAims(prog.was); return; }
       // (the show as it was right after the move, as a step of its own: Ctrl+Z then brings the
       // kept aims back, once more the move)
@@ -4452,11 +4476,27 @@ class App {
     if (!r.lights) return { ok: true, said: `"${name}" updated: the lights had it like that already` };
     return { ok: true, undo: true, said: `"${name}" updated: ${n(r.lights, 'light')} changed${r.cues ? ` in ${n(r.cues, 'cue')}` : ''}${r.kept ? `. ${n(r.kept, 'other light')} using it ${r.kept === 1 ? 'stays as it was' : 'stay as they were'}` : ''}` };
   }
+  // Where a preset is used (R46-10): the lights it's on (in cues and in the programmer, in the
+  // patch's order) and the cues, list by list, each with how many of its lights have it
+  presetUsedBy(pid: string): { lights: string[]; cues: { list: string; listName: string; cue: string; name: string; number: string; lights: number }[] } {
+    const users = this.presetUsers(pid), per = new Map<string, number>();
+    for (const cs of users.values()) for (const c of cs) per.set(c, (per.get(c) ?? 0) + 1);
+    const cues: { list: string; listName: string; cue: string; name: string; number: string; lights: number }[] = [];
+    for (const l of this.show.cueLists) l.cues.forEach((c, i) => { const n = per.get(c.id); if (n) cues.push({ list: l.id, listName: l.name, cue: c.id, name: c.name, number: cueNumber(l, i), lights: n }); });
+    return { lights: this.show.fixtures.filter((f) => users.has(f.id)).map((f) => f.id), cues };
+  }
   // the lights a preset is used for (in cues, their cells too, and in the programmer), and in which cues
   private presetUsers(pid: string): Map<string, Set<string>> {
     const out = new Map<string, Set<string>>();
     const uses = (v: Values) => refsIn(v).includes(pid);
-    for (const l of this.show.cueLists) for (const c of l.cues) for (const [f, v] of Object.entries(c.values)) if (uses(v)) { if (!out.has(f)) out.set(f, new Set()); out.get(f)!.add(c.id); }
+    // (from each cue's text, kept by showText: only the cues that name it read, R46-4; through the
+    // live show's proxies, every light of every cue was most of the Update on a big rig)
+    const named = `"preset":${JSON.stringify(pid)}`;
+    for (const l of this.show.cueLists) for (const c of l.cues) {
+      const t = this.showText.cueText(c);
+      if (!t.includes(named)) continue;
+      for (const [f, v] of Object.entries((JSON.parse(t) as Cue).values)) if (uses(v)) { if (!out.has(f)) out.set(f, new Set()); out.get(f)!.add(c.id); }
+    }
     for (const [f, v] of Object.entries(this.programmer)) if (uses(v) && !out.has(f)) out.set(f, new Set());
     return out;
   }
@@ -5168,7 +5208,8 @@ class App {
       }
     };
     // LuxDMX Link on this computer: Art-Net / sACN to any node (output/link.ts)
-    const out = host === LINK ? new LinkOutput(changed, () => this.show.outputs.devices.find((d) => d.host === LINK)?.proto, () => this.pyro.universes, () => !this.thread.pyroSends && this.pyro.asks, () => this.pyro.addresses) : new Bridge(host, changed);
+    const linkDev = () => this.show.outputs.devices.find((d) => d.host === LINK);
+    const out = host === LINK ? new LinkOutput(changed, () => linkDev()?.proto, () => this.pyro.universes, () => !this.thread.pyroSends && this.pyro.asks, () => this.pyro.addresses, () => linkDev()?.protos) : new Bridge(host, changed);
     b = out;
     out.onRelay = (d) => this.remote.handle(out, d);
     return out;
@@ -5224,6 +5265,23 @@ class App {
     if (this.guest.refuse('boxes')) return;
     const d = this.show.outputs.devices.find((x) => x.host === LINK);
     if (d) { this.checkpoint(); d.proto = p; this.markDirty(0); }      // (Link's routes follow on the next frame)
+  }
+  // One universe sent as another protocol than the rest (R46-7; null: as the rest again). Never a
+  // pyro node's universe: that goes as one protocol only, the one Link sends the rest as (Art-Net
+  // unless that's sACN alone), so the node never gets the same frame twice.
+  setLinkProtoFor(uni: number, p: 'artnet' | 'sacn' | 'both' | null): boolean {
+    if (this.guest.refuse('boxes')) return false;
+    const d = this.show.outputs.devices.find((x) => x.host === LINK);
+    if (!d) return false;
+    if (p !== null && this.pyro.universes.has(uni)) { ui.toast(`Universe ${uni} has a pyro node: it goes as one protocol only, the same as the rest`, 6000); return false; }
+    const was = d.protos?.[uni];
+    if ((p ?? undefined) === was) return true;
+    this.checkpoint();
+    const own = { ...(d.protos ?? {}) };
+    if (p === null || p === (d.proto ?? 'artnet')) delete own[uni]; else own[uni] = p;
+    if (Object.keys(own).length) d.protos = own; else delete d.protos;
+    this.markDirty(0);
+    return true;
   }
   removeDevice(host: string) {
     if (this.guest.refuse('boxes')) return;
@@ -5561,7 +5619,7 @@ class App {
     // the output thread gets the show that's open now, at once (its text was just made for undo).
     // (It got it with the next frame, unless a save of the old show came in between: then it kept
     // the old one until the next edit, the box dark and the screen saying Sending, review 28.)
-    this.thread.showJsonIs(this.lastSnap, true);
+    this.thread.showJsonIs(this.lastSnap, true, true);
   }
   private replaceShowNow(s: Show, opt: { boxes?: 'connected' } = {}) {
     void this.flushSave();                     // the show going: its last save written first, as it is
@@ -5593,11 +5651,14 @@ class App {
     const keep = new Set(s.outputs.devices.map((d) => d.host));
     for (const b of this.bridges) if (!keep.has(b.host)) b.close();
     this.engine.forget();
-    this.show = rawTypes(s);
+    // (its text from the plain show, before it's a $state: R46-9; the pieces come in the background)
+    const text = JSON.stringify(rawTypes(s));
+    this.show = s;
     this.bridges = s.outputs.devices.map((d) => this.bridges.find((b) => b.host === d.host) ?? this.makeBridge(d.host));
     this.currentList = s.cueLists[0]?.id ?? '';
     this.selected = []; this.programmer = {};
-    this.forgetUndo();
+    this.forgetUndo(text);
+    this.showText.warm();
     this.rev++;
     if (s.pages.some((p) => p.locked)) this.view = 'live';     // a show locked for the service opens on its page
     this.keepOutput();

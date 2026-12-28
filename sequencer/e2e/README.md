@@ -75,6 +75,11 @@ Two boxes (`two-stages`, `tabs`, `device-links`): those specs start a second fak
 read for that long and nothing is closed, like a switch losing power, so what's sent meanwhile lands
 all at once afterwards.
 
+A big show (R46): `bigRig.ts` `buildRig(page)` makes review 46's rig in the page through the app's
+own Add (173 lights on 8 universes, groups, presets, 4 lists of 75 cues with every light, a Live
+page of 40 tiles, about 4.9 MB as text) in a few seconds; `instrument` (an init script) records
+Event Timing and long tasks in `__ev` and `__lt`. No 5 MB file in git. `output-steady` uses it.
+
 Older and newer box firmware (R44-A): the fake box acts as the firmware this worktree has until
 `POST /fw?new=1` (or `FAKE_FW=new` when it starts): then `/info.json` says a `boxId` (`fa4e` and the
 port in hex, or `&boxId=0123456789ab` for another, say two fakes as one box at two addresses) and

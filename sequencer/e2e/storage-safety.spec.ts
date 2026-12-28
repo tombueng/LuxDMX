@@ -200,3 +200,31 @@ test('R38-11 Back up all shows names a show it could not read, and leaves it out
   await expect(page.locator('.toast', { hasText: 'Not in the backup: "Bar" couldn\'t be read from this browser' })).toBeVisible();
   expect(await app(page, (a) => Object.keys(a.fileSaved).includes(a.shows.find((s: any) => s.name === 'Bar').id))).toBe(false);
 });
+
+// R46-12: past about 5 M characters (the browser's real localStorage limit, nothing faked) the quick
+// copy is refused. The show is still saved; it's said once, and in Shows, with the backup.
+test('R46-12 a show too big for the quick copy: saved, said once and in Shows, no old copy left', async ({ page }) => {
+  test.setTimeout(120_000);
+  await fresh(page);
+  await app(page, (a) => { a.addFixtures('gen-drgb', '', 4, 0, 'PAR'); a.checkpoint(); });
+  await stored(page);
+  expect(await page.evaluate(() => localStorage.getItem('luxdmx.seq.show')?.includes('PAR 1'))).toBe(true);
+  // (6 M characters of client name: more than the browser keeps for the whole site)
+  await app(page, (a) => { a.checkpoint(); a.show.meta.client = 'x'.repeat(6_000_000); a.markDirty(0); });
+  await stored(page);
+  await expect(page.locator('.top .saved')).toHaveText('saved');
+  const warn = page.locator('.toast', { hasText: "This show is too big for the browser's quick copy (6.0 MB, about 5 fit)" });
+  await expect(warn).toBeVisible();
+  await expect(warn.getByRole('button', { name: 'Back up all shows' })).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem('luxdmx.seq.show'))).toBeNull();
+  // another edit: not said again
+  await app(page, (a) => { a.checkpoint(); a.show.fixtures[0].name = 'Big PAR'; a.markDirty(0); });
+  await stored(page);
+  await expect(page.locator('.toast', { hasText: 'too big for the browser' })).toHaveCount(1);
+  await openManager(page);
+  await expect(manager(page).locator('.quickbig')).toContainText("This show is too big for the browser's quick copy");
+  await expect(manager(page).locator('.quickbig').getByRole('button', { name: 'Back up all shows' })).toBeVisible();
+  // a reload opens it from the store, as it is
+  await page.reload();
+  await expect.poll(() => app(page, (a) => a.started && a.show.fixtures[0].name)).toBe('Big PAR');
+});

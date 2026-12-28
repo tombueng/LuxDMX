@@ -16,7 +16,8 @@
   import { addLights } from './opening';
   import { venueOnStage } from './leave';
   import { fixtureActions, fixtureMenu, setThemUp } from './actions';
-  import { whileShown } from './shown.svelte';
+  import { viewShown } from './shown.svelte';
+  import { fixtureMatches, parseFixtureQuery } from '../model/fixtureFilter';
   import type { FixtureType } from '../model/types';
 
   let editType = $state<FixtureType | null>(null);
@@ -29,18 +30,36 @@
   const clash = $derived(app.clashing());
   const pastEnd = $derived(app.pastEnd());              // (its last channels past 512: cut off on the wire)
   const groupsOf = $derived(Object.fromEntries(app.show.fixtures.map((f) => [f.id, app.show.groups.filter((g) => g.fixtures.includes(f.id)).map((g) => g.name).join(', ')])));
-  // A big rig gets a filter: by name, type, group or address ("17" finds the light at 17).
+  // A big rig gets a filter: by name, type, group, address ("17" finds the light at 17, "2.17" or
+  // "u2 17" the one at 17 on universe 2, "u2" all of universe 2) or number ("#17"), model/fixtureFilter.ts
   let filter = $state('');
-  const shown = (f: { id: string; name: string; typeId: string; address: number; universe: number }) => {
-    const q = filter.trim().toLowerCase();
-    if (!q) return true;
-    if (/^\d+$/.test(q)) return f.address === +q || (f.address <= +q && +q < f.address + width(f.id));
-    const t = app.types.get(f.typeId);
-    return `${f.name} ${t ? typeLabel(t) : ''} ${groupsOf[f.id] ?? ''}`.toLowerCase().includes(q);
-  };
+  const query = $derived(parseFixtureQuery(filter));
+  const shown = (f: { id: string; name: string; typeId: string; address: number; universe: number; num?: number }) =>
+    fixtureMatches(query, f, width(f.id), () => { const t = app.types.get(f.typeId); return `${f.name} ${t ? typeLabel(t) : ''} ${groupsOf[f.id] ?? ''}`; });
   const oneUni = $derived(new Set(app.show.fixtures.map((f) => f.universe)).size <= 1);
-  // each row's live colour (held while the view is hidden: hundreds of rows redrawn for nobody)
-  const stage = whileShown(() => app.stage);
+  // Each row's live colour and level (R46-11): taken from the stage 8 times a second, not every
+  // frame, and a row is drawn again only when its own swatch changed. 173 rows at 40 to 60 Hz on a
+  // big rig was work the eye can't follow in a list; the plan and the 3D still draw every frame.
+  // Held while the view is hidden (hundreds of rows redrawn for nobody), caught up when it's shown.
+  type Swatch = { css: string; on: boolean; lvl: number };
+  const swatches = $state<Record<string, Swatch>>({});
+  const viewOn = viewShown();
+  const SWATCH_MS = 125;
+  function takeSwatches() {
+    const st = app.stage;
+    for (const f of app.show.fixtures) {
+      const l = st[f.id], lc = lookColor(l), on = lc.glow > 0.02, css = on ? lc.css : '', lvl = Math.round(levelOf(l) * 100), was = swatches[f.id];
+      if (!was || was.css !== css || was.on !== on || was.lvl !== lvl) swatches[f.id] = { css, on, lvl };
+    }
+  }
+  $effect(() => {
+    if (!viewOn()) return;
+    void app.show.fixtures.length;
+    untrack(takeSwatches);
+    const t = setInterval(() => untrack(takeSwatches), SWATCH_MS);
+    return () => clearInterval(t);
+  });
+  const NO_SWATCH: Swatch = { css: '', on: false, lvl: 0 };
   const usage = $derived.by(() => {
     const u = new Map<number, number>();
     for (const f of app.show.fixtures) for (const s of spansOf(f, app.modeOf(f.id))) u.set(s.universe, (u.get(s.universe) ?? 0) + s.count);
@@ -213,20 +232,19 @@
     </div>
   {:else}
     {#if app.show.fixtures.length > 12 || filter}
-      <input class="filter" type="search" bind:value={filter} placeholder="Filter: name, type or address" aria-label="Filter fixtures" />
+      <input class="filter" data-selects type="search" bind:value={filter} placeholder="Filter: name, type, 2.17 or #5" aria-label="Filter fixtures" />
     {/if}
     <ul class="olist" tabindex="0" role="listbox" aria-label="Fixtures" aria-multiselectable="true" bind:this={listEl}
         aria-activedescendant={app.selected.length && app.show.fixtures.some((f) => f.id === app.selected[app.selected.length - 1] && shown(f)) ? `fixopt-${app.selected[app.selected.length - 1]}` : undefined}
         onkeydown={(e) => { if (menuKey(e, listEl, app.selected[app.selected.length - 1], (p, id) => menu(p as MouseEvent, id))) return; if (!nav(e)) keys(e); }}>
       {#each app.show.fixtures as f, i (f.id)}
         {#if shown(f)}
-        {@const l = stage()[f.id]}
-        {@const lc = lookColor(l)}
+        {@const sw = swatches[f.id] ?? NO_SWATCH}
         {@const kind = app.kinds[f.id] ?? 'other'}
         {@const t = app.types.get(f.typeId)}
         {@const risk = app.modeOf(f.id)?.laser ? 'hazard' : riskOf(app.modeOf(f.id)?.channels.map((c) => c.attr) ?? [])}
         <!-- svelte-ignore a11y_click_events_have_key_events (the listbox handles the keys) -->
-        <li class="oitem" class:sel={app.selected.includes(f.id)} class:clash={clash.has(f.id) || pastEnd.has(f.id)} class:absent={!!f.absent} role="option" id="fixopt-{f.id}" aria-selected={app.selected.includes(f.id)} data-id={f.id}
+        <li class="oitem" class:sel={app.selected.includes(f.id)} class:clash={clash.has(f.id) || pastEnd.has(f.id)} class:absent={!!f.absent} role="option" id="fixopt-{f.id}" aria-selected={app.selected.includes(f.id)} data-id={f.id} data-selects
             class:drop-before={dropAt?.index === i && !dropAt.after} class:drop-after={dropAt?.index === i && dropAt.after}
             draggable="true" ondragstart={(e) => dragStart(e, f.id)} ondragover={(e) => dragOver(e, i)} ondrop={drop}
             ondragend={() => { drag = null; dropAt = null; }}
@@ -238,7 +256,7 @@
             gripDrag(e, { list: () => listEl, over: (index, after) => (dropAt = { index, after }),
               drop: () => { if (dropAt) app.moveFixtures(ids, dropAt.index + (dropAt.after ? 1 : 0)); dropAt = null; }, cancel: () => (dropAt = null) });
           }}><Icon name="grip" size={14} /></span>
-          <span class="ico" style="color:{lc.glow > 0.02 ? lc.css : 'var(--muted)'};background:{lc.glow > 0.02 ? lc.css.replace('rgb', 'rgba').replace(')', ',.16)') : 'transparent'}" title={KIND_LABEL[kind]}>
+          <span class="ico" style="color:{sw.on ? sw.css : 'var(--muted)'};background:{sw.on ? sw.css.replace('rgb', 'rgba').replace(')', ',.16)') : 'transparent'}" title={KIND_LABEL[kind]}>
             <Icon name={kind} size={18} />
           </span>
           {#if f.num}<span class="num" title="Its number: the console and typed commands go by it">{f.num}</span>{/if}
@@ -251,7 +269,7 @@
           {#if risk !== 'light'}<span class="chip risk {risk}" class:armed={app.sfxArmed && (risk === 'once' || risk === 'hazard')} aria-label="{RISK_LABEL[risk]}{(risk === 'once' || risk === 'hazard') ? (app.sfxArmed ? ', armed' : ', safe') : ''}" title="{RISK_LABEL[risk]}: {RISK_HINT[risk]}{(risk === 'once' || risk === 'hazard') ? (app.sfxArmed ? ' Armed right now.' : ' Safe right now (not armed).') : ''}">{RISK_SHORT[risk]}</span>{/if}
           {#if f.absent}<span class="chip away" title="Not here tonight: kept in every look, nothing goes out to it (right-click: Here again)">not here</span>{/if}
           <span class="chip addr" class:nobox={unreached.has(f.universe)} title={clash.has(f.id) ? 'Overlaps another fixture!' : pastEnd.has(f.id) ? `Its last channels run past 512 and never reach the light: move it to an earlier address or the next universe` : unreached.has(f.universe) ? `No connected box sends universe ${f.universe}: this light stays dark` : `Universe ${f.universe}, DMX ${f.address} to ${f.address + width(f.id) - 1}`}>{#if clash.has(f.id) || pastEnd.has(f.id)}<span aria-hidden="true">⚠ </span>{/if}{oneUni ? f.address : `U${f.universe} · ${f.address}`}</span>
-          <span class="lvl" title="Intensity right now"><span style="height:{Math.round(levelOf(l) * 100)}%"></span></span>
+          <span class="lvl" title="Intensity right now"><span style="height:{sw.lvl}%"></span></span>
         </li>
         {/if}
       {/each}
