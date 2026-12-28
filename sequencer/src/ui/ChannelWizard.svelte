@@ -9,7 +9,7 @@
   import RangeWalk from './RangeWalk.svelte';
   import BoxHere from './BoxHere.svelte';
   import { ATTR_GROUPS } from './attrs';
-  import { expectWords, gentle, neverTried, restValues, tryAt, WALKED } from '../model/typeCheck';
+  import { DIM_START, dimWalked, expectWords, gentle, neverTried, plainDimmer, restValues, tryAt, WALKED } from '../model/typeCheck';
   import { GENTLE_TRY } from '../store/kept';
   import { cellBlock, nextCell } from '../model/cellBlock';
   import type { Channel, ChannelAttr } from '../model/types';
@@ -17,7 +17,7 @@
   // `notSure`: whoever started it said they don't know how many channels the light has (These are my
   // lights, Not sure): the words don't send them to the manual, and it can stop where the light does
   let { onclose, onfinish, count: initialCount = 8, universe: u0 = 0, address: a0 = 1, guess = [], notSure = false }:
-    { onclose: () => void; onfinish: (channels: Channel[]) => void; count?: number; universe?: number; address?: number; guess?: Channel[]; notSure?: boolean } = $props();
+    { onclose: () => void; onfinish: (channels: Channel[], at?: { universe: number; address: number }) => void; count?: number; universe?: number; address?: number; guess?: Channel[]; notSure?: boolean } = $props();
 
   // Starting values only; the user edits them in the setup step.
   let universe = $state(untrack(() => u0)), address = $state(untrack(() => a0)), count = $state(untrack(() => initialCount));
@@ -30,9 +30,11 @@
   let full = $state(!GENTLE_TRY.get());
   $effect(() => { GENTLE_TRY.set(!full); });
   let found = $state<Channel[]>([]);
+  // (where it was tried: the real light is set to that address now, so Add puts it there, R44-7)
+  const finish = (chs: Channel[]) => onfinish(chs, { universe, address });
   // closed early (Escape, by habit): the channels found so far go into the table, not away
   let done = false;
-  function close() { if (!done && found.length) { done = true; onfinish($state.snapshot(found) as Channel[]); ui.toast(`Kept the ${found.length} channel${found.length > 1 ? 's' : ''} found so far`, 3500); } onclose(); }
+  function close() { if (!done && found.length) { done = true; finish($state.snapshot(found) as Channel[]); ui.toast(`Kept the ${found.length} channel${found.length > 1 ? 's' : ''} found so far`, 3500); } onclose(); }
   // What every channel sends while testing: the one under test at the slider, identified dimmers
   // and shutters at the value that made the light visible, everything else at 0.
   let hold = $state<Record<number, number>>({});
@@ -43,12 +45,20 @@
     const rest = guess.length || walk ? restValues(Array.from({ length: count }, (_, i) => (i === step && walk ? walk : found[i] ?? guess[i])), step) : undefined;
     const v = Array.from({ length: count }, (_, i) => (i === step ? (g && neverTried(g.attr) ? 0 : level) : rest ? rest[i] : hold[i] ?? 0));
     const as = Array.from({ length: count }, (_, i) => (i === step && walk ? walk : found[i] ?? guess[i]));
-    app.testOverlay = { universe, address, values: gentle(v, as, step, full) };
+    // (a dimmer's walk: that channel as the slider says, the colours still gentle, R44-2)
+    app.testOverlay = { universe, address, values: gentle(v, as, step, full, walk?.attr === 'intensity' ? step : undefined) };
   });
   $effect(() => () => { app.testOverlay = null; });   // closing the wizard lets go of the fixture
 
   // the channel's own values being found (a gobo wheel, a colour wheel, a shutter)
   let walk = $state<Channel | null>(null);
+  // A dimmer once over its whole range at its real values (R44-2): many cheap lights flash in the top
+  // part of the dimmer ("8-134 dimmer, 135-239 strobe"). It isn't kept as a plain dimmer before the
+  // slider has been at the top, so full never lands in a strobe nobody saw.
+  const dimWalk = $derived(walk?.attr === 'intensity');
+  const plainDim = $derived(dimWalk && plainDimmer(walk?.ranges));
+  let topSeen = $state(false);
+  $effect(() => { if (dimWalk && level >= 250) topSeen = true; });
   const start = () => { found = []; hold = {}; walk = null; step = 0; level = tryAt(guess[0]); };
   // it is what it was taken for
   function right() {
@@ -59,14 +69,28 @@
   function keep(ch: Channel) {
     found = [...found.slice(0, step), ch];
     if (WALKED.has(ch.attr) && !ch.fine) { walk = ch; level = ch.ranges?.length ? level : 0; return; }
+    if (dimWalked(ch)) { walk = { ...ch, ranges: ch.ranges?.length ? ch.ranges : DIM_START.map((r) => ({ ...r })) }; level = 0; topSeen = false; return; }
     next();
   }
   // (not sure how many: the light did nothing new for a while, so that was its last channel)
-  function endHere() { done = true; onfinish($state.snapshot(found) as Channel[]); onclose(); }
+  function endHere() { done = true; finish($state.snapshot(found) as Channel[]); onclose(); }
   const boxReady = $derived((void app.bridgeRev, app.bridges.some((b) => b.state === 'ready')));
-  function walked() { if (walk) found = [...found.slice(0, step), $state.snapshot(walk) as Channel]; walk = null; next(); }
+  function walked() {
+    if (walk) {
+      const w = $state.snapshot(walk) as Channel;
+      if (w.attr === 'intensity' && plainDimmer(w.ranges)) delete w.ranges;   // (a plain dimmer: no ranges)
+      found = [...found.slice(0, step), w];
+    }
+    walk = null; next();
+  }
   // (the ones not tried stay as they were)
-  function restRight() { onfinish([...found, ...($state.snapshot(guess.slice(step, count)) as Channel[])]); onclose(); }
+  function restRight() {
+    const rest = $state.snapshot(guess.slice(step, count)) as Channel[];
+    // (a dimmer among them wasn't walked to the top: said, it may flash up there, R44-2)
+    const dims = rest.map((c, k) => (dimWalked(c) && !c.ranges?.length ? step + k + 1 : 0)).filter(Boolean);
+    if (dims.length) ui.warn(`Channel ${dims.join(', ')} (dimmer) wasn't tried to the top: if the light flashes up there, name a Strobe range in its channels (Change what the channels do)`, 9000);
+    finish([...found, ...rest]); onclose();
+  }
   function pick(attr: ChannelAttr | 'nothing') {
     const ch: Channel = { name: `Channel ${step + 1}`, attr: attr === 'nothing' ? 'raw' : attr };
     if (attr === 'nothing') ch.name = `Channel ${step + 1} (unused)`;
@@ -86,7 +110,7 @@
   const coarse = $derived.by(() => { const p = found[step - 1]; return p && !p.fine && (p.attr === 'pan' || p.attr === 'tilt' || p.attr === 'intensity') ? p : undefined; });
   function pickFine() { if (!coarse) return; hold = { ...hold, [step]: 0 }; keep({ name: `${coarse.name} fine`, attr: coarse.attr, fine: true }); }
   function next() {
-    if (step + 1 >= count) { onfinish(found); onclose(); return; }
+    if (step + 1 >= count) { finish(found); onclose(); return; }
     step += 1; level = tryAt(guess[step]);
   }
   // A pixel head: once one LED's channels are found, the rest are the same again. `blockFrom`: the
@@ -108,7 +132,7 @@
   function finishRepeat() {
     const before = found.slice(0, from - 1), block = found.slice(from - 1);
     const rest = Array.from({ length: leftover }, (_, i) => ({ name: `Channel ${count - leftover + i + 1}`, attr: 'raw' as ChannelAttr, default: 0 }));
-    onfinish([...before, ...cellBlock(block, repeatCells, nextCell(before)), ...rest]);
+    finish([...before, ...cellBlock(block, repeatCells, nextCell(before)), ...rest]);
     onclose();
   }
   function back() { if (walk) { walk = null; found = found.slice(0, step); level = tryAt(guess[step]); return; } if (step > 0) { step -= 1; level = tryAt(guess[step]); found = found.slice(0, step); const h = { ...hold }; delete h[step]; hold = h; } }
@@ -151,9 +175,19 @@
     <label class="lvl">Value <input type="range" min="0" max="255" bind:value={level} disabled={!!guess[step] && neverTried(guess[step].attr)} aria-label="Test value" /> <b>{level}</b></label>
     <label class="gentle" title="Off: what makes light at 40 %, a strobe slow, so an unknown light doesn't blind anybody. On: as the slider says"><input type="checkbox" bind:checked={full} aria-label="Full brightness" /> Full brightness{#if !full} <span class="faint">(gentle now: light at 40 %, strobe slow)</span>{/if}</label>
     {#if walk}
-      <p><b>{walk.name}</b>: its values. The cues and the programmer pick them by name, the 3D stage shows them.</p>
+      {#if dimWalk}
+        <p><b>{walk.name}</b>: once over the whole channel. Many cheap lights flash (strobe) or jump to full in the top part of their dimmer.</p>
+      {:else}
+        <p><b>{walk.name}</b>: its values. The cues and the programmer pick them by name, the 3D stage shows them.</p>
+      {/if}
       <RangeWalk bind:ch={walk} bind:level />
-      <div class="row"><span style="flex:1"></span><button class="primary" onclick={walked}>{step + 1 < count ? 'Next channel' : 'Done'}</button></div>
+      <div class="row"><span style="flex:1"></span>
+        {#if plainDim}
+          <button class="primary" onclick={walked} disabled={!topSeen} title={topSeen ? 'A plain dimmer: dark at 0, full at the top' : 'Move the slider to the top first and watch the light'}>It never flashes{step + 1 < count ? ': next channel' : ': done'}</button>
+        {:else}
+          <button class="primary" onclick={walked}>{step + 1 < count ? 'Next channel' : 'Done'}</button>
+        {/if}
+      </div>
     {:else}
     {#if guess[step]}
       <div class="guess" role="status">

@@ -15,7 +15,7 @@
 
   // `at`: where a light of this type is patched (the wizard tries it there)
   // (`notSure`: the wizard's words for someone who doesn't know how many channels it has)
-  let { type, at, onclose, onsaved, startWizard = false, notSure = false }: { type?: FixtureType; at?: { universe: number; address: number }; onclose: () => void; onsaved: (id: string, cellMaps?: CellMaps) => void; startWizard?: boolean; notSure?: boolean } = $props();
+  let { type, at, onclose, onsaved, startWizard = false, notSure = false }: { type?: FixtureType; at?: { universe: number; address: number }; onclose: () => void; onsaved: (id: string, cellMaps?: CellMaps, tried?: { universe: number; address: number }) => void; startWizard?: boolean; notSure?: boolean } = $props();
   // where each cell of a mode went (runs taken out move the later ones down): the looks follow
   const moved = new WeakMap<object, Map<number, number | null>>();
 
@@ -41,6 +41,8 @@
   let openRanges = $state<number | null>(null);
   let wizard = $state(untrack(() => startWizard));   // (straight to the wizard: "I'm not sure how many channels")
   let err = $state('');
+  // (where the wizard tried it on the real light: handed on with Save, so Add patches it there, R44-7)
+  let tried = $state<{ universe: number; address: number } | undefined>(undefined);
 
   // ---- a usual layout to start from: its channels in place of the mode's (what was there: one click back)
   let before = $state<{ mi: number; channels: Channel[] } | null>(null);
@@ -172,14 +174,14 @@
       if (Object.entries(map).some(([a, b]) => +a !== b)) edits.channels![o.name] = map;
     }
     app.saveType($state.snapshot(t) as FixtureType, maps, edits);
-    onsaved(t.id, maps);
+    onsaved(t.id, maps, tried);
     onclose();
   }
 </script>
 
 {#if wizard}
   <ChannelWizard onclose={() => (wizard = false)} count={mode.channels.length || 8} guess={$state.snapshot(mode.channels) as Channel[]} universe={at?.universe ?? 0} address={at?.address ?? 1} {notSure}
-                 onfinish={(chs) => { mode.channels = chs; }} />
+                 onfinish={(chs, where) => { mode.channels = chs; if (where) tried = where; }} />
 {:else}
   <Modal title={t.source === 'user' && type?.source === 'user' ? 'Edit fixture type' : type ? 'Adjust a copy' : 'New fixture type'} {onclose} {asks} wide>
     <div class="row">
