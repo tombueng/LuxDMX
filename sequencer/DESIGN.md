@@ -664,7 +664,28 @@ multicast for safety and fire anyway; a node that doesn't see our safety shows i
 30 and the app warns. A Link older than 1.6.1 is given no pyro universe at all (1.6.0 let an
 unclaimed pyro universe through as `auto`; 1.4.0 would send an unknown route to an address made of
 the word "nodes"), and the app says "LuxDMX Link 1.6.1 needed for pyro" and skips every shot
-(`oldlink`).
+(`oldlink`). The device pill (and the folded boxes' button) says the version and offers **Update**
+(`Devices.svelte`, `tooOld`): the same download as Get Link; done when a new enough Link answers,
+and an old one that answers again after Link went away is said as "came back" (a service starting
+it again), never as updated. Link 1.6.2's installer checks the same on its side (`versionNow`).
+
+**The first shot** (review47). The Pyro panel's checklist is `model/pyroCheck.ts`, a pure function
+of what the panel knows (Link and its version, the window's claim, each node found / its state /
+the safety seen, Blind, Arm, the shots and a first cue's delay, overlaps); its buttons only open
+things (Get or Update Link, Ask the nodes, the node's own page, on stage, the test cue): none arms
+or fires. *Make a test cue* (`PyroDesk.testCue`) writes one list *Pyro test* with one cue, no light
+values, `delay` `TEST_DELAY` (2 s, over `LEAD_S`), and puts the deck on it: an ordinary cue, fired
+by an ordinary GO, nothing of its own. Record with only pyro nodes selected makes a cue with no
+values (the jacks go on it in its Pyro section). A list Record left on its last cue (`recordedOn`,
+cleared by any GO, Back or jump through `played`) starts from cue 1 on its next GO
+(`engine.goFromTop`, the GO's pyro the same as any GO's). *Ask the nodes* (`PyroDesk.ask`) scans the
+rig when a node of the show has no RDM device (pressed, or the panel's poll at most once a minute)
+and links the device found at the node's universe and address (`rig.link`). The run report's words
+are `afterSaid` / `shotWhy` (`model/pyroRuns.ts`): "the jack says fired" only for `went: 'yes'`; a
+shot whose node wasn't asked is "sent, not known"; a shot that didn't go off carries its `cause`
+(`notarmed`, `unseen`, `noanswer`, noted by `warnBefore` and `seenCheck`), kept in the file (format
+1.22.0). RDM sensor values carry the E1.20 prefix from Link 1.6.2 on (`sensorSaid`): VSYS and VFIRE
+in volts, °C only for unit C.
 
 **What the app never does.** Arm a node (owner's decision, 2026-12-26: only the node's web page or
 USB). Fire from busking or anything but a GO or the timeline. Fire late. Fire a jack twice in a run.
