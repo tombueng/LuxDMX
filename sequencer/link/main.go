@@ -20,7 +20,8 @@ import (
 	"time"
 )
 
-const version = "1.6.2"
+// (a var, so a test build can say another version: -ldflags "-X main.version=1.4.0", e2e/pyro-first-shot.spec.ts)
+var version = "1.6.2"
 
 type Route struct {
 	Uni   int    `json:"uni"`

@@ -199,7 +199,9 @@
   const pagesMenu = $derived(pages.length > 1 || pages.some((d) => d.kind !== 'box'));
   const pageItems = () => [{ heading: 'Their own pages (a new tab)' }, ...pages.map((d) => ({ label: d.name, sub: linkSaid(d), href: d.url, icon: 'external' }))];
   const pageOfBox = (host: string) => (pages.length ? pageOf(host) : '');
-  const boxesSaid = $derived(overall === 'none' ? 'none yet' : overall === 'ready' ? 'connected' : overall === 'denied' ? 'a problem' : overall === 'asking' ? 'not all connected' : 'not connected');
+  // (folded, the boxes' button says an old Link too: the pill is out of sight then, R47-5)
+  const oldLink = $derived((void app.bridgeRev, tooOld(linkDev() as LinkOutput | undefined) ? (linkDev() as LinkOutput).version || 'old' : ''));
+  const boxesSaid = $derived(oldLink ? `Link ${oldLink}, update for pyro` : overall === 'none' ? 'none yet' : overall === 'ready' ? 'connected' : overall === 'denied' ? 'a problem' : overall === 'asking' ? 'not all connected' : 'not connected');
   // what a pill shows of a box, read now (`_rev`: called again whenever a box changed)
   function view(b: (typeof app.bridges)[number], _rev: number) {
     const l = isLink(b) ? (b as LinkOutput) : undefined;
@@ -313,10 +315,10 @@
 
 {#if compact}
   <span class="wrap">
-    <button class="ghost boxes {overall}" class:on={list} bind:this={boxesBtn} onclick={toggleList} aria-expanded={list} data-popover-toggle
+    <button class="ghost boxes {oldLink ? 'denied' : overall}" class:on={list} bind:this={boxesBtn} onclick={toggleList} aria-expanded={list} data-popover-toggle
             title="Your LuxDMX boxes: {boxesSaid}" aria-label="LuxDMX boxes: {boxesSaid}">
       <!-- (a mark in the badge, not only its colour: connected and connecting were the same to someone red-green blind) -->
-      <Icon name="link" size={18} /><span class="dot badge">{overall === 'ready' ? '✓' : overall === 'denied' ? '!' : overall === 'none' ? '' : '…'}</span>
+      <Icon name="link" size={18} /><span class="dot badge">{oldLink ? '!' : overall === 'ready' ? '✓' : overall === 'denied' ? '!' : overall === 'none' ? '' : '…'}</span>
     </button>
     {#if list}
       <div class="pop list" class:right={listRight} use:dismiss={() => (list = false)}>

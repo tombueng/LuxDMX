@@ -49,6 +49,10 @@ one that something else starts again (a service of your own with a restart, a st
 made) takes the port back first, and then it says so ("the old LuxDMX Link 1.4.0 came back and
 runs instead of 1.6.2") instead of "installed". Stop that one, then open the new file again.
 
+`version` in `main.go` is a `var`, so a test build can say another one:
+`go build -ldflags "-X main.version=1.4.0"` (e2e/pyro-first-shot.spec.ts builds an "old" Link that
+way for the update path). `scripts/build-link.mjs` reads it from the same line.
+
 ## The first time: the warnings
 
 Link isn't signed with an Apple or Microsoft certificate yet (that needs paid developer accounts),

@@ -45,7 +45,7 @@ describe('the pyro checklist', () => {
     expect(b['overlap:Front:Back'].state).toBe('bad');
   });
   it('no cue with jacks: a test cue offered; a first cue without its delay said', () => {
-    expect(by({ ...ok(), shots: [] }).cue).toMatchObject({ state: 'bad', act: { do: 'testcue', label: 'Make a test cue' } });
+    expect(by({ ...ok(), shots: [] }).cue).toMatchObject({ state: 'bad', act: { do: 'testcue', label: 'Try one jack' } });
     const e = by({ ...ok(), shots: [{ where: 'Main, cue 1', first: true, delay: 0 }] });
     expect(e['early:Main, cue 1']).toMatchObject({ state: 'bad' });
     expect(by({ ...ok(), shots: [{ where: 'Pyro test, cue 1', first: true, delay: 2 }] })['early:Pyro test, cue 1']).toBeUndefined();

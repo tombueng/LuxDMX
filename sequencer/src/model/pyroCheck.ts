@@ -33,7 +33,7 @@ export function pyroChecklist(f: CheckFacts): CheckLine[] {
     : { id: 'window', state: 'ok', text: 'No other window has the pyro nodes' });
   for (const n of f.nodes) {
     // found and answering
-    if (!n.found || !n.health) out.push({ id: `seen:${n.id}`, state: 'bad', text: `${n.name} isn't found over RDM yet`, fix: 'its state and jacks can\'t be checked: Ask the nodes scans the rig', act: { do: 'ask', label: 'Ask the nodes' } });
+    if (!n.found || !n.health) out.push({ id: `seen:${n.id}`, state: 'bad', text: `${n.name} isn't found over RDM yet`, fix: 'its state and jacks can\'t be checked: Ask the nodes scans the rig', act: { do: 'ask', label: 'Scan for it' } });
     else out.push({ id: `seen:${n.id}`, state: 'ok', text: `${n.name} answers` });
     // armed in its own page (never from here)
     const st = n.health?.state;
@@ -49,7 +49,7 @@ export function pyroChecklist(f: CheckFacts): CheckLine[] {
   out.push(f.live ? { id: 'live', state: 'ok', text: 'On stage' } : { id: 'live', state: 'bad', text: 'Blind: nothing goes out', fix: 'go on stage (the top bar)', act: { do: 'stage', label: 'Go on stage' } });
   out.push(f.armed ? { id: 'arm', state: 'ok', text: 'Arm is on' } : { id: 'arm', state: 'bad', text: 'Arm is off', fix: 'hold Arm in the top bar until it says Armed, just before the GO' });
   // something to fire
-  if (!f.shots.length) out.push({ id: 'cue', state: 'bad', text: 'No cue or moment fires a jack yet', fix: 'a cue\'s Pyro section (on the right when a cue is picked), or a test cue here', act: { do: 'testcue', label: 'Make a test cue' } });
+  if (!f.shots.length) out.push({ id: 'cue', state: 'bad', text: 'No cue or moment fires a jack yet', fix: 'a cue\'s Pyro section (on the right when a cue is picked), or a test cue here', act: { do: 'testcue', label: 'Try one jack' } });
   else {
     const early = f.shots.filter((s) => s.first && s.delay < LEAD_S);
     out.push({ id: 'cue', state: 'ok', text: `${f.shots.length} cue${f.shots.length > 1 ? 's or moments fire' : ' or moment fires'} jacks` });

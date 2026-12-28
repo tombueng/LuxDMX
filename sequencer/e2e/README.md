@@ -10,7 +10,9 @@ alone) and a stand-in OpenFireworks fleet (`test/fake-openfireworks.mjs`, HTTP 8
 16473, all on 127.0.0.1) whose fire log the tests read. `pyro-senders.spec.ts` does the same on
 its own ports (Link 47933, fleet HTTP 8293, UDP 16490 to 16503), and `pyro-link.spec.ts` drives
 Link with plain WebSocket clients, no browser (Link 47937, fleet HTTP 8297, UDP 16510 to 16523); `device-links.spec.ts` uses one for the fleet master's
-page (Link 47941, fleet HTTP 8295, UDP 16540 to 16549, the Link already built in `link/dist`). They
+page (Link 47941, fleet HTTP 8295, UDP 16540 to 16549, the Link already built in `link/dist`), and
+`pyro-first-shot.spec.ts` the first shot of a beginner (Link 47951, fleet HTTP 8301, UDP 16600 to
+16603; it also builds the same sources as an "old" 1.4.0, `link/dist/luxdmx-link-test-1.4.0`). They
 need Go to build Link. The
 fleet's nodes start with DMX off, as real ones do: a test turns it on (`POST /node {dmx: true}`).
 Like the firmware, a fired jack stays "already fired" across runs and a disarm until it's unplugged
