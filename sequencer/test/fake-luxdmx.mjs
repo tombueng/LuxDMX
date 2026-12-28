@@ -127,7 +127,7 @@ const server = http.createServer((req, res) => {
   } else if (url.pathname === '/ws/test' && req.method === 'POST') {
     let body = ''; req.on('data', (c) => { body += c; }); req.on('end', () => {
       try { const m = JSON.parse(body || '{}'); if ('ackDelay' in m) ackDelay = +m.ackDelay || 0; if ('noAck' in m) noAck = !!m.noAck; if ('down' in m) { downUntil = Date.now() + (+m.down || 0); for (const c of wss.clients) c.terminate(); }
-        if (m.stall) { const ms = Number(m.stall); stallUntil = Date.now() + ms; for (const c of wss.clients) c._socket.pause(); setTimeout(() => { for (const c of wss.clients) c._socket.resume(); }, ms); } } catch { /* ignore */ }
+        if (m.stall) { const ms = Math.min(Math.max(Number(m.stall) || 0, 0), 60000);   // (a test's stall, capped at a minute) stallUntil = Date.now() + ms; for (const c of wss.clients) c._socket.pause(); setTimeout(() => { for (const c of wss.clients) c._socket.resume(); }, ms); } } catch { /* ignore */ }
       json({ ok: true });
     });
   } else if (url.pathname === '/rdm.json') {
