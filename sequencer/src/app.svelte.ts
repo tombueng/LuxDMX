@@ -4728,6 +4728,7 @@ class App {
     const now = performance.now();
     if (id === this.lastGo.id && now - this.lastGo.at < GO_GUARD_MS) return;
     this.lastGo = { id, at: now };
+    const recorded = this.recordedOn === id;
     this.unhold();
     this.keepMoment();
     this.played(id);
@@ -4737,6 +4738,15 @@ class App {
     if (st.releasing && !st.loaded && l && l.end !== 'loop' && st.index >= l.cues.length - 1) { this.engine.start(id, by === 'go'); return; }
     // (at the end of a list that stops there GO does nothing, on purpose: said, it was silent; a cue
     // loaded for the next GO plays)
+    // (R47-8: a list that stands on its last cue because Record put it there, not a GO: GO starts it
+    // from the top. Two Records into a fresh list, then GO, said "That was the last cue")
+    if (st.running && !st.loaded && l && l.end === 'stop' && l.cues.length && st.index >= l.cues.length - 1 && recorded) {
+      if (by === 'go') { this.pyro.gate(); this.pyro.listGo(id, true); }
+      this.engine.goFromTop(id, by);
+      const now2 = this.engine.status(id).cue;
+      if (now2) this.pressToSong(`list:${id}`, { do: 'goto', list: id, cue: now2 }, now);
+      return;
+    }
     if (st.running && !st.loaded && l && l.end === 'stop' && l.cues.length && st.index >= l.cues.length - 1) {
       ui.toast(`That was the last cue of ${l.name}. From the top (on the GO bar) goes to cue 1 with its fade; Release lets it go.`, 4500);
       return;
@@ -4752,8 +4762,12 @@ class App {
   // a list put on its new cue by Record, not by GO (a play wasn't running): the GO bar offers From the
   // top, the dress rehearsal's first GO played 13 after the missed 12.5 went in
   parkedBy = $state<string | null>(null);
+  // the list Record last put on its new cue (no GO, Back or jump since): its GO starts from the top
+  // when that cue is its last (R47-8)
+  recordedOn: string | null = null;
   played(list?: string) {
     this.parkedBy = null;
+    this.recordedOn = null;
     if (this.blackout) this.blackout = false;
     if (this.autoGo > 0) this.autoSkip = this.engine.beatCount + 2 * this.autoGo;   // Auto GO: not half a beat later
     if (list && this.hazeStopAt) this.hazeStopAt[list] = '\u0000';

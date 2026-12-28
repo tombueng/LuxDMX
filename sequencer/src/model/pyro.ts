@@ -98,6 +98,10 @@ export const NR_WRITE_PROTECT = 0x0004;
 // node drops it 0.5 s after the last frame. Not 1 then: the node doesn't see our safety (DMX off on
 // the node, which is its default; a wrong universe or address; not reachable)
 export const SEEN_CHECK_S = 1.5;
+// "Make a test cue" (the Pyro panel, R47-8): its list, and the delay its one cue fires after the GO
+// (over LEAD_S, so the list's first cue may fire: the safety goes up with that GO)
+export const TEST_LIST = 'Pyro test';
+export const TEST_DELAY = 2;
 export const SEEN_DROP_S = 0.5;
 // the fleet master sends fire to at most this many nodes per mesh command: a moment on more nodes may
 // be split and come late (v0.2a firmware notes)

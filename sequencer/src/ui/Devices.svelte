@@ -12,6 +12,7 @@
   import { boxPageIsTab, kindOf, how, SIDE_BY_SIDE } from '../app/platform';
   import { BOX_STATE, linkSaid, pageOf } from '../app/deviceLinks';
   import { LINK, type LinkOutput, type LinkFile, type LinkManifest, type Computer, linkManifest, thisComputer, downloadsFor, OS_NAME, archName, FIRST_RUN } from '../output/link';
+  import { LINK_PYRO, linkNewEnough } from '../output/wire';
 
   let host = $state('');
   // Link's protocol universe by universe (R46-7): the universes the show's lights are on, each as
@@ -81,7 +82,29 @@
   }
   $effect(() => {
     void app.bridgeRev;
-    if (getOpen && linkDev()?.state === 'ready') { getOpen = false; ui.toast('LuxDMX Link found: connected'); }
+    if (getOpen && !updating && linkDev()?.state === 'ready') { getOpen = false; ui.toast('LuxDMX Link found: connected'); }
+  });
+  // ---- an update (R47-5): Link runs but is too old for the show's pyro nodes. The same download;
+  // the new file stops the old one and takes its place. Done when a new enough one answers; one
+  // that comes back as the old version after it went away is said so, not taken as updated.
+  let updating = $state(false), updFrom = $state(''), updGone = false, cameBack = $state('');
+  const tooOld = (l: { state: string; version?: string } | undefined) => !!l && l.state === 'ready' && app.pyro.has && !linkNewEnough(l.version, LINK_PYRO);
+  function openUpdate() { updating = true; updFrom = (linkDev() as LinkOutput | undefined)?.version ?? ''; updGone = false; cameBack = ''; void openGet(true); }
+  $effect(() => {
+    void app.bridgeRev;
+    if (!updating) return;
+    const l = linkDev() as LinkOutput | undefined;
+    if (!l || l.state !== 'ready') { updGone = true; return; }
+    if (linkNewEnough(l.version, LINK_PYRO)) { updating = false; getOpen = false; cameBack = ''; ui.toast(`LuxDMX Link ${l.version} is connected: updated`, 6000); return; }
+    if (updGone && !cameBack) { cameBack = l.version || updFrom; ui.warn(`LuxDMX Link came back as ${cameBack}, the old one: something else starts it again (a service or a startup entry of your own?). Stop that one, then run the new file again.`, 15000); }
+  });
+  $effect(() => { if (!getOpen) untrack(() => { updating = false; cameBack = ''; }); });
+  // (asked for from elsewhere, the Pyro panel's checklist: Get Link, or the update when it's too old)
+  let askedLink = untrack(() => ui.askLink);
+  $effect(() => {
+    if (ui.askLink === askedLink) return;
+    askedLink = ui.askLink;
+    untrack(() => { if (!hasLink) { addLink(); return; } if (tooOld(linkDev())) openUpdate(); else void openGet(true); });
   });
   const mb = (n: number) => `${(n / 1e6).toFixed(1)} MB`;
   // (the panel takes the focus once its files are there: the next thing to do is the download)
@@ -180,7 +203,7 @@
   // what a pill shows of a box, read now (`_rev`: called again whenever a box changed)
   function view(b: (typeof app.bridges)[number], _rev: number) {
     const l = isLink(b) ? (b as LinkOutput) : undefined;
-    return { state: b.state, name: b.name, fps: b.fps, outputs: b.outputs, pixels: b.pixels, link: !!l, version: l?.version ?? '', nodes: l?.nodes ?? [], proto: l?.proto, access: l?.access ?? '', alarmed: app.alarmed(b) };
+    return { state: b.state, name: b.name, fps: b.fps, outputs: b.outputs, pixels: b.pixels, link: !!l, version: l?.version ?? '', nodes: l?.nodes ?? [], proto: l?.proto, access: l?.access ?? '', alarmed: app.alarmed(b), old: tooOld(l) };
   }
 </script>
 
@@ -195,7 +218,7 @@
       : v.state === 'ready' ? `${b.host}: ${v.fps} frames/s now (a still look only sends a heartbeat). Outputs universe ${v.outputs.filter((o) => o.en).map((o) => o.uni).join(', ')}${v.pixels.length ? `, pixel ports ${v.pixels.join(', ')}` : ''}` : hint[v.state] ?? b.host}>
       <span class="dot"></span>
       <b>{v.name || b.host}</b>
-      <span class="st" class:zero={v.link && v.state === 'ready' && !v.nodes.length}>{v.state === 'ready' && app.handedOver ? 'handed over' : v.state === 'ready' && heldSaid(b.host) ? heldSaid(b.host) : v.link && v.state === 'silent' ? (v.access === 'denied' ? 'blocked by the browser' : 'not running') : v.link && v.state === 'ready' ? `connected · ${v.nodes.length} node${v.nodes.length === 1 ? '' : 's'}` : label[v.state]}</span>
+      <span class="st" class:zero={v.link && v.state === 'ready' && (!v.nodes.length || v.old)}>{v.old ? `Link ${v.version || '(old)'}: update for pyro` : v.state === 'ready' && app.handedOver ? 'handed over' : v.state === 'ready' && heldSaid(b.host) ? heldSaid(b.host) : v.link && v.state === 'silent' ? (v.access === 'denied' ? 'blocked by the browser' : 'not running') : v.link && v.state === 'ready' ? `connected · ${v.nodes.length} node${v.nodes.length === 1 ? '' : 's'}` : label[v.state]}</span>
       {#if v.link && v.state === 'ready' && !app.locked}
         <select class="proto" value={v.proto} aria-label="Send as" title="sACN counts universes from 1: universe 0 here goes out as sACN universe 1" onchange={sendAs}>
           <option value="artnet">Art-Net</option><option value="sacn">sACN</option><option value="both">both</option><option value="own">per universe…</option></select>
@@ -203,6 +226,8 @@
       {/if}
       {#if v.state !== 'ready' && v.state !== 'reconnecting' && !v.alarmed && !v.link}<button class="primary sm" onclick={() => b.open()}>Connect</button>{/if}
       {#if v.link && v.state !== 'ready' && !app.locked}<button class="primary sm" data-popover-toggle aria-expanded={getOpen} onclick={() => (getOpen ? (getOpen = false) : openGet(true))}>Get Link</button>{/if}
+      <!-- (too old for the show's pyro nodes: the version on the pill and the way to the new one, R47-5) -->
+      {#if v.old && !app.locked}<button class="primary sm" data-popover-toggle aria-expanded={getOpen} title="LuxDMX Link {v.version} gets no pyro universe: {LINK_PYRO} or newer is needed" onclick={() => (getOpen ? (getOpen = false) : openUpdate())}>Update</button>{/if}
       {#if v.link && v.state === 'ready' && !v.nodes.length}
         <!-- (said on the pill, not only in its hover title: a touch screen and most beginners never see that, R42-11) -->
         {#if compact}<span class="zero-note" data-testid="link-no-nodes">{noNodes}</span>
@@ -217,9 +242,15 @@
 {/snippet}
 
 {#snippet getPanel()}
-  <div class="pop get" class:inline={compact} role="dialog" aria-label="Get LuxDMX Link" use:dismiss={() => (getOpen = false)}>
+  <div class="pop get" class:inline={compact} role="dialog" aria-label={updating ? 'Update LuxDMX Link' : 'Get LuxDMX Link'} use:dismiss={() => (getOpen = false)}>
+    {#if updating}
+      <h2 class="title">Update LuxDMX Link</h2>
+      <p class="hint" data-testid="link-update">This one is {updFrom || 'an old version'}: pyro needs {LINK_PYRO} or newer. Download the new one and run it: it stops the old one and takes its place, and starts when you log in as before. Nothing to remove first.</p>
+      {#if cameBack}<p class="blocked" role="alert" data-testid="link-came-back">LuxDMX Link came back as {cameBack}, the old one. Something else starts it again (a service or a startup entry of your own?): stop that one, then run the new file again.</p>{/if}
+    {:else}
     <h2 class="title">Get LuxDMX Link</h2>
     <p class="hint">A small helper that sends Art-Net and sACN from this computer (a browser can't). Run it once: it installs itself just for you (no admin), starts when you log in, and this page finds it.</p>
+    {/if}
     {#if linkAccess === 'denied'}
       <p class="blocked" role="alert" data-testid="link-blocked">Already running it? This browser blocks the page from reaching programs on this computer. In the site settings (the icon left of the address), allow <b>Apps on device</b> (older Chrome: <b>Local network access</b>); the page finds Link by itself then.</p>
     {:else if publicPage}
@@ -251,7 +282,7 @@
       </details>
       <p class="faint">Version {offer.m.version}. It isn't signed by Apple or Microsoft yet, which is why your system asks once.</p>
     {/if}
-    <p class="wait"><span class="dot"></span>Waiting for LuxDMX Link on this computer…</p>
+    <p class="wait"><span class="dot"></span>{updating ? `Waiting for LuxDMX Link ${LINK_PYRO} or newer…` : 'Waiting for LuxDMX Link on this computer…'}</p>
   </div>
 {/snippet}
 
