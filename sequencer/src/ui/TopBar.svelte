@@ -4,6 +4,7 @@
   import Icon from './Icon.svelte';
   import Devices from './Devices.svelte';
   import { app } from '../app.svelte';
+  import { isPyro } from '../model/pyro';
   import { tablist, ui, asPercent } from './ui.svelte';
   import NumField from './NumField.svelte';
   import { BUILD, holdUpdates, updateNow } from '../pwa';
@@ -313,8 +314,9 @@
   </button>
   {/if}
   {#if app.gatedMachines.length && (!app.locked || app.sfxArmed)}
+    {@const pyroSaid = app.gatedMachines.some((f) => isPyro(app.modes.get(f.id))) ? ' Pyro nodes: their jacks fire only from a GO on a cue that has them, with the node armed in its own page.' : ''}
     <button class="arm" class:armed={app.sfxArmed} class:holding aria-pressed={app.sfxArmed} aria-label="Machines armed"
-            title={app.sfxArmed ? 'Confetti, flames, sparks and CO2 can fire, winches move. Click to make them safe.' : app.output === 'live' ? 'Confetti, flames, sparks and CO2 send nothing, winches stay where they are (the stage view still shows them). Hold to arm.' : 'Confetti, flames, sparks and CO2 send nothing, winches stay where they are. Blind: go on stage first to arm them.'}
+            title={(app.sfxArmed ? 'Confetti, flames, sparks and CO2 can fire, winches move. Click to make them safe.' : app.output === 'live' ? 'Confetti, flames, sparks and CO2 send nothing, winches stay where they are (the stage view still shows them). Hold to arm.' : 'Confetti, flames, sparks and CO2 send nothing, winches stay where they are. Blind: go on stage first to arm them.') + pyroSaid}
             onpointerdown={holdStart} onpointerup={holdEnd} onpointerleave={holdEnd} onpointercancel={holdEnd}
             onkeydown={armKey} onkeyup={holdEnd} onclick={armClick}>
       <Icon name="sfx" size={14} /><span class="txt">{app.sfxArmed ? 'ARMED' : 'Safe'}</span>

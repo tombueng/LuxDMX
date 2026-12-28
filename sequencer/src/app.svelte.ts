@@ -1192,7 +1192,9 @@ class App {
   }
   // the show's machines that wait for arming
   // (and the winches: they move only while armed)
-  get gatedMachines() { return this.show.fixtures.filter((f) => { const m = this.modes.get(f.id); return !!m?.laser || !!m?.channels.some((c) => isGated(c.attr) || isHeld(c.attr)); }); }
+  // (a pyro node too, R47-1: the safety only goes up while the machines are armed, and a show with
+  // nothing but a node had no Arm button at all, so no jack could ever fire)
+  get gatedMachines() { return this.show.fixtures.filter((f) => { const m = this.modes.get(f.id); return !!m?.laser || isPyro(m) || !!m?.channels.some((c) => isGated(c.attr) || isHeld(c.attr)); }); }
   // a copy of these frames with these attributes made safe (output/safe.ts)
   private zeroed(frames: Map<number, Uint8Array>, which: (attr: string) => boolean) {
     return zeroedFrames(frames, this.show.fixtures, (f) => this.modes.get(f.id), which);
