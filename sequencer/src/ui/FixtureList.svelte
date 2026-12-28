@@ -232,7 +232,7 @@
     </div>
   {:else}
     {#if app.show.fixtures.length > 12 || filter}
-      <input class="filter" type="search" bind:value={filter} placeholder="Filter: name, type, 2.17 or #5" aria-label="Filter fixtures" />
+      <input class="filter" data-selects type="search" bind:value={filter} placeholder="Filter: name, type, 2.17 or #5" aria-label="Filter fixtures" />
     {/if}
     <ul class="olist" tabindex="0" role="listbox" aria-label="Fixtures" aria-multiselectable="true" bind:this={listEl}
         aria-activedescendant={app.selected.length && app.show.fixtures.some((f) => f.id === app.selected[app.selected.length - 1] && shown(f)) ? `fixopt-${app.selected[app.selected.length - 1]}` : undefined}
@@ -244,7 +244,7 @@
         {@const t = app.types.get(f.typeId)}
         {@const risk = app.modeOf(f.id)?.laser ? 'hazard' : riskOf(app.modeOf(f.id)?.channels.map((c) => c.attr) ?? [])}
         <!-- svelte-ignore a11y_click_events_have_key_events (the listbox handles the keys) -->
-        <li class="oitem" class:sel={app.selected.includes(f.id)} class:clash={clash.has(f.id) || pastEnd.has(f.id)} class:absent={!!f.absent} role="option" id="fixopt-{f.id}" aria-selected={app.selected.includes(f.id)} data-id={f.id}
+        <li class="oitem" class:sel={app.selected.includes(f.id)} class:clash={clash.has(f.id) || pastEnd.has(f.id)} class:absent={!!f.absent} role="option" id="fixopt-{f.id}" aria-selected={app.selected.includes(f.id)} data-id={f.id} data-selects
             class:drop-before={dropAt?.index === i && !dropAt.after} class:drop-after={dropAt?.index === i && dropAt.after}
             draggable="true" ondragstart={(e) => dragStart(e, f.id)} ondragover={(e) => dragOver(e, i)} ondrop={drop}
             ondragend={() => { drag = null; dropAt = null; }}

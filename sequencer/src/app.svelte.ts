@@ -192,6 +192,17 @@ export { newId };
 let loadError = '';
 let fromLocal = false;
 let tabOnly = false;          // (the tab's show isn't the one localStorage names: see init)
+// (the show as it's loaded, as text, made before it's a $state: the same text as through its
+// proxies, 30 ms instead of 600 on a 5 MB show; the pieces of that are made in the background, R46-9)
+// (what the constructor did to it first is done here: the box of a dev build, `meta.changed` kept aside)
+let firstText = '', firstChanged: string | undefined;
+function firstShow(): Show {
+  const s = rawTypes(loadShow());
+  if (DEFAULT_DEVICE && !s.outputs.devices.length) s.outputs.devices.push({ host: DEFAULT_DEVICE });
+  firstChanged = s.meta.changed; delete s.meta.changed;
+  firstText = JSON.stringify(s);
+  return s;
+}
 function loadShow(): Show {
   let text: string | null = null;
   try {
@@ -221,7 +232,7 @@ async function micAllowed(): Promise<boolean> {
 // (Backspace never goes back to the dark the night started in, R45-9)
 const notDarkStart = (m: Moment, first: boolean) => !(first && isDarkStart(m));
 class App {
-  show = $state<Show>(rawTypes(loadShow()));
+  show = $state<Show>(firstShow());
   showId = $state(storedId() ?? newId('s'));
   shows = $state<ShowMeta[]>([]);              // everything saved in this browser
   // the browser keeps the shows for good (true), may clear them one day (false), or can't say (null)
@@ -732,7 +743,7 @@ class App {
   // somebody clicked or typed: a long gap before it starts a new session (R38-8)
   activity(now = Date.now()) { this.versions.touch(now); this.rota.touch(now); }
   // Undo starts from the show as it is now (another show, a demo that has just set itself up)
-  forgetUndo() { this.history.reset(this.showJson()); this.canUndo = false; this.canRedo = false; }
+  forgetUndo(text = this.showJson()) { this.history.reset(text); this.canUndo = false; this.canRedo = false; }
   private recentUnis = new Map<number, number>();   // universe -> last time something was patched/driven there
   // The show's text as of the last step (what the next save compares with). Set from outside a step
   // (a quiet save, a show settled as it opens): the steps next to it are made again against it.
@@ -818,11 +829,12 @@ class App {
     if (DEFAULT_DEVICE && !this.show.outputs.devices.length) this.show.outputs.devices.push({ host: DEFAULT_DEVICE });
     this.bridges = this.show.outputs.devices.map((d) => this.makeBridge(d.host));
     this.currentList = this.show.cueLists[0]?.id ?? '';
-    this.changedAt = this.show.meta.changed || this.show.meta.modified || this.changedAt;
+    this.changedAt = firstChanged || this.show.meta.changed || this.show.meta.modified || this.changedAt;
     delete this.show.meta.changed;
-    this.lastSnap = this.showJson();
+    this.lastSnap = firstText || this.showJson();
     CURRENT_SHOW.set(this.showId); TAB_SHOW.set(this.showId);
-    this.thread.start(this.engine, () => this.show, this.showText);
+    this.thread.start(this.engine, () => this.show, this.showText, this.lastSnap);
+    this.showText.warm();
     // (the thread's frame failing while this page's doesn't: said, its look went on with the machines off)
     this.thread.onPyro = (s, log) => this.pyro.onThread(s, log);
     this.thread.onBroken = (why) => ui.warn(`The DMX output hit a problem (${why}): the page sends on its own now, the show goes on. A reload when there's a moment starts it afresh.`, 20000);
@@ -876,7 +888,9 @@ class App {
       if (!t?.closest) return false;
       // (and a view's tab: switching views changes nothing in the show)
       // (or saves by itself: Record makes its own undo step, and its own save)
-      if (t.closest('[data-plays], [data-saves], button.go, button.bo, button.tile:not(.editing), .top .modes [role="tab"]')) return true;
+      // (or only picks: a tab, a row of the fixture list, the list's filter, All and None on the
+      // stage. On a 5 MB show the compare it booked was half a second after every such click, R46-1)
+      if (t.closest('[data-plays], [data-saves], [data-selects], [role="tab"], button.go, button.bo, button.tile:not(.editing)')) return true;
       return e.type === 'keyup' && (e as KeyboardEvent).code === 'Space' && !t.closest('input, textarea, select, [contenteditable]');
     };
     for (const ev of ['input', 'change', 'pointerup', 'keyup', 'drop'])
@@ -2792,6 +2806,7 @@ class App {
     const rest = this.show.fixtures.filter((f) => !ids.includes(f.id));
     const at = Math.max(0, Math.min(rest.length, to - this.show.fixtures.slice(0, to).filter((f) => ids.includes(f.id)).length));
     this.show.fixtures = [...rest.slice(0, at), ...moving, ...rest.slice(at)];
+    this.markDirty(0);            // (saved itself: a row's pointerup books nothing, R46-1)
   }
   async copyFixtures(ids = this.selected) {
     const items = this.show.fixtures.filter((f) => ids.includes(f.id));
@@ -5604,7 +5619,7 @@ class App {
     // the output thread gets the show that's open now, at once (its text was just made for undo).
     // (It got it with the next frame, unless a save of the old show came in between: then it kept
     // the old one until the next edit, the box dark and the screen saying Sending, review 28.)
-    this.thread.showJsonIs(this.lastSnap, true);
+    this.thread.showJsonIs(this.lastSnap, true, true);
   }
   private replaceShowNow(s: Show, opt: { boxes?: 'connected' } = {}) {
     void this.flushSave();                     // the show going: its last save written first, as it is
@@ -5636,11 +5651,14 @@ class App {
     const keep = new Set(s.outputs.devices.map((d) => d.host));
     for (const b of this.bridges) if (!keep.has(b.host)) b.close();
     this.engine.forget();
-    this.show = rawTypes(s);
+    // (its text from the plain show, before it's a $state: R46-9; the pieces come in the background)
+    const text = JSON.stringify(rawTypes(s));
+    this.show = s;
     this.bridges = s.outputs.devices.map((d) => this.bridges.find((b) => b.host === d.host) ?? this.makeBridge(d.host));
     this.currentList = s.cueLists[0]?.id ?? '';
     this.selected = []; this.programmer = {};
-    this.forgetUndo();
+    this.forgetUndo(text);
+    this.showText.warm();
     this.rev++;
     if (s.pages.some((p) => p.locked)) this.view = 'live';     // a show locked for the service opens on its page
     this.keepOutput();

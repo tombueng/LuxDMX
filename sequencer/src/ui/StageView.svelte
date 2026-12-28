@@ -445,8 +445,8 @@
       <span class="sep"></span>
       <!-- (together: Invert alone took a row of its own beside the 3D) -->
       <span class="tset" role="group" aria-label="Selection" use:roving>
-      <button class="ghost" onclick={() => app.selectAll()} aria-label="Select all">All</button>
-      <button class="ghost" onclick={() => app.selectNone()} aria-label="Select none">None</button>
+      <button class="ghost" data-selects onclick={() => app.selectAll()} aria-label="Select all">All</button>
+      <button class="ghost" data-selects onclick={() => app.selectNone()} aria-label="Select none">None</button>
       <button class="ghost" onclick={invert} title="Invert the selection">Invert</button>
       <!-- (always there, greyed out under two: coming and going they wrapped the toolbar and the plan jumped) -->
       {#if !readonly}

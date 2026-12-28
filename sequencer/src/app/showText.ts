@@ -81,6 +81,45 @@ export class ShowText {
   private objs = new WeakMap<object, { p: Piece; now: () => unknown }>();
   private own(p: Piece, v: unknown, now: () => unknown) { if (v && typeof v === 'object') this.objs.set(v, { p, now }); }
 
+  // The thread was given the whole show as text (a show opened, the start): every piece goes to it
+  // again with the next parts()
+  sentWhole() { this.held.clear(); }
+  // The pieces made ahead, a few at a time between frames (R46-9): a show just opened has none, and
+  // the first text of a 5 MB show made them all at once (600 ms, the page frozen at the start and
+  // when a show opens). Its text is known then (made from the plain show, before it's a $state), so
+  // nothing waits for them; a text asked for meanwhile makes the rest itself.
+  private warmJob = 0;
+  warm(sliceMs = 6, gapMs = 16) {
+    const job = ++this.warmJob, todo: (() => unknown)[] = [];
+    untrack(() => {
+      const s = this.show() as unknown as Obj;
+      for (const k of Object.keys(s)) {
+        if (k !== 'cueLists' || !Array.isArray(s.cueLists)) { todo.push(() => val(this.topPiece(k))); continue; }
+        for (const l of s.cueLists as Obj[]) {
+          if (l === null || typeof l !== 'object' || Array.isArray(l)) continue;
+          for (const lk of Object.keys(l)) {
+            if (lk === 'cues' && Array.isArray(l.cues)) { for (const c of l.cues as unknown[]) if (c !== null && typeof c === 'object') todo.push(() => val(this.cue(c))); }
+            else todo.push(() => val(this.field(l, lk)));
+          }
+        }
+      }
+    });
+    let i = 0;
+    const step = () => {
+      if (job !== this.warmJob) return;
+      const t = performance.now();
+      untrack(() => { while (i < todo.length && performance.now() - t < sliceMs) todo[i++](); });
+      if (i < todo.length) setTimeout(step, gapMs);
+    };
+    setTimeout(step, 0);
+    return () => i >= todo.length;
+  }
+  private topPiece(k: string): Piece {
+    let p = this.top.get(k);
+    if (!p) { p = piece(() => JSON.stringify((this.show() as unknown as Obj)[k])); this.top.set(k, p); }
+    return p;
+  }
+
   private field(o: object, k: string): Piece {
     let m = this.fields.get(o);
     if (!m) { m = new Map(); this.fields.set(o, m); }
@@ -141,9 +180,7 @@ export class ShowText {
         out?.layout.push(['cueLists', lists]);
         continue;
       }
-      let p = this.top.get(k);
-      if (!p) { p = piece(() => JSON.stringify((this.show() as unknown as Obj)[k])); this.top.set(k, p); }
-      const v = val(p);
+      const p = this.topPiece(k), v = val(p);
       if (v === undefined) continue;
       this.own(p, s[k], () => (this.show() as unknown as Obj)[k]);
       this.note(p, v, out); out?.layout.push([k, p.id]);

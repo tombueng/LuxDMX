@@ -693,7 +693,7 @@ test('two boxes, one gone: the bar names its universes and the box by its addres
   } finally { try { process.kill(-box2.pid!); } catch { /* gone */ } }
 });
 
-// Playing the show isn't editing it: GO, Space and a Live button don't book a compare of the whole
+// Playing the show isn't editing it, nor is picking: GO, Space, a Live button, a list row, a tab don't book a compare of the whole
 // show afterwards (on the big demo a tenth of a second after every GO); a click that may edit does.
 test('GO, Space and Live buttons book no save; a click that may edit does', async ({ page }) => {
   await openConnected(page);
@@ -712,6 +712,14 @@ test('GO, Space and Live buttons book no save; a click that may edit does', asyn
   expect(await pending()).toBe(false);
   await page.locator('.top .modes').getByRole('tab', { name: 'Program' }).click();
   await page.waitForTimeout(600);
+  // (only picking books nothing either, R46-1: a row of the fixture list, a side tab, All and None)
   await page.locator('.fl li.oitem').first().click();
+  await page.locator('.side .tabs').getByRole('tab', { name: 'Groups' }).click();
+  await page.locator('.side .tabs').getByRole('tab', { name: 'Fixtures' }).click();
+  await page.getByRole('button', { name: 'Select all' }).click();
+  await page.getByRole('button', { name: 'Select none' }).click();
+  expect(await pending()).toBe(false);
+  await page.evaluate(() => { const a = (window as any).__luxdmx; a.selected = [a.show.fixtures[0].id]; });
+  await page.locator('.prog .quick').getByRole('button', { name: 'Full' }).click();
   expect(await pending()).toBe(true);                                         // (a click that may change something)
 });

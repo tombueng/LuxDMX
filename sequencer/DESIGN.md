@@ -753,7 +753,7 @@ row scrolls clear of it. Not while the page is edited. A play (R36-10) gets GO a
 (a theatre tablet rests where the bar is, so no Fog and no one-tap Blackout under the hand);
 Blackout stays once, in the GO strip, with the lock's hold.
 
-## A big show and the output thread (R46-1, R46-4, R46-5)
+## A big show and the output thread (R46-1, R46-4, R46-5, R46-9, R46-11)
 
 The show lives in a Svelte `$state`, so every read goes through a proxy. On the review's rig (173
 lights, 8 universes, 300 cues with every light, 4.9 MB as text) `JSON.stringify(app.show)` takes
@@ -784,6 +784,16 @@ swaps it in between two frames. So a frame is always from one whole version of t
 half of an edit. A command (a GO, Blind, a pyro window: anything but the beat's steering) first
 finishes what's pending, so a GO right after an edit plays the edited show, as before.
 
+**A show as it opens** (R46-9): its text is made from the plain show before it becomes a `$state`
+(30 ms, not the 600 of the first walk through the proxies), and that's the undo history's top, the
+thread's first show (sent whole, `{t:'show'}`) and what the first checkpoint compares with; the
+pieces are made in the background after that (`ShowText.warm`, 6 ms at a time between frames, about
+two seconds on the big rig). A text asked for before that makes the rest itself.
+
+**Clicks that only pick** (R46-1) book no compare: a tab, a row of the fixture list, its filter, All
+and None on the stage (`data-selects`, next to `data-plays` and `data-saves`). Moving rows saves
+by itself (`moveFixtures`), not through the pointerup it ends with.
+
 **The fixture list's swatches** (R46-11) are taken from the stage 8 times a second (`FixtureList.svelte`
 `takeSwatches`), and a row is drawn again only when its own colour or level changed: every row on
 every frame was 173 rows at 40 to 60 Hz while a chase ran. The plan and the 3D still draw every
@@ -796,10 +806,11 @@ Measured (review 46 probes, headless, 2 fake boxes, 8 universes at 40 Hz, ten re
 | longest gap on the wire during edits (25 ms beat) | 86-88 ms | 30-32 ms |
 | making the text of an unchanged show (checkpoint) | 482 ms | 17 ms |
 | checkpoint after a rename | 477 ms | 45 ms |
-| a click in the fixture list: longest task | 488 ms | under 50 ms (none counted) |
 | Ctrl+Z after an edit (input to paint) | 1752 ms | 440 ms |
 | Record (input to paint) | 784 ms | 336 ms |
 | Program, 2D, three effects playing: frames a second, long tasks in 5 s | 39-43, 1-20 | 57, 0 |
+| reload to the fixture list (long tasks meanwhile) | 6.4 s (4.7 s) | 3.2-3.8 s (2.9 s) |
+| a click on a light in the list: longest task | 488 ms | none over 50 ms |
 
 ## Busking safety and determinism (R45)
 

@@ -139,3 +139,27 @@ describe('what the pieces answer without the proxies (R46-4)', () => {
     expect(app.showJson()).toBe(JSON.stringify(app.show));
   });
 });
+
+describe('a show as it opens (R46-9)', () => {
+  it("its text is the plain show's, the same as through the proxies; the pieces made in the background", async () => {
+    const app = await rig();
+    expect(app.lastSnap).toBe(JSON.stringify(app.show));
+    const { ShowText } = await fresh();
+    const st = new ShowText(() => app.show);
+    const done = st.warm(1, 0);
+    for (let i = 0; i < 200 && !done(); i++) await new Promise((r) => setTimeout(r, 1));
+    expect(done()).toBe(true);
+    expect(st.text()).toBe(JSON.stringify(app.show));
+    // a show opened: its text from the plain one, Undo has nothing, the text through the pieces agrees
+    const s = JSON.parse(JSON.stringify(app.show)); s.meta.name = 'Other'; s.cueLists[0].name = 'Opened';
+    app.replaceShow(s);
+    expect(app.lastSnap).toBe(JSON.stringify(app.show));
+    expect(app.showJson()).toBe(app.lastSnap);
+    expect(app.canUndo).toBe(false);
+  });
+  it('the app as it starts: its first text is the show as it is', async () => {
+    const { app } = await freshApp();
+    expect(app.lastSnap).toBe(JSON.stringify(app.show));
+    expect(app.showJson()).toBe(app.lastSnap);
+  });
+});

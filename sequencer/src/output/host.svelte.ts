@@ -62,7 +62,8 @@ export class OutputThread {
   // the show's pieces (app/showText.ts): the thread gets only the ones that changed (R46-5)
   private text: ShowText | null = null;
   private layoutSent = '';
-  start(engine: Engine, getShow: () => Show, text?: ShowText): boolean {
+  // (first: the show's text as it starts, sent whole)
+  start(engine: Engine, getShow: () => Show, text?: ShowText, first?: string): boolean {
     this.getShow = getShow;
     this.text = text ?? null;
     if (typeof Worker === 'undefined') return false;
@@ -70,6 +71,7 @@ export class OutputThread {
     this.w.onmessage = (e: MessageEvent<FromThread>) => this.heard(e.data);
     this.w.onerror = () => { this.w?.terminate(); this.w = null; };      // (the page goes on sending)
     this.post({ t: 'init', origin: performance.timeOrigin, page: PAGE_ID, shift: engineShift() });
+    if (first && this.text) this.sendWhole(first);
     this.wrap(engine);
     return true;
   }
@@ -157,9 +159,18 @@ export class OutputThread {
   // the show is as it is now (app.checkpoint, Undo, Record): what changed goes over, if anything did.
   // `current`: nothing changed since, no need to look again on the next frame. (`json`: the show's
   // text, where there's no piece by piece copy of it)
-  showJsonIs(json: string, current = false) {
+  // (whole: the thread gets the show as one text, not its pieces: a show just opened, R46-9)
+  showJsonIs(json: string, current = false, whole = false) {
     if (current) this.showDirty = false;
-    this.sendShow(undefined, json);
+    if (whole && this.text) this.sendWhole(json); else this.sendShow(undefined, json);
+  }
+  // (the show as one text: the thread reads it whole, and gets every piece with the next parts();
+  // made from the plain show, the page needn't walk its pieces for it)
+  private sendWhole(json: string) {
+    if (!this.w) return;
+    this.sentOnce = true; this.layoutSent = ''; this.showDirty = false;
+    this.text?.sentWhole();
+    this.post({ t: 'show', json });
   }
   private sentOnce = false;
   private sendShow(show = this.getShow(), json?: string) {
