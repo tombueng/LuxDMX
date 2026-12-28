@@ -1,4 +1,4 @@
-// Pyro, LuxDMX Link itself (built from link/, 1.6.1) against the stand-in fleet, no browser: pages
+// Pyro, LuxDMX Link itself (built from link/, 1.6.2) against the stand-in fleet, no browser: pages
 // are plain WebSocket clients here, so each case says exactly what reaches the node. The second pyro
 // review's Link cases (PZ-1, PZ-5, PZ-6) and the fleet's own rules from the firmware notes (gaps in
 // the stream, coalescing edges, "already fired"):

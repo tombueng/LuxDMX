@@ -8,7 +8,7 @@
   import Icon from './Icon.svelte';
   import { app } from '../app.svelte';
   import { rig } from '../rdm/rig.svelte';
-  import { STATUS_LEVEL, type RdmDevice } from '../rdm/types';
+  import { sensorSaid, STATUS_LEVEL, type RdmDevice } from '../rdm/types';
   import type { DeviceCheck, Fix } from '../rdm/match';
 
   let { onclose }: { onclose: () => void } = $props();
@@ -141,8 +141,8 @@
             </span>
             <span class="health">
               {#each d.sensors.slice(0, 2) as s (s.name)}
-                <span class="sensor" title="{s.name}: {s.value} {s.unit} (lowest {s.lo}, highest {s.hi})">
-                  <small>{s.name}</small><b>{s.value}{s.unit === 'C' ? '°C' : ` ${s.unit}`}</b>
+                <span class="sensor" title="{s.name}: {sensorSaid(s)} (lowest {sensorSaid(s, s.lo)}, highest {sensorSaid(s, s.hi)})">
+                  <small>{s.name}</small><b>{sensorSaid(s)}</b>
                   <svg viewBox="0 0 60 16" class="spark" aria-hidden="true"><polyline points={spark(d.uid, s.name, rig.historyRev)} /></svg>
                 </span>
               {/each}

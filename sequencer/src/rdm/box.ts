@@ -20,7 +20,7 @@ export function fromBox(via: string, j: unknown): { devices: RdmDevice[]; scan: 
     if (!isUid(d.uid)) continue;
     const sensors: RdmSensor[] = (Array.isArray(d.sensors) ? d.sensors : []).map((s) => {
       const x = s as Record<string, unknown>;
-      return { name: str(x.name) || 'Sensor', value: num(x.value), lo: num(x.lo), hi: num(x.hi), unit: str(x.unit), type: num(x.type), ...(typeof x.num === 'number' ? { num: x.num } : {}) };
+      return { name: str(x.name) || 'Sensor', value: num(x.value), lo: num(x.lo), hi: num(x.hi), unit: str(x.unit), type: num(x.type), ...(typeof x.num === 'number' ? { num: x.num } : {}), ...(typeof x.prefix === 'number' && Number.isInteger(x.prefix) && Math.abs(x.prefix) <= 24 ? { prefix: x.prefix } : {}) };
     });
     const messages: RdmMessage[] | undefined = Array.isArray(d.messages)
       ? d.messages.map((m) => { const x = m as Record<string, unknown>; return { n: num(x.n), type: num(x.type), id: num(x.id), d1: num(x.d1), d2: num(x.d2), text: str(x.text), at: num(x.at) }; })

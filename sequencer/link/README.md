@@ -42,6 +42,13 @@ Opening it again while Link runs just shows the page. A newer download stops the
 takes its place (an older one leaves a newer Link alone). The installed copy writes a short log,
 `link.log`, next to itself.
 
+**Updating** is the same: download the new file and open it. It asks the running Link to stop,
+copies itself over it and starts, with the same autostart as before; nothing to stop or remove by
+hand. From 1.6.2 it checks that the Link answering afterwards really is the new version: an old
+one that something else starts again (a service of your own with a restart, a startup entry you
+made) takes the port back first, and then it says so ("the old LuxDMX Link 1.4.0 came back and
+runs instead of 1.6.2") instead of "installed". Stop that one, then open the new file again.
+
 ## The first time: the warnings
 
 Link isn't signed with an Apple or Microsoft certificate yet (that needs paid developer accounts),
@@ -140,6 +147,9 @@ uninstall, the status page, the Host and origin checks) and `e2e/link.spec.ts` i
   reaches a pyro node: a pyro universe nobody holds isn't sent at all (not as `auto` from a page
   that has lights on it), no other route sends to a pyro node's address, and when a universe is let
   go (or its page goes) Link sends three frames of zeros to its nodes first.
+- A sensor's unit prefix (E1.20 table A-14) goes to the page as a power of ten, `prefix` (1.6.2):
+  the node's VSYS of 12000 with the milli prefix is 12 V. Before 1.6.2 the prefix was dropped and a
+  page could only guess.
 
 ## Safety
 

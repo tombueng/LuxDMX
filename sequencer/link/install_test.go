@@ -179,6 +179,15 @@ func TestInstallTrouble(t *testing.T) {
 	if _, err := r.in.setup(); err == nil || r.in.installed() {
 		t.Fatal("went on although the old one runs")
 	}
+	// an old Link started again by something else (a service with a restart) takes the port back:
+	// not said as installed, said what happened (R47-5)
+	r = newRig(t, "linux")
+	r.running = "1.4.0"
+	r.in.quit = func() error { r.quits++; r.running = ""; return nil }
+	r.in.start = func(string) error { r.running = "1.4.0"; return nil }
+	if msg, err := r.in.setup(); err == nil || !strings.Contains(err.Error(), "the old LuxDMX Link 1.4.0 came back") || strings.Contains(msg, "installed") || len(r.opens) != 0 {
+		t.Fatalf("an old one back said %q, %v", msg, err)
+	}
 	// started, but never answers
 	r = newRig(t, "linux")
 	r.in.start = func(string) error { return nil }

@@ -7,7 +7,7 @@
   import { app } from '../app.svelte';
   import { ui } from './ui.svelte';
   import { rig } from '../rdm/rig.svelte';
-  import { STATUS_LEVEL } from '../rdm/types';
+  import { sensorSaid, STATUS_LEVEL } from '../rdm/types';
   import type { Fix } from '../rdm/match';
 
   let { id }: { id: string } = $props();
@@ -47,7 +47,7 @@
       <dt>Mode</dt><dd class:off={match?.problems.includes('mode')}>{modeName}, {d.footprint} ch{d.modes > 1 ? ` (${d.mode} of ${d.modes})` : ''}
         {#if match?.problems.includes('mode')}<small>(the patch has {n})</small>{/if}</dd>
       <dt>Label</dt><dd>{d.label || '(none)'}</dd>
-      <dt>Health</dt><dd class="h {health.level}">{health.text}{#each d.sensors.slice(0, 3) as s (s.name)} · {s.name} {s.value}{s.unit === 'C' ? ' °C' : ` ${s.unit}`}{/each}</dd>
+      <dt>Health</dt><dd class="h {health.level}">{health.text}{#each d.sensors.slice(0, 3) as s (s.name)} · {s.name} {sensorSaid(s, s.value, ' ')}{/each}</dd>
     </dl>
     {#if match?.problems.includes('clash')}<p class="err small">It shares channels with another light on the rig.</p>{/if}
     <div class="acts">

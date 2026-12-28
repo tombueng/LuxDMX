@@ -147,7 +147,7 @@ export function openFireworksType(): FixtureType {
 }
 
 // ---- RDM: is this device a node, and what do its sensors say
-export interface PyroRdm { uid: string; maker: string; modelId: number; sensors: { name: string; value: number; num?: number }[]; footprint?: number }
+export interface PyroRdm { uid: string; maker: string; modelId: number; sensors: { name: string; value: number; num?: number; prefix?: number; unit?: string }[]; footprint?: number }
 export const isOpenFireworks = (d: Pick<PyroRdm, 'maker' | 'modelId'>) => d.maker.trim() === RDM_LABEL && d.modelId === RDM_MODEL;
 // a sensor by its number (Link 1.5 says it; an older read gives them in order)
 function sensor(d: PyroRdm, n: number) { return d.sensors.find((s) => s.num === n) ?? (d.sensors.every((s) => s.num === undefined) ? d.sensors[n] : undefined); }
@@ -172,10 +172,13 @@ export function fromHex(h: unknown): number[] | undefined {
 // a refused SET because the node is armed (its NACK reason, as Link 1.5 says it)
 export const isWriteProtect = (r: { ok: boolean; error?: string; nack?: number }) => !r.ok && (r.nack === NR_WRITE_PROTECT || /write.?protect/i.test(r.error ?? ''));
 export const ARMED_NO_SET = 'the node is armed: disarm it in its own page to change the address';
+// a voltage sensor in mV: with its prefix as Link 1.6.2 says it (milli: as it is; none: volts), an older
+// Link drops the prefix and the node's sensor is in mV (its interface doc), so taken as that
+const mv = (s: PyroRdm['sensors'][number] | undefined) => (s === undefined ? undefined : s.prefix === undefined || s.unit !== 'V' ? s.value : Math.round(s.value * 10 ** (s.prefix + 3)));
 export function healthOf(d: PyroRdm): NodeHealth {
   const st = sensor(d, SENSOR_STATE)?.value;
   const jacks = Array.from({ length: JACKS }, (_, i) => { const v = sensor(d, SENSOR_J1 + i)?.value; return v === undefined ? undefined : JACK_STATE[v] ?? 'unknown'; });
-  return { state: st === undefined ? undefined : NODE_STATE[st] ?? undefined, vsys: sensor(d, SENSOR_VSYS)?.value, vfire: sensor(d, SENSOR_VFIRE)?.value, temp: sensor(d, SENSOR_TEMP)?.value, jacks, from: 'sensors' };
+  return { state: st === undefined ? undefined : NODE_STATE[st] ?? undefined, vsys: mv(sensor(d, SENSOR_VSYS)), vfire: mv(sensor(d, SENSOR_VFIRE)), temp: sensor(d, SENSOR_TEMP)?.value, jacks, from: 'sensors' };
 }
 
 // Pyro nodes whose 26 channels overlap in the patch: the node ignores both (v0.2a), so neither fires

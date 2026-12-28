@@ -256,6 +256,20 @@ func (in *installer) until(st int) bool {
 	return false
 }
 
+// the version answering on the port, once it's this one (or the wait is over: whatever answers then)
+func (in *installer) versionNow() string {
+	ver := ""
+	for t := time.Now(); ; time.Sleep(100 * time.Millisecond) {
+		st, v := in.probe()
+		if st == linkOurs {
+			ver = v
+		}
+		if ver == version || time.Since(t) >= in.wait {
+			return ver
+		}
+	}
+}
+
 // "1.10.0" is newer than "1.9.2"
 func newer(a, b string) bool {
 	pa, pb := strings.Split(a, "."), strings.Split(b, ".")
@@ -358,6 +372,12 @@ func (in *installer) setup() (string, error) {
 	}
 	if !in.until(linkOurs) {
 		return "", fmt.Errorf("installed in %s, but it didn't start answering on port %d", in.p.dir(), in.port)
+	}
+	// (the one answering must be this version: an old Link that something else starts again, a
+	// service of someone's own with a restart, takes the port back before the new one gets it. Then
+	// it isn't installed as far as the person can tell, and saying so is the only honest answer)
+	if got := in.versionNow(); got != version {
+		return "", fmt.Errorf("the new file is copied to %s, but the old %s %s came back and runs instead of %s: something else starts it again (a service or a startup entry of your own?). Stop that one, then run this file again", in.p.dir(), appName, got, version)
 	}
 	in.open(in.statusURL() + "?installed")
 	return fmt.Sprintf("%s %s is installed in %s\nIt starts by itself when you log in.\nRunning: %s\nYou can close this window.", appName, version, in.p.dir(), in.statusURL()), nil
