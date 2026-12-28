@@ -23,6 +23,7 @@ class Ui {
   modal = $state<ModalName | null>(null);   // the one big dialog that's open
   noteBox = $state<{ at: { list: string; cue: string; label: string } | null } | null>(null);   // a designer's note being taken (ui/NoteBox.svelte)
   boxHints = $state<string[]>([]);            // boxes offered in the add form, a tap fills the address (R43-9)
+  learnAsk = $state(0);                       // counts up: Live asks to learn a small controller (a MIDI pad's hint, R45-5)
   askBox = $state(0);                         // counts up: the boxes' add form opens (ui/Devices.svelte)
   // the screen-awake request (App.svelte, R42-4): 'none' this browser has none, 'refused' it said no
   // (battery saver, Low Power Mode, a Home Screen app on an older iPad); '' it holds or isn't asked

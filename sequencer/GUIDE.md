@@ -282,6 +282,10 @@ graphics driver, a VM: it drew one frame a second and GO came late); the 3D butt
    its part in every look, its groups and its effects. Otherwise they stay dark until you set them.
    A light duplicated or pasted gets the same offer in the toast (**Do what PAR 1 does**). A light
    from the library starts in a mode with a dimmer: set the real light to the same mode in its menu.
+   **Show it off** on Live (R45-7) doesn't load a song or make a sound: it's the room, maybe with a
+   band playing. It makes looks when Live has fewer than two (the DJ's on heads or bars with no band
+   about), and switches the Autopilot on through them, following the music when ♪ can listen. Your
+   keys still play (P stops the Autopilot, the looks, Backspace) and Undo takes the looks back.
    **Show it off** (in the stage's header while nothing is placed on the song yet, or Ctrl+K; never on a locked page): a
    little show on whatever is patched, right now. It makes looks if there are none, places them on
    the demo beat's parts (your own song if one is loaded), switches to 3D (on the small pub stage when it's a few lights and no room was picked) and plays. Undo takes the
@@ -304,7 +308,11 @@ graphics driver, a VM: it drew one frame a second and GO came late); the 3D butt
    settings): 4 beats is one bar whatever the tempo, 1.9 s at 128 and 2.5 s at 96, and the card says
    *4 b*. A 1-bar Auto GO with 4-beat fades lands every look fully before the next one. Or let it start you off: an empty cue list offers **starter looks for my rig** (warm
    and cool washes, sunset and ocean gradients across the stage, two-colour splits, a party look
-   with a rainbow), made from what your lights can do; one Undo takes them away again.
+   with a rainbow), made from what your lights can do; one Undo takes them away again. With moving
+   heads they aim too: fanned out in Sunset and Party, crossed in Red and blue, up over the crowd in
+   Purple haze, and moving in some (a slow drift, a sweep, a circle; Party has the rainbow and the
+   circle). The same rig makes the same looks every time. Live with no looks at all has **Make
+   starter looks** on its GO bar.
    A look in a list of moods sets the lights it has and leaves the rest as they are, so it can look
    different after different ones. Record says when that's the case (**Dark in it** switches the
    others off in this look, at once when it's on stage), its button on Live says "4 of 12 lights", and a right-click on the cue
@@ -330,7 +338,12 @@ graphics driver, a VM: it drew one frame a second and GO came late); the 3D butt
    A pad remembers the device it was learned from, so a keyboard or stage piano on the same
    computer and channel doesn't play the page. A very soft note (velocity under 10: crosstalk, a key
    brushed) is no press. Foot switches that send a program change learn too (a press each time). A
-   pad that isn't on a button yet is said once, never for a device nothing was learned from.
+   pad that isn't on a button yet is said once, never for a device nothing was learned from, with
+   a **Learn…** button. **Learn a small controller (8 pads, 8 knobs)** (R45-5, in the MIDI menu) asks
+   what goes on the pads: GO, Blackout, Autopilot, Drop and the first four looks (or eight looks), and
+   puts the Master, effect speed and size, the tempo and the lists' levels on the knobs; whatever the
+   page doesn't have yet is added to it. A knob has to be turned a good bit to be learned (one
+   brushed reaching for a pad isn't), and a knob is never taken for a pad.
    **Follow the MIDI clock** (in the MIDI menu): a DAW, a drum machine or the band's sequencer sends
    clock, and its tempo is the show's while it runs (the Tap button says *clock*; a tap doesn't
    change the tempo then). Start puts the chases on its beat one. DJ software often sends the clock
@@ -1169,10 +1182,15 @@ Three more demos come with their own room on the 3D stage:
   flash a second at its slow end and 25 at its fast end (most do 20 to 30; one that goes faster
   than that flashes faster in proportion, so check yours); a strobe channel set by number in All
   channels too (a shutter's number there is ignored while a limit is set). **About 3 a second is
-  what photosensitivity guidance asks for**; a DJ's show (the DJ / Party template, or These are my
-  lights for a DJ) starts there. Anything faster asks once more and says why: only when you know
-  the room. 0 is no strobe at all (the other flashes then still keep 3 a second). Empty takes the
-  limit away. A quiet room starts at 2 a second:
+  what photosensitivity guidance asks for**, and **every show has it unless it says otherwise**
+  (since 1.20.0): a new show, the starter looks, a show file that has no limit in it. Live says it
+  in a chip next to the others (*Strobe ≤ 3/s*, a tap changes it) whenever the page has a Drop, a
+  Strobe or a strobing flash. Anything faster asks once more and says why: only when you know
+  the room. 0 is no strobe at all (the other flashes then still keep 3 a second). Empty (or 20)
+  takes the limit away, and the show keeps that (*no limit* is written into it, so it opens the
+  same anywhere; the chip turns orange). A show file that sets its own limit keeps it. The limit
+  holds every flash, so a look pressed twice within a third of a second, or Blackout tapped off and
+  on, comes up on the third. A quiet room starts at 2 a second:
   a new show from the **Church** or the **Theatre** template, or *These are my lights* for a play.
   Those shows are quiet in another way too: the Live page the app makes for them puts **Blinder**
   (or All white), **Drop** and the group flashes that strobe on no key (the `'` for Drop sat right next
@@ -1531,7 +1549,10 @@ Three more demos come with their own room on the 3D stage:
 - **A wrong press** on Live: **Backspace**, or the curved arrow next to Back, brings the stage back
   to how it was before it, over the back time (below, 1 s unless set): the looks, the effects, what you tapped by hand, the
   master, Auto GO and Blackout. If you only moved the master since, just the
-  master goes back. Press it again to go back further (the last twelve). It never
+  master goes back. Press it again and you're back on the one after: Backspace goes between the
+  last two, like a TV remote's last channel (R45-9). **Shift+Backspace** goes further back, a step
+  at a time (the last twelve). Neither goes back to the dark the night started with: there it
+  says so (B blacks out). It never
   changes the show (that's Ctrl+Z), and flames, confetti and sparks never fire from it. Fog you
   held, the tempo and the list levels stay as they are, and while a song plays it's off: the song's
   clock has the lights. A staff page of looks (no GO) has it too, locked or not: **As it was** next to
@@ -1542,6 +1563,20 @@ Three more demos come with their own room on the 3D stage:
   to keep it: the song looks the same at every moment however often you play it.
   Ctrl+Z on Live doesn't take cues out of the show (three of them took the finale out of a play
   mid-show): it says to do that in Program. Other steps, a button added to the page say, undo as usual.
+  The top bar's Undo arrow, the phone menu's Undo and Ctrl+K "undo" do the same (R45-1). In Program
+  an Undo that would take the look on stage (or the whole list it's in) out of the show asks first
+  (*Undo takes "Warm" off the stage*); Cancel leaves everything as it is. Said yes, its lights go
+  out, and a Redo right after puts it back in the show **and back on stage**. An Undo that takes back
+  a Record in Program doesn't ask: the look goes back into the programmer, the stage stays.
+- **Keep what's on stage as a look** (R45-3): **K** on Live, or **Keep** on the GO bar. The look on
+  stage with everything pressed over it (a colour on By hand, a running effect) goes at the end of
+  the list Live plays as a new look, named after what's in it, on the page with the next key. The
+  stage doesn't change; Undo takes it back. A play's list doesn't take it (record those in Program).
+- **Looks on the beat** (R45-8): the GO bar's **Looks: now** goes round *on the bar* and *on the
+  beat*. Then a look pressed waits for the next bar line (the 1 the bars are counted from: BarOne,
+  the music or a MIDI clock set it) or the next beat, its tile saying *NEXT BAR*; pressed again
+  while it waits, it doesn't go. The same press at the same moment of the beat clock always lands
+  on the same beat. This browser keeps it.
 - **Back after a wrong GO** (the Back arrow, `back`, a Back button, the phone's Back) goes to the
   cue before in the show's **back time**: 1 s unless you set it (Ctrl+K "Back time", or type
   `back time 2`), so GO into the blackout by mistake and Back has the scene up again in a second,
@@ -1573,12 +1608,20 @@ Three more demos come with their own room on the 3D stage:
   can't be shown again either: **Lock with the PIN…** with nothing typed keeps the one it has,
   **Lock without a PIN** drops it). Locking and unlocking aren't undo steps: Ctrl+Z after unlocking takes back what was
   done, it doesn't lock again. Changes made in Program that weren't recorded show as a banner on Live, with Clear.
-- **The live page** works with a touch screen, the keyboard (letters on the buttons, Space for GO, B for blackout; on the generated page `;` is Blinder and `'` Drop, and every group flash gets a letter)
+- **The live page** works with a touch screen, the keyboard (letters on the buttons, Space for GO, B for blackout; on the generated page `;` is Blinder, `'` Drop and J a Strobe that keeps the lights' own colours, every group flash gets a letter)
   and MIDI pads and faders. **PageUp / PageDown** go to the page before or after (round at the
   ends; a fader in focus keeps them for itself, and a page locked for the service stays put). A
   key or a pad nothing on the page on screen has plays it on the first other page that has it,
   like a desk's fixed buttons: 1 to 0 for the looks still work on a Ballads page with none of its
-  own. B stays Blackout unless the page on screen took B itself. **Previous and next page** (Edit,
+  own. B stays Blackout unless the page on screen took B itself; **held** (longer than a moment) it's
+  dark only while you hold it, a quick tap still switches. **The busker's keys** (R45-3, R45-4), on
+  every Live page, the help sheet (?) has them all: **1 to 0** the first ten looks, **Shift+1 to
+  Shift+0** the 11th to the 20th (their tiles say ⇧1 to ⇧0), **P** the Autopilot, **M** follow the
+  music (♪), **K** keep what's on stage as a look, **J** the Strobe in their own colours (held). The
+  generated page never puts a list or an effect on those, and has an Autopilot button (on P) on any
+  page of two looks or more, except in a quiet room. On **By hand** the first row of groups has its
+  colours on **Q W E R T Y U I O** and its positions on **A S D F G L**; the main page doesn't use
+  those letters for much, so they reach By hand from there too. **Previous and next page** (Edit,
   Add) puts the same as two buttons on a page, for a pedal or a pad to learn.
   More than 48 looks in the main list: the generated page shows the first 48 and says how many
   more there are; the rest are on further pages, **Looks 2**, **Looks 3**..., without keys (the

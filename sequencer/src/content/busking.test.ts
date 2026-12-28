@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buskingPage, buskingPages, isMachineList, looksPage, looksPages, LOOKS_PER_PAGE } from './busking';
+import { buskingPage, buskingPages, isMachineList, looksPage, looksPages, LOOKS_PER_PAGE, LOOK_KEYS, MIX_COLOR_KEYS, MIX_POS_KEYS, mixPage } from './busking';
 import { emptyShow } from '../model/format';
 import type { CueList } from '../model/types';
 
@@ -24,15 +24,16 @@ describe('the generated live page', () => {
 });
 
 describe('the staff page of looks', () => {
-  it('the looks of the main list (not a fog timer), keys on the first ten, no GO on it', () => {
+  it('the looks of the main list (not a fog timer), keys on the first twenty (Shift with the numbers past ten, R45-3), no GO on it', () => {
     const s = emptyShow();
     s.cueLists = [list('timer', [cue('on', { fog1: { fog: 1 } }), cue('off', { fog1: { fog: 0 } })]),
-      list('moods', Array.from({ length: 12 }, (_, i) => cue(`m${i}`, { p: { intensity: i / 12 } })))];
+      list('moods', Array.from({ length: 22 }, (_, i) => cue(`m${i}`, { p: { intensity: i / 22 } })))];
     const pg = looksPage(s, 'pg1');
     expect(pg.go).toBe(false);
-    expect(pg.widgets.map((w) => w.type)).toEqual(Array(12).fill('cue'));
-    expect(pg.widgets.slice(0, 10).every((w) => w.key)).toBe(true);
-    expect(pg.widgets[10].key).toBeUndefined();
+    expect(pg.widgets.map((w) => w.type)).toEqual(Array(22).fill('cue'));
+    expect(pg.widgets.slice(0, 20).map((w) => w.key)).toEqual(LOOK_KEYS);
+    expect(pg.widgets[9].key).toBe('0'); expect(pg.widgets[10].key).toBe('⇧1'); expect(pg.widgets[19].key).toBe('⇧0');
+    expect(pg.widgets[20].key).toBeUndefined();
   });
   it('every list of looks, each under its name; not the house lights over the others', () => {
     const s = emptyShow();
@@ -90,12 +91,21 @@ describe('fog or haze', () => {
     s.cueLists.push(list('H', [cue('h1', { h: { haze: 0.3 } })]));
     expect(kinds()).toEqual(['fog:v']);
   });
-  it('a DJ show starts its page with the Autopilot and its Energy (R35-4)', () => {
+  it('a DJ show starts its page with the Autopilot and its Energy (R35-4); any page of looks has the Autopilot, on P (R45-4)', () => {
     const s = emptyShow();
     s.cueLists = [list('m', [cue('a', {}), cue('b', {})])];
-    expect(buskingPage(s).widgets.some((w) => w.type === 'special' && w.do === 'autopilot')).toBe(false);
+    const ap = (p: ReturnType<typeof buskingPage>) => p.widgets.find((w) => w.type === 'special' && w.do === 'autopilot');
+    // (not a DJ's: after the looks, no Energy)
+    const plain = buskingPage(s);
+    expect(ap(plain)).toMatchObject({ key: 'p' });
+    expect(plain.widgets.findIndex((w) => w === ap(plain))).toBeGreaterThan(plain.widgets.findIndex((w) => w.type === 'cue'));
+    expect(plain.widgets.some((w) => w.type === 'special' && w.do === 'energy')).toBe(false);
+    // (a quiet room, a play or one look: none)
+    expect(ap(buskingPage({ ...s, settings: { ...s.settings, quiet: true } }))).toBeUndefined();
+    expect(ap(buskingPage({ ...s, cueLists: [list('m', [cue('a', {})])] }))).toBeUndefined();
     s.settings.autopilot = true;
     expect(buskingPage(s).widgets.slice(0, 3).map((w) => (w.type === 'special' ? w.do : w.type))).toEqual(['label', 'autopilot', 'energy']);
+    expect(ap(buskingPage(s))).toMatchObject({ key: 'p' });
   });
 });
 
@@ -141,5 +151,41 @@ describe('more looks than a page holds', () => {
     const pages = looksPages(s, looksPage(s, 'st'), (n) => `st-${n}`);
     expect(pages.map((p) => [p.id, p.name, p.go, p.widgets.filter((w) => w.type === 'cue').length])).toEqual([['st', 'Looks', false, 48], ['st-2', 'Looks 2', false, 12]]);
     expect(looksPages(many(10), looksPage(many(10), 'x'), () => 'y')).toHaveLength(1);
+  });
+});
+
+// R45-4, R45-12: keys a busker reaches without looking
+describe('keys for one hand on the keyboard (R45-4, R45-12)', () => {
+  const rig = () => {
+    const s = emptyShow();
+    s.fixtures.push({ id: 'a', name: 'A', typeId: 'gen-rgb', mode: '', universe: 0, address: 1, x: 0.3, y: 0.5 }, { id: 'b', name: 'B', typeId: 'gen-rgb', mode: '', universe: 0, address: 4, x: 0.6, y: 0.5 });
+    s.cueLists = [list('m', [cue('x', { a: { intensity: 1 } }), cue('y', { b: { intensity: 1 } })])];
+    return s;
+  };
+  it('a Strobe in the lights\' own colours beside the Drop, on J; a quiet room: held, no key', () => {
+    const s = rig();
+    expect(buskingPage(s).widgets.find((w) => w.type === 'special' && w.do === 'strobe')).toMatchObject({ key: 'j', label: 'Strobe' });
+    s.settings.quiet = true;
+    const q = buskingPage(s).widgets.find((w) => w.type === 'special' && w.do === 'strobe');
+    expect(q).toMatchObject({ hold: true }); expect(q?.key).toBeUndefined();
+  });
+  it('the made-up page never puts a list, an effect or a flash on P, M, K or J (the busker\'s own)', () => {
+    const s = rig();
+    for (let i = 0; i < 12; i++) s.cueLists.push(list(`l${i}`, [cue(`c${i}`, { a: { intensity: 0.5 } })]));
+    for (let i = 0; i < 10; i++) s.effects.push({ id: `e${i}`, name: `E${i}`, kind: 'rainbow', fixtures: ['a'], params: {} } as never);
+    for (let i = 0; i < 8; i++) s.groups.push({ id: `g${i}`, name: `G${i}`, fixtures: ['a'] });
+    const keys = buskingPage(s).widgets.filter((w) => !(w.type === 'special' && (w.do === 'autopilot' || w.do === 'strobe'))).map((w) => w.key).filter(Boolean);
+    for (const k of ['p', 'm', 'k', 'j']) expect(keys).not.toContain(k);
+    expect(new Set(keys).size).toBe(keys.length);           // (and no key twice)
+  });
+  it('the By hand page: the first row\'s colours on the Q row, its positions on the A row; the rows after it none', () => {
+    const s = rig();
+    s.presets = [...['Red', 'Blue', 'Green'].map((n, i) => ({ id: `c${i}`, name: n, kind: 'color', values: {} })), ...['Stage', 'Audience'].map((n, i) => ({ id: `p${i}`, name: n, kind: 'position', values: {} }))] as never;
+    s.groups = [{ id: 'g1', name: 'Front', fixtures: ['a'] }, { id: 'g2', name: 'Back', fixtures: ['b'] }];
+    const pg = mixPage(s, 'bh', () => ({ color: true, position: true, lamp: true }));
+    const front = pg.widgets.filter((w) => w.type === 'preset' && w.group === 'g1'), back = pg.widgets.filter((w) => w.type === 'preset' && w.group === 'g2');
+    expect(front.map((w) => w.key)).toEqual([...MIX_COLOR_KEYS.slice(0, 3), ...MIX_POS_KEYS.slice(0, 2)]);
+    expect(back.every((w) => !w.key)).toBe(true);
+    for (const k of ['p', 'm', 'k', 'j', 'b', 'h', 'n']) expect([...MIX_COLOR_KEYS, ...MIX_POS_KEYS]).not.toContain(k);
   });
 });

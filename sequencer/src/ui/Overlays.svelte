@@ -68,7 +68,8 @@
       return;
     }
     // (Live: in the GO bar's widest empty gap, when it has room; over the buttons it hid the top row)
-    const strip = app.view === 'live' && !ui.modal ? document.querySelector('.live .strip') : null;   // (Live stays laid out behind other views)
+    // (a warning has its own row and long words: not squeezed into the gap, it went over the top bar, R45-11)
+    const strip = app.view === 'live' && !ui.modal && !ui.warns.length ? document.querySelector('.live .strip') : null;   // (Live stays laid out behind other views)
     if (strip) {
       // (a spacer between the controls is the gap: it has nothing in it)
       const sr = strip.getBoundingClientRect(), kids = [...strip.children].filter((k) => k.childElementCount || k.textContent?.trim()).map((k) => k.getBoundingClientRect()).filter((r) => r.width > 0).sort((a, b) => a.left - b.left);

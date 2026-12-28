@@ -10,6 +10,7 @@
   import { ui } from './ui.svelte';
   import AutoLooks from './AutoLooks.svelte';
   import BarOne from './BarOne.svelte';
+  import { keepLookNow } from './keepLook';
   // what the music does, said on the energy button
   const SAID: Record<string, string> = { none: 'listening for it', groove: 'the groove', breakdown: 'a breakdown, calm looks, slower', build: 'a build, quicker', drop: 'the drop, big looks, quicker' };
   import { autoCount, autoNext } from '../model/autoGo';
@@ -110,7 +111,9 @@
     <!-- Hold (R36-11): the running fades stand still; again and they go on, GO goes to the next cue from there -->
     {#if play || app.fadesHeld}<button class="hold" class:on={app.fadesHeld} aria-pressed={app.fadesHeld} onclick={() => { const r = app.holdFades(); ui.toast(r.said, 4000); }} aria-keyshortcuts="H"
       title={app.fadesHeld ? 'Held: the fades stand where they are. Hold (H) again and they go on; GO goes to the next cue from here' : 'Hold the running fades where they are (H). Hold again and they go on'}><Icon name="pause" size={16} /><span class="hl">Hold</span></button>{/if}
-    {#if !app.locked || app.canPutBack}<button class="before" onclick={() => app.putBack()} disabled={!app.canPutBack || app.timeline.playing} title="A wrong press? The stage back to how it was before it (Backspace)" aria-label="As it was before"><Icon name="undo" size={18} /></button>{/if}
+    {#if !app.locked || app.canPutBack}<button class="before" onclick={() => app.putBack()} disabled={!app.canPutBack || app.timeline.playing} title="A wrong press? The stage back to how it was before it (Backspace; again: back to this one, the last two in turn)" aria-label="As it was before"><Icon name="undo" size={18} /></button>{/if}
+    <!-- (what's on stage now, a look and what was pressed over it, kept as a new look: K, R45-3) -->
+    {#if !app.locked && !app.playOnly && !play}<button class="keep" onclick={keepLookNow} title="Keep what's on stage now as a new look, at the end of {list.name} (K). The stage stays as it is" aria-keyshortcuts="K"><Icon name="plus" size={16} /><span class="hl">Keep</span></button>{/if}
     {/if}
     <div class="info">
       <div class="lst">
@@ -151,6 +154,8 @@
     <!-- (a phone: the page's own Tap is two screens down, and the tempo is what Auto GO and the chases go by) -->
     {#if !app.locked && stepping && !play}<button class="tap" onpointerdown={(e) => { e.preventDefault(); app.tap(e.timeStamp / 1000); }} onclick={(e) => { if (!e.detail) app.tap(); }} aria-label="Tap the tempo, now {Math.round(app.bpm)} BPM{app.midiBpm !== null ? ' from the MIDI clock' : ''}" title={app.midiBpm !== null ? 'The tempo comes from the MIDI clock (a tap does nothing while it runs)' : undefined}>{app.midiBpm !== null ? 'Clock' : 'Tap'} <b>{Math.round(app.bpm)}</b></button>{/if}
     {#if stepping && !play && !app.locked}<BarOne />{/if}
+    <!-- (a look pressed goes now, or waits for the next beat or bar line of this clock, R45-8) -->
+    {#if !play && !app.locked}<button class="ghost lookon" class:on={app.lookOn > 0} aria-pressed={app.lookOn > 0} onclick={() => app.setLookOn(app.lookOn === 0 ? 4 : app.lookOn === 4 ? 1 : 0)} title="When a look pressed goes: now, on the next bar line (the 1 of the bar: BarOne sets it) or on the next beat. Pressed again while it waits, it doesn't">Looks: {app.lookOn === 4 ? 'on the bar' : app.lookOn === 1 ? 'on the beat' : 'now'}</button>{/if}
     <span class="grow"></span>
     {#if !stepping}<button class="before big" onclick={() => app.putBack()} disabled={!app.canPutBack || app.timeline.playing} title="A wrong look pressed? The stage back to how it was before it (Backspace). The show doesn't change."><Icon name="undo" size={18} /> As it was</button>{/if}
     {@render bo()}
@@ -159,7 +164,7 @@
   <!-- no cue list yet: Blackout still has to be here (it's the only one in Live) -->
   <div class="strip" role="group" aria-label="Playback">
     <span class="faint empty">{app.show.cueLists.length ? 'Only fog timers so far' : 'No cues yet'}: select lights in Program, set them, press Record, and GO plays them here.
-      {#if !app.locked && !app.playOnly}<button class="ghost link" onclick={() => (app.view = 'program')}>Go to Program</button>{/if}</span>
+      {#if !app.locked && !app.playOnly}<button class="ghost link" onclick={() => (app.view = 'program')}>Go to Program</button>{#if app.show.fixtures.length}<button class="ghost link starters" onclick={() => { const n = app.makeStarterLooks(); ui.toast(n ? `Made ${n} starter looks for your lights: 1 to 0 play them, P runs the Autopilot, M follows the music. Undo takes them back` : 'No lights it could make looks for (only fog, machines or lasers)', 8000); }} title="Ten looks made for the lights you have (moving heads aim and move in some), one tap each">Make starter looks</button>{/if}{/if}</span>
     <span class="grow"></span>
     {@render bo()}
   </div>
@@ -203,7 +208,10 @@
   .back, .before { padding: .4rem .8rem; }
   .hold { padding: .4rem .7rem; gap: .3rem; font-weight: 650; }
   .hold.on { background: var(--orange); border-color: var(--orange); color: #111; }
-  @media (max-width: 700px) { .hold .hl { display: none; } }
+  .keep { padding: .4rem .7rem; gap: .3rem; }
+  .lookon { padding: .4rem .6rem; font-size: .8rem; white-space: nowrap; }
+  .lookon.on { border-color: var(--accent); color: var(--accent); }
+  @media (max-width: 700px) { .hold .hl, .keep .hl { display: none; } }
   @media (forced-colors: active) { .hold.on { forced-color-adjust: none; background: Mark; color: MarkText; border: 3px solid MarkText; } }
   .before.big { min-width: 7.5rem; justify-content: center; gap: .35rem; font-weight: 600; }
   /* (one width whatever the cues are called: Release and Auto GO after it stay where the hand is, a

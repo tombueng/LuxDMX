@@ -35,3 +35,40 @@ describe('starter looks', () => {
     expect(effects[0]).toMatchObject({ kind: 'rainbow', fixtures: ['p1', 'p2'] });
   });
 });
+
+// R45-6: with moving heads in the rig, a busker gets movement from the start
+describe('starter looks with moving heads (R45-6)', () => {
+  const show = emptyShow();
+  show.fixtures = [fx('p1', 0.1, 'rgb'), fx('h1', 0.3, 'head'), fx('h2', 0.7, 'head'), fx('p2', 0.9, 'rgb')];
+  addStandardPresets(show);
+  const caps = (fid: string) => ({ color: true, position: fid.startsWith('h'), cct: false, light: true, aim: { stage: { pan: 0.5, tilt: 0.3 }, crowd: { pan: 0.5, tilt: 0.7 } } });
+  let k = 0;
+  const made = () => starterLooks(show, caps, (p) => `${p}${++k}`);
+  const { list, effects } = made();
+  const cue = (name: string) => list.cues.find((c) => c.name === name)!;
+  const pos = (name: string) => ['h1', 'h2'].map((h) => [cue(name).values[h].pan, cue(name).values[h].tilt]);
+  it('the heads point somewhere else across the looks: fanned out, crossed, over the crowd', () => {
+    const spots = new Set(list.cues.map((c) => JSON.stringify(['h1', 'h2'].map((h) => [c.values[h].pan, c.values[h].tilt]))));
+    expect(spots.size).toBeGreaterThanOrEqual(4);
+    const [l, r] = pos('Sunset');
+    expect(l[0] as number).toBeLessThan(r[0] as number);                       // fanned out: the left one to the left
+    const [cl, cr] = pos('Red and blue');
+    expect(cl[0] as number).toBeGreaterThan(cr[0] as number);                  // crossed
+    expect(pos('Purple haze')[0][1]).toBeCloseTo(0.7);     // up over the crowd
+  });
+  it('more than one effect: the heads move in some looks (a sweep, a drift, a circle), the PARs keep still', () => {
+    const kinds = effects.map((e) => e.kind);
+    expect(kinds).toEqual(expect.arrayContaining(['rainbow', 'pan', 'circle']));
+    for (const e of effects.filter((x) => x.kind !== 'rainbow')) expect(e.fixtures).toEqual(['h1', 'h2']);
+    expect(cue('Party').effects?.length).toBe(2);
+    expect(list.cues.filter((c) => c.effects?.some((id) => effects.find((e) => e.id === id)?.fixtures?.includes('h1'))).length).toBeGreaterThanOrEqual(3);
+    // (one effect per move, shared by the looks that use it)
+    expect(new Set(effects.map((e) => e.name)).size).toBe(effects.length);
+  });
+  it('the same rig, the same looks: every time', () => {
+    const again = made();
+    const strip = (x: unknown) => JSON.stringify(x).replace(/"[cel]\d+"/g, '"id"');
+    expect(strip(again.list.cues.map((c) => c.values))).toBe(strip(list.cues.map((c) => c.values)));
+    expect(strip(again.effects.map(({ id: _i, ...e }) => e))).toBe(strip(effects.map(({ id: _i, ...e }) => e)));
+  });
+});

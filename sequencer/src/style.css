@@ -164,7 +164,7 @@ h2 { font-size: .76rem; text-transform: uppercase; letter-spacing: .08em; color:
 /* a warning above the ordinary message: its own row, orange, with a way to close it */
 .toast.stack { flex-direction: column; align-items: stretch; gap: .35rem; border-radius: .9rem; padding-left: .7rem; }
 .toast .tw { color: var(--orange, #ffb347); }
-.toast .tw > span { flex: 1; }
+.toast .tw > span { flex: 1; min-width: min(12rem, 60vw); }
 .toast .tw .x { padding: .15rem .35rem; }
 .toast.stack .tr { padding-left: .3rem; border-top: 1px solid var(--line); padding-top: .3rem; }
 @keyframes toast-in { from { opacity: 0; transform: translate(-50%, -6px); } }

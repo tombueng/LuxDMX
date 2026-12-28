@@ -172,7 +172,10 @@ test('the page learned in one go: pad after pad, a knob turned on and on only co
     if (type === 'fader') {
       await send(page, [0x90, 99, 100]);                     // a pad: not for a fader
       await expect(walk).toContainText('wants a fader or a knob');
-      for (const v of [10, 11, 12]) await send(page, [0xb0, 20 + i, v]);
+      // (turned for real: a knob brushed isn't learned, R45-5; it goes on sending after, that counts once)
+      await send(page, [0xb0, 20 + i, 10]);
+      await expect(walk).toContainText('Turn it a good bit');
+      for (const v of [30, 50, 52, 54]) await send(page, [0xb0, 20 + i, v]);
     } else { await send(page, [0x90, 20 + i, 100]); await send(page, [0x80, 20 + i, 0]); await send(page, [0x90, 20 + i, 100]); }
   }
   await expect(walk).toHaveCount(0);

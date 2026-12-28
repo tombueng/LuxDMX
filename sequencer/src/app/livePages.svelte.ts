@@ -5,6 +5,7 @@ import { machines } from '../ui/risk';
 import { buskingPages, isMachineList } from '../content/busking';
 import { dutyOf } from '../model/fogDuty';
 import { groupFlash } from '../model/values';
+import { levelOf } from '../engine/flashLimit';
 import { ui } from '../ui/ui.svelte';
 import { untrack } from 'svelte';
 import type { BurstAttr } from '../model/timeline';
@@ -175,7 +176,13 @@ export function fireNow(app: App, w: Widget, down: boolean, at?: number) {
       // the look that's already on (or fading in): a second tap leaves it alone, no restart, no jump
       // (but it does what any look tap does: ends a blackout, brings a faded-out master back)
       if (i < 0) return;
-      if (st.running && !st.releasing && st.at === i) { if (app.blackout || app.fadedOut) app.played(); return; }
+      if (st.running && !st.releasing && st.at === i) { if (app.armed) app.armed = null; if (app.blackout || app.fadedOut) app.played(); return; }
+      // on the beat or the bar (R45-8): it waits for it, the tile says so; pressed again it doesn't wait
+      if (app.lookOn > 0 && !app.firingArmed) {
+        if (app.armed?.w.id === w.id) { app.armed = null; ui.toast('Not waiting for the beat after all', 2000); return; }
+        app.armed = { w: $state.snapshot(w) as Widget, at: app.nextLookBeat() };
+        return;
+      }
       app.keepMoment();
       app.played(w.list);
       app.engine.jumpTo(w.list, i);
@@ -236,6 +243,15 @@ export function fireNow(app: App, w: Widget, down: boolean, at?: number) {
         // (the fog machines: a hazer goes on at its own level, R35-5)
         const fog = app.show.fixtures.filter((f) => app.caps(f.id).fog && !app.caps(f.id).hazer).map((f) => f.id);
         if (w.do === 'drop' && fog.length && !w.noFog) fogOn(app, `${w.id}:fog`, fog, 1, 10);
+        return;
+      }
+      // Strobe (R45-12): the lights that are on now strobe in their own colours while held (the Drop's
+      // strobe is white); the strobe limit holds it like any other flash
+      if (w.do === 'strobe') {
+        if (!down) { fogOff(app, w.id); return; }
+        const lit = app.show.fixtures.filter((f) => { const c = app.caps(f.id); return !c.fog && !app.isMachineFx(f.id) && (c.intensity || c.color || c.white) && levelOf(app.look[f.id] ?? {}) > 0.02; });
+        holdOn(app, w.id, Object.fromEntries(lit.map((f) => [f.id, { strobe: 0.85 }])));
+        app.fogUntil = { ...app.fogUntil, [w.id]: performance.now() + GROUP_FLASH_MAX * 1000 };
         return;
       }
       if (!down) return;

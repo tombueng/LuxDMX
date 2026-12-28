@@ -752,6 +752,29 @@ row scrolls clear of it. Not while the page is edited. A play (R36-10) gets GO a
 (a theatre tablet rests where the bar is, so no Fog and no one-tap Blackout under the hand);
 Blackout stays once, in the GO strip, with the lock's hold.
 
+## Busking safety and determinism (R45)
+
+- **One door for Undo and Redo a person presses** (`app.stepAsked`): the top bar's arrows, Ctrl+Z,
+  the phone menu, the palette, the console and the `undo` command all go through it. On Live a step
+  that takes cues out isn't done. In Program `app.stepTakesStage` finds a step that would take the
+  playing look (or its list) out of the show: `ui.confirm` first, the peek checked again after the
+  await, and the step remembered (`stageGone`), so the Redo right after puts the list back on that
+  cue at fade 0. `undo()` / `redo()` themselves stay as they were (the toast's own Undo, tests).
+- **The strobe limit by default** is the engine's: `strobeMaxOf(settings.strobeMax)` reads a show
+  without one as 3 a second (`DEFAULT_STROBE_MAX`), `1` as none. Nothing is written into a show to
+  get it, so a file from before is held without being changed; the dialog writes `1` when the limit
+  is taken away, so that choice travels with the file.
+- **Looks on the beat** (`app.lookOn`, `app.armed`): a look press while it's on stores the widget
+  and the beat it waits for (`nextLookBeat`, from `engine.beatCount` and the downbeat), and the
+  frame tick fires it at the first frame on or past that beat. Nothing waits on a timer, so the
+  same press against the same clock lands on the same beat (the clock hook in e2e steps it).
+- **Backspace** keeps the stack of moments (`moments.pop` with a filter): a plain press puts the
+  stage back and pushes where it was, so the next press comes back (the last two); Shift walks. A
+  moment that is the dark start of the night is never put back.
+- **Keep the stage** (`rec.keepStage`): the look as it's resolved now (programmer and live presses
+  folded in, cells kept), the effects playing and thrown on, minus the ones Stop effects muted,
+  machines left out; a new cue at the end of the list, nothing on stage touched.
+
 ## A surface: several lights as one picture (R39-5)
 
 A group's `surface` places each light's own pixel grid (`lightGrid`: its places, a strip one row)

@@ -7,12 +7,18 @@
   import { bindingLabel, bindingOf, learnMidi, midiCanLight, type MidiBinding, type MidiMsg } from '../input/midi';
   import { PAD_LIGHTS } from '../store/kept';
   import { padLights } from './padLights';
-  import { answers, learnable } from './midiWalk';
+  import { answers, learnable, newSeen, nextStep, see } from './midiWalk';
   import { widgetFace } from './widgetFace';
   import { ui } from './ui.svelte';
 
-  let { page, names, at = $bindable(), onclose }: { page: string; names: string[]; at: string | null; onclose: () => void } = $props();
-  const all = $derived(learnable(app.show.pages.find((p) => p.id === page)?.widgets ?? []));
+  // `only`: these controls, in this order (a small controller's pads, then its knobs, R45-5)
+  let { page, names, only, at = $bindable(), onclose }: { page: string; names: string[]; only?: string[]; at: string | null; onclose: () => void } = $props();
+  const all = $derived.by(() => {
+    const ws = learnable(app.show.pages.find((p) => p.id === page)?.widgets ?? []);
+    return only ? only.map((id) => ws.find((w) => w.id === id)).filter((w) => !!w) : ws;
+  });
+  const seen = newSeen();
+  const pads = $derived(only ? all.filter((x) => x.type !== 'fader').length : 0);
   let i = $state(0), why = $state(''), done = $state(0), lights = $state(PAD_LIGHTS.get());
   const given: { id: string; midi: MidiBinding }[] = [];
   const w = $derived(all[i]);
@@ -26,7 +32,8 @@
   function take(m: MidiMsg) {
     const me = all[i];
     if (!me) return;
-    const a = answers(me, m, given.map((g) => g.midi));
+    see(seen, m);
+    const a = answers(me, m, given.map((g) => g.midi), seen);
     if (!a.ok) { if (a.why) why = a.why; wait(); return; }
     if (!changed) { app.checkpoint(); app.holdUndo = changed = true; }   // (one undo step, however long it takes)
     app.midiIn.bindWidget(page, me, m);
@@ -36,12 +43,12 @@
     next();
   }
   function next() {
-    why = '';
+    why = ''; nextStep(seen);
     if (i < all.length - 1) { i++; return; }
     finish();
   }
   // Back: the control before gets another go (what it was given counts as free again)
-  function back() { why = ''; i--; const id = all[i].id, k = given.findIndex((g) => g.id === id); if (k >= 0) { given.splice(k, 1); done--; } }
+  function back() { why = ''; nextStep(seen); i--; const id = all[i].id, k = given.findIndex((g) => g.id === id); if (k >= 0) { given.splice(k, 1); done--; } }
   function finish() {
     ui.toast(done ? `${done} of ${all.length} on ${names[0] ?? 'the controller'} now. Try them` : 'Nothing learned', 5000);
     onclose();
@@ -54,7 +61,7 @@
   <Icon name="live" size={16} />
   {#if !names.length}<span role="status">Plug the controller in: it's found by itself.</span>
   {:else if w}
-    <span role="status"><span class="faint">{i + 1} of {all.length}</span> {w.type === 'fader' ? 'Move the fader or knob for' : 'Touch the pad for'} <b>{name}</b>{#if w.midi} <span class="faint">(now {bindingLabel(w.midi)})</span>{/if}{#if why}<span class="why">{why}</span>{/if}</span>
+    <span role="status"><span class="faint">{i + 1} of {all.length}</span> {w.type === 'fader' ? `${only ? `Knob ${i - pads + 1}: turn it for` : 'Move the fader or knob for'}` : `${only ? `Pad ${i + 1}: touch it for` : 'Touch the pad for'}`} <b>{name}</b>{#if w.midi} <span class="faint">(now {bindingLabel(w.midi)})</span>{/if}{#if why}<span class="why">{why}</span>{/if}</span>
   {:else}<span>Nothing on this page to learn: add a button first.</span>{/if}
   <span class="grow"></span>
   {#if midiCanLight()}<label class="ck" title="The pads light up while their button is on"><input type="checkbox" checked={lights} onchange={(e) => { lights = (e.target as HTMLInputElement).checked; padLights(lights); }} /> Light the pads</label>{/if}
