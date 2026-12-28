@@ -2,7 +2,7 @@
 // own safety / enable channel at its safe value, which isn't always 0. The page and the output
 // thread use the same rule.
 import { byShutter, shutAt } from '../model/library';
-import { enableValue, isGated, isKinetic, isLaser, isMachine, KINETIC_CTL, kineticOff, laserGated, MACHINE_PROGRAMS, programChannels, programSafe } from '../model/safety';
+import { darkChannels, enableValue, isGated, isKinetic, isLaser, isMachine, KINETIC_CTL, kineticOff, laserGated, MACHINE_PROGRAMS, programChannels, programSafe } from '../model/safety';
 import type { Fixture, FixtureMode } from '../model/types';
 import { isPyro, writeNode } from '../model/pyro';
 
@@ -27,6 +27,9 @@ export function zeroedFrames(frames: Map<number, Uint8Array>, fixtures: Fixture[
     // programs and modes at their off too, a derby on Sound active kept running, R35-1)
     const off = new Map<number, number>((machinesToo || blackout) && isLaser(m) ? laserGated(m).map((x) => [x.i, x.safe]) : []);
     if (blackout) for (const { i, safe } of programChannels(m)) if (!off.has(i)) off.set(i, safe);
+    // (and every light channel dark whatever mode the light is really in: emitters, a dimmer's Closed,
+    // strobe off, shutter closed, R44-3)
+    if (blackout) for (const { i, safe } of darkChannels(m)) if (!off.has(i)) off.set(i, safe);
     m.channels.forEach((c, i) => {
       const at = f.address - 1 + i;
       if (at < 0 || at >= 512) return;

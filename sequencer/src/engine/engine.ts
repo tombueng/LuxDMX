@@ -9,7 +9,7 @@
 //   - the programmer (what you're editing) on top
 //   - then the effects (from cues, or started by hand), then the live layer (fog buttons), then
 //     the grand master and blackout
-import { isHeld, enableValue, isGated, isLaser, isMachine, isProgramChannel, laserGated, programChannels, programSafe, rawSnaps, MACHINE_PROGRAMS, MAX_ON, KINETIC_CTL, kineticOff } from '../model/safety';
+import { isHeld, enableValue, isGated, isLaser, isMachine, isProgramChannel, darkChannels, laserGated, programChannels, programSafe, rawSnaps, MACHINE_PROGRAMS, MAX_ON, KINETIC_CTL, kineticOff } from '../model/safety';
 import { FOGGY, type Cue, type CueAction, type CueList, type Effect, type FixtureMode, type Preset, type Resolved, type Show, type Values, type Fixture } from '../model/types';
 import { byShutter, headCellsOf, shutAt, capsOf, isLooks, isPlay, modeOf, typeMap } from '../model/library';
 import { isSplit, placesOfLight, slotsOf, spansOf } from '../model/pixelLayout';
@@ -1237,7 +1237,9 @@ export class Engine {
     if (ov) {
       let buf = frames.get(ov.universe);
       if (!buf) { buf = new Uint8Array(512); frames.set(ov.universe, buf); }
-      ov.values.forEach((v, i) => { if (ov.address - 1 + i < 512) buf![ov.address - 1 + i] = v; });
+      // (under Blackout or a master at 0 the light being tried goes dark too: all its channels at 0, R44-3)
+      const off = gm0 * this.uniLevel(ov.universe) <= 0.002;
+      ov.values.forEach((v, i) => { if (ov.address - 1 + i < 512) buf![ov.address - 1 + i] = off ? 0 : v; });
     }
     // Dark means dark (R35-1): Blackout, the grand master or a light's group master at 0 put its own
     // programs and modes (a laser's or a derby's Sound active, a PAR's colour program) at their off at
@@ -1315,9 +1317,10 @@ export class Engine {
     }
   }
 
-  // a light put dark by the masters: its programs at their off, a laser's light channels too
+  // a light put dark by the masters: every light channel dark whatever mode it's in (R44-3), its
+  // programs at their off, a laser's light channels too (those last: their own rules win)
   private darken(f: Fixture, m: FixtureMode, frames: Map<number, Uint8Array>) {
-    const put = [...programChannels(m), ...(isLaser(m) ? laserGated(m) : [])];
+    const put = [...darkChannels(m), ...programChannels(m), ...(isLaser(m) ? laserGated(m) : [])];
     if (!put.length) return;
     for (const s of spansOf(f, m)) {
       const b = frames.get(s.universe);

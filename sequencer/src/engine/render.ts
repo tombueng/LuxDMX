@@ -2,8 +2,8 @@
 //
 // The show talks in colours and positions; this is the only place that knows about emitters,
 // colour wheels, fine channels and shutter ranges.
-import { byShutter, shutAt } from '../model/library';
-import { isHeld, isMachine, safeDefault } from '../model/safety';
+import { byShutter, dimStrobeOf, shutAt } from '../model/library';
+import { closedRange, isHeld, isMachine, safeDefault } from '../model/safety';
 import type { Channel, ChannelRange, Color, Fixture, FixtureMode, Resolved } from '../model/types';
 import { topLevel } from './resolve';
 
@@ -44,14 +44,27 @@ export function nearestSlot(c: Channel, want: Color): number | undefined {
 // The colour a fixture's emitters should show: white extraction for RGBW and friends. `cv`: a
 // cell's own values over the light's (no copy made: a disc has hundreds of cells).
 // (into `o` from `at`: red, green, blue, white, amber, uv)
-function emitters(o: Float64Array, at: number, hasWhite: boolean, v: Resolved, cv?: Resolved) {
+// (an amber LED's own colour: red with about two thirds of green, as rawLook reads it back)
+const AMBER_G = 0.65;
+// (what a light without UV shows for UV: a deep violet, R44-9)
+const VIOLET = { r: 0.25, g: 0, b: 1 };
+function emitters(o: Float64Array, at: number, P: Plan, v: Resolved, cv?: Resolved) {
   const c = cv?.color ?? v.color ?? WHITE;
   let { r, g, b } = c;
   let white = cv?.white ?? v.white;
-  if (white === undefined && hasWhite) {   // nobody set white: move the common part of RGB onto it
+  if (white === undefined && P.hasWhite) {   // nobody set white: move the common part of RGB onto it
     white = Math.min(r, g, b); r -= white; g -= white; b -= white;
   }
-  o[at] = r; o[at + 1] = g; o[at + 2] = b; o[at + 3] = white ?? 0; o[at + 4] = cv?.amber ?? v.amber ?? 0; o[at + 5] = cv?.uv ?? v.uv ?? 0;
+  // nobody set amber: the warm part of what's left goes on the amber LED (an orange on a 6-in-1 is its
+  // amber, as it would be by hand; the RGB lights next to it make the same colour from red and green)
+  let amber = cv?.amber ?? v.amber;
+  if (amber === undefined && P.hasAmber && r > 0 && g > 0 && g <= r) {
+    amber = Math.min(r, g / AMBER_G); r -= amber; g = Math.max(0, g - amber * AMBER_G);
+  }
+  const uv = cv?.uv ?? v.uv ?? 0;
+  // UV on a light without it: a deep violet on its colours instead of nothing
+  if (uv > 0 && !P.hasUv) { r = Math.max(r, VIOLET.r * uv); g = Math.max(g, VIOLET.g * uv); b = Math.max(b, VIOLET.b * uv); }
+  o[at] = r; o[at + 1] = g; o[at + 2] = b; o[at + 3] = white ?? 0; o[at + 4] = amber ?? 0; o[at + 5] = uv;
 }
 
 // What a fixture can actually show, so the stage draws the truth and the DMX follows the intent:
@@ -106,6 +119,7 @@ interface Plan {
   hasMaster: boolean; // a dimmer for the whole light (not one cell's)
   cellDim: Set<number>;   // cells with a dimmer of their own (a 4-lite blinder's lamps)
   hasWhite: boolean;
+  hasAmber: boolean; hasUv: boolean;   // (an amber LED takes the warm part of a colour; no UV: violet for it)
   mixes: boolean;     // mixes colour (RGB or CMY): keeps its colour wheel open, or red would be red twice
   hi: boolean[];      // per channel: the coarse byte of a 16-bit attribute
   fixed: boolean[];   // per channel: the fine byte of a wheel or a shutter (sits at its default)
@@ -113,6 +127,8 @@ interface Plan {
   open: (ChannelRange | undefined)[];      // shutter ranges
   shut: (number | undefined)[];            // a light with no dimmer at all: its shutter's closed value
   strobe: (ChannelRange | undefined)[];
+  closed: (number | undefined)[];          // a dimmer's Closed range (a combined dimmer/strobe's "0-7 closed")
+  dimStrobe: (ChannelRange | undefined)[]; // a dimmer's own strobe range, the light having no strobe channel (R44-10)
   slots: (ChannelRange[] | undefined)[];   // gobo slots
   hasCells: boolean;                        // channels that belong to cells (a pixel light)
   cellN: number;                            // its cells (the highest a channel names, + 1)
@@ -131,6 +147,9 @@ function planOf(m: FixtureMode): Plan {
     hasMaster: ch.some((c) => c.attr === 'intensity' && c.cell === undefined),
     cellDim: new Set(ch.filter((c) => c.attr === 'intensity' && c.cell !== undefined).map((c) => c.cell!)),
     hasWhite: ch.some((c) => c.attr === 'white' && !c.fine),
+    hasAmber: ch.some((c) => c.attr === 'amber' && !c.fine),
+    // (no RGB to show violet with either: nothing to do)
+    hasUv: ch.some((c) => c.attr === 'uv' && !c.fine) || !ch.some((c) => c.attr === 'blue'),
     mixes: ch.some((c) => MIXING.has(c.attr)),
     hi: ch.map((c) => sixteen.has(c.attr)),
     // A fine channel only means something for continuous attributes. The fine byte of a wheel or
@@ -142,6 +161,8 @@ function planOf(m: FixtureMode): Plan {
     open: ch.map((c) => (c.attr === 'shutter' ? c.ranges?.find((r) => r.kind === 'open') : undefined)),
     shut: ch.map((c) => (byShutter(m) ? shutAt(c) : undefined)),
     strobe: ch.map((c) => (c.attr === 'shutter' ? c.ranges?.find((r) => r.kind === 'strobe') : undefined)),
+    closed: ch.map((c) => (c.attr === 'intensity' && !c.fine ? closedRange(c) : undefined)),
+    dimStrobe: ch.map((c) => dimStrobeOf(m, c)),
     slots: ch.map((c) => (SLOTTED.has(c.attr) ? slotsOf(c) : undefined)),
     hasCells: ch.some((c) => c.cell !== undefined),
     cellN: ch.reduce((n, c) => (c.cell === undefined ? n : Math.max(n, c.cell + 1)), 0),
@@ -200,7 +221,7 @@ export function renderFixture(f: Fixture, m: FixtureMode, v: Resolved, out: Uint
   // carries a brighter cell, the light's own emitters (a pixel head's main beam) take their share.
   // (only when a cell is brighter than the light: a dark PAR keeps its colour, its dimmer is at 0)
   const k0 = hasMaster ? (M > own + 1e-9 ? own / M : 1) : dim;
-  emitters(E0, 0, P.hasWhite, v);
+  emitters(E0, 0, P, v);
   const color0 = v.color ?? WHITE;
   if (P.hasCells) cellRoom(P.cellN);
   const cct = v.cct;
@@ -232,7 +253,7 @@ export function renderFixture(f: Fixture, m: FixtureMode, v: Resolved, out: Uint
         const lvl = cells ? (cv?.intensity ?? own) : lv ? lv[j] ?? 0 : cv?.intensity ?? own;
         // what's left for this cell under the master: on its own dimmer, else on its emitters
         const rel = M > 0 ? Math.min(1, lvl / M) : 0;
-        if (cv) emitters(CE, o, P.hasWhite, v, cv); else CE.set(E0, o);
+        if (cv) emitters(CE, o, P, v, cv); else CE.set(E0, o);
         CE[o + 6] = P.cellDim.has(j) ? 1 : rel; CE[o + 7] = rel;
         CCOL[j] = cv?.color ?? v.color ?? WHITE;
         CSTAMP[j] = stamp;
@@ -241,7 +262,15 @@ export function renderFixture(f: Fixture, m: FixtureMode, v: Resolved, out: Uint
     }
     let d: number | undefined;
     switch (c.attr) {
-      case 'intensity': d = level(c, hi, c.cell !== undefined ? ci : dim); break;
+      case 'intensity': {
+        const x = c.cell !== undefined ? ci : dim, ds = P.dimStrobe[i];
+        // its own strobe range for a strobe (the light lit: a dark one stays dark), the strobe limit
+        // already in `strobe` (engine.ts); at 0 its Closed range, not the bottom of its span (R44-3)
+        if (ds && strobe > 0 && x > 0.002) d = Math.round(ds.from + (ds.to - ds.from) * clamp01(strobe));
+        else if (x <= 0.002 && P.closed[i] !== undefined) d = P.closed[i];
+        else d = level(c, hi, x);
+        break;
+      }
       case 'red': d = byte(e[o] * k); break;
       case 'green': d = byte(e[o + 1] * k); break;
       case 'blue': d = byte(e[o + 2] * k); break;

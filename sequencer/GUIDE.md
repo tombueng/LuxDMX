@@ -201,10 +201,21 @@ graphics driver, a VM: it drew one frame a second and GO came late); the 3D butt
    done** stops early. A gobo wheel, a colour wheel and a shutter open into their values: move the
    slider, press **A new one starts at…** each time something else comes, and say what it is (a
    gobo by its picture, a colour, open, closed or strobe), or fill in so many slots of so many
-   values. Machines, smoke and winches get nothing from it. Under the table: how far it pans and
+   values. A dimmer gets one walk too (cheap lights often flash in the top part of their dimmer,
+   the Lixada's is 0-7 off, 8-134 dimmer, 135-239 strobe, 240-255 full): that channel then sends the
+   slider's real value (the colours stay gentle), you move it slowly to the top and press
+   **Flashing starts at…** where it starts to flash, or **Full and steady from…** where it jumps to
+   full; nothing on the way is **It never flashes**, which only works once the slider has been at
+   the top. Stopped early with **The rest is right, done**, a dimmer that wasn't walked is said.
+   When you **Save type** and **Add**, the Add dialog takes the start address (and universe) the
+   wizard tried it on, and one light, so the light you just set up is the one patched.
+   Machines, smoke and winches get nothing from it. Under the table: how far it pans and
    tilts and its beam angle, from the data sheet. Named ranges do more than label: a dimmer channel
    with "Dimmer 0-127" and "Strobe 128-255" uses its dimmer part only (full is 127, not a fast
-   strobe; the same from a GDTF file), and a colour wheel's slots named for a colour (Red, Dark blue,
+   strobe; the same from a GDTF file), its strobe part is what a strobe on that light uses when it
+   has no strobe channel of its own (under the strobe limit, and only while it's lit; dark it sits
+   at its Closed range), and when you change the ranges later the part it uses follows them (the
+   ranges editor says it: "Uses 8 to 127 of the channel (full sends 127)"), and a colour wheel's slots named for a colour (Red, Dark blue,
    CTO, UV, Open) get that colour, so a red look turns the wheel to red. On a wheel **+ Range** adds a
    slot. Editing a type your cues already use is safe:
    a mode you rename keeps its lights, channels you add, move or delete take what the cues set by
@@ -608,6 +619,14 @@ Three more demos come with their own room on the 3D stage:
   channel set by number (a raw value) that is a program jumps from one look to the next and never
   fades through the programs between, so Release all goes straight from Sound to off, never through
   Auto.
+  It's dark whatever mode the light is really in, too: every colour and white at 0 (red, green,
+  blue, white, amber, UV), a strobe at its no-strobe value, a shutter closed, and a combined
+  "dimmer / strobe" channel at its Closed range (the Lixada's 0-7, not 8, the bottom of its dimmer
+  part). So a battery uplight left in 6CH while the show has its 10CH mode goes dark with Blackout
+  as well: what the light reads as amber gets 0 like everything else. A light that's being tried in
+  the channel wizard goes dark with it (all its channels at 0) and comes back after. The fog
+  machines, the machines' arming and pyro keep their own rules (Blackout never touched fog, and it
+  still doesn't).
 - **Lasers.** A laser (an Open Fixture Library or QLC+ file filed as a laser, the built-in *DJ
   laser*, or *It's a laser* ticked in the fixture editor) is treated like a machine: it shines only
   while the machines are armed, waits for an off after arming like a flame, and one click on ARMED,
@@ -1761,6 +1780,13 @@ Three more demos come with their own room on the 3D stage:
   dimmer or a head with only a colour wheel is left as it is. The console has the same as an encoder
   and as `warmer 10` / `cooler 20` on its command line, and `brighter 10` / `dimmer 20` for a share
   of each light's level.
+- **Amber and UV in a colour.** A colour goes out the way each light can make it: on an RGBW light
+  the white part of it on the white LED, and on a light with an amber LED (a 6-in-1 RGBWA+UV) the
+  warm part of an orange or a warm white on the amber, as you'd do by hand; the RGB(W) light next
+  to it makes the same colour from red and green. Amber set by hand (the programmer's Amber slider,
+  a look that says amber 0) is left as it says. UV on a light that has no UV shows as a deep violet
+  instead of nothing, so a UV look doesn't leave the RGBW lights dark. Not there yet: a trim per
+  type for "this cheap PAR's white is blue next to that one", and violet shared onto a UV LED.
 - **Odd and Even** (next to Invert above the stage, with two or more lights selected) keep every
   other one of the selection, in the order you picked them: odd red, even blue. The stage's
   right-click menu has **Every 3rd**. In the console: `1 thru 12 odd`, `group 2 even`, `1 thru 12 / 3`.

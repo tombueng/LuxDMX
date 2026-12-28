@@ -44,7 +44,7 @@ import type { QxwReport } from './import/qxw';
 import { type Handover } from './export/handover';
 import { type HookupBy } from './export/hookup';
 import { pictureColors } from './content/pictureColors';
-import { aimsOf, starterLooks } from './content/looks';
+import { aimsOf, djLooks, starterLooks } from './content/looks';
 // (the importers and the exports for other programs, fetched when used: they aren't needed at the start, R37-7)
 import type { MvrReport } from './import/mvr';
 import { onMidi, onMidiClock, onMidiInputs, onMidiTimecode } from './input/midi';
@@ -3391,7 +3391,7 @@ class App {
       // (one light's own copy isn't what every light of that model is: RDM doesn't patch others with it)
       if (only) delete copy.rdm;
     }
-    this.saveType(copy);
+    this.saveType(copy, undefined, undefined, t);
     if (!inPlace) for (const x of only ? [id] : same) { const g = this.show.fixtures.find((y) => y.id === x); if (g) g.typeId = copy.id; }
     this.settleCells(only ? [id] : same);
     this.markDirty(0);
@@ -3471,12 +3471,14 @@ class App {
   forgetBrokenTypes() { return mine.forgetBrokenTypes(this); }
   // `cellMaps`: per mode, where each old cell went (a run of cells taken out of the editor moves the
   // ones after it down): the looks of its lights follow, so a recorded rim stays on the rim.
-  saveType(t: FixtureType, cellMaps?: CellMaps, edits?: TypeEdits) {
+  // (`was`: the type it was made from, when it's a new copy: its spans follow the ranges edited, R44-1)
+  saveType(t: FixtureType, cellMaps?: CellMaps, edits?: TypeEdits, was?: FixtureType) {
     const old = this.types.get(t.id);
-    this.remember(t);
     this.checkpoint();
     const i = this.show.fixtureTypes.findIndex((x) => x.id === t.id);
-    const raw = rawType(withSpans(JSON.parse(JSON.stringify(t))));
+    const raw = rawType(withSpans(JSON.parse(JSON.stringify(t)), was ?? old));
+    // (kept in My fixtures as it went into the show: with the span its ranges say)
+    this.remember(JSON.parse(JSON.stringify(raw)));
     if (i >= 0) this.show.fixtureTypes[i] = raw; else this.show.fixtureTypes.push(raw);
     // (its lights stay in their mode when it's renamed, and the channels set by number in their cues go
     // with their channel when channels were added, moved or deleted. A typo fixed in a mode's name put
@@ -4061,15 +4063,17 @@ class App {
   }
   // A cue list of moods made for this rig (warm, cool, sunset, ocean... and a party look), as a
   // start to change from. Returns how many looks.
-  makeStarterLooks(): number {
+  // (`dj`: the DJ's looks, heads moving and chases along the bars, for Show it off on a rig with no
+  // band, R44-8)
+  makeStarterLooks(dj = false): number {
     // (not strobes, not the machines: a strobe at 85 % in "Warm wash" could flash at the room;
     // they're for their own buttons)
     const aims = aimsOf(this.show);
-    const caps = (id: string) => { const c = this.caps(id), k = this.kinds[id]; return { color: c.color, position: c.position, cct: c.cct, aim: aims(id), light: !c.fog && k !== 'strobe' && k !== 'sfx' && k !== 'laser' && !this.isMachineFx(id) && (c.intensity || c.color || c.white || c.cct) }; };
+    const caps = (id: string) => { const c = this.caps(id), k = this.kinds[id]; return { color: c.color, position: c.position, cct: c.cct, cells: c.cells > 1, aim: aims(id), light: !c.fog && k !== 'strobe' && k !== 'sfx' && k !== 'laser' && !this.isMachineFx(id) && (c.intensity || c.color || c.white || c.cct) }; };
     if (!this.show.fixtures.some((f) => caps(f.id).light)) return 0;
     this.checkpoint();
     this.aimStandard();        // (Stage and Audience on where the heads hang now: the looks go by them, R27-1)
-    const { list, effects } = starterLooks($state.snapshot(this.show) as Show, caps, newId);
+    const { list, effects } = (dj ? djLooks : starterLooks)($state.snapshot(this.show) as Show, caps, newId);
     this.show.effects.push(...effects);
     // into the open list when it's still empty, else a list of their own
     const open = this.list;

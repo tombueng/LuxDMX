@@ -269,7 +269,13 @@ export default effect({
   `effectMacro`/`colorMacro`, or a raw channel whose ranges name both an automatic program and an
   off) put to its off value in the same frame (`engine.ts` `darken`, `model/safety.ts`
   `programSafe`); `output/safe.ts` does the same for the frames sent when going blind, disarming or
-  the page closing. A raw program channel snaps in crossfades (`lerpResolved`'s `snap`), so no fade
+  the page closing. The same light also gets `darkChannels` (`model/safety.ts`, R44-3): every
+  emitter 0, a dimmer at its `closed` range (else 0, never `span[0]`), a strobe at its safe
+  default, a shutter at its closed range (else its open one), so it's dark in any mode the light is
+  really in, not only the one the show thinks. CMY stays (0 is no filter; the dimmer carries it),
+  fog and the machines' channels aren't touched; the program and laser rules are written after it
+  and win. The channel wizard's test values go to 0 under a master at 0 too. A dimmer at 0 by a
+  look also sends its Closed range (`render.ts`, `Plan.closed`). A raw program channel snaps in crossfades (`lerpResolved`'s `snap`), so no fade
   passes through other programs (R35-1).
 - Lasers (`modes[].laser`, R35-1) are gated like machines (`isMachine`): their program channels and
   light channels (`laserGated`) send their safe value until armed, and after arming until the look

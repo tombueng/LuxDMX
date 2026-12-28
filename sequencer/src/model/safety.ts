@@ -134,8 +134,38 @@ export function laserGated(m: FixtureMode): { i: number; safe: number }[] {
     ...m.channels.flatMap((c, i) => (!c.fine && LASER_LIGHT.includes(c.attr) ? [{ i, safe: c.attr === 'shutter' ? closedOf(c) : 0 }] : [])),
   ];
 }
+// Dark whatever mode the light is really in (R44-3): what a light put dark by Blackout or a master
+// at 0 sends on its light channels. Every emitter at 0 (red, green, blue, white, amber, UV, lime, warm
+// and cool white), a dimmer at its Closed range (0 without one, never the bottom of its span: a
+// "0-7 off, 8-134 dimmer" channel sat at 8), a strobe channel at its no-strobe value, a shutter
+// closed (else open without a strobe). A cheap PAR in 6CH while the show has its 10CH mode then
+// gets 0 on what it calls amber too, not only on what the show calls the dimmer. Not CMY (0 there is
+// no filter, the dimmer carries it), never a machine's fire, fog or program channels (their own
+// rules stay as they are, model/safety.ts above, and run after this on the wire).
+const EMITTERS: ChannelAttr[] = ['red', 'green', 'blue', 'white', 'amber', 'uv', 'lime', 'warmWhite', 'coolWhite'];
+const darkOf = new WeakMap<FixtureMode, { i: number; safe: number }[]>();
+export function darkChannels(m: FixtureMode): { i: number; safe: number }[] {
+  let g = darkOf.get(m);
+  if (g) return g;
+  const machine = isMachine(m);
+  g = m.channels.flatMap((c, i): { i: number; safe: number }[] => {
+    if (EMITTERS.includes(c.attr)) return [{ i, safe: 0 }];
+    if (c.attr === 'intensity') return [{ i, safe: c.fine ? 0 : closedRange(c) ?? 0 }];
+    if (c.fine) return [];
+    if (c.attr === 'strobe') return [{ i, safe: safeDefault(c, machine) }];
+    if (c.attr === 'shutter') {
+      const shut = c.ranges?.find((x) => x.kind === 'closed'), open = c.ranges?.find((x) => x.kind === 'open');
+      return [{ i, safe: shut ? mid(shut) : open ? mid(open) : safeDefault(c, machine) }];
+    }
+    return [];
+  });
+  darkOf.set(m, g);
+  return g;
+}
+// a channel's Closed range (a combined dimmer's "0-7 closed"), at its middle
+export const closedRange = (c: Pick<Channel, 'ranges'>) => { const r = c.ranges?.find((x) => x.kind === 'closed'); return r ? mid(r) : undefined; };
 // (a shutter's closed value: its closed range's middle, else 0)
-const closedOf = (c: Pick<Channel, 'ranges'>) => { const r = c.ranges?.find((x) => x.kind === 'closed' || /\bclosed?\b/i.test(x.label)); return r ? Math.round((r.from + r.to) / 2) : 0; };
+const closedOf =(c: Pick<Channel, 'ranges'>) => { const r = c.ranges?.find((x) => x.kind === 'closed' || /\bclosed?\b/i.test(x.label)); return r ? Math.round((r.from + r.to) / 2) : 0; };
 // what a machine fixture risks, for its rows and marks (a laser: dangerous, it can hurt eyes)
 export const machineRisk = (m: FixtureMode): Risk => (m.laser ? 'hazard' : riskOf(m.channels.map((c) => c.attr)));
 export function safeDefault(c: Channel, machine: boolean): number {
