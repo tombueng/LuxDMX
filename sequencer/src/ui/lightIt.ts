@@ -12,7 +12,9 @@ import type { TimelineSection } from '../model/timeline';
 // made by it, and still there (the button then offers another way)
 export const litWay = (): number | undefined => litWayOf(app.show.timeline?.items ?? []);
 
-export async function lightIt(sections: TimelineSection[] | undefined, way = songIndex(app.show)): Promise<void> {
+// `busy`: changes often, heads move on every part (Show it off); `dj`: with no looks it can use, it
+// makes the DJ's looks (heads moving, chases along the bars) instead of the band's starter looks
+export async function lightIt(sections: TimelineSection[] | undefined, way = songIndex(app.show), o: { busy?: boolean; dj?: boolean } = {}): Promise<void> {
   // (each song of a set starts on a mix of its own, or they'd all be the same show)
   const T = app.show.timeline, showId = app.showId;
   if (!T || !(T.duration > 0)) { ui.toast('Load a song first: yours, or a demo song'); return; }
@@ -26,12 +28,12 @@ export async function lightIt(sections: TimelineSection[] | undefined, way = son
   const what = [theirs ? `${theirs} cue${theirs === 1 ? ' or effect is' : 's and effects are'} placed on this song already` : '', changed ? `${changed} of the ones it placed ${changed === 1 ? 'was' : 'were'} moved, stretched or removed by hand` : ''].filter(Boolean).join(', and ');
   if (what && !await ui.confirm('Light this song for me', `${what[0].toUpperCase()}${what.slice(1)}. ${theirs + changed === 1 ? 'That' : 'All that'} would go, and it starts afresh. Undo brings it back.`, 'Start afresh', false)) return;
   if (app.showId !== showId || app.show.timeline !== T) return;
-  if (!b || b.looks.length < 2) { made = app.makeStarterLooks(); b = best(); }
+  if (!b || b.looks.length < 2) { made = app.makeStarterLooks(!!o.dj); b = best(); }
   if (!b || b.looks.length < 1) { ui.toast('No looks it could use: record a few first (it leaves out the ones with smoke or machines)', 7000); return; }
   app.checkpoint();
-  const t = app.timeline.ensure(), lit = lightSong({ ...t, sections: sections?.length ? sections : t.sections }, b.list.id, b.looks, movesOf(app.show), way, songsOf(app.show).length > 1);
+  const t = app.timeline.ensure(), lit = lightSong({ ...t, sections: sections?.length ? sections : t.sections }, b.list.id, b.looks, movesOf(app.show), way, songsOf(app.show).length > 1, !!o.busy);
   t.items = [...t.items.filter((i) => i.lane !== 'fx' && !i.lane.startsWith('list:')), ...lit.items].sort((x, y) => x.at - y.at);
   app.markDirty(0);
   ui.toast(`${made ? `Made ${made} looks, and ` : ''}${lit.looks} look${lit.looks === 1 ? '' : 's'} of "${b.list.name}" on ${lit.found ? `the song's ${lit.parts} parts` : 'the song, changing every 16 bars (no parts known: P adds them)'}. Space plays it, drag anything you like`, 12000,
-    { label: 'Another way', run: () => void lightIt(sections, way + 1) });
+    { label: 'Another way', run: () => void lightIt(sections, way + 1, o) });
 }
