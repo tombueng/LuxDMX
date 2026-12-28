@@ -178,7 +178,7 @@
   <button class="chip nextup" onclick={() => (ui.modal = 'schedule')} oncontextmenu={(e) => { e.preventDefault(); if (!app.locked) ui.openMenu(e, pauseItems()); }} title="The timetable, next: {upAt}{upcoming.entry.sun ? ` (${upcoming.entry.sun === 'set' ? 'sunset' : 'sunrise'})` : ''} {actionText(app.show, upcoming.entry.do)} (right-click to pause it)">
     <Icon name="clock" size={14} />{#if narrow}{upAt}{:else}{actionShort(app.show, upcoming.entry.do)} · {inWords(upcoming.when, new Date(nowMs)).replace(/^at /, '')}{/if}</button>
 {/if}
-{#if strobes}
+{#if strobes && !narrow}
   {@const said = strobeLim >= 1 ? 'no limit' : strobeLim <= 0 ? 'none' : `≤ ${+(strobeLim * 20).toFixed(1)}/s`}
   {#if app.locked || app.playOnly}<span class="chip nextup strobelim" class:open={strobeLim >= 1} role="status" title="Strobe limit: {strobeHzSaid(app.show.settings.strobeMax)}">Strobe {said}</span>
   {:else}<button class="chip nextup strobelim" class:open={strobeLim >= 1} onclick={() => void askStrobeMax()} aria-label="Strobe limit: {strobeHzSaid(app.show.settings.strobeMax)}. Change it"

@@ -418,6 +418,7 @@ test('the strobe limit at 0 stops the Strobe effect flashing', async ({ page }) 
   await page.evaluate(() => {
     const a = (window as any).__luxdmx;
     a.show.settings.bpm = 120;
+    a.show.settings.strobeMax = 1;          // (no limit to start from, said: every show has 3 a second otherwise, R45-2)
     a.show.effects.push({ id: 'st', name: 'Strobe', kind: 'strobe', fixtures: [a.show.fixtures[0].id], params: { speed: 0.125, tempo: true, level: 1, high: 1, low: 0, width: 0.2 } });
     a.toggleEffect('st');
   });

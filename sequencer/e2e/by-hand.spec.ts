@@ -77,3 +77,30 @@ test("on a phone the song's buttons share a row and the first looks are on the f
   const look = (await page.locator('.live').getByRole('button', { name: /^Verse/ }).first().boundingBox())!;
   expect(look.y + look.height).toBeLessThan(844);
 });
+
+// R45-4, R45-11: the By hand page's first row on the keyboard (colours on Q to O, positions on A to L),
+// reached from the main page too; no "Nothing to play yet" over its buttons
+test('By hand on the keyboard: the first group\'s colours on the Q row, from the main page too', async ({ page }) => {
+  await rig(page);
+  const live = page.locator('.live');
+  await live.getByRole('button', { name: /^Verse/ }).first().click();
+  await expect.poll(par).toBe('255,0,0');
+  await live.getByRole('button', { name: 'New page' }).click();
+  await page.getByRole('menuitem', { name: 'Colours and positions by group' }).click();
+  await expect(live.locator('.empty', { hasText: 'Nothing to play yet' })).toHaveCount(0);
+  const keys = await page.evaluate(() => { const a = (window as any).__luxdmx, p = a.show.pages.at(-1), pre = (id: string) => a.show.presets.find((x: any) => x.id === id); return p.widgets.filter((w: any) => w.type === 'preset' && w.key).map((w: any) => [pre(w.preset).name, pre(w.preset).kind, w.key]); });
+  const colours = keys.filter((k: string[]) => k[1] === 'color');
+  expect(colours.map((k: string[]) => k[2]).join('')).toBe('qwertyuio'.slice(0, colours.length));
+  expect(keys.filter((k: string[]) => k[1] === 'position').every((k: string[]) => 'asdfgl'.includes(k[2]))).toBe(true);
+  const blue = colours.find((k: string[]) => k[0] === 'Blue')!;
+  await page.locator('body').click({ position: { x: 5, y: 5 } }).catch(() => {});
+  await page.keyboard.press(blue[2]);
+  await expect.poll(par).toBe('0,0,255');
+  await page.keyboard.press(blue[2]);
+  await expect.poll(par).toBe('255,0,0');
+  // from the first page, which has none of these letters
+  await live.getByRole('tab').first().click();
+  await page.locator('body').click({ position: { x: 5, y: 5 } }).catch(() => {});
+  await page.keyboard.press(blue[2]);
+  await expect.poll(par).toBe('0,0,255');
+});

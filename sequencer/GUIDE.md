@@ -1185,7 +1185,7 @@ Three more demos come with their own room on the 3D stage:
   what photosensitivity guidance asks for**, and **every show has it unless it says otherwise**
   (since 1.20.0): a new show, the starter looks, a show file that has no limit in it. Live says it
   in a chip next to the others (*Strobe ≤ 3/s*, a tap changes it) whenever the page has a Drop, a
-  Strobe or a strobing flash. Anything faster asks once more and says why: only when you know
+  Strobe or a strobing flash (not on a phone's narrow bar: Ctrl+K "strobe" there). Anything faster asks once more and says why: only when you know
   the room. 0 is no strobe at all (the other flashes then still keep 3 a second). Empty (or 20)
   takes the limit away, and the show keeps that (*no limit* is written into it, so it opens the
   same anywhere; the chip turns orange). A show file that sets its own limit keeps it. The limit
@@ -1568,12 +1568,12 @@ Three more demos come with their own room on the 3D stage:
   (*Undo takes "Warm" off the stage*); Cancel leaves everything as it is. Said yes, its lights go
   out, and a Redo right after puts it back in the show **and back on stage**. An Undo that takes back
   a Record in Program doesn't ask: the look goes back into the programmer, the stage stays.
-- **Keep what's on stage as a look** (R45-3): **K** on Live, or **Keep** on the GO bar. The look on
+- **Keep what's on stage as a look** (R45-3): **K** on Live (or Ctrl+K "keep"). The look on
   stage with everything pressed over it (a colour on By hand, a running effect) goes at the end of
   the list Live plays as a new look, named after what's in it, on the page with the next key. The
   stage doesn't change; Undo takes it back. A play's list doesn't take it (record those in Program).
-- **Looks on the beat** (R45-8): the GO bar's **Looks: now** goes round *on the bar* and *on the
-  beat*. Then a look pressed waits for the next bar line (the 1 the bars are counted from: BarOne,
+- **Looks on the beat** (R45-8): the GO bar's **Now** button goes round *On the bar* and *On the
+  beat* (on a phone, Ctrl+K "looks"). Then a look pressed waits for the next bar line (the 1 the bars are counted from: BarOne,
   the music or a MIDI clock set it) or the next beat, its tile saying *NEXT BAR*; pressed again
   while it waits, it doesn't go. The same press at the same moment of the beat clock always lands
   on the same beat. This browser keeps it.

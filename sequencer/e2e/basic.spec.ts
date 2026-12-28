@@ -47,5 +47,7 @@ test('starter looks for my own rig: moods in the empty list, a gradient across t
   // left PAR orange-ish (more green than the right one), right PAR magenta-ish (more blue)
   await expect.poll(async () => { const c = await channels(0, 9); return c[1] > c[7] && c[8] > c[2]; }, { timeout: 4000 }).toBe(true);
   await page.locator('body').press('Control+z');                          // one undo takes them all back
+  // (Sunset is on stage: it asks first, R45-1)
+  await page.getByRole('dialog', { name: /^Undo takes "Sunset"/ }).getByRole('button', { name: 'Undo anyway' }).click();
   await expect(cues(page)).toHaveCount(0);
 });

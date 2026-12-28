@@ -23,6 +23,7 @@
   import GoStrip from './GoStrip.svelte';
   import LiveChips from './LiveChips.svelte';
   import { keepLookNow, listenNow } from './keepLook';
+  import { engineNow } from '../app/clock';
   import { padsSaid, smallPlan, SMALL_KNOBS, SMALL_PADS } from '../content/smallController';
   import { fogTimer as makeFogTimer } from './actions';
   import { app, newId } from '../app.svelte';
@@ -545,7 +546,8 @@
       e.preventDefault();
       if (app.locked && !app.blackout) { ui.toast('Locked for the show: hold the Blackout button to black out', 3000); return; }
       // (held: dark only while it's held, R45-12; a tap stays a toggle)
-      if (app.pressBlackout(e.timeStamp, true) && app.blackout) boHold = e.timeStamp; else boHold = null;
+      const t = engineNow() * 1000;   // (the engine's clock: performance.now in a show, stepped by the e2e clock hook)
+      if (app.pressBlackout(t, true) && app.blackout) boHold = t; else boHold = null;
       return;
     }
     // W says what's on stage once, in words (R36-7)
@@ -569,10 +571,11 @@
     app.fireWidget(w, true, false, e.timeStamp);       // (when it was pressed: Tap times the tempo by it)
   }
   // B held down (R45-12): the blackout it switched on goes again as it's let go; a tap stays a toggle
+  // (held longer than this: dark only while held; timed on the engine's clock, which the e2e clock hook steps)
   const BO_HOLD_MS = 400;
   let boHold: number | null = null;
   function keyup(e: KeyboardEvent) {
-    if (boHold !== null && e.key.toLowerCase() === 'b') { const long = e.timeStamp - boHold >= BO_HOLD_MS; boHold = null; if (long && app.blackout) app.setBlackout(false); }
+    if (boHold !== null && e.key.toLowerCase() === 'b') { const long = engineNow() * 1000 - boHold >= BO_HOLD_MS; boHold = null; if (long && app.blackout) app.setBlackout(false); }
     const w = held.get(e.code);
     if (w) { held.delete(e.code); app.fireWidget(w, false); }
   }
