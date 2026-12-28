@@ -2986,7 +2986,7 @@ skipped and said ("the page stalled"). A pressed Stop gets to the wire in the ne
 page is fine; when it isn't, the safety is down at most about 300 ms after the page went quiet.
 
 The safety is only up while the output is **live** and the machines are **armed** (hold Arm, like
-for flames). Arming the *node* is a different thing and the app never does it: that's in the
+for flames; the Arm button is in the top bar as soon as a node is patched, even with no other machine). Arming the *node* is a different thing and the app never does it: that's in the
 node's own web page or over USB, by the person responsible (owner's decision, 2026-12-26). While a
 node is armed it also refuses a new address or name over RDM; the app says "the node is armed:
 disarm it in its own page to change the address".
