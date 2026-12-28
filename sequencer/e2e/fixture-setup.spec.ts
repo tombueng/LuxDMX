@@ -193,7 +193,8 @@ test('every channel tried on the real light, and what a channel does changed for
   await dlg.getByRole('button', { name: 'All to default' }).click();
   await expect.poll(async () => channels(0, 8)).toEqual([128, 128, 0, 0, 0, 0, 0, 0]);
   await dlg.getByRole('button', { name: 'All full' }).click();
-  await expect.poll(async () => channels(0, 8)).toEqual([255, 255, 255, 255, 255, 255, 255, 255]);
+  // (the Strobe channel stays under the show's strobe limit, 3 a second by default since R45-2: 21 of 255)
+  await expect.poll(async () => channels(0, 8)).toEqual([255, 255, 255, 255, 255, 255, 21, 255]);
   await dlg.getByRole('button', { name: 'Let go of all' }).click();
   const id1 = (await fixture(page, 'Spot 1')).id;
   await expect.poll(async () => Object.keys((await programmer(page))[id1]?.raw ?? {})).toEqual([]);
