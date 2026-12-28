@@ -1640,6 +1640,8 @@ class App {
   // the store refused the last save and only the quick copy in localStorage has it (R38-1): not
   // saved, and kept aside before another show opens
   quickOnly = $state(false);
+  // the open show's text didn't fit in the quick copy, being that long (0: it fits, R46-12)
+  quickBig = $state(0);
   retryTimer: ReturnType<typeof setTimeout> | undefined;
   keepAsideShows() { return store.keepAsideShows(this); }
   retryKeep() { return store.retryKeep(this); }

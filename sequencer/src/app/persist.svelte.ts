@@ -197,11 +197,27 @@ export function forPaper(app: App): Show {
 }
 
 // The quick copy, labelled with its show. If it doesn't fit, there's no copy at all rather than an
-// old one (IndexedDB has the show either way).
+// old one (IndexedDB has the show either way). A show too big for it (localStorage holds about 5 M
+// characters a site, R46-12) is said, once a show, and in Shows' In this browser for as long as it
+// lasts: the quick copy is what brings the open show back when the browser clears IndexedDB (R38-2).
+// (a text as long as one that didn't fit isn't tried again: 5 MB written for nothing, on every save)
+let tooBigFrom = Infinity;
+const toldBig = new Set<string>();
 export function setLocal(app: App, text: string) {
-  try { localStorage.setItem(KEY_ID, app.showId); localStorage.setItem(KEY, text); return true; }
-  catch { try { localStorage.removeItem(KEY); localStorage.removeItem(KEY_ID); } catch { /* blocked */ } return false; }
+  if (text.length < tooBigFrom) {
+    try { localStorage.setItem(KEY_ID, app.showId); localStorage.setItem(KEY, text); app.quickBig = 0; return true; }
+    catch (e) { if ((e as DOMException)?.name === 'QuotaExceededError' && text.length > QUICK_ROOM_FROM) tooBigFrom = text.length; }
+  }
+  try { localStorage.removeItem(KEY); localStorage.removeItem(KEY_ID); } catch { /* blocked */ }
+  app.quickBig = text.length > QUICK_ROOM_FROM ? text.length : 0;
+  if (app.quickBig) {
+    if (!toldBig.has(app.showId)) { toldBig.add(app.showId); ui.warn(quickBigText(text.length), 15000, { label: 'Back up all shows', run: () => app.backupAll() }); }
+  }
+  return false;
 }
+// (under this a refused quick copy is the storage being full or blocked, said as that: R38-1)
+const QUICK_ROOM_FROM = 2_000_000;
+export const quickBigText = (n: number) => `This show is too big for the browser's quick copy (${(n / 1e6).toFixed(1)} MB, about 5 fit). It's saved, but if the browser clears its storage the quick copy can't bring it back: keep a file backup.`;
 
 export function metaOf(app: App, show = app.show, id = app.showId): ShowMeta {
   return {
