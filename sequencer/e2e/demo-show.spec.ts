@@ -58,7 +58,8 @@ test('the big demo on its own song: dark on a dead stop but for spots on the ban
   await page.evaluate(() => { const t = (window as any).__luxdmx.timeline; t.pause(); t.seek(89.0); });
   await expect.poll(() => on(page, 'Show'), { timeout: 15000 }).toBe('Stop: on the band');
   await expect.poll(() => on(page, 'Moves')).toBe('Band');
-  await expect.poll(() => level(page, 'Spot 10'), { timeout: 8000 }).toBe(255);
+  // (the spot fades up after the seek: a loaded machine needs longer than 8 s, it read 204 once)
+  await expect.poll(() => level(page, 'Spot 10'), { timeout: 20000 }).toBe(255);
   // (the box here has universes 0 and 1: the back truss and the mid truss)
   expect(await level(page, 'Back beam 3')).toBe(0);
   expect(await level(page, 'Back wash 3')).toBe(0);
