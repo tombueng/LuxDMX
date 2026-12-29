@@ -517,6 +517,21 @@ above it, in those words; a tap puts it away. Inside These are my lights and the
 44 px: the links, the Not sure box, the steppers, the Fine boxes, the arrows and the bins.
 On a phone the On stage switch says **Blind** in a word too (it was a grey dot), and from 385 px wide the show's name has
 its saved tick.
+**On an iPad (or any narrow window)** the top bar measures itself and folds what doesn't fit, a step at a time: first the
+tabs' words (their icons stay), then undo, redo and the note button (into ⋯), then the master slider and the open tab's
+word, then the tempo and ♪, then the show's name and the words of On stage, then the show's button (*Shows* is in ⋯
+then), last the Timeline's tab (in ⋯ as well). **Blind / On stage, Safe / ARMED, Blackout, ⋯ and the boxes never fold**,
+in any view, on an iPad on its side (1024 to 1180 px) and in Split View down to a third (320 px). The Console has its
+own **GO** (for the list GO plays) and **Blackout** by the master, always in sight; on a narrow screen they're a bar
+along the bottom. In Split View the Timeline has Blackout next to Play, and Live's moon and sun are in the page's ⋯.
+Held, a button, a Live tile, a cue card or a list row never selects its words or opens the picture's Save / Copy menu
+(those cancel the touch: a HOLD tile let go early); fields stay selectable. Fields are at least 16 px on a touch screen,
+so iOS doesn't zoom the page in when you tap one, and a double tap never zooms (a pinch still does). Holding **Arm**
+shows no help bubble half way through. In **All channels** a swipe up or down scrolls the list, only a drag sideways
+moves a value (from where it was, it never jumps), a value you're typing stays as you type it even while that channel
+moves, and **×** (let go) is a finger's size. On an iPad held upright the cue cards have the whole row (the touch hint
+is under them) and Live's GO bar has *Now* and *Next* on a row of their own. On a Face ID iPad's Home Screen app nothing
+sits under the status bar or the home bar, and a popup (the boxes' address) stays above the on-screen keyboard.
 On a phone (Live, 700 px wide and narrower) the hits stay at the bottom of the screen in a bar of their own: the
 **Autopilot** (when the page has one), **Blinder**, **Drop**, the fog or **Haze** button and **Blackout**, each at least
 44 px, above the phone's home bar. They're the page's own buttons (holding works, keys and Tab reach them), the page
