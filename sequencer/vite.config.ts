@@ -1,6 +1,7 @@
 import { defineConfig } from 'vite';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { holdWhileBusy } from './src/dev/holdWhileBusy.ts';
+import { CSS_TARGETS } from './src/dev/browsers.ts';
 import { execSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -33,13 +34,15 @@ function serviceWorker(): Plugin {
 
 export default defineConfig({
   base: './',
+  // (in the dev server and the e2e too, not only in the build: they show what an iPad gets)
+  css: { transformer: 'lightningcss', lightningcss: { targets: CSS_TARGETS } },
   plugins: [svelte(), holdWhileBusy(), serviceWorker()],
   define: { 'import.meta.env.VITE_BUILD': JSON.stringify(BUILD) },
   // Everything the start needs in one file (R37-7): the views and dialogs that aren't on the first
   // screen are fetched when wanted (ui/lazy.svelte.ts), and what they share with the start would else
   // come as a dozen small files, each a round trip on a slow line. (`$initial`: statically imported
   // from the entry.)
-  build: { rolldownOptions: { output: { codeSplitting: { groups: [{ name: 'start', tags: ['$initial'] }] } } } },
+  build: { cssMinify: 'lightningcss', rolldownOptions: { output: { codeSplitting: { groups: [{ name: 'start', tags: ['$initial'] }] } } } },
   // Its own dependency cache per dev server (the e2e runs start their own on other ports): servers
   // sharing one rebuild it under each other's feet and a lazy chunk (the 3D stage) fails to load.
   ...(process.env.VITE_CACHE_DIR ? { cacheDir: process.env.VITE_CACHE_DIR } : {}),

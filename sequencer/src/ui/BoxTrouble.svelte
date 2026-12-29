@@ -59,7 +59,7 @@
 
 <style>
   /* under the top bar on the right, where the boxes are; under their own list and dialogs */
-  .trouble { position: fixed; top: 3.3rem; right: .5rem; z-index: 55; width: min(390px, calc(100vw - 1rem)); display: flex; flex-direction: column; gap: .5rem; max-height: calc(100vh - 5rem); overflow: auto; }
+  .trouble { position: fixed; top: calc(3.3rem + var(--sat)); right: calc(.5rem + var(--sar)); z-index: 55; width: min(390px, calc(100vw - 1rem - var(--sal) - var(--sar))); display: flex; flex-direction: column; gap: .5rem; max-height: calc(var(--screen-h) - 5rem - var(--sat)); overflow: auto; }
   .card { background: var(--panel2); border: 1px solid color-mix(in srgb, var(--pink) 60%, var(--line2)); border-radius: var(--radius); box-shadow: var(--shadow); padding: .6rem .75rem; font-size: .88rem; }
   h3 { display: flex; align-items: center; gap: .4rem; margin: 0 0 .35rem; font-size: .95rem; text-transform: none; letter-spacing: 0; color: var(--text); }
   h3 :global(svg) { color: var(--pink); flex: none; }

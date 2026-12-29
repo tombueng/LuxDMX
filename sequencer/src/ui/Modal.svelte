@@ -121,7 +121,8 @@
       if (kb) { root.style.setProperty('--vvh', `${vv.height}px`); root.style.setProperty('--vvtop', `${vv.offsetTop}px`); }
       else { root.style.removeProperty('--vvh'); root.style.removeProperty('--vvtop'); }
       const at = document.activeElement as HTMLElement | null;
-      if (kb && at?.closest('[aria-modal="true"]')) requestAnimationFrame(() => at.scrollIntoView({ block: 'nearest' }));
+      // (the boxes' address popup isn't a dialog, but has a field and its Add under it too, R48-10)
+      if (kb && at?.closest('[aria-modal="true"], .pop, .trouble')) requestAnimationFrame(() => at.scrollIntoView({ block: 'nearest' }));
     };
     vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit);
   }
@@ -150,13 +151,13 @@
   /* (one column the width of the screen: a dialog is never wider than the screen, whatever a long
      menu or name inside it wants) */
   /* (above the on-screen keyboard when there is one: --vvh / --vvtop, see the module script) */
-  .backdrop { position: fixed; inset: 0; top: var(--vvtop, 0px); bottom: auto; height: var(--vvh, 100%); background: #000a; display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; z-index: 50; padding: 1rem; }
-  .modal { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; width: min(640px, 100%); max-height: min(92vh, calc(var(--vvh, 100vh) - 2rem)); display: flex; flex-direction: column; box-shadow: var(--shadow); }
+  .backdrop { position: fixed; inset: 0; top: var(--vvtop, 0px); bottom: auto; height: var(--vvh, 100%); background: #000a; display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; z-index: 50; padding: max(1rem, var(--sat)) max(1rem, var(--sar)) max(1rem, var(--sab)) max(1rem, var(--sal)); }
+  .modal { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; width: min(640px, 100%); max-height: min(calc(var(--vh-full) * .92), calc(var(--screen-h) - 2rem - var(--sat) - var(--sab))); display: flex; flex-direction: column; box-shadow: var(--shadow); }
   .modal.wide { width: min(1000px, 100%); }
   .modal.xl { width: min(1320px, 100%); }
   /* bottom left: over the lists, the stage and the programmer stay in view */
   .backdrop.dock { background: none; pointer-events: none; place-items: end start; }
-  .backdrop.top { align-items: start; padding-top: 5vh; }
+  .backdrop.top { align-items: start; padding-top: max(5vh, var(--sat)); }
   .backdrop.dock .modal { pointer-events: auto; width: min(420px, 100%); box-shadow: 0 12px 40px #000c, 0 0 0 1px var(--line2); }
   .head { padding: .7rem .9rem .3rem; } .head h2 { margin: 0; font-size: 1.05rem; color: var(--text); text-transform: none; letter-spacing: 0; }
   .body { padding: .3rem .9rem .9rem; overflow: auto; }

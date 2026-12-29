@@ -205,7 +205,7 @@
   .actionbar .rec { background: #f33abc1a; border-color: #f33abc77; color: var(--pink-ink, #ff7fd6); font-weight: 650; }
   .actionbar .rec :global(svg) { fill: currentColor; }
   .actionbar .go { background: var(--green); color: var(--on-green); border-color: var(--green); font-weight: 750; padding: .45rem 1.2rem; }
-  .bottom { display: grid; grid-template-columns: repeat(4, 1fr); border-top: 1px solid var(--line); background: var(--bg2); padding-bottom: env(safe-area-inset-bottom); }
+  .bottom { display: grid; grid-template-columns: repeat(4, 1fr); border-top: 1px solid var(--line); background: var(--bg2); }   /* (above the home bar: the app keeps clear of it, App.svelte) */
   .bottom button { border: 0; background: none; border-radius: 0; flex-direction: column; gap: .1rem; padding: .4rem 0 .45rem; color: var(--muted); font-size: .76rem; min-height: 54px; }
   .bottom button.cur { color: var(--accent); }
   .split { position: absolute; z-index: 5; }
