@@ -1,7 +1,7 @@
 <script lang="ts">
   import { pointer, say } from './pointer.svelte';
   import { isLooks, isPlay } from '../model/library';
-  import { cueMarkOf, MARK_SHORT, MARK_TITLE } from './risk';
+  import { cueMarkOf } from './risk';
   import { colourMix } from '../model/colourName';
   import { listMarksAt } from './marks';
   import { DEFAULT_MARK_DELAY } from '../engine/markMoves';
@@ -16,11 +16,15 @@
   import CueInspector from './CueInspector.svelte';
   import { editUnseen, newUnseen } from './unseen';
   import { app } from '../app.svelte';
-  import { dialogOpen, focusSelect, spaceIsGo, spaceTypes, ui, listKeys, menuKey, asPercent, tablist, roving } from './ui.svelte';
+  import { dialogOpen, spaceIsGo, spaceTypes, ui, listKeys, menuKey, asPercent, tablist, roving } from './ui.svelte';
   import { partials } from './partialLooks';
   import { othersDark, saidPasted, saidRecorded, saidTracked, sayEdit } from './recorded';
-  import { layoutKey, lookSvg, svgImage } from './thumb';
-  import type { Advance, Cue, CueList } from '../model/types';
+  import { layoutKey, lookSvg } from './thumb';
+  import { holdRelease } from './holdRelease';
+  import CueCard from './CueCard.svelte';
+  import type { CardHands } from './cueWords';
+  import { CardInfo } from './cardInfo.svelte';
+  import type { Cue, CueList } from '../model/types';
   import { whileShown } from './shown.svelte';
   import { untrack } from 'svelte';
 
@@ -51,25 +55,41 @@
   // each cue's colours in words, from the same looks the pictures are drawn from (lit lights only):
   // the card's name and its picture's alt say them (R29-3)
   const colours = $derived.by(() => (list ? app.cueLooksOf.get(list.id) ?? [] : []).map((l) => colourMix(Object.values(l).filter((r) => (r.intensity ?? 1) > 0.02).map((r) => r.color))));
-  // A card read as a sentence, not its chips one after another ("Washes wander 4 Forest 6 s GO ⇅ 75",
-  // R29-4): number and name, the scene it starts, the fade, what follows, the lights and their
-  // colours, effects, the machines, the standby note (what a volunteer looks for first), then on
-  // stage or next
   // how many lights each cue sets, from the plain copy (R46-4: counted through the live show's
   // proxies, every card's text read all of its cue's lights, 75 cards of 173 lights again after each
   // Record; a cue the copy hasn't got yet is counted once, untracked)
   const lightsIn = $derived(new Map((app.plain?.cueLists.find((l) => l.id === list?.id)?.cues ?? []).map((c) => [c.id, Object.keys(c.values).length])));
   const lightsOf = (c: Cue) => lightsIn.get(c.id) ?? untrack(() => Object.keys(c.values).length);
-  function cardSaid(c: Cue, i: number, cur: boolean, next: boolean, risk: string): string {
-    const n = lightsOf(c);
-    return [`${cueNumber(list!, i)} ${c.name}`, c.scene ? `starts ${c.scene}` : '', c.block ? 'block, tracking stops here' : '', c.page ? `script page ${c.page}` : '',
-      `fade ${c.fadeBeats !== undefined ? `${c.fadeBeats} beats` : `${c.fade} s`}`, advTitle(c.advance).replace(/^./, (x) => x.toLowerCase()),
-      n ? `sets ${n} light${n > 1 ? 's' : ''}` : c.effects?.length ? 'only runs effects' : 'sets nothing, the look before carries on',
-      colours[i] ? `colour ${colours[i]}` : '', c.effects?.length ? `runs ${fxNames(c.effects)}` : '',
-      risk ? MARK_SHORT[risk as keyof typeof MARK_SHORT] + ' (only while armed)' : '', blackMoves[i] ? blackMoves[i]!.text : '',
-      c.actions?.length ? `also does ${c.actions.length} thing${c.actions.length > 1 ? 's' : ''} when it starts` : '',
-      c.note ? `note: ${c.note}` : '', cur ? 'on stage' : next ? 'next' : ''].filter(Boolean).join(', ');
-  }
+  // (R51-5) what each card shows, worked out once for the whole deck as plain values: a card
+  // (CueCard.svelte) is redrawn only when one of its own changes, not on every edit or frame
+  const curAt = $derived(st?.running ? st.at : -1);
+  const nextAt = $derived(!list ? -1 : st?.loaded ? list.cues.findIndex((c) => c.id === st.loaded) : st?.running ? st.index + 1 : -1);
+  const picked = $derived(new Set(app.cueSel));
+  const risks = $derived(list ? list.cues.map((c) => cueMarkOf(app.show, c, app.showRev) as string) : []);
+  const NONE: string[] = [];
+  // each card's values as signals of its own (ui/cardInfo.svelte.ts), set here only where they changed
+  const infos = new Map<string, CardInfo>();
+  const infoOf = (id: string) => { let x = infos.get(id); if (!x) infos.set(id, (x = new CardInfo())); return x; };
+  $effect.pre(() => {
+    if (!list) return;
+    const th = thumbs, co = colours, rk = risks, bm = blackMoves, ca = curAt, na = nextAt, pk = picked, seen = new Set<string>();
+    list.cues.forEach((c, i) => {
+      const x = infoOf(c.id);
+      seen.add(c.id);
+      x.num = cueNumber(list, i); x.cur = ca === i; x.next = na === i; x.sel = pk.has(c.id); x.n = lightsOf(c);
+      x.risk = rk[i] ?? ''; x.thumb = th[i] ?? ''; x.colour = co[i] ?? ''; x.setMark(bm[i]);
+    });
+    untrack(() => { if (infos.size > seen.size + 200) for (const id of [...infos.keys()]) if (!seen.has(id)) infos.delete(id); });
+  });
+  const heldNow = $derived.by(() => { const m = curAt >= 0 ? blackMoves[curAt] : undefined; return m ? Object.entries(blackHeld).filter(([id]) => m.lights.includes(id)).map(([, by]) => by as string) : NONE; });
+  // (what a card does when it's clicked, dragged, renamed: one object for all of them)
+  const h: CardHands = {
+    click: (e, id) => click(e, id), menu: (e, id, i) => menu(e, id, i), jump: (i) => { if (list) app.jump(list.id, i); },
+    dragStart: (e, id) => dragStart(e, id), dragOver: (e, i) => dragOver(e, i), drop: (e) => drop(e), dragEnd: () => { drag = null; dropAt = null; },
+    dragLeave: (id) => { if (fxDrop === id) fxDrop = null; }, rename: (id) => { renaming = id; },
+    named: (id, name) => { const c = list?.cues.find((x) => x.id === id); if (c && c.name !== name) { c.name = name; app.markDirty(0); } }, refocus: () => cardsEl?.focus({ preventScroll: true }),
+  };
+  const rel = holdRelease(() => !!list && isPlay(list), () => app.release());
   let settings = $state(false);
   let renaming = $state<string | null>(null);
   // (from what Record says: Name it. Left in ui as a request: the toast's button outlives the deck it
@@ -78,13 +98,9 @@
   // what looks are called most: typed or picked, the ones this list has already left out
   const NAMES = ['Intro', 'Verse', 'Chorus', 'Bridge', 'Solo', 'Break', 'Drop', 'Build', 'Outro', 'Ballad', 'Walk-in', 'Between songs', 'Talking', 'Applause', 'Finale', 'Encore'];
   const nameIdeas = $derived(renaming ? NAMES.filter((n) => !list?.cues.some((c) => c.id !== renaming && c.name === n)) : []);
-  const fxNames = (ids: string[]) => ids.map((id) => app.show.effects.find((e) => e.id === id)?.name ?? '?').join(', ');
   let drag = $state<string[] | null>(null);
   let dropAt = $state<{ index: number; after: boolean } | null>(null);
 
-  const adv = (a: Advance) => a.mode === 'manual' ? 'GO' : a.mode === 'wait' ? `auto ${a.time} s` : a.mode === 'follow' ? (a.time ? `then ${a.time} s` : 'follows') : `${a.beats} beats`;
-  const advTitle = (a: Advance) => a.mode === 'manual' ? 'Waits for GO' : a.mode === 'wait' ? `Next cue ${a.time} s after this one starts`
-    : a.mode === 'follow' ? (a.time ? `Next cue ${a.time} s after the fade` : 'The next cue follows by itself when the fade is done') : `Next cue after ${a.beats} beats`;
 
   function record() {
     saidRecorded(app.record());
@@ -150,6 +166,7 @@
       { label: 'Update with my changes', icon: 'update', run: () => update(list!.cues[i]) },
       { label: 'Rename', icon: 'edit', keys: 'F2', run: () => (renaming = id) },
       { label: 'Make a part cue…', icon: 'fade', disabled: app.cueSel.length !== 1, run: () => part(list!.cues[i]) },
+      { label: app.selected.length ? `Track sheet of the ${app.selected.length === 1 ? 'selected light' : `${app.selected.length} selected lights`}…` : 'Track sheet…', icon: 'sliders', run: () => { ui.trackList = list!.id; ui.modal = 'trackSheet'; } },
       { label: 'Keep in My looks (for other shows)', icon: 'palette', disabled: app.cueSel.length !== 1, run: () => app.keepCueLook(list!.id, id) },
       { sep: true },
       { label: 'Copy', icon: 'copy', keys: 'Ctrl+C', run: copy },
@@ -178,6 +195,7 @@
       { label: 'Rename…', icon: 'edit', run: () => renameList(l) },
       { label: 'Settings', icon: 'gear', run: () => { settings = true; } },
       { label: l.end === 'loop' ? 'Stop looping' : 'Loop', icon: 'loop', run: () => { l.end = l.end === 'loop' ? 'stop' : 'loop'; app.markDirty(0); } },
+      { label: 'Track sheet: where the levels come from…', icon: 'sliders', disabled: !l.cues.length, run: () => { ui.trackList = id; ui.modal = 'trackSheet'; } },
       { label: `Print ${l.name}'s cue sheet`, icon: 'printer', disabled: !l.cues.length, run: () => { if (!app.printCueSheet(id)) ui.toast('The browser blocked the window: allow pop-ups for this page'); } },
       ...(numbered(l) ? [{ label: 'Renumber the cues 1, 2, 3…', icon: 'note', run: () => { app.renumberCues(id); app.toastUndo('Renumbered the cues'); } }] : []),
       { sep: true },
@@ -317,7 +335,8 @@
         <input type="range" min="0" max="1" step="0.01" value={st?.master ?? 1} use:asPercent={st?.master ?? 1} oninput={(e) => app.setMaster(list.id, +(e.target as HTMLInputElement).value)} aria-label="List level" /></label>
       <button onclick={() => app.back()} disabled={!list.cues.length} title="Previous cue" aria-label="Back"><Icon name="back" /></button>
       <button class="go" onclick={() => app.go()} disabled={!list.cues.length} title="Next cue (Space)">GO <Icon name="play" /></button>
-      <button onclick={() => app.release()} disabled={!st?.running} title="Fade this list out">Release</button>
+      <!-- (a play: held, as on Live; it sat one click from GO and the next GO brought the house lights up, R51-2) -->
+      <button onclick={rel.click} onpointerdown={rel.down} onpointerup={rel.up} onpointerleave={rel.leave} disabled={!st?.running} title={isPlay(list) ? 'Hold to fade the play out' : 'Fade this list out'}>Release</button>
       <button class="ghost" class:on={list.end === 'loop'} aria-pressed={list.end === 'loop'} onclick={() => (list.end = list.end === 'loop' ? 'stop' : 'loop')} title="Loop: start over after the last cue" aria-label="Loop"><Icon name="loop" /></button>
       <button class="ghost" class:on={settings} onclick={() => (settings = !settings)} title="List settings" aria-label="List settings"><Icon name="gear" /></button>
     {/if}
@@ -379,62 +398,10 @@
       <div class="cardcol">
       <div class="cards" tabindex="0" role="listbox" aria-label="Cues" aria-multiselectable="true" aria-activedescendant={list.cues.some((c) => c.id === app.cueSel[app.cueSel.length - 1]) ? `cueopt-${app.cueSel[app.cueSel.length - 1]}` : undefined} onkeydown={arrows} bind:this={cardsEl}>
         {#each list.cues as c, i (c.id)}
-          {@const cur = st?.running && st.at === i}
-          {@const sel = app.cueSel.includes(c.id)}
-          {@const next = st?.loaded ? st.loaded === c.id : !!st?.running && st.index + 1 === i}
-          {@const n = lightsOf(c)}
-          {@const risk = cueMarkOf(app.show, c, app.showRev)}
-          <!-- svelte-ignore a11y_click_events_have_key_events (the listbox handles the keys) -->
-          <div class="card" class:sel class:cur class:next
-               class:drop-before={dropAt?.index === i && !dropAt.after} class:drop-after={dropAt?.index === i && dropAt.after}
-               class:fxdrop={fxDrop === c.id} ondragleave={() => { if (fxDrop === c.id) fxDrop = null; }}
-               role="option" id="cueopt-{c.id}" aria-selected={sel} aria-label={cardSaid(c, i, !!cur, next, risk)} tabindex="-1" draggable="true" data-cue={c.name} data-id={c.id}
-               ondragstart={(e) => dragStart(e, c.id)} ondragover={(e) => dragOver(e, i)} ondrop={drop} ondragend={() => { drag = null; dropAt = null; }}
-               onclick={(e) => click(e, c.id)} ondblclick={(e) => { if (!(e.target as HTMLElement).closest('.name')) app.jump(list.id, i); }} oncontextmenu={(e) => menu(e, c.id, i)}>
-            {#if c.scene}<div class="scene" title="This cue starts {c.scene}"><Icon name="note" size={11} />{c.scene}</div>{/if}
-            <!-- a cue that sets nothing shows the look that carries on into it, faded -->
-            <div class="pic" class:carry={!n && !c.effects?.length} title={say(!n && !c.effects?.length ? 'Sets nothing: the look before carries on (double-click to go to it)' : 'Double-click to go to this cue')}><img class="look" src={svgImage(thumbs[i])} alt={colours[i] ? `The look: ${colours[i]}` : 'The look: dark'} draggable="false" />
-              {#if c.effects?.length}
-                <span class="fxbadge" title="Runs: {fxNames(c.effects)}"><Icon name="effect" size={12} /><span class="bt">{fxNames(c.effects)}</span></span>
-              {/if}
-            </div>
-            <div class="meta">
-              <span class="num">{cueNumber(list, i)}</span>
-              {#if renaming === c.id}
-                <!-- svelte-ignore a11y_autofocus -->
-                <datalist id="cue-names">{#each nameIdeas as n (n)}<option value={n}></option>{/each}</datalist>
-                <input class="rn" value={c.name} list="cue-names" use:focusSelect aria-label="Cue name" onclick={(e) => e.stopPropagation()}
-                       onkeydown={(e) => { e.stopPropagation(); if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') renaming = null; if (e.key === 'Enter' || e.key === 'Escape') queueMicrotask(() => cardsEl?.focus({ preventScroll: true })); }}
-                       onblur={(e) => { const v = (e.target as HTMLInputElement).value.trim(); if (renaming === c.id && v) { c.name = v; app.markDirty(0); } renaming = null; }} />
-              {:else}
-                <!-- svelte-ignore a11y_no_static_element_interactions (F2 and the menu rename too) -->
-                <span class="name" title={say(`${c.name} (double-click to rename, or F2)`)} ondblclick={(e) => { e.stopPropagation(); renaming = c.id; }}>{c.name}</span>
-              {/if}
-              {#if cur}<span class="tag now">live</span>{:else if next}<span class="tag">next</span>{/if}
-            </div>
-            <div class="chips">
-              <span class="chip" title="Fades in {c.fadeBeats !== undefined ? `${c.fadeBeats} beats (at the tempo)` : `${c.fade} s`}">{c.fadeBeats !== undefined ? `${c.fadeBeats} b` : `${c.fade} s`}</span>
-              <span class="chip" class:blue={c.advance.mode !== 'manual'} title={advTitle(c.advance)}>{adv(c.advance)}</span>
-              <!-- (a block, R36-3: an edit before it stops here) -->
-              {#if c.block}<span class="chip block" title="Block: an Update or a change before this cue tracks up to it and stops here">B</span>{/if}
-              <!-- (the standby note is what a volunteer looks for first: it comes before the machines and actions) -->
-              {#if c.note}<span class="chip notechip" title={c.note}><Icon name="note" size={11} /></span>{/if}
-              {#if risk === 'pyro'}<span class="chip pyro" title={MARK_TITLE.pyro}><Icon name="warn" size={11} /><span class="bt">pyro</span></span>
-              {:else if risk === 'hazard'}<span class="chip orange" title={MARK_TITLE.hazard}><Icon name="warn" size={11} /><span class="bt">machine</span></span>
-              {:else if risk === 'winch'}<span class="chip winch" title={MARK_TITLE.winch}>⇅<span class="bt">winch</span></span>
-              {:else if risk === 'once'}<span class="chip orange" title="Fires confetti (once): only while armed">1×</span>{/if}
-              {#if blackMoves[i]}
-                {@const held = cur ? Object.entries(blackHeld).filter(([id]) => blackMoves[i]!.lights.includes(id)).map(([, by]) => by) : []}
-                <span class="chip mark" class:held={held.length > 0} data-mark={blackMoves[i]!.lights.length}
-                      title="{blackMoves[i]!.text}{held.length ? `. Not now: lit by ${[...new Set(held)].join(', ')} at the GO, so left where it is` : ''}">M{blackMoves[i]!.lights.length}{#if held.length}<span class="bt">, but lit by {[...new Set(held)].join(', ')}</span>{/if}</span>
-              {/if}
-              {#if c.actions?.length}<span class="chip violet" title="Also does {c.actions.length} thing{c.actions.length > 1 ? 's' : ''} when it starts"><Icon name="bolt" size={11} />{c.actions.length}</span>{/if}
-              <!-- how many lights it sets, by the chips (the picture stays clean) -->
-              <!-- (a narrow card says it with a lamp and the number: "12 lights" cut to "1…" read as one) -->
-              <span class="count" title={n ? `Sets ${n} light${n > 1 ? 's' : ''}` : c.effects?.length ? 'Only runs effects' : 'Sets nothing: the look before carries on'}>{#if n}<Icon name="par" size={11} />{n}<span class="w">&nbsp;light{n > 1 ? 's' : ''}</span>{:else}{c.effects?.length ? 'effects only' : 'carries on'}{/if}</span>
-            </div>
-            {#if cur}<div class="prog"><div style="width:{(st?.progress ?? 0) * 100}%"></div></div>{/if}
-          </div>
+          {@const info = infoOf(c.id)}
+          <CueCard {c} {i} {info} held={info.cur ? heldNow : NONE} progress={info.cur ? (st?.progress ?? 0) : 0}
+                   renaming={renaming === c.id} nameIdeas={renaming === c.id ? nameIdeas : NONE} dropBefore={dropAt?.index === i && !dropAt.after} dropAfter={dropAt?.index === i && !!dropAt.after}
+                   fxdrop={fxDrop === c.id} {h} />
         {/each}
       </div>
       <!-- (a finger sees no hover help: what a card does, said under the deck) -->
@@ -448,7 +415,6 @@
 <style>
   .orderbar { gap: .5rem; align-items: center; padding: .3rem .55rem; border: 1px solid color-mix(in srgb, var(--orange) 50%, transparent); border-radius: var(--radius); font-size: .84rem; flex-wrap: wrap; }
   .orderbar :global(svg) { color: var(--orange); flex: none; }
-  .scene { font-size: .74rem; font-weight: 700; color: var(--cyan); letter-spacing: .02em; display: flex; align-items: center; gap: .25rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; border-bottom: 1px solid var(--line); padding-bottom: .15rem; }
   .touchhint { margin: .25rem 0 0; font-size: .78rem; color: var(--muted); flex: none; }
   .deck { height: 100%; display: flex; flex-direction: column; min-height: 0; gap: .35rem; padding: .55rem; }
   .tabs h2 { margin-right: .2rem; }
@@ -474,48 +440,6 @@
   .body { flex: 1; min-height: 0; display: flex; gap: .6rem; }
   .cardcol { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
   .cards { flex: 1; min-height: 0; overflow: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: .5rem; align-content: start; outline: none; padding: 2px; }
-  .card { border: 1.5px solid var(--line); border-radius: var(--radius); background: var(--bg2); padding: .35rem; display: flex; flex-direction: column; gap: .25rem; position: relative; cursor: default; user-select: none; }
-  .card:hover { border-color: var(--line2); }
-  /* picked: a dashed border (orange picked and green live were the same yellow to someone red-green blind; live has its LIVE tag) */
-  .card.sel { border-color: var(--orange); border-style: dashed; background: #ffaa1c0c; }
-  .card.cur { border-color: var(--green); box-shadow: 0 0 0 1px var(--green), 0 0 14px #45d85c33; }
-  .card:focus-visible { outline: none; }
-  .tag { margin-left: auto; flex: none; font-size: .76rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted);
-    border: 1px solid var(--line2); border-radius: 4px; padding: 0 .3rem; line-height: 1.35; }
-  .tag.now { color: var(--green); border-color: #45d85c66; }
-  .card.drop-before { box-shadow: -4px 0 0 var(--orange); }
-  .card.fxdrop { border-color: var(--orange); background: #ffaa1c18; }
-  .card.drop-after { box-shadow: 4px 0 0 var(--orange); }
-  .pic { border-radius: 6px; overflow: hidden; line-height: 0; position: relative; }
-  .fxbadge { position: absolute; left: 4px; bottom: 4px; right: 4px; display: flex; gap: .2rem; align-items: center; line-height: 1.2; font-size: .76rem; color: #ffd27a;
-    background: #0b0f15cc; border-radius: 4px; padding: .1rem .3rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .rn { flex: 1; min-width: 0; padding: .05rem .3rem; font-size: .85rem; }
-  .pic > .look { width: 100%; height: auto; display: block; }
-  .meta { display: flex; gap: .35rem; align-items: baseline; min-width: 0; }
-  .chip.block { font-weight: 800; color: var(--cyan); border-color: currentColor; }
-  /* (a cue that fires pyro: red, with the word, R47-9) */
-  .chip.pyro { color: #fff; background: #c22; border-color: #c22; font-weight: 700; display: inline-flex; align-items: center; gap: .15rem; }
-  .num { font-weight: 800; color: var(--muted); font-variant-numeric: tabular-nums; }
-  .name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
-  .chips { display: flex; gap: .2rem; flex-wrap: nowrap; align-items: center; overflow: hidden; height: 1.3rem; }
-  .chips .chip { flex: none; }
-  .count { margin-left: auto; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .76rem; color: var(--faint); display: inline-flex; align-items: center; gap: .15rem; }
-  .count :global(svg) { display: none; }
-  .card { container: card / inline-size; }
-  @container card (max-width: 210px) { .count .w { display: none; } .count :global(svg) { display: inline; flex: none; } .count { flex: none; }
-    /* (the warning sign alone, its title says the rest: with the word, "Big finish"'s chips ran past
-       its edge and hid how many lights it sets) */
-    .chip.orange .bt, .chip.winch .bt, .chip.mark .bt { display: none; }
-    /* (four chips and more: the number of lights gives way, cut it read as a smaller number) */
-    .chips:has(> .chip:nth-child(4)) .count { display: none; }
-    .chips:has(> .chip:nth-child(5)) .chip.violet { display: none; } }
-  .bt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  /* move in black: a quiet blue-grey M (it's not a warning); held back for another list, dashed */
-  .chip.mark { color: var(--blue-ink, #9fc4ff); border-color: #6f9fe855; background: #6f9fe814; font-weight: 650; display: inline-flex; min-width: 0; }
-  .chip.mark.held { border-style: dashed; color: var(--muted); }
-  .pic.carry > .look { opacity: .45; }
-  .prog { position: absolute; left: 6px; right: 6px; bottom: 3px; height: 3px; border-radius: 2px; background: var(--line); overflow: hidden; }
-  .prog div { height: 100%; background: var(--green); }
   .empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; color: var(--muted); gap: .3rem; }
   @media (max-width: 760px) {
     .body { flex-direction: column; }
@@ -530,12 +454,6 @@
   @media (forced-colors: active) {
     .dot { forced-color-adjust: none; background: Canvas; border: 1px solid CanvasText; }
     .dot.on { background: var(--c, var(--green)); border: 2px solid CanvasText; }
-    .card.sel { outline: 3px dashed Highlight; outline-offset: -1px; }
-    .card.cur { outline: 4px solid Highlight; outline-offset: 1px; }
-    .card.cur.sel { outline-style: double; outline-width: 6px; }
-    .card.next { border-style: dashed; }
-    .tag.now { border-width: 2px; font-weight: 800; }
-    .prog div { forced-color-adjust: none; background: Highlight; }
   }
   .upd.elsewhere .tgt { color: var(--orange); }
 </style>

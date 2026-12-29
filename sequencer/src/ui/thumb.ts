@@ -10,12 +10,17 @@ import type { Places } from '../model/pixelLayout';
 // The picture as an image: one element on the page, drawn once, instead of a shape per light (a
 // card deck of 40 cues on a 300-light rig was 14,000 elements: seconds of layout on every tab
 // switch). Remembered by its markup (the same look, the same picture).
+// R51-5: as a blob: URL, not a data: one. Chromium loads a data: image the moment its src is set,
+// SVG parsed and all, inside the task that set it: an Update at cue 60 of a 120-cue play changed the
+// pictures of the 60 cards it tracks into and froze the page for 0.2 to 0.3 s. A blob: picture loads
+// on its own afterwards, card by card. (Where there are no blobs, a data: URL as before.)
 const urls = new Map<string, string>();
+const blobs = typeof Blob !== 'undefined' && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function';
 export function svgImage(svg: string): string {
   let u = urls.get(svg);
   if (u === undefined) {
-    u = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
-    if (urls.size > 600) urls.delete(urls.keys().next().value!);
+    u = blobs ? URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' })) : `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+    if (urls.size > 600) { const [k, v] = urls.entries().next().value!; urls.delete(k); if (v.startsWith('blob:')) URL.revokeObjectURL(v); }
     urls.set(svg, u);
   }
   return u;
