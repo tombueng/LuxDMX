@@ -1,4 +1,4 @@
-// Pyro, for real: the app sends through the real LuxDMX Link binary (built from link/, version 1.6.2)
+// Pyro, for real: the app sends through the real LuxDMX Link binary (built from link/, version 1.6.3)
 // to a stand-in OpenFireworks fleet (test/fake-openfireworks.mjs) that keeps the node's rules
 // (interface draft v0.2a) and logs every fire with its time and jack. Everything here asserts on
 // that log and on the frames the fleet saw: the right jacks at the right time (± a frame), nothing
@@ -62,7 +62,7 @@ async function open(page: Page, nodes = true) {
   await page.getByRole('button', { name: 'Add a LuxDMX' }).click();
   await page.getByRole('button', { name: 'Art-Net / sACN from this computer' }).click();
   await expect.poll(() => A(page)(() => (window as any).__luxdmx.bridges.find((b: any) => b.host === 'link')?.state), { timeout: 10000 }).toBe('ready');
-  await expect.poll(() => A(page)(() => (window as any).__luxdmx.bridges.find((b: any) => b.host === 'link')?.version)).toBe('1.6.2');
+  await expect.poll(() => A(page)(() => (window as any).__luxdmx.bridges.find((b: any) => b.host === 'link')?.version)).toBe('1.6.3');
   await page.keyboard.press('Escape');
   await goLive(page);
   if (nodes) await A(page)(() => {
