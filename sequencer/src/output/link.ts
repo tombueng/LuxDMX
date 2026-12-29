@@ -227,6 +227,18 @@ export const FIRST_RUN: Record<LinkOS, string> = {
   linux: 'Make it executable (right-click, Properties, Allow executing as program, or chmod +x in a terminal), then run it.',
 };
 
+// The newest Link this app knows of: its own source's version (vite.config.ts), or the downloads'
+// manifest when that says newer. A Link that answers with an older one gets an Update on its pill.
+export const LINK_BUILT: string = import.meta.env.VITE_LINK_VERSION ?? '';
+export function newestLink(m: LinkManifest | null | undefined, built = LINK_BUILT): string {
+  const v = m?.version ?? '';
+  if (!v) return built;
+  if (!built) return v;
+  return linkNewEnough(v, built) ? v : built;
+}
+// Where the downloads always are (a dev copy has none of its own)
+export const LINK_DOWNLOADS = 'https://tombueng.github.io/LuxDMX/sequencer/';
+
 let manifest: Promise<LinkManifest | null> | null = null;
 // (kept for the page's life; a failed fetch is asked again next time)
 export function linkManifest(): Promise<LinkManifest | null> {

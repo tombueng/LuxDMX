@@ -1,5 +1,5 @@
 // A first pyro shot the way a hobbyist walks it (review47, R47-2..R47-11), through a real LuxDMX Link
-// built from link/ (1.6.2) to the stand-in OpenFireworks fleet (test/fake-openfireworks.mjs), on
+// built from link/ (1.6.3) to the stand-in OpenFireworks fleet (test/fake-openfireworks.mjs), on
 // ports of its own (Link 47951, fleet HTTP 8301, UDP 16600 to 16603): never the Link installed on
 // this computer. The node patched from the library (named "OpenFireworks 1", no lamp wizard, a pyro
 // chip), the way to fire from its Channels tab and Ctrl+K, the Pyro panel's checklist going from
@@ -54,7 +54,7 @@ test.beforeEach(async () => { await fetch(ofw('/reset'), { method: 'POST' }); aw
 test.use({ viewport: { width: 1700, height: 900 } });
 
 const A = (page: Page) => page.evaluate.bind(page);
-async function open(page: Page, version = '1.6.2') {
+async function open(page: Page, version = '1.6.3') {
   await page.addInitScript((port) => { (globalThis as any).__luxdmxLink = `ws://127.0.0.1:${port}/ws`; }, LINK_PORT);
   await fresh(page);
   await page.getByRole('button', { name: 'Add a LuxDMX' }).click();
@@ -250,7 +250,27 @@ test('an old Link (1.4.0): said on the pill and in the checklist, Update opens t
   await stopLink();
   await expect.poll(() => A(page)(() => (window as any).__luxdmx.bridges.find((b: any) => b.host === 'link')?.state), { timeout: 15000 }).not.toBe('ready');
   await startLink();
-  await expect(page.locator('.toast').filter({ hasText: 'LuxDMX Link 1.6.2 is connected: updated' })).toBeVisible({ timeout: 20000 });
+  await expect(page.locator('.toast').filter({ hasText: 'LuxDMX Link 1.6.3 is connected: updated' })).toBeVisible({ timeout: 20000 });
   await expect(upd).toBeHidden();
   await expect(page.locator('.top').getByRole('button', { name: 'LuxDMX boxes: connected' })).toBeVisible();
+});
+
+// (an old Link with no pyro in the show at all: still said, with its Update; before, nothing said it
+// until a pyro node was patched, and a dev copy without the downloads didn't know the newest one)
+test('an old Link (1.4.0) and no pyro in the show: the pill offers the update to the newest one', async ({ page }) => {
+  test.setTimeout(90_000);
+  await stopLink(); await startLink(OLD);
+  await open(page, '1.4.0');
+  expect(await A(page)(() => (window as any).__luxdmx.pyro.has)).toBe(false);
+  const pill = await linkPill(page);
+  await expect(pill.getByTestId('link-update-pill')).toBeVisible();
+  const v = (await pill.getByTestId('link-update-pill').textContent())?.replace('Update to ', '').trim() ?? '';
+  expect(v).toMatch(/^1\.\d+\.\d+$/);
+  expect(v).not.toBe('1.4.0');
+  await pill.getByTestId('link-update-pill').click();
+  const upd = page.getByRole('dialog', { name: 'Update LuxDMX Link' });
+  await expect(upd.getByTestId('link-update')).toContainText(`This one is 1.4.0, the newest is ${v}`);
+  await stopLink(); await startLink();
+  await expect(page.locator('.toast')).toContainText('is connected: updated', { timeout: 20000 });
+  await expect(pill.getByTestId('link-update-pill')).toHaveCount(0);
 });

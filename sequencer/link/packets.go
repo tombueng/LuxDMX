@@ -60,6 +60,7 @@ type Node struct {
 	// a LuxDMX box: how its pixel ports drive their LEDs (pixels.go), so the page draws them that way
 	PixelPorts []PixelPort `json:"pixelPorts,omitempty"`
 	Bind       int         `json:"-"` // which of its replies (a node with many ports sends one per four)
+	Esta       uint16      `json:"-"` // its ESTA manufacturer code (a LuxDMX box says 0x4C58, "LX")
 	Seen       int64       `json:"-"`
 }
 
@@ -71,6 +72,7 @@ func parsePollReply(b []byte) (Node, bool) {
 	if len(b) > 211 {
 		n.Bind = int(b[211])
 	}
+	n.Esta = binary.LittleEndian.Uint16(b[24:])
 	n.Short = strings.TrimRight(string(b[26:44]), "\x00 ")
 	n.Long = strings.TrimRight(string(b[44:108]), "\x00 ")
 	ports := int(binary.BigEndian.Uint16(b[172:]))

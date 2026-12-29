@@ -3047,11 +3047,18 @@ pyro" (1.6.0 isn't enough: it could still let a light page's universe 100 throug
 **Updating Link.** The device pill says the version Link runs (*Link 1.4.0: update for pyro* when
 it's too old, with **Update**; the Pyro panel's checklist says it too). Update downloads the new
 file for your system, the same as Get Link; run it, it replaces the old one and starts itself.
-The app sees the new version come in and says "LuxDMX Link 1.6.2 is connected: updated". From
+The app sees the new version come in and says "LuxDMX Link 1.6.3 is connected: updated". From
 1.6.2 on the installer checks which version answers after the start: if the old one comes back
 (a service or a startup entry of your own that starts the old file again, say a systemd unit with
 `Restart=always`), it says so and stops there, and the app says "came back as 1.4.0, the old one"
 rather than updated. Stop that service (or point it at the new file), then run the new file again.
+
+An older Link than the newest one is said with or without pyro in the show: the pill gets an
+**Update to 1.6.3** button (the newest is the app's own Link source, or the downloads when they
+say newer). A copy of the app without the downloads (a dev copy on localhost) points to the app on
+GitHub Pages for them. A Link older than 1.6.2 also drops the sensors' unit prefix: an
+OpenFireworks node's voltages are in millivolts (its interface doc), so the app reads them as
+that and shows *1.50 V*, not *1499 V*. Other makers' sensors are shown as their Link says them.
 
 **One window at a time.** Only one window sends to the pyro nodes. A second tab (even with another
 show) or a second browser on the same Link is refused: it says "another window is sending to the

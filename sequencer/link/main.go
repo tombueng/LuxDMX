@@ -21,7 +21,7 @@ import (
 )
 
 // (a var, so a test build can say another version: -ldflags "-X main.version=1.4.0", e2e/pyro-first-shot.spec.ts)
-var version = "1.6.2"
+var version = "1.6.3"
 
 type Route struct {
 	Uni   int    `json:"uni"`
@@ -215,7 +215,8 @@ func (l *Link) listen() {
 		}
 		// (only a node that answered from the address it names: a reply anyone can send mustn't make
 		// Link ask some other machine)
-		if from != nil && from.IP.Equal(net.ParseIP(node.IP)) {
+		// (and only a LuxDMX box: nobody else has a pixels.json, see luxBox)
+		if from != nil && from.IP.Equal(net.ParseIP(node.IP)) && luxBox(node) {
 			l.askPixels(node.IP)
 		}
 	}
