@@ -374,6 +374,9 @@
     {:else}
       <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
       <!-- (the arrows move the selection: the reader is told which card through aria-activedescendant) -->
+      <!-- (the cards and the finger's hint in a column: beside the cards the hint took half the row and
+           left one cue in sight on an iPad held upright, R48-1) -->
+      <div class="cardcol">
       <div class="cards" tabindex="0" role="listbox" aria-label="Cues" aria-multiselectable="true" aria-activedescendant={list.cues.some((c) => c.id === app.cueSel[app.cueSel.length - 1]) ? `cueopt-${app.cueSel[app.cueSel.length - 1]}` : undefined} onkeydown={arrows} bind:this={cardsEl}>
         {#each list.cues as c, i (c.id)}
           {@const cur = st?.running && st.at === i}
@@ -436,6 +439,7 @@
       </div>
       <!-- (a finger sees no hover help: what a card does, said under the deck) -->
       {#if pointer.touch && list.cues.length}<p class="touchhint">Tap a card to pick it, double tap to go to it, hold it for more.</p>{/if}
+      </div>
       <CueInspector />
     {/if}
   </div>
@@ -468,6 +472,7 @@
   .settings { padding: .4rem .5rem; border: 1px dashed var(--line2); border-radius: var(--radius-s); font-size: .88rem; gap: .5rem .9rem; }
   .settings label { color: var(--muted); display: inline-flex; gap: .3rem; align-items: center; }
   .body { flex: 1; min-height: 0; display: flex; gap: .6rem; }
+  .cardcol { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
   .cards { flex: 1; min-height: 0; overflow: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: .5rem; align-content: start; outline: none; padding: 2px; }
   .card { border: 1.5px solid var(--line); border-radius: var(--radius); background: var(--bg2); padding: .35rem; display: flex; flex-direction: column; gap: .25rem; position: relative; cursor: default; user-select: none; }
   .card:hover { border-color: var(--line2); }
@@ -514,6 +519,7 @@
   .empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; color: var(--muted); gap: .3rem; }
   @media (max-width: 760px) {
     .body { flex-direction: column; }
+    .cardcol { flex: none; }
     .cards { flex: none; max-height: 52vh; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
     .bar { gap: .3rem; }
     .lvl { display: none; }
