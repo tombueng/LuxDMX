@@ -122,12 +122,16 @@ uninstall, the status page, the Host and origin checks) and `e2e/link.spec.ts` i
 
 - Finds the nodes: an ArtPoll every 3 s to every network's broadcast address; the ones that answer
   (and the universes their outputs play) show in the sequencer.
-- Reads how a LuxDMX box drives its pixels (1.4.0 on): every node that answers gets a plain
+- Reads how a LuxDMX box drives its pixels (1.4.0 on): a LuxDMX box gets a plain
   `GET /pixels.json` at most every 30 s, and its enabled pixel ports go to the page with the node
   (`pixelPorts`: universe, start, count, universes it spans, brightness, gamma, power cap, mA per
   channel, idle mA). Only a node that answered from the address it names is asked. The
-  sequencer draws those LEDs the way the box lights them. A node that isn't a LuxDMX box just
-  doesn't answer it; nothing is ever sent to a box this way.
+  sequencer draws those LEDs the way the box lights them. Nothing is ever sent to a box this way.
+  From 1.6.3 only a LuxDMX box is asked (ESTA code "LX" in its ArtPollReply, or LuxDMX in its
+  name), never an OpenFireworks node or any other maker's; a redirect is never followed (a
+  captive portal's port 80 would send it on to an HTTPS page, a TLS handshake on a small node
+  for nothing), and a box that didn't answer with a pixels.json is asked half as often each time,
+  down to once every 10 minutes. Before 1.6.3 every node was asked every 30 s.
 - Art-Net: each universe goes unicast to the nodes that said they play it, or broadcast when none
   did. sACN (picked in the sequencer): multicast to the universe's group, universe = Art-Net + 1
   (as LuxDMX counts them). Or both.

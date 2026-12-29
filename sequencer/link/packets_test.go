@@ -42,11 +42,12 @@ func TestPollReply(t *testing.T) {
 	b[18], b[19] = 1, 2 // net 1, sub-net 2
 	copy(b[26:], "dmx-gateway")
 	copy(b[44:], "LuxDMX WT32")
+	b[24], b[25] = 0x58, 0x4C // EstaMan "LX"
 	binary.BigEndian.PutUint16(b[172:], 2)
 	b[174], b[175] = 0x80, 0x80
 	b[190], b[191] = 3, 4
 	n, ok := parsePollReply(b)
-	if !ok || n.IP != "192.168.1.50" || n.Short != "dmx-gateway" || n.Long != "LuxDMX WT32" || len(n.Universes) != 2 || n.Universes[0] != 0x123 || n.Universes[1] != 0x124 {
+	if !ok || n.IP != "192.168.1.50" || n.Short != "dmx-gateway" || n.Long != "LuxDMX WT32" || len(n.Universes) != 2 || n.Universes[0] != 0x123 || n.Universes[1] != 0x124 || n.Esta != 0x4C58 {
 		t.Fatalf("%+v", n)
 	}
 	if _, ok := parsePollReply(b[:100]); ok {
