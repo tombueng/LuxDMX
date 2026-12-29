@@ -39,7 +39,7 @@ import type { OneGuess, OneWhy } from './input/downbeat';
 import { openFresh, openUnseen, type Unseen } from './app/unseen';
 import type { EditResult } from './app/edit';
 import { cueRisk, isGated, isHeld, isKinetic, isLaser, isMachine, listRisk } from './model/safety';
-import { machines, plainFrom } from './ui/risk';
+import { cueMarkOf, machines, plainFrom } from './ui/risk';
 import { addStandardPresets } from './content/presets';
 import { isMachineList } from './content/busking';
 import type { QxwReport } from './import/qxw';
@@ -130,6 +130,14 @@ import { CLOCK_QUIET_S, isPyro } from './model/pyro';
 import { download, fileName } from './app/files.svelte';
 import { GROUP_FLASH_MAX, HOLD_MS, MAX_FOG } from './app/livePages.svelte';
 export { HOLD_MS, MAX_FOG };
+// how long a play's GO takes to lift a Blackout when its cue has no fade of its own (R51-3)
+export const BLACKOUT_LIFT_S = 1;
+// a cue as said in a sentence: "83. Door slam", or "cue 83" when its name is only its number again
+// ("Cue 83 Cue 83 in Show", review 51)
+export function cueLabel(l: CueList, i: number): string {
+  const num = cueNumber(l, i), name = l.cues[i]?.name ?? '';
+  return !name || name === num || name.toLowerCase() === `cue ${num}` ? `cue ${num}` : `${num}. ${name}`;
+}
 export { PRETTY_MAX };
 
 
@@ -1562,11 +1570,18 @@ class App {
   // (a take of Rec presses cut short by the reload: its presses on the song first, said, R49-7)
   // (a set recorded on the app's clock doesn't play on after the reload: it was a recording, not a song)
   resumePlayback() {
-    const free = this.takes.recover() > 0 && this.takes.recoveredFree;
+    // (the durable record is read first: what was kept is put back a few ms later, R51-1)
+    this.pauseAfterResume = this.takes.recover() > 0 && this.takes.recoveredFree;
     const r = resume.resumePlayback(this);
-    if (free && this.timeline.playing) this.timeline.pause();
+    if (this.pauseAfterResume && this.timeline.playing) this.timeline.pause();
     return r;
   }
+  pauseAfterResume = false;
+  resuming = false;         // a start reading what was kept (nothing is written over it meanwhile)
+  placeKey = '';            // where the lists were when it was last kept durably (resume.savePlayback)
+  // R51-1: a cold start not sure of where the show was: blind, nothing goes out (not the look that
+  // was out either), and no carrying on by itself when its box connects
+  holdBlind() { this.carryOn = null; if (this.output === 'live') { this.setOutput('blind', true); this.setFrozen(null); } this.unconfirmedLive = false; }
   // One tab plays a show to the box at a time: the one sending holds a lock named after the show (a
   // closed or crashed tab lets go of it by itself). False: another tab holds it.
   outLock?: () => void;
@@ -1578,7 +1593,7 @@ class App {
   fxSpeed = $state(1);               // the FX speed fader (1: as made), the live page's
   fxSize = $state(1);                // the FX size fader
   othersPlay = $state(false);        // another tab plays this show (this one stays quiet)
-  applyPlayback(p: { id: string; lists: [string, number, number, number?, (string | number)[]?, number?, number?, number?][]; fx: string[]; gm: number; gms?: unknown; bo: boolean; at?: number; view?: 'program' | 'live'; autoGo?: number; autoHeld?: boolean; autoEnergy?: boolean; autoHit?: boolean; music?: boolean; goList?: string; quiet?: boolean; hz?: string[]; live?: number; boxes?: unknown[]; haze?: number; mood?: string }, cold: boolean) { return resume.applyPlayback(this, p, cold); }
+  applyPlayback(p: { id: string; lists: [string, number, number, number?, (string | number)[]?, number?, number?, number?][]; fx: string[]; gm: number; gms?: unknown; bo: boolean; at?: number; view?: 'program' | 'live'; autoGo?: number; autoHeld?: boolean; autoEnergy?: boolean; autoHit?: boolean; music?: boolean; goList?: string; quiet?: boolean; hz?: string[]; live?: number; boxes?: unknown[]; haze?: number; mood?: string }, cold: boolean, unsure = false) { return resume.applyPlayback(this, p, cold, unsure); }
 
   // ---- the timetable (model/schedule.ts), looked at every few seconds while the app is open.
   // It plays the latest entry whose time came since it last looked. When it last looked is kept per
@@ -4855,7 +4870,11 @@ class App {
     const recorded = this.recordedOn === id;
     this.unhold();
     this.keepMoment();
+    // (a play in Blackout: GO lifts it with the cue's fade, said; it was a snap of the whole look, R51-3)
+    // (the master to dark first: the GO's own frame goes out at once, it was one frame of the whole look)
+    const lift = this.blackout && this.isPlayList(id) && this.liftFrom();
     this.played(id);
+    if (lift) queueMicrotask(() => this.liftBlackout(id));
     this.followSel = true;
     // (a list fading out on its last cue: GO brings it back from the top, it doesn't just finish going)
     const st = this.engine.status(id), l = this.show.cueLists.find((x) => x.id === id);
@@ -4876,7 +4895,9 @@ class App {
       return;
     }
     if (by === 'go') { this.pyro.gate(); this.pyro.listGo(id); }
+    const after = this.releasedPlay.delete(id) && l && !st.running ? this.goFromTopSaid(l) : '';
     this.engine.go(id, by);
+    if (after) ui.toast(`GO after Release: ${after}`, 5000);
     const now2 = this.engine.status(id).cue;
     if (now2) this.pressToSong(`list:${id}`, { do: 'goto', list: id, cue: now2 }, now);
   }
@@ -4889,6 +4910,28 @@ class App {
   // the list Record last put on its new cue (no GO, Back or jump since): its GO starts from the top
   // when that cue is its last (R47-8)
   recordedOn: string | null = null;
+  private isPlayList(id: string) { const l = this.show.cueLists.find((x) => x.id === id); return !!l && isPlay(l); }
+  // GO (or Back) in a play while Blackout is on (R51-3): the blackout ends with the cue that's going
+  // up, over its fade (BLACKOUT_LIFT_S when it has none), the master brought up from dark; said
+  // (the master taken to dark the moment Blackout goes, before the cue's first frame; true: it was up)
+  private liftFrom(): boolean {
+    const to = this.gmFade ? this.gmFade.to : this.grandMaster;
+    if (to <= 0.01) return false;
+    this.grandMaster = 0; this.gmFade = { from: 0, to, start: performance.now(), dur: BLACKOUT_LIFT_S * 1000, last: 0 };
+    // (the output thread too, before Blackout goes off: that change goes to it at once, and the
+    // master with it, not at the next frame; it was one frame of the whole look at full)
+    this.engine.grandMaster = 0;
+    return true;
+  }
+  liftBlackout(id: string, time?: number) {
+    const l = this.show.cueLists.find((x) => x.id === id), st = this.engine.status(id), c = l && st.running ? l.cues[st.index] : undefined;
+    const own = c ? (c.fadeBeats !== undefined ? (c.fadeBeats * 60) / Math.max(1, this.bpm) : c.fade) : 0;
+    const s = Math.round(Math.min(60, time ?? (own > 0 ? own : BLACKOUT_LIFT_S)) * 10) / 10;
+    // (the ramp started at the GO: it takes the cue's time from there)
+    const f = this.gmFade;
+    if (f && f.from === 0) f.dur = Math.max(1, s * 1000);
+    ui.toast(`Blackout ended: ${c && l ? `${cueNumber(l, st.index)}. ${c.name}` : 'the stage'} comes up over ${s} s`, 4000);
+  }
   played(list?: string) {
     this.parkedBy = null;
     this.recordedOn = null;
@@ -4898,7 +4941,9 @@ class App {
     if (this.fadedOut && !(this.gmFade && this.gmFade.to !== 0)) this.fadeOut(2);
   }
   back(id = this.currentList) {
-    this.unhold(); this.keepMoment(); this.played(id); this.followSel = true; this.engine.back(id, this.backTime());
+    const lift = this.blackout && this.isPlayList(id) && this.liftFrom();
+    this.unhold(); this.keepMoment(); this.played(id);
+    if (lift) queueMicrotask(() => this.liftBlackout(id, this.backTime())); this.followSel = true; this.engine.back(id, this.backTime());
     const c = this.engine.status(id).cue;
     if (c) this.pressToSong(`list:${id}`, { do: 'goto', list: id, cue: c });
   }
@@ -5011,12 +5056,23 @@ class App {
   }
   // (a jump by hand is for getting there: the cue's states, no confetti or sparks from it)
   jump(id: string, i: number) {
-    this.unhold();
+    this.unhold(); this.releasedPlay.delete(id);
     this.keepMoment(); this.played(id); this.followSel = true; this.engine.jumpTo(id, i, undefined, 'safe'); this.engine.holdHere(id);
     this.holdAuto(id);
     // (Ctrl+K, the command line, the console's Go: a look like any other press, R49-2)
     const c = this.show.cueLists.find((l) => l.id === id)?.cues[i];
     if (c) this.pressToSong(`list:${id}`, { do: 'goto', list: id, cue: c.id });
+  }
+  // A cue gone to by hand from the keyboard (typed on Live, Ctrl+K): the same quiet jump, said with
+  // what GO plays next (R51-6: it jumped without a word). Never fires anything: a jump has the cue's
+  // states, no pyro, confetti or sparks (those only from GO).
+  jumpSaid(id: string, i: number): string {
+    const l = this.show.cueLists.find((x) => x.id === id), c = l?.cues[i];
+    if (!l || !c) return l ? `${l.name} has no such cue` : 'No cue list to play yet';
+    this.jump(id, i);
+    const st = this.engine.status(id), k = st.loaded ? l.cues.findIndex((x) => x.id === st.loaded) : i + 1 < l.cues.length ? i + 1 : l.end === 'loop' ? 0 : -1;
+    const risky = cueMarkOf(this.show, c, this.showRev) !== '';
+    return `Jumped to ${cueLabel(l, i)}${risky ? ' (quiet: nothing fires on a jump)' : ''}. ${k >= 0 ? `GO plays ${cueLabel(l, k)}` : 'That is the last cue'}`;
   }
   // (the first dance pressed while Auto GO runs: it stays until GO, it was gone after a bar or two)
   holdAuto(id: string) {
@@ -5088,8 +5144,19 @@ class App {
     const g = this.gmFade ? this.gmFade.to : this.grandMaster;
     if (Math.abs(g - m.gm) > 0.005) { this.fadedOut = m.gm < 0.01; this.gmFade = { from: this.grandMaster, to: m.gm, start: performance.now(), dur: fade * 1000, last: this.grandMaster }; }
   }
+  // What GO plays on a list once it isn't running (after a Release): its first cue (or the one
+  // loaded), with what that cue starts ("0. Preset, from the top: it starts House lights", R51-2)
+  goFromTopSaid(l: CueList): string {
+    const st = this.engine.status(l.id), k = st.loaded ? l.cues.findIndex((c) => c.id === st.loaded) : -1, i = k >= 0 ? k : 0, c = l.cues[i];
+    if (!c) return '';
+    const starts = (c.actions ?? []).flatMap((a) => (a.do === 'start' || a.do === 'go' || a.do === 'goto') && a.list !== l.id ? [this.show.cueLists.find((x) => x.id === a.list)?.name ?? ''] : []).filter(Boolean);
+    return `${cueNumber(l, i)}. ${c.name}${k >= 0 ? ' (loaded)' : ', from the top'}${starts.length ? `: it starts ${[...new Set(starts)].join(', ')}` : ''}`;
+  }
+  // a play let go by Release: its next GO says what it plays (R51-2)
+  private releasedPlay = new Set<string>();
   release(id = this.currentList) {
     this.keepMoment();
+    { const l = this.show.cueLists.find((x) => x.id === id), s = this.engine.status(id); if (l && isPlay(l) && s.running && !s.releasing) this.releasedPlay.add(id); }
     const was = this.engine.status(id), list = this.show.cueLists.find((l) => l.id === id), cue = was.running && !was.releasing ? list?.cues[was.at] : undefined;
     // (Auto GO would have the lights back up a bar or two later, by itself)
     const auto = this.autoGo > 0 && id === this.liveList?.id;
@@ -5102,7 +5169,8 @@ class App {
     if (on.length) ui.toast(`${on.join(', ')} ${on.length > 1 ? 'keep' : 'keeps'} running: ${on.length > 1 ? 'they were' : 'it was'} started on ${this.timeline.playing || this.show.timeline ? 'the timeline or Live' : 'Live'}, not by this list`, 6000,
       { label: on.length > 1 ? 'Stop them' : 'Stop it', run: () => this.stopAllEffects() });
     // (pressed by mistake: the way back while the lights are still going out, and for a moment after)
-    else if (cue) ui.toast(`${list!.name} let go: its lights fade out.${auto ? ' Auto GO is off.' : ''}`, 5000, { label: `Back to ${cue.name}`, run: () => {
+    // (a play: what the next GO plays, said: from the top, and the house lights a Preset brings up, R51-2)
+    else if (cue) ui.toast(`${list!.name} let go: its lights fade out.${auto ? ' Auto GO is off.' : ''}${list && isPlay(list) ? ` Once it's out, the next GO plays ${this.goFromTopSaid(list)}.` : ''}`, isPlay(list!) ? 8000 : 5000, { label: `Back to ${cue.name}`, run: () => {
       const i = this.show.cueLists.find((l) => l.id === id)?.cues.findIndex((c) => c.id === cue.id) ?? -1;
       if (i >= 0) { this.played(id); this.engine.jumpTo(id, i, 0.5); }
     } });
