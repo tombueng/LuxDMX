@@ -351,7 +351,13 @@
     {@render midiBtn('grand', 'the grand master')}
     <Fader label="Grand master" value={app.grandMaster} height={260} onset={(v) => (app.grandMaster = v)} />
     <span class="faint">Master {Math.round(app.grandMaster * 100)}%</span>
-    <button class="bo" class:on={app.blackout} aria-pressed={app.blackout} onclick={(e) => app.pressBlackout(e.timeStamp)}>Blackout</button>
+    <!-- The desk's main GO and Blackout, by the master, always in sight (R48-2): the cue lists' own GOs
+         are under the faders, below the fold of an iPad on its side. On a narrow screen a bar along
+         the bottom. -->
+    <div class="keys">
+      {#if app.liveList}{@const gl = app.liveList}<button class="go" onclick={() => app.go(gl.id)} disabled={!gl.cues.length} title="Next cue in {gl.name} (Space)">GO <span class="gon">{gl.name}</span></button>{/if}
+      <button class="bo" class:on={app.blackout} aria-pressed={app.blackout} onclick={(e) => app.pressBlackout(e.timeStamp)}>Blackout</button>
+    </div>
   </section>
 
   <section class="faders" aria-label={mode === 'lights' ? 'Light faders' : 'Group faders'} data-marks="hide">
@@ -487,7 +493,17 @@
   .pals button { display: inline-flex; align-items: center; gap: .3rem; min-height: 34px; font-size: .8rem; }
   .pals button.on { border-color: var(--accent); color: var(--accent); background: #ffaa1c2a; }
   .pals .dot { width: .8rem; height: .8rem; border-radius: 50%; border: 1px solid #0006; }
-  .gm { grid-area: gm; display: flex; flex-direction: column; align-items: center; gap: .4rem; }
+  .gm { grid-area: gm; display: flex; flex-direction: column; align-items: center; gap: .4rem; position: sticky; top: 0; align-self: start; }
+  .keys { display: flex; flex-direction: column; gap: .4rem; align-self: stretch; }
+  .keys .go { background: var(--green); color: var(--on-green); border-color: var(--green); font-weight: 800; min-height: 48px; flex-direction: column; gap: 0; touch-action: manipulation; }
+  .keys .gon { font-size: .72rem; font-weight: 600; max-width: 8rem; overflow: hidden; text-overflow: ellipsis; }
+  .keys .bo { touch-action: manipulation; }
+  @media (max-width: 900px) {
+    .gm { position: static; }
+    .keys { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; flex-direction: row; padding: .4rem max(.6rem, var(--sar)) max(.4rem, var(--sab)) max(.6rem, var(--sal)); background: var(--bg2); border-top: 1px solid var(--line); }
+    .keys > * { flex: 1; }
+    .console { padding-bottom: 4.5rem; }
+  }
   .bo { min-height: 40px; }
   .bo.on { background: #f33abc33; border-color: var(--pink); }
   .faders { grid-area: faders; }
