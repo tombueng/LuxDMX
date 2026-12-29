@@ -769,8 +769,8 @@ window, lower quality, hardware acceleration); it never turns the 3D's frame rat
 
 The phone layout's hits bar (R35-8): Live at 700 px and narrower puts the page's Autopilot,
 Blinder, Drop, a fog or haze button and Blackout in a fixed bar at the bottom (the same tiles,
-the same holds), padded by the safe-area insets, and pads the page by the bar's height so the last
-row scrolls clear of it. Not while the page is edited. A play (R36-10) gets GO and Back there instead
+the same holds), padded by the safe-area insets, and pads the page by the bar's height (less the
+home bar's, which the app already keeps clear of) so the last row scrolls clear of it. Not while the page is edited. A play (R36-10) gets GO and Back there instead
 (a theatre tablet rests where the bar is, so no Fog and no one-tap Blackout under the hand);
 Blackout stays once, in the GO strip, with the lock's hold.
 
@@ -932,6 +932,23 @@ Measured with 48 and 512 heads (My lights, Warm wash + Head circle, 2D, 3 x 6 s,
   on an Apple touch device says the switch may mute it (the page can't see that).
 - Screen wake lock (R42-4): asked for on Live and whenever something runs; missing or refused
   shows a quiet chip with what to do (on a tablet: Auto-Lock off).
+- An iPad as the only controller (R48): Safari reads only `-webkit-user-select`, so the CSS goes
+  through lightningcss in the dev server too, not only in the build (`vite.config.ts`
+  `css.transformer`, targets in `src/dev/browsers.ts`: Chrome 111, Safari 16.2, Firefox 113); the
+  Svelte styles are preprocessed by nothing (`svelte.config.js` `style: false`), they reach that step
+  compiled. On `pointer: coarse` buttons, tiles, cards, list rows and their pictures get no text
+  selection and no picture callout (a held one cancelled the touch), fields stay selectable and are
+  16 px at least (iOS zooms on a smaller one), and `html` is `touch-action: manipulation` (no
+  double-tap zoom, pinch still works). The top bar folds (TopBar.svelte `fold`): it's measured when
+  it or anything in it changes size (a ResizeObserver, acted on in the next frame, so never a loop)
+  and the less important parts go in eight steps until nothing runs past it; Blind/On stage,
+  Safe/ARMED, Blackout, ⋯ and the boxes never fold, and the ⋯ menu offers what did (undo, the note,
+  ♪, Shows, the Timeline). The Console has its own GO and Blackout by the master (sticky; a bottom
+  bar on a narrow screen). `viewport-fit=cover`: `.app` keeps clear of the notch and the home bar
+  with `--sat/--sar/--sab/--sal` (env() in `style.css`), and what's fixed to an edge (the phone's
+  hits, the menus as a sheet, the messages, the box popups, dialogs) adds them itself, nothing in
+  the flow adds them twice. What pops up is as tall as `--screen-h`: the visual viewport's height
+  while the on-screen keyboard is up (`--vvh`, Modal.svelte), else `100dvh`, else `100vh`.
 - Web Audio: beat detection for sound-to-light, tap tempo from the music.
 - Works offline once loaded (service worker), the show autosaves to IndexedDB, undo/redo.
 

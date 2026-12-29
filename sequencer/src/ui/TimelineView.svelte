@@ -877,6 +877,8 @@
     <div class="transport" role="toolbar" aria-label="Transport">
       <button class="ghost" onclick={() => jump(P.start)} aria-label="Back to the start" title="Back to the start (Home)"><Icon name="back" /></button>
       <button class="primary play" onclick={() => P.toggle()} aria-label={P.playing ? 'Pause' : 'Play'} title="Play / pause (Space)"><Icon name={P.playing ? 'stop' : 'play'} />{P.playing ? 'Pause' : 'Play'}</button>
+      <!-- (a narrow screen, Split View: the top bar has no room for Blackout, so it's here, by Play, R48-2) -->
+      <button class="tbo" class:on={app.blackout} aria-pressed={app.blackout} onclick={(e) => app.pressBlackout(e.timeStamp)} title="Blackout: every light off, until you press it again">Blackout</button>
       <span class="clock" role="timer" aria-label="Position">{clockOf(at)} <span class="faint">/ {clockOf(songLen || span.to, false)}</span></span>
       <!-- (a found tempo has its tenth: shown whole, as the top bar shows it while the song plays) -->
       <!-- (no beat found: empty, not the show's 120 it doesn't have, R33-7) -->
@@ -994,6 +996,9 @@
 {#if picking}<TimelineSongPicker songs={songsDl} onclose={closePicker} onpicked={() => { picking = false; pps = 0; }} />{/if}
 
 <style>
+  .tbo { display: none; font-weight: 650; touch-action: manipulation; }
+  .tbo.on { background: var(--pink); border-color: var(--pink); color: var(--on-pink); }
+  @container app (max-width: 54.29rem) { .tbo { display: inline-flex; } }
   .pyroedit { display: grid; gap: .3rem; padding: .4rem .55rem; border: 1px solid #f33abc66; border-radius: var(--radius); background: var(--panel); max-width: 34rem; }
   .stays { position: absolute; top: 50%; height: 4px; margin-top: -2px; border-radius: 2px; background: var(--c); opacity: .35; pointer-events: none; }
   .lightit { width: 100%; }

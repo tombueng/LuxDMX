@@ -171,7 +171,9 @@
 
 <style>
   /* (a container: the top bar's steps go by its width in rem, so the interface size counts) */
-  .app { height: 100%; display: flex; flex-direction: column; min-height: 0; overflow: hidden; container: app / inline-size; }
+  /* (clear of the notch, the rounded corners and the home bar: viewport-fit=cover lets the page under
+     them, R48-10; the container is the room inside, so the top bar's steps count what's left) */
+  .app { height: 100%; display: flex; flex-direction: column; min-height: 0; overflow: hidden; container: app / inline-size; padding: var(--sat) var(--sar) var(--sab) var(--sal); }
   .view { flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; }
   .pane { flex: 1; min-height: 0; display: flex; flex-direction: column; }
   /* A hidden view keeps its boxes laid out (content-visibility skips drawing and laying out what's
@@ -187,7 +189,7 @@
     .app.in-live .view, .app.in-live .pane:not([hidden]) { flex: none; }
   }
   .bo-frame { position: fixed; inset: 0; pointer-events: none; z-index: 90; box-shadow: inset 0 0 0 3px var(--pink), inset 0 0 40px #f33abc33; }
-  .bo-frame span { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); background: var(--pink); color: var(--on-pink); font-weight: 800;
+  .bo-frame span { position: absolute; left: 50%; bottom: var(--sab); transform: translateX(-50%); background: var(--pink); color: var(--on-pink); font-weight: 800;
     font-size: .68rem; letter-spacing: .12em; text-transform: uppercase; padding: .1rem .7rem; border-radius: 6px 6px 0 0; }
   /* High Contrast drops the pink glow: a thick frame in the system's Mark colour and a big word (R29-2) */
   @media (forced-colors: active) {

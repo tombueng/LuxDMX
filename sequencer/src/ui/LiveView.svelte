@@ -581,6 +581,9 @@
   }
   let winW = $state(typeof window === 'undefined' ? 1200 : window.innerWidth);
   const narrow = $derived(winW <= 560);
+  // (Split View's third, a small phone: no room for the moon and the sun in the bar, they're in its ⋯
+  // menu; Edit went past the screen's edge there, R48-9)
+  const tiny = $derived(winW <= 400);
   // A phone (R35-8): the hits in a bar along the bottom, always in reach of a thumb, as on the phone
   // remote: the Autopilot, Blinder, Drop, Fog or Haze, Blackout. The same controls as on the page
   // (the same ids: pressed here, lit there too). The page keeps room for it under its last button.
@@ -610,6 +613,8 @@
       ...(app.playOnly ? [{ label: 'End play only (the person in charge)…', icon: 'unlock', run: () => void app.guest.end() }] : []),
       ...(midiSupported() && !noEdit ? [{ label: 'MIDI controller: learn this page…', icon: 'live', run: learnPage }] : []),
       { label: showStage ? 'Hide the stage' : 'Show the stage', icon: 'eye', run: () => (showStage = !showStage) },
+      ...(tiny ? [{ label: ui.dim ? 'Dim the screen (booth) ✓' : 'Dim the screen (booth)', icon: 'moon', run: () => ui.setDim(!ui.dim) },
+        { label: ui.sun ? 'Bright for the sun ✓' : 'Bright for the sun (daylight)', icon: 'sun', run: () => ui.setSun(!ui.sun) }] : []),
       { label: app.remote.on ? `Phone as a remote (${app.remote.phones} connected)` : 'Phone as a remote…', icon: 'phone', run: () => (ui.modal = 'remote') },
       { label: 'Timetable (looks by the clock)…', icon: 'clock', run: () => (ui.modal = 'schedule') },
       ...(app.show.timeline ? [{ label: app.timeline.soundHere ? 'No sound here (the band plays live)' : 'Sound here again', icon: 'music', run: soundHere }] : []),
@@ -711,7 +716,7 @@
       <!-- Locking: a tap gives the choice, with or without a PIN (the PIN was only on a right-click,
            which a tablet doesn't have); unlocking takes holding the padlock for a second (so a stray
            tap during the service can't do it). -->
-      <button class="ghost lockbtn" class:holding={unlockAt > 0} style="--hold:{HOLD_MS}ms"
+      <button class="ghost lockbtn" class:holding={unlockAt > 0} style="--hold:{HOLD_MS}ms" data-no-longpress
               onclick={(e) => { if (justUnlocked) { justUnlocked = false; return; } if (!page.locked) lockMenu(e); else if (!unlockAt) ui.toast('Hold the padlock for a second to unlock', 2500); }}
               onpointerdown={() => { justUnlocked = false; if (page.locked) startUnlock(); }} onpointerup={stopUnlock} onpointerleave={stopUnlock} onpointercancel={stopUnlock}
               onkeydown={(e) => { if (page.locked && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); e.stopPropagation(); if (!e.repeat) startUnlock(false); } }} onkeyup={stopUnlock}
@@ -720,9 +725,11 @@
         <Icon name={page.locked ? 'lock' : 'unlock'} /></button>
     {/if}
     <!-- (a dark booth: the whole screen dimmed, quick to reach, locked or not; this browser keeps it) -->
+    {#if !tiny}
     <button class="ghost" class:on={ui.dim} aria-pressed={ui.dim} onclick={() => ui.setDim(!ui.dim)} title={ui.dim ? 'Dimmed for the booth: back to full brightness' : 'Dim the screen for a dark booth (this browser keeps it)'} aria-label="Dim the screen"><Icon name="moon" /></button>
     <!-- (and the other way: a laptop in the afternoon sun at an open-air stage, R32-7) -->
     <button class="ghost" class:on={ui.sun} aria-pressed={ui.sun} onclick={() => ui.setSun(!ui.sun)} title={ui.sun ? 'Bright for the sun: back to the dark screen' : 'Bright for the sun: a light screen with black words and a bigger GO, for daylight (this browser keeps it)'} aria-label="Bright for the sun"><Icon name="sun" /></button>
+    {/if}
     {#if !narrow && fullOk}<button class="ghost" onclick={full} title="Full screen" aria-label="Full screen"><Icon name="live" /></button>{/if}
     <!-- (on a phone Add sits by Done; elsewhere it's in the bar's free room with the hint, so pressing
          Edit moves none of the buttons on the right) -->
@@ -849,7 +856,7 @@
   @media (max-width: 900px) {
     .body, .body.with-stage { grid-template-columns: 1fr; grid-auto-rows: auto; overflow: auto; }
     /* phones: the editor is a sheet at the bottom */
-    .float, .float.left { position: fixed; left: .4rem; right: .4rem; top: auto; bottom: .4rem; max-height: 55vh; }
+    .float, .float.left { position: fixed; left: calc(.4rem + var(--sal)); right: calc(.4rem + var(--sar)); top: auto; bottom: calc(.4rem + var(--sab)); max-height: 55vh; }
     .stagebox { height: 220px; align-self: stretch; }
     .grid { overflow: visible; }
   }
@@ -865,7 +872,7 @@
   /* fingers: the Stop and the next-up chip as big as the buttons next to them */
   .pickl { display: flex; flex-direction: column; gap: .5rem; width: min(380px, 100%); } .pickl p { margin: 0; } .pickl ul.fad { max-height: 22vh; } .pickl ul { list-style: none; margin: 0; padding: 0; max-height: 50vh; overflow: auto; display: flex; flex-direction: column; gap: .15rem; } .pickl .ck { display: flex; gap: .4rem; align-items: center; }
   /* the phone's hits (R35-8): along the bottom, 44 px and more to a target, above the home bar */
-  .hits { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; display: flex; gap: .35rem; padding: .35rem max(.4rem, env(safe-area-inset-right)) max(.4rem, env(safe-area-inset-bottom)) max(.4rem, env(safe-area-inset-left));
+  .hits { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; display: flex; gap: .35rem; padding: .35rem max(.4rem, var(--sar)) max(.4rem, var(--sab)) max(.4rem, var(--sal));
     background: color-mix(in srgb, var(--bg, #0b0f15) 92%, transparent); border-top: 1px solid var(--line2); box-shadow: 0 -8px 24px #0008; }
   .hit { flex: 1 1 0; min-width: 0; display: grid; }
   .hits :global(.tile) { min-height: 56px; padding: .3rem .4rem; justify-content: center; align-items: center; text-align: center; }
@@ -874,6 +881,7 @@
   .hits :global(.tile .t) { font-size: .85rem; }
   .hits :global(.tile .sub) { font-size: .62rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
   /* (the page's last buttons stay above it) */
-  .live.has-hits { padding-bottom: calc(var(--hits-h, 4.8rem) + .4rem); scroll-padding-bottom: calc(var(--hits-h, 4.8rem) + .4rem); }
+  /* (the bar's height has the home bar in it, and the app already keeps clear of that: not twice) */
+  .live.has-hits { padding-bottom: calc(var(--hits-h, 4.8rem) + .4rem - var(--sab)); scroll-padding-bottom: calc(var(--hits-h, 4.8rem) + .4rem - var(--sab)); }
   .keepwrap { padding: .4rem .6rem 0; } .keepwrap:empty { display: none; }
 </style>

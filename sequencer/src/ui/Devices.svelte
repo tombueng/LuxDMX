@@ -430,8 +430,9 @@
   .pop.list { position: absolute; right: 0; top: 2.6rem; width: min(360px, calc(100vw - 1rem)); }
   .pop.list.right { right: auto; left: 0; }
   /* never past the bottom of the window (400 % zoom): it scrolls inside */
-  .pop:not(.inline) { max-height: calc(100vh - 4rem); overflow: auto; }
-  @media (max-width: 760px) { .pop.list { position: fixed; left: .5rem; right: .5rem; top: 3.2rem; width: auto; } }
+  /* (nor under the on-screen keyboard: the address typed in, Add LuxDMX stays above it, R48-10) */
+  .pop:not(.inline) { max-height: calc(var(--screen-h) - 4rem - var(--sat)); overflow: auto; }
+  @media (max-width: 760px) { .pop.list { position: fixed; left: calc(.5rem + var(--sal)); right: calc(.5rem + var(--sar)); top: calc(3.2rem + var(--sat)); width: auto; } }
   .pop.list .dev { justify-content: flex-start; }
   .pop.list .dev b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .pop.inline { position: static; width: auto; padding: 0; border: 0; box-shadow: none; background: none; }

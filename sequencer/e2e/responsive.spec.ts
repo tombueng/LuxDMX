@@ -1,5 +1,5 @@
 // The layouts people will actually use: a laptop, a tablet on a stand (touch), a phone in a hand.
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { openConnected, resetFake, channels, patch, test, expect, startTemplate, openLibrary } from './helpers';
 
 const noSideScroll = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
@@ -333,3 +333,46 @@ test.describe('a tablet', () => {
     for (const b of await small.all()) if (await b.isVisible()) { const r = (await b.boundingBox())!; expect(Math.min(r.width, r.height), await b.getAttribute('aria-label') ?? '').toBeGreaterThanOrEqual(36); }
   });
 });
+
+// R48-2 (safety): an iPad on its side (1024 to 1180 px) and in Split View (half, a third), in every
+// view, the Console's too: the top bar folds what's less important until it fits, and Blind/On stage,
+// Safe/ARMED, ⋯ and the boxes are whole on the screen, with a Blackout and a GO (where the view has
+// one) beside them. On the Console an iPad mini on its side had Safe/ARMED half past the edge.
+const wholeOnScreen = (l: Locator) => l.evaluateAll((els) => els.some((e) => {
+  const r = e.getBoundingClientRect(), s = getComputedStyle(e);
+  return r.width > 0 && s.visibility !== 'hidden' && !e.closest('[inert]') && r.left >= -0.5 && r.top >= -0.5 && r.right <= innerWidth + 0.5 && r.bottom <= innerHeight + 0.5;
+}));
+for (const [width, height] of [[1024, 768], [1080, 810], [1180, 820], [507, 810], [320, 810]]) {
+  test.describe(`an iPad, every view (${width} x ${height})`, () => {
+    test.use({ viewport: { width, height }, hasTouch: true, isMobile: true });
+    test('Blind/On stage, Safe/ARMED, Blackout, GO, ⋯ and the boxes stay whole on the screen in every view; the bar one row', async ({ page }) => {
+      await openConnected(page);
+      await startTemplate(page, 'Band');
+      await expect(page.locator('.top .arm')).toBeVisible();
+      const bar = page.locator('header.top');
+      // safe, then armed (ARMED is said in its word, it's wider than Safe's icon)
+      for (const armed of [false, true]) {
+      if (armed) { await page.evaluate(() => (window as any).__luxdmx.armMachines(true)); await expect(page.locator('.top .arm')).toHaveAttribute('aria-pressed', 'true'); }
+      for (const view of ['program', 'live', 'timeline', 'console'] as const) {
+        await page.evaluate((v) => { (window as any).__luxdmx.view = v; }, view);
+        await expect(page.locator('main.view')).toHaveAttribute('aria-label', new RegExp(view, 'i'));
+        // (the bar measures itself a frame after it changed: polled)
+        for (const [what, l] of [['On stage', page.locator('.top .out')], ['Safe/ARMED', page.locator('.top .arm')], ['⋯', bar.getByRole('button', { name: 'More', exact: true })],
+          ['the boxes', page.locator('header.top > :last-child')], ['Blackout', page.getByRole('button', { name: 'Blackout', exact: true })]] as const)
+          await expect.poll(() => wholeOnScreen(l), `${what} in ${view}${armed ? ', armed' : ''}`).toBe(true);
+        // GO: on Live, in Program where the deck is on screen (a phone has it one tab away), on the Console's playbacks
+        if (view === 'live' || view === 'console' || (view === 'program' && width > 760))
+          await expect.poll(() => wholeOnScreen(page.getByRole('button', { name: /^GO\b/ })), `GO in ${view}`).toBe(true);
+        expect((await bar.boundingBox())!.height, `one row in ${view}`).toBeLessThan(64);
+        expect(await bar.evaluate((e) => e.scrollWidth - e.clientWidth), `nothing scrolled away in ${view}`).toBeLessThanOrEqual(1);
+      }
+      }
+      // what folded away is in the ⋯ menu: undo, wherever it went
+      await page.evaluate(() => { (window as any).__luxdmx.view = 'console'; });
+      if (!(await bar.getByRole('button', { name: 'Undo', exact: true }).isVisible())) {
+        await bar.getByRole('button', { name: 'More', exact: true }).click();
+        await expect(page.locator('.ctx').getByRole('menuitem', { name: 'Undo' })).toBeVisible();
+      }
+    });
+  });
+}

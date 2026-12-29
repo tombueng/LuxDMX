@@ -9,7 +9,17 @@
   --on-orange: #1a1000; --on-green: #07150b; --on-pink: #1a0010;
   --warn-bg: #3a2a10; --info-bg: #10283a; --alarm-bg: #3a1030; --ok-bg: #10301a;
   color-scheme: dark;
+  /* The screen's height for what pops up (R48-10): what the on-screen keyboard leaves free when it's up
+     (--vvh, from the visual viewport, ui/Modal.svelte), else the window as it is now (dvh: Safari's
+     bars in or out), else the old vh. A popup sized by 100vh had its buttons under the iPad keyboard. */
+  --vh-full: 100vh;
+  --screen-h: var(--vvh, var(--vh-full));
+  /* The notch, the rounded corners and the home bar (index.html has viewport-fit=cover, so the page
+     goes under them and these say how far): the app keeps clear of them (App.svelte), and what's
+     fixed to an edge adds them itself. 0 on a screen without. */
+  --sat: env(safe-area-inset-top, 0px); --sar: env(safe-area-inset-right, 0px); --sab: env(safe-area-inset-bottom, 0px); --sal: env(safe-area-inset-left, 0px);
 }
+@supports (height: 100dvh) { :root { --vh-full: 100dvh; } }
 /* Dim for the booth (Live's moon, Ctrl+K; ui.svelte.ts, kept per browser): the same colours a step
    darker, the words dimmer but still well over 4.5:1 on every ground, no big bright areas (GO and
    the primary buttons darker), the pictures, the 3D stage and the plan's pixels at little more than
@@ -137,10 +147,10 @@ h2 { font-size: .76rem; text-transform: uppercase; letter-spacing: .08em; color:
 .ctx a.ml small { color: var(--faint); font-size: .76rem; }
 @media (pointer: coarse) { .ctx a.ml { min-height: 44px; } }
 .ctx hr { border: 0; border-top: 1px solid var(--line); margin: .2rem 0; }
-.ctx { max-height: calc(100vh - 16px); overflow: auto; }
+.ctx { max-height: calc(var(--screen-h) - 16px); overflow: auto; }
 /* phones: menus come up from the bottom as a sheet, full width, thumb-reachable */
 @media (max-width: 560px) {
-  .ctx { left: 8px !important; right: 8px; top: auto !important; bottom: 8px; width: auto; max-width: none; max-height: 72vh; }
+  .ctx { left: calc(8px + var(--sal)) !important; right: calc(8px + var(--sar)); top: auto !important; bottom: calc(8px + var(--sab)); width: auto; max-width: none; max-height: min(72vh, calc(var(--screen-h) - 16px - var(--sab))); }
 }
 .ctx .mh { font-size: .72rem; text-transform: uppercase; letter-spacing: .08em; color: var(--faint); padding: .45rem .5rem .15rem; font-weight: 650; }
 .ctx .step { display: flex; align-items: center; gap: .35rem; padding: .2rem .25rem .2rem .5rem; }
@@ -150,7 +160,7 @@ h2 { font-size: .76rem; text-transform: uppercase; letter-spacing: .08em; color:
 
 /* toasts */
 /* under the top bar: at the bottom they covered the cue cards, the phone's Record button and tabs */
-.toast { position: fixed; top: 3.9rem; left: 50%; transform: translateX(-50%); animation: toast-in .16s ease-out; background: var(--panel2); border: 1px solid var(--line2); border-radius: 1.1rem;   /* (a pill when one line; two lines on a phone were a round blob with the words past its edge) */ padding: .4rem .5rem .4rem 1rem; box-shadow: var(--shadow); z-index: 90; font-size: .9rem; display: flex; align-items: center; gap: .7rem; max-width: min(720px, 94vw); }
+.toast { position: fixed; top: calc(3.9rem + var(--sat)); left: 50%; transform: translateX(-50%); animation: toast-in .16s ease-out; background: var(--panel2); border: 1px solid var(--line2); border-radius: 1.1rem;   /* (a pill when one line; two lines on a phone were a round blob with the words past its edge) */ padding: .4rem .5rem .4rem 1rem; box-shadow: var(--shadow); z-index: 90; font-size: .9rem; display: flex; align-items: center; gap: .7rem; max-width: min(720px, 94vw); }
 .toast button.sm { padding: .15rem .7rem; border-radius: 999px; }
 .toast .tr, .toast .tw { display: flex; align-items: center; gap: .7rem; }
 /* (the two regions stay in the page when empty, never display: none, or a reader loses them: an empty
@@ -183,8 +193,22 @@ h2 { font-size: .76rem; text-transform: uppercase; letter-spacing: .08em; color:
   button { min-width: 38px; }
 }
 @media (pointer: coarse) {
-  /* (a finger's long press opens the menu: no callout or text selection on what can be dragged with a mouse, R42-5) */
-  [draggable="true"] { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+  /* (a finger's long press opens the menu: no callout or text selection on what can be dragged with a mouse, R42-5;
+     still while a finger holds it, when Overlays has set it draggable=false for the press, R48-3) */
+  [draggable="true"], [data-drag-held] { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+  /* What a finger presses or holds (R48-3): a button, a Live tile, a cue card, a row in a list. Held
+     half a second, Safari selects the words under the finger or opens the picture's menu (Save,
+     Copy, Share), and either one cancels the touch: a HOLD tile let go early, a held card selected
+     its name instead of opening its menu. Fields and typed text stay selectable (below). */
+  button, [role="button"], [role="tab"], [role="slider"], .tile, .card, .oitem, .tile img, .card img { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+  input:not([type=range]):not([type=checkbox]):not([type=radio]), textarea, select, [contenteditable="true"] { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
+  /* (no double-tap zoom on what's pressed fast: two quick GOs or Blackouts zoomed the page on an iPad,
+     R48-7; pinching the page still works) */
+  html { touch-action: manipulation; }
+  /* Fields at 16 px at least on a touch screen (R48-4): iOS zooms the page in on a field that's
+     smaller as it gets the focus, and this app is one fixed screen, so a pinch was the way back.
+     (!important: a component's own smaller size, a cue's fade at .78rem, would win otherwise) */
+  input:not([type=range]):not([type=checkbox]):not([type=radio]), textarea, select { font-size: max(16px, 1em) !important; }
   input[type=range] { min-height: 34px; }
   input[type=checkbox], input[type=radio] { width: 22px; height: 22px; }
   /* where a show is run (the Live bar, the GO strip, the cue list's transport): 44, as Apple asks */

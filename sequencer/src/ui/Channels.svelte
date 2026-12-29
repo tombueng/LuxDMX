@@ -23,6 +23,35 @@
   // before a pyro cue, the fire channels for its jacks), a value by hand never reaches the node: shown, not taken)
   const pyro = $derived(!!mode && isPyro(mode));
   const allPyro = $derived(sel.length > 0 && sel.every((f) => isPyro(app.modeOf(f.id))));
+  // The DMX value field shows the live value, but not while it's being typed in (R48-5): a channel that
+  // a fade or an effect moves wrote its value under the finger 40 times a second, and 178 typed
+  // on an iPad's number row jumped. Left, it shows what goes out again.
+  function shown(node: HTMLInputElement, v: number) {
+    node.value = String(v);
+    return { update(n: number) { v = n; if (document.activeElement !== node) node.value = String(n); } };
+  }
+  // A finger on a slider (R48-6): the list scrolls with a swipe up or down, only a drag sideways moves
+  // the value, from where it was (a slip of the finger never jumps it), as the Live faders take a hold
+  // first. The native slider takes no touches (CSS); the mouse and the keys use it as always.
+  let slide: { id: number; i: number; x: number; y: number; from: number; w: number; on: boolean } | null = null;
+  function slideDown(e: PointerEvent, i: number) {
+    if (e.pointerType === 'mouse' || pyro) return;
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    slide = { id: e.pointerId, i, x: e.clientX, y: e.clientY, from: held(i) ?? live(i), w: Math.max(1, r.width), on: false };
+  }
+  function slideMove(e: PointerEvent) {
+    if (!slide || e.pointerId !== slide.id) return;
+    const dx = e.clientX - slide.x, dy = e.clientY - slide.y;
+    if (!slide.on) {
+      if (Math.abs(dy) > 8 && Math.abs(dy) >= Math.abs(dx)) { slide = null; return; }    // a swipe: the list scrolls
+      if (Math.abs(dx) < 8) return;
+      slide.on = true;
+      (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+    }
+    e.preventDefault();
+    app.setRaw(slide.i, Math.max(0, Math.min(255, Math.round(slide.from + (dx / slide.w) * 255))));
+  }
+  const slideUp = () => { slide = null; };
   const typed = (e: Event) => { const v = (e.target as HTMLInputElement).valueAsNumber; return Number.isFinite(v) ? Math.max(0, Math.min(255, Math.round(v))) : undefined; };
 </script>
 
@@ -47,13 +76,16 @@
                 {#each c.ranges as r, ri (ri)}<option value={ri}>{r.label} ({r.from}–{r.to})</option>{/each}
               </select>
             {/if}
-            <input type="range" min="0" max="255" value={held(i) ?? live(i)} aria-label="{c.name} value" disabled={pyro}
-                   oninput={(e) => app.setRaw(i, +(e.target as HTMLInputElement).value)} />
+            <!-- svelte-ignore a11y_no_static_element_interactions (a finger's drag only; the slider inside is the control) -->
+            <span class="rg" onpointerdown={(e) => slideDown(e, i)} onpointermove={slideMove} onpointerup={slideUp} onpointercancel={slideUp}>
+              <input type="range" min="0" max="255" value={held(i) ?? live(i)} aria-label="{c.name} value" disabled={pyro}
+                     oninput={(e) => app.setRaw(i, +(e.target as HTMLInputElement).value)} /></span>
             <!-- (the DMX value, always shown and typed straight in: a channel that wants exactly 178 or 90) -->
-            <input class="v" type="number" min="0" max="255" step="1" inputmode="numeric" value={held(i) ?? live(i)} aria-label="{c.name} DMX value" disabled={pyro}
+            <input class="v" type="number" min="0" max="255" step="1" inputmode="numeric" use:shown={held(i) ?? live(i)} aria-label="{c.name} DMX value" disabled={pyro}
                    onchange={(e) => { const v = typed(e); if (v !== undefined) app.setRaw(i, v); }}
+                   onblur={(e) => { (e.target as HTMLInputElement).value = String(held(i) ?? live(i)); }}
                    onkeydown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
-            {#if held(i) !== undefined}<button class="x" title="Let go of this channel" onclick={() => app.setRaw(i, undefined)}>×</button>{/if}
+            {#if held(i) !== undefined}<button class="x" title="Let go of this channel" aria-label="Let go of {c.name}" onclick={() => app.setRaw(i, undefined)}>×</button>{/if}
           </div>
         {/each}
       </div>
@@ -63,16 +95,20 @@
 
 <style>
   summary { cursor: pointer; font-size: .9rem; margin-bottom: .3rem; }
-  .chs { display: flex; flex-direction: column; gap: .15rem; max-height: 50vh; overflow: auto; }
+  .chs { display: flex; flex-direction: column; gap: .15rem; max-height: 50vh; overflow: auto; touch-action: pan-y; }
   .ch { display: grid; grid-template-columns: 2.2rem 1fr auto; gap: .1rem .4rem; align-items: center; font-size: .82rem; padding: .1rem .2rem; border-radius: 4px; }
   .ch.held { background: #ffaa1c14; }
   .ch select { grid-column: 2 / 4; font-size: .78rem; padding: .1rem; }
-  .ch input[type=range] { grid-column: 2; width: 100%; accent-color: var(--orange); padding: 0; }
+  .rg { grid-column: 2; display: flex; align-items: center; touch-action: pan-y; }
+  .ch input[type=range] { width: 100%; accent-color: var(--orange); padding: 0; }
+  @media (pointer: coarse) { .rg input[type=range] { pointer-events: none; } .rg { min-height: 44px; } }
   .n { grid-row: span 2; } .name { grid-column: 2 / 4; }
   .v { width: 3.6rem; min-width: 3.6rem; text-align: right; font-variant-numeric: tabular-nums; padding: .1rem .25rem; }
   .note { margin: 0 0 .4rem; font-size: .8rem; color: var(--muted); }
   .note.how { color: var(--text); }
   .note .acts { display: flex; flex-wrap: wrap; gap: .3rem; margin-top: .3rem; }
   .sm { padding: .1rem .5rem; font-size: .78rem; }
-  .x { border: 0; background: none; color: var(--muted); padding: 0 .2rem; }
+  /* (a real target: it was the size of the × itself, R48-6; 44 px on a touch screen like every button) */
+  .x { border: 0; background: none; color: var(--muted); padding: 0 .3rem; min-width: 1.9rem; min-height: 1.6rem; font-size: 1.1rem; line-height: 1; }
+  @media (pointer: coarse) { .x { min-width: 44px; min-height: 44px; } }
 </style>

@@ -172,7 +172,7 @@
 <!-- Blackout. On a page locked for the service it takes holding a moment to switch on (a stray tap
      behind the bar mustn't take the room dark); off is always one tap. -->
 {#snippet bo()}
-  <button class="bo" class:on={app.blackout} aria-pressed={app.blackout} class:arming={boArm > 0} style="--hold:{BO_HOLD}ms" title={app.locked ? 'Hold to black out, tap to come back' : 'Blackout (B)'} aria-keyshortcuts="B"
+  <button class="bo" class:on={app.blackout} aria-pressed={app.blackout} class:arming={boArm > 0} style="--hold:{BO_HOLD}ms" data-no-longpress title={app.locked ? 'Hold to black out, tap to come back' : 'Blackout (B)'} aria-keyshortcuts="B"
     onclick={() => { if (boFired) { boFired = false; return; }       // (the click that ends a hold that fired, or a key handled below)
       if (!app.locked || app.blackout) app.pressBlackout(); else ui.toast('Hold Blackout a moment to black out', 2500); }}
     onpointerdown={() => { boFired = false; if (app.locked && !app.blackout) { boArm = setTimeout(() => { boArm = 0; boFired = true; app.setBlackout(true); }, BO_HOLD) as unknown as number; } }}
@@ -230,6 +230,12 @@
   .auto.on .ap { color: var(--green); }
   .auto select { border: 0; background: none; padding: .2rem; }
   .bo.on { background: var(--pink); border-color: var(--pink); color: var(--on-pink); }
+  /* An iPad held upright (up to 900 px): what's on and what's next on a row of their own under the
+     buttons, whole; squeezed between Looks and Release they read "No…" and "Nex…" (R48-8) */
+  @media (max-width: 900px) {
+    .strip { flex-wrap: wrap; }
+    .info { order: 5; flex: 1 1 100%; width: auto; }
+  }
   /* Phones: GO, Back and Blackout on the first row, what's on and the rest on the second. */
   @media (max-width: 700px) {
     .strip { flex-wrap: wrap; }

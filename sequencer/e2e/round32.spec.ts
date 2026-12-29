@@ -176,7 +176,11 @@ test('R32-13 someone trying codes on the phone remote is seen on the laptop: tha
   await page.locator('.live').getByRole('button', { name: 'Phone as a remote' }).click();
   const dlg = page.getByRole('dialog', { name: 'Phone as a remote' });
   await dlg.getByRole('button', { name: 'Switch the phone remote on' }).click();
-  const code = (await dlg.locator('.code').textContent())!.trim();
+  // (the code is settled once this tab holds its lock: a code taken in another tab gets a new one,
+  // and that cleared the guesses counted so far, R47-F1)
+  await expect.poll(() => app(page, (a) => a.remote.on && !!a.remote.code && a.remote.codeLocked === a.remote.code && typeof a.remote.codeLock === 'function')).toBe(true);
+  const code = await app(page, (a) => a.remote.code as string);
+  await expect(dlg.locator('.code')).toHaveText(code);
   await page.keyboard.press('Escape');
   // a raw client on the box's /ws, like a phone page that types codes
   const ws = new WebSocket(`ws://${FAKE}/ws`);
@@ -184,7 +188,10 @@ test('R32-13 someone trying codes on the phone remote is seen on the laptop: tha
   ws.send('{"type":"relay"}');
   const guess = (c: string, rid: string) => ws.send(JSON.stringify({ relay: { k: 'hello', code: c === code ? '0000' : c, rid, n: 1, dev: 'Phone' } }));
   for (const c of ['1001', '1002', '1003', '1004', '1005']) guess(c, 'g1');
-  await expect(warnRow(page)).toContainText("Someone is guessing the phone remote's code: 5 wrong codes");
+  // (another warning can still be up from the start, "The lights don't get ...": the guessing one by its words)
+  // (at least these 5: in a full run a phone page left from an earlier test can still knock with
+  // its old code on the shared fake box, and that one counts too)
+  await expect(warnRow(page).filter({ hasText: 'guessing' })).toContainText(/Someone is guessing the phone remote's code: ([5-9]|\d\d+) wrong codes/);
   for (let i = 0; i < 12; i++) guess(String(3000 + i), `x${i}`);
   await expect(warnRow(page).filter({ hasText: 'No new phone' })).toContainText('No new phone gets in for 1 min (the ones in stay)');
   await warnRow(page).filter({ hasText: 'No new phone' }).getByRole('button', { name: 'New code' }).click();

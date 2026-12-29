@@ -62,9 +62,9 @@
     if (!ui.toastText && !ui.warns.length) return;
     if (window.innerWidth <= 760) {
       // (a dialog open: its buttons are at the bottom, so the message goes to the top)
-      if (ui.modal || document.querySelector('[role=dialog][aria-modal=true]')) { toastAt = 'top:calc(8px + env(safe-area-inset-top));bottom:auto'; return; }
+      if (ui.modal || document.querySelector('[role=dialog][aria-modal=true]')) { toastAt = 'top:calc(8px + var(--sat));bottom:auto'; return; }
       const bar = document.querySelector('.prog .actionbar, .prog .bottom');
-      toastAt = `top:auto;bottom:${bar ? window.innerHeight - bar.getBoundingClientRect().top + 8 : 12}px`;
+      toastAt = bar ? `top:auto;bottom:${window.innerHeight - bar.getBoundingClientRect().top + 8}px` : 'top:auto;bottom:calc(12px + var(--sab))';
       return;
     }
     // (Live: in the GO bar's widest empty gap, when it has room; over the buttons it hid the top row)

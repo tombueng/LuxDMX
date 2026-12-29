@@ -128,13 +128,56 @@
     }
     if (app.output === 'live') ui.toast('Hold the button for a moment to arm the machines.');
   }
+  // What doesn't fit folds away (R48-2), whatever the reason it doesn't: the Console's tab with its
+  // name, a second box, a long show name, the interface size, Split View. The bar is measured and the
+  // less important things go, in steps, until it fits: the tabs' words, then undo/redo and the note
+  // (into ⋯), then the master and the open tab's word, then the tempo and ♪, then the show's name and
+  // the words of On stage, then the show's button (Shows is in ⋯ then), last the Timeline's tab when
+  // it isn't the one open (in ⋯ too, as the Console's is on a tablet), and at the very end (a third of
+  // an iPad, armed) ARMED without its icon and the tabs a little narrower. Blind/On stage, Safe/ARMED, Blackout, ⋯ and the boxes never fold: the
+  // machines' safety and the way to the stage were half past the edge of an iPad mini on its side.
+  // (measured again when the bar or anything in it changes size: a frame later, never in a loop)
+  const FOLDS = 8;
+  let folded = 0;
+  function fold(node: HTMLElement) {
+    let raf = 0;
+    const set = (n: number) => { for (let k = 1; k <= FOLDS; k++) node.classList.toggle(`fold-${k}`, k <= n); };
+    const over = () => {
+      const r = node.getBoundingClientRect(), cs = getComputedStyle(node);
+      const left = r.left + parseFloat(cs.paddingLeft) - 0.5, right = r.right - parseFloat(cs.paddingRight) + 0.5;
+      for (const k of node.children) {
+        const s = getComputedStyle(k);
+        if (s.display === 'none' || s.position === 'absolute' || s.position === 'fixed') continue;
+        const b = k.getBoundingClientRect();
+        if (b.width && (b.right > right || b.left < left)) return true;
+      }
+      return false;
+    };
+    const check = () => {
+      raf = 0;
+      let n = 0;
+      set(0);
+      while (n < FOLDS && over()) set(++n);
+      folded = n;
+      node.dataset.folded = String(n);
+      node.scrollLeft = 0;
+    };
+    const later = () => { if (!raf) raf = requestAnimationFrame(check); };
+    const ro = new ResizeObserver(later);
+    const watch = () => { ro.disconnect(); ro.observe(node); for (const k of node.children) ro.observe(k); };
+    const mo = new MutationObserver(() => { watch(); later(); });
+    mo.observe(node, { childList: true });
+    watch(); check();
+    return { destroy() { ro.disconnect(); mo.disconnect(); cancelAnimationFrame(raf); } };
+  }
   const groupsDown = $derived(Object.entries(app.groupMasters).filter(([, v]) => v < 0.995).flatMap(([id, v]) => { const g = app.show.groups.find((x) => x.id === id); return g ? [{ name: g.name, pct: Math.round(v * 100) }] : []; }));
   function more(e: MouseEvent) {
     // on a phone the undo buttons don't fit the bar: they're the first thing in here
     // (on a tablet, following the music: the bar has it only while it's on)
     // (a tablet held upright, up to 900 px, has them in here too)
     const w = window.innerWidth / ui.zoom;          // (as wide as it looks: the interface size counts)
-    const phone = w <= 900, tablet = w <= 1100;
+    // (and whatever the bar folded away to fit, R48-2)
+    const phone = w <= 900 || folded >= 2, tablet = w <= 1100 || folded >= 4;
     // (play only, the Sunday volunteer: the screen and the way out, nothing that edits, R38-9)
     if (app.playOnly) {
       ui.openMenu(e, [
@@ -153,9 +196,11 @@
       ...(phone && !app.locked ? [{ label: 'Take a note (at the cue on stage)', icon: 'note', run: () => (ui.noteBox = { at: app.noteCueNow() }) }] : []),
       ...(phone ? [{ label: 'Undo', icon: 'undo', disabled: !app.canUndo, run: () => void app.stepAsked(false) }, { label: 'Redo', icon: 'redo', disabled: !app.canRedo, run: () => void app.stepAsked(true) }] : []),
       ...(tablet ? [{ label: app.music.on ? 'Stop following the music' : 'Follow the music', icon: 'music', run: () => void music() }, { sep: true }] : []),
+      ...(folded >= 6 && !app.locked ? [{ label: 'Shows (open, new, templates)…', icon: 'folder', run: () => (ui.modal = 'shows') }] : []),
       { label: 'Find anything…', icon: 'search', keys: 'Ctrl+K', run: () => (ui.modal = 'palette') },
       // (on a tablet or a phone the console's tab doesn't fit the bar: here, near the top)
       ...(tablet && !app.locked ? [{ label: 'Console (like a lighting desk)', icon: 'sliders', run: () => (app.view = 'console') }] : []),
+      ...(folded >= 7 && !app.locked && app.view !== 'timeline' ? [{ label: 'Timeline (a song with your cues on it)', icon: 'music', run: () => (app.view = 'timeline') }] : []),
       { heading: 'The rig' },
       { label: app.livingRoom ? 'Living room off: full brightness' : 'Living room: half brightness, slow strobes', icon: 'sun', run: () => app.setLivingRoom(!app.livingRoom) },
       { label: 'DMX output (every channel, live)', icon: 'grid', run: () => (ui.modal = 'monitor') },
@@ -221,7 +266,7 @@
 
 <svelte:window onkeydown={key} />
 
-<header class="top" class:witharm={app.gatedMachines.length > 0}>
+<header class="top" class:witharm={app.gatedMachines.length > 0} use:fold>
   <h1 class="sr-only">LuxDMX Sequencer (alpha): {app.show.meta.name}</h1>
   <div class="brand" aria-hidden="true"><img class="logo" src="./luxdmx-logo.png" alt="" width="22" height="22" />Lux<span>DMX</span> <small class="alpha" title="Alpha: it works, but it's young. Things change, some are rough, keep a copy of your show (Shows, Save as file).">alpha</small></div>
   {#if app.locked}
@@ -315,7 +360,8 @@
   {/if}
   {#if app.gatedMachines.length && (!app.locked || app.sfxArmed)}
     {@const pyroSaid = app.gatedMachines.some((f) => isPyro(app.modes.get(f.id))) ? ' Pyro nodes: their jacks fire only from a GO on a cue that has them, with the node armed in its own page.' : ''}
-    <button class="arm" class:armed={app.sfxArmed} class:holding aria-pressed={app.sfxArmed} aria-label="Machines armed"
+    <!-- (data-no-longpress: a finger holding it to arm got its title in a bubble half way through, R48-7) -->
+    <button class="arm" class:armed={app.sfxArmed} class:holding aria-pressed={app.sfxArmed} aria-label="Machines armed" data-no-longpress
             title={(app.sfxArmed ? 'Confetti, flames, sparks and CO2 can fire, winches move. Click to make them safe.' : app.output === 'live' ? 'Confetti, flames, sparks and CO2 send nothing, winches stay where they are (the stage view still shows them). Hold to arm.' : 'Confetti, flames, sparks and CO2 send nothing, winches stay where they are. Blind: go on stage first to arm them.') + pyroSaid}
             onpointerdown={holdStart} onpointerup={holdEnd} onpointerleave={holdEnd} onpointercancel={holdEnd}
             onkeydown={armKey} onkeyup={holdEnd} onclick={armClick}>
@@ -470,6 +516,26 @@
     .saved .sw { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
     .show { min-width: 3.6rem; } .show .name { min-width: 1.4em; }
   }
+  /* The folds (R48-2, the fold action above): each step adds to the ones before. */
+  .top:global(.fold-1) .modes button:not(.cur) .lbl, .top:global(.fold-1) .onewrap { display: none; }
+  .top:global(.fold-1) .modes :global(svg) { display: inline-block; }
+  .top:global(.fold-1) .modes button { padding: .3rem .42rem; gap: .25rem; }
+  .top:global(.fold-1) .saved:not(.failed) .sw { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .top:global(.fold-2) .notebtn, .top:global(.fold-2) .toolbar :global(button[aria-label="Undo"]), .top:global(.fold-2) .toolbar :global(button[aria-label="Redo"]),
+  .top:global(.fold-2) .toolbar :global(button[aria-label="Find anything"]), .top:global(.fold-2) .brand, .top:global(.fold-2) .alpha { display: none; }
+  .top:global(.fold-3) .gm, .top:global(.fold-3) .modes .lbl, .top:global(.fold-3) .chip.living { display: none; }
+  .top:global(.fold-3) { gap: .3rem; }
+  .top:global(.fold-4) .bpm, .top:global(.fold-4) .music, .top:global(.fold-4) .gms { display: none; }
+  .top:global(.fold-4) .chip.own .olong { display: none; } .top:global(.fold-4) .chip.own .oshort { display: inline; }
+  .top:global(.fold-5) .show .name, .top:global(.fold-5) .saved:not(.failed), .top:global(.fold-5) .out .txt, .top:global(.fold-5) .arm:not(.armed) .txt { display: none; }
+  .top:global(.fold-5) .show { min-width: 2.2rem; padding-inline: .35rem; }
+  .top:global(.fold-5) .out .short { display: inline; font-size: .78rem; font-weight: 700; }
+  .top:global(.fold-5) { gap: .2rem; padding-inline: .4rem; }
+  .top:global(.fold-6) .show { display: none; }
+  .top:global(.fold-6) { gap: .1rem; padding-inline: .25rem; }
+  .top:global(.fold-7) .modes button:not(.cur)[aria-label="Timeline"] { display: none; }
+  .top:global(.fold-8) .arm.armed :global(svg) { display: none; }
+  .top:global(.fold-8) .modes button { min-width: 34px; padding-inline: .2rem; }
   .chip.living { border: 1px solid var(--orange); color: var(--orange); background: none; border-radius: 999px; padding: .1rem .55rem; font-size: .8rem; white-space: nowrap; }
   /* (High Contrast: Blackout on can't be a pink fill: the system's Mark colour and a heavy frame, R29-2) */
   @media (forced-colors: active) { .bo.on { forced-color-adjust: none; background: Mark; color: MarkText; border: 3px solid MarkText; outline: 3px solid Mark; outline-offset: 1px; font-weight: 800; text-decoration: none; } }
