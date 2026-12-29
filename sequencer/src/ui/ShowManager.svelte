@@ -248,7 +248,9 @@
 </Modal>
 
 <style>
-  .opens { display: flex; align-items: center; gap: .4rem; font-size: .82rem; color: var(--muted); margin: .2rem 0 .6rem; }
+  /* (on a narrow screen, Split View's third, the choice goes under its words: it ran past the dialog's edge, R48-9) */
+  .opens { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem; font-size: .82rem; color: var(--muted); margin: .2rem 0 .6rem; }
+  .opens select { min-width: 0; max-width: 100%; }
   h2 { margin: 1rem 0 .5rem; }
   .new { margin: .4rem 0; }
   .backup { margin: 0 0 .6rem; flex-wrap: wrap; align-items: center; }
