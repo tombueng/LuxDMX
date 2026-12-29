@@ -696,9 +696,10 @@ test('hold to fire: a tap does nothing and says so, held it goes, its key the sa
   expect(await page.evaluate(() => (window as any).__luxdmx.show.pages.flatMap((p: any) => p.widgets).find((w: any) => w.label === 'Pedal hit').hold)).toBe(true);
 });
 
-// Programmed to the end, then Live: the list sits on its last cue and GO does nothing there. From the
-// top (on the GO bar) goes to cue 1 with its fade, no Release blackout first
-test('recorded to the end: From the top on the GO bar, no blackout first', async ({ page }) => {
+// Programmed to the end, then Live: the list sits on its last cue. The first GO after the Records
+// starts it from the top (R47-8: it said "That was the last cue"); a GO at the end after that does
+// nothing, and From the top (on the GO bar) goes to cue 1 with its fade, no Release blackout first
+test('recorded to the end: GO starts from the top, then From the top on the GO bar, no blackout first', async ({ page }) => {
   await openConnected(page);
   await patch(page, 'gen-dimmer', 2, 0, 'D');
   await selectAll(page);
@@ -708,6 +709,11 @@ test('recorded to the end: From the top on the GO bar, no blackout first', async
   await page.locator('.top .modes').getByRole('tab', { name: 'Live' }).click();
   const strip = page.locator('.strip');
   await expect(strip.locator('.nxt')).toContainText('end of the list');
+  await page.waitForTimeout(400);
+  await page.keyboard.press('Space');
+  await expect(strip.locator('.now')).toContainText('1.');
+  await expect(page.locator('.toast')).not.toContainText('That was the last cue');
+  for (const n of ['2.', '3.']) { await page.waitForTimeout(400); await page.keyboard.press('Space'); await expect(strip.locator('.now')).toContainText(n); }
   await page.waitForTimeout(400);
   await page.keyboard.press('Space');
   await expect(page.locator('.toast')).toContainText('From the top');

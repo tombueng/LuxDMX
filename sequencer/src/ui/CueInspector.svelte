@@ -186,7 +186,12 @@
         <div class="sec pyrosec">
           <span class="muted">Pyro: fires when GO plays this cue</span>
           <PyroPick shots={one.pyro ?? []} label="Pyro jacks of this cue" onchange={(s) => { app.checkpoint(); if (s.length) one.pyro = s; else delete one.pyro; app.markDirty(0); }} />
-          {#if one.pyro?.length && list && list.cues.indexOf(one) === 0}<p class="err small">The first cue of a list: its pyro is skipped (the safety goes up with a GO, {LEAD_S} s before a shot). Put a cue before it.</p>{/if}
+          <!-- (the first cue of a list: the safety goes up with its GO, so its shots need a delay of LEAD_S
+               or more, which counts for the lead; a first cue with one fires, R47-8) -->
+          {#if one.pyro?.length && list && list.cues.indexOf(one) === 0}
+            {#if (one.delay ?? 0) < LEAD_S}<p class="err small" data-testid="pyro-first">The first cue of a list: its pyro is skipped unless the cue waits (the safety goes up with its GO and needs {LEAD_S} s before a shot). Give it a delay of 2 s, or put a cue before it. <button class="ghost sm" onclick={() => { app.checkpoint(); one.delay = 2; app.markDirty(0); }}>Delay 2 s</button></p>
+            {:else}<p class="muted small" data-testid="pyro-first">The first cue of a list: its jacks fire {one.delay} s after its GO (the safety goes up with the GO, {LEAD_S} s before a shot).</p>{/if}
+          {/if}
         </div>
       {/if}
       <div class="sec">

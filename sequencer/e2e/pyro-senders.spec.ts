@@ -1,5 +1,5 @@
 // Pyro, the review's cases (PY-1 to PY-9) for real: the app through a real LuxDMX Link (built from
-// link/, 1.6.1) to the stand-in fleet (test/fake-openfireworks.mjs), asserting on the fleet's fire
+// link/, 1.6.2) to the stand-in fleet (test/fake-openfireworks.mjs), asserting on the fleet's fire
 // log. Zero fires where none may come, exactly one where one is due:
 //   - the page stalled over a song's pyro moment (a long task on the main thread): nothing fires, the
 //     safety is down within the pyro's page-silence limit (PYRO_PAGE_SILENT_S) and a frame or two;
@@ -51,7 +51,7 @@ async function open(page: Page) {
   await page.getByRole('button', { name: 'Add a LuxDMX' }).click();
   await page.getByRole('button', { name: 'Art-Net / sACN from this computer' }).click();
   await expect.poll(() => A(page)(() => (window as any).__luxdmx.bridges.find((b: any) => b.host === 'link')?.state), { timeout: 10000 }).toBe('ready');
-  await expect.poll(() => A(page)(() => (window as any).__luxdmx.bridges.find((b: any) => b.host === 'link')?.version)).toBe('1.6.1');
+  await expect.poll(() => A(page)(() => (window as any).__luxdmx.bridges.find((b: any) => b.host === 'link')?.version)).toBe('1.6.2');
   await page.keyboard.press('Escape');
   await goLive(page);
   await A(page)(() => {

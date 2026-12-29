@@ -288,6 +288,15 @@ export class Engine {
     if (i >= 0) { this.jumpTo(id, i); if (by === 'go') { this.pyroLists.add(id); this.playedCue(id, i); } }
     else if (l.end === 'release') p.release(l, this.now());
   }
+  // A GO that plays the list's first cue whatever cue it stands on, as a GO would from the start (a
+  // list Record left on its last cue, R47-8: "That was the last cue" for a fresh list)
+  goFromTop(id: string, by: 'go' | 'auto' | 'action' = 'go') {
+    const l = this.list(id), p = this.player(id);
+    if (!l?.cues.length) return;
+    p.sync(l);
+    this.jumpTo(id, 0);
+    if (by === 'go') { this.pyroLists.add(id); this.playedCue(id, 0); }
+  }
   // ---- pyro from cue playback: the one way a cue's jacks get fired (engine/pyro.ts fire). Only a GO
   // given as itself or a follow / wait of the list (tick), never inside a jump (`safe`), a cue's own
   // actions (`depth`) or going through the song (`replaying`: a Timeline jump, a resume, a render).

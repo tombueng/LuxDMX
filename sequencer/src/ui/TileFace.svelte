@@ -158,7 +158,8 @@
     <span class="t">{face.label}</span>
     {#if face.safe}<span class="sub safe-note">Safe: not firing</span>{:else if face.sub}<span class="sub">{face.sub}</span>{/if}
     {#if face.bar !== undefined}<span class="bar"><span style="width:{Math.max(0, Math.min(1, face.bar)) * 100}%"></span></span>{/if}
-    {#if face.risk === 'hazard'}<span class="risk hazard" title={MARK_TITLE.hazard}><Icon name="warn" size={12} /><span class="sr">fires a machine</span></span>
+    {#if face.risk === 'pyro'}<span class="risk hazard pyro" title={MARK_TITLE.pyro}><Icon name="warn" size={12} /><span class="sr">fires pyro</span></span>
+    {:else if face.risk === 'hazard'}<span class="risk hazard" title={MARK_TITLE.hazard}><Icon name="warn" size={12} /><span class="sr">fires a machine</span></span>
     {:else if face.risk === 'winch'}<span class="risk winch" title={MARK_TITLE.winch}>⇅<span class="sr">moves a winch</span></span>
     {:else if face.risk === 'once'}<span class="risk once" title="Fires confetti (once): only while armed">1×<span class="sr">fires once</span></span>{/if}
     <!-- (the key is said as a shortcut, not read as part of the name: "Off", not "Off 2") -->
@@ -203,6 +204,7 @@
   /* (on while the machines are safe: it runs, but nothing fires: not lit up as if it did) */
   .tile.on.safe { background: var(--panel2); border-style: dashed; box-shadow: none; }
   .sub.safe-note { color: var(--orange); font-weight: 700; }
+  .risk.pyro { color: #fff; background: #c22; }
   .risk { position: absolute; top: .3rem; right: .35rem; display: inline-flex; align-items: center; font: 700 .72rem ui-monospace, monospace; color: var(--orange); background: #000a; border-radius: 4px; padding: .05rem .2rem; }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .key { position: absolute; top: .35rem; right: .4rem; font: 600 .76rem ui-monospace, monospace; color: var(--faint); border: 1px solid var(--line2); border-radius: 4px; padding: 0 .25rem; }

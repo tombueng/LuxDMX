@@ -211,6 +211,9 @@ type rdmSensor struct {
 	Type  int    `json:"type"`
 	Unit  string `json:"unit"`
 	Num   int    `json:"num"` // its sensor number (1.5.0: the page tells them apart by it)
+	// its unit's prefix as a power of ten (1.6.2): -3 is milli, so a value of 12000 in V is 12 V.
+	// E1.20 table A-14 says it as a code (0x03 milli); the page gets the power. 0: none (always sent, so a page tells "none" from an older Link that says nothing)
+	Prefix int `json:"prefix"`
 }
 
 // a status message as the light said it, with its text (STATUS_ID_DESCRIPTION) and when it was read
@@ -254,6 +257,19 @@ type rdmDev struct {
 
 // units of SENSOR_DEFINITION (E1.20 table A-13), the ones lights use
 var sensorUnits = map[byte]string{1: "C", 2: "V", 4: "A", 6: "W", 8: "Hz", 9: "Ohm", 11: "%", 17: "RPM", 18: "Hz", 25: "lx"}
+
+// a SENSOR_DEFINITION prefix (E1.20 table A-14) as a power of ten: 0x01 deci .. 0x0A yocto,
+// 0x11 deca .. 0x1A yotta; anything else none
+func sensorPrefix(b byte) int {
+	steps := []int{-1, -2, -3, -6, -9, -12, -15, -18, -21, -24}
+	switch {
+	case b >= 0x01 && b <= 0x0A:
+		return steps[b-1]
+	case b >= 0x11 && b <= 0x1A:
+		return -steps[b-0x11]
+	}
+	return 0
+}
 
 type rdmCtl struct {
 	l       *Link
@@ -432,7 +448,7 @@ func (c *rdmCtl) readInfo(d *rdmDev, full bool) bool {
 		if err != nil || len(v) < 13 {
 			continue
 		}
-		sensors = append(sensors, rdmSensor{Num: i, Type: int(v[1]), Unit: sensorUnits[v[2]], Name: text(v[13:])})
+		sensors = append(sensors, rdmSensor{Num: i, Type: int(v[1]), Unit: sensorUnits[v[2]], Prefix: sensorPrefix(v[3]), Name: text(v[13:])})
 	}
 	c.mu.Lock()
 	if len(modes) > 0 {

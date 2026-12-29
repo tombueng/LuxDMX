@@ -10,7 +10,8 @@
   import { app, type CellMaps } from '../app.svelte';
   import { spansOf } from '../model/pixelLayout';
   import { KIND_LABEL, channelMap, modeOf, typeLabel } from '../model/library';
-  import { RISK_HINT, RISK_LABEL, riskOf, RISK_SHORT } from '../model/safety';
+  import { PYRO_CHIP, RISK_HINT, RISK_LABEL, riskOf, RISK_SHORT } from '../model/safety';
+  import { isPyro } from '../model/pyro';
   import { levelOf, lookColor } from '../engine/cuelook';
   import { ui, listKeys, navKeys, gripDrag, menuKey } from './ui.svelte';
   import { addLights } from './opening';
@@ -243,6 +244,7 @@
         {@const kind = app.kinds[f.id] ?? 'other'}
         {@const t = app.types.get(f.typeId)}
         {@const risk = app.modeOf(f.id)?.laser ? 'hazard' : riskOf(app.modeOf(f.id)?.channels.map((c) => c.attr) ?? [])}
+        {@const pyro = isPyro(app.modeOf(f.id))}
         <!-- svelte-ignore a11y_click_events_have_key_events (the listbox handles the keys) -->
         <li class="oitem" class:sel={app.selected.includes(f.id)} class:clash={clash.has(f.id) || pastEnd.has(f.id)} class:absent={!!f.absent} role="option" id="fixopt-{f.id}" aria-selected={app.selected.includes(f.id)} data-id={f.id} data-selects
             class:drop-before={dropAt?.index === i && !dropAt.after} class:drop-after={dropAt?.index === i && dropAt.after}
@@ -266,7 +268,9 @@
           </span>
           <!-- (short on the row, so the light's name keeps its room; the whole of it in the title) -->
           <!-- (armed: striped, safe: plain; the top bar says it in words) -->
-          {#if risk !== 'light'}<span class="chip risk {risk}" class:armed={app.sfxArmed && (risk === 'once' || risk === 'hazard')} aria-label="{RISK_LABEL[risk]}{(risk === 'once' || risk === 'hazard') ? (app.sfxArmed ? ', armed' : ', safe') : ''}" title="{RISK_LABEL[risk]}: {RISK_HINT[risk]}{(risk === 'once' || risk === 'hazard') ? (app.sfxArmed ? ' Armed right now.' : ' Safe right now (not armed).') : ''}">{RISK_SHORT[risk]}</span>{/if}
+          <!-- (a pyro node: never "a light, safe to try", R47-9) -->
+          {#if pyro}<span class="chip risk hazard pyro" class:armed={app.sfxArmed} aria-label="{PYRO_CHIP.label}{app.sfxArmed ? ', armed' : ', safe'}" title="{PYRO_CHIP.label}: {PYRO_CHIP.hint}{app.sfxArmed ? ' Armed right now.' : ' Safe right now (not armed).'}">{PYRO_CHIP.short}</span>
+          {:else if risk !== 'light'}<span class="chip risk {risk}" class:armed={app.sfxArmed && (risk === 'once' || risk === 'hazard')} aria-label="{RISK_LABEL[risk]}{(risk === 'once' || risk === 'hazard') ? (app.sfxArmed ? ', armed' : ', safe') : ''}" title="{RISK_LABEL[risk]}: {RISK_HINT[risk]}{(risk === 'once' || risk === 'hazard') ? (app.sfxArmed ? ' Armed right now.' : ' Safe right now (not armed).') : ''}">{RISK_SHORT[risk]}</span>{/if}
           {#if f.absent}<span class="chip away" title="Not here tonight: kept in every look, nothing goes out to it (right-click: Here again)">not here</span>{/if}
           <span class="chip addr" class:nobox={unreached.has(f.universe)} title={clash.has(f.id) ? 'Overlaps another fixture!' : pastEnd.has(f.id) ? `Its last channels run past 512 and never reach the light: move it to an earlier address or the next universe` : unreached.has(f.universe) ? `No connected box sends universe ${f.universe}: this light stays dark` : `Universe ${f.universe}, DMX ${f.address} to ${f.address + width(f.id) - 1}`}>{#if clash.has(f.id) || pastEnd.has(f.id)}<span aria-hidden="true">⚠ </span>{/if}{oneUni ? f.address : `U${f.universe} · ${f.address}`}</span>
           <span class="lvl" title="Intensity right now"><span style="height:{sw.lvl}%"></span></span>

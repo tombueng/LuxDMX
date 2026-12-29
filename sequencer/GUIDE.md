@@ -831,8 +831,9 @@ Three more demos come with their own room on the 3D stage:
   running. Change the cue's wait to make a shot longer or shorter. A look can fire them too (a cue
   action "start Confetti", like the templates' finales). Flames, sparks, CO2 and confetti only
   reach the real machines once they're armed; until then the stage shows them and the wire stays at 0.
-- **From the top**: on a list that stays on its last cue (just recorded to the end, say), GO there
-  does nothing and the GO bar shows *From the top*: cue 1 with its fade, no Release blackout first.
+- **From the top**: on a list that stays on its last cue, GO there does nothing and the GO bar shows
+  *From the top*: cue 1 with its fade, no Release blackout first. Only when Record put it there (two
+  Records into a fresh list, nobody pressed GO since) the first GO starts it from cue 1 itself.
   It's also there when Record put a list that wasn't playing on its new cue (the missed 12.5 put in
   before the dress rehearsal). Other lists that are still playing stay on, and the message names them
   (*Still on: House lights, Bubbles*) with **Stop them**, which lets them go with their release time.
@@ -2882,6 +2883,33 @@ fleet of them on one universe) from cues and from the timeline. This is real pyr
 rules are strict and mostly about what *doesn't* fire. The node's side is its interface doc
 (draft v0.2a); this is what the app does with it.
 
+**Your first shot.** Do it with a test lamp (a bulb or an igniter tester) on the jack, never a
+real match, the first time and after every change to the rig.
+
+1. Patch the node: Library > *OpenFireworks Node (24 ch)*, or Scan the rig. It's named
+   *OpenFireworks 1* and marked **pyro** in the patch list, it's not a light.
+2. On the node: `dmx on` in its console (DMX is off on a new node), then arm it in its **own
+   web page**. The app never arms a node, and you can't from the app.
+3. LuxDMX Link 1.6.1 or newer runs (the device pill says *Link 1.4.0: update for pyro* on an
+   old one, with **Update**). The app's window holds the nodes (only one does).
+4. More > Pyro: **Ask the nodes**. A node patched from the library is found by a rig scan the
+   first time (the button scans when a node isn't found yet), then it shows SAFE or ARMED and its
+   jacks. The checklist at the top of the panel, *Before the first GO*, says what's missing, line
+   by line, with a button where there's one thing to do.
+5. **Make a test cue** in the panel: pick the node and a jack. It makes a list *Pyro test* with
+   one cue *Fire J1 of OpenFireworks 1*, no lights, delay 2 s (a list's first cue needs a delay
+   of 1.5 s or more: the safety goes up with its GO). The deck is put on it. It doesn't arm and
+   doesn't fire. (Or Record with only the node selected: that makes a cue for the pyro alone,
+   then tick its jacks in the cue's *Pyro* section.)
+6. Output on stage (not Blind). Hold **Arm** in the top bar until it says Armed, then **GO**.
+   The lamp lights 2 s later for a moment.
+7. The panel's run says how it went: "the jack says fired" only when the node said so. Anything
+   that didn't go off is said with why (Link too old, the node's DMX off, not armed in its page,
+   too early, already fired).
+
+Ctrl+K "fire", "pyro", "ignite" or "jack" finds the Pyro panel and how to fire. A pyro node's
+Channels tab says it too, with buttons to the cue's Pyro section and the panel.
+
 **Patching.** Library > *OpenFireworks Node (24 ch)*, 26 channels: 1 safety, 2 key, 3 to 26 fire
 J1 to J24. It goes on universe 100 by default (Art-Net 100, sACN 101), not 0, so a light universe
 never lands on it. Easier: scan the rig (RDM). The nodes answer behind their fleet master (one IP,
@@ -2906,6 +2934,15 @@ while, Link removed, the page closed), the node gets three frames of all zeros f
 and from Link itself if the window just vanished. An older Link gets no pyro universe at all:
 nothing goes to the nodes, every shot is skipped, and the app says "LuxDMX Link 1.6.1 needed for
 pyro" (1.6.0 isn't enough: it could still let a light page's universe 100 through).
+
+**Updating Link.** The device pill says the version Link runs (*Link 1.4.0: update for pyro* when
+it's too old, with **Update**; the Pyro panel's checklist says it too). Update downloads the new
+file for your system, the same as Get Link; run it, it replaces the old one and starts itself.
+The app sees the new version come in and says "LuxDMX Link 1.6.2 is connected: updated". From
+1.6.2 on the installer checks which version answers after the start: if the old one comes back
+(a service or a startup entry of your own that starts the old file again, say a systemd unit with
+`Restart=always`), it says so and stops there, and the app says "came back as 1.4.0, the old one"
+rather than updated. Stop that service (or point it at the new file), then run the new file again.
 
 **One window at a time.** Only one window sends to the pyro nodes. A second tab (even with another
 show) or a second browser on the same Link is refused: it says "another window is sending to the
@@ -3003,26 +3040,36 @@ safety goes up it asks each node whether it sees it (PYRO_STATUS byte 30). If on
 see your safety: DMX off on the node (dmx on in its console), wrong universe or address, or not
 reachable".
 
+**Marks.** A pyro node has a red **pyro** chip in the patch list; a cue that fires jacks gets a
+red **pyro** mark on its card (and its list on the console's strip, its moment on the timeline,
+its tile), above any other mark. A phone guest can't GO a marked cue.
+
 **Live status.** The pyro panel (More > Pyro, there once a node is patched) shows the safety as the app sends it, and per node
 its state (SAFE, ARMED, FAULT, SEQ RUNNING), VSYS and VFIRE, temperature, the anomaly count (and how
 many came during the run going on), and J1 to J24 in colour: no plug, match ok, open, short,
 fired, unknown. *Ask the nodes* reads them again (one PYRO_STATUS per node, sensors as fallback for
-anything that doesn't have it).
+anything that doesn't have it); a node of the show that isn't found over RDM yet makes it scan
+the rig first (the panel's own poll does that at most once a minute). VSYS and VFIRE read in volts
+whatever prefix the node gives them (12000 mV is 12 V); only a temperature reads in °C.
 
 **After the show** (the list stops or the song ends) the app asks the nodes again and checks every
-shot: sent and the jack says fired, sent but the jack doesn't, skipped and why (too early, too
+shot: sent and the jack says fired, sent but the jack doesn't, sent and the node wasn't asked
+(not found over RDM: then whether it went off isn't known, and it's said that way, never "fired"),
+skipped and why (too early, too
 late, the page stalled, a gap in the stream, already fired this run, blind, not armed, blackout,
 Link gone or too old, another window, jumped over, held, slept over). A shot on a jack that read
 *fired* before the run counts as didn't go off with the reason (the node refused it: unplug and
 plug in again, or restart the node), not as fired because the jack still says fired. Once a run holds even when the output thread
 breaks mid-show and the page takes over sending (or the other way round): what one fired, the
 other knows. A moment added to the song while it plays goes into the record too. The panel shows it, a toast names the ones
-that didn't go off, and the last 20 runs are kept with the show (`pyroRuns` in the file).
+that didn't go off with the reason per shot (the node not armed, its DMX off so it didn't see
+the safety, not found over RDM), and the last 20 runs are kept with the show (`pyroRuns` in the
+file). When nothing fired, the warnings from the start of the run stay open under it.
 
 **What the app checks, and what it can't.** It checks its own side: what it sends, when, and what
 the nodes report back. It can't see the rack, the wiring, whether a match is the right one, or who
 is standing where. It can't arm or disarm a node and won't ever. A node that isn't reachable at
-all only shows up as "no answer". The firmware notes say a node only takes part about 1 s after a
+all only shows up as "not found yet" (and its shots as sent, not known whether they went off). The firmware notes say a node only takes part about 1 s after a
 master change, and an unreachable node can hold the next fire up to 1 s before it's dropped: the
 app can't see either from here. Keep a person with a hand on the node's own disarm.
 

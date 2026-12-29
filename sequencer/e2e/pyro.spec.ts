@@ -1,4 +1,4 @@
-// Pyro, for real: the app sends through the real LuxDMX Link binary (built from link/, version 1.6.1)
+// Pyro, for real: the app sends through the real LuxDMX Link binary (built from link/, version 1.6.2)
 // to a stand-in OpenFireworks fleet (test/fake-openfireworks.mjs) that keeps the node's rules
 // (interface draft v0.2a) and logs every fire with its time and jack. Everything here asserts on
 // that log and on the frames the fleet saw: the right jacks at the right time (± a frame), nothing
@@ -62,7 +62,7 @@ async function open(page: Page, nodes = true) {
   await page.getByRole('button', { name: 'Add a LuxDMX' }).click();
   await page.getByRole('button', { name: 'Art-Net / sACN from this computer' }).click();
   await expect.poll(() => A(page)(() => (window as any).__luxdmx.bridges.find((b: any) => b.host === 'link')?.state), { timeout: 10000 }).toBe('ready');
-  await expect.poll(() => A(page)(() => (window as any).__luxdmx.bridges.find((b: any) => b.host === 'link')?.version)).toBe('1.6.1');
+  await expect.poll(() => A(page)(() => (window as any).__luxdmx.bridges.find((b: any) => b.host === 'link')?.version)).toBe('1.6.2');
   await page.keyboard.press('Escape');
   await goLive(page);
   if (nodes) await A(page)(() => {
@@ -334,7 +334,7 @@ test('PF-1: a jack the node says already fired: warned before with what resets i
   await A(page)(() => (window as any).__luxdmx.release('PL'));
   await expect.poll(() => A(page)(() => (window as any).__luxdmx.show.pyroRuns?.at(-1)?.checked ?? false), { timeout: 15000 }).toBe(true);
   expect(await A(page)(() => (window as any).__luxdmx.show.pyroRuns.at(-1).shots.map((s: any) => `J${s.jack}:${s.went}:${s.before ?? ''}`))).toEqual(['J1:no:fired', 'J2:yes:', 'J1:yes:']);
-  await expect(page.locator('.toast')).toContainText('1 of 3 shots didn\'t go off (2 fired, 2 cues). J1 of Front node had already fired before the run: the node refused it. Unplug and plug in again, or restart the node.');
+  await expect(page.locator('.toast')).toContainText('1 of 3 shots didn\'t go off (3 sent, 2 went off). J1 of Front node had already fired before the run: the node refused it. Unplug and plug in again, or restart the node.');
   await A(page)(() => ((window as any).__ui.modal = 'pyro'));
   await expect(page.getByRole('dialog', { name: /Pyro/ }).locator('table.report tr[data-shot="N1:1"]')).toContainText('had already fired before the run');
   await page.keyboard.press('Escape');

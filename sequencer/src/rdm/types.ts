@@ -4,7 +4,15 @@
 // to set (address, mode, label, identify). The same model whichever way we reach them: a LuxDMX box's
 // own RDM controller through its bridge page, or Art-Net nodes through LuxDMX Link.
 
-export interface RdmSensor { name: string; value: number; lo: number; hi: number; unit: string; type: number; num?: number }   // num: its sensor number (Link 1.5 on)
+export interface RdmSensor { name: string; value: number; lo: number; hi: number; unit: string; type: number; num?: number; prefix?: number }   // num: its sensor number (Link 1.5 on); prefix: its unit's power of ten (Link 1.6.2 on: -3 milli)
+// A sensor's reading in its unit, the prefix applied (12000 at milli V: 12 V), for the screen and the
+// "running hot" check. Never °C for anything but a temperature: the unit is the light's own word.
+export const sensorValue = (s: Pick<RdmSensor, 'value' | 'prefix'>, v = s.value) => (s.prefix ? v * 10 ** s.prefix : v);
+export function sensorSaid(s: Pick<RdmSensor, 'value' | 'unit' | 'prefix'>, v = s.value, gap = ''): string {
+  const x = sensorValue(s, v);
+  const n = Number.isInteger(x) ? String(x) : Math.abs(x) >= 100 ? x.toFixed(0) : Math.abs(x) >= 10 ? x.toFixed(1) : x.toFixed(2);
+  return s.unit === 'C' ? `${n}${gap}°C` : s.unit ? `${n} ${s.unit}` : n;
+}
 // a status message as the light said it (Link 1.5 on keeps the last ones, `n` counting up per light): its
 // type (E1.20 table A-4), id, its two data values and its text (STATUS_ID_DESCRIPTION), when it was read (ms)
 export interface RdmMessage { n: number; type: number; id: number; d1: number; d2: number; text: string; at: number }

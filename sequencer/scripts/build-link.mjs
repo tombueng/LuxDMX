@@ -31,7 +31,7 @@ export const TARGETS = [
   { os: 'linux', arch: 'arm64', goos: 'linux', file: 'luxdmx-link-linux-arm64' },
 ];
 
-const version = fs.readFileSync(path.join(linkDir, 'main.go'), 'utf8').match(/const version = "([^"]+)"/)?.[1];
+const version = fs.readFileSync(path.join(linkDir, 'main.go'), 'utf8').match(/^(?:const|var) version = "([^"]+)"/m)?.[1];
 if (!version) throw new Error('no version in link/main.go');
 try { execFileSync('go', ['version'], { stdio: 'ignore' }); } catch {
   console.error('Go is needed to build LuxDMX Link (https://go.dev/dl/, 1.22 or newer).');

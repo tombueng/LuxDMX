@@ -6,6 +6,8 @@
   import { cueNumber } from '../model/cuenum';
   import { scenesOf } from '../model/scenes';
   import { askReady } from './ready';
+  import { isPyro } from '../model/pyro';
+  import { HOW_TO_FIRE, showCuePyro } from './pyroHelp';
   // Ctrl+K: type a few letters of anything (a light, a group, a preset, an effect, a cue, a
   // template or a command) and press Enter.
   import Icon from './Icon.svelte';
@@ -90,6 +92,11 @@
     // (a guest's laptop takes over the stage: this one lets go of the box entirely, R32-2)
     if (app.handedOver) cmd('Take the box back (fades in from dark)…', 'link', () => void app.takeBack(), undefined, 'take back box resume send again handed over guest changeover');
     else if (!app.locked && app.bridges.some((b) => b.state === 'ready')) cmd('Hand the box over: stop sending, another computer takes the lights', 'link', () => app.handOver(), undefined, 'hand over handover release let go stop sending guest changeover another laptop computer box festival');
+    // (pyro, R47-2: someone who wants to fire a jack types fire, pyro, ignite, jack)
+    if (app.pyro.has) {
+      cmd(`Pyro panel: the nodes' jacks, the checklist, a test cue${app.pyro.safety ? ' (safety up)' : ''}…`, 'warn', () => (ui.modal = 'pyro'), undefined, 'pyro fire fireworks ignite igniter jack jacks openfireworks node arm checklist test cue runs report shot');
+      cmd(`How to fire a pyro jack: ${HOW_TO_FIRE.replace(/^To fire: /, '')}`, 'help', () => showCuePyro(), undefined, 'how to fire pyro ignite jack shot fireworks trigger set off');
+    } else cmd('Pyro: add an OpenFireworks node first (Add fixtures)…', 'help', () => (ui.modal = 'addFixtures'), undefined, 'pyro fire fireworks ignite igniter jack openfireworks node how to fire');
     // (a device's own page in a new tab: its settings, the pyro fleet's arming)
     for (const d of app.devicePages) out.push({ label: `Open ${d.name}'s page`, hint: d.address, icon: 'external', run: () => openPage(d), find: `web page ui settings browser tab ${d.kind === 'pyro' ? 'pyro arm fireworks' : d.kind === 'node' ? 'art-net node' : 'box luxdmx firmware'}` });
     if (app.show.cueLists.some((l) => l.cues.length)) cmd('Make positions into presets', 'position', () => app.positionsIntoPresets(), undefined, 'focus palette position preset venue refocus pan tilt');
@@ -184,7 +191,8 @@
     cmd('MIDI controller: use pads and faders (learn them in Live, Edit)', 'live', () => { app.view = 'live'; ui.toast('In Live: MIDI (top) switches it on; Edit, pick a button, Learn, then touch the pad', 6000); });
     cmd('Colours from a picture', 'image', () => colorsFromPicture(), undefined, 'poster photo album cover image palette flyer');
     if (s.fixtures.length) cmd('Check the patch: light one fixture at a time', 'sun', () => (ui.modal = 'patchCheck'), undefined, 'colours wheel gobo pan tilt each part does it do what it should wrong channels');
-    if (app.selected.length === 1) { const f = s.fixtures.find((x) => x.id === app.selected[0]); if (f) cmd(`Find out the channels of ${f.name}…`, 'sliders', () => { ui.patchTab = 'channels'; ui.patch = f.id; }, undefined, 'channel list manual what does each channel do try slider dmx chart'); }
+    // (a pyro node's channels are the protocol's: nothing to find out, R47-10)
+    if (app.selected.length === 1 && !isPyro(app.modeOf(app.selected[0]))) { const f = s.fixtures.find((x) => x.id === app.selected[0]); if (f) cmd(`Find out the channels of ${f.name}…`, 'sliders', () => { ui.patchTab = 'channels'; ui.patch = f.id; }, undefined, 'channel list manual what does each channel do try slider dmx chart'); }
     cmd('The rig with RDM: find the real lights, check and fix them against the patch, watch them', 'search', () => (ui.modal = 'rig'), undefined, 'rdm scan discover rig devices health monitor address mode personality identify');
     cmd('Keyboard shortcuts', 'help', () => (ui.modal = 'shortcuts'), '?');
     cmd('How it works (a short guide)', 'help', () => (ui.modal = 'guide'));

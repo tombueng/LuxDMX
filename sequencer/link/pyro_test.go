@@ -128,7 +128,14 @@ func (n *pyroFake) answer(l *pyroLight, r rdmResp) ([]byte, int) {
 		if int(i) < len(name) {
 			nm = name[i]
 		}
-		return append([]byte{i, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, []byte(nm)...), -1
+		// (the voltages in V with the milli prefix, as the node's interface doc has them; the chip in °C)
+		unit, prefix := byte(0), byte(0)
+		if i < 2 {
+			unit, prefix = 2, 0x03
+		} else if i == 2 {
+			unit = 1
+		}
+		return append([]byte{i, 0, unit, prefix, 0, 0, 0, 0, 0, 0, 0, 0, 0}, []byte(nm)...), -1
 	case pidSensorValue:
 		v := int(r.pd[0]) * 10
 		return []byte{r.pd[0], byte(v >> 8), byte(v), 0, 0, 0, 0, 0, 0}, -1
@@ -194,6 +201,13 @@ func TestPyroNodeOverRdm(t *testing.T) {
 	// all 28 sensors (16 before 1.5.0), each with its number
 	if len(d.Sensors) != 28 || d.Sensors[27].Num != 27 || d.Sensors[27].Value != 270 {
 		t.Fatalf("sensors: %d %+v", len(d.Sensors), d.Sensors[len(d.Sensors)-1])
+	}
+	// the voltages in V with the milli prefix (1.6.2: said as a power of ten), the chip in °C
+	if d.Sensors[0].Unit != "V" || d.Sensors[0].Prefix != -3 || d.Sensors[2].Unit != "C" || d.Sensors[2].Prefix != 0 {
+		t.Fatalf("units: %+v %+v", d.Sensors[0], d.Sensors[2])
+	}
+	if sensorPrefix(0x03) != -3 || sensorPrefix(0x13) != 3 || sensorPrefix(0) != 0 || sensorPrefix(0xfd) != 0 {
+		t.Fatal("sensorPrefix")
 	}
 	// its status message, with the text it has for it
 	if len(d.Messages) != 1 || d.Messages[0].ID != 0x8001 || d.Messages[0].Type != 2 || d.Messages[0].D1 != 3 || d.Messages[0].Text != "Frame gap over 2 s" || d.Messages[0].N != 1 {

@@ -6,6 +6,8 @@
   import { channelAt, isSplit } from '../model/pixelLayout';
   import { ATTR_LABEL } from './attrs';
   import { isPyro } from '../model/pyro';
+  import { HOW_TO_FIRE, showCuePyro } from './pyroHelp';
+  import { ui } from './ui.svelte';
 
   const sel = $derived(app.show.fixtures.filter((f) => app.selected.includes(f.id)));
   // Only when every selected fixture has the same layout: then channel N means the same everywhere.
@@ -20,10 +22,16 @@
   // (an OpenFireworks node: its channels are the pyro protocol's, the app writes them (Safety 178 and Key 90
   // before a pyro cue, the fire channels for its jacks), a value by hand never reaches the node: shown, not taken)
   const pyro = $derived(!!mode && isPyro(mode));
+  const allPyro = $derived(sel.length > 0 && sel.every((f) => isPyro(app.modeOf(f.id))));
   const typed = (e: Event) => { const v = (e.target as HTMLInputElement).valueAsNumber; return Number.isFinite(v) ? Math.max(0, Math.min(255, Math.round(v))) : undefined; };
 </script>
 
 {#if sel.length}
+  {#if allPyro}
+    <!-- (where someone looks for the fire button: the way to it, R47-2) -->
+    <p class="note how" role="note" data-testid="pyro-how">{HOW_TO_FIRE}. The node must be armed in its own page, with DMX on.
+      <span class="acts"><button class="ghost sm" onclick={showCuePyro}>A cue's Pyro</button><button class="ghost sm" onclick={() => (ui.modal = 'pyro')}>Pyro panel: checklist, test cue</button></span></p>
+  {/if}
   <details class="sec" id="pg-all-ch" bind:open>
     <summary>All channels {#if !same}<span class="muted">(select fixtures of one type)</span>{/if}</summary>
     {#if open && mode}
@@ -63,5 +71,8 @@
   .n { grid-row: span 2; } .name { grid-column: 2 / 4; }
   .v { width: 3.6rem; min-width: 3.6rem; text-align: right; font-variant-numeric: tabular-nums; padding: .1rem .25rem; }
   .note { margin: 0 0 .4rem; font-size: .8rem; color: var(--muted); }
+  .note.how { color: var(--text); }
+  .note .acts { display: flex; flex-wrap: wrap; gap: .3rem; margin-top: .3rem; }
+  .sm { padding: .1rem .5rem; font-size: .78rem; }
   .x { border: 0; background: none; color: var(--muted); padding: 0 .2rem; }
 </style>

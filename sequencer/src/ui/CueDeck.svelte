@@ -416,7 +416,8 @@
               {#if c.block}<span class="chip block" title="Block: an Update or a change before this cue tracks up to it and stops here">B</span>{/if}
               <!-- (the standby note is what a volunteer looks for first: it comes before the machines and actions) -->
               {#if c.note}<span class="chip notechip" title={c.note}><Icon name="note" size={11} /></span>{/if}
-              {#if risk === 'hazard'}<span class="chip orange" title={MARK_TITLE.hazard}><Icon name="warn" size={11} /><span class="bt">machine</span></span>
+              {#if risk === 'pyro'}<span class="chip pyro" title={MARK_TITLE.pyro}><Icon name="warn" size={11} /><span class="bt">pyro</span></span>
+              {:else if risk === 'hazard'}<span class="chip orange" title={MARK_TITLE.hazard}><Icon name="warn" size={11} /><span class="bt">machine</span></span>
               {:else if risk === 'winch'}<span class="chip winch" title={MARK_TITLE.winch}>⇅<span class="bt">winch</span></span>
               {:else if risk === 'once'}<span class="chip orange" title="Fires confetti (once): only while armed">1×</span>{/if}
               {#if blackMoves[i]}
@@ -487,6 +488,8 @@
   .pic > .look { width: 100%; height: auto; display: block; }
   .meta { display: flex; gap: .35rem; align-items: baseline; min-width: 0; }
   .chip.block { font-weight: 800; color: var(--cyan); border-color: currentColor; }
+  /* (a cue that fires pyro: red, with the word, R47-9) */
+  .chip.pyro { color: #fff; background: #c22; border-color: #c22; font-weight: 700; display: inline-flex; align-items: center; gap: .15rem; }
   .num { font-weight: 800; color: var(--muted); font-variant-numeric: tabular-nums; }
   .name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
   .chips { display: flex; gap: .2rem; flex-wrap: nowrap; align-items: center; overflow: hidden; height: 1.3rem; }

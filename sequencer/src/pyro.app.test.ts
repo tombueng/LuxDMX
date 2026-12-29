@@ -248,12 +248,12 @@ describe('the song (Timeline)', () => {
 });
 
 describe('before and after', () => {
-  it('a GO on a list with pyro: warned (no RDM answer, so its jacks can\'t be checked), never blocked', async () => {
+  it('a GO on a list with pyro: warned (not found over RDM yet, so its jacks can\'t be checked), never blocked', async () => {
     const h = await pyroApp();
     h.app.go('L'); h.tick(2);
     for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 0));
     const run = h.app.pyro.runs['list:L'];
-    expect(run.warnings.some((w: string) => /no RDM answer/.test(w))).toBe(true);
+    expect(run.warnings.some((w: string) => /no RDM answer|wasn't found over RDM yet/.test(w))).toBe(true);
     expect(h.last()[0]).toBe(SAFETY_ON);
   });
   it('an old Link (before 1.6.1, 1.6.0 too) gets no pyro at all: said, no safety, every shot skipped "oldlink"', async () => {
@@ -287,7 +287,7 @@ describe('before and after', () => {
     const kept = h.app.show.pyroRuns.at(-1);
     expect(kept.shots.map((s: any) => [s.jack, s.went])).toEqual([[1, 'no'], [2, 'yes'], [3, 'yes']]);
     const { ui } = await import('./ui/ui.svelte');
-    expect(ui.said).toContain('Pyro, Show: 1 of 3 shots didn\'t go off (2 fired, 2 cues). J1 of Front node had already fired before the run: the node refused it. Unplug and plug in again, or restart the node.');
+    expect(ui.said).toContain('Pyro, Show: 1 of 3 shots didn\'t go off (3 sent, 2 went off). J1 of Front node had already fired before the run: the node refused it. Unplug and plug in again, or restart the node.');
   });
   it('a jack on two cues: warned before the run, and the editor says so', async () => {
     const h = await pyroApp();

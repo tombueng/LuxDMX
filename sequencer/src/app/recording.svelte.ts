@@ -1,3 +1,4 @@
+import { isPyro } from '../model/pyro';
 import { isPlay } from '../model/library';
 import type { Cue, CueList, Resolved, Values } from '../model/types';
 import { EFFECT_MAP, paramsOf } from '../engine/effects';
@@ -82,7 +83,10 @@ export function record(app: App, into?: string, opt: { num?: number; fade?: numb
   app.thread.showJsonIs(before, true);
   app.recordedUnseen = '';
   const ids = Object.keys(app.programmer), byHand = handEffects(app);
-  if (!ids.length && !byHand.length) return false;
+  // (only pyro nodes selected: their channels are the app's own, nothing to set, and the cue's jacks
+  // are ticked in its Pyro section afterwards. A cue with nothing but pyro is fine, R47-8)
+  const forPyro = !ids.length && !byHand.length && app.selected.length > 0 && app.selected.every((id) => isPyro(app.modeOf(id)));
+  if (!ids.length && !byHand.length && !forPyro) return false;
   const list = (into ? app.show.cueLists.find((l) => l.id === into) : undefined) ?? app.list ?? app.newList('Main');
   const values = recordValues(app, ids, byHand, app.engine, true, list);
   const st = app.engine.status(list.id);
@@ -111,7 +115,7 @@ export function record(app: App, into?: string, opt: { num?: number; fade?: numb
   app.trackNote = null;
   list.cues.splice(at, 0, cue);
   if (tracked) noteReach(app, list, 'record', tracked, [cue.id], Object.keys(values), !!opt.cueOnly, false);
-  cue.name = opt.name || named || `Cue ${cueNumber(list, at)}`;
+  cue.name = opt.name || named || (forPyro ? 'Pyro' : `Cue ${cueNumber(list, at)}`);
   // A page of your own with buttons for this list's looks gets one for the new look too, next
   // to the others (the generated page follows the list by itself).
   for (const pg of app.show.pages) {
@@ -144,6 +148,7 @@ export function record(app: App, into?: string, opt: { num?: number; fade?: numb
   // wasn't takes just this cue's own values: nothing changes on stage either way
   app.engine.jumpTo(list.id, at, 0, 'safe', !st.running);
   app.parkedBy = st.running || at === 0 ? null : list.id;
+  app.recordedOn = list.id;
   app.cueSel = [cue.id];                    // its settings are the ones on the right now
   return true;
 }

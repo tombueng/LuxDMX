@@ -289,7 +289,9 @@ function rdm(node, req) {
     case PID.SENSOR_DEF: {
       const i = pd[0];
       if (i >= SENSORS) return nack(NR_FORMAT_ERROR);
-      const b = Buffer.alloc(13); b[0] = i; b[1] = i < 2 ? 1 : i === 2 ? 0 : 0x7f; b[2] = i < 2 ? 1 : i === 2 ? 1 : 0; b[3] = i < 2 ? 0xfd : 0;
+      // (E1.20 A-12 type, A-13 unit, A-14 prefix: the voltages are voltage in volts DC (2) with milli (0x03),
+      // as the interface doc says, the chip temperature in centigrade (1), the rest plain numbers)
+      const b = Buffer.alloc(13); b[0] = i; b[1] = i < 2 ? 1 : i === 2 ? 0 : 0x7f; b[2] = i < 2 ? 2 : i === 2 ? 1 : 0; b[3] = i < 2 ? 0x03 : 0;
       return ack(Buffer.concat([b, Buffer.from(sensorNames[i])]));
     }
     case PID.SENSOR_VALUE: {

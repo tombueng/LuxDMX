@@ -16,10 +16,11 @@ import { LINK_PYRO, linkNewEnough } from '../output/wire';
 import { hasLocks } from './resume.svelte';
 import { playedItems } from '../model/tempomap';
 import { clockOf, type TimelineItem } from '../model/timeline';
-import type { Fixture, Show } from '../model/types';
+import type { Cue, Fixture, Show } from '../model/types';
+import { newId } from './ids';
 import { sourceOf, type PyroResult } from '../engine/pyro';
-import { isOpenFireworks, isPyro, JACK_SAID, shotsSaid, jackUses, LEAD_S, NODE_STATE_SAID, NODES_PER_FIRE, overlaps, PULSE_S, PYRO_LATE_S, pyroUsable, REVALID_GAP_S, SEEN_CHECK_S, SHORT_LEAD_S, SKIP_SAID, songPlan, songWindowFrom, tooManyNodes, type JackState, type NodeHealth, type PyroShot, type SongPyroItem } from '../model/pyro';
-import { applyResult, checkRun, finishRun, keepRuns, markSkipped, newRun, notOff, refusedFired, type PyroRunRecord } from '../model/pyroRuns';
+import { isOpenFireworks, isPyro, JACK_SAID, TEST_DELAY, TEST_LIST, jackUses, LEAD_S, NODE_STATE_SAID, NODES_PER_FIRE, overlaps, PULSE_S, PYRO_LATE_S, pyroUsable, REVALID_GAP_S, SEEN_CHECK_S, SHORT_LEAD_S, SKIP_SAID, songPlan, songWindowFrom, tooManyNodes, type JackState, type NodeHealth, type PyroShot, type SongPyroItem } from '../model/pyro';
+import { afterSaid, applyResult, checkRun, finishRun, keepRuns, markCause, markSkipped, newRun, type PyroRunRecord } from '../model/pyroRuns';
 
 type App = typeof theApp;
 // Link from this version on is given a pyro node's universe (one sender at a time, one protocol,
@@ -120,6 +121,24 @@ export class PyroDesk {
   name(id: string) { return this.app.show.fixtures.find((f) => f.id === id)?.name ?? 'a removed node'; }
   // the node's RDM device: the one the fixture was matched with, else the node at its address
   device(f: Fixture) { return rig.devices.find((d) => d.uid === f.uid) ?? rig.devices.find((d) => isOpenFireworks(d) && d.uni === f.universe && d.addr === f.address); }
+  // Ask the nodes (the Pyro panel, R47-4): every node's state read again; a node of the show that
+  // isn't found over RDM yet (patched from the library, never scanned) gets the rig scanned for it,
+  // and a node found at its address takes that node's UID so it sticks. `asked`: pressed (scans at
+  // once); else the panel's own poll (a scan at most once a minute, it takes the RDM line a while).
+  private findAt = -1e9;
+  finding = $state(false);
+  async ask(asked = false): Promise<void> {
+    await rig.pyroAll();
+    const missing = this.nodes.filter((f) => !this.device(f));
+    if (!missing.length || rig.scanning || this.finding || (!asked && Date.now() - this.findAt < 60_000)) return;
+    this.findAt = Date.now();
+    this.finding = true;
+    try {
+      await rig.scan();
+      for (const f of missing) { const d = this.device(f); if (d && !f.uid) rig.link(d.uid, f.id); }
+      await rig.pyroAll();
+    } finally { this.finding = false; }
+  }
   health(f: Fixture): NodeHealth | undefined { const d = this.device(f); return d ? rig.pyroHealth[d.uid] : undefined; }
   jack(fixture: string, jack: number): JackState | undefined {
     const f = this.app.show.fixtures.find((x) => x.id === fixture);
@@ -232,15 +251,38 @@ export class PyroDesk {
   songPaused() { if (this.songWindow) this.closeSong(); this.seg = -1; }
   songOver() { this.songPaused(); if (this.runs.song) this.finish('song', 'stopped'); }
 
-  // ---- a list: a GO press on a list with pyro starts its run (app.go)
-  listGo(id: string) {
+  // ---- a list: a GO press on a list with pyro starts its run (app.go; `fromTop`: the GO starts it
+  // from its first cue, whatever cue it stands on)
+  listGo(id: string, fromTop = false) {
     const l = this.app.show.cueLists.find((x) => x.id === id);
     if (!l || !l.cues.some((c) => c.pyro?.length) || this.runs[`list:${id}`]) return;
     const shots = l.cues.flatMap((c, i) => (c.pyro ?? []).map((s) => ({ ...s, key: `cue:${id}:${c.id}`, label: `${l.name}, cue ${i + 1}${c.name ? ` ${c.name}` : ''}` })));
     const run = newRun('list', id, l.name, shots, []);
     this.runs = { ...this.runs, [`list:${id}`]: run };
-    const st = this.app.engine.status(id), next = l.cues.findIndex((c, i) => i > st.index && c.pyro?.length);
-    void this.warnBefore(run, next === st.index + 1 ? 0 : undefined);
+    const at = fromTop ? -1 : this.app.engine.status(id).index, next = l.cues.findIndex((c, i) => i > at && c.pyro?.length);
+    // (the cue this GO plays: its shots come after its delay, which counts for the safety's lead)
+    void this.warnBefore(run, next === at + 1 ? l.cues[next].delay ?? 0 : undefined);
+  }
+
+  // ---- "Make a test cue" (the Pyro panel, R47-8): one list "Pyro test" with one cue that fires this
+  // jack 2 s after its GO (over the safety's lead, so the list's first cue may fire), nothing else in
+  // it. The deck goes to that list, at its start. It never arms, never goes on stage, never fires:
+  // the person holds Arm and presses GO, as for any pyro cue. Made again: the same list, its cue
+  // anew. One undo step.
+  testCue(fixture: string, jack: number): { list: string; cue: string } | undefined {
+    const a = this.app, f = this.nodes.find((x) => x.id === fixture);
+    if (!f || !(jack >= 1 && jack <= 24)) return undefined;
+    a.checkpoint();
+    let l = a.show.cueLists.find((x) => x.name === TEST_LIST);
+    if (l && a.engine.status(l.id).running) a.engine.stop(l.id);
+    if (!l) { l = { id: newId('l'), name: TEST_LIST, cues: [], end: 'stop', play: false }; a.show.cueLists.push(l); l = a.show.cueLists[a.show.cueLists.length - 1]; }
+    const cue: Cue = { id: newId('c'), name: `Fire J${jack} of ${f.name}`, values: {}, fade: 0, delay: TEST_DELAY, advance: { mode: 'manual' }, pyro: [{ fixture, jack }] };
+    l.cues.splice(0, l.cues.length, cue);
+    l.end = 'stop';
+    a.currentList = l.id;
+    a.cueSel = [cue.id];
+    a.markDirty(0);
+    return { list: l.id, cue: cue.id };
   }
 
   // ---- a shot's result: onto its run (a list's run made here when a GO press didn't come through
@@ -300,14 +342,12 @@ export class PyroDesk {
       this.sayAfter(run);
     }, CHECK_MS);
   }
+  // After a run (R47-6, R47-7): "the jacks say fired" only when every node said so; a node that
+  // wasn't asked is said as that; what didn't go off is counted (sent, went off) with the reasons
   private sayAfter(run: PyroRunRecord) {
-    const bad = notOff(run), n = new Set(run.shots.map((s) => s.key)).size;
     if (!run.shots.length) return;
-    // (a shot sent to a jack that had fired before the run: refused by the node, said why, PF-1)
-    const refused = refusedFired(run), fired = run.shots.filter((s) => s.state === 'fired').length - refused.length;
-    const why = refused.length ? ` ${shotsSaid(refused, (id) => this.name(id))} had already fired before the run: the node refused ${refused.length > 1 ? 'them' : 'it'}. Unplug and plug in again, or restart the node.` : '';
-    const text = bad.length ? `Pyro, ${run.name}: ${bad.length} of ${run.shots.length} shot${run.shots.length > 1 ? 's' : ''} didn't go off (${fired} fired, ${n} cue${n > 1 ? 's' : ''}).${why}` : `Pyro, ${run.name}: all ${fired} shots fired${run.checked ? ', the jacks say fired' : ''}.`;
-    (bad.length ? ui.warn : ui.toast).call(ui, text, 12000, { label: 'Pyro report', run: () => (ui.modal = 'pyro') });
+    const a = afterSaid(run, (id) => this.name(id));
+    (a.warn ? ui.warn : ui.toast).call(ui, a.text, 12000, { label: 'Pyro report', run: () => (ui.modal = 'pyro') });
   }
 
   // ---- the safety went up: does each node of the runs see it? PYRO_STATUS byte 30 should be 1 by
@@ -325,7 +365,7 @@ export class PyroDesk {
         const h = this.health(f);
         if (h?.valid !== false) continue;
         const text = `${f.name} doesn't see your safety: DMX off on the node (dmx on in its console), wrong universe or address, or not reachable`;
-        for (const r of Object.values(this.runs)) if (r.shots.some((s) => s.fixture === f.id) && !r.warnings?.includes(text)) r.warnings = [...(r.warnings ?? []), text];
+        for (const r of Object.values(this.runs)) if (r.shots.some((s) => s.fixture === f.id)) { markCause(r, f.id, 'unseen'); if (!r.warnings?.includes(text)) r.warnings = [...(r.warnings ?? []), text]; }
         this.runs = { ...this.runs };
         ui.warn(`Pyro: ${text}`, 20000, { label: 'Pyro', run: () => (ui.modal = 'pyro') });
       }
@@ -366,8 +406,8 @@ export class PyroDesk {
     if (link?.state === 'ready') { try { await rig.pyroAll(); } catch { /* said below */ } }
     for (const f of nodes) {
       const h = this.health(f);
-      if (!h) { out.push(`${f.name}: no RDM answer, so its state and jacks can't be checked`); continue; }
-      if (h.state !== 'armed') out.push(`${f.name} is ${h.state ? NODE_STATE_SAID[h.state] : 'in an unknown state'}, not ARMED: arm it in its own page`);
+      if (!h) { markCause(run, f.id, 'noanswer'); out.push(link?.state === 'ready' ? `${f.name} wasn't found over RDM yet, so its state and jacks can't be checked: Ask the nodes in the Pyro panel (it scans the rig)` : `${f.name}: no RDM answer, so its state and jacks can't be checked`); continue; }
+      if (h.state !== 'armed') { markCause(run, f.id, 'notarmed'); out.push(`${f.name} is ${h.state ? NODE_STATE_SAID[h.state] : 'in an unknown state'}, not ARMED: arm it in its own page`); }
       // (a jack that fired before, in an earlier run or by hand: the node refuses it again until it's
       // unplugged or the node restarts; disarming doesn't reset it. Kept with its shots, so the
       // report after the run says why it didn't go off, PF-1)

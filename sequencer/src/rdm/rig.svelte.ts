@@ -7,7 +7,7 @@ import { Bridge } from '../output/bridge';
 import { LinkOutput } from '../output/link';
 import { fromBox } from './box';
 import { checkRig, fixesFor, guessProfile, type Fix, type LibEntry, type PatchedFixture, type RigCheck } from './match';
-import { STATUS_LEVEL, type RdmDevice, type RdmReply, type RdmSource } from './types';
+import { sensorSaid, sensorValue, STATUS_LEVEL, type RdmDevice, type RdmReply, type RdmSource } from './types';
 import { fetchType, loadCatalog } from '../library/catalog';
 import { sharesChannels } from '../model/pixelLayout';
 import { ui } from '../ui/ui.svelte';
@@ -131,11 +131,11 @@ class Rig {
     for (const d of now) {
       const k = this.known.get(d.uid), name = d.label || d.model || d.uid;
       const level = STATUS_LEVEL(d.status.type);
-      const hot = d.sensors.some((x) => x.unit.toUpperCase().startsWith('C') && x.value >= 65);
+      const hot = d.sensors.some((x) => x.unit === 'C' && sensorValue(x) >= 65);
       if (!k) this.log({ kind: 'found', uid: d.uid, text: `Found ${name} (${d.maker || 'unknown maker'}) at ${d.uni}.${d.addr}` });
       else if (k.gone) this.log({ kind: 'back', uid: d.uid, text: `${name} answers again` });
       if (level !== 'ok' && d.status.type !== k?.status) this.log({ kind: 'status', uid: d.uid, text: `${name} reports a${level === 'error' ? 'n error' : level === 'warning' ? ' warning' : 'n advisory'} (message ${d.status.id})` });
-      if (hot && !k?.hot) this.log({ kind: 'hot', uid: d.uid, text: `${name} is running hot (${d.sensors.map((x) => `${x.value} ${x.unit}`).join(', ')})` });
+      if (hot && !k?.hot) this.log({ kind: 'hot', uid: d.uid, text: `${name} is running hot (${d.sensors.map((x) => sensorSaid(x)).join(', ')})` });
       this.known.set(d.uid, { gone: false, status: d.status.type, hot });
     }
     // gone: it was on this box and a finished scan or a read doesn't have it any more

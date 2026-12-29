@@ -61,6 +61,8 @@ const winches = new WeakMap<object, { rev: number; mark: Mark }>();
 // (a hazard that's gone with the winches left out: only scenery moves)
 const markFor = (risk: Risk, still: () => Risk): Mark => (risk === 'hazard' ? (still() === 'hazard' ? 'hazard' : 'winch') : risk === 'once' ? 'once' : '');
 export function cueMarkOf(show: Show, cue: Cue, rev: number): Mark {
+  // (pyro first: it fires jacks whatever else the cue does, R47-9)
+  if (cue.pyro?.length) return 'pyro';
   const risk = cueRiskOf(show, cue, rev);
   if (risk !== 'hazard') return markFor(risk, () => risk);
   const c = winches.get(cue);
@@ -70,6 +72,7 @@ export function cueMarkOf(show: Show, cue: Cue, rev: number): Mark {
   return mark;
 }
 export function listMarkOf(show: Show, list: CueList, rev: number): Mark {
+  if (list.cues.some((c) => c.pyro?.length)) return 'pyro';
   const risk = listRiskOf(show, list, rev);
   if (risk !== 'hazard') return markFor(risk, () => risk);
   const c = winches.get(list);
