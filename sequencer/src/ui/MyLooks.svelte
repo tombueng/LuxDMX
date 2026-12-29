@@ -34,12 +34,12 @@
     const r = app.insertLook(l.id, into || undefined);
     if (!r) return;
     const listName = app.show.cueLists.find((x) => x.id === r.list)?.name ?? '';
-    ui.toast(`"${l.name}" is the last cue of ${listName} now, on ${r.lights} light${r.lights === 1 ? '' : 's'}${r.none.length ? ` (nothing for ${r.none.length === 1 ? r.none[0] : `${r.none.length} lights`})` : ''}. Ctrl+Z takes it back`, 7000, { label: 'Undo', run: () => app.undo() });
+    ui.toast(`"${l.name}" is the last cue of ${listName} now, on ${r.lights} light${r.lights === 1 ? '' : 's'}${r.none.length ? ` (nothing for ${r.none.length === 1 ? r.none[0] : `${r.none.length} lights`})` : ''}${r.made ? `; ${r.made}` : ''}. Ctrl+Z takes it back`, 7000, { label: 'Undo', run: () => app.undo() });
     onclose();
   }
   function tryIt(l: MyLook) {
-    const n = app.lookToProgrammer(l.id);
-    if (n) { ui.toast(`"${l.name}" in the programmer on ${n} light${n === 1 ? '' : 's'}: Record keeps it as a cue`, 6000); app.view = 'program'; onclose(); }
+    const made = app.lookHere(l.id)?.made ?? '', n = app.lookToProgrammer(l.id);
+    if (n) { ui.toast(`"${l.name}" in the programmer on ${n} light${n === 1 ? '' : 's'}${made ? ` (${made})` : ''}: Record keeps it as a cue`, 6000); app.view = 'program'; onclose(); }
   }
   async function forget(l: MyLook) { if (await ui.confirm(`Forget "${l.name}"?`, 'It goes from My looks in this browser. Shows it was put into keep their cue. A file of it (Save as a file) brings it back.', 'Forget it')) { app.forgetLook(l.id); picked = picked.filter((x) => x !== l.id); } }
   function rename() { const id = renaming; renaming = ''; if (id && newName.trim()) app.renameLook(id, newName); }

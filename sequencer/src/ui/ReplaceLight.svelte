@@ -7,7 +7,7 @@
   import ModelFinder from './ModelFinder.svelte';
   import { app } from '../app.svelte';
   import { bestMode, modeOf, typeLabel } from '../model/library';
-  import { sharesChannels } from '../model/pixelLayout';
+  import { sharesChannels, widthOfMissing } from '../model/pixelLayout';
   import type { FixtureType } from '../model/types';
   import { setThemUp } from './actions';
   import { onDestroy, untrack } from 'svelte';
@@ -15,9 +15,12 @@
   let { id, onclose }: { id: string; onclose: () => void } = $props();
   const f = $derived(app.show.fixtures.find((x) => x.id === id));
   $effect(() => { if (!f) onclose(); });
-  const was = untrack(() => ({ typeId: f?.typeId ?? '', mode: f?.mode ?? '', address: f?.address ?? 1, channels: f ? app.modeOf(f.id)?.channels.length ?? 1 : 1 }));
+  const was = untrack(() => ({ typeId: f?.typeId ?? '', mode: f?.mode ?? '', address: f?.address ?? 1, channels: f ? app.modeOf(f.id)?.channels.length ?? widthOfMissing(f.mode) : 1 }));
+  // R50-6: its type isn't in this show (a file that doesn't carry it): a type to pick, and a library
+  // key looked up in the library to begin with
+  const missing = untrack(() => !!f && !app.types.get(f.typeId)), libKey = missing && was.typeId.startsWith('ofl:') ? was.typeId.slice(4).replace(/[/_-]+/g, ' ').trim() : '';
   let found = $state.raw<FixtureType | null>(null), typeId = $state(was.typeId), mode = $state(was.mode), typed = $state<number | null>(null);
-  let finding = $state(false), done = $state(false);
+  let finding = $state(!!libKey), done = $state(false);
   const types = $derived([...app.types.values()].sort((a, b) => Number(a.source === 'generic') - Number(b.source === 'generic')));
   const t = $derived(found?.id === typeId ? found : app.types.get(typeId));
   const m = $derived(t && modeOf(t, mode)), n = $derived(m?.channels.length ?? 1);
@@ -51,12 +54,14 @@
   <Modal title="Another light for {f.name}" {onclose} dock={done}>
     <div class="rl">
       {#if !done}
+        {#if missing}<p role="status">Its type, <b>{was.typeId}</b>, isn't in this show, so it stays dark. Pick what it is: it keeps its address and what it does in the looks.</p>{/if}
         <p class="faint">It takes over the name, the place and what {f.name} does in every look. The other lights stay as they are.</p>
         <label>The new light is <select value={typeId} aria-label="The new light" onchange={(e) => pickType((e.target as HTMLSelectElement).value)}>
+          {#if missing}<option value={was.typeId} disabled>Pick a type…</option>{/if}
           {#if found && !app.types.has(found.id)}<option value={found.id}>{typeLabel(found)}</option>{/if}
           {#each types as x (x.id)}<option value={x.id}>{x.id === was.typeId ? `The same: ${typeLabel(x)}` : typeLabel(x)}</option>{/each}</select></label>
         {#if finding}
-          <ModelFinder label="Find the new light" {take} onclose={() => (finding = false)} instead="Take one with the same number of channels from the list." />
+          <ModelFinder label="Find the new light" {take} onclose={() => (finding = false)} instead="Take one with the same number of channels from the list." start={libKey} />
         {:else}<button class="ghost link" onclick={() => (finding = true)}>Not in the list? Find my model</button>{/if}
         {#if t && t.modes.length > 1}
           <label>Mode, as set on the light <select bind:value={mode} aria-label="Mode of the new light" onchange={() => (typed = null)}>{#each t.modes as x (x.name)}<option value={x.name}>{x.name} ({x.channels.length} ch)</option>{/each}</select></label>

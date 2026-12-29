@@ -10,6 +10,7 @@ import { readShow, saveMyType, deleteMyType } from '../store/shows';
 import { ui } from '../ui/ui.svelte';
 import { MY_LOOKS } from '../store/kept';
 import { newId } from './ids';
+import { aimValues, rangeOf, scaleBetween } from '../model/aim';
 import { download } from './files.svelte';
 import type { app as theApp } from '../app.svelte';
 
@@ -52,7 +53,7 @@ export function exportLooks(app: App, ids: string[]) {
 
 // a kept look on this show's lights: each light's values from the look light it plays (fitted to
 // what it can show), and the lights it has nothing for
-export function lookHere(app: App, id: string): { values: Record<string, Values>; none: string[] } | undefined {
+export function lookHere(app: App, id: string): { values: Record<string, Values>; none: string[]; made: string } | undefined {
   const look = app.myLooks.find((l) => l.id === id);
   if (!look) return undefined;
   const { map, none } = fitMyLook(look, $state.snapshot(app.show) as Show, (t) => app.types.get(t));
@@ -60,18 +61,22 @@ export function lookHere(app: App, id: string): { values: Record<string, Values>
   for (const [fid, i] of Object.entries(map)) {
     const src = look.lights[i], v: Values = JSON.parse(JSON.stringify(src.values)), cells = v.cells, c = app.caps(fid);
     app.fitValues(v, c);
-    // (only what this light can show: a cue that names a colour for a dimmer reads as if it had one)
-    const can: Record<string, boolean> = { color: c.color, white: c.white, amber: c.amber, uv: c.uv, cct: c.cct, pan: c.position, tilt: c.position, strobe: c.strobe, zoom: c.beam, focus: c.beam, iris: c.beam, frost: c.beam, intensity: true };
+    // (a head of another range: by angle, as a type swap does, R50-5)
+    const f = app.show.fixtures.find((x) => x.id === fid);
+    if (src.range && c.position && f) { const k = scaleBetween(src.range, rangeOf(f, app.types.get(f.typeId))); if (k) aimValues(v, k); }
+    // (only what this light can show: a cue that names a colour for a dimmer reads as if it had one;
+    // white, amber and UV on a colour light without that LED are made from its colours, R50-2)
+    const can: Record<string, boolean> = { color: c.color, white: c.white || c.color, amber: c.amber || c.color, uv: c.uv || c.color, cct: c.cct, pan: c.position, tilt: c.position, strobe: c.strobe, zoom: c.beam, focus: c.beam, iris: c.beam, frost: c.beam, intensity: true };
     for (const k of Object.keys(v)) if (can[k] === false) delete (v as Record<string, unknown>)[k];
     if (cells && src.cells > 1 && c.cells === src.cells) v.cells = cells;
     if (Object.keys(v).length) values[fid] = v;
   }
-  return { values, none };
+  return { values, none, made: app.madeFromOn(Object.keys(values), [values]) };
 }
 
 // ...as a new cue at the end of a list (the one open in Program, else the one GO plays; none: a
 // new list "My looks"); one undo step
-export function insertLook(app: App, id: string, listId?: string): { list: string; cue: string; lights: number; none: string[] } | undefined {
+export function insertLook(app: App, id: string, listId?: string): { list: string; cue: string; lights: number; none: string[]; made: string } | undefined {
   const look = app.myLooks.find((l) => l.id === id), here = app.lookHere(id);
   if (!look || !here || app.guest.refuse('record')) return undefined;
   if (!Object.keys(here.values).length) { ui.toast(`None of this show's lights can play "${look.name}"`, 5000); return undefined; }
@@ -82,7 +87,7 @@ export function insertLook(app: App, id: string, listId?: string): { list: strin
   l.cues.push(cue);
   app.currentList = l.id;
   app.markDirty(0);
-  return { list: l.id, cue: cue.id, lights: Object.keys(here.values).length, none: here.none };
+  return { list: l.id, cue: cue.id, lights: Object.keys(here.values).length, none: here.none, made: here.made };
 }
 
 // ...into the programmer, to look at it (and record or update from there)

@@ -248,18 +248,18 @@ describe("a guest's show on the house rig (R32-5)", () => {
     const body = () => { const j = JSON.parse(app.fileText()); delete j.meta; return j; };
     const before = body();
     const r = app.fitToRig(house, { g1: 'H1', g2: 'H2', g3: 'H3' });
-    expect(r).toEqual({ carried: 3, left: ['Their fog'], lost: ['Their wash: colour (in 1 look)'], added: 1 });
+    expect(r).toMatchObject({ carried: 3, left: ['Their fog'], lost: ['Their wash: colour (in 1 look)'], added: 1, made: '', home: { name: 'Home' }, there: { name: 'House' } });
     const f = (id: string) => app.show.fixtures.find((x: any) => x.id === id);
     expect([f('g1').universe, f('g1').address, f('g1').rot, f('g1').panDeg]).toEqual([1, 1, 90, 540]);
     expect([f('g2').typeId, f('g2').address, f('g3').typeId, f('g3').address]).toEqual(['gen-rgb', 20, 'gen-dimmer', 30]);
-    expect(f('gf')).toBeUndefined();
+    expect(f('gf')).toMatchObject({ absent: true, address: 140 });     // (not here tonight, kept: R50-4)
     expect(app.show.fixtures.find((x: any) => x.name === 'Spare PAR')).toMatchObject({ universe: 1, address: 40 });
     const q = app.show.cueLists.find((l: any) => l.id === 'G').cues[0];
     // (pan 0.75 of 360 = 90 degrees right; of 540 that's 0.5 + 0.25 * 360/540)
     expect(q.values.g1.pan).toBeCloseTo(0.5 + 0.25 * (360 / 540), 5);
     expect(q.values.g1.tilt).toBeCloseTo(0.5 - 0.25 * (180 / 270), 5);
     expect(q.values.g2.color).toEqual({ r: 1, g: 0, b: 0 });
-    expect(q.values.gf).toBeUndefined();
+    expect(q.values.gf).toEqual({ fog: 1 });
     app.undo();
     expect(body()).toEqual(before);
   });

@@ -8,6 +8,7 @@ import { patchCsv, planPatch, readPatchCsv, type PlanItem } from '../model/patch
 import type { InstallSheet } from '../export/installSheet';
 import { widgetFace } from '../ui/widgetFace';
 import { parseShow, serializeShow, FormatError } from '../model/format';
+import { NEWER_NOTE } from '../model/mend';
 import { isFogTimer, modeOf } from '../model/library';
 import { type FixtureType, type PaperField, type Show, type Widget } from '../model/types';
 import { autoNext } from '../model/autoGo';
@@ -26,7 +27,7 @@ import { isBackup, makeBackupBlob, readBackup, restoreShows, type Restored } fro
 import { addVersion, pinnedOf } from '../store/versions';
 import { holdUpdates } from '../pwa';
 import { ui } from '../ui/ui.svelte';
-import { newerText } from '../ui/newerFile';
+import { featuresText, newerText } from '../ui/newerFile';
 import { blobOf, bundle, isZip, keepBundled, remapStore, storedOf, unbundle, zipList } from '../store/bundle';
 import { FILE_LIMITS, tooBig } from '../store/zipLimits';
 import { openPaper, openPaperWhen } from '../export/paper';
@@ -431,7 +432,7 @@ export async function importShow(app: App, file: File): Promise<QxwReport | MvrR
   }
   let s: Show;
   const notes: string[] = [];
-  try { s = parseShow(text, notes); } catch (e) { throw e instanceof FormatError ? (e.needs ? new FormatError(newerText(file.name, e.needs), e.needs) : e) : new Error('could not read the file'); }
+  try { s = parseShow(text, notes); } catch (e) { throw e instanceof FormatError ? (e.needs ? new FormatError(newerText(file.name, e.needs), e.needs) : e.features?.length ? new FormatError(featuresText(file.name, e.features), undefined, e.features) : e) : new Error('could not read the file'); }
   // a show someone locked opens unlocked here (its PIN stays with it for locking again)
   for (const pg of s.pages) pg.locked = false;
   delete s.settings.lockPage;
@@ -583,7 +584,8 @@ export async function openMvr(app: App, src: Uint8Array | string, name: string):
 
 // A show file opened: on another laptop its box was one more grey dot at the top, and nothing lit
 export function sayOpened(app: App, more = '') {
-  const notes = app.openNotes, box = app.boxNote;
+  let notes = app.openNotes;
+  const box = app.boxNote;
   app.openNotes = []; app.boxNote = '';
   // (nothing connected: a warning of its own, in its row, whatever else is said: the stage losing
   // its source was swallowed by a note about what was put right in the file, R32-3)
@@ -596,7 +598,17 @@ export function sayOpened(app: App, more = '') {
   app.noBoxFrom = null;
   if (nb && !app.bridges.length)
     ui.warn(`"${app.show.meta.name}" names no box, so the lights get nothing from it yet. Pick the box for it${nb.length ? ` (the show before played on ${nb.join(', ')})` : ''}.`, 15000, { label: 'Pick a box…', run: () => { ui.boxHints = nb; ui.askBox++; } });
+  // (lights whose type the show doesn't carry: dark, said with which ones and how to fix it, R50-6)
+  const lost = app.show.fixtures.filter((f) => !app.types.get(f.typeId));
+  if (lost.length) {
+    const one = lost.length === 1, list = lost.slice(0, 3).map((f) => `${f.name} (${f.typeId})`).join(', ') + (lost.length > 3 ? `, and ${lost.length - 3} more` : '');
+    ui.warn(`${one ? 'A light has a type' : `${lost.length} lights have types`} "${app.show.meta.name}" doesn't carry: ${list}. ${one ? 'It stays' : 'They stay'} dark and keep${one ? 's its address' : ' their addresses'}. Fixtures marks ${one ? 'it' : 'them'} "type missing": pick what ${one ? 'it is' : 'each is'} there.`, 20000, { label: 'Pick a type…', run: () => { ui.replace = lost[0].id; } });
+  }
+  // (a file from a newer app: said in its own row, what plays otherwise here, R50-3)
+  const newer = notes.find((n) => n.startsWith(NEWER_NOTE));
+  if (newer) ui.warn(`"${app.show.meta.name}": ${newer[0].toLowerCase()}${newer.slice(1)}. Saved here, the file says this older version saved it.`, 20000);
   if (app.repaired) { app.repaired = false; return; }
+  notes = notes.filter((n) => n !== newer);
   const fixed = notes.length ? `, with ${notes.length === 1 ? 'one thing' : `${notes.length} things`} put right: ${notes.slice(0, 3).join('; ')}${notes.length > 3 ? '; …' : ''}` : '';
   const fit = app.fitOffer;
   app.fitOffer = '';

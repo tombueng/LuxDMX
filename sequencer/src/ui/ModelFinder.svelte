@@ -3,9 +3,12 @@
   // `take` gets the light's channels once they're here and says why not, if it can't be used.
   import { fetchType, loadCatalog, search, type Entry } from '../library/catalog';
   import type { FixtureType } from '../model/types';
-  let { label, could = () => true, take, onclose, instead }: {
-    label: string; could?: (e: Entry) => boolean; take: (t: FixtureType) => string | void; onclose: () => void; instead: string } = $props();
-  let query = $state(''), found = $state<Entry[]>([]), err = $state(''), busy = $state(false);
+  import { onMount } from 'svelte';
+  // `start`: what's in the field to begin with (a missing type's library key, R50-6), looked up at once
+  let { label, could = () => true, take, onclose, instead, start = '' }: {
+    label: string; could?: (e: Entry) => boolean; take: (t: FixtureType) => string | void; onclose: () => void; instead: string; start?: string } = $props();
+  // svelte-ignore state_referenced_locally
+  let query = $state(start), found = $state<Entry[]>([]), err = $state(''), busy = $state(false);
   let all: Entry[] | null = null;
   const says = (e: Entry) => { const n = [...new Set(e.modes?.map((m) => m[1]) ?? [])].sort((a, b) => a - b); return n.length ? `${n.join(', ')} channels` : ''; };
   const focus = (el: HTMLElement) => { el.focus(); };
@@ -15,6 +18,7 @@
     try { all ??= await loadCatalog(); if (q !== query.trim()) return; found = q.length > 1 ? search(all.filter(could), q, 8) : []; if (q.length > 1 && !found.length) err = `None by that name. ${instead}`; }
     catch { err = `The fixture library didn't load. ${instead}`; }
   }
+  onMount(() => { if (start) void find(); });
   async function pick(e: Entry) {
     busy = true; err = '';
     try { const why = take(await fetchType(e)); if (why) err = why; else onclose(); }

@@ -8,7 +8,7 @@
   import Help from './Help.svelte';
   import FixtureEditor from './FixtureEditor.svelte';
   import { app, type CellMaps } from '../app.svelte';
-  import { spansOf } from '../model/pixelLayout';
+  import { spansOf, widthOfMissing } from '../model/pixelLayout';
   import { KIND_LABEL, channelMap, modeOf, typeLabel } from '../model/library';
   import { PYRO_CHIP, RISK_HINT, RISK_LABEL, riskOf, RISK_SHORT } from '../model/safety';
   import { isPyro } from '../model/pyro';
@@ -27,7 +27,7 @@
   let drag = $state<string[] | null>(null);
   let dropAt = $state<{ index: number; after: boolean } | null>(null);
 
-  const width = (id: string) => app.modeOf(id)?.channels.length ?? 1;
+  const width = (id: string) => app.modeOf(id)?.channels.length ?? widthOfMissing(app.show.fixtures.find((f) => f.id === id)?.mode);
   const clash = $derived(app.clashing());
   const pastEnd = $derived(app.pastEnd());              // (its last channels past 512: cut off on the wire)
   const groupsOf = $derived(Object.fromEntries(app.show.fixtures.map((f) => [f.id, app.show.groups.filter((g) => g.fixtures.includes(f.id)).map((g) => g.name).join(', ')])));
@@ -115,7 +115,7 @@
         if ((v.id !== app.show.venue || changedV) && !(await venueOnStage(v.name))) return;
         if (curVenue && curVenue.id !== v.id && changedV && await ui.confirm(`Save the changes to ${curVenue.name} first?`, `The patch was changed since ${curVenue.name} was saved. Save it, then go to ${v.name}? (Cancel goes without saving; Undo brings the changes back.)`, `Save ${curVenue.name}`, false)) app.saveVenue(curVenue.name, curVenue.id);
         const n = app.useVenue(v.id), over = app.clashing().size, gone = app.venueMissing;
-        ui.toast(`${v.name}: every light on its address there${over ? `, but ${over} overlap (the red ones)` : ''}${n ? `. ${n} added since ${n > 1 ? 'weren\'t' : 'wasn\'t'} there: not here tonight (right-click, Here again, and save ${v.name} again to take ${n > 1 ? 'them' : 'it'} in)` : ''}${app.output === 'blind' ? '. Blind: the stage has the look it had' : ''}`, 7000);
+        ui.toast(`${v.name}: every light on its address there${over ? `, but ${over} overlap (the red ones)` : ''}${n ? `. ${n} added since ${n > 1 ? 'weren\'t' : 'wasn\'t'} there: not here tonight (right-click, Here again, and save ${v.name} again to take ${n > 1 ? 'them' : 'it'} in)` : ''}${app.venueMade ? `. ${app.venueMade[0].toUpperCase()}${app.venueMade.slice(1)}` : ''}${app.output === 'blind' ? '. Blind: the stage has the look it had' : ''}`, 7000);
         // (a light whose type there isn't in this show: not sent a layout it doesn't have)
         if (gone.length) ui.warn(`${gone.length === 1 ? gone[0] : `${gone.length} lights`}: ${gone.length === 1 ? 'its' : 'their'} fixture type for ${v.name} isn't in this show, so ${gone.length === 1 ? 'it is' : 'they are'} not here tonight. Give ${gone.length === 1 ? 'it' : 'them'} a type (Replace) and save ${v.name} again.`, 12000);
       } })),
@@ -264,8 +264,10 @@
           {#if f.num}<span class="num" title="Its number: the console and typed commands go by it">{f.num}</span>{/if}
           <span class="txt">
             <span class="nm" title={f.name}>{f.name}</span>
-            <span class="faint">{t ? typeLabel(t) : f.typeId}{t && t.modes.length > 1 ? ` · ${f.mode}` : ''}{groupsOf[f.id] ? ` · ${groupsOf[f.id]}` : ''}</span>
+            <span class="faint">{t ? typeLabel(t) : `type missing: ${f.typeId}`}{t && t.modes.length > 1 ? ` · ${f.mode}` : ''}{groupsOf[f.id] ? ` · ${groupsOf[f.id]}` : ''}</span>
           </span>
+          <!-- (a type this show doesn't carry: dark, said, with the way to give it one, R50-6) -->
+          {#if !t}<button class="chip missing" onclick={(e) => { e.stopPropagation(); ui.replace = f.id; }} title="Its fixture type ({f.typeId}) isn't in this show: it stays dark. Pick what it is, or find it in the library">type missing</button>{/if}
           <!-- (short on the row, so the light's name keeps its room; the whole of it in the title) -->
           <!-- (armed: striped, safe: plain; the top bar says it in words) -->
           <!-- (a pyro node: never "a light, safe to try", R47-9) -->
@@ -318,6 +320,7 @@
   .addr { font-variant-numeric: tabular-nums; }
   .clash .addr { color: var(--pink); border-color: var(--pink); }
   .absent { opacity: .55; } .chip.away { border-style: dashed; }
+  .chip.missing { color: var(--warm-ink, #ffd27a); border-color: currentColor; cursor: pointer; font: inherit; font-size: .72rem; }
   .clashnote { color: var(--pink); font-weight: 650; }
   .lvl { width: 5px; height: 26px; background: var(--line); border-radius: 3px; display: flex; align-items: flex-end; overflow: hidden; flex: none; }
   .lvl span { width: 100%; background: var(--orange); }
