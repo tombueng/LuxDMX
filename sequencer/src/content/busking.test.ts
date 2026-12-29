@@ -31,9 +31,9 @@ describe('the staff page of looks', () => {
     const pg = looksPage(s, 'pg1');
     expect(pg.go).toBe(false);
     expect(pg.widgets.map((w) => w.type)).toEqual(Array(22).fill('cue'));
-    expect(pg.widgets.slice(0, 20).map((w) => w.key)).toEqual(LOOK_KEYS);
+    expect(pg.widgets.slice(0, 20).map((w) => w.key)).toEqual(LOOK_KEYS.slice(0, 20));
     expect(pg.widgets[9].key).toBe('0'); expect(pg.widgets[10].key).toBe('⇧1'); expect(pg.widgets[19].key).toBe('⇧0');
-    expect(pg.widgets[20].key).toBeUndefined();
+    expect(pg.widgets[20].key).toBe('`1');                              // (` held with the numbers past twenty, R49-8)
   });
   it('every list of looks, each under its name; not the house lights over the others', () => {
     const s = emptyShow();
