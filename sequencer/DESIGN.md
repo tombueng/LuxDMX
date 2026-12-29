@@ -768,6 +768,44 @@ app. What it does on the way:
 - **A missing type** (R50-6): kept dark on its address; `widthOfMissing` gives it the channels its
   mode's name says for `spansOf`, so clash checks still see it.
 
+## A theatre night (round 51)
+
+- **The place survives a killed browser** (R51-1): localStorage is written to the disk late
+  (Chromium: 20 to 60 s), so it can't be the record a crash recovery trusts. `store/playPlace.ts`
+  keeps one IndexedDB record a show, written on every change of place (`placeKey`: each list and
+  its cue; the rest of the snapshot still goes by the 0.4 s throttle) with `durability: 'strict'`,
+  one write at a time, the newest waiting one next. `app/placePick.ts` `pickPlace` decides between
+  the tab's copy, localStorage and that record and says whether it's sure; `resume.svelte.ts` reads
+  the record first (`app.resuming` holds the saves meanwhile, so the start doesn't write over what
+  it's reading), and an unsure cold start comes back blind on the newest place it has (`holdBlind`)
+  with *Carry on at cue N* through the usual stage question. Measured with a SIGKILL of the browser
+  process mid-fade on cue 83 of 120: before, back on nothing with the Preset next; now on cue 83.
+- **Release on a play wants holding everywhere** (R51-2): `ui/holdRelease.ts`, the same 400 ms as
+  Live, for the deck too. The keyboard and a screen reader (a click with no pointer) release at
+  once. `app.releasedPlay` remembers a play let go, and its next GO says what it plays
+  (`goFromTopSaid`: the first cue and the lists it starts, the house lights).
+- **GO lifts a blackout with a fade** (R51-3): GO or Back on a play while Blackout is on sets the
+  grand master to 0 before the GO's frame (`liftFrom`, the engine's copy too: Blackout off goes
+  to the output thread at once and the master has to go with it, or one frame of the whole look
+  went out at full) and fades it up over the cue's own time (`liftBlackout`), the same ramp as Take
+  back. A list of looks keeps the old rule.
+- **A cue's time, one notation** (R51-4): `model/cueSaid.ts` `timeShort` (`1 + 2/6 s`) and
+  `fadeSaid` in words, used by the deck, Live's rows and the cue sheet.
+- **The deck at 120 cues** (R51-5): an Update at cue 60 of 120 froze Program for 0.2 to 0.3 s twice
+  (Record about 1.6 s of long tasks). Two causes. Every card re-ran its own deriveds (`cardSaid`,
+  the marks, cur/next/sel, all reading the deck's whole arrays): the card is now `CueCard.svelte`,
+  fed from a `CardInfo` per cue (`ui/cardInfo.svelte.ts`: plain signals the deck sets only where
+  a value changed), so an edit touches the cards whose picture or chips changed. And the pictures
+  were `data:` URLs, which Chromium decodes in the task that sets them: `svgImage` now makes
+  `blob:` URLs (cached by their markup, the oldest revoked past 600), which load afterwards. The
+  review's probe at 120 cues: Update 762 ms of long tasks (the longest 204) down to about 220 (71),
+  Record 1625 (252) to 465 (93).
+- **Typed cue numbers on Live** (R51-6): `ui/cueEntry.svelte.ts`, only on a page that plays a play
+  and only keys nothing else on the page took. `app.jumpSaid` is the one way a cue is gone to by
+  number from the keyboard (typed, Ctrl+K): a jump, never `go`, so no pyro window opens.
+- **Track sheet** (R51-7): `model/trackSheet.ts` from the same `cueLooks` the cards are drawn from;
+  `own` is "this cue names the light", the level is the tracked look.
+
 ## Formats
 
 | Format | Import | Export | Notes |
