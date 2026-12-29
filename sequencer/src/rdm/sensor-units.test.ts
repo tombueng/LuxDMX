@@ -27,6 +27,14 @@ describe('sensor units', () => {
     expect(d(1.5).prefix).toBeUndefined();
     expect(d(99).prefix).toBeUndefined();
   });
+  it('an OpenFireworks node from a Link without prefixes (older than 1.6.2): its volts read as milli, other makers as they are', () => {
+    const dev = (mfg: string, model: number) => fromBox('link', { devices: [{ uid: '7FF0:00000001', mfg, model, sensors: [{ name: 'VSYS', value: 1499, unit: 'V' }, { name: 'TEMP', value: 31, unit: 'C' }] }] }).devices[0];
+    const ofw = dev('OpenFireworks', 1);
+    expect(sensorSaid(ofw.sensors[0])).toBe('1.50 V');
+    expect(ofw.sensors[1].prefix).toBeUndefined();
+    expect(sensorSaid(dev('Someone else', 1).sensors[0])).toBe('1499 V');
+    expect(sensorSaid(dev('OpenFireworks', 1).sensors[0], 12)).toBe('0.012 V');
+  });
   it("a pyro node's voltages in mV whatever way the sensor says them", () => {
     const node = (vsys: object) => healthOf({ uid: '7FF0:00000001', maker: 'OpenFireworks', modelId: 1, sensors: [{ name: 'VSYS', num: 0, ...vsys } as never, { name: 'STATE', value: 1, num: 3 }] });
     expect(node({ value: 12000, unit: 'V', prefix: -3 }).vsys).toBe(12000);   // Link 1.6.2, milli

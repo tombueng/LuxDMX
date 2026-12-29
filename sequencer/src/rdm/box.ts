@@ -1,5 +1,6 @@
 // What a LuxDMX box's RDM controller says (its /rdm.json, through the bridge page), in our model.
 // Anything missing or odd becomes a plain default: an older firmware says less, never breaks this.
+import { isOpenFireworks } from '../model/pyro';
 import { isUid, type RdmDevice, type RdmMessage, type RdmMode, type RdmScanState, type RdmSensor } from './types';
 
 const num = (v: unknown, d = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
@@ -22,6 +23,9 @@ export function fromBox(via: string, j: unknown): { devices: RdmDevice[]; scan: 
       const x = s as Record<string, unknown>;
       return { name: str(x.name) || 'Sensor', value: num(x.value), lo: num(x.lo), hi: num(x.hi), unit: str(x.unit), type: num(x.type), ...(typeof x.num === 'number' ? { num: x.num } : {}), ...(typeof x.prefix === 'number' && Number.isInteger(x.prefix) && Math.abs(x.prefix) <= 24 ? { prefix: x.prefix } : {}) };
     });
+    // (an OpenFireworks node's voltages are in mV, its interface doc says so; a Link older than 1.6.2
+    // drops the prefix, and they read as 1499 V. Taken as milli then, as the pyro health already does)
+    if (isOpenFireworks({ maker: str(d.mfg), modelId: num(d.model) })) for (const x of sensors) if (x.unit === 'V' && x.prefix === undefined) x.prefix = -3;
     const messages: RdmMessage[] | undefined = Array.isArray(d.messages)
       ? d.messages.map((m) => { const x = m as Record<string, unknown>; return { n: num(x.n), type: num(x.type), id: num(x.id), d1: num(x.d1), d2: num(x.d2), text: str(x.text), at: num(x.at) }; })
       : undefined;
