@@ -73,7 +73,8 @@
   // a beat and a bar where the playhead is (each part at its own tempo; no beat: half a second, 2 s)
   const beatHere = $derived(beatLenAt(song, P.position) || 0.5);
   const barS = $derived(beatHere * 4);
-  const items = $derived(tl?.items ?? []);
+  // (a take still recording: its presses are drawn on the track as they come, before they're in the show, R49-6)
+  const items = $derived.by(() => { const its = tl?.items ?? []; return app.takes.on && app.takes.count ? [...its, ...app.takes.items] : its; });
   const crowd = $derived(tl?.crowd ?? []);
   // the show's span on the song's clock: from the start of the time before the song to the end of
   // the time after it (the song itself is 0 to its length)
@@ -95,7 +96,10 @@
   };
   const openerOf = (ln: { id: string; name: string }) => OPENER[ln.id] ?? { label: `the level of ${ln.name}`, tip: `The level of ${ln.name} over the song: put points on the line to bring it down and up (it scales the list's fader)` };
   const lanes = $derived([...lists.map((l) => ({ id: `list:${l.id}`, name: l.name, color: l.color ?? '#45d85c' })),
-    { id: 'fx', name: 'Effects', color: '#ffaa1c' }, { id: 'crowd', name: 'Crowd', color: '#7fc8ff' }, { id: 'special', name: 'Moments', color: '#f33abc' }]);
+    { id: 'fx', name: 'Effects', color: '#ffaa1c' }, { id: 'crowd', name: 'Crowd', color: '#7fc8ff' }, { id: 'special', name: 'Moments', color: '#f33abc' },
+    // (a take's faders and tempo get tracks of their own, only when it has some, R49-2)
+    ...(items.some((i) => i.lane === 'faders') ? [{ id: 'faders', name: 'Faders', color: '#b38cff' }] : []),
+    ...(items.some((i) => i.lane === 'tempo') ? [{ id: 'tempo', name: 'Tempo', color: '#9ad0ff' }] : [])]);
 
   // ---- scale and scrolling
   let tracks = $state<HTMLDivElement>();
@@ -285,6 +289,16 @@
     if (a.do === 'blackout') return a.on ? 'Blackout' : 'Blackout off';
     if (a.do === 'off') return 'Everything off';
     if (a.do === 'release') return 'Fade out';
+    if (a.do === 'master') return `${app.show.cueLists.find((x) => x.id === a.list)?.name ?? 'List'} ${Math.round(a.level * 100)} %`;
+    // (a take's hands, R49-2)
+    if (a.do === 'fader') {
+      const g = a.fader.startsWith('group:') ? app.show.groups.find((x) => x.id === a.fader.slice(6))?.name ?? '(gone)' : '';
+      const name = a.fader === 'grand' ? 'Master' : a.fader === 'fxSpeed' ? 'FX speed' : a.fader === 'fxSize' ? 'FX size' : a.fader === 'haze' ? 'Haze' : g;
+      const v = a.fader === 'fxSpeed' || a.fader === 'fxSize' ? `x${+a.v.toFixed(2)}` : `${Math.round(a.v * 100)} %`;
+      return `${name} ${v}${a.fade ? ` over ${+a.fade.toFixed(1)} s` : ''}`;
+    }
+    if (a.do === 'flash') return a.group ? `Flash ${app.show.groups.find((x) => x.id === a.group)?.name ?? '(gone)'}` : a.list ? `Flash ${app.show.cueLists.find((x) => x.id === a.list)?.name ?? '(gone)'}` : 'Strobe';
+    if (a.do === 'tempo') return `${+a.bpm.toFixed(1)} BPM`;
     return a.do;
   };
   let sel = $state<string | null>(null);
@@ -827,7 +841,7 @@
     else if (e.key === 'ArrowRight' && !e.altKey) { e.preventDefault(); jump(P.position + bar); }
     else if (e.key === 'ArrowLeft' && !e.altKey) { e.preventDefault(); jump(P.position - bar); }
     else if (e.key.toLowerCase() === 'p' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat) { e.preventDefault(); addPart(); }
-    else if (e.key.toLowerCase() === 'r' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat) { e.preventDefault(); app.setRecPresses(!app.recPresses); }
+    else if (e.key.toLowerCase() === 'r' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat) { e.preventDefault(); if (app.recPresses) app.stopRecording(); else app.setRecPresses(true); }
     else if (e.key.toLowerCase() === 'l' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat) { e.preventDefault(); loopHere(); }
   }
   const peaksPath = $derived(wavePath(P.peaks, (P.duration || 1) * scale));
@@ -895,8 +909,8 @@
         type="range" min="0" max="1" step="0.05" value={P.crowdVolume} use:asPercent={P.crowdVolume} oninput={(e) => P.setCrowd(+(e.target as HTMLInputElement).value, true)} aria-label="Crowd volume" title="How loud the crowd is against the song (this browser)" /></span>{/if}
       <label>Snap <select value={snapTo} onchange={(e) => setSnap((e.target as HTMLSelectElement).value as SnapTo)} aria-label="Snap"><option value="bar" disabled={noBeat}>to the bar</option><option value="beat" disabled={noBeat}>to the beat</option><option value="sec">to 0.1 s</option><option value="off">off</option></select></label>
       {#if noBeat}<span class="chip nobeat" role="status" title="No steady beat was found in this song, so there's no beat grid: the ruler shows seconds and cues snap to a tenth of a second. Type its tempo in BPM if it has one">No beat: by time</span>{/if}
-      <button class="ghost recp" class:on={app.recPresses} aria-pressed={app.recPresses} onclick={() => app.setRecPresses(!app.recPresses)} aria-label="Record presses"
-        title="Record presses (R): while the song plays, the looks you press (Live tiles, their keys, pads, GO), Blinder and Drop held, effects flashed or switched and Blackout go onto the song where you pressed them. One Ctrl+Z takes a whole take back"><span class="rdot"></span>Rec presses</button>
+      <button class="ghost recp" class:on={app.recPresses} aria-pressed={app.recPresses} onclick={() => { if (app.recPresses) app.stopRecording(); else app.setRecPresses(true); }} aria-label="Record presses"
+        title="Record presses (R): while the song plays, what you press goes onto it where you pressed it: looks (tiles, keys, pads, Ctrl+K, GO), flashes, Strobe, Blinder and Drop, effects on and off, Blackout, Release all, every fader and the tempo. A song-less timeline runs on its own clock and grows with the take. One Ctrl+Z takes a whole take back; Del removes one press"><span class="rdot"></span>Rec presses</button>
       <button class="ghost" onclick={() => addPart()} aria-label="Add a part here" title="A new part of the song starts at the bar line nearest the playhead (P)"><Icon name="plus" size={14} />Part</button>
       <span class="grow"></span>
       {#if P.loop}<span class="chip looping" role="status"><Icon name="loop" size={13} />Looping {P.loop.name}<button class="ghost x" onclick={() => (P.loop = null)} aria-label="Stop looping {P.loop.name}" title="Stop looping (L)">×</button></span>{/if}

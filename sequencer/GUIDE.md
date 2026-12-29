@@ -334,7 +334,11 @@ graphics driver, a VM: it drew one frame a second and GO came late); the 3D butt
    or right. Got a MIDI controller (pads, faders)? Press **MIDI** on the
    bar, then **Learn this page**: it goes through the page button by button and you touch the pad or
    move the fader for each (Skip, Back, one Undo for all of it). **Light the pads** shows on the
-   controller what's on. A single one: Edit, select the button, Learn, touch the pad. (Chrome and
+   controller what's on: dark for a pad with nothing behind it (its look gone), dim for one that has
+   something to play, full while it's on, blinking while it's armed for the next beat. An APC mini
+   gets its own colours (yellow, green, green blinking), an APC mini mk2 or a Launchpad its palette,
+   other pads a brightness by velocity (a pad that only knows on and off shows dim as on). A pad
+   learned as a program change gets nothing back. A single one: Edit, select the button, Learn, touch the pad. (Chrome and
    Edge on a computer, Chrome on Android; Firefox and Safari have no Web MIDI. **An iPad or iPhone
    has none in any browser**: Chrome and Edge there are Safari underneath. There the bar has a
    **MIDI?** button that says so, with the way round it: run the show on a computer for the
@@ -855,8 +859,8 @@ Three more demos come with their own room on the 3D stage:
 - **Ready for the next performance**: between two performances (the GO bar's *Next performance…* at the
   end of the list, or Ctrl+K "next performance"; not on a page locked for the show) everything goes
   off at once: every list, the play too, effects, held buttons, fog stopped from Live, the programmer;
-  blackout off, the grand master, the lists' levels and the group masters full, Auto GO off, a song back
-  at its start. The stage is dark and the play waits before its cue 1 (*Next: 1. Preset*), so GO
+  blackout off, the grand master, the lists' levels and the group masters full, FX speed and size at x1,
+  Auto GO off, Rec presses off (a take in progress kept), a song back at its start. The stage is dark and the play waits before its cue 1 (*Next: 1. Preset*), so GO
   starts the show, the same every time. It asks first and says what it stops; Backspace on Live brings
   back what was on. When the app opens (a reload, or the laptop the next evening) on a play that sat
   on its last cue, it doesn't just carry on lit with the other lists running: it asks, *The show ended
@@ -1638,13 +1642,19 @@ Three more demos come with their own room on the 3D stage:
   own. B stays Blackout unless the page on screen took B itself; **held** (longer than a moment) it's
   dark only while you hold it, a quick tap still switches. **The busker's keys** (R45-3, R45-4), on
   every Live page, the help sheet (?) has them all: **1 to 0** the first ten looks, **Shift+1 to
-  Shift+0** the 11th to the 20th (their tiles say ⇧1 to ⇧0), **P** the Autopilot, **M** follow the
+  Shift+0** the 11th to the 20th (their tiles say ⇧1 to ⇧0), **` held with 1 to 0** (` is the key
+  left of 1) the 21st to the 30th and **` with Shift and 1 to 0** the 31st to the 40th (tiles `1 and
+  `⇧1), **P** the Autopilot, **M** follow the
   music (♪), **K** keep what's on stage as a look, **J** the Strobe in their own colours (held). The
   generated page never puts a list or an effect on those, and has an Autopilot button (on P) on any
   page of two looks or more, except in a quiet room. On **By hand** the first row of groups has its
   colours on **Q W E R T Y U I O** and its positions on **A S D F G L**; the main page doesn't use
   those letters for much, so they reach By hand from there too. **Previous and next page** (Edit,
   Add) puts the same as two buttons on a page, for a pedal or a pad to learn.
+  **A big page of looks on a laptop** (24 looks or more on the page, wider than a phone): Blinder,
+  Drop, Strobe, Blackout and the grand master move into a bar along the bottom right, so they're in
+  reach without scrolling past all the looks. They're in the bar instead of on the page, not twice;
+  Edit puts them back where they were on the page.
   More than 48 looks in the main list: the generated page shows the first 48 and says how many
   more there are; the rest are on further pages, **Looks 2**, **Looks 3**..., without keys (the
   number keys still play the first page's). The staff page (*Just the looks*) does the same, and
@@ -2202,14 +2212,40 @@ Three more demos come with their own room on the 3D stage:
   pinch to zoom round them and pan along the song, one finger on an empty track scrolls it, and
   the parts on the ruler are 44 px high. Hold a cue for its menu: the nudges and At… are there.
   **Rec presses** (in the transport, or **R** on the Timeline) records what you press while the song
-  plays: go to Live and press your looks (tiles, their keys, MIDI pads, GO, Space), hold Blinder or
-  Drop, flash or switch an effect, hit Blackout, and each lands on the song where you pressed it (by
-  the press's own time, so a busy page doesn't shift it). A look goes on its list's track, a Blinder
-  or Drop as a blinder or strobe moment as long as you held it, an effect as a bar from the press to
-  where you let go or switched it off, Blackout as a Blackout. While it's armed Live shows a red
-  *Recording presses* chip (tap it to stop), and the song's next look doesn't nag about taking over.
-  A whole take (one play of the song) is one Ctrl+Z. It's off after a reload. Group flashes and
-  list flashes aren't recorded (the song has nothing to hold them yet). A reload
+  plays: go to Live and press your looks (tiles, their keys, MIDI pads, GO, Space, Back, Ctrl+K and
+  the command line, a list switched on or off), hold Blinder, Drop, Strobe, a group's or a list's
+  flash, switch effects on and off (one a look runs too), hit Blackout (B, the GO strip, the phone),
+  Release all or Stop effects, Tap or set The 1, and move any fader (the grand master and its Fade
+  out, a list's or a group's master, FX speed and size, the haze level, from the screen, a MIDI
+  controller or the phone). Each lands on the song where you did it (by the press's own time, so a
+  busy page doesn't shift it, and never later than the song has played, so arming it never changes
+  a fade). A look goes on its list's track, a held flash or Blinder as a moment as long as you held
+  it, an effect as a bar until you switch it off (or Release all, Stop effects or the end of the take
+  end it), faders on a *Faders* track (thinned to five values a second, plus where it settled), the
+  tempo on a *Tempo* track. What's not recorded, and said once when you press it: a colour or
+  position tapped over the looks, Haze on or off, the Autopilot and Energy switched (the looks the
+  Autopilot plays are recorded). The take also writes where the faders stood when it began, so its
+  replay starts from there. While it's armed Live shows a red *Recording presses 1:23 · 40 presses*
+  chip (tap it to stop). **One Ctrl+Z takes the whole take back**; on the Timeline, pick one press
+  and **Del** removes just that one. A take ends when the song stops or ends, when you stop Rec
+  presses, press Ctrl+Z, open another show (Rec presses goes off there) or pick Ready for the next
+  performance. A reload in the middle of a take keeps what was recorded: it's on the song afterwards,
+  said in a message, and Rec presses is off until you press it again.
+  **Record a set with no song of the show's own** (a DJ, Spotify, a band): on Live press **Record**
+  (the small red dot in the bar at the top; on a phone or a touch screen it's in the page's ⋯, and Ctrl+K has *Record
+  the set* everywhere). The timeline then runs on the app's own clock from that
+  moment (after whatever is on it already), grows as long as you keep going (no stop at 4:00) and
+  the chip says it's recording and for how long. Tap the chip to stop: the timeline is as long as
+  the take, one Ctrl+Z takes it back. It's a normal timeline: play it from the Timeline and the same
+  looks, flashes and faders come at the same times. Drop a song on it later and the song starts at
+  its start; whatever was recorded past the song's end stays on, after it. Rec presses armed on the
+  Timeline of a timeline with no song works the same way: played, it doesn't stop at its end while
+  it's armed (it's as long as it was again if nothing got recorded).
+  **Played from the very start** (Play at the top, or after Ready for the next performance) a song
+  starts from a known state, whatever the last take left behind: every list's and group's master
+  at full, FX speed and size at x1, the grand master at full when the song moves it itself (it's
+  yours otherwise), then the faders and tempo the song has at its start. A message says what was put
+  back. A reload
   carries on from where the song would be by now (silently until you touch the page, if the
   browser wants a click before it plays sound). **When the sound goes away** the lights never
   stop: they follow the song's clock, and the sound is brought back to where that clock is. A

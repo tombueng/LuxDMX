@@ -5,7 +5,7 @@
 // clock runs from the start of the time before the song (`start`, below 0) to the end of the time
 // after it (`end`); the song itself plays from 0 to its `duration`.
 import type { Show } from '../model/types';
-import { due, songName, songsOf, spanOf, type Timeline, type TimelineAction, type TimelineItem } from '../model/timeline';
+import { AROUND_MAX, due, songName, songsOf, spanOf, type Timeline, type TimelineAction, type TimelineItem } from '../model/timeline';
 import { CrowdSound } from '../audio/crowd';
 import { ui } from '../ui/ui.svelte';
 import { DEMO_BPM, DEMO_SECONDS, demoPeaks, playDemo } from './beat';
@@ -15,7 +15,7 @@ import { contentKey, getSong, isContentKey, putSong, songKeys } from '../store/a
 import { CROWD_ON, CROWD_VOLUME, LIGHTS_LAG, SOUND_HERE, VOLUME } from '../store/kept';
 import { playedAction } from '../model/tempomap';
 import { SongPeaks } from './peaks';
-import { sleptFor, wallNow } from '../app/clock';
+import { engineNow, sleptFor, wallNow } from '../app/clock';
 import { appleTouch, audioForPlayback } from '../app/platform';
 
 export interface TimelineHost {
@@ -33,6 +33,7 @@ export interface TimelineHost {
   timelinePaused?(): void;            // stopped in the middle: the stage stays the song's there
   timelineOver?(): void;              // at its end, or put back to its start: nothing of it goes on
   songEnded?(): void;                 // the song played to its end by itself
+  fromTop?(): void;                   // played from its very top: the masters a take can leave behind are put back (R49-4)
   // the computer slept while the song played (R40-10): it went on to where it is now (`to`, or its
   // end), `lost` seconds on; said
   songSlept?(lost: number, to: number, ended: boolean): void;
@@ -147,6 +148,10 @@ export class TimelinePlayer {
     delete tl.demo;
     if (fresh) { delete tl.sections; delete tl.bpm; delete tl.offset; }
     tl.duration = buf.duration;
+    // (a set recorded without a song and longer than the song put under it now: the time after the
+    // song keeps what's there, as the song's tail, R49-1)
+    const end = Math.max(0, ...tl.items.map((i) => i.at + (i.len ?? 0)));
+    if (end > buf.duration) tl.tail = Math.min(AROUND_MAX, Math.max(tl.tail ?? 0, Math.ceil(end - buf.duration + 1)));
     this.buffer = buf; this.bufferFor = key;
     this.peaks = peaksOf(buf, 1600); this.fine = new SongPeaks(buf);
     this.missing = ''; this.missingWhy = '';
@@ -389,10 +394,10 @@ export class TimelinePlayer {
     // No running audio clock yet (a sound device slow to wake, a browser waiting for a tap): the
     // show starts on the page's own clock, silently, and the sound comes in where the song is as
     // soon as the device runs (bringBack); said if it hasn't after a moment. Never silent for good.
-    this.perfClock = !ctx || ctx.state !== 'running';
+    this.perfClock = !ctx || ctx.state !== 'running' || (this.appClock && !top?.clicks.length);
     this.ctxSeen = { at: -1, perf: performance.now() }; this.soundLost = false;
     if (!ctx || this.perfClock) {
-      this.stopSound = undefined; this.startedAt = performance.now() / 1000 - from;
+      this.stopSound = undefined; this.startedAt = this.pnow() - from;
     } else {
       const now = ctx.currentTime, stops: (() => void)[] = [];
       const snd = this.sound(ctx, from, now);
@@ -404,6 +409,7 @@ export class TimelinePlayer {
     }
     // starting somewhere in the middle: the stage as it would be there; and a moment placed right
     // where it starts happens too (the next tick takes (last, now])
+    if (top) this.app.fromTop?.();
     if (top) this.putState(span.from < 0 ? from : 0, true, true); else this.putState(from, false, true);
     this.countTo = top?.clicks.length ? top.downbeat : -Infinity;
     this.countN = top?.clicks.length ?? 0;
@@ -411,8 +417,25 @@ export class TimelinePlayer {
     this.clock = from; this.position = Math.max(span.from, from);
     this.segment++; this.segLast = this.last; this.segWhy = 'jumped'; this.wallAt = null;
     this.playing = true;
-    if (ctx && this.perfClock) this.waitSound();
-    if (ctx && this.soundHere) this.silentHint();
+    if (ctx && this.perfClock && !this.appClock) this.waitSound();
+    if (ctx && this.soundHere && !this.appClock) this.silentHint();
+  }
+  // A take on the app's clock (Live's Record with no song, R49-1): the clock runs from `from` this
+  // very moment and nothing on the timeline is put on stage for it (arming changes nothing that goes
+  // out): what's on stays on, the presses go on from there.
+  playFree(from = this.position) {
+    if (this.playing || !this.tl) return;
+    this.starting = 0; ++this.token;
+    this.landed = Number.NaN; this.plain = false; this.top = false;
+    try { this.stopSound?.(); } catch { /* gone */ }
+    this.stopSound = undefined; this.soundBuf = undefined;
+    const to = Math.max(this.start, from);
+    this.perfClock = true; this.startedAt = this.pnow() - to;
+    this.ctxSeen = { at: -1, perf: performance.now() }; this.soundLost = false;
+    this.countTo = -Infinity; this.countN = 0;
+    this.last = to; this.clock = to; this.position = to;
+    this.segment++; this.segLast = to; this.segWhy = 'jumped'; this.wallAt = null;
+    this.playing = true;
   }
   // An iPad or iPhone whose browser can't be told the songs are media: Silent Mode mutes them while
   // the lights go on, and nothing in the page can see it (the sound device says it runs). Said once
@@ -488,7 +511,8 @@ export class TimelinePlayer {
   // the device runs again: the sound comes in where the song's clock is now
   private bringBack() {
     const ctx = this.ctx;
-    if (!this.playing || !this.perfClock || !ctx || ctx.state !== 'running') return;
+    // (a timeline on the app's clock has no sound to bring back: it stays on that clock, R49-1)
+    if (!this.playing || !this.perfClock || !ctx || ctx.state !== 'running' || this.appClock) return;
     const pos = this.now();
     try { this.stopSound?.(); } catch { /* gone */ }
     this.perfClock = false;
@@ -545,7 +569,7 @@ export class TimelinePlayer {
     this.landed = Number.NaN; this.plain = false;
     try { this.stopSound?.(); } catch { /* gone */ }
     this.stopSound = undefined; this.soundBuf = undefined;
-    this.perfClock = true; this.startedAt = performance.now() / 1000 - from;
+    this.perfClock = true; this.startedAt = this.pnow() - from;
     this.ctxSeen = { at: -1, perf: performance.now() }; this.soundLost = false;
     this.putState(from, false, true);
     this.countTo = -Infinity; this.countN = 0;
@@ -554,7 +578,7 @@ export class TimelinePlayer {
     this.playing = true;
     // the sound: woken (the first touch brings it in if the browser holds it back: waitSound)
     const ctx = this.audio();
-    if (ctx) { this.wake(); this.waitSound(); }
+    if (ctx && !this.appClock) { this.wake(); this.waitSound(); }
     // the song's file, read meanwhile: in where the song is by then. (No music here: it played
     // without it before the reload, it goes on without it, nothing asked.)
     void this.prepare().then(() => {
@@ -635,6 +659,8 @@ export class TimelinePlayer {
   private ctxMark = 0;                // the context's clock when the show went onto the page's
   private watchSound() {
     const ctx = this.ctx;
+    // (a song-less timeline stays on the app's clock: there's no sound to follow)
+    if (this.perfClock && this.appClock) return;
     // (on the page's clock: once the context's clock really moves again, the sound comes back. A
     // missed statechange, or a device that came back without one)
     if (this.perfClock) { if (ctx && ctx.state === 'running' && ctx.currentTime - this.ctxMark > 0.1) this.bringBack(); return; }
@@ -646,7 +672,7 @@ export class TimelinePlayer {
     try { this.stopSound?.(); } catch { /* gone with the device */ }
     this.stopSound = undefined;
     this.perfClock = true;
-    this.startedAt = p / 1000 - pos;
+    this.startedAt = this.pnow() - pos;
     this.soundLost = true; this.noSound = this.soundHere; this.ctxMark = ctx.currentTime;
     this.listenTaps(true);
     void ctx.resume().catch(() => undefined);
@@ -670,7 +696,13 @@ export class TimelinePlayer {
   timeAt(perfMs: number): number { return Math.max(this.start, Math.min(this.end, this.last, this.now() - Math.max(0, performance.now() - perfMs) / 1000)); }
   private now() { return this.ext ? this.extNow() : this.ownNow(); }
   // the player's own clock: the sound device's, or the page's
-  private ownNow() { return this.perfClock ? performance.now() / 1000 - this.startedAt : this.ctx ? this.ctx.currentTime - this.startedAt : this.position; }
+  private ownNow() { return this.perfClock ? this.pnow() - this.startedAt : this.ctx ? this.ctx.currentTime - this.startedAt : this.position; }
+  // A song-less timeline (no music, not the demo beat: a set recorded with Rec presses, R49-1) runs on
+  // the app's clock, the one the cues and effects run on (the e2e clock hook steps it too); a song on
+  // the page's own (performance.now) while its sound device wakes
+  // (a crowd track is sound too: that one goes by the sound device like a song)
+  get appClock() { const tl = this.tl; return !!tl && !tl.audio && !tl.demo && !tl.crowd?.length; }
+  private pnow() { return this.appClock ? engineNow() : performance.now() / 1000; }
 
   // ---- following a clock from outside (R40-1)
   // A followed MIDI clock says where the song is at every tick (app.chaseClock): the song's place is
@@ -723,13 +755,13 @@ export class TimelinePlayer {
     if (!this.ext) { this.follow = ''; return; }
     const t = this.playing ? this.extNow() : this.position;
     this.ext = null; this.follow = ''; clearTimeout(this.followTimer);
-    if (this.playing) { this.startedAt = this.perfClock || !this.ctx ? performance.now() / 1000 - t : this.ctx.currentTime - t; this.soundAt(t); }
+    if (this.playing) { this.startedAt = this.perfClock || !this.ctx ? this.pnow() - t : this.ctx.currentTime - t; this.soundAt(t); }
   }
   // the sound from song time t on, now (a jump to the clock); the player's own clock moved with it
   private soundAt(t: number) {
     const ctx = this.ctx;
     this.soundMovedAt = performance.now();
-    if (this.perfClock || !ctx || ctx.state !== 'running') { this.startedAt = performance.now() / 1000 - t; return; }
+    if (this.perfClock || !ctx || ctx.state !== 'running') { this.startedAt = this.pnow() - t; return; }
     try { this.stopSound?.(); } catch { /* gone */ }
     this.startedAt = ctx.currentTime - t;
     this.stopSound = this.sound(ctx, t);

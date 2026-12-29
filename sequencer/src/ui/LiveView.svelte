@@ -538,7 +538,10 @@
     // a key nothing on this page has plays it on the first other page that has it, as MIDI does
     // (B stays Blackout unless this page took it: another page's B mustn't take that away)
     // (Shift with a number: the 11th to the 20th look, by the key's place, whatever symbol the layout puts there, R45-3)
-    const k = e.shiftKey && /^Digit\d$/.test(e.code) ? `⇧${e.code.slice(5)}` : e.key;
+    // (` held, the key left of 1, with a number: the 21st to the 30th, with Shift too the 31st to the 40th, R49-8)
+    if (e.code === 'Backquote') { bq = true; e.preventDefault(); return; }
+    const digit = /^Digit\d$/.test(e.code) ? e.code.slice(5) : '';
+    const k = digit && bq ? `\`${e.shiftKey ? '⇧' : ''}${digit}` : digit && e.shiftKey ? `⇧${digit}` : e.key;
     const has = keyOf(k), mine = page?.widgets.find(has), own = ['b', 'h', 'w', 'p', 'm', 'k', 'backspace'].includes(k.toLowerCase());
     const w = mine ?? (own ? undefined : pageWith(pages, page?.id, has)?.widgets.find(has));
     // B is blackout (the button on the GO bar), unless a button of this page took B for itself
@@ -574,7 +577,9 @@
   // (held longer than this: dark only while held; timed on the engine's clock, which the e2e clock hook steps)
   const BO_HOLD_MS = 400;
   let boHold: number | null = null;
+  let bq = false;   // the ` key held (R49-8)
   function keyup(e: KeyboardEvent) {
+    if (e.code === 'Backquote') bq = false;
     if (boHold !== null && e.key.toLowerCase() === 'b') { const long = engineNow() * 1000 - boHold >= BO_HOLD_MS; boHold = null; if (long && app.blackout) app.setBlackout(false); }
     const w = held.get(e.code);
     if (w) { held.delete(e.code); app.fireWidget(w, false); }
@@ -589,7 +594,20 @@
   // (the same ids: pressed here, lit there too). The page keeps room for it under its last button.
   const phoneBar = $derived(winW <= 700 && built && !app.editPage && !!page);
   let hitsH = $state(0);   // (the bar's own height: the page is padded by it, so its last row scrolls clear)
+  // A laptop with a big page of looks (R49-8: 24 and more): the hits and the grand master move into a
+  // bar along the bottom, so Blinder or the master aren't two screens of looks down. Moved, not twice:
+  // the page leaves them out while the bar has them.
+  const DESK_LOOKS = 24;
+  const deskBar = $derived(winW > 700 && built && !app.editPage && !!page && page.widgets.filter((w) => w.type === 'cue').length >= DESK_LOOKS);
+  const deskHits = $derived.by((): Widget[] => {
+    if (!deskBar || !page) return [];
+    const ws = page.widgets;
+    const hit = (w: Widget) => (w.type === 'special' && (w.do === 'blinder' || w.do === 'drop' || w.do === 'strobe' || w.do === 'blackout')) || (w.type === 'fader' && w.target === 'grand');
+    return ws.filter(hit);
+  });
+  const moved = $derived(new Set(deskHits.map((w) => w.id)));
   const hits = $derived.by((): Widget[] => {
+    if (deskBar) return deskHits;
     if (!phoneBar || !page) return [];
     const ws = page.widgets;
     const rank = (w: Widget) => (w.type === 'special' && (w.do === 'blinder' || w.do === 'drop') ? 0 : w.type === 'fog' || (w.type === 'special' && w.do === 'haze') ? 1 : -1);
@@ -618,6 +636,7 @@
       { label: app.remote.on ? `Phone as a remote (${app.remote.phones} connected)` : 'Phone as a remote…', icon: 'phone', run: () => (ui.modal = 'remote') },
       { label: 'Timetable (looks by the clock)…', icon: 'clock', run: () => (ui.modal = 'schedule') },
       ...(app.show.timeline ? [{ label: app.timeline.soundHere ? 'No sound here (the band plays live)' : 'Sound here again', icon: 'music', run: soundHere }] : []),
+      ...(!noEdit && !app.recPresses ? [{ label: 'Record the set (what you press goes onto the timeline)', icon: 'record', run: () => void app.recordSet() }] : []),
       ...(!noEdit ? [{ label: 'Ready for the next performance…', icon: 'stop', run: () => void readyAsk() }] : []),
       ...(!noEdit ? [{ label: 'New page: colours and positions by group', icon: 'palette', run: byHand }, { label: 'New page with just the looks (for staff)', icon: 'plus', run: looksOnly },
         { label: 'Hand over to somebody else…', icon: 'printer', run: () => (ui.modal = 'handover') },
@@ -663,7 +682,7 @@
     </div>
   </Modal>
 {/if}
-<svelte:window bind:innerWidth={winW} onkeydown={(e) => { keydown(e); editKeys(e); }} onkeyup={keyup} onblur={() => { for (const w of held.values()) app.fireWidget(w, false); held.clear(); }} />
+<svelte:window bind:innerWidth={winW} onkeydown={(e) => { keydown(e); editKeys(e); }} onkeyup={keyup} onblur={() => { bq = false; for (const w of held.values()) app.fireWidget(w, false); held.clear(); }} />
 
 <div class="live" class:has-hits={hits.length > 0} style:--hits-h={hits.length ? `${hitsH}px` : undefined}>
   <ReadyBar />
@@ -765,7 +784,7 @@
         <div class="empty">Nothing to play yet: your cues, effects and machines get their buttons here once you make them in Program.
           <button class="ghost link" onclick={() => (app.view = 'program')}>Go to Program</button></div>
       {/if}
-      {#each built ? (page?.widgets ?? []) : [] as w (w.id)}
+      {#each built ? (page?.widgets ?? []).filter((w) => !moved.has(w.id)) : [] as w (w.id)}
         <!-- svelte-ignore a11y_no_noninteractive_element_interactions (Alt+arrows come from the control inside it) -->
         <div class="cell" class:wide={w.size === 2} class:full={w.type === 'label' || w.type === 'cuelist'} class:song={w.type === 'song'} class:drop={dropAt === w.id} class:dragging={drag === w.id} role="listitem" data-w={w.id}
              draggable={app.editPage} ondragstart={() => (drag = w.id)} ondragover={(e) => { if (drag) { e.preventDefault(); dropAt = w.id; } }}
@@ -781,8 +800,8 @@
     </div>
     {#if hits.length}
       <!-- (the phone's hits, fixed at the bottom; Tab reaches them after the page's buttons) -->
-      <div class="hits" role="group" aria-label="Hits" bind:offsetHeight={hitsH}>
-        {#each hits as w (w.id)}<div class="hit"><WidgetTile {w} /></div>{/each}
+      <div class="hits" class:desk={deskBar} role="group" aria-label="Hits" bind:offsetHeight={hitsH}>
+        {#each hits as w (w.id)}<div class="hit" class:fader={w.type === 'fader'}><WidgetTile {w} {manyLists} /></div>{/each}
       </div>
     {/if}
     {#if app.editPage && shown && selected}
@@ -880,6 +899,10 @@
   .hits :global(.tile .glyph), .hits :global(.tile .key), .hits :global(.tile .burst) { display: none; }
   .hits :global(.tile .t) { font-size: .85rem; }
   .hits :global(.tile .sub) { font-size: .62rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+  /* (a laptop's: under the page, not over the side menu; the keys stay shown, the master gets room) */
+  .hits.desk { left: auto; right: max(.4rem, var(--sar)); bottom: max(.4rem, var(--sab)); width: min(760px, calc(100vw - 1rem)); border: 1px solid var(--line2); border-radius: var(--radius); }
+  .hits.desk :global(.tile .key) { display: inline; }
+  .hits.desk .hit.fader { flex: 2 1 0; }
   /* (the page's last buttons stay above it) */
   /* (the bar's height has the home bar in it, and the app already keeps clear of that: not twice) */
   .live.has-hits { padding-bottom: calc(var(--hits-h, 4.8rem) + .4rem - var(--sab)); scroll-padding-bottom: calc(var(--hits-h, 4.8rem) + .4rem - var(--sab)); }

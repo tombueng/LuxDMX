@@ -856,6 +856,47 @@ Measured (review 46 probes, headless, 2 fake boxes, 8 universes at 40 Hz, ten re
   folded in, cells kept), the effects playing and thrown on, minus the ones Stop effects muted,
   machines left out; a new cue at the end of the list, nothing on stage touched.
 
+## Recording a take (Rec presses, round 49)
+
+- **One recorder** (`app/takes.svelte.ts`, `app.takes`): every press goes through `press`, `hold`,
+  `fadeOut` or `tempo` from the app's own entry points (`go`, `jump`, `back`, `pressBlackout`,
+  `setBlackout`, `releaseAll`, `stopAllEffects`, `toggleEffect`, `playbackFader`, `release`, `tap` and
+  `setOne`, the Live widgets' flashes), so a key, a tile, a pad, the phone and Ctrl+K are the same
+  press. Faders aren't hooked one by one: once a frame (`takes.frame`, before the timeline's tick)
+  the recorder compares the grand master, FX speed and size, the haze level, the group masters and
+  each running list's master with what it last recorded or what the timeline put there (`rebase`
+  after each timeline moment and each `putTimelineState`), thinned to one value per 0.2 s per fader
+  plus the last.
+- **A press's time** is `floor(timeline.timeAt(press) * 1000) / 1000`, clamped to the song's start:
+  never later than the clock has played (`player.last`). Rounded to the nearest ms it was sometimes
+  past it, the next frame's `due(last, t)` played the fresh item again, and the second jump onto a
+  look that was fading snapped its fade (R49-5).
+- **The take's presses aren't in the show while it runs** (R49-6): they're an array in the recorder
+  with a `$state` counter, the Timeline draws them over the show's items, and they go in with one
+  checkpoint when the take ends (the song pauses, stops or ends, Rec off, Ctrl+Z, another show, Ready
+  for the next performance). A press is a push: no show text, no undo fold. A bar let go after the
+  take went in folds into the take's undo step (`app.takeEdit`) while nothing else changed.
+- **Undo of a long take** is one step, and `reconcile` gives a list that grew or shrank by more than
+  32 a new array instead of splicing the `$state` one in place: spliced, every index notified every
+  reader of the list, and the undo of 1500 presses took 4 s in Svelte's `mark_reactions` (the
+  things in the list keep their identity either way).
+- **Kept over a reload**: `luxdmx.seq.take` (STORAGE.md) about once a second and on `pagehide`;
+  `resumePlayback` first puts a found take on its song (one step, said).
+- **What the hands did, replayed** (FORMAT.md 1.23.0): `fader`, `flash` and `tempo` moments and an
+  effect's `hand`. `doTimelineNow` plays them through `handNow`/`setFaderKey` on the page (the thread
+  skips them in a stall; the page catches up on the next frame); `putTimelineState` puts each fader
+  the timeline drives where its latest moment left it (`faderAt`) and, on a song without `bpm`, the
+  tempo and beat (`tempoAt`). The engine's `handEffect` is the Live key's semantics (mute or unmute a
+  look's own effect, else start or stop).
+- **A song-less timeline runs on the app's clock** (`player.appClock`: no audio, no demo, no crowd):
+  `engineNow()`, the cues' and effects' clock, which the e2e clock hook steps, so a recorded set and
+  its replay are frame for frame the same in a test. Live's Record starts it with `playFree` after
+  whatever is on it; the recorder keeps `duration` two minutes ahead and sets it to the take's end
+  when it goes in.
+- **From the top** (`app.fromTop`, called by `player.play` when it starts at the top): list and
+  group masters at full, FX speed and size at x1, the grand master at full only when the timeline has
+  `grand` moments, said; `readyForShow` resets FX speed and size too.
+
 ## A surface: several lights as one picture (R39-5)
 
 A group's `surface` places each light's own pixel grid (`lightGrid`: its places, a strip one row)

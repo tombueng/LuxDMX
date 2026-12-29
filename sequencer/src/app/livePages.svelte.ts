@@ -152,18 +152,19 @@ export function fireNow(app: App, w: Widget, down: boolean, at?: number) {
   }
   switch (w.type) {
     case 'list': {
-      if (w.action === 'flash') { const list = w.list; app.engine.flash(list, down); capHold(app, w.id, down, () => app.engine.flash(list, false)); return; }
+      if (w.action === 'flash') { const list = w.list; app.engine.flash(list, down); capHold(app, w.id, down, () => app.engine.flash(list, false)); app.holdToSong(w.id, down, `list:${list}`, { do: 'flash', list, seconds: 1 }, at); return; }
       if (!down) return;
       if (w.action === 'select') { app.chooseLiveList(w.list); return; }
       if (w.action === 'go') app.go(w.list);                       // (the double-press guard: tiles, pads, phones)
       else if (w.action === 'back') app.back(w.list);
-      else if (w.action === 'toggle') { app.keepMoment(); if (!app.engine.isOn(w.list)) { app.played(w.list); app.followSel = true; } app.engine.toggle(w.list); }   // (switching one off isn't a look going up)
-      else if (w.action === 'release') { app.keepMoment(); app.engine.release(w.list); }
+      else if (w.action === 'toggle') { app.keepMoment(); if (!app.engine.isOn(w.list)) { app.played(w.list); app.followSel = true; } app.engine.toggle(w.list); app.pressToSong(`list:${w.list}`, { do: app.engine.isOn(w.list) ? 'start' : 'release', list: w.list }, at); }   // (switching one off isn't a look going up)
+      else if (w.action === 'release') { app.keepMoment(); app.engine.release(w.list); app.pressToSong(`list:${w.list}`, { do: 'release', list: w.list }, at); }
       else if (w.action === 'solo') {
         app.keepMoment();
         app.played(w.list);
-        for (const l of app.show.cueLists) if (l.id !== w.list && (l.priority ?? 'normal') !== 'high' && app.engine.isOn(l.id)) app.engine.release(l.id);
+        for (const l of app.show.cueLists) if (l.id !== w.list && (l.priority ?? 'normal') !== 'high' && app.engine.isOn(l.id)) { app.engine.release(l.id); app.pressToSong(`list:${l.id}`, { do: 'release', list: l.id }, at); }
         app.engine.start(w.list);
+        app.pressToSong(`list:${w.list}`, { do: 'start', list: w.list }, at);
         app.followSel = true;
       }
       return;
@@ -196,13 +197,12 @@ export function fireNow(app: App, w: Widget, down: boolean, at?: number) {
     }
     case 'effect':
       if (w.action === 'flash') { const fx = w.effect; app.flashEffect(fx, down); capHold(app, w.id, down, () => app.flashEffect(fx, false)); app.holdToSong(w.id, down, 'fx', { do: 'effect', effect: fx, on: true }, at); }
-      else if (down) {
-        app.onStage(() => { app.toggleEffect(w.effect); if (app.engine.liveEffects().includes(w.effect)) app.fromTile.add(w.effect); else app.fromTile.delete(w.effect); });
-        app.holdToSong(`fx:${w.effect}`, app.engine.liveEffects().includes(w.effect), 'fx', { do: 'effect', effect: w.effect, on: true }, at);
-      }
+      // (on a take: app.toggleEffect records it, a bar while it's on)
+      else if (down) app.onStage(() => { app.toggleEffect(w.effect); if (app.engine.liveEffects().includes(w.effect)) app.fromTile.add(w.effect); else app.fromTile.delete(w.effect); });
       return;
     case 'fog':
       if (down) fogOn(app, w.id, w.fixtures, w.level, w.max); else fogOff(app, w.id);
+      app.holdToSong(w.id, down, 'special', { do: 'burst', attr: 'fog', seconds: 1 }, at);
       return;
     case 'group': {
       const g = app.show.groups.find((x) => x.id === w.group);
@@ -211,12 +211,13 @@ export function fireNow(app: App, w: Widget, down: boolean, at?: number) {
         holdOn(app, w.id, Object.fromEntries(g.fixtures.map((id) => [id, groupFlash(g, id, app.caps(id).cells, { intensity: w.level, ...(w.strobe ? { strobe: w.strobe } : {}), ...(w.white ? { color: { r: 1, g: 1, b: 1 } } : {}) })])));
         app.fogUntil = { ...app.fogUntil, [w.id]: performance.now() + GROUP_FLASH_MAX * 1000 };   // never stuck on
       } else fogOff(app, w.id);
+      app.holdToSong(w.id, down, 'special', { do: 'flash', group: g.id, seconds: 1, ...(w.level !== undefined && w.level !== 1 ? { level: w.level } : {}), ...(w.strobe ? { strobe: w.strobe } : {}), ...(w.white ? { white: true as const } : {}) }, at);
       return;
     }
     case 'preset':
       // a colour or a position over what's playing, until it's tapped again (or Clear): the looks
       // go on underneath. Another one for the same lights takes its place.
-      if (down) app.onStage(() => app.tapPreset(w.preset, w.group));
+      if (down) { app.onStage(() => app.tapPreset(w.preset, w.group)); app.takes.notRecorded('A colour or position tapped'); }
       return;
     case 'song':
       // the set list on stage: Play / pause, Next song, Next part, Hold this part (a tap, a key, a pedal)
@@ -248,6 +249,7 @@ export function fireNow(app: App, w: Widget, down: boolean, at?: number) {
       // Strobe (R45-12): the lights that are on now strobe in their own colours while held (the Drop's
       // strobe is white); the strobe limit holds it like any other flash
       if (w.do === 'strobe') {
+        app.holdToSong(w.id, down, 'special', { do: 'flash', lit: true, strobe: 0.85, seconds: 1 }, at);
         if (!down) { fogOff(app, w.id); return; }
         const lit = app.show.fixtures.filter((f) => { const c = app.caps(f.id); return !c.fog && !app.isMachineFx(f.id) && (c.intensity || c.color || c.white) && levelOf(app.look[f.id] ?? {}) > 0.02; });
         holdOn(app, w.id, Object.fromEntries(lit.map((f) => [f.id, { strobe: 0.85 }])));
@@ -258,8 +260,8 @@ export function fireNow(app: App, w: Widget, down: boolean, at?: number) {
       // the autopilot, its energy, the haze for the night (R35-4, R35-5): a tap each, said
       if (w.do === 'autopilot') { void app.setAutopilot(!app.autopilot, false).then((m) => { if (m) ui.toast(m, 5000); }); return; }
       if (w.do === 'energy') { ui.toast(app.nextMood(), 3500); return; }
-      if (w.do === 'haze') { const m = app.setHaze(!app.hazeOn); if (m) ui.toast(m, 4000); return; }
-      if (w.do === 'blackout') { if (app.pressBlackout(at)) app.pressToSong('special', { do: 'blackout', on: app.blackout }, at); }
+      if (w.do === 'haze') { const m = app.setHaze(!app.hazeOn); if (m) ui.toast(m, 4000); app.takes.notRecorded('Haze on or off'); return; }
+      if (w.do === 'blackout') app.pressBlackout(at);       // (on a take: pressBlackout records it, wherever it's pressed)
       else if (w.do === 'fadeOut') app.pressFadeOut(w.seconds ?? 5, at);
       else if (w.do === 'releaseAll') app.onStage(() => { app.releaseAll(); if (app.onlyTapped) app.programmer = {}; });   // (the colours tapped on Live too)
       else if (w.do === 'tap') app.tap(at !== undefined ? at / 1000 : undefined);   // (when it was pressed: a busy page handles it late)
@@ -270,6 +272,8 @@ export function fireNow(app: App, w: Widget, down: boolean, at?: number) {
         // (their looks stay; the next cue brings its own effects again), said so
         app.stopAllEffects();
         const fromCues = app.engine.muteCueEffects();
+        // (on a take, R49-2/R49-3: the bars end there, the looks' own effects stopped as by their keys)
+        for (const id of fromCues) app.pressToSong('fx', { do: 'effect', effect: id, on: false, hand: true }, at);
         if (fromCues.length) {
           const names = fromCues.map((id) => app.show.effects.find((e) => e.id === id)?.name).filter(Boolean);
           ui.toast(`Stopped, ${names.join(', ')} too (${names.length > 1 ? 'they come' : 'it comes'} back with the next cue that runs ${names.length > 1 ? 'them' : 'it'})`, 5000);
@@ -308,7 +312,7 @@ export function setFader(app: App, w: Widget, v: number) {
   v = Math.max(0, Math.min(1, v));
   if (w.target === 'grand') app.grandMaster = v;
   // (the tempo goes to the output thread as it is, not in the show; saved, but no undo step, R35-6)
-  else if (w.target === 'bpm') app.setLiveTempo(40 + v * 160, false);
+  else if (w.target === 'bpm') { app.setLiveTempo(40 + v * 160, false); app.takes.tempo(); }
   // (the middle as made; a quarter to four times as fast, nothing to twice as big; near the middle it
   // snaps to it, a fader's centre detent. FX speed in doublings, 1/4, 1/2, 1, 2, 4, so tempo effects
   // stay on the beat (R41-3); one made free goes anywhere, off the beat)

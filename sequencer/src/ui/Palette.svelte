@@ -150,6 +150,8 @@
     cmd('Release everything', 'stop', () => app.releaseAll(), undefined, 'release all stop lists fade off');
     if (!app.locked) cmd('Ready for the next performance (everything off, the play before cue 1)…', 'stop', async () => { if (await askReady()) ui.toast(app.readyForShow(), 6000); }, undefined, 'reset next show performance night top start again preset dark clear');
     cmd('Stop all effects', 'stop', () => app.stopAllEffects(), undefined, 'stop effects chase rainbow off');
+    // (R49-1: onto the song, or with no song of the show's own onto a timeline that grows with the set)
+    if (!app.locked) cmd(app.recPresses ? 'Stop recording presses' : 'Record the set (what you press goes onto the timeline)', 'record', () => { if (app.recPresses) app.stopRecording(); else app.recordSet(); }, undefined, 'record rec presses take busk set dj spotify capture timeline');
     { const set = songsOf(s); if (set.length > 1) set.forEach((t, i) => cmd(`Song ${i + 1}: ${songName(t, i)}${i === songIndex(s) ? ' (up now)' : ''}`, 'music', () => app.pickSong(i), undefined, 'song set list previous next pick')); }
     cmd('Timetable: looks by the clock…', 'clock', () => (ui.modal = 'schedule'), undefined, 'schedule clock time timer opening hours every day evening 21:00 automatic');
     cmd('Phone as a remote…', 'phone', () => (ui.modal = 'remote'), undefined, 'mobile smartphone tablet qr code play from the crowd');

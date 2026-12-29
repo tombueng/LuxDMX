@@ -164,6 +164,12 @@ export const MIDI_PC_SONG = kept('luxdmx.seq.midiPcSong', 1, -1, {}, (v) => Numb
 // the song follows MIDI timecode (MTC) from the playback rig (R40-4)
 export const MIDI_TC = kept('luxdmx.seq.midiTc', 1, false, {}, isBool);
 export const PAD_LIGHTS = kept('luxdmx.seq.padLights', 1, false, {}, isBool);
+// A take of Rec presses that isn't in the show yet (R49-7): which show, the song's place in its set,
+// whether it ran on the app's clock (no song), how long it ran (song time it got to) and its presses
+// (timeline items). Written about once a second while recording, gone once the take is in the show;
+// a reload or a crash mid-take finds it and puts the presses on the song.
+export interface KeptTake { show: string; song: number; free: boolean; to: number; items: unknown[] }
+export const TAKE = kept<KeptTake | null>('luxdmx.seq.take', 1, null, {}, (v) => v === null || (!!v && typeof v === 'object' && typeof (v as KeptTake).show === 'string' && Number.isInteger((v as KeptTake).song) && Array.isArray((v as KeptTake).items)));
 // a look pressed on Live goes at once (0), on the next beat (1) or on the next bar line (4) (R45-8)
 export const LOOK_ON = kept<0 | 1 | 4>('luxdmx.seq.lookOn', 1, 0, {}, (v): v is 0 | 1 | 4 => v === 0 || v === 1 || v === 4);
 export const CONSOLE_STAGE = kept<boolean | null>('luxdmx.seq.console.stage', 1, null, { 1: (o) => (o === null ? null : boolFromText(o)) }, (v) => v === null || isBool(v));
