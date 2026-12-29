@@ -10,7 +10,7 @@ export interface RdmSensor { name: string; value: number; lo: number; hi: number
 export const sensorValue = (s: Pick<RdmSensor, 'value' | 'prefix'>, v = s.value) => (s.prefix ? v * 10 ** s.prefix : v);
 export function sensorSaid(s: Pick<RdmSensor, 'value' | 'unit' | 'prefix'>, v = s.value, gap = ''): string {
   const x = sensorValue(s, v);
-  const n = Number.isInteger(x) ? String(x) : Math.abs(x) >= 100 ? x.toFixed(0) : Math.abs(x) >= 10 ? x.toFixed(1) : x.toFixed(2);
+  const n = Number.isInteger(x) ? String(x) : Math.abs(x) >= 100 ? x.toFixed(0) : Math.abs(x) >= 10 ? x.toFixed(1) : Math.abs(x) >= 1 ? x.toFixed(2) : x.toFixed(3);
   return s.unit === 'C' ? `${n}${gap}°C` : s.unit ? `${n} ${s.unit}` : n;
 }
 // a status message as the light said it (Link 1.5 on keeps the last ones, `n` counting up per light): its

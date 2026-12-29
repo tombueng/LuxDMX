@@ -16,6 +16,9 @@ const BUILD = process.env.LUXDMX_BUILD || (() => {
   const d = new Date(), p = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}${rev ? ` ${rev}` : ''}`;
 })();
+// The newest LuxDMX Link, from its own source: the app knows it even where the downloads aren't
+// built (a dev copy), so an old Link is said everywhere, not only with pyro in the show
+const LINK_VERSION = (() => { try { return readFileSync(new URL('./link/main.go', import.meta.url), 'utf8').match(/^(?:const|var) version = "([^"]+)"/m)?.[1] ?? ''; } catch { return ''; } })();
 // The service worker gets this build's id and its files to keep (it's copied from public/ as it is)
 function serviceWorker(): Plugin {
   let cfg: ResolvedConfig;
@@ -37,7 +40,7 @@ export default defineConfig({
   // (in the dev server and the e2e too, not only in the build: they show what an iPad gets)
   css: { transformer: 'lightningcss', lightningcss: { targets: CSS_TARGETS } },
   plugins: [svelte(), holdWhileBusy(), serviceWorker()],
-  define: { 'import.meta.env.VITE_BUILD': JSON.stringify(BUILD) },
+  define: { 'import.meta.env.VITE_BUILD': JSON.stringify(BUILD), 'import.meta.env.VITE_LINK_VERSION': JSON.stringify(LINK_VERSION) },
   // Everything the start needs in one file (R37-7): the views and dialogs that aren't on the first
   // screen are fetched when wanted (ui/lazy.svelte.ts), and what they share with the start would else
   // come as a dozen small files, each a round trip on a slow line. (`$initial`: statically imported

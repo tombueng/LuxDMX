@@ -11,7 +11,7 @@
   import { dismiss, ui } from './ui.svelte';
   import { boxPageIsTab, kindOf, how, SIDE_BY_SIDE } from '../app/platform';
   import { BOX_STATE, linkSaid, pageOf } from '../app/deviceLinks';
-  import { LINK, type LinkOutput, type LinkFile, type LinkManifest, type Computer, linkManifest, thisComputer, downloadsFor, OS_NAME, archName, FIRST_RUN } from '../output/link';
+  import { LINK, type LinkOutput, type LinkFile, type LinkManifest, type Computer, linkManifest, newestLink, LINK_BUILT, LINK_DOWNLOADS, thisComputer, downloadsFor, OS_NAME, archName, FIRST_RUN } from '../output/link';
   import { LINK_PYRO, linkNewEnough } from '../output/wire';
 
   let host = $state('');
@@ -89,13 +89,19 @@
   // that comes back as the old version after it went away is said so, not taken as updated.
   let updating = $state(false), updFrom = $state(''), updGone = false, cameBack = $state('');
   const tooOld = (l: { state: string; version?: string } | undefined) => !!l && l.state === 'ready' && app.pyro.has && !linkNewEnough(l.version, LINK_PYRO);
+  // (and older than the newest one at all, pyro or not: said on the pill with its Update, so nobody
+  // finds out at the first pyro cue. The newest is this app's own Link source, or the downloads')
+  let latest = $state(LINK_BUILT);
+  const linkUp = $derived((void app.bridgeRev, linkDev()?.state === 'ready'));
+  $effect(() => { if (linkUp) void linkManifest().then((m) => { latest = newestLink(m); }); });
+  const behind = (l: { state: string; version?: string } | undefined) => !!l && l.state === 'ready' && !!latest && !linkNewEnough(l.version, latest);
   function openUpdate() { updating = true; updFrom = (linkDev() as LinkOutput | undefined)?.version ?? ''; updGone = false; cameBack = ''; void openGet(true); }
   $effect(() => {
     void app.bridgeRev;
     if (!updating) return;
     const l = linkDev() as LinkOutput | undefined;
     if (!l || l.state !== 'ready') { updGone = true; return; }
-    if (linkNewEnough(l.version, LINK_PYRO)) { updating = false; getOpen = false; cameBack = ''; ui.toast(`LuxDMX Link ${l.version} is connected: updated`, 6000); return; }
+    if (linkNewEnough(l.version, latest || LINK_PYRO)) { updating = false; getOpen = false; cameBack = ''; ui.toast(`LuxDMX Link ${l.version} is connected: updated`, 6000); return; }
     if (updGone && !cameBack) { cameBack = l.version || updFrom; ui.warn(`LuxDMX Link came back as ${cameBack}, the old one: something else starts it again (a service or a startup entry of your own?). Stop that one, then run the new file again.`, 15000); }
   });
   $effect(() => { if (!getOpen) untrack(() => { updating = false; cameBack = ''; }); });
@@ -104,7 +110,7 @@
   $effect(() => {
     if (ui.askLink === askedLink) return;
     askedLink = ui.askLink;
-    untrack(() => { if (!hasLink) { addLink(); return; } if (tooOld(linkDev())) openUpdate(); else void openGet(true); });
+    untrack(() => { if (!hasLink) { addLink(); return; } if (tooOld(linkDev()) || behind(linkDev())) openUpdate(); else void openGet(true); });
   });
   const mb = (n: number) => `${(n / 1e6).toFixed(1)} MB`;
   // (the panel takes the focus once its files are there: the next thing to do is the download)
@@ -201,11 +207,12 @@
   const pageOfBox = (host: string) => (pages.length ? pageOf(host) : '');
   // (folded, the boxes' button says an old Link too: the pill is out of sight then, R47-5)
   const oldLink = $derived((void app.bridgeRev, tooOld(linkDev() as LinkOutput | undefined) ? (linkDev() as LinkOutput).version || 'old' : ''));
-  const boxesSaid = $derived(oldLink ? `Link ${oldLink}, update for pyro` : overall === 'none' ? 'none yet' : overall === 'ready' ? 'connected' : overall === 'denied' ? 'a problem' : overall === 'asking' ? 'not all connected' : 'not connected');
+  const behindLink = $derived((void app.bridgeRev, !oldLink && behind(linkDev() as LinkOutput | undefined) ? (linkDev() as LinkOutput).version || 'old' : ''));
+  const boxesSaid = $derived(oldLink ? `Link ${oldLink}, update for pyro` : behindLink ? `Link ${behindLink}, ${latest} is out` : overall === 'none' ? 'none yet' : overall === 'ready' ? 'connected' : overall === 'denied' ? 'a problem' : overall === 'asking' ? 'not all connected' : 'not connected');
   // what a pill shows of a box, read now (`_rev`: called again whenever a box changed)
   function view(b: (typeof app.bridges)[number], _rev: number) {
     const l = isLink(b) ? (b as LinkOutput) : undefined;
-    return { state: b.state, name: b.name, fps: b.fps, outputs: b.outputs, pixels: b.pixels, link: !!l, version: l?.version ?? '', nodes: l?.nodes ?? [], proto: l?.proto, access: l?.access ?? '', alarmed: app.alarmed(b), old: tooOld(l) };
+    return { state: b.state, name: b.name, fps: b.fps, outputs: b.outputs, pixels: b.pixels, link: !!l, version: l?.version ?? '', nodes: l?.nodes ?? [], proto: l?.proto, access: l?.access ?? '', alarmed: app.alarmed(b), old: tooOld(l), behind: behind(l) };
   }
 </script>
 
@@ -229,7 +236,8 @@
       {#if v.state !== 'ready' && v.state !== 'reconnecting' && !v.alarmed && !v.link}<button class="primary sm" onclick={() => b.open()}>Connect</button>{/if}
       {#if v.link && v.state !== 'ready' && !app.locked}<button class="primary sm" data-popover-toggle aria-expanded={getOpen} onclick={() => (getOpen ? (getOpen = false) : openGet(true))}>Get Link</button>{/if}
       <!-- (too old for the show's pyro nodes: the version on the pill and the way to the new one, R47-5) -->
-      {#if v.old && !app.locked}<button class="primary sm" data-popover-toggle aria-expanded={getOpen} title="LuxDMX Link {v.version} gets no pyro universe: {LINK_PYRO} or newer is needed" onclick={() => (getOpen ? (getOpen = false) : openUpdate())}>Update</button>{/if}
+      {#if v.old && !app.locked}<button class="primary sm" data-popover-toggle aria-expanded={getOpen} title="LuxDMX Link {v.version} gets no pyro universe: {LINK_PYRO} or newer is needed" onclick={() => (getOpen ? (getOpen = false) : openUpdate())}>Update</button>
+      {:else if v.behind && !app.locked}<button class="ghost sm upd" data-testid="link-update-pill" data-popover-toggle aria-expanded={getOpen} title="LuxDMX Link {v.version} runs here, {latest} is out. The new file replaces the running one" onclick={() => (getOpen ? (getOpen = false) : openUpdate())}>Update to {latest}</button>{/if}
       {#if v.link && v.state === 'ready' && !v.nodes.length}
         <!-- (said on the pill, not only in its hover title: a touch screen and most beginners never see that, R42-11) -->
         {#if compact}<span class="zero-note" data-testid="link-no-nodes">{noNodes}</span>
@@ -247,7 +255,7 @@
   <div class="pop get" class:inline={compact} role="dialog" aria-label={updating ? 'Update LuxDMX Link' : 'Get LuxDMX Link'} use:dismiss={() => (getOpen = false)}>
     {#if updating}
       <h2 class="title">Update LuxDMX Link</h2>
-      <p class="hint" data-testid="link-update">This one is {updFrom || 'an old version'}: pyro needs {LINK_PYRO} or newer. Download the new one and run it: it stops the old one and takes its place, and starts when you log in as before. Nothing to remove first.</p>
+      <p class="hint" data-testid="link-update">This one is {updFrom || 'an old version'}{#if app.pyro.has}: pyro needs {LINK_PYRO} or newer{:else if latest}, the newest is {latest}{/if}. Download the new one and run it: it stops the old one and takes its place, and starts when you log in as before. Nothing to remove first.</p>
       {#if cameBack}<p class="blocked" role="alert" data-testid="link-came-back">LuxDMX Link came back as {cameBack}, the old one. Something else starts it again (a service or a startup entry of your own?): stop that one, then run the new file again.</p>{/if}
     {:else}
     <h2 class="title">Get LuxDMX Link</h2>
@@ -261,7 +269,7 @@
     {#if !offer}
       <p class="faint">Looking up the downloads…</p>
     {:else if !offer.m}
-      <p class="hint">The downloads aren't on this copy of the app. Build LuxDMX Link from <code>link/</code> in the LuxDMX repo (one small file per system).</p>
+      <p class="hint">The downloads aren't on this copy of the app. Get LuxDMX Link{#if latest}&nbsp;{latest}{/if} from <a href={LINK_DOWNLOADS} target="_blank" rel="noopener noreferrer">the app on GitHub Pages</a> (the boxes button there, Get Link), or build it from <code>link/</code> in the LuxDMX repo.</p>
     {:else}
       {#if offer.mine.length}
         <div class="dls">
@@ -284,7 +292,7 @@
       </details>
       <p class="faint">Version {offer.m.version}. It isn't signed by Apple or Microsoft yet, which is why your system asks once.</p>
     {/if}
-    <p class="wait"><span class="dot"></span>{updating ? `Waiting for LuxDMX Link ${LINK_PYRO} or newer…` : 'Waiting for LuxDMX Link on this computer…'}</p>
+    <p class="wait"><span class="dot"></span>{updating ? `Waiting for LuxDMX Link ${latest || LINK_PYRO} or newer…` : 'Waiting for LuxDMX Link on this computer…'}</p>
   </div>
 {/snippet}
 

@@ -3024,6 +3024,13 @@ The app sees the new version come in and says "LuxDMX Link 1.6.2 is connected: u
 `Restart=always`), it says so and stops there, and the app says "came back as 1.4.0, the old one"
 rather than updated. Stop that service (or point it at the new file), then run the new file again.
 
+An older Link than the newest one is said with or without pyro in the show: the pill gets an
+**Update to 1.6.2** button (the newest is the app's own Link source, or the downloads when they
+say newer). A copy of the app without the downloads (a dev copy on localhost) points to the app on
+GitHub Pages for them. A Link older than 1.6.2 also drops the sensors' unit prefix: an
+OpenFireworks node's voltages are in millivolts (its interface doc), so the app reads them as
+that and shows *1.50 V*, not *1499 V*. Other makers' sensors are shown as their Link says them.
+
 **One window at a time.** Only one window sends to the pyro nodes. A second tab (even with another
 show) or a second browser on the same Link is refused: it says "another window is sending to the
 pyro nodes" and nothing fires from it, its shots are skipped and said. The first window keeps the

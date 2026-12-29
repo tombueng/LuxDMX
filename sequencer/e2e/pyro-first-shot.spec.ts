@@ -254,3 +254,23 @@ test('an old Link (1.4.0): said on the pill and in the checklist, Update opens t
   await expect(upd).toBeHidden();
   await expect(page.locator('.top').getByRole('button', { name: 'LuxDMX boxes: connected' })).toBeVisible();
 });
+
+// (an old Link with no pyro in the show at all: still said, with its Update; before, nothing said it
+// until a pyro node was patched, and a dev copy without the downloads didn't know the newest one)
+test('an old Link (1.4.0) and no pyro in the show: the pill offers the update to the newest one', async ({ page }) => {
+  test.setTimeout(90_000);
+  await stopLink(); await startLink(OLD);
+  await open(page, '1.4.0');
+  expect(await A(page)(() => (window as any).__luxdmx.pyro.has)).toBe(false);
+  const pill = await linkPill(page);
+  await expect(pill.getByTestId('link-update-pill')).toBeVisible();
+  const v = (await pill.getByTestId('link-update-pill').textContent())?.replace('Update to ', '').trim() ?? '';
+  expect(v).toMatch(/^1\.\d+\.\d+$/);
+  expect(v).not.toBe('1.4.0');
+  await pill.getByTestId('link-update-pill').click();
+  const upd = page.getByRole('dialog', { name: 'Update LuxDMX Link' });
+  await expect(upd.getByTestId('link-update')).toContainText(`This one is 1.4.0, the newest is ${v}`);
+  await stopLink(); await startLink();
+  await expect(page.locator('.toast')).toContainText('is connected: updated', { timeout: 20000 });
+  await expect(pill.getByTestId('link-update-pill')).toHaveCount(0);
+});
