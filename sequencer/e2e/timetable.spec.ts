@@ -41,7 +41,7 @@ test('a time that comes plays its look; a later one shows as next; switched on l
   await expect(page.locator('.toast')).toContainText('(the timetable)');
   await expect.poll(async () => (await channels(0, 8)).some((v) => v > 0)).toBe(true);
   await page.locator('.top .modes').getByRole('tab', { name: 'Live' }).click();
-  await expect(page.locator('.live .chip.nextup:not(.strobelim)')).toContainText(second);    // (by the real clock it's still a minute away)
+  await expect(page.locator('.live .chip.nextup:not(.strobelim):not(.recgo)')).toContainText(second);    // (by the real clock it's still a minute away)
   // the tablet is switched off and on again (a fresh start, not a reload): the look comes back by itself
   // (once what plays is kept: it's written with the show's save, no fixed wait; T-1)
   await stored(page);
@@ -153,14 +153,14 @@ test('a party tonight: right-click the next-up chip, skip tonight; nothing plays
   await page.locator('.top .modes').getByRole('tab', { name: 'Live' }).click();
   await page.locator('.live .tile.cue').first().click();                   // the party look
   const party = await live(page);
-  await page.locator('.live .chip.nextup:not(.strobelim)').click({ button: 'right' });
+  await page.locator('.live .chip.nextup:not(.strobelim):not(.recgo)').click({ button: 'right' });
   await page.locator('.ctx').getByRole('menuitem', { name: /Skip tonight/ }).click();
-  await expect(page.locator('.live .chip.nextup:not(.strobelim)')).toContainText('Paused till 06:00');
+  await expect(page.locator('.live .chip.nextup:not(.strobelim):not(.recgo)')).toContainText('Paused till 06:00');
   await page.evaluate((t) => { const a = (window as any).__luxdmx; a.schedLast = t - 10_000; a.runSchedule(new Date(t)); }, soon.getTime() + 3000);
   await page.waitForTimeout(300);
   expect(await live(page)).toBe(party);
   // the dialog says so, and plays it again from its menu
-  await page.locator('.live .chip.nextup:not(.strobelim)').click();
+  await page.locator('.live .chip.nextup:not(.strobelim):not(.recgo)').click();
   const dlg = page.getByRole('dialog', { name: 'Timetable' });
   await expect(dlg.getByRole('status').filter({ hasText: 'Paused until 06:00' })).toBeVisible();
   await dlg.getByRole('button', { name: 'Paused' }).click();
@@ -233,5 +233,5 @@ test('R41-4: a club night: the 04:00 row closes Saturday night on Sunday morning
   await expect.poll(() => live(page), { timeout: 10_000 }).toBe('');
   // the chip on Sunday at 03:55
   await page.clock.setFixedTime(new Date(2027, 0, 3, 3, 55));
-  await expect(page.locator('.live .chip.nextup:not(.strobelim)', { hasText: 'Everything off' }).or(page.locator('.live .chip.nextup:not(.strobelim)', { hasText: 'off' })).first()).toContainText('in 5 min', { timeout: 10_000 });
+  await expect(page.locator('.live .chip.nextup:not(.strobelim):not(.recgo)', { hasText: 'Everything off' }).or(page.locator('.live .chip.nextup:not(.strobelim):not(.recgo)', { hasText: 'off' })).first()).toContainText('in 5 min', { timeout: 10_000 });
 });
