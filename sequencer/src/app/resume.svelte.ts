@@ -10,6 +10,28 @@ import { LAST_PLAYED, PLAYING_TAB } from '../store/kept';
 import { longestFade } from '../engine/player';
 import { clockOf, pickSong, songIndex, songName, songsOf } from '../model/timeline';
 import type { app as theApp } from '../app.svelte';
+import type { Bridge } from '../output/bridge';
+
+// R50-1: a box the show was on stage with, as kept for a cold start: its address, its id (newer
+// firmware), its name and what it plays (LuxDMX Link: the nodes it found). The show only goes back
+// on stage by itself on a box that is that one.
+export type PlayedBox = { h: string; id?: string; n?: string; u?: string };
+const unisOf = (b: Bridge) => {
+  const nodes = (b as Bridge & { nodes?: { ip: string }[] }).nodes;
+  if (Array.isArray(nodes)) return nodes.map((x) => x.ip).sort().join();
+  return [...new Set([...(b.outputs ?? []).filter((o) => o.en).map((o) => o.uni), ...(b.pixels ?? [])])].sort((x, y) => x - y).join();
+};
+export function playedBox(b: Bridge): PlayedBox {
+  return { h: b.host, ...(b.boxId ? { id: b.boxId } : {}), ...(b.name ? { n: b.name } : {}), u: unisOf(b) };
+}
+// The same box: the same id when both say one (whatever the address); when one of them doesn't
+// (older firmware), the same address, name and universes. Another id at the same address is
+// another box (a friend's box on the same IP).
+export function sameBox(s: PlayedBox, b: Bridge): boolean {
+  if (s.id && b.boxId) return s.id === b.boxId;
+  if (b.idWas) return false;
+  return s.h === b.host && (s.n ?? '') === (b.name ?? '') && (s.u ?? '') === unisOf(b);
+}
 
 type App = typeof theApp;
 
@@ -45,7 +67,7 @@ export function savePlayback(app: App, now: number) {
   }
   const state = JSON.stringify({ id: app.showId, lists, ...(Object.keys(lm).length ? { lm } : {}), ...(fo.length ? { fo } : {}), fx: app.engine.liveEffects().filter((id) => !held.has(id)), gm: app.grandMaster, ...app.gmSaved(), ...(app.fxSpeed !== 1 ? { fs: app.fxSpeed } : {}), ...(app.fxSize !== 1 ? { fz: app.fxSize } : {}), ...(Object.values(app.groupMasters).some((v) => v < 1) ? { gms: app.groupMasters } : {}), bo: app.blackout,
     view: app.view, autoGo: app.autoGo, ...(app.autoHeld ? { autoHeld: true } : {}), ...(app.autoEnergy ? { autoEnergy: true } : {}), ...(app.autoHit ? { autoHit: true } : {}), music: app.music.on, goList: app.goList, quiet: app.quiet, hz: app.hazeStopAt ? app.hazeStopped : undefined, ...(app.hazeOn ? { haze: 1 } : {}), ...(app.autoMood ? { mood: app.autoMood } : {}),
-    live: app.output === 'live' ? 1 : undefined, ...app.handMade() });
+    live: app.output === 'live' ? 1 : undefined, ...(app.output === 'live' ? { boxes: app.bridges.filter((b) => b.state === 'ready' && b.held !== 'handed').map(playedBox) } : {}), ...app.handMade() });
   if (state === app.pbSaved && now - app.pbStamped < (app.timeline.playing ? 1000 : 5000)) return;
   app.pbSaved = state; app.pbStamped = now;
   // `at`: a reload comes back within seconds; a tab restored the next morning must not
@@ -164,11 +186,14 @@ export function takeOutput(app: App): Promise<boolean> {
   });
 }
 
-export function applyPlayback(app: App, p: { id: string; lists: [string, number, number, number?, (string | number)[]?, number?, number?, number?][]; fx: string[]; gm: number; gms?: unknown; bo: boolean; at?: number; view?: 'program' | 'live'; autoGo?: number; autoHeld?: boolean; autoEnergy?: boolean; autoHit?: boolean; music?: boolean; goList?: string; quiet?: boolean; hz?: string[]; live?: number; haze?: number; mood?: string }, cold: boolean) {
+export function applyPlayback(app: App, p: { id: string; lists: [string, number, number, number?, (string | number)[]?, number?, number?, number?][]; fx: string[]; gm: number; gms?: unknown; bo: boolean; at?: number; view?: 'program' | 'live'; autoGo?: number; autoHeld?: boolean; autoEnergy?: boolean; autoHit?: boolean; music?: boolean; goList?: string; quiet?: boolean; hz?: string[]; live?: number; boxes?: unknown[]; haze?: number; mood?: string }, cold: boolean) {
   // A cold start of a show that was playing on stage carries on on stage (a bar's tablet switched
   // off and on mustn't leave the chase frozen until someone finds the button); the machines stay
   // safe. A tab that was blind, or wasn't playing anything, starts blind.
-  if (cold && p.live) app.setOutput('live');
+  // R50-1: only on the box it was on stage with. It waits blind for a box to connect (app.boxUp):
+  // that box, it goes on stage; another (a friend's box at the same address, another address, a
+  // record from before boxes were kept), it stays blind and says so, with "Carry on on stage".
+  if (cold && p.live) app.awaitCarryOn(Array.isArray(p.boxes) ? p.boxes.filter((x): x is PlayedBox => !!x && typeof x === 'object' && typeof (x as PlayedBox).h === 'string') : []);
   const gone = Math.max(0, (Date.now() - (p.at ?? Date.now())) / 1000);
   for (const [id, index, master, ago, history, exact, timed, holding] of p.lists) {
     const l = app.show.cueLists.find((x) => x.id === id);

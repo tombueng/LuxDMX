@@ -311,7 +311,14 @@ export function ringsFor(total: number, rings: number): number[] {
 // `pxPerUni` says so (R39-11), and then even a strip shorter than a universe may run over several.
 export interface Span { universe: number; at: number; from: number; count: number }
 export const isWide = (m: FixtureMode | undefined) => !!m && m.channels.length > 512;
-type Patched = { universe: number; address: number; pxPerUni?: number };
+type Patched = { universe: number; address: number; pxPerUni?: number; mode?: unknown };
+// R50-6: a light whose type isn't here (a file that doesn't carry it) still takes its channels: as
+// many as its mode's name says ("12 ch", "16-channel"), else one, so the clash check sees it
+export function widthOfMissing(mode: unknown): number {
+  const m = /(\d{1,3})\s*-?\s*(?:ch\b|chan|channel)/i.exec(typeof mode === 'string' ? mode : '');
+  const n = m ? +m[1] : 1;
+  return n >= 1 && n <= 512 ? n : 1;
+}
 // (channels a pixel: the mode's channels over its cells; 1 for a mode without cells)
 export function perPixel(m: FixtureMode | undefined): number {
   const n = m?.channels.length ?? 1, cells = m ? m.channels.reduce((a, c) => Math.max(a, (c.cell ?? -1) + 1), 0) : 0;
@@ -339,7 +346,7 @@ export function pxPerUniChoices(m: FixtureMode | undefined, layout?: PixelLayout
 export const isSplit = (f: { pxPerUni?: number }, m: FixtureMode | undefined) => isWide(m) || (!!m && pxPerUniOf(f, m) !== undefined && m.channels.length > pxPerUniOf(f, m)! * perPixel(m));
 
 export function spansOf(f: Patched, m: FixtureMode | undefined): Span[] {
-  const n = m?.channels.length ?? 1;
+  const n = m?.channels.length ?? widthOfMissing(f.mode);
   if (!isSplit(f, m)) return [{ universe: f.universe, at: f.address - 1, from: 0, count: n }];
   // (a pixel that couldn't fit in a universe, a mode with a few cells over 600 channels, is no
   // pixel to keep whole: channel by channel then. Else this looped for ever, the page and the

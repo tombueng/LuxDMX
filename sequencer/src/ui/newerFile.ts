@@ -5,11 +5,15 @@ import { FormatError, FORMAT_VERSION } from '../model/format';
 import { holdUpdates, updateNow } from '../pwa';
 import { ui } from './ui.svelte';
 
-export const isNewer = (e: unknown): e is FormatError => e instanceof FormatError && !!e.needs;
+export const isNewer = (e: unknown): e is FormatError => e instanceof FormatError && (!!e.needs || !!e.features?.length);
 
 // what the refusal says
 export function newerText(name: string, needs: string, held = ui.holdUpdates) {
   return `"${name}" was made with a newer LuxDMX Sequencer (it needs format ${needs}, this one reads ${FORMAT_VERSION}). Nothing here changed. To open it, ${held ? 'switch off Stay on this version and update' : 'update this one'} (best after the show), or open it on the laptop it was made on.`;
+}
+// a file that needs features this version doesn't have (R50-7): said like the newer format
+export function featuresText(name: string, features: string[], held = ui.holdUpdates) {
+  return `"${name}" uses ${features.length === 1 ? 'a feature' : 'features'} this LuxDMX Sequencer doesn't have (${features.join(', ')}): it was made with a newer one. Nothing here changed. To open it, ${held ? 'switch off Stay on this version and update' : 'update this one'} (best after the show), or open it on the laptop it was made on.`;
 }
 export const updateLabel = () => (ui.holdUpdates ? 'Stop staying, update now' : 'Update now');
 

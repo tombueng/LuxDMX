@@ -16,8 +16,11 @@ import { CELL_ATTRS, CELL_MOVES, type CellValues, type Color, type FixtureType, 
 import { capsOf, kindOf, modeOf, type FixtureKind } from './library';
 import { resolveValues } from '../engine/resolve';
 import { NEAR, byPlace } from './fitRig';
+import { rangeOf, type Range } from './aim';
 
-export interface LookLight { name: string; kind: FixtureKind; x: number; y: number; groups: string[]; cells: number; values: Values }
+// range: a head's pan/tilt range in degrees as it was kept (R50-5: put on another head by angle;
+// a look kept before doesn't say, its positions go over as they are)
+export interface LookLight { name: string; kind: FixtureKind; x: number; y: number; groups: string[]; cells: number; values: Values; range?: Range }
 export interface MyLook { id: string; name: string; made: string; from: string; fade: number; lights: LookLight[] }
 
 // what a look carries from light to light (numbers 0..1 that mean the same on any light that has them)
@@ -57,7 +60,8 @@ export function lookFrom(show: Show, values: Record<string, Values>, typeOf: (id
     if (LEFT_OUT.includes(kind)) continue;
     const v = carried(values[f.id], f.id, presets);
     if (!Object.keys(v).length) continue;
-    lights.push({ name: f.name, kind, x: f.x, y: f.y, groups: show.groups.filter((g) => g.fixtures.includes(f.id)).map((g) => g.name), cells: capsOf(m).cells, values: v });
+    const r = capsOf(m).position ? rangeOf(f, typeOf(f.typeId)) : undefined;
+    lights.push({ name: f.name, kind, x: f.x, y: f.y, groups: show.groups.filter((g) => g.fixtures.includes(f.id)).map((g) => g.name), cells: capsOf(m).cells, values: v, ...(r && (r.pan || r.tilt) ? { range: r } : {}) });
   }
   return { id: o.id, name: o.name.trim().slice(0, 80) || 'A look', made: o.made ?? new Date().toISOString(), from: show.meta.name, fade: Math.max(0, Math.min(60, o.fade || 0)), lights };
 }
@@ -113,11 +117,18 @@ export function mendLook(x: unknown): MyLook | undefined {
     const v = carried(r.values as Values, '', new Map());
     if (!Object.keys(v).length) continue;
     lights.push({ name: typeof r.name === 'string' ? r.name.slice(0, 80) : '', kind: r.kind as FixtureKind, x: num(r.x) ? clamp01(r.x) : 0.5, y: num(r.y) ? clamp01(r.y) : 0.5,
-      groups: Array.isArray(r.groups) ? r.groups.filter((g): g is string => typeof g === 'string').slice(0, 20).map((g) => g.slice(0, 60)) : [], cells: num(r.cells) ? Math.max(0, Math.min(16384, Math.round(r.cells))) : 0, values: v });
+      groups: Array.isArray(r.groups) ? r.groups.filter((g): g is string => typeof g === 'string').slice(0, 20).map((g) => g.slice(0, 60)) : [], cells: num(r.cells) ? Math.max(0, Math.min(16384, Math.round(r.cells))) : 0, values: v, ...rangeIn(r.range) });
   }
   if (!lights.length) return undefined;
   return { id: o.id.slice(0, 60), name: o.name.trim().slice(0, 80) || 'A look', made: typeof o.made === 'string' && !Number.isNaN(Date.parse(o.made)) ? o.made : new Date(0).toISOString(),
     from: typeof o.from === 'string' ? o.from.slice(0, 120) : '', fade: num(o.fade) ? Math.max(0, Math.min(60, o.fade)) : 0, lights };
+}
+// (degrees a head turns: a sane number or nothing)
+const deg = (x: unknown) => (num(x) && x > 0 && x <= 1080 ? x : 0);
+function rangeIn(x: unknown): { range?: Range } {
+  if (!x || typeof x !== 'object') return {};
+  const o = x as Record<string, unknown>, r = { pan: deg(o.pan), tilt: deg(o.tilt) };
+  return r.pan || r.tilt ? { range: r } : {};
 }
 export const LOOKS_FORMAT = 'luxdmx-looks';
 export const looksFileText = (looks: MyLook[]) => JSON.stringify({ format: LOOKS_FORMAT, version: 1, looks }, null, 2);

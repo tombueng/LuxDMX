@@ -222,7 +222,7 @@ export function fireNow(app: App, w: Widget, down: boolean, at?: number) {
     case 'song':
       // the set list on stage: Play / pause, Next song, Next part, Hold this part (a tap, a key, a pedal)
       if (!down) return;
-      if (w.do === 'next') app.nextSong(); else if (w.do === 'part') app.nextPart(); else if (w.do === 'hold') app.holdPart(); else app.songPlay();
+      if (w.do === 'next') app.nextSong(); else if (w.do === 'part') app.nextPart(); else if (w.do === 'hold') app.holdPart(); else if (w.do === 'play') app.songPlay();   // (a newer app's: nothing, R50-3)
       return;
     case 'special':
       // Blinder: every light full white while held. Drop: that, plus the strobes going and a fog

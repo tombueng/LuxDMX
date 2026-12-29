@@ -35,6 +35,7 @@ export class Bridge {
   // R44-A: which box this is, whatever its address and name (its factory MAC as 12 hex digits, from
   // newer firmware; '' when its page doesn't say). Kept from the last time like the name.
   boxId = '';
+  idWas = '';          // R50-1: the id this address had before, when another box answered there now (read once)
   ip = '';             // the box's own address (what a phone can reach when the name doesn't resolve there)
   fps = 0;
   drops = 0;
@@ -138,7 +139,9 @@ export class Bridge {
       case 'ready':
         this.outputs = m.outputs ?? []; this.pixels = Array.isArray(m.pixels) ? m.pixels.filter(Number.isInteger) : []; this.ports = portsOf(m.pixelPorts); this.name = m.name ?? ''; this.ip = typeof m.ip === 'string' ? m.ip : ''; this.sent.clear(); this.adopting = false;
         // (an older box page says no boxId, or ''; then the last one known stays, it's still that box's)
-        { const id = boxIdOf(m.boxId); if (id) { this.boxId = id; BOX_ID.of(this.host).set(id); } }
+        // R50-1: another id than the one kept for this address is another box (a friend's box at the
+        // same IP), never taken silently for the old one: `idWas` says it once (app.boxUp)
+        { const id = boxIdOf(m.boxId); if (id) { if (this.boxId && this.boxId !== id) this.idWas = this.boxId; this.boxId = id; BOX_ID.of(this.host).set(id); } }
         // kept for this tab: a popup taken back after a reload doesn't say it again
         BOX_INFO.of(this.host).set({ outputs: this.outputs, pixels: this.pixels, ports: this.ports, name: this.name, ip: this.ip });
         if (this.name) BOX_NAME.of(this.host).set(this.name);

@@ -38,7 +38,10 @@ export function emptyShow(name = 'New show'): Show {
 }
 
 // `needs`: the file is from a newer version of the app (the format it needs to be read), R32-14
-export class FormatError extends Error { constructor(message: string, readonly needs?: string) { super(message); } }
+// `features`: it needs features this version doesn't have (R50-7)
+export class FormatError extends Error { constructor(message: string, readonly needs?: string, readonly features?: string[]) { super(message); } }
+// a newer file this older app saved says so in its extensions (FORMAT.md, "A newer file")
+export const OLDER_MARK = 'org.luxdmx.savedByOlder';
 
 // Migrations from each version to the next. Each takes the file as parsed JSON and returns it one
 // version newer. Add one entry per format change; never edit an old one.
@@ -150,9 +153,16 @@ export function upgrade(raw: any, notes: string[] = []): Show {
     throw new FormatError(`made with a newer version (needs format ${raw.minReaderVersion}, this app reads ${FORMAT_VERSION})`, String(raw.minReaderVersion));
   if (!Array.isArray(raw.requiredFeatures)) raw.requiredFeatures = [];
   const unknown = raw.requiredFeatures.filter((f: unknown) => !KNOWN_FEATURES.includes(f as string));
-  if (unknown.length) throw new FormatError(`needs features this version doesn't have: ${unknown.join(', ')}`);
+  if (unknown.length) throw new FormatError(`needs features this version doesn't have: ${unknown.join(', ')}`, undefined, unknown.map(String));
   for (const m of MIGRATIONS) if (semverCmp(ver(raw.formatVersion), m.from) === 0) { raw = m.run(raw); raw.formatVersion = m.to; }
-  return mendShow(raw, notes, emptyShow());
+  // R50-3: a newer file keeps its newer values (mend), and its number: a newer app mustn't redo its
+  // upgrades. It's marked as saved by this older one (OLDER_MARK), so the newer app knows to check
+  // what this one couldn't keep. A file of this version or older drops a mark it may still have.
+  const newer = semverCmp(ver(raw.formatVersion), FORMAT_VERSION) > 0 ? ver(raw.formatVersion) : '';
+  const s = mendShow(raw, notes, emptyShow(), newer);
+  if (newer) s.extensions[OLDER_MARK] = { formatVersion: FORMAT_VERSION, app: APP };
+  else delete s.extensions[OLDER_MARK];
+  return s;
 }
 
 // own keys "__proto__" anywhere in a parsed file, taken out (how many): the one name an assignment

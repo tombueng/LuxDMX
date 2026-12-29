@@ -61,6 +61,10 @@ function emitters(o: Float64Array, at: number, P: Plan, v: Resolved, cv?: Resolv
   if (amber === undefined && P.hasAmber && r > 0 && g > 0 && g <= r) {
     amber = Math.min(r, g / AMBER_G); r -= amber; g = Math.max(0, g - amber * AMBER_G);
   }
+  // R50-2: white or amber set by hand on a light without that LED: made from its colours, as UV
+  // is (a "Warm white" look from RGBW PARs played dark on an RGB PAR). A light with the LED is untouched.
+  if (white !== undefined && white > 0 && !P.hasWhite) { r = Math.min(1, r + white); g = Math.min(1, g + white); b = Math.min(1, b + white); }
+  if (amber !== undefined && amber > 0 && !P.hasAmber) { r = Math.min(1, r + amber); g = Math.min(1, g + amber * AMBER_G); }
   const uv = cv?.uv ?? v.uv ?? 0;
   // UV on a light without it: a deep violet on its colours instead of nothing
   if (uv > 0 && !P.hasUv) { r = Math.max(r, VIOLET.r * uv); g = Math.max(g, VIOLET.g * uv); b = Math.max(b, VIOLET.b * uv); }

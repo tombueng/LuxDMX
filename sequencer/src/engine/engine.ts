@@ -847,7 +847,7 @@ export class Engine {
     const want = fids.filter((fid) => ps.some((p) => p.fading(fid, now) || p.marked(fid)));
     if (!want.length) return out;
     const modes = this.modesOf(show);
-    const order = ps.map((p) => ({ p, prio: PRIO[this.list(p.id)?.priority ?? 'normal'], look: p.settledLook() }))
+    const order = ps.map((p) => ({ p, prio: (PRIO[this.list(p.id)?.priority as keyof typeof PRIO] ?? PRIO.normal), look: p.settledLook() }))
       .sort((a, b) => a.prio - b.prio || a.p.stamp - b.p.stamp);
     for (const fid of want) {
       let s: Resolved = { ...DARK, color: { ...DARK.color! } }, lvl = 0, plainLvl = 0;
@@ -984,7 +984,7 @@ export class Engine {
     }
 
     const order = [...this.players.values()].filter((p) => p.running)
-      .map((p) => ({ p, prio: PRIO[this.list(p.id)?.priority ?? 'normal'] }))
+      .map((p) => ({ p, prio: (PRIO[this.list(p.id)?.priority as keyof typeof PRIO] ?? PRIO.normal) }))
       .sort((a, b) => a.prio - b.prio || a.p.stamp - b.p.stamp);
 
     const stage: Record<string, Resolved> = {};

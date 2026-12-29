@@ -12,7 +12,7 @@ import { mendLook, type MyLook } from './model/lookLib';
 import { freezeGroupNumbers, nextGroupNumber } from './model/groupnum';
 import { focusEntry, focusOf, hangOf, putFocus, putHang, putRoom, roomOf, sameHang } from './model/venueKeep';
 import { positionsToPresets, type PositionPass } from './model/positionPresets';
-import { DEFAULT_PRIO, setOutputs } from './output/wire';
+import { DEFAULT_PRIO, knownProtos, setOutputs } from './output/wire';
 import { cleanHost, hostProblem } from './model/host';
 import { mendPastedCue, parseShow, serializeShow, FORMAT_VERSION, type ShowHead } from './model/format';
 import { lightOf, matchLights, mergeInto, planPresets, presetRefs, remapRefs, type LightOf, type MergePlan } from './model/bring';
@@ -85,6 +85,9 @@ import { openPaper } from './export/paper';
 import { LOST } from './store/kept';
 import { pickBackup } from './ui/pickBackup';
 import { countStart, type Moment as KeepMoment } from './store/keepStorage';
+import type { PlayedBox } from './app/resume.svelte';
+import { aimAt, aimValues, rangeOf, scaleBetween } from './model/aim';
+import { madeFrom, madeFromSaid } from './model/madeFrom';
 import { LIGHTS_EARLY, MIDI_CLOCK, MIDI_CLOCK_DEV, MIDI_PC_SONG, CURRENT_SHOW, TAB_SHOW, FILE_SAVED, HELD, LEFT_IN_LIVE, LIVING_ROOM, OUTPUT_LOCKED_LIVE, OUTPUT_TAB, SCHEDULE_LOOKED, UNDO_TAB, WAS_ARMED, BOX_HANDED, BOX_SCOPE, MY_LOOKS, LOOK_ON } from './store/kept';
 import { Senders } from './app/boxShare.svelte';
 import { Guest } from './app/guest.svelte';
@@ -997,7 +1000,15 @@ class App {
   private frozen: Map<number, Uint8Array> | null = null;
   private frozenDark: Map<number, Uint8Array> | null = null;   // the same with every light off (Blackout)
   private lastSent: Map<number, Uint8Array> | null = null;
-  setOutput(o: 'live' | 'blind') {
+  // R50-1: on stage without anyone here saying so (a cold start carrying on, a locked show after a
+  // power cut). A box that isn't the one it played on then puts it back blind. Any Go on stage or
+  // Blind by hand settles it.
+  unconfirmedLive = !(OUTPUT_TAB.get() === 'live' && reloaded()) && OUTPUT_LOCKED_LIVE.get();
+  // a cold start that was on stage, waiting blind for its box (resume.applyPlayback, boxUp)
+  carryOn: { boxes: PlayedBox[] } | null = null;
+  setOutput(o: 'live' | 'blind', unconfirmed = false) {
+    if (!unconfirmed) { this.carryOn = null; this.unconfirmedLive = false; }
+    else if (o === 'live') this.unconfirmedLive = true;
     if (o === this.output) return;
     // (handed over: nothing goes on stage by itself, a timetable or a restart neither; Take it back)
     if (o === 'live' && this.handedOver) { this.sayHandedOver(); return; }
@@ -1567,7 +1578,7 @@ class App {
   fxSpeed = $state(1);               // the FX speed fader (1: as made), the live page's
   fxSize = $state(1);                // the FX size fader
   othersPlay = $state(false);        // another tab plays this show (this one stays quiet)
-  applyPlayback(p: { id: string; lists: [string, number, number, number?, (string | number)[]?, number?, number?, number?][]; fx: string[]; gm: number; gms?: unknown; bo: boolean; at?: number; view?: 'program' | 'live'; autoGo?: number; autoHeld?: boolean; autoEnergy?: boolean; autoHit?: boolean; music?: boolean; goList?: string; quiet?: boolean; hz?: string[]; live?: number; haze?: number; mood?: string }, cold: boolean) { return resume.applyPlayback(this, p, cold); }
+  applyPlayback(p: { id: string; lists: [string, number, number, number?, (string | number)[]?, number?, number?, number?][]; fx: string[]; gm: number; gms?: unknown; bo: boolean; at?: number; view?: 'program' | 'live'; autoGo?: number; autoHeld?: boolean; autoEnergy?: boolean; autoHit?: boolean; music?: boolean; goList?: string; quiet?: boolean; hz?: string[]; live?: number; boxes?: unknown[]; haze?: number; mood?: string }, cold: boolean) { return resume.applyPlayback(this, p, cold); }
 
   // ---- the timetable (model/schedule.ts), looked at every few seconds while the app is open.
   // It plays the latest entry whose time came since it last looked. When it last looked is kept per
@@ -1830,7 +1841,7 @@ class App {
     // (handed over, R32-2: nothing at all, to any box)
     const silent = this.quiet || this.handedOver || (this.output !== 'live' && !blindOut);
     const linkDev = this.show.outputs.devices.find((d) => d.host === LINK);
-    this.thread.sync(this.engine, this.show, silent, blindOut, this.bridges, linkDev?.proto ?? 'artnet', linkDev?.protos);
+    this.thread.sync(this.engine, this.show, silent, blindOut, this.bridges, linkDev?.proto ?? 'artnet', knownProtos(linkDev?.protos));
     // (nothing from this page reaches a box: the thread serves every one that's there, or nothing goes
     // out; and how late the thread itself is)
     const safe = silent || this.bridges.every((b) => b.state !== 'ready' || this.thread.serves(b));
@@ -1955,7 +1966,7 @@ class App {
     if (this.liveBpm !== null || this.liveHaze !== null) this.keepLiveTempo();
     // (before an action: what it changes comes right after this, so the output thread gets the show
     // with the next frame; from the save timer the text made here is the show as it is)
-    if (!fromTimer) this.thread.showChanged();
+    if (!fromTimer) { this.thread.showChanged(); this.swapped.clear(); }
     if (fromTimer && this.holdUndo) return;
     this.savePending = false;
     clearTimeout(this.dirtyTimer);
@@ -2496,11 +2507,23 @@ class App {
     this.engine.refresh();
     this.markDirty(0);
   }
-  // (positions a swapped head can't reach: said once, after the swap)
+  // (positions a swapped head can't reach: said once, after the swap; and the white or amber made
+  // from the colours of a light that hasn't that LED, R50-2)
   private sayOutOfRange() {
-    const n = this.outOfRange;
+    const n = this.outOfRange, made = this.madeFromSwapped();
     this.outOfRange = 0;
-    if (n) ui.toast(`${n} position${n === 1 ? '' : 's'} in the looks ${n === 1 ? 'is' : 'are'} past what the new head can reach: ${n === 1 ? 'it goes' : 'they go'} as far as it can`, 7000);
+    const said = [n ? `${n} position${n === 1 ? '' : 's'} in the looks ${n === 1 ? 'is' : 'are'} past what the new head can reach: ${n === 1 ? 'it goes' : 'they go'} as far as it can` : '', made ? made[0].toUpperCase() + made.slice(1) : ''].filter(Boolean);
+    if (said.length) ui.toast(said.join('. '), 7000);
+  }
+  // R50-2: the lights swapped since the last step began (swapType), and what of their looks is made
+  // from their colours now: "white made from RGB on 3 lights" ('' nothing)
+  private swapped = new Set<string>();
+  madeFromSwapped(): string { const ids = [...this.swapped]; this.swapped.clear(); return this.madeFromOn(ids); }
+  madeFromOn(ids: Iterable<string>, looks?: Record<string, Values>[]): string {
+    const want = new Set(ids), lights = this.show.fixtures.filter((f) => want.has(f.id)).map((f) => ({ id: f.id, mode: modeOf(this.types.get(f.typeId), f.mode) }));
+    if (!lights.length) return '';
+    const all = looks ?? [...this.show.cueLists.flatMap((l) => l.cues.map((c) => c.values)), ...this.show.presets.flatMap((p) => p.perFixture ? [p.perFixture] : []), this.programmer];
+    return madeFromSaid(madeFrom(lights, all));
   }
   // Another type or mode for a light, everywhere its values are. Its looks as they were (and its name
   // and own pan/tilt range) are kept with every venue that has it as it was, and put back when one of
@@ -2509,6 +2532,7 @@ class App {
   // is on (a venue puts back its own version there), before what's kept is worked out.
   swapType(f: Fixture, t: FixtureType, mode: string, rename = false, then?: () => void) {
     const before = this.lightSnap(f), was = this.kindNow(f), oldType = f.typeId, oldMode = f.mode;
+    this.swapped.add(f.id);
     this.retype(f, t, mode);
     if (rename) this.nameForKind(f, was, t);
     then?.();
@@ -2525,8 +2549,8 @@ class App {
     const t = this.types.get(typeId), m = modeOf(t, mode)?.name ?? mode;
     return (this.show.venues ?? []).filter((v) => { const p = v.patch[id]; return !!p && p.t === typeId && (p.m === undefined || p.m === mode || (modeOf(t, p.m)?.name ?? p.m) === m); });
   }
-  private keepFor(f: Fixture, oldType: string, oldMode: string, before: LightSnap) {
-    const vs = this.venuesWith(f.id, oldType, oldMode);
+  private keepFor(f: Fixture, oldType: string, oldMode: string, before: LightSnap, only?: Venue[]) {
+    const vs = only ?? this.venuesWith(f.id, oldType, oldMode);
     if (!vs.length) return;
     const after = this.lightSnap(f), out: Record<string, KeptSlot> = {};
     for (const key of new Set([...before.slots.keys(), ...after.slots.keys()])) {
@@ -2596,25 +2620,31 @@ class App {
     const moved = from && to && from !== to ? channelMap(from, to) : undefined;
     const c = capsOf(to);
     // (cells the new type has too stay: a ring of 24 for another ring of 24)
-    const fit = (v: Values | undefined) => { if (!v) return; const cells = v.cells, raw = v.raw; this.fitValues(v, c);
-      if (moved && raw) { const r: Record<number, number> = {}; for (const [k, x] of Object.entries(raw)) { const n = moved.get(+k); if (n !== undefined) r[n] = x; } if (Object.keys(r).length) v.raw = r; } if (cells && c.cells > 1) { const kept = Object.fromEntries(Object.entries(cells).filter(([k]) => +k < c.cells)); if (Object.keys(kept).length) v.cells = rawCellMap(kept); } };
+    const fit = (v: Values | undefined) => this.refit(v, c, moved);
     for (const l of this.show.cueLists) for (const q of l.cues) fit(q.values[id]);
     for (const p of this.show.presets) fit(p.perFixture?.[id]);
     fit(this.programmer[id]);
     if (this.cellSel[id]) this.cellSel = {};                 // (its picked cells were the old type's)
     if (scale && capsOf(to).position) this.rescaleAim(id, scale);
   }
+  // One light's values made for another type or mode, for this one (retype, Bring in): fitValues,
+  // channels set by number to the same channel in the new mode (`moved`, the same type only), the
+  // cells the new type has too.
+  private refit(v: Values | undefined, c: ReturnType<typeof capsOf>, moved?: Map<number, number>) {
+    if (!v) return;
+    const cells = v.cells, raw = v.raw;
+    this.fitValues(v, c);
+    if (moved && raw) { const r: Record<number, number> = {}; for (const [k, x] of Object.entries(raw)) { const n = moved.get(+k); if (n !== undefined) r[n] = x; } if (Object.keys(r).length) v.raw = r; }
+    if (cells && c.cells > 1) { const kept = Object.fromEntries(Object.entries(cells).filter(([k]) => +k < c.cells)); if (Object.keys(kept).length) v.cells = rawCellMap(kept); }
+  }
   // pan/tilt of one light by k around the middle (another range): cues, presets, the programmer; a
   // position preset shared by every head gets this one's own value. How many fell off the new range
   private outOfRange = 0;
   private rescaleAim(id: string, k: { pan: number; tilt: number }) {
-    const conv = (x: number, kk: number) => { const y = 0.5 + (x - 0.5) * kk; if (y < -1e-6 || y > 1 + 1e-6) this.outOfRange++; return +Math.min(1, Math.max(0, y)).toFixed(6); };
-    const one = (v: { pan?: unknown; tilt?: unknown } | undefined) => {
-      if (!v) return;
-      if (typeof v.pan === 'number' && k.pan !== 1) v.pan = conv(v.pan, k.pan);
-      if (typeof v.tilt === 'number' && k.tilt !== 1) v.tilt = conv(v.tilt, k.tilt);
-    };
-    const each = (v: Values | undefined) => { one(v); for (const c of Object.values(v?.cells ?? {})) one(c as { pan?: unknown; tilt?: unknown }); };
+    // (model/aim.ts: the same conversion Bring in and My looks use, R50-5)
+    const beyond = () => this.outOfRange++;
+    const conv = (x: number, kk: number) => aimAt(x, kk, beyond);
+    const each = (v: Values | undefined) => aimValues(v, k, beyond);
     const used = new Set<string>();
     const refs = (v: Values | undefined) => { for (const a of ['pan', 'tilt'] as const) { const r = v?.[a]; if (r && typeof r === 'object' && 'preset' in r) used.add(r.preset); } };
     for (const l of this.show.cueLists) for (const q of l.cues) { each(q.values[id]); refs(q.values[id]); }
@@ -2666,8 +2696,15 @@ class App {
   // R27-7); the lights mapped to none go, with what they did; the house's lights no guest light plays
   // come in too (dark in the guest's looks), so the patch is the house's. The house's room comes along
   // (the plan's places mean the same). One Undo. What a house light can't do is said.
-  fitToRig(house: Show, map: Record<string, string>, addRest = true): { carried: number; left: string[]; lost: string[]; added: number } {
+  // R50-4: the show's own patch is kept as a venue first ("Home", or the venue it's at), the house's
+  // is saved as one after (its name), so going back is one pick (Fixtures, Venue, or the message's
+  // button); the lights left out are not here tonight, kept with their looks, unless `leftOut` says
+  // to take them out (the dialog asks first).
+  fitToRig(house: Show, map: Record<string, string>, addRest = true, leftOut: 'absent' | 'remove' = 'absent'): { carried: number; left: string[]; lost: string[]; added: number; made: string; home: { id: string; name: string }; there: { id: string; name: string } } {
     this.checkpoint();
+    const cur = this.show.venues?.find((v) => v.id === this.show.venue);
+    const homeId = cur && !this.venueChanged(cur.id) ? cur.id : this.putVenue(this.freeVenue('Home'));
+    const homeV = this.show.venues!.find((v) => v.id === homeId)!, homeName = homeV.name;
     const hf = new Map(house.fixtures.map((f) => [f.id, f]));
     const typeOfHouse = (id: string) => house.fixtureTypes.find((t) => t.id === id) ?? this.types.get(id);
     const lost: string[] = [], left: string[] = [];
@@ -2683,6 +2720,8 @@ class App {
       if (!h) continue;
       const tid = typeHere(h.typeId), to = tid ? this.types.get(tid) : undefined;
       if (!to) continue;
+      // (what it was at home, kept with Home whatever changes: the type, the range, R50-4)
+      const before0 = this.lightSnap(f), type0 = f.typeId, mode0 = f.mode;
       const miss = fitLosses(this.show, f, h, to);
       if (miss.length) lost.push(`${f.name}: ${miss.join(', ')}`);
       // (positions by their angle: the guest's head's range against the house light's own, or its
@@ -2699,14 +2738,15 @@ class App {
       f.universe = h.universe; f.address = h.address;
       putHang(f, hangOf(h));
       for (const a of ['panDeg', 'tiltDeg'] as const) { if (h[a]) f[a] = h[a]; else delete f[a]; }
+      if (homeV) this.keepFor(f, type0, mode0, before0, [homeV]);
       mapped.add(h.id); carried++;
     }
     const out = this.show.fixtures.filter((f) => !map[f.id] || !hf.has(map[f.id]));
     for (const f of out) left.push(f.name);
-    if (out.length) {
+    if (out.length && leftOut === 'remove') {
       const gone = new Set(out.map((f) => f.id));
       for (const id of gone) this.removeFixture(id);
-    }
+    } else for (const f of out) f.absent = true;
     let added = 0;
     if (addRest) for (const h of house.fixtures) {
       if (mapped.has(h.id)) continue;
@@ -2721,10 +2761,13 @@ class App {
     numberFixtures(this.show.fixtures);
     this.prune();
     this.pointAtWhatIs();
+    const made = this.madeFromSwapped();
+    // (the house's rig as a venue of its own: back and forth is one pick each way)
+    const thereName = this.freeVenue((house.meta.name || 'The house').trim().slice(0, 60)), thereId = this.putVenue(thereName);
     this.sayOutOfRange();
     this.engine.refresh();
     this.markDirty(0);
-    return { carried, left, lost, added };
+    return { carried, left, lost, added, made, home: { id: homeId, name: homeName }, there: { id: thereId, name: thereName } };
   }
   // A seasonal copy takes its main show's patch (R38-10, model/variant.ts; ui/PatchFrom.svelte): the
   // main show's lights as they're set up there (another type or mode refits their looks as a type
@@ -2779,14 +2822,33 @@ class App {
   // Bring in from another show (R43-10, model/bring.ts): its lists, effects and Live pages with the
   // presets and groups they need, its lights found here by what they are. One Undo takes it back.
   // Nothing plays: the lists come in stopped.
-  bringIn(theirs: Show, plan: MergePlan): { lists: number; effects: number; pages: number } {
-    if (this.guest.refuse('lists')) return { lists: 0, effects: 0, pages: 0 };
+  // A light found here that is another model than theirs (by name: another type, another range)
+  // gets its values the way a type swap gives them (R50-5): positions by their angle, colours refitted,
+  // raw channels only onto the same channel of another mode of the same type. What it can't show of
+  // white or amber is made from its colours (R50-2), said in `made`; `beyond`: positions past its reach.
+  bringIn(theirs: Show, plan: MergePlan): { lists: number; effects: number; pages: number; made: string; beyond: number } {
+    if (this.guest.refuse('lists')) return { lists: 0, effects: 0, pages: 0, made: '', beyond: 0 };
     this.checkpoint();
-    mergeInto(this.show, JSON.parse(JSON.stringify({ ...plan, lights: undefined })) as MergePlan);
+    const copy = JSON.parse(JSON.stringify({ ...plan, lights: undefined })) as MergePlan;
+    const theirsOf = new Map([...plan.lights.map].map(([t, h]) => [h, theirs.fixtures.find((f) => f.id === t)]));
+    let beyond = 0;
+    const fit = (id: string, v: Values | undefined) => {
+      const tf = theirsOf.get(id), hf = this.show.fixtures.find((f) => f.id === id);
+      if (!v || !tf || !hf) return;
+      const tt = theirs.fixtureTypes.find((t) => t.id === tf.typeId) ?? this.types.get(tf.typeId), ht = this.types.get(hf.typeId);
+      const from = modeOf(tt, tf.mode), to = modeOf(ht, hf.mode), c = capsOf(to);
+      if (capsOf(from).position && c.position) { const k = scaleBetween(rangeOf(tf, tt), rangeOf(hf, ht)); if (k) aimValues(v, k, () => beyond++); }
+      if (tf.typeId !== hf.typeId) this.refit(v, c);
+      else if (from && to && from !== to) this.refit(v, c, channelMap(from, to));
+    };
+    for (const l of copy.lists.add) for (const q of l.cues) for (const [id, v] of Object.entries(q.values)) fit(id, v);
+    for (const p of copy.presets.add) for (const [id, v] of Object.entries(p.perFixture ?? {})) fit(id, v);
+    mergeInto(this.show, copy);
+    const made = this.madeFromOn(new Set(copy.lists.add.flatMap((l) => l.cues.flatMap((q) => Object.keys(q.values)))), copy.lists.add.flatMap((l) => l.cues.map((q) => q.values)));
     this.thread.showChanged();
     this.engine.refresh();
     this.markDirty(0);
-    return { lists: plan.lists.add.length, effects: plan.effects.add.length, pages: plan.pages.add.length };
+    return { lists: plan.lists.add.length, effects: plan.effects.add.length, pages: plan.pages.add.length, made, beyond };
   }
   // A light that becomes another kind (a PAR replaced by a flame projector) gets that kind's name, so
   // "Armed: PAR 4 can fire now" doesn't name a PAR. Another PAR for a PAR keeps its name.
@@ -3567,8 +3629,8 @@ class App {
   forgetLook(id: string) { return mine.forgetLook(this, id); }
   addLooks(looks: MyLook[]): number { return mine.addLooks(this, looks); }
   exportLooks(ids: string[]) { return mine.exportLooks(this, ids); }
-  lookHere(id: string): { values: Record<string, Values>; none: string[] } | undefined { return mine.lookHere(this, id); }
-  insertLook(id: string, listId?: string): { list: string; cue: string; lights: number; none: string[] } | undefined { return mine.insertLook(this, id, listId); }
+  lookHere(id: string): { values: Record<string, Values>; none: string[]; made: string } | undefined { return mine.lookHere(this, id); }
+  insertLook(id: string, listId?: string): { list: string; cue: string; lights: number; none: string[]; made: string } | undefined { return mine.insertLook(this, id, listId); }
   lookToProgrammer(id: string): number { return mine.lookToProgrammer(this, id); }
   // A show file's own types that My fixtures doesn't have (R34-8): in that show only, offered once in a
   // warning that stays a while (Keep in My fixtures). The manager (ui/MyFixtures.svelte) has them too.
@@ -3681,6 +3743,12 @@ class App {
   // ---- venues: the same show on another rig (where each light is, or that it isn't there), one pick
   saveVenue(name: string, id?: string): string {
     this.checkpoint();
+    const vid = this.putVenue(name, id);
+    this.markDirty(0);
+    return vid;
+  }
+  // (the patch as a venue, in the step that's under way: no undo step of its own)
+  private putVenue(name: string, id?: string): string {
     const patch: Venue['patch'] = {};
     for (const f of this.show.fixtures) patch[f.id] = { u: f.universe, a: f.address, t: f.typeId, m: f.mode, ...(f.absent ? { absent: true as const } : {}), h: hangOf(f) };
     if (!this.show.venues) this.show.venues = [];
@@ -3695,13 +3763,19 @@ class App {
     const focus = focusOf(this.show);
     if (focus) v.focus = focus; else delete v.focus;
     this.show.venue = v.id;
-    this.markDirty(0);
     return v.id;
+  }
+  // a venue name not taken: "Home", "Home 2"...
+  private freeVenue(name: string) {
+    const taken = new Set((this.show.venues ?? []).map((v) => v.name.trim().toLowerCase()));
+    if (!taken.has(name.toLowerCase())) return name;
+    for (let k = 2; ; k++) if (!taken.has(`${name} ${k}`.toLowerCase())) return `${name} ${k}`;
   }
   // (a light the venue doesn't know, added since, stays as it is: said, so nobody's surprised)
   // venueMissing: the lights whose type there isn't in this show (a hand edit, a type deleted): not
   // here tonight at that venue, said by the caller (R27-12)
   venueMissing: string[] = [];
+  venueMade = '';           // (R50-2: what of the looks is made from the colours there, said by the caller)
   useVenue(id: string): number {
     const v = this.show.venues?.find((x) => x.id === id);
     if (!v) return 0;
@@ -3724,6 +3798,14 @@ class App {
         this.swapType(f, t, p.m ?? '', false, () => { if (back) this.restoreKept(f.id, back); });
         // (put back: the copies of it in every venue with this model are spent)
         for (const w of this.venuesWith(f.id, f.typeId, f.mode)) if (w.kept?.[f.id]) { delete w.kept[f.id]; if (!Object.keys(w.kept).length) delete w.kept; }
+      } else if (v.kept?.[f.id]) {
+        // (the same model with its looks as they were there: a head of another range at the club, its
+        // positions by angle, R50-4. The other venues with this model keep what it had, their way back)
+        const before = this.lightSnap(f), back = v.kept[f.id];
+        this.restoreKept(f.id, back);
+        delete v.kept[f.id]; if (!Object.keys(v.kept).length) delete v.kept;
+        const others = this.venuesWith(f.id, f.typeId, f.mode).filter((w) => w.id !== v.id);
+        if (others.length) this.keepFor(f, f.typeId, f.mode, before, others);
       }
       if (p.absent) f.absent = true; else delete f.absent;
       // (how it hangs there: a venue saved before 1.4 doesn't say, the light stays as it hangs, R27-5)
@@ -3733,6 +3815,7 @@ class App {
     // (the venue's own focus: its position presets as they were there; a preset made since stays, R27-1)
     if (v.focus) for (const pr of this.show.presets) { const k = v.focus[pr.id]; if (k && pr.kind === 'position') putFocus(pr, k); }
     this.outOfRange = 0;              // (the way back puts each venue's own positions back)
+    this.venueMade = this.madeFromSwapped();
     this.show.venue = v.id;
     this.engine.refresh();
     this.markDirty(0);
@@ -3988,7 +4071,8 @@ class App {
     const status = l && isPlay(l) ? items.map((c) => trackedValues(l.cues, l.cues.indexOf(c))) : undefined;
     // (for another show: what each light is, and the presets the cues use, R43-5)
     const used = new Set(items.flatMap((c) => Object.keys(c.values))), refs = presetRefs(items.flatMap((c) => Object.values(c.values)));
-    const lights = this.show.fixtures.filter((f) => used.has(f.id)).map(lightOf), presets = this.show.presets.filter((p) => refs.has(p.id));
+    // (and each head's pan/tilt range, so another show's head of another range gets them by angle, R50-5)
+    const lights = this.show.fixtures.filter((f) => used.has(f.id)).map((f) => { const r = rangeOf(f, this.types.get(f.typeId)); return { ...lightOf(f), ...(r.pan || r.tilt ? { range: r } : {}) }; }), presets = this.show.presets.filter((p) => refs.has(p.id));
     if (items.length) await copyClip('cues', items, undefined, { show: this.showId, names, lights, presets, showName: this.show.meta.name, ...(status ? { status } : {}) });
     return items.length;
   }
@@ -4035,6 +4119,7 @@ class App {
         if (!t) { lost.add(clip.names?.[id] ?? id); continue; }
         // (a preset reference that can't be resolved here is left out: the light keeps what it has)
         values[t] = rawCells(foreign ? remapRefs(v, ref, lostPresets) : remapRefs(v, (p) => (hp.has(p) ? p : undefined), lostPresets));
+        if (foreign) this.pastedOnto(theirLights.find((x) => x.id.replace(/^\u0000/, '') === id), t, values[t]);
       }
       const { num: _n, ...rest } = c;                                    // a number of its own, here
       const cue: Cue = { ...rest, id: newId('c'), values };
@@ -4074,6 +4159,16 @@ class App {
     return added.length;
   }
   cuePasteNote = '';
+  // A light of another show's pasted onto one here that is another model (found by name): positions
+  // by their angle, colours refitted, its raw channels left out (another layout), R50-5
+  private pastedOnto(from: (LightOf & { range?: unknown }) | undefined, id: string, v: Values) {
+    const f = this.show.fixtures.find((x) => x.id === id);
+    if (!from || !f || from.id.startsWith('\u0000')) return;
+    const t = this.types.get(f.typeId), c = capsOf(modeOf(t, f.mode));
+    const r = from.range as { pan?: unknown; tilt?: unknown } | undefined, num = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) && x > 0 ? x : 0);
+    if (r && c.position) { const k = scaleBetween({ pan: num(r.pan), tilt: num(r.tilt) }, rangeOf(f, t)); if (k) aimValues(v, k); }
+    if (from.typeId && from.typeId !== f.typeId) this.refit(v, c);
+  }
   // The pasted cues as they played where they were copied ("with status"): every light the look had
   // there. Then they may track on into the cues after them: said like a paste (trackSaid, Cue only).
   pasteAsPlayed(): boolean {
@@ -5237,8 +5332,12 @@ class App {
   private makeBridge(host: string) {
     // (the first box that connects while blind says why the lights don't follow)
     let b: Bridge | LinkOutput | undefined;
+    let was: string = 'closed', page = -1;
     const changed = () => {
       this.bridgeRev++;
+      // (a box that has just come up: is it the one this show knows? R50-1)
+      if (b?.state === 'ready' && (was !== 'ready' || b.page !== page)) { page = b.page; was = b.state; this.boxUp(b); }
+      was = b?.state ?? was;
       if (b?.state === 'ready') { this.noteTogether(); this.sayTwins(); }
       // (a box connected and getting frames: "names no box" and "the lights don't get" aren't true any more, R45-10)
       if (b?.state === 'ready') { ui.untoast(`"${this.show.meta.name}" names no box`); ui.untoast(`The lights don't get "${this.show.meta.name}"`); }
@@ -5251,12 +5350,44 @@ class App {
     };
     // LuxDMX Link on this computer: Art-Net / sACN to any node (output/link.ts)
     const linkDev = () => this.show.outputs.devices.find((d) => d.host === LINK);
-    const out = host === LINK ? new LinkOutput(changed, () => linkDev()?.proto, () => this.pyro.universes, () => !this.thread.pyroSends && this.pyro.asks, () => this.pyro.addresses, () => linkDev()?.protos) : new Bridge(host, changed);
+    const out = host === LINK ? new LinkOutput(changed, () => linkDev()?.proto, () => this.pyro.universes, () => !this.thread.pyroSends && this.pyro.asks, () => this.pyro.addresses, () => knownProtos(linkDev()?.protos)) : new Bridge(host, changed);
     b = out;
     out.onRelay = (d) => this.remote.handle(out, d);
     return out;
   }
   private toldBlind = false;
+  // R50-1: a cold start that was on stage waits for its box: the one it played on, it carries on;
+  // any other stays blind and is said, with the way on stage through the usual question.
+  awaitCarryOn(boxes: PlayedBox[]) {
+    this.carryOn = { boxes };
+    for (const b of this.bridges) if (b.state === 'ready') this.boxUp(b as Bridge);
+  }
+  private carryOnAction = { label: 'Carry on on stage', run: () => this.askOnStage() };
+  boxUp(b: Bridge) {
+    const was = b.idWas; b.idWas = '';
+    const show = this.show.meta.name, stays = 'It stays blind: nothing goes out to it until you say so.';
+    const c = this.carryOn;
+    if (c) {
+      if (c.boxes.some((s) => resume.sameBox(s, b))) {
+        if (this.output === 'blind' && !this.handedOver && !this.othersPlay) this.setOutput('live', true);
+        return;
+      }
+      this.carryOn = null;
+      this.toldBlind = true;
+      if (this.output === 'live') { this.setOutput('blind', true); this.setFrozen(null); }
+      ui.warn(`${was ? `Another box answers at ${b.host} now, not the one "${show}" was on stage with.` : `${b.name || b.host} isn't the box "${show}" was on stage with.`} ${stays}`, 15000, this.carryOnAction);
+      return;
+    }
+    if (!was) return;
+    // (a box that isn't the one this address had: said, whatever the output; on stage without
+    // anyone's say (a locked show after a power cut) it goes back blind)
+    const other = `Another box answers at ${b.host} now, not the one this show knew there.`;
+    if (this.output === 'live' && this.unconfirmedLive) {
+      this.toldBlind = true;
+      this.setOutput('blind', true); this.setFrozen(null);
+      ui.warn(`${other} ${stays}`, 15000, this.carryOnAction);
+    } else ui.warn(`${other}${this.output === 'blind' ? ' It gets nothing while you\'re blind.' : ''}`, 12000);
+  }
   // (what's wrong with the address, when something is: nothing is added then)
   addDevice(host: string): string | undefined {
     if (this.guest.refuse('boxes')) return 'Guest mode: the boxes stay as the house set them';
