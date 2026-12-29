@@ -3,9 +3,27 @@
 import type { Cue } from './types';
 
 const n = (x: number) => String(Math.round(x * 10) / 10);
+const t = (x: number) => String(Math.round(x * 100) / 100);
 
-// "fade 3 s" / "fade 4 beats"
-export const fadeSaid = (c: Cue) => (c.fadeBeats !== undefined ? `fade ${n(c.fadeBeats)} beats` : `fade ${n(c.fade)} s`);
+// a down time of its own (R51-4: "time 2/6"): undefined when it's the same as the up time
+const downOf = (c: Cue) => (c.fadeOut !== undefined && c.fadeBeats === undefined && Math.abs(c.fadeOut - c.fade) > 1e-6 ? c.fadeOut : undefined);
+
+// A cue's time in a few characters, the same on every row, card and sheet (R51-4): "2 s", up and
+// down "2/6 s", with a delay before it "1 + 2/6 s" (it takes 7 s, not 2), in counts "4 b"
+export function timeShort(c: Cue): string {
+  const d = c.delay && c.delay > 0 ? `${t(c.delay)}${c.fadeBeats !== undefined ? ' s' : ''} + ` : '';
+  if (c.fadeBeats !== undefined) return `${d}${t(c.fadeBeats)} b`;
+  const out = downOf(c);
+  return `${d}${t(c.fade)}${out !== undefined ? `/${t(out)}` : ''} s`;
+}
+
+// "fade 3 s" / "fade 4 beats"; up and down, and the delay before it, in words (R51-4: a 1 s delay
+// and a 2/6 split were read "fade 2 s")
+export function fadeSaid(c: Cue): string {
+  const out = downOf(c);
+  const f = c.fadeBeats !== undefined ? `fade ${n(c.fadeBeats)} beats` : out !== undefined ? `fade up ${n(c.fade)} s, down ${n(out)} s` : `fade ${n(c.fade)} s`;
+  return c.delay && c.delay > 0 ? `${f}, after a delay of ${n(c.delay)} s` : f;
+}
 
 // After the cue: how the next one comes when nobody presses GO. '' when it waits for GO.
 export function goesOnSaid(c: Cue): string {

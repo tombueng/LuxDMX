@@ -42,6 +42,7 @@
   const BAR_BO: Widget = { id: 'bar-blackout', type: 'special', do: 'blackout' };
   import { setContext, untrack } from 'svelte';
   import { isPlay } from '../model/library';
+  import { cueEntry, typeCueKey } from './cueEntry.svelte';
   import { askLightsEarly, lightsEarlySaid } from './limits';
 
   // App.svelte keeps this view while another is shown. Hidden, it rests: the stage isn't drawn
@@ -544,6 +545,13 @@
     const k = digit && bq ? `\`${e.shiftKey ? '⇧' : ''}${digit}` : digit && e.shiftKey ? `⇧${digit}` : e.key;
     const has = keyOf(k), mine = page?.widgets.find(has), own = ['b', 'h', 'w', 'p', 'm', 'k', 'backspace'].includes(k.toLowerCase());
     const w = mine ?? (own ? undefined : pageWith(pages, page?.id, has)?.widgets.find(has));
+    // a page that plays a play: digits (and a point) are "Go to cue 47", Enter or G goes there (R51-6),
+    // unless this page gave the key to a button of its own
+    { const gl = app.liveList;
+      if (!mine && !e.repeat && !e.defaultPrevented && !bq && !e.ctrlKey && !e.metaKey && !e.altKey && gl && isPlay(gl) && page?.go !== false && !(app.locked && app.show.settings.lockTouch)) {
+        const k2 = /^[0-9.,]$/.test(e.key) ? (e.shiftKey ? '' : e.key) : cueEntry.text && ['Enter', 'Backspace', 'Escape', 'g', 'G'].includes(e.key) ? e.key : '';
+        if (k2 && typeCueKey(k2)) { e.preventDefault(); return; }
+      } }
     // B is blackout (the button on the GO bar), unless a button of this page took B for itself
     if (!w && e.key.toLowerCase() === 'b' && !e.repeat) {
       e.preventDefault();

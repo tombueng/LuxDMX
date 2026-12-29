@@ -209,12 +209,15 @@
   // the cue sheet's list: the one picked here, else the one GO plays, else the first
   let sheetId = $state('');
   const sheetList = $derived(lists.find((l) => l.id === sheetId) ?? app.liveList ?? lists[0]);
-  function setTime(q: (typeof app.show.cueLists)[number]['cues'][number], k: 'fade' | 'delay', e: Event) {
+  function setTime(q: (typeof app.show.cueLists)[number]['cues'][number], k: 'fade' | 'fadeOut' | 'delay', e: Event) {
     const i = e.target as HTMLInputElement, v = i.valueAsNumber;
-    if (!Number.isFinite(v) || v < 0 || v > 3600) { i.value = String(k === 'fade' ? q.fade : q.delay ?? 0); return; }
+    if (!Number.isFinite(v) || v < 0 || v > 3600) { i.value = String(k === 'fade' ? q.fade : k === 'fadeOut' ? q.fadeOut ?? q.fade : q.delay ?? 0); return; }
     app.checkpoint();
-    if (k === 'fade') q.fade = Math.round(v * 100) / 100;
-    else if (v > 0) q.delay = Math.round(v * 100) / 100; else delete q.delay;
+    const r = Math.round(v * 100) / 100;
+    if (k === 'fade') q.fade = r;
+    // (a down time the same as the fade is no down time of its own: it follows the fade from then on)
+    else if (k === 'fadeOut') { if (Math.abs(r - q.fade) < 1e-6) delete q.fadeOut; else q.fadeOut = r; }
+    else if (v > 0) q.delay = r; else delete q.delay;
     app.markDirty(0);
   }
   const thenOf = (a: (typeof app.show.cueLists)[number]['cues'][number]['advance']) =>
@@ -438,15 +441,17 @@
             {#each lists as l (l.id)}<option value={l.id}>{l.name}</option>{/each}
           </select>
           <span class="faint">{isPlay(sl) ? 'tracking' : 'cue only'}</span>
+          <button class="ghost sm" onclick={() => { ui.trackList = sl.id; ui.modal = 'trackSheet'; }} title="For the selected lights: their level at every cue, where it's set and where it only tracks through">Track sheet</button>
         </div>
         <div class="sheetscroll"><table>
-          <thead><tr><th>Cue</th><th>Name</th><th>Fade</th><th>Delay</th><th>Then</th><th><span class="sr-only">Go to it</span></th></tr></thead>
+          <thead><tr><th>Cue</th><th>Name</th><th title="Up: how long the lights going up take">Fade</th><th title="Down: how long the lights going down take (the same as the fade unless the cue has its own, time 2/6)">Down</th><th title="Delay: how long after GO the fade starts">Delay</th><th>Then</th><th><span class="sr-only">Go to it</span></th></tr></thead>
           <tbody>
             {#each sl.cues as q, k (q.id)}
               <tr class:live={ss?.running && !ss.releasing && ss.at === k} data-cue={cueNumber(sl, k)}>
                 <td class="n">{cueNumber(sl, k)}</td>
                 <td><input class="nm" value={q.name} aria-label="Name of cue {cueNumber(sl, k)}" onchange={(e) => { const v = (e.target as HTMLInputElement).value.trim(); if (v && v !== q.name) { app.checkpoint(); q.name = v.slice(0, 60); app.markDirty(0); } }} /></td>
                 <td><input type="number" min="0" max="3600" step="0.1" value={q.fade} aria-label="Fade of cue {cueNumber(sl, k)}" onchange={(e) => setTime(q, 'fade', e)} /></td>
+                <td><input type="number" min="0" max="3600" step="0.1" value={q.fadeOut ?? q.fade} class:same={q.fadeOut === undefined} aria-label="Down time of cue {cueNumber(sl, k)}" title={q.fadeOut === undefined ? 'The same as the fade' : 'Its own down time'} onchange={(e) => setTime(q, 'fadeOut', e)} /></td>
                 <td><input type="number" min="0" max="3600" step="0.1" value={q.delay ?? 0} aria-label="Delay of cue {cueNumber(sl, k)}" onchange={(e) => setTime(q, 'delay', e)} /></td>
                 <td class="faint">{thenOf(q.advance)}</td>
                 <td><button class="ghost sm" onclick={() => playing(sl, () => app.jump(sl.id, k))} aria-label="Go to cue {cueNumber(sl, k)}">Go</button></td>
@@ -547,6 +552,7 @@
   .sheet td { padding: .1rem .3rem; border-top: 1px solid var(--line); }
   .sheet td.n { font-variant-numeric: tabular-nums; width: 3.5em; }
   .sheet input[type=number] { width: 4.5em; }
+  .sheet input.same { color: var(--muted); }
   .sheet input.nm { width: 100%; min-width: 8em; }
   .sheet tr.live td { background: #45d85c22; }
   .sheet tr.live td.n { color: var(--green); font-weight: 650; }

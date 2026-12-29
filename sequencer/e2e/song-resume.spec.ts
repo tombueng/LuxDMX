@@ -59,6 +59,17 @@ test('R40-5 browser restart mid-song: the song comes back playing where it is by
   const GONE = 20_000;
   await context.addInitScript((ms) => {
     for (const k of Object.keys(localStorage)) if (k.startsWith('luxdmx.seq.lastplay.')) { const r = JSON.parse(localStorage.getItem(k)!); if (r?.data?.at && !r.data.moved) { r.data.at -= ms; r.data.moved = 1; localStorage.setItem(k, JSON.stringify(r)); } }
+    // (and the record kept for sure, R51-1: the same time moved back. Its write goes before the app's
+    // read, the same database asked first; a browser that never made the database: left alone)
+    const q = indexedDB.open('luxdmx-play');
+    q.onupgradeneeded = () => q.transaction!.abort();
+    q.onsuccess = () => {
+      const db = q.result;
+      if (!db.objectStoreNames.contains('place')) { db.close(); return; }
+      const t = db.transaction('place', 'readwrite'), cur = t.objectStore('place').openCursor();
+      cur.onsuccess = () => { const c = cur.result; if (!c) return; const v = c.value; if (v?.at && !v.moved) { v.at -= ms; v.moved = 1; c.update(v); } c.continue(); };
+      t.oncomplete = () => db.close();
+    };
   }, GONE);
   const p2 = await context.newPage();
   await p2.goto('/');

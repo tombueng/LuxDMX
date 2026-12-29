@@ -197,6 +197,9 @@
     if (app.selected.length === 1 && !isPyro(app.modeOf(app.selected[0]))) { const f = s.fixtures.find((x) => x.id === app.selected[0]); if (f) cmd(`Find out the channels of ${f.name}…`, 'sliders', () => { ui.patchTab = 'channels'; ui.patch = f.id; }, undefined, 'channel list manual what does each channel do try slider dmx chart'); }
     cmd('The rig with RDM: find the real lights, check and fix them against the patch, watch them', 'search', () => (ui.modal = 'rig'), undefined, 'rdm scan discover rig devices health monitor address mode personality identify');
     cmd('Keyboard shortcuts', 'help', () => (ui.modal = 'shortcuts'), '?');
+    if (s.cueLists.some((l) => l.cues.length)) cmd('Track sheet: a light\'s level at every cue', 'sliders', () => { ui.trackList = app.list?.id ?? null; ui.modal = 'trackSheet'; }, undefined, 'tracking channel display where does it come from changes next tracked levels');
+    // (R51-8: "wait" is a delay here; on some desks it's the time to the next cue)
+    cmd("A cue's times: delay (wait), fade up and down, follow", 'help', () => ui.toast('Delay (delay 2, or wait 2: the same): seconds after GO before the fade starts. Time 2/6: up in 2 s, down in 6. Follow 2: the next cue 2 s after this fade is done; Then "next, timed from its start" counts from the GO. Cards and Live rows read 1 + 2/6 s: the delay, then up / down.', 15000), undefined, 'wait delay hang pause before fade split up down time follow timing desk');
     cmd('How it works (a short guide)', 'help', () => (ui.modal = 'guide'));
     cmd(ui.help ? 'Hide the hints' : 'Show the hints again', 'help', () => (ui.help = !ui.help));
     for (const z of [0.8, 0.9, 1, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6]) cmd(`Interface size ${Math.round(z * 100)}%`, 'search', () => ui.setZoom(z), undefined, 'zoom bigger smaller text');
@@ -218,7 +221,8 @@
     for (const l of s.cueLists) for (const sc of scenesOf(l)) out.push({ label: sc.name, hint: `Scene in ${l.name} · go to ${cueNumber(l, sc.at)}. ${l.cues[sc.at].name}`, icon: 'note', find: 'scene act goto',
       run: () => { app.currentList = l.id; app.jump(l.id, sc.at); ui.toast(`${sc.name}: ${cueNumber(l, sc.at)}. ${l.cues[sc.at].name}${app.safeNote(l.id)}`, 3000); } });
     for (const l of s.cueLists) l.cues.forEach((c, i) => out.push({ label: `${cueNumber(l, i)}. ${c.name}`, hint: `Cue in ${l.name} · go${c.note ? ` · ${c.note.length > 40 ? `${c.note.slice(0, 40)}…` : c.note}` : ''}`, icon: 'play', find: c.scene,
-      run: () => { app.currentList = l.id; app.jump(l.id, i); } }));
+      // (a jump said like one typed on Live, R51-6: it went without a word)
+      run: () => { app.currentList = l.id; ui.toast(app.jumpSaid(l.id, i), 5000); } }));
     for (const t of TEMPLATES) out.push({ label: `New show: ${t.name}`, hint: 'Template', icon: t.icon, run: async () => { if (await leaveStage()) await app.startShow(t.build()); } });
     return out;
   });

@@ -14,7 +14,8 @@
   const SAID: Record<string, string> = { none: 'listening for it', groove: 'the groove', breakdown: 'a breakdown, calm looks, slower', build: 'a build, quicker', drop: 'the drop, big looks, quicker' };
   import { autoCount, autoNext } from '../model/autoGo';
   import { isFogTimer, isPlay } from '../model/library';
-  import { HOLD_MS } from '../app.svelte';
+  import { holdRelease } from './holdRelease';
+  import { cueEntry } from './cueEntry.svelte';
   import { isMachineList } from '../content/busking';
   import { goSaid } from '../model/cueSaid';
 
@@ -29,9 +30,7 @@
   // A play: Release wants holding (a tap went dark in front of the audience), Auto GO and Tap are
   // a band's things (one wrong pick and the play ran itself every bar)
   const play = $derived(!!list && isPlay(list));
-  let relTimer: ReturnType<typeof setTimeout> | undefined, relDone = false;
-  function relDown() { if (!play) return; relDone = false; clearTimeout(relTimer); relTimer = setTimeout(() => { relDone = true; if (list) app.release(list.id); }, HOLD_MS); }
-  function relUp() { if (!play) return; if (relTimer && !relDone) { clearTimeout(relTimer); relTimer = undefined; ui.toast('Release: hold it a moment (a play goes dark)', 2500); } }
+  const rel = holdRelease(() => play, () => { if (list) app.release(list.id); });
   const st = $derived(list ? app.status[list.id] : undefined);
   const now = $derived(st?.running ? list?.cues[st.at] : undefined);
   // In a play, another list on over it (a kid tapped Looks: every cue after came out at 85 % or more,
@@ -122,17 +121,21 @@
       </div>
       <!-- (said once per change of cue, R36-4: Now, Next with its standby, follows by itself) -->
       <div class="sr-only" role="status" data-testid="go-said">{said}</div>
-      <div class="now" title={now ? `${cueNumber(list, st!.index)}. ${now.name}` : undefined}><span class="faint">Now</span> <b>{now ? `${cueNumber(list, st!.index)}. ${now.name}` : '(nothing)'}</b></div>
+      <div class="now" title={now ? `${cueNumber(list, st!.index)}. ${now.name}` : undefined}><span class="faint">Now</span> <b>{now ? `${cueNumber(list, st!.index)}. ${now.name}` : '(nothing)'}</b>{#if now?.page}<span class="pg" title="Script page {now.page}"> p. {now.page}</span>{/if}</div>
       <!-- (a staff page: a wrong look pressed, what was on before, and the way back next to it) -->
       {#if !stepping && app.beforeSaid}<div class="nxt was" data-testid="before"><span class="faint">Before</span> {app.beforeSaid}</div>{/if}
-      {#if stepping}<div class="nxt" class:end={atEnd} title={next ? `${cueNumber(list, list.cues.indexOf(next))}. ${next.name}` : undefined}><span class="faint">Next</span> {next ? `${cueNumber(list, list.cues.indexOf(next))}. ${next.name}` : 'end of the list'}{#if atEnd}<button class="ghost sm top" onclick={() => fromTop(list)} title="Programmed to the end? Cue 1 with its fade, no blackout first. Other lists that play stay on (it says which); for a performance: Next performance">From the top</button>{#if !app.locked}<button class="ghost sm top" onclick={() => void readyAsk()} title="Ready for the next performance: everything off and dark, every other list stopped, the masters full, this list waits before its cue 1 (asked first)">Next performance…</button>{/if}{/if}{#if loaded}{' '}<span class="auto-next loaded" title="Loaded by hand: GO plays it, whatever comes before it. Pick it again to go back to the cue after the one on stage">loaded</span>{/if}{#if next && now && now.advance.mode !== 'manual'}{' '}{#if st?.holding}<span class="auto-next holding" title="Jumped onto by hand: it stays here. GO plays on to the next cue.">held here, GO plays on</span>{:else}<span class="auto-next">goes by itself</span>{/if}{/if}</div>{/if}
+      {#if stepping}<div class="nxt" class:end={atEnd} title={next ? `${cueNumber(list, list.cues.indexOf(next))}. ${next.name}` : undefined}><span class="faint">Next</span> {next ? `${cueNumber(list, list.cues.indexOf(next))}. ${next.name}` : 'end of the list'}{#if next?.page}<span class="pg" title="Script page {next.page}"> p. {next.page}</span>{/if}{#if atEnd}<button class="ghost sm top" onclick={() => fromTop(list)} title="Programmed to the end? Cue 1 with its fade, no blackout first. Other lists that play stay on (it says which); for a performance: Next performance">From the top</button>{#if !app.locked}<button class="ghost sm top" onclick={() => void readyAsk()} title="Ready for the next performance: everything off and dark, every other list stopped, the masters full, this list waits before its cue 1 (asked first)">Next performance…</button>{/if}{/if}{#if loaded}{' '}<span class="auto-next loaded" title="Loaded by hand: GO plays it, whatever comes before it. Pick it again to go back to the cue after the one on stage">loaded</span>{/if}{#if next && now && now.advance.mode !== 'manual'}{' '}{#if st?.holding}<span class="auto-next holding" title="Jumped onto by hand: it stays here. GO plays on to the next cue.">held here, GO plays on</span>{:else}<span class="auto-next">goes by itself</span>{/if}{/if}</div>{/if}
       {#if stepping && play && list.cues.length > 1}<button class="ghost sm pick" onclick={pickNext} aria-haspopup="menu" title="Pick the cue GO plays next (the stage stays as it is). On the command line: next 14">{loaded ? 'Next: loaded…' : 'Pick next…'}</button>{/if}
       <!-- the next cue's note is the standby ("when the lamp goes off"): its own line, readable in a dark booth -->
       {#if next?.note}<div class="standby" title={next.note}>{next.note}</div>{/if}
+      <!-- "Go to cue 47" typed on Live (R51-6): what's typed, in sight, until Enter or Esc -->
+      {#if cueEntry.text && play}<div class="entry" role="status" data-testid="cue-entry"><span class="faint">Go to cue</span> <b>{cueEntry.text}</b><span class="caret" aria-hidden="true"></span> <span class="faint">Enter goes there (quietly), Esc lets go</span></div>{/if}
+      <!-- (a play in Blackout: what GO does then, R51-3) -->
+      {#if stepping && play && app.blackout && next}<div class="boline" role="note">Blackout on: GO ends it, {cueNumber(list, list.cues.indexOf(next))} comes up over its fade</div>{/if}
       {#each over as l (l.id)}{@const c = l.cues[app.status[l.id]?.at ?? -1]}<div class="over" role="status">Also on over the play: <b>{l.name}</b>{c ? ` (${c.name})` : ''} <button class="ghost sm" onclick={() => app.release(l.id)} aria-label="Let go of {l.name}">Let go</button></div>{/each}
       {#if st?.running}<div class="bar"><span style="width:{(st.progress ?? 0) * 100}%"></span></div>{/if}
     </div>
-    {#if !app.locked && stepping}<button onclick={(e) => { if (!play || !e.detail) app.release(list.id); }} onpointerdown={relDown} onpointerup={relUp} onpointerleave={() => { if (play && relTimer && !relDone) { clearTimeout(relTimer); relTimer = undefined; } }} disabled={!st?.running} title={play ? 'Hold to fade the play out' : 'Fade this list out'}>Release</button>{/if}
+    {#if !app.locked && stepping}<button onclick={rel.click} onpointerdown={rel.down} onpointerup={rel.up} onpointerleave={rel.leave} disabled={!st?.running} title={play ? 'Hold to fade the play out' : 'Fade this list out'}>Release</button>{/if}
     {#if stepping && ((!app.locked && !play) || app.autoGo > 0)}
     <!-- The autopilot (R35-4): one button, Auto GO by the music's energy when ♪ listens, on its own
          tempo when it can't; how often and which energy next to it once it runs -->
@@ -211,6 +214,13 @@
   @media (max-width: 700px) { .hold .hl { display: none; } }
   @media (forced-colors: active) { .hold.on { forced-color-adjust: none; background: Mark; color: MarkText; border: 3px solid MarkText; } }
   .before.big { min-width: 7.5rem; justify-content: center; gap: .35rem; font-weight: 600; }
+  .pg { color: var(--muted); font-size: .85em; }
+  .entry { margin-top: .2rem; padding: .15rem .5rem; border: 1px solid var(--accent); border-radius: 6px; font-size: .95rem; width: fit-content; }
+  .entry b { font: 700 1.1rem ui-monospace, monospace; }
+  .caret { display: inline-block; width: .5em; height: 1em; margin-left: 1px; vertical-align: -.1em; background: var(--accent); animation: blink 1s steps(1) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { .caret { animation: none; } }
+  .boline { font-size: .8rem; color: var(--pink, var(--orange)); }
   /* (one width whatever the cues are called: Release and Auto GO after it stay where the hand is, a
      long name is cut short with …, the whole name in its tooltip) */
   .info { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto auto; column-gap: .8rem; align-items: center; min-width: 0; position: relative; padding-bottom: .3rem; flex: 0 1 auto; width: clamp(16rem, 30vw, 26rem); }

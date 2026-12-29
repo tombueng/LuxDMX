@@ -329,7 +329,9 @@ test('a cue card\'s picture follows its cue: updated, it shows the new look; the
   await page.locator('.deck').getByRole('button', { name: 'Update' }).click();
   await expect.poll(() => pic(1), { timeout: 5000 }).not.toBe(b0);
   expect(await pic(0)).toBe(a0);
-  expect(decodeURIComponent((await pic(1))!)).toMatch(/fill="rgb\(0, ?255, ?0\)|#00ff00|hsl\(1[12]\d/i);
+  // (the picture is a blob: URL since R51-5: its SVG read back from it)
+  const svg = await page.evaluate(async (u) => (u!.startsWith('data:') ? decodeURIComponent(u!) : await (await fetch(u!)).text()), await pic(1));
+  expect(svg).toMatch(/fill="rgb\(0, ?255, ?0\)|#00ff00|hsl\(1[12]\d/i);
 });
 
 test('removing machines takes their shot lists with them (and the cue actions that started them); the toast says so', async ({ page }) => {

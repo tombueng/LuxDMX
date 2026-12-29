@@ -15,12 +15,13 @@ export interface MenuItem {
   sub?: string;           // a second, smaller line under the label (an address, a state)
 }
 
-export type ModalName = 'welcome' | 'myLights' | 'shows' | 'addFixtures' | 'gallery' | 'effects' | 'shortcuts' | 'palette' | 'guide' | 'monitor' | 'fogTimer' | 'patchCheck' | 'remote' | 'schedule' | 'rig' | 'handover' | 'bom' | 'houseDesk' | 'versions' | 'notes' | 'basics' | 'guest' | 'fitRig' | 'patchCsv' | 'myFixtures' | 'myLooks' | 'patchFrom' | 'mergeFrom' | 'pyro';
+export type ModalName = 'welcome' | 'myLights' | 'shows' | 'addFixtures' | 'gallery' | 'effects' | 'shortcuts' | 'palette' | 'guide' | 'monitor' | 'fogTimer' | 'patchCheck' | 'remote' | 'schedule' | 'rig' | 'handover' | 'bom' | 'houseDesk' | 'versions' | 'notes' | 'basics' | 'guest' | 'fitRig' | 'patchCsv' | 'myFixtures' | 'myLooks' | 'patchFrom' | 'mergeFrom' | 'pyro' | 'trackSheet';
 import { DIM, SUN, HINTS, HOLD_UPDATES, STAGE_3D, STAGE_WORDS, ZOOM } from '../store/kept';
 
 class Ui {
   menu = $state<{ x: number; y: number; items: MenuItem[] } | null>(null);
   modal = $state<ModalName | null>(null);   // the one big dialog that's open
+  trackList = $state<string | null>(null);    // the list the track sheet opens on (R51-7)
   noteBox = $state<{ at: { list: string; cue: string; label: string } | null } | null>(null);   // a designer's note being taken (ui/NoteBox.svelte)
   boxHints = $state<string[]>([]);            // boxes offered in the add form, a tap fills the address (R43-9)
   learnAsk = $state(0);                       // counts up: Live asks to learn a small controller (a MIDI pad's hint, R45-5)

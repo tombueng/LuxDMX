@@ -264,7 +264,7 @@ describe('R36-12 the command line\'s cue words', () => {
     expect(run('note warmer please').said).toBe('Noted at 1 Preset: warmer please (in Notes, never on Live)');
     expect(app.show.notes[0].text).toBe('warmer please');
     expect(run('next').said).toMatch(/Left|Right/);                         // (on its own it still steps the selection)
-    expect(run('help').said).toMatch(/cue 5 time 3\/5 · cue 5 follow 2 · cue 5 note "standby fly 3" · cue 5 scene "Act 2" · cue 5 block · cue 5 page 34 · next 14 · hold · note warmer please/);
+    expect(run('help').said).toMatch(/cue 5 time 3\/5 · cue 5 delay 2 \(or wait 2: seconds before its fade\) · cue 5 follow 2 \(2 s after its fade\) · cue 5 note "standby fly 3" · cue 5 scene "Act 2" · cue 5 block · cue 5 page 34 · next 14 · hold · note warmer please/);
   });
 });
 

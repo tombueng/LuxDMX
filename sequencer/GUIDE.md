@@ -644,6 +644,18 @@ Three more demos come with their own room on the 3D stage:
   *Another box answers at … now, not the one "Home" was on stage with*, and **Carry on on stage**
   goes on stage with the usual *Send to the stage?* first. A box whose id changed at an address the
   show knew is said at any time, not only after a cold start.
+- **A crashed laptop comes back on the right cue.** Every GO, Back, jump and Release (and a cue that
+  follows on by itself) is written where the browser keeps it for sure (IndexedDB, waited for until
+  it's on the disk), next to the quicker copies a reload uses. The browser's own quick storage
+  reaches the disk up to a minute late, so a browser killed in act 2 used to come back a few cues
+  behind, or with nothing and the Preset as the next GO. Now a start takes the newest place it knows.
+  When it can't be sure that's where the show was (nothing written for sure, the two copies
+  disagree and the sure one is the older, or a cue it names isn't in the show any more), it comes
+  back **blind** on the last cue it has and says so: *Back blind: the last cue kept is 83. Door slam
+  (at 21:14), but this browser can't be sure that's where the show was. Check the stage before you
+  GO*, with **Carry on at cue 83**, which asks *Send to the stage?* as ever. A reload of the tab is
+  as before (*Back on as it was…*). Which show was open is still the quick kind: a show opened only
+  seconds before the crash can come back as the one before it.
 - **Live says when the lights get nothing.** Blind, or no box connected: an orange bar at the top
   of Live says which, with the one button that fixes it (**Connect and go on stage**, **Go on
   stage**, **Connect the box**, **Connect the boxes** for two or more). A box that was on stage and is
@@ -970,7 +982,11 @@ Three more demos come with their own room on the 3D stage:
   lists it starts or follows on into, and no winch moves; the next GO plays on as usual (a follow
   or wait cue landed on this way holds, see Looks and plays). No number or letter keys (an a or a q brushed
   mid-scene started an effect), no Blinder, Drop or Tempo; Release all and Fade out want holding, and
-  so does Release on the GO bar (a tap says so); no Auto GO or Tap there. The
+  so does Release on the GO bar (a tap says so), and on Program's deck too (it sat right next to GO
+  and was one click: the play went dark and the next GO was the Preset with its house lights). The
+  keyboard and a screen reader release at once, as before. After a Release the message says what the
+  next GO plays (*Once it's out, the next GO plays 1. Preset, from the top: it starts House lights*)
+  and that GO says it again (*GO after Release: …*). No Auto GO or Tap there. The
   house lights get GO and Back. Any page can have one (Edit, Add, "A whole cue list").
 - **Hold a running fade** ("stop, that's the level"): **Hold** on the GO bar of a play (or **H** on
   Live, unless a button of the page has H, or `hold` on the command line) freezes every running fade where it is: the cue fading in,
@@ -995,6 +1011,13 @@ Three more demos come with their own room on the 3D stage:
   after the one on stage. Back, a jump and the list stopping forget it. It
   works on the last cue too (GO then plays the loaded cue instead of saying it's the end). Not kept
   over a reload: a reload lands on the cue on stage with the next one after it.
+- **Go to cue 47 from the keyboard**: on Live, on a page that plays a play, type the number (a
+  point for 47.5) and a field on the GO bar shows it (*Go to cue 47*); **Enter** or **G** goes
+  there, Backspace takes a digit back, Escape (or 8 s with no key) lets it go. It's a jump like
+  any other: quiet, nothing fires, no confetti, sparks or flames, and it's said: *Jumped to 47.
+  Door slam. GO plays 48. Lights up* (with *(quiet: nothing fires on a jump)* when the cue has
+  machines). A number the play hasn't is said too (*Show has no cue 99*). A cue picked with Ctrl+K
+  goes the same way, said the same.
 - **Cue numbers like the script's**: a cue recorded or pasted between 20 and 21 is 20.5. In a play, Record goes after the card you
   picked when that isn't the cue on stage (card 12 picked: 12.5; the play stays where it is), else
   after the cue on stage; the
@@ -1576,7 +1599,11 @@ Three more demos come with their own room on the 3D stage:
 - **Blackout** puts a pink frame round the whole screen while it's on, so it's never missed. In
   Live it's the button on the GO bar (and B on the keyboard); elsewhere the top bar's. Whichever
   you pressed (also Ctrl+K "Blackout on", the console's `blackout`, the phone remote, or Enter held
-  on a locked page), Put back (below) takes it back. A light without a dimmer (a small
+  on a locked page), Put back (below) takes it back. **GO (or Back) in a play while Blackout is on
+  ends it**: the master comes up from dark with the cue's own fade (a cue with no fade: over 1 s),
+  never a snap of the whole look, and it's said: *Blackout ended: 2. Curtain up comes up over 8 s*.
+  While it's on, Live's GO bar says *Blackout on: GO ends it, … comes up over its fade*. A list of
+  looks (busking) is as before: the look you press shows. A light without a dimmer (a small
   moving head in its short mode) goes dark by closing its shutter. It can't fade, so if it has a
   mode with a dimmer, take that one.
 - **Warnings stay put.** A message that something went wrong (the DMX output hit a problem, a MIDI
@@ -1770,8 +1797,10 @@ Three more demos come with their own room on the 3D stage:
     full; a mouse's double-click: full and back, not on a cue list's fader).
   - **Cue sheet** under the cue lists, as a desk's cue list window: the list GO plays (or the one
     picked in it), each cue with its number, name, fade, delay and what comes after it (GO, follow,
-    on after so many seconds, beats), and whether the list tracks or is cue only. Name, fade and delay
-    edit in place (one Undo each); **Go** on a row goes to that cue, and the cue on stage is marked green.
+    on after so many seconds, beats), and whether the list tracks or is cue only. Name, fade, **Down**
+    (the fade out for lights getting darker; grey while it's the same as the fade) and delay
+    edit in place (one Undo each); **Track sheet** over it opens the track sheet of the selected
+    lights (see Shows and files); **Go** on a row goes to that cue, and the cue on stage is marked green.
   - **Encoders** for what the selection has, a page each: Intensity (and strobe), Position (pan,
     tilt, move speed), Colour (hue and saturation, a white light turned in hue gets full colour;
     white, amber, UV, colour temperature), Beam (zoom, focus, iris, frost, prism, rotations, and the
@@ -3182,7 +3211,12 @@ app can't see either from here. Keep a person with a hand on the node's own disa
   mention keep doing what they were doing. Its timing (on the right when it's selected): a fade,
   and under **More timing** a delay, a fade out for lights getting darker, and times of their own
   for **Colour, Position and Beam** (empty: the fade), so a colour can change at once while the
-  heads take 4 s to get to their marks.
+  heads take 4 s to get to their marks. The **delay** (`wait` on the command line means the
+  same) is how long after the GO the fade starts; the cue's then-setting *next, timed from its
+  start* is something else (the next cue goes that many seconds after this one started). Rows,
+  cards and the cue sheet write a cue's time short: `2 s`, up and down `2/6 s` (up 2, down 6), with a
+  delay `1 + 2/6 s` (it's done after 7 s), in beats `4 b`; a screen reader hears it in words
+  (*fade up 2 s, down 6 s, after a delay of 1 s*). Ctrl+K "delay" or "wait" says it too.
 - A **cue list** plays cues in order: with GO, or on their own (a chase). Several lists can run at
   once: brightness is highest-wins, everything else is latest-wins. House lights on their own
   list, a fog timer on another, the show on a third.
@@ -3545,7 +3579,15 @@ position or purpose a heading per bar or purpose, the ones with none last) and a
 (landscape: the plan from above, upstage at the top, each light a circle with its number and its
 purpose beside it, and under it the lights listed by purpose with their gels, for finding channel 23
 in a dark rehearsal). Ctrl+K "hookup" or "magic" finds them too. A cue's **Script page** (its
-settings, or `cue 5 page 34`) gets a Page column on the cue sheet and in its CSV.
+settings, or `cue 5 page 34`) gets a Page column on the cue sheet and in its CSV, and Live shows
+it on the GO bar's Now and Next (*p. 34*) and on the cue's row.
+
+**Track sheet** (the cue list's menu, a card's menu, the Console's cue sheet, or Ctrl+K "track"):
+for the selected lights (or the ones the list sets most, up to 12, and **Add a light…** for more),
+a row per cue with each light's level there. A bold number is set by that cue, a grey one only
+tracks through from an earlier cue, ▲ and ▼ mark where it goes up or down, blank is not set yet.
+Over the table each light says where its level comes from at the cue on stage and where it changes
+next (*Front 7: 60 % now, from cue 12, changes next at cue 31*), the question a tech asks.
 
 **The patch as a spreadsheet** (the menu ⋯, top right, or Ctrl+K "csv"): **Save the patch as CSV**
 writes one row per light (No, Name, Maker, Type, Mode, Universe, Address, Groups, Channels, and
