@@ -55,11 +55,11 @@ describe('the plan (model/variant.ts)', () => {
   });
 
   it('the format: 1.15.0, basedOn kept through a file, a broken one left out, a 1.13.0 file opens', () => {
-    expect(FORMAT_VERSION).toBe('1.22.0');
+    expect(FORMAT_VERSION).toBe('1.23.0');
     const s = parseShow(JSON.stringify({ format: 'luxdmx-show', formatVersion: '1.13.0', meta: { name: 'X', basedOn: { id: 'm1', name: 'Sunday service', at: '2026-12-21T09:00:00.000Z', lights: ['a', 7, 'b'] } }, fixtures: [], cueLists: [] }));
     expect(s.meta.basedOn).toEqual({ id: 'm1', name: 'Sunday service', at: '2026-12-21T09:00:00.000Z', lights: ['a', 'b'] });
     const out = JSON.parse(serializeShow(s));
-    expect(out.formatVersion).toBe('1.22.0');
+    expect(out.formatVersion).toBe('1.23.0');
     expect(out.meta.basedOn.id).toBe('m1');
     for (const bad of [{ id: '', name: 'x', at: '2026-12-21' }, { id: 'm', name: 'x', at: 'not a time' }, 'nope', { name: 'x', at: '2026-12-21' }])
       expect(parseShow(JSON.stringify({ format: 'luxdmx-show', formatVersion: '1.14.0', meta: { name: 'X', basedOn: bad }, fixtures: [], cueLists: [] })).meta.basedOn).toBeUndefined();

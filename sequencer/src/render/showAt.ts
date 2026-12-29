@@ -5,7 +5,7 @@
 // as Play does: from the top, lists the song has no cue for yet keep what they have.
 import { beatAt, bpmAt, phasesAt, playedAction, playedItems, tempoParts } from '../model/tempomap';
 import { Engine } from '../engine/engine';
-import { burstSecs, burstsAt, curvesAt, due, type BurstAttr, type Timeline, type TimelineAction } from '../model/timeline';
+import { burstSecs, burstsAt, curvesAt, due, isCueAction, type BurstAttr, type Timeline, type TimelineAction } from '../model/timeline';
 import type { Resolved, Show, Values } from '../model/types';
 
 export interface ShowAtHost {
@@ -76,10 +76,12 @@ export class ShowAt {
   }
   // what a timeline item does (the app's doTimeline, on this engine)
   private act(a: TimelineAction) {
-    if (a.do === 'effect') { if (a.on) this.engine.startEffect(a.effect, 0); else this.engine.stopEffect(a.effect, 0.1); return; }
+    if (a.do === 'effect') { if (a.hand) this.engine.handEffect(a.effect, a.on); else if (a.on) this.engine.startEffect(a.effect, 0); else this.engine.stopEffect(a.effect, 0.1); return; }
     if (a.do === 'burst') { this.hold(a.attr, burstSecs(a.seconds)); return; }
     // (a render fires nothing: its engine's pyro is off anyway)
     if (a.do === 'pyro') return;
+    // (the hands a take recorded: the render is the show as placed, not a hand on a fader)
+    if (!isCueAction(a)) return;
     this.engine.act(a);
   }
   private hold(attr: BurstAttr, secs: number) {

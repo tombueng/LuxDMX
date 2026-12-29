@@ -12,11 +12,24 @@ import { cleanShots, type PyroShot } from './pyro';
 export type BurstAttr = 'fog' | 'confetti' | 'flame' | 'sparks' | 'co2' | 'bubbles' | 'strobe' | 'blinder';
 // pyro (1.17.0): jacks of OpenFireworks nodes fired when the song plays past the moment (model/pyro.ts);
 // never from a jump, a resume, scrubbing or a render
-export type TimelineAction = CueAction | { do: 'effect'; effect: string; on: boolean } | { do: 'burst'; attr: BurstAttr; seconds: number } | { do: 'pyro'; shots: PyroShot[] };
+// What a take records of a busker's hands (1.23.0, Rec presses, R49-2): a fader set to `v` at that
+// moment (`grand`, `group:<id>`, `fxSpeed`, `fxSize`, `haze`; a list's fader is the cue action
+// `master`); the grand master's Fade out with its seconds (`fade`); a held flash of a group (`group`,
+// `level`, `strobe`, `white`), of a list (`list`) or of the lights that are on (`lit`, the Strobe) for
+// `seconds`; the show's own tempo at that moment with where its beat count and its 1 were (Tap, The 1,
+// the Tempo fader). An effect `hand: true` is switched the way its key does (one a look runs, too).
+export type FaderKey = 'grand' | 'fxSpeed' | 'fxSize' | 'haze' | `group:${string}`;
+export type HandAction =
+  | { do: 'fader'; fader: FaderKey; v: number; fade?: number }
+  | { do: 'flash'; seconds: number; group?: string; list?: string; lit?: true; level?: number; strobe?: number; white?: true }
+  | { do: 'tempo'; bpm: number; beat: number; one?: number };
+export type TimelineAction = CueAction | { do: 'effect'; effect: string; on: boolean; hand?: true } | { do: 'burst'; attr: BurstAttr; seconds: number } | { do: 'pyro'; shots: PyroShot[] } | HandAction;
+// the ones the cue engine plays itself (the rest are the page's: effects, moments, pyro, the hands)
+export const isCueAction = (a: TimelineAction): a is CueAction => a.do !== 'effect' && a.do !== 'burst' && a.do !== 'pyro' && a.do !== 'fader' && a.do !== 'flash' && a.do !== 'tempo';
 export interface TimelineItem {
   id: string;
   at: number;              // seconds from the start of the song
-  lane: string;            // 'list:<id>', 'fx', 'special'
+  lane: string;            // 'list:<id>', 'fx', 'special', a take's 'faders' and 'tempo'
   do: TimelineAction;
   len?: number;            // seconds an effect bar runs (on at `at`, off at at + len)
   curves?: Curve[];        // an effect bar's knobs changing over its length (its own values else)
@@ -154,7 +167,8 @@ export function due(items: TimelineItem[], from: number, to: number): TimelineIt
       const end = i.at + i.len;
       // (not while the effect still runs then by the rest of the timeline, folded in order as a jump
       // there would: playing and jumping agree)
-      if (!stateAt(items, end).fx.includes(a.effect)) out.push({ ...i, id: `${i.id}:end`, at: end, do: { do: 'effect', effect: a.effect, on: false } });
+      // (one switched as by hand ends as by hand, R49-2)
+      if (!stateAt(items, end).fx.includes(a.effect)) out.push({ ...i, id: `${i.id}:end`, at: end, do: { do: 'effect', effect: a.effect, on: false, ...(a.hand ? { hand: true as const } : {}) } });
     }
   }
   return out.sort((a, b) => a.at - b.at);
@@ -238,9 +252,37 @@ export const validItem = (i: unknown): i is TimelineItem => {
   if (it.curves !== undefined) { const cs = Array.isArray(it.curves) ? it.curves.map(cleanCurve).filter((c): c is Curve => !!c) : []; if (cs.length) it.curves = cs; else delete it.curves; }
   // a pyro moment (1.17.0): its shots made clean (real jacks, each once); none left, no moment
   if (a.do === 'pyro') { const s = cleanShots((a as { shots?: unknown }).shots); (a as { shots?: PyroShot[] }).shots = s; return s.length > 0; }
-  // a moment says how long (its machines must stop by themselves)
-  return a.do !== 'burst' || (typeof a.seconds === 'number' && Number.isFinite(a.seconds) && a.seconds > 0 && a.seconds <= 30);
+  // the hands (1.23.0): a fader's value a number in 0..4 (FX speed goes to 4), a tempo a real one
+  const h = a as Record<string, unknown>;
+  if (a.do === 'fader') return typeof h.fader === 'string' && FADER_RE.test(h.fader) && typeof h.v === 'number' && Number.isFinite(h.v) && h.v >= 0 && h.v <= 4 && (h.fade === undefined || (typeof h.fade === 'number' && Number.isFinite(h.fade) && h.fade >= 0 && h.fade <= 60));
+  if (a.do === 'tempo') return typeof h.bpm === 'number' && h.bpm >= 20 && h.bpm <= 300 && typeof h.beat === 'number' && Number.isFinite(h.beat) && (h.one === undefined || (typeof h.one === 'number' && Number.isFinite(h.one)));
+  // a moment (and a held flash) says how long (its machines must stop by themselves)
+  return (a.do !== 'burst' && a.do !== 'flash') || (typeof a.seconds === 'number' && Number.isFinite(a.seconds) && a.seconds > 0 && a.seconds <= 30);
 };
+const FADER_RE = /^(grand|fxSpeed|fxSize|haze|group:.+)$/;
+
+// A fader's value at time t from the take's moments on it (the latest at or before t); undefined
+// when none comes by then. Every fader the timeline moves, with its value at t (`at`: the default
+// for one moved only later on, its value as a jump from the start finds it).
+export function faderAt(items: readonly TimelineItem[], key: string, t: number): number | undefined {
+  let best: TimelineItem | undefined;
+  for (const i of items) if (i.do.do === 'fader' && i.do.fader === key && i.at <= t && (!best || i.at >= best.at)) best = i;
+  return best && best.do.do === 'fader' ? best.do.v : undefined;
+}
+export function fadersOf(items: readonly TimelineItem[]): Set<FaderKey> {
+  const out = new Set<FaderKey>();
+  for (const i of items) if (i.do.do === 'fader') out.add(i.do.fader);
+  return out;
+}
+// The show's tempo at t from the take's tempo moments: its BPM and the beat count there (the latest
+// moment's count, on at its tempo since); undefined before the first one.
+export function tempoAt(items: readonly TimelineItem[], t: number): { bpm: number; beat: number; one?: number } | undefined {
+  let best: TimelineItem | undefined;
+  for (const i of items) if (i.do.do === 'tempo' && i.at <= t && (!best || i.at >= best.at)) best = i;
+  if (!best || best.do.do !== 'tempo') return undefined;
+  const a = best.do;
+  return { bpm: a.bpm, beat: a.beat + (t - best.at) * a.bpm / 60, ...(a.one !== undefined ? { one: a.one } : {}) };
+}
 
 // The crowd's track as a file has it: the moments that make sense (from `from` on: not before the
 // show starts), one per id, in time order; a level outside 0..1 brought inside, a length that can't

@@ -265,10 +265,11 @@ function stepSong() {
   if (t <= from) return;
   for (const i of dueItems(s.items, from, t)) {
     const a = i.do;
-    if (a.do === 'burst' || a.do === 'song') continue;      // (bursts are the page's holds; a song is the page's)
+    // (bursts are the page's holds; a song is the page's; so are a take's hands, faders, flashes, tempo)
+    if (a.do === 'burst' || a.do === 'song' || a.do === 'fader' || a.do === 'flash' || a.do === 'tempo') continue;
     at = s.at + (i.at - s.pos) / s.rate;
     try {
-      if (a.do === 'effect') { if (a.on) engine.startEffect(a.effect, 0); else engine.stopEffect(a.effect, 0.1); }
+      if (a.do === 'effect') { if (a.hand) engine.handEffect(a.effect, a.on); else if (a.on) engine.startEffect(a.effect, 0); else engine.stopEffect(a.effect, 0.1); }
       // (a pyro moment the song played past while the page stalled: never fired from here, this thread
       // doesn't know where the song really goes (a loop, Next part, a clock that stopped): noted as
       // skipped, and the page's own late command for it is skipped too)

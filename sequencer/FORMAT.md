@@ -1,10 +1,10 @@
 # The LuxDMX show format
 
 A show is one JSON file, usually named `<name>.luxdmx.json`. This document describes format
-version **1.22.0** (1.1.0 specified effects and live pages; 1.2.0 added single cells of pixel
+version **1.23.0** (1.1.0 specified effects and live pages; 1.2.0 added single cells of pixel
 lights in cues, presets, groups and effects, fixture numbers, a cue's own times for colour,
 position and beam, the console's MIDI controls, `settings.recordChanges`, a type's `physical` and
-RDM ids, and new attributes; 1.3.0 added `meta.id`, `meta.changed` and the venues' fuller `kept`; 1.4.0 added a venue's hang, room and focus, `outputs.priority`, `outputs.yield`, a song's `skip` and the set list's saved `orders`; 1.5.0 added `settings.quiet` and a live fader's `whileLocked`; 1.6.0 added a cue's `scene`; 1.7.0 added the designer's `notes` and `settings.notesRun`; 1.8.0 added a song part's own tempo (`sections[].bpm`) and a song cue's fade in counts (`fadeBeats` on a timeline `goto`); 1.9.0 added `meta.client` and `settings.contact`; 1.10.0 added `modes[].laser`; 1.11.0 added `settings.haze`, `settings.autopilot`, the `autopilot`, `energy` and `haze` specials and the `haze` fader; 1.12.0 added `settings.backTime`; 1.13.0 added a cue's `block` and `page` and a light's `purpose`, `position`, `gel`, `circuit` and `notes`. 1.14.0 added `meta.basedOn` (a copy of another show that can take its patch); 1.15.0 added a light's `reversed`; 1.16.0 added a group's `surface`, a light's `pxPerUni` and runs in a picture's frame times (`40*750`); 1.17.0 added pyro: a mode's `pyro`, a cue's `pyro`, the timeline's `pyro` moments and the show's `pyroRuns`, and the set's and a song's MIDI timecode start (`tc`) and the song button's `hold`. 1.18.0 added an FX speed fader's `free`, a timetable row's `night`, `settings.phones`, and reads `settings.strobeMax` as a share of 20 flashes a second. 1.19.0 adds no field: a show with a laser or pyro says so in `requiredFeatures` (`laser`, `pyro`). 1.20.0 reads a missing `settings.strobeMax` as 3 flashes a second (it was no limit), takes `1` for no limit, and adds the `strobe` special. 1.21.0 adds Link's `protos`, a protocol per universe. 1.22.0 adds a pyro run's shot's `cause`. A 1.0.0 reader opens newer files and keeps what it doesn't know untouched; a show with
+RDM ids, and new attributes; 1.3.0 added `meta.id`, `meta.changed` and the venues' fuller `kept`; 1.4.0 added a venue's hang, room and focus, `outputs.priority`, `outputs.yield`, a song's `skip` and the set list's saved `orders`; 1.5.0 added `settings.quiet` and a live fader's `whileLocked`; 1.6.0 added a cue's `scene`; 1.7.0 added the designer's `notes` and `settings.notesRun`; 1.8.0 added a song part's own tempo (`sections[].bpm`) and a song cue's fade in counts (`fadeBeats` on a timeline `goto`); 1.9.0 added `meta.client` and `settings.contact`; 1.10.0 added `modes[].laser`; 1.11.0 added `settings.haze`, `settings.autopilot`, the `autopilot`, `energy` and `haze` specials and the `haze` fader; 1.12.0 added `settings.backTime`; 1.13.0 added a cue's `block` and `page` and a light's `purpose`, `position`, `gel`, `circuit` and `notes`. 1.14.0 added `meta.basedOn` (a copy of another show that can take its patch); 1.15.0 added a light's `reversed`; 1.16.0 added a group's `surface`, a light's `pxPerUni` and runs in a picture's frame times (`40*750`); 1.17.0 added pyro: a mode's `pyro`, a cue's `pyro`, the timeline's `pyro` moments and the show's `pyroRuns`, and the set's and a song's MIDI timecode start (`tc`) and the song button's `hold`. 1.18.0 added an FX speed fader's `free`, a timetable row's `night`, `settings.phones`, and reads `settings.strobeMax` as a share of 20 flashes a second. 1.19.0 adds no field: a show with a laser or pyro says so in `requiredFeatures` (`laser`, `pyro`). 1.20.0 reads a missing `settings.strobeMax` as 3 flashes a second (it was no limit), takes `1` for no limit, and adds the `strobe` special. 1.21.0 adds Link's `protos`, a protocol per universe. 1.22.0 adds a pyro run's shot's `cause`. 1.23.0 adds what a take of Rec presses records of the hands: the timeline's `fader`, `flash` and `tempo` moments and an effect item's `hand`. A 1.0.0 reader opens newer files and keeps what it doesn't know untouched; a show with
 cells says so in `requiredFeatures`, so an older reader refuses it instead of playing it wrong). The TypeScript types in `src/model/types.ts` are the same thing in code.
 
 The format is open: read it, write it, generate it from a script. Nothing in it is encrypted or
@@ -784,7 +784,30 @@ prices to buy (left out: to rent). Out of range numbers are brought into range o
   (`strobe`, `blinder`) for that long (30 s at most), or `{ "do": "pyro", "shots": [{ "fixture", "jack" }] }`
   (1.17.0): those jacks fire when the song plays through that moment, never on a seek or a resume
   past it (see Pyro below). `lane` says which track it's drawn on
-  (`list:<id>`, `fx`, `special`).
+  (`list:<id>`, `fx`, `special`, `faders`, `tempo`).
+- What a take of Rec presses recorded of the hands (1.23.0), placed like any other item:
+  - `{ "do": "fader", "fader", "v", "fade" }`: a fader goes to `v` there. `fader` is `grand` (the
+    grand master, 0..1; with `fade`, 0 to 60 s, it gets there over that long, the Fade out),
+    `fxSpeed` (0.25..4) or `fxSize` (0..2), `haze` (the haze level, 0..1) or `group:<group id>` (a
+    group's master, 0..1). Played from a point, each fader the timeline moves is where its latest
+    moment before that point left it (none before it: at full, the FX ones at x1). A list's master
+    is the cue action `{ "do": "master", "list", "level" }` on that list's track.
+  - `{ "do": "flash", "seconds", "group", "level", "strobe", "white", "list", "lit" }`: a flash held
+    for `seconds` (30 at most): a group's (`group`, at `level`, 0..1, with `strobe` and `white` as
+    the group's flash button has them), a list's flash (`list`), or Strobe on every light that's on
+    (`lit: true`, `strobe` its speed). Left out when its group or list isn't in the show.
+  - `{ "do": "tempo", "bpm", "beat", "one" }`: the show's tempo there (20 to 300) and where the beat
+    is (`beat`, counted on the show's beat clock; `one`, the beat The 1 was set on). Only played while
+    the show's own tempo is the one that counts: a song with a `bpm`, the music listened to or a
+    clock followed keep theirs. A song without `bpm` played from a point takes the latest one before it.
+  - An `effect` item's `hand: true`: switched as by its key on Live, so an effect a look runs is
+    stopped and started again over the look (without it, `on: false` only stops an effect the
+    timeline started).
+  A reader that doesn't know them leaves them on the timeline untouched and plays nothing for them.
+- A song-less timeline (no `audio`, no `demo`) runs on the app's own clock, the one the cues and
+  effects go by. A set recorded on it with no song of the show's own (Live's Record) is that: its
+  `duration` is as long as the take ran. A song put under it later starts at 0, and whatever was
+  recorded past the song's end goes into its `tail`.
 - `levels` (optional): a list's level over the song, `{ "<list id>": [[12, 1], [40, 0.3]] }`: each
   point is a time on the song's clock (seconds) and a level (0..1), straight lines between them, the
   first and last levels before and after (one point: that level all song long). It scales
