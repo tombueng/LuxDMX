@@ -44,6 +44,7 @@
     PatchFrom: lazy(() => import('./PatchFrom.svelte')),
     MergeFrom: lazy(() => import('./MergeFrom.svelte')),
     SurfaceDialog: lazy(() => import('./SurfaceDialog.svelte')),
+    TrackSheet: lazy(() => import('./TrackSheet.svelte')),
   };
   import { app } from '../app.svelte';
   import { ui } from './ui.svelte';
@@ -90,6 +91,7 @@
 {:else if ui.modal === 'myLooks' && !app.locked}<Lazy of={L.MyLooks} modal onclose={close} />
 {:else if ui.modal === 'monitor'}<Lazy of={L.Monitor} modal onclose={close} />
 {:else if ui.modal === 'fogTimer'}<Lazy of={L.FogTimer} modal onclose={close} />
+{:else if ui.modal === 'trackSheet'}<Lazy of={L.TrackSheet} modal onclose={close} />
 {:else if ui.modal === 'patchCheck'}<Lazy of={L.PatchCheck} modal onclose={close} />
 {:else if ui.modal === 'remote'}<Lazy of={L.RemoteDialog} modal onclose={close} />
 {:else if ui.modal === 'handover'}<Lazy of={L.HandOver} modal onclose={close} />

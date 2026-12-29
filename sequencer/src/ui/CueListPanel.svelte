@@ -9,7 +9,7 @@
   import { revealAhead } from './reveal';
   import { ui } from './ui.svelte';
   import type { Advance, Widget } from '../model/types';
-  import { fadeSaid, goesOnSaid } from '../model/cueSaid';
+  import { fadeSaid, goesOnSaid, timeShort } from '../model/cueSaid';
 
   let { w, editing = false, selected = false, onselect, onmenu }: { w: Widget & { type: 'cuelist' }; editing?: boolean; selected?: boolean; onselect?: (e: MouseEvent) => void; onmenu?: (e: MouseEvent) => void } = $props();
 
@@ -103,7 +103,7 @@
             aria-current={i === live ? 'step' : undefined}>
           {#if c.scene}<div class="scenehd" role="heading" aria-level="3">{c.scene}</div>{/if}
           <button class="row" tabindex={editing || i !== focusAt ? -1 : 0}
-            aria-label="{cueNumber(list, i)}. {c.name}{i === live ? ', on stage' : i === next ? ', next' : live >= 0 && i < live ? ', done' : ''}{i === loadedAt ? ', loaded' : loadedAt > live && live >= 0 && i > live && i < loadedAt ? ', skipped' : ''}{c.block ? ', block' : ''}. {fadeSaid(c)}{goesOnSaid(c) ? `, ${goesOnSaid(c)}` : ''}{c.note ? `. ${c.note}` : ''}. N plays it next. {app.locked ? 'Hold, or hold Enter, to jump to it (a screen reader: press it twice)' : 'Hold, or hold Enter, to jump to it'}" aria-keyshortcuts="N"
+            aria-label="{cueNumber(list, i)}. {c.name}{i === live ? ', on stage' : i === next ? ', next' : live >= 0 && i < live ? ', done' : ''}{i === loadedAt ? ', loaded' : loadedAt > live && live >= 0 && i > live && i < loadedAt ? ', skipped' : ''}{c.block ? ', block' : ''}{c.page ? `, script page ${c.page}` : ''}. {fadeSaid(c)}{goesOnSaid(c) ? `, ${goesOnSaid(c)}` : ''}{c.note ? `. ${c.note}` : ''}. N plays it next. {app.locked ? 'Hold, or hold Enter, to jump to it (a screen reader: press it twice)' : 'Hold, or hold Enter, to jump to it'}" aria-keyshortcuts="N"
             onpointerdown={(e) => down(e, i)} onpointerup={up} onpointerleave={up} onpointercancel={up}
             onclick={(e) => { if (spaceClick) { spaceClick = false; return; }
               // (a click without a pointer or our Enter: a screen reader's, which can't hold. Unlocked it
@@ -113,8 +113,8 @@
             oncontextmenu={(e) => { if (editing) return; e.preventDefault(); e.stopPropagation(); rowMenu(e, i); }}
             onkeydown={(e) => rowKeys(e, i)} onkeyup={(e) => keyUp(e, i)} onblur={lost}>
           <span class="n">{cueNumber(list, i)}</span>
-          <span class="nm">{c.name}{#if c.block}<span class="blk" title="Block: tracking stops here">B</span>{/if}{#if i === next}<span class="tag" class:loaded={i === loadedAt}>{i === loadedAt ? 'next, loaded' : 'next'}</span>{/if}</span>
-          <span class="fd">{c.fadeBeats !== undefined ? `${c.fadeBeats} b` : `${c.fade} s`}</span>
+          <span class="nm">{c.name}{#if c.block}<span class="blk" title="Block: tracking stops here">B</span>{/if}{#if c.page}<span class="pg" title="Script page {c.page}">p. {c.page}</span>{/if}{#if i === next}<span class="tag" class:loaded={i === loadedAt}>{i === loadedAt ? 'next, loaded' : 'next'}</span>{/if}</span>
+          <span class="fd" title={fadeSaid(c)}>{timeShort(c)}</span>
           <span class="th">{then(c.advance)}</span>
           {#if c.note}<span class="note">{c.note}</span>{/if}
           </button>
@@ -145,6 +145,7 @@
   .fd { grid-area: fd; color: var(--muted); font-variant-numeric: tabular-nums; font-size: .85rem; }
   .th { grid-area: th; color: var(--cyan); font-size: .8rem; }
   .note { grid-area: note; color: var(--orange); font-size: .9rem; margin-top: .15rem; }
+  .pg { margin-left: .45rem; font-size: .75rem; font-weight: 500; color: var(--muted); }
   .tag.loaded { color: var(--orange); border-color: var(--orange); }
   li.skipped .nm { text-decoration: line-through; text-decoration-thickness: 1px; }
   .tag { margin-left: .5rem; font-size: .7rem; text-transform: uppercase; letter-spacing: .08em; color: var(--green); border: 1px solid var(--green); border-radius: 999px; padding: 0 .4rem; vertical-align: .1em; }

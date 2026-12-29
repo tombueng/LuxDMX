@@ -118,7 +118,7 @@
       <label>Then <select value={sel[0].advance.mode} onchange={(e) => setAdvance((e.target as HTMLSelectElement).value as Advance['mode'])} aria-label="Next cue">
         <!-- (short: the longest was cut off in the inspector, "next cue N seconds aft…") -->
         <!-- (the number is the field below: no literal "N" in the words) -->
-        <option value="manual">wait for GO</option><option value="wait">next after a wait</option>
+        <option value="manual">wait for GO</option><option value="wait">next, timed from its start</option>
         <option value="follow">next, a while after its fade</option><option value="beats">next after some beats</option></select></label>
       {#if sel[0].advance.mode !== 'manual'}
         <label title={sel[0].advance.mode === 'wait' ? 'Counted from when the cue starts (the fade included)' : sel[0].advance.mode === 'follow' ? 'Counted from when its fade is done' : 'At the tempo (Tap, or follow the music)'}>{sel[0].advance.mode === 'beats' ? 'Beats' : 'Seconds'} <span><NumField value={advVal(sel[0].advance)} min={sel[0].advance.mode === 'follow' ? 0 : sel[0].advance.mode === 'beats' ? 1 : 0.1} max={3600} step={0.5}
@@ -128,13 +128,13 @@
     <details>
       <summary class="muted">More timing</summary>
       <div class="grid">
-        <label>Delay <span><NumField value={sel[0].delay ?? 0} max={600} step={0.5} label="Delay" onset={(v) => setAll('delay', v || undefined)} /> s</span></label>
+        <label title="Delay: seconds after GO before its fade starts (typed: delay 2, or wait 2, the same here)">Delay <span><NumField value={sel[0].delay ?? 0} max={600} step={0.5} label="Delay" onset={(v) => setAll('delay', v || undefined)} /> s</span></label>
         <label>Fade out <span><NumField value={sel[0].fadeOut ?? sel[0].fade} max={600} step={0.5} label="Fade out" onset={(v) => setAll('fadeOut', v ?? 0)} /> s</span></label>
         {#each FAMILIES as [k, label] (k)}
           <label>{label} <span><NumField value={sel[0].times?.[k]} max={600} step={0.5} placeholder={String(sel[0].fade)} label="{label} time" onset={(v) => setTime(k, v)} /> s</span></label>
         {/each}
       </div>
-      <p class="faint">Delay waits before the fade starts. Fade out is used for lights getting darker, e.g. a quick blackout but a slow fade up. Colour, Position and Beam can take times of their own (empty: the fade): a colour that changes at once while the heads take 4 s to move.</p>
+      <p class="faint">Delay waits after GO before the fade starts (the command line takes <code>delay</code> or <code>wait</code>, both mean this; on some desks a wait is a time to the next cue: here that's Then). The card and Live's row show it first: <b>1 + 2/6 s</b> is a 1 s delay, then 2 s up and 6 s down. Fade out is used for lights getting darker, e.g. a quick blackout but a slow fade up. Colour, Position and Beam can take times of their own (empty: the fade): a colour that changes at once while the heads take 4 s to move.</p>
     </details>
     {#if one}
       <!-- (a play's scenes and acts: a heading over this cue in the list, on Live and on the cue sheet; goto scene 4) -->

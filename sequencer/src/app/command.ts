@@ -148,7 +148,8 @@ function commandAction(app: App, c: Command): Said | undefined {
       const k = cueAt(list, c.cue!);
       if (k < 0) return { ok: false, said: `${list.name} has no cue ${fmtNum(c.cue!)}` };
       const q = list.cues[k];
-      if (c.action === 'goto') { app.jump(list.id, k); return { ok: true, said: `Cue ${fmtNum(c.cue!)} ${q.name} in ${list.name}${app.safeNote(list.id)}` }; }
+      // (a cue named by its number alone is said once: "Cue 83 Cue 83 in Show", review 51)
+      if (c.action === 'goto') { app.jump(list.id, k); return { ok: true, said: `Cue ${fmtNum(c.cue!)}${/^(cue\s*)?[\d.]+$/i.test(q.name.trim()) ? '' : ` ${q.name}`} in ${list.name}${app.safeNote(list.id)}` }; }
       app.checkpoint();
       if (c.action === 'delete') {
         freezeNumbers(list);
@@ -222,7 +223,7 @@ function commandAction(app: App, c: Command): Said | undefined {
 }
 
 // (what help says: the words a light and a cue take, kept in step with GUIDE's command table)
-export const HELP = 'Try: 5 @ full · 1 thru 4 @ 50 (one digit is tens: @ 5 is 50 %, @ 05 is 5 %) · 1 - 3 · group 2 @ out · 1.3 thru 1.8 · record cue 5 · record cue 5.5 empty · goto cue 5 · goto scene 4 · update · cue 5 time 3/5 · cue 5 follow 2 · cue 5 note "standby fly 3" · cue 5 scene "Act 2" · cue 5 block · cue 5 page 34 · next 14 · hold · note warmer please · back time 2 · warmer 10 · dimmer 20 · next · clear · release all · undo';
+export const HELP = 'Try: 5 @ full · 1 thru 4 @ 50 (one digit is tens: @ 5 is 50 %, @ 05 is 5 %) · 1 - 3 · group 2 @ out · 1.3 thru 1.8 · record cue 5 · record cue 5.5 empty · goto cue 5 · goto scene 4 · update · cue 5 time 3/5 · cue 5 delay 2 (or wait 2: seconds before its fade) · cue 5 follow 2 (2 s after its fade) · cue 5 note "standby fly 3" · cue 5 scene "Act 2" · cue 5 block · cue 5 page 34 · next 14 · hold · note warmer please · back time 2 · warmer 10 · dimmer 20 · next · clear · release all · undo';
 
 // "cue 5 note ...", "cue 5 follow 2", "cue 5 scene ...", "cue 5 block", "cue 5 page 34", "cue 5 up 3",
 // "cue 5 down 5" (R36-12): that cue's field, one undo step, said back
