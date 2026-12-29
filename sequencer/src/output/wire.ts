@@ -69,6 +69,13 @@ export const pyroProto = (proto: LinkProto): 'artnet' | 'sacn' => (proto === 'sa
 // (`own`, R46-7: a universe sent as another protocol than the rest; a pyro universe never: it goes
 // as `proto` says, one protocol only, whatever `own` says)
 export type LinkProtos = Readonly<Record<string, LinkProto>>;
+// only the protocols this version sends (a newer file's other one is kept in the show, R50-3: that
+// universe goes as the device's own protocol here)
+export function knownProtos(p: Readonly<Record<string, string>> | undefined): LinkProtos | undefined {
+  if (!p) return p;
+  const ok = Object.entries(p).filter(([, v]) => v === 'artnet' || v === 'sacn' || v === 'both');
+  return ok.length === Object.keys(p).length ? p as LinkProtos : ok.length ? Object.fromEntries(ok) as LinkProtos : undefined;
+}
 export const linkRoutes = (unis: Iterable<number>, proto: LinkProto, nodes: ReadonlySet<number> = new Set(), own: LinkProtos = {}) => JSON.stringify({ type: 'routes', routes: [...unis].map((uni) => (nodes.has(uni) ? { uni, proto: pyroProto(proto), to: 'nodes' } : { uni, proto: own[uni] ?? proto, to: 'auto' })) });
 // (what Link was told, as one key: a change of either sends the routes again)
 export const protoKey = (proto: LinkProto, own: LinkProtos = {}) => `${proto}${Object.keys(own).length ? ' ' + JSON.stringify(own) : ''}`;

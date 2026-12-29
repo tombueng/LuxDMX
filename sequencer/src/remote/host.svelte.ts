@@ -352,7 +352,7 @@ export class RemoteHost {
     if (w.type === 'special' && w.do === 'tap') s.tap = 1;           // the phone times the taps itself
     // the set list's buttons: a name that stays put while the song plays (Play turning into Pause
     // would send the whole layout again); what moves is in the line under it
-    if (w.type === 'song') { s.label = clip(w.label || SONG_STILL[w.do].label, 60); s.glyph = SONG_STILL[w.do].glyph; }
+    if (w.type === 'song') { s.label = clip(w.label || SONG_STILL[w.do]?.label || 'Song', 60); s.glyph = SONG_STILL[w.do]?.glyph ?? s.glyph; }
     return s;
   }
   // a cue's picture on a phone: its main colours, most used first

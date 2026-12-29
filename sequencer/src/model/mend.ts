@@ -23,8 +23,21 @@ import { KNOBS, cleanColors, isColor } from '../engine/fxkit';
 
 // Fill in anything missing (a hand-written or partial file), without touching what's there, and
 // mend what can't be used.
-export function mendShow(s: any, notes: string[], d: Show): Show {
+// R50-3: a file from a newer app (`newer`: its format version). A value this version doesn't know in
+// a field it knows (a newer 3D room, list priority, song button, Link protocol) is kept as it is and
+// played as this version can (the big stage, normal, nothing); what plays otherwise here is said
+// once, field by field, in the note that starts with NEWER_NOTE.
+export const NEWER_NOTE = 'From a newer app';
+let later: string[] | null = null;
+const keepNewer = (v: unknown, said: string): boolean => { if (!later || typeof v !== 'string' || !v || v.length > 60) return false; later.push(said); return true; };
+export function mendShow(s: any, notes: string[], d: Show, newer = ''): Show {
+  later = newer ? [] : null;
+  try { return mendAll(s, notes, d, newer); } finally { later = null; }
+}
+function mendAll(s: any, notes: string[], d: Show, newer: string): Show {
   const note = noteTo(notes);
+  const at = notes.length;
+  if (newer) notes.push('');                   // (its place: first, filled in at the end)
   for (const k of Object.keys(d) as (keyof Show)[]) if (s[k] === undefined) s[k] = d[k];
   if (!isObj(s.meta)) s.meta = {};
   for (const k of ['name', 'created', 'modified', 'app', 'id', 'changed']) if (s.meta[k] !== undefined && (typeof s.meta[k] !== 'string' || ((k === 'id' || k === 'changed') && !s.meta[k]))) delete s.meta[k];
@@ -45,7 +58,7 @@ export function mendShow(s: any, notes: string[], d: Show): Show {
     if (d.protos === undefined) continue;
     const o = isObj(d.protos) ? d.protos : {};
     if (!isObj(d.protos)) note("Link's protocol per universe couldn't be read, left out");
-    for (const [u, v] of Object.entries(o)) if (!/^\d+$/.test(u) || +u > 32767 || !['artnet', 'sacn', 'both'].includes(v as string)) { delete o[u]; note(`Universe ${u}: Link's protocol ${shown(v)} can't be right, left out`); }
+    for (const [u, v] of Object.entries(o)) if (!/^\d+$/.test(u) || +u > 32767 || !['artnet', 'sacn', 'both'].includes(v as string)) { if (/^\d+$/.test(u) && +u <= 32767 && keepNewer(v, `Link's protocol "${String(v)}" for universe ${u} goes as ${d.proto === 'sacn' ? 'sACN' : d.proto === 'both' ? 'Art-Net and sACN' : 'Art-Net'} here`)) continue; delete o[u]; note(`Universe ${u}: Link's protocol ${shown(v)} can't be right, left out`); }
     if (Object.keys(o).length) d.protos = o; else delete d.protos;
   }
   // (next to a house desk: a priority 1..200 and a first channel 1..512 per universe, else left out)
@@ -142,6 +155,10 @@ export function mendShow(s: any, notes: string[], d: Show): Show {
   // a list deleted by another program): taken off, and said (R27-12). Effects waiting for lights stay.
   const gone = prunedText(prune(s as Show, () => true, true));
   if (gone) note(`Pointed at something that isn't in the show, taken off: ${gone}`);
+  if (newer) {
+    const l = later ?? [];
+    notes[at] = `${NEWER_NOTE} (format ${newer}): ${l.length ? `${l.slice(0, 4).join('; ')}${l.length > 4 ? `; and ${l.length - 4} more` : ''}. All of it` : 'what this version doesn\'t know of it'} stays in the file as it is`;
+  }
   return s as Show;
 }
 
@@ -233,7 +250,8 @@ function mendSettings(st: Obj, note: Note) {
     if (good.length) st.stage3d.views = good; else delete st.stage3d.views;
   }
   // the 3D stage's room: one it knows, or the big stage (a room from a newer version: that one)
-  if (isObj(st.stage3d) && st.stage3d.room !== undefined && !['hall', 'pub', 'club', 'party', 'truss', 'custom', 'cinema', 'bar', 'theatre', 'church', 'ballroom'].includes(st.stage3d.room as string)) delete st.stage3d.room;
+  if (isObj(st.stage3d) && st.stage3d.room !== undefined && !['hall', 'pub', 'club', 'party', 'truss', 'custom', 'cinema', 'bar', 'theatre', 'church', 'ballroom'].includes(st.stage3d.room as string)
+    && !keepNewer(st.stage3d.room, `the 3D room "${String(st.stage3d.room)}" shows as the big stage here`)) delete st.stage3d.room;
   // your own stage's size: numbers in metres, brought into range (geometry.ts stageSize); not an
   // object: none (8 x 5 m)
   if (isObj(st.stage3d) && st.stage3d.size !== undefined) {
@@ -254,7 +272,8 @@ function mendSettings(st: Obj, note: Note) {
   }
   // (the ids handed out so far: whole numbers per kind, or none)
   if (isObj(st.stage3d) && st.stage3d.rigSeq !== undefined) { const q = mendSeq(st.stage3d.rigSeq); if (q) st.stage3d.rigSeq = q; else delete st.stage3d.rigSeq; }
-  if (isObj(st.stage3d) && st.stage3d.act !== undefined && !['band', 'dj', 'none'].includes(st.stage3d.act as string)) delete st.stage3d.act;
+  if (isObj(st.stage3d) && st.stage3d.act !== undefined && !['band', 'dj', 'none'].includes(st.stage3d.act as string)
+    && !keepNewer(st.stage3d.act, `who's on the 3D stage, "${String(st.stage3d.act)}", shows as the band here`)) delete st.stage3d.act;
   // the band's name: words, at most 60 characters, or none (their picture)
   if (st.bandName !== undefined) { if (typeof st.bandName === 'string' && st.bandName.trim()) st.bandName = st.bandName.trim().slice(0, 60); else delete st.bandName; }
   for (const k of ['lockPin', 'lockPage']) if (st[k] !== undefined && typeof st[k] !== 'string') delete st[k];
@@ -682,8 +701,8 @@ const PRIOS = ['low', 'normal', 'high'], RESTARTS = ['first', 'resume'];
 function mendList(l: Obj, note: Note) {
   const where = `Cue list "${l.name}"`, bad = { n: 0 };
   if (typeof l.end !== 'string') l.end = 'stop';
-  if (l.priority !== undefined && !PRIOS.includes(l.priority)) delete l.priority;
-  if (l.restart !== undefined && !RESTARTS.includes(l.restart)) delete l.restart;
+  if (l.priority !== undefined && !PRIOS.includes(l.priority) && !keepNewer(l.priority, `list "${l.name}": priority "${String(l.priority)}" plays as normal here`)) delete l.priority;
+  if (l.restart !== undefined && !RESTARTS.includes(l.restart) && !keepNewer(l.restart, `list "${l.name}": restart "${String(l.restart)}" starts from its first cue here`)) delete l.restart;
   fixNum(l, 'releaseTime', 0, 3600, where, note);
   fixNum(l, 'bpm', 20, 300, where, note);
   if (l.play !== undefined && typeof l.play !== 'boolean') delete l.play;
@@ -777,7 +796,7 @@ function mendPage(pg: Obj, note: Note) {
   pg.widgets = withIds(pg.widgets, `${where}, buttons`, note, false).filter((w) => typeof w.type === 'string');
   // a song button does one of three things; one that says something else is left out
   const songs = pg.widgets.length;
-  pg.widgets = pg.widgets.filter((w: Obj) => w.type !== 'song' || ['play', 'next', 'part', 'hold'].includes(w.do));
+  pg.widgets = pg.widgets.filter((w: Obj) => w.type !== 'song' || ['play', 'next', 'part', 'hold'].includes(w.do) || keepNewer(w.do, `${where}: the song button "${String(w.label ?? w.do)}" ("${String(w.do)}") does nothing here`));
   if (pg.widgets.length < songs) note(`${where}: ${plural(songs - pg.widgets.length, 'song button', 'song buttons')} that couldn't be read left out`);
   for (const w of pg.widgets) {
     const ww = `${where}, button "${w.label ?? w.id}"`;
