@@ -52,6 +52,17 @@ allows unknown fields everywhere, like readers must).
   from the list at the next save; one it doesn't know (a newer app's) stays.
 - A writer keeps a newer `formatVersion` and `minReaderVersion` it found in the file (it doesn't
   write its own older numbers over them).
+- **A file from a newer app** (a `formatVersion` above the reader's, R50-3): a value of a known field
+  that this reader can't use is kept as it is, played as this reader can, and said once, field by
+  field, when the show opens. In 1.23.0 these are `settings.stage3d.room` and `act` (shown as the big
+  stage and the band), a list's `priority` (plays at normal) and `restart` (starts from its first
+  cue), a song button's `do` (does nothing) and Link's `protos` per universe (a protocol it doesn't
+  know goes as Art-Net). In a file of the reader's own version or older such a value is damage and
+  is mended as before. Saved, the file keeps its newer `formatVersion` (a newer app mustn't run its
+  upgrades on it again) and says that an older one saved it:
+  `"extensions": { "org.luxdmx.savedByOlder": { "formatVersion": "1.23.0", "app": "..." } }`. The
+  newer app can then tell that values it writes may have been edited by an app that didn't know
+  them. A file of the reader's own version or older is saved without it (one found is taken off).
 - **Unknown fields must be kept.** A reader that finds a field it doesn't know (anywhere, at any
   depth) keeps it and writes it back unchanged when it saves. That's what lets an older app open a
   newer show, edit it, and save it without destroying what it didn't understand.
@@ -251,6 +262,9 @@ universe after that many pixels, even when its mode would fit in one.
 ```
 
 `x`, `y` place the fixture on the 2D stage (0 to 1, top left is 0,0). `mode` is the mode's name.
+A fixture whose `typeId` the file doesn't carry (and the app doesn't know) is kept as it is: dark,
+on its address, its values in every look, said when the show opens. For clash checks it takes as
+many channels as its `mode` names (`"12 ch"`, `"16-channel"`, 1 to 512), else one (R50-6).
 `num` is its number (a whole number from 1, each once), what the console and typed commands go by
 ("5 @ full"). It stays when other fixtures are added, deleted or moved in the list. A file without
 numbers, or with a number used twice, gets them in list order after the highest one.
@@ -1269,7 +1283,9 @@ A look names no fixture ids: each of its lights is described by `kind` (`par`, `
 0 to 1) and how many `cells` it had, with `values` as in a cue (Values, above) but only plain numbers
 and colours of `intensity`, `white`, `amber`, `uv`, `cct`, `pan`, `tilt`, `strobe`, `zoom`, `focus`,
 `iris`, `frost`, `color` and single `cells` (no presets, no `raw`, no wheel slots, no fog or machine
-attributes). `fade` is seconds (0 to 60). A reader leaves out what it can't use (a light of kind
+attributes). A moving light also says its pan and tilt range in degrees, `"range": { "pan": 540,
+"tilt": 270 }` (since R50-5; 0 to 1080), so the look goes onto a head of another range by angle; a
+look without it goes on as its numbers say, as before. `fade` is seconds (0 to 60). A reader leaves out what it can't use (a light of kind
 `fog` or `sfx`, values outside 0 to 1 are brought into range, a look with no light left goes).
 A backup of all shows (`luxdmx-backup-<date>.zip`, STORAGE.md) carries them as `my-looks.json`, named by `looks` in its `backup.json`. Since R38-6 a backup also carries each show's pinned versions (ordinary show files under `versions/`), a few browser settings and, when asked for, the songs and 3D venues; its manifest is described in STORAGE.md (*A backup's manifest*). The show format itself didn't change for that (it was 1.13.0 then).
 

@@ -212,7 +212,7 @@ test("R32-5 a guest's show on the house rig: offered when their file opens, a ta
   expect(await label('Band PAR L')).toMatch(/^House PAR A · Colour light · 0\.1$/);
   expect(await label('Band PAR R')).toMatch(/^House PAR B · Colour light · 0\.4$/);
   expect(await label('Band fog')).toBe('(left out)');
-  await expect(dlg.getByRole('row', { name: /Band fog/ })).toContainText('its looks go with it');
+  await expect(dlg.getByRole('row', { name: /Band fog/ })).toContainText('not here tonight, kept');
   // the right one onto the dimmer instead: its colour is said as lost
   const v = await dlg.getByLabel('House light for Band PAR R').evaluate((s: HTMLSelectElement) => [...s.options].find((o) => o.text.startsWith('House dimmer'))!.value);
   await dlg.getByLabel('House light for Band PAR R').selectOption(v);
@@ -220,12 +220,12 @@ test("R32-5 a guest's show on the house rig: offered when their file opens, a ta
   await dlg.getByRole('button', { name: 'Fit it' }).click();
   await expect(dlg).toBeHidden();
   const said = page.locator('.toast', { hasText: 'On the rig of "House"' });
-  await expect(said).toContainText('2 lights carried over, 1 of the house\'s added (dark in these looks). Left out: Band fog. Can\'t be carried over: Band PAR R: colour (in 1 look)');
-  expect(await app(page, (a) => a.show.fixtures.map((f: any) => `${f.name}@${f.address}`))).toEqual(['Band PAR L@1', 'Band PAR R@7', 'House PAR B@4']);
+  await expect(said).toContainText('2 lights carried over, 1 of the house\'s added (dark in these looks). Not here tonight: Band fog. Can\'t be carried over: Band PAR R: colour (in 1 look)');
+  expect(await app(page, (a) => a.show.fixtures.map((f: any) => `${f.name}@${f.address}${f.absent ? ' (not here)' : ''}`))).toEqual(['Band PAR L@1', 'Band PAR R@7', 'Band fog@120 (not here)', 'House PAR B@4']);
   // their red on the house's PAR, the dimmer at full; the house PAR they don't use stays dark
   await app(page, (a) => a.go('BL'));
   await expect.poll(() => channels(0, 7)).toEqual([255, 0, 0, 0, 0, 0, 255]);
   // one Undo: their lights as they were
-  await said.getByRole('button', { name: 'Undo' }).click();
+  await page.keyboard.press('Control+z');
   expect(await app(page, (a) => a.show.fixtures.map((f: any) => `${f.name}@${f.address}`))).toEqual(['Band PAR L@100', 'Band PAR R@110', 'Band fog@120']);
 });

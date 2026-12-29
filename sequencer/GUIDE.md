@@ -636,7 +636,14 @@ Three more demos come with their own room on the 3D stage:
   so), and the lights keep the look they had, without fog, haze and the machines. **Blackout**
   always reaches the stage. A new tab starts blind (one opened from this one or duplicated too); a reload keeps what it was, and so does a
   tablet switched off and on in the middle of a show (it carries on where it was), or a show locked
-  for the service. Going on stage asks once, going blind is one click.
+  for the service. Going on stage asks once, going blind is one click. Opened again later (a new
+  tab, the browser restarted, the tablet switched on), a show that was on stage goes back on stage
+  only on the box it was on stage with: the same box by its id (newer firmware), or with older
+  firmware the same address, name and universes. Another box (the friend's box on the same address
+  at their party, another box somewhere else) stays blind and gets nothing: the message says so,
+  *Another box answers at … now, not the one "Home" was on stage with*, and **Carry on on stage**
+  goes on stage with the usual *Send to the stage?* first. A box whose id changed at an address the
+  show knew is said at any time, not only after a cold start.
 - **Live says when the lights get nothing.** Blind, or no box connected: an orange bar at the top
   of Live says which, with the one button that fixes it (**Connect and go on stage**, **Go on
   stage**, **Connect the box**, **Connect the boxes** for two or more). A box that was on stage and is
@@ -1268,6 +1275,12 @@ Three more demos come with their own room on the 3D stage:
   another kind of light: a PAR replaced by a flame projector becomes Flame 1), the place and its
   part in every look, and no other light changes its address. Then try whether it lights up, and for a
   moving head line it up on marks.
+- **A light whose type isn't in the file** (a file written by hand or by another program, or the type
+  left out on the way): the show says it when it opens (*A light has a type "Club" doesn't carry: Mystery
+  head (ofl:acme/mystery-head)*), with **Pick a type…**. The light stays dark, keeps its address and
+  its part in the looks, and Fixtures marks it **type missing**; its channels still count for clashes
+  (as many as its mode's name says, *12 ch*, else one). The chip opens *Another light for …* with the
+  library's finder already looking for that model.
 - **Many lights for another model at once** (the design was made with generic profiles, the venue has
   four of a real one): select them, right-click, *Replace the 4 selected with…* One pick for all; each
   keeps its address where the new one fits, or put them in a row from one address. A table shows now and
@@ -1444,10 +1457,15 @@ Three more demos come with their own room on the 3D stage:
   pixels, fog). **Fit it**: their lights take the house light's type, mode, universe, address and how
   it hangs (place, turn, inversion), their looks go with them as a type change carries them (colours
   refitted, a colour temperature as a colour and back, positions by their angle, so a 360° head's
-  90° right is 90° right on a 540° one too); the ones left out go, with their part of the looks. The
-  house's other lights come in too (dark in their looks, untick it to leave them out), so the patch is
-  the house's, and the house's 3D room comes along. The message says what was carried, left out and
-  lost. One Undo takes it all back. It's the guest's show that changes; the house show stays as it is.
+  90° right is 90° right on a 540° one too). The ones left out stay in the show as *not here tonight*,
+  with their address and their part of the looks, and get nothing; the tick **Take the … left out out
+  of the show** removes them instead, after asking. The house's other lights come in too (dark in their
+  looks, untick it to leave them out), so the patch is the house's, and the house's 3D room comes along.
+  Before any of it the show's own patch is kept as a venue (*Home*, or the venue it was on), and the
+  house's patch is saved as a venue with the house show's name: the message says what was carried,
+  left out and lost, and **Back to Home** (or Fixtures, *Venue*) puts every light back as it was at
+  home, looks included. One Undo takes it all back. It's the guest's show that changes; the house show
+  stays as it is.
 - **Edit off stage** (Program, next to Update, or right-click a cue): change a look while another one
   plays. Program shows the look you're changing, the lights go on with what's on stage, also when you
   go to Live and press GO. *Save it* stores it (U does the same while you edit off stage, never the
@@ -1830,10 +1848,17 @@ Three more demos come with their own room on the 3D stage:
   then it waits, and the next start is on the new version anyway. A second tab waits too while
   another one plays (the update would pull the files out from under the playing tab).
   **Which version runs** is at the bottom of the ⋯ menu (*This version:* its date and commit).
-  **A show file from a newer version** (a guest's laptop is up to date) doesn't open here: it says
-  what to do (update this one, best after the show, or open it on the laptop it was made on) with
-  the button that does it, **Update now**, or **Stop staying, update now** while this laptop stays on
-  its version (it switches that off first). Nothing here changes.
+  **A show file from a newer version** (a guest's laptop is up to date) doesn't open here when that
+  version changed what fields mean, or when the file needs a feature this one hasn't got (*"x.luxdmx.json"
+  uses a feature this LuxDMX Sequencer doesn't have (…)*): it says which file and what to do (update
+  this one, best after the show, or open it on the laptop it was made on) with the button that does
+  it, **Update now**, or **Stop staying, update now** while this laptop stays on its version (it
+  switches that off first). Nothing here changes. A newer file that only adds things opens: what this
+  version can't play of it (a 3D room it doesn't have, a list priority or restart it doesn't know, a
+  song button that does something new, a Link protocol) stays in the file as it is, plays as this
+  version can, and the message says it once, field by field (*from a newer app (format 1.31.0): the
+  3D room "stadium" shows as the big stage here; …*). Saved here, the file keeps its newer version
+  number and says that this older version saved it (FORMAT.md).
   **Stay on this version** (⋯ menu) is for a tour on one version you've tested: nothing goes in by
   itself until you switch it off, not after a restart either, and the menu says when a newer one is
   out. **Update now** (or *Look for an update now*) fetches it and puts it in right then, also while
@@ -1883,7 +1908,11 @@ Three more demos come with their own room on the 3D stage:
   warm part of an orange or a warm white on the amber, as you'd do by hand; the RGB(W) light next
   to it makes the same colour from red and green. Amber set by hand (the programmer's Amber slider,
   a look that says amber 0) is left as it says. UV on a light that has no UV shows as a deep violet
-  instead of nothing, so a UV look doesn't leave the RGBW lights dark. Not there yet: a trim per
+  instead of nothing, so a UV look doesn't leave the RGBW lights dark. White and amber work the same
+  way: a warm white look on a plain RGB PAR comes out of red, green and blue (it used to stay dark),
+  amber out of red and green. A light that has the LED gets exactly what it got before. Swapping a
+  light's type, a venue, *Play it on another show's rig*, *Bring in* and My looks say it when it
+  happens (*white made from RGB on 3 lights*). Not there yet: a trim per
   type for "this cheap PAR's white is blue next to that one", and violet shared onto a UV LED.
 - **Odd and Even** (next to Invert above the stage, with two or more lights selected) keep every
   other one of the selection, in the order you picked them: odd red, even blue. The stage's
@@ -3216,6 +3245,10 @@ and groups they need (the same ones here are used, others come renamed). Their l
 a paste. **What comes** and **What clashes** (lights of theirs that aren't here, cue actions to a list
 that doesn't come along, buttons for something that isn't here) are listed before anything changes.
 **Bring them in** adds it all as one step, **Undo** takes it back, and nothing plays until you start it.
+A light of theirs found here as another model gets their looks the way a type change does: a head's
+positions by angle (their 630° head's quarter right is a quarter right on the 540° one here), colours
+refitted, white made from RGB where the light here has no white LED (the message says on how many).
+The same goes for cues pasted from another show.
 
 **A seasonal copy that keeps up** (the Christmas or Easter service made from the Sunday one): make
 it with **Duplicate** on the Sunday show's card. The copy remembers what it's a copy of (its card says
@@ -3250,7 +3283,9 @@ Record it where you want. Each row says how it lands here ("on 8 lights here, no
 lands by group name first (the look's Front onto this show's Front, any case), then by kind the way
 **Play it on another show's rig** fits a guest's lights (PARs on PARs, a near kind when there's none:
 a PAR's level for a dimmer), spread over all of them left to right in rows: two PARs in the look and
-eight here, the left four get the left one. A light only gets what it can show. Rename, forget,
+eight here, the left four get the left one. A light only gets what it can show, and a head's
+positions go by angle when the look knows its range (looks kept since this was added). White and
+amber stay in the look on a light without that LED and come out of its colours, said in the message. Rename, forget,
 **Save as a file** (one, the picked ones or all: `.luxdmx-looks.json`, FORMAT.md) and **Bring in a
 file…** are there too; a backup of all shows carries My looks as well.
 

@@ -344,7 +344,17 @@ while LuxDMX speaks plain http, which a browser won't mix.
   the GO list, Auto GO and ♪; never held flashes) comes back from sessionStorage when the reload
   is less than ten minutes old, and the song with it where it is by now. A cold start (the
   browser restarted, a new tab) puts back this evening's (3 h) from localStorage, the song too:
-  the song that was up, at the place it would be at by now if it played on (R40-5).
+  the song that was up, at the place it would be at by now if it played on (R40-5). On stage
+  only with its own box (R50-1): the record keeps `boxes` (`resume.svelte.ts` `playedBox`: address,
+  `boxId`, name, universes, or for Link the nodes it found), and a cold start that was live sets
+  `app.carryOn` and stays blind. Each box that becomes ready (`boxUp`, from the bridge's `changed`
+  edge) is checked with `sameBox` (the ids when both have one, else address, name and universes);
+  the first match goes live without asking (`setOutput('live', true)`: still the unconfirmed kind,
+  as before), anything else ends the wait, stays blind and warns with *Carry on on stage*, which is
+  the usual `askOnStage`. A record without `boxes` (from before) never goes live alone. A reload of
+  a tab that was live (sessionStorage) keeps going on stage as it did. A box whose `ready` brings
+  another id than the one known at that address (`Bridge.idWas`) is said at any time, and a live
+  output that nobody confirmed in this tab goes blind for it.
 - **On a tablet or phone the box page is a tab, and a tab off screen is stopped (R42-1).** iPadOS
   and Android open `window.open(..., 'width=440,height=320')` as a new tab, not a window. iOS
   suspends a background tab within seconds (Android Chrome slows its timers, later freezes or
@@ -732,6 +742,31 @@ refused as "already fired" unless the operator set an override, and the gap rule
 - A 2D stage view: fixtures where you put them, RGB as a coloured disc, intensity as brightness,
   pan/tilt as a beam direction. Also how you select fixtures.
 - 3D later (three.js; luxdmx.org already has a scene).
+
+## A show that travels (review 50)
+
+A show built at home goes to a friend's party or a club: another box, other lights, maybe an older
+app. What it does on the way:
+
+- **Colour on lights without the LED** (R50-2): `render.ts` emitters put a white a light has no LED
+  for onto red, green and blue, and amber onto red and green (`AMBER_G` of it on green), as UV goes to
+  violet. A light with the LED gets exactly the bytes it got before. `model/madeFrom.ts` counts the
+  lights where that happens (by light, not cue), and a swap, a venue, a fit, Bring in and My looks
+  say it.
+- **One angle code** (R50-5): `model/aim.ts` (`rangeOf`, `scaleBetween`, `aimValues`) is what a type
+  swap, a venue, a fit, Bring in, a paste between shows and My looks all use to carry a head's pan and
+  tilt by degrees. A look in My looks keeps its head's `range` for it.
+- **The home patch is a venue** (R50-4): `fitToRig` saves the patch it starts from as a venue first
+  (the one it's on, else *Home*), leaves the lights it can't place as `absent` (removing them is a
+  choice, asked for), and saves the house's patch as a venue after, so going home is `useVenue`. A
+  venue keeps a light's looks of that venue in `kept` for the same model too (another head range at
+  the club), so club and home each get their own back.
+- **A newer file** (R50-3): `mend.ts` gets the file's newer version; a value of a known field it
+  can't use is kept instead of mended (`keepNewer`), the readers play it as this version can
+  (`PRIO[x] ?? normal`, a song button's unknown `do` does nothing, `knownProtos` for Link), and one
+  note says them. `format.ts` marks the show `org.luxdmx.savedByOlder` and keeps its version.
+- **A missing type** (R50-6): kept dark on its address; `widthOfMissing` gives it the channels its
+  mode's name says for `spansOf`, so clash checks still see it.
 
 ## Formats
 
