@@ -6,7 +6,7 @@
   import { app } from '../app.svelte';
   import { ui } from './ui.svelte';
   import Icon from './Icon.svelte';
-  import { clockOf, songIndex, songName, songsOf } from '../model/timeline';
+  import { clockOf, isCueAction, songIndex, songName, songsOf } from '../model/timeline';
   import { actionRisk, isGated } from '../model/safety';
   import { machines } from './risk';
   import { inWords, nextUp } from '../model/schedule';
@@ -16,6 +16,7 @@
   import { untrack } from 'svelte';
   import { dutyOf } from '../model/fogDuty';
   import { kindOf } from '../app/platform';
+  import { pointer } from './pointer.svelte';
 
   import { askStrobeMax, strobeHzSaid } from './limits';
   import { strobeMaxOf } from '../engine/flashLimit';
@@ -42,7 +43,7 @@
     for (const i of tl.items) {
       const d = i.do;
       if (d.do === 'burst') { if (isGated(d.attr)) out.push({ at: i.at, what: MACHINE_WORD[d.attr] ?? d.attr }); continue; }
-      if (d.do === 'effect' || !('list' in d)) continue;
+      if (!isCueAction(d) || !('list' in d)) continue;
       const r = actionRisk(s, d, undefined, machineRisk);
       if (r === 'once' || r === 'hazard') {
         const l = s.cueLists.find((x) => x.id === d.list), c = d.do === 'goto' ? l?.cues.find((x) => x.id === d.cue) : undefined;
@@ -143,10 +144,18 @@
     <Icon name="clock" size={14} />{f === 'lost' ? 'Clock lost: waiting' : f === 'resynced' ? 'Re-synced to the clock' : narrow ? 'Clock' : 'Following the clock'}</span>
 {/if}
 {#if app.recPresses && app.show.timeline}
-  <!-- presses go onto the song while it plays (armed on the Timeline): a tap switches it off -->
-  <button class="chip nextup recp" class:on={app.timeline.playing} onclick={() => app.setRecPresses(false)} aria-label="Stop recording presses"
-    title="Record presses is on: while the song plays, the looks, flashes and Blackout you press go onto it where you pressed them. Click to stop.">
-    <span class="rdot"></span>{app.timeline.playing ? 'Recording presses' : 'Rec presses: play the song'}</button>
+  <!-- presses go onto the timeline while it plays (R49-1: with no song it runs on its own clock and
+       grows with the set): how long and how many, a tap stops it -->
+  {@const rec = app.timeline.playing && app.takes.on}
+  <button class="chip nextup recp" class:on={app.timeline.playing} onclick={() => app.stopRecording()} aria-label="Stop recording presses"
+    title="Rec presses is on: the looks, flashes, Blackout, faders and the tempo you press go onto the timeline where you pressed them. One Ctrl+Z takes the whole take back; on the Timeline a press picked and Del removes just that one. Click to stop.">
+    <span class="rdot"></span>{#if rec}Recording presses <span class="rect">{clockOf(Math.max(0, app.timeline.position - app.takes.from), false)}{#if !narrow} · {app.takes.count} press{app.takes.count === 1 ? '' : 'es'}{/if}</span>{:else if app.timeline.playing}Recording presses{:else}Rec presses: play the song{/if}</button>
+{:else if !narrow && !pointer.coarse && !app.locked && !app.playOnly && !app.guest.on}
+  <!-- Record what I press (R49-1): onto the song, or with no song onto a timeline of its own (small:
+       the bar keeps its height; a phone or a touch screen has it in the page's ⋯, big enough for a finger) -->
+  <button class="chip nextup recgo" onclick={() => app.recordSet()} aria-label="Record the set"
+    title="Record what you press from now on: looks, flashes, Blackout, faders and the tempo land on the timeline where you pressed them. On the song while it plays; with no song of its own the timeline runs on the app's clock and grows as long as the set (DJ or Spotify music, a band). Replay it later from the Timeline.">
+    <span class="rdot"></span>Record</button>
 {/if}
 {#if songs.length > 1}
   <!-- the set: which song is up, and any other one a tap away (Next song only goes forward) -->
@@ -199,6 +208,9 @@
   .chip.nextup.paused { border-style: dashed; }
   .chip.nextup.recp { color: var(--hot-ink, #ff6b6b); border-color: #ff6b6b66; } .rdot { width: .55rem; height: .55rem; border-radius: 50%; background: #ff6b6b; display: inline-block; margin-right: .3rem; }
   .chip.nextup.recp.on .rdot { animation: recblink 1s steps(2) infinite; } @keyframes recblink { 50% { opacity: .2; } }
+  .chip.nextup.recp .rect { font-variant-numeric: tabular-nums; }
+  .chip.nextup.recgo { min-height: 0; padding: .05rem .55rem; font-size: .8rem; align-self: center; }
+  .chip.nextup.recgo .rdot { background: #ff6b6b99; }
   .chip.nextup.song { font-variant-numeric: tabular-nums; } .chip.nextup.song.on { color: var(--green); border-color: #45d85c66; }
   /* (its own class, not nextup: "what comes next" is the timetable's and the song's chip) */
   .chip.awake { border: 1px solid color-mix(in srgb, var(--orange) 45%, transparent); color: var(--orange); }

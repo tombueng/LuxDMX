@@ -30,7 +30,7 @@ import { PyroRun } from './pyro';
 import type { PyroShot } from '../model/pyro';
 import { isDark } from './markMoves';
 import { lerpResolved, resolveValues, spreadCells, stripCells } from './resolve';
-import { due as dueItems, type TimelineItem } from '../model/timeline';
+import { due as dueItems, isCueAction, type TimelineItem } from '../model/timeline';
 import { beatAnchor, beatInParts, type TempoPart } from '../model/tempomap';
 import { DARK, fitLook, renderFixture, level } from './render';
 import { stageMoveOf, type StageMove } from './stageMoves';
@@ -605,6 +605,18 @@ export class Engine {
     if (this.cueFx.has(id)) { this.fxMuted.set(id, { from: m ? rampAt(m, this.now()) : 0, to: 1, start: this.now(), dur: FX_FADE }); return; }
     this.startEffect(id);
   }
+  // An effect switched as its key switches it (a take's press played back, R49-2): on, or off
+  // whether it runs by hand or a look runs it; nothing when it's that way already
+  handEffect(id: string, on: boolean, fade = FX_FADE) {
+    const live = this.isEffectLive(id), m = this.fxMuted.get(id), muted = !!m && m.to > 0, byCue = this.cueFx.has(id);
+    if (on) {
+      if (muted) this.fxMuted.set(id, { from: rampAt(m, this.now()), to: 0, start: this.now(), dur: fade });
+      else if (!live && !byCue) this.startEffect(id, fade);
+      return;
+    }
+    if (live) this.stopEffect(id, fade);
+    else if (byCue && !muted) this.fxMuted.set(id, { from: m ? rampAt(m, this.now()) : 0, to: 1, start: this.now(), dur: fade });
+  }
   flashEffect(id: string, down: boolean) {
     if (down && !this.isEffectLive(id)) { this.liveFx.set(id, { from: 1, to: 1, start: this.now(), dur: 0 }); this.fxFlash.add(id); }
     else if (!down && this.fxFlash.delete(id)) this.liveFx.delete(id);
@@ -656,7 +668,7 @@ export class Engine {
     const { lists, masters, blackout } = this.drivenBy(items);
     const fx = new Set(items.flatMap((i) => (i.do.do === 'effect' ? [i.do.effect] : [])));
     // (pyro never: a jump, a resume or a render goes through the song without firing anything)
-    const ev = this.lately(dueItems(items.filter((i) => i.do.do !== 'burst' && i.do.do !== 'pyro'), -Infinity, t));
+    const ev = this.lately(dueItems(items.filter((i) => i.do.do === 'effect' || isCueAction(i.do)), -Infinity, t));
     // the beat clock on the song's; effects that run anyway (by hand) stay at the step they're at
     const beatWas = this.beatAt(real), beat = o.beat ?? beatWas;
     if (o.beat !== undefined) {
@@ -665,7 +677,7 @@ export class Engine {
     }
     for (const id of lists) {
       const p = this.players.get(id);
-      if (!p || (o.soft && !ev.some((i) => 'list' in i.do && i.do.list === id))) continue;
+      if (!p || (o.soft && !ev.some((i) => isCueAction(i.do) && 'list' in i.do && i.do.list === id))) continue;
       p.stop(); p.lastIndex = -1;
     }
     for (const id of masters) if (this.players.has(id)) this.players.get(id)!.master = 1;
@@ -705,7 +717,7 @@ export class Engine {
         runTo(at);
         step(at, () => {
           const a = i.do;
-          if (a.do === 'effect') { if (a.on) this.startEffect(a.effect, 0); else this.stopEffect(a.effect, 0.1); } else if (a.do !== 'burst' && a.do !== 'pyro') this.act(a);
+          if (a.do === 'effect') { if (a.hand) this.handEffect(a.effect, a.on); else if (a.on) this.startEffect(a.effect, 0); else this.stopEffect(a.effect, 0.1); } else if (isCueAction(a)) this.act(a);
         }, i.do.do !== 'effect');
       }
       runTo(real);
@@ -731,7 +743,7 @@ export class Engine {
     for (const i of ev) {
       const a = i.do;
       if (a.do === 'off') return ev;
-      if ('list' in a) { if (a.do !== 'goto') odd.add(a.list); else { const x = by.get(a.list); if (x) x.push(i); else by.set(a.list, [i]); } }
+      if (isCueAction(a) && 'list' in a) { if (a.do !== 'goto') odd.add(a.list); else { const x = by.get(a.list); if (x) x.push(i); else by.set(a.list, [i]); } }
     }
     for (const [id, its] of by) {
       const l = this.list(id);
@@ -800,7 +812,7 @@ export class Engine {
       seen.add(a.list);
       for (const c of all.get(a.list)!.cues) for (const x of c.actions ?? []) add(x);
     };
-    for (const i of items) if (i.do.do !== 'effect' && i.do.do !== 'burst' && i.do.do !== 'pyro') add(i.do);
+    for (const i of items) if (isCueAction(i.do)) add(i.do);
     return { lists, masters, blackout };
   }
   // What these lists have on stage, for a light the next cue takes over (locate: whole frames would

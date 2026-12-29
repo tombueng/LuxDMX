@@ -105,7 +105,8 @@ describe('R21-13 presses recorded onto the song', () => {
     app.show.timeline = { duration: 120, bpm: 120, items: [] };
     app.show.pages = [{ id: 'pg', name: 'Mine', widgets: [] }];
     app.checkpoint();
-    return { ...r, app, items: () => app.show.timeline.items };
+    // (a take's presses are its own until it ends, R49-6: what's on the timeline is both)
+    return { ...r, app, items: () => [...app.show.timeline.items, ...app.takes.items] };
   }
   const look = (cue: string) => ({ id: `w${cue}`, type: 'cue', list: 'L', cue });
   it('armed and playing: a look pressed lands at the press time, its echo once; not armed or not playing: nothing', async () => {
@@ -159,8 +160,10 @@ describe('R21-13 presses recorded onto the song', () => {
     expect(items().find((i: { do: { do: string } }) => i.do.do === 'blackout')?.do).toEqual({ do: 'blackout', on: true });
     app.fireWidget(look('c2'), true, false, performance.now() + 400);  // (past the double-press guard)
     expect(items()).toHaveLength(3);
-    expect(app.history.undoDepth).toBe(steps + 1);
+    expect(app.history.undoDepth).toBe(steps);                        // (nothing in the show while it records)
     app.timeline.pause();
+    expect(app.show.timeline.items).toHaveLength(3);
+    expect(app.history.undoDepth).toBe(steps + 1);
     app.undo();
     expect(app.show.timeline.items).toEqual([]);
   }, 60000);
@@ -175,7 +178,7 @@ describe('R21-13 presses recorded onto the song', () => {
     const w = { id: 'we', type: 'effect', effect: e.id };
     app.fireWidget(w, true, false, performance.now());
     expect(items()[0]).toMatchObject({ lane: 'fx', do: { do: 'effect', effect: e.id, on: true } });
-    expect(items()[0].len).toBeGreaterThan(100);
+    expect(app.takes.isOpen(`fx:${e.id}`)).toBe(true);
     await new Promise((r) => setTimeout(r, 700)); tick(1);
     app.fireWidget(w, true, false, performance.now());
     expect(items()[0].len).toBeGreaterThanOrEqual(0.5); expect(items()[0].len).toBeLessThan(3);

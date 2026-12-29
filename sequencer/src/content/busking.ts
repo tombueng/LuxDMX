@@ -12,8 +12,9 @@ import { isMachine } from '../model/safety';
 // follow the music (♪), K keep what's on stage as a look, J the Strobe in the lights' own colours;
 // B, H, W and N were taken before (Blackout, Hold, what's on stage in Words, Tap).
 const NUM = [...'1234567890'], ROW1 = [...'qwertyuio'], ROW2 = [...'asdfgl'], ROW3 = [...'zxc'];
-/** the keys of the looks in order: 1 to 0, then Shift+1 to Shift+0 (written ⇧1 … ⇧0, matched by the key's place, not its symbol) */
-export const LOOK_KEYS = [...NUM, ...NUM.map((d) => `⇧${d}`)];
+/** the keys of the looks in order: 1 to 0, then Shift+1 to Shift+0 (written ⇧1 … ⇧0, matched by the key's place, not its symbol),
+ *  then with ` held (the key left of 1, by its place too) 1 to 0 and Shift+1 to Shift+0 (`1 … `0, `⇧1 … `⇧0: the 21st to the 40th, R49-8) */
+export const LOOK_KEYS = [...NUM, ...NUM.map((d) => `⇧${d}`), ...NUM.map((d) => `\`${d}`), ...NUM.map((d) => `\`⇧${d}`)];
 /** the By hand page's keys for its first row (R45-4): its colours on the Q row, its positions on the A row */
 export const MIX_COLOR_KEYS = [...'qwertyuio'], MIX_POS_KEYS = [...'asdfgl'];
 

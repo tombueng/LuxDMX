@@ -48,6 +48,10 @@ function reconcileArray(to: unknown[], from: unknown[], note: ReconcileNote): un
     out = (from as { id: string }[]).map((x) => { const old = was.get(x.id); return old ? reconcile(old, x, note) : x; });
   } else out = from.map((x, i) => (i < to.length ? reconcile(to[i], x, note) : x));
   if (out.length === to.length && out.every((x, i) => Object.is(x, to[i]))) return to;
+  // (many more or fewer: a new list in its place. Spliced in place, a $state list is changed an index
+  // at a time and every index tells everything that reads the list: the undo of a take of 1500 presses
+  // took 4 s, R49-6. Its things keep their identity either way.)
+  if (Math.abs(out.length - to.length) > 32) return out;
   to.splice(0, to.length, ...out);
   return to;
 }

@@ -107,10 +107,12 @@ import { deviceLinks, type DeviceLink } from './app/deviceLinks';
 import { RemoteHost } from './remote/host.svelte';
 import { TimelinePlayer } from './timeline/player.svelte';
 import { missingText } from './timeline/missing';
-import type { BurstAttr, TimelineAction, TimelineItem } from './model/timeline';
-import { clockOf, curvesAt, firstLook, nextPlayed, spanOf, keepSongUp, levelsAt, pickSong, songIndex, songName, songsOf, stateAt, burstSecs, burstsAt, isLightBurst } from './model/timeline';
+import type { BurstAttr, FaderKey, HandAction, TimelineAction, TimelineItem } from './model/timeline';
+import { clockOf, curvesAt, firstLook, nextPlayed, keepSongUp, levelsAt, pickSong, songIndex, songName, songsOf, stateAt, burstSecs, burstsAt, isLightBurst, isCueAction, faderAt, fadersOf, tempoAt } from './model/timeline';
 import * as rec from './app/recording.svelte';
 import { newId } from './app/ids';
+import { Takes } from './app/takes.svelte';
+import { levelOf } from './engine/flashLimit';
 import * as store from './app/persist.svelte';
 import { KEY, KEY_ID, PRETTY_MAX, freshShow, textSum } from './app/persist.svelte';
 import * as live from './app/livePages.svelte';
@@ -531,6 +533,7 @@ class App {
     if (src === 'show') this.engine.alignBeat(ago);
     this.engine.setBeatIs(0, ago);
     this.oneBy = 'hand'; this.oneWhy = ''; this.oneSure = 1; this.oneAt = this.engine.beatTarget;
+    this.takes.tempo();
     this.autoRebar();
     ui.toast('That\'s the 1: bars and Auto GO count from here', 2000);
   }
@@ -641,6 +644,9 @@ class App {
     const i = want ? autoNextBy(l, at, want, this.energyOf(l)) : autoNext(l, at);
     if (i < 0 || i === at) return;
     if (i === st.index + 1) this.engine.go(l.id, 'auto'); else this.engine.jumpTo(l.id, i);
+    // (the Autopilot's and Auto GO's looks land on a take like a press)
+    const c = this.engine.status(l.id).cue;
+    if (c) this.pressToSong(`list:${l.id}`, { do: 'goto', list: l.id, cue: c });
   }
   /** each look's energy for Auto GO: its own (cue.energy), or by how big it is among the list's looks */
   energyOf(l: CueList): (c: Cue) => Energy | undefined {
@@ -903,7 +909,7 @@ class App {
     // (and the machines made safe: a page kept in the browser's back/forward cache comes back safe)
     // (what's playing saved once more first: a fader moved a moment before an F5 was lost, the save
     // being at most every 0.4 s)
-    window.addEventListener('pagehide', () => { this.pbAt = -1e9; this.pbSaved = ''; this.savePlayback(performance.now()); this.fogSafe(); this.armMachines(false, true); this.keepHeld(true); this.checkpoint(); void this.flushSave(); this.saveUndo(true); });
+    window.addEventListener('pagehide', () => { this.takes.saveNow(); this.pbAt = -1e9; this.pbSaved = ''; this.savePlayback(performance.now()); this.fogSafe(); this.armMachines(false, true); this.keepHeld(true); this.checkpoint(); void this.flushSave(); this.saveUndo(true); });
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { void this.flushSave(); this.saveUndo(true); } });
     // (the tab frozen: the lid closing, the browser putting it to sleep. The box holds the last frame
     // it got for as long as nothing comes, so fog and machines go to 0 first, and come back on resume
@@ -1542,7 +1548,14 @@ class App {
   coldStart = $state(false);        // picked up what was playing after a cold start: the lights are expected to be on
   // (read before anything disarms: the start opens the show, and that makes them safe)
   wasArmed = WAS_ARMED.get() && reloaded();
-  resumePlayback() { return resume.resumePlayback(this); }
+  // (a take of Rec presses cut short by the reload: its presses on the song first, said, R49-7)
+  // (a set recorded on the app's clock doesn't play on after the reload: it was a recording, not a song)
+  resumePlayback() {
+    const free = this.takes.recover() > 0 && this.takes.recoveredFree;
+    const r = resume.resumePlayback(this);
+    if (free && this.timeline.playing) this.timeline.pause();
+    return r;
+  }
   // One tab plays a show to the box at a time: the one sending holds a lock named after the show (a
   // closed or crashed tab lets go of it by itself). False: another tab holds it.
   outLock?: () => void;
@@ -1910,12 +1923,15 @@ class App {
     // a look pressed "on the beat" or "on the bar" (R45-8): it goes at the first frame on or past it
     if (this.armed && this.engine.beatCount >= this.armed.at - 1e-6) { const w = this.armed.w; this.armed = null; this.firingArmed = true; try { this.fireWidget(w, true, true); } finally { this.firingArmed = false; } }
     { const bb = (((Math.floor(this.engine.beatCount + 1e-6) - this.downbeatNow) % 4) + 4) % 4; if (bb !== this.barBeat) this.barBeat = bb; }
-    const nowMs = performance.now();
-    for (const [w, until] of Object.entries(this.fogUntil)) if (nowMs >= until) this.expire(w);
+    // (what the timeline holds, a burst or a take's flash, ends on the engine's clock: a replay holds
+    // it for the same song time, whatever the page's frames do, and the e2e clock hook steps it)
+    const nowMs = performance.now(), engMs = engineNow() * 1000;
+    for (const [w, until] of Object.entries(this.fogUntil)) if ((w.startsWith('tl:') ? engMs : nowMs) >= until) this.expire(w);
     // ---- what the screen shows: every frame, or every n-th while the output needs the time
     // (perf/load.svelte.ts); a fresh start or a change of look shows at once
     if (showNow && shows && frames) { this.uiN = 0; this.shownRev = this.rev; this.publish(shows.stage, shows.look, frames); }
     this.remote.tick(t);
+    this.takes.frame();
     this.timeline.tick();
     this.songToThread();
     this.pyro.frame();
@@ -2012,6 +2028,8 @@ class App {
   // value on stage, review 17.
   private progMark = '{}';
   undo() {
+    // (a take still recording goes into the show first: this Ctrl+Z takes it back, R49-10)
+    this.takes.commit();
     this.checkpoint();
     const prog = JSON.stringify(this.programmer);
     if (prog !== this.progMark && this.view !== 'live') {
@@ -3217,8 +3235,8 @@ class App {
     const was = this.engine.status(id);
     this.setMaster(id, v);
     // (a list still fading out from the fader going down comes back up)
-    if (v > 0.03 && (!was.running || was.releasing)) { this.played(id); this.engine.start(id); }
-    else if (v <= 0.004 && was.running && !was.releasing) { this.engine.release(id); this.engine.faderReleased(id); }
+    if (v > 0.03 && (!was.running || was.releasing)) { this.played(id); this.engine.start(id); this.pressToSong(`list:${id}`, { do: 'start', list: id }); }
+    else if (v <= 0.004 && was.running && !was.releasing) { this.engine.release(id); this.engine.faderReleased(id); this.pressToSong(`list:${id}`, { do: 'release', list: id }); }
   }
   // a list that isn't playing and whose level was left at 0 (by its fader) plays at full again
   // A gobo, a built-in effect or a colour program, picked by its name: each selected light that has
@@ -4225,9 +4243,20 @@ class App {
     this.markDirty(0);
     return true;
   }
-  toggleEffect(id: string) { if (!this.unseen?.shown) this.keepMoment(); this.panelEngine.toggleEffect(id); this.liveFx = this.panelEngine.liveEffects(); }
+  toggleEffect(id: string) {
+    if (!this.unseen?.shown) this.keepMoment();
+    const e = this.panelEngine, was = e.isEffectLive(id);
+    e.toggleEffect(id); this.liveFx = e.liveEffects();
+    // (on a take, R49-2: one switched on by hand a bar until it's switched off; one a look runs, or
+    // one on before the take, switched as its key does)
+    if (e !== this.engine) return;
+    const now = e.isEffectLive(id), key = `fx:${id}`;
+    if (was && this.takes.isOpen(key)) this.takes.close(key);
+    else if (!was && now) this.holdToSong(key, true, 'fx', { do: 'effect', effect: id, on: true, hand: true });
+    else this.pressToSong('fx', { do: 'effect', effect: id, on: now || (!was && !e.mutedCueEffects().includes(id)), hand: true });
+  }
   flashEffect(id: string, down: boolean) { this.engine.flashEffect(id, down); }
-  stopAllEffects() { if (this.engine.liveEffects().length) this.keepMoment(); this.engine.stopAllEffects(); this.liveFx = []; }
+  stopAllEffects() { if (this.engine.liveEffects().length) this.keepMoment(); this.engine.stopAllEffects(); this.liveFx = []; this.takes.closeStopped(); }
   removeEffects(ids: string[]) {
     this.checkpoint();
     for (const id of ids) { this.engine.stopEffect(id, 0); this.unseen?.engine.stopEffect(id, 0); }
@@ -4773,7 +4802,11 @@ class App {
     if (list && this.hazeStopAt) this.hazeStopAt[list] = '\u0000';
     if (this.fadedOut && !(this.gmFade && this.gmFade.to !== 0)) this.fadeOut(2);
   }
-  back(id = this.currentList) { this.unhold(); this.keepMoment(); this.played(id); this.followSel = true; this.engine.back(id, this.backTime()); }
+  back(id = this.currentList) {
+    this.unhold(); this.keepMoment(); this.played(id); this.followSel = true; this.engine.back(id, this.backTime());
+    const c = this.engine.status(id).cue;
+    if (c) this.pressToSong(`list:${id}`, { do: 'goto', list: id, cue: c });
+  }
   // How long Back and "As it was" take (R36-2): the show's back time, 1 s unless set; 'cue' gives
   // Back the earlier cue's own fade (undefined), "As it was" then the 1 s (it puts back several lists)
   backTime(forPutBack = false): number | undefined {
@@ -4805,68 +4838,49 @@ class App {
     const s = Math.max(1, Math.round(next.at - T.position));
     ui.toast(`The song plays on: its next look on this list comes in ${s} s and takes over. Pause the song to keep this one.`, 6000, { label: 'Pause the song', run: () => T.pause() });
   }
-  // ---- presses recorded onto the song (the Timeline's Record presses). While it plays, a look pressed
-  // (a Live tile, its key, a pad, GO) goes on the song where it was pressed, a Blinder or Drop held as
-  // a moment as long as it was held, an effect flashed or switched on as a bar, Blackout as itself.
-  // A take (from the first press until the song stops or it's switched off) is one undo step. Not
-  // kept with the show: off after a reload or another show.
-  recPresses = $state(false);
-  private recTake = -1;                // the play of the song (its runs) the take is of
-  private recDepth = -1;               // the undo stack's depth after the take's last press, and the show then
-  private recSnap = '';
-  private recOpen = new Map<string, { id: string; t: number; runs: number }>();     // a bar or a moment held: its item, its start
-  setRecPresses(on: boolean) { this.recPresses = on; this.recTake = -1; this.recOpen.clear(); }
-  private songTimeAt(at?: number): number | undefined {
-    const T = this.timeline;
-    if (!this.recPresses || !T.playing || !this.show.timeline) return undefined;
-    return Math.round(T.timeAt(at ?? performance.now()) * 1000) / 1000;
+  // ---- presses recorded onto the song (Rec presses, app/takes.svelte.ts): while it records, what a
+  // busker does lands on the timeline where it was done; a take is one undo step. Not kept with the
+  // show: off after a reload or another show (a take cut short by a reload goes on the song, said).
+  readonly takes = new Takes(this);
+  get recPresses() { return this.takes.armed; }
+  setRecPresses(on: boolean) { this.takes.arm(on); }
+  // a press that is one thing at one moment (a look, Blackout)
+  pressToSong(lane: string, a: TimelineAction, at?: number) { this.takes.press(lane, a, at); }
+  // something held (a flash, a Blinder, an effect switched on): its bar starts at the press and ends
+  // where it's let go
+  holdToSong(key: string, down: boolean, lane: string, a: TimelineAction, at?: number) { this.takes.hold(key, down, lane, a, at); }
+  // Live's Record (R49-1): onto the song that's up while it plays; with no song of the show's own
+  // (DJ or Spotify music, a band) the timeline runs on the app's clock from now on and grows with the
+  // set. What it said.
+  recordSet(): string {
+    if (this.guest.refuse('record')) return '';
+    const tl = this.timeline.ensure();
+    let said: string;
+    if (tl.audio || tl.demo) {
+      this.takes.arm(true);
+      said = this.timeline.playing ? 'Recording presses onto the song: what you press lands where you pressed it' : 'Rec presses is on: play the song and what you press lands on it';
+    } else {
+      this.takes.startFree();
+      said = 'Recording the set: what you press goes onto the timeline from now on. Tap the red chip to stop';
+    }
+    ui.toast(said, 4500);
+    return said;
   }
-  // a change of the take: an undo step of its own for the first press of a play of the song, the ones
-  // after it folded into that one (unless something else was changed in between: then a new step)
-  private takeStep(change: () => void) {
-    // (anything else changed before this press: its own step. Nothing waiting: the show is lastSnap,
-    // no need to make it into text once more, a press mid-song on a big show)
-    if (this.savePending || this.saveDue || this.holdUndo) this.checkpoint(); else this.thread.showChanged();
-    const goOn = this.recTake === this.timeline.runs && this.history.undoDepth === this.recDepth && this.lastSnap === this.recSnap;
+  // The chip's Stop (and R on the Timeline): the take into the show, said with how to take it back
+  stopRecording() {
+    const n = this.takes.count, on = this.takes.on;
+    this.takes.arm(false);
+    if (on && n) ui.toast(`Take kept: ${n} press${n === 1 ? '' : 'es'} on the timeline. Ctrl+Z takes the whole take back; on the Timeline, Del removes one press`, 6000, { label: 'Open the Timeline', run: () => { this.view = 'timeline'; } });
+  }
+  // A change to a take already in the show (a bar let go after it went in): into the take's own undo
+  // step while nothing else changed since, else a step of its own
+  takeEdit(change: () => void, step: { depth: number; snap: string }) {
+    if (this.savePending || this.saveDue || this.holdUndo) this.checkpoint();
+    const goOn = this.history.undoDepth === step.depth && this.lastSnap === step.snap;
     change();
     this.checkpoint();
-    if (goOn) { this.history.foldTo(this.recDepth); this.canUndo = this.history.undoDepth > 0; this.saveUndo(); }
-    else this.recTake = this.timeline.runs;
-    this.recDepth = this.history.undoDepth; this.recSnap = this.lastSnap;
-  }
-  private onSong(lane: string, a: TimelineAction, t: number, len?: number): string {
-    const tl = this.show.timeline!;
-    // (the same thing twice at the same moment, a key's echo: once)
-    const same = tl.items.find((x) => x.lane === lane && Math.abs(x.at - t) < 0.05 && JSON.stringify(x.do) === JSON.stringify(a));
-    if (same) return same.id;
-    const it: TimelineItem = { id: newId('t'), at: t, lane, do: a, ...(len !== undefined ? { len } : {}) };
-    this.takeStep(() => { tl.items = [...tl.items, it]; });
-    return it.id;
-  }
-  // a press that is one thing at one moment (a look, Blackout)
-  pressToSong(lane: string, a: TimelineAction, at?: number) { const t = this.songTimeAt(at); if (t !== undefined) this.onSong(lane, a, t); }
-  // something held (a flash, a Blinder, an effect switched on): its bar starts at the press and ends
-  // where it's let go (until then it runs to the end of the show). Let go after the song stopped: it
-  // ends where the song stopped.
-  holdToSong(key: string, down: boolean, lane: string, a: TimelineAction, at?: number) {
-    const T = this.timeline, tl = this.show.timeline;
-    if (down) {
-      const t = this.songTimeAt(at);
-      if (t === undefined || !tl || this.recOpen.has(key)) return;
-      const id = this.onSong(lane, a, t, a.do === 'burst' ? undefined : Math.max(0.5, spanOf(tl).to - t));
-      this.recOpen.set(key, { id, t, runs: T.runs });
-      return;
-    }
-    const o = this.recOpen.get(key);
-    this.recOpen.delete(key);
-    if (!o || !tl) return;
-    const t = T.playing && T.runs === o.runs ? T.timeAt(at ?? performance.now()) : T.position;
-    const it = tl.items.find((x) => x.id === o.id), held = Math.max(0.1, Math.round((t - o.t) * 1000) / 1000);
-    if (!it) return;
-    this.takeStep(() => {
-      if (it.do.do === 'burst') it.do = { ...it.do, seconds: burstSecs(held) }; else it.len = Math.max(0.5, held);
-      tl.items = [...tl.items];
-    });
+    if (goOn && this.history.undoDepth > step.depth) { this.history.foldTo(step.depth); this.canUndo = this.history.undoDepth > 0; this.saveUndo(); }
+    step.depth = this.history.undoDepth; step.snap = this.lastSnap;
   }
   // Hold (R36-11): every running fade, release and wait stands still where it is; Hold again and they
   // go on from there. GO, Back or a jump end it (that list moves on from the look it stood at, the
@@ -4905,6 +4919,9 @@ class App {
     this.unhold();
     this.keepMoment(); this.played(id); this.followSel = true; this.engine.jumpTo(id, i, undefined, 'safe'); this.engine.holdHere(id);
     this.holdAuto(id);
+    // (Ctrl+K, the command line, the console's Go: a look like any other press, R49-2)
+    const c = this.show.cueLists.find((l) => l.id === id)?.cues[i];
+    if (c) this.pressToSong(`list:${id}`, { do: 'goto', list: id, cue: c.id });
   }
   // (the first dance pressed while Auto GO runs: it stays until GO, it was gone after a bar or two)
   holdAuto(id: string) {
@@ -4983,6 +5000,7 @@ class App {
     const auto = this.autoGo > 0 && id === this.liveList?.id;
     if (auto) this.autoGo = 0;
     this.engine.release(id);
+    this.pressToSong(`list:${id}`, { do: 'release', list: id });
     // effects started on their own (on Live, by the timeline) aren't the list's and go on lighting
     // what they run on: said, with the way to stop them
     const on = this.engine.liveEffects().map((e) => this.show.effects.find((x) => x.id === e)?.name).filter(Boolean);
@@ -5008,11 +5026,12 @@ class App {
     if (this.doubled('blackout', at, key ? KEY_GUARD_MS : GO_GUARD_MS)) return false;
     this.keepMoment();
     this.blackout = !this.blackout;
+    this.pressToSong('special', { do: 'blackout', on: this.blackout }, at);
     return true;
   }
   // Blackout set from anywhere else (Ctrl+K, the command line, a phone, a held key on a locked page):
   // the moment before it is kept as every Blackout button keeps it, so Put back works after any of them
-  setBlackout(on: boolean) { if (on === this.blackout) return; this.keepMoment(); this.blackout = on; }
+  setBlackout(on: boolean) { if (on === this.blackout) return; this.keepMoment(); this.blackout = on; this.pressToSong('special', { do: 'blackout', on }); }
   pressFadeOut(seconds = 5, at?: number) {
     if (this.doubled('fadeOut', at)) return;
     this.fadeOut(seconds);
@@ -5028,6 +5047,7 @@ class App {
     this.fadedOut = out;
     const to = out ? 0 : this.gmBefore || 1;
     this.gmFade = { from: this.grandMaster, to, start: now, dur: dur * Math.abs(to - this.grandMaster) / Math.max(0.01, out ? this.gmBefore : to), last: this.grandMaster };
+    this.takes.fadeOut(to, this.gmFade.dur / 1000);
   }
   private stepFade() {
     const f = this.gmFade;
@@ -5040,6 +5060,9 @@ class App {
   }
   releaseAll() {
     this.keepMoment();
+    // (on a take: everything off at that moment, and every bar and flash held ends there, R49-3)
+    this.pressToSong('special', { do: 'off' });
+    this.takes.closeAll();
     this.engine.releaseAll(); this.onStage(() => { this.programmer = {}; this.stopAllEffects(); }); this.highlight = false;
     this.autoGo = 0;                  // or it starts the list again on the next bar
     this.hazeOn = false;              // (the haze too: everything stops, as a Haze list did)
@@ -5065,6 +5088,7 @@ class App {
   // in words; '' when there's no show to get ready.
   readyForShow(): string {
     const l = this.liveList;
+    this.takes.arm(false);              // (the take so far into the show; the next performance isn't recorded unasked)
     this.keepMoment();
     for (const x of this.show.cueLists) { this.engine.stop(x.id); this.engine.setMaster(x.id, 1); }
     this.onStage(() => { this.programmer = {}; });
@@ -5076,6 +5100,7 @@ class App {
     this.blackout = false;
     this.gmFade = null; this.grandMaster = 1; this.fadedOut = false;
     this.groupMasters = {};
+    this.fxSpeed = 1; this.fxSize = 1;   // (FX speed and size as made too: a replay starts as recorded, R49-4)
     if (this.show.timeline) this.timeline.reset();
     if (l) { this.currentList = l.id; this.cueSel = []; }
     if (!l || !l.cues.length) return 'Everything is off: the stage is dark, nothing plays';
@@ -5149,6 +5174,7 @@ class App {
     // (and where the beat falls: on the taps, as with the microphone; it set only the speed, the
     // chases' steps landed anywhere between the taps)
     this.engine.alignBeat(ago);
+    this.takes.tempo();
   }
   // A tap while a MIDI clock has the tempo (R35-3): a clock with a Start (a DAW) says where the beat
   // is, so nothing changes; one without (DJ software's clock just running) gets the beat on its
@@ -5391,12 +5417,84 @@ class App {
     // decide whether it fires, engine/pyro.ts. One the song played past without an id: nothing)
     if (a.do === 'pyro') { if (item) this.engine.atMoment(at, () => this.engine.pyroFire(`song:${item}`, a.shots)); return; }
     // (on the song's beat: at once, not faded in over 0.4 s as by hand, its first beat came in soft and late)
-    if (a.do === 'effect') { this.engine.atMoment(at, () => { if (a.on) this.engine.startEffect(a.effect, 0); else this.engine.stopEffect(a.effect, 0.1); }); this.liveFx = this.engine.liveEffects(); return; }
-    if (a.do === 'burst') { this.burst(a.attr, a.seconds); return; }
+    if (a.do === 'effect') { this.engine.atMoment(at, () => { if (a.hand) this.engine.handEffect(a.effect, a.on); else if (a.on) this.engine.startEffect(a.effect, 0); else this.engine.stopEffect(a.effect, 0.1); }); this.liveFx = this.engine.liveEffects(); return; }
+    // (as long as it is from its moment: one played a frame late ends at the same song time)
+    if (a.do === 'burst') { this.burst(a.attr, Math.max(0.05, burstSecs(a.seconds) - Math.max(0, ago))); return; }
+    // (a take's hands: a fader, a held flash, the show's tempo, R49-2)
+    if (!isCueAction(a)) { this.handNow(a, at, ago); this.takes.rebase(); return; }
     if (a.do === 'goto' || a.do === 'start' || a.do === 'go') this.played(a.list);
     this.songing = true;
     try { this.engine.atMoment(at, () => this.engine.act(a)); } finally { this.songing = false; }
     if (a.do === 'blackout') this.blackout = a.on;
+    if (a.do === 'master') this.takes.rebase();
+  }
+  // What a take recorded of the hands, played back (R49-2): a fader to its value (the grand master's
+  // Fade out over its seconds), a flash held for its seconds, the show's tempo and beat (only while the
+  // show's own tempo counts: a song with its own tempo, the music or a clock keep theirs)
+  private handNow(a: HandAction, at: number, ago: number) {
+    if (a.do === 'fader') { this.setFaderKey(a.fader, a.v, a.fade); return; }
+    if (a.do === 'tempo') {
+      if (this.tempoSource !== 'show') return;
+      // (the engine's tempo only: the show's saved tempo stays as made, no undo step per moment)
+      this.engine.setBpm(a.bpm, at);
+      this.engine.syncBeats(a.beat + Math.max(0, this.engine.now() - at) * a.bpm / 60);   // (set, not glided: the same beat at the same moment every replay)
+      if (a.one !== undefined) this.engine.downbeat = a.one;
+      return;
+    }
+    const secs = Math.max(0.05, burstSecs(a.seconds) - Math.max(0, ago));
+    if (a.list) {
+      const list = a.list, id = `tl:flash:list:${list}`;
+      if (!this.show.cueLists.some((l) => l.id === list)) return;
+      this.engine.flash(list, true); this.capHold(id, true, () => this.engine.flash(list, false));
+      this.fogUntil = { ...this.fogUntil, [id]: engineNow() * 1000 + secs * 1000 };
+      return;
+    }
+    let values: Record<string, Values> = {}, id = 'tl:flash:lit';
+    if (a.group) {
+      const g = this.show.groups.find((x) => x.id === a.group);
+      if (!g) return;
+      id = `tl:flash:${g.id}`;
+      values = Object.fromEntries(g.fixtures.map((f) => [f, groupFlash(g, f, this.caps(f).cells, { intensity: a.level ?? 1, ...(a.strobe ? { strobe: a.strobe } : {}), ...(a.white ? { color: { r: 1, g: 1, b: 1 } } : {}) })]));
+    } else if (a.lit) {
+      const lit = this.show.fixtures.filter((f) => { const c = this.caps(f.id); return !c.fog && !this.isMachineFx(f.id) && (c.intensity || c.color || c.white) && levelOf(this.look[f.id] ?? {}) > 0.02; });
+      values = Object.fromEntries(lit.map((f) => [f.id, { strobe: a.strobe ?? 0.85 }]));
+    }
+    if (!Object.keys(values).length) return;
+    this.holdOn(id, values);
+    this.fogUntil = { ...this.fogUntil, [id]: engineNow() * 1000 + secs * 1000 };
+  }
+  // A fader by its key ('grand', 'fxSpeed', 'fxSize', 'haze', 'group:<id>') to `v`; the grand master
+  // over `fade` seconds when given (Fade out)
+  setFaderKey(k: FaderKey, v: number, fade?: number) {
+    if (k === 'grand') {
+      const to = Math.max(0, Math.min(1, v));
+      if (fade && fade > 0) { this.fadedOut = to < 0.01; this.gmFade = { from: this.grandMaster, to, start: performance.now(), dur: fade * 1000, last: this.grandMaster }; }
+      else { this.gmFade = null; this.grandMaster = to; this.fadedOut = to < 0.01; }
+    } else if (k === 'fxSpeed') this.fxSpeed = Math.max(0.25, Math.min(4, v));
+    else if (k === 'fxSize') this.fxSize = Math.max(0, Math.min(2, v));
+    else if (k === 'haze') this.setHazeLevel(v);
+    else if (k.startsWith('group:')) { const g = k.slice(6); if (this.show.groups.some((x) => x.id === g)) this.groupMasters = { ...this.groupMasters, [g]: Math.max(0, Math.min(1, v)) }; }
+  }
+  // A song played from its very top starts from a known state (R49-4): every list's and group's
+  // master at full, FX speed and size as made, and the grand master at full when the song moves it
+  // itself (it's the hand's otherwise: never brought up behind the operator's back); then what the
+  // song has at its start (a take's faders there). Said when something was elsewhere.
+  fromTop() {
+    const tl = this.show.timeline;
+    if (!tl) return;
+    const said: string[] = [];
+    for (const l of this.show.cueLists) {
+      const st = this.engine.status(l.id);
+      if (Math.abs(st.master - 1) <= 0.004) continue;
+      if (st.running && !st.releasing) said.push(`${l.name} at full`);
+      this.engine.setMaster(l.id, 1);
+    }
+    if (Object.values(this.groupMasters).some((v) => Math.abs(v - 1) > 0.004)) said.push('the group masters at full');
+    if (Object.keys(this.groupMasters).length) this.groupMasters = {};
+    if (this.fxSpeed !== 1) { said.push('FX speed x1'); this.fxSpeed = 1; }
+    if (this.fxSize !== 1) { said.push('FX size x1'); this.fxSize = 1; }
+    if (fadersOf(tl.items).has('grand') && (Math.abs(this.grandMaster - 1) > 0.004 || this.gmFade)) { this.gmFade = null; this.grandMaster = 1; this.fadedOut = false; said.push('the grand master at full'); }
+    if (said.length) ui.toast(`From the top, as the song has it: ${said.join(', ')}`, 4500);
   }
   // The song as the output thread needs it to step the song's items itself while this page is
   // stalled (R40-8): its items as played, where the song is at this engine moment and how fast it
@@ -5418,14 +5516,21 @@ class App {
     if (!tl?.items.length) return;
     // (the tempo of the part t is in, and the beats counted through the song's tempo changes, R33-7)
     const bpm = bpmAt(tl, t);
+    // (a take's tempo moments, on a song without a tempo of its own: the show's tempo and beat as the
+    // take had them there, R49-1)
+    const tp = bpm === undefined && this.tempoSource === 'show' ? tempoAt(tl.items, t) : undefined;
     // (listening to the music: the beat is the room's, not the file's)
-    const beat = this.tempoSource === 'music' || this.tempoSource === 'clock' ? undefined : bpm !== undefined ? beatAt(tl, t)! : (t - (tl.offset ?? 0)) * this.show.settings.bpm / 60;
-    if (beat !== undefined) this.engine.bpm = bpm ?? this.show.settings.bpm;
+    const beat = this.tempoSource === 'music' || this.tempoSource === 'clock' ? undefined : tp ? tp.beat : bpm !== undefined ? beatAt(tl, t)! : (t - (tl.offset ?? 0)) * this.show.settings.bpm / 60;
+    if (beat !== undefined) this.engine.bpm = tp?.bpm ?? bpm ?? this.show.settings.bpm;
+    if (tp?.one !== undefined) this.engine.downbeat = tp.one;
     // (a cue that fades in counts on the song: its seconds at the tempo where it's placed, R33-8)
     // (the song's beat at the moment each effect came on: through its tempo changes too)
     this.engine.locate(t, { soft, beat, tempo: beat !== undefined && bpm !== undefined ? tempoParts(tl) : undefined, items: playedItems(tl) });
     this.liveFx = this.engine.liveEffects();
     if (this.engine.blackout !== this.bo) this.blackout = this.engine.blackout;
+    // (the faders a take moves, as they are there: the latest moment before it, else as made)
+    for (const k of fadersOf(tl.items)) this.setFaderKey(k, faderAt(tl.items, k, t) ?? (k === 'haze' ? this.hazeLevel : 1));
+    this.takes.rebase();
     for (const id of [...this.holds.keys()]) if (id.startsWith('tl:')) this.fogOff(id);
     this.ghosts = [];
     for (const { attr, left } of burstsAt(tl.items, t)) {
@@ -5450,9 +5555,10 @@ class App {
   parked: { at: number; stamps: Map<string, number> } | null = null;
   // Paused: the same, and a strobe or blinder that was going on goes on (never longer than a held flash)
   timelinePaused() {
+    this.takes.songStopped(false);       // (a take ends with the play of the song: one undo step)
     this.pyro.songPaused();              // (the pyro's safety down at once)
     this.parkLevels();
-    for (const id of this.holds.keys()) if (id === 'tl:strobe' || id === 'tl:blinder') this.fogUntil = { ...this.fogUntil, [id]: performance.now() + GROUP_FLASH_MAX * 1000 };
+    for (const id of this.holds.keys()) if (id === 'tl:strobe' || id === 'tl:blinder') this.fogUntil = { ...this.fogUntil, [id]: engineNow() * 1000 + GROUP_FLASH_MAX * 1000 };
   }
   parkLevels() { this.parked = { at: this.timeline.position, stamps: new Map(this.show.cueLists.map((l) => [l.id, this.engine.status(l.id).stamp])) }; }
   // The song that's up looked for at once when a show opens (not only when the Timeline is shown):
@@ -5588,6 +5694,7 @@ class App {
   // A song that played to its end stays on its last look; the set's look between songs (when it
   // has one) fades in, quiet like a jump (it never fires a machine).
   songEnded() {
+    this.takes.songStopped(true);
     const b = this.show.setlist?.between, l = b && this.show.cueLists.find((x) => x.id === b.list), k = l ? l.cues.findIndex((c) => c.id === b!.cue) : -1;
     if (!l || k < 0) return;
     this.engine.jumpQuiet(l.id, k, undefined, false);
@@ -5600,7 +5707,7 @@ class App {
     if (!Object.keys(values).length) return;
     const id = `tl:${attr}`;
     this.holdOn(id, values);
-    this.fogUntil = { ...this.fogUntil, [id]: performance.now() + secs * 1000 };
+    this.fogUntil = { ...this.fogUntil, [id]: engineNow() * 1000 + secs * 1000 };
   }
 
   // what a burst on the timeline holds on, light by light (also a render's, render/showAt.ts)
@@ -5630,6 +5737,8 @@ class App {
   // go to the output thread as they are, without the show (it's the old one still) and without a save.
   private replacing = false;
   replaceShow(s: Show, opt: { boxes?: 'connected' } = {}) {
+    // (Rec presses ends with the show it records into: off, its take kept there, R49-7)
+    this.takes.arm(false);
     this.replacing = true; this.thread.holdShow = true;
     try { this.replaceShowNow(s, opt); } finally { this.replacing = false; this.thread.holdShow = false; }
     // the output thread gets the show that's open now, at once (its text was just made for undo).

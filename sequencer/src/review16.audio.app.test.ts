@@ -25,7 +25,8 @@ describe('audio device pulled mid-song', () => {
       const { app, tick } = await freshApp();
       smallShow(app);
       const { ui } = await import('./ui/ui.svelte');
-      app.show.timeline = { duration: 60, items: [{ id: 't1', at: 0.5, lane: 'list:L', do: { do: 'goto', list: 'L', cue: 'c1' } }, { id: 't2', at: 4, lane: 'list:L', do: { do: 'goto', list: 'L', cue: 'c2' } }] };
+      // (sound on it, the crowd's: a timeline with none runs on the app's own clock, R49-1)
+      app.show.timeline = { duration: 60, crowd: [{ id: 'k', at: 50, do: { do: 'crowd', mood: 'chatter', level: 0 } }], items: [{ id: 't1', at: 0.5, lane: 'list:L', do: { do: 'goto', list: 'L', cue: 'c1' } }, { id: 't2', at: 4, lane: 'list:L', do: { do: 'goto', list: 'L', cue: 'c2' } }] };
       await app.timeline.play();
       await settle(20);
       const ctx = FakeCtx.last;

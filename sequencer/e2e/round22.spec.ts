@@ -76,7 +76,8 @@ test('New look off stage from Ctrl+K; Save as a new look; Leave and Get it back'
   await expect.poll(() => channels(0, 3)).toEqual([255, 255, 255]);
 });
 
-const items = (page: Page) => page.evaluate(() => ((window as any).__luxdmx.show.timeline?.items ?? []).map((i: any) => ({ at: i.at, lane: i.lane, do: i.do })));
+// (what's on the timeline: the show's, and a take's still recording, R49-6)
+const items = (page: Page) => page.evaluate(() => { const a = (window as any).__luxdmx; return [...(a.show.timeline?.items ?? []), ...a.takes.items].map((i: any) => ({ at: i.at, lane: i.lane, do: i.do })) as any; });
 const songAt = (page: Page) => page.evaluate(() => (window as any).__luxdmx.timeline.position as number);
 
 test('Record presses: looks pressed on Live while the song plays land on it where they were pressed, play back on its clock, and one Ctrl+Z takes the take back', async ({ page }) => {

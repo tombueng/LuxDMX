@@ -53,6 +53,10 @@ export function prune(s: Show, can: (attr: string) => boolean = () => true, keep
       if (a.do === 'burst') return !MACHINE_BURSTS.has(a.attr) || can(a.attr);
       // (a pyro moment: the jacks of nodes still in the patch; none left, the moment goes)
       if (a.do === 'pyro') { const keep = a.shots.filter((x) => fixtures.has(x.fixture)); if (keep.length !== a.shots.length) a.shots = keep; return keep.length > 0; }
+      // (the hands, 1.23.0: a group's flash or fader whose group is gone goes; a list's flash too)
+      if (a.do === 'flash') return (!a.group || groups.has(a.group)) && (!a.list || lists.has(a.list));
+      if (a.do === 'fader') return !a.fader.startsWith('group:') || groups.has(a.fader.slice(6));
+      if (a.do === 'tempo') return true;
       return actionOk(a);
     });
     n.moments += tl.items.length - k.length;

@@ -57,4 +57,13 @@ describe('reconcile', () => {
     reconcile(l3, { list: [{ id: 'a', v: 1 }, { id: 'b', v: 2, w: 3 }] }, n3); expect(n3.moved).toBe(false);
     expect(JSON.stringify(l3)).toBe(JSON.stringify({ list: [{ id: 'a', v: 1 }, { id: 'b', v: 2, w: 3 }] }));
   });
+  it('a list that grew or shrank by many gets a new list (one change, not one per index, R49-6); its things keep their identity', () => {
+    const items = Array.from({ length: 1500 }, (_, i) => ({ id: `t${i}`, at: i }));
+    const live = { items: [...items] }, list0 = live.items;
+    reconcile(live, { items: items.slice(0, 3).map((x) => ({ ...x })) });
+    expect(live.items).not.toBe(list0); expect(live.items).toHaveLength(3); expect(live.items[0]).toBe(items[0]);
+    const small = live.items;
+    reconcile(live, { items: [...items.slice(0, 3).map((x) => ({ ...x })), { id: 'x', at: 9 }] });
+    expect(live.items).toBe(small); expect(live.items.map((x) => x.id)).toEqual(['t0', 't1', 't2', 'x']);
+  });
 });

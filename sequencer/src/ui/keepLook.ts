@@ -12,7 +12,7 @@ export function keepLookNow() {
   if (!r) { ui.toast('No lights to keep yet', 3000); return; }
   // (its key, when the page has one for it: the made-up page numbers the first twenty looks)
   const key = app.pages.flatMap((p) => p.widgets).find((w) => w.type === 'cue' && w.cue === r.cue.id)?.key;
-  app.toastUndo(`Kept as "${r.cue.name}", look ${r.list.cues.length} of ${r.list.name}${key ? ` (key ${key.replace('⇧', 'Shift+')})` : ''}. The stage stays as it is`);
+  app.toastUndo(`Kept as "${r.cue.name}", look ${r.list.cues.length} of ${r.list.name}${key ? ` (key ${key.replace('`', '` held + ').replace('⇧', 'Shift+')})` : ''}. The stage stays as it is`);
 }
 
 export async function listenNow() {
