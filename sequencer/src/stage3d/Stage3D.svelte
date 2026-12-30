@@ -64,7 +64,7 @@
   import { spotOf } from '../model/keepAim';
   import { fromWire, type Rig as LineRig } from '../model/lineUp';
   import { buildVenue } from './venue';
-  import { rendererIs } from '../perf/gpu';
+  import { frameTook, rendererIs } from '../perf/gpu';
   import { OwnRig, middleOf } from './ownRig';
   import { carriedBy, connectedSet, continueTruss, cornersOf, deckSize, freeEnd, hungOn, lowestDrop, moveRig, moveSet, setCentre, towersForEnds, trussTurn, turnSet, newDeck, newTower, newTruss, orderAlong, resizeRig, seqAfter, shifted, snapDeck, snapEnds, snapTurn, spreadAlong, towersUnder, trussLen, turnRig, unheld, withDeckSize, DECK_HEIGHTS, DECK_SIZES, TRUSS_LENGTHS, TURN_SNAP, type RigDeck, type RigPiece, type RigTruss } from '../model/rigPieces';
   import { Rig, type RigFixture } from './rig';
@@ -1734,6 +1734,8 @@
     if (!canvas || (!taking && !visible)) { last = now; return; }
     // (fewer frames a second at a lower quality, when the governor says the output needs the time)
     if (!taking && now - drawnAt < EVERY[load.level]) return;
+    // (the time since the last frame drawn: what the 3D stage gets here, for the next start, R52-2)
+    const gap = drawnAt ? now - drawnAt : 0;
     drawnAt = now; drawnFrames++;
     app.drew3d = performance.now();
     const work0 = performance.now();
@@ -1844,6 +1846,7 @@
     gpuEnd(q);
     if (taking) take?.frame(now);          // (a take running: this frame into the video, see recorder.ts)
     if (!src) load.did(performance.now() - work0);   // (a render's slow frames aren't the screen's load)
+    if (!src && !taking && gap > 0 && gap < 1000) frameTook(drawnFrames, Math.max(gap, performance.now() - work0));
   }
 
   async function fullscreen() {

@@ -6,6 +6,7 @@
   import { clock } from './clock.svelte';
   import { placesFor, type Places } from '../model/pixelLayout';
   import { unpackPicture, type Picture } from '../engine/custom';
+  import { viewShown } from './shown.svelte';
 
   // one light with n pixels (made once, not every frame)
   const strips = new Map<number, Where[]>();
@@ -37,12 +38,17 @@
     io.observe(c);
     return () => io.disconnect();
   });
-  $effect(() => { if (!paused && onScreen) return clock.use(); });
+  // (nor one on a view that's built but hidden behind another one: App.svelte keeps it laid out, so
+  // to the IntersectionObserver it can still look on screen, R52-3; the Live page's 69 tiles drew on
+  // under the Timeline)
+  const shown = viewShown();
+  const seen = $derived(onScreen && shown());
+  $effect(() => { if (!paused && seen) return clock.use(); });
   let drawn = false;
 
   $effect(() => {
     const t = paused ? 1.3 : clock.t;
-    if (!onScreen && drawn) return;
+    if (!seen && drawn) return;
     const ctx = canvas?.getContext('2d');
     if (!ctx || (!def && !pic)) return;
     const dpr = window.devicePixelRatio || 1;

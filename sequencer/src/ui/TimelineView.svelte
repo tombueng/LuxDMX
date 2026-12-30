@@ -39,7 +39,8 @@
   import { SNAPS } from '../store/kept';
   import TimelineSync from './TimelineSync.svelte';
   import { creditOf } from '../timeline/download';
-  import { SURE, type SongAnalysis } from '../timeline/analyze';
+  import type { SongAnalysis } from '../timeline/analyze';
+  import { SURE } from '../timeline/analyzeRate';
   import { analyzeAudio } from '../timeline/songAnalysis';
   import { findMusic } from './findMusic';
   import { missingText } from '../timeline/missing';

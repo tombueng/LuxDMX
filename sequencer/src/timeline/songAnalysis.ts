@@ -1,7 +1,8 @@
 // A decoded song to its tempo, first downbeat and parts (analyze.ts), in the browser: the sound
 // made mono at 11 kHz by the browser's own audio renderer (off the page), the sums in a worker. No
 // worker (an old browser, the unit tests): on the page, in slices of a few milliseconds.
-import { analyzeSteps, RATE, type SongAnalysis } from './analyze';
+import type { SongAnalysis } from './analyze';
+import { RATE } from './analyzeRate';
 
 export async function analyzeAudio(buf: AudioBuffer): Promise<SongAnalysis> {
   const samples = await monoOf(buf);
@@ -48,6 +49,7 @@ function inWorker(samples: Float32Array): Promise<SongAnalysis | null> {
 
 // On the page: never more than about 12 ms at a time, then the page gets its turn.
 async function inSlices(samples: Float32Array): Promise<SongAnalysis> {
+  const { analyzeSteps } = await import('./analyze');
   const it = analyzeSteps(samples, RATE);
   for (;;) {
     const t0 = performance.now();

@@ -16,7 +16,7 @@ export interface MenuItem {
 }
 
 export type ModalName = 'welcome' | 'myLights' | 'shows' | 'addFixtures' | 'gallery' | 'effects' | 'shortcuts' | 'palette' | 'guide' | 'monitor' | 'fogTimer' | 'patchCheck' | 'remote' | 'schedule' | 'rig' | 'handover' | 'bom' | 'houseDesk' | 'versions' | 'notes' | 'basics' | 'guest' | 'fitRig' | 'patchCsv' | 'myFixtures' | 'myLooks' | 'patchFrom' | 'mergeFrom' | 'pyro' | 'trackSheet';
-import { DIM, SUN, HINTS, HOLD_UPDATES, STAGE_3D, STAGE_WORDS, ZOOM } from '../store/kept';
+import { DIM, SUN, HINTS, HOLD_UPDATES, STAGE_3D, STAGE_3D_MINE, STAGE_WORDS, ZOOM } from '../store/kept';
 
 class Ui {
   menu = $state<{ x: number; y: number; items: MenuItem[] } | null>(null);
@@ -86,6 +86,9 @@ class Ui {
   private s3 = $state(STAGE_3D.get());
   get stage3d() { return this.s3; }
   set stage3d(v: boolean) { this.s3 = v; this.s3now = v; STAGE_3D.set(v); }
+  // the same, picked by the person (the 2D / 3D buttons): 3D picked by hand is theirs, the demo then
+  // opens in 3D even where the app thinks 3D is slow here (R52-1)
+  pick3d(v: boolean) { this.stage3d = v; STAGE_3D_MINE.set(v); }
   // the same, plain: what it is now even in a teardown (Svelte gives a teardown the value from before
   // the change that's tearing it down: the 3D stage closing because 2D was picked would read "3D")
   private s3now = this.s3;

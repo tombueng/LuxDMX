@@ -183,6 +183,18 @@ export const BACK_TIME = 1;
 export const backTimeSaid = (b: number | 'cue' | undefined) => b === 'cue' ? "the cue's own fade" : `${b ?? BACK_TIME} s`;
 const KEY_GUARD_MS = 60;    // (the keyboard's Blackout: keys don't bounce, R45-12)
 const GO_GUARD_MS = 300;     // a second GO this soon on the same list is a double press (a beat at 200 BPM still gets through)
+// every list's state the same as before, field by field (publish: no new object then)
+function sameStatus(a: Record<string, PlayerStatus>, b: Record<string, PlayerStatus>) {
+  const ka = Object.keys(a);
+  if (ka.length !== Object.keys(b).length) return false;
+  for (const k of ka) {
+    const x = a[k] as unknown as Record<string, unknown>, y = b[k] as unknown as Record<string, unknown> | undefined;
+    if (!y) return false;
+    for (const f in x) if (x[f] !== y[f]) return false;
+    for (const f in y) if (!(f in x)) return false;
+  }
+  return true;
+}
 // the Drop's hit Auto GO fires on a drop ("by the energy", its hit ticked): a bar long, then let go
 // (deleting this many cues at once asks first, review 28)
 export const DELETE_ASKS = 5;
@@ -921,11 +933,15 @@ class App {
     // (what's playing saved once more first: a fader moved a moment before an F5 was lost, the save
     // being at most every 0.4 s)
     window.addEventListener('pagehide', () => { this.takes.saveNow(); this.pbAt = -1e9; this.pbSaved = ''; this.savePlayback(performance.now()); this.fogSafe(); this.armMachines(false, true); this.keepHeld(true); this.checkpoint(); void this.flushSave(); this.saveUndo(true); });
-    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { void this.flushSave(); this.saveUndo(true); } });
+    // (hidden: on a tablet that's also the moment Add LuxDMX opens the box page as a tab of its own,
+    // and Chrome may discard this tab in the background without a pagehide. The edits still waiting
+    // for their checkpoint and what's playing are kept now, so the tab comes back as a reload does:
+    // the show, the playing lists and the song from storage, the box page taken back, R52-8)
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') this.keepForHiding(); });
     // (the tab frozen: the lid closing, the browser putting it to sleep. The box holds the last frame
     // it got for as long as nothing comes, so fog and machines go to 0 first, and come back on resume
     // where they should be: a 5 s burst went on until the laptop woke, review 16)
-    document.addEventListener('freeze', () => { void this.flushSave(); this.freezeSafe(); });
+    document.addEventListener('freeze', () => { this.keepForHiding(); this.freezeSafe(); });
     document.addEventListener('resume', () => { this.thawed(); this.timeline.wakeCheck(); });
     // (back from a sleep: the song put where it should be before the next frame, R40-10)
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') this.timeline.wakeCheck(); });
@@ -1558,6 +1574,12 @@ class App {
   pbSaved = '';
   pbAt = 0;
   savePlayback(now: number) { return resume.savePlayback(this, now); }
+  // the tab going out of sight (or frozen): everything a reload needs, kept now (R52-8)
+  keepForHiding() {
+    try { this.takes.saveNow(); this.pbAt = -1e9; this.pbSaved = ''; this.savePlayback(performance.now()); } catch { /* the show's save below matters more */ }
+    if (this.saveDue || this.savePending) this.checkpoint(true);
+    void this.flushSave(); this.saveUndo(true);
+  }
   pbStamped = 0;
   gmSaved(): { gf?: [number, number]; gb?: number } { return resume.gmSaved(this); }
   handMade(): { prog?: Record<string, Values>; un?: { list: string; cue: string; fresh?: 1; values: Record<string, Values>; fx: string[] } } { return resume.handMade(this); }
@@ -1766,7 +1788,9 @@ class App {
     this.frames = frames;
     const st: Record<string, PlayerStatus> = {};
     for (const l of this.show.cueLists) st[l.id] = this.engine.status(l.id);
-    this.status = st;
+    // (only when a list's state changed: every Live tile, card and list reads it, and a new object each
+    // frame worked all of them out again 40 times a second with nothing playing, R52-3)
+    if (!sameStatus(st, this.status)) this.status = st;
     const held = Object.values(st).some((x) => x.paused);
     if (held !== this.fadesHeld) this.fadesHeld = held;
     // (a fog stop lasts until a cue that fogs comes on: looked at against the same copy of where the
@@ -4858,15 +4882,17 @@ class App {
   followSel = true;
   private followed = '';
   // A second GO within GO_GUARD_MS on the same list is a nervous double press, not a wish for two
-  // cues (Auto GO and follow cues don't come through here).
+  // cues (Auto GO and follow cues don't come through here). Timed by when it was pressed (`at`: the
+  // event's timeStamp, on performance.now()'s clock) where that's known: two presses a second apart
+  // during a freeze are handled a few ms apart, and are still two GOs (R52-9).
   private lastGo = { id: '', at: -1e9 };
   // `by`: 'auto' the autopilot's first look (busking: never pyro, engine.go)
-  go(id = this.currentList, by: 'go' | 'auto' = 'go') {
+  go(id = this.currentList, by: 'go' | 'auto' = 'go', at?: number) {
     this.autoHeld = false;
     this.engine.wake(id);
-    const now = performance.now();
-    if (id === this.lastGo.id && now - this.lastGo.at < GO_GUARD_MS) return;
-    this.lastGo = { id, at: now };
+    const pressed = at ?? performance.now();
+    if (id === this.lastGo.id && Math.abs(pressed - this.lastGo.at) < GO_GUARD_MS) return;
+    this.lastGo = { id, at: pressed };
     const recorded = this.recordedOn === id;
     this.unhold();
     this.keepMoment();
@@ -4887,7 +4913,7 @@ class App {
       if (by === 'go') { this.pyro.gate(); this.pyro.listGo(id, true); }
       this.engine.goFromTop(id, by);
       const now2 = this.engine.status(id).cue;
-      if (now2) this.pressToSong(`list:${id}`, { do: 'goto', list: id, cue: now2 }, now);
+      if (now2) this.pressToSong(`list:${id}`, { do: 'goto', list: id, cue: now2 }, pressed);
       return;
     }
     if (st.running && !st.loaded && l && l.end === 'stop' && l.cues.length && st.index >= l.cues.length - 1) {
@@ -4899,7 +4925,7 @@ class App {
     this.engine.go(id, by);
     if (after) ui.toast(`GO after Release: ${after}`, 5000);
     const now2 = this.engine.status(id).cue;
-    if (now2) this.pressToSong(`list:${id}`, { do: 'goto', list: id, cue: now2 }, now);
+    if (now2) this.pressToSong(`list:${id}`, { do: 'goto', list: id, cue: now2 }, pressed);
   }
   // A look goes up by hand or by the clock: a blackout ends (the look you asked for shows), a
   // faded-out master comes back, and fog stopped by hand comes again if that look fogs (looked at

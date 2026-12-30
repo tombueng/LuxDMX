@@ -35,11 +35,28 @@ function serviceWorker(): Plugin {
   };
 }
 
+// The start chunk has a budget (R52-5: it had grown back from 1.83 MB to 2.01 MB, a weak computer
+// parses all of it before the first screen). A build over it fails and says by how much: put what
+// the first screen doesn't need behind lazy() (ui/lazy.svelte.ts) or a dynamic import.
+export const START_BUDGET = 1_900_000;
+function startBudget(): Plugin {
+  return {
+    name: 'luxdmx-start-budget', apply: 'build',
+    generateBundle(_o, bundle) {
+      for (const c of Object.values(bundle)) {
+        if (c.type !== 'chunk' || !c.isEntry || !c.fileName.endsWith('.js') || c.fileName.includes('worker')) continue;
+        const n = Buffer.byteLength(c.code);
+        if (n > START_BUDGET) this.error(`The start chunk ${c.fileName} is ${(n / 1e3).toFixed(0)} kB, over its budget of ${START_BUDGET / 1e3} kB (vite.config.ts START_BUDGET): load what the first screen doesn't need lazily`);
+      }
+    },
+  };
+}
+
 export default defineConfig({
   base: './',
   // (in the dev server and the e2e too, not only in the build: they show what an iPad gets)
   css: { transformer: 'lightningcss', lightningcss: { targets: CSS_TARGETS } },
-  plugins: [svelte(), holdWhileBusy(), serviceWorker()],
+  plugins: [svelte(), holdWhileBusy(), serviceWorker(), startBudget()],
   define: { 'import.meta.env.VITE_BUILD': JSON.stringify(BUILD), 'import.meta.env.VITE_LINK_VERSION': JSON.stringify(LINK_VERSION) },
   // Everything the start needs in one file (R37-7): the views and dialogs that aren't on the first
   // screen are fetched when wanted (ui/lazy.svelte.ts), and what they share with the start would else

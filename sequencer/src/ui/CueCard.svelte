@@ -9,7 +9,7 @@
   import { app } from '../app.svelte';
   import { say } from './pointer.svelte';
   import { focusSelect } from './ui.svelte';
-  import { svgImage } from './thumb';
+  import { held as holdsUrl, svgImage } from './thumb';
   import { fadeSaid, timeShort } from '../model/cueSaid';
   import { MARK_SHORT, MARK_TITLE } from './risk';
   import { advShort, advTitle, type CardHands } from './cueWords';
@@ -46,7 +46,7 @@
      onclick={(e) => h.click(e, c.id)} ondblclick={(e) => { if (!(e.target as HTMLElement).closest('.name')) h.jump(i); }} oncontextmenu={(e) => h.menu(e, c.id, i)}>
   {#if c.scene}<div class="scene" title="This cue starts {c.scene}"><Icon name="note" size={11} />{c.scene}</div>{/if}
   <!-- a cue that sets nothing shows the look that carries on into it, faded -->
-  <div class="pic" class:carry={!n && !c.effects?.length} title={say(!n && !c.effects?.length ? 'Sets nothing: the look before carries on (double-click to go to it)' : 'Double-click to go to this cue')}><img class="look" decoding="async" src={url} alt={colour ? `The look: ${colour}` : 'The look: dark'} draggable="false" />
+  <div class="pic" class:carry={!n && !c.effects?.length} title={say(!n && !c.effects?.length ? 'Sets nothing: the look before carries on (double-click to go to it)' : 'Double-click to go to this cue')}><img class="look" decoding="async" src={url} use:holdsUrl={url} alt={colour ? `The look: ${colour}` : 'The look: dark'} draggable="false" />
     {#if c.effects?.length}
       <span class="fxbadge" title="Runs: {fxNames(c.effects)}"><Icon name="effect" size={12} /><span class="bt">{fxNames(c.effects)}</span></span>
     {/if}

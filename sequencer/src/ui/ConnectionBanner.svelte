@@ -202,8 +202,8 @@
       <!-- (what helps, honestly: on a big pixel rig the plan, one dot per pixel, is the heavy view; the
       3D stage with a graphics card is lighter, without one it's the heaviest of all) -->
       <span><b>This computer is too busy</b>: the lights get {stalled ? 'almost nothing' : looks}. Drawing the stage{pixelRig ? ` with its ${pixels} pixels` : ''} takes all it has (the page draws {pageFps} frames a second).{pixelRig ? ' Hiding the stage helps most (on Live: the Stage button).' : ''}</span>
-      {#if ui.stage3d && !pixelRig}<button class="primary" onclick={() => (ui.stage3d = false)}>Show the stage in 2D</button>{/if}
-      {#if !ui.stage3d && pixelRig && draws3dFast()}<button class="primary" onclick={() => (ui.stage3d = true)}>Show the stage in 3D</button>{/if}
+      {#if ui.stage3d && !pixelRig}<button class="primary" onclick={() => ui.pick3d(false)}>Show the stage in 2D</button>{/if}
+      {#if !ui.stage3d && pixelRig && draws3dFast()}<button class="primary" onclick={() => ui.pick3d(true)}>Show the stage in 3D</button>{/if}
       {#if load.quality > 0}<button onclick={() => load.setQuality(0)}>Draw it simpler</button>{/if}
     {:else}
       {#if stalled}

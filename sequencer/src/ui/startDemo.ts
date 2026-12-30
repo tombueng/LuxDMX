@@ -8,7 +8,8 @@ import { CATALOG, GENRES, type CatalogSong } from '../timeline/catalog';
 import { creditOf, downloadSong, SongError } from '../timeline/download';
 import { DEMO_SONG } from '../timeline/beat';
 import { keepDemoSongs, keptIds, keptSong } from '../store/songCache';
-import { DEMO_SHOW, SONGS_OFFERED } from '../store/kept';
+import { DEMO_SHOW, SONGS_OFFERED, STAGE_3D_MINE } from '../store/kept';
+import { draws3dFast } from '../perf/gpu';
 import type { DemoInfo } from '../content/demos';
 import { leaveStage } from './leave';
 
@@ -99,7 +100,9 @@ async function playable(stage: string): Promise<Playable> {
 // the show opened and playing. `s` with no `file`: cued to that song, which comes later (openDemo)
 async function run(d: Playable, s: CatalogSong | undefined, file: File | undefined, why: string, say: boolean) {
   await app.startShow(d.build(s));
-  ui.stage3d = true;
+  // (in 3D where it's drawn at speed, like a template or My lights; in software or on a weak chip in 2D,
+  // the 3D button is there. 3D switched on by the person themselves stays theirs, R52-1)
+  ui.stage3d = STAGE_3D_MINE.get() || draws3dFast();
   // (on the timeline with its stage beside it; on a phone, where the timeline has no room for the
   // stage, on the stage itself: the show is what's to see)
   const phone = typeof window !== 'undefined' && window.innerWidth <= 760;
@@ -119,10 +122,11 @@ async function run(d: Playable, s: CatalogSong | undefined, file: File | undefin
   // a demo's song used: the other demos' songs are offered for offline, once, with their size
   if (file && s) void offerTheDemoSongs();
   const len = Math.round(app.timeline.duration / 60), what = `${d.name}: ${app.show.fixtures.length} lights`;
+  const s3 = ui.stage3d ? 'full screen on the 3D stage' : 'the stage is in 2D here (3D is slow on this computer), the 3D button is above it';
   if (why) ui.toast(`${why.replace(/\.$/, '')}. The demo plays on the demo beat instead (made here, nothing to download).`, 7000);
-  else if (say && s && !file) ui.toast(`${what}. Its song, "${s.title}" by ${s.artist}, is coming down (${mbOf(s.bytes ?? 8e6)}) and comes in when it's here. Space pauses; Live (top) for the buttons; full screen on the 3D stage.`, 7000);
-  else if (say) ui.toast(file && s ? `${what}, to "${s.title}" by ${s.artist} (${GENRES[s.genre]}), cued to its parts. Space pauses; Live (top) for the buttons; full screen on the 3D stage.`
-    : `${what}, ${len} minute${len === 1 ? '' : 's'} on the demo beat. Space pauses; Live (top) for the buttons; full screen on the 3D stage.`, 6000);
+  else if (say && s && !file) ui.toast(`${what}. Its song, "${s.title}" by ${s.artist}, is coming down (${mbOf(s.bytes ?? 8e6)}) and comes in when it's here. Space pauses; Live (top) for the buttons; ${s3}.`, 7000);
+  else if (say) ui.toast(file && s ? `${what}, to "${s.title}" by ${s.artist} (${GENRES[s.genre]}), cued to its parts. Space pauses; Live (top) for the buttons; ${s3}.`
+    : `${what}, ${len} minute${len === 1 ? '' : 's'} on the demo beat. Space pauses; Live (top) for the buttons; ${s3}.`, 6000);
 }
 
 // The big demo the app opens on (and Shows' Play the demo with its intro), at once: it never waits

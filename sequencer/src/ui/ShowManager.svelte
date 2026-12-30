@@ -2,7 +2,7 @@
   import { appleTouch } from '../app/platform';
   // Every show saved in this browser, as cards with a picture of the stage.
   import { tick } from 'svelte';
-  import { svgImage } from './thumb';
+  import { held, svgImage } from './thumb';
   import Modal from './Modal.svelte';
   import Icon from './Icon.svelte';
   import { app } from '../app.svelte';
@@ -214,9 +214,10 @@
   {/if}
   <div class="grid">
     {#each shown as s (s.id)}
+      {@const u = svgImage(s.thumb)}
       <div class="card" class:cur={s.id === app.showId}>
         <!-- (the picture opens it too, for a mouse; the keyboard and a screen reader have the name: twenty "Open"s read badly) -->
-        <button class="pic" onclick={() => open(s.id)} title="Open" tabindex="-1" aria-hidden="true"><img src={svgImage(s.thumb)} alt="" draggable="false" /></button>
+        <button class="pic" onclick={() => open(s.id)} title="Open" tabindex="-1" aria-hidden="true"><img src={u} use:held={u} alt="" draggable="false" /></button>
         {#if renaming === s.id}
           <form onsubmit={(e) => { e.preventDefault(); rename(); }} class="row"><!-- svelte-ignore a11y_autofocus -->
             <input bind:value={name} use:focusSelect onblur={rename} onkeydown={cancelRename} aria-label="Show name" style="flex:1" /></form>

@@ -265,11 +265,11 @@
       // borrow a colour put Warm wash over cue 1 of the play at tech. The deck's own GO plays the deck's)
       const live = app.liveList;
       if (live && live.id !== list.id && isPlay(live) && app.engine.status(live.id).running) {
-        app.go(live.id);
+        app.go(live.id, 'go', e.timeStamp);
         if (!spaceSaid) { spaceSaid = true; ui.toast(`Space: GO on ${live.name} (it's on stage). The GO button here plays ${list.name}.`, 5000); }
         return;
       }
-      app.go();
+      app.go(undefined, 'go', e.timeStamp);
     }
     // F2 renames the cue just recorded (or picked), wherever the focus is (after R it's on the colour you set)
     else if (e.key === 'F2' && !e.defaultPrevented && app.cueSel.length && !(e.target as HTMLElement).closest?.('.olist, .gp, .pp, [role="listbox"]')) {
@@ -334,7 +334,7 @@
       <label class="lvl" title="This list's level (scales its intensity)"><span class="faint">Level</span>
         <input type="range" min="0" max="1" step="0.01" value={st?.master ?? 1} use:asPercent={st?.master ?? 1} oninput={(e) => app.setMaster(list.id, +(e.target as HTMLInputElement).value)} aria-label="List level" /></label>
       <button onclick={() => app.back()} disabled={!list.cues.length} title="Previous cue" aria-label="Back"><Icon name="back" /></button>
-      <button class="go" onclick={() => app.go()} disabled={!list.cues.length} title="Next cue (Space)">GO <Icon name="play" /></button>
+      <button class="go" onclick={(e) => app.go(undefined, 'go', e.timeStamp)} disabled={!list.cues.length} title="Next cue (Space)">GO <Icon name="play" /></button>
       <!-- (a play: held, as on Live; it sat one click from GO and the next GO brought the house lights up, R51-2) -->
       <button onclick={rel.click} onpointerdown={rel.down} onpointerup={rel.up} onpointerleave={rel.leave} disabled={!st?.running} title={isPlay(list) ? 'Hold to fade the play out' : 'Fade this list out'}>Release</button>
       <button class="ghost" class:on={list.end === 'loop'} aria-pressed={list.end === 'loop'} onclick={() => (list.end = list.end === 'loop' ? 'stop' : 'loop')} title="Loop: start over after the last cue" aria-label="Loop"><Icon name="loop" /></button>

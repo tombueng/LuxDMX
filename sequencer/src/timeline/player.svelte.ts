@@ -5,7 +5,8 @@
 // clock runs from the start of the time before the song (`start`, below 0) to the end of the time
 // after it (`end`); the song itself plays from 0 to its `duration`.
 import type { Show } from '../model/types';
-import { AROUND_MAX, due, songName, songsOf, spanOf, type Timeline, type TimelineAction, type TimelineItem } from '../model/timeline';
+import { AROUND_MAX, songName, songsOf, spanOf, type Timeline, type TimelineAction, type TimelineItem } from '../model/timeline';
+import { dueNow } from './dueIndex';
 import { CrowdSound } from '../audio/crowd';
 import { ui } from '../ui/ui.svelte';
 import { DEMO_BPM, DEMO_SECONDS, demoPeaks, playDemo } from './beat';
@@ -798,11 +799,11 @@ export class TimelinePlayer {
         this.segment++; this.segLast = to; this.segWhy = 'jumped';
         return;
       }
-      for (const i of due(tl.items, this.last, t)) if (i.do.do === 'pyro') this.app.pyroHeld?.(i.id);
+      for (const i of dueNow(tl.items, this.last, t)) if (i.do.do === 'pyro') this.app.pyroHeld?.(i.id);
     } else {
       const p = this.pending;
       if (p && t >= p.at) {
-        for (const i of due(tl.items, this.last, p.at)) this.play1(tl, i, t);
+        for (const i of dueNow(tl.items, this.last, p.at)) this.play1(tl, i, t);
         this.pending = null;
         this.jumpTo(Math.min(this.end, p.to.at + (t - p.at)));
         return;
@@ -811,14 +812,14 @@ export class TimelinePlayer {
       const h = this.hold, lp = h && !h.light ? h : this.loop;
       if (lp && this.last < lp.to && t >= lp.to) {
         // (what's placed before its end plays; what starts the next part doesn't)
-        for (const i of due(tl.items, this.last, lp.to - 1e-3)) this.play1(tl, i, t);
+        for (const i of dueNow(tl.items, this.last, lp.to - 1e-3)) this.play1(tl, i, t);
         this.wrapped.push({ from: lp.from, to: lp.to });
         if (h && lp === h) this.holdWraps++;
         this.holdRev++;
         this.jumpTo(lp.from + Math.min(t - lp.to, 0.2));
         return;
       }
-      for (const i of due(tl.items, this.last, t)) this.play1(tl, i, t);
+      for (const i of dueNow(tl.items, this.last, t)) this.play1(tl, i, t);
     }
     this.last = t; this.clock = t;
     this.count = t < this.countTo ? Math.max(1, this.countN - Math.ceil((this.countTo - t) * (tl.bpm ?? 120) / 60 - 1e-6) + 1) : 0;
@@ -827,7 +828,7 @@ export class TimelinePlayer {
     if (tl.crowd?.length) { try { this.crowd.update(tl.crowd, t + this.lagS, this.ctx?.currentTime ?? 0); } catch { /* the crowd never stops the show */ } }
     if (t >= span.to) {
       // the show is over: effect bars that would run on past it stop with it
-      for (const i of due(tl.items, t, Number.POSITIVE_INFINITY)) if (i.do.do === 'effect' && !i.do.on) this.app.doTimeline(playedAction(tl, i), false);
+      for (const i of dueNow(tl.items, t, Number.POSITIVE_INFINITY)) if (i.do.do === 'effect' && !i.do.on) this.app.doTimeline(playedAction(tl, i), false);
       this.pause(); this.position = span.to;
       this.app.timelineOver?.();
       this.app.songEnded?.();

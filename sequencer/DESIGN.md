@@ -847,6 +847,69 @@ home bar's, which the app already keeps clear of) so the last row scrolls clear 
 (a theatre tablet rests where the bar is, so no Fog and no one-tap Blackout under the hand);
 Blackout stays once, in the GO strip, with the lock's hold.
 
+## Weak hardware (review 52)
+
+What a weak computer (an old 4 GB laptop, a Raspberry Pi 4, a cheap Android tablet) gets:
+
+- **Where a new show starts** (`perf/gpu.ts` `draws3dFast`): said outright (`luxdmx.seq.gl`) wins;
+  then what the 3D stage measured here before (`luxdmx.seq.glseen`: `frameTook`, the median of its
+  frames 20 to 80, frame to frame or its own drawing if that's more; over 100 ms is `slow`, under
+  40 ms `fast`, once a page); then the chip's name: software (SwiftShader, llvmpipe), a known weak
+  one (`weakName`: V3D/VideoCore, Mali-400/450/T6xx-T8xx/G31/G51/G52, Adreno 2xx-5xx and 610,
+  PowerVR SGX/GE8xxx, Intel HD Graphics up to 4000 and the Atom ones, GMA) or a texture limit under
+  4096 starts in 2D. The demo, the templates in 3D and My lights all ask it (R52-1: the demo forced 3D;
+  on software GL a GO took 7 to 24 s to reach the page under a starved CPU). A hint for the start
+  only: the 3D button is always there, and 3D switched on by the person (`ui.pick3d`,
+  `luxdmx.seq.stage3dmine`) makes the demo open in 3D for them.
+- **Late output with 3D on** (`LoadMeter.svelte`, R52-2): the output thread late (more than 3 late
+  frames in 5 s), the 3D stage on and the page busy or slow to react: the chip's advice and a
+  **Switch to 2D** button, and once a page a toast with it. Never switched by itself (owner's rule:
+  the 3D's rate and detail aren't lowered unasked).
+- **What runs with nothing drawn** (R52-3, the demo at 6x on Live with the stage hidden was 53 %
+  blocked): the song's items due each frame come from an index (`timeline/dueIndex.ts`: plain
+  times, sorted, made in an ownerless derived over the items, so any change makes it again and a
+  frame with none only compares versions; it gives exactly what `due()` gives, in the same order);
+  the lists' state (`app.status`, read by every tile, card and list) is a new object only when a
+  list's state changed; an effect preview on a view that's built but hidden doesn't draw (App keeps
+  hidden views laid out, `content-visibility: hidden`, so an IntersectionObserver can't be trusted
+  there). The 3D's own frame rate and detail are untouched.
+- **The pictures' blob URLs** (`ui/thumb.ts`, R52-7): least recently used first, and never one an
+  image on the page still shows (`use:held` counts them; trimming waits for the next task so a deck
+  rendered at once holds its URLs before anything goes).
+- **The tab out of sight** (R52-8): `visibilitychange` to hidden and `freeze` keep what a reload
+  needs at once (`keepForHiding`: the pending checkpoint, the playback snapshot, the take, the save),
+  as `pagehide` does but without making the machines safe: a tablet's app tab goes to the
+  background while Allow is pressed on the box page, and Chrome may discard it there without a
+  pagehide. Coming back is then a reload (sessionStorage stays), which the resume paths handle.
+- **GO's double-press guard by the press's own time** (R52-9): `go(id, by, at)` with the event's
+  `timeStamp`; Space, the GO buttons and Live tiles pass it. Two GOs a second apart, handled 2 ms
+  apart after a freeze, are two cues; the 0.3 s guard stays.
+- **Testing it**: CDP `Emulation.setCPUThrottlingRate` slows only the page's main thread, never a
+  Worker, so a late output thread can't be made with it (`weak-hardware.spec` says the thread's late
+  frames through a stand-in for its stats message). Review 52's probes starved the whole browser in
+  a cgroup instead (`systemd-run --user --scope -p CPUQuota=70%`).
+
+Measured with review 52's `p4-views` (the demo playing, page at 6x, production build, 3D on where
+it starts; % of the time blocked in long tasks, page frames a second):
+
+| view (two runs each) | before | after |
+|---|---|---|
+| timeline, 3D stage | 90 / 89 % blocked, 2.2 / 2.3 fps | 88 / 88 %, 2.3 / 2.3 fps |
+| timeline, 2D stage | 61 / 60 %, 10.4 / 10.6 fps | 58 / 57 %, 10.7 / 11.7 fps |
+| program, 2D | 59 / 56 %, 12.1 / 12.0 fps | 59 / 55 %, 13.2 / 14.7 fps |
+| live, stage as it opens | 73 / 75 %, 14.4 / 15.0 fps | 60 / 61 %, 17.6 / 17.3 fps |
+| live, stage hidden | 49 / 49 %, 36.7 / 35.4 fps | 15 / 17 %, 40.1 / 40.0 fps |
+| program, 3D | 86 / 86 %, 1.8 / 1.8 fps | 91 / 92 %, 2.0 / 2.0 fps |
+| timeline 2D, paused | 16 / 25 % | 5 / 8 % |
+
+The 3D rows are the 3D stage drawing in software (SwiftShader) at a quarter of the CPU: its frames
+are the same as before (nothing it draws was changed), what's left there is the stage itself. The
+hidden previews and the due-index are what took Live and the paused timeline down. First visit at
+6x on software GL (`p1-first`): long tasks 33.0 s -> 26.3 s, the longest 4.8 s -> 2.4 s, because the
+new show starts in 2D there instead of building the 3D stage.
+
+Start chunk (`npm run build`): 2,010 kB (gzip 690 kB) -> 1,816 kB (gzip 627 kB); its CSS 154 kB -> 142 kB (the editors' styles came along with them).
+
 ## A big show and the output thread (R46-1, R46-4, R46-5, R46-9, R46-11)
 
 The show lives in a Svelte `$state`, so every read goes through a proxy. On the review's rig (173
@@ -1077,9 +1140,16 @@ Measured with 48 and 512 heads (My lights, Warm wash + Head circle, 2D, 3 x 6 s,
   network?)" with Try again if it fails. The views (Program, Live, Timeline, Console) and the palette
   stay in the start: their keys must work the moment they're open, a Space for GO can't wait for a
   fetch. A few seconds after the start the parts not fetched yet are
-  loaded one at a time when the page is idle (`warmParts`), so the first open is instant and the
-  service worker has them for offline anyway. Importers and exports (QLC+, MVR, DXF, the install
-  sheet with its QR code) are loaded when used. The demo's code only for the demo.
+  loaded one at a time when the page is really idle (`warmParts`: an idle callback with 8 ms or more
+  left in it and the load chip not busy; R52-5: the old 5 s timeout ran one part's code every 5 s on
+  a weak computer's never-idle demo), and after three minutes anyway, so the first open is instant
+  and the service worker has them for offline. Importers and exports (QLC+, MVR, DXF, the install
+  sheet with its QR code, reading a library fixture's file), the song analysis and the templates
+  (the palette fetches them as it opens) are loaded when used. The editors that aren't on the first
+  screen (a fixture type's with its channel wizard, an effect's with its formula fields, a Live
+  button's) are `lazy()` parts inside their panels. The demo's code only for the demo.
+- **The start has a budget**: `vite.config.ts` `START_BUDGET` (1.9 MB). A build whose start chunk is
+  over it fails and says by how much (R52-5: it had grown back from 1.83 MB to 2.01 MB; 1.82 MB after).
 - **`app.svelte.ts` is the App class and its state; the bodies live in `src/app/*.svelte.ts`.** A
   method stays on the class as a one-line delegate (`exportShow() { return files.exportShow(this); }`)
   and its body is a function taking the app (`files`, `myLooks`, `haze`, `resume`, `persist`,

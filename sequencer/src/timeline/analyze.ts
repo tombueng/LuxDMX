@@ -27,10 +27,10 @@ export interface SongAnalysis {
   doubt: '' | 'no-beat' | 'weak-beat' | 'tempo' | 'double';
   seconds: number;          // how long the song is
 }
-// Parts are only named from this sure on; a tempo below SURE is still the best guess.
-export const SURE = 0.45;
-// The rate the browser hands over (higher works too, just slower).
-export const RATE = 11025;
+// SURE (parts are only named from this sure on) and RATE (the rate the browser hands over) live in
+// a small module of their own: the page needs them without the analysis's code (R52-5)
+import { RATE, SURE } from './analyzeRate';
+export { RATE, SURE };
 
 // ---- the spectrum
 

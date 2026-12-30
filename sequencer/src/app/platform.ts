@@ -71,7 +71,9 @@ export const how = (t: Topic, n?: Nav) => HOW[t][kindOf(n)];
 // The box's page beside the app, so the tablet keeps both running (R42-1)
 export const SIDE_BY_SIDE: Record<Exclude<Kind, 'desktop'>, string> = {
   apple: 'On an iPad: tap the three dots at the top of the screen, then Split View, and pick the Safari window with the box page. Or drag the box page\'s tab to the left or right edge of the screen. Both pages stay on screen and keep running.',
-  android: 'On an Android tablet: open Recent apps, tap the Chrome icon at the top of its card, Split screen (or Open in split screen view), and put the box page in the other half. Both pages stay on screen and keep running.',
+  // (R52-8: the box page opens as a tab of the same Chrome window, and one window can't be in both
+  // halves: it needs a window of its own first)
+  android: 'On an Android tablet the box page is a tab in the same Chrome window, so first give it a window of its own: in that tab, Chrome\'s ⋮ menu, Move to other window (or in the tab overview, the tab\'s ⋮, Open in new window); on Android 12L and newer you can also drag the tab to the edge of the screen. Then open Recent apps, tap the Chrome icon at the top of its card, Split screen, and pick the other Chrome window for the other half. Both pages stay on screen and keep running.',
 };
 
 // iOS/iPadOS: web audio follows Silent Mode unless the page says it plays media (Safari 16.4/17 on:

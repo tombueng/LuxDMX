@@ -77,7 +77,7 @@ export function fixtureMenu(id: string, extra: MenuItem[] = []): MenuItem[] {
     // (the design's profiles for the venue's real lights: one pick for all of them)
     ...(app.selected.length > 1 ? [{ label: `Replace the ${app.selected.length} selected with…`, icon: 'update', run: () => (ui.replaceMany = [...app.selected]) }] : []),
     // (the 3D stage opens, the camera flies to them)
-    { label: app.selected.length > 1 ? `Show the ${app.selected.length} selected in 3D` : 'Show it in 3D', icon: 'eye', run: () => { ui.stage3d = true; ui.focus3d = Date.now(); } },
+    { label: app.selected.length > 1 ? `Show the ${app.selected.length} selected in 3D` : 'Show it in 3D', icon: 'eye', run: () => { ui.pick3d(true); ui.focus3d = Date.now(); } },
     // (does it light up, how it hangs, steered onto marks, its beam, all together)
     ...((() => { const n = app.selected.filter((x) => app.kinds[x] !== 'fog' && app.kinds[x] !== 'sfx' && app.kinds[x] !== 'laser' && !app.caps(x).fog).length; return n && !fog ? [{ label: n > 1 ? `Set up the ${n} lights…` : 'Set it up…', icon: 'wizard', run: () => setThemUp(app.selected) } as MenuItem] : []; })()),
     ...((() => { const heads = app.selected.filter((x) => app.kinds[x] === 'mover'); return heads.length && app.kinds[id] === 'mover' ? [{ label: 'Line up on marks…', icon: 'position', run: () => setThemUp(heads, 'marks') } as MenuItem] : []; })()),
