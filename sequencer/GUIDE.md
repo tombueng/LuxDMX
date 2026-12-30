@@ -1778,6 +1778,14 @@ Three more demos come with their own room on the 3D stage:
   | `goto cue 5`, `cue 5 time 3`, `delete cue 5` | by the cue's number, in the list Live plays or in `list 2` |
   | `cue 5 delay 2`, `cue 5 time 3 delay 0.5` | seconds the cue waits before its fade starts (`wait` works too); `delay 0` starts it at once again |
   | `copy cue 1 at cue 10`, `move cue 3 to 9.5` | a copy of cue 1 as cue 10; cue 3 renumbered (it moves to where 9.5 goes); a number that's taken is said |
+  | `cue 10 thru 25 time 3 delay 1`, `cue 1 > 60 fade 3`, `cue 10 thru 25 follow 0`, `delete cue 3 thru 5` | a run of cues by their numbers (12.5 too), each the same, one Undo for all of them: *Cues 10 to 25 (16) fades in 3 s, waits 1 s first* |
+  | `copy cue 1 thru 2 at cue 10` | copies in their order, numbered on from 10 (10, 11), the same presets; a number that's taken is said and nothing is copied |
+  | `cue 1 delay 0 thru 2` | the delay fanned over the cue's lights: the first at once, the last after 2 s, the others evenly between (see More timing) |
+  | `renumber`, `renumber list 2` | every cue numbered 1, 2, 3 by its place, as the deck's Renumber; Undo puts the numbers back |
+  | `1 thru 12 record group 6 "Spots"`, `store group 6` | group 6 from the lights said (or the selected ones); a group 6 that's there gets these lights (Undo puts its old ones back) |
+  | `group 1 record preset "Teal"`, `record preset position "Audience"` | a preset from what the lights show, its kind from what you set (colour, position, beam; say it when you set more than one); its number is said |
+  | `group 1 update preset 22`, `update preset deep blue` | Update from the selected lights for a preset by its number or name, said as the menu says it |
+  | `group 1 @ 80 preset 6`, `group 1 @ 80 pal 6` | a level and a preset by its number in one go |
   | `go`, `back`, `release`, `go 2` | the list Live plays, or list 2 (GO on the last cue and Back on the first say so) |
   | `back time 2`, `back time cue` | how long Back and "As it was" take to put the stage back after a wrong GO (1 s unless set; `cue`: Back takes the earlier cue's own fade; `back time` alone: 1 s again) |
   | `release all`, `off` | everything lets go |
@@ -3262,6 +3270,14 @@ app can't see either from here. Keep a person with a hand on the node's own disa
   Desk style, the first Ctrl+Z after a change in the programmer takes that back first; after a
   preset update or recolour it says so: *The programmer is back as it was. Ctrl+Z again takes back
   "Audience" updated (15 cues)*.
+- **"All the blue cues to teal"** (right-click a preset): **Swap for another in the cues…** puts
+  another preset of the same kind in its place, in every cue, in the picked cards, or in a run of
+  cue numbers (*cues 10 to 30*); for a colour, tick **And the plain colours like it** to take the
+  wheel colours near it too (within 20° of its hue, saturated ones only). It says beforehand how
+  many cues and lights change, and is one undo step. Colours typed into the looks from the wheel
+  can go by presets first: the wand next to Colours (or Ctrl+K "Make colours into presets") makes
+  each colour a preset gives exactly into a reference to it, and a colour two looks share into a
+  new preset named after it (*Blue 2*). Nothing looks different on stage; Ctrl+Z takes it back.
 - The **programmer** holds what you're changing right now. It sits on top of everything until you
   Record it into a cue or Clear it. (A pixel you gave a colour of its own keeps it under a colour effect; the
   rest of the light goes round with the effect.)
@@ -3275,6 +3291,12 @@ app can't see either from here. Keep a person with a hand on the node's own disa
   cards and the cue sheet write a cue's time short: `2 s`, up and down `2/6 s` (up 2, down 6), with a
   delay `1 + 2/6 s` (it's done after 7 s), in beats `4 b`; a screen reader hears it in words
   (*fade up 2 s, down 6 s, after a delay of 1 s*). Ctrl+K "delay" or "wait" says it too.
+  **Delay spread** (under More timing, or `cue 1 delay 0 thru 2`) fans the delay over the cue's
+  lights for a build-up: the first starts after the delay, the last that many seconds later, the
+  others evenly between (16 PARs over 2 s: one every 133 ms). In the patch's order, or a group's
+  (**In the order of**: its lights in the cue first, then the rest). A cue with it reads `0>2 + 2 s`
+  on its row. A jump to the cue, Back and the Timeline start them all together, as they skip the
+  delay; a follow after it waits for the last light.
 - A **cue list** plays cues in order: with GO, or on their own (a chase). Several lists can run at
   once: brightness is highest-wins, everything else is latest-wins. House lights on their own
   list, a fog timer on another, the show on a third.
