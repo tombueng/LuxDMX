@@ -6,13 +6,13 @@
   import Hint from './Hint.svelte';
   import Help from './Help.svelte';
   import Modal from './Modal.svelte';
-  import ColorWheel from './ColorWheel.svelte';
+  import RecolourDialog from './RecolourDialog.svelte';
   import PresetTile from './PresetTile.svelte';
   import { colorsFromPicture } from './actions';
   import { app } from '../app.svelte';
   import { ui } from './ui.svelte';
   import { sayEdit } from './recorded';
-  import type { Color, PresetKind } from '../model/types';
+  import type { PresetKind } from '../model/types';
   import { tick } from 'svelte';
 
   const KINDS: { kind: PresetKind; label: string; hint: string }[] = [
@@ -21,15 +21,8 @@
     { kind: 'intensity', label: 'Intensity', hint: '' },
     { kind: 'beam', label: 'Beam', hint: 'Strobe, zoom and the like, for fixtures that have them.' },
   ];
-  // a colour preset's own colour, on the wheel
-  let colouring = $state<{ id: string; name: string; touched: boolean } | null>(null);
-  const colPreset = $derived(colouring ? app.show.presets.find((p) => p.id === colouring!.id) : undefined);
-  const recolour = (c: Color) => { if (!colouring) return; if (!colouring.touched) { app.checkpoint(); colouring.touched = true; } app.recolorPreset(colouring.id, c); };
-  function coloured() {
-    const n = colouring?.name.trim();
-    if (colPreset && n && n !== colPreset.name) { if (!colouring!.touched) app.checkpoint(); colPreset.name = n; app.markDirty(0); }
-    colouring = null;
-  }
+  // a colour preset's own colour, on the wheel (RecolourDialog: one undo step, R55-2)
+  let colouring = $state<string | null>(null);
   let renaming = $state<string | null>(null);
   // Where a preset is used (R46-10)
   let showing = $state<string | null>(null);
@@ -76,7 +69,7 @@
         const r = app.updatePreset(id);
         if (r.ok) sayEdit(app.presetSaid(p.name, r));
       } },
-      ...(p.kind === 'color' ? [{ label: 'Change colour…', icon: 'palette' as const, run: () => (colouring = { id, name: p.name, touched: false }) }] : []),
+      ...(p.kind === 'color' ? [{ label: 'Change colour…', icon: 'palette' as const, run: () => { app.beginRecolour(id); colouring = id; } }] : []),
       // (where it's used, R46-10: its lights picked, its cues one click away)
       { label: lightsOn ? `Select the ${lightsWord(lightsOn)} that use it` : 'No light uses it yet', icon: 'group', disabled: !lightsOn, run: () => selectUsers(id) },
       { label: 'Where it\'s used…', icon: 'search', run: () => (showing = id) },
@@ -157,16 +150,8 @@
   </Modal>
 {/if}
 
-{#if colouring && colPreset}
-  {@const uses = app.presetUses.get(colouring.id) ?? 0}
-  <Modal title="Change the colour of {colPreset.name}" onclose={coloured}>
-    <p class="muted">{uses ? `Used in ${uses} cue${uses > 1 ? 's: they change' : ': it changes'} with it.` : 'No cue uses it yet.'}</p>
-    <ColorWheel value={typeof colPreset.values.color === 'object' && 'r' in colPreset.values.color ? colPreset.values.color : undefined} onpick={recolour} />
-    <form class="row" onsubmit={(e) => { e.preventDefault(); coloured(); }}>
-      <label class="grow">Name <input bind:value={colouring.name} maxlength="60" /></label>
-      <button class="primary">Done</button>
-    </form>
-  </Modal>
+{#if colouring}
+  <RecolourDialog id={colouring} onclose={() => (colouring = null)} />
 {/if}
 
 <style>
