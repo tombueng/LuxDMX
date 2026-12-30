@@ -96,6 +96,7 @@ import { moveCueRefs, prune, prunedText } from './model/prune';
 import { cueLooks } from './engine/cuelook';
 import { DEFAULT_MARK_DELAY } from './engine/markMoves';
 import { cellLookAt, resolveValues } from './engine/resolve';
+import { shiftColour } from './model/recolour';
 import { numberFixtures } from './model/numbers';
 import { runCommand } from './app/command';
 import { untrack } from 'svelte';
@@ -461,7 +462,24 @@ class App {
     const hz = this.hazed(), ok = this.updateCue(t.cue.id, t.list.id);
     if (!ok) return { ok: false, said: 'Nothing to update: change some lights first' };
     const elsewhere = t.live && t.live.id !== t.cue.id ? t.live : undefined;
-    return this.edited({ ok: true, said: `"${t.cue.name}" updated with your changes${elsewhere ? `. "${elsewhere.name}" is on stage` : ''}`, list: t.list.id, cue: t.cue.id }, hz);
+    // (by number too: copies share their names, R55-10)
+    return this.edited({ ok: true, said: `${this.cueTag(t.list, t.cue.id)} updated with your changes${elsewhere ? `. ${this.cueTag(t.list, elsewhere.id)} is on stage` : ''}${this.fxOutSaid(t.cue)}`, list: t.list.id, cue: t.cue.id }, hz);
+  }
+  // A cue as a desk says it, its number first (R55-10): Cue 30.5 "Song 20". Copies share their names.
+  cueTag(l: CueList, cueId: string): string {
+    const i = l.cues.findIndex((c) => c.id === cueId), c = l.cues[i];
+    if (!c) return '';
+    return `Cue ${cueNumber(l, i)}${c.name ? ` "${c.name}"` : ''}`;
+  }
+  // The last bulk edit (a preset updated or recoloured) and the rev its step has (R55-11)
+  bulkStep: { said: string; rev: number } | null = null;
+  // the effects the last Update took out of the cue (stopped by hand while it was on stage, R55-7)
+  fxTakenOut: string[] = [];
+  fxOutSaid(c?: Cue): string {
+    if (!this.fxTakenOut.length) return '';
+    const names = this.fxTakenOut.map((id) => this.show.effects.find((e) => e.id === id)?.name ?? 'an effect');
+    const l = c && this.show.cueLists.find((x) => x.cues.some((y) => y.id === c.id)), n = l ? cueNumber(l, l.cues.findIndex((y) => y.id === c!.id)) : '';
+    return `. ${names.join(', ')} taken out of ${n ? `cue ${n}` : 'it'} (you stopped ${names.length === 1 ? 'it' : 'them'})`;
   }
   // (the two programmers change places: Program has the edit's, everything else the stage's)
   swapUnseen(shown: boolean) {
@@ -2089,12 +2107,16 @@ class App {
   undo() {
     // (a take still recording goes into the show first: this Ctrl+Z takes it back, R49-10)
     this.takes.commit();
+    // (in the Change colour dialog: back to the colour it had when it opened, the dialog stays one step)
+    if (this.recolouring) { this.putBackRecolour(); return ui.toast('Back to the colour it had when you opened this', 3000); }
     this.checkpoint();
     const prog = JSON.stringify(this.programmer);
     if (prog !== this.progMark && this.view !== 'live') {
       const was = prog;
       this.programmer = JSON.parse(this.progMark);
-      ui.toast('The programmer is back as it was', 4000, { label: 'Redo', run: () => { this.programmer = JSON.parse(was); } });
+      // (a bulk edit under it, a preset updated or recoloured: said, so this isn't read as "undo didn't work", R55-11)
+      const bulk = this.bulkStep && this.bulkStep.rev === this.rev ? ` Ctrl+Z again takes back ${this.bulkStep.said}` : '';
+      ui.toast(`The programmer is back as it was.${bulk}`, bulk ? 6000 : 4000, { label: 'Redo', run: () => { this.programmer = JSON.parse(was); } });
       return;
     }
     if (this.undoFloor !== null && this.lastSnap === this.undoFloor) return ui.toast('That was everything changed in here. Close it to go back further', 3000);
@@ -3245,7 +3267,7 @@ class App {
     const cue = l && st?.running ? l.cues[st.at] : undefined;
     if (!l || !cue) return { ok: false, said: l && inList ? `${l.name} isn't playing: GO it first, or update cue 5 in it` : 'No cue on stage to update: GO first' };
     const hz = this.hazed();
-    return this.updateCue(cue.id, l.id, opt) ? this.edited({ ok: true, said: `Updated ${cue.name} in ${l.name}${opt.cueOnly ? ' (cue only)' : ''}`, list: l.id, cue: cue.id }, hz) : { ok: false, said: 'Nothing changed to update' };
+    return this.updateCue(cue.id, l.id, opt) ? this.edited({ ok: true, said: `Updated ${this.cueTag(l, cue.id)} in ${l.name}${opt.cueOnly ? ' (cue only)' : ''}${this.fxOutSaid(cue)}`, list: l.id, cue: cue.id }, hz) : { ok: false, said: 'Nothing changed to update' };
   }
   // An encoder turned: each selected light (its picked cells) from where it is now, so a fan or a
   // spread stays a fan or a spread. `hue` and `sat` turn the colour round the wheel / towards white.
@@ -3380,8 +3402,8 @@ class App {
   }
   // A light's look as the controls show it: its own, with its first picked cell's brightness and
   // colour on top (position, beam and the rest stay the light's).
-  lookFor(id: string): Resolved | undefined {
-    const l = this.look[id], k = this.cellsPicked(id)[0];
+  lookFor(id: string, from: Record<string, Resolved> = this.look): Resolved | undefined {
+    const l = from[id] ?? this.look[id], k = this.cellsPicked(id)[0];
     if (!l || k === undefined) return l;
     const c = cellLookAt(l, k, this.caps(id).cells);
     if (!c || c === l) return l;
@@ -4434,6 +4456,33 @@ class App {
     this.markDirty();
     return added;
   }
+  // The cues that run an effect, in list order (R55-7: the editor says it's shared before a change
+  // lands in all of them)
+  effectCues(id: string): { list: string; cue: string; number: string; name: string }[] {
+    const out: { list: string; cue: string; number: string; name: string }[] = [];
+    for (const l of this.show.cueLists) l.cues.forEach((c, i) => { if (c.effects?.includes(id)) out.push({ list: l.id, cue: c.id, number: cueNumber(l, i), name: c.name }); });
+    return out;
+  }
+  // The cue an effect edit is for: the picked card if it runs it, else the cue on stage that runs it
+  effectEditCue(id: string): { list: string; cue: string; number: string; name: string } | undefined {
+    const uses = this.effectCues(id), pick = this.cueSel[this.cueSel.length - 1];
+    const live = uses.find((u) => this.engine.status(u.list).running && this.engine.status(u.list).cue === u.cue);
+    return uses.find((u) => u.cue === pick) ?? live;
+  }
+  // "Make one for this cue" (R55-7): a copy of the effect in that cue only, the other cues keep the
+  // original. One undo step. The id of the copy.
+  effectForCue(id: string, listId: string, cueId: string): string | undefined {
+    const e = this.show.effects.find((x) => x.id === id), c = this.show.cueLists.find((l) => l.id === listId)?.cues.find((x) => x.id === cueId);
+    if (!e || !c?.effects?.includes(id)) return undefined;
+    this.checkpoint();
+    const l = this.show.cueLists.find((x) => x.id === listId)!, num = cueNumber(l, l.cues.indexOf(c));
+    const n: Effect = { ...JSON.parse(JSON.stringify($state.snapshot(e))), id: newId('e'), name: `${e.name} (cue ${num})` };
+    this.show.effects.splice(this.show.effects.indexOf(e) + 1, 0, n);
+    c.effects = c.effects.map((x) => (x === id ? n.id : x));
+    this.engine.refresh();
+    this.markDirty(0);
+    return n.id;
+  }
   effectParams(e: Effect) { return paramsOf(e.kind, e.params); }
   // Effects running right now on any of these fixtures.
   effectsOn(ids: string[]): Effect[] {
@@ -4614,21 +4663,80 @@ class App {
   }
   // A colour preset's colour by itself, from the wheel: every cue with it follows. (its white goes
   // with the old colour, and a light's own version of it)
-  recolorPreset(id: string, c: Color) {
+  // `keepOwn`: the lights' own versions of it stay theirs, moved by the same hue (R55-3); without it
+  // they take the new colour too. In the Change colour dialog every pick goes from the preset as it
+  // was when the dialog opened, so a drag doesn't add up its steps.
+  recolorPreset(id: string, c: Color, keepOwn = false) {
     const p = this.show.presets.find((x) => x.id === id);
     if (!p || p.kind !== 'color') return;
+    const base: Preset = this.recolouring?.id === id ? JSON.parse(this.recolouring.was) : $state.snapshot(p) as Preset;
+    const from = base.values.color && typeof base.values.color === 'object' && 'r' in base.values.color ? base.values.color as Color : undefined;
     p.values.color = { ...c };
     for (const k of ['white', 'amber', 'uv'] as const) if (p.values[k] !== undefined) p.values[k] = 0;
-    delete p.perFixture;
+    const own: Record<string, Values> = {};
+    if (keepOwn && from) for (const [f, v] of Object.entries(base.perFixture ?? {})) {
+      const oc = v.color && typeof v.color === 'object' && 'r' in v.color ? v.color as Color : undefined;
+      const nv: Values = { ...v };
+      if (oc) nv.color = shiftColour(oc, from, c);
+      for (const k of ['white', 'amber', 'uv'] as const) if (nv[k] !== undefined) nv[k] = 0;
+      own[f] = nv;
+    }
+    if (Object.keys(own).length) p.perFixture = own; else delete p.perFixture;
     this.engine.refresh();                     // (the cue on stage shows it right away)
     this.markDirty(0);
+  }
+  // The Change colour dialog is one undo step, the name with it (R55-2): a 2 s drag on the wheel was
+  // 21 Ctrl+Z, and the first one put back only the name. Opened: the step before it is closed and
+  // the save timer holds; Done: one step for all of it. Cancel puts the preset back as it was.
+  recolouring: { id: string; was: string } | null = null;
+  beginRecolour(id: string) {
+    const p = this.show.presets.find((x) => x.id === id);
+    if (!p) return;
+    this.checkpoint();
+    this.holdUndo = true;
+    this.recolouring = { id, was: JSON.stringify($state.snapshot(p)) };
+  }
+  endRecolour(name?: string, cancel = false) {
+    const r = this.recolouring;
+    if (!r) return;
+    const p = this.show.presets.find((x) => x.id === r.id);
+    if (p && cancel) this.putBackRecolour();
+    else if (p && name?.trim() && name.trim() !== p.name) p.name = name.trim();
+    this.recolouring = null;
+    this.holdUndo = false;
+    const rev = this.rev;
+    this.checkpoint();
+    const uses = this.presetUses.get(r.id) ?? 0;
+    if (p && this.rev !== rev) this.bulkStep = { said: `"${p.name}" recoloured${uses ? ` (${uses} cue${uses === 1 ? '' : 's'})` : ''}`, rev: this.rev };
+  }
+  // (the preset as it was when the dialog opened: Cancel, or "only at Done" ticked after a pick)
+  putBackRecolour() {
+    const r = this.recolouring, p = r && this.show.presets.find((x) => x.id === r.id);
+    if (!r || !p) return;
+    const was = JSON.parse(r.was) as Preset;
+    p.values = was.values; p.name = was.name;
+    if (was.perFixture) p.perFixture = was.perFixture; else delete p.perFixture;
+    this.engine.refresh();
+  }
+  // What the Change colour dialog says beforehand (R55-3): the cues it's in, the lights with their
+  // own version of it, and the cues on stage now that use it (they change as you pick)
+  recolourInfo(id: string): { cues: number; own: number; onStage: string[] } {
+    const p = this.show.presets.find((x) => x.id === id);
+    const own = Object.values(p?.perFixture ?? {}).filter((v) => v.color !== undefined).length;
+    const used = this.presetUsedBy(id), lists = new Set(used.cues.map((c) => c.list));
+    const onStage: string[] = [];
+    for (const c of used.cues) {
+      const st = this.engine.status(c.list);
+      if (st.running && !st.releasing && st.cue === c.cue) onStage.push(`${lists.size > 1 ? `${c.listName} ` : ''}cue ${c.number}${c.name ? ` "${c.name}"` : ''}`);
+    }
+    return { cues: this.presetUses.get(id) ?? 0, own, onStage };
   }
   // Update a preset from the selected lights (R30-6). Values are per light (each head its own, round
   // 27): when the selection is only some of the lights that use it, the selected ones get their own
   // value and the others keep theirs (the shared value stays). All of them (or nobody uses it yet): the
   // first one's becomes the shared value, the others their own where they differ. What it did: how many
   // lights it changed, in how many cues, and how many that use it kept theirs.
-  updatePreset(id: string): { ok: boolean; lights: number; cues: number; kept: number } {
+  updatePreset(id: string): { ok: boolean; lights: number; cues: number; kept: number; fading?: string[] } {
     this.checkpoint();
     const p = this.show.presets.find((x) => x.id === id);
     const ids = this.selected.filter((x) => this.look[x]);
@@ -4640,15 +4748,20 @@ class App {
     if (others.length) this.fillPresetFor(p, ids);
     else this.fillPreset(p, ids);
     const changed = all.filter((f) => now(f) !== before.get(f)), cues = new Set(changed.flatMap((f) => [...(uses.get(f) ?? [])]));
+    // (its step is the next one: the checkpoint above closed the one before)
+    if (changed.length) this.bulkStep = { said: `"${p.name}" updated${cues.size ? ` (${cues.size} cue${cues.size === 1 ? '' : 's'})` : ''}`, rev: this.rev + 1 };
     // The selection now shows the preset, by reference.
     this.applyPreset(id);
-    return { ok: true, lights: changed.length, cues: cues.size, kept: others.filter((f) => !changed.includes(f)).length };
+    return { ok: true, lights: changed.length, cues: cues.size, kept: others.filter((f) => !changed.includes(f)).length, ...(this.lastFading.length ? { fading: [...this.lastFading] } : {}) };
   }
   // What Update preset did, said like every edit (R30-8): the lights that changed and the cues they're in
-  presetSaid(name: string, r: { lights: number; cues: number; kept: number }): EditResult {
+  presetSaid(name: string, r: { lights: number; cues: number; kept: number; fading?: string[] }): EditResult {
     const n = (k: number, one: string, many = `${one}s`) => `${k} ${k === 1 ? one : many}`;
-    if (!r.lights) return { ok: true, said: `"${name}" updated: the lights had it like that already` };
-    return { ok: true, undo: true, said: `"${name}" updated: ${n(r.lights, 'light')} changed${r.cues ? ` in ${n(r.cues, 'cue')}` : ''}${r.kept ? `. ${n(r.kept, 'other light')} using it ${r.kept === 1 ? 'stays as it was' : 'stay as they were'}` : ''}` };
+    // (a light still in a fade: it took where the fade goes, said so it's no surprise, R55-1)
+    const f = r.fading ?? [], who = f.length === 1 ? this.show.fixtures.find((x) => x.id === f[0])?.name ?? '1 light' : `${f.length} lights`;
+    const fade = f.length ? `. ${who} ${f.length === 1 ? 'was' : 'were'} still fading: took where the cue goes` : '';
+    if (!r.lights) return { ok: true, said: `"${name}" updated: the lights had it like that already${fade}` };
+    return { ok: true, undo: true, said: `"${name}" updated: ${n(r.lights, 'light')} changed${r.cues ? ` in ${n(r.cues, 'cue')}` : ''}${r.kept ? `. ${n(r.kept, 'other light')} using it ${r.kept === 1 ? 'stays as it was' : 'stay as they were'}` : ''}${fade}` };
   }
   // Where a preset is used (R46-10): the lights it's on (in cues and in the programmer, in the
   // patch's order) and the cues, list by list, each with how many of its lights have it
@@ -4687,6 +4800,8 @@ class App {
     delete p.auto;
     this.engine.refresh();
   }
+  // the lights the last preset fill took from where their fade goes (said in the toast, R55-1)
+  lastFading: string[] = [];
   private fillPreset(p: Preset, ids: string[], refresh = true) {
     const pick = (l: Resolved): Values => {
       if (p.kind === 'color') return { ...(l.color ? { color: { ...l.color } } : {}), ...(l.white !== undefined ? { white: l.white } : {}) };
@@ -4707,7 +4822,11 @@ class App {
       return v;
     };
     // (a light with cells picked: a colour or brightness preset takes its first picked cell's)
-    const per = ids.map((id) => [id, pick((p.kind === 'color' || p.kind === 'intensity' ? this.lookFor(id) : this.look[id]) as Resolved)] as const);
+    // A light still fading gives where its fade is going, the programmer on top, as Record and U
+    // do: Update 10 s into a 20 s move stored the half way point into every cue using it (R55-1).
+    const target = this.panelEngine.settledProgrammed(ids);
+    this.lastFading = ids.filter((id) => target[id]);
+    const per = ids.map((id) => [id, pick((p.kind === 'color' || p.kind === 'intensity' ? this.lookFor(id, target) : target[id] ?? this.look[id]) as Resolved)] as const);
     // Fixtures that had their own value and aren't selected keep it (updating one head of a fan
     // mustn't fold the others onto it).
     const kept: Record<string, Values> = {};
