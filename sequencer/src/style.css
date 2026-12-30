@@ -240,3 +240,6 @@ h2 { font-size: .76rem; text-transform: uppercase; letter-spacing: .08em; color:
   button:disabled { color: GrayText; border-color: GrayText; opacity: 1; }
   .chip { border-color: CanvasText; }
 }
+
+/* R54-1: the line a start shows while it picks the show up where it was (main.ts), before the screen is drawn */
+.picking-up { margin: 0; position: fixed; inset: 0; display: grid; place-items: center; font-size: 1.1rem; color: var(--muted, #aaa); }

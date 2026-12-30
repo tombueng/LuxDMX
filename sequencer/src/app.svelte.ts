@@ -1594,12 +1594,15 @@ class App {
   resumePlayback() {
     // (the durable record is read first: what was kept is put back a few ms later, R51-1)
     this.pauseAfterResume = this.takes.recover() > 0 && this.takes.recoveredFree;
-    const r = resume.resumePlayback(this);
+    this.resumed = resume.resumePlayback(this);
     if (this.pauseAfterResume && this.timeline.playing) this.timeline.pause();
-    return r;
   }
   pauseAfterResume = false;
   resuming = false;         // a start reading what was kept (nothing is written over it meanwhile)
+  // R54-1: settled once what was kept is back, or known not to be (READ_WAIT at the most): the
+  // screen is drawn after it (main.ts), so no press lands on the empty state a start has meanwhile
+  resumed: Promise<void> = Promise.resolve();
+  pickingUpSay = false;     // (meanwhile: there's a copy of where the show was to pick up, main.ts says so)
   placeKey = '';            // where the lists were when it was last kept durably (resume.savePlayback)
   // R51-1: a cold start not sure of where the show was: blind, nothing goes out (not the look that
   // was out either), and no carrying on by itself when its box connects

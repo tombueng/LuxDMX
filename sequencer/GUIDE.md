@@ -670,7 +670,12 @@ Three more demos come with their own room on the 3D stage:
   GO*, with **Carry on at cue 83**, which asks *Send to the stage?* as ever. A reload of the tab is
   as before (*Back on as it was…*), and at once: the page comes up already where it was (the grand
   master halfway down a Fade out, the cues playing), it doesn't wait for the sure copy, which can't
-  be newer than what the page wrote as it went. Which show was open is still the quick kind: a show opened only
+  be newer than what the page wrote as it went. A start that does wait for the sure copy (a crashed
+  tab reloaded, the browser started again) shows *Picking up where it was…* until it has it, then the
+  page comes up with the show as it was: there's no empty Live to press GO on meanwhile (half a
+  second or so on a busy laptop). The wait has a limit: a copy that doesn't answer in 2.5 s counts
+  as one that couldn't be read, so a reload still goes back where the tab was and a cold start comes
+  back blind and asks. Which show was open is still the quick kind: a show opened only
   seconds before the crash can come back as the one before it.
 - **Live says when the lights get nothing.** Blind, or no box connected: an orange bar at the top
   of Live says which, with the one button that fixes it (**Connect and go on stage**, **Go on

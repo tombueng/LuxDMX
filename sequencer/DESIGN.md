@@ -865,6 +865,25 @@ Blackout stays once, in the GO strip, with the lock's hold.
   drawn, so it finds what's on screen; the governor (`EVERY`) only spaces the frames. The test now
   lets go first and clicks once the spot holds over a drawn frame.
 
+## Under load (round 54)
+
+- **No screen until the show is back** (R54-1): a start that waits for the durable record (a tab
+  copy older than the page: a crashed tab reloaded, a copy from an old session; a cold start) drew
+  Live empty meanwhile, and a press there (Space, a tile, a fader) acted on nothing: Space in the
+  held window started the first list at cue 1 on the empty state, the resumed place then landed on
+  top. `resumePlayback` returns a promise (`app.resumed`) settled once what was kept is back or known
+  not to be (the read, then a cold start's ask of the other tabs), and `main.ts` mounts the app after
+  it. Holding the presses beats queueing them: a GO pressed on an empty page and played 0.5 s later
+  on the real one is a GO nobody saw coming. Meanwhile `#app` shows *Picking up where it was…*
+  after 120 ms when there's a copy to pick up (`app.pickingUpSay`; a first visit shows nothing).
+  Nothing goes out meanwhile either (`quiet` until a playback is applied, so the box holds its look).
+  The read is given up after `READ_WAIT` (2.5 s) and taken as `'failed'`: the tab copy still goes
+  back, a cold start comes back blind and asks (`pickPlace`), and an answer after that is dropped.
+  Before this there was no limit: a store whose open never answered left `resuming` set for good
+  and nothing written over it. `gig-presses.spec` holds the store's open in the page (Space and a
+  click in the window do nothing, the show is the one before the reload) and never lets it go (up
+  after 2.5 s, as it was); `reload-at-once.app.test.ts` checks `resumed` and the limit.
+
 ## Weak hardware (review 52)
 
 What a weak computer (an old 4 GB laptop, a Raspberry Pi 4, a cheap Android tablet) gets:
