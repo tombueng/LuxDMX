@@ -108,6 +108,7 @@
     // (a device's own page in a new tab: its settings, the pyro fleet's arming)
     for (const d of app.devicePages) out.push({ label: `Open ${d.name}'s page`, hint: d.address, icon: 'external', run: () => openPage(d), find: `web page ui settings browser tab ${d.kind === 'pyro' ? 'pyro arm fireworks' : d.kind === 'node' ? 'art-net node' : 'box luxdmx firmware'}` });
     if (app.show.cueLists.some((l) => l.cues.length)) cmd('Make positions into presets', 'position', () => app.positionsIntoPresets(), undefined, 'focus palette position preset venue refocus pan tilt');
+    if (app.show.cueLists.some((l) => l.cues.length)) cmd('Make colours into presets', 'palette', () => app.coloursIntoPresets(), undefined, 'colour color palette preset wheel hard values replace');
     cmd(ui.sun ? 'Bright for the sun: off (the dark screen)' : 'Bright for the sun: light screen, black words, big GO', 'sun', () => ui.setSun(!ui.sun), undefined, 'daylight sunlight outdoor light theme bright contrast white');
     cmd(app.livingRoom ? 'Living room off: full brightness again' : 'Living room: half brightness, slow strobes (trying lights out at home)', 'sun', () => app.setLivingRoom(!app.livingRoom), undefined, 'gentle safe home dim cap limit strobe');
     if (app.show.fixtures.length) cmd('Show it off: a little show on my lights now', 'play', () => void showOff(), undefined, 'demo friend impress try effects party wow');

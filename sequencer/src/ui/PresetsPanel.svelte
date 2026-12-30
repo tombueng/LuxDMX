@@ -7,6 +7,7 @@
   import Help from './Help.svelte';
   import Modal from './Modal.svelte';
   import RecolourDialog from './RecolourDialog.svelte';
+  import SwapPresetDialog from './SwapPresetDialog.svelte';
   import PresetTile from './PresetTile.svelte';
   import { colorsFromPicture } from './actions';
   import { app } from '../app.svelte';
@@ -23,6 +24,8 @@
   ];
   // a colour preset's own colour, on the wheel (RecolourDialog: one undo step, R55-2)
   let colouring = $state<string | null>(null);
+  // swapping one for another in the cues (R55-4)
+  let swapping = $state<string | null>(null);
   let renaming = $state<string | null>(null);
   // Where a preset is used (R46-10)
   let showing = $state<string | null>(null);
@@ -70,6 +73,7 @@
         if (r.ok) sayEdit(app.presetSaid(p.name, r));
       } },
       ...(p.kind === 'color' ? [{ label: 'Change colour…', icon: 'palette' as const, run: () => { app.beginRecolour(id); colouring = id; } }] : []),
+      { label: 'Swap for another in the cues…', icon: 'loop' as const, disabled: !uses, run: () => (swapping = id) },
       // (where it's used, R46-10: its lights picked, its cues one click away)
       { label: lightsOn ? `Select the ${lightsWord(lightsOn)} that use it` : 'No light uses it yet', icon: 'group', disabled: !lightsOn, run: () => selectUsers(id) },
       { label: 'Where it\'s used…', icon: 'search', run: () => (showing = id) },
@@ -112,6 +116,7 @@
           <span class="lab">{k.label}</span><span class="faint">{list.length}</span><span class="grow"></span>
           {#if k.kind === 'color'}
             <button class="ghost" onclick={() => picInput?.click()} title="Colours from a picture: a poster, an album cover, the room (or drop one here)" aria-label="Colours from a picture"><Icon name="image" size={14} /></button>
+            <button class="ghost" onclick={() => app.coloursIntoPresets()} title="Make colours into presets: colours typed into the looks (a wheel tweak) go by colour presets, an existing one where it's exactly that colour, a new one for a colour two looks share. Plays the same; Ctrl+Z takes it back" aria-label="Make colours into presets"><Icon name="wizard" size={14} /></button>
           {/if}
           {#if k.kind === 'position'}
             <button class="ghost" onclick={() => app.positionsIntoPresets()} title="Make positions into presets: head positions typed into the looks go by position presets (a spot two looks share gets one), so focusing at a venue is a few presets, not every cue. Plays the same; Ctrl+Z takes it back" aria-label="Make positions into presets"><Icon name="wizard" size={14} /></button>
@@ -148,6 +153,10 @@
       </ul>
     {/if}
   </Modal>
+{/if}
+
+{#if swapping}
+  <SwapPresetDialog id={swapping} onclose={() => (swapping = null)} />
 {/if}
 
 {#if colouring}

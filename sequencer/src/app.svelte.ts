@@ -12,6 +12,7 @@ import { mendLook, type MyLook } from './model/lookLib';
 import { freezeGroupNumbers, nextGroupNumber } from './model/groupnum';
 import { focusEntry, focusOf, hangOf, putFocus, putHang, putRoom, roomOf, sameHang } from './model/venueKeep';
 import { positionsToPresets, type PositionPass } from './model/positionPresets';
+import { coloursToPresets, swapPresets, type ColourPass } from './model/colourPresets';
 import { DEFAULT_PRIO, knownProtos, setOutputs } from './output/wire';
 import { cleanHost, hostProblem } from './model/host';
 import { mendPastedCue, parseShow, serializeShow, FORMAT_VERSION, type ShowHead } from './model/format';
@@ -4375,6 +4376,35 @@ class App {
     const n = done.presets.length;
     ui.toast(`${done.refs} head position${done.refs === 1 ? '' : 's'} in ${done.cues} cue${done.cues === 1 ? '' : 's'} now go by presets${n ? ` (${n} new: ${done.presets.slice(0, 3).map((p) => p.name).join(', ')}${n > 3 ? '…' : ''})` : ''}. Ctrl+Z takes it back`, 9000);
     return done;
+  }
+  // Make colours into presets (R55-4): colours typed into the looks (a wheel tweak) go by colour
+  // presets, an existing one where it gives that light exactly that colour, a new one for a colour
+  // two looks share. Plays the same; one undo step.
+  coloursIntoPresets(): ColourPass {
+    const would = coloursToPresets($state.snapshot(this.show) as Show, () => 'x');
+    if (!would.refs) { ui.toast('No plain colours in the looks to make into presets: they all go by presets already, or each colour is used once', 6000); return would; }
+    this.checkpoint();
+    const done = coloursToPresets(this.show, newId, true);
+    this.engine.refresh();
+    this.markDirty(0);
+    const n = done.presets.length;
+    ui.toast(`${done.refs} colour${done.refs === 1 ? '' : 's'} in ${done.cues} cue${done.cues === 1 ? '' : 's'} now go by presets${n ? ` (${n} new: ${done.presets.slice(0, 3).map((p) => p.name).join(', ')}${n > 3 ? '…' : ''})` : ''}. Ctrl+Z takes it back`, 9000);
+    return done;
+  }
+  // Swap a preset for another in the cues (R55-4): every cue, or only `only` (cue ids); `plain`: the
+  // plain colours like it too. One undo step, said in cues and lights.
+  swapPreset(from: string, to: string, opt: { only?: string[]; plain?: boolean } = {}): EditResult {
+    const a = this.show.presets.find((p) => p.id === from), b = this.show.presets.find((p) => p.id === to);
+    if (!a || !b) return { ok: false, said: 'Pick the preset to swap it for' };
+    const o = { only: opt.only ? new Set(opt.only) : undefined, plain: !!opt.plain };
+    const would = swapPresets($state.snapshot(this.show) as Show, from, to, o);
+    if (!would.refs && !would.plain) return { ok: false, said: `No cue ${opt.only ? 'of those ' : ''}uses "${a.name}"` };
+    this.checkpoint();
+    const r = swapPresets(this.show, from, to, o, true);
+    this.engine.refresh();
+    this.markDirty(0);
+    const n = (k: number, one: string) => `${k} ${one}${k === 1 ? '' : 's'}`;
+    return { ok: true, undo: true, said: `"${a.name}" swapped for "${b.name}" in ${n(r.cues, 'cue')}: ${n(r.lights, 'light')}${r.plain ? ` (${r.plain} of them plain colours like it)` : ''}` };
   }
   // The main colours of a picture (a poster, an album cover) as colour presets. Returns them.
   async colorsFromPicture(file: Blob, name = 'Picture'): Promise<Color[]> {
