@@ -415,8 +415,8 @@
     <h2>Stage</h2>
     <!-- the plan, or the stage in 3D (loaded when first asked for) -->
     <div class="dims" role="group" aria-label="View" use:roving>
-      <button class="ghost" class:on={!ui.stage3d} aria-pressed={!ui.stage3d} onclick={() => (ui.stage3d = false)}>2D</button>
-      <button class="ghost" class:on={ui.stage3d} aria-pressed={ui.stage3d} onclick={() => (ui.stage3d = true)} title="The stage in 3D: beams, truss, the band; move, turn and aim lights">3D</button>
+      <button class="ghost" class:on={!ui.stage3d} aria-pressed={!ui.stage3d} onclick={() => ui.pick3d(false)}>2D</button>
+      <button class="ghost" class:on={ui.stage3d} aria-pressed={ui.stage3d} onclick={() => ui.pick3d(true)} title="The stage in 3D: beams, truss, the band; move, turn and aim lights">3D</button>
       <!-- what's on stage in words, under it (for a screen reader it's there either way, R36-7) -->
       <button class="ghost" class:on={ui.stageWords} aria-pressed={ui.stageWords} onclick={() => (ui.stageWords = !ui.stageWords)} title="What's on stage in words, under the stage: by group, level and colour">In words</button>
     </div>

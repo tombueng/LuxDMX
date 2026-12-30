@@ -1,3 +1,8 @@
+<script lang="ts" module>
+  // (once a page, however often the stage and its chip are made again: R52-2's offer of 2D)
+  let offered = false;
+</script>
+
 <script lang="ts">
   // How hard the page works and whether the DMX output keeps its time, as one small chip; open, the
   // numbers and the drawing's quality (perf/load.svelte.ts: the output always comes first, the
@@ -35,6 +40,15 @@
   // it waits for a free moment, it's never worth wiping a message that says what just went wrong)
   let told = false;
   $effect(() => { if (!told && slow && load.lagCount >= 5 && load.lag >= 150 && !ui.toastText && !ui.warns.length) { told = true; ui.toast(`Buttons react slowly on this computer (about ${load.lag} ms). The chip at the top says what helps.`, 7000); } });
+  // Late DMX frames while the 3D stage is drawn and the page is slow (R52-2): on a weak computer
+  // (software graphics, a Pi, a cheap tablet) the 3D takes the time the output needs. Offered once a
+  // session, with the one press that helps; never switched by itself (the person may want the 3D).
+  const starved = $derived(is3d && ok === 'late' && (busy || slow));
+  $effect(() => {
+    if (offered || !starved || ui.toastText || ui.warns.length) return;
+    offered = true;
+    ui.toast('DMX frames go out late while the 3D stage is drawn: this computer is short of time. The 2D stage is much lighter.', 9000, { label: 'Switch to 2D', run: () => ui.pick3d(false) });
+  });
 </script>
 
 <span class="lm">
@@ -63,9 +77,15 @@
         <input type="range" min="0" max="2" step="1" value={load.quality} oninput={(e) => load.setQuality(+(e.target as HTMLInputElement).value as Level)}
                aria-valuetext={LEVEL_NAME[load.quality]} />
       </label>
+      {#if starved && !slow}
+        <!-- (R52-2: the output late with the 3D stage on, presses or not: the same plain advice, and the button) -->
+        <p class="adv" role="note" data-testid="late-3d">DMX frames go out late while the 3D stage is drawn: this computer is short of time. The 2D stage is much lighter; a lower drawing quality here, or hardware acceleration in the browser's settings, help too.</p>
+        <button class="primary" onclick={() => { ui.pick3d(false); open = false; }}>Switch to 2D</button>
+      {/if}
       {#if slow}
         <!-- (said plainly: the buttons feel late; what helps, in order; nothing is turned down by itself) -->
         <p class="adv" role="note">Buttons take about {load.lag} ms to react: drawing the stage holds the page up{is3d ? ' (the 3D stage)' : ''}. The DMX output keeps its time. What helps: {is3d ? 'switch the stage to 2D or hide it, or make the 3D window smaller; ' : 'hide the stage; '}a lower drawing quality here; and hardware acceleration in the browser's settings (Chrome: Settings, System, "Use graphics acceleration when available").</p>
+        {#if is3d}<button class="primary" onclick={() => { ui.pick3d(false); open = false; }}>Switch to 2D</button>{/if}
       {/if}
       <p class="faint">{#if load.lowered}Drawn at {LEVEL_NAME[load.level]}{load.level2d < load.level ? ` (the plan at ${LEVEL_NAME[load.level2d]})` : ''}{load.uiEvery > 1 ? `, the stage pictures every ${load.uiEvery}th frame` : ''} right now: the DMX output comes first.{:else}The DMX output always comes first: when drawing would make it late, the stage pictures update less often and draw simpler, and come back up after.{/if}</p>
     </div>

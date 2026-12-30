@@ -150,6 +150,12 @@ export const LEFT_IN_LIVE = kept<string[]>('luxdmx.seq.leftinlive', 1, [], {}, (
 export const LIVE_VIEW = kept<{ stage?: boolean; stagePhone?: boolean; tile?: number }>('luxdmx.seq.liveview', 1, {}, {}, isObj);
 // a MIDI controller's pads light up with what's on (off until asked for: it sends notes back)
 export const GL_SAID = kept('luxdmx.seq.gl', 1, '', {}, (v): v is '' | 'fast' | 'slow' => v === '' || v === 'fast' || v === 'slow');   // 3D drawn fast or not, said outright (the tests; whoever knows better); '' looks
+// What the 3D stage measured here (R52-2, perf/gpu.ts frameTook): 'slow' starts new shows in 2D,
+// 'fast' in 3D; '' not measured yet (the chip's name decides). A hint, never a lock.
+export const GL_SEEN = kept('luxdmx.seq.glseen', 1, '', {}, (v): v is '' | 'fast' | 'slow' => v === '' || v === 'fast' || v === 'slow');
+// The person switched the stage to 3D themselves (the 3D button, Show it in 3D): the demo opens in 3D
+// for them even where draws3dFast() says no (R52-1). Pressing 2D takes it back.
+export const STAGE_3D_MINE = kept('luxdmx.seq.stage3dmine', 1, false, {}, isBool);
 export const MIC_SENS = kept('luxdmx.seq.micSens', 1, 'normal', {}, (v): v is 'low' | 'normal' | 'high' => v === 'low' || v === 'normal' || v === 'high');   // how easily a beat is heard (a quiet room high, a loud club low)
 export const MIC_INPUT = kept('luxdmx.seq.micInput', 1, '', {}, (v): v is string => typeof v === 'string');   // the sound input the music is heard from ('' the browser's own)
 export const MIDI_CLOCK = kept('luxdmx.seq.midiClock', 1, false, {}, isBool);   // the tempo follows a MIDI clock (DAW, drum machine)
