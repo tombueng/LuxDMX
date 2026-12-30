@@ -884,6 +884,16 @@ Blackout stays once, in the GO strip, with the lock's hold.
   click in the window do nothing, the show is the one before the reload) and never lets it go (up
   after 2.5 s, as it was); `reload-at-once.app.test.ts` checks `resumed` and the limit.
 
+- **A click picks from the camera as drawn** (R54-2): round 53 said the click picks from the
+  matrices of the last frame drawn, and that held only while nothing moved the camera between two
+  frames. A view button or a view put back sets the position and calls `controls.update()`, whose
+  `lookAt` brings the world matrix to the new position with the old turn (neither the picture on
+  screen nor the next one); a lens or size change makes the projection new before it's drawn. Such a
+  click hit nothing (`stage3d.spec`: Side, then a click on the light as shown, same task: `null`).
+  `drawnCamera.ts` keeps a copy of the matrices right after each frame (after the overlay), and the
+  click's ray, the double-click's and the tests' `screenOf` go by it. The hit boxes were already the
+  drawn frame's.
+
 ## Weak hardware (review 52)
 
 What a weak computer (an old 4 GB laptop, a Raspberry Pi 4, a cheap Android tablet) gets:
