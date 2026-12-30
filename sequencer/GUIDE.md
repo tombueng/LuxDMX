@@ -1601,13 +1601,15 @@ Three more demos come with their own room on the 3D stage:
 - **Program from the keyboard** (not while typing in a field): 1 to 9, 0 and F set the selected
   lights' level, **R** records, **C** clears the programmer, **U** updates with what you changed,
   **H** highlights. U goes exactly where the **Update** button goes (its label names the cue): the
-  look you're changing off stage (that's its Save); else the card you picked, with *"Window" is on
+  look you're changing off stage (that's its Save); else the card you picked, with *Cue 3 "Window" is on
   stage* in the message when that's another cue; else the cue on stage of the open list. While you
   build a new look off stage it does nothing and says why. After a GO or a look tapped on Live the
   picked card follows the stage, so Update goes into the look that's playing. The Console's Update
   and the command line's `update` stay with the cue on stage of the list Live plays. U (or Record) pressed while a cue is
   still fading stores where the fade is going, not the level it happens to be at: "warmer" 3 s
-  into a 10 s sunrise changes the colour, and the cue still comes up to full.
+  into a 10 s sunrise changes the colour, and the cue still comes up to full. The button and the
+  messages name the cue by its number too (*Update 30.5 "Song 20"*, *Cue 30.5 "Song 20" updated
+  with your changes*): copies share their names, the number says which one it went into.
 - **Fog** buttons only fog while held, and switch off after their maximum even if you keep holding.
   A **fog timer** (Live, Edit, Add; or right-click the fog machine) fogs a few seconds every few
   minutes, with its own button. A burst is at most 60 s, the pause at least 15 s and as long as
@@ -2094,7 +2096,17 @@ Three more demos come with their own room on the 3D stage:
 - **Every knob does something.** An effect's settings show only what changes that effect (a ring's
   Eye has no palette, a random colour no Size): engine/knobs.ts lists them, and a test runs every
   effect with every knob moved to check. On a ring or a matrix **Size** makes the picture smaller
-  and **Back** mirrors it, so what turns turns the other way.
+  and **Back** mirrors it, so what turns turns the other way. Next to each slider (Size, Spread,
+  Strength, Contrast, Dim to, Bright to) is its number in per cent to type: spread 100 is every
+  light a step further on, the same in every cue you type it into.
+- **An effect two cues share.** Cues refer to an effect, so a change in its settings is a change in
+  every cue that runs it. The settings say it at the top: *Used in 2 cues: 20, 30.5. A change here
+  changes all of them*, with **Make one for cue 30.5 only** for the card you picked (or the cue on
+  stage): a copy, named *Circle on Spots (cue 30.5)*, goes into that cue in its place and the other
+  cues keep the original. One undo step. Another way: start a copy by hand, stop the cue's own
+  (its play button) and Update: the cue then runs only the copy, and the message says *Circle on
+  Spots taken out of cue 30.5 (you stopped it)*. Update only takes out what you stopped while that
+  very cue is on stage.
 - **Your own effects** (Effects, Add, under Pixels):
   - **Formula**: one line that says how bright, or which colour, each pixel is, like
     `hsv(x - c, 1, 1)` (a rainbow rolling along). `x` is where the pixel is (0 to 1), `t` the
@@ -3234,6 +3246,22 @@ app can't see either from here. Keep a person with a hand on the node's own disa
   right-click it: **Select the 12 lights that use it** picks them (in any cue, its pixels too, or
   in the programmer right now), and **Where it's used…** lists its cues, list by list, with how many
   of each cue's lights have it; a click on one goes to that cue.
+  **Update from the selected lights** while a cue is still fading takes where the fade is going
+  (what you set in the programmer on top), never the frame in between, the same as Record and U: 10 s
+  into a 20 s move to Audience the preset stays Audience, and the message says *Spot 1 was still
+  fading: took where the cue goes*. A new preset from the selection does the same.
+  **Change colour…** says beforehand what it touches: the cues that use it, how many lights have
+  their own version of it (*4 lights have their own version of Blue*; **Keep their own versions**,
+  on unless you untick it, moves them by the same hue so a deeper blue becomes a deeper teal; untick
+  it and they take the new colour too), and the cue on stage that uses it (*On stage now in cue 1
+  "Walk-in": the stage changes as you pick*; tick **Change the stage only at Done** to keep the
+  stage as it is while you look for the colour). Under the wheel: **Hue** in degrees, **Saturation**
+  in per cent and a **Hex** box for a brand sheet's colour (`#00a39b`). The whole dialog is one undo
+  step with the name: one Ctrl+Z after a long drag and a rename puts the name, the colour and the
+  lights' own versions back. **Cancel** puts it back as it was; Ctrl+Z inside it does the same.
+  Desk style, the first Ctrl+Z after a change in the programmer takes that back first; after a
+  preset update or recolour it says so: *The programmer is back as it was. Ctrl+Z again takes back
+  "Audience" updated (15 cues)*.
 - The **programmer** holds what you're changing right now. It sits on top of everything until you
   Record it into a cue or Clear it. (A pixel you gave a colour of its own keeps it under a colour effect; the
   rest of the light goes round with the effect.)
