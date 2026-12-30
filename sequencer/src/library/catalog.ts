@@ -6,7 +6,8 @@
 import type { FixtureType } from '../model/types';
 import { fromOfl, oflUrl } from '../import/ofl';
 import { fromQxf, qlcUrl } from '../import/qxf';
-import { readFixture } from '../import/file';
+// (reading a fixture file, every format's code with it, comes when a light is picked, not at the start, R52-5)
+const reader = () => import('../import/file').then((m) => m.readFixture);
 
 export interface Entry {
   source: 'ofl' | 'qlc';
@@ -272,12 +273,12 @@ export async function fetchType(e: Entry): Promise<FixtureType> {
     const r = await libFetch(oflUrl(e.key, commits.ofl || undefined), what);
     if (!r.ok) throw new Error(`couldn't load ${what} (${r.status})`);
     const j = await r.json().catch(() => { throw new Error(`${what}: the library sent something that isn't a fixture file`); });
-    return readFixture(() => fromOfl(e.key, j, e.manufacturer), what, 'Open Fixture Library');
+    return (await reader())(() => fromOfl(e.key, j, e.manufacturer), what, 'Open Fixture Library');
   }
   const r = await libFetch(qlcUrl(e.key, commits.qlc || undefined), what);
   if (!r.ok) throw new Error(`couldn't load ${what} (${r.status})`);
   const x = await r.text();
-  return readFixture(() => ({ ...fromQxf(x, e.key), id: `qlc:${e.key}` }), what, 'QLC+');
+  return (await reader())(() => ({ ...fromQxf(x, e.key), id: `qlc:${e.key}` }), what, 'QLC+');
 }
 
 // A fixture by maker and model as another program names it (an MVR file's "Maker@Model"): the same

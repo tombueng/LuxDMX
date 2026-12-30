@@ -1,3 +1,8 @@
+<script lang="ts" module>
+  import type { Template as T } from '../content/templates';
+  let templatesHad: T[] = [];
+</script>
+
 <script lang="ts">
   import { askLightsEarly, lightsEarlySaid, askStrobeMax, strobeHzSaid, askProgFade, askFogDuty, askHazeMax, askBackTime, backTimeSaid } from './limits';
   import { hazeMaxOf } from '../model/haze';
@@ -17,7 +22,7 @@
   import { leaveStage } from './leave';
   import { songIndex, songName, songsOf } from '../model/timeline';
   import { saidRecorded } from './recorded';
-  import { ALL_TEMPLATES as TEMPLATES } from '../content/ringMatrix';
+  import type { Template } from '../content/templates';
   import { KIND_LABEL } from '../model/library';
   import { colorsFromPicture, fogTimer, setThemUp } from './actions';
   import { showOff } from './showOff';
@@ -66,6 +71,9 @@
     });
   });
 
+  // (the templates' code isn't in the start, R52-5: fetched as the palette opens, a moment later in the list)
+  let TEMPLATES = $state.raw<Template[]>(templatesHad);
+  $effect(() => { if (!TEMPLATES.length) void import('../content/ringMatrix').then((m) => { templatesHad = m.ALL_TEMPLATES; TEMPLATES = templatesHad; }); });
   const items = $derived.by((): Item[] => {
     const s = app.show, out: Item[] = [];
     const cmd = (label: string, icon: string, run: () => unknown, keys?: string, find?: string) => out.push({ label, hint: '', icon, run, keys, find });

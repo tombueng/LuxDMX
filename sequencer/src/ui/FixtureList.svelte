@@ -6,7 +6,10 @@
   import Icon from './Icon.svelte';
   import Hint from './Hint.svelte';
   import Help from './Help.svelte';
-  import FixtureEditor from './FixtureEditor.svelte';
+  import Lazy from './Lazy.svelte';
+  import { lazy } from './lazy.svelte';
+  // (the type editor and its channel wizard aren't in the start, R52-5)
+  const FixtureEditor = lazy(() => import('./FixtureEditor.svelte'));
   import { app, type CellMaps } from '../app.svelte';
   import { spansOf, widthOfMissing } from '../model/pixelLayout';
   import { KIND_LABEL, channelMap, modeOf, typeLabel } from '../model/library';
@@ -304,7 +307,7 @@
   {/if}
 </div>
 
-{#if editType}<FixtureEditor type={editType} at={editAt} onclose={() => (editType = null)} onsaved={retype} />{/if}
+{#if editType}<Lazy of={FixtureEditor} modal type={editType} at={editAt} onclose={() => (editType = null)} onsaved={retype} />{/if}
 
 <style>
   .fl { display: flex; flex-direction: column; gap: .4rem; min-height: 0; height: 100%; }

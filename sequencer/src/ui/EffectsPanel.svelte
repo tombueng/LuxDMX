@@ -5,7 +5,10 @@
   import Hint from './Hint.svelte';
   import Help from './Help.svelte';
   import EffectPreview from './EffectPreview.svelte';
-  import EffectEditor from './EffectEditor.svelte';
+  import Lazy from './Lazy.svelte';
+  import { lazy } from './lazy.svelte';
+  // (the effect editor, with its formula and program fields, isn't in the start, R52-5)
+  const EffectEditor = lazy(() => import('./EffectEditor.svelte'));
   import { app } from '../app.svelte';
   import { ui, listKeys, navKeys, gripDrag, menuKey } from './ui.svelte';
   import { EFFECT_MAP, CATEGORY_LABEL } from '../engine/effects';
@@ -147,7 +150,7 @@
       {/each}
     </ul>
     <!-- The list and the editor scroll on their own: the editor is always in sight under the list. -->
-    {#if open}<div class="editor">{#key open.id}<EffectEditor id={open.id} />{/key}</div>{:else if ui.fxSel.length > 1}<p class="muted">{ui.fxSel.length} effects selected.</p>{/if}
+    {#if open}<div class="editor">{#key open.id}<Lazy of={EffectEditor} id={open.id} />{/key}</div>{:else if ui.fxSel.length > 1}<p class="muted">{ui.fxSel.length} effects selected.</p>{/if}
   {/if}
 </div>
 
