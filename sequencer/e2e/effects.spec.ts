@@ -294,3 +294,76 @@ test('an effect shows only the knobs that change it: a random colour, a chase, t
   await expect(ed.getByLabel('Colour 1', { exact: true })).toHaveCount(0);
   await expect(ed.getByLabel('Blocks', { exact: true })).toHaveCount(0);
 });
+
+// ---- review 55: an effect two cues share (R55-7) and its knobs typed (R55-9)
+// Two 16-bit spots (pan coarse on 1 and 12), "Circle on Spots" (4 s a round) in cues 20 and 30.5.
+async function sharedCircle(page: Page) {
+  await openConnected(page);
+  await page.evaluate(() => {
+    const a = (window as any).__luxdmx;
+    a.addFixtures('gen-mover16', '', 2, 0, 'Spot');
+    const ids = a.show.fixtures.map((f: any) => f.id);
+    a.show.effects.push({ id: 'circ', name: 'Circle on Spots', kind: 'circle', fixtures: ids, params: { speed: 4, size: 0.5, tempo: false } });
+    const v = () => Object.fromEntries(ids.map((f: string) => [f, { intensity: 1, pan: 0.5, tilt: 0.5 }]));
+    const l = a.newList('Gala');
+    l.cues.push({ id: 'q20', num: 20, name: 'Song 20', values: v(), effects: ['circ'], fade: 0, advance: { mode: 'manual' } },
+      { id: 'q30', num: 30.5, name: 'Song 20', values: v(), effects: ['circ'], fade: 0, advance: { mode: 'manual' } });
+    a.currentList = l.id; a.checkpoint();
+  });
+}
+// how many rounds the pan of spot 1 makes in `ms` (its highs, from the box's history)
+async function rounds(page: Page, ms: number) {
+  const t0 = Date.now();
+  await page.waitForTimeout(ms);
+  const h = (await history(0, 1)).filter(([t]) => t >= t0).map(([, v]) => v);
+  let peaks = 0;
+  for (let i = 1; i < h.length - 1; i++) if (h[i] > 140 && h[i] >= h[i - 1] && h[i] > h[i + 1]) { peaks++; while (i < h.length - 1 && h[i] > 128) i++; }
+  return peaks;
+}
+
+test('R55-7: the editor says an effect is shared, "Make one for cue 30.5 only" speeds up 30.5 alone (pan rounds on the wire)', async ({ page }) => {
+  await sharedCircle(page);
+  await jumpTo(page, 1);
+  await tab(page, 'Effects');
+  await page.locator('.ep li.oitem').first().click();
+  const ed = page.locator('.ed');
+  await expect(ed.getByRole('note')).toContainText('Used in 2 cues: 20, 30.5. A change here changes all of them.');
+  await ed.getByRole('button', { name: 'Make one for cue 30.5 only' }).click();
+  await expect(page.locator('.toast')).toContainText('Cue 30.5 has its own copy now. The other cue keeps "Circle on Spots"');
+  await expect(ed.getByLabel('Effect name')).toHaveValue('Circle on Spots (cue 30.5)');
+  await expect(ed.getByRole('note')).toHaveCount(0);                                     // (one cue: nothing shared)
+  await ed.getByLabel('Seconds per cycle').fill('1');
+  await ed.getByLabel('Seconds per cycle').press('Enter');
+  const fx = await page.evaluate(() => { const a = (window as any).__luxdmx, l = a.show.cueLists.find((x: any) => x.name === 'Gala'); return { c20: l.cues[0].effects, c30: l.cues[1].effects, speeds: a.show.effects.map((e: any) => e.params.speed) }; });
+  expect(fx.c20).toEqual(['circ']);
+  expect(fx.c30).toHaveLength(1); expect(fx.c30[0]).not.toBe('circ');
+  expect(fx.speeds).toEqual([4, 1]);
+  expect(await rounds(page, 3200)).toBeGreaterThanOrEqual(2);                              // 30.5: a round a second
+  await jumpTo(page, 0);
+  expect(await rounds(page, 3200)).toBeLessThanOrEqual(1);                                 // 20: still 4 s a round
+});
+
+test('R55-7: a copy started, the cue\'s own stopped, U: the cue runs only the copy and says the other is out', async ({ page }) => {
+  await sharedCircle(page);
+  await jumpTo(page, 1);
+  await page.evaluate(() => { const a = (window as any).__luxdmx; a.show.effects.push({ id: 'fast', name: 'Fast circle', kind: 'circle', fixtures: a.show.fixtures.map((f: any) => f.id), params: { speed: 1, size: 0.5, tempo: false } }); a.checkpoint(); });
+  await tab(page, 'Effects');
+  await page.locator('.ep li.oitem', { hasText: 'Fast circle' }).locator('.play').click();
+  await page.locator('.ep li.oitem', { hasText: 'Circle on Spots' }).locator('.play').click();
+  await page.locator('body').press('u');
+  await expect(page.locator('.toast')).toContainText('Cue 30.5 "Song 20" updated with your changes. Circle on Spots taken out of cue 30.5 (you stopped it)');
+  expect(await page.evaluate(() => (window as any).__luxdmx.show.cueLists.find((x: any) => x.name === 'Gala').cues.map((c: any) => c.effects))).toEqual([['circ'], ['fast']]);
+});
+
+test('R55-9: an effect\'s knobs take a typed number: spread 100 is 1', async ({ page }) => {
+  await sharedCircle(page);
+  await tab(page, 'Effects');
+  await page.locator('.ep li.oitem').first().click();
+  const ed = page.locator('.ed');
+  await ed.getByLabel('Spread in per cent').fill('100');
+  await ed.getByLabel('Spread in per cent').press('Enter');
+  await ed.getByLabel('Size in per cent').fill('35');
+  await ed.getByLabel('Size in per cent').press('Enter');
+  expect(await page.evaluate(() => (window as any).__luxdmx.show.effects[0].params)).toMatchObject({ spread: 1, size: 0.35 });
+  await expect(ed.getByLabel('Spread', { exact: true })).toHaveValue('1');               // (the slider follows)
+});
