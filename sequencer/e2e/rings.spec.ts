@@ -268,10 +268,10 @@ test('Contrast: more of it, and the light falls harder between dark and bright',
   };
   await page.waitForTimeout(2000);        // (the effect has faded in)
   const plain = await middling();
-  const knob = page.locator('.ed').getByLabel('Contrast');
+  const knob = page.locator('.ed').getByLabel('Contrast', { exact: true });
   await expect(knob).toHaveValue('0');
   await knob.fill('1');
-  await expect(page.locator('.ed .knob', { hasText: 'Contrast' })).toContainText('+100');
+  await expect(page.locator('.ed').getByLabel('Contrast in per cent')).toHaveValue(/^\+?100$/);   // (the number beside it, typed or not: R55-9)
   await page.waitForTimeout(300);
   const hard = await middling();
   expect(hard).toBeLessThan(plain);
@@ -283,7 +283,7 @@ test('Contrast: more of it, and the light falls harder between dark and bright',
   await lib(page).locator('[data-effect="colorFade"]').click();
   await expect(lib(page)).toBeHidden();
   await page.locator('.ep li.oitem').last().click();
-  await expect(page.locator('.ed').getByLabel('Contrast')).toHaveCount(0);
+  await expect(page.locator('.ed').getByLabel('Contrast', { exact: true })).toHaveCount(0);
 });
 
 // The fixtures as the app has them: name, universe, address.
