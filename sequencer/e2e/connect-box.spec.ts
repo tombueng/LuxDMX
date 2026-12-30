@@ -4,7 +4,7 @@
 // the browser, Deny pressed in it. And an address with leading zeros (192.168.010.020 on a router's
 // list) is read as the decimal it means, never as another box or an uncaught error.
 import type { Page } from '@playwright/test';
-import { test, expect, fresh, addDevice, connect, FAKE, showBoxes } from './helpers';
+import { test, expect, fresh, addDevice, boxReady, connect, FAKE, showBoxes } from './helpers';
 
 const card = (page: Page, host: string) => page.locator(`[data-box-trouble="${host}"]`);
 const port = FAKE.split(':')[1];
@@ -87,6 +87,9 @@ test('leading zeros: 127.000.000.001 is added as 127.0.0.1 and connects to that 
   expect(new URL(popup.url()).host).toBe(`127.0.0.1:${port}`);
   await popup.locator('#allow').click();
   expect(await page.evaluate(() => (window as any).__luxdmx.show.outputs.devices.map((d: any) => d.host))).toEqual([`127.0.0.1:${port}`]);
+  // (R51-F1: ready first, then the list. The boxes' list closes by itself the moment the box is
+  // ready: opened while it was still connecting (slow under load), its pill went from under the check)
+  await expect(boxReady(page)).toBeVisible({ timeout: 20000 });
   await showBoxes(page);
   await expect(page.locator(`[data-box="127.0.0.1:${port}"]`)).toHaveClass(/ready/);
   // an address like that in a show from before: the browser would read it as octal (another box)

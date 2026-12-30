@@ -326,10 +326,11 @@ test('PF-1: a jack the node says already fired: warned before with what resets i
   await page.keyboard.press('Escape');
   expect(await A(page)(() => (window as any).__luxdmx.pyro.runs['list:PL'].warnings.filter((w: string) => /not "match ok"/.test(w)))).toEqual([]);
   // the run as it would be played: the app sends J1 (it warns, never blocks), the node refuses it
-  await wait(1500); await GO(page); await wait(800); await GO(page); await wait(1000);
-  let l = await log();
-  expect(l.fires.map((f) => `${f.node}:J${f.jack}`)).toEqual(['1:J2', '2:J1']);
-  expect(l.refused.map((x) => `${x.node}:J${x.jack}:${x.why}`)).toEqual(['1:J1:already fired']);
+  // (R51-F1: the fleet's log polled until the shots are in, not read after a fixed second: under load
+  // the last GO's shot landed after it and the test was red once)
+  await wait(1500); await GO(page); await wait(800); await GO(page);
+  await expect.poll(async () => { const g = await log(); return [g.fires.map((f) => `${f.node}:J${f.jack}`), g.refused.map((x) => `${x.node}:J${x.jack}:${x.why}`)]; }, { timeout: 10000 })
+    .toEqual([['1:J2', '2:J1'], ['1:J1:already fired']]);
   // after it: J1 didn't go off, and why; the jack still saying fired isn't taken for this run's shot
   await A(page)(() => (window as any).__luxdmx.release('PL'));
   await expect.poll(() => A(page)(() => (window as any).__luxdmx.show.pyroRuns?.at(-1)?.checked ?? false), { timeout: 15000 }).toBe(true);
@@ -344,9 +345,8 @@ test('PF-1: a jack the node says already fired: warned before with what resets i
   // (the list was released: GO starts it from the top again, a new run)
   await GO(page);
   await expect.poll(() => A(page)(() => !!(window as any).__luxdmx.pyro.runs['list:PL']), { timeout: 5000 }).toBe(true);
-  await wait(1500); await GO(page); await wait(1000);
-  l = await log();
-  expect(l.fires.map((f) => `${f.node}:J${f.jack}`)).toEqual(['1:J2', '2:J1', '1:J1']);
+  await wait(1500); await GO(page);
+  await expect.poll(async () => (await log()).fires.map((f) => `${f.node}:J${f.jack}`), { timeout: 10000 }).toEqual(['1:J2', '2:J1', '1:J1']);
   expect(await A(page)(() => ((window as any).__luxdmx.pyro.runs['list:PL'].warnings ?? []).filter((w: string) => /already fired/.test(w)))).toEqual([]);
 });
 

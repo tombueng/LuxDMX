@@ -72,13 +72,17 @@ test('the crowd moves with the music: its shaders get the beat and the energy of
     return { beat: m.uBeat.value, energy: m.uEnergy.value, beatLen: m.uBeatLen.value, t: m.uTime.value };
   });
   const a = await motion();
-  await page.waitForTimeout(3000);
-  const b = await motion();
   // the beat runs on, and the crowd knows how long a beat takes (as the frames see it: in this
-  // browser, drawing in software, the frames are far apart and the beat runs slower)
-  expect(b.beat).toBeGreaterThan(a.beat + 1);
-  const seen = (b.t - a.t) / (b.beat - a.beat);
-  expect(Math.abs(b.beatLen - seen) / seen).toBeLessThan(0.4);
+  // browser, drawing in software, the frames are far apart and the beat runs slower).
+  // (R51-F1: polled, not read once after a fixed 3 s. Under load a frame or two in those seconds,
+  // the beat count in steps between them, and the measured beat length a moment behind: it was red
+  // now and then in a full run, green alone. It has to get there within the time, from a few beats on.)
+  await expect.poll(async () => {
+    const b = await motion();
+    if (b.beat < a.beat + 2) return `beat ${b.beat - a.beat} on`;
+    const seen = (b.t - a.t) / (b.beat - a.beat);
+    return Math.abs(b.beatLen - seen) / seen < 0.4 ? 'ok' : `beat length ${b.beatLen.toFixed(3)} s, the frames see ${seen.toFixed(3)} s`;
+  }, { timeout: 20000, intervals: [500] }).toBe('ok');
   await expect.poll(async () => (await motion()).energy, { timeout: 10000 }).toBeGreaterThan(0.05);
 });
 
