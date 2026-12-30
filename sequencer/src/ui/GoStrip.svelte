@@ -103,7 +103,7 @@
     <h2 class="sr-only">Playback</h2>
     <!-- a staff page of looks is tapped, not stepped through: no GO into "All off", no Next, no Auto GO -->
     {#if stepping}
-    <button class="go" onclick={() => app.go(list.id)} disabled={!list.cues.length} title="Next cue in {list.name} (Space)" aria-keyshortcuts="Space">
+    <button class="go" onclick={(e) => app.go(list.id, 'go', e.timeStamp)} disabled={!list.cues.length} title="Next cue in {list.name} (Space)" aria-keyshortcuts="Space">
       <span class="gol">GO <Icon name="play" size={20} /></span><span class="gon">{list.name}</span></button>
     <button class="back" onclick={() => app.back(list.id)} disabled={!st?.running || st.index <= 0} title="Previous cue" aria-label="Back"><Icon name="back" size={18} /></button>
     <!-- Hold (R36-11): the running fades stand still; again and they go on, GO goes to the next cue from there -->

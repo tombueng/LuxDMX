@@ -49,6 +49,12 @@ describe('help per platform (R42-9)', () => {
     for (const t of Object.values(HOW)) for (const k of ['apple', 'android', 'desktop'] as const) { expect(t[k].length).toBeGreaterThan(20); expect(t[k]).not.toContain('\u2014'); }
     for (const s of Object.values(SIDE_BY_SIDE)) expect(s).toMatch(/Split/);
   });
+  it('R52-8 Android: the box page is a tab of the same Chrome window, so it gets a window of its own first', () => {
+    const t = SIDE_BY_SIDE.android;
+    expect(t).toMatch(/same Chrome window/);
+    expect(t).toMatch(/Move to other window/);
+    expect(t.indexOf('window of its own')).toBeLessThan(t.indexOf('Split screen'));
+  });
 });
 
 describe('audio session (R42-3)', () => {

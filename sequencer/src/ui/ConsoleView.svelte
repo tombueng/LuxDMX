@@ -68,7 +68,7 @@
     if (t.closest('[role="slider"], input[type=range]') && OWN.has(e.key)) return;
     // Space is GO, on the list Live plays (as there: not while it repeats; a focused button too, a
     // Flash button excepted, so Space never presses the last button clicked again)
-    if (e.code === 'Space') { if (spaceIsGo(e)) { e.preventDefault(); const l = app.liveList; if (l) app.go(l.id); } else if (e.repeat) e.preventDefault(); return; }
+    if (e.code === 'Space') { if (spaceIsGo(e)) { e.preventDefault(); const l = app.liveList; if (l) app.go(l.id, 'go', e.timeStamp); } else if (e.repeat) e.preventDefault(); return; }
     if (e.key.length === 1 && /[0-9a-z@+\-.,>]/i.test(e.key)) { line?.focus(); }
   }
 
@@ -358,7 +358,7 @@
          are under the faders, below the fold of an iPad on its side. On a narrow screen a bar along
          the bottom. -->
     <div class="keys">
-      {#if app.liveList}{@const gl = app.liveList}<button class="go" onclick={() => app.go(gl.id)} disabled={!gl.cues.length} title="Next cue in {gl.name} (Space)">GO <span class="gon">{gl.name}</span></button>{/if}
+      {#if app.liveList}{@const gl = app.liveList}<button class="go" onclick={(e) => app.go(gl.id, 'go', e.timeStamp)} disabled={!gl.cues.length} title="Next cue in {gl.name} (Space)">GO <span class="gon">{gl.name}</span></button>{/if}
       <button class="bo" class:on={app.blackout} aria-pressed={app.blackout} onclick={(e) => app.pressBlackout(e.timeStamp)}>Blackout</button>
     </div>
   </section>
@@ -420,7 +420,7 @@
           <span class="cue faint" title="On stage">{s?.running ? (l.cues[s.at]?.name ?? '') : ''}</span>
           <!-- (what GO plays next, to see on a touch screen too) -->
           <span class="cue next faint" title="Next on GO">{nextCue ? `▸ ${nextCue.name}` : ''}</span>
-          <button class="go" onclick={() => playing(l, () => app.go(l.id))} aria-label="GO {l.name}" title={nextCue ? `GO: ${nextCue.name}` : 'GO'}>GO</button>
+          <button class="go" onclick={(e) => playing(l, () => app.go(l.id, 'go', e.timeStamp))} aria-label="GO {l.name}" title={nextCue ? `GO: ${nextCue.name}` : 'GO'}>GO</button>
           <button class="flash" data-own-space use:holdBtn={(down) => (down ? playing(l, () => app.flashList(l.id, true)) : app.flashList(l.id, false))} aria-label="Flash {l.name}">Flash</button>
           <span class="two">
             <button onclick={() => app.back(l.id)} disabled={!s?.running || s.index < 1} aria-label="Back {l.name}" title="Back: the cue before">◀</button>

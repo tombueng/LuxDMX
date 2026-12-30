@@ -16,7 +16,10 @@
   import Icon from './Icon.svelte';
   import Help from './Help.svelte';
   import WidgetTile from './WidgetTile.svelte';
-  import WidgetEditor from './WidgetEditor.svelte';
+  import Lazy from './Lazy.svelte';
+  import { lazy } from './lazy.svelte';
+  // (the button editor isn't in the start, R52-5)
+  const WidgetEditor = lazy(() => import('./WidgetEditor.svelte'));
   import StageView from './StageView.svelte';
   import ReadyBar from './ReadyBar.svelte';
   import KeepNote from './KeepNote.svelte';
@@ -526,7 +529,7 @@
       e.preventDefault();
       if (typesText(e.target)) (e.target as HTMLElement).blur();   // (off the pick list or the number: the next Space is GO too)
       const l = app.liveList;
-      if (l && page?.go !== false) app.go(l.id);                    // (a staff page of looks: tapped, not stepped through)
+      if (l && page?.go !== false) app.go(l.id, 'go', e.timeStamp);                    // (a staff page of looks: tapped, not stepped through)
       return;
     }
     // PageUp / PageDown: the page before or after (not on a page locked for the service: that one only)
@@ -815,7 +818,7 @@
     {#if app.editPage && shown && selected}
       <!-- Floats over the page (the buttons don't move), on the side away from the one being changed. -->
       <div class="float" class:left={editLeft}>
-        {#key selected.id}<WidgetEditor page={page.id} id={selected.id} onremove={() => removeW(selected.id)} onclose={closeEditor} />{/key}
+        {#key selected.id}<Lazy of={WidgetEditor} page={page.id} id={selected.id} onremove={() => removeW(selected.id)} onclose={closeEditor} />{/key}
       </div>
     {/if}
   </div>

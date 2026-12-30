@@ -174,6 +174,63 @@ export function due(items: TimelineItem[], from: number, to: number): TimelineIt
   return out.sort((a, b) => a.at - b.at);
 }
 
+// The same as due(), from an index made once per change of the items (R52-3: due() walked all of
+// them through Svelte's proxies every frame, 529 on the demo, and sorted a copy of them all each time
+// an effect bar ended). The index is over a plain copy: what's due is found by halving, in the same
+// order due() gives (by time, then as in the list, an effect bar's end right after its bar).
+export interface DueIndex {
+  starts: { at: number; seq: number; i: TimelineItem }[];   // every item, by (at, seq)
+  ends: { at: number; seq: number; i: TimelineItem }[];     // the effect bars' "off" that due() would give, by (at, seq)
+}
+export function dueIndex(items: TimelineItem[]): DueIndex {
+  const starts = items.map((i, k) => ({ at: i.at, seq: 2 * k, i }));
+  const bySeq = (a: { at: number; seq: number }, b: { at: number; seq: number }) => a.at - b.at || a.seq - b.seq;
+  starts.sort(bySeq);
+  const sorted = [...items].sort((a, b) => a.at - b.at);
+  const ends: DueIndex['ends'] = [];
+  items.forEach((i, k) => {
+    const a = i.do;
+    if (a.do !== 'effect' || !a.on || i.len === undefined) return;
+    const end = i.at + i.len;
+    // (as due(): not while the effect still runs then by the rest of the timeline)
+    if (fxOnAt(sorted, end, a.effect)) return;
+    ends.push({ at: end, seq: 2 * k + 1, i: { ...i, id: `${i.id}:end`, at: end, do: { do: 'effect', effect: a.effect, on: false, ...(a.hand ? { hand: true as const } : {}) } } });
+  });
+  ends.sort(bySeq);
+  return { starts, ends };
+}
+// whether one effect is on at t, folded in order as stateAt() does (for that effect only)
+function fxOnAt(sorted: TimelineItem[], t: number, effect: string) {
+  let on: boolean | undefined;
+  for (const i of sorted) {
+    if (i.at > t) break;
+    const a = i.do;
+    if (a.do === 'off') on = undefined;
+    else if (a.do === 'effect' && a.effect === effect) { if (!a.on) on = false; else if (i.len === undefined || t < i.at + i.len) on = true; }
+  }
+  return on === true;
+}
+// the first entry with at > t
+function after(list: { at: number }[], t: number) {
+  let lo = 0, hi = list.length;
+  while (lo < hi) { const m = (lo + hi) >> 1; if (list[m].at > t) hi = m; else lo = m + 1; }
+  return lo;
+}
+export function dueFrom(ix: DueIndex, from: number, to: number): TimelineItem[] {
+  if (to <= from) return [];
+  const a = ix.starts, b = ix.ends;
+  let i = after(a, from), j = after(b, from);
+  // (nothing due: the common frame, no array made)
+  if ((i >= a.length || a[i].at > to) && (j >= b.length || b[j].at > to)) return [];
+  const out: TimelineItem[] = [];
+  while (true) {
+    const x = i < a.length && a[i].at <= to ? a[i] : undefined, y = j < b.length && b[j].at <= to ? b[j] : undefined;
+    if (!x && !y) break;
+    if (x && (!y || x.at < y.at || (x.at === y.at && x.seq < y.seq))) { out.push(x.i); i++; } else { out.push(y!.i); j++; }
+  }
+  return out;
+}
+
 // What's on at time t: for each list the latest cue placed before (or at) it, the effects that
 // are running then, and whether a blackout is on.
 export function stateAt(items: TimelineItem[], t: number) {

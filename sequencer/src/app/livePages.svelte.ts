@@ -155,7 +155,7 @@ export function fireNow(app: App, w: Widget, down: boolean, at?: number) {
       if (w.action === 'flash') { const list = w.list; app.engine.flash(list, down); capHold(app, w.id, down, () => app.engine.flash(list, false)); app.holdToSong(w.id, down, `list:${list}`, { do: 'flash', list, seconds: 1 }, at); return; }
       if (!down) return;
       if (w.action === 'select') { app.chooseLiveList(w.list); return; }
-      if (w.action === 'go') app.go(w.list);                       // (the double-press guard: tiles, pads, phones)
+      if (w.action === 'go') app.go(w.list, 'go', at);                       // (the double-press guard: tiles, pads, phones)
       else if (w.action === 'back') app.back(w.list);
       else if (w.action === 'toggle') { app.keepMoment(); if (!app.engine.isOn(w.list)) { app.played(w.list); app.followSel = true; } app.engine.toggle(w.list); app.pressToSong(`list:${w.list}`, { do: app.engine.isOn(w.list) ? 'start' : 'release', list: w.list }, at); }   // (switching one off isn't a look going up)
       else if (w.action === 'release') { app.keepMoment(); app.engine.release(w.list); app.pressToSong(`list:${w.list}`, { do: 'release', list: w.list }, at); }

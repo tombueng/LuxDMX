@@ -164,7 +164,7 @@
       <!-- (the cues' pane has its own Record and GO, with the list they go to: not twice) -->
       {#if pane !== 'cues'}
         <button class="rec" data-saves onclick={record}><Icon name="record" />Record</button>
-        <button class="go" onclick={() => app.go()} disabled={!app.list?.cues.length}>GO <Icon name="play" /></button>
+        <button class="go" onclick={(e) => app.go(undefined, 'go', e.timeStamp)} disabled={!app.list?.cues.length}>GO <Icon name="play" /></button>
       {/if}
     </div>
     <nav class="bottom" aria-label="Program panes">
