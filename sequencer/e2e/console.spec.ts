@@ -2,7 +2,7 @@
 // flash button per light and per group, encoders for what the selection has, playback faders with
 // GO, Flash and Release, the grand master, the keyboard. Measured on the wire (the fake box).
 import type { Page } from '@playwright/test';
-import { channels, cues, openConnected, patch, resetFake, test, expect, startTemplate } from './helpers';
+import { channels, cues, history, openConnected, patch, resetFake, test, expect, startTemplate } from './helpers';
 
 test.beforeEach(async () => { await resetFake(); });
 
@@ -573,4 +573,107 @@ test('odd and even, and every third: "1 thru 4 odd @ 50"', async ({ page }) => {
   await expect.poll(async () => { const c = await channels(0, 16); return [c[0], c[4], c[8], c[12]]; }).toEqual([128, 255, 128, 255]);
   await command(page, '1 thru 4 / 3');
   await expect.poll(() => page.evaluate(() => (window as any).__luxdmx.selected.length)).toBe(2);   // 1 and 4
+});
+
+// ---- review 55: a gala programmed from the line
+// Four dimmers (U0 1 to 4) and a PAR (U0 at 5, D R G B); 12 cues typed, each a level for 1 to 4.
+async function gala(page: Page) {
+  await openConnected(page);
+  await patch(page, 'gen-dimmer', 4, 0, 'Dim');
+  await patch(page, 'gen-drgb', 1, 0, 'PAR');
+  await page.getByRole('tab', { name: 'Console' }).click();
+  await expect(view(page)).toBeVisible();
+  for (let i = 1; i <= 12; i++) { await command(page, `1 thru 4 @ ${i === 1 ? 'out' : 10 + i}`); await command(page, `record cue ${i} "Song ${i}"`); await command(page, 'clear'); }
+  const list = () => page.evaluate(() => { const a = (window as any).__luxdmx, l = a.liveList ?? a.list; return l.cues.map((c: any) => ({ n: c.num ?? null, name: c.name, fade: c.fade, delay: c.delay ?? null, spread: c.spread ?? null, follow: c.advance.mode })); });
+  return { list };
+}
+
+test('R55-6: cue runs on the command line: time and delay, follow, copy a run, delete a run, renumber; one Undo each', async ({ page }) => {
+  const { list } = await gala(page);
+  await command(page, 'cue 3 thru 6 time 3 delay 1');
+  await expect(said(page)).toHaveText('Cues 3 to 6 (4) fades in 3 s, waits 1 s first');
+  let l = await list();
+  expect(l.map((c) => c.fade)).toEqual([2, 2, 3, 3, 3, 3, 2, 2, 2, 2, 2, 2]);
+  expect(l.map((c) => c.delay)).toEqual([null, null, 1, 1, 1, 1, null, null, null, null, null, null]);
+  await command(page, 'undo');
+  expect((await list()).map((c) => c.fade)).toEqual(Array(12).fill(2));
+  await command(page, 'cue 7 > 8 follow 0');
+  await expect(said(page)).toContainText('Cues 7 to 8 (2)');
+  await command(page, 'copy cue 1 thru 2 at cue 20');
+  await expect(said(page)).toHaveText('Copied cues 1 to 2 (2) to 20, 21');
+  l = await list();
+  expect(l.slice(-2).map((c) => [c.n, c.name])).toEqual([[20, 'Song 1'], [21, 'Song 2']]);
+  await command(page, 'copy cue 1 thru 2 at cue 12');
+  await expect(said(page)).toContainText('cue 12 already');
+  await command(page, 'delete cue 9 thru 11');
+  await expect(said(page)).toContainText('Deleted cues 9 to 11 (3)');
+  expect((await list()).length).toBe(11);
+  await command(page, 'renumber');
+  await expect(said(page)).toContainText('renumbered 1 to 11');
+  expect((await list()).every((c) => c.n === null)).toBe(true);
+  await command(page, 'undo');
+  expect((await list()).map((c) => c.n).slice(-2)).toEqual([20, 21]);
+});
+
+test('R55-5: cue 2 delay 0 thru 1.5: the dimmers come up one after the other, about 0.5 s apart, on the wire', async ({ page }) => {
+  const { list } = await gala(page);
+  await command(page, 'cue 2 delay 0 thru 1.5');
+  await expect(said(page)).toHaveText('Cue 2 its lights start one after the other from 0 s to 1.5 s');
+  expect((await list())[1].spread).toEqual({ delay: 1.5 });
+  await command(page, 'goto cue 1');
+  await expect.poll(async () => (await channels(0, 4))).toEqual([0, 0, 0, 0]);
+  await page.evaluate(() => { const a = (window as any).__luxdmx; a.show.cueLists[0].cues[1].fade = 0; a.checkpoint(); });
+  const t0 = Date.now();
+  await command(page, 'go');
+  await expect.poll(async () => (await channels(0, 4)), { timeout: 6000 }).toEqual([31, 31, 31, 31]);
+  const ups: number[] = [];
+  for (let ch = 1; ch <= 4; ch++) ups.push((await history(0, ch)).find(([t, v]) => t >= t0 && v >= 20)![0]);
+  for (let k = 1; k < 4; k++) { expect(ups[k] - ups[k - 1]).toBeGreaterThan(350); expect(ups[k] - ups[k - 1]).toBeLessThan(700); }
+  // the row says it
+  await expect(page.locator('.console')).toBeVisible();
+  // no spread: together
+  await command(page, 'cue 2 delay 0 thru 0');
+  await command(page, 'goto cue 1');
+  await expect.poll(async () => (await channels(0, 4))).toEqual([0, 0, 0, 0]);
+  const t1 = Date.now();
+  await command(page, 'go');
+  await expect.poll(async () => (await channels(0, 4)), { timeout: 6000 }).toEqual([31, 31, 31, 31]);
+  const at: number[] = [];
+  for (let ch = 1; ch <= 4; ch++) at.push((await history(0, ch)).find(([t, v]) => t >= t1 && v >= 20)![0]);
+  expect(Math.max(...at) - Math.min(...at)).toBeLessThan(120);
+});
+
+test('R55-8: store a group and a preset from the line, update the preset by number, a level with a preset number', async ({ page }) => {
+  await gala(page);
+  await command(page, '1 thru 4 record group 6 "Front"');
+  await expect(said(page)).toHaveText('Group 6 "Front": 4 lights');
+  await command(page, 'clear'); await command(page, 'clear');
+  await command(page, 'group 6 @ 60');
+  await expect.poll(async () => (await channels(0, 4))).toEqual([153, 153, 153, 153]);
+  await command(page, 'clear');
+  await command(page, '5 @ full');
+  await page.evaluate(() => { const a = (window as any).__luxdmx; a.set({ color: { r: 0, g: 0.64, b: 0.61 } }); });
+  await expect.poll(async () => (await channels(0, 8)).slice(5, 8)).toEqual([0, 163, 156]);
+  await command(page, 'record preset "Teal"');
+  await expect(said(page)).toHaveText(/^Preset \d+ "Teal" \(colour\) from 1 light$/);
+  const n = Number((await said(page).innerText()).match(/Preset (\d+)/)![1]);
+  await page.evaluate(() => { const a = (window as any).__luxdmx; a.set({ color: { r: 0, g: 0.5, b: 0.9 } }); });
+  await expect.poll(async () => (await channels(0, 8)).slice(5, 8)).toEqual([0, 128, 230]);
+  await command(page, `update preset ${n}`);
+  await expect(said(page)).toHaveText(/^"Teal" updated: 1 light changed/);
+  await command(page, 'clear'); await command(page, 'clear');
+  await command(page, `5 @ 80 preset ${n}`);
+  await expect(said(page)).toHaveText(`1 light at 80%: Teal (preset ${n})`);
+  await expect.poll(async () => (await channels(0, 8)).slice(4, 8)).toEqual([204, 0, 128, 230]);
+});
+
+test('R55-10: after a copy two cues share a name; the Update button and the message say the number', async ({ page }) => {
+  await gala(page);
+  await command(page, 'copy cue 5 at cue 5.5');
+  await command(page, 'goto cue 5.5');
+  await command(page, '1 @ full');
+  await page.getByRole('tab', { name: 'Program' }).click();
+  await expect(page.locator('.deck .upd')).toContainText('5.5 "Song 5"');
+  await page.locator('.deck .upd').click();
+  await expect(page.locator('.toast')).toContainText('Cue 5.5 "Song 5" updated with your changes');
 });

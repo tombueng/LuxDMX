@@ -123,10 +123,10 @@ test('R30-14: U and the Update button go to the same cue: the picked card (named
   // picked: cue 2 while cue 3 is on stage
   await page.locator('#cueopt-k2').click();
   const upd = page.locator('.deck .upd');
-  await expect(upd).toContainText('"Door"');
+  await expect(upd).toContainText('2 "Door"');
   await note(page);
   await page.keyboard.press('u');
-  await expect(page.locator('.toast')).toContainText('"Door" updated with your changes. "Window" is on stage');
+  await expect(page.locator('.toast')).toContainText('Cue 2 "Door" updated with your changes. Cue 3 "Window" is on stage');
   expect(await values(page)).toEqual([[1], [1, 0.3], [1]]);
   // the same again with the button, on the same card
   await note(page, 2);

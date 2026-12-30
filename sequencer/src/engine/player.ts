@@ -12,6 +12,7 @@ import { rawSnaps } from '../model/safety';
 import { isLooks } from '../model/library';
 import { lerpResolved, overlay, resolveValues, topLevel } from './resolve';
 import { isDark, markDelayOf, marksAt, marksMoves } from './markMoves';
+import { lastStart } from '../model/cueSpread';
 
 export interface Ramp { from: number; to: number; start: number; dur: number }
 // One light's fade: each light has its own, so a GO only re-times the lights whose target changed
@@ -158,6 +159,8 @@ export class ListPlayer {
   // undefined: its own (fade, delay, colour and position times). A reload carries the fade on as it was.
   fadeOver: number | undefined;
   bpm = 120;              // the tempo a fade in beats is timed at (the engine's, each frame)
+  // each light's share of a cue's fanned delay (R55-5, model/cueSpread.ts; the engine knows the show)
+  spreadOf?: (cue: Cue) => Map<string, number> | undefined;
   private weight: Ramp = { from: 0, to: 0, start: 0, dur: 0 };
   private releasing = false;
   private held = false;   // reached the end of a 'stop' list: stays on the last cue
@@ -360,6 +363,9 @@ export class ListPlayer {
     const ownFade = cueFade(cue, this.bpm), fade = fadeOverride ?? ownFade, fadeOut = fadeOverride ?? cue.fadeOut ?? ownFade;
     const times = fadeOverride === undefined && cue.times && Object.keys(cue.times).length ? cue.times : undefined;
     const at = now + (fadeOverride !== undefined ? 0 : (cue.delay ?? 0));
+    // (a fanned delay: each light the cue sets starts a bit later than the one before; a jump at a
+    // time of its own, Back and the timeline, starts them all together, as it does the delay)
+    const fan = fadeOverride === undefined && cue.spread?.delay ? this.spreadOf?.(cue) : undefined;
     // Move in black: the lights dark in this cue that come up later, moved to how they come up (a
     // light another list lights right now is left alone: the stage isn't this list's alone)
     const marks = !exact && !own && !after && marksMoves(list) ? marksAt(list, i, presets, target, fxLights) : undefined;
@@ -423,7 +429,7 @@ export class ListPlayer {
         // (its cells take their colours at once too, and come up from where they were)
         if (to.cellVals) from.cellVals = Object.fromEntries(Object.entries(to.cellVals).map(([k, cv]) => [k, { ...cv, intensity: was.cellVals?.[k]?.intensity ?? was.intensity ?? 0 }]));
       }
-      tracks[id] = { from, to, at, fade, fadeOut, out, taken: !c, ...(out && fading ? { blend: w } : {}), ...(times ? { times } : {}) };
+      tracks[id] = { from, to, at: at + (fan?.get(id) ?? 0), fade, fadeOut, out, taken: !c, ...(out && fading ? { blend: w } : {}), ...(times ? { times } : {}) };
     }
     for (const id of Object.keys(tracks)) {
       const tr = tracks[id], m = marks?.[id];
@@ -567,7 +573,7 @@ export class ListPlayer {
     // Never faster than 20 steps a second, whatever the numbers say (a 0 typed by accident must not
     // turn a loop into a 40 Hz strobe).
     if (a.mode === 'wait') due = this.cueAt + Math.max(0.05, a.time);
-    else if (a.mode === 'follow') due = this.cueAt + (cue.delay ?? 0) + longestFade(cue, bpm) + Math.max(0, a.time);
+    else if (a.mode === 'follow') due = this.cueAt + lastStart(cue) + longestFade(cue, bpm) + Math.max(0, a.time);
     else if (a.mode === 'beats') due = this.cueAt + Math.max(0.25, a.beats) * 60 / Math.max(1, bpm);
     return Math.max(due, this.cueAt + 0.05);
   }

@@ -18,7 +18,7 @@ const noLink = (page: Page) => page.addInitScript(() => { (globalThis as any).__
 const app = <T>(page: Page, fn: (a: any) => T) => page.evaluate((src) => new Function('a', `return (${src})(a)`)((window as any).__luxdmx), fn.toString()) as Promise<T>;
 
 // a show file as a person's laptop wrote it (what isn't there is filled in on open)
-function show(name: string, o: Record<string, unknown>, version = '1.23.0') {
+function show(name: string, o: Record<string, unknown>, version = '1.24.0') {
   return { format: 'luxdmx-show', formatVersion: version, minReaderVersion: '1.0.0', requiredFeatures: [], meta: { name, id: `show-${name.toLowerCase().replace(/\W+/g, '-')}` }, fixtureTypes: [], fixtures: [], groups: [], presets: [], cueLists: [], effects: [], pages: [], settings: { bpm: 120 }, outputs: { devices: [] }, extensions: {}, ...o };
 }
 function write(name: string, s: unknown) {
@@ -159,7 +159,7 @@ test('R50-3 a file from a newer app: its newer values kept, said once, saved as 
     .toContainText(`the 3D room "stadium" shows as the big stage here`);
   const out = JSON.parse(await app(page, (a) => a.fileText()));
   expect(out.formatVersion).toBe('1.31.0');
-  expect(out.extensions['org.luxdmx.savedByOlder']).toMatchObject({ formatVersion: '1.23.0' });
+  expect(out.extensions['org.luxdmx.savedByOlder']).toMatchObject({ formatVersion: '1.24.0' });
   expect(out.settings.stage3d).toMatchObject({ room: 'stadium', act: 'choir' });   // (before: {})
   expect(out.cueLists[0]).toMatchObject({ priority: 'urgent', restart: 'random' });
   expect(out.outputs.devices[0].protos).toEqual({ 2: 'kinet' });

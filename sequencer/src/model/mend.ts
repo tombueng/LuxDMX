@@ -726,6 +726,15 @@ function mendCue(c: Obj, cw: string, note: Note, bad: { n: number }) {
     if (!isObj(c.times)) { delete c.times; note(`${cw}: its colour / position / beam times couldn't be read, it uses its fade`); }
     else { for (const k of ['color', 'position', 'beam']) fixNum(c.times, k, 0, 3600, cw, note); if (!Object.keys(c.times).length) delete c.times; }
   }
+  // (a fanned delay, 1.24.0: seconds, and a group by id; none or 0: not there)
+  if (c.spread !== undefined) {
+    if (!isObj(c.spread)) delete c.spread;
+    else {
+      fixNum(c.spread, 'delay', 0, 600, cw, note);
+      if (c.spread.group !== undefined && typeof c.spread.group !== 'string') delete c.spread.group;
+      if (!(c.spread.delay > 0)) delete c.spread;
+    }
+  }
   c.advance = mendAdvance(c.advance, cw, note);
   if (c.effects !== undefined) { if (Array.isArray(c.effects)) c.effects = strings(c.effects); else delete c.effects; }
   if (c.actions !== undefined) {

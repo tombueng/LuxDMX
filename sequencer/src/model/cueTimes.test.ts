@@ -19,4 +19,9 @@ describe('a cue\'s times', () => {
     expect(fadeSaid(cue({ fadeOut: 6, delay: 1 }))).toBe('fade up 2 s, down 6 s, after a delay of 1 s');
     expect(fadeSaid(cue({ fadeBeats: 4 }))).toBe('fade 4 beats');
   });
+  it('a delay fanned over the lights (R55-5)', () => {
+    expect(timeShort(cue({ spread: { delay: 2 } }))).toBe('0>2 + 2 s');
+    expect(timeShort(cue({ delay: 1, spread: { delay: 2 }, fadeOut: 6 }))).toBe('1>3 + 2/6 s');
+    expect(fadeSaid(cue({ spread: { delay: 2 } }))).toBe('fade 2 s, the lights one after the other after 0 to 2 s');
+  });
 });

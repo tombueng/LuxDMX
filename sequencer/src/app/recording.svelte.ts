@@ -282,7 +282,12 @@ export function updateCue(app: App, id: string, listId = app.currentList, opt: {
   const ids = Object.keys(app.programmer);
   const fx = handEffects(app);
   app.trackNote = null;
-  if (!list || !c || (!ids.length && !fx.length)) return false;
+  // The cue's effects stopped by hand while it's on stage go out of it (R55-7): a copy started and
+  // the original stopped, Update kept both, and two circles fought over the heads.
+  const eng = app.panelEngine, st = list ? eng.status(list.id) : undefined;
+  const stopped = c && st?.running && st.cue === c.id ? eng.mutedCueEffects().filter((e) => c.effects?.includes(e) && !fx.includes(e)) : [];
+  app.fxTakenOut = [];
+  if (!list || !c || (!ids.length && !fx.length && !stopped.length)) return false;
   // (how far it tracks: the cue as it was, the others are the same objects before and after)
   const before = trackFrom(app, list, c.id, ids);
   // (as Record does, R21-10: nothing changed since the last save, the show is lastSnap already, no
@@ -302,6 +307,11 @@ export function updateCue(app: App, id: string, listId = app.currentList, opt: {
     relink(app, fid, nv, [old]);
     trimCells(nv, app.caps(fid).cells);
     c.values[fid] = rawCells(nv);                  // (its cells outside the proxies, see rawCells)
+  }
+  if (stopped.length) {
+    c.effects = (c.effects ?? []).filter((e) => !stopped.includes(e));
+    if (!c.effects.length) delete c.effects;
+    app.fxTakenOut = stopped;
   }
   if (fx.length) { c.effects = [...new Set([...(c.effects ?? []), ...app.panelEngine.takeLiveEffects(fx)])]; app.liveFx = app.panelEngine.liveEffects(); }
   if (before) noteReach(app, list, 'update', before, [c.id], ids, !!opt.cueOnly, false);

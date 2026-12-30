@@ -30,6 +30,7 @@ import { PyroRun } from './pyro';
 import type { PyroShot } from '../model/pyro';
 import { isDark } from './markMoves';
 import { lerpResolved, resolveValues, spreadCells, stripCells } from './resolve';
+import { spreadDelays } from '../model/cueSpread';
 import { due as dueItems, isCueAction, type TimelineItem } from '../model/timeline';
 import { beatAnchor, beatInParts, type TempoPart } from '../model/tempomap';
 import { DARK, fitLook, renderFixture, level } from './render';
@@ -875,6 +876,18 @@ export class Engine {
     }
     return out;
   }
+  // What an Update preset takes a light from (R55-1): where its fade is going (settled), with the
+  // programmer on top as it sets it, never its glide. Only the lights still fading appear, as above.
+  settledProgrammed(fids: string[]): Record<string, Resolved> {
+    const out = this.settled(fids);
+    if (!Object.keys(out).length) return out;
+    const modes = this.modesOf(this.getShow()), presets = this.presetMap();
+    for (const [fid, s] of Object.entries(out)) {
+      const prog = this.programmer[fid];
+      if (prog) mergeProgrammer(s, resolveValues(prog, fid, presets), capsOf(modes.get(fid)).cells);
+    }
+    return out;
+  }
   // a cue action (also run by the timetable: `from` '' is nobody's list)
   // A jump that's quiet from the start (the timeline, the timetable, a catch-up): one command, so no
   // frame can go out between the jump and its quiet (an armed flame mustn't fire from scrubbing)
@@ -918,7 +931,7 @@ export class Engine {
   private list(id: string): CueList | undefined { return this.getShow().cueLists.find((l) => l.id === id); }
   private player(id: string) {
     let p = this.players.get(id);
-    if (!p) { p = new ListPlayer(id); p.cacheTracks = this.cacheTracks; this.players.set(id, p); }
+    if (!p) { p = new ListPlayer(id); p.cacheTracks = this.cacheTracks; p.spreadOf = (c) => spreadDelays(this.getShow(), c); this.players.set(id, p); }
     p.bpm = this.bpm;
     return p;
   }

@@ -268,10 +268,10 @@ test('Contrast: more of it, and the light falls harder between dark and bright',
   };
   await page.waitForTimeout(2000);        // (the effect has faded in)
   const plain = await middling();
-  const knob = page.locator('.ed').getByLabel('Contrast');
+  const knob = page.locator('.ed').getByLabel('Contrast', { exact: true });
   await expect(knob).toHaveValue('0');
   await knob.fill('1');
-  await expect(page.locator('.ed .knob', { hasText: 'Contrast' })).toContainText('+100');
+  await expect(page.locator('.ed').getByLabel('Contrast in per cent')).toHaveValue(/^\+?100$/);   // (the number beside it, typed or not: R55-9)
   await page.waitForTimeout(300);
   const hard = await middling();
   expect(hard).toBeLessThan(plain);
@@ -283,7 +283,7 @@ test('Contrast: more of it, and the light falls harder between dark and bright',
   await lib(page).locator('[data-effect="colorFade"]').click();
   await expect(lib(page)).toBeHidden();
   await page.locator('.ep li.oitem').last().click();
-  await expect(page.locator('.ed').getByLabel('Contrast')).toHaveCount(0);
+  await expect(page.locator('.ed').getByLabel('Contrast', { exact: true })).toHaveCount(0);
 });
 
 // The fixtures as the app has them: name, universe, address.
@@ -342,7 +342,7 @@ test('effects: duplicate, cut and paste, the knobs stay', async ({ page }) => {
   await selectAll(page);
   await addEffect(page, 'scrollText');
   await page.locator('.ed').getByLabel('Words').fill('HELLO');
-  await page.locator('.ed').getByLabel('Spread').fill('0.5');
+  await page.locator('.ed').getByLabel('Spread', { exact: true }).fill('0.5');
   const fx = () => page.evaluate(() => (window as any).__luxdmx.show.effects.map((e: any) => [e.kind, e.params.text, e.params.spread]));
   await page.locator('.ep li.oitem').first().click();
   await page.keyboard.press('Control+d');

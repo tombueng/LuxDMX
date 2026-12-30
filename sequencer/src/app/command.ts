@@ -6,6 +6,8 @@ import { cueAt } from '../model/values';
 import { cueNum, cueNumber, fmtNum, freezeNumbers, numbersFor, setNumber } from '../model/cuenum';
 import { findScene, scenesOf } from '../model/scenes';
 import { trackedValues } from '../model/tracking';
+import { BEAM_ATTRS } from '../model/values';
+import type { Cue, CueList, PresetKind } from '../model/types';
 import { isPlay } from '../model/library';
 // (a new cue's id, as the app makes them: a copy is a cue of its own)
 const newId = (p: string) => `${p}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
@@ -47,16 +49,20 @@ export function runCommand(app: App, text: string): Said {
 // A preset by its number, as palettes on a desk: "1 thru 4 @ preset 3", "group 2 preset 3", "preset 3"
 // for what's selected (the number is on its tile: where it is in the show's presets)
 function byPresetNumber(app: App, text: string): Said | undefined {
+  // (record preset / update preset are the command's own, R55-8)
+  if (/\b(?:record|rec|store|sto|update|upd)\s+(?:preset|pre|palette|pal)\b/i.test(text)) return;
   const m = /^(.*?)\s*(?:@|\bat\b)?\s*\b(?:preset|pre|palette|pal)\s*(\d+)\s*$/i.exec(text.trim());
   if (!m) return;
   const p = app.show.presets[+m[2] - 1];
   if (!p) return { ok: false, said: `there's no preset ${m[2]} (${app.show.presets.length ? `1 to ${app.show.presets.length}, the number is on each tile` : 'no presets yet'})` };
   const rest = m[1].trim();
-  if (rest) { const c = parseCommand(rest); if (c.error) return { ok: false, said: c.error }; if (c.action || c.level) return; const r = runCommand(app, rest); if (!r.ok) return r; }
+  // (a level before it goes with it: "group 1 @ 80 preset 6", R55-8; it was "80 preset 6 isn't a level")
+  let lvl = '';
+  if (rest) { const c = parseCommand(rest); if (c.error) return { ok: false, said: c.error }; if (c.action) return; const r = runCommand(app, rest); if (!r.ok) return r; if (c.level) lvl = r.said.replace(/^\d+ lights? /, ''); }
   if (!app.selected.length) return { ok: false, said: `preset ${m[2]} (${p.name}) for which lights? 1 thru 4 @ preset ${m[2]}` };
   app.applyPreset(p.id);
   const k = app.selected.length;
-  return { ok: true, said: `${k} light${k > 1 ? 's' : ''}: ${p.name} (preset ${m[2]})` };
+  return { ok: true, said: `${k} light${k > 1 ? 's' : ''}${lvl ? ` ${lvl}` : ''}: ${p.name} (preset ${m[2]})` };
 }
 
 // The longest preset name the text ends in, put on the lights said before it (or the selection)
@@ -77,6 +83,19 @@ function commandAction(app: App, c: Command): Said | undefined {
   const list = c.list ? app.show.cueLists[c.list - 1] : app.liveList;
   if (c.list && !list) return { ok: false, said: `there's no list ${c.list} (${app.show.cueLists.length === 0 ? 'no cue lists yet' : app.show.cueLists.length === 1 ? 'there is 1' : `there are ${app.show.cueLists.length}`})` };
   const needList = () => ({ ok: false, said: 'No cue list to play yet: select lights, set them, record' });
+  // (lights said first: "1 thru 12 record group 6")
+  if (c.steps && (c.action === 'recgroup' || c.action === 'recpreset' || c.action === 'updpreset')) { const r = commandPick(app, c, [], [], []); if (r) return r; }
+  if (c.action === 'recgroup' || c.action === 'recpreset' || c.action === 'updpreset') return groupsAndPresets(app, c);
+  if (c.action === 'renumber') {
+    const l = c.list ? list : app.liveList ?? app.list;
+    if (!l) return needList();
+    app.checkpoint();
+    app.renumberCues(l.id);
+    return { ok: true, said: `${l.name} renumbered 1 to ${l.cues.length} by their place (Undo puts the numbers back)` };
+  }
+  // a run of cues (R55-6): one undo step for all of them
+  if (c.cueTo !== undefined && list && (c.action === 'time' || c.action === 'delete' || c.action === 'cueset')) return cueRun(app, c, list);
+  if (c.cueTo !== undefined && list && c.action === 'copy') return copyRun(app, c, list);
   switch (c.action) {
     // (as on MA: Clear with nothing set lets go of the selection; with something set it says
     // what stays selected, "@ 50" then went to all 47 lights without a word)
@@ -102,7 +121,7 @@ function commandAction(app: App, c: Command): Said | undefined {
       if (!list) return needList();
       const k = cueAt(list, c.cue);
       if (k < 0) return { ok: false, said: `${list.name} has no cue ${fmtNum(c.cue)}` };
-      return app.updateCue(list.cues[k].id, list.id, { cueOnly: c.cueOnly }) ? { ok: true, said: `Updated cue ${fmtNum(c.cue)} in ${list.name}${c.cueOnly ? ' (cue only)' : ''}${reachSaid(app, `update cue ${fmtNum(c.cue)} cue only`)}` } : { ok: false, said: 'Nothing changed to update' };
+      return app.updateCue(list.cues[k].id, list.id, { cueOnly: c.cueOnly }) ? { ok: true, said: `Updated cue ${fmtNum(c.cue)} in ${list.name}${c.cueOnly ? ' (cue only)' : ''}${reachSaid(app, `update cue ${fmtNum(c.cue)} cue only`)}${app.fxOutSaid(list.cues[k])}` } : { ok: false, said: 'Nothing changed to update' };
     }
     case 'label': {
       if (!list) return needList();
@@ -161,10 +180,9 @@ function commandAction(app: App, c: Command): Said | undefined {
       }
       if (c.time !== undefined) { q.fade = c.time; delete q.fadeBeats; }
       if (c.fadeOut !== undefined) { if (c.fadeOut !== q.fade) q.fadeOut = c.fadeOut; else delete q.fadeOut; }
-      if (c.delay !== undefined) { if (c.delay > 0) q.delay = c.delay; else delete q.delay; }
+      setTimes(q, c);
       app.markDirty(0);
-      const said = [c.time !== undefined ? (c.fadeOut !== undefined ? `fades up in ${fmtNum(c.time)} s, down in ${fmtNum(c.fadeOut)} s` : `fades in ${fmtNum(c.time)} s`) : '', c.delay !== undefined ? (c.delay > 0 ? `waits ${fmtNum(c.delay)} s first` : 'starts at once') : ''].filter(Boolean).join(', ');
-      return { ok: true, said: `Cue ${fmtNum(c.cue!)} ${said}` };
+      return { ok: true, said: `Cue ${fmtNum(c.cue!)} ${timesSaid(c)}` };
     }
     // (GO on the last cue and Back on the first did nothing and said they had)
     case 'go': {
@@ -223,16 +241,137 @@ function commandAction(app: App, c: Command): Said | undefined {
 }
 
 // (what help says: the words a light and a cue take, kept in step with GUIDE's command table)
-export const HELP = 'Try: 5 @ full · 1 thru 4 @ 50 (one digit is tens: @ 5 is 50 %, @ 05 is 5 %) · 1 - 3 · group 2 @ out · 1.3 thru 1.8 · record cue 5 · record cue 5.5 empty · goto cue 5 · goto scene 4 · update · cue 5 time 3/5 · cue 5 delay 2 (or wait 2: seconds before its fade) · cue 5 follow 2 (2 s after its fade) · cue 5 note "standby fly 3" · cue 5 scene "Act 2" · cue 5 block · cue 5 page 34 · next 14 · hold · note warmer please · back time 2 · warmer 10 · dimmer 20 · next · clear · release all · undo';
+export const HELP = 'Try: 5 @ full · 1 thru 4 @ 50 (one digit is tens: @ 5 is 50 %, @ 05 is 5 %) · 1 - 3 · group 2 @ out · 1.3 thru 1.8 · record cue 5 · record cue 5.5 empty · goto cue 5 · goto scene 4 · update · cue 5 time 3/5 · cue 10 thru 25 time 3 · cue 5 delay 2 (or wait 2: seconds before its fade) · cue 1 delay 0 thru 2 (one light after the other) · copy cue 1 thru 2 at cue 10 · renumber · group 1 record group 6 "Spots" · group 1 record preset "Teal" · update preset 22 · cue 5 follow 2 (2 s after its fade) · cue 5 note "standby fly 3" · cue 5 scene "Act 2" · cue 5 block · cue 5 page 34 · next 14 · hold · note warmer please · back time 2 · warmer 10 · dimmer 20 · next · clear · release all · undo';
+
+// A cue's times from "cue 5 time 3/5 delay 1 thru 3"
+function setTimes(q: Cue, c: Command) {
+  if (c.time !== undefined) { q.fade = c.time; delete q.fadeBeats; }
+  if (c.fadeOut !== undefined) { if (c.fadeOut !== q.fade) q.fadeOut = c.fadeOut; else delete q.fadeOut; }
+  if (c.delay !== undefined) { if (c.delay > 0) q.delay = c.delay; else delete q.delay; }
+  if (c.spread !== undefined) { if (c.spread > 0) q.spread = { ...(q.spread ?? {}), delay: c.spread }; else delete q.spread; }
+}
+function timesSaid(c: Command): string {
+  return [c.time !== undefined ? (c.fadeOut !== undefined ? `fades up in ${fmtNum(c.time)} s, down in ${fmtNum(c.fadeOut)} s` : `fades in ${fmtNum(c.time)} s`) : '',
+    c.delay !== undefined ? (c.spread ? `its lights start one after the other from ${fmtNum(c.delay)} s to ${fmtNum(c.delay + c.spread)} s` : c.delay > 0 ? `waits ${fmtNum(c.delay)} s first` : 'starts at once') : ''].filter(Boolean).join(', ');
+}
+// The cues of a run, by number: "cue 10 thru 25" is every cue numbered 10 to 25 (12.5 too), in list order
+function inRun(list: CueList, c: Command): number[] {
+  const out: number[] = [];
+  list.cues.forEach((_, i) => { const n = cueNum(list, i); if (n >= c.cue! - 1e-9 && n <= c.cueTo! + 1e-9) out.push(i); });
+  return out;
+}
+const runSaid = (list: CueList, ks: number[]) => `Cues ${cueNumber(list, ks[0])} to ${cueNumber(list, ks[ks.length - 1])} (${ks.length})`;
+// time, delay, follow, up, down, block, delete over a run of cues: one undo step (R55-6)
+function cueRun(app: App, c: Command, list: CueList): Said {
+  const ks = inRun(list, c);
+  if (!ks.length) return { ok: false, said: `${list.name} has no cues from ${fmtNum(c.cue!)} to ${fmtNum(c.cueTo!)}` };
+  if (ks.length === 1) return commandAction(app, { ...c, cue: cueNum(list, ks[0]), cueTo: undefined })!;
+  app.checkpoint();
+  if (c.action === 'delete') {
+    freezeNumbers(list);
+    const gone = ks.map((k) => list.cues[k]), before = isPlay(list) ? list.cues.map((x) => ({ id: x.id, values: x.values })) : null;
+    const said = runSaid(list, ks);
+    list.cues.splice(0, list.cues.length, ...list.cues.filter((q) => !gone.includes(q)));
+    app.cueSel = app.cueSel.filter((id) => !gone.some((q) => q.id === id));
+    if (before) app.noteTracked(list, 'delete', before, [], [...new Set(gone.flatMap((q) => Object.keys(q.values)))], !!c.cueOnly);
+    app.markDirty(0);
+    return { ok: true, said: `Deleted ${said.replace(/^Cues/, 'cues')} (one Undo brings them back)${reachSaid(app)}` };
+  }
+  if (c.action === 'cueset') {
+    // (the same field on each: one step, said once)
+    let said = '';
+    for (const k of ks) { const r = cueSet(app, { ...c, cue: cueNum(list, k), cueTo: undefined }, list, false); if (!r.ok) return r; said = r.said; }
+    app.markDirty(0);
+    return { ok: true, said: `${runSaid(list, ks)}: ${said.replace(/^Cue [\d.]+(?:'s)? ?/, '')}` };
+  }
+  for (const k of ks) setTimes(list.cues[k], c);
+  app.markDirty(0);
+  return { ok: true, said: `${runSaid(list, ks)} ${timesSaid(c)}` };
+}
+// "copy cue 1 thru 2 at cue 10": copies in their order, numbered from 10 on (10, 11); a number taken
+// is said and nothing is copied (R55-6)
+function copyRun(app: App, c: Command, list: CueList): Said {
+  const ks = inRun(list, c);
+  if (!ks.length) return { ok: false, said: `${list.name} has no cues from ${fmtNum(c.cue!)} to ${fmtNum(c.cueTo!)}` };
+  const nums = ks.map((_, j) => c.to! + j), taken = nums.filter((n) => cueAt(list, n) >= 0);
+  if (taken.length) return { ok: false, said: `${list.name} has ${taken.length === 1 ? 'a cue' : 'cues'} ${taken.map(fmtNum).join(', ')} already: copy cue ${fmtNum(c.cue!)} thru ${fmtNum(c.cueTo!)} at another number` };
+  app.checkpoint();
+  freezeNumbers(list);
+  const src = ks.map((k) => list.cues[k]), before = isPlay(list) ? list.cues.map((x) => ({ id: x.id, values: x.values })) : null, made: string[] = [];
+  for (const [j, q] of src.entries()) {
+    list.cues.push({ ...JSON.parse(JSON.stringify(q)), id: newId('c') });
+    const it = list.cues[list.cues.length - 1];
+    const bad = setNumber(list, it, nums[j]);
+    if (bad) { list.cues.splice(list.cues.indexOf(it), 1); return { ok: false, said: bad }; }
+    made.push(it.id);
+  }
+  if (before) app.noteTracked(list, 'paste', before, made, [...new Set(src.flatMap((q) => Object.keys(q.values)))], !!c.cueOnly);
+  app.markDirty(0);
+  return { ok: true, said: `Copied cues ${fmtNum(c.cue!)} to ${fmtNum(c.cueTo!)} (${src.length}) to ${nums.map(fmtNum).join(', ')}${reachSaid(app)}` };
+}
+
+// record group 6 "Spots", record preset "Teal", update preset 22 (R55-8): the Groups and Presets
+// panels' own calls, said the same way
+const KIND_WORDS: Record<string, PresetKind> = { color: 'color', colour: 'color', position: 'position', pos: 'position', beam: 'beam', intensity: 'intensity', dimmer: 'intensity', dim: 'intensity' };
+const KIND_SAID: Record<PresetKind, string> = { color: 'colour', position: 'position', beam: 'beam', intensity: 'intensity' };
+function groupsAndPresets(app: App, c: Command): Said {
+  if (c.action === 'recgroup') {
+    if (!app.selected.length) return { ok: false, said: `record group ${c.group} from which lights? 1 thru 12 record group ${c.group}` };
+    const had = groupByNumber(app.show.groups, c.group!);
+    if (had) {
+      app.checkpoint();
+      const was = had.fixtures.length;
+      had.fixtures = app.show.fixtures.map((f) => f.id).filter((id) => app.selected.includes(id));
+      if (c.label) had.name = c.label;
+      app.markDirty(0);
+      return { ok: true, said: `Group ${c.group} "${had.name}" has ${had.fixtures.length} light${had.fixtures.length === 1 ? '' : 's'} now (it had ${was}; Undo puts them back)` };
+    }
+    const id = app.groupFromSelection(c.label || `Group ${c.group}`);
+    const g = app.show.groups.find((x) => x.id === id)!;
+    g.num = c.group;
+    app.markDirty(0);
+    return { ok: true, said: `Group ${c.group} "${g.name}": ${g.fixtures.length} light${g.fixtures.length === 1 ? '' : 's'}` };
+  }
+  if (c.action === 'recpreset') {
+    if (!app.selected.length) return { ok: false, said: 'record preset from which lights? group 1 record preset "Teal"' };
+    const word = (c.preset ?? '').trim().toLowerCase();
+    if (word && /^\d+$/.test(word)) { const p = app.show.presets[+word - 1]; if (p) return { ok: false, said: `preset ${word} is ${p.name}: update preset ${word} changes it` }; }
+    else if (word && !KIND_WORDS[word]) return { ok: false, said: `"${word}"? record preset colour, position, beam or intensity, and a name in quotes` };
+    // (its kind from what the programmer sets for these lights, unless said)
+    let kind: PresetKind | undefined = KIND_WORDS[word];
+    if (!kind) {
+      const set = new Set<PresetKind>();
+      for (const id of app.selected) for (const k of Object.keys(app.programmer[id] ?? {})) {
+        if (k === 'color' || k === 'white' || k === 'amber' || k === 'uv' || k === 'cct') set.add('color');
+        else if (k === 'pan' || k === 'tilt') set.add('position');
+        else if ((BEAM_ATTRS as readonly string[]).includes(k)) set.add('beam');
+      }
+      if (set.size > 1) return { ok: false, said: `They hold ${[...set].map((k) => KIND_SAID[k]).join(' and ')}: say which, record preset ${KIND_SAID[[...set][0]]} "${c.label ?? 'Name'}"` };
+      kind = [...set][0] ?? 'intensity';
+    }
+    const name = c.label || `${KIND_SAID[kind][0].toUpperCase()}${KIND_SAID[kind].slice(1)} ${app.show.presets.filter((p) => p.kind === kind).length + 1}`;
+    const p = app.presetFromSelection(kind, name);
+    if (!p) return { ok: false, said: 'None of them shows anything to take yet' };
+    return { ok: true, said: `Preset ${app.show.presets.findIndex((x) => x.id === p.id) + 1} "${p.name}" (${KIND_SAID[kind]}) from ${app.selected.length} light${app.selected.length === 1 ? '' : 's'}` };
+  }
+  // update preset 22 / update preset deep blue
+  const w = (c.preset ?? '').trim().toLowerCase();
+  const p = /^\d+$/.test(w) ? app.show.presets[+w - 1] : app.show.presets.find((x) => x.name.trim().toLowerCase() === w) ?? app.show.presets.find((x) => x.name.trim().toLowerCase().startsWith(w));
+  if (!p) return { ok: false, said: /^\d+$/.test(w) ? `there's no preset ${w} (${app.show.presets.length ? `1 to ${app.show.presets.length}` : 'no presets yet'})` : `no preset called "${w}"` };
+  if (!app.selected.length) return { ok: false, said: `update ${p.name} from which lights? group 1 update preset ${w}` };
+  const r = app.updatePreset(p.id);
+  if (!r.ok) return { ok: false, said: `None of them shows anything to take for ${p.name}` };
+  return app.presetSaid(p.name, r);
+}
 
 // "cue 5 note ...", "cue 5 follow 2", "cue 5 scene ...", "cue 5 block", "cue 5 page 34", "cue 5 up 3",
 // "cue 5 down 5" (R36-12): that cue's field, one undo step, said back
-function cueSet(app: App, c: Command, list: App['liveList']): Said {
+function cueSet(app: App, c: Command, list: App['liveList'], step = true): Said {
   if (!list) return { ok: false, said: 'No cue list to play yet: select lights, set them, record' };
   const k = cueAt(list, c.cue!);
   if (k < 0) return { ok: false, said: `${list.name} has no cue ${fmtNum(c.cue!)}` };
   const q = list.cues[k], s = c.set!, n = `Cue ${fmtNum(c.cue!)}`, said: string[] = [];
-  app.checkpoint();
+  if (step) app.checkpoint();
   if (s.note !== undefined) { if (s.note) { q.note = s.note; said.push(`${n}'s note: ${s.note}`); } else { delete q.note; said.push(`${n} has no note now`); } }
   if (s.page !== undefined) { if (s.page) { q.page = s.page; said.push(`${n} is on page ${s.page}`); } else { delete q.page; said.push(`${n} has no script page now`); } }
   if (s.follow !== undefined) {

@@ -259,3 +259,92 @@ describe('copy and move a cue on the command line', () => {
     expect(run(app, 'copy cue 1')).toMatchObject({ ok: false });
   });
 });
+
+// Review 55: a gala programmed from the line. Runs of cues (R55-6), renumber, groups and presets
+// stored (R55-8), the delay fanned over the lights (R55-5).
+describe('review 55 on the command line', () => {
+  async function thirty() {
+    const r = await show(), { app } = r;
+    app.show.presets.push({ id: 'pb', name: 'Blue', kind: 'color', values: { color: { r: 0, g: 0, b: 1 } } });
+    for (let i = 1; i <= 30; i++) { run(app, `${1 + (i % 3)} @ ${10 + i}`); expect(run(app, `record cue ${i}`).ok).toBe(true); run(app, 'clear'); }
+    const l = app.liveList ?? app.list;
+    l.cues[0].values.a = { intensity: 1, color: { preset: 'pb' } };
+    l.cues[1].values.a = { intensity: 1, color: { preset: 'pb' } };
+    app.checkpoint();
+    return { ...r, l };
+  }
+  it('cue 10 thru 25 time 3 delay 1: exactly those cues, one Undo puts them back', async () => {
+    const { app, l } = await thirty();
+    const was = l.cues.map((c: any) => [c.fade, c.delay]);
+    const r = run(app, 'cue 10 thru 25 time 3 delay 1');
+    expect(r).toEqual({ ok: true, said: 'Cues 10 to 25 (16) fades in 3 s, waits 1 s first' });
+    expect(l.cues.map((c: any) => c.fade)).toEqual(l.cues.map((_: any, i: number) => (i >= 9 && i <= 24 ? 3 : was[i][0])));
+    expect(l.cues[8].delay).toBeUndefined(); expect(l.cues[25].delay).toBeUndefined(); expect(l.cues[9].delay).toBe(1);
+    run(app, 'undo');
+    expect(l.cues.map((c: any) => [c.fade, c.delay])).toEqual(was);
+  });
+  it('copy cue 1 thru 2 at cue 40: 40 and 41 with the same preset references; a taken number is said', async () => {
+    const { app, l } = await thirty();
+    expect(run(app, 'copy cue 1 thru 2 at cue 40')).toEqual({ ok: true, said: 'Copied cues 1 to 2 (2) to 40, 41' });
+    const c40 = l.cues.find((c: any) => c.num === 40), c41 = l.cues.find((c: any) => c.num === 41);
+    expect(c40.values.a.color).toEqual({ preset: 'pb' });
+    expect(c41.values.a.color).toEqual({ preset: 'pb' });
+    expect(c40.id).not.toBe(l.cues[0].id);
+    const n = l.cues.length;
+    const r = run(app, 'copy cue 1 thru 3 at cue 29');
+    expect(r.ok).toBe(false);
+    expect(r.said).toMatch(/cues 29, 30 already/);
+    expect(l.cues.length).toBe(n);
+  });
+  it('delete cue 3 thru 5, follow on a run, renumber', async () => {
+    const { app, l } = await thirty();
+    expect(run(app, 'delete cue 3 thru 5').said).toMatch(/^Deleted cues 3 to 5 \(3\)/);
+    expect(l.cues.length).toBe(27);
+    expect(run(app, 'cue 6 thru 8 follow 0').ok).toBe(true);
+    expect(l.cues.filter((c: any) => c.advance.mode === 'follow').map((c: any) => c.num)).toEqual([6, 7, 8]);
+    expect(run(app, 'renumber').said).toMatch(/renumbered 1 to 27/);
+    expect(l.cues.every((c: any) => c.num === undefined)).toBe(true);
+    run(app, 'undo');
+    expect(l.cues[2].num).toBe(6);
+  });
+  it('cue 1 delay 0 thru 2: the fanned delay is stored and said', async () => {
+    const { app, l } = await thirty();
+    expect(run(app, 'cue 1 delay 0 thru 2')).toEqual({ ok: true, said: 'Cue 1 its lights start one after the other from 0 s to 2 s' });
+    expect(l.cues[0].spread).toEqual({ delay: 2 });
+    run(app, 'cue 1 delay 1');
+    expect(l.cues[0].spread).toEqual({ delay: 2 });
+    run(app, 'cue 1 delay 0 thru 0');
+    expect(l.cues[0].spread).toBeUndefined();
+  });
+  it('1 thru 2 record group 6 "Front", record group again, update preset by number and by name', async () => {
+    const { app } = await thirty();
+    expect(run(app, '1 thru 2 record group 6 "Front"')).toEqual({ ok: true, said: 'Group 6 "Front": 2 lights' });
+    expect(run(app, 'group 6 @ 50').said).toMatch(/^2 lights/);
+    expect(run(app, '1 thru 3 record group 6')).toEqual({ ok: true, said: 'Group 6 "Front" has 3 lights now (it had 2; Undo puts them back)' });
+    run(app, 'clear'); run(app, 'clear');
+    app.show.fixtures.push({ id: 'w', name: 'Wash', typeId: 'gen-drgb', mode: '', universe: 1, address: 1, x: 0.5, y: 0.5 });
+    app.checkpoint();
+    run(app, '4 @ full'); app.set({ color: { r: 0, g: 0.6, b: 0.6 } }); app.tick();
+    const n = app.show.presets.length;
+    expect(run(app, 'record preset "Teal"')).toEqual({ ok: true, said: `Preset ${n + 1} "Teal" (colour) from 1 light` });
+    app.set({ color: { r: 0, g: 0.5, b: 0.9 } }); app.tick();
+    const byNum = run(app, `update preset ${n + 1}`);
+    expect(byNum.ok).toBe(true);
+    expect(byNum.said).toMatch(/^"Teal" updated: 1 light changed/);
+    app.set({ color: { r: 0, g: 0.4, b: 0.9 } }); app.tick();
+    expect(run(app, 'update preset teal').said).toMatch(/^"Teal" updated/);
+    expect(run(app, 'update preset 99').said).toMatch(/no preset 99/);
+  });
+  it('group 1 @ 80 preset 1: the level and the preset number together', async () => {
+    const r = await show(), { app } = r;
+    app.show.fixtures.push({ id: 'w', name: 'Wash', typeId: 'gen-drgb', mode: '', universe: 1, address: 1, x: 0.5, y: 0.5 });
+    app.show.presets.push({ id: 'pb', name: 'Blue', kind: 'color', values: { color: { r: 0, g: 0, b: 1 } } });
+    app.checkpoint();
+    run(app, '4 record group 1 "Washes"'); run(app, 'clear');
+    const k = app.show.presets.findIndex((p: any) => p.id === 'pb') + 1;
+    const said = run(app, `group 1 @ 80 preset ${k}`);
+    expect(said).toEqual({ ok: true, said: `1 light at 80%: Blue (preset ${k})` });
+    expect(app.programmer.w).toEqual({ intensity: 0.8, color: { preset: 'pb' } });
+    expect(run(app, `group 1 @ 80 pal ${k}`).ok).toBe(true);
+  });
+});

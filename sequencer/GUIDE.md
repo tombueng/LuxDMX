@@ -1601,13 +1601,15 @@ Three more demos come with their own room on the 3D stage:
 - **Program from the keyboard** (not while typing in a field): 1 to 9, 0 and F set the selected
   lights' level, **R** records, **C** clears the programmer, **U** updates with what you changed,
   **H** highlights. U goes exactly where the **Update** button goes (its label names the cue): the
-  look you're changing off stage (that's its Save); else the card you picked, with *"Window" is on
+  look you're changing off stage (that's its Save); else the card you picked, with *Cue 3 "Window" is on
   stage* in the message when that's another cue; else the cue on stage of the open list. While you
   build a new look off stage it does nothing and says why. After a GO or a look tapped on Live the
   picked card follows the stage, so Update goes into the look that's playing. The Console's Update
   and the command line's `update` stay with the cue on stage of the list Live plays. U (or Record) pressed while a cue is
   still fading stores where the fade is going, not the level it happens to be at: "warmer" 3 s
-  into a 10 s sunrise changes the colour, and the cue still comes up to full.
+  into a 10 s sunrise changes the colour, and the cue still comes up to full. The button and the
+  messages name the cue by its number too (*Update 30.5 "Song 20"*, *Cue 30.5 "Song 20" updated
+  with your changes*): copies share their names, the number says which one it went into.
 - **Fog** buttons only fog while held, and switch off after their maximum even if you keep holding.
   A **fog timer** (Live, Edit, Add; or right-click the fog machine) fogs a few seconds every few
   minutes, with its own button. A burst is at most 60 s, the pause at least 15 s and as long as
@@ -1776,6 +1778,14 @@ Three more demos come with their own room on the 3D stage:
   | `goto cue 5`, `cue 5 time 3`, `delete cue 5` | by the cue's number, in the list Live plays or in `list 2` |
   | `cue 5 delay 2`, `cue 5 time 3 delay 0.5` | seconds the cue waits before its fade starts (`wait` works too); `delay 0` starts it at once again |
   | `copy cue 1 at cue 10`, `move cue 3 to 9.5` | a copy of cue 1 as cue 10; cue 3 renumbered (it moves to where 9.5 goes); a number that's taken is said |
+  | `cue 10 thru 25 time 3 delay 1`, `cue 1 > 60 fade 3`, `cue 10 thru 25 follow 0`, `delete cue 3 thru 5` | a run of cues by their numbers (12.5 too), each the same, one Undo for all of them: *Cues 10 to 25 (16) fades in 3 s, waits 1 s first* |
+  | `copy cue 1 thru 2 at cue 10` | copies in their order, numbered on from 10 (10, 11), the same presets; a number that's taken is said and nothing is copied |
+  | `cue 1 delay 0 thru 2` | the delay fanned over the cue's lights: the first at once, the last after 2 s, the others evenly between (see More timing) |
+  | `renumber`, `renumber list 2` | every cue numbered 1, 2, 3 by its place, as the deck's Renumber; Undo puts the numbers back |
+  | `1 thru 12 record group 6 "Spots"`, `store group 6` | group 6 from the lights said (or the selected ones); a group 6 that's there gets these lights (Undo puts its old ones back) |
+  | `group 1 record preset "Teal"`, `record preset position "Audience"` | a preset from what the lights show, its kind from what you set (colour, position, beam; say it when you set more than one); its number is said |
+  | `group 1 update preset 22`, `update preset deep blue` | Update from the selected lights for a preset by its number or name, said as the menu says it |
+  | `group 1 @ 80 preset 6`, `group 1 @ 80 pal 6` | a level and a preset by its number in one go |
   | `go`, `back`, `release`, `go 2` | the list Live plays, or list 2 (GO on the last cue and Back on the first say so) |
   | `back time 2`, `back time cue` | how long Back and "As it was" take to put the stage back after a wrong GO (1 s unless set; `cue`: Back takes the earlier cue's own fade; `back time` alone: 1 s again) |
   | `release all`, `off` | everything lets go |
@@ -2094,7 +2104,17 @@ Three more demos come with their own room on the 3D stage:
 - **Every knob does something.** An effect's settings show only what changes that effect (a ring's
   Eye has no palette, a random colour no Size): engine/knobs.ts lists them, and a test runs every
   effect with every knob moved to check. On a ring or a matrix **Size** makes the picture smaller
-  and **Back** mirrors it, so what turns turns the other way.
+  and **Back** mirrors it, so what turns turns the other way. Next to each slider (Size, Spread,
+  Strength, Contrast, Dim to, Bright to) is its number in per cent to type: spread 100 is every
+  light a step further on, the same in every cue you type it into.
+- **An effect two cues share.** Cues refer to an effect, so a change in its settings is a change in
+  every cue that runs it. The settings say it at the top: *Used in 2 cues: 20, 30.5. A change here
+  changes all of them*, with **Make one for cue 30.5 only** for the card you picked (or the cue on
+  stage): a copy, named *Circle on Spots (cue 30.5)*, goes into that cue in its place and the other
+  cues keep the original. One undo step. Another way: start a copy by hand, stop the cue's own
+  (its play button) and Update: the cue then runs only the copy, and the message says *Circle on
+  Spots taken out of cue 30.5 (you stopped it)*. Update only takes out what you stopped while that
+  very cue is on stage.
 - **Your own effects** (Effects, Add, under Pixels):
   - **Formula**: one line that says how bright, or which colour, each pixel is, like
     `hsv(x - c, 1, 1)` (a rainbow rolling along). `x` is where the pixel is (0 to 1), `t` the
@@ -3234,6 +3254,30 @@ app can't see either from here. Keep a person with a hand on the node's own disa
   right-click it: **Select the 12 lights that use it** picks them (in any cue, its pixels too, or
   in the programmer right now), and **Where it's used…** lists its cues, list by list, with how many
   of each cue's lights have it; a click on one goes to that cue.
+  **Update from the selected lights** while a cue is still fading takes where the fade is going
+  (what you set in the programmer on top), never the frame in between, the same as Record and U: 10 s
+  into a 20 s move to Audience the preset stays Audience, and the message says *Spot 1 was still
+  fading: took where the cue goes*. A new preset from the selection does the same.
+  **Change colour…** says beforehand what it touches: the cues that use it, how many lights have
+  their own version of it (*4 lights have their own version of Blue*; **Keep their own versions**,
+  on unless you untick it, moves them by the same hue so a deeper blue becomes a deeper teal; untick
+  it and they take the new colour too), and the cue on stage that uses it (*On stage now in cue 1
+  "Walk-in": the stage changes as you pick*; tick **Change the stage only at Done** to keep the
+  stage as it is while you look for the colour). Under the wheel: **Hue** in degrees, **Saturation**
+  in per cent and a **Hex** box for a brand sheet's colour (`#00a39b`). The whole dialog is one undo
+  step with the name: one Ctrl+Z after a long drag and a rename puts the name, the colour and the
+  lights' own versions back. **Cancel** puts it back as it was; Ctrl+Z inside it does the same.
+  Desk style, the first Ctrl+Z after a change in the programmer takes that back first; after a
+  preset update or recolour it says so: *The programmer is back as it was. Ctrl+Z again takes back
+  "Audience" updated (15 cues)*.
+- **"All the blue cues to teal"** (right-click a preset): **Swap for another in the cues…** puts
+  another preset of the same kind in its place, in every cue, in the picked cards, or in a run of
+  cue numbers (*cues 10 to 30*); for a colour, tick **And the plain colours like it** to take the
+  wheel colours near it too (within 20° of its hue, saturated ones only). It says beforehand how
+  many cues and lights change, and is one undo step. Colours typed into the looks from the wheel
+  can go by presets first: the wand next to Colours (or Ctrl+K "Make colours into presets") makes
+  each colour a preset gives exactly into a reference to it, and a colour two looks share into a
+  new preset named after it (*Blue 2*). Nothing looks different on stage; Ctrl+Z takes it back.
 - The **programmer** holds what you're changing right now. It sits on top of everything until you
   Record it into a cue or Clear it. (A pixel you gave a colour of its own keeps it under a colour effect; the
   rest of the light goes round with the effect.)
@@ -3247,6 +3291,12 @@ app can't see either from here. Keep a person with a hand on the node's own disa
   cards and the cue sheet write a cue's time short: `2 s`, up and down `2/6 s` (up 2, down 6), with a
   delay `1 + 2/6 s` (it's done after 7 s), in beats `4 b`; a screen reader hears it in words
   (*fade up 2 s, down 6 s, after a delay of 1 s*). Ctrl+K "delay" or "wait" says it too.
+  **Delay spread** (under More timing, or `cue 1 delay 0 thru 2`) fans the delay over the cue's
+  lights for a build-up: the first starts after the delay, the last that many seconds later, the
+  others evenly between (16 PARs over 2 s: one every 133 ms). In the patch's order, or a group's
+  (**In the order of**: its lights in the cue first, then the rest). A cue with it reads `0>2 + 2 s`
+  on its row. A jump to the cue, Back and the Timeline start them all together, as they skip the
+  delay; a follow after it waits for the last light.
 - A **cue list** plays cues in order: with GO, or on their own (a chase). Several lists can run at
   once: brightness is highest-wins, everything else is latest-wins. House lights on their own
   list, a fog timer on another, the show on a third.

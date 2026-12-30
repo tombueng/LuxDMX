@@ -20,6 +20,7 @@
   const presets = $derived(new Map(app.show.presets.map((p) => [p.id, p])));
 
   function setAll<K extends keyof Cue>(k: K, v: Cue[K]) { for (const c of sel) c[k] = v; }
+  function setSpread(v: number | undefined) { for (const c of sel) { if (v && v > 0) c.spread = { ...(c.spread ?? {}), delay: Math.min(600, v) }; else delete c.spread; } }
   // the fade in seconds or in beats (beats: timed at the tempo when the cue comes on; `fade` keeps
   // the same at the show's tempo, for what reads only seconds)
   const inBeats = $derived(sel[0]?.fadeBeats !== undefined);
@@ -129,12 +130,19 @@
       <summary class="muted">More timing</summary>
       <div class="grid">
         <label title="Delay: seconds after GO before its fade starts (typed: delay 2, or wait 2, the same here)">Delay <span><NumField value={sel[0].delay ?? 0} max={600} step={0.5} label="Delay" onset={(v) => setAll('delay', v || undefined)} /> s</span></label>
+        <!-- (R55-5: the delay fanned across the lights, one after the other, as desks fan their times) -->
+        <label title="Spread the delay over the lights: the first starts after the delay, the last this many seconds later, the others evenly between (command line: cue 1 delay 0 thru 2)">Delay spread <span><NumField value={sel[0].spread?.delay ?? 0} max={600} step={0.5} label="Delay spread" onset={(v) => setSpread(v)} /> s</span></label>
+        {#if sel[0].spread?.delay}
+          <label title="Which light goes first: a group's order (its lights in this cue), then the others in patch order">In the order of <select value={sel[0].spread.group ?? ''} aria-label="Delay spread order"
+            onchange={(e) => { const g = (e.target as HTMLSelectElement).value; app.checkpoint(); for (const c of sel) if (c.spread) { if (g) c.spread.group = g; else delete c.spread.group; } app.markDirty(0); }}>
+            <option value="">the patch</option>{#each app.show.groups as g (g.id)}<option value={g.id}>{g.name}</option>{/each}</select></label>
+        {/if}
         <label>Fade out <span><NumField value={sel[0].fadeOut ?? sel[0].fade} max={600} step={0.5} label="Fade out" onset={(v) => setAll('fadeOut', v ?? 0)} /> s</span></label>
         {#each FAMILIES as [k, label] (k)}
           <label>{label} <span><NumField value={sel[0].times?.[k]} max={600} step={0.5} placeholder={String(sel[0].fade)} label="{label} time" onset={(v) => setTime(k, v)} /> s</span></label>
         {/each}
       </div>
-      <p class="faint">Delay waits after GO before the fade starts (the command line takes <code>delay</code> or <code>wait</code>, both mean this; on some desks a wait is a time to the next cue: here that's Then). The card and Live's row show it first: <b>1 + 2/6 s</b> is a 1 s delay, then 2 s up and 6 s down. Fade out is used for lights getting darker, e.g. a quick blackout but a slow fade up. Colour, Position and Beam can take times of their own (empty: the fade): a colour that changes at once while the heads take 4 s to move.</p>
+      <p class="faint">Delay waits after GO before the fade starts (the command line takes <code>delay</code> or <code>wait</code>, both mean this; on some desks a wait is a time to the next cue: here that's Then). The card and Live's row show it first: <b>1 + 2/6 s</b> is a 1 s delay, then 2 s up and 6 s down. Delay spread fans the delay across the lights: 2 s and the PARs come up one after the other over 2 s, in the patch's order or a group's. Fade out is used for lights getting darker, e.g. a quick blackout but a slow fade up. Colour, Position and Beam can take times of their own (empty: the fade): a colour that changes at once while the heads take 4 s to move.</p>
     </details>
     {#if one}
       <!-- (a play's scenes and acts: a heading over this cue in the list, on Live and on the cue sheet; goto scene 4) -->

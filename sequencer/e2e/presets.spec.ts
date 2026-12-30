@@ -1,6 +1,6 @@
 // Presets by reference: a cue remembers the preset, so changing the preset changes the cue.
 import type { Page } from '@playwright/test';
-import { openConnected, resetFake, patch, channels, selectAll, record, jumpTo, swatch, full, tab, test, expect } from './helpers';
+import { openConnected, resetFake, patch, channels, selectAll, record, jumpTo, swatch, full, tab, skipClock, test, expect } from './helpers';
 
 const tile = (page: Page, name: string) => page.locator(`.pp .tile[data-preset="${name}"]`);
 const menuItem = (page: Page, name: string | RegExp) => page.locator('.ctx').getByRole('menuitem', { name });
@@ -168,4 +168,164 @@ test('where a preset is used: select its lights, and its cues one click away', a
   await expect(dlg).toBeHidden();
   await expect.poll(() => page.evaluate(() => { const a = (window as any).__luxdmx; return [a.list.name, a.cueSel]; })).toEqual(['Songs', ['q3']]);
   await expect(page.locator('.cards [data-id="q3"]')).toHaveAttribute('aria-selected', 'true');
+});
+
+// ---- review 55: a gala's late palette edits, on the wire
+// Two 16-bit spots (U0 at 1 and 12: pan 1/2, tilt 3/4, dimmer 6) and two PARs (D R G B at 30 and 34).
+// Cue 1 Right / Gala blue, cue 2 Front / Gala red with a 20 s fade, cue 3 Front / Gala red again.
+async function gala(page: Page) {
+  await openConnected(page);
+  await page.evaluate(() => {
+    const a = (window as any).__luxdmx;
+    a.addFixtures('gen-mover16', '', 2, 0, 'Spot'); a.addFixtures('gen-drgb', '', 2, 0, 'Par');
+    const f = a.show.fixtures as any[], ids = f.map((x) => x.id);
+    f[2].address = 30; f[3].address = 34;
+    a.show.presets.push(
+      { id: 'right', name: 'Spot right', kind: 'position', values: { pan: 0.2, tilt: 0.62 } },
+      { id: 'front', name: 'Spot front', kind: 'position', values: { pan: 0.6, tilt: 0.74 } },
+      { id: 'gblue', name: 'Gala blue', kind: 'color', values: { color: { r: 0, g: 0, b: 1 } } },
+      { id: 'gred', name: 'Gala red', kind: 'color', values: { color: { r: 1, g: 0, b: 0 } } },
+      { id: 'gcyan', name: 'Gala cyan', kind: 'color', values: { color: { r: 0, g: 0.8, b: 1 } } },
+    );
+    const at = (p: string) => ({ pan: { preset: p }, tilt: { preset: p } });
+    const look = (pos: string, col: string) => ({ [ids[0]]: { intensity: 1, ...at(pos) }, [ids[1]]: { intensity: 1, ...at(pos) }, [ids[2]]: { intensity: 1, color: { preset: col } }, [ids[3]]: { intensity: 1, color: { preset: col } } });
+    const l = a.newList('Gala'); l.play = true;
+    l.cues.push(
+      { id: 'g1', name: 'Walk-in', values: look('right', 'gblue'), fade: 0, advance: { mode: 'manual' } },
+      { id: 'g2', name: 'Opener', values: look('front', 'gred'), fade: 20, advance: { mode: 'manual' } },
+      { id: 'g3', name: 'Speech', values: look('front', 'gred'), fade: 0, advance: { mode: 'manual' } },
+    );
+    a.currentList = l.id; a.checkpoint();
+  });
+}
+const spot1 = async () => { const c = await channels(0, 40); return { tilt: c[2] * 256 + c[3], par: c.slice(30, 33) }; };
+const jumpGala = async (page: Page, i: number) => { await page.evaluate((i) => { const a = (window as any).__luxdmx; a.jump(a.show.cueLists.find((l: any) => l.name === 'Gala').id, i); }, i); await skipClock(page, 30); };
+
+test('R55-1: Update a preset 10 s into a 20 s move keeps where the cue goes, in every cue that uses it (position and colour)', async ({ page }) => {
+  await gala(page);
+  await jumpGala(page, 2);
+  await expect.poll(async () => (await spot1()).tilt).toBeGreaterThan(48000);
+  const target = await spot1();                                  // cue 3: Spot front, Gala red
+  await jumpGala(page, 0);
+  await expect.poll(async () => (await spot1()).par).toEqual([0, 0, 255]);
+  await page.locator('.deck').getByRole('button', { name: /^GO/ }).click();
+  await skipClock(page, 10);
+  const start = (await spot1()).tilt;                            // (taken before the GO went over? the poll waits for half way)
+  await expect.poll(async () => { const t = (await spot1()).tilt; return t > Math.max(start, 40632) + 1500 && t < target.tilt - 1500; }).toBe(true);   // half way, on the wire
+  const mid = await spot1();
+  expect(mid.par[0]).toBeGreaterThan(60); expect(mid.par[2]).toBeGreaterThan(60);      // (purple, half way)
+  await page.evaluate(() => { const a = (window as any).__luxdmx; a.selected = [a.show.fixtures[0].id]; });
+  await tab(page, 'Presets');
+  await tile(page, 'Spot front').click({ button: 'right' });
+  await menuItem(page, 'Update from the selected lights').click();
+  await expect(page.locator('.toast')).toContainText('Spot 1 was still fading: took where the cue goes');
+  await page.evaluate(() => { const a = (window as any).__luxdmx; a.selected = [a.show.fixtures[2].id]; });
+  await tile(page, 'Gala red').click({ button: 'right' });
+  await menuItem(page, 'Update from the selected lights').click();
+  await expect(page.locator('.toast')).toContainText('Par 1 was still fading');
+  expect(await page.evaluate(() => { const a = (window as any).__luxdmx, f = a.show.fixtures; const own = (id: string, fid: string) => { const p = a.show.presets.find((x: any) => x.id === id); return { ...p.values, ...(p.perFixture?.[fid] ?? {}) }; }; return [own('front', f[0].id), own('gred', f[2].id).color]; }))
+    .toEqual([{ pan: 0.6, tilt: 0.74 }, { r: 1, g: 0, b: 0 }]);
+  await page.locator('.prog').getByRole('button', { name: 'Clear' }).click();
+  await jumpGala(page, 2);
+  await expect.poll(spot1).toEqual(target);                      // cue 3 plays the target, not the half way point
+});
+
+test('R55-2, R55-3, R55-9: Change colour says what it touches, a drag and a rename are one Ctrl+Z, a hex colour goes on the wire', async ({ page }) => {
+  await gala(page);
+  // Par 1 has its own deeper blue
+  await page.evaluate(() => { const a = (window as any).__luxdmx; a.show.presets.find((p: any) => p.id === 'gblue').perFixture = { [a.show.fixtures[2].id]: { color: { r: 0, g: 0, b: 0.6 } } }; a.checkpoint(); });
+  await jumpGala(page, 0);
+  await expect.poll(async () => (await channels(0, 40)).slice(30, 37)).toEqual([0, 0, 153, 255, 0, 0, 255]);
+  const before = await page.evaluate(() => JSON.stringify((window as any).__luxdmx.show.presets.find((p: any) => p.id === 'gblue')));
+  await tab(page, 'Presets');
+  await tile(page, 'Gala blue').click({ button: 'right' });
+  await menuItem(page, 'Change colour…').click();
+  const dlg = page.getByRole('dialog', { name: 'Change the colour of Gala blue' });
+  await expect(dlg.locator('[data-said="cues"]')).toHaveText('Used in 1 cue: it changes with it.');
+  await expect(dlg.locator('[data-said="own"]')).toContainText('1 light has its own version of Gala blue. It moves by the same hue');
+  await expect(dlg.locator('[data-said="stage"]')).toHaveText('On stage now in cue 1 "Walk-in": the stage changes as you pick.');
+  // a 2 s drag round the wheel (the save timer runs meanwhile)
+  const box = (await dlg.getByRole('slider', { name: 'Colour wheel' }).boundingBox())!;
+  const cx = box.x + box.width / 2, cy = box.y + box.height / 2, r = box.width * 0.4;
+  await page.mouse.move(cx, cy - r); await page.mouse.down();
+  for (let k = 0; k <= 20; k++) { const a = Math.PI * k / 20; await page.mouse.move(cx + Math.sin(a) * r, cy - Math.cos(a) * r); await page.waitForTimeout(100); }
+  await page.mouse.up();
+  // the brand sheet's teal, typed
+  await dlg.getByLabel('Hex colour').fill('#00a39b');
+  await expect(dlg.getByLabel('Hue in degrees')).toHaveValue('177');
+  await expect.poll(async () => (await channels(0, 40)).slice(34, 37)).toEqual([0, 163, 155]);   // Par 2 (the shared colour), live
+  await dlg.getByLabel('Name').fill('Gala teal');
+  await dlg.getByRole('button', { name: 'Done' }).click();
+  await expect(dlg).toBeHidden();
+  const after = await page.evaluate(() => (window as any).__luxdmx.show.presets.find((p: any) => p.id === 'gblue'));
+  expect(after.name).toBe('Gala teal');
+  expect(after.values.color).toEqual({ r: 0, g: 0.6392, b: 0.6078 });
+  expect(Object.keys(after.perFixture)).toHaveLength(1);                                       // its own version kept
+  const own = (await channels(0, 40)).slice(30, 33);
+  expect(own[1]).toBeGreaterThan(own[0]); expect(own[1]).toBeLessThan(163);                   // a deeper teal
+  // one Ctrl+Z: name, colour, own version and the wire back
+  await page.locator('body').press('Control+z');
+  await expect.poll(() => page.evaluate(() => JSON.stringify((window as any).__luxdmx.show.presets.find((p: any) => p.id === 'gblue')))).toBe(before);
+  await expect(tile(page, 'Gala blue')).toBeVisible();
+  await expect.poll(async () => (await channels(0, 40)).slice(30, 37)).toEqual([0, 0, 153, 255, 0, 0, 255]);
+});
+
+test('R55-3: "Change the stage only at Done" keeps the stage as it is while you pick; Cancel puts it back', async ({ page }) => {
+  await gala(page);
+  await jumpGala(page, 0);
+  await expect.poll(async () => (await channels(0, 40)).slice(34, 37)).toEqual([0, 0, 255]);
+  await tab(page, 'Presets');
+  await tile(page, 'Gala blue').click({ button: 'right' });
+  await menuItem(page, 'Change colour…').click();
+  const dlg = page.getByRole('dialog', { name: 'Change the colour of Gala blue' });
+  await dlg.getByLabel('Change the stage only at Done').check();
+  await expect(dlg.locator('[data-said="stage"]')).toContainText('the stage changes when you press Done');
+  await dlg.getByLabel('Hex colour').fill('#ff0000');
+  await page.waitForTimeout(400);
+  expect((await channels(0, 40)).slice(34, 37)).toEqual([0, 0, 255]);
+  await dlg.getByRole('button', { name: 'Cancel' }).click();
+  await expect(dlg).toBeHidden();
+  expect(await page.evaluate(() => (window as any).__luxdmx.show.presets.find((p: any) => p.id === 'gblue').values.color)).toEqual({ r: 0, g: 0, b: 1 });
+  // and with Done, it lands
+  await tile(page, 'Gala blue').click({ button: 'right' });
+  await menuItem(page, 'Change colour…').click();
+  await dlg.getByLabel('Change the stage only at Done').check();
+  await dlg.getByLabel('Hex colour').fill('#ff0000');
+  await dlg.getByRole('button', { name: 'Done' }).click();
+  await expect.poll(async () => (await channels(0, 40)).slice(34, 37)).toEqual([255, 0, 0]);
+});
+
+test('R55-4: swap Gala red for Gala cyan in cues 2 to 3 only, wheel colours into presets, the wire as said, one Ctrl+Z', async ({ page }) => {
+  await gala(page);
+  // a fourth cue with Gala red, and a wheel blue typed into cues 1 and 4 for Par 2
+  await page.evaluate(() => {
+    const a = (window as any).__luxdmx, l = a.show.cueLists.find((x: any) => x.name === 'Gala'), p2 = a.show.fixtures[3].id;
+    l.cues.push({ ...JSON.parse(JSON.stringify(l.cues[2])), id: 'g4', name: 'Awards' });
+    l.cues[0].values[p2].color = { r: 0.1, g: 0.2, b: 0.9 }; l.cues[3].values[p2].color = { r: 0.1, g: 0.2, b: 0.9 };
+    a.checkpoint();
+  });
+  await jumpGala(page, 0);
+  await expect.poll(async () => (await channels(0, 40)).slice(30, 37)).toEqual([0, 0, 255, 255, 25, 51, 230]);
+  const wireBefore = (await channels(0, 40)).slice(30, 37);
+  await tab(page, 'Presets');
+  await page.locator('.pp').getByRole('button', { name: 'Make colours into presets' }).click();
+  await expect(page.locator('.toast')).toContainText('2 colours in 2 cues now go by presets (1 new');
+  await page.waitForTimeout(300);
+  expect((await channels(0, 40)).slice(30, 37)).toEqual(wireBefore);                // the stage is the same
+  await tile(page, 'Gala red').click({ button: 'right' });
+  await menuItem(page, 'Swap for another in the cues…').click();
+  const dlg = page.getByRole('dialog', { name: 'Swap Gala red for another preset' });
+  await dlg.getByLabel('Swap it for').selectOption({ label: 'Gala cyan' });
+  await dlg.getByLabel('From cue').fill('2'); await dlg.getByLabel('From cue').press('Tab');
+  await dlg.getByLabel('To cue').fill('3'); await dlg.getByLabel('To cue').press('Tab');
+  await expect(dlg.locator('[data-said="swap"]')).toHaveText('2 cues change: 2 lights. The others keep Gala red.');
+  await dlg.getByRole('button', { name: 'Swap' }).click();
+  await expect(page.locator('.toast')).toContainText('"Gala red" swapped for "Gala cyan" in 2 cues: 2 lights');
+  await jumpGala(page, 2);
+  await expect.poll(async () => (await channels(0, 40)).slice(30, 33)).toEqual([0, 204, 255]);
+  await jumpGala(page, 3);
+  await expect.poll(async () => (await channels(0, 40)).slice(30, 33)).toEqual([255, 0, 0]);   // cue 4 keeps Gala red
+  await page.locator('body').press('Control+z');
+  await jumpGala(page, 2);
+  await expect.poll(async () => (await channels(0, 40)).slice(30, 33)).toEqual([255, 0, 0]);
 });

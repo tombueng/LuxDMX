@@ -1195,6 +1195,45 @@ Measured with 48 and 512 heads (My lights, Warm wash + Head circle, 2D, 3 x 6 s,
 | DOM changes a second | 1700-3100 | 1700-3200 | 7700-8200 | 1-3 |
 | a click on a light (Event Timing) | 16-48 ms | 24-32 ms | 40-96 ms | 24-56 ms |
 
+## Programming a gala fast (review 55)
+
+A desk programmer with one day for 60 cues. What changed and why:
+
+- **Update preset takes the target, never the frame.** Record and U already stored where a fade is
+  going (R22-1). Preset Update took `look`, the live mix, so 10 s into a 20 s move the half way tilt
+  went into every cue using Audience, quietly. It now asks the engine for `settledProgrammed`: each
+  fading light's settled look with the programmer merged on top (resolved, not its glide), the same
+  rule Record uses. Effects never were in it and still aren't. The toast says which light was still
+  fading so nobody wonders. A new preset from the selection goes the same way.
+- **Change colour is one place to be.** The dialog opens with a checkpoint and `holdUndo` (as the
+  3D gizmo drag), so the 350 ms save timer can't cut a drag into twenty steps, and the rename lands
+  in the same step. Every pick is computed from the preset as it was when the dialog opened
+  (`recolouring.was`), so the lights' own versions move by one clean hue shift instead of drifting
+  through every intermediate step. Keeping them is the default: deleting them silently was the bug.
+  Whether the stage follows live is the user's call and said plainly; nothing in it is timing
+  dependent.
+- **Effects are references, edits say so.** A shared effect edited changes every cue, which is
+  right, but the editor now names the cues and offers a copy for this cue only. Update removes the
+  cue's effects the programmer muted while that very cue is on stage (the mute is the intent), and
+  only then: an off-stage cue never loses one because something else is muted.
+- **Fanned delay lives in the cue, not in parts.** `cue.spread = { delay, group }`, worked out in the
+  player per track (`at + spread * k/(n-1)`), so the page's engine and the output thread's agree from
+  the same show text. The order is the group's, then patch order: deterministic, and it doesn't
+  depend on the selection at playback. Jumps and Back skip it, as they skip the delay.
+- **Swaps and colour presets are pure functions of the show** (`model/colourPresets.ts`). Making
+  colours into presets only ever refers a light to a preset that gives it exactly its colour, so the
+  wire is the same before and after (the test compares it). "Like it" for a swap is hue within 20
+  degrees and both saturated: fuzzy on purpose, so it's an option with a count shown before.
+- **The command line grew the desk's habits**: runs of cues for times, follow, delete and copy;
+  renumber; store group and preset; a level with a preset number. Each run is one undo step. Copy
+  of a run refuses as a whole when any target number is taken, nothing half done.
+- **Messages say the cue number.** Copies share names; *Cue 30.5 "Song 20" updated* says which.
+- **A refresh carries the show with it.** The output thread refreshes the cues on stage from its
+  own copy of the show. A preset changed under the cue on stage (recoloured, swapped) refreshed the
+  page's engine at once, but the thread's copy only came with the next save, so the wire kept the
+  old colour until the next GO while the screen showed the new one. Now a refresh always sends what
+  changed first (output/host.svelte.ts), so the screen and the wire can't disagree there.
+
 ## Browser extras
 
 - Web MIDI: a cheap MIDI fader box becomes a desk (and covers the old MIDI request, #20). Not on
