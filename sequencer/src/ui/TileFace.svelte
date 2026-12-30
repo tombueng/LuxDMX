@@ -2,7 +2,7 @@
   // A live control as drawn and touched: the tile from its face (see widgetFace.ts), and what a
   // press, a hold, a tap or a fader drag means. It doesn't know the show: the live page passes the
   // app's actions in, a phone used as a remote passes in "send this to the laptop".
-  import { svgImage } from './thumb';
+  import { held, svgImage } from './thumb';
   import EffectPreview from './EffectPreview.svelte';
   import Icon from './Icon.svelte';
   import type { Face } from './widgetFace';
@@ -149,7 +149,8 @@
           onpointerenter={(e) => (lastPointer = e.pointerType)}>
     {#if face.glyph}<span class="glyph"><Icon name={face.glyph} size={18} /></span>{/if}
     {#if face.type === 'cue' && pic}
-      <span class="pic"><img src={svgImage(pic)} alt="" draggable="false" /></span>
+      {@const u = svgImage(pic)}
+      <span class="pic"><img src={u} use:held={u} alt="" draggable="false" /></span>
     {:else if face.type === 'cue' && swatch?.length}
       <span class="pic swatch" style="background:{swatch.length > 1 ? `linear-gradient(90deg, ${swatch.join(', ')})` : swatch[0]}"></span>
     {:else if face.type === 'effect' && face.fx}

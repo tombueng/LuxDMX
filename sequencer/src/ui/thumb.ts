@@ -14,17 +14,48 @@ import type { Places } from '../model/pixelLayout';
 // SVG parsed and all, inside the task that set it: an Update at cue 60 of a 120-cue play changed the
 // pictures of the 60 cards it tracks into and froze the page for 0.2 to 0.3 s. A blob: picture loads
 // on its own afterwards, card by card. (Where there are no blobs, a data: URL as before.)
+// R52-7: kept most recently used last (a hit moves it to the back), and a URL an image on the page
+// still shows is never revoked: every <img> holds its URL (`use:held`) while it's there, and only
+// pictures nobody holds go, the least recently used first, past CAP. (It was the oldest made, held or
+// not: a card whose look didn't change showed a revoked URL once it was drawn again.) The trimming
+// waits for the page's next task, so the images just made with a new URL hold it first.
+const CAP = 600;
 const urls = new Map<string, string>();
+const holds = new Map<string, number>();         // url -> how many images on the page show it
 const blobs = typeof Blob !== 'undefined' && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function';
+let trimSoon: ReturnType<typeof setTimeout> | undefined;
 export function svgImage(svg: string): string {
   let u = urls.get(svg);
   if (u === undefined) {
     u = blobs ? URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' })) : `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
-    if (urls.size > 600) { const [k, v] = urls.entries().next().value!; urls.delete(k); if (v.startsWith('blob:')) URL.revokeObjectURL(v); }
-    urls.set(svg, u);
-  }
+    if (urls.size >= CAP && trimSoon === undefined) trimSoon = setTimeout(trimUrls, 0);
+  } else urls.delete(svg);                     // (most recently used last)
+  urls.set(svg, u);
   return u;
 }
+// the pictures nobody shows, least recently used first, until there are CAP (exported for the tests)
+export function trimUrls() {
+  trimSoon = undefined;
+  if (urls.size <= CAP) return;
+  for (const [k, v] of urls) {
+    if (urls.size <= CAP) break;
+    if (holds.get(v)) continue;
+    urls.delete(k);
+    if (v.startsWith('blob:')) URL.revokeObjectURL(v);
+  }
+}
+const hold = (u: string) => holds.set(u, (holds.get(u) ?? 0) + 1);
+const release = (u: string) => { const n = (holds.get(u) ?? 0) - 1; if (n > 0) holds.set(u, n); else holds.delete(u); };
+// An image showing a picture's URL holds it while it's on the page: `<img src={u} use:held={u}>`
+export function held(_node: Element, url: string) {
+  hold(url);
+  return {
+    update(next: string) { if (next !== url) { hold(next); release(url); url = next; } },
+    destroy() { release(url); },
+  };
+}
+// (for the tests)
+export const thumbCache = () => ({ size: urls.size, held: holds.size, CAP });
 
 // A card's picture, remembered by its look (the same object while its list hasn't changed:
 // app.cueLooksOf) and where the lights are: an edit redraws only the cards it changed.
