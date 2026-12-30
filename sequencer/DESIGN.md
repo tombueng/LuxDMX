@@ -894,6 +894,35 @@ Blackout stays once, in the GO strip, with the lock's hold.
   click's ray, the double-click's and the tests' `screenOf` go by it. The hit boxes were already the
   drawn frame's.
 
+- **`busking.spec` Looks: on the bar** (R53-F1, the test, not the app): it pressed 3 and read the
+  waiting look in the next evaluate. Pressed 26 ms before the bar line (beat 7.947, the wait for 8),
+  the look was played on the first frame past it and the read (beat 8.06) found nothing waiting,
+  which is the app doing what it should. The key now goes to the page's handler and the wait is
+  read in the same task, so no frame comes between. Under load: 2 red in 30 and 1 in 40 before.
+
+- **A take's replay on a loaded machine** (R54-4, record-set.spec R49-1 off by 74 ms once under
+  load): the replay itself drifted, not only the test's sampling. Two things depended on when a
+  frame fell. `engine.atMoment` did a thing due between two frames as of its moment only a quarter
+  second back, and the clock-stepped e2e (0.2 s steps) on a loaded page has frames 0.3 to 0.5 s
+  late: a GO's fade, a chase's start (for good) and a follow-on (the same 0.25 s cap) counted from
+  the rest of the way. Now `AT_MOST_BACK` (2 s) for both. And the FX speed fader a take recorded was
+  set by the frame that played it, and the effects went on at the new speed from the frame that saw
+  it: an effect bar, a cue's chase by time or on the beat were off by the frame's lateness times the
+  change (2x: half of it, so 148 ms late in one replay against the other is 74 ms of chase), on
+  the wire also by when the output thread got it. `fxSpeedAt`: the moment FX speed took its value
+  (the setter on the app: `engine.now()`, which is the item's moment inside `atMoment`), copied to
+  the engine every frame and sent to the thread with the value; an effect whose FX speed changed
+  goes on from where it was then (a bar: its place on the line through the last two frames; a
+  tempo effect: worked out at that beat, its glide back onto the beat from there; by time: at that
+  moment). Not said (the engine on its own, the tests), the frame that sees it, as before. A Fade
+  out on a take played late starts that far on. `effect-anchor.test.ts` plays cues and the four
+  kinds of effect with FX speed moves at frames 25 ms, 0.2, 0.37, 0.45 and 0.61 s apart: the same
+  frames (red before for all of them).
+  Still open: two FX speed moves played in one frame (a fader dragged on the take, under load) go
+  from the last one's moment; what ran between them at the first one's speed is lost, so that
+  stretch can differ from a replay that saw both. An effect bar with a Speed curve is exact only at
+  constant speed between the two frames (its place is taken on a straight line through them).
+
 ## Weak hardware (review 52)
 
 What a weak computer (an old 4 GB laptop, a Raspberry Pi 4, a cheap Android tablet) gets:
