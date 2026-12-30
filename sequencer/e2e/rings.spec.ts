@@ -342,7 +342,7 @@ test('effects: duplicate, cut and paste, the knobs stay', async ({ page }) => {
   await selectAll(page);
   await addEffect(page, 'scrollText');
   await page.locator('.ed').getByLabel('Words').fill('HELLO');
-  await page.locator('.ed').getByLabel('Spread').fill('0.5');
+  await page.locator('.ed').getByLabel('Spread', { exact: true }).fill('0.5');
   const fx = () => page.evaluate(() => (window as any).__luxdmx.show.effects.map((e: any) => [e.kind, e.params.text, e.params.spread]));
   await page.locator('.ep li.oitem').first().click();
   await page.keyboard.press('Control+d');

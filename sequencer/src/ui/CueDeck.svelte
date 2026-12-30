@@ -114,6 +114,8 @@
   // (where it goes is the app's, the U key's too, R30-14; read again when the stage or the pick moves)
   const updateTarget = $derived.by(() => { void liveCue; void app.cueSel; void app.unseen; return list ? app.updateTarget()?.cue : undefined; });
   const updateElsewhere = $derived(!app.unseen && !!updateTarget && !!liveCue && updateTarget.id !== liveCue.id);
+  // (its number with its name: copies share names, R55-10)
+  const updateNum = $derived.by(() => { const l = app.updateTarget()?.list, c = updateTarget; if (!l || !c) return ''; const i = l.cues.findIndex((x) => x.id === c.id); return i >= 0 ? cueNumber(l, i) : ''; });
   function update(on?: Cue) { sayEdit(app.update(on && list ? { list: list.id, cue: on.id } : undefined)); }
   // A part cue: the selected lights of the cue with a fade and delay of their own (R30-7)
   async function part(c: Cue) {
@@ -308,8 +310,8 @@
   <div class="row bar">
     <button class="record" data-saves onclick={record} title="Store the lights you changed as a new cue{list ? ` in ${list.name}` : ''}"><Icon name="record" />Record{#if app.show.cueLists.length > 1 && list}<span class="tgt">into {list.name}</span>{/if}</button>
     <button class="upd" class:elsewhere={updateElsewhere} onclick={() => update()} disabled={!updateTarget}
-            title={!updateTarget ? 'Play or select a cue first' : updateElsewhere ? `Put your changes into "${updateTarget.name}" (selected). The stage shows "${liveCue!.name}"` : `Put your changes into "${updateTarget.name}"`}>
-      <Icon name="update" />Update{#if updateTarget}<span class="faint tgt">"{updateTarget.name}"</span>{/if}</button>
+            title={!updateTarget ? 'Play or select a cue first' : updateElsewhere ? `Put your changes into cue ${updateNum} "${updateTarget.name}" (selected). The stage shows "${liveCue!.name}"` : `Put your changes into cue ${updateNum} "${updateTarget.name}"`}>
+      <Icon name="update" />Update{#if updateTarget}<span class="faint tgt">{updateNum ? `${updateNum} ` : ''}"{updateTarget.name}"</span>{/if}</button>
     <button class="ghost" class:on={!!app.unseen} onclick={() => editUnseen(list!.id, updateTarget!.id)} disabled={!list || !updateTarget || !!app.unseen} aria-label="Edit off stage"
             title={updateTarget ? `Change "${updateTarget.name}" while the stage goes on as it is` : 'Select a cue first'}><Icon name="edit" />Edit off stage</button>
     {#if list && (isPlay(list) || app.recordsChanges(list))}

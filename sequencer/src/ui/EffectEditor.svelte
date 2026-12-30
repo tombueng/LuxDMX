@@ -7,6 +7,7 @@
   import EffectPreview from './EffectPreview.svelte';
   import CustomEffectFields from './CustomEffectFields.svelte';
   import { app } from '../app.svelte';
+  import { ui } from './ui.svelte';
   import { EFFECTS, EFFECT_MAP, PALETTES, paramsOf, type Direction } from '../engine/effects';
   import { knobsOf, type Knob } from '../engine/knobs';
   import { scriptOf } from '../engine/custom';
@@ -52,6 +53,17 @@
   const dirs = $derived(def?.shape ? DIRS.filter(([d]) => d === 'forward' || d === 'backward') : DIRS);
   const hasBars = $derived((fx.group ? app.show.groups.find((g) => g.id === fx.group)?.fixtures ?? [] : fx.fixtures ?? []).some((id) => app.kinds[id] === 'bar'));
   const pct = (v: number) => Math.round(v * 100);
+  // Shared by more than one cue (R55-7): said here, with a copy for the cue being worked on
+  const uses = $derived(app.effectCues(id));
+  const forCue = $derived.by(() => { void app.cueSel; void app.rev; return uses.length > 1 ? app.effectEditCue(id) : undefined; });
+  function makeOwn() {
+    const c = forCue;
+    if (!c) return;
+    const nid = app.effectForCue(id, c.list, c.cue);
+    if (!nid) return;
+    ui.fxSel = [nid];
+    app.toastUndo(`Cue ${c.number} has its own copy now. The other ${uses.length - 1 === 1 ? 'cue keeps' : `${uses.length - 1} cues keep`} "${fx.name}"`);
+  }
   let more = $state(false);
 
   // ---- share it as a file (a package: ADDONS.md), with a little animation for the picker
@@ -74,10 +86,18 @@
   }
 </script>
 
+<!-- (a knob's number to type, in per cent: spread 100 is 1, R55-9; a range input took no typing) -->
+{#snippet typed(k: 'size' | 'spread' | 'level' | 'low' | 'high' | 'contrast', name: string, min = 0)}
+  <NumField value={pct(p[k])} {min} max={100} label="{name} in per cent" width="3.4em" required onset={(v) => { if (v !== undefined) set(k, Math.round(v) / 100); }} />
+{/snippet}
 <div class="ed" aria-label="Effect settings">
   <div class="top">
     <EffectPreview kind={fx.kind} params={fx.params} w={250} h={def?.shape ? 110 : def?.category === 'move' ? 64 : 40} bpm={app.bpm} />
   </div>
+  {#if uses.length > 1}
+    <div class="shared" role="note">Used in {uses.length} cues: {uses.slice(0, 8).map((u) => u.number).join(', ')}{uses.length > 8 ? ', …' : ''}. A change here changes all of them.
+      {#if forCue}<button class="sm" onclick={makeOwn}>Make one for cue {forCue.number} only</button>{/if}</div>
+  {/if}
   <label class="full">Name <input bind:value={fx.name} aria-label="Effect name" /></label>
   <div class="two">
     <label>Effect <select value={fx.kind} onchange={(e) => (fx.kind = (e.target as HTMLSelectElement).value)} aria-label="Effect kind">
@@ -131,13 +151,13 @@
     {/if}
   {/each}
   {#if live.has('size')}
-    <label class="knob" title={def?.shape ? 'How big the picture is on the ring or matrix' : 'How far it moves, or how deep the colour or brightness swings'}><span class="lab">Size</span><input type="range" min="0" max="1" step="0.01" value={p.size} oninput={num('size')} aria-label="Size" /><b>{pct(p.size)}</b></label>
+    <label class="knob" title={def?.shape ? 'How big the picture is on the ring or matrix' : 'How far it moves, or how deep the colour or brightness swings'}><span class="lab">Size</span><input type="range" min="0" max="1" step="0.01" value={p.size} oninput={num('size')} aria-label="Size" />{@render typed('size', 'Size')}</label>
   {/if}
   {#if live.has('spread')}
-    <label class="knob" title={def?.shape ? '0: every ring or matrix the same. 100: each one a step further on' : '0: all lights together. 100: spread evenly, one after the other'}><span class="lab">Spread</span><input type="range" min="0" max="1" step="0.01" value={p.spread} oninput={num('spread')} aria-label="Spread" /><b>{pct(p.spread)}</b></label>
+    <label class="knob" title={def?.shape ? '0: every ring or matrix the same. 100: each one a step further on' : '0: all lights together. 100: spread evenly, one after the other'}><span class="lab">Spread</span><input type="range" min="0" max="1" step="0.01" value={p.spread} oninput={num('spread')} aria-label="Spread" />{@render typed('spread', 'Spread')}</label>
   {/if}
   {#if usesContrast}
-    <label class="knob" title="How hard the light falls between dark and bright. Up: what's dim gets dimmer, what's bright gets brighter. Down: softer, more of it glows."><span class="lab">Contrast</span><input type="range" min="-1" max="1" step="0.01" value={p.contrast} oninput={num('contrast')} aria-label="Contrast" /><b>{p.contrast > 0 ? '+' : ''}{pct(p.contrast)}</b></label>
+    <label class="knob" title="How hard the light falls between dark and bright. Up: what's dim gets dimmer, what's bright gets brighter. Down: softer, more of it glows."><span class="lab">Contrast</span><input type="range" min="-1" max="1" step="0.01" value={p.contrast} oninput={num('contrast')} aria-label="Contrast" />{@render typed('contrast', 'Contrast', -100)}</label>
   {/if}
   {#if live.has('direction')}
   <div class="knob"><span class="lab">Direction</span>
@@ -160,7 +180,7 @@
       </select>
     </div>
   {/if}
-  <label class="knob" title="How much of the effect is mixed over the look underneath: 100% is all effect, 0% is the look alone. Brightness is the lights' own intensity."><span class="lab">Strength</span><input type="range" min="0" max="1" step="0.01" value={p.level} oninput={num('level')} aria-label="Effect level" /><b>{pct(p.level)}</b></label>
+  <label class="knob" title="How much of the effect is mixed over the look underneath: 100% is all effect, 0% is the look alone. Brightness is the lights' own intensity."><span class="lab">Strength</span><input type="range" min="0" max="1" step="0.01" value={p.level} oninput={num('level')} aria-label="Effect level" />{@render typed('level', 'Strength')}</label>
 
   <button class="ghost morebtn" onclick={() => (more = !more)} aria-expanded={more}>{more ? '▾' : '▸'} More</button>
   {#if more}
@@ -178,10 +198,10 @@
       <label class="knob" title="How long each step is on. 0 = one light's worth"><span class="lab">Width</span><input type="range" min="0" max="1" step="0.01" value={p.width} oninput={num('width')} aria-label="Width" /><b>{p.width ? pct(p.width) : 'auto'}</b></label>
     {/if}
     {#if live.has('low')}
-      <label class="knob"><span class="lab">Dim to</span><input type="range" min="0" max="1" step="0.01" value={p.low} oninput={num('low')} aria-label="Low" /><b>{pct(p.low)}</b></label>
+      <label class="knob"><span class="lab">Dim to</span><input type="range" min="0" max="1" step="0.01" value={p.low} oninput={num('low')} aria-label="Low" />{@render typed('low', 'Dim to')}</label>
     {/if}
     {#if live.has('high')}
-      <label class="knob"><span class="lab">Bright to</span><input type="range" min="0" max="1" step="0.01" value={p.high} oninput={num('high')} aria-label="High" /><b>{pct(p.high)}</b></label>
+      <label class="knob"><span class="lab">Bright to</span><input type="range" min="0" max="1" step="0.01" value={p.high} oninput={num('high')} aria-label="High" />{@render typed('high', 'Bright to')}</label>
     {/if}
     {#if def?.category !== 'intensity'}
       <label class="check"><input type="checkbox" checked={p.lightUp} onchange={(e) => set('lightUp', (e.target as HTMLInputElement).checked)} /> switch the lights on (otherwise the cue decides how bright)</label>
@@ -208,6 +228,7 @@
 <style>
   .ed { border-top: 1px solid var(--line); padding-top: .5rem; display: flex; flex-direction: column; gap: .4rem; font-size: .86rem; }
   .top { display: flex; justify-content: center; }
+  .shared { font-size: .8rem; color: var(--warn, #e9b949); display: flex; flex-wrap: wrap; gap: .3rem; align-items: center; }
   label { color: var(--muted); }
   .full { display: flex; flex-direction: column; gap: .15rem; }
   .two { display: grid; grid-template-columns: 1fr 1fr; gap: .4rem; }

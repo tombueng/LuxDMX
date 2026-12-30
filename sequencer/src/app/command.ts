@@ -102,7 +102,7 @@ function commandAction(app: App, c: Command): Said | undefined {
       if (!list) return needList();
       const k = cueAt(list, c.cue);
       if (k < 0) return { ok: false, said: `${list.name} has no cue ${fmtNum(c.cue)}` };
-      return app.updateCue(list.cues[k].id, list.id, { cueOnly: c.cueOnly }) ? { ok: true, said: `Updated cue ${fmtNum(c.cue)} in ${list.name}${c.cueOnly ? ' (cue only)' : ''}${reachSaid(app, `update cue ${fmtNum(c.cue)} cue only`)}` } : { ok: false, said: 'Nothing changed to update' };
+      return app.updateCue(list.cues[k].id, list.id, { cueOnly: c.cueOnly }) ? { ok: true, said: `Updated cue ${fmtNum(c.cue)} in ${list.name}${c.cueOnly ? ' (cue only)' : ''}${reachSaid(app, `update cue ${fmtNum(c.cue)} cue only`)}${app.fxOutSaid(list.cues[k])}` } : { ok: false, said: 'Nothing changed to update' };
     }
     case 'label': {
       if (!list) return needList();
