@@ -232,8 +232,21 @@ test('on the 3D stage: a disc stands up facing the audience, its pixels on its b
   const my = (cells![0][1] + Math.min(...cells!.map((c) => c[1]))) / 2;
   expect(cells![0][1]).toBeGreaterThan(my + 0.25);
   expect(Math.abs(cells![240][1] - my)).toBeLessThan(0.02);
-  const xy = await page.evaluate(() => (window as any).__stage3d.screenOf((window as any).__luxdmx.show.fixtures[0].id));
+  // R53-2: nothing selected first, then where the disc is once the stage has settled, then the click.
+  // The spot was taken with the disc selected: letting go of it changes the layout round the stage,
+  // the canvas grows 28 px and the disc moves 12 px up, so the click raced that change and landed on
+  // nothing when the page was slow (and now and then when it wasn't). Settled: the same spot over two
+  // looks with a frame drawn between (software GL draws a frame every few seconds here).
   await page.evaluate(() => { (window as any).__luxdmx.selected = []; });
+  const id = await page.evaluate(() => (window as any).__luxdmx.show.fixtures[0].id as string);
+  const spot = () => page.evaluate((f) => { const s = (window as any).__stage3d; return { ...(s.screenOf(f) as { x: number; y: number }), drawn: s.stats().drawn as number }; }, id);
+  let was = await spot(), xy = was;
+  await expect.poll(async () => {
+    const now = await spot();
+    if (Math.hypot(now.x - was.x, now.y - was.y) > 0.5) { was = now; return false; }
+    if (now.drawn <= was.drawn) return false;
+    xy = now; return true;
+  }, { timeout: 30000 }).toBe(true);
   await page.mouse.click(xy.x, xy.y);
   await expect.poll(() => page.evaluate(() => (window as any).__luxdmx.selected.length)).toBe(1);
 });

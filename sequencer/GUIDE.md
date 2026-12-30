@@ -668,7 +668,9 @@ Three more demos come with their own room on the 3D stage:
   back **blind** on the last cue it has and says so: *Back blind: the last cue kept is 83. Door slam
   (at 21:14), but this browser can't be sure that's where the show was. Check the stage before you
   GO*, with **Carry on at cue 83**, which asks *Send to the stage?* as ever. A reload of the tab is
-  as before (*Back on as it was…*). Which show was open is still the quick kind: a show opened only
+  as before (*Back on as it was…*), and at once: the page comes up already where it was (the grand
+  master halfway down a Fade out, the cues playing), it doesn't wait for the sure copy, which can't
+  be newer than what the page wrote as it went. Which show was open is still the quick kind: a show opened only
   seconds before the crash can come back as the one before it.
 - **Live says when the lights get nothing.** Blind, or no box connected: an orange bar at the top
   of Live says which, with the one button that fixes it (**Connect and go on stage**, **Go on

@@ -122,10 +122,19 @@ test('a reload in the middle of Fade out: the fade goes on to dark, and the next
   await tile(page, 'fade').scrollIntoViewIfNeeded();
   await tile(page, 'fade').click();
   await page.waitForTimeout(1500);
+  // where the fade is and how long it has left, on the wall clock (a reload on a loaded machine
+  // takes seconds of the 5 s fade: the check goes by where it should be when it's read)
+  const pre = await page.evaluate(() => { const a = (window as any).__luxdmx, f = a.gmFade; return { gm: a.grandMaster as number, left: f.start + f.dur - performance.now(), at: Date.now() }; });
   await page.reload();
   await expect(page.locator('.live')).toBeVisible();
-  const after = await gm(page);
-  expect(after).toBeGreaterThan(0.05); expect(after).toBeLessThan(0.75);   // on its way, not stuck, not jumped
+  // R53-1: back as the page shows up, never at full meanwhile (it read 1 while the start waited on
+  // the durable record), and where the fade is by now
+  const post = await page.evaluate(() => { const a = (window as any).__luxdmx; return { gm: a.grandMaster as number, to: a.gmFade?.to as number | undefined, at: Date.now() }; });
+  const want = pre.gm * Math.max(0, 1 - (post.at - pre.at) / pre.left);
+  expect(post.gm).toBeLessThan(0.75);                                        // not jumped back up
+  expect(post.gm).toBeLessThanOrEqual(pre.gm + 0.01);
+  expect(Math.abs(post.gm - want)).toBeLessThan(0.06);                       // on its way, where it would be by now
+  if (post.at - pre.at < pre.left - 300) { expect(post.to).toBe(0); expect(post.gm).toBeGreaterThan(0); }   // still going
   await expect.poll(() => gm(page), { timeout: 7000 }).toBe(0);
   if (list) expect(await page.evaluate((x) => (window as any).__luxdmx.engine.status(x).master, list)).toBeCloseTo(0.4);   // a stopped list's level kept
   await tile(page, 'fade').scrollIntoViewIfNeeded();
