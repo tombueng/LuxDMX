@@ -66,6 +66,7 @@
   import { buildVenue } from './venue';
   import { frameTook, rendererIs } from '../perf/gpu';
   import { OwnRig, middleOf } from './ownRig';
+  import { DrawnCamera } from './drawnCamera';
   import { carriedBy, connectedSet, continueTruss, cornersOf, deckSize, freeEnd, hungOn, lowestDrop, moveRig, moveSet, setCentre, towersForEnds, trussTurn, turnSet, newDeck, newTower, newTruss, orderAlong, resizeRig, seqAfter, shifted, snapDeck, snapEnds, snapTurn, spreadAlong, towersUnder, trussLen, turnRig, unheld, withDeckSize, DECK_HEIGHTS, DECK_SIZES, TRUSS_LENGTHS, TURN_SNAP, type RigDeck, type RigPiece, type RigTruss } from '../model/rigPieces';
   import { Rig, type RigFixture } from './rig';
   import { rigFixtureFull } from './rigOf';
@@ -459,6 +460,7 @@
     scene.background = new THREE.Color(0x040507);
     scene.fog = new THREE.FogExp2(0x040507, 0.018);
     camera = new THREE.PerspectiveCamera(42, 1, 0.25, 400);
+    drawnCam.drawn = false;      // (a new camera: picked from as it is until it's drawn)
     // reflections for the metal and glass (a soft room, dimmed: it's a dark venue)
     const pm = new THREE.PMREMGenerator(renderer);
     scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
@@ -525,8 +527,8 @@
       // the screens: the live camera's picture on them (and how many it has drawn, its last shot)
       screens: () => venue.screens ? { live: venue.screens.mat.map !== venue.screens.painted, frames: feed?.frames ?? 0, shot: feed?.shot ?? '' } : null,
       cam: () => ({ p: camera.position.toArray(), t: controls.target.toArray() }),
-      screenOfPoint: (p: V3) => { const v = new THREE.Vector3(p.x, p.y, p.z).project(camera), r = canvas!.getBoundingClientRect(); return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height }; },
-      screenOf: (id: string) => { const f = fixtures.find((x) => x.id === id)!; const v = new THREE.Vector3(f.p.x, f.p.y, f.p.z).project(camera), r = canvas!.getBoundingClientRect(); return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height }; },
+      screenOfPoint: (p: V3) => { const v = new THREE.Vector3(p.x, p.y, p.z).project(drawnCam.of(camera)), r = canvas!.getBoundingClientRect(); return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height }; },
+      screenOf: (id: string) => { const f = fixtures.find((x) => x.id === id)!; const v = new THREE.Vector3(f.p.x, f.p.y, f.p.z).project(drawnCam.of(camera)), r = canvas!.getBoundingClientRect(); return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height }; },
       aimError: (p: V3) => Math.max(0, ...fixtures.filter((f) => f.kind === 'mover' && app.selected.includes(f.id)).map((f) => {
         // (from the head's pivot, where the beam really turns from)
         // (how far p is from the beam's line: on the deck, on the cyc or on a wall alike)
@@ -559,7 +561,7 @@
       // your own truss: the pieces, the one selected, where one's middle is on screen; moveRig moves
       // one by d as the gizmo's drag does (the same grab, move and let go: what hangs on it goes along)
       rig: () => ({ pieces: $state.snapshot(rigNow), sel: pieceSel, set: [...pieceSet], lit: hoverTruss, picking: pickFor ? [...pickIds] : null, drawn: ownRig.pieceCount, corners: cornersOf(rigNow), cornersDrawn: ownRig.cornerCount }),
-      screenOfPiece: (id: string) => { const p = rigNow.find((r) => r.id === id); if (!p) return null; const v = middleOf(p).project(camera), r = canvas!.getBoundingClientRect(); return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height }; },
+      screenOfPiece: (id: string) => { const p = rigNow.find((r) => r.id === id); if (!p) return null; const v = middleOf(p).project(drawnCam.of(camera)), r = canvas!.getBoundingClientRect(); return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height }; },
       moveRig: (id: string, d: V3) => shiftPiece(id, d),
       // turnRig turns one by deg about its middle as the gizmo's Turn drag does (snapped to 15° unless
       // free, as with Shift held); length, height and spreading lights as the panels do them
@@ -1263,16 +1265,18 @@
   }
 
   // ---- clicks: select a light, or aim the selected heads at a spot
+  // (from the camera as the last frame drew it, R54-2: drawnCamera.ts)
+  const drawnCam = new DrawnCamera();
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
   let down: { x: number; y: number } | null = null;
-  function at(e: PointerEvent) { const r = shown(); ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); ray.setFromCamera(ndc, camera); }
+  function at(e: PointerEvent) { const r = shown(); ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); ray.setFromCamera(ndc, drawnCam.of(camera)); }
   function pdown(e: PointerEvent) { down = { x: e.clientX, y: e.clientY }; }
   // (dev only, for the tests: what the last click's ray hit)
   let lastClick: { n: number; light: string | null; piece: string | null; shift: boolean; skipped?: boolean } | null = null, clickN = 0;
   // a double-click on a piece of your truss: the whole structure it's part of
   function dbl(e: MouseEvent) {
     if (readonly || pickFor || !(mode === 'select' || mode === 'move' || mode === 'turn') || gizmo?.dragging) return;
-    const r = shown(); ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); ray.setFromCamera(ndc, camera);
+    const r = shown(); ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); ray.setFromCamera(ndc, drawnCam.of(camera));
     if (rig.pick(ray)) return;
     const pc = ownRig.pick(ray);
     if (pc) selectStructure(pc.id);
@@ -1843,6 +1847,7 @@
     // the gizmo on top, after the glow (inside it, a bright look washed it out)
     // (not in a render: the video is the show, not the tools)
     if (!src) { renderer.autoClear = false; renderer.clearDepth(); renderer.render(overlay, camera); renderer.autoClear = true; placeMeasLabel(); }
+    drawnCam.keep(camera);
     gpuEnd(q);
     if (taking) take?.frame(now);          // (a take running: this frame into the video, see recorder.ts)
     if (!src) load.did(performance.now() - work0);   // (a render's slow frames aren't the screen's load)

@@ -45,6 +45,35 @@ test('a click selects a light; Hang and On the deck mount the selection', async 
   await expect.poll(() => page.evaluate(() => (window as any).__luxdmx.show.fixtures[0].p3?.y)).toBeCloseTo(1.2, 2);
 });
 
+// R54-2: a view button moves the camera between two frames; a click before the next frame lands on
+// what's on the screen (the camera as last drawn), not on a camera half way to the new view
+test('a click right after a view button, before the next frame, picks the light on screen', async ({ page }) => {
+  await openConnected(page);
+  await patch(page, 'gen-drgb', 1, 0, 'PAR');
+  await open3d(page);
+  const id = await page.evaluate(() => (window as any).__luxdmx.show.fixtures[0].id as string);
+  const n0 = (await s3(page)).drawn;
+  await expect.poll(() => s3(page).then((s) => s.drawn), { timeout: 20_000 }).toBeGreaterThan(n0 + 2);
+  const got = await page.evaluate((lid) => {
+    const h = (window as any).__stage3d, xy = h.screenOf(lid), cam0 = JSON.stringify(h.cam());
+    const side = [...document.querySelectorAll<HTMLButtonElement>('.s3 [role=group][aria-label=Camera] button')].find((b) => b.textContent === 'Side')!;
+    side.click();                                         // (the camera moves now, the frame comes later)
+    const canvas = document.querySelector('.s3 canvas')!, at = { clientX: xy.x, clientY: xy.y, button: 0, bubbles: true, pointerId: 1 };
+    canvas.dispatchEvent(new PointerEvent('pointerdown', at));
+    canvas.dispatchEvent(new PointerEvent('pointerup', at));
+    return { light: h.lastClick()?.light, moved: JSON.stringify(h.cam()) !== cam0 };
+  }, id);
+  expect(got.moved).toBe(true);
+  expect(got.light).toBe(id);
+  // and once the new view is drawn, the light is clicked where it shows now
+  const n1 = (await s3(page)).drawn;
+  await expect.poll(() => s3(page).then((s) => s.drawn)).toBeGreaterThan(n1 + 2);
+  await page.evaluate(() => (window as any).__luxdmx.selectNone());
+  const xy = await page.evaluate((lid) => (window as any).__stage3d.screenOf(lid), id);
+  await page.mouse.click(xy.x, xy.y);
+  await expect.poll(() => page.evaluate(() => (window as any).__luxdmx.selected)).toEqual([id]);
+});
+
 test('Aim: the selected moving heads point at the spot clicked, on the wire', async ({ page }) => {
   await openConnected(page);
   await patch(page, 'gen-mover8', 2, 0, 'Head');

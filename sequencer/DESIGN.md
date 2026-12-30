@@ -865,6 +865,86 @@ Blackout stays once, in the GO strip, with the lock's hold.
   drawn, so it finds what's on screen; the governor (`EVERY`) only spaces the frames. The test now
   lets go first and clicks once the spot holds over a drawn frame.
 
+## Under load (round 54)
+
+- **No screen until the show is back** (R54-1): a start that waits for the durable record (a tab
+  copy older than the page: a crashed tab reloaded, a copy from an old session; a cold start) drew
+  Live empty meanwhile, and a press there (Space, a tile, a fader) acted on nothing: Space in the
+  held window started the first list at cue 1 on the empty state, the resumed place then landed on
+  top. `resumePlayback` returns a promise (`app.resumed`) settled once what was kept is back or known
+  not to be (the read, then a cold start's ask of the other tabs), and `main.ts` mounts the app after
+  it. Holding the presses beats queueing them: a GO pressed on an empty page and played 0.5 s later
+  on the real one is a GO nobody saw coming. Meanwhile `#app` shows *Picking up where it was…*
+  after 120 ms when there's a copy to pick up (`app.pickingUpSay`; a first visit shows nothing).
+  Nothing goes out meanwhile either (`quiet` until a playback is applied, so the box holds its look).
+  The read is given up after `READ_WAIT` (2.5 s) and taken as `'failed'`: the tab copy still goes
+  back, a cold start comes back blind and asks (`pickPlace`), and an answer after that is dropped.
+  Before this there was no limit: a store whose open never answered left `resuming` set for good
+  and nothing written over it. `gig-presses.spec` holds the store's open in the page (Space and a
+  click in the window do nothing, the show is the one before the reload) and never lets it go (up
+  after 2.5 s, as it was); `reload-at-once.app.test.ts` checks `resumed` and the limit.
+
+- **A click picks from the camera as drawn** (R54-2): round 53 said the click picks from the
+  matrices of the last frame drawn, and that held only while nothing moved the camera between two
+  frames. A view button or a view put back sets the position and calls `controls.update()`, whose
+  `lookAt` brings the world matrix to the new position with the old turn (neither the picture on
+  screen nor the next one); a lens or size change makes the projection new before it's drawn. Such a
+  click hit nothing (`stage3d.spec`: Side, then a click on the light as shown, same task: `null`).
+  `drawnCamera.ts` keeps a copy of the matrices right after each frame (after the overlay), and the
+  click's ray, the double-click's and the tests' `screenOf` go by it. The hit boxes were already the
+  drawn frame's.
+
+- **`busking.spec` Looks: on the bar** (R53-F1, the test, not the app): it pressed 3 and read the
+  waiting look in the next evaluate. Pressed 26 ms before the bar line (beat 7.947, the wait for 8),
+  the look was played on the first frame past it and the read (beat 8.06) found nothing waiting,
+  which is the app doing what it should. The key now goes to the page's handler and the wait is
+  read in the same task, so no frame comes between. Under load: 2 red in 30 and 1 in 40 before.
+
+- **A take's replay on a loaded machine** (R54-4, record-set.spec R49-1 off by 74 ms once under
+  load): the replay itself drifted, not only the test's sampling. Two things depended on when a
+  frame fell. `engine.atMoment` did a thing due between two frames as of its moment only a quarter
+  second back, and the clock-stepped e2e (0.2 s steps) on a loaded page has frames 0.3 to 0.5 s
+  late: a GO's fade, a chase's start (for good) and a follow-on (the same 0.25 s cap) counted from
+  the rest of the way. Now `AT_MOST_BACK` (2 s) for both. And the FX speed fader a take recorded was
+  set by the frame that played it, and the effects went on at the new speed from the frame that saw
+  it: an effect bar, a cue's chase by time or on the beat were off by the frame's lateness times the
+  change (2x: half of it, so 148 ms late in one replay against the other is 74 ms of chase), on
+  the wire also by when the output thread got it. `fxSpeedAt`: the moment FX speed took its value
+  (the setter on the app: `engine.now()`, which is the item's moment inside `atMoment`), copied to
+  the engine every frame and sent to the thread with the value; an effect whose FX speed changed
+  goes on from where it was then (a bar: its place on the line through the last two frames; a
+  tempo effect: worked out at that beat, its glide back onto the beat from there; by time: at that
+  moment). Not said (the engine on its own, the tests), the frame that sees it, as before. A Fade
+  out on a take played late starts that far on. `effect-anchor.test.ts` plays cues and the four
+  kinds of effect with FX speed moves at frames 25 ms, 0.2, 0.37, 0.45 and 0.61 s apart: the same
+  frames (red before for all of them).
+  The test's sampling was off too, which is what stayed red once with the app fixed (1 in 5 under
+  load): a sample is the song time before and after a read of the wire, and a read stalled for 0.88
+  and 1.9 s once each, so a GO's 1 s fade showed halfway in one replay and done in the other at
+  "the same" place (spans p50 72 ms, a dozen of 280 over 0.12 s). `step()` now reads the wire again
+  until the span is under 0.1 s (ten tries, the shortest kept), with the output thread's frame of
+  lag (30 ms) before it counted in. With that, one more: the strobe's while was fixed at 71.9 to
+  73.6 s, but the take has it where the busk pressed it, the first step past 72 and past 73, and on
+  a loaded machine the release was at 73.8 and later: a blink sampled after 73.6 was compared as a
+  steady frame. The window now comes from the take's strobe moment.
+  Still open: two FX speed moves played in one frame (a fader dragged on the take, under load) go
+  from the last one's moment; what ran between them at the first one's speed is lost, so that
+  stretch can differ from a replay that saw both. An effect bar with a Speed curve is exact only at
+  constant speed between the two frames (its place is taken on a straight line through them).
+
+- **The box a cold start carries on with** (R53-3, `song-resume.spec` R40-5 *box got 0 frames
+  after Connect*): reproduced under load, 7 red in 7 on this branch before the fix and 1 in 3 on
+  master's code. A probe in the page said the cold start's record named no box (`carryOn.boxes`
+  `[]`), so the fake box was "not the box it was on stage with" and it stayed blind. The browser
+  restart closes the box's window first and then the page, whose last write (pagehide) kept only the
+  boxes connected at that moment: none. Which record the start then took (that one or an older
+  durable one that still named the box) went by a race in the test's own init script, hence only
+  sometimes. `boxesOnStage`: none connected (and none handed over), the last boxes it was on stage
+  with are kept. `show-travels.app.test.ts` closes the box before the last write: the record still
+  names it and the same box carries on, by id and by address. After: 5 green in 5. Why the rate
+  was higher on this branch than on master isn't pinned down (the same machine load, different
+  runs); the race itself is gone either way.
+
 ## Weak hardware (review 52)
 
 What a weak computer (an old 4 GB laptop, a Raspberry Pi 4, a cheap Android tablet) gets:

@@ -184,9 +184,17 @@ test('Looks: on the bar: a look pressed waits for the bar line, its tile says so
   const strip = page.locator('.live .strip');
   await strip.getByRole('button', { name: 'Looks: now' }).click();
   await expect(strip.getByRole('button', { name: 'Looks: on the bar' })).toHaveAttribute('aria-pressed', 'true');
-  await page.evaluate(() => { const a = (window as any).__luxdmx; a.armed = null; });
-  await page.keyboard.press('3');
-  const armed = await page.evaluate(() => { const a = (window as any).__luxdmx; return a.armed ? { at: a.armed.at, now: a.engine.beatCount } : null; });
+  // (the key and the look's wait read in one task: a press a hair before the bar line is played on
+  // the first frame past it, and a read a frame later found nothing waiting, R53-F1. The key goes to
+  // the page's own handler as a typed one does)
+  const armed = await page.evaluate(() => {
+    const a = (window as any).__luxdmx; a.armed = null;
+    const at = document.activeElement ?? document.body, k = { key: '3', code: 'Digit3', bubbles: true, cancelable: true };
+    at.dispatchEvent(new KeyboardEvent('keydown', k));
+    const w = a.armed ? { at: a.armed.at, now: a.engine.beatCount } : null;
+    at.dispatchEvent(new KeyboardEvent('keyup', k));
+    return w;
+  });
   expect(armed).not.toBeNull();
   expect(armed!.at % 4).toBe(0);
   if (armed!.at - armed!.now > 0.25) await expect(page.locator(`.live [data-widget="cue-${l.c3}"]`)).toContainText('NEXT BAR');

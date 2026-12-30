@@ -653,7 +653,8 @@ Three more demos come with their own room on the 3D stage:
   for the service. Going on stage asks once, going blind is one click. Opened again later (a new
   tab, the browser restarted, the tablet switched on), a show that was on stage goes back on stage
   only on the box it was on stage with: the same box by its id (newer firmware), or with older
-  firmware the same address, name and universes. Another box (the friend's box on the same address
+  firmware the same address, name and universes (the box's window closing a moment before the
+  page, as a browser closing does, doesn't make it forget which box that was). Another box (the friend's box on the same address
   at their party, another box somewhere else) stays blind and gets nothing: the message says so,
   *Another box answers at … now, not the one "Home" was on stage with*, and **Carry on on stage**
   goes on stage with the usual *Send to the stage?* first. A box whose id changed at an address the
@@ -670,7 +671,12 @@ Three more demos come with their own room on the 3D stage:
   GO*, with **Carry on at cue 83**, which asks *Send to the stage?* as ever. A reload of the tab is
   as before (*Back on as it was…*), and at once: the page comes up already where it was (the grand
   master halfway down a Fade out, the cues playing), it doesn't wait for the sure copy, which can't
-  be newer than what the page wrote as it went. Which show was open is still the quick kind: a show opened only
+  be newer than what the page wrote as it went. A start that does wait for the sure copy (a crashed
+  tab reloaded, the browser started again) shows *Picking up where it was…* until it has it, then the
+  page comes up with the show as it was: there's no empty Live to press GO on meanwhile (half a
+  second or so on a busy laptop). The wait has a limit: a copy that doesn't answer in 2.5 s counts
+  as one that couldn't be read, so a reload still goes back where the tab was and a cold start comes
+  back blind and asks. Which show was open is still the quick kind: a show opened only
   seconds before the crash can come back as the one before it.
 - **Live says when the lights get nothing.** Blind, or no box connected: an orange bar at the top
   of Live says which, with the one button that fixes it (**Connect and go on stage**, **Go on
@@ -2316,7 +2322,10 @@ Three more demos come with their own room on the 3D stage:
   moment (after whatever is on it already), grows as long as you keep going (no stop at 4:00) and
   the chip says it's recording and for how long. Tap the chip to stop: the timeline is as long as
   the take, one Ctrl+Z takes it back. It's a normal timeline: play it from the Timeline and the same
-  looks, flashes and faders come at the same times. Drop a song on it later and the song starts at
+  looks, flashes and faders come at the same times, on a busy laptop too: what the song passes
+  between two of the page's frames is done as of its own moment (up to 2 s back), so a chase is in
+  the same place on every replay, and FX speed moved on the take speeds the effects up from where
+  they were at that moment, not from the frame that got to it. Drop a song on it later and the song starts at
   its start; whatever was recorded past the song's end stays on, after it. Rec presses armed on the
   Timeline of a timeline with no song works the same way: played, it doesn't stop at its end while
   it's armed (it's as long as it was again if nothing got recorded).

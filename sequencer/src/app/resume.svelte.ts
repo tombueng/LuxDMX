@@ -26,6 +26,16 @@ const unisOf = (b: Bridge) => {
 export function playedBox(b: Bridge): PlayedBox {
   return { h: b.host, ...(b.boxId ? { id: b.boxId } : {}), ...(b.name ? { n: b.name } : {}), u: unisOf(b) };
 }
+// R54-5: the boxes the show is on stage with, as kept. None connected right now (the browser closing
+// its windows: the box's went first, then this page's last write; a cable pulled): the ones it was
+// on stage with last, so a cold start still carries on on them. Kept a moment with none, the cold
+// start found an empty list and stayed blind on its own box (song-resume.spec R40-5, R53-3).
+export function boxesOnStage(app: App): PlayedBox[] {
+  const up = app.bridges.filter((b) => b.state === 'ready');
+  const mine = up.filter((b) => b.held !== 'handed').map(playedBox);
+  if (mine.length) app.boxesOnStage = mine;
+  return mine.length || up.length ? mine : app.boxesOnStage;
+}
 // The same box: the same id when both say one (whatever the address); when one of them doesn't
 // (older firmware), the same address, name and universes. Another id at the same address is
 // another box (a friend's box on the same IP).
@@ -77,7 +87,7 @@ export function savePlayback(app: App, now: number) {
   }
   const state = JSON.stringify({ id: app.showId, lists, pc, ...(Object.keys(lm).length ? { lm } : {}), ...(fo.length ? { fo } : {}), fx: app.engine.liveEffects().filter((id) => !held.has(id)), gm: app.grandMaster, ...app.gmSaved(), ...(app.fxSpeed !== 1 ? { fs: app.fxSpeed } : {}), ...(app.fxSize !== 1 ? { fz: app.fxSize } : {}), ...(Object.values(app.groupMasters).some((v) => v < 1) ? { gms: app.groupMasters } : {}), bo: app.blackout,
     view: app.view, autoGo: app.autoGo, ...(app.autoHeld ? { autoHeld: true } : {}), ...(app.autoEnergy ? { autoEnergy: true } : {}), ...(app.autoHit ? { autoHit: true } : {}), music: app.music.on, goList: app.goList, quiet: app.quiet, hz: app.hazeStopAt ? app.hazeStopped : undefined, ...(app.hazeOn ? { haze: 1 } : {}), ...(app.autoMood ? { mood: app.autoMood } : {}),
-    live: app.output === 'live' ? 1 : undefined, ...(app.output === 'live' ? { boxes: app.bridges.filter((b) => b.state === 'ready' && b.held !== 'handed').map(playedBox) } : {}), ...app.handMade() });
+    live: app.output === 'live' ? 1 : undefined, ...(app.output === 'live' ? { boxes: boxesOnStage(app) } : {}), ...app.handMade() });
   if (state === app.pbSaved && now - app.pbStamped < (app.timeline.playing ? 1000 : 5000) && key === app.placeKey) return;
   app.pbSaved = state; app.pbStamped = now;
   // `at`: a reload comes back within seconds; a tab restored the next morning must not
@@ -131,7 +141,19 @@ export function takeHandMade(app: App, p: ReturnType<App['handMade']>, cold: boo
   return c ? `Still changing "${c.name}" off stage, as before the reload` : 'Still building a new look off stage, as before the reload';
 }
 
-export function resumePlayback(app: App) {
+// R54-1: how long a start waits for the durable record before it goes on without it. Read under
+// load in 0.4 to 0.8 s; one that never answers (a store wedged by another tab's upgrade, a browser
+// that hangs the open) is taken as a read that failed: nothing durable known for sure, so a tab's
+// own copy still goes back and a cold start comes back blind and asks.
+export const READ_WAIT = 2500;
+const within = <T,>(p: Promise<T>, ms: number, late: T): Promise<T> => new Promise((ok) => {
+  const t = setTimeout(() => ok(late), ms);
+  p.then((v) => { clearTimeout(t); ok(v); }, () => { clearTimeout(t); ok(late); });
+});
+
+// Settled once what was kept is back (or known not to be): the screen is drawn after that (main.ts),
+// so nothing can be pressed on the empty state a start has meanwhile (R54-1).
+export function resumePlayback(app: App): Promise<void> {
   // (a warning, in its own row: the toast that says where the song was picked up comes right after
   // and has the one ordinary slot; this one mustn't go under it, S-1)
   if (app.wasArmed && app.gatedMachines.length) ui.warn('The reload made the machines safe: confetti, flames, sparks and CO2 send nothing, winches stay where they were, until you hold Arm again.', 10000);
@@ -149,7 +171,7 @@ export function resumePlayback(app: App) {
   // could only pick it anyway. Waiting for the read left a window (ms, 0.4 to 0.8 s on a loaded
   // machine) where Live was up with nothing playing and the grand master at full: a Fade out
   // halfway down read 1 after a reload, and a press in that window acted on the empty state.
-  if (p && freshTabCopy(p)) { app.applyPlayback(p, false); return; }
+  if (p && freshTabCopy(p)) { app.applyPlayback(p, false); return Promise.resolve(); }
   // A cold start (the tablet switched off and on, the browser restarted): what was playing when
   // this show was last open comes back if that was this evening and no other tab is playing it right
   // now (they're asked). The box has been holding that look, so the same look goes out, and a fog
@@ -159,15 +181,15 @@ export function resumePlayback(app: App) {
   const q = LAST_PLAYED.of(app.showId).get() as Saved | null;
   // (a browser without IndexedDB: localStorage is all there is, taken as it is)
   if (!placeKept()) {
-    if (p) { app.applyPlayback(p, false); return; }
-    if (recent(q)) cold(app, q!, true);
-    return;
+    if (p) { app.applyPlayback(p, false); return Promise.resolve(); }
+    return recent(q) ? cold(app, q!, true) : Promise.resolve();
   }
   // R51-1: the durable record first (a few ms), then the newest of the three
   const id = app.showId;
   app.resuming = true; app.coldPending = true;
-  void readPlace(id).then((d) => {
-    app.resuming = false; app.coldPending = false;
+  app.pickingUpSay = !!p || recent(q);
+  return within(readPlace(id), READ_WAIT, 'failed' as const).then((d) => {
+    app.resuming = false; app.coldPending = false; app.pickingUpSay = false;
     if (app.showId !== id) return;                       // (another show opened meanwhile)
     const idb = d === 'failed' ? 'failed' : recent(d as unknown as Saved) ? d as unknown as Saved : null;
     const pick = pickPlace({ tab: p as unknown as Kept, local: recent(q) ? q as unknown as Kept : null, idb: idb as unknown as Kept, durable: true });
@@ -176,7 +198,7 @@ export function resumePlayback(app: App) {
     if (!pick.cold) { app.applyPlayback(r, false); return; }
     // (a show older than the record, or changed since: a cue it names that's gone, not sure)
     const there = cuesStillThere(pick.rec, (l) => app.show.cueLists.find((x) => x.id === l)?.cues.map((c) => c.id));
-    cold(app, r, pick.sure && there);
+    return cold(app, r, pick.sure && there);
   });
 }
 
@@ -191,15 +213,16 @@ export function freshTabCopy(p: { at?: number }, origin = typeof performance !==
 type Saved = { id: string; lists: [string, number, number, number?, (string | number)[]?, number?, number?, number?][]; pc?: string[]; fx: string[]; gm: number; gms?: unknown; bo: boolean; at?: number; view?: 'program' | 'live'; autoGo?: number; autoHeld?: boolean; autoEnergy?: boolean; autoHit?: boolean; music?: boolean; goList?: string; quiet?: boolean; hz?: string[]; live?: number; haze?: number; mood?: string };
 // A cold start with what was kept (once the other tabs are asked). `sure`: the place is the newest
 // one known for certain; not sure, it comes back blind whatever it was, and asks (R51-1).
-function cold(app: App, q: Saved, sure: boolean) {
-  if (q.quiet || !(q.lists.length || q.fx.length || songWas(q)?.playing)) return;
+function cold(app: App, q: Saved, sure: boolean): Promise<void> {
+  if (q.quiet || !(q.lists.length || q.fx.length || songWas(q)?.playing)) return Promise.resolve();
   // another tab may be playing this show right now (a second tab): then this one stays quiet. The
   // tab that sends holds the show's output lock; without Web Locks the other tabs are asked.
   app.coldPending = true; app.othersPlay = false;
   const id = app.showId;
   const go = () => { app.coldPending = false; if (!app.othersPlay && app.showId === id && app.quiet) app.applyPlayback(q, true, !sure); };
-  if (hasLocks()) app.takeOutput().then((got) => { if (!got) app.othersPlay = true; go(); });
-  else { app.channel?.postMessage({ playing: app.showId, tab: app.tabId }); setTimeout(go, 300); }
+  if (hasLocks()) return app.takeOutput().then((got) => { if (!got) app.othersPlay = true; go(); });
+  app.channel?.postMessage({ playing: app.showId, tab: app.tabId });
+  return new Promise((ok) => setTimeout(() => { go(); ok(); }, 300));
 }
 
 // R51-1: back blind on the last place kept, said with its age and the way on stage (the usual question)

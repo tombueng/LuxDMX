@@ -141,3 +141,71 @@ test('a reload in the middle of Fade out: the fade goes on to dark, and the next
   await tile(page, 'fade').click();
   await expect.poll(() => gm(page), { timeout: 7000 }).toBeCloseTo(0.8, 2);
 });
+
+// R54-1: a start that has to wait for the durable record (a crashed tab reloaded: its copy of where
+// the show was is older than the page) used to draw Live empty meanwhile, and a press there acted on
+// nothing. The screen now comes up once the show is back; meanwhile a line says so. The read is held
+// here the way a loaded machine holds it (the place store's open waits until the test lets it go).
+async function holdPlaceOnNextLoad(page: Page) {
+  await page.addInitScript(() => {
+    if (sessionStorage.getItem('e2e.holdPlace') !== '1') return;
+    sessionStorage.removeItem('e2e.holdPlace');
+    // (the tab's copy as a crashed tab leaves it: written before this page began)
+    try { const k = 'luxdmx.seq.playing', w = JSON.parse(sessionStorage.getItem(k)!); w.data.at = performance.timeOrigin - 5000; sessionStorage.setItem(k, JSON.stringify(w)); } catch { /* none */ }
+    const real = IDBFactory.prototype.open, waiting: (() => void)[] = [];
+    let held = true;
+    IDBFactory.prototype.open = function (this: IDBFactory, name: string, v?: number) {
+      if (name !== 'luxdmx-play' || !held) return real.call(this, name, v);
+      const fake: any = { result: undefined, error: null, onsuccess: null, onerror: null, onblocked: null, onupgradeneeded: null };
+      waiting.push(() => {
+        const r = real.call(this, name, v);
+        r.onupgradeneeded = (e) => { fake.result = r.result; fake.onupgradeneeded?.(e); };
+        r.onsuccess = (e) => { fake.result = r.result; fake.onsuccess?.(e); };
+        r.onerror = (e) => { fake.error = r.error; fake.onerror?.(e); };
+        r.onblocked = (e) => fake.onblocked?.(e);
+      });
+      return fake as IDBOpenDBRequest;
+    } as typeof IDBFactory.prototype.open;
+    (window as any).__releasePlace = () => { held = false; waiting.splice(0).forEach((f) => f()); };
+  });
+}
+const playing = (page: Page) => page.evaluate(() => { const a = (window as any).__luxdmx; return a.show.cueLists.filter((l: any) => a.engine.isOn(l.id)).map((l: any) => `${l.id}:${a.engine.status(l.id).index}`).join(','); });
+
+test('R54-1 a crashed tab reloaded: no Live until the show is back, presses meanwhile land nowhere, then the show as it was', async ({ page }) => {
+  await djShow(page);
+  await page.locator('.live .tile.cue').nth(1).click();
+  await expect.poll(() => playing(page)).not.toBe('');
+  await page.waitForTimeout(700);                                   // (kept: a change of place is written at once)
+  const before = await playing(page);
+  await holdPlaceOnNextLoad(page);
+  await page.evaluate(() => sessionStorage.setItem('e2e.holdPlace', '1'));
+  await page.reload();
+  await expect(page.locator('.picking-up')).toHaveText('Picking up where it was…');
+  await expect(page.locator('.live')).toHaveCount(0);
+  expect(await page.evaluate(() => (window as any).__luxdmx.resuming)).toBe(true);
+  // a performer's presses in the window: GO on the keyboard, a tap where the tiles were
+  await page.keyboard.press('Space');
+  await page.mouse.click(300, 300);
+  expect(await playing(page)).toBe('');
+  await page.evaluate(() => (window as any).__releasePlace());
+  await expect(page.locator('.live')).toBeVisible();
+  await expect(page.locator('.picking-up')).toHaveCount(0);
+  expect(await playing(page)).toBe(before);
+});
+
+test('R54-1 the durable read never answers: given up after a few seconds, the tab copy goes back and the screen comes up', async ({ page }) => {
+  await djShow(page);
+  await page.locator('.live .tile.cue').nth(1).click();
+  await expect.poll(() => playing(page)).not.toBe('');
+  await page.waitForTimeout(700);
+  const before = await playing(page);
+  await holdPlaceOnNextLoad(page);
+  await page.evaluate(() => sessionStorage.setItem('e2e.holdPlace', '1'));
+  const t0 = Date.now();
+  await page.reload();
+  await expect(page.locator('.picking-up')).toBeVisible();
+  await expect(page.locator('.live')).toBeVisible({ timeout: 15_000 });   // (READ_WAIT 2.5 s, never held for good)
+  expect(Date.now() - t0).toBeGreaterThan(2000);
+  expect(await page.evaluate(() => (window as any).__luxdmx.resuming)).toBe(false);
+  expect(await playing(page)).toBe(before);
+});

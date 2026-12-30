@@ -220,6 +220,8 @@ export class OutputThread {
     for (const k of ['grandMaster', 'gentle', 'blackout', 'uniLevels', 'bpm', 'sound', 'armed', 'fxSpeed', 'fxSize'] as const) if (engine[k] !== this.prev[k]) { (v as Record<string, unknown>)[k] = engine[k]; this.prev[k] = engine[k]; }
     // (a new tempo with the moment it changed: the beats up to then at the old one there too, R39-9)
     if (v.bpm !== undefined) v.bpmAt = engine.bpmAt;
+    // (and FX speed with the moment it moved: the effects go on from there on the wire too, R54-4)
+    if (v.fxSpeed !== undefined) v.fxSpeedAt = engine.fxSpeedAt;
     for (const k of ['programmer', 'live', 'fxOver', 'fxPhase', 'levelOver', 'overlay', 'groupMasters', 'heldSeed'] as const) {
       // (these are only ever replaced whole: the same object, nothing to compare. The live layer and
       // the curves' knobs, phases and levels are made anew every frame: compared as text)

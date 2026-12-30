@@ -19,7 +19,7 @@ vi.doMock('./store/playPlace', () => ({
   forgetPlace: async () => {},
 }));
 const { freshApp, smallShow } = await import('./app.harness');
-const { freshTabCopy } = await import('./app/resume.svelte');
+const { freshTabCopy, READ_WAIT } = await import('./app/resume.svelte');
 
 const hold = () => { gate = new Promise((r) => (release = r)); };
 afterEach(() => { release(undefined); gate = null; });
@@ -60,6 +60,47 @@ describe('R53-1 a reload goes back at once, not after the durable read', { timeo
     await new Promise((r) => setTimeout(r, 0));
     expect(app.resuming).toBe(false);
     expect(app.engine.status('L').running).toBe(true);
+  });
+
+  // R54-1: the screen is drawn once `resumed` settles (main.ts), so nothing is pressed on the empty state
+  it('resumed: pending while the read is held, settled with the show back once it answers', async () => {
+    await fadingThenGone();
+    const k = 'luxdmx.seq.playing', w = JSON.parse(sessionStorage.getItem(k)!);
+    sessionStorage.setItem(k, JSON.stringify({ ...w, data: { ...w.data, at: performance.timeOrigin - 5000 } }));
+    hold();
+    const { app } = await freshApp({ keepStorage: true });
+    let done = false; void app.resumed.then(() => (done = true));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(done).toBe(false);
+    expect(app.pickingUpSay).toBe(true);                     // (a copy to pick up: main.ts says so)
+    release(undefined);
+    await app.resumed;
+    expect(app.engine.status('L').running).toBe(true);
+    expect(app.pickingUpSay).toBe(false);
+  });
+
+  it('a read that never answers: given up after READ_WAIT, the tab copy goes back, the screen comes up', async () => {
+    await fadingThenGone();
+    const k = 'luxdmx.seq.playing', w = JSON.parse(sessionStorage.getItem(k)!);
+    sessionStorage.setItem(k, JSON.stringify({ ...w, data: { ...w.data, at: performance.timeOrigin - 5000 } }));
+    hold();                                                   // (and never released)
+    const t0 = performance.now();
+    const { app } = await freshApp({ keepStorage: true });
+    await app.resumed;
+    expect(performance.now() - t0).toBeGreaterThanOrEqual(READ_WAIT - 50);
+    expect(performance.now() - t0).toBeLessThan(READ_WAIT + 2000);
+    expect(app.resuming).toBe(false);
+    expect(app.coldPending).toBe(false);
+    expect(app.engine.status('L').running).toBe(true);
+  });
+
+  it('a fresh tab copy: resumed is settled at once (nothing waits)', async () => {
+    await fadingThenGone();
+    hold();
+    const { app } = await freshApp({ keepStorage: true });
+    let done = false; void app.resumed.then(() => (done = true));
+    await Promise.resolve();
+    expect(done).toBe(true);
   });
 
   it('freshTabCopy: written at or after the page began (1.5 s slack), nothing older', () => {

@@ -36,4 +36,20 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
 // A browser too old for the app (public/too-old.js said so in the page, R42-10): nothing starts,
 // the message stays.
 const tooOld = (window as Window & { __luxdmxTooOld?: string[] }).__luxdmxTooOld;
-export default tooOld ? Promise.resolve(undefined) : app.init().catch((e) => console.error('LuxDMX: starting up went wrong part way', e)).then(() => { void app.versions.refresh(); void app.refreshShows().then(() => app.variants.look(true)); return mount(App, { target: document.getElementById('app')! }); });
+// R54-1: and after what was kept is back (a crashed tab reloaded, a cold start: the durable record is
+// read first, 0.4 to 0.8 s on a loaded machine). Drawn before that, Live stood there empty and took
+// GO, the looks and the faders, which then acted on nothing. Meanwhile a line says what's going on
+// when there's something to pick up; the read has a limit (resume.READ_WAIT), so this always ends.
+async function whenPickedUp() {
+  const target = document.getElementById('app')!;
+  let note: HTMLElement | undefined;
+  const t = setTimeout(() => {
+    if (!app.pickingUpSay) return;
+    note = Object.assign(document.createElement('p'), { className: 'picking-up', textContent: 'Picking up where it was…' });
+    note.setAttribute('role', 'status');
+    target.append(note);
+  }, 120);
+  await app.resumed.catch(() => {});
+  clearTimeout(t); note?.remove();
+}
+export default tooOld ? Promise.resolve(undefined) : app.init().catch((e) => console.error('LuxDMX: starting up went wrong part way', e)).then(whenPickedUp).then(() => { void app.versions.refresh(); void app.refreshShows().then(() => app.variants.look(true)); return mount(App, { target: document.getElementById('app')! }); });
