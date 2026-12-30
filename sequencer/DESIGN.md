@@ -918,6 +918,15 @@ Blackout stays once, in the GO strip, with the lock's hold.
   out on a take played late starts that far on. `effect-anchor.test.ts` plays cues and the four
   kinds of effect with FX speed moves at frames 25 ms, 0.2, 0.37, 0.45 and 0.61 s apart: the same
   frames (red before for all of them).
+  The test's sampling was off too, which is what stayed red once with the app fixed (1 in 5 under
+  load): a sample is the song time before and after a read of the wire, and a read stalled for 0.88
+  and 1.9 s once each, so a GO's 1 s fade showed halfway in one replay and done in the other at
+  "the same" place (spans p50 72 ms, a dozen of 280 over 0.12 s). `step()` now reads the wire again
+  until the span is under 0.1 s (ten tries, the shortest kept), with the output thread's frame of
+  lag (30 ms) before it counted in. With that, one more: the strobe's while was fixed at 71.9 to
+  73.6 s, but the take has it where the busk pressed it, the first step past 72 and past 73, and on
+  a loaded machine the release was at 73.8 and later: a blink sampled after 73.6 was compared as a
+  steady frame. The window now comes from the take's strobe moment.
   Still open: two FX speed moves played in one frame (a fader dragged on the take, under load) go
   from the last one's moment; what ran between them at the first one's speed is lost, so that
   stretch can differ from a replay that saw both. An effect bar with a Speed curve is exact only at
