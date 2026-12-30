@@ -117,7 +117,13 @@ later. It remembers your answers. Made again it's a new show (the cues stay in t
 Shows; opened on a show with cues it says so): for one PAR more in a show you've programmed, use
 **Add it to this show** there (Add fixtures) instead.
 It opens the stage in 3D, or in 2D on a computer that draws 3D in software (an old laptop with no
-graphics driver, a VM: it drew one frame a second and GO came late); the 3D button is above the stage.
+graphics driver, a VM: it drew one frame a second and GO came late) or on a graphics chip known to
+be slow at it (a Raspberry Pi's, a cheap tablet's Mali or older Adreno, Intel HD Graphics up to
+4000); the 3D button is above the stage. The demo does the same (R52-1). It's only where a new show
+starts: the 3D stage measures its own first frames, and a computer where they came under 10 a
+second starts the next show in 2D, one where they were quick in 3D. Once you switch 3D on yourself
+(the 3D button), the demo opens in 3D for you in this browser, whatever the computer; 2D takes that
+back.
 
 1. **Connect your LuxDMX.** Top right, `+`, type the box's address (what you'd type to open its
    web page: the number on its display, or `dmx-gateway.local` out of the box; **Can't find your box?**
@@ -130,13 +136,21 @@ graphics driver, a VM: it drew one frame a second and GO came late); the 3D butt
    only keeps a page running while it's on screen, so with the box page in a tab behind the app the
    lights stop or hold within a few seconds. For the show put the two **side by side**: on an iPad,
    the three dots at the top of the screen, Split View (or drag the box page's tab to the edge of
-   the screen); on Android, Recent apps, the Chrome icon on its card, Split screen. When the box
+   the screen); on Android the box page is a tab in the same Chrome window, so give it a window of its
+   own first (in that tab, Chrome's ⋮ menu, Move to other window; or drag the tab to the edge of the
+   screen on Android 12L and newer), then Recent apps, the Chrome icon on its card, Split screen,
+   and the other Chrome window in the other half. When the box
    page has gone to sleep the red bar says so (*the box page is asleep*), with **Open the box page**
    and **How?** for the steps; it doesn't say "trying again by itself" there, because it can't.
    When the app's own tab was off screen while it sent to the stage, coming back says how long, and
    that the lights may have held their last look meanwhile. Nothing in a web page can keep a hidden
    tab running for good (silent audio and Web Locks tricks are unreliable, and the app doesn't use
-   them). LuxDMX Link is for computers: a tablet can't run it. For a show without that worry, run
+   them). While you're on the box page to tap Allow, the app's tab is in the background, and Chrome
+   on a tablet short of memory may throw it out (discard it) meanwhile. Nothing is lost: as the
+   app's tab goes out of sight it keeps what a reload needs (your last edits, what's playing), and
+   when you come back Chrome loads it again like a reload: the show, the playing lists and the song
+   come back as they were, and the box page is taken back by itself (if it doesn't answer, the red
+   bar's **Open the box page** brings it back; the box remembers the Allow). LuxDMX Link is for computers: a tablet can't run it. For a show without that worry, run
    the sequencer on a computer and use the tablet as its remote (the box's phone page).
    The pill next to the box says how it's going; "no answer" means the address is wrong or the
    box's firmware is too old for the sequencer (it needs v1.0.293 or newer: update it from its
@@ -798,7 +812,11 @@ Three more demos come with their own room on the 3D stage:
   last minute). With a slow graphics card the page can be stuck in drawing the 3D stage while its
   own work looks small, so "Busy" alone didn't say it. Open, it says plainly what helps: the stage
   in 2D or hidden, a smaller 3D window, a lower drawing quality, and hardware acceleration in the
-  browser's settings. The 3D's frame rate is never lowered for it by itself; the first time it's
+  browser's settings. **Late frames while the 3D stage is drawn** and the page is busy (a computer
+  that draws 3D in software, a Pi, a cheap tablet: the 3D takes the time the box's page and the
+  output need) gets the same plain advice in the chip with a **Switch to 2D** button, presses or not,
+  and once a visit a message with the same button. Nothing is switched by itself: the 3D stays
+  until you press it. The 3D's frame rate is never lowered for it by itself; the first time it's
   clearly slow (150 ms) a message says so once, at a moment when no other message is showing (it never wipes one that says what just went wrong). Open, it also shows the output's frames a second and its longest gap, the graphics card's time
   per 3D frame (where the browser says), and the **drawing quality** slider (Low, Medium, High:
   the most it may draw; High until you pick another, kept in this browser).
@@ -964,7 +982,8 @@ Three more demos come with their own room on the 3D stage:
 - **A play** (the Theatre template, or "Run as a play" in a list's settings, which also makes it the
   list GO and Space play on Live; with no list picked for GO a play comes before a list of looks): a GO from any button,
   key, pad or phone is protected against a nervous double press (a second one within 0.3 s on the
-  same list is ignored), "back to cue 9" shows cue 9 exactly as it plays from the top, and a
+  same list is ignored; the 0.3 s go by when you pressed, not when the computer got to it, so two
+  GOs pressed a second apart while the page was stuck for a moment are still two cues, R52-9), "back to cue 9" shows cue 9 exactly as it plays from the top, and a
   GO during a fade never leaves a light stuck halfway. Record while a list is playing puts the new
   cue right after the one on stage (a cue between 20 and 21 at the tech), and GO carries on with
   what was next. A cue can play a cue of another list ("play cue House full of House lights"), so
