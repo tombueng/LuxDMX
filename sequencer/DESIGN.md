@@ -1228,6 +1228,11 @@ A desk programmer with one day for 60 cues. What changed and why:
   renumber; store group and preset; a level with a preset number. Each run is one undo step. Copy
   of a run refuses as a whole when any target number is taken, nothing half done.
 - **Messages say the cue number.** Copies share names; *Cue 30.5 "Song 20" updated* says which.
+- **A refresh carries the show with it.** The output thread refreshes the cues on stage from its
+  own copy of the show. A preset changed under the cue on stage (recoloured, swapped) refreshed the
+  page's engine at once, but the thread's copy only came with the next save, so the wire kept the
+  old colour until the next GO while the screen showed the new one. Now a refresh always sends what
+  changed first (output/host.svelte.ts), so the screen and the wire can't disagree there.
 
 ## Browser extras
 

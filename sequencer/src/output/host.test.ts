@@ -84,3 +84,28 @@ it('a box whose page is a new one (its window reloaded): the thread drops the ol
   expect(offers).toBe(2);
   vi.unstubAllGlobals();
 });
+
+// A preset recoloured under the cue on stage: the page's engine refreshes, and the thread has to get
+// the show before its refresh, or it refreshes from its old copy and the wire stays the old colour
+// until the next GO (R55-3, found by the Change colour e2e)
+it('a refresh sends the show first, even when nobody said it changed', async () => {
+  const posted: { t: string; m?: string; json?: string }[] = [];
+  (globalThis as unknown as { Worker: unknown }).Worker = class { onmessage: unknown; onerror: unknown; postMessage(m: { t: string; m?: string }) { posted.push(m); } terminate() {} };
+  const { OutputThread } = await import('./host.svelte');
+  const s: Show = emptyShow();
+  s.fixtures.push({ id: 'p', name: 'P', typeId: 'gen-drgb', mode: '', universe: 0, address: 1, x: 0.5, y: 0.5 } as never);
+  s.presets.push({ id: 'b', name: 'Blue', kind: 'color', values: { color: { r: 0, g: 0, b: 1 } } } as never);
+  s.cueLists.push({ id: 'L', name: 'L', cues: [{ id: 'c1', name: 'One', values: { p: { intensity: 1, color: { preset: 'b' } } }, fade: 0, advance: { mode: 'manual' } }] } as never);
+  const eng = new Engine(() => s, () => 0), host = new OutputThread();
+  expect(host.start(eng, () => s)).toBe(true);
+  eng.go('L');
+  host.showJsonIs(JSON.stringify(s), true);                      // (a checkpoint: the thread has it all)
+  posted.length = 0;
+  (s.presets[0].values as { color: unknown }).color = { r: 1, g: 0, b: 0 };
+  eng.refresh();
+  const i = posted.findIndex((m) => m.t === 'show'), j = posted.findIndex((m) => m.t === 'call' && m.m === 'refresh');
+  expect(i).toBeGreaterThanOrEqual(0);
+  expect(i).toBeLessThan(j);
+  expect(posted[i].json).toContain('"r":1');
+  vi.unstubAllGlobals();
+});

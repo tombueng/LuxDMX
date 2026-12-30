@@ -125,6 +125,10 @@ export class OutputThread {
             // as it's made) must find that list there (not the beat's sync, every frame)
             // (without settling it: the command may come in the middle of a change, a new show
             // stopping the old one's lists before it's there; the next frame sends it as it ends up)
+            // (a refresh is "the show changed under what's playing": a preset recoloured, swapped in
+            // the cues. The show goes first, or the thread refreshes from its old copy and the wire
+            // keeps the old colour until the next GO, R55-3)
+            if (m === 'refresh') this.showDirty = true;
             if (m !== 'syncBeats' && !this.holdShow) { this.beforeCommand?.(); this.flushShow(undefined, false); }
             this.post({ t: 'call', m, a: $state.snapshot(a) as unknown[], at, ...(this.songItem ? { item: this.songItem } : {}) });
           }
