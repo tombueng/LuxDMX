@@ -162,7 +162,8 @@ function playTo(s: Show, to: number, step = 0.025, phase = 0) {
   let last = -1e-3;
   for (let pos = phase; ; pos = Math.min(to, pos + step)) {
     t = T0 + pos;
-    for (const i of due(tl.items, last, pos)) e.atMoment(T0 + i.at, () => { const a = i.do; if (a.do === 'effect') { if (a.on) e.startEffect(a.effect, 0); else e.stopEffect(a.effect, 0.1); } else if (isCueAction(a)) e.act(a); });
+    // (a take's FX speed fader as the app plays it: the value, and the moment it moved, R54-4)
+    for (const i of due(tl.items, last, pos)) e.atMoment(T0 + i.at, () => { const a = i.do; if (a.do === 'effect') { if (a.on) e.startEffect(a.effect, 0); else e.stopEffect(a.effect, 0.1); } else if (a.do === 'fader') { if (a.fader === 'fxSpeed') { e.fxSpeed = a.v; e.fxSpeedAt = e.now(); } } else if (isCueAction(a)) e.act(a); });
     last = pos;
     e.syncBeats(pos * (tl.bpm ?? 120) / 60);
     e.fxOver = curvesAt(tl.items, pos); e.fxPhase = phasesAt(tl, pos, 120);
@@ -284,5 +285,50 @@ describe('an effect bar whose Speed changes along it (R39-2)', () => {
     // and it keeps running
     t += 0.4;
     expect(diff(copy(e.tick().frames), first).n).toBeGreaterThan(0);
+  });
+});
+
+// R54-4: a replay on a loaded machine. Its frames come 0.3 to 0.5 s apart (a starved CPU, the e2e's
+// clock steps on top): a thing due between two frames was done as of its moment only a quarter second
+// back (a cue's fade, a chase's start, a follow-on late by the rest for good), and the FX speed fader
+// of a take moved the effects from the frame that saw it, so two replays of the same busk differed
+// (record-set.spec R49-1, 74 ms off under load). Now the same frame at the same moment at any rate.
+describe('a loaded machine replays the same (R54-4)', () => {
+  const fader = (id: string, at: number, v: number): TimelineItem => ({ id, at, lane: 'hand', do: { do: 'fader', fader: 'fxSpeed', v } } as unknown as TimelineItem);
+  it('cues with effects and follow-ons: frames 0.37 and 0.45 s apart give the frames 25 ms apart give', () => {
+    for (const at of [4.2, 6.5, 10.2, 12.0]) {
+      const fine = playTo(songRig(3.325, 8.7), at);
+      for (const [step, phase] of [[0.37, 0.004], [0.45, 0.1], [0.61, 0.2]] as const)
+        expect(diff(fine, playTo(songRig(3.325, 8.7), at, step, phase)), `t ${at}, a frame every ${step} s`).toEqual({ n: 0, max: 0 });
+    }
+  });
+  // a chase on a bar of the song, or in a cue (by time or on the beat), FX speed 2x at 5 s and back at 9 s
+  const chaseSong = (params: Record<string, unknown>, bar: boolean) => {
+    const s = chaseShow(params);
+    const fx = s.effects[0].id;
+    if (bar) s.cueLists[0].cues[0].effects = [];
+    return song(s, [
+      ...(bar ? [{ id: 'bar', at: 1, lane: 'fx', len: 20, do: { do: 'effect', effect: fx, on: true } } as TimelineItem] : []),
+      { id: 'go', at: 0.5, lane: `list:${s.cueLists[0].id}`, do: { do: 'goto', list: s.cueLists[0].id, cue: s.cueLists[0].cues[0].id } } as TimelineItem,
+      fader('f1', 5, 2), fader('f2', 9, 1),
+    ]);
+  };
+  for (const [name, params, bar] of [['by time, on a bar', { tempo: false, speed: 6 }, true], ['on the beat, on a bar', { tempo: true, speed: 4 }, true], ['by time, in a cue', { tempo: false, speed: 6 }, false], ['on the beat, in a cue', { tempo: true, speed: 4 }, false]] as const)
+    it(`FX speed from a take, ${name}: as of its moment, whatever frame sees it`, () => {
+      for (const at of [5.61, 6.13, 6.67, 7.21, 8.33, 9.62, 13.41]) {   // (off the chase's step lines: a place on one is float noise)
+        const fine = playTo(chaseSong(params, bar), at);
+        for (const [step, phase] of [[0.031, 0.007], [0.2, 0.013], [0.37, 0.004], [0.45, 0.1]] as const)
+          expect(diff(fine, playTo(chaseSong(params, bar), at, step, phase)), `t ${at}, a frame every ${step} s`).toEqual({ n: 0, max: 0 });
+      }
+    });
+  it('FX speed with no moment said (a hand on the engine): from the frame that sees it, as before', () => {
+    const s = chaseShow({ tempo: false, speed: 6 });
+    let t = 0;
+    const e = new Engine(() => s, () => t);
+    e.syncBeats(0); e.go(s.cueLists[0].id);
+    for (let x = 0; x <= 5; x += 0.025) { t = x; e.tick(); }
+    const before = copy(e.tick().frames);
+    e.fxSpeed = 2; t = 5.0; const same = copy(e.tick().frames);
+    expect(diff(before, same).n).toBe(0);                 // (no jump: on from where it is)
   });
 });

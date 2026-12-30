@@ -1615,7 +1615,12 @@ class App {
   coldPending = false;      // a cold start is asking the other tabs (the timetable waits)
   schedAsking = false;      // the timetable is asking for the output (see runSchedule)
   fxBeat = $state<'on' | 'gliding' | 'off'>('on');   // the tempo effects against the beat (engine.fxBeat, R41-3)
-  fxSpeed = $state(1);               // the FX speed fader (1: as made), the live page's
+  // the FX speed fader (1: as made), the live page's; with the moment it moved (engine seconds: a
+  // take's fader played a frame late moves it as of its own moment, R54-4; engine.fxSpeedAt)
+  #fxSpeed = $state(1);
+  fxSpeedAt = Number.NaN;
+  get fxSpeed() { return this.#fxSpeed; }
+  set fxSpeed(v: number) { if (v === this.#fxSpeed) return; this.#fxSpeed = v; this.fxSpeedAt = this.engine.now(); }
   fxSize = $state(1);                // the FX size fader
   othersPlay = $state(false);        // another tab plays this show (this one stays quiet)
   applyPlayback(p: { id: string; lists: [string, number, number, number?, (string | number)[]?, number?, number?, number?][]; fx: string[]; gm: number; gms?: unknown; bo: boolean; at?: number; view?: 'program' | 'live'; autoGo?: number; autoHeld?: boolean; autoEnergy?: boolean; autoHit?: boolean; music?: boolean; goList?: string; quiet?: boolean; hz?: string[]; live?: number; boxes?: unknown[]; haze?: number; mood?: string }, cold: boolean, unsure = false) { return resume.applyPlayback(this, p, cold, unsure); }
@@ -1815,7 +1820,7 @@ class App {
     this.engine.programmer = un ? un.aside : this.progSnap;
     this.stepFade();
     this.engine.grandMaster = this.grandMaster;
-    this.engine.fxSpeed = this.fxSpeed; this.engine.fxSize = this.fxSize;
+    this.engine.fxSpeed = this.fxSpeed; this.engine.fxSpeedAt = this.fxSpeedAt; this.engine.fxSize = this.fxSize;
     this.engine.gentle = this.livingRoom ? GENTLE_LEVEL : 0;
     this.engine.groupMasters = this.groupMasters;
     this.listener.poll();
@@ -5660,7 +5665,8 @@ class App {
   // Fade out over its seconds), a flash held for its seconds, the show's tempo and beat (only while the
   // show's own tempo counts: a song with its own tempo, the music or a clock keep theirs)
   private handNow(a: HandAction, at: number, ago: number) {
-    if (a.do === 'fader') { this.setFaderKey(a.fader, a.v, a.fade); return; }
+    // (as of its moment, R54-4: FX speed from then on, a Fade out that far on; as by hand otherwise)
+    if (a.do === 'fader') { this.engine.atMoment(at, () => this.setFaderKey(a.fader, a.v, a.fade, ago)); return; }
     if (a.do === 'tempo') {
       if (this.tempoSource !== 'show') return;
       // (the engine's tempo only: the show's saved tempo stays as made, no undo step per moment)
@@ -5693,10 +5699,10 @@ class App {
   }
   // A fader by its key ('grand', 'fxSpeed', 'fxSize', 'haze', 'group:<id>') to `v`; the grand master
   // over `fade` seconds when given (Fade out)
-  setFaderKey(k: FaderKey, v: number, fade?: number) {
+  setFaderKey(k: FaderKey, v: number, fade?: number, ago = 0) {
     if (k === 'grand') {
       const to = Math.max(0, Math.min(1, v));
-      if (fade && fade > 0) { this.fadedOut = to < 0.01; this.gmFade = { from: this.grandMaster, to, start: performance.now(), dur: fade * 1000, last: this.grandMaster }; }
+      if (fade && fade > 0) { this.fadedOut = to < 0.01; this.gmFade = { from: this.grandMaster, to, start: performance.now() - Math.min(fade, Math.max(0, ago)) * 1000, dur: fade * 1000, last: this.grandMaster }; }
       else { this.gmFade = null; this.grandMaster = to; this.fadedOut = to < 0.01; }
     } else if (k === 'fxSpeed') this.fxSpeed = Math.max(0.25, Math.min(4, v));
     else if (k === 'fxSize') this.fxSize = Math.max(0, Math.min(2, v));

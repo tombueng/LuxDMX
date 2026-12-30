@@ -286,3 +286,37 @@ describe('R49 format 1.23.0: a take\'s hands in the file', () => {
     expect(parseShow(JSON.stringify(bad)).timeline!.items.map((i) => i.id)).toEqual(items.map((i) => i.id));
   }, 60000);
 });
+
+// R54-4: a take's faders played a frame late (a loaded machine) move as of their own moment: FX speed
+// from then on (the page's engine and the output thread both get the moment), a Fade out that far on
+describe('R54-4 a take played late moves its faders as of their moment', () => {
+  it('FX speed: the moment it moved is the item\'s, on the page and in what goes to the thread', async () => {
+    const { app, tick } = await song();
+    tick(1);
+    const now = app.engine.now();
+    app.doTimeline({ do: 'fader', fader: 'fxSpeed', v: 2 } as never, false, 0.4, 'f1');
+    expect(app.fxSpeed).toBe(2);
+    expect(app.fxSpeedAt).toBeGreaterThan(now - 0.4 - 0.05);
+    expect(app.fxSpeedAt).toBeLessThan(now - 0.4 + 0.05);
+    tick(1);
+    expect(app.engine.fxSpeedAt).toBe(app.fxSpeedAt);
+    // by hand: the moment of the hand
+    const t = app.engine.now(); app.fxSpeed = 1;
+    expect(Math.abs(app.fxSpeedAt - t)).toBeLessThan(0.05);
+    // (the host sends the moment with the value)
+    const sent: any[] = [];
+    const host = app.thread as unknown as { post: (m: unknown) => void; prev: Record<string, unknown> };
+    const post = host.post.bind(host); host.post = (m) => { sent.push(m); post(m); };
+    tick(1);
+    const v = sent.find((m) => m?.t === 'inputs' && m.v.fxSpeed !== undefined)?.v;
+    expect(v?.fxSpeedAt).toBe(app.fxSpeedAt);
+  });
+  it('a Fade out played late is that far on', async () => {
+    const { app, tick } = await song();
+    tick(1);
+    app.doTimeline({ do: 'fader', fader: 'grand', v: 0, fade: 4 } as never, false, 1, 'g1');
+    expect(app.gmFade).not.toBeNull();
+    expect(performance.now() - app.gmFade!.start).toBeGreaterThan(990);
+    expect(performance.now() - app.gmFade!.start).toBeLessThan(1100);
+  });
+});
