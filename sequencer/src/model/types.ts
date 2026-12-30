@@ -312,6 +312,10 @@ export interface Cue {
   fadeBeats?: number;
   fadeOut?: number;                 // advanced: intensity going down
   delay?: number;                   // advanced: seconds before the fade starts
+  // advanced (1.24.0, R55-5): the delay fanned across the cue's lights, one after the other: the
+  // first starts at `delay`, the last `spread.delay` seconds later, the others evenly between, in the
+  // order of `spread.group` (its lights in the cue first), the rest in patch order (model/cueSpread.ts)
+  spread?: { delay: number; group?: string };
   // advanced: a fade of its own for colour, position and the beam (seconds; not set: the fade), as
   // desks have: a quick colour change while the heads take their time to move
   times?: CueTimes;

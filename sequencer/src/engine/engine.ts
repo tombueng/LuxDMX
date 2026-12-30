@@ -30,6 +30,7 @@ import { PyroRun } from './pyro';
 import type { PyroShot } from '../model/pyro';
 import { isDark } from './markMoves';
 import { lerpResolved, resolveValues, spreadCells, stripCells } from './resolve';
+import { spreadDelays } from '../model/cueSpread';
 import { due as dueItems, isCueAction, type TimelineItem } from '../model/timeline';
 import { beatAnchor, beatInParts, type TempoPart } from '../model/tempomap';
 import { DARK, fitLook, renderFixture, level } from './render';
@@ -930,7 +931,7 @@ export class Engine {
   private list(id: string): CueList | undefined { return this.getShow().cueLists.find((l) => l.id === id); }
   private player(id: string) {
     let p = this.players.get(id);
-    if (!p) { p = new ListPlayer(id); p.cacheTracks = this.cacheTracks; this.players.set(id, p); }
+    if (!p) { p = new ListPlayer(id); p.cacheTracks = this.cacheTracks; p.spreadOf = (c) => spreadDelays(this.getShow(), c); this.players.set(id, p); }
     p.bpm = this.bpm;
     return p;
   }

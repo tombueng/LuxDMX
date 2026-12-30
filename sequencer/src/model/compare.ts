@@ -68,6 +68,7 @@ function cueChanges(a: Cue, b: Cue, la: CueList, lb: CueList, ia: number, ib: nu
   if (a.fade !== b.fade || a.fadeBeats !== b.fadeBeats) out.push(`fade ${a.fadeBeats !== undefined ? `${fmtNum(a.fadeBeats)} beats` : secs(a.fade)} → ${b.fadeBeats !== undefined ? `${fmtNum(b.fadeBeats)} beats` : secs(b.fade)}`);
   if (a.fadeOut !== b.fadeOut) out.push(`fade down ${secs(a.fadeOut)} → ${secs(b.fadeOut)}`);
   if ((a.delay ?? 0) !== (b.delay ?? 0)) out.push(`delay ${secs(a.delay ?? 0)} → ${secs(b.delay ?? 0)}`);
+  if ((a.spread?.delay ?? 0) !== (b.spread?.delay ?? 0) || (a.spread?.group ?? '') !== (b.spread?.group ?? '')) out.push(`delay spread ${secs(a.spread?.delay ?? 0)} → ${secs(b.spread?.delay ?? 0)}`);
   for (const k of ['color', 'position', 'beam'] as const) if (a.times?.[k] !== b.times?.[k]) out.push(`${k === 'color' ? 'colour' : k} time ${secs(a.times?.[k])} → ${secs(b.times?.[k])}`);
   if (!same(a.advance, b.advance)) out.push(`${advanceWords(a)} → ${advanceWords(b)}`);
   if ((a.note ?? '') !== (b.note ?? '')) out.push(b.note ? `note “${b.note}”${a.note ? ` (was “${a.note}”)` : ''}` : `note “${a.note}” taken out`);

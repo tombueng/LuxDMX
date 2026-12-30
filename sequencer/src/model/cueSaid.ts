@@ -1,6 +1,7 @@
 // A cue's timing in words, for a screen reader (R36-4): what the eyes get from the Live rows (the
 // fade, "then 2 s", "auto 3 s") and from the GO bar ("goes by itself").
 import type { Cue } from './types';
+import { lastStart } from './cueSpread';
 
 const n = (x: number) => String(Math.round(x * 10) / 10);
 const t = (x: number) => String(Math.round(x * 100) / 100);
@@ -10,8 +11,10 @@ const downOf = (c: Cue) => (c.fadeOut !== undefined && c.fadeBeats === undefined
 
 // A cue's time in a few characters, the same on every row, card and sheet (R51-4): "2 s", up and
 // down "2/6 s", with a delay before it "1 + 2/6 s" (it takes 7 s, not 2), in counts "4 b"
+// A delay fanned over the lights (R55-5) reads from-to, as desks write it: "0>2 + 2 s"
 export function timeShort(c: Cue): string {
-  const d = c.delay && c.delay > 0 ? `${t(c.delay)}${c.fadeBeats !== undefined ? ' s' : ''} + ` : '';
+  const sp = c.spread?.delay && c.spread.delay > 0 ? c.spread.delay : 0, d0 = c.delay && c.delay > 0 ? c.delay : 0;
+  const d = sp ? `${t(d0)}>${t(d0 + sp)}${c.fadeBeats !== undefined ? ' s' : ''} + ` : d0 ? `${t(d0)}${c.fadeBeats !== undefined ? ' s' : ''} + ` : '';
   if (c.fadeBeats !== undefined) return `${d}${t(c.fadeBeats)} b`;
   const out = downOf(c);
   return `${d}${t(c.fade)}${out !== undefined ? `/${t(out)}` : ''} s`;
@@ -22,7 +25,9 @@ export function timeShort(c: Cue): string {
 export function fadeSaid(c: Cue): string {
   const out = downOf(c);
   const f = c.fadeBeats !== undefined ? `fade ${n(c.fadeBeats)} beats` : out !== undefined ? `fade up ${n(c.fade)} s, down ${n(out)} s` : `fade ${n(c.fade)} s`;
-  return c.delay && c.delay > 0 ? `${f}, after a delay of ${n(c.delay)} s` : f;
+  const sp = c.spread?.delay && c.spread.delay > 0 ? c.spread.delay : 0, d0 = c.delay && c.delay > 0 ? c.delay : 0;
+  if (sp) return `${f}, the lights one after the other after ${n(d0)} to ${n(d0 + sp)} s`;
+  return d0 ? `${f}, after a delay of ${n(d0)} s` : f;
 }
 
 // After the cue: how the next one comes when nobody presses GO. '' when it waits for GO.
@@ -39,7 +44,7 @@ export function goesOnSaid(c: Cue): string {
 export function goesInSeconds(c: Cue): number | undefined {
   const a = c.advance;
   if (a.mode === 'wait') return a.time;
-  if (a.mode === 'follow') return (c.delay ?? 0) + Math.max(c.fade, c.fadeOut ?? 0) + a.time;
+  if (a.mode === 'follow') return lastStart(c) + Math.max(c.fade, c.fadeOut ?? 0) + a.time;
   return undefined;
 }
 
