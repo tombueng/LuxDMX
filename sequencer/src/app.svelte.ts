@@ -1602,6 +1602,7 @@ class App {
   // R54-1: settled once what was kept is back, or known not to be (READ_WAIT at the most): the
   // screen is drawn after it (main.ts), so no press lands on the empty state a start has meanwhile
   resumed: Promise<void> = Promise.resolve();
+  boxesOnStage: resume.PlayedBox[] = [];   // (the last boxes it was on stage with, resume.boxesOnStage)
   pickingUpSay = false;     // (meanwhile: there's a copy of where the show was to pick up, main.ts says so)
   placeKey = '';            // where the lists were when it was last kept durably (resume.savePlayback)
   // R51-1: a cold start not sure of where the show was: blind, nothing goes out (not the look that

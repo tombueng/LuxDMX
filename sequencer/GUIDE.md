@@ -653,7 +653,8 @@ Three more demos come with their own room on the 3D stage:
   for the service. Going on stage asks once, going blind is one click. Opened again later (a new
   tab, the browser restarted, the tablet switched on), a show that was on stage goes back on stage
   only on the box it was on stage with: the same box by its id (newer firmware), or with older
-  firmware the same address, name and universes. Another box (the friend's box on the same address
+  firmware the same address, name and universes (the box's window closing a moment before the
+  page, as a browser closing does, doesn't make it forget which box that was). Another box (the friend's box on the same address
   at their party, another box somewhere else) stays blind and gets nothing: the message says so,
   *Another box answers at … now, not the one "Home" was on stage with*, and **Carry on on stage**
   goes on stage with the usual *Send to the stage?* first. A box whose id changed at an address the

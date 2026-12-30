@@ -26,6 +26,16 @@ const unisOf = (b: Bridge) => {
 export function playedBox(b: Bridge): PlayedBox {
   return { h: b.host, ...(b.boxId ? { id: b.boxId } : {}), ...(b.name ? { n: b.name } : {}), u: unisOf(b) };
 }
+// R54-5: the boxes the show is on stage with, as kept. None connected right now (the browser closing
+// its windows: the box's went first, then this page's last write; a cable pulled): the ones it was
+// on stage with last, so a cold start still carries on on them. Kept a moment with none, the cold
+// start found an empty list and stayed blind on its own box (song-resume.spec R40-5, R53-3).
+export function boxesOnStage(app: App): PlayedBox[] {
+  const up = app.bridges.filter((b) => b.state === 'ready');
+  const mine = up.filter((b) => b.held !== 'handed').map(playedBox);
+  if (mine.length) app.boxesOnStage = mine;
+  return mine.length || up.length ? mine : app.boxesOnStage;
+}
 // The same box: the same id when both say one (whatever the address); when one of them doesn't
 // (older firmware), the same address, name and universes. Another id at the same address is
 // another box (a friend's box on the same IP).
@@ -77,7 +87,7 @@ export function savePlayback(app: App, now: number) {
   }
   const state = JSON.stringify({ id: app.showId, lists, pc, ...(Object.keys(lm).length ? { lm } : {}), ...(fo.length ? { fo } : {}), fx: app.engine.liveEffects().filter((id) => !held.has(id)), gm: app.grandMaster, ...app.gmSaved(), ...(app.fxSpeed !== 1 ? { fs: app.fxSpeed } : {}), ...(app.fxSize !== 1 ? { fz: app.fxSize } : {}), ...(Object.values(app.groupMasters).some((v) => v < 1) ? { gms: app.groupMasters } : {}), bo: app.blackout,
     view: app.view, autoGo: app.autoGo, ...(app.autoHeld ? { autoHeld: true } : {}), ...(app.autoEnergy ? { autoEnergy: true } : {}), ...(app.autoHit ? { autoHit: true } : {}), music: app.music.on, goList: app.goList, quiet: app.quiet, hz: app.hazeStopAt ? app.hazeStopped : undefined, ...(app.hazeOn ? { haze: 1 } : {}), ...(app.autoMood ? { mood: app.autoMood } : {}),
-    live: app.output === 'live' ? 1 : undefined, ...(app.output === 'live' ? { boxes: app.bridges.filter((b) => b.state === 'ready' && b.held !== 'handed').map(playedBox) } : {}), ...app.handMade() });
+    live: app.output === 'live' ? 1 : undefined, ...(app.output === 'live' ? { boxes: boxesOnStage(app) } : {}), ...app.handMade() });
   if (state === app.pbSaved && now - app.pbStamped < (app.timeline.playing ? 1000 : 5000) && key === app.placeKey) return;
   app.pbSaved = state; app.pbStamped = now;
   // `at`: a reload comes back within seconds; a tab restored the next morning must not

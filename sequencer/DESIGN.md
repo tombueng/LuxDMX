@@ -932,6 +932,19 @@ Blackout stays once, in the GO strip, with the lock's hold.
   stretch can differ from a replay that saw both. An effect bar with a Speed curve is exact only at
   constant speed between the two frames (its place is taken on a straight line through them).
 
+- **The box a cold start carries on with** (R53-3, `song-resume.spec` R40-5 *box got 0 frames
+  after Connect*): reproduced under load, 7 red in 7 on this branch before the fix and 1 in 3 on
+  master's code. A probe in the page said the cold start's record named no box (`carryOn.boxes`
+  `[]`), so the fake box was "not the box it was on stage with" and it stayed blind. The browser
+  restart closes the box's window first and then the page, whose last write (pagehide) kept only the
+  boxes connected at that moment: none. Which record the start then took (that one or an older
+  durable one that still named the box) went by a race in the test's own init script, hence only
+  sometimes. `boxesOnStage`: none connected (and none handed over), the last boxes it was on stage
+  with are kept. `show-travels.app.test.ts` closes the box before the last write: the record still
+  names it and the same box carries on, by id and by address. After: 5 green in 5. Why the rate
+  was higher on this branch than on master isn't pinned down (the same machine load, different
+  runs); the race itself is gone either way.
+
 ## Weak hardware (review 52)
 
 What a weak computer (an old 4 GB laptop, a Raspberry Pi 4, a cheap Android tablet) gets:

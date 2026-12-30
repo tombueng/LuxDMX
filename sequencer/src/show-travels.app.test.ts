@@ -21,7 +21,7 @@ async function said() {
 
 // At home: the show on stage with a real box (its page says ready with this id), a look up, saved.
 // Then the browser goes (a new tab: only localStorage left), and the app opens again.
-async function homeThenReopen(home: Record<string, unknown>) {
+async function homeThenReopen(home: Record<string, unknown>, boxWentFirst = false) {
   let r = await freshApp();
   vi.stubGlobal('open', () => win());
   smallShow(r.app);
@@ -32,6 +32,8 @@ async function homeThenReopen(home: Record<string, unknown>) {
   r.app.engine.jumpTo('L', 1, 0); r.tick(3);
   r.app.pbAt = -1e9; r.tick(1);
   expect(r.app.output).toBe('live');
+  // (the browser closing: the box's window first, then this page's last write, R54-5)
+  if (boxWentFirst) { b.close(); expect(b.state).not.toBe('ready'); r.app.pbAt = -1e9; r.app.pbSaved = ''; r.app.savePlayback(performance.now()); }
   r.app.channel?.close();
   sessionStorage.clear();
   r = await freshApp({ keepStorage: true });
@@ -57,6 +59,14 @@ describe('R50-1 a cold start goes back on stage only with the box it was on stag
     expect(r.app.output).toBe('blind');                              // (waiting for its box: nothing goes out)
     answers(r.app, 'home.local', { boxId: 'a1a1a1a1a1a1' });
     expect(r.app.output).toBe('live');
+  });
+  it('the box\'s window closed before the page (a browser restart): still that box, it carries on (R54-5)', async () => {
+    for (const home of [{ boxId: 'a1a1a1a1a1a1' }, {}]) {
+      const r = await homeThenReopen(home, true);
+      expect(r.app.carryOn?.boxes.length, JSON.stringify(home)).toBe(1);
+      answers(r.app, 'home.local', home);
+      expect(r.app.output, JSON.stringify(home)).toBe('live');
+    }
   });
   it('the same box (by its id) at another address: carries on', async () => {
     const r = await homeThenReopen({ boxId: 'a1a1a1a1a1a1' });
