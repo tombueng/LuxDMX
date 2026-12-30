@@ -144,3 +144,41 @@ describe('pan and tilt in degrees, name as label (review 10)', () => {
     expect(parseCommand('cue 5 name Chorus')).toMatchObject({ action: 'label', cue: 5, label: 'Chorus' });
   });
 });
+
+describe('review 55: cue runs, renumber, groups and presets from the line', () => {
+  it('a run of cues for time, delay, delete and copy (R55-6)', () => {
+    expect(parseCommand('cue 10 thru 25 time 3 delay 1')).toEqual({ action: 'time', cue: 10, cueTo: 25, time: 3, delay: 1 });
+    expect(parseCommand('cue 1 > 60 fade 3')).toEqual({ action: 'time', cue: 1, cueTo: 60, time: 3 });
+    expect(parseCommand('cue 1 > 2 time 5')).toEqual({ action: 'time', cue: 1, cueTo: 2, time: 5 });
+    expect(parseCommand('cue 25 thru 10 time 3')).toEqual({ action: 'time', cue: 10, cueTo: 25, time: 3 });
+    expect(parseCommand('delete cue 3 thru 5')).toEqual({ action: 'delete', cue: 3, cueTo: 5 });
+    expect(parseCommand('copy cue 1 thru 2 at cue 10')).toEqual({ action: 'copy', cue: 1, cueTo: 2, to: 10 });
+    expect(parseCommand('copy cue 1 at cue 12.5')).toEqual({ action: 'copy', cue: 1, to: 12.5 });
+    expect(parseCommand('move cue 3 to 9')).toEqual({ action: 'move', cue: 3, to: 9 });
+    expect(parseCommand('cue 10 thru 25 follow 2')).toEqual({ action: 'cueset', cue: 10, cueTo: 25, set: { follow: 2 } });
+    expect(parseCommand('goto cue 1 thru 4').error).toMatch(/a run of cues goes with/);
+    expect(parseCommand('cue 1 thru 3 note hi').error).toMatch(/a run of cues/);
+  });
+  it('renumber (R55-6)', () => {
+    expect(parseCommand('renumber')).toEqual({ action: 'renumber' });
+    expect(parseCommand('renumber list 2')).toEqual({ action: 'renumber', list: 2 });
+    expect(parseCommand('renumber cue 5').error).toMatch(/renumber/);
+  });
+  it('the delay fanned across the lights (R55-5)', () => {
+    expect(parseCommand('cue 1 delay 0 thru 2')).toEqual({ action: 'time', cue: 1, delay: 0, spread: 2 });
+    expect(parseCommand('cue 1 time 3 delay 1 thru 4')).toEqual({ action: 'time', cue: 1, time: 3, delay: 1, spread: 3 });
+    expect(parseCommand('cue 1 delay 2 thru 1').error).toMatch(/delay 2 thru what/);
+  });
+  it('record group, record preset, update preset (R55-8)', () => {
+    expect(parseCommand('record group 6')).toEqual({ action: 'recgroup', group: 6 });
+    expect(parseCommand('store group 6 "Spots"')).toEqual({ action: 'recgroup', group: 6, label: 'Spots' });
+    expect(parseCommand('1 thru 4 record group 7')).toEqual({ action: 'recgroup', group: 7, steps: [add(P([1, 2, 3, 4]))], base: 'new' });
+    expect(parseCommand('record preset "Teal"')).toEqual({ action: 'recpreset', preset: '', label: 'Teal' });
+    expect(parseCommand('group 1 record preset "Teal"')).toEqual({ action: 'recpreset', preset: '', label: 'Teal', steps: [add(P([], [1]))], base: 'new' });
+    expect(parseCommand('update preset 22')).toEqual({ action: 'updpreset', preset: '22' });
+    expect(parseCommand('update preset deep blue')).toEqual({ action: 'updpreset', preset: 'deep blue' });
+    expect(parseCommand('update pal 4')).toEqual({ action: 'updpreset', preset: '4' });
+    expect(parseCommand('update preset').error).toMatch(/which preset/);
+    expect(parseCommand('record group').error).toMatch(/record group takes a number/);
+  });
+});

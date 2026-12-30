@@ -19,9 +19,13 @@ export interface Command {
   base?: 'new' | 'current';
   level?: Level;            // on what was said, or on the selection
   action?: 'backtime' | 'clear' | 'record' | 'go' | 'back' | 'release' | 'releaseall' | 'blackout' | 'highlight' | 'lowlight' | 'update' | 'next' | 'prev' | 'goto' | 'delete' | 'time' | 'undo' | 'redo' | 'help' | 'label' | 'copy' | 'move'
-    | 'cueset' | 'load' | 'hold' | 'dnote';
+    | 'cueset' | 'load' | 'hold' | 'dnote' | 'renumber' | 'recgroup' | 'recpreset' | 'updpreset';
   list?: number;            // which list (from 1); none: the one Live plays
   cue?: number;             // a cue by its number (goto, record, update, delete, time)
+  cueTo?: number;           // a run of cues, "cue 10 thru 25" (time, delay, follow, delete, copy, R55-6): the last one
+  spread?: number;          // "cue 1 delay 0 thru 2": the delay fanned over the cue's lights, the last 2 s later (R55-5)
+  group?: number;           // "record group 6": the group's number (R55-8)
+  preset?: string;          // "update preset 22" / "update preset blue": the preset by number or name (R55-8)
   time?: number;            // a fade in seconds (cue 5 time 3, record cue 5 time 3)
   fadeOut?: number;         // up and down: "cue 5 time 3/5" fades up in 3 s, down in 5
   empty?: boolean;          // "record cue 12.5 empty": a cue that sets nothing (a GO point to fill later)
@@ -52,6 +56,7 @@ const WORDS: Record<string, string> = {
   goto: 'goto', cue: 'cue', q: 'cue', time: 'time', delay: 'delay', wait: 'delay', delete: 'delete', del: 'delete',
   pan: 'pan', tilt: 'tilt', odd: 'odd', even: 'even', '/': '/',
   undo: 'undo', oops: 'undo', redo: 'redo', help: 'help', '?': 'help', copy: 'copy', cp: 'copy', move: 'move', mv: 'move',
+  renumber: 'renumber', renum: 'renumber', preset: 'preset', pal: 'preset', palette: 'preset', pre: 'preset',
   only: 'only', status: 'status', empty: 'empty', warmer: 'warmer', cooler: 'cooler', colder: 'cooler', brighter: 'brighter', dimmer: 'dimmer', darker: 'dimmer',
   // (desk words from MA and Eos: store is record, fade is time, a fixture or channel number is just
   // the number, "release all" and "off" let go of everything; lowlight as the panel's button)
@@ -93,10 +98,11 @@ function levelOf(v: string[]): Level | string {
 // (a word it doesn't know, cut short: 3000 characters ran across the panels)
 const unknown = (w: string) => `"${w.length > 24 ? `${w.slice(0, 24)}…` : w}"? Try 1 thru 4 @ 50, group 2, goto cue 5, go, clear`;
 const SHIFTS = ['warmer', 'cooler', 'brighter', 'dimmer'];
-const ACTS = ['clear', 'record', 'go', 'back', 'release', 'releaseall', 'blackout', 'highlight', 'lowlight', 'update', 'next', 'prev', 'goto', 'delete', 'undo', 'redo', 'help', 'copy', 'move'];
+const ACTS = ['clear', 'record', 'go', 'back', 'release', 'releaseall', 'blackout', 'highlight', 'lowlight', 'update', 'next', 'prev', 'goto', 'delete', 'undo', 'redo', 'help', 'copy', 'move', 'renumber'];
 const PLAIN = ['clear', 'releaseall', 'blackout', 'highlight', 'lowlight', 'next', 'prev', 'undo', 'redo', 'help'];
 function actionOf(t: string[]): Command {
   let action: string | undefined, list: number | undefined, cue: number | undefined, time: number | undefined, delay: number | undefined, to: number | undefined, fadeOut: number | undefined, i = 0;
+  let cueTo: number | undefined, spread: number | undefined, group: number | undefined, preset: string | undefined;
   let cueOnly = false, status = false, empty = false;
   // (a number, "2.5" too)
   const num = () => { if (!isNum(t[i])) return undefined; let s = t[i++]; if (t[i] === '.' && isNum(t[i + 1])) { s += `.${t[i + 1]}`; i += 2; } return +s; };
@@ -107,12 +113,32 @@ function actionOf(t: string[]): Command {
     if (w === 'cue' && t[i] === 'only') { cueOnly = true; i++; continue; }
     if (w === 'status') { status = true; continue; }
     if (w === 'cue') { const n = num(); if (n === undefined || !(n > 0)) return { error: 'cue takes a number (5, 2.5)' }; cue = n; continue; }
+    // a run of cues (R55-6): "cue 10 thru 25 time 3", "delete cue 3 thru 5", "copy cue 1 thru 2 at cue 10"
+    // (move takes "to" for its new number, and "to" reads as thru: only copy with an "at" after it)
+    if (w === 'thru' && cue !== undefined && cueTo === undefined && to === undefined && (action === 'copy' ? t.slice(i).includes('@') : action !== 'move')) {
+      if (t[i] === 'cue') i++;
+      const n = num(); if (n === undefined || !(n > 0)) return { error: `cue ${cue} thru what? cue ${cue} thru ${cue + 5} time 3` };
+      if (tooLong(cue, n)) return { error: `a run of at most ${MAX_RUN} cues` };
+      cueTo = n; continue;
+    }
+    // record group 6, store group 6 "Spots"; record preset "Teal"; update preset 22, update preset blue (R55-8)
+    if (w === 'group' && action === 'record' && cue === undefined) { const n = num(); if (n === undefined || n < 1 || !Number.isInteger(n)) return { error: 'record group takes a number from 1: record group 6 "Spots"' }; group = n; continue; }
+    if (w === 'preset' && (action === 'record' || action === 'update') && cue === undefined) {
+      const rest = t.slice(i).join(' ').trim(); i = t.length;
+      if (action === 'update' && !rest) return { error: 'update which preset? update preset 22, update preset blue' };
+      preset = rest; continue;
+    }
     // (copy cue 1 at cue 10, move cue 3 to 9: "at" and "to" came in as @ and thru)
     if ((w === '@' || w === 'thru') && (action === 'copy' || action === 'move') && cue !== undefined && to === undefined) {
       if (t[i] === 'cue') i++;
       const n = num(); if (n === undefined || !(n > 0)) return { error: `${action} cue ${cue} to what number? ${action} cue ${cue} at cue 10` }; to = n; continue;
     }
-    if (w === 'delay' || w === 'wait') { const n = num(); if (n === undefined || n > 3600) return { error: 'delay takes seconds (2, 0.5)' }; delay = n; continue; }
+    if (w === 'delay' || w === 'wait') {
+      const n = num(); if (n === undefined || n > 3600) return { error: 'delay takes seconds (2, 0.5)' }; delay = n;
+      // ("delay 0 thru 2": the first light at 0 s, the last at 2 s, the others between, R55-5)
+      if (t[i] === 'thru') { i++; const b = num(); if (b === undefined || b > 3600 || b < n) return { error: `delay ${n} thru what? delay 0 thru 2: the first light at once, the last after 2 s` }; spread = b - n; }
+      continue;
+    }
     if (w === 'time') {
       const n = num(); if (n === undefined || n > 3600) return { error: 'time takes seconds (3, 0.5)' }; time = n;
       // (up and down, as on a desk: "time 3/5")
@@ -134,6 +160,13 @@ function actionOf(t: string[]): Command {
     return { error: unknown(w) };
   }
   if (action === 'go' && cue !== undefined) action = 'goto';             // ("go cue 5": to cue 5)
+  if (action === 'record' && group !== undefined) action = 'recgroup';
+  else if (action === 'record' && preset !== undefined) action = 'recpreset';
+  else if (action === 'update' && preset !== undefined) action = 'updpreset';
+  if ((action === 'recgroup' || action === 'recpreset' || action === 'updpreset') && (list !== undefined || time !== undefined || delay !== undefined || cueOnly || empty)) return { error: `${action === 'updpreset' ? 'update' : 'record'} ${action === 'recgroup' ? 'group' : 'preset'} takes nothing more${action === 'recgroup' ? ' than its number and a name: record group 6 "Spots"' : ''}` };
+  if (action === 'renumber' && (cue !== undefined || time !== undefined || delay !== undefined)) return { error: '"renumber" takes a list or nothing: renumber, renumber list 2' };
+  if (cueTo !== undefined && action !== undefined && !['delete', 'copy'].includes(action)) return { error: `a run of cues goes with time, delay, follow, delete and copy: cue ${cue} thru ${cueTo} time 3` };
+  if (spread !== undefined && cueTo !== undefined) { /* (a run of cues: each gets the same spread) */ }
   if (!action) {
     if (cue !== undefined && (time !== undefined || delay !== undefined)) action = 'time';
     else if (cue !== undefined) return { cue, ...(list !== undefined ? { list } : {}), error: `cue ${cue} what? goto cue ${cue}, update cue ${cue}, delete cue ${cue}, cue ${cue} time 3, cue ${cue} delay 2, cue ${cue} "Chorus"` };
@@ -156,6 +189,10 @@ function actionOf(t: string[]): Command {
   if (status) c.status = true;
   if (list !== undefined) c.list = list;
   if (cue !== undefined) c.cue = cue;
+  if (cueTo !== undefined) { c.cueTo = Math.max(cue!, cueTo); c.cue = Math.min(cue!, cueTo); }
+  if (spread !== undefined) c.spread = spread;
+  if (group !== undefined) c.group = group;
+  if (preset !== undefined) c.preset = preset;
   if (time !== undefined) c.time = time;
   if (delay !== undefined) c.delay = delay;
   if (to !== undefined) c.to = to;
@@ -163,15 +200,18 @@ function actionOf(t: string[]): Command {
 }
 
 // What a cue gets from "cue 5 note ...", "cue 5 follow 2" and the like (R36-12); undefined: not one of those
-const CUE_SET = /^\s*(?:(?:list|l)\s+(\d+)\s+)?(?:cue|q)\s*(\d{1,5}(?:[.,]\d{1,3})?)\s+(note|follow|scene|act|block|unblock|page|up|down|fade\s*out)\b\s*(.*)$/i;
+// (a run of cues for follow, up, down, block: "cue 10 thru 25 follow 0", R55-6)
+const CUE_SET = /^\s*(?:(?:list|l)\s+(\d+)\s+)?(?:cue|q)\s*(\d{1,5}(?:[.,]\d{1,3})?)(?:\s*(?:thru|through|>)\s*(?:(?:cue|q)\s*)?(\d{1,5}(?:[.,]\d{1,3})?))?\s+(note|follow|scene|act|block|unblock|page|up|down|fade\s*out)\b\s*(.*)$/i;
 const unquote = (v: string) => v.trim().replace(/^["“„]([^"“”„]*)["“”]?$/, '$1').trim();
 const OFF = /^(off|none|clear|-)$/i;
 function cueSet(text: string): Command | undefined {
   const m = CUE_SET.exec(text);
   if (!m) return undefined;
-  const cue = Number(m[2].replace(',', '.')), what = m[3].toLowerCase().replace(/\s+/g, ''), rest = m[4].trim(), list = m[1] ? Number(m[1]) : undefined;
-  if (!(cue > 0)) return { error: 'cue takes a number (5, 2.5)' };
-  const at = list ? { list } : {};
+  const c0 = Number(m[2].replace(',', '.')), c1 = m[3] ? Number(m[3].replace(',', '.')) : undefined, what = m[4].toLowerCase().replace(/\s+/g, ''), rest = m[5].trim(), list = m[1] ? Number(m[1]) : undefined;
+  if (!(c0 > 0) || (c1 !== undefined && !(c1 > 0))) return { error: 'cue takes a number (5, 2.5)' };
+  if (c1 !== undefined && ['note', 'scene', 'act', 'page'].includes(what)) return { error: `a run of cues goes with time, delay, follow, up, down, block, delete and copy: ${what} is one cue's` };
+  const cue = c1 !== undefined ? Math.min(c0, c1) : c0;
+  const at = { ...(list ? { list } : {}), ...(c1 !== undefined ? { cueTo: Math.max(c0, c1) } : {}) };
   const secs = (v: string) => { const n = Number(v.replace(/\s*s$/i, '').replace(',', '.')); return v !== '' && Number.isFinite(n) && n >= 0 && n <= 3600 ? n : undefined; };
   switch (what) {
     case 'note': { const v = unquote(rest); return { action: 'cueset', cue, ...at, set: { note: !v || OFF.test(v) ? null : v.slice(0, 500) } }; }
@@ -228,7 +268,7 @@ export function parseCommand(text: string): Command {
   // ("cue 5 "Chorus"": that cue's new name)
   if (!c.action && !c.steps && !c.level && c.cue !== undefined) return label ? { action: 'label', cue: c.cue, ...(c.list !== undefined ? { list: c.list } : {}), label } : { error: 'a name goes in quotes: cue 5 "Chorus"' };
   if (c.error) return { error: c.error };
-  if (c.action === 'record') return label ? { ...c, label } : c;
+  if (c.action === 'record' || c.action === 'recgroup' || c.action === 'recpreset') return label ? { ...c, label } : c;
   return { error: 'a name in quotes goes with a cue: record cue 5 "Verse", cue 5 "Chorus"' };
 }
 function parseWords(text: string): Command {
@@ -247,6 +287,12 @@ function parseWords(text: string): Command {
   };
   while (i < t.length && t[i] !== '@' && t[i] !== 'full' && t[i] !== 'out' && t[i] !== 'pan' && t[i] !== 'tilt' && !SHIFTS.includes(t[i])) {
     const w = t[i];
+    // (lights, then what to make of them, as on a desk: "1 thru 12 record group 6", "group 1 record preset", R55-8)
+    if ((w === 'record' || w === 'update') && (t[i + 1] === 'group' || t[i + 1] === 'preset') && steps.length) {
+      const a = actionOf(t.slice(i));
+      if (a.error) return a;
+      return { ...a, steps, base, ...(thin ? { thin } : {}) };
+    }
     if (w === '+' || w === '-') { sign = w; i++; continue; }
     if (w === 'all') { put((p) => (p.all = true)); i++; continue; }
     // (every other one or every Nth of what's picked so far: odd red, even blue, review 17)
