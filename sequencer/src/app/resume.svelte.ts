@@ -143,6 +143,13 @@ export function resumePlayback(app: App) {
   // A reload of this tab (or a crashed tab coming back). A duplicated tab gets a copy of the
   // session storage too, and must not start a second copy of the show.
   if (!reloaded() || !p || p.id !== app.showId || !(Date.now() - (p.at ?? 0) < RESUME_WITHIN)) p = null;
+  // R53-1: a reload whose tab copy the page before wrote as it went (its pagehide) goes back at
+  // once, as before R51-1. Nothing durable can be newer than that copy (the durable record is only
+  // written together with it, and the pagehide write is the old page's last), so the read below
+  // could only pick it anyway. Waiting for the read left a window (ms, 0.4 to 0.8 s on a loaded
+  // machine) where Live was up with nothing playing and the grand master at full: a Fade out
+  // halfway down read 1 after a reload, and a press in that window acted on the empty state.
+  if (p && freshTabCopy(p)) { app.applyPlayback(p, false); return; }
   // A cold start (the tablet switched off and on, the browser restarted): what was playing when
   // this show was last open comes back if that was this evening and no other tab is playing it right
   // now (they're asked). The box has been holding that look, so the same look goes out, and a fog
@@ -171,6 +178,14 @@ export function resumePlayback(app: App) {
     const there = cuesStillThere(pick.rec, (l) => app.show.cueLists.find((x) => x.id === l)?.cues.map((c) => c.id));
     cold(app, r, pick.sure && there);
   });
+}
+
+// The tab's copy was written as the page before went: at or after the moment this page's load began
+// (the navigation starts before the old page's pagehide), with the 1.5 s slack pickPlace gives the
+// tab copy. One older than that (a tab that crashed and was reloaded, a copy brought back from an
+// old session) may have missed writes the durable record has, so that one waits for the read.
+export function freshTabCopy(p: { at?: number }, origin = typeof performance !== 'undefined' ? performance.timeOrigin : NaN): boolean {
+  return typeof p.at === 'number' && Number.isFinite(origin) && p.at >= origin - 1500;
 }
 
 type Saved = { id: string; lists: [string, number, number, number?, (string | number)[]?, number?, number?, number?][]; pc?: string[]; fx: string[]; gm: number; gms?: unknown; bo: boolean; at?: number; view?: 'program' | 'live'; autoGo?: number; autoHeld?: boolean; autoEnergy?: boolean; autoHit?: boolean; music?: boolean; goList?: string; quiet?: boolean; hz?: string[]; live?: number; haze?: number; mood?: string };

@@ -847,6 +847,24 @@ home bar's, which the app already keeps clear of) so the last row scrolls clear 
 (a theatre tablet rests where the bar is, so no Fog and no one-tap Blackout under the hand);
 Blackout stays once, in the GO strip, with the lock's hold.
 
+## Under load (round 53)
+
+- **A reload goes back at once** (R53-1): since R51-1 every start waited for the IndexedDB place
+  record before putting anything back, and the Live page was up meanwhile with nothing playing and
+  the grand master at 1 (0.4 to 0.8 s with the machine loaded: a reload in the middle of Fade out read
+  1, a press in that window acted on the empty state). `resume.freshTabCopy`: a tab copy written at
+  or after `performance.timeOrigin` (1.5 s slack, as `pickPlace`) is the old page's pagehide write,
+  and the durable record is only ever written together with a tab copy, so nothing durable can be
+  newer; it's applied at once, as before R51-1. An older tab copy (a crashed tab reloaded, a copy
+  from an old session) still waits for the read. Measured `p.at - timeOrigin` on a real reload: 58
+  to 101 ms. `reload-at-once.app.test.ts` holds the read back and checks both.
+- **The disc click in `rings.spec`** (R53-2, the test, not the app): it took the disc's spot while
+  the disc was selected, let go of the selection and clicked. Letting go changes the layout round
+  the stage (the canvas 28 px taller, the disc 12 px up), and on a slow page that change won the
+  race. The click picks from the camera's matrices and the hit boxes, both as of the last frame
+  drawn, so it finds what's on screen; the governor (`EVERY`) only spaces the frames. The test now
+  lets go first and clicks once the spot holds over a drawn frame.
+
 ## Weak hardware (review 52)
 
 What a weak computer (an old 4 GB laptop, a Raspberry Pi 4, a cheap Android tablet) gets:
