@@ -59,10 +59,12 @@
   function makeOwn() {
     const c = forCue;
     if (!c) return;
+    // (said from before the copy: after it this editor shows the copy, used once)
+    const others = uses.length - 1, was = fx.name;
     const nid = app.effectForCue(id, c.list, c.cue);
     if (!nid) return;
     ui.fxSel = [nid];
-    app.toastUndo(`Cue ${c.number} has its own copy now. The other ${uses.length - 1 === 1 ? 'cue keeps' : `${uses.length - 1} cues keep`} "${fx.name}"`);
+    app.toastUndo(`Cue ${c.number} has its own copy now. The other ${others === 1 ? 'cue keeps' : `${others} cues keep`} "${was}"`);
   }
   let more = $state(false);
 
