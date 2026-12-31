@@ -294,12 +294,18 @@ describe('cells through fades, takeovers, releases and effects (review cycle 1)'
       const r = rig(fixtures, [list('l', [cue(values)])]);
       r.e.go('l');
       for (let i = 0; i < 5; i++) r.at(i * 0.025);
-      const t0 = performance.now();
-      for (let i = 0; i < 20; i++) r.at(1 + i * 0.025);
-      return (performance.now() - t0) / 20;
+      let t = 1;
+      // (one block of 10 frames, ms a frame)
+      return () => { const t0 = performance.now(); for (let i = 0; i < 10; i++) r.at((t += 0.025)); return (performance.now() - t0) / 10; };
     };
-    const whole = many(false), rim = many(true);
-    expect(rim).toBeLessThan(whole * 3 + 5);
+    // (the two take turns, block by block, so a busy moment of the machine falls on both blocks of a
+    // pair, and the pairs' middle one decides: a block a busy moment slowed doesn't, R54-2. One run of
+    // 20 frames each was red 1 in 50 under load; the quickest block of each, 1 in 30 with two more
+    // test runs next to it; this, 0 in 50 of those)
+    const whole = many(false), rim = many(true), r: number[] = [];
+    for (let k = 0; k < 12; k++) { const w = whole(), m = rim(); r.push(m / (w * 3 + 5)); }
+    r.sort((x, y) => x - y);
+    expect(r[r.length >> 1]).toBeLessThan(1);
   });
 });
 
