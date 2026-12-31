@@ -9,6 +9,7 @@
 import type { Page } from '@playwright/test';
 import fs from 'node:fs';
 import { openConnected, resetFake, skipClock, wireLikePage, channels, test, expect } from './helpers';
+import { near, type Frame, type Tap } from './tap';
 
 test.beforeEach(async () => { await resetFake(); });
 
@@ -75,8 +76,6 @@ const STEP = 0.2;
 // sampling four times; the two replays themselves differed (a take's flash, grand master and group
 // master went out when the page's late frame got to them, up to 0.7 s on a loaded machine, a cue's
 // first 0.1 s waited for the page): DESIGN.md "A replay is a function of the song's time".
-type Tap = { at: number; song: number | null; hash: number; ch: Record<number, number[]>; sent: boolean; gate: number };
-type Frame = { song: number; ch: number[]; gate: number; hash: number };
 // Played from the top at the real clock's pace (as a set is replayed), up to `to` s of song time:
 // every frame the output thread worked out meanwhile
 async function replay(page: Page, to: number): Promise<Frame[]> {
@@ -85,39 +84,6 @@ async function replay(page: Page, to: number): Promise<Frame[]> {
   await expect.poll(() => songAt(page), { timeout: 240_000, intervals: [1000] }).toBeGreaterThan(to);
   const tap: Tap[] = await page.evaluate(async () => { const a = (window as any).__luxdmx; a.timeline.pause(); const f = await a.thread.tapTake(); a.thread.tapStop(); return f; });
   return tap.filter((f) => f.song !== null && f.song >= 0 && f.song <= to).map((f) => ({ song: f.song!, ch: f.ch[0] ?? [], gate: f.gate, hash: f.hash }));
-}
-// Each of B's frames against A's frames around it, within `w` s of song time either side (the two
-// replays' frames fall at other moments, 25 ms apart each): channel by channel inside what A has
-// there, give or take a count and how far A's fastest fade moves between its two frames round it (a
-// chase stepping on while a fade runs puts a channel on another curve between two of A's frames: B
-// on that curve between them isn't off). A step that came late, a look that's another one, a master
-// or a flash a frame or more off, is off. A frame where the strobe limit's backstop held a light
-// back, on either side, isn't compared (it remembers what went out, by design: engine/flashLimit.ts),
-// only counted. Where B is off, and how many were compared.
-function near(a: Frame[], b: Frame[], w = 0.04) {
-  const A = [...a].sort((x, y) => x.song - y.song);
-  let n = 0, j = 0, gated = 0;
-  const off: string[] = [];
-  for (const f of b) {
-    const t = f.song;
-    while (j < A.length && A[j].song < t - w) j++;
-    const win: Frame[] = [];
-    for (let k = j; k < A.length && A[k].song <= t + w; k++) win.push(A[k]);
-    const before = win.filter((x) => x.song <= t), after = win.filter((x) => x.song >= t);
-    if (!before.length || !after.length || !f.ch.length) continue;
-    if (f.gate || win.some((x) => x.gate)) { gated++; continue; }
-    n++;
-    // (A's fastest fade there, counts a ms: changes up to 0.6 a ms, a full fade in 0.4 s; a step is faster)
-    let rate = 0;
-    for (let k = 1; k < win.length; k++) {
-      const dt = Math.max(1, (win[k].song - win[k - 1].song) * 1000);
-      for (let c = 0; c < f.ch.length; c++) { const r = Math.abs(win[k].ch[c] - win[k - 1].ch[c]) / dt; if (r <= 0.6) rate = Math.max(rate, r); }
-    }
-    const e = 1 + rate * (after[0].song - before.at(-1)!.song) * 1000;
-    const bad = f.ch.findIndex((v, c) => { let lo = Infinity, hi = -Infinity; for (const x of win) { lo = Math.min(lo, x.ch[c]); hi = Math.max(hi, x.ch[c]); } return v < lo - e || v > hi + e; });
-    if (bad >= 0) off.push(`${t.toFixed(3)} ch ${bad + 1}: ${f.ch[bad]} (A there ${win.map((x) => x.ch[bad]).join(' ')})`);
-  }
-  return { n, off, gated };
 }
 const dim = (f: number[]) => f.every((v, c) => c % 4 !== 0 || v === 0);
 
