@@ -367,7 +367,7 @@ test('a phone on a locked staff page of looks: just the looks, no GO or Back, Bl
   await page.waitForTimeout(400);
   expect(await page.evaluate(() => { const a = (window as any).__luxdmx; return a.engine.status(a.show.cueLists[0].id).index; })).toBe(before);
   void dlg;
-  // (left open, this phone knocked with its old code on every later test's laptop: R47-F1)
+  // (left open, this phone knocked with its old code on later tests' laptops: R47-F1)
   await phone.context().close();
 });
 
