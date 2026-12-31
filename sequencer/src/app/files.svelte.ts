@@ -306,9 +306,11 @@ export function patchPlan(app: App, text: string): { items: PlanItem[]; problem:
   return { items: planPatch(r.rows, $state.snapshot(app.show) as Show, known), problem: '' };
 }
 
-export function applyPatchPlan(app: App, items: PlanItem[]): { added: number; changed: number } {
+// (`said`: what the type changes in it did to the looks, positions past a new head's reach and the
+// rest of a swap's note, R57-5: it was swallowed here and turned up on the next swap)
+export function applyPatchPlan(app: App, items: PlanItem[]): { added: number; changed: number; said: string } {
   const todo = items.filter((it) => it.kind === 'new' || it.kind === 'change');
-  if (!todo.length || app.guest.refuse('patch')) return { added: 0, changed: 0 };
+  if (!todo.length || app.guest.refuse('patch')) return { added: 0, changed: 0, said: '' };
   app.checkpoint();
   const typeHere = (id: string) => {
     const t = app.types.get(id) ?? app.myTypes.find((x) => x.id === id);
@@ -348,10 +350,11 @@ export function applyPatchPlan(app: App, items: PlanItem[]): { added: number; ch
     }
   }
   numberFixtures(app.show.fixtures);
+  const swap = app.swapSaid(), said = [...swap.lines.map((l) => l.text), swap.made].filter(Boolean).join('. ');
   if (added) app.aimStandard();
   app.engine.refresh();
   app.markDirty(0);
-  return { added, changed };
+  return { added, changed, said };
 }
 
 // (as this browser writes numbers: a German one gets ';' and 2,5; with the byte-order mark a

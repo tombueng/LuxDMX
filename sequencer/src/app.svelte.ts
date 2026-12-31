@@ -17,16 +17,17 @@ import { DEFAULT_PRIO, knownProtos, setOutputs } from './output/wire';
 import { cleanHost, hostProblem } from './model/host';
 import { mendPastedCue, parseShow, serializeShow, FORMAT_VERSION, type ShowHead } from './model/format';
 import { lightOf, matchLights, mergeInto, planPresets, presetRefs, remapRefs, type LightOf, type MergePlan } from './model/bring';
-import { capsOf, channelMap, withSpans, headCellsOf, isFogTimer, isLooks, isPlay, kindOf, lightName, modeOf, typeMap, type FixtureKind } from './model/library';
+import { capsOf, channelMap, withSpans, headCellsOf, isFogTimer, isLooks, isPlay, kindOf, lightName, modeOf, typeLabel, typeMap, type FixtureKind } from './model/library';
+import { BY_NAME, chOf, fold, newNote, slotByName, swapLines, wheelOnly, wheelSlot, type SwapLine } from './model/swapFit';
 import { isSplit, layoutOfLight, placesOfLight, pxPerUniOf, spansOf } from './model/pixelLayout';
 import { ShowText } from './app/showText';
 import { planRepatch, type RepatchOpts, type RepatchPlan } from './model/repatch';
 import { layStrips, surfaceFromPlan, type StripLay } from './model/surfaceFromPlan';
 import { SURFACE_MAX, surfaceOf } from './model/pixelSurface';
 import { ledOfLight, ledShown, unservedPixels } from './app/leds';
-import { boxUnis, misplaced, unplayed, type BoxUnis } from './model/portCheck';
+import { moveOnto, boxUnis, misplaced, unplayed, type BoxUnis } from './model/portCheck';
 import { clockSource, engineNow, moveEngineClock, restAfter } from './app/clock';
-import { CELL_ATTRS, CELL_MOVES, type CellMove, type CellValues, type Channel, type Color, type NumAttr, type Cue, type CueList, type DesignerNote, type Effect, type Fixture, type Venue, type Group, type SurfacePlace, type FixtureType, type Page, type Preset, type PresetRef, type PresetKind, type Resolved, type Show, type Values, type Widget } from './model/types';
+import { CELL_ATTRS, CELL_MOVES, type CellMove, type CellValues, type Channel, type Color, type NumAttr, type Cue, type CueList, type DesignerNote, type Effect, type Fixture, type FixtureMode, type Venue, type Group, type SurfacePlace, type FixtureType, type Page, type Preset, type PresetRef, type PresetKind, type Resolved, type Show, type Values, type Widget } from './model/types';
 import { calMarks, opticsOf, type PanTilt } from './model/fixtureSetup';
 import { keepAims, keepFixedAims, keptNote, turnedNote, turnsToAim, type KeptAims } from './model/keepAim';
 import type { Rig } from './model/lineUp';
@@ -2053,7 +2054,7 @@ class App {
     if (this.liveBpm !== null || this.liveHaze !== null) this.keepLiveTempo();
     // (before an action: what it changes comes right after this, so the output thread gets the show
     // with the next frame; from the save timer the text made here is the show as it is)
-    if (!fromTimer) { this.thread.showChanged(); this.swapped.clear(); }
+    if (!fromTimer) { this.thread.showChanged(); this.swapped.clear(); this.note = newNote(); }
     if (fromTimer && this.holdUndo) return;
     this.savePending = false;
     clearTimeout(this.dirtyTimer);
@@ -2528,16 +2529,31 @@ class App {
   // Unset parts stay as they are. One undo step. (model/repatch.ts: the dialog shows the same plan.)
   // Lights that would share channels with others: nothing changes unless `overlap` says go on
   // anyway (R46-2); what it did is returned, overlap and all, for the toast to say.
-  repatch(ids: string[], o: RepatchOpts & { overlap?: boolean }): RepatchPlan {
+  // `mode`: all of them into this mode of their (one) type in the same step (R57-9): their looks go
+  // over as a mode change takes them (channels set by number by name), said after it
+  repatch(ids: string[], o: RepatchOpts & { overlap?: boolean; mode?: string }): RepatchPlan & { said?: string } {
     const plan = this.repatchPlan(ids, o);
-    if (plan.error || !plan.moves.length || (plan.clashing && !o.overlap)) return plan;
+    const modeTo = o.mode !== undefined ? this.modeFor(ids, o.mode) : undefined;
+    if (plan.error || (!plan.moves.length && !modeTo) || (plan.clashing && !o.overlap)) return plan;
     this.checkpoint();
+    if (modeTo) for (const id of ids) { const f = this.show.fixtures.find((x) => x.id === id); if (f && f.mode !== modeTo.mode) this.swapType(f, modeTo.t, modeTo.mode); }
     const by = new Map(this.show.fixtures.map((f) => [f.id, f]));
     for (const m of plan.moves) { const f = by.get(m.id)!; f.universe = m.universe; f.address = m.address; f.name = m.name; }
+    let said: string | undefined;
+    if (modeTo) { const r = this.sayOutOfRange(true); said = [...r.lines.map((l) => l.text), r.made].filter(Boolean).join('. '); this.engine.refresh(); }
     this.markDirty(0);
-    return plan;
+    return { ...plan, said };
   }
-  repatchPlan(ids: string[], o: RepatchOpts): RepatchPlan { return planRepatch(this.show.fixtures, ids, (f) => this.modeOf(f.id), o); }
+  // the type all of these lights share, and that mode of it (undefined: several types, or no such mode)
+  modeFor(ids: string[], mode: string): { t: FixtureType; mode: string } | undefined {
+    const fs = this.show.fixtures.filter((f) => ids.includes(f.id)), t = fs[0] && this.types.get(fs[0].typeId);
+    if (!t || fs.some((f) => f.typeId !== t.id) || !t.modes.some((m) => m.name === mode)) return undefined;
+    return { t, mode };
+  }
+  repatchPlan(ids: string[], o: RepatchOpts & { mode?: string }): RepatchPlan {
+    const to = o.mode !== undefined ? this.modeFor(ids, o.mode) : undefined, m = to && modeOf(to.t, to.mode), set = new Set(ids);
+    return planRepatch(this.show.fixtures, ids, (f) => (m && set.has(f.id) ? m : this.modeOf(f.id)), o);
+  }
   nextFree(universe: number, width: number): number {
     if (width > 512) return this.universesFree(universe, Math.ceil(width / 510)) ? 1 : -1;
     let end = 0;
@@ -2561,6 +2577,30 @@ class App {
     if (!up.length) return { unis: [] as number[], lights: [] as Fixture[] };
     return unplayed(this.show.fixtures, (f) => this.modeOf(f.id), (u) => up.some((b) => b.reaches(u)));
   }
+  // R57-10: the lights on universes no box plays, each of those universes onto one a box plays and no
+  // other light uses (the lowest first), addresses kept. Undefined: nothing to move, or no room.
+  servedMove(): Map<number, number> | undefined {
+    const up = this.bridges.filter((b) => b.state === 'ready');
+    if (!up.length) return undefined;
+    const plays = (u: number) => up.some((b) => b.reaches(u));
+    const lights = this.show.fixtures.filter((f) => !f.absent && !plays(f.universe));
+    if (!lights.length) return undefined;
+    const ids = new Set(lights.map((f) => f.id));
+    const taken = new Set(this.show.fixtures.filter((f) => !f.absent && !ids.has(f.id)).flatMap((f) => spansOf(f, this.modeOf(f.id)).map((s) => s.universe)));
+    const served: number[] = [];
+    for (let u = 0; u < 1024 && served.length < 64; u++) if (plays(u)) served.push(u);
+    return moveOnto(lights.map((f) => f.universe), served, taken);
+  }
+  moveToServed(): string {
+    const map = this.servedMove();
+    if (!map) return '';
+    this.checkpoint();
+    let n = 0;
+    for (const f of this.show.fixtures) { const to = f.absent ? undefined : map.get(f.universe); if (to !== undefined) { f.universe = to; n++; } }
+    this.engine.refresh();
+    this.markDirty(0);
+    return `${n} light${n === 1 ? '' : 's'} moved: ${[...map].map(([a, b]) => `universe ${a} to ${b}`).join(', ')}, every address kept`;
+  }
   // nothing patched on these universes
   universesFree(universe: number, n: number): boolean {
     return !this.show.fixtures.some((f) => spansOf(f, this.modeOf(f.id)).some((s) => s.universe >= universe && s.universe < universe + n));
@@ -2580,14 +2620,18 @@ class App {
   // whitish colour a temperature on a white-only light), so the looks still light it the same.
   // Another mode for a light (the Patch and Channels tabs): one Undo, its values refitted like a type
   // change, the lights after it moved where asked.
-  setMode(id: string, name: string, moves: { id: string; to: number }[] = []) {
+  // (what it did to the looks, channels set by number with no match in the new mode: toasted, or with
+  // `quiet` returned for the caller's own message)
+  setMode(id: string, name: string, moves: { id: string; to: number }[] = [], quiet = false): string {
     const f = this.show.fixtures.find((x) => x.id === id), t = f && this.types.get(f.typeId);
-    if (!f || !t || name === f.mode) return;
+    if (!f || !t || name === f.mode) return '';
     this.checkpoint();
     this.swapType(f, t, name);
     for (const mv of moves) { const g = this.show.fixtures.find((x) => x.id === mv.id); if (g) g.address = mv.to; }
+    const r = this.sayOutOfRange(quiet);
     this.engine.refresh();
     this.markDirty(0);
+    return [...r.lines.map((l) => l.text), r.made].filter(Boolean).join('. ');
   }
   changeType(id: string, typeId: string, mode = '') {
     const f = this.show.fixtures.find((x) => x.id === id), t = this.types.get(typeId);
@@ -2598,13 +2642,33 @@ class App {
     this.engine.refresh();
     this.markDirty(0);
   }
-  // (positions a swapped head can't reach: said once, after the swap; and the white or amber made
-  // from the colours of a light that hasn't that LED, R50-2)
-  private sayOutOfRange() {
-    const n = this.outOfRange, made = this.madeFromSwapped();
-    this.outOfRange = 0;
-    const said = [n ? `${n} position${n === 1 ? '' : 's'} in the looks ${n === 1 ? 'is' : 'are'} past what the new head can reach: ${n === 1 ? 'it goes' : 'they go'} as far as it can` : '', made ? made[0].toUpperCase() + made.slice(1) : ''].filter(Boolean);
-    if (said.length) ui.toast(said.join('. '), 7000);
+  // What the swaps of this step changed, said once after it (R57-7): gobos not found by name, wheel
+  // colours on another slot, channels set by number with no match, positions a swapped head can't
+  // reach, effects that move by range on a head of another range; and the white or amber made from the
+  // colours of a light that hasn't that LED (R50-2). `quiet`: only returned (a dialog shows it).
+  // The note is begun again with every step (checkpoint), so a count never turns up on a later one (R57-5).
+  private note = newNote();
+  swapSaid(): { lines: SwapLine[]; made: string; stage: boolean } {
+    const n = this.note, made = this.madeFromSwapped();
+    this.note = newNote();
+    const names = (ids: string[]) => { const ns = ids.map((id) => this.show.fixtures.find((f) => f.id === id)?.name ?? '').filter(Boolean); return ns.length > 3 ? `${ns[0]} to ${ns[ns.length - 1]}` : ns.join(', '); };
+    return { lines: swapLines(n, names), made: made ? made[0].toUpperCase() + made.slice(1) : '', stage: n.effects.lights.size > 0 };
+  }
+  private sayOutOfRange(quiet = false) {
+    const r = this.swapSaid();
+    const said = [...r.lines.map((l) => l.text), r.made].filter(Boolean);
+    if (said.length && !quiet) ui.toast(said.join('. '), 12000, r.stage ? { label: 'Move by the stage', run: () => this.moveByStage() } : undefined);
+    return r;
+  }
+  // R57-6: effects go by the stage from now on (settings.stageMoves, Set up lights has it too): the
+  // same degrees on every head, whatever its range. One Undo.
+  moveByStage() {
+    if (this.show.settings.stageMoves) return;
+    this.checkpoint();
+    this.show.settings.stageMoves = true;
+    this.engine.refresh();
+    this.markDirty(0);
+    ui.toast('Effects move every head the same way now, by the stage (Set up lights has it)', 6000, { label: 'Undo', run: () => this.undo() });
   }
   // R50-2: the lights swapped since the last step began (swapType), and what of their looks is made
   // from their colours now: "white made from RGB on 3 lights" ('' nothing)
@@ -2689,14 +2753,14 @@ class App {
   }
   private retype(f: Fixture, t: FixtureType, mode: string) {
     const id = f.id;
-    // (another mode of the same type: channels set by number go along to the same channel in the new
-    // mode, by name, else by what it does when there's one of those; the rest go. They used to stay
-    // as they were and went out on whatever channel had that number now, review 15)
-    const from = f.typeId === t.id ? modeOf(t, f.mode) : undefined;
+    // (another mode, or another model: channels set by number go along to the same channel in the new
+    // mode, by name, else by what it does when there's one of those; the rest go and are said. They used
+    // to stay as they were and went out on whatever channel had that number now, review 15; on another
+    // model they all went, silently, R57-3)
+    const oldT = this.types.get(f.typeId), from = modeOf(oldT, f.mode), oldPos = capsOf(from).position;
     // (another head with another pan/tilt range: positions go over by their angle, so the beam lands
     // where it did; a range nobody knows keeps the fractions. A head of 540/270 swapped for 630/230
     // was 18 and 8 degrees off, R27-7)
-    const oldT = this.types.get(f.typeId), oldPos = capsOf(modeOf(oldT, f.mode)).position;
     const scale = f.typeId === t.id || !oldPos ? undefined : (() => {
       const op = f.panDeg || oldT?.physical?.panDeg, ot = f.tiltDeg || oldT?.physical?.tiltDeg;
       const np = t.physical?.panDeg, nt = t.physical?.tiltDeg;
@@ -2709,6 +2773,7 @@ class App {
     f.typeId = t.id; f.mode = modeOf(t, mode)?.name ?? t.modes[0]?.name ?? '';
     const to = modeOf(t, f.mode);
     const moved = from && to && from !== to ? channelMap(from, to) : undefined;
+    if (from && to && from !== to) this.noteLooks(id, from, to, moved!, typeLabel(t));
     const c = capsOf(to);
     // (cells the new type has too stay: a ring of 24 for another ring of 24)
     const fit = (v: Values | undefined) => this.refit(v, c, moved);
@@ -2716,7 +2781,74 @@ class App {
     for (const p of this.show.presets) fit(p.perFixture?.[id]);
     fit(this.programmer[id]);
     if (this.cellSel[id]) this.cellSel = {};                 // (its picked cells were the old type's)
-    if (scale && capsOf(to).position) this.rescaleAim(id, scale);
+    if (scale && capsOf(to).position) { this.rescaleAim(id, scale); this.noteEffects(f, scale, typeLabel(t)); }
+  }
+  // R57-1, R57-3, R57-7: before a light's values go to another mode or model, what they mean there:
+  // gobos and macros found on the new wheel by name (a shared preset's value gets this light's own
+  // where it's another place), the colours that land on another wheel slot, the channels set by number
+  // with nowhere to go. Counted in `note`, said after the step.
+  private noteLooks(id: string, from: FixtureMode, to: FixtureMode, moved: Map<number, number>, model: string) {
+    const n = this.note;
+    n.model = model;
+    const pairs = BY_NAME.map((a) => [a, chOf(from, a), chOf(to, a)] as const).filter(([, a, b]) => a && b);
+    const missing = (label: string, now: string, cue?: string) => { const g = n.gobos.get(label) ?? { now, cues: new Set<string>() }; if (cue) g.cues.add(cue); n.gobos.set(label, g); };
+    // (a preset shared by every head: this one gets its own value where its slot is elsewhere now;
+    // its own values first, so one just made isn't taken over twice)
+    const viaPreset = new Map<string, Set<string>>();          // preset id -> the attributes with no match
+    for (const p of this.show.presets) for (const [a, oc, nc] of pairs) {
+      const own = p.perFixture?.[id]?.[a];
+      if (typeof own !== 'number') continue;
+      const m = slotByName(oc, nc, own);
+      if (m?.found) { n.gobosFound.add(fold(m.label)); p.perFixture![id][a] = m.x; } else if (m) missing(m.label, m.now);
+    }
+    for (const p of this.show.presets) for (const [a, oc, nc] of pairs) {
+      const x = p.values[a], own = p.perFixture?.[id]?.[a];
+      if (typeof x !== 'number' || typeof own === 'number') continue;
+      const m = slotByName(oc, nc, x);
+      if (!m) continue;
+      if (!m.found) { (viaPreset.get(p.id) ?? viaPreset.set(p.id, new Set()).get(p.id)!).add(a); missing(m.label, m.now); continue; }
+      n.gobosFound.add(fold(m.label));
+      if (Math.abs(m.x - x) > 1e-9) { if (!p.perFixture) p.perFixture = {}; p.perFixture[id] = { ...(p.perFixture[id] ?? {}), [a]: m.x }; }
+    }
+    const oWheel = wheelOnly(from) ? chOf(from, 'colorWheel') : undefined, nWheel = wheelOnly(to) ? chOf(to, 'colorWheel') : undefined;
+    const presetColor = (pid: string) => { const p = this.show.presets.find((x) => x.id === pid); const c = p?.perFixture?.[id]?.color ?? p?.values.color; return c && 'r' in c ? c : undefined; };
+    const one = (v: Values | undefined, cue?: string) => {
+      if (!v) return;
+      for (const [a, oc, nc] of pairs) {
+        const x = v[a];
+        if (typeof x === 'number') {
+          const m = slotByName(oc, nc, x);
+          if (!m) continue;
+          if (m.found) { n.gobosFound.add(fold(m.label)); v[a] = m.x; } else missing(m.label, m.now, cue);
+        } else if (x && cue && viaPreset.get(x.preset)?.has(a)) {
+          const p = this.show.presets.find((q) => q.id === x.preset), m = p && slotByName(oc, nc, p.values[a] as number);
+          if (m) missing(m.label, m.now, cue);
+        }
+      }
+      if (oWheel && nWheel && v.color) {
+        const col = 'preset' in v.color ? presetColor(v.color.preset) : v.color;
+        const was = col && wheelSlot(oWheel, col), now = col && wheelSlot(nWheel, col);
+        if (was && now && fold(was) !== fold(now)) { const e = n.colours.get(was) ?? { now, cues: new Set<string>(), gone: !nWheel.ranges?.some((r) => fold(r.label) === fold(was)) }; if (cue) e.cues.add(cue); n.colours.set(was, e); }
+      }
+      if (v.raw) for (const k of Object.keys(v.raw)) {
+        if (moved.has(+k)) { n.rawKept++; continue; }
+        const name = from.channels[+k]?.name || `channel ${+k + 1}`, s = n.rawDropped.get(name) ?? new Set<string>();
+        if (cue) s.add(cue);
+        n.rawDropped.set(name, s);
+      }
+    };
+    for (const l of this.show.cueLists) for (const q of l.cues) one(q.values[id], q.id);
+    one(this.programmer[id]);
+  }
+  // R57-6: a head in a move effect that now has another range moves a part of that range: as many
+  // degrees more or less. Said with a way out (Move by the stage) when the show moves by range.
+  private noteEffects(f: Fixture, k: { pan: number; tilt: number }, model: string) {
+    if (this.show.settings.stageMoves) return;
+    const inMove = this.show.effects.some((e) => EFFECT_MAP.get(e.kind)?.category === 'move'
+      && (e.group ? this.show.groups.find((g) => g.id === e.group)?.fixtures ?? [] : e.fixtures ?? []).includes(f.id));
+    if (!inMove) return;
+    const r = k.pan !== 1 ? k.pan : k.tilt;
+    this.note.effects.lights.add(f.id); this.note.effects.pct.add(Math.round((1 / r - 1) * 100)); this.note.effects.model = model;
   }
   // One light's values made for another type or mode, for this one (retype, Bring in): fitValues,
   // channels set by number to the same channel in the new mode (`moved`, the same type only), the
@@ -2729,22 +2861,19 @@ class App {
     if (cells && c.cells > 1) { const kept = Object.fromEntries(Object.entries(cells).filter(([k]) => +k < c.cells)); if (Object.keys(kept).length) v.cells = rawCellMap(kept); }
   }
   // pan/tilt of one light by k around the middle (another range): cues, presets, the programmer; a
-  // position preset shared by every head gets this one's own value. How many fell off the new range
-  private outOfRange = 0;
+  // position preset shared by every head gets this one's own value, whoever uses it: a busk button on
+  // a Live page that no cue uses was 31 degrees off on the wider head (R57-2). How many fell off the
+  // new range: `note.beyond`.
   private rescaleAim(id: string, k: { pan: number; tilt: number }) {
     // (model/aim.ts: the same conversion Bring in and My looks use, R50-5)
-    const beyond = () => this.outOfRange++;
+    const beyond = () => this.note.beyond++;
     const conv = (x: number, kk: number) => aimAt(x, kk, beyond);
     const each = (v: Values | undefined) => aimValues(v, k, beyond);
-    const used = new Set<string>();
-    const refs = (v: Values | undefined) => { for (const a of ['pan', 'tilt'] as const) { const r = v?.[a]; if (r && typeof r === 'object' && 'preset' in r) used.add(r.preset); } };
-    for (const l of this.show.cueLists) for (const q of l.cues) { each(q.values[id]); refs(q.values[id]); }
-    refs(this.programmer[id]);
+    for (const l of this.show.cueLists) for (const q of l.cues) each(q.values[id]);
     for (const p of this.show.presets) {
       const own = p.perFixture?.[id];
       if (own) each(own);
       // (shared values: this head gets its own, the others keep theirs)
-      if (!used.has(p.id)) continue;
       const add: Values = {};
       for (const a of ['pan', 'tilt'] as const) if (typeof p.values[a] === 'number' && typeof own?.[a] !== 'number' && k[a] !== 1) add[a] = conv(p.values[a] as number, k[a]);
       if (Object.keys(add).length) { if (!p.perFixture) p.perFixture = {}; p.perFixture[id] = { ...(p.perFixture[id] ?? {}), ...add }; }
@@ -2754,31 +2883,36 @@ class App {
   // Another light in this one's place (ui/ReplaceLight.svelte): its type, mode and address, one step to
   // undo; no other light changes. The same model: only the address, its values stay whole.
   // several at once (the design's profiles for the venue's real lights): one Undo for all of them
-  replaceLights(at: Record<string, number>, t: FixtureType, mode: string) {
+  // `universe`: all of them onto that universe (R57-9); `quiet`: what the swap changed is returned, not
+  // toasted (the dialog's done screen says it)
+  replaceLights(at: Record<string, number>, t: FixtureType, mode: string, o: { universe?: number; quiet?: boolean } = {}) {
     const ids = Object.keys(at).filter((id) => at[id] > 0 && this.show.fixtures.some((f) => f.id === id));
-    if (!ids.length) return;
+    if (!ids.length) return undefined;
     this.checkpoint();
-    const typeId = t.source === 'generic' ? t.id : this.addType(t), to = this.types.get(typeId) ?? t;
+    const typeId = t.source === 'generic' ? t.id : this.addType(t, false), to = this.types.get(typeId) ?? t;
     for (const id of ids) {
       const f = this.show.fixtures.find((x) => x.id === id)!;
       f.address = at[id];
+      if (o.universe !== undefined) f.universe = o.universe;
       if (f.typeId !== typeId || f.mode !== mode) this.swapType(f, to, mode, true);
     }
-    this.sayOutOfRange();
+    const said = this.sayOutOfRange(o.quiet);
     this.engine.refresh();
     this.markDirty(0);
+    return said;
   }
-  replaceLight(id: string, t: FixtureType, mode: string, address: number) {
+  replaceLight(id: string, t: FixtureType, mode: string, address: number, quiet = false) {
     const f = this.show.fixtures.find((x) => x.id === id);
-    if (!f) return;
+    if (!f) return undefined;
     this.checkpoint();
     f.address = address;
-    const typeId = t.source === 'generic' ? t.id : this.addType(t);
+    const typeId = t.source === 'generic' ? t.id : this.addType(t, false);
     const to = this.types.get(typeId) ?? t;
     if (f.typeId !== typeId || f.mode !== mode) this.swapType(f, to, mode, true);
-    this.sayOutOfRange();
+    const said = this.sayOutOfRange(quiet);
     this.engine.refresh();
     this.markDirty(0);
+    return said;
   }
   private kindNow(f: Fixture): FixtureKind { return kindOf(modeOf(this.types.get(f.typeId), f.mode)); }
   // A guest's show on the house rig (R32-5, model/fitRig.ts; ui/FitRig.svelte): each of the open show's
@@ -3678,6 +3812,29 @@ class App {
     this.show.fixtureTypes.push(rawType({ ...JSON.parse(JSON.stringify(t)), id: `${t.id}#${n}`, model: `${t.model} (${n})` }));
     return `${t.id}#${n}`;
   }
+  // R57-8: a fixture type brought in (My fixtures, a file in Add) with the id of one this show's lights
+  // use, and other modes: the maker's corrected file for a type with a wrong channel order. The
+  // show's one, when it's older like that (undefined: the same, or not used here).
+  olderType(t: FixtureType): FixtureType | undefined {
+    const old = this.show.fixtureTypes.find((x) => x.id === t.id);
+    if (!old || !this.show.fixtures.some((f) => f.typeId === old.id)) return undefined;
+    const norm = (x: FixtureType) => JSON.stringify(withSpans(JSON.parse(JSON.stringify(x)) as FixtureType).modes);
+    return norm(old) !== norm(t) ? old : undefined;
+  }
+  // ...and the new one in its place: as Edit fixture type saves one (modes by name, channels set by
+  // number go with their channel, one Undo). Added next to it as "Par 18 (2)" instead, the show kept the
+  // wrong one and a Replace onto the new one lost the values set by number.
+  useNewType(t: FixtureType): string {
+    const old = this.olderType(t);
+    if (!old) return '';
+    const copy = JSON.parse(JSON.stringify(t)) as FixtureType;
+    copy.id = old.id;
+    this.saveType(copy, undefined, undefined, old);
+    this.engine.refresh();
+    this.markDirty(0);
+    const n = this.show.fixtures.filter((f) => f.typeId === old.id).length;
+    return `${typeLabel(copy)}: the new one is in this show now, for its ${n} light${n === 1 ? '' : 's'}; what they do in the looks stays`;
+  }
   // My fixtures: types from outside the built-in set are kept in the browser for other shows.
   myTypes = $state.raw<FixtureType[]>([]);
   // Each one mended as it's read (R34-3): one put right is kept that way (written back, said once);
@@ -3905,7 +4062,7 @@ class App {
     if (v.room) putRoom(this.show, v.room);
     // (the venue's own focus: its position presets as they were there; a preset made since stays, R27-1)
     if (v.focus) for (const pr of this.show.presets) { const k = v.focus[pr.id]; if (k && pr.kind === 'position') putFocus(pr, k); }
-    this.outOfRange = 0;              // (the way back puts each venue's own positions back)
+    this.note = newNote();            // (the way back puts each venue's own positions back)
     this.venueMade = this.madeFromSwapped();
     this.show.venue = v.id;
     this.engine.refresh();
@@ -5757,7 +5914,7 @@ class App {
   printMagicSheet() { return files.printMagicSheet(this); }
   exportPatchCsv() { return files.exportPatchCsv(this); }
   patchPlan(text: string): { items: PlanItem[]; problem: string } { return files.patchPlan(this, text); }
-  applyPatchPlan(items: PlanItem[]): { added: number; changed: number } { return files.applyPatchPlan(this, items); }
+  applyPatchPlan(items: PlanItem[]): { added: number; changed: number; said: string } { return files.applyPatchPlan(this, items); }
   exportCsv() { return files.exportCsv(this); }
   exportQxw(): Promise<string[]> { return files.exportQxw(this); }
   exportMvr() { return files.exportMvr(this); }

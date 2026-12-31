@@ -31,6 +31,10 @@
   let waved = $state('');
   const unservedKey = $derived(`${unserved.unis.join()}|${unserved.lights.length}`);
   const unservedText = $derived(uniRanges(unserved.unis));
+  // R57-10: one press moves them onto universes the box plays (addresses kept)
+  const servedTo = $derived((void unserved, app.servedMove()));
+  const servedSaid = $derived(servedTo ? [...new Set(servedTo.values())].sort((a, b) => a - b).join(servedTo.size === 2 ? ' and ' : ', ') : '');
+  function moveServed() { const said = app.moveToServed(); if (said) ui.toast(said, 7000, { label: 'Undo', run: () => app.undo() }); }
   const unservedCells = $derived(unserved.lights.some((f) => capsOf(app.modeOf(f.id)).cells > 1));
   // Lights on the wrong kind of port (R39-4): a pixel light on a universe the box sends out of a DMX
   // output (LED colours down a DMX line: the DMX lights there flash and move, fog and strobes too),
@@ -257,6 +261,7 @@
   <div class="note" role="status" data-testid="pixels-unserved">
     <Icon name="warn" />
     <span><b>No box plays universe {unservedText}</b>: {unserved.lights.length} light{unserved.lights.length === 1 ? '' : 's'} there get{unserved.lights.length === 1 ? 's' : ''} nothing ({someNames(unserved.lights.map((f) => f.name))}). Set a box's DMX output or pixel port to {unserved.unis.length > 1 ? 'them' : 'it'}, in the box's settings, or move those lights.{unservedCells ? " (A box on v1.0.293 or older doesn't say what its pixel ports listen to: update it.)" : ''}</span>
+    {#if servedTo}<button class="primary" onclick={moveServed}>Move them to {servedSaid} (what the box plays)</button>{/if}
     <button class="ghost" onclick={() => (waved = unservedKey)}>OK</button>
   </div>
 {/if}

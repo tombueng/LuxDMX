@@ -14,4 +14,11 @@ describe('several lights swapped at once', () => {
     expect(planAddresses(four, [], 10, 100)).toEqual({ p0: 100, p1: 110, p2: 120, p3: 130 });
     expect(planAddresses(four, [], 10, 495)).toEqual({ p0: 495, p1: -1, p2: -1, p3: -1 });
   });
+  it('lights not here tonight are not in the way (R57-4): 6 PARs into 8 channels from 1, the 2 absent ones at 25 and 29', () => {
+    const six = [1, 5, 9, 13, 17, 21].map((a, i) => ({ id: `p${i}`, universe: 0, address: a }));
+    const absent = [25, 29].map((address) => ({ universe: 0, address, channels: 4, absent: true }));
+    expect(planAddresses(six, absent, 8, 1)).toEqual({ p0: 1, p1: 9, p2: 17, p3: 25, p4: 33, p5: 41 });
+    // (here they'd block: the same lights present)
+    expect(planAddresses(six, absent.map((k) => ({ ...k, absent: false })), 8, 1).p3).toBe(-1);
+  });
 });

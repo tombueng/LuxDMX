@@ -129,8 +129,8 @@
 
   function use(name: string, moves: { id: string; to: number }[]) {
     if (!f) return;
-    app.setMode(f.id, name, moves);
-    app.toastUndo(`${f.name} now in ${name}${moves.length ? `; ${moves.length} light${moves.length === 1 ? '' : 's'} after it moved up` : ''}`);
+    const said = app.setMode(f.id, name, moves, true);
+    app.toastUndo(`${f.name} now in ${name}${moves.length ? `; ${moves.length} light${moves.length === 1 ? '' : 's'} after it moved up` : ''}${said ? `. ${said}` : ''}`);
   }
   const num = (e: Event) => (e.target as HTMLInputElement).valueAsNumber;
   const where = (i: number) => { if (!f) return ''; const w = channelAt(f, m, i); return isSplit(f, m) ? `${w.universe}.${w.at + 1}` : `${w.at + 1}`; };

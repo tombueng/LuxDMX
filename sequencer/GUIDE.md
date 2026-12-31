@@ -1333,8 +1333,28 @@ Three more demos come with their own room on the 3D stage:
   library's finder already looking for that model.
 - **Many lights for another model at once** (the design was made with generic profiles, the venue has
   four of a real one): select them, right-click, *Replace the 4 selected with…* One pick for all; each
-  keeps its address where the new one fits, or put them in a row from one address. A table shows now and
-  new before anything changes, names, places and looks stay, one Undo.
+  keeps its address where the new one fits, or put them in a row from one address, and **Universe** puts
+  them all on another one in the same step (empty: each stays on its own). Lights *not here tonight*
+  are never in the way: their addresses are free. A table shows now and new before anything changes,
+  names, places and looks stay, one Undo.
+- **What a swap to another model keeps** (the rental company brought other heads): a gobo goes over by
+  its name, not by its place on the wheel (Ring stays Ring on a wheel where it's the 7th slot; the same
+  for a second gobo wheel and a light's colour and effect programs), a shared preset's gobo too. A
+  channel set by number (a lamp or fan macro on *Control*) goes to the channel of the same name on the
+  new light, else to the one channel that does the same job. Positions go by their angle, also in a
+  position preset only a Live page button uses. The done screen of Replace (one light or several) says
+  **What to check in the looks**: gobos the new light hasn't (and which one plays instead), wheel
+  colours with no slot of that name (*Magenta: no slot on Other Spot 630, now UV*), channels set by
+  number with no match, positions past the new head's reach, and effects that move by a part of the
+  head's range on a head with another range (*17 % bigger*): **Move by the stage** there turns on
+  *Effects move every head the same way* (Set up lights), so a circle is as many degrees as before. Each
+  line says in how many cues. A swap from the light's own Patch tab, a CSV or a venue says the same in
+  its message.
+- **A corrected fixture file** (the maker fixed a wrong channel order): bring it in under My fixtures,
+  or open it in Add with *From a file*. When the show uses a type with the same id and other channels,
+  it says *Acme Par 18 in this show is older* with **Use the new one here**: every light of it gets the
+  new channels in place, modes by name, the values set by number go with their channel, one Undo. In
+  Add the other choice, **Add it next to it**, adds it as "Par 18 (2)" as before.
 - **Not here tonight** (the own PARs stay in the van, the venue has house PARs on their addresses):
   right-click the lights, *Not here tonight*. They stay in every look and effect, nothing goes out to
   them, their addresses are free (no clash with the house PARs), and they show dark and faded on the
@@ -2052,7 +2072,10 @@ Three more demos come with their own room on the 3D stage:
   A box tells the app what its ports listen on and only gets those universes. If a line under the
   top bar says "No box plays universe ...", the lights it names (any light, pixel or not) get
   nothing: set a pixel port or a DMX output to that universe, or move them; the patch check says it
-  too. A box on v1.0.293 or older doesn't say what its pixel ports listen on, and only gets its DMX
+  too. **Move them to 0 and 1 (what the box plays)** on that line does the moving: each universe no box
+  plays goes onto the lowest one the box plays that has no lights yet, every address kept, one Undo
+  (the designer's show made on universes 5 and 6, opened at a rented box that plays 0 to 3). Not enough
+  free universes there: no button. A box on v1.0.293 or older doesn't say what its pixel ports listen on, and only gets its DMX
   universes: update it.
   Add fixtures puts a new pixel light on the first free universes of the box's pixel port, and a
   DMX light on a DMX output. Pixel data on a universe a DMX output plays is said in red in the
@@ -2850,7 +2873,9 @@ Three more demos come with their own room on the 3D stage:
   (**Set the light to 5** over RDM, or move the patch to where the light is), any of the light's
   own modes to pick, Identify, and Name it. Several selected (Enter, or "Patch the 6 selected…" in the
   menu): a universe for all, addresses one after the other from a start (with a gap if you like),
-  names numbered; it says where the run ends and what it would sit on. A run that doesn't fit
+  names numbered, and when they're all one type a **Mode** for all (the 6 PARs into 8ch at the
+  rental: the run is worked out with the new mode's channels, the channels set by number go along by
+  name, one Undo with the rest); it says where the run ends and what it would sit on. A run that doesn't fit
   before 512 goes on to the next universe, whole lights, after what's patched there ("1 to 480 on
   universe 5, then universes 6 and 7"), like Add does: nothing is left dark past 512. With only a
   universe typed each light keeps its own address there, and the overlap with the lights already
@@ -3688,7 +3713,8 @@ that would share channels are said on their row. With a Groups column each light
 the groups it lists (new ones are made, the app's own groups aren't touched); without one the groups
 stay. A paperwork column fills in that field for every row (an empty cell clears it; "purpose
 DS wash to DS wash, area 3", "no gel"); without the column it stays. Lights that aren't in the file stay as they are. **Apply** is one step: Ctrl+Z takes the whole
-file back. Desks' own formats (MA2 XML, ChamSys, Avolites, Onyx) don't come in or go out; MVR and
+file back. A row that gives a light another model says what that did to its looks in the message after
+Apply (positions past the new head's reach, gobos not on it, and the rest of what a swap says above). Desks' own formats (MA2 XML, ChamSys, Avolites, Onyx) don't come in or go out; MVR and
 QLC+ do (above).
 
 **Rig costs and parts list** (Ctrl+K "costs", "bom" or "parts list"; the menu ⋯, top right; or

@@ -10,6 +10,7 @@
   import { readTypesFile, isTypesFile } from '../store/typesFile';
   import { importFixtureFile } from '../import/file';
   import type { FixtureType } from '../model/types';
+  import { typeLabel } from '../model/library';
   import { FILE_LIMITS, tooBig } from '../store/zipLimits';
 
   let { onclose }: { onclose: () => void } = $props();
@@ -44,6 +45,8 @@
     for (const t of ts) await app.forgetMyType(t.id);
     picked = [];
   }
+  let newer = $state.raw<FixtureType[]>([]);
+  function useNew(t: FixtureType) { const said = app.useNewType(t); newer = newer.filter((x) => x !== t); if (said) ui.toast(said, 8000, { label: 'Undo', run: () => app.undo() }); }
   async function bringIn() {
     const files = [...(input.files ?? [])];
     input.value = '';
@@ -62,6 +65,8 @@
     const before = new Set(app.myTypes.map((t) => t.id));
     const n = got.length ? await app.addMyTypes(got) : 0;
     const replaced = got.filter((t) => before.has(t.id)).length;
+    // (R57-8: one of them a newer version of a type this show uses: offered right here)
+    newer = got.filter((t) => app.olderType(t));
     if (n) ui.toast(`${n} fixture type${n === 1 ? '' : 's'} in My fixtures${replaced ? ` (${replaced} of them in place of the one of the same id here)` : ''}${notes.length ? `; put right: ${notes.slice(0, 2).join('; ')}` : ''}`, 7000);
     if (bad.length) err = bad.join('. ');
   }
@@ -73,6 +78,9 @@
     {#if offer.length}
       <p class="offer" role="status">"{app.typesOffer.show}" brought {offer.length === 1 ? `"${offer[0].model}"` : `${offer.length} fixture types`} of its own: in that show only. <button class="sm" onclick={() => void app.keepFileTypes()}>Keep in My fixtures</button></p>
     {/if}
+    {#each newer as t (t.id)}
+      <p class="offer" role="status">{typeLabel(t)} in this show is older than the one just brought in. <button class="sm primary" onclick={() => useNew(t)}>Use the new one here</button></p>
+    {/each}
     {#if app.brokenTypes.length}
       <p class="broken" role="status">{app.brokenTypes.length === 1 ? `"${app.brokenTypes[0].name}" is broken` : `${app.brokenTypes.length} are broken`} (from a damaged backup or file) and can't be used. <button class="sm" onclick={() => app.forgetBrokenTypes()}>Forget {app.brokenTypes.length === 1 ? 'it' : 'them'}</button></p>
     {/if}

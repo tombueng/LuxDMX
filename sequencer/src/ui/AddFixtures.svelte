@@ -410,7 +410,15 @@
     if (!f) return;
     err = '';                                   // (the last file's problem isn't this one's)
     const notes: string[] = [];
-    try { pick(app.addType(await importFixtureFile(f, notes))); } catch (e) {
+    try {
+      const t = await importFixtureFile(f, notes);
+      // (R57-8: a corrected file for a type this show uses: offered in its place, not as "(2)" next to it)
+      const old = app.olderType(t);
+      const how = old ? await ui.choose(`${typeLabel(old)} in this show is older`, `${f.name} has other channels or modes than the ${typeLabel(old)} your lights use. In its place, every light of it gets the new one and keeps what it does in the looks (one Undo).`, 'Use the new one here', 'Add it next to it') : null;
+      if (old && how === null) return;
+      if (how === 'ok') { ui.toast(app.useNewType(t), 8000, { label: 'Undo', run: () => app.undo() }); pick(old!.id); }
+      else pick(app.addType(t));
+    } catch (e) {
       // (a redirect: the light it points to, from the library; offline from this browser if it was kept)
       if (e instanceof FixtureRedirect) {
         const to = all.find((x) => x.source === 'ofl' && x.key === e.to && !x.via);
