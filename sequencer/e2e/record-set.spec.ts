@@ -72,7 +72,9 @@ const STEP = 0.2;
 // page plays what's due at its next frame (a moment it plays late is put where it would be by now,
 // its fade that far on), so it's waited for: the song's place moved on by the step. Then the box's
 // frame, once two reads of it agree (the output thread a frame behind the page), and read once more
-// in a short span of song time.
+// in a short span of song time. (In a fade they agree only now and then: a replay can go 2 s without
+// a sample there, see offSamples. Not waiting for it at all was worse: reads before the thread had
+// caught up, 2 runs in 4 red.)
 // (the real clock goes on while the wire settles: the song time before and after the read, the frame
 // is from somewhere in between)
 type Sample = [number, number[], number];
@@ -141,6 +143,13 @@ function offSamples(a: Sample[], b: Sample[], W = 0.05, TH = 40, N = 5, blink: [
     const near = [...a.filter(([u0, , u1]) => u0 <= t1 + W && u1 >= t0 - W), ...(before ? [before] : []), ...(after ? [after] : [])];
     let best = Infinity;
     for (const [, g] of near) best = Math.min(best, f.filter((v, c) => Math.abs(v - g[c]) > TH).length);
+    // none of A's within W, in a fade: A's frame for that moment, on the line between the one before
+    // and the one after (in a fade A's settle wait can go 2 s without a sample; B's one in the middle
+    // was off from both ends, R55-F2b: 180 between 255 and 0)
+    if (best >= N && before && after && !a.some(([u0, , u1]) => u0 <= t1 + W && u1 >= t0 - W)) {
+      const mb = (before[0] + before[2]) / 2, ma = (after[0] + after[2]) / 2, k = ma > mb ? Math.min(1, Math.max(0, ((t0 + t1) / 2 - mb) / (ma - mb))) : 0;
+      best = Math.min(best, f.filter((v, c) => Math.abs(v - (before[1][c] + (after[1][c] - before[1][c]) * k)) > TH).length);
+    }
     if (best !== Infinity && best >= N) bad.push(t0);
   }
   return bad;

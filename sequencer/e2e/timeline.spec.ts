@@ -272,17 +272,18 @@ test('scrubbing never fires anything: flames swept over many times stay off; pla
   await at(1);
   // the grab reaches down over the lanes: the playhead is what's under the pointer there, with its cursor
   expect(await page.evaluate(([x, y]) => { const el = document.elementFromPoint(x, y); return el?.classList.contains('playhead') ? getComputedStyle(el).cursor : el?.className; }, [x1 + 5, laneY])).toBe('ew-resize');
-  async function sweep(from: number, times: number) {
+  async function sweep(from: number, times: number, said = false) {
     await page.mouse.move(from + 3, laneY);
     await page.mouse.down();
+    // on stage, the first drag says the real lights follow it (and that the machines never fire).
+    // (Looked for as the drag starts: it stays 9 s, and the sweep took longer on a loaded machine)
+    if (said) await expect(page.locator('.toast')).toContainText('follow the playhead as you drag');
     for (let k = 0; k < times; k++) { await page.mouse.move(x8, laneY, { steps: 12 }); await page.mouse.move(x1, laneY, { steps: 12 }); }
     await page.mouse.move(x8, laneY, { steps: 12 });
     await page.mouse.up();
   }
-  await sweep(x1, 6);
+  await sweep(x1, 6, true);
   expect(Math.abs((await page.evaluate(() => (window as any).__luxdmx.timeline.position)) - 8)).toBeLessThan(0.3);
-  // on stage, the first drag says the real lights follow it (and that the machines never fire)
-  await expect(page.locator('.toast')).toContainText('follow the playhead as you drag');
   // while playing (from 8 s: the flame is behind it), swept back over it and let go after it again
   await page.locator('.transport').getByRole('button', { name: 'Play' }).click();
   await expect.poll(() => page.evaluate(() => (window as any).__luxdmx.timeline.playing)).toBe(true);

@@ -980,13 +980,20 @@ Blackout stays once, in the GO strip, with the lock's hold.
   frame 0.2 s past a cue after a reload sends that cue (red before: the cue before). Under load
   (vitest looping next to it): 1 red in 20 before, 4 in 25 with the probe in (it adds work), 1 in 20
   with the thread's part alone; 0 in 30 with both.
-- **The strobe's while in the replay test** (R55-F2b, `record-set.spec` R49-1, the test): a replay
-  had a single sample in it. Every sample stepped the clock 0.2 s and then waited for two reads of
-  the wire to agree, and in the strobe the wire changes ten times a second, so that wait alone ran
-  long on a loaded machine while the song went on. In that while a sample now takes no clock step
-  and doesn't wait for agreement, only the read with the song time round it (which is all the blink
-  comparison uses). Two samples or more in it are still required in each replay. Under load the old
-  way got 2 or 3 there in each of 6 replays (one fewer is red); now 16 to 41 in 8, 4 runs green.
+- **The strobe's while and the fades in the replay test** (R55-F2b, `record-set.spec` R49-1, the
+  test): a replay had a single sample in it. Every sample stepped the clock 0.2 s and then waited for
+  two reads of the wire to agree, and in the strobe the wire changes ten times a second, so that wait
+  alone ran long on a loaded machine while the song went on. In that while a sample now takes no
+  clock step and doesn't wait for agreement, only the read with the song time round it (which is all
+  the blink comparison uses). Two samples or more in it are still required in each replay. Under
+  load the old way got 2 or 3 there in each of 6 replays (one fewer is red); now 10 to 41 in 20.
+  The related runs then caught the same thing in a fade: replay A went 2.3 s without a sample (the
+  reads agree only now and then while every frame changes), B had one halfway (180 between A's 255
+  and 0) and it was off from both ends. Not waiting for agreement anywhere was worse (2 red in 4:
+  reads before the thread caught up, and many more halfway in fades). So the measure got it: where
+  none of A's samples is within 0.05 s, B is also held against A's frame for that moment on the line
+  between A's sample before and after (the saved reds: all off samples gone; the same replay a
+  second late still 37 to 40 off, the test wants more than 5). 6 in 6 green under load since.
 - **The 200 discs cost test** (R54-2, unit): one run of each cue, so a busy moment on one of them
   failed it. They take turns now over 12 pairs of 10 frame blocks and the middle pair decides
   (rim cue under 3x the whole-light cue plus 5 ms). A probe of 50 under load with two more test runs
@@ -1011,6 +1018,11 @@ Blackout stays once, in the GO strip, with the lock's hold.
   the phone runs above. They clicked and then waited 470 or 500 ms, so every click's own time
   (slow on a loaded machine) went into the gap. The taps go on a fixed beat from the first one now;
   4 in 4 green each since.
+- **The scrub's message** (found on the way, `timeline.spec` "scrubbing never fires anything", the
+  test): the *follow the playhead as you drag* message stays 9 s from the drag's start, and the
+  test looked for it after six sweeps over the lanes, which took longer than that on a loaded
+  machine (by then the load chip's own message had the free spot). It's looked for as the drag
+  starts now; 3 in 3 green.
 
 ## Weak hardware (review 52)
 
