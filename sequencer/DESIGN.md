@@ -1169,6 +1169,125 @@ played nothing yet still thought it had nothing to send and kept the boxes quiet
 counts the timed holds too (and Release all / another show clears them); a unit test starts quiet
 and wants the burst sent.
 
+## The rest of a song is a function of its time too (round 60, R59-1)
+
+Round 59 moved a take's hand presses onto the output thread. It left a list of things the page still
+played or worked out at its own frame. This round measured each of them with the tap
+(`src/song-pure.app.test.ts`, the rig shared with `replay-pure` in `src/replay.testkit.ts`): a
+programmed song (not a take), the same song followed from a MIDI clock and from MIDI timecode, and a
+cue list on its own, each played with the page's frames 25 ms apart, then 20 to 700 ms apart and
+then frozen for 2 s, the thread's frames compared at the same song time (or time since GO) to the ms.
+
+**The evidence, on master's code** (random spacing; the freeze only differs where a frame of it falls
+inside the curved bar):
+
+| what | how far off | where |
+|---|---|---|
+| a burst's start (Blinder, Strobe, fog) | 255, up to 150 ms late | the hold's `from` was the item's moment, but the thread only got it with the page's frame |
+| a take's tempo moments under a bar on the beat | a chase step (255) for the bar's length | the thread glided onto the page's beat (`steerBeats`), and the page put the show's tempo back at its next frame (`app.bpm`) |
+| the haze fader (haze on) | 102 for 0.6 s | the page put the level into `live` at its frame |
+| an effect bar's Speed and Size curves, FX speed moved on it | 255, the whole bar (also with the freeze: 20 stretches) | `fxOver` and `fxPhase` were the page's last frame's |
+| a list's level lane | 1 to 4 counts all song long | `levelOver` the same |
+| a song's own tempo (the beat, clock-followed songs) | single frames at step edges, 255 | the page's beat each frame, glided onto |
+| a song on a MIDI clock or timecode | all of the above | the thread only played its items in a stall |
+
+Numbers: programmed song 1013 of 2623 frames the same (148 stretches), freeze 2549 of 2639; MIDI
+clock 957 of 1573, timecode 953 of 1573. A cue list with a follow and a wait cue: 0 off already (the
+engine's follow-ons are by moment).
+
+**What changed.**
+- **Bursts on the thread.** It plays a burst like a take's flash: a timed hold from its moment for
+  its seconds (`ownTimed`, key `tl:<attr>`, the page's copy takes over by key). The values are one
+  function now (`engine/hands.ts burstValues`, also the page's and a render's). Machines too: the
+  hold ends at its moment by itself and the fog limit is the engine's, so nothing can stick on.
+- **What hangs off the song's place is worked out by the thread** for each of its own frames while it
+  plays the song (`songPlace`): the curves (`curvesAt`), how far a bar with a Speed curve has got
+  (`phasesAt`), the level lanes (`levelsAt`), and the beat when the song says it (its tempo, or a
+  take's tempo moments while the show's tempo counts). The page sends what it needs with the items
+  (`SongMeta`: tempo, parts, lanes, span, the show's tempo) and the tempo source (`tempo`, `beats`).
+  The page's own values are kept and come back when the thread stops owning the song (paused, held).
+  While the beat is the song's, the page's beat words and tempo aren't taken (`songBeat`).
+- **A take's tempo** is played on the thread (setBpm and the beat at its moment), and `app.bpm` is the
+  take's tempo while its song plays. Before, the page set it and put the show's tempo back at the next
+  frame, so the page and the wire ran at different tempos. User visible: the tempo shown is the
+  take's, and a Tap during the replay is overruled (GUIDE.md).
+- **The haze is an engine input** (`Engine.haze`, under `live`, paused by the engine's Blackout) and
+  the thread plays the haze fader item, rounded as `setHazeLevel` rounds.
+- **FX speed on a curved bar**: the thread's own move carries the bars' places at its moment (`ph`),
+  and a move by hand on the page takes them at the song's place at the press (`placeNow`), not at the
+  page's last frame.
+- **Songs on a clock from outside**: the page sends the clock's last word (`SongExt`: place, moment,
+  rate, `max`, `early`) with every word as it comes (`clockWord`, a background tab's late frames
+  don't hold it up) and the thread works out the song's place the same way `extNow` does: at most
+  `max` past the last word, so a clock that stops stops the song there too. With that the thread
+  plays such a song itself (`threadUntil` no longer says no for it). Determinism here is "same clock
+  words, same output". The words come through the page (Web MIDI is main thread only): a page that's
+  frozen hears no clock, and the song stands, as it did.
+- **Moments to the microsecond** (`toMicro`, page and thread): worked out from different frames or
+  clock words the sums' last bits differed, and a strobe burst ending right on a frame was on in one
+  replay and off in the other.
+
+After: 0 stretches off in all six runs (programmed, MIDI clock, timecode; random and freeze), and
+with the thread's own frames late by up to 300 ms each of its frames lies between the on-time
+replay's two around it. The curved chase near its bar's end steps faster than the strobe limit lets a
+light blink, so there the backstop holds lights in both replays (about one frame in ten, counted
+apart, see round 59).
+
+**Pyro (not changed, an open point).** A song's pyro moment is still fired by the page: its command
+reaches the thread at the page's frame. Measured on the thread alone (the page's frames G ms apart,
+three phases each): G = 25 fires every time, 20 ms after the moment; G = 60 and 90 fire 2 of 3
+(the third "late": asked for more than `PYRO_LATE_S` after its moment); G = 110 fires 1 of 3; G =
+150, 300, 700 never fire ("stalled", the R40-8 rule). So on a loaded page whether a shot fires depends
+on where the page's frame falls. The thread now knows up to where the song runs on by itself
+(`stop`), which was the reason it never fired one; firing a song's pyro there (with the window,
+Arm, Blind and the node writing last as they are) would make it a function of the song's time.
+That changes the safety model, so it's left for the owner to decide.
+
+**What still isn't a function of song time.** The strobe limit's backstop (round 59). A song
+followed from a clock whose `tempoSource` is `clock` (a MIDI clock's tempo): its beat is glided onto
+the clock's by the page (`alignBeat`), not checked here. Ableton Link isn't a clock source in this
+app (LuxDMX Link is the output), so there was nothing to check for it.
+
+**The e2e** `song-determinism.spec` plays such a programmed song twice at the real clock's pace and
+compares the taps the way `record-set.spec` does (the measure moved to `e2e/tap.ts`). Under load (a
+vitest loop beside it at nice 19, 4 workers) master's code was red 3 of 3: 1 to 6 stretches off in the
+curved bar and the beat bar (17.0, 18.0, 22.0, 27.9, 30.0 s and on, a chase step, 183 to 255), strobe
+limit holding 52 to 59 frames. This round's code: 3 of 4 green with 35 to 43 held; the fourth had one
+frame off at 32.031 s, and that was the measure: a chase lit PAR 1 right as its bar ended and the
+release faded it down, both between two of A's frames, and B had its frame on that fade (207 where A
+had 184 15 ms later, falling 1.5 counts a ms). `near` now takes a frame that lies on the line of A's
+two frames after it, or the two before, as on that fade; the saved replays pass with it, and the same
+replay 50 ms late is still off in 129 frames. With that, three more runs under the same load: 3 of 3
+green, 33 to 36 held.
+
+`record-set.spec` under the same load (one run) had one frame off in its 2-minute busk: 73.665 s, PAR 1
+dark in B, 204 in all of A's frames round it. The take's strobe flash ends there, and a blink of a
+light that can't strobe is `blinkOff(now - strobeFrom)`, a function of the song's time counted in
+frames: its next dark half began at about 73.662, a few ms before the flash let go. B had a frame in
+those few ms, A didn't (73.658 and 73.682). Both replays are right; the state lasted less than a frame,
+and the frames after it in B are the strobe limit holding the light (counted apart). Open: `near`
+can't tell such a sliver from a late step without knowing the flash's end, so a take whose strobe
+lets go right on a blink edge can still go red now and then.
+
+## Show them everywhere a swap is said, and an OFL file's maker (round 60, R58-1)
+
+- **What to check** in the message of a swap that's said in a toast (the light's Patch tab, its type or
+  mode; a venue; anything through `sayOutOfRange`) when one of its lines is about some cues: it opens
+  `ui.swapCheck` (ui/SwapCheck.svelte), the same `SwapReport` as Replace's done screen, Show them and
+  Move by the stage in it. A toast has one button, so What to check takes the place of Move by the stage
+  when both apply (the dialog has the other). Nothing about cues: as before.
+- **A CSV of the patch** returns the swap's lines with it (`applyPatchPlan(...).swap`, only when there
+  are some) and its dialog stays on them after Apply instead of closing; the toast with Undo still
+  comes. A step can't leave its note behind for the next one (round 57), so this is the only place
+  they can be shown.
+- **An Open Fixture Library .json keeps its maker.** The format has no maker field: the library keeps
+  it in the folder (`fixtures/<maker>/<fixture>.json`) and the site downloads it as
+  `<maker>_<fixture>.json`. A file came in as *Imported*, so `olderType`'s maker and model never found
+  the show's type. `import/file.ts oflMaker` looks it up in the shipped index: the file name as a key,
+  then the fixture part alone (one light of that key), then the model's name when only one maker has
+  it. Not found, or no index (offline before it was ever fetched): *Imported* as before. The index is
+  the app's own file, so this costs no network.
+
 ## Weak hardware (review 52)
 
 What a weak computer (an old 4 GB laptop, a Raspberry Pi 4, a cheap Android tablet) gets:
