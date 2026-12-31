@@ -137,6 +137,61 @@ test('save as file and open it again, with the format header', async ({ page }, 
   expect(again.fromTheFuture).toEqual({ keep: 'me' });
 });
 
+// R55-5 from the screen: More timing's Delay spread fans the delay over the cue's lights, In the
+// order of picks a group (its lights in reverse here); the card and Live's row read 0>1.5 + 0 s; on
+// the wire the last dimmer comes up first and the first last, about 0.5 s apart; 0 takes it out
+test('R55-5 Delay spread in More timing: in a group\'s order, said on the card and the Live row, one after the other on the wire', async ({ page }) => {
+  await openConnected(page);
+  await patch(page, 'gen-dimmer', 4, 0, 'Dim');
+  const lid = await page.evaluate(() => {
+    const a = (window as any).__luxdmx, ids = a.show.fixtures.map((f: any) => f.id);
+    a.show.groups.push({ id: 'back', name: 'Back to front', fixtures: [...ids].reverse() });
+    const l = a.newList('Fan');
+    const at = (v: number) => Object.fromEntries(ids.map((id: string) => [id, { intensity: v }]));
+    l.cues.push({ id: 's1', name: 'Dark', fade: 0, advance: { mode: 'manual' }, values: at(0) }, { id: 's2', name: 'Up', fade: 0, advance: { mode: 'manual' }, values: at(1) });
+    a.checkpoint(); a.markDirty(0);
+    return l.id as string;
+  });
+  const spread = () => page.evaluate((id) => (window as any).__luxdmx.show.cueLists.find((l: any) => l.id === id).cues[1].spread ?? null, lid);
+  await cues(page).nth(1).click();
+  await inspector(page).getByText('More timing').click();
+  const order = inspector(page).getByLabel('Delay spread order');
+  await expect(order).toHaveCount(0);                                  // (no spread: nothing to order)
+  await inspector(page).getByLabel('Delay spread', { exact: true }).fill('1.5');
+  await expect.poll(spread).toEqual({ delay: 1.5 });
+  await expect(order).toHaveValue('');                                 // the patch's order first
+  await expect(order.locator('option')).toHaveText(['the patch', 'Back to front']);
+  await order.selectOption({ label: 'Back to front' });
+  await expect.poll(spread).toEqual({ delay: 1.5, group: 'back' });
+  // the card says it, from-to as desks write it, and in words
+  const chip = cues(page).nth(1).locator('.chip', { hasText: '>' });
+  await expect(chip).toHaveText('0>1.5 + 0 s');
+  await expect(chip).toHaveAttribute('title', 'Fade 0 s, the lights one after the other after 0 to 1.5 s');
+  // on the wire: from dark, GO, Dim 4 first and Dim 1 last
+  await jumpTo(page, 0);
+  await expect.poll(() => channels(0, 4)).toEqual([0, 0, 0, 0]);
+  const t0 = Date.now();
+  await page.evaluate((id) => (window as any).__luxdmx.go(id), lid);
+  await expect.poll(() => channels(0, 4), { timeout: 6000 }).toEqual([255, 255, 255, 255]);
+  const ups: number[] = [];
+  for (let ch = 1; ch <= 4; ch++) ups.push((await history(0, ch)).find(([t, v]) => t >= t0 && v >= 128)![0]);
+  for (let k = 3; k > 0; k--) { expect(ups[k - 1] - ups[k]).toBeGreaterThan(350); expect(ups[k - 1] - ups[k]).toBeLessThan(700); }
+  // Live's row of the list says it too (run as a play: the made-up page shows the whole list)
+  await page.evaluate((id) => { const a = (window as any).__luxdmx; a.checkpoint(); a.show.cueLists.find((l: any) => l.id === id).play = true; a.markDirty(0); }, lid);
+  await page.locator('.top .modes').getByRole('tab', { name: 'Live' }).click();
+  const row = page.locator('.live li', { hasText: 'Up' }).locator('.fd');
+  await expect(row).toHaveText('0>1.5 + 0 s');
+  await expect(row).toHaveAttribute('title', 'fade 0 s, the lights one after the other after 0 to 1.5 s');
+  await page.locator('.top .modes').getByRole('tab', { name: 'Program' }).click();
+  // 0 takes it out: no order, the card plain again
+  await cues(page).nth(1).click();
+  if (!(await inspector(page).getByLabel('Delay spread', { exact: true }).isVisible())) await inspector(page).getByText('More timing').click();
+  await inspector(page).getByLabel('Delay spread', { exact: true }).fill('0');
+  await expect.poll(spread).toBeNull();
+  await expect(order).toHaveCount(0);
+  await expect(cues(page).nth(1).locator('.chip', { hasText: '>' })).toHaveCount(0);
+});
+
 test('a cue\'s own times: the colour at once, the head takes 4 s to get there (More timing)', async ({ page }) => {
   await openConnected(page);
   await patch(page, 'gen-mover16', 1, 0, 'Head');                     // pan 1 (+fine), dimmer 6, R 8, B 10

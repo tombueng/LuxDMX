@@ -329,3 +329,55 @@ test('R55-4: swap Gala red for Gala cyan in cues 2 to 3 only, wheel colours into
   await jumpGala(page, 2);
   await expect.poll(async () => (await channels(0, 40)).slice(30, 33)).toEqual([255, 0, 0]);
 });
+
+// R55-4's "like it" from the screen: the wheel blue typed into Par 2 in cues 1 and 4 isn't Gala blue
+// (a plain colour), but it's a blue like it: the box offers it with the count, the line above Swap
+// says what changes with and without it, and swapped they go cyan on the wire with Gala blue's own
+// use; a position preset has no such box
+test('R55-4 Swap with "And the plain colours like it": the count, what changes, cyan on the wire, one Ctrl+Z', async ({ page }) => {
+  await gala(page);
+  await page.evaluate(() => {
+    const a = (window as any).__luxdmx, l = a.show.cueLists.find((x: any) => x.name === 'Gala'), p2 = a.show.fixtures[3].id;
+    l.cues.push({ ...JSON.parse(JSON.stringify(l.cues[2])), id: 'g4', name: 'Awards' });
+    l.cues[0].values[p2].color = { r: 0.1, g: 0.2, b: 0.9 }; l.cues[3].values[p2].color = { r: 0.1, g: 0.2, b: 0.9 };
+    a.checkpoint();
+  });
+  await tab(page, 'Presets');
+  // (a position preset: nothing to be like)
+  await tile(page, 'Spot front').click({ button: 'right' });
+  await menuItem(page, 'Swap for another in the cues…').click();
+  const pos = page.getByRole('dialog', { name: 'Swap Spot front for another preset' });
+  await expect(pos.getByRole('checkbox')).toHaveCount(0);
+  await pos.getByRole('button', { name: 'Cancel' }).click();
+  await tile(page, 'Gala blue').click({ button: 'right' });
+  await menuItem(page, 'Swap for another in the cues…').click();
+  const dlg = page.getByRole('dialog', { name: 'Swap Gala blue for another preset' });
+  await dlg.getByLabel('Swap it for').selectOption({ label: 'Gala cyan' });
+  const like = dlg.getByRole('checkbox', { name: /And the plain colours like it/ });
+  await expect(like).not.toBeChecked();
+  await expect(dlg.locator('label.ck')).toHaveText('And the plain colours like it (2: a wheel colour within 20° of its hue)');
+  await expect(dlg.locator('[data-said="swap"]')).toHaveText('1 cue change: 1 light. The others keep Gala blue.');
+  await like.check();
+  await expect(dlg.locator('[data-said="swap"]')).toHaveText('2 cues change: 2 lights, 2 of them plain colours. The others keep Gala blue.');
+  // (only cue 4: its one plain blue)
+  await dlg.getByLabel('From cue').fill('4'); await dlg.getByLabel('From cue').press('Tab');
+  await dlg.getByLabel('To cue').fill('4'); await dlg.getByLabel('To cue').press('Tab');
+  await expect(dlg.locator('label.ck')).toContainText('(1: a wheel colour');
+  await expect(dlg.locator('[data-said="swap"]')).toHaveText('1 cue change: 1 light, 1 of them plain colours. The others keep Gala blue.');
+  // every cue again, and swapped
+  await dlg.getByRole('radio', { name: 'Every cue' }).check();
+  await dlg.getByRole('button', { name: 'Swap' }).click();
+  await expect(page.locator('.toast')).toContainText('"Gala blue" swapped for "Gala cyan"');
+  const pars = async () => (await channels(0, 40)).slice(30, 37);
+  await jumpGala(page, 0);
+  await expect.poll(pars).toEqual([0, 204, 255, 255, 0, 204, 255]);       // both Pars cyan in cue 1
+  await jumpGala(page, 3);
+  // cue 4's plain blue cyan too, its Gala red stays (both at once: Par 2 alone is cyan in cue 1 as well)
+  await expect.poll(pars).toEqual([255, 0, 0, 255, 0, 204, 255]);
+  await page.locator('body').press('Control+z');
+  await jumpGala(page, 0);
+  await expect.poll(pars).toEqual([0, 0, 255, 255, 25, 51, 230]);
+  await jumpGala(page, 3);
+  await expect.poll(pars).toEqual([255, 0, 0, 255, 25, 51, 230]);
+});
+
