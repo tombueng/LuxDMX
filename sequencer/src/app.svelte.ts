@@ -170,6 +170,8 @@ const BLIND_TOAST = 'Connected. You are blind';
 const TAKE_BACK_S = 3;            // taking the box back fades the master in from dark over this (R32-2)
 const NO_OVER: Record<string, Record<string, number>> = {};
 const NO_LEVELS: Record<string, number> = {};
+// (a frame this late since the song last played what was due plays it first: app.frame, R55-F2a)
+const SONG_LATE_MS = 100;
 const NO_PHASE: Record<string, { s: number; b: number; held?: boolean }> = {};
 const NO_GHOST: Record<string, Values> = {};
 // where the winches were last sent armed (held there over a reload): { "fixture:hoist": { v: byte,
@@ -1846,6 +1848,12 @@ class App {
   private saidBroken = new Set<string>();
   private beatSyncAt = 0;
   private frame() {
+    // A frame that comes late (0.1 s and more since the song last played what was due, as the output
+    // thread's SONG_STALL): the song plays what it passed meanwhile before this frame is worked out
+    // and goes out, from here or from the thread, each at its own moment as always. At its usual
+    // place, after the output, the first frame after a crash and Reload (the app drawn 2 s after the
+    // song was put back, on a loaded machine) sent the cue from before into the next one (R55-F2a).
+    if (this.timeline.playing && performance.now() - this.songTickAt >= SONG_LATE_MS) this.songTick();
     // (a look changed off stage: only Program shows it, and it ends when the look is gone)
     if (this.unseen && !this.unseen.fresh && !this.unseenCue) this.leaveUnseen();
     this.swapUnseen(this.view === 'program');
@@ -2023,8 +2031,7 @@ class App {
     if (showNow && shows && frames) { this.uiN = 0; this.shownRev = this.rev; this.publish(shows.stage, shows.look, frames); }
     this.remote.tick(t);
     this.takes.frame();
-    this.timeline.tick();
-    this.songToThread();
+    this.songTick();
     this.pyro.frame();
     if (t - this.schedAt > 5000) { this.schedAt = t; this.runSchedule(); }
     this.savePlayback(t);
@@ -5895,8 +5902,12 @@ class App {
   }
   // The song as the output thread needs it to step the song's items itself while this page is
   // stalled (R40-8): its items as played, where the song is at this engine moment and how fast it
-  // runs, and up to where this page has done what's due. Every frame while it plays.
-  private songToThread() {
+  // runs, and up to where this page has done what's due. Every frame while it plays, and at once when
+  // a reload or a crash put it back (app/resume.svelte.ts).
+  // the song's own frame: what's due on it played, then where it is to the thread
+  private songTickAt = -1e9;
+  private songTick() { this.songTickAt = performance.now(); this.timeline.tick(); this.songToThread(); }
+  songToThread() {
     const P = this.timeline, tl = this.show.timeline;
     this.thread.song(P.playing && tl?.items.length ? { run: P.runs, seg: P.segment, playing: true, pos: P.clock, at: this.engine.now(), rate: P.rate, done: P.clock, items: tl.items, played: () => playedItems(tl) } : null);
   }
