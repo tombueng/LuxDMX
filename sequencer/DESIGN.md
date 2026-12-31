@@ -1313,6 +1313,43 @@ A desk programmer with one day for 60 cues. What changed and why:
   old colour until the next GO while the screen showed the new one. Now a refresh always sends what
   changed first (output/host.svelte.ts), so the screen and the wire can't disagree there.
 
+## The rental company swapped the lights (review 57)
+
+A show programmed on one model, played on another. What changed and why:
+
+- **A slot goes by its name.** A gobo is stored as its slot's place in the wheel's list (types.ts):
+  that's what makes it a fraction the engine and the output thread read the same way, so it stays.
+  But on another wheel the same place is another picture, and nobody is told. So a swap
+  (`retype` -> `noteLooks`, model/swapFit.ts) looks the slot's label up on the new wheel (case and
+  spaces folded) and writes that place; same for a second gobo wheel and the colour and effect
+  program channels. No slot of that name: the value stays (something plays) and it's said. A
+  shared preset gets this light's own value where its slot moved, as positions do; a light's own
+  preset values are converted first so a value just made is never converted twice.
+- **Channels set by number follow their channel on another model too.** `channelMap` was only run
+  for another mode of the same type. Across types it now runs as well: by name and job, else the
+  one channel with that job. The ones with nowhere to go are counted and named.
+- **Every shared position preset is converted.** Only presets a cue or the programmer referred to
+  were, so a Live page busk button landed 31 degrees off. Converting all of them costs a per-head
+  entry in presets nobody may use; that's cheap and the alternative was wrong.
+- **One note per step.** What a swap changed (gobos, wheel colours, dropped raw values, positions
+  past reach, effects by range) collects in `app.note` and is begun again in `checkpoint()`, the
+  start of every step. A CSV swallowed the positions count and the next unrelated swap said it;
+  now a count can't outlive its step, and the CSV, the Patch tab, Patch N, Replace (its done
+  screen) and a venue say their own.
+- **Effects by range are said, not rescaled.** An effect's size is a part of each head's range
+  unless *Effects move every head the same way* is on, and an effect is shared by heads of several
+  models. Scaling its size for one would change it for the others. So the swap says it (*17 %
+  bigger*) and offers the switch that already exists (stageMoves), one Undo.
+- **A corrected type replaces the show's in place.** A type brought in with the id of one the show
+  uses and other modes is offered as *Use the new one here*, which is `saveType` (the Edit fixture
+  type path: modes by name, raw values by `channelMap`). Adding it as "(2)" kept the wrong one, and
+  Replace onto it dropped the raw values because it was another type id.
+- **Unplayed universes move by a pure rule** (`moveOnto`): each onto the lowest universe a ready
+  box plays with no other lights, in order, addresses kept. Not enough room: no button, rather than
+  a half move.
+- **Absent lights are out of every address plan.** `planAddresses` skips `absent` itself, so the
+  pure function is right and Replace agrees with Patch N and the single Replace.
+
 ## Browser extras
 
 - Web MIDI: a cheap MIDI fader box becomes a desk (and covers the old MIDI request, #20). Not on
