@@ -308,7 +308,8 @@ export function patchPlan(app: App, text: string): { items: PlanItem[]; problem:
 
 // (`said`: what the type changes in it did to the looks, positions past a new head's reach and the
 // rest of a swap's note, R57-5: it was swallowed here and turned up on the next swap)
-export function applyPatchPlan(app: App, items: PlanItem[]): { added: number; changed: number; said: string } {
+// (`swap`: the same, its lines with the cues they're about, for Show them; round 60, R58-1)
+export function applyPatchPlan(app: App, items: PlanItem[]): { added: number; changed: number; said: string; swap?: ReturnType<App['swapSaid']> } {
   const todo = items.filter((it) => it.kind === 'new' || it.kind === 'change');
   if (!todo.length || app.guest.refuse('patch')) return { added: 0, changed: 0, said: '' };
   app.checkpoint();
@@ -354,7 +355,7 @@ export function applyPatchPlan(app: App, items: PlanItem[]): { added: number; ch
   if (added) app.aimStandard();
   app.engine.refresh();
   app.markDirty(0);
-  return { added, changed, said };
+  return { added, changed, said, ...(swap.lines.length ? { swap } : {}) };
 }
 
 // (as this browser writes numbers: a German one gets ';' and 2,5; with the byte-order mark a

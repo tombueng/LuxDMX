@@ -2659,7 +2659,10 @@ class App {
   private sayOutOfRange(quiet = false) {
     const r = this.swapSaid();
     const said = [...r.lines.map((l) => l.text), r.made].filter(Boolean);
-    if (said.length && !quiet) ui.toast(said.join('. '), 12000, r.stage ? { label: 'Move by the stage', run: () => this.moveByStage() } : undefined);
+    // (lines about some cues: What to check opens them with Show them, as Replace's done screen has
+    // them, Move by the stage in it too; round 60, R58-1)
+    const check = r.lines.some((l) => l.ids.length) ? { label: 'What to check', run: () => (ui.swapCheck = r) } : undefined;
+    if (said.length && !quiet) ui.toast(said.join('. '), 12000, check ?? (r.stage ? { label: 'Move by the stage', run: () => this.moveByStage() } : undefined));
     return r;
   }
   // R57-6: effects go by the stage from now on (settings.stageMoves, Set up lights has it too): the
@@ -5962,7 +5965,7 @@ class App {
   printMagicSheet() { return files.printMagicSheet(this); }
   exportPatchCsv() { return files.exportPatchCsv(this); }
   patchPlan(text: string): { items: PlanItem[]; problem: string } { return files.patchPlan(this, text); }
-  applyPatchPlan(items: PlanItem[]): { added: number; changed: number; said: string } { return files.applyPatchPlan(this, items); }
+  applyPatchPlan(items: PlanItem[]): { added: number; changed: number; said: string; swap?: { lines: SwapLine[]; made: string; stage: boolean } } { return files.applyPatchPlan(this, items); }
   exportCsv() { return files.exportCsv(this); }
   exportQxw(): Promise<string[]> { return files.exportQxw(this); }
   exportMvr() { return files.exportMvr(this); }

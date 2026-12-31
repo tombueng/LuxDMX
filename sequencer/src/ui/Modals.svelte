@@ -27,6 +27,7 @@
     Welcome: lazy(() => import('./Welcome.svelte')),
     MyLights: lazy(() => import('./MyLights.svelte')),
     ReplaceMany: lazy(() => import('./ReplaceMany.svelte')),
+    SwapCheck: lazy(() => import('./SwapCheck.svelte')),
     Gallery: lazy(() => import('./Gallery.svelte')),
     RigCheck: lazy(() => import('./RigCheck.svelte')),
     PyroPanel: lazy(() => import('./PyroPanel.svelte')),
@@ -108,6 +109,7 @@
 {#if ui.setUp}<Lazy of={L.SetUpLights} modal ids={ui.setUp} onclose={() => (ui.setUp = null)} />{/if}
 {#if ui.panTiltFind}<Lazy of={L.PanTiltFinder} modal id={ui.panTiltFind} onclose={() => (ui.panTiltFind = null)} />{/if}
 {#if ui.replace}<Lazy of={L.ReplaceLight} modal id={ui.replace} onclose={() => (ui.replace = null)} />{/if}
+{#if ui.swapCheck}<Lazy of={L.SwapCheck} modal said={ui.swapCheck} onclose={() => (ui.swapCheck = null)} />{/if}
 {#if ui.replaceMany}<Lazy of={L.ReplaceMany} modal ids={ui.replaceMany} onclose={() => (ui.replaceMany = null)} />{/if}
 {#if ui.patchMany}<Lazy of={L.PatchMany} modal ids={ui.patchMany} onclose={() => (ui.patchMany = null)} />{/if}
 {#if ui.noteBox && !app.locked}<Lazy of={L.NoteBox} modal at={ui.noteBox.at} onclose={() => (ui.noteBox = null)} />{/if}

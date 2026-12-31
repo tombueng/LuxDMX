@@ -50,6 +50,27 @@ export async function importFixtureFile(file: File, notes?: string[]): Promise<F
   const to = (j as { redirectTo?: unknown } | null)?.redirectTo;
   if (typeof to === 'string' && to.includes('/')) throw new FixtureRedirect(to, typeof j.name === 'string' ? j.name : file.name, (j as { reason?: string }).reason);
   if (!j || typeof j !== 'object' || typeof j.name !== 'string' || !Array.isArray(j.modes)) throw new Error('this JSON is not an Open Fixture Library fixture');
-  const key = `user/${file.name.replace(/\.json$/i, '')}`;
-  return readFixture(() => ({ ...fromOfl(key, j, 'Imported'), source: 'user', ref: file.name }), file.name, 'Open Fixture Library', notes);
+  const key = `user/${file.name.replace(/\.json$/i, '')}`, maker = await oflMaker(file.name, j.name);
+  return readFixture(() => ({ ...fromOfl(key, j, maker), source: 'user', ref: file.name }), file.name, 'Open Fixture Library', notes);
+}
+
+// An Open Fixture Library file doesn't say its maker: the library keeps it in the folder's name
+// (fixtures/acme/par-18.json), and the site saves it as acme_par-18.json. So it's looked up in the
+// library's index shipped with the app: by the file's name (maker_fixture or fixture, one light of that
+// name), else by the model's name when only one maker has it. Neither, or the index not there:
+// "Imported", as before. With its maker a corrected file of a type in use is found by maker and model
+// (App.olderType) and can be put in its place (round 60, R58-1).
+export async function oflMaker(fileName: string, model: string): Promise<string> {
+  try {
+    const { loadCatalog } = await import('../library/catalog');
+    const ofl = (await loadCatalog()).filter((e) => e.source === 'ofl');
+    const base = fileName.replace(/\.json$/i, '').toLowerCase(), cut = base.indexOf('_');
+    const byKey = (k: string) => ofl.find((e) => (e.via?.key ?? e.key) === k)?.manufacturer;
+    const fold = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, ' ').trim();
+    const one = (hits: { manufacturer: string }[]) => { const m = [...new Set(hits.map((e) => e.manufacturer))]; return m.length === 1 ? m[0] : undefined; };
+    return (cut > 0 ? byKey(`${base.slice(0, cut)}/${base.slice(cut + 1)}`) : undefined)
+      ?? one(ofl.filter((e) => (e.via?.key ?? e.key).endsWith(`/${base}`)))
+      ?? one(ofl.filter((e) => fold(e.name) === fold(model)))
+      ?? 'Imported';
+  } catch { return 'Imported'; }
 }
