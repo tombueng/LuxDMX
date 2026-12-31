@@ -13,7 +13,21 @@ export async function startWhereTestsDo(on: Page | BrowserContext) {
   await on.addInitScript(() => { try { Object.defineProperty(Navigator.prototype, 'wakeLock', { configurable: true, get: () => ({ request: async () => ({ released: false, type: 'screen', release: async () => {}, addEventListener() {}, removeEventListener() {} }) }) }); } catch { /* */ } });
   await on.addInitScript(() => { try { if (!localStorage.getItem('luxdmx.seq.startwith')) localStorage.setItem('luxdmx.seq.startwith', JSON.stringify({ v: 1, data: 'last' })); if (!localStorage.getItem('luxdmx.seq.gl')) localStorage.setItem('luxdmx.seq.gl', JSON.stringify({ v: 1, data: 'fast' })); } catch { /* storage blocked */ } });
 }
-export const test = base.extend<{ pageErrors: void }>({
+export const test = base.extend<{ pageErrors: void; ownContexts: void }>({
+  // A phone or a second laptop a test opens with browser.newContext and closes at its end: a test
+  // that fails before that left it open for the rest of the run (the browser lives as long as the
+  // worker), and its phone page went on knocking on the shared fake box with its old code. Closed
+  // here whatever happened (R47-F1: round32 R32-13 counted one as a second phone guessing, caught
+  // after a red remote.spec in the same run). (After the test's own context, so that one isn't in it.)
+  ownContexts: [async ({ browser, context }, use) => {
+    void context;
+    const made: BrowserContext[] = [], newContext = browser.newContext;
+    browser.newContext = async (...a: Parameters<typeof newContext>) => { const c = await newContext.apply(browser, a); made.push(c); return c; };
+    try { await use(); } finally {
+      browser.newContext = newContext;
+      for (const c of made) await c.close().catch(() => { /* closed already */ });
+    }
+  }, { auto: true }],
   pageErrors: [async ({ page }, use) => {
     // (the tests start where they always did, on the last show: a visit otherwise opens the demo,
     // e2e/intro.spec.ts. A test's own init script can take this away again)

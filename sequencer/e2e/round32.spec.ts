@@ -192,6 +192,9 @@ test('R32-13 someone trying codes on the phone remote is seen on the laptop: tha
   // (at least these 5: in a full run a phone page left from an earlier test can still knock with
   // its old code on the shared fake box, and that one counts too)
   await expect(warnRow(page).filter({ hasText: 'guessing' })).toContainText(/Someone is guessing the phone remote's code: ([5-9]|\d\d+) wrong codes/);
+  // (when it's more than these 5: whose, so a red run says which page it was, R47-F1)
+  const others = await app(page, (a) => (a.remote.wrong as { rid: string; code: string }[]).filter((w) => w.rid !== 'g1'));
+  if (others.length) { test.info().annotations.push({ type: 'other phones', description: JSON.stringify(others) }); console.log(`other phones guessing: ${JSON.stringify(others)}`); }
   for (let i = 0; i < 12; i++) guess(String(3000 + i), `x${i}`);
   await expect(warnRow(page).filter({ hasText: 'No new phone' })).toContainText('No new phone gets in for 1 min (the ones in stay)');
   await warnRow(page).filter({ hasText: 'No new phone' }).getByRole('button', { name: 'New code' }).click();

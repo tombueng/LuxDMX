@@ -111,7 +111,11 @@ test('a phone plays the live page: the same buttons, taps, GO, blackout, a fader
   await appState(page, (a) => { a.show.settings.bpm = 90; });
   const tap = phoneTile(phone, 'Tap');
   await tap.scrollIntoViewIfNeeded();
-  for (let i = 0; i < 4; i++) { await tap.click(); await phone.waitForTimeout(470); }
+  // (on a fixed beat from the first tap: a wait after each click put the click's own time in between,
+  // and on a loaded machine four taps "500 ms apart" came 570 ms apart, 105 BPM)
+  await tap.hover();
+  const t0 = Date.now();
+  for (let i = 0; i < 4; i++) { await phone.waitForTimeout(Math.max(0, t0 + i * 500 - Date.now())); await tap.click(); }
   await expect.poll(() => appState(page, (a) => a.show.settings.bpm)).toBeGreaterThan(110);
   expect(await appState(page, (a) => a.show.settings.bpm)).toBeLessThan(135);
   // (review 21) a tap counts as the finger comes down: held long, or sliding off a little, it
@@ -363,6 +367,8 @@ test('a phone on a locked staff page of looks: just the looks, no GO or Back, Bl
   await page.waitForTimeout(400);
   expect(await page.evaluate(() => { const a = (window as any).__luxdmx; return a.engine.status(a.show.cueLists[0].id).index; })).toBe(before);
   void dlg;
+  // (left open, this phone knocked with its old code on every later test's laptop: R47-F1)
+  await phone.context().close();
 });
 
 // The phone says what the laptop sends: on stage or blind, and whether its machines are armed;

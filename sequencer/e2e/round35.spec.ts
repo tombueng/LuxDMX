@@ -145,7 +145,11 @@ async function phoneFor(browser: Browser, code: string) {
 }
 async function phoneTaps(phone: Page, ms: number, n = 5) {
   const t = phone.locator('#grid .tile', { hasText: 'Tap' }).first();
-  for (let i = 0; i < n; i++) { await t.click(); await phone.waitForTimeout(ms); }
+  // (on a fixed beat: a wait after each click let a loaded machine's slow clicks drag the tempo down)
+  await t.hover();
+  const t0 = Date.now();
+  for (let i = 0; i < n; i++) { await phone.waitForTimeout(Math.max(0, t0 + i * ms - Date.now())); await t.click(); }
+  await phone.waitForTimeout(ms);
 }
 const midiIn = (page: Page) => page.addInitScript(() => {
   const input: any = { name: 'DJ software', onmidimessage: null };
