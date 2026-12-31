@@ -179,12 +179,15 @@ test('a take goes on while the window gets narrower (1400 to 1000 px): the REC c
   await videoSize(page, 'shown');
   await s3.getByRole('button', { name: 'Record a video' }).click();
   await expect.poll(() => recorded(page), { timeout: 10000 }).toBeGreaterThanOrEqual(1);
-  expect(await page.evaluate(() => !!(window as any).__stage3d.take())).toBe(true);
+  // (the stage's test hook marked: the same one after the resize is the same stage, never built again)
+  expect(await page.evaluate(() => { const h = (window as any).__stage3d; h.mark = 'before'; return !!h.take(); })).toBe(true);
   await page.setViewportSize({ width: 1000, height: 900 });
   const at = await recorded(page);
   await expect.poll(() => recorded(page), { timeout: 10000 }).toBeGreaterThanOrEqual(at + 2);
-  expect(await page.evaluate(() => !!(window as any).__stage3d?.take())).toBe(true);
+  expect(await page.evaluate(() => { const h = (window as any).__stage3d; return h ? { mark: h.mark, take: !!h.take() } : null; })).toEqual({ mark: 'before', take: true });
   const dl = await stop(page);
   expect(dl.suggestedFilename()).toMatch(/\.(webm|mp4)$/);
-  expect(await page.evaluate(() => (window as any).__stage3d.take())).toBeNull();
+  // then the layout catches up with the window (the tablet's): a new stage there, with no take. Its
+  // hook comes once it's built, a while on a loaded machine (R57-F2: read before that, it was undefined)
+  await expect.poll(() => page.evaluate(() => { const h = (window as any).__stage3d; return h ? `${h.mark ?? 'new'} ${h.take() === null ? 'no take' : 'take'}` : 'building'; }), { timeout: 15000 }).toBe('new no take');
 });

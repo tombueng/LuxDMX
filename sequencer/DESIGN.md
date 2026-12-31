@@ -1039,6 +1039,16 @@ Blackout stays once, in the GO strip, with the lock's hold.
   The test clears the message first now and checks every frame of the drop-in: red every time on the
   old CSS. Under load: 0 red in 15 before (the old test, alone: it had to miss the old message by
   luck), 10 in 10 green after.
+- **The take over a resize** (R57-F2, `stage3d-video.spec` "a take goes on while the window gets
+  narrower", the test): the stage isn't built again on a resize while a take runs (`ui.recording`
+  holds the layout), so a real recording goes on. The red run's error was at the column of the
+  last read, after Stop (`__stage3d.take()` at 1:24 of the evaluated function; the reads before it
+  have `!!` in front): Stop lets the layout catch up with the 1000 px window (the tablet's), the
+  desktop stage goes, its hook with it, and the tablet's stage is built (a dynamic import and a scene)
+  before it sets its own. On a loaded machine the read fell in between. The test marks the hook
+  before the resize, checks the same one is there with the take after it (the same stage, never
+  rebuilt), and after Stop waits for the new stage's hook with no take on it. Under load: 0 red in 12
+  before (a 1.5 min test), see the after-runs below.
 
 ## Weak hardware (review 52)
 
