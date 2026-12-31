@@ -69,7 +69,7 @@
     {:else}
       <p>Set the new lights to these addresses{t && t.modes.length > 1 ? `, mode ${mode}` : ''}{universe !== null ? `, universe ${universe}` : ''}:</p>
       <table><tbody>{#each lights as f (f.id)}<tr><td>{f.name}</td><td><b>{done[f.id]}</b></td></tr>{/each}</tbody></table>
-      <SwapReport {said} />
+      <SwapReport {said} onshow={onclose} />
       <div class="row end"><button onclick={() => { app.undo(); onclose(); }}>Undo</button><button class="primary" onclick={onclose}>Done</button></div>
     {/if}
   </div>

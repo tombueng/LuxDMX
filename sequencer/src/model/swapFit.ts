@@ -6,7 +6,7 @@
 // place is another gobo: Ring was the 3rd of 5 on one head and Dots the 3rd on the other. Here the
 // slot's label is looked up on the new wheel (case and spaces folded) and its place there is the new
 // value. No slot of that name: the value stays, and the swap says which gobo that is now.
-import type { Channel, Color, FixtureMode } from './types';
+import type { Channel, Color, FixtureMode, Values } from './types';
 
 // the channels picked by their ranges' place (render.ts SLOTTED), and what a person calls them
 export const BY_NAME = ['gobo', 'gobo2', 'colorMacro', 'effectMacro'] as const;
@@ -32,6 +32,24 @@ export function slotByName(from: Channel | undefined, to: Channel | undefined, x
   const j = b.findIndex((r) => fold(r.label) === fold(label));
   if (j >= 0) return { x: b.length > 1 ? +(j / (b.length - 1)).toFixed(6) : 0, label, found: true, now: b[j].label };
   return { x, label, found: false, now: b[slotAt(b, x)].label };
+}
+
+// One light's values made on another model, for one of this one's (Bring in, R57-F1): gobos, a second
+// gobo wheel and the program channels by their slot's name, as a swap does (app.svelte.ts noteLooks).
+// What has no slot of that name keeps its value and goes into `n` (`cue`: the cue it's in).
+export function slotsAcross(v: Values, from: FixtureMode | undefined, to: FixtureMode | undefined, n: SwapNote, model: string, cue?: string) {
+  if (!from || !to || from === to) return;
+  for (const a of BY_NAME) {
+    const x = v[a];
+    if (typeof x !== 'number') continue;
+    const m = slotByName(chOf(from, a), chOf(to, a), x);
+    if (!m) continue;
+    n.model = model;
+    if (m.found) { n.gobosFound.add(fold(m.label)); v[a] = m.x; continue; }
+    const g = n.gobos.get(m.label) ?? { now: m.now, cues: new Set<string>() };
+    if (cue) g.cues.add(cue);
+    n.gobos.set(m.label, g);
+  }
 }
 
 // the colour wheel slot a colour lands on (render.ts nearestSlot), by its label
@@ -61,7 +79,8 @@ export interface SwapNote {
 }
 export const newNote = (): SwapNote => ({ model: '', gobos: new Map(), gobosFound: new Set(), colours: new Map(), rawDropped: new Map(), rawKept: 0, beyond: 0, effects: { lights: new Set(), pct: new Set(), model: '' } });
 
-export interface SwapLine { key: 'gobo' | 'colour' | 'raw' | 'beyond' | 'effects'; text: string; cues: number }
+// (ids: the cues the line is about, for Show them, R57-F1; cues: how many)
+export interface SwapLine { key: 'gobo' | 'colour' | 'raw' | 'beyond' | 'effects'; text: string; cues: number; ids: string[] }
 const inCues = (n: number) => (n ? ` (${n} cue${n === 1 ? '' : 's'})` : '');
 const list = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}` : xs[0] ?? '');
 // the note as lines a person reads: what to check after the swap
@@ -69,18 +88,18 @@ export function swapLines(n: SwapNote, names: (ids: string[]) => string = (ids) 
   const out: SwapLine[] = [];
   const on = n.model || 'the new light';
   const goboCues = new Set([...n.gobos.values()].flatMap((g) => [...g.cues]));
-  if (n.gobos.size) out.push({ key: 'gobo', cues: goboCues.size, text: `Gobos${n.gobosFound.size ? `: ${n.gobosFound.size} found by name` : ''}${n.gobosFound.size ? '; ' : ': '}${list([...n.gobos].map(([l, g]) => `${l} isn't on ${on} (now ${g.now})`))}${inCues(goboCues.size)}` });
-  else if (n.gobosFound.size) out.push({ key: 'gobo', cues: 0, text: `Gobos: all ${n.gobosFound.size} found on ${on} by name` });
-  for (const [l, c] of n.colours) out.push({ key: 'colour', cues: c.cues.size, text: `${l}: ${c.gone ? `no slot on ${on}, now` : 'lands on'} ${c.now}${inCues(c.cues.size)}` });
+  if (n.gobos.size) out.push({ key: 'gobo', cues: goboCues.size, ids: [...goboCues], text: `Gobos${n.gobosFound.size ? `: ${n.gobosFound.size} found by name` : ''}${n.gobosFound.size ? '; ' : ': '}${list([...n.gobos].map(([l, g]) => `${l} isn't on ${on} (now ${g.now})`))}${inCues(goboCues.size)}` });
+  else if (n.gobosFound.size) out.push({ key: 'gobo', cues: 0, ids: [], text: `Gobos: all ${n.gobosFound.size} found on ${on} by name` });
+  for (const [l, c] of n.colours) out.push({ key: 'colour', cues: c.cues.size, ids: [...c.cues], text: `${l}: ${c.gone ? `no slot on ${on}, now` : 'lands on'} ${c.now}${inCues(c.cues.size)}` });
   if (n.rawDropped.size) {
     const cues = new Set([...n.rawDropped.values()].flatMap((s) => [...s]));
     const k = n.rawDropped.size;
-    out.push({ key: 'raw', cues: cues.size, text: `${k} channel${k === 1 ? '' : 's'} set by number had no match on ${on}: ${list([...n.rawDropped.keys()])}${inCues(cues.size)}` });
+    out.push({ key: 'raw', cues: cues.size, ids: [...cues], text: `${k} channel${k === 1 ? '' : 's'} set by number had no match on ${on}: ${list([...n.rawDropped.keys()])}${inCues(cues.size)}` });
   }
-  if (n.beyond) out.push({ key: 'beyond', cues: 0, text: `${n.beyond} position${n.beyond === 1 ? '' : 's'} in the looks ${n.beyond === 1 ? 'is' : 'are'} past what the new head can reach: ${n.beyond === 1 ? 'it goes' : 'they go'} as far as it can` });
+  if (n.beyond) out.push({ key: 'beyond', cues: 0, ids: [], text: `${n.beyond} position${n.beyond === 1 ? '' : 's'} in the looks ${n.beyond === 1 ? 'is' : 'are'} past what the new head can reach: ${n.beyond === 1 ? 'it goes' : 'they go'} as far as it can` });
   if (n.effects.lights.size) {
     const p = [...n.effects.pct], pct = p.length === 1 ? `${Math.abs(p[0])} % ${p[0] > 0 ? 'bigger' : 'smaller'}` : 'another size';
-    out.push({ key: 'effects', cues: 0, text: `Effects on ${names([...n.effects.lights])} move by a part of their range: ${pct} on ${n.effects.model}` });
+    out.push({ key: 'effects', cues: 0, ids: [], text: `Effects on ${names([...n.effects.lights])} move by a part of their range: ${pct} on ${n.effects.model}` });
   }
   return out;
 }
