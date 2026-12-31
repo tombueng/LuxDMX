@@ -1024,6 +1024,22 @@ Blackout stays once, in the GO strip, with the lock's hold.
   machine (by then the load chip's own message had the free spot). It's looked for as the drag
   starts now; 3 in 3 green.
 
+## Under load (round 58)
+
+- **The message's drop-in on Live** (R56-F3, `live.spec` "a message sits in the GO bar", red in two
+  full runs in a row): the app, not only the test. A message on Live sits centred in the GO bar's gap
+  with `transform: translate(-50%,-50%)`, and its `toast-in` keyframes animated `transform` too
+  (`translate(-50%,-6px)`), which replaced the placing one for the 0.16 s it ran: the box started
+  half its height lower (a probe sampling every frame: 10.6 px past the bar's bottom, over the top row
+  of tiles, at 0 to 30 % opacity) and slid 18 px up instead of dropping 6 px in. The keyframes move
+  the box with the separate `translate` property now, which adds to whatever `transform` places it.
+  Why only under load: the step before (Ctrl+Z) put up its own message, and a message that comes
+  while one is up only changes the words (no new animation); on a loaded machine the steps took
+  longer than that message's 2.2 s, so the test's message came in fresh and was measured mid-slide.
+  The test clears the message first now and checks every frame of the drop-in: red every time on the
+  old CSS. Under load: 0 red in 15 before (the old test, alone: it had to miss the old message by
+  luck), 10 in 10 green after.
+
 ## Weak hardware (review 52)
 
 What a weak computer (an old 4 GB laptop, a Raspberry Pi 4, a cheap Android tablet) gets:

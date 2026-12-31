@@ -599,10 +599,26 @@ test('a flash and a fog control say their levels in numbers; deleting a page sho
   await page.locator('body').press('Control+z');
   await expect(tabs).toHaveCount(n0 + 2);
   // a message: in the GO bar's gap, over none of the buttons
-  await page.evaluate(() => (window as any).__ui.toast('A message the length of a real one, roughly this long', 6000));
+  // (every frame of its drop-in too: the animation's own transform once put it half its height lower,
+  // sliding up over the top row, R56-F3; a loaded machine measured it there)
+  // (the Undo's own message gone first, so this one comes in fresh and drops in as on its own: one
+  // already up only gets new words; under load the old one had timed out, hence only sometimes)
+  const frames = await page.evaluate(async () => {
+    const ui = (window as any).__ui, frame = () => new Promise((r) => requestAnimationFrame(r));
+    ui.untoast(''); await frame(); await frame();
+    ui.toast('A message the length of a real one, roughly this long', 6000);
+    const box = document.querySelector('.toast')!, out: { top: number; bottom: number }[] = [];
+    for (let i = 0; i < 40 && (i < 3 || box.getAnimations().length); i++) {
+      await frame();
+      const r = box.getBoundingClientRect(); out.push({ top: r.top, bottom: r.bottom });
+    }
+    return out;
+  });
   const t = (await page.locator('.toast').boundingBox())!, strip = (await live.locator('.strip').boundingBox())!;
-  expect(t.y).toBeGreaterThanOrEqual(strip.y - 1);
-  expect(t.y + t.height).toBeLessThanOrEqual(strip.y + strip.height + 1);
+  for (const f of [...frames, { top: t.y, bottom: t.y + t.height }]) {
+    expect(f.top).toBeGreaterThanOrEqual(strip.y - 1);
+    expect(f.bottom).toBeLessThanOrEqual(strip.y + strip.height + 1);
+  }
   for (const b of await live.locator('.strip button, .tile').all()) {
     const r = await b.boundingBox();
     if (!r) continue;
