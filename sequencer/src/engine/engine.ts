@@ -213,6 +213,55 @@ export class Engine {
   private tempo = 120;
   private tempoAt = 0;
   live: Record<string, Values> = {};          // fog buttons and the like: on top, never recorded
+  // Held from one moment to another (engine seconds, `until` not included): what a song's item holds
+  // for its seconds, a take's flash or a burst (R58-F1). On top of `live`, on in every frame whose
+  // moment is inside, whenever that frame falls: a replay holds it over the same song time on the
+  // wire whatever the page's frames did (it put them in `live` and took them out at its next frame,
+  // up to 0.7 s late on a loaded machine). `timedLive`: the page's; `ownTimed`: the output thread's
+  // own, for a song item it played before the page did (the page's copy wins, by `key`).
+  timedLive: readonly TimedHold[] = [];
+  ownTimed: readonly TimedHold[] = [];
+  // The grand master fading (Fade out, a take's fader with a fade, the lift after a blackout): on the
+  // engine's clock (ms), worked out at every frame's own moment, so the wire's fade is the same
+  // whenever its frames fall. Over `grandMaster` while it's set (R58-F1).
+  gmFade: { from: number; to: number; start: number; dur: number } | null = null;
+  // the grand master at `now` (the fade, else the fader)
+  gmAt(now = this.now()) {
+    const f = this.gmFade;
+    if (!f) return this.grandMaster;
+    const t = Math.max(0, Math.min(1, (now * 1000 - f.start) / Math.max(1, f.dur)));
+    return f.from + (f.to - f.from) * t;
+  }
+  // the live layer at `now`: `live` with the timed holds whose while it's in on top
+  private liveAt(now: number): Record<string, Values> {
+    const a = this.timedLive, b = this.ownTimed;
+    if (!a.length && !b.length) return this.live;
+    let out: Record<string, Values> | null = null;
+    const keys = new Set(a.map((h) => h.key));
+    for (const h of [...b.filter((x) => !keys.has(x.key)), ...a]) {
+      if (!(now >= h.from && now < h.until)) continue;
+      out ??= { ...this.live };
+      for (const [id, v] of Object.entries(h.values)) out[id] = { ...out[id], ...v };
+    }
+    return out ?? this.live;
+  }
+  // How lit each light is by what the lists set at this moment (their cues' own levels, not the
+  // masters or the fades; the programmer's where it sets one): what a take's "Strobe on what's lit"
+  // goes by, worked out at its moment, the same on the page and the output thread (R58-F1; it went by
+  // the page's last drawn frame, a frame or more before)
+  litAt(now = this.now()): Map<string, number> {
+    const out = new Map<string, number>();
+    for (const p of this.players.values()) {
+      if (!p.running || p.weightAt(now) <= 0) continue;
+      for (const [fid, v] of Object.entries(p.look(now))) {
+        let x = v.intensity ?? 0;
+        if (v.cellVals) for (const c of Object.values(v.cellVals)) x = Math.max(x, c.intensity ?? 0);
+        out.set(fid, Math.max(out.get(fid) ?? 0, x));
+      }
+    }
+    for (const [fid, v] of Object.entries(this.programmer)) if (typeof v.intensity === 'number') out.set(fid, v.intensity);
+    return out;
+  }
   // What only the pictures show: a moment of the machines the playhead was put on (a flame in the 3D
   // view, never on the wire: frames don't have it)
   ghost: Record<string, Values> = {};
@@ -1148,7 +1197,8 @@ export class Engine {
     const flashHz = limitHz(strobeMaxOf(show.settings.strobeMax), this.gentle > 0 ? GENTLE_STROBE : undefined);
 
     // The live layer (held flash and fog buttons) wins, on pixel cells too.
-    for (const [fid, v] of Object.entries(this.live)) {
+    const liveNow = this.liveAt(now);
+    for (const [fid, v] of Object.entries(liveNow)) {
       const s = stage[fid];
       if (!s) continue;
       const { cellVals: lc, ...r } = resolveValues(v, fid, presets);
@@ -1178,7 +1228,8 @@ export class Engine {
     }
     // Masters last, on everything that makes light: intensity, pixel cells, and raw channel
     // values on dimmer and emitter channels (set in "All channels").
-    const gm0 = this.blackout ? 0 : this.gentle > 0 ? Math.min(this.grandMaster, this.gentle) : this.grandMaster;
+    const gmNow = this.gmAt(now);
+    const gm0 = this.blackout ? 0 : this.gentle > 0 ? Math.min(gmNow, this.gentle) : gmNow;
     // (a group of cells, "Rim": its master scales just those cells of its lights)
     let byGroup: Map<string, number> | undefined, byCell: Map<string, Map<number, number>> | undefined;
     for (const [gid, v] of Object.entries(this.groupMasters)) {
@@ -1264,7 +1315,7 @@ export class Engine {
     for (const f of here) {
       const m = modes.get(f.id);
       if (!m) continue;
-      fitLook(stage[f.id], capsOf(m), colored.has(f.id) || !!this.live[f.id]?.color);
+      fitLook(stage[f.id], capsOf(m), colored.has(f.id) || !!liveNow[f.id]?.color);
       // too big for one universe (or split by its own pixels a universe): drawn on its own, then whole pixels per universe
       if (isSplit(f, m)) {
         let all = wide.get(m);
@@ -1780,6 +1831,9 @@ function paramsSig(p: Record<string, unknown>): string {
 export const AT_MOST_BACK = 2;
 // how far a tempo effect's glide back onto the beat still has to go at beat `b` (R41-3)
 const glideAt = (c: FxClock, b: number) => c.g0 !== undefined && c.ge! > c.gb! ? c.g0 * Math.max(0, Math.min(1, (c.ge! - b) / (c.ge! - c.gb!))) : 0;
+// something a song's item holds over a while (Engine.timedLive): `key` the hold's own (the page's
+// widget id for it), `from` and `until` engine seconds
+export interface TimedHold { key: string; from: number; until: number; values: Record<string, Values> }
 // one move of the FX speed fader (Engine.fxMoves)
 export interface FxMove { n: number; at: number; v: number; ph?: Record<string, { s: number; b: number }> }
 const NO_MOVES: readonly FxMove[] = [];

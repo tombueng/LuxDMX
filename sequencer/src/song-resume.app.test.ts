@@ -54,7 +54,9 @@ describe('a browser restart mid-song (R40-5)', () => {
     expect(app.engine.status('S').index).toBe(k);
     // the first frame that goes out is that cue (the box takes what the engine has)
     again.tick();
-    expect(again.sent.at(-1)?.data[0]).toBe(k + 1);
+    // (the frame plays the song first, round 59: on a busy machine it may have gone on into the next
+    // cue since k was read, so it is the cue for where the song is at that frame)
+    expect(again.sent.at(-1)?.data[0]).toBe(Math.floor(app.timeline.position / 2) + 1);
     // and it plays on: Play is a pause now, never cue 1 from the top
     expect(app.timeline.playing || app.timeline.runs > 0).toBe(true);
     await wait(50);

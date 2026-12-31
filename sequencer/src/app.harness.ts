@@ -22,9 +22,10 @@ export interface Sent { uni: number; data: number[] }
 let lastApp: App | undefined;
 
 // `output`: whether this browser sends to the stage ('live', as most tests need) or is blind
-export async function freshApp(opts: { keepStorage?: boolean; output?: 'live' | 'blind' } = {}) {
+// `worker`: a Worker class of the test's own (replay-pure: the real output thread in the same realm)
+export async function freshApp(opts: { keepStorage?: boolean; output?: 'live' | 'blind'; worker?: unknown } = {}) {
   // no Worker: the app falls back to setInterval; stub both so nothing ticks on its own
-  (globalThis as any).Worker = class { onmessage: unknown; onerror: unknown; terminate() {} postMessage() {} };
+  (globalThis as any).Worker = opts.worker ?? class { onmessage: unknown; onerror: unknown; terminate() {} postMessage() {} };
   // (a "reload": the app before writes what it had waiting, as its pagehide does, or as a crashed tab
   // had done a moment after its last save: the write comes after the next frame, app.persist)
   // (a test of its own: the last test's app doesn't write into this one's storage a moment later)
