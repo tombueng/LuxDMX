@@ -59,20 +59,26 @@ function run(show: Show): { hash: string; frames: number } {
   return { hash: h.toString(16), frames };
 }
 
+// (three runs of the whole play, one each: in one test they took 20 s of the 30 a test gets on a
+// loaded machine and went past it once, R56-F1. Each is a test of its own with room to spare.)
 describe('a show from before move in black', () => {
-  it('plays byte for byte as it did (markMoves unset, and set to false)', async () => {
+  it('plays byte for byte as it did (markMoves unset)', async () => {
     const show = await oldShow();
     const a = run(show);
     if (process.env.LUXDMX_GOLDEN) console.log('golden hash', a.hash, a.frames, 'frames');
     expect(a.frames).toBeGreaterThan(1000);
     expect(show.cueLists.some((l) => 'markMoves' in l)).toBe(false);
     expect(a.hash).toBe(GOLDEN);
-    const off = structuredClone(show);
+  }, 90000);
+  it('the same with markMoves set to false', async () => {
+    const off = await oldShow();
     for (const l of off.cueLists) l.markMoves = false;
     expect(run(off).hash).toBe(GOLDEN);
-    // (and the run does reach what move in black changes: switched on, the frames differ)
-    const on = structuredClone(show);
+  }, 90000);
+  // (and the run does reach what move in black changes: switched on, the frames differ)
+  it('switched on, the frames differ', async () => {
+    const on = await oldShow();
     on.cueLists[0].markMoves = true;
     expect(run(on).hash).not.toBe(GOLDEN);
-  });
+  }, 90000);
 });

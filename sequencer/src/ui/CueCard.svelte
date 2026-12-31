@@ -10,7 +10,7 @@
   import { say } from './pointer.svelte';
   import { focusSelect } from './ui.svelte';
   import { held as holdsUrl, svgImage } from './thumb';
-  import { fadeSaid, timeShort } from '../model/cueSaid';
+  import { fadeSaid, fadeTitle, timeShort } from '../model/cueSaid';
   import { MARK_SHORT, MARK_TITLE } from './risk';
   import { advShort, advTitle, type CardHands } from './cueWords';
   import type { CardInfo } from './cardInfo.svelte';
@@ -66,7 +66,7 @@
     {#if cur}<span class="tag now">live</span>{:else if next}<span class="tag">next</span>{/if}
   </div>
   <div class="chips">
-    <span class="chip" title="{fadeSaid(c).replace(/^./, (x) => x.toUpperCase())}{c.fadeBeats !== undefined ? ' (at the tempo)' : ''}">{timeShort(c)}</span>
+    <span class="chip" title={fadeTitle(c)}>{timeShort(c)}</span>
     <span class="chip" class:blue={c.advance.mode !== 'manual'} title={advTitle(c.advance)}>{advShort(c.advance)}</span>
     <!-- (a block, R36-3: an edit before it stops here) -->
     {#if c.block}<span class="chip block" title="Block: an Update or a change before this cue tracks up to it and stops here">B</span>{/if}

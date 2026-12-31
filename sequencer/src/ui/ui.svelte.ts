@@ -100,6 +100,9 @@ class Ui {
   // a video of the 3D stage is being taken (Stage3D.svelte): the layout stays as it is meanwhile, so
   // a window that gets narrower or wider doesn't swap the stage out and end the take
   recording = $state(false);
+  // The cue deck showing only some cues (R57-F1: a swap's "Show them"): their ids, what they are in
+  // words, the show they're in (another show open: no filter). Show all, or null, ends it.
+  cueFilter = $state.raw<{ ids: string[]; says: string; show: string } | null>(null);
   // The question dialog (instead of the browser's prompt / confirm).
   // pin: digits, hidden, the number pad on a tablet; empty: an empty answer counts (not a Cancel)
   // digits: the number pad and big digits, shown (setting a PIN: a typo mustn't lock you out); hint: a line under the field

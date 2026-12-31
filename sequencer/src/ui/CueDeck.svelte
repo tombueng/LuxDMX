@@ -29,6 +29,19 @@
   import { untrack } from 'svelte';
 
   const list = $derived(app.list);
+  // Only some cues (R57-F1, a swap's Show them): the cards of those, a bar that says what they are
+  // with Show all. The deck opens on a list that has some of them, once per filter; another list can
+  // still be picked (it says none of them is there).
+  const filt = $derived(ui.cueFilter && ui.cueFilter.show === app.showId ? new Set(ui.cueFilter.ids) : null);
+  const filtIn = $derived(filt ? app.show.cueLists.map((l) => ({ name: l.name, id: l.id, n: l.cues.filter((c) => filt.has(c.id)).length })).filter((x) => x.n) : []);
+  const shownHere = (c: Cue) => !filt || filt.has(c.id);
+  let filtFor: unknown = null;
+  $effect(() => {
+    const f = ui.cueFilter;
+    if (!f || f === filtFor || !filt) return;
+    filtFor = f;
+    untrack(() => { if (filtIn.length && !filtIn.some((x) => x.id === app.currentList)) app.currentList = filtIn[0].id; app.cueSel = []; });
+  });
   // what plays (held while the view is hidden; it's read again the moment it's shown)
   const status = whileShown(() => app.status);
   const st = $derived(list ? status()[list.id] : undefined);
@@ -210,6 +223,8 @@
     if (menuKey(e, cardsEl, app.cueSel[app.cueSel.length - 1], (p, id) => menu(p as MouseEvent, id, list!.cues.findIndex((c) => c.id === id)))) return;
     if (e.key === 'F2' && app.cueSel.length) { e.preventDefault(); renaming = app.cueSel[app.cueSel.length - 1]; return; }
     const ids = list.cues.map((c) => c.id), cur = ids.indexOf(app.cueSel[app.cueSel.length - 1]);
+    // (with a filter the arrows, Home, End and Ctrl+A go over the cards shown)
+    const vis = list.cues.filter(shownHere).map((c) => c.id), vcur = vis.indexOf(app.cueSel[app.cueSel.length - 1]);
     if (e.altKey && (e.key === 'ArrowRight' || e.key === 'ArrowLeft') && app.cueSel.length) {
       e.preventDefault();
       const idx = app.cueSel.map((x) => ids.indexOf(x)), lo = Math.min(...idx), hi = Math.max(...idx);
@@ -217,14 +232,16 @@
       else if (e.key === 'ArrowRight' && hi < ids.length - 1) move(app.cueSel, hi + 2);
     } else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
       e.preventDefault();
-      const n = Math.max(0, Math.min(ids.length - 1, cur + (e.key === 'ArrowRight' ? 1 : -1)));
-      app.selectCue(ids[n], e.shiftKey ? 'range' : 'only');
+      if (!vis.length) return;
+      const n = Math.max(0, Math.min(vis.length - 1, vcur + (e.key === 'ArrowRight' ? 1 : -1)));
+      app.selectCue(vis[n], e.shiftKey && !filt ? 'range' : 'only');
     } else if ((e.key === 'Home' || e.key === 'End') && !e.altKey && !e.ctrlKey && !e.metaKey) {
       // (the first or the last card, as a listbox has it; Shift takes the cards on the way, R36-13)
       e.preventDefault();
-      app.selectCue(ids[e.key === 'Home' ? 0 : ids.length - 1], e.shiftKey ? 'range' : 'only');
+      if (!vis.length) return;
+      app.selectCue(vis[e.key === 'Home' ? 0 : vis.length - 1], e.shiftKey && !filt ? 'range' : 'only');
     } else if (e.key === 'Enter' && cur >= 0) { e.preventDefault(); app.jump(list.id, cur); }
-    else listKeys({ copy, cut, paste, duplicate: dup, del, all: () => { app.cueSel = [...ids]; } })(e);
+    else listKeys({ copy, cut, paste, duplicate: dup, del, all: () => { app.cueSel = [...vis]; } })(e);
   }
   function dragStart(e: DragEvent, id: string) {
     if (!app.cueSel.includes(id)) app.selectCue(id, 'only');
@@ -379,6 +396,13 @@
     </div>
   {/if}
 
+  {#if filt}
+    <div class="row filterbar" role="status" aria-label="Cue filter">
+      <Icon name="search" size={14} /><span>Only the cues with: {ui.cueFilter?.says}{filtIn.length > 1 ? ` (${filtIn.map((x) => `${x.n} in ${x.name}`).join(', ')})` : ''}{!filtIn.length ? ' (none of them is here any more)' : list && !list.cues.some(shownHere) ? ` (none in ${list.name})` : ''}</span>
+      <button class="sm" onclick={() => (ui.cueFilter = null)} title="Every cue again">Show all</button>
+    </div>
+  {/if}
+
   <div class="body">
     {#if !list || !list.cues.length}
       <div class="empty">
@@ -399,12 +423,12 @@
            left one cue in sight on an iPad held upright, R48-1) -->
       <div class="cardcol">
       <div class="cards" tabindex="0" role="listbox" aria-label="Cues" aria-multiselectable="true" aria-activedescendant={list.cues.some((c) => c.id === app.cueSel[app.cueSel.length - 1]) ? `cueopt-${app.cueSel[app.cueSel.length - 1]}` : undefined} onkeydown={arrows} bind:this={cardsEl}>
-        {#each list.cues as c, i (c.id)}
+        {#each list.cues as c, i (c.id)}{#if shownHere(c)}
           {@const info = infoOf(c.id)}
           <CueCard {c} {i} {info} held={info.cur ? heldNow : NONE} progress={info.cur ? (st?.progress ?? 0) : 0}
                    renaming={renaming === c.id} nameIdeas={renaming === c.id ? nameIdeas : NONE} dropBefore={dropAt?.index === i && !dropAt.after} dropAfter={dropAt?.index === i && !!dropAt.after}
                    fxdrop={fxDrop === c.id} {h} />
-        {/each}
+        {/if}{/each}
       </div>
       <!-- (a finger sees no hover help: what a card does, said under the deck) -->
       {#if pointer.touch && list.cues.length}<p class="touchhint">Tap a card to pick it, double tap to go to it, hold it for more.</p>{/if}
@@ -417,6 +441,8 @@
 <style>
   .orderbar { gap: .5rem; align-items: center; padding: .3rem .55rem; border: 1px solid color-mix(in srgb, var(--orange) 50%, transparent); border-radius: var(--radius); font-size: .84rem; flex-wrap: wrap; }
   .orderbar :global(svg) { color: var(--orange); flex: none; }
+  .filterbar { gap: .5rem; align-items: center; padding: .3rem .55rem; border: 1px solid var(--line2); border-radius: var(--radius); font-size: .84rem; flex-wrap: wrap; }
+  .filterbar span { flex: 1; min-width: 12rem; }
   .touchhint { margin: .25rem 0 0; font-size: .78rem; color: var(--muted); flex: none; }
   .deck { height: 100%; display: flex; flex-direction: column; min-height: 0; gap: .35rem; padding: .55rem; }
   .tabs h2 { margin-right: .2rem; }

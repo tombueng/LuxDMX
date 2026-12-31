@@ -30,6 +30,13 @@ export function fadeSaid(c: Cue): string {
   return d0 ? `${f}, after a delay of ${n(d0)} s` : f;
 }
 
+// The same as hover help, a sentence: "Fade 3 s", "Fade 4 beats (at the tempo)". One text for the
+// card's chip and the Live row (R56-2: the row's started lowercase and left the tempo out)
+export function fadeTitle(c: Cue): string {
+  const f = fadeSaid(c);
+  return `${f[0].toUpperCase()}${f.slice(1)}${c.fadeBeats !== undefined ? ' (at the tempo)' : ''}`;
+}
+
 // After the cue: how the next one comes when nobody presses GO. '' when it waits for GO.
 export function goesOnSaid(c: Cue): string {
   const a = c.advance;

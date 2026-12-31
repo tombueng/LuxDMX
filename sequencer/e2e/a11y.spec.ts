@@ -103,7 +103,9 @@ test('the side tabs and their editors: presets, effects with the editor open, gr
   }
 });
 
-test('live edit with a control selected; add fixtures and the library', async ({ page }) => {
+// (two tests, not one: three audits of a big page and the library's search ran past the 60 s a test
+// gets on a loaded machine, R56-F1; each audits the same as before)
+test('live edit with a control selected', async ({ page }) => {
   await openConnected(page);
   await page.locator('.top .show').click();
   await startTemplate(page, 'DJ / Party');
@@ -111,8 +113,14 @@ test('live edit with a control selected; add fixtures and the library', async ({
   await page.locator('.live').getByRole('button', { name: 'Edit', exact: true }).click();
   await page.locator('.live .tile').first().click();
   await audit(page, 'live edit');
-  await page.locator('.live').getByRole('button', { name: 'Done', exact: true }).click();
-  await page.locator('.top .modes').getByRole('tab', { name: 'Program' }).click();
+});
+
+test('add fixtures and the library', async ({ page }) => {
+  // (the library's index and two audits of the big dialog: 48 s on its own under load, R56-F1)
+  test.setTimeout(120_000);
+  await openConnected(page);
+  await page.locator('.top .show').click();
+  await startTemplate(page, 'DJ / Party');
   await page.locator('.fl').getByRole('button', { name: /Add/ }).first().click();
   await audit(page, 'add fixtures');
   await page.getByLabel('Search fixtures').fill('cameo flat');            // (in the same dialog)

@@ -1024,6 +1024,50 @@ Blackout stays once, in the GO strip, with the lock's hold.
   machine (by then the load chip's own message had the free spot). It's looked for as the drag
   starts now; 3 in 3 green.
 
+## Under load (round 58)
+
+- **The message's drop-in on Live** (R56-F3, `live.spec` "a message sits in the GO bar", red in two
+  full runs in a row): the app, not only the test. A message on Live sits centred in the GO bar's gap
+  with `transform: translate(-50%,-50%)`, and its `toast-in` keyframes animated `transform` too
+  (`translate(-50%,-6px)`), which replaced the placing one for the 0.16 s it ran: the box started
+  half its height lower (a probe sampling every frame: 10.6 px past the bar's bottom, over the top row
+  of tiles, at 0 to 30 % opacity) and slid 18 px up instead of dropping 6 px in. The keyframes move
+  the box with the separate `translate` property now, which adds to whatever `transform` places it.
+  Why only under load: the step before (Ctrl+Z) put up its own message, and a message that comes
+  while one is up only changes the words (no new animation); on a loaded machine the steps took
+  longer than that message's 2.2 s, so the test's message came in fresh and was measured mid-slide.
+  The test clears the message first now and checks every frame of the drop-in: red every time on the
+  old CSS. Under load: 0 red in 15 before (the old test, alone: it had to miss the old message by
+  luck), 10 in 10 green after.
+- **The take over a resize** (R57-F2, `stage3d-video.spec` "a take goes on while the window gets
+  narrower", the test): the stage isn't built again on a resize while a take runs (`ui.recording`
+  holds the layout), so a real recording goes on. The red run's error was at the column of the
+  last read, after Stop (`__stage3d.take()` at 1:24 of the evaluated function; the reads before it
+  have `!!` in front): Stop lets the layout catch up with the 1000 px window (the tablet's), the
+  desktop stage goes, its hook with it, and the tablet's stage is built (a dynamic import and a scene)
+  before it sets its own. On a loaded machine the read fell in between. The test marks the hook
+  before the resize, checks the same one is there with the take after it (the same stage, never
+  rebuilt), and after Stop waits for the new stage's hook with no take on it. Under load: 0 red in 12
+  before (a 1.5 min test), 6 in 6 green after.
+- **Three tests that timed the machine** (R56-F1, the tests). `a11y.spec` "live edit with a control
+  selected; add fixtures and the library" did three audits and the library's search in one 60 s test.
+  Split in two, each audits what it did: under load the halves took 15 to 29 s and 41 to 52 s (4 runs
+  each), so together, less one setup, they were at or over the 60 s; the library half gets 120 s like
+  the theatre audit. The markMoves golden ran the whole play three times in one test: 20 s of its 30
+  under load; now three tests of 5 to 7 s each with 90 s. `plan.app` *Stop effects* waited on the real
+  clock with a tick every 25 ms, and a busy machine gave those waits a handful of frames while the
+  effects fade in and out by frame; it runs on a stepped clock now (25 ms a frame, the same waits).
+  None of the three went red in the load runs here (the vitest loop: 1 red full run in 18, before its
+  log was kept), so the before rates are from the round 56 and 57 full runs.
+- **Two more caught in the related runs under load** (the tests): `fixtures.spec` "real fixtures
+  drawn as what they are" loads two library files and the 3D stage, which alone has 45 s, in a 60 s
+  test: 120 s now. `my-lights.spec` "it fits across on a phone" looked for Check the patch's heading
+  for 8 s while the dialog's part was still loading: it waits for the parts first (`dialogsLoaded`,
+  15 s). The 3D specs (`stage3d-feel` above all) went red one after the other with the vitest loop
+  next to them (load average 35 on 16 cores, page reloads past 90 s) and were 39 in 39 green without it.
+- **The Live row's fade hover** (R56-2): the card's chip said *Fade 0 s, …* and the Live row
+  *fade 0 s, …*, and only the card said *(at the tempo)* for a fade in beats. One `fadeTitle` for both.
+
 ## Weak hardware (review 52)
 
 What a weak computer (an old 4 GB laptop, a Raspberry Pi 4, a cheap Android tablet) gets:
@@ -1349,6 +1393,23 @@ A show programmed on one model, played on another. What changed and why:
   a half move.
 - **Absent lights are out of every address plan.** `planAddresses` skips `absent` itself, so the
   pure function is right and Replace agrees with Patch N and the single Replace.
+- **Show them** (round 58, R57-F1): a line of the done screen counts cues, so it carries their ids
+  (`SwapLine.ids`), and its button sets `ui.cueFilter` (the ids, the line's words, the show). The deck
+  draws only those cards, says what they are with Show all, opens on a list that has some once per
+  filter, and its arrows go over the cards shown. A filter is UI state, not the show's: nothing saved,
+  another show open ignores it. Shift with the arrows picks one card while filtered (a range would
+  take the hidden ones between).
+- **A corrected file by maker and model** (round 58): a file of another kind has another id (QLC+
+  `qxf:Acme/Par 18` for a type that came in as `user-acme-par`), so `olderType` also takes the one used
+  type of the same maker and model (folded as slot names are). Two of them used: none, it's added
+  next to them as before; guessing which one would retype lights nobody pointed at.
+- **Bring in onto another model goes like a swap** (round 58): `bringIn` ran `refit` without a channel
+  map across types (raw values dropped) and left gobos at their place. Now `channelMap` across types
+  and `slotsAcross` (swapFit.ts, the same `slotByName`), and a brought preset's shared slot value gets
+  a per-light one where its slot is elsewhere. What didn't go is collected in a note of its own (not
+  `app.note`, which belongs to the step's swaps) and said in the message. A paste from another show
+  still drops raw values and keeps gobo places: the clipboard carries the other light's type id and
+  range (`LightOf`), not its channels.
 
 ## Browser extras
 

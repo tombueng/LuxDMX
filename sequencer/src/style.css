@@ -177,7 +177,10 @@ h2 { font-size: .76rem; text-transform: uppercase; letter-spacing: .08em; color:
 .toast .tw > span { flex: 1; min-width: min(12rem, 60vw); }
 .toast .tw .x { padding: .15rem .35rem; }
 .toast.stack .tr { padding-left: .3rem; border-top: 1px solid var(--line); padding-top: .3rem; }
-@keyframes toast-in { from { opacity: 0; transform: translate(-50%, -6px); } }
+/* (the drop-in on its own `translate`: a `transform` in the keyframes replaced the one that places the
+   box, and in the Live GO bar's gap, centred with translate(-50%,-50%), it started half its height
+   lower and slid up over the top row of buttons, R56-F3) */
+@keyframes toast-in { from { opacity: 0; translate: 0 -6px; } }
 @media (prefers-reduced-motion: reduce) { .toast { animation: none; } }
 
 /* Touch screens: everything a finger can hit is at least 44 px high, as Apple asks (R42-12: it was 38,
