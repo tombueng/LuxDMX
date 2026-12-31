@@ -9,7 +9,7 @@
   import { revealAhead } from './reveal';
   import { ui } from './ui.svelte';
   import type { Advance, Widget } from '../model/types';
-  import { fadeSaid, goesOnSaid, timeShort } from '../model/cueSaid';
+  import { fadeSaid, fadeTitle, goesOnSaid, timeShort } from '../model/cueSaid';
 
   let { w, editing = false, selected = false, onselect, onmenu }: { w: Widget & { type: 'cuelist' }; editing?: boolean; selected?: boolean; onselect?: (e: MouseEvent) => void; onmenu?: (e: MouseEvent) => void } = $props();
 
@@ -114,7 +114,7 @@
             onkeydown={(e) => rowKeys(e, i)} onkeyup={(e) => keyUp(e, i)} onblur={lost}>
           <span class="n">{cueNumber(list, i)}</span>
           <span class="nm">{c.name}{#if c.block}<span class="blk" title="Block: tracking stops here">B</span>{/if}{#if c.page}<span class="pg" title="Script page {c.page}">p. {c.page}</span>{/if}{#if i === next}<span class="tag" class:loaded={i === loadedAt}>{i === loadedAt ? 'next, loaded' : 'next'}</span>{/if}</span>
-          <span class="fd" title={fadeSaid(c)}>{timeShort(c)}</span>
+          <span class="fd" title={fadeTitle(c)}>{timeShort(c)}</span>
           <span class="th">{then(c.advance)}</span>
           {#if c.note}<span class="note">{c.note}</span>{/if}
           </button>

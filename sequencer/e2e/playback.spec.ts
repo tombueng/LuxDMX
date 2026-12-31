@@ -181,7 +181,7 @@ test('R55-5 Delay spread in More timing: in a group\'s order, said on the card a
   await page.locator('.top .modes').getByRole('tab', { name: 'Live' }).click();
   const row = page.locator('.live li', { hasText: 'Up' }).locator('.fd');
   await expect(row).toHaveText('0>1.5 + 0 s');
-  await expect(row).toHaveAttribute('title', 'fade 0 s, the lights one after the other after 0 to 1.5 s');
+  await expect(row).toHaveAttribute('title', 'Fade 0 s, the lights one after the other after 0 to 1.5 s');   // (as the card's, R56-2)
   await page.locator('.top .modes').getByRole('tab', { name: 'Program' }).click();
   // 0 takes it out: no order, the card plain again
   await cues(page).nth(1).click();
