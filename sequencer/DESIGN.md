@@ -927,10 +927,24 @@ Blackout stays once, in the GO strip, with the lock's hold.
   73.6 s, but the take has it where the busk pressed it, the first step past 72 and past 73, and on
   a loaded machine the release was at 73.8 and later: a blink sampled after 73.6 was compared as a
   steady frame. The window now comes from the take's strobe moment.
-  Still open: two FX speed moves played in one frame (a fader dragged on the take, under load) go
-  from the last one's moment; what ran between them at the first one's speed is lost, so that
-  stretch can differ from a replay that saw both. An effect bar with a Speed curve is exact only at
-  constant speed between the two frames (its place is taken on a straight line through them).
+  Two FX speed moves played in one frame (a fader dragged on the take, under load) went from the
+  last one's moment, and an effect bar with a Speed curve took its place on a straight line through
+  two frames: both done in round 56, see R54-1 below.
+- **Every move of a drag** (R54-1, round 56): the app keeps FX speed's moves of the last 10 s
+  (`app.fxMoves`, each with its moment and a number counting up; at most 64), copied to the engine
+  every frame and sent to the thread whenever the list is another one (a drag there and back to the
+  same value goes over too). Each effect keeps the number of the last move it went through
+  (`fxn`), and a frame walks it through the ones after, in order, each at its own moment
+  (`Engine.fxWalk`): a bar adds its offset for each, a tempo effect works out where it is at that
+  beat (its glide from the last musical one), one by time takes its anchor there. A move played by
+  the song carries the effect bars' places from their curves at the item's own song time
+  (`player.itemAt`), so a curved bar is exact whatever its speed did between frames; a move by hand,
+  the bars' places where the song is. Not said (an engine on its own, the tests), the old way:
+  FX speed at `fxSpeedAt`. `effect-anchor.test.ts` replays a drag (1 to 3 over a second, 3 to 1 over
+  half) at frames 0.2, 0.37, 0.45 and 0.6 s apart against 25 ms, for bars, a curved bar, cues by time
+  and on the beat: red in all five before. The glide back onto the beat picked its bar line by
+  `bar - b0 < 1`, and a move exactly a beat before one landed either side on float noise of the
+  moment's beat; now with 1e-9 of slack.
 
 - **The box a cold start carries on with** (R53-3, `song-resume.spec` R40-5 *box got 0 frames
   after Connect*): reproduced under load, 7 red in 7 on this branch before the fix and 1 in 3 on
@@ -944,6 +958,71 @@ Blackout stays once, in the GO strip, with the lock's hold.
   names it and the same box carries on, by id and by address. After: 5 green in 5. Why the rate
   was higher on this branch than on master isn't pinned down (the same machine load, different
   runs); the race itself is gone either way.
+
+## Under load (round 56)
+
+- **The first frame after a crash and Reload** (R55-F2a, `song-resume.spec` R40-9: one frame of the
+  cue before, 161 ms into the next one, in a full run). The app, not the test. A probe in the
+  reloaded page (every message to the output thread, every frame the page sent a box itself) and in
+  the box's window (every frame it sent on) had the song put back at 17.2 s, then nothing from the
+  page for 2 s (the app is drawn only once the show is back, R54-1, and that took this long under
+  load), then one frame that worked out and sent the look first and played the song's late GO for
+  the cue it had passed meanwhile only after it (`timeline.tick` came at the end of `frame`, after
+  the output). Right after a reload the box is served by the page itself for a moment, until the new
+  output thread has the box's channel, so that frame went out: in a red run the page sent cue 9 with
+  the song at 19.3 s, 1.39 s into cue 10, and the wire had it 56 ms later. Two changes. A frame that
+  comes 0.1 s or more after the song last played what was due (the thread's `SONG_STALL`) plays it
+  first (`app.songTick` at the top of `frame`; frames on time are as before: the song's tick after
+  the output). And `resume.applyPlayback` tells the thread where the song is the moment it's put
+  back (`app.songToThread`), so a box the thread already serves gets what the song passes while the
+  page is being drawn from the thread, at its moments (R40-8); its first `song` message came with
+  that late frame before. `song-resume.app.test.ts`: the thread has the song before any frame, and a
+  frame 0.2 s past a cue after a reload sends that cue (red before: the cue before). Under load
+  (vitest looping next to it): 1 red in 20 before, 4 in 25 with the probe in (it adds work), 1 in 20
+  with the thread's part alone; 0 in 30 with both.
+- **The strobe's while and the fades in the replay test** (R55-F2b, `record-set.spec` R49-1, the
+  test): a replay had a single sample in it. Every sample stepped the clock 0.2 s and then waited for
+  two reads of the wire to agree, and in the strobe the wire changes ten times a second, so that wait
+  alone ran long on a loaded machine while the song went on. In that while a sample now takes no
+  clock step and doesn't wait for agreement, only the read with the song time round it (which is all
+  the blink comparison uses). Two samples or more in it are still required in each replay. Under
+  load the old way got 2 or 3 there in each of 6 replays (one fewer is red); now 10 to 41 in 20.
+  The related runs then caught the same thing in a fade: replay A went 2.3 s without a sample (the
+  reads agree only now and then while every frame changes), B had one halfway (180 between A's 255
+  and 0) and it was off from both ends. Not waiting for agreement anywhere was worse (2 red in 4:
+  reads before the thread caught up, and many more halfway in fades). So the measure got it: where
+  none of A's samples is within 0.05 s, B is also held against A's frame for that moment on the line
+  between A's sample before and after (the saved reds: all off samples gone; the same replay a
+  second late still 37 to 40 off, the test wants more than 5). 6 in 6 green under load since.
+- **The 200 discs cost test** (R54-2, unit): one run of each cue, so a busy moment on one of them
+  failed it. They take turns now over 12 pairs of 10 frame blocks and the middle pair decides
+  (rim cue under 3x the whole-light cue plus 5 ms). A probe of 50 under load with two more test runs
+  next to it: the paired middle ratio 1.7 to 2.8, never over; the quickest block of each went to
+  4.5 once and one run of each was red 1 in 50.
+- **Codes tried on the phone remote** (R47-F1, `round32.spec` R32-13, the test): the three red full
+  runs (46, 47, 48) all read *6 wrong codes from 2 phones* where the test types 5 from one phone id.
+  Round 49 took 5 or more (2606792) and full runs 49 to 55 were green, but where the sixth came from
+  wasn't known. Caught here, with the other ids logged: in a run of remote.spec then round32 under
+  load, R32-13 saw a second phone guess an old code (`f9mgagfl` with `1565`; `9ixtx37t` with `5311` in
+  a second run). The phone was a test's: a context a test opens with `browser.newContext` lives as long as
+  the worker's browser, and tests that passed without closing their phone (the staff-page one in
+  `remote.spec`, three more in hold-part, round35 and round35b) left it knocking on the shared fake
+  box with the code of a laptop long gone. (A red test isn't it: Playwright starts a new worker
+  after one, browser and all.) Every e2e test now closes the contexts it opened (`helpers.ts`, an
+  automatic fixture: a test that opens a phone and passes, then one that counts the browser's
+  contexts, red without it, green with), and R32-13 still logs any other phone it sees. Under load:
+  R32-13 alone 10 in 10 green; remote.spec then round32 with the old helpers had the stray phone,
+  seven phone specs with the new one none.
+- **The phone's Tap under load** (found on the way, `remote.spec` "a phone plays the live page" and
+  `round35.spec` R35-2, the tests): both read 104 to 106 BPM for taps meant 500 ms apart, red in 4 of
+  the phone runs above. They clicked and then waited 470 or 500 ms, so every click's own time
+  (slow on a loaded machine) went into the gap. The taps go on a fixed beat from the first one now;
+  4 in 4 green each since.
+- **The scrub's message** (found on the way, `timeline.spec` "scrubbing never fires anything", the
+  test): the *follow the playhead as you drag* message stays 9 s from the drag's start, and the
+  test looked for it after six sweeps over the lanes, which took longer than that on a loaded
+  machine (by then the load chip's own message had the free spot). It's looked for as the drag
+  starts now; 3 in 3 green.
 
 ## Weak hardware (review 52)
 

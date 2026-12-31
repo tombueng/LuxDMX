@@ -72,19 +72,26 @@ const STEP = 0.2;
 // page plays what's due at its next frame (a moment it plays late is put where it would be by now,
 // its fade that far on), so it's waited for: the song's place moved on by the step. Then the box's
 // frame, once two reads of it agree (the output thread a frame behind the page), and read once more
-// in a short span of song time.
+// in a short span of song time. (In a fade they agree only now and then: a replay can go 2 s without
+// a sample there, see offSamples. Not waiting for it at all was worse: reads before the thread had
+// caught up, 2 runs in 4 red.)
 // (the real clock goes on while the wire settles: the song time before and after the read, the frame
 // is from somewhere in between)
 type Sample = [number, number[], number];
-async function step(page: Page): Promise<Sample> {
+// `blinking`: in the strobe's while, where the wire changes ten times a second and never settles:
+// no clock step and no wait for two reads to agree, only the read with the song time round it, so a
+// loaded machine still gets several samples in it (R55-F2b: one replay had a single sample there)
+async function step(page: Page, blinking = false): Promise<Sample> {
   const was = await songAt(page);
-  await skipClock(page, STEP);
-  await expect.poll(() => songAt(page), { timeout: 10_000 }).toBeGreaterThan(was + STEP - 0.02);
+  if (!blinking) {
+    await skipClock(page, STEP);
+    await expect.poll(() => songAt(page), { timeout: 10_000 }).toBeGreaterThan(was + STEP - 0.02);
+  }
   // (the song's place is worked out from the clock when asked: two of the page's frames, so what's
   // due by now has been played)
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   let last = '';
-  await expect.poll(async () => { const k = (await channels(0, 32)).join(','); const same = k === last; last = k; return same; }, { timeout: 10_000, intervals: [30] }).toBe(true);
+  if (!blinking) await expect.poll(async () => { const k = (await channels(0, 32)).join(','); const same = k === last; last = k; return same; }, { timeout: 10_000, intervals: [30] }).toBe(true);
   // (then one read of the wire with the song time round it, again when the machine stalled during
   // it: under load a span was 1.8 s once, a frame from anywhere in it, and a fade halfway in one
   // replay was the end of it in the other, R53-F2. The box's frame is up to a frame of the output
@@ -99,12 +106,14 @@ async function step(page: Page): Promise<Sample> {
 }
 const LAG = 0.03;
 // Played from the top: the box's first 32 channels at each step, with the song time they were at
-async function replay(page: Page, to: number): Promise<Sample[]> {
+// (in `blink`, the strobe's while, as often as the reads go: see step)
+async function replay(page: Page, to: number, blink: [number, number] = [0, 0]): Promise<Sample[]> {
   await dark(page);
   await page.evaluate(async () => { const T = (window as any).__luxdmx.timeline; T.reset(); await T.play(true); });
   const out: Sample[] = [];
   for (;;) {
-    const x = await step(page);
+    const at = await songAt(page);
+    const x = await step(page, at >= blink[0] - STEP && at <= blink[1]);
     if (x[0] > to) break;
     out.push(x);
   }
@@ -134,6 +143,13 @@ function offSamples(a: Sample[], b: Sample[], W = 0.05, TH = 40, N = 5, blink: [
     const near = [...a.filter(([u0, , u1]) => u0 <= t1 + W && u1 >= t0 - W), ...(before ? [before] : []), ...(after ? [after] : [])];
     let best = Infinity;
     for (const [, g] of near) best = Math.min(best, f.filter((v, c) => Math.abs(v - g[c]) > TH).length);
+    // none of A's within W, in a fade: A's frame for that moment, on the line between the one before
+    // and the one after (in a fade A's settle wait can go 2 s without a sample; B's one in the middle
+    // was off from both ends, R55-F2b: 180 between 255 and 0)
+    if (best >= N && before && after && !a.some(([u0, , u1]) => u0 <= t1 + W && u1 >= t0 - W)) {
+      const mb = (before[0] + before[2]) / 2, ma = (after[0] + after[2]) / 2, k = ma > mb ? Math.min(1, Math.max(0, ((t0 + t1) / 2 - mb) / (ma - mb))) : 0;
+      best = Math.min(best, f.filter((v, c) => Math.abs(v - (before[1][c] + (after[1][c] - before[1][c]) * k)) > TH).length);
+    }
     if (best !== Infinity && best >= N) bad.push(t0);
   }
   return bad;
@@ -165,20 +181,25 @@ test('a 2-minute busk recorded with no song, replayed twice: the same frames at 
   const tl = await page.evaluate(() => { const t = (window as any).__luxdmx.show.timeline; return { duration: t.duration, kinds: t.items.map((i: any) => i.do.do) }; });
   expect(tl.duration).toBeGreaterThanOrEqual(121); expect(tl.duration).toBeLessThan(130);
   for (const kind of ['goto', 'flash', 'fader', 'effect', 'blackout', 'off']) expect(tl.kinds, kind).toContain(kind);
-  const a = await replay(page, 118), b = await replay(page, 118);
-  expect(a.length).toBeGreaterThan(250);
   // (the strobe as the take has it: pressed and let go at the first step past 72 and 73, which on a
   // loaded machine is 73.9 and later, R53-F2; a blink a frame either side counts in)
   const STROBE = await page.evaluate(() => { const i = (window as any).__luxdmx.show.timeline.items.find((x: any) => x.do.do === 'flash' && x.do.lit); return [i.at - 0.1, i.at + i.do.seconds + 0.15] as [number, number]; });
   expect(STROBE[0]).toBeGreaterThan(71.8); expect(STROBE[1] - STROBE[0]).toBeLessThan(3);
+  const a = await replay(page, 118, STROBE), b = await replay(page, 118, STROBE);
+  expect(a.length).toBeGreaterThan(250);
   const bad = offSamples(a, b, 0.05, 40, 5, STROBE);
   if (bad.length) fs.writeFileSync(test.info().outputPath('replays.json'), JSON.stringify({ a, b }));
   expect(bad, `samples off between the two replays: ${bad.slice(0, 10).join(', ')}`).toEqual([]);
   // (the measure sees a difference: the same replay a second late is off)
   expect(offSamples(a, b.map(([t0, f, t1]) => [t0 + 1, f, t1 + 1] as Sample), 0.05, 40, 5, STROBE).length).toBeGreaterThan(5);
   // (the strobe blinked in both: lights on and off in that while)
-  // (a loaded machine's steps are 0.4 s of song time: two samples in the strobe's second, R53-F2)
-  for (const r of [a, b]) { const w = r.filter(([u0, , u1]) => u1 >= STROBE[0] && u0 <= STROBE[1]); expect(w.length).toBeGreaterThanOrEqual(2); }
+  // (a loaded machine's steps are 0.4 s of song time, R53-F2: in the strobe's while it's read as often
+  // as the reads go, without the clock steps, R55-F2b)
+  for (const r of [a, b]) {
+    const w = r.filter(([u0, , u1]) => u1 >= STROBE[0] && u0 <= STROBE[1]);
+    console.log(`strobe samples: ${w.length} (${w.filter(([, f]) => !dim(f)).length} lit)`);
+    expect(w.length).toBeGreaterThanOrEqual(2);
+  }
   // (and the busk did something: the wire changed many times)
   expect(new Set(a.map(([, f]) => f.join(','))).size).toBeGreaterThan(10);
 });

@@ -124,6 +124,53 @@ describe('a reload or a crash mid-song (R40-9)', () => {
     expect(app.timeline.position).toBeGreaterThan(25);
   });
 
+  it('the output thread is told where the song is as it is put back, before the page\'s first frame (R55-F2a)', async () => {
+    const first = await freshApp();
+    songShow(first.app);
+    first.app.timeline.seek(5);
+    await first.app.timeline.play(false);
+    first.tick(3);
+    first.app.savePlayback(performance.now() + 1e6);
+    first.app.timeline.pause();
+    const raw = JSON.parse(sessionStorage.getItem('luxdmx.seq.playing')!);
+    raw.data.at -= 20_000;
+    sessionStorage.setItem('luxdmx.seq.playing', JSON.stringify(raw));
+    const again = await freshApp({ keepStorage: true });
+    const { app } = again;
+    // (no frame yet: on a loaded machine the first one came 1.9 s later, after the app was drawn, and
+    // it let the output go before its song played the cue it had passed meanwhile; the thread, told
+    // nothing, sent a frame of the cue before)
+    expect(app.timeline.playing).toBe(true);
+    const told = (app.thread as unknown as { songSent: { run: number } | null }).songSent;
+    expect(told?.run).toBe(app.timeline.runs);
+  });
+
+  it('a frame that comes late plays what the song passed before it goes out, not after (R55-F2a)', async () => {
+    const first = await freshApp();
+    songShow(first.app);
+    first.app.timeline.seek(5);
+    await first.app.timeline.play(false);
+    first.tick(3);
+    first.app.savePlayback(performance.now() + 1e6);
+    first.app.timeline.pause();
+    // the crash: the song 0.3 s before its next cue by the time the page is back
+    const raw = JSON.parse(sessionStorage.getItem('luxdmx.seq.playing')!);
+    raw.data.tl.pos = 5; raw.data.at = Date.now() - 20_700;
+    sessionStorage.setItem('luxdmx.seq.playing', JSON.stringify(raw));
+    const T0 = raw.data.at - 5000;
+    const again = await freshApp({ keepStorage: true });
+    const { app } = again;
+    again.tick(2);
+    // then no frame until the song is 0.2 s past that cue (the app being drawn, a loaded machine),
+    // and one frame: already the cue for now (it was the cue before, the song's tick came after it)
+    const next = Math.ceil((Date.now() - T0) / 2000 + 1e-3) * 2000;
+    await wait(Math.max(0, T0 + next + 200 - Date.now()));
+    again.tick();
+    const cue = Math.floor((Date.now() - T0) / 2000);
+    expect(again.sent.at(-1)?.data[0]).toBe(cue + 1);
+    expect(app.engine.status('S').index).toBe(cue);
+  });
+
   it('the song runs on from the first frame, even while the sound device is still waking (R40-9b)', async () => {
     const first = await freshApp();
     songShow(first.app);

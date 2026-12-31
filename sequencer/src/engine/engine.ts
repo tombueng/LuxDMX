@@ -235,6 +235,12 @@ export class Engine {
   // effects go on from where they were at that moment, not at the frame that sees it: the page, the
   // output thread and two replays of a take then agree whenever their frames fall (R54-4).
   fxSpeedAt = Number.NaN;
+  // every move of FX speed lately, in order, each with its moment and its number (`n`, counting up):
+  // a fader dragged on a take played on a loaded machine puts several between two frames, and each
+  // counts from its own moment (R54-1). `ph`: the song's effect bars' places at that moment (from
+  // their Speed curves, model/tempomap phasesAt), when a song with curves plays. Not said (the engine
+  // on its own, the tests): FX speed from `fxSpeedAt`, as before.
+  fxMoves: readonly FxMove[] = [];
   fxSize = 1;
   // where the tempo effects are against the beat after FX speed moved (R41-3): on it, gliding back
   // onto it by the next bar line, or off it (a free FX speed)
@@ -1604,14 +1610,19 @@ export class Engine {
     // else they flash at most the limit's share of FLASH_HZ)
     const fxHz = limitHz(strobeMaxOf(show.settings.strobeMax), this.gentle > 0 ? GENTLE_STROBE : undefined);
     let beat: 'on' | 'gliding' | 'off' = 'on';
-    for (const { e, def, p, f, setup: { targets, where, turn } } of run) {
+    const lastMove = this.fxMoves.length ? this.fxMoves[this.fxMoves.length - 1].n : 0;
+    for (const { e, def, p, f, setup: { targets, where, turn, p: { speed: own } } } of run) {
       if (fxHz <= 0 && FLASHERS.has(def.id)) continue;
       let since = this.fxSince.get(e.id);
       // The effect's clock starts when its cue or its button came on (R39-1), not at the first frame
       // that sees it: the page's frames and the output thread's fall at other moments. Tempo effects
       // count from the whole beat it came on in, so their steps land on the beat (and on the music's
       // kicks when the beat clock follows a microphone); see beatAnchor.
-      if (!since) { const at = this.fxStart(e.id, players, now); since = { at, beats: beatAnchor(this.beatAt(at)) }; this.fxSince.set(e.id, since); }
+      if (!since) { const at = this.fxStart(e.id, players, now); since = { at, beats: beatAnchor(this.beatAt(at)), fxn: lastMove }; this.fxSince.set(e.id, since); }
+      // FX speed's moves this effect hasn't gone through yet, in order (see fxWalk)
+      const moved = this.fxMoves.length && (since.fxn ?? 0) < lastMove ? this.fxMoves.filter((m) => m.n > (since!.fxn ?? 0)) : NO_MOVES;
+      since.fxn = lastMove;
+      const speedAt = (v: number) => (v !== 1 && v > 0 ? own / v : own);
       // An effect bar whose Speed changes along it (a timeline curve): how far it has got is the
       // curve's own sum from the bar's start (fxPhase, R39-2), the same played, jumped to or rendered.
       // The FX speed fader on top of it goes on from where it is when it moves.
@@ -1621,10 +1632,15 @@ export class Engine {
       const from = (v: number) => { if (p.tempo) since.beats = this.beats - v * p.speed; else since.at = now - v * p.speed; since.speed = p.speed; since.tempo = !!p.tempo; since.o = since.g0 = undefined; };
       if (ph && !ph.held) {
         const run = p.tempo ? ph.b : ph.s;
-        if (since.fx !== undefined && since.fx !== this.fxSpeed) {
-          // (the bar's place when FX speed moved: on the line through the last frame's and this one's)
-          const t0 = this.fxMovedAt(now), r0 = t0 < now && since.runAt !== undefined && now > since.runAt ? since.run! + (run - since.run!) * (t0 - since.runAt) / (now - since.runAt) : run;
-          since.off = (since.off ?? 0) + r0 * (since.fx - this.fxSpeed);
+        if (since.fx !== undefined) {
+          // (the bar's place at each move: from its curve as the move says, else on the line through
+          // the last frame's and this one's)
+          const c = since;
+          this.fxWalk(c.fx!, moved, now, -Infinity, (t0, was, v, mph) => {
+            const q = mph?.[e.id];
+            const r0 = q ? (p.tempo ? q.b : q.s) : t0 < now && c.runAt !== undefined && now > c.runAt ? c.run! + (run - c.run!) * (t0 - c.runAt) / (now - c.runAt) : run;
+            c.off = (c.off ?? 0) + r0 * (was - v);
+          });
         }
         since.fx = this.fxSpeed; since.pk = undefined; since.run = run; since.runAt = now;
         total = run * this.fxSpeed + (since.off ?? 0);
@@ -1645,18 +1661,24 @@ export class Engine {
         // every chase 88 ms ahead for good; at a free speed it stays where it is (off the beat, said).
         const b = this.beats, grid = (b - since.beats) / p.speed;
         if (since.speed === undefined) { since.o = 0; since.g0 = undefined; }
-        else if (since.speed !== p.speed || !since.tempo) {
+        else {
           // (from where it is at the moment it changed, worked out at that moment, not the last frame's
-          // place: FX speed as of when it moved, the beat then, R54-4; its own speed: now)
-          const t0 = since.tempo && since.fxs !== undefined && since.fxs !== this.fxSpeed ? Math.max(since.at, this.fxMovedAt(now)) : now;
-          const b0 = t0 < now ? this.beatAt(t0) : b;
-          const was = since.tempo ? Math.max(0, (b0 - since.beats) / since.speed + (since.o ?? 0) + glideAt(since, b0)) : (since.last ?? 0);
-          const o = was - (b0 - since.beats) / p.speed;
-          if (musicalFx(this.fxSpeed)) {
-            const n = Math.round(o), bar = this.downbeat + 4 * Math.ceil((b0 - this.downbeat + 1e-9) / 4);
-            since.o = n; since.g0 = o - n; since.gb = b0; since.ge = bar - b0 < 1 ? bar + 4 : bar;
-            if (Math.abs(since.g0) < 1e-9) since.g0 = undefined;
-          } else { since.o = o; since.g0 = undefined; }
+          // place: FX speed as of when it moved, the beat then, R54-4, each move of a drag at its own,
+          // R54-1; its own speed: now)
+          const c = since;
+          const step = (t0: number, to: number, fxv: number) => {
+            const b0 = t0 < now ? this.beatAt(t0) : b;
+            const was = c.tempo ? Math.max(0, (b0 - c.beats) / c.speed! + (c.o ?? 0) + glideAt(c, b0)) : (c.last ?? 0);
+            const o = was - (b0 - c.beats) / to;
+            if (musicalFx(fxv)) {
+              const n = Math.round(o), bar = this.downbeat + 4 * Math.ceil((b0 - this.downbeat + 1e-9) / 4);
+              c.o = n; c.g0 = o - n; c.gb = b0; c.ge = bar - b0 < 1 - 1e-9 ? bar + 4 : bar;   // (float noise of the moment's beat never decides)
+              if (Math.abs(c.g0) < 1e-9) c.g0 = undefined;
+            } else { c.o = o; c.g0 = undefined; }
+            c.speed = to; c.tempo = true;
+          };
+          if (c.tempo && c.fxs !== undefined) this.fxWalk(c.fxs, moved, now, c.at, (t0, _was, v) => step(t0, speedAt(v), v));
+          if (c.speed !== p.speed || !c.tempo) step(now, p.speed, this.fxSpeed);
         }
         since.speed = p.speed; since.tempo = true; since.fxs = this.fxSpeed;
         const g = glideAt(since, b);
@@ -1667,11 +1689,15 @@ export class Engine {
       } else {
         // (its speed changed while it runs: on from where it is, not from where it would be had it
         // always run at the new speed: the heads snapped across the room, review 17)
+        // (FX speed moved: from where it was at that moment, R54-4, each move of a drag at its own,
+        // R54-1, not the frame that sees it)
+        if (since.speed !== undefined && !p.tempo && !since.tempo && since.fxs !== undefined && p.speed > 0) {
+          const c = since;
+          this.fxWalk(c.fxs!, moved, now, c.at, (t0, _was, v) => { const to = speedAt(v), was = (t0 - c.at) / c.speed!; c.at = t0 - was * to; c.speed = to; });
+        }
         if (since.speed !== undefined && (since.speed !== p.speed || since.tempo !== !!p.tempo) && p.speed > 0) {
-          // (FX speed moved: from where it was at that moment, R54-4, not the frame that sees it)
-          const t0 = !p.tempo && !since.tempo && since.fxs !== undefined && since.fxs !== this.fxSpeed ? Math.max(since.at, this.fxMovedAt(now)) : now;
-          const was = since.tempo && since.last !== undefined ? since.last : (since.tempo ? this.beats - since.beats : t0 - since.at) / since.speed;
-          if (p.tempo) since.beats = this.beats - was * p.speed; else since.at = t0 - was * p.speed;
+          const was = since.tempo && since.last !== undefined ? since.last : (since.tempo ? this.beats - since.beats : now - since.at) / since.speed;
+          if (p.tempo) since.beats = this.beats - was * p.speed; else since.at = now - was * p.speed;
         }
         since.speed = p.speed; since.tempo = !!p.tempo; since.fxs = this.fxSpeed;
         total = (p.tempo ? this.beats - since.beats : now - since.at) / p.speed;
@@ -1706,6 +1732,21 @@ export class Engine {
   // The moment FX speed took its value, for a frame at `now` that sees it new: said (fxSpeedAt), at
   // most now and a few seconds back; not said, now
   private fxMovedAt(now: number) { return Number.isFinite(this.fxSpeedAt) ? Math.min(now, Math.max(now - 5, this.fxSpeedAt)) : now; }
+  // FX speed from `was` (what an effect ran at last frame) through the moves it hasn't seen, in
+  // order: `step(moment, from, to, the bars' places then)` for each one that changes it, each moment
+  // no earlier than the one before (nor `floor`, nor a few seconds back), none later than now. Where
+  // it ends up isn't FX speed now (a move not said: the engine on its own, the tests), one more step
+  // to it at fxSpeedAt's moment.
+  private fxWalk(was: number, moved: readonly FxMove[], now: number, floor: number, step: (t: number, from: number, to: number, ph?: FxMove['ph']) => void) {
+    let cur = was, t = Math.max(floor, now - 5);
+    for (const m of moved) {
+      if (m.v === cur) continue;
+      t = Math.min(now, Math.max(t, m.at));
+      step(t, cur, m.v, m.ph);
+      cur = m.v;
+    }
+    if (cur !== this.fxSpeed) step(Math.min(now, Math.max(t, this.fxMovedAt(now))), cur, this.fxSpeed);
+  }
   // When effect `id` came on: its button's press (by hand, the timeline's bar), its cue's start (the
   // earliest of them when both); none known (a cue it was carried over from): now.
   private fxStart(id: string, players: ListPlayer[], now: number) {
@@ -1739,7 +1780,10 @@ function paramsSig(p: Record<string, unknown>): string {
 export const AT_MOST_BACK = 2;
 // how far a tempo effect's glide back onto the beat still has to go at beat `b` (R41-3)
 const glideAt = (c: FxClock, b: number) => c.g0 !== undefined && c.ge! > c.gb! ? c.g0 * Math.max(0, Math.min(1, (c.ge! - b) / (c.ge! - c.gb!))) : 0;
-interface FxClock { at: number; beats: number; speed?: number; tempo?: boolean; fx?: number; off?: number; pk?: string; last?: number; o?: number; g0?: number; gb?: number; ge?: number; fxs?: number; run?: number; runAt?: number }
+// one move of the FX speed fader (Engine.fxMoves)
+export interface FxMove { n: number; at: number; v: number; ph?: Record<string, { s: number; b: number }> }
+const NO_MOVES: readonly FxMove[] = [];
+interface FxClock { fxn?: number; at: number; beats: number; speed?: number; tempo?: boolean; fx?: number; off?: number; pk?: string; last?: number; o?: number; g0?: number; gb?: number; ge?: number; fxs?: number; run?: number; runAt?: number }
 interface FxSetup {
   key: string; modes: Map<string, FixtureMode | undefined>; p: EffectParams; targets: Target[]; turn?: Map<string, StageMove>;
   where: { u: number; row: number; rows: number; at: ReturnType<typeof placesOfLight> | undefined; cell: number | undefined; back?: boolean; v?: number; nv?: number; pv?: number }[];

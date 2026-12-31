@@ -359,6 +359,13 @@ export function applyPlayback(app: App, p: { id: string; lists: [string, number,
   const song = resumeSong(app, songWas(p), p.at, cold);
   // (a set recorded on the app's clock doesn't play on: it was a recording, not a song)
   if (app.pauseAfterResume) { app.pauseAfterResume = false; if (app.timeline.playing) app.timeline.pause(); }
+  // The output thread knows where the song is from this moment, not from the page's next frame: that
+  // frame comes late (the app is drawn after this, R54-1: 1.9 s once on a loaded machine), and it lets
+  // the output go before its song plays what it passed meanwhile. The thread had the look from before
+  // and a frame of the cue before went out, up to 0.46 s into the next one (R55-F2a). Told now, it
+  // plays what the song passes in that while itself, at its moments (R40-8), the page's own late
+  // commands for them skipped.
+  if (song) app.songToThread();
   if (p.music && !cold) app.followMusic(true).catch(() => ui.toast('Following the music needs the microphone again: tap ♪ at the top', 6000));
   // the show goes on, so does its output (a tab that hadn't played anything stays quiet)
   if (!p.quiet) app.quiet = false;
