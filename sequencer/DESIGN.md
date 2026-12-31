@@ -1068,6 +1068,107 @@ Blackout stays once, in the GO strip, with the lock's hold.
 - **The Live row's fade hover** (R56-2): the card's chip said *Fade 0 s, …* and the Live row
   *fade 0 s, …*, and only the card said *(at the tempo)* for a fade in beats. One `fadeTitle` for both.
 
+## A replay is a function of the song's time (round 59, R58-F1)
+
+`record-set.spec` R49-1 (a 2-minute busk recorded with no song, replayed twice) went red under load in
+rounds 53 to 58, and each time the test's sampling of the wire got patched. This round asked the
+other question: does the app's replay itself ever send something else for the same moment?
+
+**The tap.** The output thread keeps, on request, every frame it works out: the engine moment, the
+song's place it was worked out for, an FNV-1a hash of every universe that went out and the first
+channels of the universes asked for (`thread.ts` `TapFrame`; `OutputThread.tapStart / tapTake /
+tapStop`, on `window.__luxdmx.thread` in a dev build). Off, it costs one check a frame. It also says
+how many lights the strobe limit's backstop held back in that frame (`gate`, see below).
+
+**The evidence.** `replay-pure.app.test.ts` runs the app with the real output thread in the same
+realm (a Worker stand-in that hands every message over as it goes, fake timers for both), records
+the e2e's busk once and replays it from the top. With the page's frames 25 ms apart in one replay
+and 20 to 700 ms apart in the other, the thread's frames at the same song times (to the ms, 4703 of
+them) differed in 95, in 15 stretches, before the fix:
+
+- a take's **flash** (8.0 s) and **strobe** (72.0 s) went out when the page's frame played them, and
+  ended at the page's frame after their end: up to 0.7 s late, off by 153 and 204;
+- the **grand master** (12.0, 14.5 s) and a **group master** (104 s) the take moved: the page set
+  them at its frame and told the thread then, the wire up to 0.7 s late, off by 51;
+- the **FX speed** move (38 s): the chase on the wire at the old speed until the page's word came
+  (off by 255 for 75 ms; once it came, the thread walked the move from its moment, R54-1);
+- a **cue, a blackout, an effect bar, Release all**: the thread waited for the page's command unless
+  the page was 0.1 s late (`SONG_STALL`), so the frames between the item and the command had the look
+  before: one frame on time (off by 255 for a blackout, 6 for a fade's first frame), up to 0.1 s
+  under load.
+
+The page's own frames (the screen, and the wire of a box the thread doesn't serve) also played the
+song's items after working out the frame, so a frame at 12.011 s had no grand master move from 12.0
+on time and had it when late (R55-F2a only moved late frames).
+
+Under load, the old e2e on master's code: 1 red in 4 (*samples off: 0.3536*, the first replay's
+first sample at 1.57 s, a test artefact), the same as rounds 53 to 58: the wire reads timed by the
+test made noise on top of the real differences above.
+
+**What changed.**
+- **The thread plays the song's items itself** on the song's own clock (`own` in the `song`
+  message), in the frame that gets to them, each at its own moment, and skips the page's commands
+  for them (the ids, as R40-8 did in a stall). It plays up to `stop`, the next place the song
+  doesn't just run on through (a held or looped part's end, a Next part's bar line, the song's end:
+  `TimelinePlayer.threadUntil`). Still the page's: a song's pyro (in a stall only noted as skipped,
+  never fired from the thread), a burst's machines, the tempo, the haze, and a song followed from a
+  clock outside (it can stop with that clock: the stall rule only).
+- **A take's hands on the thread**: a fader to the grand master (with its fade), a group master, FX
+  speed (with its moment, `fxSpeedAt`) and FX size; a flash of a group, of a list, of what's lit. The
+  page sets the same values when it gets there and tells the thread: nothing changes then.
+- **Timed holds** (`Engine.timedLive`, `ownTimed`): what a song's item holds for its seconds (a take's
+  flash, a burst) is on from one engine moment to another on the engines' live layer, worked out by
+  each frame's own moment, not put in `live` and taken out at the page's next frame. The page's
+  `holdOn` takes the times (`app.holdTimes`); the thread's own copy for an item it played first gives
+  way to the page's (same key). A list's flash ends at its moment on the thread (`flashEnds`).
+- **"Strobe on what's lit"** goes by what the lists light at the flash's moment (`Engine.litAt`: the
+  cues' own levels, the programmer's), one function for page and thread (`engine/hands.ts`); it went
+  by the page's last drawn look.
+- **The grand master's fade** is on the engine's clock and goes to the thread as a fade
+  (`Engine.gmFade`, worked out at each frame's moment); it was stepped by the page's frames on
+  `performance.now()` (so an e2e's clock steps didn't move it either).
+- **The page plays what's due first**, then works out the frame (`app.frame`), every frame.
+
+After: the same test, 0 of 4703 frames off with the page's frames 20 to 700 ms apart or frozen for 2
+s at 60 s; with the thread's own frames late by up to 300 ms, each of its frames lies between the
+dense replay's two around it; the page's own frames at about 165 probe times (every second, and
+just after each item) within a count. A replay shifted by a second is off (the test wants more than
+5 stretches: the measure sees a difference).
+
+**What still depends on the frames before.** The strobe limit's backstop (`engine/flashLimit.ts`
+`FlashGate`) remembers what went out: no light starts a flash sooner than 1 / limit after its last
+on the wire. A thread that sent no frame for 150 ms never sent the dark half of a blink, so it has
+no rise to hold back where a thread on time does (seen: a chase fading out at 45.3 s, a strobe's
+end at 73.1 s, held at 0 for 125 ms in one, 204 in the other). That's the promise doing its job on
+what really went out; a pure one would have to work out the missed frames after a stall, or let a
+flash through. Left as it is, said in the tap (`gate`), and the tests count those frames apart
+(well under 1 in 20). The other things the engine keeps between frames were checked and are by
+moment: fades and follow-ons from their start (`AT_MOST_BACK`), effects from when they came on and
+each FX speed move (R54-1), the beat clock as a line through time, blinks by time since the song's
+start (`strobeFrom`), the programmer fade (a hand thing, never on a take).
+
+**The e2e** compares what the thread says it worked out (the tap), played at the real clock's pace,
+not wire reads timed by the test. Two real replays' frames never fall at the same moments (each
+25 ms from its own start, and a loaded thread's later), so each of the second's frames is held
+against the first's within 40 ms either side: every channel inside what the first has there, give
+or take a count and how far the first's fastest fade moves between its two frames round it. That
+slack is for a chase stepping on while a fade runs (a channel goes from one curve to another between
+two frames; the first try, strictly between the two frames round it, was red on 4 such frames of
+4710 in the first run under load, all of them that). A step, a master or a flash a frame or more off
+is still off; frames the strobe limit held back are counted apart. The wire's last frame must be the
+tap's last, a replay shifted by a second must fail (1750 frames off), and the strobe blinked in both.
+Under load (a full vitest run looping beside it, nice 19, one worker): the old test and old code
+were red 1 in 4 (samples off 0.35 s into the take, the replay's start read late by the test). New
+code with the strict first measure: red in both runs that finished, only on the chase-over-fade
+frames above. New code, final measure: 4 in 4 green, about 4700 frames compared a run, 9 to 19
+held by the strobe limit.
+
+One thing the timed holds broke and the related e2e caught (the demo beat's blinder and a fog
+moment at 0:00 on a fresh page): a burst is a timed hold now, not in `live`, so a page that had
+played nothing yet still thought it had nothing to send and kept the boxes quiet. The quiet check
+counts the timed holds too (and Release all / another show clears them); a unit test starts quiet
+and wants the burst sent.
+
 ## Weak hardware (review 52)
 
 What a weak computer (an old 4 GB laptop, a Raspberry Pi 4, a cheap Android tablet) gets:

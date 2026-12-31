@@ -2373,7 +2373,11 @@ Three more demos come with their own room on the 3D stage:
   between two of the page's frames is done as of its own moment (up to 2 s back), so a chase is in
   the same place on every replay, and FX speed moved on the take speeds the effects up from where
   they were at that moment, not from the frame that got to it (a drag of the fader too: every step
-  of it at its own moment, however many fall between two frames). Drop a song on it later and the song starts at
+  of it at its own moment, however many fall between two frames). The DMX output plays the take's
+  presses itself the moment it gets to them, so a flash, the strobe, the grand master or a group
+  master comes and goes at the same time on the wire however late the page is (it waited for the
+  page before, up to most of a second on a loaded laptop). Strobe on what's lit takes the lights
+  the cues have lit at that moment. Drop a song on it later and the song starts at
   its start; whatever was recorded past the song's end stays on, after it. Rec presses armed on the
   Timeline of a timeline with no song works the same way: played, it doesn't stop at its end while
   it's armed (it's as long as it was again if nothing got recorded).
