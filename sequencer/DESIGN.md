@@ -1049,6 +1049,18 @@ Blackout stays once, in the GO strip, with the lock's hold.
   before the resize, checks the same one is there with the take after it (the same stage, never
   rebuilt), and after Stop waits for the new stage's hook with no take on it. Under load: 0 red in 12
   before (a 1.5 min test), see the after-runs below.
+- **Three tests that timed the machine** (R56-F1, the tests). `a11y.spec` "live edit with a control
+  selected; add fixtures and the library" did three audits and the library's search in one 60 s test.
+  Split in two, each audits what it did: under load the halves took 15 to 29 s and 41 to 52 s (4 runs
+  each), so together, less one setup, they were at or over the 60 s; the library half gets 120 s like
+  the theatre audit. The markMoves golden ran the whole play three times in one test: 20 s of its 30
+  under load; now three tests of 5 to 7 s each with 90 s. `plan.app` *Stop effects* waited on the real
+  clock with a tick every 25 ms, and a busy machine gave those waits a handful of frames while the
+  effects fade in and out by frame; it runs on a stepped clock now (25 ms a frame, the same waits).
+  None of the three went red in the load runs here (the vitest loop: 1 red full run in 18, before its
+  log was kept), so the before rates are from the round 56 and 57 full runs.
+- **The Live row's fade hover** (R56-2): the card's chip said *Fade 0 s, …* and the Live row
+  *fade 0 s, …*, and only the card said *(at the tempo)* for a fade in beats. One `fadeTitle` for both.
 
 ## Weak hardware (review 52)
 
