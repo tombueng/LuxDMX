@@ -959,6 +959,59 @@ Blackout stays once, in the GO strip, with the lock's hold.
   was higher on this branch than on master isn't pinned down (the same machine load, different
   runs); the race itself is gone either way.
 
+## Under load (round 56)
+
+- **The first frame after a crash and Reload** (R55-F2a, `song-resume.spec` R40-9: one frame of the
+  cue before, 161 ms into the next one, in a full run). The app, not the test. A probe in the
+  reloaded page (every message to the output thread, every frame the page sent a box itself) and in
+  the box's window (every frame it sent on) had the song put back at 17.2 s, then nothing from the
+  page for 2 s (the app is drawn only once the show is back, R54-1, and that took this long under
+  load), then one frame that worked out and sent the look first and played the song's late GO for
+  the cue it had passed meanwhile only after it (`timeline.tick` came at the end of `frame`, after
+  the output). Right after a reload the box is served by the page itself for a moment, until the new
+  output thread has the box's channel, so that frame went out: in a red run the page sent cue 9 with
+  the song at 19.3 s, 1.39 s into cue 10, and the wire had it 56 ms later. Two changes. A frame that
+  comes 0.1 s or more after the song last played what was due (the thread's `SONG_STALL`) plays it
+  first (`app.songTick` at the top of `frame`; frames on time are as before: the song's tick after
+  the output). And `resume.applyPlayback` tells the thread where the song is the moment it's put
+  back (`app.songToThread`), so a box the thread already serves gets what the song passes while the
+  page is being drawn from the thread, at its moments (R40-8); its first `song` message came with
+  that late frame before. `song-resume.app.test.ts`: the thread has the song before any frame, and a
+  frame 0.2 s past a cue after a reload sends that cue (red before: the cue before). Under load
+  (vitest looping next to it): 1 red in 20 before, 4 in 25 with the probe in (it adds work), 1 in 20
+  with the thread's part alone; 0 in 30 with both.
+- **The strobe's while in the replay test** (R55-F2b, `record-set.spec` R49-1, the test): a replay
+  had a single sample in it. Every sample stepped the clock 0.2 s and then waited for two reads of
+  the wire to agree, and in the strobe the wire changes ten times a second, so that wait alone ran
+  long on a loaded machine while the song went on. In that while a sample now takes no clock step
+  and doesn't wait for agreement, only the read with the song time round it (which is all the blink
+  comparison uses). Two samples or more in it are still required in each replay. Under load the old
+  way got 2 or 3 there in each of 6 replays (one fewer is red); now 16 to 41 in 8, 4 runs green.
+- **The 200 discs cost test** (R54-2, unit): one run of each cue, so a busy moment on one of them
+  failed it. They take turns now over 12 pairs of 10 frame blocks and the middle pair decides
+  (rim cue under 3x the whole-light cue plus 5 ms). A probe of 50 under load with two more test runs
+  next to it: the paired middle ratio 1.7 to 2.8, never over; the quickest block of each went to
+  4.5 once and one run of each was red 1 in 50.
+- **Codes tried on the phone remote** (R47-F1, `round32.spec` R32-13, the test): the three red full
+  runs (46, 47, 48) all read *6 wrong codes from 2 phones* where the test types 5 from one phone id.
+  Round 49 took 5 or more (2606792) and full runs 49 to 55 were green, but where the sixth came from
+  wasn't known. Caught here, with the other ids logged: in a run of remote.spec then round32 under
+  load, R32-13 saw a second phone guess an old code (`f9mgagfl` with `1565`; `9ixtx37t` with `5311` in
+  a second run). The phone was a test's: a context a test opens with `browser.newContext` lives as long as
+  the worker's browser, and tests that passed without closing their phone (the staff-page one in
+  `remote.spec`, three more in hold-part, round35 and round35b) left it knocking on the shared fake
+  box with the code of a laptop long gone. (A red test isn't it: Playwright starts a new worker
+  after one, browser and all.) Every e2e test now closes the contexts it opened (`helpers.ts`, an
+  automatic fixture: a test that opens a phone and passes, then one that counts the browser's
+  contexts, red without it, green with), and R32-13 still logs any other phone it sees. Under load:
+  R32-13 alone 10 in 10 green; remote.spec then round32 with the old helpers had the stray phone,
+  seven phone specs with the new one none.
+- **The phone's Tap under load** (found on the way, `remote.spec` "a phone plays the live page" and
+  `round35.spec` R35-2, the tests): both read 104 to 106 BPM for taps meant 500 ms apart, red in 4 of
+  the phone runs above. They clicked and then waited 470 or 500 ms, so every click's own time
+  (slow on a loaded machine) went into the gap. The taps go on a fixed beat from the first one now;
+  4 in 4 green each since.
+
 ## Weak hardware (review 52)
 
 What a weak computer (an old 4 GB laptop, a Raspberry Pi 4, a cheap Android tablet) gets:
