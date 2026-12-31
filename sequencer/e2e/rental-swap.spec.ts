@@ -116,11 +116,13 @@ test('R57-1/2/3/6/7/9: the 8 spots replaced by the rental model onto universe 1:
   expect(steps?.slice(1)).toEqual([null, 0]);
 });
 
-// Spot 1's pan swing in degrees over the last 60 frames the fake box got (coarse+fine where it has a fine byte)
+// Spot 1's pan swing in degrees over the last 3 s the fake box got (the circle goes round in 2 s at
+// 120 BPM; coarse+fine where it has a fine byte, the two read at the same frames)
 async function panSwing(uni: number, addr: number, fine: boolean, range: number) {
-  const ch = async (c: number) => (await history(uni, c)).map((x) => x[1]);
-  const p = await ch(addr), pf = fine ? await ch(addr + 1) : null;
-  const d = p.map((_, i) => ((pf ? ((p[i] << 8) | pf[i]) / 65535 : p[i] / 255) - 0.5) * range).slice(-60);
+  // (both lists are the same frames in the same order)
+  const hi = await history(uni, addr), lo = fine ? await history(uni, addr + 1) : null;
+  const end = hi[hi.length - 1][0];
+  const d = hi.map(([t, v], i) => [t, ((lo ? ((v << 8) | lo[i][1]) / 65535 : v / 255) - 0.5) * range]).filter(([t]) => t >= end - 3000).map(([, x]) => x);
   return +(Math.max(...d) - Math.min(...d)).toFixed(1);
 }
 test('R57-6: the circle on the wider head after Move by the stage is as many degrees as on the designer\'s', async ({ page }) => {
@@ -136,7 +138,7 @@ test('R57-6: the circle on the wider head after Move by the stage is as many deg
   await circle();
   const after = await panSwing(0, 131, true, 630);
   expect(before).toBeGreaterThan(60);
-  expect(Math.abs(after - before)).toBeLessThanOrEqual(3);
+  expect(Math.abs(after - before), `${before} degrees before, ${after} after`).toBeLessThanOrEqual(3);
   await A(page, `a.releaseAll()`);
 });
 
