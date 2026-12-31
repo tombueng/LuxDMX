@@ -10,8 +10,9 @@
 // stretches (a flash, the grand master and a group master late by the page's frame, a cue's first
 // frames, the strobe's start and end), and the page's own frames off at most probes.
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { freshApp, type App } from './app.harness';
+import type { App } from './app.harness';
 import type { TapFrame } from './output/thread';
+import { between, compare, dark, replay, rig, rnd, step } from './replay.testkit';
 
 afterEach(() => { vi.useRealTimers(); });
 
@@ -43,29 +44,6 @@ function doStep(a: App, what: string) {
   }
 }
 
-// the app with the real output thread in the same realm: every message between them as it goes
-async function rig() {
-  vi.useFakeTimers({ toFake: ['performance', 'Date', 'setTimeout', 'clearTimeout'] });
-  const g = globalThis as any;
-  vi.resetModules();
-  let worker: any = null;
-  g.self = globalThis; g.postMessage = (m: unknown) => worker?.onmessage?.({ data: m });
-  await import('./output/thread');
-  const threadIn = g.onmessage; g.onmessage = null;
-  class FakeWorker {
-    onmessage: any; onerror: any;
-    constructor(url: unknown) { if (String(url).includes('thread')) worker = this; else this.inert = true; }
-    inert = false;
-    postMessage(m: any) { if (!this.inert) threadIn({ data: m }); }
-    terminate() {}
-  }
-  const h = await freshApp({ worker: FakeWorker });
-  const app = h.app;
-  // the thread's frames on a box of its own
-  worker.postMessage({ t: 'port', key: 'tapbox', port: { postMessage() {}, close() {} }, outputs: [] });
-  return { ...h, app, worker };
-}
-
 async function buskShow(app: App) {
   const { Builder } = await import('./content/templates');
   const b = new Builder('Busk');
@@ -79,12 +57,6 @@ async function buskShow(app: App) {
   s.timeline = { duration: 0, items: [] };
   await app.startShow(s);
 }
-const step = (app: App, ms: number) => { vi.advanceTimersByTime(ms); app.tick(); };
-async function dark(app: App) {
-  app.releaseAll(); app.setBlackout(false); app.grandMaster = 1; app.groupMasters = {}; app.fxSpeed = 1;
-  app.skipClock(5); step(app, 25); step(app, 25);
-}
-
 // record the busk once (frames 25 ms apart), the take as the show has it
 async function recordTake() {
   const h = await rig();
@@ -101,95 +73,6 @@ async function recordTake() {
   }
   app.stopRecording();
   return JSON.parse(JSON.stringify(app.show));
-}
-
-// The take played from the top up to `to` s of song time. `gap(n, song)`: the page's next frame
-// that many ms on (null: none at all until the song is that far, a freeze); `probes`: song times the
-// page has a frame at exactly, its own output read there; `late(n)`: ms the output thread's n-th
-// frame comes late (a busy thread), none by default. What the thread worked out (the tap) and what
-// the page had at the probes.
-type Opts = { gap: (n: number, song: number) => number | { until: number }; probes?: number[]; late?: (n: number) => number; to?: number; shift?: number };
-async function replay(show: unknown, o: Opts) {
-  const to = o.to ?? 118, probes = [...(o.probes ?? [])].sort((x, y) => x - y);
-  const h = await rig();
-  const { app, worker } = h;
-  await app.startShow(JSON.parse(JSON.stringify(show)));
-  await dark(app);
-  // (the song's start on the thread's 25 ms grid, the same moment every run)
-  const T0 = 60_000; vi.advanceTimersByTime(T0 - performance.now()); app.tick();
-  worker.postMessage({ t: 'tap', on: true, n: 32, unis: [0] });
-  // (a busy output thread: its frames late, its loop's timer the one named so)
-  const g = globalThis as any, st = g.setTimeout;
-  let k = 0;
-  if (o.late) g.setTimeout = (fn: (...a: unknown[]) => void, ms?: number, ...a: unknown[]) => st(fn, fn?.name === 'loop' ? (ms ?? 0) + o.late!(k++) : ms, ...a);
-  try {
-    app.timeline.reset(); await app.timeline.play(true);
-    const songAt = () => (performance.now() - T0) / 1000;
-    const page = new Map<number, number[]>();
-    let p = 0;
-    for (let n = 0; songAt() < to; n++) {
-      const gp = o.gap(n, songAt());
-      let next = typeof gp === 'number' ? songAt() + gp / 1000 : gp.until;
-      // (a probe before that: a frame exactly there)
-      while (p < probes.length && probes[p] <= songAt() + 1e-9) p++;
-      const probe = p < probes.length && probes[p] <= next + 1e-9;
-      if (probe) next = probes[p];
-      vi.advanceTimersByTime(Math.max(0, Math.round((T0 + next * 1000) - performance.now())));
-      // (a probe's frame worked out and shown, whatever the load governor says: perf/load.svelte.ts)
-      if (probe) app.uiN = 1e9;
-      app.tick();
-      if (probe) { if (!app.engine.flashGate.held) page.set(probes[p], [...(app.frames.get(0) ?? []).slice(0, 32)]); p++; }
-    }
-    const got: TapFrame[] = [];
-    const take = new Promise<void>((r) => { const was = worker.onmessage; worker.onmessage = (e: any) => { if (e.data.t === 'tap') { got.push(...e.data.frames); worker.onmessage = was; r(); } else was?.(e); }; });
-    worker.postMessage({ t: 'tapTake' }); await take;
-    app.timeline.pause();
-    return { tap: got.filter((f) => f.song !== null).map((f) => ({ ...f, song: f.song! + (o.shift ?? 0) })), page };
-  } finally { g.setTimeout = st; }
-}
-
-function rnd(seed: number) { let x = seed; return () => { x = (x * 1103515245 + 12345) & 0x7fffffff; return x / 0x7fffffff; }; }
-// The thread's frames of two replays at the same song times (to the ms): how many, how many the
-// same, and where they differ (runs of frames, the most a channel is off)
-function compare(a: { tap: TapFrame[] }, b: { tap: TapFrame[] }) {
-  const key = (t: number) => Math.round(t * 1000);
-  const am = new Map(a.tap.map((f) => [key(f.song!), f]));
-  let same = 0, n = 0;
-  const runs: { from: number; to: number; max: number }[] = [];
-  for (const f of b.tap) {
-    const g = am.get(key(f.song!));
-    if (!g) continue;
-    n++;
-    if (g.hash === f.hash) { same++; continue; }
-    const d = Math.max(...f.ch[0].map((v, c) => Math.abs(v - g.ch[0][c])));
-    const last = runs.at(-1);
-    if (last && f.song! - last.to < 0.03) { last.to = f.song!; last.max = Math.max(last.max, d); } else runs.push({ from: f.song!, to: f.song!, max: d });
-  }
-  return { n, same, runs: runs.map((x) => `${x.from.toFixed(3)}..${x.to.toFixed(3)} off by ${x.max}`) };
-}
-
-// The thread's frames of B against A's where they don't fall at the same times: each of B's frames
-// between A's two around it (at most `gap` s apart), channel by channel, within `tol` (A the same on
-// both sides: B exactly that). Where B is off, and how many were held against A.
-// (a frame where the strobe limit's backstop held a light back, on either side, isn't held against the
-// other: the backstop remembers what went out, so there a frame depends on the frames before it, by
-// design; counted in `gated`)
-function between(a: { tap: TapFrame[] }, b: { tap: TapFrame[] }, gap = 0.03, tol = 1) {
-  const A = [...a.tap].sort((x, y) => x.song! - y.song!);
-  let n = 0, j = 0, gated = 0;
-  const off: string[] = [];
-  for (const f of b.tap) {
-    const t = f.song!;
-    while (j + 1 < A.length && A[j + 1].song! <= t) j++;
-    const lo = A[j], hi = A[j + 1];
-    if (!lo || !hi || lo.song! > t || hi.song! - lo.song! > gap) continue;
-    if (f.gate || lo.gate || hi.gate) { gated++; continue; }
-    n++;
-    const x = f.ch[0], p = lo.ch[0], q = hi.ch[0];
-    const bad = x.findIndex((v, c) => v < Math.min(p[c], q[c]) - (p[c] === q[c] ? 0 : tol) || v > Math.max(p[c], q[c]) + (p[c] === q[c] ? 0 : tol));
-    if (bad >= 0 && off.length < 20) off.push(`${t.toFixed(3)} ch ${bad + 1}: ${x[bad]} not within ${p[bad]}..${q[bad]}`);
-  }
-  return { n, off, gated };
 }
 
 let take: unknown;
