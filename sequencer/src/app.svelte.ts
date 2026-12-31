@@ -1974,7 +1974,7 @@ class App {
     // anything plays after a fresh start: the box keeps holding the look it had (a tablet switched
     // off and on again mustn't black out the bar it was lighting).
     if (this.quiet && ([...this.engine.players.values()].some((p) => p.running) || Object.keys(this.engine.programmer).length || this.engine.liveEffects().length
-      || Object.keys(this.live).length || this.hazeOn || this.testOverlay || this.settingUp || (this.highlight && !un) || this.blackout || this.grandMaster < 1
+      || Object.keys(this.live).length || this.timedLive.length || this.hazeOn || this.testOverlay || this.settingUp || (this.highlight && !un) || this.blackout || this.grandMaster < 1
       || this.engine.pyro.keys().length)) this.quiet = false;      // (a pyro window open: the nodes need the stream)
     if (!this.quiet && this.outLockFor !== this.showId) void this.takeOutput();
     if (frames && shows) {
@@ -3679,7 +3679,7 @@ class App {
   // Fog and haze machines making fog right now that no held fog button is behind (a cue left them
   // on): Live says so, with a way to stop them.
   get hazing(): string[] {
-    return this.fogIds.filter((id) => !this.live[id] && !(this.hazeOn && this.hazerIds.includes(id)) && ((this.stage[id]?.fog ?? 0) > 0.01 || (this.stage[id]?.haze ?? 0) > 0.01));
+    return this.fogIds.filter((id) => !this.live[id] && !this.timedLive.some((h) => h.values[id]) && !(this.hazeOn && this.hazerIds.includes(id)) && ((this.stage[id]?.fog ?? 0) > 0.01 || (this.stage[id]?.haze ?? 0) > 0.01));
   }
   // ---- Haze for the night (R35-5, model/haze.ts): the hazers at the show's level while it's on,
   // as long as nobody switches it off. Not the fog limit's (that's for fog bursts): its own, how thick.
@@ -5659,7 +5659,7 @@ class App {
     this.onStage(() => { this.programmer = {}; });
     this.engine.stopAllEffects(); this.liveFx = [];
     this.releaseHolds();
-    this.holds.clear(); this.live = {}; this.hazeStopped = []; this.hazeStopAt = null;
+    this.holds.clear(); this.live = {}; this.holdTimes.clear(); this.timedLive = []; this.hazeStopped = []; this.hazeStopAt = null;
     this.highlight = false;
     this.autoGo = 0; this.autoHeld = false; this.hazeOn = false;
     this.blackout = false;
@@ -5686,7 +5686,7 @@ class App {
     for (const w of Object.keys(this.fogUntil)) this.fogOff(w);
     // fog stopped from Live ("Fog on · Stop") stays stopped until the next cue, not until you leave Live
     const hazeStop = this.holds.get('haze-stop');
-    this.holds.clear(); this.live = {};
+    this.holds.clear(); this.live = {}; this.holdTimes.clear(); this.timedLive = [];
     if (hazeStop) this.holdOn('haze-stop', hazeStop);
     this.midiIn.releaseAll();
     this.engine.releaseFlashes();
@@ -6372,7 +6372,7 @@ class App {
     this.cueSel = [];
     this.engine.stopAllEffects(); this.engine.takeLiveEffects(); this.liveFx = [];
     for (const w of Object.keys(this.fogUntil)) this.fogOff(w);
-    this.holds.clear(); this.live = {}; this.groupMasters = {};   // (another show's groups: their masters at full)
+    this.holds.clear(); this.live = {}; this.holdTimes.clear(); this.timedLive = []; this.groupMasters = {};   // (another show's groups: their masters at full)
     this.hazeStopAt = null;                                         // (another show's lists: its fog stop is gone with its holds)
     this.hazeOn = false; this.autoMood = '';                         // (another show's haze and autopilot energy: off, R35-5)
     this.page = ''; this.editPage = false; this.highlight = false;

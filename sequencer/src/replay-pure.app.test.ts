@@ -250,6 +250,27 @@ describe('R58-F1 a take\'s replay is a function of the song\'s time', () => {
       expect(off).toEqual([]);
     }
   }, 300_000);
+  // (the e2e's demo beat and fog at 0:00 caught it: a burst is a timed hold now, and with nothing
+  // else live a fresh page thought nothing played yet and kept quiet, so the burst never went out)
+  it('a burst on its own, nothing else live, goes out on the thread and ends there at its moment', async () => {
+    const { app, worker } = await rig();
+    await buskShow(app);
+    await dark(app);
+    worker.postMessage({ t: 'tap', on: true, n: 32, unis: [0] });
+    const takeTap = () => new Promise<TapFrame[]>((r) => { const was = worker.onmessage; worker.onmessage = (e: any) => { if (e.data.t === 'tap') { worker.onmessage = was; r(e.data.frames); } else was?.(e); }; worker.postMessage({ t: 'tapTake' }); });
+    (app as any).quiet = true;              // (as on a fresh start: nothing has played yet)
+    step(app, 25);
+    const before = (await takeTap()).at(-1)!.ch[0];
+    app.doTimeline({ do: 'burst', attr: 'blinder', seconds: 1 } as any, false);
+    for (let i = 0; i < 20; i++) step(app, 25);
+    const on = await takeTap();
+    expect(on.at(-1)!.sent).toBe(true);      // (to the boxes, not only worked out)
+    expect(on.at(-1)!.ch[0]).not.toEqual(before);
+    expect(on.at(-1)!.ch[0].filter((v) => v === 255).length).toBeGreaterThan(before.filter((v) => v === 255).length);
+    for (let i = 0; i < 60; i++) step(app, 25);
+    const off = await takeTap();
+    expect(off.at(-1)!.ch[0]).toEqual(before);
+  }, 60_000);
   it('and the measure sees a difference: the same replay a second late is off', async () => {
     const show = await theTake();
     const a = await replay(show, { gap: () => 25 });
