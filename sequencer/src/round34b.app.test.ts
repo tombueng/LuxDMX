@@ -69,7 +69,7 @@ describe('R34-11 the patch as a spreadsheet', () => {
     // nothing changed yet
     expect(JSON.stringify(app.show)).toBe(before);
     const r = app.applyPatchPlan(plan.items);
-    expect(r).toEqual({ added: 2, changed: 1 });
+    expect(r).toEqual({ added: 2, changed: 1, said: '' });
     const p2 = app.show.fixtures.find((f: any) => f.id === 'p2');
     expect([p2.universe, p2.address]).toEqual([1, 5]);
     const wash = app.show.fixtures.find((f: any) => f.name === 'Wash 1');

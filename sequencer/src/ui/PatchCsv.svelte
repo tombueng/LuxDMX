@@ -30,7 +30,7 @@
   function apply() {
     const r = app.applyPatchPlan($state.snapshot(items) as PlanItem[]);
     if (!r.added && !r.changed) return;
-    ui.toast(`Patch from ${file}: ${[r.added && `${r.added} light${r.added === 1 ? '' : 's'} added`, r.changed && `${r.changed} changed`].filter(Boolean).join(', ')}. Ctrl+Z takes it all back`, 7000, { label: 'Undo', run: () => app.undo() });
+    ui.toast(`Patch from ${file}: ${[r.added && `${r.added} light${r.added === 1 ? '' : 's'} added`, r.changed && `${r.changed} changed`].filter(Boolean).join(', ')}.${r.said ? ` ${r.said}.` : ''} Ctrl+Z takes it all back`, r.said ? 14000 : 7000, { label: 'Undo', run: () => app.undo() });
     onclose();
   }
   const WORD: Record<PlanItem['kind'], string> = { new: 'New', change: 'Changes', same: 'As it is', skip: 'Left out' };

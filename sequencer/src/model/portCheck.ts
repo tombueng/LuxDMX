@@ -77,6 +77,17 @@ export function unplayed(fixtures: readonly Fixture[], modeOf: ModeOf, plays: (u
   }
   return { unis: [...unis].sort((a, b) => a - b), lights };
 }
+// R57-10: where lights on universes no box plays can go: each of those universes (`from`) onto the
+// lowest universe a box plays (`plays`, in order) that has no other lights (`taken`), in order, so a
+// show made on 5 and 6 at a box playing 0 to 3 lands on 0 and 1 when those are empty. Undefined:
+// not enough of them free.
+export function moveOnto(from: readonly number[], plays: readonly number[], taken: ReadonlySet<number>): Map<number, number> | undefined {
+  const free = plays.filter((u) => !taken.has(u)), out = new Map<number, number>();
+  const src = [...new Set(from)].sort((a, b) => a - b);
+  if (free.length < src.length) return undefined;
+  src.forEach((u, i) => out.set(u, free[i]));
+  return out;
+}
 // Universes as people read them: 2 to 7, 9, 12 to 13
 export function uniRanges(unis: readonly number[]): string {
   const s = [...new Set(unis)].sort((a, b) => a - b), out: string[] = [];

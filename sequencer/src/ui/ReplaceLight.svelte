@@ -9,6 +9,8 @@
   import { bestMode, modeOf, typeLabel } from '../model/library';
   import { sharesChannels, widthOfMissing } from '../model/pixelLayout';
   import type { FixtureType } from '../model/types';
+  import type { SwapLine } from '../model/swapFit';
+  import SwapReport from './SwapReport.svelte';
   import { setThemUp } from './actions';
   import { onDestroy, untrack } from 'svelte';
 
@@ -21,6 +23,7 @@
   const missing = untrack(() => !!f && !app.types.get(f.typeId)), libKey = missing && was.typeId.startsWith('ofl:') ? was.typeId.slice(4).replace(/[/_-]+/g, ' ').trim() : '';
   let found = $state.raw<FixtureType | null>(null), typeId = $state(was.typeId), mode = $state(was.mode), typed = $state<number | null>(null);
   let finding = $state(!!libKey), done = $state(false);
+  let said = $state.raw<{ lines: SwapLine[]; made: string; stage: boolean } | undefined>(undefined);
   const types = $derived([...app.types.values()].sort((a, b) => Number(a.source === 'generic') - Number(b.source === 'generic')));
   const t = $derived(found?.id === typeId ? found : app.types.get(typeId));
   const m = $derived(t && modeOf(t, mode)), n = $derived(m?.channels.length ?? 1);
@@ -36,7 +39,7 @@
   const good = $derived(!!t && address >= 1 && address + n - 1 <= 512 && !clash.length);
   function put() {
     if (!t || !good) return;
-    app.replaceLight(id, t, mode, address);
+    said = app.replaceLight(id, t, mode, address, true);
     done = true;
   }
   // ---- does it light up
@@ -79,6 +82,7 @@
       {:else}
         <p>Set the new light to <b>address {f.address}</b>{#if t && t.modes.length > 1}, mode <b>{f.mode}</b>{/if}, and plug it in where the old one was.</p>
         <DipSwitch address={f.address} />
+        <SwapReport {said} />
         {#if app.output !== 'live'}<p class="faint">You're blind: the lights don't get anything now.</p>
         {:else if !app.caps(id).fog && app.kinds[id] !== 'sfx' && app.kinds[id] !== 'laser'}<button class:on={lit} aria-pressed={lit} onclick={() => light(!lit)}>{lit ? 'Stop' : 'Does it light up? Full white'}</button>{/if}
         {#if app.kinds[id] === 'mover'}<p class="faint">A head never hangs quite like the old one: <button class="ghost link" onclick={() => { light(false); onclose(); setThemUp([id], 'marks'); }}>line it up on marks</button>, and it points where the others do.</p>{/if}

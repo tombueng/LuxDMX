@@ -3,12 +3,13 @@
 // fit there (with the lights that stay, and the ones placed before it); otherwise the first free run
 // of channels on its universe. Or, asked for, all in a row from one address. Pure, to be tested.
 export interface Spot { id: string; universe: number; address: number }
-export interface Kept { universe: number; address: number; channels: number }
+// (`absent`: not here tonight, its addresses are free: Replace counted them in the way, R57-4)
+export interface Kept { universe: number; address: number; channels: number; absent?: boolean }
 
 const overlaps = (a: number, n: number, b: number, m: number) => a <= b + m - 1 && b <= a + n - 1;
 
 export function planAddresses(swap: readonly Spot[], stay: readonly Kept[], n: number, from?: number): Record<string, number> {
-  const used = stay.map((k) => ({ ...k }));
+  const used = stay.filter((k) => !k.absent).map((k) => ({ ...k }));
   const free = (u: number, a: number) => a >= 1 && a + n - 1 <= 512 && !used.some((k) => k.universe === u && overlaps(a, n, k.address, k.channels));
   const out: Record<string, number> = {};
   let next = from;
