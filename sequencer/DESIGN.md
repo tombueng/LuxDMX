@@ -927,10 +927,24 @@ Blackout stays once, in the GO strip, with the lock's hold.
   73.6 s, but the take has it where the busk pressed it, the first step past 72 and past 73, and on
   a loaded machine the release was at 73.8 and later: a blink sampled after 73.6 was compared as a
   steady frame. The window now comes from the take's strobe moment.
-  Still open: two FX speed moves played in one frame (a fader dragged on the take, under load) go
-  from the last one's moment; what ran between them at the first one's speed is lost, so that
-  stretch can differ from a replay that saw both. An effect bar with a Speed curve is exact only at
-  constant speed between the two frames (its place is taken on a straight line through them).
+  Two FX speed moves played in one frame (a fader dragged on the take, under load) went from the
+  last one's moment, and an effect bar with a Speed curve took its place on a straight line through
+  two frames: both done in round 56, see R54-1 below.
+- **Every move of a drag** (R54-1, round 56): the app keeps FX speed's moves of the last 10 s
+  (`app.fxMoves`, each with its moment and a number counting up; at most 64), copied to the engine
+  every frame and sent to the thread whenever the list is another one (a drag there and back to the
+  same value goes over too). Each effect keeps the number of the last move it went through
+  (`fxn`), and a frame walks it through the ones after, in order, each at its own moment
+  (`Engine.fxWalk`): a bar adds its offset for each, a tempo effect works out where it is at that
+  beat (its glide from the last musical one), one by time takes its anchor there. A move played by
+  the song carries the effect bars' places from their curves at the item's own song time
+  (`player.itemAt`), so a curved bar is exact whatever its speed did between frames; a move by hand,
+  the bars' places where the song is. Not said (an engine on its own, the tests), the old way:
+  FX speed at `fxSpeedAt`. `effect-anchor.test.ts` replays a drag (1 to 3 over a second, 3 to 1 over
+  half) at frames 0.2, 0.37, 0.45 and 0.6 s apart against 25 ms, for bars, a curved bar, cues by time
+  and on the beat: red in all five before. The glide back onto the beat picked its bar line by
+  `bar - b0 < 1`, and a move exactly a beat before one landed either side on float noise of the
+  moment's beat; now with 1e-9 of slack.
 
 - **The box a cold start carries on with** (R53-3, `song-resume.spec` R40-5 *box got 0 frames
   after Connect*): reproduced under load, 7 red in 7 on this branch before the fix and 1 in 3 on

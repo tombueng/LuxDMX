@@ -29,6 +29,7 @@ export class OutputThread {
   private depth = 0;
   private prev: Record<string, unknown> = {};
   private refs: Record<string, unknown> = {};
+  private movesSent: unknown = null;
   private showSentAt = -1e9;
   private showJson = '';
   private showDirty = true;
@@ -226,6 +227,8 @@ export class OutputThread {
     if (v.bpm !== undefined) v.bpmAt = engine.bpmAt;
     // (and FX speed with the moment it moved: the effects go on from there on the wire too, R54-4)
     if (v.fxSpeed !== undefined) v.fxSpeedAt = engine.fxSpeedAt;
+    // (and every move since, R54-1: two in one of the page's frames, or there and back, go over too)
+    if (engine.fxMoves !== this.movesSent) { this.movesSent = engine.fxMoves; v.fxMoves = engine.fxMoves; }
     for (const k of ['programmer', 'live', 'fxOver', 'fxPhase', 'levelOver', 'overlay', 'groupMasters', 'heldSeed'] as const) {
       // (these are only ever replaced whole: the same object, nothing to compare. The live layer and
       // the curves' knobs, phases and levels are made anew every frame: compared as text)

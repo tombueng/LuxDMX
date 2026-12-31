@@ -162,8 +162,9 @@ function playTo(s: Show, to: number, step = 0.025, phase = 0) {
   let last = -1e-3;
   for (let pos = phase; ; pos = Math.min(to, pos + step)) {
     t = T0 + pos;
-    // (a take's FX speed fader as the app plays it: the value, and the moment it moved, R54-4)
-    for (const i of due(tl.items, last, pos)) e.atMoment(T0 + i.at, () => { const a = i.do; if (a.do === 'effect') { if (a.on) e.startEffect(a.effect, 0); else e.stopEffect(a.effect, 0.1); } else if (a.do === 'fader') { if (a.fader === 'fxSpeed') { e.fxSpeed = a.v; e.fxSpeedAt = e.now(); } } else if (isCueAction(a)) e.act(a); });
+    // (a take's FX speed fader as the app plays it: the value, and the moment it moved, R54-4; every
+    // move, with the bars' places then, R54-1)
+    for (const i of due(tl.items, last, pos)) e.atMoment(T0 + i.at, () => { const a = i.do; if (a.do === 'effect') { if (a.on) e.startEffect(a.effect, 0); else e.stopEffect(a.effect, 0.1); } else if (a.do === 'fader') { if (a.fader === 'fxSpeed') { e.fxSpeed = a.v; e.fxSpeedAt = e.now(); e.fxMoves = [...e.fxMoves, { n: e.fxMoves.length + 1, at: e.now(), v: a.v, ph: phasesAt(tl, i.at, 120) }]; } } else if (isCueAction(a)) e.act(a); });
     last = pos;
     e.syncBeats(pos * (tl.bpm ?? 120) / 60);
     e.fxOver = curvesAt(tl.items, pos); e.fxPhase = phasesAt(tl, pos, 120);
@@ -331,4 +332,31 @@ describe('a loaded machine replays the same (R54-4)', () => {
     e.fxSpeed = 2; t = 5.0; const same = copy(e.tick().frames);
     expect(diff(before, same).n).toBe(0);                 // (no jump: on from where it is)
   });
+});
+
+// R54-1: a fader dragged on a take (FX speed from 1 to 3 over a second and back) and played on a
+// loaded machine: several moves land between two frames. Each one counts from its own moment, so
+// the frames 0.2 to 0.6 s apart are the frames 25 ms apart; and an effect bar with a Speed curve
+// takes its place at each move from the curve, not from a straight line through two frames.
+describe('a fader dragged on a take replays the same at any frame rate (R54-1)', () => {
+  const drag = (from: number, to: number, a: number, b: number, n: number): TimelineItem[] => Array.from({ length: n + 1 }, (_, k) => ({ id: `d${from}-${k}`, at: from + (to - from) * k / n, lane: 'hand', do: { do: 'fader', fader: 'fxSpeed', v: +(a + (b - a) * k / n).toFixed(3) } } as unknown as TimelineItem));
+  const dragSong = (params: Record<string, unknown>, bar: boolean, curve: boolean) => {
+    const s = chaseShow(params);
+    const fx = s.effects[0].id;
+    if (bar) s.cueLists[0].cues[0].effects = [];
+    s.settings.strobeMax = 1;
+    return song(s, [
+      ...(bar ? [{ id: 'bar', at: 1, lane: 'fx', len: 20, do: { do: 'effect', effect: fx, on: true }, ...(curve ? { curves: [{ knob: 'speed', pts: [[0, 4], [1, 0.5]] }] } : {}) } as TimelineItem] : []),
+      { id: 'go', at: 0.5, lane: `list:${s.cueLists[0].id}`, do: { do: 'goto', list: s.cueLists[0].id, cue: s.cueLists[0].cues[0].id } } as TimelineItem,
+      ...drag(5, 6, 1, 3, 25), ...drag(9, 9.5, 3, 1, 12),
+    ]);
+  };
+  for (const [name, params, bar, curve] of [['by time, on a bar', { tempo: false, speed: 6 }, true, false], ['on the beat, on a bar', { tempo: true, speed: 4 }, true, false], ['by time, on a bar with a Speed curve', { tempo: false, speed: 6 }, true, true], ['by time, in a cue', { tempo: false, speed: 6 }, false, false], ['on the beat, in a cue', { tempo: true, speed: 4 }, false, false]] as const)
+    it(`${name}: frames 0.2 to 0.6 s apart give the frames 25 ms apart give`, () => {
+      for (const at of [5.53, 6.13, 6.67, 8.33, 9.31, 9.62, 13.41]) {
+        const fine = playTo(dragSong(params, bar, curve), at);
+        for (const [step, phase] of [[0.2, 0.013], [0.37, 0.004], [0.45, 0.1], [0.6, 0.2]] as const)
+          expect(diff(fine, playTo(dragSong(params, bar, curve), at, step, phase)), `t ${at}, a frame every ${step} s`).toEqual({ n: 0, max: 0 });
+      }
+    });
 });

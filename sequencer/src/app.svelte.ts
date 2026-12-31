@@ -101,7 +101,7 @@ import { shiftColour } from './model/recolour';
 import { numberFixtures } from './model/numbers';
 import { runCommand } from './app/command';
 import { untrack } from 'svelte';
-import { Engine, GENTLE_LEVEL, LIGHT, type Frame } from './engine/engine';
+import { Engine, GENTLE_LEVEL, LIGHT, type Frame, type FxMove } from './engine/engine';
 import { load } from './perf/load.svelte';
 import { atmosAndMachines, machinesSafe, zeroedFrames } from './output/safe';
 import { OutputThread } from './output/host.svelte';
@@ -1639,8 +1639,21 @@ class App {
   // take's fader played a frame late moves it as of its own moment, R54-4; engine.fxSpeedAt)
   #fxSpeed = $state(1);
   fxSpeedAt = Number.NaN;
+  // and every move of it lately, each with its moment (engine.fxMoves): a drag played on a loaded
+  // machine puts several between two frames, each counts from its own (R54-1). With the song's
+  // effect bars' places at that moment when a song with curves plays (as of the item's own place on
+  // the song when a take plays it)
+  fxMoves: readonly FxMove[] = [];
+  private fxMoveN = 0;
   get fxSpeed() { return this.#fxSpeed; }
-  set fxSpeed(v: number) { if (v === this.#fxSpeed) return; this.#fxSpeed = v; this.fxSpeedAt = this.engine.now(); }
+  set fxSpeed(v: number) {
+    if (v === this.#fxSpeed) return;
+    this.#fxSpeed = v;
+    const at = this.engine.now(), song = this.show.timeline;
+    this.fxSpeedAt = at;
+    const ph = (this.timeline.playing || !!this.parked) && song?.items.some((i) => i.curves) ? this.phases(song, this.timeline.itemAt ?? this.timeline.position, false) : NO_PHASE;
+    this.fxMoves = [...this.fxMoves.filter((m) => m.at > at - 10).slice(-63), { n: ++this.fxMoveN, at, v, ...(ph !== NO_PHASE ? { ph } : {}) }];
+  }
   fxSize = $state(1);                // the FX size fader
   othersPlay = $state(false);        // another tab plays this show (this one stays quiet)
   applyPlayback(p: { id: string; lists: [string, number, number, number?, (string | number)[]?, number?, number?, number?][]; fx: string[]; gm: number; gms?: unknown; bo: boolean; at?: number; view?: 'program' | 'live'; autoGo?: number; autoHeld?: boolean; autoEnergy?: boolean; autoHit?: boolean; music?: boolean; goList?: string; quiet?: boolean; hz?: string[]; live?: number; boxes?: unknown[]; haze?: number; mood?: string }, cold: boolean, unsure = false) { return resume.applyPlayback(this, p, cold, unsure); }
@@ -1840,7 +1853,7 @@ class App {
     this.engine.programmer = un ? un.aside : this.progSnap;
     this.stepFade();
     this.engine.grandMaster = this.grandMaster;
-    this.engine.fxSpeed = this.fxSpeed; this.engine.fxSpeedAt = this.fxSpeedAt; this.engine.fxSize = this.fxSize;
+    this.engine.fxSpeed = this.fxSpeed; this.engine.fxSpeedAt = this.fxSpeedAt; this.engine.fxMoves = this.fxMoves; this.engine.fxSize = this.fxSize;
     this.engine.gentle = this.livingRoom ? GENTLE_LEVEL : 0;
     this.engine.groupMasters = this.groupMasters;
     this.listener.poll();

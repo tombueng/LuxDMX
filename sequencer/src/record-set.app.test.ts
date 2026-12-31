@@ -320,3 +320,32 @@ describe('R54-4 a take played late moves its faders as of their moment', () => {
     expect(performance.now() - app.gmFade!.start).toBeLessThan(1100);
   });
 });
+
+// R54-1: a fader dragged on a take, several moves in one of the page's frames: each one goes to the
+// page's engine and to the output thread with its moment, also there and back to where it was
+describe('R54-1 every FX speed move of a drag, with its moment', () => {
+  it('two moves and back within one frame: all three kept, in order, and sent to the thread', async () => {
+    const { app, tick } = await song();
+    tick(1);
+    const now = app.engine.now();
+    const sent: any[] = [];
+    const host = app.thread as unknown as { post: (m: unknown) => void };
+    const post = host.post.bind(host); host.post = (m) => { sent.push(m); post(m); };
+    app.doTimeline({ do: 'fader', fader: 'fxSpeed', v: 2 } as never, false, 0.4, 'f1');
+    app.doTimeline({ do: 'fader', fader: 'fxSpeed', v: 3 } as never, false, 0.3, 'f2');
+    app.doTimeline({ do: 'fader', fader: 'fxSpeed', v: 1 } as never, false, 0.2, 'f3');
+    const m = app.fxMoves.slice(-3);
+    expect(m.map((x) => x.v)).toEqual([2, 3, 1]);
+    expect(m[1].n).toBe(m[0].n + 1); expect(m[2].n).toBe(m[1].n + 1);
+    for (const [k, ago] of [[0, 0.4], [1, 0.3], [2, 0.2]] as const) expect(Math.abs(m[k].at - (now - ago))).toBeLessThan(0.05);
+    tick(1);
+    expect(app.engine.fxMoves).toBe(app.fxMoves);
+    // (FX speed is back at 1: the value didn't change, the moves still go over)
+    const v = sent.filter((x) => x?.t === 'inputs' && x.v.fxMoves).at(-1)?.v;
+    expect(v?.fxMoves.slice(-3).map((x: { v: number }) => x.v)).toEqual([2, 3, 1]);
+    // (the list stays short: moves older than 10 s go with the next one)
+    app.fxMoves = app.fxMoves.map((x: { at: number }) => ({ ...x, at: x.at - 11 })); app.fxSpeed = 2;
+    expect(app.fxMoves.map((x: { v: number }) => x.v)).toEqual([2]);
+  });
+});
+
