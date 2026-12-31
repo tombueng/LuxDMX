@@ -920,6 +920,18 @@ export class TimelinePlayer {
   private relock: number | null = null;   // a lights-only hold let go: the bar line the stage goes back to the song on
   private wrapped: { from: number; to: number }[] = [];   // the parts that went round in this run
   get frozen() { return !!this.hold?.light || this.relock !== null; }
+  // Up to where the output thread may play the song's items itself, before this page gets there
+  // (R58-F1, output/thread.ts `own`): the next place the song doesn't just run on through (a held or
+  // looped part's end, a Next part's bar line, the song's end). null: never by itself, only in a stall
+  // (a clock from outside says where the song is and can stop it; the lights held; asleep)
+  threadUntil(): number | null {
+    if (!this.playing || this.ext || this.frozen) return null;
+    let to = this.end;
+    if (this.pending) to = Math.min(to, this.pending.at);
+    const h = this.hold, lp = h && !h.light ? h : this.loop;
+    if (lp && this.last < lp.to) to = Math.min(to, lp.to - 1e-3);
+    return to;
+  }
   get relocking() { return this.relock !== null; }
   // held now, or let go now; what it held (undefined: no song)
   toggleHold(cueName?: (i: TimelineItem) => string): { held: boolean; part: Part; light: boolean } | undefined {

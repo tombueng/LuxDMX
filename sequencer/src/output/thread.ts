@@ -16,7 +16,8 @@ import { Pace, pixelOnly } from './pace';
 import { isPixelType } from '../model/ledCurve';
 import { spansOf } from '../model/pixelLayout';
 import type { Fixture, FixtureMode, Show, Values } from '../model/types';
-import { due as dueItems, type TimelineItem } from '../model/timeline';
+import { burstSecs, due as dueItems, type TimelineItem } from '../model/timeline';
+import { flashHold } from '../engine/hands';
 import { isPyro, PYRO_PAGE_SILENT_S, writeNode } from '../model/pyro';
 import { linkNewEnough, LINK_PYRO } from './wire';
 import type { PyroResult } from '../engine/pyro';
@@ -30,7 +31,8 @@ export type ToThread =
   | { t: 'parts'; layout: ShowLayout; parts: [number, string][] }
   | { t: 'inputs'; v: Partial<Inputs> }
   | { t: 'call'; m: Command; a: unknown[]; at: number; item?: string }   // (item: a song item's command, R40-8)
-  | { t: 'song'; run: number; seg?: number; playing: boolean; pos: number; at: number; rate: number; done: number; items?: TimelineItem[] }
+  // (own: this thread plays the items it gets to first, up to `stop`, R58-F1; else only in a stall)
+  | { t: 'song'; run: number; seg?: number; playing: boolean; pos: number; at: number; rate: number; done: number; own?: boolean; stop?: number; items?: TimelineItem[] }
   | { t: 'jumped'; op: 'add' | 'delete' | 'clear'; id?: string }
   | { t: 'policy'; quiet: boolean; blind: [number, Uint8Array][] | null }
   | { t: 'port'; key: string; port: MessagePort; outputs: { en: boolean; uni: number }[]; pixels?: number[] }
@@ -41,6 +43,10 @@ export type ToThread =
   | { t: 'alive' }                       // (every frame of the page: it's there, R40 pyro gate)
   | { t: 'pyroMine'; on: boolean; other: boolean }   // (this window may send to the pyro nodes: it holds the lock; other: another tab does)
   | { t: 'pyroSpent'; spent: [string, string][] }    // (the jacks the page fired in the runs going on, as it hands over to this thread, PZ-2)
+  // (tests only, R58-F1: every frame this thread works out, with its moment and the song's place, kept
+  // until asked for; off again with on false. `n`: channels kept of each universe, `unis`: which ones)
+  | { t: 'tap'; on: boolean; n?: number; unis?: number[] }
+  | { t: 'tapTake' }
   | { t: 'bye'; frames: [number, Uint8Array][] };   // the page is going: its safe look, then nothing more
 export type FromThread =
   | { t: 'held'; held: Record<string, number> }
@@ -50,11 +56,20 @@ export type FromThread =
   | { t: 'pyro'; safety: boolean; log: PyroResult[] }
   // Link's answer about the pyro universes: all ours (ok), or another window holds one (other), or
   // Link is too old to be given any (old)
-  | { t: 'claim'; ok: boolean; other: boolean; old: boolean };
+  | { t: 'claim'; ok: boolean; other: boolean; old: boolean }
+  // (tests only: the frames the tap kept since it was asked last, see TapFrame)
+  | { t: 'tap'; frames: TapFrame[] };
+// One frame of the output thread as the tap keeps it (tests only, R58-F1): the engine moment it was
+// worked out for, the song's place then (null: no song playing as far as this thread knows), a hash
+// of every universe that went out (FNV-1a over universe number and bytes, in universe order) and the
+// first `n` channels of the universes asked for. `sent`: it went to the boxes (not quiet). `gate`: how
+// many lights the strobe limit's backstop held back in it (engine/flashLimit.ts: it remembers what
+// went out, so there a frame depends on the frames before it, by design).
+export interface TapFrame { at: number; song: number | null; hash: number; ch: Record<number, number[]>; sent: boolean; gate: number }
 // a box whose pixel universes give way (output/pace.ts): every n-th frame, and what went out last
 // second (frames a second for each plain universe and each pixel universe, on average)
 export interface Paced { every: number; plain: number; pixel: number; pixels: number }
-export interface Inputs { programmer: Record<string, Values>; live: Record<string, Values>; fxOver: Engine['fxOver']; fxPhase: Engine['fxPhase']; bpmAt: number; levelOver: Engine['levelOver']; grandMaster: number; gentle: number; blackout: boolean; uniLevels: string; bpm: number; sound: number; fxSpeed: number; fxSpeedAt: number; fxMoves: Engine['fxMoves']; fxSize: number; overlay: Engine['overlay']; armed: boolean; groupMasters: Record<string, number>; heldSeed: Record<string, number> }
+export interface Inputs { programmer: Record<string, Values>; live: Record<string, Values>; fxOver: Engine['fxOver']; fxPhase: Engine['fxPhase']; bpmAt: number; levelOver: Engine['levelOver']; grandMaster: number; gentle: number; blackout: boolean; uniLevels: string; bpm: number; sound: number; fxSpeed: number; fxSpeedAt: number; fxMoves: Engine['fxMoves']; fxSize: number; overlay: Engine['overlay']; armed: boolean; groupMasters: Record<string, number>; heldSeed: Record<string, number>; timedLive: Engine['timedLive']; gmFade: Engine['gmFade'] }
 
 const PERIOD = 25, LATE = 10;
 // The page says something at least once a second (the beat's sync). Not heard from for this long
@@ -244,42 +259,124 @@ function tellPyro() {
   post({ t: 'pyro', safety: p.safety, log });
 }
 
-// ---- the song, while the page is stalled (R40-8)
+// ---- the song (R40-8, R58-F1)
 // The page steps the song's items (a cue, an effect bar, a blackout) as its song clock reaches them,
-// and its commands come here. A page stalled for seconds (a long task, a big dialog, a GC) stepped
-// nothing, and the wire kept the look from before the stall all that time (6.9 s of an 8 s stall).
-// So the page tells this thread every frame where the song is (`pos` at engine moment `at`, running
-// at `rate`) and up to where it has done what's due (`done`). When the song is more than STALL past
-// that, this thread does what's due itself, each at its own moment, and keeps their ids: the page's
-// own commands for them, coming late once it runs again, are skipped. The page stays the source of
-// truth; this only bridges the stall.
+// and its commands come here. The page tells this thread every frame where the song is (`pos` at
+// engine moment `at`, running at `rate`), up to where it has done what's due (`done`), and up to
+// where the song may go without its word (`stop`: a part's end it loops at, a Next part's bar line,
+// the song's end).
+// R40-8: a page stalled for seconds stepped nothing, and the wire kept the look from before the stall
+// (6.9 s of an 8 s stall). So when the song is more than SONG_STALL past `done`, this thread does what's
+// due itself, each at its own moment, and keeps their ids: the page's own commands for them, coming
+// late once it runs again, are skipped.
+// R58-F1: and not only in a stall. On the song's own clock (`own`) this thread plays every item it
+// gets to before the page does, at its own moment, in the frame that gets there: a fader's move, a
+// flash held for its seconds, a cue. The wire is then a function of the song's time: what a frame
+// sends doesn't depend on when the page's frames fell (they came up to 0.7 s apart on a loaded
+// machine, and a take's grand master, group master, flash or strobe showed on the wire that much
+// late in one replay and on time in the other; a cue's first 0.1 s waited for the page's command).
+// Still the page's: a song's pyro (never fired from here: this thread doesn't know a loop, a Next part
+// or a clock that stopped; noted as skipped in a stall), a burst's machines, the tempo, the haze, and
+// a song followed from a clock outside (it can stall with that clock: the stall rule only).
 export const SONG_STALL = 0.1;
-let song: { run: number; seg: number; playing: boolean; pos: number; at: number; rate: number; done: number; items: TimelineItem[]; stepped: number; applied: Map<string, number> } | null = null;
+let song: { run: number; seg: number; playing: boolean; pos: number; at: number; rate: number; done: number; own: boolean; stop: number; items: TimelineItem[]; stepped: number; pyroStepped: number; applied: Map<string, number> } | null = null;
 let songSteps = 0;                                     // (how many items this thread did itself: the tests ask)
+// what this thread holds for a song item it played (R58-F1): a list's flash to end at its moment
+const flashEnds = new Map<string, number>();
+const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+// A take's hands as this thread plays them (the page's app.handNow does the same on its side, and
+// tells this thread what it set: the same values). True: done here.
+function handHere(a: TimelineItem['do'], t: number): boolean {
+  if (a.do === 'fader') {
+    const k = a.fader;
+    if (k === 'grand') {
+      const to = clamp(a.v, 0, 1);
+      if (a.fade && a.fade > 0) engine.gmFade = { from: engine.gmAt(t), to, start: t * 1000, dur: a.fade * 1000 };
+      else { engine.gmFade = null; engine.grandMaster = to; }
+    } else if (k === 'fxSpeed') { engine.fxSpeed = clamp(a.v, 0.25, 4); engine.fxSpeedAt = t; }
+    else if (k === 'fxSize') engine.fxSize = clamp(a.v, 0, 2);
+    else if (k.startsWith('group:')) { const g = k.slice(6); if (!show?.groups.some((x) => x.id === g)) return false; engine.groupMasters = { ...engine.groupMasters, [g]: clamp(a.v, 0, 1) }; }
+    else return false;                                  // (the haze: the page's)
+    return true;
+  }
+  if (a.do === 'flash' && show) {
+    const until = t + burstSecs(a.seconds);
+    if (a.list) {
+      const list = a.list;
+      if (!show.cueLists.some((l) => l.id === list)) return false;
+      engine.flash(list, true); flashEnds.set(list, until);
+      return true;
+    }
+    const h = flashHold(show, modes, a, () => engine.litAt(t));
+    if (h) engine.ownTimed = [...engine.ownTimed.filter((x) => x.key !== h.key), { key: h.key, from: t, until, values: h.values }];
+    return true;
+  }
+  return false;
+}
+// the song's place on this thread's clock now (null: not playing)
+const songNow = (s: NonNullable<typeof song>) => s.pos + (pageNow() - s.at) * s.rate;
 function stepSong() {
   const s = song;
   if (!s || !s.playing || !s.items.length) return;
-  const t = s.pos + (pageNow() - s.at) * s.rate;
-  if (t - s.done <= SONG_STALL) return;
+  const t = songNow(s);
+  const stalled = t - s.done > SONG_STALL;
+  const to = s.own ? Math.min(t, s.stop) : stalled ? t : -Infinity;
   const from = Math.max(s.done, s.stepped);
-  if (t <= from) return;
-  for (const i of dueItems(s.items, from, t)) {
-    const a = i.do;
-    // (bursts are the page's holds; a song is the page's; so are a take's hands, faders, flashes, tempo)
-    if (a.do === 'burst' || a.do === 'song' || a.do === 'fader' || a.do === 'flash' || a.do === 'tempo') continue;
-    at = s.at + (i.at - s.pos) / s.rate;
-    try {
-      if (a.do === 'effect') { if (a.hand) engine.handEffect(a.effect, a.on); else if (a.on) engine.startEffect(a.effect, 0); else engine.stopEffect(a.effect, 0.1); }
-      // (a pyro moment the song played past while the page stalled: never fired from here, this thread
-      // doesn't know where the song really goes (a loop, Next part, a clock that stopped): noted as
-      // skipped, and the page's own late command for it is skipped too)
-      else if (a.do === 'pyro') engine.pyro.note(`song:${i.id}`, a.shots, at, 'stalled');
-      else engine.act(a);
-    } catch { /* the page does it when it's back */ } finally { at = null; }
-    s.applied.set(i.id, i.at);
-    songSteps++;
+  if (to > from) {
+    for (const i of dueItems(s.items, from, to)) {
+      const a = i.do;
+      // (bursts are the page's holds; a song is the page's; so are a take's tempo and the pyro, below)
+      if (a.do === 'burst' || a.do === 'song' || a.do === 'tempo' || a.do === 'pyro') continue;
+      at = s.at + (i.at - s.pos) / s.rate;
+      let did = true;
+      try {
+        if (a.do === 'effect') { if (a.hand) engine.handEffect(a.effect, a.on); else if (a.on) engine.startEffect(a.effect, 0); else engine.stopEffect(a.effect, 0.1); }
+        else if (a.do === 'fader' || a.do === 'flash') did = handHere(a, at);
+        else engine.act(a);
+      } catch { /* the page does it when it's back */ } finally { at = null; }
+      if (!did) continue;
+      s.applied.set(i.id, i.at);
+      songSteps++;
+    }
+    s.stepped = to;
   }
-  s.stepped = t;
+  // (a pyro moment the song played past while the page stalled: never fired from here, this thread
+  // doesn't know where the song really goes (a loop, Next part, a clock that stopped): noted as
+  // skipped, and the page's own late command for it is skipped too)
+  if (stalled) {
+    const pf = Math.max(s.done, s.pyroStepped);
+    if (t > pf) for (const i of dueItems(s.items, pf, t)) {
+      const a = i.do;
+      if (a.do !== 'pyro') continue;
+      engine.pyro.note(`song:${i.id}`, a.shots, s.at + (i.at - s.pos) / s.rate, 'stalled');
+      s.applied.set(i.id, i.at);
+      songSteps++;
+    }
+    s.pyroStepped = Math.max(s.pyroStepped, t);
+  }
+}
+// what this thread holds for song items, ended at their own moments (before the frame that's past it)
+function endHolds(now: number) {
+  for (const [list, until] of flashEnds) if (now >= until) { flashEnds.delete(list); at = until; try { engine.flash(list, false); } finally { at = null; } }
+  if (engine.ownTimed.length && engine.ownTimed.some((h) => h.until < now - 1)) engine.ownTimed = engine.ownTimed.filter((h) => h.until >= now - 1);
+}
+
+// ---- the tap (tests only, R58-F1): nothing kept and nothing worked out while it's off (one check a frame)
+let tap: { n: number; unis: number[] | null; frames: TapFrame[] } | null = null;
+export function tapHash(frames: Map<number, Uint8Array>): number {
+  let h = 0x811c9dc5;
+  for (const u of [...frames.keys()].sort((a, b) => a - b)) {
+    h = Math.imul(h ^ (u & 0xff), 0x01000193); h = Math.imul(h ^ (u >> 8), 0x01000193);
+    const d = frames.get(u)!;
+    for (let i = 0; i < d.length; i++) h = Math.imul(h ^ d[i], 0x01000193);
+  }
+  return h >>> 0;
+}
+function tapFrame(t: number, out: Map<number, Uint8Array>) {
+  const k = tap!, s = song;
+  const ch: Record<number, number[]> = {};
+  for (const u of k.unis ?? out.keys()) { const d = out.get(u); if (d) ch[u] = Array.from(d.subarray(0, k.n)); }
+  k.frames.push({ at: t, song: s && s.playing ? s.pos + (t - s.at) * s.rate : null, hash: tapHash(out), ch, sent: !quiet, gate: engine.flashGate.held });
 }
 
 // ---- the clock
@@ -295,6 +392,8 @@ function frame() {
   if (pyroMine && link.ready && !linkOld() && pyroUnis.size && !pyroOurs() && t0 - link.askedAt > link.wait) { claimAgain(); link.wait = Math.min(CLAIM_RETRY_MAX_MS, link.wait * 2); }
   engine.pyro.gate = { live: !blind, link: link.on && link.ready && pyroMine && pyroOurs(), page: t0 - heardAt <= PYRO_SILENT_MS, out: !quiet, other: (!pyroMine && pyroOtherTab) || link.other, oldLink: linkOld() };
   stepSong();
+  endHolds(pageNow());
+  const tickAt = tap ? engine.now() : 0;
   try { frames = engine.tick().frames; failing = false; tellHeld(); } catch (e) {
     // a frame that throws: the look that went out, fog and the machines off; said once
     if (!failing) { failing = true; post({ t: 'broken', why: (e as Error)?.message ?? String(e) }); }
@@ -309,6 +408,7 @@ function frame() {
     const out = blind ?? frames;
     handed.clear();
     if (!quiet) send(out, t0);
+    if (tap) tapFrame(tickAt, out);
     // (only this frame's own: a frozen Blind look never counts as a shot that went out)
     if (out === frames) engine.pyro.handed(handed);
   }
@@ -397,9 +497,10 @@ self.onmessage = (e: MessageEvent<ToThread>) => {
       if (!m.playing) { song = null; break; }
       // (another play, or the same play jumped: a seek, a loop, a followed clock resynced backwards,
       // PY-11: what this thread did or stepped before belongs to the stretch before)
-      if (!song || song.run !== m.run || song.seg !== (m.seg ?? 0)) song = { run: m.run, seg: m.seg ?? 0, playing: true, pos: m.pos, at: m.at, rate: m.rate, done: m.done, items: m.items ?? song?.items ?? [], stepped: m.done, applied: new Map() };
+      const own = !!m.own, stop = m.stop ?? Infinity;
+      if (!song || song.run !== m.run || song.seg !== (m.seg ?? 0)) song = { run: m.run, seg: m.seg ?? 0, playing: true, pos: m.pos, at: m.at, rate: m.rate, done: m.done, own, stop, items: m.items ?? song?.items ?? [], stepped: m.done, pyroStepped: m.done, applied: new Map() };
       else {
-        song.pos = m.pos; song.at = m.at; song.rate = m.rate; song.done = m.done;
+        song.pos = m.pos; song.at = m.at; song.rate = m.rate; song.done = m.done; song.own = own; song.stop = stop;
         if (m.items) song.items = m.items;
         // (the page got past them: its commands for them came before this, and were skipped)
         for (const [id, t] of song.applied) if (t <= m.done + 1e-9) song.applied.delete(id);
@@ -409,7 +510,7 @@ self.onmessage = (e: MessageEvent<ToThread>) => {
     case 'call':
       if (!COMMAND.has(m.m)) break;
       // (a song item this thread did itself while the page was stalled: done already, R40-8)
-      if (m.item && song?.applied.has(m.item)) { song.applied.delete(m.item); break; }
+      if (m.item && song?.applied.has(m.item)) break;
       // The page's beat count as it was when it was said: on here by how long the message took (a
       // page busy for a moment sent it late), glided onto when it's a small step either way (it took
       // no step back under a tenth of a beat, and the wire sat that far ahead of the page for good),
@@ -424,6 +525,8 @@ self.onmessage = (e: MessageEvent<ToThread>) => {
       takeShow(Infinity);
       at = m.at;
       try { (engine as unknown as Record<string, (...a: unknown[]) => unknown>)[m.m](...m.a); } catch { /* the page's engine said what happened */ } finally { at = null; }
+      // (a song's list flash the page played first: it ends here at its own moment too, R58-F1)
+      if (m.item && m.m === 'flash' && m.a[1] === true) { const i = song?.items.find((x) => x.id === m.item); if (i?.do.do === 'flash' && i.do.list) flashEnds.set(i.do.list, m.at + burstSecs(i.do.seconds)); }
       break;
     case 'jumped': if (m.op === 'add' && m.id) engine.jumped.add(m.id); else if (m.op === 'delete' && m.id) engine.jumped.delete(m.id); else if (m.op === 'clear') engine.jumped.clear(); break;
     case 'policy': quiet = m.quiet; blind = m.blind ? new Map(m.blind) : null; break;
@@ -457,6 +560,8 @@ self.onmessage = (e: MessageEvent<ToThread>) => {
       break;
     }
     case 'alive': break;
+    case 'tap': tap = m.on ? { n: Math.max(1, Math.min(512, m.n ?? 512)), unis: m.unis ?? null, frames: [] } : null; break;
+    case 'tapTake': post({ t: 'tap', frames: tap?.frames.splice(0) ?? [] }); break;
     case 'pyroMine': pyroOtherTab = m.other; if (m.on !== pyroMine) { pyroMine = m.on; linkRoutes(); tellClaim(); } break;
     case 'pyroSpent': engine.pyro.spendAll(m.spent); break;
     case 'link':

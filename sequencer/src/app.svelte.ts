@@ -102,7 +102,8 @@ import { shiftColour } from './model/recolour';
 import { numberFixtures } from './model/numbers';
 import { runCommand } from './app/command';
 import { untrack } from 'svelte';
-import { Engine, GENTLE_LEVEL, LIGHT, type Frame, type FxMove } from './engine/engine';
+import { Engine, GENTLE_LEVEL, LIGHT, type Frame, type FxMove, type TimedHold } from './engine/engine';
+import { flashHold } from './engine/hands';
 import { load } from './perf/load.svelte';
 import { atmosAndMachines, machinesSafe, zeroedFrames } from './output/safe';
 import { OutputThread } from './output/host.svelte';
@@ -118,7 +119,6 @@ import { clockOf, curvesAt, firstLook, nextPlayed, keepSongUp, levelsAt, pickSon
 import * as rec from './app/recording.svelte';
 import { newId } from './app/ids';
 import { Takes } from './app/takes.svelte';
-import { levelOf } from './engine/flashLimit';
 import * as store from './app/persist.svelte';
 import { KEY, KEY_ID, PRETTY_MAX, freshShow, textSum } from './app/persist.svelte';
 import * as live from './app/livePages.svelte';
@@ -171,8 +171,6 @@ const BLIND_TOAST = 'Connected. You are blind';
 const TAKE_BACK_S = 3;            // taking the box back fades the master in from dark over this (R32-2)
 const NO_OVER: Record<string, Record<string, number>> = {};
 const NO_LEVELS: Record<string, number> = {};
-// (a frame this late since the song last played what was due plays it first: app.frame, R55-F2a)
-const SONG_LATE_MS = 100;
 const NO_PHASE: Record<string, { s: number; b: number; held?: boolean }> = {};
 const NO_GHOST: Record<string, Values> = {};
 // where the winches were last sent armed (held there over a reload): { "fixture:hoist": { v: byte,
@@ -1214,7 +1212,7 @@ class App {
     this.handedOver = false; BOX_HANDED.remove();
     const to = this.gmFade ? this.gmFade.to : this.grandMaster;
     this.grandMaster = 0;
-    this.gmFade = { from: 0, to, start: performance.now(), dur: TAKE_BACK_S * 1000, last: 0 };
+    this.gmFade = { from: 0, to, start: engineNow() * 1000, dur: TAKE_BACK_S * 1000, last: 0 };
     this.setOutput('live');
     ui.toast(`Taken back: on stage, fading in over ${TAKE_BACK_S} seconds`, 4000);
     return true;
@@ -1849,19 +1847,19 @@ class App {
   private saidBroken = new Set<string>();
   private beatSyncAt = 0;
   private frame() {
-    // A frame that comes late (0.1 s and more since the song last played what was due, as the output
-    // thread's SONG_STALL): the song plays what it passed meanwhile before this frame is worked out
-    // and goes out, from here or from the thread, each at its own moment as always. At its usual
-    // place, after the output, the first frame after a crash and Reload (the app drawn 2 s after the
-    // song was put back, on a loaded machine) sent the cue from before into the next one (R55-F2a).
-    if (this.timeline.playing && performance.now() - this.songTickAt >= SONG_LATE_MS) this.songTick();
+    // The song plays what's due by now first, then this frame is worked out and goes out (R58-F1): a
+    // frame at a moment has everything the song placed before it, whenever the frame before fell. (It
+    // came after the output, so a cue showed a frame late on time and on time when late, R55-F2a: one
+    // frame worked out the look at 12.011 s without the grand master the take moved at 12.0.)
+    this.songTick();
     // (a look changed off stage: only Program shows it, and it ends when the look is gone)
     if (this.unseen && !this.unseen.fresh && !this.unseenCue) this.leaveUnseen();
     this.swapUnseen(this.view === 'program');
     const un = this.unseen?.shown ? this.unseen : null;
     this.engine.programmer = un ? un.aside : this.progSnap;
     this.stepFade();
-    this.engine.grandMaster = this.grandMaster;
+    this.engine.grandMaster = this.grandMaster; this.engine.gmFade = this.gmFade;
+    this.engine.timedLive = this.timedLive;
     this.engine.fxSpeed = this.fxSpeed; this.engine.fxSpeedAt = this.fxSpeedAt; this.engine.fxMoves = this.fxMoves; this.engine.fxSize = this.fxSize;
     this.engine.gentle = this.livingRoom ? GENTLE_LEVEL : 0;
     this.engine.groupMasters = this.groupMasters;
@@ -2032,7 +2030,6 @@ class App {
     if (showNow && shows && frames) { this.uiN = 0; this.shownRev = this.rev; this.publish(shows.stage, shows.look, frames); }
     this.remote.tick(t);
     this.takes.frame();
-    this.songTick();
     this.pyro.frame();
     if (t - this.schedAt > 5000) { this.schedAt = t; this.runSchedule(); }
     this.savePlayback(t);
@@ -5221,7 +5218,11 @@ class App {
   // Held buttons (flash, fog) put values on the live layer: on top of everything, never recorded,
   // gone when let go. Several can hold the same fixture; the last one pressed wins until released.
   holds = new Map<string, Record<string, Values>>();
-  holdOn(widget: string, values: Record<string, Values>) { return live.holdOn(this, widget, values); }
+  // (a song item's hold, R58-F1: on from one engine moment to another, on the engine's live layer by
+  // time, not in `live`: engine.timedLive)
+  holdTimes = new Map<string, { from: number; until: number }>();
+  timedLive: TimedHold[] = [];
+  holdOn(widget: string, values: Record<string, Values>, times?: { from: number; until: number }) { return live.holdOn(this, widget, values, times); }
   holdOff(widget: string) { return live.holdOff(this, widget); }
   // Anything held lets go by itself after GROUP_FLASH_MAX, however it's held (a finger, a stuck
   // MIDI pad, a phone): fogUntil carries the deadline, expire() lets go of what the widget pressed.
@@ -5317,7 +5318,7 @@ class App {
   private liftFrom(): boolean {
     const to = this.gmFade ? this.gmFade.to : this.grandMaster;
     if (to <= 0.01) return false;
-    this.grandMaster = 0; this.gmFade = { from: 0, to, start: performance.now(), dur: BLACKOUT_LIFT_S * 1000, last: 0 };
+    this.grandMaster = 0; this.gmFade = { from: 0, to, start: engineNow() * 1000, dur: BLACKOUT_LIFT_S * 1000, last: 0 };
     // (the output thread too, before Blackout goes off: that change goes to it at once, and the
     // master with it, not at the next frame; it was one frame of the whole look at full)
     this.engine.grandMaster = 0;
@@ -5542,7 +5543,7 @@ class App {
     this.autoGo = m.autoGo;
     if (m.autoGo > 0) this.autoSkip = this.engine.beatCount + 2 * m.autoGo;
     const g = this.gmFade ? this.gmFade.to : this.grandMaster;
-    if (Math.abs(g - m.gm) > 0.005) { this.fadedOut = m.gm < 0.01; this.gmFade = { from: this.grandMaster, to: m.gm, start: performance.now(), dur: fade * 1000, last: this.grandMaster }; }
+    if (Math.abs(g - m.gm) > 0.005) { this.fadedOut = m.gm < 0.01; this.gmFade = { from: this.grandMaster, to: m.gm, start: engineNow() * 1000, dur: fade * 1000, last: this.grandMaster }; }
   }
   // What GO plays on a list once it isn't running (after a Release): its first cue (or the one
   // loaded), with what that cue starts ("0. Preset, from the top: it starts House lights", R51-2)
@@ -5602,7 +5603,8 @@ class App {
   // Fade everything out over `seconds` (the end of a song), or back in if it's out or on its way.
   fadeOut(seconds = 5) {
     if (!this.fadedOut) this.keepMoment();
-    const now = performance.now(), dur = Math.max(0.1, Math.min(60, seconds)) * 1000;
+    // (on the engine's clock, R58-F1: the output thread fades the master at its own frames' moments)
+    const now = engineNow() * 1000, dur = Math.max(0.1, Math.min(60, seconds)) * 1000;
     // out or back is decided by the master itself (a hand on it in between counts), or by where a
     // running fade is going; the level to come back to is only taken when nothing is fading
     const out = this.gmFade ? this.gmFade.to !== 0 : this.grandMaster > 0.01;
@@ -5616,7 +5618,7 @@ class App {
     const f = this.gmFade;
     if (!f) { if (this.fadedOut && this.grandMaster > 0.01) this.fadedOut = false; return; }   // brought up by hand
     if (Math.abs(this.grandMaster - f.last) > 1e-6) { this.gmFade = null; this.fadedOut = this.grandMaster < 0.01; return; }   // moved by hand
-    const t = Math.min(1, (performance.now() - f.start) / Math.max(1, f.dur));
+    const t = Math.min(1, (engineNow() * 1000 - f.start) / Math.max(1, f.dur));
     const v = f.from + (f.to - f.from) * t;
     this.grandMaster = v; f.last = v;
     if (t >= 1) this.gmFade = null;
@@ -6018,7 +6020,8 @@ class App {
     // (on the song's beat: at once, not faded in over 0.4 s as by hand, its first beat came in soft and late)
     if (a.do === 'effect') { this.engine.atMoment(at, () => { if (a.hand) this.engine.handEffect(a.effect, a.on); else if (a.on) this.engine.startEffect(a.effect, 0); else this.engine.stopEffect(a.effect, 0.1); }); this.liveFx = this.engine.liveEffects(); return; }
     // (as long as it is from its moment: one played a frame late ends at the same song time)
-    if (a.do === 'burst') { this.burst(a.attr, Math.max(0.05, burstSecs(a.seconds) - Math.max(0, ago))); return; }
+    // (held from its moment by the engines' clock, R58-F1: ends at the same song time on the wire)
+    if (a.do === 'burst') { this.hold(a.attr, burstSecs(a.seconds), at); return; }
     // (a take's hands: a fader, a held flash, the show's tempo, R49-2)
     if (!isCueAction(a)) { this.handNow(a, at, ago); this.takes.rebase(); return; }
     if (a.do === 'goto' || a.do === 'start' || a.do === 'go') this.played(a.list);
@@ -6041,34 +6044,31 @@ class App {
       if (a.one !== undefined) this.engine.downbeat = a.one;
       return;
     }
-    const secs = Math.max(0.05, burstSecs(a.seconds) - Math.max(0, ago));
+    // (held from its moment for its seconds, R58-F1: the engines put it on and off by time, so a frame
+    // late or a page late to its expiry changes nothing on the wire)
+    void ago;
+    const secs = burstSecs(a.seconds), until = at + secs;
     if (a.list) {
       const list = a.list, id = `tl:flash:list:${list}`;
       if (!this.show.cueLists.some((l) => l.id === list)) return;
-      this.engine.flash(list, true); this.capHold(id, true, () => this.engine.flash(list, false));
-      this.fogUntil = { ...this.fogUntil, [id]: engineNow() * 1000 + secs * 1000 };
+      this.engine.atMoment(at, () => this.engine.flash(list, true)); this.capHold(id, true, () => this.engine.atMoment(until, () => this.engine.flash(list, false)));
+      this.fogUntil = { ...this.fogUntil, [id]: until * 1000 };
       return;
     }
-    let values: Record<string, Values> = {}, id = 'tl:flash:lit';
-    if (a.group) {
-      const g = this.show.groups.find((x) => x.id === a.group);
-      if (!g) return;
-      id = `tl:flash:${g.id}`;
-      values = Object.fromEntries(g.fixtures.map((f) => [f, groupFlash(g, f, this.caps(f).cells, { intensity: a.level ?? 1, ...(a.strobe ? { strobe: a.strobe } : {}), ...(a.white ? { color: { r: 1, g: 1, b: 1 } } : {}) })]));
-    } else if (a.lit) {
-      const lit = this.show.fixtures.filter((f) => { const c = this.caps(f.id); return !c.fog && !this.isMachineFx(f.id) && (c.intensity || c.color || c.white) && levelOf(this.look[f.id] ?? {}) > 0.02; });
-      values = Object.fromEntries(lit.map((f) => [f.id, { strobe: a.strobe ?? 0.85 }]));
-    }
-    if (!Object.keys(values).length) return;
-    this.holdOn(id, values);
-    this.fogUntil = { ...this.fogUntil, [id]: engineNow() * 1000 + secs * 1000 };
+    // (what's lit as of its moment, as the output thread works it out, engine/hands.ts)
+    const h = flashHold(this.show, this.modes, a, () => this.engine.atMoment(at, () => this.engine.litAt()));
+    if (!h) return;
+    this.holdOn(h.key, h.values, { from: at, until });
+    this.fogUntil = { ...this.fogUntil, [h.key]: until * 1000 };
   }
   // A fader by its key ('grand', 'fxSpeed', 'fxSize', 'haze', 'group:<id>') to `v`; the grand master
   // over `fade` seconds when given (Fade out)
+  // (`ago`: no longer used, the fade starts at the engine's moment, which is the item's inside atMoment)
   setFaderKey(k: FaderKey, v: number, fade?: number, ago = 0) {
+    void ago;
     if (k === 'grand') {
       const to = Math.max(0, Math.min(1, v));
-      if (fade && fade > 0) { this.fadedOut = to < 0.01; this.gmFade = { from: this.grandMaster, to, start: performance.now() - Math.min(fade, Math.max(0, ago)) * 1000, dur: fade * 1000, last: this.grandMaster }; }
+      if (fade && fade > 0) { this.fadedOut = to < 0.01; this.gmFade = { from: this.engine.gmAt(), to, start: this.engine.now() * 1000, dur: fade * 1000, last: this.grandMaster }; }
       else { this.gmFade = null; this.grandMaster = to; this.fadedOut = to < 0.01; }
     } else if (k === 'fxSpeed') this.fxSpeed = Math.max(0.25, Math.min(4, v));
     else if (k === 'fxSize') this.fxSize = Math.max(0, Math.min(2, v));
@@ -6101,11 +6101,11 @@ class App {
   // runs, and up to where this page has done what's due. Every frame while it plays, and at once when
   // a reload or a crash put it back (app/resume.svelte.ts).
   // the song's own frame: what's due on it played, then where it is to the thread
-  private songTickAt = -1e9;
-  private songTick() { this.songTickAt = performance.now(); this.timeline.tick(); this.songToThread(); }
+  private songTick() { this.timeline.tick(); this.songToThread(); }
   songToThread() {
     const P = this.timeline, tl = this.show.timeline;
-    this.thread.song(P.playing && tl?.items.length ? { run: P.runs, seg: P.segment, playing: true, pos: P.clock, at: this.engine.now(), rate: P.rate, done: P.clock, items: tl.items, played: () => playedItems(tl) } : null);
+    const until = P.threadUntil();
+    this.thread.song(P.playing && tl?.items.length ? { run: P.runs, seg: P.segment, playing: true, pos: P.clock, at: this.engine.now(), rate: P.rate, done: P.clock, own: until !== null, stop: until ?? undefined, items: tl.items, played: () => playedItems(tl) } : null);
   }
   // The stage as the timeline has it at a point: the same whichever way the playhead came there (a
   // jump, a drag back or forth, playing from the middle). Each list on its cue, as far into its fade
@@ -6162,7 +6162,11 @@ class App {
     this.takes.songStopped(false);       // (a take ends with the play of the song: one undo step)
     this.pyro.songPaused();              // (the pyro's safety down at once)
     this.parkLevels();
-    for (const id of this.holds.keys()) if (id === 'tl:strobe' || id === 'tl:blinder') this.fogUntil = { ...this.fogUntil, [id]: engineNow() * 1000 + GROUP_FLASH_MAX * 1000 };
+    for (const id of this.holds.keys()) if (id === 'tl:strobe' || id === 'tl:blinder') {
+      this.fogUntil = { ...this.fogUntil, [id]: engineNow() * 1000 + GROUP_FLASH_MAX * 1000 };
+      const t = this.holdTimes.get(id);
+      if (t) { this.holdTimes.set(id, { from: t.from, until: engineNow() + GROUP_FLASH_MAX }); live.rebuildLive(this); }
+    }
   }
   parkLevels() { this.parked = { at: this.timeline.position, stamps: new Map(this.show.cueLists.map((l) => [l.id, this.engine.status(l.id).stamp])) }; }
   // The song that's up looked for at once when a show opens (not only when the Timeline is shown):
@@ -6306,12 +6310,13 @@ class App {
   // A moment of the effect machines (or every light) for so many seconds: confetti, flames, sparks,
   // CO2, bubbles, fog, a strobe or a blinder hit. Gone by itself (never longer than 30 s).
   burst(attr: BurstAttr, seconds: number) { this.hold(attr, burstSecs(seconds)); }
-  private hold(attr: BurstAttr, secs: number) {
+  // (`from`: a song's, on from that engine moment by the engines' clock, R58-F1)
+  private hold(attr: BurstAttr, secs: number, from?: number) {
     const values = this.burstValues(attr);
     if (!Object.keys(values).length) return;
     const id = `tl:${attr}`;
-    this.holdOn(id, values);
-    this.fogUntil = { ...this.fogUntil, [id]: engineNow() * 1000 + secs * 1000 };
+    this.holdOn(id, values, from === undefined ? undefined : { from, until: from + secs });
+    this.fogUntil = { ...this.fogUntil, [id]: ((from ?? engineNow()) + secs) * 1000 };
   }
 
   // what a burst on the timeline holds on, light by light (also a render's, render/showAt.ts)

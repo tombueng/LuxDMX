@@ -9,6 +9,7 @@ import { levelOf } from '../engine/flashLimit';
 import { ui } from '../ui/ui.svelte';
 import { untrack } from 'svelte';
 import type { BurstAttr } from '../model/timeline';
+import type { TimedHold } from '../engine/engine';
 import type { app as theApp } from '../app.svelte';
 
 type App = typeof theApp;
@@ -326,18 +327,26 @@ export function setFader(app: App, w: Widget, v: number) {
   else if (w.target === 'haze') app.setHazeLevel(v * app.hazeMax);
 }
 
-export function holdOn(app: App, widget: string, values: Record<string, Values>) {
+// (`times`: a song item's hold, on from one engine moment to another: the engines put it on by time,
+// engine.timedLive, R58-F1)
+export function holdOn(app: App, widget: string, values: Record<string, Values>, times?: { from: number; until: number }) {
   app.holds.delete(widget);
   app.holds.set(widget, values);
+  if (times) app.holdTimes.set(widget, times); else app.holdTimes.delete(widget);
   rebuildLive(app);
 }
 
-export function holdOff(app: App, widget: string) { if (app.holds.delete(widget)) rebuildLive(app); }
+export function holdOff(app: App, widget: string) { if (app.holds.delete(widget)) { app.holdTimes.delete(widget); rebuildLive(app); } }
 
 export function rebuildLive(app: App) {
-  const live: Record<string, Values> = {};
-  for (const v of app.holds.values()) for (const [id, x] of Object.entries(v)) live[id] = { ...live[id], ...x };
+  const live: Record<string, Values> = {}, timed: TimedHold[] = [];
+  for (const [w, v] of app.holds) {
+    const t = app.holdTimes.get(w);
+    if (t) { timed.push({ key: w, from: t.from, until: t.until, values: v }); continue; }
+    for (const [id, x] of Object.entries(v)) live[id] = { ...live[id], ...x };
+  }
   app.live = live;
+  if (timed.length || app.timedLive.length) app.timedLive = timed;
 }
 
 export function capHold(app: App, id: string, down: boolean, letGo: () => void) {

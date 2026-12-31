@@ -10,7 +10,7 @@ import type { PyroResult } from '../engine/pyro';
 import type { Engine } from '../engine/engine';
 import type { Bridge } from './bridge';
 import { LINK, LINK_URL, PAGE_ID } from './link';
-import type { FromThread, Inputs, Paced, ToThread } from './thread';
+import type { FromThread, Inputs, Paced, TapFrame, ToThread } from './thread';
 import { protoKey, type LinkProto, type LinkProtos } from './wire';
 import { COMMANDS } from './commands';
 import { engineShift } from '../app/clock';
@@ -94,6 +94,17 @@ export class OutputThread {
     else if (m.t === 'held') { this.held = m.held; this.onHeld?.(); }
     else if (m.t === 'pyro') this.onPyro?.(m.safety, m.log);
     else if (m.t === 'claim') { this.pyroClaim = { ok: m.ok, other: m.other, old: m.old }; this.onClaim?.(); }
+    else if (m.t === 'tap') this.tapWait.shift()?.(m.frames);
+  }
+  // The tap (tests only, R58-F1, thread.ts TapFrame): every frame the thread works out from now on,
+  // with its moment and the song's place, kept there until taken. Off: nothing kept, nothing worked out.
+  private tapWait: ((f: TapFrame[]) => void)[] = [];
+  tapStart(o: { n?: number; unis?: number[] } = {}) { this.post({ t: 'tap', on: true, ...o }); }
+  tapStop() { this.post({ t: 'tap', on: false }); }
+  // (what it kept since the last take; nothing without a thread)
+  tapTake(): Promise<TapFrame[]> {
+    if (!this.w) return Promise.resolve([]);
+    return new Promise((r) => { this.tapWait.push(r); this.post({ t: 'tapTake' }); });
   }
   // Who sends the pyro universes to Link: the output thread whenever there is one (from its start, and
   // whatever its socket is doing: nothing goes to the nodes then, rather than from two senders at
@@ -199,12 +210,13 @@ export class OutputThread {
   // `songItem`: the timeline item whose commands are being given right now (app.doTimeline).
   songItem: string | null = null;
   private songSent: { run: number; items: unknown } | null = null;
-  song(s: { run: number; seg?: number; playing: boolean; pos: number; at: number; rate: number; done: number; items: unknown; played: () => TimelineItem[] } | null) {
+  // (`own`/`stop`: the thread plays what it gets to first, up to `stop`, R58-F1)
+  song(s: { run: number; seg?: number; playing: boolean; pos: number; at: number; rate: number; done: number; own?: boolean; stop?: number; items: unknown; played: () => TimelineItem[] } | null) {
     if (!this.w) return;
     if (!s) { if (this.songSent) { this.songSent = null; this.post({ t: 'song', run: -1, playing: false, pos: 0, at: 0, rate: 1, done: 0 }); } return; }
     const fresh = !this.songSent || this.songSent.run !== s.run || this.songSent.items !== s.items;
     this.songSent = { run: s.run, items: s.items };
-    this.post({ t: 'song', run: s.run, seg: s.seg, playing: s.playing, pos: s.pos, at: s.at, rate: s.rate, done: s.done, ...(fresh ? { items: $state.snapshot(s.played()) as TimelineItem[] } : {}) });
+    this.post({ t: 'song', run: s.run, seg: s.seg, playing: s.playing, pos: s.pos, at: s.at, rate: s.rate, done: s.done, own: s.own, ...(s.stop !== undefined && Number.isFinite(s.stop) ? { stop: s.stop } : {}), ...(fresh ? { items: $state.snapshot(s.played()) as TimelineItem[] } : {}) });
   }
 
   // Arming, Blackout, the master: at once, not with the next frame (disarming must reach the output
@@ -229,7 +241,7 @@ export class OutputThread {
     if (v.fxSpeed !== undefined) v.fxSpeedAt = engine.fxSpeedAt;
     // (and every move since, R54-1: two in one of the page's frames, or there and back, go over too)
     if (engine.fxMoves !== this.movesSent) { this.movesSent = engine.fxMoves; v.fxMoves = engine.fxMoves; }
-    for (const k of ['programmer', 'live', 'fxOver', 'fxPhase', 'levelOver', 'overlay', 'groupMasters', 'heldSeed'] as const) {
+    for (const k of ['programmer', 'live', 'fxOver', 'fxPhase', 'levelOver', 'overlay', 'groupMasters', 'heldSeed', 'timedLive', 'gmFade'] as const) {
       // (these are only ever replaced whole: the same object, nothing to compare. The live layer and
       // the curves' knobs, phases and levels are made anew every frame: compared as text)
       if (k !== 'live' && k !== 'fxOver' && k !== 'fxPhase' && k !== 'levelOver') { if (engine[k] === this.refs[k]) continue; this.refs[k] = engine[k]; }
