@@ -334,7 +334,7 @@ describe('R54-1 every FX speed move of a drag, with its moment', () => {
     app.doTimeline({ do: 'fader', fader: 'fxSpeed', v: 2 } as never, false, 0.4, 'f1');
     app.doTimeline({ do: 'fader', fader: 'fxSpeed', v: 3 } as never, false, 0.3, 'f2');
     app.doTimeline({ do: 'fader', fader: 'fxSpeed', v: 1 } as never, false, 0.2, 'f3');
-    const m = app.fxMoves.slice(-3);
+    const m: { n: number; at: number; v: number }[] = app.fxMoves.slice(-3);
     expect(m.map((x) => x.v)).toEqual([2, 3, 1]);
     expect(m[1].n).toBe(m[0].n + 1); expect(m[2].n).toBe(m[1].n + 1);
     for (const [k, ago] of [[0, 0.4], [1, 0.3], [2, 0.2]] as const) expect(Math.abs(m[k].at - (now - ago))).toBeLessThan(0.05);
