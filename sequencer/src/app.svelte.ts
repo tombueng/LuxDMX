@@ -18,7 +18,7 @@ import { cleanHost, hostProblem } from './model/host';
 import { mendPastedCue, parseShow, serializeShow, FORMAT_VERSION, type ShowHead } from './model/format';
 import { lightOf, matchLights, mergeInto, planPresets, presetRefs, remapRefs, type LightOf, type MergePlan } from './model/bring';
 import { capsOf, channelMap, withSpans, headCellsOf, isFogTimer, isLooks, isPlay, kindOf, lightName, modeOf, typeLabel, typeMap, type FixtureKind } from './model/library';
-import { BY_NAME, chOf, fold, newNote, slotByName, swapLines, wheelOnly, wheelSlot, type SwapLine } from './model/swapFit';
+import { BY_NAME, chOf, fold, newNote, slotByName, slotsAcross, swapLines, wheelOnly, wheelSlot, type SwapLine } from './model/swapFit';
 import { isSplit, layoutOfLight, placesOfLight, pxPerUniOf, spansOf } from './model/pixelLayout';
 import { ShowText } from './app/showText';
 import { planRepatch, type RepatchOpts, type RepatchPlan } from './model/repatch';
@@ -3051,29 +3051,62 @@ class App {
   // gets its values the way a type swap gives them (R50-5): positions by their angle, colours refitted,
   // raw channels only onto the same channel of another mode of the same type. What it can't show of
   // white or amber is made from its colours (R50-2), said in `made`; `beyond`: positions past its reach.
-  bringIn(theirs: Show, plan: MergePlan): { lists: number; effects: number; pages: number; made: string; beyond: number } {
-    if (this.guest.refuse('lists')) return { lists: 0, effects: 0, pages: 0, made: '', beyond: 0 };
+  // R57-F1: on another model, as a swap has it (model/swapFit.ts): channels set by number go to the
+  // channel of the same name, else the one with the same job (`channelMap`), the rest are said; gobos,
+  // a second wheel and the program channels by their slot's name, also a brought preset's shared value
+  // (this light gets its own where its slot is elsewhere). `lines`: what didn't come over.
+  bringIn(theirs: Show, plan: MergePlan): { lists: number; effects: number; pages: number; made: string; beyond: number; lines: SwapLine[] } {
+    if (this.guest.refuse('lists')) return { lists: 0, effects: 0, pages: 0, made: '', beyond: 0, lines: [] };
     this.checkpoint();
     const copy = JSON.parse(JSON.stringify({ ...plan, lights: undefined })) as MergePlan;
     const theirsOf = new Map([...plan.lights.map].map(([t, h]) => [h, theirs.fixtures.find((f) => f.id === t)]));
     let beyond = 0;
-    const fit = (id: string, v: Values | undefined) => {
+    const note = newNote();
+    const modes = (id: string) => {
       const tf = theirsOf.get(id), hf = this.show.fixtures.find((f) => f.id === id);
-      if (!v || !tf || !hf) return;
+      if (!tf || !hf) return undefined;
       const tt = theirs.fixtureTypes.find((t) => t.id === tf.typeId) ?? this.types.get(tf.typeId), ht = this.types.get(hf.typeId);
-      const from = modeOf(tt, tf.mode), to = modeOf(ht, hf.mode), c = capsOf(to);
-      if (capsOf(from).position && c.position) { const k = scaleBetween(rangeOf(tf, tt), rangeOf(hf, ht)); if (k) aimValues(v, k, () => beyond++); }
-      if (tf.typeId !== hf.typeId) this.refit(v, c);
-      else if (from && to && from !== to) this.refit(v, c, channelMap(from, to));
+      return { tf, hf, tt, ht, from: modeOf(tt, tf.mode), to: modeOf(ht, hf.mode) };
     };
-    for (const l of copy.lists.add) for (const q of l.cues) for (const [id, v] of Object.entries(q.values)) fit(id, v);
+    const fit = (id: string, v: Values | undefined, cue?: string) => {
+      const m = v && modes(id);
+      if (!v || !m) return;
+      const { tf, hf, tt, ht, from, to } = m, c = capsOf(to);
+      if (capsOf(from).position && c.position) { const k = scaleBetween(rangeOf(tf, tt), rangeOf(hf, ht)); if (k) aimValues(v, k, () => beyond++); }
+      if (tf.typeId === hf.typeId) { if (from && to && from !== to) this.refit(v, c, channelMap(from, to)); return; }
+      if (!from || !to) { this.refit(v, c); return; }
+      slotsAcross(v, from, to, note, typeLabel(ht!), cue);
+      const moved = channelMap(from, to);
+      if (v.raw) for (const k of Object.keys(v.raw)) {
+        if (moved.has(+k)) { note.rawKept++; continue; }
+        const name = from.channels[+k]?.name || `channel ${+k + 1}`, s = note.rawDropped.get(name) ?? new Set<string>();
+        if (cue) s.add(cue);
+        note.rawDropped.set(name, s);
+        note.model = typeLabel(ht!);
+      }
+      this.refit(v, c, moved);
+    };
+    for (const l of copy.lists.add) for (const q of l.cues) for (const [id, v] of Object.entries(q.values)) fit(id, v, q.id);
     for (const p of copy.presets.add) for (const [id, v] of Object.entries(p.perFixture ?? {})) fit(id, v);
+    // (a brought preset's shared gobo: each light here on another model gets its own value where its
+    // slot is elsewhere, as noteLooks does for a swap)
+    for (const p of copy.presets.add) for (const id of theirsOf.keys()) {
+      const m = modes(id);
+      if (!m?.from || !m.to || m.tf.typeId === m.hf.typeId) continue;
+      const own: Values = {};
+      for (const a of BY_NAME) if (typeof p.values[a] === 'number' && typeof p.perFixture?.[id]?.[a] !== 'number') own[a] = p.values[a];
+      if (!Object.keys(own).length) continue;
+      const was = { ...own };
+      slotsAcross(own, m.from, m.to, note, typeLabel(m.ht!));
+      const moved = Object.fromEntries(Object.entries(own).filter(([a, x]) => Math.abs((x as number) - (was[a as keyof Values] as number)) > 1e-9));
+      if (Object.keys(moved).length) { if (!p.perFixture) p.perFixture = {}; p.perFixture[id] = { ...(p.perFixture[id] ?? {}), ...moved }; }
+    }
     mergeInto(this.show, copy);
     const made = this.madeFromOn(new Set(copy.lists.add.flatMap((l) => l.cues.flatMap((q) => Object.keys(q.values)))), copy.lists.add.flatMap((l) => l.cues.map((q) => q.values)));
     this.thread.showChanged();
     this.engine.refresh();
     this.markDirty(0);
-    return { lists: plan.lists.add.length, effects: plan.effects.add.length, pages: plan.pages.add.length, made, beyond };
+    return { lists: plan.lists.add.length, effects: plan.effects.add.length, pages: plan.pages.add.length, made, beyond, lines: swapLines(note) };
   }
   // A light that becomes another kind (a PAR replaced by a flame projector) gets that kind's name, so
   // "Armed: PAR 4 can fire now" doesn't name a PAR. Another PAR for a PAR keeps its name.
@@ -3815,9 +3848,15 @@ class App {
   // R57-8: a fixture type brought in (My fixtures, a file in Add) with the id of one this show's lights
   // use, and other modes: the maker's corrected file for a type with a wrong channel order. The
   // show's one, when it's older like that (undefined: the same, or not used here).
+  // R57-F1: a file of another kind or name has another id (a QLC+ file for a type that came from a
+  // .json, "acme-par-v2.json"): then the one type the lights use with the same maker and model
+  // (case and spaces folded), when there's exactly one.
   olderType(t: FixtureType): FixtureType | undefined {
-    const old = this.show.fixtureTypes.find((x) => x.id === t.id);
-    if (!old || !this.show.fixtures.some((f) => f.typeId === old.id)) return undefined;
+    const used = (x: FixtureType) => this.show.fixtures.some((f) => f.typeId === x.id);
+    const byId = this.show.fixtureTypes.find((x) => x.id === t.id);
+    const same = byId ? [] : this.show.fixtureTypes.filter((x) => used(x) && fold(x.model) && fold(x.model) === fold(t.model) && fold(x.manufacturer) === fold(t.manufacturer));
+    const old = byId ?? (same.length === 1 ? same[0] : undefined);
+    if (!old || !used(old)) return undefined;
     const norm = (x: FixtureType) => JSON.stringify(withSpans(JSON.parse(JSON.stringify(x)) as FixtureType).modes);
     return norm(old) !== norm(t) ? old : undefined;
   }

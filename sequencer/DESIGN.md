@@ -1387,6 +1387,23 @@ A show programmed on one model, played on another. What changed and why:
   a half move.
 - **Absent lights are out of every address plan.** `planAddresses` skips `absent` itself, so the
   pure function is right and Replace agrees with Patch N and the single Replace.
+- **Show them** (round 58, R57-F1): a line of the done screen counts cues, so it carries their ids
+  (`SwapLine.ids`), and its button sets `ui.cueFilter` (the ids, the line's words, the show). The deck
+  draws only those cards, says what they are with Show all, opens on a list that has some once per
+  filter, and its arrows go over the cards shown. A filter is UI state, not the show's: nothing saved,
+  another show open ignores it. Shift with the arrows picks one card while filtered (a range would
+  take the hidden ones between).
+- **A corrected file by maker and model** (round 58): a file of another kind has another id (QLC+
+  `qxf:Acme/Par 18` for a type that came in as `user-acme-par`), so `olderType` also takes the one used
+  type of the same maker and model (folded as slot names are). Two of them used: none, it's added
+  next to them as before; guessing which one would retype lights nobody pointed at.
+- **Bring in onto another model goes like a swap** (round 58): `bringIn` ran `refit` without a channel
+  map across types (raw values dropped) and left gobos at their place. Now `channelMap` across types
+  and `slotsAcross` (swapFit.ts, the same `slotByName`), and a brought preset's shared slot value gets
+  a per-light one where its slot is elsewhere. What didn't go is collected in a note of its own (not
+  `app.note`, which belongs to the step's swaps) and said in the message. A paste from another show
+  still drops raw values and keeps gobo places: the clipboard carries the other light's type id and
+  range (`LightOf`), not its channels.
 
 ## Browser extras
 

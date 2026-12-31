@@ -7,7 +7,7 @@
 // file, and the designer's show on universes the box doesn't play. The wire is read back from the
 // fake box and decoded in room terms (degrees, gobo and wheel slot by label).
 import type { Page } from '@playwright/test';
-import { test, expect, openConnected, channels, history, skipClock, resetFake, tab } from './helpers';
+import { test, expect, openConnected, channels, history, skipClock, resetFake, tab, stored } from './helpers';
 import { buildShow, PAR, SPOT_A, SPOT_B } from './rentalRig';
 
 test.beforeEach(async () => { await resetFake(); });
@@ -241,6 +241,127 @@ test('R57-8: the same corrected file opened in Add: it offers Use the new one he
   await q.getByRole('button', { name: 'Use the new one here' }).click();
   await expect(page.locator('.toast')).toContainText('the new one is in this show now, for its 8 lights');
   expect(await A(page, `return [a.types.get(arg).modes[0].channels.map(c => c.name).join(' '), a.show.fixtureTypes.filter(t => t.id.startsWith(arg)).length, JSON.stringify(a.show.cueLists[0].cues[1].values.p1.raw)]`, id)).toEqual(['Dimmer Red Green Blue', 1, '{"0":120}']);
+});
+
+test('R57-F1a: Show them on a line of the done screen: the cue list shows only those cues, Show all brings the rest back', async ({ page }) => {
+  await openRental(page, buildShow(12));
+  // the cues with Triangle on Spot 1 (the designer's wheel: 0.8)
+  const triangle = await A(page, `return a.show.cueLists[0].cues.filter(q => q.values.s1.gobo === 0.8).map(q => q.name)`) as string[];
+  expect(triangle.length).toBeGreaterThan(0);
+  await tab(page, 'Fixtures');
+  const row = (n: string) => page.locator(`.fl [data-fixture="${n}"]`);
+  await row('Spot 1').click(); await row('Spot 8').click({ modifiers: ['Shift'] });
+  await row('Spot 8').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Replace the 8 selected with…' }).click();
+  const rp = page.getByRole('dialog', { name: 'Replace 8 lights' });
+  await rp.getByLabel('The new light').selectOption({ label: 'Other Spot 630' });
+  await rp.getByLabel('Universe for all of them').fill('1');
+  await rp.getByText('In a row from').click();
+  await rp.getByLabel('First address').fill('1');
+  await rp.getByLabel('First address').press('Tab');
+  await rp.getByRole('button', { name: 'Replace 8' }).click();
+  const check = rp.getByRole('status', { name: 'What to check' });
+  const goboLine = check.locator('li').filter({ hasText: 'Triangle isn\'t on' });
+  await expect(goboLine).toContainText(`(${triangle.length} cue${triangle.length === 1 ? '' : 's'})`);
+  // (a line about no cues has no button: the effects one)
+  await expect(check.locator('li').filter({ hasText: 'Effects on' }).getByRole('button')).toHaveCount(0);
+  await goboLine.getByRole('button', { name: /^Show them/ }).click();
+  await expect(rp).toBeHidden();
+  const bar = page.getByRole('status', { name: 'Cue filter' });
+  await expect(bar).toContainText(/Only the cues with: Gobos: 4 found by name; Triangle isn't on Other Spot 630/);
+  await expect(page.locator('.deck .card')).toHaveCount(triangle.length);
+  expect(await page.locator('.deck .card').evaluateAll((els) => els.map((e) => e.getAttribute('data-cue')))).toEqual(triangle);
+  // the arrows go over the cards shown
+  await page.locator('.deck .card').first().click();
+  await page.locator('.deck .cards').press('End');
+  await expect(page.locator('.deck .card.sel')).toHaveAttribute('data-cue', triangle[triangle.length - 1]);
+  await bar.getByRole('button', { name: 'Show all' }).click();
+  await expect(bar).toBeHidden();
+  await expect(page.locator('.deck .card')).toHaveCount(12);
+});
+
+test('R57-F1b: the maker\'s corrected file as QLC+ (another id, the same maker and model) opened in Add: Use the new one here', async ({ page }) => {
+  const show: any = buildShow(4);
+  show.cueLists[0].cues[1].values.p1.raw = { 3: 120 };
+  await openRental(page, show);
+  const qxf = `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Manufacturer>Acme</Manufacturer>
+ <Model>Par 18</Model>
+ <Type>Color Changer</Type>
+ <Channel Name="Dimmer" Preset="IntensityMasterDimmer"/>
+ <Channel Name="Red" Preset="IntensityRed"/>
+ <Channel Name="Green" Preset="IntensityGreen"/>
+ <Channel Name="Blue" Preset="IntensityBlue"/>
+ <Mode Name="4ch">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Red</Channel>
+  <Channel Number="2">Green</Channel>
+  <Channel Number="3">Blue</Channel>
+ </Mode>
+</FixtureDefinition>`;
+  await tab(page, 'Fixtures');
+  await page.locator('.fl').getByRole('button', { name: 'Add', exact: true }).first().click();
+  const mine = page.getByRole('dialog', { name: 'These are my lights' }), add = page.getByRole('dialog', { name: 'Add fixtures' });
+  await expect(mine.or(add).first()).toBeVisible();
+  if (await mine.isVisible()) await mine.getByRole('button', { name: 'One by one from the library instead' }).click();
+  await add.locator('input[type=file]').setInputFiles({ name: 'Acme-Par-18.qxf', mimeType: 'application/xml', buffer: Buffer.from(qxf) });
+  const q = page.getByRole('dialog', { name: /Acme Par 18 in this show is older/ });
+  await expect(q).toBeVisible();
+  await q.getByRole('button', { name: 'Use the new one here' }).click();
+  await expect(page.locator('.toast')).toContainText('the new one is in this show now, for its 8 lights');
+  expect(await A(page, `return [a.types.get(arg).modes[0].channels.map(c => c.name).join(' '), a.show.fixtureTypes.filter(t => /par/i.test(t.model)).length, a.show.fixtures.filter(f => f.typeId === arg).length, JSON.stringify(a.show.cueLists[0].cues[1].values.p1.raw)]`, PAR.id)).toEqual(['Dimmer Red Green Blue', 1, 8, '{"0":120}']);
+  // cue 1, PAR 1 blue at 0.7: dimmer first on the wire now
+  await page.keyboard.press('Escape');
+  await cueOn(page, 1);
+  await expect.poll(async () => (await channels(0, 4)).join(',')).toBe('179,0,0,255');
+});
+
+test('R57-F1c: Bring in the designer\'s list onto the rental spots: gobos by name, Control on its channel on the wire, Triangle said', async ({ page }) => {
+  test.setTimeout(120_000);
+  const designer: any = buildShow(12);
+  designer.meta.name = 'Designer';
+  await openRental(page, designer);
+  // what the designer's spot shows on the wire, cue by cue
+  const before: Record<number, any> = {};
+  for (const n of [2, 3, 10, 11]) { await cueOn(page, n); before[n] = await spot1(page); }
+  await A(page, `a.releaseAll()`);
+  await stored(page);
+  // tonight's show: the same rig, the spots swapped for the rental's, no cues of its own yet
+  const tonight: any = buildShow(12);
+  tonight.meta.name = 'Rental night';
+  tonight.cueLists = [{ id: 'L0', name: 'Walk-in', cues: [] }];
+  tonight.timeline.items = [];
+  await page.evaluate(async (text) => {
+    await (window as any).__luxdmx.importShow(new File([text], 'Rental night.luxdmx.json', { type: 'application/json' }));
+  }, JSON.stringify(tonight));
+  const q = page.getByRole('dialog', { name: 'This show is on stage' });
+  if (await q.isVisible().catch(() => false)) await q.getByRole('button', { name: 'On stage' }).click();
+  await expect.poll(() => A(page, `return a.show.meta.name`)).toBe('Rental night');
+  await A(page, `const at = {}; a.show.fixtures.filter(f => f.name.startsWith('Spot')).forEach((f, i) => (at[f.id] = 1 + i * 16)); a.replaceLights(at, a.types.get(arg), '16ch', { universe: 1, quiet: true })`, SPOT_B.id);
+  await stored(page);
+  await page.locator('.top .show').click();
+  await page.getByRole('dialog', { name: 'Shows' }).getByRole('button', { name: 'Bring in from another show…' }).click();
+  const d = page.getByRole('dialog', { name: 'Bring in from another show' });
+  await d.getByLabel('Bring in from').selectOption({ label: 'Designer' });
+  await d.getByRole('checkbox', { name: /^Show/ }).check();
+  await d.getByRole('button', { name: 'Bring them in' }).click();
+  await expect(d).toBeHidden();
+  await expect(page.locator('.toast')).toContainText(/On the lights here: Gobos: 4 found by name; Triangle isn't on Other Spot 630/);
+  await expect(page.locator('.toast')).not.toContainText('set by number');
+  // on the wire, the brought list: the designer's gobo by its name (Triangle isn't there), Control 200 in cue 10
+  const list = await A(page, `return a.show.cueLists.find(l => l.name !== 'Walk-in').id`) as string;
+  for (const n of [2, 3, 10, 11]) {
+    await A(page, `a.jump(arg[0], arg[1])`, [list, n - 1]);
+    await skipClock(page, 5);
+    await page.waitForTimeout(300);
+    const now = await spot1(page);
+    if (before[n].gobo !== 'Triangle') expect(now.gobo, `cue ${n}`).toBe(before[n].gobo);
+    expect(now.control, `cue ${n} control`).toBe(before[n].control);
+  }
+  expect(before[10].control).toBe(200);
+  expect(new Set(Object.values(before).map((b) => b.gobo)).size).toBeGreaterThan(2);
 });
 
 test('R57-10: the designer\'s show on universes 5 and 6: one press moves them onto 0 and 1, addresses kept', async ({ page }) => {

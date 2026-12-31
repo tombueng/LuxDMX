@@ -41,7 +41,7 @@
     if (!theirs || !plan) return;
     const r = app.bringIn(theirs, plan);
     const parts = [r.lists ? `${r.lists} list${r.lists === 1 ? '' : 's'}` : '', r.effects ? `${r.effects} effect${r.effects === 1 ? '' : 's'}` : '', r.pages ? `${r.pages} Live page${r.pages === 1 ? '' : 's'}` : ''].filter(Boolean);
-    ui.toast(`From "${theirs.meta.name}": ${parts.join(', ') || 'nothing'} brought in${said.clashes.length ? ` (${said.clashes.length} thing${said.clashes.length === 1 ? '' : 's'} to check, as listed)` : ''}${r.made ? `; ${r.made}` : ''}${r.beyond ? `; ${r.beyond} position${r.beyond === 1 ? '' : 's'} past what the head here reaches go as far as it can` : ''}. Nothing plays until you start it`, 9000, { label: 'Undo', run: () => app.undo() });
+    ui.toast(`From "${theirs.meta.name}": ${parts.join(', ') || 'nothing'} brought in${said.clashes.length ? ` (${said.clashes.length} thing${said.clashes.length === 1 ? '' : 's'} to check, as listed)` : ''}${r.made ? `; ${r.made}` : ''}${r.beyond ? `; ${r.beyond} position${r.beyond === 1 ? '' : 's'} past what the head here reaches go as far as it can` : ''}${r.lines.length ? `. On the lights here: ${r.lines.map((l) => l.text).join('; ')}` : ''}. Nothing plays until you start it`, r.lines.length ? 14000 : 9000, { label: 'Undo', run: () => app.undo() });
     onclose();
   }
 </script>

@@ -1348,11 +1348,15 @@ Three more demos come with their own room on the 3D stage:
   number with no match, positions past the new head's reach, and effects that move by a part of the
   head's range on a head with another range (*17 % bigger*): **Move by the stage** there turns on
   *Effects move every head the same way* (Set up lights), so a circle is as many degrees as before. Each
-  line says in how many cues. A swap from the light's own Patch tab, a CSV or a venue says the same in
-  its message.
+  line says in how many cues, and one about cues has **Show them**: the dialog closes and the cue list
+  shows only those cards, with a bar on top that says which they are (and how many in each list when
+  they're in several). The arrows, Home and End go over those cards. **Show all** brings every cue back.
+  A swap from the light's own Patch tab, a CSV or a venue says the same in its message.
 - **A corrected fixture file** (the maker fixed a wrong channel order): bring it in under My fixtures,
   or open it in Add with *From a file*. When the show uses a type with the same id and other channels,
-  it says *Acme Par 18 in this show is older* with **Use the new one here**: every light of it gets the
+  or the file has another id (a QLC+ file for a type that came from a .json) and the show's lights use
+  exactly one type of the same maker and model, it says *Acme Par 18 in this show is older* with
+  **Use the new one here**: every light of it gets the
   new channels in place, modes by name, the values set by number go with their channel, one Undo. In
   Add the other choice, **Add it next to it**, adds it as "Par 18 (2)" as before.
 - **Not here tonight** (the own PARs stay in the van, the venue has house PARs on their addresses):
@@ -3395,7 +3399,12 @@ that doesn't come along, buttons for something that isn't here) are listed befor
 A light of theirs found here as another model gets their looks the way a type change does: a head's
 positions by angle (their 630° head's quarter right is a quarter right on the 540° one here), colours
 refitted, white made from RGB where the light here has no white LED (the message says on how many).
-The same goes for cues pasted from another show.
+As in a swap to another model, a channel set by number goes to the channel of the same name here (else
+the one that does the same job), and a gobo, a second gobo wheel and a colour or effect program go by
+the slot's name, also in a preset that comes along. What has no match there (a gobo the light here
+hasn't, a channel with no match) is said in the message after it.
+The same goes for cues pasted from another show (positions and colours; there raw channels and gobos
+still go as they were).
 
 **A seasonal copy that keeps up** (the Christmas or Easter service made from the Sunday one): make
 it with **Duplicate** on the Sunday show's card. The copy remembers what it's a copy of (its card says
