@@ -232,18 +232,27 @@ export class Engine {
     const t = Math.max(0, Math.min(1, (now * 1000 - f.start) / Math.max(1, f.dur)));
     return f.from + (f.to - f.from) * t;
   }
-  // the live layer at `now`: `live` with the timed holds whose while it's in on top
+  // The haze for the night (R35-5, app/haze.svelte.ts): the hazers at its level under everything held,
+  // paused by Blackout. An input of its own (it was put into `live` by the page's frame), so a song's
+  // haze fader played by the output thread changes it at its moment there (round 60). null: off.
+  haze: { ids: string[]; level: number; fan: number } | null = null;
+  // the live layer at `now`: `live` (over the haze) with the timed holds whose while it's in on top
   private liveAt(now: number): Record<string, Values> {
-    const a = this.timedLive, b = this.ownTimed;
-    if (!a.length && !b.length) return this.live;
+    const a = this.timedLive, b = this.ownTimed, hz = this.haze;
+    let base = this.live;
+    if (hz && hz.ids.length && !this.blackout) {
+      base = { ...this.live };
+      for (const id of hz.ids) base[id] = { haze: hz.level, fan: hz.fan, ...base[id] };
+    }
+    if (!a.length && !b.length) return base;
     let out: Record<string, Values> | null = null;
     const keys = new Set(a.map((h) => h.key));
     for (const h of [...b.filter((x) => !keys.has(x.key)), ...a]) {
       if (!(now >= h.from && now < h.until)) continue;
-      out ??= { ...this.live };
+      out ??= { ...base };
       for (const [id, v] of Object.entries(h.values)) out[id] = { ...out[id], ...v };
     }
-    return out ?? this.live;
+    return out ?? base;
   }
   // How lit each light is by what the lists set at this moment (their cues' own levels, not the
   // masters or the fades; the programmer's where it sets one): what a take's "Strobe on what's lit"

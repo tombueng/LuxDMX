@@ -10,7 +10,7 @@ import type { PyroResult } from '../engine/pyro';
 import type { Engine } from '../engine/engine';
 import type { Bridge } from './bridge';
 import { LINK, LINK_URL, PAGE_ID } from './link';
-import type { FromThread, Inputs, Paced, TapFrame, ToThread } from './thread';
+import type { FromThread, Inputs, Paced, SongExt, SongMeta, TapFrame, ToThread } from './thread';
 import { protoKey, type LinkProto, type LinkProtos } from './wire';
 import { COMMANDS } from './commands';
 import { engineShift } from '../app/clock';
@@ -209,14 +209,19 @@ export class OutputThread {
   // over only when they're other ones (another song, an edit) or the song started again.
   // `songItem`: the timeline item whose commands are being given right now (app.doTimeline).
   songItem: string | null = null;
-  private songSent: { run: number; items: unknown } | null = null;
-  // (`own`/`stop`: the thread plays what it gets to first, up to `stop`, R58-F1)
-  song(s: { run: number; seg?: number; playing: boolean; pos: number; at: number; rate: number; done: number; own?: boolean; stop?: number; items: unknown; played: () => TimelineItem[] } | null) {
+  private songSent: { run: number; items: unknown; tl: string } | null = null;
+  // (`own`/`stop`: the thread plays what it gets to first, up to `stop`, R58-F1; `tl`, `tempo`, `beats`,
+  // `ext`: what it works out from the song's place itself, round 60, the song's parts and lanes sent
+  // along with the items, or when they changed)
+  song(s: { run: number; seg?: number; playing: boolean; pos: number; at: number; rate: number; done: number; own?: boolean; stop?: number; items: unknown; played: () => TimelineItem[]; tl?: SongMeta; tempo?: boolean; beats?: boolean; ext?: SongExt | null } | null) {
     if (!this.w) return;
     if (!s) { if (this.songSent) { this.songSent = null; this.post({ t: 'song', run: -1, playing: false, pos: 0, at: 0, rate: 1, done: 0 }); } return; }
     const fresh = !this.songSent || this.songSent.run !== s.run || this.songSent.items !== s.items;
-    this.songSent = { run: s.run, items: s.items };
-    this.post({ t: 'song', run: s.run, seg: s.seg, playing: s.playing, pos: s.pos, at: s.at, rate: s.rate, done: s.done, own: s.own, ...(s.stop !== undefined && Number.isFinite(s.stop) ? { stop: s.stop } : {}), ...(fresh ? { items: $state.snapshot(s.played()) as TimelineItem[] } : {}) });
+    const tl = s.tl ? JSON.stringify(s.tl) : '';
+    const newTl = fresh || this.songSent!.tl !== tl;
+    this.songSent = { run: s.run, items: s.items, tl };
+    this.post({ t: 'song', run: s.run, seg: s.seg, playing: s.playing, pos: s.pos, at: s.at, rate: s.rate, done: s.done, own: s.own, ...(s.stop !== undefined && Number.isFinite(s.stop) ? { stop: s.stop } : {}), ...(fresh ? { items: $state.snapshot(s.played()) as TimelineItem[] } : {}),
+      ...(newTl && tl ? { tl: JSON.parse(tl) as SongMeta } : {}), tempo: !!s.tempo, beats: !!s.beats, ext: s.ext ?? null });
   }
 
   // Arming, Blackout, the master: at once, not with the next frame (disarming must reach the output
@@ -241,7 +246,7 @@ export class OutputThread {
     if (v.fxSpeed !== undefined) v.fxSpeedAt = engine.fxSpeedAt;
     // (and every move since, R54-1: two in one of the page's frames, or there and back, go over too)
     if (engine.fxMoves !== this.movesSent) { this.movesSent = engine.fxMoves; v.fxMoves = engine.fxMoves; }
-    for (const k of ['programmer', 'live', 'fxOver', 'fxPhase', 'levelOver', 'overlay', 'groupMasters', 'heldSeed', 'timedLive', 'gmFade'] as const) {
+    for (const k of ['programmer', 'live', 'fxOver', 'fxPhase', 'levelOver', 'overlay', 'groupMasters', 'heldSeed', 'timedLive', 'gmFade', 'haze'] as const) {
       // (these are only ever replaced whole: the same object, nothing to compare. The live layer and
       // the curves' knobs, phases and levels are made anew every frame: compared as text)
       if (k !== 'live' && k !== 'fxOver' && k !== 'fxPhase' && k !== 'levelOver') { if (engine[k] === this.refs[k]) continue; this.refs[k] = engine[k]; }
