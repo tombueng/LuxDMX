@@ -2,7 +2,7 @@
 // A light dragged on the 2D plan moves in 3D too when it has its own place there (every template
 // light has): by as much as on the plan, at the same height, turned the same. One without its own
 // place goes where the plan puts it anyway.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { freshApp } from './app.harness';
 
 describe('the plan and the 3D place', () => {
@@ -50,14 +50,20 @@ describe('deleting machines', () => {
 // Live's "Stop effects": everything stops moving, the effects started by hand and the ones the cue
 // on stage runs; the cue's look stays, and the next cue brings its own effects again.
 describe('Stop effects', () => {
+  // (on a stepped clock, 25 ms a frame: on the real one a loaded machine gave the waits a handful of
+  // frames, and the effects fade in and out by frame, R56-F1)
   it('stops the cue\'s own effects too, until the next cue', async () => {
+    vi.useFakeTimers({ toFake: ['performance'] });
+    try { await stopEffects(); } finally { vi.useRealTimers(); }
+  }, 60000);
+  async function stopEffects() {
     const { app, tick } = await freshApp();
     const { TEMPLATES } = await import('./content/templates');
     app.replaceShow(TEMPLATES.find((t: any) => t.name === 'Wedding')!.build());
     const l = app.show.cueLists.find((x: any) => x.name === 'Wedding'), i = l.cues.findIndex((c: any) => c.name === 'Dinner');
     const own = l.cues[i].effects[0], byHand = app.show.effects.find((e: any) => e.name === 'Uplight rainbow').id;
     for (const c of l.cues) c.fade = 0;                                 // (at once: Dinner fades in over 15 s)
-    const wait = async (ms: number) => { const t0 = performance.now(); while (performance.now() - t0 < ms) { tick(); await new Promise((r) => setTimeout(r, 25)); } };
+    const wait = async (ms: number) => { for (let t = 0; t < ms; t += 25) { vi.advanceTimersByTime(25); tick(); await Promise.resolve(); } };
     app.jump(l.id, i); app.engine.startEffect(byHand);
     await wait(600);
     expect(app.fx[own] ?? 0).toBeGreaterThan(0.5); expect(app.fx[byHand] ?? 0).toBeGreaterThan(0.5);
@@ -69,5 +75,5 @@ describe('Stop effects', () => {
     app.jump(l.id, j);
     await wait(700);
     expect(app.fx[l.cues[j].effects[0]] ?? 0).toBeGreaterThan(0.5);
-  }, 60000);
+  }
 });
