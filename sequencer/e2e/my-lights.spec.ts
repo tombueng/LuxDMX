@@ -1,7 +1,7 @@
 // These are my lights: how many of what, and there's a show to play. From the empty stage, with an
 // address of its own and a model from the library; the looks light the stage on Live.
 import type { Page } from '@playwright/test';
-import { test, expect, openConnected, selectAll, full, record, startTemplate, fresh, tab, dimmerNeverFlashes } from './helpers';
+import { test, expect, openConnected, selectAll, full, record, startTemplate, fresh, tab, dimmerNeverFlashes, dialogsLoaded } from './helpers';
 
 const show = (page: Page) => page.evaluate(() => { const a = (window as any).__luxdmx; return {
   lights: a.show.fixtures.map((f: any) => [f.name, f.universe, f.address]), groups: a.show.groups.map((g: any) => g.name),
@@ -89,6 +89,7 @@ test('it fits across on a phone and a laptop, "+" stays put, odd numbers are sai
   // the show made: the addresses, and from there the real lights one by one
   await d.getByRole('button', { name: 'Make my show' }).click();
   await page.getByRole('dialog', { name: 'Your show is ready' }).getByRole('button', { name: 'Check them one by one' }).click();
+  await dialogsLoaded(page);   // (a part fetched as it opens: still "Loading…" after 8 s under load once, round 58)
   await expect(page.getByRole('dialog', { name: 'Check the patch' }).locator('h3')).toHaveText('PAR 1');
 });
 

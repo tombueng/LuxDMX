@@ -431,6 +431,9 @@ test('one dialog: the search is live as you type over the built-in types and the
 });
 
 test('real fixtures drawn as what they are: the Stairville Matrix Blinder 5x5 (QLC+) a panel of 25 warm lenses, the Showtec Phantom Matrix FX (OFL) a moving 5 x 5 head', async ({ page }) => {
+  // (two library files and the 3D stage, which alone may take 45 s: past the 60 s a test gets under load
+  // once, round 58)
+  test.setTimeout(120_000);
   await openConnected(page);
   await fromLibrary(page, 'matrix blinder 5x5', 'QLC+', /LED Matrix Blinder 5x5/);
   await patchSelected(page, 1, 0, '26-Channel (26 ch)');

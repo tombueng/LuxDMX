@@ -1048,7 +1048,7 @@ Blackout stays once, in the GO strip, with the lock's hold.
   before it sets its own. On a loaded machine the read fell in between. The test marks the hook
   before the resize, checks the same one is there with the take after it (the same stage, never
   rebuilt), and after Stop waits for the new stage's hook with no take on it. Under load: 0 red in 12
-  before (a 1.5 min test), see the after-runs below.
+  before (a 1.5 min test), 6 in 6 green after.
 - **Three tests that timed the machine** (R56-F1, the tests). `a11y.spec` "live edit with a control
   selected; add fixtures and the library" did three audits and the library's search in one 60 s test.
   Split in two, each audits what it did: under load the halves took 15 to 29 s and 41 to 52 s (4 runs
@@ -1059,6 +1059,12 @@ Blackout stays once, in the GO strip, with the lock's hold.
   effects fade in and out by frame; it runs on a stepped clock now (25 ms a frame, the same waits).
   None of the three went red in the load runs here (the vitest loop: 1 red full run in 18, before its
   log was kept), so the before rates are from the round 56 and 57 full runs.
+- **Two more caught in the related runs under load** (the tests): `fixtures.spec` "real fixtures
+  drawn as what they are" loads two library files and the 3D stage, which alone has 45 s, in a 60 s
+  test: 120 s now. `my-lights.spec` "it fits across on a phone" looked for Check the patch's heading
+  for 8 s while the dialog's part was still loading: it waits for the parts first (`dialogsLoaded`,
+  15 s). The 3D specs (`stage3d-feel` above all) went red one after the other with the vitest loop
+  next to them (load average 35 on 16 cores, page reloads past 90 s) and were 39 in 39 green without it.
 - **The Live row's fade hover** (R56-2): the card's chip said *Fade 0 s, …* and the Live row
   *fade 0 s, …*, and only the card said *(at the tempo)* for a fade in beats. One `fadeTitle` for both.
 
