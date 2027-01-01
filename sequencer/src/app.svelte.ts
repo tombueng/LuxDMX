@@ -186,6 +186,8 @@ function keptHeld(): Record<string, { v: number; at: number }> {
 export const BACK_TIME = 1;
 export const backTimeSaid = (b: number | 'cue' | undefined) => b === 'cue' ? "the cue's own fade" : `${b ?? BACK_TIME} s`;
 const KEY_GUARD_MS = 60;    // (the keyboard's Blackout: keys don't bounce, R45-12)
+// how things were before a burst of keys (R61-5, app.keysBefore)
+export interface KeysBefore { depth: number; blackout: boolean; haze: boolean; fx: string[]; auto: number; gm: number; mood: '' | 'calm' | 'big' }
 // the timetable caught up (R61-6): a moment counted down to more than this late is skipped, said; a
 // list started more than this late plays where it would be by now
 const COUNT_LATE_S = 10, START_LATE_S = 30;
@@ -5585,6 +5587,27 @@ class App {
     const st = this.engine.status(id), k = st.loaded ? l.cues.findIndex((x) => x.id === st.loaded) : i + 1 < l.cues.length ? i + 1 : l.end === 'loop' ? 0 : -1;
     const risky = cueMarkOf(this.show, c, this.showRev) !== '';
     return `Jumped to ${cueLabel(l, i)}${risky ? ' (quiet: nothing fires on a jump)' : ''}. ${k >= 0 ? `GO plays ${cueLabel(l, k)}` : 'That is the last cue'}`;
+  }
+  // ---- a keyboard mashed (R61-5: a guest leaning on the shelf laptop): how things were before the
+  // burst of keys, and back to that. The show's edits undone (a look kept with K), Blackout, the
+  // Haze, effects and the Autopilot as they were.
+  keysBefore(): KeysBefore {
+    return { depth: this.history.undoDepth, blackout: this.blackout, haze: this.hazeOn, fx: this.engine.liveEffects(), auto: this.autoGo, gm: this.grandMaster, mood: this.autoMood };
+  }
+  keysPutBack(b: KeysBefore): string {
+    const said: string[] = [];
+    let n = 0;
+    while (this.history.undoDepth > b.depth && n < 50) { this.undo(); n++; }
+    if (n) said.push(`${n} change${n === 1 ? '' : 's'} undone`);
+    if (this.blackout && !b.blackout) { this.setBlackout(false); said.push('Blackout off'); }
+    if (this.hazeOn && !b.haze) { this.hazeOn = false; said.push('the haze off'); }
+    const was = new Set(b.fx), extra = this.engine.liveEffects().filter((id) => !was.has(id));
+    for (const id of extra) this.engine.stopEffect(id);
+    if (extra.length) said.push(`${extra.length} effect${extra.length === 1 ? '' : 's'} stopped`);
+    if (this.autoGo !== b.auto) { this.autoGo = b.auto; this.autoHeld = false; said.push(b.auto ? 'the Autopilot on' : 'the Autopilot off'); }
+    if (this.autoMood !== b.mood) { this.autoMood = b.mood; said.push('the energy as it was'); }
+    if (Math.abs(this.grandMaster - b.gm) > 0.004) { this.setFaderKey('grand', b.gm); said.push('the grand master as it was'); }
+    return said.join(', ');
   }
   // (the first dance pressed while Auto GO runs: it stays until GO, it was gone after a bar or two)
   holdAuto(id: string) {

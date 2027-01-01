@@ -39,7 +39,8 @@
   import StageSaid from './StageSaid.svelte';
   import { stageSaid } from '../model/stageSaid';
   import { enableMidi, midiCanLight, midiReady, midiSupported, midiSysex, onMidiInputs } from '../input/midi';
-  import { SONG_NAME } from './widgetFace';
+  import { SONG_NAME, holdsWhilePressed } from './widgetFace';
+  import type { KeysBefore } from '../app.svelte';
   // (the phone bar's own Autopilot and Blackout when the page has none: ids of their own, never saved)
   const BAR_AUTO: Widget = { id: 'bar-autopilot', type: 'special', do: 'autopilot' };
   const BAR_BO: Widget = { id: 'bar-blackout', type: 'special', do: 'blackout' };
@@ -208,12 +209,21 @@
     // (the focus came back to the padlock from the question: Space there is the padlock's, not GO)
     setTimeout(() => { const el = document.activeElement as HTMLElement | null; if (el?.closest?.('.lockbtn')) el.blur(); }, 60);
   }
+  // Lock for a party (R61-5): the PIN, and the keys do nothing (a tap still plays)
+  async function partyLock() {
+    app.checkpoint();
+    if (!app.show.settings.lockTouch) { app.show.settings.lockTouch = true; app.markDirty(0); }
+    await pinLock();
+    if (app.locked) ui.toast('Locked for a party: the keys do nothing, the buttons play, the PIN unlocks', 5000);
+  }
   // `keys`: locked from the keyboard (the focus stays on the padlock; after a click Space is GO again)
   function lockMenu(e: MouseEvent) {
     const keys = e.detail === 0;
     // (play only, the Sunday volunteer: only the way out for the person in charge, R38-9)
     if (app.playOnly) { ui.openMenu(e, [{ heading: 'Play only' }, { label: 'End play only (the person in charge)…', icon: 'unlock', run: () => void app.guest.end() }]); return; }
     ui.openMenu(e, [
+      // (a party with the phone remote on: the laptop sits on a shelf in reach of the guests, R61-5)
+      ...(app.remote.on && !app.locked ? [{ heading: 'A party' }, { label: 'Lock for a party (PIN, keys do nothing)…', icon: 'lock', run: partyLock }] : []),
       { heading: 'Lock for the show: only playing' },
       { label: app.show.settings.lockPin ? 'Lock with the PIN…' : 'Lock with a PIN…', icon: 'lock', run: pinLock },
       { label: 'Lock without a PIN (hold the padlock to unlock)', icon: 'lock', run: () => { delete app.show.settings.lockPin; void setLocked(true, keys); } },
@@ -517,6 +527,24 @@
   // also on a button reached by Tab; Enter presses that one).
   $effect(() => { liveSpace.on = app.view === 'live' && !app.editPage; return () => { liveSpace.on = false; }; });
   let keyToldAt = 0;
+  // A keyboard mashed (R61-5, a guest leaning on the shelf laptop): eight different keys within a
+  // second and a bit are nobody playing. The keys wait while it goes on (and 2.5 s after), and one
+  // tap puts back what the first of them did: looks kept, Blackout, the haze, effects, the Autopilot.
+  const MASH_KEYS = 8, MASH_MS = 1200, MASH_QUIET_MS = 2500, MASH_GAP_MS = 1500;
+  let keyLog: { code: string; t: number }[] = [], mashTill = 0, keysWere: KeysBefore | null = null;
+  function mashed(e: KeyboardEvent): boolean {
+    const t = performance.now();
+    if (e.repeat || ['Shift', 'Control', 'Alt', 'Meta', 'CapsLock'].includes(e.key)) return t < mashTill;
+    if (t < mashTill) { mashTill = t + MASH_QUIET_MS; return true; }
+    if (!keyLog.length || t - keyLog[keyLog.length - 1].t > MASH_GAP_MS) keysWere = app.keysBefore();
+    keyLog = [...keyLog.filter((k) => t - k.t < MASH_MS), { code: e.code, t }];
+    if (new Set(keyLog.map((k) => k.code)).size < MASH_KEYS) return false;
+    mashTill = t + MASH_QUIET_MS; keyLog = [];
+    const b = keysWere;
+    ui.warn(`Lots of keys at once: somebody on the keyboard? The keys wait until it stops.${app.locked ? '' : ' For a party: the padlock, Lock for a party.'}`, 20000,
+      b ? { label: 'Put back what the keys did', run: () => { const said = app.keysPutBack(b); ui.toast(said ? `Put back: ${said}` : 'The keys changed nothing to put back', 5000); } } : undefined);
+    return true;
+  }
   function keydown(e: KeyboardEvent) {
     if (app.view !== 'live' || app.editPage || dialogOpen() || isShortcut(e)) return;
     // (Enter ticks a tick box here: Space, which does it elsewhere, is GO on Live)
@@ -524,6 +552,7 @@
     // (B takes the room dark from a list that has the focus too: it's the one key that always works)
     if (typesText(e.target) && !(e.code === 'Space' && !spaceTypes(e.target)) && !((e.target as HTMLElement).tagName === 'SELECT' && e.key.toLowerCase() === 'b' && !e.repeat)) return;   // (a fader, e.g. the master, takes no keys: the page's work there)
     if (e.key === 'Enter' && (e.target as HTMLElement).closest?.('.tile')) return;   // Enter presses the focused button
+    if (mashed(e)) { e.preventDefault(); return; }
     if (e.code === 'Space') {
       if (!spaceIsGo(e)) { if (e.repeat) e.preventDefault(); return; }
       e.preventDefault();
@@ -581,6 +610,11 @@
     if (!w || e.repeat) return;
     e.preventDefault();
     if (app.locked && app.show.settings.lockTouch) { if (!keyToldAt || Date.now() - keyToldAt > 8000) { keyToldAt = Date.now(); ui.toast('Locked, touch only: tap the buttons', 2500); } return; }
+    // (locked: a key never leaves something running, an effect or the haze: those are a tap, R61-5)
+    if (app.locked && !holdsWhilePressed(w) && (w.type === 'effect' || (w.type === 'special' && (w.do === 'haze' || w.do === 'autopilot' || w.do === 'energy')))) {
+      if (!keyToldAt || Date.now() - keyToldAt > 8000) { keyToldAt = Date.now(); ui.toast('Locked: effects, the haze and the Autopilot only by a tap on their buttons', 3000); }
+      return;
+    }
     held.set(e.code, $state.snapshot(w) as Widget);   // by key position (Shift can't change it on the way up); a copy, so an edit meanwhile still lets go
     app.fireWidget(w, true, false, e.timeStamp);       // (when it was pressed: Tap times the tempo by it)
   }

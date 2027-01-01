@@ -253,3 +253,24 @@ describe('R61-10 the phone sees and starts the moment', () => {
     expect(app.countdown?.id).toBe('nye');
   });
 });
+
+describe('R61-5 a mashed keyboard', () => {
+  it('put back what the keys did: looks kept undone, Blackout off, the haze and effects stopped, the Autopilot as it was', async () => {
+    const { app } = await party();
+    app.engine.jumpTo('L', 0, 0); app.autoGo = 4;
+    app.show.effects.push({ id: 'e1', name: 'Chase', kind: 'chase', fixtures: ['p0', 'p1'], params: {} } as never);
+    app.checkpoint();
+    const b = app.keysBefore();
+    app.keepStage(); app.keepStage();                 // K twice
+    app.setBlackout(true);
+    app.engine.startEffect('e1');
+    app.autoGo = 0;
+    expect(app.show.cueLists.find((l: { id: string }) => l.id === 'L').cues.length).toBe(5);
+    const said = app.keysPutBack(b);
+    expect(said).toMatch(/2 changes undone.*Blackout off.*1 effect stopped.*Autopilot on/);
+    expect(app.show.cueLists.find((l: { id: string }) => l.id === 'L').cues.length).toBe(3);
+    expect(app.blackout).toBe(false);
+    expect(app.engine.liveEffects()).toEqual([]);
+    expect(app.autoGo).toBe(4);
+  });
+});
