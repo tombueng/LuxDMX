@@ -1,5 +1,6 @@
 // "These are my lights" made into the open show (content/myRig.ts), with the standard presets and
 // the starter looks for exactly these lights. What was open stays under Shows.
+import { HAZE_ROOM } from '../model/haze';
 import { app, newId } from '../app.svelte';
 import { emptyShow } from '../model/format';
 import { addStandardPresets } from '../content/presets';
@@ -35,6 +36,8 @@ export async function startMyRig(haves: Have[], size: Partial<StageSize>, name: 
   };
   const { list, effects } = dj ? djLooks(s, rigCaps, newId, 'Looks') : starterLooks(s, rigCaps, newId, 'Looks');
   // (and the Autopilot first on its Live page: one tap and the looks follow the music, R35-4)
+  // (a Small stage is a living room or a pub's corner: the Haze button hazes a while and waits, R61-7)
+  if ((size.w ?? 6) <= 4) s.settings.haze = { ...(s.settings.haze ?? {}), room: { ...HAZE_ROOM } };
   if (dj) { s.settings.stage3d = { ...(s.settings.stage3d ?? {}), act: 'dj' }; s.settings.strobeMax = DJ_STROBE_MAX; s.settings.autopilot = true; }
   s.cueLists.push(list); s.effects.push(...effects);
   // (the lasers: a button of their own, never in a look, R35-1)

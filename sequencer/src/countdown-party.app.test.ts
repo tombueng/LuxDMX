@@ -274,3 +274,42 @@ describe('R61-5 a mashed keyboard', () => {
     expect(app.autoGo).toBe(4);
   });
 });
+
+describe('R61-7 haze for a small room', () => {
+  it('the engine hazes `on` seconds in every `per` from when it came on, hazer and fan off between', async () => {
+    const { Engine } = await import('./engine/engine');
+    const { hazeRoomAt, hazeRoomOf } = await import('./model/haze');
+    const s = emptyShow();
+    s.fixtures.push({ id: 'h', name: 'Hazer', typeId: 'gen-hazer', mode: '', universe: 0, address: 1, x: 0.5, y: 0.5 } as never);
+    let t = 100;
+    const e = new Engine(() => s, () => t);
+    e.haze = { ids: ['h'], level: 0.25, fan: 0.5, room: { on: 30, per: 300, from: 100 } };
+    const ch = (at: number) => { t = at; return [...e.tick().frames.get(0)!.slice(0, 2)]; };
+    expect(ch(101)).toEqual([64, 128]);
+    expect(ch(129)).toEqual([64, 128]);
+    expect(ch(131)).toEqual([0, 0]);
+    expect(ch(399)).toEqual([0, 0]);
+    expect(ch(401)).toEqual([64, 128]);             // the next round
+    e.haze = { ids: ['h'], level: 0.25, fan: 0.5 };   // all night
+    expect(ch(500)).toEqual([64, 128]);
+    expect(hazeRoomAt({ on: 30, per: 300 }, 40)).toEqual({ hazing: false, left: 260 });
+    expect(hazeRoomOf({ room: { on: 30, per: 20 } })).toBeNull();
+    expect(hazeRoomOf({ room: { on: 30, per: 300 } })).toEqual({ on: 30, per: 300 });
+  });
+  it('the app: the round counts from the tap, the tile says when it hazes next, the toast says so', async () => {
+    const { app, tick } = await freshApp();
+    app.show.fixtures.push({ id: 'h', name: 'Hazer', typeId: 'gen-hazer', mode: '', universe: 0, address: 1, x: 0.5, y: 0.5 } as never);
+    app.show.settings.haze = { room: { on: 30, per: 300 } };
+    app.checkpoint();
+    tick(1);
+    expect(app.setHaze(true)).toContain('30 s every 5 min');
+    tick(1);
+    expect(app.engine.haze.room).toMatchObject({ on: 30, per: 300 });
+    expect(app.engine.haze.room.from).toBeCloseTo(app.engine.now(), 0);
+    const { widgetFace } = await import('./ui/widgetFace');
+    const face = widgetFace(app as never, { id: 'w', type: 'special', do: 'haze' } as never);
+    expect(face.sub).toMatch(/^on · hazing, (30|29) s · 25 %$/);
+    app.setHaze(false); tick(1);
+    expect(app.hazeFrom).toBeNaN();
+  });
+});

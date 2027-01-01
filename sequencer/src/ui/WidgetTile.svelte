@@ -10,10 +10,13 @@
   import { clock } from './clock.svelte';
   import { faderValue, widgetFace, type Face } from './widgetFace';
   import { viewShown } from './shown.svelte';
+  import { hazeRoomOf } from '../model/haze';
 
   let { w, editing = false, selected = false, manyLists = false, onselect, onmenu }: { w: Widget; editing?: boolean; selected?: boolean; manyLists?: boolean; onselect?: (e: MouseEvent) => void; onmenu?: (e: MouseEvent) => void } = $props();
 
   const fogging = $derived(w.type === 'fog' && !!app.fogUntil[w.id]);
+  // (the Haze tile in a small room counts down to its next round too, R61-7)
+  const hazeRound = $derived(w.type === 'special' && w.do === 'haze' && app.hazeOn && !!hazeRoomOf(app.show.settings.haze));
   // the fog countdown ticks along while it runs; the same face as last time is the same object, so
   // a tile whose looks didn't change doesn't redraw on every clock tick
   // (Live hidden behind another view: the face stays as it was, it's worked out again when shown)
@@ -21,12 +24,12 @@
   let last: Face | undefined;
   const face = $derived.by(() => {
     if (!shown() && last) return last;
-    if (fogging) void clock.t;
+    if (fogging || hazeRound) void clock.t;
     const f = widgetFace(app, w, manyLists);
     if (last && JSON.stringify(last) === JSON.stringify(f)) return last;
     return (last = f);
   });
-  $effect(() => { if (fogging) return clock.use(); });
+  $effect(() => { if (fogging || hazeRound) return clock.use(); });
   const thumb = $derived.by(() => {
     if (w.type !== 'cue') return '';
     const list = app.show.cueLists.find((l) => l.id === w.list);

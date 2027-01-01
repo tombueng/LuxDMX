@@ -2005,6 +2005,8 @@ class App {
     let live = $state.snapshot(this.live) as Record<string, Values>;
     // the haze for the night (R35-5): under every held button, paused by Blackout (the engine's own
     // input, so a song's haze fader the output thread plays changes it there at its moment, round 60)
+    // (the small room's round counts from when it came on, R61-7)
+    if (!this.hazeOn) this.hazeFrom = NaN; else if (!Number.isFinite(this.hazeFrom)) this.hazeFrom = this.engine.now();
     this.engine.haze = this.hazeOn ? this.hazeInput() : null;
     // (picked cells: just them, the rest of their light dark, so they're easy to find)
     // (Highlight while a look is changed off stage: there too)
@@ -3813,6 +3815,7 @@ class App {
   // Off with Release all, Ready for the next performance, another show; paused by Blackout; nothing
   // goes out blind; the page closing puts the hazers to 0 with the machines (fogSafe). (app/haze.svelte.ts)
   hazeOn = $state(false);
+  hazeFrom = NaN;                   // engine second the haze came on (the small room's round, R61-7)
   hazerIds = $derived(this.show.fixtures.filter((f) => this.caps(f.id).hazer).map((f) => f.id));
   get hazers(): string[] { return this.hazerIds; }
   get hazeLevel(): number { return hazeLevelOf(this.show.settings.haze); }

@@ -80,7 +80,10 @@
 
   const typeOf = (r: Row) => r.own ?? gen(r.typeId);
   const chans = (r: Row) => modeOf(typeOf(r), r.mode)?.channels.length ?? 0;
-  const haves = $derived<Have[]>(rows.filter((r) => r.count > 0).map((r) => ({ type: typeOf(r), mode: r.mode, count: r.count, name: r.name, spot: r.spot, ...(r.start ? { start: r.start } : {}) })));
+  // (a hazer is named Hazer, not Fog: R61-11; one with a haze channel and no fog channel)
+  const hazerIn = (r: Row) => r.key === 'fog' && !!modeOf(typeOf(r), r.mode)?.channels.some((c) => c.attr === 'haze') && !modeOf(typeOf(r), r.mode)?.channels.some((c) => c.attr === 'fog');
+  const nameOf = (r: Row) => (hazerIn(r) ? 'Hazer' : r.name);
+  const haves = $derived<Have[]>(rows.filter((r) => r.count > 0).map((r) => ({ type: typeOf(r), mode: r.mode, count: r.count, name: nameOf(r), spot: r.spot, ...(r.start ? { start: r.start } : {}) })));
   const rowsIn = $derived(rows.filter((r) => r.count > 0));
   const patch = $derived(patchOf(haves));
   const total = $derived(patch.lights.length);
@@ -173,7 +176,7 @@
 <Modal title={made ? 'Your show is ready' : 'These are my lights'} {onclose} wide top>
   {#if made}
     <div class="done">
-      <p class="big">{made.lights.length} light{made.lights.length === 1 ? '' : 's'} in their places{made.play ? `, ${made.looks} looks to start the cues from, and an empty list "The play": set the lights, Record, and each cue gets the next number. On Live, GO and Space play it` : made.looks ? `, ${made.looks} looks to play${made.dj ? ' (calm, medium and big ones: on Live, ♪ and Auto GO with energy go through them by the music, the strobe kept to half under Find anything)' : ''}` : ''}. Change anything you like, nothing here is fixed. More of them, or fewer? These are my lights remembers what you said.</p>
+      <p class="big">{made.lights.length} light{made.lights.length === 1 ? '' : 's'} in their places{made.play ? `, ${made.looks} looks to start the cues from, and an empty list "The play": set the lights, Record, and each cue gets the next number. On Live, GO and Space play it` : made.looks ? `, ${made.looks} looks to play${made.dj ? ' (calm, medium and big ones: on Live, ♪ and Auto GO with energy go through them by the music, strobes kept to 3 flashes a second: Ctrl+K "strobe" to change it)' : ''}` : ''}. Change anything you like, nothing here is fixed. More of them, or fewer? These are my lights remembers what you said.</p>
       <div class="row go">
         {#if made.play}<button class="primary" onclick={program} data-autofocus><Icon name="plus" />Record the first cue</button>
         {:else}<button class="primary" onclick={tryLooks} data-autofocus><Icon name="play" />{made.looks ? 'Try the looks' : 'To the Live page'}</button>{/if}
@@ -216,13 +219,17 @@
                     {#if r.own.source === 'user' && r.key === 'par'}<button class="ghost link" onclick={() => { finding = null; ordering = ordering === r.key ? null : r.key; }} aria-expanded={ordering === r.key}>change the list</button>{/if}
                     <button class="ghost link" onclick={() => { r.own = undefined; r.mode = ''; ordering = null; }}>another</button></span>
                 {:else}
+                  <!-- (which kind first, in two words: a hazer left on the list's first entry was a fog machine, R61-11) -->
+                  {#if r.key === 'fog'}<span class="kindpick" role="radiogroup" aria-label="Fog machine or hazer">
+                    <button role="radio" aria-checked={r.typeId === 'gen-fog'} class:on={r.typeId === 'gen-fog'} onclick={() => (r.typeId = 'gen-fog')}>Fog machine</button>
+                    <button role="radio" aria-checked={r.typeId !== 'gen-fog'} class:on={r.typeId !== 'gen-fog'} onclick={() => { if (r.typeId === 'gen-fog') r.typeId = 'gen-hazer'; }}>Hazer</button></span>{/if}
                   <label><Term t="Channels" /> <select bind:value={r.typeId} aria-label="Channels of the {r.what}">{#each r.types as id (id)}<option value={id}>{modeOf(gen(id), '')?.channels.length} · {gen(id).model.replace(/ ?\(\d+ ch[^)]*\)/, '')}</option>{/each}</select></label>
                   <button class="ghost link" onclick={() => { ordering = null; finding = finding === r.key ? null : r.key; }} aria-expanded={finding === r.key}>Find my model</button>
                   {#if r.key === 'par'}<button class="ghost link" onclick={() => { finding = null; ordering = ordering === r.key ? null : r.key; }} aria-expanded={ordering === r.key}>My manual's list is different</button>{/if}
                   <label class="unsure"><input type="checkbox" bind:checked={r.unsure} aria-label="Not sure how many channels the {r.what} have" /> Not sure</label>
                 {/if}
                 {#if r.spots.length > 1}<label>Where <select bind:value={r.spot} aria-label="Where the {r.what} are">{#each r.spots as s (s)}<option value={s}>{SPOT_LABEL[s]}</option>{/each}</select></label>{/if}
-                <label><Term t="From address" /> <input type="number" min="1" max="512" placeholder={String(patch.lights.find((l) => haves[l.have]?.name === r.name)?.address ?? 1)} value={r.start ?? ''} aria-label="First address of the {r.what}"
+                <label><Term t="From address" /> <input type="number" min="1" max="512" placeholder={String(patch.lights.find((l) => haves[l.have]?.name === nameOf(r))?.address ?? 1)} value={r.start ?? ''} aria-label="First address of the {r.what}"
                   onchange={(e) => { const el = e.target as HTMLInputElement, v = el.valueAsNumber, typed = el.value !== ''; r.start = v >= 1 && v <= 512 ? Math.round(v) : null; el.value = r.start ? String(r.start) : ''; badStart = typed && !r.start ? r.key : badStart === r.key ? null : badStart; }} /></label>
                 {#if badStart === r.key}<span class="badaddr">Addresses go from 1 to 512.</span>{/if}
               </div>
@@ -287,6 +294,8 @@
   .wh { display: flex; flex-direction: column; min-width: 0; }
   .step { display: flex; align-items: center; gap: .25rem; }
   .step button { width: 2.5rem; height: 2.5rem; font-size: 1.2rem; padding: 0; } .step input { width: 3.2rem; height: 2.5rem; text-align: center; font-size: 1.05rem; }
+  .kindpick { display: inline-flex; gap: 0; } .kindpick button { border-radius: 0; } .kindpick button:first-child { border-radius: 6px 0 0 6px; } .kindpick button:last-child { border-radius: 0 6px 6px 0; }
+  .kindpick button.on { background: var(--orange); color: var(--on-orange-soft, #2a1a00); }
   .det { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: .4rem .9rem; align-items: center; font-size: .86rem; }
   .det label { display: flex; gap: .35rem; align-items: center; min-width: 0; } .det select { max-width: 15rem; min-width: 0; } .det input { width: 5rem; }
   .own { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }

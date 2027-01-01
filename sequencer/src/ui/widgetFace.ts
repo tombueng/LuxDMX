@@ -5,6 +5,7 @@ import type { Preset, Widget } from '../model/types';
 import { partials } from './partialLooks';
 import { cueMarkOf, listMarkOf } from './risk';
 import { clockOf, nextPlayed, songIndex, songName, songsOf } from '../model/timeline';
+import { hazeRoomAt, hazeRoomOf } from '../model/haze';
 import { partAfter, partsOf } from '../timeline/gig';
 import type { app as theApp } from '../app.svelte';
 
@@ -182,7 +183,7 @@ export function widgetFace(app: App, w: Widget, manyLists = false, now = perform
   }
   else if (w.type === 'special' && w.do === 'autopilot') sub = autopilotSub(app);
   else if (w.type === 'special' && w.do === 'energy') sub = MOOD_SAID[app.moodNow] + (app.moodNow === 'music' && app.music.on && app.music.section !== 'none' ? ` · ${app.music.section}` : '');
-  else if (w.type === 'special' && w.do === 'haze') sub = !app.hazers.length ? 'no hazer in the show' : `${app.hazeOn ? (app.blackout ? 'paused · blackout' : 'on') : 'off'} · ${Math.round(app.hazeLevel * 100)} %`;
+  else if (w.type === 'special' && w.do === 'haze') sub = !app.hazers.length ? 'no hazer in the show' : `${app.hazeOn ? (app.blackout ? 'paused · blackout' : roomSub(app)) : 'off'} · ${Math.round(app.hazeLevel * 100)} %`;
   else if (w.type === 'special' && w.do === 'one') sub = `beat ${app.barBeat + 1} of 4${app.oneBy ? '' : ' · press on a 1'}`;
   else if (w.type === 'special') sub = w.do === 'tap' ? `${Math.round(app.bpm)} BPM${app.midiBpm !== null ? ' · clock' : ''}` : w.do === 'blackout' ? (app.blackout ? 'ON' : '') : w.do === 'blinder' ? 'HOLD · all white' : w.do === 'drop' ? `HOLD · white, strobe${app.show.fixtures.some((f) => app.caps(f.id).fog) ? ', fog' : ''}` : w.do === 'strobe' ? 'HOLD · in its colours' : '';
   if (missing) sub = 'its target is gone';
@@ -207,4 +208,12 @@ export function widgetFace(app: App, w: Widget, manyLists = false, now = perform
   const risk = cue ? cueMarkOf(app.show, cue, app.showRev) : list && (w.type === 'cuelist' || (w.type === 'list' && w.action !== 'select' && w.action !== 'release')) ? listMarkOf(app.show, list, app.showRev) : '';
   if (risk) { face.risk = risk; if (face.on && !app.sfxArmed) face.safe = true; }
   return face;
+}
+
+// the Haze tile in a small room (R61-7): hazing and for how long still, or when it hazes next
+function roomSub(app: App): string {
+  const r = hazeRoomOf(app.show.settings.haze), hz = app.engine.haze?.room;
+  if (!r || !hz) return 'on';
+  const at = hazeRoomAt(r, app.engine.now() - hz.from), s = Math.ceil(at.left);
+  return at.hazing ? `on · hazing, ${s} s` : `on · next in ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }

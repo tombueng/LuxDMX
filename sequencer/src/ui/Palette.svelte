@@ -4,8 +4,8 @@
 </script>
 
 <script lang="ts">
-  import { askLightsEarly, lightsEarlySaid, askStrobeMax, strobeHzSaid, askProgFade, askFogDuty, askHazeMax, askBackTime, backTimeSaid } from './limits';
-  import { hazeMaxOf } from '../model/haze';
+  import { askLightsEarly, lightsEarlySaid, askStrobeMax, strobeHzSaid, askProgFade, askFogDuty, askHazeMax, askHazeRoom, askBackTime, backTimeSaid } from './limits';
+  import { hazeMaxOf, hazeRoomOf } from '../model/haze';
   import { openPage } from '../app/deviceLinks';
   import { dutyOf } from '../model/fogDuty';
   import { cueNumber } from '../model/cuenum';
@@ -148,6 +148,7 @@
     cmd(`Strobe limit: ${strobeHzSaid(app.show.settings.strobeMax)} (change)…`, 'sliders', () => void askStrobeMax(), undefined, 'strobe limit maximum photosensitive epilepsy safe slow flicker cap');
     { const d = dutyOf(app.show.settings.fogDuty); cmd(d ? `Fog limit: ${d.on} s in ${d.per / 60} min (change)…` : 'Fog limit: none (change)…', 'sliders', () => void askFogDuty(), undefined, 'fog limit duty cycle smoke detector haze machine seconds per minutes'); }
     cmd(`Haze limit: ${Math.round(hazeMaxOf(app.show.settings.haze) * 100)} % at most (change)…`, 'sliders', () => void askHazeMax(), undefined, 'haze limit hazer level thick smoke detector percent');
+    { const r = hazeRoomOf(app.show.settings.haze); cmd(r ? `Haze in a small room: ${r.on} s every ${r.per / 60} min (change)…` : 'Haze in a small room: off, all night (change)…', 'sliders', () => void askHazeRoom(), undefined, 'haze small room living room timer minutes seconds smoke detector indoors flat'); }
     // (a head dragged or a truss shifted: its beams stay on their spots, or move with it)
     cmd(app.show.settings.moveAim === 'with' ? 'Moved heads keep their beams on the same spots (now they move with the light)' : 'Moved heads take their beams with them (now they stay on the same spots)', 'mover',
       () => { app.checkpoint(); if (app.show.settings.moveAim === 'with') delete app.show.settings.moveAim; else app.show.settings.moveAim = 'with'; app.markDirty(0); ui.toast(app.show.settings.moveAim === 'with' ? 'A head you move takes its beams with it' : 'A head you move keeps its beams on the same spots', 3000); },

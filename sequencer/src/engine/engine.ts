@@ -9,6 +9,7 @@
 //   - the programmer (what you're editing) on top
 //   - then the effects (from cues, or started by hand), then the live layer (fog buttons), then
 //     the grand master and blackout
+import { hazeRoomAt } from '../model/haze';
 import { isHeld, enableValue, isGated, isLaser, isMachine, isProgramChannel, darkChannels, laserGated, programChannels, programSafe, rawSnaps, MACHINE_PROGRAMS, MAX_ON, KINETIC_CTL, kineticOff } from '../model/safety';
 import { FOGGY, type Cue, type CueAction, type CueList, type Effect, type FixtureMode, type Preset, type Resolved, type Show, type Values, type Fixture } from '../model/types';
 import { byShutter, headCellsOf, shutAt, capsOf, isLooks, isPlay, modeOf, typeMap } from '../model/library';
@@ -235,12 +236,13 @@ export class Engine {
   // The haze for the night (R35-5, app/haze.svelte.ts): the hazers at its level under everything held,
   // paused by Blackout. An input of its own (it was put into `live` by the page's frame), so a song's
   // haze fader played by the output thread changes it at its moment there (round 60). null: off.
-  haze: { ids: string[]; level: number; fan: number } | null = null;
+  // room (R61-7): `on` seconds in every `per` from engine second `from`, off between (hazer and fan)
+  haze: { ids: string[]; level: number; fan: number; room?: { on: number; per: number; from: number } } | null = null;
   // the live layer at `now`: `live` (over the haze) with the timed holds whose while it's in on top
   private liveAt(now: number): Record<string, Values> {
     const a = this.timedLive, b = this.ownTimed, hz = this.haze;
     let base = this.live;
-    if (hz && hz.ids.length && !this.blackout) {
+    if (hz && hz.ids.length && !this.blackout && (!hz.room || hazeRoomAt(hz.room, now - hz.room.from).hazing)) {
       base = { ...this.live };
       for (const id of hz.ids) base[id] = { haze: hz.level, fan: hz.fan, ...base[id] };
     }

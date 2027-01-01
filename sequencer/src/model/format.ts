@@ -132,8 +132,8 @@ const MIGRATIONS: { from: string; to: string; run: (s: any) => any }[] = [
   // 1.24.0 (R55-5): a cue's `spread`, its delay fanned across its lights (`{ delay, group }`); an older
   // file has none: nothing to change. An older app keeps it and starts every light at the cue's delay
   { from: '1.23.0', to: '1.24.0', run: (s) => s },
-  // 1.25.0 (R61-1, R61-7): a timetable row's `sec` (the second it comes at) and `count` (counted down
-  // to), and `settings.haze.room` (the haze on and off in turns); an older file has none: nothing to
+  // 1.25.0 (R61-1, R61-3, R61-7): a timetable row's `sec` (the second it comes at) and `count` (counted down
+  // to), `settings.phones.feel` and `settings.haze.room` (the haze on and off in turns); an older file has none: nothing to
   // change. An older app keeps them, plays the row on its minute and hazes without a break
   { from: '1.24.0', to: '1.25.0', run: (s) => s },
 ];

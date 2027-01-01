@@ -1109,6 +1109,12 @@ Three more demos come with their own room on the 3D stage:
   switched on again, leaves it off and says so: nothing starts by itself on open). A show whose
   own list already hazes the hazer (the templates' "Haze") keeps that list's button instead. The
   Drop's burst fogs the fog machines only.
+  **In a small room** (a living room fills in minutes, and the flat's smoke detector is close) the
+  Haze button hazes a while and waits: 30 s every 5 min, over and over while it's on, the tile says
+  "hazing, 12 s" or "next in 3:20". A show made with *These are my lights* and a **Small** stage
+  starts like that; Ctrl+K "haze small room" changes it ("20 / 10": 20 s every 10 min) or, with 0,
+  hazes all night as before (a hall). In *These are my lights* the fog row asks **Fog machine** or
+  **Hazer** first; a hazer is then named Hazer and gets the Haze button.
 - **Looks and plays.** In a list of looks (moods, a bar's or a church's buttons: picked by hand)
   a look sets the lights it names and leaves the rest as they are: "Hall" lights the hall, the
   church stays as it was (an effect on the church's lights keeps going too), and its card shows
@@ -1200,10 +1206,13 @@ Three more demos come with their own room on the 3D stage:
   with **Open the box page** and the Split View steps (see *Connect your LuxDMX*), and an orange note
   comes while it's still connected but in the background, when its reports come slow (or its page
   says it's hidden, a box firmware that reports that).
-  While the box's window is trying again by itself there's no button; after 10 seconds of that it
-  comes, with **Nothing lights up?** (a window that hung or shows an error page never gets there
-  alone, Reconnect opens it afresh; nor a box gone from the network while its window stays open and
-  keeps reporting, a router restarting or a new address after a power cut).
+  While the box's window is trying again by itself there's no button; after 10 seconds the bar
+  counts the time it's been trying ("trying again by itself (0:13)": a party Wi-Fi's drop often
+  comes back within a minute, so waiting is usually the fix) with a quiet **Reconnect now** next to
+  it. After a minute it says trying by itself hasn't helped, with **Reconnect** and **Nothing lights
+  up?** (a window that hung or shows an error page never gets there alone, Reconnect opens it
+  afresh; nor a box gone from the network while its window stays open and keeps reporting, a
+  router restarting or a new address after a power cut).
   The same box added again at a new address (another venue's router gave it another one) is no
   alarm: a blue note says where it is now, and **Forget the old address** takes the old entry out of
   the show. Only a box added after the old address went quiet counts as that: two boxes that were

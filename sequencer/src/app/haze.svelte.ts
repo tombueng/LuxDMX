@@ -1,7 +1,7 @@
 // Haze for the night (R35-5, model/haze.ts), moved out of app.svelte.ts (R37-11): the hazers at the
 // show's level while it's on, as long as nobody switches it off. The app keeps its state and a
 // one-line method for each.
-import { HAZE_FAN } from '../model/haze';
+import { HAZE_FAN, hazeRoomOf } from '../model/haze';
 import type { Engine } from '../engine/engine';
 import type { app as theApp } from '../app.svelte';
 
@@ -9,9 +9,11 @@ type App = typeof theApp;
 
 // the engine's haze input (Engine.haze): the hazers, the level, the fan (`was` again when it's the same)
 export function hazeInput(app: App, was: Engine['haze']): NonNullable<Engine['haze']> {
-  const ids = app.hazerIds, level = app.hazeLevel;
-  if (was && was.level === level && was.fan === HAZE_FAN && was.ids.length === ids.length && was.ids.every((x, i) => x === ids[i])) return was;
-  return { ids: [...ids], level, fan: HAZE_FAN };
+  const ids = app.hazerIds, level = app.hazeLevel, r = hazeRoomOf(app.show.settings.haze), from = app.hazeFrom;
+  const room = r && Number.isFinite(from) ? { ...r, from } : undefined;
+  if (was && was.level === level && was.fan === HAZE_FAN && was.ids.length === ids.length && was.ids.every((x, i) => x === ids[i])
+    && was.room?.on === room?.on && was.room?.per === room?.per && was.room?.from === room?.from) return was;
+  return { ids: [...ids], level, fan: HAZE_FAN, ...(room ? { room } : {}) };
 }
 
 export function setHaze(app: App, on: boolean): string {
@@ -21,7 +23,11 @@ export function setHaze(app: App, on: boolean): string {
   if (!on) return 'Haze off';
   const pct = Math.round(app.hazeLevel * 100);
   return app.output !== 'live' ? `Haze at ${pct} %: blind, so nothing goes out yet (the stage here shows it)`
-    : app.blackout ? `Haze at ${pct} %, once Blackout is off` : `Haze at ${pct} %, all night until you switch it off`;
+    : app.blackout ? `Haze at ${pct} %, once Blackout is off` : roomSaid(app, pct);
+}
+function roomSaid(app: App, pct: number) {
+  const r = hazeRoomOf(app.show.settings.haze);
+  return r ? `Haze at ${pct} %, ${r.on} s every ${r.per % 60 ? `${r.per} s` : `${r.per / 60} min`} (a small room: Ctrl+K "haze" to change it)` : `Haze at ${pct} %, all night until you switch it off`;
 }
 
 export function setHazeLevel(app: App, v: number) {

@@ -1680,6 +1680,20 @@ changed and why:
   (layout version, last layout and state) and addresses each message with `to` (the phone page
   drops what isn't for it). No phone marked: one view, broadcast, the bytes as before. Layout
   versions come from one counter, so a phone moving between views always takes the new layout.
+- **Haze in rounds for a small room.** `settings.haze.room` (`on` s in every `per`), in the engine's
+  haze input (`Engine.haze.room`, with `from`, the engine second the haze came on), so both engines
+  work out the same round from the same numbers, and the thread's own haze fader keeps it. Not a
+  duty budget like the fog's (`fogDuty` counts seconds on the wire whatever asks): a hazer runs from
+  one button, so a plain round is enough and the tile can say when it comes next. Default for a
+  Small stage at the making of the show rather than read from the stage size at play time: the
+  size is the 3D picture's, and a file should play the same wherever it's opened.
+- **A Wi-Fi drop gets a minute.** The red bar's "hasn't helped" and its Reconnect came 10 s into
+  trying again; a party Wi-Fi's drops are 20 to 30 s and come back alone, while Reconnect opens the
+  box page and wants an Allow. Now 10 s gives the time counted and a quiet Reconnect now (the hung
+  window of review 16 still has its way out), a minute the headline.
+- **A hazer is picked in words.** The fog row's kind was the *Channels* list, fog machine first; a
+  pair of buttons (Fog machine / Hazer) sits over it, and a light with a haze channel and no fog
+  channel is named Hazer.
 - **Keys at a party.** Locked, a key never switches on what stays on (an effect, the Haze, the
   Autopilot or its energy); held buttons still work since they let go. A mash guard (eight
   different keys within 2 s, by the events' own time stamps) holds the keys and offers Put back:
