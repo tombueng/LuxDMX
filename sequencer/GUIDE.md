@@ -1566,6 +1566,20 @@ Three more demos come with their own room on the 3D stage:
   wrong PIN changes nothing. Nothing is kept or put back when it ends, because nothing could change.
   Versions and the *changes since "Normal Sunday"* line are for the person in charge: they don't
   show while it's on.
+- **A class handout** (a lighting class, every student on a laptop of their own): the teacher opens
+  the show they built, then the ⋯ menu (or Ctrl+K "handout"): **Save as a class handout (no box,
+  limits locked)…** asks for a **teacher's PIN** (3 to 8 digits) and downloads
+  *<show> <date> handout.luxdmx.json*. Your own show stays as it is. In the file: no box, and the
+  strobe and fog limits the show has now (never looser than the defaults, 3 flashes a second and 30 s
+  of fog in 5 min). On a student's laptop it opens like any show, with an orange **Class handout**
+  chip at the top. It plays on the 3D stage only: **Add LuxDMX** and **On stage** say *This is a class
+  handout: it plays on the 3D stage. The teacher's laptop plays the real lights.* and do nothing, and
+  nothing goes to any box, whatever plays. The strobe limit and the fog limit can be made stricter
+  but not looser (*the teacher's strobe limit (3 a second) stays*), and a student's saved copy keeps
+  all that. The **Class handout** chip and the teacher's PIN end it on that laptop (a wrong PIN changes
+  nothing), then it's a normal show. Their files come back into yours with **Bring in from another
+  show**. It keeps honest people honest: someone who edits the file by hand can take the lock out.
+  An older app refuses the file instead of opening it without the lock.
 - **Lock, guest mode or play only: which one?**
   - **Lock** (the padlock, *For staff*): for someone who should only press a few looks. One page of
     big buttons, no GO, Blackout takes holding. A bar or a shop's staff, a kids' room.

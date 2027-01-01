@@ -38,8 +38,9 @@ import { DARK, fitLook, renderFixture, level } from './render';
 import { stageMoveOf, type StageMove } from './stageMoves';
 import { EFFECT_MAP, applyFx, hash, paramsOf, runEffect, type EffectDef, type EffectParams, type Target } from './effects';
 import { layoutKey, overlapPlan, type OverlapPlan } from './overlap';
-import { FlashGate, blinkFloor, limitHz, strobeChannelShare, strobeMaxOf } from './flashLimit';
-import { FogDuty, dutyOf, type Duty } from '../model/fogDuty';
+import { fogDutyIn, strobeMaxIn } from '../model/handout';
+import { FlashGate, blinkFloor, limitHz, strobeChannelShare } from './flashLimit';
+import { FogDuty, type Duty } from '../model/fogDuty';
 
 // fog, haze and the effect machines (FOGGY): highest wins across lists, like a level (a haze list
 // runs all night whatever the moods say; two lists firing confetti fire it)
@@ -1207,7 +1208,7 @@ export class Engine {
     }
     this.lastStage = last;
     // the strobe limit in flashes a second (and the living room's slow flicker; Infinity: none)
-    const flashHz = limitHz(strobeMaxOf(show.settings.strobeMax), this.gentle > 0 ? GENTLE_STROBE : undefined);
+    const flashHz = limitHz(strobeMaxIn(show.settings), this.gentle > 0 ? GENTLE_STROBE : undefined);
 
     // The live layer (held flash and fog buttons) wins, on pixel cells too.
     const liveNow = this.liveAt(now);
@@ -1392,7 +1393,7 @@ export class Engine {
     }
     this.keepOrphans(show, modes, frames, kin);
     // the fog machines' share of the time on the wire, whatever asked for the fog (R41-5)
-    this.fogCap(here, modes, frames, dutyOf(show.settings.fogDuty), now);
+    this.fogCap(here, modes, frames, fogDutyIn(show.settings), now);
     // pyro last of all: its nodes' channels are the protocol's, whatever a look, an effect, a flash,
     // the channel wizard or a light patched on top put there (engine/pyro.ts, model/pyro.ts writeNode)
     this.pyroFrame(now);
@@ -1696,7 +1697,7 @@ export class Engine {
     // (the strobe limit and the living room cap hold for effects that flash the level too: the Strobe
     // effect flashed 8 times a second with the limit at 0, review 14. At 0 they don't run at all;
     // else they flash at most the limit's share of FLASH_HZ)
-    const fxHz = limitHz(strobeMaxOf(show.settings.strobeMax), this.gentle > 0 ? GENTLE_STROBE : undefined);
+    const fxHz = limitHz(strobeMaxIn(show.settings), this.gentle > 0 ? GENTLE_STROBE : undefined);
     let beat: 'on' | 'gliding' | 'off' = 'on';
     const lastMove = this.fxMoves.length ? this.fxMoves[this.fxMoves.length - 1].n : 0;
     for (const { e, def, p, f, setup: { targets, where, turn, p: { speed: own } } } of run) {

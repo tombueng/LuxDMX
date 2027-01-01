@@ -1818,6 +1818,18 @@ which the fake box serves after `/fw?senders=1` so the e2e runs it; `/ws/test {s
 sets what the fake's status frame says, else it counts its sockets that sent a frame in 5 s. An
 older box page never posts it, `senders` stays null and nothing is said.
 
+**A class handout (R63-3).** The teacher's box travelled in every student's file and a student
+could lift the strobe limit. The rule, kept simple: one file marked as a handout, `settings.handout`
+(`model/handout.ts`: the teacher's PIN as a hash, and the strobe and fog limits it was saved with,
+never looser than the defaults). While a show has it: `addDevice`, `goLive` and `askOnStage`
+refuse with one sentence, `tick` is silent (nothing to the output thread, nothing from the page), the
+engine holds the stricter of the show's and the lock's limits (`strobeMaxIn`, `fogDutyIn`, also
+used by Live's chips and the fog buttons), the limit dialogs refuse looser values, and mend clamps a
+file's own limits to the lock (a lock that isn't whole goes, it can't be checked). `handout` is a
+required feature (1.26.0), so an older app refuses the file. `endHandout` asks for the PIN and
+deletes the lock. It's staff-proofing like the service lock, not security: the file can be edited.
+The haze limit isn't in the lock (the haze button's top only gets stricter while it's a handout).
+
 ## Browser extras
 
 - Web MIDI: a cheap MIDI fader box becomes a desk (and covers the old MIDI request, #20). Not on

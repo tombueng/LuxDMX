@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { HANDOUT_SAID } from '../model/handout';
   // The LuxDMX boxes this show plays on. Each one is a pill with its state; Connect opens the box's
   // bridge page (a popup, because only a page from the box itself may talk to it). + adds a box.
   import { untrack } from 'svelte';
@@ -366,7 +367,7 @@
   {#if getOpen && hasLink}{@render getPanel()}{/if}
   {#if !app.locked && app.guest.may('boxes')}
   <span class="wrap">
-    <button class="ghost" class:on={open} onclick={() => (open = !open)} title="Add a LuxDMX" aria-label="Add a LuxDMX" aria-expanded={open} data-popover-toggle>
+    <button class="ghost" class:on={open} onclick={() => { if (app.handout) ui.toast(HANDOUT_SAID, 7000); else open = !open; }} title="Add a LuxDMX" aria-label="Add a LuxDMX" aria-expanded={open} data-popover-toggle>
       <Icon name="plus" />{#if !app.bridges.length}<span>LuxDMX</span>{/if}</button>
     {#if open}{@render addForm()}{/if}
   </span>

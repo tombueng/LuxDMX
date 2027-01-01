@@ -1,8 +1,9 @@
 // Review 63 (a stage lighting class): what the box gets when a beginner slips, and what a room
 // of laptops and a teacher need. R63-1: two lights on one channel can't walk round the strobe limit
 // or a light's mode channel; R63-2: the box's own count of senders reaches both laptops.
+import fs from 'node:fs';
 import type { Page } from '@playwright/test';
-import { openConnected, patch, history, channels, resetFake, tab, full, fresh, addDevice, boxReady, startWhereTestsDo, test, expect, FAKE } from './helpers';
+import { openConnected, patch, history, channels, resetFake, tab, full, fresh, addDevice, boxReady, startWhereTestsDo, frames, dialogsLoaded, test, expect, FAKE } from './helpers';
 import { DEFAULT_STROBE_MAX, limitHz, strobeChannelShare } from '../src/engine/flashLimit';
 
 const LIMIT_BYTE = Math.round(strobeChannelShare(limitHz(DEFAULT_STROBE_MAX)) * 255);
@@ -145,4 +146,96 @@ test('R63-2: the box\'s own page today (no count passed on): nothing said, whate
   await page.waitForTimeout(1200);
   await expect(page.getByTestId('box-senders')).toHaveCount(0);
   await wsTest({ senders: null });
+});
+
+// ---- R63-3: a class handout
+async function openFile(page: Page, file: string) {
+  const shows = page.getByRole('dialog', { name: 'Shows' });
+  await dialogsLoaded(page);
+  if (!(await shows.isVisible())) await page.locator('.top .show').click();
+  await shows.locator('input[type=file][accept^=".json"]').setInputFiles(file);
+}
+// Add LuxDMX the way a person does: the boxes button (a narrow top bar) or the + (a wide one), the address, Add
+async function tryAdd(page: Page) {
+  const boxes = page.locator('.top').getByRole('button', { name: /LuxDMX boxes/ }), add = page.getByRole('button', { name: 'Add a LuxDMX' });
+  await expect(boxes.or(add).first()).toBeVisible();
+  if (await boxes.isVisible()) await boxes.click(); else await add.click();
+  const field = page.getByLabel('LuxDMX address');
+  if (!(await field.isVisible())) return;
+  await field.fill(FAKE);
+  await page.getByRole('button', { name: 'Add LuxDMX' }).click();
+}
+const toasts = (page: Page) => page.locator('[role=status], [role=alert]');
+
+test('R63-3: a class handout: no box in the file, the student\'s laptop plays on the stage only, the limits stay, the teacher\'s PIN ends it', async ({ page, browser }) => {
+  test.setTimeout(150_000);
+  await resetFake();
+  await openConnected(page);
+  await patch(page, 'gen-drgbsms', 2, 0, 'PAR');
+  await page.evaluate(() => { const a = (window as any).__luxdmx; a.show.meta.name = 'Lesson 4'; a.show.settings.strobeMax = 1; a.markDirty(0); });
+  await page.locator('.top').getByRole('button', { name: 'More' }).click();
+  await page.locator('.ctx').getByRole('menuitem', { name: 'Save as a class handout (no box, limits locked)…' }).click();
+  const ask = page.getByRole('dialog', { name: 'Save as a class handout' });
+  await expect(ask).toContainText('plays on the 3D stage only');
+  await ask.getByLabel("Teacher's PIN (3 to 8 digits)").fill('2468');
+  const [dl] = await Promise.all([page.waitForEvent('download'), ask.getByRole('button', { name: 'Save the handout' }).click()]);
+  expect(dl.suggestedFilename()).toMatch(/^Lesson_4 .* handout\.luxdmx\.json$|^Lesson 4 .* handout\.luxdmx\.json$/);
+  const file = test.info().outputPath('handout.luxdmx.json');
+  await dl.saveAs(file);
+  const j = JSON.parse(fs.readFileSync(file, 'utf8'));
+  expect(j.outputs.devices).toEqual([]);
+  expect(j.settings.handout.pin).toMatch(/^h1:/);
+  expect(j.settings.strobeMax).toBe(0.15);                       // (the teacher had none: the handout has the default)
+  expect(j.formatVersion).toBe('1.26.0');
+  // (the teacher's own show keeps its box and its settings)
+  expect(await page.evaluate(() => { const a = (window as any).__luxdmx; return [a.show.outputs.devices.length, a.show.settings.strobeMax, !!a.show.settings.handout]; })).toEqual([1, 1, false]);
+  await page.goto('about:blank');
+  await page.waitForTimeout(1500);
+  await resetFake();
+  // a student's laptop
+  const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 }, acceptDownloads: true });
+  await startWhereTestsDo(ctx);
+  const b = await ctx.newPage();
+  await fresh(b);
+  await openFile(b, file);
+  await expect.poll(() => b.evaluate(() => (window as any).__luxdmx.show.meta.name)).toBe('Lesson 4');
+  if (await b.getByRole('dialog', { name: 'Shows' }).isVisible()) await b.keyboard.press('Escape');
+  await expect(b.getByTestId('handout-chip')).toBeVisible();
+  await expect(b.locator('.dev')).toHaveCount(0);
+  await expect(b.getByText('isn\'t connected')).toHaveCount(0);
+  // Add LuxDMX and On stage say why and do nothing
+  await tryAdd(b);
+  await expect(toasts(b).filter({ hasText: 'This is a class handout: it plays on the 3D stage' }).first()).toBeVisible();
+  expect(await b.evaluate(() => (window as any).__luxdmx.show.outputs.devices.length)).toBe(0);
+  await b.keyboard.press('Escape');
+  await b.locator('.top .out').click();
+  await expect(b.locator('.top .out')).toHaveAttribute('aria-pressed', 'false');
+  // lit on the stage: the box gets nothing from this laptop
+  await b.evaluate(() => { const a = (window as any).__luxdmx; a.programmer = { [a.show.fixtures[0].id]: { intensity: 1 } }; a.markDirty(0); });
+  await b.waitForTimeout(5000);
+  expect(Object.keys(await frames())).toEqual([]);
+  // the strobe limit: 20 a second refused, said
+  await b.keyboard.press('Control+k');
+  await b.keyboard.type('strobe limit');
+  await b.getByRole('dialog', { name: 'Find anything' }).getByRole('option', { name: /^Strobe limit/ }).click();
+  const sd = b.getByRole('dialog', { name: 'Strobe at most' });
+  await sd.getByLabel('Flashes a second (0 to 20)').fill('20');
+  await sd.getByRole('button', { name: 'Set the limit' }).click();
+  await expect(toasts(b).filter({ hasText: "the teacher's strobe limit (3 a second) stays" }).first()).toBeVisible();
+  expect(await b.evaluate(() => (window as any).__luxdmx.show.settings.strobeMax)).toBe(0.15);
+  // a wrong PIN: it stays; the teacher's: ended, Add LuxDMX works again
+  await b.getByTestId('handout-chip').click();
+  let pin = b.getByRole('dialog', { name: 'End the class handout?' });
+  await pin.getByLabel("Teacher's PIN").fill('1111');
+  await pin.getByRole('button', { name: 'End it' }).click();
+  await expect(toasts(b).filter({ hasText: "That's not the teacher's PIN" }).first()).toBeVisible();
+  await expect(b.getByTestId('handout-chip')).toBeVisible();
+  await b.getByTestId('handout-chip').click();
+  pin = b.getByRole('dialog', { name: 'End the class handout?' });
+  await pin.getByLabel("Teacher's PIN").fill('2468');
+  await pin.getByRole('button', { name: 'End it' }).click();
+  await expect(b.getByTestId('handout-chip')).toHaveCount(0);
+  await tryAdd(b);
+  await expect.poll(() => b.evaluate(() => (window as any).__luxdmx.show.outputs.devices.length)).toBe(1);
+  await ctx.close();
 });

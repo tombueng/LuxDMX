@@ -8,7 +8,7 @@ import { isObj, mendShow } from './mend';
 export { mendPastedCue } from './mend';
 
 export const FORMAT = 'luxdmx-show';
-export const FORMAT_VERSION = '1.25.0';
+export const FORMAT_VERSION = '1.26.0';
 export const MIN_READER = '1.0.0';
 // 'cells': cues, presets, groups or effects with single cells of pixel lights (a reader that
 // doesn't know them would play those looks wrong: it must refuse the file)
@@ -18,7 +18,7 @@ export const MIN_READER = '1.0.0';
 // jacks (1.17.0): a reader that doesn't know the node's safety protocol must not drive its channels.
 // The rule (FORMAT.md): a field that makes something safer is a required feature, never just an
 // optional field an older reader may skip.
-export const KNOWN_FEATURES: string[] = ['cells', 'laser', 'pyro'];
+export const KNOWN_FEATURES: string[] = ['cells', 'laser', 'pyro', 'handout'];
 export const APP = 'LuxDMX Sequencer 0.2';
 
 export function semverCmp(a: string, b: string): number {
@@ -136,6 +136,10 @@ const MIGRATIONS: { from: string; to: string; run: (s: any) => any }[] = [
   // to), `settings.phones.feel` and `settings.haze.room` (the haze on and off in turns); an older file has none: nothing to
   // change. An older app keeps them, plays the row on its minute and hazes without a break
   { from: '1.24.0', to: '1.25.0', run: (s) => s },
+  // 1.26.0 (R63-3): `settings.handout`, a class handout's lock (the teacher's PIN as a hash, the
+  // strobe and fog limits it can't go past) and `handout` in `requiredFeatures` with it (an older
+  // reader refuses the file instead of letting the limits go); an older file has none: nothing to change
+  { from: '1.25.0', to: '1.26.0', run: (s) => s },
 ];
 
 // `notes`, when given, collects what had to be mended to open the file, in plain words (see mend).
@@ -250,6 +254,8 @@ export function usedFeatures(s: Show, json?: string): string[] {
   if (!pyro) pyro = s.cueLists.some((l) => l.cues.some((c) => !!c.pyro?.length));
   if (laser) out.push('laser');
   if (pyro) out.push('pyro');
+  // (a class handout, 1.26.0: an older reader would let its limits go, so it refuses the file)
+  if (s.settings?.handout) out.push('handout');
   return out;
 }
 // single cells anywhere that changes how the show plays

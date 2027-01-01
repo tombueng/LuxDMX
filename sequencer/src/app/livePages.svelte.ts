@@ -3,7 +3,7 @@ import { type Page, type Values, type Widget } from '../model/types';
 import { listRisk } from '../model/safety';
 import { machines } from '../ui/risk';
 import { buskingPages, isMachineList } from '../content/busking';
-import { dutyOf } from '../model/fogDuty';
+import { fogDutyIn } from '../model/handout';
 import { groupFlash } from '../model/values';
 import { levelOf } from '../engine/flashLimit';
 import { ui } from '../ui/ui.svelte';
@@ -369,7 +369,7 @@ export function fogOn(app: App, widget: string, fixtures: string[], level: numbe
   // held back or cut short, and says so (the duty counts every press, review 26). The count is the
   // engine's, from the wire: a look's or a fog timer's fog has used the same share (R41-5)
   // (a hazer isn't counted: its limit is how thick, not how long, R35-5)
-  const machines = fixtures.filter((id) => app.caps(id).fog && !app.caps(id).hazer), d = dutyOf(app.show.settings.fogDuty), now = performance.now();
+  const machines = fixtures.filter((id) => app.caps(id).fog && !app.caps(id).hazer), d = fogDutyIn(app.show.settings), now = performance.now();
   if (machines.length && d) {
     const a = app.engine.fogLedger.allow(machines, app.engine.now() * 1000, secs, d);
     if (a.secs <= 0) {
