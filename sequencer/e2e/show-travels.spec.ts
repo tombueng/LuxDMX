@@ -159,7 +159,7 @@ test('R50-3 a file from a newer app: its newer values kept, said once, saved as 
     .toContainText(`the 3D room "stadium" shows as the big stage here`);
   const out = JSON.parse(await app(page, (a) => a.fileText()));
   expect(out.formatVersion).toBe('1.31.0');
-  expect(out.extensions['org.luxdmx.savedByOlder']).toMatchObject({ formatVersion: '1.25.0' });
+  expect(out.extensions['org.luxdmx.savedByOlder']).toMatchObject({ formatVersion: '1.26.0' });
   expect(out.settings.stage3d).toMatchObject({ room: 'stadium', act: 'choir' });   // (before: {})
   expect(out.cueLists[0]).toMatchObject({ priority: 'urgent', restart: 'random' });
   expect(out.outputs.devices[0].protos).toEqual({ 2: 'kinet' });
