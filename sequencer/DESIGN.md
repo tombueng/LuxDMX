@@ -1703,6 +1703,31 @@ changed and why:
   outside this tree) sends no time in its hello, so there's nothing to compare with yet; it needs
   the page to send its `Date.now()`. "Undone: a change" after a guest (R61-12) still says no more.
 
+## Round 62: a clock's beat, a blink's edge, what Undo says
+
+**A MIDI clock's beat is its count (R60-2a).** A song followed from a MIDI clock whose tempo is the
+beat (`tempoSource` `clock`: the clock's ticks through `clockIn`, so the tempo is read off them) had
+its beat glided onto the clock's by the page (`alignBeat` at each beat tick, the glide starting at the
+page's frame) and the output thread steered onto the page's once a second, its tempo set at the
+page's frame moment. `song-pure.app.test.ts` R60-2a plays a song on a clock at 126, 134 and 118 BPM
+(each tick up to a ms off, as USB has it) with the page's frames 25 ms apart, then 20 to 700 ms apart
+and frozen for 2 s: 23 of 1600 thread frames off (a tempo chase a step apart, 255) in the random run
+after each tempo change. Now a clock with a known place (Start or Song Position) says its beat with
+every tick: the DAW's beat from its bar 1 at that tick, its tempo, run on at most a tick and a half
+(`input/midiClock.ts ClockBeat`, `clockBeatAt`, one function for both), the same way the song's place
+on that clock is worked out. The page syncs its beat to it every frame and sends each word to the
+thread (`beat` message), which works the beat out at each of its own frames and takes no beat words
+from the page meanwhile; the 1 is the DAW's bar 1 on both (the thread never had the page's 1 before).
+A clock with no Start (DJ software) still glides: which tick is the beat is a press there (The 1, a
+tap), and snapping the count to it would jerk the effects (review 17). `Engine.syncBeats` now also
+drops a glide still to go: set means set.
+
+The same test found a second thing: an item's moment on a followed clock. The page took "how long
+ago it was due" in song seconds, the thread by the clock's line (`momentOf`), and with the clock
+faster than the song they're its rate apart: a 1 s blinder ended a couple of ms sooner when the page
+played it first than when the thread did (one frame off at 4.04 s). The player works it out by the
+clock's last word now (`agoOf`).
+
 ## Browser extras
 
 - Web MIDI: a cheap MIDI fader box becomes a desk (and covers the old MIDI request, #20). Not on

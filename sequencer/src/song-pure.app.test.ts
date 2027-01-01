@@ -128,3 +128,33 @@ describe('R59-1 a song on a clock from outside: the same clock, the same frame',
     for (const x of Object.keys(d)) { expect(d[x].n).toBeGreaterThan(1000); expect(d[x].runs, x).toEqual([]); }
   }, 300_000);
 });
+
+// R60-2a: a song on a MIDI clock whose tempo is the clock's (tempoSource 'clock': the clock's ticks
+// through clockIn, so the tempo is read off them). The beat was glided onto the clock's by the page
+// (alignBeat at each beat tick, a glide from the page's frame), and the output thread steered onto the
+// page's once a second: a tempo chase stepped where the page's frames fell. Now the beat is the clock's
+// count (the DAW's beat from its bar 1) run on from its last tick, page and thread alike.
+describe('R60-2a a song on a MIDI clock, the tempo the clock\'s: the beat a function of the clock', () => {
+  // (126 BPM, pushed to 134 at 12 s and let back to 118 at 26 s, each tick up to a ms off as USB has
+  // it: the page's glide onto a beat that keeps moving)
+  const clockTicks = (to: number) => { const j = rnd(5), out: number[] = []; let t = 0, k = 0; while (t <= to) { out.push(k ? t + (j() - 0.5) / 1000 : 0); k++; t += 60 / (t < 12 ? 126 : t < 26 ? 134 : 118) / 24; } return out; };
+  const clockOpts = async (): Promise<Partial<Opts>> => {
+    const { MIDI_CLOCK } = await import('./store/kept');
+    return {
+      setup: (app: App) => { app.armed = true; app.hazeOn = true; MIDI_CLOCK.set(true); },
+      start: (app: App) => app.clockIn(0xfa, performance.now()),
+      events: clockTicks(41), onEvent: (app, _k, t) => app.clockIn(0xf8, ms(t)), to: 40,
+    };
+  };
+  it('the tempo chase on the clock\'s beat, with the page\'s frames anywhere', async () => {
+    // (a bar on the beat from 2 s, the rest of the programmed song as it is)
+    const show = await songShow({ items: (x) => [it_(2, 'fx', { do: 'effect', effect: x.beat, on: true }, { len: 30 }), ...PROGRAMMED(x)], bpm: 120 });
+    const o = await clockOpts();
+    const a = await play(show, o);
+    expect(a.app.tempoSource).toBe('clock');
+    const d: Record<string, ReturnType<typeof compare>> = {};
+    for (const [name, gap] of [['random', RANDOM], ['freeze', FREEZE]] as const) { const b = await play(show, { ...o, gap }); d[name] = compare(a, b); }
+    console.log(JSON.stringify(d, null, 1));
+    for (const k of Object.keys(d)) { expect(d[k].n).toBeGreaterThan(1000); expect(d[k].runs, k).toEqual([]); }
+  }, 300_000);
+});

@@ -909,7 +909,16 @@ export class TimelinePlayer {
   private play1(tl: Timeline, i: TimelineItem, t: number) {
     if (i.do.do === 'pyro' && this.pyroHeldAt(i.at)) { this.app.pyroHeld?.(i.id); return; }
     this.itemAt = i.at;
-    try { this.app.doTimeline(playedAction(tl, i), false, t - i.at, i.id); } finally { this.itemAt = null; }
+    try { this.app.doTimeline(playedAction(tl, i), false, this.agoOf(i.at, t), i.id); } finally { this.itemAt = null; }
+  }
+  // how long ago (seconds) the song was at place `x`, now at `t`: on a followed clock by its last word's
+  // line, as the output thread works an item's moment out (thread.ts momentOf): the song's seconds
+  // against the clock's are its rate apart, and a burst's start taken as song seconds ended a few
+  // ms off with a clock faster than the song (R60-2a)
+  private agoOf(x: number, t: number) {
+    const e = this.ext;
+    if (!e) return t - x;
+    return (performance.now() - e.at) / 1000 + (this.app.early?.() ?? 0) - (x - e.pos) / e.rate;
   }
   // the song time of the item being played right now (play1), else null: what it does is as of
   // that place on the song (app.fxSpeed: the bars' places then, R54-1)

@@ -20,6 +20,7 @@ import { burstSecs, curvesAt, due as dueItems, levelsAt, tempoAt, type Levels, t
 import { beatAt, bpmAt, phasesAt } from '../model/tempomap';
 import { hazeMaxOf } from '../model/haze';
 import { burstValues, flashHold, toMicro } from '../engine/hands';
+import { clockBeatAt, type ClockBeat } from '../input/midiClock';
 import { isPyro, PYRO_PAGE_SILENT_S, writeNode } from '../model/pyro';
 import { linkNewEnough, LINK_PYRO } from './wire';
 import type { PyroResult } from '../engine/pyro';
@@ -39,6 +40,8 @@ export type ToThread =
   // moments count (the show's own tempo is the beat), `beats`: the song's tempo is the beat; `ext`: a
   // clock from outside says where the song is, see SongExt)
   | { t: 'song'; run: number; seg?: number; playing: boolean; pos: number; at: number; rate: number; done: number; own?: boolean; stop?: number; items?: TimelineItem[]; tl?: SongMeta; tempo?: boolean; beats?: boolean; ext?: SongExt | null }
+  // (a MIDI clock's beat as its last tick said it, R60-2a; null: not the beat any more)
+  | { t: 'beat'; w: ClockBeat | null }
   | { t: 'jumped'; op: 'add' | 'delete' | 'clear'; id?: string }
   | { t: 'policy'; quiet: boolean; blind: [number, Uint8Array][] | null }
   | { t: 'port'; key: string; port: MessagePort; outputs: { en: boolean; uni: number }[]; pixels?: number[] }
@@ -371,6 +374,16 @@ let songOwned = false;
 function songPlace(now: number) {
   const s = song;
   const owns = !!s && s.playing && s.own && !!s.tl;
+  // A MIDI clock's beat (its tempo the page's tempo, its place known): the DAW's count run on from its
+  // last tick, at this frame's moment (R60-2a). The page's beat words aren't taken meanwhile; the 1
+  // is the DAW's bar 1, beat 0.
+  if (clockWord && !(owns && (s!.beats || s!.tempo))) {
+    engine.setBpm(clockWord.bpm, now);
+    engine.syncBeats(clockBeatAt(clockWord, now));
+    engine.downbeat = 0;
+    songBeat = true;
+    if (!owns) { if (songOwned) { songOwned = false; engine.fxOver = pageSong.fxOver ?? {}; engine.fxPhase = pageSong.fxPhase ?? {}; engine.levelOver = pageSong.levelOver ?? {}; } return; }
+  }
   if (!owns) {
     songBeat = false;
     if (songOwned) { songOwned = false; engine.fxOver = pageSong.fxOver ?? {}; engine.fxPhase = pageSong.fxPhase ?? {}; engine.levelOver = pageSong.levelOver ?? {}; }
@@ -390,13 +403,15 @@ function songPlace(now: number) {
   let bpm: number | undefined, b: number | undefined, one: number | undefined;
   if (s!.beats) { bpm = bpmAt(tl, sx); b = beatAt(tl, sx); }
   else if (s!.tempo) { const tp = tempoAt(s!.items, sx); if (tp) { bpm = tp.bpm; b = tp.beat; one = tp.one; } }
+  if (clockWord && b === undefined) return;
   songBeat = b !== undefined;
   if (bpm !== undefined) engine.setBpm(bpm, now);
   if (b !== undefined) engine.syncBeats(b);
   if (one !== undefined) engine.downbeat = one;
 }
-// (the beat is the song's place's here this frame: the page's beat words and tempo aren't taken)
+// (the beat is the song's place's here this frame, or a clock's: the page's beat words and tempo aren't taken)
 let songBeat = false;
+let clockWord: ClockBeat | null = null;
 function stepSong() {
   const s = song;
   if (!s || !s.playing || !s.items.length) return;
@@ -623,6 +638,7 @@ self.onmessage = (e: MessageEvent<ToThread>) => {
       break;
     }
     case 'disarm': armed.delete(m.item); break;
+    case 'beat': clockWord = m.w; if (!clockWord) songBeat = false; break;
     case 'call':
       if (!COMMAND.has(m.m)) break;
       // (in seconds from now, by this thread's clock: the page's and this one's can be apart by a bit)
@@ -636,7 +652,7 @@ self.onmessage = (e: MessageEvent<ToThread>) => {
       // page busy for a moment sent it late), glided onto when it's a small step either way (it took
       // no step back under a tenth of a beat, and the wire sat that far ahead of the page for good),
       // and at once when it's really another beat (a jump in a song).
-      if (m.m === 'syncBeats' || m.m === 'steerBeats') {
+      if (m.m === 'syncBeats' || m.m === 'steerBeats' || (m.m === 'alignBeat' && songBeat)) {
         // (the song's tempo is the beat and this thread plays the song: its beat is the song's place's)
         if (songBeat) break;
         const said = m.a[0] as number, late = Math.max(0, pageNow() - m.at);

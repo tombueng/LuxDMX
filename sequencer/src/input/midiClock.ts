@@ -121,3 +121,11 @@ export class MidiClock {
   /** ms since the last tick (Infinity: none yet); the pyro's safety goes down after a short silence */
   silentFor(t: number) { const last = this.times[this.times.length - 1]; return last === undefined ? Infinity : t - last; }
 }
+
+/** A clock's beat as its last tick said it (R60-2a): the DAW's beat `b` from its bar 1 at moment `at`,
+ * its tempo, and the most it runs on past that tick (a tick and a half: a clock that stalls stalls the
+ * beat with it, as it stalls the song). `early`: the lights a set time ahead (app.early). Seconds. */
+export interface ClockBeat { b: number; at: number; bpm: number; max: number; early: number }
+/** the beat at moment `t` (seconds, on the same clock as `at`): one function for the page and the
+ * output thread, so a frame's beat is the clock's wherever that frame falls */
+export function clockBeatAt(w: ClockBeat, t: number) { return w.b + (Math.min(w.max, Math.max(0, t - w.at)) + w.early) * w.bpm / 60; }

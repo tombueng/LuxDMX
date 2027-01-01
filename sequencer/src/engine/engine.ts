@@ -600,9 +600,10 @@ export class Engine {
   syncBeats(b: number) {
     if (!Number.isFinite(b)) return;
     const now = this.now();
-    if (Math.abs(b - this.beatAt(now)) > 0.5) { this.fxSince.clear(); this.nudge = 0; }
+    if (Math.abs(b - this.beatAt(now)) > 0.5) this.fxSince.clear();
     this.rebase(now);
-    this.bBase = b; this.beats = b;
+    // (set, so no glide left over either: the beat is b from now on at the tempo, R60-2a)
+    this.bBase = b; this.beats = b; this.nudge = 0;
   }
   get beatCount() { return this.beats; }
   // Where bar one is: the beat count of a 1 (a bar starts every 4 beats from it, a phrase every 8,
