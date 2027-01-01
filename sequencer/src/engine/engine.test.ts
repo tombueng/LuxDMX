@@ -737,3 +737,29 @@ describe('an effect a cue runs, tapped on its button', () => {
     expect(e.fxWeights.get('rb')).toBeGreaterThan(0);
   });
 });
+
+// ------------------------------------------------------------------ R63-4: a list that lets the others go
+describe('a list that lets the others go as it starts (solo, R63-4)', () => {
+  const two = (solo: boolean) => rig([fx('a', 'gen-dimmer', 1), fx('b', 'gen-dimmer', 2)], [
+    list('A', [cue({ a: { intensity: 1 } })], { releaseTime: 0 }),
+    list('B', [cue({ b: { intensity: 0.5 } })], { releaseTime: 0, ...(solo ? { solo: true as const } : {}) }),
+  ]);
+  it('group A\'s light doesn\'t shine through group B\'s scene', () => {
+    const r = two(true);
+    r.e.go('A'); expect(out(r, 0.1, 2)).toEqual([255, 0]);
+    r.at(1); r.e.go('B'); expect(out(r, 1.5, 2)).toEqual([0, 128]);
+  });
+  it('without it, as ever: A stays where B doesn\'t reach', () => {
+    const r = two(false);
+    r.e.go('A'); r.at(1); r.e.go('B');
+    expect(out(r, 1.5, 2)).toEqual([255, 128]);
+  });
+  it('lists started at the same moment (a song\'s first cues) stay; a GO on a running solo list lets nothing go', () => {
+    const r = two(true);
+    r.at(1); r.e.go('A'); r.e.go('B');
+    expect(out(r, 1.5, 2)).toEqual([255, 128]);
+    r.show.cueLists[1].cues.push(cue({ b: { intensity: 0.2 } }));
+    r.at(2); r.e.go('B');
+    expect(out(r, 2.5, 2)).toEqual([255, 51]);
+  });
+});

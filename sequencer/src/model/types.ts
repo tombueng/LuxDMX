@@ -359,6 +359,9 @@ export interface CueList {
   // off, the list plays as it always did (engine/markMoves.ts)
   markMoves?: boolean;
   markDelay?: number;
+  // (1.26.0, R63-4) when it starts, the other lists playing let go (their release time): scenes one
+  // after another (a class's groups, a band's songs) don't shine through each other. Unset: as ever
+  solo?: true;
 }
 
 // An effect running on a group (or a list of fixtures), in their order. `kind` is one of the

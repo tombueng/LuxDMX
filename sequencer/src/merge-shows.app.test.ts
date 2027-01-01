@@ -91,7 +91,7 @@ describe('Bring in from another show (R43-10)', () => {
     const before = JSON.stringify(app.show.cueLists.length);
     const plan = planMerge(band, JSON.parse(JSON.stringify(app.show)), { lists: ['Lb'], effects: [], pages: ['pg'] });
     const r = app.bringIn(band, plan);
-    expect(r).toEqual({ lists: 1, effects: 1, pages: 1, made: '', beyond: 0, lines: [] });
+    expect(r).toEqual({ lists: 1, effects: 1, pages: 1, songs: 0, made: '', beyond: 0, lines: [] });
     expect(app.show.cueLists.map((l: any) => l.name)).toEqual(['Main', 'Main (Band)']);
     expect(app.show.presets.map((p: any) => p.name)).toEqual(['Red', 'Warm', 'Warm (Band)']);
     expect(Object.values(app.status).some((s: any) => s?.running)).toBe(false);

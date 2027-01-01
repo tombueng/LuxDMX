@@ -459,6 +459,11 @@ export class Engine {
     this.jumped.delete(id);
     // (any way onto a cue but a GO press, a follow of a GO'd list: no pyro from this list until a GO)
     this.pyroLists.delete(id);
+    // (a list that lets the others go as it starts, R63-4: those started before this moment fade out
+    // in their release time; lists started at the same moment, a song's first cues, stay)
+    const now = this.now(), starting = !this.players.get(id)?.running || this.isReleasing(id);
+    if (starting) this.startedAt.set(id, now);
+    if (starting && l.solo) for (const [o, p] of this.players) if (o !== id && p.running && !this.isReleasing(o) && (this.startedAt.get(o) ?? -Infinity) < now) this.release(o);
     this.wake(id);
     const cue = this.player(id).jump(l, i, this.now(), this.presetMap(), ++this.seq, fade, this.lastStage, exact, this.fxLights(), this.getShow().presets, asPlay, undefined, () => this.litElsewhere(id));
     // Actions can start lists whose cues start lists: a few levels deep is a show, more is a loop.
@@ -472,6 +477,7 @@ export class Engine {
     if (actions === 'safe') this.jumped.add(id);
   }
   private safe = 0;
+  private readonly startedAt = new Map<string, number>();   // (when each list last started: solo lists, R63-4)
   // who starts a song a cue asks for (the page's engine only: the output thread's has none)
   onSong?: (a: Extract<CueAction, { do: 'song' }>) => void;
   // a list that only fires machines or puffs fog (a confetti shot, sparks, a fog burst): not on a jump

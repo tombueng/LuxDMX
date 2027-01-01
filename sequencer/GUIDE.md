@@ -3495,6 +3495,26 @@ hasn't, a channel with no match) is said in the message after it.
 The same goes for cues pasted from another show (positions and colours; there raw channels and gobos
 still go as they were).
 
+**Bringing a class's work together** (every group made its scene from the teacher's template): open
+each group's file. It's the template's show, so the app asks *"Class template" is here already*, with
+the file's name in the question. **Keep both** names the copy after the file (*group-A.luxdmx.json*
+comes in as *group-A*; a file the app named itself, the show's name and the time, comes in as
+*Class template (2027-01-01 16.22)*). **Replace it** asks once more before it goes over the show here
+(*Put the file's in place of "Class template"?*), and says to use Keep both for a group's work. Then
+in the template (or your final show), **Bring in from another show**, pick *group-A*:
+- **Songs**: a song of theirs comes at the end of the set here with its timeline (its cues, effects,
+  moments, parts and tempo), and the lists its cues are on come with it. Its music is found in this
+  browser as for any show; a song whose music isn't here is silent until you load it.
+- **Only what's new** is ticked by itself when their show is a copy of this one: a cue that's the same
+  as here (the same cue of the same list, nothing changed) stays out, and a list with nothing new
+  doesn't come at all (*10 cues the same as here already left out*). A song or a button that plays
+  one of those cues plays the one here. An effect the same as one here (name and all) is used, not
+  copied, as presets are. Untick it to take everything as before.
+- **When one of them starts, the other lists let go** (ticked): each list that comes has the list
+  setting **When it starts, the others let go** (the gear on the cue deck), so group B's scene starts
+  with group A's lights fading out in their release time instead of shining through. Lists started at
+  the same moment (a song's first cues) stay. You can set it on any list.
+
 **A seasonal copy that keeps up** (the Christmas or Easter service made from the Sunday one): make
 it with **Duplicate** on the Sunday show's card. The copy remembers what it's a copy of (its card says
 *copy of "Sunday service"*), and when the Sunday show's patch changes later (an address fixed, a

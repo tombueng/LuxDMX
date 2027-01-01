@@ -382,6 +382,8 @@
           <label title="How long after a light has gone out it starts to move (one that's dark at the GO moves at once)">after <NumField value={list.markDelay ?? DEFAULT_MARK_DELAY} min={0} max={60} step={0.5} required label="Move in black after" width="4em" onset={(v) => { if (v !== undefined) app.setMarkMoves(list, true, v); }} /> s</label>
         {/if}
       {/if}
+      <label class="ck" title="When this list starts, the other lists playing fade out in their release time: scenes one after another (the groups of a class, a band's songs) don't shine through each other. Lists started at the same moment stay.">
+        <input type="checkbox" checked={!!list.solo} onchange={(e) => { if ((e.target as HTMLInputElement).checked) list.solo = true; else delete list.solo; app.markDirty(0); }} aria-label="When it starts, the other lists let go" /> When it starts, the others let go</label>
       <label>Colour <input type="color" value={list.color ?? '#45d85c'} oninput={(e) => (list.color = (e.target as HTMLInputElement).value)} aria-label="List colour" /></label>
       <button class="ghost danger" onclick={() => { const id = list.id, name = list.name, also = app.removeList(id); app.toastUndo(`Deleted the list "${name}"${also ? ` (and what played it: ${also})` : ''}`); }}><Icon name="trash" />Delete list</button>
     </div>

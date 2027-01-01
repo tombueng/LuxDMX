@@ -3260,8 +3260,8 @@ class App {
   // channel of the same name, else the one with the same job (`channelMap`), the rest are said; gobos,
   // a second wheel and the program channels by their slot's name, also a brought preset's shared value
   // (this light gets its own where its slot is elsewhere). `lines`: what didn't come over.
-  bringIn(theirs: Show, plan: MergePlan): { lists: number; effects: number; pages: number; made: string; beyond: number; lines: SwapLine[] } {
-    if (this.guest.refuse('lists')) return { lists: 0, effects: 0, pages: 0, made: '', beyond: 0, lines: [] };
+  bringIn(theirs: Show, plan: MergePlan): { lists: number; effects: number; pages: number; songs: number; made: string; beyond: number; lines: SwapLine[] } {
+    if (this.guest.refuse('lists')) return { lists: 0, effects: 0, pages: 0, songs: 0, made: '', beyond: 0, lines: [] };
     this.checkpoint();
     const copy = JSON.parse(JSON.stringify({ ...plan, lights: undefined })) as MergePlan;
     const theirsOf = new Map([...plan.lights.map].map(([t, h]) => [h, theirs.fixtures.find((f) => f.id === t)]));
@@ -3311,7 +3311,7 @@ class App {
     this.thread.showChanged();
     this.engine.refresh();
     this.markDirty(0);
-    return { lists: plan.lists.add.length, effects: plan.effects.add.length, pages: plan.pages.add.length, made, beyond, lines: swapLines(note) };
+    return { lists: plan.lists.add.length, effects: plan.effects.add.length, pages: plan.pages.add.length, songs: plan.songs.add.length, made, beyond, lines: swapLines(note) };
   }
   // A light that becomes another kind (a PAR replaced by a flame projector) gets that kind's name, so
   // "Armed: PAR 4 can fire now" doesn't name a PAR. Another PAR for a PAR keeps its name.
@@ -6231,7 +6231,7 @@ class App {
   openedFrom = new Map<string, { sum: string; changed: string }>();
   sameShowHere(s: Show): Promise<{ id: string; name: string; changed: string; sid?: string } | undefined> { return files.sameShowHere(this, s); }
   plainOf(t: string) { return files.plainOf(this, t); }
-  askSameShow(s: Show, here: { id: string; name: string; changed: string; sid?: string }, notes: string[]): Promise<'both' | 'replace' | 'same' | 'skip'> { return files.askSameShow(this, s, here, notes); }
+  askSameShow(s: Show, here: { id: string; name: string; changed: string; sid?: string }, notes: string[], file = ''): Promise<'both' | 'replace' | 'same' | 'skip'> { return files.askSameShow(this, s, here, notes, file); }
   openMvr(src: Uint8Array | string, name: string): Promise<MvrReport> { return files.openMvr(this, src, name); }
   repaired = false;                 // (what was put right in the file is said: nothing over it)
   sayOpened(more = '') { return files.sayOpened(this, more); }

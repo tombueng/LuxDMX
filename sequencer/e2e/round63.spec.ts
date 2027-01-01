@@ -1,6 +1,7 @@
 // Review 63 (a stage lighting class): what the box gets when a beginner slips, and what a room
 // of laptops and a teacher need. R63-1: two lights on one channel can't walk round the strobe limit
-// or a light's mode channel; R63-2: the box's own count of senders reaches both laptops.
+// or a light's mode channel; R63-2: the box's own count of senders reaches both laptops; R63-3: a
+// class handout; R63-4 and R63-5: the groups' work from one template brought into one show.
 import fs from 'node:fs';
 import type { Page } from '@playwright/test';
 import { openConnected, patch, history, channels, resetFake, tab, full, fresh, addDevice, boxReady, startWhereTestsDo, frames, dialogsLoaded, test, expect, FAKE } from './helpers';
@@ -238,4 +239,85 @@ test('R63-3: a class handout: no box in the file, the student\'s laptop plays on
   await tryAdd(b);
   await expect.poll(() => b.evaluate(() => (window as any).__luxdmx.show.outputs.devices.length)).toBe(1);
   await ctx.close();
+});
+
+// ---- R63-4 / R63-5: the groups' files from one template, into the final show
+const cueOf = (id: string, v: Record<string, unknown>) => ({ id, name: id, values: v, fade: 0, advance: { mode: 'manual' } });
+function classTemplate() {
+  return { format: 'luxdmx-show', formatVersion: '1.26.0', minReaderVersion: '1.0.0', requiredFeatures: [], meta: { name: 'Class template', id: 'show-class-r63', changed: '2027-01-01T10:00:00.000Z' },
+    fixtureTypes: [], groups: [], presets: [], pages: [], settings: { bpm: 120 }, outputs: { devices: [] }, extensions: {},
+    fixtures: [
+      { id: 'a', name: 'PAR A', typeId: 'gen-dimmer', mode: '', universe: 0, address: 1, x: 0.3, y: 0.5 },
+      { id: 'b', name: 'PAR B', typeId: 'gen-dimmer', mode: '', universe: 0, address: 2, x: 0.6, y: 0.5 },
+    ],
+    effects: [{ id: 'e1', name: 'Heads sweep', kind: 'chase', fixtures: ['a', 'b'], params: {} }, { id: 'e2', name: 'Party: rainbow', kind: 'chase', fixtures: ['b', 'a'], params: {} }],
+    cueLists: [{ id: 'L', name: 'Looks', end: 'stop', cues: Array.from({ length: 10 }, (_, k) => cueOf(`t${k}`, { a: { intensity: k / 20 }, b: { intensity: k / 20 } })) }] };
+}
+// a group's file: the template, 3 cues of their own on their light, their song, saved later
+function groupFile(g: 'A' | 'B') {
+  const s: any = classTemplate(), light = g === 'A' ? 'a' : 'b';
+  s.meta.changed = '2027-01-01T16:22:00.000Z';
+  for (let k = 0; k < 3; k++) s.cueLists[0].cues.push(cueOf(`${g}${k}`, { [light]: { intensity: 1 } }));
+  s.timeline = { name: `Song ${g}`, duration: 60, items: [{ id: `i${g}`, at: 1, lane: 'list:L', do: { do: 'goto', list: 'L', cue: `${g}0` } }] };
+  return s;
+}
+function writeShow(name: string, s: unknown) { const f = test.info().outputPath(name); fs.writeFileSync(f, JSON.stringify(s)); return f; }
+const showName = (page: Page) => page.evaluate(() => (window as any).__luxdmx.show.meta.name);
+
+test('R63-4/5: two groups\' files from one template: kept apart by their file names, Replace asks twice, Bring in takes only what\'s new with the songs, and one scene lets the other go on the wire', async ({ page }) => {
+  test.setTimeout(150_000);
+  await resetFake();
+  await openConnected(page);
+  await openFile(page, writeShow('Class template.luxdmx.json', classTemplate()));
+  await expect.poll(() => showName(page)).toBe('Class template');
+  // group A's file and group B's: the question names the file; Keep both names them after it
+  for (const g of ['A', 'B'] as const) {
+    await openFile(page, writeShow(`group-${g}.luxdmx.json`, groupFile(g)));
+    const ask = page.getByRole('dialog', { name: '"Class template" is here already' });
+    await expect(ask).toContainText(`"group-${g}.luxdmx.json"`);
+    await ask.getByRole('button', { name: 'Keep both' }).click();
+    await expect.poll(() => showName(page)).toBe(`group-${g}`);
+  }
+  // Replace it over the template: asked once more, Cancel keeps the template as it was
+  await openFile(page, writeShow('group-C.luxdmx.json', groupFile('A')));
+  await page.getByRole('dialog', { name: '"Class template" is here already' }).getByRole('button', { name: 'Replace it' }).click();
+  const again = page.getByRole('dialog', { name: 'Put the file\'s in place of "Class template"?' });
+  await expect(again).toContainText('Keep both');
+  await expect(again).toContainText('"group-C"');
+  await again.getByRole('button', { name: 'Cancel' }).click();
+  await expect(again).toBeHidden();
+  // the final show: the template
+  await page.evaluate(async () => { const a = (window as any).__luxdmx; await a.refreshShows(); await a.openShow(a.shows.find((m: any) => m.name === 'Class template').id); });
+  await expect.poll(() => page.evaluate(() => { const s = (window as any).__luxdmx.show; return [s.meta.name, s.cueLists[0].cues.length]; })).toEqual(['Class template', 10]);
+  const shows = page.getByRole('dialog', { name: 'Shows' });
+  for (const g of ['A', 'B'] as const) {
+    if (!(await shows.isVisible())) await page.locator('.top .show').click();
+    await shows.getByRole('button', { name: 'Bring in from another show…' }).click();
+    await dialogsLoaded(page);
+    const d = page.getByRole('dialog', { name: 'Bring in from another show' });
+    await d.getByLabel('Bring in from').selectOption({ label: `group-${g}` });
+    await expect(d.getByRole('checkbox', { name: /Only what's new/ })).toBeChecked();
+    await expect(d.getByRole('checkbox', { name: /the other lists let go/ })).toBeChecked();
+    await d.getByRole('checkbox', { name: /^Looks/ }).check();
+    await d.getByRole('checkbox', { name: new RegExp(`Song ${g}`) }).check();
+    const comes = d.getByRole('region', { name: 'What comes' });
+    await expect(comes).toContainText('3 cues');
+    await expect(comes).toContainText('10 cues the same as here already left out');
+    await expect(comes).toContainText(`1 song at the end of the set ("Song ${g}")`);
+    await expect(comes).not.toContainText('effect');
+    await d.getByRole('button', { name: 'Bring them in' }).click();
+    await expect(d).toBeHidden();
+  }
+  const got = await page.evaluate(() => {
+    const s = (window as any).__luxdmx.show, songs = [...(s.setlist?.before ?? []), ...(s.timeline ? [s.timeline] : []), ...(s.setlist?.after ?? [])];
+    return { lists: s.cueLists.map((l: any) => [l.cues.length, !!l.solo]), effects: s.effects.length, songs: songs.map((t: any) => t.name), ids: s.cueLists.map((l: any) => l.id) };
+  });
+  expect(got.lists).toEqual([[10, false], [3, true], [3, true]]);
+  expect(got.effects).toBe(2);
+  expect(got.songs).toEqual(['Song A', 'Song B']);
+  // group A's scene, then group B's: A's light goes out on the wire when B's starts
+  await page.evaluate((ids) => { const a = (window as any).__luxdmx; a.go(ids[1]); }, got.ids);
+  await expect.poll(() => channels(0, 2), { timeout: 8000 }).toEqual([255, 0]);
+  await page.evaluate((ids) => { const a = (window as any).__luxdmx; a.go(ids[2]); }, got.ids);
+  await expect.poll(() => channels(0, 2), { timeout: 8000 }).toEqual([0, 255]);
 });

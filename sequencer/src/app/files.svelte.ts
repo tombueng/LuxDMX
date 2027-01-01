@@ -446,9 +446,12 @@ export async function importShow(app: App, file: File): Promise<QxwReport | MvrR
   await app.refreshShows();
   const here = await app.sameShowHere(s);
   if (here) {
-    const r = await app.askSameShow(s, here, notes);
+    const r = await app.askSameShow(s, here, notes, file.name);
     if (r !== 'both') return undefined;            // (said what it did)
     s.meta.id = newId('show');
+    // (kept beside it: named after the file when that says more, group-A.luxdmx.json is "group-A",
+    // R63-5: six groups' files from one template were "Class template (2)" to "(7)")
+    s.meta.name = keepBothName(s.meta.name, file.name);
   }
   // (one of that name already in Shows, the file opened again say: "Test truss (2)", so the two
   // can be told apart)
@@ -530,7 +533,7 @@ export function plainOf(app: App, t: string) { try { const j = JSON.parse(serial
 
 // The file's show is here already: the same as it is opens that one; else Keep both / Replace it /
 // nothing, with both days said and which is newer. 'both': the caller opens it as a show of its own.
-export async function askSameShow(app: App, s: Show, here: { id: string; name: string; changed: string; sid?: string }, notes: string[]): Promise<'both' | 'replace' | 'same' | 'skip'> {
+export async function askSameShow(app: App, s: Show, here: { id: string; name: string; changed: string; sid?: string }, notes: string[], file = ''): Promise<'both' | 'replace' | 'same' | 'skip'> {
   const text = serializeShow(JSON.parse(JSON.stringify(s)), false);
   const mine = here.id === app.showId ? app.fileText(undefined, false) : await readShow(here.id).catch(() => undefined);
   const open = async () => { if (here.id !== app.showId) await app.openShow(here.id); };
@@ -552,10 +555,16 @@ export async function askSameShow(app: App, s: Show, here: { id: string; name: s
     ui.toast('Nothing opened: the show here is as it was', 4000); app.repaired = true; return 'skip';
   }
   const c = await ui.choose(`"${here.name}" is here already`,
-    `The file is ${s.meta.id ? 'this show' : 'a show of the same name'}, last changed ${when(theirs)}. The one here last changed ${when(here.changed)}${older ? ': the file is older than the one here' : theirs && here.changed && Date.parse(theirs) > Date.parse(here.changed) ? ': the file is newer' : ''}. Replace it puts the file's in its place (the one here is kept in its Versions). Keep both adds the file's as a show of its own. Cancel opens nothing.`,
+    `The file${file ? ` "${file}"` : ''} is ${s.meta.id ? 'this show' : 'a show of the same name'}, last changed ${when(theirs)}. The one here last changed ${when(here.changed)}${older ? ': the file is older than the one here' : theirs && here.changed && Date.parse(theirs) > Date.parse(here.changed) ? ': the file is newer' : ''}. Replace it puts the file's in its place (the one here is kept in its Versions). Keep both adds the file's as a show of its own. Cancel opens nothing.`,
     'Keep both', 'Replace it');
   if (c === 'ok') return 'both';
   if (c !== 'other') { ui.toast('Nothing opened: the show here is as it was', 4000); app.repaired = true; return 'skip'; }
+  // (never over it without a second word, R63-5: a group's file from a class template went over the template)
+  const asName = file ? keepBothName(s.meta.name, file) : '';
+  if (!(await ui.confirm(`Put the file's in place of "${here.name}"?`,
+    `"${here.name}" as it is here goes into its Versions and the file's takes its place${file ? ` ("${file}")` : ''}. Is it someone else's work from a copy of this show (a group's file)? Then Cancel and open it again with Keep both${asName && asName !== s.meta.name ? `: it comes as "${asName}"` : ''}, and take what you want with Bring in from another show.`, 'Replace it'))) {
+    ui.toast('Nothing opened: the show here is as it was', 4000); app.repaired = true; return 'skip';
+  }
   s.meta.name = here.name;
   if (!s.meta.id && here.sid) s.meta.id = here.sid;          // (a file from before ids: the one here keeps its id)
   if (here.id === app.showId) await app.keepMyBoxes(s);
@@ -622,6 +631,19 @@ export function sayOpened(app: App, more = '') {
 }
 
 // (letters of any language stay: "Bühnenshow Größe" was saved as B_hnenshow_Gr_e)
+// the name a show kept beside one of its name gets (R63-5): the file's own name when it says more
+// than the show's ("group-A.luxdmx.json": "group-A"); a file the app named itself (the show's name
+// and when, "Class_template 2027-01-01 16.22"): the show's name with the time; else the show's name
+// (numbered after, as ever)
+export function keepBothName(show: string, file: string): string {
+  const base = file.replace(/\.(luxdmx\.)?(json|zip)$/i, '').replace(/\.luxdmx$/i, '').trim();
+  if (!base) return show;
+  const plain = (x: string) => x.replace(/[^\p{L}\p{N}]+/gu, ' ').trim().toLowerCase();
+  const dated = /^(.*?)[ _](\d{4}-\d{2}-\d{2}) (\d{2})\.(\d{2})(?: handout)?(?: \(\d+\))?$/.exec(base);
+  if (dated && plain(dated[1]) === plain(show)) return `${show} (${dated[2]} ${dated[3]}.${dated[4]})`;
+  const bare = base.replace(/ \(\d+\)$/, '');
+  return plain(bare) === plain(show) ? show : bare.slice(0, 80);
+}
 export const fileName = (s: Show) => (s.meta.name || 'show').replace(/[^\p{L}\p{N}_-]+/gu, '_');
 // a show file's name with when it was saved ("Tour 2026-12-23 18.40"): two laptops' copies tell apart
 const p2 = (n: number) => String(n).padStart(2, '0');

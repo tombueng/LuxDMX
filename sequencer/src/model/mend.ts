@@ -716,6 +716,7 @@ function mendList(l: Obj, note: Note) {
   fixNum(l, 'bpm', 20, 300, where, note);
   if (l.play !== undefined && typeof l.play !== 'boolean') delete l.play;
   if (l.markMoves !== undefined && typeof l.markMoves !== 'boolean') delete l.markMoves;
+  if (l.solo !== undefined && l.solo !== true) delete l.solo;
   fixNum(l, 'markDelay', 0, 60, where, note);
   if (l.record !== undefined && l.record !== 'changes' && l.record !== 'looks') delete l.record;
   if (l.color !== undefined && typeof l.color !== 'string') delete l.color;

@@ -303,8 +303,12 @@ describe('R27-2 one show between two laptops', () => {
     const before = app.showId, id = app.show.meta.id;
     const p = app.importShow(file(theirs));
     const q = await answer(ui, 'other');
+    // (and once more, R63-5: it goes over the show here only with a second word)
+    const q2 = await answer(ui, 'ok');
     await p;
     expect(q.body).toMatch(/the file is newer/);
+    expect(q2.title).toBe('Put the file\'s in place of "Tour"?');
+    expect(q2.body).toMatch(/goes into its Versions/);
     expect(app.showId).toBe(before);
     expect(app.show.meta.id).toBe(id);
     expect(app.show.cueLists[0].cues[0].name).toBe('Changed at FOH');

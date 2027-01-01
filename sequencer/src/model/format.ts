@@ -138,7 +138,8 @@ const MIGRATIONS: { from: string; to: string; run: (s: any) => any }[] = [
   { from: '1.24.0', to: '1.25.0', run: (s) => s },
   // 1.26.0 (R63-3): `settings.handout`, a class handout's lock (the teacher's PIN as a hash, the
   // strobe and fog limits it can't go past) and `handout` in `requiredFeatures` with it (an older
-  // reader refuses the file instead of letting the limits go); an older file has none: nothing to change
+  // reader refuses the file instead of letting the limits go); a list's `solo` (when it starts the
+  // others let go, R63-4); an older file has none of either: nothing to change
   { from: '1.25.0', to: '1.26.0', run: (s) => s },
 ];
 

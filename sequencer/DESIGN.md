@@ -1830,6 +1830,21 @@ required feature (1.26.0), so an older app refuses the file. `endHandout` asks f
 deletes the lock. It's staff-proofing like the service lock, not security: the file can be edited.
 The haze limit isn't in the lock (the haze button's top only gets stricter while it's a handout).
 
+**Class work into one show (R63-4, R63-5).** Every group's file is the template's show (same
+`meta.id`, same list ids), so Bring in brought the template's 10 looks again with each group's 3
+and the template's effects renamed once per group. Now in `planMerge` (model/bring.ts): an effect
+with the same name and the same content (after the light map) is the one here (`effects.reused`);
+`pick.onlyNew` (the dialog ticks it when `sameRoots`: the same show id or shared list ids) leaves out
+a cue whose id is in the list here of that id or name with the same content, and a list with nothing
+new; a song's or button's way to such a cue goes to the one here (`cueTo`). `pick.songs` brings songs
+of their set (`songsOf`): the lists, effects and groups their items need come along, items are
+remapped (lanes, cue actions, effect bars, a group fader, a flash, pyro shots) or left out and
+counted, and `mergeInto` appends them to the set. `pick.solo` sets the new list setting `solo`: in
+`Engine.jumpTo` a list that starts releases the lists started before this engine moment
+(`startedAt`), the same call in the output thread's engine, so the page and the wire agree; lists
+started in the same moment stay. Opening a file: Keep both names the copy after the file
+(`keepBothName`), the question names the file, and Replace asks a second time.
+
 ## Browser extras
 
 - Web MIDI: a cheap MIDI fader box becomes a desk (and covers the old MIDI request, #20). Not on
