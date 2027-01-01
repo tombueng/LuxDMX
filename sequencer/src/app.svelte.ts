@@ -1224,11 +1224,30 @@ class App {
     ui.toast(`Taken back: on stage, fading in over ${TAKE_BACK_S} seconds`, 4000);
     return true;
   }
-  // another window here sending to a box of this show, said in a question about going on stage
+  // another window here sending to a box of this show, said in a question about going on stage;
+  // else other computers the box itself counts (R63-2: another laptop in the room)
   otherSendersSaid() {
     const o = this.senders.on(this.bridges.map((b) => b.host));
-    if (!o.length) return '';
-    return ` Another window in this browser sends to ${o[0].hosts.filter((h) => this.bridges.some((b) => b.host === h)).join(', ')} now${o[0].show ? ` ("${o[0].show}")` : ''}: the box would get both. Hand it over there first.`;
+    if (o.length) return ` Another window in this browser sends to ${o[0].hosts.filter((h) => this.bridges.some((b) => b.host === h)).join(', ')} now${o[0].show ? ` ("${o[0].show}")` : ''}: the box would get both. Hand it over there first.`;
+    const far = this.bridges.flatMap((b) => { const n = this.boxOthers(b); return n > 0 ? [{ b, n }] : []; });
+    if (!far.length) return '';
+    const n = Math.max(...far.map((x) => x.n));
+    return ` ${n === 1 ? 'Another computer sends' : `${n} other computers send`} to ${far.map((x) => this.boxLabel(x.b)).join(', ')} right now (the box says so): it would get both, and the lights flicker between the two. Ask ${n === 1 ? 'that laptop' : 'them'} to press Hand it over first.`;
+  }
+  // R63-2: is this laptop sending to this box now (on stage, or Blind with its frozen look)
+  sendsTo(b: Bridge): boolean {
+    return b.state === 'ready' && !this.quiet && !this.handedOver && !this.boxIs(b.host, 'handed') && (this.output === 'live' || !!this.frozen);
+  }
+  // the other computers sending to a box as the box counts them (this laptop left out while it
+  // sends); 0 when its page doesn't say (older firmware)
+  boxOthers(b: Bridge): number {
+    if (b.senders === null || b.state !== 'ready') return 0;
+    return Math.max(0, b.senders - (this.sendsTo(b) ? 1 : 0));
+  }
+  // the boxes that get frames from this laptop and from another computer at the same time
+  get boxFights(): { b: Bridge; n: number }[] {
+    void this.bridgeRev;
+    return this.bridges.flatMap((b) => (this.sendsTo(b) && this.boxOthers(b) > 0 ? [{ b, n: this.boxOthers(b) }] : []));
   }
   keepOutput() {
     OUTPUT_TAB.set(this.output);

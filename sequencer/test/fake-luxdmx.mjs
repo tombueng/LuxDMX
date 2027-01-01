@@ -33,6 +33,11 @@
 //                       &boxId=0123456789ab another id (two fakes as one box at two addresses);
 //                       the default is fa4e + the port in hex. FAKE_FW=new starts it that way;
 //                       /reset goes back to how it started. A page already open keeps its version.
+//                       ?senders=1: /bridge passes the status frame's sender count on to the app
+//                       (test/fixtures/bridge-senders.html, R63-2, the firmware page once it does)
+//   POST /ws/test       also { senders: n, srcStatus: 0|1|2 }: what the status frame says (bytes 12
+//                       and 13: computers sending to the box now, fight 1 / merge 2); null: count
+//                       for real (every client that sent a DMX frame in the last 5 s)
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -42,14 +47,16 @@ import { WebSocketServer } from 'ws';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const BRIDGE = path.resolve(here, '../../src/pages/bridge.html');
 const BRIDGE_NEW = path.resolve(here, 'fixtures/bridge-boxid.html');
+const BRIDGE_SENDERS = path.resolve(here, 'fixtures/bridge-senders.html');
 const REMOTE = path.resolve(here, '../../src/pages/remote.html');
 // someone else's add-on repository, for the tests that add one as another source (/repo/...)
 const REPO = path.resolve(here, 'fixtures/addons-repo');
 const port = +(process.argv[2] || 8199);
 const unis = (process.argv[3] || '0,1').split(',').map(Number);
 const FW0 = process.env.FAKE_FW === 'new', ID0 = 'fa4e' + port.toString(16).padStart(8, '0');
-let fwNew = FW0, boxId = ID0;
+let fwNew = FW0, boxId = ID0, fwSenders = false, sendersSaid = null, srcSaid = 0;
 const bridgePage = () => {
+  if (fwSenders) return fs.readFileSync(BRIDGE, 'utf8').includes("type: 'senders'") ? BRIDGE : BRIDGE_SENDERS;
   if (!fwNew) return BRIDGE;
   // (the firmware's own page once it knows boxId: then that's what's tested)
   return fs.readFileSync(BRIDGE, 'utf8').includes('boxId') ? BRIDGE : BRIDGE_NEW;
@@ -121,6 +128,7 @@ const server = http.createServer((req, res) => {
     json({ version: 'fake', hostname: 'fake-luxdmx', artShort: 'Fake LuxDMX', ip: '127.0.0.1', outputs: unis.map((u) => ({ en: true, uni: u })), ...(fwNew ? { boxId } : {}) });
   } else if (url.pathname === '/fw' && req.method === 'POST') {
     if (url.searchParams.has('new')) fwNew = url.searchParams.get('new') === '1';
+    if (url.searchParams.has('senders')) fwSenders = url.searchParams.get('senders') === '1';
     const id = url.searchParams.get('boxId');
     if (id !== null) boxId = /^[0-9a-f]{12}$/.test(id) ? id : ID0;
     json({ ok: true, new: fwNew, boxId });
@@ -142,12 +150,12 @@ const server = http.createServer((req, res) => {
     frames = new Map(); history = []; ackDelay = 0; noAck = false; downUntil = 0; wsStats = { acks: 0, early: 0 }; for (const c of wss.clients) c.pending = false; rig = RIG();
     if (url.searchParams.get('pyro') === '1') rig.push({ uid: '7A70:00000001', uni: unis[0], addr: 100, model: 0x0042, mfg: 'Spark Co', modelName: 'Jet 2', label: '', cat: 0x0402,
       modes: [{ n: 1, name: '2 channel', footprint: 2 }], pers: 1, sw: '1.0', swVer: 0x0100 });
-    rdmScan = { busy: false, stage: 0, found: 0, scanned: false, at: 0 }; quiet = new Set(); fwNew = FW0; boxId = ID0; json({ ok: true });
+    rdmScan = { busy: false, stage: 0, found: 0, scanned: false, at: 0 }; quiet = new Set(); fwNew = FW0; boxId = ID0; fwSenders = false; sendersSaid = null; srcSaid = 0; json({ ok: true });
   } else if (url.pathname === '/ws/stats.json') {
     json(wsStats);
   } else if (url.pathname === '/ws/test' && req.method === 'POST') {
     let body = ''; req.on('data', (c) => { body += c; }); req.on('end', () => {
-      try { const m = JSON.parse(body || '{}'); if ('ackDelay' in m) ackDelay = +m.ackDelay || 0; if ('noAck' in m) noAck = !!m.noAck; if ('down' in m) { downUntil = Date.now() + (+m.down || 0); for (const c of wss.clients) c.terminate(); }
+      try { const m = JSON.parse(body || '{}'); if ('ackDelay' in m) ackDelay = +m.ackDelay || 0; if ('noAck' in m) noAck = !!m.noAck; if ('senders' in m) sendersSaid = m.senders === null ? null : Math.max(0, Math.min(255, +m.senders | 0)); if ('srcStatus' in m) srcSaid = +m.srcStatus | 0; if ('down' in m) { downUntil = Date.now() + (+m.down || 0); for (const c of wss.clients) c.terminate(); }
         const ms = Number(m.stall); /* (a test's stall: up to a minute, anything else ignored) */ if (ms > 0 && ms <= 60000) { stallUntil = Date.now() + ms; for (const c of wss.clients) c._socket.pause(); setTimeout(() => { for (const c of wss.clients) c._socket.resume(); }, ms); } } catch { /* ignore */ }
       json({ ok: true });
     });
@@ -201,6 +209,7 @@ wss.on('connection', (ws) => {
     const uni = (b[2] | (b[3] << 8)) & 0x7fff;
     const data = b.slice(6);
     const t = Date.now();
+    ws.dmxAt = t;
     const f = frames.get(uni) ?? { data, count: 0, first: t, last: t };
     f.data = data; f.count++; f.last = t; f.prio = b[4];
     frames.set(uni, f);
@@ -211,6 +220,14 @@ wss.on('connection', (ws) => {
 
 // The box pushes a binary status frame to every /ws client ten times a second (the remote page uses
 // them as its "the box is there" heartbeat): a stand-in of the same shape.
-setInterval(() => { if (Date.now() < stallUntil) return; const f = Buffer.alloc(548); for (const c of wss.clients) if (c.readyState === 1) c.send(f); }, 100);
+// Bytes 12 and 13 as the box has them: the computers that sent a frame in the last 5 s (here every
+// socket counts as one; a test may say a number instead), and fight (1) / merge (2) when it's two or more.
+setInterval(() => {
+  if (Date.now() < stallUntil) return;
+  const f = Buffer.alloc(548), now = Date.now();
+  const n = sendersSaid ?? [...wss.clients].filter((c) => c.dmxAt && now - c.dmxAt < 5000).length;
+  f[12] = n; f[13] = sendersSaid !== null ? srcSaid : n > 1 ? 1 : 0;
+  for (const c of wss.clients) if (c.readyState === 1) c.send(f);
+}, 100);
 
 server.listen(port, '127.0.0.1', () => console.log(`fake LuxDMX on http://127.0.0.1:${port}, universes ${unis.join(',')}`));

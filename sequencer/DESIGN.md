@@ -1803,6 +1803,21 @@ said. The wizard's test values (the channel wizard, a light not patched yet) sta
 The red bar (`ConnectionBanner`, `overlapPairs`) names the pair, the channels and which safety
 channels keep their own value, with the move to the next free address.
 
+**Two laptops on one box (R63-2).** The firmware counts senders per IP and protocol
+(`activeSenderCount`, the WS frames from a browser too) and puts the count and `srcStatus` (1
+fight, 2 merge) in bytes 12 and 13 of the status frame it pushes to every /ws client ten times a
+second. The bridge page threw that frame away. The app side: `Bridge.senders` / `srcStatus` from a
+`{type:'senders', n, status}` message (posted by the bridge page when either changes; null again
+when its socket drops), `app.sendsTo(b)` (this laptop sends to it: live or Blind with a frozen
+look, not quiet, not handed over), `app.boxOthers(b)` (the count without this laptop while it
+sends), `app.boxFights` for the red bar on both laptops, and `otherSendersSaid` for the *Send to
+the stage?* and Take it back questions. The firmware page itself (repo `src/pages/bridge.html`) is
+outside this app's tree and unchanged this round: the change it needs is the one in
+`test/fixtures/bridge-senders.html` (a copy of it with the status frame passed on, a dozen lines),
+which the fake box serves after `/fw?senders=1` so the e2e runs it; `/ws/test {senders, srcStatus}`
+sets what the fake's status frame says, else it counts its sockets that sent a frame in 5 s. An
+older box page never posts it, `senders` stays null and nothing is said.
+
 ## Browser extras
 
 - Web MIDI: a cheap MIDI fader box becomes a desk (and covers the old MIDI request, #20). Not on

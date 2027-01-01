@@ -1504,11 +1504,20 @@ Three more demos come with their own room on the 3D stage:
   lights flicker between the two shows). What the app sees is only this browser: two windows or tabs
   of the app here sending to the same box get a red bar (*Another window sends to … too*) with **Hand
   it over** and **Take it** (that window hands it over and says so), and the *Send to the stage?*
-  question names the other window. Another laptop, or another browser on this one (Chrome and
-  Firefox, the app and the box's own page), isn't seen: the box knows how many send to it, but its
-  bridge page doesn't pass that on yet. That needs a firmware update (the sender count in the bridge
-  page, and senders counted per connection, not per address, so two browsers on one laptop count as
-  two). Until then: agree who sends, and use **Hand the box over** at the changeover.
+  question names the other window. **Another laptop** (R63-2): the box counts the computers that
+  sent it a frame in the last 5 seconds and says so ten times a second. With a box page that passes
+  that count on, both laptops get a red bar, *Another laptop is also sending to <box>: the box gets
+  both, the lights flicker between the two* (or *it mixes them* when the box merges), with **Hand it
+  over** (this laptop stops sending, you keep working on the stage here; with two boxes or more, that
+  box only). To keep the lights, ask the other laptop to press Hand it over: it says the same there.
+  Blind isn't enough, it still sends the look it froze. A laptop that connects while another sends
+  is told in the *Send to the stage?* question (*Another computer sends to <box> right now*), and
+  Take it back says it too. The bar goes once the box has had nothing from the other one for 5
+  seconds. A fresh page that hasn't played anything yet sends nothing, so it isn't counted. What's
+  still open: the box page that passes the count on isn't in the firmware yet (the app is ready for
+  it; until the box has it, nothing is said and it works as before), and the box counts by address,
+  so two browsers on one laptop count as one. Until then: agree who sends, and use **Hand the box
+  over** at the changeover.
 - **Guest mode** (a festival stage: a band's own lighting person at the house laptop): between full
   access and the locked staff page. The padlock on Live (*A guest at this laptop*, **Guest mode…**),
   the ⋯ menu or Ctrl+K "guest"; in the dialog, *A guest lighting person*. You tick what the guest may do: busking is always in (looks, colours,
