@@ -1741,6 +1741,21 @@ guest's iPhone" (the phone from the remote, `liveBy`), and Undo and Redo say the
 the texts show (or instead, when they show nothing). The settings have names in `describeChange`
 now (the phone rules are "what the phones get").
 
+**A blink's edge against a late step (R60-2b).** `record-set.spec` went red now and then on one
+frame: the take's strobe flash ends a few ms after a blink's dark half starts, one replay had a frame
+in those ms and the other didn't, and `near` (each frame against the other replay's two round it)
+can't tell a state shorter than a frame from a step that came late. The tap can now work out frames
+at song times it's asked for (`tapStart({ probes })`, `thread.ts probeFrames`): a frame like the
+others (the song's items up to its moment, sent), worked out for the moment the song is at that
+place, between two of the 25 ms grid's, when the loop gets past it; one at or before the last frame
+is left out. Since every frame is a function of the song's time, the replay's probe frame at B's
+time is what B must have there: `replay-pure` checks it bit for bit (and that the grid's frames
+don't change for it). The e2e (`e2e/tap.ts exactly`) compares both ways now, and what `near` flags
+is held against a third replay with probe frames at those times: within a count (or the strobe
+limit holding on either side) it's an edge, else it's off. Only when something is flagged, so a green
+run costs nothing more; `song-determinism` runs the third replay every time with B shifted half a
+second among the times, and those must all stay off.
+
 ## Browser extras
 
 - Web MIDI: a cheap MIDI fader box becomes a desk (and covers the old MIDI request, #20). Not on

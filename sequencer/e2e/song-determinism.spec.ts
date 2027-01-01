@@ -9,7 +9,7 @@
 import type { Page } from '@playwright/test';
 import fs from 'node:fs';
 import { openConnected, resetFake, skipClock, channels, test, expect } from './helpers';
-import { near, type Frame, type Tap } from './tap';
+import { exactly, near, type Frame, type Tap } from './tap';
 
 test.beforeEach(async () => { await resetFake(); });
 
@@ -64,17 +64,18 @@ async function dark(page: Page) {
 }
 // Played from the top at the real clock's pace up to `to` s: every frame the output thread worked out
 // meanwhile, universe 0's PARs and universe 1's machines side by side
-async function replay(page: Page, to: number): Promise<Frame[]> {
+// (`probes`: song times the thread works out a frame at exactly, too: tap.ts exactly)
+async function replay(page: Page, to: number, probes: number[] = []): Promise<Frame[]> {
   await dark(page);
-  await page.evaluate(async () => { const a = (window as any).__luxdmx; a.thread.tapStart({ n: 48, unis: [0, 1] }); await a.thread.tapTake(); const T = a.timeline; T.reset(); await T.play(true); });
+  await page.evaluate(async (probes) => { const a = (window as any).__luxdmx; a.thread.tapStart({ n: 48, unis: [0, 1], probes }); await a.thread.tapTake(); const T = a.timeline; T.reset(); await T.play(true); }, probes);
   await expect.poll(() => songAt(page), { timeout: 120_000, intervals: [1000] }).toBeGreaterThan(to);
   const tap: Tap[] = await page.evaluate(async () => { const a = (window as any).__luxdmx; a.timeline.pause(); const f = await a.thread.tapTake(); a.thread.tapStop(); return f; });
-  return tap.filter((f) => f.song !== null && f.song >= 0 && f.song <= to).map((f) => ({ song: f.song!, ch: [...(f.ch[0] ?? []).slice(0, 32), ...(f.ch[1] ?? [])], gate: f.gate, hash: f.hash }));
+  return tap.filter((f) => f.song !== null && f.song >= 0 && f.song <= to).map((f) => ({ song: f.song!, ch: [...(f.ch[0] ?? []).slice(0, 32), ...(f.ch[1] ?? [])], gate: f.gate, hash: f.hash, probe: !!f.probe }));
 }
 const during = (r: Frame[], from: number, to: number) => r.filter((f) => f.song >= from && f.song < to);
 
 test('a programmed song played twice: the same frames at the same song times (bursts, tempo, haze, curves, a level lane; round 60)', async ({ page }) => {
-  test.setTimeout(300_000);
+  test.setTimeout(420_000);
   await openConnected(page);
   await songShow(page);
   const a = await replay(page, 38);
@@ -82,12 +83,26 @@ test('a programmed song played twice: the same frames at the same song times (bu
   await expect.poll(async () => (await channels(0, 32)).join(), { timeout: 10_000 }).toBe(a.at(-1)!.ch.slice(0, 32).join());
   const b = await replay(page, 38);
   for (const r of [a, b]) expect(r.length).toBeGreaterThan(1300);
-  const c = near(a, b);
-  console.log(`frames ${a.length} / ${b.length}, compared ${c.n}, strobe limit holding ${c.gated}`);
-  if (c.off.length) fs.writeFileSync(test.info().outputPath('replays.json'), JSON.stringify({ a, b }));
+  // (both ways; what that flags, against a third replay's frame at that very song time, R60-2b)
+  const c = near(a, b), d = near(b, a);
+  // (and the third replay always, with B half a second late among what it's asked: those must stay
+  // off, so the referee sees a late step for what it is)
+  const late = near(a, b.map((f) => ({ ...f, song: f.song + 0.5 }))).bad.filter((f) => f.song < 37.5).slice(0, 12);
+  expect(late.length).toBeGreaterThan(5);
+  const flagged = [...c.bad, ...d.bad];
+  let lateOff = 0;
+  const x = await exactly(flagged, async (probes) => {
+    const r = await replay(page, 38, [...probes, ...late.map((f) => f.song)]);
+    lateOff = (await exactly(late, async () => r)).off.length;
+    return r;
+  });
+  if (!flagged.length) lateOff = (await exactly(late, (probes) => replay(page, 38, probes))).off.length;
+  expect(lateOff, 'B half a second late, held against the replay at those very times').toBe(late.length);
+  console.log(`frames ${a.length} / ${b.length}, compared ${c.n} + ${d.n}, strobe limit holding ${c.gated} + ${d.gated}; flagged ${c.bad.length + d.bad.length}, edges ${x.edges}${c.off.length + d.off.length ? ` (${[...c.off, ...d.off].slice(0, 6).join(', ')})` : ''}`);
+  if (x.off.length) fs.writeFileSync(test.info().outputPath('replays.json'), JSON.stringify({ a, b }));
   expect(c.n).toBeGreaterThan(1100);
   expect(c.gated).toBeLessThan(c.n / 20);
-  expect(c.off, `frames off between the two replays: ${c.off.slice(0, 10).join(', ')}`).toEqual([]);
+  expect(x.off, `frames off between the replays: ${x.off.slice(0, 10).join(', ')}`).toEqual([]);
   // (the measure sees a difference: the same replay half a second late is off)
   expect(near(a, b.map((f) => ({ ...f, song: f.song + 0.5 }))).off.length).toBeGreaterThan(5);
   for (const r of [a, b]) {

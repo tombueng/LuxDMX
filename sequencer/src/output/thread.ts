@@ -54,7 +54,8 @@ export type ToThread =
   | { t: 'pyroSpent'; spent: [string, string][] }    // (the jacks the page fired in the runs going on, as it hands over to this thread, PZ-2)
   // (tests only, R58-F1: every frame this thread works out, with its moment and the song's place, kept
   // until asked for; off again with on false. `n`: channels kept of each universe, `unis`: which ones)
-  | { t: 'tap'; on: boolean; n?: number; unis?: number[] }
+  // (`probes`: song times to work out a frame at exactly, as well as the frames on the 25 ms grid, see probeFrames)
+  | { t: 'tap'; on: boolean; n?: number; unis?: number[]; probes?: number[] }
   | { t: 'tapTake' }
   | { t: 'bye'; frames: [number, Uint8Array][] };   // the page is going: its safe look, then nothing more
 export type FromThread =
@@ -74,7 +75,8 @@ export type FromThread =
 // first `n` channels of the universes asked for. `sent`: it went to the boxes (not quiet). `gate`: how
 // many lights the strobe limit's backstop held back in it (engine/flashLimit.ts: it remembers what
 // went out, so there a frame depends on the frames before it, by design).
-export interface TapFrame { at: number; song: number | null; hash: number; ch: Record<number, number[]>; sent: boolean; gate: number }
+// `probe`: a frame worked out at a song time asked for (tapStart's probes), between two of the grid's.
+export interface TapFrame { at: number; song: number | null; hash: number; ch: Record<number, number[]>; sent: boolean; gate: number; probe?: true }
 // What the thread needs of the song beyond its items to work out what depends on its place (round 60):
 // its tempo and parts (the beat, an effect bar's Speed curve counted in beats), the lists' level
 // lanes, the stretch it plays over (its place as the page shows it, kept inside), the show's tempo.
@@ -104,7 +106,9 @@ let mainOrigin = performance.timeOrigin;
 let at: number | null = null;                         // a command's own moment, while it's applied
 let shift = 0;                                        // what an e2e moved the page's engine clock on by (app/clock.ts)
 // the page's clock (seconds), so a fade started there starts at the same moment here
-const pageNow = () => (performance.now() + performance.timeOrigin - mainOrigin) / 1000 + shift;
+// (a probe frame, tests only: worked out for a moment of its own, see probeFrames)
+let frameAt: number | null = null;
+const pageNow = () => frameAt ?? (performance.now() + performance.timeOrigin - mainOrigin) / 1000 + shift;
 const now = () => at ?? pageNow();
 const EMPTY = { fixtures: [], cueLists: [], effects: [], groups: [], presets: [], fixtureTypes: [], pages: [] } as unknown as Show;
 const engine = new Engine(() => show ?? EMPTY, now);
@@ -464,7 +468,27 @@ function endHolds(now: number) {
 }
 
 // ---- the tap (tests only, R58-F1): nothing kept and nothing worked out while it's off (one check a frame)
-let tap: { n: number; unis: number[] | null; frames: TapFrame[] } | null = null;
+let tap: { n: number; unis: number[] | null; frames: TapFrame[]; probes: number[]; pi: number } | null = null;
+// Probe frames (R60-2b): a frame at exactly the song times asked for, as well as the 25 ms grid's, so
+// an e2e can hold a frame of one replay against this replay's frame for that very time instead of the
+// two round it (a state less than a frame long, a blink's edge a few ms before a flash lets go, is in
+// one replay's frames and not the other's; both are right). It is a frame like the others (the song's
+// items up to its moment, sent), worked out when the loop gets past its moment; one at or before the
+// last frame's moment is left out (a frame can't go back in time).
+let lastFrame = -Infinity;
+function probeFrames() {
+  const k = tap, s = song;
+  if (!k || k.pi >= k.probes.length || !s || !s.playing) return;
+  const real = pageNow();
+  while (k.pi < k.probes.length) {
+    const m = momentOf(s, k.probes[k.pi]);
+    if (m > real) break;
+    k.pi++;
+    if (m <= lastFrame) continue;
+    frameAt = m;
+    try { frame(true); } finally { frameAt = null; }
+  }
+}
 export function tapHash(frames: Map<number, Uint8Array>): number {
   let h = 0x811c9dc5;
   for (const u of [...frames.keys()].sort((a, b) => a - b)) {
@@ -478,15 +502,16 @@ function tapFrame(t: number, out: Map<number, Uint8Array>) {
   const k = tap!, s = song;
   const ch: Record<number, number[]> = {};
   for (const u of k.unis ?? out.keys()) { const d = out.get(u); if (d) ch[u] = Array.from(d.subarray(0, k.n)); }
-  k.frames.push({ at: t, song: s && s.playing ? songAt(s, t) : null, hash: tapHash(out), ch, sent: !quiet, gate: engine.flashGate.held });
+  k.frames.push({ at: t, song: s && s.playing ? songAt(s, t) : null, hash: tapHash(out), ch, sent: !quiet, gate: engine.flashGate.held, ...(frameAt !== null ? { probe: true as const } : {}) });
 }
 
 // ---- the clock
 const ticks: number[] = [];
 let statAt = 0, pacedAt = performance.now(), paced: Record<string, Paced> | undefined;
-function frame() {
+function frame(probe = false) {
   if (!show) return;
   const t0 = performance.now();
+  lastFrame = pageNow();
   let frames: Map<number, Uint8Array> | null;
   // the pyro's gate as this thread sends (engine/pyro.ts): on stage, Link's socket up, the page heard from
   // (and the pyro universes ours at Link, this window holding the pyro lock; the page heard from
@@ -516,6 +541,7 @@ function frame() {
     // (only this frame's own: a frozen Blind look never counts as a shot that went out)
     if (out === frames) engine.pyro.handed(handed);
   }
+  if (probe) return;
   tellPyro();
   ticks.push(t0); while (ticks.length && t0 - ticks[0] > 5000) ticks.shift();
   if (t0 - statAt > 500) {
@@ -531,6 +557,7 @@ function frame() {
 // due every 25 ms from the start, not 25 ms after the last one (a late frame doesn't push the rest)
 let next = performance.now();
 function loop() {
+  if (tap) probeFrames();
   frame();
   // (the show's new pieces read between frames, a few ms at a time: a 5 MB show read in one go
   // held the wire for 60 ms on every universe, R46-5)
@@ -699,7 +726,7 @@ self.onmessage = (e: MessageEvent<ToThread>) => {
       break;
     }
     case 'alive': break;
-    case 'tap': tap = m.on ? { n: Math.max(1, Math.min(512, m.n ?? 512)), unis: m.unis ?? null, frames: [] } : null; break;
+    case 'tap': tap = m.on ? { n: Math.max(1, Math.min(512, m.n ?? 512)), unis: m.unis ?? null, frames: [], probes: [...(m.probes ?? [])].filter(Number.isFinite).sort((x, y) => x - y), pi: 0 } : null; break;
     case 'tapTake': post({ t: 'tap', frames: tap?.frames.splice(0) ?? [] }); break;
     case 'pyroMine': pyroOtherTab = m.other; if (m.on !== pyroMine) { pyroMine = m.on; linkRoutes(); tellClaim(); } break;
     case 'pyroSpent': engine.pyro.spendAll(m.spent); break;

@@ -100,7 +100,7 @@ export class OutputThread {
   // The tap (tests only, R58-F1, thread.ts TapFrame): every frame the thread works out from now on,
   // with its moment and the song's place, kept there until taken. Off: nothing kept, nothing worked out.
   private tapWait: ((f: TapFrame[]) => void)[] = [];
-  tapStart(o: { n?: number; unis?: number[] } = {}) { this.post({ t: 'tap', on: true, ...o }); }
+  tapStart(o: { n?: number; unis?: number[]; probes?: number[] } = {}) { this.post({ t: 'tap', on: true, ...o }); }
   tapStop() { this.post({ t: 'tap', on: false }); }
   // (what it kept since the last take; nothing without a thread)
   tapTake(): Promise<TapFrame[]> {
