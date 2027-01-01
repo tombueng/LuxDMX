@@ -187,12 +187,16 @@ async function songLater(s: CatalogSong, d: Playable, id: string) {
   // (the song isn't coming: the demo as it came goes to the one on the demo beat, which has sound.
   // Never on stage: there it plays on without its song)
   if (app.output === 'live') { ui.toast(`"${s.title}" can't be downloaded right now: the demo plays on without its song.`, 7000); return; }
-  const old = app.showId;
+  // (the intro and the Start my own show chip go on with the copy: the swap a school's filter caused
+  // took both away, R63-8. Undo forgotten before it's the demo again: a show with an Undo step isn't.
+  // The copy that had no song goes last: deleting it can take a while, the demo plays meanwhile)
+  const old = app.showId, demo = DEMO_SHOW.get(), talking = ui.intro;
   await app.startShow(d.build(undefined), false);
-  if (DEMO_SHOW.get() === old) DEMO_SHOW.set(app.showId);
-  if (app.shows.some((x) => x.id === old)) await app.deleteShow(old);
-  app.view = typeof window !== 'undefined' && window.innerWidth <= 760 ? 'program' : 'timeline';
   app.forgetUndo();
+  if (!demo || demo === old) DEMO_SHOW.set(app.showId);
+  if (talking) ui.intro = true;
+  app.view = typeof window !== 'undefined' && window.innerWidth <= 760 ? 'program' : 'timeline';
   await app.timeline.play();
   ui.toast(`"${s.title}" can't be downloaded right now. The demo plays on the demo beat instead (made here, nothing to download).`, 7000);
+  if (app.shows.some((x) => x.id === old)) await app.deleteShow(old);
 }

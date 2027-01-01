@@ -119,7 +119,8 @@ Shows; opened on a show with cues it says so): for one PAR more in a show you've
 It opens the stage in 3D, or in 2D on a computer that draws 3D in software (an old laptop with no
 graphics driver, a VM: it drew one frame a second and GO came late) or on a graphics chip known to
 be slow at it (a Raspberry Pi's, a cheap tablet's Mali or older Adreno, Intel HD Graphics up to
-4000); the 3D button is above the stage. The demo does the same (R52-1). It's only where a new show
+4000, and the usual school Chromebooks' UHD Graphics 600/605, UHD Graphics (JSL), Mali-G72/G76 and
+PowerVR GX6250); the 3D button is above the stage. The demo does the same (R52-1). It's only where a new show
 starts: the 3D stage measures its own first frames, and a computer where they came under 10 a
 second starts the next show in 2D, one where they were quick in 3D. Once you switch 3D on yourself
 (the 3D button), the demo opens in 3D for you in this browser, whatever the computer; 2D takes that
@@ -1256,7 +1257,7 @@ Three more demos come with their own room on the 3D stage:
   only less smooth. A pixel light on a universe with other lights keeps their pace.
   The DMX output strip under the stage says it in words: **Sending** (a green dot) only while a
   connected box plays it, **Not sent: Blind** or **Not sent: no box** (orange) when there's a look but nothing goes out,
-  **Nothing lit** when it's all at zero; the universe's number (U0, U1) only when the show uses more than one, its detail
+  **Nothing lit** when it's all at zero, **Blackout: nothing lit** while Blackout is on (colours and positions may still go out, every light is dark); the universe's number (U0, U1) only when the show uses more than one, its detail
   in the title. After a restart, the
   same bar asks for the one tap that connects the box again while the show is locked or picked
   up. A tablet switched off and on again (within 3 hours, and only if no other tab is playing the

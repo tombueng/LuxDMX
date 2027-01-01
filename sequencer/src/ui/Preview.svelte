@@ -14,7 +14,9 @@
   const served = (u: number) => (void app.bridgeRev, app.output === 'live' && app.bridges.some((b) => b.state === 'ready' && b.wants(u)));
   // (in words: "U0 blind" read as code to a first-timer; the universe number only when there are
   // more than one, its pro detail in the title)
-  const say = (u: number) => !live.has(u) ? 'all at zero' : app.output !== 'live' ? 'blind: nothing goes out (the stages show it)' : served(u) ? 'sending' : 'nothing goes out: no connected box plays it';
+  // (Blackout: every light dark on the wire, whatever colours and positions still go out: it said
+  // "Sending" to a class wondering why nothing was lit, R63-12)
+  const say = (u: number) => app.blackout && live.has(u) ? 'Blackout: every light is dark, colours and positions still go out' : !live.has(u) ? 'all at zero' : app.output !== 'live' ? 'blind: nothing goes out (the stages show it)' : served(u) ? 'sending' : 'nothing goes out: no connected box plays it';
   function open(u?: number) { ui.monitorUni = u ?? unis[0] ?? 0; ui.modal = 'monitor'; }
 </script>
 
@@ -24,7 +26,7 @@
   </button>
   {#each unis as u (u)}
     <!-- (in words when it doesn't go out: green and orange dots alone looked the same to someone red-green blind) -->
-    <button class="u" class:live={live.has(u) && served(u)} class:held={live.has(u) && !served(u)} data-u={u} onclick={() => open(u)} title="Universe {u}: {say(u)}"><span class="dot"></span>{#if unis.length > 1}<span class="un">U{u}</span>{/if}{#if live.has(u) && !served(u)}<span class="why">Not sent: {app.output !== 'live' ? 'Blind' : 'no box'}</span>{:else}{live.has(u) ? 'Sending' : 'Nothing lit'}{/if}</button>
+    <button class="u" class:live={live.has(u) && served(u) && !app.blackout} class:held={live.has(u) && (!served(u) || app.blackout)} data-u={u} onclick={() => open(u)} title="Universe {u}: {say(u)}"><span class="dot"></span>{#if unis.length > 1}<span class="un">U{u}</span>{/if}{#if live.has(u) && !served(u)}<span class="why">Not sent: {app.output !== 'live' ? 'Blind' : 'no box'}</span>{:else if app.blackout && live.has(u)}<span class="why">Blackout: nothing lit</span>{:else}{live.has(u) ? 'Sending' : 'Nothing lit'}{/if}</button>
   {/each}
   <span class="faint">{unis.length ? `${patched} channels patched` : 'nothing patched yet'}</span>
 </div>

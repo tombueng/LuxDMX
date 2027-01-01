@@ -321,3 +321,18 @@ test('R63-4/5: two groups\' files from one template: kept apart by their file na
   await page.evaluate((ids) => { const a = (window as any).__luxdmx; a.go(ids[2]); }, got.ids);
   await expect.poll(() => channels(0, 2), { timeout: 8000 }).toEqual([0, 255]);
 });
+
+// ---- R63-12: the output strip during Blackout
+test('R63-12: Blackout: the strip under the stage says so, not Sending, while the wire is dark', async ({ page }) => {
+  await resetFake();
+  await openConnected(page);
+  await patch(page, 'gen-drgbsms', 2, 0, 'PAR');
+  await sel(page, 'PAR 1'); await full(page);
+  await page.locator('.prog .sw[aria-label="Red"]').first().click();
+  const u = page.locator('.dmx .u[data-u="0"]');
+  await expect(u).toHaveText('Sending');
+  await page.locator('.top').getByRole('button', { name: 'Blackout' }).click();
+  await expect(u).toHaveText('Blackout: nothing lit');
+  await expect(u).toHaveAttribute('title', /Blackout: every light is dark/);
+  await expect.poll(async () => (await channels(0, 1))[0]).toBe(0);
+});

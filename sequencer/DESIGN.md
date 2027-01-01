@@ -1845,6 +1845,15 @@ counted, and `mergeInto` appends them to the set. `pick.solo` sets the new list 
 started in the same moment stay. Opening a file: Keep both names the copy after the file
 (`keepBothName`), the question names the file, and Replace asks a second time.
 
+**Smaller ones (R63-8, R63-9, R63-12).** The opening demo whose song is blocked swaps to a copy on
+the demo beat (`songLater`): `replaceShowNow` ended the intro, and the old copy was deleted before
+anything else, which took long enough that the intro and the *Start my own show* chip never came
+back. Now the intro goes on if it was on, Undo is forgotten and `DEMO_SHOW` set before anything
+looks, and the old copy goes last. `perf/gpu.ts` counts the usual school Chromebook chips as weak
+(UHD Graphics 600/605, JSL, Mali-G72/G76, PowerVR GX6): only where a new show starts, 2D or 3D, the
+3D stage itself draws as before. The output strip says *Blackout: nothing lit* during Blackout: its
+*Sending* went by any channel above 0, and colours and positions still go out then.
+
 ## Browser extras
 
 - Web MIDI: a cheap MIDI fader box becomes a desk (and covers the old MIDI request, #20). Not on

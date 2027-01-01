@@ -40,10 +40,12 @@ describe('weak graphics (R52-2)', () => {
     const { weakName } = await import('./gpu');
     for (const n of ['V3D 4.2', 'ANGLE (Broadcom, V3D 4.2, OpenGL ES 3.1)', 'VideoCore IV HW', 'Mali-400 MP', 'Mali-450 MP', 'Mali-T720', 'Mali-T760', 'Mali-G52', 'Mali-G31',
       'Adreno (TM) 306', 'Adreno (TM) 506', 'Adreno (TM) 610', 'PowerVR Rogue GE8320', 'Intel(R) HD Graphics 4000', 'ANGLE (Intel, Intel(R) HD Graphics 3000 Direct3D11 vs_5_0 ps_5_0, D3D11)',
-      'Mesa DRI Intel(R) HD Graphics (BYT)', 'Intel(R) HD Graphics', 'Intel(R) HD Graphics 500', 'Mesa DRI Intel(R) Ivybridge Mobile', 'Intel GMA 950'])
+      'Mesa DRI Intel(R) HD Graphics (BYT)', 'Intel(R) HD Graphics', 'Intel(R) HD Graphics 500', 'Mesa DRI Intel(R) Ivybridge Mobile', 'Intel GMA 950',
+      // (R63-9: the usual school Chromebooks)
+      'Mesa Intel(R) UHD Graphics 600 (GLK 2)', 'Mesa Intel(R) UHD Graphics 605 (GLK 3)', 'ANGLE (Intel, Mesa Intel(R) UHD Graphics (JSL), OpenGL ES 3.2)', 'Mali-G72', 'ANGLE (ARM, Mali-G72 MP3, OpenGL ES 3.2)', 'Mali-G76', 'PowerVR Rogue GX6250'])
       expect(weakName(n), n).toBe(true);
     for (const n of ['ANGLE (NVIDIA, NVIDIA GeForce RTX 3060)', 'Intel(R) HD Graphics 620', 'Intel(R) UHD Graphics 630', 'Intel(R) Iris(R) Xe Graphics', 'Apple M1', 'Mali-G78', 'Mali-G610',
-      'Adreno (TM) 650', 'AMD Radeon RX 6600', 'ANGLE (Intel, Intel(R) HD Graphics 5500 Direct3D11)'])
+      'Adreno (TM) 650', 'AMD Radeon RX 6600', 'ANGLE (Intel, Intel(R) HD Graphics 5500 Direct3D11)', 'Intel(R) UHD Graphics 620', 'Intel(R) UHD Graphics 770', 'Mali-G710'])
       expect(weakName(n), n).toBe(false);
   });
   it('a weak name, or a chip from long ago (textures under 4096), starts in 2D', async () => {

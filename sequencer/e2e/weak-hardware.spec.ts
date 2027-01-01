@@ -48,6 +48,15 @@ test.describe('R52-1 where the demo opens', () => {
     // (the app's own judgement, from the name it read)
     expect(await page.evaluate(async () => (await import('/src/perf/gpu.ts' as string)).draws3dFast())).toBe(false);
   });
+  // (R63-9: the usual school Chromebooks, a Celeron N4020's and a MediaTek's)
+  for (const chip of ['ANGLE (Intel, Mesa Intel(R) UHD Graphics 600 (GLK 2), OpenGL ES 3.2)', 'Mali-G72 MP3'])
+    test(`a school Chromebook's chip (${chip}): 2D`, async ({ page }) => {
+      await graphics(page, '', chip);
+      await fresh(page);
+      await demo(page);
+      await expect(stageButton(page, '2D')).toHaveAttribute('aria-pressed', 'true');
+      expect(await page.evaluate(async () => (await import('/src/perf/gpu.ts' as string)).draws3dFast())).toBe(false);
+    });
   test('a fast chip by its name: the demo opens in 3D, as before', async ({ page }) => {
     await graphics(page, '', 'ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 Direct3D11 vs_5_0 ps_5_0, D3D11)');
     await fresh(page);
