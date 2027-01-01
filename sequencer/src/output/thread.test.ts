@@ -240,3 +240,44 @@ it('the page stalled mid-song: the thread steps the song\'s cues itself, each at
   expect(sent.at(-1)).toBe(6);
   vi.useRealTimers();
 });
+
+it('a moment armed ahead (R61-1): done by the thread on its own at its moment, not again when the page says it, not at all when disarmed', async () => {
+  vi.resetModules();
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+  const sent: { t: number; v: number }[] = [];
+  const g = globalThis as unknown as { self: unknown; postMessage: unknown };
+  g.self = globalThis; g.postMessage = () => {};
+  await import('./thread');
+  const say = (data: unknown) => (globalThis as unknown as { onmessage: (e: { data: unknown }) => void }).onmessage({ data });
+  const s = emptyShow();
+  s.fixtures.push({ id: 'd', name: 'D', typeId: 'gen-dimmer', mode: '', universe: 0, address: 1, x: 0.5, y: 0.5 } as never);
+  s.cueLists.push({ id: 'L', name: 'Looks', end: 'loop', cues: [
+    { id: 'a', name: 'Low', values: { d: { intensity: 0.2 } }, fade: 0, advance: { mode: 'manual' } },
+    { id: 'b', name: 'Burst', values: { d: { intensity: 1 } }, fade: 0, advance: { mode: 'manual' } }] } as never);
+  const port = { postMessage: (m: { data?: Uint8Array }) => { if (m.data) sent.push({ t: performance.now(), v: m.data[0] }); }, close() {} };
+  say({ t: 'init', origin: performance.timeOrigin });
+  say({ t: 'show', json: JSON.stringify(s) });
+  say({ t: 'policy', quiet: false, blind: null });
+  say({ t: 'port', key: 'box', port, outputs: [{ en: true, uni: 0 }] });
+  const now = () => performance.now() / 1000;
+  say({ t: 'call', m: 'jumpTo', a: ['L', 0], at: now() });
+  vi.advanceTimersByTime(200);
+  expect(sent.at(-1)!.v).toBe(51);
+  // armed 1 s ahead; the page stays silent (busy): the wire changes on the moment, within a frame
+  const due = now() + 1;
+  say({ t: 'call', m: 'actQuiet', a: [{ do: 'goto', list: 'L', cue: 'b' }], at: 0, item: 'sched:x@1', armed: 1 });
+  for (let i = 0; i < 60; i++) { vi.advanceTimersByTime(25); if (i % 8 === 0) say({ t: 'call', m: 'syncBeats', a: [0], at: now() }); }
+  const first = sent.find((x) => x.v === 255)!;
+  expect(Math.abs(first.t / 1000 - due)).toBeLessThan(0.05);
+  // the page gets there late with the same command and item: left out (back to Low first, to see it)
+  say({ t: 'call', m: 'jumpTo', a: ['L', 0], at: now() });
+  say({ t: 'call', m: 'actQuiet', a: [{ do: 'goto', list: 'L', cue: 'b' }], at: due, item: 'sched:x@1' });
+  vi.advanceTimersByTime(100);
+  expect(sent.at(-1)!.v).toBe(51);
+  // armed, then disarmed (the timetable switched off): nothing
+  say({ t: 'call', m: 'actQuiet', a: [{ do: 'goto', list: 'L', cue: 'b' }], at: 0, item: 'sched:y@2', armed: 0.5 });
+  say({ t: 'disarm', item: 'sched:y@2' });
+  vi.advanceTimersByTime(1000);
+  expect(sent.at(-1)!.v).toBe(51);
+  vi.useRealTimers();
+});

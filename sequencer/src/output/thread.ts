@@ -32,7 +32,8 @@ export type ToThread =
   // the show as pieces (app/showText.ts, R46-5): the ones this thread doesn't have yet, and how they fit
   | { t: 'parts'; layout: ShowLayout; parts: [number, string][] }
   | { t: 'inputs'; v: Partial<Inputs> }
-  | { t: 'call'; m: Command; a: unknown[]; at: number; item?: string }   // (item: a song item's command, R40-8)
+  | { t: 'call'; m: Command; a: unknown[]; at: number; item?: string; armed?: number }   // (item: a song item's command, R40-8; armed: done here that many seconds from now, R61-1)
+  | { t: 'disarm'; item: string }
   // (own: this thread plays the items it gets to first, up to `stop`, R58-F1; else only in a stall)
   // (round 60: `tl` the song's tempo, parts and level lanes, with the items; `tempo`: a take's tempo
   // moments count (the show's own tempo is the beat), `beats`: the song's tempo is the beat; `ext`: a
@@ -478,6 +479,7 @@ function frame() {
   if (pyroMine && link.ready && !linkOld() && pyroUnis.size && !pyroOurs() && t0 - link.askedAt > link.wait) { claimAgain(); link.wait = Math.min(CLAIM_RETRY_MAX_MS, link.wait * 2); }
   engine.pyro.gate = { live: !blind, link: link.on && link.ready && pyroMine && pyroOurs(), page: t0 - heardAt <= PYRO_SILENT_MS, out: !quiet, other: (!pyroMine && pyroOtherTab) || link.other, oldLink: linkOld() };
   stepSong();
+  if (armed.size) fireArmed(pageNow());
   endHolds(pageNow());
   songPlace(pageNow());
   const tickAt = tap ? engine.now() : 0;
@@ -565,6 +567,22 @@ function setShow(s: Show) {
 
 // ---- what the page says
 const COMMAND = new Set<string>(COMMANDS);
+// A moment armed ahead (R61-1, a timetable row counted down to): the command with its moment, done by
+// this thread's own frame once that moment comes, not when the page's frame gets to it (a busy page
+// is a frame or ten late; this thread runs on its own). The page gives the same command with the same
+// item when it gets there: done already, it's left out. A few kept, the newest.
+const armed = new Map<string, { m: Command; a: unknown[]; at: number }>();
+const armedDone: string[] = [];
+function fireArmed(now: number) {
+  for (const [item, c] of armed) {
+    if (c.at > now) continue;
+    armed.delete(item);
+    armedDone.push(item); if (armedDone.length > 8) armedDone.shift();
+    takeShow(Infinity);
+    at = c.at;
+    try { (engine as unknown as Record<string, (...a: unknown[]) => unknown>)[c.m](...c.a); } catch { /* the page's engine says what happened */ } finally { at = null; }
+  }
+}
 self.onmessage = (e: MessageEvent<ToThread>) => {
   const m = e.data;
   heardAt = performance.now();
@@ -604,10 +622,16 @@ self.onmessage = (e: MessageEvent<ToThread>) => {
       }
       break;
     }
+    case 'disarm': armed.delete(m.item); break;
     case 'call':
       if (!COMMAND.has(m.m)) break;
-      // (a song item this thread did itself while the page was stalled: done already, R40-8)
+      // (in seconds from now, by this thread's clock: the page's and this one's can be apart by a bit)
+      if (m.armed !== undefined && m.item) { if (!armedDone.includes(m.item)) armed.set(m.item, { m: m.m, a: m.a, at: pageNow() + m.armed }); break; }
+      // (a song item this thread did itself while the page was stalled: done already, R40-8; a moment
+      // armed ahead that this thread got to first: the same)
       if (m.item && song?.applied.has(m.item)) break;
+      if (m.item && armedDone.includes(m.item)) break;
+      if (m.item) armed.delete(m.item);
       // The page's beat count as it was when it was said: on here by how long the message took (a
       // page busy for a moment sent it late), glided onto when it's a small step either way (it took
       // no step back under a tenth of a beat, and the wire sat that far ahead of the page for good),

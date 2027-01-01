@@ -1,10 +1,10 @@
 # The LuxDMX show format
 
 A show is one JSON file, usually named `<name>.luxdmx.json`. This document describes format
-version **1.24.0** (1.1.0 specified effects and live pages; 1.2.0 added single cells of pixel
+version **1.25.0** (1.1.0 specified effects and live pages; 1.2.0 added single cells of pixel
 lights in cues, presets, groups and effects, fixture numbers, a cue's own times for colour,
 position and beam, the console's MIDI controls, `settings.recordChanges`, a type's `physical` and
-RDM ids, and new attributes; 1.3.0 added `meta.id`, `meta.changed` and the venues' fuller `kept`; 1.4.0 added a venue's hang, room and focus, `outputs.priority`, `outputs.yield`, a song's `skip` and the set list's saved `orders`; 1.5.0 added `settings.quiet` and a live fader's `whileLocked`; 1.6.0 added a cue's `scene`; 1.7.0 added the designer's `notes` and `settings.notesRun`; 1.8.0 added a song part's own tempo (`sections[].bpm`) and a song cue's fade in counts (`fadeBeats` on a timeline `goto`); 1.9.0 added `meta.client` and `settings.contact`; 1.10.0 added `modes[].laser`; 1.11.0 added `settings.haze`, `settings.autopilot`, the `autopilot`, `energy` and `haze` specials and the `haze` fader; 1.12.0 added `settings.backTime`; 1.13.0 added a cue's `block` and `page` and a light's `purpose`, `position`, `gel`, `circuit` and `notes`. 1.14.0 added `meta.basedOn` (a copy of another show that can take its patch); 1.15.0 added a light's `reversed`; 1.16.0 added a group's `surface`, a light's `pxPerUni` and runs in a picture's frame times (`40*750`); 1.17.0 added pyro: a mode's `pyro`, a cue's `pyro`, the timeline's `pyro` moments and the show's `pyroRuns`, and the set's and a song's MIDI timecode start (`tc`) and the song button's `hold`. 1.18.0 added an FX speed fader's `free`, a timetable row's `night`, `settings.phones`, and reads `settings.strobeMax` as a share of 20 flashes a second. 1.19.0 adds no field: a show with a laser or pyro says so in `requiredFeatures` (`laser`, `pyro`). 1.20.0 reads a missing `settings.strobeMax` as 3 flashes a second (it was no limit), takes `1` for no limit, and adds the `strobe` special. 1.21.0 adds Link's `protos`, a protocol per universe. 1.22.0 adds a pyro run's shot's `cause`. 1.23.0 adds what a take of Rec presses records of the hands: the timeline's `fader`, `flash` and `tempo` moments and an effect item's `hand`. 1.24.0 adds a cue's `spread`, its delay fanned over its lights. A 1.0.0 reader opens newer files and keeps what it doesn't know untouched; a show with
+RDM ids, and new attributes; 1.3.0 added `meta.id`, `meta.changed` and the venues' fuller `kept`; 1.4.0 added a venue's hang, room and focus, `outputs.priority`, `outputs.yield`, a song's `skip` and the set list's saved `orders`; 1.5.0 added `settings.quiet` and a live fader's `whileLocked`; 1.6.0 added a cue's `scene`; 1.7.0 added the designer's `notes` and `settings.notesRun`; 1.8.0 added a song part's own tempo (`sections[].bpm`) and a song cue's fade in counts (`fadeBeats` on a timeline `goto`); 1.9.0 added `meta.client` and `settings.contact`; 1.10.0 added `modes[].laser`; 1.11.0 added `settings.haze`, `settings.autopilot`, the `autopilot`, `energy` and `haze` specials and the `haze` fader; 1.12.0 added `settings.backTime`; 1.13.0 added a cue's `block` and `page` and a light's `purpose`, `position`, `gel`, `circuit` and `notes`. 1.14.0 added `meta.basedOn` (a copy of another show that can take its patch); 1.15.0 added a light's `reversed`; 1.16.0 added a group's `surface`, a light's `pxPerUni` and runs in a picture's frame times (`40*750`); 1.17.0 added pyro: a mode's `pyro`, a cue's `pyro`, the timeline's `pyro` moments and the show's `pyroRuns`, and the set's and a song's MIDI timecode start (`tc`) and the song button's `hold`. 1.18.0 added an FX speed fader's `free`, a timetable row's `night`, `settings.phones`, and reads `settings.strobeMax` as a share of 20 flashes a second. 1.19.0 adds no field: a show with a laser or pyro says so in `requiredFeatures` (`laser`, `pyro`). 1.20.0 reads a missing `settings.strobeMax` as 3 flashes a second (it was no limit), takes `1` for no limit, and adds the `strobe` special. 1.21.0 adds Link's `protos`, a protocol per universe. 1.22.0 adds a pyro run's shot's `cause`. 1.23.0 adds what a take of Rec presses records of the hands: the timeline's `fader`, `flash` and `tempo` moments and an effect item's `hand`. 1.24.0 adds a cue's `spread`, its delay fanned over its lights. 1.25.0 adds a timetable row's `sec` and `count` and `settings.phones.feel`. A 1.0.0 reader opens newer files and keeps what it doesn't know untouched; a show with
 cells says so in `requiredFeatures`, so an older reader refuses it instead of playing it wrong). The TypeScript types in `src/model/types.ts` are the same thing in code.
 
 The format is open: read it, write it, generate it from a script. Nothing in it is encrypted or
@@ -652,6 +652,13 @@ each head by a part of its own range, whichever way that goes. Cues and presets 
   plus `offset` minutes (optional, -720 to 720; negative is before). It moves with the seasons and
   doesn't come on a day the sun doesn't set or rise there. `at` then holds the time it had on the
   day it was set, which is what an app that doesn't know `sun` plays.
+- `sec` (optional, 0 to 59, 1.25.0): the second in the minute the row comes at (`{ "at": "23:59",
+  "sec": 50 }` is 23:59:50); none is on the minute. Not with `sun`. An older app plays the row on
+  its minute.
+- `count` (optional, `true`, 1.25.0): a moment counted down to (midnight): the app shows the last
+  minute counting down and fires the row on its second; a first start doesn't play it as "what
+  should be on now", and a device that slept over it by more than 10 s skips it. An older app plays
+  it as a plain row.
 - `settings.scheduleOff` (optional): `true` switches the timetable off. `settings.schedulePause`
   (optional): ms since 1970; until then nothing plays by the clock (entries that come meanwhile are
   skipped, not played later). Gone once it's over.
@@ -921,7 +928,9 @@ gives, without locking the show: `page` (a live page's id: only that one; none o
 them; a locked show still gives only `lockPage`), `guest` (`true`: a guest phone, the DJ's: no
 machines and no pyro, whatever else is set, and GO doesn't step onto a cue that fires one) and, on
 a guest phone only, `gm`, `blackout`, `fadeOut` (`true`: the Grand master, Blackout, Fade out with
-Release all are on it; none: they aren't). Anything else is dropped. `settings.lockTouch` (optional, `true`): while locked the
+Release all are on it; none: they aren't) and `feel` (1.25.0, `true`: Tempo and Tap, FX speed and
+size, Haze and its level, the Autopilot's energy are on it; none: they aren't. An older app gives
+them to a guest phone as before). Anything else is dropped. `settings.lockTouch` (optional, `true`): while locked the
 keyboard's button keys do nothing, only taps (Space for GO and a held Blackout still work). A page's `locked` is the lock itself; a reader that imports a
 file should open it unlocked. A page with `"go": false` (a staff page of looks) shows no GO or Back:
 its looks are tapped, not stepped through.

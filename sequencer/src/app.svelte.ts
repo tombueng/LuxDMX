@@ -1762,7 +1762,18 @@ class App {
     const shown = next && left <= 60_000 && left > -1 ? { id: next.entry.id, name: actionShort(this.show, next.entry.do), left: Math.max(0, Math.ceil(left / 1000 - 1e-9)), said: countSaid(left), hand: next.hand } : null;
     const was = this.cdShown;
     if (shown?.id !== was?.id || shown?.left !== was?.left || shown?.hand !== was?.hand) this.cdShown = shown;
+    // the last second and a half: armed on the output thread, which does it on the second itself even
+    // when this page is busy then (the page does it too when it gets there; the thread leaves it out)
+    const skip = this.schedSkip;
+    const mine = !hasLocks() || (!!this.outLock && this.outLockFor === this.showId);
+    const arm = next && mine && left > 0 && left <= 1500 && (next.hand || !(skip && skip.id === next.entry.id && next.when <= skip.until)) ? `sched:${next.entry.id}@${next.when}` : null;
+    if (arm !== this.armedKey) {
+      if (this.armedKey) this.thread.disarm(this.armedKey);
+      if (arm && next) this.thread.arm(arm, 'actQuiet', [next.entry.do], left / 1000);
+      this.armedKey = arm;
+    }
   }
+  private armedKey: string | null = null;
   // The timetable switched off, or paused until a time (a party tonight in the room the window
   // show lights). `until` null: on again now.
   setScheduleOn(on: boolean) { this.checkpoint(); if (on) delete this.show.settings.scheduleOff; else this.show.settings.scheduleOff = true; delete this.show.settings.schedulePause; this.markDirty(0); }
@@ -1796,7 +1807,12 @@ class App {
       said = st.running && !st.releasing && l
         ? `${when}: ${l.name} caught up, where it would be by now (${cueLabel(l, st.index)})`
         : `${when}: ${l?.name ?? 'the list'} skipped: it would have ended by now (the laptop was asleep or off)`;
-    } else if (!catchUp && Number.isFinite(due)) this.engine.atMoment(this.engine.now() - Math.max(0, late), () => this.engine.actQuiet(a));
+    } else if (!catchUp && Number.isFinite(due)) {
+      // (with the key it was armed with on the output thread, if it was: done there already, R61-1)
+      const item = this.thread.songItem;
+      this.thread.songItem = `sched:${run.id}@${due}`;
+      try { this.engine.atMoment(this.engine.now() - Math.max(0, late), () => this.engine.actQuiet(a)); } finally { this.thread.songItem = item; }
+    }
     else this.engine.actQuiet(a);
     if (a.do === 'blackout') this.blackout = a.on;          // (the app's own state follows the engine's)
     // the Autopilot (R61-2): a look of its own list the timetable put on holds it like one tapped by

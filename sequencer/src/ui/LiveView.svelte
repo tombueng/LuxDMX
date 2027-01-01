@@ -527,23 +527,28 @@
   // also on a button reached by Tab; Enter presses that one).
   $effect(() => { liveSpace.on = app.view === 'live' && !app.editPage; return () => { liveSpace.on = false; }; });
   let keyToldAt = 0;
-  // A keyboard mashed (R61-5, a guest leaning on the shelf laptop): eight different keys within a
-  // second and a bit are nobody playing. The keys wait while it goes on (and 2.5 s after), and one
+  // A keyboard mashed (R61-5, a guest leaning on the shelf laptop): eight different keys within
+  // two seconds are nobody playing (by when they were pressed, not when the page got to them). The keys wait while it goes on (and 2.5 s after), and one
   // tap puts back what the first of them did: looks kept, Blackout, the haze, effects, the Autopilot.
-  const MASH_KEYS = 8, MASH_MS = 1200, MASH_QUIET_MS = 2500, MASH_GAP_MS = 1500;
-  let keyLog: { code: string; t: number }[] = [], mashTill = 0, keysWere: KeysBefore | null = null;
+  const MASH_KEYS = 8, MASH_MS = 2000, MASH_QUIET_MS = 2500, MASH_GAP_MS = 1500;
+  let keyLog: { code: string; t: number }[] = [], mashTill = 0, mashSaidAt = 0, keysWere: KeysBefore | null = null, mashWere: KeysBefore | null = null;
   function mashed(e: KeyboardEvent): boolean {
-    const t = performance.now();
+    const t = e.timeStamp || performance.now();
     if (e.repeat || ['Shift', 'Control', 'Alt', 'Meta', 'CapsLock'].includes(e.key)) return t < mashTill;
-    if (t < mashTill) { mashTill = t + MASH_QUIET_MS; return true; }
+    if (t < mashTill) { mashTill = t + MASH_QUIET_MS; if (t - mashSaidAt > 5000) sayMash(t); return true; }
     if (!keyLog.length || t - keyLog[keyLog.length - 1].t > MASH_GAP_MS) keysWere = app.keysBefore();
     keyLog = [...keyLog.filter((k) => t - k.t < MASH_MS), { code: e.code, t }];
     if (new Set(keyLog.map((k) => k.code)).size < MASH_KEYS) return false;
-    mashTill = t + MASH_QUIET_MS; keyLog = [];
-    const b = keysWere;
+    mashTill = t + MASH_QUIET_MS; keyLog = []; mashWere = keysWere;
+    sayMash(t);
+    return true;
+  }
+  // (said again every 5 s while the keys go on: the message stays 20 s after they stop)
+  function sayMash(t: number) {
+    mashSaidAt = t;
+    const b = mashWere;
     ui.warn(`Lots of keys at once: somebody on the keyboard? The keys wait until it stops.${app.locked ? '' : ' For a party: the padlock, Lock for a party.'}`, 20000,
       b ? { label: 'Put back what the keys did', run: () => { const said = app.keysPutBack(b); ui.toast(said ? `Put back: ${said}` : 'The keys changed nothing to put back', 5000); } } : undefined);
-    return true;
   }
   function keydown(e: KeyboardEvent) {
     if (app.view !== 'live' || app.editPage || dialogOpen() || isShortcut(e)) return;
