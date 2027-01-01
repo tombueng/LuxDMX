@@ -3118,7 +3118,15 @@ Three more demos come with their own room on the 3D stage:
   says how many fit and puts the rest on the next universe with room (all of them go in, never half
   and a "full"). With an address typed that runs past 512 none go in, and it says where to start. In the fixture list, lights that overlap
   (counted where a big matrix's channels really are) and lights whose last channels run past 512
-  get a ⚠ and a note to select them. Tab never gets stuck: focus that fell to
+  get a ⚠ and a note to select them. Two different lights sharing channels also get a red bar at
+  the top (*PAR 2 shares channels with PAR 1 (channels 5 to 7)*) with **Move PAR 2 to 12** (the
+  next free address; Ctrl+Z takes it back) or **Leave it**. Meanwhile the lights' safety holds on
+  those channels: a channel that is one light's strobe, shutter, mode or program channel, a dimmer,
+  a fog, haze or machine channel keeps that light's own value, never the other light's bytes (a
+  beginner's PAR 2 at 5 used to put full strobe on PAR 1's strobe channel, past the strobe limit).
+  So the strobe limit, the fog limit, a laser's Arm, a winch's height and the pyro rules hold for
+  what goes out on each channel. Two identical lights at one address (one look for both, on
+  purpose) are left as they are and not said. Tab never gets stuck: focus that fell to
   the page goes on in the view you're in.
 - **Universe numbers**: counted from 0 as Art-Net does (Add fixtures, a light's patch). sACN counts
   from 1, so next to the field it says the sACN number too: universe 0 here is sACN universe 1.

@@ -1780,6 +1780,29 @@ whole time (`nice -n 19 ionice -c3`), one e2e worker.
   effect now (the DOM is there, nothing painted yet) and once more a frame later; the test
   checks that folded or not is settled before the page gives up the task (red 3 of 3 before).
 
+## Review 63: a stage lighting class
+
+**Two lights on one channel (R63-1).** Every safety rule worked per light: the strobe limit on a
+light's own strobe channel, the modes at their off, the machines' gate, the fog limit. A channel two
+lights share got the bytes of whichever was patched last, so PAR 2 moved to 5 put its dimmer on PAR
+1's strobe channel and its red on PAR 1's mode channel: 255 on both, past the limit, in every frame.
+Now the one render the page and the output thread both run (engine.ts tick) puts a shared channel
+right after every light is drawn and before the per-light gates (`engine/overlap.ts`): each owner's
+channel there has a safety class (3: fog, haze, a machine's fire or enable, a winch, a mode or
+control channel, a light's own programs, a laser's gated channels; 2: a strobe, a shutter, a dimmer
+with a strobe range; 1: a level, a dimmer or the colours of a light without one; 0: the rest), and
+the owner with the highest class wins the channel with its own value (that light drawn again into a
+buffer of its own: only the lights that win a channel, only when there is an overlap), ties to the
+light patched last as before. The gates after it (machines, winches, fog limit, pyro last) then see
+the owner's value. Deterministic, no memory; the plan is worked out again only when the layout
+changes (a key of addresses and mode ids). Why the owner's own value and not "the lower one": a
+channel that is one light's strobe must carry a value that light's rules made, and the min of two
+levels can flash twice as often as either. Colour on colour, a pan under a colour: left as it was.
+Two identical lights at one address (the same type, mode and address) change nothing and aren't
+said. The wizard's test values (the channel wizard, a light not patched yet) stay on top as before.
+The red bar (`ConnectionBanner`, `overlapPairs`) names the pair, the channels and which safety
+channels keep their own value, with the move to the next free address.
+
 ## Browser extras
 
 - Web MIDI: a cheap MIDI fader box becomes a desk (and covers the old MIDI request, #20). Not on

@@ -37,6 +37,7 @@ import { beatAnchor, beatInParts, type TempoPart } from '../model/tempomap';
 import { DARK, fitLook, renderFixture, level } from './render';
 import { stageMoveOf, type StageMove } from './stageMoves';
 import { EFFECT_MAP, applyFx, hash, paramsOf, runEffect, type EffectDef, type EffectParams, type Target } from './effects';
+import { layoutKey, overlapPlan, type OverlapPlan } from './overlap';
 import { FlashGate, blinkFloor, limitHz, strobeChannelShare, strobeMaxOf } from './flashLimit';
 import { FogDuty, dutyOf, type Duty } from '../model/fogDuty';
 
@@ -1344,6 +1345,20 @@ export class Engine {
       if (!buf) { buf = new Uint8Array(512); frames.set(f.universe, buf); }
       renderFixture(f, m, stage[f.id], buf);
     }
+    // Two lights on one channel (R63-1, engine/overlap.ts): where one of them has a safety channel
+    // there (a strobe, a mode, a dimmer, a machine), that light's own value goes out, never the
+    // other light's bytes. Each light that wins a channel is worked out again on its own, only those.
+    const op = this.overlaps(here, modes);
+    if (op.wins.length) {
+      const own = new Map<number, Uint8Array>();
+      for (const fi of op.lights) {
+        const f = here[fi], m = modes.get(f.id)!;
+        const b = new Uint8Array(m.channels.length);
+        renderFixture(f, m, stage[f.id], b, 0);
+        own.set(fi, b);
+      }
+      for (const w of op.wins) { const buf = frames.get(w.uni); if (buf) buf[w.at] = own.get(w.fi)![w.ch]; }
+    }
     // the channel wizard's test values on top (a fixture that isn't patched yet)
     const ov = this.overlay;
     if (ov) {
@@ -1389,6 +1404,16 @@ export class Engine {
     // (a light not here tonight shows dark: nothing went out to it)
     for (const f of show.fixtures) if (f.absent && stage[f.id]) stage[f.id] = { ...stage[f.id], intensity: 0 };
     return { frames, stage, look };
+  }
+
+  // the patch's shared channels (engine/overlap.ts), worked out again only when the layout changes
+  private overlapKey = '';
+  private overlapWas: OverlapPlan = { wins: [], lights: [] };
+  overlaps(here: Fixture[], modes: Map<string, FixtureMode | undefined>): OverlapPlan {
+    const mo = (i: number) => modes.get(here[i].id);
+    const k = layoutKey(here, mo);
+    if (k !== this.overlapKey) { this.overlapKey = k; this.overlapWas = overlapPlan(here, mo); }
+    return this.overlapWas;
   }
 
   // The fog limit on the wire (R41-5): each fog machine's time with its fog channel above 0 is

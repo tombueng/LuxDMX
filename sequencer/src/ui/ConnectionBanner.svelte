@@ -16,6 +16,7 @@
   import { pixelRun, someNames, uniRanges } from '../model/portCheck';
   import type { Fixture } from '../model/types';
   import { boxPageIsTab, kindOf, SIDE_BY_SIDE } from '../app/platform';
+  import { overlapPairs } from '../engine/overlap';
 
   // (when: app.alarmed. Locked for the service: from the start, the timetable may play into nothing
   // at 09:30; after a restart that picked the show up: once something plays; never in a second tab)
@@ -60,6 +61,26 @@
     const f = app.show.fixtures.find((x) => x.id === id);
     ui.toast(`${f?.name ?? 'It'} is on universe ${to} now, the pixel port (Ctrl+Z takes it back)`, 5000);
   }
+  // Two lights on one channel (R63-1): said loud, with the move that fixes it. The wire is safe
+  // meanwhile (engine/overlap.ts: a strobe, mode or dimmer channel keeps its own light's value), but
+  // one of the two lights won't look right. Two identical lights at one address aren't said.
+  const overlaps = $derived.by(() => {
+    const bad = app.clashing();
+    if (!bad.size) return [];
+    const ls = app.show.fixtures.filter((f) => bad.has(f.id));
+    return overlapPairs(ls, (i) => app.modeOf(ls[i].id)).map((p) => ({ ...p, A: ls[p.a], B: ls[p.b] }));
+  });
+  const overlapKey = $derived(overlaps.map((p) => `${p.A.id}:${p.B.id}:${p.B.address}`).join());
+  let wavedOverlap = $state('');
+  function moveOff(id: string) {
+    const f = app.show.fixtures.find((x) => x.id === id);
+    if (!f) return;
+    const to = app.nextFree(f.universe, app.modeOf(f.id)?.channels.length ?? 1);
+    if (to < 1) return;
+    app.checkpoint(); f.address = to; app.markDirty(0);
+    ui.toast(`${f.name} is at ${to} now, its own channels. Set the light itself to ${to} too (Ctrl+Z takes it back)`, 7000);
+  }
+  const freeFor = (id: string) => { const f = app.show.fixtures.find((x) => x.id === id); return f ? app.nextFree(f.universe, app.modeOf(f.id)?.channels.length ?? 1) : -1; };
   // On stage, something plays, and there's no box at all: a first show looked as if it went out
   const noBox = $derived((void app.bridgeRev, app.output === 'live' && !app.bridges.length && !app.quiet && Object.values(app.status).some((s) => s?.running)));
   // Another window of this browser sends to a box of ours while this one does too (R32-1): the box
@@ -151,6 +172,16 @@
     <span><b>The lights aren't getting this</b>: no LuxDMX box is connected.</span>
     {#if !app.locked}<button class="primary" onclick={() => ui.askBox++}>Connect your box</button>
       <button class="ghost" onclick={() => ui.basics('box')}>Can't find it?</button>{/if}
+  </div>
+{/if}
+{#if overlaps.length && wavedOverlap !== overlapKey}
+  {@const p = overlaps[0]}
+  {@const to = freeFor(p.B.id)}
+  <div class="lost" role="alert" data-testid="overlap">
+    <Icon name="warn" />
+    <span><b>{p.B.name} shares channels with {p.A.name}</b> ({p.from === p.to ? `channel ${p.from}` : `channels ${p.from} to ${p.to}`}{p.uni ? `, universe ${p.uni}` : ''}){overlaps.length > 1 ? `, and ${overlaps.length - 1} more light${overlaps.length > 2 ? 's do' : ' does'} too` : ''}. Both lights would get each other's values there.{p.held.length ? ` So the safety channels keep their own light's value (${p.held.slice(0, 4).join(', ')}): the strobe limit and the modes hold, but ${p.B.name} won't look right until it has channels of its own.` : ''}</span>
+    {#if to > 0 && !app.locked}<button class="primary" onclick={() => moveOff(p.B.id)}>Move {p.B.name} to {to}</button>{/if}
+    <button class="ghost" onclick={() => (wavedOverlap = overlapKey)}>Leave it</button>
   </div>
 {/if}
 {#if app.handedOver}
