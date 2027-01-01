@@ -14,19 +14,18 @@
   import { hhmm, pauseItems } from './schedulePause';
   import type { Widget } from '../model/types';
   import { untrack } from 'svelte';
-  import { dutyOf } from '../model/fogDuty';
+  import { fogDutyIn, strobeMaxIn } from '../model/handout';
   import { kindOf } from '../app/platform';
   import { pointer } from './pointer.svelte';
 
   import { askStrobeMax, strobeHzSaid } from './limits';
-  import { strobeMaxOf } from '../engine/flashLimit';
 
   let { narrow, shown, songAt, fresh, freshNames, onaddnew, onsound, strobes = false }: {
     narrow: boolean; shown: boolean; songAt: number; fresh: Widget[]; freshNames: string; onaddnew: () => void; onsound: () => void; strobes?: boolean;
   } = $props();
   // the strobe limit, on a page with something that strobes (R45-2): every show has one (3 a second
   // unless set), a tap changes it; locked or play only it's only said
-  const strobeLim = $derived(strobeMaxOf(app.show.settings.strobeMax));
+  const strobeLim = $derived(strobeMaxIn(app.show.settings));
 
   // The timeline is playing towards a machine moment (confetti, flames, sparks, CO2) while they're
   // safe: said a minute and a half before it comes, so it isn't a surprise that nothing fires (or
@@ -112,7 +111,7 @@
 {/if}
 {#if app.fogCapped}
   <!-- the fog limit holds a machine at 0 (R41-5): a look, a fog timer or a button asked for more -->
-  {@const d = dutyOf(app.show.settings.fogDuty)}
+  {@const d = fogDutyIn(app.show.settings)}
   <span class="chip nextup shot fogheld" role="status" title="The fog machines may fog {d ? `${d.on} s in any ${d.per / 60} min` : 'only so long'} (Find anything: Fog limit). Whatever asks for more, a look, a fog timer or a button, gets 0 on the wire until some of that time is free again.">
     <Icon name="warn" size={14} />Fog held: {narrow ? 'limit' : 'at its limit'}</span>
 {/if}

@@ -90,7 +90,7 @@ describe('a group as one surface (R39-5)', () => {
     // the file
     const text = serializeShow(app.show);
     expect(JSON.parse(text).formatVersion).toBe(FORMAT_VERSION);
-    expect(FORMAT_VERSION).toBe('1.25.0');
+    expect(FORMAT_VERSION).toBe('1.26.0');
     expect(validate(JSON.parse(text)), JSON.stringify(validate.errors)).toBe(true);
     expect(parseShow(text).groups[0].surface).toEqual(app.show.groups[0].surface);
     // off again
@@ -108,6 +108,6 @@ describe('a group as one surface (R39-5)', () => {
   it('a 1.15.0 file opens as it was, without surfaces', async () => {
     const s = parseShow(JSON.stringify({ format: 'luxdmx-show', formatVersion: '1.15.0', name: 'old', fixtures: [], groups: [{ id: 'g', name: 'G', fixtures: [] }], cueLists: [], effects: [] }));
     expect(s.groups[0].surface).toBeUndefined();
-    expect(JSON.parse(serializeShow(s)).formatVersion).toBe('1.25.0');
+    expect(JSON.parse(serializeShow(s)).formatVersion).toBe('1.26.0');
   });
 });

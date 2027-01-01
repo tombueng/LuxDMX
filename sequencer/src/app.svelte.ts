@@ -71,7 +71,7 @@ import { MusicListener, type MusicState } from './input/audio';
 import { readShow, listMyTypes, saveMyType, setOnBlocked, type ShowMeta } from './store/shows';
 import { type Restored } from './store/backup';
 import { ui, type MenuItem } from './ui/ui.svelte';
-import { dutyOf } from './model/fogDuty';
+import { pinMatches } from './model/pin';
 import { sayCantOpen } from './ui/newerFile';
 import { copyClip, readClip } from './store/clipboard';
 import { mendFixtureType } from './model/mend';
@@ -110,6 +110,7 @@ import { OutputThread } from './output/host.svelte';
 import type { SongMeta } from './output/thread';
 import { type PlayerStatus } from './engine/player';
 import { Bridge, listen } from './output/bridge';
+import { fogDutyIn, handoutFile, handoutOf, HANDOUT_SAID, type Handout } from './model/handout';
 import { LINK, LinkOutput } from './output/link';
 import { deviceLinks, type DeviceLink } from './app/deviceLinks';
 import { RemoteHost } from './remote/host.svelte';
@@ -131,7 +132,7 @@ import * as hazing from './app/haze.svelte';
 import { PyroDesk } from './app/pyro.svelte';
 import { TimecodeIn, TC_QUIET_S } from './app/timecode.svelte';
 import { CLOCK_QUIET_S, isPyro } from './model/pyro';
-import { download, fileName } from './app/files.svelte';
+import { download, fileName, datedName } from './app/files.svelte';
 import { GROUP_FLASH_MAX, HOLD_MS, MAX_FOG } from './app/livePages.svelte';
 export { HOLD_MS, MAX_FOG };
 // how long a play's GO takes to lift a Blackout when its cue has no fade of its own (R51-3)
@@ -1084,8 +1085,9 @@ class App {
     ui.toast('This show is playing in another tab. Close that one first: two tabs would both send to the box', 8000);
     return true;
   }
-  goLive(): boolean { if (this.otherTabPlays()) return false; this.setOutput('live'); return this.output === 'live'; }
+  goLive(): boolean { if (this.handoutRefuses() || this.otherTabPlays()) return false; this.setOutput('live'); return this.output === 'live'; }
   async askOnStage(): Promise<boolean> {
+    if (this.handoutRefuses()) return false;
     if (this.output === 'live') return true;
     if (this.handedOver) return this.takeBack();
     if (this.otherTabPlays()) return false;
@@ -1224,11 +1226,63 @@ class App {
     ui.toast(`Taken back: on stage, fading in over ${TAKE_BACK_S} seconds`, 4000);
     return true;
   }
-  // another window here sending to a box of this show, said in a question about going on stage
+  // another window here sending to a box of this show, said in a question about going on stage;
+  // else other computers the box itself counts (R63-2: another laptop in the room)
   otherSendersSaid() {
     const o = this.senders.on(this.bridges.map((b) => b.host));
-    if (!o.length) return '';
-    return ` Another window in this browser sends to ${o[0].hosts.filter((h) => this.bridges.some((b) => b.host === h)).join(', ')} now${o[0].show ? ` ("${o[0].show}")` : ''}: the box would get both. Hand it over there first.`;
+    if (o.length) return ` Another window in this browser sends to ${o[0].hosts.filter((h) => this.bridges.some((b) => b.host === h)).join(', ')} now${o[0].show ? ` ("${o[0].show}")` : ''}: the box would get both. Hand it over there first.`;
+    const far = this.bridges.flatMap((b) => { const n = this.boxOthers(b); return n > 0 ? [{ b, n }] : []; });
+    if (!far.length) return '';
+    const n = Math.max(...far.map((x) => x.n));
+    return ` ${n === 1 ? 'Another computer sends' : `${n} other computers send`} to ${far.map((x) => this.boxLabel(x.b)).join(', ')} right now (the box says so): it would get both, and the lights flicker between the two. Ask ${n === 1 ? 'that laptop' : 'them'} to press Hand it over first.`;
+  }
+  // ---- a class handout (R63-3, model/handout.ts): plays on the 3D stage only, the limits locked
+  get handout(): Handout | undefined { return handoutOf(this.show.settings); }
+  private handoutRefuses(): boolean {
+    if (!this.handout) return false;
+    ui.toast(HANDOUT_SAID, 7000);
+    return true;
+  }
+  async saveHandout() {
+    const pin = await ui.ask('Save as a class handout', '', { label: "Teacher's PIN (3 to 8 digits)", ok: 'Save the handout', digits: true,
+      check: (x) => (/^\d{3,8}$/.test(x.trim()) ? '' : '3 to 8 digits'),
+      body: "For the students' laptops: the file leaves your box out, plays on the 3D stage only (Add LuxDMX and On stage say so), and the strobe and fog limits can only get stricter. Your PIN ends that on a laptop. Your show here stays as it is. Their files come back with Bring in from another show." });
+    if (pin !== null) this.exportHandout(pin.trim());
+  }
+  // the show as a handout file (no boxes, the limits locked, the teacher's PIN): the show here stays as it is
+  exportHandout(pin: string) {
+    const name = `${datedName(this.show)} handout.luxdmx.json`;
+    download(new Blob([handoutFile(this.fileText(), pin)], { type: 'application/json' }), name);
+    ui.toast(`Saved ${name} in your downloads: hand it out. On the students' laptops it plays on the 3D stage only (no box), and the strobe and fog limits stay as they are now. Your PIN ends that on a laptop. Bring in takes their work back into this show.`, 10000);
+  }
+  // the teacher's PIN ends it on this laptop (the limits stay where they are; loosen them as ever)
+  async endHandout(): Promise<boolean> {
+    const h = this.handout;
+    if (!h) return true;
+    const pin = await ui.ask('End the class handout?', '', { label: "Teacher's PIN", ok: 'End it', pin: true,
+      body: 'With the PIN this show works as any other here: boxes, On stage, the limits. Only for the teacher.' });
+    if (pin === null) return false;
+    if (!pinMatches(h.pin, pin)) { ui.toast("That's not the teacher's PIN: it stays a class handout", 5000); return false; }
+    this.checkpoint();
+    delete this.show.settings.handout;
+    this.markDirty(0);
+    ui.toast('Class handout ended: this show can have a box and go on stage now', 5000);
+    return true;
+  }
+  // R63-2: is this laptop sending to this box now (on stage, or Blind with its frozen look)
+  sendsTo(b: Bridge): boolean {
+    return b.state === 'ready' && !this.quiet && !this.handedOver && !this.boxIs(b.host, 'handed') && (this.output === 'live' || !!this.frozen);
+  }
+  // the other computers sending to a box as the box counts them (this laptop left out while it
+  // sends); 0 when its page doesn't say (older firmware)
+  boxOthers(b: Bridge): number {
+    if (b.senders === null || b.state !== 'ready') return 0;
+    return Math.max(0, b.senders - (this.sendsTo(b) ? 1 : 0));
+  }
+  // the boxes that get frames from this laptop and from another computer at the same time
+  get boxFights(): { b: Bridge; n: number }[] {
+    void this.bridgeRev;
+    return this.bridges.flatMap((b) => (this.sendsTo(b) && this.boxOthers(b) > 0 ? [{ b, n: this.boxOthers(b) }] : []));
   }
   keepOutput() {
     OUTPUT_TAB.set(this.output);
@@ -2068,7 +2122,8 @@ class App {
     this.applyScope();                               // (one box handed over, blind or dark, R43-4)
     this.pyro.gate();
     // (handed over, R32-2: nothing at all, to any box)
-    const silent = this.quiet || this.handedOver || (this.output !== 'live' && !blindOut);
+    // (a class handout, R63-3: nothing to any box, ever, until the teacher's PIN ends it)
+    const silent = this.quiet || this.handedOver || !!this.handout || (this.output !== 'live' && !blindOut);
     const linkDev = this.show.outputs.devices.find((d) => d.host === LINK);
     this.thread.sync(this.engine, this.show, silent, blindOut, this.bridges, linkDev?.proto ?? 'artnet', knownProtos(linkDev?.protos));
     // (nothing from this page reaches a box: the thread serves every one that's there, or nothing goes
@@ -2126,7 +2181,7 @@ class App {
       // (the pyro universes handed to Link from here: a shot counts as fired once it's out, engine/pyro.ts)
       const handed = new Map<number, Uint8Array>(), pu = this.pyro.universes;
       // (a box handed over on its own gets nothing, one blind on its own the look it had, R43-4)
-      if (!this.quiet && !this.handedOver && out) for (const b of this.bridges) { if (this.thread.serves(b) || b.held === 'handed') continue; const o = b.held === 'blind' ? b.heldLook : out; if (!o) continue; for (const [uni, data] of o) { const went = b.send(uni, data, t) as unknown; if (went === true && b.host === LINK && pu.has(uni)) handed.set(uni, data); } }
+      if (!this.quiet && !this.handedOver && !this.handout && out) for (const b of this.bridges) { if (this.thread.serves(b) || b.held === 'handed') continue; const o = b.held === 'blind' ? b.heldLook : out; if (!o) continue; for (const [uni, data] of o) { const went = b.send(uni, data, t) as unknown; if (went === true && b.host === LINK && pu.has(uni)) handed.set(uni, data); } }
       if (out === frames && !this.thread.pyroSends) this.engine.pyro.handed(handed);
       if (this.output === 'live' && !this.quiet) this.lastSent = frames;
       // (what the pictures draw, after the frame has gone out: nothing the screen does comes before it)
@@ -3205,8 +3260,8 @@ class App {
   // channel of the same name, else the one with the same job (`channelMap`), the rest are said; gobos,
   // a second wheel and the program channels by their slot's name, also a brought preset's shared value
   // (this light gets its own where its slot is elsewhere). `lines`: what didn't come over.
-  bringIn(theirs: Show, plan: MergePlan): { lists: number; effects: number; pages: number; made: string; beyond: number; lines: SwapLine[] } {
-    if (this.guest.refuse('lists')) return { lists: 0, effects: 0, pages: 0, made: '', beyond: 0, lines: [] };
+  bringIn(theirs: Show, plan: MergePlan): { lists: number; effects: number; pages: number; songs: number; made: string; beyond: number; lines: SwapLine[] } {
+    if (this.guest.refuse('lists')) return { lists: 0, effects: 0, pages: 0, songs: 0, made: '', beyond: 0, lines: [] };
     this.checkpoint();
     const copy = JSON.parse(JSON.stringify({ ...plan, lights: undefined })) as MergePlan;
     const theirsOf = new Map([...plan.lights.map].map(([t, h]) => [h, theirs.fixtures.find((f) => f.id === t)]));
@@ -3256,7 +3311,7 @@ class App {
     this.thread.showChanged();
     this.engine.refresh();
     this.markDirty(0);
-    return { lists: plan.lists.add.length, effects: plan.effects.add.length, pages: plan.pages.add.length, made, beyond, lines: swapLines(note) };
+    return { lists: plan.lists.add.length, effects: plan.effects.add.length, pages: plan.pages.add.length, songs: plan.songs.add.length, made, beyond, lines: swapLines(note) };
   }
   // A light that becomes another kind (a PAR replaced by a flame projector) gets that kind's name, so
   // "Armed: PAR 4 can fire now" doesn't name a PAR. Another PAR for a PAR keeps its name.
@@ -5396,7 +5451,7 @@ class App {
     const n = this.engine.fogHeld.size;
     if (n === this.fogCapped) return;
     if (n && !this.fogCapped && performance.now() - this.fogHeldSaid > 3000) {
-      const d = dutyOf(this.show.settings.fogDuty);
+      const d = fogDutyIn(this.show.settings);
       this.fogHeldSaid = performance.now();
       if (d) ui.toast(`Fog held back: ${d.on} s in ${d.per % 60 ? `${d.per} s` : `${d.per / 60} min`} is its limit, whatever asks for it (a look too)`, 5000);
     }
@@ -6053,6 +6108,7 @@ class App {
   // (what's wrong with the address, when something is: nothing is added then)
   addDevice(host: string): string | undefined {
     if (this.guest.refuse('boxes')) return 'Guest mode: the boxes stay as the house set them';
+    if (this.handout) { ui.toast(HANDOUT_SAID, 7000); return HANDOUT_SAID; }
     const bad = host === LINK ? undefined : hostProblem(host);
     if (bad) return bad;
     host = cleanHost(host);
@@ -6154,6 +6210,7 @@ class App {
   exportDxf() { return files.exportDxf(this); }
   sayImported(r: QxwReport | MvrReport | { backup: true } | undefined, more = '') { return files.sayImported(this, r, more); }
   importShow(file: File): Promise<QxwReport | MvrReport | { backup: true } | undefined> { return files.importShow(this, file); }
+  openShowLink(hash: string) { return files.openShowLink(this, hash); }
   // The boxes this laptop is using are this room's hardware: a show file names the boxes of the
   // laptop it was made on (a guest's own box at home), and opening it closed the house box, the
   // stage went dark while the top bar said On stage (R32-3). Asked when the file would let go of a
@@ -6175,7 +6232,7 @@ class App {
   openedFrom = new Map<string, { sum: string; changed: string }>();
   sameShowHere(s: Show): Promise<{ id: string; name: string; changed: string; sid?: string } | undefined> { return files.sameShowHere(this, s); }
   plainOf(t: string) { return files.plainOf(this, t); }
-  askSameShow(s: Show, here: { id: string; name: string; changed: string; sid?: string }, notes: string[]): Promise<'both' | 'replace' | 'same' | 'skip'> { return files.askSameShow(this, s, here, notes); }
+  askSameShow(s: Show, here: { id: string; name: string; changed: string; sid?: string }, notes: string[], file = ''): Promise<'both' | 'replace' | 'same' | 'skip'> { return files.askSameShow(this, s, here, notes, file); }
   openMvr(src: Uint8Array | string, name: string): Promise<MvrReport> { return files.openMvr(this, src, name); }
   repaired = false;                 // (what was put right in the file is said: nothing over it)
   sayOpened(more = '') { return files.sayOpened(this, more); }

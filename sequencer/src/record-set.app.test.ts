@@ -264,7 +264,7 @@ describe('R49 format 1.23.0: a take\'s hands in the file', () => {
     const { default: Ajv2020 } = await import('ajv/dist/2020');
     const { serializeShow, parseShow, FORMAT_VERSION } = await import('./model/format');
     const { app } = await song();
-    expect(FORMAT_VERSION).toBe('1.25.0');
+    expect(FORMAT_VERSION).toBe('1.26.0');
     app.selected = ['p1']; const fx = app.addEffect('pulse') ?? app.addEffect('chase');
     const items = [
       { id: 'a', at: 1, lane: 'faders', do: { do: 'fader', fader: 'grand', v: 0, fade: 3 } },

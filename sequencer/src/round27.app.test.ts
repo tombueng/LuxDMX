@@ -303,8 +303,12 @@ describe('R27-2 one show between two laptops', () => {
     const before = app.showId, id = app.show.meta.id;
     const p = app.importShow(file(theirs));
     const q = await answer(ui, 'other');
+    // (and once more, R63-5: it goes over the show here only with a second word)
+    const q2 = await answer(ui, 'ok');
     await p;
     expect(q.body).toMatch(/the file is newer/);
+    expect(q2.title).toBe('Put the file\'s in place of "Tour"?');
+    expect(q2.body).toMatch(/goes into its Versions/);
     expect(app.showId).toBe(before);
     expect(app.show.meta.id).toBe(id);
     expect(app.show.cueLists[0].cues[0].name).toBe('Changed at FOH');
@@ -345,7 +349,7 @@ describe('R27 file format 1.3.0', () => {
     app.saveVenue('House');
     const text = app.fileText();
     const j = JSON.parse(text);
-    expect(j.formatVersion).toBe('1.25.0');
+    expect(j.formatVersion).toBe('1.26.0');
     expect(j.venues.find((v: any) => v.id === a).kept.p['c:q1']).toEqual({ was: { intensity: 1, color: { r: 1, g: 0, b: 0 } }, now: { intensity: 1 } });
     expect(validate(j)).toBe(true);
     const notes: string[] = [];

@@ -214,6 +214,7 @@
       ...(app.devicePages.length ? [{ heading: 'Their own pages (a new tab)' }, ...app.devicePages.map((d) => ({ label: d.name, sub: linkSaid(d), href: d.url, icon: 'external' }))] : []),
       { heading: 'Files and paper' },
       { label: 'Save the show as a file', icon: 'download', keys: 'Ctrl+Shift+S', run: () => app.exportShow() },
+      ...(!app.locked && !app.handout ? [{ label: 'Save as a class handout (no box, limits locked)…', icon: 'download', run: () => void app.saveHandout() }] : []),
       ...(!app.locked ? [{ label: 'Versions of this show (what changed, go back)…', icon: 'clock', run: () => (ui.modal = 'versions') }, { label: `Notes (the designer's)${app.show.notes?.some((n) => !n.done) ? `: ${app.show.notes.filter((n) => !n.done).length} open` : ''}…`, icon: 'note', keys: 'Alt+N', run: () => (ui.modal = 'notes') }] : []),
       ...(canShareFiles ? [{ label: 'Send the show to another device…', icon: 'upload', run: () => void app.shareShow() }] : []),
       { label: 'Print the patch (addresses, DIP switches)', icon: 'printer', run: () => { if (!app.printPatch()) ui.toast('The browser blocked the new tab: allow popups for this page'); } },
@@ -289,6 +290,7 @@
   <!-- (guest mode on: said all the time, a tap ends it, R32-4) -->
   {#if app.guest.state && app.playOnly}<button class="chip orange guestchip" onclick={() => void app.guest.end()} title="Play only: {app.guest.canSay()}. For the person in charge: click to end it{app.guest.state.pin ? ' (with the PIN)' : ''}."><Icon name="lock" size={12} />Play only</button>
   {:else if app.guest.state}<button class="chip orange guestchip" onclick={() => void app.guest.end()} title="Guest mode: {app.guest.canSay()}. Click to end it: “{app.guest.state.label}” comes back{app.guest.state.pin ? ' (with the house PIN)' : ''}."><Icon name="lock" size={12} />Guest</button>{/if}
+  {#if app.handout}<button class="chip orange guestchip" data-testid="handout-chip" onclick={() => void app.endHandout()} title="A class handout: it plays on the 3D stage only, no box; the strobe and fog limits stay as the teacher set them. For the teacher: click to end it with the PIN."><Icon name="lock" size={12} />Class handout</button>{/if}
   {#if ownChip}<button class="chip own" onclick={() => myOwnShow()} title="An empty stage and These are my lights: say what lights you have, the app makes the show. The demo stays under Shows."><Icon name="plus" size={13} /><span class="olong">Start my own show</span><span class="oshort">My show</span></button>{/if}
   <div class="modes" role="tablist" aria-label="Mode" use:tablist>
     {#if !app.playOnly}<button role="tab" aria-label="Program" aria-selected={app.view === 'program'} class:cur={app.view === 'program'} onclick={(e) => pickView('program', e)}><Icon name="program" /><span class="lbl">Program</span></button>{/if}

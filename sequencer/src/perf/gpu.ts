@@ -8,8 +8,10 @@ const SOFT = /swiftshader|llvmpipe|softpipe|software|basic render/i;
 // Chips that draw the 3D stage, but slowly enough to take the computer with them (R52-2): a
 // Raspberry Pi's (V3D, VideoCore), cheap tablets' (Mali-400/450, Mali-T6xx..T8xx, Mali-G31/G51/G52,
 // older Adreno, PowerVR), Intel's older built-in ones (HD Graphics up to 4000, the Atom/Celeron ones,
-// GMA). A hint for where a new show starts, never a lock: the 3D button is always there.
-const WEAK = /\bV3D\b|VideoCore|Mali-[34]\d\d\b|Mali-T[678]\d\d|Mali-G(31|51|52)\b|Adreno \(TM\) ([2-4]\d\d|50\d|51\d|610)\b|PowerVR (SGX|Rogue GE8)|GMA \d|Ironlake|Sandybridge|Sandy Bridge|Ivybridge|Ivy Bridge|Bay ?Trail|\(BYT\)/i;
+// GMA), and the usual school Chromebooks' (R63-9: UHD Graphics 600/605 and the N4500's "UHD Graphics (JSL)",
+// Mali-G72/G76 in MediaTek ones, PowerVR Rogue GX6250). A hint for where a new show starts, never a
+// lock: the 3D button is always there, and the 3D stage draws as it does everywhere once it's on.
+const WEAK = /\bV3D\b|VideoCore|Mali-[34]\d\d\b|Mali-T[678]\d\d|Mali-G(31|51|52|72|76)\b|Adreno \(TM\) ([2-4]\d\d|50\d|51\d|610)\b|PowerVR (SGX|Rogue GE8|Rogue GX6)|UHD Graphics 60[05]\b|UHD Graphics \(JSL\)|GMA \d|Ironlake|Sandybridge|Sandy Bridge|Ivybridge|Ivy Bridge|Bay ?Trail|\(BYT\)/i;
 export function weakName(n: string): boolean {
   if (WEAK.test(n)) return true;
   // Intel HD Graphics: no number (the first ones, Bay Trail), 2000..4000, the Atom/Celeron 400/405/500/505

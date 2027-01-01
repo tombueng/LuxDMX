@@ -37,8 +37,10 @@ import { beatAnchor, beatInParts, type TempoPart } from '../model/tempomap';
 import { DARK, fitLook, renderFixture, level } from './render';
 import { stageMoveOf, type StageMove } from './stageMoves';
 import { EFFECT_MAP, applyFx, hash, paramsOf, runEffect, type EffectDef, type EffectParams, type Target } from './effects';
-import { FlashGate, blinkFloor, limitHz, strobeChannelShare, strobeMaxOf } from './flashLimit';
-import { FogDuty, dutyOf, type Duty } from '../model/fogDuty';
+import { layoutKey, overlapPlan, type OverlapPlan } from './overlap';
+import { fogDutyIn, strobeMaxIn } from '../model/handout';
+import { FlashGate, blinkFloor, limitHz, strobeChannelShare } from './flashLimit';
+import { FogDuty, type Duty } from '../model/fogDuty';
 
 // fog, haze and the effect machines (FOGGY): highest wins across lists, like a level (a haze list
 // runs all night whatever the moods say; two lists firing confetti fire it)
@@ -457,6 +459,11 @@ export class Engine {
     this.jumped.delete(id);
     // (any way onto a cue but a GO press, a follow of a GO'd list: no pyro from this list until a GO)
     this.pyroLists.delete(id);
+    // (a list that lets the others go as it starts, R63-4: those started before this moment fade out
+    // in their release time; lists started at the same moment, a song's first cues, stay)
+    const now = this.now(), starting = !this.players.get(id)?.running || this.isReleasing(id);
+    if (starting) this.startedAt.set(id, now);
+    if (starting && l.solo) for (const [o, p] of this.players) if (o !== id && p.running && !this.isReleasing(o) && (this.startedAt.get(o) ?? -Infinity) < now) this.release(o);
     this.wake(id);
     const cue = this.player(id).jump(l, i, this.now(), this.presetMap(), ++this.seq, fade, this.lastStage, exact, this.fxLights(), this.getShow().presets, asPlay, undefined, () => this.litElsewhere(id));
     // Actions can start lists whose cues start lists: a few levels deep is a show, more is a loop.
@@ -470,6 +477,7 @@ export class Engine {
     if (actions === 'safe') this.jumped.add(id);
   }
   private safe = 0;
+  private readonly startedAt = new Map<string, number>();   // (when each list last started: solo lists, R63-4)
   // who starts a song a cue asks for (the page's engine only: the output thread's has none)
   onSong?: (a: Extract<CueAction, { do: 'song' }>) => void;
   // a list that only fires machines or puffs fog (a confetti shot, sparks, a fog burst): not on a jump
@@ -1206,7 +1214,7 @@ export class Engine {
     }
     this.lastStage = last;
     // the strobe limit in flashes a second (and the living room's slow flicker; Infinity: none)
-    const flashHz = limitHz(strobeMaxOf(show.settings.strobeMax), this.gentle > 0 ? GENTLE_STROBE : undefined);
+    const flashHz = limitHz(strobeMaxIn(show.settings), this.gentle > 0 ? GENTLE_STROBE : undefined);
 
     // The live layer (held flash and fog buttons) wins, on pixel cells too.
     const liveNow = this.liveAt(now);
@@ -1344,6 +1352,20 @@ export class Engine {
       if (!buf) { buf = new Uint8Array(512); frames.set(f.universe, buf); }
       renderFixture(f, m, stage[f.id], buf);
     }
+    // Two lights on one channel (R63-1, engine/overlap.ts): where one of them has a safety channel
+    // there (a strobe, a mode, a dimmer, a machine), that light's own value goes out, never the
+    // other light's bytes. Each light that wins a channel is worked out again on its own, only those.
+    const op = this.overlaps(here, modes);
+    if (op.wins.length) {
+      const own = new Map<number, Uint8Array>();
+      for (const fi of op.lights) {
+        const f = here[fi], m = modes.get(f.id)!;
+        const b = new Uint8Array(m.channels.length);
+        renderFixture(f, m, stage[f.id], b, 0);
+        own.set(fi, b);
+      }
+      for (const w of op.wins) { const buf = frames.get(w.uni); if (buf) buf[w.at] = own.get(w.fi)![w.ch]; }
+    }
     // the channel wizard's test values on top (a fixture that isn't patched yet)
     const ov = this.overlay;
     if (ov) {
@@ -1377,7 +1399,7 @@ export class Engine {
     }
     this.keepOrphans(show, modes, frames, kin);
     // the fog machines' share of the time on the wire, whatever asked for the fog (R41-5)
-    this.fogCap(here, modes, frames, dutyOf(show.settings.fogDuty), now);
+    this.fogCap(here, modes, frames, fogDutyIn(show.settings), now);
     // pyro last of all: its nodes' channels are the protocol's, whatever a look, an effect, a flash,
     // the channel wizard or a light patched on top put there (engine/pyro.ts, model/pyro.ts writeNode)
     this.pyroFrame(now);
@@ -1389,6 +1411,16 @@ export class Engine {
     // (a light not here tonight shows dark: nothing went out to it)
     for (const f of show.fixtures) if (f.absent && stage[f.id]) stage[f.id] = { ...stage[f.id], intensity: 0 };
     return { frames, stage, look };
+  }
+
+  // the patch's shared channels (engine/overlap.ts), worked out again only when the layout changes
+  private overlapKey = '';
+  private overlapWas: OverlapPlan = { wins: [], lights: [] };
+  overlaps(here: Fixture[], modes: Map<string, FixtureMode | undefined>): OverlapPlan {
+    const mo = (i: number) => modes.get(here[i].id);
+    const k = layoutKey(here, mo);
+    if (k !== this.overlapKey) { this.overlapKey = k; this.overlapWas = overlapPlan(here, mo); }
+    return this.overlapWas;
   }
 
   // The fog limit on the wire (R41-5): each fog machine's time with its fog channel above 0 is
@@ -1671,7 +1703,7 @@ export class Engine {
     // (the strobe limit and the living room cap hold for effects that flash the level too: the Strobe
     // effect flashed 8 times a second with the limit at 0, review 14. At 0 they don't run at all;
     // else they flash at most the limit's share of FLASH_HZ)
-    const fxHz = limitHz(strobeMaxOf(show.settings.strobeMax), this.gentle > 0 ? GENTLE_STROBE : undefined);
+    const fxHz = limitHz(strobeMaxIn(show.settings), this.gentle > 0 ? GENTLE_STROBE : undefined);
     let beat: 'on' | 'gliding' | 'off' = 'on';
     const lastMove = this.fxMoves.length ? this.fxMoves[this.fxMoves.length - 1].n : 0;
     for (const { e, def, p, f, setup: { targets, where, turn, p: { speed: own } } } of run) {

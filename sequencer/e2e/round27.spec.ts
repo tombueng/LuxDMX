@@ -183,6 +183,8 @@ test('one show between two laptops: the day in the file name; the same file open
   ask = page.getByRole('dialog', { name: '"Tour" is here already' });
   await expect(ask).toContainText('the file is newer');
   await ask.getByRole('button', { name: 'Replace it' }).click();
+  // (a second word before it goes over the show here, R63-5)
+  await page.getByRole('dialog', { name: 'Put the file\'s in place of "Tour"?' }).getByRole('button', { name: 'Replace it' }).click();
   await expect(page.locator('.top .show .name')).toHaveText('Tour');
   expect(await count()).toBe(n0 + 1);
   expect(await page.evaluate(() => { const a = (window as any).__luxdmx; return [a.show.meta.id, a.show.cueLists[0].cues[0].name]; })).toEqual([id, 'From FOH']);

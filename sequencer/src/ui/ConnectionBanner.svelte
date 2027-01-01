@@ -16,6 +16,7 @@
   import { pixelRun, someNames, uniRanges } from '../model/portCheck';
   import type { Fixture } from '../model/types';
   import { boxPageIsTab, kindOf, SIDE_BY_SIDE } from '../app/platform';
+  import { overlapPairs } from '../engine/overlap';
 
   // (when: app.alarmed. Locked for the service: from the start, the timetable may play into nothing
   // at 09:30; after a restart that picked the show up: once something plays; never in a second tab)
@@ -60,12 +61,35 @@
     const f = app.show.fixtures.find((x) => x.id === id);
     ui.toast(`${f?.name ?? 'It'} is on universe ${to} now, the pixel port (Ctrl+Z takes it back)`, 5000);
   }
+  // Two lights on one channel (R63-1): said loud, with the move that fixes it. The wire is safe
+  // meanwhile (engine/overlap.ts: a strobe, mode or dimmer channel keeps its own light's value), but
+  // one of the two lights won't look right. Two identical lights at one address aren't said.
+  const overlaps = $derived.by(() => {
+    const bad = app.clashing();
+    if (!bad.size) return [];
+    const ls = app.show.fixtures.filter((f) => bad.has(f.id));
+    return overlapPairs(ls, (i) => app.modeOf(ls[i].id)).map((p) => ({ ...p, A: ls[p.a], B: ls[p.b] }));
+  });
+  const overlapKey = $derived(overlaps.map((p) => `${p.A.id}:${p.B.id}:${p.B.address}`).join());
+  let wavedOverlap = $state('');
+  function moveOff(id: string) {
+    const f = app.show.fixtures.find((x) => x.id === id);
+    if (!f) return;
+    const to = app.nextFree(f.universe, app.modeOf(f.id)?.channels.length ?? 1);
+    if (to < 1) return;
+    app.checkpoint(); f.address = to; app.markDirty(0);
+    ui.toast(`${f.name} is at ${to} now, its own channels. Set the light itself to ${to} too (Ctrl+Z takes it back)`, 7000);
+  }
+  const freeFor = (id: string) => { const f = app.show.fixtures.find((x) => x.id === id); return f ? app.nextFree(f.universe, app.modeOf(f.id)?.channels.length ?? 1) : -1; };
   // On stage, something plays, and there's no box at all: a first show looked as if it went out
   const noBox = $derived((void app.bridgeRev, app.output === 'live' && !app.bridges.length && !app.quiet && Object.values(app.status).some((s) => s?.running)));
   // Another window of this browser sends to a box of ours while this one does too (R32-1): the box
   // gets both, the lights flicker between the two shows or mix. Only this browser is seen (app/boxShare).
   const sendsHere = $derived((void app.bridgeRev, !app.handedOver && !app.quiet && (app.output === 'live') && app.bridges.some((b) => b.state === 'ready')));
   const rivals = $derived(sendsHere ? app.senders.on(app.bridges.filter((b) => b.state === 'ready').map((b) => b.host)) : []);
+  // R63-2: another computer sends to a box this laptop sends to (the box counts them); not while the
+  // window bar above says it's another window of this browser (that one names it)
+  const fights = $derived((void app.bridgeRev, void app.output, void app.handedOver, rivals.length ? [] : app.boxFights));
   const boxName = (h: string) => { const b = app.bridges.find((x) => x.host === h); return b ? nameOf(b) : h; };
   async function takeIt(tab: string) {
     if (await ui.confirm('Take the box from the other window?', 'It hands the box over and sends nothing from then on (it says so on its screen). The lights get only what you do here.', 'Take it', false)) app.senders.askToLetGo(tab);
@@ -153,6 +177,16 @@
       <button class="ghost" onclick={() => ui.basics('box')}>Can't find it?</button>{/if}
   </div>
 {/if}
+{#if overlaps.length && wavedOverlap !== overlapKey}
+  {@const p = overlaps[0]}
+  {@const to = freeFor(p.B.id)}
+  <div class="lost" role="alert" data-testid="overlap">
+    <Icon name="warn" />
+    <span><b>{p.B.name} shares channels with {p.A.name}</b> ({p.from === p.to ? `channel ${p.from}` : `channels ${p.from} to ${p.to}`}{p.uni ? `, universe ${p.uni}` : ''}){overlaps.length > 1 ? `, and ${overlaps.length - 1} more light${overlaps.length > 2 ? 's do' : ' does'} too` : ''}. Both lights would get each other's values there.{p.held.length ? ` So the safety channels keep their own light's value (${p.held.slice(0, 4).join(', ')}): the strobe limit and the modes hold, but ${p.B.name} won't look right until it has channels of its own.` : ''}</span>
+    {#if to > 0 && !app.locked}<button class="primary" onclick={() => moveOff(p.B.id)}>Move {p.B.name} to {to}</button>{/if}
+    <button class="ghost" onclick={() => (wavedOverlap = overlapKey)}>Leave it</button>
+  </div>
+{/if}
 {#if app.handedOver}
   <div class="lost handed" role="status" data-testid="handed-over">
     <Icon name="link" />
@@ -166,6 +200,14 @@
     <span><b>Another window sends to {o.hosts.filter((h) => app.bridges.some((b) => b.host === h)).map(boxName).join(', ')} too</b>{o.show ? ` ("${o.show}")` : ''}: the box gets both, the lights flicker between the two or mix. One of them has to let go.</span>
     <button class="primary" onclick={() => app.handOver()}>Hand it over</button>
     <button onclick={() => void takeIt(o.tab)}>Take it</button>
+  </div>
+{/each}
+{#each fights as { b, n } (b.host)}
+  <!-- R63-2: the box itself counts another computer sending (a second laptop in the room) -->
+  <div class="lost" role="alert" data-testid="box-senders">
+    <Icon name="warn" />
+    <span><b>{n === 1 ? 'Another laptop is' : `${n} other computers are`} also sending to {nameOf(b)}</b>: the box gets both, {b.srcStatus === 2 ? 'it mixes them (the brighter wins)' : 'the lights flicker between the two'}. Only one may send. To let {n === 1 ? 'the other one' : 'another'} have the lights, hand it over here: this laptop stops sending and you keep working on the stage here. To keep them, ask {n === 1 ? 'the other laptop' : 'the others'} to press Hand it over (it says the same there). Blind isn't enough: it still sends the look it froze.</span>
+    <button class="primary" onclick={() => (app.oneBoxes.length > 1 ? void app.setBoxScope(b.host, 'handed', true) : app.handOver())}>Hand it over</button>
   </div>
 {/each}
 {#each moved as { b, to } (b.host)}

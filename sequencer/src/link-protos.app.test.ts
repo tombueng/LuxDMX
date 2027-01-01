@@ -38,7 +38,7 @@ it('kept in the file, and what can\'t be right left out', () => {
   const back = parseShow(serializeShow(s), notes);
   expect(back.outputs.devices[0].protos).toEqual({ 3: 'sacn', 5: 'both' });
   expect(notes.join(' ')).toMatch(/Universe 4: Link's protocol/);
-  expect(JSON.parse(serializeShow(back)).formatVersion).toBe('1.25.0');
+  expect(JSON.parse(serializeShow(back)).formatVersion).toBe('1.26.0');
   const none: any = emptyShow(); none.outputs.devices = [{ host: 'link', protos: 'sacn' }];
   expect(parseShow(serializeShow(none)).outputs.devices[0].protos).toBeUndefined();
 });

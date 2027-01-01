@@ -37,8 +37,8 @@ describe('unknown fields survive edits (R43-6)', () => {
 describe('laser and pyro are required features (R43-7)', () => {
   it('a show with a laser says so; an app that knows only cells refuses it; one without has none', async () => {
     const { serializeShow, parseShow, emptyShow, usedFeatures, KNOWN_FEATURES, FORMAT_VERSION } = await import('./model/format');
-    expect(FORMAT_VERSION).toBe('1.25.0');
-    expect(KNOWN_FEATURES).toEqual(['cells', 'laser', 'pyro']);
+    expect(FORMAT_VERSION).toBe('1.26.0');
+    expect(KNOWN_FEATURES).toEqual(['cells', 'laser', 'pyro', 'handout']);
     const s = emptyShow('Lasers');
     s.fixtureTypes = [{ id: 'user:las', manufacturer: 'M', model: 'L', source: 'user', modes: [{ name: '4', laser: true, channels: [{ name: 'Mode', attr: 'intensity' }] }] }] as never;
     s.fixtures = [{ id: 'l1', name: 'Laser', typeId: 'user:las', mode: '4', universe: 0, address: 1, x: 0.5, y: 0.5 }];

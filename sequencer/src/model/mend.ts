@@ -1,6 +1,7 @@
 // Mending what a show file holds (format.ts reads it, upgrades it, then hands it here): anything
 // missing filled in without touching what's there, what can't be used mended or left out, and
 // notes in plain words on what was. Also for a cue pasted from the clipboard (mendPastedCue).
+import { mendHandout } from './handout';
 import { cleanShots, PYRO_PROTOCOL } from './pyro';
 import { cleanRuns } from './pyroRuns';
 import { cleanBright } from './beamMatch';
@@ -320,6 +321,8 @@ function mendSettings(st: Obj, note: Note) {
   if (st.strobeMax !== undefined && !(typeof st.strobeMax === 'number' && st.strobeMax >= 0 && st.strobeMax <= 1)) delete st.strobeMax;
   // (a fog limit: seconds in a window of a minute to an hour; anything else, the default)
   if (st.fogDuty !== undefined && !(isObj(st.fogDuty) && typeof st.fogDuty.on === 'number' && st.fogDuty.on >= 0 && st.fogDuty.on <= 600 && typeof st.fogDuty.per === 'number' && st.fogDuty.per >= 60 && st.fogDuty.per <= 3600)) delete st.fogDuty;
+  // a class handout's lock (1.26.0, R63-3): a broken one goes, a good one holds the show's own limits to it
+  mendHandout(st as Show['settings']);
   // (the hazers' level and limit, 1.11.0: a number out of range goes, the default takes its place)
   if (st.haze !== undefined) {
     if (!isObj(st.haze)) delete st.haze;
@@ -713,6 +716,7 @@ function mendList(l: Obj, note: Note) {
   fixNum(l, 'bpm', 20, 300, where, note);
   if (l.play !== undefined && typeof l.play !== 'boolean') delete l.play;
   if (l.markMoves !== undefined && typeof l.markMoves !== 'boolean') delete l.markMoves;
+  if (l.solo !== undefined && l.solo !== true) delete l.solo;
   fixNum(l, 'markDelay', 0, 60, where, note);
   if (l.record !== undefined && l.record !== 'changes' && l.record !== 'looks') delete l.record;
   if (l.color !== undefined && typeof l.color !== 'string') delete l.color;

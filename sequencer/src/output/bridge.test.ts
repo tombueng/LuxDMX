@@ -130,4 +130,24 @@ describe('an address the browser can\'t open', () => {
     expect(new Bridge('DMX-Gateway.local', () => {}).origin).toBe('http://dmx-gateway.local');
     expect(new Bridge('localhost:8276', () => {}).origin).toBe('http://localhost:8276');
   });
+
+  // R63-2: the box's count of senders, as a box page that passes it on says it
+  it('the senders the box counts: kept when well-formed, said once per change, forgotten when its socket drops', () => {
+    vi.stubGlobal('open', () => ({ closed: false, postMessage: vi.fn(), close() { this.closed = true; } }));
+    let changes = 0;
+    const b = new Bridge('h', () => { changes++; });
+    b.open();
+    b.handle({ type: 'ready', name: 'x' });
+    expect(b.senders).toBeNull();
+    const c0 = changes;
+    b.handle({ type: 'senders', n: 2, status: 1 });
+    expect([b.senders, b.srcStatus, changes - c0]).toEqual([2, 1, 1]);
+    b.handle({ type: 'senders', n: 2, status: 1 });
+    expect(changes - c0).toBe(1);                              // (the same again: nothing to draw)
+    b.handle({ type: 'senders', n: 'lots', status: 9 });
+    expect([b.senders, b.srcStatus]).toEqual([null, 0]);
+    b.handle({ type: 'senders', n: 1, status: 0 });
+    b.handle({ type: 'status', ws: 'closed' });
+    expect(b.senders).toBeNull();
+  });
 });

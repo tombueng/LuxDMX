@@ -1780,6 +1780,88 @@ whole time (`nice -n 19 ionice -c3`), one e2e worker.
   effect now (the DOM is there, nothing painted yet) and once more a frame later; the test
   checks that folded or not is settled before the page gives up the task (red 3 of 3 before).
 
+## Review 63: a stage lighting class
+
+**Two lights on one channel (R63-1).** Every safety rule worked per light: the strobe limit on a
+light's own strobe channel, the modes at their off, the machines' gate, the fog limit. A channel two
+lights share got the bytes of whichever was patched last, so PAR 2 moved to 5 put its dimmer on PAR
+1's strobe channel and its red on PAR 1's mode channel: 255 on both, past the limit, in every frame.
+Now the one render the page and the output thread both run (engine.ts tick) puts a shared channel
+right after every light is drawn and before the per-light gates (`engine/overlap.ts`): each owner's
+channel there has a safety class (3: fog, haze, a machine's fire or enable, a winch, a mode or
+control channel, a light's own programs, a laser's gated channels; 2: a strobe, a shutter, a dimmer
+with a strobe range; 1: a level, a dimmer or the colours of a light without one; 0: the rest), and
+the owner with the highest class wins the channel with its own value (that light drawn again into a
+buffer of its own: only the lights that win a channel, only when there is an overlap), ties to the
+light patched last as before. The gates after it (machines, winches, fog limit, pyro last) then see
+the owner's value. Deterministic, no memory; the plan is worked out again only when the layout
+changes (a key of addresses and mode ids). Why the owner's own value and not "the lower one": a
+channel that is one light's strobe must carry a value that light's rules made, and the min of two
+levels can flash twice as often as either. Colour on colour, a pan under a colour: left as it was.
+Two identical lights at one address (the same type, mode and address) change nothing and aren't
+said. The wizard's test values (the channel wizard, a light not patched yet) stay on top as before.
+The red bar (`ConnectionBanner`, `overlapPairs`) names the pair, the channels and which safety
+channels keep their own value, with the move to the next free address.
+
+**Two laptops on one box (R63-2).** The firmware counts senders per IP and protocol
+(`activeSenderCount`, the WS frames from a browser too) and puts the count and `srcStatus` (1
+fight, 2 merge) in bytes 12 and 13 of the status frame it pushes to every /ws client ten times a
+second. The bridge page threw that frame away. The app side: `Bridge.senders` / `srcStatus` from a
+`{type:'senders', n, status}` message (posted by the bridge page when either changes; null again
+when its socket drops), `app.sendsTo(b)` (this laptop sends to it: live or Blind with a frozen
+look, not quiet, not handed over), `app.boxOthers(b)` (the count without this laptop while it
+sends), `app.boxFights` for the red bar on both laptops, and `otherSendersSaid` for the *Send to
+the stage?* and Take it back questions. The firmware page itself (repo `src/pages/bridge.html`) is
+outside this app's tree and unchanged this round: the change it needs is the one in
+`test/fixtures/bridge-senders.html` (a copy of it with the status frame passed on, a dozen lines),
+which the fake box serves after `/fw?senders=1` so the e2e runs it; `/ws/test {senders, srcStatus}`
+sets what the fake's status frame says, else it counts its sockets that sent a frame in 5 s. An
+older box page never posts it, `senders` stays null and nothing is said.
+
+**A class handout (R63-3).** The teacher's box travelled in every student's file and a student
+could lift the strobe limit. The rule, kept simple: one file marked as a handout, `settings.handout`
+(`model/handout.ts`: the teacher's PIN as a hash, and the strobe and fog limits it was saved with,
+never looser than the defaults). While a show has it: `addDevice`, `goLive` and `askOnStage`
+refuse with one sentence, `tick` is silent (nothing to the output thread, nothing from the page), the
+engine holds the stricter of the show's and the lock's limits (`strobeMaxIn`, `fogDutyIn`, also
+used by Live's chips and the fog buttons), the limit dialogs refuse looser values, and mend clamps a
+file's own limits to the lock (a lock that isn't whole goes, it can't be checked). `handout` is a
+required feature (1.26.0), so an older app refuses the file. `endHandout` asks for the PIN and
+deletes the lock. It's staff-proofing like the service lock, not security: the file can be edited.
+The haze limit isn't in the lock (the haze button's top only gets stricter while it's a handout).
+
+**Class work into one show (R63-4, R63-5).** Every group's file is the template's show (same
+`meta.id`, same list ids), so Bring in brought the template's 10 looks again with each group's 3
+and the template's effects renamed once per group. Now in `planMerge` (model/bring.ts): an effect
+with the same name and the same content (after the light map) is the one here (`effects.reused`);
+`pick.onlyNew` (the dialog ticks it when `sameRoots`: the same show id or shared list ids) leaves out
+a cue whose id is in the list here of that id or name with the same content, and a list with nothing
+new; a song's or button's way to such a cue goes to the one here (`cueTo`). `pick.songs` brings songs
+of their set (`songsOf`): the lists, effects and groups their items need come along, items are
+remapped (lanes, cue actions, effect bars, a group fader, a flash, pyro shots) or left out and
+counted, and `mergeInto` appends them to the set. `pick.solo` sets the new list setting `solo`: in
+`Engine.jumpTo` a list that starts releases the lists started before this engine moment
+(`startedAt`), the same call in the output thread's engine, so the page and the wire agree; lists
+started in the same moment stay. Opening a file: Keep both names the copy after the file
+(`keepBothName`), the question names the file, and Replace asks a second time.
+
+**Smaller ones (R63-8, R63-9, R63-12).** The opening demo whose song is blocked swaps to a copy on
+the demo beat (`songLater`): `replaceShowNow` ended the intro, and the old copy was deleted before
+anything else, which took long enough that the intro and the *Start my own show* chip never came
+back. Now the intro goes on if it was on, Undo is forgotten and `DEMO_SHOW` set before anything
+looks, and the old copy goes last. `perf/gpu.ts` counts the usual school Chromebook chips as weak
+(UHD Graphics 600/605, JSL, Mali-G72/G76, PowerVR GX6): only where a new show starts, 2D or 3D, the
+3D stage itself draws as before. The output strip says *Blackout: nothing lit* during Blackout: its
+*Sending* went by any channel above 0, and colours and positions still go out then.
+
+**A show as a link (R63-10).** `model/showLink.ts`: the file's JSON without boxes, deflated with
+fflate (already here for zips) into base64url after `#show=`. The class template from the review was
+22 KB of JSON and 2.8 KB as a link, so a QR code (qrcode-generator, as the phone remote's, level L,
+up to 2900 characters) fits a small show; a bigger one gets the link only, said. `App.svelte` reads
+the hash once and on hashchange, cleans the address, sets `OPENED` (the first visit's demo mustn't
+start over it) and opens it through `importShow` as a file (the same-show question included).
+Locked or play only: it opens nothing, said. The hash never reaches a server.
+
 ## Browser extras
 
 - Web MIDI: a cheap MIDI fader box becomes a desk (and covers the old MIDI request, #20). Not on

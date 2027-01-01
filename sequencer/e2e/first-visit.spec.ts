@@ -145,3 +145,27 @@ test('data saver on: the demo plays on the demo beat at once, no song comes down
   await expect(shows.getByRole('group', { name: 'Demo songs for offline' })).toContainText('mobile or data-saving connection', { timeout: 30000 });
   expect(net.asked).toEqual([]);
 });
+
+test('R63-8 a school filter blocks the demo\'s song: the demo swaps to the demo beat, the intro stays with its button, and the chip is there after it', async ({ page }) => {
+  test.setTimeout(150_000);
+  await asVisitor(page);
+  const net = await slowSong(page);
+  await page.goto('/');
+  await expect(intro(page)).toBeVisible({ timeout: 60000 });
+  await expect.poll(() => net.waiting(), { timeout: 20000 }).toBe(1);
+  const first = (await state(page)).id;
+  await net.go(false);                                     // (blocked: the song never comes)
+  await expect.poll(async () => (await state(page)).demo, { timeout: 60000 }).toBe(true);
+  expect((await state(page)).id).not.toBe(first);
+  // the intro goes on over the copy on the demo beat (it was gone in under a second; it waits up to
+  // 4 s for a 3D stage to sit over, as at the start)
+  await expect(intro(page)).toBeVisible({ timeout: 8000 });
+  await page.waitForTimeout(3000);
+  await expect(intro(page)).toBeVisible();
+  // ended: the way to one's own show is in the top bar, and it works
+  await intro(page).getByRole('button', { name: 'End the intro' }).click();
+  const chip = page.locator('.top').getByRole('button', { name: /Start my own show|My show/ });
+  await expect(chip).toBeVisible();
+  await chip.click();
+  await expect(page.getByRole('dialog', { name: 'These are my lights' })).toBeVisible();
+});

@@ -6,6 +6,10 @@ import { ui } from './ui.svelte';
 import { dutyOf, FOG_DUTY } from '../model/fogDuty';
 import { HAZE_MAX, HAZE_ROOM, hazeMaxOf, hazeRoomOf } from '../model/haze';
 import { FLASH_HZ, NO_STROBE_LIMIT, SAFE_HZ, strobeMaxOf } from '../engine/flashLimit';
+import { handoutOf, looserFog, looserStrobe } from '../model/handout';
+
+// a class handout (R63-3): its limits only get stricter; said, nothing changes
+const handoutSays = (what: string) => ui.toast(`This is a class handout: the teacher's ${what} stays (or gets stricter). The teacher's PIN ends the handout (the Class handout chip at the top).`, 7000);
 
 const pct = (v: string) => { const n = Number(v.trim().replace(/%$/, '')); return v.trim() === '' ? 100 : Number.isFinite(n) && n >= 0 && n <= 100 ? n : NaN; };
 const check = (v: string) => (Number.isNaN(pct(v)) ? 'A percentage from 0 to 100 (empty: no limit)' : '');
@@ -39,6 +43,7 @@ export async function askStrobeMax() {
   if (v === null) return;
   const hz = parse(v);
   if (Number.isNaN(hz)) return;
+  if (looserStrobe(app.show.settings, !Number.isFinite(hz) || hz >= FLASH_HZ ? 1 : hz / FLASH_HZ)) { handoutSays(`strobe limit (${strobeHzSaid(handoutOf(app.show.settings)!.strobeMax)})`); return; }
   if (hz > SAFE_HZ && !(await ui.confirm('Faster than 3 flashes a second?',
     `${Number.isFinite(hz) ? `${hz} flashes a second` : 'No limit'} is over what photosensitivity guidance asks for (about ${SAFE_HZ} a second). Flashing faster can bring on a seizure in someone with photosensitive epilepsy, and the audience isn't asked. Only when you know the room.`,
     Number.isFinite(hz) ? `Allow ${hz} a second` : 'Take the limit away', true))) return;
@@ -97,6 +102,7 @@ export async function askFogDuty() {
     body: `Every fog press counts (the Fog button, the Drop's burst, a MIDI pad): over the limit a press is cut short or held back, and it says so. A room fills up quickly, and smoke detectors notice. ${FOG_DUTY.on} / ${FOG_DUTY.per / 60} unless you set it; 0: no limit. Fog timers and songs on the Timeline fog as they're made.` });
   if (v === null) return;
   const n = parse(v)!;
+  if (looserFog(app.show.settings, dutyOf(n))) { const h = handoutOf(app.show.settings)!.fogDuty; handoutSays(`fog limit (${h.on} s in ${h.per / 60} min)`); return; }
   app.checkpoint();
   if (n.on === FOG_DUTY.on && n.per === FOG_DUTY.per) delete s.fogDuty; else s.fogDuty = n;
   app.markDirty(0);
@@ -114,6 +120,7 @@ export async function askHazeMax() {
     body: `The most the Haze button, its level and a hazer held up on a Fog button haze (${Math.round(HAZE_MAX * 100)} unless you set it; for how long, see Haze in a small room). A room filled to the ceiling is what the smoke detector notices; lists and songs on the Timeline haze as they're made.` });
   if (v === null) return;
   const n = Math.round(Number(v.trim())) / 100;
+  if (handoutOf(s) && n > cur / 100) { handoutSays(`haze limit (${cur} %)`); return; }
   app.checkpoint();
   const { max: _m, ...rest } = s.haze ?? {};
   s.haze = n === HAZE_MAX ? rest : { ...rest, max: n };

@@ -119,7 +119,8 @@ Shows; opened on a show with cues it says so): for one PAR more in a show you've
 It opens the stage in 3D, or in 2D on a computer that draws 3D in software (an old laptop with no
 graphics driver, a VM: it drew one frame a second and GO came late) or on a graphics chip known to
 be slow at it (a Raspberry Pi's, a cheap tablet's Mali or older Adreno, Intel HD Graphics up to
-4000); the 3D button is above the stage. The demo does the same (R52-1). It's only where a new show
+4000, and the usual school Chromebooks' UHD Graphics 600/605, UHD Graphics (JSL), Mali-G72/G76 and
+PowerVR GX6250); the 3D button is above the stage. The demo does the same (R52-1). It's only where a new show
 starts: the 3D stage measures its own first frames, and a computer where they came under 10 a
 second starts the next show in 2D, one where they were quick in 3D. Once you switch 3D on yourself
 (the 3D button), the demo opens in 3D for you in this browser, whatever the computer; 2D takes that
@@ -1256,7 +1257,7 @@ Three more demos come with their own room on the 3D stage:
   only less smooth. A pixel light on a universe with other lights keeps their pace.
   The DMX output strip under the stage says it in words: **Sending** (a green dot) only while a
   connected box plays it, **Not sent: Blind** or **Not sent: no box** (orange) when there's a look but nothing goes out,
-  **Nothing lit** when it's all at zero; the universe's number (U0, U1) only when the show uses more than one, its detail
+  **Nothing lit** when it's all at zero, **Blackout: nothing lit** while Blackout is on (colours and positions may still go out, every light is dark); the universe's number (U0, U1) only when the show uses more than one, its detail
   in the title. After a restart, the
   same bar asks for the one tap that connects the box again while the show is locked or picked
   up. A tablet switched off and on again (within 3 hours, and only if no other tab is playing the
@@ -1504,11 +1505,20 @@ Three more demos come with their own room on the 3D stage:
   lights flicker between the two shows). What the app sees is only this browser: two windows or tabs
   of the app here sending to the same box get a red bar (*Another window sends to … too*) with **Hand
   it over** and **Take it** (that window hands it over and says so), and the *Send to the stage?*
-  question names the other window. Another laptop, or another browser on this one (Chrome and
-  Firefox, the app and the box's own page), isn't seen: the box knows how many send to it, but its
-  bridge page doesn't pass that on yet. That needs a firmware update (the sender count in the bridge
-  page, and senders counted per connection, not per address, so two browsers on one laptop count as
-  two). Until then: agree who sends, and use **Hand the box over** at the changeover.
+  question names the other window. **Another laptop** (R63-2): the box counts the computers that
+  sent it a frame in the last 5 seconds and says so ten times a second. With a box page that passes
+  that count on, both laptops get a red bar, *Another laptop is also sending to <box>: the box gets
+  both, the lights flicker between the two* (or *it mixes them* when the box merges), with **Hand it
+  over** (this laptop stops sending, you keep working on the stage here; with two boxes or more, that
+  box only). To keep the lights, ask the other laptop to press Hand it over: it says the same there.
+  Blind isn't enough, it still sends the look it froze. A laptop that connects while another sends
+  is told in the *Send to the stage?* question (*Another computer sends to <box> right now*), and
+  Take it back says it too. The bar goes once the box has had nothing from the other one for 5
+  seconds. A fresh page that hasn't played anything yet sends nothing, so it isn't counted. What's
+  still open: the box page that passes the count on isn't in the firmware yet (the app is ready for
+  it; until the box has it, nothing is said and it works as before), and the box counts by address,
+  so two browsers on one laptop count as one. Until then: agree who sends, and use **Hand the box
+  over** at the changeover.
 - **Guest mode** (a festival stage: a band's own lighting person at the house laptop): between full
   access and the locked staff page. The padlock on Live (*A guest at this laptop*, **Guest mode…**),
   the ⋯ menu or Ctrl+K "guest"; in the dialog, *A guest lighting person*. You tick what the guest may do: busking is always in (looks, colours,
@@ -1557,6 +1567,20 @@ Three more demos come with their own room on the 3D stage:
   wrong PIN changes nothing. Nothing is kept or put back when it ends, because nothing could change.
   Versions and the *changes since "Normal Sunday"* line are for the person in charge: they don't
   show while it's on.
+- **A class handout** (a lighting class, every student on a laptop of their own): the teacher opens
+  the show they built, then the ⋯ menu (or Ctrl+K "handout"): **Save as a class handout (no box,
+  limits locked)…** asks for a **teacher's PIN** (3 to 8 digits) and downloads
+  *<show> <date> handout.luxdmx.json*. Your own show stays as it is. In the file: no box, and the
+  strobe and fog limits the show has now (never looser than the defaults, 3 flashes a second and 30 s
+  of fog in 5 min). On a student's laptop it opens like any show, with an orange **Class handout**
+  chip at the top. It plays on the 3D stage only: **Add LuxDMX** and **On stage** say *This is a class
+  handout: it plays on the 3D stage. The teacher's laptop plays the real lights.* and do nothing, and
+  nothing goes to any box, whatever plays. The strobe limit and the fog limit can be made stricter
+  but not looser (*the teacher's strobe limit (3 a second) stays*), and a student's saved copy keeps
+  all that. The **Class handout** chip and the teacher's PIN end it on that laptop (a wrong PIN changes
+  nothing), then it's a normal show. Their files come back into yours with **Bring in from another
+  show**. It keeps honest people honest: someone who edits the file by hand can take the lock out.
+  An older app refuses the file instead of opening it without the lock.
 - **Lock, guest mode or play only: which one?**
   - **Lock** (the padlock, *For staff*): for someone who should only press a few looks. One page of
     big buttons, no GO, Blackout takes holding. A bar or a shop's staff, a kids' room.
@@ -3118,7 +3142,15 @@ Three more demos come with their own room on the 3D stage:
   says how many fit and puts the rest on the next universe with room (all of them go in, never half
   and a "full"). With an address typed that runs past 512 none go in, and it says where to start. In the fixture list, lights that overlap
   (counted where a big matrix's channels really are) and lights whose last channels run past 512
-  get a ⚠ and a note to select them. Tab never gets stuck: focus that fell to
+  get a ⚠ and a note to select them. Two different lights sharing channels also get a red bar at
+  the top (*PAR 2 shares channels with PAR 1 (channels 5 to 7)*) with **Move PAR 2 to 12** (the
+  next free address; Ctrl+Z takes it back) or **Leave it**. Meanwhile the lights' safety holds on
+  those channels: a channel that is one light's strobe, shutter, mode or program channel, a dimmer,
+  a fog, haze or machine channel keeps that light's own value, never the other light's bytes (a
+  beginner's PAR 2 at 5 used to put full strobe on PAR 1's strobe channel, past the strobe limit).
+  So the strobe limit, the fog limit, a laser's Arm, a winch's height and the pyro rules hold for
+  what goes out on each channel. Two identical lights at one address (one look for both, on
+  purpose) are left as they are and not said. Tab never gets stuck: focus that fell to
   the page goes on in the view you're in.
 - **Universe numbers**: counted from 0 as Art-Net does (Add fixtures, a light's patch). sACN counts
   from 1, so next to the field it says the sACN number too: universe 0 here is sACN universe 1.
@@ -3422,7 +3454,13 @@ freed, the next edit, or a minute later). If there isn't even room to keep it as
 show asks first: **Save as file, then go on** or **Stay on this show**. To move a show to another computer or keep a backup, save it as a file: that's an open,
 documented JSON format, see [FORMAT.md](FORMAT.md). **Send to another device** (Shows, or the More
 menu on a tablet or phone) hands the file to the share sheet (Nearby Share, AirDrop, mail) where
-there is one, and downloads it where there isn't. On the other side, "Open a show file", or just
+there is one, and downloads it where there isn't. **Hand out as a link…** (Shows, or Ctrl+K "link")
+puts the show, without your box, into one address, with a QR code for the board when it fits
+(about 3 KB packed: a class template with a dozen lights and its looks does; a bigger show says it's
+*Too big for a QR code* and gives the link only). **Copy the link**, or let the class scan it: the
+link opens the app with that show, as its file would (a show of the same name there is asked about
+first), and the address is cleaned so a reload doesn't open it again. The show is in the part after
+the #, which no server sees. On the other side, "Open a show file", or just
 drop the file on the app's window. It opens on its
 looks, and when its box isn't connected yet it says so, with Connect right there. The file's name has
 the day and time it was saved (`Tour 2026-12-23 18.40.luxdmx.json`), and every show carries its own id
@@ -3463,6 +3501,26 @@ the slot's name, also in a preset that comes along. What has no match there (a g
 hasn't, a channel with no match) is said in the message after it.
 The same goes for cues pasted from another show (positions and colours; there raw channels and gobos
 still go as they were).
+
+**Bringing a class's work together** (every group made its scene from the teacher's template): open
+each group's file. It's the template's show, so the app asks *"Class template" is here already*, with
+the file's name in the question. **Keep both** names the copy after the file (*group-A.luxdmx.json*
+comes in as *group-A*; a file the app named itself, the show's name and the time, comes in as
+*Class template (2027-01-01 16.22)*). **Replace it** asks once more before it goes over the show here
+(*Put the file's in place of "Class template"?*), and says to use Keep both for a group's work. Then
+in the template (or your final show), **Bring in from another show**, pick *group-A*:
+- **Songs**: a song of theirs comes at the end of the set here with its timeline (its cues, effects,
+  moments, parts and tempo), and the lists its cues are on come with it. Its music is found in this
+  browser as for any show; a song whose music isn't here is silent until you load it.
+- **Only what's new** is ticked by itself when their show is a copy of this one: a cue that's the same
+  as here (the same cue of the same list, nothing changed) stays out, and a list with nothing new
+  doesn't come at all (*10 cues the same as here already left out*). A song or a button that plays
+  one of those cues plays the one here. An effect the same as one here (name and all) is used, not
+  copied, as presets are. Untick it to take everything as before.
+- **When one of them starts, the other lists let go** (ticked): each list that comes has the list
+  setting **When it starts, the others let go** (the gear on the cue deck), so group B's scene starts
+  with group A's lights fading out in their release time instead of shining through. Lists started at
+  the same moment (a song's first cues) stay. You can set it on any list.
 
 **A seasonal copy that keeps up** (the Christmas or Easter service made from the Sunday one): make
 it with **Duplicate** on the Sunday show's card. The copy remembers what it's a copy of (its card says

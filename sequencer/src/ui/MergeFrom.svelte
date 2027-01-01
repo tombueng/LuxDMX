@@ -8,7 +8,7 @@
   import Icon from './Icon.svelte';
   import { app } from '../app.svelte';
   import { ui } from './ui.svelte';
-  import { planMerge, mergeSaid, type MergePlan } from '../model/bring';
+  import { planMerge, mergeSaid, sameRoots, songName, songsOf, type MergePlan } from '../model/bring';
   import type { Show } from '../model/types';
 
   let { onclose }: { onclose: () => void } = $props();
@@ -17,30 +17,34 @@
   ui.mergeFrom = '';
   let theirs = $state.raw<Show | null>(null);
   let err = $state('');
-  let lists = $state<string[]>([]), effects = $state<string[]>([]), pages = $state<string[]>([]);
+  let lists = $state<string[]>([]), effects = $state<string[]>([]), pages = $state<string[]>([]), songs = $state<number[]>([]);
+  // (R63-4) a copy of this show (a group's file from the class template): only what's new, on by itself; the lists that come let the others go as they start
+  let onlyNew = $state(false), solo = $state(true);
   $effect(() => { void app.refreshShows(); });
   $effect(() => {
     const id = from;
-    theirs = null; err = ''; lists = []; effects = []; pages = [];
+    theirs = null; err = ''; lists = []; effects = []; pages = []; songs = [];
     if (!id) return;
     void app.variants.read(id).then((s) => {
       if (from !== id) return;
       if (!s) { err = "That show can't be read from this browser."; return; }
       theirs = s;
+      onlyNew = sameRoots(s, app.show);
     });
   });
   const here = () => JSON.parse(JSON.stringify($state.snapshot(app.show))) as Show;
   const plan = $derived.by((): MergePlan | null => {
     void app.rev;
-    if (!theirs || (!lists.length && !effects.length && !pages.length)) return null;
-    return planMerge(theirs, here(), { lists, effects, pages });
+    if (!theirs || (!lists.length && !effects.length && !pages.length && !songs.length)) return null;
+    return planMerge(theirs, here(), { lists, effects, pages, songs, onlyNew, solo });
   });
   const said = $derived(plan ? mergeSaid(plan) : { comes: [], clashes: [] });
-  const toggle = (arr: string[], id: string) => (arr.includes(id) ? arr.filter((x) => x !== id) : [...arr, id]);
+  const theirSongs = $derived(theirs ? songsOf(theirs) : []);
+  const toggle = <T,>(arr: T[], id: T) => (arr.includes(id) ? arr.filter((x) => x !== id) : [...arr, id]);
   function bring() {
     if (!theirs || !plan) return;
     const r = app.bringIn(theirs, plan);
-    const parts = [r.lists ? `${r.lists} list${r.lists === 1 ? '' : 's'}` : '', r.effects ? `${r.effects} effect${r.effects === 1 ? '' : 's'}` : '', r.pages ? `${r.pages} Live page${r.pages === 1 ? '' : 's'}` : ''].filter(Boolean);
+    const parts = [r.lists ? `${r.lists} list${r.lists === 1 ? '' : 's'}` : '', r.effects ? `${r.effects} effect${r.effects === 1 ? '' : 's'}` : '', r.pages ? `${r.pages} Live page${r.pages === 1 ? '' : 's'}` : '', r.songs ? `${r.songs} song${r.songs === 1 ? '' : 's'} at the end of the set` : ''].filter(Boolean);
     ui.toast(`From "${theirs.meta.name}": ${parts.join(', ') || 'nothing'} brought in${said.clashes.length ? ` (${said.clashes.length} thing${said.clashes.length === 1 ? '' : 's'} to check, as listed)` : ''}${r.made ? `; ${r.made}` : ''}${r.beyond ? `; ${r.beyond} position${r.beyond === 1 ? '' : 's'} past what the head here reaches go as far as it can` : ''}${r.lines.length ? `. On the lights here: ${r.lines.map((l) => l.text).join('; ')}` : ''}. Nothing plays until you start it`, r.lines.length ? 14000 : 9000, { label: 'Undo', run: () => app.undo() });
     onclose();
   }
@@ -48,7 +52,7 @@
 
 <Modal title="Bring in from another show" {onclose} wide>
   <div class="mf">
-    <p class="muted">Lists with the effects their cues start, Live pages with what their buttons play, and the presets and groups they need, from another show into “{app.show.meta.name}”. Their lights are found here by what they are: the same light, the same address and type, then by name. What doesn't fit is said below before anything changes. One Undo.</p>
+    <p class="muted">Lists with the effects their cues start, Live pages with what their buttons play, songs with their timeline, and the presets and groups they need, from another show into “{app.show.meta.name}”. Their lights are found here by what they are: the same light, the same address and type, then by name. What doesn't fit is said below before anything changes. One Undo.</p>
     <label class="from">From <select bind:value={from} aria-label="Bring in from">
       <option value="" disabled>pick a show</option>
       {#each others as s (s.id)}<option value={s.id}>{s.name}</option>{/each}
@@ -65,7 +69,12 @@
         <fieldset><legend>Live pages</legend>
           {#each theirs.pages as p (p.id)}<label><input type="checkbox" checked={pages.includes(p.id)} onchange={() => (pages = toggle(pages, p.id))} />{p.name}</label>{:else}<p class="faint">none of its own</p>{/each}
         </fieldset>
+        <fieldset><legend>Songs</legend>
+          {#each theirSongs as t, k (t.id ?? k)}<label><input type="checkbox" checked={songs.includes(k)} onchange={() => (songs = toggle(songs, k))} />{songName(t, k)} <span class="faint">{t.items.length} on it</span></label>{:else}<p class="faint">none</p>{/each}
+        </fieldset>
       </div>
+      <label class="ck" title="Their cues that are the same as a cue here (the same cue of the same list, nothing changed) stay out: a group's file made from this show brings only what the group made"><input type="checkbox" bind:checked={onlyNew} /> Only what's new <span class="faint">(cues the same as here stay out)</span></label>
+      <label class="ck" title="When one of the lists that come starts, the other lists playing fade out: one group's scene doesn't shine through the next one's"><input type="checkbox" bind:checked={solo} /> When one of them starts, the other lists let go</label>
       {#if plan}
         <section aria-label="What comes">
           <h3>What comes</h3>

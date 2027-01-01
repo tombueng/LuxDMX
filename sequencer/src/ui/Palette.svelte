@@ -123,7 +123,10 @@
     cmd('Backup of every show: back up all shows in one .zip', 'download', () => void app.backupAll(), undefined, 'backup back up save all shows zip safe keep everything');
     cmd('Open a backup (bring the shows back)…', 'upload', () => pickBackup(), undefined, 'backup restore open shows zip bring back');
     cmd('Save the show as a file', 'download', () => app.exportShow(), 'Ctrl+Shift+S', 'export download json');
+    if (!app.locked && !app.handout) cmd('Save as a class handout (no box, limits locked)…', 'download', () => void app.saveHandout(), undefined, 'class handout lesson school students teacher pin');
+    if (app.handout) cmd('End the class handout (teacher\'s PIN)…', 'unlock', () => void app.endHandout(), undefined, 'class handout lesson teacher pin end unlock');
     cmd('Send the show to another device…', 'upload', () => void app.shareShow(), undefined, 'share tablet phone send airdrop nearby mail transfer');
+    if (!app.locked && !app.playOnly) cmd('Hand out as a link (QR code)…', 'link', () => (ui.modal = 'showLink'), undefined, 'link qr code class students board url share template');
     cmd('Print a cue sheet', 'printer', () => app.printCueSheet(), undefined, 'paper pdf');
     cmd('Rig costs and parts list (rent or buy, CSV)…', 'grid', () => (ui.modal = 'bom'), undefined, 'costs cost bom parts list price budget estimate rent buy hire quote truss cables crew equipment spreadsheet');
     cmd('Cue sheet as CSV', 'download', () => app.exportCsv(), undefined, 'export spreadsheet excel');

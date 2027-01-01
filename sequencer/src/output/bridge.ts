@@ -73,6 +73,11 @@ export class Bridge {
   // What its page says about itself, where its firmware says it (an older bridge page doesn't: null).
   // hidden: the box page isn't on screen (a tab in the background, a minimised window).
   pageHidden: boolean | null = null;
+  // R63-2: how many computers send to the box now, as the box counts them (every IP and protocol
+  // that sent a frame in the last 5 s: this laptop too while it sends), and whether it says they
+  // fight (1) or merge (2). null: its page doesn't pass that on (older firmware).
+  senders: number | null = null;
+  srcStatus = 0;
   // the gaps between its stats (it says them every second; a page in the background gets its timers
   // held back to one a minute, or stopped): the last few, in ms
   gaps: number[] = [];
@@ -152,7 +157,7 @@ export class Bridge {
       case 'status':
         if (this.adopting && m.ws === 'open') { this.adopting = false; this.set('ready'); }
         else if (m.ws === 'open' && this.state === 'reconnecting') this.set('ready');
-        else if (m.ws === 'closed') this.set(this.win?.closed ? 'closed' : 'reconnecting');
+        else if (m.ws === 'closed') { this.senders = null; this.srcStatus = 0; this.set(this.win?.closed ? 'closed' : 'reconnecting'); }
         break;
       case 'stats': {
         const t = this.heardAt;
@@ -168,6 +173,11 @@ export class Bridge {
         else { const st = this.slow === 'stalled'; if (st && !this.stalledAt) this.stalledAt = Date.now(); else if (!st) this.stalledAt = 0; }
         this.changed(); break;
       case 'relay': this.onRelay?.(m.data); break;
+      case 'senders': {
+        const n = Number.isInteger(m.n) && m.n >= 0 && m.n < 256 ? m.n : null, st = m.status === 1 || m.status === 2 ? m.status : 0;
+        if (n !== this.senders || st !== this.srcStatus) { this.senders = n; this.srcStatus = st; this.changed(); }
+        break;
+      }
       case 'visibility': this.changed(); break;
       case 'port': if (m.ok) { this.portTaken = true; this.changed(); } break;
       case 'rdm': this.rdmAnswer(m); break;
