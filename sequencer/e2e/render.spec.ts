@@ -180,11 +180,14 @@ test('8K on a graphics card too small for it says so, and renders nothing', asyn
   expect(await page.evaluate(() => (window as any).__stage3d.rendering())).toBeNull();
 });
 
-// (4K for real: 25 frames at 3840 x 2160, slow in the test browser's software drawing; 8K the
-// same path at twice the size: here only that the browser has a codec for it, a whole 8K render in
-// software would take a quarter of an hour)
+// (4K for real: frames at 3840 x 2160 through the same path as any render, slow in the test browser's
+// software drawing, about 3 s a frame alone; 8K the same path at twice the size: here only that the
+// browser has a codec for it, a whole 8K render in software would take a quarter of an hour.) What this
+// proves is the size and that every frame asked for is in the file: a fifth of a second of the look
+// (5 frames at 25), no settle before it (dev hook; the settle is the first test's). A second of it with
+// the 2 s settle is 75 frames at 4K: 4 minutes alone and over 10 under load, R60-F1
 test('4K rendered for real; and there is a codec for 8K', async ({ page }) => {
-  test.setTimeout(600_000);
+  test.setTimeout(240_000);
   await page.addInitScript(() => { delete (window as any).showSaveFilePicker; });
   await openConnected(page);
   await patch(page, 'gen-mover8', 2, 0, 'Head');
@@ -195,15 +198,16 @@ test('4K rendered for real; and there is a codec for 8K', async ({ page }) => {
   });
   expect(['avc', 'hevc', 'av1', 'vp9']).toContain(k8);
   await open3d(page);
+  await page.evaluate(() => (window as any).__stage3d.renderSettle(0));
   const p = await panel(page);
   await p.getByRole('button', { name: '4K', exact: true }).click();
   await p.getByLabel('Frames a second').selectOption('25');
   await p.getByRole('radio', { name: /The look as it is/ }).check();
-  await p.getByLabel('Seconds to render').fill('1');
-  const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 590_000 }), p.getByRole('button', { name: 'Render 4K' }).click()]);
+  await p.getByLabel('Seconds to render').fill('0.2');
+  const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 220_000 }), p.getByRole('button', { name: 'Render 4K' }).click()]);
   expect(dl.suggestedFilename()).toMatch(/ 3D 4K .*\.mp4$/);
   const file = await readBack(new Uint8Array(fs.readFileSync((await dl.path())!)));
-  expect([file.w, file.h, file.frames]).toEqual([3840, 2160, 25]);
+  expect([file.w, file.h, file.frames]).toEqual([3840, 2160, 5]);
 });
 
 // Previs set in the programmer and nothing recorded: the panel opens on 1080p and 10 s, says the

@@ -1756,6 +1756,30 @@ limit holding on either side) it's an edge, else it's off. Only when something i
 run costs nothing more; `song-determinism` runs the third replay every time with B shifted half a
 second among the times, and those must all stay off.
 
+**Green alone, red under load.** Measured with a full vitest loop at the lowest priority running the
+whole time (`nice -n 19 ionice -c3`), one e2e worker.
+
+- `stage3d` Ctrl+Z in a light's Height field: 5 of 8 red, each at the test's 60 s, every step slow
+  in software 3D (Select all 20 s in the trace). It gets 150 s. Reading it turned up a real one:
+  the field remembers its value after a commit by a timer (`ui/fieldUndo.ts`), and a busy page runs
+  a key before a timer, so a Ctrl+Z right after Enter found the field "changed" and took the
+  field's own undo instead of the show's. It remembers at once now, and again in a microtask and
+  after the timer (a handler that sets the value after the commit). The test now commits and
+  presses Ctrl+Z in one go, which was red every time before.
+- `render` 4K: a second at 25 fps is 25 frames, but a render settles 2 s first (`SETTLE`), drawn at
+  the video's size: 75 frames at 4K, about 2 to 3 s each in software, 4 minutes alone. It renders a
+  fifth of a second of the look now, with no settle (dev hook `__stage3d.renderSettle`, like
+  `renderAt`): 5 frames. On a real card the settle at 4K is a second or two, so the app keeps it.
+- `connect-box` leading zeros (R61-F2): red in full runs 51 and 61, never alone or with the vitest
+  loop (0 of 28). Both failures are the octal box's pill gone: the Connect button never there, or
+  the pill gone right after the click on it. The boxes fold into one button when their pills don't
+  fit on the bar, and that was measured in the next animation frame: a box added took the fold
+  away (`wrapAt` 0), the pills stood on the bar, and a frame later they folded back (6 to 12 ms
+  here, seconds on a busy page). The test looked in between, saw the pills and didn't open the
+  list. A person can hit it the same way on a slow laptop. The bar is measured right in the
+  effect now (the DOM is there, nothing painted yet) and once more a frame later; the test
+  checks that folded or not is settled before the page gives up the task (red 3 of 3 before).
+
 ## Browser extras
 
 - Web MIDI: a cheap MIDI fader box becomes a desk (and covers the old MIDI request, #20). Not on
