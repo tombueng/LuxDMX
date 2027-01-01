@@ -16,7 +16,9 @@ import { EFFECT_MAP, paramsOf, runEffect } from '../engine/effects';
 import { SONG_STILL, holdsWhilePressed, widgetFace, type Face } from '../ui/widgetFace';
 import type { app as theApp } from '../app.svelte';
 import { REMOTE_CODE, REMOTE_KEEP, REMOTE_TAB } from '../store/kept';
-import { phoneBlackout, phoneMay } from './phoneRules';
+import { phoneBlackout, phoneMay, phoneTempo, rulesOf, type PhoneRules } from './phoneRules';
+import { inWords, validEntry } from '../model/schedule';
+import { actionShort } from '../model/actions';
 import { isKinetic } from '../model/safety';
 import { cueMarkOf } from '../ui/risk';
 
@@ -57,9 +59,18 @@ const FROM_PHONE = new Set(['hello', 'down', 'up', 'tap', 'alive', 'fader', 'bur
 export type StaticFace = Pick<Face, 'id' | 'type' | 'label' | 'color' | 'glyph' | 'wide' | 'holds' | 'missing' | 'risk'> & { burst?: number; swatch?: string[]; num?: number; tap?: 1 };
 export type DynamicFace = [on: 0 | 1, sub: string, bar: number, fader: number, faderText: string];
 
-export interface PhoneInfo { rid: string; dev: string; since: number; last: string }
+export interface PhoneInfo { rid: string; dev: string; since: number; last: string; mine?: boolean }
 interface Phone extends PhoneInfo { at: number; bridge: Bridge; page: string; n: number }
-type Out = { m: Record<string, unknown>; via: Bridge[] };
+type Out = { m: Record<string, unknown>; via: Bridge[]; view: string };
+// What one kind of phone is sent (R61-4): all phones alike as before ('all'), or, with guest rules
+// and a phone marked as the host's own, the host's phones and the guests each their own layout and
+// state, addressed to each phone (`to`: the box's page drops what isn't for it).
+interface View { layoutKey: string; layoutAt: number; v: number; stateKey: string; stateAt: number }
+const newView = (): View => ({ layoutKey: '', layoutAt: -1e9, v: 0, stateKey: '', stateAt: -1e9 });
+// the tile for the timetable's moment (R61-10), on the first page of a phone that isn't a guest's
+export const COUNT_TILE = '__count';
+// the party's feel as it was when the remote came on (R61-3: Put back what phones changed)
+export interface Feel { bpm: number; fxSpeed: number; fxSize: number; haze: number; hazeOn: boolean; mood: '' | 'calm' | 'big' }
 
 const enc = new TextEncoder();
 const bytes = (m: unknown) => enc.encode(JSON.stringify(m)).length;
@@ -76,6 +87,7 @@ export class RemoteHost {
   waiting = -1e9;                              // when a phone last asked while this was off (ms)
   onJoin: ((p: PhoneInfo, n: number) => void) | null = null;
   onWaiting: (() => void) | null = null;
+  onSaid: ((text: string) => void) | null = null;          // a phone did something the laptop should say (Count down now)
   // someone is guessing the code: how many different wrong codes from how many phones, and until when
   // no new phone gets in (performance.now() ms; 0: only the guessing phones are shut out)
   onGuessing: ((g: { codes: number; phones: number; until: number }) => void) | null = null;
@@ -90,13 +102,15 @@ export class RemoteHost {
   private known = new Set<string>();          // phones seen this session (one back from a locked screen isn't new)
   private held = new Map<string, { w: Widget; rid: string; at: number }>();   // `${rid}/${widget id}`
   private out: Out[] = [];
-  private layoutKey = '';
-  private layoutAt = -1e9;
+  private views = new Map<string, View>();
   private layoutLook = -1e9;
+  // the phones the host marked as their own (R61-4): guest rules don't hold for them. By the phone's
+  // page id, which is new with every load of its page: kept for a reload of this tab, not of the phone
+  mine = $state.raw<ReadonlySet<string>>(new Set());
+  // the party's feel when the remote came on (R61-3)
+  feelBefore = $state.raw<Feel | null>(null);
   // starts anywhere: after a reload of this tab a phone must not take a changed page for the one it has
   private v = Math.floor(Math.random() * 1e6);
-  private stateKey = '';
-  private stateAt = -1e9;
   private last = -1e9;
 
   constructor(private app: App) {
@@ -106,6 +120,8 @@ export class RemoteHost {
       const s = REMOTE_TAB.get();
       // this tab's own code (another tab may have saved its own since)
       if (s && /^\d{4}$/.test(s.code)) this.code = s.code;
+      if (s && Array.isArray(s.mine)) this.mine = new Set(s.mine.filter((x): x is string => typeof x === 'string').slice(0, 16));
+      if (s?.feel && typeof s.feel === 'object' && Number.isFinite(s.feel.bpm)) this.feelBefore = s.feel;
       // on again only after a reload of this tab; a copy of the tab (same session storage) starts off
       const nav = (performance.getEntriesByType?.('navigation')[0] as PerformanceNavigationTiming | undefined)?.type;
       // (and takes its code's lock again: a second tab with "keep it on" must not answer the same code)
@@ -164,7 +180,9 @@ export class RemoteHost {
 
   start() {
     if (!this.code) this.code = newCode();
+    if (!this.on && this.app.show) this.feelBefore = this.feelNow();
     this.on = true;
+    this.saveSession();
     this.save();
     // the code is on in another tab: this one takes a new code
     void this.holdCode().then((got) => { if (!got) this.newCode(); });
@@ -218,7 +236,44 @@ export class RemoteHost {
     this.count(performance.now());
   }
   private forgetPhones() { this.seen.clear(); this.removed.clear(); this.known.clear(); this.out = []; this.count(performance.now()); }
-  private saveSession() { REMOTE_TAB.set({ on: this.on, code: this.code }); }
+  private saveSession() { REMOTE_TAB.set({ on: this.on, code: this.code, ...(this.mine.size ? { mine: [...this.mine] } : {}), ...(this.feelBefore ? { feel: this.feelBefore } : {}) }); }
+  // "This is mine" (R61-4): the host's own phone gets everything, the guest rules hold for the others
+  setMine(rid: string, on: boolean) {
+    const m = new Set(this.mine);
+    if (on) m.add(rid); else m.delete(rid);
+    this.mine = m;
+    this.saveSession();
+    this.resend();
+    this.count(performance.now(), true);
+  }
+  private rulesFor(rid: string): PhoneRules | undefined { return rulesOf(this.app.show.settings.phones, this.mine.has(rid)); }
+  // everything again, to every phone (the next tick)
+  private resend() { for (const v of this.views.values()) { v.layoutAt = -1e9; v.stateKey = ''; } this.layoutLook = -1e9; this.last = -1e9; }
+  // ---- the party's feel (R61-3): as it is now, and back to how it was when the remote came on
+  feelNow(): Feel { const a = this.app; return { bpm: a.show.settings.bpm, fxSpeed: a.fxSpeed, fxSize: a.fxSize, haze: a.hazeLevel, hazeOn: a.hazeOn, mood: a.autoMood }; }
+  /** what differs from then, said ("Tempo 200 → 120 BPM, FX speed x4 → x1"); '' when nothing does */
+  feelChanged(): string {
+    const b = this.feelBefore, n = this.feelNow();
+    if (!b) return '';
+    const out: string[] = [];
+    if (Math.round(b.bpm) !== Math.round(n.bpm)) out.push(`Tempo ${Math.round(n.bpm)} → ${Math.round(b.bpm)} BPM`);
+    if (Math.abs(b.fxSpeed - n.fxSpeed) > 0.01) out.push(`FX speed x${+n.fxSpeed.toFixed(2)} → x${+b.fxSpeed.toFixed(2)}`);
+    if (Math.abs(b.fxSize - n.fxSize) > 0.01) out.push(`FX size ${Math.round(n.fxSize * 100)} → ${Math.round(b.fxSize * 100)} %`);
+    if (Math.abs(b.haze - n.haze) > 0.01) out.push(`Haze level ${Math.round(n.haze * 100)} → ${Math.round(b.haze * 100)} %`);
+    if (b.hazeOn !== n.hazeOn) out.push(`Haze ${b.hazeOn ? 'on' : 'off'}`);
+    if (b.mood !== n.mood) out.push(`Energy ${b.mood === 'calm' ? 'calm' : b.mood === 'big' ? 'party' : 'by the music'}`);
+    return out.join(', ');
+  }
+  putBackFeel(): string {
+    const b = this.feelBefore, said = this.feelChanged(), a = this.app;
+    if (!b || !said) return '';
+    if (Math.round(b.bpm) !== Math.round(a.show.settings.bpm)) a.setLiveTempo(b.bpm);
+    a.fxSpeed = b.fxSpeed; a.fxSize = b.fxSize;
+    if (Math.abs(b.haze - a.hazeLevel) > 0.01) a.setHazeLevel(b.haze);
+    if (b.hazeOn !== a.hazeOn) a.hazeOn = b.hazeOn;
+    a.autoMood = b.mood;
+    return said;
+  }
   private save() {
     this.saveSession();
     REMOTE_CODE.set({ code: this.code, at: Date.now() });
@@ -250,18 +305,30 @@ export class RemoteHost {
     if (typeof m.n === 'number' && prev && m.n <= prev.n) return;
     const page = typeof m.p === 'string' ? m.p : prev?.page ?? '';
     if (m.k === 'bye') { this.releasePhone(rid); this.seen.delete(rid); this.count(now); return; }
-    const w = typeof m.w === 'string' ? this.widget(m.w) : undefined;
+    const rules = this.rulesFor(rid);
+    const w = typeof m.w === 'string' ? this.widget(m.w, rules) : undefined;
     const dev = typeof m.dev === 'string' ? clip(m.dev, 24) : prev?.dev ?? 'Phone';
     const did = m.k === 'alive' || m.k === 'hello' ? prev?.last ?? '' : `${m.k}${w ? ` ${widgetFace(this.app, w).label}` : ''}`;
-    this.seen.set(rid, { rid, dev, since: prev?.since ?? Date.now(), last: did, at: now, bridge: b, page, n: typeof m.n === 'number' ? m.n : prev?.n ?? 0 });
+    this.seen.set(rid, { rid, dev, since: prev?.since ?? Date.now(), last: did, at: now, bridge: b, page, n: typeof m.n === 'number' ? m.n : prev?.n ?? 0, ...(this.mine.has(rid) ? { mine: true } : {}) });
     this.count(now);
-    if (!prev && !this.known.has(rid)) { this.known.add(rid); this.onJoin?.(this.seen.get(rid)!, this.seen.size); }
+    if (!prev && !this.known.has(rid)) {
+      this.known.add(rid);
+      // (on after a restart by itself, "keep it on": the feel as the first phone finds it, R61-3)
+      if (!this.feelBefore && this.app.show) { this.feelBefore = this.feelNow(); this.saveSession(); }
+      this.onJoin?.(this.seen.get(rid)!, this.seen.size);
+    }
+    // (the timetable's moment, by hand: ten seconds, then it, R61-10; never from a guest's phone)
+    if ((m.k === 'down' || m.k === 'tap') && m.w === COUNT_TILE) {
+      if (!rules?.guest && !this.app.countdown) { const said = this.app.countDownNow(); if (said) this.onSaid?.(`${said} (from ${dev})`); }
+      this.last = Math.min(this.last, now - STATE_MS + PRESS_MS);
+      return;
+    }
     switch (m.k) {
       case 'hello':
         // a phone (re)joining: what it held before is let go, and it gets everything at once (the
         // same layout version: the other phones already have it and mustn't redraw under a finger)
         this.releasePhone(rid);
-        this.layoutAt = -1e9; this.layoutLook = -1e9; this.stateKey = ''; this.last = -1e9;
+        this.resend();
         break;
       case 'down':
         if (!w) break;
@@ -281,16 +348,16 @@ export class RemoteHost {
       case 'burst': if (w?.type === 'fog') this.app.fogBurst(w); break;
       // (a staff page of looks has no GO, on the phone either: one tap mustn't step into "All off")
       // (a guest phone's GO and Back never step onto a cue that fires a machine, R41-7)
-      case 'go': { const l = this.app.liveList; if (l && this.stepping() && this.stepOk(l, 1)) this.app.go(l.id); break; }
-      case 'back': { const l = this.app.liveList; if (l && this.stepping() && this.stepOk(l, -1)) this.app.back(l.id); break; }
+      case 'go': { const l = this.app.liveList; if (l && this.stepping() && this.stepOk(l, 1, rules)) this.app.go(l.id); break; }
+      case 'back': { const l = this.app.liveList; if (l && this.stepping() && this.stepOk(l, -1, rules)) this.app.back(l.id); break; }
       // the state the phone wants (a repeat can't undo it); an older phone page just toggles
       // (not from a guest phone unless ticked, R41-7)
-      case 'bo': if (!phoneBlackout(this.app.show.settings.phones)) break; this.app.setBlackout(typeof m.on === 'boolean' ? m.on : !this.app.blackout); break;
+      case 'bo': if (!phoneBlackout(rules)) break; this.app.setBlackout(typeof m.on === 'boolean' ? m.on : !this.app.blackout); break;
       // a tempo the phone tapped out itself (taps timed there, not across the Wi-Fi); not while
       // locked for the show, like Tap on the laptop (review 32)
       // As Tap on the laptop (R35-2, app.tapTempo): the music or a clock may have the tempo; it isn't
       // an undo step. The last tap was a moment ago: the message's way here (RELAY_S).
-      case 'bpm': if (this.app.locked) break; if (typeof m.v === 'number' && m.v >= 40 && m.v <= 240) this.app.tapTempo(m.v, now / 1000 - RELAY_S); break;
+      case 'bpm': if (this.app.locked || !phoneTempo(rules)) break; if (typeof m.v === 'number' && m.v >= 40 && m.v <= 240) this.app.tapTempo(m.v, now / 1000 - RELAY_S); break;
     }
     // a press: the phone sees the result soon (a fader drag doesn't speed the updates up)
     if (m.k !== 'alive' && m.k !== 'fader') this.last = Math.min(this.last, now - STATE_MS + PRESS_MS);
@@ -305,37 +372,74 @@ export class RemoteHost {
     this.last = now;
     this.count(now);
     if (!this.phones) return;
-    // (a whole cue list on a page stays on the laptop: the phone has the GO bar for that)
-    const pages = this.pages().slice(0, MAX_PAGES).map((p) => ({ ...p, widgets: p.widgets.filter((w) => w.type !== 'cuelist') }));
-
     // the layout: looked at once a second (it changes when the page is edited), sent when it
     // changed, to a phone that just said hello, and every LAYOUT_MS anyway
-    if (now - this.layoutLook >= LAYOUT_CHECK_MS) {
-      this.layoutLook = now;
-      const layout = { show: clip(this.app.show.meta.name, 60), pages: pages.map((p) => ({ id: p.id, name: clip(p.name, 40), n: p.widgets.length })) };
-      const tiles = pages.map((p) => p.widgets.map((w) => this.still(w, widgetFace(this.app, w, manyLists(p), now))));
+    const lookLayout = now - this.layoutLook >= LAYOUT_CHECK_MS;
+    if (lookLayout) this.layoutLook = now;
+    const groups = this.groups(), keys = new Set(groups.map((g) => g.key));
+    for (const k of this.views.keys()) if (!keys.has(k)) { this.views.delete(k); this.drop((o) => o.view === k); }
+    for (const g of groups) this.sendView(g.key, g.rules, g.to, now, lookLayout);
+  }
+  // Which phones get what (R61-4): one view for all of them, unless guest rules hold and a phone is
+  // marked as the host's own; then the host's phones and the guests each get theirs, to each phone.
+  private groups(): { key: string; rules: PhoneRules | undefined; to: string[] | null }[] {
+    const rules = this.app.show.settings.phones, rids = [...this.seen.keys()];
+    const mine = rids.filter((r) => this.mine.has(r));
+    if (!rules?.guest || !mine.length) return [{ key: 'all', rules, to: null }];
+    const guests = rids.filter((r) => !this.mine.has(r));
+    return [{ key: 'mine', rules: rulesOf(rules, true), to: mine }, ...(guests.length ? [{ key: 'guest', rules, to: guests }] : [])];
+  }
+  private sendView(key: string, rules: PhoneRules | undefined, to: string[] | null, now: number, lookLayout: boolean) {
+    let v = this.views.get(key);
+    if (!v) { v = newView(); this.views.set(key, v); }
+    // (a whole cue list on a page stays on the laptop: the phone has the GO bar for that)
+    const pages = this.pages(rules).slice(0, MAX_PAGES).map((p) => ({ ...p, widgets: p.widgets.filter((w) => w.type !== 'cuelist') }));
+    const count = !rules?.guest && pages.length ? this.countTile() : null;
+    if (lookLayout) {
+      const layout = { show: clip(this.app.show.meta.name, 60), pages: pages.map((p, i) => ({ id: p.id, name: clip(p.name, 40), n: p.widgets.length + (i === 0 && count ? 1 : 0) })) };
+      const tiles = pages.map((p, i) => [...(i === 0 && count ? [count] : []), ...p.widgets.map((w) => this.still(w, widgetFace(this.app, w, manyLists(p), now)))]);
       const lk = JSON.stringify([layout, tiles]);
-      if (lk !== this.layoutKey || now - this.layoutAt > LAYOUT_MS) {
-        if (lk !== this.layoutKey) this.v++;
-        this.layoutKey = lk; this.layoutAt = now;
-        this.drop((m) => m.k === 'layout' || m.k === 'tiles');       // an older layout still waiting: this one replaces it
-        this.queue({ k: 'layout', v: this.v, ...layout });
-        tiles.forEach((list, p) => this.chunks({ k: 'tiles', v: this.v, p }, list, (part, from) => ({ from, tiles: part })));
+      if (lk !== v.layoutKey || now - v.layoutAt > LAYOUT_MS) {
+        if (lk !== v.layoutKey) v.v = ++this.v;
+        v.layoutKey = lk; v.layoutAt = now;
+        this.drop((o) => o.view === key && (o.m.k === 'layout' || o.m.k === 'tiles'));       // an older layout still waiting: this one replaces it
+        for (const rid of to ?? [null]) {
+          const t = rid ? { to: rid } : {};
+          this.queue({ k: 'layout', v: v.v, ...t, ...layout }, key, rid);
+          tiles.forEach((list, p) => this.chunks({ k: 'tiles', v: v.v, p, ...t }, list, (part, from) => ({ from, tiles: part }), key, rid));
+        }
       }
     }
-
     // the moving parts, only for the pages the phones are looking at
-    const watched = new Set([...this.seen.values()].map((x) => x.page || pages[0]?.id));
+    const mineNow = to ? new Set(to) : null;
+    const watched = new Set([...this.seen.values()].filter((x) => !mineNow || mineNow.has(x.rid)).map((x) => x.page || pages[0]?.id));
     const dyn: [string, DynamicFace][] = [];
+    if (count && watched.has(pages[0].id)) dyn.push([COUNT_TILE, this.countMoving()]);
     for (const p of pages) if (watched.has(p.id)) for (const w of p.widgets) if (w.type !== 'label') dyn.push([w.id, moving(widgetFace(this.app, w, manyLists(p), now))]);
     // (bl: the laptop is blind, ar: its machines are armed: the phone says so)
-    const head = { k: 'state', v: this.v, bo: this.app.blackout, go: this.goState(), ...(this.app.output !== 'live' ? { bl: 1 } : {}), ...(this.app.sfxArmed ? { ar: 1 } : {}) };
+    const head = { k: 'state', v: v.v, bo: this.app.blackout, go: this.goState(), ...(this.app.output !== 'live' ? { bl: 1 } : {}), ...(this.app.sfxArmed ? { ar: 1 } : {}) };
     const sk = JSON.stringify([head, dyn]);
-    if (sk !== this.stateKey || now - this.stateAt > BEAT_MS) {
-      this.stateKey = sk; this.stateAt = now;
-      this.drop((m) => m.k === 'state');                               // only the newest state matters
-      this.chunks(head, dyn, (part) => ({ d: Object.fromEntries(part) }));
+    if (sk !== v.stateKey || now - v.stateAt > BEAT_MS) {
+      v.stateKey = sk; v.stateAt = now;
+      this.drop((o) => o.view === key && o.m.k === 'state');                               // only the newest state matters
+      for (const rid of to ?? [null]) this.chunks({ ...head, ...(rid ? { to: rid } : {}) }, dyn, (part) => ({ d: Object.fromEntries(part) }), key, rid);
     }
+  }
+  // The timetable's moment on a phone that isn't a guest's (R61-10): its time and how long till then,
+  // the last minute in seconds; a tap counts down ten seconds by hand and fires it
+  private countTile(): StaticFace | null {
+    const entries = (this.app.show.settings.schedule ?? []).filter(validEntry);
+    const e = entries.find((x) => x.count);
+    if (!e) return null;
+    const t = this.app.countTarget()?.entry ?? e;
+    return { id: COUNT_TILE, type: 'special', label: clip(`Count down now · ${actionShort(this.app.show, t.do)}`, 60), color: '#ffaa1c', wide: true, holds: false, missing: false };
+  }
+  private countMoving(): DynamicFace {
+    const c = this.app.cdShown, t = this.app.countTarget();
+    if (c) return [1, clip(`${c.hand ? 'counting down' : c.name} · ${c.said}`, 60), c.left / 60, -1, ''];
+    if (!t) return [0, 'timetable off or paused', -1, -1, ''];
+    const d = new Date(t.when), hms = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}`;
+    return [0, clip(`at ${hms} · ${inWords(d, new Date())}`, 60), -1, -1, ''];
   }
 
   private still(w: Widget, f: Face): StaticFace {
@@ -392,35 +496,38 @@ export class RemoteHost {
     const li = st?.loaded ? l.cues.findIndex((c) => c.id === st.loaded) : -1;
     const ni = !l.cues.length ? -1 : li >= 0 ? li : !st?.running ? 0 : st.index + 1 < l.cues.length ? st.index + 1 : l.end === 'loop' ? 0 : -1;
     const next = ni >= 0 ? l.cues[ni] : undefined;
+    // (the last minute before the timetable's moment: said under Next, R61-10)
+    const cd = this.app.cdShown, cdSaid = cd ? `⏱ ${cd.name} in ${cd.said}` : '';
     return {
       // (a play's scenes, the phone's page as it is: the scene before the cue on stage, and before the
       // next cue when it starts a new one, "Scene 4 · 12. Storm")
       list: clip(l.name, 40), now: now ? clip(`${inScene(l, st!.index)}${cueNumber(l, st!.index)}. ${now.name}`, 80) : '',
       next: next ? clip(`${next.scene ? `${next.scene} · ` : ''}${cueNumber(l, ni)}. ${next.name}${li >= 0 ? ' (loaded)' : ''}`, 80) : '',
-      note: clip(next?.note ?? '', 80), canGo: this.stepping() && l.cues.length > 0, canBack: this.stepping() && !!st?.running && st.index > 0, bpm: this.app.bpm,
+      note: clip(cdSaid || next?.note || '', 80), canGo: this.stepping() && l.cues.length > 0, canBack: this.stepping() && !!st?.running && st.index > 0, bpm: this.app.bpm,
       ...(this.stepping() ? {} : { step: 0 }), ...(this.app.locked ? { locked: 1 } : {}),
     };
   }
 
   // Greedy packing under BUDGET: each item's size is measured once.
-  private chunks<T>(head: Record<string, unknown>, items: T[], wrap: (part: T[], from: number) => Record<string, unknown>) {
+  private chunks<T>(head: Record<string, unknown>, items: T[], wrap: (part: T[], from: number) => Record<string, unknown>, view = 'all', rid: string | null = null) {
     const base = bytes({ relay: { ...head, ...wrap([], 0), code: this.code, host: 1 } });
     const size = items.map((x) => bytes(x) + 1);
     let from = 0;
     do {                                           // at least one message, even with nothing in it
       let to = from, total = base;
       while (to < items.length && (to === from || total + size[to] <= BUDGET)) total += size[to++];
-      this.queue({ ...head, ...wrap(items.slice(from, to), from) });
+      this.queue({ ...head, ...wrap(items.slice(from, to), from) }, view, rid);
       from = to;
     } while (from < items.length);
   }
   // Out through the boxes the phones are on, a message per tick: a phone's queue on the box is
   // only 4 deep and also carries the box's own status frames.
-  private queue(m: Record<string, unknown>) {
-    const via = [...new Set([...this.seen.values()].map((x) => x.bridge))];
-    if (via.length) this.out.push({ m: { ...m, code: this.code, host: 1 }, via });
+  // (`rid`: to that phone only, through its box)
+  private queue(m: Record<string, unknown>, view = 'all', rid: string | null = null) {
+    const via = [...new Set([...this.seen.values()].filter((x) => !rid || x.rid === rid).map((x) => x.bridge))];
+    if (via.length) this.out.push({ m: { ...m, code: this.code, host: 1 }, via, view });
   }
-  private drop(which: (m: Record<string, unknown>) => boolean) { this.out = this.out.filter((o) => !which(o.m)); }
+  private drop(which: (o: Out) => boolean) { this.out = this.out.filter((o) => !which(o)); }
   private outAt = -1e9;
   private flush(now: number) {
     if (!this.out.length || now - this.outAt < OUT_GAP_MS) return;
@@ -435,27 +542,30 @@ export class RemoteHost {
   }
 
   private stepping() { return this.app.livePage?.go !== false; }
-  private stepOk(l: CueList, by: number) {
-    if (!this.app.show.settings.phones?.guest) return true;
+  private stepOk(l: CueList, by: number, ...r: [PhoneRules | undefined] | []) {
+    const rules = r.length ? r[0] : this.app.show.settings.phones;
+    if (!rules?.guest) return true;
     const st = this.app.engine.status(l.id), c = l.cues[(st.running ? st.index : -1) + by] ?? (by > 0 ? l.cues[0] : undefined);
     return !c || !cueMarkOf(this.app.show, c, this.app.showRev);
   }
   // the pages phones get: locked for the service, only the page it was locked on; else the page the
   // show's phone setting names (R41-7, remote/phoneRules.ts), else all of them. On a guest phone
   // without what it may not have (machines, pyro, the masters not ticked)
-  private pages(): Page[] {
-    const st = this.app.show.settings, rules = st.phones;
+  // (`r`: one phone's rules, R61-4; none given: the show's)
+  private pages(...r: [PhoneRules | undefined] | []): Page[] {
+    const rules = r.length ? r[0] : this.app.show.settings.phones;
+    const st = this.app.show.settings;
     const lp = this.app.locked ? st.lockPage : undefined, only = lp ? this.app.pages.filter((p) => p.id === lp) : [];
     const picked = !only.length && rules?.page ? this.app.pages.filter((p) => p.id === rules.page) : [];
     const pages = only.length ? only : picked.length ? picked : this.app.pages;
     if (!rules?.guest) return pages;
-    return pages.map((p) => ({ ...p, widgets: p.widgets.filter((w) => this.may(w)) }));
+    return pages.map((p) => ({ ...p, widgets: p.widgets.filter((w) => this.may(w, rules)) }));
   }
   // (a machine: one gated on the wire, a laser, a winch)
   private machine = (id: string) => this.app.isMachineFx(id) || isKinetic(this.app.modeOf(id));
-  private may(w: Widget) { return phoneMay(this.app.show.settings.phones, w, this.app.show, this.machine, widgetFace(this.app, w).risk); }
-  private widget(id: string): Widget | undefined {
-    for (const p of this.pages()) { const w = p.widgets.find((x) => x.id === id); if (w) return w; }
+  private may(w: Widget, rules: PhoneRules | undefined) { return phoneMay(rules, w, this.app.show, this.machine, widgetFace(this.app, w).risk); }
+  private widget(id: string, rules: PhoneRules | undefined): Widget | undefined {
+    for (const p of this.pages(rules)) { const w = p.widgets.find((x) => x.id === id); if (w) return w; }
     return undefined;
   }
   private let(k: string) {
@@ -466,11 +576,11 @@ export class RemoteHost {
   }
   private releasePhone(rid: string) { for (const [k, h] of this.held) if (h.rid === rid) this.let(k); }
   releaseAll() { for (const k of [...this.held.keys()]) this.let(k); }
-  private count(now: number) {
+  private count(now: number, force = false) {
     for (const [rid, p] of this.seen) if (now - p.at > GONE_MS) { this.releasePhone(rid); this.seen.delete(rid); }
     if (this.seen.size !== this.phones) this.phones = this.seen.size;
-    const list = [...this.seen.values()].map(({ rid, dev, since, last }) => ({ rid, dev, since, last }));
-    if (JSON.stringify(list) !== JSON.stringify(this.list)) this.list = list;
+    const list = [...this.seen.values()].map(({ rid, dev, since, last }) => ({ rid, dev, since, last, ...(this.mine.has(rid) ? { mine: true } : {}) }));
+    if (force || JSON.stringify(list) !== JSON.stringify(this.list)) this.list = list;
   }
 }
 

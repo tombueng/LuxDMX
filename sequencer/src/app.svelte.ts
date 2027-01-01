@@ -63,9 +63,9 @@ import { cueNumber, fitNumbers, freezeNumbers, numbersFor, outOfOrder, renumber 
 import { cuesSaid, trackedValues } from './model/tracking';
 import { rawCellMap, rawCells, rawType, rawTypes } from './model/raw';
 import { BEAM_ATTRS, dropCellKeys, groupFlash, keepUnknown, refsIn, splitCell, toHsv, trimCells } from './model/values';
-import { current, passed, validEntry, whenSaid, type ScheduleEntry } from './model/schedule';
+import { countSaid, current, nextCount, nextUp, passedWhen, validEntry, whenSaid, type ScheduleEntry } from './model/schedule';
 import { guessPlace, type Place } from './model/sun';
-import { actionText } from './model/actions';
+import { actionShort, actionText } from './model/actions';
 import { cctColor, fitLook, slotsOf, tintColor, whiteTemperature } from './engine/render';
 import { MusicListener, type MusicState } from './input/audio';
 import { readShow, listMyTypes, saveMyType, setOnBlocked, type ShowMeta } from './store/shows';
@@ -186,6 +186,11 @@ function keptHeld(): Record<string, { v: number; at: number }> {
 export const BACK_TIME = 1;
 export const backTimeSaid = (b: number | 'cue' | undefined) => b === 'cue' ? "the cue's own fade" : `${b ?? BACK_TIME} s`;
 const KEY_GUARD_MS = 60;    // (the keyboard's Blackout: keys don't bounce, R45-12)
+// how things were before a burst of keys (R61-5, app.keysBefore)
+export interface KeysBefore { depth: number; blackout: boolean; haze: boolean; fx: string[]; auto: number; gm: number; mood: '' | 'calm' | 'big' }
+// the timetable caught up (R61-6): a moment counted down to more than this late is skipped, said; a
+// list started more than this late plays where it would be by now
+const COUNT_LATE_S = 10, START_LATE_S = 30;
 const GO_GUARD_MS = 300;     // a second GO this soon on the same list is a double press (a beat at 200 BPM still gets through)
 // every list's state the same as before, field by field (publish: no new object then)
 function sameStatus(a: Record<string, PlayerStatus>, b: Record<string, PlayerStatus>) {
@@ -597,7 +602,7 @@ class App {
   }
   // Auto GO by the energy: the drop gets a big look on the drop (and the Drop's hit, when ticked)
   private musicDrop(_ago: number) {
-    if (this.tempoSource !== 'music' || !(this.autoGo > 0) || !this.autoEnergy || this.autoMood || this.autoHeld || this.livePage?.go === false) return;
+    if (this.tempoSource !== 'music' || !(this.autoGo > 0) || !this.autoEnergy || this.autoMood || this.autoHeld || this.autoYield || this.livePage?.go === false) return;
     const l = this.liveList;
     if (!l || l.cues.length < 2) return;
     this.autoStep(l, 'big');
@@ -633,7 +638,7 @@ class App {
   async setAutopilot(on: boolean, here = true): Promise<string> {
     if (!on) {
       if (!this.autopilot) return '';
-      this.autoGo = 0; this.autoHeld = false;
+      this.autoGo = 0; this.autoHeld = false; this.autoYield = '';
       return 'Autopilot off: the look stays, GO is yours again';
     }
     const l = this.liveList;
@@ -873,6 +878,7 @@ class App {
     // waiting for a remote that's off (this tab was closed and opened again)
     this.remote.onJoin = (p, n) => ui.toast(`${p.dev} joined the remote${n > 1 ? ` (${n} phones now)` : ''}`, 5000, { label: 'Phones', run: () => (ui.modal = 'remote') });
     this.remote.onWaiting = () => ui.toast('A phone is waiting for the remote. Switch it on?', 10000, { label: 'Switch on', run: () => this.remote.start() });
+    this.remote.onSaid = (text) => ui.toast(text, 5000);
     // (someone on the box's network trying codes, R32-13: the four digits are all the phone page
     // takes, so a new code and the shut-out are what this side can do)
     this.remote.onGuessing = (g) => ui.warn(`Someone is guessing the phone remote's code: ${g.codes} wrong codes${g.phones > 1 ? ` from ${g.phones} phones` : ''} in the last minutes. ${g.until ? `No new phone gets in for ${Math.round((g.until - performance.now()) / 60000) || 1} min (the ones in stay); ` : 'That phone is ignored now; '}a new code shuts them out for good.`, 30000, { label: 'New code', run: () => this.remote.newCode() });
@@ -1661,7 +1667,7 @@ class App {
   }
   fxSize = $state(1);                // the FX size fader
   othersPlay = $state(false);        // another tab plays this show (this one stays quiet)
-  applyPlayback(p: { id: string; lists: [string, number, number, number?, (string | number)[]?, number?, number?, number?][]; fx: string[]; gm: number; gms?: unknown; bo: boolean; at?: number; view?: 'program' | 'live'; autoGo?: number; autoHeld?: boolean; autoEnergy?: boolean; autoHit?: boolean; music?: boolean; goList?: string; quiet?: boolean; hz?: string[]; live?: number; boxes?: unknown[]; haze?: number; mood?: string }, cold: boolean, unsure = false) { return resume.applyPlayback(this, p, cold, unsure); }
+  applyPlayback(p: { id: string; lists: [string, number, number, number?, (string | number)[]?, number?, number?, number?][]; fx: string[]; gm: number; gms?: unknown; bo: boolean; at?: number; view?: 'program' | 'live'; autoGo?: number; autoHeld?: boolean; autoEnergy?: boolean; autoHit?: boolean; music?: boolean; goList?: string; quiet?: boolean; hz?: string[]; live?: number; boxes?: unknown[]; haze?: number; mood?: string; ay?: string; cd?: [string, number] }, cold: boolean, unsure = false) { return resume.applyPlayback(this, p, cold, unsure); }
 
   // ---- the timetable (model/schedule.ts), looked at every few seconds while the app is open.
   // It plays the latest entry whose time came since it last looked. When it last looked is kept per
@@ -1706,9 +1712,68 @@ class App {
     // never looked before (a new tablet, a new timetable): what should be on now, if nothing plays
     const idle = !this.show.cueLists.some((l) => this.engine.status(l.id).running);
     const place = this.place;
-    const run = from ? passed(entries, new Date(from), now, place) : idle ? current(entries, now, place) : undefined;
-    if (run) this.schedFire(run, !from || t - from > 60_000, now);
+    const got = from ? passedWhen(entries, new Date(from), now, place) : idle ? { entry: current(entries.filter((e) => !e.count), now, place), at: NaN } : undefined;   // (a moment counted down to isn't a look to be on: R61-1)
+    const run = got?.entry;
+    // (the next one's moment: the frame looks again right then, not at its next 5 s, R61-1)
+    this.schedNext = nextUp(entries, now, place)?.when.getTime() ?? Infinity;
+    if (!run) return;
+    // (counted down to by hand a moment ago, Count down now: not again at its time, R61-10)
+    if (this.schedSkip && this.schedSkip.id === run.id && got!.at <= this.schedSkip.until) { this.schedSkip = null; return; }
+    this.schedFire(run, !from || t - got!.at > 60_000, now, got!.at);   // (caught up: it came over a minute ago, a tablet that slept)
   }
+  // the next row's moment (ms since 1970; Infinity: none), worked out at each look (R61-1)
+  schedNext = Infinity;
+  // a row counted down to by hand (its moment, ms since 1970), and the same row not again at its time
+  // until then (R61-10: the clock or the host was late, the room counted anyway)
+  countdown = $state<{ id: string; at: number } | null>(null);
+  private schedSkip: { id: string; until: number } | null = null;
+  // what the laptop and the phones show of it: the row, and the seconds left; set by the frame, only
+  // when it changes (R61-1)
+  cdShown = $state.raw<{ id: string; name: string; left: number; said: string; hand: boolean } | null>(null);
+  /** the row marked Count down that comes next (or the one counted down by hand), and when */
+  countTarget(now = new Date()): { entry: ScheduleEntry; when: number; hand: boolean } | undefined {
+    const entries = (this.show.settings.schedule ?? []).filter(validEntry);
+    if (this.countdown) { const e = entries.find((x) => x.id === this.countdown!.id); if (e) return { entry: e, when: this.countdown.at, hand: true }; }
+    const st = this.show.settings;
+    if (st.scheduleOff || (st.schedulePause ?? 0) > now.getTime()) return undefined;
+    const n = nextCount(entries, now, this.place);
+    return n ? { entry: n.entry, when: n.when.getTime(), hand: false } : undefined;
+  }
+  // Count down now (R61-10): the row marked Count down, ten seconds from now, by hand (the phone's
+  // tile, Ctrl+K). Its own time then doesn't fire it again for ten minutes. '' when there's none.
+  countDownNow(id?: string, secs = 10): string {
+    const entries = (this.show.settings.schedule ?? []).filter(validEntry);
+    const e = entries.find((x) => x.id === id) ?? this.countTarget()?.entry ?? entries.find((x) => x.count);
+    if (!e) return '';
+    this.countFor(e.id, Date.now() + secs * 1000);
+    return `Counting down: ${actionShort(this.show, e.do)} in ${secs} s`;
+  }
+  countFor(id: string, at: number) { this.countdown = { id, at }; this.schedSkip = { id, until: at + 10 * 60_000 }; }
+  // (every frame: the countdown's seconds; the hand countdown fires on its second, R61-1)
+  private countFrame(wallMs: number) {
+    const c = this.countdown;
+    if (c && wallMs >= c.at) {
+      this.countdown = null;
+      const e = (this.show.settings.schedule ?? []).find((x) => x.id === c.id);
+      if (e && validEntry(e)) this.schedFire(e, false, new Date(wallMs), c.at, true);
+    }
+    const next = this.countdown || this.schedNext - wallMs < 61_000 ? this.countTarget(new Date(wallMs)) : undefined;
+    const left = next ? next.when - wallMs : Infinity;
+    const shown = next && left <= 60_000 && left > -1 ? { id: next.entry.id, name: actionShort(this.show, next.entry.do), left: Math.max(0, Math.ceil(left / 1000 - 1e-9)), said: countSaid(left), hand: next.hand } : null;
+    const was = this.cdShown;
+    if (shown?.id !== was?.id || shown?.left !== was?.left || shown?.hand !== was?.hand) this.cdShown = shown;
+    // the last second and a half: armed on the output thread, which does it on the second itself even
+    // when this page is busy then (the page does it too when it gets there; the thread leaves it out)
+    const skip = this.schedSkip;
+    const mine = !hasLocks() || (!!this.outLock && this.outLockFor === this.showId);
+    const arm = next && mine && left > 0 && left <= 1500 && (next.hand || !(skip && skip.id === next.entry.id && next.when <= skip.until)) ? `sched:${next.entry.id}@${next.when}` : null;
+    if (arm !== this.armedKey) {
+      if (this.armedKey) this.thread.disarm(this.armedKey);
+      if (arm && next) this.thread.arm(arm, 'actQuiet', [next.entry.do], left / 1000);
+      this.armedKey = arm;
+    }
+  }
+  private armedKey: string | null = null;
   // The timetable switched off, or paused until a time (a party tonight in the room the window
   // show lights). `until` null: on again now.
   setScheduleOn(on: boolean) { this.checkpoint(); if (on) delete this.show.settings.scheduleOff; else this.show.settings.scheduleOff = true; delete this.show.settings.schedulePause; this.markDirty(0); }
@@ -1716,16 +1781,66 @@ class App {
   get schedulePausedUntil() { const p = this.show.settings.schedulePause ?? 0; return p > Date.now() ? p : 0; }
   // where the show is, for sunrise and sunset: set in the timetable, or guessed from the time zone
   get place(): Place & { guessed?: boolean } { return this.show.settings.place ?? guessPlace(); }
-  private schedFire(run: ScheduleEntry, catchUp: boolean, now: Date) {
+  // `due`: the row's moment (ms since 1970; NaN: what should be on now, a first look). On time, it's
+  // played as of that moment, not of the frame that saw it: the wire's fade and the list's waits
+  // start on the second (R61-1). Caught up (asleep, just opened): a look goes on at once; a list
+  // started more than 30 s late plays where it would be by now, or is skipped when it would have
+  // ended; a moment counted down to is skipped, said (R61-6). `hand`: Count down now.
+  private schedFire(run: ScheduleEntry, catchUp: boolean, now: Date, due = NaN, hand = false) {
     const a = run.do;
+    const late = Number.isFinite(due) ? (now.getTime() - due) / 1000 : 0;
+    const when = hand ? 'Counted down' : whenSaid(run, now, this.place);
+    if (run.count && late > COUNT_LATE_S) {
+      ui.warn(`${when}: ${actionText(this.show, a)} missed: the laptop was asleep or off then (a countdown isn't played late)`, 12000);
+      return;
+    }
     if (a.do === 'goto' || a.do === 'start' || a.do === 'go') this.played(a.list);
     const i = a.do === 'goto' ? this.show.cueLists.find((l) => l.id === a.list)?.cues.findIndex((c) => c.id === a.cue) ?? -1 : -1;
+    let said = `${when}: ${actionText(this.show, a)} (${hand ? 'by hand' : `the timetable${catchUp ? ', caught up' : ''}`})`;
     // nobody may be there: a list the timetable plays never fires confetti, flames, sparks or CO2
     // (armed or not), until a person steps it on (quiet in the same command as the jump)
     if (catchUp && a.do === 'goto' && i >= 0) this.engine.jumpQuiet(a.list, i, 0, false);
+    else if ((a.do === 'start' || a.do === 'go') && late > START_LATE_S) {
+      // where it would be by now: played from its moment to here, as a song's place is (engine.locate)
+      this.engine.locate(late, { items: [{ id: `sched:${run.id}`, at: 0, lane: `list:${a.list}`, do: a }] });
+      const l = this.show.cueLists.find((x) => x.id === a.list), st = this.engine.status(a.list);
+      said = st.running && !st.releasing && l
+        ? `${when}: ${l.name} caught up, where it would be by now (${cueLabel(l, st.index)})`
+        : `${when}: ${l?.name ?? 'the list'} skipped: it would have ended by now (the laptop was asleep or off)`;
+    } else if (!catchUp && Number.isFinite(due)) {
+      // (with the key it was armed with on the output thread, if it was: done there already, R61-1)
+      const item = this.thread.songItem;
+      this.thread.songItem = `sched:${run.id}@${due}`;
+      try { this.engine.atMoment(this.engine.now() - Math.max(0, late), () => this.engine.actQuiet(a)); } finally { this.thread.songItem = item; }
+    }
     else this.engine.actQuiet(a);
     if (a.do === 'blackout') this.blackout = a.on;          // (the app's own state follows the engine's)
-    ui.toast(`${whenSaid(run, now, this.place)}: ${actionText(this.show, a)} (the timetable${catchUp ? ', caught up' : ''})`, 6000);
+    // the Autopilot (R61-2): a look of its own list the timetable put on holds it like one tapped by
+    // hand; another list started gets the stage to itself until it ends (Auto GO then goes on)
+    if (this.autoGo > 0) {
+      const live = this.liveList;
+      if (a.do === 'goto' && a.list === live?.id) { if (!this.autoHeld) { this.autoHeld = true; said += '. Auto GO waits on it: GO goes on'; } }
+      else if ((a.do === 'goto' || a.do === 'start' || a.do === 'go') && a.list !== live?.id && this.engine.status(a.list).running) { this.yieldAuto(a.list); said += '. The Autopilot waits until it ends'; }
+    }
+    ui.toast(said, 6000);
+  }
+  // A list that has the stage to itself while the Autopilot waits (R61-2): the Autopilot's look fades
+  // out (its levels would be under everything: intensity is the highest of all), no Auto GO; when
+  // the list ends or fades out, the Autopilot goes on with a new look. GO by hand ends it too.
+  autoYield = $state('');
+  yieldAuto(list: string) {
+    const live = this.liveList;
+    this.autoYield = list;
+    if (live && live.id !== list && this.engine.status(live.id).running) this.engine.release(live.id);
+  }
+  // (every frame while it waits: the list ended, faded out or gone, the Autopilot is back)
+  private yieldFrame() {
+    if (!this.autoYield) return;
+    const st = this.engine.status(this.autoYield);
+    if (this.autoGo > 0 && st.running && !st.releasing) return;
+    this.autoYield = '';
+    const live = this.liveList;
+    if (this.autoGo > 0 && live && live.cues.length > 1) { this.go(live.id, 'auto'); this.autoBar = -1; }
   }
 
   // ---- shows in this browser
@@ -1890,6 +2005,8 @@ class App {
     let live = $state.snapshot(this.live) as Record<string, Values>;
     // the haze for the night (R35-5): under every held button, paused by Blackout (the engine's own
     // input, so a song's haze fader the output thread plays changes it there at its moment, round 60)
+    // (the small room's round counts from when it came on, R61-7)
+    if (!this.hazeOn) this.hazeFrom = NaN; else if (!Number.isFinite(this.hazeFrom)) this.hazeFrom = this.engine.now();
     this.engine.haze = this.hazeOn ? this.hazeInput() : null;
     // (picked cells: just them, the rest of their light dark, so they're easy to find)
     // (Highlight while a look is changed off stage: there too)
@@ -2016,7 +2133,7 @@ class App {
       // (a breakdown heard: a calm look on the next bar, not after the bars counted so far)
       const sec = this.autoEnergy && !this.autoMood && this.music.on ? this.music.section : 'none', bar1 = Math.floor((this.engine.beatCount - this.downbeatNow) / 4);
       if (sec !== this.autoSection) { if (sec === 'breakdown' && this.autoSection !== 'none') this.autoSoon = bar1; this.autoSection = sec; }
-      const ok = !!l && l.cues.length > 1 && this.engine.beatCount >= this.autoSkip && !this.autoHeld;   // (one look has nowhere to go)
+      const ok = !!l && l.cues.length > 1 && this.engine.beatCount >= this.autoSkip && !this.autoHeld && !this.autoYield;   // (one look has nowhere to go)
       if (this.autoSoon >= 0 && bar1 > this.autoSoon) { this.autoSoon = -1; if (ok) { this.autoStep(l!, this.energyNow); this.autoBar = -1; } }
       else if (this.autoBar >= 0 && every === this.autoEveryWas && bar !== this.autoBar && ok) this.autoStep(l!, this.autoWant);
       this.autoBar = bar; this.autoEveryWas = every;
@@ -2036,7 +2153,11 @@ class App {
     this.remote.tick(t);
     this.takes.frame();
     this.pyro.frame();
-    if (t - this.schedAt > 5000) { this.schedAt = t; this.runSchedule(); }
+    // the timetable: every 5 s, and on the second its next row comes (R61-1); the countdown's seconds
+    { const wall = Date.now();
+      if (t - this.schedAt > 5000 || wall >= this.schedNext) { this.schedAt = t; if (wall >= this.schedNext) this.schedNext = Infinity; this.runSchedule(new Date(wall)); }
+      this.countFrame(wall); }
+    this.yieldFrame();
     this.savePlayback(t);
   }
 
@@ -3694,6 +3815,7 @@ class App {
   // Off with Release all, Ready for the next performance, another show; paused by Blackout; nothing
   // goes out blind; the page closing puts the hazers to 0 with the machines (fogSafe). (app/haze.svelte.ts)
   hazeOn = $state(false);
+  hazeFrom = NaN;                   // engine second the haze came on (the small room's round, R61-7)
   hazerIds = $derived(this.show.fixtures.filter((f) => this.caps(f.id).hazer).map((f) => f.id));
   get hazers(): string[] { return this.hazerIds; }
   get hazeLevel(): number { return hazeLevelOf(this.show.settings.haze); }
@@ -5273,7 +5395,7 @@ class App {
   private lastGo = { id: '', at: -1e9 };
   // `by`: 'auto' the autopilot's first look (busking: never pyro, engine.go)
   go(id = this.currentList, by: 'go' | 'auto' = 'go', at?: number) {
-    this.autoHeld = false;
+    this.autoHeld = false; this.autoYield = '';
     this.engine.wake(id);
     const pressed = at ?? performance.now();
     if (id === this.lastGo.id && Math.abs(pressed - this.lastGo.at) < GO_GUARD_MS) return;
@@ -5484,6 +5606,27 @@ class App {
     const st = this.engine.status(id), k = st.loaded ? l.cues.findIndex((x) => x.id === st.loaded) : i + 1 < l.cues.length ? i + 1 : l.end === 'loop' ? 0 : -1;
     const risky = cueMarkOf(this.show, c, this.showRev) !== '';
     return `Jumped to ${cueLabel(l, i)}${risky ? ' (quiet: nothing fires on a jump)' : ''}. ${k >= 0 ? `GO plays ${cueLabel(l, k)}` : 'That is the last cue'}`;
+  }
+  // ---- a keyboard mashed (R61-5: a guest leaning on the shelf laptop): how things were before the
+  // burst of keys, and back to that. The show's edits undone (a look kept with K), Blackout, the
+  // Haze, effects and the Autopilot as they were.
+  keysBefore(): KeysBefore {
+    return { depth: this.history.undoDepth, blackout: this.blackout, haze: this.hazeOn, fx: this.engine.liveEffects(), auto: this.autoGo, gm: this.grandMaster, mood: this.autoMood };
+  }
+  keysPutBack(b: KeysBefore): string {
+    const said: string[] = [];
+    let n = 0;
+    while (this.history.undoDepth > b.depth && n < 50) { this.undo(); n++; }
+    if (n) said.push(`${n} change${n === 1 ? '' : 's'} undone`);
+    if (this.blackout && !b.blackout) { this.setBlackout(false); said.push('Blackout off'); }
+    if (this.hazeOn && !b.haze) { this.hazeOn = false; said.push('the haze off'); }
+    const was = new Set(b.fx), extra = this.engine.liveEffects().filter((id) => !was.has(id));
+    for (const id of extra) this.engine.stopEffect(id);
+    if (extra.length) said.push(`${extra.length} effect${extra.length === 1 ? '' : 's'} stopped`);
+    if (this.autoGo !== b.auto) { this.autoGo = b.auto; this.autoHeld = false; said.push(b.auto ? 'the Autopilot on' : 'the Autopilot off'); }
+    if (this.autoMood !== b.mood) { this.autoMood = b.mood; said.push('the energy as it was'); }
+    if (Math.abs(this.grandMaster - b.gm) > 0.004) { this.setFaderKey('grand', b.gm); said.push('the grand master as it was'); }
+    return said.join(', ');
   }
   // (the first dance pressed while Auto GO runs: it stays until GO, it was gone after a bar or two)
   holdAuto(id: string) {

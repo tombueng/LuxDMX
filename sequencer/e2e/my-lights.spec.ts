@@ -1,7 +1,7 @@
 // These are my lights: how many of what, and there's a show to play. From the empty stage, with an
 // address of its own and a model from the library; the looks light the stage on Live.
 import type { Page } from '@playwright/test';
-import { test, expect, openConnected, selectAll, full, record, startTemplate, fresh, tab, dimmerNeverFlashes, dialogsLoaded } from './helpers';
+import { test, expect, openConnected, selectAll, full, record, startTemplate, fresh, tab, dimmerNeverFlashes, dialogsLoaded, history } from './helpers';
 
 const show = (page: Page) => page.evaluate(() => { const a = (window as any).__luxdmx; return {
   lights: a.show.fixtures.map((f: any) => [f.name, f.universe, f.address]), groups: a.show.groups.map((g: any) => g.name),
@@ -294,4 +294,44 @@ test('512 heads on a medium stage: the dialog says they need a bigger one, and t
   expect(s.at.length).toBe(512);
   expect(new Set(s.at).size).toBe(512);
   expect(s.rows).toBeGreaterThan(2);
+});
+
+test('R61-11/R61-7: a hazer picked by its two words is a Hazer with a Haze tile; a Small stage hazes a while and waits, on the wire', async ({ page }) => {
+  test.setTimeout(150_000);
+  await openConnected(page);
+  await page.locator('.stage-wrap').getByRole('button', { name: 'Tell it what I have' }).click();
+  const d = page.getByRole('dialog', { name: 'These are my lights' });
+  await d.getByRole('button', { name: 'One more: Fog or haze' }).click();
+  const kind = d.getByRole('radiogroup', { name: 'Fog machine or hazer' });
+  await expect(kind.getByRole('radio', { name: 'Fog machine' })).toHaveAttribute('aria-checked', 'true');
+  await kind.getByRole('radio', { name: 'Hazer' }).click();
+  await expect(kind.getByRole('radio', { name: 'Hazer' })).toHaveAttribute('aria-checked', 'true');
+  await expect(d.getByLabel('Channels of the Fog or haze')).toHaveValue('gen-hazer');
+  await d.getByRole('radio', { name: /Small/ }).click();
+  await d.getByRole('radio', { name: /Looks for a DJ/ }).click();
+  await d.getByRole('button', { name: 'Make my show' }).click();
+  const done = page.getByRole('dialog', { name: 'Your show is ready' });
+  await expect(done).toBeVisible({ timeout: 20000 });
+  const got = await page.evaluate(() => { const a = (window as any).__luxdmx, h = a.show.fixtures.find((f: any) => f.typeId === 'gen-hazer'); return { name: h?.name, address: h?.address, room: a.show.settings.haze?.room }; });
+  expect(got).toMatchObject({ name: 'Hazer', room: { on: 30, per: 300 } });
+  await done.getByRole('button', { name: 'Try the looks' }).click();
+  const tile = page.locator('.live .tile', { hasText: 'Haze' }).first();
+  await expect(tile).toBeVisible();
+  // (a shorter round for the test: 2 s in every 10)
+  await page.evaluate(() => { const a = (window as any).__luxdmx; a.show.settings.haze = { ...a.show.settings.haze, room: { on: 2, per: 10 } }; a.markDirty(0); });
+  const t0 = Date.now();
+  await tile.click();
+  await expect(page.locator('.toast')).toContainText('2 s every 10 s');
+  await expect(tile).toContainText(/hazing, \d s/);
+  await expect(tile).toContainText(/next in 0:0\d/, { timeout: 5000 });
+  await page.waitForTimeout(13_000);
+  // on the wire: on about 2 s, off about 8 s, on again
+  const h = (await history(0, got.address)).filter(([t]) => t >= t0 - 100);
+  const ups = h.filter(([, v], i) => v > 0 && (i === 0 || h[i - 1][1] === 0)).map(([t]) => t);
+  const downs = h.filter(([, v], i) => v === 0 && i > 0 && h[i - 1][1] > 0).map(([t]) => t);
+  expect(ups.length).toBe(2);
+  expect(downs[0] - ups[0]).toBeGreaterThan(1700); expect(downs[0] - ups[0]).toBeLessThan(2500);
+  expect(ups[1] - ups[0]).toBeGreaterThan(9500); expect(ups[1] - ups[0]).toBeLessThan(10_500);
+  await tile.click();
+  await expect(page.locator('.toast')).toContainText('Haze off');
 });

@@ -4,7 +4,7 @@
 import { app, BACK_TIME } from '../app.svelte';
 import { ui } from './ui.svelte';
 import { dutyOf, FOG_DUTY } from '../model/fogDuty';
-import { HAZE_MAX, hazeMaxOf } from '../model/haze';
+import { HAZE_MAX, HAZE_ROOM, hazeMaxOf, hazeRoomOf } from '../model/haze';
 import { FLASH_HZ, NO_STROBE_LIMIT, SAFE_HZ, strobeMaxOf } from '../engine/flashLimit';
 
 const pct = (v: string) => { const n = Number(v.trim().replace(/%$/, '')); return v.trim() === '' ? 100 : Number.isFinite(n) && n >= 0 && n <= 100 ? n : NaN; };
@@ -111,7 +111,7 @@ export async function askHazeMax() {
   const v = await ui.ask('Haze at most', String(cur), {
     label: 'Percent', ok: 'Set the limit', digits: true,
     check: (x) => (/^\d+$/.test(x.trim()) && +x >= 5 && +x <= 100 ? '' : '5 to 100'),
-    body: `The most the Haze button, its level and a hazer held up on a Fog button haze, all night long (${Math.round(HAZE_MAX * 100)} unless you set it). A room filled to the ceiling is what the smoke detector notices; lists and songs on the Timeline haze as they're made.` });
+    body: `The most the Haze button, its level and a hazer held up on a Fog button haze (${Math.round(HAZE_MAX * 100)} unless you set it; for how long, see Haze in a small room). A room filled to the ceiling is what the smoke detector notices; lists and songs on the Timeline haze as they're made.` });
   if (v === null) return;
   const n = Math.round(Number(v.trim())) / 100;
   app.checkpoint();
@@ -121,6 +121,31 @@ export async function askHazeMax() {
   if (!Object.keys(s.haze).length) delete s.haze;
   app.markDirty(0);
   ui.toast(`Haze: at most ${Math.round(n * 100)} %`, 3000);
+}
+
+// Haze for a small room (R61-7): the Haze button hazes N seconds in every M minutes, or all night.
+export async function askHazeRoom() {
+  const s = app.show.settings, r = hazeRoomOf(s.haze);
+  const parse = (x: string) => {
+    const t = x.trim();
+    if (t === '' || t === '0') return { on: 0, per: 0 };
+    const m = /^(\d+)\s*s?\s*(?:(?:\/|in|every|per)\s*(\d+(?:\.\d+)?)\s*(?:min)?)?$/i.exec(t);
+    if (!m) return null;
+    const on = Number(m[1]), per = Math.round((m[2] !== undefined ? Number(m[2]) : (r?.per ?? HAZE_ROOM.per) / 60) * 60);
+    return on >= 1 && per >= 60 && per <= 3600 && on < per ? { on, per } : null;
+  };
+  const v = await ui.ask('Haze in a small room', r ? `${r.on} / ${r.per / 60}` : '0', {
+    label: 'Seconds / every minutes', ok: 'Set it', empty: true,
+    check: (x) => (parse(x) ? '' : 'Seconds of haze, then the minutes: "30 / 5" hazes 30 s every 5 min (0: all night)'),
+    body: `In a living room a hazer at a steady level fills the room in minutes, and the flat's smoke detector is close. Then the Haze button hazes a while and waits, over and over, as long as it's on (its tile says when it hazes next). ${HAZE_ROOM.on} / ${HAZE_ROOM.per / 60} is what a Small stage starts with; 0: all night at its level, for a hall.` });
+  if (v === null) return;
+  const n = parse(v)!;
+  app.checkpoint();
+  const { room: _r, ...rest } = s.haze ?? {};
+  s.haze = n.on ? { ...rest, room: n } : rest;
+  if (!Object.keys(s.haze).length) delete s.haze;
+  app.markDirty(0);
+  ui.toast(n.on ? `Haze: ${n.on} s every ${n.per / 60} min while it's on` : 'Haze: all night while it\'s on, at its level', 3500);
 }
 
 // Lights earlier by N ms (R41-6): for what the sound and the light take to reach the room. This

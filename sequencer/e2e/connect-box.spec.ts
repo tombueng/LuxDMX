@@ -4,7 +4,7 @@
 // the browser, Deny pressed in it. And an address with leading zeros (192.168.010.020 on a router's
 // list) is read as the decimal it means, never as another box or an uncaught error.
 import type { Page } from '@playwright/test';
-import { test, expect, fresh, addDevice, boxReady, connect, FAKE, showBoxes } from './helpers';
+import { test, expect, fresh, addDevice, boxReady, connect, FAKE, showBoxes, openConnected, resetFake, channels, patch } from './helpers';
 
 const card = (page: Page, host: string) => page.locator(`[data-box-trouble="${host}"]`);
 const port = FAKE.split(':')[1];
@@ -119,4 +119,31 @@ test('a show that names no box: the warning goes once a box is connected', async
   const opened = await addDevice(page);
   await connect(page, opened);
   await expect(warn).toHaveCount(0);
+});
+
+// R61-9: a party Wi-Fi drops for 25 s. The bar keeps saying it's trying by itself with the time
+// counted (a quiet Reconnect now after 10 s), never "hasn't helped" in the first minute, and the
+// frames come back without a click.
+test('R61-9: a 25 s drop: trying again by itself with the time counted, no "hasn\'t helped", back without a click', async ({ page }) => {
+  test.setTimeout(120_000);
+  await resetFake();
+  await openConnected(page);
+  await patch(page, 'gen-dimmer', 1, 0, 'D');
+  await page.evaluate(() => { const a = (window as any).__luxdmx; a.selectAll(); a.set({ intensity: 1 }); });
+  await expect.poll(async () => (await channels(0, 1))[0], { timeout: 8000 }).toBeGreaterThan(0);
+  await fetch(`http://${FAKE}/ws/test`, { method: 'POST', body: JSON.stringify({ down: 25000 }) });
+  const t0 = Date.now();
+  const bar = page.getByRole('alert').filter({ hasText: 'trying again by itself' });
+  await expect(bar).toBeVisible({ timeout: 10000 });
+  await expect(bar.getByRole('button', { name: 'Reconnect now' })).toBeVisible({ timeout: 16000 });
+  await expect(bar).toContainText(/trying again by itself \(0:1\d\)/);
+  await expect(bar.getByRole('button', { name: 'Reconnect', exact: true })).toHaveCount(0);
+  const said: string[] = [];
+  while (Date.now() - t0 < 24000) { said.push((await page.getByRole('alert').allInnerTexts()).join(' ')); await page.waitForTimeout(1000); }
+  expect(said.some((x) => /hasn't helped/.test(x))).toBe(false);
+  // back by itself: the bar goes, the box gets frames again
+  await expect(page.getByRole('alert').filter({ hasText: 'lost its connection' })).toHaveCount(0, { timeout: 30000 });
+  await fetch(`http://${FAKE}/ws/test`, { method: 'POST', body: JSON.stringify({ down: 0 }) });
+  await page.evaluate(() => (window as any).__luxdmx.grandMaster = 0.5);
+  await expect.poll(async () => (await channels(0, 1))[0], { timeout: 8000 }).toBeLessThan(200);
 });

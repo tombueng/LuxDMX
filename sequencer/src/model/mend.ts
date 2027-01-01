@@ -286,6 +286,12 @@ function mendSettings(st: Obj, note: Note) {
   // the PIN kept as its hash (model/pin.ts): a show from before that kept the digits gets it now
   if (typeof st.lockPin === 'string') { if (!st.lockPin.trim()) delete st.lockPin; else if (!isPinHash(st.lockPin)) st.lockPin = pinHash(st.lockPin); }
   // a timetable written by hand: the entries that can run (one bad line mustn't stop the clock)
+  // (a row's second and its Count down, 1.25.0: a bad one is dropped, not the row)
+  if (Array.isArray(st.schedule)) for (const e of st.schedule) if (e && typeof e === 'object') {
+    if (e.sec !== undefined && !(Number.isInteger(e.sec) && e.sec >= 0 && e.sec <= 59)) delete e.sec;
+    if (e.sec === 0) delete e.sec;
+    if (e.count !== undefined && e.count !== true) delete e.count;
+  }
   if (st.schedule !== undefined) st.schedule = Array.isArray(st.schedule) ? st.schedule.filter(validEntry) : [];
   // (a night's row, 1.18.0: only true; anything else is the calendar days, as before)
   if (Array.isArray(st.schedule)) for (const e of st.schedule) if (e.night !== undefined && e.night !== true) delete e.night;

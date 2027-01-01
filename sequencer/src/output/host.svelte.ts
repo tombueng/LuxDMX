@@ -12,7 +12,7 @@ import type { Bridge } from './bridge';
 import { LINK, LINK_URL, PAGE_ID } from './link';
 import type { FromThread, Inputs, Paced, SongExt, SongMeta, TapFrame, ToThread } from './thread';
 import { protoKey, type LinkProto, type LinkProtos } from './wire';
-import { COMMANDS } from './commands';
+import { COMMANDS, type Command } from './commands';
 import { engineShift } from '../app/clock';
 import type { Show } from '../model/types';
 import type { TimelineItem } from '../model/timeline';
@@ -209,6 +209,11 @@ export class OutputThread {
   // over only when they're other ones (another song, an edit) or the song started again.
   // `songItem`: the timeline item whose commands are being given right now (app.doTimeline).
   songItem: string | null = null;
+  // A command for the thread to do itself `secs` from now (R61-1: a moment counted down to, on
+  // its second even when this page is busy then). The page gives it too when it gets there, with the
+  // same `item` (songItem) so it isn't done twice. disarm: it's not coming after all.
+  arm(item: string, m: Command, a: unknown[], secs: number) { if (this.w) this.post({ t: 'call', m, a: $state.snapshot(a) as unknown[], at: 0, item, armed: Math.max(0, secs) }); }
+  disarm(item: string) { if (this.w) this.post({ t: 'disarm', item }); }
   private songSent: { run: number; items: unknown; tl: string } | null = null;
   // (`own`/`stop`: the thread plays what it gets to first, up to `stop`, R58-F1; `tl`, `tempo`, `beats`,
   // `ext`: what it works out from the song's place itself, round 60, the song's parts and lanes sent

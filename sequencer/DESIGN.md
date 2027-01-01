@@ -1631,6 +1631,78 @@ A show programmed on one model, played on another. What changed and why:
   still drops raw values and keeps gobo places: the clipboard carries the other light's type id and
   range (`LightOf`), not its channels.
 
+## A countdown party (review 61)
+
+A host who isn't technical, a living room, the Autopilot, guests with phones, and midnight. What
+changed and why:
+
+- **A row on the second, fired from the frame clock.** `ScheduleEntry.sec` (0..59, `at` stays
+  HH:MM so an older app plays it on its minute) and `count` (format 1.25.0). The timetable used to
+  look every 5 s; now each look also works out the next row's moment (`schedNext`), and the frame
+  (driven by the clock Worker's ticks, so a hidden tab keeps them) looks again the moment the wall
+  clock passes it. That's one comparison a frame, no timetable walk. The row is then played as of
+  its moment, not the frame's: `engine.atMoment(now - late)` puts the command's `at` back to
+  00:00:00.000 on both engines, so the wire's fade and a list's waits start on the second even when
+  the frame came 20 ms late. And a counted row is **armed on the output thread** 1.5 s ahead
+  (`OutputThread.arm`: the command, a key, seconds from now; `disarm` when it's not coming after
+  all): the thread's own frame does it when its time comes, the page does it too when it gets there
+  with the same key (`songItem`) and the thread leaves that one out. Seconds from now rather than
+  an engine time: the page's and the thread's clocks can be apart by a fraction of a second (they
+  were 0.46 s apart under the e2e's faked clock), and a normal command's `at` never notices because
+  it's only ever put back, never ahead. A frozen page freezes its Worker too, so none of this helps
+  a shut lid (that's R61-6).
+- **The countdown is state, not a timer of its own.** `app.cdShown` (the row, seconds left) is set
+  by the frame only when it changes; the laptop's overlay (`CountdownBig.svelte`, never takes a
+  click), the Live chip and the phones read it. Count down now (`countDownNow`) is
+  `countdown = { id, at }` plus `schedSkip` (the row's own time doesn't fire again for ten
+  minutes); both are in the playback snapshot (`cd`), so a reload mid-count keeps counting.
+- **A moment isn't a look.** The first look of a new tablet plays "what should be on now"
+  (`current`); a counted row is left out of that, or every new tab would fire last night's
+  midnight. Caught up after a sleep (`passedWhen` gives the row's moment, so lateness is known): a
+  counted row more than 10 s late is skipped and said; a started list more than 30 s late is put
+  where it would be by now with `engine.locate` on a one-item timeline (the song code's "played
+  to here"), or skipped when it would have ended. "Caught up" is now "the row is over a minute
+  old", not "the last look was": with the per-frame looks a test (or a busy tab) with a stale
+  `schedLast` would otherwise have skipped the fade.
+- **The Autopilot yields.** A timetable `goto` in its list sets `autoHeld`, like a hand pick. A
+  timetable `start` of another list sets `autoYield` and releases the Autopilot's look: intensity is
+  HTP, so a 10 % countdown under a full Party look never showed. The frame lets it go once that list
+  isn't running (or GO by hand, or the Autopilot off) and steps the Autopilot on at once. In the
+  playback snapshot as `ay`.
+- **Phones: the feel is the host's, and per phone rules.** `PhoneRules.feel` gates Tempo/Tap, FX
+  speed and size, Haze and its level, the Autopilot's energy on a guest phone (the raw `fader`,
+  `bpm` and `tap` too). Picked over "undo what guests did" because a guest's tempo isn't an undo
+  step (a tapped tempo never is) and a party has nobody watching Undo. Ticked, `feelBefore` (as the
+  remote came on) and Put back. "This is mine" is by the phone page's `rid`: the box's remote page
+  (firmware, not in this tree) makes a new one per load and sends only "iPhone"/"Android phone", so
+  nothing steadier exists; kept in the tab's session so a laptop reload keeps it.
+- **Views.** With guest rules and a phone marked mine, `RemoteHost` keeps a view per kind of phone
+  (layout version, last layout and state) and addresses each message with `to` (the phone page
+  drops what isn't for it). No phone marked: one view, broadcast, the bytes as before. Layout
+  versions come from one counter, so a phone moving between views always takes the new layout.
+- **Haze in rounds for a small room.** `settings.haze.room` (`on` s in every `per`), in the engine's
+  haze input (`Engine.haze.room`, with `from`, the engine second the haze came on), so both engines
+  work out the same round from the same numbers, and the thread's own haze fader keeps it. Not a
+  duty budget like the fog's (`fogDuty` counts seconds on the wire whatever asks): a hazer runs from
+  one button, so a plain round is enough and the tile can say when it comes next. Default for a
+  Small stage at the making of the show rather than read from the stage size at play time: the
+  size is the 3D picture's, and a file should play the same wherever it's opened.
+- **A Wi-Fi drop gets a minute.** The red bar's "hasn't helped" and its Reconnect came 10 s into
+  trying again; a party Wi-Fi's drops are 20 to 30 s and come back alone, while Reconnect opens the
+  box page and wants an Allow. Now 10 s gives the time counted and a quiet Reconnect now (the hung
+  window of review 16 still has its way out), a minute the headline.
+- **A hazer is picked in words.** The fog row's kind was the *Channels* list, fog machine first; a
+  pair of buttons (Fog machine / Hazer) sits over it, and a light with a haze channel and no fog
+  channel is named Hazer.
+- **Keys at a party.** Locked, a key never switches on what stays on (an effect, the Haze, the
+  Autopilot or its energy); held buttons still work since they let go. A mash guard (eight
+  different keys within 2 s, by the events' own time stamps) holds the keys and offers Put back:
+  a snapshot (`keysBefore`) taken at the first key after 1.5 s of quiet, the undo depth among it,
+  so the looks kept with K are undone by `undo()` steps, not by a second mechanism.
+- **Not done here.** The laptop's clock against the phones' (R61-8): the box's remote page (firmware,
+  outside this tree) sends no time in its hello, so there's nothing to compare with yet; it needs
+  the page to send its `Date.now()`. "Undone: a change" after a guest (R61-12) still says no more.
+
 ## Browser extras
 
 - Web MIDI: a cheap MIDI fader box becomes a desk (and covers the old MIDI request, #20). Not on

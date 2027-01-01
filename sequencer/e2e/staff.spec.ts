@@ -195,8 +195,11 @@ test('a box window that hangs gets a Reconnect button after a while', async ({ p
   const bar = page.getByRole('alert').filter({ hasText: 'trying again by itself' });
   await expect(bar).toBeVisible({ timeout: 8000 });
   await expect(bar.getByRole('button', { name: 'Reconnect' })).toHaveCount(0);   // first it tries by itself
-  await expect(bar).toContainText("hasn't helped", { timeout: 16000 });
-  await bar.getByRole('button', { name: 'Reconnect' }).click();
+  // (after 10 s a quiet Reconnect now, the minute counted; "hasn't helped" only after a minute, R61-9)
+  await expect(bar.getByRole('button', { name: 'Reconnect now' })).toBeVisible({ timeout: 16000 });
+  await expect(bar).toContainText(/trying again by itself \(0:\d\d\)/);
+  await expect(bar).not.toContainText("hasn't helped");
+  await bar.getByRole('button', { name: 'Reconnect now' }).click();
   await expect(page.getByRole('alert').filter({ hasText: 'lost its connection' })).toHaveCount(0, { timeout: 8000 });
 });
 
@@ -205,17 +208,17 @@ test('a box window that hangs gets a Reconnect button after a while', async ({ p
 // helped" with Reconnect and Nothing lights up? (the window's reports restarted the bar's clock
 // before, so the buttons never came)
 test('a box gone from the network, its window still reporting: Reconnect and Nothing lights up? come', async ({ page }) => {
-  test.setTimeout(90_000);
+  test.setTimeout(150_000);
   await resetFake();
   await openConnected(page);
   await page.evaluate(() => (window as any).__luxdmx.grandMaster = 0.9);
-  await fetch(`http://${FAKE}/ws/test`, { method: 'POST', body: JSON.stringify({ down: 40000 }) });
+  await fetch(`http://${FAKE}/ws/test`, { method: 'POST', body: JSON.stringify({ down: 90000 }) });
   const bar = page.getByRole('alert').filter({ hasText: 'trying again by itself' });
   await expect(bar).toBeVisible({ timeout: 10000 });
   await expect(bar.getByRole('button', { name: 'Reconnect' })).toHaveCount(0);   // first it tries by itself
   // (the window is open and talking all the while: its reports keep coming)
   const rev = await page.evaluate(() => (window as any).__luxdmx.bridgeRev);
-  await expect(bar).toContainText("hasn't helped", { timeout: 20000 });
+  await expect(bar).toContainText("hasn't helped", { timeout: 70000 });       // (a minute: R61-9)
   expect(await page.evaluate(() => (window as any).__luxdmx.bridgeRev)).toBeGreaterThan(rev + 3);
   await expect(bar.getByRole('button', { name: 'Reconnect' })).toBeVisible();
   await expect(bar.getByRole('button', { name: 'Nothing lights up?' })).toBeVisible();

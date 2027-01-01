@@ -9,6 +9,7 @@
   import ConsoleView from './ui/ConsoleView.svelte';
   import { warmParts } from './ui/lazy.svelte';
   import Overlays from './ui/Overlays.svelte';
+  import CountdownBig from './ui/CountdownBig.svelte';
   import Modals from './ui/Modals.svelte';
   import ConnectionBanner from './ui/ConnectionBanner.svelte';
   import UnseenBar from './ui/UnseenBar.svelte';
@@ -162,7 +163,7 @@
     {#if open.has('timeline')}<div class="pane" class:laying={laying === 'timeline'} hidden={app.view !== 'timeline'} inert={app.view !== 'timeline'}><TimelineView /></div>{/if}
     {#if open.has('live')}<div class="pane" class:laying={laying === 'live'} hidden={app.view !== 'live'} inert={app.view !== 'live'}><LiveView /></div>{/if}
     {#if open.has('console')}<div class="pane" class:laying={laying === 'console'} hidden={app.view !== 'console'} inert={app.view !== 'console'}><ConsoleView /></div>{/if}
-    <Overlays /></main>
+    <Overlays /><CountdownBig /></main>
 </div>
 <Modals />
 <Intro />

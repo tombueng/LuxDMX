@@ -44,14 +44,16 @@ describe('R41-7 what the phones get', () => {
     expect(seen().map((p: any) => p[0])).toEqual(['dj']);
     expect(app.locked).toBe(false);
   });
-  it('a guest phone: the looks, a flash, Tap and FX speed; no machines, no masters', async () => {
+  it('a guest phone: the looks and a flash; no machines, no masters, no tempo or FX (R61-3)', async () => {
     const { app, seen } = await club();
     app.show.settings.phones = { page: 'dj', ...GUEST_PHONE };
-    expect(seen()).toEqual([['dj', ['look', 'fl', 'tap', 'sp']]]);
+    expect(seen()).toEqual([['dj', ['look', 'fl']]]);
   });
   it('ticked: the Grand master, Blackout, Fade out (never the machines)', async () => {
     const { app, seen } = await club();
     app.show.settings.phones = { page: 'dj', guest: true, gm: true, blackout: true, fadeOut: true };
+    expect(seen()).toEqual([['dj', ['look', 'fl', 'gmf', 'bo', 'fo', 'ra']]]);
+    app.show.settings.phones = { page: 'dj', guest: true, gm: true, blackout: true, fadeOut: true, feel: true };
     expect(seen()).toEqual([['dj', ['look', 'fl', 'gmf', 'bo', 'fo', 'ra', 'tap', 'sp']]]);
   });
   it('a press for what it may not have does nothing, armed or not; its Blackout neither', async () => {

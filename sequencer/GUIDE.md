@@ -1109,6 +1109,12 @@ Three more demos come with their own room on the 3D stage:
   switched on again, leaves it off and says so: nothing starts by itself on open). A show whose
   own list already hazes the hazer (the templates' "Haze") keeps that list's button instead. The
   Drop's burst fogs the fog machines only.
+  **In a small room** (a living room fills in minutes, and the flat's smoke detector is close) the
+  Haze button hazes a while and waits: 30 s every 5 min, over and over while it's on, the tile says
+  "hazing, 12 s" or "next in 3:20". A show made with *These are my lights* and a **Small** stage
+  starts like that; Ctrl+K "haze small room" changes it ("20 / 10": 20 s every 10 min) or, with 0,
+  hazes all night as before (a hall). In *These are my lights* the fog row asks **Fog machine** or
+  **Hazer** first; a hazer is then named Hazer and gets the Haze button.
 - **Looks and plays.** In a list of looks (moods, a bar's or a church's buttons: picked by hand)
   a look sets the lights it names and leaves the rest as they are: "Hall" lights the hall, the
   church stays as it was (an effect on the church's lights keeps going too), and its card shows
@@ -1147,6 +1153,22 @@ Three more demos come with their own room on the 3D stage:
   this device's location" or type it in. A party tonight in the room the window show lights?
   Right-click the next-up chip (or Pause in the timetable): skip tonight (until 06:00), pause for
   3 hours, or switch the timetable off; what comes meanwhile is skipped, not played late.
+  **Midnight** (a countdown party): tap **count down** on a row. Its time then takes seconds too
+  (00:00:00, or 23:59:50 for a toast), the last minute counts down big over the screen (the last
+  ten seconds bigger) and on the phones (the **Count down now** tile and the line under Next), and
+  the moment comes on its second: a second and a half before, it's handed to the part of the app
+  that sends the DMX (it runs on its own, so a busy page doesn't make it late), and the look or the
+  list is played as of that second, so a fade or a list's waits start exactly then. It
+  needs this laptop's clock to be right (its own time sync; a laptop that's a minute off is a minute
+  off). When you or the clock are late, **Count down now** (the phone's tile, Ctrl+K, or right-click
+  the next-up chip) counts ten seconds and fires it; its own time doesn't fire it again for ten
+  minutes. A look the timetable puts on while the Autopilot runs holds it like one you tapped (GO
+  goes on); a list it starts gets the stage to itself (the Autopilot's look fades out, nothing
+  would show under its full levels) and the Autopilot goes on once the list ends or fades out.
+  A laptop asleep over the moment (lid shut, charger out): a row counted down to more than 10 s
+  late is skipped, and the app says it was missed; a list started more than 30 s late plays where
+  it would be by now (the Burst, not the 50 s wait before it), or is skipped when it would have
+  ended. A look still goes on at once, as before.
 - **By hand**: the + next to the pages, **Colours and positions by group**, makes a page with a row
   for each group: its level, its colours, its positions, its effects. Tap one and it stays over
   whatever look you play, until you tap it again; another colour for the same lights takes its
@@ -1171,17 +1193,26 @@ Three more demos come with their own room on the 3D stage:
   Party): tick them, and the keys 1, 2, 3… go on those; the others stay in the show. In a play it's
   *Just GO for the play*: a page named after the play with its GO and its list. A laptop keyboard
   in reach of kids: the padlock's *Locked, keys do nothing (touch only)* makes the button keys do nothing
-  while locked, only taps play (Space is still GO, Blackout still wants holding).
+  while locked, only taps play (Space is still GO, Blackout still wants holding). With the phone
+  remote on, the padlock's first item is **Lock for a party (PIN, keys do nothing)**: both in one.
+  Locked, a key never switches on something that stays on: an effect, the Haze, the Autopilot or
+  its energy are a tap on their button. And somebody leaning on the keyboard (eight different keys
+  within two seconds, locked or not) gets **Lots of keys at once**: the keys wait until it stops, and
+  **Put back what the keys did** undoes the looks kept meanwhile and puts Blackout, the haze,
+  effects, the Autopilot and the grand master back as they were before the first of those keys.
 - **When the lights stop getting anything** (the box's Wi-Fi drops, someone closes the box page,
   or it stops answering) a red bar says so at the top, with Reconnect when a tap can fix it. On a
   tablet or phone a box page that stopped answering is asleep (a tab off screen): the bar says so,
   with **Open the box page** and the Split View steps (see *Connect your LuxDMX*), and an orange note
   comes while it's still connected but in the background, when its reports come slow (or its page
   says it's hidden, a box firmware that reports that).
-  While the box's window is trying again by itself there's no button; after 10 seconds of that it
-  comes, with **Nothing lights up?** (a window that hung or shows an error page never gets there
-  alone, Reconnect opens it afresh; nor a box gone from the network while its window stays open and
-  keeps reporting, a router restarting or a new address after a power cut).
+  While the box's window is trying again by itself there's no button; after 10 seconds the bar
+  counts the time it's been trying ("trying again by itself (0:13)": a party Wi-Fi's drop often
+  comes back within a minute, so waiting is usually the fix) with a quiet **Reconnect now** next to
+  it. After a minute it says trying by itself hasn't helped, with **Reconnect** and **Nothing lights
+  up?** (a window that hung or shows an error page never gets there alone, Reconnect opens it
+  afresh; nor a box gone from the network while its window stays open and keeps reporting, a
+  router restarting or a new address after a power cut).
   The same box added again at a new address (another venue's router gave it another one) is no
   alarm: a blue note says where it is now, and **Forget the old address** takes the old entry out of
   the show. Only a box added after the old address went quiet counts as that: two boxes that were
@@ -1304,12 +1335,22 @@ Three more demos come with their own room on the 3D stage:
   (a tempo tapped on the phone waits too, like Tap on the laptop).
   **What the phones get** (in the same dialog, without locking anything): pick the page they get
   (a "For the DJ" page of your own), and tick **A guest phone** when it's the DJ's phone and not
-  yours: then it has the looks, flashes, Tap and the FX faders, but no Grand master, no Blackout,
-  no Fade out or Release all (tick the ones you do want it to have), and never a machine:
+  yours: then it has the looks and flashes, but no Grand master, no Blackout, no Fade out or
+  Release all, and none of the party's feel: Tempo and Tap, FX speed and size, Haze and its
+  level, the Autopilot's energy (what a guest changes there stays changed after they've gone home,
+  so it's **Tempo, FX and haze**, off unless you tick it; tick the ones you do want it to have).
+  Ticked, the list of phones gets **Put back what phones changed**: the tempo, FX, haze and energy
+  as they were when you switched the remote on, one tap. Never a machine:
   confetti, flames, sparks, CO2, a laser or a winch aren't on it armed or not, and its GO doesn't
   step onto a cue that fires one. The phone's own Blackout button is still drawn (that page is the
   box's) but does nothing on a guest phone unless Blackout is ticked. It's the show's setting, so
   it's there next week too; nothing ticked is your own phone, everything on it, as before.
+  **Your own phone at a party with guest phones**: tick **This is mine** next to it in the list of
+  phones. It gets everything (Blackout, the masters, the FX), the guest rules hold for the others.
+  It lasts until that phone reloads its page (the box's remote page makes a new id each time; a
+  reload of the laptop keeps it). A phone that isn't a guest's also gets the **Count down now**
+  tile when a timetable row counts down (see *A timetable*): its line says when, the last minute
+  in seconds.
   **Someone trying codes**: the box passes every phone's message to the laptop, wrong codes too, so
   the laptop counts them. A phone that tries five different wrong codes is ignored from then on (even
   with the right one); twelve different wrong codes from any phones in ten minutes and no new phone

@@ -128,10 +128,14 @@
   // few seconds doesn't push the page up and down under the operator's finger each time.
   const BACK_MS = 15000;
   let now = $state(Date.now());
-  // (trying again by itself for 10 s and nothing: the button comes, it reloads the box's window. A
-  // popup that hung or shows an error page never answers, and the bar had no button for good, review 16)
-  const STUCK_MS = 10000;
+  // (trying again by itself for 10 s and nothing: a quiet Reconnect now comes, it reloads the box's
+  // window. A popup that hung or shows an error page never answers, and the bar had no button for
+  // good, review 16. A minute: "hasn't helped" and Reconnect as the headline. Before, that came at
+  // 10 s, and a party Wi-Fi's 20 s drop had the host opening the box page when waiting would do, R61-9)
+  const QUIET_MS = 10000, STUCK_MS = 60000;
   const stuck = (b: { state: string; reconnAt: number }) => (void now, b.state === 'reconnecting' && Date.now() - b.reconnAt >= STUCK_MS);
+  const waiting = (b: { state: string; reconnAt: number }) => (void now, b.state === 'reconnecting' && Date.now() - b.reconnAt >= QUIET_MS && !stuck(b));
+  const tried = (b: { reconnAt: number }) => { void now; const s = Math.max(0, Math.floor((Date.now() - b.reconnAt) / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
   // (on whether any box is reconnecting at all, not on bridgeRev: a box's window still posting its
   // stats every second while the box itself is gone bumped that each second, the effect ran again
   // and cleared the 2 s clock before it ever ticked, so the button never came, R37-3)
@@ -181,11 +185,12 @@
       {#if howOpen}<p class="how">{sideBySide} After <b>Open the box page</b>, come back to this tab. No Split View? Run the show on a computer: there the box page is a small window that keeps running.</p>{/if}
     {:else if b.lostAt > 0}
       <span><b>{headline(b)}</b> since {since(b.lostAt)}: {nameOf(b)}
-        {stuck(b) ? 'lost its connection, and trying again by itself hasn\'t helped. Reconnect opens its box page afresh.' : b.state === 'reconnecting' ? 'lost its connection and is trying again by itself.' : b.state === 'closed' ? `isn't connected any more (its box page was closed${tabs ? ': its tab' : ''}).` : 'is not answering.'}</span>
+        {stuck(b) ? 'lost its connection, and trying again by itself hasn\'t helped. Reconnect opens its box page afresh.' : waiting(b) ? `lost its connection and is trying again by itself (${tried(b)}). A drop of the Wi-Fi often comes back within a minute.` : b.state === 'reconnecting' ? 'lost its connection and is trying again by itself.' : b.state === 'closed' ? `isn't connected any more (its box page was closed${tabs ? ': its tab' : ''}).` : 'is not answering.'}</span>
     {:else}
       <span><b>The lights aren't getting this yet</b>: {nameOf(b)} isn't connected (after a restart it needs one tap).</span>
     {/if}
-    {#if (b.state !== 'reconnecting' || stuck(b)) && b.state !== 'opening' && !asleep(b)}<button class="primary" onclick={() => b.open()}>{b.lostAt > 0 ? 'Reconnect' : 'Connect'}</button>{/if}
+    {#if (b.state !== 'reconnecting' || stuck(b)) && b.state !== 'opening' && !asleep(b)}<button class="primary" onclick={() => b.open()}>{b.lostAt > 0 ? 'Reconnect' : 'Connect'}</button>
+    {:else if waiting(b) && !asleep(b)}<button class="ghost" onclick={() => b.open()}>Reconnect now</button>{/if}
     <!-- (a beginner whose lights stay dark: what the app sees, and the room's steps, R32-11; not while it
          reconnects by itself, so a short drop doesn't make the banner taller than the green one after it) -->
     {#if !app.locked && (b.state !== 'reconnecting' || stuck(b)) && b.state !== 'opening'}<button class="ghost" onclick={() => ui.basics(b.lostAt > 0 ? 'dark' : 'box')}>{b.lostAt > 0 ? 'Nothing lights up?' : "Can't find it?"}</button>{/if}
