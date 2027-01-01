@@ -1,0 +1,44 @@
+// The output thread's tap (window.__luxdmx.thread.tapStart, dev build only, R58-F1): every frame it
+// worked out, with the song time it was worked out for. Two replays are compared by it, not by wire
+// reads timed by the test (record-set.spec, song-determinism.spec).
+export type Tap = { at: number; song: number | null; hash: number; ch: Record<number, number[]>; sent: boolean; gate: number };
+export type Frame = { song: number; ch: number[]; gate: number; hash: number };
+
+// Each of B's frames against A's frames around it, within `w` s of song time either side (the two
+// replays' frames fall at other moments, 25 ms apart each): channel by channel inside what A has
+// there, give or take a count and how far A's fastest fade moves between its two frames round it (a
+// chase stepping on while a fade runs puts a channel on another curve between two of A's frames: B
+// on that curve between them isn't off). A step that came late, a look that's another one, a master
+// or a flash a frame or more off, is off. A frame where the strobe limit's backstop held a light
+// back, on either side, isn't compared (it remembers what went out, by design: engine/flashLimit.ts),
+// only counted. Where B is off, and how many were compared.
+export function near(a: Frame[], b: Frame[], w = 0.04) {
+  const A = [...a].sort((x, y) => x.song - y.song);
+  let n = 0, j = 0, gated = 0;
+  const off: string[] = [];
+  for (const f of b) {
+    const t = f.song;
+    while (j < A.length && A[j].song < t - w) j++;
+    const win: Frame[] = [];
+    for (let k = j; k < A.length && A[k].song <= t + w; k++) win.push(A[k]);
+    const before = win.filter((x) => x.song <= t), after = win.filter((x) => x.song >= t);
+    if (!before.length || !after.length || !f.ch.length) continue;
+    if (f.gate || win.some((x) => x.gate)) { gated++; continue; }
+    n++;
+    // (A's fastest fade there, counts a ms: changes up to 0.6 a ms, a full fade in 0.4 s; a step is faster)
+    let rate = 0;
+    for (let k = 1; k < win.length; k++) {
+      const dt = Math.max(1, (win[k].song - win[k - 1].song) * 1000);
+      for (let c = 0; c < f.ch.length; c++) { const r = Math.abs(win[k].ch[c] - win[k - 1].ch[c]) / dt; if (r <= 0.6) rate = Math.max(rate, r); }
+    }
+    const e = 1 + rate * (after[0].song - before.at(-1)!.song) * 1000;
+    // (a step between two of A's frames and a fade straight after it, a chase lighting one up as its
+    // bar ends and lets go: B on the line of A's two frames after it, or of the two before, isn't off)
+    const i = A.indexOf(after[0]), p2 = A[i + 1], q0 = before.at(-1)!, q1 = A[A.indexOf(q0) - 1];
+    const line = (x: Frame | undefined, y: Frame | undefined, c: number) => (!x || !y || x.song === y.song ? NaN : x.ch[c] + (y.ch[c] - x.ch[c]) * (t - x.song) / (y.song - x.song));
+    const onLine = (v: number, c: number) => Math.abs(v - line(after[0], p2, c)) <= 2 || Math.abs(v - line(q0, q1, c)) <= 2;
+    const bad = f.ch.findIndex((v, c) => { let lo = Infinity, hi = -Infinity; for (const x of win) { lo = Math.min(lo, x.ch[c]); hi = Math.max(hi, x.ch[c]); } return (v < lo - e || v > hi + e) && !onLine(v, c); });
+    if (bad >= 0) off.push(`${t.toFixed(3)} ch ${bad + 1}: ${f.ch[bad]} (A there ${win.map((x) => x.ch[bad]).join(' ')})`);
+  }
+  return { n, off, gated };
+}

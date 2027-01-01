@@ -36,6 +36,9 @@ async function importOfl(page: Page, name: string, j: object, at: number) {
   await openLibrary(page);
   const dlg = page.getByRole('dialog', { name: 'Add fixtures' });
   await dlg.locator('input[type=file]').setInputFiles({ name: `${name}.json`, mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(j)) });
+  // (the file is read first, its maker looked up in the library index since round 60: fill the
+  // count once the light it made is the one picked, or the pick puts its own count back)
+  await expect(dlg.getByRole('button', { name: new RegExp(`^Add \\d+ × ${(j as { name: string }).name}$`) })).toBeVisible();
   await dlg.getByLabel('How many').fill('1');
   await dlg.getByLabel('Universe', { exact: true }).fill('0');
   const addr = dlg.getByLabel('Address', { exact: true });

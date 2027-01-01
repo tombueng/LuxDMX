@@ -1,16 +1,17 @@
 // Haze for the night (R35-5, model/haze.ts), moved out of app.svelte.ts (R37-11): the hazers at the
 // show's level while it's on, as long as nobody switches it off. The app keeps its state and a
 // one-line method for each.
-import { type Values } from '../model/types';
 import { HAZE_FAN } from '../model/haze';
+import type { Engine } from '../engine/engine';
 import type { app as theApp } from '../app.svelte';
 
 type App = typeof theApp;
 
-export function withHaze(app: App, live: Record<string, Values>): Record<string, Values> {
-  const v = app.hazeLevel;
-  for (const id of app.hazerIds) live[id] = { haze: v, fan: HAZE_FAN, ...live[id] };
-  return live;
+// the engine's haze input (Engine.haze): the hazers, the level, the fan (`was` again when it's the same)
+export function hazeInput(app: App, was: Engine['haze']): NonNullable<Engine['haze']> {
+  const ids = app.hazerIds, level = app.hazeLevel;
+  if (was && was.level === level && was.fan === HAZE_FAN && was.ids.length === ids.length && was.ids.every((x, i) => x === ids[i])) return was;
+  return { ids: [...ids], level, fan: HAZE_FAN };
 }
 
 export function setHaze(app: App, on: boolean): string {

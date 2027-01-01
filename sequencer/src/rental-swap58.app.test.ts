@@ -3,7 +3,7 @@
 // file of another kind is found by maker and model, and Bring in from another show treats another
 // model the way a swap does (channels by name, gobos by their slot's name).
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { freshApp } from './app.harness';
 import { parseShow } from './model/format';
 import { planMerge } from './model/bring';
@@ -108,5 +108,79 @@ describe('R57-F1c Bring in from another show onto another model', () => {
     expect(ring.values.gobo).toBe(0.6);
     const B = app.types.get('user-other-spot630');
     expect(goboLabel(B, ring.perFixture[spots[0]].gobo)).toBe('Ring');
+  });
+});
+
+// Round 60 (R58-1): an Open Fixture Library .json doesn't say its maker (the library keeps it in the
+// folder's name), so a file came in as "Imported" and maker and model never found the show's type.
+// Its maker now comes from the file's name ("maker_fixture.json", the library's own key) or, by its
+// model, from the library's index shipped with the app.
+describe('R58-1 an Open Fixture Library file keeps its maker', () => {
+  // (each its own modules: the library's index is kept once read)
+  afterEach(() => { vi.unstubAllGlobals(); vi.resetModules(); });
+  // (the library's index as the app ships it: public/ofl/index.json, two fixtures of it)
+  const index = { commit: 'x', fixtures: [{ k: 'acme/par-18', n: 'Par 18', m: 'Acme', c: [], modes: [] }, { k: 'showtec/phantom-matrix-fx', n: 'Phantom Matrix FX', m: 'Showtec', c: [], modes: [] }] };
+  const stub = () => vi.stubGlobal('fetch', vi.fn(async (u: string) => ({ ok: true, json: async () => (String(u).includes('ofl/') ? index : { commit: 'y', fixtures: [] }) })));
+  // (PAR as an Open Fixture Library file: the channel order put right)
+  const ofl = { $schema: 'https://raw.githubusercontent.com/OpenLightingProject/open-fixture-library/master/schemas/fixture.json', name: 'Par 18', categories: ['Color Changer'], meta: { authors: ['x'], createDate: '2020-01-01', lastModifyDate: '2020-01-01' },
+    availableChannels: { Dimmer: { capability: { type: 'Intensity' } }, Red: { capability: { type: 'ColorIntensity', color: 'Red' } }, Green: { capability: { type: 'ColorIntensity', color: 'Green' } }, Blue: { capability: { type: 'ColorIntensity', color: 'Blue' } } },
+    modes: [{ name: '4ch', channels: ['Dimmer', 'Red', 'Green', 'Blue'] }] };
+  const file = (name: string, j: unknown = ofl) => new File([JSON.stringify(j)], name, { type: 'application/json' });
+  it('by the file\'s name, maker_fixture.json, and by its model in the library; neither: Imported', async () => {
+    stub();
+    const { importFixtureFile } = await import('./import/file');
+    expect((await importFixtureFile(file('acme_par-18.json'))).manufacturer).toBe('Acme');
+    expect((await importFixtureFile(file('par-18.json'))).manufacturer).toBe('Acme');
+    expect((await importFixtureFile(file('my-copy.json'))).manufacturer).toBe('Acme');        // (by the model's name)
+    expect((await importFixtureFile(file('lamp.json', { ...ofl, name: 'Nothing Like It' }))).manufacturer).toBe('Imported');
+  });
+  it('the library\'s index not there (offline, no cache): Imported, as before', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('offline'); }));
+    const { importFixtureFile } = await import('./import/file');
+    expect((await importFixtureFile(file('acme_par-18.json'))).manufacturer).toBe('Imported');
+  });
+  it('so a corrected .json of a type in use is found by maker and model, and put in place', async () => {
+    stub();
+    const { app } = await rental();
+    const { importFixtureFile } = await import('./import/file');
+    const t = await importFixtureFile(file('acme_par-18.json'));
+    expect(app.olderType(t)?.id).toBe(PAR.id);
+    app.useNewType(t);
+    expect(app.types.get(PAR.id).modes[0].channels.map((c: any) => c.name)).toEqual(['Dimmer', 'Red', 'Green', 'Blue']);
+  });
+});
+
+// Round 60 (R58-1): Show them for a swap that only said its lines in a message (the Patch tab's type or
+// mode, a CSV of the patch, a venue): the message has What to check, which opens the swap's lines,
+// each with Show them, as Replace's done screen has them. A CSV with something to check opens it.
+describe('R58-1 Show them for the Patch tab, a CSV and a venue', () => {
+  it('the Patch tab\'s type: What to check opens the lines with their cues', async () => {
+    const { app, spots } = await rental();
+    const { ui } = await import('./ui/ui.svelte');
+    app.changeType(spots[0], 'user-other-spot630', '16ch');
+    expect(ui.toastAction?.label).toBe('What to check');
+    ui.toastAction!.run();
+    const lines = ui.swapCheck!.lines;
+    expect(lines.some((l: any) => l.ids.length > 0)).toBe(true);
+    for (const l of lines) for (const id of l.ids) expect(app.show.cueLists[0].cues.some((q: any) => q.id === id)).toBe(true);
+  });
+  it('nothing to look at in the cues: no What to check (Move by the stage, as before, when that\'s it)', async () => {
+    const { app, pars } = await rental();
+    const { ui } = await import('./ui/ui.svelte');
+    ui.toastAction = null;
+    app.changeType(pars[0], PAR.id, '8ch');
+    expect((ui.toastAction as { label: string } | null)?.label ?? '').not.toBe('What to check');
+  });
+  it('a CSV of the patch: what its type changes did comes back with its lines', async () => {
+    const { app } = await rental();
+    const { patchCsv } = await import('./model/patchCsv');
+    const rows = patchCsv(app.show, (id: string) => app.types.get(id)).split('\r\n');
+    const spot1 = rows.findIndex((r: string) => r.includes('Spot 1,'));
+    rows[spot1] = rows[spot1].replace('Acme,Spot 575,11ch', 'Other,Spot 630,16ch');
+    const plan = app.patchPlan(rows.join('\n'));
+    expect(plan.items.filter((i: any) => i.kind === 'change').length).toBe(1);
+    const r = app.applyPatchPlan(plan.items);
+    expect(r.said).not.toBe('');
+    expect(r.swap!.lines.some((l: any) => l.ids.length > 0)).toBe(true);
   });
 });

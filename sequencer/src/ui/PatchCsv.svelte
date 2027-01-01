@@ -8,12 +8,17 @@
   import { ui } from './ui.svelte';
   import type { PlanItem } from '../model/patchCsv';
   import { FILE_LIMITS, tooBig } from '../store/zipLimits';
+  import SwapReport from './SwapReport.svelte';
+  import type { SwapLine } from '../model/swapFit';
 
   let { onclose }: { onclose: () => void } = $props();
   let input: HTMLInputElement;
   let file = $state('');
   let items = $state<PlanItem[]>([]);
   let problem = $state('');
+  // (what its type changes did to the looks, when some cues have something to check: the dialog stays
+  // on it, each line with Show them, as Replace's done screen; round 60, R58-1)
+  let said = $state.raw<{ lines: SwapLine[]; made: string; stage: boolean } | undefined>(undefined);
   const todo = $derived(items.filter((i) => i.kind === 'new' || i.kind === 'change'));
   const count = (k: PlanItem['kind']) => items.filter((i) => i.kind === k).length;
   const notIn = $derived(file ? app.show.fixtures.filter((f) => !items.some((i) => i.fixture === f.id)).length : 0);
@@ -31,6 +36,7 @@
     const r = app.applyPatchPlan($state.snapshot(items) as PlanItem[]);
     if (!r.added && !r.changed) return;
     ui.toast(`Patch from ${file}: ${[r.added && `${r.added} light${r.added === 1 ? '' : 's'} added`, r.changed && `${r.changed} changed`].filter(Boolean).join(', ')}.${r.said ? ` ${r.said}.` : ''} Ctrl+Z takes it all back`, r.said ? 14000 : 7000, { label: 'Undo', run: () => app.undo() });
+    if (r.swap?.lines.some((l) => l.ids.length)) { said = r.swap; items = []; file = ''; return; }
     onclose();
   }
   const WORD: Record<PlanItem['kind'], string> = { new: 'New', change: 'Changes', same: 'As it is', skip: 'Left out' };
@@ -61,8 +67,9 @@
         </table>
       </div>
     {/if}
+    {#if said}<SwapReport {said} onshow={onclose} />{/if}
     <div class="row end">
-      <button onclick={onclose}>Cancel</button>
+      <button onclick={onclose}>{said ? 'Close' : 'Cancel'}</button>
       <button class="primary" onclick={apply} disabled={!todo.length || app.locked}>{todo.length ? `Apply ${todo.length} change${todo.length === 1 ? '' : 's'}` : 'Apply'}</button>
     </div>
   </div>

@@ -16,8 +16,10 @@ import { Pace, pixelOnly } from './pace';
 import { isPixelType } from '../model/ledCurve';
 import { spansOf } from '../model/pixelLayout';
 import type { Fixture, FixtureMode, Show, Values } from '../model/types';
-import { burstSecs, due as dueItems, type TimelineItem } from '../model/timeline';
-import { flashHold } from '../engine/hands';
+import { burstSecs, curvesAt, due as dueItems, levelsAt, tempoAt, type Levels, type TimelineItem, type TimelineSection } from '../model/timeline';
+import { beatAt, bpmAt, phasesAt } from '../model/tempomap';
+import { hazeMaxOf } from '../model/haze';
+import { burstValues, flashHold, toMicro } from '../engine/hands';
 import { isPyro, PYRO_PAGE_SILENT_S, writeNode } from '../model/pyro';
 import { linkNewEnough, LINK_PYRO } from './wire';
 import type { PyroResult } from '../engine/pyro';
@@ -32,7 +34,10 @@ export type ToThread =
   | { t: 'inputs'; v: Partial<Inputs> }
   | { t: 'call'; m: Command; a: unknown[]; at: number; item?: string }   // (item: a song item's command, R40-8)
   // (own: this thread plays the items it gets to first, up to `stop`, R58-F1; else only in a stall)
-  | { t: 'song'; run: number; seg?: number; playing: boolean; pos: number; at: number; rate: number; done: number; own?: boolean; stop?: number; items?: TimelineItem[] }
+  // (round 60: `tl` the song's tempo, parts and level lanes, with the items; `tempo`: a take's tempo
+  // moments count (the show's own tempo is the beat), `beats`: the song's tempo is the beat; `ext`: a
+  // clock from outside says where the song is, see SongExt)
+  | { t: 'song'; run: number; seg?: number; playing: boolean; pos: number; at: number; rate: number; done: number; own?: boolean; stop?: number; items?: TimelineItem[]; tl?: SongMeta; tempo?: boolean; beats?: boolean; ext?: SongExt | null }
   | { t: 'jumped'; op: 'add' | 'delete' | 'clear'; id?: string }
   | { t: 'policy'; quiet: boolean; blind: [number, Uint8Array][] | null }
   | { t: 'port'; key: string; port: MessagePort; outputs: { en: boolean; uni: number }[]; pixels?: number[] }
@@ -66,10 +71,18 @@ export type FromThread =
 // many lights the strobe limit's backstop held back in it (engine/flashLimit.ts: it remembers what
 // went out, so there a frame depends on the frames before it, by design).
 export interface TapFrame { at: number; song: number | null; hash: number; ch: Record<number, number[]>; sent: boolean; gate: number }
+// What the thread needs of the song beyond its items to work out what depends on its place (round 60):
+// its tempo and parts (the beat, an effect bar's Speed curve counted in beats), the lists' level
+// lanes, the stretch it plays over (its place as the page shows it, kept inside), the show's tempo.
+export interface SongMeta { bpm?: number; offset?: number; sections?: TimelineSection[]; levels?: Levels; span: [number, number]; showBpm: number }
+// A clock from outside (MIDI clock, timecode) said the song is at `pos` at engine moment `at`: it runs
+// on at `rate`, at most `max` s on from there (a clock that stalls stalls the song), the lights
+// `early` s ahead (timeline/player.svelte.ts extNow, the same sum)
+export interface SongExt { pos: number; at: number; rate: number; max: number; early: number }
 // a box whose pixel universes give way (output/pace.ts): every n-th frame, and what went out last
 // second (frames a second for each plain universe and each pixel universe, on average)
 export interface Paced { every: number; plain: number; pixel: number; pixels: number }
-export interface Inputs { programmer: Record<string, Values>; live: Record<string, Values>; fxOver: Engine['fxOver']; fxPhase: Engine['fxPhase']; bpmAt: number; levelOver: Engine['levelOver']; grandMaster: number; gentle: number; blackout: boolean; uniLevels: string; bpm: number; sound: number; fxSpeed: number; fxSpeedAt: number; fxMoves: Engine['fxMoves']; fxSize: number; overlay: Engine['overlay']; armed: boolean; groupMasters: Record<string, number>; heldSeed: Record<string, number>; timedLive: Engine['timedLive']; gmFade: Engine['gmFade'] }
+export interface Inputs { programmer: Record<string, Values>; live: Record<string, Values>; fxOver: Engine['fxOver']; fxPhase: Engine['fxPhase']; bpmAt: number; levelOver: Engine['levelOver']; grandMaster: number; gentle: number; blackout: boolean; uniLevels: string; bpm: number; sound: number; fxSpeed: number; fxSpeedAt: number; fxMoves: Engine['fxMoves']; fxSize: number; overlay: Engine['overlay']; armed: boolean; groupMasters: Record<string, number>; heldSeed: Record<string, number>; timedLive: Engine['timedLive']; gmFade: Engine['gmFade']; haze: Engine['haze'] }
 
 const PERIOD = 25, LATE = 10;
 // The page says something at least once a second (the beat's sync). Not heard from for this long
@@ -279,7 +292,7 @@ function tellPyro() {
 // or a clock that stopped; noted as skipped in a stall), a burst's machines, the tempo, the haze, and
 // a song followed from a clock outside (it can stall with that clock: the stall rule only).
 export const SONG_STALL = 0.1;
-let song: { run: number; seg: number; playing: boolean; pos: number; at: number; rate: number; done: number; own: boolean; stop: number; items: TimelineItem[]; stepped: number; pyroStepped: number; applied: Map<string, number> } | null = null;
+let song: { run: number; seg: number; playing: boolean; pos: number; at: number; rate: number; done: number; own: boolean; stop: number; items: TimelineItem[]; stepped: number; pyroStepped: number; applied: Map<string, number>; tl: SongMeta | null; tempo: boolean; beats: boolean; ext: SongExt | null } | null = null;
 let songSteps = 0;                                     // (how many items this thread did itself: the tests ask)
 // what this thread holds for a song item it played (R58-F1): a list's flash to end at its moment
 const flashEnds = new Map<string, number>();
@@ -293,10 +306,19 @@ function handHere(a: TimelineItem['do'], t: number): boolean {
       const to = clamp(a.v, 0, 1);
       if (a.fade && a.fade > 0) engine.gmFade = { from: engine.gmAt(t), to, start: t * 1000, dur: a.fade * 1000 };
       else { engine.gmFade = null; engine.grandMaster = to; }
-    } else if (k === 'fxSpeed') { engine.fxSpeed = clamp(a.v, 0.25, 4); engine.fxSpeedAt = t; }
+    } else if (k === 'fxSpeed') {
+      const v = clamp(a.v, 0.25, 4);
+      engine.fxSpeed = v; engine.fxSpeedAt = t;
+      // (a move with the song's effect bars' places at its moment, as the page's app.fxSpeed adds it:
+      // a bar with a Speed curve goes on from there, not from a line through this thread's frames)
+      const ph = songPhases(t);
+      if (ph) engine.fxMoves = [...engine.fxMoves.filter((m) => m.at > t - 10).slice(-63), { n: (engine.fxMoves.at(-1)?.n ?? 0) + 1, at: t, v, ph }];
+    }
     else if (k === 'fxSize') engine.fxSize = clamp(a.v, 0, 2);
     else if (k.startsWith('group:')) { const g = k.slice(6); if (!show?.groups.some((x) => x.id === g)) return false; engine.groupMasters = { ...engine.groupMasters, [g]: clamp(a.v, 0, 1) }; }
-    else return false;                                  // (the haze: the page's)
+    // (the haze's level, as app/haze.svelte.ts setHazeLevel rounds it; off, the page's: it keeps the level)
+    else if (k === 'haze') { const hz = engine.haze; if (!hz || !show) return false; engine.haze = { ...hz, level: Math.round(clamp(a.v, 0, hazeMaxOf(show.settings.haze)) * 100) / 100 }; }
+    else return false;
     return true;
   }
   if (a.do === 'flash' && show) {
@@ -313,8 +335,67 @@ function handHere(a: TimelineItem['do'], t: number): boolean {
   }
   return false;
 }
-// the song's place on this thread's clock now (null: not playing)
-const songNow = (s: NonNullable<typeof song>) => s.pos + (pageNow() - s.at) * s.rate;
+// the song's place on this thread's clock at engine moment `t` (a clock from outside: where it said,
+// run on at most its `max`, as the page's player works it out; a moment before its word, back along
+// the same line: an item's own moment, worked out in a frame after a later word)
+function songAt(s: NonNullable<typeof song>, t: number) {
+  const e = s.ext;
+  if (e) return e.pos + (Math.min(e.max, t - e.at) + e.early) * e.rate;
+  return s.pos + (t - s.at) * s.rate;
+}
+const songNow = (s: NonNullable<typeof song>) => songAt(s, pageNow());
+// the engine moment the song gets to place `x` (on the song's clock as last said), to the microsecond:
+// worked out from whichever word or frame came last, the sum's last bits differ, and a burst ending
+// right on a frame was on in one replay and off in the other (app.doTimelineNow rounds the same)
+function momentOf(s: NonNullable<typeof song>, x: number) {
+  const e = s.ext;
+  return toMicro(e ? e.at + (x - e.pos) / e.rate - e.early : s.at + (x - s.pos) / s.rate);
+}
+// the effect bars' places on the song at engine moment `t` (model/tempomap phasesAt), while this thread
+// plays the song itself and it has curves; else null
+function songPhases(t: number) {
+  const s = song;
+  if (!s || !s.own || !s.playing || !s.tl || !s.items.some((i) => i.curves)) return null;
+  return phasesAt({ ...s.tl, items: s.items } as Parameters<typeof phasesAt>[0], placeOf(s, t), s.tl.showBpm);
+}
+// the song's place as the page shows it (app.timeline.position): inside the stretch it plays over
+const placeOf = (s: NonNullable<typeof song>, t: number) => (s.tl ? clamp(songAt(s, t), s.tl.span[0], s.tl.span[1]) : songAt(s, t));
+// What depends on the song's place, worked out for this frame's own moment (round 60): an effect
+// bar's curves and how far a bar with a Speed curve has got, the lists' level lanes, and the beat
+// when the song's tempo is the beat. The page worked these out for its own frame and sent them: on a
+// loaded machine up to 0.7 s old, a chase on a curved bar a step or more off and a level lane behind.
+// While this thread plays the song (`own`); else the page's (paused, held, a stall-only song).
+const pageSong: Partial<Pick<Inputs, 'fxOver' | 'fxPhase' | 'levelOver'>> = {};
+let songOwned = false;
+function songPlace(now: number) {
+  const s = song;
+  const owns = !!s && s.playing && s.own && !!s.tl;
+  if (!owns) {
+    songBeat = false;
+    if (songOwned) { songOwned = false; engine.fxOver = pageSong.fxOver ?? {}; engine.fxPhase = pageSong.fxPhase ?? {}; engine.levelOver = pageSong.levelOver ?? {}; }
+    return;
+  }
+  songOwned = true;
+  const tl = s!.tl!, x = placeOf(s!, now);
+  const curved = s!.items.some((i) => i.curves);
+  engine.fxOver = curved ? curvesAt(s!.items, x) : {};
+  engine.fxPhase = curved ? phasesAt({ ...tl, items: s!.items } as Parameters<typeof phasesAt>[0], x, tl.showBpm) : {};
+  engine.levelOver = tl.levels ? levelsAt(tl.levels, x) : {};
+  // The beat, when the song says it: its own tempo (`beats`), or a take's tempo moments while the show's
+  // tempo counts (`tempo`, from its first one on). Set at every frame's moment from the song's place
+  // (the clock's, not the shown one: counting in, the beats run before the song's start), so the page's
+  // steering (a glide once a second, from its own frames) has nothing to do here: songBeat.
+  const sx = songAt(s!, now);
+  let bpm: number | undefined, b: number | undefined, one: number | undefined;
+  if (s!.beats) { bpm = bpmAt(tl, sx); b = beatAt(tl, sx); }
+  else if (s!.tempo) { const tp = tempoAt(s!.items, sx); if (tp) { bpm = tp.bpm; b = tp.beat; one = tp.one; } }
+  songBeat = b !== undefined;
+  if (bpm !== undefined) engine.setBpm(bpm, now);
+  if (b !== undefined) engine.syncBeats(b);
+  if (one !== undefined) engine.downbeat = one;
+}
+// (the beat is the song's place's here this frame: the page's beat words and tempo aren't taken)
+let songBeat = false;
 function stepSong() {
   const s = song;
   if (!s || !s.playing || !s.items.length) return;
@@ -325,13 +406,18 @@ function stepSong() {
   if (to > from) {
     for (const i of dueItems(s.items, from, to)) {
       const a = i.do;
-      // (bursts are the page's holds; a song is the page's; so are a take's tempo and the pyro, below)
-      if (a.do === 'burst' || a.do === 'song' || a.do === 'tempo' || a.do === 'pyro') continue;
-      at = s.at + (i.at - s.pos) / s.rate;
+      // (a song is the page's; so is the pyro, below; a take's tempo only while the show's tempo is the beat)
+      if (a.do === 'song' || a.do === 'pyro' || (a.do === 'tempo' && !s.tempo)) continue;
+      at = momentOf(s, i.at);
       let did = true;
       try {
         if (a.do === 'effect') { if (a.hand) engine.handEffect(a.effect, a.on); else if (a.on) engine.startEffect(a.effect, 0); else engine.stopEffect(a.effect, 0.1); }
         else if (a.do === 'fader' || a.do === 'flash') did = handHere(a, at);
+        // (a burst: held from its moment for its seconds, as the page's app.hold does, by the same key:
+        // the page's copy takes over when it gets there, round 60)
+        else if (a.do === 'burst') { did = !!show; if (show) { const v = burstValues(show, modes, a.attr); if (Object.keys(v).length) engine.ownTimed = [...engine.ownTimed.filter((h) => h.key !== `tl:${a.attr}`), { key: `tl:${a.attr}`, from: at, until: at + burstSecs(a.seconds), values: v }]; } }
+        // (a take's tempo moment: the tempo from its moment, the beat set there, as app.handNow does)
+        else if (a.do === 'tempo') { engine.setBpm(a.bpm, at); engine.syncBeats(a.beat); if (a.one !== undefined) engine.downbeat = a.one; }
         else engine.act(a);
       } catch { /* the page does it when it's back */ } finally { at = null; }
       if (!did) continue;
@@ -348,7 +434,7 @@ function stepSong() {
     if (t > pf) for (const i of dueItems(s.items, pf, t)) {
       const a = i.do;
       if (a.do !== 'pyro') continue;
-      engine.pyro.note(`song:${i.id}`, a.shots, s.at + (i.at - s.pos) / s.rate, 'stalled');
+      engine.pyro.note(`song:${i.id}`, a.shots, momentOf(s, i.at), 'stalled');
       s.applied.set(i.id, i.at);
       songSteps++;
     }
@@ -376,7 +462,7 @@ function tapFrame(t: number, out: Map<number, Uint8Array>) {
   const k = tap!, s = song;
   const ch: Record<number, number[]> = {};
   for (const u of k.unis ?? out.keys()) { const d = out.get(u); if (d) ch[u] = Array.from(d.subarray(0, k.n)); }
-  k.frames.push({ at: t, song: s && s.playing ? s.pos + (t - s.at) * s.rate : null, hash: tapHash(out), ch, sent: !quiet, gate: engine.flashGate.held });
+  k.frames.push({ at: t, song: s && s.playing ? songAt(s, t) : null, hash: tapHash(out), ch, sent: !quiet, gate: engine.flashGate.held });
 }
 
 // ---- the clock
@@ -393,6 +479,7 @@ function frame() {
   engine.pyro.gate = { live: !blind, link: link.on && link.ready && pyroMine && pyroOurs(), page: t0 - heardAt <= PYRO_SILENT_MS, out: !quiet, other: (!pyroMine && pyroOtherTab) || link.other, oldLink: linkOld() };
   stepSong();
   endHolds(pageNow());
+  songPlace(pageNow());
   const tickAt = tap ? engine.now() : 0;
   try { frames = engine.tick().frames; failing = false; tellHeld(); } catch (e) {
     // a frame that throws: the look that went out, fog and the machines off; said once
@@ -492,16 +579,26 @@ self.onmessage = (e: MessageEvent<ToThread>) => {
       if (!show) takeShow(Infinity);
       break;
     // (a tempo with the moment it changed on the page: R39-9)
-    case 'inputs': { const { bpm, bpmAt, ...v } = m.v; Object.assign(engine, v); if (bpm !== undefined) engine.setBpm(bpm, bpmAt); break; }
+    case 'inputs': {
+      const { bpm, bpmAt, ...v } = m.v;
+      // (what depends on the song's place: kept, and the engine's only while this thread doesn't work
+      // it out itself, songPlace)
+      for (const k of ['fxOver', 'fxPhase', 'levelOver'] as const) if (k in v) { (pageSong as Record<string, unknown>)[k] = v[k]; if (songOwned) delete v[k]; }
+      Object.assign(engine, v);
+      // (the song's tempo is the beat here: its own, from the song's place, songPlace)
+      if (bpm !== undefined && !songBeat) engine.setBpm(bpm, bpmAt);
+      break;
+    }
     case 'song': {
       if (!m.playing) { song = null; break; }
       // (another play, or the same play jumped: a seek, a loop, a followed clock resynced backwards,
       // PY-11: what this thread did or stepped before belongs to the stretch before)
-      const own = !!m.own, stop = m.stop ?? Infinity;
-      if (!song || song.run !== m.run || song.seg !== (m.seg ?? 0)) song = { run: m.run, seg: m.seg ?? 0, playing: true, pos: m.pos, at: m.at, rate: m.rate, done: m.done, own, stop, items: m.items ?? song?.items ?? [], stepped: m.done, pyroStepped: m.done, applied: new Map() };
+      const own = !!m.own, stop = m.stop ?? Infinity, ext = m.ext ?? null;
+      if (!song || song.run !== m.run || song.seg !== (m.seg ?? 0)) song = { run: m.run, seg: m.seg ?? 0, playing: true, pos: m.pos, at: m.at, rate: m.rate, done: m.done, own, stop, items: m.items ?? song?.items ?? [], stepped: m.done, pyroStepped: m.done, applied: new Map(), tl: m.tl ?? song?.tl ?? null, tempo: !!m.tempo, beats: !!m.beats, ext };
       else {
-        song.pos = m.pos; song.at = m.at; song.rate = m.rate; song.done = m.done; song.own = own; song.stop = stop;
+        song.pos = m.pos; song.at = m.at; song.rate = m.rate; song.done = m.done; song.own = own; song.stop = stop; song.tempo = !!m.tempo; song.beats = !!m.beats; song.ext = ext;
         if (m.items) song.items = m.items;
+        if (m.tl) song.tl = m.tl;
         // (the page got past them: its commands for them came before this, and were skipped)
         for (const [id, t] of song.applied) if (t <= m.done + 1e-9) song.applied.delete(id);
       }
@@ -516,6 +613,8 @@ self.onmessage = (e: MessageEvent<ToThread>) => {
       // no step back under a tenth of a beat, and the wire sat that far ahead of the page for good),
       // and at once when it's really another beat (a jump in a song).
       if (m.m === 'syncBeats' || m.m === 'steerBeats') {
+        // (the song's tempo is the beat and this thread plays the song: its beat is the song's place's)
+        if (songBeat) break;
         const said = m.a[0] as number, late = Math.max(0, pageNow() - m.at);
         const to = said + late * engine.bpm / 60;
         if (Number.isFinite(to)) engine.steerBeats(to);

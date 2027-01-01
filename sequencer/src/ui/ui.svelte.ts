@@ -54,6 +54,8 @@ class Ui {
   patchFrom = $state('');                     // the show whose patch Bring the patch over offers (ui/PatchFrom.svelte, R38-10)                       // the show whose rig a guest's show is fitted onto (ui/FitRig.svelte, R32-5)
   replace = $state<string | null>(null);     // a light another one takes the place of (ui/ReplaceLight.svelte)
   patchMany = $state<string[] | null>(null); // ...or the lights patched together
+  // what a swap said in a message (the Patch tab, a venue), its lines with Show them (round 60, R58-1)
+  swapCheck = $state.raw<{ lines: import('../model/swapFit').SwapLine[]; made: string; stage: boolean } | null>(null);
   replaceMany = $state<string[] | null>(null); // several lights swapped for another model at once (ui/ReplaceMany.svelte)
   setUp = $state<string[] | null>(null);     // the lights in Set up lights (ui/SetUpLights.svelte)
   // (where it was left and which lights lit up: it opens there again)

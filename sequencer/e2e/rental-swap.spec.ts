@@ -379,3 +379,64 @@ test('R57-10: the designer\'s show on universes 5 and 6: one press moves them on
   await A(page, `a.undo()`);
   await expect(banner).toBeVisible();
 });
+
+test('R58-1: Spot 1 swapped in its Patch tab: the message has What to check, its Triangle line Show them filters the cue list', async ({ page }) => {
+  await openRental(page, buildShow(12));
+  const triangle = await A(page, `return a.show.cueLists[0].cues.filter(q => q.values.s1.gobo === 0.8).map(q => q.name)`) as string[];
+  expect(triangle.length).toBeGreaterThan(0);
+  await tab(page, 'Fixtures');
+  await page.locator('.fl [data-fixture="Spot 1"]').dblclick();
+  const patch = page.getByRole('dialog', { name: 'Patch: Spot 1' });
+  await patch.getByLabel('Fixture type').selectOption(SPOT_B.id);
+  const toast = page.locator('.toast');
+  await expect(toast).toContainText('Triangle isn\'t on');
+  await toast.getByRole('button', { name: 'What to check' }).click();
+  const d = page.getByRole('dialog', { name: 'What to check' });
+  const goboLine = d.locator('li').filter({ hasText: 'Triangle isn\'t on' });
+  await expect(goboLine).toContainText(`(${triangle.length} cue${triangle.length === 1 ? '' : 's'})`);
+  await goboLine.getByRole('button', { name: /^Show them/ }).click();
+  await expect(d).toBeHidden();
+  if (await patch.isVisible()) await page.keyboard.press('Escape');
+  await expect(page.getByRole('status', { name: 'Cue filter' })).toContainText('Triangle isn\'t on Other Spot 630');
+  expect(await page.locator('.deck .card').evaluateAll((els) => els.map((e) => e.getAttribute('data-cue')))).toEqual(triangle);
+});
+
+test('R58-1: the rental\'s patch sheet swaps the spots: the dialog stays on what to check, Show them filters the cue list', async ({ page }) => {
+  await openRental(page, buildShow(12));
+  const spots = await ids(page, 'Spot');
+  await page.locator('.top').getByRole('button', { name: 'More', exact: true }).click();
+  await page.locator('.ctx').getByRole('menuitem', { name: /The patch as a spreadsheet/ }).click();
+  const d = page.getByRole('dialog', { name: 'The patch as a spreadsheet' });
+  const sheet = ['Name,Maker,Type,Mode,Universe,Address', ...spots.map((_, i) => `Spot ${i + 1},Other,Spot 630,16ch,1,${1 + i * 16}`)].join('\n');
+  await d.getByLabel('Patch CSV file').setInputFiles({ name: 'rental.csv', mimeType: 'text/csv', buffer: Buffer.from(sheet) });
+  await expect(d.getByRole('status').first()).toContainText('8 changed');
+  await d.getByRole('button', { name: /^Apply/ }).click();
+  const check = d.getByRole('status', { name: 'What to check' });
+  const goboLine = check.locator('li').filter({ hasText: 'Triangle isn\'t on' });
+  await expect(goboLine).toBeVisible();
+  await goboLine.getByRole('button', { name: /^Show them/ }).click();
+  await expect(d).toBeHidden();
+  await expect(page.getByRole('status', { name: 'Cue filter' })).toContainText('Triangle isn\'t on Other Spot 630');
+  await expect(page.locator('.deck .card').first()).toBeVisible();
+});
+
+test('R58-1: an Open Fixture Library file as the site saves it (maker_fixture.json) keeps its maker: the corrected PAR is offered in place', async ({ page }) => {
+  // (the show's PAR is American DJ's Dotz Par, in the library's index the app ships; the file says
+  // only its name, as Open Fixture Library files do)
+  const show: any = buildShow(4);
+  show.fixtureTypes = show.fixtureTypes.map((t: any) => (t.id === PAR.id ? { ...t, manufacturer: 'American DJ', model: 'Dotz Par', modes: [t.modes[0]] } : t));
+  show.cueLists[0].cues[1].values.p1.raw = { 3: 120 };
+  await openRental(page, show);
+  const ofl = { name: 'Dotz Par', categories: ['Color Changer'], availableChannels: { Dimmer: { capability: { type: 'Intensity' } }, Red: { capability: { type: 'ColorIntensity', color: 'Red' } }, Green: { capability: { type: 'ColorIntensity', color: 'Green' } }, Blue: { capability: { type: 'ColorIntensity', color: 'Blue' } } }, modes: [{ name: '4ch', channels: ['Dimmer', 'Red', 'Green', 'Blue'] }] };
+  await tab(page, 'Fixtures');
+  await page.locator('.fl').getByRole('button', { name: 'Add', exact: true }).first().click();
+  const mine = page.getByRole('dialog', { name: 'These are my lights' }), add = page.getByRole('dialog', { name: 'Add fixtures' });
+  await expect(mine.or(add).first()).toBeVisible();
+  if (await mine.isVisible()) await mine.getByRole('button', { name: 'One by one from the library instead' }).click();
+  await add.locator('input[type=file]').setInputFiles({ name: 'american-dj_dotz-par.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(ofl)) });
+  const q = page.getByRole('dialog', { name: /American DJ Dotz Par in this show is older/ });
+  await expect(q).toBeVisible();
+  await q.getByRole('button', { name: 'Use the new one here' }).click();
+  await expect(page.locator('.toast')).toContainText('the new one is in this show now, for its 8 lights');
+  expect(await A(page, `return [a.types.get(arg).modes[0].channels.map(c => c.name).join(' '), a.types.get(arg).manufacturer, JSON.stringify(a.show.cueLists[0].cues[1].values.p1.raw)]`, PAR.id)).toEqual(['Dimmer Red Green Blue', 'American DJ', '{"0":120}']);
+});

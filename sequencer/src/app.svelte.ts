@@ -26,7 +26,7 @@ import { layStrips, surfaceFromPlan, type StripLay } from './model/surfaceFromPl
 import { SURFACE_MAX, surfaceOf } from './model/pixelSurface';
 import { ledOfLight, ledShown, unservedPixels } from './app/leds';
 import { moveOnto, boxUnis, misplaced, unplayed, type BoxUnis } from './model/portCheck';
-import { clockSource, engineNow, moveEngineClock, restAfter } from './app/clock';
+import { clockSource, engineNow, engineShift, moveEngineClock, restAfter } from './app/clock';
 import { CELL_ATTRS, CELL_MOVES, type CellMove, type CellValues, type Channel, type Color, type NumAttr, type Cue, type CueList, type DesignerNote, type Effect, type Fixture, type FixtureMode, type Venue, type Group, type SurfacePlace, type FixtureType, type Page, type Preset, type PresetRef, type PresetKind, type Resolved, type Show, type Values, type Widget } from './model/types';
 import { calMarks, opticsOf, type PanTilt } from './model/fixtureSetup';
 import { keepAims, keepFixedAims, keptNote, turnedNote, turnsToAim, type KeptAims } from './model/keepAim';
@@ -103,10 +103,11 @@ import { numberFixtures } from './model/numbers';
 import { runCommand } from './app/command';
 import { untrack } from 'svelte';
 import { Engine, GENTLE_LEVEL, LIGHT, type Frame, type FxMove, type TimedHold } from './engine/engine';
-import { flashHold } from './engine/hands';
+import { burstValues, flashHold, toMicro } from './engine/hands';
 import { load } from './perf/load.svelte';
 import { atmosAndMachines, machinesSafe, zeroedFrames } from './output/safe';
 import { OutputThread } from './output/host.svelte';
+import type { SongMeta } from './output/thread';
 import { type PlayerStatus } from './engine/player';
 import { Bridge, listen } from './output/bridge';
 import { LINK, LinkOutput } from './output/link';
@@ -115,7 +116,7 @@ import { RemoteHost } from './remote/host.svelte';
 import { TimelinePlayer } from './timeline/player.svelte';
 import { missingText } from './timeline/missing';
 import type { BurstAttr, FaderKey, HandAction, TimelineAction, TimelineItem } from './model/timeline';
-import { clockOf, curvesAt, firstLook, nextPlayed, keepSongUp, levelsAt, pickSong, songIndex, songName, songsOf, stateAt, burstSecs, burstsAt, isLightBurst, isCueAction, faderAt, fadersOf, tempoAt } from './model/timeline';
+import { clockOf, curvesAt, firstLook, nextPlayed, keepSongUp, levelsAt, pickSong, songIndex, songName, songsOf, stateAt, burstSecs, burstsAt, isLightBurst, isCueAction, faderAt, fadersOf, tempoAt, spanOf } from './model/timeline';
 import * as rec from './app/recording.svelte';
 import { newId } from './app/ids';
 import { Takes } from './app/takes.svelte';
@@ -1524,7 +1525,9 @@ class App {
       case 'music': return Math.round(this.music.bpm * 10) / 10;
       // (the part of the song it's in: a song can change tempo at a part, R33-7)
       case 'song': return bpmAt(this.show.timeline, this.timeline.clock) ?? this.show.timeline!.bpm!;
-      default: return this.show.settings.bpm;
+      // (a take's tempo moments while its song plays: its tempo there, as its replay set it at the
+      // moment, R49-2; this put the show's back at the next frame, and the wire kept the take's)
+      default: { const tl = this.show.timeline; return (this.timeline.playing && tl ? tempoAt(tl.items, this.timeline.clock)?.bpm : undefined) ?? this.show.settings.bpm; }
     }
   }
   private hearLost() {
@@ -1652,7 +1655,8 @@ class App {
     this.#fxSpeed = v;
     const at = this.engine.now(), song = this.show.timeline;
     this.fxSpeedAt = at;
-    const ph = (this.timeline.playing || !!this.parked) && song?.items.some((i) => i.curves) ? this.phases(song, this.timeline.itemAt ?? this.timeline.position, false) : NO_PHASE;
+    // (by hand: the bars' places at the moment it moved, not at the page's last frame, round 60)
+    const ph = (this.timeline.playing || !!this.parked) && song?.items.some((i) => i.curves) ? this.phases(song, this.timeline.itemAt ?? this.timeline.placeNow(), false) : NO_PHASE;
     this.fxMoves = [...this.fxMoves.filter((m) => m.at > at - 10).slice(-63), { n: ++this.fxMoveN, at, v, ...(ph !== NO_PHASE ? { ph } : {}) }];
   }
   fxSize = $state(1);                // the FX size fader
@@ -1884,8 +1888,9 @@ class App {
     // beat off Auto GO and the steps the stage here shows.
     else if (performance.now() - this.beatSyncAt > 1000) { this.beatSyncAt = performance.now(); this.engine.steerBeats(this.engine.beatTarget); }
     let live = $state.snapshot(this.live) as Record<string, Values>;
-    // the haze for the night (R35-5): under every held button, paused by Blackout
-    if (this.hazeOn && !this.blackout) live = this.withHaze(live);
+    // the haze for the night (R35-5): under every held button, paused by Blackout (the engine's own
+    // input, so a song's haze fader the output thread plays changes it there at its moment, round 60)
+    this.engine.haze = this.hazeOn ? this.hazeInput() : null;
     // (picked cells: just them, the rest of their light dark, so they're easy to find)
     // (Highlight while a look is changed off stage: there too)
     const onStage = live;
@@ -2654,7 +2659,10 @@ class App {
   private sayOutOfRange(quiet = false) {
     const r = this.swapSaid();
     const said = [...r.lines.map((l) => l.text), r.made].filter(Boolean);
-    if (said.length && !quiet) ui.toast(said.join('. '), 12000, r.stage ? { label: 'Move by the stage', run: () => this.moveByStage() } : undefined);
+    // (lines about some cues: What to check opens them with Show them, as Replace's done screen has
+    // them, Move by the stage in it too; round 60, R58-1)
+    const check = r.lines.some((l) => l.ids.length) ? { label: 'What to check', run: () => (ui.swapCheck = r) } : undefined;
+    if (said.length && !quiet) ui.toast(said.join('. '), 12000, check ?? (r.stage ? { label: 'Move by the stage', run: () => this.moveByStage() } : undefined));
     return r;
   }
   // R57-6: effects go by the stage from now on (settings.stageMoves, Set up lights has it too): the
@@ -3690,7 +3698,9 @@ class App {
   get hazers(): string[] { return this.hazerIds; }
   get hazeLevel(): number { return hazeLevelOf(this.show.settings.haze); }
   get hazeMax(): number { return hazeMaxOf(this.show.settings.haze); }
-  withHaze(live: Record<string, Values>): Record<string, Values> { return hazing.withHaze(this, live); }
+  // (the same object while nothing in it changes: the output thread is told only of a change)
+  private hazeIn: Engine['haze'] = null;
+  private hazeInput(): NonNullable<Engine['haze']> { return (this.hazeIn = hazing.hazeInput(this, this.hazeIn)); }
   /** the haze on or off; what to say about it ('' when there's nothing to say) */
   setHaze(on: boolean): string { return hazing.setHaze(this, on); }
   /** the level for the night (kept with the show, no undo step: a fader's drag, as the tempo), within the limit */
@@ -5955,7 +5965,7 @@ class App {
   printMagicSheet() { return files.printMagicSheet(this); }
   exportPatchCsv() { return files.exportPatchCsv(this); }
   patchPlan(text: string): { items: PlanItem[]; problem: string } { return files.patchPlan(this, text); }
-  applyPatchPlan(items: PlanItem[]): { added: number; changed: number; said: string } { return files.applyPatchPlan(this, items); }
+  applyPatchPlan(items: PlanItem[]): { added: number; changed: number; said: string; swap?: { lines: SwapLine[]; made: string; stage: boolean } } { return files.applyPatchPlan(this, items); }
   exportCsv() { return files.exportCsv(this); }
   exportQxw(): Promise<string[]> { return files.exportQxw(this); }
   exportMvr() { return files.exportMvr(this); }
@@ -6013,7 +6023,8 @@ class App {
     this.doTimelineNow(a, ago);
   }
   private doTimelineNow(a: TimelineAction, ago: number, item?: string) {
-    const at = this.engine.now() - Math.max(0, ago);
+    // (to the microsecond, as the output thread works it out: engine/hands.ts toMicro)
+    const at = toMicro(this.engine.now() - Math.max(0, ago));
     // (a pyro moment: the song playing past it, as of the moment it did, by its item's id; the engines
     // decide whether it fires, engine/pyro.ts. One the song played past without an id: nothing)
     if (a.do === 'pyro') { if (item) this.engine.atMoment(at, () => this.engine.pyroFire(`song:${item}`, a.shots)); return; }
@@ -6100,12 +6111,20 @@ class App {
   // stalled (R40-8): its items as played, where the song is at this engine moment and how fast it
   // runs, and up to where this page has done what's due. Every frame while it plays, and at once when
   // a reload or a crash put it back (app/resume.svelte.ts).
+  // a followed clock's word, to the output thread as it comes (timeline/player.svelte.ts chase)
+  clockWord() { this.songToThread(); }
   // the song's own frame: what's due on it played, then where it is to the thread
   private songTick() { this.timeline.tick(); this.songToThread(); }
+  // (round 60: and what the thread needs to work out what depends on the song's place itself, the
+  // tempo source, and a followed clock's last word: SongMeta, SongExt in output/thread.ts)
   songToThread() {
     const P = this.timeline, tl = this.show.timeline;
     const until = P.threadUntil();
-    this.thread.song(P.playing && tl?.items.length ? { run: P.runs, seg: P.segment, playing: true, pos: P.clock, at: this.engine.now(), rate: P.rate, done: P.clock, own: until !== null, stop: until ?? undefined, items: tl.items, played: () => playedItems(tl) } : null);
+    if (!(P.playing && tl?.items.length)) { this.thread.song(null); return; }
+    const sp = spanOf(tl), src = this.tempoSource, e = P.extWord;
+    const meta: SongMeta = { ...(tl.bpm !== undefined ? { bpm: tl.bpm } : {}), ...(tl.offset !== undefined ? { offset: tl.offset } : {}), ...(tl.sections ? { sections: tl.sections } : {}), ...(tl.levels ? { levels: tl.levels } : {}), span: [sp.from, sp.to], showBpm: this.show.settings.bpm };
+    this.thread.song({ run: P.runs, seg: P.segment, playing: true, pos: P.clock, at: this.engine.now(), rate: P.rate, done: P.clock, own: until !== null, stop: until ?? undefined, items: tl.items, played: () => playedItems(tl),
+      tl: meta, tempo: src === 'show', beats: src === 'song', ext: e ? { pos: e.pos, at: e.at / 1000 + engineShift(), rate: e.rate, max: e.max, early: this.early() } : null });
   }
   // The stage as the timeline has it at a point: the same whichever way the playhead came there (a
   // jump, a drag back or forth, playing from the middle). Each list on its cue, as far into its fade
@@ -6319,15 +6338,9 @@ class App {
     this.fogUntil = { ...this.fogUntil, [id]: ((from ?? engineNow()) + secs) * 1000 };
   }
 
-  // what a burst on the timeline holds on, light by light (also a render's, render/showAt.ts)
-  burstValues(attr: BurstAttr): Record<string, Values> {
-    const lights = this.show.fixtures.filter((f) => { const c = this.caps(f.id); return !c.fog && !c.sfx && (c.intensity || c.color || c.white || c.cct); });
-    const has = (id: string, a: string) => !!this.modeOf(id)?.channels.some((c) => c.attr === a);
-    return attr === 'blinder' ? Object.fromEntries(lights.map((f) => [f.id, { intensity: 1, color: { r: 1, g: 1, b: 1 }, strobe: 0 }]))
-      : attr === 'strobe' ? Object.fromEntries(lights.map((f) => [f.id, { intensity: 1, color: { r: 1, g: 1, b: 1 }, strobe: 0.85 }]))
-      : attr === 'fog' ? Object.fromEntries(this.show.fixtures.filter((f) => this.caps(f.id).fog).map((f) => [f.id, { fog: 1, haze: 1 }]))
-      : Object.fromEntries(this.show.fixtures.filter((f) => has(f.id, attr)).map((f) => [f.id, { [attr]: 1 }]));
-  }
+  // what a burst on the timeline holds on, light by light (also a render's, render/showAt.ts, and the
+  // output thread's: engine/hands.ts)
+  burstValues(attr: BurstAttr): Record<string, Values> { return burstValues(this.show, this.modes, attr); }
   // The look as it is, for a render to start from (render/showAt.ts): the lists playing (in the
   // order they were started), the effects on, the masters; the programmer only when asked for.
   // Held things (a flash, a strobe pad) aren't: a render is the show, not a hand on a button.

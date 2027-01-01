@@ -33,6 +33,7 @@ export interface TimelineHost {
   putTimelineState(t: number, soft?: boolean, playing?: boolean): void;
   timelinePaused?(): void;            // stopped in the middle: the stage stays the song's there
   timelineOver?(): void;              // at its end, or put back to its start: nothing of it goes on
+  clockWord?(): void;                 // a followed clock said where the song is (round 60: to the output thread at once)
   songEnded?(): void;                 // the song played to its end by itself
   fromTop?(): void;                   // played from its very top: the masters a take can leave behind are put back (R49-4)
   // the computer slept while the song played (R40-10): it went on to where it is now (`to`, or its
@@ -694,6 +695,9 @@ export class TimelinePlayer {
   get runs() { return this.token; }        // (counts every start and stop: one play of the song is one value)
   // (never past what the clock has played yet: a thing put there now would be played once more by
   // the next tick, a look pressed twice)
+  // the song's place this very moment (not its last frame's): playing, its clock now inside the
+  // stretch it plays over; else where it stands
+  placeNow(): number { if (!this.playing) return this.position; const sp = spanOf(this.tl); return Math.max(sp.from, Math.min(sp.to, this.now())); }
   timeAt(perfMs: number): number { return Math.max(this.start, Math.min(this.end, this.last, this.now() - Math.max(0, performance.now() - perfMs) / 1000)); }
   private now() { return this.ext ? this.extNow() : this.ownNow(); }
   // the player's own clock: the sound device's, or the page's
@@ -712,6 +716,8 @@ export class TimelinePlayer {
   // stalls the song with it.
   private ext: { pos: number; at: number; rate: number; max: number } | null = null;
   get followed() { return !!this.ext; }
+  // the clock's last word (the output thread works out the song's place from it the same way, round 60)
+  get extWord(): Readonly<{ pos: number; at: number; rate: number; max: number }> | null { return this.ext; }
   // how fast the song's clock runs against the page's (1, or the followed clock's tempo against the song's)
   get rate() { return this.ext?.rate ?? 1; }
   // what Live says: following the clock, it was somewhere else and the song jumped there, or it went
@@ -732,6 +738,10 @@ export class TimelinePlayer {
     if (this.follow !== 'resynced') this.follow = 'on';
     if (!this.playing || !Number.isFinite(was)) return;
     if (Math.abs(this.extNow() - was) > TimelinePlayer.RESYNC) this.resyncTo(this.extNow());
+    // (each word to the output thread as it comes, not with the page's next frame: it plays the song
+    // on this clock itself, round 60, and a page whose frames come late, a tab in the background,
+    // still hears the clock)
+    this.app.clockWord?.();
   }
   // playing: the song jumps to t (where the clock is) as a jump does, the sound with it; said
   resyncTo(t: number) {
@@ -923,9 +933,11 @@ export class TimelinePlayer {
   // Up to where the output thread may play the song's items itself, before this page gets there
   // (R58-F1, output/thread.ts `own`): the next place the song doesn't just run on through (a held or
   // looped part's end, a Next part's bar line, the song's end). null: never by itself, only in a stall
-  // (a clock from outside says where the song is and can stop it; the lights held; asleep)
+  // (the lights held; asleep)
+  // A clock from outside (round 60): the thread works out the song's place from its last word the same
+  // way (at most `max` on from it: a clock that stops stops the song there too), so it plays them too.
   threadUntil(): number | null {
-    if (!this.playing || this.ext || this.frozen) return null;
+    if (!this.playing || this.frozen) return null;
     let to = this.end;
     if (this.pending) to = Math.min(to, this.pending.at);
     const h = this.hold, lp = h && !h.light ? h : this.loop;

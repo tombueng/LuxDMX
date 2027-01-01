@@ -1351,14 +1351,19 @@ Three more demos come with their own room on the 3D stage:
   line says in how many cues, and one about cues has **Show them**: the dialog closes and the cue list
   shows only those cards, with a bar on top that says which they are (and how many in each list when
   they're in several). The arrows, Home and End go over those cards. **Show all** brings every cue back.
-  A swap from the light's own Patch tab, a CSV or a venue says the same in its message.
+  A swap from the light's own Patch tab or a venue says the same in its message, and when a line is
+  about some cues the message has **What to check**: it opens those lines with Show them. A CSV of the
+  patch that swaps lights stays open on them after Apply.
 - **A corrected fixture file** (the maker fixed a wrong channel order): bring it in under My fixtures,
   or open it in Add with *From a file*. When the show uses a type with the same id and other channels,
   or the file has another id (a QLC+ file for a type that came from a .json) and the show's lights use
   exactly one type of the same maker and model, it says *Acme Par 18 in this show is older* with
   **Use the new one here**: every light of it gets the
   new channels in place, modes by name, the values set by number go with their channel, one Undo. In
-  Add the other choice, **Add it next to it**, adds it as "Par 18 (2)" as before.
+  Add the other choice, **Add it next to it**, adds it as "Par 18 (2)" as before. An Open Fixture
+  Library .json doesn't say its maker, so the maker comes from the file's name as the library's site
+  saves it (*american-dj_dotz-par.json*) or from the library's list when only one maker has a light of
+  that name; neither: it comes in under *Imported* and isn't matched by maker.
 - **Not here tonight** (the own PARs stay in the van, the venue has house PARs on their addresses):
   right-click the lights, *Not here tonight*. They stay in every look and effect, nothing goes out to
   them, their addresses are free (no clash with the house PARs), and they show dark and faded on the
@@ -2377,7 +2382,13 @@ Three more demos come with their own room on the 3D stage:
   presses itself the moment it gets to them, so a flash, the strobe, the grand master or a group
   master comes and goes at the same time on the wire however late the page is (it waited for the
   page before, up to most of a second on a loaded laptop). Strobe on what's lit takes the lights
-  the cues have lit at that moment. Drop a song on it later and the song starts at
+  the cues have lit at that moment. The same goes for a programmed song: a Blinder, Strobe, fog or
+  flame moment starts on time, the haze fader moves the hazers at its moment, and an effect bar's
+  curves, a list's level line and the song's beat are worked out for the very moment each frame
+  goes out, so a song played twice sends the same DMX at the same song time, and so does a song
+  following a MIDI clock or timecode for the same clock. A take's *Tempo* track keeps its tempo
+  while it plays (the tempo shown is the take's there, and a Tap meanwhile is overruled by it; it
+  was put back to the show's own at the next frame before). Drop a song on it later and the song starts at
   its start; whatever was recorded past the song's end stays on, after it. Rec presses armed on the
   Timeline of a timeline with no song works the same way: played, it doesn't stop at its end while
   it's armed (it's as long as it was again if nothing got recorded).
