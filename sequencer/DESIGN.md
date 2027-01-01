@@ -1699,6 +1699,9 @@ changed and why:
   different keys within 2 s, by the events' own time stamps) holds the keys and offers Put back:
   a snapshot (`keysBefore`) taken at the first key after 1.5 s of quiet, the undo depth among it,
   so the looks kept with K are undone by `undo()` steps, not by a second mechanism.
+- **Not done here.** The laptop's clock against the phones' (R61-8): the box's remote page (firmware,
+  outside this tree) sends no time in its hello, so there's nothing to compare with yet; it needs
+  the page to send its `Date.now()`. "Undone: a change" after a guest (R61-12) still says no more.
 
 ## Browser extras
 
