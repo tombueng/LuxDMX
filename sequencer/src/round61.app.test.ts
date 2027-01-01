@@ -1,0 +1,164 @@
+// @vitest-environment happy-dom
+// Review 61 (a countdown party): the timetable and the Autopilot (R61-2), a moment on the second with
+// its countdown (R61-1, R61-10), and what a laptop that slept over 23:59 does (R61-6).
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { freshApp, type App } from './app.harness';
+import { countSaid, inWords, nextCount, nextUp, passedWhen, validEntry, type ScheduleEntry } from './model/schedule';
+import { emptyShow, parseShow } from './model/format';
+
+const Y = 2026;
+const at = (h: number, m: number, s = 0, next = false) => new Date(Y, 11, next ? 32 : 31, h, m, s);
+const manual = { mode: 'manual' };
+const wait = (t: number) => ({ mode: 'wait', time: t });
+
+// six dimmers; the Looks list the Autopilot plays, and a Midnight list: wait 50 s, 10..1 a second
+// each at a tenth more each, Burst at full
+async function party() {
+  const r = await freshApp();
+  const s = r.app.show;
+  for (let i = 0; i < 6; i++) s.fixtures.push({ id: `p${i}`, name: `PAR ${i + 1}`, typeId: 'gen-dimmer', mode: '', universe: 0, address: i + 1, x: 0.1 * i, y: 0.5 } as never);
+  const all = (v: number) => Object.fromEntries(s.fixtures.map((f: { id: string }) => [f.id, { intensity: v }]));
+  s.cueLists.push({ id: 'L', name: 'Looks', end: 'loop', cues: [
+    { id: 'a', name: 'Party', values: all(1), fade: 0, advance: manual },
+    { id: 'b', name: 'Calm', values: all(0.6), fade: 0, advance: manual },
+    { id: 'red', name: 'Red storm', values: all(0.9), fade: 0, advance: manual },
+  ] } as never);
+  const cues: unknown[] = [{ id: 'mw', name: 'Wait', values: {}, fade: 0, advance: wait(50) }];
+  for (let n = 10; n >= 1; n--) cues.push({ id: `m${n}`, name: String(n), values: all((11 - n) / 10), fade: 0, advance: wait(1) });
+  cues.push({ id: 'mb', name: 'Burst', values: all(1), fade: 0, advance: wait(8) });
+  s.cueLists.push({ id: 'M', name: 'Midnight', end: 'release', priority: 'high', cues } as never);
+  s.cueLists.push({ id: 'C', name: 'Count', end: 'release', cues: [{ id: 'c0', name: 'Burst', values: all(1), fade: 0, advance: wait(5) }] } as never);
+  r.app.goList = 'L';
+  r.app.checkpoint();
+  return r;
+}
+const cueOf = (app: App, id: string) => { const l = app.show.cueLists.find((x: { id: string }) => x.id === id), st = app.engine.status(id); return st.running && !st.releasing ? l.cues[st.index].name : '-'; };
+
+afterEach(() => { vi.useRealTimers(); });
+
+describe('R61-1 a row on the second, counted down to', () => {
+  const e = (o: Partial<ScheduleEntry>): ScheduleEntry => ({ id: 'x', at: '00:00', do: { do: 'off' }, ...o });
+  it('seconds in a row: passed, next up and its moment say them', () => {
+    const row = e({ at: '23:59', sec: 50, count: true });
+    expect(validEntry(row)).toBe(true);
+    expect(validEntry(e({ sec: 60 }))).toBe(false);
+    expect(passedWhen([row], at(23, 59, 49), at(23, 59, 49, false))).toBeUndefined();
+    expect(passedWhen([row], at(23, 59, 45), at(23, 59, 50))?.at).toBe(at(23, 59, 50).getTime());
+    expect(passedWhen([row], at(23, 59, 50), at(23, 59, 55))).toBeUndefined();   // (once)
+    expect(nextUp([row], at(23, 59, 10))?.when.getTime()).toBe(at(23, 59, 50).getTime());
+    expect(nextCount([e({ id: 'n' }), row], at(23, 0))?.entry.id).toBe('x');
+  });
+  it('the last minute is said in seconds, rounded up', () => {
+    expect(countSaid(9000)).toBe('0:09');
+    expect(countSaid(8001)).toBe('0:09');
+    expect(countSaid(0)).toBe('0:00');
+    expect(inWords(at(0, 0, 0, true), at(23, 59, 52))).toBe('in 0:08');
+    expect(inWords(at(0, 5, 0, true), at(23, 59, 52))).toBe('in 5 min');
+  });
+  it('a bad second is mended away, the row stays', () => {
+    const f: any = emptyShow();
+    f.settings.schedule = [{ id: 'a', at: '00:00', sec: 77, count: 'yes', do: { do: 'off' } }, { id: 'b', at: '23:59', sec: 50, count: true, do: { do: 'off' } }];
+    const s = parseShow(JSON.stringify(f));
+    expect(s.settings.schedule).toEqual([{ id: 'a', at: '00:00', do: { do: 'off' } }, { id: 'b', at: '23:59', sec: 50, count: true, do: { do: 'off' } }]);
+  });
+  it('fires on the second from the frame, as of that moment; the countdown counts in the last minute', async () => {
+    const { app, tick } = await party();
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(at(23, 58, 0));
+    app.show.settings.schedule = [{ id: 'nye', at: '00:00', count: true, do: { do: 'start', list: 'C' } }];
+    tick(1);                                           // (first look: nothing plays, nothing was on before)
+    vi.setSystemTime(at(23, 59, 50, false)); tick(1);
+    expect(app.cdShown).toMatchObject({ id: 'nye', left: 10, said: '0:10' });
+    vi.setSystemTime(new Date(at(0, 0, 0, true).getTime() - 30)); tick(1);
+    expect(app.engine.status('C').running).toBe(false);
+    expect(app.cdShown?.left).toBe(1);
+    vi.setSystemTime(new Date(at(0, 0, 0, true).getTime() + 20)); tick(1);    // the very next frame, 20 ms on
+    expect(app.engine.status('C').running).toBe(true);
+    expect(app.engine.startedAgo('C')).toBeGreaterThanOrEqual(0.015);        // as of 00:00:00.000, not the frame
+    expect(app.engine.startedAgo('C')).toBeLessThan(0.5);
+  });
+  it('Count down now: ten seconds, then the moment; its own time doesn\'t fire it again', async () => {
+    const { app, tick } = await party();
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(at(23, 59, 40));
+    app.show.settings.schedule = [{ id: 'nye', at: '00:00', count: true, do: { do: 'start', list: 'C' } }];
+    tick(1);
+    expect(app.countDownNow()).toMatch(/Counting down/);
+    vi.setSystemTime(at(23, 59, 45)); tick(1);
+    expect(app.cdShown).toMatchObject({ id: 'nye', left: 5, hand: true });
+    vi.setSystemTime(at(23, 59, 50, false)); tick(1);
+    expect(app.engine.status('C').running).toBe(true);
+    app.engine.stop('C');
+    vi.setSystemTime(new Date(at(0, 0, 0, true).getTime() + 10)); tick(1);
+    expect(app.engine.status('C').running).toBe(false);
+  });
+});
+
+describe('R61-2 the timetable and the Autopilot', () => {
+  it('a look of its list from the timetable holds Auto GO like one tapped by hand', async () => {
+    const { app } = await party();
+    app.engine.jumpTo('L', 0, 0);
+    app.autoGo = 4;
+    app.show.settings.schedule = [{ id: 'nye', at: '00:00', do: { do: 'goto', list: 'L', cue: 'red' } }];
+    app.runSchedule(at(23, 59, 50));
+    app.runSchedule(at(0, 0, 0, true));
+    expect(cueOf(app, 'L')).toBe('Red storm');
+    expect(app.autoHeld).toBe(true);
+  });
+  it('another list started gets the stage to itself; when it ends the Autopilot goes on', async () => {
+    const { app, tick } = await party();
+    app.engine.jumpTo('L', 0, 0);
+    app.autoGo = 4;
+    app.show.settings.schedule = [{ id: 'nye', at: '00:00', do: { do: 'start', list: 'C' } }];
+    app.runSchedule(at(23, 59, 50));
+    app.runSchedule(at(0, 0, 0, true));
+    expect(app.autoYield).toBe('C');
+    expect(app.engine.status('L').releasing || !app.engine.status('L').running).toBe(true);
+    app.engine.release('C', 0); tick(3);
+    expect(app.autoYield).toBe('');
+    expect(cueOf(app, 'L')).not.toBe('-');
+  });
+  it('GO by hand ends the wait, and a reload keeps it', async () => {
+    const { app } = await party();
+    app.engine.jumpTo('L', 0, 0); app.autoGo = 4;
+    app.show.settings.schedule = [{ id: 'nye', at: '00:00', do: { do: 'start', list: 'C' } }];
+    app.runSchedule(at(23, 59, 50)); app.runSchedule(at(0, 0, 0, true));
+    app.pbAt = -1e9; app.savePlayback(performance.now() + 60_000);
+    expect(JSON.parse(app.pbSaved).ay).toBe('C');
+    app.go('L');
+    expect(app.autoYield).toBe('');
+  });
+});
+
+describe('R61-6 asleep over 23:59', () => {
+  it('a list started late plays where it would be by now', async () => {
+    const { app } = await party();
+    app.show.settings.schedule = [{ id: 'nye', at: '23:59', do: { do: 'start', list: 'M' } }];
+    app.runSchedule(at(23, 58, 30));
+    app.runSchedule(at(0, 0, 5, true));                // 65 s late: Wait 50, 10..1 (10 s), Burst at 60 s
+    expect(cueOf(app, 'M')).toBe('Burst');
+  });
+  it('past its end: skipped, said', async () => {
+    const { app } = await party();
+    app.show.settings.schedule = [{ id: 'nye', at: '23:59', do: { do: 'start', list: 'M' } }];
+    app.runSchedule(at(23, 58, 30));
+    app.runSchedule(at(0, 2, 30, true));               // 150 s late: it would have ended at 68 s
+    expect(cueOf(app, 'M')).toBe('-');
+  });
+  it('a moment counted down to is missed, not played late', async () => {
+    const { app } = await party();
+    const { ui } = await import('./ui/ui.svelte');
+    app.show.settings.schedule = [{ id: 'nye', at: '00:00', count: true, do: { do: 'start', list: 'C' } }];
+    app.runSchedule(at(23, 58, 30));
+    app.runSchedule(at(0, 1, 10, true));
+    expect(app.engine.status('C').running).toBe(false);
+    expect(ui.warns.map((w: { text: string }) => w.text).join(' ')).toMatch(/missed: the laptop was asleep/);
+  });
+  it('a few seconds late (the 5 s look) still plays, from its moment', async () => {
+    const { app } = await party();
+    app.show.settings.schedule = [{ id: 'nye', at: '00:00', count: true, do: { do: 'start', list: 'C' } }];
+    app.runSchedule(at(23, 59, 58));
+    app.runSchedule(at(0, 0, 1, true));
+    expect(app.engine.status('C').running).toBe(true);
+  });
+});

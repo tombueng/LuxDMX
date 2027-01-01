@@ -8,7 +8,7 @@ import { isObj, mendShow } from './mend';
 export { mendPastedCue } from './mend';
 
 export const FORMAT = 'luxdmx-show';
-export const FORMAT_VERSION = '1.24.0';
+export const FORMAT_VERSION = '1.25.0';
 export const MIN_READER = '1.0.0';
 // 'cells': cues, presets, groups or effects with single cells of pixel lights (a reader that
 // doesn't know them would play those looks wrong: it must refuse the file)
@@ -132,6 +132,10 @@ const MIGRATIONS: { from: string; to: string; run: (s: any) => any }[] = [
   // 1.24.0 (R55-5): a cue's `spread`, its delay fanned across its lights (`{ delay, group }`); an older
   // file has none: nothing to change. An older app keeps it and starts every light at the cue's delay
   { from: '1.23.0', to: '1.24.0', run: (s) => s },
+  // 1.25.0 (R61-1, R61-7): a timetable row's `sec` (the second it comes at) and `count` (counted down
+  // to), and `settings.haze.room` (the haze on and off in turns); an older file has none: nothing to
+  // change. An older app keeps them, plays the row on its minute and hazes without a break
+  { from: '1.24.0', to: '1.25.0', run: (s) => s },
 ];
 
 // `notes`, when given, collects what had to be mended to open the file, in plain words (see mend).

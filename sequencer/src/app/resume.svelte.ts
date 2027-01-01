@@ -86,7 +86,7 @@ export function savePlayback(app: App, now: number) {
     if (app.engine.isFaderOut(l.id)) fo.push(l.id);
   }
   const state = JSON.stringify({ id: app.showId, lists, pc, ...(Object.keys(lm).length ? { lm } : {}), ...(fo.length ? { fo } : {}), fx: app.engine.liveEffects().filter((id) => !held.has(id)), gm: app.grandMaster, ...app.gmSaved(), ...(app.fxSpeed !== 1 ? { fs: app.fxSpeed } : {}), ...(app.fxSize !== 1 ? { fz: app.fxSize } : {}), ...(Object.values(app.groupMasters).some((v) => v < 1) ? { gms: app.groupMasters } : {}), bo: app.blackout,
-    view: app.view, autoGo: app.autoGo, ...(app.autoHeld ? { autoHeld: true } : {}), ...(app.autoEnergy ? { autoEnergy: true } : {}), ...(app.autoHit ? { autoHit: true } : {}), music: app.music.on, goList: app.goList, quiet: app.quiet, hz: app.hazeStopAt ? app.hazeStopped : undefined, ...(app.hazeOn ? { haze: 1 } : {}), ...(app.autoMood ? { mood: app.autoMood } : {}),
+    view: app.view, autoGo: app.autoGo, ...(app.autoHeld ? { autoHeld: true } : {}), ...(app.autoEnergy ? { autoEnergy: true } : {}), ...(app.autoHit ? { autoHit: true } : {}), music: app.music.on, goList: app.goList, quiet: app.quiet, hz: app.hazeStopAt ? app.hazeStopped : undefined, ...(app.hazeOn ? { haze: 1 } : {}), ...(app.autoMood ? { mood: app.autoMood } : {}), ...(app.autoYield ? { ay: app.autoYield } : {}), ...(app.countdown ? { cd: [app.countdown.id, app.countdown.at] } : {}),
     live: app.output === 'live' ? 1 : undefined, ...(app.output === 'live' ? { boxes: boxesOnStage(app) } : {}), ...app.handMade() });
   if (state === app.pbSaved && now - app.pbStamped < (app.timeline.playing ? 1000 : 5000) && key === app.placeKey) return;
   app.pbSaved = state; app.pbStamped = now;
@@ -210,7 +210,7 @@ export function freshTabCopy(p: { at?: number }, origin = typeof performance !==
   return typeof p.at === 'number' && Number.isFinite(origin) && p.at >= origin - 1500;
 }
 
-type Saved = { id: string; lists: [string, number, number, number?, (string | number)[]?, number?, number?, number?][]; pc?: string[]; fx: string[]; gm: number; gms?: unknown; bo: boolean; at?: number; view?: 'program' | 'live'; autoGo?: number; autoHeld?: boolean; autoEnergy?: boolean; autoHit?: boolean; music?: boolean; goList?: string; quiet?: boolean; hz?: string[]; live?: number; haze?: number; mood?: string };
+type Saved = { id: string; lists: [string, number, number, number?, (string | number)[]?, number?, number?, number?][]; pc?: string[]; fx: string[]; gm: number; gms?: unknown; bo: boolean; at?: number; view?: 'program' | 'live'; autoGo?: number; autoHeld?: boolean; autoEnergy?: boolean; autoHit?: boolean; music?: boolean; goList?: string; quiet?: boolean; hz?: string[]; live?: number; haze?: number; mood?: string; ay?: string; cd?: [string, number] };
 // A cold start with what was kept (once the other tabs are asked). `sure`: the place is the newest
 // one known for certain; not sure, it comes back blind whatever it was, and asks (R51-1).
 function cold(app: App, q: Saved, sure: boolean): Promise<void> {
@@ -277,7 +277,7 @@ export function takeOutput(app: App): Promise<boolean> {
   });
 }
 
-export function applyPlayback(app: App, p: { id: string; lists: [string, number, number, number?, (string | number)[]?, number?, number?, number?][]; fx: string[]; gm: number; gms?: unknown; bo: boolean; at?: number; view?: 'program' | 'live'; autoGo?: number; autoHeld?: boolean; autoEnergy?: boolean; autoHit?: boolean; music?: boolean; goList?: string; quiet?: boolean; hz?: string[]; live?: number; boxes?: unknown[]; haze?: number; mood?: string }, cold: boolean, unsure = false) {
+export function applyPlayback(app: App, p: { id: string; lists: [string, number, number, number?, (string | number)[]?, number?, number?, number?][]; fx: string[]; gm: number; gms?: unknown; bo: boolean; at?: number; view?: 'program' | 'live'; autoGo?: number; autoHeld?: boolean; autoEnergy?: boolean; autoHit?: boolean; music?: boolean; goList?: string; quiet?: boolean; hz?: string[]; live?: number; boxes?: unknown[]; haze?: number; mood?: string; ay?: string; cd?: [string, number] }, cold: boolean, unsure = false) {
   // A cold start of a show that was playing on stage carries on on stage (a bar's tablet switched
   // off and on mustn't leave the chase frozen until someone finds the button); the machines stay
   // safe. A tab that was blind, or wasn't playing anything, starts blind.
@@ -352,6 +352,10 @@ export function applyPlayback(app: App, p: { id: string; lists: [string, number,
   if (p.autoGo && p.autoHeld) app.autoHeld = true;          // (the first dance still waits after a reload)
   app.autoEnergy = !!p.autoEnergy; app.autoHit = !!p.autoHit;
   app.autoMood = p.mood === 'calm' || p.mood === 'big' ? p.mood : '';
+  // (a list the timetable started while the Autopilot waits, R61-2; a countdown by hand still to
+  // come, R61-10: a reload keeps both, a cold start neither)
+  if (!cold && p.autoGo && typeof p.ay === 'string' && app.show.cueLists.some((l) => l.id === p.ay)) app.autoYield = p.ay;
+  if (!cold && Array.isArray(p.cd) && typeof p.cd[0] === 'string' && Number.isFinite(p.cd[1]) && p.cd[1] > Date.now()) app.countFor(p.cd[0], p.cd[1]);
   // the haze goes on after a reload (the room stays as it was); a cold start leaves it off and
   // says so: nothing starts by itself on open (R35-5)
   if (p.haze && app.hazers.length) { if (cold) ui.toast('The haze was on: tap Haze on Live to start it again', 8000); else app.hazeOn = true; }

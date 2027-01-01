@@ -163,6 +163,8 @@
     if (!app.locked) cmd(app.recPresses ? 'Stop recording presses' : 'Record the set (what you press goes onto the timeline)', 'record', () => { if (app.recPresses) app.stopRecording(); else app.recordSet(); }, undefined, 'record rec presses take busk set dj spotify capture timeline');
     { const set = songsOf(s); if (set.length > 1) set.forEach((t, i) => cmd(`Song ${i + 1}: ${songName(t, i)}${i === songIndex(s) ? ' (up now)' : ''}`, 'music', () => app.pickSong(i), undefined, 'song set list previous next pick')); }
     cmd('Timetable: looks by the clock…', 'clock', () => (ui.modal = 'schedule'), undefined, 'schedule clock time timer opening hours every day evening 21:00 automatic');
+    // (a row marked count down: ten seconds by hand, R61-10)
+    if ((s.settings.schedule ?? []).some((e) => e.count)) cmd('Count down now (10 s, the timetable\'s moment)', 'clock', () => { const m = app.countDownNow(); if (m) ui.toast(m, 4000); }, undefined, 'count down countdown midnight new year moment now 10 seconds');
     cmd('Phone as a remote…', 'phone', () => (ui.modal = 'remote'), undefined, 'mobile smartphone tablet qr code play from the crowd');
     out.push({ label: 'Make a fog timer…', hint: '', find: 'fog every few minutes automatic repeat loop haze', icon: 'fog', run: () => fogTimer() });
     cmd('Select all lights', 'check', () => app.selectAll());

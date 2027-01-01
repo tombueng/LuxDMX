@@ -72,7 +72,8 @@ export const MOOD_SAID: Record<string, string> = { music: 'by the music', steady
 export function autopilotSub(app: App): string {
   if (!app.autopilot) return 'off · tap to start';
   const by = app.tempoSource === 'music' ? '♪' : app.tempoSource === 'clock' ? 'clock' : app.tempoSource === 'song' ? 'song' : `${Math.round(app.bpm)} BPM`;
-  return `${app.autoHeld ? 'waits on a look' : `every ${app.autoEvery} bar${app.autoEvery === 1 ? '' : 's'}`} · ${by}`;
+  const yl = app.autoYield ? app.show.cueLists.find((l) => l.id === app.autoYield)?.name : '';
+  return `${yl ? `waits for ${yl}` : app.autoHeld ? 'waits on a look' : `every ${app.autoEvery} bar${app.autoEvery === 1 ? '' : 's'}`} · ${by}`;
 }
 // the key and MIDI badge
 const keyOf = (w: Widget) => `${w.key ?? ''}${w.midi ? `${w.key ? ' · ' : ''}${w.midi.kind === 'note' ? 'N' : 'CC'}${w.midi.num}` : ''}`;

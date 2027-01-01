@@ -185,7 +185,7 @@
 {:else if upcoming}
   <!-- the timetable's next change, said in clock time (a bar's 21:00, not "14400 s") -->
   <button class="chip nextup" onclick={() => (ui.modal = 'schedule')} oncontextmenu={(e) => { e.preventDefault(); if (!app.locked) ui.openMenu(e, pauseItems()); }} title="The timetable, next: {upAt}{upcoming.entry.sun ? ` (${upcoming.entry.sun === 'set' ? 'sunset' : 'sunrise'})` : ''} {actionText(app.show, upcoming.entry.do)} (right-click to pause it)">
-    <Icon name="clock" size={14} />{#if narrow}{upAt}{:else}{actionShort(app.show, upcoming.entry.do)} · {inWords(upcoming.when, new Date(nowMs)).replace(/^at /, '')}{/if}</button>
+    <Icon name="clock" size={14} />{#if app.cdShown?.id === upcoming.entry.id}<!-- (the last minute in seconds, R61-1) --><span class="cdn">{#if !narrow}{actionShort(app.show, upcoming.entry.do)} · {/if}{app.cdShown.said}</span>{:else if narrow}{upAt}{:else}{actionShort(app.show, upcoming.entry.do)} · {inWords(upcoming.when, new Date(nowMs)).replace(/^at /, '')}{/if}</button>
 {/if}
 {#if strobes && !narrow}
   {@const said = strobeLim >= 1 ? 'no limit' : strobeLim <= 0 ? 'none' : `≤ ${+(strobeLim * 20).toFixed(1)}/s`}
@@ -223,7 +223,7 @@
   .chip.nextup.blind { color: var(--blue-ink, #9fc0ff); border-color: #6aa2ff66; }
   .chip.nextup.clockf { color: var(--green); border-color: #45d85c66; } .chip.nextup.clockf.warn { color: var(--orange); border-color: color-mix(in srgb, var(--orange) 45%, transparent); }
   .chip.nextup.held { color: #f5a623; border-color: #f5a62366; } .chip.nextup.held:disabled { opacity: .8; }
-  .chip.nextup.tcf { font-variant-numeric: tabular-nums; }
+  .chip.nextup.tcf, .cdn { font-variant-numeric: tabular-nums; }
   .chip.nextup.shot { color: var(--orange); border-color: color-mix(in srgb, var(--orange) 45%, transparent); }
   .bdot { width: .55rem; height: .55rem; border-radius: 50%; background: #5b6676; box-shadow: inset 0 0 0 1px #0006; }
   @media (pointer: coarse) { .chip.haze, .chip.nextup, .chip.awake { min-height: 38px; } .chip.haze { padding-top: 0; padding-bottom: 0; } .chip.haze .stop { min-height: 38px; padding: .2rem .9rem; } }

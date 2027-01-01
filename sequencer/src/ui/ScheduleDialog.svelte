@@ -58,10 +58,10 @@
       { label: 'Duplicate', icon: 'copy', run: () => duplicate(e) },
       { label: 'Every day', icon: 'clock', disabled: !e.days?.length, run: () => { app.checkpoint(); e.days = undefined; app.markDirty(0); } },
       { sep: true },
-      { label: `Remove ${e.at}`, icon: 'trash', danger: true, keys: 'Del', run: () => remove(e.id) },
+      { label: `Remove ${timeVal(e)}`, icon: 'trash', danger: true, keys: 'Del', run: () => remove(e.id) },
     ]);
   }
-  const whenShort = (d: Date) => `${d.toDateString() === new Date().toDateString() ? '' : `${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d.getDay()]} `}${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  const whenShort = (d: Date) => `${d.toDateString() === new Date().toDateString() ? '' : `${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d.getDay()]} `}${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}${d.getSeconds() ? `:${String(d.getSeconds()).padStart(2, '0')}` : ''}`;
   // (the focus goes to the row that takes its place, else Add a time: it fell out to the page)
   function remove(id: string) {
     const i = entries.findIndex((e) => e.id === id), to = entries[i + 1] ?? entries[i - 1];
@@ -95,11 +95,31 @@
     app.markDirty(0);
   }
   // the time is taken when you're done with the field (Chrome reports every digit typed)
+  // (with its seconds, "23:59:50", R61-1: the second goes into `sec`, `at` stays HH:MM for older apps)
+  const TIME = /^(\d\d:\d\d)(?::(\d\d))?/;
+  const timeVal = (e: ScheduleEntry) => (e.sec ? `${e.at}:${String(e.sec).padStart(2, '0')}` : e.at);
+  function putTime(e: ScheduleEntry, v: string): boolean {
+    const m = v.match(TIME);
+    if (!m) return false;
+    const sec = m[2] ? Math.min(59, +m[2]) : 0;
+    if (m[1] === e.at && sec === (e.sec ?? 0)) return false;
+    e.at = m[1];
+    if (sec) e.sec = sec; else delete e.sec;
+    return true;
+  }
   function setTime(e: ScheduleEntry, el: HTMLInputElement) {
     const was = e.at;
     endTime();
-    if (/^\d\d:\d\d$/.test(el.value) && el.value !== e.at) { app.checkpoint(); e.at = el.value; app.markDirty(0); }
+    if (TIME.test(el.value) && el.value !== timeVal(e)) { app.checkpoint(); putTime(e, el.value); app.markDirty(0); }
     nightOf(e, was);
+  }
+  // Count down to this (R61-1): the last minute big on this screen and on the phones, and it fires on
+  // its second. The time field then takes seconds too.
+  function toggleCount(e: ScheduleEntry) {
+    app.checkpoint();
+    if (e.count) delete e.count; else e.count = true;
+    app.markDirty(0);
+    say(e.id, e.count ? `${timeVal(e)} is counted down to: the last minute shows big here and on the phones, and it comes on the second. Seconds go in the time too.` : `${timeVal(e)} is a plain time again`);
   }
   // A row with days moved after midnight belongs to the nights it ends (Fr Sa 04:00: Saturday and
   // Sunday 04:00, R41-4); back after 06:00 it's the calendar days again. Said in the row, with the
@@ -122,10 +142,10 @@
   // (while it's typed: "Next:" follows each whole time, and all of it is one undo step)
   let timing = false;
   function liveTime(e: ScheduleEntry, el: HTMLInputElement) {
-    if (!/^\d\d:\d\d$/.test(el.value) || el.value === e.at) return;
+    if (!TIME.test(el.value) || el.value === timeVal(e)) return;
     if (!nightWas.has(e.id)) nightWas.set(e.id, e.at);
     if (!timing) { app.checkpoint(); app.holdUndo = true; timing = true; }
-    e.at = el.value;
+    putTime(e, el.value);
   }
   function endTime() { if (timing) { timing = false; app.holdUndo = false; app.markDirty(0); } }
   $effect(() => () => endTime());              // (closed while typing: the undo step closes too)
@@ -198,6 +218,7 @@
         <p>Right-click a row (or hold it) to duplicate it or make it every day again.</p>
         <p>A party in the same room tonight? <b>Pause</b> skips tonight's times (or 3 hours), or switches the timetable off; right-click the next-up chip in Live does the same.</p>
         <p>After a power cut the lights wait for this page: open the app again and tap Connect (the browser needs a tap before it may reach the box); then it plays what should be on now. A look the box plays by itself after a power cut is a job for the box's own software, not there yet. An installation that must come back with nobody there: LuxDMX Link on a small computer that stays on connects without a tap. Hand over to somebody else (Live) prints a sheet that says all this for the client.</p>
+        <p><b>count down</b> on a row (midnight): the last minute counts down big on this screen and on the phones, and the moment comes on its second (the time takes seconds then). A phone's <b>Count down now</b> tile, or Ctrl+K "count down", starts ten seconds by hand when the clock or you are late; its time then doesn't come again. A laptop that slept over it skips it and says so: no second countdown two minutes late.</p>
         <p>"At sunset" moves with the seasons: a shop window or the church's floodlights come on at dusk all year. The sun is worked out here for the show's place (no internet needed).</p>
       </Help>
     </div>
@@ -217,7 +238,9 @@
                 {#each offsets(e) as [m, label] (m)}<option value={m}>{label}</option>{/each}</select>
               <span class="today" title="Today's time (it moves with the sun)">{timeOn(e, now, place) || 'not today'}</span>
             {:else}
-              <input type="time" value={e.at} disabled={ro} aria-label="Time" data-entry-time oninput={(ev) => liveTime(e, ev.currentTarget)} onblur={(ev) => setTime(e, ev.currentTarget)} onkeydown={(ev) => { if (ev.key === 'Enter') setTime(e, ev.currentTarget); }} />
+              <input type="time" value={timeVal(e)} step={e.count || e.sec ? 1 : 60} disabled={ro} aria-label="Time" data-entry-time oninput={(ev) => liveTime(e, ev.currentTarget)} onblur={(ev) => setTime(e, ev.currentTarget)} onkeydown={(ev) => { if (ev.key === 'Enter') setTime(e, ev.currentTarget); }} />
+              <button class="ghost nightb countb" class:on={!!e.count} disabled={ro} aria-pressed={!!e.count} onclick={() => toggleCount(e)}
+                title={e.count ? 'Counted down to: the last minute shows big on this screen and on the phones, and it comes on the second. Click for a plain time' : 'Count down to this: the last minute big on this screen and on the phones, on the second (midnight)'}>count down</button>
               {#if e.days?.length && !e.sun && minutesOf(e.at) < NIGHT_EDGE}
                 <!-- after midnight: the end of the nights ticked, or the morning of those days (R41-4) -->
                 <button class="ghost nightb" class:on={!!e.night} disabled={ro} aria-pressed={!!e.night} onclick={() => toggleNight(e)}
