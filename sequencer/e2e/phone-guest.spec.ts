@@ -76,3 +76,35 @@ test('R41-7: a guest phone for the DJ: the looks and Tap, no masters, no blackou
   await expect(phone.locator('#grid .tile', { hasText: 'Release all' })).toHaveCount(1, { timeout: 15_000 });
   await phone.context().close();
 });
+
+// R61-F1: Undo after a guest said "Undone: a change" (review 61). A guest's tempo goes into the undo
+// step it came in (never one of its own); that step says so now, with the phone's name.
+test('R61-F1: Undo after a guest\'s tempo says what it took back, and whose', async ({ page }) => {
+  await openConnected(page);
+  await page.locator('.top .show').click();
+  await startTemplate(page, 'DJ / Party');
+  await page.locator('.top .modes').getByRole('tab', { name: 'Live' }).click();
+  await page.locator('.live').getByRole('button', { name: 'Phone as a remote' }).click();
+  const dlg = page.getByRole('dialog', { name: 'Phone as a remote' });
+  await dlg.getByRole('button', { name: 'Switch the phone remote on' }).click();
+  const code = (await dlg.locator('.code').textContent())!.trim();
+  await dlg.getByLabel(/A guest phone/).check();
+  await dlg.getByLabel('Tempo, FX and haze').check();
+  expect(await appState(page, (a) => a.show.settings.phones)).toEqual({ guest: true, feel: true });
+  const bpm0 = await appState(page, (a) => Math.round(a.show.settings.bpm));
+  const ws = new WebSocket(`ws://${FAKE}/ws`);
+  await new Promise((r) => ws.once('open', r));
+  relay(ws, { k: 'hello', code, rid: 'g1', dev: 'iPhone' });
+  relay(ws, { k: 'bpm', code, rid: 'g1', n: 1, v: 200 });
+  await expect.poll(() => appState(page, (a) => Math.round(a.show.settings.bpm))).toBe(200);
+  ws.close();
+  // (no step of its own: the next look at the show makes none either)
+  const depth = await appState(page, (a) => { a.checkpoint(); return a.history.undoDepth; });
+  await page.waitForTimeout(600);
+  expect(await appState(page, (a) => { a.checkpoint(); return a.history.undoDepth; })).toBe(depth);
+  await page.keyboard.press('Escape');
+  await expect(dlg).toBeHidden();
+  await page.keyboard.press('Control+z');
+  await expect(page.locator('.toast')).toContainText('Undone: what the phones get; tempo 200 BPM from a guest\'s iPhone');
+  expect(await appState(page, (a) => [Math.round(a.show.settings.bpm), a.show.settings.phones])).toEqual([bpm0, { guest: true }]);
+});

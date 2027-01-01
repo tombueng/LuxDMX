@@ -1728,6 +1728,19 @@ faster than the song they're its rate apart: a 1 s blinder ended a couple of ms 
 played it first than when the thread did (one frame off at 4.04 s). The player works it out by the
 clock's last word now (`agoOf`).
 
+**"Undone: a change" after a guest (R61-F1).** Two things. A tempo or haze level set live (a guest's
+phone, a Tap) makes no undo step of its own (R35-6): `keepLiveTempo` writes it into the step it came
+in by parsing that step's text, changing it and writing it back, and the settings' keys came back in
+another order than the live show has them (`haze` put at the end). The next look at the show found
+a difference, and made a step of it that changed nothing: Undo took that step and said "a change"
+(the texts' difference had nothing in it to name), the tempo stayed. The review's three Undos were
+three of those. The keys go in the live show's order now. And steps can carry a note
+(`History.note`, side by side with the steps, moved with them to the redo side and back, folded
+with them, not kept over a reload): `keepLiveTempo` notes "tempo 200 BPM and haze level 60 % from a
+guest's iPhone" (the phone from the remote, `liveBy`), and Undo and Redo say the note after what
+the texts show (or instead, when they show nothing). The settings have names in `describeChange`
+now (the phone rules are "what the phones get").
+
 ## Browser extras
 
 - Web MIDI: a cheap MIDI fader box becomes a desk (and covers the old MIDI request, #20). Not on

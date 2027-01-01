@@ -51,6 +51,29 @@ export function describeChange(before: Show, after: Show): string {
     else if (before.settings.bpm !== after.settings.bpm) out.push(`tempo ${after.settings.bpm} BPM`);
     else if (JSON.stringify(before.timeline?.items) !== JSON.stringify(after.timeline?.items)) out.push(`what's on the song (${after.timeline?.items.length ?? 0} things, before ${before.timeline?.items.length ?? 0})`);
     else if (JSON.stringify(before.outputs) !== JSON.stringify(after.outputs)) out.push('boxes');
+    // (a setting: named, R61-F1; the phone rules and a haze level said only "a change")
+    else out.push(...settingsSaid(before, after));
   }
   return out.slice(0, 2).join(', ') || 'a change';
+}
+
+// The show's settings that differ, in words (the first two)
+const SETTING: Record<string, string> = {
+  phones: 'what the phones get', haze: 'the haze', schedule: 'the timetable', scheduleOff: 'the timetable on or off', schedulePause: 'the timetable paused',
+  lockPin: 'the lock', lockPage: 'the lock', lockTouch: 'the lock', strobeMax: 'the strobe limit', fogDuty: 'the fog limit', autopilot: 'the Autopilot',
+  progFade: 'the programmer fade', backTime: 'how long Back takes', moveAim: 'moved heads\' beams', marks: 'the stage marks', stage3d: 'the 3D stage',
+  stageMoves: 'the stage picture', bandName: 'the band\'s name', contact: 'the contact', place: 'the place', quiet: 'a quiet room', consoleMidi: 'the console\'s MIDI',
+  recordChanges: 'recording changes', notesRun: 'the notes', bomPrices: 'the price list', bom: 'the price list',
+};
+function settingsSaid(before: Show, after: Show): string[] {
+  const a = before.settings as unknown as Record<string, unknown>, b = after.settings as unknown as Record<string, unknown>;
+  const out: string[] = [];
+  for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) {
+    if (JSON.stringify(a[k]) === JSON.stringify(b[k])) continue;
+    const lv = (s: Record<string, unknown>) => (s.haze as { level?: number } | undefined)?.level;
+    const w = k === 'haze' && lv(a) !== lv(b) && lv(b) !== undefined ? `haze level ${Math.round(lv(b)! * 100)} %` : SETTING[k] ?? k;
+    if (!out.includes(w)) out.push(w);
+    if (out.length >= 2) break;
+  }
+  return out;
 }

@@ -2401,6 +2401,10 @@ class App {
     const recLive = !!rec && this.engine.status(rec.list).cue === rec.cue;     // (not moved on since)
     let said = '';
     try { said = verb === 'Undone' ? describeChange(back, now) : describeChange(now, back); } catch { /* only the message */ }
+    // (what the step's maker said it was, R61-F1: the texts' difference alone said "a change" after
+    // a guest's tempo went into it)
+    const stepNote = this.history.moved;
+    if (stepNote) said = !said || said === 'a change' ? stepNote : said.includes(stepNote) ? said : `${said}; ${stepNote}`;
     // (only what differs changes: the rest keeps its identity, so only that is drawn again; the whole
     // show replaced took most of a second on a big rig, H8)
     const lockedBack = back.pages.some((p) => p.locked) || !!back.settings.lockPage, note = { moved: false, same: (a: object, b: object) => this.showText.same(a, b) };
@@ -5939,7 +5943,7 @@ class App {
   // ones pushed out). The undo step it would have been in gets the new tempo instead, so Undo of
   // the next edit doesn't take the tempo back with it. Written a moment later (a fader's drag is
   // one write), and before any step is made.
-  private liveBpm: number | null = null;
+  liveBpm: number | null = null;
   liveBpmTimer: ReturnType<typeof setTimeout> | undefined;
   // `at`: when it was set (the last tap; seconds on the engine's clock): the beats count at the old
   // tempo up to then, here and on the wire (R39-9); none: now
@@ -5955,18 +5959,33 @@ class App {
   }
   // (the haze's level set on its fader is the same kind of thing: kept, no step, R35-5)
   liveHaze: number | null = null;
+  // who set them, when it wasn't this laptop (the remote: a phone's name), for Undo to say (R61-F1)
+  liveBy = '';
   keepLiveTempo() {
     clearTimeout(this.liveBpmTimer);
-    const bpm = this.liveBpm, hz = this.liveHaze;
-    this.liveBpm = null; this.liveHaze = null;
+    const bpm = this.liveBpm, hz = this.liveHaze, by = this.liveBy;
+    this.liveBpm = null; this.liveHaze = null; this.liveBy = '';
     if ((bpm === null && hz === null) || !this.lastSnap) return;
     let top: Show;
     try { top = JSON.parse(this.lastSnap) as Show; } catch { return; }
     if ((bpm === null || top.settings?.bpm === bpm) && (hz === null || top.settings?.haze?.level === hz)) return;
     if (bpm !== null) top.settings.bpm = bpm;
     if (hz !== null) top.settings.haze = { ...top.settings.haze, level: hz };
+    // (its keys in the live show's order: the next look at the show found the same settings in
+    // another order, a step of its own that changed nothing, "Undone: a change", R61-F1)
+    const order = <T extends object>(o: T, like: object | undefined): T => {
+      if (!like) return o;
+      const out: Record<string, unknown> = {}, src = o as Record<string, unknown>;
+      for (const k of [...Object.keys(like), ...Object.keys(o)]) if (k in src && !(k in out)) out[k] = src[k];
+      return out as T;
+    };
+    if (top.settings.haze) top.settings.haze = order(top.settings.haze, this.show.settings.haze);
+    top.settings = order(top.settings, this.show.settings);
     const json = JSON.stringify(top);
     this.lastSnap = json;                     // (the step it's in, made again with it: history.retop)
+    // (and Undo of that step says so: the tempo went back with it, and from whose hand, R61-F1)
+    const what = [bpm !== null ? `tempo ${bpm} BPM` : '', hz !== null ? `haze level ${Math.round(hz * 100)} %` : ''].filter(Boolean).join(' and ');
+    this.history.note(by ? `${what} from ${by}` : what);
     this.persist(json);
     this.saveUndo();
   }

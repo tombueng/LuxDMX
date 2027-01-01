@@ -34,3 +34,17 @@ describe('describeChange', () => {
     expect(describeChange(a, c)).toBe('show renamed to “Gig”');
   });
 });
+
+// R61-F1: a setting changed said "a change"; it's named now (the phone rules, a haze level)
+describe('describeChange: the settings by name', () => {
+  it('the phone rules, a haze level, one it has no word for by its key', () => {
+    const a = emptyShow(), b = clone(a);
+    b.settings.phones = { guest: true };
+    expect(describeChange(a, b)).toBe('what the phones get');
+    b.settings.haze = { level: 0.6 };
+    expect(describeChange(a, b)).toBe('what the phones get, haze level 60 %');
+    const c = clone(a);
+    (c.settings as any).somethingNew = 1;
+    expect(describeChange(a, c)).toBe('somethingNew');
+  });
+});

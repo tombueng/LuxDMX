@@ -134,3 +134,31 @@ describe('history against whole copies', () => {
     expect(m.undoDepth).toBeGreaterThanOrEqual(5);
   });
 });
+
+// R61-F1: what a step was, where its maker said so: it goes with the step to the redo side and back,
+// is dropped with it, and two steps folded into one keep both
+describe('History: a step\'s note', () => {
+  it('travels with its step', () => {
+    const h = new History(10, 1e6);
+    h.reset('a');
+    h.push('ab', 'first');
+    h.push('abc');
+    h.note('tempo 200 BPM from a guest\'s iPhone');
+    h.note('tempo 200 BPM from a guest\'s iPhone');
+    expect(h.peekNote()).toBe('tempo 200 BPM from a guest\'s iPhone');
+    expect(h.move()).toBe('ab');
+    expect(h.moved).toBe('tempo 200 BPM from a guest\'s iPhone');
+    expect(h.peekNote(true)).toBe('tempo 200 BPM from a guest\'s iPhone');
+    h.move(true);
+    expect(h.peekNote()).toBe('tempo 200 BPM from a guest\'s iPhone');
+    h.foldTo(1);
+    expect(h.peekNote()).toBe('first, tempo 200 BPM from a guest\'s iPhone');
+    h.push('abcd');
+    expect(h.peekNote()).toBe('');
+    // (a step that was no step: dropped with its note, the one below it next)
+    h.move(); h.unmove();
+    expect(h.undoDepth).toBe(1);
+    expect(h.peekNote()).toBe('first, tempo 200 BPM from a guest\'s iPhone');
+    expect(h.peekNote(true)).toBe('');
+  });
+});

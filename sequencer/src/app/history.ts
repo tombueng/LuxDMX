@@ -119,6 +119,13 @@ export class History {
   top = '';
   private undos: Patch[] = [];
   private redos: Patch[] = [];
+  // What each step was, where the thing that made it said so (R61-F1: a guest's tempo kept into a
+  // step, the phone rules): side by side with the steps, '' for none. Undo says it when the
+  // difference between the two texts alone doesn't (model/diff.ts: "a change"). Not kept over a reload.
+  private notes: string[] = [];
+  private redoNotes: string[] = [];
+  /** the note of the step the last move() went over ('' none) */
+  moved = '';
   private undoBytes = 0;
   constructor(readonly depth: number, readonly cap: number) {}
 
@@ -128,14 +135,23 @@ export class History {
   get bytes() { return this.undoBytes; }
 
   // Start afresh from this text (another show, a demo set up)
-  reset(top: string) { this.top = top; this.undos = []; this.redos = []; this.undoBytes = 0; }
+  reset(top: string) { this.top = top; this.undos = []; this.redos = []; this.notes = []; this.redoNotes = []; this.undoBytes = 0; }
+  /** what the newest undo step did, added to its note (a guest's tempo kept into it, say) */
+  note(what: string) {
+    const i = this.undos.length - 1;
+    if (i < 0 || !what) return;
+    const had = this.notes[i] ?? '';
+    if (!had.split(', ').includes(what)) this.notes[i] = had ? `${had}, ${what}` : what;
+  }
+  /** the note of the step one undo (or redo) would go over */
+  peekNote(redo = false) { return (redo ? this.redoNotes : this.notes).at(-1) ?? ''; }
 
   // A change: `next` is the show now, the text before it becomes an undo step. Redo is gone.
-  push(next: string) {
+  push(next: string, note = '') {
     if (next === this.top) return;
     const p = diffText(next, this.top);
-    this.undos.push(p); this.undoBytes += cost(p);
-    this.redos = [];
+    this.undos.push(p); this.notes.push(note); this.undoBytes += cost(p);
+    this.redos = []; this.redoNotes = [];
     this.top = next;
     this.trim();
   }
@@ -143,7 +159,7 @@ export class History {
   private trim() {
     let drop = 0;
     while (this.undos.length - drop > this.depth || (this.undoBytes > this.cap && this.undos.length - drop > 5)) this.undoBytes -= cost(this.undos[drop++]);
-    if (drop) this.undos.splice(0, drop);
+    if (drop) { this.undos.splice(0, drop); this.notes.splice(0, drop); }
   }
 
   // The text changed without a step (`top` is wrong now): the steps next to it are made again
@@ -176,6 +192,9 @@ export class History {
     const from = redo ? this.redos : this.undos, to = redo ? this.undos : this.redos;
     const p = from.pop();
     if (!p) return undefined;
+    const nf = redo ? this.redoNotes : this.notes, nt = redo ? this.notes : this.redoNotes;
+    this.moved = nf.pop() ?? '';
+    nt.push(this.moved);
     if (!redo) this.undoBytes -= cost(p);
     const prev = applyPatch(this.top, p), q = diffText(prev, this.top);
     to.push(q);
@@ -190,6 +209,7 @@ export class History {
     const from = redo ? this.redos : this.undos, to = redo ? this.undos : this.redos;
     const q = to.pop();
     if (!q) return;
+    (redo ? this.notes : this.redoNotes).pop();
     if (redo) this.undoBytes -= cost(q);
     const back = applyPatch(this.top, q), r = from.pop();
     if (r) {
@@ -203,9 +223,10 @@ export class History {
   foldTo(depth: number) {
     while (this.undos.length > Math.max(depth, 1)) {
       const a = this.undos.pop()!, b = this.undos.pop()!;
+      const na = this.notes.pop() ?? '', nb = this.notes.pop() ?? '';
       const p = diffText(this.top, applyPatch(applyPatch(this.top, a), b));
       this.undoBytes += cost(p) - cost(a) - cost(b);
-      this.undos.push(p);
+      this.undos.push(p); this.notes.push(nb); this.note(na);
     }
   }
 
@@ -219,7 +240,7 @@ export class History {
   // Steps kept over a reload, back again (newest last). Whole texts from before patches: each made
   // into a patch against the one after it.
   restore(steps: Patch[] | string[]) {
-    this.undos = []; this.redos = []; this.undoBytes = 0;
+    this.undos = []; this.redos = []; this.notes = []; this.redoNotes = []; this.undoBytes = 0;
     if (typeof steps[0] === 'string') {
       const t = steps as string[];
       for (let i = 0; i < t.length; i++) { const p = diffText(i + 1 < t.length ? t[i + 1] : this.top, t[i]); this.undos.push(p); this.undoBytes += cost(p); }
@@ -228,6 +249,7 @@ export class History {
       const ok = (steps as Patch[]).every((p) => Array.isArray(p) && p.every((h) => h && Number.isInteger(h.at) && Number.isInteger(h.cut) && h.at >= 0 && h.cut >= 0 && typeof h.old === 'string'));
       if (ok) for (const p of steps as Patch[]) { this.undos.push(p); this.undoBytes += cost(p); }
     }
+    this.notes = this.undos.map(() => '');
     this.trim();
   }
 }

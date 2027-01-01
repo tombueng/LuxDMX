@@ -2278,7 +2278,9 @@ Three more demos come with their own room on the 3D stage:
   a reload of that tab within ten minutes (a tab that crashed and was reloaded a little later
   included: the song carries on where it would be by now); a copy of the tab starts dark, and opening the app fresh
   puts back what was playing (the song too, where it would be by now) only within 3 hours (see "When the lights stop getting anything").
-- **Undo says what it undid** ("Undone: light “Par 3” removed"). It goes back up to 1000 steps (a
+- **Undo says what it undid** ("Undone: light “Par 3” removed"). A tempo or haze level set live
+  goes into the step it came in and is named there, with the phone's name when a phone set it
+  ("Undone: what the phones get; tempo 200 BPM from a guest's iPhone"). It goes back up to 1000 steps (a
   step keeps only what changed, so a big play gets them all), and the last 300 or so survive a
   reload of the tab. The boxes aren't part of it: undo never takes one away.
   In Program, Ctrl+Z after changing lights in the programmer takes that back first (the
