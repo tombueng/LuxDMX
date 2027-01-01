@@ -876,6 +876,7 @@ class App {
     // waiting for a remote that's off (this tab was closed and opened again)
     this.remote.onJoin = (p, n) => ui.toast(`${p.dev} joined the remote${n > 1 ? ` (${n} phones now)` : ''}`, 5000, { label: 'Phones', run: () => (ui.modal = 'remote') });
     this.remote.onWaiting = () => ui.toast('A phone is waiting for the remote. Switch it on?', 10000, { label: 'Switch on', run: () => this.remote.start() });
+    this.remote.onSaid = (text) => ui.toast(text, 5000);
     // (someone on the box's network trying codes, R32-13: the four digits are all the phone page
     // takes, so a new code and the shut-out are what this side can do)
     this.remote.onGuessing = (g) => ui.warn(`Someone is guessing the phone remote's code: ${g.codes} wrong codes${g.phones > 1 ? ` from ${g.phones} phones` : ''} in the last minutes. ${g.until ? `No new phone gets in for ${Math.round((g.until - performance.now()) / 60000) || 1} min (the ones in stay); ` : 'That phone is ignored now; '}a new code shuts them out for good.`, 30000, { label: 'New code', run: () => this.remote.newCode() });

@@ -49,7 +49,10 @@
   }
   const setPage = (id: string) => { const r: PhoneRules = { ...(rules ?? {}) }; if (id) r.page = id; else delete r.page; setRules(r); };
   const setGuest = (on: boolean) => { const page = rules?.page; setRules(on ? { ...GUEST_PHONE, ...(page ? { page } : {}) } : page ? { page } : undefined); };
-  const allow = (k: 'gm' | 'blackout' | 'fadeOut', on: boolean) => { const r: PhoneRules = { ...(rules ?? {}) }; if (on) r[k] = true; else delete r[k]; setRules(r, false); };
+  const allow = (k: 'gm' | 'blackout' | 'fadeOut' | 'feel', on: boolean) => { const r: PhoneRules = { ...(rules ?? {}) }; if (on) r[k] = true; else delete r[k]; setRules(r, false); };
+  // what the phones changed of the party's feel since the remote came on (R61-3), one tap puts it back
+  const feelSaid = $derived(r.feelChanged());
+  function putBack() { const said = r.putBackFeel(); if (said) ui.toast(`Put back: ${said}`, 5000); }
   const ago = (t: number) => { const s = Math.round((Date.now() - t) / 1000); return s < 60 ? 'just now' : s < 3600 ? `${Math.round(s / 60)} min ago` : `${Math.round(s / 3600)} h ago`; };
 </script>
 
@@ -65,8 +68,9 @@
         <label><input type="checkbox" checked={!!rules.gm} onchange={(e) => allow('gm', e.currentTarget.checked)} />Grand master</label>
         <label><input type="checkbox" checked={!!rules.blackout} onchange={(e) => allow('blackout', e.currentTarget.checked)} />Blackout</label>
         <label><input type="checkbox" checked={!!rules.fadeOut} onchange={(e) => allow('fadeOut', e.currentTarget.checked)} />Fade out and Release all</label>
+        <label title="Tempo and Tap, FX speed and size, Haze and its level, the Autopilot's energy: what stays changed after the guest has gone"><input type="checkbox" checked={!!rules.feel} onchange={(e) => allow('feel', e.currentTarget.checked)} />Tempo, FX and haze</label>
       </div>
-      <p class="faint small">Confetti, flames, sparks, CO2, lasers and winches never go on a guest phone, armed or not, and its GO doesn't step onto a cue that fires one. The phone's own Blackout button does nothing unless Blackout is ticked.</p>
+      <p class="faint small">Confetti, flames, sparks, CO2, lasers and winches never go on a guest phone, armed or not, and its GO doesn't step onto a cue that fires one. The phone's own Blackout button does nothing unless Blackout is ticked. Tempo, FX speed and size, Haze and the energy stay as you set them unless ticked. Your own phone: tick <b>This is mine</b> next to it in the list, and it gets everything.</p>
     {/if}
   </fieldset>
 {/snippet}
@@ -75,7 +79,7 @@
   <div class="rm">
     {#if ro}
       <p>{r.on ? `${r.phones} phone${r.phones === 1 ? '' : 's'} connected.` : 'The phone remote is off.'} Locked for the show: unlock to change this.</p>
-      {#if rules?.guest}<p class="faint">A guest phone: no machines{rules.gm ? '' : ', no Grand master'}{rules.blackout ? '' : ', no Blackout'}{rules.fadeOut ? '' : ', no Fade out'}.</p>{/if}
+      {#if rules?.guest}<p class="faint">A guest phone: no machines{rules.gm ? '' : ', no Grand master'}{rules.blackout ? '' : ', no Blackout'}{rules.fadeOut ? '' : ', no Fade out'}{rules.feel ? '' : ', no tempo, FX or haze'}.</p>{/if}
     {:else if !box}
       <p>The phone talks to this computer through your LuxDMX, so connect it first.</p>
       {#each app.bridges as b (b.host)}
@@ -111,11 +115,17 @@
       <div class="phones" role="status">
         {#each r.list as p (p.rid)}
           <div class="ph"><Icon name="phone" /><span class="grow"><b>{p.dev}</b> <span class="faint">joined {ago(p.since)}{p.last ? ` · last: ${p.last}` : ''}</span></span>
+            <!-- (the host's own phone: the guest rules don't hold for it, R61-4. Until that phone's page is reloaded) -->
+            {#if rules?.guest}<label class="mine" title="Your own phone: everything on it (Blackout, the masters), the guest rules hold for the others. Until that phone reloads its page"><input type="checkbox" checked={!!p.mine} onchange={(e) => r.setMine(p.rid, e.currentTarget.checked)} aria-label="This is mine: {p.dev}, joined {ago(p.since)}" />This is mine</label>{/if}
             <button class="ghost sm" onclick={() => r.remove(p.rid)} title="Take this phone off the remote (it lets go of whatever it holds)">Remove</button></div>
         {:else}
           <p class="faint"><Icon name="phone" /> No phone yet</p>
         {/each}
       </div>
+      {#if feelSaid}
+        <div class="row feel" role="status"><span class="grow faint small">Phones changed the party's feel since the remote came on.</span>
+          <button onclick={putBack} title="Back to how it was when the remote came on: {feelSaid}">Put back what phones changed</button></div>
+      {/if}
       {@render get()}
       <label class="row keep" title="For a phone that comes back every week: the remote is on again after the tablet or browser restarts, with the same code">
         <input type="checkbox" checked={r.keep} onchange={(e) => r.setKeep((e.target as HTMLInputElement).checked)} />
@@ -150,4 +160,6 @@
   .get legend { font-weight: 650; padding: 0 .3rem; }
   .get .row { gap: .5rem; }
   .allow { display: flex; gap: 1rem; flex-wrap: wrap; padding-left: 1.6rem; }
+  .mine { display: inline-flex; gap: .3rem; align-items: center; font-size: .85rem; white-space: nowrap; }
+  .feel { gap: .5rem; align-items: center; }
 </style>

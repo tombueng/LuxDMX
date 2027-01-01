@@ -279,7 +279,7 @@ export const BOX_ID = keptFamily<string>('luxdmx.seq.boxid.', 1, '', {}, isStr);
 export const BOX_INFO = keptFamily<Record<string, unknown> | null>('luxdmx.seq.box.', 1, null, {}, (v) => v === null || isObj(v), 'session');
 export const REMOTE_CODE = kept<{ code: string; at: number } | null>('luxdmx.seq.remote.code', 1, null, {}, (v) => v === null || isObj(v));
 export const REMOTE_KEEP = kept<{ code: string } | null>('luxdmx.seq.remote.keep', 1, null, {}, (v) => v === null || isObj(v));
-export const REMOTE_TAB = kept<{ on: boolean; code: string } | null>('luxdmx.seq.remote', 1, null, {}, (v) => v === null || isObj(v), 'session');
+export const REMOTE_TAB = kept<{ on: boolean; code: string; mine?: string[]; feel?: import('../remote/host.svelte').Feel } | null>('luxdmx.seq.remote', 1, null, {}, (v) => v === null || isObj(v), 'session');
 // the app's updates
 export const UPDATED_FROM = kept<string>('luxdmx.seq.updated', 1, '', {}, isStr, 'session');
 // stay on this version: no update goes in by itself until it's let in again (a tour on one tested

@@ -162,3 +162,94 @@ describe('R61-6 asleep over 23:59', () => {
     expect(app.engine.status('C').running).toBe(true);
   });
 });
+
+// ---- the phones at the party (R61-3, R61-4, R61-10)
+async function phones() {
+  const r = await party();
+  const s = r.app.show;
+  (s as any).pages = [{ id: 'dj', name: 'DJ', widgets: [
+    { id: 'look', type: 'cue', list: 'L', cue: 'a' }, { id: 'bo', type: 'special', do: 'blackout' }, { id: 'tempo', type: 'fader', target: 'bpm' },
+    { id: 'sp', type: 'fader', target: 'fxSpeed' }, { id: 'sz', type: 'fader', target: 'fxSize' }, { id: 'hz', type: 'fader', target: 'haze' },
+    { id: 'en', type: 'special', do: 'energy' }, { id: 'tap', type: 'special', do: 'tap' }] }];
+  r.app.checkpoint();
+  const sent: any[] = [];
+  const box = { relay: (m: unknown) => sent.push(m) } as never;
+  r.app.remote.start();
+  const from = (rid: string) => (m: Record<string, unknown>) => r.app.remote.handle(box, { code: r.app.remote.code, rid, n: ++n, ...m });
+  let n = 0;
+  return { ...r, sent, from };
+}
+describe('R61-3 what a guest phone changes doesn\'t outlive the guest', () => {
+  it('guests get no tempo, FX speed or size, haze or energy unless ticked; a raw press is ignored', async () => {
+    const { app, from } = await phones();
+    app.show.settings.phones = { guest: true };
+    const g = from('g1');
+    g({ k: 'hello' });
+    g({ k: 'fader', w: 'tempo', v: 1 }); g({ k: 'fader', w: 'sp', v: 1 }); g({ k: 'fader', w: 'sz', v: 1 }); g({ k: 'fader', w: 'hz', v: 1 });
+    g({ k: 'down', w: 'en' }); g({ k: 'bpm', v: 200 });
+    expect(app.show.settings.bpm).toBe(120);
+    expect(app.fxSpeed).toBe(1); expect(app.fxSize).toBe(1); expect(app.autoMood).toBe('');
+    const ids = (app.remote as any).pages(app.show.settings.phones)[0].widgets.map((w: { id: string }) => w.id);
+    expect(ids).toEqual(['look']);
+  });
+  it('ticked: they may; Put back what phones changed brings back the feel from when the remote came on', async () => {
+    const { app, from } = await phones();
+    app.show.settings.phones = { guest: true, feel: true };
+    const g = from('g1');
+    g({ k: 'hello' });
+    g({ k: 'fader', w: 'sp', v: 4 }); g({ k: 'fader', w: 'sz', v: 2 }); g({ k: 'bpm', v: 200 });
+    expect(app.fxSpeed).toBe(4); expect(app.show.settings.bpm).toBe(200);
+    expect(app.remote.feelChanged()).toMatch(/Tempo 200 → 120 BPM/);
+    expect(app.remote.putBackFeel()).toMatch(/FX speed x4 → x1/);
+    expect(app.fxSpeed).toBe(1); expect(app.fxSize).toBe(1); expect(app.show.settings.bpm).toBe(120);
+    expect(app.remote.feelChanged()).toBe('');
+  });
+});
+describe('R61-4 the host\'s own phone keeps Blackout', () => {
+  it('marked mine: everything, its Blackout works; the guest\'s is ignored; each gets its own page', async () => {
+    const { app, from, sent, tick } = await phones();
+    app.show.settings.phones = { guest: true };
+    const me = from('me'), g = from('g1');
+    me({ k: 'hello' }); g({ k: 'hello' });
+    app.remote.setMine('me', true);
+    expect(app.remote.list.find((p: { rid: string }) => p.rid === 'me').mine).toBe(true);
+    g({ k: 'bo', on: true });
+    expect(app.blackout).toBe(false);
+    me({ k: 'bo', on: true });
+    expect(app.blackout).toBe(true);
+    me({ k: 'bo', on: false });
+    sent.length = 0;
+    for (let i = 0; i < 40; i++) { app.remote.tick(performance.now() + i * 250); }
+    const layouts = sent.filter((m) => m.k === 'layout');
+    expect(new Set(layouts.map((m) => m.to))).toEqual(new Set(['me', 'g1']));
+    const tilesFor = (rid: string) => sent.filter((m) => m.k === 'tiles' && m.to === rid).flatMap((m) => m.tiles.map((t: { id: string }) => t.id));
+    expect(tilesFor('me')).toEqual(expect.arrayContaining(['bo', 'tempo']));
+    expect(tilesFor('g1')).not.toContain('bo');
+    void tick;
+  });
+  it('no phone marked: one page for all, sent to all (as before)', async () => {
+    const { app, from, sent } = await phones();
+    app.show.settings.phones = { guest: true };
+    from('g1')({ k: 'hello' }); from('g2')({ k: 'hello' });
+    for (let i = 0; i < 10; i++) app.remote.tick(performance.now() + i * 250);
+    expect(sent.filter((m) => m.k === 'layout').every((m) => m.to === undefined)).toBe(true);
+  });
+});
+describe('R61-10 the phone sees and starts the moment', () => {
+  it('a Count down now tile on a phone that isn\'t a guest\'s; its tap counts down; a guest\'s tap does nothing', async () => {
+    const { app, from, sent } = await phones();
+    app.show.settings.schedule = [{ id: 'nye', at: '00:00', count: true, do: { do: 'start', list: 'C' } }];
+    const me = from('me');
+    me({ k: 'hello' });
+    for (let i = 0; i < 10; i++) app.remote.tick(performance.now() + i * 250);
+    expect(sent.filter((m) => m.k === 'tiles').flatMap((m) => m.tiles.map((t: { id: string; label: string }) => t.label))).toEqual(expect.arrayContaining([expect.stringMatching(/^Count down now · /)]));
+    app.show.settings.phones = { guest: true };
+    from('g1')({ k: 'down', w: '__count' });
+    expect(app.countdown).toBeNull();
+    me({ k: 'down', w: '__count' });       // (the guest rules hold for it too now: not mine)
+    expect(app.countdown).toBeNull();
+    delete app.show.settings.phones;
+    me({ k: 'tap', w: '__count' });           // (what the phone's page sends for a tile that isn't held)
+    expect(app.countdown?.id).toBe('nye');
+  });
+});
