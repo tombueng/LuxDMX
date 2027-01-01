@@ -9,7 +9,7 @@
 import type { Page } from '@playwright/test';
 import fs from 'node:fs';
 import { openConnected, resetFake, skipClock, wireLikePage, channels, test, expect } from './helpers';
-import { near, type Frame, type Tap } from './tap';
+import { exactly, near, type Frame, type Tap } from './tap';
 
 test.beforeEach(async () => { await resetFake(); });
 
@@ -78,17 +78,18 @@ const STEP = 0.2;
 // first 0.1 s waited for the page): DESIGN.md "A replay is a function of the song's time".
 // Played from the top at the real clock's pace (as a set is replayed), up to `to` s of song time:
 // every frame the output thread worked out meanwhile
-async function replay(page: Page, to: number): Promise<Frame[]> {
+// (`probes`: song times the thread works out a frame at exactly, too: tap.ts exactly)
+async function replay(page: Page, to: number, probes: number[] = []): Promise<Frame[]> {
   await dark(page);
-  await page.evaluate(async () => { const a = (window as any).__luxdmx; a.thread.tapStart({ n: 32, unis: [0] }); await a.thread.tapTake(); const T = a.timeline; T.reset(); await T.play(true); });
+  await page.evaluate(async (probes) => { const a = (window as any).__luxdmx; a.thread.tapStart({ n: 32, unis: [0], probes }); await a.thread.tapTake(); const T = a.timeline; T.reset(); await T.play(true); }, probes);
   await expect.poll(() => songAt(page), { timeout: 240_000, intervals: [1000] }).toBeGreaterThan(to);
   const tap: Tap[] = await page.evaluate(async () => { const a = (window as any).__luxdmx; a.timeline.pause(); const f = await a.thread.tapTake(); a.thread.tapStop(); return f; });
-  return tap.filter((f) => f.song !== null && f.song >= 0 && f.song <= to).map((f) => ({ song: f.song!, ch: f.ch[0] ?? [], gate: f.gate, hash: f.hash }));
+  return tap.filter((f) => f.song !== null && f.song >= 0 && f.song <= to).map((f) => ({ song: f.song!, ch: f.ch[0] ?? [], gate: f.gate, hash: f.hash, probe: !!f.probe }));
 }
 const dim = (f: number[]) => f.every((v, c) => c % 4 !== 0 || v === 0);
 
 test('a 2-minute busk recorded with no song, replayed twice: the same frames at the same times (R49-1, determinism)', async ({ page }) => {
-  test.setTimeout(720_000);
+  test.setTimeout(960_000);
   await openConnected(page);
   await buskShow(page);
   await dark(page);
@@ -121,12 +122,16 @@ test('a 2-minute busk recorded with no song, replayed twice: the same frames at 
   await expect.poll(async () => (await channels(0, 32)).join(), { timeout: 10_000 }).toBe(a.at(-1)!.ch.join());
   const b = await replay(page, 118);
   for (const r of [a, b]) expect(r.length).toBeGreaterThan(2500);
-  const c = near(a, b);
-  console.log(`frames ${a.length} / ${b.length}, compared ${c.n}, strobe limit holding ${c.gated}`);
-  if (c.off.length) fs.writeFileSync(test.info().outputPath('replays.json'), JSON.stringify({ a, b }));
+  // (each against the other's frames round it; what that flags, against a third replay's frame at
+  // that very song time: a state shorter than a frame is in one replay's frames and not the other's,
+  // R60-2b)
+  const c = near(a, b), d = near(b, a);
+  const x = await exactly([...c.bad, ...d.bad], (probes) => replay(page, 118, probes));
+  console.log(`frames ${a.length} / ${b.length}, compared ${c.n} + ${d.n}, strobe limit holding ${c.gated} + ${d.gated}; flagged ${c.bad.length + d.bad.length}, edges ${x.edges}${c.off.length + d.off.length ? ` (${[...c.off, ...d.off].slice(0, 6).join(', ')})` : ''}`);
+  if (x.off.length) fs.writeFileSync(test.info().outputPath('replays.json'), JSON.stringify({ a, b }));
   expect(c.n).toBeGreaterThan(2000);
   expect(c.gated).toBeLessThan(c.n / 20);
-  expect(c.off, `frames off between the two replays: ${c.off.slice(0, 10).join(', ')}`).toEqual([]);
+  expect(x.off, `frames off between the replays: ${x.off.slice(0, 10).join(', ')}`).toEqual([]);
   // (the measure sees a difference: the same replay a second late is off)
   expect(near(a, b.map((f) => ({ ...f, song: f.song + 1 }))).off.length).toBeGreaterThan(5);
   // (the strobe blinked in both: lights on and off in its while)

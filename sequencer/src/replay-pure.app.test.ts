@@ -113,6 +113,35 @@ describe('R58-F1 a take\'s replay is a function of the song\'s time', () => {
     expect(c2.n).toBeGreaterThan(4000);
     expect(c2.off).toEqual([]);
   }, 300_000);
+  // R60-2b: B's frames fall at other song times than A's (its thread late), so the e2e held each
+  // against A's two round it, and a state shorter than a frame (a blink's dark half starting a few ms
+  // before the strobe flash lets go) was in one and not the other. The thread can work out a frame at
+  // exactly the song times asked for (probe frames): A's at B's times are B's frames, bit for bit.
+  it('a probe frame at another replay\'s song time is that replay\'s frame (the strobe\'s end too)', async () => {
+    const show = await theTake();
+    const q = rnd(13);
+    const b = await replay(show, { gap: RANDOM, late: () => Math.floor(q() * 40) });
+    const times = b.tap.map((f) => f.song!).filter((t, i) => (t > 71.5 && t < 74.5) || i % 10 === 0);
+    const a = await replay(show, { gap: () => 25, tapProbes: times });
+    const probes = a.tap.filter((f) => f.probe);
+    expect(probes.length).toBeGreaterThan(times.length * 0.9);
+    const at = new Map(probes.map((f) => [Math.round(f.song! * 1e4), f]));
+    let n = 0, gated = 0;
+    const off: string[] = [];
+    for (const f of b.tap) {
+      const g = at.get(Math.round(f.song! * 1e4));
+      if (!g) continue;
+      if (f.gate || g.gate) { gated++; continue; }
+      n++;
+      if (g.hash !== f.hash) off.push(`${f.song!.toFixed(4)}: ${f.ch[0].slice(0, 8).join(',')} / ${g.ch[0].slice(0, 8).join(',')}`);
+    }
+    expect(n).toBeGreaterThan(times.length * 0.8);
+    expect(gated).toBeLessThan(n / 10);
+    expect(off).toEqual([]);
+    // (the grid's frames are as they were: the probes are frames between them, nothing else changes)
+    const plain = await replay(show, { gap: () => 25 });
+    expect(compare(plain, { tap: a.tap.filter((f) => !f.probe) }).runs).toEqual([]);
+  }, 300_000);
   it('the page\'s own frames at probe times: the same (fades within a count) whatever frames came before', async () => {
     const show = await theTake();
     const items = (show as any).timeline.items as { at: number }[];

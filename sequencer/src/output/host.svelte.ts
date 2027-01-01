@@ -17,6 +17,7 @@ import { engineShift } from '../app/clock';
 import type { Show } from '../model/types';
 import type { TimelineItem } from '../model/timeline';
 import type { ShowText } from '../app/showText';
+import type { ClockBeat } from '../input/midiClock';
 
 const ASK_MS = 1500;           // a box's page that doesn't take a channel by then: the page sends to it
 const SHOW_EVERY_MS = 150;    // a show that keeps changing goes over at most this often
@@ -99,7 +100,7 @@ export class OutputThread {
   // The tap (tests only, R58-F1, thread.ts TapFrame): every frame the thread works out from now on,
   // with its moment and the song's place, kept there until taken. Off: nothing kept, nothing worked out.
   private tapWait: ((f: TapFrame[]) => void)[] = [];
-  tapStart(o: { n?: number; unis?: number[] } = {}) { this.post({ t: 'tap', on: true, ...o }); }
+  tapStart(o: { n?: number; unis?: number[]; probes?: number[] } = {}) { this.post({ t: 'tap', on: true, ...o }); }
   tapStop() { this.post({ t: 'tap', on: false }); }
   // (what it kept since the last take; nothing without a thread)
   tapTake(): Promise<TapFrame[]> {
@@ -228,6 +229,12 @@ export class OutputThread {
     this.post({ t: 'song', run: s.run, seg: s.seg, playing: s.playing, pos: s.pos, at: s.at, rate: s.rate, done: s.done, own: s.own, ...(s.stop !== undefined && Number.isFinite(s.stop) ? { stop: s.stop } : {}), ...(fresh ? { items: $state.snapshot(s.played()) as TimelineItem[] } : {}),
       ...(newTl && tl ? { tl: JSON.parse(tl) as SongMeta } : {}), tempo: !!s.tempo, beats: !!s.beats, ext: s.ext ?? null });
   }
+
+  // A MIDI clock's beat as its last tick said it (R60-2a, input/midiClock.ts ClockBeat), with every
+  // tick; null when the clock's count isn't the beat any more. The thread works the beat out from it
+  // at each of its own frames (thread.ts songPlace).
+  private beatSent = false;
+  beat(w: ClockBeat | null) { if (!this.w || (!w && !this.beatSent)) return; this.beatSent = !!w; this.post({ t: 'beat', w }); }
 
   // Arming, Blackout, the master: at once, not with the next frame (disarming must reach the output
   // the moment it's pressed).

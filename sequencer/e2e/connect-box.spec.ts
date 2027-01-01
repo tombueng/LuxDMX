@@ -94,7 +94,17 @@ test('leading zeros: 127.000.000.001 is added as 127.0.0.1 and connects to that 
   await expect(page.locator(`[data-box="127.0.0.1:${port}"]`)).toHaveClass(/ready/);
   // an address like that in a show from before: the browser would read it as octal (another box)
   await page.keyboard.press('Escape');
-  await page.evaluate(() => { const a = (window as any).__luxdmx; a.show.outputs.devices.push({ host: '127.000.000.010:9' }); a.bridges = [...a.bridges, a.makeBridge('127.000.000.010:9')]; a.bridgeRev++; });
+  // (R61-F2: the boxes fold into one button when the pills don't fit, and that was looked at in the
+  // next frame: the pills stood on the bar till then, seconds on a busy page, and a click on one went
+  // to a pill that folded away. Folded or not is settled before the page gives up the task now: the
+  // same a couple of frames on)
+  const now = await page.evaluate(async () => {
+    const a = (window as any).__luxdmx; a.show.outputs.devices.push({ host: '127.000.000.010:9' }); a.bridges = [...a.bridges, a.makeBridge('127.000.000.010:9')]; a.bridgeRev++;
+    for (let i = 0; i < 5; i++) await new Promise<void>((r) => queueMicrotask(r));
+    return !!document.querySelector('.top .boxes');
+  });
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  expect(await page.locator('.top .boxes').count() > 0).toBe(now);
   await showBoxes(page);
   await page.locator('[data-box="127.000.000.010:9"]').getByRole('button', { name: 'Connect' }).click();
   await expect(page.locator('[data-box="127.000.000.010:9"]')).toContainText("address can't be opened");

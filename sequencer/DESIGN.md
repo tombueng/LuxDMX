@@ -1703,6 +1703,83 @@ changed and why:
   outside this tree) sends no time in its hello, so there's nothing to compare with yet; it needs
   the page to send its `Date.now()`. "Undone: a change" after a guest (R61-12) still says no more.
 
+## Round 62: a clock's beat, a blink's edge, what Undo says
+
+**A MIDI clock's beat is its count (R60-2a).** A song followed from a MIDI clock whose tempo is the
+beat (`tempoSource` `clock`: the clock's ticks through `clockIn`, so the tempo is read off them) had
+its beat glided onto the clock's by the page (`alignBeat` at each beat tick, the glide starting at the
+page's frame) and the output thread steered onto the page's once a second, its tempo set at the
+page's frame moment. `song-pure.app.test.ts` R60-2a plays a song on a clock at 126, 134 and 118 BPM
+(each tick up to a ms off, as USB has it) with the page's frames 25 ms apart, then 20 to 700 ms apart
+and frozen for 2 s: 23 of 1600 thread frames off (a tempo chase a step apart, 255) in the random run
+after each tempo change. Now a clock with a known place (Start or Song Position) says its beat with
+every tick: the DAW's beat from its bar 1 at that tick, its tempo, run on at most a tick and a half
+(`input/midiClock.ts ClockBeat`, `clockBeatAt`, one function for both), the same way the song's place
+on that clock is worked out. The page syncs its beat to it every frame and sends each word to the
+thread (`beat` message), which works the beat out at each of its own frames and takes no beat words
+from the page meanwhile; the 1 is the DAW's bar 1 on both (the thread never had the page's 1 before).
+A clock with no Start (DJ software) still glides: which tick is the beat is a press there (The 1, a
+tap), and snapping the count to it would jerk the effects (review 17). `Engine.syncBeats` now also
+drops a glide still to go: set means set.
+
+The same test found a second thing: an item's moment on a followed clock. The page took "how long
+ago it was due" in song seconds, the thread by the clock's line (`momentOf`), and with the clock
+faster than the song they're its rate apart: a 1 s blinder ended a couple of ms sooner when the page
+played it first than when the thread did (one frame off at 4.04 s). The player works it out by the
+clock's last word now (`agoOf`).
+
+**"Undone: a change" after a guest (R61-F1).** Two things. A tempo or haze level set live (a guest's
+phone, a Tap) makes no undo step of its own (R35-6): `keepLiveTempo` writes it into the step it came
+in by parsing that step's text, changing it and writing it back, and the settings' keys came back in
+another order than the live show has them (`haze` put at the end). The next look at the show found
+a difference, and made a step of it that changed nothing: Undo took that step and said "a change"
+(the texts' difference had nothing in it to name), the tempo stayed. The review's three Undos were
+three of those. The keys go in the live show's order now. And steps can carry a note
+(`History.note`, side by side with the steps, moved with them to the redo side and back, folded
+with them, not kept over a reload): `keepLiveTempo` notes "tempo 200 BPM and haze level 60 % from a
+guest's iPhone" (the phone from the remote, `liveBy`), and Undo and Redo say the note after what
+the texts show (or instead, when they show nothing). The settings have names in `describeChange`
+now (the phone rules are "what the phones get").
+
+**A blink's edge against a late step (R60-2b).** `record-set.spec` went red now and then on one
+frame: the take's strobe flash ends a few ms after a blink's dark half starts, one replay had a frame
+in those ms and the other didn't, and `near` (each frame against the other replay's two round it)
+can't tell a state shorter than a frame from a step that came late. The tap can now work out frames
+at song times it's asked for (`tapStart({ probes })`, `thread.ts probeFrames`): a frame like the
+others (the song's items up to its moment, sent), worked out for the moment the song is at that
+place, between two of the 25 ms grid's, when the loop gets past it; one at or before the last frame
+is left out. Since every frame is a function of the song's time, the replay's probe frame at B's
+time is what B must have there: `replay-pure` checks it bit for bit (and that the grid's frames
+don't change for it). The e2e (`e2e/tap.ts exactly`) compares both ways now, and what `near` flags
+is held against a third replay with probe frames at those times: within a count (or the strobe
+limit holding on either side) it's an edge, else it's off. Only when something is flagged, so a green
+run costs nothing more; `song-determinism` runs the third replay every time with B shifted half a
+second among the times, and those must all stay off.
+
+**Green alone, red under load.** Measured with a full vitest loop at the lowest priority running the
+whole time (`nice -n 19 ionice -c3`), one e2e worker.
+
+- `stage3d` Ctrl+Z in a light's Height field: 5 of 8 red, each at the test's 60 s, every step slow
+  in software 3D (Select all 20 s in the trace). It gets 150 s. Reading it turned up a real one:
+  the field remembers its value after a commit by a timer (`ui/fieldUndo.ts`), and a busy page runs
+  a key before a timer, so a Ctrl+Z right after Enter found the field "changed" and took the
+  field's own undo instead of the show's. It remembers at once now, and again in a microtask and
+  after the timer (a handler that sets the value after the commit). The test now commits and
+  presses Ctrl+Z in one go, which was red every time before.
+- `render` 4K: a second at 25 fps is 25 frames, but a render settles 2 s first (`SETTLE`), drawn at
+  the video's size: 75 frames at 4K, about 2 to 3 s each in software, 4 minutes alone. It renders a
+  fifth of a second of the look now, with no settle (dev hook `__stage3d.renderSettle`, like
+  `renderAt`): 5 frames. On a real card the settle at 4K is a second or two, so the app keeps it.
+- `connect-box` leading zeros (R61-F2): red in full runs 51 and 61, never alone or with the vitest
+  loop (0 of 28). Both failures are the octal box's pill gone: the Connect button never there, or
+  the pill gone right after the click on it. The boxes fold into one button when their pills don't
+  fit on the bar, and that was measured in the next animation frame: a box added took the fold
+  away (`wrapAt` 0), the pills stood on the bar, and a frame later they folded back (6 to 12 ms
+  here, seconds on a busy page). The test looked in between, saw the pills and didn't open the
+  list. A person can hit it the same way on a slow laptop. The bar is measured right in the
+  effect now (the DOM is there, nothing painted yet) and once more a frame later; the test
+  checks that folded or not is settled before the page gives up the task (red 3 of 3 before).
+
 ## Browser extras
 
 - Web MIDI: a cheap MIDI fader box becomes a desk (and covers the old MIDI request, #20). Not on

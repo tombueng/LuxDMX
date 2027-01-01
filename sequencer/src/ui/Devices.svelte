@@ -154,11 +154,17 @@
     const el = devEl;
     // (the bar keeps one row: too little room shows as the bar running over, or the show's name
     // squeezed down to a stub)
-    requestAnimationFrame(() => {
+    const look = () => {
       const top = el.closest('.top'), show = top?.querySelector('.show');
       if (!top || !el.isConnected) return;
       if (top.scrollWidth - top.clientWidth > 1 || el.getBoundingClientRect().top - top.getBoundingClientRect().top > 24 || (show && show.getBoundingClientRect().width < 110)) wrapAt = w;
-    });
+    };
+    // (at once, the pills just put in and not shown yet: looked at only in the next frame, they
+    // stood on the bar until then, and on a busy page that frame came seconds later, a click on a
+    // pill that then folded away under it, R61-F2; and once more a frame later, for what settles
+    // after, a font or an icon)
+    look();
+    requestAnimationFrame(look);
   });
   // (not while the boxes' list is open: it would fold away under the hand that just removed one)
   let lastCount = 0, looksAgain = false;

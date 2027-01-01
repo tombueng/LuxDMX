@@ -52,7 +52,7 @@ import { aimsOf, djLooks, starterLooks } from './content/looks';
 // (the importers and the exports for other programs, fetched when used: they aren't needed at the start, R37-7)
 import type { MvrReport } from './import/mvr';
 import { onMidi, onMidiClock, onMidiInputs, onMidiTimecode } from './input/midi';
-import { MidiClock } from './input/midiClock';
+import { MidiClock, clockBeatAt, type ClockBeat } from './input/midiClock';
 import { dawPlace } from './timeline/daw';
 import { beatAt, bpmAt, phasesAt, playedItems, tempoParts } from './model/tempomap';
 import { hazeLevelOf, hazeMaxOf } from './model/haze';
@@ -1415,6 +1415,8 @@ class App {
     if (b === 0xf3) { if (pos !== undefined) this.songFromMidi(pos, 'Song Select'); return; }
     if (!MIDI_CLOCK.get()) { if (this.midiBpm !== null) this.midiBpm = null; this.unfollow(); return; }
     if (!this.clockFrom(dev, b, at)) return;
+    // (the transport moved the count: the beat waits for the next tick to say where it is)
+    if (b !== 0xf8 && this.clockBeat) this.clockBeatIs(null);
     if (b === 0xfa) { this.midiClock.start(); this.songFromClock('start', 0, at); return; }
     if (b === 0xfb) { this.midiClock.continue(); this.songFromClock('continue', 0, at); return; }
     if (b === 0xfc) { this.midiClock.stop(); this.songFromClock('stop', 0, at); return; }
@@ -1428,9 +1430,13 @@ class App {
     // Start or Song Position: the DAW's 1 is the 1 here, and its phrases)
     // (no Start, DJ software's clock just running: every 24th tick from its first, or from the tick
     // The 1 or a tap put the beat on, R35-3; the bars from The 1 stay the DJ's)
+    // (a clock that said where the DAW is, Start or Song Position, and whose tempo is the beat: the
+    // beat is its count, worked out from its last tick by page and thread alike, R60-2a; no glide)
+    if (this.tempoSource === 'clock' && this.midiClock.started) this.clockBeatIs(at);
+    else if (this.clockBeat) this.clockBeatIs(null);
     if (r.beat && this.tempoSource === 'clock') {
       const ago = Math.max(0, (performance.now() - at) / 1000) + this.early();
-      this.engine.alignBeat(ago);
+      if (!this.clockBeat) this.engine.alignBeat(ago);
       if (r.n !== undefined) {
         if (this.engine.setBeatIs(r.n, ago)) this.autoRebar();
         if (!r.free && this.oneBy !== 'clock') { this.oneBy = 'clock'; this.oneWhy = ''; this.oneSure = 1; }
@@ -1438,6 +1444,17 @@ class App {
     }
     // the song goes where the clock's ticks say, every tick (R40-1)
     if (this.midiClock.started && !this.tc.owns()) this.chaseClock(this.midiClock.count - 1, at);
+  }
+  // The beat of a clock with a known place (R60-2a): the DAW's beat from its bar 1 at the tick just
+  // had (count - 1 ticks), its tempo, run on at most a tick and a half, as the song on it is
+  // (timeline/player.svelte.ts chase). It was glided onto at each beat tick from the page's frame,
+  // and the output thread steered onto the page's once a second: a tempo chase stepped where the
+  // page's frames fell. On the engine's clock, in seconds; to the thread with every tick.
+  clockBeat: ClockBeat | null = null;
+  private clockBeatIs(at: number | null) {
+    this.clockBeat = at === null ? null : { b: (this.midiClock.count - 1) / 24, at: toMicro(at / 1000 + engineShift()), bpm: this.midiBpm ?? this.clockBpm(), max: this.tickMax(), early: this.early() };
+    this.thread.beat(this.clockBeat);
+    if (this.clockBeat) this.engine.syncBeats(clockBeatAt(this.clockBeat, this.engine.now()));
   }
   // The followed clock's transport drives the song on the Timeline too (R33-5: the music played from
   // a DAW or another player, the lights here on its time): Start plays the song from its first
@@ -2001,6 +2018,9 @@ class App {
     // Otherwise the output thread's beat clock is steered onto this page's once a second (glided,
     // either way): they started at different moments, so the effects on the wire ran up to half a
     // beat off Auto GO and the steps the stage here shows.
+    // (a clock's beat: its count from its last tick, R60-2a; gone with the clock's tempo)
+    else if (this.clockBeat && this.tempoSource === 'clock') this.engine.syncBeats(clockBeatAt(this.clockBeat, this.engine.now()));
+    else if (this.clockBeat) this.clockBeatIs(null);
     else if (performance.now() - this.beatSyncAt > 1000) { this.beatSyncAt = performance.now(); this.engine.steerBeats(this.engine.beatTarget); }
     let live = $state.snapshot(this.live) as Record<string, Values>;
     // the haze for the night (R35-5): under every held button, paused by Blackout (the engine's own
@@ -2381,6 +2401,10 @@ class App {
     const recLive = !!rec && this.engine.status(rec.list).cue === rec.cue;     // (not moved on since)
     let said = '';
     try { said = verb === 'Undone' ? describeChange(back, now) : describeChange(now, back); } catch { /* only the message */ }
+    // (what the step's maker said it was, R61-F1: the texts' difference alone said "a change" after
+    // a guest's tempo went into it)
+    const stepNote = this.history.moved;
+    if (stepNote) said = !said || said === 'a change' ? stepNote : said.includes(stepNote) ? said : `${said}; ${stepNote}`;
     // (only what differs changes: the rest keeps its identity, so only that is drawn again; the whole
     // show replaced took most of a second on a big rig, H8)
     const lockedBack = back.pages.some((p) => p.locked) || !!back.settings.lockPage, note = { moved: false, same: (a: object, b: object) => this.showText.same(a, b) };
@@ -5919,7 +5943,7 @@ class App {
   // ones pushed out). The undo step it would have been in gets the new tempo instead, so Undo of
   // the next edit doesn't take the tempo back with it. Written a moment later (a fader's drag is
   // one write), and before any step is made.
-  private liveBpm: number | null = null;
+  liveBpm: number | null = null;
   liveBpmTimer: ReturnType<typeof setTimeout> | undefined;
   // `at`: when it was set (the last tap; seconds on the engine's clock): the beats count at the old
   // tempo up to then, here and on the wire (R39-9); none: now
@@ -5935,18 +5959,33 @@ class App {
   }
   // (the haze's level set on its fader is the same kind of thing: kept, no step, R35-5)
   liveHaze: number | null = null;
+  // who set them, when it wasn't this laptop (the remote: a phone's name), for Undo to say (R61-F1)
+  liveBy = '';
   keepLiveTempo() {
     clearTimeout(this.liveBpmTimer);
-    const bpm = this.liveBpm, hz = this.liveHaze;
-    this.liveBpm = null; this.liveHaze = null;
+    const bpm = this.liveBpm, hz = this.liveHaze, by = this.liveBy;
+    this.liveBpm = null; this.liveHaze = null; this.liveBy = '';
     if ((bpm === null && hz === null) || !this.lastSnap) return;
     let top: Show;
     try { top = JSON.parse(this.lastSnap) as Show; } catch { return; }
     if ((bpm === null || top.settings?.bpm === bpm) && (hz === null || top.settings?.haze?.level === hz)) return;
     if (bpm !== null) top.settings.bpm = bpm;
     if (hz !== null) top.settings.haze = { ...top.settings.haze, level: hz };
+    // (its keys in the live show's order: the next look at the show found the same settings in
+    // another order, a step of its own that changed nothing, "Undone: a change", R61-F1)
+    const order = <T extends object>(o: T, like: object | undefined): T => {
+      if (!like) return o;
+      const out: Record<string, unknown> = {}, src = o as Record<string, unknown>;
+      for (const k of [...Object.keys(like), ...Object.keys(o)]) if (k in src && !(k in out)) out[k] = src[k];
+      return out as T;
+    };
+    if (top.settings.haze) top.settings.haze = order(top.settings.haze, this.show.settings.haze);
+    top.settings = order(top.settings, this.show.settings);
     const json = JSON.stringify(top);
     this.lastSnap = json;                     // (the step it's in, made again with it: history.retop)
+    // (and Undo of that step says so: the tempo went back with it, and from whose hand, R61-F1)
+    const what = [bpm !== null ? `tempo ${bpm} BPM` : '', hz !== null ? `haze level ${Math.round(hz * 100)} %` : ''].filter(Boolean).join(' and ');
+    this.history.note(by ? `${what} from ${by}` : what);
     this.persist(json);
     this.saveUndo();
   }

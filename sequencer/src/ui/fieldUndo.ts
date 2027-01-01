@@ -8,7 +8,14 @@ const OURS = new Set(['number', 'range', 'checkbox', 'radio']);
 const shown = new WeakMap<HTMLInputElement, string>();
 const field = (t: EventTarget | null) => { const el = t as HTMLInputElement | null; return el?.tagName === 'INPUT' && OURS.has(el.type) ? el : null; };
 // (what it showed when focused, and after each commit: its value once the page has drawn it again)
-const remember = (el: HTMLInputElement) => setTimeout(() => shown.set(el, el.value), 0);
+// (at once as well, and after the page's own redraw, a microtask: a timer alone came after the next
+// key on a busy page, input goes first, so Ctrl+Z right after Enter took the committed number for
+// one still being typed and left the show alone, R60-F1)
+const remember = (el: HTMLInputElement) => {
+  shown.set(el, el.value);
+  queueMicrotask(() => shown.set(el, el.value));
+  setTimeout(() => shown.set(el, el.value), 0);
+};
 
 function onKey(e: KeyboardEvent) {
   const el = field(e.target);

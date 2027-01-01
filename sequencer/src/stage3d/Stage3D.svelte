@@ -608,6 +608,10 @@
       // (the next renders at this size instead of the panel's: a test of the sound or the camera
       // needn't encode 1080p in software, R37-9; null: the panel's again)
       renderAt: (w: number | null, h = 0) => { testSize = w ? { w, h } : null; },
+      // (the next renders settle for this many seconds instead of SETTLE: 4K drawn in software takes
+      // seconds a frame, and the 50 frames of the settle are what made that test take 10 minutes under
+      // load, R60-F1; null: SETTLE again)
+      renderSettle: (s: number | null) => { testSettle = s; },
       // (where the light landed in the last frame: on the floor and the deck, or on walls)
       pools: () => ({ walls: rig?.wallPools ?? 0 }),
       // (how the toolbar fits: its tier by the width, and how many steps smaller it had to go)
@@ -1924,6 +1928,7 @@
   let renderStop = false;
   let lastMix: { secs: number; rms: number } | null = null;
   let testSize: { w: number; h: number } | null = null;        // (dev only: __stage3d.renderAt)
+  let testSettle: number | null = null;                          // (dev only: __stage3d.renderSettle)
   // how loud a sound's first `secs` are (RMS over its channels)
   function rmsOf(b: AudioBuffer, secs: number) {
     const n = Math.min(b.length, Math.round(secs * b.sampleRate));
@@ -1967,6 +1972,7 @@
     // (from the playhead: for the seconds asked, up to the song's end; a short clip with its sound
     // could only be had as the look as it is, which has none)
     const to = song ? (o.what === 'here' ? Math.min(span.to, from + o.seconds) : span.to) : o.seconds;
+    const settle = (import.meta.env.DEV && testSettle !== null) ? testSettle : SETTLE;
     const n = frameCount(to - from, o.fps), name = renderName(app.show.meta.name, o.size, new Date());
     // where it goes: asked first where the browser can (Chrome, Edge), so an 8K file goes straight
     // to disk; else it's kept as it's made and saved at the end
@@ -2013,18 +2019,18 @@
       // the stage at the video's size, drawn by this loop instead of the screen's
       const show = $state.snapshot(app.show) as Show;
       const at = new ShowAt({ show, burstValues: (a) => app.burstValues(a), shown: (st, fr) => app.ledShown(st, fr) },
-        app.renderStart(o.programmer), from - SETTLE, song ? tl : undefined, song && o.what === 'song');
+        app.renderStart(o.programmer), from - settle, song ? tl : undefined, song && o.what === 'song');
       takePr = renderer.getPixelRatio(); takeSz = { w: size.w, h: size.h }; takeFov = fitTall(size.w, size.h);
       renderer.setPixelRatio(1); composer.setPixelRatio(1); resize();
       taking = true;
       // (the stage's clock goes on from now: the frames before the video start right after the last shown one)
-      const base = performance.now() + SETTLE * 1000;
+      const base = performance.now() + settle * 1000;
       const drawAt = (secs: number) => {
         const m = at.step(secs);
         src = { drawn: m.drawn, stage: m.stage, beats: m.beats, music: !!song && secs >= 0 && secs < (tl?.duration ?? 0) };
         draw(base + (secs - from) * 1000);
       };
-      for (let s = from - SETTLE; s < from - 1e-6; s += 1 / o.fps) drawAt(s);
+      for (let s = from - settle; s < from - 1e-6; s += 1 / o.fps) drawAt(s);
       rendering.phase = 'frames';
       for (let k = 0; k < n; k++) {
         if (renderStop) break;

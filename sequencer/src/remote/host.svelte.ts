@@ -359,6 +359,9 @@ export class RemoteHost {
       // an undo step. The last tap was a moment ago: the message's way here (RELAY_S).
       case 'bpm': if (this.app.locked || !phoneTempo(rules)) break; if (typeof m.v === 'number' && m.v >= 40 && m.v <= 240) this.app.tapTempo(m.v, now / 1000 - RELAY_S); break;
     }
+    // (a tempo or haze level the phone set goes into an undo step without one of its own: Undo says
+    // which phone, R61-F1)
+    if (this.app.liveBpm !== null || this.app.liveHaze !== null) this.app.liveBy = `${rules?.guest && !this.mine.has(rid) ? 'a guest\'s ' : ''}${dev}`;
     // a press: the phone sees the result soon (a fader drag doesn't speed the updates up)
     if (m.k !== 'alive' && m.k !== 'fader') this.last = Math.min(this.last, now - STATE_MS + PRESS_MS);
   }

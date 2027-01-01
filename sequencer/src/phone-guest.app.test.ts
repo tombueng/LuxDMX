@@ -96,3 +96,40 @@ describe('R41-7 what the phones get', () => {
     expect(phoneMay(undefined, { id: 'x', type: 'special', do: 'blackout' } as never, s, () => false)).toBe(true);
   });
 });
+
+// R61-F1: Undo after a guest said "Undone: a change" (review 61, three times): a guest's tempo or haze
+// level goes into the undo step it came in (no step of its own, R35-6), and the texts' difference was
+// all Undo had to say. The step says it now, and the phone rules have a name too.
+describe('R61-F1 Undo after a guest says what it took back', () => {
+  it('the rules ticked, then a guest\'s tempo and haze level: Undo names them and the phone', async () => {
+    const { app, phone } = await club();
+    (app.show as any).pages[0].widgets.push({ id: 'hl', type: 'fader', target: 'haze' });
+    app.checkpoint();
+    app.show.settings.phones = { page: 'dj', guest: true, feel: true };
+    app.checkpoint();
+    phone({ k: 'hello', dev: 'iPhone' });
+    phone({ k: 'bpm', v: 200 });
+    phone({ k: 'fader', w: 'hl', v: 1 });
+    expect(app.show.settings.bpm).toBe(200);
+    // (no step of their own, and none from the settings' keys in another order: that was the "a change")
+    const depth = app.history.undoDepth;
+    app.checkpoint();
+    expect(app.history.undoDepth).toBe(depth);
+    app.undo();
+    expect(app.show.settings.bpm).toBe(120);
+    expect(app.show.settings.phones).toBeUndefined();
+    expect(app.stepSaid).toMatch(/^what the phones get; tempo 200 BPM and haze level \d+ % from a guest's iPhone$/);
+    // (and Redo the same way)
+    app.redo();
+    expect(app.show.settings.bpm).toBe(200);
+    expect(app.stepSaid).toContain('tempo 200 BPM and haze level');
+  });
+  it('the laptop\'s own tap: the tempo named, no phone', async () => {
+    const { app } = await club();
+    app.show.groups[0].name = 'Front';
+    app.checkpoint();
+    app.setLiveTempo(140);
+    app.undo();
+    expect(app.stepSaid).toBe('group “Front” changed; tempo 140 BPM');
+  });
+});

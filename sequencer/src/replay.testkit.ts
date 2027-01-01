@@ -51,6 +51,8 @@ export type Opts = {
   gap: (n: number, t: number) => number | { until: number }; probes?: number[]; late?: (n: number) => number; to?: number; shift?: number;
   start?: (app: App) => unknown; before?: (app: App, t: number, at: (t: number) => number) => void; key?: 'song' | 'clock'; unis?: number[]; n?: number;
   setup?: (app: App) => unknown;
+  // song times the output thread works out a frame at exactly, besides its grid (R60-2b, thread.ts probeFrames)
+  tapProbes?: number[];
   // things that come between the page's frames at their own moments (a clock's ticks: a page whose
   // frames are late, a tab in the background, still gets its events): `events` the times, in order
   events?: number[]; onEvent?: (app: App, k: number, t: number) => void;
@@ -65,7 +67,7 @@ export async function replay(show: unknown, o: Opts) {
   await o.setup?.(app);
   // (the start on the thread's 25 ms grid, the same moment every run)
   vi.advanceTimersByTime(T0 - performance.now()); app.tick();
-  worker.postMessage({ t: 'tap', on: true, n: o.n ?? 32, unis: o.unis ?? [0] });
+  worker.postMessage({ t: 'tap', on: true, n: o.n ?? 32, unis: o.unis ?? [0], ...(o.tapProbes ? { probes: o.tapProbes } : {}) });
   // (a busy output thread: its frames late, its loop's timer the one named so)
   const g = globalThis as any, st = g.setTimeout;
   let k = 0;

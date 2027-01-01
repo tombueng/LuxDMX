@@ -129,7 +129,9 @@ describe('R26-8 one owner moves the beat', () => {
       vi.advanceTimersByTime(500 / 24); app.clockIn(0xf8, performance.now()); if (i % 2) app.tick();
     }
     expect(app.bpm).toBe(120);
-    expect(align!.mock.calls.length, 'one align a clock beat (48, 72 ... 168), none from the kicks').toBe(6);
+    // (with Start the beat is the clock's count itself, R60-2a: no glide, and none from the kicks)
+    expect(align!.mock.calls.length, 'nothing glided: not the clock, not the kicks').toBe(0);
+    expect(Math.abs(app.engine.beatCount - (191 / 24 + app.early() * 2)), 'the DAW\'s beat, tick 191').toBeLessThan(0.01);
     MIDI_CLOCK.set(false);
   });
   it('the beat clock is steered either way by a small step, glided (the output thread took no step back under a tenth)', () => {

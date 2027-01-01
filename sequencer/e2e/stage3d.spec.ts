@@ -325,6 +325,9 @@ test('Aim at the theatre\'s cyc: the spot points there (not at the floor behind 
 });
 
 test('Ctrl+Z in a light\'s Height field undoes the move (the light goes back), Ctrl+Shift+Z redoes it; while typing it\'s the field\'s own undo', async ({ page }) => {
+  // (the 3D view in software drawing: under load every step took seconds, Select all 20 s, and the
+  // whole test up to 2.5 minutes, R60-F1)
+  test.setTimeout(240_000);
   await openConnected(page);
   await patch(page, 'gen-drgb', 1, 0, 'PAR');
   await open3d(page);
@@ -345,6 +348,17 @@ test('Ctrl+Z in a light\'s Height field undoes the move (the light goes back), C
   await h.press('Control+z');
   await expect(h).toHaveValue('5');
   expect(await y()).toBe(5);
+  // (Ctrl+Z before the page had a moment after the commit: a busy page takes a key before a timer.
+  // The field's committed number was only noted by a timer, so the key took it for one still being
+  // typed and the show kept it, R60-F1)
+  await page.evaluate(() => {
+    const el = document.querySelector<HTMLInputElement>('.s3 .sel input[aria-label="Height m"]')!;
+    el.value = '4';
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+    el.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true, cancelable: true }));
+  });
+  await expect.poll(y).toBe(5);
 });
 
 // a cue played into, as GO does (a jump by hand leaves the winches where they are)
