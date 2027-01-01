@@ -22,7 +22,7 @@
   import { appleTouch, boxPageIsTab, standalone } from './app/platform';
   import { HOME_SCREEN_EMPTY, offerBackupHere } from './ui/homeScreen';
   import { pickBackup } from './ui/pickBackup';
-  import { DEMO_SHOW, HOMESCREEN_SAID } from './store/kept';
+  import { DEMO_SHOW, HOMESCREEN_SAID, OPENED } from './store/kept';
   type View = typeof app.view;
   // A view is built the first time it's opened and stays (hidden) when another one is shown, so
   // going back to it is instant and it is as it was left: the timeline's scroll, the live page,
@@ -96,7 +96,19 @@
     const unlock = () => { if (location.hash === '#unlock') { history.replaceState(null, '', location.pathname + location.search); void app.unlockByLink(); } };
     unlock();
     window.addEventListener('hashchange', unlock);
-    return () => { window.removeEventListener('hashchange', unlock); window.removeEventListener('appinstalled', installed); };
+    // a show handed out as a link (#show=, R63-10): opened as its file would be, the address cleaned
+    // (a reload doesn't open it again). Not on a locked show night, nor in play only
+    const link = () => {
+      if (!location.hash.startsWith('#show=')) return;
+      const h = location.hash;
+      history.replaceState(null, '', location.pathname + location.search);
+      if (app.locked || app.playOnly) { ui.warn('A show link, but this browser is locked for the show: it opens nothing. Ask whoever runs it.', 10000); return; }
+      OPENED.set(true);                // (the first visit's demo doesn't start over it)
+      void app.openShowLink(h);
+    };
+    link();
+    window.addEventListener('hashchange', link);
+    return () => { window.removeEventListener('hashchange', link); window.removeEventListener('hashchange', unlock); window.removeEventListener('appinstalled', installed); };
   });
   // a new selection (or picked cells): the 3D frame round the lights is back, to show what it is
   // (an effect on purpose: every way of selecting does it, the app's setters don't know about the 3D;

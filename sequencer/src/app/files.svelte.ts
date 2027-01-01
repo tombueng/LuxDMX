@@ -91,6 +91,17 @@ export async function shareShow(app: App) {
   app.exportShow();
 }
 
+// A show link opened (#show=, R63-10): as its file would be (asked about when it's here already)
+export async function openShowLink(app: App, hash: string) {
+  let text: string;
+  try { const { showFromLink } = await import('../model/showLink'); text = showFromLink(hash); }
+  catch { ui.warn("That link doesn't hold a show the app can read (cut off when it was copied?). Ask for it again, or for the file.", 10000); return; }
+  let name = 'show';
+  try { name = fileName(JSON.parse(text)); } catch { /* read below, said there */ }
+  const file = new File([text], `${name}.luxdmx.json`, { type: 'application/json' });
+  try { app.sayImported(await app.importShow(file)); } catch (x) { (await import('../ui/newerFile')).sayCantOpen(x); }
+}
+
 // ---- backups: every show of this browser in one .zip, and back (store/backup.ts)
 export function markFileSaved(app: App, ids: string[]) {
   const at = new Date().toISOString(), m = { ...FILE_SAVED.get() };

@@ -336,3 +336,40 @@ test('R63-12: Blackout: the strip under the stage says so, not Sending, while th
   await expect(u).toHaveAttribute('title', /Blackout: every light is dark/);
   await expect.poll(async () => (await channels(0, 1))[0]).toBe(0);
 });
+
+// ---- R63-10: the template as a link and a QR code
+test('R63-10: Hand out as a link: a QR code for a small show, the link opens the same show without the box on a fresh laptop; a big show says it\'s link only', async ({ page, browser }) => {
+  test.setTimeout(120_000);
+  await resetFake();
+  await openConnected(page);
+  await patch(page, 'gen-drgbsms', 4, 0, 'PAR');
+  await page.evaluate(() => { const a = (window as any).__luxdmx; a.show.meta.name = 'Lesson template'; a.show.cueLists.push({ id: 'Lt', name: 'Looks', end: 'stop', cues: [{ id: 'c1', name: 'Warm', values: {}, fade: 0, advance: { mode: 'manual' } }] }); a.markDirty(0); });
+  await page.locator('.top .show').click();
+  await page.getByRole('dialog', { name: 'Shows' }).getByRole('button', { name: 'Hand out as a link…' }).click();
+  await dialogsLoaded(page);
+  const d = page.getByRole('dialog', { name: 'Hand out as a link' });
+  await expect(d.getByTestId('show-qr').locator('svg')).toBeVisible();
+  const link = await d.getByLabel('Show link').inputValue();
+  expect(link).toContain('#show=');
+  expect(link.length).toBeLessThan(2900);
+  expect(link).not.toContain(FAKE);
+  // a student's laptop: the link opens the show, no box
+  const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
+  await startWhereTestsDo(ctx);
+  const b = await ctx.newPage();
+  await fresh(b);
+  await b.goto(link);
+  await expect.poll(() => b.evaluate(() => (window as any).__luxdmx?.show.meta.name), { timeout: 20000 }).toBe('Lesson template');
+  expect(await b.evaluate(() => { const s = (window as any).__luxdmx.show; return [s.fixtures.length, s.outputs.devices.length, s.cueLists.find((l: any) => l.id === 'Lt')?.cues[0].name]; })).toEqual([4, 0, 'Warm']);
+  expect(await b.evaluate(() => location.hash)).toBe('');
+  await ctx.close();
+  // a big show: too big for a QR code, the link only, said
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => { const a = (window as any).__luxdmx; for (let k = 0; k < 60; k++) a.show.cueLists[a.show.cueLists.length - 1].cues.push({ id: `x${k}`, name: `Look ${k} ${Math.random().toString(36)}`, values: { [a.show.fixtures[k % 4].id]: { intensity: Math.random(), color: { r: Math.random(), g: Math.random(), b: Math.random() } } }, fade: Math.random() * 5, advance: { mode: 'manual' } }); a.markDirty(0); });
+  if (!(await page.getByRole('dialog', { name: 'Shows' }).isVisible())) await page.locator('.top .show').click();
+  await page.getByRole('dialog', { name: 'Shows' }).getByRole('button', { name: 'Hand out as a link…' }).click();
+  const d2 = page.getByRole('dialog', { name: 'Hand out as a link' });
+  await expect(d2).toContainText('Too big for a QR code');
+  await expect(d2.getByTestId('show-qr')).toHaveCount(0);
+  await expect(d2.getByLabel('Show link')).toHaveValue(/#show=/);
+});

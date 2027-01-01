@@ -6210,6 +6210,7 @@ class App {
   exportDxf() { return files.exportDxf(this); }
   sayImported(r: QxwReport | MvrReport | { backup: true } | undefined, more = '') { return files.sayImported(this, r, more); }
   importShow(file: File): Promise<QxwReport | MvrReport | { backup: true } | undefined> { return files.importShow(this, file); }
+  openShowLink(hash: string) { return files.openShowLink(this, hash); }
   // The boxes this laptop is using are this room's hardware: a show file names the boxes of the
   // laptop it was made on (a guest's own box at home), and opening it closed the house box, the
   // stage went dark while the top bar said On stage (R32-3). Asked when the file would let go of a

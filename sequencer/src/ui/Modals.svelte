@@ -44,6 +44,7 @@
     MyLooks: lazy(() => import('./MyLooks.svelte')),
     PatchFrom: lazy(() => import('./PatchFrom.svelte')),
     MergeFrom: lazy(() => import('./MergeFrom.svelte')),
+    ShowLink: lazy(() => import('./ShowLink.svelte')),
     SurfaceDialog: lazy(() => import('./SurfaceDialog.svelte')),
     TrackSheet: lazy(() => import('./TrackSheet.svelte')),
   };
@@ -86,6 +87,7 @@
 {:else if ui.modal === 'guest' && !app.locked}<Lazy of={L.GuestDialog} modal onclose={close} />
 {:else if ui.modal === 'patchFrom' && !app.locked && !app.playOnly}<Lazy of={L.PatchFrom} modal onclose={close} />
 {:else if ui.modal === 'mergeFrom' && !app.locked && !app.playOnly}<Lazy of={L.MergeFrom} modal onclose={close} />
+{:else if ui.modal === 'showLink'}<Lazy of={L.ShowLink} modal onclose={close} />
 {:else if ui.modal === 'fitRig' && !app.locked}<Lazy of={L.FitRig} modal onclose={close} />
 {:else if ui.modal === 'patchCsv' && !app.locked}<Lazy of={L.PatchCsv} modal onclose={close} />
 {:else if ui.modal === 'myFixtures' && !app.locked}<Lazy of={L.MyFixtures} modal onclose={close} />

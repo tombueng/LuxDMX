@@ -1854,6 +1854,14 @@ looks, and the old copy goes last. `perf/gpu.ts` counts the usual school Chromeb
 3D stage itself draws as before. The output strip says *Blackout: nothing lit* during Blackout: its
 *Sending* went by any channel above 0, and colours and positions still go out then.
 
+**A show as a link (R63-10).** `model/showLink.ts`: the file's JSON without boxes, deflated with
+fflate (already here for zips) into base64url after `#show=`. The class template from the review was
+22 KB of JSON and 2.8 KB as a link, so a QR code (qrcode-generator, as the phone remote's, level L,
+up to 2900 characters) fits a small show; a bigger one gets the link only, said. `App.svelte` reads
+the hash once and on hashchange, cleans the address, sets `OPENED` (the first visit's demo mustn't
+start over it) and opens it through `importShow` as a file (the same-show question included).
+Locked or play only: it opens nothing, said. The hash never reaches a server.
+
 ## Browser extras
 
 - Web MIDI: a cheap MIDI fader box becomes a desk (and covers the old MIDI request, #20). Not on

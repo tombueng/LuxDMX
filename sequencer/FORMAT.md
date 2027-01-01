@@ -11,7 +11,9 @@ The format is open: read it, write it, generate it from a script. Nothing in it 
 tied to this app. A downloaded file is laid out for reading (indented by two spaces), unless it's
 over a megabyte without that: a big pixel show (a wall of strips with a colour per pixel) comes
 compact on one line, three times smaller, and any JSON tool lays it out again (`jq . show.luxdmx.json`).
-Readers must take both: the layout carries nothing. A JSON Schema for checking files is in `schema/luxdmx-show.schema.json` (it
+Readers must take both: the layout carries nothing. A show can also travel as a link (R63-10): the
+app's address with `#show=` and the file's JSON (compact, its `outputs.devices` emptied) deflated
+(zlib, RFC 1950) and written as base64url without padding; opening it is opening that file. A JSON Schema for checking files is in `schema/luxdmx-show.schema.json` (it
 allows unknown fields everywhere, like readers must).
 
 ## Versioning, and what readers must do

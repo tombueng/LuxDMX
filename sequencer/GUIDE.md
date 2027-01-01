@@ -3454,7 +3454,13 @@ freed, the next edit, or a minute later). If there isn't even room to keep it as
 show asks first: **Save as file, then go on** or **Stay on this show**. To move a show to another computer or keep a backup, save it as a file: that's an open,
 documented JSON format, see [FORMAT.md](FORMAT.md). **Send to another device** (Shows, or the More
 menu on a tablet or phone) hands the file to the share sheet (Nearby Share, AirDrop, mail) where
-there is one, and downloads it where there isn't. On the other side, "Open a show file", or just
+there is one, and downloads it where there isn't. **Hand out as a link…** (Shows, or Ctrl+K "link")
+puts the show, without your box, into one address, with a QR code for the board when it fits
+(about 3 KB packed: a class template with a dozen lights and its looks does; a bigger show says it's
+*Too big for a QR code* and gives the link only). **Copy the link**, or let the class scan it: the
+link opens the app with that show, as its file would (a show of the same name there is asked about
+first), and the address is cleaned so a reload doesn't open it again. The show is in the part after
+the #, which no server sees. On the other side, "Open a show file", or just
 drop the file on the app's window. It opens on its
 looks, and when its box isn't connected yet it says so, with Connect right there. The file's name has
 the day and time it was saved (`Tour 2026-12-23 18.40.luxdmx.json`), and every show carries its own id
